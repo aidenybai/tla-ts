@@ -307,31 +307,41 @@ export const FIELDS = {
 
 export const getField = (record: Value | undefined, field: Field): Value | undefined => {
   if (typeof record !== "object") return undefined;
-  if (record.kind === "LazyFunction" && !record.isApplicationObserved) {
-    return isElementOf(field.name, record.domain) ? applyFunction(record, field.name) : undefined;
-  }
-  if (record.kind !== "Function") return undefined;
-  let shape = record.shape;
-  if (shape > 0) {
-    const slot = field.slots[shape];
-    return slot >= 0 ? record.range[slot] : undefined;
-  }
-  if (record.functionClass === "tuple") return undefined;
-  if (record.functionClass === "record") {
-    shape = getShape(record);
+  if (record.kind === "Function") {
+    let shape = record.shape;
     if (shape > 0) {
       const slot = field.slots[shape];
       return slot >= 0 ? record.range[slot] : undefined;
     }
+    if (record.functionClass === "tuple") return undefined;
+    if (record.functionClass === "record") {
+      shape = getShape(record);
+      if (shape > 0) {
+        const slot = field.slots[shape];
+        return slot >= 0 ? record.range[slot] : undefined;
+      }
+    }
+    const domain = record.domain;
+    for (let index = 0; index < domain.length; index++) {
+      if (domain[index] === field.name) return record.range[index];
+    }
+    return undefined;
   }
-  const domain = record.domain;
-  for (let index = 0; index < domain.length; index++) {
-    if (domain[index] === field.name) return record.range[index];
+  if (record.kind === "LazyFunction" && !record.isApplicationObserved) {
+    return isElementOf(field.name, record.domain) ? applyFunction(record, field.name) : undefined;
   }
   return undefined;
 };
 
 export const getFieldOf = (record: Value | undefined, field: Field): Value => {
+  if (typeof record === "object" && record.kind === "Function") {
+    const shape = record.shape;
+    if (shape > 0) {
+      const slot = field.slots[shape];
+      if (slot >= 0) return record.range[slot];
+      throw new TlaStepEngineFallback(`a record without ${field.name}`);
+    }
+  }
   const value = getField(record, field);
   if (value === undefined) throw new TlaStepEngineFallback(`a record without ${field.name}`);
   return value;

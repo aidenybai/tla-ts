@@ -231,6 +231,46 @@ if (self[key] === 1) throw new Error("observed");
     });
   });
 
+  describe("makes errors in a module that runs after an awaiting dependency, in a job with no promise", () => {
+    const getFiles = (expected: string) => ({
+      "main.js": getMain(
+        `import { log } from "./log.js";
+        import "./slow.js";
+        const made = new Error("made");
+        let parsed = "";
+        try { JSON.parse("{"); } catch (error) { parsed = error.name; }
+        let read = "";
+        try { null.x; } catch (error) { read = error.message; }
+        log.push(made.message, parsed, read);`,
+        expected,
+      ),
+      "log.js": "export const log = [];",
+      "slow.js": `import { log } from "./log.js";
+        log.push("slow");
+        await null;`,
+    });
+
+    it("agrees with Node", async () => {
+      expect(
+        (
+          await checkModules(
+            getFiles("slow,made,SyntaxError,Cannot read properties of null (reading 'x')"),
+          )
+        ).message,
+      ).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(
+        (
+          await checkModules(
+            getFiles("slow,made,SyntaxError,Cannot read properties of null (reading 'y')"),
+          )
+        ).message,
+      ).toContain(THREW);
+    });
+  });
+
   describe("resolves star exports and leaves out an ambiguous name", () => {
     const getFiles = (expected: string) => ({
       "main.js": getMain(
@@ -1391,6 +1431,53 @@ if (log.join() !== "true,1,10,20,y") throw new Error(log.join());
   });
 });
 
+describe("runs Node's diagnostics_channel as Node does, as lru-cache publishes its metrics", () => {
+  const getFiles = (expected: string) => ({
+    "main.js": getMain(
+      `import { channel, hasSubscribers, subscribe, unsubscribe, tracingChannel, Channel } from "node:diagnostics_channel";
+      const log = [];
+      const metrics = channel("cache:metrics");
+      log.push(metrics === channel("cache:metrics"), metrics instanceof Channel, metrics.name, metrics.hasSubscribers, hasSubscribers("cache:metrics"));
+      metrics.publish("dropped");
+      const onMessage = (message, name) => log.push("got:" + message + ":" + name);
+      metrics.subscribe(onMessage);
+      log.push(metrics.hasSubscribers, hasSubscribers("cache:metrics"), metrics instanceof Channel);
+      metrics.publish("set");
+      subscribe("cache:metrics", (message) => log.push("second:" + message));
+      metrics.publish("get");
+      log.push(metrics.unsubscribe(onMessage), metrics.unsubscribe(onMessage), unsubscribe("cache:other", onMessage));
+      metrics.publish("delete");
+      const tracing = tracingChannel("cache");
+      log.push(tracing.hasSubscribers, tracing.traceSync((a, b) => a + b, {}, undefined, 1, 2));
+      tracing.subscribe({
+        start: (context) => log.push("start:" + context.key),
+        end: (context) => log.push("end:" + context.result),
+        error: (context) => log.push("error:" + context.error.message),
+      });
+      log.push(tracing.hasSubscribers, tracing.traceSync(function () { return this.base * 2; }, { key: "k" }, { base: 21 }));
+      try {
+        tracing.traceSync(() => { throw new Error("boom"); }, { key: "e" });
+      } catch (error) {
+        log.push("caught:" + error.message);
+      }
+      log.push(tracing.start === channel("tracing:cache:start"), channel("tracing:cache:start").hasSubscribers);`,
+      expected,
+    ),
+  });
+  const LOG =
+    "true,true,cache:metrics,false,false,true,true,true,got:set:cache:metrics,got:get:cache:metrics,second:get,true,false,false,second:delete,false,3,start:k,end:42,true,42,start:e,error:boom,end:undefined,caught:boom,true,true";
+
+  it("agrees with Node", async () => {
+    expect((await checkModules(getFiles(LOG))).message).toBeUndefined();
+  });
+
+  it("rejects another result", async () => {
+    expect(
+      (await checkModules(getFiles(LOG.replace("second:get", "second:get,second:get")))).message,
+    ).toContain(THREW);
+  });
+});
+
 describe("gives a module Node's global, the global object that tslib exports its helpers onto", () => {
   const getFiles = (expected: string) => ({
     "main.js": getMain(
@@ -1907,10 +1994,54 @@ describe("gives a module a Timeout of setTimeout, which stops where its code use
       expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
     });
 
-    it.each(["2", "1.5", "-1", "NaN", '"0"'])("stops at a delay of %s", async (delay) => {
+    it.each(["-1", "NaN", '"0"', "2147483648"])("stops at a delay of %s", async (delay) => {
       expect(
         (await checkModules({ "main.js": `setTimeout(() => {}, ${delay});` })).message,
       ).toContain("tla-ts can't run a timer of a delay, which Node's clock times");
+    });
+  });
+
+  describe("fires a timer of a delay when no other task is ready", () => {
+    const getDelayFiles = (expected: string) => ({
+      "package.json": '{ "type": "module" }',
+      "main.js": `const log = [];
+        clearTimeout(setTimeout(() => log.push("a"), 0));
+        clearTimeout(setTimeout(() => log.push("b"), 5));
+        clearTimeout(undefined);
+        const first = setTimeout((x) => {
+          log.push(x);
+          clearTimeout(first);
+          setTimeout(() => {
+            log.push("d");
+            if (log.join() !== "${expected}") throw new Error(log.join());
+          }, 1.5);
+        }, 20, "c");`,
+    });
+
+    it("agrees with Node", async () => {
+      const result = await checkEntry(getDelayFiles("c,d"), "main.js");
+      expect([result.node, result.message]).toEqual([0, undefined]);
+    });
+
+    it("rejects another result", async () => {
+      const result = await checkEntry(getDelayFiles("a,c,d"), "main.js");
+      expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
+    });
+
+    it.each([
+      "setTimeout(() => {}, 10); setTimeout(() => {}, 20);",
+      "setTimeout(() => {}, 10); setTimeout(() => {});",
+      "setTimeout(() => {}, 10); setImmediate(() => {});",
+    ])("stops where the clock orders it among other tasks: %s", async (source) => {
+      expect((await checkModules({ "main.js": source })).message).toContain(
+        "tla-ts can't tell when Node fires a timer of a delay among other tasks, which its clock decides",
+      );
+    });
+
+    it("stops at clearTimeout of a value that isn't a Timeout", async () => {
+      expect((await checkModules({ "main.js": "clearTimeout(1);" })).message).toContain(
+        "tla-ts can't run the host's clearTimeout",
+      );
     });
   });
 
@@ -2748,14 +2879,6 @@ describe("runs Node's Response with a string body, as Hono's c.text and c.json b
   it.each([
     ["new Response(new Uint8Array(1))", "tla-ts can't run the host's Response"],
     ['new Response("x", 5)', "tla-ts can't run the host's Response"],
-    [
-      'new Response("x", { status: "201" })',
-      "tla-ts can't convert a Response status other than an integer from 0 to 65535",
-    ],
-    [
-      'new Response("x", { status: 200.5 })',
-      "tla-ts can't convert a Response status other than an integer from 0 to 65535",
-    ],
     ["Response()", "tla-ts can't run the host's Response"],
     ["Response.json({})", "tla-ts can't run the host's Response"],
     ['new Response("x").body', "tla-ts can't run the host's Response"],
@@ -2768,6 +2891,57 @@ describe("runs Node's Response with a string body, as Hono's c.text and c.json b
     ],
   ])("stops at %s", async (use, message) => {
     expect((await checkModules({ "main.js": `${use};` })).message).toContain(message);
+  });
+});
+
+describe("converts a Response status as Node's unsigned short, as Hono's HTTPException passes it", () => {
+  const getFiles = (expected: unknown[]) => ({
+    "package.json": '{ "type": "module" }',
+    "main.js": `const log = [];
+      for (const status of [-1, 65736, -65336, 4294967496, "201", 200.5, NaN, -0, 100, 70000, true, null,
+        { valueOf() { log.push("v"); return 202; } }, { valueOf() { throw new RangeError("inner"); } }, Symbol(), 1n]) {
+        try { log.push(new Response("x", { status }).status); } catch (error) { log.push(\`\${error.constructor.name}:\${error.message}\`); }
+      }
+      const init = { get status() { log.push("s"); return { valueOf() { log.push("v"); return 203; } }; }, get statusText() { log.push("t"); return ""; } };
+      log.push(new Response("x", init).status);
+      if (JSON.stringify(log) !== ${JSON.stringify(JSON.stringify(expected))}) throw new Error(JSON.stringify(log));`,
+  });
+  const RANGE = 'RangeError:init["status"] must be in the range of 200 to 599, inclusive.';
+  const LOG = [
+    RANGE,
+    200,
+    RANGE,
+    200,
+    201,
+    200,
+    RANGE,
+    RANGE,
+    RANGE,
+    RANGE,
+    RANGE,
+    RANGE,
+    "v",
+    202,
+    "RangeError:inner",
+    "TypeError:Cannot convert a Symbol value to a number",
+    RANGE,
+    "s",
+    "v",
+    "t",
+    203,
+  ];
+
+  it("agrees with Node", async () => {
+    const result = await checkEntry(getFiles(LOG), "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("rejects another result", async () => {
+    const result = await checkEntry(
+      getFiles(LOG.map((value, index) => (index === 1 ? RANGE : value))),
+      "main.js",
+    );
+    expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
   });
 });
 
@@ -2903,18 +3077,178 @@ describe("encodes a binary string in base64 with node:buffer's Buffer, as @lit-l
     const result = await checkEntry(getFiles(LOG.replace("rP9hYg==", "rP9hYw==")), "main.js");
     expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
   });
+});
+
+describe("runs Node's buffer module on a port of its C++ binding", () => {
+  const getFiles = (expected: string) => ({
+    "package.json": '{ "type": "module" }',
+    "main.js": getMain(
+      `const log = [];
+const text = Buffer.from("h\u00e9llo w\u00f6rld", "utf8");
+log.push(text.length, text.toString("hex"), text.toString("base64"), text.toString("latin1"), Buffer.byteLength("h\u00e9llo"));
+log.push(Buffer.concat([text, Buffer.from([1, 2, 3])]).toString("base64url"), Buffer.alloc(4, "ab").toString());
+log.push(Buffer.compare(Buffer.from("a"), Buffer.from("b")), text.indexOf("w\u00f6r"), text.subarray(1, 4).toString("hex"));
+log.push(text.readUInt16BE(0), text.equals(Buffer.from("h\u00e9llo w\u00f6rld")), Buffer.isBuffer(text), JSON.stringify(Buffer.from([1, 2])));
+log.push(Buffer.allocUnsafe(8).fill(0)[0], Buffer.from("aGk", "base64").toString(), Buffer.from("zz", "hex").length);`,
+      expected,
+    ),
+  });
+  const LOG =
+    '13,68c3a96c6c6f2077c3b6726c64,aMOpbGxvIHfDtnJsZA==,h\u00c3\u00a9llo w\u00c3\u00b6rld,6,aMOpbGxvIHfDtnJsZAECAw,abab,-1,7,c3a96c,26819,true,true,{\\"type\\":\\"Buffer\\",\\"data\\":[1,2]},0,hi,0';
+
+  it("agrees with Node", async () => {
+    const result = await checkEntry(getFiles(LOG), "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("rejects another result", async () => {
+    const result = await checkEntry(getFiles(LOG.replace("26819", "26818")), "main.js");
+    expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
+  });
+
+  it("stops at a byte of Buffer.allocUnsafe that nothing wrote", async () => {
+    expect((await checkModules({ "main.js": "Buffer.allocUnsafe(8)[0];" })).message).toContain(
+      "tla-ts can't read a byte of uninitialized Buffer memory, which holds what the host left there",
+    );
+  });
 
   it.each([
-    'Buffer.from("a")',
-    'Buffer.from("a", "hex")',
-    "Buffer.alloc(1)",
-    'Buffer.from("a", "binary").toString("hex")',
-    'Buffer.from("a", "binary").length',
-    'Buffer.from("a", "binary").toString.call({}, "base64")',
-  ])("stops at %s", async (use) => {
+    'Buffer.from("ab").byteOffset',
+    "Buffer.allocUnsafe(8).buffer",
+    "new DataView(Buffer.allocUnsafeSlow(8, 64).buffer)",
+  ])("stops at %s, whose offset depends on what the host allocated", async (use) => {
     expect((await checkModules({ "main.js": `${use};` })).message).toContain(
-      "tla-ts can't run the host's Buffer",
+      "tla-ts can't tell where a Buffer from Node's pool or an aligned allocation starts in its ArrayBuffer, which depends on what the host allocated before it",
     );
+  });
+});
+
+describe("defines the global Buffer as an accessor, as Node's bootstrap does", () => {
+  const getFiles = (expected: string) => ({
+    "package.json": '{ "type": "module" }',
+    "main.js": getMain(
+      `const descriptor = Object.getOwnPropertyDescriptor(globalThis, "Buffer");
+const log = [typeof descriptor.get, descriptor.get.name, descriptor.set.name, descriptor.get.length, descriptor.set.length];
+log.push(descriptor.enumerable, descriptor.configurable, "value" in descriptor);
+const original = Buffer;
+Buffer = 1;
+log.push(Buffer, globalThis.Buffer);
+Buffer = original;
+log.push(Buffer.from("a").length, Buffer === descriptor.get());`,
+      expected,
+    ),
+  });
+  const LOG = "function,get,set,0,1,false,true,false,1,1,1,true";
+
+  it("agrees with Node", async () => {
+    const result = await checkEntry(getFiles(LOG), "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("rejects another result", async () => {
+    const result = await checkEntry(getFiles(LOG.replace("get,set", "get,get")), "main.js");
+    expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
+  });
+});
+
+describe("passes Node's test-buffer-tostring, test-buffer-badhex and test-buffer-equals", () => {
+  const getFiles = (expected: string) => ({
+    "package.json": '{ "type": "module" }',
+    "main.js": getMain(
+      `const results = [];
+const check = (actual, expected) => results.push(actual === expected);
+for (const encoding of ["utf8", "utf-8", "ucs2", "ucs-2", "ascii", "latin1", "binary", "utf16le", "utf-16le"].flatMap((name) => [name, name.toUpperCase()])) {
+  check(Buffer.from("foo", encoding).toString(encoding), "foo");
+}
+for (const size of [514, 516]) check(Buffer.alloc(size, 0x61).toString("utf16le", 1), "\\u6161".repeat((size - 1) >>> 1));
+for (const encoding of ["base64", "BASE64"]) check(Buffer.from("Zm9v", encoding).toString(encoding), "Zm9v");
+for (const encoding of ["hex", "HEX"]) check(Buffer.from("666f6f", encoding).toString(encoding), "666f6f");
+for (let count = 1; count < 10; count++) check(Buffer.isEncoding(String(count).repeat(count)), false);
+{
+  const buf = Buffer.alloc(4);
+  check(buf.equals(Buffer.from([0, 0, 0, 0])), true);
+  check(buf.write("abcdxx", 0, "hex"), 2);
+  check(buf.toString("hex"), "abcd0000");
+  check(buf.write("abcdef01", 0, "hex"), 4);
+  check(buf.toString("hex"), "abcdef01");
+  check(Buffer.from(buf.toString("hex"), "hex").toString("hex"), buf.toString("hex"));
+}
+{
+  const buf = Buffer.alloc(5);
+  check(buf.write("abcdxx", 1, "hex"), 2);
+  check(buf.toString("hex"), "00abcd0000");
+}
+{
+  const buf = Buffer.alloc(4);
+  check(buf.write("xxabcd", 0, "hex"), 0);
+  check(buf.write("xxab", 1, "hex"), 0);
+  check(buf.write("cdxxab", 0, "hex"), 1);
+  check(buf.equals(Buffer.from([0xcd, 0, 0, 0])), true);
+}
+{
+  const buf = Buffer.alloc(256);
+  for (let index = 0; index < 256; index++) buf[index] = index;
+  const hex = buf.toString("hex");
+  check(Buffer.from(hex, "hex").equals(buf), true);
+  check(Buffer.from(\`\${hex.slice(0, 256)}xx\${hex.slice(256, 510)}\`, "hex").equals(buf.slice(0, 128)), true);
+}
+{
+  const b = Buffer.from("abcdf");
+  const c = Buffer.from("abcdf");
+  const d = Buffer.from("abcde");
+  const e = Buffer.from("abcdef");
+  check(b.equals(c), true);
+  check(c.equals(d), false);
+  check(d.equals(e), false);
+  check(d.equals(d), true);
+  check(d.equals(new Uint8Array([0x61, 0x62, 0x63, 0x64, 0x65])), true);
+}
+const log = [results.length, results.every(Boolean)];`,
+      expected,
+    ),
+  });
+
+  it("agrees with Node", async () => {
+    const result = await checkEntry(getFiles("52,true"), "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("rejects another result", async () => {
+    const result = await checkEntry(getFiles("52,false"), "main.js");
+    expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
+  });
+});
+
+describe("encodes and compares a token's parts with Buffer, as jws does", () => {
+  const getFiles = (expected: string) => ({
+    "package.json": '{ "type": "module" }',
+    "main.js": getMain(
+      `const log = [];
+const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64").replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+const token = [encode({ alg: "HS256", typ: "JWT" }), encode({ sub: "alice" })].join(".");
+const parts = token.split(".");
+const payload = JSON.parse(Buffer.from(parts[1], "base64").toString("utf8"));
+const isEqual = (left, right) => {
+  if (left.length !== right.length) return false;
+  let difference = 0;
+  for (let index = 0; index < left.length; index++) difference |= left[index] ^ right[index];
+  return difference === 0;
+};
+log.push(token, payload.sub, isEqual(Buffer.from(parts[0]), Buffer.from(parts[0])), isEqual(Buffer.from("a"), Buffer.from("b")));
+log.push(Buffer.alloc(4).byteOffset, Buffer.allocUnsafeSlow(100).byteOffset, Buffer.allocUnsafeSlow(8, 8).byteOffset);`,
+      expected,
+    ),
+  });
+  const LOG = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhbGljZSJ9,alice,true,false,0,0,0";
+
+  it("agrees with Node", async () => {
+    const result = await checkEntry(getFiles(LOG), "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("rejects another result", async () => {
+    const result = await checkEntry(getFiles(LOG.replace("alice,true", "alice,false")), "main.js");
+    expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
   });
 });
 

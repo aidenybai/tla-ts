@@ -957,7 +957,7 @@ console.log(JSON.stringify(holds));`);
     it("passes where cancel checks and writes in one request", async () => {
       expectCounts(
         await checkService(`await updateUnless(id, "cancelling", "completed");`),
-      ).toEqual(["success", 82, 372]);
+      ).toEqual(["success", 191, 885]);
     });
 
     it("starts at most the given number of calls of each function at once", async () => {
@@ -968,8 +968,56 @@ console.log(JSON.stringify(holds));`);
       ]);
       expectCounts(await checkService(racing, { calls: 2 })).toEqual([
         "invariant-violation",
-        86,
-        156,
+        118,
+        184,
+      ]);
+    });
+
+    it("tells apart concurrent calls with the same arguments", async () => {
+      const result = await checkRuns(`import { request } from "tla-ts:io";
+let stored = 0;
+let fetched: number | undefined;
+let isStaleServed = false;
+export const write = async () => {
+  stored = 1;
+};
+export const read = async () => {
+  if (fetched !== undefined && !isStaleServed) {
+    isStaleServed = true;
+    return fetched;
+  }
+  fetched = stored;
+  const fresh = await request("fetch", () => stored);
+  fetched = undefined;
+  isStaleServed = false;
+  return fresh;
+};
+`);
+      expect([result.status, result.name]).toEqual(["invariant-violation", "Linearizable"]);
+      expect(
+        runScript<string[]>(`const runs = await import(${JSON.stringify(runsUrl)});
+const results = [];
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+const complete = async (label) => {
+  io.complete(io.getLabels().indexOf(label));
+  await settle();
+};
+runs.read().then((value) => results.push(\`first read returns \${value}\`));
+runs.write().then(() => results.push("write returns"));
+await settle();
+runs.read().then((value) => results.push(\`second read returns \${value}\`));
+await settle();
+await complete("fetch");
+const alone = runs.read();
+await settle();
+await complete("fetch");
+results.push(\`a read alone returns \${await alone}\`);
+console.log(JSON.stringify(results));`),
+      ).toEqual([
+        "write returns",
+        "second read returns 0",
+        "first read returns 1",
+        "a read alone returns 1",
       ]);
     });
 
@@ -1705,7 +1753,7 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
             getSource("<=", "count === 1 ? Promise.reject(count) : Promise.resolve(count)"),
           )
         ).message,
-      ).toContain('the second argument was:\n"1"');
+      ).toContain('the second argument was:\n"tick throws: 1 (arguments <<>>, at spec.ts:3)"');
     });
   });
 
@@ -2568,7 +2616,9 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
         false,
       );
       expect(result.status).toBe("error");
-      expect(result.message).toContain(FAILURE);
+      expect(result.message).toContain(
+        '"add throws: a promise is left rejected with no handler: offline (arguments <<\\"a\\">>, at spec.ts:7)"',
+      );
     });
 
     it("fails at a check's floating promise", async () => {
@@ -3274,12 +3324,12 @@ export const small = () => count < 2;
         constructor(count: 0 | 1) {
           this.count = count;
         }
-        next() {
+        get next() {
           return this.count + 1;
         }
       }
       export const read = (counter: Counter) => counter.count;
-      export const bump = (counter: Counter) => counter.next();
+      export const bump = (counter: Counter) => counter.next;
     `;
 
     it("constructs the counters that both calls take once", async () => {
@@ -3496,7 +3546,9 @@ export const small = () => count < 2;
     it("throws where a declare binds nothing, as Node does", async () => {
       const result = await checkModel(getSource("declare const pending: Set<number>;"));
       expect([result.status, result.distinct]).toEqual(["error", 1]);
-      expect(result.message).toContain('"pending is not defined"');
+      expect(result.message).toContain(
+        '"take throws: pending is not defined (arguments <<>>, at spec.ts:4)"',
+      );
     });
 
     it("takes the step where the module binds it", async () => {
@@ -5022,7 +5074,10 @@ ASSUME \A i \in DOMAIN PoolKeyLists : LET keys == PoolKeyLists[i] IN
 
     it("finds the violation of ResourceMutex where a client takes a resource another holds", async () => {
       const result = await checkModel(source.replace(" || !given.isDisjointFrom(taken)", ""), path);
-      expect(result.message).toContain('"two clients hold a resource"');
+      expect(result.message).toContain(
+        '"checkMutex throws: two clients hold a resource (arguments <<\\"c2\\", \\"c1\\">>, at ',
+      );
+      expect(result.message).toContain('simple-allocator.ts:32)"');
     });
   });
 

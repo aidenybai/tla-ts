@@ -73,7 +73,11 @@ export interface LivenessChecker {
   storeState: (pending: number, index: number) => void;
   getStateCounts: () => number[];
   findViolation: () => Lasso | undefined;
-  getViolatedProperties: (path: Value[][], cycleStart: number) => string[];
+  getViolatedProperties: (
+    path: Value[][],
+    cycleStart: number,
+    onFailure: (error: TlaEvaluationError) => void,
+  ) => string[];
 }
 
 interface Expansion {
@@ -515,7 +519,7 @@ const getViolatedProperties = (
   path: Value[][],
   cycleStart: number,
   environment: Environment,
-  failures?: TlaEvaluationError[],
+  onFailure: (error: TlaEvaluationError) => void,
 ) => [
   ...new Set(
     properties
@@ -529,8 +533,8 @@ const getViolatedProperties = (
             getInterpretedAtoms(environment),
           );
         } catch (error) {
-          if (!failures || !(error instanceof TlaEvaluationError)) throw error;
-          failures.push(error);
+          if (!(error instanceof TlaEvaluationError)) throw error;
+          onFailure(error);
           return false;
         }
       })
@@ -559,7 +563,7 @@ export const createLivenessChecks = (
         lasso.positions.map((position) => trace[position]),
         lasso.cyclePosition - 1,
         environment,
-        failures,
+        (error) => failures.push(error),
       );
       return { ...lasso, properties: violated, failures };
     },
@@ -742,8 +746,8 @@ export const createLivenessChecker = (
     storeState: graph.storeState,
     getStateCounts: graph.getStateCounts,
     findViolation: graph.findViolation,
-    getViolatedProperties: (path, cycleStart) =>
-      getViolatedProperties(properties, path, cycleStart, environment),
+    getViolatedProperties: (path, cycleStart, onFailure) =>
+      getViolatedProperties(properties, path, cycleStart, environment, onFailure),
   };
 };
 

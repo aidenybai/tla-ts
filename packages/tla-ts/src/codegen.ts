@@ -1221,6 +1221,16 @@ const createGenerator = (
 const GENERATED_HELPERS = createGeneratedHelpers();
 const GENERATED_HELPER_COUNT = Object.keys(GENERATED_HELPERS).length;
 
+const MAX_GENERATED_FACTORY_CACHE = 4096;
+const generatedFactoryCache = new Map<
+  string,
+  (
+    implication: typeof GENERATED_HELPERS.implication,
+    helpers: typeof GENERATED_HELPERS,
+    references: unknown[],
+  ) => OperatorCode["strict"]
+>();
+
 const createGeneratedFunction = (
   generator: Generator,
   body: string,
@@ -1236,7 +1246,19 @@ const createGeneratedFunction = (
   }
   const helpersSource = generator.helpers.length > 0 ? `${generator.helpers.join("\n")}\n` : "";
   const source = `${helpersSource}return (context${parameters}) => { const state = context.state; const next = context.next; let primed;${generator.hasEmptied ? " let emptied;" : ""} let applied; ${body} };`;
-  const factory = new Function("implication", "H,R", source);
+  let factory = generatedFactoryCache.get(source);
+  if (factory === undefined) {
+    factory = new Function("implication", "H,R", source) as (
+      implication: typeof GENERATED_HELPERS.implication,
+      helpers: typeof GENERATED_HELPERS,
+      references: unknown[],
+    ) => OperatorCode["strict"];
+    if (generatedFactoryCache.size >= MAX_GENERATED_FACTORY_CACHE) {
+      const oldest = generatedFactoryCache.keys().next().value;
+      if (oldest !== undefined) generatedFactoryCache.delete(oldest);
+    }
+    generatedFactoryCache.set(source, factory);
+  }
   return factory(GENERATED_HELPERS.implication, GENERATED_HELPERS, generator.references);
 };
 

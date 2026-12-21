@@ -40,6 +40,7 @@
     "subset-font": "^2.9.0",
     "tailwindcss": "4.3.3",
     "typescript": "^7.1.2",
+    "umap-js": "1.4.0",
     "vite": "npm:@voidzero-dev/vite-plus-core@8.4.4000",
     "vite-plus": "1.11.0"
   },

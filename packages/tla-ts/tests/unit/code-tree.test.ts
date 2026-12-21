@@ -251,6 +251,20 @@ const getModuleParts = () => [
 ];
 
 describe("the layout of a program's code", () => {
+  it("records a quoted string once whether text or a stored definition uses it first", () => {
+    installCodeStore();
+    const laidOut = layOutStoredModule("Code", [
+      "---- MODULE Code ----",
+      defineOperator("Quoted", [], tuple([string('"error"'), string('"String"')])),
+      'Before == "error"',
+      defineOperator("Both", [], tuple([string("error"), string("String")])),
+      'After == "String"',
+      "====",
+    ]);
+    const tokens = tokenize(laidOut.getText());
+    expect(laidOut.texts.parsed).toEqual([...new Set(getParsedTexts(tokens))]);
+  });
+
   it("places each node where the parser reads it in the text it prints as", () => {
     const parts = getModuleParts();
     const laidOut = layOutStoredModule("Code", parts);
