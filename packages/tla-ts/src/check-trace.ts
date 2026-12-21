@@ -273,12 +273,12 @@ export const createTraceBuilder = (context: TraceContext) => {
       const counts = coverage && getCounts(coverage);
       const probe = captureOutput(() => getFingerprintError(value));
       const error = probe.result;
+      if (error === undefined) printOutput(probe.lines);
+      else if (coverage && counts) setCounts(coverage, counts);
+      const isEqual = isEqualOnRebuild(value, successor[position]);
       // TLC converts a lazy value as it compares it, so a conversion that throws an EvalException fails the comparison with the fingerprint's error.
-      const isFailed = error !== undefined && isEvalException(error) && hasLazyPart(value);
-      if (error === undefined || isFailed) printOutput(probe.lines);
-      if (isFailed) throw error;
-      if (error && coverage && counts) setCounts(coverage, counts);
-      return isEqualOnRebuild(value, successor[position]);
+      if (error && isEvalException(error) && hasLazyPart(value)) throw error;
+      return isEqual;
     });
   const runWhileExpanding = <Result>(index: number, run: () => Result) => {
     const expanding = { ...current };
