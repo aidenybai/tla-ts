@@ -18,7 +18,7 @@ import { useInView } from "@/hooks/use-in-view";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { TitleText } from "@/components/ui/title-text";
 import { ToolbarButton, ToolbarRoot } from "@/components/ui/toolbar";
-import { ZOOM_STEP } from "@/hooks/use-statechart-state";
+import { ZOOM_STEP } from "@/lib/utils";
 import { createBugScene, drawBugMap, type BugMarker, type Rotation } from "@/lib/bug-map";
 import type { BugPreview } from "@/lib/site-data";
 
