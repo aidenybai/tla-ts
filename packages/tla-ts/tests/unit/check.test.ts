@@ -18650,6 +18650,51 @@ Next == /\\ x = 0
 
   it.each([
     [
+      "{1} \\cap UNION {<<1>>}",
+      [
+        "line 5, col 9 to line 5, col 35 of module M: 0",
+        "|line 5, col 14 to line 5, col 35 of module M: 2",
+        "||line 5, col 14 to line 5, col 16 of module M: 2",
+        "||line 5, col 23 to line 5, col 35 of module M: 2",
+        "|||line 5, col 29 to line 5, col 35 of module M: 2:2",
+        "||||line 5, col 30 to line 5, col 34 of module M: 2",
+      ],
+    ],
+    [
+      "{1} \\ UNION {<<1>>}",
+      [
+        "line 5, col 9 to line 5, col 32 of module M: 0",
+        "|line 5, col 14 to line 5, col 32 of module M: 2",
+        "||line 5, col 14 to line 5, col 16 of module M: 2",
+        "||line 5, col 20 to line 5, col 32 of module M: 2",
+        "|||line 5, col 26 to line 5, col 32 of module M: 2:2",
+        "||||line 5, col 27 to line 5, col 31 of module M: 2",
+      ],
+    ],
+    [
+      "{{1}, {2}} \\cap SUBSET x",
+      [
+        "line 5, col 9 to line 5, col 37 of module M: 2",
+        "|line 5, col 14 to line 5, col 37 of module M: 4",
+        "||line 5, col 14 to line 5, col 23 of module M: 4",
+        "|||line 5, col 15 to line 5, col 17 of module M: 4:6",
+        "|||line 5, col 20 to line 5, col 22 of module M: 4:2",
+        "||line 5, col 30 to line 5, col 37 of module M: 4",
+      ],
+    ],
+  ])(
+    "charges the elements that the membership tests of %s draw, as TLC's SetEnumValue#cap and #diff do",
+    async (operation, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = {1}\nNext == x' = ${operation}\n====`,
+        "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      );
+      expect(lines?.at(-1)).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
       "\\cup",
       "Ap2(\\cup, {y * 2 : y \\in 1..x}, {1, 2}) # {}",
       [

@@ -4357,7 +4357,7 @@ const compileCoveredBuiltin = (
       leftValue: Value,
       rightValue: Value,
       onDraw: (() => void) | undefined,
-    ) => combineSets(operator, leftValue, rightValue, onDraw);
+    ) => combineSets(operator, leftValue, rightValue, coverage.isMember, onDraw);
     return (context) => {
       const leftValue = left(context);
       const rightValue = right(context);
