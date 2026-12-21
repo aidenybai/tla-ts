@@ -812,6 +812,7 @@ interface FrameOptions {
   compiled?: ts.SourceFile;
   isService?: boolean;
   instances?: readonly ClassInstance[];
+  unbuiltInstances?: ReadonlyMap<string, string>;
   // Whether Node runs the file as an ES module, whose bindings exist only once it loads.
   isModule?: boolean;
 }
@@ -824,6 +825,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     options.compiled ?? parseFile(fileName, getCompiledText(fileName, source, system));
   const isService = options.isService ?? false;
   const instances = options.instances ?? [];
+  const unbuiltInstances = options.unbuiltInstances ?? new Map<string, string>();
   const program = createProgram(source, fileName.replaceAll("\\", "/"), options.library, system);
   const sourceFile = program.sourceFile;
   const checker = program.checker;
@@ -4131,7 +4133,12 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         : [];
     }),
   );
-  const unbuilt = new Map<ClassInstance, string>();
+  const unbuilt = new Map(
+    instances.flatMap((instance) => {
+      const reason = unbuiltInstances.get(instance.name);
+      return reason === undefined ? [] : [[instance, reason] as const];
+    }),
+  );
   for (const [constructed, reason] of unchosen) {
     if (constructed.parameter.isRequired && !unbuilt.has(constructed.instance)) {
       unbuilt.set(
@@ -4139,6 +4146,12 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         `tla-ts can't choose every value of the parameter ${constructed.parameter.name} of new ${constructed.instance.name}: ${reason}`,
       );
     }
+  }
+  if (unbuilt.size > unbuiltInstances.size) {
+    return {
+      kind: "unbuilt" as const,
+      unbuilt: new Map([...unbuilt].map((entry) => [entry[0].name, entry[1]])),
+    };
   }
   for (const instance of instances) {
     if (unbuilt.has(instance)) continue;
@@ -4728,6 +4741,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     });
   }
   return {
+    kind: "framed" as const,
     isScript: called.length === 0,
     exportCounts: hasExports(sourceFile, commonJs)
       ? {
