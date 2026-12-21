@@ -148,7 +148,7 @@ WebMoveEachRange(s, ranges, change) ==
   LET slots == O(s, Head(ranges)).slots
       start == WebMovePoint(s, slots.start, change)
       end == WebMovePoint(s, slots.end, change)
-  IN WebMoveEachRange(IF start = slots.start /\ end = slots.end THEN s ELSE SetSlots(s, Head(ranges), [start |-> start, end |-> end]), Tail(ranges), change)
+  IN WebMoveEachRange(WebPutRange(s, Head(ranges), start, end).s, Tail(ranges), change)
 WebMovePoint(s, point, change) ==
   LET offset == point.offset
       isAt == point.node = change.node
@@ -214,7 +214,10 @@ Document_createRange(s, this, a) == WebNewRange(s, WebPoint(this, 0), WebPoint(t
 Range_cloneRange(s, this, a) == WebNewRange(s, O(s, this).slots.start, O(s, this).slots.end)
 Range_detach(s, this, a) == Ok(s, Undefined)
 Range_get_commonAncestorContainer(s, this) == LET slots == O(s, this).slots IN Ok(s, WebCommon(s, slots.start.node, slots.end.node))
-WebPutRange(s, this, start, end) == Ok(SetSlots(s, this, [start |-> start, end |-> end]), Undefined)
+WebPutRange(s, this, start, end) ==
+  LET slots == O(s, this).slots IN
+  IF slots.start = start /\ slots.end = end THEN Ok(s, Undefined)
+  ELSE LET s1 == SetSlots(s, this, [start |-> start, end |-> end]) IN Ok(IF WebState(s).selected = this THEN WebNoteSelection(s1) ELSE s1, Undefined)
 WebRangeRoot(s, this) == WebRoot(s, O(s, this).slots.start.node)
 WebSetBoundary(s, this, node, offset, isStart) ==
   LET slots == O(s, this).slots

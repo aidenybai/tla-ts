@@ -82,6 +82,8 @@ WebRunTask(s, timer) ==
     [] task.kind = "contentLoaded" -> WebContentLoaded(s)
     [] task.kind = "load" -> IF WebState(s).delays = {} THEN WebLoad(s) ELSE WebAddTimer(s, NumFromInt(0), task).s
     [] task.kind = "frame" -> WebRunFrameTask(s)
+    [] task.kind = "selection" ->
+         LET s1 == SetWebState(s, [hasSelectionTask |-> FALSE]) IN WebFire(s1, WebState(s1).document, N("selectionchange")).s
     [] task.kind = "toggle" -> WebToggled(s, task)
     [] task.kind = "navigate" -> WebNavigate(s, task.url).s
     [] task.kind = "script" -> WebRunQueuedScript(s, task)

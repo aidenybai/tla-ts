@@ -2265,6 +2265,41 @@ RECURSIVE WebEndParsing(_)
 RECURSIVE WebContentLoaded(_)
 RECURSIVE WebLoad(_)
 RECURSIVE WebRunPage(_, _, _)
+RECURSIVE WebSelection(_)
+RECURSIVE Document_getSelection(_, _, _)
+RECURSIVE Window_getSelection(_, _, _)
+RECURSIVE WebNoteSelection(_)
+RECURSIVE WebSelect(_, _, _, _, _)
+RECURSIVE WebSelectPoints(_, _, _, _, _, _)
+RECURSIVE WebIsInPage(_, _)
+RECURSIVE WebIsSelected(_)
+RECURSIVE WebSelectionPoint(_, _, _)
+RECURSIVE WebSelectionEnd(_, _, _)
+RECURSIVE Selection_get_anchorNode(_, _)
+RECURSIVE Selection_get_anchorOffset(_, _)
+RECURSIVE Selection_get_focusNode(_, _)
+RECURSIVE Selection_get_focusOffset(_, _)
+RECURSIVE WebIsCollapsed(_, _)
+RECURSIVE Selection_get_isCollapsed(_, _)
+RECURSIVE Selection_get_rangeCount(_, _)
+RECURSIVE Selection_get_type(_, _)
+RECURSIVE Selection_get_direction(_, _)
+RECURSIVE Selection_getRangeAt(_, _, _)
+RECURSIVE Selection_addRange(_, _, _)
+RECURSIVE Selection_removeRange(_, _, _)
+RECURSIVE Selection_removeAllRanges(_, _, _)
+RECURSIVE Selection_empty(_, _, _)
+RECURSIVE Selection_collapse(_, _, _)
+RECURSIVE Selection_setPosition(_, _, _)
+RECURSIVE WebCollapseTo(_, _, _)
+RECURSIVE Selection_collapseToStart(_, _, _)
+RECURSIVE Selection_collapseToEnd(_, _, _)
+RECURSIVE Selection_extend(_, _, _)
+RECURSIVE Selection_setBaseAndExtent(_, _, _)
+RECURSIVE Selection_selectAllChildren(_, _, _)
+RECURSIVE Selection_deleteFromDocument(_, _, _)
+RECURSIVE Selection_containsNode(_, _, _)
+RECURSIVE Selection_toString(_, _, _)
 RECURSIVE WebIsCustomStyle(_)
 RECURSIVE WebStyleNumber(_)
 RECURSIVE WebStyleInRange(_, _)
@@ -18671,7 +18706,7 @@ WebStringKinds == {"DOMString", "USVString", "ByteString", "enum"}
 WebNumericKinds == {"integer", "float"}
 WebAgentStart ==
   [tasks |-> <<>>, time |-> 1, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, handles |-> <<>>, nextHandle |-> 1, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
-   currentEvent |-> Undefined, isReporting |-> FALSE, errors |-> <<>>, document |-> Null, ranges |-> <<>>, iterators |-> <<>>, hasObservers |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasForms |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE, name |-> EmptyStr]
+   currentEvent |-> Undefined, isReporting |-> FALSE, errors |-> <<>>, document |-> Null, ranges |-> <<>>, iterators |-> <<>>, selected |-> Null, hasSelectionTask |-> FALSE, hasObservers |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasForms |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE, name |-> EmptyStr]
 WebRealmState == WebRealm(InitialState)
 WebInitialState == WebStartDocument(WebRealmState)
 WebIdnaRuns ==
@@ -21141,6 +21176,7 @@ WebDocumentBuiltin(s, f, m, this, args, nt) ==
     [] m = "createNodeIterator" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> Num(StrToNum(N("4294967295")))], [t |-> [k |-> "nullable", t |-> [k |-> "callbackInterface", name |-> "NodeFilter"]], opt |-> TRUE, rest |-> FALSE, default |-> Null]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_createNodeIterator(r.s, Val(r).this, Val(r).args)
     [] m = "createTreeWalker" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> Num(StrToNum(N("4294967295")))], [t |-> [k |-> "nullable", t |-> [k |-> "callbackInterface", name |-> "NodeFilter"]], opt |-> TRUE, rest |-> FALSE, default |-> Null]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_createTreeWalker(r.s, Val(r).this, Val(r).args)
     [] m = "getElementsByName" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_getElementsByName(r.s, Val(r).this, Val(r).args)
+    [] m = "getSelection" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_getSelection(r.s, Val(r).this, Val(r).args)
     [] m = "getElementById" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE NonElementParentNode_getElementById(r.s, Val(r).this, Val(r).args)
     [] m = "prepend" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Node"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> TRUE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ParentNode_prepend(r.s, Val(r).this, Val(r).args)
     [] m = "append" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Node"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> TRUE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ParentNode_append(r.s, Val(r).this, Val(r).args)
@@ -24674,6 +24710,29 @@ WebSecurityPolicyViolationEventBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"SecurityPolicyViolationEvent", m>>)
 WebSelectionBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get anchorNode" -> IF ~WebIs(s, this, "Selection") THEN ThrowTypeError(s) ELSE Selection_get_anchorNode(s, this)
+    [] m = "get anchorOffset" -> IF ~WebIs(s, this, "Selection") THEN ThrowTypeError(s) ELSE Selection_get_anchorOffset(s, this)
+    [] m = "get focusNode" -> IF ~WebIs(s, this, "Selection") THEN ThrowTypeError(s) ELSE Selection_get_focusNode(s, this)
+    [] m = "get focusOffset" -> IF ~WebIs(s, this, "Selection") THEN ThrowTypeError(s) ELSE Selection_get_focusOffset(s, this)
+    [] m = "get isCollapsed" -> IF ~WebIs(s, this, "Selection") THEN ThrowTypeError(s) ELSE Selection_get_isCollapsed(s, this)
+    [] m = "get rangeCount" -> IF ~WebIs(s, this, "Selection") THEN ThrowTypeError(s) ELSE Selection_get_rangeCount(s, this)
+    [] m = "get type" -> IF ~WebIs(s, this, "Selection") THEN ThrowTypeError(s) ELSE Selection_get_type(s, this)
+    [] m = "get direction" -> IF ~WebIs(s, this, "Selection") THEN ThrowTypeError(s) ELSE Selection_get_direction(s, this)
+    [] m = "getRangeAt" -> LET r == WebOperation(s, "Selection", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Selection_getRangeAt(r.s, Val(r).this, Val(r).args)
+    [] m = "addRange" -> LET r == WebOperation(s, "Selection", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Range"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Selection_addRange(r.s, Val(r).this, Val(r).args)
+    [] m = "removeRange" -> LET r == WebOperation(s, "Selection", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Range"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Selection_removeRange(r.s, Val(r).this, Val(r).args)
+    [] m = "removeAllRanges" -> LET r == WebOperation(s, "Selection", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Selection_removeAllRanges(r.s, Val(r).this, Val(r).args)
+    [] m = "empty" -> LET r == WebOperation(s, "Selection", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Selection_empty(r.s, Val(r).this, Val(r).args)
+    [] m = "collapse" -> LET r == WebOperation(s, "Selection", FALSE, this, args, <<<<[t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Node"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)]>>>>) IN IF IsAbrupt(r) THEN r ELSE Selection_collapse(r.s, Val(r).this, Val(r).args)
+    [] m = "setPosition" -> LET r == WebOperation(s, "Selection", FALSE, this, args, <<<<[t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Node"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)]>>>>) IN IF IsAbrupt(r) THEN r ELSE Selection_setPosition(r.s, Val(r).this, Val(r).args)
+    [] m = "collapseToStart" -> LET r == WebOperation(s, "Selection", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Selection_collapseToStart(r.s, Val(r).this, Val(r).args)
+    [] m = "collapseToEnd" -> LET r == WebOperation(s, "Selection", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Selection_collapseToEnd(r.s, Val(r).this, Val(r).args)
+    [] m = "extend" -> LET r == WebOperation(s, "Selection", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)]>>>>) IN IF IsAbrupt(r) THEN r ELSE Selection_extend(r.s, Val(r).this, Val(r).args)
+    [] m = "setBaseAndExtent" -> LET r == WebOperation(s, "Selection", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Selection_setBaseAndExtent(r.s, Val(r).this, Val(r).args)
+    [] m = "selectAllChildren" -> LET r == WebOperation(s, "Selection", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Selection_selectAllChildren(r.s, Val(r).this, Val(r).args)
+    [] m = "deleteFromDocument" -> LET r == WebOperation(s, "Selection", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Selection_deleteFromDocument(r.s, Val(r).this, Val(r).args)
+    [] m = "containsNode" -> LET r == WebOperation(s, "Selection", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "boolean"], opt |-> TRUE, rest |-> FALSE, default |-> False]>>>>) IN IF IsAbrupt(r) THEN r ELSE Selection_containsNode(r.s, Val(r).this, Val(r).args)
+    [] m = "toString" -> LET r == WebOperation(s, "Selection", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Selection_toString(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"Selection", m>>)
 WebServiceWorkerBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -25469,6 +25528,7 @@ WebWindowBuiltin(s, f, m, this, args, nt) ==
     [] m = "get isSecureContext" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_isSecureContext(s, self)
     [] m = "get crossOriginIsolated" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_crossOriginIsolated(s, self)
     [] m = "set scheduler" -> WebReplace(s, this, N("scheduler"), args)
+    [] m = "getSelection" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_getSelection(r.s, Val(r).this, Val(r).args)
     [] m = "fetch" -> WebPromise(LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Request"], [k |-> "USVString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "RequestInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_fetch(r.s, Val(r).this, Val(r).args))
     [] m = "reportError" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "any"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_reportError(r.s, Val(r).this, Val(r).args)
     [] m = "btoa" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_btoa(r.s, Val(r).this, Val(r).args)
@@ -26937,6 +26997,8 @@ WebRunTask(s, timer) ==
     [] task.kind = "contentLoaded" -> WebContentLoaded(s)
     [] task.kind = "load" -> IF WebState(s).delays = {} THEN WebLoad(s) ELSE WebAddTimer(s, NumFromInt(0), task).s
     [] task.kind = "frame" -> WebRunFrameTask(s)
+    [] task.kind = "selection" ->
+         LET s1 == SetWebState(s, [hasSelectionTask |-> FALSE]) IN WebFire(s1, WebState(s1).document, N("selectionchange")).s
     [] task.kind = "toggle" -> WebToggled(s, task)
     [] task.kind = "navigate" -> WebNavigate(s, task.url).s
     [] task.kind = "script" -> WebRunQueuedScript(s, task)
@@ -28119,7 +28181,7 @@ WebMoveEachRange(s, ranges, change) ==
   LET slots == O(s, Head(ranges)).slots
       start == WebMovePoint(s, slots.start, change)
       end == WebMovePoint(s, slots.end, change)
-  IN WebMoveEachRange(IF start = slots.start /\ end = slots.end THEN s ELSE SetSlots(s, Head(ranges), [start |-> start, end |-> end]), Tail(ranges), change)
+  IN WebMoveEachRange(WebPutRange(s, Head(ranges), start, end).s, Tail(ranges), change)
 WebMovePoint(s, point, change) ==
   LET offset == point.offset
       isAt == point.node = change.node
@@ -28180,7 +28242,10 @@ Document_createRange(s, this, a) == WebNewRange(s, WebPoint(this, 0), WebPoint(t
 Range_cloneRange(s, this, a) == WebNewRange(s, O(s, this).slots.start, O(s, this).slots.end)
 Range_detach(s, this, a) == Ok(s, Undefined)
 Range_get_commonAncestorContainer(s, this) == LET slots == O(s, this).slots IN Ok(s, WebCommon(s, slots.start.node, slots.end.node))
-WebPutRange(s, this, start, end) == Ok(SetSlots(s, this, [start |-> start, end |-> end]), Undefined)
+WebPutRange(s, this, start, end) ==
+  LET slots == O(s, this).slots IN
+  IF slots.start = start /\ slots.end = end THEN Ok(s, Undefined)
+  ELSE LET s1 == SetSlots(s, this, [start |-> start, end |-> end]) IN Ok(IF WebState(s).selected = this THEN WebNoteSelection(s1) ELSE s1, Undefined)
 WebRangeRoot(s, this) == WebRoot(s, O(s, this).slots.start.node)
 WebSetBoundary(s, this, node, offset, isStart) ==
   LET slots == O(s, this).slots
@@ -30711,6 +30776,92 @@ WebRunPage(s, url, markup) ==
       s2 == WebRunTasks(WebEndParsing(parsed.s))
       errors == WebState(s2).errors
   IN IF errors = <<>> THEN Ok(s2, Undefined) ELSE ThrowValue(s2, errors[1])
+WebSelection(s) == WebSame(s, WebState(s).document, "selection", "Selection", [isBackward |-> FALSE, isDirected |-> FALSE])
+Document_getSelection(s, this, a) == IF this = WebState(s).document THEN WebSelection(s) ELSE Ok(s, Null)
+Window_getSelection(s, this, a) == WebSelection(s)
+WebNoteSelection(s) ==
+  IF WebState(s).hasSelectionTask THEN s
+  ELSE WebAddTimer(SetWebState(s, [hasSelectionTask |-> TRUE]), PosZero, [kind |-> "selection"]).s
+WebSelect(s, this, range, isBackward, isDirected) ==
+  LET s1 == SetSlots(SetWebState(s, [selected |-> range]), this, [isBackward |-> isBackward, isDirected |-> isDirected])
+  IN Ok(IF WebState(s).selected = range THEN s1 ELSE WebNoteSelection(s1), Undefined)
+WebSelectPoints(s, this, start, end, isBackward, isDirected) ==
+  LET made == WebNewRange(s, start, end) IN WebSelect(made.s, this, Val(made), isBackward, isDirected)
+WebIsInPage(s, node) == WebRootHost(s, node) = WebState(s).document
+WebIsSelected(s) ==
+  LET range == WebState(s).selected IN range # Null /\ WebRangeRoot(s, range) = WebState(s).document
+WebSelectionPoint(s, this, isAnchor) ==
+  LET slots == O(s, WebState(s).selected).slots IN IF isAnchor = O(s, this).slots.isBackward THEN slots.end ELSE slots.start
+WebSelectionEnd(s, this, isAnchor) == IF WebIsSelected(s) THEN WebSelectionPoint(s, this, isAnchor) ELSE WebPoint(Null, 0)
+Selection_get_anchorNode(s, this) == Ok(s, WebSelectionEnd(s, this, TRUE).node)
+Selection_get_anchorOffset(s, this) == Ok(s, IntV(WebSelectionEnd(s, this, TRUE).offset))
+Selection_get_focusNode(s, this) == Ok(s, WebSelectionEnd(s, this, FALSE).node)
+Selection_get_focusOffset(s, this) == Ok(s, IntV(WebSelectionEnd(s, this, FALSE).offset))
+WebIsCollapsed(s, range) == O(s, range).slots.start = O(s, range).slots.end
+Selection_get_isCollapsed(s, this) == Ok(s, Bool(WebState(s).selected = Null \/ WebIsCollapsed(s, WebState(s).selected)))
+Selection_get_rangeCount(s, this) == Ok(s, IntV(IF WebIsSelected(s) THEN 1 ELSE 0))
+Selection_get_type(s, this) ==
+  Ok(s, IF ~WebIsSelected(s) THEN SV("None") ELSE IF WebIsCollapsed(s, WebState(s).selected) THEN SV("Caret") ELSE SV("Range"))
+Selection_get_direction(s, this) ==
+  LET slots == O(s, this).slots
+  IN Ok(s, IF WebState(s).selected = Null \/ ~slots.isDirected THEN SV("none") ELSE IF slots.isBackward THEN SV("backward") ELSE SV("forward"))
+Selection_getRangeAt(s, this, a) == IF WebOffset(a[1]) # 0 \/ ~WebIsSelected(s) THEN WebThrow(s, "IndexSizeError") ELSE Ok(s, WebState(s).selected)
+Selection_addRange(s, this, a) ==
+  IF WebRangeRoot(s, a[1]) # WebState(s).document \/ WebIsSelected(s) THEN Ok(s, Undefined) ELSE WebSelect(s, this, a[1], FALSE, TRUE)
+Selection_removeRange(s, this, a) == IF WebState(s).selected = a[1] THEN WebSelect(s, this, Null, FALSE, FALSE) ELSE WebThrow(s, "NotFoundError")
+Selection_removeAllRanges(s, this, a) == WebSelect(s, this, Null, FALSE, FALSE)
+Selection_empty(s, this, a) == Selection_removeAllRanges(s, this, a)
+Selection_collapse(s, this, a) ==
+  LET point == WebPoint(a[1], WebOffset(a[2]))
+  IN CASE a[1] = Null -> Selection_removeAllRanges(s, this, a)
+       [] WebIs(s, a[1], "DocumentType") -> WebThrow(s, "InvalidNodeTypeError")
+       [] point.offset > WebNodeLength(s, a[1]) -> WebThrow(s, "IndexSizeError")
+       [] ~WebIsInPage(s, a[1]) -> Ok(s, Undefined)
+       [] OTHER -> WebSelectPoints(s, this, point, point, FALSE, FALSE)
+Selection_setPosition(s, this, a) == Selection_collapse(s, this, a)
+WebCollapseTo(s, this, isStart) ==
+  LET slots == O(s, WebState(s).selected).slots
+      point == IF isStart THEN slots.start ELSE slots.end
+  IN IF WebState(s).selected = Null THEN WebThrow(s, "InvalidStateError") ELSE WebSelectPoints(s, this, point, point, FALSE, FALSE)
+Selection_collapseToStart(s, this, a) == WebCollapseTo(s, this, TRUE)
+Selection_collapseToEnd(s, this, a) == WebCollapseTo(s, this, FALSE)
+Selection_extend(s, this, a) ==
+  LET anchor == WebSelectionPoint(s, this, TRUE)
+      focus == WebPoint(a[1], WebOffset(a[2]))
+      isBackward == WebPosition(s, focus, anchor) = -1
+  IN CASE ~WebIsInPage(s, a[1]) -> Ok(s, Undefined)
+       [] WebState(s).selected = Null -> WebThrow(s, "InvalidStateError")
+       [] WebIs(s, a[1], "DocumentType") -> WebThrow(s, "InvalidNodeTypeError")
+       [] focus.offset > WebNodeLength(s, a[1]) -> WebThrow(s, "IndexSizeError")
+       [] WebRoot(s, a[1]) # WebRangeRoot(s, WebState(s).selected) -> WebSelectPoints(s, this, focus, focus, FALSE, TRUE)
+       [] isBackward -> WebSelectPoints(s, this, focus, anchor, TRUE, TRUE)
+       [] OTHER -> WebSelectPoints(s, this, anchor, focus, FALSE, TRUE)
+Selection_setBaseAndExtent(s, this, a) ==
+  LET anchor == WebPoint(a[1], WebOffset(a[2]))
+      focus == WebPoint(a[3], WebOffset(a[4]))
+      isBackward == WebPosition(s, focus, anchor) = -1
+  IN CASE anchor.offset > WebNodeLength(s, a[1]) \/ focus.offset > WebNodeLength(s, a[3]) -> WebThrow(s, "IndexSizeError")
+       [] ~WebIsInPage(s, a[1]) \/ ~WebIsInPage(s, a[3]) -> Ok(s, Undefined)
+       [] WebIs(s, a[1], "DocumentType") \/ WebIs(s, a[3], "DocumentType") -> WebThrow(s, "InvalidNodeTypeError")
+       [] WebRoot(s, a[1]) # WebRoot(s, a[3]) -> WebStopWhere("a selection across shadow trees")
+       [] isBackward -> WebSelectPoints(s, this, focus, anchor, TRUE, TRUE)
+       [] OTHER -> WebSelectPoints(s, this, anchor, focus, FALSE, TRUE)
+Selection_selectAllChildren(s, this, a) ==
+  CASE WebIs(s, a[1], "DocumentType") -> WebThrow(s, "InvalidNodeTypeError")
+    [] WebRoot(s, a[1]) # WebState(s).document -> Ok(s, Undefined)
+    [] OTHER -> WebSelectPoints(s, this, WebPoint(a[1], 0), WebPoint(a[1], Len(WebChildren(s, a[1]))), FALSE, TRUE)
+Selection_deleteFromDocument(s, this, a) == IF WebIsSelected(s) THEN Range_deleteContents(s, WebState(s).selected, <<>>) ELSE Ok(s, Undefined)
+Selection_containsNode(s, this, a) ==
+  LET range == O(s, WebState(s).selected).slots
+      first == WebPoint(a[1], 0)
+      last == WebPoint(a[1], WebNodeLength(s, a[1]))
+      isPartial == a[2] = True
+  IN Ok(s, Bool(/\ WebState(s).selected # Null /\ WebRoot(s, a[1]) = WebState(s).document /\ WebIsSelected(s)
+                /\ WebPosition(s, range.start, IF isPartial THEN last ELSE first) # 1
+                /\ WebPosition(s, range.end, IF isPartial THEN first ELSE last) # -1))
+Selection_toString(s, this, a) ==
+  LET text == Range_toString(s, WebState(s).selected, <<>>)
+  IN IF ~WebIsSelected(s) \/ Val(text) = EmptyStr THEN Ok(s, EmptyStr) ELSE WebStopWhere("the rendered text of a selection")
 WebIsCustomStyle(name) == Len(name) > 2 /\ name[1] = 45 /\ name[2] = 45
 WebStyleNumber(token) ==
   LET dots == {i \in DOMAIN token.raw : token.raw[i] = 46}
