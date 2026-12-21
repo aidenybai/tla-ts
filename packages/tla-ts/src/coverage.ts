@@ -275,15 +275,28 @@ export const getCoverageEnvironment = (
   };
 };
 
+interface CoverageCounts {
+  primary: number[];
+  secondary: number[];
+}
+
+export const getCounts = (coverage: Coverage): CoverageCounts => ({
+  primary: coverage.primary.slice(),
+  secondary: coverage.secondary.slice(),
+});
+
+export const setCounts = (coverage: Coverage, counts: CoverageCounts) => {
+  Object.assign(coverage.primary, counts.primary);
+  Object.assign(coverage.secondary, counts.secondary);
+};
+
 export const runUncounted = <Result>(coverage: Coverage | undefined, run: () => Result): Result => {
   if (!coverage) return run();
-  const primary = coverage.primary.slice();
-  const secondary = coverage.secondary.slice();
+  const counts = getCounts(coverage);
   try {
     return run();
   } finally {
-    Object.assign(coverage.primary, primary);
-    Object.assign(coverage.secondary, secondary);
+    setCounts(coverage, counts);
   }
 };
 
