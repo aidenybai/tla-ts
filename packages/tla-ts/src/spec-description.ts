@@ -37,6 +37,7 @@ import {
   getBodyLiteral,
   getContextElements,
   getDefinition,
+  getEnteredFunctionBody,
   hasLookupValue,
   mapBoundSets,
   hasStartupValue,
@@ -553,7 +554,7 @@ const getActions = (
     return;
   }
   const letDefinition = getLocalDefinition(expression, scope);
-  const thunk = letDefinition?.kind === "Operator" ? getThunk(expression, scope) : undefined;
+  const thunk = letDefinition && getThunk(expression, scope);
   if (letDefinition && thunk) {
     const getLetAction = (): SpecAction => ({
       ...createSplitAction(),
@@ -586,6 +587,17 @@ const getActions = (
         ),
       getLetAction,
     );
+    return;
+  }
+  const functionBody =
+    called || isLocallyResolved(expression)
+      ? undefined
+      : getEnteredFunctionBody(
+          environment.definitions.get(getOperatorName(expression) ?? ""),
+          environment,
+        );
+  if (functionBody) {
+    actions.push({ ...createAction(getOperatorName(expression) ?? "", functionBody), context });
     return;
   }
   if (!called) {
@@ -876,6 +888,17 @@ const describeSpecification = (
     );
     return;
   }
+  const functionBody =
+    called || isLocallyResolved(expression)
+      ? undefined
+      : getEnteredFunctionBody(
+          environment.definitions.get(getOperatorName(expression) ?? ""),
+          environment,
+        );
+  if (functionBody) {
+    recurse(functionBody, undefined);
+    return;
+  }
   if (expression.kind === "And") {
     for (const operand of expression.operands) recurse(operand, scope);
     return;
@@ -1034,9 +1057,15 @@ export const getSpecDescription = (
   }
   const initKey = config.init === undefined ? undefined : getRootKey(config.init, environment);
   const init = initKey === undefined ? undefined : resolveGlobalOperator(initKey, environment);
-  if (init?.kind === "Closure") {
+  const initBody =
+    init?.kind === "Closure"
+      ? init.body
+      : initKey === undefined
+        ? undefined
+        : getEnteredFunctionBody(environment.definitions.get(initKey), environment);
+  if (initBody) {
     description.inits.push({
-      ...createAction(config.init ?? "", init.body),
+      ...createAction(config.init ?? "", initBody),
       ...instanceActions.get(initKey ?? ""),
     });
   }
@@ -1065,6 +1094,14 @@ export const getSpecDescription = (
       [],
       description,
     );
+  }
+  const nextBody =
+    nextOperator === undefined && nextKey !== undefined
+      ? getEnteredFunctionBody(environment.definitions.get(nextKey), environment)
+      : undefined;
+  if (nextBody) {
+    description.nextRelations.push({ expression: nextBody, scope: undefined });
+    description.actions.push(createAction(config.next ?? "", nextBody));
   }
   // TLC creates the checker, which interns these, once Tool's constructor has split the next-state relation.
   for (const text of TLC_RUNTIME_STRINGS) rankString(text);

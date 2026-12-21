@@ -79,6 +79,14 @@ const printTraceOutput = (printer: MessagePrinter, lines: OutputLine[] | undefin
       printer.print(line.code, MESSAGE_LEVEL.warning, line.text);
       continue;
     }
+    if (line.kind === "exception") {
+      printer.print(
+        line.code,
+        MESSAGE_LEVEL.error,
+        printer.isTool ? line.toolMessage : line.message,
+      );
+      continue;
+    }
     if (line.kind === "violation") {
       printViolation(line.status, line.violation, printer);
       continue;

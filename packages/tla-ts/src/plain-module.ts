@@ -62,7 +62,7 @@ interface PlainData {
   applied: number;
 }
 
-const MAX_PREFIX_SIMPLE_CHECK_CACHE = 8;
+const MAX_PREFIX_SIMPLE_CHECK_CACHE = 16;
 const prefixSimpleCheckCache = new Map<
   string,
   {
@@ -546,15 +546,24 @@ export const resolveAcceptedModule = (
           const rel = nameId - pTextCount;
           if (kind === CODE_KINDS.Apply) {
             if (tailBang !== undefined && tailBang[rel] === 1) return false;
-            if (tailDeser !== undefined && tailDeser[rel] === 1) tailWide = true;
+            if (tailDeser !== undefined && tailDeser[rel] === 1) {
+              tailWide = true;
+              if (tailBang === undefined) break;
+            }
           } else if (kind === CODE_KINDS.Identifier) {
             if (tailBang !== undefined && tailBang[rel] === 1) return false;
           } else if (kind === CODE_KINDS.String) {
-            if (tailWideArr !== undefined && tailWideArr[rel] === 1) tailWide = true;
+            if (tailWideArr !== undefined && tailWideArr[rel] === 1) {
+              tailWide = true;
+              if (tailBang === undefined) break;
+            }
           }
         }
       }
       if (tailWide) isWide = true;
+      if (isSimpleKey) {
+        (stored as { simpleCheckFlags?: number }).simpleCheckFlags = tailWide ? 2 : 1;
+      }
       return true;
     }
     if (!isSimpleKey) ensureLazyOwn();
@@ -619,6 +628,7 @@ export const resolveAcceptedModule = (
     };
     if (!hasAnyBang && !hasAnyWide && !hasAnyDeserializer) {
       savePrefixSimple(false, false);
+      if (isSimpleKey) (stored as { simpleCheckFlags?: number }).simpleCheckFlags = 1;
       return true;
     }
     const kinds = code.kinds;
@@ -633,17 +643,18 @@ export const resolveAcceptedModule = (
           if (textIsWide !== undefined && textIsWide[names[node]] === 1) {
             isWide = true;
             if (node < pSize) prefixWideFound = true;
-            if (node >= pSize || pKey === undefined) break;
+            if (prefixWideFound || node >= pSize || pKey === undefined) break;
           }
         } else if (kind === CODE_KINDS.Apply) {
           if (textIsDeserializer !== undefined && textIsDeserializer[names[node]] === 1) {
             isWide = true;
             if (node < pSize) prefixWideFound = true;
-            if (node >= pSize || pKey === undefined) break;
+            if (prefixWideFound || node >= pSize || pKey === undefined) break;
           }
         }
       }
       savePrefixSimple(false, prefixWideFound);
+      if (isSimpleKey) (stored as { simpleCheckFlags?: number }).simpleCheckFlags = isWide ? 2 : 1;
       return true;
     }
     for (let node = 0; node < size; node++) {
@@ -673,6 +684,7 @@ export const resolveAcceptedModule = (
       }
     }
     savePrefixSimple(false, prefixWideFound);
+    if (isSimpleKey) (stored as { simpleCheckFlags?: number }).simpleCheckFlags = isWide ? 2 : 1;
     return true;
   };
 
@@ -732,7 +744,9 @@ export const resolveAcceptedModule = (
     const importedSnapshot: ReadonlyMap<string, { readonly key: string }> =
       typeof snapshotFn === "function"
         ? (Reflect.apply(snapshotFn, imported, []) as ReadonlyMap<string, { readonly key: string }>)
-        : new Map(imported);
+        : imported instanceof Map
+          ? imported
+          : new Map(imported);
     const resolveDefinition: AcceptedResolver["resolveDefinition"] = (definition) => {
       const defLocalNames: string[] = [];
       const defLocalKinds: number[] = [];

@@ -710,8 +710,21 @@ const moduleReferencesCache = new WeakMap<
 const staticModuleUnitsCache = new WeakMap<Module, Map<string, readonly ModuleUnit[]>>();
 const moduleCanonicalDefNamesCache = new WeakMap<
   Module,
-  { readonly all: readonly string[]; readonly exported: readonly string[] }
+  {
+    readonly all: readonly string[];
+    readonly exported: readonly string[];
+    readonly allSet: ReadonlySet<string>;
+    readonly exportedSet: ReadonlySet<string>;
+  }
 >();
+
+interface NonLayoutClosureNamesEntry {
+  readonly items: readonly (Module | readonly string[])[];
+  readonly seenNames: ReadonlySet<string>;
+  readonly hasUnseenRecursive: boolean;
+}
+const MAX_NON_LAYOUT_CLOSURE_CACHE = 8;
+const nonLayoutClosureNamesCache: NonLayoutClosureNamesEntry[] = [];
 
 const getCachedCanonicalDefNames = (mod: Module) => {
   let cached = moduleCanonicalDefNamesCache.get(mod);
@@ -719,13 +732,19 @@ const getCachedCanonicalDefNames = (mod: Module) => {
     const defs = mod.definitions;
     const all: string[] = [];
     const exported: string[] = [];
+    const allSet = new Set<string>();
+    const exportedSet = new Set<string>();
     for (let index = 0; index < defs.length; index++) {
       const def = defs[index];
       const name = getCanonicalName(def.name);
       all.push(name);
-      if (!def.isLocal) exported.push(name);
+      allSet.add(name);
+      if (!def.isLocal) {
+        exported.push(name);
+        exportedSet.add(name);
+      }
     }
-    cached = { all, exported };
+    cached = { all, exported, allSet, exportedSet };
     moduleCanonicalDefNamesCache.set(mod, cached);
   }
   return cached;
@@ -1341,7 +1360,9 @@ const collectStringOrder = (
     parsedUnits.add(name);
     const unit = getParsed(name);
     if (!unit.isStandard && unit.tokens.length === 0 && !unit.isTreeOnly) {
-      const importer = module.unit ?? getModuleName(getParsed(undefined).tokens);
+      const importer =
+        module.key.slice(module.key.lastIndexOf("/") + 1) ||
+        getModuleName(getParsed(undefined).tokens);
       throw createMissingModuleError(name, importer);
     }
     const precomputedTexts = unit.texts;
@@ -1567,8 +1588,15 @@ export const createTlcOrder = (
       } else {
         const names = getCachedCanonicalDefNames(mod);
         const list = isRoot ? names.all : names.exported;
-        for (let index = 0; index < list.length; index++) {
-          if (declaredSet.has(list[index])) return undefined;
+        if (declared.length < list.length) {
+          const nameSet = isRoot ? names.allSet : names.exportedSet;
+          for (let index = 0; index < declared.length; index++) {
+            if (nameSet.has(declared[index])) return undefined;
+          }
+        } else {
+          for (let index = 0; index < list.length; index++) {
+            if (declaredSet.has(list[index])) return undefined;
+          }
         }
       }
       const assumptions = mod.assumptions;
@@ -1587,53 +1615,113 @@ export const createTlcOrder = (
     if (capacity !== getHashtableCapacity(totalMax)) {
       if (layoutModuleCount > 1) return undefined;
       const rootMod = closure[closure.length - 1].mod!;
-      const seenNames = new Set<string>(SANY_BUILTINS);
       let layoutMod: Module | undefined;
+      const nonLayoutItems: (Module | readonly string[])[] = [];
       for (let modIndex = 0; modIndex < closure.length; modIndex++) {
         const item = closure[modIndex];
         if (item.standardDefs !== undefined) {
-          for (let index = 0; index < item.standardDefs.length; index++) {
-            seenNames.add(item.standardDefs[index]);
+          nonLayoutItems.push(item.standardDefs);
+        } else if (item.isLayout) {
+          layoutMod = item.mod!;
+        } else if (item.mod !== rootMod) {
+          nonLayoutItems.push(item.mod!);
+        }
+      }
+      let baseEntry: NonLayoutClosureNamesEntry | undefined;
+      for (let ci = 0; ci < nonLayoutClosureNamesCache.length; ci++) {
+        const cand = nonLayoutClosureNamesCache[ci];
+        if (cand.items.length !== nonLayoutItems.length) continue;
+        let match = true;
+        for (let k = 0; k < nonLayoutItems.length; k++) {
+          if (cand.items[k] !== nonLayoutItems[k]) {
+            match = false;
+            break;
           }
-          continue;
         }
-        const mod = item.mod!;
-        const isRoot = mod === rootMod;
-        if (item.isLayout) {
-          layoutMod = mod;
-          continue;
+        if (match) {
+          baseEntry = cand;
+          break;
         }
-        for (let index = 0; index < mod.constants.length; index++) {
-          seenNames.add(mod.constants[index].name);
+      }
+      if (baseEntry === undefined) {
+        const built = new Set<string>(SANY_BUILTINS);
+        let hasUnseenRecursive = false;
+        for (let idx = 0; idx < nonLayoutItems.length; idx++) {
+          const item = nonLayoutItems[idx];
+          if (Array.isArray(item)) {
+            for (let i = 0; i < item.length; i++) built.add(item[i]);
+            continue;
+          }
+          const mod = item as Module;
+          for (let index = 0; index < mod.constants.length; index++) {
+            built.add(mod.constants[index].name);
+          }
+          for (let index = 0; index < mod.variables.length; index++) {
+            built.add(mod.variables[index].name);
+          }
+          const names = getCachedCanonicalDefNames(mod).exported;
+          for (let index = 0; index < names.length; index++) built.add(names[index]);
+          for (let index = 0; index < mod.assumptions.length; index++) {
+            const assumptionName = mod.assumptions[index].name;
+            if (assumptionName !== undefined) built.add(assumptionName);
+          }
+          for (let index = 0; index < mod.theorems.length; index++) {
+            const theoremName = mod.theorems[index].name;
+            if (theoremName !== undefined) built.add(theoremName);
+          }
+          if (mod.units.length > mod.definitions.length) {
+            for (let index = 0; index < mod.units.length; index++) {
+              const unit = mod.units[index];
+              if (unit.kind === "Recursive") {
+                for (let declIndex = 0; declIndex < unit.declarations.length; declIndex++) {
+                  if (!built.has(unit.declarations[declIndex].name)) hasUnseenRecursive = true;
+                }
+              }
+            }
+          }
         }
-        for (let index = 0; index < mod.variables.length; index++) {
-          seenNames.add(mod.variables[index].name);
+        baseEntry = { items: nonLayoutItems, seenNames: built, hasUnseenRecursive };
+        if (nonLayoutClosureNamesCache.length >= MAX_NON_LAYOUT_CLOSURE_CACHE) {
+          nonLayoutClosureNamesCache.shift();
         }
-        const names = getCachedCanonicalDefNames(mod);
-        const list = isRoot ? names.all : names.exported;
-        for (let index = 0; index < list.length; index++) {
-          seenNames.add(list[index]);
+        nonLayoutClosureNamesCache.push(baseEntry);
+      }
+      if (baseEntry.hasUnseenRecursive) return undefined;
+      const baseSeen = baseEntry.seenNames;
+      const rootExtra = new Set<string>();
+      const addRootName = (name: string) => {
+        if (!baseSeen.has(name)) rootExtra.add(name);
+      };
+      if (rootMod !== layoutMod) {
+        for (let index = 0; index < rootMod.constants.length; index++) {
+          addRootName(rootMod.constants[index].name);
         }
-        for (let index = 0; index < mod.assumptions.length; index++) {
-          const assumptionName = mod.assumptions[index].name;
-          if (assumptionName !== undefined) seenNames.add(assumptionName);
+        for (let index = 0; index < rootMod.variables.length; index++) {
+          addRootName(rootMod.variables[index].name);
         }
-        for (let index = 0; index < mod.theorems.length; index++) {
-          const theoremName = mod.theorems[index].name;
-          if (theoremName !== undefined) seenNames.add(theoremName);
+        const rootNames = getCachedCanonicalDefNames(rootMod).all;
+        for (let index = 0; index < rootNames.length; index++) addRootName(rootNames[index]);
+        for (let index = 0; index < rootMod.assumptions.length; index++) {
+          const assumptionName = rootMod.assumptions[index].name;
+          if (assumptionName !== undefined) addRootName(assumptionName);
         }
-        if (mod.units.length > mod.definitions.length) {
-          for (let index = 0; index < mod.units.length; index++) {
-            const unit = mod.units[index];
+        for (let index = 0; index < rootMod.theorems.length; index++) {
+          const theoremName = rootMod.theorems[index].name;
+          if (theoremName !== undefined) addRootName(theoremName);
+        }
+        if (rootMod.units.length > rootMod.definitions.length) {
+          for (let index = 0; index < rootMod.units.length; index++) {
+            const unit = rootMod.units[index];
             if (unit.kind === "Recursive") {
               for (let declIndex = 0; declIndex < unit.declarations.length; declIndex++) {
-                if (!seenNames.has(unit.declarations[declIndex].name)) return undefined;
+                const recName = unit.declarations[declIndex].name;
+                if (!baseSeen.has(recName) && !rootExtra.has(recName)) return undefined;
               }
             }
           }
         }
       }
-      let uniqueCount = seenNames.size;
+      let uniqueCount = baseSeen.size + rootExtra.size;
       if (layoutMod !== undefined) {
         const layoutDefs = layoutMod.definitions;
         const table = layoutDefs.length > 512 ? getDefinitionNameTable(layoutDefs) : undefined;
@@ -1643,16 +1731,25 @@ export const createTlcOrder = (
           table.uniqueCount === layoutDefs.length &&
           (!table.hasLocal || layoutMod === rootMod)
         ) {
-          let overlap = 0;
-          for (const name of seenNames) {
-            if (table.getIndex(name) !== -1) overlap++;
+          const minCap = getHashtableCapacity(Math.max(uniqueCount, layoutDefs.length));
+          const maxCap = getHashtableCapacity(uniqueCount + layoutDefs.length);
+          if (minCap === maxCap) {
+            uniqueCount += layoutDefs.length;
+          } else {
+            let overlap = 0;
+            for (const name of baseSeen) {
+              if (table.getIndex(name) !== -1) overlap++;
+            }
+            for (const name of rootExtra) {
+              if (table.getIndex(name) !== -1) overlap++;
+            }
+            uniqueCount += layoutDefs.length - overlap;
           }
-          uniqueCount += layoutDefs.length - overlap;
         } else {
           for (let index = 0; index < layoutDefs.length; index++) {
             const def = layoutDefs[index];
             if (def.isLocal && layoutMod !== rootMod) return undefined;
-            if (!seenNames.has(def.name)) uniqueCount++;
+            if (!baseSeen.has(def.name) && !rootExtra.has(def.name)) uniqueCount++;
           }
         }
       }

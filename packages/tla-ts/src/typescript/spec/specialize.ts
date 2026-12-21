@@ -85,6 +85,7 @@ import {
 import { type CodeDefinition, printCode } from "./code-tree";
 import { getSourceUnits } from "./units";
 import { getOriginalText } from "./javascript-syntax";
+import { getInferredNames, getLiteralKey, type UnitFunction } from "./inferred-names";
 import {
   type AgentEntry,
   type EvalEntry,
@@ -101,7 +102,6 @@ const {
   isArrayLiteralExpression,
   isArrowFunction,
   isAsExpression,
-  isBigIntLiteral,
   isBinaryExpression,
   isBindingElement,
   isBlock,
@@ -131,7 +131,6 @@ const {
   isForStatement,
   isFunctionDeclaration,
   isFunctionExpression,
-  isFunctionLike,
   isGetAccessorDeclaration,
   isIdentifier,
   isIfStatement,
@@ -347,6 +346,8 @@ export interface ProgramFile {
   transpiledTextLength?: number;
   cachedMeta?: ParsedFileMeta;
   ensureSourceFile?: () => ts.SourceFile;
+  prunedStatements?: readonly ts.Statement[];
+  prunedHash?: string;
 }
 
 export interface ProgramRegion {
@@ -903,14 +904,6 @@ const isAnonymousFunctionDefinition = (node: ts.Expression): boolean =>
     ? isAnonymousFunctionDefinition(node.expression)
     : isAnonymousFunction(node);
 
-const getLiteralKey = (name: ts.PropertyName) => {
-  if (isIdentifier(name) || isStringLiteral(name) || isNoSubstitutionTemplateLiteral(name))
-    return name.text;
-  if (isNumericLiteral(name)) return String(Number(name.text));
-  if (isBigIntLiteral(name)) return BigInt(name.text.slice(0, -1)).toString();
-  return undefined;
-};
-
 const getDispatch = (
   id: string,
   low: number,
@@ -1127,70 +1120,6 @@ const getIdentifierOffset = (node: ts.Identifier, sourceFile?: ts.SourceFile) =>
   }
 };
 
-const hasNamingSyntax = (node: ts.Node): boolean =>
-  isFunctionLike(node) ||
-  isClassLike(node) ||
-  isObjectLiteralExpression(node) ||
-  (isBinaryExpression(node) &&
-    node.operatorToken.kind >= SK.FirstAssignment &&
-    node.operatorToken.kind <= SK.LastAssignment) ||
-  forEachChild(node, hasNamingSyntax) === true;
-
-const getTargetNames = (node: ts.Expression): string[] | undefined => {
-  if (isIdentifier(node)) return [node.text];
-  if (node.kind === SK.ThisKeyword) return [];
-  if (isPropertyAccessExpression(node) && node.questionDotToken === undefined) {
-    const names = getTargetNames(node.expression);
-    return names === undefined || node.name.text === "prototype"
-      ? names
-      : [...names, node.name.text];
-  }
-  if (isElementAccessExpression(node) && node.questionDotToken === undefined) {
-    const names = getTargetNames(node.expression);
-    const key = node.argumentExpression;
-    const isName =
-      isStringLiteral(key) && !(/^(0|[1-9]\d*)$/.test(key.text) && Number(key.text) < 4294967295);
-    return names === undefined ? undefined : [...names, isName ? key.text : "<computed>"];
-  }
-  return undefined;
-};
-
-const getInferredName = (node: ts.Node, wrappers: ReadonlySet<ts.Node>): string | undefined => {
-  const value =
-    ts.findAncestor(node, (ancestor) => !isParenthesizedExpression(ancestor.parent)) ?? node;
-  const outer = value.parent;
-  if (isCallExpression(outer)) {
-    const index = outer.arguments.findIndex((argument) => argument === value);
-    return outer.arguments.slice(index + 1).some(hasNamingSyntax) ? undefined : "";
-  }
-  if (
-    !isBinaryExpression(outer) ||
-    outer.right !== value ||
-    !isExpressionStatement(outer.parent) ||
-    ![
-      SK.EqualsToken,
-      SK.BarBarEqualsToken,
-      SK.AmpersandAmpersandEqualsToken,
-      SK.QuestionQuestionEqualsToken,
-    ].includes(outer.operatorToken.kind)
-  ) {
-    return undefined;
-  }
-  const enclosing = ts.findAncestor(
-    outer.parent,
-    (ancestor) =>
-      (isFunctionLike(ancestor) && !wrappers.has(ancestor)) ||
-      isClassStaticBlockDeclaration(ancestor),
-  );
-  if (
-    enclosing !== undefined &&
-    (isClassStaticBlockDeclaration(enclosing) || isParenthesizedExpression(enclosing.parent))
-  ) {
-    return undefined;
-  }
-  return getTargetNames(outer.left)?.join(".");
-};
-
 interface LiteralName {
   name: string | undefined;
   isComputed: boolean;
@@ -1240,6 +1169,35 @@ const getContextName = (node: ts.Node): LiteralName => {
   }
   if (isPropertyDeclaration(outer) && outer.initializer === value) return getKeyName(outer.name);
   return named(isExportAssignment(outer) ? "default" : undefined);
+};
+
+const getClassName = (node: ts.ClassLikeDeclaration): LiteralName =>
+  node.name !== undefined || isClassDeclaration(node)
+    ? { name: node.name?.text ?? "default", isComputed: false }
+    : getContextName(node);
+
+const getAccessorName = (node: ts.AccessorDeclaration): LiteralName => {
+  const key = getKeyName(node.name);
+  return {
+    name: `${isGetAccessorDeclaration(node) ? "get" : "set"} ${key.name ?? ""}`,
+    isComputed: key.isComputed,
+  };
+};
+
+const getFunctionName = (node: ts.Node): LiteralName =>
+  isFunctionDeclaration(node) || (isFunctionExpression(node) && node.name !== undefined)
+    ? { name: node.name?.text ?? "default", isComputed: false }
+    : getContextName(node);
+
+const getSharedName = (node: UnitFunction) => {
+  const literal = isConstructorDeclaration(node)
+    ? getClassName(node.parent)
+    : isMethodDeclaration(node)
+      ? getKeyName(node.name)
+      : isAccessor(node)
+        ? getAccessorName(node)
+        : getFunctionName(node);
+  return literal.isComputed ? "" : (literal.name ?? "");
 };
 
 type Flavor = "normal" | "generator" | "async" | "asyncGenerator";
@@ -1341,8 +1299,9 @@ interface SpecializePrefixSnapshot {
   readonly fileKeys: readonly string[];
 }
 
-const MAX_SPECIALIZE_PREFIX_CACHE = 4;
+const MAX_SPECIALIZE_PREFIX_CACHE = 12;
 const specializePrefixCache = new Map<string, SpecializePrefixSnapshot>();
+const seenFullPrefixKeys = new Set<string>();
 const unitInstanceIds = new WeakMap<CompiledFileUnit, number>();
 let nextUnitInstanceId = 1;
 const getUnitInstanceId = (unit: CompiledFileUnit): number => {
@@ -1592,7 +1551,6 @@ export const specialize = (
 ): SpecializedProgram => {
   installCodeStore();
   const keptByWrapper = new Map<ts.Node, ReadonlySet<string>>();
-  const commonJsWrappers = new Set<ts.Node>();
   const occurrences = new Map<string, number>();
   const declaredNames = new Set<string>();
   const nonEntryDeclaredNames = new Set<string>();
@@ -1643,7 +1601,9 @@ export const specialize = (
     for (let index = 1; index < files.length; index++) {
       const file = files[index];
       if (file.kind !== "commonjs" && file.kind !== "module" && file.kind !== "json") continue;
-      const rawHash = file.rawTextHash ?? hashString(file.rawText ?? file.sourceFile.text);
+      const baseRawHash = file.rawTextHash ?? hashString(file.rawText ?? file.sourceFile.text);
+      const rawHash =
+        file.prunedHash === undefined ? baseRawHash : `${baseRawHash}#${file.prunedHash}`;
       const sortedTargets = [...file.targets]
         .map(([spec, target]) => [spec, target === 0 ? 0 : fileIds[target - 1]] as const)
         .toSorted((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
@@ -2011,7 +1971,12 @@ export const specialize = (
         pendingBodyInfo = savedPendingInfo;
       }
     };
-    scanFile(sourceFile);
+    const prunedStmts = fileIndex < files.length ? files[fileIndex].prunedStatements : undefined;
+    if (prunedStmts !== undefined) {
+      for (let i = 0; i < prunedStmts.length; i++) scanFile(prunedStmts[i]);
+    } else {
+      scanFile(sourceFile);
+    }
     if (mergeProgramCounts) {
       for (let id = 0; id < refNames.length; id++) {
         const name = refNames[id];
@@ -2180,6 +2145,10 @@ export const specialize = (
       scanSourceFile(realSf, fileIndex, false);
     }
   }
+  const inferredNames = getInferredNames(
+    files.filter((_file, index) => candidateUnits[index] === undefined),
+    getSharedName,
+  );
   const fileNumbers = new Map(sourceFiles.map((sourceFile, index) => [sourceFile, index + 1]));
   const getFileId = (sourceFile: ts.SourceFile) => {
     const file = fileNumbers.get(sourceFile) ?? 0;
@@ -2476,7 +2445,7 @@ export const specialize = (
         ["inferred", "Empty"],
       ]);
     }
-    const inferred = getInferredName(node, commonJsWrappers);
+    const inferred = inferredNames.get(node);
     return recordOf([
       ["naming", string("anonymous")],
       ["sfi", tuple([])],
@@ -2504,22 +2473,9 @@ export const specialize = (
       });
     }
     if (functionNode.kind === "constructor" && isClassLike(node.parent)) {
-      const name = node.parent.name?.text;
-      return getNaming(
-        node.parent,
-        "static",
-        name !== undefined || isClassDeclaration(node.parent)
-          ? { name: name ?? "default", isComputed: false }
-          : getContextName(node.parent),
-      );
+      return getNaming(node.parent, "static", getClassName(node.parent));
     }
-    return getNaming(
-      node,
-      "static",
-      isFunctionDeclaration(node) || (isFunctionExpression(node) && node.name !== undefined)
-        ? { name: node.name?.text ?? "default", isComputed: false }
-        : getContextName(node),
-    );
+    return getNaming(node, "static", getFunctionName(node));
   };
 
   const addDefinition = (definition: CodeNode, file = currentFile) => {
@@ -5066,7 +5022,12 @@ export const specialize = (
                   letStep([
                     "started",
                     apply("AsyncFunctionStep", [
-                      applyStatic1(TEXT_VAL, "cap"),
+                      recordOf([
+                        ["kind", string("async")],
+                        ["capability", applyStatic1(TEXT_VAL, "cap")],
+                        ["f", "f"],
+                        ["this", apply("CallerThis", ["cap.s"])],
+                      ]),
                       apply(`AsyncBody${suffix}`, ["cap.s", "f", "ctx", "args"]),
                     ]),
                   ]),
@@ -6827,7 +6788,7 @@ export const specialize = (
   };
 
   const moduleCode = (file: ProgramFile, number: number) => {
-    const statements = file.sourceFile.statements;
+    const statements = file.prunedStatements ?? file.sourceFile.statements;
     const scope: Scope = { isStrict: true, isAsyncGenerator: false };
     const getRequest = (node: ts.ImportDeclaration | ts.ExportDeclaration) => {
       const specifier = node.moduleSpecifier;
@@ -7130,7 +7091,6 @@ export const specialize = (
       );
     }
     if (number === 1) keptByWrapper.set(wrapper, internalKeys);
-    commonJsWrappers.add(wrapper);
     const code = functionCode(
       { node: wrapper, parameters: wrapper.parameters, body: wrapper.body, kind: "normal" },
       { isStrict: false, isAsyncGenerator: false },
@@ -7680,9 +7640,6 @@ export const specialize = (
       prefixKey = snapKey;
       prefixLen = toPos;
       prefixDefCount = definitions.length;
-      prefixStoreSize = globalStore.size;
-      prefixOperandSize = globalStore.operandSize;
-      prefixTextCount = globalStore.texts.length;
       const defPositions = new Int32Array(definitions.length);
       for (let i = 0; i < definitions.length; i++) {
         defPositions[i] = fileNumToPos[definitionFiles[i]];
@@ -7693,6 +7650,9 @@ export const specialize = (
       for (let i = 0; i < instantiations.length; i++) {
         snapInstNodes[i] = instantiations[i]("s", "ctx");
       }
+      prefixStoreSize = globalStore.size;
+      prefixOperandSize = globalStore.operandSize;
+      prefixTextCount = globalStore.texts.length;
       const snapSitePositions = new Uint8Array(toPos);
       const snapCodeCounts = new Int32Array(toPos);
       const snapLoopCounts = new Int32Array(toPos);
@@ -7769,14 +7729,61 @@ export const specialize = (
     const targetPrefixLen =
       heaviestLibConeEnd >= 16 &&
       heaviestLibConeEnd < fullPrefixLen &&
-      fullPrefixLen - heaviestLibConeEnd < 24
+      fullPrefixLen - heaviestLibConeEnd < 4
         ? heaviestLibConeEnd
         : fullPrefixLen;
     if (cachedPrefix !== undefined) {
       restorePrefixSnap(cachedPrefix);
-      // Only promote to a larger snapshot when there are >= 24 extra non-entry modules.
-      if (targetPrefixLen - startOrderPos >= 24) {
-        finalizeAndSavePrefix(startOrderPos, targetPrefixLen);
+      if (
+        longestCommonLen > startOrderPos &&
+        longestCommonLen < targetPrefixLen &&
+        unitRejected[blitOrder[longestCommonLen]] === 0
+      ) {
+        finalizeAndSavePrefix(startOrderPos, longestCommonLen);
+      }
+      // Promote to a larger snapshot when there are >= 24 extra non-entry modules, when there is a
+      // multi-file shared harness tail beyond the library cone, OR when the exact same full
+      // unit-key prefix is seen a second time.
+      const promoteLen = fullPrefixLen > startOrderPos ? fullPrefixLen : targetPrefixLen;
+      if (promoteLen > startOrderPos) {
+        const divIdx = blitOrder[startOrderPos];
+        const divModKey = moduleKeys[divIdx];
+        const divUnitKey = unitKeys[divIdx] ?? "";
+        let isMutatedModule = false;
+        for (const snap of specializePrefixCache.values()) {
+          if (snap.fileKeys.length > startOrderPos) {
+            const snapEntry = snap.fileKeys[startOrderPos];
+            const firstNull = snapEntry.indexOf("\0");
+            const secondNull = firstNull >= 0 ? snapEntry.indexOf("\0", firstNull + 1) : -1;
+            if (
+              firstNull >= 0 &&
+              secondNull >= 0 &&
+              snapEntry.slice(firstNull + 1, secondNull) === divModKey &&
+              snapEntry.slice(0, firstNull) !== divUnitKey
+            ) {
+              isMutatedModule = true;
+              break;
+            }
+          }
+        }
+        const isSharedHarnessTail =
+          heaviestLibConeEnd >= 16 &&
+          targetPrefixLen === fullPrefixLen &&
+          fullPrefixLen - heaviestLibConeEnd >= 4;
+        if ((targetPrefixLen - startOrderPos >= 24 && !isMutatedModule) || isSharedHarnessTail) {
+          finalizeAndSavePrefix(startOrderPos, targetPrefixLen);
+        } else if (promoteLen - startOrderPos >= 2) {
+          const fullUnitKey = Array.from(
+            { length: promoteLen },
+            (_unused, p) => unitKeys[blitOrder[p]] ?? "",
+          ).join("\n");
+          if (seenFullPrefixKeys.has(fullUnitKey)) {
+            finalizeAndSavePrefix(startOrderPos, promoteLen);
+          } else {
+            if (seenFullPrefixKeys.size >= 64) seenFullPrefixKeys.clear();
+            seenFullPrefixKeys.add(fullUnitKey);
+          }
+        }
       }
     } else if (
       longestCommonLen >= 4 &&
@@ -7787,6 +7794,14 @@ export const specialize = (
       finalizeAndSavePrefix(0, longestCommonLen);
     } else {
       finalizeAndSavePrefix(0, targetPrefixLen);
+      if (targetPrefixLen < fullPrefixLen && fullPrefixLen - targetPrefixLen >= 2) {
+        const fullUnitKey = Array.from(
+          { length: fullPrefixLen },
+          (_unused, p) => unitKeys[blitOrder[p]] ?? "",
+        ).join("\n");
+        if (seenFullPrefixKeys.size >= 64) seenFullPrefixKeys.clear();
+        seenFullPrefixKeys.add(fullUnitKey);
+      }
     }
   }
   for (let pos = startOrderPos; pos < blitOrder.length; pos++) {

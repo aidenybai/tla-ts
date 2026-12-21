@@ -65,6 +65,7 @@ import {
   isStreamedSubset,
   isTlcEnumerable,
   markStreamedSet,
+  setTrace,
   shouldCheckProductEmptiness,
   someStreamedElement,
   toFiniteSet,
@@ -274,15 +275,28 @@ export const getCoverageEnvironment = (
   };
 };
 
+interface CoverageCounts {
+  primary: number[];
+  secondary: number[];
+}
+
+export const getCounts = (coverage: Coverage): CoverageCounts => ({
+  primary: coverage.primary.slice(),
+  secondary: coverage.secondary.slice(),
+});
+
+export const setCounts = (coverage: Coverage, counts: CoverageCounts) => {
+  Object.assign(coverage.primary, counts.primary);
+  Object.assign(coverage.secondary, counts.secondary);
+};
+
 export const runUncounted = <Result>(coverage: Coverage | undefined, run: () => Result): Result => {
   if (!coverage) return run();
-  const primary = coverage.primary.slice();
-  const secondary = coverage.secondary.slice();
+  const counts = getCounts(coverage);
   try {
     return run();
   } finally {
-    Object.assign(coverage.primary, primary);
-    Object.assign(coverage.secondary, secondary);
+    setCounts(coverage, counts);
   }
 };
 
@@ -1416,27 +1430,33 @@ const getKnownSize = (set: Value): number | undefined => {
       const domainSize = getKnownSize(set.domain);
       // TLC's SetOfFcnsValue#size and its enumerators never read the range when the domain is empty.
       if (domainSize === 0) return 1;
-      return domainSize === undefined || getKnownSize(set.range) === undefined
-        ? undefined
-        : getCardinality(set);
+      const draws = domainSize === undefined ? undefined : getComponentDrawCount(set.range);
+      return draws === undefined ? undefined : draws ** getCardinality(set.domain);
     }
     case "RecordSet":
     case "ProductSet": {
       const components = set.kind === "RecordSet" ? set.sets : set.factors;
+      let size = 1;
       for (let index = 0; index < components.length; index++) {
-        if (getComponentDrawCount(components[index]) === undefined) return undefined;
+        const draws = getComponentDrawCount(components[index]);
+        if (draws === undefined) return undefined;
+        size *= draws;
       }
-      return getCardinality(set);
+      return size;
     }
     case "SetOperation": {
-      if (set.cost?.charges === undefined || set.operator !== "\\cup")
-        return set.enumerated?.elements.length;
+      if (set.operator !== "\\cup") return set.enumerated?.elements.length;
+      if (set.isCached && set.enumerated !== undefined) {
+        return set.enumerated.elements.length;
+      }
       const leftSize = getKnownSize(set.left);
       const rightSize = getKnownSize(set.right);
       return leftSize === undefined || rightSize === undefined ? undefined : leftSize + rightSize;
     }
     case "Union": {
-      if (set.cost?.charges === undefined) return set.enumerated?.elements.length;
+      if (set.isCached && set.enumerated !== undefined) {
+        return set.enumerated.elements.length;
+      }
       if (getKnownSize(set.base) === undefined) return undefined;
       const sets = getStreamedElements(set.base);
       let size = 0;
@@ -1527,14 +1547,19 @@ const createUnionOfSetsEnumerator = (
   const sets = getStreamedElements(set.base);
   // eslint-disable-next-line unicorn/no-new-array
   const sizes = new Array<number>(sets.length);
-  for (let index = 0; index < sets.length; index++) {
+  for (let index = 0; index < sets.length && isTlcEnumerable(sets[index]); index++) {
     const known = getComponentDrawCount(sets[index]);
     if (known === undefined) return undefined;
     sizes[index] = known;
   }
+  // TLC's UnionValue enumerator draws a set from the base before it fails on a set that isn't Enumerable.
+  const openSet = (index: number) =>
+    isTlcEnumerable(sets[index])
+      ? createEnumerator(coverage, sets[index], sizes[index], false)
+      : undefined;
   const outer = createEnumerator(coverage, set.base, baseSize, false);
   let position = 0;
-  let inner = outer.next() ? createEnumerator(coverage, sets[0], sizes[0], false) : undefined;
+  let inner = outer.next() ? openSet(0) : undefined;
   return {
     next: () => {
       // TLC's UnionValue enumerator recurses into the next set and charges once per frame.
@@ -1545,7 +1570,8 @@ const createUnionOfSetsEnumerator = (
         if (isDrawn) frames++;
         else if (outer.next()) {
           position++;
-          inner = createEnumerator(coverage, sets[position], sizes[position], false);
+          inner = openSet(position);
+          if (inner === undefined) return false;
           frames++;
         } else inner = undefined;
       }
@@ -1555,7 +1581,7 @@ const createUnionOfSetsEnumerator = (
     reset: () => {
       outer.reset();
       position = 0;
-      inner = outer.next() ? createEnumerator(coverage, sets[0], sizes[0], false) : undefined;
+      inner = outer.next() ? openSet(0) : undefined;
     },
   };
 };
@@ -2067,18 +2093,25 @@ export const getChargedElements = <Elements>(
     return getElements();
   } catch (error) {
     if (isChargedUnenumerable(coverage, set)) throw error;
+    const depth = setTrace.sets?.length ?? 0;
     const isBounded = error instanceof TlaSetBoundError;
-    if (!isBounded) chargeNormalizingDraws(coverage, set);
-    const enumerator =
-      typeof set !== "object"
-        ? undefined
-        : set.kind === "SetOperation"
-          ? createIntersectionEnumerator(coverage, set)
-          : isBounded
-            ? createProductSetEnumerator(coverage, set, undefined)
-            : undefined;
-    const limit = isBounded ? getMaximumSetSize() : Infinity;
-    for (let kept = 0; kept <= limit && enumerator?.next(); kept++);
+    try {
+      if (!isBounded) chargeNormalizingDraws(coverage, set);
+      const enumerator =
+        typeof set !== "object"
+          ? undefined
+          : set.kind === "SetOperation"
+            ? createIntersectionEnumerator(coverage, set)
+            : isBounded
+              ? createProductSetEnumerator(coverage, set, undefined)
+              : set.kind === "Union"
+                ? createUnionOfSetsEnumerator(coverage, set)
+                : undefined;
+      const limit = isBounded ? getMaximumSetSize() : Infinity;
+      for (let kept = 0; kept <= limit && enumerator?.next(); kept++);
+    } finally {
+      if (setTrace.sets) setTrace.sets.length = depth;
+    }
     throw error;
   }
 };

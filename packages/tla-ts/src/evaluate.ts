@@ -130,6 +130,7 @@ import {
   markSortedSet,
   createWrittenRecord,
   createTuple,
+  formatLazyFunction,
   formatValue,
   getParametersSize,
   getCardinality,
@@ -147,6 +148,7 @@ import {
   getValueNode,
   hasSetCost,
   isCostedSet,
+  isEnumeratedSet,
   hasLazyPart,
   normalizeShallowly,
   getFunctionClass,
@@ -237,7 +239,11 @@ export interface Closure {
   definition?: Definition;
 }
 
-type Operator = Closure | Builtin | OperatorValue;
+interface CallerContextCall {
+  callIn: (args: Value[], caller: Context) => Value;
+}
+
+type Operator = Closure | Builtin | OperatorValue | (OperatorValue & CallerContextCall);
 
 interface CodeSite {
   expression: Expression;
@@ -483,7 +489,7 @@ const isSourced = (expression: Expression) =>
   SOURCED_KINDS.has(expression.kind) ||
   (expression.kind === "Apply" && SOURCED_OPERATORS.has(expression.operator));
 
-const setSource = (callStack: CallStack, value: Value, expression: Expression) => {
+export const setSource = (callStack: CallStack, value: Value, expression: Expression) => {
   if (callStack.isSourcing && typeof value === "object" && value.kind !== "FilteredSet") {
     callStack.sources.set(value, expression);
   }
@@ -768,6 +774,7 @@ const describeNonTupleFilterElement = (pattern: TuplePattern, element: Value) =>
   `Attempted to check if the value:\n${prettyPrint(formatValue(element))}\nis an element of a set of ${pattern.names.length}-tuples.`;
 
 // Deviation from TLC: ContextEnumerator#nextElement rejects a function on 1..n bound to a tuple pattern, and Tool's {<<a, b>> \in S : P} and FcnLambdaValue#toFcnRcd fail to cast it to TupleValue.
+// Deviation from TLC: Tool's {<<a, b>> \in S : P} and FcnLambdaValue#toFcnRcd cast an element to TupleValue without checking its length, so TLC leaks a ClassCastException or an index error, or binds part of a longer tuple.
 const bindPattern = (
   scope: Scope | undefined,
   pattern: BoundPattern,
@@ -1185,8 +1192,22 @@ const getParameterDomains = (bounds: Bound[], domain: Value) =>
     ? domain.factors
     : undefined;
 
-const bindArgument = (bounds: Bound[], scope: Scope | undefined, argument: Value) => {
-  if (bounds.length === 1) return bindPattern(scope, bounds[0].pattern, argument);
+const bindArgument = (
+  bounds: Bound[],
+  scope: Scope | undefined,
+  argument: Value,
+  functionValue: LazyFunctionValue,
+) => {
+  if (bounds.length === 1) {
+    const pattern = bounds[0].pattern;
+    // Deviation from TLC: FcnLambdaValue#apply returns null for a tuple of the wrong length, which TLC assigns to a variable or dereferences.
+    if (pattern.kind === "Tuple" && getSequenceLength(argument) !== pattern.names.length) {
+      throw new TlaEvaluationError(
+        `In applying the function\n${prettyPrint(formatLazyFunction(functionValue))},\nthe first argument is:\n${prettyPrint(formatValue(argument))}\nwhich does not match its formal parameter.\n`,
+      );
+    }
+    return bindPattern(scope, pattern, argument);
+  }
   const components = getSequenceElements(argument) ?? [];
   return bounds.reduce<Scope | undefined>(
     (current, bound, index) => bindPattern(current, bound.pattern, components[index]),
@@ -1238,7 +1259,7 @@ export const bindLazyArguments = (
         describeArgument("first argument", argument, "which is not in its domain"),
       );
     }
-    return bindArgument(bounds, lambda.scope, argument);
+    return bindArgument(bounds, lambda.scope, argument, value);
   }
   const elements = getSequenceElements(argument);
   const domains = getParameterDomains(bounds, value.domain) ?? [];
@@ -1286,6 +1307,7 @@ export const bindLazyArguments = (
     bounds,
     lambda.scope,
     components === elements ? toBoundTuple(argument, elements) : createTuple(components),
+    value,
   );
 };
 
@@ -1418,12 +1440,17 @@ const getRecursiveEvaluator = (
   const template = getLazyFunctionTemplate(definition.bounds, definition.body);
   const build = getLazyFunctionBuilder(definition, template, isVaryingBody);
   const createRecursiveFunction = (context: Context, domain: Value): RebindableLazyFunction => {
-    const compute = (argument: Value, self: Value, isKeepLazy: boolean | undefined) =>
+    const compute = (argument: Value, self: LazyFunctionValue, isKeepLazy: boolean | undefined) =>
       evaluate(
         definition.body,
         withAppliedScope(
           context,
-          bindArgument(definition.bounds, bindSelf(undefined, definition.name, self), argument),
+          bindArgument(
+            definition.bounds,
+            bindSelf(undefined, definition.name, self),
+            argument,
+            self,
+          ),
           isKeepLazy,
         ),
       );
@@ -1624,6 +1651,14 @@ export const hasStartupValue = (definition: Definition, environment: Environment
 export const hasLookupValue = (definition: Definition, environment: Environment) =>
   hasStartupValue(definition, environment) ||
   (definition.kind === "Operator" && getBodyLiteral(definition.body, environment) !== undefined);
+
+export const getEnteredFunctionBody = (
+  definition: Definition | undefined,
+  environment: Environment,
+) =>
+  definition?.kind === "Function" && !hasLookupValue(definition, environment)
+    ? getFunctionConstruction(definition)
+    : undefined;
 
 export interface StartupSubstitute {
   key: string;
@@ -2186,6 +2221,9 @@ const forceThunk = (thunk: Thunk, context: Context) => {
     (thunk.isReleased || context.isPrimed !== true) &&
     (context.state === thunk.state || isStateWithin(context.state, thunk.state)) &&
     (context.next === thunk.next || isStateWithin(context.next, thunk.next)) &&
+    // TLC evaluates a LazyValue again under a state, so its CallStackTool replay sources a substitute's sets anew.
+    (context.environment.callStack === undefined ||
+      !context.environment.definitionThunks.has(thunk)) &&
     // TLC builds the function again at each reference, and outside KeepLazy evaluates each element.
     !(
       thunk.isRebuilt &&
@@ -2356,15 +2394,27 @@ const callOperatorWithValues = (operator: Operator, args: Value[], context: Cont
 };
 
 // Deviation from TLC: OpLambdaValue#eval throws a NullPointerException on a built-in operator such as SUBSET, whose OpDefNode has no body.
-const toOperatorValue = (operator: Operator, name: string, context: Context): OperatorValue => {
+const toOperatorValue = (
+  operator: Operator,
+  name: string,
+  context: Context,
+): OperatorValue | (OperatorValue & CallerContextCall) => {
   if (operator.kind === "Operator") return operator;
   const coverage = context.environment.coverage;
   const arity = getArity(operator);
+  // TLC's OpLambdaValue#eval evaluates its body with the Tool that built it, so a value the search built records no frames while a trace is rebuilt.
+  const environment = context.environment;
+  const getCallContext = (caller: Context) =>
+    caller.environment === environment ? caller : { ...caller, environment };
   // TLC's OpLambdaValue#eval, which a Java override or a split action calls, evaluates the operator's body without a cost model.
-  const call = coverage
-    ? (args: Value[]) =>
-        runAtCoverageNode(coverage, -1, () => callOperatorWithValues(operator, args, context))
-    : (args: Value[]) => callOperatorWithValues(operator, args, context);
+  const callIn = coverage
+    ? (args: Value[], caller: Context) =>
+        runAtCoverageNode(coverage, -1, () =>
+          callOperatorWithValues(operator, args, getCallContext(caller)),
+        )
+    : (args: Value[], caller: Context) =>
+        callOperatorWithValues(operator, args, getCallContext(caller));
+  const call = (args: Value[]) => callIn(args, context);
   return operator.kind === "Builtin" && operator.signature !== undefined
     ? {
         kind: "Operator",
@@ -2372,9 +2422,10 @@ const toOperatorValue = (operator: Operator, name: string, context: Context): Op
         name,
         arity,
         call,
+        callIn,
         signature: operator.signature,
       }
-    : { kind: "Operator", javaClass: "OpLambdaValue", name, arity, call };
+    : { kind: "Operator", javaClass: "OpLambdaValue", name, arity, call, callIn };
 };
 
 export const evaluateOperatorValue = (expression: Expression, context: Context) => {
@@ -2533,6 +2584,8 @@ const compileArgumentBinder = (
     const global = isLocallyResolved(argument)
       ? undefined
       : findGlobalName(argument.name, environment);
+    // TLC's enabled enters an argument's LazyValue, so it reports a value where the argument was written.
+    const runtime = environment.runtime;
     if (global?.kind === "Value") {
       const binding: ArgumentBinding = {
         kind: "Value",
@@ -2540,12 +2593,16 @@ const compileArgumentBinder = (
         argument: environment.callStack ? argument : undefined,
         isSelf: false,
       };
-      return () => binding;
+      return environment.callStack
+        ? () => binding
+        : (context) =>
+            runtime.evalControl === "Enabled" ? createThunk(argument, context, undefined) : binding;
     }
     if (global === undefined && !environment.callStack) {
       return (context) => {
         const binding = lookupScope(context.scope, argument.name);
-        return binding?.kind === "Value" || binding?.kind === "Thunk"
+        return binding?.kind === "Thunk" ||
+          (binding?.kind === "Value" && runtime.evalControl !== "Enabled")
           ? binding
           : createThunk(argument, context, undefined);
       };
@@ -2916,8 +2973,10 @@ const callOperator = (
       ? evaluateTailCalls(operator, tail, bodyContext)
       : evaluate(operator.body, bodyContext);
   }
-  if (operator.kind === "Operator")
-    return operator.call(args.map((argument) => evaluate(argument, context)));
+  if (operator.kind === "Operator") {
+    const values = args.map((argument) => evaluate(argument, context));
+    return "callIn" in operator ? operator.callIn(values, context) : operator.call(values);
+  }
   if (operator.isLazy) {
     return operator.evaluateLazy
       ? operator.evaluateLazy(args, context)
@@ -4282,13 +4341,20 @@ const compileCoveredBuiltin = (
       const sets = base(context);
       const union = builtin.evaluate([sets], context);
       const node = getValueNode(coverage, sets);
-      if (node === undefined || typeof union !== "object") return union;
+      if (typeof union !== "object") return union;
       if (union.kind !== "Union") {
+        if (node === undefined) return union;
         const set = union === EMPTY_SET ? createSortedSet([]) : union;
         coverage.values.set(set, node);
         return set;
       }
-      return markStreamedSet(createUnion(union.base, { node, charges: coverage }));
+      // TLC's SetEnumValue#cup builds its result without a cost model, but the sets inside keep theirs.
+      const isCharged =
+        hasSetCost(coverage, union.base) ||
+        (isEnumeratedSet(union.base) && hasSetCosts(coverage, union.base.elements));
+      return isCharged
+        ? markStreamedSet(createUnion(union.base, { node, charges: coverage }))
+        : union;
     };
   }
   if (isSetOperator(builtin.name) && args.length === 2) {
@@ -4299,7 +4365,7 @@ const compileCoveredBuiltin = (
       leftValue: Value,
       rightValue: Value,
       onDraw: (() => void) | undefined,
-    ) => combineSets(operator, leftValue, rightValue, onDraw);
+    ) => combineSets(operator, leftValue, rightValue, coverage.isMember, onDraw);
     return (context) => {
       const leftValue = left(context);
       const rightValue = right(context);
@@ -4703,8 +4769,10 @@ export const getFunctionBuilder = (
     const outer = trimScope(context.scope, bodyNames);
     const lambdaContext = withScope(context, outer);
     let scope = outer;
-    const compute = (argument: Value, _self: LazyFunctionValue, isKeepLazy: boolean | undefined) =>
-      body(withAppliedScope(lambdaContext, bindArgument(bounds, scope, argument), isKeepLazy));
+    const compute = (argument: Value, self: LazyFunctionValue, isKeepLazy: boolean | undefined) =>
+      body(
+        withAppliedScope(lambdaContext, bindArgument(bounds, scope, argument, self), isKeepLazy),
+      );
     const value = buildLazy(environment, domain, compute);
     if (name !== undefined) scope = bindSelf(outer, name, value);
     return keepLambda({

@@ -741,7 +741,7 @@ const checkSpec = async (
           : status;
       }
       // V8's TurboFan compiles the checker's generated functions at a cost that a short search never repays.
-      setFlagsFromString("--turbo-filter=-*");
+      if (isMaglevBuilt(process.config.variables)) setFlagsFromString("--turbo-filter=-*");
       // V8's Sparkplug repays its cost on workers, which each warm up their own copy of the generated functions.
       if (args.workers > 1) setFlagsFromString("--sparkplug");
       const callGraph =
@@ -811,6 +811,10 @@ const checkSpec = async (
 };
 
 const optimizeEverywhere = () => setFlagsFromString("--sparkplug --turbo-filter=*");
+
+// Node 22 builds V8 without Maglev, which leaves TurboFan its only optimizing tier.
+export const isMaglevBuilt = (variables: object) =>
+  Reflect.get(variables, "v8_enable_maglev") === 1;
 
 const readStandardInputLine = () => {
   const bytes: number[] = [];
