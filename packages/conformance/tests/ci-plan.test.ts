@@ -178,6 +178,17 @@ describe("npm CI plans", () => {
     expect(plan.get("test-jobs")).not.toContain("tests/unit/typescript-js-tla-corpus.test.ts");
   });
 
+  it("runs the whole corpus in one job when an engine change requires the full suite", () => {
+    const plan = getPlan(["packages/tla-ts/src/evaluate.ts"]);
+    const jobs = JSON.parse(plan.get("test-jobs") ?? "");
+    expect(jobs).toHaveLength(6);
+    expect(jobs).toContainEqual({
+      task: "test corpus 1/1",
+      command:
+        "JS_TLA_WORKERS=4 CORPUS_SHARD=0/1 TLA_TS_TEST_BUILD=none pnpm --filter tla exec vp test run --maxWorkers=4 tests/unit/typescript-js-tla-corpus.test.ts tests/unit/js-tla-native.test.ts tests/unit/typescript-js-tla-modules.test.ts tests/unit/js-tla-native-bindings.test.ts tests/unit/js-tla-native-errors.test.ts",
+    });
+  });
+
   it("runs both halves of a changed corpus from source and builds the CLI for its own tests", () => {
     const plan = getPlan([
       "packages/tla-ts/tests/unit/typescript-js-tla-corpus.test.ts",
