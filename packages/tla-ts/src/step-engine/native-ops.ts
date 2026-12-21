@@ -73,6 +73,7 @@ import {
   recordCachedDomTablesJson,
   recordProgramFragmentMeta,
   type CachedDomTablesJson,
+  type Fragment,
   runCode,
   runFragment,
   toNative,
@@ -1799,11 +1800,12 @@ export const createNativePorts = (program: Program): NativePorts => {
 
   const isDeclarative = (id: number) => DECLARATIVE_KINDS.has(heap().getKind(id));
   const getImportedBinding = (binding: NBinding): NativeValue | typeof NONE => {
-    const h = heap();
+    const h = registers.nativeHeap;
     let cur = binding;
     for (;;) {
       const environment = h.getModuleEnvId(cur.importMod);
-      if (environment === 0 || h.getKind(environment) !== "module") return NONE;
+      if (environment === 0) return NONE;
+      if (h.kind[environment] !== "module" && h.getKind(environment) !== "module") return NONE;
       const found = h.getBinding(environment, cur.importName!);
       if (found === undefined) return NONE;
       if (found.importMod >= 0) {
@@ -1939,14 +1941,16 @@ export const createNativePorts = (program: Program): NativePorts => {
     ["state", "raw", "units", "raw", "raw"],
     "result",
     (_state: unknown, start: Value, name: string, strict: Value, position: Value) => {
-      const h = heap();
-      const binding = h.findBinding(getNumber(start), name);
+      const h = registers.nativeHeap;
+      const binding = h.findBinding(typeof start === "number" ? start : getNumber(start), name);
       if (binding !== undefined) {
-        if (h.resolvedEnvKind !== "module") {
+        if (binding.importMod < 0) {
           if (binding.init) return binding.value;
-        } else {
-          const value = readBinding(binding, "module", name);
+        } else if (h.resolvedEnvKind === "module") {
+          const value = getImportedBinding(binding);
           if (value !== NONE) return value;
+        } else if (binding.init) {
+          return binding.value;
         }
       } else if (h.resolvedEnvKind === "global") {
         const id = h.resolvedEnvId;
@@ -3910,7 +3914,10 @@ export const createNativePorts = (program: Program): NativePorts => {
     readonly closure: number;
     readonly priv: Value;
     readonly mode: Value;
+    readonly modeKind: number;
     bareCtx: NCtx | undefined;
+    frag: Fragment | undefined;
+    isResultRep: boolean;
   }
   const funcCallInfoCache = new WeakMap<object, CachedFuncCallInfo>();
   const getFuncCallInfo = (slots: Value): CachedFuncCallInfo => {
@@ -3988,7 +3995,10 @@ export const createNativePorts = (program: Program): NativePorts => {
       closure,
       priv,
       mode,
+      modeKind: mode === "strict" ? 0 : mode === "lexical" ? 1 : 2,
       bareCtx: undefined,
+      frag: undefined,
+      isResultRep: false,
     };
     if (typeof slots === "object" && slots !== null) funcCallInfoCache.set(slots, info);
     return info;
@@ -4412,11 +4422,11 @@ export const createNativePorts = (program: Program): NativePorts => {
             info.bareCtx = context;
           }
         } else {
-          const mode = info.mode;
-          if (mode !== "strict" && mode !== "lexical") {
+          const modeKind = info.modeKind;
+          if (modeKind === 2) {
             throw new TlaStepEngineFallback("a sloppy function's this");
           }
-          const isStrictThis = mode === "strict";
+          const isStrictThis = modeKind === 0;
           const environment = h.allocFunctionEnvironment(
             closure,
             registers.constants.functionEnvironment,
@@ -4434,35 +4444,50 @@ export const createNativePorts = (program: Program): NativePorts => {
         if (Array.isArray(args)) {
           callArgs = args;
         } else if (
-          typeof args === "object" &&
-          args !== null &&
-          "kind" in args &&
-          args.kind === "Function" &&
-          args.functionClass === "tuple" &&
-          args.range.length === 0
+          args === registers.constants.emptyTuple ||
+          (typeof args === "object" &&
+            args !== null &&
+            "kind" in args &&
+            args.kind === "Function" &&
+            args.functionClass === "tuple" &&
+            args.range.length === 0)
         ) {
           callArgs = EMPTY_NATIVE_ARGS;
         } else {
           callArgs = toList(args);
         }
         const bodyId = info.bodyId;
-        const cachedFrag = natives.calls[bodyId];
-        const runRes: Result =
-          cachedFrag !== undefined && cachedFrag !== null
-            ? cachedFrag.rep === "result"
-              ? (cachedFrag.run(
-                  HELPERS,
-                  cachedFrag.refs,
-                  STATE,
-                  func,
-                  context,
-                  callArgs,
-                  bodyId,
-                ) as NativeValue | typeof ABRUPT)
+        const cachedFrag = info.frag;
+        let runRes: Result;
+        if (cachedFrag !== undefined) {
+          runRes = info.isResultRep
+            ? (cachedFrag.run(HELPERS, cachedFrag.refs, STATE, func, context, callArgs, bodyId) as
+                | NativeValue
+                | typeof ABRUPT)
+            : toResult(
+                cachedFrag.run(HELPERS, cachedFrag.refs, STATE, func, context, callArgs, bodyId),
+              );
+        } else {
+          const tableFrag = natives.calls[bodyId];
+          if (tableFrag !== undefined && tableFrag !== null) {
+            info.frag = tableFrag;
+            info.isResultRep = tableFrag.rep === "result";
+            runRes = info.isResultRep
+              ? (tableFrag.run(HELPERS, tableFrag.refs, STATE, func, context, callArgs, bodyId) as
+                  | NativeValue
+                  | typeof ABRUPT)
               : toResult(
-                  cachedFrag.run(HELPERS, cachedFrag.refs, STATE, func, context, callArgs, bodyId),
-                )
-            : runCode(natives, bodyId, func, context, callArgs);
+                  tableFrag.run(HELPERS, tableFrag.refs, STATE, func, context, callArgs, bodyId),
+                );
+          } else {
+            runRes = runCode(natives, bodyId, func, context, callArgs);
+            const loadedFrag = natives.calls[bodyId];
+            if (loadedFrag !== undefined && loadedFrag !== null) {
+              info.frag = loadedFrag;
+              info.isResultRep = loadedFrag.rep === "result";
+            }
+          }
+        }
         if (runRes !== ABRUPT) {
           result = undefined;
         } else {

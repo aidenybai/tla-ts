@@ -12,7 +12,6 @@ import {
   isModelValue,
   isNormalizedSet,
   isSameFingerprintValue,
-  isWrittenSlot,
   setNormalized,
   TextUnits,
   toFiniteFunction,
@@ -221,6 +220,17 @@ let bindingPrefixLo = 0;
 let bindingTailLen = 0;
 let noneTrueHi = 0;
 let noneTrueLo = 0;
+let shiftTable16: Int32Array | undefined;
+let shiftTable23: Int32Array | undefined;
+let shiftTable28: Int32Array | undefined;
+let shiftTable35: Int32Array | undefined;
+let shiftTable37: Int32Array | undefined;
+let shiftTable38: Int32Array | undefined;
+let shiftTable40: Int32Array | undefined;
+let shiftTable62: Int32Array | undefined;
+let shiftTable97: Int32Array | undefined;
+let shiftTableBindingTail: Int32Array | undefined;
+let shiftTableDescTail: Int32Array | undefined;
 let precomputedRecordFpPoly = -1;
 let cachedObjRefFpShape = 0;
 let cachedObjRefTypeFirstFpShape = 0;
@@ -236,6 +246,11 @@ let low = 0;
 let activePolynomialIndex = -1;
 const zeroPowerTables: (Int32Array | undefined)[] = [];
 const zeroRadix4Tables: (Int32Array | undefined)[] = [];
+const smallRemTables: (Int32Array | undefined)[] = Array.from({ length: 8 });
+const HOT_SHIFT_SLOTS = 64;
+const hotShiftLens = new Int32Array(HOT_SHIFT_SLOTS);
+const hotShiftHits = new Uint8Array(HOT_SHIFT_SLOTS);
+const hotShiftTables: (Int32Array | undefined)[] = Array.from({ length: HOT_SHIFT_SLOTS });
 
 const MIN_CACHED_BYTES = 80;
 const MIN_CACHED_RECORD_BYTES = 24;
@@ -286,6 +301,7 @@ const syncFingerprintCache = () => {
     lastPolynomialIndex = activePolynomialIndex;
     lastStringOrderEpoch = getStringOrderEpoch();
     invalidateAllFingerprintCache();
+    ensurePrecomputedRecordFps();
     return;
   }
   const strEpoch = getStringOrderEpoch();
@@ -294,10 +310,11 @@ const syncFingerprintCache = () => {
     for (const [name, prevRank] of seenModelValueRanks) {
       if (getStringRank(name) !== prevRank) {
         invalidateModelFingerprintCache();
-        return;
+        break;
       }
     }
   }
+  if (precomputedRecordFpPoly !== activePolynomialIndex) ensurePrecomputedRecordFps();
 };
 
 const allocCacheSlot = (
@@ -474,10 +491,115 @@ const getZeroRadix4Table = (slot: number): Int32Array => {
   return table;
 };
 
+const shiftByInterleavedTable = (table: Int32Array) => {
+  const g = high;
+  const m = low;
+  if (g === 0 && m === 0) return;
+  const i0 = (m & 255) << 1;
+  const i1 = 512 | (((m >>> 8) & 255) << 1);
+  const i2 = 1024 | (((m >>> 16) & 255) << 1);
+  const i3 = 1536 | ((m >>> 24) << 1);
+  const i4 = 2048 | ((g & 255) << 1);
+  const i5 = 2560 | (((g >>> 8) & 255) << 1);
+  const i6 = 3072 | (((g >>> 16) & 255) << 1);
+  const i7 = 3584 | ((g >>> 24) << 1);
+  low =
+    table[i0] ^ table[i1] ^ table[i2] ^ table[i3] ^ table[i4] ^ table[i5] ^ table[i6] ^ table[i7];
+  high =
+    table[i0 | 1] ^
+    table[i1 | 1] ^
+    table[i2 | 1] ^
+    table[i3 | 1] ^
+    table[i4 | 1] ^
+    table[i5 | 1] ^
+    table[i6 | 1] ^
+    table[i7 | 1];
+};
+
+const getSmallRemTable = (rem: number): Int32Array => {
+  const existing = smallRemTables[rem];
+  if (existing !== undefined) return existing;
+  const next = new Int32Array(4096);
+  for (let pos = 0; pos < 8; pos++) {
+    const base = pos << 9;
+    const shift = (pos & 3) * 8;
+    const isHigh = pos >= 4;
+    for (let bit = 1; bit < 256; bit <<= 1) {
+      let h = isHigh ? bit << shift : 0;
+      let l = isHigh ? 0 : bit << shift;
+      let r = rem;
+      if (r >= 4) {
+        const b0 = l & 0xff;
+        const b1 = (l >>> 8) & 0xff;
+        const b2 = (l >>> 16) & 0xff;
+        const b3 = l >>> 24;
+        l = h ^ SLICE_LOW_3[b0] ^ SLICE_LOW_2[b1] ^ SLICE_LOW_1[b2] ^ SLICE_LOW_0[b3];
+        h = SLICE_HIGH_3[b0] ^ SLICE_HIGH_2[b1] ^ SLICE_HIGH_1[b2] ^ SLICE_HIGH_0[b3];
+        r -= 4;
+      }
+      for (; r > 0; r--) {
+        const b0 = l & 0xff;
+        l = ((l >>> 8) | (h << 24)) ^ SLICE_LOW_0[b0];
+        h = (h >>> 8) ^ SLICE_HIGH_0[b0];
+      }
+      const idx = base | (bit << 1);
+      next[idx] = l;
+      next[idx | 1] = h;
+    }
+    for (let byte = 3; byte < 256; byte++) {
+      const lowBit = byte & -byte;
+      const rest = byte ^ lowBit;
+      if (rest === 0) continue;
+      const dst = base | (byte << 1);
+      const rIdx = base | (rest << 1);
+      const lIdx = base | (lowBit << 1);
+      next[dst] = next[rIdx] ^ next[lIdx];
+      next[dst | 1] = next[rIdx | 1] ^ next[lIdx | 1];
+    }
+  }
+  smallRemTables[rem] = next;
+  return next;
+};
+
+const buildExactShiftTable = (length: number): Int32Array => {
+  const rem = length & 7;
+  let table: Int32Array | undefined = rem !== 0 ? getSmallRemTable(rem) : undefined;
+  let blocks = length >>> 3;
+  for (let group = 0; blocks !== 0; blocks >>>= 2, group += 3) {
+    const digit = blocks & 3;
+    if (digit !== 0) {
+      const step = getZeroRadix4Table(group + digit - 1);
+      table = table === undefined ? step : composeZeroTables(table, step);
+    }
+  }
+  return table!;
+};
+
 const shiftHighLowByBytes = (length: number) => {
   let h = high;
   let l = low;
   if (h === 0 && l === 0) return;
+  if (length >= 8) {
+    const slot = Math.imul(length, 2654435761) >>> 26;
+    if (hotShiftLens[slot] === length) {
+      let tbl = hotShiftTables[slot];
+      if (tbl !== undefined) {
+        shiftByInterleavedTable(tbl);
+        return;
+      }
+      const hits = hotShiftHits[slot] + 1;
+      hotShiftHits[slot] = hits;
+      if (hits >= 4) {
+        tbl = buildExactShiftTable(length);
+        hotShiftTables[slot] = tbl;
+        shiftByInterleavedTable(tbl);
+        return;
+      }
+    } else if (hotShiftTables[slot] === undefined) {
+      hotShiftLens[slot] = length;
+      hotShiftHits[slot] = 1;
+    }
+  }
   let remaining = length & 7;
   if (remaining !== 0) {
     if (remaining >= 4) {
@@ -582,6 +704,10 @@ export const setFingerprintPolynomial = (index: number) => {
   activePolynomialIndex = index;
   zeroPowerTables.length = 0;
   zeroRadix4Tables.length = 0;
+  smallRemTables.fill(undefined);
+  hotShiftLens.fill(0);
+  hotShiftHits.fill(0);
+  hotShiftTables.fill(undefined);
   lastPolynomialIndex = -1;
   const polynomial = POLYNOMIALS[index];
   const powers: bigint[] = [];
@@ -1612,6 +1738,7 @@ const extendCanonicalPage = (functionValue: CanonicalPage): number => {
   const sources = functionValue.sources;
   const edges = functionValue.edges;
   const pageRecords = functionValue.records;
+  const writtenSlots = functionValue.writtenSlots;
   extendFunction(recordCount);
   let byteLen = 5;
   for (let slot = 0; slot < recordCount; slot++) {
@@ -1633,7 +1760,8 @@ const extendCanonicalPage = (functionValue: CanonicalPage): number => {
         SLICE_HIGH_0[mixed >>> 24];
     }
     byteLen += 5;
-    const written = isWrittenSlot(functionValue, slot);
+    const written =
+      writtenSlots !== undefined && ((writtenSlots[slot >>> 5] >>> (slot & 31)) & 1) !== 0;
     if (!written) {
       const loc = locations[slot];
       if (loc === undefined) {
@@ -1742,7 +1870,10 @@ const extendCanonicalPage = (functionValue: CanonicalPage): number => {
           if (srcEp === -polyEpoch || srcEp === modelEpoch) {
             const sLen = cacheSlab[srcOff + 1];
             let plan = fpSlotPlanCache.get(src);
-            if (plan === undefined || (plan !== null && !areSameLocatedArr(plan.located, loc))) {
+            if (
+              plan === undefined ||
+              (plan !== null && plan.located !== loc && !areSameLocatedArr(plan.located, loc))
+            ) {
               plan = buildFpSlotPlan(src, sLen, loc);
               fpSlotPlanCache.set(src, plan);
             }
@@ -2010,14 +2141,14 @@ const extendValue = (value: Value): number => {
           const rv = range[1];
           if (kind === "string") {
             if (rv instanceof TextUnits) {
-              shiftHighLowByBytes(35);
+              shiftByInterleavedTable(shiftTable35!);
               high ^= typeStringPrefixHi;
               low ^= typeStringPrefixLo;
               return 35 + extendTextUnits(rv);
             }
             if (typeof rv === "object" && rv.kind === "Function" && rv.domain.length === 0) {
               if (rv.writtenKeys !== undefined) rv.writtenKeys = undefined;
-              shiftHighLowByBytes(40);
+              shiftByInterleavedTable(shiftTable40!);
               high ^= typeEmptyStringHi;
               low ^= typeEmptyStringLo;
               return 40;
@@ -2057,7 +2188,7 @@ const extendValue = (value: Value): number => {
                 ) {
                   if (rv.writtenKeys !== undefined) rv.writtenKeys = undefined;
                   if (mv.writtenKeys !== undefined) mv.writtenKeys = undefined;
-                  shiftHighLowByBytes(97);
+                  shiftByInterleavedTable(shiftTable97!);
                   if (!neg && (iv & 0xffff) === iv) {
                     high ^= typedIntNumZeroHi ^ INT_NUM_B0_HI[iv & 255] ^ INT_NUM_B1_HI[iv >>> 8];
                     low ^= typedIntNumZeroLo ^ INT_NUM_B0_LO[iv & 255] ^ INT_NUM_B1_LO[iv >>> 8];
@@ -2085,7 +2216,7 @@ const extendValue = (value: Value): number => {
             }
           } else if (kind === "boolean") {
             if (typeof rv === "boolean") {
-              shiftHighLowByBytes(38);
+              shiftByInterleavedTable(shiftTable38!);
               if (rv) {
                 high ^= boolTrueHi;
                 low ^= boolTrueLo;
@@ -2097,7 +2228,7 @@ const extendValue = (value: Value): number => {
             }
           } else if (kind === "symbol") {
             if (typeof rv === "number" && (rv & 0xffff) === rv) {
-              shiftHighLowByBytes(40);
+              shiftByInterleavedTable(shiftTable40!);
               high ^= typeSymbolZeroHi ^ SLICE_HIGH_3[rv & 255] ^ SLICE_HIGH_2[rv >>> 8];
               low ^= typeSymbolZeroLo ^ SLICE_LOW_3[rv & 255] ^ SLICE_LOW_2[rv >>> 8];
               return 40;
@@ -2106,7 +2237,7 @@ const extendValue = (value: Value): number => {
         } else if (shape === cachedObjRefTypeFirstFpShape) {
           const id = range[1];
           if (range[0] === "object" && typeof id === "number" && (id & 0xffff) === id) {
-            shiftHighLowByBytes(37);
+            shiftByInterleavedTable(shiftTable37!);
             high ^= objRefTypeFirstZeroHi ^ SLICE_HIGH_3[id & 255] ^ SLICE_HIGH_2[id >>> 8];
             low ^= objRefTypeFirstZeroLo ^ SLICE_LOW_3[id & 255] ^ SLICE_LOW_2[id >>> 8];
             return 37;
@@ -2171,7 +2302,7 @@ const extendValue = (value: Value): number => {
                 typeof rv !== "object" || rv.kind === "ModelValue"
                   ? extendScalar(rv)
                   : extendValue(rv);
-              shiftHighLowByBytes(descTailLen);
+              shiftByInterleavedTable(shiftTableDescTail!);
               const subHigh = high ^ DESC_TAIL_HI[flags];
               const subLow = low ^ DESC_TAIL_LO[flags];
               const byteLen = 15 + valLen + descTailLen;
@@ -2207,7 +2338,7 @@ const extendValue = (value: Value): number => {
               typeof rv !== "object" || rv.kind === "ModelValue"
                 ? extendScalar(rv)
                 : extendValue(rv);
-            shiftHighLowByBytes(bindingTailLen);
+            shiftByInterleavedTable(shiftTableBindingTail!);
             const subHigh = high ^ BINDING_TAIL_HI[flags];
             const subLow = low ^ BINDING_TAIL_LO[flags];
             const subHasModel = hasModelValue;
@@ -2223,7 +2354,7 @@ const extendValue = (value: Value): number => {
           }
         } else if (shape === cachedNoneFpShape) {
           if (range[0] === true) {
-            shiftHighLowByBytes(16);
+            shiftByInterleavedTable(shiftTable16!);
             high ^= noneTrueHi;
             low ^= noneTrueLo;
             return 16;
@@ -2231,7 +2362,7 @@ const extendValue = (value: Value): number => {
         } else if (shape === cachedObjRefFpShape) {
           const id = range[0];
           if (range[1] === "object" && typeof id === "number" && (id & 0xffff) === id) {
-            shiftHighLowByBytes(37);
+            shiftByInterleavedTable(shiftTable37!);
             high ^= objRefZeroHi ^ OBJ_REF_B0_HI[id & 255] ^ OBJ_REF_B1_HI[id >>> 8];
             low ^= objRefZeroLo ^ OBJ_REF_B0_LO[id & 255] ^ OBJ_REF_B1_LO[id >>> 8];
             return 37;
@@ -2239,13 +2370,13 @@ const extendValue = (value: Value): number => {
         } else if (shape === cachedTypeOnlyFpShape) {
           const t = range[0];
           if (t === "undefined") {
-            shiftHighLowByBytes(28);
+            shiftByInterleavedTable(shiftTable28!);
             high ^= typeUndefinedHi;
             low ^= typeUndefinedLo;
             return 28;
           }
           if (t === "null") {
-            shiftHighLowByBytes(23);
+            shiftByInterleavedTable(shiftTable23!);
             high ^= typeNullHi;
             low ^= typeNullLo;
             return 23;
@@ -2265,7 +2396,7 @@ const extendValue = (value: Value): number => {
             (iv | 0) === iv
           ) {
             if (mv.writtenKeys !== undefined) mv.writtenKeys = undefined;
-            shiftHighLowByBytes(62);
+            shiftByInterleavedTable(shiftTable62!);
             if (!neg && (iv & 0xffff) === iv) {
               high ^= intNumZeroHi ^ INT_NUM_B0_HI[iv & 255] ^ INT_NUM_B1_HI[iv >>> 8];
               low ^= intNumZeroLo ^ INT_NUM_B0_LO[iv & 255] ^ INT_NUM_B1_LO[iv >>> 8];
@@ -2589,6 +2720,7 @@ const ensureDescTails = (absentVal: ModelValue) => {
     DESC_TAIL_LO[flags] = low;
     if (flags === 0) descTailLen = len;
   }
+  shiftTableDescTail = interleaveZeroTable(getZeroRunTable(descTailLen));
   high = savedH;
   low = savedL;
   hasModelValue = savedHasModel;
@@ -2780,6 +2912,17 @@ const ensurePrecomputedRecordFps = () => {
   extendScalar(true);
   noneTrueHi = high;
   noneTrueLo = low;
+  shiftTable16 = getZeroRadix4Table(1);
+  const fixedShiftBatch = getZeroRunTableBatch([23, 28, 35, 37, 38, 40, 62, 97, bindingTailLen]);
+  shiftTable23 = interleaveZeroTable(fixedShiftBatch.get(23)!);
+  shiftTable28 = interleaveZeroTable(fixedShiftBatch.get(28)!);
+  shiftTable35 = interleaveZeroTable(fixedShiftBatch.get(35)!);
+  shiftTable37 = interleaveZeroTable(fixedShiftBatch.get(37)!);
+  shiftTable38 = interleaveZeroTable(fixedShiftBatch.get(38)!);
+  shiftTable40 = interleaveZeroTable(fixedShiftBatch.get(40)!);
+  shiftTable62 = interleaveZeroTable(fixedShiftBatch.get(62)!);
+  shiftTable97 = interleaveZeroTable(fixedShiftBatch.get(97)!);
+  shiftTableBindingTail = interleaveZeroTable(fixedShiftBatch.get(bindingTailLen)!);
   high = savedH;
   low = savedL;
 };
