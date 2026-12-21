@@ -8125,8 +8125,39 @@ describe("name resolution matches SANY", () => {
     );
   });
 
-  it("reports an operator parameter where a RECURSIVE declaration has _, which SANY accepts", async () => {
-    await expect(checkNames("RECURSIVE Map(_, _)\nMap(f(_), s) == 1")).rejects.toThrow(
+  it.each([
+    ["6", "success"],
+    ["7", "invariant-violation"],
+  ])(
+    "folds with a RECURSIVE operator that takes an operator before its last parameter, as SANY and TLC do, to compare with %s",
+    async (sum, status) => {
+      const result = await check({
+        source: `---- MODULE M ----
+EXTENDS Naturals
+RECURSIVE Fold(_, _, _)
+Fold(Op(_, _), v, S) ==
+  IF S = {} THEN v ELSE LET w == CHOOSE x \\in S : TRUE IN Fold(Op, Op(v, w), S \\ {w})
+Add(a, b) == a + b
+VARIABLE x
+Init == x = Fold(Add, 0, {1, 2, 3})
+Next == UNCHANGED x
+Sum == x = ${sum}
+====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Sum",
+      });
+      expect(result.status).toBe(status);
+    },
+  );
+
+  it("accepts an operator parameter before the last one of a LET's RECURSIVE operator, as SANY does", async () => {
+    const result = await checkNames(
+      "ASSUME LET RECURSIVE Map(_, _)\n           Map(f(_), n) == IF n = 1 THEN f(n) ELSE Map(f, 1)\n       IN Map(LAMBDA a : <<a>>, 2) = <<1>>",
+    );
+    expect(result.status).toBe("success");
+  });
+
+  it("reports an operator as the last parameter of a RECURSIVE operator, as SANY does", async () => {
+    await expect(checkNames("RECURSIVE Map(_, _)\nMap(s, f(_)) == 1")).rejects.toThrow(
       createSanyError([
         {
           location: "line 3, col 1 to line 3, col 17 of module M",
