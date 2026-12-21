@@ -1565,6 +1565,31 @@ export class Timer {
       expect(result.stdout).toContain("Model checking completed. No error has been found.");
     });
 
+    it("declares no instance of a class whose constructor it can't call, so a function that changes nothing still checks", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "failure.ts"),
+        `export class Failure {
+  readonly cause: {};
+  constructor(cause: {}) {
+    this.cause = cause;
+  }
+  describe(): string {
+    return "Failure";
+  }
+}
+export const double = (value: 1 | 2): number => value * 2;
+`,
+      );
+      const result = runCli(directory, ["failure.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(
+        "tla-ts calls no Failure.describe: tla-ts can't choose every value of the parameter cause of new Failure: {} isn't finite: use a union of literals, or records, tuples, and sets of them\n",
+      );
+      expect(result.stdout).toContain("Finished computing initial states: 0 distinct states generated");
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
     it("fails where an async method rejects with a fault after another step, as Node does", () => {
       const directory = copyFixtures("passing");
       writeFileSync(

@@ -797,6 +797,7 @@ export const frameModel = (
   compiled = parseFile(fileName, getCompiledText(fileName, source, system)),
   isService = false,
   instances: readonly ClassInstance[] = [],
+  unbuiltInstances: ReadonlyMap<string, string> = new Map(),
 ) => {
   const program = createProgram(source, fileName.replaceAll("\\", "/"), library, system);
   const sourceFile = program.sourceFile;
@@ -4056,7 +4057,12 @@ export const frameModel = (
         : [];
     }),
   );
-  const unbuilt = new Map<ClassInstance, string>();
+  const unbuilt = new Map(
+    instances.flatMap((instance) => {
+      const reason = unbuiltInstances.get(instance.name);
+      return reason === undefined ? [] : [[instance, reason] as const];
+    }),
+  );
   for (const [constructed, reason] of unchosen) {
     if (constructed.parameter.isRequired && !unbuilt.has(constructed.instance)) {
       unbuilt.set(
@@ -4662,6 +4668,7 @@ export const frameModel = (
     bindings,
     imported,
     methods,
+    unbuilt: new Map([...unbuilt].map((entry) => [entry[0].name, entry[1]])),
     exportNames,
     constructors: calledPaths,
     properties: new Set(
