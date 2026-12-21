@@ -238,7 +238,11 @@ export interface Closure {
   definition?: Definition;
 }
 
-type Operator = Closure | Builtin | OperatorValue;
+interface CallerContextCall {
+  callIn: (args: Value[], caller: Context) => Value;
+}
+
+type Operator = Closure | Builtin | OperatorValue | (OperatorValue & CallerContextCall);
 
 interface CodeSite {
   expression: Expression;
@@ -2380,15 +2384,20 @@ const callOperatorWithValues = (operator: Operator, args: Value[], context: Cont
 };
 
 // Deviation from TLC: OpLambdaValue#eval throws a NullPointerException on a built-in operator such as SUBSET, whose OpDefNode has no body.
-const toOperatorValue = (operator: Operator, name: string, context: Context): OperatorValue => {
+const toOperatorValue = (
+  operator: Operator,
+  name: string,
+  context: Context,
+): OperatorValue | (OperatorValue & CallerContextCall) => {
   if (operator.kind === "Operator") return operator;
   const coverage = context.environment.coverage;
   const arity = getArity(operator);
   // TLC's OpLambdaValue#eval, which a Java override or a split action calls, evaluates the operator's body without a cost model.
-  const call = coverage
-    ? (args: Value[]) =>
-        runAtCoverageNode(coverage, -1, () => callOperatorWithValues(operator, args, context))
-    : (args: Value[]) => callOperatorWithValues(operator, args, context);
+  const callIn = coverage
+    ? (args: Value[], caller: Context) =>
+        runAtCoverageNode(coverage, -1, () => callOperatorWithValues(operator, args, caller))
+    : (args: Value[], caller: Context) => callOperatorWithValues(operator, args, caller);
+  const call = (args: Value[]) => callIn(args, context);
   return operator.kind === "Builtin" && operator.signature !== undefined
     ? {
         kind: "Operator",
@@ -2396,9 +2405,10 @@ const toOperatorValue = (operator: Operator, name: string, context: Context): Op
         name,
         arity,
         call,
+        callIn,
         signature: operator.signature,
       }
-    : { kind: "Operator", javaClass: "OpLambdaValue", name, arity, call };
+    : { kind: "Operator", javaClass: "OpLambdaValue", name, arity, call, callIn };
 };
 
 export const evaluateOperatorValue = (expression: Expression, context: Context) => {
@@ -2940,8 +2950,10 @@ const callOperator = (
       ? evaluateTailCalls(operator, tail, bodyContext)
       : evaluate(operator.body, bodyContext);
   }
-  if (operator.kind === "Operator")
-    return operator.call(args.map((argument) => evaluate(argument, context)));
+  if (operator.kind === "Operator") {
+    const values = args.map((argument) => evaluate(argument, context));
+    return "callIn" in operator ? operator.callIn(values, context) : operator.call(values);
+  }
   if (operator.isLazy) {
     return operator.evaluateLazy
       ? operator.evaluateLazy(args, context)

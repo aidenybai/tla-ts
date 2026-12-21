@@ -287,6 +287,26 @@ describe("an action with operators for arguments splits as TLC's Tool#getActions
     ]).toEqual([0, ["4 states generated, 4 distinct states found, 0 states left on queue."]]);
   });
 
+  it.each([
+    ["a LAMBDA", "Step(LAMBDA n : n * x + 1)", ["x = 0", "x = 1", "x = 2"]],
+    ["a named operator", "Step(Scaled) \\/ Step(LAMBDA n : n + 2)", ["x = 0", "x = 2"]],
+  ])(
+    "applies %s that SANY's * levels constant to the state when it rebuilds a trace, where TLC's OpLambdaValue holds no state",
+    (_kind, next, states) => {
+      const run = runSpec(["-noGenerateSpecTE"], "OperatorTraced", [
+        [
+          "OperatorTraced.tla",
+          `---- MODULE OperatorTraced ----\nEXTENDS Naturals\nVARIABLE x\nStep(F(_)) == x < 3 /\\ x' = F(x)\nScaled(n) == n * x\nInit == x = 0\nNext == ${next}\nInv == x < 2\n====\n`,
+        ],
+        ["OperatorTraced.cfg", "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n"],
+      ]);
+      expect([run.status, run.lines.filter((line) => line.startsWith("x = "))]).toEqual([
+        12,
+        states,
+      ]);
+    },
+  );
+
   it("names an operator an instance imports by the instance, as SANY names its OpDefNode", () => {
     const run = runSpec(["-noGenerateSpecTE", "-config", "Instanced.cfg"], "Outer");
     const step = "<I!Step(<Operator I!Twice>) line 4, col 1 to line 4, col 31 of module Outer>";
