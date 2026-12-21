@@ -36,6 +36,8 @@ export interface TracedCall {
 /** One path of an evaluation: the conditions it decided, what it returned and the calls it made. */
 export interface TracedPath {
   decisions: Decision[];
+  /** The ranges the path assumes its integers stay in, which the step's guard states. */
+  assumed: string[];
   /** The ranges of the variables once the path's decisions narrowed them. */
   intervals: ReadonlyMap<string, Interval>;
   result: Value;
@@ -135,6 +137,13 @@ export const createTracer = (
   return tracer;
 };
 
+/** The value of the zero-arity definition name in the tracer's environment. */
+export const evaluateName = (tracer: Tracer, name: string) =>
+  evaluate(
+    { kind: "Identifier", name: tracer.environment.rootKeys.get(name) ?? name, location: LOCATION },
+    { environment: tracer.environment, scope: undefined, state: undefined, next: undefined },
+  );
+
 /** Each path of operator on the arguments getArgs makes, over variables in the ranges intervals gives. */
 export const tracePaths = (
   tracer: Tracer,
@@ -182,7 +191,13 @@ export const tracePaths = (
     });
     tracer.stack.length = 0;
     const decisions = tracer.symbols.taken;
-    paths.push({ decisions, intervals: new Map(tracer.symbols.intervals), result, calls });
+    paths.push({
+      decisions,
+      assumed: tracer.symbols.assumed,
+      intervals: new Map(tracer.symbols.intervals),
+      result,
+      calls,
+    });
     for (let index = decisions.length - 1; index >= path.length; index--) {
       if (decisions[index].value) {
         pending.push([...decisions.slice(0, index).map((decision) => decision.value), false]);

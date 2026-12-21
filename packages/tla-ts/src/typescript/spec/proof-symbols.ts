@@ -57,6 +57,8 @@ export interface Symbols {
   /** The decisions to take at the conditions the evaluation can't decide, in order. */
   path: readonly boolean[];
   taken: Decision[];
+  /** The ranges the path assumes its integers stay in, which a guard on the step states. */
+  assumed: string[];
 }
 
 const getAffineText = (affine: Affine) =>
@@ -69,6 +71,7 @@ export const createSymbols = (): Symbols => ({
   intervals: new Map(),
   path: [],
   taken: [],
+  assumed: [],
 });
 
 /** Starts an evaluation of one path: the decisions to take and the ranges its variables start in. */
@@ -79,6 +82,7 @@ export const startPath = (
 ) => {
   symbols.path = path;
   symbols.taken = [];
+  symbols.assumed = [];
   symbols.intervals = new Map(intervals);
 };
 
@@ -184,6 +188,28 @@ export const getTruth = (symbols: Symbols, value: Value, where: string): boolean
   symbols.taken.push({ text: symbolic.text, value: decided });
   if (bound !== undefined) narrow(symbols, decided ? bound : getNegatedBound(bound));
   return decided;
+};
+
+/** Assumes that value, where it is symbolic, lies in range, whose term is rangeText, narrowing its variable to match. */
+export const assumeRange = (symbols: Symbols, value: Value, range: Interval, rangeText: string) => {
+  const symbolic = getSymbolic(symbols, value);
+  if (symbolic === undefined) return;
+  if (symbolic.kind !== "Integer" || symbolic.affine === undefined) {
+    throw new TlaTypeScriptError(`tla-ts can't bound ${symbolic.text}, since it isn't affine`);
+  }
+  const affine = symbolic.affine;
+  const interval = symbols.intervals.get(affine.variable) ?? {
+    low: Number.NEGATIVE_INFINITY,
+    high: Number.POSITIVE_INFINITY,
+  };
+  const low = Math.max(interval.low, range.low - affine.offset);
+  const high = Math.min(interval.high, range.high - affine.offset);
+  if (low === interval.low && high === interval.high) return;
+  if (low > high) {
+    throw new TlaTypeScriptError(`tla-ts can't prove a path where ${symbolic.text} leaves ${rangeText}`);
+  }
+  symbols.intervals.set(affine.variable, { low, high });
+  symbols.assumed.push(`${wrap(symbolic.text)} \\in ${rangeText}`);
 };
 
 const compare = (symbols: Symbols, operator: string, left: Value, right: Value): Value => {

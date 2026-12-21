@@ -52,7 +52,7 @@ export interface Terms {
   states: NamedState[];
   byValue: Map<object, NamedState>;
   /** The state and field that first held each heap, by identity. */
-  heapOwners: Map<object, { state: NamedState | undefined; field: string }>;
+  heapOwners: Map<Value, { state: NamedState | undefined; field: string }>;
   /** The facts about the base state that the terms written since the last clear rely on. */
   facts: Set<string>;
   /** The term of each function that a term names, by its literal. */
@@ -99,7 +99,7 @@ export const createTerms = (symbols: Symbols, base: Value, baseTerm: string): Te
     }
   };
   visit(base, baseTerm, 4);
-  const heapOwners = new Map<object, { state: NamedState | undefined; field: string }>();
+  const heapOwners = new Map<Value, { state: NamedState | undefined; field: string }>();
   for (const field of HEAP_FIELDS) {
     const heap = applyFunction(base, field);
     if (typeof heap === "object") heapOwners.set(heap, { state: undefined, field });
@@ -232,14 +232,29 @@ const writeStateBody = (state: NamedState, terms: Terms) => {
   return updates.length === 0 ? beforeTerm : `[${beforeTerm} EXCEPT ${updates.join(", ")}]`;
 };
 
-const getPrevious = (value: FunctionValue, terms: Terms) =>
-  [...terms.families, ...terms.states.slice(terms.scope)].reduce<NamedState | undefined>(
-    (best, state) =>
-      getSharedCount(value, state.value) >= getSharedCount(value, getStateValue(best, terms))
-        ? state
-        : best,
-    undefined,
+const isSymbolic = (value: Value, terms: Terms): boolean => {
+  if (typeof value !== "object") return false;
+  if (value.kind === "ModelValue") return getSymbolic(terms.symbols, value) !== undefined;
+  if (value.kind === "Set") return value.elements.some((element) => isSymbolic(element, terms));
+  return (
+    value.kind === "Function" &&
+    (value.domain.some((key) => isSymbolic(key, terms)) ||
+      value.range.some((inner) => isSymbolic(inner, terms)))
   );
+};
+
+const getPrevious = (value: FunctionValue, terms: Terms) => {
+  const isClosed = !isSymbolic(value, terms);
+  return [...terms.families, ...terms.states.slice(terms.scope)]
+    .filter((state) => !isClosed || getParameters(state.term, terms).length === 0)
+    .reduce<NamedState | undefined>(
+      (best, state) =>
+        getSharedCount(value, state.value) >= getSharedCount(value, getStateValue(best, terms))
+          ? state
+          : best,
+      undefined,
+    );
+};
 
 const nameState = (value: FunctionValue, terms: Terms): NamedState => {
   const previous = getPrevious(value, terms);
@@ -272,12 +287,17 @@ const applyPlan = (value: FunctionValue, terms: Terms) => {
   return terms.byValue.get(value);
 };
 
+/** The field of value, where value is a record that has it. */
+export const getRecordField = (value: Value, field: string) =>
+  isFunction(value) &&
+  value.domain.every((key) => typeof key === "string") &&
+  findSortedIndex(value.domain, field) >= 0
+    ? applyFunction(value, field)
+    : undefined;
+
 /** Names the family of value, or of its state where it is a completion, before a term writes a part of it. */
 export const preparePlan = (value: Value, terms: Terms) => {
-  const state =
-    isFunction(value) && findSortedIndex(value.domain, "s") >= 0
-      ? applyFunction(value, "s")
-      : value;
+  const state = getRecordField(value, "s") ?? value;
   if (isFunction(state) && terms.plans.has(state)) applyPlan(state, terms);
 };
 
@@ -381,6 +401,40 @@ const writeFunction = (
   return `[jsKey \\in {${keys.join(", ")}} |-> ${body}]`;
 };
 
+const isHeap = (value: FunctionValue) =>
+  value.domain.length === 2 && value.domain.every((key) => key === "pages" || key === "size");
+
+const getSharedPages = (heap: Value, other: Value) => {
+  const pages = applyFunction(heap, "pages");
+  const otherPages = applyFunction(other, "pages");
+  const count = Math.ceil(Math.min(getHeapSize(heap), getHeapSize(other)) / 256);
+  let shared = 0;
+  for (let page = 1; page <= count; page++) {
+    if (applyFunction(pages, page) === applyFunction(otherPages, page)) shared++;
+  }
+  return shared;
+};
+
+const getDerivedHeapTerm = (heap: FunctionValue, terms: Terms) => {
+  if (!isHeap(heap)) return undefined;
+  let best: Value | undefined;
+  let bestShared = 0;
+  for (const owned of terms.heapOwners.keys()) {
+    const shared = getSharedPages(heap, owned);
+    if (shared > bestShared) {
+      best = owned;
+      bestShared = shared;
+    }
+  }
+  const owner = best === undefined ? undefined : terms.heapOwners.get(best);
+  if (best === undefined || owner === undefined) return undefined;
+  return getHeapTerm(
+    `${getStateTerm(owner.state, terms)}.${owner.field}`,
+    getHeapChanges(heap, best, terms),
+    getHeapSize(best),
+  );
+};
+
 /** A TLA+ term for value, in the evaluation's symbols, the base state's terms and its named states. */
 export const getTerm = (value: Value, terms: Terms): string => writeTerm(value, terms, false);
 
@@ -407,6 +461,8 @@ const writeTerm = (value: Value, terms: Terms, isLiteral: boolean): string => {
     return symbolic === undefined ? value.name : `(${symbolic.text})`;
   }
   if (value.kind === "Function") {
+    const derived = isLiteral ? undefined : getDerivedHeapTerm(value, terms);
+    if (derived !== undefined) return derived;
     if (!isLiteral && isState(value, terms.base)) {
       const known = terms.byValue.get(value);
       if (known !== undefined) return known.term;

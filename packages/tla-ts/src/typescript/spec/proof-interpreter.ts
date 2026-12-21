@@ -1,22 +1,31 @@
 import type { CompiledSource } from "../../compile";
 import { TlaEvaluationError, TlaTypeScriptError } from "../../errors";
-import { evaluate } from "../../evaluate";
 import { applyFunction, createRecord, createTuple, type Value } from "../../values";
 import { getExpressionReferences } from "./proof-expressions";
 import { createLoopSummaries, writeLoopLemma, type LoopSummary } from "./proof-loops";
 import type { Slice } from "./proof-slice";
-import { getCallSteps, getFunctionNames, MODEL_VALUE_PREFIX } from "./proof-steps";
-import { applySymbolic, createInteger } from "./proof-symbols";
+import { getCallSteps, MODEL_VALUE_PREFIX } from "./proof-steps";
+import {
+  createSymbolicNumber,
+  findHeapFamily,
+  getFamilyState,
+  getFamilyInteger,
+  getInstanceArgument,
+  type HeapFamily,
+} from "./proof-family";
+import { assumeRange, startPath, type Interval } from "./proof-symbols";
 import {
   addInstance,
   addParameter,
   createTerms,
+  nameFamily,
   getTerm,
   startScope,
   type Terms,
 } from "./proof-terms";
 import {
   createTracer,
+  evaluateName,
   tracePaths,
   type TracedCall,
   type TracedPath,
@@ -29,7 +38,21 @@ export interface InterpretedAction {
   operator: string;
 }
 
-/** The paths of each interpreted action, over a model whose fields are JS integers. */
+interface FieldModel {
+  kind: "fields";
+  fields: readonly string[];
+}
+
+interface HeapModel {
+  kind: "heap";
+  /** The invariants that run only through JS.tla's interpreter, which a lemma proves of every state of the family. */
+  checks: readonly InterpretedAction[];
+}
+
+/** The state an action steps: a model whose fields are JS integers, or JS.tla's whole state. */
+export type TracedModel = FieldModel | HeapModel;
+
+/** The paths of each interpreted action, over a symbolic model or a family of whole states. */
 export interface TracedActions {
   tracer: Tracer;
   summaries: LoopSummary[];
@@ -37,7 +60,10 @@ export interface TracedActions {
   intervals: ReadonlyMap<string, { low: number; high: number }>;
   /** The model that each action's step applies to. */
   model: Value;
+  family: HeapFamily | undefined;
   paths: Map<string, TracedPath[]>;
+  /** The paths of each interpreted invariant over the family. */
+  checks: { check: InterpretedAction; paths: TracedPath[] }[];
   /** The definitions that the traces call, which a proof slice keeps. */
   operators: Set<string>;
 }
@@ -52,6 +78,10 @@ export interface ActionProofs {
   successors: Map<string, string>;
   /** The steps that prove each action's successors, at level 2, citing the model's step. */
   proofs: Map<string, string[]>;
+  /** The conjuncts of each action's guard: that each path's integers stay in JsIntRange. */
+  guards: Map<string, string[]>;
+  /** The lemma that proves each interpreted invariant of every state of the family. */
+  checks: Map<string, string>;
   definitions: string[];
   facts: string[];
   lemmas: string[];
@@ -60,14 +90,25 @@ export interface ActionProofs {
 }
 
 const PATH_LIMIT = 40;
-const LOCATION = { line: 0, column: 0 };
 const LOOP_OPERATORS = ["LoopRun", "LoopRunNext", "LoopFrom", "LoopFromThen", "IsSuspended", "Val"];
+export const FAMILY_VARIABLE = "jsC";
 
-const evaluateName = (tracer: Tracer, name: string) =>
-  evaluate(
-    { kind: "Identifier", name: tracer.environment.rootKeys.get(name) ?? name, location: LOCATION },
-    { environment: tracer.environment, scope: undefined, state: undefined, next: undefined },
-  );
+export const HEAP_BASE = "JsHeapBase";
+export const INITIAL_FAMILY = "JsInitialFamily";
+const DEFINED_NAME = /\bJs\w+\b/g;
+export const FAMILY = "JsFamily";
+
+const getNumber = (number: number) => (number < 0 ? `(${number})` : String(number));
+
+/** The TLA+ range of interval. */
+export const getIntervalTerm = (interval: Interval) =>
+  `${getNumber(interval.low)}..${getNumber(interval.high)}`;
+
+/** The name of the lemma that proves the interpreted invariant name of every state of the family. */
+export const getCheckName = (name: string) => `JsCheck_${name}`;
+
+const getSuccessors = (path: TracedPath) =>
+  typeof path.result === "object" && path.result.kind === "Set" ? path.result.elements : [];
 
 const addOperators = (calls: readonly TracedCall[], operators: Set<string>) => {
   for (const call of calls) {
@@ -76,73 +117,101 @@ const addOperators = (calls: readonly TracedCall[], operators: Set<string>) => {
   }
 };
 
-/** Traces each action's step over a model whose fields are JS integers in JsIntRange. */
-export const traceActions = (
-  spec: CompiledSource,
-  actions: readonly InterpretedAction[],
-  variable: string,
-  fields: readonly string[],
-): TracedActions => {
-  const loops = createLoopSummaries();
-  const tracer = createTracer(spec, loops.summarize);
-  const limit = evaluateName(tracer, "IntLimit");
-  if (typeof limit !== "number") throw new TlaTypeScriptError("tla-ts can't read IntLimit");
-  const intervals = new Map(
-    fields.map((field) => [`${variable}.${field}.value.i`, { low: 1 - limit, high: limit - 1 }]),
-  );
-  const getModel = () =>
-    createRecord(
-      fields.map((field) => {
-        const integer = createInteger(tracer.symbols, `${variable}.${field}.value.i`);
-        const negative = applySymbolic(tracer.symbols, "<", [integer, 0]) ?? false;
-        return [
-          field,
-          createRecord([
-            ["type", "number"],
-            [
-              "value",
-              createRecord([
-                ["k", "int"],
-                ["neg", negative],
-                ["i", integer],
-                ["m", createTuple([])],
-                ["e", 0],
-              ]),
-            ],
-          ]),
-        ];
-      }),
-    );
-  let model: Value = false;
+const getPaths = (
+  tracer: Tracer,
+  steps: readonly InterpretedAction[],
+  getArgs: () => Value[],
+  intervals: ReadonlyMap<string, Interval>,
+) => {
   const paths = new Map<string, TracedPath[]>();
-  for (const action of actions) {
+  for (const step of steps) {
     try {
-      paths.set(
-        action.name,
-        tracePaths(
-          tracer,
-          action.operator,
-          () => {
-            model = getModel();
-            return [createTuple([model])];
-          },
-          intervals,
-          PATH_LIMIT,
-        ),
-      );
+      paths.set(step.name, tracePaths(tracer, step.operator, getArgs, intervals, PATH_LIMIT));
     } catch (error) {
       if (!(error instanceof TlaTypeScriptError)) throw error;
     }
   }
+  return paths;
+};
+
+const findFamily = (tracer: Tracer, actions: readonly InterpretedAction[]) => {
+  try {
+    return findHeapFamily(
+      tracer,
+      actions.map((action) => action.operator),
+    );
+  } catch (error) {
+    if (!(error instanceof TlaTypeScriptError)) throw error;
+    return undefined;
+  }
+};
+
+/** Traces each action's step over a model whose fields are JS integers in JsIntRange, or over the family of whole states the spec reaches. */
+export const traceActions = (
+  spec: CompiledSource,
+  actions: readonly InterpretedAction[],
+  variable: string,
+  model: TracedModel,
+): TracedActions => {
+  const loops = createLoopSummaries();
+  const tracer = createTracer(spec, (inner, operator, args) => {
+    if (operator === "NumFromInt") assumeRange(inner.symbols, args[0], range, "JsIntRange");
+    return loops.summarize(inner, operator, args);
+  });
+  const limit = evaluateName(tracer, "IntLimit");
+  if (typeof limit !== "number") throw new TlaTypeScriptError("tla-ts can't read IntLimit");
+  const range = { low: 1 - limit, high: limit - 1 };
+  const family = model.kind === "heap" ? findFamily(tracer, actions) : undefined;
+  const fields = model.kind === "fields" ? model.fields : [];
+  const intervals = new Map(
+    family === undefined
+      ? fields.map((field) => [`${variable}.${field}.value.i`, range])
+      : [[FAMILY_VARIABLE, family.range]],
+  );
+  startPath(tracer.symbols, [], intervals);
+  const start =
+    family === undefined ? undefined : getFamilyState(tracer.symbols, family, FAMILY_VARIABLE);
+  let traced: Value = false;
+  const getArgs = () => {
+    traced =
+      start ??
+      createRecord(
+        fields.map((field) => [
+          field,
+          createSymbolicNumber(tracer.symbols, `${variable}.${field}.value.i`),
+        ]),
+      );
+    return [createTuple([traced])];
+  };
+  const paths =
+    model.kind === "heap" && family === undefined
+      ? new Map<string, TracedPath[]>()
+      : getPaths(tracer, actions, getArgs, intervals);
+  const checks =
+    model.kind === "heap" && family !== undefined
+      ? model.checks.flatMap((check) => {
+          const found = getPaths(tracer, [check], getArgs, intervals).get(check.name);
+          return found === undefined ? [] : [{ check, paths: found }];
+        })
+      : [];
   const operators = new Set(LOOP_OPERATORS);
-  for (const entries of paths.values()) {
+  for (const entries of [...paths.values(), ...checks.map((entry) => entry.paths)]) {
     for (const path of entries) addOperators(path.calls, operators);
   }
   for (const summary of loops.summaries) {
     addOperators(summary.iteration.calls, operators);
     addOperators(summary.exit.calls, operators);
   }
-  return { tracer, summaries: loops.summaries, intervals, model, paths, operators };
+  return {
+    tracer,
+    summaries: loops.summaries,
+    intervals,
+    model: traced,
+    family,
+    paths,
+    checks,
+    operators,
+  };
 };
 
 const getCondition = (path: TracedPath) =>
@@ -216,9 +285,13 @@ export const writeActionProofs = (
       if (!(error instanceof TlaEvaluationError)) throw error;
     }
   }
-  const base = constants.get("ModelBase");
+  const family = traced.family;
+  const base = family?.base ?? constants.get("ModelBase");
   if (base === undefined) throw new TlaTypeScriptError("tla-ts can't read the model's base state");
-  const terms = createTerms(tracer.symbols, base, "ModelBase");
+  const terms = createTerms(tracer.symbols, base, family === undefined ? "ModelBase" : HEAP_BASE);
+  if (isFunction(traced.model) && family !== undefined) {
+    nameFamily(terms, traced.model, undefined, FAMILY, FAMILY_VARIABLE);
+  }
   const facts = new Map<string, string>();
   const lemmas = planLoops(traced.summaries, terms);
   const options = {
@@ -231,69 +304,139 @@ export const writeActionProofs = (
     facts,
   };
   const model = getTerm(traced.model, terms);
-  const successors = new Map<string, string>();
-  const proofs = new Map<string, string[]>();
-  for (const [name, paths] of traced.paths) {
-    const disjuncts: string[] = [];
+  const isInFamily = (paths: readonly TracedPath[]) =>
+    family === undefined ||
+    paths.every((path) =>
+      getSuccessors(path).every((state) => {
+        const argument = getInstanceArgument(
+          tracer.symbols,
+          family,
+          traced.model,
+          FAMILY_VARIABLE,
+          state,
+        );
+        if (argument !== undefined) addInstance(terms, state, traced.model, FAMILY_VARIABLE, argument);
+        return argument !== undefined;
+      }),
+    );
+  const provable = [...traced.paths].filter((entry) => isInFamily(entry[1]));
+  const writeCases = (
+    paths: readonly TracedPath[],
+    guard: string,
+    getGoal: (path: TracedPath) => { statement: string; by: string },
+  ) => {
     const lines: string[] = [];
     for (const [index, path] of paths.entries()) {
       startScope(terms);
       const steps = getCallSteps(path.calls, { ...options, level: 3 });
       const condition = getCondition(path);
-      const result = path.result;
-      const states =
-        typeof result === "object" && result.kind === "Set"
-          ? result.elements.map((element) => getTerm(element, terms))
-          : [];
-      for (const state of states) disjuncts.push(`(${condition} /\\ ${variable}' = ${state})`);
       const label = `<2>${index + 1}`;
-      const successor = `<3>${steps.count + 1}`;
+      const goal = getGoal(path);
+      const reached = `<3>${steps.count + 1}`;
+      const assumed = path.assumed.join(" /\\ ");
       lines.push(
         `${label}. CASE ${condition}`,
-        `  <3> USE ${label}, <1>0`,
+        ...(assumed === ""
+          ? [`  <3> USE ${label}, <1>0`]
+          : [
+              `  <3>0. ${assumed}`,
+              `    BY SMT, ${label}, <1>0 DEF ${guard}`,
+              `  <3> USE ${label}, <1>0, <3>0`,
+            ]),
         ...steps.lines.map((line) => `  ${line}`),
-        `  ${successor}. ${variable}' \\in {${states.join(", ")}}`,
-        `    BY SMT, ${steps.roots.join(", ")}, <1>0 DEF ${name}, ApplyTo`,
-        `  <3> QED BY SMT, ${successor}, ${label}`,
+        `  ${reached}. ${goal.statement}`,
+        `    BY SMT, ${[...steps.roots, "<1>0"].join(", ")} ${goal.by}`,
+        `  <3> QED BY SMT, ${reached}, ${label}`,
       );
     }
     lines.push(
       `<2> QED BY SMT, ${paths.map((_path, index) => `<2>${index + 1}`).join(", ")}, <1>0`,
     );
+    return lines;
+  };
+  const successors = new Map<string, string>();
+  const proofs = new Map<string, string[]>();
+  const guards = new Map<string, string[]>();
+  for (const [name, paths] of provable) {
+    const disjuncts: string[] = [];
+    const lines = writeCases(paths, `JsGuard_${name}`, (path) => {
+      const states = getSuccessors(path).map((state) => getTerm(state, terms));
+      const condition = getCondition(path);
+      for (const state of states) disjuncts.push(`(${condition} /\\ ${variable}' = ${state})`);
+      return {
+        statement: `${variable}' \\in {${states.join(", ")}}`,
+        by: `DEF ${name}, ApplyTo`,
+      };
+    });
     successors.set(name, disjuncts.length === 0 ? "FALSE" : disjuncts.join("\n      \\/ "));
     proofs.set(name, lines);
+    guards.set(
+      name,
+      paths.flatMap((path) =>
+        path.assumed.length === 0
+          ? []
+          : [`(${getCondition(path)}) => (${path.assumed.join(" /\\ ")})`],
+      ),
+    );
+  }
+  const checks = new Map<string, string>();
+  for (const entry of traced.checks) {
+    const paths = entry.paths;
+    if (family === undefined || paths.some((path) => path.assumed.length > 0)) continue;
+    const range = getIntervalTerm(family.range);
+    const holds = `ApplyTo(${entry.check.operator}, <<${model}>>)`;
+    checks.set(
+      entry.check.name,
+      [
+        `LEMMA ${getCheckName(entry.check.name)} == \\A ${FAMILY_VARIABLE} \\in ${range} : ${holds}`,
+        `  <1> TAKE ${FAMILY_VARIABLE} \\in ${range}`,
+        `  <1>0. ${FAMILY_VARIABLE} \\in ${range} OBVIOUS`,
+        `  <1>1. ${holds}`,
+        ...writeCases(paths, "TRUE", () => ({ statement: holds, by: "DEF ApplyTo" })).map(
+          (line) => `    ${line}`,
+        ),
+        "  <1> QED BY <1>1",
+      ].join("\n"),
+    );
   }
   const lemmaTexts = traced.summaries.map((summary, index) =>
     writeLoopLemma(summary, `JsLoop${index + 1}`, options),
   );
-  const getNumber = (number: number) => (number < 0 ? `(${number})` : String(number));
-  const functions = new Map(
-    terms.definitions.flatMap((definition): [string, string][] => {
-      const name = /^(JsV\d+) == /.exec(definition)?.[1];
+  if (family !== undefined) {
+    facts.set(INITIAL_FAMILY, `InitialSet = {${FAMILY}(${getTerm(getFamilyInteger(family, family.base) ?? false, terms)})}`);
+  }
+  const definitions = [
+    ...(family === undefined ? [] : [`${HEAP_BASE} == CHOOSE jsS \\in InitialSet : TRUE`]),
+    ...terms.definitions,
+  ];
+  const named = new Map(
+    definitions.flatMap((definition): [string, string][] => {
+      const name = /^(Js\w+?)(?:\(.*?\))? == /.exec(definition)?.[1];
       return name === undefined ? [] : [[name, definition]];
     }),
   );
+  const getNames = (text: string) => (text.match(DEFINED_NAME) ?? []).filter((name) => named.has(name));
   const tlcFacts = [...facts].filter((entry) => !entry[0].startsWith(MODEL_VALUE_PREFIX));
-  const pending = tlcFacts.flatMap((entry) => getFunctionNames(entry[1]));
-  const named = new Set<string>();
+  const pending = tlcFacts.flatMap((entry) => getNames(entry[1]));
+  const needed = new Set<string>();
   while (pending.length > 0) {
     const name = pending.pop() ?? "";
-    if (named.has(name)) continue;
-    named.add(name);
-    pending.push(...getFunctionNames(functions.get(name) ?? ""));
+    if (needed.has(name)) continue;
+    needed.add(name);
+    pending.push(...getNames(named.get(name) ?? ""));
   }
   return {
     model,
-    ranges: [...traced.intervals].map(
-      (entry) => `${entry[0]} \\in ${getNumber(entry[1].low)}..${getNumber(entry[1].high)}`,
-    ),
+    ranges: [...traced.intervals].map((entry) => `${entry[0]} \\in ${getIntervalTerm(entry[1])}`),
     successors,
     proofs,
-    definitions: terms.definitions,
+    guards,
+    checks,
+    definitions,
     facts: [...facts].map((entry) => `ASSUME ${entry[0]} == ${entry[1]}`),
     lemmas: lemmaTexts,
     closed: [
-      ...[...functions].flatMap((entry) => (named.has(entry[0]) ? [entry[1]] : [])),
+      ...[...named].flatMap((entry) => (needed.has(entry[0]) ? [entry[1]] : [])),
       ...tlcFacts.map((entry) => `ASSUME ${entry[0]} == ${entry[1]}`),
     ],
   };

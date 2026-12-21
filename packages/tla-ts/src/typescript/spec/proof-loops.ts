@@ -56,6 +56,7 @@ const traceIteration = (tracer: Tracer, args: readonly Value[], parameter: strin
   const saved = {
     path: symbols.path,
     taken: symbols.taken,
+    assumed: symbols.assumed,
     intervals: symbols.intervals,
     stack: [...tracer.stack],
   };
@@ -68,6 +69,7 @@ const traceIteration = (tracer: Tracer, args: readonly Value[], parameter: strin
   );
   symbols.path = saved.path;
   symbols.taken = saved.taken;
+  symbols.assumed = saved.assumed;
   symbols.intervals = saved.intervals;
   tracer.stack.length = 0;
   tracer.stack.push(...saved.stack);
@@ -91,6 +93,7 @@ export const createLoopSummaries = () => {
     const iterations = paths.filter((path) => getCompletionType(path.result) === "iterate");
     const exits = paths.filter((path) => getCompletionType(path.result) === "normal");
     if (iterations.length !== 1 || exits.length !== 1) return undefined;
+    if (paths.some((path) => path.assumed.length > 0)) return undefined;
     const iteration = iterations[0];
     const exit = exits[0];
     const bound = exit.intervals.get(parameter)?.low;

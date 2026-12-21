@@ -19,7 +19,16 @@ import {
   HEAP_SEQUENCE_MODULE,
   HEAP_SEQUENCE_PREDICATE,
 } from "./proof-heap";
-import { traceActions, writeActionProofs } from "./proof-interpreter";
+import {
+  FAMILY,
+  FAMILY_VARIABLE,
+  getCheckName,
+  getIntervalTerm,
+  INITIAL_FAMILY,
+  traceActions,
+  writeActionProofs,
+} from "./proof-interpreter";
+import { getFamilyInteger } from "./proof-family";
 import { getSlice, printExpression, type Slice, type SliceModule } from "./proof-slice";
 
 export interface InterpretedStep {
@@ -71,6 +80,8 @@ const STEP_DEFINITIONS = [
   "LBail",
 ];
 const INITIAL_DEFINITIONS = ["JsInt", "True", "False"];
+const TLC_FUNCTIONS = String.raw`d :> e == [x \in {d} |-> e]
+f @@ g == [x \in (DOMAIN f) \cup (DOMAIN g) |-> IF x \in DOMAIN f THEN f[x] ELSE g[x]]`;
 
 const LOCATION = { line: 0, column: 0 };
 
@@ -513,17 +524,27 @@ export const getSpecProof = async (
       getTypePredicate(bindings.checker, type, field) === `IsJsInt(${field})`
     );
   };
-  const interpretedActions = actions.flatMap((action) => {
-    if (action.parameters.length > 0 || !isInterpreted(action.name)) return [];
-    const operator = [...getExpressionReferences(getBody(action.name))].find((reference) =>
+  const getInterpreted = (name: string) => {
+    const operator = [...getExpressionReferences(getBody(name))].find((reference) =>
       INTERPRETED.test(reference),
     );
-    return operator === undefined ? [] : [{ name: action.name, operator }];
-  });
+    return operator === undefined ? [] : [{ name, operator }];
+  };
+  const interpretedActions = actions.flatMap((action) =>
+    action.parameters.length > 0 || !isInterpreted(action.name) ? [] : getInterpreted(action.name),
+  );
+  const isHeap = fields !== undefined && fields.includes("objs") && fields.includes("envs");
   const traced =
-    interpretedActions.length > 0 && fields !== undefined && fields.every(isNumberField)
-      ? traceActions(spec, interpretedActions, variable, fields)
-      : undefined;
+    interpretedActions.length === 0 || fields === undefined
+      ? undefined
+      : isHeap
+        ? traceActions(spec, interpretedActions, variable, {
+            kind: "heap",
+            checks: invariants.filter(isInterpreted).flatMap(getInterpreted),
+          })
+        : fields.every(isNumberField)
+          ? traceActions(spec, interpretedActions, variable, { kind: "fields", fields })
+          : undefined;
   const nativeNames = new Set(nativeSlice.definitions.keys());
   const kept = new Set([...(traced?.operators ?? []), ...HEAP_DEFINITIONS]);
   const slice =
@@ -542,6 +563,10 @@ export const getSpecProof = async (
   if (actionProofs !== undefined) {
     await checkFacts(spec, [HEAP_SEQUENCE_PREDICATE, HEAP_PREDICATES, ...actionProofs.closed]);
   }
+  const family = actionProofs === undefined ? undefined : traced?.family;
+  const familyRange = family === undefined ? "" : getIntervalTerm(family.range);
+  const getFamilyClaim = (state: string) =>
+    `\\E ${FAMILY_VARIABLE} \\in ${familyRange} : ${state} = ${FAMILY}(${FAMILY_VARIABLE})`;
   const lemmas = VALUE_LEMMAS.filter((lemma) =>
     lemma.uses.every((name) => slice.defined.has(name)),
   );
@@ -662,6 +687,23 @@ export const getSpecProof = async (
         ...(isPrimed ? [[`${name}'`, [getPrimed(getBody(name), variable)]] as const] : []),
       ]),
     );
+  const getTracedGuard = (conjuncts: readonly string[]) =>
+    family === undefined || conjuncts.length === 0
+      ? conjuncts
+      : [
+          `\\A ${FAMILY_VARIABLE} \\in ${familyRange} : ${variable} = ${FAMILY}(${FAMILY_VARIABLE}) => (${conjuncts.map((conjunct) => `(${conjunct})`).join(" /\\ ")})`,
+        ];
+  const getFamilySteps = (first: number, prime: string, given: readonly string[], defs: readonly string[]) => [
+    `  <1>${first}. TypeOK${prime}`,
+    `    BY SMT, ${given.join(", ")} DEF ${["TypeOK", ...defs].join(", ")}`,
+    ...invariants.flatMap((name, index) => [
+      `  <1>${first + 1 + index}. ${name}${prime}`,
+      actionProofs?.checks.has(name) === true
+        ? `    BY SMT, ${[...given, getCheckName(name)].join(", ")} DEF ${[name, "ApplyTo", ...defs].join(", ")}`
+        : `    ${OMITTED}`,
+    ]),
+    `  <1>${first + 1 + invariants.length}. QED BY ${getRange(first, invariants.length + 1).join(", ")} DEF Inv`,
+  ];
   const guarded = actions.map((action) => {
     const parameters = action.parameters.map((parameter) => parameter.name);
     const call = parameters.length === 0 ? action.name : `${action.name}(${parameters.join(", ")})`;
@@ -673,13 +715,17 @@ export const getSpecProof = async (
       action,
       call,
       guard,
-      definition: `${guard} ==\n  ${joinConjuncts([...walkRoots([getBody(action.name)]).guards.values()])}`,
+      definition: `${guard} ==\n  ${joinConjuncts([
+        ...walkRoots([getBody(action.name)]).guards.values(),
+        ...getTracedGuard(actionProofs?.guards.get(action.name) ?? []),
+      ])}`,
     };
   });
   const definitions = [
     `---- MODULE ${definitionsModule} ----`,
     "EXTENDS Integers, Sequences, FiniteSets",
     "CONSTANT Assert(_, _)",
+    TLC_FUNCTIONS,
     ...(slice.constants.length === 0 ? [] : [`CONSTANTS ${slice.constants.join(", ")}`]),
     ...(slice.variables.length === 0 ? [] : [`VARIABLES ${slice.variables.join(", ")}`]),
     ...(slice.cut.length === 0
@@ -694,7 +740,7 @@ export const getSpecProof = async (
             .join(", ")}`,
         ]),
     ...slice.units,
-    ...(initial.length === 0
+    ...(initial.length === 0 || family !== undefined
       ? []
       : [`ASSUME JsInitialValue == InitialSet = {${initial.map(printExpression).join(", ")}}`]),
     "====",
@@ -717,6 +763,16 @@ export const getSpecProof = async (
       const proof = actionProofs?.proofs.get(entry.action.name);
       if (actionProofs === undefined || proof === undefined) {
         return [...head, `  ${OMITTED}`].join("\n");
+      }
+      if (family !== undefined) {
+        return [
+          ...head,
+          `  <1>0. PICK ${FAMILY_VARIABLE} \\in ${familyRange} : ${variable} = ${FAMILY}(${FAMILY_VARIABLE})`,
+          "    BY DEF Inv, TypeOK",
+          `  <1>1. ${actionProofs.successors.get(entry.action.name) ?? "FALSE"}`,
+          ...proof.map((line) => `    ${line}`),
+          ...getFamilySteps(2, "'", ["<1>0", "<1>1"], [guardName, "JsIntRange", "IntLimit"]),
+        ].join("\n");
       }
       const facts = getFacts(getInvariantGroups(true), 2);
       const steps = getInvariantSteps(
@@ -771,15 +827,6 @@ export const getSpecProof = async (
       ? `EXTENDS ${definitionsModule}, TLAPS`
       : `EXTENDS ${definitionsModule}, JsHeapSeq, FiniteSetTheorems, NaturalsInduction, TLAPS`,
     PROOF_HELPERS,
-    `TypeOK == ${joinConjuncts(typing)}`,
-    `Inv == ${joinConjuncts([...(typing.length === 0 ? [] : ["TypeOK"]), ...invariants])}`,
-    ...guarded.map((entry) => entry.definition),
-    `JsNext ==\n  ${proofNext.join("\n  ")}`,
-    ...lemmas.map((lemma) => lemma.text),
-    ...[...constants].map(
-      (entry) =>
-        `LEMMA ${getConstantName(entry[0])} == ${entry[0]} = JsInt(${entry[1]})\n  BY DEF ${entry[0]}, Num, JsInt`,
-    ),
     ...(actionProofs === undefined
       ? []
       : [
@@ -788,15 +835,32 @@ export const getSpecProof = async (
           JS_INT_SORTED,
           ...actionProofs.definitions,
           ...actionProofs.facts,
-          ...actionProofs.lemmas,
         ]),
+    `TypeOK == ${family === undefined ? joinConjuncts(typing) : getFamilyClaim(variable)}`,
+    `Inv == ${joinConjuncts([...(typing.length === 0 ? [] : ["TypeOK"]), ...invariants])}`,
+    ...guarded.map((entry) => entry.definition),
+    `JsNext ==\n  ${proofNext.join("\n  ")}`,
+    ...lemmas.map((lemma) => lemma.text),
+    ...[...constants].map(
+      (entry) =>
+        `LEMMA ${getConstantName(entry[0])} == ${entry[0]} = JsInt(${entry[1]})\n  BY DEF ${entry[0]}, Num, JsInt`,
+    ),
+    ...(actionProofs === undefined ? [] : [...actionProofs.lemmas, ...actionProofs.checks.values()]),
     "THEOREM JsInitial == Init => Inv",
     "  <1> SUFFICES ASSUME Init PROVE Inv OBVIOUS",
-    `  <1>0. ${variable} \\in {${initial.map((value) => printExpression(getNormalForm(value))).join(", ")}}`,
-    `    BY JsInitialValue, Isa DEF Init, ${INITIAL_DEFINITIONS.join(", ")}`,
-    ...initialFacts.steps,
-    ...initialSteps,
-    `  <1>${initialFacts.next + initialSteps.length}. QED BY ${getRange(initialFacts.next, initialSteps.length).join(", ")} DEF Inv`,
+    ...(family === undefined
+      ? [
+          `  <1>0. ${variable} \\in {${initial.map((value) => printExpression(getNormalForm(value))).join(", ")}}`,
+          `    BY JsInitialValue, Isa DEF Init, ${INITIAL_DEFINITIONS.join(", ")}`,
+          ...initialFacts.steps,
+          ...initialSteps,
+          `  <1>${initialFacts.next + initialSteps.length}. QED BY ${getRange(initialFacts.next, initialSteps.length).join(", ")} DEF Inv`,
+        ]
+      : [
+          `  <1>0. ${variable} = ${FAMILY}(${String(getFamilyInteger(family, family.base))})`,
+          `    BY ${INITIAL_FAMILY} DEF Init`,
+          ...getFamilySteps(1, "", ["<1>0"], []),
+        ]),
     ...stepTheorems,
     "THEOREM JsInvariance == Init /\\ [][JsNext]_vars => []Inv",
     "  <1>1. Inv /\\ [JsNext]_vars => Inv'",
@@ -825,7 +889,7 @@ export const getSpecProof = async (
         (action) => isInterpreted(action.name) && actionProofs?.proofs.has(action.name) !== true,
       )
       .map((action) => action.name),
-    ...invariants.filter(isInterpreted),
+    ...invariants.filter((name) => isInterpreted(name) && actionProofs?.checks.has(name) !== true),
   ].map((name): InterpretedStep => {
     const marker = invariants.includes(name) ? `${name}` : `THEOREM JsStep_${name} ==`;
     const line = lines.findIndex((text, index) =>
