@@ -42,6 +42,8 @@ export interface Slice {
   recursive: ReadonlySet<string>;
   /** The axioms that unfold each recursive operator where its recursion finishes. */
   unfoldings: ReadonlyMap<string, Unfolding>;
+  /** Each definition that the roots reach, as the slice renders it. */
+  definitions: ReadonlyMap<string, Definition>;
 }
 
 export interface Unfolding {
@@ -494,6 +496,12 @@ export const getSlice = (modules: readonly SliceModule[], options: SliceOptions)
     defined,
     recursive,
     unfoldings,
+    definitions: new Map(
+      [...graph.keys()].flatMap((name) => {
+        const definition = pool.get(name)?.definition;
+        return definition === undefined ? [] : [[name, definition] as const];
+      }),
+    ),
   };
 };
 

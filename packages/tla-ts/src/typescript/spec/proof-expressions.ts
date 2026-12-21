@@ -352,3 +352,17 @@ export const getExpressionReferences = (expression: Expression) => {
   collectReferences(expression, new Set(), found);
   return found;
 };
+
+export const getFieldNames = (expression: Expression) => {
+  const found = new Set<string>();
+  mapExpression(expression, (inner) => {
+    if (inner.kind === "FieldAccess") found.add(inner.field);
+    if (inner.kind === "Except") {
+      for (const update of inner.updates) {
+        for (const step of update.path) if (step.kind === "Field") found.add(step.name);
+      }
+    }
+    return inner;
+  });
+  return found;
+};
