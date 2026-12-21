@@ -27,8 +27,6 @@ const positions = bugPoints.map((point, index) => {
   };
 });
 
-export const getClosestBug = (bug: BugListing) => listings[bugPoints[listings.indexOf(bug)][3]];
-
 const projectBugs = (scene: Scene, width: number, height: number) => {
   const view = scene.rotation;
   const cosine = Math.cos(view.yaw);
@@ -92,8 +90,6 @@ export const drawBugMap = (scene: Scene): BugMarker[] => {
   const shown = points.filter((point) => scene.matches.has(point.bug));
   const active = scene.selected ?? scene.hovered;
   const focus = points.find((point) => point.bug === active);
-  const closest = active && getClosestBug(active);
-  const neighbor = shown.find((point) => point.bug === closest);
   context.strokeStyle = ink;
   context.lineWidth = 1;
   for (let index = 0; index < points.length; index++) {
@@ -117,53 +113,38 @@ export const drawBugMap = (scene: Scene): BugMarker[] => {
     drawMarker(context, point, (4.2 + 2.7 * point.depth) * scale);
   }
   context.globalAlpha = 1;
-  if (focus && neighbor) {
-    context.strokeStyle = accent;
-    context.lineWidth = 2;
-    context.beginPath();
-    context.moveTo(focus.left, focus.top);
-    context.lineTo(neighbor.left, neighbor.top);
-    context.stroke();
-  }
-  for (const point of [neighbor, focus]) {
-    if (!point) continue;
+  if (focus) {
     context.fillStyle = paper;
-    drawMarker(context, point, 12);
+    drawMarker(context, focus, 12);
     context.fillStyle = accent;
-    drawMarker(context, point, point === focus ? 8 : 6);
+    drawMarker(context, focus, 8);
   }
 
   const placed: { left: number; top: number }[] = [];
   for (const [bug, label] of scene.labels) {
     const point = points[listings.indexOf(bug)];
-    const isAbove =
-      scene.selected && neighbor && focus
-        ? point === (focus.top < neighbor.top ? focus : neighbor)
-        : point.top < height / 2;
     const inset = scene.selected ? 96 : 70;
     const left = clamp(point.left + (point.left - width / 2) * 0.28, inset, width - inset);
-    const top = isAbove ? 22 : height - 22;
+    const top = point.top < height / 2 ? 22 : height - 22;
     const isHidden =
       point.left < 0 ||
       point.left > width ||
       point.top < 0 ||
       point.top > height ||
-      (!scene.selected &&
-        placed.some((other) => other.top === top && Math.abs(other.left - left) < 136));
+      placed.some((other) => other.top === top && Math.abs(other.left - left) < 136);
     if (label.hidden !== isHidden) label.hidden = isHidden;
     if (isHidden) continue;
     placed.push({ left, top });
     label.style.transform = `translate(${left}px, ${top}px) translate(-50%, -50%)`;
-    const isDimmed = active && active !== bug && neighbor?.bug !== bug;
+    const isDimmed = active && active !== bug;
     label.style.opacity = isDimmed ? "0.4" : "1";
     context.strokeStyle = active && !isDimmed ? accent : ink;
-    context.lineWidth = 1;
     context.globalAlpha = isDimmed ? 0.15 : 0.55;
     context.beginPath();
     context.moveTo(left, top);
     context.lineTo(point.left, point.top);
     context.stroke();
-    if (point !== focus && point !== neighbor) {
+    if (point !== focus) {
       context.globalAlpha = isDimmed ? 0.25 : 1;
       context.fillStyle = paper;
       drawMarker(context, point, 10);

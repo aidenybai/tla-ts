@@ -3,14 +3,7 @@ import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "cn";
 import { BugMap } from "@/components/bug-map";
-import {
-  BugCards,
-  BugName,
-  FixLink,
-  ProjectLogo,
-  ProjectStats,
-  topBugs,
-} from "@/components/found-bugs";
+import { BugName, FixLink, ProjectLogo, ProjectStats } from "@/components/found-bugs";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import type { BugCategory, BugListing } from "@/lib/site-data";
 import { createPartsContext } from "@/lib/utils";
@@ -103,14 +96,15 @@ const BugIndexSearch = () => {
 
 const BugIndexMap = () => {
   const index = bugIndexContext.useParts();
+  const [isRotating, setIsRotating] = useState(true);
   return index.matches.length ? (
-    <BugMap key={`${index.tab}:${index.query}`} matches={index.matches} />
+    <BugMap
+      key={`${index.tab}:${index.query}`}
+      matches={index.matches}
+      isRotating={isRotating}
+      setIsRotating={setIsRotating}
+    />
   ) : null;
-};
-
-const BugIndexFeatured = () => {
-  const index = bugIndexContext.useParts();
-  return index.tab === "all" && !index.query.trim() ? <BugCards bugs={topBugs} /> : null;
 };
 
 const ROW_HEIGHT_PX = 40;
@@ -277,6 +271,5 @@ export const BugIndex = {
   Tabs: BugIndexTabs,
   Search: BugIndexSearch,
   Map: BugIndexMap,
-  Featured: BugIndexFeatured,
   List: BugIndexList,
 };

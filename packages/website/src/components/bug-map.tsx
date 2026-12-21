@@ -24,11 +24,13 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { TitleText } from "@/components/ui/title-text";
 import { ToolbarButton, ToolbarRoot } from "@/components/ui/toolbar";
 import { ZOOM_STEP } from "@/hooks/use-statechart-state";
-import { drawBugMap, getClosestBug, type BugMarker, type Rotation } from "@/lib/bug-map";
+import { drawBugMap, type BugMarker, type Rotation } from "@/lib/bug-map";
 import type { BugListing } from "@/lib/site-data";
 
 interface BugMapProps {
   matches: BugListing[];
+  isRotating: boolean;
+  setIsRotating: (isRotating: boolean) => void;
 }
 
 interface Drag extends Rotation {
@@ -36,24 +38,6 @@ interface Drag extends Rotation {
   top: number;
   didMove: boolean;
 }
-
-interface PreviewProps {
-  bug: BugListing;
-  label: string;
-}
-
-const BugPreview = (props: PreviewProps) => (
-  <div className="relative flex min-w-0 flex-1 flex-col gap-1.5 px-4 py-3 hover:bg-muted/50">
-    <div className="flex items-center gap-2">
-      <BugName bug={props.bug} />
-      <span className="shrink-0 text-xs text-faint">{props.label}</span>
-      <IconArrowUpRight className="ml-auto size-3.5 shrink-0 text-faint" />
-    </div>
-    <span className="text-sm wrap-anywhere">
-      <TitleText text={props.bug.title} />
-    </span>
-  </div>
-);
 
 interface BugMapHeaderProps {
   count: number;
@@ -86,11 +70,6 @@ const BugMapHeader = (props: BugMapHeaderProps) => (
           <IconBug className="size-3.5" />
           {props.count.toLocaleString("en-US")} {props.count === 1 ? "bug" : "bugs"}
         </div>
-        <span className="max-sm:hidden">
-          {props.count === 1
-            ? "Select the point to preview the report."
-            : "Select a point to compare bugs with similar wording."}
-        </span>
         <span className="ml-auto -rotate-3 font-hand text-xl text-muted-foreground">
           Drag to rotate
         </span>
@@ -108,13 +87,10 @@ export const BugMap = (props: BugMapProps) => {
   const [hovered, setHovered] = useState<BugListing>();
   const [selected, setSelected] = useState<BugListing>();
   const [zoom, setZoom] = useState(1);
-  const [isRotating, setIsRotating] = useState(false);
   const isInView = useInView(canvasRef, { amount: 0.25 });
   const isNarrow = useMediaQuery("(max-width: 639px)");
   const isReduced = useMediaQuery("(prefers-reduced-motion: reduce)");
   const matches = useMemo(() => new Set(props.matches), [props.matches]);
-  const nearest = selected && getClosestBug(selected);
-  const related = nearest && matches.has(nearest) ? nearest : undefined;
   const projects = useMemo(
     () =>
       [
@@ -127,7 +103,7 @@ export const BugMap = (props: BugMapProps) => {
         .sort((first, second) => second.stars - first.stars),
     [props.matches],
   );
-  const markers = selected ? (related ? [selected, related] : [selected]) : projects;
+  const markers = selected ? [selected] : projects;
 
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
@@ -159,7 +135,7 @@ export const BugMap = (props: BugMapProps) => {
   useLayoutEffect(draw, [draw]);
 
   useEffect(() => {
-    if (!isRotating || !isInView || isReduced || hovered) return;
+    if (!props.isRotating || !isInView || isReduced || hovered) return;
     let previous = performance.now();
     let frame = requestAnimationFrame(function rotate(now) {
       rotation.current.yaw += (now - previous) * 0.00022;
@@ -168,10 +144,10 @@ export const BugMap = (props: BugMapProps) => {
       frame = requestAnimationFrame(rotate);
     });
     return () => cancelAnimationFrame(frame);
-  }, [isRotating, isInView, isReduced, hovered]);
+  }, [props.isRotating, isInView, isReduced, hovered]);
 
   const reset = () => {
-    setIsRotating(false);
+    props.setIsRotating(false);
     rotation.current = { yaw: 0, pitch: 0 };
     setZoom(1);
     setSelected(undefined);
@@ -196,7 +172,7 @@ export const BugMap = (props: BugMapProps) => {
   };
 
   const select = (bug: BugListing | undefined) => {
-    setIsRotating(false);
+    props.setIsRotating(false);
     setHovered(undefined);
     setSelected(bug === selected ? undefined : bug);
   };
@@ -235,7 +211,7 @@ export const BugMap = (props: BugMapProps) => {
             className="block h-64 w-full touch-pan-y focus:touch-none sm:h-88 cursor-grab outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-faint active:cursor-grabbing"
             onPointerDown={(event) => {
               if (!event.isPrimary || event.button !== 0) return;
-              setIsRotating(false);
+              props.setIsRotating(false);
               event.currentTarget.setPointerCapture(event.pointerId);
               drag.current = {
                 left: event.clientX,
@@ -259,7 +235,7 @@ export const BugMap = (props: BugMapProps) => {
               const down = Number(event.key === "ArrowDown") - Number(event.key === "ArrowUp");
               if (!across && !down) return;
               event.preventDefault();
-              setIsRotating(false);
+              props.setIsRotating(false);
               setHovered(undefined);
               rotation.current.yaw += across / 8;
               rotation.current.pitch -= down / 8;
@@ -304,10 +280,10 @@ export const BugMap = (props: BugMapProps) => {
         >
           {!isReduced && (
             <ToolbarButton
-              label={isRotating ? "Pause rotation" : "Start rotation"}
-              onClick={() => setIsRotating(!isRotating)}
+              label={props.isRotating ? "Pause rotation" : "Start rotation"}
+              onClick={() => props.setIsRotating(!props.isRotating)}
             >
-              <PlayPauseIcon isPaused={!isRotating} />
+              <PlayPauseIcon isPaused={!props.isRotating} />
             </ToolbarButton>
           )}
           <ToolbarButton
@@ -330,9 +306,14 @@ export const BugMap = (props: BugMapProps) => {
         </ToolbarRoot>
       </div>
       {selected && (
-        <figcaption className="flex flex-col divide-y border-t sm:flex-row sm:divide-x sm:divide-y-0">
-          <BugPreview bug={selected} label="Selected" />
-          {related && <BugPreview bug={related} label="Closest match" />}
+        <figcaption className="relative flex flex-col gap-1 border-t px-4 py-3 wrap-anywhere hover:bg-muted/50">
+          <div className="flex items-center gap-2">
+            <BugName bug={selected} />
+            <IconArrowUpRight className="ml-auto size-3.5 shrink-0 text-faint" />
+          </div>
+          <span>
+            <TitleText text={selected.title} />
+          </span>
         </figcaption>
       )}
     </figure>
