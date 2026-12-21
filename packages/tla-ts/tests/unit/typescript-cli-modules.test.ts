@@ -610,6 +610,61 @@ registerHooks({
     });
   });
 
+  describe.each<[string, Record<string, string>]>([
+    [
+      "references",
+      {
+        "tsconfig.json":
+          '{ "files": [], "references": [{ "path": "./absent" }, { "path": "./lib" }, { "path": "./tsconfig.build.json" }] }\n',
+        "lib/tsconfig.json": '{ "compilerOptions": { "composite": true } }\n',
+        "lib/one.ts": "export const one: number = 1;\n",
+      },
+    ],
+    [
+      "references through a project that references it back",
+      {
+        "tsconfig.json": '{ "files": [], "references": [{ "path": "./lib" }] }\n',
+        "lib/tsconfig.json":
+          '{ "files": [], "references": [{ "path": ".." }, { "path": "../tsconfig.build.json" }] }\n',
+      },
+    ],
+  ])(
+    "loads a relative specifier without an extension from a bundler project that the nearest tsconfig %s, as Vite's build runs it",
+    (_title, configs) => {
+      const getRun = (two: string, include: string) =>
+        writeBundlerProject({
+          ...configs,
+          "tsconfig.build.json": `{ "compilerOptions": { "composite": true, "module": "esnext", "moduleResolution": "bundler", "strict": true }, "include": ["${include}"] }\n`,
+          "two.ts": "export const two: number = 2;\n",
+          "main.ts": `import { two } from "./two";\nif (two !== ${two}) {\n    throw new Error("two");\n}\n`,
+        });
+
+      it("agrees with Node", async () => {
+        const directory = getRun("2", "*.ts");
+        expect(getExit(await runViteBuild(directory))).toEqual([0, ""]);
+        expect(getExit(runCli(directory, ["main.ts"]))).toEqual([0, ""]);
+      });
+
+      it("rejects another result", async () => {
+        const directory = getRun("3", "*.ts");
+        const node = await runViteBuild(directory);
+        const cli = runCli(directory, ["main.ts"]);
+        expect(node.status).toBe(1);
+        expect(node.stderr).toContain("Error: two");
+        expect(cli.status).toBe(1);
+        expect(cli.stderr).toContain("Error: two");
+      });
+
+      it("fails as Node does where that project leaves the file out", () => {
+        const directory = getRun("2", "two.ts");
+        const node = runNode(directory, "main.ts");
+        expect(node.status).toBe(1);
+        expect(node.stderr).toContain("ERR_MODULE_NOT_FOUND");
+        expect(getExit(runCli(directory, ["main.ts"]))).toEqual(getExit(node));
+      });
+    },
+  );
+
   it.each([
     ["./foo", { "foo.ts": "ts", "foo.js": "js" }, "foo.ts, foo.js", "js"],
     ["./foo", { "foo.ts": "ts", "foo.tsx": "tsx" }, "foo.ts, foo.tsx", "ts"],

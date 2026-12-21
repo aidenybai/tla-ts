@@ -1608,18 +1608,33 @@ const parseProject = (configPath: string, targetFile: string, system: ProgramSys
   return parsed;
 };
 
+const findIncludingProject = (configPath: string, file: string, system: ProgramSystem) => {
+  const seen = new Set<string>();
+  const pending = [[configPath]];
+  for (let paths = pending.pop(); paths !== undefined; paths = pending.pop()) {
+    const references: string[][] = [];
+    for (const path of paths) {
+      if (seen.has(path) || !system.fileExists(path)) continue;
+      seen.add(path);
+      const parsed =
+        system.projects.get(system.isHost ? `${path}\0${file}` : path) ??
+        parseProject(path, file, system);
+      if (parsed === undefined) continue;
+      if (parsed.fileNames.has(file)) return parsed.project;
+      references.push((parsed.project.projectReferences ?? []).map(ts.resolveProjectReferencePath));
+    }
+    pending.push(...references.reverse());
+  }
+  return undefined;
+};
+
 export const getProject = (path: string, system: ProgramSystem) => {
   if (!system.fileExists(path)) return undefined;
   const file = system.resolvePath(path).replaceAll("\\", "/");
   const configPath = ts.findConfigFile(file.slice(0, file.lastIndexOf("/")), system.fileExists);
-  const key =
-    configPath === undefined ? undefined : system.isHost ? `${configPath}\0${file}` : configPath;
-  const parsed =
-    configPath === undefined || key === undefined
-      ? undefined
-      : (system.projects.get(key) ?? parseProject(configPath, file, system));
-  if (parsed === undefined || !parsed.fileNames.has(file)) return undefined;
-  const project = parsed.project;
+  const project =
+    configPath === undefined ? undefined : findIncludingProject(configPath, file, system);
+  if (project === undefined) return undefined;
   const error = ts.getConfigFileParsingDiagnostics(project)[0];
   if (error !== undefined) {
     throw new TlaTypeScriptError(
