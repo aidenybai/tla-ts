@@ -19,6 +19,7 @@ import { expandInstance, normalize, type Pipeline } from "./normalize";
 import { formatObligation, type PrinterOptions } from "./printer";
 import { getUnique, type Counter, type Obligation, type ObligationKind } from "./proof";
 import { createPragmas, type OldMethod } from "./pragma";
+import { pruneSequent } from "./prune";
 import { createSimplifier } from "./simplify";
 import { createModuleConverter } from "./source";
 import { tokenize, MODULE_HEADER } from "../lexer";
@@ -52,6 +53,8 @@ interface ObligationOptions extends AnonymizerOptions {
   lines?: LineRange;
   onWarning?: Warn;
   printing?: PrinterOptions;
+  /** Whether to drop the definitions and hidden facts that a goal doesn't reach, which tlapm keeps. */
+  isContextPruned?: boolean;
 }
 
 export const formatLocus = (locus: Locus | undefined) =>
@@ -266,14 +269,17 @@ export const getObligations = (
       if (obligation === "Skipped") continue;
       let text = obligation.kind.kind === "Error" ? obligation.kind.message : undefined;
       const printing = options.printing;
+      const sequent = options.isContextPruned
+        ? pruneSequent(obligation.sequent)
+        : obligation.sequent;
       obligations.push({
         id: index + 1,
         locus: obligation.location,
         get text() {
-          return (text ??= `${formatObligation(obligation.sequent, printing)}\n`);
+          return (text ??= `${formatObligation(sequent, printing)}\n`);
         },
         kind: obligation.kind,
-        sequent: obligation.sequent,
+        sequent,
         method: obligation.method,
         isEnabledAxiomsSound: obligation.isEnabledAxiomsSound,
       });

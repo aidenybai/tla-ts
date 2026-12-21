@@ -17,6 +17,7 @@ import {
   createSymbols,
   getSymbolic,
   getTruth,
+  isSameValue,
   startPath,
   type Decision,
   type Interval,
@@ -48,6 +49,8 @@ export interface Tracer {
   symbols: Symbols;
   environment: Environment;
   stack: TracedCall[][];
+  /** The calls whose results an evaluation takes in place of evaluating them again. */
+  replayed: TracedCall[];
 }
 
 /** The value of a call that the proof takes from a lemma instead of its body, where it does. */
@@ -99,6 +102,7 @@ export const createTracer = (
 ): Tracer => {
   const symbols = createSymbols();
   const stack: TracedCall[][] = [];
+  const replayed: TracedCall[] = [];
   const symbolic: SymbolicEvaluation = {
     decide: (value) =>
       getSymbolic(symbols, value)?.kind === "Boolean"
@@ -108,7 +112,15 @@ export const createTracer = (
       SYMBOLIC_BUILTINS.has(builtin.name) ? getSymbolicBuiltin(builtin, symbols) : builtin,
     call: (operator, args, evaluateBody) => {
       const calls = stack.at(-1);
-      if (calls === undefined) return evaluateBody();
+      if (calls === undefined) {
+        const known = replayed.find(
+          (call) =>
+            call.operator === operator &&
+            call.args.length === args.length &&
+            call.args.every((value, index) => isSameValue(symbols, value, args[index])),
+        );
+        return known === undefined ? evaluateBody() : known.result;
+      }
       const summary = summarize(tracer, operator, args);
       if (summary !== undefined) {
         calls.push({ operator, args, result: summary, calls: [], isSummarized: true });
@@ -133,7 +145,7 @@ export const createTracer = (
     () => {},
   ).specification;
   evaluateStartupDefinitions(specification.startupModules, specification.environment);
-  const tracer: Tracer = { symbols, environment: specification.environment, stack };
+  const tracer: Tracer = { symbols, environment: specification.environment, stack, replayed };
   return tracer;
 };
 

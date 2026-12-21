@@ -382,3 +382,18 @@ export const isComparingExcept = (expression: Expression) => {
   });
   return isFound;
 };
+
+/** Whether expression reads an entry or the domain of a function. */
+export const isReadingFunction = (expression: Expression) => {
+  let isFound = false;
+  mapExpression(expression, (inner) => {
+    if (
+      inner.kind === "FunctionApplication" ||
+      (inner.kind === "Apply" && (inner.operator === "DOMAIN" || inner.operator === "@@"))
+    ) {
+      isFound = true;
+    }
+    return inner;
+  });
+  return isFound;
+};

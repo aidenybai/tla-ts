@@ -295,6 +295,7 @@ export const writeActionProofs = (
   const facts = new Map<string, string>();
   const lemmas = planLoops(traced.summaries, terms);
   const options = {
+    tracer,
     definitions: slice.definitions,
     unfoldings: slice.unfoldings,
     constants,
@@ -328,7 +329,7 @@ export const writeActionProofs = (
     const lines: string[] = [];
     for (const [index, path] of paths.entries()) {
       startScope(terms);
-      const steps = getCallSteps(path.calls, { ...options, level: 3 });
+      const steps = getCallSteps(path, { ...options, level: 3 });
       const condition = getCondition(path);
       const label = `<2>${index + 1}`;
       const goal = getGoal(path);

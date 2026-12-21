@@ -352,6 +352,33 @@ LEMMA JsHeapTruncate == \A h, n : JsHeap(h) /\ n \in 0..h.size =>
   <1> QED BY <1>6, <1>7`;
 
 /** A step that keeps every object of the realm leaves ChangedRealmObjects empty, whatever the pages it copied. */
+export const SAME_HEAP_LEMMA = String.raw`LEMMA JsHeapSame == \A g, h :
+    JsHeap(g) /\ JsHeap(h) /\ g.size = h.size /\ (\A i \in 1..h.size : HeapGet(g, i) = HeapGet(h, i)) => g = h
+  <1> SUFFICES ASSUME NEW g, NEW h, JsHeap(g), JsHeap(h), g.size = h.size,
+                      \A i \in 1..h.size : HeapGet(g, i) = HeapGet(h, i)
+               PROVE g = h
+    OBVIOUS
+  <1>1. h.size \in Nat BY DEF JsHeap
+  <1>2. ASSUME NEW p \in 1..JsPages(h.size), NEW q \in 1..JsPageLen(h.size, p)
+        PROVE g.pages[p][q] = h.pages[p][q]
+    <2> DEFINE i == (p - 1) * 256 + q
+    <2>1. q \in 1..256 /\ i \in 1..h.size BY <1>1 DEF JsPages, JsPageLen
+    <2>2. i - 1 = 256 * (p - 1) + (q - 1) /\ q - 1 \in 0..255 BY <2>1
+    <2>3. JsPageOf(i) = p /\ JsSlotOf(i) = q
+      <3> HIDE DEF i
+      <3>1. i - 1 \in Nat /\ p - 1 \in Int BY <2>1, <2>2
+      <3>2. (i - 1) \div 256 = p - 1 BY <2>2, <3>1, D0
+      <3>3. i - 1 = 256 * ((i - 1) \div 256) + ((i - 1) % 256) /\ (i - 1) % 256 \in 0..255 BY <3>1, A0
+      <3>4. (i - 1) % 256 = q - 1 BY <2>1, <2>2, <3>2, <3>3
+      <3> QED BY <2>1, <3>2, <3>4 DEF JsPageOf, JsSlotOf
+    <2>4. HeapGet(g, i) = HeapGet(h, i) BY <2>1
+    <2> HIDE DEF i
+    <2> QED BY <2>3, <2>4, JsHeapGet
+  <1>3. \A p \in 1..JsPages(h.size) : g.pages[p] = h.pages[p]
+    BY <1>2 DEF JsHeap, JsSeq
+  <1>4. g.pages = h.pages BY <1>3 DEF JsHeap, JsSeq
+  <1> QED BY <1>4 DEF JsHeap`;
+
 export const REALM_LEMMA = String.raw`LEMMA JsRealmKept == \A s, initial, count :
     /\ JsHeap(initial.objs) /\ initial.objs.size = count
     /\ FoldLeftSeq([i \in 1..JsPages(count) |-> <<>>]) = <<>>

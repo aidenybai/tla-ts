@@ -677,6 +677,7 @@ export const runTlapm = async (args: string[]) => {
         lines,
         printing,
         isRecursionOpaque: programs.size > 0,
+        isContextPruned: programs.size > 0,
         onWarning: (warning) => {
           if (warning.channel === "error") errorSettings.push(warning);
           else printWarning(warning, isToolbox);

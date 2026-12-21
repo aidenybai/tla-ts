@@ -17,6 +17,12 @@ interface HeapChange {
   entry: string;
 }
 
+/** How a term writes a heap: the heap it starts from, which a state holds, and the changes to it. */
+export interface HeapSource {
+  before: Value;
+  changes: HeapChange[];
+}
+
 /** A state that the proof names: its definition over the state before it, and what changed. */
 export interface NamedState {
   /** The term that refers to the state, such as JsS3 or JsLoopF1((x + 1)). */
@@ -29,8 +35,8 @@ export interface NamedState {
   previous: NamedState | undefined;
   /** Whether the state and those before it mention no symbol, so that check() can evaluate it. */
   isClosed: boolean;
-  /** The changes to each heap field over the state before, in the order the definition applies them. */
-  heaps: Map<string, HeapChange[]>;
+  /** How the definition writes each heap field that it changes. */
+  heaps: Map<string, HeapSource>;
 }
 
 /** A family of states that a lemma states, which the terms name where they first write an instance of it. */
@@ -55,6 +61,8 @@ export interface Terms {
   byValue: Map<object, NamedState>;
   /** The state and field that first held each heap, by identity. */
   heapOwners: Map<Value, { state: NamedState | undefined; field: string }>;
+  /** How the terms first wrote each heap that no state held then, by identity. */
+  heapSources: Map<Value, HeapSource>;
   /** The facts about the base state that the terms written since the last clear rely on. */
   facts: Set<string>;
   /** The term of each function that a term names, by its literal. */
@@ -114,6 +122,7 @@ export const createTerms = (symbols: Symbols, base: Value, baseTerm: string): Te
     states: [],
     byValue: new Map(),
     heapOwners,
+    heapSources: new Map(),
     facts: new Set(),
     functions: new Map(),
     instances: new Map(),
@@ -151,8 +160,11 @@ const getHeapChanges = (heap: Value, before: Value, terms: Terms): HeapChange[] 
   const size = getHeapSize(heap);
   const beforeSize = getHeapSize(before);
   const changes: HeapChange[] = [];
-  if (size < beforeSize) changes.push({ index: undefined, entry: String(size) });
-  const kept = Math.min(size, beforeSize);
+  let kept = Math.min(size, beforeSize);
+  if (size < beforeSize) {
+    while (kept > 0 && getHeapEntry(heap, kept) !== getHeapEntry(before, kept)) kept--;
+    changes.push({ index: undefined, entry: String(kept) });
+  }
   const pages = applyFunction(heap, "pages");
   const beforePages = applyFunction(before, "pages");
   for (let page = 1; (page - 1) * 256 < kept; page++) {
@@ -164,7 +176,7 @@ const getHeapChanges = (heap: Value, before: Value, terms: Terms): HeapChange[] 
       }
     }
   }
-  for (let index = beforeSize + 1; index <= size; index++) {
+  for (let index = kept + 1; index <= size; index++) {
     changes.push({ index, entry: writeTerm(getHeapEntry(heap, index), terms, false) });
   }
   return changes;
@@ -208,6 +220,17 @@ export const addParameter = (terms: Terms, parameter: string) => {
 const getApplication = (operator: string, parameters: readonly string[]) =>
   parameters.length === 0 ? operator : `${operator}(${parameters.join(", ")})`;
 
+/** The term that source writes a heap as. */
+export const getSourceTerm = (source: HeapSource, terms: Terms) => {
+  const owner = terms.heapOwners.get(source.before);
+  if (owner === undefined) throw new TlaTypeScriptError("tla-ts can't name the heap a state changes");
+  return getHeapTerm(
+    `${getStateTerm(owner.state, terms)}.${owner.field}`,
+    source.changes,
+    getHeapSize(source.before),
+  );
+};
+
 const writeStateBody = (state: NamedState, terms: Terms) => {
   const before = getStateValue(state.previous, terms);
   const pending = [...terms.facts];
@@ -219,9 +242,12 @@ const writeStateBody = (state: NamedState, terms: Terms) => {
     if (HEAP_FIELDS.includes(field) && typeof inner === "object") {
       if (!terms.heapOwners.has(inner)) terms.heapOwners.set(inner, { state, field });
       if (inner === beforeInner) continue;
-      const changes = getHeapChanges(inner, beforeInner, terms);
-      state.heaps.set(field, changes);
-      updates.push(`!.${field} = ${getHeapTerm("@", changes, getHeapSize(beforeInner))}`);
+      const source = terms.heapSources.get(inner) ?? {
+        before: beforeInner,
+        changes: getHeapChanges(inner, beforeInner, terms),
+      };
+      state.heaps.set(field, source);
+      updates.push(`!.${field} = ${getSourceTerm(source, terms)}`);
       continue;
     }
     if (inner === beforeInner || valuesEqual(inner, beforeInner)) continue;
@@ -359,17 +385,23 @@ export const addInstance = (
         heaps: new Map(
           [...familyState.heaps].map((entry) => [
             entry[0],
-            entry[1].map((change) => ({ index: change.index, entry: substitute(change.entry) })),
+            {
+              before: entry[1].before,
+              changes: entry[1].changes.map((change) => ({
+                index: change.index,
+                entry: substitute(change.entry),
+              })),
+            },
           ]),
         ),
       };
       terms.byValue.set(inner, state);
       terms.states.push(state);
-      for (const [field, changes] of familyState.heaps) {
+      for (const [field, source] of familyState.heaps) {
         const heap = applyFunction(inner, field);
         const familyHeap = applyFunction(familyInner, field);
         if (typeof heap === "object") terms.heapOwners.set(heap, { state, field });
-        for (const change of changes) {
+        for (const change of source.changes) {
           if (change.index !== undefined) {
             visit(getHeapEntry(heap, change.index), getHeapEntry(familyHeap, change.index));
           }
@@ -410,6 +442,18 @@ const writeFunction = (
 const isHeap = (value: FunctionValue): boolean =>
   value.domain.length === 2 && value.domain.every((key) => key === "pages" || key === "size");
 
+/** Whether value is or holds a whole state of the interpreter or one of its heaps, which the terms write by name. */
+export const hasStateOrHeap = (value: Value, terms: Terms): boolean => {
+  if (typeof value !== "object") return false;
+  if (value.kind === "Set") return value.elements.some((inner) => hasStateOrHeap(inner, terms));
+  return (
+    isFunction(value) &&
+    (isHeap(value) ||
+      isState(value, terms.base) ||
+      value.range.some((inner) => hasStateOrHeap(inner, terms)))
+  );
+};
+
 const getSharedPages = (heap: Value, other: Value) => {
   const pages = applyFunction(heap, "pages");
   const otherPages = applyFunction(other, "pages");
@@ -423,6 +467,8 @@ const getSharedPages = (heap: Value, other: Value) => {
 
 const getDerivedHeapTerm = (heap: FunctionValue, terms: Terms) => {
   if (!isHeap(heap)) return undefined;
+  const known = terms.heapSources.get(heap);
+  if (known !== undefined) return getSourceTerm(known, terms);
   let best: Value | undefined;
   let bestShared = 0;
   for (const owned of terms.heapOwners.keys()) {
@@ -432,13 +478,10 @@ const getDerivedHeapTerm = (heap: FunctionValue, terms: Terms) => {
       bestShared = shared;
     }
   }
-  const owner = best === undefined ? undefined : terms.heapOwners.get(best);
-  if (best === undefined || owner === undefined) return undefined;
-  return getHeapTerm(
-    `${getStateTerm(owner.state, terms)}.${owner.field}`,
-    getHeapChanges(heap, best, terms),
-    getHeapSize(best),
-  );
+  if (best === undefined) return undefined;
+  const source = { before: best, changes: getHeapChanges(heap, best, terms) };
+  terms.heapSources.set(heap, source);
+  return getSourceTerm(source, terms);
 };
 
 /** A TLA+ term for value, in the evaluation's symbols, the base state's terms and its named states. */

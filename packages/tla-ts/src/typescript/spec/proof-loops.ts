@@ -175,8 +175,8 @@ export const writeLoopLemma = (
   const args = (argument: string, chunk: string) =>
     `${substitute(family, argument)}, ${context}, ${loop}, ${substitute(value, argument)}, ${chunk}`;
   const run = (argument: string, chunk: string) => `LoopRun(${args(argument, chunk)})`;
-  const iteration = getCallSteps(summary.iteration.calls, { ...options, level: 2 });
-  const exitSteps = getCallSteps(summary.exit.calls, { ...options, level: 2 });
+  const iteration = getCallSteps(summary.iteration, { ...options, level: 2 });
+  const exitSteps = getCallSteps(summary.exit, { ...options, level: 2 });
   const iterate = `ProgramLoopIteration(${substitute(family, parameter)}, ${context}, ${loop}, ${substitute(value, parameter)})`;
   const step = (argument: string) => substitute(next, `${argument} - 1`);
   const unfoldRun = (label: string, argument: string, chunk: string, cited: string) => [

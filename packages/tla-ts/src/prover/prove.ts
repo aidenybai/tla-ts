@@ -749,7 +749,7 @@ export const prove = async (options: ProveOptions): Promise<ProveResult> => {
         TLAPM_LIBRARY.get(moduleName);
       return loaded === undefined ? undefined : { file: `${moduleName}.tla`, source: loaded };
     },
-    { isRecursionOpaque: proof !== undefined },
+    { isRecursionOpaque: proof !== undefined, isContextPruned: proof !== undefined },
   );
   const obligations = results.flatMap((result) => result.obligations);
   const counts = {
