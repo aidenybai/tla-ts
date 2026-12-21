@@ -838,6 +838,8 @@ interface ModelOptions {
   isSymmetric?: boolean;
   /** Active @refines resolution stack to prevent cycles. */
   refiningStack?: ReadonlySet<string>;
+  /** The classes whose constructor tla-ts can't call, with the reason, so the model declares no instance of them. */
+  unbuiltInstances?: ReadonlyMap<string, string>;
 }
 
 const planModel = (
@@ -851,8 +853,11 @@ const planModel = (
   const compiled = options.compiledText ?? getCompiledText(fileName, written, system);
   const parsed = parseFile(fileName, written);
   const instances = getClassInstances(parsed);
-  const source = `${written}${getInstanceText(instances, /\.[cm]?tsx?$/.test(fileName))}`;
-  const text = compiled === written ? source : `${compiled}${getInstanceText(instances, false)}`;
+  const unbuiltInstances = options.unbuiltInstances ?? new Map<string, string>();
+  const builtInstances = instances.filter((instance) => !unbuiltInstances.has(instance.name));
+  const source = `${written}${getInstanceText(builtInstances, /\.[cm]?tsx?$/.test(fileName))}`;
+  const text =
+    compiled === written ? source : `${compiled}${getInstanceText(builtInstances, false)}`;
   const file = text === written ? parsed : parseFile(fileName, text);
   const identifiers = new Set<string>();
   const collect = (node: ts.Node): void => {
@@ -865,18 +870,17 @@ const planModel = (
     ...runtime.realm.moduleGlobals.map((global) => global.name),
   ];
   const commonJs = getCommonJsExports(file);
+  const moduleFormat = getModuleFormat(fileName, text, system);
   const isCommonJs =
-    (commonJs.locals.size > 0 || commonJs.functions.size > 0) &&
-    getModuleFormat(fileName, text, system) === "commonjs";
-  const unnamed =
-    getModuleFormat(fileName, text, system) === "commonjs" ? commonJs.unnamed : undefined;
+    (commonJs.locals.size > 0 || commonJs.functions.size > 0) && moduleFormat === "commonjs";
+  const unnamed = moduleFormat === "commonjs" ? commonJs.unnamed : undefined;
   if (unnamed !== undefined) {
     throw new TlaTypeScriptError(
       `tla-ts can't check a function that ${unnamed.getText()} sets without a binding that names it, as exports.name = name names one`,
       unnamed,
     );
   }
-  const isModuleFormat = getModuleFormat(fileName, text, system) === "module";
+  const isModuleFormat = moduleFormat === "module";
   const isModuleFile =
     file.statements.some(
       (statement) =>
@@ -903,8 +907,16 @@ const planModel = (
     compiled: file,
     isService: options.isService,
     instances,
+    unbuiltInstances,
     isModule: isModuleFile,
   });
+  if (today.kind === "unbuilt") {
+    return planModel(written, fileName, runtime, {
+      ...options,
+      compiledText: compiled,
+      unbuiltInstances: today.unbuilt,
+    });
+  }
   if (today.isScript) {
     return {
       isScript: true,
@@ -1115,7 +1127,11 @@ const planModel = (
       (entry) =>
         `import { ${/^[A-Za-z_$][\w$]*$/.test(entry[1].name) ? entry[1].name : JSON.stringify(entry[1].name)} as ${entry[0]} } from ${JSON.stringify(entry[1].specifier)};`,
     ),
-    ...[...today.methods].map((entry) => getMethodCode(entry[0], entry[1].instance, entry[1].name)),
+    ...[...today.methods].flatMap((entry) =>
+      builtInstances.some((instance) => instance.instance === entry[1].instance)
+        ? [getMethodCode(entry[0], entry[1].instance, entry[1].name)]
+        : [],
+    ),
   ];
   const entries = new Set([
     ...(isDriven ? Object.values(DRIVER) : []),
@@ -2936,7 +2952,7 @@ const planModel = (
     }`,
     `InitialStates(s) ==\n  {m \\in {ApplyTo(InitialModel, <<s${choose.map((choice) => `, ${choice.bound}`).join("")}>>) : ${choose.length === 0 ? "x \\in {0}" : choose.map((choice) => `${choice.bound} \\in ${choice.set}`).join(", ")}} : ApplyTo(InitialHolds, m)}`,
   ];
-  const thrownInstances = instances.filter((instance) => instance.parameters.length > 0);
+  const thrownInstances = builtInstances.filter((instance) => instance.parameters.length > 0);
   const thrownText = isStrict ? "CheckText" : "OutcomeText";
   const constructedStop = `${thrownInstances
     .map((instance, index) => {
@@ -3306,7 +3322,7 @@ const planModel = (
           "ASSUME ConstructedFaults = {} \\/ LET chosen == CHOOSE fault \\in ConstructedFaults : TRUE IN PrintT(chosen.fault.shown) /\\ PrintT(chosen.fault.call)",
           "ASSUME ConstructedFaults = {} \\/ Assert(FALSE, (CHOOSE fault \\in ConstructedFaults : TRUE).fault.text)",
         ]),
-    ...getConstructedAssumptions(instances),
+    ...getConstructedAssumptions(builtInstances),
     ...(isStateless
       ? config.invariants
           .filter((name) => checkStepNames.has(name))

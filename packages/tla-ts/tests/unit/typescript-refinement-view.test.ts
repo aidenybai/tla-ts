@@ -364,6 +364,55 @@ export const maxFive = () => counter.value <= 5;
   });
 });
 
+describe("a before-state with an imported class instance and two Sets", () => {
+  const files = new Map([
+    ["box.ts", "export class Box { n = 0; bump() { this.n = (this.n + 1) % 3; } }"],
+  ]);
+  const getModel = (property: string) => `
+import { Box } from "./box.ts";
+
+let box = new Box();
+let s = new Set<number>();
+let t = new Set<number>();
+
+export const step = () => {
+  box.bump();
+};
+
+${property}
+`;
+
+  it("checks an @always function", async () => {
+    const checked = await runModel(
+      getModel(`/** @always */
+export const grows = (prev: { box: typeof box; s: typeof s; t: typeof t }) => prev.box.n <= box.n;`),
+      files,
+    );
+    expect(checked.result.status).toBe("liveness-violation");
+  });
+
+  it("checks an @always function whose before-state type has 2^64 values", async () => {
+    const flags = Array.from({ length: 64 }, (_value, index) => `flag${index}: boolean`).join("; ");
+    const checked = await runModel(
+      getModel(`/** @always */
+export const grows = (prev: { box: typeof box; ${flags} }) => prev.box.n <= box.n;`),
+      files,
+    );
+    expect(checked.result.status).toBe("liveness-violation");
+  });
+
+  it("applies an @actionConstraint function", async () => {
+    const checked = await runModel(
+      getModel(`/** @actionConstraint */
+export const stopsAtOne = (prev: { box: typeof box; s: typeof s; t: typeof t }) =>
+  prev.box.n + box.n < 3;`),
+      files,
+    );
+    expect(checked.result.status).toBe("success");
+    expect(checked.result.distinctStates).toBe(2);
+  });
+});
+
 describe("a before-state that holds a top-level const", () => {
   const getModel = (declaration: string, property: string) => `
 ${declaration}
