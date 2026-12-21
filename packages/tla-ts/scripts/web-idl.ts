@@ -26,6 +26,7 @@ interface Attribute {
   attributes: ExtendedAttribute[];
   isReadonly: boolean;
   isStatic: boolean;
+  member: Member;
 }
 
 interface Operation {
@@ -49,6 +50,7 @@ export interface WebIdl {
   typedefs: Map<string, IDLTypeDescription>;
   callbacks: Set<string>;
   callbackInterfaces: Set<string>;
+  mixinNames: Map<Member, string>;
 }
 
 // The specs taken whole. Any other spec's interface or member needs an entry in TypeScript's
@@ -111,6 +113,7 @@ const getMemberName = (member: Member) =>
 
 export const readWebIdl = (directory: string, shipped: ReadonlyMap<string, Set<string>>) => {
   const idl: WebIdl = {
+    mixinNames: new Map(),
     interfaces: new Map(),
     dictionaries: new Map(),
     enums: new Map(),
@@ -168,6 +171,7 @@ export const readWebIdl = (directory: string, shipped: ReadonlyMap<string, Set<s
         const kept = isWhole
           ? members
           : members.filter((member) => shippedNames.has(getMemberName(member) ?? ""));
+        for (const member of kept) idl.mixinNames.set(member, definition.name);
         mixins.set(definition.name, [...(mixins.get(definition.name) ?? []), ...kept]);
         continue;
       }
@@ -424,6 +428,10 @@ export const writeWebTables = (idl: WebIdl, implemented: ImplementedOperators): 
   for (const definition of ordered) {
     const name = definition.name;
     const arms: string[] = [];
+    const getOperator = (member: Member, suffix: string) => {
+      const shared = `${idl.mixinNames.get(member)}_${suffix}`;
+      return implemented.has(shared) && !implemented.has(`${name}_${suffix}`) ? shared : `${name}_${suffix}`;
+    };
     const note = (id: string, operator: string) => {
       const isImplemented = implemented.has(operator);
       members.push({ id, isImplemented });
@@ -500,6 +508,7 @@ export const writeWebTables = (idl: WebIdl, implemented: ImplementedOperators): 
           attributes: attribute.extAttrs,
           isReadonly: attribute.readonly,
           isStatic: attribute.special === "static",
+          member,
         });
         if (attribute.special === "stringifier") {
           propertyLines.push(
@@ -582,7 +591,7 @@ export const writeWebTables = (idl: WebIdl, implemented: ImplementedOperators): 
             ? `LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, ${getText(name)}) THEN ${wrong} ELSE ${body.replaceAll("(s, this", "(s, self")}`
             : `IF ~WebIs(s, this, ${getText(name)}) THEN ${wrong} ELSE ${body}`;
       const isGetterReflected = canReflect && reflect?.name !== "ReflectSetter";
-      const getter = `${name}_get_${attribute.name}`;
+      const getter = getOperator(attribute.member, `get_${attribute.name}`);
       const isEventHandler =
         "idlType" in attribute.idl &&
         typeof attribute.idl.idlType === "string" &&
@@ -607,8 +616,9 @@ export const writeWebTables = (idl: WebIdl, implemented: ImplementedOperators): 
         );
       } else members.push({ id: `${name}.${attribute.name}`, isImplemented: false });
       if (hasSetter) {
-        const setter = `${name}_set_${attribute.name}`;
-        const hasReactions = getAttribute(attribute.attributes, "CEReactions") !== undefined;
+        const setter = getOperator(attribute.member, `set_${attribute.name}`);
+        const hasReactions =
+          implemented.has("WebReact") && getAttribute(attribute.attributes, "CEReactions") !== undefined;
         const react = (body: string) =>
           hasReactions ? `WebReact(${body.replace("(r.s,", "(WebReactions(r.s),")})` : body;
         const convert = (body: string) =>
@@ -647,8 +657,8 @@ export const writeWebTables = (idl: WebIdl, implemented: ImplementedOperators): 
       );
     }
     for (const operation of [...operations.values(), ...statics.values()]) {
-      const operator = `${name}_${operation.name}`;
       const overloads = operation.overloads;
+      const operator = getOperator(overloads[0], operation.name);
       const isUnforgeable = overloads.some(
         (overload) => getAttribute(overload.extAttrs, "LegacyUnforgeable") !== undefined,
       );
@@ -657,9 +667,9 @@ export const writeWebTables = (idl: WebIdl, implemented: ImplementedOperators): 
         overloads.some((overload) => getAttribute(overload.extAttrs, "Default") !== undefined);
       const isImplemented = note(`${name}.${operation.name}()`, operator);
       const id = operation.isStatic ? `static ${operation.name}` : operation.name;
-      const hasReactions = overloads.some(
-        (overload) => getAttribute(overload.extAttrs, "CEReactions") !== undefined,
-      );
+      const hasReactions =
+        implemented.has("WebReact") &&
+        overloads.some((overload) => getAttribute(overload.extAttrs, "CEReactions") !== undefined);
       const isPromise = overloads.some((overload) => overload.idlType?.generic === "Promise");
       const isReceiverless = operation.isStatic || definition.kind === "namespace";
       if (isImplemented) {

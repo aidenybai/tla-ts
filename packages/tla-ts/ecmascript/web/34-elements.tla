@@ -1,0 +1,155 @@
+\* Attributes and elements (DOM §4.9).
+WebAttrAt(s, element, ns, local) ==
+  LET attrs == O(s, element).slots.attrs
+      found == {i \in DOMAIN attrs : attrs[i].local = local /\ attrs[i].ns = ns}
+  IN IF found = {} THEN 0 ELSE CHOOSE i \in found : TRUE
+\* A qualified name as an element's attributes are looked up by.
+WebAttrName(s, element, name) ==
+  IF O(s, element).slots.ns = WebHtmlNamespace /\ WebIsHtmlDocument(s, O(s, element).slots.doc) THEN WebLower(name) ELSE name
+WebAttrNamed(s, element, name) ==
+  LET attrs == O(s, element).slots.attrs
+      sought == WebAttrName(s, element, name)
+      found == {i \in DOMAIN attrs : attrs[i].name = sought}
+  IN IF found = {} THEN 0 ELSE CHOOSE i \in found : \A j \in found : i <= j
+WebAttr(ns, prefix, local, value) ==
+  [ns |-> ns, prefix |-> prefix, local |-> local, name |-> IF prefix = Null THEN local ELSE prefix.value \o <<58>> \o local,
+   value |-> value, node |-> Null]
+\* Handles an attribute's change, whose new value is Null where it was removed. An event handler
+\* content attribute sets the handler that its name gives (HTML §8.1.8.1).
+WebAttrChanged(s, element, attr, value) ==
+  IF attr.ns = Null /\ Len(attr.local) > 2 /\ SubSeq(attr.local, 1, 2) = N("on") /\ O(s, element).slots.ns = WebHtmlNamespace
+  THEN WebHandlerSet(s, element, SubSeq(attr.local, 3, Len(attr.local)), IF value = Null THEN Null ELSE [type |-> "raw", value |-> value.value]).s
+  ELSE IF WebIsHtml(s, element, WebLoaders \cup {N("script")}) /\ attr.ns = Null /\ attr.local \in {N("src"), N("href"), N("srcset"), N("data"), N("srcdoc")}
+          /\ (WebIsConnected(s, element) \/ WebIsHtml(s, element, {N("img"), N("video"), N("audio")}))
+  THEN WebStopWhere("an attribute that loads a resource") ELSE s
+WebAppendAttr(s, element, attr) ==
+  WebAttrChanged(SetSlots(s, element, [attrs |-> Append(O(s, element).slots.attrs, attr)]), element, attr, Str(attr.value))
+WebChangeAttr(s, element, i, value) ==
+  LET attrs == O(s, element).slots.attrs
+  IN WebAttrChanged(SetSlots(s, element, [attrs |-> [attrs EXCEPT ![i].value = value]]), element, attrs[i], Str(value))
+WebRemoveAttr(s, element, i) ==
+  LET attrs == O(s, element).slots.attrs
+      attr == attrs[i]
+      s1 == SetSlots(s, element, [attrs |-> SubSeq(attrs, 1, i - 1) \o SubSeq(attrs, i + 1, Len(attrs))])
+      s2 == IF attr.node = Null THEN s1 ELSE SetSlots(s1, attr.node, [element |-> Null, value |-> attr.value])
+  IN WebAttrChanged(s2, element, attr, Null)
+WebPutAttr(s, element, ns, prefix, local, value) ==
+  LET i == WebAttrAt(s, element, ns, local) IN
+  IF i = 0 THEN WebAppendAttr(s, element, WebAttr(ns, prefix, local, value)) ELSE WebChangeAttr(s, element, i, value)
+
+\* An attribute's Attr object, which it gets where it has none, and the new state.
+WebAttrNode(s, element, i) ==
+  LET slots == O(s, element).slots
+      attr == slots.attrs[i]
+      node == WebNewNode(s, "Attr", slots.doc, [ns |-> attr.ns, prefix |-> attr.prefix, local |-> attr.local, name |-> attr.name,
+                                                value |-> attr.value, element |-> element])
+  IN IF attr.node # Null THEN Ok(s, attr.node)
+     ELSE Ok(SetSlots(node.s, element, [attrs |-> [slots.attrs EXCEPT ![i].node = node.v]]), node.v)
+\* An Attr's place in its element's attribute list.
+WebAttrPlace(s, node) == LET slots == O(s, node).slots IN WebAttrAt(s, slots.element, slots.ns, slots.local)
+WebAttrValue(s, node) ==
+  LET slots == O(s, node).slots IN IF slots.element = Null THEN slots.value ELSE O(s, slots.element).slots.attrs[WebAttrPlace(s, node)].value
+WebSetAttrValue(s, node, value) ==
+  LET element == O(s, node).slots.element IN
+  IF element = Null THEN SetSlots(s, node, [value |-> value]) ELSE WebChangeAttr(s, element, WebAttrPlace(s, node), value)
+Attr_get_namespaceURI(s, this) == Ok(s, O(s, this).slots.ns)
+Attr_get_prefix(s, this) == Ok(s, O(s, this).slots.prefix)
+Attr_get_localName(s, this) == Ok(s, Str(O(s, this).slots.local))
+Attr_get_name(s, this) == Ok(s, Str(O(s, this).slots.name))
+Attr_get_value(s, this) == Ok(s, Str(WebAttrValue(s, this)))
+Attr_set_value(s, this, v) == Ok(WebSetAttrValue(s, this, v.value), Undefined)
+Attr_get_ownerElement(s, this) == Ok(s, O(s, this).slots.element)
+Attr_get_specified(s, this) == Ok(s, True)
+
+Element_get_namespaceURI(s, this) == Ok(s, O(s, this).slots.ns)
+Element_get_prefix(s, this) == Ok(s, O(s, this).slots.prefix)
+Element_get_localName(s, this) == Ok(s, Str(O(s, this).slots.local))
+Element_get_tagName(s, this) ==
+  LET slots == O(s, this).slots IN Ok(s, Str(IF WebAttrName(s, this, <<65>>) = <<97>> THEN WebUpper(slots.name) ELSE slots.name))
+WebReflected(s, this, local) ==
+  LET i == WebAttrAt(s, this, Null, local) IN Ok(s, IF i = 0 THEN EmptyStr ELSE Str(O(s, this).slots.attrs[i].value))
+Element_get_id(s, this) == WebReflected(s, this, N("id"))
+Element_get_className(s, this) == WebReflected(s, this, N("class"))
+Element_get_slot(s, this) == WebReflected(s, this, N("slot"))
+Element_set_id(s, this, v) == Ok(WebPutAttr(s, this, Null, Null, N("id"), v.value), Undefined)
+Element_set_className(s, this, v) == Ok(WebPutAttr(s, this, Null, Null, N("class"), v.value), Undefined)
+Element_set_slot(s, this, v) == Ok(WebPutAttr(s, this, Null, Null, N("slot"), v.value), Undefined)
+Element_hasAttributes(s, this, a) == Ok(s, Bool(O(s, this).slots.attrs # <<>>))
+Element_getAttributeNames(s, this, a) ==
+  LET attrs == O(s, this).slots.attrs IN CreateArrayFromList(s, [i \in DOMAIN attrs |-> Str(attrs[i].name)])
+WebValueAt(s, element, i) == Ok(s, IF i = 0 THEN Null ELSE Str(O(s, element).slots.attrs[i].value))
+WebNamespace(v) == IF v = EmptyStr THEN Null ELSE v
+Element_getAttribute(s, this, a) == WebValueAt(s, this, WebAttrNamed(s, this, a[1].value))
+Element_getAttributeNS(s, this, a) == WebValueAt(s, this, WebAttrAt(s, this, WebNamespace(a[1]), a[2].value))
+Element_hasAttribute(s, this, a) == Ok(s, Bool(WebAttrNamed(s, this, a[1].value) # 0))
+Element_hasAttributeNS(s, this, a) == Ok(s, Bool(WebAttrAt(s, this, WebNamespace(a[1]), a[2].value) # 0))
+Element_setAttribute(s, this, a) ==
+  LET i == WebAttrNamed(s, this, a[1].value)
+      value == WebAttrText(a[2])
+  IN IF ~WebIsAttributeName(a[1].value) THEN WebThrow(s, "InvalidCharacterError")
+     ELSE Ok(IF i = 0 THEN WebAppendAttr(s, this, WebAttr(Null, Null, WebAttrName(s, this, a[1].value), value)) ELSE WebChangeAttr(s, this, i, value), Undefined)
+WebAttrText(v) == IF IsObject(v) THEN WebStopWhere("a trusted type") ELSE v.value
+Element_setAttributeNS(s, this, a) ==
+  LET name == WebExtract(s, a[1], a[2].value, "attribute") IN
+  IF IsAbrupt(name) THEN name ELSE Ok(WebPutAttr(s, this, Val(name).ns, Val(name).prefix, Val(name).local, WebAttrText(a[3])), Undefined)
+Element_removeAttribute(s, this, a) ==
+  LET i == WebAttrNamed(s, this, a[1].value) IN Ok(IF i = 0 THEN s ELSE WebRemoveAttr(s, this, i), Undefined)
+Element_removeAttributeNS(s, this, a) ==
+  LET i == WebAttrAt(s, this, WebNamespace(a[1]), a[2].value) IN Ok(IF i = 0 THEN s ELSE WebRemoveAttr(s, this, i), Undefined)
+Element_toggleAttribute(s, this, a) ==
+  LET i == WebAttrNamed(s, this, a[1].value)
+      force == a[2]
+  IN CASE ~WebIsAttributeName(a[1].value) -> WebThrow(s, "InvalidCharacterError")
+       [] i = 0 /\ force # False -> Ok(WebAppendAttr(s, this, WebAttr(Null, Null, WebAttrName(s, this, a[1].value), <<>>)), True)
+       [] i = 0 -> Ok(s, False)
+       [] force # True -> Ok(WebRemoveAttr(s, this, i), False)
+       [] OTHER -> Ok(s, True)
+Element_getAttributeNode(s, this, a) ==
+  LET i == WebAttrNamed(s, this, a[1].value) IN IF i = 0 THEN Ok(s, Null) ELSE WebAttrNode(s, this, i)
+Element_getAttributeNodeNS(s, this, a) ==
+  LET i == WebAttrAt(s, this, WebNamespace(a[1]), a[2].value) IN IF i = 0 THEN Ok(s, Null) ELSE WebAttrNode(s, this, i)
+Element_removeAttributeNode(s, this, a) ==
+  IF O(s, a[1]).slots.element # this THEN WebThrow(s, "NotFoundError") ELSE Ok(WebRemoveAttr(s, this, WebAttrPlace(s, a[1])), a[1])
+
+\* Documents (§4.5). The page's starts as about:blank's does, with a head and a body.
+Document_createElement(s, this, a) ==
+  IF ~WebIsElementName(a[1].value) THEN WebThrow(s, "InvalidCharacterError")
+  ELSE IF a[2] # Absent /\ "customElementRegistry" \in DOMAIN a[2] THEN WebStopWhere("a scoped custom element registry") ELSE
+  LET slots == O(s, this).slots
+      ns == IF slots.type = "html" \/ slots.contentType = N("application/xhtml+xml") THEN WebHtmlNamespace ELSE Null
+      element == WebNewElement(s, this, ns, Null, IF slots.type = "html" THEN WebLower(a[1].value) ELSE a[1].value)
+  IN Ok(element.s, element.v)
+Document_createElementNS(s, this, a) ==
+  LET name == WebExtract(s, a[1], a[2].value, "element") IN IF IsAbrupt(name) THEN name ELSE
+  LET element == WebNewElement(s, this, Val(name).ns, Val(name).prefix, Val(name).local) IN Ok(element.s, element.v)
+Document_createTextNode(s, this, a) == LET text == WebNewText(s, this, a[1].value) IN Ok(text.s, text.v)
+Document_createComment(s, this, a) == LET comment == WebNewNode(s, "Comment", this, [data |-> a[1].value]) IN Ok(comment.s, comment.v)
+Document_createDocumentFragment(s, this, a) == LET fragment == WebNewNode(s, "DocumentFragment", this, <<>>) IN Ok(fragment.s, fragment.v)
+Document_importNode(s, this, a) ==
+  IF WebIs(s, a[1], "Document") THEN WebThrow(s, "NotSupportedError")
+  ELSE IF a[2] \notin {True, False} THEN WebStopWhere("importNode's options")
+  ELSE LET copy == WebClone(s, a[1], this, a[2] = True, Null) IN Ok(copy.s, copy.v)
+Document_adoptNode(s, this, a) ==
+  IF WebIs(s, a[1], "Document") THEN WebThrow(s, "NotSupportedError") ELSE Ok(WebAdopt(s, a[1], this), a[1])
+Document_get_documentElement(s, this) == Ok(s, WebDocumentElement(s, this))
+Document_get_body(s, this) == Ok(s, WebBody(s, this))
+Document_get_head(s, this) ==
+  LET root == WebDocumentElement(s, this) IN
+  Ok(s, IF root = Null \/ ~WebIsHtml(s, root, {N("html")}) THEN Null ELSE WebHtmlFrom(s, WebLink(s, root, "first"), {N("head")}))
+WebStartDocument(s) ==
+  LET doc == WebNewDocument(s, "html", N("text/html"), N("about:blank"))
+      Under(state, parent, local) ==
+        LET element == WebNewElement(state, doc.v, WebHtmlNamespace, Null, local) IN [s |-> WebInsert(element.s, element.v, parent, Null), v |-> element.v]
+      html == Under(doc.s, doc.v, N("html"))
+      head == Under(html.s, html.v, N("head"))
+      body == Under(head.s, html.v, N("body"))
+  IN SetWebState(body.s, [document |-> doc.v])
+
+\* The Window (HTML §7.2), which has no parent.
+WebWindow(s) == Ok(s, Intrinsic(s, "GlobalObject"))
+Window_get_window(s, this) == WebWindow(s)
+Window_get_self(s, this) == WebWindow(s)
+Window_get_frames(s, this) == WebWindow(s)
+Window_get_parent(s, this) == WebWindow(s)
+Window_get_top(s, this) == WebWindow(s)
+Window_get_document(s, this) == Ok(s, WebState(s).document)

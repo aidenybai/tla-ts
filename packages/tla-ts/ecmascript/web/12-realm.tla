@@ -100,8 +100,8 @@ WebRealm(s) ==
       s2 == SetO(next.s, Intrinsic(next.s, "WebIteratorPrototype"),
                  PutProp(O(next.s, Intrinsic(next.s, "WebIteratorPrototype")), SV("next"), DataDesc(next.v, TRUE, TRUE, TRUE)))
   IN AddWebProperties(AddWebGlobals(s2, 1), 1, Len(WebRealmMembers))
-\* The state that a page starts in, before its document.
-WebInitialState == WebRealm(InitialState)
+\* The state that a page starts in.
+WebInitialState == WebStartDocument(WebRealm(InitialState))
 
 \* The agent's web state.
 WebAgent(s) == Obj(s.realms[1].intrinsics["WebAgent"])

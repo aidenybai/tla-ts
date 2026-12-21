@@ -17,7 +17,7 @@ WebRetarget(s, a, b) ==
   IF ~WebIsShadowRoot(s, root) \/ (WebIsNode(s, b) /\ WebIsIncludingAncestor(s, root, b)) THEN a
   ELSE WebRetarget(s, WebLink(s, root, "host"), b)
 
-WebHtmlNamespace == N("http://www.w3.org/1999/xhtml")
+WebHtmlNamespace == SV("http://www.w3.org/1999/xhtml")
 WebIsHtml(s, node, names) ==
   WebIs(s, node, "Element") /\ O(s, node).slots.ns = WebHtmlNamespace /\ O(s, node).slots.local \in names
 \* The first of a node and its next siblings that is an element, and that is one of some HTML ones.
