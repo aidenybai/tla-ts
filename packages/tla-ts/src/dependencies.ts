@@ -3856,18 +3856,20 @@ export const createDefinitionFacts = (
             }
             const fl = recEdgeFlagsBuf![ei];
             const own = recOwnersBuf![ei];
-            let dup = false;
-            for (let j = treeOutStart; j < outEdgeLen; j++) {
-              if (
-                snapCalleesTmp[j] === encodedCallee &&
-                snapFlagsTmp[j] === fl &&
-                snapOwnersTmp[j] === own
-              ) {
-                dup = true;
-                break;
+            if (own !== -1) {
+              let dup = false;
+              for (let j = treeOutStart; j < outEdgeLen; j++) {
+                if (
+                  snapCalleesTmp[j] === encodedCallee &&
+                  snapFlagsTmp[j] === fl &&
+                  snapOwnersTmp[j] === own
+                ) {
+                  dup = true;
+                  break;
+                }
               }
+              if (dup) continue;
             }
-            if (dup) continue;
             snapCalleesTmp[outEdgeLen] = encodedCallee;
             snapFlagsTmp[outEdgeLen] = fl;
             snapOwnersTmp[outEdgeLen] = own;

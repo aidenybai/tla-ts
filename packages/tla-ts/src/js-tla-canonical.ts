@@ -42,6 +42,7 @@ import {
   isElementOf,
   isFunctionValue,
   isModelValue as isTlaModelValue,
+  isSameFingerprintValue,
   isSetValue,
   isUnfingerprintableHash,
   isWrittenSlot,
@@ -2060,9 +2061,28 @@ export class CanonicalOut implements FunctionValue {
   }
 }
 
-const isSameRecord = (record: Value | undefined, page: CanonicalPage, slot: number) =>
-  record !== undefined &&
-  (record === page.records[slot] || valuesEqual(record, getPageRecord(page, slot)));
+const isSameRecord = (record: Value | undefined, page: CanonicalPage, slot: number) => {
+  if (record === undefined) return false;
+  const existing = page.records[slot];
+  if (record === existing) return true;
+  if (
+    existing === undefined &&
+    page.locations[slot] === undefined &&
+    record === page.sources[slot]
+  ) {
+    return true;
+  }
+  if (
+    typeof record === "object" &&
+    record.kind === "Function" &&
+    record.hash !== 0 &&
+    record.hash !== -1
+  ) {
+    const slotHash = page.hashes[slot];
+    if (slotHash !== 0 && slotHash !== -1 && record.hash !== slotHash) return false;
+  }
+  return isSameFingerprintValue(record, existing ?? getPageRecord(page, slot));
+};
 
 export const createCanonicalOut = (
   numbers: Int32Array,
@@ -2409,20 +2429,48 @@ const canonicalStateOf = (
           noteFallback("the step freed what the start held");
           return false;
         }
-        for (let slot = 0; slot < fromPage.records.length; slot++) {
-          if (isDerived) {
-            if (!isWrittenSlot(page, slot) || isSameRecord(page.records[slot], fromPage, slot)) {
-              continue;
+        const pageStart = position * PAGE_SIZE;
+        const slotLimit = Math.min(fromPage.records.length, bound - pageStart);
+        if (slotLimit <= 0) continue;
+        if (isDerived) {
+          const writtenSlots = page.writtenSlots;
+          if (writtenSlots === undefined) continue;
+          const wordCount = (slotLimit + 31) >>> 5;
+          for (let word = 0; word < wordCount; word++) {
+            let mask = writtenSlots[word];
+            while (mask !== 0) {
+              const bit = mask & -mask;
+              const slot = (word << 5) + 31 - Math.clz32(bit);
+              mask ^= bit;
+              if (slot >= slotLimit) break;
+              if (isSameRecord(page.records[slot], fromPage, slot)) continue;
+              const id = pageStart + slot + 1;
+              if (sign > 0 ? id <= realm.objects : id <= 0) {
+                noteFallback("the step wrote a realm object");
+                return false;
+              }
+              const refs: number[] = [];
+              getRefs(getRecord(id), refs);
+              if (!areSameEdges(refs, getSlotEdges(fromPage, slot))) {
+                noteFallback(
+                  `the step changed the edges of a ${sign > 0 ? String(get(getRecord(id), FIELDS.class)) : "environment"}`,
+                );
+                return false;
+              }
+              written.push(sign * id);
             }
-          } else if (isSameRecord(records?.[slot], fromPage, slot)) {
+          }
+          continue;
+        }
+        for (let slot = 0; slot < slotLimit; slot++) {
+          if (isSameRecord(records?.[slot], fromPage, slot)) {
             continue;
           }
-          const id = position * PAGE_SIZE + slot + 1;
+          const id = pageStart + slot + 1;
           if (sign > 0 ? id <= realm.objects : id <= 0) {
             noteFallback("the step wrote a realm object");
             return false;
           }
-          if (id > bound) continue;
           const refs: number[] = [];
           getRefs(getRecord(id), refs);
           if (!areSameEdges(refs, getSlotEdges(fromPage, slot))) {
@@ -2475,10 +2523,36 @@ const canonicalStateOf = (
   const collectChanged = (into: number[]) => {
     for (let position = 0; position < initialPages.length; position++) {
       const page = initialPages[position];
-      if (pages[position] === page) continue;
-      const high = Math.min((position + 1) * PAGE_SIZE, realm.objects);
-      for (let id = position * PAGE_SIZE + 1; id <= high; id++) {
-        if (!valuesEqual(getObject(id), getInitialObject(id))) into.push(id);
+      const current = pages[position];
+      if (current === page) continue;
+      const pageStart = position * PAGE_SIZE;
+      const high = Math.min(pageStart + PAGE_SIZE, realm.objects);
+      const slotLimit = high - pageStart;
+      if (
+        isCanonicalPage(current) &&
+        isCanonicalPage(page) &&
+        current.edges === page.edges &&
+        page.writtenSlots === undefined
+      ) {
+        const writtenSlots = current.writtenSlots;
+        if (writtenSlots === undefined) continue;
+        const wordCount = (slotLimit + 31) >>> 5;
+        for (let word = 0; word < wordCount; word++) {
+          let mask = writtenSlots[word];
+          while (mask !== 0) {
+            const bit = mask & -mask;
+            const slot = (word << 5) + 31 - Math.clz32(bit);
+            mask ^= bit;
+            if (slot >= slotLimit) break;
+            if (!isSameRecord(current.records[slot], page, slot)) into.push(pageStart + slot + 1);
+          }
+        }
+        continue;
+      }
+      for (let id = pageStart + 1; id <= high; id++) {
+        const obj = getObject(id);
+        const initObj = getInitialObject(id);
+        if (obj !== initObj && !isSameFingerprintValue(obj, initObj)) into.push(id);
       }
     }
   };

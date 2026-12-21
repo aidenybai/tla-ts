@@ -177,10 +177,33 @@ const getResultCompletion = (result: Slot, comp: Slot) =>
     ? toCompletion(comp)
     : new NCompletion("normal", toNative(result), registers.constants.empty);
 
+class SymConst {
+  readonly kind: "globalDef" | "tuple" | "record";
+  readonly key: string;
+  readonly delta: number;
+  readonly items?: readonly (SymConst | Value)[];
+  readonly fields?: readonly (readonly [string, SymConst | Value])[];
+  constructor(
+    kind: "globalDef" | "tuple" | "record",
+    key: string,
+    delta: number,
+    items?: readonly (SymConst | Value)[],
+    fields?: readonly (readonly [string, SymConst | Value])[],
+  ) {
+    this.kind = kind;
+    this.key = key;
+    this.delta = delta;
+    this.items = items;
+    this.fields = fields;
+  }
+}
+
 interface Code {
   rep: Rep;
   js: string;
   constant?: Value;
+  sym?: SymConst;
+  symValue?: Value;
   isNormal?: boolean;
   isBool?: boolean;
 }
@@ -202,6 +225,9 @@ interface Unit {
   entryFrameSlot: number | undefined;
   references: unknown[];
   refIds: Map<unknown, string> | undefined;
+  refOverrides?: Map<number, MemRefSlot>;
+  symRefIds?: Map<string, number>;
+  hasUnsymbolicBase?: boolean;
   functions: string[];
   isCrossing: boolean;
   isLoop: boolean;
@@ -767,6 +793,7 @@ const addReference = (unit: Unit, value: unknown): string => {
   }
   const references = unit.references;
   const refIds = unit.refIds;
+  const refOverrides = unit.refOverrides;
   if (refIds !== undefined) {
     const known = refIds.get(value);
     if (known !== undefined) return known;
@@ -777,28 +804,75 @@ const addReference = (unit: Unit, value: unknown): string => {
   }
   const length = references.length;
   for (let index = 0; index < length; index++) {
-    if (references[index] === value) return getRefSlotJs(index);
+    if (references[index] === value && (refOverrides === undefined || !refOverrides.has(index))) {
+      return getRefSlotJs(index);
+    }
   }
   const name = getRefSlotJs(length);
   references.push(value);
   if (length >= 15) {
     const map = new Map<unknown, string>();
-    for (let index = 0; index <= length; index++) map.set(references[index], getRefSlotJs(index));
+    for (let index = 0; index <= length; index++) {
+      if (refOverrides === undefined || !refOverrides.has(index)) {
+        map.set(references[index], getRefSlotJs(index));
+      }
+    }
     unit.refIds = map;
   }
   return name;
+};
+
+const addSymbolicRef = (unit: Unit, value: unknown, expr: SymConst, asNative: boolean): string => {
+  const references = unit.references;
+  const symKey =
+    expr.kind === "globalDef" ? `${asNative ? "N" : "T"}\0${expr.key}\0${expr.delta}` : undefined;
+  if (symKey !== undefined) {
+    const existing = unit.symRefIds?.get(symKey);
+    if (existing !== undefined) return getRefSlotJs(existing);
+  }
+  const index = references.length;
+  references.push(value);
+  let overrides = unit.refOverrides;
+  if (overrides === undefined) {
+    overrides = new Map();
+    unit.refOverrides = overrides;
+  }
+  overrides.set(index, { kind: "symConst", expr, asNative });
+  if (symKey !== undefined) {
+    let symRefIds = unit.symRefIds;
+    if (symRefIds === undefined) {
+      symRefIds = new Map();
+      unit.symRefIds = symRefIds;
+    }
+    symRefIds.set(symKey, index);
+  }
+  return getRefSlotJs(index);
 };
 
 const rollbackRefs = (unit: Unit, savedLen: number) => {
   const references = unit.references;
   if (references.length === savedLen) return;
   const refIds = unit.refIds;
+  const refOverrides = unit.refOverrides;
   if (refIds !== undefined) {
     if (savedLen < 16) {
       unit.refIds = undefined;
     } else {
       for (let index = savedLen; index < references.length; index++) {
-        refIds.delete(references[index]);
+        if (refOverrides === undefined || !refOverrides.has(index)) {
+          refIds.delete(references[index]);
+        }
+      }
+    }
+  }
+  if (refOverrides !== undefined) {
+    for (let index = savedLen; index < references.length; index++) {
+      refOverrides.delete(index);
+    }
+    const symRefIds = unit.symRefIds;
+    if (symRefIds !== undefined) {
+      for (const [k, idx] of symRefIds) {
+        if (idx >= savedLen) symRefIds.delete(k);
       }
     }
   }
@@ -812,7 +886,11 @@ const addFunction = (unit: Unit, getText: (name: string) => string) => {
 };
 
 const codeJs = (unit: Unit, code: Code): string =>
-  code.js.length !== 0 ? code.js : addReference(unit, code.constant);
+  code.js.length !== 0
+    ? code.js
+    : code.sym !== undefined
+      ? addSymbolicRef(unit, code.symValue!, code.sym, false)
+      : addReference(unit, code.constant);
 
 const raw = (_unit: Unit, value: Value): Code => ({
   rep: "raw",
@@ -831,6 +909,9 @@ const toNativeConstant = (value: Value): NativeValue => {
 const convert = (unit: Unit, code: Code, rep: Rep): string => {
   if (rep === code.rep) return codeJs(unit, code);
   if (rep === "n" && code.rep === "raw") {
+    if (code.sym !== undefined) {
+      return addSymbolicRef(unit, toNativeConstant(code.symValue!), code.sym, true);
+    }
     if (code.constant !== undefined) {
       return addReference(unit, toNativeConstant(code.constant));
     }
@@ -841,7 +922,7 @@ const convert = (unit: Unit, code: Code, rep: Rep): string => {
     if (code.constant !== undefined) {
       return addReference(unit, unitsToString(code.constant));
     }
-    if (code.rep === "raw") return `H.unitsToString(H.toValue(${code.js}))`;
+    if (code.rep === "raw") return `H.unitsToString(H.toValue(${codeJs(unit, code)}))`;
   }
   if (rep === "names") {
     return code.constant === undefined
@@ -1834,6 +1915,7 @@ const compileExpression = (unit: Unit, scope: Map<string, Local>, expression: Ex
       for (let index = 0; index < count; index++) {
         const compiled = compileExpression(unit, scope, expression.elements[index]);
         if (compiled.constant === undefined) {
+          if (compiled.sym !== undefined) unit.hasUnsymbolicBase = true;
           allConstant = false;
           break;
         }
@@ -4582,7 +4664,7 @@ interface StoredCompilerState {
   readonly globalsById: Map<number, Value>;
   readonly unitsById: Map<number, Value>;
   readonly contentKeys: Map<number, string | null>;
-  readonly pureConstHashes: Map<number, readonly [number, number, number] | null>;
+  readonly pureConstHashes: Map<number, readonly [number, number, number, boolean] | null>;
   readonly localEpoch: Int32Array;
   readonly localSlot: Int32Array;
   readonly localRep: Uint8Array;
@@ -7451,6 +7533,38 @@ const compileStoredApply = (sc: StoredCompilerState, unit: Unit, node: number): 
           const sum = left.constant + right.constant;
           if ((sum | 0) === sum) return raw(unit, sum);
         }
+        if (
+          left.sym !== undefined &&
+          left.sym.kind === "globalDef" &&
+          typeof left.symValue === "number" &&
+          typeof right.constant === "number"
+        ) {
+          const sum = left.symValue + right.constant;
+          if ((sum | 0) === sum) {
+            return {
+              rep: "raw",
+              js: "",
+              sym: new SymConst("globalDef", left.sym.key, left.sym.delta + right.constant),
+              symValue: sum,
+            };
+          }
+        }
+        if (
+          right.sym !== undefined &&
+          right.sym.kind === "globalDef" &&
+          typeof right.symValue === "number" &&
+          typeof left.constant === "number"
+        ) {
+          const sum = left.constant + right.symValue;
+          if ((sum | 0) === sum) {
+            return {
+              rep: "raw",
+              js: "",
+              sym: new SymConst("globalDef", right.sym.key, right.sym.delta + left.constant),
+              symValue: sum,
+            };
+          }
+        }
         return {
           rep: "raw",
           js: `H.add(${addReference(unit, unit.natives.program)},${convert(unit, left, "raw")},${convert(unit, right, "raw")})`,
@@ -7516,6 +7630,35 @@ const compileStoredExpression = (sc: StoredCompilerState, unit: Unit, node: numb
       const rawName = texts[id];
       if (rawName === "TRUE") return raw(unit, true);
       if (rawName === "FALSE") return raw(unit, false);
+      if (id < sc.defIndexByTextId.length) {
+        const defIdx = sc.defIndexByTextId[id];
+        if (defIdx >= 0 && nodeCounts[sc.stored.definitionNodes[defIdx]] === 1) {
+          const refBodyKind = kinds[sc.stored.bodyNodes[defIdx]];
+          if (refBodyKind === CODE_KINDS.Number && rawName.includes("Base")) {
+            return {
+              rep: "raw",
+              js: "",
+              sym: new SymConst("globalDef", resolveStoredKey(sc, id), 0),
+              symValue: getStoredGlobal(sc, id),
+            };
+          }
+          if (
+            refBodyKind === CODE_KINDS.Record ||
+            refBodyKind === CODE_KINDS.Apply ||
+            refBodyKind === CODE_KINDS.Tuple
+          ) {
+            const pureInfo = computePureConstInfo(sc, defIdx);
+            if (pureInfo !== null && pureInfo[3]) {
+              return {
+                rep: "raw",
+                js: "",
+                sym: new SymConst("globalDef", resolveStoredKey(sc, id), 0),
+                symValue: getStoredGlobal(sc, id),
+              };
+            }
+          }
+        }
+      }
       return raw(unit, getStoredGlobal(sc, id));
     }
     case CODE_KINDS.Let:
@@ -7540,10 +7683,16 @@ const compileStoredExpression = (sc: StoredCompilerState, unit: Unit, node: numb
       // eslint-disable-next-line unicorn/no-new-array
       const codes = new Array<Code>(count);
       let allConstant = true;
+      let allConstOrSym = true;
+      let hasSym = false;
       for (let i = 0; i < count; i++) {
         const compiled = compileStoredExpression(sc, unit, operands[first + i]);
         codes[i] = compiled;
-        if (compiled.constant === undefined) allConstant = false;
+        if (compiled.constant === undefined) {
+          allConstant = false;
+          if (compiled.sym !== undefined) hasSym = true;
+          else allConstOrSym = false;
+        }
       }
       if (allConstant) {
         rollbackRefs(unit, savedRefs);
@@ -7552,12 +7701,35 @@ const compileStoredExpression = (sc: StoredCompilerState, unit: Unit, node: numb
         for (let i = 0; i < count; i++) constants[i] = codes[i].constant!;
         return raw(unit, createTuple(constants));
       }
+      if (allConstOrSym && hasSym) {
+        rollbackRefs(unit, savedRefs);
+        // eslint-disable-next-line unicorn/no-new-array
+        const values = new Array<Value>(count);
+        // eslint-disable-next-line unicorn/no-new-array
+        const items = new Array<SymConst | Value>(count);
+        for (let i = 0; i < count; i++) {
+          const c = codes[i];
+          if (c.sym !== undefined) {
+            values[i] = c.symValue!;
+            items[i] = c.sym;
+          } else {
+            values[i] = c.constant!;
+            items[i] = c.constant!;
+          }
+        }
+        return {
+          rep: "raw",
+          js: "",
+          sym: new SymConst("tuple", "", 0, items),
+          symValue: createTuple(values),
+        };
+      }
       // eslint-disable-next-line unicorn/no-new-array
       const elements = new Array<string>(count);
       for (let i = 0; i < count; i++) {
         const c = codes[i];
         const value = convert(unit, c, "n");
-        elements[i] = c.constant !== undefined ? value : `H.tn(${value})`;
+        elements[i] = c.constant !== undefined || c.sym !== undefined ? value : `H.tn(${value})`;
       }
       return { rep: "n", js: `[${elements.join(",")}]` };
     }
@@ -7568,18 +7740,41 @@ const compileStoredExpression = (sc: StoredCompilerState, unit: Unit, node: numb
         const savedRefs = unit.references.length;
         // eslint-disable-next-line unicorn/no-new-array
         const entries = new Array<[string, Value]>(count);
-        let allConstant = true;
+        let symFields: [string, SymConst | Value][] | undefined;
+        let allConstOrSym = true;
         for (let i = 0; i < count; i++) {
           const fieldNode = operands[first + i];
+          const fieldName = texts[names[fieldNode]];
           const compiled = compileStoredExpression(sc, unit, operands[firsts[fieldNode]]);
-          if (compiled.constant === undefined) {
-            allConstant = false;
+          if (compiled.constant !== undefined) {
+            entries[i] = [fieldName, compiled.constant];
+            if (symFields !== undefined) symFields[i] = [fieldName, compiled.constant];
+          } else if (compiled.sym !== undefined) {
+            if (symFields === undefined) {
+              // eslint-disable-next-line unicorn/no-new-array
+              symFields = new Array<[string, SymConst | Value]>(count);
+              for (let j = 0; j < i; j++) symFields[j] = entries[j];
+            }
+            entries[i] = [fieldName, compiled.symValue!];
+            symFields[i] = [fieldName, compiled.sym];
+          } else {
+            allConstOrSym = false;
             break;
           }
-          entries[i] = [texts[names[fieldNode]], compiled.constant];
         }
         rollbackRefs(unit, savedRefs);
-        if (allConstant) return raw(unit, createRecord(entries));
+        if (allConstOrSym) {
+          if (symFields !== undefined) {
+            return {
+              rep: "raw",
+              js: "",
+              sym: new SymConst("record", "", 0, undefined, symFields),
+              symValue: createRecord(entries),
+            };
+          }
+          return raw(unit, createRecord(entries));
+        }
+        unit.hasUnsymbolicBase = true;
         const builder = getFastBodyState(sc.natives, sc.stored, sc.accepted);
         const built = buildFastNode(builder, node);
         return raw(unit, evaluate(built, { ...unit.natives.program.context, scope: undefined }));
@@ -7670,6 +7865,7 @@ const compileStoredExpression = (sc: StoredCompilerState, unit: Unit, node: numb
       for (let i = 0; i < count; i++) {
         const compiled = compileStoredExpression(sc, unit, operands[first + i]);
         if (compiled.constant === undefined) {
+          if (compiled.sym !== undefined) unit.hasUnsymbolicBase = true;
           allConstant = false;
           break;
         }
@@ -8499,6 +8695,8 @@ const compileStoredFragment = (
   readonly source: string;
   readonly inlined: number;
   readonly inlinedDeps: readonly { readonly key: string; readonly tree: number }[];
+  readonly refOverrides: ReadonlyMap<number, MemRefSlot> | undefined;
+  readonly hasUnsymbolicBase: boolean;
 } => {
   if (!natives.program.context.environment.isCodeGenerationAllowed) {
     throw new TlaStepEngineFallback("a fragment where code generation isn't allowed");
@@ -8592,6 +8790,8 @@ const compileStoredFragment = (
     source,
     inlined: unit.inlined,
     inlinedDeps,
+    refOverrides: unit.refOverrides,
+    hasUnsymbolicBase: unit.hasUnsymbolicBase === true,
   };
 };
 
@@ -8600,7 +8800,8 @@ type MemRefSlot =
   | { readonly kind: "program" }
   | { readonly kind: "port"; readonly portKey: string }
   | { readonly kind: "fragment"; readonly key: string; readonly rep?: Fragment["rep"] }
-  | { readonly kind: "lazySlot"; readonly key: string; readonly reps: readonly Rep[] };
+  | { readonly kind: "lazySlot"; readonly key: string; readonly reps: readonly Rep[] }
+  | { readonly kind: "symConst"; readonly expr: SymConst; readonly asNative: boolean };
 
 const MAX_STORED_CONTENT_FRAG_CACHE = 16384;
 const storedContentFragCache = new Map<string, MemCachedFragment>();
@@ -8614,6 +8815,124 @@ const hashStrMix = (s: string, h: number): number => {
     h = Math.imul(h ^ s.charCodeAt(i), 16777619);
   }
   return h;
+};
+
+const computePureConstInfo = (
+  sc: StoredCompilerState,
+  refTree: number,
+): readonly [number, number, number, boolean] | null => {
+  const cached = sc.pureConstHashes.get(refTree);
+  if (cached !== undefined) return cached;
+  const code = sc.code;
+  const kinds = code.kinds;
+  const names = code.names;
+  const firsts = code.firsts;
+  const counts = code.counts;
+  const operands = code.operands;
+  const texts = code.texts;
+  const defIndexByTextId = sc.defIndexByTextId;
+  const defNodes = sc.stored.definitionNodes;
+  const bodyNodes = sc.stored.bodyNodes;
+  let ph1 = 0x811c9dc5;
+  let ph2 = 0x9e3779b9;
+  let ph3 = 0x85ebca6b;
+  let psp = 0;
+  let pureCount = 0;
+  let ok = true;
+  let hasBase = false;
+  pureConstStack[psp++] = bodyNodes[refTree];
+  while (psp > 0) {
+    const pn = pureConstStack[--psp];
+    if (++pureCount > 512) {
+      ok = false;
+      break;
+    }
+    const pk = kinds[pn];
+    const pc = counts[pn];
+    const pnameId = names[pn];
+    ph1 = Math.imul(ph1 ^ (pk + 193) ^ (pc << 8), 16777619);
+    ph2 = Math.imul(ph2 ^ (pk * 37 + pc), 2246822519);
+    ph3 = Math.imul(ph3 ^ (pureCount * 23 + pk), 3266489917);
+    if (pk === CODE_KINDS.Units || pk === CODE_KINDS.Number || pk === CODE_KINDS.String) {
+      const pt = texts[pnameId];
+      ph1 = hashStrMix(pt, ph1 ^ (pk + 101));
+      ph2 = Math.imul(ph2 ^ pt.length ^ (pk << 11), 2246822519);
+      ph3 = hashStrMix(pt, ph3 ^ 0x5bd1e995);
+    } else if (pk === CODE_KINDS.Tuple || pk === CODE_KINDS.Record) {
+      const pf = firsts[pn];
+      for (let pi = pc - 1; pi >= 0; pi--) pureConstStack[psp++] = operands[pf + pi];
+    } else if (pk === CODE_KINDS.Field) {
+      const pt = texts[pnameId];
+      ph1 = hashStrMix(pt, ph1 ^ 59);
+      ph2 = Math.imul(ph2 ^ pt.length, 2246822519);
+      const pf = firsts[pn];
+      for (let pi = pc - 1; pi >= 0; pi--) pureConstStack[psp++] = operands[pf + pi];
+    } else if (pk === CODE_KINDS.Identifier) {
+      if (pnameId < defIndexByTextId.length && defIndexByTextId[pnameId] >= 0) {
+        const subTree = defIndexByTextId[pnameId];
+        if (counts[defNodes[subTree]] !== 1) {
+          ok = false;
+          break;
+        }
+        const subBody = bodyNodes[subTree];
+        const subText = texts[pnameId];
+        if (kinds[subBody] === CODE_KINDS.Number && subText.includes("Base")) {
+          hasBase = true;
+          ph1 = hashStrMix(subText, ph1 ^ 0x4f1bbcdc);
+          ph2 = Math.imul(ph2 ^ (subText.length + 313), 2246822519);
+          ph3 = hashStrMix(subText, ph3 ^ 0x7b4a9c13);
+        } else {
+          pureConstStack[psp++] = subBody;
+        }
+      } else {
+        const pt = texts[pnameId];
+        if (
+          pt !== "TRUE" &&
+          pt !== "FALSE" &&
+          pt !== "Empty" &&
+          pt !== "Undefined" &&
+          pt !== "Null" &&
+          pt !== "EmptyStr"
+        ) {
+          ok = false;
+          break;
+        }
+        ph1 = hashStrMix(pt, ph1 ^ 67);
+        ph2 = Math.imul(ph2 ^ pt.length, 2246822519);
+      }
+    } else if (pk === CODE_KINDS.Apply) {
+      if (pnameId < defIndexByTextId.length && defIndexByTextId[pnameId] >= 0) {
+        ok = false;
+        break;
+      }
+      const pt = texts[pnameId];
+      if (
+        pt !== "+" &&
+        pt !== "-" &&
+        pt !== "StringUnits" &&
+        pt !== "Str" &&
+        pt !== "IntV" &&
+        pt !== "Num" &&
+        pt !== "Bool" &&
+        pt !== "MkNum"
+      ) {
+        ok = false;
+        break;
+      }
+      ph1 = hashStrMix(pt, ph1 ^ 73);
+      ph2 = Math.imul(ph2 ^ pt.length, 2246822519);
+      const pf = firsts[pn];
+      for (let pi = pc - 1; pi >= 0; pi--) pureConstStack[psp++] = operands[pf + pi];
+    } else {
+      ok = false;
+      break;
+    }
+  }
+  const result: readonly [number, number, number, boolean] | null = ok
+    ? [ph1, ph2, ph3, hasBase]
+    : null;
+  sc.pureConstHashes.set(refTree, result);
+  return result;
 };
 
 const computeStoredContentKey = (
@@ -8672,6 +8991,12 @@ const computeStoredContentKey = (
           const isPositionalConst = refText.startsWith("Units") || refText.includes("Base");
           const refBody = bodyNodes[refTree];
           const refKind = kinds[refBody];
+          if (refKind === CODE_KINDS.Number && refText.includes("Base")) {
+            h1 = hashStrMix(refText, h1 ^ 0x4f1bbcdc);
+            h2 = Math.imul(h2 ^ (refText.length + 313), 2246822519);
+            h3 = hashStrMix(refText, h3 ^ 0x7b4a9c13);
+            continue;
+          }
           if (
             refKind === CODE_KINDS.Units ||
             refKind === CODE_KINDS.Number ||
@@ -8687,119 +9012,36 @@ const computeStoredContentKey = (
             h3 = hashStrMix(resolvedText, h3 ^ 0x5bd1e995);
             continue;
           }
-          if (refKind === CODE_KINDS.Tuple) {
-            if (!isPositionalConst) {
-              h1 = hashStrMix(refText, h1 ^ 43);
-              h2 = Math.imul(h2 ^ refText.length, 2246822519);
-            }
-            const rFirst = firsts[refBody];
-            const rCount = counts[refBody];
-            h1 = Math.imul(h1 ^ (rCount + 203), 16777619);
-            for (let ri = rCount - 1; ri >= 0; ri--) {
-              contentHashStack[sp++] = operands[rFirst + ri];
-            }
-            continue;
-          }
-          if (refKind === CODE_KINDS.Record || refKind === CODE_KINDS.Apply) {
-            let cachedPure = sc.pureConstHashes.get(refTree);
-            if (cachedPure === undefined) {
-              let ph1 = 0x811c9dc5;
-              let ph2 = 0x9e3779b9;
-              let ph3 = 0x85ebca6b;
-              let psp = 0;
-              let pureCount = 0;
-              let ok = true;
-              pureConstStack[psp++] = refBody;
-              while (psp > 0) {
-                const pn = pureConstStack[--psp];
-                if (++pureCount > 512) {
-                  ok = false;
-                  break;
-                }
-                const pk = kinds[pn];
-                const pc = counts[pn];
-                const pnameId = names[pn];
-                ph1 = Math.imul(ph1 ^ (pk + 193) ^ (pc << 8), 16777619);
-                ph2 = Math.imul(ph2 ^ (pk * 37 + pc), 2246822519);
-                ph3 = Math.imul(ph3 ^ (pureCount * 23 + pk), 3266489917);
-                if (
-                  pk === CODE_KINDS.Units ||
-                  pk === CODE_KINDS.Number ||
-                  pk === CODE_KINDS.String
-                ) {
-                  const pt = texts[pnameId];
-                  ph1 = hashStrMix(pt, ph1 ^ (pk + 101));
-                  ph2 = Math.imul(ph2 ^ pt.length ^ (pk << 11), 2246822519);
-                  ph3 = hashStrMix(pt, ph3 ^ 0x5bd1e995);
-                } else if (pk === CODE_KINDS.Tuple || pk === CODE_KINDS.Record) {
-                  const pf = firsts[pn];
-                  for (let pi = pc - 1; pi >= 0; pi--) pureConstStack[psp++] = operands[pf + pi];
-                } else if (pk === CODE_KINDS.Field) {
-                  const pt = texts[pnameId];
-                  ph1 = hashStrMix(pt, ph1 ^ 59);
-                  ph2 = Math.imul(ph2 ^ pt.length, 2246822519);
-                  const pf = firsts[pn];
-                  for (let pi = pc - 1; pi >= 0; pi--) pureConstStack[psp++] = operands[pf + pi];
-                } else if (pk === CODE_KINDS.Identifier) {
-                  if (pnameId < defIndexByTextId.length && defIndexByTextId[pnameId] >= 0) {
-                    const subTree = defIndexByTextId[pnameId];
-                    if (counts[defNodes[subTree]] !== 1) {
-                      ok = false;
-                      break;
-                    }
-                    pureConstStack[psp++] = bodyNodes[subTree];
-                  } else {
-                    const pt = texts[pnameId];
-                    if (
-                      pt !== "TRUE" &&
-                      pt !== "FALSE" &&
-                      pt !== "Empty" &&
-                      pt !== "Undefined" &&
-                      pt !== "Null" &&
-                      pt !== "EmptyStr"
-                    ) {
-                      ok = false;
-                      break;
-                    }
-                    ph1 = hashStrMix(pt, ph1 ^ 67);
-                    ph2 = Math.imul(ph2 ^ pt.length, 2246822519);
-                  }
-                } else if (pk === CODE_KINDS.Apply) {
-                  if (pnameId < defIndexByTextId.length && defIndexByTextId[pnameId] >= 0) {
-                    ok = false;
-                    break;
-                  }
-                  const pt = texts[pnameId];
-                  if (
-                    pt !== "+" &&
-                    pt !== "-" &&
-                    pt !== "StringUnits" &&
-                    pt !== "Str" &&
-                    pt !== "IntV" &&
-                    pt !== "Num" &&
-                    pt !== "Bool" &&
-                    pt !== "MkNum"
-                  ) {
-                    ok = false;
-                    break;
-                  }
-                  ph1 = hashStrMix(pt, ph1 ^ 73);
-                  ph2 = Math.imul(ph2 ^ pt.length, 2246822519);
-                  const pf = firsts[pn];
-                  for (let pi = pc - 1; pi >= 0; pi--) pureConstStack[psp++] = operands[pf + pi];
-                } else {
-                  ok = false;
-                  break;
-                }
+          if (
+            refKind === CODE_KINDS.Tuple ||
+            refKind === CODE_KINDS.Record ||
+            refKind === CODE_KINDS.Apply
+          ) {
+            const cachedPure = computePureConstInfo(sc, refTree);
+            if (cachedPure !== null) {
+              if (cachedPure[3]) {
+                h1 = hashStrMix(refText, h1 ^ 0x2c1b3c6d);
+                h2 = Math.imul(h2 ^ (refText.length + 521), 2246822519);
               }
-              cachedPure = ok ? [ph1, ph2, ph3] : null;
-              sc.pureConstHashes.set(refTree, cachedPure);
+              h1 = Math.imul(h1 ^ cachedPure[0], 16777619);
+              h2 = Math.imul(h2 ^ cachedPure[1], 2246822519);
+              h3 = Math.imul(h3 ^ cachedPure[2], 3266489917);
+              continue;
             }
-            if (cachedPure === null) return undefined;
-            h1 = Math.imul(h1 ^ cachedPure[0], 16777619);
-            h2 = Math.imul(h2 ^ cachedPure[1], 2246822519);
-            h3 = Math.imul(h3 ^ cachedPure[2], 3266489917);
-            continue;
+            if (refKind === CODE_KINDS.Tuple) {
+              if (!isPositionalConst) {
+                h1 = hashStrMix(refText, h1 ^ 43);
+                h2 = Math.imul(h2 ^ refText.length, 2246822519);
+              }
+              const rFirst = firsts[refBody];
+              const rCount = counts[refBody];
+              h1 = Math.imul(h1 ^ (rCount + 203), 16777619);
+              for (let ri = rCount - 1; ri >= 0; ri--) {
+                contentHashStack[sp++] = operands[rFirst + ri];
+              }
+              continue;
+            }
+            return undefined;
           }
           return undefined;
         }
@@ -8959,10 +9201,16 @@ const isSafeMemConst = (val: unknown): boolean => {
 const encodeMemRefs = (
   refs: readonly unknown[],
   natives: NativePorts,
+  refOverrides?: ReadonlyMap<number, MemRefSlot>,
 ): MemRefSlot[] | undefined => {
   const portKeyByRun = getPortKeyByRun(natives);
   const out: MemRefSlot[] = Array.from({ length: refs.length });
   for (let i = 0; i < refs.length; i++) {
+    const override = refOverrides?.get(i);
+    if (override !== undefined) {
+      out[i] = override;
+      continue;
+    }
     const ref = refs[i];
     if (ref === natives.program) {
       out[i] = { kind: "program" };
@@ -8999,6 +9247,57 @@ const encodeMemRefs = (
   return out;
 };
 
+const evalSymConst = (expr: SymConst, natives: NativePorts): Value | undefined => {
+  if (expr.kind === "globalDef") {
+    let val: Value | undefined;
+    const sc = natives.storedCompiler;
+    if (sc !== undefined && sc.code.textIds !== undefined && expr.key.endsWith("@ProgramCode")) {
+      const shortName = expr.key.slice(0, -12);
+      const textId = sc.code.textIds.get(shortName);
+      if (textId !== undefined) {
+        val = getStoredGlobal(sc, textId);
+      }
+    }
+    if (val === undefined) {
+      const def = getTlaDefinition(natives.program, expr.key);
+      if (def?.kind !== "Operator") return undefined;
+      val = getOperatorGlobalValue(natives.program, def, () => expr.key);
+    }
+    if (expr.delta === 0) return val;
+    return typeof val === "number" ? val + expr.delta : undefined;
+  }
+  if (expr.kind === "tuple") {
+    const items = expr.items!;
+    // eslint-disable-next-line unicorn/no-new-array
+    const out = new Array<Value>(items.length);
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (item instanceof SymConst) {
+        const v = evalSymConst(item, natives);
+        if (v === undefined) return undefined;
+        out[i] = v;
+      } else {
+        out[i] = item;
+      }
+    }
+    return createTuple(out);
+  }
+  const fields = expr.fields!;
+  // eslint-disable-next-line unicorn/no-new-array
+  const entries = new Array<[string, Value]>(fields.length);
+  for (let i = 0; i < fields.length; i++) {
+    const [name, rawVal] = fields[i];
+    if (rawVal instanceof SymConst) {
+      const v = evalSymConst(rawVal, natives);
+      if (v === undefined) return undefined;
+      entries[i] = [name, v];
+    } else {
+      entries[i] = [name, rawVal];
+    }
+  }
+  return createRecord(entries);
+};
+
 const hydrateMemFragment = (
   entry: MemCachedFragment,
   natives: NativePorts,
@@ -9029,6 +9328,20 @@ const hydrateMemFragment = (
       case "lazySlot":
         refs[i] = createLazyFragmentSlot(natives, slot.key, slot.reps.slice());
         break;
+      case "symConst": {
+        const val = evalSymConst(slot.expr, natives);
+        if (val === undefined) return undefined;
+        if (slot.asNative) {
+          try {
+            refs[i] = toNativeConstant(val);
+          } catch {
+            return undefined;
+          }
+        } else {
+          refs[i] = val;
+        }
+        break;
+      }
     }
   }
   return {
@@ -9092,6 +9405,8 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
   let compiledSource: string | undefined;
   let compiledInlined = -1;
   let compiledInlinedDeps: readonly { readonly key: string; readonly tree: number }[] | undefined;
+  let compiledRefOverrides: ReadonlyMap<number, MemRefSlot> | undefined;
+  let compiledHasUnsymbolicBase = false;
   let contentCacheKey: string | undefined;
   let contentSc: StoredCompilerState | undefined;
   let activeRecorder: FragmentCacheRecorder | undefined;
@@ -9212,6 +9527,8 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
         compiledSource = result.source;
         compiledInlined = result.inlined;
         compiledInlinedDeps = result.inlinedDeps;
+        compiledRefOverrides = result.refOverrides;
+        compiledHasUnsymbolicBase = result.hasUnsymbolicBase;
       } catch (error) {
         if (!(error instanceof TlaStepEngineFallback)) throw error;
         addCount(counts.fallbacks, `native: ${key}: ${error.message}`);
@@ -9306,10 +9623,10 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
   placeholder.run = compiled.run;
   natives.fragments.set(key, placeholder);
   if (memPrefixMap !== undefined || contentCacheKey !== undefined) {
-    const encoded = encodeMemRefs(compiled.refs, natives);
+    const encoded = encodeMemRefs(compiled.refs, natives, compiledRefOverrides);
     if (encoded !== undefined) {
       let resolvedInlinedDeps: { readonly key: string; readonly contentKey: string }[] | undefined;
-      let canSaveContent = contentCacheKey !== undefined;
+      let canSaveContent = contentCacheKey !== undefined && !compiledHasUnsymbolicBase;
       if (canSaveContent && compiledInlined > 0) {
         if (
           contentSc === undefined ||
