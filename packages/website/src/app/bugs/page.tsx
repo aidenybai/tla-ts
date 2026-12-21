@@ -7,7 +7,7 @@ import { Content, ContentBlocks } from "@/components/content";
 import { Docs } from "@/components/docs";
 import { Footer } from "@/components/footer";
 import { BugIndex } from "@/components/bug-index";
-import { BugCards, BugSource, topBugs } from "@/components/found-bugs";
+import { BugSource } from "@/components/found-bugs";
 import { bugSectionsContext } from "@/lib/bug-sections";
 import type { ContentSection } from "@/lib/site-data";
 import { BUGS_ROUTE, getCurrentRoute, type PageProps } from "@/router";
@@ -54,11 +54,13 @@ const Page = (props: PageProps) => {
               <p>{bugsHead.summary}</p>
             </Docs.Summary>
             <Docs.Body>
-              <BugCards bugs={topBugs} />
               <BugIndex.Root bugs={listings}>
-                <BugIndex.Tabs />
-                <BugIndex.Search />
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                  <BugIndex.Tabs />
+                  <BugIndex.Search />
+                </div>
                 <BugIndex.Map />
+                <BugIndex.Featured />
                 <BugIndex.List />
               </BugIndex.Root>
             </Docs.Body>

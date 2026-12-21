@@ -3,7 +3,14 @@ import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "cn";
 import { BugMap } from "@/components/bug-map";
-import { BugName, FixLink, ProjectLogo, ProjectStats } from "@/components/found-bugs";
+import {
+  BugCards,
+  BugName,
+  FixLink,
+  ProjectLogo,
+  ProjectStats,
+  topBugs,
+} from "@/components/found-bugs";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import type { BugCategory, BugListing } from "@/lib/site-data";
 import { createPartsContext } from "@/lib/utils";
@@ -80,7 +87,7 @@ const BugIndexTabs = () => {
 const BugIndexSearch = () => {
   const index = bugIndexContext.useParts();
   return (
-    <label className="relative flex items-center">
+    <label className="relative flex min-w-0 flex-1 items-center">
       <IconSearch className="pointer-events-none absolute left-3 size-4 text-faint" />
       <input
         type="search"
@@ -88,7 +95,7 @@ const BugIndexSearch = () => {
         placeholder="Search bugs"
         value={index.query}
         onChange={(event) => index.setQuery(event.target.value)}
-        className="h-9 w-full rounded-lg border bg-card pr-3 pl-9 text-sm text-foreground outline-none placeholder:text-faint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-faint max-sm:text-base pointer-coarse:h-11 [&::-webkit-search-cancel-button]:appearance-none"
+        className="h-9 min-w-0 w-full rounded-lg border bg-card pr-3 pl-9 text-sm text-foreground outline-none placeholder:text-faint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-faint max-sm:text-base pointer-coarse:h-11 [&::-webkit-search-cancel-button]:appearance-none"
       />
     </label>
   );
@@ -97,8 +104,13 @@ const BugIndexSearch = () => {
 const BugIndexMap = () => {
   const index = bugIndexContext.useParts();
   return index.matches.length ? (
-    <BugMap key={`${index.tab}:${index.query}`} bugs={index.bugs} matches={index.matches} />
+    <BugMap key={`${index.tab}:${index.query}`} matches={index.matches} />
   ) : null;
+};
+
+const BugIndexFeatured = () => {
+  const index = bugIndexContext.useParts();
+  return index.tab === "all" && !index.query.trim() ? <BugCards bugs={topBugs} /> : null;
 };
 
 const ROW_HEIGHT_PX = 40;
@@ -265,5 +277,6 @@ export const BugIndex = {
   Tabs: BugIndexTabs,
   Search: BugIndexSearch,
   Map: BugIndexMap,
+  Featured: BugIndexFeatured,
   List: BugIndexList,
 };
