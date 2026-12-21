@@ -3017,6 +3017,83 @@ export const createNativePorts = (program: Program): NativePorts => {
       return STATE;
     },
   );
+  define("ElementRecord", ["raw", "raw"], "raw", (kind: Value, key: Value) => {
+    const constants = registers.constants;
+    return constants.makeElementRecord([
+      kind,
+      key,
+      constants.undefinedValue,
+      constants.undefinedValue,
+      constants.undefinedValue,
+      constants.empty,
+      constants.empty,
+      constants.emptyTuple,
+      constants.empty,
+      constants.emptyTuple,
+    ]);
+  });
+  define("PrivateMethodsOf", ["raw", "raw"], "raw", (elements: Value, acc: Value) => {
+    const list = getList(elements);
+    if (list.length === 0) return acc;
+    let out: Value[] | undefined;
+    for (let i = 0; i < list.length; i++) {
+      const element = list[i];
+      const kind = getFieldOf(element, FIELDS.kind);
+      if (kind === "staticBlock" || kind === "field") continue;
+      const key = getFieldOf(element, FIELDS.key);
+      if (getFieldOf(key, FIELDS.type) !== "private") continue;
+      if (out === undefined) out = getList(acc).slice();
+      const constants = registers.constants;
+      if (kind === "method") {
+        out.push(
+          constants.makePrivateElement([
+            key,
+            "method",
+            getFieldOf(element, FIELDS.value),
+            constants.undefinedValue,
+            constants.undefinedValue,
+          ]),
+        );
+      } else if (kind === "accessor") {
+        out.push(
+          constants.makePrivateElement([
+            key,
+            "accessor",
+            constants.undefinedValue,
+            getFieldOf(element, FIELDS.get),
+            getFieldOf(element, FIELDS.set),
+          ]),
+        );
+      } else {
+        const eGet = getFieldOf(element, FIELDS.get);
+        const eSet = getFieldOf(element, FIELDS.set);
+        const keyId = getFieldOf(key, FIELDS.id);
+        let foundIndex = -1;
+        for (let j = 0; j < out.length; j++) {
+          if (valuesEqual(getFieldOf(getFieldOf(out[j], FIELDS.key), FIELDS.id), keyId)) {
+            foundIndex = j;
+            break;
+          }
+        }
+        if (foundIndex < 0) {
+          out.push(
+            constants.makePrivateElement([key, "accessor", constants.undefinedValue, eGet, eSet]),
+          );
+        } else {
+          const existing = out[foundIndex];
+          const isGetUndefined = valuesEqual(eGet, constants.undefinedValue);
+          out[foundIndex] = constants.makePrivateElement([
+            key,
+            "accessor",
+            constants.undefinedValue,
+            isGetUndefined ? getFieldOf(existing, FIELDS.get) : eGet,
+            isGetUndefined ? eSet : getFieldOf(existing, FIELDS.set),
+          ]);
+        }
+      }
+    }
+    return out === undefined ? acc : createTuple(out);
+  });
   define(
     "AddPrivateMethods",
     ["state", "n", "raw"],

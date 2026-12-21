@@ -162,6 +162,7 @@ export interface LazyStoredCode {
   readonly prefixStoreSize?: number;
   readonly prefixTextCount?: number;
   readonly treeNameIndex?: TreeNameIndex;
+  readonly recursiveNames?: ReadonlySet<string>;
   readonly simpleCheckFlags?: number;
   accepted?: AcceptedResolver;
   resolvedKeys?: (string | undefined)[];

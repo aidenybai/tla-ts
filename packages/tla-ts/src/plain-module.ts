@@ -744,7 +744,9 @@ export const resolveAcceptedModule = (
     const importedSnapshot: ReadonlyMap<string, { readonly key: string }> =
       typeof snapshotFn === "function"
         ? (Reflect.apply(snapshotFn, imported, []) as ReadonlyMap<string, { readonly key: string }>)
-        : new Map(imported);
+        : imported instanceof Map
+          ? imported
+          : new Map(imported);
     const resolveDefinition: AcceptedResolver["resolveDefinition"] = (definition) => {
       const defLocalNames: string[] = [];
       const defLocalKinds: number[] = [];

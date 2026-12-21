@@ -173,8 +173,16 @@ const OBJ_REF_B0_HI = new Int32Array(256);
 const OBJ_REF_B0_LO = new Int32Array(256);
 const OBJ_REF_B1_HI = new Int32Array(256);
 const OBJ_REF_B1_LO = new Int32Array(256);
+const INT_NUM_B0_HI = new Int32Array(256);
+const INT_NUM_B0_LO = new Int32Array(256);
+const INT_NUM_B1_HI = new Int32Array(256);
+const INT_NUM_B1_LO = new Int32Array(256);
+const DESC_TAIL_HI = new Int32Array(8);
+const DESC_TAIL_LO = new Int32Array(8);
 let objRefZeroHi = 0;
 let objRefZeroLo = 0;
+let objRefTypeFirstZeroHi = 0;
+let objRefTypeFirstZeroLo = 0;
 let typeUndefinedHi = 0;
 let typeUndefinedLo = 0;
 let typeNullHi = 0;
@@ -183,10 +191,26 @@ let boolTrueHi = 0;
 let boolTrueLo = 0;
 let boolFalseHi = 0;
 let boolFalseLo = 0;
+let typeStringPrefixHi = 0;
+let typeStringPrefixLo = 0;
+let typeSymbolZeroHi = 0;
+let typeSymbolZeroLo = 0;
+let intNumZeroHi = 0;
+let intNumZeroLo = 0;
+let typedIntNumZeroHi = 0;
+let typedIntNumZeroLo = 0;
+let descPrefixHi = 0;
+let descPrefixLo = 0;
+let descTailLen = 0;
+let descTailModelEpoch = -1;
+let descTailPoly = -1;
 let precomputedRecordFpPoly = -1;
 let cachedObjRefFpShape = 0;
+let cachedObjRefTypeFirstFpShape = 0;
 let cachedTypeOnlyFpShape = 0;
 let cachedTypedFpShape = 0;
+let cachedIntNumFpShape = 0;
+let cachedDataDescFpShape = 0;
 const POLYNOMIAL_BYTE = 0x80;
 let high = 0;
 let low = 0;
@@ -407,8 +431,8 @@ const getZeroPowerTable = (power: number): Int32Array => {
   let table = zeroPowerTables[power];
   if (table !== undefined) return table;
   table =
-    power === 4
-      ? interleaveZeroTable(getZeroRunTable(16))
+    power === 3
+      ? interleaveZeroTable(getZeroRunTable(8))
       : squareZeroTable(getZeroPowerTable(power - 1));
   zeroPowerTables[power] = table;
   return table;
@@ -419,7 +443,7 @@ const getZeroRadix4Table = (slot: number): Int32Array => {
   if (table !== undefined) return table;
   const group = (slot / 3) | 0;
   const rem = slot - group * 3;
-  const basePower = 4 + (group << 1);
+  const basePower = 3 + (group << 1);
   if (rem === 0) {
     table = getZeroPowerTable(basePower);
   } else if (rem === 1) {
@@ -435,15 +459,16 @@ const shiftHighLowByBytes = (length: number) => {
   let h = high;
   let l = low;
   if (h === 0 && l === 0) return;
-  let remaining = length & 15;
+  let remaining = length & 7;
   if (remaining !== 0) {
-    for (; remaining >= 4; remaining -= 4) {
+    if (remaining >= 4) {
       const first = l & 0xff;
       const second = (l >>> 8) & 0xff;
       const third = (l >>> 16) & 0xff;
       const fourth = l >>> 24;
       l = h ^ SLICE_LOW_3[first] ^ SLICE_LOW_2[second] ^ SLICE_LOW_1[third] ^ SLICE_LOW_0[fourth];
       h = SLICE_HIGH_3[first] ^ SLICE_HIGH_2[second] ^ SLICE_HIGH_1[third] ^ SLICE_HIGH_0[fourth];
+      remaining -= 4;
     }
     if (remaining === 1) {
       const b0 = l & 0xff;
@@ -462,7 +487,7 @@ const shiftHighLowByBytes = (length: number) => {
       h = (h >>> 24) ^ SLICE_HIGH_2[b0] ^ SLICE_HIGH_1[b1] ^ SLICE_HIGH_0[b2];
     }
   }
-  let blocks = length >>> 4;
+  let blocks = length >>> 3;
   if (blocks !== 0) {
     for (let group = 0; blocks !== 0; blocks >>>= 2, group += 3) {
       const digit = blocks & 3;
@@ -875,7 +900,7 @@ export const extendZeros = (
   startLow: number,
   length: number,
 ): [number, number] => {
-  if (length >= 16) {
+  if (length >= 8) {
     const outerHigh = high;
     const outerLow = low;
     high = startHigh;
@@ -1079,8 +1104,6 @@ interface FpSlotPlan {
   lastLow: number;
 }
 
-const fpSlotPlanCache = new WeakMap<FunctionValue, FpSlotPlan | null>();
-
 const areSameLocatedArr = (
   a: readonly number[] | Int32Array,
   b: readonly number[] | Int32Array,
@@ -1092,6 +1115,8 @@ const areSameLocatedArr = (
   }
   return true;
 };
+
+const fpSlotPlanCache = new WeakMap<FunctionValue, FpSlotPlan | null>();
 
 const getNormalizedByteLen = (value: Value): number => {
   if (typeof value === "number") return 5;
@@ -1355,13 +1380,22 @@ const extendFunctionAlwaysCached = (functionValue: FunctionValue): number => {
   const range = functionValue.range;
   extendFunction(count);
   let byteLen = 5;
-  for (let index = 0; index < count; index++) {
-    const dk = domain[index];
-    byteLen +=
-      typeof dk !== "object" || dk.kind === "ModelValue" ? extendScalar(dk) : extendValue(dk);
-    const rv = range[index];
-    byteLen +=
-      typeof rv !== "object" || rv.kind === "ModelValue" ? extendScalar(rv) : extendValue(rv);
+  if (functionValue.shape > 0) {
+    for (let index = 0; index < count; index++) {
+      byteLen += extendStringScalar(domain[index] as string);
+      const rv = range[index];
+      byteLen +=
+        typeof rv !== "object" || rv.kind === "ModelValue" ? extendScalar(rv) : extendValue(rv);
+    }
+  } else {
+    for (let index = 0; index < count; index++) {
+      const dk = domain[index];
+      byteLen +=
+        typeof dk !== "object" || dk.kind === "ModelValue" ? extendScalar(dk) : extendValue(dk);
+      const rv = range[index];
+      byteLen +=
+        typeof rv !== "object" || rv.kind === "ModelValue" ? extendScalar(rv) : extendValue(rv);
+    }
   }
   const subHigh = high;
   const subLow = low;
@@ -1742,14 +1776,15 @@ const extendCanonicalPage = (functionValue: CanonicalPage): number => {
                 }
                 const dist = data[base + 3];
                 if (dist > 0) {
-                  let rem = dist & 15;
-                  for (; rem >= 4; rem -= 4) {
+                  let rem = dist & 7;
+                  if (rem >= 4) {
                     const b0 = dl & 0xff;
                     const b1 = (dl >>> 8) & 0xff;
                     const b2 = (dl >>> 16) & 0xff;
                     const b3 = dl >>> 24;
                     dl = dh ^ SLICE_LOW_3[b0] ^ SLICE_LOW_2[b1] ^ SLICE_LOW_1[b2] ^ SLICE_LOW_0[b3];
                     dh = SLICE_HIGH_3[b0] ^ SLICE_HIGH_2[b1] ^ SLICE_HIGH_1[b2] ^ SLICE_HIGH_0[b3];
+                    rem -= 4;
                   }
                   if (rem === 1) {
                     const b0 = dl & 0xff;
@@ -1771,7 +1806,7 @@ const extendCanonicalPage = (functionValue: CanonicalPage): number => {
                       SLICE_LOW_0[b2];
                     dh = (dh >>> 24) ^ SLICE_HIGH_2[b0] ^ SLICE_HIGH_1[b1] ^ SLICE_HIGH_0[b2];
                   }
-                  let blocks = dist >>> 4;
+                  let blocks = dist >>> 3;
                   for (let group = 0; blocks !== 0; blocks >>>= 2, group += 3) {
                     const digit = blocks & 3;
                     if (digit !== 0) {
@@ -1951,7 +1986,123 @@ const extendValue = (value: Value): number => {
       const shape = functionValue.shape;
       const isRecordShape = shape > 0;
       if (isRecordShape) {
-        if (shape === cachedObjRefFpShape) {
+        if (shape === cachedTypedFpShape) {
+          const kind = range[0];
+          const rv = range[1];
+          if (kind === "string") {
+            if (rv instanceof TextUnits) {
+              shiftHighLowByBytes(35);
+              high ^= typeStringPrefixHi;
+              low ^= typeStringPrefixLo;
+              return 35 + extendTextUnits(rv);
+            }
+          } else if (kind === "number") {
+            if (
+              typeof rv === "object" &&
+              rv.kind === "Function" &&
+              (rv.flags & VALUE_UNSORTED) === 0
+            ) {
+              const rShape = rv.shape;
+              if (
+                rShape === cachedIntNumFpShape ||
+                (cachedIntNumFpShape === 0 &&
+                  rShape > 0 &&
+                  rv.domain.length === 5 &&
+                  rv.domain[0] === "i" &&
+                  rv.domain[1] === "e" &&
+                  rv.domain[2] === "m" &&
+                  rv.domain[3] === "k" &&
+                  rv.domain[4] === "neg" &&
+                  ((cachedIntNumFpShape = rShape), true))
+              ) {
+                const nr = rv.range;
+                const iv = nr[0];
+                if (
+                  nr[3] === "int" &&
+                  nr[1] === 0 &&
+                  nr[2] === 0 &&
+                  nr[4] === false &&
+                  typeof iv === "number" &&
+                  (iv & 0xffff) === iv
+                ) {
+                  if (rv.writtenKeys !== undefined) rv.writtenKeys = undefined;
+                  shiftHighLowByBytes(97);
+                  high ^= typedIntNumZeroHi ^ INT_NUM_B0_HI[iv & 255] ^ INT_NUM_B1_HI[iv >>> 8];
+                  low ^= typedIntNumZeroLo ^ INT_NUM_B0_LO[iv & 255] ^ INT_NUM_B1_LO[iv >>> 8];
+                  return 97;
+                }
+              }
+            }
+          } else if (kind === "boolean") {
+            if (typeof rv === "boolean") {
+              shiftHighLowByBytes(38);
+              if (rv) {
+                high ^= boolTrueHi;
+                low ^= boolTrueLo;
+              } else {
+                high ^= boolFalseHi;
+                low ^= boolFalseLo;
+              }
+              return 38;
+            }
+          } else if (kind === "symbol") {
+            if (typeof rv === "number" && (rv & 0xffff) === rv) {
+              shiftHighLowByBytes(40);
+              high ^= typeSymbolZeroHi ^ SLICE_HIGH_3[rv & 255] ^ SLICE_HIGH_2[rv >>> 8];
+              low ^= typeSymbolZeroLo ^ SLICE_LOW_3[rv & 255] ^ SLICE_LOW_2[rv >>> 8];
+              return 40;
+            }
+          }
+        } else if (shape === cachedObjRefTypeFirstFpShape) {
+          const id = range[1];
+          if (range[0] === "object" && typeof id === "number" && (id & 0xffff) === id) {
+            shiftHighLowByBytes(37);
+            high ^= objRefTypeFirstZeroHi ^ SLICE_HIGH_3[id & 255] ^ SLICE_HIGH_2[id >>> 8];
+            low ^= objRefTypeFirstZeroLo ^ SLICE_LOW_3[id & 255] ^ SLICE_LOW_2[id >>> 8];
+            return 37;
+          }
+        } else if (shape === cachedDataDescFpShape) {
+          const w = range[1];
+          const g = range[2];
+          const s = range[3];
+          const e = range[4];
+          const c = range[5];
+          if (
+            typeof w === "boolean" &&
+            typeof e === "boolean" &&
+            typeof c === "boolean" &&
+            g === s &&
+            typeof g === "object" &&
+            g.kind === "ModelValue" &&
+            g.name === "Absent"
+          ) {
+            if (descTailModelEpoch !== modelEpoch || descTailPoly !== activePolynomialIndex) {
+              ensureDescTails(g);
+            }
+            const flags = (w ? 4 : 0) | (e ? 2 : 0) | (c ? 1 : 0);
+            const outerHigh = high;
+            const outerLow = low;
+            high = descPrefixHi;
+            low = descPrefixLo;
+            hasModelValue = true;
+            const rv = range[0];
+            const valLen =
+              typeof rv !== "object" || rv.kind === "ModelValue"
+                ? extendScalar(rv)
+                : extendValue(rv);
+            shiftHighLowByBytes(descTailLen);
+            const subHigh = high ^ DESC_TAIL_HI[flags];
+            const subLow = low ^ DESC_TAIL_LO[flags];
+            const byteLen = 15 + valLen + descTailLen;
+            storeCachedExtension(functionValue, byteLen, subHigh, subLow, true);
+            high = outerHigh;
+            low = outerLow;
+            shiftHighLowByBytes(byteLen);
+            high ^= subHigh;
+            low ^= subLow;
+            return byteLen;
+          }
+        } else if (shape === cachedObjRefFpShape) {
           const id = range[0];
           if (range[1] === "object" && typeof id === "number" && (id & 0xffff) === id) {
             shiftHighLowByBytes(37);
@@ -1973,10 +2124,28 @@ const extendValue = (value: Value): number => {
             low ^= typeNullLo;
             return 23;
           }
-        } else if (shape === cachedTypedFpShape) {
-          if (range[0] === "boolean" && typeof range[1] === "boolean") {
+        } else if (shape === cachedIntNumFpShape) {
+          const iv = range[0];
+          if (
+            range[3] === "int" &&
+            range[1] === 0 &&
+            range[2] === 0 &&
+            range[4] === false &&
+            typeof iv === "number" &&
+            (iv & 0xffff) === iv
+          ) {
+            shiftHighLowByBytes(62);
+            high ^= intNumZeroHi ^ INT_NUM_B0_HI[iv & 255] ^ INT_NUM_B1_HI[iv >>> 8];
+            low ^= intNumZeroLo ^ INT_NUM_B0_LO[iv & 255] ^ INT_NUM_B1_LO[iv >>> 8];
+            return 62;
+          }
+        } else if (count === 2 && domain[0] === "type" && domain[1] === "value") {
+          cachedTypedFpShape = shape;
+          const kind = range[0];
+          const rv = range[1];
+          if (kind === "boolean" && typeof rv === "boolean") {
             shiftHighLowByBytes(38);
-            if (range[1]) {
+            if (rv) {
               high ^= boolTrueHi;
               low ^= boolTrueLo;
             } else {
@@ -1985,6 +2154,31 @@ const extendValue = (value: Value): number => {
             }
             return 38;
           }
+          if (kind === "string" && rv instanceof TextUnits) {
+            shiftHighLowByBytes(35);
+            high ^= typeStringPrefixHi;
+            low ^= typeStringPrefixLo;
+            return 35 + extendTextUnits(rv);
+          }
+        } else if (count === 2 && domain[0] === "type" && domain[1] === "id") {
+          cachedObjRefTypeFirstFpShape = shape;
+          const id = range[1];
+          if (range[0] === "object" && typeof id === "number" && (id & 0xffff) === id) {
+            shiftHighLowByBytes(37);
+            high ^= objRefTypeFirstZeroHi ^ SLICE_HIGH_3[id & 255] ^ SLICE_HIGH_2[id >>> 8];
+            low ^= objRefTypeFirstZeroLo ^ SLICE_LOW_3[id & 255] ^ SLICE_LOW_2[id >>> 8];
+            return 37;
+          }
+        } else if (
+          count === 6 &&
+          domain[0] === "value" &&
+          domain[1] === "writable" &&
+          domain[2] === "get" &&
+          domain[3] === "set" &&
+          domain[4] === "enumerable" &&
+          domain[5] === "configurable"
+        ) {
+          cachedDataDescFpShape = shape;
         } else if (count === 2 && domain[0] === "id" && domain[1] === "type") {
           cachedObjRefFpShape = shape;
           const id = range[0];
@@ -2009,18 +2203,28 @@ const extendValue = (value: Value): number => {
             low ^= typeNullLo;
             return 23;
           }
-        } else if (count === 2 && domain[0] === "type" && domain[1] === "value") {
-          cachedTypedFpShape = shape;
-          if (range[0] === "boolean" && typeof range[1] === "boolean") {
-            shiftHighLowByBytes(38);
-            if (range[1]) {
-              high ^= boolTrueHi;
-              low ^= boolTrueLo;
-            } else {
-              high ^= boolFalseHi;
-              low ^= boolFalseLo;
-            }
-            return 38;
+        } else if (
+          count === 5 &&
+          domain[0] === "i" &&
+          domain[1] === "e" &&
+          domain[2] === "m" &&
+          domain[3] === "k" &&
+          domain[4] === "neg"
+        ) {
+          cachedIntNumFpShape = shape;
+          const iv = range[0];
+          if (
+            range[3] === "int" &&
+            range[1] === 0 &&
+            range[2] === 0 &&
+            range[4] === false &&
+            typeof iv === "number" &&
+            (iv & 0xffff) === iv
+          ) {
+            shiftHighLowByBytes(62);
+            high ^= intNumZeroHi ^ INT_NUM_B0_HI[iv & 255] ^ INT_NUM_B1_HI[iv >>> 8];
+            low ^= intNumZeroLo ^ INT_NUM_B0_LO[iv & 255] ^ INT_NUM_B1_LO[iv >>> 8];
+            return 62;
           }
         }
       }
@@ -2196,6 +2400,38 @@ const extendValue = (value: Value): number => {
   return byteLen;
 };
 
+const ensureDescTails = (absentVal: ModelValue) => {
+  descTailModelEpoch = modelEpoch;
+  descTailPoly = activePolynomialIndex;
+  const savedH = high;
+  const savedL = low;
+  const savedHasModel = hasModelValue;
+  for (let flags = 0; flags < 8; flags++) {
+    const w = (flags & 4) !== 0;
+    const e = (flags & 2) !== 0;
+    const c = (flags & 1) !== 0;
+    high = 0;
+    low = 0;
+    const len =
+      extendStringScalar("writable") +
+      extendScalar(w) +
+      extendStringScalar("get") +
+      extendScalar(absentVal) +
+      extendStringScalar("set") +
+      extendScalar(absentVal) +
+      extendStringScalar("enumerable") +
+      extendScalar(e) +
+      extendStringScalar("configurable") +
+      extendScalar(c);
+    DESC_TAIL_HI[flags] = high;
+    DESC_TAIL_LO[flags] = low;
+    if (flags === 0) descTailLen = len;
+  }
+  high = savedH;
+  low = savedL;
+  hasModelValue = savedHasModel;
+};
+
 const ensurePrecomputedRecordFps = () => {
   if (precomputedRecordFpPoly === activePolynomialIndex) return;
   precomputedRecordFpPoly = activePolynomialIndex;
@@ -2224,6 +2460,15 @@ const ensurePrecomputedRecordFps = () => {
   }
   high = 0;
   low = 0;
+  extendFunction(2);
+  extendStringScalar("type");
+  extendStringScalar("object");
+  extendStringScalar("id");
+  extendIntScalar(0);
+  objRefTypeFirstZeroHi = high;
+  objRefTypeFirstZeroLo = low;
+  high = 0;
+  low = 0;
   extendFunction(1);
   extendStringScalar("type");
   extendStringScalar("undefined");
@@ -2242,8 +2487,7 @@ const ensurePrecomputedRecordFps = () => {
   extendStringScalar("type");
   extendStringScalar("boolean");
   extendStringScalar("value");
-  extendByte(BOOL_VALUE);
-  extendByte(1);
+  extendScalar(true);
   boolTrueHi = high;
   boolTrueLo = low;
   high = 0;
@@ -2252,10 +2496,69 @@ const ensurePrecomputedRecordFps = () => {
   extendStringScalar("type");
   extendStringScalar("boolean");
   extendStringScalar("value");
-  extendByte(BOOL_VALUE);
-  extendByte(0);
+  extendScalar(false);
   boolFalseHi = high;
   boolFalseLo = low;
+  high = 0;
+  low = 0;
+  extendFunction(2);
+  extendStringScalar("type");
+  extendStringScalar("string");
+  extendStringScalar("value");
+  typeStringPrefixHi = high;
+  typeStringPrefixLo = low;
+  high = 0;
+  low = 0;
+  extendFunction(2);
+  extendStringScalar("type");
+  extendStringScalar("symbol");
+  extendStringScalar("value");
+  extendIntScalar(0);
+  typeSymbolZeroHi = high;
+  typeSymbolZeroLo = low;
+  high = 0;
+  low = 0;
+  extendFunction(5);
+  extendStringScalar("i");
+  extendIntScalar(0);
+  const intNumTailLen =
+    extendStringScalar("e") +
+    extendIntScalar(0) +
+    extendStringScalar("m") +
+    extendIntScalar(0) +
+    extendStringScalar("k") +
+    extendStringScalar("int") +
+    extendStringScalar("neg") +
+    extendScalar(false);
+  intNumZeroHi = high;
+  intNumZeroLo = low;
+  for (let b = 0; b < 256; b++) {
+    high = SLICE_HIGH_3[b];
+    low = SLICE_LOW_3[b];
+    shiftHighLowByBytes(intNumTailLen);
+    INT_NUM_B0_HI[b] = high;
+    INT_NUM_B0_LO[b] = low;
+    high = SLICE_HIGH_2[b];
+    low = SLICE_LOW_2[b];
+    shiftHighLowByBytes(intNumTailLen);
+    INT_NUM_B1_HI[b] = high;
+    INT_NUM_B1_LO[b] = low;
+  }
+  high = 0;
+  low = 0;
+  extendFunction(2);
+  extendStringScalar("type");
+  extendStringScalar("number");
+  extendStringScalar("value");
+  shiftHighLowByBytes(62);
+  typedIntNumZeroHi = high ^ intNumZeroHi;
+  typedIntNumZeroLo = low ^ intNumZeroLo;
+  high = 0;
+  low = 0;
+  extendFunction(6);
+  extendStringScalar("value");
+  descPrefixHi = high;
+  descPrefixLo = low;
   high = savedH;
   low = savedL;
 };

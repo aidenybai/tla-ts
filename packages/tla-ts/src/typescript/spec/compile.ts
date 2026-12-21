@@ -2458,6 +2458,10 @@ const saveDefBlocksPrefixSnapshot = (key: string, snapshot: DefBlocksPrefixSnaps
   defBlocksPrefixCache.set(key, snapshot);
 };
 
+let defBlockIndexScratch = new Int32Array(0);
+let defBlockTouchedScratch = new Int32Array(1024);
+let defBlockScratchInUse = false;
+
 const getDefinitionBlocks = (
   definitions: readonly NamedDefinition[],
   blockCount: number,
@@ -2521,22 +2525,28 @@ const getDefinitionBlocks = (
       return result;
     }
   }
-  const defIndexByTextId = new Int32Array(store.texts.length);
-  defIndexByTextId.fill(-1);
-  let fallbackIndexes: Map<string, number> | undefined;
-  let minNameLength = Infinity;
-  for (let index = 0; index < count; index++) {
-    const definition = definitions[index].definition;
-    const defName = definition.name;
-    const textId =
-      definition.code !== undefined ? store.names[definition.code] : textIds.get(defName);
-    if (textId !== undefined && textId < defIndexByTextId.length) {
-      defIndexByTextId[textId] = index;
-    } else {
-      fallbackIndexes ??= new Map();
-      fallbackIndexes.set(defName, index);
+  const textLen = store.texts.length;
+  const useScratch = !defBlockScratchInUse;
+  let defIndexByTextId: Int32Array;
+  let touchedLen = 0;
+  if (useScratch) {
+    defBlockScratchInUse = true;
+    if (defBlockIndexScratch.length < textLen) {
+      let nextCap = Math.max(4096, defBlockIndexScratch.length * 2);
+      while (nextCap < textLen) nextCap *= 2;
+      const grown = new Int32Array(nextCap);
+      grown.fill(-1);
+      defBlockIndexScratch = grown;
     }
-    if (defName.length < minNameLength) minNameLength = defName.length;
+    defIndexByTextId = defBlockIndexScratch;
+    if (defBlockTouchedScratch.length < count) {
+      let nextCap = defBlockTouchedScratch.length * 2;
+      while (nextCap < count) nextCap *= 2;
+      defBlockTouchedScratch = new Int32Array(nextCap);
+    }
+  } else {
+    defIndexByTextId = new Int32Array(textLen);
+    defIndexByTextId.fill(-1);
   }
   const readStarts = new Int32Array(count + 1);
   let reads = new Int32Array(Math.max(1024, count * 4));
@@ -2550,80 +2560,108 @@ const getDefinitionBlocks = (
     reads = grown;
     readsCap = nextCap;
   };
-  const defIndexLength = defIndexByTextId.length;
-  const hasCompleteTextIds = textIds.size === store.texts.length;
-  let unindexedCodeDefs: Map<string, number> | undefined;
-  let builtUnindexedCodeDefs = hasCompleteTextIds;
-  for (let index = 0; index < count; index++) {
-    const item = definitions[index];
-    const readIdsBuf = item.readIdsBuf;
-    if (readIdsBuf !== undefined) {
-      const rStart = item.readStart ?? 0;
-      const rEnd = item.readEnd ?? rStart;
-      if (readLength + (rEnd - rStart) > readsCap) growReads(readLength + (rEnd - rStart));
-      for (let readIndex = rStart; readIndex < rEnd; readIndex++) {
-        const textId = readIdsBuf[readIndex];
-        if (textId < defIndexLength) {
-          const read = defIndexByTextId[textId];
-          if (read >= 0) reads[readLength++] = read;
+  try {
+    let fallbackIndexes: Map<string, number> | undefined;
+    let minNameLength = Infinity;
+    for (let index = 0; index < count; index++) {
+      const definition = definitions[index].definition;
+      const defName = definition.name;
+      const textId =
+        definition.code !== undefined ? store.names[definition.code] : textIds.get(defName);
+      if (textId !== undefined && textId < textLen) {
+        if (useScratch && defIndexByTextId[textId] === -1) {
+          defBlockTouchedScratch[touchedLen++] = textId;
         }
+        defIndexByTextId[textId] = index;
+      } else {
+        fallbackIndexes ??= new Map();
+        fallbackIndexes.set(defName, index);
       }
-    } else if (item.readTextIds !== undefined) {
-      const readTextIds = item.readTextIds;
-      const rtLen = readTextIds.length;
-      if (readLength + rtLen > readsCap) growReads(readLength + rtLen);
-      for (let readIndex = 0; readIndex < rtLen; readIndex++) {
-        const textId = readTextIds[readIndex];
-        if (textId < defIndexLength) {
-          const read = defIndexByTextId[textId];
-          if (read >= 0) reads[readLength++] = read;
-        }
-      }
+      if (defName.length < minNameLength) minNameLength = defName.length;
     }
-    const defReads = item.reads;
-    if (defReads.length > 0) {
-      if (readLength + defReads.length > readsCap) growReads(readLength + defReads.length);
-      for (let readIndex = 0; readIndex < defReads.length; readIndex++) {
-        const name = defReads[readIndex];
-        if (name.length < minNameLength) continue;
-        const textId = textIds.get(name);
-        if (textId !== undefined && textId < defIndexLength) {
-          const read = defIndexByTextId[textId];
-          if (read >= 0) reads[readLength++] = read;
-        } else {
-          const fallback = fallbackIndexes?.get(name);
-          if (fallback !== undefined) {
-            reads[readLength++] = fallback;
-          } else if (!hasCompleteTextIds) {
-            if (!builtUnindexedCodeDefs) {
-              builtUnindexedCodeDefs = true;
-              const needNames = new Set<string>();
-              for (let ri = index; ri < count; ri++) {
-                const rList = definitions[ri].reads;
-                for (let j = 0; j < rList.length; j++) {
-                  const rn = rList[j];
-                  if (rn.length >= minNameLength && !textIds.has(rn) && !fallbackIndexes?.has(rn)) {
-                    needNames.add(rn);
-                  }
-                }
-              }
-              if (needNames.size > 0) {
-                for (let di = 0; di < count; di++) {
-                  const def = definitions[di].definition;
-                  if (def.code !== undefined && needNames.has(def.name)) {
-                    unindexedCodeDefs ??= new Map();
-                    unindexedCodeDefs.set(def.name, di);
-                  }
-                }
-              }
-            }
-            const unindexed = unindexedCodeDefs?.get(name);
-            if (unindexed !== undefined) reads[readLength++] = unindexed;
+    const hasCompleteTextIds = textIds.size === textLen;
+    let unindexedCodeDefs: Map<string, number> | undefined;
+    let builtUnindexedCodeDefs = hasCompleteTextIds;
+    for (let index = 0; index < count; index++) {
+      const item = definitions[index];
+      const readIdsBuf = item.readIdsBuf;
+      if (readIdsBuf !== undefined) {
+        const rStart = item.readStart ?? 0;
+        const rEnd = item.readEnd ?? rStart;
+        if (readLength + (rEnd - rStart) > readsCap) growReads(readLength + (rEnd - rStart));
+        for (let readIndex = rStart; readIndex < rEnd; readIndex++) {
+          const textId = readIdsBuf[readIndex];
+          if (textId < textLen) {
+            const read = defIndexByTextId[textId];
+            if (read >= 0) reads[readLength++] = read;
+          }
+        }
+      } else if (item.readTextIds !== undefined) {
+        const readTextIds = item.readTextIds;
+        const rtLen = readTextIds.length;
+        if (readLength + rtLen > readsCap) growReads(readLength + rtLen);
+        for (let readIndex = 0; readIndex < rtLen; readIndex++) {
+          const textId = readTextIds[readIndex];
+          if (textId < textLen) {
+            const read = defIndexByTextId[textId];
+            if (read >= 0) reads[readLength++] = read;
           }
         }
       }
+      const defReads = item.reads;
+      if (defReads.length > 0) {
+        if (readLength + defReads.length > readsCap) growReads(readLength + defReads.length);
+        for (let readIndex = 0; readIndex < defReads.length; readIndex++) {
+          const name = defReads[readIndex];
+          if (name.length < minNameLength) continue;
+          const textId = textIds.get(name);
+          if (textId !== undefined && textId < textLen) {
+            const read = defIndexByTextId[textId];
+            if (read >= 0) reads[readLength++] = read;
+          } else {
+            const fallback = fallbackIndexes?.get(name);
+            if (fallback !== undefined) {
+              reads[readLength++] = fallback;
+            } else if (!hasCompleteTextIds) {
+              if (!builtUnindexedCodeDefs) {
+                builtUnindexedCodeDefs = true;
+                const needNames = new Set<string>();
+                for (let ri = index; ri < count; ri++) {
+                  const rList = definitions[ri].reads;
+                  for (let j = 0; j < rList.length; j++) {
+                    const rn = rList[j];
+                    if (
+                      rn.length >= minNameLength &&
+                      !textIds.has(rn) &&
+                      !fallbackIndexes?.has(rn)
+                    ) {
+                      needNames.add(rn);
+                    }
+                  }
+                }
+                if (needNames.size > 0) {
+                  for (let di = 0; di < count; di++) {
+                    const def = definitions[di].definition;
+                    if (def.code !== undefined && needNames.has(def.name)) {
+                      unindexedCodeDefs ??= new Map();
+                      unindexedCodeDefs.set(def.name, di);
+                    }
+                  }
+                }
+              }
+              const unindexed = unindexedCodeDefs?.get(name);
+              if (unindexed !== undefined) reads[readLength++] = unindexed;
+            }
+          }
+        }
+      }
+      readStarts[index + 1] = readLength;
     }
-    readStarts[index + 1] = readLength;
+  } finally {
+    if (useScratch) {
+      for (let i = 0; i < touchedLen; i++) defIndexByTextId[defBlockTouchedScratch[i]] = -1;
+      defBlockScratchInUse = false;
+    }
   }
   const blocks = new Int32Array(count);
   const rankPositions = new Int32Array(count);
