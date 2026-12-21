@@ -153,7 +153,13 @@ export const CORE_OPERATORS: Builtin[] = [
   }),
   ...SET_OPERATORS.map((operator) =>
     defineOperator(operator, 2, (args) =>
-      combineSets(operator, getValue(args, 0, operator), getValue(args, 1, operator), undefined),
+      combineSets(
+        operator,
+        getValue(args, 0, operator),
+        getValue(args, 1, operator),
+        isElementOf,
+        undefined,
+      ),
     ),
   ),
   // Deviation from TLC: a LET INSTANCE can substitute SANY's built-in \X, which has no definition for TLC to evaluate, so TLC throws a NullPointerException.
