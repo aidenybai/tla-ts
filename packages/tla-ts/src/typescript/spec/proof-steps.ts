@@ -215,7 +215,7 @@ const getFieldFacts = (
         ...previous,
         ...facts,
       ],
-      [state.operator, ...getFunctionNames(statement)],
+      [state.operator, ...(isUnchanged ? [] : getFunctionNames(statement))],
     ),
   );
   context.fieldFacts.set(key, [label]);
@@ -319,7 +319,7 @@ const emitHeapRead = (call: TracedCall, head: string, result: string, context: S
     const label = `<${context.level + 1}>${links.length + 1}`;
     proof.push(
       `  ${label}. HeapGet(${currentTerm}, ${index}) = ${isWritten ? result : `HeapGet(${beforeTerm}, ${index})`}`,
-      `    ${getBy(cited, [...getFunctionNames(result), ...getFunctionNames(owner.state.body)])}`,
+      `    ${getBy(cited, isWritten ? [...getFunctionNames(result), ...getFunctionNames(owner.state.body)] : [])}`,
     );
     links.push(label);
     if (isWritten) break;
