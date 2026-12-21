@@ -10905,6 +10905,11 @@ const getCodeInputs = (
   };
 };
 
+// JavaScriptCore frees a dropped array only at its next collection, which a search that allocates little may not reach for gigabytes.
+const freeWords = (words: Int32Array) => {
+  if (words.buffer instanceof ArrayBuffer) words.buffer.transfer(0);
+};
+
 const growTable = (table: StateTable) => {
   const oldHashes = table.hashes;
   const oldIndices = table.indices;
@@ -10931,19 +10936,21 @@ const growTable = (table: StateTable) => {
       hashes[base] = low;
       hashes[base + 1] = high;
     }
-    return;
+  } else {
+    for (let position = 0; position < oldHashes.length; position += 2) {
+      const low = oldHashes[position];
+      const high = oldHashes[position + 1];
+      if (low === 0 && high === 0) continue;
+      let slot = low & mask;
+      while (hashes[slot << 1] !== 0 || hashes[(slot << 1) + 1] !== 0) slot = (slot + 1) & mask;
+      const base = slot << 1;
+      hashes[base] = low;
+      hashes[base + 1] = high;
+      indices[slot] = oldIndices[position >> 1];
+    }
+    freeWords(oldIndices);
   }
-  for (let position = 0; position < oldHashes.length; position += 2) {
-    const low = oldHashes[position];
-    const high = oldHashes[position + 1];
-    if (low === 0 && high === 0) continue;
-    let slot = low & mask;
-    while (hashes[slot << 1] !== 0 || hashes[(slot << 1) + 1] !== 0) slot = (slot + 1) & mask;
-    const base = slot << 1;
-    hashes[base] = low;
-    hashes[base + 1] = high;
-    indices[slot] = oldIndices[position >> 1];
-  }
+  freeWords(oldHashes);
 };
 
 
