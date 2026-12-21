@@ -1249,47 +1249,59 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
     [
       "a comment",
       "// comment\nlet t: ReturnType<typeof setTimeout> | null = null;\nexport const start = (): void => {\n  if (t === null) t = setTimeout(() => {}, 10);\n};\n",
+      3,
     ],
     [
       "export on the same line",
       "export const start = (): void => { if (t === undefined) t = setTimeout(() => {}, 10); };\nlet t: ReturnType<typeof setTimeout> | undefined;\n",
+      1,
     ],
     [
       "a list of exports",
       "export {\n  start,\n};\nlet t: ReturnType<typeof setTimeout> | undefined;\nconst start = (): void => {\n  if (t === undefined) t = setTimeout(() => {}, 10);\n};\n",
+      5,
     ],
-  ])("keeps the value of setTimeout and runs the timer of a delay, after %s", (_label, source) => {
-    const runStart = (directory: string) =>
-      spawnSync(
-        process.execPath,
-        ["--input-type=module", "-e", `const { start } = await import("./timer.ts");\nstart();\n`],
-        { cwd: directory, encoding: "utf8" },
-      );
+  ])(
+    "keeps the value of setTimeout and runs the timer of a delay, after %s",
+    (_label, source, line) => {
+      const runStart = (directory: string) =>
+        spawnSync(
+          process.execPath,
+          [
+            "--input-type=module",
+            "-e",
+            `const { start } = await import("./timer.ts");\nstart();\n`,
+          ],
+          { cwd: directory, encoding: "utf8" },
+        );
 
-    it("agrees with Node", () => {
-      const directory = copyFixtures("passing");
-      writeFileSync(join(directory, "timer.ts"), source);
-      const node = runStart(directory);
-      expect([node.status, node.stderr]).toEqual([0, ""]);
-      const result = runCli(directory, ["-strictThrows", "timer.ts"]);
-      expect(getExit(result)).toEqual([0, ""]);
-      expect(result.stdout).toContain("Model checking completed. No error has been found.");
-    });
+      it("agrees with Node", () => {
+        const directory = copyFixtures("passing");
+        writeFileSync(join(directory, "timer.ts"), source);
+        const node = runStart(directory);
+        expect([node.status, node.stderr]).toEqual([0, ""]);
+        const result = runCli(directory, ["-strictThrows", "timer.ts"]);
+        expect(getExit(result)).toEqual([0, ""]);
+        expect(result.stdout).toContain("Model checking completed. No error has been found.");
+      });
 
-    it("fails where the timer's callback throws, as Node does", () => {
-      const directory = copyFixtures("passing");
-      writeFileSync(
-        join(directory, "timer.ts"),
-        source.replace("() => {}", '() => {\n    throw new Error("tick");\n  }'),
-      );
-      const node = runStart(directory);
-      expect(node.status).toBe(1);
-      expect(node.stderr).toContain("Error: tick");
-      const result = runCli(directory, ["-strictThrows", "timer.ts"]);
-      expect(result.status).toBe(14);
-      expect(result.stdout).toContain('the second argument was:\n"tick"\n');
-    });
-  });
+      it("fails where the timer's callback throws, as Node does", () => {
+        const directory = copyFixtures("passing");
+        writeFileSync(
+          join(directory, "timer.ts"),
+          source.replace("() => {}", '() => {\n    throw new Error("tick");\n  }'),
+        );
+        const node = runStart(directory);
+        expect(node.status).toBe(1);
+        expect(node.stderr).toContain("Error: tick");
+        const result = runCli(directory, ["-strictThrows", "timer.ts"]);
+        expect(result.status).toBe(14);
+        expect(result.stdout).toContain(
+          `the second argument was:\n"start throws: tick (arguments <<>>, at timer.ts:${line})"\n`,
+        );
+      });
+    },
+  );
 
   describe("reports each export that throws, with its own message, where -strictThrows fails on any throw", () => {
     const getModel = (secondThrows: string) =>
@@ -2798,7 +2810,9 @@ export class Timer {
       expect(runInNode(directory)).toBe(`Error: read 2\n${fault}\n`);
       const result = runCli(directory, ["counter.ts"]);
       expect(result.status).not.toBe(0);
-      expect(result.stdout).toContain(`the second argument was:\n"${fault}"`);
+      expect(result.stdout).toContain(
+        `the second argument was:\n"bump throws: ${fault} (arguments <<0>>, at counter.ts:3)"`,
+      );
     });
   });
 
@@ -3063,6 +3077,29 @@ export class Timer {
     );
     expect(result.stdout).toContain(`the second argument was:\n"${fault}"\n`);
     expect(result.stdout).toContain("State 2: <add(2) line ");
+  });
+
+  describe("names the action that throws, its arguments and its line", () => {
+    const source =
+      'let users: { name: string }[] = [{ name: "a" }];\nexport const remove = () => {\n  if (users.length > 0) users.pop();\n};\nexport const rename = (to: "b" | "c") => {\n  users[0].name = to;\n};\nexport const relabel = (to: "b" | "c") => {\n  if (users.length > 0) users[0].name = to;\n};\n';
+    const fault = "TypeError: Cannot set properties of undefined (setting 'name')";
+    it.each([
+      ["", fault, 14],
+      ["-strictThrows", "Cannot set properties of undefined (setting 'name')", 14],
+    ])("as the stateless check does %s", (flag, shown, status) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "fault.ts"), source);
+      writeFileSync(
+        join(directory, "run.ts"),
+        'import { remove, rename } from "./fault.ts";\nremove();\ntry {\n  rename("b");\n} catch (error) {\n  console.log(String(error));\n}\n',
+      );
+      expect(runNode(directory, "run.ts").stdout).toBe(`${fault}\n`);
+      const result = runCli(directory, [...(flag === "" ? [] : [flag]), "fault.ts"]);
+      expect(result.status).toBe(status);
+      expect(result.stdout).toContain(
+        `the second argument was:\n"rename throws: ${shown} (arguments <<\\"c\\">>, at fault.ts:5)"\n`,
+      );
+    });
   });
 
   describe("stops rather than skips an export whose parameter takes other values than the constructor's", () => {
@@ -3661,7 +3698,9 @@ export class Timer {
       expect(runInNode(directory)).toBe(`1\n1\n${fault}\n${fault}\n`);
       const result = runCli(directory, ["cache.ts"]);
       expect(result.status).not.toBe(0);
-      expect(result.stdout).toContain(`"${fault}"`);
+      expect(result.stdout).toContain(
+        `"measure throws: ${fault} (arguments <<\\"a\\">>, at cache.ts:2)"`,
+      );
     });
   });
 

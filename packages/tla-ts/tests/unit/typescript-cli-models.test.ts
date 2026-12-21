@@ -877,7 +877,9 @@ export const measure = (box: Box) => {
     );
     const result = runCli(directory, ["-strictThrows", "action.ts"]);
     expect([result.status, result.stderr]).toEqual([14, ""]);
-    expect(result.stdout).toContain('the second argument was:\n"one"');
+    expect(result.stdout).toContain(
+      'the second argument was:\n"step throws: one (arguments <<>>, at action.ts:3)"',
+    );
   });
 
   it.skip("reads names that a module re-exports", () => {
