@@ -12,13 +12,18 @@ beforeAll(() => {
   runtime = prepareRuntime(join(import.meta.dirname, "../../ecmascript"));
 }, 60_000);
 
+interface RunOptions {
+  isLowerable?: boolean;
+}
+
 const runModel = async (
   source: string,
   files: ReadonlyMap<string, string> = new Map(),
   fileName = "model.tla.ts",
+  options: RunOptions = {},
 ) => {
   const system = createMemorySystem(files, { fileName, source });
-  const compiled = compileModelToJsTla(source, fileName, runtime, { system });
+  const compiled = compileModelToJsTla(source, fileName, runtime, { ...options, system });
   if (compiled.isScript) throw new Error("Expected a stateful model, got a script");
   const result = await check({
     ...compiled,
@@ -106,6 +111,120 @@ export const small = () => count < 2;
 `;
     const { result } = await runModel(model);
     expect(result.status).toBe("invariant-violation");
+  });
+
+  const DECLARATIONS = `
+class Cat { age = 1; }
+class Box { value: unknown; constructor(value: unknown) { this.value = value; } }
+class Bound { read = () => this; }
+const speak = () => 1;
+const makeSpeak = () => () => 1;
+`;
+
+  const runPair = (first: string, second: string) =>
+    runModel(
+      `${DECLARATIONS}
+let value: unknown = 1;
+export const setFirst = () => { if (value === 1) value = ${first}; };
+export const setSecond = () => { if (value === 1) value = ${second}; };
+export const reset = () => { value = 1; };
+/** @view */
+export const view = () => value;
+export const isKnown = (): boolean => value !== 2;
+`,
+      new Map(),
+      "model.tla.ts",
+      { isLowerable: false },
+    );
+
+  it.each([
+    ["1.5 and its text", "1.5", '"1.5"'],
+    ["NaN and its text", "NaN", '"NaN"'],
+    ["-0 and 0", "-0", "0"],
+    ["a BigInt and its number", "2n", "3"],
+    ["two BigInts", "2n", "3n"],
+    ["an empty array and an empty object", "[]", "{}"],
+    ["an empty Map and an empty object", "new Map()", "{}"],
+    ["an array and an object with its keys", '["a", "b"]', '{ 1: "a", 2: "b" }'],
+    ["a Map and an object with its keys", 'new Map([["a", 1]])', "{ a: 1 }"],
+    ["a Set and an array", "new Set([1])", "[1]"],
+    ["a hole and undefined", "[, 1]", "[undefined, 1]"],
+    [
+      "Sets that hold equal objects a different number of times",
+      "new Set([{ a: 1 }, { a: 1 }, { a: 2 }])",
+      "new Set([{ a: 1 }, { a: 2 }, { a: 2 }])",
+    ],
+    ["Sets of mixed values", 'new Set([1, "a", null])', 'new Set([1, "a", undefined])'],
+    ["nested values", "{ a: [NaN] }", '{ a: ["NaN"] }'],
+    ["two Dates", "new Date(1)", "new Date(2)"],
+    ["an invalid Date and a valid one", "new Date(NaN)", "new Date(0)"],
+    ["instances whose fields hold a number and its text", "new Box(1.5)", 'new Box("1.5")'],
+    ["a function and an object that names it", "speak", '{ function: "speak" }'],
+  ])("keeps %s apart", async (_pair, first, second) => {
+    const { result } = await runPair(first, second);
+    expect(result.status).toBe("success");
+    expect(result.distinctStates).toBe(3);
+  });
+
+  it.each([
+    ["Sets in another order", 'new Set([1, "a"])', 'new Set(["a", 1])'],
+    ["Maps in another order", "new Map([[1, 2], [3, 4]])", "new Map([[3, 4], [1, 2]])"],
+    ["objects in another order", "{ a: 1, b: 2 }", "{ b: 2, a: 1 }"],
+    ["two Dates of one time", "new Date(1)", "new Date(1)"],
+    ["two instances of one class", "new Cat()", "new Cat()"],
+  ])("takes %s as one value", async (_pair, first, second) => {
+    const { result } = await runPair(first, second);
+    expect(result.status).toBe("success");
+    expect(result.distinctStates).toBe(2);
+  });
+
+  it.each([
+    ["a function made inside a function", "makeSpeak()"],
+    ["a bound function", "speak.bind(null)"],
+    ["an instance with an arrow function in a field", "new Bound()"],
+    ["an error", 'new Error("a")'],
+    ["a regular expression", "/a/"],
+    ["a Date of the clock's time", "new Date()"],
+  ])("accepts %s", async (_kind, value) => {
+    const { result } = await runPair(value, "2.5");
+    expect(result.status).toBe("success");
+    expect(result.distinctStates).toBe(3);
+  });
+
+  it.each([
+    ["setNumber runs first", "zText"],
+    ["setText runs first", "aText"],
+  ])("finds a violation behind a number and its text where %s", async (_order, setText) => {
+    const { result } = await runModel(`
+let price: number | string = 0;
+export const setNumber = () => { if (price === 0) price = 1.5; };
+export const ${setText} = () => { if (price === 0) price = "1.5"; };
+export const reset = () => { price = 0; };
+/** @view */
+export const view = () => price;
+export const isNumber = (): boolean => typeof price === "number";
+`);
+    expect(result.status).toBe("invariant-violation");
+  });
+
+  it("counts an object keyed by a @symmetric type up to permutations", async () => {
+    const { result } = await runModel(
+      `
+/** @symmetric */
+type User = "u1" | "u2" | "u3";
+const scores: Record<string, number | string> = { total: 0 };
+export const score = (user: User) => { if (!(user in scores)) scores[user] = 1.5; };
+export const done = () => { if (Object.keys(scores).length === 4) process.exit(0); };
+/** @view */
+export const view = () => ({ ...scores });
+export const isBounded = (): boolean => Object.keys(scores).length <= 4;
+`,
+      new Map(),
+      "model.tla.ts",
+      { isLowerable: false },
+    );
+    expect(result.status).toBe("success");
+    expect(result.distinctStates).toBe(4);
   });
 
   it("rejects multiple @view functions", () => {
