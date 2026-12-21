@@ -19,8 +19,10 @@ jobs:
     permissions:
       contents: read
       actions: read
+      pull-requests: read
     outputs:
       test-jobs: ${{ steps.plan.outputs.test-jobs }}
+      test-run: ${{ steps.reuse.outputs.run }}
       conformance-shards: ${{ steps.plan.outputs.conformance-shards }}
       conformance-filters: ${{ steps.plan.outputs.conformance-filters }}
     steps:
@@ -44,9 +46,17 @@ jobs:
             echo "commit=$(gh run list -R "$GITHUB_REPOSITORY" --workflow ci.yml --branch "$GITHUB_REF_NAME" --event push --status success --limit 1 --json headSha --jq '.[0].headSha // empty')" >> "$GITHUB_OUTPUT"
           fi
       - id: plan
+        name: Plan checks for ${{ github.sha }}
         env:
           BASE: ${{ steps.base.outputs.commit }}
         run: node scripts/plan-ci.ts "$BASE"
+      - id: reuse
+        if: github.event_name == 'push' && github.run_attempt == '1' && github.event.before == steps.base.outputs.commit && steps.plan.outputs.test-jobs != '[]'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ steps.base.outputs.commit }}
+          TEST_JOBS: ${{ steps.plan.outputs.test-jobs }}
+        run: node scripts/reuse-tests.ts
 
   checks:
     name: build, typecheck and lint
@@ -80,7 +90,7 @@ jobs:
   tests:
     name: ${{ matrix.task }}
     needs: plan
-    if: needs.plan.outputs.test-jobs != '[]'
+    if: needs.plan.outputs.test-jobs != '[]' && needs.plan.outputs.test-run == ''
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
