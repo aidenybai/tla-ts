@@ -30,6 +30,7 @@ const NPM_STUDY_PATHS = new Set([
   "packages/conformance/fuzz-studies.ts",
   "packages/conformance/npm-extra-repositories.json",
 ]);
+const WEBSITE_TEST = "tests/unit/website-properties.test.ts";
 const TLA_TS_HOST_PATHS = new Set([
   "packages/conformance/baselines/tla-ts.json",
   "packages/conformance/scripts/tla-ts-backend.ts",
@@ -70,8 +71,24 @@ const TEST_GROUPS: TestGroup[] = [
       "tests/unit/typescript-react-hooks.test.ts",
     ],
   },
-  { task: "test corpus 1/2", environment: "JS_TLA_WORKERS=4 CORPUS_SHARD=0/2 ", files: [CORPUS] },
-  { task: "test corpus 2/2", environment: "JS_TLA_WORKERS=4 CORPUS_SHARD=1/2 ", files: [CORPUS] },
+  {
+    task: "test corpus 1/2",
+    environment: "JS_TLA_WORKERS=4 CORPUS_SHARD=0/2 ",
+    files: [
+      CORPUS,
+      "tests/unit/js-tla-native.test.ts",
+      "tests/unit/typescript-js-tla-modules.test.ts",
+    ],
+  },
+  {
+    task: "test corpus 2/2",
+    environment: "JS_TLA_WORKERS=4 CORPUS_SHARD=1/2 ",
+    files: [
+      CORPUS,
+      "tests/unit/js-tla-native-bindings.test.ts",
+      "tests/unit/js-tla-native-errors.test.ts",
+    ],
+  },
 ];
 const GROUPED_TESTS = TEST_GROUPS.flatMap((group) => group.files);
 
@@ -109,6 +126,12 @@ const getChangedPaths = (base: string | undefined) => {
   return diff.status === 0 ? getLines(diff.stdout) : undefined;
 };
 
+const getStudyTests = (path: string) => {
+  if (path.startsWith("packages/conformance/measurements/"))
+    return [WEBSITE_TEST, "tests/unit/npm-measurements.test.ts"];
+  return NPM_STUDY_PATHS.has(path) ? [WEBSITE_TEST] : undefined;
+};
+
 const getEffects = (path: string): Effects => {
   if (
     path.startsWith(SUITE_DIRECTORY) ||
@@ -122,7 +145,7 @@ const getEffects = (path: string): Effects => {
   if (
     TEST_PREFIXES.some((prefix) => path.startsWith(prefix)) ||
     NPM_CORPUS_PATHS.has(path) ||
-    NPM_STUDY_PATHS.has(path) ||
+    getStudyTests(path) !== undefined ||
     RECORDING_SCRIPT.test(path)
   )
     return { isTesting: true, isConforming: false, isRecording: false };
@@ -173,11 +196,7 @@ const isConforming = isFull || effects.some((effect) => effect.isConforming);
 const isRecording = isFull || effects.some((effect) => effect.isRecording);
 const testFiles = changedPaths
   ?.filter((_path, index) => effects[index].isTesting)
-  .map((path) =>
-    NPM_STUDY_PATHS.has(path)
-      ? "tests/unit/website-properties.test.ts"
-      : path.match(UNIT_TEST)?.[1],
-  );
+  .flatMap((path) => getStudyTests(path) ?? path.match(UNIT_TEST)?.[1]);
 const affectedTests = testFiles?.every((file) => file !== undefined)
   ? [...new Set(testFiles)]
   : undefined;
@@ -215,7 +234,7 @@ const getTestJobs = (files: string[] | undefined): TestJob[] => {
 const testJobs = isTesting ? getTestJobs(affectedTests) : [];
 
 const plans = {
-  conformance: getSuitePlan(isConforming, suiteDirectories, 7, 4000),
+  conformance: getSuitePlan(isConforming, suiteDirectories, 5, 4000),
   tlc: getSuitePlan(
     isRecording,
     suiteDirectories.filter((directory) => directory.startsWith("tlc/")),

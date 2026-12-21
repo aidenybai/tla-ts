@@ -62,6 +62,7 @@ import {
   crossResult,
   crossState,
   getIteratedResult,
+  HELPERS,
   loopContinues,
   NIterated,
   getFragment,
@@ -74,6 +75,7 @@ import {
   runCode,
   runFragment,
   toNative,
+  toResult,
   runInstantiate,
   runLoop,
   setCrossingKeyObserver,
@@ -725,7 +727,7 @@ interface RunModuleSubgraphSnapshot {
   readonly postEvalEnvSize: number;
 }
 
-const MAX_PREFIX_MODULE_NODE_CACHE = 6;
+const MAX_PREFIX_MODULE_NODE_CACHE = 16;
 const prefixModuleNodeCache = new Map<string, Map<number, Value>>();
 
 const getPrefixModuleNodeMap = (prefixKey: string): Map<number, Value> => {
@@ -744,7 +746,7 @@ const getPrefixModuleNodeMap = (prefixKey: string): Map<number, Value> => {
   return map;
 };
 
-const MAX_RUN_MODULE_SUBGRAPH_CACHE = 12;
+const MAX_RUN_MODULE_SUBGRAPH_CACHE = 16;
 const runModuleSubgraphCache = new Map<string, RunModuleSubgraphSnapshot>();
 
 const VERIFIED_HOST_OPS = [
@@ -1566,8 +1568,12 @@ export const createNativePorts = (program: Program): NativePorts => {
       createDataPropertyOrThrow(target, key, value),
   );
   const getOwnNamedData = (id: number, key: NativeValue, exotic: Set<string>) => {
-    if (typeof key !== "string" || exotic.has(heap().getClass(id))) return undefined;
-    const descriptor = heap().getOwn(id, key);
+    if (typeof key !== "string") return undefined;
+    const h = heap();
+    if (h.objectValidEpoch[id] !== h.objectEpoch) h.checkObjectSlow(id);
+    if (h.objectIsExotic[id] !== 0) return undefined;
+    if (exotic === SET_CLASSES && h.objectClass[id] === "array") return undefined;
+    const descriptor = h.getOwnUnchecked(id, key);
     return descriptor !== undefined && isData(descriptor) ? descriptor : undefined;
   };
   const SET_CLASSES = new Set([...GET_EXOTIC, "array"]);
@@ -1576,11 +1582,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     ["state", "n", "n", "raw"],
     "result",
     (_state: unknown, value: NativeValue, key: NativeValue, position: Value) => {
-      if (value instanceof NObj) {
-        const descriptor = getOwnNamedData(value.id, key, GET_EXOTIC);
-        if (descriptor !== undefined) return descriptor.value;
-        if (isKey(key)) return getV(value, key, value);
-      }
+      if (value instanceof NObj && isKey(key)) return getV(value, key, value);
       if (isWrapped(value) && isKey(key)) return getPrimitive(value, key, value);
       return crossing("PropertyValue", ["state", "n", "n", "raw"], [STATE, value, key, position]);
     },
@@ -2039,8 +2041,6 @@ export const createNativePorts = (program: Program): NativePorts => {
         const found = frame[base.slot - 1];
         if (!isUninitialized(found)) return found;
       } else if (base instanceof NObj) {
-        const descriptor = getOwnNamedData(base.id, reference.name, GET_EXOTIC);
-        if (descriptor !== undefined) return descriptor.value;
         const key = toKey(reference.name);
         if (key !== undefined) return getV(base, key, getThisValue(reference));
         if (reference.this === EMPTY && isRandomStringKey(reference.name)) {
@@ -3023,6 +3023,16 @@ export const createNativePorts = (program: Program): NativePorts => {
   define("UnhandledRejection", ["state"], "result", () =>
     heap().hasUnhandledRejection() ? crossing("UnhandledRejection", ["state"], [STATE]) : undefined,
   );
+  define("UncaughtThen", ["result"], "result", (result: Result) => {
+    if (result !== ABRUPT) return result;
+    const completion = heap().completion;
+    return completion.type !== "throw" ||
+      !isEmptyModel(heap().getField(FIELDS.exitCode)) ||
+      (!isEmptyModel(completion.target) &&
+        getFieldOf(completion.target, FIELDS.kind) === "rejection")
+      ? ABRUPT
+      : abrupt(new NCompletion("throw", completion.value, createRecord([["kind", "uncaught"]])));
+  });
   define(
     "Call",
     ["state", "n", "n", "n"],
@@ -3551,16 +3561,62 @@ export const createNativePorts = (program: Program): NativePorts => {
       ? getIteratedResult(iterated)
       : cross(program, "IteratorEndThen@ESRuntime", ["iterated"], "result", [iterated]);
   });
-  let cachedFuncSlotsShape = -1;
-  let funcSlotRealm = -1;
-  let funcSlotClassCtor = -1;
-  let funcSlotBody = -1;
-  let funcSlotEnv = -1;
-  let funcSlotPriv = -1;
-  let funcSlotThisMode = -1;
-  let cachedBodyShape = -1;
-  let bodySlotBare = -1;
-  let bodySlotId = -1;
+  // Flat shape-indexed caches (8 ints per func slot shape, 4 ints per body shape) so
+  // plain functions, arrows, methods, constructors, and async functions all hit in O(1).
+  let funcSlotsTable = new Int32Array(256 * 8);
+  let bodySlotsTable = new Int32Array(256 * 4);
+  const ensureFuncSlotsShape = (sShape: number): number => {
+    const base = sShape << 3;
+    if (base + 8 > funcSlotsTable.length) {
+      let nextLen = funcSlotsTable.length;
+      while (nextLen < base + 8) nextLen *= 2;
+      const grown = new Int32Array(nextLen);
+      grown.set(funcSlotsTable);
+      funcSlotsTable = grown;
+    }
+    if (funcSlotsTable[base] === 0) {
+      const rIdx = FIELDS.realm.slots[sShape];
+      const cIdx = FIELDS.classCtor.slots[sShape];
+      const bIdx = FIELDS.body.slots[sShape];
+      const eIdx = FIELDS.env.slots[sShape];
+      const pIdx = FIELDS.priv.slots[sShape];
+      const mIdx = FIELDS.thisMode.slots[sShape];
+      if (rIdx >= 0 && cIdx >= 0 && bIdx >= 0 && eIdx >= 0 && pIdx >= 0 && mIdx >= 0) {
+        funcSlotsTable[base] = 1;
+        funcSlotsTable[base + 1] = rIdx;
+        funcSlotsTable[base + 2] = cIdx;
+        funcSlotsTable[base + 3] = bIdx;
+        funcSlotsTable[base + 4] = eIdx;
+        funcSlotsTable[base + 5] = pIdx;
+        funcSlotsTable[base + 6] = mIdx;
+      } else {
+        funcSlotsTable[base] = -1;
+      }
+    }
+    return base;
+  };
+  const ensureBodySlotsShape = (bShape: number): number => {
+    const base = bShape << 2;
+    if (base + 4 > bodySlotsTable.length) {
+      let nextLen = bodySlotsTable.length;
+      while (nextLen < base + 4) nextLen *= 2;
+      const grown = new Int32Array(nextLen);
+      grown.set(bodySlotsTable);
+      bodySlotsTable = grown;
+    }
+    if (bodySlotsTable[base] === 0) {
+      const iIdx = FIELDS.id.slots[bShape];
+      const bareIdx = FIELDS.bare.slots[bShape];
+      if (iIdx >= 0) {
+        bodySlotsTable[base] = 1;
+        bodySlotsTable[base + 1] = iIdx;
+        bodySlotsTable[base + 2] = bareIdx;
+      } else {
+        bodySlotsTable[base] = -1;
+      }
+    }
+    return base;
+  };
   const callObjectAt = (
     func: NObj,
     thisValue: NativeValue,
@@ -3575,22 +3631,136 @@ export const createNativePorts = (program: Program): NativePorts => {
       const frame = new NFrame(func, args, thisValue, site, callers);
       h.setCallers(frame);
       const prevRealmId = h.realmId;
-      const slots = h.getSlots(funcId);
+      const slots = h.slots[funcId] as Value;
       let funcRealmId: Value;
+      let body: Value;
+      let closure: number;
+      let priv: Value;
+      let mode: Value;
+      let isClassCtor = false;
       if (typeof slots === "object" && slots.kind === "Function" && slots.shape > 0) {
         const sShape = slots.shape;
-        if (sShape === cachedFuncSlotsShape) {
-          funcRealmId = slots.range[funcSlotRealm];
+        let base = sShape << 3;
+        if (base >= funcSlotsTable.length || funcSlotsTable[base] === 0) {
+          base = ensureFuncSlotsShape(sShape);
+        }
+        if (funcSlotsTable[base] === 1) {
+          const range = slots.range;
+          funcRealmId = range[funcSlotsTable[base + 1]];
+          isClassCtor = range[funcSlotsTable[base + 2]] === true;
+          body = range[funcSlotsTable[base + 3]];
+          closure = getNumber(range[funcSlotsTable[base + 4]]);
+          priv = range[funcSlotsTable[base + 5]];
+          mode = range[funcSlotsTable[base + 6]];
         } else {
           const rIdx = FIELDS.realm.slots[sShape];
           funcRealmId = rIdx >= 0 ? slots.range[rIdx] : getFieldOf(slots, FIELDS.realm);
+          isClassCtor = getFieldFast(slots, FIELDS.classCtor) === true;
+          body = getFieldFast(slots, FIELDS.body);
+          closure = getNumber(getFieldFast(slots, FIELDS.env));
+          priv = getFieldFast(slots, FIELDS.priv);
+          mode = getFieldFast(slots, FIELDS.thisMode);
         }
       } else {
         funcRealmId = getFieldOf(slots, FIELDS.realm);
+        isClassCtor = getFieldFast(slots, FIELDS.classCtor) === true;
+        body = getFieldFast(slots, FIELDS.body);
+        closure = getNumber(getFieldFast(slots, FIELDS.env));
+        priv = getFieldFast(slots, FIELDS.priv);
+        mode = getFieldFast(slots, FIELDS.thisMode);
       }
       if (funcRealmId !== prevRealmId) enterRealm(funcRealmId);
-      const result = ordinaryCall(func, slots, thisValue, args);
-      const afterHeap = heap();
+      const envSize = h.environmentSize;
+      let result: Result;
+      if (isClassCtor) {
+        result = crossing(
+          "OrdinaryCallRun",
+          ["state", "n", "n", "n"],
+          [STATE, func, thisValue, args],
+        );
+      } else {
+        let isBare: boolean;
+        let bodyId: number;
+        if (typeof body === "object" && body.kind === "Function" && body.shape > 0) {
+          const bShape = body.shape;
+          let bBase = bShape << 2;
+          if (bBase >= bodySlotsTable.length || bodySlotsTable[bBase] === 0) {
+            bBase = ensureBodySlotsShape(bShape);
+          }
+          if (bodySlotsTable[bBase] === 1) {
+            const bareSlot = bodySlotsTable[bBase + 2];
+            isBare = bareSlot >= 0 && body.range[bareSlot] === true;
+            bodyId = getNumber(body.range[bodySlotsTable[bBase + 1]]);
+          } else {
+            const bareSlot = FIELDS.bare.slots[bShape];
+            isBare =
+              bareSlot >= 0 ? body.range[bareSlot] === true : getField(body, FIELDS.bare) === true;
+            const idSlot = FIELDS.id.slots[bShape];
+            bodyId = getNumber(idSlot >= 0 ? body.range[idSlot] : getFieldOf(body, FIELDS.id));
+          }
+        } else {
+          isBare = getField(body, FIELDS.bare) === true;
+          bodyId = getNumber(getFieldOf(body, FIELDS.id));
+        }
+        let context: NCtx;
+        if (isBare) {
+          context = new NCtx(closure, closure, priv, func, null);
+        } else {
+          if (mode !== "strict" && mode !== "lexical") {
+            throw new TlaStepEngineFallback("a sloppy function's this");
+          }
+          const constants = registers.constants;
+          const isStrictThis = mode === "strict";
+          const thisTla = !isStrictThis
+            ? constants.undefinedValue
+            : thisValue === undefined
+              ? constants.undefinedValue
+              : thisValue instanceof NObj
+                ? (thisValue.tla ?? h.makeRefTla(thisValue))
+                : toTla(thisValue);
+          const funcTla = func.tla ?? h.makeRefTla(func);
+          const environment = h.allocFunctionEnvironment(closure, constants.functionEnvironment, [
+            "function",
+            closure,
+            thisTla,
+            isStrictThis ? "initialized" : "lexical",
+            funcTla,
+            constants.undefinedValue,
+          ]);
+          context = new NCtx(environment, environment, priv, func, null);
+        }
+        const callArgs = Array.isArray(args) ? args : toList(args);
+        const cachedFrag = natives.calls[bodyId];
+        const runRes: Result =
+          cachedFrag !== undefined && cachedFrag !== null
+            ? cachedFrag.rep === "result"
+              ? (cachedFrag.run(
+                  HELPERS,
+                  cachedFrag.refs,
+                  STATE,
+                  func,
+                  context,
+                  callArgs,
+                  bodyId,
+                ) as NativeValue | typeof ABRUPT)
+              : toResult(
+                  cachedFrag.run(HELPERS, cachedFrag.refs, STATE, func, context, callArgs, bodyId),
+                )
+            : runCode(natives, bodyId, func, context, callArgs);
+        if (runRes !== ABRUPT) {
+          result = undefined;
+        } else {
+          const completion = registers.nativeHeap.completion;
+          result = completion.type === "return" ? completion.value : ABRUPT;
+        }
+      }
+      const afterHeap = registers.nativeHeap;
+      if (result === ABRUPT && afterHeap.completion.type === "tailcall") {
+        throw new TlaStepEngineFallback("a tail call");
+      }
+      if (!(afterHeap.envsHeld > envSize || afterHeap.environmentSize === envSize)) {
+        afterHeap.truncateEnvironments(envSize);
+      }
       if (funcRealmId !== prevRealmId) enterRealm(prevRealmId);
       afterHeap.setCallers(callers);
       return result;
@@ -8447,151 +8617,6 @@ export const createNativePorts = (program: Program): NativePorts => {
       }
     }
     return getFieldOf(record, field);
-  };
-  const ordinaryCall = (
-    func: NObj,
-    slots: Value,
-    thisValue: NativeValue,
-    args: NativeValue,
-  ): Result => {
-    const h = heap();
-    const size = h.environmentSize;
-    const result = ordinaryCallRun(func, slots, thisValue, args);
-    const after = heap();
-    if (result === ABRUPT && after.completion.type === "tailcall") {
-      throw new TlaStepEngineFallback("a tail call");
-    }
-    if (!(after.envsHeld > size || after.environmentSize === size))
-      after.truncateEnvironments(size);
-    return result;
-  };
-  const ordinaryCallRun = (
-    func: NObj,
-    slots: Value,
-    thisValue: NativeValue,
-    args: NativeValue,
-  ): Result => {
-    let body: Value;
-    let closure: number;
-    let priv: Value;
-    let mode: Value;
-    if (typeof slots === "object" && slots.kind === "Function" && slots.shape > 0) {
-      const sShape = slots.shape;
-      if (sShape !== cachedFuncSlotsShape && cachedFuncSlotsShape === -1) {
-        const rIdx = FIELDS.realm.slots[sShape];
-        const cIdx = FIELDS.classCtor.slots[sShape];
-        const bIdx = FIELDS.body.slots[sShape];
-        const eIdx = FIELDS.env.slots[sShape];
-        const pIdx = FIELDS.priv.slots[sShape];
-        const mIdx = FIELDS.thisMode.slots[sShape];
-        if (rIdx >= 0 && cIdx >= 0 && bIdx >= 0 && eIdx >= 0 && pIdx >= 0 && mIdx >= 0) {
-          cachedFuncSlotsShape = sShape;
-          funcSlotRealm = rIdx;
-          funcSlotClassCtor = cIdx;
-          funcSlotBody = bIdx;
-          funcSlotEnv = eIdx;
-          funcSlotPriv = pIdx;
-          funcSlotThisMode = mIdx;
-        }
-      }
-      if (sShape === cachedFuncSlotsShape) {
-        const range = slots.range;
-        if (range[funcSlotClassCtor] === true) {
-          return crossing(
-            "OrdinaryCallRun",
-            ["state", "n", "n", "n"],
-            [STATE, func, thisValue, args],
-          );
-        }
-        body = range[funcSlotBody];
-        closure = getNumber(range[funcSlotEnv]);
-        priv = range[funcSlotPriv];
-        mode = range[funcSlotThisMode];
-      } else {
-        if (getFieldFast(slots, FIELDS.classCtor) === true) {
-          return crossing(
-            "OrdinaryCallRun",
-            ["state", "n", "n", "n"],
-            [STATE, func, thisValue, args],
-          );
-        }
-        body = getFieldFast(slots, FIELDS.body);
-        closure = getNumber(getFieldFast(slots, FIELDS.env));
-        priv = getFieldFast(slots, FIELDS.priv);
-        mode = getFieldFast(slots, FIELDS.thisMode);
-      }
-    } else {
-      if (getFieldFast(slots, FIELDS.classCtor) === true) {
-        return crossing(
-          "OrdinaryCallRun",
-          ["state", "n", "n", "n"],
-          [STATE, func, thisValue, args],
-        );
-      }
-      body = getFieldFast(slots, FIELDS.body);
-      closure = getNumber(getFieldFast(slots, FIELDS.env));
-      priv = getFieldFast(slots, FIELDS.priv);
-      mode = getFieldFast(slots, FIELDS.thisMode);
-    }
-    let isBare: boolean;
-    let bodyId: number;
-    if (typeof body === "object" && body.kind === "Function" && body.shape > 0) {
-      const bShape = body.shape;
-      if (bShape !== cachedBodyShape && cachedBodyShape === -1) {
-        const iIdx = FIELDS.id.slots[bShape];
-        const bareIdx = FIELDS.bare.slots[bShape];
-        if (iIdx >= 0) {
-          cachedBodyShape = bShape;
-          bodySlotId = iIdx;
-          bodySlotBare = bareIdx;
-        }
-      }
-      if (bShape === cachedBodyShape) {
-        isBare = bodySlotBare >= 0 && body.range[bodySlotBare] === true;
-        bodyId = getNumber(body.range[bodySlotId]);
-      } else {
-        const bareSlot = FIELDS.bare.slots[bShape];
-        isBare =
-          bareSlot >= 0 ? body.range[bareSlot] === true : getField(body, FIELDS.bare) === true;
-        const idSlot = FIELDS.id.slots[bShape];
-        bodyId = getNumber(idSlot >= 0 ? body.range[idSlot] : getFieldOf(body, FIELDS.id));
-      }
-    } else {
-      isBare = getField(body, FIELDS.bare) === true;
-      bodyId = getNumber(getFieldOf(body, FIELDS.id));
-    }
-    let context: NCtx;
-    if (isBare) context = new NCtx(closure, closure, priv, func, null);
-    else {
-      if (mode !== "strict" && mode !== "lexical")
-        throw new TlaStepEngineFallback("a sloppy function's this");
-      const constants = registers.constants;
-      const isStrictThis = mode === "strict";
-      const environment = heap().allocEnvironment(
-        "function",
-        closure,
-        constants.functionEnvironment,
-        [
-          "function",
-          closure,
-          isStrictThis ? toTla(thisValue) : constants.undefinedValue,
-          isStrictThis ? "initialized" : "lexical",
-          toTla(func),
-          constants.undefinedValue,
-        ],
-      );
-      context = new NCtx(environment, environment, priv, func, null);
-    }
-    const result = runCode(
-      natives,
-      bodyId,
-      func,
-      context,
-      Array.isArray(args) ? args : toList(args),
-    );
-    if (result !== ABRUPT) return undefined;
-    const completion = heap().completion;
-    return completion.type === "return" ? completion.value : ABRUPT;
   };
   define("ModuleAt", ["state", "raw"], "raw", (_state: unknown, id: Value) => {
     const module = lookup(heap().getField(FIELDS.modules), id);

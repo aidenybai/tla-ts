@@ -2730,5 +2730,109 @@
   "@stdlib/math-iter-sequences-continued-fraction": {
     "downloads": 254,
     "stars": 1
+  },
+  "@turf/clusters-kmeans": {
+    "downloads": 9387450,
+    "stars": 10584
+  },
+  "@thi.ng/pixel-analysis": {
+    "downloads": 1566,
+    "stars": 3845
+  },
+  "@thi.ng/pixel-dither": {
+    "downloads": 3937,
+    "stars": 3845
+  },
+  "@thi.ng/adjacency": {
+    "downloads": 6818,
+    "stars": 3845
+  },
+  "maplibre-gl": {
+    "downloads": 50701652,
+    "stars": 12379
+  },
+  "@schedule-x/translations": {
+    "downloads": 27539,
+    "stars": 2625
+  },
+  "vuetify": {
+    "downloads": 6164473,
+    "stars": 41057
+  },
+  "@stdlib/string-num2words": {
+    "downloads": 146,
+    "stars": 1
+  },
+  "@sifxt/math-utils": {
+    "downloads": 2368,
+    "stars": 0
+  },
+  "@stdlib/string-base-last-code-point": {
+    "downloads": 115,
+    "stars": 1
+  },
+  "astronomia": {
+    "downloads": 7664532,
+    "stars": 183
+  },
+  "flo-poly": {
+    "downloads": 95459,
+    "stars": 4
+  },
+  "@thi.ng/dual-algebra": {
+    "downloads": 3026,
+    "stars": 3845
+  },
+  "@stdlib/stats-base-dists-hypergeometric-cdf": {
+    "downloads": 15715,
+    "stars": 1
+  },
+  "@thi.ng/geom-tessellate": {
+    "downloads": 7474,
+    "stars": 3845
+  },
+  "@visactor/vscale": {
+    "downloads": 292435,
+    "stars": 43
+  },
+  "color-space": {
+    "downloads": 5361200,
+    "stars": 407
+  },
+  "svg-path-properties": {
+    "downloads": 1517307,
+    "stars": 294
+  },
+  "@stdlib/stats-base-dists-geometric-logpmf": {
+    "downloads": 411,
+    "stars": 2
+  },
+  "svg-path-commander": {
+    "downloads": 621356,
+    "stars": 309
+  },
+  "@tonaljs/pitch-note": {
+    "downloads": 550192,
+    "stars": 4307
+  },
+  "@vueform/vueform": {
+    "downloads": 67568,
+    "stars": 1506
+  },
+  "natural": {
+    "downloads": 8422855,
+    "stars": 10879
+  },
+  "igniteui-i18n-resources": {
+    "downloads": 13900,
+    "stars": 7
+  },
+  "handsontable": {
+    "downloads": 1649577,
+    "stars": 22091
+  },
+  "@arco-design/web-vue": {
+    "downloads": 121210,
+    "stars": 3128
   }
 }

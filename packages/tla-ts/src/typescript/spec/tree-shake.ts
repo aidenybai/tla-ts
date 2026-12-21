@@ -213,6 +213,23 @@ const WELL_KNOWN_SYMBOLS = new Set([
 const PURE_ZERO_ARG_CTORS = new Set(["Map", "Set", "WeakMap", "WeakSet", "Object", "Array"]);
 
 const fileAstCache = new WeakMap<ts.SourceFile, FileShakeAst>();
+const sourceFileIds = new WeakMap<ts.SourceFile, number>();
+let nextSourceFileId = 1;
+const getSourceFileId = (sf: ts.SourceFile): number => {
+  let id = sourceFileIds.get(sf);
+  if (id === undefined) {
+    id = nextSourceFileId++;
+    sourceFileIds.set(sf, id);
+  }
+  return id;
+};
+
+interface CachedSccPurity {
+  readonly stmtIsPure: readonly Uint8Array[];
+  readonly hasOwnImpure: Uint8Array;
+}
+const MAX_SCC_PURITY_CACHE = 2048;
+const sccPurityCache = new Map<string, CachedSccPurity>();
 
 const unwrapExpr = (node: ts.Expression): ts.Expression => {
   let cur = node;
@@ -696,7 +713,8 @@ const analyzeSourceFile = (sf: ts.SourceFile): FileShakeAst => {
             callee.name.text === "assign") &&
           call.arguments.length >= 1
         ) {
-          const root = getRootIdentifierName(call.arguments[0]);
+          const arg0 = unwrapExpr(call.arguments[0]);
+          const root = getRootIdentifierName(arg0);
           if (
             root !== undefined &&
             WATCHED_BUILTINS.has(root) &&
@@ -704,7 +722,47 @@ const analyzeSourceFile = (sf: ts.SourceFile): FileShakeAst => {
             !declToStmts.has(root) &&
             !imports.has(root)
           ) {
-            mutatesBuiltins = true;
+            let safeGlobalAssign = false;
+            if (
+              callee.name.text === "assign" &&
+              ts.isIdentifier(arg0) &&
+              (arg0.text === "globalThis" || arg0.text === "window" || arg0.text === "self") &&
+              call.arguments.length >= 2
+            ) {
+              safeGlobalAssign = true;
+              for (let ai = 1; ai < call.arguments.length && safeGlobalAssign; ai++) {
+                const src = unwrapExpr(call.arguments[ai]);
+                if (!ts.isObjectLiteralExpression(src)) {
+                  safeGlobalAssign = false;
+                  break;
+                }
+                for (let pi = 0; pi < src.properties.length; pi++) {
+                  const prop = src.properties[pi];
+                  if (
+                    ts.isSpreadAssignment(prop) ||
+                    ts.isGetAccessorDeclaration(prop) ||
+                    ts.isSetAccessorDeclaration(prop)
+                  ) {
+                    safeGlobalAssign = false;
+                    break;
+                  }
+                  const pname = prop.name;
+                  const key =
+                    ts.isIdentifier(pname) || ts.isStringLiteral(pname) ? pname.text : undefined;
+                  if (
+                    key === undefined ||
+                    key === "__proto__" ||
+                    key === "constructor" ||
+                    WATCHED_BUILTINS.has(key) ||
+                    KNOWN_PURE_GLOBALS.has(key)
+                  ) {
+                    safeGlobalAssign = false;
+                    break;
+                  }
+                }
+              }
+            }
+            if (!safeGlobalAssign) mutatesBuiltins = true;
           }
         }
       }
@@ -1045,6 +1103,7 @@ export const pruneModuleGraph = (
   // Step 2: Compute Tarjan SCCs on the static ES module import/re-export graph.
   const n = files.length;
   const sccId = new Int32Array(n).fill(-1);
+  const sccMembers: number[][] = [];
   {
     const index = new Int32Array(n).fill(-1);
     const low = new Int32Array(n);
@@ -1077,12 +1136,15 @@ export const pruneModuleGraph = (
       }
 
       if (low[v] === index[v]) {
+        const members: number[] = [];
         while (true) {
           const w = stack.pop()!;
           onStack[w] = 0;
           sccId[w] = curScc;
+          members.push(w);
           if (w === v) break;
         }
+        sccMembers.push(members);
         curScc++;
       }
     };
@@ -1335,7 +1397,7 @@ export const pruneModuleGraph = (
       | "symbol"
       | "null"
       | "undefined";
-    readonly builtinKind?: "Map" | "Set" | "WeakMap" | "WeakSet";
+    readonly builtinKind?: "Map" | "Set" | "WeakMap" | "WeakSet" | "ArrayBuffer";
     readonly abstractVal: AbstractVal;
     readonly returnedFn?: ReturnedFn;
   }
@@ -2204,7 +2266,7 @@ export const pruneModuleGraph = (
               abstractVal: UNKNOWN_VAL,
             };
           }
-          // Known built-in static properties (Number.MAX_SAFE_INTEGER, Math.PI, Object.prototype, etc.)
+          // Known built-in static properties (Number.MAX_SAFE_INTEGER, Math.PI, Object.prototype, globalThis.Array, etc.)
           if (
             !anyMutatesBuiltins &&
             !ast.declToStmts.has(objExpr.text) &&
@@ -2218,9 +2280,17 @@ export const pruneModuleGraph = (
               objExpr.text === "Promise" ||
               objExpr.text === "Date" ||
               objExpr.text === "Reflect" ||
-              objExpr.text === "JSON")
+              objExpr.text === "JSON" ||
+              objExpr.text === "Error" ||
+              (objExpr.text === "globalThis" &&
+                (KNOWN_PURE_GLOBALS.has(propName) ||
+                  propName === "setImmediate" ||
+                  propName === "scheduler")))
           ) {
             if (propName === "prototype") {
+              return { pure: true, fresh: false, plainObj: true, abstractVal: UNKNOWN_VAL };
+            }
+            if (objExpr.text === "globalThis" && KNOWN_PURE_GLOBALS.has(propName)) {
               return { pure: true, fresh: false, plainObj: true, abstractVal: UNKNOWN_VAL };
             }
             return PURE_UNKNOWN;
@@ -2401,6 +2471,36 @@ export const pruneModuleGraph = (
             };
           }
           if (callee.text === "TextEncoder" && argResults.length === 0) {
+            return {
+              pure: true,
+              fresh: true,
+              plainObj: false,
+              isObject: true,
+              abstractVal: UNKNOWN_VAL,
+            };
+          }
+          if (
+            callee.text === "ArrayBuffer" &&
+            argResults.length === 1 &&
+            argResults[0].abstractVal.tag === "number" &&
+            Number.isInteger(argResults[0].abstractVal.value) &&
+            argResults[0].abstractVal.value >= 0 &&
+            argResults[0].abstractVal.value <= 1048576
+          ) {
+            return {
+              pure: true,
+              fresh: true,
+              plainObj: false,
+              isObject: true,
+              builtinKind: "ArrayBuffer",
+              abstractVal: UNKNOWN_VAL,
+            };
+          }
+          if (
+            callee.text === "DataView" &&
+            argResults.length === 1 &&
+            argResults[0].builtinKind === "ArrayBuffer"
+          ) {
             return {
               pure: true,
               fresh: true,
@@ -2950,6 +3050,23 @@ export const pruneModuleGraph = (
                 };
               }
               if (
+                method === "getOwnPropertyDescriptor" &&
+                argResults.length === 2 &&
+                (argResults[0].plainObj ||
+                  argResults[0].fresh ||
+                  argResults[0].isObject ||
+                  argResults[0].abstractVal.tag === "fn" ||
+                  (ts.isIdentifier(unwrapExpr(rawArgs[0])) &&
+                    KNOWN_PURE_GLOBALS.has((unwrapExpr(rawArgs[0]) as ts.Identifier).text) &&
+                    !ast.declToStmts.has((unwrapExpr(rawArgs[0]) as ts.Identifier).text) &&
+                    !ast.imports.has((unwrapExpr(rawArgs[0]) as ts.Identifier).text))) &&
+                (argResults[1].primitiveKind === "string" ||
+                  argResults[1].primitiveKind === "number" ||
+                  argResults[1].primitiveKind === "symbol")
+              ) {
+                return { pure: true, fresh: true, plainObj: true, abstractVal: UNKNOWN_VAL };
+              }
+              if (
                 method === "defineProperty" &&
                 argResults.length === 3 &&
                 argResults[0].fresh &&
@@ -3269,6 +3386,16 @@ export const pruneModuleGraph = (
         return STMT_OK;
       }
 
+      if (ts.isClassDeclaration(s)) {
+        const cr = evalClassPure(fileIdx, s, -1, callEnv, depth + 1);
+        if (!cr.pure) return STMT_IMPURE;
+        if (s.name !== undefined) {
+          callEnv.fresh.add(s.name.text);
+          callEnv.vals.set(s.name.text, { tag: "fn" });
+        }
+        return STMT_OK;
+      }
+
       if (ts.isVariableStatement(s)) {
         for (let i = 0; i < s.declarationList.declarations.length; i++) {
           const d = s.declarationList.declarations[i];
@@ -3330,6 +3457,13 @@ export const pruneModuleGraph = (
             if (objName !== undefined && callEnv.fresh.has(objName)) {
               const rhs = evalLocalExpr(e.right);
               return rhs.pure ? STMT_OK : STMT_IMPURE;
+            }
+            if (ts.isPropertyAccessExpression(obj) && obj.name.text === "prototype") {
+              const ownerObj = unwrapExpr(obj.expression);
+              if (ts.isIdentifier(ownerObj) && callEnv.fresh.has(ownerObj.text)) {
+                const rhs = evalLocalExpr(e.right);
+                return rhs.pure ? STMT_OK : STMT_IMPURE;
+              }
             }
           } else if (ts.isElementAccessExpression(lhs)) {
             const obj = unwrapExpr(lhs.expression);
@@ -3467,16 +3601,16 @@ export const pruneModuleGraph = (
       : PURE_UNKNOWN;
   };
 
-  // Evaluate purity of every top-level statement in every ES module.
+  // Evaluate purity of every top-level statement in every ES module (with cross-compile SCC memoization).
   const stmtIsPure: Uint8Array[] = new Array(n);
   const hasOwnImpureStmt = new Uint8Array(n);
 
-  for (let fileIdx = 0; fileIdx < n; fileIdx++) {
+  const evalFilePurity = (fileIdx: number) => {
     const file = files[fileIdx];
     const ast = asts[fileIdx];
     if (ast === undefined) {
       hasOwnImpureStmt[fileIdx] = 1;
-      continue;
+      return;
     }
     const stmts = file.sourceFile.statements;
     const pureArr = new Uint8Array(stmts.length);
@@ -3595,6 +3729,95 @@ export const pruneModuleGraph = (
       }
       hasOwnImpureStmt[fileIdx] = 1;
     }
+  };
+
+  // Tarjan assigns sccMembers in exact bottom-up topological order (dependencies first).
+  const sccConeHash: (string | undefined)[] = new Array(sccMembers.length);
+  for (let c = 0; c < sccMembers.length; c++) {
+    const members = sccMembers[c];
+    let cacheable = true;
+    for (let mi = 0; mi < members.length; mi++) {
+      const m = members[mi];
+      if (m === 0 || asts[m] === undefined) {
+        cacheable = false;
+        break;
+      }
+    }
+    let coneKey: string | undefined;
+    if (cacheable) {
+      // Sort members by sourceFileId for a canonical SCC key independent of file traversal order.
+      const ordered =
+        members.length === 1
+          ? members
+          : members
+              .slice()
+              .sort(
+                (a, b) =>
+                  getSourceFileId(files[a].sourceFile) - getSourceFileId(files[b].sourceFile),
+              );
+      const localPos = new Map<number, number>();
+      if (ordered.length > 1) {
+        for (let mi = 0; mi < ordered.length; mi++) localPos.set(ordered[mi], mi);
+      }
+      const keyParts: string[] = [anyMutatesBuiltins ? "1" : "0"];
+      for (let mi = 0; mi < ordered.length; mi++) {
+        const m = ordered[mi];
+        const ast = asts[m]!;
+        keyParts.push(`#${getSourceFileId(files[m].sourceFile)}`);
+        const targets = files[m].targets;
+        for (let si = 0; si < ast.allStaticSpecifiers.length; si++) {
+          const spec = ast.allStaticSpecifiers[si];
+          const t = targets.get(spec);
+          if (t === undefined || t <= 0 || t > n) {
+            keyParts.push(`${spec}=0`);
+            continue;
+          }
+          const w = t - 1;
+          const wScc = sccId[w];
+          if (wScc === c) {
+            keyParts.push(`${spec}=@${localPos.get(w) ?? 0}`);
+          } else {
+            const depHash = sccConeHash[wScc];
+            if (depHash === undefined) {
+              cacheable = false;
+              break;
+            }
+            keyParts.push(`${spec}=${depHash}:${getSourceFileId(files[w].sourceFile)}`);
+          }
+        }
+        if (!cacheable) break;
+      }
+      if (cacheable) {
+        coneKey = hashFnv1a(keyParts.join("\0"));
+        sccConeHash[c] = coneKey;
+        const cached = sccPurityCache.get(coneKey);
+        if (cached !== undefined && cached.stmtIsPure.length === ordered.length) {
+          sccPurityCache.delete(coneKey);
+          sccPurityCache.set(coneKey, cached);
+          for (let mi = 0; mi < ordered.length; mi++) {
+            const m = ordered[mi];
+            stmtIsPure[m] = cached.stmtIsPure[mi];
+            hasOwnImpureStmt[m] = cached.hasOwnImpure[mi];
+          }
+          continue;
+        }
+        for (let mi = 0; mi < ordered.length; mi++) evalFilePurity(ordered[mi]);
+        const cachedStmts: Uint8Array[] = new Array(ordered.length);
+        const cachedImpure = new Uint8Array(ordered.length);
+        for (let mi = 0; mi < ordered.length; mi++) {
+          const m = ordered[mi];
+          cachedStmts[mi] = stmtIsPure[m];
+          cachedImpure[mi] = hasOwnImpureStmt[m];
+        }
+        if (sccPurityCache.size >= MAX_SCC_PURITY_CACHE) {
+          const oldest = sccPurityCache.keys().next().value;
+          if (oldest !== undefined) sccPurityCache.delete(oldest);
+        }
+        sccPurityCache.set(coneKey, { stmtIsPure: cachedStmts, hasOwnImpure: cachedImpure });
+        continue;
+      }
+    }
+    for (let mi = 0; mi < members.length; mi++) evalFilePurity(members[mi]);
   }
 
   // Step 4: Compute treeHasSideEffect[i] (whether module i or ANY transitive static dependency has an impure top-level statement).
@@ -3643,29 +3866,27 @@ export const pruneModuleGraph = (
     ownerAttachStmts[i] = map;
   }
 
-  // Step 5: Liveness fixed-point propagation (with exact ECMAScript DFS side-effect order verification).
-  // Check if graph is acyclic and has no top-level await so DFS post-order is the exact ES module eval order.
-  let hasMultiNodeScc = false;
-  {
-    const sccCounts = new Int32Array(n);
-    for (let i = 0; i < n; i++) {
-      if (sccId[i] >= 0 && ++sccCounts[sccId[i]] > 1) {
-        hasMultiNodeScc = true;
-        break;
-      }
-    }
-  }
+  // Step 5: Liveness fixed-point propagation (with exact ECMAScript InnerModuleEvaluation side-effect order verification).
   const anyTopLevelAwait = asts.some((a) => a?.hasTopLevelAwait === true);
-  const canElidePureWrappers = !hasMultiNodeScc && !anyTopLevelAwait;
+  const canElidePureWrappers = !anyTopLevelAwait;
 
+  // Exact ECMAScript InnerModuleEvaluation DFS (without TLA): tracks Tarjan SCC stack so cyclic graphs
+  // evaluate modules in exact spec order (popping SCC members on root completion).
   const computeImpureEvalOrder = (
     edgeFilter?: (fromIdx: number, spec: string, toIdx: number) => boolean,
   ): number[] => {
-    const visited = new Uint8Array(n);
+    const dfsIdx = new Int32Array(n).fill(-1);
+    const dfsLow = new Int32Array(n);
+    const onStack = new Uint8Array(n);
+    const stack: number[] = [];
     const order: number[] = [];
+    let nextIdx = 0;
     const dfs = (v: number) => {
-      if (visited[v] !== 0) return;
-      visited[v] = 1;
+      dfsIdx[v] = nextIdx;
+      dfsLow[v] = nextIdx;
+      nextIdx++;
+      stack.push(v);
+      onStack[v] = 1;
       const ast = asts[v];
       if (ast !== undefined) {
         const targets = files[v].targets;
@@ -3674,14 +3895,39 @@ export const pruneModuleGraph = (
           const t = targets.get(spec);
           if (t === undefined || t <= 0 || t > n) continue;
           const w = t - 1;
-          if (edgeFilter === undefined || edgeFilter(v, spec, w)) dfs(w);
+          if (edgeFilter !== undefined && !edgeFilter(v, spec, w)) continue;
+          if (dfsIdx[w] === -1) {
+            dfs(w);
+            if (dfsLow[w] < dfsLow[v]) dfsLow[v] = dfsLow[w];
+          } else if (onStack[w] !== 0) {
+            if (dfsIdx[w] < dfsLow[v]) dfsLow[v] = dfsIdx[w];
+          }
         }
       } else {
         for (const t of files[v].targets.values()) {
-          if (t > 0 && t <= n) dfs(t - 1);
+          if (t > 0 && t <= n) {
+            const w = t - 1;
+            if (dfsIdx[w] === -1) {
+              dfs(w);
+              if (dfsLow[w] < dfsLow[v]) dfsLow[v] = dfsLow[w];
+            } else if (onStack[w] !== 0) {
+              if (dfsIdx[w] < dfsLow[v]) dfsLow[v] = dfsIdx[w];
+            }
+          }
         }
       }
-      if (hasOwnImpureStmt[v] !== 0) order.push(v);
+      if (dfsLow[v] === dfsIdx[v]) {
+        // ES spec InnerModuleEvaluation executes synchronous SCC members in LIFO pop order
+        // (dependencies pushed later execute before the cycle root v).
+        let rootPos = stack.length - 1;
+        while (rootPos >= 0 && stack[rootPos] !== v) rootPos--;
+        for (let k = stack.length - 1; k >= rootPos; k--) {
+          const w = stack[k];
+          onStack[w] = 0;
+          if (hasOwnImpureStmt[w] !== 0) order.push(w);
+        }
+        stack.length = rootPos;
+      }
     };
     dfs(0);
     return order;

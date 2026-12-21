@@ -50,7 +50,7 @@ describe("npm CI plans", () => {
   };
 
   const expectFullConformance = (plan: Map<string, string>) => {
-    expect(plan.get("conformance-shards")).toBe("[0,1,2,3,4,5,6]");
+    expect(plan.get("conformance-shards")).toBe("[0,1,2,3,4]");
     expect(plan.get("conformance-filters")).toBe("");
   };
 
@@ -96,6 +96,33 @@ describe("npm CI plans", () => {
     ]);
     expect(plan.get("test-jobs")).toContain("tests/unit/website-properties.test.ts");
     expect(plan.get("test-jobs")).toContain("tests/unit/step-engine.test.ts");
+    expect(plan.get("conformance-shards")).toBe("[]");
+    expect(plan.get("tlc-shards")).toBe("[]");
+    expect(plan.get("tlapm-shards")).toBe("[]");
+  });
+
+  it("runs a changed JS.tla test alongside a study without running the corpus", () => {
+    const plan = getPlan([
+      "packages/conformance/npm-studies.ts",
+      "packages/tla-ts/tests/unit/js-tla-native-bindings.test.ts",
+    ]);
+    expect(plan.get("test-jobs")).toContain("tests/unit/website-properties.test.ts");
+    expect(plan.get("test-jobs")).toContain("tests/unit/js-tla-native-bindings.test.ts");
+    expect(plan.get("test-jobs")).not.toContain("tests/unit/typescript-js-tla-corpus.test.ts");
+  });
+
+  it("runs the npm proofs and website tests once for changes to measured studies", () => {
+    const plan = getPlan([
+      "packages/conformance/measurements/correctness.ts",
+      "packages/conformance/measurements/performance.ts",
+    ]);
+    expect(JSON.parse(plan.get("test-jobs") ?? "")).toEqual([
+      {
+        task: "test",
+        command:
+          "pnpm --filter tla exec vp test run --maxWorkers=4 tests/unit/website-properties.test.ts tests/unit/npm-measurements.test.ts",
+      },
+    ]);
     expect(plan.get("conformance-shards")).toBe("[]");
     expect(plan.get("tlc-shards")).toBe("[]");
     expect(plan.get("tlapm-shards")).toBe("[]");

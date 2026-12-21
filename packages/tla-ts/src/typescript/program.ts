@@ -2353,15 +2353,24 @@ export const getRunProgram = (fileName: string) => {
   return program;
 };
 
-export const getRunSourceFile = (path: string, text: string) =>
-  [...(runProjects?.values() ?? [])]
-    .flatMap((project) => {
+export const getRunSourceFile = (path: string, text: string) => {
+  if (runProjects !== undefined) {
+    for (const project of runProjects.values()) {
       const file = project.program.getSourceFile(path);
-      return file?.fileName === path && file.text === text
-        ? [{ file, errors: project.program.getSyntacticDiagnostics(file) }]
-        : [];
-    })
-    .at(0);
+      if (file?.fileName === path && file.text === text) {
+        return { file, errors: project.program.getSyntacticDiagnostics(file) };
+      }
+    }
+  }
+  const reusable = lastReusableProgram?.program;
+  if (reusable !== undefined) {
+    const file = reusable.getSourceFile(path);
+    if (file?.fileName === path && file.text === text) {
+      return { file, errors: reusable.getSyntacticDiagnostics(file) };
+    }
+  }
+  return undefined;
+};
 
 export const parseFile = (path: string, text: string) =>
   getRunSourceFile(path, text)?.file ??

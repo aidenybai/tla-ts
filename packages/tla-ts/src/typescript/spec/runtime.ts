@@ -55,6 +55,9 @@ const DEFINITIONS = [
   IN IF rejected = {} THEN Ok(s, Undefined)
      ELSE Abrupt(s, Completion("throw", HeapGet(s.objs, CHOOSE i \\in rejected : \\A j \\in rejected : i <= j).slots.result,
                                [kind |-> "rejection"]))`,
+  `UncaughtThen(r) ==
+  IF r.c.type = "throw" /\\ ~IsExiting(r.s) /\\ (r.c.target = Empty \\/ r.c.target.kind # "rejection")
+  THEN [r EXCEPT !.c.target = [kind |-> "uncaught"]] ELSE r`,
   `ThrowRejection(s, promise) ==
   ThrowValue(SetSlots(s, promise, [isHandled |-> TRUE]), Slots(s, promise).result)`,
   `RunTasks(s) == RunTasksSince(s, s, 0, 1)`,

@@ -14,6 +14,7 @@ import {
   UnknownHostError,
 } from "../scripts/hosts";
 import {
+  GENERATED_DIRECTORY,
   getContexts,
   getCorrection,
   getRecording,
@@ -240,27 +241,48 @@ describe("runTest on generated expressions", () => {
   });
   afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
-  it("keeps each exit and transcript separate across errors and successes", async () => {
+  const checkRecordings = async (paths: string[]) => {
     const host = HOSTS.get("tla-ts");
     if (!host) throw new UnknownHostError("tla-ts");
     const workers = createExpressionWorkers(join(directory, "expression-worker.js"));
     try {
-      for (const file of [
-        "arithmetic/div/div_int_maximum__bag.tla",
-        "equality/model_value/equals_model_value__model_value.tla",
-        "precedence/approx/prec_approx__approx.tla",
-      ]) {
-        const path = join(SUITE_DIRECTORY, "tlc/generated", file);
+      for (const path of paths) {
         const test = parseTest(path, readFileSync(path, "utf8"));
         if (!test) throw new Error("expected a test");
-        const context = getContexts(test)[0];
-        expect(await runTest(host, test, context, { expressionWorkers: workers })).toEqual(
-          getRecording(test, context.name),
-        );
+        for (const context of getContexts(test)) {
+          expect(await runTest(host, test, context, { expressionWorkers: workers })).toEqual({
+            transcript: "",
+            ...getRecording(test, context.name),
+          });
+        }
       }
     } finally {
       await workers.close();
     }
+  };
+
+  it("keeps each exit and transcript separate across errors and successes", async () => {
+    await checkRecordings(
+      [
+        "arithmetic/div/div_int_maximum__bag.tla",
+        "equality/model_value/equals_model_value__model_value.tla",
+        "precedence/approx/prec_approx__approx.tla",
+        "random/000/random_00006.tla",
+        "levels/level_always__action.tla",
+        "state_space/case/branch/space_case__branch__action_constraint.tla",
+        "liveness/branch_and_sink/strong/live_branch_and_sink__strong__always_eventually_action.tla",
+        "config_values/assignment/definition/cfg_assignment__definition__add.tla",
+      ].map((file) => join(GENERATED_DIRECTORY, file)),
+    );
+  });
+
+  it("keeps the output of a generated expression separate from all five contexts", async () => {
+    const comparisons = join(SUITE_DIRECTORY, "tlc/expressions/arithmetic/compare");
+    await checkRecordings([
+      join(comparisons, "geq_integers_message_names_geq.tla"),
+      join(comparisons, "limits_compare.tla"),
+      join(GENERATED_DIRECTORY, "equality/model_value/equals_model_value__false.tla"),
+    ]);
   });
 });
 

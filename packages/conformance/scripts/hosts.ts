@@ -12,7 +12,12 @@ import {
 } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
 import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
-import { getBackendInput, type SuiteTest, type TestContext } from "./test-file";
+import {
+  GENERATED_DIRECTORY,
+  getBackendInput,
+  type SuiteTest,
+  type TestContext,
+} from "./test-file";
 import {
   getBackend,
   getBackendOracleCommand,
@@ -61,6 +66,9 @@ const TLA_TS_CLI = join(PACKAGE_DIRECTORY, "../tla-ts/dist/cli.js");
 
 const TLA_TS_OPTIONS = ["--stack-size=8000", "--max-old-space-size=2048"];
 const TLA_TS = ["node", ...TLA_TS_OPTIONS, TLA_TS_CLI];
+
+// V8 enumerates these two billion-element ranges faster in a fresh process.
+const SLOW_RANDOM_EXPRESSIONS = new Set(["random_02309", "random_06973"]);
 
 const SETUP_COMMANDS = new Map([
   [TLC_JAR, "pnpm --filter @tla-ts/conformance fetch-tlc"],
@@ -314,6 +322,9 @@ const runTlc = async (
   const javaDirectory = join(directory, ".java");
   const isJava = basename(command[0]) === "java";
   if (isJava) mkdirSync(javaDirectory);
+  const shouldReuseWorker = test.path.startsWith(GENERATED_DIRECTORY)
+    ? !SLOW_RANDOM_EXPRESSIONS.has(test.moduleName)
+    : context.name !== "model" && test.metadata.contexts === undefined;
   const result = await spawnRun({
     command: [
       command[0],
@@ -334,12 +345,7 @@ const runTlc = async (
     directory,
     limits: options,
     expressionWorkers:
-      command === TLA_TS &&
-      test.metadata.features?.some(
-        (feature) => feature === "value-matrix" || feature === "operator-precedence",
-      )
-        ? options.expressionWorkers
-        : undefined,
+      command === TLA_TS && shouldReuseWorker ? options.expressionWorkers : undefined,
   });
   const files = test.metadata.files;
   return {

@@ -262,4 +262,98 @@ describe("pruneModuleGraph", () => {
     expect(keptText(prunedWithEntries[2])).toContain("export const of");
     expect(keptText(prunedWithEntries[2])).toContain("export const run");
   });
+
+  it("allows Object.assign(globalThis, ...) with safe non-builtin plain properties without disabling built-in purity", () => {
+    const safeGraph = makeGraph([
+      {
+        path: "entry.js",
+        code: `import { x } from "./lib.js";\nimport { install } from "./polyfill.js";\ninstall();\nexport const out = x;\n`,
+        targets: { "./lib.js": 2, "./polyfill.js": 3 },
+      },
+      {
+        path: "lib.js",
+        code: `export const x = 1;\nexport const dead = Object.assign({}, { a: 1 });\n`,
+      },
+      {
+        path: "polyfill.js",
+        code: `export const install = () => { Object.assign(globalThis, { setImmediate() {}, clearImmediate() {} }); };\n`,
+      },
+    ]);
+    const prunedSafe = pruneModuleGraph(safeGraph);
+    expect(keptText(prunedSafe[1])).not.toContain("export const dead");
+
+    const unsafeBuiltinGraph = makeGraph([
+      {
+        path: "entry.js",
+        code: `import { x } from "./lib.js";\nimport { install } from "./polyfill.js";\ninstall();\nexport const out = x;\n`,
+        targets: { "./lib.js": 2, "./polyfill.js": 3 },
+      },
+      {
+        path: "lib.js",
+        code: `export const x = 1;\nexport const dead = Object.assign({}, { a: 1 });\n`,
+      },
+      {
+        path: "polyfill.js",
+        code: `export const install = () => { Object.assign(globalThis, { Promise: class Fake {} }); };\n`,
+      },
+    ]);
+    const prunedUnsafeBuiltin = pruneModuleGraph(unsafeBuiltinGraph);
+    expect(keptText(prunedUnsafeBuiltin[1])).toContain("export const dead");
+
+    const unsafeSpreadGraph = makeGraph([
+      {
+        path: "entry.js",
+        code: `import { x } from "./lib.js";\nimport { install } from "./polyfill.js";\ninstall({ Promise: 1 });\nexport const out = x;\n`,
+        targets: { "./lib.js": 2, "./polyfill.js": 3 },
+      },
+      {
+        path: "lib.js",
+        code: `export const x = 1;\nexport const dead = Object.assign({}, { a: 1 });\n`,
+      },
+      {
+        path: "polyfill.js",
+        code: `export const install = (extra: Record<string, unknown>) => { Object.assign(globalThis, { ...extra }); };\n`,
+      },
+    ]);
+    const prunedUnsafeSpread = pruneModuleGraph(unsafeSpreadGraph);
+    expect(keptText(prunedUnsafeSpread[1])).toContain("export const dead");
+  });
+
+  it("treats ArrayBuffer/DataView, Object.getOwnPropertyDescriptor, and globalThis built-in reads as pure", () => {
+    const graph = makeGraph([
+      {
+        path: "entry.js",
+        code: `import { live } from "./lib.js";\nexport const out = live;\n`,
+        targets: { "./lib.js": 2 },
+      },
+      {
+        path: "lib.js",
+        code: `export const live = 1;
+const view = new DataView(new ArrayBuffer(8));
+const sym = globalThis.Symbol;
+const desc = Object.getOwnPropertyDescriptor(Object.prototype, "toString");
+export const dead = [view, sym, desc];
+`,
+      },
+    ]);
+    const pruned = pruneModuleGraph(graph);
+    expect(keptText(pruned[1])).not.toContain("export const dead");
+    expect(keptText(pruned[1])).not.toContain("new ArrayBuffer");
+    expect(keptText(pruned[1])).not.toContain("getOwnPropertyDescriptor");
+
+    // Non-ArrayBuffer DataView throws TypeError and must NOT be pruned.
+    const throwingGraph = makeGraph([
+      {
+        path: "entry.js",
+        code: `import { live } from "./lib.js";\nexport const out = live;\n`,
+        targets: { "./lib.js": 2 },
+      },
+      {
+        path: "lib.js",
+        code: `export const live = 1;\nconst bad = new DataView({} as unknown as ArrayBuffer);\nexport const dead = bad;\n`,
+      },
+    ]);
+    const prunedThrowing = pruneModuleGraph(throwingGraph);
+    expect(keptText(prunedThrowing[1])).toContain("new DataView");
+  });
 });
