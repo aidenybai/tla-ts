@@ -51,7 +51,7 @@ const TEST_GROUPS: TestGroup[] = [
   {
     task: "test js-tla",
     environment: "JS_TLA_WORKERS=4 ",
-    files: ["tests/unit/typescript-js-tla.test.ts"],
+    files: ["tests/unit/typescript-js-tla.test.ts", "tests/unit/step-engine-strings.test.ts"],
   },
   {
     task: "test react 1/2",
@@ -215,7 +215,7 @@ const getTestJobs = (files: string[] | undefined): TestJob[] => {
 const testJobs = isTesting ? getTestJobs(affectedTests) : [];
 
 const plans = {
-  conformance: getSuitePlan(isConforming, suiteDirectories, 12, 4000),
+  conformance: getSuitePlan(isConforming, suiteDirectories, 7, 4000),
   tlc: getSuitePlan(
     isRecording,
     suiteDirectories.filter((directory) => directory.startsWith("tlc/")),
