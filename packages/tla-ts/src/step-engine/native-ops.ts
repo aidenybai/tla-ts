@@ -544,7 +544,40 @@ const FIELD_INF = createField("inf");
 const FIELD_MARKER = createField("marker");
 const FIELD_OPS = createField("ops");
 const FIELD_ASYNC_RESOURCE = createField("asyncResource");
+const FIELD_STACK = createField("stack");
+const FIELD_TRACE = createField("trace");
+const FIELD_DROPPED = createField("dropped");
+const FIELD_LIMIT = createField("limit");
+const FIELD_DETACHED = createField("detached");
+const FIELD_MAX = createField("max");
 const ASYNC_RESOURCE_SLOTS = createRecord([["asyncResource", true]]);
+const ZERO_BLOCK_PAGE_256 = createTuple(Array.from({ length: 256 }, () => 0));
+const ZERO_BLOCK_CACHE_BY_CONSTANTS = new WeakMap<object, Map<number, FunctionValue>>();
+const getZeroBlock = (byteLen: number): FunctionValue => {
+  const constants = registers.constants;
+  let cache = ZERO_BLOCK_CACHE_BY_CONSTANTS.get(constants);
+  if (byteLen <= 1024 && cache !== undefined) {
+    const cached = cache.get(byteLen);
+    if (cached !== undefined) return cached;
+  }
+  const fullPages = Math.floor(byteLen / DATA_BLOCK_PAGE_SIZE);
+  const rest = byteLen % DATA_BLOCK_PAGE_SIZE;
+  const pages: Value[] = [];
+  for (let i = 0; i < fullPages; i++) pages.push(ZERO_BLOCK_PAGE_256);
+  if (rest > 0) pages.push(createTuple(Array.from({ length: rest }, () => 0)));
+  const block = constants.makeDataBlock([
+    byteLen,
+    pages.length === 0 ? constants.emptyTuple : createTuple(pages),
+  ]);
+  if (byteLen <= 1024) {
+    if (cache === undefined) {
+      cache = new Map();
+      ZERO_BLOCK_CACHE_BY_CONSTANTS.set(constants, cache);
+    }
+    if (cache.size < 128) cache.set(byteLen, block);
+  }
+  return block;
+};
 
 const PROCESS_KEYS = new Set([
   "argv",
@@ -2305,6 +2338,20 @@ export const createNativePorts = (program: Program): NativePorts => {
   };
   define("CalleeThen", ["result"], "result", (result: Result) => {
     if (result === ABRUPT) return ABRUPT;
+    if (result instanceof NRef) {
+      const base = result.base;
+      if (base instanceof NObj && typeof result.name === "string" && result.this === EMPTY) {
+        const callee = getV(base, result.name, base);
+        if (callee === ABRUPT) return ABRUPT;
+        return new NCallee(callee, base);
+      }
+      if (base instanceof NLocalBase) {
+        const currentHeap = registers.nativeHeap;
+        const frame = currentHeap.frame ?? currentHeap.getFrame();
+        const found = frame[base.slot - 1];
+        if (!isUninitialized(found)) return new NCallee(found, undefined);
+      }
+    }
     const callee = getValue(result);
     if (callee === ABRUPT) return ABRUPT;
     return new NCallee(callee, callThisValue(result));
@@ -2946,12 +2993,24 @@ export const createNativePorts = (program: Program): NativePorts => {
         if (
           type === "GeneratorDeclaration" ||
           type === "GeneratorExpression" ||
-          type === "GeneratorMethod"
+          type === "GeneratorMethod" ||
+          type === "AsyncGeneratorDeclaration" ||
+          type === "AsyncGeneratorExpression" ||
+          type === "AsyncGeneratorMethod"
         ) {
-          return crossingState("GiveFunctionPrototype", ["state", "raw", "n"], [STATE, type, func]);
-        }
-        if (typeof type === "string" && type.startsWith("AsyncGenerator")) {
-          return crossingState("GiveFunctionPrototype", ["state", "raw", "n"], [STATE, type, func]);
+          const protoName =
+            type === "GeneratorDeclaration" ||
+            type === "GeneratorExpression" ||
+            type === "GeneratorMethod"
+              ? "GeneratorPrototype"
+              : "AsyncGeneratorPrototype";
+          const prototype = heap().allocObject(
+            heap().getRef(getNumber(lookup(heap().getField(FIELDS.realm), protoName))),
+            "ordinary",
+            registers.constants.makeNone([true]),
+          );
+          heap().putOwn(id, "prototype", dataDesc(heap().getRef(prototype), true, false, false));
+          return STATE;
         }
         return STATE;
       }
@@ -3607,6 +3666,95 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     return base;
   };
+  interface CachedFuncCallInfo {
+    readonly realmId: Value;
+    readonly isClassCtor: boolean;
+    readonly isBare: boolean;
+    readonly bodyId: number;
+    readonly closure: number;
+    readonly priv: Value;
+    readonly mode: Value;
+  }
+  const funcCallInfoCache = new WeakMap<object, CachedFuncCallInfo>();
+  const getFuncCallInfo = (slots: Value): CachedFuncCallInfo => {
+    if (typeof slots === "object" && slots !== null) {
+      const cached = funcCallInfoCache.get(slots);
+      if (cached !== undefined) return cached;
+    }
+    let funcRealmId: Value;
+    let body: Value;
+    let closure: number;
+    let priv: Value;
+    let mode: Value;
+    let isClassCtor = false;
+    if (typeof slots === "object" && slots.kind === "Function" && slots.shape > 0) {
+      const sShape = slots.shape;
+      let base = sShape << 3;
+      if (base >= funcSlotsTable.length || funcSlotsTable[base] === 0) {
+        base = ensureFuncSlotsShape(sShape);
+      }
+      if (funcSlotsTable[base] === 1) {
+        const range = slots.range;
+        funcRealmId = range[funcSlotsTable[base + 1]];
+        isClassCtor = range[funcSlotsTable[base + 2]] === true;
+        body = range[funcSlotsTable[base + 3]];
+        closure = getNumber(range[funcSlotsTable[base + 4]]);
+        priv = range[funcSlotsTable[base + 5]];
+        mode = range[funcSlotsTable[base + 6]];
+      } else {
+        const rIdx = FIELDS.realm.slots[sShape];
+        funcRealmId = rIdx >= 0 ? slots.range[rIdx] : getFieldOf(slots, FIELDS.realm);
+        isClassCtor = getFieldFast(slots, FIELDS.classCtor) === true;
+        body = getFieldFast(slots, FIELDS.body);
+        closure = getNumber(getFieldFast(slots, FIELDS.env));
+        priv = getFieldFast(slots, FIELDS.priv);
+        mode = getFieldFast(slots, FIELDS.thisMode);
+      }
+    } else {
+      funcRealmId = getFieldOf(slots, FIELDS.realm);
+      isClassCtor = getFieldFast(slots, FIELDS.classCtor) === true;
+      body = getFieldFast(slots, FIELDS.body);
+      closure = getNumber(getFieldFast(slots, FIELDS.env));
+      priv = getFieldFast(slots, FIELDS.priv);
+      mode = getFieldFast(slots, FIELDS.thisMode);
+    }
+    let isBare = false;
+    let bodyId = -1;
+    if (!isClassCtor) {
+      if (typeof body === "object" && body.kind === "Function" && body.shape > 0) {
+        const bShape = body.shape;
+        let bBase = bShape << 2;
+        if (bBase >= bodySlotsTable.length || bodySlotsTable[bBase] === 0) {
+          bBase = ensureBodySlotsShape(bShape);
+        }
+        if (bodySlotsTable[bBase] === 1) {
+          const bareSlot = bodySlotsTable[bBase + 2];
+          isBare = bareSlot >= 0 && body.range[bareSlot] === true;
+          bodyId = getNumber(body.range[bodySlotsTable[bBase + 1]]);
+        } else {
+          const bareSlot = FIELDS.bare.slots[bShape];
+          isBare =
+            bareSlot >= 0 ? body.range[bareSlot] === true : getField(body, FIELDS.bare) === true;
+          const idSlot = FIELDS.id.slots[bShape];
+          bodyId = getNumber(idSlot >= 0 ? body.range[idSlot] : getFieldOf(body, FIELDS.id));
+        }
+      } else {
+        isBare = getField(body, FIELDS.bare) === true;
+        bodyId = getNumber(getFieldOf(body, FIELDS.id));
+      }
+    }
+    const info: CachedFuncCallInfo = {
+      realmId: funcRealmId,
+      isClassCtor,
+      isBare,
+      bodyId,
+      closure,
+      priv,
+      mode,
+    };
+    if (typeof slots === "object" && slots !== null) funcCallInfoCache.set(slots, info);
+    return info;
+  };
   const callObjectAt = (
     func: NObj,
     thisValue: NativeValue,
@@ -3621,81 +3769,25 @@ export const createNativePorts = (program: Program): NativePorts => {
       const frame = new NFrame(func, args, thisValue, site, callers);
       h.setCallers(frame);
       const prevRealmId = h.realmId;
-      const slots = h.slots[funcId] as Value;
-      let funcRealmId: Value;
-      let body: Value;
-      let closure: number;
-      let priv: Value;
-      let mode: Value;
-      let isClassCtor = false;
-      if (typeof slots === "object" && slots.kind === "Function" && slots.shape > 0) {
-        const sShape = slots.shape;
-        let base = sShape << 3;
-        if (base >= funcSlotsTable.length || funcSlotsTable[base] === 0) {
-          base = ensureFuncSlotsShape(sShape);
-        }
-        if (funcSlotsTable[base] === 1) {
-          const range = slots.range;
-          funcRealmId = range[funcSlotsTable[base + 1]];
-          isClassCtor = range[funcSlotsTable[base + 2]] === true;
-          body = range[funcSlotsTable[base + 3]];
-          closure = getNumber(range[funcSlotsTable[base + 4]]);
-          priv = range[funcSlotsTable[base + 5]];
-          mode = range[funcSlotsTable[base + 6]];
-        } else {
-          const rIdx = FIELDS.realm.slots[sShape];
-          funcRealmId = rIdx >= 0 ? slots.range[rIdx] : getFieldOf(slots, FIELDS.realm);
-          isClassCtor = getFieldFast(slots, FIELDS.classCtor) === true;
-          body = getFieldFast(slots, FIELDS.body);
-          closure = getNumber(getFieldFast(slots, FIELDS.env));
-          priv = getFieldFast(slots, FIELDS.priv);
-          mode = getFieldFast(slots, FIELDS.thisMode);
-        }
-      } else {
-        funcRealmId = getFieldOf(slots, FIELDS.realm);
-        isClassCtor = getFieldFast(slots, FIELDS.classCtor) === true;
-        body = getFieldFast(slots, FIELDS.body);
-        closure = getNumber(getFieldFast(slots, FIELDS.env));
-        priv = getFieldFast(slots, FIELDS.priv);
-        mode = getFieldFast(slots, FIELDS.thisMode);
-      }
+      const info = getFuncCallInfo(h.slots[funcId] as Value);
+      const funcRealmId = info.realmId;
       if (funcRealmId !== prevRealmId) enterRealm(funcRealmId);
       const envSize = h.environmentSize;
       let result: Result;
-      if (isClassCtor) {
+      if (info.isClassCtor) {
         result = crossing(
           "OrdinaryCallRun",
           ["state", "n", "n", "n"],
           [STATE, func, thisValue, args],
         );
       } else {
-        let isBare: boolean;
-        let bodyId: number;
-        if (typeof body === "object" && body.kind === "Function" && body.shape > 0) {
-          const bShape = body.shape;
-          let bBase = bShape << 2;
-          if (bBase >= bodySlotsTable.length || bodySlotsTable[bBase] === 0) {
-            bBase = ensureBodySlotsShape(bShape);
-          }
-          if (bodySlotsTable[bBase] === 1) {
-            const bareSlot = bodySlotsTable[bBase + 2];
-            isBare = bareSlot >= 0 && body.range[bareSlot] === true;
-            bodyId = getNumber(body.range[bodySlotsTable[bBase + 1]]);
-          } else {
-            const bareSlot = FIELDS.bare.slots[bShape];
-            isBare =
-              bareSlot >= 0 ? body.range[bareSlot] === true : getField(body, FIELDS.bare) === true;
-            const idSlot = FIELDS.id.slots[bShape];
-            bodyId = getNumber(idSlot >= 0 ? body.range[idSlot] : getFieldOf(body, FIELDS.id));
-          }
-        } else {
-          isBare = getField(body, FIELDS.bare) === true;
-          bodyId = getNumber(getFieldOf(body, FIELDS.id));
-        }
+        const closure = info.closure;
+        const priv = info.priv;
         let context: NCtx;
-        if (isBare) {
+        if (info.isBare) {
           context = new NCtx(closure, closure, priv, func, null);
         } else {
+          const mode = info.mode;
           if (mode !== "strict" && mode !== "lexical") {
             throw new TlaStepEngineFallback("a sloppy function's this");
           }
@@ -3720,6 +3812,7 @@ export const createNativePorts = (program: Program): NativePorts => {
           context = new NCtx(environment, environment, priv, func, null);
         }
         const callArgs = Array.isArray(args) ? args : toList(args);
+        const bodyId = info.bodyId;
         const cachedFrag = natives.calls[bodyId];
         const runRes: Result =
           cachedFrag !== undefined && cachedFrag !== null
@@ -3868,6 +3961,11 @@ export const createNativePorts = (program: Program): NativePorts => {
     isModelCallBuiltin || callBuiltinKey.startsWith("ProgramCallBuiltin@");
   const hasClockRead = program.context.environment.definitions.has("ClockRead@ESRuntime");
   const hasRandomCall = program.context.environment.definitions.has("RandomCall@ESRuntime");
+  const hasFormatStack = program.context.environment.definitions.has("FormatStack@ESRuntime");
+  const hostBuiltinModuleKey =
+    program.context.environment.substitutions.get("HostBuiltinModule@ESRuntime") ??
+    "HostBuiltinModule@ESRuntime";
+  const hasHostBuiltinModule = program.context.environment.definitions.has(hostBuiltinModuleKey);
   const hostProcessKey =
     program.context.environment.substitutions.get("HostProcess@ESRuntime") ??
     "HostProcess@ESRuntime";
@@ -4507,6 +4605,83 @@ export const createNativePorts = (program: Program): NativePorts => {
             ["handler", toTla(second)],
             ["target", toTla(first)],
           ]),
+        ),
+      );
+    }
+    if (builtin === "Symbol") {
+      if (newTarget !== undefined) return NONE;
+      if (first !== undefined && typeof first !== "string") return NONE;
+      const desc = first === undefined ? registers.constants.undefinedValue : toTla(first);
+      const syms = getList(heap().getField(FIELDS.syms));
+      const symbol = heap().getSymbol(syms.length + 1);
+      heap().setField("syms", createTuple([...syms, desc]));
+      return symbol;
+    }
+    if (builtin === "ArrayBuffer") {
+      const second = args.length > 1 ? args[1] : undefined;
+      if (second !== undefined || newTarget === undefined) return NONE;
+      const byteLen =
+        first === undefined
+          ? 0
+          : typeof first === "number" && Number.isInteger(first) && first >= 0 && first <= 65536
+            ? first
+            : -1;
+      if (byteLen < 0) return NONE;
+      const prototype = getConstructedPrototype(newTarget);
+      if (prototype === undefined) return NONE;
+      const constants = registers.constants;
+      return heap().getRef(
+        heap().allocObject(
+          prototype,
+          "arrayBuffer",
+          constants.makeArrayBufferSlots([
+            getZeroBlock(byteLen),
+            false,
+            false,
+            false,
+            constants.empty,
+          ]),
+        ),
+      );
+    }
+    if (builtin === "DataView") {
+      if (
+        newTarget === undefined ||
+        !(first instanceof NObj) ||
+        heap().getClass(first.id) !== "arrayBuffer"
+      ) {
+        return NONE;
+      }
+      const second = args.length > 1 ? args[1] : undefined;
+      const third = args.length > 2 ? args[2] : undefined;
+      const offset =
+        second === undefined
+          ? 0
+          : typeof second === "number" && Number.isInteger(second) && second >= 0
+            ? second
+            : -1;
+      if (offset < 0) return NONE;
+      if (
+        third !== undefined &&
+        (typeof third !== "number" || !Number.isInteger(third) || third < 0)
+      ) {
+        return NONE;
+      }
+      const bufSlots = heap().getSlots(first.id);
+      if (getFieldOf(bufSlots, FIELD_DETACHED) === true) return NONE;
+      const bufLen = getNumber(getFieldOf(getFieldOf(bufSlots, FIELDS.data), FIELDS.size));
+      if (offset > bufLen) return NONE;
+      const isFixed = isEmptyModel(getFieldOf(bufSlots, FIELD_MAX));
+      const viewLen: Value =
+        third !== undefined ? third : isFixed ? bufLen - offset : registers.constants.empty;
+      if (typeof viewLen === "number" && offset + viewLen > bufLen) return NONE;
+      const prototype = getConstructedPrototype(newTarget);
+      if (prototype === undefined) return NONE;
+      return heap().getRef(
+        heap().allocObject(
+          prototype,
+          "dataView",
+          registers.constants.makeDataViewSlots([toTla(first), offset, viewLen]),
         ),
       );
     }
@@ -6865,6 +7040,12 @@ export const createNativePorts = (program: Program): NativePorts => {
       }
       return NONE;
     }
+    if (method === "hrtimeGet") {
+      if (second === "bigint") {
+        return fromTla(getFieldOf(heap().getSlots(func.id), FIELDS.data));
+      }
+      return NONE;
+    }
     if (method === "asyncHooksGet") {
       return first instanceof NObj && (second === "AsyncResource" || second === "AsyncLocalStorage")
         ? getV(first, second, first)
@@ -6876,6 +7057,104 @@ export const createNativePorts = (program: Program): NativePorts => {
         const modName = values[0];
         if (modName === "node:process" || modName === "process") {
           return fromTla(getFieldOf(heap().getSlots(func.id), FIELDS.data));
+        }
+        if (modName === "node:async_hooks" || modName === "async_hooks") {
+          const existing = lookup(heap().getField(FIELDS.required), 0);
+          if (existing !== undefined) {
+            const modObj = fromTla(getFieldOf(existing, FIELDS.module));
+            if (modObj instanceof NObj) return getV(modObj, "exports", modObj);
+            return NONE;
+          }
+          const empty = registers.constants.empty;
+          const makeHostMethod = (
+            mName: string,
+            mLen: number,
+            mCtor: boolean,
+            stopName: string,
+            mMethod: string,
+            mData: Value,
+          ) => {
+            const stopUnits = toCodeUnitSequence(stopName);
+            const fn = createBuiltinObject(MODULE_HOST_STOP_ID, mLen, mName, mCtor, stopUnits);
+            return createStoppingProxy(fn, stopName, [
+              { trap: "get", method: "hostMethodGet", data: stopUnits },
+              { trap: "apply", method: mMethod, data: mData },
+            ]);
+          };
+          const runProxy = makeHostMethod(
+            "runInAsyncScope",
+            2,
+            false,
+            "AsyncResource",
+            "asyncRun",
+            empty,
+          );
+          const destroyProxy = makeHostMethod(
+            "emitDestroy",
+            0,
+            false,
+            "AsyncResource",
+            "asyncDestroy",
+            empty,
+          );
+          const resourceFn = createBuiltinObject(
+            createTuple(["Module", "asyncResource"]),
+            1,
+            "AsyncResource",
+            true,
+            createRecord([
+              ["destroy", toTla(destroyProxy)],
+              ["run", toTla(runProxy)],
+            ]),
+          );
+          const resourceProxy = createStoppingProxy(resourceFn, "AsyncResource", [
+            { trap: "get", method: "asyncResourceClassGet" },
+            { trap: "construct", method: "asyncResourceConstruct" },
+          ]);
+          const hooksId = heap().allocObject(
+            null,
+            "ordinary",
+            registers.constants.makeNone([true]),
+          );
+          heap().putOwn(hooksId, "AsyncResource", dataDesc(resourceProxy, true, true, true));
+          const storageFn = createBuiltinObject(
+            MODULE_HOST_STOP_ID,
+            0,
+            "",
+            true,
+            toCodeUnitSequence("AsyncLocalStorage"),
+          );
+          const storageProxy = createStoppingProxy(storageFn, "AsyncLocalStorage", [
+            { trap: "construct", method: "asyncLocalStorageConstruct" },
+            { trap: "get", method: "asyncLocalStorageClassGet" },
+          ]);
+          heap().putOwn(hooksId, "AsyncLocalStorage", dataDesc(storageProxy, true, true, true));
+          const hooksProxy = createStoppingProxy(heap().getRef(hooksId), "async_hooks", [
+            { trap: "get", method: "asyncHooksGet" },
+          ]);
+          const moduleId = heap().allocObject(
+            intrinsic("ObjectPrototype"),
+            "ordinary",
+            registers.constants.makeNone([true]),
+          );
+          heap().putOwn(moduleId, "exports", dataDesc(hooksProxy, true, true, true));
+          const moduleRef = heap().getRef(moduleId);
+          heap().setField(
+            "required",
+            combineFunctions(
+              createFunction([
+                [
+                  0,
+                  createRecord([
+                    ["loaded", true],
+                    ["module", toTla(moduleRef)],
+                  ]),
+                ],
+              ]),
+              getFunction(heap().getField(FIELDS.required)),
+            ),
+          );
+          return hooksProxy;
         }
         if (modName === "tla-ts:dom") {
           const kindVal = toTla(values.length > 1 ? values[1] : undefined);
@@ -6952,6 +7231,13 @@ export const createNativePorts = (program: Program): NativePorts => {
             ),
           );
           return proxy;
+        }
+        if (typeof modName === "string" && !modName.startsWith("tla-ts:") && hasHostBuiltinModule) {
+          const file = callTla(program, hostBuiltinModuleKey, [toCodeUnitSequence(modName)]);
+          if (file === 0) return undefined;
+          if (typeof file === "number" && file > 0) {
+            return requireCommonJsFile(file, 0);
+          }
         }
       }
       return NONE;
@@ -7126,6 +7412,80 @@ export const createNativePorts = (program: Program): NativePorts => {
         ? constructArray(args, newTarget)
         : construct(builtin, args, newTarget);
     }
+    if (builtin === "Error" && hasFormatStack) {
+      if (method === "setStack") {
+        if (!(thisValue instanceof NObj) || heap().getClass(thisValue.id) !== "error") {
+          return undefined;
+        }
+        const slots = heap().getSlots(thisValue.id);
+        heap().setSlots(
+          thisValue.id,
+          combineFunctions(createFunction([["stack", toTla(first)]]), getFunction(slots)),
+        );
+        return undefined;
+      }
+      if (method === "getStack") {
+        if (!(thisValue instanceof NObj) || heap().getClass(thisValue.id) !== "error") {
+          return undefined;
+        }
+        const slots = heap().getSlots(thisValue.id);
+        const existingStack = getField(slots, FIELD_STACK);
+        if (existingStack !== undefined) return fromTla(existingStack);
+        const trace = getField(slots, FIELD_TRACE);
+        if (trace === undefined || getField(trace, FIELD_DROPPED) !== undefined) return NONE;
+        const limit = getField(trace, FIELD_LIMIT);
+        if (typeof limit === "number" && limit < 0) return undefined;
+        if (limit === 0 && getField(trace, FIELDS.realm) === 1 && heap().realmId === 1) {
+          const gErr = getChainData(intrinsic("GlobalObject"), "Error");
+          if (gErr === NONE) return NONE;
+          if (gErr !== undefined && gErr !== null) {
+            if (!(gErr instanceof NObj)) return NONE;
+            const p = getChainData(gErr, "prepareStackTrace");
+            if (p === NONE || isCallable(p)) return NONE;
+          }
+          const q = getChainData(intrinsic("Error"), "prepareStackTrace");
+          if (q === NONE || isCallable(q)) return NONE;
+          const getErrorData = (start: NObj, prop: string): NativeValue | typeof NONE => {
+            let cur: NativeValue = start;
+            while (cur instanceof NObj) {
+              const cls = heap().getClass(cur.id);
+              if (GET_EXOTIC.has(cls)) return NONE;
+              const own = heap().getOwn(cur.id, prop);
+              if (own !== undefined) return isData(own) ? own.value : NONE;
+              cur = heap().getProto(cur.id);
+            }
+            return undefined;
+          };
+          let chain: NativeValue = thisValue;
+          while (chain instanceof NObj) {
+            if (heap().getClass(chain.id) === "proxy") return NONE;
+            chain = heap().getProto(chain.id);
+          }
+          const nameVal = getErrorData(thisValue, "name");
+          if (nameVal === NONE || (nameVal !== undefined && typeof nameVal !== "string")) {
+            return NONE;
+          }
+          const msgVal = getErrorData(thisValue, "message");
+          if (msgVal === NONE || (msgVal !== undefined && typeof msgVal !== "string")) {
+            return NONE;
+          }
+          const nameStr = nameVal === undefined ? "Error" : nameVal;
+          const msgStr = msgVal === undefined ? "" : msgVal;
+          const text = nameStr === "" ? msgStr : msgStr === "" ? nameStr : `${nameStr}: ${msgStr}`;
+          heap().setSlots(
+            thisValue.id,
+            combineFunctions(createFunction([["stack", toTla(text)]]), getFunction(slots)),
+          );
+          return text;
+        }
+        return NONE;
+      }
+    }
+    if (builtin === "ArrayBuffer" && method === "isView") {
+      if (!(first instanceof NObj)) return false;
+      const cls = heap().getClass(first.id);
+      return cls === "typedArray" || cls === "dataView";
+    }
     if (builtin === "JSON" && method === "parse") return parseJson(first, second);
     if (builtin === "JSON" && method === "stringify") {
       return stringifyJson(first, second, args.length > 2 ? args[2] : undefined);
@@ -7259,6 +7619,14 @@ export const createNativePorts = (program: Program): NativePorts => {
         if (OWN_EXOTIC.has(objectClass) || objectClass === "error") return NONE;
         return heap().getOwn(thisValue.id, key) !== undefined;
       }
+      if (method === "propertyIsEnumerable" && thisValue instanceof NObj) {
+        const key = toKey(first);
+        if (key === undefined) return NONE;
+        const objectClass = heap().getClass(thisValue.id);
+        if (OWN_EXOTIC.has(objectClass) || objectClass === "error") return NONE;
+        const desc = heap().getOwn(thisValue.id, key);
+        return desc !== undefined && desc.enumerable;
+      }
       return NONE;
     }
     if (
@@ -7303,6 +7671,9 @@ export const createNativePorts = (program: Program): NativePorts => {
         ? sliceArray(thisValue, first, second)
         : spliceArray(thisValue, args);
     }
+    if (builtin === "Reflect" && method === "apply") {
+      return isCallable(first) ? applyFunction(first, second, args[2]) : NONE;
+    }
     if (builtin === "Reflect" && method === "ownKeys") {
       return hasOrdinaryKeys(first) ? createArrayFromList(heap().getOwnKeys(first.id)) : NONE;
     }
@@ -7313,9 +7684,15 @@ export const createNativePorts = (program: Program): NativePorts => {
       return defineOwnProperty(first, key, descriptor);
     }
     if (builtin !== "WeakMap" && builtin !== "WeakSet") return NONE;
-    if (!(thisValue instanceof NObj) || !(first instanceof NObj)) return NONE;
+    if (!(thisValue instanceof NObj)) return NONE;
     const isMap = builtin === "WeakMap";
     if (heap().getClass(thisValue.id) !== (isMap ? "weakMap" : "weakSet")) return NONE;
+    if (!(first instanceof NObj)) {
+      if (first instanceof NSym) return NONE;
+      if (isMap && method === "get") return undefined;
+      if (method === "has" || method === "delete") return false;
+      return NONE;
+    }
     const slots = heap().getSlots(thisValue.id);
     const field = isMap ? FIELDS.weakMapData : FIELDS.weakSetData;
     const data = getFieldOf(slots, field);
@@ -7349,6 +7726,15 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (typeof data !== "object" || data.kind !== "Set") return NONE;
     const isMember = data.elements.some((element) => valuesEqual(element, key));
     if (method === "has") return isMember;
+    if (method === "delete") {
+      if (!isMember) return false;
+      const written = createSet(data.elements.filter((element) => !valuesEqual(element, key)));
+      heap().setSlots(
+        thisValue.id,
+        updateFunction(slots, [field.name], 0, () => written),
+      );
+      return true;
+    }
     if (method !== "add") return NONE;
     const written = isMember ? data : createSet([...data.elements, key]);
     heap().setSlots(
@@ -9215,9 +9601,8 @@ export const createNativePorts = (program: Program): NativePorts => {
             const pk = stored?.prefixKey;
             if (pk !== undefined && stored !== undefined) {
               rmPrefixKey = pk;
-              const totalDefs = stored.definitionNodes.length;
               const prefDefs = stored.prefixTreeCount ?? 0;
-              isFullPrefix = totalDefs > 0 && prefDefs * 4 >= totalDefs * 3;
+              isFullPrefix = prefDefs > 100;
             }
           },
         );
@@ -9531,7 +9916,7 @@ export const createNativePorts = (program: Program): NativePorts => {
             }
           }
         }
-        if (!hasBackEdgeToRoot) {
+        if (!hasBackEdgeToRoot && allSubInPrefix) {
           const rootMod = mods[0];
           const subIds: number[] = [];
           for (let i = 1; i < mods.length; i++) subIds.push(mods[i].fileId);
@@ -10036,32 +10421,8 @@ export const createNativePorts = (program: Program): NativePorts => {
               (preExitCode === undefined ||
                 valuesEqual(getField(postState, FIELDS.exitCode)!, preExitCode)) &&
               (preJobs === undefined || valuesEqual(getField(postState, RM_JOBS_FIELD)!, preJobs));
-            let nonPrefixChecks: RunModuleNonPrefixCheck[] | undefined;
-            let canEarlyCache = isPureEval && allSubInPrefix;
-            if (isPureEval && !allSubInPrefix) {
-              const checks: RunModuleNonPrefixCheck[] = [];
-              let ok = true;
-              for (let i = 1; i < mods.length; i++) {
-                const mEntry = mods[i];
-                if (isFileInPrefix(mEntry.fileId)) continue;
-                if (checks.length >= 24 || mEntry.node === empty) {
-                  ok = false;
-                  break;
-                }
-                const bVal = getFieldOf(mEntry.node, FIELDS.body);
-                const bCodeId = getNumber(getFieldOf(bVal, FIELDS.code));
-                const sig = hashNonPrefixModule(mEntry.fileId, bCodeId);
-                if (sig === undefined) {
-                  ok = false;
-                  break;
-                }
-                checks.push({ fileId: mEntry.fileId, bodyCodeId: bCodeId, sig });
-              }
-              if (ok) {
-                nonPrefixChecks = checks;
-                canEarlyCache = true;
-              }
-            }
+            const nonPrefixChecks: RunModuleNonPrefixCheck[] | undefined = undefined;
+            const canEarlyCache = isPureEval && allSubInPrefix;
             const savedDetached = saveRunModuleSubgraphSnapshot(
               subgraphKey,
               {
@@ -10299,7 +10660,7 @@ export const createNativePorts = (program: Program): NativePorts => {
           }
         }
       }
-      if (!hasBack && rmPrefixKey !== undefined) {
+      if (!hasBack && allSubInPrefix && rmPrefixKey !== undefined) {
         const subIds: number[] = [];
         for (let i = 1; i < mods.length; i++) subIds.push(mods[i].fileId);
         subgraphKey = `${rmPrefixKey}\0${rootMod0.fileId}\0${subIds.join(",")}\0${rootTargetFileIds.join(",")}\0${rootPhaseTargetFileIds.join(",")}\0${rmHostSig}`;

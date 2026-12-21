@@ -2382,6 +2382,8 @@ export class NativeHeap {
       this.isEnvironmentDirty[id] = false;
       if (id < this.envValidEpoch.length) this.envValidEpoch[id] = 0;
     }
+    const dirty = this.dirtyEnvironments;
+    while (dirty.length > 0 && dirty[dirty.length - 1] > size) dirty.pop();
     this.environmentSize = size;
   }
 

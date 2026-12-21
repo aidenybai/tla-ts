@@ -871,6 +871,10 @@ export const getInferredNames = (
   const inferredNames = new Map<ts.Node, string>();
   for (const file of files) {
     if (file.kind === "json" || file.isRejected === true) continue;
+    if (file.ensureSourceFile !== undefined) {
+      file.sourceFile = file.ensureSourceFile();
+      file.ensureSourceFile = undefined;
+    }
     const wrapper = file.kind === "commonjs" ? getWrapper(file.sourceFile) : undefined;
     const units: UnitRoot[] = [
       wrapper !== undefined
