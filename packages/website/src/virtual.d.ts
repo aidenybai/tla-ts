@@ -16,7 +16,8 @@ declare module "virtual:docs" {
 }
 
 declare module "virtual:bugs" {
-  export const npmBugs: import("@/lib/site-data").BugListing[];
+  export const bugPoints: import("../scripts/bug-embeddings").BugPoint[];
+  export const listings: import("@/lib/site-data").BugListing[];
 }
 
 declare module "virtual:initial-compilation" {

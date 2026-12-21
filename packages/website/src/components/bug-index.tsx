@@ -2,6 +2,7 @@ import { IconChevronSm, IconSearch } from "@pierre/icons";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "cn";
+import { BugMap } from "@/components/bug-map";
 import { BugName, FixLink, ProjectLogo, ProjectStats } from "@/components/found-bugs";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import type { BugCategory, BugListing } from "@/lib/site-data";
@@ -91,6 +92,13 @@ const BugIndexSearch = () => {
       />
     </label>
   );
+};
+
+const BugIndexMap = () => {
+  const index = bugIndexContext.useParts();
+  return index.matches.length ? (
+    <BugMap key={`${index.tab}:${index.query}`} bugs={index.bugs} matches={index.matches} />
+  ) : null;
 };
 
 const ROW_HEIGHT_PX = 40;
@@ -256,5 +264,6 @@ export const BugIndex = {
   Root: BugIndexRoot,
   Tabs: BugIndexTabs,
   Search: BugIndexSearch,
+  Map: BugIndexMap,
   List: BugIndexList,
 };

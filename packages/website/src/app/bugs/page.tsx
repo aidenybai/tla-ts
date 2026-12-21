@@ -1,6 +1,6 @@
 import { use } from "react";
-import { npmBugs } from "virtual:bugs";
-import { bugsHead, featuredBugs } from "virtual:site-data";
+import { listings } from "virtual:bugs";
+import { bugsHead } from "virtual:site-data";
 import NotFound from "@/app/404/page";
 import { Article } from "@/components/article";
 import { Content, ContentBlocks } from "@/components/content";
@@ -13,7 +13,6 @@ import type { ContentSection } from "@/lib/site-data";
 import { BUGS_ROUTE, getCurrentRoute, type PageProps } from "@/router";
 import { TitleText } from "@/components/ui/title-text";
 
-const listings = [...featuredBugs, ...npmBugs];
 const route = import.meta.env.SSR ? undefined : getCurrentRoute();
 const getSlug = (bugRoute: string) => bugRoute.slice(BUGS_ROUTE.length + 1);
 const fetchedSections =
@@ -59,6 +58,7 @@ const Page = (props: PageProps) => {
               <BugIndex.Root bugs={listings}>
                 <BugIndex.Tabs />
                 <BugIndex.Search />
+                <BugIndex.Map />
                 <BugIndex.List />
               </BugIndex.Root>
             </Docs.Body>

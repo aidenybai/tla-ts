@@ -20,6 +20,7 @@ import { LOGO_PATH } from "./src/lib/logo";
 import { fillRoot } from "./src/lib/page-html";
 import { DOCS_GROUPS, DOCS_ROUTE, DOCS_SLUGS, getDocsRoute, getDocsSlug } from "./src/lib/docs";
 import { getSearch, getTraceSearch } from "./src/lib/search";
+import { getBugPoints } from "./scripts/bug-embeddings";
 import { getBugTrace } from "./scripts/bug-trace";
 import { BUG_CATEGORIES } from "./scripts/bug-categories";
 import { NPM_BUGS, POPULARITY } from "./scripts/npm-bugs";
@@ -442,16 +443,26 @@ const getNpmListing = (entry: (typeof LISTED_NPM_BUGS)[number]) =>
     stars: entry[1].stars,
   });
 
+const getFeaturedListings = () =>
+  FEATURED_BUGS.map((bug) =>
+    getBugListing({ slug: bug.slug, project: bug.project, ...POPULARITY[bug.name] }),
+  );
+
 const bugs = (): Plugin => ({
   name: "bugs",
   resolveId: (id) => (id === BUGS_MODULE ? `\0${BUGS_MODULE}` : undefined),
-  load(id) {
+  load(id, options) {
     if (id !== `\0${BUGS_MODULE}`) return undefined;
-    const listings = LISTED_NPM_BUGS.map(getNpmListing);
+    for (const path of BUG_PATHS) this.addWatchFile(path);
+    const listings = [...getFeaturedListings(), ...LISTED_NPM_BUGS.map(getNpmListing)];
     const logos = Object.fromEntries(
       [...PROJECT_LOGOS].filter((logo) => listings.some((bug) => bug.project === logo[0])),
     );
-    return `const logos = ${JSON.stringify(logos)};\nexport const npmBugs = ${JSON.stringify(listings)}.map((bug) => ({ ...bug, logo: logos[bug.project] }));`;
+    return [
+      `const logos = ${JSON.stringify(logos)};`,
+      `export const listings = ${JSON.stringify(listings)}.map((bug) => ({ ...bug, logo: logos[bug.project] }));`,
+      `export const bugPoints = ${JSON.stringify(options?.ssr ? [] : getBugPoints(listings))};`,
+    ].join("\n");
   },
   configureServer(server) {
     const highlighter = createHighlighter();
@@ -480,7 +491,7 @@ const siteData = (): Plugin => ({
     return [
       `export const examples = ${JSON.stringify(paths.map((path) => getExample(path, highlight)))};`,
       `export const bugsHead = ${JSON.stringify(BUGS_HEAD)};`,
-      `export const featuredBugs = ${JSON.stringify(FEATURED_BUGS.map((bug) => ({ ...getBugListing({ slug: bug.slug, project: bug.project, ...POPULARITY[bug.name] }), logo: PROJECT_LOGOS.get(bug.project) })))};`,
+      `export const featuredBugs = ${JSON.stringify(getFeaturedListings().map((bug) => ({ ...bug, logo: PROJECT_LOGOS.get(bug.project) })))};`,
       `export const npmHighlights = ${JSON.stringify(npmHighlights)};`,
       `export const npmBugCount = ${LISTED_NPM_BUGS.length};`,
       `export const benchmarks = ${JSON.stringify(getBenchmarks())};`,
