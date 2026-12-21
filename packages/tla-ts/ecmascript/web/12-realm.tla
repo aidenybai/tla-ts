@@ -5,11 +5,6 @@
 WebM(o, k, family, name, len, w) == [t |-> "wm", o |-> o, k |-> k, id |-> <<family, name>>, len |-> len, w |-> w]
 WebG(o, k, family, get, set, c) == [t |-> "wg", o |-> o, k |-> k, get |-> <<family, get>>, set |-> <<family, set>>, c |-> c]
 
-WebIntrinsicNames ==
-  <<"WebAgent", "WebIteratorPrototype">> \o
-  ConcatMap(WebInterfaces, LAMBDA x : <<"Web" \o x.name, "Web" \o x.name \o "Prototype", "WebOwn" \o x.name>>)
-WebIntrinsicIndex == [name \in Range(WebIntrinsicNames) |-> CHOOSE i \in DOMAIN WebIntrinsicNames : WebIntrinsicNames[i] = name]
-
 WebInterfaceObjects(s, realm, x) ==
   LET At(name) == Obj(realm[name])
       parent == CASE x.name = "DOMException" -> <<"FunctionPrototype", "ErrorPrototype">>

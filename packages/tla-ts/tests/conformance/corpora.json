@@ -122,5 +122,20 @@
     "repository": "https://github.com/tc39/test262.git",
     "commit": "bd21f3a3dd39843435b8394c7dd36439bb22dcab",
     "paths": ["harness", "test"]
+  },
+  {
+    "name": "wpt",
+    "repository": "https://github.com/web-platform-tests/wpt.git",
+    "commit": "cf8acb0d97d60d53f6d47e0a6bee2570c3fb23b4",
+    "paths": [
+      "common",
+      "dom",
+      "encoding",
+      "html/dom",
+      "html/webappapis",
+      "interfaces",
+      "resources",
+      "url"
+    ]
   }
 ]

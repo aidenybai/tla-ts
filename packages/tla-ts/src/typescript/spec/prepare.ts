@@ -39,6 +39,7 @@ import {
   getDependencies,
   getJsTlaTextsHash,
   HOOKS,
+  foldNames,
   type Library,
   readJsTlaFiles,
   readJsTlaTexts,
@@ -47,6 +48,7 @@ import { CANONICAL_MODULE } from "./canonical";
 import { NATIVE_MODULE } from "./native-module";
 import { getBufferMemoryDefinitions } from "./buffer-memory";
 import { getClockDefinitions } from "./clock";
+import type { WebLibrary } from "./compile";
 import { getRandomDefinitions } from "./random";
 import {
   getRealmQuery,
@@ -133,6 +135,8 @@ const EXTENSION_TEXTS = [
   ["ESCanonical", CANONICAL_MODULE],
   ["ESNative", NATIVE_MODULE],
 ] as const;
+
+const WEB_PROGRAM = EMPTY_PROGRAM.replace("EXTENDS ESRuntime", "EXTENDS ESRuntime, ESWeb");
 
 const REALM_ROOTS = ["InitialState", "Intrinsics", "RealmProperties", "IntrinsicIndex"];
 
@@ -268,6 +272,28 @@ const prepareModules = (
       viewTables,
     };
   });
+};
+
+export interface WebRuntime {
+  library: WebLibrary;
+  text: string;
+  module: PreparedModule;
+}
+
+export const prepareWeb = (source: string, runtime: JsTlaRuntime): WebRuntime => {
+  const text = foldNames(
+    source.replace("MODULE WEB ", "MODULE ESWeb ").replace("EXTENDS JS\n", "EXTENDS ESRuntime\n"),
+  );
+  return {
+    library: {
+      families: [...text.matchAll(/^(Web\w+)Builtin\(s, f, m,/gm)].map((match) => match[1]),
+      internalKeys: [
+        ...new Set([...source.matchAll(/\bSV\("([^"]+)"\)/g)].map((match) => match[1])),
+      ],
+    },
+    text,
+    module: prepareModules([["ESWeb", text]], runtime.whole, WEB_PROGRAM)[0],
+  };
 };
 
 const encodePreparedModules = (modules: readonly PreparedModule[]) => {

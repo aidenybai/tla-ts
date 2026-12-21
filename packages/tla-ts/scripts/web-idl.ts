@@ -439,6 +439,7 @@ const getExoticFlags = (
 export const writeWebTables = (idl: WebIdl, implemented: ImplementedOperators): WebTables => {
   const writeType = createTypeWriter(idl);
   const members: WebTables["members"] = [];
+  const intrinsicNames = ["WebAgent", "WebIteratorPrototype"];
   const interfaceLines: string[] = [];
   const propertyLines: string[] = [];
   const builtins: string[] = [];
@@ -507,6 +508,7 @@ export const writeWebTables = (idl: WebIdl, implemented: ImplementedOperators): 
         : aliases?.type === "identifier-list"
           ? aliases.value.map((entry) => entry.value)
           : [];
+    intrinsicNames.push(`Web${name}`, `Web${name}Prototype`, `WebOwn${name}`);
     interfaceLines.push(
       `[name |-> ${getText(name)}, units |-> ${getUnits(name)}, parent |-> ${getText(definition.parent ?? "")}, kind |-> "${definition.kind}", length |-> ${constructors.length === 0 ? 0 : getLength(constructors)}, isGlobal |-> ${getBoolean(isGlobal)}, isShown |-> ${getBoolean(hasInterfaceObject)}, aliases |-> ${getTuple(aliasNames.map(getUnits))}]`,
     );
@@ -833,6 +835,7 @@ export const writeWebTables = (idl: WebIdl, implemented: ImplementedOperators): 
     members,
     text: [
       `WebInterfaces ==\n  << ${interfaceLines.join(",\n     ")} >>`,
+      `WebIntrinsicIndex ==\n  [${intrinsicNames.map((name, index) => `${name} |-> ${index + 1}`).join(",\n   ")}]`,
       `WebRealmMembers ==\n  << ${propertyLines.join(",\n     ")} >>`,
       `WebDictionaries ==\n  [${dictionaryLines.join(",\n   ")}]`,
       `WebEventInits ==\n  [${eventInits.join(",\n   ")}]`,

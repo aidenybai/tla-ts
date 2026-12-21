@@ -1,11 +1,19 @@
+import { fork } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, extname, join, relative } from "node:path";
 import { TlaTypeScriptError } from "../src/errors";
 import { check } from "../src/parallel";
 import { compileToJsTla, type PageScript } from "../src/typescript/spec/compile";
 import { foldNames } from "../src/typescript/spec/library";
-import { getScriptSteps, prepareRuntime } from "../src/typescript/spec/prepare";
-import { listFiles } from "./corpora";
+import { getScriptSteps, prepareRuntime, prepareWeb } from "../src/typescript/spec/prepare";
+import {
+  CONFORMANCE_DIRECTORY,
+  CORPORA_DIRECTORY,
+  getOption,
+  listFiles,
+  sortById,
+  writeLines,
+} from "./corpora";
 import { ScriptUsageError } from "./errors";
 
 interface Subtest {
@@ -53,20 +61,14 @@ const REPORT_STEPS = foldNames(
   ).replaceAll("InitialState", "WebInitialState"),
 );
 
-const [root, ...prefixes] = process.argv.slice(2).filter((argument) => !argument.startsWith("--"));
-if (root === undefined || !existsSync(join(root, "resources/testharness.js"))) {
-  throw new ScriptUsageError("Usage: wpt <wpt> [prefix ...] [--shard=<index>/<count>]");
-}
+const EXPECTED_PATH = join(CONFORMANCE_DIRECTORY, "wpt.json");
 
-const source = readFileSync(join(ECMASCRIPT_DIRECTORY, "WEB.tla"), "utf8")
-  .replace("MODULE WEB ", "MODULE ESWeb ")
-  .replace("EXTENDS JS\n", "EXTENDS ESRuntime\n");
-const library = foldNames(source);
-const families = [...library.matchAll(/^(Web\w+)Builtin\(s, f, m,/gm)].map((match) => match[1]);
-const internalKeys = [
-  ...new Set([...source.matchAll(/\bSV\("([^"]+)"\)/g)].map((match) => match[1])),
-];
-const runtime = prepareRuntime(ECMASCRIPT_DIRECTORY);
+const root = getOption("--wpt") ?? join(CORPORA_DIRECTORY, "wpt");
+if (!existsSync(join(root, "resources/testharness.js"))) {
+  throw new ScriptUsageError(
+    `${root} has no web platform tests; run pnpm conformance:fetch, or name a checkout with --wpt`,
+  );
+}
 
 const REWRITES = new Map([["resources/WebIDLParser.js", "resources/webidl2/lib/webidl2.js"]]);
 
@@ -98,11 +100,7 @@ const readResources = (id: string, source: string) => {
 const getPage = (id: string) => {
   const test = readScript(id);
   const url = `${ORIGIN}/${id.replace(/\.js$/, ".html")}`;
-  const isInWindow =
-    !id.endsWith(".any.js") ||
-    (getMetadata(test.source, "global")[0] ?? "window").split(",").includes("window");
   return {
-    isInWindow,
     url,
     resources: readResources(id, test.source),
     scripts: [
@@ -122,74 +120,169 @@ const getPage = (id: string) => {
 };
 
 const getPrintedText = (printed: string) =>
-  String.fromCharCode(...(printed.match(/\d+/g) ?? []).map(Number));
+  (printed.match(/\d+/g) ?? []).map((unit) => String.fromCharCode(Number(unit))).join("");
 
-const runTest = async (id: string, page: ReturnType<typeof getPage>): Promise<WptRun> => {
-  try {
-    const spec = compileToJsTla("", "page.js", runtime, {
-      isModule: false,
-      model: {
-        steps: REPORT_STEPS,
-        entries: [],
-        extensions: ["ESWeb"],
-        reads: library,
-        web: { families, internalKeys, page },
-      },
-    });
-    const prints: string[] = [];
-    const result = await check({
-      ...spec,
-      loadModule: (name) => (name === "ESWeb" ? library : spec.loadModule(name)),
-      onPrint: (text) => {
-        prints.push(text);
-      },
-    });
-    const printed = prints.find((text) => /^\[\s*report \|->/.test(text));
-    return printed === undefined || !printed.includes('type |-> "string"')
-      ? {
-          kind: "stopped",
-          id,
-          reason: `${result.failure?.message ?? "no report"} ${prints.at(-1) ?? ""}`,
-        }
-      : { kind: "reported", id, report: JSON.parse(getPrintedText(printed)) };
-  } catch (error) {
-    if (!(error instanceof TlaTypeScriptError)) throw error;
-    return { kind: "stopped", id, reason: error.message };
+const createRunner = () => {
+  const runtime = prepareRuntime(ECMASCRIPT_DIRECTORY);
+  const web = prepareWeb(readFileSync(join(ECMASCRIPT_DIRECTORY, "WEB.tla"), "utf8"), runtime);
+  return async (id: string): Promise<WptRun> => {
+    try {
+      const spec = compileToJsTla("", "page.js", runtime, {
+        isModule: false,
+        model: {
+          steps: REPORT_STEPS,
+          entries: [],
+          extensions: ["ESWeb"],
+          reads: web.text,
+          web: { ...web.library, page: getPage(id) },
+        },
+      });
+      const prints: string[] = [];
+      const result = await check({
+        ...spec,
+        preparedModules: [...spec.preparedModules, web.module],
+        onPrint: (text) => {
+          prints.push(text);
+        },
+      });
+      const printed = prints.find((text) => /^\[\s*report \|->/.test(text));
+      return printed === undefined || !printed.includes('type |-> "string"')
+        ? {
+            kind: "stopped",
+            id,
+            reason: `${result.failure?.message ?? "no report"} ${prints.at(-1) ?? ""}`,
+          }
+        : { kind: "reported", id, report: JSON.parse(getPrintedText(printed)) };
+    } catch (error) {
+      if (!(error instanceof TlaTypeScriptError)) throw error;
+      return { kind: "stopped", id, reason: error.message };
+    }
+  };
+};
+
+/** A file's subtests that pass and those that don't, or why tla-ts stopped at the file. */
+type WptRecord =
+  | { kind: "ran"; id: string; passed: number; failed: string[] }
+  | { kind: "stopped"; id: string; reason: string };
+
+const getRecord = (run: WptRun): WptRecord =>
+  run.kind === "stopped"
+    ? { kind: "stopped", id: run.id, reason: getStopReason(run.reason) }
+    : {
+        kind: "ran",
+        id: run.id,
+        passed: run.report.tests.filter((test) => test.status === 0).length,
+        failed: [
+          ...run.report.tests
+            .filter((test) => test.status !== 0)
+            .map((test) => `${STATUS_NAMES[test.status]} ${test.name}`),
+          ...(run.report.status === 0 ? [] : [`ERROR ${run.report.message ?? ""}`]),
+        ],
+      };
+
+const getStopReason = (reason: string) =>
+  /tla-ts can't [^"]*/.exec(reason.replaceAll(/\s+/g, " "))?.[0].trim() ??
+  reason.replaceAll(/\s+/g, " ").slice(0, 200).trim();
+
+const isInWindow = (id: string) =>
+  !id.endsWith(".any.js") ||
+  (getMetadata(readFileSync(join(root, id), "utf8"), "global")[0] ?? "window")
+    .split(",")
+    .includes("window");
+
+const report = (run: WptRun, record: WptRecord) => {
+  if (record.kind === "stopped") {
+    console.log(`STOP ${record.id} ${record.reason}`);
+    return;
+  }
+  const total = record.passed + record.failed.length;
+  console.log(
+    `${record.failed.length === 0 ? "PASS" : "FAIL"} ${record.id} ${record.passed}/${total}`,
+  );
+  if (run.kind === "stopped") return;
+  for (const test of run.report.tests) {
+    if (test.status !== 0) {
+      console.log(`  ${STATUS_NAMES[test.status]} ${test.name}: ${test.message ?? ""}`);
+    }
   }
 };
 
-const [shard, shardCount] = (
-  process.argv.find((argument) => argument.startsWith("--shard="))?.slice(8) ?? "1/1"
-)
-  .split("/")
-  .map(Number);
-const ids = listFiles(root)
-  .map((path) => relative(root, path))
-  .filter(
-    (id) =>
-      /\.(?:any|window)\.js$/.test(id) &&
-      (prefixes.length === 0 || prefixes.some((prefix) => id.startsWith(prefix))),
-  )
-  .filter((_id, index) => index % shardCount === shard - 1);
+const isWorse = (expected: WptRecord, actual: WptRecord) =>
+  expected.kind === "ran" &&
+  (actual.kind === "stopped" ||
+    actual.passed < expected.passed ||
+    actual.failed.some((name) => !expected.failed.includes(name)));
 
-const counts = new Map<string, number>();
-for (const id of ids) {
-  const page = getPage(id);
-  if (!page.isInWindow) continue;
-  const run = await runTest(id, page);
-  if (run.kind === "stopped") {
-    counts.set("STOP", (counts.get("STOP") ?? 0) + 1);
-    console.log(`STOP ${id} ${run.reason.replaceAll(/\s+/g, " ")}`);
-    continue;
-  }
-  const passed = run.report.tests.filter((test) => test.status === 0).length;
-  console.log(
-    `${run.report.status === 0 && passed === run.report.tests.length ? "PASS" : "FAIL"} ${id} ${passed}/${run.report.tests.length} ${run.report.message ?? ""}`,
+const runFiles = async (ids: readonly string[], jobs: number) => {
+  const queue = [...ids];
+  const records: WptRecord[] = [];
+  await Promise.all(
+    Array.from({ length: Math.min(jobs, queue.length) }, async () => {
+      const worker = fork(process.argv[1], [...process.argv.slice(2), "--worker"]);
+      const sendNext = () => {
+        const id = queue.shift();
+        if (id === undefined) worker.disconnect();
+        else worker.send(id);
+      };
+      worker.on("message", (run: WptRun) => {
+        const record = getRecord(run);
+        records.push(record);
+        report(run, record);
+        sendNext();
+      });
+      sendNext();
+      await new Promise((resolve) => worker.on("exit", resolve));
+    }),
   );
-  for (const test of run.report.tests) {
-    const status = STATUS_NAMES[test.status];
-    counts.set(status, (counts.get(status) ?? 0) + 1);
-    if (test.status !== 0) console.log(`  ${status} ${test.name}: ${test.message ?? ""}`);
+  return sortById(records);
+};
+
+if (process.argv.includes("--worker")) {
+  const runTest = createRunner();
+  process.on("message", (id: string) => {
+    void runTest(id).then((run) => process.send?.(run));
+  });
+} else {
+  const values = new Set([getOption("--wpt"), getOption("--jobs")]);
+  const prefixes = process.argv
+    .slice(2)
+    .filter((argument) => !argument.startsWith("--") && !values.has(argument));
+  const ids = listFiles(root)
+    .map((path) => relative(root, path))
+    .filter(
+      (id) =>
+        /\.(?:any|window)\.js$/.test(id) &&
+        !/[./]tentative[./]/.test(id) &&
+        (prefixes.length === 0 || prefixes.some((prefix) => id.startsWith(prefix))) &&
+        isInWindow(id),
+    );
+  const records = await runFiles(ids, Number(getOption("--jobs") ?? 4));
+  const known: WptRecord[] = existsSync(EXPECTED_PATH)
+    ? JSON.parse(readFileSync(EXPECTED_PATH, "utf8"))
+    : [];
+  const expected = new Map(known.map((record) => [record.id, record]));
+  const passed = records.reduce(
+    (sum, record) => sum + (record.kind === "ran" ? record.passed : 0),
+    0,
+  );
+  const failed = records.reduce(
+    (sum, record) => sum + (record.kind === "ran" ? record.failed.length : 0),
+    0,
+  );
+  const stopped = records.filter((record) => record.kind === "stopped").length;
+  console.log(
+    `${passed} subtests pass and ${failed} fail in ${records.length - stopped} files; ${stopped} files stop`,
+  );
+  const missing = ids.length - records.length;
+  if (missing > 0) console.error(`${missing} files have no result: a worker died`);
+  if (process.argv.includes("--record")) {
+    for (const record of records) expected.set(record.id, record);
+    writeLines(EXPECTED_PATH, sortById([...expected.values()]));
   }
+  const worse = records.filter((record) => {
+    const before = expected.get(record.id);
+    return before !== undefined && isWorse(before, record);
+  });
+  for (const record of worse) console.error(`WORSE ${record.id}`);
+  process.exitCode = missing > 0 || worse.length > 0 ? 1 : 0;
 }
-console.log([...counts].map((entry) => `${entry[1]} ${entry[0]}`).join(", "));
