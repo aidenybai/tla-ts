@@ -2857,6 +2857,45 @@ const getBinding = (program: Program, prefix: UnreservedPrefix, code: string) =>
   return { name, wrap: (body: string) => `((${name}) => ${body})(${code})` };
 };
 
+const unwrapIife = (expression: string): string | undefined => {
+  if (!expression.startsWith("(() => {") || !expression.endsWith("})()")) return undefined;
+  let depth = 0;
+  let inString: string | undefined;
+  for (let position = 7; position < expression.length - 3; position++) {
+    const character = expression[position];
+    if (inString !== undefined) {
+      if (character === "\\") position++;
+      else if (character === inString) inString = undefined;
+      continue;
+    }
+    if (character === '"' || character === "'" || character === "`") {
+      inString = character;
+    } else if (character === "{") {
+      depth++;
+    } else if (character === "}") {
+      depth--;
+      if (depth === 0) {
+        return position === expression.length - 4 ? expression.slice(8, -4) : undefined;
+      }
+    }
+  }
+  return undefined;
+};
+
+const countMatches = (code: string, pattern: RegExp) => code.match(pattern)?.length ?? 0;
+
+// Bun allocates a closure and its scope for each call of an IIFE in a function too large for it to inline.
+const getConstantStatement = (name: string, code: string) => {
+  const body = unwrapIife(code);
+  const returned =
+    body === undefined || /=>|["'`]/.test(body) ? null : /^(.*)\breturn\b(.*);\s*$/s.exec(body);
+  return returned === null ||
+    /\breturn\b/.test(returned[1]) ||
+    countMatches(returned[1], /\{/g) !== countMatches(returned[1], /\}/g)
+    ? `const ${name} = ${code};`
+    : `let ${name}; { ${returned[1]} ${name} = ${returned[2]}; }`;
+};
+
 const getFieldCountCode = (program: Program, type: Type, code: string) => {
   const record = expectRecord(type);
   if (record.shapes.length === 1) return `((${code}), ${record.shapes[0].length})`;
@@ -8324,7 +8363,7 @@ const compileStep = (
             getCurrent(check.index),
           ),
         );
-        return `{ ${values.map((value) => `const ${value.name} = ${value.value.emit()};`).join(" ")} ${
+        return `{ ${values.map((value) => getConstantStatement(value.name, value.value.emit())).join(" ")} ${
           checks.length === 0 ? tail() : `if (${checks.join(" && ")}) { ${tail()} } else H.deopt();`
         } }`;
       };
@@ -8485,7 +8524,7 @@ const compileAssignment = (
   if (expression.operator === "=") {
     const value = expectType(compileValue(program, expression.args[1], frame), type);
     const tail = compileStep(program, rest, assigned, mode);
-    return () => `{ const ${name} = ${value.emit()}; ${tail()} }`;
+    return () => `{ ${getConstantStatement(name, value.emit())} ${tail()} }`;
   }
   rejectStreamedBound(program, expression.args[1], frame.scope);
   const loop = (mode === "Init" ? compileInitialBound : compileBound)(
@@ -10062,28 +10101,6 @@ const compileSpec = (
       ? undefined
       : `${parentCheck}${[...reads].map((index) => ` && ${isUnpacked ? `v${index}` : `state[${index}]`} === parent[${index}]`).join("")}`;
   };
-  const unwrapIife = (expression: string): string | undefined => {
-    if (!expression.startsWith("(() => {") || !expression.endsWith("})()")) return undefined;
-    let depth = 0;
-    let inString: string | undefined;
-    for (let pos = 7; pos < expression.length - 3; pos++) {
-      const ch = expression[pos];
-      if (inString !== undefined) {
-        if (ch === "\\") pos++;
-        else if (ch === inString) inString = undefined;
-        continue;
-      }
-      if (ch === '"' || ch === "'" || ch === "`") {
-        inString = ch;
-      } else if (ch === "{") {
-        depth++;
-      } else if (ch === "}") {
-        depth--;
-        if (depth === 0) return pos === expression.length - 4 ? expression.slice(8, -4) : undefined;
-      }
-    }
-    return undefined;
-  };
   const getStatePredicate = (conjuncts: Compiled[]) => {
     const bodies = conjuncts.map((conjunct) => conjunct.emit());
     const joined = bodies.join(" ");
@@ -10890,6 +10907,11 @@ const getCodeInputs = (
   };
 };
 
+// Bun frees a dropped array only at its next collection, which a search that allocates little may not reach for gigabytes.
+const freeArray = (array: ArrayBufferView) => {
+  if (array.buffer instanceof ArrayBuffer) array.buffer.transfer(0);
+};
+
 const growTable = (table: StateTable) => {
   const oldHashes = table.hashes;
   const oldIndices = table.indices;
@@ -10916,19 +10938,21 @@ const growTable = (table: StateTable) => {
       hashes[base] = low;
       hashes[base + 1] = high;
     }
-    return;
+  } else {
+    for (let position = 0; position < oldHashes.length; position += 2) {
+      const low = oldHashes[position];
+      const high = oldHashes[position + 1];
+      if (low === 0 && high === 0) continue;
+      let slot = low & mask;
+      while (hashes[slot << 1] !== 0 || hashes[(slot << 1) + 1] !== 0) slot = (slot + 1) & mask;
+      const base = slot << 1;
+      hashes[base] = low;
+      hashes[base + 1] = high;
+      indices[slot] = oldIndices[position >> 1];
+    }
+    freeArray(oldIndices);
   }
-  for (let position = 0; position < oldHashes.length; position += 2) {
-    const low = oldHashes[position];
-    const high = oldHashes[position + 1];
-    if (low === 0 && high === 0) continue;
-    let slot = low & mask;
-    while (hashes[slot << 1] !== 0 || hashes[(slot << 1) + 1] !== 0) slot = (slot + 1) & mask;
-    const base = slot << 1;
-    hashes[base] = low;
-    hashes[base + 1] = high;
-    indices[slot] = oldIndices[position >> 1];
-  }
+  freeArray(oldHashes);
 };
 
 const createProgram = (
@@ -11647,6 +11671,7 @@ const search = (
         }
         bucket.pages = [];
         innerVisit(run);
+        freeArray(run);
       }
     },
   });
