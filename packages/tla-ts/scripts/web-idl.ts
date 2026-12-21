@@ -383,6 +383,12 @@ const getInclusiveAncestors = (idl: WebIdl, name: string): string[] => {
   return parent === undefined ? [name] : [name, ...getInclusiveAncestors(idl, parent)];
 };
 
+const hasUnforgeable = (idl: WebIdl, name: string) =>
+  idl.interfaces
+    .get(name)
+    ?.members.some((member) => getAttribute(member.extAttrs, "LegacyUnforgeable") !== undefined) ===
+  true;
+
 export interface ImplementedOperators {
   has: (name: string) => boolean;
 }
@@ -441,6 +447,7 @@ export const writeWebTables = (idl: WebIdl, implemented: ImplementedOperators): 
   const members: WebTables["members"] = [];
   const intrinsicNames = ["WebAgent", "WebIteratorPrototype", "WebWindowProperties"];
   const interfaceLines: string[] = [];
+  const heirLines: string[] = [];
   const propertyLines: string[] = [];
   const builtins: string[] = [];
   const pairArms: string[] = [];
@@ -509,6 +516,10 @@ export const writeWebTables = (idl: WebIdl, implemented: ImplementedOperators): 
           ? aliases.value.map((entry) => entry.value)
           : [];
     intrinsicNames.push(`Web${name}`, `Web${name}Prototype`, `WebOwn${name}`);
+    const isHeir = getInclusiveAncestors(idl, name)
+      .slice(1)
+      .some((ancestor) => hasUnforgeable(idl, ancestor));
+    if (isHeir && !isGlobal) heirLines.push(`<<"WebOwn${name}", "WebOwn${definition.parent}">>`);
     interfaceLines.push(
       `[name |-> ${getText(name)}, units |-> ${getUnits(name)}, parent |-> ${getText(definition.parent ?? "")}, kind |-> "${definition.kind}", length |-> ${constructors.length === 0 ? 0 : getLength(constructors)}, isGlobal |-> ${getBoolean(isGlobal)}, isShown |-> ${getBoolean(hasInterfaceObject)}, aliases |-> ${getTuple(aliasNames.map(getUnits))}]`,
     );
@@ -836,6 +847,7 @@ export const writeWebTables = (idl: WebIdl, implemented: ImplementedOperators): 
     text: [
       `WebInterfaces ==\n  << ${interfaceLines.join(",\n     ")} >>`,
       `WebIntrinsicIndex ==\n  [${intrinsicNames.map((name, index) => `${name} |-> ${index + 1}`).join(",\n   ")}]`,
+      `WebHeirs ==\n  << ${heirLines.join(",\n     ")} >>`,
       `WebRealmMembers ==\n  << ${propertyLines.join(",\n     ")} >>`,
       `WebDictionaries ==\n  [${dictionaryLines.join(",\n   ")}]`,
       `WebEventInits ==\n  [${eventInits.join(",\n   ")}]`,

@@ -23,7 +23,7 @@ WebInterfaceObjects(s, realm, x) ==
             IF x.isGlobal THEN [prototype EXCEPT !.class = "immutableProto"] ELSE prototype, own>>
 
 WebAgentStart ==
-  [tasks |-> <<>>, time |-> 1, nesting |-> 0, handles |-> <<>>, nextHandle |-> 1, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
+  [tasks |-> <<>>, time |-> 1, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, handles |-> <<>>, nextHandle |-> 1, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
    currentEvent |-> Undefined, isReporting |-> FALSE, errors |-> <<>>, document |-> Null, hasNamed |-> FALSE, hasForms |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE, name |-> EmptyStr]
 
 AddWebProperty(s, p) ==
@@ -101,7 +101,14 @@ WebRealm(s) ==
       next == BuiltinForKey(s1, <<"WebIterator", "next">>, 0, SV("next"), <<>>)
       s2 == SetO(next.s, Intrinsic(next.s, "WebIteratorPrototype"),
                  PutProp(O(next.s, Intrinsic(next.s, "WebIteratorPrototype")), SV("next"), DataDesc(next.v, TRUE, TRUE, TRUE)))
-  IN AddWebProperties(AddWebGlobals(s2, 1, Len(WebInterfaces)), 1, Len(WebRealmMembers))
+  IN WebInheritOwn(AddWebProperties(AddWebGlobals(s2, 1, Len(WebInterfaces)), 1, Len(WebRealmMembers)), 1)
+\* Gives an interface's objects the [LegacyUnforgeable] properties of the interfaces above it.
+WebInheritOwn(s, i) ==
+  IF i > Len(WebHeirs) THEN s ELSE
+  LET own == Intrinsic(s, WebHeirs[i][1])
+      parent == O(s, Intrinsic(s, WebHeirs[i][2]))
+  IN WebInheritOwn(SetO(s, own, WebPutProps(O(s, own), parent, parent.keys, 1)), i + 1)
+WebPutProps(o, from, keys, i) == IF i > Len(keys) THEN o ELSE WebPutProps(PutProp(o, keys[i], OrdinaryGetOwnProperty(from, keys[i])), from, keys, i + 1)
 \* The state that a page starts in.
 WebInitialState == WebStartDocument(WebRealm(InitialState))
 

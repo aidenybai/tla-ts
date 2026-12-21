@@ -822,6 +822,8 @@ RECURSIVE AddWebProperties(_, _, _)
 RECURSIVE AddWebGlobal(_, _)
 RECURSIVE AddWebGlobals(_, _, _)
 RECURSIVE WebRealm(_)
+RECURSIVE WebInheritOwn(_, _)
+RECURSIVE WebPutProps(_, _, _, _)
 RECURSIVE WebAgent(_)
 RECURSIVE WebState(_)
 RECURSIVE SetWebState(_, _)
@@ -1096,6 +1098,13 @@ RECURSIVE WebDelay(_)
 RECURSIVE WebClearTimer(_, _)
 RECURSIVE Window_clearTimeout(_, _, _)
 RECURSIVE Window_clearInterval(_, _, _)
+RECURSIVE AnimationFrameProvider_requestAnimationFrame(_, _, _)
+RECURSIVE AnimationFrameProvider_cancelAnimationFrame(_, _, _)
+RECURSIVE WebRunFrames(_, _, _)
+RECURSIVE WebRunFrameTask(_)
+RECURSIVE Window_get_performance(_, _)
+RECURSIVE WindowOrWorkerGlobalScope_get_performance(_, _)
+RECURSIVE Performance_now(_, _, _)
 RECURSIVE WebRunTask(_, _)
 RECURSIVE WebRunTasks(_)
 RECURSIVE WebBottomFrames(_, _, _, _)
@@ -5121,6 +5130,76 @@ WebIntrinsicIndex ==
    Webconsole |-> 2245,
    WebconsolePrototype |-> 2246,
    WebOwnconsole |-> 2247]
+WebHeirs ==
+  << <<"WebOwnAnimationEvent", "WebOwnEvent">>,
+     <<"WebOwnAnimationPlaybackEvent", "WebOwnEvent">>,
+     <<"WebOwnAudioProcessingEvent", "WebOwnEvent">>,
+     <<"WebOwnBeforeUnloadEvent", "WebOwnEvent">>,
+     <<"WebOwnBlobEvent", "WebOwnEvent">>,
+     <<"WebOwnClipboardEvent", "WebOwnEvent">>,
+     <<"WebOwnCloseEvent", "WebOwnEvent">>,
+     <<"WebOwnCommandEvent", "WebOwnEvent">>,
+     <<"WebOwnUIEvent", "WebOwnEvent">>,
+     <<"WebOwnCompositionEvent", "WebOwnUIEvent">>,
+     <<"WebOwnContentVisibilityAutoStateChangeEvent", "WebOwnEvent">>,
+     <<"WebOwnCookieChangeEvent", "WebOwnEvent">>,
+     <<"WebOwnCustomEvent", "WebOwnEvent">>,
+     <<"WebOwnDeviceMotionEvent", "WebOwnEvent">>,
+     <<"WebOwnDeviceOrientationEvent", "WebOwnEvent">>,
+     <<"WebOwnMouseEvent", "WebOwnUIEvent">>,
+     <<"WebOwnDragEvent", "WebOwnMouseEvent">>,
+     <<"WebOwnErrorEvent", "WebOwnEvent">>,
+     <<"WebOwnFocusEvent", "WebOwnUIEvent">>,
+     <<"WebOwnFontFaceSetLoadEvent", "WebOwnEvent">>,
+     <<"WebOwnFormDataEvent", "WebOwnEvent">>,
+     <<"WebOwnGPUUncapturedErrorEvent", "WebOwnEvent">>,
+     <<"WebOwnGamepadEvent", "WebOwnEvent">>,
+     <<"WebOwnHashChangeEvent", "WebOwnEvent">>,
+     <<"WebOwnIDBVersionChangeEvent", "WebOwnEvent">>,
+     <<"WebOwnInputEvent", "WebOwnUIEvent">>,
+     <<"WebOwnKeyboardEvent", "WebOwnUIEvent">>,
+     <<"WebOwnMIDIConnectionEvent", "WebOwnEvent">>,
+     <<"WebOwnMIDIMessageEvent", "WebOwnEvent">>,
+     <<"WebOwnMediaEncryptedEvent", "WebOwnEvent">>,
+     <<"WebOwnMediaKeyMessageEvent", "WebOwnEvent">>,
+     <<"WebOwnMediaQueryListEvent", "WebOwnEvent">>,
+     <<"WebOwnMediaStreamTrackEvent", "WebOwnEvent">>,
+     <<"WebOwnMessageEvent", "WebOwnEvent">>,
+     <<"WebOwnNavigateEvent", "WebOwnEvent">>,
+     <<"WebOwnNavigationCurrentEntryChangeEvent", "WebOwnEvent">>,
+     <<"WebOwnOfflineAudioCompletionEvent", "WebOwnEvent">>,
+     <<"WebOwnPageRevealEvent", "WebOwnEvent">>,
+     <<"WebOwnPageSwapEvent", "WebOwnEvent">>,
+     <<"WebOwnPageTransitionEvent", "WebOwnEvent">>,
+     <<"WebOwnPaymentRequestUpdateEvent", "WebOwnEvent">>,
+     <<"WebOwnPaymentMethodChangeEvent", "WebOwnPaymentRequestUpdateEvent">>,
+     <<"WebOwnPictureInPictureEvent", "WebOwnEvent">>,
+     <<"WebOwnPointerEvent", "WebOwnMouseEvent">>,
+     <<"WebOwnPopStateEvent", "WebOwnEvent">>,
+     <<"WebOwnProgressEvent", "WebOwnEvent">>,
+     <<"WebOwnPromiseRejectionEvent", "WebOwnEvent">>,
+     <<"WebOwnRTCDTMFToneChangeEvent", "WebOwnEvent">>,
+     <<"WebOwnRTCDataChannelEvent", "WebOwnEvent">>,
+     <<"WebOwnRTCErrorEvent", "WebOwnEvent">>,
+     <<"WebOwnRTCPeerConnectionIceErrorEvent", "WebOwnEvent">>,
+     <<"WebOwnRTCPeerConnectionIceEvent", "WebOwnEvent">>,
+     <<"WebOwnRTCTrackEvent", "WebOwnEvent">>,
+     <<"WebOwnSecurityPolicyViolationEvent", "WebOwnEvent">>,
+     <<"WebOwnSpeechRecognitionErrorEvent", "WebOwnEvent">>,
+     <<"WebOwnSpeechRecognitionEvent", "WebOwnEvent">>,
+     <<"WebOwnSpeechSynthesisEvent", "WebOwnEvent">>,
+     <<"WebOwnSpeechSynthesisErrorEvent", "WebOwnSpeechSynthesisEvent">>,
+     <<"WebOwnStorageEvent", "WebOwnEvent">>,
+     <<"WebOwnSubmitEvent", "WebOwnEvent">>,
+     <<"WebOwnTaskPriorityChangeEvent", "WebOwnEvent">>,
+     <<"WebOwnTextEvent", "WebOwnUIEvent">>,
+     <<"WebOwnToggleEvent", "WebOwnEvent">>,
+     <<"WebOwnTouchEvent", "WebOwnUIEvent">>,
+     <<"WebOwnTrackEvent", "WebOwnEvent">>,
+     <<"WebOwnTransitionEvent", "WebOwnEvent">>,
+     <<"WebOwnWebGLContextEvent", "WebOwnEvent">>,
+     <<"WebOwnWheelEvent", "WebOwnMouseEvent">>,
+     <<"WebOwnXMLDocument", "WebOwnDocument">> >>
 WebRealmMembers ==
   << V("WebANGLE_instanced_arrays", SV("VERTEX_ATTRIB_ARRAY_DIVISOR_ANGLE"), IntV(35070), FALSE, TRUE, FALSE),
      V("WebANGLE_instanced_arraysPrototype", SV("VERTEX_ATTRIB_ARRAY_DIVISOR_ANGLE"), IntV(35070), FALSE, TRUE, FALSE),
@@ -14665,7 +14744,7 @@ WebExceptionNames ==
 WebStringKinds == {"DOMString", "USVString", "ByteString", "enum"}
 WebNumericKinds == {"integer", "float"}
 WebAgentStart ==
-  [tasks |-> <<>>, time |-> 1, nesting |-> 0, handles |-> <<>>, nextHandle |-> 1, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
+  [tasks |-> <<>>, time |-> 1, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, handles |-> <<>>, nextHandle |-> 1, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
    currentEvent |-> Undefined, isReporting |-> FALSE, errors |-> <<>>, document |-> Null, hasNamed |-> FALSE, hasForms |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE, name |-> EmptyStr]
 WebInitialState == WebStartDocument(WebRealm(InitialState))
 WebIdnaRuns ==
@@ -19684,6 +19763,7 @@ WebPerformanceBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get onresourcetimingbufferfull" -> IF ~WebIs(s, this, "Performance") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("resourcetimingbufferfull"))
     [] m = "set onresourcetimingbufferfull" -> IF ~WebIs(s, this, "Performance") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("resourcetimingbufferfull"), Val(r))
+    [] m = "now" -> LET r == WebOperation(s, "Performance", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Performance_now(r.s, Val(r).this, Val(r).args)
     [] m = "toJSON" -> IF ~WebIs(s, this, "Performance") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("timeOrigin"), SV("eventCounts"), SV("interactionCount"), SV("timing"), SV("navigation"), SV("onresourcetimingbufferfull")>>)
     [] OTHER -> WebStop(<<"Performance", m>>)
 WebPerformanceEventTimingBuiltin(s, f, m, this, args, nt) ==
@@ -21358,6 +21438,7 @@ WebWindowBuiltin(s, f, m, this, args, nt) ==
     [] m = "set onunhandledrejection" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("unhandledrejection"), Val(r))
     [] m = "get onunload" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("unload"))
     [] m = "set onunload" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("unload"), Val(r))
+    [] m = "get performance" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_performance(s, self)
     [] m = "set performance" -> WebReplace(s, this, N("performance"), args)
     [] m = "get origin" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_origin(s, self)
     [] m = "set origin" -> WebReplace(s, this, N("origin"), args)
@@ -21373,6 +21454,8 @@ WebWindowBuiltin(s, f, m, this, args, nt) ==
     [] m = "setInterval" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "callback", isObjectAllowed |-> FALSE], [k |-> "interface", name |-> "TrustedScript"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)], [t |-> [k |-> "any"], opt |-> FALSE, rest |-> TRUE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_setInterval(r.s, Val(r).this, Val(r).args)
     [] m = "clearInterval" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_clearInterval(r.s, Val(r).this, Val(r).args)
     [] m = "queueMicrotask" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_queueMicrotask(r.s, Val(r).this, Val(r).args)
+    [] m = "requestAnimationFrame" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE AnimationFrameProvider_requestAnimationFrame(r.s, Val(r).this, Val(r).args)
+    [] m = "cancelAnimationFrame" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE AnimationFrameProvider_cancelAnimationFrame(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"Window", m>>)
 WebWorkerBuiltin(s, f, m, this, args, nt) ==
   CASE m = "get onerror" -> IF ~WebIs(s, this, "Worker") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("error"))
@@ -21819,7 +21902,13 @@ WebRealm(s) ==
       next == BuiltinForKey(s1, <<"WebIterator", "next">>, 0, SV("next"), <<>>)
       s2 == SetO(next.s, Intrinsic(next.s, "WebIteratorPrototype"),
                  PutProp(O(next.s, Intrinsic(next.s, "WebIteratorPrototype")), SV("next"), DataDesc(next.v, TRUE, TRUE, TRUE)))
-  IN AddWebProperties(AddWebGlobals(s2, 1, Len(WebInterfaces)), 1, Len(WebRealmMembers))
+  IN WebInheritOwn(AddWebProperties(AddWebGlobals(s2, 1, Len(WebInterfaces)), 1, Len(WebRealmMembers)), 1)
+WebInheritOwn(s, i) ==
+  IF i > Len(WebHeirs) THEN s ELSE
+  LET own == Intrinsic(s, WebHeirs[i][1])
+      parent == O(s, Intrinsic(s, WebHeirs[i][2]))
+  IN WebInheritOwn(SetO(s, own, WebPutProps(O(s, own), parent, parent.keys, 1)), i + 1)
+WebPutProps(o, from, keys, i) == IF i > Len(keys) THEN o ELSE WebPutProps(PutProp(o, keys[i], OrdinaryGetOwnProperty(from, keys[i])), from, keys, i + 1)
 WebAgent(s) == Obj(s.realms[1].intrinsics["WebAgent"])
 WebState(s) == O(s, WebAgent(s)).slots
 SetWebState(s, slots) == SetO(s, WebAgent(s), [O(s, WebAgent(s)) EXCEPT !.slots = slots @@ @])
@@ -22798,11 +22887,30 @@ WebClearTimer(s, v) ==
                            tasks |-> SelectSeq(tasks, LAMBDA timer : timer.order # order)]), Undefined)
 Window_clearTimeout(s, this, a) == WebClearTimer(s, a[1])
 Window_clearInterval(s, this, a) == WebClearTimer(s, a[1])
+AnimationFrameProvider_requestAnimationFrame(s, this, a) ==
+  LET state == WebState(s)
+      s1 == IF state.frames = <<>> THEN WebAddTimer(s, NumFromInt(16 - (state.time % 16)), [kind |-> "frame"]).s ELSE s
+  IN Ok(SetWebState(s1, [frames |-> Append(state.frames, [handle |-> state.nextFrame, callback |-> a[1]]), nextFrame |-> state.nextFrame + 1]), IntV(state.nextFrame))
+AnimationFrameProvider_cancelAnimationFrame(s, this, a) ==
+  Ok(SetWebState(s, [frames |-> SelectSeq(WebState(s).frames, LAMBDA frame : IntV(frame.handle) # a[1])]), Undefined)
+WebRunFrames(s, last, now) ==
+  LET frames == WebState(s).frames IN
+  IF frames = <<>> \/ frames[1].handle >= last THEN s ELSE
+  LET r == WebLeaveScript(Call(WebEnterScript(SetWebState(s, [frames |-> Tail(frames)])), frames[1].callback, Undefined, <<IntV(now)>>))
+  IN WebRunFrames(IF r.c.type = "throw" THEN WebReport(r.s, r.c.value) ELSE r.s, last, now)
+WebRunFrameTask(s) ==
+  LET last == WebState(s).nextFrame
+      s1 == WebRunFrames(s, last, WebState(s).time)
+  IN IF WebState(s1).frames = <<>> THEN s1 ELSE WebAddTimer(s1, NumFromInt(16), [kind |-> "frame"]).s
+Window_get_performance(s, this) == WebSame(s, this, "performance", "Performance", [listeners |-> <<>>, handlers |-> <<>>])
+WindowOrWorkerGlobalScope_get_performance(s, this) == Window_get_performance(s, this)
+Performance_now(s, this, a) == Ok(s, IntV(WebState(s).time))
 WebRunTask(s, timer) ==
   LET task == timer.task IN
   CASE task.kind = "abort" -> LET e == WebException(s, "TimeoutError", N("signal timed out")) IN WebSignalAbort(e.s, task.signal, e.v)
     [] task.kind = "contentLoaded" -> WebContentLoaded(s)
     [] task.kind = "load" -> IF WebState(s).delays = {} THEN WebLoad(s) ELSE WebAddTimer(s, NumFromInt(0), task).s
+    [] task.kind = "frame" -> WebRunFrameTask(s)
     [] task.kind = "toggle" -> WebToggled(s, task)
     [] task.kind = "navigate" -> WebNavigate(s, task.url).s
     [] task.kind = "script" -> WebRunQueuedScript(s, task)

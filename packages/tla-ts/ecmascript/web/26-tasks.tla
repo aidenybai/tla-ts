@@ -54,11 +54,32 @@ WebClearTimer(s, v) ==
 Window_clearTimeout(s, this, a) == WebClearTimer(s, a[1])
 Window_clearInterval(s, this, a) == WebClearTimer(s, a[1])
 
+\* Animation frames (§8.10), one every 16 milliseconds while a callback waits.
+AnimationFrameProvider_requestAnimationFrame(s, this, a) ==
+  LET state == WebState(s)
+      s1 == IF state.frames = <<>> THEN WebAddTimer(s, NumFromInt(16 - (state.time % 16)), [kind |-> "frame"]).s ELSE s
+  IN Ok(SetWebState(s1, [frames |-> Append(state.frames, [handle |-> state.nextFrame, callback |-> a[1]]), nextFrame |-> state.nextFrame + 1]), IntV(state.nextFrame))
+AnimationFrameProvider_cancelAnimationFrame(s, this, a) ==
+  Ok(SetWebState(s, [frames |-> SelectSeq(WebState(s).frames, LAMBDA frame : IntV(frame.handle) # a[1])]), Undefined)
+WebRunFrames(s, last, now) ==
+  LET frames == WebState(s).frames IN
+  IF frames = <<>> \/ frames[1].handle >= last THEN s ELSE
+  LET r == WebLeaveScript(Call(WebEnterScript(SetWebState(s, [frames |-> Tail(frames)])), frames[1].callback, Undefined, <<IntV(now)>>))
+  IN WebRunFrames(IF r.c.type = "throw" THEN WebReport(r.s, r.c.value) ELSE r.s, last, now)
+WebRunFrameTask(s) ==
+  LET last == WebState(s).nextFrame
+      s1 == WebRunFrames(s, last, WebState(s).time)
+  IN IF WebState(s1).frames = <<>> THEN s1 ELSE WebAddTimer(s1, NumFromInt(16), [kind |-> "frame"]).s
+Window_get_performance(s, this) == WebSame(s, this, "performance", "Performance", [listeners |-> <<>>, handlers |-> <<>>])
+WindowOrWorkerGlobalScope_get_performance(s, this) == Window_get_performance(s, this)
+Performance_now(s, this, a) == Ok(s, IntV(WebState(s).time))
+
 WebRunTask(s, timer) ==
   LET task == timer.task IN
   CASE task.kind = "abort" -> LET e == WebException(s, "TimeoutError", N("signal timed out")) IN WebSignalAbort(e.s, task.signal, e.v)
     [] task.kind = "contentLoaded" -> WebContentLoaded(s)
     [] task.kind = "load" -> IF WebState(s).delays = {} THEN WebLoad(s) ELSE WebAddTimer(s, NumFromInt(0), task).s
+    [] task.kind = "frame" -> WebRunFrameTask(s)
     [] task.kind = "toggle" -> WebToggled(s, task)
     [] task.kind = "navigate" -> WebNavigate(s, task.url).s
     [] task.kind = "script" -> WebRunQueuedScript(s, task)
