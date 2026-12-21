@@ -65,7 +65,7 @@ const BugMapHeader = (props: BugMapHeaderProps) => (
           <IconBug className="size-3.5" />
           {props.count.toLocaleString("en-US")} {props.count === 1 ? "bug" : "bugs"}
         </div>
-        <span className="ml-auto w-[6.2em] @max-[16rem]:hidden -rotate-3 text-end font-hand text-xl whitespace-nowrap text-muted-foreground">
+        <span className="ml-auto w-[5.5em] @max-[16rem]:hidden -rotate-3 text-start font-hand text-xl whitespace-nowrap text-muted-foreground">
           Drag to rotate
         </span>
       </>
