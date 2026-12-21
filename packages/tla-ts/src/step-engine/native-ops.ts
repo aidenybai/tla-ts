@@ -3023,6 +3023,16 @@ export const createNativePorts = (program: Program): NativePorts => {
   define("UnhandledRejection", ["state"], "result", () =>
     heap().hasUnhandledRejection() ? crossing("UnhandledRejection", ["state"], [STATE]) : undefined,
   );
+  define("UncaughtThen", ["result"], "result", (result: Result) => {
+    if (result !== ABRUPT) return result;
+    const completion = heap().completion;
+    return completion.type !== "throw" ||
+      !isEmptyModel(heap().getField(FIELDS.exitCode)) ||
+      (!isEmptyModel(completion.target) &&
+        getFieldOf(completion.target, FIELDS.kind) === "rejection")
+      ? ABRUPT
+      : abrupt(new NCompletion("throw", completion.value, createRecord([["kind", "uncaught"]])));
+  });
   define(
     "Call",
     ["state", "n", "n", "n"],
