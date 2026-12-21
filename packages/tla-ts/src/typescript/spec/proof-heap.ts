@@ -7,9 +7,11 @@ export const HEAP_DEFINITIONS = [
   "HeapPageSize",
 ];
 
+export const HEAP_SEQUENCE_PREDICATE = String.raw`JsSeq(s, n) == n \in Nat /\ s = [i \in 1..n |-> s[i]]`;
+
 export const HEAP_SEQUENCE_MODULE = String.raw`---- MODULE JsHeapSeq ----
 EXTENDS Integers, Sequences, SequenceTheorems, TLAPS
-JsSeq(s, n) == n \in Nat /\ s = [i \in 1..n |-> s[i]]
+${HEAP_SEQUENCE_PREDICATE}
 LEMMA JsIsSeq == \A s, n : JsSeq(s, n) => s \in Seq({s[i] : i \in 1..n}) /\ Len(s) = n
   <1> SUFFICES ASSUME NEW s, NEW n, JsSeq(s, n) PROVE s \in Seq({s[i] : i \in 1..n}) /\ Len(s) = n
     OBVIOUS
@@ -65,7 +67,7 @@ LEMMA JsSubSeq == \A s, m, n : m \in Int /\ n \in Int /\ m <= n + 1 =>
 ====
 `;
 
-export const HEAP_LEMMAS = String.raw`JsPages(n) == (n + 255) \div 256
+export const HEAP_PREDICATES = String.raw`JsPages(n) == (n + 255) \div 256
 JsPageLen(n, p) == IF p * 256 <= n THEN 256 ELSE n - (p - 1) * 256
 JsHeap(h) ==
   /\ h = [size |-> h.size, pages |-> h.pages]
@@ -73,9 +75,9 @@ JsHeap(h) ==
   /\ JsSeq(h.pages, JsPages(h.size))
   /\ \A p \in 1..JsPages(h.size) : JsSeq(h.pages[p], JsPageLen(h.size, p))
 JsPageOf(i) == (i - 1) \div 256 + 1
-JsSlotOf(i) == ((i - 1) % 256) + 1
+JsSlotOf(i) == ((i - 1) % 256) + 1`;
 
-LEMMA JsSlots == \A n \in Nat, j \in Int : j \in 1..n =>
+export const HEAP_LEMMAS = String.raw`LEMMA JsSlots == \A n \in Nat, j \in Int : j \in 1..n =>
                    /\ JsPageOf(j) \in 1..JsPages(n)
                    /\ JsSlotOf(j) \in 1..JsPageLen(n, JsPageOf(j))
   BY SMT DEF JsPageOf, JsSlotOf, JsPages, JsPageLen

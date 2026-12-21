@@ -76,6 +76,7 @@ interface StepContext extends StepOptions {
 const HEAP_LEMMAS = ["JsHeapSet", "JsHeapSetShape", "JsHeapAppend", "JsHeapTruncate"];
 const HEAP_OPERATORS = new Set(["HeapSet", "HeapAppend", "HeapTruncate"]);
 const LIBRARY_LEMMAS = new Map([["Cardinality", ["FS_EmptySet"]]]);
+export const MODEL_VALUE_PREFIX = "JsModelValue_";
 const FUNCTION_NAME = /\bJsV\d+\b/g;
 
 const isInlined = (definition: Definition | undefined) =>
@@ -114,18 +115,22 @@ const getConstantFacts = (operator: string, context: StepContext) => {
   const definition = context.definitions.get(operator);
   if (definition?.kind !== "Operator") return [];
   return [...getExpressionReferences(definition.body)].flatMap((name) => {
-    if (context.modelValues.has(name)) return [getModelValueFact(name, context)];
+    if (context.modelValues.has(name)) {
+      const fact = `${MODEL_VALUE_PREFIX}${name}`;
+      context.steps.facts.set(fact, getModelValueFact(name, context));
+      return [fact];
+    }
     const value = context.constants.get(name);
     if (value === undefined) return [];
     const term = getTerm(value, context.terms);
-    return term === name ? [] : [`${name} = ${term}`];
+    return term === name ? [] : [getFactName(`${name} = ${term}`, context)];
   });
 };
 
 const getBy = (cited: readonly string[], expanded: readonly string[]) =>
   `BY ${["SMT", ...new Set(cited)].join(", ")}${expanded.length === 0 ? "" : ` DEF ${[...new Set(expanded)].join(", ")}`}`;
 
-const getFunctionNames = (text: string) => [...new Set(text.match(FUNCTION_NAME) ?? [])];
+export const getFunctionNames = (text: string) => [...new Set(text.match(FUNCTION_NAME) ?? [])];
 
 const getMention = (term: string) =>
   new RegExp(`(?<![\\w])${term.replace(/[()+.*?^$|[\]{}\\]/g, "\\$&")}(?![\\w(])`);
@@ -426,10 +431,10 @@ const emitCall = (call: TracedCall, context: StepContext): string[] => {
     ].join(" "),
   ).filter((name) => !given.has(name));
   const facts = [
-    ...termFacts,
+    ...termFacts.map((fact) => getFactName(fact, context)),
     ...getConstantFacts(call.operator, context),
     ...inlined.flatMap((name) => getConstantFacts(name, context)),
-  ].map((fact) => getFactName(fact, context));
+  ];
   const libraryLemmas = [call.operator, ...inlined].flatMap((operator) => {
     const definition = context.definitions.get(operator);
     return definition?.kind === "Operator"

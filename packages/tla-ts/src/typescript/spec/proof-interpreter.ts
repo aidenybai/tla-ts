@@ -5,7 +5,7 @@ import { applyFunction, createRecord, createTuple, type Value } from "../../valu
 import { getExpressionReferences } from "./proof-expressions";
 import { createLoopSummaries, writeLoopLemma, type LoopSummary } from "./proof-loops";
 import type { Slice } from "./proof-slice";
-import { getCallSteps } from "./proof-steps";
+import { getCallSteps, getFunctionNames, MODEL_VALUE_PREFIX } from "./proof-steps";
 import { applySymbolic, createInteger } from "./proof-symbols";
 import {
   addInstance,
@@ -55,6 +55,8 @@ export interface ActionProofs {
   definitions: string[];
   facts: string[];
   lemmas: string[];
+  /** The facts that hold of the spec's values, as ASSUMEs after the functions they name, for TLC to check. */
+  closed: string[];
 }
 
 const PATH_LIMIT = 40;
@@ -265,6 +267,21 @@ export const writeActionProofs = (
     writeLoopLemma(summary, `JsLoop${index + 1}`, options),
   );
   const getNumber = (number: number) => (number < 0 ? `(${number})` : String(number));
+  const functions = new Map(
+    terms.definitions.flatMap((definition): [string, string][] => {
+      const name = /^(JsV\d+) == /.exec(definition)?.[1];
+      return name === undefined ? [] : [[name, definition]];
+    }),
+  );
+  const tlcFacts = [...facts].filter((entry) => !entry[0].startsWith(MODEL_VALUE_PREFIX));
+  const pending = tlcFacts.flatMap((entry) => getFunctionNames(entry[1]));
+  const named = new Set<string>();
+  while (pending.length > 0) {
+    const name = pending.pop() ?? "";
+    if (named.has(name)) continue;
+    named.add(name);
+    pending.push(...getFunctionNames(functions.get(name) ?? ""));
+  }
   return {
     model,
     ranges: [...traced.intervals].map(
@@ -275,5 +292,9 @@ export const writeActionProofs = (
     definitions: terms.definitions,
     facts: [...facts].map((entry) => `ASSUME ${entry[0]} == ${entry[1]}`),
     lemmas: lemmaTexts,
+    closed: [
+      ...[...functions].flatMap((entry) => (named.has(entry[0]) ? [entry[1]] : [])),
+      ...tlcFacts.map((entry) => `ASSUME ${entry[0]} == ${entry[1]}`),
+    ],
   };
 };

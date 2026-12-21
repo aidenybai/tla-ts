@@ -4,6 +4,7 @@ import { getJsTlaRuntime, type CompiledSource, type CompileOptions } from "../..
 import { TlaTypeScriptError } from "../../errors";
 import { getPresent } from "../../get-present";
 import { parse } from "../../parser";
+import type { StateGraph } from "../../state-graph";
 import { formatValue } from "../../values";
 import { isTypeReference } from "../context";
 import { getFreshName } from "../names";
@@ -11,7 +12,13 @@ import { createProgram, getProgramLibrary } from "../program";
 import { getProgramSystem } from "../system";
 import { HELPER_USES, PROOF_HELPERS, VALUE_LEMMAS } from "./proof-lemmas";
 import { getExpressionReferences, mapExpression, substituteIdentifiers } from "./proof-expressions";
-import { HEAP_DEFINITIONS, HEAP_LEMMAS, HEAP_SEQUENCE_MODULE } from "./proof-heap";
+import {
+  HEAP_DEFINITIONS,
+  HEAP_LEMMAS,
+  HEAP_PREDICATES,
+  HEAP_SEQUENCE_MODULE,
+  HEAP_SEQUENCE_PREDICATE,
+} from "./proof-heap";
 import { traceActions, writeActionProofs } from "./proof-interpreter";
 import { getSlice, printExpression, type Slice, type SliceModule } from "./proof-slice";
 
@@ -338,26 +345,50 @@ const getBindingTypes = (program: CompileOptions) => {
   return { checker: created.checker, types };
 };
 
-const getInitialValues = async (spec: CompiledSource, variable: string) => {
+const checkInitialStates = async (
+  spec: CompiledSource,
+  lines: readonly string[],
+  stateGraph?: StateGraph,
+) => {
   const { check } = await import("../../parallel");
-  const values: string[] = [];
-  const constants = spec.config.split("\n").filter((line) => /^CONSTANTS?\b/.test(line));
-  await check({
-    source: spec.source.replace(/\n=+\s*$/, "\nJsProofHalt == FALSE /\\ UNCHANGED vars\n====\n"),
-    config: ["INIT Init", "NEXT JsProofHalt", "CHECK_DEADLOCK FALSE", ...constants].join("\n"),
-    loadModule: spec.loadModule,
+  const extendees = /^EXTENDS (.*)$/mu.exec(spec.source)?.[1];
+  const text = `---- MODULE JsProof ----\nEXTENDS ${extendees}\n${lines.join("\n")}\nJsProofHalt == FALSE /\\ UNCHANGED vars\n====\n`;
+  const result = await check({
+    source: spec.source.replace(/^EXTENDS .*$/mu, (line) => `${line}, JsProof`),
+    config: [
+      "INIT Init",
+      "NEXT JsProofHalt",
+      "CHECK_DEADLOCK FALSE",
+      ...spec.config.split("\n").filter((line) => /^CONSTANTS?\b/.test(line)),
+    ].join("\n"),
+    loadModule: (name) => (name === "JsProof" ? text : spec.loadModule?.(name)),
     preparedModules: spec.preparedModules,
     workers: 1,
     onPrint: () => {},
-    stateGraph: {
-      addInitialState: (state) => {
-        const value = state.getRecord()[variable];
-        if (value !== undefined) values.push(formatValue(value));
-      },
-      addStep: () => {},
+    stateGraph,
+  });
+  return { result, text };
+};
+
+const getInitialValues = async (spec: CompiledSource, variable: string) => {
+  const values: string[] = [];
+  await checkInitialStates(spec, [], {
+    addInitialState: (state) => {
+      const value = state.getRecord()[variable];
+      if (value !== undefined) values.push(formatValue(value));
     },
+    addStep: () => {},
   });
   return values;
+};
+
+const checkFacts = async (spec: CompiledSource, lines: readonly string[]) => {
+  const checked = await checkInitialStates(spec, lines);
+  if (checked.result.status === "success") return;
+  const line = /^line (\d+)/u.exec(checked.result.violation?.name ?? "")?.[1];
+  throw new TlaTypeScriptError(
+    `tla-ts wrote a fact about the spec that TLC doesn't find true: ${line === undefined ? checked.result.failure?.message : checked.text.split("\n")[Number(line) - 1]}`,
+  );
 };
 
 const parseValue = (value: string) => {
@@ -508,6 +539,9 @@ export const getSpecProof = async (
     traced === undefined || slice === nativeSlice
       ? undefined
       : writeActionProofs(traced, slice, getModelValues(spec.config), variable);
+  if (actionProofs !== undefined) {
+    await checkFacts(spec, [HEAP_SEQUENCE_PREDICATE, HEAP_PREDICATES, ...actionProofs.closed]);
+  }
   const lemmas = VALUE_LEMMAS.filter((lemma) =>
     lemma.uses.every((name) => slice.defined.has(name)),
   );
@@ -749,6 +783,7 @@ export const getSpecProof = async (
     ...(actionProofs === undefined
       ? []
       : [
+          HEAP_PREDICATES,
           HEAP_LEMMAS,
           JS_INT_SORTED,
           ...actionProofs.definitions,
