@@ -1,6 +1,7 @@
 \* The event loop (HTML §8.1.7) and timers (§8.7). WebAgent's slot tasks holds the timers, each
 \* [at, order, nesting, task], in the order that they run, and time the page's clock in whole
-\* milliseconds, which only moves on to the time of the next task.
+\* milliseconds since the time origin, which comes before any script runs. It only moves on to the
+\* time of the next task.
 WebEnterScript(s) == SetWebState(s, [depth |-> WebState(s).depth + 1])
 \* Cleans up after running script, whose result is r: a microtask checkpoint where no script runs.
 WebLeaveScript(r) ==

@@ -819,7 +819,8 @@ RECURSIVE WebInterfaceObjects(_, _, _)
 RECURSIVE AddWebProperty(_, _)
 RECURSIVE AddWebIterable(_, _, _)
 RECURSIVE AddWebProperties(_, _, _)
-RECURSIVE AddWebGlobals(_, _)
+RECURSIVE AddWebGlobal(_, _)
+RECURSIVE AddWebGlobals(_, _, _)
 RECURSIVE WebRealm(_)
 RECURSIVE WebAgent(_)
 RECURSIVE WebState(_)
@@ -11917,7 +11918,7 @@ WebIntrinsicNames ==
   ConcatMap(WebInterfaces, LAMBDA x : <<"Web" \o x.name, "Web" \o x.name \o "Prototype", "WebOwn" \o x.name>>)
 WebIntrinsicIndex == [name \in Range(WebIntrinsicNames) |-> CHOOSE i \in DOMAIN WebIntrinsicNames : WebIntrinsicNames[i] = name]
 WebAgentStart ==
-  [tasks |-> <<>>, time |-> 0, nesting |-> 0, handles |-> <<>>, nextHandle |-> 1, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
+  [tasks |-> <<>>, time |-> 1, nesting |-> 0, handles |-> <<>>, nextHandle |-> 1, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
    currentEvent |-> Undefined, isReporting |-> FALSE, errors |-> <<>>, document |-> Null, hasNamed |-> FALSE, hasBase |-> FALSE, name |-> EmptyStr]
 WebInitialState == WebStartDocument(WebRealm(InitialState))
 WebIdnaRuns ==
@@ -17775,16 +17776,19 @@ AddWebIterable(s, owner, p) ==
 AddWebProperties(s, first, last) ==
   IF first = last THEN AddWebProperty(s, WebRealmMembers[first])
   ELSE LET middle == (first + last) \div 2
-       IN AddWebProperties(AddWebProperties(s, first, middle), middle + 1, last)
-AddWebGlobals(s, i) ==
-  IF i > Len(WebInterfaces) THEN s ELSE
-  LET x == WebInterfaces[i]
-      global == Intrinsic(s, "GlobalObject")
+           half == AddWebProperties(s, first, middle)
+       IN IF half.objs.size = 0 THEN half ELSE AddWebProperties(half, middle + 1, last)
+AddWebGlobal(s, x) ==
+  LET global == Intrinsic(s, "GlobalObject")
       desc == DataDesc(Intrinsic(s, "Web" \o x.name), TRUE, FALSE, TRUE)
       Put(state, units) == SetO(state, global, PutProp(O(state, global), Str(units), desc))
       s1 == IF x.isShown THEN Put(s, x.units) ELSE s
-      s2 == IF x.aliases = <<>> THEN s1 ELSE IF Len(x.aliases) = 1 THEN Put(s1, x.aliases[1]) ELSE Put(Put(s1, x.aliases[1]), x.aliases[2])
-  IN AddWebGlobals(s2, i + 1)
+  IN IF x.aliases = <<>> THEN s1 ELSE IF Len(x.aliases) = 1 THEN Put(s1, x.aliases[1]) ELSE Put(Put(s1, x.aliases[1]), x.aliases[2])
+AddWebGlobals(s, first, last) ==
+  IF first = last THEN AddWebGlobal(s, WebInterfaces[first])
+  ELSE LET middle == (first + last) \div 2
+           half == AddWebGlobals(s, first, middle)
+       IN IF half.objs.size = 0 THEN half ELSE AddWebGlobals(half, middle + 1, last)
 WebRealm(s) ==
   LET offset == s.objs.size
       realm == s.realm @@ [name \in DOMAIN WebIntrinsicIndex |-> offset + WebIntrinsicIndex[name]]
@@ -17799,7 +17803,7 @@ WebRealm(s) ==
       next == BuiltinForKey(s1, <<"WebIterator", "next">>, 0, SV("next"), <<>>)
       s2 == SetO(next.s, Intrinsic(next.s, "WebIteratorPrototype"),
                  PutProp(O(next.s, Intrinsic(next.s, "WebIteratorPrototype")), SV("next"), DataDesc(next.v, TRUE, TRUE, TRUE)))
-  IN AddWebProperties(AddWebGlobals(s2, 1), 1, Len(WebRealmMembers))
+  IN AddWebProperties(AddWebGlobals(s2, 1, Len(WebInterfaces)), 1, Len(WebRealmMembers))
 WebAgent(s) == Obj(s.realms[1].intrinsics["WebAgent"])
 WebState(s) == O(s, WebAgent(s)).slots
 SetWebState(s, slots) == SetO(s, WebAgent(s), [O(s, WebAgent(s)) EXCEPT !.slots = slots @@ @])

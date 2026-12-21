@@ -27,7 +27,7 @@ WebInterfaceObjects(s, realm, x) ==
             IF x.isGlobal THEN [prototype EXCEPT !.class = "immutableProto"] ELSE prototype, own>>
 
 WebAgentStart ==
-  [tasks |-> <<>>, time |-> 0, nesting |-> 0, handles |-> <<>>, nextHandle |-> 1, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
+  [tasks |-> <<>>, time |-> 1, nesting |-> 0, handles |-> <<>>, nextHandle |-> 1, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
    currentEvent |-> Undefined, isReporting |-> FALSE, errors |-> <<>>, document |-> Null, hasNamed |-> FALSE, hasBase |-> FALSE, name |-> EmptyStr]
 
 AddWebProperty(s, p) ==
@@ -67,22 +67,26 @@ AddWebIterable(s, owner, p) ==
                 each == Method(WithValue(values.s, SV("values"), values.v, TRUE), SV("forEach"), "forEach", 1)
             IN WithValue(each.s, SV("forEach"), each.v, TRUE)
        [] OTHER -> s
-\* Adds the properties from first to last by halves, which keeps the recursion shallow.
+\* Adds the properties from first to last by halves. Reading the first half's heap before the second
+\* half starts keeps the recursion as deep as the halves nest, where arguments are lazy.
 AddWebProperties(s, first, last) ==
   IF first = last THEN AddWebProperty(s, WebRealmMembers[first])
   ELSE LET middle == (first + last) \div 2
-       IN AddWebProperties(AddWebProperties(s, first, middle), middle + 1, last)
+           half == AddWebProperties(s, first, middle)
+       IN IF half.objs.size = 0 THEN half ELSE AddWebProperties(half, middle + 1, last)
 
 \* Defines the interface objects on the global object, with their legacy window aliases.
-AddWebGlobals(s, i) ==
-  IF i > Len(WebInterfaces) THEN s ELSE
-  LET x == WebInterfaces[i]
-      global == Intrinsic(s, "GlobalObject")
+AddWebGlobal(s, x) ==
+  LET global == Intrinsic(s, "GlobalObject")
       desc == DataDesc(Intrinsic(s, "Web" \o x.name), TRUE, FALSE, TRUE)
       Put(state, units) == SetO(state, global, PutProp(O(state, global), Str(units), desc))
       s1 == IF x.isShown THEN Put(s, x.units) ELSE s
-      s2 == IF x.aliases = <<>> THEN s1 ELSE IF Len(x.aliases) = 1 THEN Put(s1, x.aliases[1]) ELSE Put(Put(s1, x.aliases[1]), x.aliases[2])
-  IN AddWebGlobals(s2, i + 1)
+  IN IF x.aliases = <<>> THEN s1 ELSE IF Len(x.aliases) = 1 THEN Put(s1, x.aliases[1]) ELSE Put(Put(s1, x.aliases[1]), x.aliases[2])
+AddWebGlobals(s, first, last) ==
+  IF first = last THEN AddWebGlobal(s, WebInterfaces[first])
+  ELSE LET middle == (first + last) \div 2
+           half == AddWebGlobals(s, first, middle)
+       IN IF half.objs.size = 0 THEN half ELSE AddWebGlobals(half, middle + 1, last)
 
 \* Gives the current realm the web's intrinsics, whose global object becomes a Window.
 WebRealm(s) ==
@@ -99,7 +103,7 @@ WebRealm(s) ==
       next == BuiltinForKey(s1, <<"WebIterator", "next">>, 0, SV("next"), <<>>)
       s2 == SetO(next.s, Intrinsic(next.s, "WebIteratorPrototype"),
                  PutProp(O(next.s, Intrinsic(next.s, "WebIteratorPrototype")), SV("next"), DataDesc(next.v, TRUE, TRUE, TRUE)))
-  IN AddWebProperties(AddWebGlobals(s2, 1), 1, Len(WebRealmMembers))
+  IN AddWebProperties(AddWebGlobals(s2, 1, Len(WebInterfaces)), 1, Len(WebRealmMembers))
 \* The state that a page starts in.
 WebInitialState == WebStartDocument(WebRealm(InitialState))
 
