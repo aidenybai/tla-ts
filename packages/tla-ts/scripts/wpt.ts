@@ -93,7 +93,9 @@ const getPage = (id: string) => {
       { url: `${ORIGIN}/resources/testharnessreport.js`, source: REPORT_SCRIPT },
       ...getMetadata(test.source, "script").map((script) =>
         readScript(
-          script.startsWith("/") ? script.slice(1) : relative(root, join(root, dirname(id), script)),
+          script.startsWith("/")
+            ? script.slice(1)
+            : relative(root, join(root, dirname(id), script)),
         ),
       ),
       test,
@@ -172,4 +174,4 @@ for (const id of ids) {
     if (test.status !== 0) console.log(`  ${status} ${test.name}: ${test.message ?? ""}`);
   }
 }
-console.log([...counts].map(([status, count]) => `${count} ${status}`).join(", "));
+console.log([...counts].map((entry) => `${entry[1]} ${entry[0]}`).join(", "));

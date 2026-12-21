@@ -725,7 +725,6 @@ export const getAgentDefinitions = (
   ];
 };
 
-// The scripts of a page, which its spec runs by their numbers, and those it makes as it runs.
 export const getPageDefinitions = (
   scripts: readonly { source: string }[],
   agents: readonly AgentEntry[],

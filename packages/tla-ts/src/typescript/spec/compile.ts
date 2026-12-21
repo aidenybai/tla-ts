@@ -6298,10 +6298,11 @@ export const compileToJsTla = (
   const pageUrls = new Map(model.web?.page.scripts.map((script) => [script.source, script.url]));
   const hostOnly =
     isModule || isWeb
-    ? undefined
-    : (runtime.realm.scriptGlobals.find(
-        (global) => program.identifiers.has(global.name) && global.record === undefined,
-      )?.name ?? runtime.realm.builtInProperties.find((property) => words.has(property.key))?.key);
+      ? undefined
+      : (runtime.realm.scriptGlobals.find(
+          (global) => program.identifiers.has(global.name) && global.record === undefined,
+        )?.name ??
+        runtime.realm.builtInProperties.find((property) => words.has(property.key))?.key);
   if (hostOnly !== undefined) {
     throw new TlaTypeScriptError(
       `tla-ts can't run the host's ${hostOnly}, which JS.tla leaves out`,
@@ -6316,24 +6317,24 @@ export const compileToJsTla = (
   const hostProperties = isWeb
     ? []
     : isModule
-    ? [
-        ...runtime.realm.moduleGlobals.filter((global) => words.has(global.name)),
-        ...runtime.realm.builtInProperties.filter(
-          (property) =>
-            words.has(property.key) ||
-            (property.owner === "Error" && property.key === "stackTraceLimit"),
-        ),
-      ].flatMap((property) => property.record ?? [])
-    : [
-        ...runtime.realm.scriptGlobals.flatMap((global) =>
-          words.has(global.name) && global.record !== undefined ? [global.record] : [],
-        ),
-        ...(model.hasProcess !== true || !program.identifiers.has("process")
-          ? []
-          : runtime.realm.moduleGlobals.flatMap((global) =>
-              global.name === "process" && global.record !== undefined ? [global.record] : [],
-            )),
-      ];
+      ? [
+          ...runtime.realm.moduleGlobals.filter((global) => words.has(global.name)),
+          ...runtime.realm.builtInProperties.filter(
+            (property) =>
+              words.has(property.key) ||
+              (property.owner === "Error" && property.key === "stackTraceLimit"),
+          ),
+        ].flatMap((property) => property.record ?? [])
+      : [
+          ...runtime.realm.scriptGlobals.flatMap((global) =>
+            words.has(global.name) && global.record !== undefined ? [global.record] : [],
+          ),
+          ...(model.hasProcess !== true || !program.identifiers.has("process")
+            ? []
+            : runtime.realm.moduleGlobals.flatMap((global) =>
+                global.name === "process" && global.record !== undefined ? [global.record] : [],
+              )),
+        ];
   const isIncluded = (gate: JsTlaRuntime["gates"][number]) =>
     isWeb ||
     ((isModule || files.length > 1 || hostProperties.length > 0) &&
@@ -6510,26 +6511,28 @@ export const compileToJsTla = (
         onLine(
           withInnerLines(
             caseOf(
-              files.map(
-                (file, index) =>
-                  [
-                    apply("=", ["file", numeral(fileIds[index])]),
-                    file.kind === "script"
-                      ? ref("Empty")
-                      : codeUnits(
-                          file.kind === "commonjs" && !/\.[cm]?ts$/.test(file.path)
-                            ? system.resolvePath(file.path)
-                            : pathToFileURL(system.resolvePath(file.path)).href,
-                        ),
-                  ] as const,
-              ).concat(
-                program.agents.flatMap((entry) => {
-                  const url = pageUrls.get(entry.source) ?? model.web?.page.url;
-                  return entry.kind !== "compiled" || url === undefined
-                    ? []
-                    : [[apply("=", ["file", numeral(entry.fileId)]), codeUnits(url)] as const];
-                }),
-              ),
+              files
+                .map(
+                  (file, index) =>
+                    [
+                      apply("=", ["file", numeral(fileIds[index])]),
+                      file.kind === "script"
+                        ? ref("Empty")
+                        : codeUnits(
+                            file.kind === "commonjs" && !/\.[cm]?ts$/.test(file.path)
+                              ? system.resolvePath(file.path)
+                              : pathToFileURL(system.resolvePath(file.path)).href,
+                          ),
+                    ] as const,
+                )
+                .concat(
+                  program.agents.flatMap((entry) => {
+                    const url = pageUrls.get(entry.source) ?? model.web?.page.url;
+                    return entry.kind !== "compiled" || url === undefined
+                      ? []
+                      : [[apply("=", ["file", numeral(entry.fileId)]), codeUnits(url)] as const];
+                  }),
+                ),
             ),
             4,
           ),
@@ -6647,9 +6650,7 @@ export const compileToJsTla = (
       ? []
       : getEvalDefinitions(program.evals.entries, program.evals.functions, learned)),
     ...(isRunningAgents || isWeb ? getAgentDefinitions(program.agents, learned) : []),
-    ...(model.web === undefined
-      ? []
-      : getPageDefinitions(model.web.page.scripts, program.agents)),
+    ...(model.web === undefined ? [] : getPageDefinitions(model.web.page.scripts, program.agents)),
     {
       name: "CallBuiltin",
       arity: 6,
