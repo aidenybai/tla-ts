@@ -16,7 +16,9 @@ const TEST_PREFIXES = [
   "packages/tla-ts/scripts/",
   "packages/conformance/tests/",
 ];
-const NPM_CORPUS_PATHS = new Set([
+const CHECK_MEASUREMENTS = "packages/conformance/scripts/check-measurements.ts";
+const NPM_TOOL_PATHS = new Set([
+  CHECK_MEASUREMENTS,
   "packages/conformance/npm-repositories.json",
   "packages/conformance/npm-notes.json",
   "packages/conformance/scripts/npm-corpus.ts",
@@ -24,6 +26,12 @@ const NPM_CORPUS_PATHS = new Set([
   "packages/conformance/scripts/npm-options.ts",
   "packages/conformance/scripts/npm-report.ts",
   "packages/conformance/scripts/fetch-npm.ts",
+  "packages/conformance/scripts/check-npm-studies.ts",
+  "packages/conformance/scripts/generate-bug-models.ts",
+  "packages/conformance/scripts/npm-study.ts",
+  "packages/conformance/tests/bug-models.test.ts",
+  "packages/conformance/tests/npm-corpus.test.ts",
+  "packages/conformance/tests/npm-report.test.ts",
 ]);
 const NPM_STUDY_PATHS = new Set([
   "packages/conformance/npm-studies.ts",
@@ -32,6 +40,8 @@ const NPM_STUDY_PATHS = new Set([
 ]);
 const WEBSITE_TEST = "tests/unit/website-properties.test.ts";
 const STUDY_TESTS = [WEBSITE_TEST, "tests/unit/npm-measurements.test.ts"];
+const NPM_CONFORMANCE_TEST = "tests/unit/npm-conformance.test.ts";
+const CONFORMANCE_TEST_COMMAND = "pnpm --filter @tla-ts/conformance test";
 const TLA_TS_HOST_PATHS = new Set([
   "packages/conformance/baselines/tla-ts.json",
   "packages/conformance/scripts/tla-ts-backend.ts",
@@ -118,7 +128,14 @@ const getChangedPaths = (base: string | undefined) => {
   return diff.status === 0 ? getLines(diff.stdout) : undefined;
 };
 
+const isNpmTool = (path: string) =>
+  NPM_TOOL_PATHS.has(path) ||
+  (path.startsWith("packages/conformance/npm-entries/") && path.endsWith(".mjs")) ||
+  (path.startsWith("packages/conformance/featured-studies/") && path.endsWith(".json"));
+
 const getStudyTests = (path: string) => {
+  if (path === CHECK_MEASUREMENTS) return [...STUDY_TESTS, NPM_CONFORMANCE_TEST];
+  if (isNpmTool(path)) return [WEBSITE_TEST, NPM_CONFORMANCE_TEST];
   if (path.startsWith("packages/conformance/measurements/")) return STUDY_TESTS;
   return NPM_STUDY_PATHS.has(path) ? [WEBSITE_TEST] : undefined;
 };
@@ -135,7 +152,6 @@ const getEffects = (path: string): Effects => {
     return { isTesting: false, isConforming: false, isRecording: true };
   if (
     TEST_PREFIXES.some((prefix) => path.startsWith(prefix)) ||
-    NPM_CORPUS_PATHS.has(path) ||
     getStudyTests(path) !== undefined ||
     RECORDING_SCRIPT.test(path)
   )
@@ -182,7 +198,6 @@ const suiteDirectories = [
       .filter(Boolean),
   ),
 ];
-const isTesting = isFull || effects.some((effect) => effect.isTesting);
 const isConforming = isFull || effects.some((effect) => effect.isConforming);
 const isRecording = isFull || effects.some((effect) => effect.isRecording);
 const testFiles = changedPaths
@@ -197,7 +212,7 @@ const getVitestCommand = (environment: string, args: string[]) => {
   return `${environment}TLA_TS_TEST_BUILD=${build} pnpm --filter tla exec vp test run --maxWorkers=4 ${args.join(" ")}`;
 };
 
-const getTestJobs = (files: string[] | undefined): TestJob[] => {
+const getTestJobs = (files: string[] | undefined, paths: string[]): TestJob[] => {
   if (files === undefined)
     return [
       ...[1, 2].map((shard) => ({
@@ -205,7 +220,7 @@ const getTestJobs = (files: string[] | undefined): TestJob[] => {
         command: `${getVitestCommand("", [
           `--shard=${shard}/2`,
           ...[...new Set(GROUPED_TESTS)].map((file) => `--exclude ${file}`),
-        ])}${shard === 1 ? " && pnpm --filter @tla-ts/conformance test" : ""}`,
+        ])}${shard === 1 ? ` && ${CONFORMANCE_TEST_COMMAND}` : ""}`,
       })),
       ...TEST_GROUPS.map((group) => ({
         task: group.task,
@@ -213,8 +228,16 @@ const getTestJobs = (files: string[] | undefined): TestJob[] => {
       })),
     ];
   const ungrouped = files.filter((file) => !GROUPED_TESTS.includes(file));
+  const harness = paths.some(isNpmTool)
+    ? CONFORMANCE_TEST_COMMAND
+    : paths.some((path) => /^packages\/website\/bug-models\/[^/]+\.json$/.test(path))
+      ? `${CONFORMANCE_TEST_COMMAND} tests/bug-models.test.ts`
+      : "";
+  const commands = [ungrouped.length > 0 ? getVitestCommand("", ungrouped) : "", harness].filter(
+    Boolean,
+  );
   return [
-    ...(ungrouped.length > 0 ? [{ task: "test", command: getVitestCommand("", ungrouped) }] : []),
+    ...(commands.length > 0 ? [{ task: "test", command: commands.join(" && ") }] : []),
     ...TEST_GROUPS.flatMap((group) => {
       const groupFiles = group.files.filter((file) => files.includes(file));
       return groupFiles.length > 0
@@ -224,7 +247,7 @@ const getTestJobs = (files: string[] | undefined): TestJob[] => {
   ];
 };
 
-const testJobs = isTesting ? getTestJobs(affectedTests) : [];
+const testJobs = getTestJobs(affectedTests, changedPaths ?? []);
 
 const plans = {
   conformance: getSuitePlan(isConforming, suiteDirectories, 2, 4000),
