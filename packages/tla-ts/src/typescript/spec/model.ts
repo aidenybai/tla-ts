@@ -53,6 +53,7 @@ import {
   getMethodCode,
 } from "./instances";
 import { getHostSystem, type ProgramSystem } from "../system";
+import { getModuleId, getModuleKeys } from "./module-order";
 import { getUnitsOf, isTlaString } from "./units";
 import { getDocumentedErrors } from "./tags";
 
@@ -68,6 +69,30 @@ interface JsTlaModel extends JsTlaSpec {
   isLowered: boolean;
   serviceVariables: ServiceVariables | undefined;
 }
+
+const getRelativePath = (directory: string, path: string) => {
+  const from = directory.split("/").slice(0, -1);
+  const to = path.split("/");
+  const parted = from.findIndex((name, index) => name !== to[index]);
+  const shared = parted === -1 ? from.length : parted;
+  return [...from.slice(shared).map(() => ".."), ...to.slice(shared)].join("/");
+};
+
+/** Names each module by its base name, or by its path from the directory where another module has the same. */
+export const getModuleLabels = (paths: readonly string[], directory: string) => {
+  const relatives = paths.map((path) => getRelativePath(directory, path));
+  const candidates = [
+    relatives.map((path) => path.slice(path.lastIndexOf("/") + 1).replace(/\.[^.]+$/, "")),
+    relatives.map((path) => path.replace(/\.[^./]+$/, "")),
+    relatives,
+  ];
+  return relatives.map(
+    (path, index) =>
+      candidates.find(
+        (names) => names.filter((name) => name === names[index]).length === 1,
+      )?.[index] ?? path,
+  );
+};
 
 const ENDLESS_STEPS = 20;
 
@@ -349,6 +374,51 @@ Shown(s, v, depth) ==
                    IN [k \in {ShownKey(keys[i]) : i \in DOMAIN keys} |-> shown(keys[CHOOSE i \in DOMAIN keys : ShownKey(keys[i]) = k])]
     [] OTHER -> Assert(FALSE, "tla-ts can't show a symbol or a BigInt yet")
 ShownBinding(s, name) == LET v == BindingValue(s, name) IN IF IsAbrupt(v) THEN TsUndefined ELSE Shown(v.s, Val(v), 0)
+RECURSIVE JoinedShapes(_)
+JoinedShapes(shapes) == IF shapes = <<>> THEN "" ELSE Head(shapes) \o "," \o JoinedShapes(Tail(shapes))
+ShapeWith(kind, shapes) == IF \E i \in DOMAIN shapes : shapes[i] = "" THEN "" ELSE kind \o "(" \o JoinedShapes(shapes) \o ")"
+IsUniform(shapes) == \A i \in DOMAIN shapes : shapes[i] = shapes[1]
+\* The structure of what Shown gives for v, or "" where Shown stops or gives a value that TLC can't compare with itself.
+RECURSIVE ShapeOf(_, _, _)
+ShapeOf(s, v, depth) ==
+  IF depth > 64 \/ IsRandomValue(v) \/ IsClock(v) THEN "" ELSE
+  CASE v.type \in {"undefined", "null", "boolean"} -> v.type
+    [] v.type = "number" -> IF NumIsIntegral(v.value) /\ NumFitsInt(v.value) THEN "integer" ELSE "string"
+    [] v.type = "string" -> IF \A i \in DOMAIN v.value : v.value[i] \in DOMAIN CharacterOf THEN "string" ELSE ""
+    [] v.type = "object" ->
+         LET o == O(s, v)
+             shape(k) ==
+               IF ~HasProp(o, k) \/ o.props[PropBucket(k)][k].value = Absent THEN ""
+               ELSE ShapeOf(s, o.props[PropBucket(k)][k].value, depth + 1)
+         IN CASE o.class = "array" ->
+                   LET key(i) == Str(NumToString(NumFromInt(i - 1)))
+                   IN ShapeWith("array", [i \in 1..NumToInt(o.props[PropBucket(SV("length"))][SV("length")].value.value) |->
+                        IF HasProp(o, key(i)) THEN shape(key(i)) ELSE "undefined"])
+              [] o.class = "set" ->
+                   LET elements == SelectSeq(o.slots.setData, LAMBDA e : e # Empty)
+                       shapes == [i \in DOMAIN elements |-> ShapeOf(s, elements[i], depth + 1)]
+                   IN IF IsUniform(shapes) THEN ShapeWith("set", SubSeq(shapes, 1, IF shapes = <<>> THEN 0 ELSE 1)) ELSE ""
+              [] o.class = "map" ->
+                   LET entries == SelectSeq(o.slots.mapData, LAMBDA e : e # Empty)
+                       keys == [i \in DOMAIN entries |-> ShapeOf(s, entries[i].key, depth + 1)]
+                   IN IF IsUniform(keys) THEN ShapeWith("map", keys \o [i \in DOMAIN entries |-> ShapeOf(s, entries[i].value, depth + 1)]) ELSE ""
+              [] o.class \in {"function", "builtin", "bound"} -> IF shape(SV("name")) = "string" THEN "function" ELSE ""
+              [] "randomKeys" \in DOMAIN o -> ""
+              [] OTHER ->
+                   LET keys == SelectSeq(OwnKeysOf(o), LAMBDA k : IsString(k) /\ o.props[PropBucket(k)][k].enumerable = True)
+                       isIndexed == [i \in DOMAIN keys |-> IsArrayIndex(keys[i])]
+                   IN IF IsUniform(isIndexed) /\ \A i \in DOMAIN keys : ShapeOf(s, keys[i], 0) = "string"
+                      THEN ShapeWith("object", [i \in DOMAIN keys |-> LET inner == shape(keys[i]) IN IF inner = "" THEN "" ELSE UnitsToString(keys[i].value) \o ":" \o inner])
+                      ELSE ""
+    [] OTHER -> ""
+\* The field of a trace state that shows the variable name of the module of file, or none where the state holds no such variable.
+ModuleVariable(s, file, name, label) ==
+  IF <<s.realmId, file>> \notin DOMAIN s.moduleIds THEN <<>> ELSE
+  LET module == ModuleAt(s, s.moduleIds[<<s.realmId, file>>]) IN
+  IF module.kind # "source" \/ module.env = 0 \/ name \notin DOMAIN E(s, module.env).b THEN <<>> ELSE
+  LET v == GetBindingValue(s, module.env, name, TRUE) IN
+  IF IsAbrupt(v) THEN <<>>
+  ELSE label :> (IF ShapeOf(s, Val(v), 0) = "" THEN "tla-ts can't show this value" ELSE Shown(s, Val(v), 0))
 \* The elements of the Set that a call returns, which a guard chooses a parameter from, where the
 \* call changes nothing, as a call that the guard leaves out would change it.
 GuardElements(s, name, args) ==
@@ -3126,6 +3196,17 @@ const planModel = (
         ]
       : []),
   ];
+  const moduleFields = getModuleLabels(
+    today.moduleVariables.map((module) => module.path),
+    fileName.slice(0, fileName.lastIndexOf("/") + 1),
+  ).flatMap((label, index) => {
+    const module = today.moduleVariables[index];
+    const id = getModuleId(getModuleKeys([module], system)[0]);
+    return module.names.map(
+      (name) =>
+        ` @@ ModuleVariable(s, ${id}, ${getUnitsOf(name)}, ${JSON.stringify(`${label}.${name}`)})`,
+    );
+  });
   const isSpelled = fields.every((field) => /^\w*[A-Za-z]\w*$/.test(field.name));
   const alias = define(
     "Shown",
@@ -3134,7 +3215,7 @@ const planModel = (
         fields.length === 0
           ? "[heap |-> s.objs.size]"
           : isSpelled
-            ? `[${fields.map((field) => `${field.name} |-> ${field.value}`).join(", ")}]`
+            ? `[${fields.map((field) => `${field.name} |-> ${field.value}`).join(", ")}]${moduleFields.join("")}`
             : fields
                 .map((field) => `(${JSON.stringify(field.name)} :> ${field.value})`)
                 .join(" @@ ")

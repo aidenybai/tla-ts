@@ -2420,6 +2420,7 @@ export const createProgram = (
   return {
     sourceFile,
     checker,
+    sourceFiles: program.getSourceFiles(),
     options: program.getCompilerOptions(),
   };
 };

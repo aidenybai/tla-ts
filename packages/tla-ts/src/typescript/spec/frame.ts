@@ -928,18 +928,31 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           )))
     );
   };
+  const serviceFiles = isService
+    ? program.sourceFiles.filter(
+        (file) =>
+          file !== sourceFile &&
+          !file.isDeclarationFile &&
+          !file.fileName.includes("/node_modules/"),
+      )
+    : [];
   const changed = new Set<ts.Symbol>();
   const findChanged = (node: ts.Node): void => {
     const written = getWritten(node);
     if (written !== undefined && ts.findAncestor(node, isFunctionLike) !== undefined) {
       for (const root of getWrittenRoots(written)) {
-        const symbol = isIdentifier(root) ? getSymbol(root) : undefined;
+        const found = isIdentifier(root) ? getSymbol(root) : undefined;
+        const symbol =
+          isService && found !== undefined && (found.flags & ts.SymbolFlags.Alias) !== 0
+            ? checker.getAliasedSymbol(found)
+            : found;
         if (symbol !== undefined && isLiteralObject(symbol)) changed.add(symbol);
       }
     }
     ts.forEachChild(node, findChanged);
   };
   findChanged(sourceFile);
+  serviceFiles.forEach(findChanged);
   const isLet = (declared: Declared) => {
     const declaration = declared.declaration;
     const symbol = getSymbol(declared.identifier);
@@ -4754,6 +4767,13 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     source: parseModule(text),
     config,
     variables: stateNames.map((name): StateVariable => ({ name })),
+    moduleVariables: serviceFiles.map((file) => ({
+      path: file.fileName,
+      names: file.statements
+        .flatMap(getDeclared)
+        .filter(isLet)
+        .map((declared) => declared.name),
+    })),
     notes,
     bindings,
     imported,
