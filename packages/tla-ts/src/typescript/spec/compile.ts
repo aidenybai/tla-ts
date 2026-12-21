@@ -6195,7 +6195,7 @@ export const compileToJsTla = (
       name: "SettleJobs",
       arity: 1,
       text: isQueuing
-        ? `SettleJobs(s) == ${runJobs.replaceAll("p.s", "s")} RunTasks(u.s)`
+        ? `SettleJobs(s) == UncaughtThen(${runJobs.replaceAll("p.s", "s")} RunTasks(u.s))`
         : "SettleJobs(s) == Ok(s, Undefined)",
     },
     ...(program.evals === undefined && !isRunningAgents ? [] : [LEARN_EVAL]),
