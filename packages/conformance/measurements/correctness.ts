@@ -5754,7 +5754,7 @@ export const run = (n: number) => {
     line: 376,
     title: "Row reduction stops searching at the row count",
     summary:
-      "On a wide matrix the last pivot can sit far to the right. The backward pass stops at column two for every two-row input and uses a zero as its elimination factor.",
+      "For this two-row matrix, the backward pass checks only column indices 0 and 1 for the second row's pivot. It uses the zero at index 2 in the first row as the elimination factor, leaving `n` above the pivot at index 3.",
     workload:
       "Start with two rows, a pivot in the first column, two zero columns and a final column containing `n` above one. Read the top entry in that column after reduction.",
     calculation:

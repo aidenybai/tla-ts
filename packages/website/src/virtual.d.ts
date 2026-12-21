@@ -1,6 +1,7 @@
 declare module "virtual:site-data" {
   export const bugsHead: Pick<import("@/lib/site-data").Chapter, "title" | "summary">;
   export const featuredBugs: import("@/lib/site-data").BugListing[];
+  export const npmHighlights: import("@/lib/site-data").BugListing[];
   export const npmBugCount: number;
   export const examples: import("@/lib/site-data").CompiledExample[];
   export const benchmarks: import("@/lib/site-data").Benchmark[];

@@ -632,7 +632,7 @@ index e521bfa..554546c 100644
     expected: -1,
     invariant: "ordersNumbers",
     property:
-      "`compareNext` appends 2 and 3 to the same decimal prefix. It tries a short prefix and one that exceeds the safe integer range. `ordersNumbers` checks that the smaller prerelease sorts first.",
+      "`compareNext` appends `2` and `3` separately to each prefix, `1` and `900719925474099`. Both prefixes are safe integers. The longer prefix produces two identifiers above `Number.MAX_SAFE_INTEGER`. `ordersNumbers` checks that the smaller prerelease sorts first.",
     trace: String.raw`State 1: <Initial predicate>
 order = -1
 
@@ -1736,7 +1736,7 @@ index 32d3fe4..135447c 100644
     project: "yaml",
     title: "A YAML round trip lost the first character of a string",
     summary:
-      "When a string began with `U+FEFF`, the serializer put that character at the start of the document. The parser consumed it as a byte order mark.",
+      "When a root string or the first mapping key began with `U+FEFF`, the serializer wrote that character at the start of the YAML stream. The parser consumed it as a byte order mark.",
     example:
       "A program saves the text of a file as a YAML string. The text begins with a byte order mark followed by `name`. After saving and reading the document, only `name` remains. The same thing happens to the first key in a mapping.",
     cause:
@@ -1747,7 +1747,7 @@ index 32d3fe4..135447c 100644
     expected: "double-quoted-scalar",
     invariant: "keepsText",
     property:
-      "`save` asks the package's `createScalarToken` to write a string as a value or as a mapping key, with or without a leading byte order mark. `keepsText` requires a string that starts with the mark to be written as a quoted scalar, because a YAML reader drops a mark that starts a plain scalar.",
+      "`save` calls `createScalarToken` for `name` with or without a leading `U+FEFF`, as a value or an implicit mapping key. For text starting with `U+FEFF`, `keepsText` requires a token type other than `scalar` (plain text). The model checks the token type because the parser consumes `U+FEFF` as a byte order mark at the start of the stream.",
     trace:
       'State 1: <Initial predicate>\n/\\ style = "scalar"\n/\\ hasByteOrderMark = FALSE\n\nState 2: <save(TRUE,FALSE)>\n/\\ style = "scalar"\n/\\ hasByteOrderMark = TRUE',
     states: 2,
@@ -2106,14 +2106,14 @@ index dd9b4f6..fcf6261 100644
     example:
       "An editor keeps a reference to the first item in a list. Setting `list.length = 0` clears the list and notifies subscribers. Editing the old item then triggers another notification, even though the list is still empty.",
     cause:
-      "JavaScript drops the extra elements when it sets an array's length. This skips the proxy's delete handler, which usually detaches each child listener. The patch detaches the listeners for the indices that disappeared.",
+      "JavaScript removes elements when it shortens an array. This skips the proxy's delete handler, which usually detaches each child listener. The patch checks each removed index and detaches its listener if present. This loop also checks empty slots in sparse arrays.",
     action: "edit(0, 0)",
     observation: "calls",
     actual: 1,
     expected: 0,
     invariant: "onlyCurrentItems",
     property:
-      "`edit` subscribes to a Valtio list of two items, resizes it to zero, one or two items, then edits one of the original items and counts the notifications. `onlyCurrentItems` requires a notification only when the edited item remains in the list.",
+      "`edit` subscribes synchronously to a Valtio list of two items and sets its length to zero, one or two. It records the callback count, edits one of the original items and counts only the additional calls. `onlyCurrentItems` requires exactly one additional call if the item remains in the list and zero otherwise.",
     trace:
       "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ calls = 0\n/\\ isPresent = FALSE\n\nState 2: <edit(0,0)>\n/\\ tested = TRUE\n/\\ calls = 1\n/\\ isPresent = FALSE",
     states: 4,
@@ -7592,7 +7592,7 @@ index 8835801..d999fc0 100644
     expected: 1,
     invariant: "keepsYear",
     property:
-      "The model round-trips timestamps for years 1, 99, 2001 and 10000 through the date-fns JSON parser. Each UTC timestamp must survive unchanged.",
+      "The model passes four fixed UTC timestamp strings to `parseJSON` with years `0001`, `0099`, `2001` and `+010000`. It checks that `getUTCFullYear()` equals the numeric year in each string.",
     trace: String.raw`State 1: <Initial predicate>
 /\ year = 0
 /\ expected = 0
@@ -12801,7 +12801,8 @@ console.log(
     summary: "`parse` rejected `xuño`, the Galician name for June.",
     example:
       "The Galician parse pattern for June was `^xun`, but the locale writes `xuño`, with `ñ` as the third letter. June could not be parsed from its full Galician name, while the surrounding months worked.",
-    cause: "The fix spells the pattern `^xuñ`.",
+    cause:
+      "The fix uses `^xu[nñ]` to recognize both the abbreviation `xun` and the full name `xuño`.",
     action: "checkGalicianMonth()",
     observation: "parsedValue",
     actual: -1,
@@ -12825,12 +12826,13 @@ console.log(
     file: "pkgs/core/src/locale/ckb/_lib/match/index.ts",
     line: 78,
     project: "date-fns",
-    title: "parse could not read the Kurdish day names",
-    summary: "`parse` rejected every Central Kurdish day name, such as `پێنج شەمە` for Thursday.",
+    title: "parse could not read wide Central Kurdish weekday names",
+    summary:
+      "`parse` rejected all seven wide Central Kurdish weekday names (`EEEE`), including `پێنج شەمە` for Thursday.",
     example:
-      "The day parse table held English prefixes (`su`, `m`, `tu`, `w`, `th`, `f`, `sa`) while the match table is written in the Kurdish script, so no day name could resolve and every Kurdish weekday was invalid.",
+      "The matcher recognized the wide names in Kurdish script. The parser then looked for English prefixes (`su`, `m`, `tu`, `w`, `th`, `f`, `sa`), so it couldn't assign a weekday.",
     cause:
-      "The fix uses the Kurdish letters the locale writes (`ی`, `د`, `س`, `چ`, `پ`, `ه`, `ش`).",
+      "The fix uses Kurdish initials (`ی`, `د`, `س`, `چ`, `پ`, `ه`, `ش`) to identify all seven wide names (`EEEE`). Some abbreviated, short and narrow names still fail to parse.",
     action: "checkKurdishWeekday()",
     observation: "parsedValue",
     actual: -1,
@@ -14477,14 +14479,15 @@ console.log(JSON.stringify({ valid }));`,
     version: "4.4.0",
     slug: "date-fns-indonesian-period-parse",
     file: "pkgs/core/src/locale/id/_lib/match/index.ts",
-    line: 75,
+    line: 76,
     project: "date-fns",
     title: "parse could not read the Indonesian morning period",
     summary:
       '`parse("pagi", "B", reference, { locale: id })` failed, though the Indonesian formatter writes it for the morning.',
     example:
       "The match pattern required a `di` or `di waktu` prefix, while the formatter writes the bare `pagi`, `siang`, `sore` and `malam`. None of the four periods parsed.",
-    cause: "The fix makes the prefix optional.",
+    cause:
+      "The fix makes the prefix optional for abbreviated (`B`, `BB`, `BBB`) and wide (`BBBB`) forms. The narrow pattern (`BBBBB`) still fails on the bare names.",
     action: "checkIndonesianPeriod()",
     observation: "parsedText",
     actual: "invalid",
@@ -14671,7 +14674,7 @@ console.log(
     summary:
       '`parse("I k.", "QQQ", reference, { locale: lt })` failed, though the Lithuanian formatter writes it.',
     example:
-      "The abbreviated quarters are written `I k.` to `IV k.`, but the match pattern required `ketv` after the numeral, so no abbreviated quarter matched. The parse patterns for the first and second quarter were anchored to the end of the word (`/I$/`, `/II$/`), so a matched I or II claimed no quarter (III and IV parsed).",
+      "The formatter writes `I k.` through `IV k.` for `QQQ`. The matcher required `ket` or `ketv` after the numeral, optionally followed by a period. None of the four `QQQ` forms matched. The patterns `/I$/` and `/II$/` also required the numeral to end the matched text. This broke the full names and standalone abbreviations for the first two quarters, while `III` and `IV` parsed.",
     cause:
       "The fix adds the `k.` abbreviation beside `ket.` and `ketv.` in the match pattern, and reads the roman numeral from the start of the text without letting a shorter numeral claim a longer one.",
     action: "checkLithuanianQuarter()",
@@ -15072,12 +15075,12 @@ console.log(
     version: "4.4.0",
     slug: "date-fns-hungarian-quarter-parse",
     file: "pkgs/core/src/locale/hu/_lib/match/index.ts",
-    line: 17,
+    line: 22,
     project: "date-fns",
     title: "parse could not read the Hungarian abbreviated quarter",
     summary: "`parse` failed on `I. n.év`, the Hungarian abbreviation for the first quarter.",
     example:
-      "The abbreviated match pattern only allowed a digit before `n.év`, so the roman numeral the formatter writes never matched. The parse patterns for the first and second quarter were also anchored to the end of the text, which `negyedév` never satisfies, so `I. negyedév` and `II. negyedév` failed while III and IV parsed.",
+      "The abbreviated pattern allowed an optional digit before `n.év`. It accepted the standalone `1. n.év` (`qqq`) and rejected the Roman numeral in `I. n.év` (`QQQ`). The parse patterns on line 26 required `I` and `II` to end the matched text. As a result, `I. negyedév` and `II. negyedév` failed while the third and fourth quarters parsed.",
     cause:
       "The fix accepts the roman numerals in the abbreviation and matches them at the start, with lookaheads so `I` cannot claim `IV`.",
     action: "checkHungarianQuarter()",
@@ -16173,13 +16176,14 @@ console.log(
     version: "4.4.0",
     slug: "date-fns-polish-era-parse",
     file: "pkgs/core/src/locale/pl/_lib/match/index.ts",
-    line: 9,
+    line: 11,
     project: "date-fns",
     title: "parse could not read the Polish era followed by a year",
     summary: "`parse` failed on `n.e. 2023`, the Polish way to write 2023 in the current era.",
     example:
-      "The era pattern ended with `s*`, so it swallowed the space that the format's separator needed, and the year after it could not be read. The era alone parsed, but `G y` did not.",
-    cause: "The fix stops the era pattern at the last letter of the abbreviation.",
+      "The abbreviated era pattern ended with `\\s*`, which consumed the space after `n.e.`. The era alone parsed. With `G y`, the parser still expected a space before the year, so it rejected `n.e. 2023`.",
+    cause:
+      "The fix keeps the optional final period in the era abbreviation and leaves the following space for the separator.",
     action: "checkPolishEra()",
     observation: "parsedYear",
     actual: -9999,
@@ -18338,12 +18342,12 @@ console.log(
     version: "4.4.0",
     slug: "date-fns-frisian-weekday-parse",
     file: "pkgs/core/src/locale/fy/_lib/match/index.ts",
-    line: 9,
+    line: 73,
     project: "date-fns",
     title: "parse read the Frisian Saturday as Sunday",
     summary: "`parse` returned Sunday for `sneon`, the Frisian name of Saturday.",
     example:
-      "Sunday and Saturday both begin `sn`, and the parse table matched `sn` for Sunday first. Every Saturday took Sunday's day, and the two-letter short `so` was not matched at all.",
+      "Both `snein` and `sneon` begin with `sn`. The parser checked Sunday first, so it read Saturday as Sunday. The short pattern matched `so`, but the parser couldn't assign it a weekday.",
     cause: "The fix tells `snein`/`si` from `sneon`/`so`.",
     action: "checkFrisianWeekday()",
     observation: "parsedDay",
@@ -18439,12 +18443,12 @@ console.log(
     version: "4.4.0",
     slug: "date-fns-turkish-weekday-parse",
     file: "pkgs/core/src/locale/tr/_lib/match/index.ts",
-    line: 9,
+    line: 78,
     project: "date-fns",
     title: "parse read the Turkish Monday as Sunday",
     summary: "`parse` returned Sunday for `Pzt`, the Turkish abbreviation for Monday.",
     example:
-      "Sunday's parse pattern was `pz`, a prefix of both `paz` and `pzt`, so `Pzt` matched Sunday first. Sunday's own `Paz` did not start with `pz` and was not matched at all.",
+      "Sunday's case-insensitive pattern `^pz` matched the start of Monday's `Pzt`, so the parser returned Sunday. Sunday's own abbreviation `Paz` starts with `Pa`, so the pattern missed it.",
     cause: "The fix anchors Sunday's `paz`/`pz` and leaves `pzt`/`pt` for Monday.",
     action: "checkTurkishWeekday()",
     observation: "parsedDay",
@@ -18467,7 +18471,7 @@ console.log(
     version: "4.4.0",
     slug: "date-fns-slovak-weekday-parse",
     file: "pkgs/core/src/locale/sk/_lib/match/index.ts",
-    line: 9,
+    line: 67,
     project: "date-fns",
     title: "parse could not read the Slovak wide Saturday",
     summary: "`parse` failed on `sobota`, the Slovak name of Saturday.",
@@ -19770,7 +19774,7 @@ console.log(
     summary:
       "`parse` threw a `RangeError` on `torstaina 15. kesäkuuta 2023`, the text that the Finnish full date format writes.",
     example:
-      "The Finnish full date pattern is `eeee d. MMMM y`. The parser refuses a format that contains both the local-day token `e` and the day-of-month token `d`, so the locale's own long date could be written but never read.",
+      "The Finnish full date pattern is `eeee d. MMMM y`. The parser rejects formats that combine the local weekday token `e` with the day-of-month token `d`. As a result, `parse` couldn't read the locale's own full date.",
     cause:
       "The fix uses `EEEE`, which prints the identical Finnish text and is allowed beside the day.",
     action: "checkFinnishFullDate()",
@@ -19826,9 +19830,10 @@ console.log(
     line: 211,
     project: "semver",
     title: "subset said a range with an upper bound was not inside `*`",
-    summary: '`subset("<2.0.0", "*")` returned false, though `*` matches every version.',
+    summary:
+      '`subset("<2.0.0", "*")` returned `false`. By default, `*` matches every stable release, including every version that `<2.0.0` admits.',
     example:
-      "The wildcard super range matches every version, so any subrange is a subset of it. The code replaced `*` with the synthetic `>=0.0.0` comparator and then applied its one-sided-range rule. That rule treats a lower bound in the super range as an escape when the subrange has no lower bound of its own. So it reported a subrange with only an upper bound, such as `<2.0.0` or `<=1.2.3`, as not contained.",
+      "By default, `*` excludes prereleases. Both `<2.0.0` and `<=1.2.3` also exclude prereleases, so each is a subset of `*`. The code replaces `*` with `>=0.0.0`. It then rejects each range because it has only an upper bound and the replacement has a lower bound.",
     cause:
       "The fix remembers that the super range was the wildcard and skips the one-sided check for it.",
     action: "checkWildcardSuperset()",
@@ -19837,7 +19842,7 @@ console.log(
     expected: true,
     invariant: "allowsEverySubset",
     property:
-      "`checkWildcardSuperset` calls `subset` to ask whether `<2.0.0` and `<=1.2.3` are inside `*`. `checkBoundedRange` asks the same for `>=1.0.0 <2.0.0`, which works. `allowsEverySubset` requires every answer to be true.",
+      '`checkWildcardSuperset` combines two checks with `&&`. It calls `subset("<=1.2.3", "*")` only if `subset("<2.0.0", "*")` returns `true`. The failing trace stops after the first call. `checkBoundedRange` checks `>=1.0.0 <2.0.0` against `*`. `allowsEverySubset` requires `isSubset` to be `true` after either action.',
     trace:
       "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ isSubset = FALSE\n\nState 2: <checkWildcardSuperset>\n/\\ tested = TRUE\n/\\ isSubset = FALSE",
     states: 11,
@@ -28438,7 +28443,7 @@ console.log(
     example:
       "A numeric mask was parsed as a bit count, so 4294967040 failed the `0-32` check. The README lists the numeric mask `'216.240.32.0', 0xffffff00` as a supported form alongside the dotted and slash forms (https://github.com/rs/node-netmask/blob/3bd8b11b8dd8ca44e33319a502f63bc529869c95/README.md?plain=1#L59).",
     cause:
-      "The constructor read every numeric mask as a bit count. The fix reads an integer mask above 32 and at most 0xffffffff as the mask value itself and finds its bit count the way the dotted form does. A fraction above 32, a value above 0xffffffff or a mask with gaps still throws.",
+      "The constructor read the numeric mask `0xffffff00` as a bit count. The fix treats it as the mask value and derives the same 24-bit prefix as for `255.255.255.0`.",
     action: "checkNumericMask()",
     observation: "mask",
     actual: "THROW",
@@ -37933,7 +37938,7 @@ console.log(JSON.stringify({ isEqual, error }));`,
     title: "Day.js parsed the Japanese afternoon marker as morning",
     summary: "`customParseFormat` rejected the localized afternoon text that `format` produced.",
     example:
-      "Formatting 15:30 in Japanese gave `3 午後`. Parsing that text back strictly failed, and the lenient parse returned 03:00.",
+      "Formatting 15:30 on 1 January 2023 in Japanese with `YYYY-MM-DD h A` gave `2023-01-01 3 午後`. Parsing that text back strictly failed, and the lenient parse returned 03:00.",
     cause:
       "The parser scanned hours 1 through 24. It marked a meridiem as afternoon only when the first match came after hour 12. So a form that first appears at hour 12 (`午後`, `오후`) was read as morning. The fix treats hour 12 as afternoon.",
     action: "checkMeridiem()",
@@ -37942,7 +37947,7 @@ console.log(JSON.stringify({ isEqual, error }));`,
     expected: true,
     invariant: "keepsMeridiem",
     property:
-      "The first action formats 15:30 on 1 January 2023 in Japanese with the pattern YYYY-MM-DD h A and parses the text back in strict mode. The second does the same for 9:30. The pattern carries the date so the parser does not read the clock. The invariant requires the parse to succeed.",
+      "`checkMeridiem` formats 15:30 on 1 January 2023 in Japanese with `YYYY-MM-DD h A` and parses the text in strict mode. `checkMorning` does the same for 9:30. The pattern supplies the full date, so the result is independent of today's date. `keepsMeridiem` requires the parse to succeed.",
     trace:
       "State 1: <Initial predicate>\n/\\ hour = 0\n/\\ isParsed = TRUE\n\nState 2: <checkMeridiem>\n/\\ hour = 15\n/\\ isParsed = FALSE",
     states: 3,
@@ -238375,7 +238380,7 @@ const STUDIES_12: NpmStudy[] = [
     example:
       "`P1M1Y` puts the units in the wrong order, so it is not an ISO 8601 duration. `parse` returned one month and ignored the rest of the string. The README says `parse` throws `InvalidDurationError` if an invalid duration string is supplied (https://github.com/MelleB/tinyduration/blob/7662842254abd0bed44d74f3f5189b156a671e22/README.md?plain=1#L84). Upstream issue: https://github.com/MelleB/tinyduration/issues/202.",
     cause:
-      "The duration regex had no start or end anchor, so `exec` accepted any string that contained a valid duration somewhere. The patch anchors the regex at both ends. It still accepts a leading plus sign and white space around the duration, because `+P1D`, ` P1D` and a duration followed by a newline parse to the right value today.",
+      "The duration regex had no start or end anchor, so `exec` could match only part of the input. It matched `P1M` in `P1M1Y` and `P1D` in `P1Dfoo`. The patch anchors the regex at both ends. It preserves support for a leading plus sign and surrounding whitespace, so `+P1D`, ` P1D` and a duration followed by a newline still parse.",
     action: "checkInvalid()",
     observation: "order",
     actual: '{"months":1}',
@@ -240535,9 +240540,9 @@ const STUDIES_12: NpmStudy[] = [
     summary:
       '`parseCronExpression("3/37 * * * *")` returned a cron that runs at minute 3 only, and `parseCronExpression("5x * * * *")` returned minute 5, instead of throwing.',
     example:
-      "A caller writes `3/37 * * * *` and expects minutes 3 and 40, as other cron libraries give for a start value with a step. The parser returns a schedule for minute 3 alone and reports no error. The inputs `5x * * * *` and `1.5 * * * *` also parse, as minutes 5 and 1. The parser's own tests require an error for malformed elements such as `2-abc` and `**`: https://github.com/P4sca1/cron-schedule/blob/4108e21bc50e75368a5a89f4256160bed8130e85/test/cron-parser.test.ts#L458-L466. The parser documents the forms it supports for a step as `start-end/step` and `*/step`: https://github.com/P4sca1/cron-schedule/blob/4108e21bc50e75368a5a89f4256160bed8130e85/src/cron-parser.ts#L113-L116. Upstream pull request https://github.com/P4sca1/cron-schedule/pull/390 (opened 2026-12-12, open) fixes the same fault.",
+      "A caller writes `3/37 * * * *` expecting minutes 3 and 40. The parser schedules minute 3 alone and reports no error. The inputs `5x * * * *` and `1.5 * * * *` also parse as minutes 5 and 1. The [parser tests](https://github.com/P4sca1/cron-schedule/blob/4108e21bc50e75368a5a89f4256160bed8130e85/test/cron-parser.test.ts#L458-L466) require errors for malformed elements such as `2-abc` and `**`. The [range parser](https://github.com/P4sca1/cron-schedule/blob/4108e21bc50e75368a5a89f4256160bed8130e85/src/cron-parser.ts#L116-L121) supports steps in `start-end/step` and `*/step`. [Upstream pull request #390](https://github.com/P4sca1/cron-schedule/pull/390) addresses the same parsing error.",
     cause:
-      "`parseSingleElement` converts the element with `Number.parseInt`, which reads leading digits and ignores the rest of the string. Any element that starts with a number parses as that number. The patch treats an element as a number only when it is all digits, so the existing `NaN` error fires for the rest.",
+      "`3/37` falls through the range check to `parseSingleElement`. After resolving aliases, this function calls `Number.parseInt`, which ignores trailing characters. If the numeric prefix is in range, the function accepts it. The patch requires digits with an optional leading minus sign, so `3/37` triggers the existing `NaN` error. This also rejects `+3`, which the original parser accepts.",
     action: "checkParse()",
     observation: "minutes",
     actual: "3",
@@ -240885,13 +240890,13 @@ const STUDIES_13: NpmStudy[] = [
     line: 214,
     project: "asn1",
     title:
-      "asn1 readOID and writeOID mishandled an OID that starts with 2 and has a second arc of 40 or more",
+      "For OIDs starting with 2, readOID fails for second arcs of 40 or more and writeOID for 48 or more",
     summary:
       '`readOID` returned `4.20.3` for the bytes 06 03 81 34 03, which encode `2.100.3`, and `writeOID("2.100.3.1")` wrote the contents B4 03 01 instead of 81 34 03 01.',
     example:
       'X.690 section 8.19.5 uses `{2 100 3}` as its worked example. Its encoding is 06 03 81 34 03. `readOID` returns `4.20.3`, and no OID starts with 4. In the other direction `writeOID("2.100.3.1")` writes B4 03 01, which a conforming reader decodes as `2.6579.1`. OIDs of this shape are in use: GS1 owns `2.51`, and `2.999` is the arc reserved for examples. OIDs that start with 0 or 1, and OIDs under 2 with a second arc below 40, are not affected.',
     cause:
-      "The first two arcs share one subidentifier with the value X*40 + Y. The reader always splits it with `% 40` and `/ 40`, which is right only when X is 0 or 1. The writer pushes the combined value as one byte, which is wrong once it reaches 128. The fix reads a value of 80 or more as X = 2 and Y = value - 80, and writes the combined value with the same base-128 routine as every other arc.",
+      "The first two arcs share [one subidentifier under X.690 §8.19.4](https://www.itu.int/rec/dologin_pub.asp?id=T-REC-X.690-200811-S%21%21PDF-E&lang=e&type=items#page=22) with the value `X * 40 + Y`. The reader uses the integer quotient and remainder after division by 40. This works for valid OIDs with `Y < 40`, including those with `X = 2`. For `X = 2` and `Y >= 40`, the quotient is at least 3. The writer uses one byte even when the combined value reaches 128, which happens at `Y = 48` for `X = 2`. The patch decodes values of 80 or more as `X = 2` and `Y = value - 80`. It writes the combined value with the same base-128 routine as the remaining arcs.",
     action: "checkFirstArc()",
     observation: "oid",
     actual: "4.20.3",
@@ -241860,7 +241865,7 @@ const STUDIES_13: NpmStudy[] = [
     summary:
       "For `new DataView(buffer, 1, 2)` over the bytes 10, 20, 30, 40, `deserialize(serialize(view))` returned a view with `byteLength` 4 whose `getUint8(0)` was 10. The original view has `byteLength` 2 and reads 20.",
     example:
-      "A DataView that starts at offset 1 and spans 2 bytes of a 4-byte buffer reads 20 and 30. Its copy starts at offset 0 and spans all 4 bytes, so every read through the copy returns a different byte and the copy exposes bytes the original view did not cover. Typed arrays over part of a buffer keep their window. The fault needs the polyfill path: the exported `serialize` and `deserialize`, the `json` and `lossy` options, or a runtime without native structuredClone. The README names the HTML serializer as its algorithm, and that algorithm keeps the byte offset and byte length of the view: https://github.com/ungap/structured-clone/blob/df3b152a58afe238e6220548439d3fdf50003ad5/README.md#L11. Open upstream report: https://github.com/ungap/structured-clone/issues/28",
+      "A `DataView` at offset 1 over 2 bytes of the 4-byte buffer reads 20 and 30. Its copy starts at offset 0 and spans all 4 bytes, so its first two bytes are 10 and 20. A `Uint8Array` over the same two bytes keeps the elements 20 and 30, but its copy also starts at offset 0.\n\nThe problem occurs on the polyfill path. You can reach it through the exported `serialize` and `deserialize` functions, the `json` or `lossy` option, or a runtime without native `structuredClone`. The [README](https://github.com/ungap/structured-clone/blob/df3b152a58afe238e6220548439d3fdf50003ad5/README.md#L11) points to the HTML serializer, which preserves a view's byte offset and byte length. See [upstream issue 28](https://github.com/ungap/structured-clone/issues/28).",
     cause:
       "The serializer stores a DataView as the bytes of its whole buffer and drops `byteOffset` and `byteLength`. The deserializer wraps a new DataView around all of those bytes. The fix stores the offset and length beside the buffer when the view does not cover the whole buffer, and the deserializer applies them. Views of a whole buffer keep the old record shape. The patch edits the esm sources, and the cjs folder is generated from them.",
     action: "clonePartialView()",
@@ -243100,7 +243105,7 @@ const STUDIES_16: NpmStudy[] = [
     summary:
       "`interpolatePath('M0,0L10,0L10,10z', 'M0,0L20,0L20,20z')(0.5)` returned `M0,0L15,0L15,15` without the closepath. With `Z` it returns `M0,0L15,0L15,15Z`.",
     example:
-      "Both paths end with `z`, yet every frame between them is the open path `M0,0L15,0L15,15`. A stroked shape loses its closing edge until the transition ends, when the interpolator returns the closed target string. The same paths written with `Z` stay closed. The README says the function [interpolates between two path `d` strings](https://github.com/pbeshai/d3-interpolate-path/blob/60fe2359243d4fa0f27d30b269270947cc3d5398/README.md?plain=1#L76), and the source [gives each lowercase command the same parameter list as its uppercase form](https://github.com/pbeshai/d3-interpolate-path/blob/60fe2359243d4fa0f27d30b269270947cc3d5398/src/interpolatePath.js#L20-L23).",
+      "Both paths end with `z`, yet every intermediate path is open. At `t = 0.5`, the result is `M0,0L15,0L15,15`. A stroked shape loses its closing edge until the transition ends, when the interpolator returns the closed target string. The same paths written with `Z` stay closed. The README says the function [interpolates between two path `d` strings](https://github.com/pbeshai/d3-interpolate-path/blob/60fe2359243d4fa0f27d30b269270947cc3d5398/README.md?plain=1#L76), and the source [gives each lowercase command the same parameter list as its uppercase form](https://github.com/pbeshai/d3-interpolate-path/blob/60fe2359243d4fa0f27d30b269270947cc3d5398/src/interpolatePath.js#L20-L23).",
     cause:
       "The expression that splits the string into commands lists every command letter in both cases except `z`, so a lowercase closepath was skipped as if it were a separator. The patch adds `z` and stores it as `Z`, the form the rest of the code checks for.",
     action: "interpolateLowercaseClose()",
@@ -243431,7 +243436,7 @@ const STUDIES_16: NpmStudy[] = [
     project: "indefinite",
     title: "indefinite returned an for the past tense of use",
     summary:
-      "`indefinite('used car')` returned `an used car`. The listed irregular word `use` takes `a`, and the package documents that a past tense form follows its present tense, as `indefinite('honored guest')` does.",
+      "`indefinite('used car')` returned `an used car`. The listed irregular word `use` takes `a`. The package attempts to recognize past tense forms of listed words, as its test for `an honored` shows.",
     example:
       'Text built with the package reads `an used car`. The README says the package checks the irregular list "with various forms of the words (checking for singular, plural, and even past tense, since past tense verbs can be used as adjectives, as in \\"an honored man\\")" (https://github.com/tandrewnichols/indefinite/blob/679a9229b0db4e7c291171fdeff08c7084e8a663/README.md#L17). The upstream test words the rule as "should be prefixed based on the present tense".',
     cause:
@@ -243857,9 +243862,9 @@ const STUDIES_16: NpmStudy[] = [
     summary:
       "`FixedStack.from(new Set([1, 2, 3]), Array)` threw `TypeError: iterables.forEach is not a function`. The typings accept any iterable, and the expected stack holds 3, 2, 1. `FixedDeque.from` and `CircularBuffer.from` threw the same error.",
     example:
-      "A user builds a fixed stack, deque or circular buffer from a Set, a Map iterator or a generator and gets a TypeError. Only arrays and typed arrays work. The typings declare `static from<I>(iterable: Iterable<I> | {[key: string]: I}, ArrayClass, capacity?)` for all three classes (https://github.com/yomguithereal/mnemonist/blob/aa77755152c2b885f716dc0c923ca54ecfd1675b/fixed-stack.d.ts#L31-L35). No upstream issue reports it.",
+      "All three `from` methods infer a capacity of 3 from `new Set([1, 2, 3])`, then throw a `TypeError`. A Map iterator or generator reaches the same error if you supply a positive capacity large enough for its elements. Without that argument, the methods fail earlier because they can't infer the length. Arrays and typed arrays use a separate path. The [type declarations](https://github.com/yomguithereal/mnemonist/blob/aa77755152c2b885f716dc0c923ca54ecfd1675b/fixed-stack.d.ts#L31-L35) specify `static from<I>(iterable: Iterable<I> | {[key: string]: I}, ArrayClass, capacity?)` for all three classes.",
     cause:
-      "The three `from` functions handle arrays themselves and pass every other iterable to `iterables.forEach`. `utils/iterables.js` imports obliterator's `forEach` but never exports it, so the call fails. The patch exports it.",
+      "Once they have a capacity, the three `from` methods copy arrays and typed arrays directly. They pass other iterables to `iterables.forEach`. `utils/iterables.js` imports obliterator's `forEach` but never exports it, so the call fails. The patch exports it.",
     action: "buildFromSet()",
     observation: "stack",
     actual: "iterables.forEach is not a function",
@@ -244583,7 +244588,7 @@ const STUDIES_17: NpmStudy[] = [
     summary:
       "`createParser()('.\\\\1F600 ')` returned a class whose name is the one character U+F600. The escape `\\1F600` names U+1F600, the character `😀`.",
     example:
-      'Tools that write ASCII-only CSS turn `.😀` into `.\\1F600`. The parser reads that selector as a class named U+F600, a private-use character, so it no longer equals the class the unescaped selector gives. The same happens in strings and pseudo-class arguments, for example `[data-icon="\\1F600"]`. Escapes up to U+FFFF, such as `\\e9`, decode correctly. CSS Syntax says an escape returns the code point with that value.',
+      'Tools that write ASCII-only CSS turn `.😀` into `.\\1F600`. The parser reads the escaped class name as U+F600, a private-use character. The same error affects strings such as the attribute value in `[data-icon="\\1F600"]` and pseudo-class arguments. The parser decodes nonzero escapes up to U+FFFF outside the surrogate range correctly, including `\\e9`. [CSS Syntax](https://www.w3.org/TR/css-syntax-3/#consume-escaped-code-point) requires `\\1F600` to decode to U+1F600.',
     cause:
       "`parseHex` reads up to six hex digits and converts the number with `String.fromCharCode`, which keeps only the low 16 bits. The patch uses `String.fromCodePoint`, and returns U+FFFD for a number above U+10FFFF as CSS Syntax requires. `render` throws on any name that holds a character above U+FFFF, which is a separate fault in `escapeIdentifier`. The patch also carries that one-character fix, so that a selector which parsed and rendered before still renders.",
     action: "checkAstralEscape()",
@@ -244615,7 +244620,7 @@ const STUDIES_17: NpmStudy[] = [
     summary:
       "`render(ast.selector({rules: [ast.rule({items: [ast.className({name: '😀'})]})]}))` threw `Error: UCS-2(decode): illegal sequence`. It should return `.\\1f600`.",
     example:
-      "`createParser()('.😀')` returns a class named `😀`, and passing that AST to `render` throws. The same happens for an id, tag, attribute or pseudo-class argument that holds an emoji or another character above U+FFFF, such as `𝒳`. A class named `é` renders as `.\\e9`. The README promises two-way conversion between selectors and AST.",
+      "`createParser()('.😀')` returns a class named `😀`, and passing that AST to `render` throws. The same happens when an ID, tag name, attribute name or string argument to a pseudo-class contains a character above U+FFFF, such as `𝒳`. A class named `é` renders as `.\\e9`. The README promises two-way conversion between selectors and AST.",
     cause:
       "`escapeIdentifier` writes non-ASCII characters as hex escapes. For a high surrogate it reads the second half of the pair with `s.charCodeAt(i++)`, which reads the high surrogate again and only then moves on. The check for a low surrogate fails, so every valid pair throws. The patch reads `s.charCodeAt(++i)`.",
     action: "checkAstralClass()",
@@ -244647,7 +244652,7 @@ const STUDIES_17: NpmStudy[] = [
     summary:
       "`render(parse('.café a'))` returned `.caf\\e9 a`. CSS reads that string as one class named `caféa`, so the descendant `a` is gone. `render(parse('.cafe a'))` returns `.cafe a`.",
     example:
-      "`render` writes a non-ASCII character as a hex escape, and a space right after a hex escape ends the escape instead of acting as a descendant combinator. Parsing the output of `render(parse('.café a'))` gives one rule with the class `caféa` and no nested rule. The same happens for `#日本 a` and `é b`, and for any id, class, tag or pseudo-element name that ends in an escaped character. With `>`, `+` or `~` between the two the output is right. The README promises two-way conversion between selectors and AST.",
+      "The space after a [hex escape](https://www.w3.org/TR/css-syntax-3/#consume-escaped-code-point) ends the escape, so it can't also separate a descendant selector. Parsing the output of `render(parse('.café a'))` gives one rule with the class `caféa` and no nested rule. The same happens for `#日本 a` and `é b`. An ID, class, tag or pseudo-element name can trigger the error when its rendered form ends in a hex escape. Explicit combinators such as `>`, `+` and `~` survive. The README promises two-way conversion between selectors and AST.",
     cause:
       "`escapeIdentifier` ends each hex escape with a space and trims the last one. `render` then joins a nested rule that has no combinator with a single space, which the escape consumes. The patch adds a second space in `render` when the text before a descendant rule ends in a hex escape.",
     action: "checkNonAsciiAncestor()",
@@ -244775,7 +244780,7 @@ const STUDIES_17: NpmStudy[] = [
     example:
       "Converting TopoJSON to GeoJSON leaves vertices at both 180 and -180 on rings that touch the antimeridian. A line along the equator from 179°E to 179°W with vertices at 180 and -180 gets the bounds `[[-179, 0], [180, 0]]`, a box 359° wide. With 179.5 and -179.5 in place of 180 and -180 the result is `[[179, 0], [-179, 0]]`. The ring `[[180,-17],[179,-17],[179,-16],[-180,-16],[-179,-16],[-179,-17],[-180,-17],[180,-17]]` gets longitudes -180 to 180. One of Fiji's islands in world-atlas countries-50m has this shape, so code that frames or centres a map from its `geoBounds` gets every longitude. The docs say geoBounds returns the bounding box with the minimum and maximum longitude (https://github.com/d3/d3/blob/04628441044a8259892ea722146872eb7c58a41e/docs/d3-geo/math.md?plain=1#L11). Reported in https://github.com/d3/d3-geo/issues/243 and fixed in the open PR https://github.com/d3/d3-geo/pull/297.",
     cause:
-      "When a line steps between longitude 180 and -180, the range tracker sees a jump of 360° and widens the range to the whole circle. The fix extends the range along the shorter arc with distances taken modulo 360, so both spellings of the antimeridian are the same endpoint. The patch is the source part of upstream PR 297. Its second commit also replaces the merge of ranges across parts, because the narrower ranges would otherwise expose a separate merge fault on multi-part features.",
+      "At -180°, the tracker records -180° as the previous longitude but keeps the range `[179, 180]`. The next step to -179° lowers the minimum to -179°, widening the range to 359°. The fix extends the range along the shorter arc with distances taken modulo 360, so both spellings of the antimeridian are the same endpoint. The patch is the source part of upstream PR 297. Its second commit also replaces the merge of ranges across parts, because the narrower ranges would otherwise expose a separate merge fault on multi-part features.",
     action: "boundTrack(true)",
     observation: "box",
     actual: "-179,0 180,0",
@@ -245311,11 +245316,11 @@ const STUDIES_17: NpmStudy[] = [
     file: "packages/jsondiffpatch/src/filters/arrays.ts",
     line: 481,
     project: "jsondiffpatch",
-    title: "unpatch put an edited array item at the wrong index and added a null",
+    title: "unpatch applied the array edit at the wrong index and appended `undefined`",
     summary:
-      "With the default options, `unpatch([4, 0, 4, { n: 0 }], diff([2, 1, 3, { n: 2 }], [4, 0, 4, { n: 0 }]))` returned `[2, 1, 3, { n: 0 }, null]` and not `[2, 1, 3, { n: 2 }]`.",
+      "With the default options, `unpatch([4, 0, 4, { n: 0 }], diff([2, 1, 3, { n: 2 }], [4, 0, 4, { n: 0 }]))` returned `[2, 1, 3, { n: 0 }, undefined]`. The original array was `[2, 1, 3, { n: 2 }]`.",
     example:
-      "A caller keeps deltas as an undo history. One edit replaces three numbers in an array and changes a field of the object after them. Undoing it with unpatch leaves the field at its new value and appends a null. With an objectHash and a moved item, unpatch restores the field on the wrong item. The README says the right value can return to the original with unpatch: https://github.com/benjamine/jsondiffpatch/blob/ce76b39942891bbbeb60bf6a2ab3b7cbdb758923/README.md#L85. The upstream test requires it for every example: https://github.com/benjamine/jsondiffpatch/blob/ce76b39942891bbbeb60bf6a2ab3b7cbdb758923/packages/jsondiffpatch/test/index.spec.ts#L100-L106. Open upstream issues: https://github.com/benjamine/jsondiffpatch/issues/295 and https://github.com/benjamine/jsondiffpatch/issues/275",
+      "A caller keeps deltas as an undo history. One edit replaces three numbers in an array and changes a field of the object after them. On undo, `unpatch` targets index 4, leaving `n` at `0` in the object at index 3. The extra element is `undefined`. The model calls `JSON.stringify`, which writes that element as `null`. The [README](https://github.com/benjamine/jsondiffpatch/blob/ce76b39942891bbbeb60bf6a2ab3b7cbdb758923/README.md#L85) describes how `unpatch` restores the original value. The [upstream test](https://github.com/benjamine/jsondiffpatch/blob/ce76b39942891bbbeb60bf6a2ab3b7cbdb758923/packages/jsondiffpatch/test/index.spec.ts#L100-L106) checks that the result equals the original. See also [issue #295](https://github.com/benjamine/jsondiffpatch/issues/295) and [issue #275](https://github.com/benjamine/jsondiffpatch/issues/275).",
     cause:
       "`reverseArrayDeltaIndex` turns the index of an edited item in the new array into its index in the old array. It walks the delta once and compares each removal, insert and move against a running index that earlier entries have already shifted. The numeric insert keys come first in the walk, so later removals are compared against the wrong position. The fix counts the inserts and move targets before the item, then skips the removed and moved old indexes in ascending order.",
     action: "unpatchReplacedItems()",
@@ -245324,7 +245329,7 @@ const STUDIES_17: NpmStudy[] = [
     expected: '[2,1,3,{"n":2}]',
     invariant: "unpatchRestoresLeft",
     property:
-      "`unpatchReplacedItems` diffs two arrays where three numbers are replaced and one object is edited, then unpatches the right array. `unpatchOneItem` does the same with one replaced number. `unpatchRestoresLeft` requires the unpatched array to equal the left array.",
+      "`unpatchReplacedItems` diffs two arrays where three numbers are replaced and one object is edited, then unpatches the right array. `unpatchOneItem` does the same with one replaced number. `unpatchRestoresLeft` requires `JSON.stringify` to produce the same text for the unpatched array and the original array.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ left = ""\n/\\ restored = ""\n\nState 2: <unpatchReplacedItems>\n/\\ tested = TRUE\n/\\ left = "[2,1,3,{\\"n\\":2}]"\n/\\ restored = "[2,1,3,{\\"n\\":0},null]"',
     states: 3,
@@ -245347,7 +245352,7 @@ const STUDIES_17: NpmStudy[] = [
     example:
       "A cheque or invoice that spells out 2 GBP in Brazilian Portuguese reads `dois libras`. 1 GBP reads `um libra` and 202 GBP reads `duzentos e dois libras`. The project's [currency notes](https://github.com/forzagreen/n2words/blob/b60dd54d63f3be9d0ff165d2dff1ff534af602d8/docs/currency-vocab.md#L251-L275) say the cardinal builder of a gender-sensitive language must know the gender of the currency noun to pick the right form of one and two. A collaborator reported this case in the open issue [#477](https://github.com/forzagreen/n2words/issues/477).",
     cause:
-      "The pt-BR module has only masculine number words, and its vocabulary does not record that `libra` is feminine. `toCurrency` spells the amount the same way for every currency. The patch adds the feminine forms of one, two and the hundreds, marks each pt-BR currency noun with its gender, and makes `toCurrency` use the feminine forms for a feminine noun. The count in front of `milhão` and larger scale words stays masculine.",
+      "The pt-BR module has only masculine number words, and its vocabulary does not record that `libra` is feminine. `toCurrency` spells the amount the same way for every currency. The patch records the gender of each pt-BR major currency unit. For feminine units, `toCurrency` uses feminine forms of one, two and the hundreds. Numerals for minor units and counts before `milhão` and larger scale words stay masculine.",
     action: "spellTwoPounds()",
     observation: "words",
     actual: "dois libras",
@@ -245613,9 +245618,9 @@ const STUDIES_17: NpmStudy[] = [
     summary:
       "`wcmatch('**/**/*.js')('src/index.js')` returned `false`. `wcmatch('**/*.js')('src/index.js')` returns `true`.",
     example:
-      "A pattern that starts with `**/**` only matches samples that start with a separator. `wcmatch('**/**')('foo')` returns `false` and `wcmatch('**')('foo')` returns `true`. `wcmatch('**/**/*.js')('/src/index.js')` returns `true`. The README says `**` matches any number of segments when used as a whole segment, and the tests assert that a leading `**` can match zero segments.",
+      "For `**/**` and `**/**/*.js`, a nonempty path must start with a separator to match. The pattern `**/**` also matches the empty string. `wcmatch('**/**')('foo')` returns `false` and `wcmatch('**')('foo')` returns `true`. `wcmatch('**/**/*.js')('/src/index.js')` returns `true`. The README says `**` matches any number of segments when used as a whole segment, and the tests assert that a leading `**` can match zero segments.",
     cause:
-      "`transform` emits no pattern for a `**` segment that is followed by another `**`, and makes the next `**` start with a required separator unless it is segment 0. The second `**` of a leading pair is segment 1, so the compiled expression begins with a required separator. The patch tracks whether only `**` segments came before, and leaves the separator out in that case.",
+      "`transform` emits nothing for a `**` segment followed by another `**`. It sees the second `**` at index 1 and requires a separator before it in `**/**/*.js`. When the second `**` ends the pattern, the expression also allows the end of the input. The patch omits the separator when all preceding segments are `**`.",
     action: "checkDoubleGlobstar()",
     observation: "matched",
     actual: "false",
@@ -253418,7 +253423,7 @@ const STUDIES_28: NpmStudy[] = [
       "112%20%D0%B0%D0%B1%D1%80%D0%B0%D0%BD%D1%8B%D1%85%20%D1%80%D0%B0%D0%B4%D0%BA%D0%BE%D1%9E",
     invariant: "selectedRowsAgree",
     property:
-      "`select112`, `select12` and `select22` call the published locale API with String as the number formatter. `selectedRowsAgree` checks the complete label against the many form for 112 and 12 and the few form for 22. Both labels are percent-encoded to preserve the complete Cyrillic text in an ASCII trace.",
+      "`select112`, `select12` and `select22` call the published locale API with `String` as the number formatter. `selectedRowsAgree` checks the complete label against the `many` form for 112 and 12. For 22, it checks only that the `few` branch still returns `22 абраных радка`. The [Belarusian agreement rule](https://pedskarbonka.by/belarusian/10/29) calls for `22 абраныя радкі`. The model percent-encodes the actual and expected labels to preserve the complete Cyrillic text in an ASCII trace.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <select112>\n/\\ tested = TRUE\n/\\ result = "112%20%D0%B0%D0%B1%D1%80%D0%B0%D0%BD%D1%8B%D1%85%20%D1%80%D0%B0%D0%B4%D0%BA%D0%B0"\n/\\ expected = "112%20%D0%B0%D0%B1%D1%80%D0%B0%D0%BD%D1%8B%D1%85%20%D1%80%D0%B0%D0%B4%D0%BA%D0%BE%D1%9E"',
     states: 4,
@@ -273233,7 +273238,7 @@ console.log(JSON.stringify({ accepted }));`,
     summary:
       "`isISO6346` accepted `J123456`, which is only an equipment category followed by six digits. The alternative for non-freight containers was not anchored to the start of the string.",
     example:
-      "The pattern was `^[A-Z]{3}(U[0-9]{7})|([J,Z][0-9]{6,7})$`. The anchor belongs to the first alternative only. So any string whose last seven or eight characters begin with `J` or `Z` and end in digits passed, with or without a three-letter owner code. `12AJ123456` and even `J123456` were accepted.",
+      "The pattern was `^[A-Z]{3}(U[0-9]{7})|([J,Z][0-9]{6,7})$`. Only the first alternative requires a three-letter owner code at the start. Any string ending in `J` or `Z` followed by six or seven digits passes the regular expression. The validator also checks the checksum for strings of exactly 11 characters. Both `12AJ123456` and `J123456` are shorter and passed without that check.",
     cause:
       "The regular expression grouped the two equipment categories without repeating the start anchor, so the second alternative could match a suffix. The fix anchors the whole expression and requires the three-letter owner code for both categories.",
     action: "checkOwnerCode()",
@@ -293301,13 +293306,13 @@ index 7ae7355..41b419c 100644
     file: "lib/ini.js",
     line: 227,
     project: "ini",
-    title: "A written value loses its backslashes and can be cut short at a semicolon",
+    title: "Writing and reading a network share path drops a leading backslash",
     summary:
-      "`stringify` doubles semicolons and hashes so `parse` can undo them but leaves a backslash alone. `parse` treats a backslash as an escape and consumes the character after it. A share path `\\\\server\\share\\data` comes back as `\\server\\share\\data`, and `C:\\logs\\;archive` comes back as `C:\\logs\\`, cut short at the semicolon. Config written and read back through the same library silently holds a different value. For npm itself that means a saved setting is not the one that loads. No CVE covers 7.0.0.",
+      "On 7.0.0, writing `\\\\server\\share\\data` with `ini.stringify` and reading it with `ini.parse` returns `\\server\\share\\data`.",
     example:
-      "The record writes and re-reads a share path, a path containing a backslash before a semicolon, a plain value and a value with a bare semicolon. On 7.0.0 the two backslash values come back different, one of them truncated. With the record's patch both round trip exactly, and the two ordinary values stay correct.",
+      "`RoundtripValue` passes the network share path with two leading backslashes. The parsed value has only one. In `RoundtripSemicolonPath`, JavaScript reads `\\;` in the string literal as a semicolon. The actual value is `C:\\logs;archive`. That value and `a;b` both round trip.",
     cause:
-      "The writer escapes the two characters that end a value scan but not the escape character itself, which is not symmetric with the reader. In the reader a doubled backslash collapses, `\\;` becomes a plain semicolon that ends the scan, and the rest is dropped. The patch doubles a backslash that precedes a backslash, semicolon or hash. That restores the round trip and leaves values without those pairs byte-identical.",
+      "For unquoted values, `stringify` prefixes semicolons and hashes with a backslash. It leaves existing backslashes alone. When `parse` reads two consecutive backslashes, it keeps only one. The patch doubles each backslash that precedes another backslash, a semicolon or a hash.",
     action: "RoundtripValue()",
     observation: "parsed",
     actual: "\\server\\share\\data",
@@ -298362,9 +298367,9 @@ index e07f3978..9120b94a 100644
     summary:
       "The sort function calls the array sort with no comparator, so numbers are ordered by text. `[10, 9, 100]` comes back as `[10, 100, 9]` and `[2, 10]` as `[10, 2]`. A query that reads the first element of a sorted array as the smallest item selects the wrong element. That contradicts the specification and the sort by expression in the same release. No CVE covers 0.16.0.",
     example:
-      "The record sorts three number arrays, a text array, an empty array and a sort by expression. On 0.16.0 the numeric sorts come back in text order. With the record's patch they come back ascending. The text, empty and sort by cases keep their answers.",
+      'The model calls `sort(@)` on `[10, 9, 100]` and `["b", "a"]`. Version 0.16.0 returns `[10, 100, 9]` for the numbers. The patch puts them in numeric order, `[9, 10, 100]`. Both versions return `["a", "b"]` for the strings.',
     cause:
-      "The default array sort converts each element to text and compares the text, so a two digit number sorts before a one digit number. The patch passes a numeric comparator when the first element is a number, which the function signature already guarantees. It keeps the default for text.",
+      "The default array sort compares elements as text, so `10` sorts before `9`. The function accepts arrays of numbers or arrays of strings. The patch passes a numeric comparator when the first element is a number. It keeps the default for strings and empty arrays.",
     action: "SortValues()",
     observation: "sorted",
     actual: "[10,100,9]",
@@ -299119,9 +299124,9 @@ index 1118c377f..be96e3fef 100644
     project: "escodegen",
     title: "The namespace name is dropped from an export star declaration",
     summary:
-      "The generator prints an export all declaration without looking at the exported name. `export * as ns from` is emitted as `export * from` and the namespace binding disappears. Every named export of the target module is re-exported instead. No error is raised, so a tool that instruments or rewrites modules silently changes the public api. An import of the namespace then fails to link in a native module loader, or is undefined after a bundler's interop.",
+      "The generator emits `export * as ns from './x.js';` as `export * from './x.js';` without reporting an error. The result re-exports the target module's named exports and drops the namespace binding. If the target module has no named export `ns`, a native import of `ns` from the generated module fails to link.",
     example:
-      "The record generates one module with a namespace export and three control modules, then checks the emitted text. On 2.1.0 the namespace name is missing. With the record's patch it is emitted. The star re-export, the renamed export and a string escape keep their output. With `format.compact` the patched output is `export*as ns from'x';`. Upstream PR https://github.com/estools/escodegen/pull/420 is open for the same fault.",
+      "The model generates code for a namespace export and a plain star re-export. Version 2.1.0 emits `export * from './x.js';` for both. The patch restores `as ns` for the namespace export and leaves the plain star re-export unchanged. [Upstream pull request 420](https://github.com/estools/escodegen/pull/420) addresses the same omission.",
     cause:
       "The declaration is built from a fixed list of pieces written before module namespace exports existed. The exported name is never read. The patch adds `as` and the name with the generator's `join` helper, which keeps a space between two ES5 identifier characters even in compact mode. A name that starts or ends with a newer identifier character, such as `℘` or `𝒳`, is still joined without a space in compact mode, as the generator already does for `import * as`.",
     action: "GenerateExportStarNamespace()",
@@ -303555,11 +303560,11 @@ index 57df5a6..c870837 100644
     project: "bmp-js",
     title: "A bitmap with a long header is decoded from the wrong bytes",
     summary:
-      "The decoder reads the declared header size and the pixel data offset, then ignores both. It reads the palette and the scanlines right after byte 54. A two pixel 24 bit bitmap with a 124 byte header is decoded from the middle of its header. `decode` returns the data bytes [0,0,0,0,0,0,0,0] instead of [0,255,0,0,0,0,0,255] and reports no error.",
+      "The decoder reads the declared header size and pixel data offset, then ignores both for a 24-bit bitmap. It starts reading pixels at byte offset 54. With a 124-byte bitmap header, the pixels start at offset 138. For the two pixels in this example, `decode` returns [0,0,0,0,0,0,0,0] instead of [0,255,0,0,0,0,0,255] and reports no error.",
     example:
-      "The record decodes a two pixel image written once with a 40 byte header and once with a 124 byte header. It then decodes the same image with the colours reversed and a paletted file. On 0.1.0 the long header file decodes to all zeroes. With the record's patch it returns its pixels. The other three keep theirs. Upstream issue https://github.com/shaozilee/bmp-js/issues/39 is open and reports a wrong decode of a file whose pixel data starts at byte 138.",
+      "The model decodes the same blue and red pixels with a 40-byte bitmap header and a 124-byte bitmap header. Version 0.1.0 returns the correct pixels for the short header and all zeroes for the long header. With the patch, both files decode to the same blue and red pixels. [Upstream issue 39](https://github.com/shaozilee/bmp-js/issues/39) reports an incorrect decode when pixel data starts at byte offset 138.",
     cause:
-      "The palette read and the pixel read begin at byte 54 instead of at the declared header size and pixel offset. The patch moves the palette read forward to the end of the declared header and the pixel read forward to the declared offset, never backwards. For bit field files it moves to the offset only after the decoder has read the colour masks, so the masks still come from byte 54.",
+      "After reading the 14-byte file header and 40 bytes of the bitmap header, the decoder continues at offset 54. For the 24-bit example, that leaves it inside the longer header. The patch advances to the declared pixel offset before reading pixels. For paletted files it first advances to the end of the declared header to read the palette. For bit field files it reads the colour masks at offset 54 before advancing to the pixel offset. It never moves backwards.",
     action: "decodeBitmap()",
     observation: "pixels",
     actual: "0,0,0,0,0,0,0,0",
@@ -303882,20 +303887,20 @@ index ddfb2d3..af8a89c 100644
     file: "src/charset.ts",
     line: 139,
     project: "libmime",
-    title: "latin7 through latin10 are decoded with the wrong single byte character set",
+    title: "`normalizeCharset` maps `latin9` to `windows-1254`",
     summary:
-      "The charset normaliser rewrites a latin label into an iso-8859 label with the same number. The labels latin7 to latin10 then name the Greek, Hebrew, Turkish and Latin-6 tables instead of Latin-7 to Latin-10. Every body, subject, filename and encoded word that declares one of the four labels is decoded with a different table. A euro sign arrives as a currency sign and no error is raised anywhere. No CVE covers 5.6.5.",
+      "`normalizeCharset('latin9')` returns `windows-1254`, while `normalizeCharset('iso-8859-15')` returns `ISO-8859-15`. The library already maps `l9` and `csisolatin9` to `ISO-8859-15`.",
     example:
-      "The record decodes a euro sign from an encoded word and from a body declared as latin9. It then decodes the same byte from an iso-8859-15 word, an iso-8859-15 body and a latin5 word. On 5.6.5 the two latin9 forms return a currency sign. With the record's patch they return a euro sign. The three controls keep their characters.",
+      "In Latin-9, byte `0xA4` represents the euro sign `€`. Decoding it with `windows-1254` gives the currency sign `¤`. The model compares charset names without decoding bytes.",
     cause:
-      "The alias table has no entry for the four upper latin labels. Each falls through to the generic rewrite and takes its number as an iso-8859 part number. The patch maps latin7 to latin10 onto iso-8859-13 to iso-8859-16 before that rewrite.",
+      "The alias table lacks entries for `latin7` through `latin10`. The generic rewrite uses each label's number as the ISO part number. For example, `latin9` becomes `iso-8859-9`, which the table maps to `windows-1254`. The patch maps `latin7` through `latin10` to `iso-8859-13` through `iso-8859-16` before that rewrite.",
     action: "ParseLatin9()",
     observation: "charset",
     actual: "windows-1254",
     expected: "ISO-8859-15",
     invariant: "decodesLatin9",
     property:
-      "The first action asks normalizeCharset, which picks the table for every decode, for the charset behind the labels latin9 and iso-8859-15. The second asks for latin1 and iso-8859-1. The invariant requires each pair of labels to name the same charset.",
+      "`ParseLatin9` calls `normalizeCharset` on `latin9` and `iso-8859-15`. `ParseLatin1` does the same for `latin1` and `iso-8859-1`. `decodesLatin9` requires both names in each pair to normalize to the same string.",
     trace:
       'State 1: <Initial predicate>\n/\\ charset = ""\n/\\ expected = ""\n\nState 2: <ParseLatin9>\n/\\ charset = "windows-1254"\n/\\ expected = "ISO-8859-15"',
     states: 4,
@@ -307031,18 +307036,18 @@ index 6b706a7..b1b14d8 100644
     slug: "fraction-repeating-zero",
     title: "A fraction with a long nonrepeating prefix prints as zero",
     summary:
-      "One routine finds where the repeating part of a decimal starts. It searches at most three hundred steps and answers zero when the search runs out. The printer reads that zero as a real offset. A nonzero fraction whose nonrepeating prefix is longer than that prints as zero, and parsing the text back yields zero. So the value is silently replaced by a different one. No CVE covers 5.3.4.",
+      "`toString()` prints `1 / (3 × 2^300)` as `0.(0)`, which parses as zero. The decimal has 300 nonrepeating digits after the decimal point. The search checks offsets 0 through 299, so it misses the start of the repeating part.",
     example:
-      "The record prints a fraction with a three hundred digit nonrepeating prefix and parses the text back. It then checks five ordinary fractions and a value at the boundary. On 5.3.4 the text is zero and does not round trip. With the record's patch it does, and the six controls keep their text.",
+      "The record prints `1 / (3 × 2^300)` and compares the parsed result with the original fraction. On 5.3.4 the values differ. With the patch they match. For `1 / (3 × 2^299)`, the record checks only that the text ends in `(6)`.",
     cause:
-      "The offset is the larger of the counts of the factors two and five in the reduced denominator. But the code solves for it with a bounded modular search and returns zero when the bound is reached. The patch counts the two factors directly.",
+      "`cycleStart` returns zero when the search runs out. `toString` treats zero as the start of the cycle, so it repeats the first decimal digit. The patch counts factors of 2 and 5 in the reduced denominator and uses the larger count as the offset.",
     action: "ToFraction()",
     observation: "leaked",
     actual: true,
     expected: false,
     invariant: "roundTripsRepeating",
     property:
-      "The record prints seven fractions and parses one back. `roundTripsRepeating` requires the long prefix to survive. The six ordinary texts must keep their value.",
+      "`ToFraction` reads the recorded results. `roundTripsRepeating` requires the parsed fraction to equal the original. It also requires exact output for five ordinary fractions and the `(6)` suffix for the fraction with 299 nonrepeating digits.",
     trace: String.raw`State 1: <Initial predicate>
 /\ tested = FALSE
 /\ leaked = TRUE
