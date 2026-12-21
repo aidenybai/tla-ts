@@ -62,6 +62,9 @@ const TLA_TS_CLI = join(PACKAGE_DIRECTORY, "../tla-ts/dist/cli.js");
 const TLA_TS_OPTIONS = ["--stack-size=8000", "--max-old-space-size=2048"];
 const TLA_TS = ["node", ...TLA_TS_OPTIONS, TLA_TS_CLI];
 
+// V8 enumerates these two billion-element ranges faster in a fresh process.
+const SLOW_RANDOM_EXPRESSIONS = new Set(["random_02309", "random_06973"]);
+
 const SETUP_COMMANDS = new Map([
   [TLC_JAR, "pnpm --filter @tla-ts/conformance fetch-tlc"],
   [TLAPM_BINARY, "pnpm --filter @tla-ts/conformance fetch-tlapm"],
@@ -336,7 +339,10 @@ const runTlc = async (
     expressionWorkers:
       command === TLA_TS &&
       test.metadata.features?.some(
-        (feature) => feature === "value-matrix" || feature === "operator-precedence",
+        (feature) =>
+          feature === "value-matrix" ||
+          feature === "operator-precedence" ||
+          (feature === "random-expression" && !SLOW_RANDOM_EXPRESSIONS.has(test.moduleName)),
       )
         ? options.expressionWorkers
         : undefined,

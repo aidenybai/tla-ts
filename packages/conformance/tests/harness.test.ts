@@ -249,6 +249,7 @@ describe("runTest on generated expressions", () => {
         "arithmetic/div/div_int_maximum__bag.tla",
         "equality/model_value/equals_model_value__model_value.tla",
         "precedence/approx/prec_approx__approx.tla",
+        "random/000/random_00006.tla",
       ]) {
         const path = join(SUITE_DIRECTORY, "tlc/generated", file);
         const test = parseTest(path, readFileSync(path, "utf8"));
