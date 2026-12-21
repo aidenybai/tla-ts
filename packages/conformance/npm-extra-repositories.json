@@ -4153,5 +4153,70 @@
     "name": "@thi.ng/geom-accel",
     "repository": "https://github.com/thi-ng/umbrella.git",
     "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "hyperformula",
+    "repository": "https://github.com/handsontable/hyperformula.git",
+    "commit": "00c0830186fbf8627ccda6506d077bba6f41ca2c"
+  },
+  {
+    "name": "@stdlib/math-base-tools-continued-fraction",
+    "repository": "https://github.com/stdlib-js/math-base-tools-continued-fraction.git",
+    "commit": "05a7475fe33a57add816f184236f59670b30ba8b"
+  },
+  {
+    "name": "@stdlib/stats-padjust",
+    "repository": "https://github.com/stdlib-js/stats-padjust.git",
+    "commit": "3cb924c81f73e4acfc75b303196177712cc6bb9c"
+  },
+  {
+    "name": "@stdlib/math-iter-sequences-continued-fraction",
+    "repository": "https://github.com/stdlib-js/math-iter-sequences-continued-fraction.git",
+    "commit": "2254628a35985c5567001db32b1518e444a236db"
+  },
+  {
+    "name": "@stdlib/iter-pipeline",
+    "repository": "https://github.com/stdlib-js/iter-pipeline.git",
+    "commit": "15ecd1d1f44a898c2e83fc1a1dd37931946cb1f1"
+  },
+  {
+    "name": "@stdlib/iter-step",
+    "repository": "https://github.com/stdlib-js/iter-step.git",
+    "commit": "3b32406b323f315380b85347b10da1b2cffe18db"
+  },
+  {
+    "name": "@stdlib/stats-wilcoxon",
+    "repository": "https://github.com/stdlib-js/stats-wilcoxon.git",
+    "commit": "c42c1ccfc70a564f09491ff88d9b1b8b6bfcafb0"
+  },
+  {
+    "name": "@stdlib/math-base-special-wrap",
+    "repository": "https://github.com/stdlib-js/math-base-special-wrap.git",
+    "commit": "2b6b0d4c383e17c01ffa6bf84d27135582a35ee3"
+  },
+  {
+    "name": "@syncfusion/ej2-locale",
+    "repository": "https://github.com/syncfusion/ej2-locale.git",
+    "commit": "5d7a02727874b38597d385398880dea827877f94"
+  },
+  {
+    "name": "@thi.ng/text-format",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@tonaljs/chord-detect",
+    "repository": "https://github.com/tonaljs/tonal.git",
+    "commit": "10bd06803dc6e66f261687bc42757360f2bbf83f"
+  },
+  {
+    "name": "@turf/ellipse",
+    "repository": "https://github.com/Turfjs/turf.git",
+    "commit": "7ece33fb2e3f124b6572c2bba747e32da3d7be3e"
+  },
+  {
+    "name": "vxe-pc-ui",
+    "repository": "https://github.com/x-extends/vxe-pc-ui.git",
+    "commit": "1a4dfeffad113830463ac68270caa2f484d4648d"
   }
 ]
