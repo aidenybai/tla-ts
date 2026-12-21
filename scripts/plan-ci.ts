@@ -30,6 +30,7 @@ const NPM_STUDY_PATHS = new Set([
   "packages/conformance/fuzz-studies.ts",
   "packages/conformance/npm-extra-repositories.json",
 ]);
+const WEBSITE_TEST = "tests/unit/website-properties.test.ts";
 const TLA_TS_HOST_PATHS = new Set([
   "packages/conformance/baselines/tla-ts.json",
   "packages/conformance/scripts/tla-ts-backend.ts",
@@ -109,6 +110,12 @@ const getChangedPaths = (base: string | undefined) => {
   return diff.status === 0 ? getLines(diff.stdout) : undefined;
 };
 
+const getStudyTests = (path: string) => {
+  if (path.startsWith("packages/conformance/measurements/"))
+    return [WEBSITE_TEST, "tests/unit/npm-measurements.test.ts"];
+  return NPM_STUDY_PATHS.has(path) ? [WEBSITE_TEST] : undefined;
+};
+
 const getEffects = (path: string): Effects => {
   if (
     path.startsWith(SUITE_DIRECTORY) ||
@@ -122,7 +129,7 @@ const getEffects = (path: string): Effects => {
   if (
     TEST_PREFIXES.some((prefix) => path.startsWith(prefix)) ||
     NPM_CORPUS_PATHS.has(path) ||
-    NPM_STUDY_PATHS.has(path) ||
+    getStudyTests(path) !== undefined ||
     RECORDING_SCRIPT.test(path)
   )
     return { isTesting: true, isConforming: false, isRecording: false };
@@ -173,11 +180,7 @@ const isConforming = isFull || effects.some((effect) => effect.isConforming);
 const isRecording = isFull || effects.some((effect) => effect.isRecording);
 const testFiles = changedPaths
   ?.filter((_path, index) => effects[index].isTesting)
-  .map((path) =>
-    NPM_STUDY_PATHS.has(path)
-      ? "tests/unit/website-properties.test.ts"
-      : path.match(UNIT_TEST)?.[1],
-  );
+  .flatMap((path) => getStudyTests(path) ?? path.match(UNIT_TEST)?.[1]);
 const affectedTests = testFiles?.every((file) => file !== undefined)
   ? [...new Set(testFiles)]
   : undefined;

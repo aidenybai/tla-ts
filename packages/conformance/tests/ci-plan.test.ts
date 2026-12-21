@@ -101,6 +101,23 @@ describe("npm CI plans", () => {
     expect(plan.get("tlapm-shards")).toBe("[]");
   });
 
+  it("runs the npm proofs and website tests once for changes to measured studies", () => {
+    const plan = getPlan([
+      "packages/conformance/measurements/correctness.ts",
+      "packages/conformance/measurements/performance.ts",
+    ]);
+    expect(JSON.parse(plan.get("test-jobs") ?? "")).toEqual([
+      {
+        task: "test",
+        command:
+          "pnpm --filter tla exec vp test run --maxWorkers=4 tests/unit/website-properties.test.ts tests/unit/npm-measurements.test.ts",
+      },
+    ]);
+    expect(plan.get("conformance-shards")).toBe("[]");
+    expect(plan.get("tlc-shards")).toBe("[]");
+    expect(plan.get("tlapm-shards")).toBe("[]");
+  });
+
   it("keeps all tests and checker conformance when a study accompanies an engine change", () => {
     const plan = getPlan([
       "packages/conformance/npm-studies.ts",
