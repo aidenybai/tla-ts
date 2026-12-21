@@ -333,6 +333,26 @@ export const keyToTla = (key: NKey): Value => {
 };
 
 export const keyFromTla = (value: Value): NKey => {
+  if (typeof value === "object" && value.kind === "Function") {
+    const constants = registers.constants;
+    const shape = value.shape;
+    if (shape === constants.makeTyped.shape) {
+      const range = value.range;
+      if (range[constants.typedSlotType] === "string") {
+        const inner = range[constants.typedSlotValue];
+        const text = inner instanceof TextUnits ? inner.text : unitsToString(inner);
+        const keys = constants.keys;
+        if (!keys.has(text)) keys.set(text, value);
+        return text;
+      }
+    } else if (shape === constants.makeObjectRef.shape) {
+      const range = value.range;
+      if (range[constants.refSlotType] === "symbol") {
+        const id = range[constants.refSlotId];
+        return registers.nativeHeap.getSymbol(typeof id === "number" ? id : getNumber(id));
+      }
+    }
+  }
   const key = getPropertyKey(fromTla(value));
   if (typeof key === "string" && !registers.constants.keys.has(key)) {
     registers.constants.keys.set(key, value);

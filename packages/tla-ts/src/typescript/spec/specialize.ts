@@ -7729,7 +7729,7 @@ export const specialize = (
     const targetPrefixLen =
       heaviestLibConeEnd >= 16 &&
       heaviestLibConeEnd < fullPrefixLen &&
-      fullPrefixLen - heaviestLibConeEnd < 24
+      fullPrefixLen - heaviestLibConeEnd < 4
         ? heaviestLibConeEnd
         : fullPrefixLen;
     if (cachedPrefix !== undefined) {
@@ -7761,7 +7761,7 @@ export const specialize = (
         }
         if (targetPrefixLen - startOrderPos >= 24 && !isMutatedModule) {
           finalizeAndSavePrefix(startOrderPos, targetPrefixLen);
-        } else {
+        } else if (promoteLen - startOrderPos >= 2) {
           const fullUnitKey = Array.from(
             { length: promoteLen },
             (_unused, p) => unitKeys[blitOrder[p]] ?? "",
@@ -7783,6 +7783,14 @@ export const specialize = (
       finalizeAndSavePrefix(0, longestCommonLen);
     } else {
       finalizeAndSavePrefix(0, targetPrefixLen);
+      if (targetPrefixLen < fullPrefixLen && fullPrefixLen - targetPrefixLen >= 2) {
+        const fullUnitKey = Array.from(
+          { length: fullPrefixLen },
+          (_unused, p) => unitKeys[blitOrder[p]] ?? "",
+        ).join("\n");
+        if (seenFullPrefixKeys.size >= 64) seenFullPrefixKeys.clear();
+        seenFullPrefixKeys.add(fullUnitKey);
+      }
     }
   }
   for (let pos = startOrderPos; pos < blitOrder.length; pos++) {

@@ -119,15 +119,22 @@ interface EntryFile {
 
 const resolveFromRoot = (path: string) => {
   const len = path.length;
+  if (len === 0) return "/";
+  const first = path.charCodeAt(0);
+  if (first === 47) {
+    if (len === 1) return "/";
+    if (path.charCodeAt(len - 1) !== 47 && path.indexOf("//") === -1 && path.indexOf("/.") === -1) {
+      return path;
+    }
+    return joinPath("/", path);
+  }
   if (
-    len > 1 &&
-    path.charCodeAt(0) === 47 &&
+    first !== 46 &&
     path.charCodeAt(len - 1) !== 47 &&
     path.indexOf("//") === -1 &&
-    path.indexOf("/.") === -1 &&
-    path.indexOf("\\") === -1
+    path.indexOf("/.") === -1
   ) {
-    return path;
+    return `/${path}`;
   }
   return joinPath("/", path);
 };

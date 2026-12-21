@@ -759,6 +759,27 @@ interface RunModuleSubgraphSnapshot {
 
 const MAX_PREFIX_MODULE_NODE_CACHE = 16;
 const prefixModuleNodeCache = new Map<string, Map<number, Value>>();
+const moduleNodeDefIndexCache = new WeakMap<
+  NonNullable<ReturnType<typeof getStoredBody>>["stored"],
+  Int32Array
+>();
+
+const getModuleNodeDefIndex = (
+  stored: NonNullable<ReturnType<typeof getStoredBody>>["stored"],
+): Int32Array => {
+  let index = moduleNodeDefIndexCache.get(stored);
+  if (index !== undefined) return index;
+  index = new Int32Array(stored.code.texts.length);
+  index.fill(-1);
+  const defNodes = stored.definitionNodes;
+  const codeNames = stored.code.names;
+  for (let i = 0; i < defNodes.length; i++) {
+    const tid = codeNames[defNodes[i]];
+    if (index[tid] === -1) index[tid] = i;
+  }
+  moduleNodeDefIndexCache.set(stored, index);
+  return index;
+};
 
 const getPrefixModuleNodeMap = (prefixKey: string): Map<number, Value> => {
   let map = prefixModuleNodeCache.get(prefixKey);
@@ -1968,10 +1989,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     },
   );
   const allocDeclarative = (outer: number) =>
-    heap().allocEnvironment("declarative", outer, registers.constants.declarativeEnvironment, [
-      "declarative",
-      outer,
-    ]);
+    heap().allocDeclarativeEnvironment(outer, registers.constants.declarativeEnvironment);
   define(
     "PlainInstantiation",
     ["state", "n", "names", "n", "raw"],
@@ -1994,8 +2012,14 @@ export const createNativePorts = (program: Program): NativePorts => {
           throw new TlaStepEngineFallback("arguments bound in another environment");
         }
       }
-      if (strict === true)
-        return new NRecord({ ctx: new NCtx(lex, lex, context.priv, context.func, context.gen) });
+      if (strict === true) {
+        return new NRecord({
+          ctx:
+            context.var === lex
+              ? context
+              : new NCtx(lex, lex, context.priv, context.func, context.gen),
+        });
+      }
       const environment = allocDeclarative(lex);
       return new NRecord({
         ctx: new NCtx(environment, lex, context.priv, context.func, context.gen),
@@ -3659,6 +3683,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     readonly closure: number;
     readonly priv: Value;
     readonly mode: Value;
+    bareCtx: NCtx | undefined;
   }
   const funcCallInfoCache = new WeakMap<object, CachedFuncCallInfo>();
   const getFuncCallInfo = (slots: Value): CachedFuncCallInfo => {
@@ -3736,6 +3761,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       closure,
       priv,
       mode,
+      bareCtx: undefined,
     };
     if (typeof slots === "object" && slots !== null) funcCallInfoCache.set(slots, info);
     return info;
@@ -3747,7 +3773,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     readonly method: string;
     readonly isMutator: boolean;
     readonly isLegacyRegExp: boolean;
-    /** 0 = normal, 1 = Map non-throwing (get/has/delete/set), 2 = Set non-throwing (has/add/delete), 3 = always non-throwing */
+    /** 0 = normal, 1 = Map non-throwing, 2 = Set non-throwing, 3 = always non-throwing, 4 = Array.pop, 5 = Array.push */
     readonly fastLeafKind: number;
   }
   const builtinCallInfoCache = new WeakMap<object, CachedBuiltinCallInfo>();
@@ -3778,6 +3804,10 @@ export const createNativePorts = (program: Program): NativePorts => {
       fastLeafKind = 1;
     } else if (builtin === "Set" && (method === "has" || method === "add" || method === "delete")) {
       fastLeafKind = 2;
+    } else if (builtin === "Array" && method === "pop") {
+      fastLeafKind = 4;
+    } else if (builtin === "Array" && method === "push") {
+      fastLeafKind = 5;
     } else if (
       (builtin === "Array" && method === "isArray") ||
       (builtin === "Object" && method === "is") ||
@@ -3798,6 +3828,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (typeof slots === "object" && slots !== null) builtinCallInfoCache.set(slots, info);
     return info;
   };
+  const framePool: NFrame[] = [];
   const callObjectAt = (
     func: NObj,
     thisValue: NativeValue,
@@ -3809,7 +3840,10 @@ export const createNativePorts = (program: Program): NativePorts => {
     const objectClass = h.getClass(funcId);
     if (objectClass === "function") {
       const callers = h.getCallers();
-      const frame = new NFrame(func, args, thisValue, site, callers);
+      const frame =
+        framePool.length > 0
+          ? framePool.pop()!.reset(func, args, thisValue, site, callers, false)
+          : new NFrame(func, args, thisValue, site, callers);
       h.setCallers(frame);
       const prevRealmId = h.realmId;
       let info = h.funcCallInfo[funcId] as CachedFuncCallInfo | undefined;
@@ -3832,35 +3866,25 @@ export const createNativePorts = (program: Program): NativePorts => {
         const priv = info.priv;
         let context: NCtx;
         if (info.isBare) {
-          context = new NCtx(closure, closure, priv, func, null);
+          const cachedCtx = info.bareCtx;
+          if (cachedCtx !== undefined && cachedCtx.func === func) {
+            context = cachedCtx;
+          } else {
+            context = new NCtx(closure, closure, priv, func, null);
+            info.bareCtx = context;
+          }
         } else {
           const mode = info.mode;
           if (mode !== "strict" && mode !== "lexical") {
             throw new TlaStepEngineFallback("a sloppy function's this");
           }
-          const constants = registers.constants;
           const isStrictThis = mode === "strict";
-          const thisTla = !isStrictThis
-            ? constants.undefinedValue
-            : thisValue === undefined
-              ? constants.undefinedValue
-              : thisValue instanceof NObj
-                ? (thisValue.tla ?? h.makeRefTla(thisValue))
-                : toTla(thisValue);
-          const funcTla = func.tla ?? h.makeRefTla(func);
           const environment = h.allocFunctionEnvironment(
             closure,
-            constants.functionEnvironment,
-            [
-              "function",
-              closure,
-              thisTla,
-              isStrictThis ? "initialized" : "lexical",
-              funcTla,
-              constants.undefinedValue,
-            ],
-            isStrictThis ? 1 : 0,
+            registers.constants.functionEnvironment,
+            isStrictThis,
             isStrictThis ? thisValue : undefined,
+            func,
           );
           context = new NCtx(environment, environment, priv, func, null);
         }
@@ -3899,6 +3923,10 @@ export const createNativePorts = (program: Program): NativePorts => {
       }
       if (funcRealmId !== prevRealmId) enterRealm(prevRealmId);
       afterHeap.setCallers(callers);
+      if (frame.tla === undefined && framePool.length < 128 && afterHeap.callers !== frame) {
+        frame.clear();
+        framePool.push(frame);
+      }
       return result;
     }
     if (objectClass === "builtin") {
@@ -3916,45 +3944,137 @@ export const createNativePorts = (program: Program): NativePorts => {
         Array.isArray(args) &&
         !isHostValue(thisValue)
       ) {
-        const canSkipFrame =
-          fastLeafKind === 3 ||
-          (thisValue instanceof NObj &&
-            h.getClass(thisValue.id) === (fastLeafKind === 1 ? "map" : "set"));
-        if (canSkipFrame) {
-          let hasHostArg = false;
-          for (let i = 0; i < args.length; i++) {
-            if (isHostValue(args[i])) {
-              hasHostArg = true;
-              break;
+        if (fastLeafKind === 4 || fastLeafKind === 5) {
+          if (thisValue instanceof NObj) {
+            const targetId = thisValue.id;
+            if (h.getClass(targetId) === "array" && !h.isRandomKeyed[targetId]) {
+              let hasHostArg = false;
+              for (let i = 0; i < args.length; i++) {
+                if (isHostValue(args[i])) {
+                  hasHostArg = true;
+                  break;
+                }
+              }
+              if (!hasHostArg) {
+                const length = h.getOwn(targetId, "length");
+                if (
+                  length !== undefined &&
+                  isData(length) &&
+                  length.writable === true &&
+                  typeof length.value === "number"
+                ) {
+                  const len = length.value;
+                  if (fastLeafKind === 4) {
+                    if (len === 0) {
+                      if (funcRealmId !== prevRealmId) enterRealm(funcRealmId);
+                      h.putOwn(targetId, "length", dataDesc(0, true, false, false));
+                      if (funcRealmId !== prevRealmId) enterRealm(prevRealmId);
+                      return undefined;
+                    }
+                    const key = String(len - 1);
+                    const last = h.getOwn(targetId, key);
+                    if (last !== undefined && isData(last) && last.configurable === true) {
+                      if (funcRealmId !== prevRealmId) enterRealm(funcRealmId);
+                      h.dropOwn(targetId, key);
+                      h.putOwn(targetId, "length", dataDesc(len - 1, true, false, false));
+                      if (funcRealmId !== prevRealmId) enterRealm(prevRealmId);
+                      return last.value;
+                    }
+                  } else {
+                    const itemCount = args.length;
+                    const newLength = len + itemCount;
+                    if (h.ext[targetId] === true && newLength <= 0xffffffff) {
+                      if (funcRealmId !== prevRealmId) enterRealm(funcRealmId);
+                      const arrProto = intrinsic("ArrayPrototype");
+                      if (h.proto[targetId] === arrProto && arrProto instanceof NObj) {
+                        const objProto = intrinsic("ObjectPrototype");
+                        if (
+                          h.proto[arrProto.id] === objProto &&
+                          objProto instanceof NObj &&
+                          h.proto[objProto.id] === null &&
+                          h.getClass(arrProto.id) === "array" &&
+                          h.getClass(objProto.id) === "ordinary"
+                        ) {
+                          let canDirect = true;
+                          for (let i = 0; i < itemCount; i++) {
+                            const k = String(len + i);
+                            if (
+                              h.getOwn(arrProto.id, k) !== undefined ||
+                              h.getOwn(objProto.id, k) !== undefined
+                            ) {
+                              canDirect = false;
+                              break;
+                            }
+                          }
+                          if (canDirect) {
+                            for (let i = 0; i < itemCount; i++) {
+                              h.putOwn(
+                                targetId,
+                                String(len + i),
+                                dataDesc(args[i], true, true, true),
+                              );
+                            }
+                            h.putOwn(targetId, "length", dataDesc(newLength, true, false, false));
+                            if (funcRealmId !== prevRealmId) enterRealm(prevRealmId);
+                            return newLength;
+                          }
+                        }
+                      }
+                      if (funcRealmId !== prevRealmId) enterRealm(prevRealmId);
+                    }
+                  }
+                }
+              }
             }
           }
-          if (!hasHostArg) {
-            if (funcRealmId !== prevRealmId) enterRealm(funcRealmId);
-            if (
-              isModelCallBuiltin &&
-              bInfo.isMutator &&
-              thisValue instanceof NObj &&
-              thisValue.id <= h.objectMark
-            ) {
-              h.isWritten = true;
+        } else {
+          const canSkipFrame =
+            fastLeafKind === 3 ||
+            (thisValue instanceof NObj &&
+              h.getClass(thisValue.id) === (fastLeafKind === 1 ? "map" : "set"));
+          if (canSkipFrame) {
+            let hasHostArg = false;
+            for (let i = 0; i < args.length; i++) {
+              if (isHostValue(args[i])) {
+                hasHostArg = true;
+                break;
+              }
             }
-            const fastRes = runBuiltin(bInfo.builtin, bInfo.method, thisValue, args, undefined);
-            if (fastRes !== NONE) {
+            if (!hasHostArg) {
+              if (funcRealmId !== prevRealmId) enterRealm(funcRealmId);
+              if (
+                isModelCallBuiltin &&
+                bInfo.isMutator &&
+                thisValue instanceof NObj &&
+                thisValue.id <= h.objectMark
+              ) {
+                h.isWritten = true;
+              }
+              const fastRes = runBuiltin(bInfo.builtin, bInfo.method, thisValue, args, undefined);
+              if (fastRes !== NONE) {
+                if (funcRealmId !== prevRealmId) enterRealm(prevRealmId);
+                return fastRes;
+              }
               if (funcRealmId !== prevRealmId) enterRealm(prevRealmId);
-              return fastRes;
             }
-            if (funcRealmId !== prevRealmId) enterRealm(prevRealmId);
           }
         }
       }
       const callers = h.getCallers();
-      const frame = new NFrame(func, args, thisValue, site, callers);
+      const frame =
+        framePool.length > 0
+          ? framePool.pop()!.reset(func, args, thisValue, site, callers, false)
+          : new NFrame(func, args, thisValue, site, callers);
       h.setCallers(frame);
       if (funcRealmId !== prevRealmId) enterRealm(funcRealmId);
       const result = callBuiltinWithInfo(frame, bInfo);
       const afterHeap = heap();
       if (funcRealmId !== prevRealmId) enterRealm(prevRealmId);
       afterHeap.setCallers(callers);
+      if (frame.tla === undefined && framePool.length < 128 && afterHeap.callers !== frame) {
+        frame.clear();
+        framePool.push(frame);
+      }
       return result;
     }
     if (objectClass === "bound") {
@@ -5047,15 +5167,54 @@ export const createNativePorts = (program: Program): NativePorts => {
   const setLength = (target: NObj, length: number, result: NativeValue): Result =>
     setOrThrow(target, "length", length) === ABRUPT ? ABRUPT : result;
   const pushArray = (target: NativeValue, items: NativeValue[]): Result | typeof NONE => {
-    if (!(target instanceof NObj) || heap().getClass(target.id) !== "array") return NONE;
-    const length = heap().getOwn(target.id, "length");
+    if (!(target instanceof NObj)) return NONE;
+    const h = heap();
+    const id = target.id;
+    if (h.getClass(id) !== "array") return NONE;
+    const length = h.getOwn(id, "length");
     if (length === undefined || !isData(length) || typeof length.value !== "number") return NONE;
-    const newLength = length.value + items.length;
+    const len = length.value;
+    const itemCount = items.length;
+    const newLength = len + itemCount;
     if (newLength > Number.MAX_SAFE_INTEGER) return NONE;
-    for (let index = 0; index < items.length; index++) {
-      if (setOrThrow(target, String(length.value + index), items[index]) === ABRUPT) return ABRUPT;
+    if (
+      !h.isRandomKeyed[id] &&
+      length.writable === true &&
+      h.ext[id] === true &&
+      newLength <= 0xffffffff
+    ) {
+      const arrProto = intrinsic("ArrayPrototype");
+      if (h.proto[id] === arrProto && arrProto instanceof NObj) {
+        const objProto = intrinsic("ObjectPrototype");
+        if (
+          h.proto[arrProto.id] === objProto &&
+          objProto instanceof NObj &&
+          h.proto[objProto.id] === null &&
+          h.getClass(arrProto.id) === "array" &&
+          h.getClass(objProto.id) === "ordinary"
+        ) {
+          let canDirect = true;
+          for (let index = 0; index < itemCount; index++) {
+            const k = String(len + index);
+            if (h.getOwn(arrProto.id, k) !== undefined || h.getOwn(objProto.id, k) !== undefined) {
+              canDirect = false;
+              break;
+            }
+          }
+          if (canDirect) {
+            for (let index = 0; index < itemCount; index++) {
+              h.putOwn(id, String(len + index), dataDesc(items[index], true, true, true));
+            }
+            h.putOwn(id, "length", dataDesc(newLength, true, false, false));
+            return newLength;
+          }
+        }
+      }
     }
-    const after = heap().getOwn(target.id, "length");
+    for (let index = 0; index < itemCount; index++) {
+      if (setOrThrow(target, String(len + index), items[index]) === ABRUPT) return ABRUPT;
+    }
+    const after = h.getOwn(id, "length");
     if (
       after !== undefined &&
       isData(after) &&
@@ -5067,15 +5226,29 @@ export const createNativePorts = (program: Program): NativePorts => {
     return setLength(target, newLength, newLength);
   };
   const popArray = (target: NativeValue): Result | typeof NONE => {
-    if (!(target instanceof NObj) || heap().getClass(target.id) !== "array") return NONE;
-    const length = heap().getOwn(target.id, "length");
+    if (!(target instanceof NObj)) return NONE;
+    const h = heap();
+    const id = target.id;
+    if (h.getClass(id) !== "array") return NONE;
+    const length = h.getOwn(id, "length");
     if (length === undefined || !isData(length) || typeof length.value !== "number") return NONE;
-    if (length.value === 0) return setLength(target, 0, undefined);
-    const key = String(length.value - 1);
-    const last = heap().getOwn(target.id, key);
+    const len = length.value;
+    if (len === 0) {
+      if (length.writable === true) {
+        h.putOwn(id, "length", dataDesc(0, true, false, false));
+        return undefined;
+      }
+      return setLength(target, 0, undefined);
+    }
+    const key = String(len - 1);
+    const last = h.getOwn(id, key);
     if (last === undefined || !isData(last) || last.configurable !== true) return NONE;
-    heap().dropOwn(target.id, key);
-    return setLength(target, length.value - 1, last.value);
+    h.dropOwn(id, key);
+    if (length.writable === true) {
+      h.putOwn(id, "length", dataDesc(len - 1, true, false, false));
+      return last.value;
+    }
+    return setLength(target, len - 1, last.value);
   };
   const shiftArray = (target: NativeValue): Result | typeof NONE => {
     if (!(target instanceof NObj) || heap().getClass(target.id) !== "array") return NONE;
@@ -5949,14 +6122,66 @@ export const createNativePorts = (program: Program): NativePorts => {
   ]);
   const noAttributesValue = createFunction([]);
   const evalConstCache = new Map<number, Value>();
+  interface EvalRecordShapePlan {
+    readonly fieldIds: Int32Array;
+    readonly shape: ReturnType<typeof createShape>;
+  }
+  let cachedDispatchLazy: ReturnType<typeof getStoredBody> | null | undefined;
+  let cachedDispatchDefIndex: Int32Array | undefined;
+  let recordShapePlans: EvalRecordShapePlan[] = [];
+  let recordShapeEpoch = -1;
+  const getDispatchInfo = () => {
+    if (cachedDispatchLazy !== undefined) {
+      return cachedDispatchLazy === null
+        ? undefined
+        : { lazy: cachedDispatchLazy, defIndex: cachedDispatchDefIndex! };
+    }
+    const env = program.context.environment;
+    const dispatchDef = env.definitions.get(moduleNodeKey);
+    if (dispatchDef === undefined || dispatchDef.kind !== "Operator") {
+      cachedDispatchLazy = null;
+      return undefined;
+    }
+    const dispatchLazy = getStoredBody(dispatchDef);
+    if (dispatchLazy === undefined) {
+      cachedDispatchLazy = null;
+      return undefined;
+    }
+    let defIndex = getModuleNodeDefIndex(dispatchLazy.stored);
+    if (env.constants.size > 0 || env.replacedDefinitions.size > 0) {
+      const textIds = dispatchLazy.stored.code.textIds;
+      let cloned: Int32Array | undefined;
+      const excludeName = (shortName: string) => {
+        if (textIds !== undefined) {
+          const tid = textIds.get(shortName);
+          if (tid !== undefined && tid < defIndex.length && defIndex[tid] !== -1) {
+            cloned ??= defIndex.slice();
+            cloned[tid] = -1;
+          }
+        }
+      };
+      for (const k of env.constants.keys()) {
+        excludeName(k.endsWith("@ProgramCode") ? k.slice(0, -12) : k);
+      }
+      for (const k of env.replacedDefinitions.keys()) {
+        if (k.endsWith("@ProgramCode")) excludeName(k.slice(0, -12));
+      }
+      if (cloned !== undefined) defIndex = cloned;
+    }
+    cachedDispatchLazy = dispatchLazy;
+    cachedDispatchDefIndex = defIndex;
+    return { lazy: dispatchLazy, defIndex };
+  };
   const getModuleNodeFast = (fileIdVal: Value): Value | undefined => {
     if (typeof fileIdVal !== "number") return undefined;
+    const dispatchInfo = getDispatchInfo();
+    if (dispatchInfo === undefined) return undefined;
+    const dispatchLazy = dispatchInfo.lazy;
+    const defIndex = dispatchInfo.defIndex;
     const envDefs = program.context.environment.definitions;
-    const dispatchDef = envDefs.get(moduleNodeKey);
-    if (dispatchDef === undefined || dispatchDef.kind !== "Operator") return undefined;
-    const dispatchLazy = getStoredBody(dispatchDef);
-    if (dispatchLazy === undefined) return undefined;
     const stored = dispatchLazy.stored;
+    const defNodes = stored.definitionNodes;
+    const bodyNodes = stored.bodyNodes;
     const code = stored.code;
     const kinds = code.kinds;
     const names = code.names;
@@ -5965,7 +6190,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     const operands = code.operands;
     const texts = code.texts;
     // Walk binary dispatch tree of ProgramModuleNode(id)
-    let cur = stored.bodyNodes[dispatchLazy.tree];
+    let cur = bodyNodes[dispatchLazy.tree];
     while (kinds[cur] === CODE_KINDS.Let) {
       cur = operands[firsts[cur] + counts[cur] - 1];
     }
@@ -5988,23 +6213,36 @@ export const createNativePorts = (program: Program): NativePorts => {
       }
     }
     if (kinds[cur] !== CODE_KINDS.Identifier) return undefined;
-    const leafName = texts[names[cur]];
-    const targetDef = envDefs.get(`${leafName}@ProgramCode`) ?? envDefs.get(leafName);
-    if (targetDef === undefined || targetDef.kind !== "Operator" || targetDef.params.length !== 0) {
-      return undefined;
+    const leafNameId = names[cur];
+    let targetTree = leafNameId < defIndex.length ? defIndex[leafNameId] : -1;
+    if (targetTree >= 0 && counts[defNodes[targetTree]] !== 1) targetTree = -1;
+    if (targetTree < 0) {
+      const leafName = texts[leafNameId];
+      const targetDef = envDefs.get(`${leafName}@ProgramCode`) ?? envDefs.get(leafName);
+      if (
+        targetDef === undefined ||
+        targetDef.kind !== "Operator" ||
+        targetDef.params.length !== 0
+      ) {
+        return undefined;
+      }
+      const targetLazy = getStoredBody(targetDef);
+      if (targetLazy === undefined || targetLazy.stored !== stored) return undefined;
+      targetTree = targetLazy.tree;
     }
-    const targetLazy = getStoredBody(targetDef);
-    if (targetLazy === undefined || targetLazy.stored !== stored) return undefined;
     const prefixKey = stored.prefixKey;
     const prefixTreeCount = stored.prefixTreeCount ?? 0;
-    const isPrefixNode = prefixKey !== undefined && targetLazy.tree < prefixTreeCount;
+    const isPrefixNode = prefixKey !== undefined && targetTree < prefixTreeCount;
+    const stringOrderEpoch = getStringOrderEpoch();
     const prefixNodeCacheKey =
-      isPrefixNode && prefixKey !== undefined
-        ? `${prefixKey}\0${getStringOrderEpoch()}`
-        : undefined;
+      isPrefixNode && prefixKey !== undefined ? `${prefixKey}\0${stringOrderEpoch}` : undefined;
     if (prefixNodeCacheKey !== undefined) {
       const hit = getPrefixModuleNodeMap(prefixNodeCacheKey).get(fileIdVal);
       if (hit !== undefined) return hit;
+    }
+    if (recordShapeEpoch !== stringOrderEpoch) {
+      recordShapePlans = [];
+      recordShapeEpoch = stringOrderEpoch;
     }
     const empty = registers.constants.empty;
     const emptySeq = registers.constants.emptyTuple;
@@ -6029,6 +6267,13 @@ export const createNativePorts = (program: Program): NativePorts => {
           if (name === "Undefined") return registers.constants.undefinedValue;
           if (name === "Null") return registers.constants.nullValue;
           if (name === "NoAttributes") return noAttributesValue;
+          const subTree = nameId < defIndex.length ? defIndex[nameId] : -1;
+          if (subTree >= 0) {
+            if (counts[defNodes[subTree]] !== 1) return undefined;
+            const val = evalNode(bodyNodes[subTree]);
+            if (val !== undefined) evalConstCache.set(nameId, val);
+            return val;
+          }
           const subDef = envDefs.get(`${name}@ProgramCode`) ?? envDefs.get(name);
           if (subDef === undefined || subDef.kind !== "Operator" || subDef.params.length !== 0) {
             return undefined;
@@ -6046,7 +6291,7 @@ export const createNativePorts = (program: Program): NativePorts => {
             return undefined;
           }
           if (subLazy.stored !== stored) return undefined;
-          const val = evalNode(stored.bodyNodes[subLazy.tree]);
+          const val = evalNode(bodyNodes[subLazy.tree]);
           if (val !== undefined) evalConstCache.set(nameId, val);
           return val;
         }
@@ -6077,14 +6322,42 @@ export const createNativePorts = (program: Program): NativePorts => {
         case CODE_KINDS.Record: {
           const count = counts[node];
           const f = firsts[node];
-          const entries: [string, Value][] = Array.from({ length: count });
+          let plan: EvalRecordShapePlan | undefined;
+          for (let p = 0; p < recordShapePlans.length; p++) {
+            const candidate = recordShapePlans[p];
+            if (candidate.fieldIds.length !== count) continue;
+            let match = true;
+            for (let i = 0; i < count; i++) {
+              if (candidate.fieldIds[i] !== names[operands[f + i]]) {
+                match = false;
+                break;
+              }
+            }
+            if (match) {
+              plan = candidate;
+              break;
+            }
+          }
+          if (plan === undefined) {
+            const fieldIds = new Int32Array(count);
+            const fieldNames: string[] = Array.from({ length: count });
+            for (let i = 0; i < count; i++) {
+              const fid = names[operands[f + i]];
+              fieldIds[i] = fid;
+              fieldNames[i] = texts[fid];
+            }
+            const shape = createShape(fieldNames);
+            plan = { fieldIds, shape };
+            if (recordShapePlans.length < 32) recordShapePlans.push(plan);
+          }
+          const values: Value[] = Array.from({ length: count });
           for (let i = 0; i < count; i++) {
             const fieldNode = operands[f + i];
             const v = evalNode(operands[firsts[fieldNode]]);
             if (v === undefined) return undefined;
-            entries[i] = [texts[names[fieldNode]], v];
+            values[i] = v;
           }
-          return createRecord(entries);
+          return plan.shape(values);
         }
         case CODE_KINDS.Apply: {
           const op = texts[names[node]];
@@ -6155,7 +6428,7 @@ export const createNativePorts = (program: Program): NativePorts => {
           return undefined;
       }
     };
-    const evaluated = evalNode(stored.bodyNodes[targetLazy.tree]);
+    const evaluated = evalNode(bodyNodes[targetTree]);
     if (evaluated !== undefined && prefixNodeCacheKey !== undefined) {
       getPrefixModuleNodeMap(prefixNodeCacheKey).set(fileIdVal, evaluated);
     }

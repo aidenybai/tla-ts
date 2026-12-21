@@ -55,6 +55,7 @@ import {
   NSym,
   Raw,
   toTla,
+  unitsToString,
   type NativeValue,
   type NDesc,
   type NKey,
@@ -129,12 +130,12 @@ export class NBinding {
 }
 
 export class NFrame {
-  readonly func: NObj;
-  readonly args: NativeValue;
-  readonly this: NativeValue;
-  readonly site: Value;
-  readonly next: NFrame | Value;
-  readonly isNew: boolean;
+  func: NObj;
+  args: NativeValue;
+  this: NativeValue;
+  site: Value;
+  next: NFrame | Value;
+  isNew: boolean;
   tla: Value | undefined = undefined;
 
   constructor(
@@ -151,6 +152,33 @@ export class NFrame {
     this.site = site;
     this.next = next;
     this.isNew = isNew;
+  }
+
+  reset(
+    func: NObj,
+    args: NativeValue,
+    thisValue: NativeValue,
+    site: Value,
+    next: NFrame | Value,
+    isNew = false,
+  ): this {
+    this.func = func;
+    this.args = args;
+    this.this = thisValue;
+    this.site = site;
+    this.next = next;
+    this.isNew = isNew;
+    this.tla = undefined;
+    return this;
+  }
+
+  clear(): void {
+    this.func = undefined as unknown as NObj;
+    this.args = undefined;
+    this.this = undefined;
+    this.site = 0;
+    this.next = 0;
+    this.tla = undefined;
   }
 }
 
@@ -1100,7 +1128,7 @@ class EnvironmentRow extends LazyRangeFunction implements FunctionValue {
     this.environmentKind = getString(heap.kind[id]);
     this.outer = heap.outer[id];
     this.names = heap.environmentNames[id];
-    this.values = heap.environmentValues[id];
+    this.values = heap.getEnvironmentValues(id);
     this.bindingsTla = heap.bindingsTla[id];
     this.bindings = heap.bindings[id];
     this.bindingReads = heap.bindingReads[id];
@@ -1244,7 +1272,10 @@ export class NativeHeap {
   envValidEpoch: Int32Array = new Int32Array(256);
   envIsLexical: Uint8Array = new Uint8Array(256);
   envThisTag: Uint8Array = new Uint8Array(256);
+  envLazyMode: Uint8Array = new Uint8Array(256);
   envThisValue: NativeValue[] = [];
+  envLazyThis: NativeValue[] = [];
+  envLazyFunc: (NObj | undefined)[] = [];
   objectEpoch = 1;
   envEpoch = 1;
   private hasPrevState = false;
@@ -1401,7 +1432,8 @@ export class NativeHeap {
     if (
       id < this.envValidEpoch.length &&
       id < this.envIsLexical.length &&
-      id < this.envThisTag.length
+      id < this.envThisTag.length &&
+      id < this.envLazyMode.length
     ) {
       return;
     }
@@ -1410,6 +1442,7 @@ export class NativeHeap {
       this.envValidEpoch.length,
       this.envIsLexical.length,
       this.envThisTag.length,
+      this.envLazyMode.length,
     );
     while (nextLen <= id) nextLen *= 2;
     const grown = new Int32Array(nextLen);
@@ -1421,6 +1454,9 @@ export class NativeHeap {
     const grownThis = new Uint8Array(nextLen);
     grownThis.set(this.envThisTag);
     this.envThisTag = grownThis;
+    const grownLazy = new Uint8Array(nextLen);
+    grownLazy.set(this.envLazyMode);
+    this.envLazyMode = grownLazy;
   }
 
   private reserveObjects() {
@@ -1469,6 +1505,8 @@ export class NativeHeap {
     reserveIds(this.isEnvironmentDirty, size);
     reserveIds(this.isEnvironmentShared, size);
     reserveIds(this.envThisValue, size);
+    reserveIds(this.envLazyThis, size);
+    reserveIds(this.envLazyFunc, size);
     this.ensureEnvEpochCapacity(size);
   }
 
@@ -2149,14 +2187,24 @@ export class NativeHeap {
     if (value instanceof TextUnits) return value.text;
     if (typeof value === "object" && value.kind === "Function") {
       const constants = registers.constants;
-      if (value.shape === constants.makeTyped.shape) {
+      const shape = value.shape;
+      if (shape === constants.makeTyped.shape) {
         const range = value.range;
         if (range[constants.typedSlotType] === "string") {
           const inner = range[constants.typedSlotValue];
           if (inner instanceof TextUnits) return inner.text;
+          const text = unitsToString(inner);
+          const keys = constants.keys;
+          if (!keys.has(text)) keys.set(text, value);
+          return text;
         }
-      }
-      if (getField(value, FIELDS.host) !== undefined) {
+      } else if (shape === constants.makeObjectRef.shape) {
+        const range = value.range;
+        if (range[constants.refSlotType] === "symbol") {
+          const id = range[constants.refSlotId];
+          return this.getSymbol(typeof id === "number" ? id : getNumber(id));
+        }
+      } else if (getField(value, FIELDS.host) !== undefined) {
         return this.getCanonicalRandomKey(value);
       }
     }
@@ -2523,6 +2571,7 @@ export class NativeHeap {
     this.environmentNames[id] = names;
     this.environmentShape[id] = undefined;
     this.environmentValues[id] = values;
+    this.envLazyMode[id] = 0;
     this.bindingsTla[id] = bindings;
     this.hasBindings[id] = bindings !== 0;
     this.bindings[id] = undefined;
@@ -2553,6 +2602,7 @@ export class NativeHeap {
     this.environmentNames[id] = row.names;
     this.environmentShape[id] = row.builtShape;
     this.environmentValues[id] = row.values;
+    this.envLazyMode[id] = 0;
     this.bindingsTla[id] = row.bindingsTla;
     this.hasBindings[id] = row.hasBindings;
     this.bindings[id] = row.bindings;
@@ -2562,9 +2612,45 @@ export class NativeHeap {
     this.isEnvironmentShared[id] = true;
   }
 
+  getEnvironmentValues(id: number): Value[] {
+    const mode = this.envLazyMode[id];
+    if (mode === 0) return this.environmentValues[id];
+    this.envLazyMode[id] = 0;
+    let vals: Value[];
+    if (mode === 3) {
+      vals = ["declarative", this.outer[id]];
+    } else {
+      const constants = registers.constants;
+      const isStrict = mode === 1;
+      const thisNative = this.envLazyThis[id];
+      const thisTla = !isStrict
+        ? constants.undefinedValue
+        : thisNative === undefined
+          ? constants.undefinedValue
+          : thisNative instanceof NObj
+            ? (thisNative.tla ?? this.makeRefTla(thisNative))
+            : toTla(thisNative);
+      const func = this.envLazyFunc[id]!;
+      const funcTla = func.tla ?? this.makeRefTla(func);
+      vals = [
+        "function",
+        this.outer[id],
+        thisTla,
+        isStrict ? "initialized" : "lexical",
+        funcTla,
+        constants.undefinedValue,
+      ];
+      this.envLazyThis[id] = undefined;
+      this.envLazyFunc[id] = undefined;
+    }
+    this.environmentValues[id] = vals;
+    return vals;
+  }
+
   private ownEnvironmentValues(id: number) {
+    const vals = this.getEnvironmentValues(id);
     if (!this.isEnvironmentShared[id]) return;
-    this.environmentValues[id] = this.environmentValues[id].slice();
+    this.environmentValues[id] = vals.slice();
     this.isEnvironmentShared[id] = false;
   }
 
@@ -2785,7 +2871,7 @@ export class NativeHeap {
     const names = this.environmentNames[id];
     const len = names.length;
     for (let i = 0; i < len; i++) {
-      if (names[i] === name) return this.environmentValues[id][i];
+      if (names[i] === name) return this.getEnvironmentValues(id)[i];
     }
     throw new TlaStepEngineFallback(`an environment without ${name}`);
   }
@@ -2880,9 +2966,9 @@ export class NativeHeap {
   allocFunctionEnvironment(
     outer: number,
     layout: EnvironmentLayout,
-    values: Value[],
-    thisTag = 2,
-    thisNative?: NativeValue,
+    isStrictThis: boolean,
+    thisNative: NativeValue,
+    func: NObj,
   ) {
     const id = ++this.environmentSize;
     this.environmentSource[id] = undefined;
@@ -2891,7 +2977,6 @@ export class NativeHeap {
     this.outer[id] = outer;
     this.environmentNames[id] = layout.names;
     this.environmentShape[id] = layout.builtShape;
-    this.environmentValues[id] = values;
     this.bindingsTla[id] = 0;
     this.hasBindings[id] = true;
     this.bindings[id] = undefined;
@@ -2903,14 +2988,50 @@ export class NativeHeap {
     if (
       id >= this.envValidEpoch.length ||
       id >= this.envIsLexical.length ||
-      id >= this.envThisTag.length
+      id >= this.envThisTag.length ||
+      id >= this.envLazyMode.length
     ) {
       this.ensureEnvEpochCapacity(id);
     }
     this.envValidEpoch[id] = this.envEpoch;
     this.envIsLexical[id] = 1;
-    this.envThisTag[id] = thisTag;
-    if (thisTag === 1) this.envThisValue[id] = thisNative;
+    this.envThisTag[id] = isStrictThis ? 1 : 0;
+    if (isStrictThis) this.envThisValue[id] = thisNative;
+    this.envLazyMode[id] = isStrictThis ? 1 : 2;
+    this.envLazyThis[id] = thisNative;
+    this.envLazyFunc[id] = func;
+    this.dirtyEnvironments.push(id);
+    return id;
+  }
+
+  allocDeclarativeEnvironment(outer: number, layout: EnvironmentLayout) {
+    const id = ++this.environmentSize;
+    this.environmentSource[id] = undefined;
+    this.environmentBase[id] = undefined;
+    this.kind[id] = "declarative";
+    this.outer[id] = outer;
+    this.environmentNames[id] = layout.names;
+    this.environmentShape[id] = layout.builtShape;
+    this.bindingsTla[id] = 0;
+    this.hasBindings[id] = true;
+    this.bindings[id] = undefined;
+    this.sharedBindings[id] = undefined;
+    this.bindingReads[id] = undefined;
+    this.completeBindings[id] = undefined;
+    this.isEnvironmentShared[id] = false;
+    this.isEnvironmentDirty[id] = true;
+    if (
+      id >= this.envValidEpoch.length ||
+      id >= this.envIsLexical.length ||
+      id >= this.envThisTag.length ||
+      id >= this.envLazyMode.length
+    ) {
+      this.ensureEnvEpochCapacity(id);
+    }
+    this.envValidEpoch[id] = this.envEpoch;
+    this.envIsLexical[id] = 1;
+    this.envThisTag[id] = 0;
+    this.envLazyMode[id] = 3;
     this.dirtyEnvironments.push(id);
     return id;
   }
@@ -2935,7 +3056,8 @@ export class NativeHeap {
     if (
       id >= this.envValidEpoch.length ||
       id >= this.envIsLexical.length ||
-      id >= this.envThisTag.length
+      id >= this.envThisTag.length ||
+      id >= this.envLazyMode.length
     ) {
       this.ensureEnvEpochCapacity(id);
     }
@@ -2947,6 +3069,7 @@ export class NativeHeap {
         : kind === "module"
           ? 1
           : 2;
+    this.envLazyMode[id] = 0;
     if (kind === "module") this.envThisValue[id] = undefined;
     this.dirtyEnvironments.push(id);
     return id;
@@ -2956,7 +3079,14 @@ export class NativeHeap {
     for (let id = size + 1; id <= this.environmentSize; id++) {
       this.kind[id] = undefined;
       this.isEnvironmentDirty[id] = false;
-      if (id < this.envValidEpoch.length) this.envValidEpoch[id] = 0;
+      if (id < this.envValidEpoch.length) {
+        this.envValidEpoch[id] = 0;
+        if (this.envLazyMode[id] !== 0) {
+          this.envLazyMode[id] = 0;
+          this.envLazyThis[id] = undefined;
+          this.envLazyFunc[id] = undefined;
+        }
+      }
     }
     const dirty = this.dirtyEnvironments;
     while (dirty.length > 0 && dirty[dirty.length - 1] > size) dirty.pop();
@@ -3282,6 +3412,26 @@ export class BudgetedNativeHeap extends NativeHeap {
       throw new TlaHeapBudgetError(this.maxSize);
     }
     return super.allocObject(proto, objectClass, slots);
+  }
+
+  override allocFunctionEnvironment(
+    outer: number,
+    layout: EnvironmentLayout,
+    isStrictThis: boolean,
+    thisNative: NativeValue,
+    func: NObj,
+  ) {
+    if (this.objectSize + this.environmentSize >= this.maxSize) {
+      throw new TlaHeapBudgetError(this.maxSize);
+    }
+    return super.allocFunctionEnvironment(outer, layout, isStrictThis, thisNative, func);
+  }
+
+  override allocDeclarativeEnvironment(outer: number, layout: EnvironmentLayout) {
+    if (this.objectSize + this.environmentSize >= this.maxSize) {
+      throw new TlaHeapBudgetError(this.maxSize);
+    }
+    return super.allocDeclarativeEnvironment(outer, layout);
   }
 
   override allocEnvironment(

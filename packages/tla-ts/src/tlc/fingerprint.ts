@@ -562,6 +562,71 @@ const SET_ENUM_VALUE = 5;
 const FCN_RCD_VALUE = 9;
 const MODEL_VALUE = 21;
 
+const extendStringScalar = (value: string) => {
+  let l = low;
+  let h = high;
+  const len = value.length;
+  let idx = (STRING_VALUE ^ l) & 0xff;
+  l = ((l >>> 8) | (h << 24)) ^ SLICE_LOW_0[idx];
+  h = (h >>> 8) ^ SLICE_HIGH_0[idx];
+  let mixed = l ^ len;
+  l =
+    h ^
+    SLICE_LOW_3[mixed & 0xff] ^
+    SLICE_LOW_2[(mixed >>> 8) & 0xff] ^
+    SLICE_LOW_1[(mixed >>> 16) & 0xff] ^
+    SLICE_LOW_0[mixed >>> 24];
+  h =
+    SLICE_HIGH_3[mixed & 0xff] ^
+    SLICE_HIGH_2[(mixed >>> 8) & 0xff] ^
+    SLICE_HIGH_1[(mixed >>> 16) & 0xff] ^
+    SLICE_HIGH_0[mixed >>> 24];
+  const whole = len & ~3;
+  for (let index = 0; index < whole; index += 4) {
+    mixed =
+      l ^
+      ((value.charCodeAt(index) & 0xff) |
+        ((value.charCodeAt(index + 1) & 0xff) << 8) |
+        ((value.charCodeAt(index + 2) & 0xff) << 16) |
+        ((value.charCodeAt(index + 3) & 0xff) << 24));
+    l =
+      h ^
+      SLICE_LOW_3[mixed & 0xff] ^
+      SLICE_LOW_2[(mixed >>> 8) & 0xff] ^
+      SLICE_LOW_1[(mixed >>> 16) & 0xff] ^
+      SLICE_LOW_0[mixed >>> 24];
+    h =
+      SLICE_HIGH_3[mixed & 0xff] ^
+      SLICE_HIGH_2[(mixed >>> 8) & 0xff] ^
+      SLICE_HIGH_1[(mixed >>> 16) & 0xff] ^
+      SLICE_HIGH_0[mixed >>> 24];
+  }
+  for (let index = whole; index < len; index++) {
+    idx = (value.charCodeAt(index) ^ l) & 0xff;
+    l = ((l >>> 8) | (h << 24)) ^ SLICE_LOW_0[idx];
+    h = (h >>> 8) ^ SLICE_HIGH_0[idx];
+  }
+  low = l;
+  high = h;
+  return 5 + len;
+};
+
+const extendIntScalar = (value: number) => {
+  const l = low;
+  const h = high;
+  const idx = (INT_VALUE ^ l) & 0xff;
+  const l1 = ((l >>> 8) | (h << 24)) ^ SLICE_LOW_0[idx];
+  const h1 = (h >>> 8) ^ SLICE_HIGH_0[idx];
+  const mixed = l1 ^ value;
+  const first = mixed & 0xff;
+  const second = (mixed >>> 8) & 0xff;
+  const third = (mixed >>> 16) & 0xff;
+  const fourth = mixed >>> 24;
+  low = h1 ^ SLICE_LOW_3[first] ^ SLICE_LOW_2[second] ^ SLICE_LOW_1[third] ^ SLICE_LOW_0[fourth];
+  high = SLICE_HIGH_3[first] ^ SLICE_HIGH_2[second] ^ SLICE_HIGH_1[third] ^ SLICE_HIGH_0[fourth];
+  return 5;
+};
+
 const extendScalar = (value: boolean | number | string | ModelValue) => {
   let l = low;
   let h = high;
@@ -1864,25 +1929,49 @@ const extendValue = (value: Value): number => {
         }
       }
       const range = functionValue.range;
+      const isRecordShape = functionValue.shape > 0;
+      const isTupleClass = !isRecordShape && functionValue.functionClass === "tuple";
       if (count <= 6) {
         let hasComplex = false;
-        for (let i = 0; i < count; i++) {
-          const r = range[i];
-          const d = domain[i];
-          if (
-            (typeof r === "object" && r.kind !== "ModelValue") ||
-            (typeof d === "object" && d.kind !== "ModelValue")
-          ) {
-            hasComplex = true;
-            break;
+        if (isRecordShape || isTupleClass) {
+          for (let i = 0; i < count; i++) {
+            const r = range[i];
+            if (typeof r === "object" && r.kind !== "ModelValue") {
+              hasComplex = true;
+              break;
+            }
+          }
+        } else {
+          for (let i = 0; i < count; i++) {
+            const r = range[i];
+            const d = domain[i];
+            if (
+              (typeof r === "object" && r.kind !== "ModelValue") ||
+              (typeof d === "object" && d.kind !== "ModelValue")
+            ) {
+              hasComplex = true;
+              break;
+            }
           }
         }
         if (!hasComplex) {
           extendFunction(count);
           let byteLen = 5;
-          for (let index = 0; index < count; index++) {
-            byteLen += extendScalar(domain[index] as boolean | number | string | ModelValue);
-            byteLen += extendScalar(range[index] as boolean | number | string | ModelValue);
+          if (isRecordShape) {
+            for (let index = 0; index < count; index++) {
+              byteLen += extendStringScalar(domain[index] as string);
+              byteLen += extendScalar(range[index] as boolean | number | string | ModelValue);
+            }
+          } else if (isTupleClass) {
+            for (let index = 0; index < count; index++) {
+              byteLen += extendIntScalar(index + 1);
+              byteLen += extendScalar(range[index] as boolean | number | string | ModelValue);
+            }
+          } else {
+            for (let index = 0; index < count; index++) {
+              byteLen += extendScalar(domain[index] as boolean | number | string | ModelValue);
+              byteLen += extendScalar(range[index] as boolean | number | string | ModelValue);
+            }
           }
           return byteLen;
         }
@@ -1895,13 +1984,29 @@ const extendValue = (value: Value): number => {
       hasModelValue = false;
       extendFunction(count);
       let byteLen = 5;
-      for (let index = 0; index < count; index++) {
-        const dk = domain[index];
-        byteLen +=
-          typeof dk !== "object" || dk.kind === "ModelValue" ? extendScalar(dk) : extendValue(dk);
-        const rv = range[index];
-        byteLen +=
-          typeof rv !== "object" || rv.kind === "ModelValue" ? extendScalar(rv) : extendValue(rv);
+      if (isRecordShape) {
+        for (let index = 0; index < count; index++) {
+          byteLen += extendStringScalar(domain[index] as string);
+          const rv = range[index];
+          byteLen +=
+            typeof rv !== "object" || rv.kind === "ModelValue" ? extendScalar(rv) : extendValue(rv);
+        }
+      } else if (isTupleClass) {
+        for (let index = 0; index < count; index++) {
+          byteLen += extendIntScalar(index + 1);
+          const rv = range[index];
+          byteLen +=
+            typeof rv !== "object" || rv.kind === "ModelValue" ? extendScalar(rv) : extendValue(rv);
+        }
+      } else {
+        for (let index = 0; index < count; index++) {
+          const dk = domain[index];
+          byteLen +=
+            typeof dk !== "object" || dk.kind === "ModelValue" ? extendScalar(dk) : extendValue(dk);
+          const rv = range[index];
+          byteLen +=
+            typeof rv !== "object" || rv.kind === "ModelValue" ? extendScalar(rv) : extendValue(rv);
+        }
       }
       const subHigh = high;
       const subLow = low;

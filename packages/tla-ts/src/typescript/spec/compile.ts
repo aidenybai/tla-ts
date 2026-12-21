@@ -83,6 +83,7 @@ import {
   numeral,
   onLine,
   recordOf,
+  setOf,
   ref,
   StoredShapes,
   TEXT_STR,
@@ -5560,6 +5561,7 @@ const getHostParseDate = (
     parsedDateResultsCache.set(parseDate, resultCache);
   }
   const arms: (readonly [CodeNode, CodeNode])[] = [];
+  const nanUnits: CodeNode[] = [];
   for (const innerString of strings) {
     let time = resultCache.get(innerString);
     if (time === undefined) {
@@ -5567,11 +5569,32 @@ const getHostParseDate = (
       if (resultCache.size >= MAX_PARSED_DATE_RESULTS) resultCache.clear();
       resultCache.set(innerString, time);
     }
+    if (Number.isNaN(time)) {
+      nanUnits.push(codeUnits(innerString));
+    } else {
+      arms.push([
+        apply("=", ["u", codeUnits(innerString)]),
+        recordOf([
+          ["found", "TRUE"],
+          ["time", getNumber(time)],
+        ]),
+      ] as const);
+    }
+  }
+  if (nanUnits.length === 1) {
     arms.push([
-      apply("=", ["u", codeUnits(innerString)]),
+      apply("=", ["u", nanUnits[0]]),
       recordOf([
         ["found", "TRUE"],
-        ["time", getNumber(time)],
+        ["time", getNumber(Number.NaN)],
+      ]),
+    ] as const);
+  } else if (nanUnits.length > 1) {
+    arms.push([
+      apply("\\in", ["u", setOf(nanUnits)]),
+      recordOf([
+        ["found", "TRUE"],
+        ["time", getNumber(Number.NaN)],
       ]),
     ] as const);
   }

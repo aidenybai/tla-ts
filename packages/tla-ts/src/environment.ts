@@ -4092,7 +4092,7 @@ export const createEnvironment = (
   options.onFrontEnd?.(warnings.length > 0);
   const runtimeInvariants = options.runtimeInvariants ?? [];
   let rootKeys: Pick<ReadonlyMap<string, string>, "get" | "has">;
-  if (linkedRoot.visible.size > 512) {
+  if (hasSymbolsAbove(linkedRoot.visible, 512)) {
     const preOverrides = new Map<string, string>();
     const postOverrides = new Map<string, string>();
     for (const invariant of runtimeInvariants) {
@@ -4658,9 +4658,16 @@ export const createEnvironment = (
         }
         for (let upperIndex = 0; upperIndex < upperLazies.length; upperIndex++) {
           const upperLazy = upperLazies[upperIndex];
-          const upperKey = `${name}${upperLazy.suffix}`;
-          if (upperLazy.definitions.has(upperKey) || upperLazy.replacedDefinitions.has(upperKey)) {
-            return true;
+          if (upperLazy.table.getIndex(name) !== -1) {
+            const upperKey = `${name}${upperLazy.suffix}`;
+            if (
+              upperLazy.definitions.has(upperKey) ||
+              upperLazy.replacedDefinitions.has(upperKey)
+            ) {
+              return true;
+            }
+          } else if (upperLazy.replacedDefinitions.size > 0) {
+            if (upperLazy.replacedDefinitions.has(`${name}${upperLazy.suffix}`)) return true;
           }
         }
         return false;
