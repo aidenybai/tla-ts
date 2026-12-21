@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import {
   CRASH_EXIT,
   createProgress,
-  createExpressionWorkers,
+  createWorkers,
   getHost,
   getSuiteCommand,
   HOSTS,
@@ -59,9 +59,10 @@ const shard = getOption("--shard");
 const timeLimit = getOption("--time-limit");
 const memoryLimit = getOption("--memory-limit");
 const options = {
-  expressionWorkers: hasFlag("--reuse-expressions")
-    ? createExpressionWorkers(join(import.meta.dirname, "expression-worker.js"))
-    : undefined,
+  workers:
+    hasFlag("--reuse-workers") || hasFlag("--reuse-expressions")
+      ? createWorkers(import.meta.dirname)
+      : undefined,
   ...(timeLimit ? { milliseconds: Number(timeLimit) * 1000 } : {}),
   ...(memoryLimit ? { memoryBytes: Number(memoryLimit) * 1024 * 1024 } : {}),
 };
@@ -119,7 +120,7 @@ try {
     if (isProgressDue(results.length)) console.log(`${results.length} runs`);
   });
 } finally {
-  await options.expressionWorkers?.close();
+  await options.workers?.close();
 }
 results.sort((left, right) => (left.id < right.id ? -1 : 1));
 

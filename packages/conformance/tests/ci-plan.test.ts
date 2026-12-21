@@ -50,7 +50,7 @@ describe("npm CI plans", () => {
   };
 
   const expectFullConformance = (plan: Map<string, string>) => {
-    expect(plan.get("conformance-shards")).toBe("[0,1,2,3,4]");
+    expect(plan.get("conformance-shards")).toBe("[0,1]");
     expect(plan.get("conformance-filters")).toBe("");
   };
 

@@ -66,6 +66,8 @@ const TLA_TS_CLI = join(PACKAGE_DIRECTORY, "../tla-ts/dist/cli.js");
 
 const TLA_TS_OPTIONS = ["--stack-size=8000", "--max-old-space-size=2048"];
 const TLA_TS = ["node", ...TLA_TS_OPTIONS, TLA_TS_CLI];
+const TLA_TS_TLAPM = [...TLA_TS, "tlapm"];
+const TLA_TS_BACKEND = ["node", join(PACKAGE_DIRECTORY, ".scripts/tla-ts-backend.js")];
 
 // V8 enumerates these two billion-element ranges faster in a fresh process.
 const SLOW_RANDOM_EXPRESSIONS = new Set(["random_02309", "random_06973"]);
@@ -110,8 +112,8 @@ export const HOSTS = new Map<string, Host>([
     "tla-ts",
     {
       tlc: TLA_TS,
-      tlapm: [...TLA_TS, "tlapm"],
-      backend: ["node", join(PACKAGE_DIRECTORY, ".scripts/tla-ts-backend.js")],
+      tlapm: TLA_TS_TLAPM,
+      backend: TLA_TS_BACKEND,
     },
   ],
 ]);
@@ -170,21 +172,21 @@ const copyIncludes = (test: SuiteTest, directory: string) => {
   }
 };
 
-interface ExpressionWorkers {
+interface WorkerPool {
   take: () => ChildProcess;
   release: (child: ChildProcess) => void;
   close: () => Promise<void>;
 }
 
 interface RunOptions extends Limits {
-  expressionWorkers?: ExpressionWorkers;
+  workers?: ReturnType<typeof createWorkers>;
 }
 
 interface Run {
   command: string[];
   directory: string;
   limits: Limits;
-  expressionWorkers?: ExpressionWorkers;
+  workers?: WorkerPool;
 }
 
 const killGroup = (groupId: number | undefined) => {
@@ -204,12 +206,13 @@ const getGroupMemoryBytes = (groupId: number) =>
     .filter((fields) => fields[0] === groupId)
     .reduce((total, fields) => total + fields[1] * 1024, 0);
 
-export const createExpressionWorkers = (script: string): ExpressionWorkers => {
+const createPool = (script: string, execArgv: string[]): WorkerPool => {
   const children = new Set<ChildProcess>();
   const idle = new Set<ChildProcess>();
   const start = () => {
     const child = fork(script, {
-      execArgv: TLA_TS_OPTIONS,
+      execArgv,
+      stdio: ["ignore", "inherit", "inherit", "ipc"],
       detached: true,
     });
     children.add(child);
@@ -242,10 +245,16 @@ export const createExpressionWorkers = (script: string): ExpressionWorkers => {
   };
 };
 
+export const createWorkers = (directory: string) => {
+  const cli = createPool(join(directory, "cli-worker.js"), TLA_TS_OPTIONS);
+  const backend = createPool(join(directory, "tla-ts-backend.js"), []);
+  return { cli, backend, close: () => Promise.all([cli.close(), backend.close()]) };
+};
+
 const spawnRun = (run: Run) =>
   new Promise<{ exit: number; stdout: string; stderr: string; exceeded?: "time" | "memory" }>(
     (resolve) => {
-      const workers = run.expressionWorkers;
+      const workers = run.workers;
       const child =
         workers?.take() ??
         spawn(run.command[0], run.command.slice(1), {
@@ -276,12 +285,12 @@ const spawnRun = (run: Run) =>
       if (workers) {
         const onExit = () => finish(CRASH_EXIT, "", "");
         child.once("exit", onExit);
-        child.once("message", (result: { exit: number; stdout: string }) => {
+        child.once("message", (result: { exit: number; stdout: string; stderr: string }) => {
           child.off("exit", onExit);
           if (!exceeded) workers.release(child);
-          finish(result.exit, result.stdout, "");
+          finish(result.exit, result.stdout, result.stderr);
         });
-        child.send({ directory: run.directory, args: run.command.slice(TLA_TS.length - 1) });
+        child.send({ directory: run.directory, command: run.command });
         return;
       }
       const stdout: Buffer[] = [];
@@ -324,7 +333,8 @@ const runTlc = async (
   if (isJava) mkdirSync(javaDirectory);
   const shouldReuseWorker = test.path.startsWith(GENERATED_DIRECTORY)
     ? !SLOW_RANDOM_EXPRESSIONS.has(test.moduleName)
-    : context.name !== "model" && test.metadata.contexts === undefined;
+    : test.metadata.contexts === undefined &&
+      (context.name !== "model" || (test.metadata.stack === undefined && !isExitOnly));
   const result = await spawnRun({
     command: [
       command[0],
@@ -344,8 +354,7 @@ const runTlc = async (
     ],
     directory,
     limits: options,
-    expressionWorkers:
-      command === TLA_TS && shouldReuseWorker ? options.expressionWorkers : undefined,
+    workers: command === TLA_TS && shouldReuseWorker ? options.workers?.cli : undefined,
   });
   const files = test.metadata.files;
   return {
@@ -365,7 +374,12 @@ const runTlc = async (
   };
 };
 
-const runTlapm = async (command: string[], test: SuiteTest, directory: string, limits: Limits) => {
+const runTlapm = async (
+  command: string[],
+  test: SuiteTest,
+  directory: string,
+  options: RunOptions,
+) => {
   const cacheDirectory = join(directory, ".tlacache");
   const mode = test.metadata.mode ?? "proof";
   writeFileSync(join(directory, test.fileName), test.source);
@@ -377,7 +391,8 @@ const runTlapm = async (command: string[], test: SuiteTest, directory: string, l
       test.fileName,
     ],
     directory,
-    limits,
+    limits: options,
+    workers: command === TLA_TS_TLAPM ? options.workers?.cli : undefined,
   });
   const transcript = normalizeTlapmTranscript(`${result.stdout}\n${result.stderr}`, directory);
   const encodings =
@@ -395,7 +410,7 @@ const runBackend = async (
   command: string[] | "oracle",
   test: SuiteTest,
   directory: string,
-  limits: Limits,
+  options: RunOptions,
 ) => {
   const backend = getBackend(test.path);
   writeFileSync(join(directory, test.fileName), getBackendInput(test));
@@ -405,7 +420,8 @@ const runBackend = async (
         ? getBackendOracleCommand(backend, join(directory, test.fileName))
         : [...command, backend, test.fileName],
     directory,
-    limits,
+    limits: options,
+    workers: command === TLA_TS_BACKEND ? options.workers?.backend : undefined,
   });
   return {
     exit: result.exceeded ? CRASH_EXIT : command === "oracle" ? 0 : result.exit,

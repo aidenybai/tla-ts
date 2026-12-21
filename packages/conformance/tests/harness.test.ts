@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import {
-  createExpressionWorkers,
+  createWorkers,
   createProgress,
   getHost,
   HOSTS,
@@ -227,12 +227,15 @@ describe("runTest on a module that lists files", () => {
   });
 });
 
-describe("runTest on generated expressions", () => {
-  const directory = mkdtempSync(join(import.meta.dirname, "expressions-"));
+describe("runTest with shared workers", () => {
+  const scripts = join(import.meta.dirname, "../.scripts");
+  mkdirSync(scripts, { recursive: true });
+  const directory = mkdtempSync(join(scripts, "workers-"));
   beforeAll(() => {
     execFileSync("bun", [
       "build",
-      join(import.meta.dirname, "../scripts/expression-worker.ts"),
+      join(import.meta.dirname, "../scripts/cli-worker.ts"),
+      join(import.meta.dirname, "../scripts/tla-ts-backend.ts"),
       "--target=node",
       "--packages=external",
       "--outdir",
@@ -244,13 +247,13 @@ describe("runTest on generated expressions", () => {
   const checkRecordings = async (paths: string[]) => {
     const host = HOSTS.get("tla-ts");
     if (!host) throw new UnknownHostError("tla-ts");
-    const workers = createExpressionWorkers(join(directory, "expression-worker.js"));
+    const workers = createWorkers(directory);
     try {
       for (const path of paths) {
         const test = parseTest(path, readFileSync(path, "utf8"));
         if (!test) throw new Error("expected a test");
         for (const context of getContexts(test)) {
-          expect(await runTest(host, test, context, { expressionWorkers: workers })).toEqual({
+          expect(await runTest(host, test, context, { workers })).toEqual({
             transcript: "",
             ...getRecording(test, context.name),
           });
@@ -274,6 +277,28 @@ describe("runTest on generated expressions", () => {
         "config_values/assignment/definition/cfg_assignment__definition__add.tla",
       ].map((file) => join(GENERATED_DIRECTORY, file)),
     );
+  });
+
+  it("keeps stdin closed and separates proof diagnostics from model output and files", async () => {
+    await checkRecordings([
+      join(SUITE_DIRECTORY, "tlc/standard/tlc_get_set/pause_true_prompts.tla"),
+      join(SUITE_DIRECTORY, "tlapm/smoke/parse_error.tla"),
+      join(SUITE_DIRECTORY, "tlc/checker/simulate/file_and_num.tla"),
+      join(SUITE_DIRECTORY, "tlapm/smoke/arith_by_smt.tla"),
+      join(SUITE_DIRECTORY, "tlc/temporal/modes/dfid_fairness_only_accepted.tla"),
+      join(SUITE_DIRECTORY, "tlc/standard/tlc_ext/assert_error_head.tla"),
+    ]);
+  });
+
+  it("keeps diagnostics and verdicts separate across backends", async () => {
+    const backends = join(SUITE_DIRECTORY, "tlapm/backends");
+    await checkRecordings([
+      join(backends, "z3/z3test/regressions/smt2/t1.smt2"),
+      join(backends, "isabelle/arithmetic/int_minus_self.thy"),
+      join(backends, "ls4/always/always_distributes_and.ls4"),
+      join(backends, "zenon/arithmetic/in_range_literal.znn"),
+      join(backends, "z3/arithmetic/case_arms.smt"),
+    ]);
   });
 
   it("keeps the output of a generated expression separate from all five contexts", async () => {
