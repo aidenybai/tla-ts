@@ -1059,6 +1059,92 @@ const hashFnv1a = (str: string): string => {
   return `${(h1 >>> 0).toString(36)}_${(h2 >>> 0).toString(36)}`;
 };
 
+type ExportResolution =
+  | { readonly kind: "binding"; readonly key: string }
+  | { readonly kind: "null" }
+  | { readonly kind: "ambiguous" }
+  | { readonly kind: "unknown" };
+
+const NULL_RESOLUTION: ExportResolution = { kind: "null" };
+const UNKNOWN_RESOLUTION: ExportResolution = { kind: "unknown" };
+
+// https://tc39.es/ecma262/#sec-resolveexport
+const resolveExport = (
+  files: readonly ProgramFile[],
+  asts: readonly (FileShakeAst | undefined)[],
+  fileIdx: number,
+  exportName: string,
+  resolveSet: Set<string>,
+): ExportResolution => {
+  const file = files[fileIdx];
+  const ast = asts[fileIdx];
+  if (ast === undefined) {
+    const isExported =
+      file.kind === "commonjs"
+        ? file.exportNames.includes(exportName)
+        : file.kind === "json"
+          ? exportName === "default"
+          : undefined;
+    if (isExported === undefined) return UNKNOWN_RESOLUTION;
+    return isExported ? { kind: "binding", key: `${fileIdx}:${exportName}` } : NULL_RESOLUTION;
+  }
+  const key = `${fileIdx}\0${exportName}`;
+  if (resolveSet.has(key)) return NULL_RESOLUTION;
+  resolveSet.add(key);
+  const resolveIn = (specifier: string, importedName: string): ExportResolution => {
+    const target = file.targets.get(specifier);
+    if (target === undefined || target === 0) return UNKNOWN_RESOLUTION;
+    return importedName === "*"
+      ? { kind: "binding", key: `${target - 1}:*namespace*` }
+      : resolveExport(files, asts, target - 1, importedName, resolveSet);
+  };
+  const local = ast.localExports.get(exportName);
+  if (local !== undefined) {
+    const imported = local.localName === undefined ? undefined : ast.imports.get(local.localName);
+    return imported === undefined || imported.importedName === "*"
+      ? { kind: "binding", key: `${fileIdx}:${local.localName ?? "*default*"}` }
+      : resolveIn(imported.specifier, imported.importedName);
+  }
+  const reExport = ast.reExports.get(exportName);
+  if (reExport !== undefined) return resolveIn(reExport.specifier, reExport.importedName);
+  if (exportName === "default") return NULL_RESOLUTION;
+  let starKey: string | undefined;
+  for (const starExport of ast.starExports) {
+    const resolution = resolveIn(starExport.specifier, exportName);
+    if (resolution.kind === "ambiguous" || resolution.kind === "unknown") return resolution;
+    if (resolution.kind === "null") continue;
+    if (starKey === undefined) starKey = resolution.key;
+    else if (starKey !== resolution.key) return { kind: "ambiguous" };
+  }
+  return starKey === undefined ? NULL_RESOLUTION : { kind: "binding", key: starKey };
+};
+
+const isLinkable = (
+  files: readonly ProgramFile[],
+  asts: readonly (FileShakeAst | undefined)[],
+): boolean => {
+  const isResolvable = (fileIdx: number, specifier: string, importedName: string) => {
+    const target = files[fileIdx].targets.get(specifier);
+    return (
+      target === undefined ||
+      target === 0 ||
+      importedName === "*" ||
+      resolveExport(files, asts, target - 1, importedName, new Set()).kind === "binding"
+    );
+  };
+  for (let fileIdx = 0; fileIdx < asts.length; fileIdx++) {
+    const ast = asts[fileIdx];
+    if (ast === undefined) continue;
+    for (const imported of ast.imports.values()) {
+      if (!isResolvable(fileIdx, imported.specifier, imported.importedName)) return false;
+    }
+    for (const reExport of ast.reExports.values()) {
+      if (!isResolvable(fileIdx, reExport.specifier, reExport.importedName)) return false;
+    }
+  }
+  return true;
+};
+
 const setRangeAndParent = <T extends ts.Node>(node: T, orig: ts.Node): T => {
   ts.setTextRange(node, orig);
   (node as { parent?: ts.Node }).parent = orig.parent;
@@ -1099,6 +1185,7 @@ export const pruneModuleGraph = (
     if (ast.mutatesBuiltins) anyMutatesBuiltins = true;
     asts[i] = ast;
   }
+  if (!isLinkable(files, asts)) return files;
 
   // Step 2: Compute Tarjan SCCs on the static ES module import/re-export graph.
   const n = files.length;
