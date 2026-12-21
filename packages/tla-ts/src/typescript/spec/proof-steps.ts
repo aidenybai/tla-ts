@@ -24,6 +24,8 @@ export interface CallSteps {
   roots: string[];
   /** Each fact about the base state or a constant that a step cites, by its name. */
   facts: Map<string, string>;
+  /** The number of the last step, so that steps after them can take the next. */
+  count: number;
 }
 
 interface StatedCall {
@@ -494,7 +496,7 @@ const emitCall = (call: TracedCall, context: StepContext): string[] => {
 
 /** Steps that prove what each call in calls returns, naming the states the calls pass. */
 export const getCallSteps = (calls: readonly TracedCall[], options: StepOptions): CallSteps => {
-  const steps: CallSteps = { lines: [], roots: [], facts: options.facts };
+  const steps: CallSteps = { lines: [], roots: [], facts: options.facts, count: 0 };
   const context: StepContext = {
     ...options,
     steps,
@@ -511,5 +513,6 @@ export const getCallSteps = (calls: readonly TracedCall[], options: StepOptions)
     const labels = emitCall(call, context);
     steps.roots.push(labels.at(-1) ?? "");
   }
+  steps.count = context.counter;
   return steps;
 };

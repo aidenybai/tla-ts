@@ -1,3 +1,12 @@
+/** The JS.tla operators that the heap lemmas are about, which a proof slice keeps. */
+export const HEAP_DEFINITIONS = [
+  "HeapGet",
+  "HeapSet",
+  "HeapAppend",
+  "HeapTruncate",
+  "HeapPageSize",
+];
+
 export const HEAP_SEQUENCE_MODULE = String.raw`---- MODULE JsHeapSeq ----
 EXTENDS Integers, Sequences, SequenceTheorems, TLAPS
 JsSeq(s, n) == n \in Nat /\ s = [i \in 1..n |-> s[i]]

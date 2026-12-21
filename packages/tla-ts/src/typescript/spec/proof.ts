@@ -11,6 +11,8 @@ import { createProgram, getProgramLibrary } from "../program";
 import { getProgramSystem } from "../system";
 import { HELPER_USES, PROOF_HELPERS, VALUE_LEMMAS } from "./proof-lemmas";
 import { getExpressionReferences, mapExpression, substituteIdentifiers } from "./proof-expressions";
+import { HEAP_DEFINITIONS, HEAP_LEMMAS, HEAP_SEQUENCE_MODULE } from "./proof-heap";
+import { traceActions, writeActionProofs } from "./proof-interpreter";
 import { getSlice, printExpression, type Slice, type SliceModule } from "./proof-slice";
 
 export interface InterpretedStep {
@@ -123,6 +125,18 @@ const getReplacedConstants = (config: string) =>
       match[1],
       match[2],
     ]),
+  );
+
+const JS_INT_SORTED = String.raw`LEMMA JsIntSorted == \A i : JsInt(i) = [type |-> "number", value |-> [e |-> 0, i |-> i, k |-> "int", m |-> <<>>, neg |-> i < 0]]
+  BY SMT DEF JsInt`;
+
+const getModelValues = (config: string) =>
+  new Set(
+    [...config.matchAll(/^CONSTANTS?\s+(.+)$/gm)].flatMap((match) =>
+      [...match[1].matchAll(/(\w+)\s*=\s*(\w+)/g)].flatMap((pair) =>
+        pair[1] === pair[2] ? [pair[1]] : [],
+      ),
+    ),
   );
 
 const ARITHMETIC = new Set(["+", "-", "*"]);
@@ -417,19 +431,31 @@ export const getSpecProof = async (
   const actions = getActions(next.body);
   const invariants = getConfigNames(spec.config, /^INVARIANTS?\s+(.+)$/gm);
   const programNames = new Set(code.definitions.map((definition) => definition.name));
-  const slice = getSlice(modules, {
-    roots: [
-      ...actions.map((action) => action.name),
-      ...invariants,
-      "Init",
-      "vars",
-      ...HELPER_USES,
-      ...VALUE_LEMMAS.flatMap((lemma) => lemma.uses),
-    ],
-    isCut: (name) => INTERPRETED.test(name) || name === "InitialSet",
-    isLifted: (name) => programNames.has(name),
-    replaced: getReplacedConstants(spec.config),
+  const sliceRoots = [
+    ...actions.map((action) => action.name),
+    ...invariants,
+    "Init",
+    "vars",
+    ...HELPER_USES,
+    ...VALUE_LEMMAS.flatMap((lemma) => lemma.uses),
+  ];
+  const isNativeCut = (name: string) => INTERPRETED.test(name) || name === "InitialSet";
+  const isLifted = (name: string) => programNames.has(name);
+  const replaced = getReplacedConstants(spec.config);
+  const nativeSlice = getSlice(modules, {
+    roots: sliceRoots,
+    isCut: isNativeCut,
+    isLifted,
+    replaced,
   });
+  const getBody = (name: string) => {
+    const definition = nativeSlice.programs.get(name);
+    if (definition === undefined)
+      throw new TlaTypeScriptError(`tla-ts can't find ${name} in the compiled spec`);
+    return definition.body;
+  };
+  const isInterpreted = (name: string) =>
+    ![...getExpressionReferences(getBody(name))].some((reference) => SPECIALIZED.test(reference));
   const initial = (await getInitialValues(spec, variable)).map(parseValue);
   const initialState = initial[0];
   const fields =
@@ -448,6 +474,40 @@ export const getSpecProof = async (
           }),
         ].filter((conjunct) => conjunct !== "TRUE");
   const typing = getTyping(variable);
+  const isNumberField = (field: string) => {
+    const type = bindings?.types.get(field);
+    return (
+      bindings !== undefined &&
+      type !== undefined &&
+      getTypePredicate(bindings.checker, type, field) === `IsJsInt(${field})`
+    );
+  };
+  const interpretedActions = actions.flatMap((action) => {
+    if (action.parameters.length > 0 || !isInterpreted(action.name)) return [];
+    const operator = [...getExpressionReferences(getBody(action.name))].find((reference) =>
+      INTERPRETED.test(reference),
+    );
+    return operator === undefined ? [] : [{ name: action.name, operator }];
+  });
+  const traced =
+    interpretedActions.length > 0 && fields !== undefined && fields.every(isNumberField)
+      ? traceActions(spec, interpretedActions, variable, fields)
+      : undefined;
+  const nativeNames = new Set(nativeSlice.definitions.keys());
+  const kept = new Set([...(traced?.operators ?? []), ...HEAP_DEFINITIONS]);
+  const slice =
+    traced === undefined || traced.paths.size === 0
+      ? nativeSlice
+      : getSlice(modules, {
+          roots: [...sliceRoots, ...kept],
+          isCut: (name) => !kept.has(name) && (nativeNames.has(name) ? isNativeCut(name) : true),
+          isLifted: (name) => isLifted(name) && !kept.has(name),
+          replaced,
+        });
+  const actionProofs =
+    traced === undefined || slice === nativeSlice
+      ? undefined
+      : writeActionProofs(traced, slice, getModelValues(spec.config), variable);
   const lemmas = VALUE_LEMMAS.filter((lemma) =>
     lemma.uses.every((name) => slice.defined.has(name)),
   );
@@ -457,14 +517,6 @@ export const getSpecProof = async (
     PROOF_HELPERS.includes(`${name} ==`);
   const expand = (names: readonly string[]) =>
     [...names, ...STEP_DEFINITIONS.filter(isDefined)].join(", ");
-  const getBody = (name: string) => {
-    const definition = slice.programs.get(name);
-    if (definition === undefined)
-      throw new TlaTypeScriptError(`tla-ts can't find ${name} in the compiled spec`);
-    return definition.body;
-  };
-  const isInterpreted = (name: string) =>
-    ![...getExpressionReferences(getBody(name))].some((reference) => SPECIALIZED.test(reference));
   const constants = new Map(
     [...slice.programs.values()].flatMap((definition) => {
       const value = getIntConstant(definition);
@@ -481,7 +533,7 @@ export const getSpecProof = async (
     Array.from({ length: count }, (_value, index) => `<1>${first + index}`);
   const getInstanceName = (instance: Instance) =>
     getOperator(instance.call) ?? (instance.call.kind === "Apply" ? instance.call.operator : "");
-  const getFacts = (groups: ReadonlyMap<string, readonly Expression[]>) => {
+  const getFacts = (groups: ReadonlyMap<string, readonly Expression[]>, first = 1) => {
     const numbered = new Map<string, { number: number; instance: Instance }>();
     const cited = new Map<string, string[]>();
     for (const [name, roots] of groups) {
@@ -491,8 +543,9 @@ export const getSpecProof = async (
         [...walk.instances].map((entry) => {
           const found = numbered.get(entry[0]);
           if (found !== undefined) return `<1>${found.number}`;
-          numbered.set(entry[0], { number: numbered.size + 1, instance: entry[1] });
-          return `<1>${numbered.size}`;
+          const number = first + numbered.size;
+          numbered.set(entry[0], { number, instance: entry[1] });
+          return `<1>${number}`;
         }),
       );
     }
@@ -521,7 +574,7 @@ export const getSpecProof = async (
     };
     return {
       steps,
-      count: numbered.size,
+      next: first + numbered.size,
       getCited: (names: readonly string[]) => [
         ...new Set(names.flatMap((name) => [...(cited.get(name) ?? []), ...lemmaNames(name)])),
       ],
@@ -534,7 +587,7 @@ export const getSpecProof = async (
     defs: readonly string[],
     prime: string,
   ) => {
-    const first = facts.count + 1;
+    const first = facts.next;
     const actionGroups = action === undefined ? [] : [action];
     const prove = (statement: string, cited: readonly string[], expanded: readonly string[]) =>
       `${statement}\n    BY SMT, ${[...given, ...cited].join(", ")} DEF ${expand(expanded)}`;
@@ -591,7 +644,8 @@ export const getSpecProof = async (
   });
   const definitions = [
     `---- MODULE ${definitionsModule} ----`,
-    "EXTENDS Integers, Sequences, FiniteSets, TLC",
+    "EXTENDS Integers, Sequences, FiniteSets",
+    "CONSTANT Assert(_, _)",
     ...(slice.constants.length === 0 ? [] : [`CONSTANTS ${slice.constants.join(", ")}`]),
     ...(slice.variables.length === 0 ? [] : [`VARIABLES ${slice.variables.join(", ")}`]),
     ...(slice.cut.length === 0
@@ -624,11 +678,38 @@ export const getSpecProof = async (
       `  ASSUME ${[...declared, "Inv", entry.call, entry.guard].join(", ")}`,
       "  PROVE Inv'",
     ];
-    if (isInterpreted(entry.action.name)) return [...head, `  ${OMITTED}`].join("\n");
+    const guardName = entry.guard.replace(/\(.*$/, "");
+    if (isInterpreted(entry.action.name)) {
+      const proof = actionProofs?.proofs.get(entry.action.name);
+      if (actionProofs === undefined || proof === undefined) {
+        return [...head, `  ${OMITTED}`].join("\n");
+      }
+      const facts = getFacts(getInvariantGroups(true), 2);
+      const steps = getInvariantSteps(
+        facts,
+        ["<1>1", "JsIntSorted"],
+        undefined,
+        ["Inv", guardName],
+        "'",
+      );
+      return [
+        ...head,
+        `  <1>0. ${joinConjuncts([`${variable} = ${actionProofs.model}`, ...actionProofs.ranges])}`,
+        `    <2>1. ${variable} = ${actionProofs.model}`,
+        "      BY DEF Inv, TypeOK, IsJsInt, JsInt",
+        `    <2>2. ${joinConjuncts(actionProofs.ranges)}`,
+        "      BY SMT DEF Inv, TypeOK, IsJsInt, JsIntRange, IntLimit",
+        "    <2> QED BY <2>1, <2>2",
+        `  <1>1. ${actionProofs.successors.get(entry.action.name) ?? "FALSE"}`,
+        ...proof.map((line) => `    ${line}`),
+        ...facts.steps,
+        ...steps,
+        `  <1>${facts.next + steps.length}. QED BY ${getRange(facts.next, steps.length).join(", ")} DEF Inv`,
+      ].join("\n");
+    }
     const facts = getFacts(
       new Map([[entry.action.name, [getBody(entry.action.name)]], ...getInvariantGroups(true)]),
     );
-    const guardName = entry.guard.replace(/\(.*$/, "");
     const steps = getInvariantSteps(
       facts,
       [],
@@ -640,7 +721,7 @@ export const getSpecProof = async (
       ...head,
       ...facts.steps,
       ...steps,
-      `  <1>${facts.count + steps.length + 1}. QED BY ${getRange(facts.count + 1, steps.length).join(", ")} DEF Inv`,
+      `  <1>${facts.next + steps.length}. QED BY ${getRange(facts.next, steps.length).join(", ")} DEF Inv`,
     ].join("\n");
   });
   const proofNext = guarded.map((entry) => {
@@ -652,7 +733,9 @@ export const getSpecProof = async (
   });
   const source = [
     `---- MODULE ${proofModule} ----`,
-    `EXTENDS ${definitionsModule}, TLAPS`,
+    actionProofs === undefined
+      ? `EXTENDS ${definitionsModule}, TLAPS`
+      : `EXTENDS ${definitionsModule}, JsHeapSeq, FiniteSetTheorems, NaturalsInduction, TLAPS`,
     PROOF_HELPERS,
     `TypeOK == ${joinConjuncts(typing)}`,
     `Inv == ${joinConjuncts([...(typing.length === 0 ? [] : ["TypeOK"]), ...invariants])}`,
@@ -663,13 +746,22 @@ export const getSpecProof = async (
       (entry) =>
         `LEMMA ${getConstantName(entry[0])} == ${entry[0]} = JsInt(${entry[1]})\n  BY DEF ${entry[0]}, Num, JsInt`,
     ),
+    ...(actionProofs === undefined
+      ? []
+      : [
+          HEAP_LEMMAS,
+          JS_INT_SORTED,
+          ...actionProofs.definitions,
+          ...actionProofs.facts,
+          ...actionProofs.lemmas,
+        ]),
     "THEOREM JsInitial == Init => Inv",
     "  <1> SUFFICES ASSUME Init PROVE Inv OBVIOUS",
     `  <1>0. ${variable} \\in {${initial.map((value) => printExpression(getNormalForm(value))).join(", ")}}`,
     `    BY JsInitialValue DEF Init, ${INITIAL_DEFINITIONS.join(", ")}`,
     ...initialFacts.steps,
     ...initialSteps,
-    `  <1>${initialFacts.count + initialSteps.length + 1}. QED BY ${getRange(initialFacts.count + 1, initialSteps.length).join(", ")} DEF Inv`,
+    `  <1>${initialFacts.next + initialSteps.length}. QED BY ${getRange(initialFacts.next, initialSteps.length).join(", ")} DEF Inv`,
     ...stepTheorems,
     "THEOREM JsInvariance == Init /\\ [][JsNext]_vars => []Inv",
     "  <1>1. Inv /\\ [JsNext]_vars => Inv'",
@@ -693,7 +785,11 @@ export const getSpecProof = async (
   ].join("\n");
   const lines = source.split("\n");
   const interpreted = [
-    ...actions.filter((action) => isInterpreted(action.name)).map((action) => action.name),
+    ...actions
+      .filter(
+        (action) => isInterpreted(action.name) && actionProofs?.proofs.has(action.name) !== true,
+      )
+      .map((action) => action.name),
     ...invariants.filter(isInterpreted),
   ].map((name): InterpretedStep => {
     const marker = invariants.includes(name) ? `${name}` : `THEOREM JsStep_${name} ==`;
@@ -711,7 +807,10 @@ export const getSpecProof = async (
   return {
     name: proofModule,
     source,
-    modules: new Map([[definitionsModule, definitions]]),
+    modules: new Map([
+      [definitionsModule, definitions],
+      ...(actionProofs === undefined ? [] : [["JsHeapSeq", HEAP_SEQUENCE_MODULE] as const]),
+    ]),
     interpreted,
   };
 };
