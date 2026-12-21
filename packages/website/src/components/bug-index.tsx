@@ -2,7 +2,8 @@ import { IconChevronSm, IconSearch } from "@pierre/icons";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "cn";
-import { BugName, FixLink, ProjectLogo, ProjectStats } from "@/components/found-bugs";
+import { BugMap } from "@/components/bug-map";
+import { BugMapFrame, BugName, FixLink, ProjectLogo, ProjectStats } from "@/components/found-bugs";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import type { BugCategory, BugListing } from "@/lib/site-data";
 import { createPartsContext } from "@/lib/utils";
@@ -56,7 +57,7 @@ const BugIndexTabs = () => {
     <ToggleGroup.Root
       label="Bug category"
       variant="pill"
-      className="max-sm:w-full max-sm:[&>button]:flex-1 max-sm:[&>button]:px-1"
+      className="grid grid-cols-[4.75rem_7.5rem_4.75rem_7rem] @max-[35rem]:w-full @max-[35rem]:grid-cols-[0.68fr_1.15fr_0.87fr_1.3fr] @max-[35rem]:[&>button]:px-0 @max-[17rem]:grid-cols-2 @max-[11rem]:grid-cols-1 @max-[17rem]:rounded-xl @max-[17rem]:gap-y-2 @max-[17rem]:[&>button]:h-auto @max-[17rem]:[&>button]:min-h-[44px] @max-[17rem]:[&>button]:wrap-anywhere"
       value={index.tab}
       onValueChange={(value) =>
         index.setTab(BUG_TABS.find((tab) => tab.value === value)?.value ?? "all")
@@ -65,10 +66,11 @@ const BugIndexTabs = () => {
       {BUG_TABS.map((tab) => (
         <ToggleGroup.Item key={tab.value} value={tab.value}>
           {tab.label}
-          <span className="ml-1 text-faint tabular-nums max-sm:hidden">
-            {tab.value === "all"
+          <span className="ml-1 text-faint tabular-nums @max-[35rem]:hidden">
+            {(tab.value === "all"
               ? index.bugs.length
-              : index.bugs.filter((bug) => bug.category === tab.value).length}
+              : index.bugs.filter((bug) => bug.category === tab.value).length
+            ).toLocaleString("en-US")}
           </span>
         </ToggleGroup.Item>
       ))}
@@ -78,18 +80,47 @@ const BugIndexTabs = () => {
 
 const BugIndexSearch = () => {
   const index = bugIndexContext.useParts();
+  const input = useRef<HTMLInputElement>(null);
+  const setQuery = index.setQuery;
+  useLayoutEffect(() => {
+    if (input.current) setQuery(input.current.value);
+  }, [setQuery]);
   return (
-    <label className="relative flex items-center">
-      <IconSearch className="pointer-events-none absolute left-3 size-4 text-faint" />
+    <label className="relative flex min-w-0 items-center">
+      <IconSearch className="pointer-events-none absolute left-3 size-4 text-faint @max-[8rem]:hidden" />
       <input
+        ref={input}
         type="search"
         aria-label="Search bugs"
         placeholder="Search bugs"
         value={index.query}
         onChange={(event) => index.setQuery(event.target.value)}
-        className="h-9 w-full rounded-lg border bg-card pr-3 pl-9 text-sm text-foreground outline-none placeholder:text-faint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-faint max-sm:text-base pointer-coarse:h-11 [&::-webkit-search-cancel-button]:appearance-none"
+        className="h-9 min-w-0 w-full rounded-lg border bg-card pr-3 pl-9 text-sm text-foreground @max-[8rem]:px-1 outline-none placeholder:text-faint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-faint @max-[35rem]:text-base pointer-coarse:h-11 [&::-webkit-search-cancel-button]:appearance-none"
       />
     </label>
+  );
+};
+
+const BugIndexMap = () => {
+  const index = bugIndexContext.useParts();
+  const [isRotating, setIsRotating] = useState(true);
+  return (
+    <BugMapFrame>
+      {index.matches.length ? (
+        <BugMap
+          key={`${index.tab}:${index.query}`}
+          matches={index.matches}
+          isRotating={isRotating}
+          setIsRotating={setIsRotating}
+        />
+      ) : (
+        <p role="status" className="m-auto max-h-full overflow-auto p-4 text-center wrap-anywhere">
+          {index.query.trim() === ""
+            ? "No bugs here yet."
+            : `No bugs match “${index.query.trim()}”.`}
+        </p>
+      )}
+    </BugMapFrame>
   );
 };
 
@@ -97,9 +128,9 @@ const ROW_HEIGHT_PX = 40;
 const LIST_BORDER_PX = 2;
 const PRERENDERED_ROWS = 30;
 const ROW_CLASS_NAME =
-  "relative flex items-center gap-x-3 gap-y-0.5 px-4 hover:bg-muted/50 max-sm:flex-wrap max-sm:py-2.5 sm:h-10 sm:pointer-coarse:h-11";
+  "relative flex items-center gap-x-3 gap-y-0.5 px-4 wrap-anywhere hover:bg-muted/50 @max-[35rem]:flex-wrap @max-[35rem]:py-2.5 pointer-coarse:min-h-11 @min-[35rem]:h-10 @min-[35rem]:pointer-coarse:h-11";
 const TOGGLE_CLASS_NAME =
-  "flex w-full cursor-pointer items-center gap-x-3 text-left outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-faint";
+  "flex w-full cursor-pointer flex-wrap items-center gap-x-3 text-left outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-faint";
 
 type IndexRow =
   | { kind: "bug"; key: string; bug: BugListing; isNamed: boolean }
@@ -138,7 +169,7 @@ const getIndexRows = (
   return rows;
 };
 
-const STATS_CLASS_NAME = "w-32 gap-0 max-sm:hidden [&>span]:w-16";
+const STATS_CLASS_NAME = "w-32 gap-0 @max-[35rem]:hidden [&>span]:w-16";
 
 interface ChevronProps {
   isOpen: boolean;
@@ -167,15 +198,7 @@ const BugIndexList = () => {
     if (list !== null)
       setScrollMargin(Math.round(list.getBoundingClientRect().top + window.scrollY));
   });
-  if (index.matches.length === 0)
-    return (
-      <p
-        role="status"
-        className="rounded-[0.875rem] border px-4 py-2.5 font-sans text-sm wrap-anywhere"
-      >
-        {index.query.trim() === "" ? "No bugs here yet." : `No bugs match “${index.query.trim()}”.`}
-      </p>
-    );
+  if (index.matches.length === 0) return null;
   const toggle = (key: string) =>
     setOpenKeys(
       openKeys.has(key) ? openKeys.difference(new Set([key])) : new Set(openKeys).add(key),
@@ -187,7 +210,7 @@ const BugIndexList = () => {
   return (
     <div
       ref={listRef}
-      className="relative overflow-hidden rounded-[0.875rem] border font-sans text-sm"
+      className="@container relative overflow-hidden rounded-[0.875rem] border font-sans text-sm"
       style={{ height: virtualizer.getTotalSize() + LIST_BORDER_PX }}
     >
       <ul
@@ -213,11 +236,11 @@ const BugIndexList = () => {
                   onClick={() => toggle(row.key)}
                   className={TOGGLE_CLASS_NAME}
                 >
-                  <span className="flex min-w-0 items-center gap-2 text-foreground max-sm:flex-1 sm:w-44 sm:shrink-0">
+                  <span className="flex min-w-0 items-center gap-2 text-foreground @max-[35rem]:flex-1 @min-[35rem]:w-44 @min-[35rem]:shrink-0">
                     <ProjectLogo bug={row.bug} className="h-3.5 w-5" />
                     <span className="truncate font-medium">{row.bug.project}</span>
                   </span>
-                  <span className="min-w-0 text-faint tabular-nums sm:flex-1">
+                  <span className="shrink-0 text-faint tabular-nums @min-[35rem]:flex-1">
                     {row.count.toLocaleString("en-US")} bugs
                   </span>
                   <ProjectStats bug={row.bug} className={STATS_CLASS_NAME} />
@@ -228,20 +251,21 @@ const BugIndexList = () => {
                 <>
                   <div
                     className={cn(
-                      "min-w-0 max-sm:flex-1 sm:w-44 sm:shrink-0",
-                      !row.isNamed && "sm:[&_a]:text-transparent sm:[&_svg]:invisible",
+                      "min-w-0 @max-[35rem]:flex-1 @min-[35rem]:w-44 @min-[35rem]:shrink-0",
+                      !row.isNamed &&
+                        "@min-[35rem]:[&_a]:text-transparent @min-[35rem]:[&_svg]:invisible",
                     )}
                   >
                     <BugName bug={row.bug} />
                   </div>
-                  <span className="min-w-0 max-sm:order-last max-sm:basis-full sm:flex-1 sm:truncate">
+                  <span className="min-w-0 @max-[35rem]:order-last @max-[35rem]:basis-full @min-[35rem]:flex-1 @min-[35rem]:truncate">
                     <TitleText text={row.bug.title} />
                   </span>
                   {row.isNamed && <ProjectStats bug={row.bug} className={STATS_CLASS_NAME} />}
-                  <span className="shrink-0 sm:hidden">
+                  <span className="shrink-0 @min-[35rem]:hidden">
                     <FixLink bug={row.bug} />
                   </span>
-                  <span className="w-3.5 shrink-0 max-sm:hidden" />
+                  <span className="w-3.5 shrink-0 @max-[35rem]:hidden" />
                 </>
               )}
             </li>
@@ -256,5 +280,6 @@ export const BugIndex = {
   Root: BugIndexRoot,
   Tabs: BugIndexTabs,
   Search: BugIndexSearch,
+  Map: BugIndexMap,
   List: BugIndexList,
 };

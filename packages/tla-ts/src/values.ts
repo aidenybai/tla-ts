@@ -6,6 +6,7 @@ import {
   TlaFeatureUnsupportedError,
   TlaModuleError,
   TlaOutOfMemoryError,
+  TlaSequenceLimitError,
   TlaSetBoundError,
   TlaStoppedAttemptError,
 } from "./errors";
@@ -284,6 +285,7 @@ export interface SharedParts {
 export abstract class LazyRangeFunction {
   fpCache = 0;
   abstract getSharedParts(): SharedParts | undefined;
+  isDifferentFromBase?(base: FunctionValue): boolean | undefined;
 }
 
 export const markCanonical = (value: FunctionValue) => {
@@ -793,6 +795,24 @@ const compareFunctions = (
     ) {
       return 0;
     }
+    if (
+      isEquality &&
+      leftPage.hash !== 0 &&
+      rightPage.hash !== 0 &&
+      leftPage.hash !== UNFINGERPRINTABLE_HASH &&
+      rightPage.hash !== UNFINGERPRINTABLE_HASH &&
+      leftPage.hash !== rightPage.hash
+    ) {
+      return 1;
+    }
+    if (
+      isEquality &&
+      leftPage.fingerprint !== 0 &&
+      rightPage.fingerprint !== 0 &&
+      leftPage.fingerprint !== rightPage.fingerprint
+    ) {
+      return 1;
+    }
     const isSameRealm =
       leftPage.edges[0] === rightPage.edges[0] && leftPage.edges[1] === rightPage.edges[1];
     for (let slot = 0; slot < length; slot++) {
@@ -811,14 +831,32 @@ const compareFunctions = (
         }
         continue;
       }
+      const leftWrittenSlot = isWrittenSlot(leftPage, slot);
+      const rightWrittenSlot = isWrittenSlot(rightPage, slot);
       if (
         isSameRealm &&
         leftPage.sources[slot] === rightPage.sources[slot] &&
-        !isWrittenSlot(leftPage, slot) &&
-        !isWrittenSlot(rightPage, slot) &&
+        !leftWrittenSlot &&
+        !rightWrittenSlot &&
         areSameEdges(leftPage.edges, rightPage.edges, slot)
       ) {
         continue;
+      }
+      if (isEquality && !leftWrittenSlot && !rightWrittenSlot) {
+        const lh = leftPage.hashes[slot];
+        const rh = rightPage.hashes[slot];
+        if (
+          lh !== 0 &&
+          rh !== 0 &&
+          lh !== UNFINGERPRINTABLE_HASH &&
+          rh !== UNFINGERPRINTABLE_HASH &&
+          lh !== rh
+        ) {
+          return 1;
+        }
+        const lf = leftPage.fingerprints[slot];
+        const rf = rightPage.fingerprints[slot];
+        if (lf !== 0 && rf !== 0 && lf !== rf) return 1;
       }
       const leftValue = leftRec ?? makePageRecord(leftPage, slot);
       const rightValue = rightRec ?? makePageRecord(rightPage, slot);
@@ -1038,6 +1076,7 @@ interface IndexedStringBatch {
 interface PlainStringSegment {
   readonly baseRank: number;
   readonly texts: readonly string[];
+  readonly hashes?: readonly number[] | Int32Array;
 }
 
 interface StringOrder {
@@ -1046,6 +1085,7 @@ interface StringOrder {
   segments: (PlainStringSegment | IndexedStringBatch)[];
   tailBase: number;
   tailTexts: string[];
+  tailHashes: number[];
   totalCount: number;
   searchRank: number | undefined;
   unorderedString: string | undefined;
@@ -1061,6 +1101,25 @@ export const hashUniqueString = (text: string): number => {
     for (let i = len - 8; i < len; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
   }
   return h;
+};
+
+const uniqueStringHashesCache = new WeakMap<
+  readonly string[],
+  { readonly len: number; readonly hashes: Int32Array }
+>();
+
+export const registerUniqueStringHashes = (texts: readonly string[], hashes: Int32Array): void => {
+  uniqueStringHashesCache.set(texts, { len: texts.length, hashes });
+};
+
+const getUniqueStringHashes = (texts: readonly string[]): Int32Array => {
+  const len = texts.length;
+  const cached = uniqueStringHashesCache.get(texts);
+  if (cached !== undefined && cached.len === len) return cached.hashes;
+  const hashes = new Int32Array(len);
+  for (let i = 0; i < len; i++) hashes[i] = hashUniqueString(texts[i]);
+  uniqueStringHashesCache.set(texts, { len, hashes });
+  return hashes;
 };
 
 const uniqueStringIndexCache = new WeakMap<
@@ -1080,9 +1139,12 @@ export const buildUniqueStringIndex = (texts: readonly string[]): Int32Array | u
   while (cap < needed) cap <<= 1;
   const mask = cap - 1;
   const slots = new Int32Array(cap);
+  const hashes = new Int32Array(len);
   for (let i = 0; i < len; i++) {
     const text = texts[i];
-    let slot = hashUniqueString(text) & mask;
+    const h = hashUniqueString(text);
+    hashes[i] = h;
+    let slot = h & mask;
     for (;;) {
       const entry = slots[slot];
       if (entry === 0) {
@@ -1096,6 +1158,7 @@ export const buildUniqueStringIndex = (texts: readonly string[]): Int32Array | u
       slot = (slot + 1) & mask;
     }
   }
+  uniqueStringHashesCache.set(texts, { len, hashes });
   uniqueStringIndexCache.set(texts, { len, slots });
   return slots;
 };
@@ -1151,6 +1214,7 @@ const createStringOrder = (): StringOrder => ({
   segments: [],
   tailBase: 0,
   tailTexts: [],
+  tailHashes: [],
   totalCount: 0,
   searchRank: undefined,
   unorderedString: undefined,
@@ -1221,11 +1285,13 @@ export const resetStringOrder = (): StringInterner => {
   const batches: IndexedStringBatch[] = [];
   const segments: (PlainStringSegment | IndexedStringBatch)[] = [];
   const tailTexts: string[] = [];
+  const tailHashes: number[] = [];
   stringOrder.ranks = ranks;
   stringOrder.batches = batches;
   stringOrder.segments = segments;
   stringOrder.tailBase = 0;
   stringOrder.tailTexts = tailTexts;
+  stringOrder.tailHashes = tailHashes;
   stringOrder.totalCount = 0;
   stringOrder.searchRank = undefined;
   stringOrder.unorderedString = undefined;
@@ -1236,6 +1302,7 @@ export const resetStringOrder = (): StringInterner => {
     if (!hasStringRank(text)) {
       ranks.set(text, stringOrder.totalCount++);
       stringOrder.tailTexts.push(text);
+      stringOrder.tailHashes.push(hashUniqueString(text));
     }
   };
   intern.internUniqueBatch = (
@@ -1255,8 +1322,16 @@ export const resetStringOrder = (): StringInterner => {
         : undefined;
     if (slots !== undefined) {
       if (stringOrder.tailTexts.length > 0) {
-        segments.push({ baseRank: stringOrder.tailBase, texts: stringOrder.tailTexts });
+        segments.push({
+          baseRank: stringOrder.tailBase,
+          texts: stringOrder.tailTexts,
+          hashes:
+            stringOrder.tailHashes.length === stringOrder.tailTexts.length
+              ? stringOrder.tailHashes
+              : undefined,
+        });
         stringOrder.tailTexts = [];
+        stringOrder.tailHashes = [];
       }
       const mask = slots.length - 1;
       const skippedList: number[] = [];
@@ -1267,6 +1342,8 @@ export const resetStringOrder = (): StringInterner => {
             const segLazy = seg.lazyTexts;
             const segTexts = seg.texts;
             const segLen = segLazy !== undefined ? segLazy.length : segTexts!.length;
+            const segHashes =
+              segLazy === undefined && segLen >= 16 ? getUniqueStringHashes(segTexts!) : undefined;
             const segSkipped = seg.skipped;
             let skipPos = 0;
             const skipLen = segSkipped.length;
@@ -1276,7 +1353,7 @@ export const resetStringOrder = (): StringInterner => {
                 continue;
               }
               const text = segLazy !== undefined ? segLazy.get(i) : segTexts![i];
-              const hash = hashUniqueString(text);
+              const hash = segHashes !== undefined ? segHashes[i] : hashUniqueString(text);
               const idx =
                 lazyTexts !== undefined
                   ? probeLazyStringIndex(lazyTexts, slots, mask, text, hash)
@@ -1285,9 +1362,11 @@ export const resetStringOrder = (): StringInterner => {
             }
           } else {
             const segTexts = seg.texts;
+            const segHashes =
+              seg.hashes ?? (segTexts.length >= 16 ? getUniqueStringHashes(segTexts) : undefined);
             for (let i = 0; i < segTexts.length; i++) {
               const text = segTexts[i];
-              const hash = hashUniqueString(text);
+              const hash = segHashes !== undefined ? segHashes[i] : hashUniqueString(text);
               const idx =
                 lazyTexts !== undefined
                   ? probeLazyStringIndex(lazyTexts, slots, mask, text, hash)
@@ -1299,23 +1378,47 @@ export const resetStringOrder = (): StringInterner => {
         if (skippedList.length > 1) skippedList.sort((a, b) => a - b);
       } else {
         const batchCount = batches.length;
-        for (let i = 0; i < len; i++) {
-          const text = lazyTexts !== undefined ? lazyTexts.get(i) : texts[i];
-          if (ranks.has(text)) {
-            skippedList.push(i);
-            continue;
+        const hasRanks = ranks.size > 0;
+        const textHashes =
+          lazyTexts === undefined && len >= 16 ? getUniqueStringHashes(texts) : undefined;
+        if (batchCount === 1) {
+          const batch0 = batches[0];
+          const bLazy = batch0.lazyTexts;
+          const bTexts = batch0.texts;
+          const bSlots = batch0.slots;
+          const bMask = batch0.mask;
+          for (let i = 0; i < len; i++) {
+            const text = lazyTexts !== undefined ? lazyTexts.get(i) : texts[i];
+            if (hasRanks && ranks.has(text)) {
+              skippedList.push(i);
+              continue;
+            }
+            const hash = textHashes !== undefined ? textHashes[i] : hashUniqueString(text);
+            const idx =
+              bLazy !== undefined
+                ? probeLazyStringIndex(bLazy, bSlots, bMask, text, hash)
+                : probeStringIndex(bTexts!, bSlots, bMask, text, hash);
+            if (idx !== -1) skippedList.push(i);
           }
-          if (batchCount > 0) {
-            const hash = hashUniqueString(text);
-            for (let b = 0; b < batchCount; b++) {
-              const batch = batches[b];
-              const idx =
-                batch.lazyTexts !== undefined
-                  ? probeLazyStringIndex(batch.lazyTexts, batch.slots, batch.mask, text, hash)
-                  : probeStringIndex(batch.texts!, batch.slots, batch.mask, text, hash);
-              if (idx !== -1) {
-                skippedList.push(i);
-                break;
+        } else {
+          for (let i = 0; i < len; i++) {
+            const text = lazyTexts !== undefined ? lazyTexts.get(i) : texts[i];
+            if (hasRanks && ranks.has(text)) {
+              skippedList.push(i);
+              continue;
+            }
+            if (batchCount > 0) {
+              const hash = textHashes !== undefined ? textHashes[i] : hashUniqueString(text);
+              for (let b = 0; b < batchCount; b++) {
+                const batch = batches[b];
+                const idx =
+                  batch.lazyTexts !== undefined
+                    ? probeLazyStringIndex(batch.lazyTexts, batch.slots, batch.mask, text, hash)
+                    : probeStringIndex(batch.texts!, batch.slots, batch.mask, text, hash);
+                if (idx !== -1) {
+                  skippedList.push(i);
+                  break;
+                }
               }
             }
           }
@@ -1340,6 +1443,9 @@ export const resetStringOrder = (): StringInterner => {
       return;
     }
     const tail = stringOrder.tailTexts;
+    const tHashes = stringOrder.tailHashes;
+    const textHashes =
+      lazyTexts === undefined && len >= 16 ? getUniqueStringHashes(texts) : undefined;
     if (batches.length === 0 && len >= 256 && total <= 32768) {
       let rank = total;
       if (rank === 0) {
@@ -1347,6 +1453,7 @@ export const resetStringOrder = (): StringInterner => {
           const text = lazyTexts !== undefined ? lazyTexts.get(i) : texts[i];
           ranks.set(text, rank++);
           tail.push(text);
+          tHashes.push(textHashes !== undefined ? textHashes[i] : hashUniqueString(text));
         }
         stringOrder.totalCount = rank;
         return;
@@ -1356,17 +1463,41 @@ export const resetStringOrder = (): StringInterner => {
         if (ranks.has(text)) continue;
         ranks.set(text, rank++);
         tail.push(text);
+        tHashes.push(textHashes !== undefined ? textHashes[i] : hashUniqueString(text));
       }
       stringOrder.totalCount = rank;
       return;
     }
+    const batchCount = batches.length;
+    let rank = stringOrder.totalCount;
     for (let i = 0; i < len; i++) {
       const text = lazyTexts !== undefined ? lazyTexts.get(i) : texts[i];
-      if (!hasStringRank(text)) {
-        ranks.set(text, stringOrder.totalCount++);
+      if (ranks.has(text)) continue;
+      if (batchCount > 0) {
+        const hash = textHashes !== undefined ? textHashes[i] : hashUniqueString(text);
+        let found = false;
+        for (let b = 0; b < batchCount; b++) {
+          const batch = batches[b];
+          const idx =
+            batch.lazyTexts !== undefined
+              ? probeLazyStringIndex(batch.lazyTexts, batch.slots, batch.mask, text, hash)
+              : probeStringIndex(batch.texts!, batch.slots, batch.mask, text, hash);
+          if (idx !== -1) {
+            found = true;
+            break;
+          }
+        }
+        if (found) continue;
+        ranks.set(text, rank++);
         tail.push(text);
+        tHashes.push(hash);
+        continue;
       }
+      ranks.set(text, rank++);
+      tail.push(text);
+      tHashes.push(textHashes !== undefined ? textHashes[i] : hashUniqueString(text));
     }
+    stringOrder.totalCount = rank;
   };
   return intern;
 };
@@ -1823,6 +1954,9 @@ export const compareValues = (left: Value, right: Value): number => {
       normalizeCachedSet(left);
       return compareSets(leftSet, toArgumentSet(right, rightCharged));
     }
+    if (leftKind === "Function" && isTupleAgainstConvertedLambda(left, right)) {
+      return compareFunctionLikeTlc(left, right, false);
+    }
     return compareFunctions(toFiniteFunction(left), toFiniteFunction(right), false);
   }
   if (typeof left === "number" && typeof right === "number") return left - right;
@@ -2088,9 +2222,15 @@ const isObservedLambda = (value: Value) =>
   value.isApplicationObserved &&
   value.enumerated === undefined;
 
-// TLC's TupleValue converts the other side with toTuple, which applies a lazy function again on every comparison.
-const isTupleAgainstObservedLambda = (left: FunctionValue, right: Value) =>
-  left.functionClass === "tuple" && isObservedLambda(right);
+// TLC's TupleValue converts the other side with toTuple, which applies a lazy function again on every comparison and collects a domain other than an interval under -maxSetSize.
+const isTupleAgainstConvertedLambda = (left: FunctionValue, right: Value) =>
+  left.functionClass === "tuple" &&
+  (isObservedLambda(right) ||
+    (typeof right === "object" &&
+      right.kind === "LazyFunction" &&
+      right.enumerated === undefined &&
+      !(typeof right.domain === "object" && right.domain.kind === "Interval") &&
+      isStreamedPastBound(right.domain)));
 
 const isCachedSet = (value: ObjectValue) => isLazySet(value) && value.isCached === true;
 
@@ -2158,6 +2298,193 @@ const normalizeCachedSet = (value: Value) => {
   ) {
     normalizeDeeply(value.enumerated);
   }
+};
+
+export const isSameFingerprintValue = (left: Value, right: Value): boolean => {
+  if (left === right) return true;
+  if (typeof left !== "object" || typeof right !== "object") return false;
+  if (left.kind !== right.kind) return false;
+  if (left.kind === "ModelValue") return left.name === (right as ModelValue).name;
+  if (left.kind === "Function") {
+    const leftFn = left as FunctionValue;
+    const rightFn = right as FunctionValue;
+    const sharedFlags = leftFn.flags & rightFn.flags;
+    if ((sharedFlags & VALUE_TEXT_UNITS) !== 0) {
+      return (leftFn as TextUnits).text === (rightFn as TextUnits).text;
+    }
+    if ((sharedFlags & VALUE_PAGE) !== 0) {
+      const leftPage = leftFn as CanonicalPage;
+      const rightPage = rightFn as CanonicalPage;
+      const length = leftPage.records.length;
+      if (length !== rightPage.records.length) return false;
+      const leftWritten = leftPage.writtenSlots;
+      const rightWritten = rightPage.writtenSlots;
+      if ((leftPage.origin ?? leftPage) === (rightPage.origin ?? rightPage)) {
+        if (leftWritten === undefined && rightWritten === undefined) return true;
+        const wordCount = (length + 31) >>> 5;
+        for (let word = 0; word < wordCount; word++) {
+          let mask = (leftWritten?.[word] ?? 0) | (rightWritten?.[word] ?? 0);
+          while (mask !== 0) {
+            const bit = mask & -mask;
+            const slot = (word << 5) + 31 - Math.clz32(bit);
+            mask ^= bit;
+            if (slot >= length) break;
+            if (
+              !isSameFingerprintValue(getPageRecord(leftPage, slot), getPageRecord(rightPage, slot))
+            ) {
+              return false;
+            }
+          }
+        }
+        return true;
+      }
+      if (
+        leftWritten === undefined &&
+        rightWritten === undefined &&
+        areSameIntegers(leftPage.edges, rightPage.edges) &&
+        areSameReferences(leftPage.sources, rightPage.sources)
+      ) {
+        return true;
+      }
+      if (
+        leftPage.hash !== 0 &&
+        rightPage.hash !== 0 &&
+        leftPage.hash !== UNFINGERPRINTABLE_HASH &&
+        rightPage.hash !== UNFINGERPRINTABLE_HASH &&
+        leftPage.hash !== rightPage.hash
+      ) {
+        return false;
+      }
+      if (
+        leftPage.fingerprint !== 0 &&
+        rightPage.fingerprint !== 0 &&
+        leftPage.fingerprint !== rightPage.fingerprint
+      ) {
+        return false;
+      }
+      const isSameRealm =
+        leftPage.edges[0] === rightPage.edges[0] && leftPage.edges[1] === rightPage.edges[1];
+      for (let slot = 0; slot < length; slot++) {
+        const leftRec = leftPage.records[slot];
+        const rightRec = rightPage.records[slot];
+        if (leftRec !== undefined && leftRec === rightRec) continue;
+        const leftWrittenSlot = isWrittenSlot(leftPage, slot);
+        const rightWrittenSlot = isWrittenSlot(rightPage, slot);
+        if (
+          isSameRealm &&
+          leftPage.sources[slot] === rightPage.sources[slot] &&
+          !leftWrittenSlot &&
+          !rightWrittenSlot &&
+          areSameEdges(leftPage.edges, rightPage.edges, slot)
+        ) {
+          continue;
+        }
+        if (!leftWrittenSlot && !rightWrittenSlot) {
+          const lh = leftPage.hashes[slot];
+          const rh = rightPage.hashes[slot];
+          if (
+            lh !== 0 &&
+            rh !== 0 &&
+            lh !== UNFINGERPRINTABLE_HASH &&
+            rh !== UNFINGERPRINTABLE_HASH &&
+            lh !== rh
+          ) {
+            return false;
+          }
+          const lf = leftPage.fingerprints[slot];
+          const rf = rightPage.fingerprints[slot];
+          if (lf !== 0 && rf !== 0 && lf !== rf) return false;
+        }
+        const leftValue = leftRec ?? makePageRecord(leftPage, slot);
+        const rightValue = rightRec ?? makePageRecord(rightPage, slot);
+        if (!isSameFingerprintValue(leftValue, rightValue)) return false;
+      }
+      return true;
+    }
+    if (
+      ((leftFn.flags | rightFn.flags) & (VALUE_UNSORTED | VALUE_PAGE)) !== 0 ||
+      leftFn.writtenKeys !== undefined ||
+      rightFn.writtenKeys !== undefined
+    ) {
+      return valuesEqual(leftFn, rightFn);
+    }
+    if (
+      leftFn.hash !== 0 &&
+      rightFn.hash !== 0 &&
+      leftFn.hash !== UNFINGERPRINTABLE_HASH &&
+      rightFn.hash !== UNFINGERPRINTABLE_HASH &&
+      leftFn.hash !== rightFn.hash
+    ) {
+      return false;
+    }
+    if (
+      leftFn.fingerprint !== 0 &&
+      rightFn.fingerprint !== 0 &&
+      leftFn.fingerprint !== rightFn.fingerprint
+    ) {
+      return false;
+    }
+    const leftShape = leftFn.shape;
+    const rightShape = rightFn.shape;
+    if (leftShape > 0 && rightShape > 0 && leftShape !== rightShape) return false;
+    if (leftFn instanceof LazyRangeFunction && leftFn.isDifferentFromBase !== undefined) {
+      const diff = leftFn.isDifferentFromBase(rightFn);
+      if (diff !== undefined) return !diff;
+    }
+    if (rightFn instanceof LazyRangeFunction && rightFn.isDifferentFromBase !== undefined) {
+      const diff = rightFn.isDifferentFromBase(leftFn);
+      if (diff !== undefined) return !diff;
+    }
+    const leftRange = leftFn.range;
+    const rightRange = rightFn.range;
+    const len = leftRange.length;
+    if (len !== rightRange.length) return false;
+    if (!(leftShape > 0 && leftShape === rightShape)) {
+      const isBothTuples = leftFn.functionClass === "tuple" && rightFn.functionClass === "tuple";
+      if (!isBothTuples && leftFn.domain !== rightFn.domain) {
+        const leftDomain = leftFn.domain;
+        const rightDomain = rightFn.domain;
+        for (let i = 0; i < len; i++) {
+          if (!isSameFingerprintValue(leftDomain[i], rightDomain[i])) return false;
+        }
+      }
+    }
+    for (let i = 0; i < len; i++) {
+      if (!isSameFingerprintValue(leftRange[i], rightRange[i])) return false;
+    }
+    return true;
+  }
+  if (left.kind === "Set") {
+    const leftSet = left as SetValue;
+    const rightSet = right as SetValue;
+    if ((leftSet.flags & rightSet.flags & VALUE_NORMALIZED) === 0) {
+      return valuesEqual(leftSet, rightSet);
+    }
+    const leftEls = leftSet.elements;
+    const rightEls = rightSet.elements;
+    if (leftEls.length !== rightEls.length) return false;
+    if (
+      leftSet.hash !== 0 &&
+      rightSet.hash !== 0 &&
+      leftSet.hash !== UNFINGERPRINTABLE_HASH &&
+      rightSet.hash !== UNFINGERPRINTABLE_HASH &&
+      leftSet.hash !== rightSet.hash
+    ) {
+      return false;
+    }
+    if (
+      leftSet.fingerprint !== 0 &&
+      rightSet.fingerprint !== 0 &&
+      leftSet.fingerprint !== rightSet.fingerprint
+    ) {
+      return false;
+    }
+    for (let i = 0; i < leftEls.length; i++) {
+      if (!isSameFingerprintValue(leftEls[i], rightEls[i])) return false;
+    }
+    return true;
+  }
+  return valuesEqual(left, right);
 };
 
 export const valuesEqual = (left: Value, right: Value): boolean => {
@@ -2245,7 +2572,7 @@ export const valuesEqual = (left: Value, right: Value): boolean => {
   if (isOverriddenComparison(left, right) && isSetValue(left) && isSetValue(right)) {
     return compareOverriddenSets(left, right, "check equality of") === 0;
   }
-  if (left.kind === "Function" && isTupleAgainstObservedLambda(left, right)) {
+  if (left.kind === "Function" && isTupleAgainstConvertedLambda(left, right)) {
     return compareFunctionLikeTlc(left, right, true) === 0;
   }
   return compareValues(left, right) === 0;
@@ -3245,7 +3572,7 @@ export const isUnenumeratedSet = (value: Value): value is ConvertibleSetValue =>
 // TLC's SetEnumValue#equals enumerates the right side before it sorts a set literal on the left.
 const isFailingLikeTlc = (left: Value, right: Value) =>
   typeof left === "object" &&
-  ((left.kind === "Function" && isTupleAgainstObservedLambda(left, right)) ||
+  ((left.kind === "Function" && isTupleAgainstConvertedLambda(left, right)) ||
     (isSetValue(left) &&
       !isModelValue(right) &&
       (isComparedByClass(left, right) ||
@@ -3973,9 +4300,16 @@ export class TextUnits extends SortedFunction {
   }
 }
 
+const checkUnitsLength = (units: TextUnits) => {
+  if (units.length > MAXIMUM_ARRAY_LENGTH) {
+    throw new TlaSequenceLimitError(units.length, MAXIMUM_ARRAY_LENGTH);
+  }
+};
+
 const TEXT_UNIT_FIELDS = {
   domain: {
     get(this: TextUnits) {
+      checkUnitsLength(this);
       const domain = getIntervalDomain(this.length);
       Object.defineProperty(this, "domain", { value: domain, writable: true });
       return domain;
@@ -3983,6 +4317,7 @@ const TEXT_UNIT_FIELDS = {
   },
   range: {
     get(this: TextUnits) {
+      checkUnitsLength(this);
       const range = getCodeUnits(this.text);
       Object.defineProperty(this, "range", { value: range, writable: true });
       return range;
@@ -4095,6 +4430,7 @@ export const isEnumerable = (value: Value): boolean => {
     case "SequenceSet":
       return false;
     case "Subset":
+      return isEnumerable(value.base) || hasEmptyFunctionBase(value);
     case "FilteredSet":
       return isEnumerable(value.base);
     case "FunctionSet":
@@ -6551,8 +6887,8 @@ const getAppliedSequenceElements = (value: LazyFunctionValue) => {
   const charged = getChargedSet(value.domain);
   if (charged) stopFirstAttempt();
   const keys = charged
-    ? toChargedSet(charged, false, (set) => createSortedSet(getUnboundedElements(set))).elements
-    : getUnboundedElements(value.domain);
+    ? toChargedSet(charged, false, toFiniteSet).elements
+    : toFiniteSet(value.domain).elements;
   const elements: Value[] = [];
   for (let index = 0; index < keys.length; index++) {
     if (keys[index] !== index + 1) return undefined;
@@ -6578,7 +6914,7 @@ const getSequenceDomainLength = (value: LazyFunctionValue) => {
     if (domain.high < domain.low) return 0;
     return domain.low === 1 ? domain.high : undefined;
   }
-  const keys = getUnboundedElements(domain);
+  const keys = toFiniteSet(domain).elements;
   return isSequenceDomain(keys) ? keys.length : undefined;
 };
 
@@ -8418,6 +8754,14 @@ export const getValueHash = (value: Value): number => {
   return getValueHash(convertAndCacheSet(value));
 };
 
+// TLC's SubsetValue#elementsNormalized enumerates SUBSET f of an empty function without converting f to a set.
+const hasEmptyFunctionBase = (value: SubsetValue) => {
+  const base = value.base;
+  if (typeof base !== "object") return false;
+  if (base.kind === "Function") return base.domain.length === 0;
+  return base.kind === "LazyFunction" && getEmptiness(base.domain) === true;
+};
+
 const finalizeFingerprint = (hash: number) => {
   const first = Math.imul(hash ^ (hash >>> 15), 0x2c1b3c6d);
   const second = Math.imul(first ^ (first >>> 12), 0x297a2d39);
@@ -9276,6 +9620,19 @@ const writeLazyParameters = (writer: ValueWriter, source: LazyFunctionSource) =>
   }
 };
 
+const writeLazyFunction = (writer: ValueWriter, source: LazyFunctionSource | undefined) => {
+  if (!source) return writeText(writer, "<function>");
+  writeText(writer, "[");
+  writeLazyParameters(writer, source);
+  return writeText(writer, ` |-> <expression ${source.body}>]`);
+};
+
+export const formatLazyFunction = (value: LazyFunctionValue) => {
+  const writer: ValueWriter = { parts: [], depth: 0, pending: undefined, isSortingSets: false };
+  writeLazyFunction(writer, value.source);
+  return writer.parts.join("");
+};
+
 const formatLazyParameters = (source: LazyFunctionSource) => {
   const writer: ValueWriter = { parts: [], depth: 0, pending: undefined, isSortingSets: false };
   writeLazyParameters(writer, source);
@@ -9295,11 +9652,7 @@ const writeFunction = (
         ? toPrintedFunction(value)
         : undefined;
   if (functionValue === undefined) {
-    const source = value.kind === "LazyFunction" ? value.source : undefined;
-    if (!source) return writeText(writer, "<function>");
-    writeText(writer, "[");
-    writeLazyParameters(writer, source);
-    return writeText(writer, ` |-> <expression ${source.body}>]`);
+    return writeLazyFunction(writer, value.kind === "LazyFunction" ? value.source : undefined);
   }
   if (functionValue.domain.length === 0 && isVersion174 && getFunctionClass(value) !== "tuple") {
     return writeText(writer, "<< >>");

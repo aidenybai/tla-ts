@@ -32,7 +32,8 @@ const WHOLE_STATE_LENGTH = 24;
 const EDGE = /^(-?\d+) -> (-?\d+) \[label="((?:[^"\\]|\\.)*)"/;
 const NODE = /^(-?\d+) \[label="((?:[^"\\]|\\.)*)"/;
 
-const getText = (label: string) => label.replaceAll("\\n", "\n").replaceAll(/\\(.)/g, "$1");
+const getText = (label: string) =>
+  label.replaceAll(/\\(.)/g, (_match, escaped: string) => (escaped === "n" ? "\n" : escaped));
 
 interface Step {
   id: string;
@@ -90,7 +91,10 @@ export const getSearch = (
     }
     const node = edge ? null : NODE.exec(line);
     if (!node || states.has(node[1])) continue;
-    const variables = getText(node[2]).replaceAll("/\\ ", "").trim().split("\n");
+    const variables = getText(node[2])
+      .replaceAll(/^\/\\ /gm, "")
+      .trim()
+      .split("\n");
     const parentId = steps.get(node[1])?.parentId;
     changes.set(node[1], variables);
     states.set(

@@ -32,7 +32,18 @@ export const CHARACTERS = new Map([
   ),
 ]);
 
-export const isTlaString = (text: string) => !/[^\t\n\f\r\x20-\x7e]/.test(text);
+export const isTlaString = (text: string): boolean => {
+  const length = text.length;
+  for (let index = 0; index < length; index++) {
+    const code = text.charCodeAt(index);
+    if (code < 0x20) {
+      if (code !== 9 && code !== 10 && code !== 12 && code !== 13) return false;
+    } else if (code > 0x7e) {
+      return false;
+    }
+  }
+  return true;
+};
 
 const getUnitRuns = (text: string) => {
   const starts: number[] = [];

@@ -79,7 +79,8 @@ export const layOutProgramCode = (
   return {
     laidOut,
     ...getProgramCode(laidOut.module, laidOut.texts, laidOut.getText, {
-      ...getCodeFacts(parts, laidOut.trees),
+      hasLetInstances: laidOut.hasLetInstances,
+      isStoredLiteralsChecked: getCodeStore().isEveryNumberTlc() ? true : undefined,
       layout: { rows: getCodeStore().getRowsView(), parts, shipped: laidOut.shipped, cacheKey },
       letOwners,
     }),

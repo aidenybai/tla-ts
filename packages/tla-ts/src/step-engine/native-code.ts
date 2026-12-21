@@ -22,6 +22,7 @@ import {
 import { DEFINITION_RESOLUTION, LOCAL_RESOLUTION } from "../resolve";
 import {
   applyFunction,
+  combineFunctions,
   createEnumeratedSet,
   createFunction,
   createModelValue,
@@ -31,9 +32,11 @@ import {
   getFunctionClass,
   getSequenceElements,
   hashUniqueString,
+  isCanonicalPage,
   isElementOf,
   stringToUnits,
   TextUnits,
+  toFunctionRecord,
   updateFunction,
   valuesEqual,
   type FunctionValue,
@@ -82,6 +85,7 @@ import {
   getType,
   NCallee,
   NCtx,
+  NEnvBase,
   NLocalBase,
   NObj,
   NRecord,
@@ -158,7 +162,7 @@ export const toObject = (slot: Slot): NObj => {
   return slot;
 };
 
-const toResult = (slot: Slot): NativeValue | typeof ABRUPT =>
+export const toResult = (slot: Slot): NativeValue | typeof ABRUPT =>
   slot === ABRUPT ? ABRUPT : toNative(slot);
 
 const toCompletion = (slot: Slot): NCompletion => {
@@ -176,10 +180,36 @@ const getResultCompletion = (result: Slot, comp: Slot) =>
     ? toCompletion(comp)
     : new NCompletion("normal", toNative(result), registers.constants.empty);
 
+class SymConst {
+  readonly kind: "globalDef" | "tuple" | "record";
+  readonly key: string;
+  readonly shortName: string | undefined;
+  readonly delta: number;
+  readonly items?: readonly (SymConst | Value)[];
+  readonly fields?: readonly (readonly [string, SymConst | Value])[];
+  constructor(
+    kind: "globalDef" | "tuple" | "record",
+    key: string,
+    delta: number,
+    items?: readonly (SymConst | Value)[],
+    fields?: readonly (readonly [string, SymConst | Value])[],
+  ) {
+    this.kind = kind;
+    this.key = key;
+    this.shortName =
+      kind === "globalDef" && key.endsWith("@ProgramCode") ? key.slice(0, -12) : undefined;
+    this.delta = delta;
+    this.items = items;
+    this.fields = fields;
+  }
+}
+
 interface Code {
   rep: Rep;
   js: string;
   constant?: Value;
+  sym?: SymConst;
+  symValue?: Value;
   isNormal?: boolean;
   isBool?: boolean;
 }
@@ -201,10 +231,15 @@ interface Unit {
   entryFrameSlot: number | undefined;
   references: unknown[];
   refIds: Map<unknown, string> | undefined;
+  refOverrides?: Map<number, MemRefSlot>;
+  symRefIds?: Map<string, number>;
+  hasUnsymbolicBase?: boolean;
   functions: string[];
   isCrossing: boolean;
   isLoop: boolean;
   inlined: number;
+  inlinedDeps?: { readonly key: string; readonly tree: number }[];
+  usedDynamicGlobal?: boolean;
   branchDepth: number;
   scopeUndoNames: string[];
   scopeUndoPrev: (Local | undefined)[];
@@ -764,6 +799,7 @@ const addReference = (unit: Unit, value: unknown): string => {
   }
   const references = unit.references;
   const refIds = unit.refIds;
+  const refOverrides = unit.refOverrides;
   if (refIds !== undefined) {
     const known = refIds.get(value);
     if (known !== undefined) return known;
@@ -774,28 +810,75 @@ const addReference = (unit: Unit, value: unknown): string => {
   }
   const length = references.length;
   for (let index = 0; index < length; index++) {
-    if (references[index] === value) return getRefSlotJs(index);
+    if (references[index] === value && (refOverrides === undefined || !refOverrides.has(index))) {
+      return getRefSlotJs(index);
+    }
   }
   const name = getRefSlotJs(length);
   references.push(value);
   if (length >= 15) {
     const map = new Map<unknown, string>();
-    for (let index = 0; index <= length; index++) map.set(references[index], getRefSlotJs(index));
+    for (let index = 0; index <= length; index++) {
+      if (refOverrides === undefined || !refOverrides.has(index)) {
+        map.set(references[index], getRefSlotJs(index));
+      }
+    }
     unit.refIds = map;
   }
   return name;
+};
+
+const addSymbolicRef = (unit: Unit, value: unknown, expr: SymConst, asNative: boolean): string => {
+  const references = unit.references;
+  const symKey =
+    expr.kind === "globalDef" ? `${asNative ? "N" : "T"}\0${expr.key}\0${expr.delta}` : undefined;
+  if (symKey !== undefined) {
+    const existing = unit.symRefIds?.get(symKey);
+    if (existing !== undefined) return getRefSlotJs(existing);
+  }
+  const index = references.length;
+  references.push(value);
+  let overrides = unit.refOverrides;
+  if (overrides === undefined) {
+    overrides = new Map();
+    unit.refOverrides = overrides;
+  }
+  overrides.set(index, { kind: "symConst", expr, asNative });
+  if (symKey !== undefined) {
+    let symRefIds = unit.symRefIds;
+    if (symRefIds === undefined) {
+      symRefIds = new Map();
+      unit.symRefIds = symRefIds;
+    }
+    symRefIds.set(symKey, index);
+  }
+  return getRefSlotJs(index);
 };
 
 const rollbackRefs = (unit: Unit, savedLen: number) => {
   const references = unit.references;
   if (references.length === savedLen) return;
   const refIds = unit.refIds;
+  const refOverrides = unit.refOverrides;
   if (refIds !== undefined) {
     if (savedLen < 16) {
       unit.refIds = undefined;
     } else {
       for (let index = savedLen; index < references.length; index++) {
-        refIds.delete(references[index]);
+        if (refOverrides === undefined || !refOverrides.has(index)) {
+          refIds.delete(references[index]);
+        }
+      }
+    }
+  }
+  if (refOverrides !== undefined) {
+    for (let index = savedLen; index < references.length; index++) {
+      refOverrides.delete(index);
+    }
+    const symRefIds = unit.symRefIds;
+    if (symRefIds !== undefined) {
+      for (const [k, idx] of symRefIds) {
+        if (idx >= savedLen) symRefIds.delete(k);
       }
     }
   }
@@ -809,7 +892,11 @@ const addFunction = (unit: Unit, getText: (name: string) => string) => {
 };
 
 const codeJs = (unit: Unit, code: Code): string =>
-  code.js.length !== 0 ? code.js : addReference(unit, code.constant);
+  code.js.length !== 0
+    ? code.js
+    : code.sym !== undefined
+      ? addSymbolicRef(unit, code.symValue!, code.sym, false)
+      : addReference(unit, code.constant);
 
 const raw = (_unit: Unit, value: Value): Code => ({
   rep: "raw",
@@ -828,6 +915,9 @@ const toNativeConstant = (value: Value): NativeValue => {
 const convert = (unit: Unit, code: Code, rep: Rep): string => {
   if (rep === code.rep) return codeJs(unit, code);
   if (rep === "n" && code.rep === "raw") {
+    if (code.sym !== undefined) {
+      return addSymbolicRef(unit, toNativeConstant(code.symValue!), code.sym, true);
+    }
     if (code.constant !== undefined) {
       return addReference(unit, toNativeConstant(code.constant));
     }
@@ -838,7 +928,7 @@ const convert = (unit: Unit, code: Code, rep: Rep): string => {
     if (code.constant !== undefined) {
       return addReference(unit, unitsToString(code.constant));
     }
-    if (code.rep === "raw") return `H.unitsToString(H.toValue(${code.js}))`;
+    if (code.rep === "raw") return `H.unitsToString(H.toValue(${codeJs(unit, code)}))`;
   }
   if (rep === "names") {
     return code.constant === undefined
@@ -1009,12 +1099,28 @@ const setFrame = (frame: NativeValue[]) => {
   return STATE;
 };
 
-const callPure = (program: Program, key: string, reps: Rep[], values: Slot[]) =>
-  callTla(
+const programModuleNodeFast = new WeakMap<Program, (fileId: Value) => Value | undefined>();
+
+export const registerProgramModuleNodeFast = (
+  program: Program,
+  lookup: (fileId: Value) => Value | undefined,
+): void => {
+  programModuleNodeFast.set(program, lookup);
+};
+
+const callPure = (program: Program, key: string, reps: Rep[], values: Slot[]) => {
+  if (key === "ProgramModuleNode@ProgramCode" && values.length === 1) {
+    const fileId = reps[0] === "n" ? toTla(toNative(values[0])) : toValue(values[0]);
+    const fast = programModuleNodeFast.get(program)?.(fileId);
+    if (fast !== undefined) return fast;
+    return callTla(program, key, [fileId]);
+  }
+  return callTla(
     program,
     key,
     values.map((value, index) => (reps[index] === "n" ? toTla(toNative(value)) : toValue(value))),
   );
+};
 
 const isTlaFunction = (value: NativeValue): value is FunctionValue =>
   typeof value === "object" && value !== null && "kind" in value && value.kind === "Function";
@@ -1089,6 +1195,60 @@ const fastTlaAdd = (program: Program, left: Slot, right: Slot): Value => {
     if ((sum | 0) === sum) return sum;
   }
   return callTla(program, "+", [toValue(left), toValue(right)]);
+};
+
+const fastTlaLe = (program: Program, left: Slot, right: Slot): Value =>
+  typeof left === "number" && typeof right === "number"
+    ? left <= right
+    : callTla(program, "<=", [toValue(left), toValue(right)]);
+
+const fastTlaLt = (program: Program, left: Slot, right: Slot): Value =>
+  typeof left === "number" && typeof right === "number"
+    ? left < right
+    : callTla(program, "<", [toValue(left), toValue(right)]);
+
+const fastTlaGt = (program: Program, left: Slot, right: Slot): Value =>
+  typeof left === "number" && typeof right === "number"
+    ? left > right
+    : callTla(program, ">", [toValue(left), toValue(right)]);
+
+const fastTlaGe = (program: Program, left: Slot, right: Slot): Value =>
+  typeof left === "number" && typeof right === "number"
+    ? left >= right
+    : callTla(program, ">=", [toValue(left), toValue(right)]);
+
+const fastTlaMerge = (program: Program, left: Slot, right: Slot): Value => {
+  const leftVal = toValue(left);
+  const rightVal = toValue(right);
+  if (
+    typeof leftVal === "object" &&
+    (leftVal.kind === "Function" || leftVal.kind === "LazyFunction") &&
+    typeof rightVal === "object" &&
+    (rightVal.kind === "Function" || rightVal.kind === "LazyFunction")
+  ) {
+    return combineFunctions(toFunctionRecord(leftVal), toFunctionRecord(rightVal));
+  }
+  return callTla(program, "@@", [leftVal, rightVal]);
+};
+
+const fastTlaSubSeq = (program: Program, seq: Slot, start: Slot, end: Slot): Value => {
+  const seqVal = toValue(seq);
+  if (
+    typeof start === "number" &&
+    typeof end === "number" &&
+    (start | 0) === start &&
+    (end | 0) === end &&
+    !isCanonicalPage(seqVal)
+  ) {
+    const elements = getTupleElements(seqVal);
+    if (elements !== undefined) {
+      if (start > end) return registers.constants.emptyTuple;
+      if (start >= 1 && end <= elements.length) {
+        return createTuple(elements.slice(start - 1, end));
+      }
+    }
+  }
+  return callTla(program, "SubSeq", [seqVal, toValue(start), toValue(end)]);
 };
 
 const SEQUENCE_OPERATORS = new Map([
@@ -1699,7 +1859,14 @@ const compileExpression = (unit: Unit, scope: Map<string, Local>, expression: Ex
       if (isLocal(expression)) return compileLocal(unit, scope, expression.name);
       if (expression.name === "TRUE") return raw(unit, true);
       if (expression.name === "FALSE") return raw(unit, false);
-      return raw(unit, getGlobalValue(unit.natives.program, expression));
+      {
+        const gName = expression.name;
+        const gEnv = unit.natives.program.context.environment;
+        if (gName === "CodeArgs" || (!gEnv.constants.has(gName) && !gName.endsWith("@ESRuntime"))) {
+          unit.usedDynamicGlobal = true;
+        }
+        return raw(unit, getGlobalValue(unit.natives.program, expression));
+      }
     case "Let":
       return compileLet(unit, scope, expression);
     case "If":
@@ -1824,6 +1991,7 @@ const compileExpression = (unit: Unit, scope: Map<string, Local>, expression: Ex
       for (let index = 0; index < count; index++) {
         const compiled = compileExpression(unit, scope, expression.elements[index]);
         if (compiled.constant === undefined) {
+          if (compiled.sym !== undefined) unit.hasUnsymbolicBase = true;
           allConstant = false;
           break;
         }
@@ -1849,23 +2017,31 @@ const compileExpression = (unit: Unit, scope: Map<string, Local>, expression: Ex
   }
 };
 
-const getLocalNames = (expression: Expression, scope: Map<string, Local>) => {
-  const names = new Set<string>();
+const getLocalCaptures = (expression: Expression, scope: Map<string, Local>) => {
+  const captures = new Map<string, Map<string, Expression> | undefined>();
   const stack: Expression[] = [expression];
   while (stack.length > 0) {
     const current = stack.pop();
     if (current === undefined) continue;
+    if (current.kind === "FieldAccess" && isLocal(current.record)) {
+      const name = getLocalName(current.record);
+      if (scope.get(name)?.rep === "record") {
+        if (!captures.has(name)) captures.set(name, new Map());
+        captures.get(name)?.set(current.field, current);
+        continue;
+      }
+    }
     if (
       current.kind === "Identifier" &&
       current.resolution !== undefined &&
       scope.has(current.name)
     ) {
-      names.add(current.name);
+      captures.set(current.name, undefined);
     }
     const children = getChildren(current);
     for (let index = 0; index < children.length; index++) stack.push(children[index]);
   }
-  return [...names];
+  return captures;
 };
 
 const evaluatePure = (
@@ -1883,10 +2059,26 @@ const evaluatePure = (
   });
 
 const compilePure = (unit: Unit, scope: Map<string, Local>, expression: Expression): Code => {
-  const names = getLocalNames(expression, scope);
-  const values = names.map(
-    (name) => `H.toValue(${convert(unit, compileLocal(unit, scope, name), "raw")})`,
-  );
+  const captures = getLocalCaptures(expression, scope);
+  const names = [...captures.keys()];
+  const values = names.map((name) => {
+    const fields = captures.get(name);
+    if (fields === undefined) {
+      return `H.toValue(${convert(unit, compileLocal(unit, scope, name), "raw")})`;
+    }
+    if (fields.has("s") && scope.get(name)?.version !== unit.version) {
+      throw new TlaStepEngineFallback("a stale state");
+    }
+    const entries: string[] = [];
+    for (const [field, access] of fields) {
+      const value =
+        field === "s"
+          ? "H.registers.nativeHeap.materialize()"
+          : convert(unit, compileExpression(unit, scope, access), "raw");
+      entries.push(`[${JSON.stringify(field)}, ${value}]`);
+    }
+    return `H.createRecord([${entries.join(", ")}])`;
+  });
   return {
     rep: "raw",
     js: `H.evaluatePure(${addReference(unit, unit.natives.program)}, ${addReference(unit, expression)}, ${addReference(unit, names)}, [${values.join(", ")}])`,
@@ -2624,6 +2816,7 @@ const ES_OP_REGEXP_CREATE = 28;
 const ES_OP_ARG = 29;
 const ES_OP_INTRINSIC = 30;
 const ES_OP_CREATE_PER_ITERATION = 31;
+const ES_OP_CALLEE_THEN = 32;
 
 const ES_RUNTIME_OP_IDS = new Map<string, number>([
   ["Ok@ESRuntime", ES_OP_OK],
@@ -2657,6 +2850,7 @@ const ES_RUNTIME_OP_IDS = new Map<string, number>([
   ["Arg@ESRuntime", ES_OP_ARG],
   ["Intrinsic@ESRuntime", ES_OP_INTRINSIC],
   ["CreatePerIterationEnvironment@ESRuntime", ES_OP_CREATE_PER_ITERATION],
+  ["CalleeThen@ESRuntime", ES_OP_CALLEE_THEN],
 ]);
 
 const getPortsByKey = (natives: NativePorts): Map<string, Port> => {
@@ -3251,6 +3445,56 @@ const compileApply = (
       js: `H.add(${addReference(unit, unit.natives.program)},${convert(unit, left, "raw")},${convert(unit, right, "raw")})`,
     };
   }
+  if (
+    (key === "<=" || key === "<" || key === ">" || key === ">=") &&
+    args.length === 2 &&
+    getTlaDefinition(unit.natives.program, key) === undefined
+  ) {
+    const left = compileExpression(unit, scope, args[0]);
+    const right = compileExpression(unit, scope, args[1]);
+    if (typeof left.constant === "number" && typeof right.constant === "number") {
+      const val =
+        key === "<="
+          ? left.constant <= right.constant
+          : key === "<"
+            ? left.constant < right.constant
+            : key === ">"
+              ? left.constant > right.constant
+              : left.constant >= right.constant;
+      return { rep: "raw", js: val ? "true" : "false", constant: val, isBool: true };
+    }
+    const helper = key === "<=" ? "tLe" : key === "<" ? "tLt" : key === ">" ? "tGt" : "tGe";
+    return {
+      rep: "raw",
+      js: `H.${helper}(${addReference(unit, unit.natives.program)},${convert(unit, left, "raw")},${convert(unit, right, "raw")})`,
+      isBool: true,
+    };
+  }
+  if (
+    key === "@@" &&
+    args.length === 2 &&
+    getTlaDefinition(unit.natives.program, key) === undefined
+  ) {
+    const left = compileExpression(unit, scope, args[0]);
+    const right = compileExpression(unit, scope, args[1]);
+    return {
+      rep: "raw",
+      js: `H.merge(${addReference(unit, unit.natives.program)},${convert(unit, left, "raw")},${convert(unit, right, "raw")})`,
+    };
+  }
+  if (
+    key === "SubSeq" &&
+    args.length === 3 &&
+    getTlaDefinition(unit.natives.program, key) === undefined
+  ) {
+    const seq = compileExpression(unit, scope, args[0]);
+    const start = compileExpression(unit, scope, args[1]);
+    const end = compileExpression(unit, scope, args[2]);
+    return {
+      rep: "raw",
+      js: `H.subSeq(${addReference(unit, unit.natives.program)},${convert(unit, seq, "raw")},${convert(unit, start, "raw")},${convert(unit, end, "raw")})`,
+    };
+  }
   const sequenceOperator = SEQUENCE_OPERATORS.get(key);
   if (sequenceOperator !== undefined && getTlaDefinition(unit.natives.program, key) === undefined) {
     let argsJs = "";
@@ -3365,6 +3609,8 @@ const MODEL_PORTS = new Set([
 ]);
 
 interface LazyFragmentSlot {
+  run: DirectRun;
+  refs: unknown[];
   fragment: Fragment | null | undefined;
   natives: NativePorts;
   key: string;
@@ -3433,6 +3679,136 @@ const getLazyReps = (count: number): Rep[] =>
   count < LAZY_REPS_CACHE.length
     ? LAZY_REPS_CACHE[count]
     : Array.from({ length: count }, (_item, index): Rep => (index === 0 ? "state" : "n"));
+
+function fallbackLazy2(
+  this: LazyFragmentSlot,
+  _h: unknown,
+  _r: unknown[],
+  _s: Slot,
+  a1: Slot,
+): Slot {
+  return crossResult(this.natives.program, this.key, this.reps, [STATE, a1]);
+}
+function fallbackLazy3(
+  this: LazyFragmentSlot,
+  _h: unknown,
+  _r: unknown[],
+  _s: Slot,
+  a1: Slot,
+  a2: Slot,
+): Slot {
+  return crossResult(this.natives.program, this.key, this.reps, [STATE, a1, a2]);
+}
+function fallbackLazy4(
+  this: LazyFragmentSlot,
+  _h: unknown,
+  _r: unknown[],
+  _s: Slot,
+  a1: Slot,
+  a2: Slot,
+  a3: Slot,
+): Slot {
+  return crossResult(this.natives.program, this.key, this.reps, [STATE, a1, a2, a3]);
+}
+function fallbackLazy5(
+  this: LazyFragmentSlot,
+  _h: unknown,
+  _r: unknown[],
+  _s: Slot,
+  a1: Slot,
+  a2: Slot,
+  a3: Slot,
+  a4: Slot,
+): Slot {
+  return crossResult(this.natives.program, this.key, this.reps, [STATE, a1, a2, a3, a4]);
+}
+
+function bootstrapLazy2(
+  this: LazyFragmentSlot,
+  h: unknown,
+  _r: unknown[],
+  _s: Slot,
+  a1: Slot,
+): Slot {
+  const frag = this.fragment !== undefined ? this.fragment : resolveLazyFragment(this);
+  if (frag !== null) {
+    this.run = frag.run;
+    this.refs = frag.refs;
+    return frag.run(h, frag.refs, STATE, a1);
+  }
+  this.run = fallbackLazy2 as unknown as DirectRun;
+  return crossResult(this.natives.program, this.key, this.reps, [STATE, a1]);
+}
+function bootstrapLazy3(
+  this: LazyFragmentSlot,
+  h: unknown,
+  _r: unknown[],
+  _s: Slot,
+  a1: Slot,
+  a2: Slot,
+): Slot {
+  const frag = this.fragment !== undefined ? this.fragment : resolveLazyFragment(this);
+  if (frag !== null) {
+    this.run = frag.run;
+    this.refs = frag.refs;
+    return frag.run(h, frag.refs, STATE, a1, a2);
+  }
+  this.run = fallbackLazy3 as unknown as DirectRun;
+  return crossResult(this.natives.program, this.key, this.reps, [STATE, a1, a2]);
+}
+function bootstrapLazy4(
+  this: LazyFragmentSlot,
+  h: unknown,
+  _r: unknown[],
+  _s: Slot,
+  a1: Slot,
+  a2: Slot,
+  a3: Slot,
+): Slot {
+  const frag = this.fragment !== undefined ? this.fragment : resolveLazyFragment(this);
+  if (frag !== null) {
+    this.run = frag.run;
+    this.refs = frag.refs;
+    return frag.run(h, frag.refs, STATE, a1, a2, a3);
+  }
+  this.run = fallbackLazy4 as unknown as DirectRun;
+  return crossResult(this.natives.program, this.key, this.reps, [STATE, a1, a2, a3]);
+}
+function bootstrapLazy5(
+  this: LazyFragmentSlot,
+  h: unknown,
+  _r: unknown[],
+  _s: Slot,
+  a1: Slot,
+  a2: Slot,
+  a3: Slot,
+  a4: Slot,
+): Slot {
+  const frag = this.fragment !== undefined ? this.fragment : resolveLazyFragment(this);
+  if (frag !== null) {
+    this.run = frag.run;
+    this.refs = frag.refs;
+    return frag.run(h, frag.refs, STATE, a1, a2, a3, a4);
+  }
+  this.run = fallbackLazy5 as unknown as DirectRun;
+  return crossResult(this.natives.program, this.key, this.reps, [STATE, a1, a2, a3, a4]);
+}
+
+const createLazyFragmentSlot = (
+  natives: NativePorts,
+  key: string,
+  reps: Rep[],
+): LazyFragmentSlot => {
+  const len = reps.length;
+  const run = (len === 2
+    ? bootstrapLazy2
+    : len === 3
+      ? bootstrapLazy3
+      : len === 4
+        ? bootstrapLazy4
+        : bootstrapLazy5) as unknown as DirectRun;
+  return { run, refs: [], fragment: undefined, natives, key, reps };
+};
 
 const callLazy2 = (slot: LazyFragmentSlot, arg1: Slot): Slot => {
   const frag = slot.fragment !== undefined ? slot.fragment : resolveLazyFragment(slot);
@@ -3925,6 +4301,59 @@ const fastGetValueThen = (value: Slot, port: (state: typeof STATE, ref: NRef) =>
   return value instanceof NRef ? port(STATE, value) : value;
 };
 
+const fastMemberCallee = (
+  base: Slot,
+  name: string,
+  strict: boolean,
+  propValPort: (state: typeof STATE, value: NativeValue, key: NativeValue, pos: Value) => Slot,
+  calleePort: (result: Slot) => Slot,
+): Slot => {
+  if (base === ABRUPT) return ABRUPT;
+  if (base instanceof NObj) {
+    const callee = propValPort(STATE, base, name, registers.constants.empty);
+    return callee === ABRUPT ? ABRUPT : new NCallee(callee as NativeValue, base);
+  }
+  return calleePort(new NRef(base as NativeValue, name, strict, EMPTY));
+};
+
+const fastMemberGetValue = (
+  base: Slot,
+  name: string,
+  strict: boolean,
+  propValPort: (state: typeof STATE, value: NativeValue, key: NativeValue, pos: Value) => Slot,
+  getValPort: (state: typeof STATE, ref: NRef) => Slot,
+): Slot => {
+  if (base === ABRUPT) return ABRUPT;
+  if (base instanceof NObj) {
+    return propValPort(STATE, base, name, registers.constants.empty);
+  }
+  return getValPort(STATE, new NRef(base as NativeValue, name, strict, EMPTY));
+};
+
+const fastMemberKeyGetValue = (
+  base: NativeValue,
+  key: Slot,
+  strict: boolean,
+  propValPort: (state: typeof STATE, value: NativeValue, key: NativeValue, pos: Value) => Slot,
+  getValPort: (state: typeof STATE, ref: NRef) => Slot,
+): Slot => {
+  if (key === ABRUPT) return ABRUPT;
+  if (base instanceof NObj) {
+    if (typeof key === "string" || key instanceof NSym) {
+      return propValPort(STATE, base, key, registers.constants.empty);
+    }
+    if (
+      typeof key === "number" &&
+      Number.isInteger(key) &&
+      key >= -2147483648 &&
+      key <= 2147483647
+    ) {
+      return propValPort(STATE, base, String(key === 0 ? 0 : key), registers.constants.empty);
+    }
+  }
+  return getValPort(STATE, new NRef(base, key as NativeValue, strict, EMPTY));
+};
+
 const fastForIncrementThen = (context: NativeValue, value: NativeValue, result: Slot): Slot => {
   if (result === ABRUPT) return ABRUPT;
   const heap = registers.nativeHeap;
@@ -3948,24 +4377,27 @@ const compileLazyFragmentCall = (
   );
   nextVersion(unit);
   unit.isCrossing = true;
-  const slot: LazyFragmentSlot = { fragment: undefined, natives: unit.natives, key, reps };
+  const slot = createLazyFragmentSlot(unit.natives, key, reps);
   const slotRef = addReference(unit, slot);
   if (values.length === 2) {
     return {
       rep: "result",
-      js: withState(values[0], `H.l2(${slotRef},${values[1]})`),
+      js: withState(values[0], `${slotRef}.run(H,${slotRef}.refs,H.S,${values[1]})`),
     };
   }
   if (values.length === 3) {
     return {
       rep: "result",
-      js: withState(values[0], `H.l3(${slotRef},${values[1]},${values[2]})`),
+      js: withState(values[0], `${slotRef}.run(H,${slotRef}.refs,H.S,${values[1]},${values[2]})`),
     };
   }
   if (values.length === 4) {
     return {
       rep: "result",
-      js: withState(values[0], `H.l4(${slotRef},${values[1]},${values[2]},${values[3]})`),
+      js: withState(
+        values[0],
+        `${slotRef}.run(H,${slotRef}.refs,H.S,${values[1]},${values[2]},${values[3]})`,
+      ),
     };
   }
   if (values.length === 5) {
@@ -3973,7 +4405,7 @@ const compileLazyFragmentCall = (
       rep: "result",
       js: withState(
         values[0],
-        `H.l5(${slotRef},${values[1]},${values[2]},${values[3]},${values[4]})`,
+        `${slotRef}.run(H,${slotRef}.refs,H.S,${values[1]},${values[2]},${values[3]},${values[4]})`,
       ),
     };
   }
@@ -4126,7 +4558,7 @@ const fastExceptCtx = (
 
 const getHeapCompletion = () => registers.nativeHeap.completion;
 
-const HELPERS = {
+export const HELPERS = {
   ABRUPT,
   STATE,
   EMPTY,
@@ -4180,6 +4612,9 @@ const HELPERS = {
   cpi: fastCreatePerIteration,
   rt: fastResultThen,
   gv: fastGetValueThen,
+  mc: fastMemberCallee,
+  mg: fastMemberGetValue,
+  mk: fastMemberKeyGetValue,
   l2: callLazy2,
   l3: callLazy3,
   l4: callLazy4,
@@ -4198,6 +4633,12 @@ const HELPERS = {
   rc: getResultCompletion,
   uc: fastUpdateEmptyCompletion,
   add: fastTlaAdd,
+  tLe: fastTlaLe,
+  tLt: fastTlaLt,
+  tGt: fastTlaGt,
+  tGe: fastTlaGe,
+  merge: fastTlaMerge,
+  subSeq: fastTlaSubSeq,
   registers,
   NCompletion,
   NCtx,
@@ -4381,6 +4822,12 @@ const SC_OP_NOT = 41;
 const SC_OP_IN = 42;
 const SC_OP_ASSERT = 43;
 const SC_OP_ADD = 44;
+const SC_OP_LE = 45;
+const SC_OP_LT = 46;
+const SC_OP_GT = 47;
+const SC_OP_GE = 48;
+const SC_OP_MERGE = 49;
+const SC_OP_SUBSEQ = 50;
 const SC_OP_PORT = 100;
 const SC_OP_PROG = 101;
 const SC_OP_SEQ = 102;
@@ -4401,6 +4848,12 @@ const SC_EXTRA_OPS = new Map<string, number>([
   ["\\in", SC_OP_IN],
   ["Assert", SC_OP_ASSERT],
   ["+", SC_OP_ADD],
+  ["<=", SC_OP_LE],
+  ["<", SC_OP_LT],
+  [">", SC_OP_GT],
+  [">=", SC_OP_GE],
+  ["@@", SC_OP_MERGE],
+  ["SubSeq", SC_OP_SUBSEQ],
 ]);
 
 interface StoredCompilerState {
@@ -4411,13 +4864,22 @@ interface StoredCompilerState {
   readonly resolvedKeys: (string | undefined)[];
   readonly portsByKey: Map<string, Port>;
   readonly defIndexByTextId: Int32Array;
+  readonly defIndexByName: Map<string, number> | undefined;
+  readonly hasProgramCodeReplacements: boolean;
   readonly opKind: Uint8Array;
   readonly portsById: Map<number, Port>;
   readonly defsById: Map<number, Definition & { kind: "Operator" }>;
   readonly seqById: Map<number, string>;
   readonly fieldsById: Map<number, Field>;
   readonly globalsById: Map<number, Value>;
+  readonly globalsByShortName: Map<string, Value>;
   readonly unitsById: Map<number, Value>;
+  readonly contentKeys: Map<number, string | null>;
+  readonly pureConstHashes: Map<number, readonly [number, number, number, boolean] | null>;
+  readonly textHash1: Int32Array;
+  readonly textHash2: Int32Array;
+  readonly textFlags: Uint8Array;
+  readonly baseFlags: Uint8Array;
   readonly localEpoch: Int32Array;
   readonly localSlot: Int32Array;
   readonly localRep: Uint8Array;
@@ -4437,6 +4899,8 @@ interface StoredCompilerState {
   readonly portEqualityRightThen: Port | undefined;
   readonly portGetValue: Port | undefined;
   readonly portCreatePerIteration: Port | undefined;
+  readonly portPropertyValue: Port | undefined;
+  readonly portCalleeThen: Port | undefined;
   undoIds: Int32Array;
   undoPrevEpoch: Int32Array;
   undoPrevSlot: Int32Array;
@@ -4449,6 +4913,51 @@ interface StoredCompilerState {
   currentEpoch: number;
   nextEpoch: number;
 }
+
+const cachedDefIndexByStored = new WeakMap<
+  LazyStoredCode,
+  { readonly byTextId: Int32Array; readonly byName: Map<string, number> | undefined }
+>();
+const cachedTextHashesByCode = new WeakMap<
+  StoredCodeView,
+  { readonly h1: Int32Array; readonly h2: Int32Array; readonly flags: Uint8Array }
+>();
+
+let sharedScLocalEpoch = new Int32Array(0);
+let sharedScLocalSlot = new Int32Array(0);
+let sharedScLocalRep = new Uint8Array(0);
+let sharedScLocalVersion = new Int32Array(0);
+let sharedScLocalFlags = new Uint8Array(0);
+let sharedScLocalRefNode = new Int32Array(0);
+let sharedScLocalConst: unknown[] = [];
+let sharedScNextEpoch = 0;
+
+const ensureSharedScLocals = (textCount: number): void => {
+  if (sharedScLocalEpoch.length >= textCount) return;
+  let nextCap = Math.max(4096, sharedScLocalEpoch.length * 2);
+  while (nextCap < textCount) nextCap *= 2;
+  sharedScLocalEpoch = new Int32Array(nextCap);
+  sharedScLocalSlot = new Int32Array(nextCap);
+  sharedScLocalRep = new Uint8Array(nextCap);
+  sharedScLocalVersion = new Int32Array(nextCap);
+  sharedScLocalFlags = new Uint8Array(nextCap);
+  sharedScLocalRefNode = new Int32Array(nextCap);
+  sharedScLocalRefNode.fill(-1);
+  // eslint-disable-next-line unicorn/no-new-array
+  sharedScLocalConst = new Array<unknown>(nextCap);
+  sharedScNextEpoch = 0;
+};
+
+const isStoredTreeRecursive = (sc: StoredCompilerState, tree: number): boolean => {
+  const recNames = sc.stored.recursiveNames;
+  if (recNames !== undefined) {
+    return (
+      recNames.size > 0 &&
+      recNames.has(sc.code.texts[sc.code.names[sc.stored.definitionNodes[tree]]])
+    );
+  }
+  return sc.stored.definitions[tree].isRecursive === true;
+};
 
 const getStoredCompiler = (
   natives: NativePorts,
@@ -4466,32 +4975,83 @@ const getStoredCompiler = (
   }
   const initialUndo = 256;
   const portsByKey = getPortsByKey(natives);
-  const defIndexByTextId = new Int32Array(textCount);
-  defIndexByTextId.fill(-1);
+  let cachedDef = cachedDefIndexByStored.get(stored);
+  if (cachedDef === undefined) {
+    const byTextId = new Int32Array(textCount);
+    byTextId.fill(-1);
+    const defNodes = stored.definitionNodes;
+    const codeNames = stored.code.names;
+    const needNameMap =
+      stored.treeNameIndex === undefined &&
+      !(stored.code.textIds !== undefined && stored.code.textIds.size === textCount);
+    const byName = needNameMap ? new Map<string, number>() : undefined;
+    const codeTexts = stored.code.texts;
+    for (let i = 0; i < defNodes.length; i++) {
+      const textId = codeNames[defNodes[i]];
+      if (byTextId[textId] === -1) {
+        byTextId[textId] = i;
+        if (byName !== undefined) byName.set(codeTexts[textId], i);
+      }
+    }
+    cachedDef = { byTextId, byName };
+    cachedDefIndexByStored.set(stored, cachedDef);
+  }
+  const baseDefIndex = cachedDef.byTextId;
+  const defIndexByName = cachedDef.byName;
   const environment = natives.program.context.environment;
-  const excludedOwn = new Set<string>();
+  const excludedOwn: string[] = [];
   const addProgramSuffix = (key: string) => {
-    if (key.endsWith("@ProgramCode")) excludedOwn.add(key.slice(0, -12));
+    if (key.endsWith("@ProgramCode")) excludedOwn.push(key.slice(0, -12));
   };
   for (const key of portsByKey.keys()) addProgramSuffix(key);
   for (const key of environment.replacedDefinitions.keys()) addProgramSuffix(key);
   for (const key of environment.constants.keys()) addProgramSuffix(key);
-  const defNodes = stored.definitionNodes;
-  const codeNames = stored.code.names;
-  if (excludedOwn.size === 0) {
-    for (let i = 0; i < defNodes.length; i++) {
-      const textId = codeNames[defNodes[i]];
-      if (defIndexByTextId[textId] === -1) defIndexByTextId[textId] = i;
-    }
-  } else {
-    const codeTexts = stored.code.texts;
-    for (let i = 0; i < defNodes.length; i++) {
-      const textId = codeNames[defNodes[i]];
-      if (defIndexByTextId[textId] === -1 && !excludedOwn.has(codeTexts[textId])) {
-        defIndexByTextId[textId] = i;
+  let defIndexByTextId = baseDefIndex;
+  if (excludedOwn.length > 0) {
+    const textIds = stored.code.textIds;
+    const hasCompleteTextIds = textIds !== undefined && textIds.size === textCount;
+    if (stored.treeNameIndex !== undefined || hasCompleteTextIds) {
+      let cloned: Int32Array | undefined;
+      for (let i = 0; i < excludedOwn.length; i++) {
+        const name = excludedOwn[i];
+        let tid = textIds?.get(name);
+        if (tid === undefined && stored.treeNameIndex !== undefined) {
+          const tree = findStoredTreeByName(stored, name);
+          if (tree >= 0) tid = stored.code.names[stored.definitionNodes[tree]];
+        }
+        if (tid !== undefined && tid < baseDefIndex.length && baseDefIndex[tid] !== -1) {
+          cloned ??= baseDefIndex.slice();
+          cloned[tid] = -1;
+        }
       }
+      if (cloned !== undefined) defIndexByTextId = cloned;
+    } else {
+      const excludedSet = new Set(excludedOwn);
+      const cloned = baseDefIndex.slice();
+      const codeTexts = stored.code.texts;
+      for (let i = 0; i < cloned.length; i++) {
+        if (cloned[i] !== -1 && excludedSet.has(codeTexts[i])) cloned[i] = -1;
+      }
+      defIndexByTextId = cloned;
     }
   }
+  let textHashEntry = cachedTextHashesByCode.get(stored.code);
+  if (textHashEntry === undefined) {
+    textHashEntry = {
+      h1: new Int32Array(textCount),
+      h2: new Int32Array(textCount),
+      flags: new Uint8Array(textCount),
+    };
+    cachedTextHashesByCode.set(stored.code, textHashEntry);
+  }
+  let hasProgramCodeReplacements = false;
+  for (const rKey of natives.program.context.environment.replacedDefinitions.keys()) {
+    if (rKey.endsWith("@ProgramCode")) {
+      hasProgramCodeReplacements = true;
+      break;
+    }
+  }
+  ensureSharedScLocals(textCount);
   const state: StoredCompilerState = {
     natives,
     stored,
@@ -4500,21 +5060,29 @@ const getStoredCompiler = (
     resolvedKeys,
     portsByKey,
     defIndexByTextId,
+    defIndexByName,
+    hasProgramCodeReplacements,
     opKind: new Uint8Array(textCount),
     portsById: new Map(),
     defsById: new Map(),
     seqById: new Map(),
     fieldsById: new Map(),
     globalsById: new Map(),
+    globalsByShortName: new Map(),
     unitsById: new Map(),
-    localEpoch: new Int32Array(textCount),
-    localSlot: new Int32Array(textCount),
-    localRep: new Uint8Array(textCount),
-    localVersion: new Int32Array(textCount),
-    localFlags: new Uint8Array(textCount),
-    localRefNode: new Int32Array(textCount).fill(-1),
-    // eslint-disable-next-line unicorn/no-new-array
-    localConst: new Array<unknown>(textCount),
+    contentKeys: new Map(),
+    pureConstHashes: new Map(),
+    textHash1: textHashEntry.h1,
+    textHash2: textHashEntry.h2,
+    textFlags: textHashEntry.flags,
+    baseFlags: new Uint8Array(textCount),
+    localEpoch: sharedScLocalEpoch,
+    localSlot: sharedScLocalSlot,
+    localRep: sharedScLocalRep,
+    localVersion: sharedScLocalVersion,
+    localFlags: sharedScLocalFlags,
+    localRefNode: sharedScLocalRefNode,
+    localConst: sharedScLocalConst,
     portPutValue: natives.ports.get("PutValue"),
     portPutValueThen: natives.ports.get("PutValueThen"),
     portUpdateValueThen: natives.ports.get("UpdateValueThen"),
@@ -4527,6 +5095,8 @@ const getStoredCompiler = (
     portEqualityRightThen: natives.ports.get("EqualityRightThen"),
     portGetValue: natives.ports.get("GetValue"),
     portCreatePerIteration: natives.ports.get("CreatePerIterationEnvironment"),
+    portPropertyValue: natives.ports.get("PropertyValue"),
+    portCalleeThen: natives.ports.get("CalleeThen"),
     undoIds: new Int32Array(initialUndo),
     undoPrevEpoch: new Int32Array(initialUndo),
     undoPrevSlot: new Int32Array(initialUndo),
@@ -4538,7 +5108,7 @@ const getStoredCompiler = (
     undoPrevConst: new Array<unknown>(initialUndo),
     undoDepth: 0,
     currentEpoch: 0,
-    nextEpoch: 0,
+    nextEpoch: sharedScNextEpoch,
   };
   natives.storedCompiler = state;
   return state;
@@ -4566,7 +5136,6 @@ const resolveStoredOp = (sc: StoredCompilerState, textId: number): number => {
   if (existing !== 0) return existing;
   const defIdx = sc.defIndexByTextId[textId];
   if (defIdx >= 0) {
-    sc.defsById.set(textId, sc.stored.definitions[defIdx]);
     sc.opKind[textId] = SC_OP_PROG;
     return SC_OP_PROG;
   }
@@ -4643,11 +5212,166 @@ const getStoredUnits = (sc: StoredCompilerState, textId: number): Value => {
   return units;
 };
 
+const evalStoredPureConst = (
+  sc: StoredCompilerState,
+  node: number,
+  depth: number,
+): Value | undefined => {
+  if (depth > 16) return undefined;
+  const code = sc.code;
+  const kind = code.kinds[node];
+  switch (kind) {
+    case CODE_KINDS.Number: {
+      const n = Number(code.texts[code.names[node]]);
+      return (n | 0) === n ? n : undefined;
+    }
+    case CODE_KINDS.String:
+      return code.texts[code.names[node]];
+    case CODE_KINDS.Units:
+      return getStoredUnits(sc, code.names[node]);
+    case CODE_KINDS.Identifier: {
+      const id = code.names[node];
+      const name = code.texts[id];
+      if (name === "TRUE") return true;
+      if (name === "FALSE") return false;
+      const existing = sc.globalsById.get(id);
+      if (existing !== undefined || sc.globalsById.has(id)) return existing;
+      const subIdx = id < sc.defIndexByTextId.length ? sc.defIndexByTextId[id] : -1;
+      if (subIdx >= 0) {
+        if (code.counts[sc.stored.definitionNodes[subIdx]] !== 1) return undefined;
+        const val = evalStoredPureConst(sc, sc.stored.bodyNodes[subIdx], depth + 1);
+        if (val !== undefined) {
+          sc.globalsById.set(id, val);
+          return val;
+        }
+        return undefined;
+      }
+      if (sc.accepted.imported.get(name)?.key === `${name}@ESRuntime`) {
+        const subs = sc.natives.program.context.environment.substitutions;
+        if (subs.size === 0 || !subs.has(`${name}@ESRuntime`)) {
+          const constants = registers.constants;
+          let fastC: Value | undefined;
+          if (name === "Empty") fastC = constants.empty;
+          else if (name === "Absent") fastC = constants.absent;
+          else if (name === "Undefined") fastC = constants.undefinedValue;
+          else if (name === "Null") fastC = constants.nullValue;
+          else if (name === "True") fastC = constants.trueValue;
+          else if (name === "False") fastC = constants.falseValue;
+          if (fastC !== undefined) {
+            sc.globalsById.set(id, fastC);
+            return fastC;
+          }
+        }
+      }
+      return getStoredGlobal(sc, id);
+    }
+    case CODE_KINDS.Tuple: {
+      const count = code.counts[node];
+      if (count === 0) return registers.constants.emptyTuple;
+      const first = code.firsts[node];
+      const operands = code.operands;
+      // eslint-disable-next-line unicorn/no-new-array
+      const items = new Array<Value>(count);
+      for (let i = 0; i < count; i++) {
+        const v = evalStoredPureConst(sc, operands[first + i], depth + 1);
+        if (v === undefined) return undefined;
+        items[i] = v;
+      }
+      return createTuple(items);
+    }
+    case CODE_KINDS.SetEnumeration: {
+      const count = code.counts[node];
+      if (count === 0) return EMPTY_SET;
+      const first = code.firsts[node];
+      const operands = code.operands;
+      // eslint-disable-next-line unicorn/no-new-array
+      const items = new Array<Value>(count);
+      for (let i = 0; i < count; i++) {
+        const v = evalStoredPureConst(sc, operands[first + i], depth + 1);
+        if (v === undefined) return undefined;
+        items[i] = v;
+      }
+      return createEnumeratedSet(items);
+    }
+    case CODE_KINDS.Record: {
+      const count = code.counts[node];
+      const first = code.firsts[node];
+      const operands = code.operands;
+      const firsts = code.firsts;
+      const names = code.names;
+      const texts = code.texts;
+      // eslint-disable-next-line unicorn/no-new-array
+      const entries = new Array<[string, Value]>(count);
+      for (let i = 0; i < count; i++) {
+        const fieldNode = operands[first + i];
+        const v = evalStoredPureConst(sc, operands[firsts[fieldNode]], depth + 1);
+        if (v === undefined) return undefined;
+        entries[i] = [texts[names[fieldNode]], v];
+      }
+      return createRecord(entries);
+    }
+    case CODE_KINDS.Apply: {
+      const id = code.names[node];
+      const name = code.texts[id];
+      const count = code.counts[node];
+      if (count === 1) {
+        if (name === "-") {
+          if (getTlaDefinition(sc.natives.program, "-") !== undefined) return undefined;
+          const arg = evalStoredPureConst(sc, code.operands[code.firsts[node]], depth + 1);
+          if (typeof arg !== "number") return undefined;
+          const res = -arg;
+          return (res | 0) === res ? res : undefined;
+        }
+        if (
+          (name === "Str" || name === "SV" || name === "N") &&
+          sc.accepted.imported.get(name)?.key === `${name}@ESRuntime`
+        ) {
+          const env = sc.natives.program.context.environment;
+          const full = `${name}@ESRuntime`;
+          if (
+            (env.substitutions.size === 0 || !env.substitutions.has(full)) &&
+            (env.replacedDefinitions.size === 0 || !env.replacedDefinitions.has(full))
+          ) {
+            const argNode = code.operands[code.firsts[node]];
+            if (name === "Str") {
+              const u = evalStoredPureConst(sc, argNode, depth + 1);
+              if (u !== undefined) return registers.constants.makeTyped(["string", u]);
+            } else if (code.kinds[argNode] === CODE_KINDS.String) {
+              const u = getStoredUnits(sc, code.names[argNode]);
+              return name === "N" ? u : registers.constants.makeTyped(["string", u]);
+            }
+          }
+        }
+      } else if (count === 2 && (name === "+" || name === "-")) {
+        if (getTlaDefinition(sc.natives.program, name) !== undefined) return undefined;
+        const first = code.firsts[node];
+        const left = evalStoredPureConst(sc, code.operands[first], depth + 1);
+        if (typeof left !== "number") return undefined;
+        const right = evalStoredPureConst(sc, code.operands[first + 1], depth + 1);
+        if (typeof right !== "number") return undefined;
+        const res = name === "+" ? left + right : left - right;
+        return (res | 0) === res ? res : undefined;
+      }
+      return undefined;
+    }
+    default:
+      return undefined;
+  }
+};
+
 const getStoredGlobal = (sc: StoredCompilerState, textId: number): Value => {
   const existing = sc.globalsById.get(textId);
   if (existing !== undefined || sc.globalsById.has(textId)) return existing!;
   const defIdx = sc.defIndexByTextId[textId];
+  const env = sc.natives.program.context.environment;
   if (defIdx >= 0) {
+    if (sc.code.counts[sc.stored.definitionNodes[defIdx]] === 1) {
+      const fastVal = evalStoredPureConst(sc, sc.stored.bodyNodes[defIdx], 0);
+      if (fastVal !== undefined) {
+        sc.globalsById.set(textId, fastVal);
+        return fastVal;
+      }
+    }
     const def = sc.stored.definitions[defIdx];
     const value = getOperatorGlobalValue(sc.natives.program, def, () =>
       resolveStoredKey(sc, textId),
@@ -4656,6 +5380,18 @@ const getStoredGlobal = (sc: StoredCompilerState, textId: number): Value => {
     return value;
   }
   const key = resolveStoredKey(sc, textId);
+  if (env.substitutions.size === 0) {
+    const def = getTlaDefinition(sc.natives.program, key);
+    if (
+      def?.kind === "Operator" &&
+      def.params.length === 0 &&
+      def.body.kind === "Number" &&
+      (def.body.value | 0) === def.body.value
+    ) {
+      sc.globalsById.set(textId, def.body.value);
+      return def.body.value;
+    }
+  }
   const value = getGlobalValue(sc.natives.program, {
     kind: "Identifier",
     name: key,
@@ -6234,26 +6970,25 @@ const isSmallStoredCallee = (
   return countStoredNodes(sc.code, lazy.stored.bodyNodes[lazy.tree], limit) <= limit;
 };
 
-const inlineStoredFragment = (
+const inlineStoredFragmentByTree = (
   sc: StoredCompilerState,
   unit: Unit,
   argStart: number,
   argCount: number,
   key: string,
-  definition: Definition & { kind: "Operator" },
+  tree: number,
 ): Code | undefined => {
-  if (definition.params.length !== argCount || definition.params[0]?.name !== "s") {
+  const code = sc.code;
+  const defNode = sc.stored.definitionNodes[tree];
+  if (code.counts[defNode] - 1 !== argCount) return undefined;
+  const defFirst = code.firsts[defNode];
+  if (argCount === 0 || code.texts[code.names[code.operands[defFirst]]] !== "s") {
     return undefined;
   }
-  for (let i = 0; i < argCount; i++) {
-    if (definition.params[i].arity > 0) return undefined;
-  }
-  const lazy = getLazyStoredBody(definition);
-  if (lazy === undefined || lazy.stored !== sc.stored) return undefined;
-  const code = sc.code;
   const savedSlotCount = unit.slotCount;
   const savedVersion = unit.version;
   const savedInlined = unit.inlined;
+  const savedInlinedDepsLen = unit.inlinedDeps !== undefined ? unit.inlinedDeps.length : 0;
   const steps: string[] = [];
   const stateArg = convert(
     unit,
@@ -6281,8 +7016,6 @@ const inlineStoredFragment = (
       }
     }
   }
-  const defNode = lazy.stored.definitionNodes[lazy.tree];
-  const defFirst = code.firsts[defNode];
   const savedUndo = sc.undoDepth;
   const savedEpoch = sc.currentEpoch;
   let nextEpoch = sc.nextEpoch + 1;
@@ -6291,6 +7024,7 @@ const inlineStoredFragment = (
     nextEpoch = 1;
   }
   sc.nextEpoch = nextEpoch;
+  sharedScNextEpoch = nextEpoch;
   sc.currentEpoch = nextEpoch;
   pushStoredLocal(sc, code.names[code.operands[defFirst]], 0, SC_REP_STATE, unit.version, 1);
   for (let i = 1; i < argCount; i++) {
@@ -6313,9 +7047,10 @@ const inlineStoredFragment = (
   const entryFrameSlot = unit.entryFrameSlot;
   unit.entryFrameSlot = undefined;
   unit.inlined++;
+  if (unit.inlinedDeps !== undefined) unit.inlinedDeps.push({ key, tree });
   let body: Code;
   try {
-    body = compileStoredExpression(sc, unit, lazy.stored.bodyNodes[lazy.tree]);
+    body = compileStoredExpression(sc, unit, sc.stored.bodyNodes[tree]);
   } catch (error) {
     unit.entryFrameSlot = entryFrameSlot;
     if (!(error instanceof TlaStepEngineFallback)) throw error;
@@ -6324,6 +7059,7 @@ const inlineStoredFragment = (
     unit.slotCount = savedSlotCount;
     unit.version = savedVersion;
     unit.inlined = savedInlined;
+    if (unit.inlinedDeps !== undefined) unit.inlinedDeps.length = savedInlinedDepsLen;
     return undefined;
   } finally {
     unwindStoredLocals(sc, savedUndo);
@@ -6343,6 +7079,25 @@ const inlineStoredFragment = (
   if (steps.length === 0) return body;
   steps.push(codeJs(unit, body));
   return { rep: body.rep, js: `(${steps.join(",")})` };
+};
+
+const inlineStoredFragment = (
+  sc: StoredCompilerState,
+  unit: Unit,
+  argStart: number,
+  argCount: number,
+  key: string,
+  definition: Definition & { kind: "Operator" },
+): Code | undefined => {
+  if (definition.params.length !== argCount || definition.params[0]?.name !== "s") {
+    return undefined;
+  }
+  for (let i = 0; i < argCount; i++) {
+    if (definition.params[i].arity > 0) return undefined;
+  }
+  const lazy = getLazyStoredBody(definition);
+  if (lazy === undefined || lazy.stored !== sc.stored) return undefined;
+  return inlineStoredFragmentByTree(sc, unit, argStart, argCount, key, lazy.tree);
 };
 
 const compileStoredFragCall = (
@@ -6883,10 +7638,605 @@ const compileStoredApply = (sc: StoredCompilerState, unit: Unit, node: number): 
     }
     case ES_OP_GET_VALUE_THEN: {
       if (count === 1 && sc.portGetValue !== undefined) {
-        const result = convert(unit, compileStoredExpression(sc, unit, operands[first]), "result");
+        const argNode = operands[first];
+        if (
+          sc.portPropertyValue !== undefined &&
+          unit.inlined < INLINED_MOST &&
+          unit.slotCount < 64 &&
+          kinds[argNode] === CODE_KINDS.Apply &&
+          code.counts[argNode] === 2 &&
+          resolveStoredOp(sc, names[argNode]) === SC_OP_PROG
+        ) {
+          const argNameId = names[argNode];
+          let memberTree = sc.defIndexByTextId[argNameId];
+          let memberOk = false;
+          if (memberTree >= 0) {
+            const mDefNode = sc.stored.definitionNodes[memberTree];
+            memberOk =
+              !isStoredTreeRecursive(sc, memberTree) &&
+              code.counts[mDefNode] === 3 &&
+              texts[names[operands[firsts[mDefNode]]]] === "s";
+          } else {
+            const memberDef = sc.defsById.get(argNameId);
+            const memberLazy = memberDef !== undefined ? getLazyStoredBody(memberDef) : undefined;
+            if (
+              memberDef !== undefined &&
+              !memberDef.isRecursive &&
+              memberLazy !== undefined &&
+              memberLazy.stored === sc.stored &&
+              memberDef.params.length === 2 &&
+              memberDef.params[0].name === "s" &&
+              memberDef.params[0].arity === 0 &&
+              memberDef.params[1].arity === 0
+            ) {
+              memberTree = memberLazy.tree;
+              memberOk = true;
+            }
+          }
+          if (memberOk) {
+            const body = sc.stored.bodyNodes[memberTree];
+            if (kinds[body] === CODE_KINDS.Let && code.counts[body] === 2) {
+              const letFirst = firsts[body];
+              const rDef = operands[letFirst];
+              const ifNode = operands[letFirst + 1];
+              if (
+                kinds[rDef] === CODE_KINDS.Definition &&
+                code.counts[rDef] === 1 &&
+                kinds[ifNode] === CODE_KINDS.If &&
+                code.counts[ifNode] === 3
+              ) {
+                const rNameId = names[rDef];
+                const baseExpr = operands[firsts[rDef]];
+                const ifFirst = firsts[ifNode];
+                const condNode = operands[ifFirst];
+                const thenNode = operands[ifFirst + 1];
+                const elseNode = operands[ifFirst + 2];
+                if (
+                  kinds[condNode] === CODE_KINDS.Apply &&
+                  code.counts[condNode] === 1 &&
+                  texts[names[condNode]] === "IsAbrupt" &&
+                  kinds[operands[firsts[condNode]]] === CODE_KINDS.Identifier &&
+                  names[operands[firsts[condNode]]] === rNameId &&
+                  kinds[thenNode] === CODE_KINDS.Identifier &&
+                  names[thenNode] === rNameId &&
+                  kinds[elseNode] === CODE_KINDS.Apply
+                ) {
+                  const elseOpName = texts[names[elseNode]];
+                  // Pattern 1: Ok(r.s, Reference(Val(r), Str(units), strict, Empty))
+                  if (elseOpName === "Ok" && code.counts[elseNode] === 2) {
+                    const okFirst = firsts[elseNode];
+                    const okState = operands[okFirst];
+                    const refNode = operands[okFirst + 1];
+                    if (
+                      kinds[okState] === CODE_KINDS.FieldAccess &&
+                      texts[names[okState]] === "s" &&
+                      kinds[operands[firsts[okState]]] === CODE_KINDS.Identifier &&
+                      names[operands[firsts[okState]]] === rNameId &&
+                      kinds[refNode] === CODE_KINDS.Apply &&
+                      code.counts[refNode] === 4 &&
+                      texts[names[refNode]] === "Reference"
+                    ) {
+                      const refFirst = firsts[refNode];
+                      const refVal = operands[refFirst];
+                      const propNode = operands[refFirst + 1];
+                      const strictNode = operands[refFirst + 2];
+                      const emptyNode = operands[refFirst + 3];
+                      const strictText =
+                        kinds[strictNode] === CODE_KINDS.Identifier ? texts[names[strictNode]] : "";
+                      if (
+                        kinds[refVal] === CODE_KINDS.Apply &&
+                        code.counts[refVal] === 1 &&
+                        texts[names[refVal]] === "Val" &&
+                        kinds[operands[firsts[refVal]]] === CODE_KINDS.Identifier &&
+                        names[operands[firsts[refVal]]] === rNameId &&
+                        kinds[propNode] === CODE_KINDS.Apply &&
+                        code.counts[propNode] === 1 &&
+                        texts[names[propNode]] === "Str" &&
+                        (strictText === "TRUE" || strictText === "FALSE") &&
+                        kinds[emptyNode] === CODE_KINDS.Identifier &&
+                        texts[names[emptyNode]] === "Empty"
+                      ) {
+                        const unitsNode = operands[firsts[propNode]];
+                        const savedRefs = unit.references.length;
+                        const compiledUnits = !isStoredLocal(sc, unitsNode)
+                          ? compileStoredExpression(sc, unit, unitsNode)
+                          : undefined;
+                        rollbackRefs(unit, savedRefs);
+                        if (compiledUnits?.constant !== undefined) {
+                          const propStr = unitsToString(compiledUnits.constant);
+                          const memberKey = resolveStoredKey(sc, names[argNode]);
+                          const argFirst = firsts[argNode];
+                          const savedSlotCount = unit.slotCount;
+                          const savedVersion = unit.version;
+                          const savedInlined = unit.inlined;
+                          const savedInlinedDepsLen =
+                            unit.inlinedDeps !== undefined ? unit.inlinedDeps.length : 0;
+                          const steps: string[] = [];
+                          const stateArg = convert(
+                            unit,
+                            compileStoredExpression(sc, unit, operands[argFirst]),
+                            "state",
+                          );
+                          if (stateArg !== "H.S") steps.push(stateArg);
+                          const compiledCtx = compileStoredExpression(
+                            sc,
+                            unit,
+                            operands[argFirst + 1],
+                          );
+                          let ctxSlot = -1;
+                          let ctxConst: Value | undefined;
+                          if (compiledCtx.constant !== undefined) {
+                            ctxConst = compiledCtx.constant;
+                          } else {
+                            const ctxJs = convert(unit, compiledCtx, "n");
+                            if (isPureSlotJs(ctxJs) && ctxJs !== "H.S") {
+                              ctxSlot = Number(ctxJs.slice(1));
+                            } else {
+                              ctxSlot = unit.slotCount++;
+                              steps.push(`${getLocalSlotJs(ctxSlot)}=${ctxJs}`);
+                            }
+                          }
+                          const defNode = sc.stored.definitionNodes[memberTree];
+                          const defFirst = firsts[defNode];
+                          const savedUndo = sc.undoDepth;
+                          const savedEpoch = sc.currentEpoch;
+                          let nextEpoch = sc.nextEpoch + 1;
+                          if (nextEpoch >= 0x7fffffff) {
+                            sc.localEpoch.fill(0);
+                            nextEpoch = 1;
+                          }
+                          sc.nextEpoch = nextEpoch;
+                          sharedScNextEpoch = nextEpoch;
+                          sc.currentEpoch = nextEpoch;
+                          pushStoredLocal(
+                            sc,
+                            names[operands[defFirst]],
+                            0,
+                            SC_REP_STATE,
+                            unit.version,
+                            1,
+                          );
+                          if (ctxSlot === -1) {
+                            pushStoredLocal(
+                              sc,
+                              names[operands[defFirst + 1]],
+                              0,
+                              SC_REP_CONST,
+                              unit.version,
+                              0,
+                              -1,
+                              ctxConst,
+                            );
+                          } else {
+                            pushStoredLocal(
+                              sc,
+                              names[operands[defFirst + 1]],
+                              ctxSlot,
+                              SC_REP_N,
+                              unit.version,
+                              0,
+                            );
+                          }
+                          const entryFrameSlot = unit.entryFrameSlot;
+                          unit.entryFrameSlot = undefined;
+                          unit.inlined++;
+                          if (unit.inlinedDeps !== undefined) {
+                            unit.inlinedDeps.push({ key: memberKey, tree: memberTree });
+                          }
+                          let baseCode: Code | undefined;
+                          try {
+                            baseCode = compileStoredExpression(sc, unit, baseExpr);
+                          } catch (error) {
+                            unit.entryFrameSlot = entryFrameSlot;
+                            if (!(error instanceof TlaStepEngineFallback)) throw error;
+                            unit.slotCount = savedSlotCount;
+                            unit.version = savedVersion;
+                            unit.inlined = savedInlined;
+                            if (unit.inlinedDeps !== undefined) {
+                              unit.inlinedDeps.length = savedInlinedDepsLen;
+                            }
+                            baseCode = undefined;
+                          } finally {
+                            unwindStoredLocals(sc, savedUndo);
+                            sc.currentEpoch = savedEpoch;
+                          }
+                          if (baseCode !== undefined) {
+                            const frameSlot = unit.entryFrameSlot;
+                            unit.entryFrameSlot = entryFrameSlot;
+                            if (frameSlot !== undefined) steps.push(getFrameSaving(frameSlot));
+                            const baseJs = convert(unit, baseCode, "result");
+                            const propRef = addReference(unit, propStr);
+                            const propValRef = addReference(unit, sc.portPropertyValue.run);
+                            const getValRef = addReference(unit, sc.portGetValue.run);
+                            nextVersion(unit);
+                            const callJs = `H.mg(${baseJs},${propRef},${strictText === "TRUE" ? "true" : "false"},${propValRef},${getValRef})`;
+                            return {
+                              rep: "result",
+                              js: steps.length === 0 ? callJs : `(${steps.join(",")},${callJs})`,
+                            };
+                          }
+                        }
+                      }
+                    }
+                  } else if (elseOpName === "MemberKeyThen" && code.counts[elseNode] === 3) {
+                    // Pattern 2: MemberKeyThen(Val(r), strict, <keyExpr>)
+                    const mkFirst = firsts[elseNode];
+                    const mkVal = operands[mkFirst];
+                    const strictNode = operands[mkFirst + 1];
+                    const keyExpr = operands[mkFirst + 2];
+                    const strictText =
+                      kinds[strictNode] === CODE_KINDS.Identifier ? texts[names[strictNode]] : "";
+                    if (
+                      kinds[mkVal] === CODE_KINDS.Apply &&
+                      code.counts[mkVal] === 1 &&
+                      texts[names[mkVal]] === "Val" &&
+                      kinds[operands[firsts[mkVal]]] === CODE_KINDS.Identifier &&
+                      names[operands[firsts[mkVal]]] === rNameId &&
+                      (strictText === "TRUE" || strictText === "FALSE")
+                    ) {
+                      const memberKey = resolveStoredKey(sc, names[argNode]);
+                      const argFirst = firsts[argNode];
+                      const savedSlotCount = unit.slotCount;
+                      const savedVersion = unit.version;
+                      const savedInlined = unit.inlined;
+                      const savedInlinedDepsLen =
+                        unit.inlinedDeps !== undefined ? unit.inlinedDeps.length : 0;
+                      const savedRefsLen = unit.references.length;
+                      const steps: string[] = [];
+                      const stateArg = convert(
+                        unit,
+                        compileStoredExpression(sc, unit, operands[argFirst]),
+                        "state",
+                      );
+                      if (stateArg !== "H.S") steps.push(stateArg);
+                      const compiledCtx = compileStoredExpression(sc, unit, operands[argFirst + 1]);
+                      let ctxSlot = -1;
+                      let ctxConst: Value | undefined;
+                      if (compiledCtx.constant !== undefined) {
+                        ctxConst = compiledCtx.constant;
+                      } else {
+                        const ctxJs = convert(unit, compiledCtx, "n");
+                        if (isPureSlotJs(ctxJs) && ctxJs !== "H.S") {
+                          ctxSlot = Number(ctxJs.slice(1));
+                        } else {
+                          ctxSlot = unit.slotCount++;
+                          steps.push(`${getLocalSlotJs(ctxSlot)}=${ctxJs}`);
+                        }
+                      }
+                      const defNode = sc.stored.definitionNodes[memberTree];
+                      const defFirst = firsts[defNode];
+                      const savedUndo = sc.undoDepth;
+                      const savedEpoch = sc.currentEpoch;
+                      let nextEpoch = sc.nextEpoch + 1;
+                      if (nextEpoch >= 0x7fffffff) {
+                        sc.localEpoch.fill(0);
+                        nextEpoch = 1;
+                      }
+                      sc.nextEpoch = nextEpoch;
+                      sharedScNextEpoch = nextEpoch;
+                      sc.currentEpoch = nextEpoch;
+                      pushStoredLocal(
+                        sc,
+                        names[operands[defFirst]],
+                        0,
+                        SC_REP_STATE,
+                        unit.version,
+                        1,
+                      );
+                      if (ctxSlot === -1) {
+                        pushStoredLocal(
+                          sc,
+                          names[operands[defFirst + 1]],
+                          0,
+                          SC_REP_CONST,
+                          unit.version,
+                          0,
+                          -1,
+                          ctxConst,
+                        );
+                      } else {
+                        pushStoredLocal(
+                          sc,
+                          names[operands[defFirst + 1]],
+                          ctxSlot,
+                          SC_REP_N,
+                          unit.version,
+                          0,
+                        );
+                      }
+                      const entryFrameSlot = unit.entryFrameSlot;
+                      unit.entryFrameSlot = undefined;
+                      unit.inlined++;
+                      if (unit.inlinedDeps !== undefined) {
+                        unit.inlinedDeps.push({ key: memberKey, tree: memberTree });
+                      }
+                      let baseCode: Code | undefined;
+                      let keyCode: Code | undefined;
+                      let baseSlot = -1;
+                      try {
+                        baseCode = compileStoredExpression(sc, unit, baseExpr);
+                        baseSlot = unit.slotCount++;
+                        const baseJs = convert(unit, baseCode, "result");
+                        steps.push(`${getLocalSlotJs(baseSlot)}=${baseJs}`);
+                        nextVersion(unit);
+                        pushStoredLocal(sc, rNameId, baseSlot, SC_REP_RESULT, unit.version, 0);
+                        keyCode = compileStoredExpression(sc, unit, keyExpr);
+                      } catch (error) {
+                        unit.entryFrameSlot = entryFrameSlot;
+                        if (!(error instanceof TlaStepEngineFallback)) throw error;
+                        unit.slotCount = savedSlotCount;
+                        unit.version = savedVersion;
+                        unit.inlined = savedInlined;
+                        if (unit.inlinedDeps !== undefined) {
+                          unit.inlinedDeps.length = savedInlinedDepsLen;
+                        }
+                        rollbackRefs(unit, savedRefsLen);
+                        baseCode = undefined;
+                        keyCode = undefined;
+                      } finally {
+                        unwindStoredLocals(sc, savedUndo);
+                        sc.currentEpoch = savedEpoch;
+                      }
+                      if (baseCode !== undefined && keyCode !== undefined) {
+                        const frameSlot = unit.entryFrameSlot;
+                        unit.entryFrameSlot = entryFrameSlot;
+                        if (frameSlot !== undefined) steps.push(getFrameSaving(frameSlot));
+                        const baseSlotJs = getLocalSlotJs(baseSlot);
+                        const keyJs = convert(unit, keyCode, "result");
+                        const propValRef = addReference(unit, sc.portPropertyValue.run);
+                        const getValRef = addReference(unit, sc.portGetValue.run);
+                        nextVersion(unit);
+                        const callJs = `${baseSlotJs}===H.A?H.A:H.mk(${baseSlotJs},${keyJs},${strictText === "TRUE" ? "true" : "false"},${propValRef},${getValRef})`;
+                        return {
+                          rep: "result",
+                          js: `(${steps.join(",")},${callJs})`,
+                        };
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+        const result = convert(unit, compileStoredExpression(sc, unit, argNode), "result");
         const portId = addReference(unit, sc.portGetValue.run);
         nextVersion(unit);
         return { rep: "result", js: `H.gv(${result},${portId})` };
+      }
+      break;
+    }
+    case ES_OP_CALLEE_THEN: {
+      if (count === 1 && sc.portCalleeThen !== undefined) {
+        const argNode = operands[first];
+        if (
+          sc.portPropertyValue !== undefined &&
+          unit.inlined < INLINED_MOST &&
+          unit.slotCount < 64 &&
+          kinds[argNode] === CODE_KINDS.Apply &&
+          code.counts[argNode] === 2 &&
+          resolveStoredOp(sc, names[argNode]) === SC_OP_PROG
+        ) {
+          const argNameId = names[argNode];
+          let memberTree = sc.defIndexByTextId[argNameId];
+          let memberOk = false;
+          if (memberTree >= 0) {
+            const mDefNode = sc.stored.definitionNodes[memberTree];
+            memberOk =
+              !isStoredTreeRecursive(sc, memberTree) &&
+              code.counts[mDefNode] === 3 &&
+              texts[names[operands[firsts[mDefNode]]]] === "s";
+          } else {
+            const memberDef = sc.defsById.get(argNameId);
+            const memberLazy = memberDef !== undefined ? getLazyStoredBody(memberDef) : undefined;
+            if (
+              memberDef !== undefined &&
+              !memberDef.isRecursive &&
+              memberLazy !== undefined &&
+              memberLazy.stored === sc.stored &&
+              memberDef.params.length === 2 &&
+              memberDef.params[0].name === "s" &&
+              memberDef.params[0].arity === 0 &&
+              memberDef.params[1].arity === 0
+            ) {
+              memberTree = memberLazy.tree;
+              memberOk = true;
+            }
+          }
+          if (memberOk) {
+            // Match `LET r == <base> IN IF IsAbrupt(r) THEN r ELSE Ok(r.s, Reference(Val(r), Str(units), strict, Empty))`
+            const body = sc.stored.bodyNodes[memberTree];
+            if (kinds[body] === CODE_KINDS.Let && code.counts[body] === 2) {
+              const letFirst = firsts[body];
+              const rDef = operands[letFirst];
+              const ifNode = operands[letFirst + 1];
+              if (
+                kinds[rDef] === CODE_KINDS.Definition &&
+                code.counts[rDef] === 1 &&
+                kinds[ifNode] === CODE_KINDS.If &&
+                code.counts[ifNode] === 3
+              ) {
+                const rNameId = names[rDef];
+                const baseExpr = operands[firsts[rDef]];
+                const ifFirst = firsts[ifNode];
+                const condNode = operands[ifFirst];
+                const thenNode = operands[ifFirst + 1];
+                const elseNode = operands[ifFirst + 2];
+                if (
+                  kinds[condNode] === CODE_KINDS.Apply &&
+                  code.counts[condNode] === 1 &&
+                  texts[names[condNode]] === "IsAbrupt" &&
+                  kinds[operands[firsts[condNode]]] === CODE_KINDS.Identifier &&
+                  names[operands[firsts[condNode]]] === rNameId &&
+                  kinds[thenNode] === CODE_KINDS.Identifier &&
+                  names[thenNode] === rNameId &&
+                  kinds[elseNode] === CODE_KINDS.Apply &&
+                  code.counts[elseNode] === 2 &&
+                  texts[names[elseNode]] === "Ok"
+                ) {
+                  const okFirst = firsts[elseNode];
+                  const okState = operands[okFirst];
+                  const refNode = operands[okFirst + 1];
+                  if (
+                    kinds[okState] === CODE_KINDS.FieldAccess &&
+                    texts[names[okState]] === "s" &&
+                    kinds[operands[firsts[okState]]] === CODE_KINDS.Identifier &&
+                    names[operands[firsts[okState]]] === rNameId &&
+                    kinds[refNode] === CODE_KINDS.Apply &&
+                    code.counts[refNode] === 4 &&
+                    texts[names[refNode]] === "Reference"
+                  ) {
+                    const refFirst = firsts[refNode];
+                    const refVal = operands[refFirst];
+                    const propNode = operands[refFirst + 1];
+                    const strictNode = operands[refFirst + 2];
+                    const emptyNode = operands[refFirst + 3];
+                    const strictText =
+                      kinds[strictNode] === CODE_KINDS.Identifier ? texts[names[strictNode]] : "";
+                    if (
+                      kinds[refVal] === CODE_KINDS.Apply &&
+                      code.counts[refVal] === 1 &&
+                      texts[names[refVal]] === "Val" &&
+                      kinds[operands[firsts[refVal]]] === CODE_KINDS.Identifier &&
+                      names[operands[firsts[refVal]]] === rNameId &&
+                      kinds[propNode] === CODE_KINDS.Apply &&
+                      code.counts[propNode] === 1 &&
+                      texts[names[propNode]] === "Str" &&
+                      (strictText === "TRUE" || strictText === "FALSE") &&
+                      kinds[emptyNode] === CODE_KINDS.Identifier &&
+                      texts[names[emptyNode]] === "Empty"
+                    ) {
+                      const unitsNode = operands[firsts[propNode]];
+                      const savedRefs = unit.references.length;
+                      const compiledUnits = !isStoredLocal(sc, unitsNode)
+                        ? compileStoredExpression(sc, unit, unitsNode)
+                        : undefined;
+                      rollbackRefs(unit, savedRefs);
+                      if (compiledUnits?.constant !== undefined) {
+                        const propStr = unitsToString(compiledUnits.constant);
+                        const memberKey = resolveStoredKey(sc, names[argNode]);
+                        const argFirst = firsts[argNode];
+                        const savedSlotCount = unit.slotCount;
+                        const savedVersion = unit.version;
+                        const savedInlined = unit.inlined;
+                        const savedInlinedDepsLen =
+                          unit.inlinedDeps !== undefined ? unit.inlinedDeps.length : 0;
+                        const steps: string[] = [];
+                        const stateArg = convert(
+                          unit,
+                          compileStoredExpression(sc, unit, operands[argFirst]),
+                          "state",
+                        );
+                        if (stateArg !== "H.S") steps.push(stateArg);
+                        const compiledCtx = compileStoredExpression(
+                          sc,
+                          unit,
+                          operands[argFirst + 1],
+                        );
+                        let ctxSlot = -1;
+                        let ctxConst: Value | undefined;
+                        if (compiledCtx.constant !== undefined) {
+                          ctxConst = compiledCtx.constant;
+                        } else {
+                          const ctxJs = convert(unit, compiledCtx, "n");
+                          if (isPureSlotJs(ctxJs) && ctxJs !== "H.S") {
+                            ctxSlot = Number(ctxJs.slice(1));
+                          } else {
+                            ctxSlot = unit.slotCount++;
+                            steps.push(`${getLocalSlotJs(ctxSlot)}=${ctxJs}`);
+                          }
+                        }
+                        const defNode = sc.stored.definitionNodes[memberTree];
+                        const defFirst = firsts[defNode];
+                        const savedUndo = sc.undoDepth;
+                        const savedEpoch = sc.currentEpoch;
+                        let nextEpoch = sc.nextEpoch + 1;
+                        if (nextEpoch >= 0x7fffffff) {
+                          sc.localEpoch.fill(0);
+                          nextEpoch = 1;
+                        }
+                        sc.nextEpoch = nextEpoch;
+                        sharedScNextEpoch = nextEpoch;
+                        sc.currentEpoch = nextEpoch;
+                        pushStoredLocal(
+                          sc,
+                          names[operands[defFirst]],
+                          0,
+                          SC_REP_STATE,
+                          unit.version,
+                          1,
+                        );
+                        if (ctxSlot === -1) {
+                          pushStoredLocal(
+                            sc,
+                            names[operands[defFirst + 1]],
+                            0,
+                            SC_REP_CONST,
+                            unit.version,
+                            0,
+                            -1,
+                            ctxConst,
+                          );
+                        } else {
+                          pushStoredLocal(
+                            sc,
+                            names[operands[defFirst + 1]],
+                            ctxSlot,
+                            SC_REP_N,
+                            unit.version,
+                            0,
+                          );
+                        }
+                        const entryFrameSlot = unit.entryFrameSlot;
+                        unit.entryFrameSlot = undefined;
+                        unit.inlined++;
+                        if (unit.inlinedDeps !== undefined) {
+                          unit.inlinedDeps.push({ key: memberKey, tree: memberTree });
+                        }
+                        let baseCode: Code | undefined;
+                        try {
+                          baseCode = compileStoredExpression(sc, unit, baseExpr);
+                        } catch (error) {
+                          unit.entryFrameSlot = entryFrameSlot;
+                          if (!(error instanceof TlaStepEngineFallback)) throw error;
+                          unit.slotCount = savedSlotCount;
+                          unit.version = savedVersion;
+                          unit.inlined = savedInlined;
+                          if (unit.inlinedDeps !== undefined) {
+                            unit.inlinedDeps.length = savedInlinedDepsLen;
+                          }
+                          baseCode = undefined;
+                        } finally {
+                          unwindStoredLocals(sc, savedUndo);
+                          sc.currentEpoch = savedEpoch;
+                        }
+                        if (baseCode !== undefined) {
+                          const frameSlot = unit.entryFrameSlot;
+                          unit.entryFrameSlot = entryFrameSlot;
+                          if (frameSlot !== undefined) steps.push(getFrameSaving(frameSlot));
+                          const baseJs = convert(unit, baseCode, "result");
+                          const propRef = addReference(unit, propStr);
+                          const propValRef = addReference(unit, sc.portPropertyValue.run);
+                          const calleeRef = addReference(unit, sc.portCalleeThen.run);
+                          nextVersion(unit);
+                          const callJs = `H.mc(${baseJs},${propRef},${strictText === "TRUE" ? "true" : "false"},${propValRef},${calleeRef})`;
+                          return {
+                            rep: "result",
+                            js: steps.length === 0 ? callJs : `(${steps.join(",")},${callJs})`,
+                          };
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+        const result = convert(unit, compileStoredExpression(sc, unit, argNode), "result");
+        const portId = addReference(unit, sc.portCalleeThen.run);
+        nextVersion(unit);
+        return { rep: "result", js: `${portId}(${result})` };
       }
       break;
     }
@@ -6971,96 +8321,253 @@ const compileStoredApply = (sc: StoredCompilerState, unit: Unit, node: number): 
     }
     case SC_OP_PROG: {
       const key = resolveStoredKey(sc, textId);
-      const definition = sc.defsById.get(textId)!;
       const existing = unit.natives.fragments.get(key);
       if (existing !== undefined) {
         if (existing !== null) return compileStoredFragCall(sc, unit, first, count, existing);
-      } else if (
-        !definition.isRecursive &&
-        (unit.branchDepth === 0 ||
-          (unit.isLoop &&
-            unit.branchDepth <= 2 &&
-            isSmallStoredCallee(sc, definition, SMALL_INLINE_NODES))) &&
-        unit.inlined < INLINED_MOST &&
-        unit.slotCount < 64 &&
-        definition.params.length === count &&
-        definition.params[0]?.name === "s"
-      ) {
-        const inlined = inlineStoredFragment(sc, unit, first, count, key, definition);
-        if (inlined !== undefined) return inlined;
-      } else if (isLazyResultCandidate(definition)) {
-        const reps = getLazyReps(count);
-        const v0 = convert(unit, compileStoredExpression(sc, unit, operands[first]), reps[0]);
-        if (count === 2) {
-          const v1 = convert(unit, compileStoredExpression(sc, unit, operands[first + 1]), reps[1]);
-          nextVersion(unit);
-          unit.isCrossing = true;
-          const slotRef = addReference(unit, {
-            fragment: undefined,
-            natives: unit.natives,
-            key,
-            reps,
-          });
-          return { rep: "result", js: withState(v0, `H.l2(${slotRef},${v1})`) };
-        }
-        if (count === 3) {
-          const v1 = convert(unit, compileStoredExpression(sc, unit, operands[first + 1]), reps[1]);
-          const v2 = convert(unit, compileStoredExpression(sc, unit, operands[first + 2]), reps[2]);
-          nextVersion(unit);
-          unit.isCrossing = true;
-          const slotRef = addReference(unit, {
-            fragment: undefined,
-            natives: unit.natives,
-            key,
-            reps,
-          });
-          return { rep: "result", js: withState(v0, `H.l3(${slotRef},${v1},${v2})`) };
-        }
-        if (count === 4) {
-          const v1 = convert(unit, compileStoredExpression(sc, unit, operands[first + 1]), reps[1]);
-          const v2 = convert(unit, compileStoredExpression(sc, unit, operands[first + 2]), reps[2]);
-          const v3 = convert(unit, compileStoredExpression(sc, unit, operands[first + 3]), reps[3]);
-          nextVersion(unit);
-          unit.isCrossing = true;
-          const slotRef = addReference(unit, {
-            fragment: undefined,
-            natives: unit.natives,
-            key,
-            reps,
-          });
-          return { rep: "result", js: withState(v0, `H.l4(${slotRef},${v1},${v2},${v3})`) };
-        }
-        if (count === 5) {
-          const v1 = convert(unit, compileStoredExpression(sc, unit, operands[first + 1]), reps[1]);
-          const v2 = convert(unit, compileStoredExpression(sc, unit, operands[first + 2]), reps[2]);
-          const v3 = convert(unit, compileStoredExpression(sc, unit, operands[first + 3]), reps[3]);
-          const v4 = convert(unit, compileStoredExpression(sc, unit, operands[first + 4]), reps[4]);
-          nextVersion(unit);
-          unit.isCrossing = true;
-          const slotRef = addReference(unit, {
-            fragment: undefined,
-            natives: unit.natives,
-            key,
-            reps,
-          });
-          return { rep: "result", js: withState(v0, `H.l5(${slotRef},${v1},${v2},${v3},${v4})`) };
-        }
-        let argsJs = v0;
-        for (let i = 1; i < count; i++) {
-          argsJs += `,${convert(unit, compileStoredExpression(sc, unit, operands[first + i]), reps[i])}`;
-        }
-        nextVersion(unit);
-        unit.isCrossing = true;
-        const slotRef = addReference(unit, {
-          fragment: undefined,
-          natives: unit.natives,
-          key,
-          reps,
-        });
-        return { rep: "result", js: `H.lN(${slotRef},[${argsJs}])` };
       } else {
-        const fragment = getFragment(unit.natives, key);
-        if (fragment !== null) return compileStoredFragCall(sc, unit, first, count, fragment);
+        const defIdx = sc.defIndexByTextId[textId];
+        if (defIdx >= 0) {
+          const defNode = sc.stored.definitionNodes[defIdx];
+          const paramCount = code.counts[defNode] - 1;
+          const firstParamName =
+            paramCount > 0 ? texts[names[operands[firsts[defNode]]]] : undefined;
+          const isRec = isStoredTreeRecursive(sc, defIdx);
+          if (
+            !isRec &&
+            (unit.branchDepth === 0 ||
+              (unit.isLoop &&
+                unit.branchDepth <= 2 &&
+                countStoredNodes(code, sc.stored.bodyNodes[defIdx], SMALL_INLINE_NODES) <=
+                  SMALL_INLINE_NODES)) &&
+            unit.inlined < INLINED_MOST &&
+            unit.slotCount < 64 &&
+            paramCount === count &&
+            firstParamName === "s"
+          ) {
+            const inlined = inlineStoredFragmentByTree(sc, unit, first, count, key, defIdx);
+            if (inlined !== undefined) return inlined;
+          } else if (
+            paramCount > 0 &&
+            firstParamName === "s" &&
+            isStoredResultNode(code, sc.stored.bodyNodes[defIdx], 0)
+          ) {
+            const reps = getLazyReps(count);
+            const v0 = convert(unit, compileStoredExpression(sc, unit, operands[first]), reps[0]);
+            if (count === 2) {
+              const v1 = convert(
+                unit,
+                compileStoredExpression(sc, unit, operands[first + 1]),
+                reps[1],
+              );
+              nextVersion(unit);
+              unit.isCrossing = true;
+              const slotRef = addReference(unit, createLazyFragmentSlot(unit.natives, key, reps));
+              return {
+                rep: "result",
+                js: withState(v0, `${slotRef}.run(H,${slotRef}.refs,H.S,${v1})`),
+              };
+            }
+            if (count === 3) {
+              const v1 = convert(
+                unit,
+                compileStoredExpression(sc, unit, operands[first + 1]),
+                reps[1],
+              );
+              const v2 = convert(
+                unit,
+                compileStoredExpression(sc, unit, operands[first + 2]),
+                reps[2],
+              );
+              nextVersion(unit);
+              unit.isCrossing = true;
+              const slotRef = addReference(unit, createLazyFragmentSlot(unit.natives, key, reps));
+              return {
+                rep: "result",
+                js: withState(v0, `${slotRef}.run(H,${slotRef}.refs,H.S,${v1},${v2})`),
+              };
+            }
+            if (count === 4) {
+              const v1 = convert(
+                unit,
+                compileStoredExpression(sc, unit, operands[first + 1]),
+                reps[1],
+              );
+              const v2 = convert(
+                unit,
+                compileStoredExpression(sc, unit, operands[first + 2]),
+                reps[2],
+              );
+              const v3 = convert(
+                unit,
+                compileStoredExpression(sc, unit, operands[first + 3]),
+                reps[3],
+              );
+              nextVersion(unit);
+              unit.isCrossing = true;
+              const slotRef = addReference(unit, createLazyFragmentSlot(unit.natives, key, reps));
+              return {
+                rep: "result",
+                js: withState(v0, `${slotRef}.run(H,${slotRef}.refs,H.S,${v1},${v2},${v3})`),
+              };
+            }
+            if (count === 5) {
+              const v1 = convert(
+                unit,
+                compileStoredExpression(sc, unit, operands[first + 1]),
+                reps[1],
+              );
+              const v2 = convert(
+                unit,
+                compileStoredExpression(sc, unit, operands[first + 2]),
+                reps[2],
+              );
+              const v3 = convert(
+                unit,
+                compileStoredExpression(sc, unit, operands[first + 3]),
+                reps[3],
+              );
+              const v4 = convert(
+                unit,
+                compileStoredExpression(sc, unit, operands[first + 4]),
+                reps[4],
+              );
+              nextVersion(unit);
+              unit.isCrossing = true;
+              const slotRef = addReference(unit, createLazyFragmentSlot(unit.natives, key, reps));
+              return {
+                rep: "result",
+                js: withState(v0, `${slotRef}.run(H,${slotRef}.refs,H.S,${v1},${v2},${v3},${v4})`),
+              };
+            }
+            let argsJs = v0;
+            for (let i = 1; i < count; i++) {
+              argsJs += `,${convert(unit, compileStoredExpression(sc, unit, operands[first + i]), reps[i])}`;
+            }
+            nextVersion(unit);
+            unit.isCrossing = true;
+            const slotRef = addReference(unit, createLazyFragmentSlot(unit.natives, key, reps));
+            return { rep: "result", js: `H.lN(${slotRef},[${argsJs}])` };
+          } else {
+            const fragment = getFragment(unit.natives, key);
+            if (fragment !== null) return compileStoredFragCall(sc, unit, first, count, fragment);
+          }
+        } else {
+          const definition = sc.defsById.get(textId)!;
+          if (
+            !definition.isRecursive &&
+            (unit.branchDepth === 0 ||
+              (unit.isLoop &&
+                unit.branchDepth <= 2 &&
+                isSmallStoredCallee(sc, definition, SMALL_INLINE_NODES))) &&
+            unit.inlined < INLINED_MOST &&
+            unit.slotCount < 64 &&
+            definition.params.length === count &&
+            definition.params[0]?.name === "s"
+          ) {
+            const inlined = inlineStoredFragment(sc, unit, first, count, key, definition);
+            if (inlined !== undefined) return inlined;
+          } else if (isLazyResultCandidate(definition)) {
+            const reps = getLazyReps(count);
+            const v0 = convert(unit, compileStoredExpression(sc, unit, operands[first]), reps[0]);
+            if (count === 2) {
+              const v1 = convert(
+                unit,
+                compileStoredExpression(sc, unit, operands[first + 1]),
+                reps[1],
+              );
+              nextVersion(unit);
+              unit.isCrossing = true;
+              const slotRef = addReference(unit, createLazyFragmentSlot(unit.natives, key, reps));
+              return {
+                rep: "result",
+                js: withState(v0, `${slotRef}.run(H,${slotRef}.refs,H.S,${v1})`),
+              };
+            }
+            if (count === 3) {
+              const v1 = convert(
+                unit,
+                compileStoredExpression(sc, unit, operands[first + 1]),
+                reps[1],
+              );
+              const v2 = convert(
+                unit,
+                compileStoredExpression(sc, unit, operands[first + 2]),
+                reps[2],
+              );
+              nextVersion(unit);
+              unit.isCrossing = true;
+              const slotRef = addReference(unit, createLazyFragmentSlot(unit.natives, key, reps));
+              return {
+                rep: "result",
+                js: withState(v0, `${slotRef}.run(H,${slotRef}.refs,H.S,${v1},${v2})`),
+              };
+            }
+            if (count === 4) {
+              const v1 = convert(
+                unit,
+                compileStoredExpression(sc, unit, operands[first + 1]),
+                reps[1],
+              );
+              const v2 = convert(
+                unit,
+                compileStoredExpression(sc, unit, operands[first + 2]),
+                reps[2],
+              );
+              const v3 = convert(
+                unit,
+                compileStoredExpression(sc, unit, operands[first + 3]),
+                reps[3],
+              );
+              nextVersion(unit);
+              unit.isCrossing = true;
+              const slotRef = addReference(unit, createLazyFragmentSlot(unit.natives, key, reps));
+              return {
+                rep: "result",
+                js: withState(v0, `${slotRef}.run(H,${slotRef}.refs,H.S,${v1},${v2},${v3})`),
+              };
+            }
+            if (count === 5) {
+              const v1 = convert(
+                unit,
+                compileStoredExpression(sc, unit, operands[first + 1]),
+                reps[1],
+              );
+              const v2 = convert(
+                unit,
+                compileStoredExpression(sc, unit, operands[first + 2]),
+                reps[2],
+              );
+              const v3 = convert(
+                unit,
+                compileStoredExpression(sc, unit, operands[first + 3]),
+                reps[3],
+              );
+              const v4 = convert(
+                unit,
+                compileStoredExpression(sc, unit, operands[first + 4]),
+                reps[4],
+              );
+              nextVersion(unit);
+              unit.isCrossing = true;
+              const slotRef = addReference(unit, createLazyFragmentSlot(unit.natives, key, reps));
+              return {
+                rep: "result",
+                js: withState(v0, `${slotRef}.run(H,${slotRef}.refs,H.S,${v1},${v2},${v3},${v4})`),
+              };
+            }
+            let argsJs = v0;
+            for (let i = 1; i < count; i++) {
+              argsJs += `,${convert(unit, compileStoredExpression(sc, unit, operands[first + i]), reps[i])}`;
+            }
+            nextVersion(unit);
+            unit.isCrossing = true;
+            const slotRef = addReference(unit, createLazyFragmentSlot(unit.natives, key, reps));
+            return { rep: "result", js: `H.lN(${slotRef},[${argsJs}])` };
+          } else {
+            const fragment = getFragment(unit.natives, key);
+            if (fragment !== null) return compileStoredFragCall(sc, unit, first, count, fragment);
+          }
+        }
       }
       return compileStoredCrossing(sc, unit, node, key);
     }
@@ -7072,9 +8579,93 @@ const compileStoredApply = (sc: StoredCompilerState, unit: Unit, node: number): 
           const sum = left.constant + right.constant;
           if ((sum | 0) === sum) return raw(unit, sum);
         }
+        if (
+          left.sym !== undefined &&
+          left.sym.kind === "globalDef" &&
+          typeof left.symValue === "number" &&
+          typeof right.constant === "number"
+        ) {
+          const sum = left.symValue + right.constant;
+          if ((sum | 0) === sum) {
+            return {
+              rep: "raw",
+              js: "",
+              sym: new SymConst("globalDef", left.sym.key, left.sym.delta + right.constant),
+              symValue: sum,
+            };
+          }
+        }
+        if (
+          right.sym !== undefined &&
+          right.sym.kind === "globalDef" &&
+          typeof right.symValue === "number" &&
+          typeof left.constant === "number"
+        ) {
+          const sum = left.constant + right.symValue;
+          if ((sum | 0) === sum) {
+            return {
+              rep: "raw",
+              js: "",
+              sym: new SymConst("globalDef", right.sym.key, right.sym.delta + left.constant),
+              symValue: sum,
+            };
+          }
+        }
         return {
           rep: "raw",
           js: `H.add(${addReference(unit, unit.natives.program)},${convert(unit, left, "raw")},${convert(unit, right, "raw")})`,
+        };
+      }
+      break;
+    }
+    case SC_OP_LE:
+    case SC_OP_LT:
+    case SC_OP_GT:
+    case SC_OP_GE: {
+      const opKey = op === SC_OP_LE ? "<=" : op === SC_OP_LT ? "<" : op === SC_OP_GT ? ">" : ">=";
+      if (count === 2 && getTlaDefinition(unit.natives.program, opKey) === undefined) {
+        const left = compileStoredExpression(sc, unit, operands[first]);
+        const right = compileStoredExpression(sc, unit, operands[first + 1]);
+        if (typeof left.constant === "number" && typeof right.constant === "number") {
+          const val =
+            op === SC_OP_LE
+              ? left.constant <= right.constant
+              : op === SC_OP_LT
+                ? left.constant < right.constant
+                : op === SC_OP_GT
+                  ? left.constant > right.constant
+                  : left.constant >= right.constant;
+          return { rep: "raw", js: val ? "true" : "false", constant: val, isBool: true };
+        }
+        const helper =
+          op === SC_OP_LE ? "tLe" : op === SC_OP_LT ? "tLt" : op === SC_OP_GT ? "tGt" : "tGe";
+        return {
+          rep: "raw",
+          js: `H.${helper}(${addReference(unit, unit.natives.program)},${convert(unit, left, "raw")},${convert(unit, right, "raw")})`,
+          isBool: true,
+        };
+      }
+      break;
+    }
+    case SC_OP_MERGE: {
+      if (count === 2 && getTlaDefinition(unit.natives.program, "@@") === undefined) {
+        const left = compileStoredExpression(sc, unit, operands[first]);
+        const right = compileStoredExpression(sc, unit, operands[first + 1]);
+        return {
+          rep: "raw",
+          js: `H.merge(${addReference(unit, unit.natives.program)},${convert(unit, left, "raw")},${convert(unit, right, "raw")})`,
+        };
+      }
+      break;
+    }
+    case SC_OP_SUBSEQ: {
+      if (count === 3 && getTlaDefinition(unit.natives.program, "SubSeq") === undefined) {
+        const seq = compileStoredExpression(sc, unit, operands[first]);
+        const start = compileStoredExpression(sc, unit, operands[first + 1]);
+        const end = compileStoredExpression(sc, unit, operands[first + 2]);
+        return {
+          rep: "raw",
+          js: `H.subSeq(${addReference(unit, unit.natives.program)},${convert(unit, seq, "raw")},${convert(unit, start, "raw")},${convert(unit, end, "raw")})`,
         };
       }
       break;
@@ -7137,6 +8728,49 @@ const compileStoredExpression = (sc: StoredCompilerState, unit: Unit, node: numb
       const rawName = texts[id];
       if (rawName === "TRUE") return raw(unit, true);
       if (rawName === "FALSE") return raw(unit, false);
+      if (id < sc.defIndexByTextId.length) {
+        const defIdx = sc.defIndexByTextId[id];
+        if (defIdx >= 0 && nodeCounts[sc.stored.definitionNodes[defIdx]] === 1) {
+          const refBodyKind = kinds[sc.stored.bodyNodes[defIdx]];
+          if (refBodyKind === CODE_KINDS.Number && rawName.includes("Base")) {
+            return {
+              rep: "raw",
+              js: "",
+              sym: new SymConst("globalDef", resolveStoredKey(sc, id), 0),
+              symValue: getStoredGlobal(sc, id),
+            };
+          }
+          if (
+            refBodyKind === CODE_KINDS.Record ||
+            refBodyKind === CODE_KINDS.Apply ||
+            refBodyKind === CODE_KINDS.Tuple
+          ) {
+            const pureInfo = computePureConstInfo(sc, defIdx);
+            if (pureInfo !== null && pureInfo[3]) {
+              return {
+                rep: "raw",
+                js: "",
+                sym: new SymConst("globalDef", resolveStoredKey(sc, id), 0),
+                symValue: getStoredGlobal(sc, id),
+              };
+            }
+          }
+        } else if (defIdx < 0 && isStoredBaseNumber(sc, id)) {
+          return {
+            rep: "raw",
+            js: "",
+            sym: new SymConst("globalDef", resolveStoredKey(sc, id), 0),
+            symValue: getStoredGlobal(sc, id),
+          };
+        }
+      } else if (isStoredBaseNumber(sc, id)) {
+        return {
+          rep: "raw",
+          js: "",
+          sym: new SymConst("globalDef", resolveStoredKey(sc, id), 0),
+          symValue: getStoredGlobal(sc, id),
+        };
+      }
       return raw(unit, getStoredGlobal(sc, id));
     }
     case CODE_KINDS.Let:
@@ -7161,10 +8795,16 @@ const compileStoredExpression = (sc: StoredCompilerState, unit: Unit, node: numb
       // eslint-disable-next-line unicorn/no-new-array
       const codes = new Array<Code>(count);
       let allConstant = true;
+      let allConstOrSym = true;
+      let hasSym = false;
       for (let i = 0; i < count; i++) {
         const compiled = compileStoredExpression(sc, unit, operands[first + i]);
         codes[i] = compiled;
-        if (compiled.constant === undefined) allConstant = false;
+        if (compiled.constant === undefined) {
+          allConstant = false;
+          if (compiled.sym !== undefined) hasSym = true;
+          else allConstOrSym = false;
+        }
       }
       if (allConstant) {
         rollbackRefs(unit, savedRefs);
@@ -7173,12 +8813,35 @@ const compileStoredExpression = (sc: StoredCompilerState, unit: Unit, node: numb
         for (let i = 0; i < count; i++) constants[i] = codes[i].constant!;
         return raw(unit, createTuple(constants));
       }
+      if (allConstOrSym && hasSym) {
+        rollbackRefs(unit, savedRefs);
+        // eslint-disable-next-line unicorn/no-new-array
+        const values = new Array<Value>(count);
+        // eslint-disable-next-line unicorn/no-new-array
+        const items = new Array<SymConst | Value>(count);
+        for (let i = 0; i < count; i++) {
+          const c = codes[i];
+          if (c.sym !== undefined) {
+            values[i] = c.symValue!;
+            items[i] = c.sym;
+          } else {
+            values[i] = c.constant!;
+            items[i] = c.constant!;
+          }
+        }
+        return {
+          rep: "raw",
+          js: "",
+          sym: new SymConst("tuple", "", 0, items),
+          symValue: createTuple(values),
+        };
+      }
       // eslint-disable-next-line unicorn/no-new-array
       const elements = new Array<string>(count);
       for (let i = 0; i < count; i++) {
         const c = codes[i];
         const value = convert(unit, c, "n");
-        elements[i] = c.constant !== undefined ? value : `H.tn(${value})`;
+        elements[i] = c.constant !== undefined || c.sym !== undefined ? value : `H.tn(${value})`;
       }
       return { rep: "n", js: `[${elements.join(",")}]` };
     }
@@ -7189,18 +8852,58 @@ const compileStoredExpression = (sc: StoredCompilerState, unit: Unit, node: numb
         const savedRefs = unit.references.length;
         // eslint-disable-next-line unicorn/no-new-array
         const entries = new Array<[string, Value]>(count);
-        let allConstant = true;
+        let symFields: [string, SymConst | Value][] | undefined;
+        let allConstOrSym = true;
         for (let i = 0; i < count; i++) {
           const fieldNode = operands[first + i];
+          const fieldName = texts[names[fieldNode]];
           const compiled = compileStoredExpression(sc, unit, operands[firsts[fieldNode]]);
-          if (compiled.constant === undefined) {
-            allConstant = false;
+          if (compiled.constant !== undefined) {
+            entries[i] = [fieldName, compiled.constant];
+            if (symFields !== undefined) symFields[i] = [fieldName, compiled.constant];
+          } else if (compiled.sym !== undefined) {
+            if (symFields === undefined) {
+              // eslint-disable-next-line unicorn/no-new-array
+              symFields = new Array<[string, SymConst | Value]>(count);
+              for (let j = 0; j < i; j++) symFields[j] = entries[j];
+            }
+            entries[i] = [fieldName, compiled.symValue!];
+            symFields[i] = [fieldName, compiled.sym];
+          } else {
+            allConstOrSym = false;
             break;
           }
-          entries[i] = [texts[names[fieldNode]], compiled.constant];
         }
         rollbackRefs(unit, savedRefs);
-        if (allConstant) return raw(unit, createRecord(entries));
+        if (allConstOrSym) {
+          if (symFields !== undefined) {
+            return {
+              rep: "raw",
+              js: "",
+              sym: new SymConst("record", "", 0, undefined, symFields),
+              symValue: createRecord(entries),
+            };
+          }
+          return raw(unit, createRecord(entries));
+        }
+        if (symFields !== undefined) {
+          unit.hasUnsymbolicBase = true;
+        } else {
+          const stack = [node];
+          while (stack.length > 0) {
+            const cur = stack.pop()!;
+            const ck = kinds[cur];
+            if (ck === CODE_KINDS.Identifier && isStoredBaseNumber(sc, names[cur])) {
+              unit.hasUnsymbolicBase = true;
+              break;
+            }
+            const cc = nodeCounts[cur];
+            if (cc > 0) {
+              const cf = firsts[cur];
+              for (let j = 0; j < cc; j++) stack.push(operands[cf + j]);
+            }
+          }
+        }
         const builder = getFastBodyState(sc.natives, sc.stored, sc.accepted);
         const built = buildFastNode(builder, node);
         return raw(unit, evaluate(built, { ...unit.natives.program.context, scope: undefined }));
@@ -7291,6 +8994,7 @@ const compileStoredExpression = (sc: StoredCompilerState, unit: Unit, node: numb
       for (let i = 0; i < count; i++) {
         const compiled = compileStoredExpression(sc, unit, operands[first + i]);
         if (compiled.constant === undefined) {
+          if (compiled.sym !== undefined) unit.hasUnsymbolicBase = true;
           allConstant = false;
           break;
         }
@@ -7651,13 +9355,7 @@ const readBinaryPoolRef = (image: BinaryFragmentsImage, natives: NativePorts): u
     case 8: {
       const key = getFragStr(image, words[poolReadPos++]);
       const arity = words[poolReadPos++];
-      const slot: LazyFragmentSlot = {
-        fragment: undefined,
-        natives,
-        key,
-        reps: getLazyReps(arity),
-      };
-      return slot;
+      return createLazyFragmentSlot(natives, key, getLazyReps(arity));
     }
     case 9: {
       const key = getFragStr(image, words[poolReadPos++]);
@@ -8116,24 +9814,30 @@ const recordCompiledFragment = (
 
 const compileStoredFragment = (
   natives: NativePorts,
-  definition: Definition & { kind: "Operator" },
   stored: LazyStoredCode,
   accepted: NonNullable<LazyStoredCode["accepted"]>,
   tree: number,
   isLoop = false,
-): { readonly fragment: Fragment; readonly source: string; readonly inlined: number } => {
+): {
+  readonly fragment: Fragment;
+  readonly source: string;
+  readonly inlined: number;
+  readonly inlinedDeps: readonly { readonly key: string; readonly tree: number }[];
+  readonly refOverrides: ReadonlyMap<number, MemRefSlot> | undefined;
+  readonly hasUnsymbolicBase: boolean;
+} => {
   if (!natives.program.context.environment.isCodeGenerationAllowed) {
     throw new TlaStepEngineFallback("a fragment where code generation isn't allowed");
-  }
-  const params = definition.params;
-  if (params[0]?.name !== "s") throw new TlaStepEngineFallback("a fragment of no state");
-  for (let i = 0; i < params.length; i++) {
-    if (params[i].arity > 0) throw new TlaStepEngineFallback("an operator parameter");
   }
   const sc = getStoredCompiler(natives, stored, accepted);
   const code = sc.code;
   const defNode = stored.definitionNodes[tree];
   const defFirst = code.firsts[defNode];
+  const paramCount = code.counts[defNode] - 1;
+  if (paramCount === 0 || code.texts[code.names[code.operands[defFirst]]] !== "s") {
+    throw new TlaStepEngineFallback("a fragment of no state");
+  }
+  const inlinedDeps: { readonly key: string; readonly tree: number }[] = [];
   const unit: Unit = {
     natives,
     slotCount: 1,
@@ -8146,6 +9850,7 @@ const compileStoredFragment = (
     isLoop,
     functions: [],
     inlined: 0,
+    inlinedDeps,
     branchDepth: 0,
     scopeUndoNames: [],
     scopeUndoPrev: [],
@@ -8158,9 +9863,10 @@ const compileStoredFragment = (
     nextEpoch = 1;
   }
   sc.nextEpoch = nextEpoch;
+  sharedScNextEpoch = nextEpoch;
   sc.currentEpoch = nextEpoch;
   pushStoredLocal(sc, code.names[code.operands[defFirst]], 0, SC_REP_STATE, 0, 1);
-  for (let i = 1; i < params.length; i++) {
+  for (let i = 1; i < paramCount; i++) {
     pushStoredLocal(sc, code.names[code.operands[defFirst + i]], unit.slotCount++, SC_REP_N, 0, 0);
   }
   let body: { rep: Rep; statements: string[]; js: string };
@@ -8173,18 +9879,15 @@ const compileStoredFragment = (
   const frameSlot = unit.entryFrameSlot;
   const saving = frameSlot === undefined ? "" : `${getFrameSaving(frameSlot)}; `;
   const result = body.rep === "raw" ? `H.ft(H.tv(${body.js}))` : body.js;
-  const localsDecl = buildLocalDeclsJs(params.length, unit.slotCount);
+  const localsDecl = buildLocalDeclsJs(paramCount, unit.slotCount);
   const helpersSource = unit.functions.length === 0 ? "" : `${unit.functions.join("\n")}\n`;
   const statementsSource = body.statements.length === 0 ? "" : body.statements.join("");
-  const selfLoop =
-    isLoop && params.length === 4 && body.rep === "result" && frameSlot === undefined;
+  const selfLoop = isLoop && paramCount === 4 && body.rep === "result" && frameSlot === undefined;
   const source = selfLoop
     ? `"use strict";${localsDecl}${helpersSource}for(;;){${statementsSource}var lR=${result};if(lR!==H.A)return lR;var lC=H.hc();if(lC.type!=="iterate"||--lB===0)return H.A;l1=lC.ctx;l3=lC.value;}`
     : `"use strict";${localsDecl}${helpersSource}${saving}${statementsSource}return ${result}`;
-  const paramNames = selfLoop
-    ? `${getParamNamesJs(params.length)},lB`
-    : getParamNamesJs(params.length);
-  const templateKey = `${params.length}${selfLoop ? "L" : ""}\0${source}`;
+  const paramNames = selfLoop ? `${getParamNamesJs(paramCount)},lB` : getParamNamesJs(paramCount);
+  const templateKey = `${paramCount}${selfLoop ? "L" : ""}\0${source}`;
   const templates = natives.templates;
   let run = templates.get(templateKey);
   if (run === undefined) {
@@ -8203,7 +9906,7 @@ const compileStoredFragment = (
     fragment: {
       rep: body.rep === "raw" ? "n" : body.rep,
       slotCount: unit.slotCount,
-      arity: params.length,
+      arity: paramCount,
       isCrossing: unit.isCrossing,
       isLoop: selfLoop,
       refs: unit.references,
@@ -8211,6 +9914,9 @@ const compileStoredFragment = (
     },
     source,
     inlined: unit.inlined,
+    inlinedDeps,
+    refOverrides: unit.refOverrides,
+    hasUnsymbolicBase: unit.hasUnsymbolicBase === true,
   };
 };
 
@@ -8219,22 +9925,15 @@ type MemRefSlot =
   | { readonly kind: "program" }
   | { readonly kind: "port"; readonly portKey: string }
   | { readonly kind: "fragment"; readonly key: string; readonly rep?: Fragment["rep"] }
-  | { readonly kind: "lazySlot"; readonly key: string; readonly reps: readonly Rep[] };
+  | { readonly kind: "lazySlot"; readonly key: string; readonly reps: readonly Rep[] }
+  | { readonly kind: "symConst"; readonly expr: SymConst; readonly asNative: boolean };
 
-const MAX_STORED_CONTENT_FRAG_CACHE = 4096;
+const MAX_STORED_CONTENT_FRAG_CACHE = 16384;
 const storedContentFragCache = new Map<string, MemCachedFragment>();
 const contentHashStack: number[] = [];
+const pureConstStack: number[] = [];
 
-const isCrossPrefixCacheableKey = (key: string): boolean => {
-  const ch = key.charCodeAt(0);
-  // Code*, Loop*, Body*, Instantiation*, ModuleDeclarations*
-  if (ch === 67) return key.startsWith("Code");
-  if (ch === 76) return key.startsWith("Loop");
-  if (ch === 66) return key.startsWith("Body");
-  if (ch === 73) return key.startsWith("Instantiation");
-  if (ch === 77) return key.startsWith("ModuleDeclarations");
-  return false;
-};
+const isCrossPrefixCacheableKey = (key: string): boolean => !key.startsWith("Program");
 
 const hashStrMix = (s: string, h: number): number => {
   for (let i = 0; i < s.length; i++) {
@@ -8243,15 +9942,185 @@ const hashStrMix = (s: string, h: number): number => {
   return h;
 };
 
+const ensureTextHash = (sc: StoredCompilerState, textId: number): void => {
+  const flags = sc.textFlags;
+  const f = flags[textId];
+  if ((f & 1) !== 0) return;
+  const s = sc.code.texts[textId];
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 16777619);
+    h2 = Math.imul(h2 ^ (ch + i), 2246822519);
+  }
+  sc.textHash1[textId] = h1;
+  sc.textHash2[textId] = h2;
+  flags[textId] = f | 1 | (s.startsWith("Units") || s.includes("Base") ? 8 : 0);
+};
+
+const isStoredBaseNumber = (sc: StoredCompilerState, textId: number): boolean => {
+  const flags = sc.baseFlags;
+  const f = flags[textId];
+  if (f !== 0) return f === 2;
+  const rawName = sc.code.texts[textId];
+  let isBase = false;
+  if (rawName.includes("Base")) {
+    const def = getTlaDefinition(sc.natives.program, resolveStoredKey(sc, textId));
+    isBase = def?.kind === "Operator" && def.params.length === 0 && def.body.kind === "Number";
+  }
+  flags[textId] = isBase ? 2 : 1;
+  return isBase;
+};
+
+const computePureConstInfo = (
+  sc: StoredCompilerState,
+  refTree: number,
+): readonly [number, number, number, boolean] | null => {
+  const cached = sc.pureConstHashes.get(refTree);
+  if (cached !== undefined) return cached;
+  const code = sc.code;
+  const kinds = code.kinds;
+  const names = code.names;
+  const firsts = code.firsts;
+  const counts = code.counts;
+  const operands = code.operands;
+  const texts = code.texts;
+  const defIndexByTextId = sc.defIndexByTextId;
+  const defNodes = sc.stored.definitionNodes;
+  const bodyNodes = sc.stored.bodyNodes;
+  const textHash1 = sc.textHash1;
+  const textHash2 = sc.textHash2;
+  const textFlags = sc.textFlags;
+  let ph1 = 0x811c9dc5;
+  let ph2 = 0x9e3779b9;
+  let ph3 = 0x85ebca6b;
+  let psp = 0;
+  let pureCount = 0;
+  let ok = true;
+  let hasBase = false;
+  pureConstStack[psp++] = bodyNodes[refTree];
+  while (psp > 0) {
+    const pn = pureConstStack[--psp];
+    if (++pureCount > 512) {
+      ok = false;
+      break;
+    }
+    const pk = kinds[pn];
+    const pc = counts[pn];
+    const pnameId = names[pn];
+    ph1 = Math.imul(ph1 ^ (pk + 193) ^ (pc << 8), 16777619);
+    ph2 = Math.imul(ph2 ^ (pk * 37 + pc), 2246822519);
+    ph3 = Math.imul(ph3 ^ (pureCount * 23 + pk), 3266489917);
+    if (pk === CODE_KINDS.Units || pk === CODE_KINDS.Number || pk === CODE_KINDS.String) {
+      if ((textFlags[pnameId] & 1) === 0) ensureTextHash(sc, pnameId);
+      const th1 = textHash1[pnameId];
+      const th2 = textHash2[pnameId];
+      ph1 = Math.imul(ph1 ^ th1 ^ (pk + 101), 16777619);
+      ph2 = Math.imul(ph2 ^ th2 ^ (pk << 11), 2246822519);
+      ph3 = Math.imul(ph3 ^ th1 ^ th2 ^ 0x5bd1e995, 3266489917);
+    } else if (pk === CODE_KINDS.Tuple || pk === CODE_KINDS.Record) {
+      const pf = firsts[pn];
+      for (let pi = pc - 1; pi >= 0; pi--) pureConstStack[psp++] = operands[pf + pi];
+    } else if (pk === CODE_KINDS.Field) {
+      if ((textFlags[pnameId] & 1) === 0) ensureTextHash(sc, pnameId);
+      ph1 = Math.imul(ph1 ^ textHash1[pnameId] ^ 59, 16777619);
+      ph2 = Math.imul(ph2 ^ textHash2[pnameId], 2246822519);
+      const pf = firsts[pn];
+      for (let pi = pc - 1; pi >= 0; pi--) pureConstStack[psp++] = operands[pf + pi];
+    } else if (pk === CODE_KINDS.Identifier) {
+      if (pnameId < defIndexByTextId.length && defIndexByTextId[pnameId] >= 0) {
+        const subTree = defIndexByTextId[pnameId];
+        if (counts[defNodes[subTree]] !== 1) {
+          ok = false;
+          break;
+        }
+        const subBody = bodyNodes[subTree];
+        if (kinds[subBody] === CODE_KINDS.Number && texts[pnameId].includes("Base")) {
+          hasBase = true;
+          if ((textFlags[pnameId] & 1) === 0) ensureTextHash(sc, pnameId);
+          const th1 = textHash1[pnameId];
+          const th2 = textHash2[pnameId];
+          ph1 = Math.imul(ph1 ^ th1 ^ 0x4f1bbcdc, 16777619);
+          ph2 = Math.imul(ph2 ^ (th2 + 313), 2246822519);
+          ph3 = Math.imul(ph3 ^ th1 ^ th2 ^ 0x7b4a9c13, 3266489917);
+        } else {
+          pureConstStack[psp++] = subBody;
+        }
+      } else {
+        const pt = texts[pnameId];
+        if (isStoredBaseNumber(sc, pnameId)) {
+          hasBase = true;
+          if ((textFlags[pnameId] & 1) === 0) ensureTextHash(sc, pnameId);
+          const th1 = textHash1[pnameId];
+          const th2 = textHash2[pnameId];
+          ph1 = Math.imul(ph1 ^ th1 ^ 0x4f1bbcdc, 16777619);
+          ph2 = Math.imul(ph2 ^ (th2 + 313), 2246822519);
+          ph3 = Math.imul(ph3 ^ th1 ^ th2 ^ 0x7b4a9c13, 3266489917);
+        } else if (
+          pt !== "TRUE" &&
+          pt !== "FALSE" &&
+          pt !== "Empty" &&
+          pt !== "Undefined" &&
+          pt !== "Null" &&
+          pt !== "EmptyStr"
+        ) {
+          ok = false;
+          break;
+        } else {
+          if ((textFlags[pnameId] & 1) === 0) ensureTextHash(sc, pnameId);
+          ph1 = Math.imul(ph1 ^ textHash1[pnameId] ^ 67, 16777619);
+          ph2 = Math.imul(ph2 ^ textHash2[pnameId], 2246822519);
+        }
+      }
+    } else if (pk === CODE_KINDS.Apply) {
+      if (pnameId < defIndexByTextId.length && defIndexByTextId[pnameId] >= 0) {
+        ok = false;
+        break;
+      }
+      const pt = texts[pnameId];
+      if (
+        pt !== "+" &&
+        pt !== "-" &&
+        pt !== "StringUnits" &&
+        pt !== "N" &&
+        pt !== "SV" &&
+        pt !== "Str" &&
+        pt !== "IntV" &&
+        pt !== "Num" &&
+        pt !== "Bool" &&
+        pt !== "MkNum"
+      ) {
+        ok = false;
+        break;
+      }
+      if ((textFlags[pnameId] & 1) === 0) ensureTextHash(sc, pnameId);
+      ph1 = Math.imul(ph1 ^ textHash1[pnameId] ^ 73, 16777619);
+      ph2 = Math.imul(ph2 ^ textHash2[pnameId], 2246822519);
+      const pf = firsts[pn];
+      for (let pi = pc - 1; pi >= 0; pi--) pureConstStack[psp++] = operands[pf + pi];
+    } else {
+      ok = false;
+      break;
+    }
+  }
+  const result: readonly [number, number, number, boolean] | null = ok
+    ? [ph1, ph2, ph3, hasBase]
+    : null;
+  sc.pureConstHashes.set(refTree, result);
+  return result;
+};
+
 const computeStoredContentKey = (
   sc: StoredCompilerState,
   key: string,
-  definition: Definition & { kind: "Operator" },
   tree: number,
+  isRecursive: boolean,
   isLoop: boolean,
   rep: Fragment["rep"],
+  skipKeyPrefixCheck = false,
 ): string | undefined => {
-  if (!isCrossPrefixCacheableKey(key)) return undefined;
+  if (!skipKeyPrefixCheck && !isCrossPrefixCacheableKey(key)) return undefined;
   const code = sc.code;
   const kinds = code.kinds;
   const placements = code.placements;
@@ -8263,14 +10132,20 @@ const computeStoredContentKey = (
   const defIndexByTextId = sc.defIndexByTextId;
   const defNodes = sc.stored.definitionNodes;
   const bodyNodes = sc.stored.bodyNodes;
+  const textHash1 = sc.textHash1;
+  const textHash2 = sc.textHash2;
+  const textFlags = sc.textFlags;
   let h1 = 0x811c9dc5;
   let h2 = 0x9e3779b9;
   let h3 = 0x85ebca6b;
   let nodeCount = 0;
-  const params = definition.params;
-  for (let i = 0; i < params.length; i++) {
-    h1 = hashStrMix(params[i].name, h1 ^ 17);
-    h2 = Math.imul(h2 ^ params[i].arity ^ (params[i].name.length << 5), 2246822519);
+  const defNode = defNodes[tree];
+  const defFirst = firsts[defNode];
+  const paramCount = counts[defNode] - 1;
+  for (let i = 0; i < paramCount; i++) {
+    const paramName = texts[names[operands[defFirst + i]]];
+    h1 = hashStrMix(paramName, h1 ^ 17);
+    h2 = Math.imul(h2 ^ (paramName.length << 5), 2246822519);
   }
   let sp = 0;
   contentHashStack[sp++] = bodyNodes[tree];
@@ -8292,24 +10167,59 @@ const computeStoredContentKey = (
     } else if (kind === CODE_KINDS.Identifier && nameId < defIndexByTextId.length) {
       const refTree = defIndexByTextId[nameId];
       if (refTree >= 0) {
-        const refText = texts[nameId];
-        if (refText.startsWith("Units") || refText.includes("Base")) {
-          const refDefNode = defNodes[refTree];
-          if (counts[refDefNode] === 1) {
-            const refBody = bodyNodes[refTree];
-            const refKind = kinds[refBody];
-            if (
-              refKind === CODE_KINDS.Units ||
-              refKind === CODE_KINDS.Number ||
-              refKind === CODE_KINDS.String
-            ) {
-              const resolvedText = texts[names[refBody]];
-              h1 = hashStrMix(resolvedText, h1 ^ (refKind + 101));
-              h2 = Math.imul(h2 ^ resolvedText.length ^ (refKind << 11), 2246822519);
-              h3 = hashStrMix(resolvedText, h3 ^ 0x5bd1e995);
+        const refDefNode = defNodes[refTree];
+        if (counts[refDefNode] === 1) {
+          if ((textFlags[nameId] & 1) === 0) ensureTextHash(sc, nameId);
+          const isPositionalConst = (textFlags[nameId] & 8) !== 0;
+          const refBody = bodyNodes[refTree];
+          const refKind = kinds[refBody];
+          if (refKind === CODE_KINDS.Number && texts[nameId].includes("Base")) {
+            const th1 = textHash1[nameId];
+            const th2 = textHash2[nameId];
+            h1 = Math.imul(h1 ^ th1 ^ 0x4f1bbcdc, 16777619);
+            h2 = Math.imul(h2 ^ (th2 + 313), 2246822519);
+            h3 = Math.imul(h3 ^ th1 ^ th2 ^ 0x7b4a9c13, 3266489917);
+            continue;
+          }
+          if (
+            refKind === CODE_KINDS.Units ||
+            refKind === CODE_KINDS.Number ||
+            refKind === CODE_KINDS.String
+          ) {
+            if (!isPositionalConst) {
+              h1 = Math.imul(h1 ^ textHash1[nameId] ^ 41, 16777619);
+              h2 = Math.imul(h2 ^ textHash2[nameId], 2246822519);
+            }
+            const resId = names[refBody];
+            if ((textFlags[resId] & 1) === 0) ensureTextHash(sc, resId);
+            const rh1 = textHash1[resId];
+            const rh2 = textHash2[resId];
+            h1 = Math.imul(h1 ^ rh1 ^ (refKind + 101), 16777619);
+            h2 = Math.imul(h2 ^ rh2 ^ (refKind << 11), 2246822519);
+            h3 = Math.imul(h3 ^ rh1 ^ rh2 ^ 0x5bd1e995, 3266489917);
+            continue;
+          }
+          if (
+            refKind === CODE_KINDS.Tuple ||
+            refKind === CODE_KINDS.Record ||
+            refKind === CODE_KINDS.Apply
+          ) {
+            const cachedPure = computePureConstInfo(sc, refTree);
+            if (cachedPure !== null) {
+              if (cachedPure[3]) {
+                h1 = Math.imul(h1 ^ textHash1[nameId] ^ 0x2c1b3c6d, 16777619);
+                h2 = Math.imul(h2 ^ (textHash2[nameId] + 521), 2246822519);
+              }
+              h1 = Math.imul(h1 ^ cachedPure[0], 16777619);
+              h2 = Math.imul(h2 ^ cachedPure[1], 2246822519);
+              h3 = Math.imul(h3 ^ cachedPure[2], 3266489917);
               continue;
             }
             if (refKind === CODE_KINDS.Tuple) {
+              if (!isPositionalConst) {
+                h1 = Math.imul(h1 ^ textHash1[nameId] ^ 43, 16777619);
+                h2 = Math.imul(h2 ^ textHash2[nameId], 2246822519);
+              }
               const rFirst = firsts[refBody];
               const rCount = counts[refBody];
               h1 = Math.imul(h1 ^ (rCount + 203), 16777619);
@@ -8320,19 +10230,22 @@ const computeStoredContentKey = (
             }
             return undefined;
           }
-        } else if (counts[defNodes[refTree]] === 1) {
           return undefined;
         }
       }
-      const text = texts[nameId];
-      h1 = hashStrMix(text, h1 ^ 31);
-      h2 = Math.imul(h2 ^ text.length, 2246822519);
-      h3 = hashStrMix(text, h3 ^ 0x27d4eb2d);
+      if ((textFlags[nameId] & 1) === 0) ensureTextHash(sc, nameId);
+      const th1 = textHash1[nameId];
+      const th2 = textHash2[nameId];
+      h1 = Math.imul(h1 ^ th1 ^ 31, 16777619);
+      h2 = Math.imul(h2 ^ th2, 2246822519);
+      h3 = Math.imul(h3 ^ th1 ^ th2 ^ 0x27d4eb2d, 3266489917);
     } else if (nameId >= 0 && nameId < texts.length) {
-      const text = texts[nameId];
-      h1 = hashStrMix(text, h1 ^ 31);
-      h2 = Math.imul(h2 ^ text.length, 2246822519);
-      h3 = hashStrMix(text, h3 ^ 0x27d4eb2d);
+      if ((textFlags[nameId] & 1) === 0) ensureTextHash(sc, nameId);
+      const th1 = textHash1[nameId];
+      const th2 = textHash2[nameId];
+      h1 = Math.imul(h1 ^ th1 ^ 31, 16777619);
+      h2 = Math.imul(h2 ^ th2, 2246822519);
+      h3 = Math.imul(h3 ^ th1 ^ th2 ^ 0x27d4eb2d, 3266489917);
     }
     if (count > 0) {
       const first = firsts[node];
@@ -8341,7 +10254,7 @@ const computeStoredContentKey = (
       }
     }
   }
-  return `${key}\0${isLoop ? 1 : 0}${definition.isRecursive ? 1 : 0}${rep}\0${nodeCount}:${h1 >>> 0}:${h2 >>> 0}:${h3 >>> 0}`;
+  return `${isRecursive ? `${key}\0` : ""}${isLoop ? 1 : 0}${isRecursive ? 1 : 0}${rep}\0${nodeCount}:${h1 >>> 0}:${h2 >>> 0}:${h3 >>> 0}`;
 };
 
 interface MemCachedFragment {
@@ -8352,11 +10265,74 @@ interface MemCachedFragment {
   readonly isLoop: boolean | undefined;
   readonly run: DirectRun;
   readonly refs: readonly MemRefSlot[];
+  readonly inlinedDeps?: readonly {
+    readonly key: string;
+    readonly shortName?: string;
+    readonly contentKey: string;
+  }[];
+  next?: MemCachedFragment;
 }
 
-const MAX_PREFIX_FRAG_CACHES = 8;
+const getMemoizedHelperContentKey = (
+  sc: StoredCompilerState,
+  key: string,
+  tree: number,
+): string | null => {
+  const existing = sc.contentKeys.get(tree);
+  if (existing !== undefined) return existing;
+  const computed =
+    computeStoredContentKey(
+      sc,
+      key,
+      tree,
+      isStoredTreeRecursive(sc, tree),
+      false,
+      "result",
+      true,
+    ) ?? null;
+  sc.contentKeys.set(tree, computed);
+  return computed;
+};
+
+const MAX_PREFIX_FRAG_CACHES = 16;
 const prefixFragmentCaches = new Map<string, Map<string, MemCachedFragment | null>>();
+const astDefFragCache = new WeakMap<Definition, Map<string, MemCachedFragment | null>>();
+const envAstCacheKeyMap = new WeakMap<object, string | null>();
 const portKeyByRunCache = new WeakMap<NativePorts, Map<unknown, string>>();
+
+const getEnvAstCacheKey = (natives: NativePorts): string | undefined => {
+  const env = natives.program.context.environment;
+  let base = envAstCacheKeyMap.get(env);
+  if (base === undefined) {
+    if (env.substitutions.size > 0) {
+      base = null;
+    } else {
+      const parts: string[] = [];
+      let ok = true;
+      for (const [k, v] of env.constants) {
+        if (k === "CodeArgs") continue;
+        if (typeof v === "string") parts.push(`${k}=s:${v}`);
+        else if (typeof v === "number") parts.push(`${k}=n:${v}`);
+        else if (typeof v === "boolean") parts.push(`${k}=b:${v ? 1 : 0}`);
+        else if (typeof v === "object" && v !== null && v.kind === "ModelValue") {
+          parts.push(`${k}=m:${v.name}`);
+        } else {
+          ok = false;
+          break;
+        }
+      }
+      if (ok) {
+        parts.sort();
+        base = `${parts.join("\0")}\x01${env.replacedDefinitions.size}`;
+      } else {
+        base = null;
+      }
+    }
+    envAstCacheKeyMap.set(env, base);
+  }
+  if (base === null) return undefined;
+  return `${base}\x01${natives.ports.size}`;
+};
 
 const getPortKeyByRun = (natives: NativePorts): Map<unknown, string> => {
   let map = portKeyByRunCache.get(natives);
@@ -8392,6 +10368,7 @@ const isSafeMemConst = (val: unknown): boolean => {
     val instanceof NObj ||
     val instanceof NSym ||
     val instanceof NRef ||
+    val instanceof NEnvBase ||
     val instanceof NLocalBase ||
     val instanceof Raw ||
     val instanceof NCompletion ||
@@ -8427,10 +10404,18 @@ const isSafeMemConst = (val: unknown): boolean => {
 const encodeMemRefs = (
   refs: readonly unknown[],
   natives: NativePorts,
+  refOverrides?: ReadonlyMap<number, MemRefSlot>,
 ): MemRefSlot[] | undefined => {
   const portKeyByRun = getPortKeyByRun(natives);
-  const out: MemRefSlot[] = Array.from({ length: refs.length });
+  const len = refs.length;
+  // eslint-disable-next-line unicorn/no-new-array
+  const out = new Array<MemRefSlot>(len);
   for (let i = 0; i < refs.length; i++) {
+    const override = refOverrides?.get(i);
+    if (override !== undefined) {
+      out[i] = override;
+      continue;
+    }
     const ref = refs[i];
     if (ref === natives.program) {
       out[i] = { kind: "program" };
@@ -8438,9 +10423,16 @@ const encodeMemRefs = (
     }
     if (typeof ref === "function") {
       const portKey = portKeyByRun.get(ref);
-      if (portKey === undefined) return undefined;
-      out[i] = { kind: "port", portKey };
-      continue;
+      if (portKey !== undefined) {
+        out[i] = { kind: "port", portKey };
+        continue;
+      }
+      const maybeShape = ref as { readonly names?: unknown; readonly shape?: unknown };
+      if (Array.isArray(maybeShape.names) && typeof maybeShape.shape === "number") {
+        out[i] = { kind: "const", value: ref };
+        continue;
+      }
+      return undefined;
     }
     if (typeof ref === "object" && ref !== null) {
       const fragKey = fragmentKeyByObj.get(ref as Fragment);
@@ -8460,11 +10452,77 @@ const encodeMemRefs = (
   return out;
 };
 
+const evalSymConst = (expr: SymConst, natives: NativePorts): Value | undefined => {
+  if (expr.kind === "globalDef") {
+    let val: Value | undefined;
+    const sc = natives.storedCompiler;
+    const shortName = expr.shortName;
+    if (sc !== undefined && shortName !== undefined) {
+      val = sc.globalsByShortName.get(shortName);
+      if (val === undefined) {
+        let textId = sc.code.textIds?.get(shortName);
+        if (textId === undefined) {
+          let tree = -1;
+          if (sc.stored.treeNameIndex !== undefined) {
+            tree = findStoredTreeByName(sc.stored, shortName);
+          } else if (sc.defIndexByName !== undefined) {
+            tree = sc.defIndexByName.get(shortName) ?? -1;
+          }
+          if (tree >= 0) textId = sc.code.names[sc.stored.definitionNodes[tree]];
+        }
+        if (textId !== undefined) {
+          val = getStoredGlobal(sc, textId);
+          sc.globalsByShortName.set(shortName, val);
+        }
+      }
+    }
+    if (val === undefined) {
+      const def = getTlaDefinition(natives.program, expr.key);
+      if (def?.kind !== "Operator") return undefined;
+      val = getOperatorGlobalValue(natives.program, def, () => expr.key);
+    }
+    if (expr.delta === 0) return val;
+    return typeof val === "number" ? val + expr.delta : undefined;
+  }
+  if (expr.kind === "tuple") {
+    const items = expr.items!;
+    // eslint-disable-next-line unicorn/no-new-array
+    const out = new Array<Value>(items.length);
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (item instanceof SymConst) {
+        const v = evalSymConst(item, natives);
+        if (v === undefined) return undefined;
+        out[i] = v;
+      } else {
+        out[i] = item;
+      }
+    }
+    return createTuple(out);
+  }
+  const fields = expr.fields!;
+  // eslint-disable-next-line unicorn/no-new-array
+  const entries = new Array<[string, Value]>(fields.length);
+  for (let i = 0; i < fields.length; i++) {
+    const [name, rawVal] = fields[i];
+    if (rawVal instanceof SymConst) {
+      const v = evalSymConst(rawVal, natives);
+      if (v === undefined) return undefined;
+      entries[i] = [name, v];
+    } else {
+      entries[i] = [name, rawVal];
+    }
+  }
+  return createRecord(entries);
+};
+
 const hydrateMemFragment = (
   entry: MemCachedFragment,
   natives: NativePorts,
 ): Fragment | undefined => {
-  const refs: unknown[] = Array.from({ length: entry.refs.length });
+  const len = entry.refs.length;
+  // eslint-disable-next-line unicorn/no-new-array
+  const refs = new Array<unknown>(len);
   for (let i = 0; i < entry.refs.length; i++) {
     const slot = entry.refs[i];
     switch (slot.kind) {
@@ -8488,13 +10546,22 @@ const hydrateMemFragment = (
         break;
       }
       case "lazySlot":
-        refs[i] = {
-          fragment: undefined,
-          natives,
-          key: slot.key,
-          reps: slot.reps.slice(),
-        } satisfies LazyFragmentSlot;
+        refs[i] = createLazyFragmentSlot(natives, slot.key, slot.reps.slice());
         break;
+      case "symConst": {
+        const val = evalSymConst(slot.expr, natives);
+        if (val === undefined) return undefined;
+        if (slot.asNative) {
+          try {
+            refs[i] = toNativeConstant(val);
+          } catch {
+            return undefined;
+          }
+        } else {
+          refs[i] = val;
+        }
+        break;
+      }
     }
   }
   return {
@@ -8533,17 +10600,64 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
       }
     }
   }
-  const definition = getTlaDefinition(natives.program, key);
-  if (definition?.kind !== "Operator") return null;
-  const rep =
-    definition.isRecursive &&
-    inferKind(
-      natives.program,
-      key,
-      definition.params.map((_param, index): Kind => (index === 0 ? "state" : "value")),
-    ) === "record"
-      ? "record"
-      : "result";
+  let definition: (Definition & { kind: "Operator" }) | undefined;
+  let lazyStored: LazyStoredCode | undefined;
+  let lazyTree = -1;
+  let isRecursive = false;
+  let rep: Fragment["rep"] = "result";
+  const existingSc = natives.storedCompiler;
+  if (
+    existingSc !== undefined &&
+    key.length > 12 &&
+    key.charCodeAt(key.length - 12) === 64 &&
+    key.endsWith("@ProgramCode")
+  ) {
+    const env = natives.program.context.environment;
+    if (env.substitutions.size === 0 || !env.substitutions.has(key)) {
+      const shortName = key.slice(0, -12);
+      const stored = existingSc.stored;
+      let tree = -1;
+      if (stored.treeNameIndex !== undefined) {
+        tree = findStoredTreeByName(stored, shortName);
+      } else if (existingSc.defIndexByName !== undefined) {
+        tree = existingSc.defIndexByName.get(shortName) ?? -1;
+      } else {
+        const tid = existingSc.code.textIds?.get(shortName);
+        if (tid !== undefined && tid < existingSc.defIndexByTextId.length) {
+          tree = existingSc.defIndexByTextId[tid];
+        }
+      }
+      if (
+        tree >= 0 &&
+        existingSc.defIndexByTextId[existingSc.code.names[stored.definitionNodes[tree]]] === tree &&
+        stored.recursiveNames !== undefined &&
+        !stored.recursiveNames.has(shortName)
+      ) {
+        lazyStored = stored;
+        lazyTree = tree;
+      }
+    }
+  }
+  if (lazyStored === undefined) {
+    const foundDef = getTlaDefinition(natives.program, key);
+    if (foundDef?.kind !== "Operator") return null;
+    definition = foundDef;
+    isRecursive = foundDef.isRecursive === true;
+    rep =
+      isRecursive &&
+      inferKind(
+        natives.program,
+        key,
+        foundDef.params.map((_param, index): Kind => (index === 0 ? "state" : "value")),
+      ) === "record"
+        ? "record"
+        : "result";
+    const lazy = getLazyStoredBody(foundDef);
+    if (lazy !== undefined) {
+      lazyStored = lazy.stored;
+      lazyTree = lazy.tree;
+    }
+  }
   const placeholder: Fragment = {
     rep,
     slotCount: 0,
@@ -8557,16 +10671,19 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
   let compiled: Fragment | null = null;
   let compiledSource: string | undefined;
   let compiledInlined = -1;
+  let compiledInlinedDeps: readonly { readonly key: string; readonly tree: number }[] | undefined;
+  let compiledRefOverrides: ReadonlyMap<number, MemRefSlot> | undefined;
+  let compiledHasUnsymbolicBase = false;
   let contentCacheKey: string | undefined;
+  let contentSc: StoredCompilerState | undefined;
   let activeRecorder: FragmentCacheRecorder | undefined;
-  const lazy = getLazyStoredBody(definition);
   const memPrefixKey =
-    lazy !== undefined &&
-    lazy.stored.accepted !== undefined &&
-    lazy.stored.prefixKey !== undefined &&
-    lazy.stored.prefixTreeCount !== undefined &&
-    lazy.tree < lazy.stored.prefixTreeCount
-      ? lazy.stored.prefixKey
+    lazyStored !== undefined &&
+    lazyStored.accepted !== undefined &&
+    lazyStored.prefixKey !== undefined &&
+    lazyStored.prefixTreeCount !== undefined &&
+    lazyTree < lazyStored.prefixTreeCount
+      ? lazyStored.prefixKey
       : undefined;
   const memPrefixMap =
     memPrefixKey !== undefined && natives.program.context.environment.isCodeGenerationAllowed
@@ -8593,8 +10710,8 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
       }
     }
   }
-  if (lazy !== undefined && lazy.stored.accepted !== undefined) {
-    const cacheKey = lazy.stored.cacheKey;
+  if (lazyStored !== undefined && lazyStored.accepted !== undefined) {
+    const cacheKey = lazyStored.cacheKey;
     const cacheState = cacheKey !== undefined ? initFragmentCache(natives, cacheKey) : undefined;
     if (
       cacheState?.loadedRuns !== undefined &&
@@ -8615,25 +10732,100 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
     }
     if (compiled === null) {
       if (natives.program.context.environment.isCodeGenerationAllowed) {
-        const sc = getStoredCompiler(natives, lazy.stored, lazy.stored.accepted);
-        contentCacheKey = computeStoredContentKey(sc, key, definition, lazy.tree, isLoop, rep);
+        const sc = getStoredCompiler(natives, lazyStored, lazyStored.accepted);
+        contentSc = sc;
+        contentCacheKey = computeStoredContentKey(sc, key, lazyTree, isRecursive, isLoop, rep);
         if (contentCacheKey !== undefined) {
-          const cachedContent = storedContentFragCache.get(contentCacheKey);
-          if (cachedContent !== undefined) {
-            const hydrated = hydrateMemFragment(cachedContent, natives);
-            if (hydrated !== undefined) {
-              storedContentFragCache.delete(contentCacheKey);
-              storedContentFragCache.set(contentCacheKey, cachedContent);
-              placeholder.rep = hydrated.rep;
-              placeholder.slotCount = hydrated.slotCount;
-              placeholder.arity = hydrated.arity;
-              placeholder.isCrossing = hydrated.isCrossing;
-              placeholder.isLoop = hydrated.isLoop;
-              placeholder.refs = hydrated.refs;
-              placeholder.run = hydrated.run;
-              natives.fragments.set(key, placeholder);
-              if (memPrefixMap !== undefined) memPrefixMap.set(key, cachedContent);
-              return placeholder;
+          const cachedHead = storedContentFragCache.get(contentCacheKey);
+          if (cachedHead !== undefined) {
+            const textIds = sc.code.textIds;
+            const defIndexByTextId = sc.defIndexByTextId;
+            const storedDefNodes = sc.stored.definitionNodes;
+            const codeNames = sc.code.names;
+            const hasTreeIndex = sc.stored.treeNameIndex !== undefined;
+            const defByName = sc.defIndexByName;
+            for (
+              let cachedContent: MemCachedFragment | undefined = cachedHead;
+              cachedContent !== undefined;
+              cachedContent = cachedContent.next
+            ) {
+              let depsMatch = true;
+              const inlinedDeps = cachedContent.inlinedDeps;
+              if (inlinedDeps !== undefined) {
+                for (let di = 0; di < inlinedDeps.length; di++) {
+                  const dep = inlinedDeps[di];
+                  const shortName = dep.shortName;
+                  if (
+                    shortName !== undefined &&
+                    (hasTreeIndex || defByName !== undefined || textIds !== undefined)
+                  ) {
+                    let defIdx = -1;
+                    if (hasTreeIndex) {
+                      const found = findStoredTreeByName(sc.stored, shortName);
+                      if (
+                        found >= 0 &&
+                        defIndexByTextId[codeNames[storedDefNodes[found]]] === found
+                      ) {
+                        defIdx = found;
+                      }
+                    } else if (defByName !== undefined) {
+                      const found = defByName.get(shortName);
+                      if (
+                        found !== undefined &&
+                        defIndexByTextId[codeNames[storedDefNodes[found]]] === found
+                      ) {
+                        defIdx = found;
+                      }
+                    } else if (textIds !== undefined) {
+                      const tid = textIds.get(shortName);
+                      if (tid !== undefined && tid < defIndexByTextId.length) {
+                        defIdx = defIndexByTextId[tid];
+                      }
+                    }
+                    if (
+                      defIdx < 0 ||
+                      getMemoizedHelperContentKey(sc, dep.key, defIdx) !== dep.contentKey
+                    ) {
+                      depsMatch = false;
+                      break;
+                    }
+                    continue;
+                  }
+                  const depDef = getTlaDefinition(natives.program, dep.key);
+                  if (depDef?.kind !== "Operator") {
+                    depsMatch = false;
+                    break;
+                  }
+                  const depLazy = getLazyStoredBody(depDef);
+                  if (
+                    depLazy === undefined ||
+                    depLazy.stored !== sc.stored ||
+                    getMemoizedHelperContentKey(sc, dep.key, depLazy.tree) !== dep.contentKey
+                  ) {
+                    depsMatch = false;
+                    break;
+                  }
+                }
+              }
+              if (depsMatch) {
+                const hydrated = hydrateMemFragment(cachedContent, natives);
+                if (hydrated !== undefined) {
+                  if (storedContentFragCache.size >= MAX_STORED_CONTENT_FRAG_CACHE - 1024) {
+                    storedContentFragCache.delete(contentCacheKey);
+                    storedContentFragCache.set(contentCacheKey, cachedHead);
+                  }
+                  placeholder.rep = hydrated.rep;
+                  placeholder.slotCount = hydrated.slotCount;
+                  placeholder.arity = hydrated.arity;
+                  placeholder.isCrossing = hydrated.isCrossing;
+                  placeholder.isLoop = hydrated.isLoop;
+                  placeholder.refs = hydrated.refs;
+                  placeholder.run = hydrated.run;
+                  natives.fragments.set(key, placeholder);
+                  if (memPrefixMap !== undefined) memPrefixMap.set(key, cachedContent);
+                  return placeholder;
+                }
+              }
             }
           }
         }
@@ -8642,15 +10834,17 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
       try {
         const result = compileStoredFragment(
           natives,
-          definition,
-          lazy.stored,
-          lazy.stored.accepted,
-          lazy.tree,
+          lazyStored,
+          lazyStored.accepted,
+          lazyTree,
           isLoop,
         );
         compiled = result.fragment;
         compiledSource = result.source;
         compiledInlined = result.inlined;
+        compiledInlinedDeps = result.inlinedDeps;
+        compiledRefOverrides = result.refOverrides;
+        compiledHasUnsymbolicBase = result.hasUnsymbolicBase;
       } catch (error) {
         if (!(error instanceof TlaStepEngineFallback)) throw error;
         addCount(counts.fallbacks, `native: ${key}: ${error.message}`);
@@ -8659,8 +10853,8 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
         compiled !== null &&
         compiled.rep !== rep &&
         storedReferencesOperator(
-          getStoredCompiler(natives, lazy.stored, lazy.stored.accepted),
-          lazy.stored.bodyNodes[lazy.tree],
+          getStoredCompiler(natives, lazyStored, lazyStored.accepted),
+          lazyStored.bodyNodes[lazyTree],
           key,
         )
       ) {
@@ -8668,15 +10862,68 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
       }
     }
   } else {
-    const definitionBody = getFastDefinitionBody(natives, definition);
+    const astDef = definition!;
+    const astEnvKey = natives.program.context.environment.isCodeGenerationAllowed
+      ? getEnvAstCacheKey(natives)
+      : undefined;
+    const astSubKey = astEnvKey !== undefined ? `${key}\0${rep}\0${astEnvKey}` : undefined;
+    const astMap = astSubKey !== undefined ? astDefFragCache.get(astDef) : undefined;
+    if (astMap !== undefined && astSubKey !== undefined && astMap.has(astSubKey)) {
+      const cachedAst = astMap.get(astSubKey);
+      if (cachedAst === null) {
+        natives.fragments.set(key, null);
+        return null;
+      }
+      if (cachedAst !== undefined) {
+        const hydrated = hydrateMemFragment(cachedAst, natives);
+        if (hydrated !== undefined) {
+          placeholder.rep = hydrated.rep;
+          placeholder.slotCount = hydrated.slotCount;
+          placeholder.arity = hydrated.arity;
+          placeholder.isCrossing = hydrated.isCrossing;
+          placeholder.isLoop = hydrated.isLoop;
+          placeholder.refs = hydrated.refs;
+          placeholder.run = hydrated.run;
+          natives.fragments.set(key, placeholder);
+          return placeholder;
+        }
+      }
+    }
+    const definitionBody = getFastDefinitionBody(natives, astDef);
+    let astInlined = -1;
+    let astUsedDynamic = true;
     try {
-      compiled = compileFragment(natives, key, definition, definitionBody);
+      const astResult = compileFragment(natives, key, astDef, definitionBody);
+      compiled = astResult.fragment;
+      astInlined = astResult.inlined;
+      astUsedDynamic = astResult.usedDynamicGlobal;
     } catch (error) {
       if (!(error instanceof TlaStepEngineFallback)) throw error;
       addCount(counts.fallbacks, `native: ${key}: ${error.message}`);
     }
     if (compiled !== null && compiled.rep !== rep && referencesOperator(definitionBody, key)) {
       compiled = null;
+    }
+    if (astSubKey !== undefined && compiled !== null && astInlined === 0 && !astUsedDynamic) {
+      const encoded = encodeMemRefs(compiled.refs, natives);
+      if (encoded !== undefined) {
+        let map = astMap;
+        if (map === undefined) {
+          map = new Map();
+          astDefFragCache.set(astDef, map);
+        }
+        if (map.size < 8) {
+          map.set(astSubKey, {
+            rep: compiled.rep,
+            slotCount: compiled.slotCount,
+            arity: compiled.arity,
+            isCrossing: compiled.isCrossing,
+            isLoop: compiled.isLoop,
+            run: compiled.run,
+            refs: encoded,
+          });
+        }
+      }
     }
   }
   if (compiled === null) {
@@ -8692,9 +10939,45 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
   placeholder.refs = compiled.refs;
   placeholder.run = compiled.run;
   natives.fragments.set(key, placeholder);
-  if (memPrefixMap !== undefined || (contentCacheKey !== undefined && compiledInlined === 0)) {
-    const encoded = encodeMemRefs(compiled.refs, natives);
+  if (memPrefixMap !== undefined || contentCacheKey !== undefined) {
+    const encoded = encodeMemRefs(compiled.refs, natives, compiledRefOverrides);
     if (encoded !== undefined) {
+      let resolvedInlinedDeps:
+        | { readonly key: string; readonly shortName?: string; readonly contentKey: string }[]
+        | undefined;
+      let canSaveContent = contentCacheKey !== undefined && !compiledHasUnsymbolicBase;
+      if (canSaveContent && compiledInlined > 0) {
+        if (
+          contentSc === undefined ||
+          compiledInlinedDeps === undefined ||
+          compiledInlinedDeps.length !== compiledInlined
+        ) {
+          canSaveContent = false;
+        } else {
+          const seenKeys = new Set<string>();
+          const deps: {
+            readonly key: string;
+            readonly shortName?: string;
+            readonly contentKey: string;
+          }[] = [];
+          for (let di = 0; di < compiledInlinedDeps.length; di++) {
+            const dep = compiledInlinedDeps[di];
+            if (seenKeys.has(dep.key)) continue;
+            seenKeys.add(dep.key);
+            const depKeyHash = getMemoizedHelperContentKey(contentSc, dep.key, dep.tree);
+            if (depKeyHash === null) {
+              canSaveContent = false;
+              break;
+            }
+            deps.push({
+              key: dep.key,
+              shortName: dep.key.endsWith("@ProgramCode") ? dep.key.slice(0, -12) : undefined,
+              contentKey: depKeyHash,
+            });
+          }
+          if (canSaveContent) resolvedInlinedDeps = deps;
+        }
+      }
       const memEntry: MemCachedFragment = {
         rep: compiled.rep,
         slotCount: compiled.slotCount,
@@ -8703,14 +10986,28 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
         isLoop: compiled.isLoop,
         run: compiled.run,
         refs: encoded,
+        inlinedDeps: resolvedInlinedDeps,
       };
       if (memPrefixMap !== undefined) memPrefixMap.set(key, memEntry);
-      if (contentCacheKey !== undefined && compiledInlined === 0) {
-        if (storedContentFragCache.size >= MAX_STORED_CONTENT_FRAG_CACHE) {
-          const oldest = storedContentFragCache.keys().next().value;
-          if (oldest !== undefined) storedContentFragCache.delete(oldest);
+      if (canSaveContent && contentCacheKey !== undefined) {
+        const prevHead = storedContentFragCache.get(contentCacheKey);
+        if (prevHead !== undefined) {
+          memEntry.next = prevHead;
+          let count = 1;
+          let tail = prevHead;
+          while (tail.next !== undefined && count < 3) {
+            tail = tail.next;
+            count++;
+          }
+          if (tail.next !== undefined) tail.next = undefined;
+          storedContentFragCache.set(contentCacheKey, memEntry);
+        } else {
+          if (storedContentFragCache.size >= MAX_STORED_CONTENT_FRAG_CACHE) {
+            const oldest = storedContentFragCache.keys().next().value;
+            if (oldest !== undefined) storedContentFragCache.delete(oldest);
+          }
+          storedContentFragCache.set(contentCacheKey, memEntry);
         }
-        storedContentFragCache.set(contentCacheKey, memEntry);
       }
     }
   }
@@ -8729,7 +11026,11 @@ const compileFragment = (
   _key: string,
   definition: Definition & { kind: "Operator" },
   definitionBody: Expression,
-): Fragment => {
+): {
+  readonly fragment: Fragment;
+  readonly inlined: number;
+  readonly usedDynamicGlobal: boolean;
+} => {
   if (!natives.program.context.environment.isCodeGenerationAllowed) {
     throw new TlaStepEngineFallback("a fragment where code generation isn't allowed");
   }
@@ -8776,12 +11077,16 @@ const compileFragment = (
     templates.set(templateKey, run);
   }
   return {
-    rep: body.rep === "raw" ? "n" : body.rep,
-    slotCount: unit.slotCount,
-    arity,
-    isCrossing: unit.isCrossing,
-    refs: unit.references,
-    run,
+    fragment: {
+      rep: body.rep === "raw" ? "n" : body.rep,
+      slotCount: unit.slotCount,
+      arity,
+      isCrossing: unit.isCrossing,
+      refs: unit.references,
+      run,
+    },
+    inlined: unit.inlined,
+    usedDynamicGlobal: unit.usedDynamicGlobal === true,
   };
 };
 
@@ -8913,6 +11218,8 @@ export const runCode = (
 export const toResultTla = (state: Value, result: Slot): Value =>
   toResultRecord(state, getCompletion(result));
 
+let cachedPlainLoopShape = 0;
+
 export const runLoop = (
   natives: NativePorts,
   initialContext: NativeValue,
@@ -8921,9 +11228,8 @@ export const runLoop = (
 ): NativeValue | typeof ABRUPT => {
   const loopShape = typeof loop === "object" && loop.kind === "Function" ? loop.shape : 0;
   const idSlot = loopShape > 0 ? FIELDS.id.slots[loopShape] : -1;
-  const loopId = getNumber(
-    idSlot >= 0 ? (loop as FunctionValue).range[idSlot] : getField(loop, FIELDS.id),
-  );
+  const rawLoopId = idSlot >= 0 ? (loop as FunctionValue).range[idSlot] : getField(loop, FIELDS.id);
+  const loopId = typeof rawLoopId === "number" ? rawLoopId : getNumber(rawLoopId);
   const cached = natives.iterations[loopId];
   const fragment =
     cached !== undefined
@@ -8937,19 +11243,82 @@ export const runLoop = (
           loopId,
           true,
         );
-  const loopValue: NativeValue =
+  let loopValue: NativeValue;
+  if (loopShape > 0 && loopShape === cachedPlainLoopShape) {
+    loopValue = loop;
+  } else if (
     loopShape > 0 &&
     FIELDS.type.slots[loopShape] < 0 &&
     FIELDS.lex.slots[loopShape] < 0 &&
     FIELDS.f.slots[loopShape] < 0
-      ? loop
-      : fromTla(loop);
+  ) {
+    cachedPlainLoopShape = loopShape;
+    loopValue = loop;
+  } else {
+    loopValue = fromTla(loop);
+  }
   let context = initialContext;
   let value = start;
   let mark = FIRST_REPEAT_MARK - 1;
   let remaining = (1 << FIRST_REPEAT_MARK) - 1;
   let before: Value | undefined;
-  const directKey = fragment === null ? natives.iterationKeys[loopId] : null;
+  if (fragment !== null && fragment.isLoop === true) {
+    const fragRun = fragment.run;
+    const fragRefs = fragment.refs;
+    for (;;) {
+      const result = fragRun(HELPERS, fragRefs, STATE, context, loopValue, value, remaining) as
+        | NativeValue
+        | typeof ABRUPT;
+      if (result !== ABRUPT) return result;
+      const completion = registers.nativeHeap.completion;
+      if (completion.type !== "iterate") return ABRUPT;
+      context = completion.ctx;
+      value = completion.value;
+      const after = createTuple([registers.nativeHeap.materialize(), toTla(context), toTla(value)]);
+      if (before !== undefined && valuesEqual(before, after)) {
+        return crossResult(
+          natives.program,
+          "LoopFrom@ESRuntime",
+          ["state", "n", "raw", "n", "raw"],
+          [STATE, context, loop, value, mark],
+        );
+      }
+      before = after;
+      mark++;
+      remaining = 2 ** mark;
+    }
+  }
+  if (fragment !== null) {
+    const fragRun = fragment.run;
+    const fragRefs = fragment.refs;
+    const isDirectResult = fragment.rep === "result";
+    for (;;) {
+      const result: NativeValue | typeof ABRUPT = isDirectResult
+        ? (fragRun(HELPERS, fragRefs, STATE, context, loopValue, value) as
+            | NativeValue
+            | typeof ABRUPT)
+        : toResult(fragRun(HELPERS, fragRefs, STATE, context, loopValue, value));
+      if (result !== ABRUPT) return result;
+      const completion = registers.nativeHeap.completion;
+      if (completion.type !== "iterate") return ABRUPT;
+      context = completion.ctx;
+      value = completion.value;
+      if (--remaining !== 0) continue;
+      const after = createTuple([registers.nativeHeap.materialize(), toTla(context), toTla(value)]);
+      if (before !== undefined && valuesEqual(before, after)) {
+        return crossResult(
+          natives.program,
+          "LoopFrom@ESRuntime",
+          ["state", "n", "raw", "n", "raw"],
+          [STATE, context, loop, value, mark],
+        );
+      }
+      before = after;
+      mark++;
+      remaining = 2 ** mark;
+    }
+  }
+  const directKey = natives.iterationKeys[loopId];
   const directTarget =
     directKey !== null && directKey !== undefined
       ? getTlaDefinition(natives.program, directKey)
@@ -8961,32 +11330,19 @@ export const runLoop = (
     directTarget.params.length === 4
       ? directKey
       : "ProgramLoopIteration@ProgramCode";
-  const isLoopFrag = fragment !== null && fragment.isLoop === true;
-  const isDirectResult = fragment !== null && fragment.rep === "result";
   for (;;) {
-    const result: NativeValue | typeof ABRUPT =
-      fragment === null
-        ? crossResult(
-            natives.program,
-            crossKey,
-            ["state", "n", "raw", "n"],
-            [STATE, context, loop, value],
-          )
-        : isLoopFrag
-          ? (fragment.run(HELPERS, fragment.refs, STATE, context, loopValue, value, remaining) as
-              | NativeValue
-              | typeof ABRUPT)
-          : isDirectResult
-            ? (fragment.run(HELPERS, fragment.refs, STATE, context, loopValue, value) as
-                | NativeValue
-                | typeof ABRUPT)
-            : toResult(fragment.run(HELPERS, fragment.refs, STATE, context, loopValue, value));
+    const result: NativeValue | typeof ABRUPT = crossResult(
+      natives.program,
+      crossKey,
+      ["state", "n", "raw", "n"],
+      [STATE, context, loop, value],
+    );
     if (result !== ABRUPT) return result;
     const completion = registers.nativeHeap.completion;
     if (completion.type !== "iterate") return ABRUPT;
     context = completion.ctx;
     value = completion.value;
-    if (!isLoopFrag && --remaining !== 0) continue;
+    if (--remaining !== 0) continue;
     const after = createTuple([registers.nativeHeap.materialize(), toTla(context), toTla(value)]);
     if (before !== undefined && valuesEqual(before, after)) {
       return crossResult(

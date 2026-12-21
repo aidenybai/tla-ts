@@ -79,11 +79,11 @@ export class NRef {
 }
 
 export class NCtx {
-  readonly lex: number;
-  readonly var: number;
-  readonly priv: Value;
-  readonly func: NativeValue;
-  readonly gen: NativeValue;
+  lex: number;
+  var: number;
+  priv: Value;
+  func: NativeValue;
+  gen: NativeValue;
 
   constructor(lex: number, varEnv: number, priv: Value, func: NativeValue, gen: NativeValue) {
     this.lex = lex;
@@ -91,6 +91,21 @@ export class NCtx {
     this.priv = priv;
     this.func = func;
     this.gen = gen;
+  }
+
+  reset(lex: number, varEnv: number, priv: Value, func: NativeValue, gen: NativeValue): this {
+    this.lex = lex;
+    this.var = varEnv;
+    this.priv = priv;
+    this.func = func;
+    this.gen = gen;
+    return this;
+  }
+
+  clear(): void {
+    this.priv = 0;
+    this.func = undefined;
+    this.gen = undefined;
   }
 }
 
@@ -208,23 +223,6 @@ const RAW_SMALL_INTS: Raw[] = Array.from({ length: 256 }, (_unused, index) => ne
 
 export const numberToTla = (number: number): Value => {
   const constants = registers.constants;
-  if (
-    (number | 0) === number &&
-    number >= -1 &&
-    number <= 256 &&
-    (number !== 0 || 1 / number > 0)
-  ) {
-    const idx = number + 1;
-    let cached = constants.smallNumbers[idx];
-    if (cached === undefined) {
-      cached = constants.makeTyped([
-        "number",
-        constants.makeNumber(["int", number < 0, number, constants.emptyTuple, 0]),
-      ]);
-      constants.smallNumbers[idx] = cached;
-    }
-    return cached;
-  }
   const emptyTuple = constants.emptyTuple;
   const makeNumber = constants.makeNumber;
   const makeTyped = constants.makeTyped;
@@ -333,6 +331,26 @@ export const keyToTla = (key: NKey): Value => {
 };
 
 export const keyFromTla = (value: Value): NKey => {
+  if (typeof value === "object" && value.kind === "Function") {
+    const constants = registers.constants;
+    const shape = value.shape;
+    if (shape === constants.makeTyped.shape) {
+      const range = value.range;
+      if (range[constants.typedSlotType] === "string") {
+        const inner = range[constants.typedSlotValue];
+        const text = inner instanceof TextUnits ? inner.text : unitsToString(inner);
+        const keys = constants.keys;
+        if (!keys.has(text)) keys.set(text, value);
+        return text;
+      }
+    } else if (shape === constants.makeObjectRef.shape) {
+      const range = value.range;
+      if (range[constants.refSlotType] === "symbol") {
+        const id = range[constants.refSlotId];
+        return registers.nativeHeap.getSymbol(typeof id === "number" ? id : getNumber(id));
+      }
+    }
+  }
   const key = getPropertyKey(fromTla(value));
   if (typeof key === "string" && !registers.constants.keys.has(key)) {
     registers.constants.keys.set(key, value);
@@ -627,7 +645,20 @@ export const toRaw = (value: NativeValue): Value =>
 export const toList = (value: NativeValue): NativeValue[] => {
   if (Array.isArray(value)) return value;
   if (typeof value === "object" && value !== null && "kind" in value) {
-    return getList(value).map(fromTla);
+    if (value.kind === "Function" && value.functionClass === "tuple") {
+      const range = value.range;
+      const len = range.length;
+      if (len === 0) return [];
+      const out: NativeValue[] = Array.from({ length: len });
+      for (let i = 0; i < len; i++) out[i] = fromTla(range[i]);
+      return out;
+    }
+    const list = getList(value);
+    const len = list.length;
+    if (len === 0) return [];
+    const out: NativeValue[] = Array.from({ length: len });
+    for (let i = 0; i < len; i++) out[i] = fromTla(list[i]);
+    return out;
   }
   throw new TlaStepEngineFallback("a list that isn't a tuple");
 };

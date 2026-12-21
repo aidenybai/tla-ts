@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { check, parseConfig, TlaConfigError, TlaEvaluationError } from "../../src";
+import { UNEXPECTED_EXCEPTION } from "../../src/errors";
 
 const DIRECTORY = join(import.meta.dirname, "../fixtures/possible");
 
@@ -208,6 +209,25 @@ describe("_POSSIBLE matches TLC", () => {
         [result.generatedStates, result.distinctStates, result.queuedStates],
         result.outDegrees,
       ]).toEqual([75, [generatedStates, distinctStates, 0], undefined]);
+    },
+  );
+
+  it.each([
+    ["x .. 1", "", "a set of the form i..j", 1, 0],
+    ["x' + 1", UNEXPECTED_EXCEPTION, "an integer", 2, 1],
+  ])(
+    "reports a _POSSIBLE predicate %s as the non-boolean condition of the IF in _Possible's _Track, as TLC does",
+    async (value, prefix, kind, generatedStates, distinctStates) => {
+      const result = await checkModule(`Bad == ${value}`, "_POSSIBLE Bad");
+      expect([
+        result.failure?.exitCode,
+        result.failure?.message,
+        [result.generatedStates, result.distinctStates],
+      ]).toEqual([
+        75,
+        `${prefix}A non-boolean expression (${kind}) was used as the condition of an IF.\nline 12, col 9 to line 17, col 31 of module _Possible`,
+        [generatedStates, distinctStates],
+      ]);
     },
   );
 

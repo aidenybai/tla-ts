@@ -181,35 +181,292 @@ interface LocalBinding {
   kind: Kind | undefined;
 }
 
+interface CachedInferredKind {
+  readonly kind: Kind | undefined;
+  readonly deps: readonly (readonly [string, Definition | undefined])[];
+}
+
+const inferKindDefCache = new WeakMap<Definition, Map<string, CachedInferredKind>>();
+const programInferredDeps = new WeakMap<
+  Program,
+  Map<string, readonly (readonly [string, Definition | undefined])[]>
+>();
+let inferDepth = 0;
+let activeInferDeps: Map<string, Definition | undefined> | undefined;
+let activeInferRootMemos: Set<string> | undefined;
+let activeInferCanCache = true;
+
+const resolveStoredInferKey = (
+  stored: NonNullable<ReturnType<typeof getStoredBody>>["stored"],
+  textId: number,
+  rawName: string,
+): string => {
+  const accepted = stored.accepted;
+  if (accepted === undefined) return rawName;
+  const isOwn =
+    accepted.ownTextIds !== undefined
+      ? accepted.ownTextIds[textId] === 1 ||
+        (accepted.extraOwn !== undefined &&
+          accepted.extraOwn.size > 0 &&
+          accepted.extraOwn.has(rawName))
+      : accepted.own.has(rawName);
+  if (isOwn) return accepted.getKey(rawName);
+  return accepted.imported.get(rawName)?.key ?? rawName;
+};
+
+const inferStoredExpressionKind = (
+  program: Program,
+  stored: NonNullable<ReturnType<typeof getStoredBody>>["stored"],
+  node: number,
+  locals: LocalBinding | undefined,
+  key: string,
+): Kind | undefined | null => {
+  const code = stored.code;
+  const kind = code.kinds[node];
+  switch (kind) {
+    case CODE_KINDS.Number:
+    case CODE_KINDS.String:
+    case CODE_KINDS.Units:
+    case CODE_KINDS.Tuple:
+    case CODE_KINDS.SetEnumeration:
+    case CODE_KINDS.FunctionConstruction:
+    case CODE_KINDS.FunctionApplication:
+    case CODE_KINDS.Exists:
+      return "value";
+    case CODE_KINDS.Record: {
+      const first = code.firsts[node];
+      const count = code.counts[node];
+      const operands = code.operands;
+      const names = code.names;
+      const texts = code.texts;
+      let hasS = false;
+      let hasC = false;
+      let hasIt = false;
+      for (let i = 0; i < count; i++) {
+        const fname = texts[names[operands[first + i]]];
+        if (fname === "s") hasS = true;
+        else if (fname === "c") hasC = true;
+        else if (fname === "it") hasIt = true;
+      }
+      if (!hasS) return "value";
+      if (!hasC) return "record";
+      return hasIt ? "iterated" : "result";
+    }
+    case CODE_KINDS.Identifier: {
+      const textId = code.names[node];
+      const rawName = code.texts[textId];
+      for (let binding = locals; binding !== undefined; binding = binding.parent) {
+        if (binding.name === rawName) {
+          if (!binding.computed) {
+            return null;
+          }
+          return binding.kind;
+        }
+      }
+      const resolved = resolveStoredInferKey(stored, textId, rawName);
+      const def = getTlaDefinition(program, resolved);
+      if (activeInferDeps !== undefined) activeInferDeps.set(resolved, def);
+      if (def?.kind !== "Operator") return "value";
+      const subLazy = getStoredBody(def);
+      if (subLazy !== undefined) {
+        const subBody = subLazy.stored.bodyNodes[subLazy.tree];
+        const subCode = subLazy.stored.code;
+        return subCode.kinds[subBody] === CODE_KINDS.Apply &&
+          subCode.texts[subCode.names[subBody]] === "Assert"
+          ? undefined
+          : "value";
+      }
+      return isStop(def.body) ? undefined : "value";
+    }
+    case CODE_KINDS.If: {
+      const first = code.firsts[node];
+      const left = inferStoredExpressionKind(
+        program,
+        stored,
+        code.operands[first + 1],
+        locals,
+        key,
+      );
+      if (left === null) return null;
+      const right = inferStoredExpressionKind(
+        program,
+        stored,
+        code.operands[first + 2],
+        locals,
+        key,
+      );
+      if (right === null) return null;
+      if (left === undefined) return right;
+      if (right === undefined || left === right) return left;
+      addCount(counts.fallbacks, `infer: tails of different kinds in ${key}: ${left}, ${right}`);
+      return undefined;
+    }
+    case CODE_KINDS.Case: {
+      const first = code.firsts[node];
+      const count = code.counts[node];
+      const hasOther = code.names[node] === 1;
+      const armCount = (count - (hasOther ? 1 : 0)) >> 1;
+      let result: Kind | undefined;
+      for (let arm = 0; arm < armCount; arm++) {
+        const armKind = inferStoredExpressionKind(
+          program,
+          stored,
+          code.operands[first + 2 * arm + 1],
+          locals,
+          key,
+        );
+        if (armKind === null) return null;
+        if (armKind === undefined) continue;
+        if (result === undefined) result = armKind;
+        else if (armKind !== result) return null;
+      }
+      if (hasOther) {
+        const otherKind = inferStoredExpressionKind(
+          program,
+          stored,
+          code.operands[first + count - 1],
+          locals,
+          key,
+        );
+        if (otherKind === null) return null;
+        if (otherKind !== undefined) {
+          if (result === undefined) result = otherKind;
+          else if (otherKind !== result) return null;
+        }
+      }
+      return result;
+    }
+    case CODE_KINDS.Apply: {
+      const rawName = code.texts[code.names[node]];
+      if (rawName === "Assert") return undefined;
+      return null;
+    }
+    default:
+      return null;
+  }
+};
+
 export const inferKind = (program: Program, key: string, argKinds: Kind[]): Kind | undefined => {
   const override = OVERRIDE_KINDS.get(key);
   if (override !== undefined) return override;
-  let memo = key;
-  if (argKinds.length > 0) {
-    memo = `${key}(${argKinds.join(",")})`;
-  } else {
-    memo = `${key}()`;
-  }
-  const existing = program.inferred.get(memo);
-  if (existing !== undefined || program.inferred.has(memo)) return existing;
-  program.inferred.set(memo, undefined);
-  const definition = getTlaDefinition(program, key);
-  let kind: Kind | undefined = "value";
-  if (definition?.kind === "Operator") {
-    let locals: LocalBinding | undefined;
-    const params = definition.params;
-    for (let index = 0; index < params.length; index++) {
-      locals = {
-        name: params[index].name,
-        parent: locals,
-        body: undefined,
-        computed: true,
-        kind: argKinds[index],
-      };
+  const argSig = argKinds.length > 0 ? argKinds.join(",") : "";
+  const memo = `${key}(${argSig})`;
+  if (program.inferred.has(memo)) {
+    const existing = program.inferred.get(memo);
+    if (activeInferDeps !== undefined) {
+      if (activeInferRootMemos === undefined || !activeInferRootMemos.has(memo)) {
+        const savedDeps = programInferredDeps.get(program)?.get(memo);
+        if (savedDeps !== undefined) {
+          for (let i = 0; i < savedDeps.length; i++) {
+            activeInferDeps.set(savedDeps[i][0], savedDeps[i][1]);
+          }
+        } else {
+          activeInferCanCache = false;
+        }
+      }
     }
-    kind = inferExpressionKind(program, definition.body, locals, key);
+    return existing;
+  }
+  const definition = getTlaDefinition(program, key);
+  if (activeInferDeps !== undefined) {
+    activeInferDeps.set(key, definition);
+  }
+  if (inferDepth === 0 && definition?.kind === "Operator") {
+    const cached = inferKindDefCache.get(definition)?.get(argSig);
+    if (cached !== undefined) {
+      const deps = cached.deps;
+      let valid = true;
+      for (let i = 0; i < deps.length; i++) {
+        if (getTlaDefinition(program, deps[i][0]) !== deps[i][1]) {
+          valid = false;
+          break;
+        }
+      }
+      if (valid) {
+        program.inferred.set(memo, cached.kind);
+        let pDeps = programInferredDeps.get(program);
+        if (pDeps === undefined) {
+          pDeps = new Map();
+          programInferredDeps.set(program, pDeps);
+        }
+        pDeps.set(memo, deps);
+        return cached.kind;
+      }
+    }
+  }
+  const isRoot = inferDepth === 0;
+  const prevDeps = activeInferDeps;
+  const prevRootMemos = activeInferRootMemos;
+  const prevCanCache = activeInferCanCache;
+  let rootDeps: Map<string, Definition | undefined> | undefined;
+  if (isRoot) {
+    rootDeps = new Map();
+    rootDeps.set(key, definition);
+    activeInferDeps = rootDeps;
+    activeInferRootMemos = new Set([memo]);
+    activeInferCanCache = true;
+  } else {
+    activeInferRootMemos?.add(memo);
+  }
+  program.inferred.set(memo, undefined);
+  let kind: Kind | undefined = "value";
+  inferDepth++;
+  try {
+    if (definition?.kind === "Operator") {
+      let locals: LocalBinding | undefined;
+      const params = definition.params;
+      for (let index = 0; index < params.length; index++) {
+        locals = {
+          name: params[index].name,
+          parent: locals,
+          body: undefined,
+          computed: true,
+          kind: argKinds[index],
+        };
+      }
+      const storedLazy = getStoredBody(definition);
+      const storedKind =
+        storedLazy !== undefined
+          ? inferStoredExpressionKind(
+              program,
+              storedLazy.stored,
+              storedLazy.stored.bodyNodes[storedLazy.tree],
+              locals,
+              key,
+            )
+          : null;
+      kind =
+        storedKind !== null
+          ? storedKind
+          : inferExpressionKind(program, definition.body, locals, key);
+    }
+  } finally {
+    inferDepth--;
   }
   program.inferred.set(memo, kind);
+  if (isRoot) {
+    const canCache = activeInferCanCache;
+    activeInferDeps = prevDeps;
+    activeInferRootMemos = prevRootMemos;
+    activeInferCanCache = prevCanCache;
+    if (canCache && rootDeps !== undefined && definition?.kind === "Operator") {
+      const depsArr = Array.from(rootDeps.entries());
+      let pDeps = programInferredDeps.get(program);
+      if (pDeps === undefined) {
+        pDeps = new Map();
+        programInferredDeps.set(program, pDeps);
+      }
+      pDeps.set(memo, depsArr);
+      let defMap = inferKindDefCache.get(definition);
+      if (defMap === undefined) {
+        defMap = new Map();
+        inferKindDefCache.set(definition, defMap);
+      }
+      if (defMap.size < 16) {
+        defMap.set(argSig, { kind, deps: depsArr });
+      }
+    }
+  }
   return kind;
 };
 
@@ -261,6 +518,7 @@ const inferExpressionKind = (
         return undefined;
       }
       const definition = getTlaDefinition(program, expression.name);
+      if (activeInferDeps !== undefined) activeInferDeps.set(expression.name, definition);
       return definition?.kind === "Operator" && isStop(definition.body) ? undefined : "value";
     }
     case "Let": {

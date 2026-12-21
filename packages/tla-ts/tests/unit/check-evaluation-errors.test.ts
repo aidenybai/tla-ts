@@ -1305,6 +1305,82 @@ describe("evaluation errors match TLC", () => {
   );
 
   it.each([
+    [
+      "Next == x' = x /\\ F",
+      "INIT Init\nNEXT Next",
+      "line 5, col 1 to line 5, col 22",
+      [
+        "Line 6, column 9 to line 6, column 19 in M",
+        "Line 6, column 9 to line 6, column 14 in M",
+        "Line 6, column 19 to line 6, column 19 in M",
+        "Line 5, column 1 to line 5, column 22 in M",
+      ],
+    ],
+    [
+      "Spec == Init /\\ [][F]_x",
+      "SPECIFICATION Spec",
+      "line 5, col 1 to line 5, col 22",
+      ["Line 5, column 1 to line 5, column 22 in M"],
+    ],
+    [
+      "Next == x' = x",
+      "INIT Init\nNEXT F",
+      "line 5, col 1 to line 5, col 22",
+      ["Line 5, column 1 to line 5, column 22 in M"],
+    ],
+    [
+      "Next == LET G[n \\in 1..2] == x = n IN G",
+      "INIT Init\nNEXT Next",
+      "line 6, col 13 to line 6, col 34",
+      ["Line 6, column 13 to line 6, column 34 in M"],
+    ],
+  ])(
+    "blames the definition of a function an action names in %s with %j, as TLC's getNextStates enters it",
+    async (definition, config, location, callStack) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nF[n \\in 1..2] == x = n\n${definition}\n====`,
+        config,
+        isWarningEnabled: false,
+      });
+      expect([
+        result.failure?.message,
+        formatCallStackLines(result),
+        result.failure?.exitCode,
+      ]).toEqual([
+        `${UNEXPECTED_EXCEPTION}In computing next states, TLC expected a boolean expression,\nbut instead found <<FALSE, FALSE>>.\n${location} of module M`,
+        callStack,
+        75,
+      ]);
+    },
+  );
+
+  it.each([
+    ["Next == x' = x", "INIT F\nNEXT Next"],
+    ["Spec == F /\\ [][x' = x]_x", "SPECIFICATION Spec"],
+  ])(
+    "fails to fingerprint the definition of a function an initial predicate names in %s with %j, as TLC's getInitStates enters it",
+    async (definition, config) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nF[n \\in 1..2] == x = n\n${definition}\n====`,
+        config,
+      });
+      expect([
+        result.failure?.message,
+        formatFingerprintLines(result),
+        formatCallStackLines(result),
+      ]).toEqual([
+        "In evaluation, the identifier x is either undefined or not an operator.\nline 5, col 18 to line 5, col 18 of module M",
+        ["line 5, col 1 to line 5, col 22 of module M"],
+        [
+          "Line 5, column 1 to line 5, column 22 in M",
+          "Line 5, column 18 to line 5, column 22 in M",
+          "Line 5, column 18 to line 5, column 18 in M",
+        ],
+      ]);
+    },
+  );
+
+  it.each([
     ["{Ku3, Ka2, Kd2} \\X {Ku3, Ka2, Kd2}", ["line 4, col 13 to line 4, col 46 of module M"]],
     ["[{Kc1, Kc3} -> {Ku3, Ka2, Kd2}]", ["line 4, col 13 to line 4, col 43 of module M"]],
     [
@@ -2869,6 +2945,39 @@ describe("evaluation errors match TLC", () => {
   );
 
   it.each([
+    [
+      'ASSUME [<<a>> \\in {"x"} |-> 1]["x"] = 1',
+      '[<<a>> \\in {"x"} |-> <expression 1>],\nthe first argument is:\n"x"',
+    ],
+    [
+      "ASSUME (LET f[<<a>> \\in {1}] == a IN f[1]) = 1",
+      "[<<a>> \\in {1} |-> <expression line 6, col 33 to line 6, col 33 of module M>],\nthe first argument is:\n1",
+    ],
+  ])("rejects a first argument that doesn't match its tuple pattern in %s", async (body, shown) => {
+    const result = await checkModule(body);
+    expect(result.violation?.message).toBe(
+      `In applying the function\n${shown}\nwhich does not match its formal parameter.\n`,
+    );
+  });
+
+  it("rejects a first argument that doesn't match its tuple pattern in an action", async () => {
+    const result = await checkSteps(
+      "Step == x' = [<<a>> \\in {1} |-> a][1]",
+      "INIT Init\nNEXT Step",
+    );
+    expect(result.failure?.message).toBe(
+      `${UNEXPECTED_EXCEPTION}In applying the function\n[<<a>> \\in {1} |-> <expression line 6, col 33 to line 6, col 33 of module M>],\nthe first argument is:\n1\nwhich does not match its formal parameter.\n`,
+    );
+  });
+
+  it("rejects a first argument shorter than its tuple pattern, where TLC dereferences the null FcnLambdaValue#apply returns", async () => {
+    const result = await checkModule("ASSUME [<<a, b>> \\in {<<1>>} |-> a][<<1>>] = 1");
+    expect(result.violation?.message).toBe(
+      "In applying the function\n[<<a, b>> \\in {<<1>>} |-> <expression line 6, col 34 to line 6, col 34 of module M>],\nthe first argument is:\n<<1>>\nwhich does not match its formal parameter.\n",
+    );
+  });
+
+  it.each([
     "\\E <<a, b>> \\in {[i \\in {1, 2} |-> i]} : a = 1",
     "\\A <<a, b>> \\in {[i \\in {1, 2} |-> i]} : a = 1",
     "\\E <<a, b>> \\in [1..2 -> {3}] : a = 3",
@@ -2879,6 +2988,23 @@ describe("evaluation errors match TLC", () => {
     const result = await checkModule(`ASSUME ${assumption}`);
     expect([result.status, result.violation?.message]).toEqual(["success", undefined]);
   });
+
+  it.each([
+    ["[<<a>> \\in {TRUE} |-> 1]", "line 6, col 18 to line 6, col 18 of module M"],
+    ["{<<a>> \\in {TRUE} : TRUE}", "line 6, col 18 to line 6, col 18 of module M"],
+    ["[<<a>> \\in {<<1, 2>>} |-> a]", "line 6, col 18 to line 6, col 18 of module M"],
+    ["[<<a, b>> \\in {<<1>>} |-> a]", "line 6, col 18 to line 6, col 18 of module M"],
+    ["{<<a>> \\in {<<1, 2>>} : a = 1}", "line 6, col 18 to line 6, col 18 of module M"],
+    ["[<<>> \\in {<<1>>} |-> 1]", ""],
+  ])(
+    "rejects an element that doesn't match the tuple pattern of %s, where TLC casts it to TupleValue without checking its length",
+    async (expression, location) => {
+      const result = await checkModule(`ASSUME PrintT(${expression})`);
+      expect(result.violation?.message).toBe(
+        `Argument mismatch in operator application.${location}`,
+      );
+    },
+  );
 
   it.each([
     "\\E <<a, b>> \\in {[i \\in {1, 2} |-> i]} : x' = a + b",
@@ -6134,6 +6260,25 @@ describe("evaluation errors match TLC", () => {
   });
 
   it.each([
+    "<<1, 1>> = [p \\in (0..4) \\X (0..4) |-> 0]",
+    "<<1>> = [p \\in [a : 1..25] |-> 0]",
+    "x[[p \\in (0..4) \\X (0..4) |-> 0]] = 0",
+  ])(
+    "fails at -maxSetSize in %s as TLC's TupleValue converts the function with toTuple, which collects a domain other than an interval",
+    async (expression) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = [q \\in {<<1, 1>>, <<1, 2>>} |-> 0]\nNext == x' = x /\\ PrintT(${expression})\n====`,
+        config: "INIT Init\nNEXT Next",
+        maxSetSize: 10,
+      });
+      expect([result.failure?.message, getFailureSummary(result)]).toEqual([
+        "TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a util.WrongInvocationException\n: Attempted to construct a set with too many elements (>10).",
+        ["error", ["(<<1, 1>> :> 0 @@ <<1, 2>> :> 0)"], [1, 1, 0, 1], 75],
+      ]);
+    },
+  );
+
+  it.each([
     [
       "(x[1] = 1 /\\ x' = <<2, {Nat}, 1>>)",
       ["<<0, 0, 0>>", "<<1, 0, 0>>", "<<2, {Nat}, 1>>"],
@@ -7156,6 +7301,22 @@ describe("evaluation errors match TLC", () => {
       });
       expect([result.failure?.message, result.failure?.exitCode]).toEqual([
         `In computing initial states, TLC expected a boolean expression,\nbut instead found line 2, col 10 to line 2, col 10 of module M.\n${range} of module M`,
+        75,
+      ]);
+    },
+  );
+
+  it.each([undefined, 1])(
+    "reports a variable unassigned in the state that a primed ENABLED reads as the declaration TLC finds (coverage %s)",
+    async (coverage) => {
+      const result = await check({
+        source:
+          "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nC == ENABLED x\nInit == x = 0\nNext == x < 2 /\\ C' /\\ x' = x + 1\n====",
+        config: "INIT Init\nNEXT Next",
+        coverage,
+      });
+      expect([result.failure?.message, result.failure?.exitCode]).toEqual([
+        "TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: In computing ENABLED, TLC expected a boolean expression,\nbut instead found line 3, col 10 to line 3, col 10 of module M.\nline 4, col 14 to line 4, col 14 of module M",
         75,
       ]);
     },
