@@ -1927,6 +1927,9 @@ export const compareValues = (left: Value, right: Value): number => {
       normalizeCachedSet(left);
       return compareSets(leftSet, toArgumentSet(right, rightCharged));
     }
+    if (leftKind === "Function" && isTupleAgainstConvertedLambda(left, right)) {
+      return compareFunctionLikeTlc(left, right, false);
+    }
     return compareFunctions(toFiniteFunction(left), toFiniteFunction(right), false);
   }
   if (typeof left === "number" && typeof right === "number") return left - right;
@@ -2192,9 +2195,15 @@ const isObservedLambda = (value: Value) =>
   value.isApplicationObserved &&
   value.enumerated === undefined;
 
-// TLC's TupleValue converts the other side with toTuple, which applies a lazy function again on every comparison.
-const isTupleAgainstObservedLambda = (left: FunctionValue, right: Value) =>
-  left.functionClass === "tuple" && isObservedLambda(right);
+// TLC's TupleValue converts the other side with toTuple, which applies a lazy function again on every comparison and collects a domain other than an interval under -maxSetSize.
+const isTupleAgainstConvertedLambda = (left: FunctionValue, right: Value) =>
+  left.functionClass === "tuple" &&
+  (isObservedLambda(right) ||
+    (typeof right === "object" &&
+      right.kind === "LazyFunction" &&
+      right.enumerated === undefined &&
+      !(typeof right.domain === "object" && right.domain.kind === "Interval") &&
+      isStreamedPastBound(right.domain)));
 
 const isCachedSet = (value: ObjectValue) => isLazySet(value) && value.isCached === true;
 
@@ -2534,7 +2543,7 @@ export const valuesEqual = (left: Value, right: Value): boolean => {
   if (isOverriddenComparison(left, right) && isSetValue(left) && isSetValue(right)) {
     return compareOverriddenSets(left, right, "check equality of") === 0;
   }
-  if (left.kind === "Function" && isTupleAgainstObservedLambda(left, right)) {
+  if (left.kind === "Function" && isTupleAgainstConvertedLambda(left, right)) {
     return compareFunctionLikeTlc(left, right, true) === 0;
   }
   return compareValues(left, right) === 0;
@@ -3534,7 +3543,7 @@ export const isUnenumeratedSet = (value: Value): value is ConvertibleSetValue =>
 // TLC's SetEnumValue#equals enumerates the right side before it sorts a set literal on the left.
 const isFailingLikeTlc = (left: Value, right: Value) =>
   typeof left === "object" &&
-  ((left.kind === "Function" && isTupleAgainstObservedLambda(left, right)) ||
+  ((left.kind === "Function" && isTupleAgainstConvertedLambda(left, right)) ||
     (isSetValue(left) &&
       !isModelValue(right) &&
       (isComparedByClass(left, right) ||
@@ -6849,8 +6858,8 @@ const getAppliedSequenceElements = (value: LazyFunctionValue) => {
   const charged = getChargedSet(value.domain);
   if (charged) stopFirstAttempt();
   const keys = charged
-    ? toChargedSet(charged, false, (set) => createSortedSet(getUnboundedElements(set))).elements
-    : getUnboundedElements(value.domain);
+    ? toChargedSet(charged, false, toFiniteSet).elements
+    : toFiniteSet(value.domain).elements;
   const elements: Value[] = [];
   for (let index = 0; index < keys.length; index++) {
     if (keys[index] !== index + 1) return undefined;
@@ -6876,7 +6885,7 @@ const getSequenceDomainLength = (value: LazyFunctionValue) => {
     if (domain.high < domain.low) return 0;
     return domain.low === 1 ? domain.high : undefined;
   }
-  const keys = getUnboundedElements(domain);
+  const keys = toFiniteSet(domain).elements;
   return isSequenceDomain(keys) ? keys.length : undefined;
 };
 
