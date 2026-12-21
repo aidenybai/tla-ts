@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { getTestedMerge, isSameMerge } from "../../../scripts/reuse-tests";
+import { getTestedMerge, hasFullConformance, isSameMerge } from "../../../scripts/reuse-tests";
 
 describe("unit tests on a pull request", () => {
   const merge = "665778f161f4b78c62961929aee0c8a6660fe3e4";
@@ -51,5 +51,26 @@ describe("unit tests on a pull request", () => {
   it("runs tests again if a passing job ran a different command", () => {
     expect(getTestedMerge(jobs, [plan, first, second, `${cli} -t exports`])).toBeUndefined();
     expect(getTestedMerge(jobs, [plan, first, second, "test cli"])).toBeUndefined();
+  });
+});
+
+describe("conformance reports on a pull request", () => {
+  const first = "conformance 0/2\tRun full conformance";
+  const second = "conformance 1/2\tRun full conformance";
+
+  it("accepts all shards of a full run", () => {
+    expect(hasFullConformance([0, 1], [second, first])).toBe(true);
+  });
+
+  it("rejects missing shards and a different shard count", () => {
+    expect(hasFullConformance([0, 1], [first, first])).toBe(false);
+    expect(hasFullConformance([0], [first, second])).toBe(false);
+    expect(hasFullConformance([], [])).toBe(false);
+  });
+
+  it("rejects a filtered run with the same job names", () => {
+    expect(hasFullConformance([0, 1], [first, "conformance 1/2\tRun filtered conformance"])).toBe(
+      false,
+    );
   });
 });
