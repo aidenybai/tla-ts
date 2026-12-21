@@ -106,7 +106,7 @@ const getSelection = (term: string, key: Value) =>
     ? `${term}.${key}`
     : `${term}[${formatValue(key)}]`;
 
-const isFunction = (value: Value): value is FunctionValue =>
+export const isFunction = (value: Value): value is FunctionValue =>
   typeof value === "object" && value.kind === "Function";
 
 export const createTerms = (symbols: Symbols, base: Value, baseTerm: string): Terms => {
@@ -168,7 +168,7 @@ export const startScope = (terms: Terms) => {
   terms.hiddenHeaps = new Set([...terms.heaps.keys()].filter((heap) => !shared.has(heap)));
 };
 
-const isState = (value: FunctionValue, base: FunctionValue) =>
+export const isState = (value: FunctionValue, base: FunctionValue) =>
   value.domain.length === base.domain.length &&
   value.domain.every((key, index) => key === base.domain[index]);
 

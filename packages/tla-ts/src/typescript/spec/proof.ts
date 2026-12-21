@@ -19,7 +19,7 @@ import {
   HEAP_SEQUENCE_MODULE,
   HEAP_SEQUENCE_PREDICATE,
   REALM_LEMMA,
-  EMPTY_FUNCTION_LEMMA,
+  EMPTY_FUNCTION_LEMMAS,
   SAME_HEAP_LEMMA,
 } from "./proof-heap";
 import {
@@ -835,7 +835,7 @@ export const getSpecProof = async (
       : [
           HEAP_PREDICATES,
           HEAP_LEMMAS,
-          EMPTY_FUNCTION_LEMMA,
+          EMPTY_FUNCTION_LEMMAS,
           SAME_HEAP_LEMMA,
           ...(slice.defined.has("ChangedRealmObjects") ? [REALM_LEMMA] : []),
           JS_INT_SORTED,

@@ -10,7 +10,7 @@ import {
 import { expandParts, type LiftedOperator } from "./proof-lift";
 import { printExpression } from "./proof-slice";
 import { getTruth, startPath } from "./proof-symbols";
-import { getTerm, isClosedTerm, hasStateOrHeap, isHeapPart, type Terms } from "./proof-terms";
+import { getTerm, hasStateOrHeap, isClosedTerm, isFunction, isHeap, isHeapPart, isState, type Terms } from "./proof-terms";
 import type { TracedCall, TracedPath, Tracer } from "./proof-trace";
 
 /** A function, set or sequence that the body of a call builds or reads, with the value it has. */
@@ -125,7 +125,18 @@ const isOperatorArgument = (
 const addComputed = (expression: Expression, scope: Scope | undefined, context: ComputedContext) => {
   const terms = context.terms;
   const value = getValue(expression, scope, context);
-  if (hasStateOrHeap(value, terms) || isHeapPart(value, terms)) return;
+  const part = context.parts.get(
+    expression.kind === "Apply"
+      ? expression.operator
+      : expression.kind === "Identifier"
+        ? expression.name
+        : "",
+  );
+  const isWritten =
+    part === undefined
+      ? !hasStateOrHeap(value, terms)
+      : !isHeap(value) && !(isFunction(value) && isState(value, terms.base));
+  if (!isWritten || isHeapPart(value, terms)) return;
   const read: Value[] = [value];
   const evaluateOperand = (operand: Expression): Expression => {
     if (isOperatorArgument(operand, context.definitions)) return operand;
@@ -161,18 +172,12 @@ const addComputed = (expression: Expression, scope: Scope | undefined, context: 
         }
       : mapChildren(expression, evaluateOperand);
   const text = printExpression(operands);
-  const operator =
-    expression.kind === "Apply"
-      ? expression.operator
-      : expression.kind === "Identifier"
-        ? expression.name
-        : "";
   if (text.replaceAll(" ", "") === getTerm(value, terms).replaceAll(" ", "")) return;
   context.computed.set(text, {
     text,
     value,
     isClosed: read.every((inner) => isClosedTerm(inner, terms)),
-    part: context.parts.get(operator),
+    part,
     isRead: expression.kind === "FunctionApplication",
   });
 };

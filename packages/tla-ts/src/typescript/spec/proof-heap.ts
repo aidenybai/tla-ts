@@ -352,10 +352,15 @@ LEMMA JsHeapTruncate == \A h, n : JsHeap(h) /\ n \in 0..h.size =>
   <1> QED BY <1>6, <1>7`;
 
 /** A step that keeps every object of the realm leaves ChangedRealmObjects empty, whatever the pages it copied. */
-export const EMPTY_FUNCTION_LEMMA = String.raw`LEMMA JsEmptyBody == \A f : [i \in {} |-> f[i]] = <<>>
+export const EMPTY_FUNCTION_LEMMAS = String.raw`LEMMA JsEmptyBody == \A f : [i \in {} |-> f[i]] = <<>>
   BY Isa
 LEMMA JsEmptyFunction == \A f : f = [i \in DOMAIN f |-> f[i]] /\ DOMAIN f = {} => f = <<>>
-  BY SMT, JsEmptyBody`;
+  BY SMT, JsEmptyBody
+LEMMA JsEmptySubSeq == \A s, m, n : m \in Int /\ n \in Int /\ m = n + 1 => SubSeq(s, m, n) = <<>>
+  <1> SUFFICES ASSUME NEW s, NEW m \in Int, NEW n \in Int, m = n + 1 PROVE SubSeq(s, m, n) = <<>> OBVIOUS
+  <1>1. JsSeq(<<>>, 0) BY SMT DEF JsSeq
+  <1>2. JsSeq(SubSeq(s, m, n), 0) BY SMT, JsSubSeq
+  <1> QED BY SMT, <1>1, <1>2 DEF JsSeq`;
 
 export const SAME_HEAP_LEMMA = String.raw`LEMMA JsHeapSame == \A g, h :
     JsHeap(g) /\ JsHeap(h) /\ g.size = h.size /\ (\A i \in 1..h.size : HeapGet(g, i) = HeapGet(h, i)) => g = h
