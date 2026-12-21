@@ -1,4 +1,5 @@
-import { spawn, spawnSync } from "node:child_process";
+import { type ChildProcess, fork, spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import {
   cpSync,
   existsSync,
@@ -58,7 +59,8 @@ export const DETERMINISTIC_ARGUMENTS = [
 
 const TLA_TS_CLI = join(PACKAGE_DIRECTORY, "../tla-ts/dist/cli.js");
 
-const TLA_TS = ["node", "--stack-size=8000", "--max-old-space-size=2048", TLA_TS_CLI];
+const TLA_TS_OPTIONS = ["--stack-size=8000", "--max-old-space-size=2048"];
+const TLA_TS = ["node", ...TLA_TS_OPTIONS, TLA_TS_CLI];
 
 const SETUP_COMMANDS = new Map([
   [TLC_JAR, "pnpm --filter @tla-ts/conformance fetch-tlc"],
@@ -160,10 +162,21 @@ const copyIncludes = (test: SuiteTest, directory: string) => {
   }
 };
 
+interface ExpressionWorkers {
+  take: () => ChildProcess;
+  release: (child: ChildProcess) => void;
+  close: () => Promise<void>;
+}
+
+interface RunOptions extends Limits {
+  expressionWorkers?: ExpressionWorkers;
+}
+
 interface Run {
   command: string[];
   directory: string;
   limits: Limits;
+  expressionWorkers?: ExpressionWorkers;
 }
 
 const killGroup = (groupId: number | undefined) => {
@@ -183,14 +196,55 @@ const getGroupMemoryBytes = (groupId: number) =>
     .filter((fields) => fields[0] === groupId)
     .reduce((total, fields) => total + fields[1] * 1024, 0);
 
+export const createExpressionWorkers = (script: string): ExpressionWorkers => {
+  const children = new Set<ChildProcess>();
+  const idle = new Set<ChildProcess>();
+  const start = () => {
+    const child = fork(script, {
+      execArgv: TLA_TS_OPTIONS,
+      detached: true,
+    });
+    children.add(child);
+    child.once("exit", () => {
+      children.delete(child);
+      idle.delete(child);
+      killGroup(child.pid);
+    });
+    return child;
+  };
+  return {
+    take: () => {
+      const child = idle.values().next().value ?? start();
+      idle.delete(child);
+      return child;
+    },
+    release: (child) => {
+      idle.add(child);
+    },
+    close: async () => {
+      await Promise.all(
+        [...children].map(async (child) => {
+          const exited = once(child, "exit");
+          if (idle.has(child)) child.disconnect();
+          else killGroup(child.pid);
+          await exited;
+        }),
+      );
+    },
+  };
+};
+
 const spawnRun = (run: Run) =>
   new Promise<{ exit: number; stdout: string; stderr: string; exceeded?: "time" | "memory" }>(
     (resolve) => {
-      const child = spawn(run.command[0], run.command.slice(1), {
-        cwd: run.directory,
-        stdio: ["ignore", "pipe", "pipe"],
-        detached: true,
-      });
+      const workers = run.expressionWorkers;
+      const child =
+        workers?.take() ??
+        spawn(run.command[0], run.command.slice(1), {
+          cwd: run.directory,
+          stdio: ["ignore", "pipe", "pipe"],
+          detached: true,
+        });
       const groupId = child.pid;
       let exceeded: "time" | "memory" | undefined;
       const stop = (reason: "time" | "memory") => {
@@ -206,20 +260,33 @@ const spawnRun = (run: Run) =>
             if (groupId && getGroupMemoryBytes(groupId) > memoryBytes) stop("memory");
           }, 1000)
         : undefined;
-      const stdout: Buffer[] = [];
-      const stderr: Buffer[] = [];
-      child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
-      child.stderr.on("data", (chunk: Buffer) => stderr.push(chunk));
-      child.on("exit", () => killGroup(groupId));
-      child.on("close", (exitCode, signal) => {
+      const finish = (exit: number, stdout: string, stderr: string) => {
         clearTimeout(timer);
         clearInterval(poll);
-        resolve({
-          exit: exitCode ?? (signal ? CRASH_EXIT : 0),
-          stdout: Buffer.concat(stdout).toString("utf8"),
-          stderr: Buffer.concat(stderr).toString("utf8"),
-          exceeded,
+        resolve({ exit, stdout, stderr, exceeded });
+      };
+      if (workers) {
+        const onExit = () => finish(CRASH_EXIT, "", "");
+        child.once("exit", onExit);
+        child.once("message", (result: { exit: number; stdout: string }) => {
+          child.off("exit", onExit);
+          if (!exceeded) workers.release(child);
+          finish(result.exit, result.stdout, "");
         });
+        child.send({ directory: run.directory, args: run.command.slice(TLA_TS.length - 1) });
+        return;
+      }
+      const stdout: Buffer[] = [];
+      const stderr: Buffer[] = [];
+      child.stdout?.on("data", (chunk: Buffer) => stdout.push(chunk));
+      child.stderr?.on("data", (chunk: Buffer) => stderr.push(chunk));
+      child.on("exit", () => killGroup(groupId));
+      child.on("close", (exitCode, signal) => {
+        finish(
+          exitCode ?? (signal ? CRASH_EXIT : 0),
+          Buffer.concat(stdout).toString("utf8"),
+          Buffer.concat(stderr).toString("utf8"),
+        );
       });
     },
   );
@@ -237,7 +304,7 @@ const runTlc = async (
   test: SuiteTest,
   context: TestContext,
   directory: string,
-  limits: Limits,
+  options: RunOptions,
 ) => {
   const isExitOnly = test.metadata.flags?.includes("exit-only") ?? false;
   const configFile = `${test.moduleName}.cfg`;
@@ -265,7 +332,14 @@ const runTlc = async (
       test.fileName,
     ],
     directory,
-    limits,
+    limits: options,
+    expressionWorkers:
+      command === TLA_TS &&
+      test.metadata.features?.some(
+        (feature) => feature === "value-matrix" || feature === "operator-precedence",
+      )
+        ? options.expressionWorkers
+        : undefined,
   });
   const files = test.metadata.files;
   return {
@@ -343,7 +417,7 @@ export const runTest = async (
   host: Host,
   test: SuiteTest,
   context: TestContext,
-  limits: Limits = {},
+  options: RunOptions = {},
 ): Promise<HostResult> => {
   const command = getSuiteCommand(host, test);
   if (!command) throw new MissingCommandError(`The host has no command for ${test.id}`);
@@ -351,10 +425,10 @@ export const runTest = async (
   try {
     copyIncludes(test, directory);
     return test.kind === "backend" || command === "oracle"
-      ? await runBackend(command, test, directory, limits)
+      ? await runBackend(command, test, directory, options)
       : test.kind === "tlc"
-        ? await runTlc(command, test, context, directory, limits)
-        : await runTlapm(command, test, directory, limits);
+        ? await runTlc(command, test, context, directory, options)
+        : await runTlapm(command, test, directory, options);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
