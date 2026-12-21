@@ -2330,6 +2330,19 @@ export class Timer {
     expect(result.stdout).toContain(`"size throws: ${fault}"`);
   });
 
+  it("builds a value with no factory whose return type fits a type argument only through an indexed access's constraint", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "getter.ts"),
+      'export interface Box<out A> {\n  readonly value: A;\n}\nexport const boxNumber = (): Box<number> => ({ value: 1 });\nexport interface Getter<out T> {\n  readonly get: (input: string) => Box<T | undefined>;\n}\nexport const passthrough = <T>(): Getter<T> => ({ get: () => ({ value: undefined }) });\nexport const fromBox = <T>(box: Box<T>): Getter<T> => ({ get: () => box });\ninterface Constraint {\n  readonly Type: unknown;\n}\nexport const decode = <S extends Constraint>(getter: Getter<S["Type"]>) => getter.get("a").value;\n',
+    );
+    const result = runCli(directory, ["getter.ts"]);
+    expect(result.stdout).toContain(
+      'tla-ts calls decode with Getter<S["Type"]> := passthrough()\n',
+    );
+    expect(result.status).toBe(0);
+  });
+
   it("lists a NoInfer type argument's values as the type argument's own", () => {
     const directory = copyFixtures("passing");
     writeFileSync(
