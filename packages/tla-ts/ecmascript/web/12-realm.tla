@@ -24,7 +24,8 @@ WebInterfaceObjects(s, realm, x) ==
 
 WebAgentStart ==
   [tasks |-> <<>>, time |-> 1, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, handles |-> <<>>, nextHandle |-> 1, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
-   currentEvent |-> Undefined, isReporting |-> FALSE, errors |-> <<>>, document |-> Null, ranges |-> <<>>, iterators |-> <<>>, selected |-> Null, hasSelectionTask |-> FALSE, hasObservers |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasForms |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE, name |-> EmptyStr]
+   currentEvent |-> Undefined, isReporting |-> FALSE, errors |-> <<>>, document |-> Null, ranges |-> <<>>, iterators |-> <<>>, selected |-> Null, hasSelectionTask |-> FALSE, hasShadows |-> FALSE, signals |-> <<>>, definitions |-> <<>>, isDefining |-> FALSE, definitionPromises |-> <<>>, reactions |-> <<>>,
+   backup |-> <<>>, isBackupRunning |-> FALSE, hasObservers |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasForms |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE, name |-> EmptyStr]
 
 AddWebProperty(s, p) ==
   LET owner == Intrinsic(s, p.o) IN

@@ -208,9 +208,14 @@ HtmlAttribute(attr, ns) ==
 HtmlAddAttributes(s, element, attrs, i) == IF i > Len(attrs) THEN s ELSE HtmlAddAttributes(WebAppendAttr(s, element, attrs[i]), element, attrs, i + 1)
 \* Creates an element for a token, and returns the new state and the element.
 HtmlCreate(s, t, ns, parent) ==
-  LET element == WebNewElement(s, O(s, parent).slots.doc, HtmlNamespaces[ns], Null, t.name)
+  LET doc == O(s, parent).slots.doc
+      marks == {i \in DOMAIN t.attrs : t.attrs[i].name = N("is")}
+      is == IF marks = {} \/ ns # "html" THEN Absent ELSE t.attrs[CHOOSE i \in marks : TRUE].value
+      isCustom == WebState(s).definitions # <<>> /\ ns = "html" /\ doc = WebState(s).document /\ WebDefinitionAt(s, t.name, is) # 0
+      element == WebCreateElement(IF isCustom THEN WebReactions(WebCheckpoint(s)) ELSE s, doc, HtmlNamespaces[ns], Null, t.name, is, TRUE)
       s1 == IF ns = "html" /\ t.tag = "script" THEN SetSlots(element.s, element.v, [isParserInserted |-> TRUE]) ELSE element.s
-  IN [s |-> HtmlAddAttributes(s1, element.v, [i \in DOMAIN t.attrs |-> HtmlAttribute(t.attrs[i], ns)], 1), v |-> element.v]
+      s2 == HtmlAddAttributes(s1, element.v, [i \in DOMAIN t.attrs |-> HtmlAttribute(t.attrs[i], ns)], 1)
+  IN [s |-> IF isCustom THEN WebReact(Ok(s2, Undefined)).s ELSE s2, v |-> element.v]
 HtmlPut(s, node, at) ==
   IF WebIs(s, at.parent, "Document") /\ WebIs(s, node, "Element") /\ WebDocumentElement(s, at.parent) # Null THEN s
   ELSE WebInsert(s, node, at.parent, at.child)
@@ -358,9 +363,24 @@ HtmlHead(h, t) ==
 HtmlOpenTemplate(h, t) ==
   LET isPatch == \E i \in DOMAIN t.attrs : t.attrs[i].name = N("for")
       isShadow == \E i \in DOMAIN t.attrs : t.attrs[i].name = N("shadowrootmode") /\ WebLower(t.attrs[i].value) \in {N("open"), N("closed")}
-  IN IF h.hasShadows /\ isShadow THEN WebStopWhere("a declarative shadow root")
+  IN IF h.hasShadows /\ isShadow /\ Len(h.stack) > 1 THEN HtmlOpenShadow(h, t)
      ELSE IF isPatch THEN WebStopWhere("a template that patches content")
      ELSE [HtmlAdd(HtmlMark(h), t) EXCEPT !.isFramesetOk = FALSE, !.mode = "in template", !.templates = Append(@, "in template")]
+\* A template that declares its parent's shadow root, whose content is the root.
+HtmlOpenShadow(from, t) ==
+  LET h == HtmlFlush(from)
+      Named(name) == {i \in DOMAIN t.attrs : t.attrs[i].name = name}
+      Value(name) == IF Named(name) = {} THEN <<>> ELSE WebLower(t.attrs[CHOOSE i \in Named(name) : TRUE].value)
+      host == HtmlCurrent(h).el
+      made == WebAttachShadow(h.s, host, [mode |-> IF Value(N("shadowrootmode")) = N("open") THEN "open" ELSE "closed",
+                              assignment |-> IF Value(N("shadowrootslotassignment")) = N("manual") THEN "manual" ELSE "named",
+                              delegates |-> Bool(Named(N("shadowrootdelegatesfocus")) # {}), clonable |-> Bool(Named(N("shadowrootclonable")) # {}),
+                              serializable |-> Bool(Named(N("shadowrootserializable")) # {})])
+      template == HtmlCreate(made.s, t, "html", host)
+      s1 == SetSlots(SetSlots(template.s, template.v, [content |-> Val(made)]), Val(made), [isDeclarative |-> TRUE, isAvailable |-> TRUE])
+      isPlain == WebShadowOf(h.s, host) # Null \/ IsAbrupt(made)
+      opened == IF isPlain THEN HtmlAdd(HtmlMark(h), t) ELSE [HtmlMark(h) EXCEPT !.s = s1, !.stack = Append(@, HtmlEntry(template.v, "html", t.name, FALSE))]
+  IN [opened EXCEPT !.isFramesetOk = FALSE, !.mode = "in template", !.templates = Append(@, "in template")]
 HtmlCloseTemplate(h) ==
   LET i == HtmlInScope(h, {"template"}, {}) IN
   IF i = 0 THEN h ELSE HtmlReset([HtmlUnmark(HtmlCut(h, i)) EXCEPT !.templates = SubSeq(@, 1, Len(@) - 1)])

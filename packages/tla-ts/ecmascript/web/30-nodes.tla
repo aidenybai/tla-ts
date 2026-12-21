@@ -146,7 +146,10 @@ WebRemoveQuietly(s, node) ==
   LET parent == O(s, node).slots.parent
       s1 == WebDropLink(WebBeforeRemove(s, node), node)
       s2 == IF WebState(s).hasForms \/ WebState(s).hasParserForm THEN WebControlsRemoved(s1, node, parent) ELSE s1
-  IN IF WebState(s2).hasObservers THEN WebAddTransient(s2, node, parent) ELSE s2
+      s3 == IF WebState(s2).hasShadows THEN WebSlotsRemoved(s2, node, parent) ELSE s2
+      s4 == IF WebState(s3).definitions = <<>> THEN s3 ELSE IF WebIsConnected(s3, parent)
+            THEN WebCallbackEach(s3, WebIncludingDescendants(s3, node), "disconnectedCallback", <<>>) ELSE s3
+  IN IF WebState(s4).hasObservers THEN WebAddTransient(s4, node, parent) ELSE s4
 WebRemoveEachQuietly(s, nodes) == IF nodes = <<>> THEN s ELSE WebRemoveEachQuietly(WebRemoveQuietly(s, Head(nodes)), Tail(nodes))
 WebSetDocuments(s, nodes, doc) ==
   IF nodes = <<>> THEN s
@@ -163,7 +166,10 @@ WebSetAttrDocuments(s, attrs, doc) ==
   IF attrs = <<>> THEN s ELSE WebSetAttrDocuments(SetSlots(s, Head(attrs).node, [doc |-> doc]), Tail(attrs), doc)
 WebAdopt(s, node, doc) ==
   LET s1 == IF O(s, node).slots.parent = Null THEN s ELSE WebRemove(s, node)
-  IN IF O(s1, node).slots.doc = doc THEN s1 ELSE WebSetDocuments(s1, WebInclusiveDescendants(s1, node), doc)
+      old == O(s1, node).slots.doc
+      nodes == WebIncludingDescendants(s1, node)
+      s2 == WebSetDocuments(s1, nodes, doc)
+  IN IF old = doc THEN s1 ELSE IF WebState(s2).definitions = <<>> THEN s2 ELSE WebCallbackEach(s2, nodes, "adoptedCallback", <<old, doc>>)
 WebInsert(s, node, parent, child) == WebInsertWith(s, node, parent, child, FALSE)
 WebInsertWith(s, node, parent, child, isSuppressed) ==
   LET isFragment == WebIs(s, node, "DocumentFragment")
@@ -174,11 +180,14 @@ WebInsertWith(s, node, parent, child, isSuppressed) ==
       s0 == WebInsertEach(WebRangesInserted(emptied, parent, child, Len(nodes)), nodes, parent, child, doc)
       s1 == LET placed == IF WebState(s0).hasForms THEN WebControlsInserted(s0, ConcatMap(nodes, LAMBDA x : WebInclusiveDescendants(s0, x))) ELSE s0
             IN IF isSuppressed THEN placed ELSE WebQueueTree(placed, parent, nodes, <<>>, before, child)
-      s2 == WebConnect(s1, ConcatMap(nodes, LAMBDA x : WebInclusiveDescendants(s1, x)))
+      entered == ConcatMap(nodes, LAMBDA x : WebIncludingDescendants(s1, x))
+      s2 == WebConnect(IF WebState(s1).definitions = <<>> THEN s1 ELSE WebCustomConnected(s1, entered), entered)
   IN IF nodes = <<>> THEN s ELSE IF ~WebIsConnected(s1, parent) THEN s1
      ELSE IF WebIsHtml(s1, parent, {N("script")}) THEN WebConnectScript(s2, parent) ELSE s2
 WebInsertEach(s, nodes, parent, child, doc) ==
-  IF nodes = <<>> THEN s ELSE WebInsertEach(WebPutLink(WebAdopt(s, Head(nodes), doc), Head(nodes), parent, child), Tail(nodes), parent, child, doc)
+  IF nodes = <<>> THEN s ELSE
+  LET s1 == WebPutLink(WebAdopt(s, Head(nodes), doc), Head(nodes), parent, child)
+  IN WebInsertEach(IF WebState(s1).hasShadows THEN WebSlotsInserted(s1, Head(nodes), parent) ELSE s1, Tail(nodes), parent, child, doc)
 \* The insertion and post-connection steps of nodes that enter a document.
 WebLoaders ==
   {N("iframe"), N("frame"), N("object"), N("embed"), N("img"), N("video"), N("audio"), N("source"), N("track")}
@@ -326,7 +335,7 @@ WebCloneOne(s, node, doc) ==
   LET slots == O(s, node).slots IN
   IF WebIs(s, node, "Document") THEN WebNewDocument(s, slots.iface, slots.type, slots.contentType, slots.url)
   ELSE IF WebIs(s, node, "Element")
-  THEN LET element == WebNewElement(s, doc, slots.ns, slots.prefix, slots.local)
+  THEN LET element == WebCreateElement(s, doc, slots.ns, slots.prefix, slots.local, WebIsValue(s, node), FALSE)
            s1 == HtmlAddAttributes(element.s, element.v, [i \in DOMAIN slots.attrs |-> [slots.attrs[i] EXCEPT !.node = Null]], 1)
        IN [s |-> WebCloneState(s1, node, element.v), v |-> element.v]
   ELSE WebNewNode(s, slots.iface, doc,
@@ -342,10 +351,12 @@ WebClone(s, node, doc, isDeep, parent) ==
                  LET content == O(copy.s, copy.v).slots.content
                  IN WebCloneEach(copy.s, WebChildren(s, O(s, node).slots.content), O(copy.s, content).slots.doc, content)
       s1 == IF parent = Null THEN started ELSE WebInsert(started, copy.v, parent, Null)
-  IN [s |-> IF isDeep THEN WebCloneEach(s1, WebChildren(s1, node), IF WebIs(s1, node, "Document") THEN copy.v ELSE doc, copy.v) ELSE s1, v |-> copy.v]
+      s2 == IF isDeep THEN WebCloneEach(s1, WebChildren(s1, node), IF WebIs(s1, node, "Document") THEN copy.v ELSE doc, copy.v) ELSE s1
+  IN [s |-> IF WebState(s2).hasShadows THEN WebCloneShadow(s2, node, copy.v, doc) ELSE s2, v |-> copy.v]
 WebCloneEach(s, nodes, doc, parent) ==
   IF nodes = <<>> THEN s ELSE WebCloneEach(WebClone(s, Head(nodes), doc, TRUE, parent).s, Tail(nodes), doc, parent)
-Node_cloneNode(s, this, a) == LET copy == WebClone(s, this, O(s, this).slots.doc, a[1] = True, Null) IN Ok(copy.s, copy.v)
+Node_cloneNode(s, this, a) ==
+  IF WebIsShadowRoot(s, this) THEN WebThrow(s, "NotSupportedError") ELSE LET copy == WebClone(s, this, O(s, this).slots.doc, a[1] = True, Null) IN Ok(copy.s, copy.v)
 
 \* Normalizes the exclusive Text nodes among a node's descendants.
 WebIsExclusiveText(s, v) == v # Null /\ WebIs(s, v, "Text") /\ ~WebIs(s, v, "CDATASection")

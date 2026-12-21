@@ -42,7 +42,8 @@ WebQueueNotify(s) ==
 
 \* Notifies the pending observers, in the order that they were created.
 WebNotifyObservers(s) ==
-  WebNotifyEach(SetWebState(s, [isNotifyQueued |-> FALSE, pendingObservers |-> {}]), WebState(s).pendingObservers)
+  LET s1 == SetWebState(s, [isNotifyQueued |-> FALSE, pendingObservers |-> {}, signals |-> <<>>])
+  IN WebFireSlots(WebNotifyEach(s1, WebState(s).pendingObservers), WebState(s).signals)
 WebNotifyEach(s, pending) ==
   IF pending = {} THEN s ELSE
   LET observer == CHOOSE first \in pending : \A other \in pending : first.id <= other.id

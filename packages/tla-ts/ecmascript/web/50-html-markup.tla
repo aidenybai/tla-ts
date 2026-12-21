@@ -60,7 +60,9 @@ HtmlSerializeOne(s, node) ==
   LET slots == O(s, node).slots
       name == IF slots.ns \in {HtmlNamespaces.html, HtmlNamespaces.svg, HtmlNamespaces.math} THEN slots.local ELSE slots.name
       attributes == ConcatMap(slots.attrs, LAMBDA attr : <<32>> \o HtmlAttributeName(attr) \o <<61, 34>> \o HtmlEscape(attr.value, TRUE) \o <<34>>)
-      start == <<60>> \o name \o attributes \o <<62>>
+      is == WebIsValue(s, node)
+      isShown == is # Absent /\ WebAttrAt(s, node, Null, N("is")) = 0
+      start == <<60>> \o name \o (IF isShown THEN N(" is=\"") \o HtmlEscape(is, TRUE) \o <<34>> ELSE <<>>) \o attributes \o <<62>>
   IN CASE WebIs(s, node, "Element") -> IF HtmlIsVoid(s, node) THEN start ELSE start \o HtmlSerialize(s, node) \o <<60, 47>> \o name \o <<62>>
        [] WebIs(s, node, "Text") -> HtmlSerializeText(s, node)
        [] WebIs(s, node, "Comment") -> N("<!--") \o slots.data \o N("-->")

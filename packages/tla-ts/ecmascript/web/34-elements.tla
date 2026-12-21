@@ -22,7 +22,10 @@ WebAttr(ns, prefix, local, value) ==
 WebAttrChanged(changed, element, attr, old, value) ==
   LET s == WebQueueRecord(changed, "attributes", element,
                           [WebMutation EXCEPT !.name = Str(attr.local), !.ns = attr.ns, !.old = IF old = Absent THEN Null ELSE Str(old)])
-      s1 == IF attr.ns = Null THEN WebControlChanged(WebUnlink(s, element, attr.local), element, attr.local, old, IF value = Null THEN Absent ELSE value.value) ELSE s IN
+      controlled == IF attr.ns = Null THEN WebControlChanged(WebUnlink(s, element, attr.local), element, attr.local, old, IF value = Null THEN Absent ELSE value.value) ELSE s
+      reacted == IF WebState(s).definitions = <<>> THEN controlled
+                 ELSE WebEnqueueCallback(controlled, element, "attributeChangedCallback", <<Str(attr.local), IF old = Absent THEN Null ELSE Str(old), value, attr.ns>>)
+      s1 == IF WebState(s).hasShadows /\ attr.ns = Null THEN WebSlotAttrChanged(reacted, element, attr.local) ELSE reacted IN
   IF attr.ns = Null /\ Len(attr.local) > 2 /\ SubSeq(attr.local, 1, 2) = N("on") /\ O(s, element).slots.ns = WebHtmlNamespace
   THEN WebHandlerSet(s1, element, SubSeq(attr.local, 3, Len(attr.local)), IF value = Null THEN Null ELSE [type |-> "raw", value |-> value.value]).s
   ELSE IF WebIsHtml(s, element, WebLoaders \cup {N("script")}) /\ attr.ns = Null /\ attr.local \in WebLoadAttributes
@@ -122,25 +125,29 @@ Element_removeAttributeNode(s, this, a) ==
   IF O(s, a[1]).slots.element # this THEN WebThrow(s, "NotFoundError") ELSE Ok(WebRemoveAttr(s, this, WebAttrPlace(s, a[1])), a[1])
 
 \* Documents (§4.5).
+WebIsOption(options) ==
+  IF options = Absent THEN Absent ELSE IF "type" \in DOMAIN options THEN Absent
+  ELSE IF "customElementRegistry" \in DOMAIN options THEN WebStopWhere("a scoped custom element registry")
+  ELSE IF "is" \in DOMAIN options THEN options["is"].value ELSE Absent
 Document_createElement(s, this, a) ==
   IF ~WebIsElementName(a[1].value) THEN WebThrow(s, "InvalidCharacterError")
-  ELSE IF a[2] # Absent /\ "customElementRegistry" \in DOMAIN a[2] THEN WebStopWhere("a scoped custom element registry") ELSE
+  ELSE
   LET slots == O(s, this).slots
       ns == IF slots.type = "html" \/ slots.contentType = N("application/xhtml+xml") THEN WebHtmlNamespace ELSE Null
-      element == WebNewElement(s, this, ns, Null, IF slots.type = "html" THEN WebLower(a[1].value) ELSE a[1].value)
+      element == WebCreateElement(s, this, ns, Null, IF slots.type = "html" THEN WebLower(a[1].value) ELSE a[1].value, WebIsOption(a[2]), TRUE)
   IN Ok(element.s, element.v)
 Document_createElementNS(s, this, a) ==
   LET name == WebExtract(s, a[1], a[2].value, "element") IN IF IsAbrupt(name) THEN name ELSE
-  LET element == WebNewElement(s, this, Val(name).ns, Val(name).prefix, Val(name).local) IN Ok(element.s, element.v)
+  LET element == WebCreateElement(s, this, Val(name).ns, Val(name).prefix, Val(name).local, WebIsOption(a[3]), TRUE) IN Ok(element.s, element.v)
 Document_createTextNode(s, this, a) == LET text == WebNewText(s, this, a[1].value) IN Ok(text.s, text.v)
 Document_createComment(s, this, a) == LET comment == WebNewNode(s, "Comment", this, [data |-> a[1].value]) IN Ok(comment.s, comment.v)
 Document_createDocumentFragment(s, this, a) == LET fragment == WebNewNode(s, "DocumentFragment", this, <<>>) IN Ok(fragment.s, fragment.v)
 Document_importNode(s, this, a) ==
-  IF WebIs(s, a[1], "Document") THEN WebThrow(s, "NotSupportedError")
+  IF WebIs(s, a[1], "Document") \/ WebIsShadowRoot(s, a[1]) THEN WebThrow(s, "NotSupportedError")
   ELSE IF a[2] \notin {True, False} THEN WebStopWhere("importNode's options")
   ELSE LET copy == WebClone(s, a[1], this, a[2] = True, Null) IN Ok(copy.s, copy.v)
 Document_adoptNode(s, this, a) ==
-  IF WebIs(s, a[1], "Document") THEN WebThrow(s, "NotSupportedError") ELSE Ok(WebAdopt(s, a[1], this), a[1])
+  IF WebIs(s, a[1], "Document") THEN WebThrow(s, "NotSupportedError") ELSE IF WebIsShadowRoot(s, a[1]) THEN WebThrow(s, "HierarchyRequestError") ELSE Ok(WebAdopt(s, a[1], this), a[1])
 Document_get_documentElement(s, this) == Ok(s, WebDocumentElement(s, this))
 Document_get_body(s, this) == Ok(s, WebBody(s, this))
 Document_get_head(s, this) ==

@@ -15,6 +15,7 @@ WebRunJobs(s) ==
   LET job == Head(s.jobs)
       s1 == [s EXCEPT !.jobs = Tail(@)]
       r == CASE job.kind = "microtask" -> Call(s1, job.callback, Undefined, <<>>)
+             [] job.kind = "reactions" -> Ok(WebRunBackup(s1), Undefined)
              [] job.kind = "observers" -> Ok(WebNotifyObservers(s1), Undefined)
              [] OTHER -> RunJob(s1, job)
   IN WebRunJobs(IF r.c.type = "throw" THEN WebReport(r.s, r.c.value) ELSE r.s)

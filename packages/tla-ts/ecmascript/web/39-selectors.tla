@@ -400,7 +400,9 @@ CssMatchesPseudo(s, name, node, scope) ==
        [] name = "any-link" -> WebIsHtml(s, node, {N("a"), N("area")}) /\ WebAttrAt(s, node, Null, N("href")) # 0
        [] name = "enabled" -> WebIsHtml(s, node, WebCanDisable) /\ ~WebIsDisabled(s, node)
        [] name = "disabled" -> WebIsDisabled(s, node)
-       [] name = "defined" -> slots.ns # WebHtmlNamespace \/ WebHasNone(slots.local, {45})
+       [] name = "defined" ->
+            \/ slots.ns # WebHtmlNamespace \/ WebCustomState(s, node) = "custom"
+            \/ WebCustomState(s, node) = "undefined" /\ ~WebIsCustomName(slots.local) /\ WebIsValue(s, node) = Absent
        [] name = "target" -> slots.doc = WebState(s).document /\ node = WebTarget(s, slots.doc)
        [] name = "required" -> canRequire /\ isRequired
        [] name = "optional" -> canRequire /\ ~isRequired
