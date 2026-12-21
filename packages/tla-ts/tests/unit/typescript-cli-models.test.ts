@@ -2564,31 +2564,43 @@ export const measure = (box: Box) => {
 /\\ openRequests = <<>>
 /\\ running = <<>>
 /\\ returned = <<>>
+/\\ store.rows = [a |-> "running"]
+/\\ store.isCompleted = FALSE
 
 State 2: <runs_cancel("a")>
 /\\ openRequests = <<"select a">>
 /\\ running = <<"runs.cancel(\\"a\\")">>
 /\\ returned = <<>>
+/\\ store.rows = [a |-> "running"]
+/\\ store.isCompleted = FALSE
 
 State 3: <runs_complete("a")>
 /\\ openRequests = <<"select a", "update a completed">>
 /\\ running = <<"runs.cancel(\\"a\\")", "runs.complete(\\"a\\")">>
 /\\ returned = <<>>
+/\\ store.rows = [a |-> "running"]
+/\\ store.isCompleted = FALSE
 
 State 4: <CompleteRequest>
 /\\ openRequests = <<"update a completed", "update a cancelling">>
 /\\ running = <<"runs.cancel(\\"a\\")", "runs.complete(\\"a\\")">>
 /\\ returned = <<>>
+/\\ store.rows = [a |-> "running"]
+/\\ store.isCompleted = FALSE
 
 State 5: <CompleteRequest>
 /\\ openRequests = <<"update a cancelling">>
 /\\ running = <<"runs.cancel(\\"a\\")">>
 /\\ returned = <<"runs.complete(\\"a\\") returns undefined">>
+/\\ store.rows = [a |-> "completed"]
+/\\ store.isCompleted = TRUE
 
 State 6: <CompleteRequest>
 /\\ openRequests = <<>>
 /\\ running = <<>>
 /\\ returned = <<"runs.cancel(\\"a\\") returns undefined">>
+/\\ store.rows = [a |-> "cancelling"]
+/\\ store.isCompleted = TRUE
 `;
 
     it("reports the trace where cancel reads running, complete writes completed, then cancel writes cancelling, as no order of the calls gives its results", () => {
