@@ -1,11 +1,14 @@
-import { afterAll, describe, expect, it } from "vite-plus/test";
+import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import {
+  createExpressionWorkers,
   createProgress,
   getHost,
+  HOSTS,
   MissingHostFileError,
   runTest,
   UnknownHostError,
@@ -220,6 +223,44 @@ describe("runTest on a module that lists files", () => {
     const script = 'require("fs").writeFileSync("out.txt", process.cwd() + "/sample.tla")';
     const result = await runTest({ tlc: ["node", "-e", script, "--"] }, test, getContexts(test)[0]);
     expect(result.files).toEqual({ "out.txt": "sample.tla", "missing.txt": null });
+  });
+});
+
+describe("runTest on generated expressions", () => {
+  const directory = mkdtempSync(join(import.meta.dirname, "expressions-"));
+  beforeAll(() => {
+    execFileSync("bun", [
+      "build",
+      join(import.meta.dirname, "../scripts/expression-worker.ts"),
+      "--target=node",
+      "--packages=external",
+      "--outdir",
+      directory,
+    ]);
+  });
+  afterAll(() => rmSync(directory, { recursive: true, force: true }));
+
+  it("keeps each exit and transcript separate across errors and successes", async () => {
+    const host = HOSTS.get("tla-ts");
+    if (!host) throw new UnknownHostError("tla-ts");
+    const workers = createExpressionWorkers(join(directory, "expression-worker.js"));
+    try {
+      for (const file of [
+        "arithmetic/div/div_int_maximum__bag.tla",
+        "equality/model_value/equals_model_value__model_value.tla",
+        "precedence/approx/prec_approx__approx.tla",
+      ]) {
+        const path = join(SUITE_DIRECTORY, "tlc/generated", file);
+        const test = parseTest(path, readFileSync(path, "utf8"));
+        if (!test) throw new Error("expected a test");
+        const context = getContexts(test)[0];
+        expect(await runTest(host, test, context, { expressionWorkers: workers })).toEqual(
+          getRecording(test, context.name),
+        );
+      }
+    } finally {
+      await workers.close();
+    }
   });
 });
 
