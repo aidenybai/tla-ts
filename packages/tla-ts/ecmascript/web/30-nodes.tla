@@ -160,29 +160,27 @@ WebInsert(s, node, parent, child) ==
       nodes == IF isFragment THEN WebChildren(s, node) ELSE <<node>>
       doc == O(s, parent).slots.doc
       s1 == WebInsertEach(IF isFragment THEN WebRemoveEach(s, nodes) ELSE s, nodes, parent, child, doc)
-  IN IF nodes = <<>> \/ ~WebIsConnected(s1, parent) THEN s1 ELSE WebConnect(s1, ConcatMap(nodes, LAMBDA x : WebInclusiveDescendants(s1, x)))
+      s2 == WebConnect(s1, ConcatMap(nodes, LAMBDA x : WebInclusiveDescendants(s1, x)))
+  IN IF nodes = <<>> \/ ~WebIsConnected(s1, parent) THEN s1
+     ELSE IF WebIsHtml(s1, parent, {N("script")}) THEN WebConnectScript(s2, parent) ELSE s2
 WebInsertEach(s, nodes, parent, child, doc) ==
   IF nodes = <<>> THEN s ELSE WebInsertEach(WebPutLink(WebAdopt(s, Head(nodes), doc), Head(nodes), parent, child), Tail(nodes), parent, child, doc)
 \* The insertion and post-connection steps of nodes that enter a document.
 WebLoaders ==
-  {N("iframe"), N("frame"), N("object"), N("embed"), N("link"), N("img"), N("video"), N("audio"), N("source"), N("track"), N("style"),
-   N("meta")}
-WebLoadAttributes == {N("src"), N("srcset"), N("srcdoc"), N("href"), N("data"), N("http-equiv")}
+  {N("iframe"), N("frame"), N("object"), N("embed"), N("img"), N("video"), N("audio"), N("source"), N("track")}
+WebLoadAttributes == {N("src"), N("srcset"), N("srcdoc"), N("data")}
 WebIsLoading(s, node) ==
   /\ WebIsHtml(s, node, WebLoaders)
   /\ O(s, node).slots.doc = WebState(s).document
   /\ LET slots == O(s, node).slots IN
      \/ slots.local \in {N("iframe"), N("frame")}
-     \/ slots.local = N("style") /\ slots.first # Null
      \/ \E i \in DOMAIN slots.attrs : slots.attrs[i].ns = Null /\ slots.attrs[i].local \in WebLoadAttributes
 WebConnect(s, nodes) ==
   IF nodes = <<>> THEN s
   ELSE IF WebIsLoading(s, Head(nodes)) THEN WebStopWhere("a resource element that enters a document")
-  ELSE IF /\ WebIsHtml(s, Head(nodes), {N("script")})
-          /\ O(s, Head(nodes)).slots.doc = WebState(s).document
-          /\ "isStarted" \notin DOMAIN O(s, Head(nodes)).slots
-          /\ (O(s, Head(nodes)).slots.first # Null \/ O(s, Head(nodes)).slots.attrs # <<>>)
-  THEN WebStopWhere("a script element that enters a document")
+  ELSE IF ~WebIs(s, Head(nodes), "Element") THEN WebConnect(s, Tail(nodes))
+  ELSE IF WebIsHtml(s, Head(nodes), {N("script")}) THEN WebConnect(WebConnectScript(s, Head(nodes)), Tail(nodes))
+  ELSE IF WebIsHtml(s, Head(nodes), {N("style"), N("link")}) THEN WebConnect(WebLoadStyle(s, Head(nodes)), Tail(nodes))
   ELSE WebConnect(s, Tail(nodes))
 
 WebPreInsert(s, node, parent, child) ==
@@ -307,7 +305,8 @@ WebCloneOne(s, node, doc) ==
   IF WebIs(s, node, "Document") THEN WebNewDocument(s, slots.iface, slots.type, slots.contentType, slots.url)
   ELSE IF WebIs(s, node, "Element")
   THEN LET element == WebNewElement(s, doc, slots.ns, slots.prefix, slots.local)
-       IN [s |-> HtmlAddAttributes(element.s, element.v, [i \in DOMAIN slots.attrs |-> [slots.attrs[i] EXCEPT !.node = Null]], 1), v |-> element.v]
+           s1 == HtmlAddAttributes(element.s, element.v, [i \in DOMAIN slots.attrs |-> [slots.attrs[i] EXCEPT !.node = Null]], 1)
+       IN [s |-> IF WebFlag(s, node, "isStarted") THEN SetSlots(s1, element.v, [isStarted |-> TRUE]) ELSE s1, v |-> element.v]
   ELSE WebNewNode(s, slots.iface, doc,
          CASE WebIs(s, node, "Attr") ->
                 [ns |-> slots.ns, prefix |-> slots.prefix, local |-> slots.local, name |-> slots.name, value |-> WebAttrValue(s, node), element |-> Null]
@@ -316,7 +315,7 @@ WebCloneOne(s, node, doc) ==
            [] WebIs(s, node, "CharacterData") -> [data |-> slots.data]
            [] OTHER -> <<>>)
 WebClone(s, node, doc, isDeep, parent) ==
-  IF WebIsHtml(s, node, {N("input"), N("script"), N("select"), N("textarea")}) THEN WebStopWhere("a form control's or script's clone") ELSE
+  IF WebIsHtml(s, node, {N("input"), N("select"), N("textarea")}) THEN WebStopWhere("a form control's clone") ELSE
   LET copy == WebCloneOne(s, node, doc)
       started == IF ~isDeep \/ ~WebIsHtml(s, node, {N("template")}) THEN copy.s ELSE
                  LET content == O(copy.s, copy.v).slots.content

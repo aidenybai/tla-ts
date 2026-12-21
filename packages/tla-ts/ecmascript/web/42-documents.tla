@@ -138,15 +138,3 @@ Document_createEvent(s, this, a) ==
   IN CASE interface = "" -> WebThrow(s, "NotSupportedError")
        [] interface \notin DOMAIN WebEventInits -> WebStopWhere("createEvent of an event without a constructor")
        [] OTHER -> Ok(SetSlots(event.s, event.v, [isTrusted |-> FALSE, isInitialized |-> FALSE]), event.v)
-
-\* The page's load (HTML §13.2.7), which its script runs in.
-WebSetReadiness(s, doc, readiness) == WebFire(SetSlots(s, doc, [readiness |-> readiness]), doc, N("readystatechange")).s
-WebEndParsing(s) ==
-  LET s1 == WebSetReadiness(s, WebState(s).document, "interactive")
-      s2 == WebAddTimer(s1, NumFromInt(0), [kind |-> "contentLoaded"]).s
-  IN WebAddTimer(s2, NumFromInt(0), [kind |-> "load"]).s
-WebContentLoaded(s) == WebFireWith(s, WebState(s).document, "Event", N("DOMContentLoaded"), [bubbles |-> True]).s
-WebLoad(s) ==
-  LET s1 == WebSetReadiness(s, WebState(s).document, "complete")
-      event == WebCreateEvent(s1, "Event", N("load"), <<>>)
-  IN WebDispatch(event.s, event.v, Intrinsic(event.s, "GlobalObject"), TRUE).s

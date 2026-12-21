@@ -1101,9 +1101,6 @@ RECURSIVE Window_clearTimeout(_, _, _)
 RECURSIVE Window_clearInterval(_, _, _)
 RECURSIVE WebRunTask(_, _)
 RECURSIVE WebRunTasks(_)
-RECURSIVE WebRunScript(_, _)
-RECURSIVE WebRunScripts(_, _, _)
-RECURSIVE WebRunPage(_, _, _)
 RECURSIVE WebBottomFrames(_, _, _, _)
 RECURSIVE WebWalkUnshown(_, _, _, _)
 RECURSIVE WebUnknownStackName(_)
@@ -1546,10 +1543,6 @@ RECURSIVE Document_createAttributeNS(_, _, _)
 RECURSIVE WebNewAttr(_, _, _, _, _)
 RECURSIVE WebLegacyEvents(_)
 RECURSIVE Document_createEvent(_, _, _)
-RECURSIVE WebSetReadiness(_, _, _)
-RECURSIVE WebEndParsing(_)
-RECURSIVE WebContentLoaded(_)
-RECURSIVE WebLoad(_)
 RECURSIVE WebDocumentUrl(_, _)
 RECURSIVE WebPageUrl(_)
 RECURSIVE WebBaseElement(_, _)
@@ -1776,8 +1769,6 @@ RECURSIVE HtmlTokenizerState(_, _)
 RECURSIVE HtmlFormOf(_, _)
 RECURSIVE HtmlNamespaceName(_)
 RECURSIVE HtmlParseFragment(_, _, _)
-RECURSIVE HtmlStartScripts(_, _)
-RECURSIVE WebIsScript(_, _)
 RECURSIVE HtmlMarkup(_)
 RECURSIVE HtmlFragment(_, _, _)
 RECURSIVE HtmlEscape(_, _)
@@ -1798,6 +1789,28 @@ RECURSIVE Element_insertAdjacentHTML(_, _, _)
 RECURSIVE HTMLTemplateElement_get_content(_, _)
 RECURSIVE DOMParser_new(_, _, _)
 RECURSIVE DOMParser_parseFromString(_, _, _)
+RECURSIVE WebHasAttr(_, _, _)
+RECURSIVE WebStripSpaces(_)
+RECURSIVE WebScriptType(_, _)
+RECURSIVE WebIsForWindow(_, _)
+RECURSIVE WebFlag(_, _, _)
+RECURSIVE WebConnectScript(_, _)
+RECURSIVE WebPrepareScript(_, _)
+RECURSIVE WebQueueFire(_, _, _)
+RECURSIVE WebLoadScript(_, _, _, _, _)
+RECURSIVE WebRunQueuedScript(_, _)
+RECURSIVE WebRunScript(_, _)
+RECURSIVE WebExecuteScript(_, _, _)
+RECURSIVE Document_get_currentScript(_, _)
+RECURSIVE HTMLScriptElement_get_async(_, _)
+RECURSIVE HTMLScriptElement_set_async(_, _, _)
+RECURSIVE WebLoadStyle(_, _)
+RECURSIVE WebSetReadiness(_, _, _)
+RECURSIVE WebRunDeferred(_)
+RECURSIVE WebEndParsing(_)
+RECURSIVE WebContentLoaded(_)
+RECURSIVE WebLoad(_)
+RECURSIVE WebRunPage(_, _, _)
 
 WebInterfaces ==
   << [name |-> "ANGLE_instanced_arrays", units |-> N("ANGLE_instanced_arrays"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
@@ -14712,9 +14725,8 @@ WebXmlNamespace == SV("http://www.w3.org/XML/1998/namespace")
 WebXmlnsNamespace == SV("http://www.w3.org/2000/xmlns/")
 WebSpaces == {9, 10, 12, 13, 32}
 WebLoaders ==
-  {N("iframe"), N("frame"), N("object"), N("embed"), N("link"), N("img"), N("video"), N("audio"), N("source"), N("track"), N("style"),
-   N("meta")}
-WebLoadAttributes == {N("src"), N("srcset"), N("srcdoc"), N("href"), N("data"), N("http-equiv")}
+  {N("iframe"), N("frame"), N("object"), N("embed"), N("img"), N("video"), N("audio"), N("source"), N("track")}
+WebLoadAttributes == {N("src"), N("srcset"), N("srcdoc"), N("data")}
 WebSvgInterfaceList ==
   <<
     <<N("a"), "SVGAElement">>, <<N("animate"), "SVGAnimateElement">>, <<N("animateMotion"), "SVGAnimateMotionElement">>,
@@ -15810,6 +15822,10 @@ HtmlVoid ==
   {N("area"), N("base"), N("basefont"), N("bgsound"), N("br"), N("col"), N("embed"), N("frame"), N("hr"), N("img"), N("input"), N("keygen"),
    N("link"), N("meta"), N("param"), N("source"), N("track"), N("wbr")}
 HtmlLiteral == {N("style"), N("script"), N("xmp"), N("iframe"), N("noembed"), N("noframes"), N("plaintext")}
+WebScriptTypes ==
+  {N("application/ecmascript"), N("application/javascript"), N("application/x-ecmascript"), N("application/x-javascript"), N("text/ecmascript"),
+   N("text/javascript"), N("text/javascript1.0"), N("text/javascript1.1"), N("text/javascript1.2"), N("text/javascript1.3"),
+   N("text/javascript1.4"), N("text/javascript1.5"), N("text/jscript"), N("text/livescript"), N("text/x-ecmascript"), N("text/x-javascript")}
 
 WebPairs(s, this, name) ==
   CASE name = "URLSearchParams" -> URLSearchParams_pairs(s, this)
@@ -16496,6 +16512,7 @@ WebDocumentBuiltin(s, f, m, this, args, nt) ==
     [] m = "get body" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE Document_get_body(s, this)
     [] m = "set body" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "interface", name |-> "HTMLElement"]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE Document_set_body(r.s, this, Val(r))
     [] m = "get head" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE Document_get_head(s, this)
+    [] m = "get currentScript" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE Document_get_currentScript(s, this)
     [] m = "get defaultView" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE Document_get_defaultView(s, this)
     [] m = "get onreadystatechange" -> IF ~WebIs(s, this, "Document") THEN Ok(s, Undefined) ELSE WebHandlerGet(s, this, N("readystatechange"))
     [] m = "set onreadystatechange" -> IF ~WebIs(s, this, "Document") THEN Ok(s, Undefined) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("readystatechange"), Val(r))
@@ -18216,6 +18233,8 @@ WebHTMLScriptElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set type" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("type"), attribute |-> <<"HTMLScriptElement", "type">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
     [] m = "get noModule" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("nomodule"), attribute |-> <<"HTMLScriptElement", "noModule">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
     [] m = "set noModule" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("nomodule"), attribute |-> <<"HTMLScriptElement", "noModule">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get async" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE HTMLScriptElement_get_async(s, this)
+    [] m = "set async" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLScriptElement_set_async(r.s, this, Val(r))
     [] m = "get defer" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("defer"), attribute |-> <<"HTMLScriptElement", "defer">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
     [] m = "set defer" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("defer"), attribute |-> <<"HTMLScriptElement", "defer">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
     [] m = "get blocking" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("blocking"), attribute |-> <<"HTMLScriptElement", "blocking">>, mode |-> "Reflect", t |-> [k |-> "interface", name |-> "DOMTokenList"], default |-> Absent, range |-> <<>>])
@@ -22279,7 +22298,9 @@ WebRunTask(s, timer) ==
   LET task == timer.task IN
   CASE task.kind = "abort" -> LET e == WebException(s, "TimeoutError", N("signal timed out")) IN WebSignalAbort(e.s, task.signal, e.v)
     [] task.kind = "contentLoaded" -> WebContentLoaded(s)
-    [] task.kind = "load" -> WebLoad(s)
+    [] task.kind = "load" -> IF WebState(s).delays = {} THEN WebLoad(s) ELSE WebAddTimer(s, NumFromInt(0), task).s
+    [] task.kind = "script" -> WebRunQueuedScript(s, task)
+    [] task.kind = "fire" -> SetWebState(WebFire(s, task.element, task.type).s, [delays |-> WebState(s).delays \ {task.element}])
     [] task.kind = "hashChange" -> WebHashChange(s, task)
     [] task.kind = "fetched" -> WebFetched(s, task)
     [] task.kind = "timer" ->
@@ -22297,16 +22318,6 @@ WebRunTasks(s) ==
      LET timer == Head(tasks)
          s2 == SetWebState(s1, [tasks |-> Tail(tasks), time |-> timer.at, nesting |-> timer.nesting + 1])
      IN WebRunTasks(SetWebState(WebRunTask(s2, timer), [nesting |-> 0]))
-WebRunScript(s, id) == Assert(FALSE, "tla-ts can't run a page's script without the page")
-WebRunScripts(s, id, count) ==
-  IF id > count THEN s ELSE
-  LET r == WebLeaveScript(WebRunScript(WebEnterScript(s), id))
-  IN WebRunScripts(IF r.c.type = "throw" THEN WebReport(r.s, r.c.value) ELSE r.s, id + 1, count)
-WebRunPage(s, url, count) ==
-  LET s1 == SetSlots(s, WebState(s).document, [url |-> url])
-      s2 == WebRunTasks(WebEndParsing(WebRunScripts(s1, 1, count)))
-      errors == WebState(s2).errors
-  IN IF errors = <<>> THEN Ok(s2, Undefined) ELSE ThrowValue(s2, errors[1])
 WebBottomFrames(s, t, pos, r) == IF pos = <<>> THEN r ELSE VisitFrame(s, t, [kind |-> "top", pos |-> pos], r)
 WebWalkUnshown(s, t, e, r) == WalkFrames(s, t, e.next, e.site, r)
 WebUnknownStackName(message) == <<>>
@@ -22449,7 +22460,9 @@ WebInsert(s, node, parent, child) ==
       nodes == IF isFragment THEN WebChildren(s, node) ELSE <<node>>
       doc == O(s, parent).slots.doc
       s1 == WebInsertEach(IF isFragment THEN WebRemoveEach(s, nodes) ELSE s, nodes, parent, child, doc)
-  IN IF nodes = <<>> \/ ~WebIsConnected(s1, parent) THEN s1 ELSE WebConnect(s1, ConcatMap(nodes, LAMBDA x : WebInclusiveDescendants(s1, x)))
+      s2 == WebConnect(s1, ConcatMap(nodes, LAMBDA x : WebInclusiveDescendants(s1, x)))
+  IN IF nodes = <<>> \/ ~WebIsConnected(s1, parent) THEN s1
+     ELSE IF WebIsHtml(s1, parent, {N("script")}) THEN WebConnectScript(s2, parent) ELSE s2
 WebInsertEach(s, nodes, parent, child, doc) ==
   IF nodes = <<>> THEN s ELSE WebInsertEach(WebPutLink(WebAdopt(s, Head(nodes), doc), Head(nodes), parent, child), Tail(nodes), parent, child, doc)
 WebIsLoading(s, node) ==
@@ -22457,16 +22470,13 @@ WebIsLoading(s, node) ==
   /\ O(s, node).slots.doc = WebState(s).document
   /\ LET slots == O(s, node).slots IN
      \/ slots.local \in {N("iframe"), N("frame")}
-     \/ slots.local = N("style") /\ slots.first # Null
      \/ \E i \in DOMAIN slots.attrs : slots.attrs[i].ns = Null /\ slots.attrs[i].local \in WebLoadAttributes
 WebConnect(s, nodes) ==
   IF nodes = <<>> THEN s
   ELSE IF WebIsLoading(s, Head(nodes)) THEN WebStopWhere("a resource element that enters a document")
-  ELSE IF /\ WebIsHtml(s, Head(nodes), {N("script")})
-          /\ O(s, Head(nodes)).slots.doc = WebState(s).document
-          /\ "isStarted" \notin DOMAIN O(s, Head(nodes)).slots
-          /\ (O(s, Head(nodes)).slots.first # Null \/ O(s, Head(nodes)).slots.attrs # <<>>)
-  THEN WebStopWhere("a script element that enters a document")
+  ELSE IF ~WebIs(s, Head(nodes), "Element") THEN WebConnect(s, Tail(nodes))
+  ELSE IF WebIsHtml(s, Head(nodes), {N("script")}) THEN WebConnect(WebConnectScript(s, Head(nodes)), Tail(nodes))
+  ELSE IF WebIsHtml(s, Head(nodes), {N("style"), N("link")}) THEN WebConnect(WebLoadStyle(s, Head(nodes)), Tail(nodes))
   ELSE WebConnect(s, Tail(nodes))
 WebPreInsert(s, node, parent, child) ==
   LET valid == WebEnsureInsert(s, node, parent, child, {}) IN IF IsAbrupt(valid) THEN valid ELSE
@@ -22580,7 +22590,8 @@ WebCloneOne(s, node, doc) ==
   IF WebIs(s, node, "Document") THEN WebNewDocument(s, slots.iface, slots.type, slots.contentType, slots.url)
   ELSE IF WebIs(s, node, "Element")
   THEN LET element == WebNewElement(s, doc, slots.ns, slots.prefix, slots.local)
-       IN [s |-> HtmlAddAttributes(element.s, element.v, [i \in DOMAIN slots.attrs |-> [slots.attrs[i] EXCEPT !.node = Null]], 1), v |-> element.v]
+           s1 == HtmlAddAttributes(element.s, element.v, [i \in DOMAIN slots.attrs |-> [slots.attrs[i] EXCEPT !.node = Null]], 1)
+       IN [s |-> IF WebFlag(s, node, "isStarted") THEN SetSlots(s1, element.v, [isStarted |-> TRUE]) ELSE s1, v |-> element.v]
   ELSE WebNewNode(s, slots.iface, doc,
          CASE WebIs(s, node, "Attr") ->
                 [ns |-> slots.ns, prefix |-> slots.prefix, local |-> slots.local, name |-> slots.name, value |-> WebAttrValue(s, node), element |-> Null]
@@ -22589,7 +22600,7 @@ WebCloneOne(s, node, doc) ==
            [] WebIs(s, node, "CharacterData") -> [data |-> slots.data]
            [] OTHER -> <<>>)
 WebClone(s, node, doc, isDeep, parent) ==
-  IF WebIsHtml(s, node, {N("input"), N("script"), N("select"), N("textarea")}) THEN WebStopWhere("a form control's or script's clone") ELSE
+  IF WebIsHtml(s, node, {N("input"), N("select"), N("textarea")}) THEN WebStopWhere("a form control's clone") ELSE
   LET copy == WebCloneOne(s, node, doc)
       started == IF ~isDeep \/ ~WebIsHtml(s, node, {N("template")}) THEN copy.s ELSE
                  LET content == O(copy.s, copy.v).slots.content
@@ -22736,7 +22747,10 @@ WebAttrChanged(s, element, attr, value) ==
   ELSE IF WebIsHtml(s, element, WebLoaders \cup {N("script")}) /\ attr.ns = Null /\ attr.local \in WebLoadAttributes
           /\ O(s, element).slots.doc = WebState(s).document
           /\ (WebIsConnected(s, element) \/ WebIsHtml(s, element, {N("img"), N("video"), N("audio")}))
-  THEN WebStopWhere("an attribute that loads a resource") ELSE s1
+  THEN IF WebIsHtml(s, element, {N("script")}) THEN IF attr.local = N("src") /\ value # Null THEN WebConnectScript(s1, element) ELSE s1
+       ELSE WebStopWhere("an attribute that loads a resource")
+  ELSE IF WebIsHtml(s, element, {N("script")}) /\ attr.ns = Null /\ attr.local = N("async") /\ value # Null
+  THEN SetSlots(s1, element, [isForcedAsync |-> FALSE]) ELSE s1
 WebAppendAttr(s, element, attr) ==
   WebAttrChanged(SetSlots(s, element, [attrs |-> Append(O(s, element).slots.attrs, attr)]), element, attr, Str(attr.value))
 WebChangeAttr(s, element, i, value) ==
@@ -22846,7 +22860,8 @@ Document_get_head(s, this) ==
   LET root == WebDocumentElement(s, this) IN
   Ok(s, IF root = Null \/ ~WebIsHtml(s, root, {N("html")}) THEN Null ELSE WebHtmlFrom(s, WebLink(s, root, "first"), {N("head")}))
 WebStartDocument(s) ==
-  LET doc == WebNewHtmlDocument(s, Absent) IN SetWebState(SetSlots(doc.s, doc.v, [readiness |-> "loading"]), [document |-> doc.v])
+  LET doc == WebNewDocument(s, "Document", "html", N("text/html"), N("about:blank"))
+  IN SetWebState(SetSlots(doc.s, doc.v, [readiness |-> "loading"]), [document |-> doc.v])
 WebWindow(s) == Ok(s, Intrinsic(s, "GlobalObject"))
 Window_get_window(s, this) == WebWindow(s)
 Window_get_self(s, this) == WebWindow(s)
@@ -23492,16 +23507,6 @@ Document_createEvent(s, this, a) ==
   IN CASE interface = "" -> WebThrow(s, "NotSupportedError")
        [] interface \notin DOMAIN WebEventInits -> WebStopWhere("createEvent of an event without a constructor")
        [] OTHER -> Ok(SetSlots(event.s, event.v, [isTrusted |-> FALSE, isInitialized |-> FALSE]), event.v)
-WebSetReadiness(s, doc, readiness) == WebFire(SetSlots(s, doc, [readiness |-> readiness]), doc, N("readystatechange")).s
-WebEndParsing(s) ==
-  LET s1 == WebSetReadiness(s, WebState(s).document, "interactive")
-      s2 == WebAddTimer(s1, NumFromInt(0), [kind |-> "contentLoaded"]).s
-  IN WebAddTimer(s2, NumFromInt(0), [kind |-> "load"]).s
-WebContentLoaded(s) == WebFireWith(s, WebState(s).document, "Event", N("DOMContentLoaded"), [bubbles |-> True]).s
-WebLoad(s) ==
-  LET s1 == WebSetReadiness(s, WebState(s).document, "complete")
-      event == WebCreateEvent(s1, "Event", N("load"), <<>>)
-  IN WebDispatch(event.s, event.v, Intrinsic(event.s, "GlobalObject"), TRUE).s
 WebDocumentUrl(s, doc) == WebParseUrl(O(s, doc).slots.url, Empty).url
 WebPageUrl(s) == WebDocumentUrl(s, WebState(s).document)
 WebBaseElement(s, doc) ==
@@ -23622,6 +23627,7 @@ WebFetched(s, task) ==
   LET resource == WebResource(WebWriteUrlWithout(task.url))
       response == WebAlloc(s, "Response", [url |-> WebWriteUrlWithout(task.url), text |-> resource.text, isUsed |-> FALSE])
   IN IF resource = Absent THEN WebStopWhere("a fetch of a resource that the page's host doesn't have")
+     ELSE IF resource.text = Absent THEN WebStopWhere("a fetch of a script's text")
      ELSE WebLeaveScript(Call(WebEnterScript(response.s), task.capability.resolve, Undefined, <<response.v>>)).s
 Response_get_type(s, this) == Ok(s, SV("basic"))
 Response_get_url(s, this) == Ok(s, Str(O(s, this).slots.url))
@@ -23895,7 +23901,8 @@ HtmlAttribute(attr, ns) ==
 HtmlAddAttributes(s, element, attrs, i) == IF i > Len(attrs) THEN s ELSE HtmlAddAttributes(WebAppendAttr(s, element, attrs[i]), element, attrs, i + 1)
 HtmlCreate(s, t, ns, parent) ==
   LET element == WebNewElement(s, O(s, parent).slots.doc, HtmlNamespaces[ns], Null, t.name)
-  IN [s |-> HtmlAddAttributes(element.s, element.v, [i \in DOMAIN t.attrs |-> HtmlAttribute(t.attrs[i], ns)], 1), v |-> element.v]
+      s1 == IF ns = "html" /\ t.tag = "script" THEN SetSlots(element.s, element.v, [isParserInserted |-> TRUE]) ELSE element.s
+  IN [s |-> HtmlAddAttributes(s1, element.v, [i \in DOMAIN t.attrs |-> HtmlAttribute(t.attrs[i], ns)], 1), v |-> element.v]
 HtmlPut(s, node, at) ==
   IF WebIs(s, at.parent, "Document") /\ WebIs(s, node, "Element") /\ WebDocumentElement(s, at.parent) # Null THEN s
   ELSE WebInsert(s, node, at.parent, at.child)
@@ -24205,8 +24212,13 @@ HtmlAdoptInner(r, open, i, count) ==
      ELSE HtmlAdoptInner([h |-> [h EXCEPT !.s = WebInsert(made.s, r.last, made.v, Null), !.active[active].el = made.v, !.stack[i].el = made.v],
                           last |-> made.v, bookmark |-> IF r.isMoved THEN r.bookmark ELSE active + 1, isMoved |-> TRUE], open, i - 1, count + 1)
 HtmlTextMode(h, t) ==
+  LET node == HtmlCurrent(h)
+      popped == HtmlAs(HtmlPop(h), h.return)
+  IN
   CASE t.type = "chars" -> HtmlAddText(h, t.data)
-    [] t.type = "eof" -> HtmlAgain(HtmlPop(h), h.return, t)
+    [] t.type = "eof" -> HtmlDispatch(IF node.tag = "script" THEN [popped EXCEPT !.s = SetSlots(@, node.el, [isStarted |-> TRUE])] ELSE popped, t)
+    [] node.tag = "script" /\ h.context # Absent -> [popped EXCEPT !.s = SetSlots(@, node.el, [isStarted |-> TRUE])]
+    [] node.tag = "script" -> [popped EXCEPT !.s = WebPrepareScript(WebCheckpoint(@), node.el)]
     [] OTHER -> HtmlAs(HtmlPop(h), h.return)
 HtmlFoster(h, t) == [HtmlBody([h EXCEPT !.isFostering = TRUE], t) EXCEPT !.isFostering = FALSE]
 HtmlTableMode(h, t) ==
@@ -24399,13 +24411,7 @@ HtmlParseFragment(s, target, markup) ==
               !.stack = <<HtmlEntry(root.v, "html", N("html"), FALSE)>>, !.templates = IF entry.tag = "template" THEN <<"in template">> ELSE <<>>,
               !.form = HtmlFormOf(s, element)]
       parsed == HtmlParse(HtmlReset(h))
-  IN [s |-> HtmlStartScripts(parsed.s, WebInclusiveDescendants(parsed.s, fragment.v)), v |-> fragment.v]
-HtmlStartScripts(s, nodes) ==
-  IF nodes = <<>> THEN s
-  ELSE HtmlStartScripts(CASE WebIsHtml(s, Head(nodes), {N("script")}) -> SetSlots(s, Head(nodes), [isStarted |-> TRUE])
-                          [] WebIsHtml(s, Head(nodes), {N("template")}) -> HtmlStartScripts(s, WebInclusiveDescendants(s, O(s, Head(nodes)).slots.content))
-                          [] OTHER -> s, Tail(nodes))
-WebIsScript(s, node) == O(s, node).slots.local = N("script") /\ O(s, node).slots.ns \in {HtmlNamespaces.html, HtmlNamespaces.svg}
+  IN [s |-> parsed.s, v |-> fragment.v]
 HtmlMarkup(v) == IF IsObject(v) THEN WebStopWhere("a trusted type") ELSE WebUnits(v)
 HtmlFragment(s, target, v) ==
   IF ~WebIsHtmlDocument(s, O(s, target).slots.doc) THEN WebStopWhere("an XML fragment") ELSE HtmlParseFragment(s, target, HtmlMarkup(v))
@@ -24480,5 +24486,106 @@ DOMParser_new(s, this, a) == Ok(s, this)
 DOMParser_parseFromString(s, this, a) ==
   LET doc == WebNewDocument(s, "Document", "html", N("text/html"), O(s, WebState(s).document).slots.url)
       parsed == HtmlParse(HtmlNewParser(doc.s, doc.v, HtmlMarkup(a[1])))
-  IN IF a[2].value # N("text/html") THEN WebStopWhere("a parser of XML") ELSE Ok(HtmlStartScripts(parsed.s, WebInclusiveDescendants(parsed.s, doc.v)), doc.v)
+  IN IF a[2].value # N("text/html") THEN WebStopWhere("a parser of XML") ELSE Ok(parsed.s, doc.v)
+WebHasAttr(s, element, local) == WebAttrAt(s, element, Null, local) # 0
+WebStripSpaces(units) == LET words == WebSplit(units, 1, 1, <<>>) IN WebJoined(words)
+WebScriptType(s, element) ==
+  LET type == WebAttrOrAbsent(s, element, N("type"))
+      language == WebAttrOrAbsent(s, element, N("language"))
+      text == WebLower(CASE type = <<>> \/ (type = Absent /\ language \in {Absent, <<>>}) -> N("text/javascript")
+                         [] type # Absent -> type
+                         [] OTHER -> N("text/") \o language)
+  IN CASE text \in WebScriptTypes \/ WebStripSpaces(text) \in WebScriptTypes -> "classic"
+       [] text = N("module") -> "module"
+       [] text \in {N("importmap"), N("speculationrules")} -> "map"
+       [] OTHER -> "none"
+WebIsForWindow(s, element) ==
+  \/ ~WebHasAttr(s, element, N("for"))
+  \/ ~WebHasAttr(s, element, N("event"))
+  \/ /\ WebLower(WebStripSpaces(WebAttrOrAbsent(s, element, N("for")))) = N("window")
+     /\ WebLower(WebStripSpaces(WebAttrOrAbsent(s, element, N("event")))) \in {N("onload"), N("onload()")}
+WebFlag(s, node, name) == LET slots == O(s, node).slots IN name \in DOMAIN slots /\ slots[name]
+WebConnectScript(s, element) ==
+  IF ~WebIsConnected(s, element) \/ WebFlag(s, element, "isParserInserted") THEN s ELSE WebPrepareScript(s, element)
+WebPrepareScript(s, element) ==
+  LET slots == O(s, element).slots
+      isParserInserted == WebFlag(s, element, "isParserInserted")
+      isAsync == WebHasAttr(s, element, N("async"))
+      source == WebChildText(s, element)
+      src == WebAttrOrAbsent(s, element, N("src"))
+      type == WebScriptType(s, element)
+      s1 == IF isParserInserted THEN SetSlots(s, element, [isParserInserted |-> FALSE, isForcedAsync |-> ~isAsync]) ELSE s
+      s2 == SetSlots(s1, element, [isStarted |-> TRUE] @@ (IF isParserInserted THEN [isParserInserted |-> TRUE, isForcedAsync |-> FALSE] ELSE <<>>))
+  IN CASE WebFlag(s, element, "isStarted") -> s
+       [] (src = Absent /\ source = <<>>) \/ ~WebIsConnected(s, element) \/ type = "none" -> s1
+       [] \/ slots.doc # WebState(s).document
+          \/ type = "classic" /\ (WebHasAttr(s, element, N("nomodule")) \/ ~WebIsForWindow(s, element)) -> s2
+       [] type # "classic" -> WebStopWhere("a module script, an import map or speculation rules")
+       [] src = Absent -> WebExecuteScript(s2, element, Absent)
+       [] OTHER -> WebLoadScript(s2, element, WebEncodingParse(s2, slots.doc, src), isParserInserted, isAsync)
+WebQueueFire(s, element, type) ==
+  WebAddTimer(SetWebState(s, [delays |-> WebState(s).delays \cup {element}]), NumFromInt(0), [kind |-> "fire", element |-> element, type |-> type]).s
+WebLoadScript(s, element, url, isParserInserted, isAsync) ==
+  LET resource == WebResource(WebWriteUrlWithout(url.url))
+      s1 == SetSlots(s, element, [isExternal |-> TRUE])
+      queued == [kind |-> "script", element |-> element, code |-> resource.code]
+  IN CASE WebAttrOrAbsent(s, element, N("src")) = <<>> \/ ~url.ok -> WebQueueFire(s, element, N("error"))
+       [] resource = Absent -> WebStopWhere("a script that the page's host doesn't have")
+       [] resource.code = 0 -> WebStopWhere("a script whose resource isn't JavaScript")
+       [] isAsync \/ ~isParserInserted ->
+            WebAddTimer(SetWebState(s1, [delays |-> WebState(s1).delays \cup {element}]), NumFromInt(0), queued).s
+       [] WebHasAttr(s, element, N("defer")) -> SetWebState(s1, [deferred |-> Append(WebState(s1).deferred, queued)])
+       [] OTHER -> WebExecuteScript(s1, element, resource.code)
+WebRunQueuedScript(s, task) ==
+  LET s1 == WebExecuteScript(s, task.element, task.code) IN SetWebState(s1, [delays |-> WebState(s1).delays \ {task.element}])
+WebRunScript(s, code) == Assert(FALSE, "tla-ts can't run a page's script without the page")
+WebExecuteScript(s, element, code) ==
+  LET doc == O(s, element).slots.doc
+      old == WebState(s).currentScript
+      s1 == WebEnterScript(SetWebState(s, [currentScript |-> IF WebIsShadowRoot(s, WebRoot(s, element)) THEN Null ELSE element]))
+      r == IF code = Absent THEN EvalScript(s1, Str(WebChildText(s1, element))) ELSE WebRunScript(s1, code)
+      left == WebLeaveScript([r EXCEPT !.s = IF r.c.type = "throw" THEN WebReport(r.s, r.c.value) ELSE r.s])
+      s2 == SetWebState(left.s, [currentScript |-> old])
+  IN IF doc # WebState(s).document THEN s ELSE IF code = Absent THEN s2 ELSE WebFire(s2, element, N("load")).s
+Document_get_currentScript(s, this) == Ok(s, IF this = WebState(s).document THEN WebState(s).currentScript ELSE Null)
+HTMLScriptElement_get_async(s, this) ==
+  LET slots == O(s, this).slots IN
+  Ok(s, Bool((IF "isForcedAsync" \in DOMAIN slots THEN slots.isForcedAsync ELSE ~WebFlag(s, this, "isParserInserted")) \/ WebHasAttr(s, this, N("async"))))
+HTMLScriptElement_set_async(s, this, v) ==
+  LET s1 == SetSlots(s, this, [isForcedAsync |-> FALSE])
+      i == WebAttrAt(s, this, Null, N("async"))
+  IN Ok(IF v = True THEN WebPutAttr(s1, this, Null, Null, N("async"), <<>>) ELSE IF i = 0 THEN s1 ELSE WebRemoveAttr(s1, this, i), Undefined)
+WebLoadStyle(s, element) ==
+  LET rels == Range(WebSplit(WebLower(WebAttrOr(s, element, N("rel"), <<>>)), 1, 1, <<>>))
+      href == WebAttrOr(s, element, N("href"), <<>>)
+      url == WebEncodingParse(s, O(s, element).slots.doc, href)
+      type == WebLower(WebAttrOr(s, element, N("type"), N("text/css")))
+  IN CASE O(s, element).slots.doc # WebState(s).document -> s
+       [] WebIsHtml(s, element, {N("style")}) -> IF type \in {<<>>, N("text/css")} THEN WebQueueFire(s, element, N("load")) ELSE s
+       [] href = <<>> \/ rels \cap {N("stylesheet"), N("preload"), N("modulepreload"), N("prefetch"), N("manifest")} = {} -> s
+       [] rels \cap {N("preload"), N("modulepreload"), N("prefetch"), N("manifest"), N("alternate")} # {} -> WebStopWhere("a link that loads a resource")
+       [] ~url.ok -> WebQueueFire(s, element, N("error"))
+       [] WebResource(WebWriteUrlWithout(url.url)) = Absent -> WebStopWhere("a style sheet that the page's host doesn't have")
+       [] OTHER -> WebQueueFire(s, element, N("load"))
+WebSetReadiness(s, doc, readiness) == WebFire(SetSlots(s, doc, [readiness |-> readiness]), doc, N("readystatechange")).s
+WebRunDeferred(s) ==
+  LET deferred == WebState(s).deferred IN
+  IF deferred = <<>> THEN s
+  ELSE WebRunDeferred(WebExecuteScript(SetWebState(s, [deferred |-> Tail(deferred)]), Head(deferred).element, Head(deferred).code))
+WebEndParsing(s) ==
+  LET s1 == WebRunDeferred(WebSetReadiness(s, WebState(s).document, "interactive"))
+      s2 == WebAddTimer(s1, NumFromInt(0), [kind |-> "contentLoaded"]).s
+  IN WebAddTimer(s2, NumFromInt(0), [kind |-> "load"]).s
+WebContentLoaded(s) == WebFireWith(s, WebState(s).document, "Event", N("DOMContentLoaded"), [bubbles |-> True]).s
+WebLoad(s) ==
+  LET s1 == WebSetReadiness(s, WebState(s).document, "complete")
+      event == WebCreateEvent(s1, "Event", N("load"), <<>>)
+  IN WebDispatch(event.s, event.v, Intrinsic(event.s, "GlobalObject"), TRUE).s
+WebRunPage(s, url, markup) ==
+  LET doc == WebState(s).document
+      s1 == SetWebState(SetSlots(s, doc, [url |-> url]), [delays |-> {}, deferred |-> <<>>, currentScript |-> Null])
+      parsed == HtmlParse([HtmlNewParser(s1, doc, markup) EXCEPT !.isScripted = TRUE, !.hasShadows = TRUE])
+      s2 == WebRunTasks(WebEndParsing(parsed.s))
+      errors == WebState(s2).errors
+  IN IF errors = <<>> THEN Ok(s2, Undefined) ELSE ThrowValue(s2, errors[1])
 ====

@@ -25,14 +25,7 @@ HtmlParseFragment(s, target, markup) ==
               !.stack = <<HtmlEntry(root.v, "html", N("html"), FALSE)>>, !.templates = IF entry.tag = "template" THEN <<"in template">> ELSE <<>>,
               !.form = HtmlFormOf(s, element)]
       parsed == HtmlParse(HtmlReset(h))
-  IN [s |-> HtmlStartScripts(parsed.s, WebInclusiveDescendants(parsed.s, fragment.v)), v |-> fragment.v]
-\* Marks the scripts among some nodes as already started, so that they never run.
-HtmlStartScripts(s, nodes) ==
-  IF nodes = <<>> THEN s
-  ELSE HtmlStartScripts(CASE WebIsHtml(s, Head(nodes), {N("script")}) -> SetSlots(s, Head(nodes), [isStarted |-> TRUE])
-                          [] WebIsHtml(s, Head(nodes), {N("template")}) -> HtmlStartScripts(s, WebInclusiveDescendants(s, O(s, Head(nodes)).slots.content))
-                          [] OTHER -> s, Tail(nodes))
-WebIsScript(s, node) == O(s, node).slots.local = N("script") /\ O(s, node).slots.ns \in {HtmlNamespaces.html, HtmlNamespaces.svg}
+  IN [s |-> parsed.s, v |-> fragment.v]
 HtmlMarkup(v) == IF IsObject(v) THEN WebStopWhere("a trusted type") ELSE WebUnits(v)
 HtmlFragment(s, target, v) ==
   IF ~WebIsHtmlDocument(s, O(s, target).slots.doc) THEN WebStopWhere("an XML fragment") ELSE HtmlParseFragment(s, target, HtmlMarkup(v))
@@ -115,4 +108,4 @@ DOMParser_new(s, this, a) == Ok(s, this)
 DOMParser_parseFromString(s, this, a) ==
   LET doc == WebNewDocument(s, "Document", "html", N("text/html"), O(s, WebState(s).document).slots.url)
       parsed == HtmlParse(HtmlNewParser(doc.s, doc.v, HtmlMarkup(a[1])))
-  IN IF a[2].value # N("text/html") THEN WebStopWhere("a parser of XML") ELSE Ok(HtmlStartScripts(parsed.s, WebInclusiveDescendants(parsed.s, doc.v)), doc.v)
+  IN IF a[2].value # N("text/html") THEN WebStopWhere("a parser of XML") ELSE Ok(parsed.s, doc.v)

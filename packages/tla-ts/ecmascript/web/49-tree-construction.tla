@@ -209,7 +209,8 @@ HtmlAddAttributes(s, element, attrs, i) == IF i > Len(attrs) THEN s ELSE HtmlAdd
 \* Creates an element for a token, and returns the new state and the element.
 HtmlCreate(s, t, ns, parent) ==
   LET element == WebNewElement(s, O(s, parent).slots.doc, HtmlNamespaces[ns], Null, t.name)
-  IN [s |-> HtmlAddAttributes(element.s, element.v, [i \in DOMAIN t.attrs |-> HtmlAttribute(t.attrs[i], ns)], 1), v |-> element.v]
+      s1 == IF ns = "html" /\ t.tag = "script" THEN SetSlots(element.s, element.v, [isParserInserted |-> TRUE]) ELSE element.s
+  IN [s |-> HtmlAddAttributes(s1, element.v, [i \in DOMAIN t.attrs |-> HtmlAttribute(t.attrs[i], ns)], 1), v |-> element.v]
 HtmlPut(s, node, at) ==
   IF WebIs(s, at.parent, "Document") /\ WebIs(s, node, "Element") /\ WebDocumentElement(s, at.parent) # Null THEN s
   ELSE WebInsert(s, node, at.parent, at.child)
@@ -536,8 +537,13 @@ HtmlAdoptInner(r, open, i, count) ==
                           last |-> made.v, bookmark |-> IF r.isMoved THEN r.bookmark ELSE active + 1, isMoved |-> TRUE], open, i - 1, count + 1)
 
 HtmlTextMode(h, t) ==
+  LET node == HtmlCurrent(h)
+      popped == HtmlAs(HtmlPop(h), h.return)
+  IN
   CASE t.type = "chars" -> HtmlAddText(h, t.data)
-    [] t.type = "eof" -> HtmlAgain(HtmlPop(h), h.return, t)
+    [] t.type = "eof" -> HtmlDispatch(IF node.tag = "script" THEN [popped EXCEPT !.s = SetSlots(@, node.el, [isStarted |-> TRUE])] ELSE popped, t)
+    [] node.tag = "script" /\ h.context # Absent -> [popped EXCEPT !.s = SetSlots(@, node.el, [isStarted |-> TRUE])]
+    [] node.tag = "script" -> [popped EXCEPT !.s = WebPrepareScript(WebCheckpoint(@), node.el)]
     [] OTHER -> HtmlAs(HtmlPop(h), h.return)
 
 \* Tables (§13.2.6.4.9 to §13.2.6.4.15).

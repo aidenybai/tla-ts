@@ -1,5 +1,5 @@
 \* Fetch, https://fetch.spec.whatwg.org, of the resources that the page's host has. Each is [type,
-\* text], and WebResource gives Absent for a URL without one. A compiled page overrides it.
+\* text, code], where a script has a number as its code and no text. WebResource gives Absent for a URL without one. A compiled page overrides it.
 WebResource(url) == Absent
 Window_fetch(s, this, a) ==
   LET cap == NewPromiseCapability(s, Intrinsic(s, "Promise"))
@@ -13,6 +13,7 @@ WebFetched(s, task) ==
   LET resource == WebResource(WebWriteUrlWithout(task.url))
       response == WebAlloc(s, "Response", [url |-> WebWriteUrlWithout(task.url), text |-> resource.text, isUsed |-> FALSE])
   IN IF resource = Absent THEN WebStopWhere("a fetch of a resource that the page's host doesn't have")
+     ELSE IF resource.text = Absent THEN WebStopWhere("a fetch of a script's text")
      ELSE WebLeaveScript(Call(WebEnterScript(response.s), task.capability.resolve, Undefined, <<response.v>>)).s
 
 Response_get_type(s, this) == Ok(s, SV("basic"))

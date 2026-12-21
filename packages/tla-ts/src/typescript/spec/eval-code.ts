@@ -725,47 +725,6 @@ export const getAgentDefinitions = (
   ];
 };
 
-export interface PageResource {
-  url: string;
-  type: string;
-  source: string;
-}
-
-export const getPageDefinitions = (
-  scripts: readonly { source: string }[],
-  resources: readonly PageResource[],
-  agents: readonly AgentEntry[],
-): CodeDefinition[] => {
-  const entries = new Map(agents.map((entry) => [entry.source, entry]));
-  const arms = scripts.map((script, index) => {
-    const entry = entries.get(script.source);
-    return `id = ${index + 1} -> ${
-      entry?.kind === "compiled"
-        ? `${entry.name}(s)`
-        : entry?.kind === "rejected"
-          ? `ThrowError(s, "SyntaxError")`
-          : `Assert(FALSE, "tla-ts can't parse a script of this page")`
-    }`;
-  });
-  return [
-    {
-      name: "PageRunScript",
-      arity: 2,
-      text: `PageRunScript(s, id) ==\n  ${arms.length === 0 ? "" : `CASE ${arms.join("\n    [] ")}\n    [] OTHER -> `}Assert(FALSE, "tla-ts can't run a script the page doesn't have")`,
-    },
-    {
-      name: "PageEvalScript",
-      arity: 2,
-      text: "PageEvalScript(s, x) == AgentScript(s, x.value)",
-    },
-    {
-      name: "PageResource",
-      arity: 1,
-      text: `PageResource(url) ==\n  ${resources.length === 0 ? "Absent" : `CASE ${resources.map((resource) => `url = ${getUnitsOf(resource.url)} -> [type |-> ${getUnitsOf(resource.type)}, text |-> ${getUnitsOf(resource.source)}]`).join("\n    [] ")}\n    [] OTHER -> Absent`}`,
-    },
-  ];
-};
-
 const getFunctionKey = (key: FunctionKey) =>
   `[goal |-> "${key.kind}", params |-> ${getUnitsOf(key.params)}, body |-> ${getUnitsOf(key.body)}]`;
 

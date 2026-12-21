@@ -115,13 +115,12 @@ import {
   getEvalDefinitions,
   getEvalSources,
   getAgentDefinitions,
-  getPageDefinitions,
   getLearnedSource,
   hasEvalOrFunctionCalls,
   LEARN_EVAL,
   type LearnedSource,
-  type PageResource,
 } from "./eval-code";
+import { getInlineEntries, getPageDefinitions, getPageScripts, type Page } from "./page";
 import { getHostIntl, getIntlAnswer, serializeFileLiterals } from "./intl";
 import { suspendDefinitions } from "./suspend";
 import { getLeastLengths, isStoredNumbers } from "./least-length";
@@ -209,17 +208,6 @@ export interface JsTlaSpec {
 export interface WebLibrary {
   families: readonly string[];
   internalKeys: readonly string[];
-}
-
-export interface PageScript {
-  url: string;
-  source: string;
-}
-
-export interface Page {
-  url: string;
-  scripts: readonly PageScript[];
-  resources: readonly PageResource[];
 }
 
 interface JsTlaSteps {
@@ -6202,7 +6190,7 @@ export const compileToJsTla = (
       moduleKeys,
       getEvalSources(activeFiles, parseEvalSource, parseFunctionSource, parseAgentSource, [
         ...learned,
-        ...(model.web?.page.scripts ?? []).map((script) => ({
+        ...(model.web === undefined ? [] : getPageScripts(model.web.page)).map((script) => ({
           kind: "agent" as const,
           source: script.source,
         })),
@@ -6297,7 +6285,12 @@ export const compileToJsTla = (
   const program = compiled.program;
   const words = new Set([...program.words, ...model.entries]);
   const isWeb = model.web !== undefined;
-  const pageUrls = new Map(model.web?.page.scripts.map((script) => [script.source, script.url]));
+  const pageUrls = new Map(
+    (model.web === undefined ? [] : getPageScripts(model.web.page)).map((script) => [
+      script.source,
+      script.url,
+    ]),
+  );
   const hostOnly =
     isModule || isWeb
       ? undefined
@@ -6375,7 +6368,7 @@ export const compileToJsTla = (
       ? `LET w == ${tasks} IN IF ~IsAbrupt(w) /\\ IsPortListening(w.s) THEN Assert(FALSE, "tla-ts can't end a program whose MessagePort listens, which keeps Node running") ELSE w`
       : tasks;
   const run = isWeb
-    ? `RunProgram(s) == WebRunPage(s, ${getUnitsOf(model.web?.page.url ?? "")}, ${model.web?.page.scripts.length ?? 0})`
+    ? `RunProgram(s) == WebRunPage(s, ${getUnitsOf(model.web?.page.url ?? "")}, PageMarkup)`
     : files[0].kind === "module"
       ? `RunProgram(s) == LET h == ${hostImport} IN IF IsAbrupt(h) THEN h ELSE LET p == Program(h.s) IN IF IsAbrupt(p) THEN ExplainEntry(p, ${fileIds[0]}) ELSE LET j == RunJobs(p.s) IN IF IsAbrupt(j) THEN j ELSE IF Slots(j.s, Val(p)).state = "rejected" THEN ExplainEntry(Abrupt(j.s, Completion("throw", Slots(j.s, Val(p)).result, [kind |-> "module"])), ${fileIds[0]}) ELSE LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE LET t == ${getEnd("RunTasks(u.s)")} IN IF IsAbrupt(t) THEN t ELSE IF Slots(t.s, Val(p)).state = "pending" THEN LET e == ThrowError(t.s, "Error") IN [e EXCEPT !.c.target = [kind |-> "unsettled"]] ELSE t`
       : isModule
@@ -6651,12 +6644,15 @@ export const compileToJsTla = (
     ...(program.evals === undefined
       ? []
       : getEvalDefinitions(program.evals.entries, program.evals.functions, learned)),
-    ...(isRunningAgents || isWeb ? getAgentDefinitions(program.agents, learned) : []),
-    ...(model.web === undefined ? [] : getPageDefinitions(
-          model.web.page.scripts,
-          model.web.page.resources,
-          program.agents,
-        )),
+    ...(isRunningAgents || isWeb
+      ? getAgentDefinitions(
+          model.web === undefined
+            ? program.agents
+            : getInlineEntries(model.web.page, program.agents),
+          learned,
+        )
+      : []),
+    ...(model.web === undefined ? [] : getPageDefinitions(model.web.page, program.agents)),
     {
       name: "CallBuiltin",
       arity: 6,

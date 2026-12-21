@@ -1,0 +1,85 @@
+import type { CodeDefinition } from "./code-tree";
+import type { AgentEntry } from "./eval-code";
+import { getUnitsOf } from "./units";
+
+export interface PageResource {
+  url: string;
+  type: string;
+  source: string;
+}
+
+export interface Page {
+  url: string;
+  /** The page's HTML. */
+  source: string;
+  resources: readonly PageResource[];
+}
+
+export interface PageScript {
+  url: string;
+  source: string;
+}
+
+const isScript = (resource: PageResource) => resource.type === "text/javascript";
+
+const getInlineScripts = (page: Page) =>
+  [...page.source.replaceAll(/\r\n?/g, "\n").matchAll(/<script\b[^>]*>([^]*?)<\/script/gi)]
+    .map((match) => match[1])
+    .filter((source) => source.trim() !== "");
+
+/** The scripts that a page may run, which are more than those that its parser finds. */
+export const getPageScripts = (page: Page): PageScript[] => [
+  ...getInlineScripts(page).map((source) => ({ url: page.url, source })),
+  ...page.resources.filter(isScript),
+];
+
+/** The scripts that a page runs by their text and not by their URL. */
+export const getInlineEntries = (page: Page, entries: readonly AgentEntry[]) => {
+  const inline = new Set(getInlineScripts(page));
+  const external = new Set(page.resources.filter(isScript).map((resource) => resource.source));
+  return entries.filter((entry) => inline.has(entry.source) || !external.has(entry.source));
+};
+
+export const getPageDefinitions = (
+  page: Page,
+  entries: readonly AgentEntry[],
+): CodeDefinition[] => {
+  const entryOf = new Map(entries.map((entry) => [entry.source, entry]));
+  const scripts = page.resources.filter(isScript);
+  const arms = scripts.map((script, index) => {
+    const entry = entryOf.get(script.source);
+    return `code = ${index + 1} -> ${
+      entry?.kind === "compiled"
+        ? `${entry.name}(s)`
+        : entry?.kind === "rejected"
+          ? `ThrowError(s, "SyntaxError")`
+          : `Assert(FALSE, "tla-ts can't parse a script of this page")`
+    }`;
+  });
+  const resources = page.resources.map(
+    (resource) =>
+      `url = ${getUnitsOf(resource.url)} -> [type |-> ${getUnitsOf(resource.type)}, code |-> ${scripts.indexOf(resource) + 1}, text |-> ${isScript(resource) ? "Absent" : getUnitsOf(resource.source)}]`,
+  );
+  return [
+    {
+      name: "PageRunScript",
+      arity: 2,
+      text: `PageRunScript(s, code) ==\n  ${arms.length === 0 ? "" : `CASE ${arms.join("\n    [] ")}\n    [] OTHER -> `}Assert(FALSE, "tla-ts can't run a script the page doesn't have")`,
+    },
+    {
+      name: "PageEvalScript",
+      arity: 2,
+      text: "PageEvalScript(s, x) == AgentScript(s, x.value)",
+    },
+    {
+      name: "PageResource",
+      arity: 1,
+      text: `PageResource(url) ==\n  ${resources.length === 0 ? "Absent" : `CASE ${resources.join("\n    [] ")}\n    [] OTHER -> Absent`}`,
+    },
+    {
+      name: "PageMarkup",
+      arity: 0,
+      text: `PageMarkup == ${getUnitsOf(page.source)}`,
+    },
+  ];
+};

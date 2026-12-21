@@ -26,7 +26,10 @@ WebAttrChanged(s, element, attr, value) ==
   ELSE IF WebIsHtml(s, element, WebLoaders \cup {N("script")}) /\ attr.ns = Null /\ attr.local \in WebLoadAttributes
           /\ O(s, element).slots.doc = WebState(s).document
           /\ (WebIsConnected(s, element) \/ WebIsHtml(s, element, {N("img"), N("video"), N("audio")}))
-  THEN WebStopWhere("an attribute that loads a resource") ELSE s1
+  THEN IF WebIsHtml(s, element, {N("script")}) THEN IF attr.local = N("src") /\ value # Null THEN WebConnectScript(s1, element) ELSE s1
+       ELSE WebStopWhere("an attribute that loads a resource")
+  ELSE IF WebIsHtml(s, element, {N("script")}) /\ attr.ns = Null /\ attr.local = N("async") /\ value # Null
+  THEN SetSlots(s1, element, [isForcedAsync |-> FALSE]) ELSE s1
 WebAppendAttr(s, element, attr) ==
   WebAttrChanged(SetSlots(s, element, [attrs |-> Append(O(s, element).slots.attrs, attr)]), element, attr, Str(attr.value))
 WebChangeAttr(s, element, i, value) ==
@@ -116,7 +119,7 @@ Element_getAttributeNodeNS(s, this, a) ==
 Element_removeAttributeNode(s, this, a) ==
   IF O(s, a[1]).slots.element # this THEN WebThrow(s, "NotFoundError") ELSE Ok(WebRemoveAttr(s, this, WebAttrPlace(s, a[1])), a[1])
 
-\* Documents (§4.5). The page's has a doctype, a head and a body.
+\* Documents (§4.5).
 Document_createElement(s, this, a) ==
   IF ~WebIsElementName(a[1].value) THEN WebThrow(s, "InvalidCharacterError")
   ELSE IF a[2] # Absent /\ "customElementRegistry" \in DOMAIN a[2] THEN WebStopWhere("a scoped custom element registry") ELSE
@@ -142,7 +145,8 @@ Document_get_head(s, this) ==
   LET root == WebDocumentElement(s, this) IN
   Ok(s, IF root = Null \/ ~WebIsHtml(s, root, {N("html")}) THEN Null ELSE WebHtmlFrom(s, WebLink(s, root, "first"), {N("head")}))
 WebStartDocument(s) ==
-  LET doc == WebNewHtmlDocument(s, Absent) IN SetWebState(SetSlots(doc.s, doc.v, [readiness |-> "loading"]), [document |-> doc.v])
+  LET doc == WebNewDocument(s, "Document", "html", N("text/html"), N("about:blank"))
+  IN SetWebState(SetSlots(doc.s, doc.v, [readiness |-> "loading"]), [document |-> doc.v])
 
 \* The Window (HTML §7.2), which has no parent.
 WebWindow(s) == Ok(s, Intrinsic(s, "GlobalObject"))

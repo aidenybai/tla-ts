@@ -72,10 +72,7 @@ if (!existsSync(join(root, "resources/testharness.js"))) {
 
 const REWRITES = new Map([["resources/WebIDLParser.js", "resources/webidl2/lib/webidl2.js"]]);
 
-const readScript = (path: string): PageScript => ({
-  url: `${ORIGIN}/${path}`,
-  source: readFileSync(join(root, REWRITES.get(path) ?? path), "utf8"),
-});
+const readSource = (path: string) => readFileSync(join(root, REWRITES.get(path) ?? path), "utf8");
 
 const getMetadata = (text: string, key: string) =>
   [...text.matchAll(/^\/\/ META: *(\w+)=(.*)$/gm)]
@@ -83,18 +80,40 @@ const getMetadata = (text: string, key: string) =>
     .map((match) => match[2].trim());
 
 const MIME_TYPES = new Map([
+  [".css", "text/css"],
+  [".js", "text/javascript"],
   [".json", "application/json"],
   [".txt", "text/plain"],
 ]);
 
-const readResources = (id: string, source: string) => {
+const REPLACED_SCRIPTS = new Map([["resources/testharnessreport.js", REPORT_SCRIPT]]);
+
+const readResource = (path: string): PageResource[] => {
+  const type = MIME_TYPES.get(extname(path));
+  const replaced = REPLACED_SCRIPTS.get(path);
+  return type === undefined || (replaced === undefined && !existsSync(join(root, path)))
+    ? []
+    : [{ url: `${ORIGIN}/${path}`, type, source: replaced ?? readSource(path) }];
+};
+
+const isPageUrl = (url: string) => URL.canParse(url) && new URL(url).origin === ORIGIN;
+
+// A page's resources are the files that its markup links, and the data beside it that a script names.
+const getResources = (id: string, markup: string): PageResource[] => {
+  const linked = [...markup.matchAll(/\b(?:src|href)\s*=\s*["']?([^"'\s>]+)/g)]
+    .map((match) => URL.parse(match[1], `${ORIGIN}/${id}`)?.href ?? "")
+    .filter(isPageUrl)
+    .map((url) => new URL(url).pathname.slice(1));
+  const scripts = [...new Set(linked)].flatMap(readResource);
   const directory = join(root, dirname(id), "resources");
-  return (existsSync(directory) ? readdirSync(directory) : []).flatMap((name) => {
-    const type = MIME_TYPES.get(extname(name));
-    return type === undefined || !source.includes(name)
-      ? []
-      : [{ ...readScript(`${dirname(id)}/resources/${name}`), type }];
-  });
+  const data = (existsSync(directory) ? readdirSync(directory) : [])
+    .filter(
+      (name) =>
+        /\.(?:json|txt)$/.test(name) &&
+        [markup, ...scripts.map((script) => script.source)].some((source) => source.includes(name)),
+    )
+    .flatMap((name) => readResource(`${dirname(id)}/resources/${name}`));
+  return [...scripts, ...data];
 };
 
 const TREE_TESTS = "html/syntax/parsing/resources";
@@ -104,7 +123,7 @@ const isTreeTest = (id: string) =>
   id.startsWith(`${TREE_TESTS}/`) && id.endsWith(".dat") && !basename(id).startsWith("scripted_");
 
 const getTreeScript = (id: string) => {
-  const { source } = readScript(`${TREE_TESTS}/test.js`);
+  const source = readSource(`${TREE_TESTS}/test.js`);
   const getSource = (start: string, end: string) =>
     source.slice(source.indexOf(start), source.indexOf(end));
   return `
@@ -123,7 +142,7 @@ const getActual = (testCase) => {
   return serializeTree(prefix === "template" ? container.content : container)
     .replace(/^.*/, "#document");
 };
-for (const testCase of parseDat(${JSON.stringify(readScript(id).source)})) {
+for (const testCase of parseDat(${JSON.stringify(readSource(id))})) {
   if (testCase.fragment === undefined && testCase.scriptOn) continue;
   test(() => {
     assert_equals(getActual(testCase), "#document\\n" + testCase.document);
@@ -132,26 +151,34 @@ for (const testCase of parseDat(${JSON.stringify(readScript(id).source)})) {
 `;
 };
 
-const getPage = (id: string) => {
-  const script = readScript(id);
-  const test = isTreeTest(id) ? { ...script, source: getTreeScript(id) } : script;
-  const url = `${ORIGIN}/${id.replace(/\.js$/, ".html")}`;
+// The page that the web platform tests' server wraps a script in.
+const getWrapper = (source: string, scripts: readonly string[], end: string) => `<!doctype html>
+<meta charset=utf-8>
+${getMetadata(source, "title")
+  .map((title) => `<title>${title}</title>`)
+  .join("\n")}
+<script>${GLOBAL_SCRIPT}</script>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+${scripts.map((script) => `<script src="${script}"></script>`).join("\n")}
+<div id=log></div>
+${end}
+`;
+
+const getMarkup = (id: string) => {
+  const source = readSource(id);
+  if (isTreeTest(id)) return getWrapper("", [], `<script>${getTreeScript(id)}</script>`);
+  return extname(id) === ".js"
+    ? getWrapper(source, getMetadata(source, "script"), `<script src="/${id}"></script>`)
+    : source;
+};
+
+const getPage = (id: string): Page => {
+  const source = getMarkup(id);
   return {
-    url,
-    resources: readResources(id, test.source),
-    scripts: [
-      { url, source: GLOBAL_SCRIPT },
-      readScript("resources/testharness.js"),
-      { url: `${ORIGIN}/resources/testharnessreport.js`, source: REPORT_SCRIPT },
-      ...getMetadata(test.source, "script").map((script) =>
-        readScript(
-          script.startsWith("/")
-            ? script.slice(1)
-            : relative(root, join(root, dirname(id), script)),
-        ),
-      ),
-      test,
-    ],
+    url: `${ORIGIN}/${id.replace(/\.(?:js|dat)$/, ".html")}`,
+    source,
+    resources: getResources(id, source),
   };
 };
 
@@ -220,6 +247,13 @@ const getStopReason = (reason: string) =>
   /tla-ts can't [^"]*/.exec(reason.replaceAll(/\s+/g, " "))?.[0].trim() ??
   reason.replaceAll(/\s+/g, " ").slice(0, 200).trim();
 
+const isTest = (id: string) =>
+  /\.(?:any|window)\.js$/.test(id) ||
+  isTreeTest(id) ||
+  (/\.html?$/.test(id) &&
+    !/[-.](?:manual|ref)\.|(?:^|\/)(?:resources|support)\//.test(id) &&
+    readSource(id).includes("/resources/testharness.js"));
+
 const isInWindow = (id: string) =>
   !id.endsWith(".any.js") ||
   (getMetadata(readFileSync(join(root, id), "utf8"), "global")[0] ?? "window")
@@ -287,7 +321,7 @@ if (process.argv.includes("--worker")) {
     .map((path) => relative(root, path))
     .filter(
       (id) =>
-        (/\.(?:any|window)\.js$/.test(id) || isTreeTest(id)) &&
+        isTest(id) &&
         !/[./]tentative[./]/.test(id) &&
         (prefixes.length === 0 || prefixes.some((prefix) => id.startsWith(prefix))) &&
         isInWindow(id),
