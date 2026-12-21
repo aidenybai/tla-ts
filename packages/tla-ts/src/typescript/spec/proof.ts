@@ -10,15 +10,8 @@ import { getFreshName } from "../names";
 import { createProgram, getProgramLibrary } from "../program";
 import { getProgramSystem } from "../system";
 import { HELPER_USES, PROOF_HELPERS, VALUE_LEMMAS } from "./proof-lemmas";
-import {
-  getExpressionReferences,
-  getSlice,
-  mapExpression,
-  printExpression,
-  substituteIdentifiers,
-  type Slice,
-  type SliceModule,
-} from "./proof-slice";
+import { getExpressionReferences, mapExpression, substituteIdentifiers } from "./proof-expressions";
+import { getSlice, printExpression, type Slice, type SliceModule } from "./proof-slice";
 
 export interface InterpretedStep {
   /** The step's place in the proof module, as line:column:line:column. */
