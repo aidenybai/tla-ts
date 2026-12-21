@@ -340,7 +340,7 @@ describe("tla tlapm proves a TypeScript file", () => {
   it("tells what it can't prove before it proves", () => {
     writeFileSync(
       join(directory, "loop.ts"),
-      "let count = 0;\nexport const increment = () => {\n  while (count < 3) count += 1;\n};\nexport const isSmall = () => count < 10;\n",
+      "let count = 0;\nexport const increment = (limit: number) => {\n  while (count < limit) count += 1;\n};\nexport const isSmall = () => count < 10;\n",
     );
     const result = runTlapmIn(directory, ["loop.ts"]);
     expect(result.stderr).toBe(
