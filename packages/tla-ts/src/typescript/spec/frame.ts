@@ -30,7 +30,7 @@ import { getTags, PREDICATE_TAGS, TEMPORAL_TAGS, VALUE_TAGS } from "./tags";
 import { getUnitsOf } from "./units";
 import { type CallSite, createCallSiteFinder } from "./call-sites";
 import { createProgram, getCompiledText, type Library, parseFile } from "../program";
-import { getHostSystem } from "../system";
+import { getHostSystem, type ProgramSystem } from "../system";
 import { createModuleExports } from "./module-exports";
 import { createComponentReader, type ReactProject } from "./react";
 import type { ClassInstance } from "./instances";
@@ -800,25 +800,34 @@ export const getDomainKey = (domain: Expression | readonly Definition[]) => {
   return writeDomainKey("", domain, bound) ?? "";
 };
 
-export const frameModel = (
-  source: string,
-  fileName: string,
-  library?: Library,
-  reserved: ReadonlySet<string> = new Set(),
+interface FrameOptions {
+  library?: Library;
+  reserved?: ReadonlySet<string>;
   // The most values that TLC puts in a set, as its -maxSetSize sets it.
-  setBound = getSetBound(),
-  localNames: ReadonlySet<string> = new Set(),
-  system = getHostSystem(),
-  react?: ReactProject,
-  heldExports: ReadonlyMap<number, string> = new Map(),
-  compiled = parseFile(fileName, getCompiledText(fileName, source, system)),
-  isService = false,
-  instances: readonly ClassInstance[] = [],
-) => {
-  const program = createProgram(source, fileName.replaceAll("\\", "/"), library, system);
+  setBound?: number;
+  localNames?: ReadonlySet<string>;
+  system?: ProgramSystem;
+  react?: ReactProject;
+  heldExports?: ReadonlyMap<number, string>;
+  compiled?: ts.SourceFile;
+  isService?: boolean;
+  instances?: readonly ClassInstance[];
+  // Whether Node runs the file as an ES module, whose bindings exist only once it loads.
+  isModule?: boolean;
+}
+
+export const frameModel = (source: string, fileName: string, options: FrameOptions = {}) => {
+  const setBound = options.setBound ?? getSetBound();
+  const system = options.system ?? getHostSystem();
+  const react = options.react;
+  const compiled =
+    options.compiled ?? parseFile(fileName, getCompiledText(fileName, source, system));
+  const isService = options.isService ?? false;
+  const instances = options.instances ?? [];
+  const program = createProgram(source, fileName.replaceAll("\\", "/"), options.library, system);
   const sourceFile = program.sourceFile;
   const checker = program.checker;
-  const names = createNames(new Set([...MODEL_NAMES, ...reserved]));
+  const names = createNames(new Set([...MODEL_NAMES, ...(options.reserved ?? [])]));
   const fieldNames = createNames(new Set());
   const getSymbol = (node: ts.Node) =>
     isShorthandPropertyAssignment(node.parent) && node.parent.name === node
@@ -1320,12 +1329,12 @@ export const frameModel = (
     source,
     program.sourceFile.fileName,
     new Set(exported.flatMap(getCalleeNames)),
-    library,
+    options.library,
     system,
   );
   const getExportName = (base: string): string => {
     const name = names.getFresh(base);
-    return localNames.has(name) ? getExportName(base) : name;
+    return options.localNames?.has(name) === true ? getExportName(base) : name;
   };
   const imported = new Map<
     string,
@@ -4105,7 +4114,8 @@ export const frameModel = (
       if (isInfinite(domain)) return [[constructed, getMessage(domain)] as const];
       return /\{\[(?:callback|guard|constant|promised) \|-> /.test(domain) ||
         [...domain.matchAll(/\[constructed \|-> \[(\S+) \|->/g)].some(
-          (match) => constructors.get(match[1])?.path[0] !== "globalThis",
+          (match) =>
+            options.isModule === true || constructors.get(match[1])?.path[0] !== "globalThis",
         )
         ? [
             [
@@ -4196,7 +4206,7 @@ export const frameModel = (
     const taken = facts.assumed;
     const count = getListCount(facts);
     const reason =
-      heldExports.get(exportIndex) ??
+      options.heldExports?.get(exportIndex) ??
       (definition.method === undefined ? undefined : unbuilt.get(definition.method.instance)) ??
       (propsPlan.kind === "stopped" ? propsPlan.reason : undefined) ??
       getUncalledReason(definition, facts) ??

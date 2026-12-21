@@ -876,20 +876,35 @@ const planModel = (
       unnamed,
     );
   }
-  const today = frameModel(
-    source,
-    fileName,
-    options.library,
-    runtime.names,
-    options.setBound,
-    LOCAL_NAMES,
+  const isModuleFormat = getModuleFormat(fileName, text, system) === "module";
+  const isModuleFile =
+    file.statements.some(
+      (statement) =>
+        (ts.isExportAssignment(statement) && statement.isExportEquals !== true) ||
+        hasModifier(statement, ts.SyntaxKind.DefaultKeyword) ||
+        (ts.isImportDeclaration(statement) && statement.importClause?.isTypeOnly !== true) ||
+        (ts.isExportDeclaration(statement) &&
+          statement.moduleSpecifier !== undefined &&
+          !statement.isTypeOnly),
+    ) ||
+    (isModuleFormat &&
+      (hasTopLevelAwait(file) ||
+        findTimerValue(file) !== undefined ||
+        hostGlobals.some((name) => name !== "process" && identifiers.has(name)) ||
+        isReadingImportMeta(file)));
+  const today = frameModel(source, fileName, {
+    library: options.library,
+    reserved: runtime.names,
+    setBound: options.setBound,
+    localNames: LOCAL_NAMES,
     system,
-    getReactProject(file, fileName, isCommonJs, system),
-    options.heldExports ?? new Map(),
-    file,
-    options.isService,
+    react: getReactProject(file, fileName, isCommonJs, system),
+    heldExports: options.heldExports,
+    compiled: file,
+    isService: options.isService,
     instances,
-  );
+    isModule: isModuleFile,
+  });
   if (today.isScript) {
     return {
       isScript: true,
@@ -900,21 +915,9 @@ const planModel = (
   const stripped = /\.[cm]?ts$/.test(fileName) ? stripTypes(file) : text;
   const getStrippedText = (node: ts.Node) => stripped.slice(node.getStart(), node.end);
   const isModule =
-    file.statements.some(
-      (statement) =>
-        (ts.isExportAssignment(statement) && statement.isExportEquals !== true) ||
-        hasModifier(statement, ts.SyntaxKind.DefaultKeyword) ||
-        (ts.isImportDeclaration(statement) && statement.importClause?.isTypeOnly !== true) ||
-        (ts.isExportDeclaration(statement) &&
-          statement.moduleSpecifier !== undefined &&
-          !statement.isTypeOnly),
-    ) ||
-    (getModuleFormat(fileName, text, system) === "module" &&
-      (hasTopLevelAwait(file) ||
-        findTimerValue(file) !== undefined ||
-        hostGlobals.some((name) => name !== "process" && identifiers.has(name)) ||
-        isReadingImportMeta(file) ||
-        [...today.constructors.values()].some((constructor) => constructor.module !== undefined)));
+    isModuleFile ||
+    (isModuleFormat &&
+      [...today.constructors.values()].some((constructor) => constructor.module !== undefined));
   const module = today.source;
   const config = parseConfig(today.config);
   const bindings = today.bindings;

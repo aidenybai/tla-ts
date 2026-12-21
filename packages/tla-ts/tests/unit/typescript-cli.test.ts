@@ -1605,6 +1605,88 @@ export class Timer {
       expect(result.stdout).toContain("Model checking completed. No error has been found.");
     });
 
+    describe.each([
+      [
+        "an AbortSignal option",
+        `/// <reference lib="dom" />
+export class Task {
+  readonly state: string;
+  constructor(options: { readonly signal?: AbortSignal | undefined }) {
+    this.state = options.signal?.aborted === true ? "aborted" : "live";
+  }
+  getState() {
+    return this.state;
+  }
+}
+export const isAborted = (signal: AbortSignal) => {
+  if (signal.aborted && WRONG) throw new Error("aborted");
+  return signal.aborted;
+};
+`,
+        'for (const value of [AbortSignal.any([]), AbortSignal.abort("aborted")]) {\n  new model.Task({ signal: value }).getState();\n  model.isAborted(value);\n}',
+        'AbortSignal := AbortSignal.any([]), AbortSignal.abort("aborted")',
+        "isAborted",
+        "aborted",
+      ],
+      [
+        "a Date option in a file with a default export",
+        `export default class Task {
+  readonly state: string;
+  constructor(options: { readonly at?: Date | undefined }) {
+    this.state = options.at === undefined ? "none" : "set";
+  }
+  getState() {
+    return this.state;
+  }
+}
+export const isValid = (at: Date) => {
+  if (Number.isNaN(at.getTime()) && WRONG) throw new Error("invalid");
+  return !Number.isNaN(at.getTime());
+};
+`,
+        'for (const value of [new Date("Invalid Date"), new Date(0)]) {\n  new model.default({ at: value }).getState();\n  model.isValid(value);\n}',
+        'Date := new Date("Invalid Date"), new Date("-271821-04-20T00:00:00.000Z")',
+        "isValid",
+        "invalid",
+      ],
+    ])(
+      "stops before it builds %s for a constructor in an ES module",
+      (_label, source, calls, built, name, message) => {
+        const getRun = (isWrong: boolean) => {
+          const directory = copyFixtures("passing");
+          writeFileSync(join(directory, "model.ts"), source.replace("WRONG", String(isWrong)));
+          const node = spawnSync(
+            process.execPath,
+            ["--input-type=module", "-e", `const model = await import("./model.ts");\n${calls}\n`],
+            { cwd: directory, encoding: "utf8" },
+          );
+          return {
+            node,
+            cli: runCli(directory, ["-noGenerateSpecTE", "-strictThrows", "model.ts"]),
+          };
+        };
+
+        it("calls no method of the class and checks the module's other function", () => {
+          const result = getRun(false);
+          expect([result.node.status, result.node.stderr]).toEqual([0, ""]);
+          expect([result.cli.status, result.cli.stderr]).toEqual([0, ""]);
+          expect(result.cli.stdout).toContain(
+            `tla-ts calls no Task.getState: tla-ts can't choose every value of the parameter options of new Task: only the loaded module can build ${built}`,
+          );
+          expect(result.cli.stdout).toContain("Model checking completed. No error has been found.");
+        });
+
+        it("fails where the other function throws, as Node does", () => {
+          const result = getRun(true);
+          expect(result.node.status).toBe(1);
+          expect(result.node.stderr).toContain(`Error: ${message}`);
+          expect(result.cli.status).toBe(10);
+          expect(result.cli.stdout).toContain(`"${name} throws: ${message}"\n`);
+          expect(result.cli.stdout).toContain(`the second argument was:\n"${message}"\n`);
+        });
+      },
+    );
+
     it("checks a class whose constructor takes no chosen argument beside a function that takes an instance", () => {
       const directory = copyFixtures("passing");
       writeFileSync(
