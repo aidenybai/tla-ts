@@ -54,6 +54,7 @@ import {
   type Builtin,
   type Context,
   type Environment,
+  type SymbolicEvaluation,
   type Scope,
   type StartupDefinition,
   type StartupModule,
@@ -216,6 +217,8 @@ interface EnvironmentOptions {
   systemProperties?: ReadonlyMap<string, string>;
   environmentVariables?: ReadonlyMap<string, string>;
   runtimeInvariants?: RuntimeInvariant[];
+  /** Evaluates with symbols in values, which turns off generated code and tail calls. */
+  symbolic?: SymbolicEvaluation;
 }
 
 export interface RuntimeInvariant {
@@ -4404,8 +4407,9 @@ export const createEnvironment = (
     keptLazyExpressions: new WeakSet(),
     unchangedWrappers: new WeakMap(),
     enabledUnchangedWrappers: new WeakMap(),
-    isCodeGenerationAllowed: getIsCodeGenerationAllowed(),
+    isCodeGenerationAllowed: options.symbolic === undefined && getIsCodeGenerationAllowed(),
     programCodeCacheKey,
+    symbolic: options.symbolic,
   };
   if (exportChecks?.tables instanceof ExportTables) {
     environment.releaseExportInput = exportChecks.tables.createRelease(environment);
@@ -4887,6 +4891,10 @@ export const createEnvironment = (
                   getStartupDefinitions(linked, order.getDefinitionOrder(getModuleName(linked))),
         };
       });
+  const symbolic = options.symbolic;
+  if (symbolic !== undefined) {
+    for (const [name, builtin] of builtins) builtins.set(name, symbolic.getBuiltin(builtin));
+  }
   return {
     environment,
     assumptions,
