@@ -12,7 +12,6 @@ const SectionRoot = (props: RootProps) => (
 );
 
 interface TitleProps {
-  count?: number;
   children: string;
 }
 
@@ -24,9 +23,6 @@ const SectionTitle = (props: TitleProps) => {
       <h2 id={id} className="scroll-mt-4 font-serif text-[1.1875rem] text-balance text-foreground">
         {formerId !== id && <span id={formerId} />}
         <TitleText text={props.children} />
-        {props.count !== undefined && (
-          <span className="font-normal text-faint tabular-nums"> {props.count}</span>
-        )}
       </h2>
       <a
         href={`#${id}`}

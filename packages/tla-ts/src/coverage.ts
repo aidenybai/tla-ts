@@ -275,15 +275,28 @@ export const getCoverageEnvironment = (
   };
 };
 
+interface CoverageCounts {
+  primary: number[];
+  secondary: number[];
+}
+
+export const getCounts = (coverage: Coverage): CoverageCounts => ({
+  primary: coverage.primary.slice(),
+  secondary: coverage.secondary.slice(),
+});
+
+export const setCounts = (coverage: Coverage, counts: CoverageCounts) => {
+  Object.assign(coverage.primary, counts.primary);
+  Object.assign(coverage.secondary, counts.secondary);
+};
+
 export const runUncounted = <Result>(coverage: Coverage | undefined, run: () => Result): Result => {
   if (!coverage) return run();
-  const primary = coverage.primary.slice();
-  const secondary = coverage.secondary.slice();
+  const counts = getCounts(coverage);
   try {
     return run();
   } finally {
-    Object.assign(coverage.primary, primary);
-    Object.assign(coverage.secondary, secondary);
+    setCounts(coverage, counts);
   }
 };
 
@@ -1367,11 +1380,7 @@ const createProductSetEnumerator = (
   return createProductEnumerator(coverage, set.cost.node, enumerators);
 };
 
-export const createFilterBaseEnumerator = (
-  coverage: Coverage,
-  set: Value,
-  isMaterialized: boolean,
-) => {
+export const createFilterBaseEnumerator = (coverage: Coverage, set: Value) => {
   if (typeof set === "object" && set.kind === "Subset" && set.cost?.charges !== undefined) {
     if (getKnownSize(set.base) !== undefined) chargeSubsetElements(coverage, set);
     return undefined;
@@ -1380,9 +1389,7 @@ export const createFilterBaseEnumerator = (
     typeof set === "object" &&
     (set.kind === "SetOperation" || set.kind === "Union" || set.kind === "Subset")
   ) {
-    const draws = getSetEnumerator(coverage, set);
-    if (isMaterialized) draws?.next();
-    return draws;
+    return getSetEnumerator(coverage, set);
   }
   if (isChargedUnenumerable(coverage, set)) return undefined;
   const node = getValueNode(coverage, set);
@@ -1398,7 +1405,6 @@ export const createFilterBaseEnumerator = (
       ? undefined
       : createProductSetEnumerator(coverage, set, undefined);
   }
-  if (isMaterialized) coverage.secondary[node]++;
   return createListEnumerator(coverage, node, getCardinality(set));
 };
 
@@ -1417,27 +1423,33 @@ const getKnownSize = (set: Value): number | undefined => {
       const domainSize = getKnownSize(set.domain);
       // TLC's SetOfFcnsValue#size and its enumerators never read the range when the domain is empty.
       if (domainSize === 0) return 1;
-      return domainSize === undefined || getKnownSize(set.range) === undefined
-        ? undefined
-        : getCardinality(set);
+      const draws = domainSize === undefined ? undefined : getComponentDrawCount(set.range);
+      return draws === undefined ? undefined : draws ** getCardinality(set.domain);
     }
     case "RecordSet":
     case "ProductSet": {
       const components = set.kind === "RecordSet" ? set.sets : set.factors;
+      let size = 1;
       for (let index = 0; index < components.length; index++) {
-        if (getComponentDrawCount(components[index]) === undefined) return undefined;
+        const draws = getComponentDrawCount(components[index]);
+        if (draws === undefined) return undefined;
+        size *= draws;
       }
-      return getCardinality(set);
+      return size;
     }
     case "SetOperation": {
-      if (set.cost?.charges === undefined || set.operator !== "\\cup")
-        return set.enumerated?.elements.length;
+      if (set.operator !== "\\cup") return set.enumerated?.elements.length;
+      if (set.isCached && set.enumerated !== undefined) {
+        return set.enumerated.elements.length;
+      }
       const leftSize = getKnownSize(set.left);
       const rightSize = getKnownSize(set.right);
       return leftSize === undefined || rightSize === undefined ? undefined : leftSize + rightSize;
     }
     case "Union": {
-      if (set.cost?.charges === undefined) return set.enumerated?.elements.length;
+      if (set.isCached && set.enumerated !== undefined) {
+        return set.enumerated.elements.length;
+      }
       if (getKnownSize(set.base) === undefined) return undefined;
       const sets = getStreamedElements(set.base);
       let size = 0;

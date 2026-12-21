@@ -4348,5 +4348,170 @@
     "name": "igniteui-i18n-resources",
     "repository": "https://github.com/IgniteUI/igniteui-i18n.git",
     "commit": "7d12ca47e8b5797f7e38dd5519f4190d7b5b757d"
+  },
+  {
+    "name": "apexcharts",
+    "repository": "https://github.com/apexcharts/apexcharts.js.git",
+    "commit": "10fe4a403479e91a0e2282de77d7a76013e8e62c"
+  },
+  {
+    "name": "calcforge",
+    "repository": "https://github.com/Reim-developer/calcforge.git",
+    "commit": "ada35930e32bc7c2db51a9ab1776357551a386ec"
+  },
+  {
+    "name": "datatables.net-plugins",
+    "repository": "https://github.com/DataTables/Plugins.git",
+    "commit": "e38a92162b128d7cd512392f6d058a25fc6ae832"
+  },
+  {
+    "name": "echarts",
+    "repository": "https://github.com/apache/echarts.git",
+    "commit": "c5a48f5f97d23e5379720870b8444cd05b50ffb4"
+  },
+  {
+    "name": "proj4",
+    "repository": "https://github.com/proj4js/proj4js.git",
+    "commit": "3277d2debb3f856158efd054e8fda988c17a018d"
+  },
+  {
+    "name": "@stdlib/math-base-special-ahavercos",
+    "repository": "https://github.com/stdlib-js/math-base-special-ahavercos.git",
+    "commit": "88da74dd786a5eb6af04f28d7b48a69e55f5476d"
+  },
+  {
+    "name": "@stdlib/stats-base-dists-negative-binomial-mode",
+    "repository": "https://github.com/stdlib-js/stats-base-dists-negative-binomial-mode.git",
+    "commit": "e2c59b200b974f4fda89c947b4d22af1863874c1"
+  },
+  {
+    "name": "@taiga-ui/i18n",
+    "repository": "https://github.com/taiga-family/taiga-ui.git",
+    "commit": "9243534930e59ab67c64ff4c30854cea44171987"
+  },
+  {
+    "name": "to-words-7-7-4",
+    "repository": "https://github.com/mastermunj/to-words.git",
+    "commit": "d81cfc1e9cd5449c9e5c14393231e87d0af91d64"
+  },
+  {
+    "name": "@tonaljs/chart",
+    "repository": "https://github.com/tonaljs/tonal.git",
+    "commit": "10bd06803dc6e66f261687bc42757360f2bbf83f"
+  },
+  {
+    "name": "@thi.ng/tensors",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "vega-scenegraph",
+    "repository": "https://github.com/vega/vega.git",
+    "commit": "b9fb458657e25dce6891c6968a0c62275dd69c59"
+  },
+  {
+    "name": "@ant-design/pro-components",
+    "repository": "https://github.com/ant-design/pro-components.git",
+    "commit": "a13df23f587a8f92c182f1fb93186c3851bc69cc"
+  },
+  {
+    "name": "@borgar/fx",
+    "repository": "https://github.com/borgar/fx.git",
+    "commit": "459b704f7cade3c1dae24583a0a693799a7ccf67"
+  },
+  {
+    "name": "chordpro-core",
+    "repository": "https://github.com/jcthalys/chordpro-core.git",
+    "commit": "67e6c2ebe00243057f8e8949f5746c444c16a433"
+  },
+  {
+    "name": "d3-color",
+    "repository": "https://github.com/d3/d3-color.git",
+    "commit": "67b05a924a85e79016254dbbd5ddccc46f51edc6"
+  },
+  {
+    "name": "date-chinese",
+    "repository": "https://github.com/commenthol/date-chinese.git",
+    "commit": "d3c7499a1b7d935bfbd9c0a33b4cf096ff4f85b3"
+  },
+  {
+    "name": "dayjs-business-days2",
+    "repository": "https://github.com/reediculous456/dayjs-business-days.git",
+    "commit": "1190a7367d4a5f5391e9ecca317e4ed44aa8cd81"
+  },
+  {
+    "name": "@flighter/a1-notation",
+    "repository": "https://github.com/FLighter7/a1-notation.git",
+    "commit": "bd06cefb9f988230d24b510d05e6d5669e45af65"
+  },
+  {
+    "name": "@formkit/i18n",
+    "repository": "https://github.com/formkit/formkit.git",
+    "commit": "922642ee49989216c281e5cc8442ce01dc5986a0"
+  },
+  {
+    "name": "haversine-distance",
+    "repository": "https://github.com/dcousens/haversine-distance.git",
+    "commit": "919e501c5909bb9e93958b05526c43700927c905"
+  },
+  {
+    "name": "inflectkit",
+    "repository": "https://github.com/trananhtung/inflectkit.git",
+    "commit": "cded74cdab763da498fcf26c11c462b08a60bf15"
+  },
+  {
+    "name": "@joint/core",
+    "repository": "https://github.com/clientIO/joint.git",
+    "commit": "7a58cfd4da6b927f6b5729e0d088c50a0f2ef36e"
+  },
+  {
+    "name": "@jscad/modeling",
+    "repository": "https://github.com/jscad/OpenJSCAD.org.git",
+    "commit": "602bb2a3a2c2c7c21315e2801804dd1ec0cbd3f8"
+  },
+  {
+    "name": "math",
+    "repository": "https://github.com/pmndrs/math.git",
+    "commit": "c6713e38dd86de6e3e5bf98b94e22c2a29e4a709"
+  },
+  {
+    "name": "midi-writer-js",
+    "repository": "https://github.com/grimmdude/MidiWriterJS.git",
+    "commit": "ea1ea2c46f50dcebb66864b809c4a5cd52d3f4bd"
+  },
+  {
+    "name": "moment-jalaali",
+    "repository": "https://github.com/jalaali/moment-jalaali.git",
+    "commit": "bc1dfd81fcccc9282a92f435ae6c94b2ab0f9ed9"
+  },
+  {
+    "name": "@nivo/scales",
+    "repository": "https://github.com/plouc/nivo.git",
+    "commit": "a2d9dab855365926cb41267eb20af154ca8fd558"
+  },
+  {
+    "name": "react-native-paper-dates",
+    "repository": "https://github.com/web-ridge/react-native-paper-dates.git",
+    "commit": "367755e3a0326b841f595cbc25e2cf16e7590f95"
+  },
+  {
+    "name": "@storepass/money",
+    "repository": "https://github.com/Storepass/money.git",
+    "commit": "c95c596586378808d2dcfb10a9f518a02f2e4837"
+  },
+  {
+    "name": "strip-indent",
+    "repository": "https://github.com/sindresorhus/strip-indent.git",
+    "commit": "102b553f9efaec1c2451cd9ac2385269768f1fed"
+  },
+  {
+    "name": "twgl.js",
+    "repository": "https://github.com/greggman/twgl.js.git",
+    "commit": "64f57ba4e91a5691e9f1e497f4e96fc10513ff97"
+  },
+  {
+    "name": "view-ui-plus",
+    "repository": "https://github.com/view-design/ViewUIPlus.git",
+    "commit": "23a8e5bd2c07143bebfbcadcfb30d6f5bd47834b"
   }
 ]

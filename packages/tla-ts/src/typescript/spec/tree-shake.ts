@@ -108,6 +108,20 @@ const EMPTY_STRINGS: readonly string[] = [];
 const EMPTY_STRING_SET: ReadonlySet<string> = new Set<string>();
 const hydratedSummaryCache = new WeakMap<SerializedFileShake, FileShakeAst>();
 
+interface LibShakeEntry {
+  readonly rawTextHash: string;
+  readonly allExports: boolean;
+  readonly exports: ReadonlySet<string>;
+}
+
+interface LibShakeSnapshot {
+  readonly files: ReadonlyMap<string, LibShakeEntry>;
+  readonly totalExports: number;
+}
+
+const MAX_LIB_SHAKE_CACHE = 12;
+const libShakeCache: LibShakeSnapshot[] = [];
+
 const serializeFileShakeAst = (ast: FileShakeAst): SerializedFileShake => ({
   stmtCount: ast.stmtCount,
   hasBailout: ast.hasBailout,
@@ -1282,6 +1296,92 @@ const hashFnv1a = (str: string): string => {
   return `${(h1 >>> 0).toString(36)}_${(h2 >>> 0).toString(36)}`;
 };
 
+type ExportResolution =
+  | { readonly kind: "binding"; readonly key: string }
+  | { readonly kind: "null" }
+  | { readonly kind: "ambiguous" }
+  | { readonly kind: "unknown" };
+
+const NULL_RESOLUTION: ExportResolution = { kind: "null" };
+const UNKNOWN_RESOLUTION: ExportResolution = { kind: "unknown" };
+
+// https://tc39.es/ecma262/#sec-resolveexport
+const resolveExport = (
+  files: readonly ProgramFile[],
+  asts: readonly (FileShakeAst | undefined)[],
+  fileIdx: number,
+  exportName: string,
+  resolveSet: Set<string>,
+): ExportResolution => {
+  const file = files[fileIdx];
+  const ast = asts[fileIdx];
+  if (ast === undefined) {
+    const isExported =
+      file.kind === "commonjs"
+        ? file.exportNames.includes(exportName)
+        : file.kind === "json"
+          ? exportName === "default"
+          : undefined;
+    if (isExported === undefined) return UNKNOWN_RESOLUTION;
+    return isExported ? { kind: "binding", key: `${fileIdx}:${exportName}` } : NULL_RESOLUTION;
+  }
+  const key = `${fileIdx}\0${exportName}`;
+  if (resolveSet.has(key)) return NULL_RESOLUTION;
+  resolveSet.add(key);
+  const resolveIn = (specifier: string, importedName: string): ExportResolution => {
+    const target = file.targets.get(specifier);
+    if (target === undefined || target === 0) return UNKNOWN_RESOLUTION;
+    return importedName === "*"
+      ? { kind: "binding", key: `${target - 1}:*namespace*` }
+      : resolveExport(files, asts, target - 1, importedName, resolveSet);
+  };
+  const local = ast.localExports.get(exportName);
+  if (local !== undefined) {
+    const imported = local.localName === undefined ? undefined : ast.imports.get(local.localName);
+    return imported === undefined || imported.importedName === "*"
+      ? { kind: "binding", key: `${fileIdx}:${local.localName ?? "*default*"}` }
+      : resolveIn(imported.specifier, imported.importedName);
+  }
+  const reExport = ast.reExports.get(exportName);
+  if (reExport !== undefined) return resolveIn(reExport.specifier, reExport.importedName);
+  if (exportName === "default") return NULL_RESOLUTION;
+  let starKey: string | undefined;
+  for (const starExport of ast.starExports) {
+    const resolution = resolveIn(starExport.specifier, exportName);
+    if (resolution.kind === "ambiguous" || resolution.kind === "unknown") return resolution;
+    if (resolution.kind === "null") continue;
+    if (starKey === undefined) starKey = resolution.key;
+    else if (starKey !== resolution.key) return { kind: "ambiguous" };
+  }
+  return starKey === undefined ? NULL_RESOLUTION : { kind: "binding", key: starKey };
+};
+
+const isLinkable = (
+  files: readonly ProgramFile[],
+  asts: readonly (FileShakeAst | undefined)[],
+): boolean => {
+  const isResolvable = (fileIdx: number, specifier: string, importedName: string) => {
+    const target = files[fileIdx].targets.get(specifier);
+    return (
+      target === undefined ||
+      target === 0 ||
+      importedName === "*" ||
+      resolveExport(files, asts, target - 1, importedName, new Set()).kind === "binding"
+    );
+  };
+  for (let fileIdx = 0; fileIdx < asts.length; fileIdx++) {
+    const ast = asts[fileIdx];
+    if (ast === undefined) continue;
+    for (const imported of ast.imports.values()) {
+      if (!isResolvable(fileIdx, imported.specifier, imported.importedName)) return false;
+    }
+    for (const reExport of ast.reExports.values()) {
+      if (!isResolvable(fileIdx, reExport.specifier, reExport.importedName)) return false;
+    }
+  }
+  return true;
+};
+
 const setRangeAndParent = <T extends ts.Node>(node: T, orig: ts.Node): T => {
   ts.setTextRange(node, orig);
   (node as { parent?: ts.Node }).parent = orig.parent;
@@ -1334,6 +1434,7 @@ export const pruneModuleGraph = (
     if (ast.mutatesBuiltins) anyMutatesBuiltins = true;
     asts[i] = ast;
   }
+  if (!isLinkable(files, asts)) return files;
 
   const ensureParsed = (fileIdx: number): FileShakeAst | undefined => {
     const existing = asts[fileIdx];
@@ -4275,7 +4376,10 @@ export const pruneModuleGraph = (
 
   const origImpureOrder = canElidePureWrappers ? computeImpureEvalOrder() : undefined;
 
-  const runLiveness = (useTreeSideEffect: boolean) => {
+  const runLiveness = (
+    useTreeSideEffect: boolean,
+    seedLibExports?: ReadonlyMap<number, LibShakeEntry>,
+  ) => {
     const sideEffectFlag = useTreeSideEffect ? treeHasSideEffect : hasOwnImpureStmt;
     const reachable = new Uint8Array(n);
     const liveStmts: (Uint8Array | undefined)[] = new Array(n);
@@ -4430,6 +4534,16 @@ export const pruneModuleGraph = (
       }
     }
 
+    if (seedLibExports !== undefined) {
+      for (const [fileIdx, entry] of seedLibExports) {
+        if (entry.allExports) {
+          markExport(fileIdx, "*");
+        } else {
+          for (const expName of entry.exports) markExport(fileIdx, expName);
+        }
+      }
+    }
+
     while (workStmtFile.length > 0) {
       const fileIdx = workStmtFile.pop()!;
       const stmtIdx = workStmtIdx.pop()!;
@@ -4488,16 +4602,17 @@ export const pruneModuleGraph = (
     return { reachable, liveStmts, liveExports, allExportsLive, usedImportLocals, sideEffectFlag };
   };
 
-  let liveness = runLiveness(!canElidePureWrappers);
-  if (canElidePureWrappers && origImpureOrder !== undefined) {
-    // Verify that the pruned graph evaluates EVERY side-effectful module in the EXACT same ECMAScript DFS order!
+  let usedTreeSideEffect = !canElidePureWrappers;
+  let liveness = runLiveness(usedTreeSideEffect);
+  const checkImpureOrderMatches = (cand: typeof liveness): boolean => {
+    if (!canElidePureWrappers || origImpureOrder === undefined) return true;
     const keptEdge = (fromIdx: number, spec: string, toIdx: number): boolean => {
-      if (liveness.reachable[fromIdx] === 0 || liveness.reachable[toIdx] === 0) return false;
+      if (cand.reachable[fromIdx] === 0 || cand.reachable[toIdx] === 0) return false;
       if (fromIdx === 0) return true;
       const ast = asts[fromIdx];
       if (ast === undefined) return true;
       if (hasOwnImpureStmt[toIdx] !== 0) return true;
-      const usedLocals = liveness.usedImportLocals[fromIdx];
+      const usedLocals = cand.usedImportLocals[fromIdx];
       for (let i = 0; i < ast.importDecls.length; i++) {
         const imp = ast.importDecls[i];
         if (imp.specifier !== spec) continue;
@@ -4507,8 +4622,8 @@ export const pruneModuleGraph = (
           if (usedLocals.has(imp.named[j].local)) return true;
         }
       }
-      const allExps = liveness.allExportsLive[fromIdx] !== 0;
-      const liveExps = liveness.liveExports[fromIdx];
+      const allExps = cand.allExportsLive[fromIdx] !== 0;
+      const liveExps = cand.liveExports[fromIdx];
       for (let i = 0; i < ast.exportDecls.length; i++) {
         const exp = ast.exportDecls[i];
         if (exp.specifier !== spec) continue;
@@ -4534,17 +4649,125 @@ export const pruneModuleGraph = (
       return false;
     };
     const prunedImpureOrder = computeImpureEvalOrder(keptEdge);
-    let exactMatch = prunedImpureOrder.length === origImpureOrder.length;
-    if (exactMatch) {
-      for (let i = 0; i < origImpureOrder.length; i++) {
-        if (prunedImpureOrder[i] !== origImpureOrder[i]) {
-          exactMatch = false;
-          break;
+    if (prunedImpureOrder.length !== origImpureOrder.length) return false;
+    for (let i = 0; i < origImpureOrder.length; i++) {
+      if (prunedImpureOrder[i] !== origImpureOrder[i]) return false;
+    }
+    return true;
+  };
+  if (canElidePureWrappers && origImpureOrder !== undefined && !checkImpureOrderMatches(liveness)) {
+    usedTreeSideEffect = true;
+    liveness = runLiveness(true);
+  }
+
+  // Reuse a previously-compiled /node_modules/ superset shake when current live exports are a subset,
+  // so sibling entry points share identical library prunedHashes, specialize prefix, and RunModuleNode cache.
+  {
+    let libCount = 0;
+    let totalLibExports = 0;
+    let libPathToIdx: Map<string, number> | undefined;
+    for (let i = 1; i < n; i++) {
+      const f = files[i];
+      if (f.kind === "module" && f.rawTextHash !== undefined && f.path.includes("/node_modules/")) {
+        libPathToIdx ??= new Map();
+        libPathToIdx.set(f.path, i);
+        if (liveness.reachable[i] !== 0) {
+          libCount++;
+          totalLibExports += liveness.liveExports[i].size;
         }
       }
     }
-    if (!exactMatch) {
-      liveness = runLiveness(true);
+    if (libCount >= 16 && libPathToIdx !== undefined) {
+      let bestSnap: LibShakeSnapshot | undefined;
+      let bestExtraExports = Infinity;
+      let isExactCached = false;
+      for (let si = 0; si < libShakeCache.length; si++) {
+        const snap = libShakeCache[si];
+        if (snap.files.size < libCount || snap.files.size > libCount + 2) continue;
+        if (snap.totalExports < totalLibExports) continue;
+        const extra = snap.totalExports - totalLibExports;
+        if (extra >= bestExtraExports) continue;
+        let ok = true;
+        for (let i = 1; i < n; i++) {
+          if (liveness.reachable[i] === 0) continue;
+          const f = files[i];
+          if (
+            f.kind !== "module" ||
+            f.rawTextHash === undefined ||
+            !f.path.includes("/node_modules/")
+          ) {
+            continue;
+          }
+          const entry = snap.files.get(f.path);
+          if (entry === undefined || entry.rawTextHash !== f.rawTextHash) {
+            ok = false;
+            break;
+          }
+          if (liveness.allExportsLive[i] !== 0 && !entry.allExports) {
+            ok = false;
+            break;
+          }
+          if (!entry.allExports) {
+            for (const exp of liveness.liveExports[i]) {
+              if (!entry.exports.has(exp)) {
+                ok = false;
+                break;
+              }
+            }
+            if (!ok) break;
+          }
+        }
+        if (!ok) continue;
+        for (const [p, entry] of snap.files) {
+          const idx = libPathToIdx.get(p);
+          if (idx === undefined || files[idx].rawTextHash !== entry.rawTextHash) {
+            ok = false;
+            break;
+          }
+          if (liveness.reachable[idx] === 0 && hasOwnImpureStmt[idx] !== 0) {
+            ok = false;
+            break;
+          }
+        }
+        if (!ok) continue;
+        if (extra === 0 && snap.files.size === libCount) {
+          isExactCached = true;
+          bestSnap = undefined;
+          break;
+        }
+        bestSnap = snap;
+        bestExtraExports = extra;
+      }
+      if (!isExactCached && bestSnap !== undefined) {
+        const seedMap = new Map<number, LibShakeEntry>();
+        for (const [p, entry] of bestSnap.files) {
+          const idx = libPathToIdx.get(p);
+          if (idx !== undefined) seedMap.set(idx, entry);
+        }
+        const seeded = runLiveness(usedTreeSideEffect, seedMap);
+        if (checkImpureOrderMatches(seeded)) {
+          liveness = seeded;
+        }
+      } else if (!isExactCached) {
+        const snapFiles = new Map<string, LibShakeEntry>();
+        for (let i = 1; i < n; i++) {
+          if (liveness.reachable[i] === 0) continue;
+          const f = files[i];
+          if (
+            f.kind === "module" &&
+            f.rawTextHash !== undefined &&
+            f.path.includes("/node_modules/")
+          ) {
+            snapFiles.set(f.path, {
+              rawTextHash: f.rawTextHash,
+              allExports: liveness.allExportsLive[i] !== 0,
+              exports: new Set(liveness.liveExports[i]),
+            });
+          }
+        }
+        if (libShakeCache.length >= MAX_LIB_SHAKE_CACHE) libShakeCache.shift();
+        libShakeCache.push({ files: snapFiles, totalExports: totalLibExports });
+      }
     }
   }
 

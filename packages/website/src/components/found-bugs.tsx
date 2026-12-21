@@ -1,13 +1,17 @@
 import { IconDownload, IconStar } from "@pierre/icons";
+import type { ReactNode, Ref } from "react";
 import { cn } from "cn";
 import { featuredBugs, npmBugCount, npmHighlights } from "virtual:site-data";
 import { ContentBlocks } from "@/components/content";
 import { BugsLink } from "@/components/project-links";
-import { type BugListing, getDiffSummary } from "@/lib/site-data";
+import { type BugListing, type BugPreview, getDiffSummary } from "@/lib/site-data";
 import { BUGS_ROUTE, getBugPatchRoute } from "@/router";
 
-interface LogoProps {
-  bug: BugListing;
+interface BugNameProps {
+  bug: BugPreview;
+}
+
+interface LogoProps extends BugNameProps {
   className: string;
 }
 
@@ -87,7 +91,7 @@ export const BugSource = (props: BugProps) => (
   </p>
 );
 
-export const BugName = (props: BugProps) => (
+export const BugName = (props: BugNameProps) => (
   <span className="flex min-w-0 items-center gap-2 text-foreground">
     <ProjectLogo bug={props.bug} className="h-3.5 w-5" />
     <a
@@ -104,7 +108,7 @@ interface BugCardsProps {
   bugs: BugListing[];
 }
 
-export const BugCards = (props: BugCardsProps) => (
+const BugCards = (props: BugCardsProps) => (
   <ul className="overflow-hidden rounded-[0.875rem] border font-sans text-sm">
     {props.bugs.map((bug) => (
       <li
@@ -124,7 +128,6 @@ export const BugCards = (props: BugCardsProps) => (
 );
 
 const blogBugs = [...featuredBugs, ...npmHighlights].slice(0, 5);
-export const topBugs = blogBugs.slice(0, 3);
 
 export const FoundBugs = () => (
   <>
@@ -133,9 +136,16 @@ export const FoundBugs = () => (
   </>
 );
 
-export const TopBugs = () => (
-  <>
-    <BugCards bugs={topBugs} />
-    <BugsLink count={featuredBugs.length + npmBugCount - topBugs.length} />
-  </>
+interface BugMapFrameProps {
+  ref?: Ref<HTMLElement>;
+  children: ReactNode;
+}
+
+export const BugMapFrame = (props: BugMapFrameProps) => (
+  <figure
+    ref={props.ref}
+    className="@container relative flex h-[max(364px,16rem)] flex-col overflow-hidden rounded-[18px] bg-card font-sans text-sm shadow-raised sm:h-[max(408px,16rem)]"
+  >
+    {props.children}
+  </figure>
 );

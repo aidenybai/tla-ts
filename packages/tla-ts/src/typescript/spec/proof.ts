@@ -724,7 +724,7 @@ export const getSpecProof = async (
   const definitions = [
     `---- MODULE ${definitionsModule} ----`,
     "EXTENDS Integers, Sequences, FiniteSets",
-    "CONSTANT Assert(_, _)",
+    "CONSTANTS Assert(_, _), ToString(_)",
     TLC_FUNCTIONS,
     ...(slice.constants.length === 0 ? [] : [`CONSTANTS ${slice.constants.join(", ")}`]),
     ...(slice.variables.length === 0 ? [] : [`VARIABLES ${slice.variables.join(", ")}`]),

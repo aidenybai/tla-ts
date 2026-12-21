@@ -11,13 +11,13 @@ import {
   isFunctionValue,
   isModelValue,
   isNormalizedSet,
+  isSameFingerprintValue,
   isWrittenSlot,
   setNormalized,
   TextUnits,
   toFiniteFunction,
   VALUE_TEXT_UNITS,
   VALUE_UNSORTED,
-  valuesEqual,
   type FunctionValue,
   type ModelValue,
   type ObjectValue,
@@ -169,11 +169,73 @@ const SLICE_LOW_0 = new Int32Array(256);
 const SLICE_LOW_1 = new Int32Array(256);
 const SLICE_LOW_2 = new Int32Array(256);
 const SLICE_LOW_3 = new Int32Array(256);
+const OBJ_REF_B0_HI = new Int32Array(256);
+const OBJ_REF_B0_LO = new Int32Array(256);
+const OBJ_REF_B1_HI = new Int32Array(256);
+const OBJ_REF_B1_LO = new Int32Array(256);
+const INT_NUM_B0_HI = new Int32Array(256);
+const INT_NUM_B0_LO = new Int32Array(256);
+const INT_NUM_B1_HI = new Int32Array(256);
+const INT_NUM_B1_LO = new Int32Array(256);
+const INT_NUM_B2_HI = new Int32Array(256);
+const INT_NUM_B2_LO = new Int32Array(256);
+const INT_NUM_B3_HI = new Int32Array(256);
+const INT_NUM_B3_LO = new Int32Array(256);
+const DESC_TAIL_HI = new Int32Array(8);
+const DESC_TAIL_LO = new Int32Array(8);
+const BINDING_TAIL_HI = new Int32Array(16);
+const BINDING_TAIL_LO = new Int32Array(16);
+let objRefZeroHi = 0;
+let objRefZeroLo = 0;
+let objRefTypeFirstZeroHi = 0;
+let objRefTypeFirstZeroLo = 0;
+let typeUndefinedHi = 0;
+let typeUndefinedLo = 0;
+let typeNullHi = 0;
+let typeNullLo = 0;
+let boolTrueHi = 0;
+let boolTrueLo = 0;
+let boolFalseHi = 0;
+let boolFalseLo = 0;
+let typeStringPrefixHi = 0;
+let typeStringPrefixLo = 0;
+let typeEmptyStringHi = 0;
+let typeEmptyStringLo = 0;
+let typeSymbolZeroHi = 0;
+let typeSymbolZeroLo = 0;
+let intNumZeroHi = 0;
+let intNumZeroLo = 0;
+let intNumNegZeroHi = 0;
+let intNumNegZeroLo = 0;
+let typedIntNumZeroHi = 0;
+let typedIntNumZeroLo = 0;
+let typedIntNumNegZeroHi = 0;
+let typedIntNumNegZeroLo = 0;
+let descPrefixHi = 0;
+let descPrefixLo = 0;
+let descTailLen = 0;
+let descTailModelEpoch = -1;
+let descTailPoly = -1;
+let bindingPrefixHi = 0;
+let bindingPrefixLo = 0;
+let bindingTailLen = 0;
+let noneTrueHi = 0;
+let noneTrueLo = 0;
+let precomputedRecordFpPoly = -1;
+let cachedObjRefFpShape = 0;
+let cachedObjRefTypeFirstFpShape = 0;
+let cachedTypeOnlyFpShape = 0;
+let cachedTypedFpShape = 0;
+let cachedIntNumFpShape = 0;
+let cachedDataDescFpShape = 0;
+let cachedBindingFpShape = 0;
+let cachedNoneFpShape = 0;
 const POLYNOMIAL_BYTE = 0x80;
 let high = 0;
 let low = 0;
 let activePolynomialIndex = -1;
 const zeroPowerTables: (Int32Array | undefined)[] = [];
+const zeroRadix4Tables: (Int32Array | undefined)[] = [];
 
 const MIN_CACHED_BYTES = 80;
 const MIN_CACHED_RECORD_BYTES = 24;
@@ -335,14 +397,80 @@ const squareZeroTable = (source: Int32Array): Int32Array => {
   return next;
 };
 
+const composeZeroTables = (first: Int32Array, second: Int32Array): Int32Array => {
+  const next = new Int32Array(4096);
+  for (let pos = 0; pos < 8; pos++) {
+    const base = pos << 9;
+    for (let bit = 1; bit < 256; bit <<= 1) {
+      const idx = base | (bit << 1);
+      const m = first[idx];
+      const g = first[idx | 1];
+      const i0 = (m & 255) << 1;
+      const i1 = 512 | (((m >>> 8) & 255) << 1);
+      const i2 = 1024 | (((m >>> 16) & 255) << 1);
+      const i3 = 1536 | ((m >>> 24) << 1);
+      const i4 = 2048 | ((g & 255) << 1);
+      const i5 = 2560 | (((g >>> 8) & 255) << 1);
+      const i6 = 3072 | (((g >>> 16) & 255) << 1);
+      const i7 = 3584 | ((g >>> 24) << 1);
+      next[idx] =
+        second[i0] ^
+        second[i1] ^
+        second[i2] ^
+        second[i3] ^
+        second[i4] ^
+        second[i5] ^
+        second[i6] ^
+        second[i7];
+      next[idx | 1] =
+        second[i0 | 1] ^
+        second[i1 | 1] ^
+        second[i2 | 1] ^
+        second[i3 | 1] ^
+        second[i4 | 1] ^
+        second[i5 | 1] ^
+        second[i6 | 1] ^
+        second[i7 | 1];
+    }
+    for (let byte = 3; byte < 256; byte++) {
+      const lowBit = byte & -byte;
+      const rest = byte ^ lowBit;
+      if (rest === 0) continue;
+      const dst = base | (byte << 1);
+      const rIdx = base | (rest << 1);
+      const lIdx = base | (lowBit << 1);
+      next[dst] = next[rIdx] ^ next[lIdx];
+      next[dst | 1] = next[rIdx | 1] ^ next[lIdx | 1];
+    }
+  }
+  return next;
+};
+
 const getZeroPowerTable = (power: number): Int32Array => {
   let table = zeroPowerTables[power];
   if (table !== undefined) return table;
   table =
-    power === 4
-      ? interleaveZeroTable(getZeroRunTable(16))
+    power === 3
+      ? interleaveZeroTable(getZeroRunTable(8))
       : squareZeroTable(getZeroPowerTable(power - 1));
   zeroPowerTables[power] = table;
+  return table;
+};
+
+const getZeroRadix4Table = (slot: number): Int32Array => {
+  let table = zeroRadix4Tables[slot];
+  if (table !== undefined) return table;
+  const group = (slot / 3) | 0;
+  const rem = slot - group * 3;
+  const basePower = 3 + (group << 1);
+  if (rem === 0) {
+    table = getZeroPowerTable(basePower);
+  } else if (rem === 1) {
+    table = getZeroPowerTable(basePower + 1);
+  } else {
+    table = composeZeroTables(getZeroPowerTable(basePower), getZeroPowerTable(basePower + 1));
+  }
+  zeroRadix4Tables[slot] = table;
   return table;
 };
 
@@ -350,15 +478,16 @@ const shiftHighLowByBytes = (length: number) => {
   let h = high;
   let l = low;
   if (h === 0 && l === 0) return;
-  let remaining = length & 15;
+  let remaining = length & 7;
   if (remaining !== 0) {
-    for (; remaining >= 4; remaining -= 4) {
+    if (remaining >= 4) {
       const first = l & 0xff;
       const second = (l >>> 8) & 0xff;
       const third = (l >>> 16) & 0xff;
       const fourth = l >>> 24;
       l = h ^ SLICE_LOW_3[first] ^ SLICE_LOW_2[second] ^ SLICE_LOW_1[third] ^ SLICE_LOW_0[fourth];
       h = SLICE_HIGH_3[first] ^ SLICE_HIGH_2[second] ^ SLICE_HIGH_1[third] ^ SLICE_HIGH_0[fourth];
+      remaining -= 4;
     }
     if (remaining === 1) {
       const b0 = l & 0xff;
@@ -377,12 +506,14 @@ const shiftHighLowByBytes = (length: number) => {
       h = (h >>> 24) ^ SLICE_HIGH_2[b0] ^ SLICE_HIGH_1[b1] ^ SLICE_HIGH_0[b2];
     }
   }
-  let blocks = length >>> 4;
+  let blocks = length >>> 3;
   if (blocks !== 0) {
-    for (let power = 4; blocks !== 0; blocks >>>= 1, power++) {
-      if ((blocks & 1) !== 0) {
-        let table = zeroPowerTables[power];
-        if (table === undefined) table = getZeroPowerTable(power);
+    for (let group = 0; blocks !== 0; blocks >>>= 2, group += 3) {
+      const digit = blocks & 3;
+      if (digit !== 0) {
+        const slot = group + digit - 1;
+        let table = zeroRadix4Tables[slot];
+        if (table === undefined) table = getZeroRadix4Table(slot);
         const m = l;
         const g = h;
         const i0 = (m & 255) << 1;
@@ -450,6 +581,7 @@ export const setFingerprintPolynomial = (index: number) => {
   }
   activePolynomialIndex = index;
   zeroPowerTables.length = 0;
+  zeroRadix4Tables.length = 0;
   lastPolynomialIndex = -1;
   const polynomial = POLYNOMIALS[index];
   const powers: bigint[] = [];
@@ -471,6 +603,7 @@ export const setFingerprintPolynomial = (index: number) => {
   for (let zeros = 1; zeros < 4; zeros++) {
     extendSlice(lows[zeros - 1], highs[zeros - 1], lows[zeros], highs[zeros]);
   }
+  precomputedRecordFpPoly = -1;
 };
 
 setFingerprintPolynomial(0);
@@ -491,6 +624,71 @@ const STRING_VALUE = 3;
 const SET_ENUM_VALUE = 5;
 const FCN_RCD_VALUE = 9;
 const MODEL_VALUE = 21;
+
+const extendStringScalar = (value: string) => {
+  let l = low;
+  let h = high;
+  const len = value.length;
+  let idx = (STRING_VALUE ^ l) & 0xff;
+  l = ((l >>> 8) | (h << 24)) ^ SLICE_LOW_0[idx];
+  h = (h >>> 8) ^ SLICE_HIGH_0[idx];
+  let mixed = l ^ len;
+  l =
+    h ^
+    SLICE_LOW_3[mixed & 0xff] ^
+    SLICE_LOW_2[(mixed >>> 8) & 0xff] ^
+    SLICE_LOW_1[(mixed >>> 16) & 0xff] ^
+    SLICE_LOW_0[mixed >>> 24];
+  h =
+    SLICE_HIGH_3[mixed & 0xff] ^
+    SLICE_HIGH_2[(mixed >>> 8) & 0xff] ^
+    SLICE_HIGH_1[(mixed >>> 16) & 0xff] ^
+    SLICE_HIGH_0[mixed >>> 24];
+  const whole = len & ~3;
+  for (let index = 0; index < whole; index += 4) {
+    mixed =
+      l ^
+      ((value.charCodeAt(index) & 0xff) |
+        ((value.charCodeAt(index + 1) & 0xff) << 8) |
+        ((value.charCodeAt(index + 2) & 0xff) << 16) |
+        ((value.charCodeAt(index + 3) & 0xff) << 24));
+    l =
+      h ^
+      SLICE_LOW_3[mixed & 0xff] ^
+      SLICE_LOW_2[(mixed >>> 8) & 0xff] ^
+      SLICE_LOW_1[(mixed >>> 16) & 0xff] ^
+      SLICE_LOW_0[mixed >>> 24];
+    h =
+      SLICE_HIGH_3[mixed & 0xff] ^
+      SLICE_HIGH_2[(mixed >>> 8) & 0xff] ^
+      SLICE_HIGH_1[(mixed >>> 16) & 0xff] ^
+      SLICE_HIGH_0[mixed >>> 24];
+  }
+  for (let index = whole; index < len; index++) {
+    idx = (value.charCodeAt(index) ^ l) & 0xff;
+    l = ((l >>> 8) | (h << 24)) ^ SLICE_LOW_0[idx];
+    h = (h >>> 8) ^ SLICE_HIGH_0[idx];
+  }
+  low = l;
+  high = h;
+  return 5 + len;
+};
+
+const extendIntScalar = (value: number) => {
+  const l = low;
+  const h = high;
+  const idx = (INT_VALUE ^ l) & 0xff;
+  const l1 = ((l >>> 8) | (h << 24)) ^ SLICE_LOW_0[idx];
+  const h1 = (h >>> 8) ^ SLICE_HIGH_0[idx];
+  const mixed = l1 ^ value;
+  const first = mixed & 0xff;
+  const second = (mixed >>> 8) & 0xff;
+  const third = (mixed >>> 16) & 0xff;
+  const fourth = mixed >>> 24;
+  low = h1 ^ SLICE_LOW_3[first] ^ SLICE_LOW_2[second] ^ SLICE_LOW_1[third] ^ SLICE_LOW_0[fourth];
+  high = SLICE_HIGH_3[first] ^ SLICE_HIGH_2[second] ^ SLICE_HIGH_1[third] ^ SLICE_HIGH_0[fourth];
+  return 5;
+};
 
 const extendScalar = (value: boolean | number | string | ModelValue) => {
   let l = low;
@@ -721,7 +919,7 @@ export const extendZeros = (
   startLow: number,
   length: number,
 ): [number, number] => {
-  if (length >= 16) {
+  if (length >= 8) {
     const outerHigh = high;
     const outerLow = low;
     high = startHigh;
@@ -925,8 +1123,6 @@ interface FpSlotPlan {
   lastLow: number;
 }
 
-const fpSlotPlanCache = new WeakMap<FunctionValue, FpSlotPlan | null>();
-
 const areSameLocatedArr = (
   a: readonly number[] | Int32Array,
   b: readonly number[] | Int32Array,
@@ -938,6 +1134,8 @@ const areSameLocatedArr = (
   }
   return true;
 };
+
+const fpSlotPlanCache = new WeakMap<FunctionValue, FpSlotPlan | null>();
 
 const getNormalizedByteLen = (value: Value): number => {
   if (typeof value === "number") return 5;
@@ -1201,15 +1399,569 @@ const extendFunctionAlwaysCached = (functionValue: FunctionValue): number => {
   const range = functionValue.range;
   extendFunction(count);
   let byteLen = 5;
-  for (let index = 0; index < count; index++) {
-    byteLen += extendValue(domain[index]);
-    byteLen += extendValue(range[index]);
+  if (functionValue.shape > 0) {
+    for (let index = 0; index < count; index++) {
+      byteLen += extendStringScalar(domain[index] as string);
+      const rv = range[index];
+      byteLen +=
+        typeof rv !== "object" || rv.kind === "ModelValue" ? extendScalar(rv) : extendValue(rv);
+    }
+  } else {
+    for (let index = 0; index < count; index++) {
+      const dk = domain[index];
+      byteLen +=
+        typeof dk !== "object" || dk.kind === "ModelValue" ? extendScalar(dk) : extendValue(dk);
+      const rv = range[index];
+      byteLen +=
+        typeof rv !== "object" || rv.kind === "ModelValue" ? extendScalar(rv) : extendValue(rv);
+    }
   }
   const subHigh = high;
   const subLow = low;
   const subHasModel = hasModelValue;
   hasModelValue = outerHasModel || subHasModel;
   storeCachedExtension(functionValue, byteLen, subHigh, subLow, subHasModel);
+  high = outerHigh;
+  low = outerLow;
+  shiftHighLowByBytes(byteLen);
+  high ^= subHigh;
+  low ^= subLow;
+  return byteLen;
+};
+
+const extendTextUnits = (functionValue: TextUnits): number => {
+  const text = functionValue.text;
+  const count = text.length;
+  if (count === 0) {
+    extendFunction(0);
+    return 5;
+  }
+  if (count >= 4) {
+    const cached = functionValue.fpCache;
+    if (cached > 0 && cacheSlab[cached] === -polyEpoch) {
+      const byteLen = cacheSlab[cached + 1];
+      shiftHighLowByBytes(byteLen);
+      high ^= cacheSlab[cached + 2];
+      low ^= cacheSlab[cached + 3];
+      return byteLen;
+    }
+    const outerHigh = high;
+    const outerLow = low;
+    let l = SLICE_LOW_0[FCN_RCD_VALUE];
+    let h = SLICE_HIGH_0[FCN_RCD_VALUE];
+    {
+      const m = l ^ count;
+      l =
+        h ^
+        SLICE_LOW_3[m & 0xff] ^
+        SLICE_LOW_2[(m >>> 8) & 0xff] ^
+        SLICE_LOW_1[(m >>> 16) & 0xff] ^
+        SLICE_LOW_0[m >>> 24];
+      h =
+        SLICE_HIGH_3[m & 0xff] ^
+        SLICE_HIGH_2[(m >>> 8) & 0xff] ^
+        SLICE_HIGH_1[(m >>> 16) & 0xff] ^
+        SLICE_HIGH_0[m >>> 24];
+    }
+    for (let index = 0; index < count; index++) {
+      let idx = (INT_VALUE ^ l) & 0xff;
+      l = ((l >>> 8) | (h << 24)) ^ SLICE_LOW_0[idx];
+      h = (h >>> 8) ^ SLICE_HIGH_0[idx];
+      let m = l ^ (index + 1);
+      l =
+        h ^
+        SLICE_LOW_3[m & 0xff] ^
+        SLICE_LOW_2[(m >>> 8) & 0xff] ^
+        SLICE_LOW_1[(m >>> 16) & 0xff] ^
+        SLICE_LOW_0[m >>> 24];
+      h =
+        SLICE_HIGH_3[m & 0xff] ^
+        SLICE_HIGH_2[(m >>> 8) & 0xff] ^
+        SLICE_HIGH_1[(m >>> 16) & 0xff] ^
+        SLICE_HIGH_0[m >>> 24];
+      idx = (INT_VALUE ^ l) & 0xff;
+      l = ((l >>> 8) | (h << 24)) ^ SLICE_LOW_0[idx];
+      h = (h >>> 8) ^ SLICE_HIGH_0[idx];
+      m = l ^ text.charCodeAt(index);
+      l =
+        h ^
+        SLICE_LOW_3[m & 0xff] ^
+        SLICE_LOW_2[(m >>> 8) & 0xff] ^
+        SLICE_LOW_1[(m >>> 16) & 0xff] ^
+        SLICE_LOW_0[m >>> 24];
+      h =
+        SLICE_HIGH_3[m & 0xff] ^
+        SLICE_HIGH_2[(m >>> 8) & 0xff] ^
+        SLICE_HIGH_1[(m >>> 16) & 0xff] ^
+        SLICE_HIGH_0[m >>> 24];
+    }
+    const byteLen = 5 + count * 10;
+    const subHigh = h;
+    const subLow = l;
+    storeCachedExtension(functionValue, byteLen, subHigh, subLow, false);
+    high = outerHigh;
+    low = outerLow;
+    shiftHighLowByBytes(byteLen);
+    high ^= subHigh;
+    low ^= subLow;
+    return byteLen;
+  }
+  let l = low;
+  let h = high;
+  {
+    const idx = (FCN_RCD_VALUE ^ l) & 0xff;
+    l = ((l >>> 8) | (h << 24)) ^ SLICE_LOW_0[idx];
+    h = (h >>> 8) ^ SLICE_HIGH_0[idx];
+    const m = l ^ count;
+    l =
+      h ^
+      SLICE_LOW_3[m & 0xff] ^
+      SLICE_LOW_2[(m >>> 8) & 0xff] ^
+      SLICE_LOW_1[(m >>> 16) & 0xff] ^
+      SLICE_LOW_0[m >>> 24];
+    h =
+      SLICE_HIGH_3[m & 0xff] ^
+      SLICE_HIGH_2[(m >>> 8) & 0xff] ^
+      SLICE_HIGH_1[(m >>> 16) & 0xff] ^
+      SLICE_HIGH_0[m >>> 24];
+  }
+  for (let index = 0; index < count; index++) {
+    let idx = (INT_VALUE ^ l) & 0xff;
+    l = ((l >>> 8) | (h << 24)) ^ SLICE_LOW_0[idx];
+    h = (h >>> 8) ^ SLICE_HIGH_0[idx];
+    let m = l ^ (index + 1);
+    l =
+      h ^
+      SLICE_LOW_3[m & 0xff] ^
+      SLICE_LOW_2[(m >>> 8) & 0xff] ^
+      SLICE_LOW_1[(m >>> 16) & 0xff] ^
+      SLICE_LOW_0[m >>> 24];
+    h =
+      SLICE_HIGH_3[m & 0xff] ^
+      SLICE_HIGH_2[(m >>> 8) & 0xff] ^
+      SLICE_HIGH_1[(m >>> 16) & 0xff] ^
+      SLICE_HIGH_0[m >>> 24];
+    idx = (INT_VALUE ^ l) & 0xff;
+    l = ((l >>> 8) | (h << 24)) ^ SLICE_LOW_0[idx];
+    h = (h >>> 8) ^ SLICE_HIGH_0[idx];
+    m = l ^ text.charCodeAt(index);
+    l =
+      h ^
+      SLICE_LOW_3[m & 0xff] ^
+      SLICE_LOW_2[(m >>> 8) & 0xff] ^
+      SLICE_LOW_1[(m >>> 16) & 0xff] ^
+      SLICE_LOW_0[m >>> 24];
+    h =
+      SLICE_HIGH_3[m & 0xff] ^
+      SLICE_HIGH_2[(m >>> 8) & 0xff] ^
+      SLICE_HIGH_1[(m >>> 16) & 0xff] ^
+      SLICE_HIGH_0[m >>> 24];
+  }
+  low = l;
+  high = h;
+  return 5 + count * 10;
+};
+
+const extendCanonicalPage = (functionValue: CanonicalPage): number => {
+  const cached = functionValue.fpCache;
+  if (cached > 0) {
+    const ep = cacheSlab[cached];
+    if (ep === -polyEpoch || ep === modelEpoch) {
+      if (ep > 0) hasModelValue = true;
+      const byteLen = cacheSlab[cached + 1];
+      shiftHighLowByBytes(byteLen);
+      high ^= cacheSlab[cached + 2];
+      low ^= cacheSlab[cached + 3];
+      return byteLen;
+    }
+  }
+  const pageHash = functionValue.hash;
+  if (pageHash !== 0 && pageHash !== -1) {
+    const pIdx = pageHash & PAGE_HASH_MASK;
+    if (pageHashKeys[pIdx] === pageHash) {
+      const prevPage = pageHashVals[pIdx];
+      if (prevPage !== undefined) {
+        const prevOff = prevPage.fpCache;
+        if (prevOff > 0) {
+          const ep = cacheSlab[prevOff];
+          if (
+            (ep === -polyEpoch || ep === modelEpoch) &&
+            isSameFingerprintValue(functionValue, prevPage)
+          ) {
+            if (ep > 0) hasModelValue = true;
+            functionValue.fpCache = prevOff;
+            const byteLen = cacheSlab[prevOff + 1];
+            shiftHighLowByBytes(byteLen);
+            high ^= cacheSlab[prevOff + 2];
+            low ^= cacheSlab[prevOff + 3];
+            return byteLen;
+          }
+        }
+      }
+    }
+  }
+  const outerHigh = high;
+  const outerLow = low;
+  const outerHasModel = hasModelValue;
+  high = 0;
+  low = 0;
+  hasModelValue = false;
+  const recordCount = functionValue.records.length;
+  const hashes = functionValue.hashes;
+  const locations = functionValue.locations;
+  const sources = functionValue.sources;
+  const edges = functionValue.edges;
+  const pageRecords = functionValue.records;
+  extendFunction(recordCount);
+  let byteLen = 5;
+  for (let slot = 0; slot < recordCount; slot++) {
+    {
+      const idx = (INT_VALUE ^ low) & 0xff;
+      const l1 = ((low >>> 8) | (high << 24)) ^ SLICE_LOW_0[idx];
+      const h1 = (high >>> 8) ^ SLICE_HIGH_0[idx];
+      const mixed = l1 ^ (slot + 1);
+      low =
+        h1 ^
+        SLICE_LOW_3[mixed & 0xff] ^
+        SLICE_LOW_2[(mixed >>> 8) & 0xff] ^
+        SLICE_LOW_1[(mixed >>> 16) & 0xff] ^
+        SLICE_LOW_0[mixed >>> 24];
+      high =
+        SLICE_HIGH_3[mixed & 0xff] ^
+        SLICE_HIGH_2[(mixed >>> 8) & 0xff] ^
+        SLICE_HIGH_1[(mixed >>> 16) & 0xff] ^
+        SLICE_HIGH_0[mixed >>> 24];
+    }
+    byteLen += 5;
+    const written = isWrittenSlot(functionValue, slot);
+    if (!written) {
+      const loc = locations[slot];
+      if (loc === undefined) {
+        const src = sources[slot];
+        if (
+          typeof src === "object" &&
+          src.kind === "Function" &&
+          (src.flags & VALUE_UNSORTED) === 0
+        ) {
+          if (src.writtenKeys !== undefined) src.writtenKeys = undefined;
+          const srcOff = src.fpCache;
+          if (srcOff > 0) {
+            const ep = cacheSlab[srcOff];
+            if (ep === -polyEpoch || ep === modelEpoch) {
+              if (ep > 0) hasModelValue = true;
+              const sLen = cacheSlab[srcOff + 1];
+              shiftHighLowByBytes(sLen);
+              high ^= cacheSlab[srcOff + 2];
+              low ^= cacheSlab[srcOff + 3];
+              byteLen += sLen;
+              continue;
+            }
+          }
+          const slotHash = hashes[slot];
+          if (slotHash !== 0 && slotHash !== -1) {
+            const sIdx = slotHash & SLOT_HASH_MASK;
+            if (slotHashKeys[sIdx] === slotHash) {
+              const prevSlot = slotHashVals[sIdx];
+              if (prevSlot !== undefined) {
+                const prevOff = prevSlot.fpCache;
+                if (prevOff > 0) {
+                  const ep = cacheSlab[prevOff];
+                  if (
+                    (ep === -polyEpoch || ep === modelEpoch) &&
+                    isSameFingerprintValue(src, prevSlot)
+                  ) {
+                    if (ep > 0) hasModelValue = true;
+                    src.fpCache = prevOff;
+                    const sLen = cacheSlab[prevOff + 1];
+                    shiftHighLowByBytes(sLen);
+                    high ^= cacheSlab[prevOff + 2];
+                    low ^= cacheSlab[prevOff + 3];
+                    byteLen += sLen;
+                    continue;
+                  }
+                }
+              }
+            }
+          }
+          const sLen = extendFunctionAlwaysCached(src);
+          byteLen += sLen;
+          if (slotHash !== 0 && slotHash !== -1 && src.fpCache > 0) {
+            const sIdx = slotHash & SLOT_HASH_MASK;
+            slotHashKeys[sIdx] = slotHash;
+            slotHashVals[sIdx] = src;
+          }
+          continue;
+        }
+      } else {
+        const existingRec = pageRecords[slot];
+        if (
+          existingRec !== undefined &&
+          typeof existingRec === "object" &&
+          existingRec.kind === "Function" &&
+          (existingRec.flags & VALUE_UNSORTED) === 0
+        ) {
+          const cachedSlot = existingRec.fpCache;
+          if (cachedSlot > 0) {
+            const ep = cacheSlab[cachedSlot];
+            if (ep === -polyEpoch || ep === modelEpoch) {
+              if (ep > 0) hasModelValue = true;
+              const sLen = cacheSlab[cachedSlot + 1];
+              shiftHighLowByBytes(sLen);
+              high ^= cacheSlab[cachedSlot + 2];
+              low ^= cacheSlab[cachedSlot + 3];
+              byteLen += sLen;
+              continue;
+            }
+          }
+        }
+        const src = sources[slot];
+        if (
+          typeof src === "object" &&
+          src.kind === "Function" &&
+          (src.flags & VALUE_UNSORTED) === 0 &&
+          !isCanonicalPage(src) &&
+          !(src instanceof TextUnits)
+        ) {
+          if (src.writtenKeys !== undefined) src.writtenKeys = undefined;
+          let srcOff = src.fpCache;
+          let srcEp = srcOff > 0 ? cacheSlab[srcOff] : 0;
+          if (srcEp !== -polyEpoch && srcEp !== modelEpoch) {
+            const savedH = high;
+            const savedL = low;
+            const savedM: boolean = hasModelValue;
+            high = 0;
+            low = 0;
+            hasModelValue = false;
+            extendFunctionAlwaysCached(src);
+            high = savedH;
+            low = savedL;
+            hasModelValue = savedM;
+            srcOff = src.fpCache;
+            srcEp = srcOff > 0 ? cacheSlab[srcOff] : 0;
+          }
+          if (srcEp === -polyEpoch || srcEp === modelEpoch) {
+            const sLen = cacheSlab[srcOff + 1];
+            let plan = fpSlotPlanCache.get(src);
+            if (plan === undefined || (plan !== null && !areSameLocatedArr(plan.located, loc))) {
+              plan = buildFpSlotPlan(src, sLen, loc);
+              fpSlotPlanCache.set(src, plan);
+            }
+            if (plan !== null) {
+              const edgeStart = edges[EDGE_STARTS + slot];
+              const planEnd = plan.count * 5;
+              const data = plan.data;
+              if (plan.lastEpoch !== srcEp) {
+                plan.lastEpoch = srcEp;
+                plan.lastHigh = cacheSlab[srcOff + 2];
+                plan.lastLow = cacheSlab[srcOff + 3];
+                for (let base = 0; base < planEnd; base += 5) {
+                  data[base + 4] = data[base + 1] === 1 ? data[base + 2] : -data[base + 2];
+                }
+              }
+              let sHigh = plan.lastHigh;
+              let sLow = plan.lastLow;
+              let planValid = true;
+              let mutated = false;
+              for (let base = 0; base < planEnd; base += 5) {
+                const target = edges[edgeStart + data[base]];
+                const prevTarget = data[base + 4];
+                if (target === prevTarget) continue;
+                const wantObj = data[base + 1] === 1;
+                if (target > 0 !== wantObj) {
+                  planValid = false;
+                  break;
+                }
+                const oldInt = wantObj ? prevTarget : -prevTarget;
+                const newInt = wantObj ? target : -target;
+                const diff = oldInt ^ newInt;
+                let dl: number;
+                let dh: number;
+                if (diff >>> 16 === 0) {
+                  const b0 = diff & 0xff;
+                  const b1 = diff >>> 8;
+                  dl = SLICE_LOW_3[b0] ^ SLICE_LOW_2[b1];
+                  dh = SLICE_HIGH_3[b0] ^ SLICE_HIGH_2[b1];
+                } else {
+                  dl =
+                    SLICE_LOW_3[diff & 0xff] ^
+                    SLICE_LOW_2[(diff >>> 8) & 0xff] ^
+                    SLICE_LOW_1[(diff >>> 16) & 0xff] ^
+                    SLICE_LOW_0[diff >>> 24];
+                  dh =
+                    SLICE_HIGH_3[diff & 0xff] ^
+                    SLICE_HIGH_2[(diff >>> 8) & 0xff] ^
+                    SLICE_HIGH_1[(diff >>> 16) & 0xff] ^
+                    SLICE_HIGH_0[diff >>> 24];
+                }
+                const dist = data[base + 3];
+                if (dist > 0) {
+                  let rem = dist & 7;
+                  if (rem >= 4) {
+                    const b0 = dl & 0xff;
+                    const b1 = (dl >>> 8) & 0xff;
+                    const b2 = (dl >>> 16) & 0xff;
+                    const b3 = dl >>> 24;
+                    dl = dh ^ SLICE_LOW_3[b0] ^ SLICE_LOW_2[b1] ^ SLICE_LOW_1[b2] ^ SLICE_LOW_0[b3];
+                    dh = SLICE_HIGH_3[b0] ^ SLICE_HIGH_2[b1] ^ SLICE_HIGH_1[b2] ^ SLICE_HIGH_0[b3];
+                    rem -= 4;
+                  }
+                  if (rem === 1) {
+                    const b0 = dl & 0xff;
+                    dl = ((dl >>> 8) | (dh << 24)) ^ SLICE_LOW_0[b0];
+                    dh = (dh >>> 8) ^ SLICE_HIGH_0[b0];
+                  } else if (rem === 2) {
+                    const b0 = dl & 0xff;
+                    const b1 = (dl >>> 8) & 0xff;
+                    dl = ((dl >>> 16) | (dh << 16)) ^ SLICE_LOW_1[b0] ^ SLICE_LOW_0[b1];
+                    dh = (dh >>> 16) ^ SLICE_HIGH_1[b0] ^ SLICE_HIGH_0[b1];
+                  } else if (rem === 3) {
+                    const b0 = dl & 0xff;
+                    const b1 = (dl >>> 8) & 0xff;
+                    const b2 = (dl >>> 16) & 0xff;
+                    dl =
+                      ((dl >>> 24) | (dh << 8)) ^
+                      SLICE_LOW_2[b0] ^
+                      SLICE_LOW_1[b1] ^
+                      SLICE_LOW_0[b2];
+                    dh = (dh >>> 24) ^ SLICE_HIGH_2[b0] ^ SLICE_HIGH_1[b1] ^ SLICE_HIGH_0[b2];
+                  }
+                  let blocks = dist >>> 3;
+                  for (let group = 0; blocks !== 0; blocks >>>= 2, group += 3) {
+                    const digit = blocks & 3;
+                    if (digit !== 0) {
+                      const slot = group + digit - 1;
+                      let table = zeroRadix4Tables[slot];
+                      if (table === undefined) table = getZeroRadix4Table(slot);
+                      const m = dl;
+                      const g = dh;
+                      const i0 = (m & 255) << 1;
+                      const i1 = 512 | (((m >>> 8) & 255) << 1);
+                      const i2 = 1024 | (((m >>> 16) & 255) << 1);
+                      const i3 = 1536 | ((m >>> 24) << 1);
+                      const i4 = 2048 | ((g & 255) << 1);
+                      const i5 = 2560 | (((g >>> 8) & 255) << 1);
+                      const i6 = 3072 | (((g >>> 16) & 255) << 1);
+                      const i7 = 3584 | ((g >>> 24) << 1);
+                      dl =
+                        table[i0] ^
+                        table[i1] ^
+                        table[i2] ^
+                        table[i3] ^
+                        table[i4] ^
+                        table[i5] ^
+                        table[i6] ^
+                        table[i7];
+                      dh =
+                        table[i0 | 1] ^
+                        table[i1 | 1] ^
+                        table[i2 | 1] ^
+                        table[i3 | 1] ^
+                        table[i4 | 1] ^
+                        table[i5 | 1] ^
+                        table[i6 | 1] ^
+                        table[i7 | 1];
+                    }
+                  }
+                }
+                sHigh ^= dh;
+                sLow ^= dl;
+                data[base + 4] = target;
+                mutated = true;
+              }
+              if (planValid) {
+                if (mutated) {
+                  plan.lastHigh = sHigh;
+                  plan.lastLow = sLow;
+                }
+                const slotModelDep = srcEp > 0;
+                if (slotModelDep) hasModelValue = true;
+                if (
+                  existingRec !== undefined &&
+                  typeof existingRec === "object" &&
+                  existingRec.kind === "Function" &&
+                  (existingRec.flags & VALUE_UNSORTED) === 0
+                ) {
+                  storeCachedExtension(existingRec, sLen, sHigh, sLow, slotModelDep);
+                }
+                shiftHighLowByBytes(sLen);
+                high ^= sHigh;
+                low ^= sLow;
+                byteLen += sLen;
+                continue;
+              }
+              if (mutated) plan.lastEpoch = 0;
+            }
+          }
+        }
+      }
+    }
+    const record = getPageRecord(functionValue, slot);
+    if (
+      typeof record === "object" &&
+      record.kind === "Function" &&
+      (record.flags & VALUE_UNSORTED) === 0
+    ) {
+      if (record.writtenKeys !== undefined) record.writtenKeys = undefined;
+      const cachedSlot = record.fpCache;
+      if (cachedSlot > 0) {
+        const ep = cacheSlab[cachedSlot];
+        if (ep === -polyEpoch || ep === modelEpoch) {
+          if (ep > 0) hasModelValue = true;
+          const sLen = cacheSlab[cachedSlot + 1];
+          shiftHighLowByBytes(sLen);
+          high ^= cacheSlab[cachedSlot + 2];
+          low ^= cacheSlab[cachedSlot + 3];
+          byteLen += sLen;
+          continue;
+        }
+      }
+      const slotHash = written ? record.hash : hashes[slot];
+      if (slotHash !== 0 && slotHash !== -1) {
+        const sIdx = slotHash & SLOT_HASH_MASK;
+        if (slotHashKeys[sIdx] === slotHash) {
+          const prevSlot = slotHashVals[sIdx];
+          if (prevSlot !== undefined) {
+            const prevOff = prevSlot.fpCache;
+            if (prevOff > 0) {
+              const ep = cacheSlab[prevOff];
+              if (
+                (ep === -polyEpoch || ep === modelEpoch) &&
+                isSameFingerprintValue(record, prevSlot)
+              ) {
+                if (ep > 0) hasModelValue = true;
+                record.fpCache = prevOff;
+                const sLen = cacheSlab[prevOff + 1];
+                shiftHighLowByBytes(sLen);
+                high ^= cacheSlab[prevOff + 2];
+                low ^= cacheSlab[prevOff + 3];
+                byteLen += sLen;
+                continue;
+              }
+            }
+          }
+        }
+      }
+      const sLen = extendFunctionAlwaysCached(record);
+      byteLen += sLen;
+      if (slotHash !== 0 && slotHash !== -1 && record.fpCache > 0) {
+        const sIdx = slotHash & SLOT_HASH_MASK;
+        slotHashKeys[sIdx] = slotHash;
+        slotHashVals[sIdx] = record;
+      }
+      continue;
+    }
+    byteLen += extendValue(record);
+  }
+  const subHigh = high;
+  const subLow = low;
+  const subHasModel = hasModelValue;
+  hasModelValue = outerHasModel || subHasModel;
+  storeCachedExtension(functionValue, byteLen, subHigh, subLow, subHasModel);
+  if (pageHash !== 0 && pageHash !== -1) {
+    const pIdx = pageHash & PAGE_HASH_MASK;
+    pageHashKeys[pIdx] = pageHash;
+    pageHashVals[pIdx] = functionValue;
+  }
   high = outerHigh;
   low = outerLow;
   shiftHighLowByBytes(byteLen);
@@ -1226,552 +1978,10 @@ const extendValue = (value: Value): number => {
     if (functionValue.writtenKeys !== undefined) functionValue.writtenKeys = undefined;
     if ((functionValue.flags & VALUE_UNSORTED) === 0) {
       if ((functionValue.flags & VALUE_TEXT_UNITS) !== 0 && functionValue instanceof TextUnits) {
-        const text = functionValue.text;
-        const count = text.length;
-        if (count === 0) {
-          extendFunction(0);
-          return 5;
-        }
-        if (count >= 4) {
-          const cached = functionValue.fpCache;
-          if (cached > 0 && cacheSlab[cached] === -polyEpoch) {
-            const byteLen = cacheSlab[cached + 1];
-            shiftHighLowByBytes(byteLen);
-            high ^= cacheSlab[cached + 2];
-            low ^= cacheSlab[cached + 3];
-            return byteLen;
-          }
-          const outerHigh = high;
-          const outerLow = low;
-          let l = 0;
-          let h = 0;
-          {
-            const idx = FCN_RCD_VALUE;
-            l = SLICE_LOW_0[idx];
-            h = SLICE_HIGH_0[idx];
-            const m = l ^ count;
-            l =
-              h ^
-              SLICE_LOW_3[m & 0xff] ^
-              SLICE_LOW_2[(m >>> 8) & 0xff] ^
-              SLICE_LOW_1[(m >>> 16) & 0xff] ^
-              SLICE_LOW_0[m >>> 24];
-            h =
-              SLICE_HIGH_3[m & 0xff] ^
-              SLICE_HIGH_2[(m >>> 8) & 0xff] ^
-              SLICE_HIGH_1[(m >>> 16) & 0xff] ^
-              SLICE_HIGH_0[m >>> 24];
-          }
-          for (let index = 0; index < count; index++) {
-            let idx = (INT_VALUE ^ l) & 0xff;
-            l = ((l >>> 8) | (h << 24)) ^ SLICE_LOW_0[idx];
-            h = (h >>> 8) ^ SLICE_HIGH_0[idx];
-            let m = l ^ (index + 1);
-            l =
-              h ^
-              SLICE_LOW_3[m & 0xff] ^
-              SLICE_LOW_2[(m >>> 8) & 0xff] ^
-              SLICE_LOW_1[(m >>> 16) & 0xff] ^
-              SLICE_LOW_0[m >>> 24];
-            h =
-              SLICE_HIGH_3[m & 0xff] ^
-              SLICE_HIGH_2[(m >>> 8) & 0xff] ^
-              SLICE_HIGH_1[(m >>> 16) & 0xff] ^
-              SLICE_HIGH_0[m >>> 24];
-            idx = (INT_VALUE ^ l) & 0xff;
-            l = ((l >>> 8) | (h << 24)) ^ SLICE_LOW_0[idx];
-            h = (h >>> 8) ^ SLICE_HIGH_0[idx];
-            m = l ^ text.charCodeAt(index);
-            l =
-              h ^
-              SLICE_LOW_3[m & 0xff] ^
-              SLICE_LOW_2[(m >>> 8) & 0xff] ^
-              SLICE_LOW_1[(m >>> 16) & 0xff] ^
-              SLICE_LOW_0[m >>> 24];
-            h =
-              SLICE_HIGH_3[m & 0xff] ^
-              SLICE_HIGH_2[(m >>> 8) & 0xff] ^
-              SLICE_HIGH_1[(m >>> 16) & 0xff] ^
-              SLICE_HIGH_0[m >>> 24];
-          }
-          const byteLen = 5 + count * 10;
-          const subHigh = h;
-          const subLow = l;
-          storeCachedExtension(functionValue, byteLen, subHigh, subLow, false);
-          high = outerHigh;
-          low = outerLow;
-          shiftHighLowByBytes(byteLen);
-          high ^= subHigh;
-          low ^= subLow;
-          return byteLen;
-        }
-        let l = low;
-        let h = high;
-        {
-          const idx = (FCN_RCD_VALUE ^ l) & 0xff;
-          l = ((l >>> 8) | (h << 24)) ^ SLICE_LOW_0[idx];
-          h = (h >>> 8) ^ SLICE_HIGH_0[idx];
-          const m = l ^ count;
-          l =
-            h ^
-            SLICE_LOW_3[m & 0xff] ^
-            SLICE_LOW_2[(m >>> 8) & 0xff] ^
-            SLICE_LOW_1[(m >>> 16) & 0xff] ^
-            SLICE_LOW_0[m >>> 24];
-          h =
-            SLICE_HIGH_3[m & 0xff] ^
-            SLICE_HIGH_2[(m >>> 8) & 0xff] ^
-            SLICE_HIGH_1[(m >>> 16) & 0xff] ^
-            SLICE_HIGH_0[m >>> 24];
-        }
-        for (let index = 0; index < count; index++) {
-          let idx = (INT_VALUE ^ l) & 0xff;
-          l = ((l >>> 8) | (h << 24)) ^ SLICE_LOW_0[idx];
-          h = (h >>> 8) ^ SLICE_HIGH_0[idx];
-          let m = l ^ (index + 1);
-          l =
-            h ^
-            SLICE_LOW_3[m & 0xff] ^
-            SLICE_LOW_2[(m >>> 8) & 0xff] ^
-            SLICE_LOW_1[(m >>> 16) & 0xff] ^
-            SLICE_LOW_0[m >>> 24];
-          h =
-            SLICE_HIGH_3[m & 0xff] ^
-            SLICE_HIGH_2[(m >>> 8) & 0xff] ^
-            SLICE_HIGH_1[(m >>> 16) & 0xff] ^
-            SLICE_HIGH_0[m >>> 24];
-          idx = (INT_VALUE ^ l) & 0xff;
-          l = ((l >>> 8) | (h << 24)) ^ SLICE_LOW_0[idx];
-          h = (h >>> 8) ^ SLICE_HIGH_0[idx];
-          m = l ^ text.charCodeAt(index);
-          l =
-            h ^
-            SLICE_LOW_3[m & 0xff] ^
-            SLICE_LOW_2[(m >>> 8) & 0xff] ^
-            SLICE_LOW_1[(m >>> 16) & 0xff] ^
-            SLICE_LOW_0[m >>> 24];
-          h =
-            SLICE_HIGH_3[m & 0xff] ^
-            SLICE_HIGH_2[(m >>> 8) & 0xff] ^
-            SLICE_HIGH_1[(m >>> 16) & 0xff] ^
-            SLICE_HIGH_0[m >>> 24];
-        }
-        low = l;
-        high = h;
-        return 5 + count * 10;
+        return extendTextUnits(functionValue);
       }
       if (isCanonicalPage(functionValue)) {
-        const cached = functionValue.fpCache;
-        if (cached > 0) {
-          const ep = cacheSlab[cached];
-          if (ep === -polyEpoch || ep === modelEpoch) {
-            if (ep > 0) hasModelValue = true;
-            const byteLen = cacheSlab[cached + 1];
-            shiftHighLowByBytes(byteLen);
-            high ^= cacheSlab[cached + 2];
-            low ^= cacheSlab[cached + 3];
-            return byteLen;
-          }
-        }
-        const pageHash = functionValue.hash;
-        if (pageHash !== 0 && pageHash !== -1) {
-          const pIdx = pageHash & PAGE_HASH_MASK;
-          if (pageHashKeys[pIdx] === pageHash) {
-            const prevPage = pageHashVals[pIdx];
-            if (prevPage !== undefined) {
-              const prevOff = prevPage.fpCache;
-              if (prevOff > 0) {
-                const ep = cacheSlab[prevOff];
-                if (
-                  (ep === -polyEpoch || ep === modelEpoch) &&
-                  valuesEqual(functionValue, prevPage)
-                ) {
-                  if (ep > 0) hasModelValue = true;
-                  functionValue.fpCache = prevOff;
-                  const byteLen = cacheSlab[prevOff + 1];
-                  shiftHighLowByBytes(byteLen);
-                  high ^= cacheSlab[prevOff + 2];
-                  low ^= cacheSlab[prevOff + 3];
-                  return byteLen;
-                }
-              }
-            }
-          }
-        }
-        const outerHigh = high;
-        const outerLow = low;
-        const outerHasModel = hasModelValue;
-        high = 0;
-        low = 0;
-        hasModelValue = false;
-        const recordCount = functionValue.records.length;
-        const hashes = functionValue.hashes;
-        const locations = functionValue.locations;
-        const sources = functionValue.sources;
-        const edges = functionValue.edges;
-        const pageRecords = functionValue.records;
-        extendFunction(recordCount);
-        let byteLen = 5;
-        for (let slot = 0; slot < recordCount; slot++) {
-          {
-            const idx = (INT_VALUE ^ low) & 0xff;
-            const l1 = ((low >>> 8) | (high << 24)) ^ SLICE_LOW_0[idx];
-            const h1 = (high >>> 8) ^ SLICE_HIGH_0[idx];
-            const mixed = l1 ^ (slot + 1);
-            low =
-              h1 ^
-              SLICE_LOW_3[mixed & 0xff] ^
-              SLICE_LOW_2[(mixed >>> 8) & 0xff] ^
-              SLICE_LOW_1[(mixed >>> 16) & 0xff] ^
-              SLICE_LOW_0[mixed >>> 24];
-            high =
-              SLICE_HIGH_3[mixed & 0xff] ^
-              SLICE_HIGH_2[(mixed >>> 8) & 0xff] ^
-              SLICE_HIGH_1[(mixed >>> 16) & 0xff] ^
-              SLICE_HIGH_0[mixed >>> 24];
-          }
-          byteLen += 5;
-          const written = isWrittenSlot(functionValue, slot);
-          if (!written) {
-            const loc = locations[slot];
-            if (loc === undefined) {
-              const src = sources[slot];
-              if (
-                typeof src === "object" &&
-                src.kind === "Function" &&
-                (src.flags & VALUE_UNSORTED) === 0
-              ) {
-                if (src.writtenKeys !== undefined) src.writtenKeys = undefined;
-                const srcOff = src.fpCache;
-                if (srcOff > 0) {
-                  const ep = cacheSlab[srcOff];
-                  if (ep === -polyEpoch || ep === modelEpoch) {
-                    if (ep > 0) hasModelValue = true;
-                    const sLen = cacheSlab[srcOff + 1];
-                    shiftHighLowByBytes(sLen);
-                    high ^= cacheSlab[srcOff + 2];
-                    low ^= cacheSlab[srcOff + 3];
-                    byteLen += sLen;
-                    continue;
-                  }
-                }
-                const slotHash = hashes[slot];
-                if (slotHash !== 0 && slotHash !== -1) {
-                  const sIdx = slotHash & SLOT_HASH_MASK;
-                  if (slotHashKeys[sIdx] === slotHash) {
-                    const prevSlot = slotHashVals[sIdx];
-                    if (prevSlot !== undefined) {
-                      const prevOff = prevSlot.fpCache;
-                      if (prevOff > 0) {
-                        const ep = cacheSlab[prevOff];
-                        if (
-                          (ep === -polyEpoch || ep === modelEpoch) &&
-                          valuesEqual(src, prevSlot)
-                        ) {
-                          if (ep > 0) hasModelValue = true;
-                          src.fpCache = prevOff;
-                          const sLen = cacheSlab[prevOff + 1];
-                          shiftHighLowByBytes(sLen);
-                          high ^= cacheSlab[prevOff + 2];
-                          low ^= cacheSlab[prevOff + 3];
-                          byteLen += sLen;
-                          continue;
-                        }
-                      }
-                    }
-                  }
-                }
-                const sLen = extendFunctionAlwaysCached(src);
-                byteLen += sLen;
-                if (slotHash !== 0 && slotHash !== -1 && src.fpCache > 0) {
-                  const sIdx = slotHash & SLOT_HASH_MASK;
-                  slotHashKeys[sIdx] = slotHash;
-                  slotHashVals[sIdx] = src;
-                }
-                continue;
-              }
-            } else {
-              const existingRec = pageRecords[slot];
-              if (
-                existingRec !== undefined &&
-                typeof existingRec === "object" &&
-                existingRec.kind === "Function" &&
-                (existingRec.flags & VALUE_UNSORTED) === 0
-              ) {
-                const cachedSlot = existingRec.fpCache;
-                if (cachedSlot > 0) {
-                  const ep = cacheSlab[cachedSlot];
-                  if (ep === -polyEpoch || ep === modelEpoch) {
-                    if (ep > 0) hasModelValue = true;
-                    const sLen = cacheSlab[cachedSlot + 1];
-                    shiftHighLowByBytes(sLen);
-                    high ^= cacheSlab[cachedSlot + 2];
-                    low ^= cacheSlab[cachedSlot + 3];
-                    byteLen += sLen;
-                    continue;
-                  }
-                }
-              }
-              const src = sources[slot];
-              if (
-                typeof src === "object" &&
-                src.kind === "Function" &&
-                (src.flags & VALUE_UNSORTED) === 0 &&
-                !isCanonicalPage(src) &&
-                !(src instanceof TextUnits)
-              ) {
-                if (src.writtenKeys !== undefined) src.writtenKeys = undefined;
-                let srcOff = src.fpCache;
-                let srcEp = srcOff > 0 ? cacheSlab[srcOff] : 0;
-                if (srcEp !== -polyEpoch && srcEp !== modelEpoch) {
-                  const savedH = high;
-                  const savedL = low;
-                  const savedM: boolean = hasModelValue;
-                  high = 0;
-                  low = 0;
-                  hasModelValue = false;
-                  extendFunctionAlwaysCached(src);
-                  high = savedH;
-                  low = savedL;
-                  hasModelValue = savedM;
-                  srcOff = src.fpCache;
-                  srcEp = srcOff > 0 ? cacheSlab[srcOff] : 0;
-                }
-                if (srcEp === -polyEpoch || srcEp === modelEpoch) {
-                  const sLen = cacheSlab[srcOff + 1];
-                  let plan = fpSlotPlanCache.get(src);
-                  if (
-                    plan === undefined ||
-                    (plan !== null && !areSameLocatedArr(plan.located, loc))
-                  ) {
-                    plan = buildFpSlotPlan(src, sLen, loc);
-                    fpSlotPlanCache.set(src, plan);
-                  }
-                  if (plan !== null) {
-                    const edgeStart = edges[EDGE_STARTS + slot];
-                    const planEnd = plan.count * 5;
-                    const data = plan.data;
-                    if (plan.lastEpoch !== srcEp) {
-                      plan.lastEpoch = srcEp;
-                      plan.lastHigh = cacheSlab[srcOff + 2];
-                      plan.lastLow = cacheSlab[srcOff + 3];
-                      for (let base = 0; base < planEnd; base += 5) {
-                        data[base + 4] = data[base + 1] === 1 ? data[base + 2] : -data[base + 2];
-                      }
-                    }
-                    let sHigh = plan.lastHigh;
-                    let sLow = plan.lastLow;
-                    let planValid = true;
-                    let mutated = false;
-                    for (let base = 0; base < planEnd; base += 5) {
-                      const target = edges[edgeStart + data[base]];
-                      const prevTarget = data[base + 4];
-                      if (target === prevTarget) continue;
-                      const wantObj = data[base + 1] === 1;
-                      if (target > 0 !== wantObj) {
-                        planValid = false;
-                        break;
-                      }
-                      const oldInt = wantObj ? prevTarget : -prevTarget;
-                      const newInt = wantObj ? target : -target;
-                      const diff = oldInt ^ newInt;
-                      let dl: number;
-                      let dh: number;
-                      if (diff >>> 16 === 0) {
-                        const b0 = diff & 0xff;
-                        const b1 = diff >>> 8;
-                        dl = SLICE_LOW_3[b0] ^ SLICE_LOW_2[b1];
-                        dh = SLICE_HIGH_3[b0] ^ SLICE_HIGH_2[b1];
-                      } else {
-                        dl =
-                          SLICE_LOW_3[diff & 0xff] ^
-                          SLICE_LOW_2[(diff >>> 8) & 0xff] ^
-                          SLICE_LOW_1[(diff >>> 16) & 0xff] ^
-                          SLICE_LOW_0[diff >>> 24];
-                        dh =
-                          SLICE_HIGH_3[diff & 0xff] ^
-                          SLICE_HIGH_2[(diff >>> 8) & 0xff] ^
-                          SLICE_HIGH_1[(diff >>> 16) & 0xff] ^
-                          SLICE_HIGH_0[diff >>> 24];
-                      }
-                      const dist = data[base + 3];
-                      if (dist > 0) {
-                        let rem = dist & 15;
-                        for (; rem >= 4; rem -= 4) {
-                          const b0 = dl & 0xff;
-                          const b1 = (dl >>> 8) & 0xff;
-                          const b2 = (dl >>> 16) & 0xff;
-                          const b3 = dl >>> 24;
-                          dl =
-                            dh ^
-                            SLICE_LOW_3[b0] ^
-                            SLICE_LOW_2[b1] ^
-                            SLICE_LOW_1[b2] ^
-                            SLICE_LOW_0[b3];
-                          dh =
-                            SLICE_HIGH_3[b0] ^
-                            SLICE_HIGH_2[b1] ^
-                            SLICE_HIGH_1[b2] ^
-                            SLICE_HIGH_0[b3];
-                        }
-                        if (rem === 1) {
-                          const b0 = dl & 0xff;
-                          dl = ((dl >>> 8) | (dh << 24)) ^ SLICE_LOW_0[b0];
-                          dh = (dh >>> 8) ^ SLICE_HIGH_0[b0];
-                        } else if (rem === 2) {
-                          const b0 = dl & 0xff;
-                          const b1 = (dl >>> 8) & 0xff;
-                          dl = ((dl >>> 16) | (dh << 16)) ^ SLICE_LOW_1[b0] ^ SLICE_LOW_0[b1];
-                          dh = (dh >>> 16) ^ SLICE_HIGH_1[b0] ^ SLICE_HIGH_0[b1];
-                        } else if (rem === 3) {
-                          const b0 = dl & 0xff;
-                          const b1 = (dl >>> 8) & 0xff;
-                          const b2 = (dl >>> 16) & 0xff;
-                          dl =
-                            ((dl >>> 24) | (dh << 8)) ^
-                            SLICE_LOW_2[b0] ^
-                            SLICE_LOW_1[b1] ^
-                            SLICE_LOW_0[b2];
-                          dh = (dh >>> 24) ^ SLICE_HIGH_2[b0] ^ SLICE_HIGH_1[b1] ^ SLICE_HIGH_0[b2];
-                        }
-                        let blocks = dist >>> 4;
-                        for (let power = 4; blocks !== 0; blocks >>>= 1, power++) {
-                          if ((blocks & 1) !== 0) {
-                            let table = zeroPowerTables[power];
-                            if (table === undefined) table = getZeroPowerTable(power);
-                            const m = dl;
-                            const g = dh;
-                            const i0 = (m & 255) << 1;
-                            const i1 = 512 | (((m >>> 8) & 255) << 1);
-                            const i2 = 1024 | (((m >>> 16) & 255) << 1);
-                            const i3 = 1536 | ((m >>> 24) << 1);
-                            const i4 = 2048 | ((g & 255) << 1);
-                            const i5 = 2560 | (((g >>> 8) & 255) << 1);
-                            const i6 = 3072 | (((g >>> 16) & 255) << 1);
-                            const i7 = 3584 | ((g >>> 24) << 1);
-                            dl =
-                              table[i0] ^
-                              table[i1] ^
-                              table[i2] ^
-                              table[i3] ^
-                              table[i4] ^
-                              table[i5] ^
-                              table[i6] ^
-                              table[i7];
-                            dh =
-                              table[i0 | 1] ^
-                              table[i1 | 1] ^
-                              table[i2 | 1] ^
-                              table[i3 | 1] ^
-                              table[i4 | 1] ^
-                              table[i5 | 1] ^
-                              table[i6 | 1] ^
-                              table[i7 | 1];
-                          }
-                        }
-                      }
-                      sHigh ^= dh;
-                      sLow ^= dl;
-                      data[base + 4] = target;
-                      mutated = true;
-                    }
-                    if (planValid) {
-                      if (mutated) {
-                        plan.lastHigh = sHigh;
-                        plan.lastLow = sLow;
-                      }
-                      const slotModelDep = srcEp > 0;
-                      if (slotModelDep) hasModelValue = true;
-                      if (
-                        existingRec !== undefined &&
-                        typeof existingRec === "object" &&
-                        existingRec.kind === "Function" &&
-                        (existingRec.flags & VALUE_UNSORTED) === 0
-                      ) {
-                        storeCachedExtension(existingRec, sLen, sHigh, sLow, slotModelDep);
-                      }
-                      shiftHighLowByBytes(sLen);
-                      high ^= sHigh;
-                      low ^= sLow;
-                      byteLen += sLen;
-                      continue;
-                    }
-                    if (mutated) plan.lastEpoch = 0;
-                  }
-                }
-              }
-            }
-          }
-          const record = getPageRecord(functionValue, slot);
-          if (
-            typeof record === "object" &&
-            record.kind === "Function" &&
-            (record.flags & VALUE_UNSORTED) === 0
-          ) {
-            if (record.writtenKeys !== undefined) record.writtenKeys = undefined;
-            const cachedSlot = record.fpCache;
-            if (cachedSlot > 0) {
-              const ep = cacheSlab[cachedSlot];
-              if (ep === -polyEpoch || ep === modelEpoch) {
-                if (ep > 0) hasModelValue = true;
-                const sLen = cacheSlab[cachedSlot + 1];
-                shiftHighLowByBytes(sLen);
-                high ^= cacheSlab[cachedSlot + 2];
-                low ^= cacheSlab[cachedSlot + 3];
-                byteLen += sLen;
-                continue;
-              }
-            }
-            const slotHash = written ? record.hash : hashes[slot];
-            if (slotHash !== 0 && slotHash !== -1) {
-              const sIdx = slotHash & SLOT_HASH_MASK;
-              if (slotHashKeys[sIdx] === slotHash) {
-                const prevSlot = slotHashVals[sIdx];
-                if (prevSlot !== undefined) {
-                  const prevOff = prevSlot.fpCache;
-                  if (prevOff > 0) {
-                    const ep = cacheSlab[prevOff];
-                    if ((ep === -polyEpoch || ep === modelEpoch) && valuesEqual(record, prevSlot)) {
-                      if (ep > 0) hasModelValue = true;
-                      record.fpCache = prevOff;
-                      const sLen = cacheSlab[prevOff + 1];
-                      shiftHighLowByBytes(sLen);
-                      high ^= cacheSlab[prevOff + 2];
-                      low ^= cacheSlab[prevOff + 3];
-                      byteLen += sLen;
-                      continue;
-                    }
-                  }
-                }
-              }
-            }
-            const sLen = extendFunctionAlwaysCached(record);
-            byteLen += sLen;
-            if (slotHash !== 0 && slotHash !== -1 && record.fpCache > 0) {
-              const sIdx = slotHash & SLOT_HASH_MASK;
-              slotHashKeys[sIdx] = slotHash;
-              slotHashVals[sIdx] = record;
-            }
-            continue;
-          }
-          byteLen += extendValue(record);
-        }
-        const subHigh = high;
-        const subLow = low;
-        const subHasModel = hasModelValue;
-        hasModelValue = outerHasModel || subHasModel;
-        storeCachedExtension(functionValue, byteLen, subHigh, subLow, subHasModel);
-        if (pageHash !== 0 && pageHash !== -1) {
-          const pIdx = pageHash & PAGE_HASH_MASK;
-          pageHashKeys[pIdx] = pageHash;
-          pageHashVals[pIdx] = functionValue;
-        }
-        high = outerHigh;
-        low = outerLow;
-        shiftHighLowByBytes(byteLen);
-        high ^= subHigh;
-        low ^= subLow;
-        return byteLen;
+        return extendCanonicalPage(functionValue);
       }
       const domain = functionValue.domain;
       const count = domain.length;
@@ -1792,20 +2002,427 @@ const extendValue = (value: Value): number => {
         }
       }
       const range = functionValue.range;
-      if (count <= 3) {
-        let hasObject = false;
-        for (let i = 0; i < count; i++) {
-          if (typeof range[i] === "object" || typeof domain[i] === "object") {
-            hasObject = true;
-            break;
+      const shape = functionValue.shape;
+      const isRecordShape = shape > 0;
+      if (isRecordShape) {
+        if (shape === cachedTypedFpShape) {
+          const kind = range[0];
+          const rv = range[1];
+          if (kind === "string") {
+            if (rv instanceof TextUnits) {
+              shiftHighLowByBytes(35);
+              high ^= typeStringPrefixHi;
+              low ^= typeStringPrefixLo;
+              return 35 + extendTextUnits(rv);
+            }
+            if (typeof rv === "object" && rv.kind === "Function" && rv.domain.length === 0) {
+              if (rv.writtenKeys !== undefined) rv.writtenKeys = undefined;
+              shiftHighLowByBytes(40);
+              high ^= typeEmptyStringHi;
+              low ^= typeEmptyStringLo;
+              return 40;
+            }
+          } else if (kind === "number") {
+            if (
+              typeof rv === "object" &&
+              rv.kind === "Function" &&
+              (rv.flags & VALUE_UNSORTED) === 0
+            ) {
+              const rShape = rv.shape;
+              if (
+                rShape === cachedIntNumFpShape ||
+                (cachedIntNumFpShape === 0 &&
+                  rShape > 0 &&
+                  rv.domain.length === 5 &&
+                  rv.domain[0] === "i" &&
+                  rv.domain[1] === "e" &&
+                  rv.domain[2] === "m" &&
+                  rv.domain[3] === "k" &&
+                  rv.domain[4] === "neg" &&
+                  ((cachedIntNumFpShape = rShape), true))
+              ) {
+                const nr = rv.range;
+                const iv = nr[0];
+                const mv = nr[2];
+                const neg = nr[4];
+                if (
+                  nr[3] === "int" &&
+                  nr[1] === 0 &&
+                  typeof mv === "object" &&
+                  mv.kind === "Function" &&
+                  mv.domain.length === 0 &&
+                  typeof neg === "boolean" &&
+                  typeof iv === "number" &&
+                  (iv | 0) === iv
+                ) {
+                  if (rv.writtenKeys !== undefined) rv.writtenKeys = undefined;
+                  if (mv.writtenKeys !== undefined) mv.writtenKeys = undefined;
+                  shiftHighLowByBytes(97);
+                  if (!neg && (iv & 0xffff) === iv) {
+                    high ^= typedIntNumZeroHi ^ INT_NUM_B0_HI[iv & 255] ^ INT_NUM_B1_HI[iv >>> 8];
+                    low ^= typedIntNumZeroLo ^ INT_NUM_B0_LO[iv & 255] ^ INT_NUM_B1_LO[iv >>> 8];
+                  } else {
+                    const b0 = iv & 255;
+                    const b1 = (iv >>> 8) & 255;
+                    const b2 = (iv >>> 16) & 255;
+                    const b3 = iv >>> 24;
+                    high ^=
+                      (neg ? typedIntNumNegZeroHi : typedIntNumZeroHi) ^
+                      INT_NUM_B0_HI[b0] ^
+                      INT_NUM_B1_HI[b1] ^
+                      INT_NUM_B2_HI[b2] ^
+                      INT_NUM_B3_HI[b3];
+                    low ^=
+                      (neg ? typedIntNumNegZeroLo : typedIntNumZeroLo) ^
+                      INT_NUM_B0_LO[b0] ^
+                      INT_NUM_B1_LO[b1] ^
+                      INT_NUM_B2_LO[b2] ^
+                      INT_NUM_B3_LO[b3];
+                  }
+                  return 97;
+                }
+              }
+            }
+          } else if (kind === "boolean") {
+            if (typeof rv === "boolean") {
+              shiftHighLowByBytes(38);
+              if (rv) {
+                high ^= boolTrueHi;
+                low ^= boolTrueLo;
+              } else {
+                high ^= boolFalseHi;
+                low ^= boolFalseLo;
+              }
+              return 38;
+            }
+          } else if (kind === "symbol") {
+            if (typeof rv === "number" && (rv & 0xffff) === rv) {
+              shiftHighLowByBytes(40);
+              high ^= typeSymbolZeroHi ^ SLICE_HIGH_3[rv & 255] ^ SLICE_HIGH_2[rv >>> 8];
+              low ^= typeSymbolZeroLo ^ SLICE_LOW_3[rv & 255] ^ SLICE_LOW_2[rv >>> 8];
+              return 40;
+            }
+          }
+        } else if (shape === cachedObjRefTypeFirstFpShape) {
+          const id = range[1];
+          if (range[0] === "object" && typeof id === "number" && (id & 0xffff) === id) {
+            shiftHighLowByBytes(37);
+            high ^= objRefTypeFirstZeroHi ^ SLICE_HIGH_3[id & 255] ^ SLICE_HIGH_2[id >>> 8];
+            low ^= objRefTypeFirstZeroLo ^ SLICE_LOW_3[id & 255] ^ SLICE_LOW_2[id >>> 8];
+            return 37;
+          }
+        } else if (shape === cachedDataDescFpShape) {
+          const w = range[1];
+          const g = range[2];
+          const s = range[3];
+          const e = range[4];
+          const c = range[5];
+          if (
+            g === s &&
+            typeof g === "object" &&
+            g.kind === "ModelValue" &&
+            g.name === "Absent" &&
+            typeof w === "object" &&
+            w.kind === "Function" &&
+            typeof e === "object" &&
+            e.kind === "Function" &&
+            typeof c === "object" &&
+            c.kind === "Function"
+          ) {
+            if (
+              cachedTypedFpShape === 0 &&
+              w.shape > 0 &&
+              (w.flags & VALUE_UNSORTED) === 0 &&
+              w.domain.length === 2 &&
+              w.domain[0] === "type" &&
+              w.domain[1] === "value"
+            ) {
+              cachedTypedFpShape = w.shape;
+            }
+            if (
+              cachedTypedFpShape !== 0 &&
+              w.shape === cachedTypedFpShape &&
+              e.shape === cachedTypedFpShape &&
+              c.shape === cachedTypedFpShape &&
+              (w.flags & VALUE_UNSORTED) === 0 &&
+              (e.flags & VALUE_UNSORTED) === 0 &&
+              (c.flags & VALUE_UNSORTED) === 0 &&
+              w.range[0] === "boolean" &&
+              e.range[0] === "boolean" &&
+              c.range[0] === "boolean" &&
+              typeof w.range[1] === "boolean" &&
+              typeof e.range[1] === "boolean" &&
+              typeof c.range[1] === "boolean"
+            ) {
+              if (w.writtenKeys !== undefined) w.writtenKeys = undefined;
+              if (e.writtenKeys !== undefined) e.writtenKeys = undefined;
+              if (c.writtenKeys !== undefined) c.writtenKeys = undefined;
+              if (descTailModelEpoch !== modelEpoch || descTailPoly !== activePolynomialIndex) {
+                ensureDescTails(g);
+              }
+              const flags = (w.range[1] ? 4 : 0) | (e.range[1] ? 2 : 0) | (c.range[1] ? 1 : 0);
+              const outerHigh = high;
+              const outerLow = low;
+              high = descPrefixHi;
+              low = descPrefixLo;
+              hasModelValue = true;
+              const rv = range[0];
+              const valLen =
+                typeof rv !== "object" || rv.kind === "ModelValue"
+                  ? extendScalar(rv)
+                  : extendValue(rv);
+              shiftHighLowByBytes(descTailLen);
+              const subHigh = high ^ DESC_TAIL_HI[flags];
+              const subLow = low ^ DESC_TAIL_LO[flags];
+              const byteLen = 15 + valLen + descTailLen;
+              storeCachedExtension(functionValue, byteLen, subHigh, subLow, true);
+              high = outerHigh;
+              low = outerLow;
+              shiftHighLowByBytes(byteLen);
+              high ^= subHigh;
+              low ^= subLow;
+              return byteLen;
+            }
+          }
+        } else if (shape === cachedBindingFpShape) {
+          const m = range[1];
+          const ini = range[2];
+          const st = range[3];
+          const del = range[4];
+          if (
+            typeof m === "boolean" &&
+            typeof ini === "boolean" &&
+            typeof st === "boolean" &&
+            typeof del === "boolean"
+          ) {
+            const flags = (m ? 8 : 0) | (ini ? 4 : 0) | (st ? 2 : 0) | (del ? 1 : 0);
+            const outerHigh = high;
+            const outerLow = low;
+            const outerHasModel = hasModelValue;
+            high = bindingPrefixHi;
+            low = bindingPrefixLo;
+            hasModelValue = false;
+            const rv = range[0];
+            const valLen =
+              typeof rv !== "object" || rv.kind === "ModelValue"
+                ? extendScalar(rv)
+                : extendValue(rv);
+            shiftHighLowByBytes(bindingTailLen);
+            const subHigh = high ^ BINDING_TAIL_HI[flags];
+            const subLow = low ^ BINDING_TAIL_LO[flags];
+            const subHasModel = hasModelValue;
+            hasModelValue = outerHasModel || subHasModel;
+            const byteLen = 15 + valLen + bindingTailLen;
+            storeCachedExtension(functionValue, byteLen, subHigh, subLow, subHasModel);
+            high = outerHigh;
+            low = outerLow;
+            shiftHighLowByBytes(byteLen);
+            high ^= subHigh;
+            low ^= subLow;
+            return byteLen;
+          }
+        } else if (shape === cachedNoneFpShape) {
+          if (range[0] === true) {
+            shiftHighLowByBytes(16);
+            high ^= noneTrueHi;
+            low ^= noneTrueLo;
+            return 16;
+          }
+        } else if (shape === cachedObjRefFpShape) {
+          const id = range[0];
+          if (range[1] === "object" && typeof id === "number" && (id & 0xffff) === id) {
+            shiftHighLowByBytes(37);
+            high ^= objRefZeroHi ^ OBJ_REF_B0_HI[id & 255] ^ OBJ_REF_B1_HI[id >>> 8];
+            low ^= objRefZeroLo ^ OBJ_REF_B0_LO[id & 255] ^ OBJ_REF_B1_LO[id >>> 8];
+            return 37;
+          }
+        } else if (shape === cachedTypeOnlyFpShape) {
+          const t = range[0];
+          if (t === "undefined") {
+            shiftHighLowByBytes(28);
+            high ^= typeUndefinedHi;
+            low ^= typeUndefinedLo;
+            return 28;
+          }
+          if (t === "null") {
+            shiftHighLowByBytes(23);
+            high ^= typeNullHi;
+            low ^= typeNullLo;
+            return 23;
+          }
+        } else if (shape === cachedIntNumFpShape) {
+          const iv = range[0];
+          const mv = range[2];
+          const neg = range[4];
+          if (
+            range[3] === "int" &&
+            range[1] === 0 &&
+            typeof mv === "object" &&
+            mv.kind === "Function" &&
+            mv.domain.length === 0 &&
+            typeof neg === "boolean" &&
+            typeof iv === "number" &&
+            (iv | 0) === iv
+          ) {
+            if (mv.writtenKeys !== undefined) mv.writtenKeys = undefined;
+            shiftHighLowByBytes(62);
+            if (!neg && (iv & 0xffff) === iv) {
+              high ^= intNumZeroHi ^ INT_NUM_B0_HI[iv & 255] ^ INT_NUM_B1_HI[iv >>> 8];
+              low ^= intNumZeroLo ^ INT_NUM_B0_LO[iv & 255] ^ INT_NUM_B1_LO[iv >>> 8];
+            } else {
+              const b0 = iv & 255;
+              const b1 = (iv >>> 8) & 255;
+              const b2 = (iv >>> 16) & 255;
+              const b3 = iv >>> 24;
+              high ^=
+                (neg ? intNumNegZeroHi : intNumZeroHi) ^
+                INT_NUM_B0_HI[b0] ^
+                INT_NUM_B1_HI[b1] ^
+                INT_NUM_B2_HI[b2] ^
+                INT_NUM_B3_HI[b3];
+              low ^=
+                (neg ? intNumNegZeroLo : intNumZeroLo) ^
+                INT_NUM_B0_LO[b0] ^
+                INT_NUM_B1_LO[b1] ^
+                INT_NUM_B2_LO[b2] ^
+                INT_NUM_B3_LO[b3];
+            }
+            return 62;
+          }
+        } else if (count === 2 && domain[0] === "type" && domain[1] === "value") {
+          cachedTypedFpShape = shape;
+          const kind = range[0];
+          const rv = range[1];
+          if (kind === "boolean" && typeof rv === "boolean") {
+            shiftHighLowByBytes(38);
+            if (rv) {
+              high ^= boolTrueHi;
+              low ^= boolTrueLo;
+            } else {
+              high ^= boolFalseHi;
+              low ^= boolFalseLo;
+            }
+            return 38;
+          }
+          if (kind === "string" && rv instanceof TextUnits) {
+            shiftHighLowByBytes(35);
+            high ^= typeStringPrefixHi;
+            low ^= typeStringPrefixLo;
+            return 35 + extendTextUnits(rv);
+          }
+        } else if (count === 2 && domain[0] === "type" && domain[1] === "id") {
+          cachedObjRefTypeFirstFpShape = shape;
+          const id = range[1];
+          if (range[0] === "object" && typeof id === "number" && (id & 0xffff) === id) {
+            shiftHighLowByBytes(37);
+            high ^= objRefTypeFirstZeroHi ^ SLICE_HIGH_3[id & 255] ^ SLICE_HIGH_2[id >>> 8];
+            low ^= objRefTypeFirstZeroLo ^ SLICE_LOW_3[id & 255] ^ SLICE_LOW_2[id >>> 8];
+            return 37;
+          }
+        } else if (
+          count === 6 &&
+          domain[0] === "value" &&
+          domain[1] === "writable" &&
+          domain[2] === "get" &&
+          domain[3] === "set" &&
+          domain[4] === "enumerable" &&
+          domain[5] === "configurable"
+        ) {
+          cachedDataDescFpShape = shape;
+        } else if (
+          count === 5 &&
+          domain[0] === "value" &&
+          domain[1] === "mutable" &&
+          domain[2] === "init" &&
+          domain[3] === "strict" &&
+          domain[4] === "deletable"
+        ) {
+          cachedBindingFpShape = shape;
+        } else if (count === 1 && domain[0] === "none") {
+          cachedNoneFpShape = shape;
+          if (range[0] === true) {
+            shiftHighLowByBytes(16);
+            high ^= noneTrueHi;
+            low ^= noneTrueLo;
+            return 16;
+          }
+        } else if (count === 2 && domain[0] === "id" && domain[1] === "type") {
+          cachedObjRefFpShape = shape;
+          const id = range[0];
+          if (range[1] === "object" && typeof id === "number" && (id & 0xffff) === id) {
+            shiftHighLowByBytes(37);
+            high ^= objRefZeroHi ^ OBJ_REF_B0_HI[id & 255] ^ OBJ_REF_B1_HI[id >>> 8];
+            low ^= objRefZeroLo ^ OBJ_REF_B0_LO[id & 255] ^ OBJ_REF_B1_LO[id >>> 8];
+            return 37;
+          }
+        } else if (count === 1 && domain[0] === "type") {
+          cachedTypeOnlyFpShape = shape;
+          const t = range[0];
+          if (t === "undefined") {
+            shiftHighLowByBytes(28);
+            high ^= typeUndefinedHi;
+            low ^= typeUndefinedLo;
+            return 28;
+          }
+          if (t === "null") {
+            shiftHighLowByBytes(23);
+            high ^= typeNullHi;
+            low ^= typeNullLo;
+            return 23;
+          }
+        } else if (
+          count === 5 &&
+          domain[0] === "i" &&
+          domain[1] === "e" &&
+          domain[2] === "m" &&
+          domain[3] === "k" &&
+          domain[4] === "neg"
+        ) {
+          cachedIntNumFpShape = shape;
+        }
+      }
+      const isTupleClass = !isRecordShape && functionValue.functionClass === "tuple";
+      if (count <= 6) {
+        let hasComplex = false;
+        if (isRecordShape || isTupleClass) {
+          for (let i = 0; i < count; i++) {
+            const r = range[i];
+            if (typeof r === "object" && r.kind !== "ModelValue") {
+              hasComplex = true;
+              break;
+            }
+          }
+        } else {
+          for (let i = 0; i < count; i++) {
+            const r = range[i];
+            const d = domain[i];
+            if (
+              (typeof r === "object" && r.kind !== "ModelValue") ||
+              (typeof d === "object" && d.kind !== "ModelValue")
+            ) {
+              hasComplex = true;
+              break;
+            }
           }
         }
-        if (!hasObject) {
+        if (!hasComplex) {
           extendFunction(count);
           let byteLen = 5;
-          for (let index = 0; index < count; index++) {
-            byteLen += extendScalar(domain[index] as boolean | number | string);
-            byteLen += extendScalar(range[index] as boolean | number | string);
+          if (isRecordShape) {
+            for (let index = 0; index < count; index++) {
+              byteLen += extendStringScalar(domain[index] as string);
+              byteLen += extendScalar(range[index] as boolean | number | string | ModelValue);
+            }
+          } else if (isTupleClass) {
+            for (let index = 0; index < count; index++) {
+              byteLen += extendIntScalar(index + 1);
+              byteLen += extendScalar(range[index] as boolean | number | string | ModelValue);
+            }
+          } else {
+            for (let index = 0; index < count; index++) {
+              byteLen += extendScalar(domain[index] as boolean | number | string | ModelValue);
+              byteLen += extendScalar(range[index] as boolean | number | string | ModelValue);
+            }
           }
           return byteLen;
         }
@@ -1818,9 +2435,29 @@ const extendValue = (value: Value): number => {
       hasModelValue = false;
       extendFunction(count);
       let byteLen = 5;
-      for (let index = 0; index < count; index++) {
-        byteLen += extendValue(domain[index]);
-        byteLen += extendValue(range[index]);
+      if (isRecordShape) {
+        for (let index = 0; index < count; index++) {
+          byteLen += extendStringScalar(domain[index] as string);
+          const rv = range[index];
+          byteLen +=
+            typeof rv !== "object" || rv.kind === "ModelValue" ? extendScalar(rv) : extendValue(rv);
+        }
+      } else if (isTupleClass) {
+        for (let index = 0; index < count; index++) {
+          byteLen += extendIntScalar(index + 1);
+          const rv = range[index];
+          byteLen +=
+            typeof rv !== "object" || rv.kind === "ModelValue" ? extendScalar(rv) : extendValue(rv);
+        }
+      } else {
+        for (let index = 0; index < count; index++) {
+          const dk = domain[index];
+          byteLen +=
+            typeof dk !== "object" || dk.kind === "ModelValue" ? extendScalar(dk) : extendValue(dk);
+          const rv = range[index];
+          byteLen +=
+            typeof rv !== "object" || rv.kind === "ModelValue" ? extendScalar(rv) : extendValue(rv);
+        }
       }
       const subHigh = high;
       const subLow = low;
@@ -1916,8 +2553,240 @@ const extendValue = (value: Value): number => {
   return byteLen;
 };
 
+const ensureDescTails = (absentVal: ModelValue) => {
+  descTailModelEpoch = modelEpoch;
+  descTailPoly = activePolynomialIndex;
+  const savedH = high;
+  const savedL = low;
+  const savedHasModel = hasModelValue;
+  for (let flags = 0; flags < 8; flags++) {
+    const w = (flags & 4) !== 0;
+    const e = (flags & 2) !== 0;
+    const c = (flags & 1) !== 0;
+    high = 0;
+    low = 0;
+    let len = extendStringScalar("writable");
+    shiftHighLowByBytes(38);
+    high ^= w ? boolTrueHi : boolFalseHi;
+    low ^= w ? boolTrueLo : boolFalseLo;
+    len += 38;
+    len +=
+      extendStringScalar("get") +
+      extendScalar(absentVal) +
+      extendStringScalar("set") +
+      extendScalar(absentVal) +
+      extendStringScalar("enumerable");
+    shiftHighLowByBytes(38);
+    high ^= e ? boolTrueHi : boolFalseHi;
+    low ^= e ? boolTrueLo : boolFalseLo;
+    len += 38;
+    len += extendStringScalar("configurable");
+    shiftHighLowByBytes(38);
+    high ^= c ? boolTrueHi : boolFalseHi;
+    low ^= c ? boolTrueLo : boolFalseLo;
+    len += 38;
+    DESC_TAIL_HI[flags] = high;
+    DESC_TAIL_LO[flags] = low;
+    if (flags === 0) descTailLen = len;
+  }
+  high = savedH;
+  low = savedL;
+  hasModelValue = savedHasModel;
+};
+
+const ensurePrecomputedRecordFps = () => {
+  if (precomputedRecordFpPoly === activePolynomialIndex) return;
+  precomputedRecordFpPoly = activePolynomialIndex;
+  const savedH = high;
+  const savedL = low;
+  high = 0;
+  low = 0;
+  extendFunction(2);
+  extendStringScalar("id");
+  extendIntScalar(0);
+  extendStringScalar("type");
+  extendStringScalar("object");
+  objRefZeroHi = high;
+  objRefZeroLo = low;
+  for (let b = 0; b < 256; b++) {
+    high = SLICE_HIGH_3[b];
+    low = SLICE_LOW_3[b];
+    shiftHighLowByBytes(20);
+    OBJ_REF_B0_HI[b] = high;
+    OBJ_REF_B0_LO[b] = low;
+    high = SLICE_HIGH_2[b];
+    low = SLICE_LOW_2[b];
+    shiftHighLowByBytes(20);
+    OBJ_REF_B1_HI[b] = high;
+    OBJ_REF_B1_LO[b] = low;
+  }
+  high = 0;
+  low = 0;
+  extendFunction(2);
+  extendStringScalar("type");
+  extendStringScalar("object");
+  extendStringScalar("id");
+  extendIntScalar(0);
+  objRefTypeFirstZeroHi = high;
+  objRefTypeFirstZeroLo = low;
+  high = 0;
+  low = 0;
+  extendFunction(1);
+  extendStringScalar("type");
+  extendStringScalar("undefined");
+  typeUndefinedHi = high;
+  typeUndefinedLo = low;
+  high = 0;
+  low = 0;
+  extendFunction(1);
+  extendStringScalar("type");
+  extendStringScalar("null");
+  typeNullHi = high;
+  typeNullLo = low;
+  high = 0;
+  low = 0;
+  extendFunction(2);
+  extendStringScalar("type");
+  extendStringScalar("boolean");
+  extendStringScalar("value");
+  extendScalar(true);
+  boolTrueHi = high;
+  boolTrueLo = low;
+  high = 0;
+  low = 0;
+  extendFunction(2);
+  extendStringScalar("type");
+  extendStringScalar("boolean");
+  extendStringScalar("value");
+  extendScalar(false);
+  boolFalseHi = high;
+  boolFalseLo = low;
+  high = 0;
+  low = 0;
+  extendFunction(2);
+  extendStringScalar("type");
+  extendStringScalar("string");
+  extendStringScalar("value");
+  typeStringPrefixHi = high;
+  typeStringPrefixLo = low;
+  extendFunction(0);
+  typeEmptyStringHi = high;
+  typeEmptyStringLo = low;
+  high = 0;
+  low = 0;
+  extendFunction(2);
+  extendStringScalar("type");
+  extendStringScalar("symbol");
+  extendStringScalar("value");
+  extendIntScalar(0);
+  typeSymbolZeroHi = high;
+  typeSymbolZeroLo = low;
+  high = 0;
+  low = 0;
+  extendFunction(5);
+  extendStringScalar("i");
+  extendIntScalar(0);
+  const intNumTailLen =
+    extendStringScalar("e") +
+    extendIntScalar(0) +
+    extendStringScalar("m") +
+    (extendFunction(0), 5) +
+    extendStringScalar("k") +
+    extendStringScalar("int") +
+    extendStringScalar("neg") +
+    extendScalar(false);
+  intNumZeroHi = high;
+  intNumZeroLo = low;
+  high = 0;
+  low = 0;
+  extendFunction(5);
+  extendStringScalar("i");
+  extendIntScalar(0);
+  extendStringScalar("e");
+  extendIntScalar(0);
+  extendStringScalar("m");
+  extendFunction(0);
+  extendStringScalar("k");
+  extendStringScalar("int");
+  extendStringScalar("neg");
+  extendScalar(true);
+  intNumNegZeroHi = high;
+  intNumNegZeroLo = low;
+  for (let b = 0; b < 256; b++) {
+    high = SLICE_HIGH_3[b];
+    low = SLICE_LOW_3[b];
+    shiftHighLowByBytes(intNumTailLen);
+    INT_NUM_B0_HI[b] = high;
+    INT_NUM_B0_LO[b] = low;
+    high = SLICE_HIGH_2[b];
+    low = SLICE_LOW_2[b];
+    shiftHighLowByBytes(intNumTailLen);
+    INT_NUM_B1_HI[b] = high;
+    INT_NUM_B1_LO[b] = low;
+    high = SLICE_HIGH_1[b];
+    low = SLICE_LOW_1[b];
+    shiftHighLowByBytes(intNumTailLen);
+    INT_NUM_B2_HI[b] = high;
+    INT_NUM_B2_LO[b] = low;
+    high = SLICE_HIGH_0[b];
+    low = SLICE_LOW_0[b];
+    shiftHighLowByBytes(intNumTailLen);
+    INT_NUM_B3_HI[b] = high;
+    INT_NUM_B3_LO[b] = low;
+  }
+  high = 0;
+  low = 0;
+  extendFunction(2);
+  extendStringScalar("type");
+  extendStringScalar("number");
+  extendStringScalar("value");
+  shiftHighLowByBytes(62);
+  typedIntNumZeroHi = high ^ intNumZeroHi;
+  typedIntNumZeroLo = low ^ intNumZeroLo;
+  typedIntNumNegZeroHi = high ^ intNumNegZeroHi;
+  typedIntNumNegZeroLo = low ^ intNumNegZeroLo;
+  high = 0;
+  low = 0;
+  extendFunction(6);
+  extendStringScalar("value");
+  descPrefixHi = high;
+  descPrefixLo = low;
+  high = 0;
+  low = 0;
+  extendFunction(5);
+  extendStringScalar("value");
+  bindingPrefixHi = high;
+  bindingPrefixLo = low;
+  for (let flags = 0; flags < 16; flags++) {
+    high = 0;
+    low = 0;
+    const len =
+      extendStringScalar("mutable") +
+      extendScalar((flags & 8) !== 0) +
+      extendStringScalar("init") +
+      extendScalar((flags & 4) !== 0) +
+      extendStringScalar("strict") +
+      extendScalar((flags & 2) !== 0) +
+      extendStringScalar("deletable") +
+      extendScalar((flags & 1) !== 0);
+    BINDING_TAIL_HI[flags] = high;
+    BINDING_TAIL_LO[flags] = low;
+    if (flags === 0) bindingTailLen = len;
+  }
+  high = 0;
+  low = 0;
+  extendFunction(1);
+  extendStringScalar("none");
+  extendScalar(true);
+  noneTrueHi = high;
+  noneTrueLo = low;
+  high = savedH;
+  low = savedL;
+};
+
 export const getTlcFingerprint = (state: Value[]) => {
   syncFingerprintCache();
+  ensurePrecomputedRecordFps();
   const outerHigh = high;
   const outerLow = low;
   high = SLICE_HIGH_0[POLYNOMIAL_BYTE];
@@ -1931,6 +2800,7 @@ export const getTlcFingerprint = (state: Value[]) => {
 
 const getExtendedFingerprints = (count: number, extend: (position: number) => void) => {
   syncFingerprintCache();
+  ensurePrecomputedRecordFps();
   const fingerprints = new BigInt64Array(count);
   const words = new Int32Array(fingerprints.buffer);
   const outerHigh = high;

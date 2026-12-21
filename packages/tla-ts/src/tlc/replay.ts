@@ -48,6 +48,7 @@ import {
   getBoundScopes,
   getChargedBounds,
   getLazyFunction,
+  getEnteredFunctionBody,
   hasLookupValue,
   getMissingArgumentDescriber,
   getElementAt,
@@ -825,6 +826,8 @@ const visitDefined = (
     ) {
       return visit(replay, operator.body, items, operator.scope, partial, node);
     }
+    const functionBody = getEnteredFunctionBody(definition, replay.environment);
+    if (functionBody) return visit(replay, functionBody, items, undefined, partial, node);
     const variableIndex = binding
       ? undefined
       : replay.environment.variableIndex.get(expression.name);

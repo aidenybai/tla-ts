@@ -6,7 +6,7 @@ export const Footer = () => (
     <p className="text-sm text-muted-foreground">
       Made by <Link href="https://aidenybai.com">Aiden Bai</Link>
     </p>
-    <div className="flex items-center gap-3">
+    <div className="flex flex-wrap items-center gap-3 [&_button]:min-w-0 [&_button]:size-[28px] pointer-coarse:[&_button]:size-[44px] [&_svg]:size-[16px]">
       <span className="text-sm">
         <Link href="/docs">Docs</Link>
       </span>
