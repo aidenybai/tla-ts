@@ -2393,11 +2393,18 @@ const toOperatorValue = (
   if (operator.kind === "Operator") return operator;
   const coverage = context.environment.coverage;
   const arity = getArity(operator);
+  // TLC's OpLambdaValue#eval evaluates its body with the Tool that built it, so a value the search built records no frames while a trace is rebuilt.
+  const environment = context.environment;
+  const getCallContext = (caller: Context) =>
+    caller.environment === environment ? caller : { ...caller, environment };
   // TLC's OpLambdaValue#eval, which a Java override or a split action calls, evaluates the operator's body without a cost model.
   const callIn = coverage
     ? (args: Value[], caller: Context) =>
-        runAtCoverageNode(coverage, -1, () => callOperatorWithValues(operator, args, caller))
-    : (args: Value[], caller: Context) => callOperatorWithValues(operator, args, caller);
+        runAtCoverageNode(coverage, -1, () =>
+          callOperatorWithValues(operator, args, getCallContext(caller)),
+        )
+    : (args: Value[], caller: Context) =>
+        callOperatorWithValues(operator, args, getCallContext(caller));
   const call = (args: Value[]) => callIn(args, context);
   return operator.kind === "Builtin" && operator.signature !== undefined
     ? {
