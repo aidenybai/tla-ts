@@ -1651,6 +1651,14 @@ export const hasLookupValue = (definition: Definition, environment: Environment)
   hasStartupValue(definition, environment) ||
   (definition.kind === "Operator" && getBodyLiteral(definition.body, environment) !== undefined);
 
+export const getEnteredFunctionBody = (
+  definition: Definition | undefined,
+  environment: Environment,
+) =>
+  definition?.kind === "Function" && !hasLookupValue(definition, environment)
+    ? getFunctionConstruction(definition)
+    : undefined;
+
 export interface StartupSubstitute {
   key: string;
   target: string;
