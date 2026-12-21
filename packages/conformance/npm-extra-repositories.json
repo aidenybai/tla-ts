@@ -4218,5 +4218,55 @@
     "name": "vxe-pc-ui",
     "repository": "https://github.com/x-extends/vxe-pc-ui.git",
     "commit": "1a4dfeffad113830463ac68270caa2f484d4648d"
+  },
+  {
+    "name": "maplibre-gl",
+    "repository": "https://github.com/maplibre/maplibre-gl-js.git",
+    "commit": "09dcd1c147916f91a2c83849f4e41623a99df579"
+  },
+  {
+    "name": "@schedule-x/translations",
+    "repository": "https://github.com/schedule-x/schedule-x.git",
+    "commit": "e21b2c2fc0463a565b0a0ac3ff7602cb39b5172b"
+  },
+  {
+    "name": "@sifxt/math-utils",
+    "repository": "https://github.com/sifXt/math-utils.git",
+    "commit": "75e6a25a8861779cb05760985831bae8a16a0884"
+  },
+  {
+    "name": "@stdlib/string-base-last-code-point",
+    "repository": "https://github.com/stdlib-js/string-base-last-code-point.git",
+    "commit": "ccec91b9ca7790e7b914f2ad8e95876dddd08f6a"
+  },
+  {
+    "name": "@stdlib/string-num2words",
+    "repository": "https://github.com/stdlib-js/string-num2words.git",
+    "commit": "c957f120117f7534c6bb87e3f70e5ba7ddad15f6"
+  },
+  {
+    "name": "@thi.ng/adjacency",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@thi.ng/pixel-analysis",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@thi.ng/pixel-dither",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@turf/clusters-kmeans",
+    "repository": "https://github.com/Turfjs/turf.git",
+    "commit": "7ece33fb2e3f124b6572c2bba747e32da3d7be3e"
+  },
+  {
+    "name": "vuetify",
+    "repository": "https://github.com/vuetifyjs/vuetify.git",
+    "commit": "905bc56df2d5a39a4d1604df2a28ac1ab6e1da02"
   }
 ]
