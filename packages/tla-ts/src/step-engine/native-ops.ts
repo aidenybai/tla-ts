@@ -5592,7 +5592,7 @@ export const createNativePorts = (program: Program): NativePorts => {
         first === undefined
           ? 0
           : typeof first === "number" && Number.isInteger(first) && first >= 0 && first <= 65536
-            ? first
+            ? first + 0
             : -1;
       if (byteLen < 0) return NONE;
       const prototype = getConstructedPrototype(newTarget);
@@ -5626,7 +5626,7 @@ export const createNativePorts = (program: Program): NativePorts => {
         second === undefined
           ? 0
           : typeof second === "number" && Number.isInteger(second) && second >= 0
-            ? second
+            ? second + 0
             : -1;
       if (offset < 0) return NONE;
       if (
@@ -5641,7 +5641,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       if (offset > bufLen) return NONE;
       const isFixed = isEmptyModel(getFieldOf(bufSlots, FIELD_MAX));
       const viewLen: Value =
-        third !== undefined ? third : isFixed ? bufLen - offset : registers.constants.empty;
+        third !== undefined ? third + 0 : isFixed ? bufLen - offset : registers.constants.empty;
       if (typeof viewLen === "number" && offset + viewLen > bufLen) return NONE;
       const prototype = getConstructedPrototype(newTarget);
       if (prototype === undefined) return NONE;
@@ -9001,7 +9001,9 @@ export const createNativePorts = (program: Program): NativePorts => {
         return NONE;
       case "Reflect":
         if (method === "apply") {
-          return isCallable(first) ? applyFunction(first, second, args[2]) : NONE;
+          return isCallable(first) && args[2] instanceof NObj
+            ? applyFunction(first, second, args[2])
+            : NONE;
         }
         if (method === "ownKeys") {
           return hasOrdinaryKeys(first) ? createArrayFromList(heap().getOwnKeys(first.id)) : NONE;
