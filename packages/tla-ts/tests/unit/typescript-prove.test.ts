@@ -48,7 +48,7 @@ export const isNonNegative = () => count >= 0;
     expect(unproved[0].text).toContain("isNonNegative'");
   });
 
-  it("reports an action that runs only through JS.tla's interpreter", async () => {
+  it("proves a loop that runs only through JS.tla's interpreter", async () => {
     const source = `let count = 0;
 export const fill = () => {
   while (count < 10) count += 1;
@@ -56,12 +56,22 @@ export const fill = () => {
 export const isBounded = () => count <= 10;
 `;
     const result = await prove(await compile({ source, fileName: "fill.ts" }));
-    expect(getUnproved(result.obligations)).toEqual([
-      expect.objectContaining({
-        status: "unsupported",
-        reason: "fill runs only through JS.tla's interpreter, whose steps tla-ts doesn't prove yet",
-      }),
-    ]);
+    expect(getUnproved(result.obligations)).toEqual([]);
+    expect(result.missingProofCount + result.omittedProofCount).toBe(0);
+  });
+
+  it("fails the invariant of a loop that runs only through JS.tla's interpreter and breaks it", async () => {
+    const source = `let count = 0;
+export const fill = () => {
+  while (count < 11) count += 1;
+};
+export const isBounded = () => count <= 10;
+`;
+    const result = await prove(await compile({ source, fileName: "fill.ts" }));
+    const unproved = getUnproved(result.obligations);
+    expect(unproved.map((obligation) => obligation.status)).toEqual(["failed"]);
+    expect(unproved[0].text).toContain("fill");
+    expect(unproved[0].text).toContain("isBounded'");
   });
 });
 
