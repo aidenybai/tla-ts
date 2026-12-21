@@ -26,7 +26,7 @@ import { isProcessDeclared, isProcessExit } from "../common-js";
 import { createNames, getFreshName } from "../names";
 import { getMayReadArguments } from "./eval-code";
 import { getOuterParts } from "./locals";
-import { getTags, PREDICATE_TAGS, TEMPORAL_TAGS, VALUE_TAGS } from "./tags";
+import { getTags, PREDICATE_TAGS, PREVIOUS_STATE_TAGS, TEMPORAL_TAGS, VALUE_TAGS } from "./tags";
 import { getUnitsOf } from "./units";
 import { type CallSite, createCallSiteFinder } from "./call-sites";
 import { createProgram, getCompiledText, type Library, parseFile } from "../program";
@@ -4000,7 +4000,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   ];
   const notes: string[] = [];
   const getFacts = (definition: Exported, isStep: boolean, mask: number) => {
-    const parameters = getParameters(definition);
+    const parameters = PREVIOUS_STATE_TAGS.has(getTag(definition) ?? "")
+      ? []
+      : getParameters(definition);
     eagerRung = getLowestRung(mask);
     unsureRungs = 0;
     for (let index = 0; index < RUNGS.length; index++) {
@@ -4504,7 +4506,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const refinements: ModelRefinement[] = [];
   const translateProperty = (definition: Exported, tag: string) => {
     const node = definition.node;
-    const hasPreviousState = tag === "always" || tag === "actionConstraint";
+    const hasPreviousState = PREVIOUS_STATE_TAGS.has(tag);
     if (hasPreviousState) collectPrevConstRefs(node);
     const isQuantified = TEMPORAL_TAGS.has(tag) || tag === "leadsTo";
     if (!hasPreviousState && !isQuantified && node.parameters.length > 0) {
