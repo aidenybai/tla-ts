@@ -6271,6 +6271,35 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each([
+    [
+      "x' = {r \\in SUBSET {1, 2} : PrintT(r) /\\ (r # {2} \\/ 1 \\div 0 = 1)} \\X {7}",
+      ["{}", "{}", "{}", "{1}", "{2}"],
+    ],
+    [
+      "x' = {7} \\X {r \\in SUBSET {1, 2} : PrintT(r) /\\ (r # {2} \\/ 1 \\div 0 = 1)}",
+      ["{}", "{}", "{}", "{1}", "{2}"],
+    ],
+    [
+      "x' = [a : {r \\in SUBSET {1, 2} : PrintT(r) /\\ (r # {2} \\/ 1 \\div 0 = 1)}]",
+      ["{}", "{}", "{}", "{1}", "{2}"],
+    ],
+    [
+      "x' = [a : {7}, b : {r \\in SUBSET {1, 2} : PrintT(r) /\\ (r # {2} \\/ 1 \\div 0 = 1)}]",
+      ["{}", "{}", "{}", "{1}", "{2}"],
+    ],
+  ])(
+    "compares a product part by part as the trace looks for the step to a state it can't fingerprint, as TLC does: %s",
+    async (next, printed) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nInit == x = 0\nNext == ${next}\n====`,
+        config: "INIT Init\nNEXT Next",
+        onPrint: () => undefined,
+      });
+      expect(result.failure?.traceFailure?.output).toEqual(printed);
+    },
+  );
+
   it("stops rebuilding the step at the first successor whose comparison passes -maxSetSize, as TLC's Tool#getState lets the WrongInvocationException through", async () => {
     const prints: string[] = [];
     const result = await check({
