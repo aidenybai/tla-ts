@@ -13312,6 +13312,21 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     expect(result.failure?.fingerprint?.sources.map((source) => source.kind)).toEqual(["Apply"]);
   });
 
+  it("lists each set of a union once in the fingerprint trace after charging the union under coverage", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == \\E s \\in UNION {1 \\X n : n \\in {1, 2}} : x' = s\n====",
+      config: "INIT Init\nNEXT Next",
+      coverage: 1,
+    });
+    expect(formatCallStackLines(result)).toEqual([
+      "Line 5, column 9 to line 5, column 55 in M",
+      "Line 5, column 18 to line 5, column 46 in M",
+      "Line 5, column 24 to line 5, column 46 in M",
+      "Line 5, column 25 to line 5, column 30 in M",
+    ]);
+  });
+
   it.each([
     [
       "x' = x /\\ PrintT(ToString(LET S == {g \\in SUBSET {x} : g # {x}} IN [j \\in S \\cap S |-> j]))",
