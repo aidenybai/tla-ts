@@ -23,6 +23,7 @@ jobs:
     outputs:
       test-jobs: ${{ steps.plan.outputs.test-jobs }}
       test-run: ${{ steps.reuse.outputs.run }}
+      conformance-run: ${{ steps.reuse.outputs.reports }}
       conformance-shards: ${{ steps.plan.outputs.conformance-shards }}
       conformance-filters: ${{ steps.plan.outputs.conformance-filters }}
     steps:
@@ -56,6 +57,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BASE: ${{ steps.base.outputs.commit }}
           TEST_JOBS: ${{ steps.plan.outputs.test-jobs }}
+          CONFORMANCE_SHARDS: ${{ steps.plan.outputs.conformance-filters == '' && steps.plan.outputs.conformance-shards || '[]' }}
         run: node scripts/reuse-tests.ts
 
   checks:
@@ -113,6 +115,9 @@ jobs:
     name: conformance ${{ matrix.shard }}/${{ strategy.job-total }}
     needs: plan
     if: needs.plan.outputs.conformance-shards != '[]'
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -121,20 +126,40 @@ jobs:
         shard: ${{ fromJSON(needs.plan.outputs.conformance-shards) }}
 
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: oven-sh/setup-bun@v2
-      - uses: actions/setup-node@v4
+      - id: report
+        name: Look for the matching conformance report
+        if: needs.plan.outputs.conformance-run != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ needs.plan.outputs.conformance-run }}
+          ARTIFACT: &report-name tla-ts-results-${{ matrix.shard }}
+        run: |
+          if gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" --name "$ARTIFACT" --dir "$RUNNER_TEMP/report" &&
+            test -s "$RUNNER_TEMP/report/tla-ts.json"; then
+            echo "path=$RUNNER_TEMP/report/tla-ts.json" >> "$GITHUB_OUTPUT"
+          fi
+      - if: &run-conformance steps.report.outputs.path == ''
+        uses: actions/checkout@v4
+      - if: *run-conformance
+        uses: pnpm/action-setup@v4
+      - if: *run-conformance
+        uses: oven-sh/setup-bun@v2
+      - if: *run-conformance
+        uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
           cache: "pnpm"
-      - run: pnpm install --frozen-lockfile
-      - uses: ./.github/actions/build
-      - run: pnpm --filter @tla-ts/conformance conformance --reuse-workers --time-limit 300 --memory-limit 3072 --shard ${{ matrix.shard }}/${{ strategy.job-total }} $CONFORMANCE_FILTERS
+      - if: *run-conformance
+        run: pnpm install --frozen-lockfile
+      - if: *run-conformance
+        uses: ./.github/actions/build
+      - if: *run-conformance
+        name: ${{ needs.plan.outputs.conformance-filters == '' && 'Run full conformance' || 'Run filtered conformance' }}
+        run: pnpm --filter @tla-ts/conformance conformance --reuse-workers --time-limit 300 --memory-limit 3072 --shard ${{ matrix.shard }}/${{ strategy.job-total }} $CONFORMANCE_FILTERS
         env:
           CONFORMANCE_FILTERS: ${{ needs.plan.outputs.conformance-filters }}
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: tla-ts-results-${{ matrix.shard }}
-          path: packages/conformance/.results/tla-ts.json
+          name: *report-name
+          path: ${{ steps.report.outputs.path || 'packages/conformance/.results/tla-ts.json' }}
