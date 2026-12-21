@@ -82,6 +82,7 @@ UnitsToString(units) ==
   IF units = <<>> THEN ""
   ELSE IF Head(units) \notin DOMAIN CharacterOf THEN Assert(FALSE, "tla-ts can't show a string of a character TLA+ strings lack")
   ELSE CharacterOf[Head(units)] \o UnitsToString(Tail(units))
+ShownName(name) == IF name \in DOMAIN ShownNames THEN ShownNames[name] ELSE UnitsToString(name)
 \* The value that the module binds to name.
 BindingValue(s, name) == GetValue(s, Val(ResolveBinding(s, ModelContext(s), name, TRUE)))
 \* The function that a call of name calls: the one that the module binds to name, or, where name
@@ -89,12 +90,12 @@ BindingValue(s, name) == GetValue(s, Val(ResolveBinding(s, ModelContext(s), name
 \* as a program that requires the module reads it there.
 CalledValue(s, name) ==
   IF Len(name) <= 15 \/ SubSeq(name, 1, 15) # N("module.exports.") THEN BindingValue(s, name) ELSE
-  IF HostEntryFile \notin DOMAIN s.required THEN Assert(FALSE, "tla-ts can't call " \o UnitsToString(name) \o " in a file that Node runs as no CommonJS module") ELSE
+  IF HostEntryFile \notin DOMAIN s.required THEN Assert(FALSE, "tla-ts can't call " \o ShownName(name) \o " in a file that Node runs as no CommonJS module") ELSE
   LET exports == Get(s, s.required[HostEntryFile].module, SV("exports")) IN
   IF IsAbrupt(exports) THEN exports ELSE
   LET f == Get(exports.s, Val(exports), Str(SubSeq(name, 16, Len(name)))) IN
   IF IsAbrupt(f) \/ IsCallable(f.s, Val(f)) THEN f
-  ELSE Assert(FALSE, "tla-ts can't call " \o UnitsToString(name) \o ", which holds no function as the call reads it")
+  ELSE Assert(FALSE, "tla-ts can't call " \o ShownName(name) \o ", which holds no function as the call reads it")
 \* What a call reads at path from r's value, and the value it read that from: [r, this].
 RECURSIVE PathRead(_, _, _)
 PathRead(r, this, path) ==
@@ -233,7 +234,7 @@ CheckKept(s, t) ==
 \* show that nothing reads the change.
 IsChanged(s, r) == r.s.written /\ ~CheckKept(s, r.s)
 ChangedStop(name) ==
-  Assert(FALSE, "tla-ts can't check " \o UnitsToString(name) \o " as a function that changes nothing: its call changes the program's state")
+  Assert(FALSE, "tla-ts can't check " \o ShownName(name) \o " as a function that changes nothing: its call changes the program's state")
 \* The kind of a value that a return type's term names: typeof's, but for null's own.
 ReturnedKind(s, v) == IF IsObject(v) THEN IF IsCallable(s, v) THEN "function" ELSE "object" ELSE v.type
 \* The value of property k on o's chain: <<v>>, Undefined where nothing on it has k, or <<>> where
@@ -300,13 +301,13 @@ FaultReturnsOf(s, name, args, documented) ==
   LET r == CheckCall(s, name, args) IN
   IF r.c.type = "throw" /\ IsFault(r, documented) THEN Assert(FALSE, OutcomeText(r)) ELSE TRUE
 UnsettledText(name) ==
-  "tla-ts can't tell whether " \o UnitsToString(name) \o " is an invariant: it returns false, and its return type may be a boolean but needn't be. Give it the return type boolean to check that it holds, or another type to check that it returns"
+  "tla-ts can't tell whether " \o ShownName(name) \o " is an invariant: it returns false, and its return type may be a boolean but needn't be. Give it the return type boolean to check that it holds, or another type to check that it returns"
 \* Whether a call of name returns, for a check whose return type may be a boolean but needn't be,
 \* which stops where it returns false, as there it fails as an invariant and holds as a check.
 SettledOf(s, name, args) ==
   IF Val(Completed(CheckCall(s, name, args))) = False THEN Assert(FALSE, UnsettledText(name)) ELSE TRUE
 AwaitedText(name) ==
-  "tla-ts can't tell whether " \o UnitsToString(name) \o " is an invariant: it resolves to false, and only a function that returns a boolean is one. Make it return a boolean to check that it holds, or resolve to another type to check that it resolves"
+  "tla-ts can't tell whether " \o ShownName(name) \o " is an invariant: it resolves to false, and only a function that returns a boolean is one. Make it return a boolean to check that it holds, or resolve to another type to check that it resolves"
 \* Whether the promise of an async function's call r is fulfilled with false.
 IsFulfilledFalse(r) == Slots(r.s, Val(r)).state = "fulfilled" /\ Slots(r.s, Val(r)).result = False
 \* SettledOf for an async function, which stops where its promise is fulfilled with false.
@@ -3217,6 +3218,10 @@ const planModel = (
     );
   }
   const refinementConstants = [...new Set(preparedRefinements.flatMap((ref) => ref.constants))];
+  const addedNames = [...bindings.keys()].filter((name) => {
+    const binding = bindings.get(name) ?? name;
+    return today.imported.has(binding) || today.methods.has(binding) || binding === "*default*";
+  });
   const getModelSteps = () => {
     const modelHeader = [
       `CONSTANTS ${["TsNull", "TsUndefined", ...refinementConstants].join(", ")}`,
@@ -3224,6 +3229,11 @@ const planModel = (
         ? [`VARIABLES ${variable}, ${calls}`, `vars == <<${variable}, ${calls}>>`]
         : [`VARIABLE ${variable}`, `vars == <<${variable}>>`]),
       "CanonicalState(s) == CanonicalStateOf(s, InitialState, HostFileIds)",
+      `ShownNames == ${
+        addedNames.length === 0
+          ? "<<>>"
+          : `[n \\in {${addedNames.map(getBinding).join(", ")}} |-> CASE ${addedNames.map((name) => `n = ${getBinding(name)} -> ${JSON.stringify(getShownName(name))}`).join(" [] ")}]`
+      }`,
       settle,
       isModule
         ? `ModelContext(s) == ModuleContext(ModuleAt(s, s.moduleIds[<<s.realmId, HostEntryFile>>]).env)`

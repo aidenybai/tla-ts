@@ -973,6 +973,24 @@ console.log(JSON.stringify(holds));`);
       ]);
     });
 
+    it.each([
+      [
+        "an invariant that writes state",
+        "export const isSmall = () => {\n  reads += 1;\n  return reads < 5;\n};",
+        "tla-ts can't check runs.isSmall as a function that changes nothing: its call changes the program's state",
+      ],
+      [
+        "a check that may return a boolean",
+        "export const getSmall = (): unknown => reads > 0;",
+        "tla-ts can't tell whether runs.getSmall is an invariant: it returns false",
+      ],
+    ])("names the export in a stop on %s", async (_value, check, message) => {
+      const result = await checkRuns(
+        `import { request } from "tla-ts:io";\nlet reads = 0;\nexport const read = () => request("read", () => reads);\n${check}\n`,
+      );
+      expect(result.message).toContain(message);
+    });
+
     it("tells apart concurrent calls with the same arguments", async () => {
       const result = await checkRuns(`import { request } from "tla-ts:io";
 let stored = 0;
