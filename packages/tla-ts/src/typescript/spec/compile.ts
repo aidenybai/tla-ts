@@ -515,6 +515,8 @@ interface NamedSpan {
   end: number;
 }
 
+const INLINE_UNITS_HOST_DEFS = new Set(["ProgramHostParseDate"]);
+
 const compact = (definitions: readonly CodeDefinition[]): NamedDefinition[] => {
   const merged = new Map<string, string>();
   const firsts = new Map<string, string>();
@@ -586,7 +588,7 @@ const compact = (definitions: readonly CodeDefinition[]): NamedDefinition[] => {
   };
   const keptDefinitions = folded.filter((definition) => !merged.has(definition.name));
   for (const definition of keptDefinitions) {
-    if (definition.tree === undefined) continue;
+    if (definition.tree === undefined || INLINE_UNITS_HOST_DEFS.has(definition.name)) continue;
     walkCode(definition.tree.body, (expression) => {
       const sequence = getTreeSequence(expression);
       if (sequence !== undefined) sequence.uses++;
@@ -603,7 +605,11 @@ const compact = (definitions: readonly CodeDefinition[]): NamedDefinition[] => {
     const tree = definition.tree;
     if (tree !== undefined) {
       const named = getTreeWords(definition);
-      tree.body = walkCode(tree.body, renameUnits, visitWord(named));
+      tree.body = walkCode(
+        tree.body,
+        INLINE_UNITS_HOST_DEFS.has(definition.name) ? renameNode : renameUnits,
+        visitWord(named),
+      );
       return named;
     }
     return getTextWords({
@@ -1209,7 +1215,7 @@ export const compactCode = (
     const name = isHook ? `Program${definition.name}` : definition.name;
     if (isHook) store.names[code] = hookMapped;
     if (isHookName) {
-      walker.walkReplace(code, foldHook);
+      if (!INLINE_UNITS_HOST_DEFS.has(name)) walker.walkReplace(code, foldHook);
       return { name, arity: definition.arity, code };
     }
     const start = shapes.length;
@@ -5645,8 +5651,20 @@ const extractParseDateStrings = (text: string): string[] => {
   return [...out];
 };
 
+interface ParsedDateFileEntry {
+  readonly valid: readonly (readonly [string, number])[];
+  readonly nan: readonly string[];
+}
+
 const parsedDateResultsCache = new WeakMap<(value: string) => number, Map<string, number>>();
+const parsedDateFileCache = new WeakMap<
+  (value: string) => number,
+  Map<string, ParsedDateFileEntry>
+>();
+const parsedDateBaseCache = new WeakMap<(value: string) => number, ParsedDateFileEntry>();
 const MAX_PARSED_DATE_RESULTS = 16384;
+const MAX_PARSED_DATE_FILES = 1024;
+const BASE_PARSE_DATE_STRINGS = [...new Set(["[object Object]", ...STRING_VALUES, ...DATE_VALUES])];
 
 const getHostParseDate = (
   inputs: readonly { cacheKey?: string; getText: () => string }[],
@@ -5657,51 +5675,102 @@ const getHostParseDate = (
   if (!words.has("Date") || parseDate === undefined) {
     return { text: "HostParseDate(u) == [found |-> FALSE]" };
   }
-  const strings = new Set<string>(["[object Object]", ...STRING_VALUES, ...DATE_VALUES]);
-  for (let i = 0; i < inputs.length; i++) {
-    const item = inputs[i];
-    if (item.cacheKey !== undefined) {
-      let cached = parseDateStringsCache.get(item.cacheKey);
-      if (cached === undefined) {
-        cached = extractParseDateStrings(item.getText());
-        if (parseDateStringsCache.size >= MAX_PARSE_DATE_CACHE) {
-          const oldest = parseDateStringsCache.keys().next().value;
-          if (oldest !== undefined) parseDateStringsCache.delete(oldest);
-        }
-        parseDateStringsCache.set(item.cacheKey, cached);
-      }
-      for (let j = 0; j < cached.length; j++) strings.add(cached[j]);
-    } else {
-      const extracted = extractParseDateStrings(item.getText());
-      for (let j = 0; j < extracted.length; j++) strings.add(extracted[j]);
-    }
-  }
   let resultCache = parsedDateResultsCache.get(parseDate);
   if (resultCache === undefined) {
     resultCache = new Map<string, number>();
     parsedDateResultsCache.set(parseDate, resultCache);
   }
-  const arms: (readonly [CodeNode, CodeNode])[] = [];
-  const nanUnits: CodeNode[] = [];
-  for (const innerString of strings) {
-    let time = resultCache.get(innerString);
+  const evalDateString = (innerString: string) => {
+    let time = resultCache!.get(innerString);
     if (time === undefined) {
       time = parseDate(innerString);
-      if (resultCache.size >= MAX_PARSED_DATE_RESULTS) resultCache.clear();
-      resultCache.set(innerString, time);
+      if (resultCache!.size >= MAX_PARSED_DATE_RESULTS) resultCache!.clear();
+      resultCache!.set(innerString, time);
     }
-    if (Number.isNaN(time)) {
-      nanUnits.push(codeUnits(innerString));
+    return time;
+  };
+  let baseEntry = parsedDateBaseCache.get(parseDate);
+  if (baseEntry === undefined) {
+    const valid: (readonly [string, number])[] = [];
+    const nan: string[] = [];
+    for (let i = 0; i < BASE_PARSE_DATE_STRINGS.length; i++) {
+      const s = BASE_PARSE_DATE_STRINGS[i];
+      const time = evalDateString(s);
+      if (Number.isNaN(time)) nan.push(s);
+      else valid.push([s, time]);
+    }
+    baseEntry = { valid, nan };
+    parsedDateBaseCache.set(parseDate, baseEntry);
+  }
+  let fileCache = parsedDateFileCache.get(parseDate);
+  if (fileCache === undefined) {
+    fileCache = new Map<string, ParsedDateFileEntry>();
+    parsedDateFileCache.set(parseDate, fileCache);
+  }
+  const validMap = new Map<string, number>();
+  const nanSet = new Set<string>();
+  const ingestEntry = (entry: ParsedDateFileEntry) => {
+    const valid = entry.valid;
+    for (let i = 0; i < valid.length; i++) {
+      const pair = valid[i];
+      if (!validMap.has(pair[0])) validMap.set(pair[0], pair[1]);
+    }
+    const nan = entry.nan;
+    for (let i = 0; i < nan.length; i++) nanSet.add(nan[i]);
+  };
+  ingestEntry(baseEntry);
+  for (let i = 0; i < inputs.length; i++) {
+    const item = inputs[i];
+    if (item.cacheKey !== undefined) {
+      let entry = fileCache.get(item.cacheKey);
+      if (entry === undefined) {
+        let cached = parseDateStringsCache.get(item.cacheKey);
+        if (cached === undefined) {
+          cached = extractParseDateStrings(item.getText());
+          if (parseDateStringsCache.size >= MAX_PARSE_DATE_CACHE) {
+            const oldest = parseDateStringsCache.keys().next().value;
+            if (oldest !== undefined) parseDateStringsCache.delete(oldest);
+          }
+          parseDateStringsCache.set(item.cacheKey, cached);
+        }
+        const valid: (readonly [string, number])[] = [];
+        const nan: string[] = [];
+        for (let j = 0; j < cached.length; j++) {
+          const s = cached[j];
+          const time = evalDateString(s);
+          if (Number.isNaN(time)) nan.push(s);
+          else valid.push([s, time]);
+        }
+        entry = { valid, nan };
+        if (fileCache.size >= MAX_PARSED_DATE_FILES) {
+          const oldest = fileCache.keys().next().value;
+          if (oldest !== undefined) fileCache.delete(oldest);
+        }
+        fileCache.set(item.cacheKey, entry);
+      }
+      ingestEntry(entry);
     } else {
-      arms.push([
-        apply("=", ["u", codeUnits(innerString)]),
-        recordOf([
-          ["found", "TRUE"],
-          ["time", getNumber(time)],
-        ]),
-      ] as const);
+      const extracted = extractParseDateStrings(item.getText());
+      for (let j = 0; j < extracted.length; j++) {
+        const s = extracted[j];
+        const time = evalDateString(s);
+        if (Number.isNaN(time)) nanSet.add(s);
+        else if (!validMap.has(s)) validMap.set(s, time);
+      }
     }
   }
+  const arms: (readonly [CodeNode, CodeNode])[] = [];
+  for (const [innerString, time] of validMap) {
+    arms.push([
+      apply("=", ["u", codeUnits(innerString)]),
+      recordOf([
+        ["found", "TRUE"],
+        ["time", getNumber(time)],
+      ]),
+    ] as const);
+  }
+  const nanUnits: CodeNode[] = [];
+  for (const innerString of nanSet) nanUnits.push(codeUnits(innerString));
   if (nanUnits.length === 1) {
     arms.push([
       apply("=", ["u", nanUnits[0]]),
@@ -6365,7 +6434,31 @@ export const compileToJsTla = (
     {
       name: "HostFileLocation",
       arity: 1,
-      text: `HostFileLocation(file) ==\n  CASE ${files.map((file, index) => `file = ${fileIds[index]} -> ${getHostFileLocation(file, system)}`).join("\n    [] ")}`,
+      code: defineOperator(
+        "HostFileLocation",
+        ["file"],
+        onLine(
+          withInnerLines(
+            caseOf(
+              files.map(
+                (file, index) =>
+                  [
+                    apply("=", ["file", numeral(fileIds[index])]),
+                    file.kind === "script"
+                      ? ref("Empty")
+                      : codeUnits(
+                          file.kind === "commonjs" && !/\.[cm]?ts$/.test(file.path)
+                            ? system.resolvePath(file.path)
+                            : pathToFileURL(system.resolvePath(file.path)).href,
+                        ),
+                  ] as const,
+              ),
+            ),
+            4,
+          ),
+          2,
+        ),
+      ),
     },
     {
       name: "HostProcess",
@@ -6385,18 +6478,51 @@ export const compileToJsTla = (
     {
       name: "HostFilePath",
       arity: 1,
-      text: `HostFilePath(file) ==\n  CASE ${files.map((file, index) => `file = ${fileIds[index]} -> ${file.kind === "module" ? getUnitsOf(system.resolvePath(file.path)) : "Empty"}`).join("\n    [] ")}`,
+      code: defineOperator(
+        "HostFilePath",
+        ["file"],
+        onLine(
+          withInnerLines(
+            caseOf(
+              files.map(
+                (file, index) =>
+                  [
+                    apply("=", ["file", numeral(fileIds[index])]),
+                    file.kind === "module"
+                      ? codeUnits(system.resolvePath(file.path))
+                      : ref("Empty"),
+                  ] as const,
+              ),
+            ),
+            4,
+          ),
+          2,
+        ),
+      ),
     },
     {
       name: "HostModulePackageJson",
       arity: 1,
-      text: `HostModulePackageJson(file) ==\n  CASE ${files
-        .map((file, index) => {
-          const manifest =
-            file.kind === "module" ? getTypeModuleManifest(file.path, system) : undefined;
-          return `file = ${fileIds[index]} -> ${manifest === undefined ? "Empty" : getUnitsOf(manifest)}`;
-        })
-        .join("\n    [] ")}`,
+      code: defineOperator(
+        "HostModulePackageJson",
+        ["file"],
+        onLine(
+          withInnerLines(
+            caseOf(
+              files.map((file, index) => {
+                const manifest =
+                  file.kind === "module" ? getTypeModuleManifest(file.path, system) : undefined;
+                return [
+                  apply("=", ["file", numeral(fileIds[index])]),
+                  manifest === undefined ? ref("Empty") : codeUnits(manifest),
+                ] as const;
+              }),
+            ),
+            4,
+          ),
+          2,
+        ),
+      ),
     },
     {
       name: "HostReactFile",
@@ -6668,50 +6794,30 @@ export const compileToJsTla = (
       twice = dupSnap.keptPrefixDupName;
     } else {
       let rtConflict = dupSnap.keptPrefixRuntimeConflictCache.get(runtime.names);
-      const runtimeBits = new Uint32Array((textCount + 31) >>> 5);
       if (rtConflict === undefined) {
         rtConflict = null;
-        const pBits = dupSnap.keptPrefixSeenBits;
-        const pFallback = dupSnap.keptPrefixSeenFallback!;
-        const pTextCount = dupSnap.prefixTextCount;
-        for (const runtimeName of runtime.names) {
-          const id = store.textIds.get(runtimeName);
-          if (id !== undefined) {
-            runtimeBits[id >>> 5] |= 1 << (id & 31);
-            if (
-              rtConflict === null &&
-              id < pTextCount &&
-              (pBits[id >>> 5] & (1 << (id & 31))) !== 0
-            ) {
-              rtConflict = runtimeName;
-            }
+        const kp = dupSnap.keptPrefix;
+        const runtimeNames = runtime.names;
+        for (let i = 0; i < kp.length; i++) {
+          const name = kp[i].definition.name;
+          if (runtimeNames.has(name)) {
+            rtConflict = name;
+            break;
           }
         }
-        if (rtConflict === null && pFallback.length > 0) {
-          for (let i = 0; i < pFallback.length; i++) {
-            if (runtime.names.has(pFallback[i])) {
-              rtConflict = pFallback[i];
-              break;
-            }
-          }
-        }
-        dupSnap.keptPrefixRuntimeConflictCache.set(runtime.names, rtConflict);
-      } else if (rtConflict === null) {
-        for (const runtimeName of runtime.names) {
-          const id = store.textIds.get(runtimeName);
-          if (id !== undefined) runtimeBits[id >>> 5] |= 1 << (id & 31);
-        }
+        dupSnap.keptPrefixRuntimeConflictCache.set(runtimeNames, rtConflict);
       }
       if (rtConflict !== null) {
         twice = rtConflict;
       } else {
+        const runtimeNames = runtime.names;
         const checkSingleNamed = (definition: CodeDefinition) => {
           const name = definition.name;
           if (definition.code !== undefined) {
             const id = store.names[definition.code];
             const word = id >>> 5;
             const bit = 1 << (id & 31);
-            if ((seenDefBits[word] & bit) !== 0 || (runtimeBits[word] & bit) !== 0) {
+            if ((seenDefBits[word] & bit) !== 0 || runtimeNames.has(name)) {
               twice = name;
               return false;
             }
@@ -6722,14 +6828,14 @@ export const compileToJsTla = (
           if (id !== undefined) {
             const word = id >>> 5;
             const bit = 1 << (id & 31);
-            if ((seenDefBits[word] & bit) !== 0 || (runtimeBits[word] & bit) !== 0) {
+            if ((seenDefBits[word] & bit) !== 0 || runtimeNames.has(name)) {
               twice = name;
               return false;
             }
             seenDefBits[word] |= bit;
             return true;
           }
-          if (seenDefFallback.has(name) || runtime.names.has(name)) {
+          if (seenDefFallback.has(name) || runtimeNames.has(name)) {
             twice = name;
             return false;
           }
@@ -6750,11 +6856,7 @@ export const compileToJsTla = (
       }
     }
   } else {
-    const runtimeBits = new Uint32Array((textCount + 31) >>> 5);
-    for (const runtimeName of runtime.names) {
-      const id = store.textIds.get(runtimeName);
-      if (id !== undefined) runtimeBits[id >>> 5] |= 1 << (id & 31);
-    }
+    const runtimeNames = runtime.names;
     for (let index = 0; index < named.length; index++) {
       const definition = named[index].definition;
       const name = definition.name;
@@ -6762,7 +6864,7 @@ export const compileToJsTla = (
         const id = store.names[definition.code];
         const word = id >>> 5;
         const bit = 1 << (id & 31);
-        if ((seenDefBits[word] & bit) !== 0 || (runtimeBits[word] & bit) !== 0) {
+        if ((seenDefBits[word] & bit) !== 0 || runtimeNames.has(name)) {
           twice = name;
           break;
         }
@@ -6772,13 +6874,13 @@ export const compileToJsTla = (
         if (id !== undefined) {
           const word = id >>> 5;
           const bit = 1 << (id & 31);
-          if ((seenDefBits[word] & bit) !== 0 || (runtimeBits[word] & bit) !== 0) {
+          if ((seenDefBits[word] & bit) !== 0 || runtimeNames.has(name)) {
             twice = name;
             break;
           }
           seenDefBits[word] |= bit;
         } else {
-          if (seenDefFallback.has(name) || runtime.names.has(name)) {
+          if (seenDefFallback.has(name) || runtimeNames.has(name)) {
             twice = name;
             break;
           }

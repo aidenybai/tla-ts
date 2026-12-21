@@ -1927,15 +1927,83 @@ const compareUnitValues = (left: Value, right: Value): number => {
 const bindingDomainOrder = new WeakMap<readonly Value[], Int32Array | null>();
 const namedDomainIndex = new WeakMap<readonly Value[], Map<Value, number>>();
 
-const bindingValueRefs = (binding: Value, realm: Realm, refs: number[], path: Path) =>
+let cachedBindingShape = -1;
+let cachedBindingValueIdx = -1;
+
+const bindingValueRefs = (binding: Value, realm: Realm, refs: number[], path: Path) => {
+  if (typeof binding === "object" && binding.kind === "Function") {
+    const shape = binding.shape;
+    if (shape > 0) {
+      let idx: number;
+      if (shape === cachedBindingShape) {
+        idx = cachedBindingValueIdx;
+      } else {
+        idx = FIELDS.value.slots[shape];
+        if (idx !== -1 && cachedBindingShape === -1) {
+          cachedBindingShape = shape;
+          cachedBindingValueIdx = idx;
+        }
+      }
+      if (idx !== -1) {
+        const val = binding.range[idx];
+        if (path.located !== undefined) {
+          path.steps.push(idx * 2);
+          maybeRef(val, realm, refs, path);
+          path.steps.pop();
+        } else {
+          maybeRef(val, realm, refs, path);
+        }
+        return;
+      }
+    }
+  }
   fieldRefs(binding, FIELDS.value, realm, refs, path, maybeRef);
+};
 
 const bindingRefs = (bindings: Value, realm: Realm, refs: number[], path: Path) => {
   const functionValue = toFiniteFunction(bindings);
   const domain = functionValue.domain;
   const len = domain.length;
+  const trackPath = path.located !== undefined;
+  const range = functionValue.range;
+  const visitBindingAt = (pos: number) => {
+    const binding = range[pos];
+    if (typeof binding === "object" && binding.kind === "Function") {
+      const shape = binding.shape;
+      if (shape > 0) {
+        let idx: number;
+        if (shape === cachedBindingShape) {
+          idx = cachedBindingValueIdx;
+        } else {
+          idx = FIELDS.value.slots[shape];
+          if (idx !== -1 && cachedBindingShape === -1) {
+            cachedBindingShape = shape;
+            cachedBindingValueIdx = idx;
+          }
+        }
+        if (idx !== -1) {
+          const val = binding.range[idx];
+          if (!(
+            typeof val === "object" &&
+            val.kind === "ModelValue" &&
+            (val.name === "Absent" || val.name === "Empty")
+          )) {
+            if (trackPath) {
+              path.steps.push(pos * 2, idx * 2);
+              objectRef(val, realm, refs, path);
+              path.steps.length -= 2;
+            } else {
+              objectRef(val, realm, refs, path);
+            }
+          }
+          return;
+        }
+      }
+    }
+    positionRefs(functionValue, pos, realm, refs, path, bindingValueRefs);
+  };
   if (len <= 1) {
-    if (len === 1) positionRefs(functionValue, 0, realm, refs, path, bindingValueRefs);
+    if (len === 1) visitBindingAt(0);
     return;
   }
   let cachedOrder = bindingDomainOrder.get(domain);
@@ -1958,14 +2026,10 @@ const bindingRefs = (bindings: Value, realm: Realm, refs: number[], path: Path) 
     bindingDomainOrder.set(domain, cachedOrder);
   }
   if (cachedOrder === null) {
-    for (let position = 0; position < len; position++) {
-      positionRefs(functionValue, position, realm, refs, path, bindingValueRefs);
-    }
+    for (let position = 0; position < len; position++) visitBindingAt(position);
     return;
   }
-  for (let index = 0; index < len; index++) {
-    positionRefs(functionValue, cachedOrder[index], realm, refs, path, bindingValueRefs);
-  }
+  for (let index = 0; index < len; index++) visitBindingAt(cachedOrder[index]);
 };
 
 const environmentRefs = (environment: Value, realm: Realm, refs: number[], path: Path) => {
