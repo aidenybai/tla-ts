@@ -518,6 +518,10 @@ interface ComputedStep {
   label: string;
 }
 
+/** The operator whose call the step at label gives the value of. */
+const getOperator = (label: string, context: StepContext) =>
+  context.calls.get(label)?.head.match(/^\w+/)?.[0] ?? "";
+
 /** The steps on the calls and parts that computed applies, with facts and the steps on values that no part has. */
 const getComputedCites = (
   computed: Computed,
@@ -532,9 +536,7 @@ const getComputedCites = (
       ? new Set(computed.text.match(/\w+/g))
       : getExpressionReferences(part.body);
   return [
-    ...calls.filter((label) =>
-      applied.has(context.calls.get(label)?.head.match(/^\w+/)?.[0] ?? ""),
-    ),
+    ...calls.filter((label) => applied.has(getOperator(label, context))),
     ...steps.flatMap((step) =>
       step.part === undefined || applied.has(step.part) ? [step.label] : [],
     ),
@@ -801,8 +803,10 @@ const emitCall = (call: TracedCall, context: StepContext): string[] => {
         )
       : [];
   });
+  const lifted = getLifted(call.operator, context);
+  const appliedHere = lifted === undefined ? undefined : getExpressionReferences(lifted.body);
   const cited = [
-    ...values,
+    ...values.filter((label) => appliedHere?.has(getOperator(label, context)) ?? true),
     ...baseFacts,
     ...stateFacts,
     ...shapeFacts,
@@ -827,7 +831,6 @@ const emitCall = (call: TracedCall, context: StepContext): string[] => {
     context.calls.set(value, { head, result });
     return [...domain, value];
   }
-  const lifted = getLifted(call.operator, context);
   const heaps = emitHeapWrites(calls, context);
   cited.push(...heaps.labels);
   const replay = replayCall(call, calls, lifted, context);
@@ -858,7 +861,12 @@ const emitCall = (call: TracedCall, context: StepContext): string[] => {
     ...functions,
     ...(hasIntRange ? ["JsIntRange"] : []),
   ];
-  if (lifted !== undefined) cited.push(lifted.lemma);
+  if (lifted !== undefined) {
+    const body = unfolding === undefined ? head : applied(unfolding.body);
+    cited.push(
+      pushStep(context, `${body} = ${applied(lifted.name)}`, getBy([lifted.lemma], [])),
+    );
+  }
   if (unfolding === undefined) {
     const value = pushStep(context, statement, getBy(cited, [lifted?.name ?? call.operator, ...expanded]));
     context.calls.set(value, { head, result });
