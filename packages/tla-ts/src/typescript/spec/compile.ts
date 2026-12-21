@@ -877,6 +877,7 @@ interface CompactPrefixSnapshot {
   readonly mergedIds: Int32Array;
   readonly hasMerged: boolean;
   readonly textMerged: ReadonlyMap<string, string> | undefined;
+  readonly mergedByName: ReadonlyMap<string, string> | undefined;
   readonly firsts: ReadonlyMap<string, string>;
   readonly foldedPrefix: readonly CodeDefinition[];
   readonly prefixTextDefs: readonly (readonly [number, string])[];
@@ -964,7 +965,7 @@ const getCachedStepsAnalysis = (steps: string): CachedStepsAnalysis => {
   return entry;
 };
 
-const MAX_COMPACT_PREFIX_CACHE = 4;
+const MAX_COMPACT_PREFIX_CACHE = 12;
 const compactPrefixCache = new Map<string, CompactPrefixSnapshot>();
 
 const getCompactPrefixSnapshot = (key: string): CompactPrefixSnapshot | undefined => {
@@ -1021,6 +1022,7 @@ export const compactCode = (
   const nTextId = store.textIds.get("N") ?? -1;
   const svTextId = store.textIds.get("SV") ?? -1;
   let textMerged: Map<string, string> | undefined;
+  let mergedByName: Map<string, string> | undefined;
   let hasMerged = false;
   let mergedIds = new Int32Array(Math.max(256, store.texts.length));
   mergedIds.fill(-1);
@@ -1035,6 +1037,11 @@ export const compactCode = (
       mergedIds = grown;
     }
     mergedIds[fromId] = toId;
+    const fromName = store.texts[fromId];
+    if (fromName !== undefined) {
+      mergedByName ??= new Map();
+      mergedByName.set(fromName, store.texts[toId]);
+    }
   };
   const recordMergedText = (fromName: string, toName: string) => {
     hasMerged = true;
@@ -1049,6 +1056,10 @@ export const compactCode = (
     if (textMerged !== undefined) {
       const direct = textMerged.get(name);
       if (direct !== undefined) return direct;
+    }
+    if (mergedByName !== undefined) {
+      const byName = mergedByName.get(name);
+      if (byName !== undefined) return byName;
     }
     const id = store.textIds.get(name);
     if (id !== undefined && id < mergedIds.length) {
@@ -1316,10 +1327,10 @@ export const compactCode = (
     const collectedList = collectedNames.list;
     const seenGlobalStrings = new Set<string>();
     const kept: NamedDefinition[] = [];
-    let textFlags = new Uint8Array(
+    const textFlags = new Uint8Array(
       Math.max(256, (store.texts.length + (cachedSnap?.extraTexts.length ?? 0)) * 2),
     );
-    let seenReadEpoch = new Int32Array(textFlags.length);
+    const seenReadEpoch = new Int32Array(textFlags.length);
     const ensureTextTables = (id: number) => {
       if (id < fastCollectCtx.textFlags.length) return;
       let nextLength = fastCollectCtx.textFlags.length;
@@ -1479,6 +1490,8 @@ export const compactCode = (
       }
       hasMerged = cachedSnap.hasMerged;
       textMerged = cachedSnap.textMerged === undefined ? undefined : new Map(cachedSnap.textMerged);
+      mergedByName =
+        cachedSnap.mergedByName === undefined ? undefined : new Map(cachedSnap.mergedByName);
       for (let i = 0; i < prefixDefCount; i++) folded[i] = cachedSnap.foldedPrefix[i];
       unitsNames.attachBase(cachedSnap.unitsBase, initialTextCount);
       ensureTextTables(store.texts.length + 256);
@@ -1711,6 +1724,7 @@ export const compactCode = (
         mergedIds: mergedIds.slice(),
         hasMerged,
         textMerged: textMerged === undefined ? undefined : new Map(textMerged),
+        mergedByName: mergedByName === undefined ? undefined : new Map(mergedByName),
         firsts: new Map(firsts),
         foldedPrefix: folded.slice(0, prefixDefCount),
         prefixTextDefs: prefixTextDefs ?? [],
@@ -2417,7 +2431,7 @@ interface DefBlocksPrefixSnapshot {
   readonly placedKeptPrefix: Uint8Array;
 }
 
-const MAX_DEF_BLOCKS_PREFIX_CACHE = 8;
+const MAX_DEF_BLOCKS_PREFIX_CACHE = 16;
 const defBlocksPrefixCache = new Map<string, DefBlocksPrefixSnapshot>();
 
 const getDefBlocksPrefixSnapshot = (key: string): DefBlocksPrefixSnapshot | undefined => {
@@ -2528,6 +2542,8 @@ const getDefinitionBlocks = (
     reads[readLength++] = value;
   };
   const defIndexLength = defIndexByTextId.length;
+  let unindexedCodeDefs: Map<string, number> | undefined;
+  let builtUnindexedCodeDefs = false;
   for (let index = 0; index < count; index++) {
     const item = definitions[index];
     const readIdsBuf = item.readIdsBuf;
@@ -2560,9 +2576,24 @@ const getDefinitionBlocks = (
         if (textId !== undefined && textId < defIndexLength) {
           const read = defIndexByTextId[textId];
           if (read >= 0) pushRead(read);
-        } else if (fallbackIndexes !== undefined) {
-          const read = fallbackIndexes.get(name);
-          if (read !== undefined) pushRead(read);
+        } else {
+          const fallback = fallbackIndexes?.get(name);
+          if (fallback !== undefined) {
+            pushRead(fallback);
+          } else {
+            if (!builtUnindexedCodeDefs) {
+              builtUnindexedCodeDefs = true;
+              for (let di = 0; di < count; di++) {
+                const def = definitions[di].definition;
+                if (def.code !== undefined && !textIds.has(def.name)) {
+                  unindexedCodeDefs ??= new Map();
+                  unindexedCodeDefs.set(def.name, di);
+                }
+              }
+            }
+            const unindexed = unindexedCodeDefs?.get(name);
+            if (unindexed !== undefined) pushRead(unindexed);
+          }
         }
       }
     }
@@ -2809,27 +2840,27 @@ const getParsed = (code: string, fileName: string, isModule: boolean) => {
       errors: getErrors(program.getSyntacticDiagnostics(sourceFile)),
     };
   }
-  const program = createParseProgram(fileName, isModule, (languageVersion) => {
-    const parseOptions: ts.CreateSourceFileOptions =
-      typeof languageVersion === "object"
-        ? {
-            ...languageVersion,
-            impliedNodeFormat: isModule ? ts.ModuleKind.ESNext : ts.ModuleKind.CommonJS,
-            jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
-          }
-        : {
-            languageVersion,
-            impliedNodeFormat: isModule ? ts.ModuleKind.ESNext : ts.ModuleKind.CommonJS,
-            jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
-          };
-    return ts.createSourceFile(
-      fileName,
-      code,
-      parseOptions,
-      true,
-      isJavaScript ? ts.ScriptKind.JS : undefined,
-    );
-  });
+  const parseOptions: ts.CreateSourceFileOptions = {
+    languageVersion: ts.ScriptTarget.ESNext,
+    impliedNodeFormat: isModule ? ts.ModuleKind.ESNext : ts.ModuleKind.CommonJS,
+    jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
+  };
+  const directSourceFile = ts.createSourceFile(
+    fileName,
+    code,
+    parseOptions,
+    true,
+    isJavaScript ? ts.ScriptKind.JS : undefined,
+  );
+  const directDiagnostics = (directSourceFile as { parseDiagnostics?: readonly ts.Diagnostic[] })
+    .parseDiagnostics;
+  if (directDiagnostics !== undefined) {
+    return {
+      sourceFile: directSourceFile,
+      errors: getErrors(directDiagnostics),
+    };
+  }
+  const program = createParseProgram(fileName, isModule, () => directSourceFile);
   const sourceFile = program.getSourceFile(fileName);
   if (sourceFile === undefined) throw new TlaTypeScriptError(`Can't read ${fileName}`);
   return {
@@ -4296,7 +4327,7 @@ const transpileFile = (
     { ...options, wrapper: kind === "commonjs" ? WRAPPER : undefined },
   );
 
-const MAX_PREPARED_SOURCE_FILES = 128;
+const MAX_PREPARED_SOURCE_FILES = 256;
 const preparedSourceFileCache = new Map<string, ts.SourceFile>();
 
 const prepareFile = (
@@ -4346,7 +4377,16 @@ const prepareFile = (
   } else {
     written = getSpecifiers(transpiled.sourceFile, kind);
   }
-  return { path, text, kind, written, sourceSpecifiers, sourceFile, isWrittenWrapped };
+  return {
+    path,
+    text,
+    kind,
+    written,
+    sourceSpecifiers,
+    sourceFile,
+    isWrittenWrapped,
+    isRespelled: transpiled.isRespelled,
+  };
 };
 
 const getCommonJsLoadFailure = (
@@ -4673,6 +4713,7 @@ const loadFiles = (
     readonly builtinModuleIds: readonly string[];
     readonly isNamingEventTarget: boolean;
     readonly envReads: readonly (readonly [string, string | undefined])[];
+    readonly isRespelled: boolean;
   }
   const pendingFileMetas: PendingFileMeta[] = [];
   const prepare = (path: string) => {
@@ -4930,21 +4971,26 @@ const loadFiles = (
             );
             return parsedSourceFile;
           }
-          const transpiled = transpileFile(path, text, kind, {
-            isImported: true,
-            isStripped: false,
-          });
           const isInnerModule = isInnerModuleKind(kind);
-          const expectedFormat = isInnerModule ? ts.ModuleKind.ESNext : ts.ModuleKind.CommonJS;
-          const isReusableTranspiled =
-            !/\.[cm]?tsx?$/.test(path) &&
-            !transpiled.isRespelled &&
-            transpiled.sourceFile.text === transpiled.code &&
-            transpiled.sourceFile.impliedNodeFormat === expectedFormat &&
-            findLineBrokenLets(transpiled.sourceFile).length === 0;
-          const sf = isReusableTranspiled
-            ? transpiled.sourceFile
-            : parse(transpiled.code, path, isInnerModule, transpiled.isRespelled);
+          let sf: ts.SourceFile;
+          if (meta.strippedCode !== undefined) {
+            sf = parse(meta.strippedCode, path, isInnerModule, meta.isRespelled === true);
+          } else {
+            const transpiled = transpileFile(path, text, kind, {
+              isImported: true,
+              isStripped: false,
+            });
+            const expectedFormat = isInnerModule ? ts.ModuleKind.ESNext : ts.ModuleKind.CommonJS;
+            const isReusableTranspiled =
+              !/\.[cm]?tsx?$/.test(path) &&
+              !transpiled.isRespelled &&
+              transpiled.sourceFile.text === transpiled.code &&
+              transpiled.sourceFile.impliedNodeFormat === expectedFormat &&
+              findLineBrokenLets(transpiled.sourceFile).length === 0;
+            sf = isReusableTranspiled
+              ? transpiled.sourceFile
+              : parse(transpiled.code, path, isInnerModule, transpiled.isRespelled);
+          }
           if (preparedSourceFileCache.size >= MAX_PREPARED_SOURCE_FILES) {
             const oldest = preparedSourceFileCache.keys().next().value;
             if (oldest !== undefined) preparedSourceFileCache.delete(oldest);
@@ -5237,6 +5283,7 @@ const loadFiles = (
         builtinModuleIds: fileBuiltinModuleIds,
         isNamingEventTarget: fileIsNamingEventTarget,
         envReads: [...fileEnvReads],
+        isRespelled: file.isRespelled === true,
       });
     }
   };
@@ -5333,6 +5380,8 @@ const loadFiles = (
       cjsReexports: cjs?.reexports ?? [],
       envReads: pending.envReads,
       intlLiteralsJson: serializeFileLiterals(file.sourceFile, file.rawTextHash),
+      strippedCode: /\.[cm]?tsx?$/.test(file.path) ? sfText : undefined,
+      isRespelled: pending.isRespelled,
     };
     file.cachedMeta = meta;
     saveParsedFileMeta(pending.metaKey, meta);
@@ -6256,18 +6305,20 @@ export const compileToJsTla = (
     },
   ];
   const store = getCodeStore();
-  const referenceTrees =
-    globalThis.process?.env.TLA_TS_CODE_TREES === undefined
-      ? undefined
-      : [...program.definitions, ...hostDefinitions].map((definition): CodeDefinition =>
-          definition.code === undefined
-            ? definition
-            : {
-                name: definition.name,
-                arity: definition.arity,
-                tree: materializeDefinition(store, definition.code),
-              },
-        );
+  let referenceTrees: CodeDefinition[] | undefined;
+  if (globalThis.process?.env.TLA_TS_CODE_TREES !== undefined) {
+    store.materializeDeferredPrefix();
+    referenceTrees = [...program.definitions, ...hostDefinitions].map(
+      (definition): CodeDefinition =>
+        definition.code === undefined
+          ? definition
+          : {
+              name: definition.name,
+              arity: definition.arity,
+              tree: materializeDefinition(store, definition.code),
+            },
+    );
+  }
   const suspendPrefixHint =
     referenceTrees === undefined &&
     program.prefixKey !== undefined &&

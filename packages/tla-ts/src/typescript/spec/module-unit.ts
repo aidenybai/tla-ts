@@ -15,7 +15,7 @@ import type { ProgramRegion } from "./specialize";
 
 declare const __TLA_TS_BUILD_ID__: string | undefined;
 
-export const UNIT_FORMAT_VERSION = 16;
+export const UNIT_FORMAT_VERSION = 17;
 const BUILD_ID = typeof __TLA_TS_BUILD_ID__ === "string" ? __TLA_TS_BUILD_ID__ : "";
 const UNIT_MAGIC = 0x31554c54; // "TLU1" little-endian
 const META_MAGIC = 0x314d4c54; // "TLM1" little-endian
@@ -47,6 +47,8 @@ export interface ParsedFileMeta {
   readonly cjsReexports: readonly string[];
   readonly envReads: readonly (readonly [string, string | undefined])[];
   readonly intlLiteralsJson?: string;
+  readonly strippedCode?: string;
+  readonly isRespelled?: boolean;
 }
 
 export interface CompiledFileUnit {
@@ -702,6 +704,7 @@ export const encodeParsedFileMeta = (meta: ParsedFileMeta): Uint8Array => {
     envNames,
     envValues,
     meta.intlLiteralsJson !== undefined ? [meta.intlLiteralsJson] : [],
+    meta.strippedCode !== undefined ? [meta.strippedCode] : [],
   ]);
   const headerBytes = 10 * 4;
   let totalBytes = headerBytes;
@@ -724,7 +727,8 @@ export const encodeParsedFileMeta = (meta: ParsedFileMeta): Uint8Array => {
     (meta.hasCjsAnalysis ? 128 : 0) |
     (meta.resolvedKind === "module" ? 256 : 0) |
     (meta.hasModuleSyntax ? 512 : 0) |
-    (meta.isPruned ? 1024 : 0);
+    (meta.isPruned ? 1024 : 0) |
+    (meta.isRespelled === true ? 2048 : 0);
   header[0] = META_MAGIC;
   header[1] = UNIT_FORMAT_VERSION;
   header[2] = flags;
@@ -785,9 +789,17 @@ export const decodeParsedFileMeta = (buf: Uint8Array): ParsedFileMeta | undefine
     blobByteLength,
     (flags & 64) !== 0,
   );
-  if (decoded.nextOffset !== buf.byteLength || decoded.groups.length !== 7) return undefined;
-  const [specTexts, builtinModuleIds, cjsExports, cjsReexports, envNames, envValues, intlLitGroup] =
-    decoded.groups;
+  if (decoded.nextOffset !== buf.byteLength || decoded.groups.length !== 8) return undefined;
+  const [
+    specTexts,
+    builtinModuleIds,
+    cjsExports,
+    cjsReexports,
+    envNames,
+    envValues,
+    intlLitGroup,
+    strippedGroup,
+  ] = decoded.groups;
   if (envNames.length !== envLen || envValues.length !== envLen) return undefined;
   const specifiers: ParsedFileSpecifier[] = new Array(specLen);
   for (let i = 0; i < specLen; i++) {
@@ -815,6 +827,8 @@ export const decodeParsedFileMeta = (buf: Uint8Array): ParsedFileMeta | undefine
     cjsReexports,
     envReads,
     intlLiteralsJson: intlLitGroup.length > 0 ? intlLitGroup[0] : undefined,
+    strippedCode: strippedGroup.length > 0 ? strippedGroup[0] : undefined,
+    isRespelled: (flags & 2048) !== 0,
   };
 };
 

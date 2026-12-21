@@ -62,7 +62,7 @@ interface PlainData {
   applied: number;
 }
 
-const MAX_PREFIX_SIMPLE_CHECK_CACHE = 8;
+const MAX_PREFIX_SIMPLE_CHECK_CACHE = 16;
 const prefixSimpleCheckCache = new Map<
   string,
   {

@@ -1,5 +1,5 @@
+import type { CanonicalPage } from "../values";
 import {
-  CanonicalPage,
   convertAndCacheSet,
   createUnfingerprintableError,
   EDGE_STARTS,
@@ -175,7 +175,7 @@ let low = 0;
 let activePolynomialIndex = -1;
 const zeroPowerTables: (Int32Array | undefined)[] = [];
 
-const MIN_CACHED_BYTES = 80;
+const MIN_CACHED_BYTES = 24;
 const MAX_CACHED_VALUES = 1 << 20;
 const PAGE_HASH_SIZE = 4096;
 const PAGE_HASH_MASK = PAGE_HASH_SIZE - 1;
@@ -350,63 +350,67 @@ const shiftHighLowByBytes = (length: number) => {
   let l = low;
   if (h === 0 && l === 0) return;
   let remaining = length & 15;
-  for (; remaining >= 4; remaining -= 4) {
-    const first = l & 0xff;
-    const second = (l >>> 8) & 0xff;
-    const third = (l >>> 16) & 0xff;
-    const fourth = l >>> 24;
-    l = h ^ SLICE_LOW_3[first] ^ SLICE_LOW_2[second] ^ SLICE_LOW_1[third] ^ SLICE_LOW_0[fourth];
-    h = SLICE_HIGH_3[first] ^ SLICE_HIGH_2[second] ^ SLICE_HIGH_1[third] ^ SLICE_HIGH_0[fourth];
-  }
-  if (remaining === 1) {
-    const b0 = l & 0xff;
-    l = ((l >>> 8) | (h << 24)) ^ SLICE_LOW_0[b0];
-    h = (h >>> 8) ^ SLICE_HIGH_0[b0];
-  } else if (remaining === 2) {
-    const b0 = l & 0xff;
-    const b1 = (l >>> 8) & 0xff;
-    l = ((l >>> 16) | (h << 16)) ^ SLICE_LOW_1[b0] ^ SLICE_LOW_0[b1];
-    h = (h >>> 16) ^ SLICE_HIGH_1[b0] ^ SLICE_HIGH_0[b1];
-  } else if (remaining === 3) {
-    const b0 = l & 0xff;
-    const b1 = (l >>> 8) & 0xff;
-    const b2 = (l >>> 16) & 0xff;
-    l = ((l >>> 24) | (h << 8)) ^ SLICE_LOW_2[b0] ^ SLICE_LOW_1[b1] ^ SLICE_LOW_0[b2];
-    h = (h >>> 24) ^ SLICE_HIGH_2[b0] ^ SLICE_HIGH_1[b1] ^ SLICE_HIGH_0[b2];
+  if (remaining !== 0) {
+    for (; remaining >= 4; remaining -= 4) {
+      const first = l & 0xff;
+      const second = (l >>> 8) & 0xff;
+      const third = (l >>> 16) & 0xff;
+      const fourth = l >>> 24;
+      l = h ^ SLICE_LOW_3[first] ^ SLICE_LOW_2[second] ^ SLICE_LOW_1[third] ^ SLICE_LOW_0[fourth];
+      h = SLICE_HIGH_3[first] ^ SLICE_HIGH_2[second] ^ SLICE_HIGH_1[third] ^ SLICE_HIGH_0[fourth];
+    }
+    if (remaining === 1) {
+      const b0 = l & 0xff;
+      l = ((l >>> 8) | (h << 24)) ^ SLICE_LOW_0[b0];
+      h = (h >>> 8) ^ SLICE_HIGH_0[b0];
+    } else if (remaining === 2) {
+      const b0 = l & 0xff;
+      const b1 = (l >>> 8) & 0xff;
+      l = ((l >>> 16) | (h << 16)) ^ SLICE_LOW_1[b0] ^ SLICE_LOW_0[b1];
+      h = (h >>> 16) ^ SLICE_HIGH_1[b0] ^ SLICE_HIGH_0[b1];
+    } else if (remaining === 3) {
+      const b0 = l & 0xff;
+      const b1 = (l >>> 8) & 0xff;
+      const b2 = (l >>> 16) & 0xff;
+      l = ((l >>> 24) | (h << 8)) ^ SLICE_LOW_2[b0] ^ SLICE_LOW_1[b1] ^ SLICE_LOW_0[b2];
+      h = (h >>> 24) ^ SLICE_HIGH_2[b0] ^ SLICE_HIGH_1[b1] ^ SLICE_HIGH_0[b2];
+    }
   }
   let blocks = length >>> 4;
-  for (let power = 4; blocks !== 0; blocks >>>= 1, power++) {
-    if ((blocks & 1) !== 0) {
-      let table = zeroPowerTables[power];
-      if (table === undefined) table = getZeroPowerTable(power);
-      const m = l;
-      const g = h;
-      const i0 = (m & 255) << 1;
-      const i1 = 512 | (((m >>> 8) & 255) << 1);
-      const i2 = 1024 | (((m >>> 16) & 255) << 1);
-      const i3 = 1536 | ((m >>> 24) << 1);
-      const i4 = 2048 | ((g & 255) << 1);
-      const i5 = 2560 | (((g >>> 8) & 255) << 1);
-      const i6 = 3072 | (((g >>> 16) & 255) << 1);
-      const i7 = 3584 | ((g >>> 24) << 1);
-      l =
-        table[i0] ^
-        table[i1] ^
-        table[i2] ^
-        table[i3] ^
-        table[i4] ^
-        table[i5] ^
-        table[i6] ^
-        table[i7];
-      h =
-        table[i0 | 1] ^
-        table[i1 | 1] ^
-        table[i2 | 1] ^
-        table[i3 | 1] ^
-        table[i4 | 1] ^
-        table[i5 | 1] ^
-        table[i6 | 1] ^
-        table[i7 | 1];
+  if (blocks !== 0) {
+    for (let power = 4; blocks !== 0; blocks >>>= 1, power++) {
+      if ((blocks & 1) !== 0) {
+        let table = zeroPowerTables[power];
+        if (table === undefined) table = getZeroPowerTable(power);
+        const m = l;
+        const g = h;
+        const i0 = (m & 255) << 1;
+        const i1 = 512 | (((m >>> 8) & 255) << 1);
+        const i2 = 1024 | (((m >>> 16) & 255) << 1);
+        const i3 = 1536 | ((m >>> 24) << 1);
+        const i4 = 2048 | ((g & 255) << 1);
+        const i5 = 2560 | (((g >>> 8) & 255) << 1);
+        const i6 = 3072 | (((g >>> 16) & 255) << 1);
+        const i7 = 3584 | ((g >>> 24) << 1);
+        l =
+          table[i0] ^
+          table[i1] ^
+          table[i2] ^
+          table[i3] ^
+          table[i4] ^
+          table[i5] ^
+          table[i6] ^
+          table[i7];
+        h =
+          table[i0 | 1] ^
+          table[i1 | 1] ^
+          table[i2 | 1] ^
+          table[i3 | 1] ^
+          table[i4 | 1] ^
+          table[i5 | 1] ^
+          table[i6 | 1] ^
+          table[i7 | 1];
+      }
     }
   }
   high = h;

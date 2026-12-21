@@ -588,7 +588,7 @@ export const reportStartup = (
       const encoder = createStateEncoder({ allowObservedEnumerated: true });
       const kept = encoder.encodeEach(candidateValues);
       if (kept.length > 0) {
-        let keptStartup: [number, string, string][] = [];
+        const keptStartup: [number, string, string][] = [];
         let keptInitValues = 0;
         for (let i = 0; i < kept.length; i++) {
           const idx = kept[i];
