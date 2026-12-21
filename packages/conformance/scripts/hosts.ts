@@ -12,7 +12,12 @@ import {
 } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
 import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
-import { getBackendInput, type SuiteTest, type TestContext } from "./test-file";
+import {
+  GENERATED_DIRECTORY,
+  getBackendInput,
+  type SuiteTest,
+  type TestContext,
+} from "./test-file";
 import {
   getBackend,
   getBackendOracleCommand,
@@ -338,12 +343,8 @@ const runTlc = async (
     limits: options,
     expressionWorkers:
       command === TLA_TS &&
-      test.metadata.features?.some(
-        (feature) =>
-          feature === "value-matrix" ||
-          feature === "operator-precedence" ||
-          (feature === "random-expression" && !SLOW_RANDOM_EXPRESSIONS.has(test.moduleName)),
-      )
+      test.path.startsWith(GENERATED_DIRECTORY) &&
+      !SLOW_RANDOM_EXPRESSIONS.has(test.moduleName)
         ? options.expressionWorkers
         : undefined,
   });

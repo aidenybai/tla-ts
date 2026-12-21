@@ -14,6 +14,7 @@ import {
   UnknownHostError,
 } from "../scripts/hosts";
 import {
+  GENERATED_DIRECTORY,
   getContexts,
   getCorrection,
   getRecording,
@@ -250,8 +251,12 @@ describe("runTest on generated expressions", () => {
         "equality/model_value/equals_model_value__model_value.tla",
         "precedence/approx/prec_approx__approx.tla",
         "random/000/random_00006.tla",
+        "levels/level_always__action.tla",
+        "state_space/case/branch/space_case__branch__action_constraint.tla",
+        "liveness/branch_and_sink/strong/live_branch_and_sink__strong__always_eventually_action.tla",
+        "config_values/assignment/definition/cfg_assignment__definition__add.tla",
       ]) {
-        const path = join(SUITE_DIRECTORY, "tlc/generated", file);
+        const path = join(GENERATED_DIRECTORY, file);
         const test = parseTest(path, readFileSync(path, "utf8"));
         if (!test) throw new Error("expected a test");
         const context = getContexts(test)[0];
