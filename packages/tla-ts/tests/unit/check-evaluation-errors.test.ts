@@ -8308,6 +8308,54 @@ describe("evaluation errors match TLC", () => {
 
   it.each([
     [
+      "x' = {r \\in SUBSET {1, 2} : PrintT(r) /\\ (r # {2} \\/ 1 \\div 0 = 1)} \\cup {{9}}",
+      ["{}", "{1}", "{2}"],
+      [
+        "Line 5, column 37 to line 5, column 74 in M",
+        "Line 5, column 51 to line 5, column 73 in M",
+        "Line 5, column 62 to line 5, column 73 in M",
+        "Line 5, column 62 to line 5, column 69 in M",
+      ],
+    ],
+    [
+      "x' = {r \\in SUBSET {1, 2} : PrintT(r) /\\ (r # {2} \\/ 1 \\div 0 = 1)} \\cap SUBSET (1 .. 5)",
+      ["{}", "{1}", "{2}"],
+      [
+        "Line 5, column 37 to line 5, column 74 in M",
+        "Line 5, column 51 to line 5, column 73 in M",
+        "Line 5, column 62 to line 5, column 73 in M",
+        "Line 5, column 62 to line 5, column 69 in M",
+      ],
+    ],
+    [
+      "x' = Cardinality({r \\in SUBSET {1, 2} : PrintT(r) /\\ (r # {2} \\/ 1 \\div 0 = 1)} \\ {{9}})",
+      ["{}", "{1}", "{2}"],
+      [
+        "Line 5, column 9 to line 5, column 96 in M",
+        "Line 5, column 14 to line 5, column 96 in M",
+        "Line 5, column 49 to line 5, column 86 in M",
+        "Line 5, column 63 to line 5, column 85 in M",
+        "Line 5, column 74 to line 5, column 85 in M",
+        "Line 5, column 74 to line 5, column 81 in M",
+      ],
+    ],
+  ])(
+    "evaluates a filter that fails inside a set operation once per conversion under coverage, as TLC does: %s",
+    async (next, printed, callStack) => {
+      const prints: string[] = [];
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == ${next}\n====`,
+        config: "INIT Init\nNEXT Next",
+        coverage: 1,
+        onPrint: (text) => prints.push(text),
+      });
+      expect(prints).toEqual(printed);
+      expect(formatCallStackLines(result)).toEqual(callStack);
+    },
+  );
+
+  it.each([
+    [
       'x\' = x /\\ \\A e \\in ((1..20) \\cup SUBSET {1, "a"}) : TRUE',
       COMPARE_REASON,
       [
