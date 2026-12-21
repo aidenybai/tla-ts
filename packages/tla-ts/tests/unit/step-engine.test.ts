@@ -635,6 +635,45 @@ describe("runs a script's typed array operations on the native heap", () => {
   });
 });
 
+describe("converts a native index and argument list as the spec does", () => {
+  const getSource = (expected: string) => `
+    function count() {
+      return 1;
+    }
+    const empty = new ArrayBuffer(-0);
+    const view = new DataView(new ArrayBuffer(4), -0, -0);
+    const thrown = [undefined, null, 1].map((list) => {
+      try {
+        return String(Reflect.apply(count, null, list));
+      } catch (error) {
+        return error.constructor.name;
+      }
+    });
+    const seen = [Object.is(empty.byteLength, 0), Object.is(view.byteOffset, 0),
+      Object.is(view.byteLength, 0), ...thrown].join();
+    if (seen !== ${JSON.stringify(expected)}) throw new Error("seen " + seen);
+  `;
+
+  it("turns -0 into +0 and rejects a list that isn't an object", async () => {
+    const source = getSource("true,true,true,TypeError,TypeError,TypeError");
+    expect(() => runInNewContext(source)).not.toThrow();
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getEntries(native, "Program compared")).toBe(1);
+    expect(getCounts(native)).toEqual(getCounts(await checkTest262Script(source, "off")));
+  });
+
+  it("stops where the script expects -0 and calls with no list", async () => {
+    const source = getSource("false,false,false,1,1,TypeError");
+    expect(() => runInNewContext(source)).toThrow(
+      "seen true,true,true,TypeError,TypeError,TypeError",
+    );
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("error");
+    expect(native.message).toBe((await checkTest262Script(source, "off")).message);
+  });
+});
+
 describe("keeps typed array pages private to each successor", () => {
   const source = `
     let values = new Uint16Array(130);
