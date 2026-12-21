@@ -73,6 +73,7 @@ export interface CompiledInput extends Omit<CompiledSpec, "name"> {
   shownNames?: ReadonlyMap<string, string>;
   isLowered?: boolean;
   serviceVariables?: ServiceVariables;
+  callLimit?: number;
 }
 
 // The escapes of a TLA+ string literal, which TLC reads and prints.
@@ -617,6 +618,7 @@ const getTypelessWarnings = async (
 interface EntryOptions {
   setBound?: number;
   isStrict?: boolean;
+  calls?: number;
   heldExports?: ReadonlyMap<number, string>;
   isLowerable?: boolean;
 }
@@ -1378,5 +1380,6 @@ export const compileServiceDirectory = async (
     shownNames: model.shownNames,
     isLowered: model.isLowered,
     serviceVariables: model.serviceVariables,
+    callLimit: model.callLimit,
   };
 };
