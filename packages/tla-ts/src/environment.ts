@@ -2,6 +2,7 @@ import {
   getBodyModule,
   getBuiltBody,
   getDefinitionNameTable,
+  getLazyArrayGetter,
   getLazyBodiesGroup,
   getLazyDefinitionList,
   getStoredBody,
@@ -285,11 +286,12 @@ interface LazyDefinitionMapLayer {
   readonly definitions: readonly Definition[];
   readonly table: LazyDefinitionNameTable;
   deleted: Set<string> | undefined;
+  hasOverrides: boolean;
 }
 
 export class LayeredDefinitions implements Map<string, Definition> {
   readonly own = new Map<string, Definition>();
-  private readonly lookup = new Map<string, Definition>();
+  private readonly layerCache = new Map<string, Definition>();
   readonly layers: LazyDefinitionMapLayer[] = [];
 
   addLayer(
@@ -298,14 +300,28 @@ export class LayeredDefinitions implements Map<string, Definition> {
     definitions: readonly Definition[],
     table: LazyDefinitionNameTable,
   ): LazyDefinitionMapLayer {
+    let hasOverrides = false;
+    const suffixLen = suffix.length;
+    const lastChar = suffix.charCodeAt(suffixLen - 1);
+    for (const key of this.own.keys()) {
+      if (
+        key.length > suffixLen &&
+        key.charCodeAt(key.length - 1) === lastChar &&
+        key.endsWith(suffix)
+      ) {
+        hasOverrides = true;
+        break;
+      }
+    }
     const layer: LazyDefinitionMapLayer = {
       suffix,
-      suffixLen: suffix.length,
-      lastChar: suffix.charCodeAt(suffix.length - 1),
+      suffixLen,
+      lastChar,
       moduleName,
       definitions,
       table,
       deleted: undefined,
+      hasOverrides,
     };
     this.layers.push(layer);
     return layer;
@@ -313,7 +329,6 @@ export class LayeredDefinitions implements Map<string, Definition> {
 
   setDirect(key: string, value: Definition): void {
     this.own.set(key, value);
-    this.lookup.set(key, value);
   }
 
   hasLayerWithSuffix(suffix: string): boolean {
@@ -326,13 +341,9 @@ export class LayeredDefinitions implements Map<string, Definition> {
 
   setBatchDirect(keys: readonly string[], defs: readonly Definition[], isDef: Uint8Array): void {
     const own = this.own;
-    const lookup = this.lookup;
     for (let i = 0; i < defs.length; i++) {
       if (isDef[i] === 0) continue;
-      const k = keys[i];
-      const d = defs[i];
-      own.set(k, d);
-      lookup.set(k, d);
+      own.set(keys[i], defs[i]);
     }
   }
 
@@ -346,24 +357,38 @@ export class LayeredDefinitions implements Map<string, Definition> {
   }
 
   get(key: string): Definition | undefined {
-    const found = this.lookup.get(key);
-    if (found !== undefined) return found;
     const layers = this.layers;
     const layerCount = layers.length;
-    if (layerCount === 0) return undefined;
+    if (layerCount === 0) return this.own.get(key);
     const keyLen = key.length;
-    if (keyLen === 0) return undefined;
+    if (keyLen === 0) return this.own.get(key);
     const last = key.charCodeAt(keyLen - 1);
     if (layerCount === 1) {
       const layer = layers[0];
-      if (last !== layer.lastChar || keyLen <= layer.suffixLen || !key.endsWith(layer.suffix)) {
-        return undefined;
+      if (last === layer.lastChar && keyLen > layer.suffixLen && key.endsWith(layer.suffix)) {
+        if (layer.hasOverrides) {
+          const ownFound = this.own.get(key);
+          if (ownFound !== undefined) return ownFound;
+        }
+        const layerCache = this.layerCache;
+        if (layerCache.size > 0) {
+          const cached = layerCache.get(key);
+          if (cached !== undefined) return cached;
+        }
+        const name = key.slice(0, keyLen - layer.suffixLen);
+        if (layer.deleted?.has(name)) return undefined;
+        const def = layer.table.get(name);
+        if (def !== undefined) layerCache.set(key, def);
+        return def;
       }
-      const name = key.slice(0, keyLen - layer.suffixLen);
-      if (layer.deleted?.has(name)) return undefined;
-      const def = layer.table.get(name);
-      if (def !== undefined) this.lookup.set(key, def);
-      return def;
+      return this.own.get(key);
+    }
+    const found = this.own.get(key);
+    if (found !== undefined) return found;
+    const layerCache = this.layerCache;
+    if (layerCache.size > 0) {
+      const cached = layerCache.get(key);
+      if (cached !== undefined) return cached;
     }
     for (let i = 0; i < layerCount; i++) {
       const layer = layers[i];
@@ -371,7 +396,7 @@ export class LayeredDefinitions implements Map<string, Definition> {
         const name = key.slice(0, keyLen - layer.suffixLen);
         if (layer.deleted?.has(name)) return undefined;
         const def = layer.table.get(name);
-        if (def !== undefined) this.lookup.set(key, def);
+        if (def !== undefined) layerCache.set(key, def);
         return def;
       }
     }
@@ -379,11 +404,15 @@ export class LayeredDefinitions implements Map<string, Definition> {
   }
 
   getArity(key: string): number | undefined {
-    const found = this.lookup.get(key);
-    if (found !== undefined) return found.kind === "Operator" ? found.params.length : 0;
     const layers = this.layers;
     const layerCount = layers.length;
+    const ownFound = this.own.get(key);
+    if (ownFound !== undefined) return ownFound.kind === "Operator" ? ownFound.params.length : 0;
     if (layerCount === 0) return undefined;
+    if (this.layerCache.size > 0) {
+      const cached = this.layerCache.get(key);
+      if (cached !== undefined) return cached.kind === "Operator" ? cached.params.length : 0;
+    }
     const keyLen = key.length;
     if (keyLen === 0) return undefined;
     const last = key.charCodeAt(keyLen - 1);
@@ -399,26 +428,29 @@ export class LayeredDefinitions implements Map<string, Definition> {
   }
 
   getMaterialized(key: string): Definition | undefined {
-    return this.lookup.get(key);
+    return this.own.get(key) ?? (this.layerCache.size > 0 ? this.layerCache.get(key) : undefined);
   }
 
   has(key: string): boolean {
-    if (this.lookup.has(key)) return true;
     const layers = this.layers;
     const layerCount = layers.length;
-    if (layerCount === 0) return false;
+    if (layerCount === 0) return this.own.has(key);
     const keyLen = key.length;
-    if (keyLen === 0) return false;
+    if (keyLen === 0) return this.own.has(key);
     const last = key.charCodeAt(keyLen - 1);
     if (layerCount === 1) {
       const layer = layers[0];
-      if (last !== layer.lastChar || keyLen <= layer.suffixLen || !key.endsWith(layer.suffix)) {
-        return false;
+      if (last === layer.lastChar && keyLen > layer.suffixLen && key.endsWith(layer.suffix)) {
+        if (layer.hasOverrides && this.own.has(key)) return true;
+        if (this.layerCache.size > 0 && this.layerCache.has(key)) return true;
+        const name = key.slice(0, keyLen - layer.suffixLen);
+        if (layer.deleted?.has(name)) return false;
+        return layer.table.getIndex(name) !== -1;
       }
-      const name = key.slice(0, keyLen - layer.suffixLen);
-      if (layer.deleted?.has(name)) return false;
-      return layer.table.getIndex(name) !== -1;
+      return this.own.has(key);
     }
+    if (this.own.has(key)) return true;
+    if (this.layerCache.size > 0 && this.layerCache.has(key)) return true;
     for (let i = 0; i < layerCount; i++) {
       const layer = layers[i];
       if (last === layer.lastChar && keyLen > layer.suffixLen && key.endsWith(layer.suffix)) {
@@ -435,9 +467,19 @@ export class LayeredDefinitions implements Map<string, Definition> {
     for (let i = 0; i < this.layers.length; i++) {
       const layer = this.layers[i];
       const defs = layer.definitions;
+      const getItem = getLazyArrayGetter(defs);
       const deleted = layer.deleted;
       if (deleted === undefined || deleted.size === 0) {
-        for (let j = 0; j < defs.length; j++) visit(defs[j]);
+        if (getItem !== undefined) {
+          for (let j = 0; j < defs.length; j++) visit(getItem(j));
+        } else {
+          for (let j = 0; j < defs.length; j++) visit(defs[j]);
+        }
+      } else if (getItem !== undefined) {
+        for (let j = 0; j < defs.length; j++) {
+          const def = getItem(j);
+          if (!deleted.has(def.name)) visit(def);
+        }
       } else {
         for (let j = 0; j < defs.length; j++) {
           const def = defs[j];
@@ -551,6 +593,7 @@ export class LayeredDefinitions implements Map<string, Definition> {
       const layer = layers[i];
       const suffix = layer.suffix;
       if (key.length > suffix.length && key.endsWith(suffix)) {
+        layer.hasOverrides = true;
         const name = key.slice(0, key.length - suffix.length);
         if (layer.table.getIndex(name) !== -1) {
           (layer.deleted ??= new Set()).add(name);
@@ -558,8 +601,8 @@ export class LayeredDefinitions implements Map<string, Definition> {
         break;
       }
     }
+    if (this.layerCache.size > 0) this.layerCache.delete(key);
     this.own.set(key, value);
-    this.lookup.set(key, value);
     return this;
   }
 
@@ -580,7 +623,7 @@ export class LayeredDefinitions implements Map<string, Definition> {
 
   delete(key: string): boolean {
     let removed = this.own.delete(key);
-    this.lookup.delete(key);
+    if (this.layerCache.size > 0) this.layerCache.delete(key);
     const layers = this.layers;
     for (let i = 0; i < layers.length; i++) {
       const layer = layers[i];
@@ -599,7 +642,7 @@ export class LayeredDefinitions implements Map<string, Definition> {
 
   clear(): void {
     this.own.clear();
-    this.lookup.clear();
+    this.layerCache.clear();
     this.layers.length = 0;
   }
 

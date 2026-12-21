@@ -4166,6 +4166,44 @@ const fastMemberCallee = (
   return calleePort(new NRef(base as NativeValue, name, strict, EMPTY));
 };
 
+const fastMemberGetValue = (
+  base: Slot,
+  name: string,
+  strict: boolean,
+  propValPort: (state: typeof STATE, value: NativeValue, key: NativeValue, pos: Value) => Slot,
+  getValPort: (state: typeof STATE, ref: NRef) => Slot,
+): Slot => {
+  if (base === ABRUPT) return ABRUPT;
+  if (base instanceof NObj) {
+    return propValPort(STATE, base, name, registers.constants.empty);
+  }
+  return getValPort(STATE, new NRef(base as NativeValue, name, strict, EMPTY));
+};
+
+const fastMemberKeyGetValue = (
+  base: NativeValue,
+  key: Slot,
+  strict: boolean,
+  propValPort: (state: typeof STATE, value: NativeValue, key: NativeValue, pos: Value) => Slot,
+  getValPort: (state: typeof STATE, ref: NRef) => Slot,
+): Slot => {
+  if (key === ABRUPT) return ABRUPT;
+  if (base instanceof NObj) {
+    if (typeof key === "string" || key instanceof NSym) {
+      return propValPort(STATE, base, key, registers.constants.empty);
+    }
+    if (
+      typeof key === "number" &&
+      Number.isInteger(key) &&
+      key >= -2147483648 &&
+      key <= 2147483647
+    ) {
+      return propValPort(STATE, base, String(key === 0 ? 0 : key), registers.constants.empty);
+    }
+  }
+  return getValPort(STATE, new NRef(base, key as NativeValue, strict, EMPTY));
+};
+
 const fastForIncrementThen = (context: NativeValue, value: NativeValue, result: Slot): Slot => {
   if (result === ABRUPT) return ABRUPT;
   const heap = registers.nativeHeap;
@@ -4425,6 +4463,8 @@ export const HELPERS = {
   rt: fastResultThen,
   gv: fastGetValueThen,
   mc: fastMemberCallee,
+  mg: fastMemberGetValue,
+  mk: fastMemberKeyGetValue,
   l2: callLazy2,
   l3: callLazy3,
   l4: callLazy4,
@@ -7139,7 +7179,351 @@ const compileStoredApply = (sc: StoredCompilerState, unit: Unit, node: number): 
     }
     case ES_OP_GET_VALUE_THEN: {
       if (count === 1 && sc.portGetValue !== undefined) {
-        const result = convert(unit, compileStoredExpression(sc, unit, operands[first]), "result");
+        const argNode = operands[first];
+        if (
+          sc.portPropertyValue !== undefined &&
+          unit.inlined < INLINED_MOST &&
+          unit.slotCount < 64 &&
+          kinds[argNode] === CODE_KINDS.Apply &&
+          code.counts[argNode] === 2 &&
+          resolveStoredOp(sc, names[argNode]) === SC_OP_PROG
+        ) {
+          const memberDef = sc.defsById.get(names[argNode]);
+          const memberLazy = memberDef !== undefined ? getLazyStoredBody(memberDef) : undefined;
+          if (
+            memberDef !== undefined &&
+            !memberDef.isRecursive &&
+            memberLazy !== undefined &&
+            memberLazy.stored === sc.stored &&
+            memberDef.params.length === 2 &&
+            memberDef.params[0].name === "s" &&
+            memberDef.params[0].arity === 0 &&
+            memberDef.params[1].arity === 0
+          ) {
+            const body = sc.stored.bodyNodes[memberLazy.tree];
+            if (kinds[body] === CODE_KINDS.Let && code.counts[body] === 2) {
+              const letFirst = firsts[body];
+              const rDef = operands[letFirst];
+              const ifNode = operands[letFirst + 1];
+              if (
+                kinds[rDef] === CODE_KINDS.Definition &&
+                code.counts[rDef] === 1 &&
+                kinds[ifNode] === CODE_KINDS.If &&
+                code.counts[ifNode] === 3
+              ) {
+                const rNameId = names[rDef];
+                const baseExpr = operands[firsts[rDef]];
+                const ifFirst = firsts[ifNode];
+                const condNode = operands[ifFirst];
+                const thenNode = operands[ifFirst + 1];
+                const elseNode = operands[ifFirst + 2];
+                if (
+                  kinds[condNode] === CODE_KINDS.Apply &&
+                  code.counts[condNode] === 1 &&
+                  texts[names[condNode]] === "IsAbrupt" &&
+                  kinds[operands[firsts[condNode]]] === CODE_KINDS.Identifier &&
+                  names[operands[firsts[condNode]]] === rNameId &&
+                  kinds[thenNode] === CODE_KINDS.Identifier &&
+                  names[thenNode] === rNameId &&
+                  kinds[elseNode] === CODE_KINDS.Apply
+                ) {
+                  const elseOpName = texts[names[elseNode]];
+                  // Pattern 1: Ok(r.s, Reference(Val(r), Str(units), strict, Empty))
+                  if (elseOpName === "Ok" && code.counts[elseNode] === 2) {
+                    const okFirst = firsts[elseNode];
+                    const okState = operands[okFirst];
+                    const refNode = operands[okFirst + 1];
+                    if (
+                      kinds[okState] === CODE_KINDS.FieldAccess &&
+                      texts[names[okState]] === "s" &&
+                      kinds[operands[firsts[okState]]] === CODE_KINDS.Identifier &&
+                      names[operands[firsts[okState]]] === rNameId &&
+                      kinds[refNode] === CODE_KINDS.Apply &&
+                      code.counts[refNode] === 4 &&
+                      texts[names[refNode]] === "Reference"
+                    ) {
+                      const refFirst = firsts[refNode];
+                      const refVal = operands[refFirst];
+                      const propNode = operands[refFirst + 1];
+                      const strictNode = operands[refFirst + 2];
+                      const emptyNode = operands[refFirst + 3];
+                      const strictText =
+                        kinds[strictNode] === CODE_KINDS.Identifier ? texts[names[strictNode]] : "";
+                      if (
+                        kinds[refVal] === CODE_KINDS.Apply &&
+                        code.counts[refVal] === 1 &&
+                        texts[names[refVal]] === "Val" &&
+                        kinds[operands[firsts[refVal]]] === CODE_KINDS.Identifier &&
+                        names[operands[firsts[refVal]]] === rNameId &&
+                        kinds[propNode] === CODE_KINDS.Apply &&
+                        code.counts[propNode] === 1 &&
+                        texts[names[propNode]] === "Str" &&
+                        (strictText === "TRUE" || strictText === "FALSE") &&
+                        kinds[emptyNode] === CODE_KINDS.Identifier &&
+                        texts[names[emptyNode]] === "Empty"
+                      ) {
+                        const unitsNode = operands[firsts[propNode]];
+                        const savedRefs = unit.references.length;
+                        const compiledUnits = !isStoredLocal(sc, unitsNode)
+                          ? compileStoredExpression(sc, unit, unitsNode)
+                          : undefined;
+                        rollbackRefs(unit, savedRefs);
+                        if (compiledUnits?.constant !== undefined) {
+                          const propStr = unitsToString(compiledUnits.constant);
+                          const memberKey = resolveStoredKey(sc, names[argNode]);
+                          const argFirst = firsts[argNode];
+                          const savedSlotCount = unit.slotCount;
+                          const savedVersion = unit.version;
+                          const savedInlined = unit.inlined;
+                          const savedInlinedDepsLen =
+                            unit.inlinedDeps !== undefined ? unit.inlinedDeps.length : 0;
+                          const steps: string[] = [];
+                          const stateArg = convert(
+                            unit,
+                            compileStoredExpression(sc, unit, operands[argFirst]),
+                            "state",
+                          );
+                          if (stateArg !== "H.S") steps.push(stateArg);
+                          const compiledCtx = compileStoredExpression(
+                            sc,
+                            unit,
+                            operands[argFirst + 1],
+                          );
+                          let ctxSlot = -1;
+                          let ctxConst: Value | undefined;
+                          if (compiledCtx.constant !== undefined) {
+                            ctxConst = compiledCtx.constant;
+                          } else {
+                            const ctxJs = convert(unit, compiledCtx, "n");
+                            if (isPureSlotJs(ctxJs) && ctxJs !== "H.S") {
+                              ctxSlot = Number(ctxJs.slice(1));
+                            } else {
+                              ctxSlot = unit.slotCount++;
+                              steps.push(`${getLocalSlotJs(ctxSlot)}=${ctxJs}`);
+                            }
+                          }
+                          const defNode = sc.stored.definitionNodes[memberLazy.tree];
+                          const defFirst = firsts[defNode];
+                          const savedUndo = sc.undoDepth;
+                          const savedEpoch = sc.currentEpoch;
+                          let nextEpoch = sc.nextEpoch + 1;
+                          if (nextEpoch >= 0x7fffffff) {
+                            sc.localEpoch.fill(0);
+                            nextEpoch = 1;
+                          }
+                          sc.nextEpoch = nextEpoch;
+                          sc.currentEpoch = nextEpoch;
+                          pushStoredLocal(
+                            sc,
+                            names[operands[defFirst]],
+                            0,
+                            SC_REP_STATE,
+                            unit.version,
+                            1,
+                          );
+                          if (ctxSlot === -1) {
+                            pushStoredLocal(
+                              sc,
+                              names[operands[defFirst + 1]],
+                              0,
+                              SC_REP_CONST,
+                              unit.version,
+                              0,
+                              -1,
+                              ctxConst,
+                            );
+                          } else {
+                            pushStoredLocal(
+                              sc,
+                              names[operands[defFirst + 1]],
+                              ctxSlot,
+                              SC_REP_N,
+                              unit.version,
+                              0,
+                            );
+                          }
+                          const entryFrameSlot = unit.entryFrameSlot;
+                          unit.entryFrameSlot = undefined;
+                          unit.inlined++;
+                          if (unit.inlinedDeps !== undefined) {
+                            unit.inlinedDeps.push({ key: memberKey, tree: memberLazy.tree });
+                          }
+                          let baseCode: Code | undefined;
+                          try {
+                            baseCode = compileStoredExpression(sc, unit, baseExpr);
+                          } catch (error) {
+                            unit.entryFrameSlot = entryFrameSlot;
+                            if (!(error instanceof TlaStepEngineFallback)) throw error;
+                            unit.slotCount = savedSlotCount;
+                            unit.version = savedVersion;
+                            unit.inlined = savedInlined;
+                            if (unit.inlinedDeps !== undefined) {
+                              unit.inlinedDeps.length = savedInlinedDepsLen;
+                            }
+                            baseCode = undefined;
+                          } finally {
+                            unwindStoredLocals(sc, savedUndo);
+                            sc.currentEpoch = savedEpoch;
+                          }
+                          if (baseCode !== undefined) {
+                            const frameSlot = unit.entryFrameSlot;
+                            unit.entryFrameSlot = entryFrameSlot;
+                            if (frameSlot !== undefined) steps.push(getFrameSaving(frameSlot));
+                            const baseJs = convert(unit, baseCode, "result");
+                            const propRef = addReference(unit, propStr);
+                            const propValRef = addReference(unit, sc.portPropertyValue.run);
+                            const getValRef = addReference(unit, sc.portGetValue.run);
+                            nextVersion(unit);
+                            const callJs = `H.mg(${baseJs},${propRef},${strictText === "TRUE" ? "true" : "false"},${propValRef},${getValRef})`;
+                            return {
+                              rep: "result",
+                              js: steps.length === 0 ? callJs : `(${steps.join(",")},${callJs})`,
+                            };
+                          }
+                        }
+                      }
+                    }
+                  } else if (elseOpName === "MemberKeyThen" && code.counts[elseNode] === 3) {
+                    // Pattern 2: MemberKeyThen(Val(r), strict, <keyExpr>)
+                    const mkFirst = firsts[elseNode];
+                    const mkVal = operands[mkFirst];
+                    const strictNode = operands[mkFirst + 1];
+                    const keyExpr = operands[mkFirst + 2];
+                    const strictText =
+                      kinds[strictNode] === CODE_KINDS.Identifier ? texts[names[strictNode]] : "";
+                    if (
+                      kinds[mkVal] === CODE_KINDS.Apply &&
+                      code.counts[mkVal] === 1 &&
+                      texts[names[mkVal]] === "Val" &&
+                      kinds[operands[firsts[mkVal]]] === CODE_KINDS.Identifier &&
+                      names[operands[firsts[mkVal]]] === rNameId &&
+                      (strictText === "TRUE" || strictText === "FALSE")
+                    ) {
+                      const memberKey = resolveStoredKey(sc, names[argNode]);
+                      const argFirst = firsts[argNode];
+                      const savedSlotCount = unit.slotCount;
+                      const savedVersion = unit.version;
+                      const savedInlined = unit.inlined;
+                      const savedInlinedDepsLen =
+                        unit.inlinedDeps !== undefined ? unit.inlinedDeps.length : 0;
+                      const savedRefsLen = unit.references.length;
+                      const steps: string[] = [];
+                      const stateArg = convert(
+                        unit,
+                        compileStoredExpression(sc, unit, operands[argFirst]),
+                        "state",
+                      );
+                      if (stateArg !== "H.S") steps.push(stateArg);
+                      const compiledCtx = compileStoredExpression(sc, unit, operands[argFirst + 1]);
+                      let ctxSlot = -1;
+                      let ctxConst: Value | undefined;
+                      if (compiledCtx.constant !== undefined) {
+                        ctxConst = compiledCtx.constant;
+                      } else {
+                        const ctxJs = convert(unit, compiledCtx, "n");
+                        if (isPureSlotJs(ctxJs) && ctxJs !== "H.S") {
+                          ctxSlot = Number(ctxJs.slice(1));
+                        } else {
+                          ctxSlot = unit.slotCount++;
+                          steps.push(`${getLocalSlotJs(ctxSlot)}=${ctxJs}`);
+                        }
+                      }
+                      const defNode = sc.stored.definitionNodes[memberLazy.tree];
+                      const defFirst = firsts[defNode];
+                      const savedUndo = sc.undoDepth;
+                      const savedEpoch = sc.currentEpoch;
+                      let nextEpoch = sc.nextEpoch + 1;
+                      if (nextEpoch >= 0x7fffffff) {
+                        sc.localEpoch.fill(0);
+                        nextEpoch = 1;
+                      }
+                      sc.nextEpoch = nextEpoch;
+                      sc.currentEpoch = nextEpoch;
+                      pushStoredLocal(
+                        sc,
+                        names[operands[defFirst]],
+                        0,
+                        SC_REP_STATE,
+                        unit.version,
+                        1,
+                      );
+                      if (ctxSlot === -1) {
+                        pushStoredLocal(
+                          sc,
+                          names[operands[defFirst + 1]],
+                          0,
+                          SC_REP_CONST,
+                          unit.version,
+                          0,
+                          -1,
+                          ctxConst,
+                        );
+                      } else {
+                        pushStoredLocal(
+                          sc,
+                          names[operands[defFirst + 1]],
+                          ctxSlot,
+                          SC_REP_N,
+                          unit.version,
+                          0,
+                        );
+                      }
+                      const entryFrameSlot = unit.entryFrameSlot;
+                      unit.entryFrameSlot = undefined;
+                      unit.inlined++;
+                      if (unit.inlinedDeps !== undefined) {
+                        unit.inlinedDeps.push({ key: memberKey, tree: memberLazy.tree });
+                      }
+                      let baseCode: Code | undefined;
+                      let keyCode: Code | undefined;
+                      let baseSlot = -1;
+                      try {
+                        baseCode = compileStoredExpression(sc, unit, baseExpr);
+                        baseSlot = unit.slotCount++;
+                        const baseJs = convert(unit, baseCode, "result");
+                        steps.push(`${getLocalSlotJs(baseSlot)}=${baseJs}`);
+                        nextVersion(unit);
+                        pushStoredLocal(sc, rNameId, baseSlot, SC_REP_RESULT, unit.version, 0);
+                        keyCode = compileStoredExpression(sc, unit, keyExpr);
+                      } catch (error) {
+                        unit.entryFrameSlot = entryFrameSlot;
+                        if (!(error instanceof TlaStepEngineFallback)) throw error;
+                        unit.slotCount = savedSlotCount;
+                        unit.version = savedVersion;
+                        unit.inlined = savedInlined;
+                        if (unit.inlinedDeps !== undefined) {
+                          unit.inlinedDeps.length = savedInlinedDepsLen;
+                        }
+                        rollbackRefs(unit, savedRefsLen);
+                        baseCode = undefined;
+                        keyCode = undefined;
+                      } finally {
+                        unwindStoredLocals(sc, savedUndo);
+                        sc.currentEpoch = savedEpoch;
+                      }
+                      if (baseCode !== undefined && keyCode !== undefined) {
+                        const frameSlot = unit.entryFrameSlot;
+                        unit.entryFrameSlot = entryFrameSlot;
+                        if (frameSlot !== undefined) steps.push(getFrameSaving(frameSlot));
+                        const baseSlotJs = getLocalSlotJs(baseSlot);
+                        const keyJs = convert(unit, keyCode, "result");
+                        const propValRef = addReference(unit, sc.portPropertyValue.run);
+                        const getValRef = addReference(unit, sc.portGetValue.run);
+                        nextVersion(unit);
+                        const callJs = `${baseSlotJs}===H.A?H.A:H.mk(${baseSlotJs},${keyJs},${strictText === "TRUE" ? "true" : "false"},${propValRef},${getValRef})`;
+                        return {
+                          rep: "result",
+                          js: `(${steps.join(",")},${callJs})`,
+                        };
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+        const result = convert(unit, compileStoredExpression(sc, unit, argNode), "result");
         const portId = addReference(unit, sc.portGetValue.run);
         nextVersion(unit);
         return { rep: "result", js: `H.gv(${result},${portId})` };

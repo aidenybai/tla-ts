@@ -546,11 +546,17 @@ export const resolveAcceptedModule = (
           const rel = nameId - pTextCount;
           if (kind === CODE_KINDS.Apply) {
             if (tailBang !== undefined && tailBang[rel] === 1) return false;
-            if (tailDeser !== undefined && tailDeser[rel] === 1) tailWide = true;
+            if (tailDeser !== undefined && tailDeser[rel] === 1) {
+              tailWide = true;
+              if (tailBang === undefined) break;
+            }
           } else if (kind === CODE_KINDS.Identifier) {
             if (tailBang !== undefined && tailBang[rel] === 1) return false;
           } else if (kind === CODE_KINDS.String) {
-            if (tailWideArr !== undefined && tailWideArr[rel] === 1) tailWide = true;
+            if (tailWideArr !== undefined && tailWideArr[rel] === 1) {
+              tailWide = true;
+              if (tailBang === undefined) break;
+            }
           }
         }
       }
@@ -633,13 +639,13 @@ export const resolveAcceptedModule = (
           if (textIsWide !== undefined && textIsWide[names[node]] === 1) {
             isWide = true;
             if (node < pSize) prefixWideFound = true;
-            if (node >= pSize || pKey === undefined) break;
+            if (prefixWideFound || node >= pSize || pKey === undefined) break;
           }
         } else if (kind === CODE_KINDS.Apply) {
           if (textIsDeserializer !== undefined && textIsDeserializer[names[node]] === 1) {
             isWide = true;
             if (node < pSize) prefixWideFound = true;
-            if (node >= pSize || pKey === undefined) break;
+            if (prefixWideFound || node >= pSize || pKey === undefined) break;
           }
         }
       }

@@ -285,6 +285,7 @@ export interface SharedParts {
 export abstract class LazyRangeFunction {
   fpCache = 0;
   abstract getSharedParts(): SharedParts | undefined;
+  isDifferentFromBase?(base: FunctionValue): boolean | undefined;
 }
 
 export const markCanonical = (value: FunctionValue) => {
