@@ -15,6 +15,7 @@ import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
 import {
   GENERATED_DIRECTORY,
   getBackendInput,
+  getLongRange,
   type SuiteTest,
   type TestContext,
 } from "./test-file";
@@ -38,9 +39,11 @@ export const TLC_JAR = join(PACKAGE_DIRECTORY, ".oracles/tla2tools.jar");
 
 export const TLC_ARCHIVE = join(PACKAGE_DIRECTORY, ".oracles/tla2tools.jsa");
 
+const JAVA_STARTUP_TIER = "-XX:TieredStopAtLevel=1";
+
 export const TLC_JAVA_OPTIONS = [
   "-XX:+UseSerialGC",
-  "-XX:TieredStopAtLevel=1",
+  JAVA_STARTUP_TIER,
   "-XX:-UsePerfData",
   "-Xmx1g",
   "-Xss2m",
@@ -62,15 +65,23 @@ export const DETERMINISTIC_ARGUMENTS = [
   "-noGenerateSpecTE",
 ];
 
+const TLC = [
+  "java",
+  ...TLC_JAVA_OPTIONS,
+  `-XX:SharedArchiveFile=${TLC_ARCHIVE}`,
+  // A JVM that can't use the archive warns on stdout, where TLC's transcript goes.
+  "-Xlog:cds*=off",
+  "-cp",
+  TLC_JAR,
+  "tlc2.TLC",
+];
+
 const TLA_TS_CLI = join(PACKAGE_DIRECTORY, "../tla-ts/dist/cli.js");
 
 const TLA_TS_OPTIONS = ["--stack-size=8000", "--max-old-space-size=2048"];
 const TLA_TS = ["node", ...TLA_TS_OPTIONS, TLA_TS_CLI];
 const TLA_TS_TLAPM = [...TLA_TS, "tlapm"];
 const TLA_TS_BACKEND = ["node", join(PACKAGE_DIRECTORY, ".scripts/tla-ts-backend.js")];
-
-// V8 enumerates these two billion-element ranges faster in a fresh process.
-const SLOW_RANDOM_EXPRESSIONS = new Set(["random_02309", "random_06973"]);
 
 const SETUP_COMMANDS = new Map([
   [TLC_JAR, "pnpm --filter @tla-ts/conformance fetch-tlc"],
@@ -92,21 +103,7 @@ interface Host {
 }
 
 export const HOSTS = new Map<string, Host>([
-  [
-    "tlc",
-    {
-      tlc: [
-        "java",
-        ...TLC_JAVA_OPTIONS,
-        `-XX:SharedArchiveFile=${TLC_ARCHIVE}`,
-        // A JVM that can't use the archive warns on stdout, where TLC's transcript goes.
-        "-Xlog:cds*=off",
-        "-cp",
-        TLC_JAR,
-        "tlc2.TLC",
-      ],
-    },
-  ],
+  ["tlc", { tlc: TLC }],
   ["tlapm", { tlapm: [TLAPM_BINARY], backend: "oracle" }],
   [
     "tla-ts",
@@ -331,19 +328,21 @@ const runTlc = async (
   const javaDirectory = join(directory, ".java");
   const isJava = basename(command[0]) === "java";
   if (isJava) mkdirSync(javaDirectory);
+  const range = getLongRange(test);
   const shouldReuseWorker = test.path.startsWith(GENERATED_DIRECTORY)
-    ? !SLOW_RANDOM_EXPRESSIONS.has(test.moduleName)
+    ? !range?.shouldStartFreshNode
     : test.metadata.contexts === undefined &&
       (context.name !== "model" || (test.metadata.stack === undefined && !isExitOnly));
   const result = await spawnRun({
     command: [
       command[0],
       ...(isJava ? [`-Djava.io.tmpdir=${javaDirectory}`] : []),
-      ...command
-        .slice(1)
-        .map((argument) =>
-          argument === "-Xss2m" && test.metadata.stack ? `-Xss${test.metadata.stack}` : argument,
-        ),
+      ...command.slice(1).map((argument) => {
+        if (argument === "-Xss2m" && test.metadata.stack) return `-Xss${test.metadata.stack}`;
+        if (argument === JAVA_STARTUP_TIER && range?.shouldOptimizeJava && command === TLC)
+          return "-XX:TieredStopAtLevel=4";
+        return argument;
+      }),
       ...(isExitOnly ? [] : ["-tool"]),
       ...DETERMINISTIC_ARGUMENTS,
       "-metadir",
