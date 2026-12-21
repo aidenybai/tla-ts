@@ -234,4 +234,32 @@ describe("pruneModuleGraph", () => {
     const pruned = pruneModuleGraph(graph);
     expect(keptText(pruned[1])).toContain("export const dead");
   });
+
+  it("preserves exports imported by entry file for ES module linking and model entry bindings", () => {
+    const graph = makeGraph([
+      {
+        path: "entry.js",
+        code: `import { unusedLink } from "./dep.js";\nimport * as Box from "./box.js";\nexport const out = Box.of(1);\n`,
+        targets: { "./dep.js": 2, "./box.js": 3 },
+      },
+      {
+        path: "dep.js",
+        code: `export const unusedLink = 1;\nexport const reallyDead = 2;\n`,
+      },
+      {
+        path: "box.js",
+        code: `export const of = (v: number) => ({ v });\nexport const run = (b: { v: number }) => b.v;\n`,
+      },
+    ]);
+
+    const prunedNoEntries = pruneModuleGraph(graph);
+    expect(keptText(prunedNoEntries[1])).toContain("export const unusedLink");
+    expect(keptText(prunedNoEntries[1])).not.toContain("reallyDead");
+    expect(keptText(prunedNoEntries[2])).toContain("export const of");
+    expect(keptText(prunedNoEntries[2])).not.toContain("export const run");
+
+    const prunedWithEntries = pruneModuleGraph(graph, ["Box", "run"]);
+    expect(keptText(prunedWithEntries[2])).toContain("export const of");
+    expect(keptText(prunedWithEntries[2])).toContain("export const run");
+  });
 });

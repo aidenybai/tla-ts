@@ -1086,8 +1086,8 @@ export class NativeHeap {
   }
 
   private ensureObjectEpochCapacity(id: number) {
-    if (id < this.objectValidEpoch.length) return;
-    let nextLen = Math.max(256, this.objectValidEpoch.length);
+    if (id < this.objectValidEpoch.length && id < this.objectIsExotic.length) return;
+    let nextLen = Math.max(256, this.objectValidEpoch.length, this.objectIsExotic.length);
     while (nextLen <= id) nextLen *= 2;
     const grown = new Int32Array(nextLen);
     grown.set(this.objectValidEpoch);
@@ -2456,6 +2456,7 @@ export class NativeHeap {
     this.kind = [];
     this.isObjectDirty = [];
     this.objectValidEpoch = new Int32Array(0);
+    this.objectIsExotic = new Uint8Array(0);
     this.envValidEpoch = new Int32Array(0);
     this.isEnvironmentDirty = [];
     this.objectReserved = -1;

@@ -5854,7 +5854,10 @@ export const compileToJsTla = (
         }
       }
     }
-    const activeFiles = learned.length === 0 ? pruneModuleGraph(loaded) : loaded;
+    const activeFiles = learned.length === 0 ? pruneModuleGraph(loaded, model.entries) : loaded;
+    if (activeFiles !== loaded && typeof model.steps !== "string") {
+      precomputedSteps = undefined;
+    }
     const moduleKeys =
       activeFiles === loaded ? loadedModuleKeys : getModuleKeys(activeFiles, system);
     for (let i = 0; i < activeFiles.length; i++) {
@@ -6454,6 +6457,7 @@ export const compileToJsTla = (
   const dupKeptPrefix = collectedNames?.keptPrefixCount;
   if (
     dupSnap !== undefined &&
+    dupSnap.prefixTextCount <= textCount &&
     dupTotalUnits !== undefined &&
     dupKeptPrefix !== undefined &&
     dupKeptPrefix > 100 &&

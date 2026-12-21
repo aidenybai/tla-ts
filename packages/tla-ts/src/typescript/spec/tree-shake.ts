@@ -1007,7 +1007,10 @@ const setRangeAndParent = <T extends ts.Node>(node: T, orig: ts.Node): T => {
   return node;
 };
 
-export const pruneModuleGraph = (files: ProgramFile[]): ProgramFile[] => {
+export const pruneModuleGraph = (
+  files: ProgramFile[],
+  entryBindings?: readonly string[],
+): ProgramFile[] => {
   if (files.length <= 1) return files;
   if (files[0].kind !== "module") return files;
 
@@ -3805,11 +3808,38 @@ export const pruneModuleGraph = (files: ProgramFile[]): ProgramFile[] => {
         const t = files[0].targets.get(asts[0].allStaticSpecifiers[i]);
         if (t !== undefined && t > 0) markReachable(t - 1);
       }
+      // Entry file statements are never rewritten, so every named/default import binding in
+      // files[0] stays in its ModuleNode.imports and must remain exported by its target for
+      // ES module linking to succeed.
+      for (const [local, imp] of asts[0].imports) {
+        if (imp.importedName !== "*") {
+          usedImportLocals[0].add(local);
+          const t = files[0].targets.get(imp.specifier);
+          if (t !== undefined && t > 0) markExport(t - 1, imp.importedName);
+        }
+      }
+      // Model harness steps (ModelCall / PathCall) can directly read any binding in entryBindings
+      // from files[0]'s module environment (including namespace imports like `import * as Box`).
+      if (entryBindings !== undefined) {
+        for (let i = 0; i < entryBindings.length; i++) {
+          const name = entryBindings[i];
+          const imp = asts[0].imports.get(name);
+          if (imp !== undefined) {
+            usedImportLocals[0].add(name);
+            const t = files[0].targets.get(imp.specifier);
+            if (t !== undefined && t > 0) markExport(t - 1, imp.importedName);
+          }
+        }
+      }
     }
     for (let i = 1; i < n; i++) {
       if (files[i].kind !== "module") {
         markReachable(i);
-      } else if (files[i].facade !== undefined || files[i].path.startsWith("node:")) {
+      } else if (
+        files[i].facade !== undefined ||
+        files[i].path.startsWith("node:") ||
+        files[i].path.startsWith("tla-ts:")
+      ) {
         markExport(i, "*");
       }
     }
