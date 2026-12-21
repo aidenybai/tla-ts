@@ -812,7 +812,6 @@ interface FrameOptions {
   compiled?: ts.SourceFile;
   isService?: boolean;
   instances?: readonly ClassInstance[];
-  // The classes whose constructor tla-ts can't call, with the reason.
   unbuiltInstances?: ReadonlyMap<string, string>;
   // Whether Node runs the file as an ES module, whose bindings exist only once it loads.
   isModule?: boolean;
