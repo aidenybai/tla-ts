@@ -130,6 +130,7 @@ import {
   markSortedSet,
   createWrittenRecord,
   createTuple,
+  formatLazyFunction,
   formatValue,
   getParametersSize,
   getCardinality,
@@ -1189,14 +1190,14 @@ const bindArgument = (
   bounds: Bound[],
   scope: Scope | undefined,
   argument: Value,
-  functionValue: Value,
+  functionValue: LazyFunctionValue,
 ) => {
   if (bounds.length === 1) {
     const pattern = bounds[0].pattern;
     // Deviation from TLC: FcnLambdaValue#apply returns null for a tuple of the wrong length, which TLC assigns to a variable or dereferences.
     if (pattern.kind === "Tuple" && getSequenceLength(argument) !== pattern.names.length) {
       throw new TlaEvaluationError(
-        `In applying the function\n${prettyPrint(formatValue(functionValue))},\nthe first argument is:\n${prettyPrint(formatValue(argument))}\nwhich does not match its formal parameter.\n`,
+        `In applying the function\n${prettyPrint(formatLazyFunction(functionValue))},\nthe first argument is:\n${prettyPrint(formatValue(argument))}\nwhich does not match its formal parameter.\n`,
       );
     }
     return bindPattern(scope, pattern, argument);
@@ -1433,7 +1434,7 @@ const getRecursiveEvaluator = (
   const template = getLazyFunctionTemplate(definition.bounds, definition.body);
   const build = getLazyFunctionBuilder(definition, template, isVaryingBody);
   const createRecursiveFunction = (context: Context, domain: Value): RebindableLazyFunction => {
-    const compute = (argument: Value, self: Value, isKeepLazy: boolean | undefined) =>
+    const compute = (argument: Value, self: LazyFunctionValue, isKeepLazy: boolean | undefined) =>
       evaluate(
         definition.body,
         withAppliedScope(
