@@ -52,8 +52,8 @@ WebNewElement(s, doc, ns, prefix, local) ==
              [ns |-> ns, prefix |-> prefix, local |-> local,
               name |-> IF prefix = Null THEN local ELSE prefix.value \o <<58>> \o local, attrs |-> <<>>])
 \* Creates a document, whose node document is itself.
-WebNewDocument(s, type, contentType, url) ==
-  LET doc == WebNewNode(s, "Document", Null, [type |-> type, contentType |-> contentType, url |-> url, mode |-> "no-quirks"])
+WebNewDocument(s, interface, type, contentType, url) ==
+  LET doc == WebNewNode(s, interface, Null, [type |-> type, contentType |-> contentType, url |-> url, mode |-> "no-quirks", readiness |-> "complete"])
   IN [s |-> SetSlots(doc.s, doc.v, [doc |-> doc.v]), v |-> doc.v]
 WebIsHtmlDocument(s, doc) == O(s, doc).slots.type = "html"
 
@@ -276,7 +276,7 @@ Node_compareDocumentPosition(s, this, a) ==
 \* Clones a node. A document's clone is its own node document.
 WebCloneOne(s, node, doc) ==
   LET slots == O(s, node).slots IN
-  IF WebIs(s, node, "Document") THEN WebNewDocument(s, slots.type, slots.contentType, slots.url)
+  IF WebIs(s, node, "Document") THEN WebNewDocument(s, slots.iface, slots.type, slots.contentType, slots.url)
   ELSE WebNewNode(s, slots.iface, doc,
          CASE WebIs(s, node, "Element") ->
                 [ns |-> slots.ns, prefix |-> slots.prefix, local |-> slots.local, name |-> slots.name,

@@ -1557,7 +1557,8 @@ const STACK_DEFINITIONS = [
             \\* An await's resumption, of which V8 shows the resumed code's frame, at its position.
             [] o.class = "builtin" /\\ o.slots.id \\in AwaitResumes ->
                  WalkFrames(s, t, e.next, e.site, VisitFrame(s, t, ResumedFrame(s, r, o.slots.data.owner, pos), r))
-            [] OTHER -> Assert(FALSE, "tla-ts can't tell whether Node shows this frame of a stack")`,
+            [] OTHER -> WalkUnshown(s, t, e, r)`,
+  `WalkUnshown(s, t, e, r) == Assert(FALSE, "tla-ts can't tell whether Node shows this frame of a stack")`,
   `ResumedFrame(s, r, owner, pos) ==
   CASE ~r.isText \\/ (owner.kind = "async" /\\ owner.f = Empty) -> [kind |-> "top", pos |-> pos]
     [] owner.kind = "asyncGenerator" -> GeneratorFrame(s, owner.generator, pos)
@@ -1595,6 +1596,7 @@ const STACK_DEFINITIONS = [
   IF HostFileLocation(PositionFile(pos)) = Empty THEN Assert(FALSE, "tla-ts can't tell the location Node gives this file") ELSE
   HostFileLocation(PositionFile(pos)) \\o <<58>> \\o NumToString(NumFromInt(pos[3])) \\o <<58>> \\o NumToString(NumFromInt(pos[4]))`,
   `PositionFile(pos) == pos[1] * 65536 + pos[2]`,
+  `UnknownStackName(message) == Assert(FALSE, message)`,
   `CallText(s, frame, location) ==
   LET name == FunctionName(s, frame.f) IN
   IF ~frame.isNew /\\ ~IsToplevel(s, frame.this) THEN MethodCallText(s, frame, name) \\o N(" (") \\o location \\o N(")")
@@ -1630,7 +1632,7 @@ const STACK_DEFINITIONS = [
             IF o.slots.body.naming.naming \\in {"instanceInit", "staticInit"} THEN o.slots.body.naming.sfi
             ELSE IF isString /\\ (d.value.value # <<>> \\/ o.slots.body.naming.naming # "anonymous") THEN d.value.value
             ELSE DebugName(s, f)
-       [] OTHER -> Assert(FALSE, "tla-ts can't tell the name V8 gives this function")`,
+       [] OTHER -> UnknownStackName("tla-ts can't tell the name V8 gives this function")`,
   // V8 reads the "name" property instead of the inferred name once the function's map leaves its fast path (JSFunction::GetDebugName).
   `DebugName(s, f) ==
   LET o == O(s, f)
@@ -1640,7 +1642,7 @@ const STACK_DEFINITIONS = [
                 ELSE IF Len(SelectSeq(o.keys, IsAddedFunctionKey)) >= 16 THEN "unknown" ELSE "fast"
   IN IF lookup = "slow" THEN (IF isRead THEN read.value ELSE LiteralName(o.slots.body.naming))
      ELSE IF lookup = "fast" \\/ (isRead /\\ read.value = LiteralName(o.slots.body.naming)) THEN LiteralName(o.slots.body.naming)
-     ELSE Assert(FALSE, "tla-ts can't tell whether V8 still names this function by the name it infers")`,
+     ELSE UnknownStackName("tla-ts can't tell whether V8 still names this function by the name it infers")`,
   `IsAddedFunctionKey(k) == k \\notin {SV("length"), SV("name"), SV("prototype"), SV("arguments"), SV("caller")}`,
   // V8 can make a prototype's map fast again on any later property access, so only "slow" is settled.
   `MarkNameLookup(s, f, lookup) ==
@@ -1672,12 +1674,12 @@ const STACK_DEFINITIONS = [
   // The name of a function's literal, or the name V8 infers for it (SharedFunctionInfo::DebugName).
   `LiteralName(naming) ==
   IF naming.sfi # <<>> THEN naming.sfi
-  ELSE IF naming.inferred = Empty THEN Assert(FALSE, "tla-ts can't tell the name V8 infers for this function")
+  ELSE IF naming.inferred = Empty THEN UnknownStackName("tla-ts can't tell the name V8 infers for this function")
   ELSE naming.inferred`,
   `SfiNameOf(s, f) ==
   CASE O(s, f).class = "builtin" -> O(s, f).slots.initialName
     [] O(s, f).class = "function" /\\ "naming" \\in DOMAIN O(s, f).slots.body -> LiteralName(O(s, f).slots.body.naming)
-    [] OTHER -> Assert(FALSE, "tla-ts can't tell the name V8 gives this function")`,
+    [] OTHER -> UnknownStackName("tla-ts can't tell the name V8 gives this function")`,
   `TypeName(s, v) ==
   CASE IsNumber(v) -> N("Number")
     [] IsString(v) -> N("String")
@@ -1696,14 +1698,14 @@ const STACK_DEFINITIONS = [
   `ConstructorName(s, o) ==
   LET a == ChainConstructorName(s, o, o)
       b == MapConstructorName(s, o)
-  IN IF b = <<>> \\/ b = a THEN a ELSE Assert(FALSE, "tla-ts can't tell the constructor name V8 gives this object")`,
+  IN IF b = <<>> \\/ b = a THEN a ELSE UnknownStackName("tla-ts can't tell the constructor name V8 gives this object")`,
   `MapConstructorName(s, o) ==
   LET obj == O(s, o) IN
   CASE "madeBy" \\in DOMAIN obj.slots -> IF SfiNameOf(s, obj.slots.madeBy) = N("Object") THEN <<>> ELSE SfiNameOf(s, obj.slots.madeBy)
     [] obj.class \\in {"ordinary", "error"} -> <<>>
     [] obj.class = "generator" -> IF SfiNameOf(s, obj.slots.ctx.fn) = N("Object") THEN <<>> ELSE SfiNameOf(s, obj.slots.ctx.fn)
     [] obj.class \\in DOMAIN NaturalNames -> NaturalNames[obj.class]
-    [] OTHER -> Assert(FALSE, "tla-ts can't tell the constructor name V8 gives this object")`,
+    [] OTHER -> UnknownStackName("tla-ts can't tell the constructor name V8 gives this object")`,
   `ChainConstructorName(s, receiver, cur) ==
   IF cur = Null \\/ O(s, cur).class = "proxy" THEN ClassName(s, receiver) ELSE
   LET tag == OwnDataValue(O(s, cur), SymToStringTag)
@@ -1718,14 +1720,14 @@ const STACK_DEFINITIONS = [
   CASE O(s, o).class = "ordinary" -> N("Object")
     [] O(s, o).class = "error" -> N("Error")
     [] O(s, o).class \\in DOMAIN NaturalNames -> NaturalNames[O(s, o).class]
-    [] OTHER -> Assert(FALSE, "tla-ts can't tell the class name V8 gives this object")`,
+    [] OTHER -> UnknownStackName("tla-ts can't tell the class name V8 gives this object")`,
   `MethodName(s, f, v) ==
   IF O(s, f).class = "function" /\\ "naming" \\in DOMAIN O(s, f).slots.body /\\
      O(s, f).slots.body.naming.naming \\in {"instanceInit", "staticInit"} THEN <<>> ELSE
   LET start == ReceiverStart(s, v)
       literal == IF O(s, f).class = "builtin" THEN O(s, f).slots.initialName
                  ELSE IF "naming" \\in DOMAIN O(s, f).slots.body THEN O(s, f).slots.body.naming.sfi
-                 ELSE Assert(FALSE, "tla-ts can't tell the name V8 gives this function")
+                 ELSE UnknownStackName("tla-ts can't tell the name V8 gives this function")
       isPrefixed == Len(literal) > 4 /\\ SubSeq(literal, 1, 4) \\in {N("get "), N("set ")}
   IN IF isPrefixed THEN LookupMethodName(s, start, start, f, SubSeq(literal, 5, Len(literal)))
      ELSE IF literal # <<>> THEN LookupMethodName(s, start, start, f, literal)
@@ -1733,7 +1735,7 @@ const STACK_DEFINITIONS = [
      ELSE IF O(s, f).slots.body.naming.inferred # Empty THEN LookupMethodName(s, start, start, f, AfterLastDot(O(s, f).slots.body.naming.inferred))
      ELSE LET inferred == InferMethodName(s, start, f, [n |-> 0, key |-> <<>>]) IN
           IF KeysHolding(s, start, f) \\subseteq {inferred} THEN inferred
-          ELSE Assert(FALSE, "tla-ts can't tell the name V8 infers for this function")`,
+          ELSE UnknownStackName("tla-ts can't tell the name V8 infers for this function")`,
   `ReceiverStart(s, v) ==
   CASE IsNumber(v) -> Intrinsic(s, "NumberPrototype")
     [] IsString(v) -> Intrinsic(s, "StringPrototype")

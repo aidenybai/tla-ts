@@ -2150,6 +2150,9 @@ export const specialize = (
     getSharedName,
   );
   const fileNumbers = new Map(sourceFiles.map((sourceFile, index) => [sourceFile, index + 1]));
+  const agentFiles = new Set(
+    evals.agents.flatMap((source) => (source.kind === "parsed" ? [source.sourceFile] : [])),
+  );
   const getFileId = (sourceFile: ts.SourceFile) => {
     const file = fileNumbers.get(sourceFile) ?? 0;
     return file === 0 ? 0 : fileIds[file - 1];
@@ -2323,13 +2326,13 @@ export const specialize = (
       currentSourceFile !== undefined
         ? currentSourceFileNumber || 1
         : (fileNumbers.get(sourceFile) ?? 1);
-    if (file > files.length) return tuple([]);
+    if (file > files.length && !agentFiles.has(sourceFile)) return tuple([]);
     const position = sourceFile.getLineAndCharacterOfPosition(offset);
     const wrapper =
       position.line === 0
         ? currentSourceFile !== undefined
           ? currentCommonJsWrapperOffset
-          : files[file - 1].kind === "commonjs"
+          : files[file - 1]?.kind === "commonjs"
             ? sourceFile.text.indexOf("{ ") + 2
             : 0
         : 0;
@@ -7829,7 +7832,12 @@ export const specialize = (
   const agentEntries = evals.agents.map((source): AgentEntry => {
     if (source.kind !== "parsed") return source;
     setCurrentSourceFile(source.sourceFile);
-    return { kind: "compiled", source: source.source, name: script(source.sourceFile) };
+    return {
+      kind: "compiled",
+      source: source.source,
+      name: script(source.sourceFile),
+      fileId: getFileId(source.sourceFile),
+    };
   });
   const functionEntries = evals.functions.map((source): FunctionEntry => {
     if (source.kind !== "parsed") return source;

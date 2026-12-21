@@ -319,6 +319,7 @@ RECURSIVE WebPluginBuiltin(_, _, _, _, _, _)
 RECURSIVE WebPluginArrayBuiltin(_, _, _, _, _, _)
 RECURSIVE WebPointerEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebPopStateEventBuiltin(_, _, _, _, _, _)
+RECURSIVE WebProcessingInstructionBuiltin(_, _, _, _, _, _)
 RECURSIVE WebProgressEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebPromiseRejectionEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebPublicKeyCredentialBuiltin(_, _, _, _, _, _)
@@ -730,7 +731,12 @@ RECURSIVE Window_clearTimeout(_, _, _)
 RECURSIVE Window_clearInterval(_, _, _)
 RECURSIVE WebRunTask(_, _)
 RECURSIVE WebRunTasks(_)
-RECURSIVE WebRunProgram(_)
+RECURSIVE WebRunScript(_, _)
+RECURSIVE WebRunScripts(_, _, _)
+RECURSIVE WebRunPage(_, _, _)
+RECURSIVE WebBottomFrames(_, _, _, _)
+RECURSIVE WebWalkUnshown(_, _, _, _)
+RECURSIVE WebUnknownStackName(_)
 RECURSIVE WebLower(_)
 RECURSIVE WebUpper(_)
 RECURSIVE WebIsAlpha(_)
@@ -745,7 +751,7 @@ RECURSIVE WebNewNode(_, _, _, _)
 RECURSIVE WebNewText(_, _, _)
 RECURSIVE WebElementInterface(_, _)
 RECURSIVE WebNewElement(_, _, _, _, _)
-RECURSIVE WebNewDocument(_, _, _, _)
+RECURSIVE WebNewDocument(_, _, _, _, _)
 RECURSIVE WebIsHtmlDocument(_, _)
 RECURSIVE WebChildren(_, _)
 RECURSIVE WebSiblings(_, _, _)
@@ -996,6 +1002,55 @@ RECURSIVE DOMStringMap_named(_, _, _)
 RECURSIVE DOMStringMap_setNamed(_, _, _, _)
 RECURSIVE DOMStringMap_deleteNamed(_, _, _)
 RECURSIVE HTMLOrSVGOrMathMLElement_get_dataset(_, _)
+RECURSIVE Window_get_length(_, _)
+RECURSIVE Window_get_closed(_, _)
+RECURSIVE Window_get_frameElement(_, _)
+RECURSIVE Window_get_name(_, _)
+RECURSIVE Window_set_name(_, _, _)
+RECURSIVE Window_get_opener(_, _)
+RECURSIVE Window_set_opener(_, _, _)
+RECURSIVE Document_new(_, _, _)
+RECURSIVE Document_get_defaultView(_, _)
+RECURSIVE Document_get_URL(_, _)
+RECURSIVE Document_get_documentURI(_, _)
+RECURSIVE Document_get_compatMode(_, _)
+RECURSIVE Document_get_characterSet(_, _)
+RECURSIVE Document_get_charset(_, _)
+RECURSIVE Document_get_inputEncoding(_, _)
+RECURSIVE Document_get_contentType(_, _)
+RECURSIVE Document_get_doctype(_, _)
+RECURSIVE Document_get_readyState(_, _)
+RECURSIVE Document_set_body(_, _, _)
+RECURSIVE WebChildText(_, _)
+RECURSIVE WebTitleElement(_, _)
+RECURSIVE Document_get_title(_, _)
+RECURSIVE Document_set_title(_, _, _)
+RECURSIVE Document_get_implementation(_, _)
+RECURSIVE WebNewDoctype(_, _, _, _, _)
+RECURSIVE DOMImplementation_hasFeature(_, _, _)
+RECURSIVE DOMImplementation_createDocumentType(_, _, _)
+RECURSIVE DOMImplementation_createDocument(_, _, _)
+RECURSIVE WebUnder(_, _, _, _)
+RECURSIVE WebNewHtmlDocument(_, _)
+RECURSIVE DOMImplementation_createHTMLDocument(_, _, _)
+RECURSIVE DocumentType_get_name(_, _)
+RECURSIVE DocumentType_get_publicId(_, _)
+RECURSIVE DocumentType_get_systemId(_, _)
+RECURSIVE WebIsIn(_, _)
+RECURSIVE WebIsXmlName(_)
+RECURSIVE WebHasUnits(_, _)
+RECURSIVE Document_createProcessingInstruction(_, _, _)
+RECURSIVE ProcessingInstruction_get_target(_, _)
+RECURSIVE Document_createCDATASection(_, _, _)
+RECURSIVE Document_createAttribute(_, _, _)
+RECURSIVE Document_createAttributeNS(_, _, _)
+RECURSIVE WebNewAttr(_, _, _, _, _)
+RECURSIVE WebLegacyEvents(_)
+RECURSIVE Document_createEvent(_, _, _)
+RECURSIVE WebSetReadiness(_, _, _)
+RECURSIVE WebEndParsing(_)
+RECURSIVE WebContentLoaded(_)
+RECURSIVE WebLoad(_)
 
 WebInterfaces ==
   << [name |-> "AbortController", units |-> N("AbortController"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
@@ -9629,7 +9684,7 @@ WebIntrinsicNames ==
 WebIntrinsicIndex == [name \in Range(WebIntrinsicNames) |-> CHOOSE i \in DOMAIN WebIntrinsicNames : WebIntrinsicNames[i] = name]
 WebAgentStart ==
   [tasks |-> <<>>, time |-> 0, nesting |-> 0, handles |-> <<>>, nextHandle |-> 1, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
-   currentEvent |-> Undefined, isReporting |-> FALSE, errors |-> <<>>, document |-> Null, hasNamed |-> FALSE]
+   currentEvent |-> Undefined, isReporting |-> FALSE, errors |-> <<>>, document |-> Null, hasNamed |-> FALSE, name |-> EmptyStr]
 WebInitialState == WebStartDocument(WebRealm(InitialState))
 WebHtmlNamespace == SV("http://www.w3.org/1999/xhtml")
 WebLegacyTypes ==
@@ -9654,6 +9709,10 @@ WebLoaders ==
    N("base"), N("meta")}
 WebLoadAttributes == {N("src"), N("srcset"), N("srcdoc"), N("href"), N("data"), N("http-equiv")}
 WebNamers == {N("embed"), N("form"), N("iframe"), N("img"), N("object")}
+WebNameStarts ==
+  <<<<58, 58>>, <<65, 90>>, <<95, 95>>, <<97, 122>>, <<192, 214>>, <<216, 246>>, <<248, 767>>, <<880, 893>>, <<895, 8191>>, <<8204, 8205>>,
+    <<8304, 8591>>, <<11264, 12271>>, <<12289, 55295>>, <<63744, 64975>>, <<65008, 65533>>>>
+WebNameRest == <<<<45, 46>>, <<48, 57>>, <<183, 183>>, <<768, 879>>, <<8255, 8256>>>>
 
 WebPairs(s, this, name) ==
   WebStopWhere("the pairs of " \o name)
@@ -10148,6 +10207,10 @@ WebDOMExceptionBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"DOMException", m>>)
 WebDOMImplementationBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "createDocumentType" -> LET r == WebOperation(s, "DOMImplementation", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE DOMImplementation_createDocumentType(r.s, Val(r).this, Val(r).args)
+    [] m = "createDocument" -> LET r == WebOperation(s, "DOMImplementation", FALSE, this, args, <<<<[t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "DocumentType"]], opt |-> TRUE, rest |-> FALSE, default |-> Null]>>>>) IN IF IsAbrupt(r) THEN r ELSE DOMImplementation_createDocument(r.s, Val(r).this, Val(r).args)
+    [] m = "createHTMLDocument" -> LET r == WebOperation(s, "DOMImplementation", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE DOMImplementation_createHTMLDocument(r.s, Val(r).this, Val(r).args)
+    [] m = "hasFeature" -> LET r == WebOperation(s, "DOMImplementation", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE DOMImplementation_hasFeature(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"DOMImplementation", m>>)
 WebDOMMatrixReadOnlyBuiltin(s, f, m, this, args, nt) ==
   CASE m = "toJSON" -> IF ~WebIs(s, this, "DOMMatrixReadOnly") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("a"), SV("b"), SV("c"), SV("d"), SV("e"), SV("f"), SV("m11"), SV("m12"), SV("m13"), SV("m14"), SV("m21"), SV("m22"), SV("m23"), SV("m24"), SV("m31"), SV("m32"), SV("m33"), SV("m34"), SV("m41"), SV("m42"), SV("m43"), SV("m44"), SV("is2D"), SV("isIdentity")>>)
@@ -10206,7 +10269,17 @@ WebDigitalCredentialBuiltin(s, f, m, this, args, nt) ==
     [] m = "toJSON" -> IF ~WebIs(s, this, "DigitalCredential") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("protocol"), SV("data")>>)
     [] OTHER -> WebStop(<<"DigitalCredential", m>>)
 WebDocumentBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "get documentElement" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE Document_get_documentElement(s, this)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "Document", args, nt, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get implementation" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE Document_get_implementation(s, this)
+    [] m = "get URL" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE Document_get_URL(s, this)
+    [] m = "get documentURI" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE Document_get_documentURI(s, this)
+    [] m = "get compatMode" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE Document_get_compatMode(s, this)
+    [] m = "get characterSet" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE Document_get_characterSet(s, this)
+    [] m = "get charset" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE Document_get_charset(s, this)
+    [] m = "get inputEncoding" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE Document_get_inputEncoding(s, this)
+    [] m = "get contentType" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE Document_get_contentType(s, this)
+    [] m = "get doctype" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE Document_get_doctype(s, this)
+    [] m = "get documentElement" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE Document_get_documentElement(s, this)
     [] m = "set fullscreenEnabled" -> Ok(s, Undefined)
     [] m = "set fullscreen" -> Ok(s, Undefined)
     [] m = "get onfullscreenchange" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("fullscreenchange"))
@@ -10214,8 +10287,13 @@ WebDocumentBuiltin(s, f, m, this, args, nt) ==
     [] m = "get onfullscreenerror" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("fullscreenerror"))
     [] m = "set onfullscreenerror" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("fullscreenerror"), Val(r))
     [] m = "set location" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("location"), N("href"), args)
+    [] m = "get readyState" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE Document_get_readyState(s, this)
+    [] m = "get title" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE Document_get_title(s, this)
+    [] m = "set title" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE Document_set_title(r.s, this, Val(r))
     [] m = "get body" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE Document_get_body(s, this)
+    [] m = "set body" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "interface", name |-> "HTMLElement"]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE Document_set_body(r.s, this, Val(r))
     [] m = "get head" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE Document_get_head(s, this)
+    [] m = "get defaultView" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE Document_get_defaultView(s, this)
     [] m = "get onreadystatechange" -> IF ~WebIs(s, this, "Document") THEN Ok(s, Undefined) ELSE WebHandlerGet(s, this, N("readystatechange"))
     [] m = "set onreadystatechange" -> IF ~WebIs(s, this, "Document") THEN Ok(s, Undefined) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("readystatechange"), Val(r))
     [] m = "get onvisibilitychange" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("visibilitychange"))
@@ -10391,9 +10469,14 @@ WebDocumentBuiltin(s, f, m, this, args, nt) ==
     [] m = "createElementNS" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "dictionary", name |-> "ElementCreationOptions"]>>], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_createElementNS(r.s, Val(r).this, Val(r).args)
     [] m = "createDocumentFragment" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_createDocumentFragment(r.s, Val(r).this, Val(r).args)
     [] m = "createTextNode" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_createTextNode(r.s, Val(r).this, Val(r).args)
+    [] m = "createCDATASection" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_createCDATASection(r.s, Val(r).this, Val(r).args)
     [] m = "createComment" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_createComment(r.s, Val(r).this, Val(r).args)
+    [] m = "createProcessingInstruction" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_createProcessingInstruction(r.s, Val(r).this, Val(r).args)
     [] m = "importNode" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "boolean"], [k |-> "dictionary", name |-> "ImportNodeOptions"]>>], opt |-> TRUE, rest |-> FALSE, default |-> False]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_importNode(r.s, Val(r).this, Val(r).args)
     [] m = "adoptNode" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_adoptNode(r.s, Val(r).this, Val(r).args)
+    [] m = "createAttribute" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_createAttribute(r.s, Val(r).this, Val(r).args)
+    [] m = "createAttributeNS" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_createAttributeNS(r.s, Val(r).this, Val(r).args)
+    [] m = "createEvent" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_createEvent(r.s, Val(r).this, Val(r).args)
     [] m = "getElementsByName" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_getElementsByName(r.s, Val(r).this, Val(r).args)
     [] m = "getElementById" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE NonElementParentNode_getElementById(r.s, Val(r).this, Val(r).args)
     [] m = "prepend" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Node"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> TRUE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ParentNode_prepend(r.s, Val(r).this, Val(r).args)
@@ -10415,6 +10498,9 @@ WebDocumentFragmentBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"DocumentFragment", m>>)
 WebDocumentTypeBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get name" -> IF ~WebIs(s, this, "DocumentType") THEN ThrowTypeError(s) ELSE DocumentType_get_name(s, this)
+    [] m = "get publicId" -> IF ~WebIs(s, this, "DocumentType") THEN ThrowTypeError(s) ELSE DocumentType_get_publicId(s, this)
+    [] m = "get systemId" -> IF ~WebIs(s, this, "DocumentType") THEN ThrowTypeError(s) ELSE DocumentType_get_systemId(s, this)
     [] m = "before" -> LET r == WebOperation(s, "DocumentType", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Node"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> TRUE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ChildNode_before(r.s, Val(r).this, Val(r).args)
     [] m = "after" -> LET r == WebOperation(s, "DocumentType", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Node"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> TRUE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ChildNode_after(r.s, Val(r).this, Val(r).args)
     [] m = "replaceWith" -> LET r == WebOperation(s, "DocumentType", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Node"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> TRUE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ChildNode_replaceWith(r.s, Val(r).this, Val(r).args)
@@ -11661,6 +11747,9 @@ WebPopStateEventBuiltin(s, f, m, this, args, nt) ==
     [] m = "get state" -> IF ~WebIs(s, this, "PopStateEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "state", Undefined)
     [] m = "get hasUAVisualTransition" -> IF ~WebIs(s, this, "PopStateEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "hasUAVisualTransition", Null)
     [] OTHER -> WebStop(<<"PopStateEvent", m>>)
+WebProcessingInstructionBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "get target" -> IF ~WebIs(s, this, "ProcessingInstruction") THEN ThrowTypeError(s) ELSE ProcessingInstruction_get_target(s, this)
+    [] OTHER -> WebStop(<<"ProcessingInstruction", m>>)
 WebProgressEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "ProgressEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ProgressEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] m = "get lengthComputable" -> IF ~WebIs(s, this, "ProgressEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "lengthComputable", Null)
@@ -12675,6 +12764,8 @@ WebWindowBuiltin(s, f, m, this, args, nt) ==
     [] m = "get self" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_self(s, self)
     [] m = "set self" -> WebReplace(s, this, N("self"), args)
     [] m = "get document" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_document(s, self)
+    [] m = "get name" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_name(s, self)
+    [] m = "set name" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE Window_set_name(r.s, this, Val(r))
     [] m = "set location" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebPutForwards(s, self, N("location"), N("href"), args)
     [] m = "set navigation" -> WebReplace(s, this, N("navigation"), args)
     [] m = "set locationbar" -> WebReplace(s, this, N("locationbar"), args)
@@ -12683,12 +12774,17 @@ WebWindowBuiltin(s, f, m, this, args, nt) ==
     [] m = "set scrollbars" -> WebReplace(s, this, N("scrollbars"), args)
     [] m = "set statusbar" -> WebReplace(s, this, N("statusbar"), args)
     [] m = "set toolbar" -> WebReplace(s, this, N("toolbar"), args)
+    [] m = "get closed" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_closed(s, self)
     [] m = "get frames" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_frames(s, self)
     [] m = "set frames" -> WebReplace(s, this, N("frames"), args)
+    [] m = "get length" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_length(s, self)
     [] m = "set length" -> WebReplace(s, this, N("length"), args)
     [] m = "get top" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_top(s, self)
+    [] m = "get opener" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_opener(s, self)
+    [] m = "set opener" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "any"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE Window_set_opener(r.s, this, Val(r))
     [] m = "get parent" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_parent(s, self)
     [] m = "set parent" -> WebReplace(s, this, N("parent"), args)
+    [] m = "get frameElement" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_frameElement(s, self)
     [] m = "set clientInformation" -> WebReplace(s, this, N("clientInformation"), args)
     [] m = "get onorientationchange" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("orientationchange"))
     [] m = "set onorientationchange" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("orientationchange"), Val(r))
@@ -13797,6 +13893,8 @@ Window_clearInterval(s, this, a) == WebClearTimer(s, a[1])
 WebRunTask(s, timer) ==
   LET task == timer.task IN
   CASE task.kind = "abort" -> LET e == WebException(s, "TimeoutError", N("signal timed out")) IN WebSignalAbort(e.s, task.signal, e.v)
+    [] task.kind = "contentLoaded" -> WebContentLoaded(s)
+    [] task.kind = "load" -> WebLoad(s)
     [] task.kind = "timer" ->
          IF ~IsCallable(s, task.handler) THEN WebStopWhere("a timer whose handler is a string") ELSE
          LET r == WebLeaveScript(Call(WebEnterScript(s), task.handler, Intrinsic(s, "GlobalObject"), task.args))
@@ -13812,11 +13910,19 @@ WebRunTasks(s) ==
      LET timer == Head(tasks)
          s2 == SetWebState(s1, [tasks |-> Tail(tasks), time |-> timer.at, nesting |-> timer.nesting + 1])
      IN WebRunTasks(SetWebState(WebRunTask(s2, timer), [nesting |-> 0]))
-WebRunProgram(r) ==
-  LET left == WebLeaveScript(r)
-      s1 == WebRunTasks(IF left.c.type = "throw" THEN WebReport(left.s, left.c.value) ELSE left.s)
-      errors == WebState(s1).errors
-  IN IF errors = <<>> THEN Ok(s1, Undefined) ELSE ThrowValue(s1, errors[1])
+WebRunScript(s, id) == Assert(FALSE, "tla-ts can't run a page's script without the page")
+WebRunScripts(s, id, count) ==
+  IF id > count THEN s ELSE
+  LET r == WebLeaveScript(WebRunScript(WebEnterScript(s), id))
+  IN WebRunScripts(IF r.c.type = "throw" THEN WebReport(r.s, r.c.value) ELSE r.s, id + 1, count)
+WebRunPage(s, url, count) ==
+  LET s1 == SetSlots(s, WebState(s).document, [url |-> url])
+      s2 == WebRunTasks(WebEndParsing(WebRunScripts(s1, 1, count)))
+      errors == WebState(s2).errors
+  IN IF errors = <<>> THEN Ok(s2, Undefined) ELSE ThrowValue(s2, errors[1])
+WebBottomFrames(s, t, pos, r) == IF pos = <<>> THEN r ELSE VisitFrame(s, t, [kind |-> "top", pos |-> pos], r)
+WebWalkUnshown(s, t, e, r) == WalkFrames(s, t, e.next, e.site, r)
+WebUnknownStackName(message) == <<>>
 WebLower(units) == [i \in DOMAIN units |-> IF units[i] >= 65 /\ units[i] <= 90 THEN units[i] + 32 ELSE units[i]]
 WebUpper(units) == [i \in DOMAIN units |-> IF units[i] >= 97 /\ units[i] <= 122 THEN units[i] - 32 ELSE units[i]]
 WebIsAlpha(c) == (c >= 65 /\ c <= 90) \/ (c >= 97 /\ c <= 122)
@@ -13858,8 +13964,8 @@ WebNewElement(s, doc, ns, prefix, local) ==
   WebNewNode(IF ns = WebHtmlNamespace /\ local \in WebNamers THEN SetWebState(s, [hasNamed |-> TRUE]) ELSE s, WebElementInterface(ns, local), doc,
              [ns |-> ns, prefix |-> prefix, local |-> local,
               name |-> IF prefix = Null THEN local ELSE prefix.value \o <<58>> \o local, attrs |-> <<>>])
-WebNewDocument(s, type, contentType, url) ==
-  LET doc == WebNewNode(s, "Document", Null, [type |-> type, contentType |-> contentType, url |-> url, mode |-> "no-quirks"])
+WebNewDocument(s, interface, type, contentType, url) ==
+  LET doc == WebNewNode(s, interface, Null, [type |-> type, contentType |-> contentType, url |-> url, mode |-> "no-quirks", readiness |-> "complete"])
   IN [s |-> SetSlots(doc.s, doc.v, [doc |-> doc.v]), v |-> doc.v]
 WebIsHtmlDocument(s, doc) == O(s, doc).slots.type = "html"
 WebChildren(s, node) == WebSiblings(s, WebLink(s, node, "first"), <<>>)
@@ -14058,7 +14164,7 @@ Node_compareDocumentPosition(s, this, a) ==
                   [] OTHER -> 4))
 WebCloneOne(s, node, doc) ==
   LET slots == O(s, node).slots IN
-  IF WebIs(s, node, "Document") THEN WebNewDocument(s, slots.type, slots.contentType, slots.url)
+  IF WebIs(s, node, "Document") THEN WebNewDocument(s, slots.iface, slots.type, slots.contentType, slots.url)
   ELSE WebNewNode(s, slots.iface, doc,
          CASE WebIs(s, node, "Element") ->
                 [ns |-> slots.ns, prefix |-> slots.prefix, local |-> slots.local, name |-> slots.name,
@@ -14319,13 +14425,7 @@ Document_get_head(s, this) ==
   LET root == WebDocumentElement(s, this) IN
   Ok(s, IF root = Null \/ ~WebIsHtml(s, root, {N("html")}) THEN Null ELSE WebHtmlFrom(s, WebLink(s, root, "first"), {N("head")}))
 WebStartDocument(s) ==
-  LET doc == WebNewDocument(s, "html", N("text/html"), N("about:blank"))
-      Under(state, parent, local) ==
-        LET element == WebNewElement(state, doc.v, WebHtmlNamespace, Null, local) IN [s |-> WebInsert(element.s, element.v, parent, Null), v |-> element.v]
-      html == Under(doc.s, doc.v, N("html"))
-      head == Under(html.s, html.v, N("head"))
-      body == Under(head.s, html.v, N("body"))
-  IN SetWebState(body.s, [document |-> doc.v])
+  LET doc == WebNewHtmlDocument(s, Absent) IN SetWebState(SetSlots(doc.s, doc.v, [readiness |-> "loading"]), [document |-> doc.v])
 WebWindow(s) == Ok(s, Intrinsic(s, "GlobalObject"))
 Window_get_window(s, this) == WebWindow(s)
 Window_get_self(s, this) == WebWindow(s)
@@ -14578,4 +14678,140 @@ DOMStringMap_setNamed(s, this, name, v) ==
     [] OTHER -> Ok(WebPutAttr(s, O(s, this).slots.element, Null, Null, local, v.value), Undefined)
 DOMStringMap_deleteNamed(s, this, name) == Element_removeAttribute(s, O(s, this).slots.element, <<Str(WebDataName(name))>>)
 HTMLOrSVGOrMathMLElement_get_dataset(s, this) == WebSame(s, this, "dataset", "DOMStringMap", [element |-> this])
+Window_get_length(s, this) == Ok(s, IntV(0))
+Window_get_closed(s, this) == Ok(s, False)
+Window_get_frameElement(s, this) == Ok(s, Null)
+Window_get_name(s, this) == Ok(s, WebState(s).name)
+Window_set_name(s, this, v) == Ok(SetWebState(s, [name |-> v]), Undefined)
+Window_get_opener(s, this) == Ok(s, Null)
+Window_set_opener(s, this, v) ==
+  IF v = Null THEN Ok(s, Undefined) ELSE WebDone(DefinePropertyOrThrow(s, this, SV("opener"), DataDesc(v, TRUE, TRUE, TRUE)))
+Document_new(s, this, a) ==
+  Ok(SetSlots(s, this, WebNodeStart(this) @@ [type |-> "xml", contentType |-> N("application/xml"), url |-> N("about:blank"),
+                                             mode |-> "no-quirks", readiness |-> "complete"]), this)
+Document_get_defaultView(s, this) == Ok(s, IF this = WebState(s).document THEN Intrinsic(s, "GlobalObject") ELSE Null)
+Document_get_URL(s, this) == Ok(s, Str(O(s, this).slots.url))
+Document_get_documentURI(s, this) == Ok(s, Str(O(s, this).slots.url))
+Document_get_compatMode(s, this) == Ok(s, IF WebMode(s, this) = "quirks" THEN SV("BackCompat") ELSE SV("CSS1Compat"))
+Document_get_characterSet(s, this) == Ok(s, SV("UTF-8"))
+Document_get_charset(s, this) == Ok(s, SV("UTF-8"))
+Document_get_inputEncoding(s, this) == Ok(s, SV("UTF-8"))
+Document_get_contentType(s, this) == Ok(s, Str(O(s, this).slots.contentType))
+Document_get_doctype(s, this) ==
+  LET found == SelectSeq(WebChildren(s, this), LAMBDA child : WebIs(s, child, "DocumentType")) IN Ok(s, IF found = <<>> THEN Null ELSE found[1])
+Document_get_readyState(s, this) ==
+  LET readiness == O(s, this).slots.readiness IN
+  Ok(s, CASE readiness = "loading" -> SV("loading") [] readiness = "interactive" -> SV("interactive") [] OTHER -> SV("complete"))
+Document_set_body(s, this, v) ==
+  LET body == WebBody(s, this)
+      root == WebDocumentElement(s, this)
+  IN CASE ~WebIsHtml(s, v, {N("body"), N("frameset")}) -> WebThrow(s, "HierarchyRequestError")
+       [] v = body -> Ok(s, Undefined)
+       [] body # Null -> WebDone(Node_replaceChild(s, WebLink(s, body, "parent"), <<v, body>>))
+       [] root = Null -> WebThrow(s, "HierarchyRequestError")
+       [] OTHER -> WebDone(WebPreInsert(s, v, root, Null))
+WebChildText(s, node) ==
+  ConcatMap(SelectSeq(WebChildren(s, node), LAMBDA child : WebIs(s, child, "Text")), LAMBDA text : O(s, text).slots.data)
+WebTitleElement(s, doc) ==
+  LET found == SelectSeq(WebDescendants(s, doc), LAMBDA node : WebIsHtml(s, node, {N("title")})) IN IF found = <<>> THEN Null ELSE found[1]
+Document_get_title(s, this) ==
+  LET title == WebTitleElement(s, this) IN Ok(s, IF title = Null THEN EmptyStr ELSE Str(WebJoined(WebSplit(WebChildText(s, title), 1, 1, <<>>))))
+Document_set_title(s, this, v) ==
+  LET root == WebDocumentElement(s, this)
+      title == WebTitleElement(s, this)
+      head == Document_get_head(s, this).c.value
+      made == WebNewElement(s, this, WebHtmlNamespace, Null, N("title"))
+  IN CASE root = Null \/ O(s, root).slots.ns # WebHtmlNamespace \/ (title = Null /\ head = Null) -> Ok(s, Undefined)
+       [] title # Null -> Node_set_textContent(s, title, v)
+       [] OTHER -> Node_set_textContent(WebInsert(made.s, made.v, head, Null), made.v, v)
+Document_get_implementation(s, this) == WebSame(s, this, "implementation", "DOMImplementation", [doc |-> this])
+WebNewDoctype(s, doc, name, publicId, systemId) ==
+  WebNewNode(s, "DocumentType", doc, [name |-> name, publicId |-> publicId, systemId |-> systemId])
+DOMImplementation_hasFeature(s, this, a) == Ok(s, True)
+DOMImplementation_createDocumentType(s, this, a) ==
+  LET doctype == WebNewDoctype(s, O(s, this).slots.doc, a[1].value, a[2].value, a[3].value) IN
+  IF ~WebHasNone(a[1].value, WebSpaces \cup {0, 62}) THEN WebThrow(s, "InvalidCharacterError") ELSE Ok(doctype.s, doctype.v)
+DOMImplementation_createDocument(s, this, a) ==
+  LET type == CASE a[1] = WebHtmlNamespace -> N("application/xhtml+xml")
+                [] a[1] = SV("http://www.w3.org/2000/svg") -> N("image/svg+xml")
+                [] OTHER -> N("application/xml")
+      doc == WebNewDocument(s, "XMLDocument", "xml", type, N("about:blank"))
+      element == IF a[2] = EmptyStr THEN Ok(doc.s, Null) ELSE Document_createElementNS(doc.s, doc.v, <<a[1], a[2], Absent>>)
+  IN IF IsAbrupt(element) THEN element ELSE
+     LET s1 == IF a[3] = Null THEN element.s ELSE WebInsert(element.s, a[3], doc.v, Null)
+     IN Ok(IF Val(element) = Null THEN s1 ELSE WebInsert(s1, Val(element), doc.v, Null), doc.v)
+WebUnder(s, doc, parent, local) ==
+  LET element == WebNewElement(s, doc, WebHtmlNamespace, Null, local) IN [s |-> WebInsert(element.s, element.v, parent, Null), v |-> element.v]
+WebNewHtmlDocument(s, title) ==
+  LET doc == WebNewDocument(s, "Document", "html", N("text/html"), N("about:blank"))
+      doctype == WebNewDoctype(doc.s, doc.v, N("html"), <<>>, <<>>)
+      html == WebUnder(WebInsert(doctype.s, doctype.v, doc.v, Null), doc.v, doc.v, N("html"))
+      head == WebUnder(html.s, doc.v, html.v, N("head"))
+      titled == WebUnder(head.s, doc.v, head.v, N("title"))
+      text == WebNewText(titled.s, doc.v, title.value)
+      body == WebUnder(IF title = Absent THEN head.s ELSE WebInsert(text.s, text.v, titled.v, Null), doc.v, html.v, N("body"))
+  IN [s |-> body.s, v |-> doc.v]
+DOMImplementation_createHTMLDocument(s, this, a) == LET doc == WebNewHtmlDocument(s, a[1]) IN Ok(doc.s, doc.v)
+DocumentType_get_name(s, this) == Ok(s, Str(O(s, this).slots.name))
+DocumentType_get_publicId(s, this) == Ok(s, Str(O(s, this).slots.publicId))
+DocumentType_get_systemId(s, this) == Ok(s, Str(O(s, this).slots.systemId))
+WebIsIn(c, ranges) == \E i \in DOMAIN ranges : ranges[i][1] <= c /\ c <= ranges[i][2]
+WebIsXmlName(units) ==
+  /\ units # <<>>
+  /\ \A i \in DOMAIN units :
+       CASE units[i] >= 55296 /\ units[i] <= 56191 -> i < Len(units) /\ units[i + 1] >= 56320 /\ units[i + 1] <= 57343
+         [] units[i] >= 56320 /\ units[i] <= 57343 -> i > 1 /\ units[i - 1] >= 55296 /\ units[i - 1] <= 56191
+         [] OTHER -> WebIsIn(units[i], WebNameStarts) \/ (i > 1 /\ WebIsIn(units[i], WebNameRest))
+WebHasUnits(units, sought) == \E i \in 0..(Len(units) - Len(sought)) : SubSeq(units, i + 1, i + Len(sought)) = sought
+Document_createProcessingInstruction(s, this, a) ==
+  LET pi == WebNewNode(s, "ProcessingInstruction", this, [piTarget |-> a[1].value, data |-> a[2].value]) IN
+  IF ~WebIsXmlName(a[1].value) \/ WebHasUnits(a[2].value, N("?>")) THEN WebThrow(s, "InvalidCharacterError") ELSE Ok(pi.s, pi.v)
+ProcessingInstruction_get_target(s, this) == Ok(s, Str(O(s, this).slots.piTarget))
+Document_createCDATASection(s, this, a) ==
+  LET section == WebNewNode(s, "CDATASection", this, [data |-> a[1].value]) IN
+  IF WebIsHtmlDocument(s, this) THEN WebThrow(s, "NotSupportedError")
+  ELSE IF WebHasUnits(a[1].value, N("]]>")) THEN WebThrow(s, "InvalidCharacterError") ELSE Ok(section.s, section.v)
+Document_createAttribute(s, this, a) ==
+  LET local == IF WebIsHtmlDocument(s, this) THEN WebLower(a[1].value) ELSE a[1].value IN
+  IF ~WebIsAttributeName(a[1].value) THEN WebThrow(s, "InvalidCharacterError") ELSE WebNewAttr(s, this, Null, Null, local)
+Document_createAttributeNS(s, this, a) ==
+  LET name == WebExtract(s, a[1], a[2].value, "attribute") IN
+  IF IsAbrupt(name) THEN name ELSE WebNewAttr(s, this, Val(name).ns, Val(name).prefix, Val(name).local)
+WebNewAttr(s, doc, ns, prefix, local) ==
+  LET attr == WebAttr(ns, prefix, local, <<>>)
+      node == WebNewNode(s, "Attr", doc, [ns |-> ns, prefix |-> prefix, local |-> local, name |-> attr.name, value |-> <<>>, element |-> Null])
+  IN Ok(node.s, node.v)
+WebLegacyEvents(name) ==
+  CASE name \in {N("event"), N("events"), N("htmlevents"), N("svgevents")} -> "Event"
+    [] name \in {N("mouseevent"), N("mouseevents")} -> "MouseEvent"
+    [] name \in {N("uievent"), N("uievents")} -> "UIEvent"
+    [] name = N("beforeunloadevent") -> "BeforeUnloadEvent"
+    [] name = N("compositionevent") -> "CompositionEvent"
+    [] name = N("customevent") -> "CustomEvent"
+    [] name = N("devicemotionevent") -> "DeviceMotionEvent"
+    [] name = N("deviceorientationevent") -> "DeviceOrientationEvent"
+    [] name = N("dragevent") -> "DragEvent"
+    [] name = N("focusevent") -> "FocusEvent"
+    [] name = N("hashchangeevent") -> "HashChangeEvent"
+    [] name = N("keyboardevent") -> "KeyboardEvent"
+    [] name = N("messageevent") -> "MessageEvent"
+    [] name = N("storageevent") -> "StorageEvent"
+    [] name = N("textevent") -> "TextEvent"
+    [] OTHER -> ""
+Document_createEvent(s, this, a) ==
+  LET interface == WebLegacyEvents(WebLower(a[1].value))
+      event == WebCreateEvent(s, interface, <<>>, <<>>)
+  IN CASE interface = "" -> WebThrow(s, "NotSupportedError")
+       [] interface \notin DOMAIN WebEventInits -> WebStopWhere("createEvent of an event without a constructor")
+       [] OTHER -> Ok(SetSlots(event.s, event.v, [isTrusted |-> FALSE, isInitialized |-> FALSE]), event.v)
+WebSetReadiness(s, doc, readiness) == WebFire(SetSlots(s, doc, [readiness |-> readiness]), doc, N("readystatechange")).s
+WebEndParsing(s) ==
+  LET s1 == WebSetReadiness(s, WebState(s).document, "interactive")
+      s2 == WebAddTimer(s1, NumFromInt(0), [kind |-> "contentLoaded"]).s
+  IN WebAddTimer(s2, NumFromInt(0), [kind |-> "load"]).s
+WebContentLoaded(s) == WebFireWith(s, WebState(s).document, "Event", N("DOMContentLoaded"), [bubbles |-> True]).s
+WebLoad(s) ==
+  LET s1 == WebSetReadiness(s, WebState(s).document, "complete")
+      event == WebCreateEvent(s1, "Event", N("load"), <<>>)
+  IN WebDispatch(event.s, event.v, Intrinsic(event.s, "GlobalObject"), TRUE).s
 ====

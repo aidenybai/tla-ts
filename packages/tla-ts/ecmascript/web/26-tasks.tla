@@ -56,6 +56,8 @@ Window_clearInterval(s, this, a) == WebClearTimer(s, a[1])
 WebRunTask(s, timer) ==
   LET task == timer.task IN
   CASE task.kind = "abort" -> LET e == WebException(s, "TimeoutError", N("signal timed out")) IN WebSignalAbort(e.s, task.signal, e.v)
+    [] task.kind = "contentLoaded" -> WebContentLoaded(s)
+    [] task.kind = "load" -> WebLoad(s)
     [] task.kind = "timer" ->
          IF ~IsCallable(s, task.handler) THEN WebStopWhere("a timer whose handler is a string") ELSE
          LET r == WebLeaveScript(Call(WebEnterScript(s), task.handler, Intrinsic(s, "GlobalObject"), task.args))
@@ -72,10 +74,22 @@ WebRunTasks(s) ==
      LET timer == Head(tasks)
          s2 == SetWebState(s1, [tasks |-> Tail(tasks), time |-> timer.at, nesting |-> timer.nesting + 1])
      IN WebRunTasks(SetWebState(WebRunTask(s2, timer), [nesting |-> 0]))
-\* Runs a page whose script completed with r, and then its tasks. The page fails where nothing
-\* handled an exception.
-WebRunProgram(r) ==
-  LET left == WebLeaveScript(r)
-      s1 == WebRunTasks(IF left.c.type = "throw" THEN WebReport(left.s, left.c.value) ELSE left.s)
-      errors == WebState(s1).errors
-  IN IF errors = <<>> THEN Ok(s1, Undefined) ELSE ThrowValue(s1, errors[1])
+\* Runs one of the page's scripts by its number, which a compiled page overrides.
+WebRunScript(s, id) == Assert(FALSE, "tla-ts can't run a page's script without the page")
+WebRunScripts(s, id, count) ==
+  IF id > count THEN s ELSE
+  LET r == WebLeaveScript(WebRunScript(WebEnterScript(s), id))
+  IN WebRunScripts(IF r.c.type = "throw" THEN WebReport(r.s, r.c.value) ELSE r.s, id + 1, count)
+\* Runs a page at a URL, its scripts, and then its tasks. The page fails where nothing handled an
+\* exception.
+WebRunPage(s, url, count) ==
+  LET s1 == SetSlots(s, WebState(s).document, [url |-> url])
+      s2 == WebRunTasks(WebEndParsing(WebRunScripts(s1, 1, count)))
+      errors == WebState(s2).errors
+  IN IF errors = <<>> THEN Ok(s2, Undefined) ELSE ThrowValue(s2, errors[1])
+
+\* The frames of an error's stack, which no standard gives: V8's for the script that ran, without the
+\* page's own built-ins or the async frames below a job.
+WebBottomFrames(s, t, pos, r) == IF pos = <<>> THEN r ELSE VisitFrame(s, t, [kind |-> "top", pos |-> pos], r)
+WebWalkUnshown(s, t, e, r) == WalkFrames(s, t, e.next, e.site, r)
+WebUnknownStackName(message) == <<>>

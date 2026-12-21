@@ -65,7 +65,6 @@ const WHOLE_SPECS = new Set([
   "FileAPI",
   "hr-time",
   "cssom",
-  "DOM-Parsing",
   "selection-api",
   "streams",
   "xhr",
@@ -126,7 +125,11 @@ export const readWebIdl = (directory: string, shipped: ReadonlyMap<string, Set<s
   const partials: { name: string; attributes: ExtendedAttribute[]; members: Member[] }[] = [];
   const includes: { target: string; mixin: string }[] = [];
   const shippedNames = new Set([...shipped.values()].flatMap((members) => [...members]));
-  for (const file of readdirSync(directory).toSorted()) {
+  const files = readdirSync(directory).toSorted();
+  for (const spec of WHOLE_SPECS) {
+    if (!files.includes(`${spec}.idl`)) throw new WebIdlError(`${directory} has no ${spec}.idl`);
+  }
+  for (const file of files) {
     if (!file.endsWith(".idl") || file.endsWith(".tentative.idl")) continue;
     const isWhole = WHOLE_SPECS.has(file.slice(0, -".idl".length));
     const isShipped = (owner: string, member: Member) => {

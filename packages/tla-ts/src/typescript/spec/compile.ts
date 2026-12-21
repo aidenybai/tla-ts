@@ -115,6 +115,7 @@ import {
   getEvalDefinitions,
   getEvalSources,
   getAgentDefinitions,
+  getPageDefinitions,
   getLearnedSource,
   hasEvalOrFunctionCalls,
   LEARN_EVAL,
@@ -209,6 +210,16 @@ export interface WebLibrary {
   internalKeys: readonly string[];
 }
 
+export interface PageScript {
+  url: string;
+  source: string;
+}
+
+export interface Page {
+  url: string;
+  scripts: readonly PageScript[];
+}
+
 interface JsTlaSteps {
   steps: string | ((files: readonly ProgramFile[], fileIds: readonly number[]) => string);
   entries: readonly string[];
@@ -222,8 +233,8 @@ interface JsTlaSteps {
   isCompiled?: boolean;
   candidates?: readonly string[];
   extensions?: readonly string[];
-  /** ESWeb's built-in families and the property names it reads, for a program that runs in its Window. */
-  web?: WebLibrary;
+  /** ESWeb's built-in families and the property names it reads, with the page that runs in its Window. */
+  web?: WebLibrary & { page: Page };
   assumptions?: readonly string[];
   domTables?: DomTables;
   /** Content fingerprint of any @refines targets (.tla/.cfg/.tla.ts) for cache invalidation. */
@@ -5979,6 +5990,7 @@ const computeProgramImageKey = (
     JSON.stringify(model.entries),
     JSON.stringify(model.extensions ?? null),
     JSON.stringify(model.assumptions ?? null),
+    JSON.stringify(model.web ?? null),
     model.domTables === undefined
       ? ""
       : JSON.stringify({
@@ -6186,7 +6198,13 @@ export const compileToJsTla = (
     const specialized = specialize(
       activeFiles,
       moduleKeys,
-      getEvalSources(activeFiles, parseEvalSource, parseFunctionSource, parseAgentSource, learned),
+      getEvalSources(activeFiles, parseEvalSource, parseFunctionSource, parseAgentSource, [
+        ...learned,
+        ...(model.web?.page.scripts ?? []).map((script) => ({
+          kind: "agent" as const,
+          source: script.source,
+        })),
+      ]),
       new Set([...runtime.internalKeys, ...(model.web?.internalKeys ?? []), ...model.entries]),
       getTrackedEnv,
       new Set([
@@ -6277,6 +6295,7 @@ export const compileToJsTla = (
   const program = compiled.program;
   const words = new Set([...program.words, ...model.entries]);
   const isWeb = model.web !== undefined;
+  const pageUrls = new Map(model.web?.page.scripts.map((script) => [script.source, script.url]));
   const hostOnly =
     isModule || isWeb
     ? undefined
@@ -6353,7 +6372,7 @@ export const compileToJsTla = (
       ? `LET w == ${tasks} IN IF ~IsAbrupt(w) /\\ IsPortListening(w.s) THEN Assert(FALSE, "tla-ts can't end a program whose MessagePort listens, which keeps Node running") ELSE w`
       : tasks;
   const run = isWeb
-    ? "RunProgram(s) == WebRunProgram(Program(WebEnterScript(s)))"
+    ? `RunProgram(s) == WebRunPage(s, ${getUnitsOf(model.web?.page.url ?? "")}, ${model.web?.page.scripts.length ?? 0})`
     : files[0].kind === "module"
       ? `RunProgram(s) == LET h == ${hostImport} IN IF IsAbrupt(h) THEN h ELSE LET p == Program(h.s) IN IF IsAbrupt(p) THEN ExplainEntry(p, ${fileIds[0]}) ELSE LET j == RunJobs(p.s) IN IF IsAbrupt(j) THEN j ELSE IF Slots(j.s, Val(p)).state = "rejected" THEN ExplainEntry(Abrupt(j.s, Completion("throw", Slots(j.s, Val(p)).result, [kind |-> "module"])), ${fileIds[0]}) ELSE LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE LET t == ${getEnd("RunTasks(u.s)")} IN IF IsAbrupt(t) THEN t ELSE IF Slots(t.s, Val(p)).state = "pending" THEN LET e == ThrowError(t.s, "Error") IN [e EXCEPT !.c.target = [kind |-> "unsettled"]] ELSE t`
       : isModule
@@ -6503,6 +6522,13 @@ export const compileToJsTla = (
                             : pathToFileURL(system.resolvePath(file.path)).href,
                         ),
                   ] as const,
+              ).concat(
+                program.agents.flatMap((entry) => {
+                  const url = pageUrls.get(entry.source) ?? model.web?.page.url;
+                  return entry.kind !== "compiled" || url === undefined
+                    ? []
+                    : [[apply("=", ["file", numeral(entry.fileId)]), codeUnits(url)] as const];
+                }),
               ),
             ),
             4,
@@ -6599,7 +6625,7 @@ export const compileToJsTla = (
     {
       name: "HostEntryFrames",
       arity: 1,
-      text: `HostEntryFrames(file) == ${files[0].kind === "module" ? `<<${ENTRY_MODULE_FRAMES.map(getUnitsOf).join(", ")}>>` : "Empty"}`,
+      text: `HostEntryFrames(file) == ${isWeb ? "<<>>" : files[0].kind === "module" ? `<<${ENTRY_MODULE_FRAMES.map(getUnitsOf).join(", ")}>>` : "Empty"}`,
     },
     {
       name: "RunProgram",
@@ -6616,11 +6642,14 @@ export const compileToJsTla = (
         ? `SettleJobs(s) == UncaughtThen(${runJobs.replaceAll("p.s", "s")} RunTasks(u.s))`
         : "SettleJobs(s) == Ok(s, Undefined)",
     },
-    ...(program.evals === undefined && !isRunningAgents ? [] : [LEARN_EVAL]),
+    ...(program.evals === undefined && !isRunningAgents && !isWeb ? [] : [LEARN_EVAL]),
     ...(program.evals === undefined
       ? []
       : getEvalDefinitions(program.evals.entries, program.evals.functions, learned)),
-    ...(isRunningAgents ? getAgentDefinitions(program.agents, learned) : []),
+    ...(isRunningAgents || isWeb ? getAgentDefinitions(program.agents, learned) : []),
+    ...(model.web === undefined
+      ? []
+      : getPageDefinitions(model.web.page.scripts, program.agents)),
     {
       name: "CallBuiltin",
       arity: 6,
@@ -7305,6 +7334,15 @@ export const compileToJsTla = (
           "CONSTANT PerformEval <- EvalPerform",
           "CONSTANT CreateDynamicFunction <- DynamicFunctionCreate",
         ]),
+    ...(isWeb
+      ? [
+          "CONSTANT WebRunScript <- PageRunScript",
+          "CONSTANT EvalScript <- PageEvalScript",
+          "CONSTANT BottomFrames <- WebBottomFrames",
+          "CONSTANT WalkUnshown <- WebWalkUnshown",
+          "CONSTANT UnknownStackName <- WebUnknownStackName",
+        ]
+      : []),
     "",
   ].join("\n");
   let missEntryCache: JsTlaEntryCacheInfo | undefined;

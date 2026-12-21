@@ -111,7 +111,7 @@ Element_getAttributeNodeNS(s, this, a) ==
 Element_removeAttributeNode(s, this, a) ==
   IF O(s, a[1]).slots.element # this THEN WebThrow(s, "NotFoundError") ELSE Ok(WebRemoveAttr(s, this, WebAttrPlace(s, a[1])), a[1])
 
-\* Documents (§4.5). The page's starts as about:blank's does, with a head and a body.
+\* Documents (§4.5). The page's has a doctype, a head and a body.
 Document_createElement(s, this, a) ==
   IF ~WebIsElementName(a[1].value) THEN WebThrow(s, "InvalidCharacterError")
   ELSE IF a[2] # Absent /\ "customElementRegistry" \in DOMAIN a[2] THEN WebStopWhere("a scoped custom element registry") ELSE
@@ -137,13 +137,7 @@ Document_get_head(s, this) ==
   LET root == WebDocumentElement(s, this) IN
   Ok(s, IF root = Null \/ ~WebIsHtml(s, root, {N("html")}) THEN Null ELSE WebHtmlFrom(s, WebLink(s, root, "first"), {N("head")}))
 WebStartDocument(s) ==
-  LET doc == WebNewDocument(s, "html", N("text/html"), N("about:blank"))
-      Under(state, parent, local) ==
-        LET element == WebNewElement(state, doc.v, WebHtmlNamespace, Null, local) IN [s |-> WebInsert(element.s, element.v, parent, Null), v |-> element.v]
-      html == Under(doc.s, doc.v, N("html"))
-      head == Under(html.s, html.v, N("head"))
-      body == Under(head.s, html.v, N("body"))
-  IN SetWebState(body.s, [document |-> doc.v])
+  LET doc == WebNewHtmlDocument(s, Absent) IN SetWebState(SetSlots(doc.s, doc.v, [readiness |-> "loading"]), [document |-> doc.v])
 
 \* The Window (HTML §7.2), which has no parent.
 WebWindow(s) == Ok(s, Intrinsic(s, "GlobalObject"))

@@ -663,7 +663,7 @@ export type FunctionEntry =
 export type AgentEntry =
   | { kind: "rejected"; source: string }
   | { kind: "unknown"; source: string }
-  | { kind: "compiled"; source: string; name: string };
+  | { kind: "compiled"; source: string; name: string; fileId: number };
 
 const getBool = (isTrue: boolean) => (isTrue ? "TRUE" : "FALSE");
 
@@ -721,6 +721,36 @@ export const getAgentDefinitions = (
   )}
   ELSE IF ~AgentParses[key].ok THEN ThrowError(s, "SyntaxError")
   ELSE AgentRun(s, AgentParses[key].code)`,
+    },
+  ];
+};
+
+// The scripts of a page, which its spec runs by their numbers, and those it makes as it runs.
+export const getPageDefinitions = (
+  scripts: readonly { source: string }[],
+  agents: readonly AgentEntry[],
+): CodeDefinition[] => {
+  const entries = new Map(agents.map((entry) => [entry.source, entry]));
+  const arms = scripts.map((script, index) => {
+    const entry = entries.get(script.source);
+    return `id = ${index + 1} -> ${
+      entry?.kind === "compiled"
+        ? `${entry.name}(s)`
+        : entry?.kind === "rejected"
+          ? `ThrowError(s, "SyntaxError")`
+          : `Assert(FALSE, "tla-ts can't parse a script of this page")`
+    }`;
+  });
+  return [
+    {
+      name: "PageRunScript",
+      arity: 2,
+      text: `PageRunScript(s, id) ==\n  ${arms.length === 0 ? "" : `CASE ${arms.join("\n    [] ")}\n    [] OTHER -> `}Assert(FALSE, "tla-ts can't run a script the page doesn't have")`,
+    },
+    {
+      name: "PageEvalScript",
+      arity: 2,
+      text: "PageEvalScript(s, x) == AgentScript(s, x.value)",
     },
   ];
 };
