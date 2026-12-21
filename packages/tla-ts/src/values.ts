@@ -6,6 +6,7 @@ import {
   TlaFeatureUnsupportedError,
   TlaModuleError,
   TlaOutOfMemoryError,
+  TlaSequenceLimitError,
   TlaSetBoundError,
   TlaStoppedAttemptError,
 } from "./errors";
@@ -793,6 +794,24 @@ const compareFunctions = (
     ) {
       return 0;
     }
+    if (
+      isEquality &&
+      leftPage.hash !== 0 &&
+      rightPage.hash !== 0 &&
+      leftPage.hash !== UNFINGERPRINTABLE_HASH &&
+      rightPage.hash !== UNFINGERPRINTABLE_HASH &&
+      leftPage.hash !== rightPage.hash
+    ) {
+      return 1;
+    }
+    if (
+      isEquality &&
+      leftPage.fingerprint !== 0 &&
+      rightPage.fingerprint !== 0 &&
+      leftPage.fingerprint !== rightPage.fingerprint
+    ) {
+      return 1;
+    }
     const isSameRealm =
       leftPage.edges[0] === rightPage.edges[0] && leftPage.edges[1] === rightPage.edges[1];
     for (let slot = 0; slot < length; slot++) {
@@ -811,14 +830,32 @@ const compareFunctions = (
         }
         continue;
       }
+      const leftWrittenSlot = isWrittenSlot(leftPage, slot);
+      const rightWrittenSlot = isWrittenSlot(rightPage, slot);
       if (
         isSameRealm &&
         leftPage.sources[slot] === rightPage.sources[slot] &&
-        !isWrittenSlot(leftPage, slot) &&
-        !isWrittenSlot(rightPage, slot) &&
+        !leftWrittenSlot &&
+        !rightWrittenSlot &&
         areSameEdges(leftPage.edges, rightPage.edges, slot)
       ) {
         continue;
+      }
+      if (isEquality && !leftWrittenSlot && !rightWrittenSlot) {
+        const lh = leftPage.hashes[slot];
+        const rh = rightPage.hashes[slot];
+        if (
+          lh !== 0 &&
+          rh !== 0 &&
+          lh !== UNFINGERPRINTABLE_HASH &&
+          rh !== UNFINGERPRINTABLE_HASH &&
+          lh !== rh
+        ) {
+          return 1;
+        }
+        const lf = leftPage.fingerprints[slot];
+        const rf = rightPage.fingerprints[slot];
+        if (lf !== 0 && rf !== 0 && lf !== rf) return 1;
       }
       const leftValue = leftRec ?? makePageRecord(leftPage, slot);
       const rightValue = rightRec ?? makePageRecord(rightPage, slot);
@@ -3973,9 +4010,16 @@ export class TextUnits extends SortedFunction {
   }
 }
 
+const checkUnitsLength = (units: TextUnits) => {
+  if (units.length > MAXIMUM_ARRAY_LENGTH) {
+    throw new TlaSequenceLimitError(units.length, MAXIMUM_ARRAY_LENGTH);
+  }
+};
+
 const TEXT_UNIT_FIELDS = {
   domain: {
     get(this: TextUnits) {
+      checkUnitsLength(this);
       const domain = getIntervalDomain(this.length);
       Object.defineProperty(this, "domain", { value: domain, writable: true });
       return domain;
@@ -3983,6 +4027,7 @@ const TEXT_UNIT_FIELDS = {
   },
   range: {
     get(this: TextUnits) {
+      checkUnitsLength(this);
       const range = getCodeUnits(this.text);
       Object.defineProperty(this, "range", { value: range, writable: true });
       return range;
@@ -9285,6 +9330,19 @@ const writeLazyParameters = (writer: ValueWriter, source: LazyFunctionSource) =>
   }
 };
 
+const writeLazyFunction = (writer: ValueWriter, source: LazyFunctionSource | undefined) => {
+  if (!source) return writeText(writer, "<function>");
+  writeText(writer, "[");
+  writeLazyParameters(writer, source);
+  return writeText(writer, ` |-> <expression ${source.body}>]`);
+};
+
+export const formatLazyFunction = (value: LazyFunctionValue) => {
+  const writer: ValueWriter = { parts: [], depth: 0, pending: undefined, isSortingSets: false };
+  writeLazyFunction(writer, value.source);
+  return writer.parts.join("");
+};
+
 const formatLazyParameters = (source: LazyFunctionSource) => {
   const writer: ValueWriter = { parts: [], depth: 0, pending: undefined, isSortingSets: false };
   writeLazyParameters(writer, source);
@@ -9304,11 +9362,7 @@ const writeFunction = (
         ? toPrintedFunction(value)
         : undefined;
   if (functionValue === undefined) {
-    const source = value.kind === "LazyFunction" ? value.source : undefined;
-    if (!source) return writeText(writer, "<function>");
-    writeText(writer, "[");
-    writeLazyParameters(writer, source);
-    return writeText(writer, ` |-> <expression ${source.body}>]`);
+    return writeLazyFunction(writer, value.kind === "LazyFunction" ? value.source : undefined);
   }
   if (functionValue.domain.length === 0 && isVersion174 && getFunctionClass(value) !== "tuple") {
     return writeText(writer, "<< >>");

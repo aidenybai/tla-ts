@@ -3032,7 +3032,10 @@ const planModel = (
   ];
   const hasModelStepStart = steps.some((step) => step.startsWith("ModelStepStart =="));
   const resolvedInitialSteps =
-    choose.length === 0 && lowered === undefined && hasModelStepStart
+    choose.length === 0 &&
+    lowered === undefined &&
+    hasModelStepStart &&
+    thrownInstances.length === 0
       ? ["InitialSet == {ModelStartState}", `Init == ${variable} \\in InitialSet${idleInit}`]
       : initialSteps;
   steps.push(

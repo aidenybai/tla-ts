@@ -346,6 +346,8 @@ export interface ProgramFile {
   transpiledTextLength?: number;
   cachedMeta?: ParsedFileMeta;
   ensureSourceFile?: () => ts.SourceFile;
+  prunedStatements?: readonly ts.Statement[];
+  prunedHash?: string;
 }
 
 export interface ProgramRegion {
@@ -1299,6 +1301,7 @@ interface SpecializePrefixSnapshot {
 
 const MAX_SPECIALIZE_PREFIX_CACHE = 4;
 const specializePrefixCache = new Map<string, SpecializePrefixSnapshot>();
+const seenFullPrefixKeys = new Set<string>();
 const unitInstanceIds = new WeakMap<CompiledFileUnit, number>();
 let nextUnitInstanceId = 1;
 const getUnitInstanceId = (unit: CompiledFileUnit): number => {
@@ -1598,7 +1601,9 @@ export const specialize = (
     for (let index = 1; index < files.length; index++) {
       const file = files[index];
       if (file.kind !== "commonjs" && file.kind !== "module" && file.kind !== "json") continue;
-      const rawHash = file.rawTextHash ?? hashString(file.rawText ?? file.sourceFile.text);
+      const baseRawHash = file.rawTextHash ?? hashString(file.rawText ?? file.sourceFile.text);
+      const rawHash =
+        file.prunedHash === undefined ? baseRawHash : `${baseRawHash}#${file.prunedHash}`;
       const sortedTargets = [...file.targets]
         .map(([spec, target]) => [spec, target === 0 ? 0 : fileIds[target - 1]] as const)
         .toSorted((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
@@ -1966,7 +1971,12 @@ export const specialize = (
         pendingBodyInfo = savedPendingInfo;
       }
     };
-    scanFile(sourceFile);
+    const prunedStmts = fileIndex < files.length ? files[fileIndex].prunedStatements : undefined;
+    if (prunedStmts !== undefined) {
+      for (let i = 0; i < prunedStmts.length; i++) scanFile(prunedStmts[i]);
+    } else {
+      scanFile(sourceFile);
+    }
     if (mergeProgramCounts) {
       for (let id = 0; id < refNames.length; id++) {
         const name = refNames[id];
@@ -6778,7 +6788,7 @@ export const specialize = (
   };
 
   const moduleCode = (file: ProgramFile, number: number) => {
-    const statements = file.sourceFile.statements;
+    const statements = file.prunedStatements ?? file.sourceFile.statements;
     const scope: Scope = { isStrict: true, isAsyncGenerator: false };
     const getRequest = (node: ts.ImportDeclaration | ts.ExportDeclaration) => {
       const specifier = node.moduleSpecifier;
@@ -7725,8 +7735,43 @@ export const specialize = (
     if (cachedPrefix !== undefined) {
       restorePrefixSnap(cachedPrefix);
       // Only promote to a larger snapshot when there are >= 24 extra non-entry modules.
+      // If the file at startOrderPos is a mutation of an already-cached moduleKey, wait
+      // until this exact unit-key prefix is seen twice so 1-off mutations don't thrash snapshots.
       if (targetPrefixLen - startOrderPos >= 24) {
-        finalizeAndSavePrefix(startOrderPos, targetPrefixLen);
+        const divIdx = blitOrder[startOrderPos];
+        const divModKey = moduleKeys[divIdx];
+        const divUnitKey = unitKeys[divIdx] ?? "";
+        let isMutatedModule = false;
+        for (const snap of specializePrefixCache.values()) {
+          if (snap.fileKeys.length > startOrderPos) {
+            const snapEntry = snap.fileKeys[startOrderPos];
+            const firstNull = snapEntry.indexOf("\0");
+            const secondNull = firstNull >= 0 ? snapEntry.indexOf("\0", firstNull + 1) : -1;
+            if (
+              firstNull >= 0 &&
+              secondNull >= 0 &&
+              snapEntry.slice(firstNull + 1, secondNull) === divModKey &&
+              snapEntry.slice(0, firstNull) !== divUnitKey
+            ) {
+              isMutatedModule = true;
+              break;
+            }
+          }
+        }
+        if (!isMutatedModule) {
+          finalizeAndSavePrefix(startOrderPos, targetPrefixLen);
+        } else {
+          const fullUnitKey = Array.from(
+            { length: targetPrefixLen },
+            (_unused, p) => unitKeys[blitOrder[p]] ?? "",
+          ).join("\n");
+          if (seenFullPrefixKeys.has(fullUnitKey)) {
+            finalizeAndSavePrefix(startOrderPos, targetPrefixLen);
+          } else {
+            if (seenFullPrefixKeys.size >= 32) seenFullPrefixKeys.clear();
+            seenFullPrefixKeys.add(fullUnitKey);
+          }
+        }
       }
     } else if (
       longestCommonLen >= 4 &&

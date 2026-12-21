@@ -1378,12 +1378,17 @@ const visitUnchanged = (
         : replay.current?.[index];
       if (value === undefined) return false;
       const assigned = partial[index];
-      if (
-        assigned !== undefined &&
-        !(replay.isEnabled ? isEqualLikeTlc(assigned, value) : isEqualLikeTlc(value, assigned))
-      ) {
-        warnChangedUnchanged(replay.environment, index, expression);
-        return false;
+      if (assigned !== undefined) {
+        const sets = replay.isEnabled ? setTrace.sets : undefined;
+        sets?.push(assigned);
+        const isSame = replay.isEnabled
+          ? isEqualLikeTlc(assigned, value)
+          : isEqualLikeTlc(value, assigned);
+        sets?.pop();
+        if (!isSame) {
+          warnChangedUnchanged(replay.environment, index, expression);
+          return false;
+        }
       }
       return proceedWithValue(replay, items, partial, index, value, node);
     }

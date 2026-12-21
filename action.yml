@@ -36,7 +36,8 @@ runs:
     - name: Write the comment
       shell: bash
       run: |
-        node "$GITHUB_ACTION_PATH/scripts/github-comment.ts" "$RUNNER_TEMP/tla-ts-base.txt" "$RUNNER_TEMP/tla-ts-head.txt" > "$RUNNER_TEMP/tla-ts-comment.md"
+        node "$GITHUB_ACTION_PATH/scripts/github-comment.ts" "$RUNNER_TEMP/tla-ts-base.txt" "$RUNNER_TEMP/tla-ts-head.txt" \
+          "$(cat "$RUNNER_TEMP/tla-ts-head.status")" > "$RUNNER_TEMP/tla-ts-comment.md"
         cat "$RUNNER_TEMP/tla-ts-comment.md" >> "$GITHUB_STEP_SUMMARY"
     - name: Post the comment
       if: github.event.pull_request.head.repo.full_name == github.repository
