@@ -4314,7 +4314,7 @@ export const getIntervalElements = (value: IntervalValue): Value[] => {
 const isIntervalDomain = (domain: Value[]) => domain instanceof IntervalElements;
 
 export const getFunctionDomain = (set: Value, isBounded = true): Value[] => {
-  const elements = isBounded ? toFiniteSet(set).elements : getUnboundedElements(set);
+  const elements = isBounded ? convertArgumentSet(set).elements : getUnboundedElements(set);
   return isIntervalDomain(elements) && !(typeof set === "object" && set.kind === "Interval")
     ? [...elements]
     : elements;
@@ -4483,6 +4483,23 @@ const getUnionSet = (set: Value, index: number, union: UnionValue) => {
   throw createAttemptError(describeUnenumerableUnionSet, set, index, union);
 };
 
+// TLC converts UNION without a pass over its base first, so a filter's predicate must not run here.
+const hasEnumerableElements = (value: Value): boolean => {
+  if (isEnumeratedSet(value)) return getWrittenElements(value).every(isEnumerable);
+  if (typeof value !== "object") return false;
+  switch (value.kind) {
+    case "Subset":
+      return true;
+    case "FilteredSet":
+      return hasEnumerableElements(value.base);
+    case "SetOperation":
+      if (value.operator !== "\\cup") return hasEnumerableElements(getDrawnSet(value));
+      return hasEnumerableElements(value.left) && hasEnumerableElements(value.right);
+    default:
+      return false;
+  }
+};
+
 export const isEnumerable = (value: Value): boolean => {
   if (typeof value !== "object") return false;
   switch (value.kind) {
@@ -4510,14 +4527,13 @@ export const isEnumerable = (value: Value): boolean => {
     case "Union":
       return (
         isEnumerable(value.base) &&
-        ((typeof value.base === "object" && value.base.kind === "Subset") ||
-          (isEnumeratedSet(value.base)
-            ? getWrittenElements(value.base).every(isEnumerable)
-            : !someOpenedElement(
-                value.base,
-                openSetStream(value.base),
-                (element) => !isEnumerable(element),
-              )))
+        (hasEnumerableElements(value.base) ||
+          (!isEnumeratedSet(value.base) &&
+            !someOpenedElement(
+              value.base,
+              openSetStream(value.base),
+              (element) => !isEnumerable(element),
+            )))
       );
     case "SetOperation":
       if (value.operator === "\\cup") return isEnumerable(value.left) && isEnumerable(value.right);
@@ -4950,7 +4966,7 @@ const getUnboundedElements = (value: Value): Value[] => {
       value.kind !== "FilteredSet") ||
     value.enumerated
   ) {
-    return toFiniteSet(value).elements;
+    return convertArgumentSet(value).elements;
   }
   const isSorted = isConvertedSortedLikeTlc(value);
   // TLC's toSetEnum frames the set only as its elements() opens it.
@@ -5108,7 +5124,8 @@ const enumerateSet = (
       if (!isSetValue(value.base) || isOverriddenSet(value.base)) {
         throw createAttemptError(describeUnenumerableFilterBase, value);
       }
-      const test = value.startPass?.(true).test ?? getPlainTest(value);
+      const pass = value.startPass?.(true);
+      const test = pass?.test ?? getPlainTest(value);
       const kept: Value[] = [];
       someOpenedElement(value.base, opened ?? openSetStream(value.base), (element) => {
         if (!test(element)) return false;
@@ -5116,6 +5133,7 @@ const enumerateSet = (
         else kept.push(element);
         return false;
       });
+      pass?.end();
       return toFiniteSet(createEnumeratedSet(kept)).elements;
     }
     case "Union":
@@ -6331,7 +6349,7 @@ const openCombinedStream = (value: SubsetValue | CartesianProduct) => {
       if (isOverriddenSet(domain)) {
         throw createAttemptError(describeUnenumerableFunctionSet, "domain D", domain);
       }
-      if (typeof domain === "object" && isLazySet(domain)) toFiniteSet(domain);
+      if (typeof domain === "object" && isLazySet(domain)) convertArgumentSet(domain);
       const isEmpty = isEmptySet(domain);
       if ((!isEmpty || isVersion174) && isOverriddenSet(value.range)) {
         throw createAttemptError(describeUnenumerableFunctionSet, "range R", value.range);

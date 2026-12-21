@@ -148,6 +148,7 @@ import {
   getValueNode,
   hasSetCost,
   isCostedSet,
+  isEnumeratedSet,
   hasLazyPart,
   normalizeShallowly,
   getFunctionClass,
@@ -4340,13 +4341,20 @@ const compileCoveredBuiltin = (
       const sets = base(context);
       const union = builtin.evaluate([sets], context);
       const node = getValueNode(coverage, sets);
-      if (node === undefined || typeof union !== "object") return union;
+      if (typeof union !== "object") return union;
       if (union.kind !== "Union") {
+        if (node === undefined) return union;
         const set = union === EMPTY_SET ? createSortedSet([]) : union;
         coverage.values.set(set, node);
         return set;
       }
-      return markStreamedSet(createUnion(union.base, { node, charges: coverage }));
+      // TLC's SetEnumValue#cup builds its result without a cost model, but the sets inside keep theirs.
+      const isCharged =
+        hasSetCost(coverage, union.base) ||
+        (isEnumeratedSet(union.base) && hasSetCosts(coverage, union.base.elements));
+      return isCharged
+        ? markStreamedSet(createUnion(union.base, { node, charges: coverage }))
+        : union;
     };
   }
   if (isSetOperator(builtin.name) && args.length === 2) {
@@ -5017,17 +5025,19 @@ export const getLazyFilter = (
       isPassObserved: true,
       startPass: (isMaterialized) => {
         stopFirstAttempt();
-        const draws = createFilterBaseEnumerator(coverage, base, isMaterialized);
+        const draws = createFilterBaseEnumerator(coverage, base);
+        let kept = 0;
         return {
           test: (element) => {
             draws?.next();
             coverage.secondary[node]++;
             const value = runAtCoverageNode(coverage, node, () => test(element, false));
-            if (isMaterialized && value) coverage.secondary[node]++;
+            if (value) kept++;
             return value;
           },
           end: () => {
             draws?.next();
+            if (isMaterialized) coverage.secondary[node] += kept;
           },
         };
       },

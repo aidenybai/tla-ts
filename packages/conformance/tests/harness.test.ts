@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import {
   createWorkers,
@@ -18,6 +18,7 @@ import {
   getContexts,
   getCorrection,
   getRecording,
+  getShard,
   isSameFiles,
   keepCorrection,
   parseTest,
@@ -51,6 +52,12 @@ const parseSample = (text: string) => {
   return test;
 };
 
+const readTest = (path: string) => {
+  const test = parseTest(path, readFileSync(path, "utf8"));
+  if (!test) throw new Error("expected a test");
+  return test;
+};
+
 describe("parseTest", () => {
   it("treats a file without a header as a fixture", () => {
     expect(
@@ -61,6 +68,37 @@ describe("parseTest", () => {
   it("gives a recorded test the same source as an unrecorded one", () => {
     expect(parseSample(RECORDED).source).toBe(parseSample(SOURCE).source);
     expect(getRecording(parseSample(RECORDED), "next")).toEqual({ exit: 0 });
+  });
+});
+
+describe("getShard", () => {
+  it("spreads the long range checks across shards before the short cases", () => {
+    const paths = [
+      "000/random_00001.tla",
+      "004/random_02309.tla",
+      "004/random_02310.tla",
+      "008/random_04193.tla",
+      "008/random_04194.tla",
+      "013/random_06973.tla",
+      "015/random_07533.tla",
+      "016/random_08023.tla",
+    ];
+    const tests = paths.map((file) => readTest(join(GENERATED_DIRECTORY, "random", file)));
+    expect(getShard(tests, "0/2").map((test) => test.moduleName)).toEqual([
+      "random_02309",
+      "random_06973",
+      "random_08023",
+      "random_02310",
+    ]);
+    expect(getShard(tests, "1/2").map((test) => test.moduleName)).toEqual([
+      "random_04193",
+      "random_07533",
+      "random_00001",
+      "random_04194",
+    ]);
+    expect(getShard(tests, undefined).map((test) => test.fileName)).toEqual(
+      paths.map((file) => basename(file)),
+    );
   });
 });
 
@@ -250,8 +288,7 @@ describe("runTest with shared workers", () => {
     const workers = createWorkers(directory);
     try {
       for (const path of paths) {
-        const test = parseTest(path, readFileSync(path, "utf8"));
-        if (!test) throw new Error("expected a test");
+        const test = readTest(path);
         for (const context of getContexts(test)) {
           expect(await runTest(host, test, context, { workers })).toEqual({
             transcript: "",
