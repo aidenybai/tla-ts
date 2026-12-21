@@ -181,16 +181,13 @@ export const checkWithClock = async (
       config.postconditions.length > 0 ||
       config.possible.length > 0 ||
       (attemptOptions.moduleOperators?.length ?? 0) > 0;
+    const attempt = createAttempt(hostKeys);
     if (isSequential) {
-      if (transfer !== undefined) attemptOptions.onProgress?.({ kind: "one-worker" });
-      return checkSequentially(
-        { ...attemptOptions, config, ...createAttempt(hostKeys) },
-        startedAt,
-        clock,
-      );
+      if (transfer !== undefined) attempt.onProgress({ kind: "one-worker" });
+      return checkSequentially({ ...attemptOptions, config, ...attempt }, startedAt, clock);
     }
     return checkSequentially(
-      { ...attemptOptions, config, ...createAttempt(hostKeys) },
+      { ...attemptOptions, config, ...attempt },
       startedAt,
       clock,
       {
@@ -202,7 +199,7 @@ export const checkWithClock = async (
             description.isNextOverlapping ||
             search.isImpure()
           ) {
-            attemptOptions.onProgress?.({ kind: "one-worker" });
+            attempt.onProgress({ kind: "one-worker" });
             return undefined;
           }
           return checkWithWorkers(
