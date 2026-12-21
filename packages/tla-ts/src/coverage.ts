@@ -65,6 +65,7 @@ import {
   isStreamedSubset,
   isTlcEnumerable,
   markStreamedSet,
+  setTrace,
   shouldCheckProductEmptiness,
   someStreamedElement,
   toFiniteSet,
@@ -2073,20 +2074,25 @@ export const getChargedElements = <Elements>(
     return getElements();
   } catch (error) {
     if (isChargedUnenumerable(coverage, set)) throw error;
+    const depth = setTrace.sets?.length ?? 0;
     const isBounded = error instanceof TlaSetBoundError;
-    if (!isBounded) chargeNormalizingDraws(coverage, set);
-    const enumerator =
-      typeof set !== "object"
-        ? undefined
-        : set.kind === "SetOperation"
-          ? createIntersectionEnumerator(coverage, set)
-          : isBounded
-            ? createProductSetEnumerator(coverage, set, undefined)
-            : set.kind === "Union"
-              ? createUnionOfSetsEnumerator(coverage, set)
-              : undefined;
-    const limit = isBounded ? getMaximumSetSize() : Infinity;
-    for (let kept = 0; kept <= limit && enumerator?.next(); kept++);
+    try {
+      if (!isBounded) chargeNormalizingDraws(coverage, set);
+      const enumerator =
+        typeof set !== "object"
+          ? undefined
+          : set.kind === "SetOperation"
+            ? createIntersectionEnumerator(coverage, set)
+            : isBounded
+              ? createProductSetEnumerator(coverage, set, undefined)
+              : set.kind === "Union"
+                ? createUnionOfSetsEnumerator(coverage, set)
+                : undefined;
+      const limit = isBounded ? getMaximumSetSize() : Infinity;
+      for (let kept = 0; kept <= limit && enumerator?.next(); kept++);
+    } finally {
+      if (setTrace.sets) setTrace.sets.length = depth;
+    }
     throw error;
   }
 };
