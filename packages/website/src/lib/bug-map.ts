@@ -28,7 +28,7 @@ const positions = bugPoints.map((point) => {
 
 export const createBugScene = (matches: BugPreview[] = previews) => {
   const slugs = new Set(matches.map((bug) => bug.slug));
-  const points = previews.map((bug) => ({ bug, left: 0, top: 0, depth: 0 }));
+  const points = previews.map((bug, index) => ({ bug, index, left: 0, top: 0, depth: 0 }));
   const shown = points.filter((point) => slugs.has(point.bug.slug));
   const markers = new Map(shown.map((point) => [point.bug, point]));
   const edges: [BugMarker, BugMarker][] = [];
@@ -120,7 +120,7 @@ export const drawBugMap = (scene: Scene): BugMarker[] => {
   }
   context.fillStyle = ink;
   const scale = Math.min(1, width / 500) * Math.sqrt(scene.zoom);
-  shown.sort((first, second) => first.depth - second.depth);
+  shown.sort((first, second) => first.depth - second.depth || first.index - second.index);
   for (const point of shown) {
     context.globalAlpha = (active ? 0.3 : 1) * Math.min(1, 0.57 + point.depth * 0.54);
     drawMarker(context, point, (4.2 + 2.7 * point.depth) * scale);
