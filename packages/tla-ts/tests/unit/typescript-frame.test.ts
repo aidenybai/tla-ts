@@ -32,6 +32,7 @@ export const open = (box: Box) => box.size;
 
   it("reaches no type checker from a model that constructs a class", () => {
     const frame = frameModel(source, "/project/box.ts");
+    if (frame.kind === "unbuilt") throw new Error("The test can't frame a class it can't build");
     expect(frame.constructors.size).toBe(1);
     expect(reachesTypeChecker(frame)).toBe(false);
   });
@@ -49,6 +50,7 @@ export const readBitAgain = (box: Box<0 | 1>) => box.value;
 
   it("reuses the numbered field whose domains match, past a lower field with other domains", () => {
     const frame = frameModel(source, "/project/box.ts");
+    if (frame.kind === "unbuilt") throw new Error("The test can't frame a class it can't build");
     const fields = frame.text
       .split("\n")
       .flatMap((line) => /^(\w+) == .*\[constructed \|-> \[(\w+) \|->/.exec(line)?.slice(1) ?? []);

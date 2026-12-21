@@ -18911,6 +18911,75 @@ Next == /\\ x = 0
 
   it.each([
     [
+      "[a: {1}, b: 0..3] \\cup [a: {1}, b: 2..5]",
+      "S \\cup {[a |-> k, b |-> 9]}",
+      [
+        "line 6, col 25 to line 6, col 56 of module M: 6",
+        "|line 6, col 30 to line 6, col 56 of module M: 6",
+        "||line 6, col 30 to line 6, col 30 of module M: 6",
+        "||line 6, col 37 to line 6, col 56 of module M: 6:174",
+        "|||line 6, col 38 to line 6, col 55 of module M: 6",
+      ],
+    ],
+    [
+      "UNION {[a: {1}, b: 0..3], [a: {1}, b: 2..5]}",
+      "S \\cup {[a |-> k, b |-> 9]}",
+      [
+        "line 6, col 25 to line 6, col 56 of module M: 6",
+        "|line 6, col 30 to line 6, col 56 of module M: 6",
+        "||line 6, col 30 to line 6, col 30 of module M: 6",
+        "||line 6, col 37 to line 6, col 56 of module M: 6:174",
+        "|||line 6, col 38 to line 6, col 55 of module M: 6",
+      ],
+    ],
+    [
+      "(SUBSET {1, 2}) \\cup (SUBSET {2, 3})",
+      "UNION (S \\cup {{k + 9}})",
+      [
+        "line 6, col 25 to line 6, col 53 of module M: 6",
+        "|line 6, col 30 to line 6, col 53 of module M: 6",
+        "||line 6, col 37 to line 6, col 52 of module M: 6",
+        "|||line 6, col 37 to line 6, col 37 of module M: 6",
+        "|||line 6, col 44 to line 6, col 52 of module M: 6:276",
+        "||||line 6, col 45 to line 6, col 51 of module M: 6:12",
+        "|||||line 6, col 46 to line 6, col 50 of module M: 6",
+      ],
+    ],
+    [
+      "[a: {1}, b: 0..3] \\cup [a: {1}, b: 2..5]",
+      "S \\X {k}",
+      [
+        "line 6, col 25 to line 6, col 37 of module M: 6",
+        "|line 6, col 30 to line 6, col 37 of module M: 6:144",
+        "||line 6, col 30 to line 6, col 30 of module M: 6",
+        "||line 6, col 35 to line 6, col 37 of module M: 6:102",
+        "|||line 6, col 36 to line 6, col 36 of module M: 6",
+      ],
+    ],
+    [
+      "[a: {1}, b: 0..3] \\cup [a: {1}, b: 2..5]",
+      "[{k} -> S]",
+      [
+        "line 6, col 25 to line 6, col 39 of module M: 6",
+        "|line 6, col 30 to line 6, col 39 of module M: 6:96",
+        "||line 6, col 31 to line 6, col 33 of module M: 6",
+        "||line 6, col 38 to line 6, col 38 of module M: 6",
+      ],
+    ],
+  ])(
+    "charges each element a lazy union S == %s draws under coverage, duplicates included, as TLC does for %s",
+    async (definition, next, expected) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nS == ${definition}\nInit == x = {}\nNext == \\E k \\in 1..2 : x' = ${next}\n====`,
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        coverage: 1,
+      });
+      expect(formatCoverage(result)?.at(-1)).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
       "SUBSET (1..4)",
       "S \\cup {{k + 9}}",
       [

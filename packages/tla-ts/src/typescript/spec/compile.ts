@@ -6784,6 +6784,16 @@ export const compileToJsTla = (
   }
   const textCount = store.texts.length;
   const seenDefBits = new Uint32Array((textCount + 31) >>> 5);
+  const runtimeNameBits = new Uint32Array((textCount + 31) >>> 5);
+  {
+    const textIds = store.textIds;
+    for (const rn of runtime.names) {
+      const id = textIds.get(rn);
+      if (id !== undefined && id < textCount) {
+        runtimeNameBits[id >>> 5] |= 1 << (id & 31);
+      }
+    }
+  }
   const seenDefFallback = new Set<string>();
   let twice: string | undefined;
   const dupSnap = collectedNames?.prefixSnap;
@@ -6837,9 +6847,15 @@ export const compileToJsTla = (
         const kp = dupSnap.keptPrefix;
         const runtimeNames = runtime.names;
         for (let i = 0; i < kp.length; i++) {
-          const name = kp[i].definition.name;
-          if (runtimeNames.has(name)) {
-            rtConflict = name;
+          const def = kp[i].definition;
+          if (def.code !== undefined) {
+            const id = store.names[def.code];
+            if ((runtimeNameBits[id >>> 5] & (1 << (id & 31))) !== 0) {
+              rtConflict = def.name;
+              break;
+            }
+          } else if (runtimeNames.has(def.name)) {
+            rtConflict = def.name;
             break;
           }
         }
@@ -6849,70 +6865,99 @@ export const compileToJsTla = (
         twice = rtConflict;
       } else {
         const runtimeNames = runtime.names;
-        const checkSingleNamed = (definition: CodeDefinition) => {
-          const name = definition.name;
-          if (definition.code !== undefined) {
-            const id = store.names[definition.code];
-            const word = id >>> 5;
-            const bit = 1 << (id & 31);
-            if ((seenDefBits[word] & bit) !== 0 || runtimeNames.has(name)) {
-              twice = name;
-              return false;
-            }
-            seenDefBits[word] |= bit;
-            return true;
-          }
-          const id = store.textIds.get(name);
-          if (id !== undefined) {
-            const word = id >>> 5;
-            const bit = 1 << (id & 31);
-            if ((seenDefBits[word] & bit) !== 0 || runtimeNames.has(name)) {
-              twice = name;
-              return false;
-            }
-            seenDefBits[word] |= bit;
-            return true;
-          }
-          if (seenDefFallback.has(name) || runtimeNames.has(name)) {
-            twice = name;
-            return false;
-          }
-          seenDefFallback.add(name);
-          return true;
-        };
+        const storeNames = store.names;
+        const storeTextIds = store.textIds;
         seenDefBits.set(dupSnap.keptPrefixSeenBits, 0);
         const pFallback = dupSnap.keptPrefixSeenFallback!;
         for (let i = 0; i < pFallback.length; i++) seenDefFallback.add(pFallback[i]);
         for (let index = 0; index < dupTotalUnits; index++) {
-          if (!checkSingleNamed(named[index].definition)) break;
+          const definition = named[index].definition;
+          if (definition.code !== undefined) {
+            const id = storeNames[definition.code];
+            const word = id >>> 5;
+            const bit = 1 << (id & 31);
+            if (((seenDefBits[word] | runtimeNameBits[word]) & bit) !== 0) {
+              twice = definition.name;
+              break;
+            }
+            seenDefBits[word] |= bit;
+          } else {
+            const name = definition.name;
+            const id = storeTextIds.get(name);
+            if (id !== undefined) {
+              const word = id >>> 5;
+              const bit = 1 << (id & 31);
+              if (((seenDefBits[word] | runtimeNameBits[word]) & bit) !== 0) {
+                twice = name;
+                break;
+              }
+              seenDefBits[word] |= bit;
+            } else {
+              if (seenDefFallback.has(name) || runtimeNames.has(name)) {
+                twice = name;
+                break;
+              }
+              seenDefFallback.add(name);
+            }
+          }
         }
         if (twice === undefined) {
           for (let index = dupTotalUnits + dupKeptPrefix; index < named.length; index++) {
-            if (!checkSingleNamed(named[index].definition)) break;
+            const definition = named[index].definition;
+            if (definition.code !== undefined) {
+              const id = storeNames[definition.code];
+              const word = id >>> 5;
+              const bit = 1 << (id & 31);
+              if (((seenDefBits[word] | runtimeNameBits[word]) & bit) !== 0) {
+                twice = definition.name;
+                break;
+              }
+              seenDefBits[word] |= bit;
+            } else {
+              const name = definition.name;
+              const id = storeTextIds.get(name);
+              if (id !== undefined) {
+                const word = id >>> 5;
+                const bit = 1 << (id & 31);
+                if (((seenDefBits[word] | runtimeNameBits[word]) & bit) !== 0) {
+                  twice = name;
+                  break;
+                }
+                seenDefBits[word] |= bit;
+              } else {
+                if (seenDefFallback.has(name) || runtimeNames.has(name)) {
+                  twice = name;
+                  break;
+                }
+                seenDefFallback.add(name);
+              }
+            }
           }
         }
       }
     }
   } else {
     const runtimeNames = runtime.names;
+    const storeNames = store.names;
+    const storeTextIds = store.textIds;
     for (let index = 0; index < named.length; index++) {
       const definition = named[index].definition;
-      const name = definition.name;
       if (definition.code !== undefined) {
-        const id = store.names[definition.code];
+        const id = storeNames[definition.code];
         const word = id >>> 5;
         const bit = 1 << (id & 31);
-        if ((seenDefBits[word] & bit) !== 0 || runtimeNames.has(name)) {
-          twice = name;
+        if (((seenDefBits[word] | runtimeNameBits[word]) & bit) !== 0) {
+          twice = definition.name;
           break;
         }
         seenDefBits[word] |= bit;
       } else {
-        const id = store.textIds.get(name);
+        const name = definition.name;
+        const id = storeTextIds.get(name);
         if (id !== undefined) {
           const word = id >>> 5;
           const bit = 1 << (id & 31);
-          if ((seenDefBits[word] & bit) !== 0 || runtimeNames.has(name)) {
+          if (((seenDefBits[word] | runtimeNameBits[word]) & bit) !== 0) {
             twice = name;
             break;
           }
