@@ -235,7 +235,7 @@ describe("the CLI with TypeScript files", () => {
       const result = runCli(directory, ["a.ts"]);
       expect(result.status).toBe(14);
       expect(result.stdout).toContain(
-        "\"TypeError: Cannot read properties of undefined (reading 'n')\"\nError: The behavior up to this point is:\nState 1: <Initial predicate>\ncount = 1\n\nState 2: <bump(1) ",
+        "\"bump throws: TypeError: Cannot read properties of undefined (reading 'n') (arguments <<0>>, at a.ts:4)\"\nError: The behavior up to this point is:\nState 1: <Initial predicate>\ncount = 1\n\nState 2: <bump(1) ",
       );
     });
 
