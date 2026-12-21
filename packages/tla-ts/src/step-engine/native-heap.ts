@@ -930,6 +930,20 @@ const reserveIds = (values: unknown[], size: number) => {
   for (let id = values.length; id <= size; id++) values.push(undefined);
 };
 
+const isExoticObjectClass = (objectClass: string): number =>
+  objectClass !== "ordinary" &&
+  objectClass !== "function" &&
+  objectClass !== "array" &&
+  objectClass !== "builtin" &&
+  (objectClass === "proxy" ||
+    objectClass === "arguments" ||
+    objectClass === "typedArray" ||
+    objectClass === "namespace" ||
+    objectClass === "string" ||
+    objectClass === "error")
+    ? 1
+    : 0;
+
 export class NativeHeap {
   state: FunctionValue;
   objectPages: Value[] = [];
@@ -996,6 +1010,7 @@ export class NativeHeap {
   objectPageSeen: (Value | undefined)[] = [];
   environmentPageSeen: (Value | undefined)[] = [];
   objectValidEpoch: Int32Array = new Int32Array(256);
+  objectIsExotic: Uint8Array = new Uint8Array(256);
   envValidEpoch: Int32Array = new Int32Array(256);
   objectEpoch = 1;
   envEpoch = 1;
@@ -1077,6 +1092,9 @@ export class NativeHeap {
     const grown = new Int32Array(nextLen);
     grown.set(this.objectValidEpoch);
     this.objectValidEpoch = grown;
+    const grownExotic = new Uint8Array(nextLen);
+    grownExotic.set(this.objectIsExotic);
+    this.objectIsExotic = grownExotic;
   }
 
   private ensureEnvEpochCapacity(id: number) {
@@ -1282,7 +1300,10 @@ export class NativeHeap {
     }
     this.objectSource[id] = record;
     this.objectBase[id] = record;
-    this.objectClass[id] = getString(getFieldOf(record, FIELDS.class));
+    const cls = getString(getFieldOf(record, FIELDS.class));
+    this.objectClass[id] = cls;
+    if (id >= this.objectIsExotic.length) this.ensureObjectEpochCapacity(id);
+    this.objectIsExotic[id] = isExoticObjectClass(cls);
     this.proto[id] = fromTla(getFieldOf(record, FIELDS.proto));
     this.ext[id] = getFieldOf(record, FIELDS.ext) === true;
     this.isRandomKeyed[id] = getField(record, FIELDS.randomKeys) !== undefined;
@@ -1303,6 +1324,8 @@ export class NativeHeap {
     this.objectSource[id] = row;
     this.objectBase[id] = row.base;
     this.objectClass[id] = row.objectClass;
+    if (id >= this.objectIsExotic.length) this.ensureObjectEpochCapacity(id);
+    this.objectIsExotic[id] = isExoticObjectClass(row.objectClass);
     this.proto[id] = row.proto;
     this.ext[id] = row.ext;
     this.isRandomKeyed[id] = row.isRandomKeyed;
@@ -1595,21 +1618,9 @@ export class NativeHeap {
     for (;;) {
       const id = current.id;
       if (this.objectValidEpoch[id] !== this.objectEpoch) this.checkObjectSlow(id);
-      const objectClass = classes[id]!;
-      if (
-        objectClass !== "ordinary" &&
-        objectClass !== "function" &&
-        objectClass !== "array" &&
-        objectClass !== "builtin" &&
-        (objectClass === "proxy" ||
-          objectClass === "arguments" ||
-          objectClass === "typedArray" ||
-          objectClass === "namespace" ||
-          objectClass === "string" ||
-          objectClass === "error")
-      ) {
+      if (this.objectIsExotic[id] !== 0) {
         this.resolvedObj = current;
-        this.resolvedObjClass = objectClass;
+        this.resolvedObjClass = classes[id]!;
         return undefined;
       }
       if (isNamed) {
@@ -1962,6 +1973,7 @@ export class NativeHeap {
     this.isObjectDirty[id] = true;
     if (id >= this.objectValidEpoch.length) this.ensureObjectEpochCapacity(id);
     this.objectValidEpoch[id] = this.objectEpoch;
+    this.objectIsExotic[id] = isExoticObjectClass(objectClass);
     this.dirtyObjects.push(id);
     this.envsHeld = this.environmentSize;
     return id;

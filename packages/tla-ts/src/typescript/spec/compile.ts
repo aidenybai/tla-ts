@@ -93,6 +93,7 @@ import { layOutLazyProgramCode, layOutProgramCode } from "./program-code";
 import { getEncodedUnits, getUnitsOf, getUnitsText } from "./units";
 import { parseCommonJs } from "./cjs-lexer";
 import { buildDomDefinitions, DOM_MODEL, DOM_MODULE, type DomTables } from "./react";
+import { pruneModuleGraph } from "./tree-shake";
 import { IO_MODEL, IO_MODULE } from "./io";
 import { NODE_IMPORT } from "./node-import";
 import {
@@ -894,6 +895,10 @@ interface CompactPrefixSnapshot {
   readonly seenGlobalStrings: ReadonlySet<string>;
   readonly lengthUpperBound: number;
   readonly runtimeViewCache: WeakMap<ReadonlySet<string>, readonly string[]>;
+  keptPrefixSeenBits?: Uint32Array;
+  keptPrefixSeenFallback?: readonly string[];
+  keptPrefixDupName?: string | null;
+  readonly keptPrefixRuntimeConflictCache: WeakMap<ReadonlySet<string>, string | null>;
 }
 
 interface CompactedIntlUnitEntry {
@@ -1724,6 +1729,7 @@ export const compactCode = (
         seenGlobalStrings: new Set(seenGlobalStrings),
         lengthUpperBound: fastCollectCtx.lengthUpperBound,
         runtimeViewCache: new WeakMap(),
+        keptPrefixRuntimeConflictCache: new WeakMap(),
       };
       saveCompactPrefixSnapshot(prefixHint.key, savedSnap);
       activeSnap = savedSnap;
@@ -4290,6 +4296,9 @@ const transpileFile = (
     { ...options, wrapper: kind === "commonjs" ? WRAPPER : undefined },
   );
 
+const MAX_PREPARED_SOURCE_FILES = 128;
+const preparedSourceFileCache = new Map<string, ts.SourceFile>();
+
 const prepareFile = (
   path: string,
   text: string,
@@ -4908,14 +4917,40 @@ const loadFiles = (
         let parsedSourceFile: ts.SourceFile | undefined;
         const ensureSourceFile = () => {
           if (parsedSourceFile !== undefined) return parsedSourceFile;
-          const prepared = prepareFile(
-            path,
-            text,
-            kind,
-            transpileFile(path, text, kind, { isImported: true, isStripped: false }),
-            names,
-          );
-          parsedSourceFile = prepared.sourceFile;
+          const sfKey = `${file.metaKey}\0${path}`;
+          const cachedSf = preparedSourceFileCache.get(sfKey);
+          if (cachedSf !== undefined) {
+            preparedSourceFileCache.delete(sfKey);
+            preparedSourceFileCache.set(sfKey, cachedSf);
+            parsedSourceFile = record(
+              cachedSf,
+              path,
+              names,
+              kind === "commonjs" ? WRAPPER : undefined,
+            );
+            return parsedSourceFile;
+          }
+          const transpiled = transpileFile(path, text, kind, {
+            isImported: true,
+            isStripped: false,
+          });
+          const isInnerModule = isInnerModuleKind(kind);
+          const expectedFormat = isInnerModule ? ts.ModuleKind.ESNext : ts.ModuleKind.CommonJS;
+          const isReusableTranspiled =
+            !/\.[cm]?tsx?$/.test(path) &&
+            !transpiled.isRespelled &&
+            transpiled.sourceFile.text === transpiled.code &&
+            transpiled.sourceFile.impliedNodeFormat === expectedFormat &&
+            findLineBrokenLets(transpiled.sourceFile).length === 0;
+          const sf = isReusableTranspiled
+            ? transpiled.sourceFile
+            : parse(transpiled.code, path, isInnerModule, transpiled.isRespelled);
+          if (preparedSourceFileCache.size >= MAX_PREPARED_SOURCE_FILES) {
+            const oldest = preparedSourceFileCache.keys().next().value;
+            if (oldest !== undefined) preparedSourceFileCache.delete(oldest);
+          }
+          preparedSourceFileCache.set(sfKey, sf);
+          parsedSourceFile = record(sf, path, names, kind === "commonjs" ? WRAPPER : undefined);
           return parsedSourceFile;
         };
         files.push({
@@ -5656,6 +5691,7 @@ const computeProgramImageKey = (
       String(fileIds[i]),
       moduleKeys[i],
       textHash,
+      file.prunedHash ?? "shake-v1",
       file.json ?? "",
       file.isRejected === true ? "1" : "0",
       String(file.facade ?? -1),
@@ -5754,9 +5790,9 @@ export const compileToJsTla = (
         (file.warning.kind === "commonjs" || !typeless.has(file.warning.manifest)),
     )?.warning;
     if (warning !== undefined) throw warning.stop;
-    const moduleKeys = getModuleKeys(loaded, system);
+    const loadedModuleKeys = getModuleKeys(loaded, system);
     if (canUseProgramImage && loaded.length >= 1) {
-      const candidateIds = moduleKeys.map(getModuleId);
+      const candidateIds = loadedModuleKeys.map(getModuleId);
       const candidateSteps = isRunningAgents
         ? model.agentSteps
         : typeof model.steps === "string"
@@ -5767,7 +5803,7 @@ export const compileToJsTla = (
         programImageKey = computeProgramImageKey(
           loaded,
           candidateIds,
-          moduleKeys,
+          loadedModuleKeys,
           fileName,
           isModule,
           isRunningAgents,
@@ -5818,8 +5854,11 @@ export const compileToJsTla = (
         }
       }
     }
-    for (let i = 0; i < loaded.length; i++) {
-      const envReads = loaded[i].cachedMeta?.envReads;
+    const activeFiles = learned.length === 0 ? pruneModuleGraph(loaded) : loaded;
+    const moduleKeys =
+      activeFiles === loaded ? loadedModuleKeys : getModuleKeys(activeFiles, system);
+    for (let i = 0; i < activeFiles.length; i++) {
+      const envReads = activeFiles[i].cachedMeta?.envReads;
       if (envReads !== undefined) {
         for (let j = 0; j < envReads.length; j++) {
           if (!recordedEnvReads.has(envReads[j][0])) {
@@ -5829,9 +5868,9 @@ export const compileToJsTla = (
       }
     }
     const specialized = specialize(
-      loaded,
+      activeFiles,
       moduleKeys,
-      getEvalSources(loaded, parseEvalSource, parseFunctionSource, parseAgentSource, learned),
+      getEvalSources(activeFiles, parseEvalSource, parseFunctionSource, parseAgentSource, learned),
       new Set([...runtime.internalKeys, ...model.entries]),
       getTrackedEnv,
       new Set([
@@ -5843,7 +5882,7 @@ export const compileToJsTla = (
     );
     const timerValue =
       !isModule && specialized.identifiers.has("setTimeout")
-        ? loaded
+        ? activeFiles
             .map((file) => {
               if (file.cachedMeta !== undefined && !file.cachedMeta.hasTimerValue) return undefined;
               if (file.ensureSourceFile !== undefined) {
@@ -5858,7 +5897,7 @@ export const compileToJsTla = (
       throw new TlaTypeScriptError("tla-ts can't read the value of setTimeout", timerValue);
     }
     return {
-      files: loaded,
+      files: activeFiles,
       moduleKeys,
       program: specialized,
       typelessModules: [...typeless.values()],
@@ -6377,28 +6416,136 @@ export const compileToJsTla = (
   }
   const textCount = store.texts.length;
   const seenDefBits = new Uint32Array((textCount + 31) >>> 5);
-  const runtimeBits = new Uint32Array((textCount + 31) >>> 5);
-  for (const runtimeName of runtime.names) {
-    const id = store.textIds.get(runtimeName);
-    if (id !== undefined) runtimeBits[id >>> 5] |= 1 << (id & 31);
-  }
   const seenDefFallback = new Set<string>();
   let twice: string | undefined;
-  for (let index = 0; index < named.length; index++) {
-    const definition = named[index].definition;
+  const checkSingleNamed = (definition: CodeDefinition) => {
     const name = definition.name;
     if (definition.code !== undefined) {
       const id = store.names[definition.code];
       const word = id >>> 5;
       const bit = 1 << (id & 31);
-      if ((seenDefBits[word] & bit) !== 0 || (runtimeBits[word] & bit) !== 0) {
+      if ((seenDefBits[word] & bit) !== 0 || runtime.names.has(name)) {
         twice = name;
-        break;
+        return false;
       }
       seenDefBits[word] |= bit;
+      return true;
+    }
+    const id = store.textIds.get(name);
+    if (id !== undefined) {
+      const word = id >>> 5;
+      const bit = 1 << (id & 31);
+      if ((seenDefBits[word] & bit) !== 0 || runtime.names.has(name)) {
+        twice = name;
+        return false;
+      }
+      seenDefBits[word] |= bit;
+      return true;
+    }
+    if (seenDefFallback.has(name) || runtime.names.has(name)) {
+      twice = name;
+      return false;
+    }
+    seenDefFallback.add(name);
+    return true;
+  };
+  const dupSnap = collectedNames?.prefixSnap;
+  const dupTotalUnits = collectedNames?.totalUnitsCount;
+  const dupKeptPrefix = collectedNames?.keptPrefixCount;
+  if (
+    dupSnap !== undefined &&
+    dupTotalUnits !== undefined &&
+    dupKeptPrefix !== undefined &&
+    dupKeptPrefix > 100 &&
+    dupTotalUnits + dupKeptPrefix <= named.length
+  ) {
+    if (dupSnap.keptPrefixSeenBits === undefined) {
+      const pBits = new Uint32Array((dupSnap.prefixTextCount + 31) >>> 5);
+      const pFallback: string[] = [];
+      const pFallbackSet = new Set<string>();
+      let pDup: string | null = null;
+      const kp = dupSnap.keptPrefix;
+      for (let i = 0; i < kp.length; i++) {
+        const def = kp[i].definition;
+        const name = def.name;
+        const id = def.code !== undefined ? store.names[def.code] : store.textIds.get(name);
+        if (id !== undefined && id < dupSnap.prefixTextCount) {
+          const word = id >>> 5;
+          const bit = 1 << (id & 31);
+          if ((pBits[word] & bit) !== 0) {
+            pDup = name;
+            break;
+          }
+          pBits[word] |= bit;
+        } else {
+          if (pFallbackSet.has(name)) {
+            pDup = name;
+            break;
+          }
+          pFallbackSet.add(name);
+          pFallback.push(name);
+        }
+      }
+      dupSnap.keptPrefixSeenBits = pBits;
+      dupSnap.keptPrefixSeenFallback = pFallback;
+      dupSnap.keptPrefixDupName = pDup;
+    }
+    if (dupSnap.keptPrefixDupName !== null && dupSnap.keptPrefixDupName !== undefined) {
+      twice = dupSnap.keptPrefixDupName;
     } else {
-      const id = store.textIds.get(name);
-      if (id !== undefined) {
+      let rtConflict = dupSnap.keptPrefixRuntimeConflictCache.get(runtime.names);
+      if (rtConflict === undefined) {
+        rtConflict = null;
+        const pBits = dupSnap.keptPrefixSeenBits;
+        const pFallback = dupSnap.keptPrefixSeenFallback!;
+        for (const runtimeName of runtime.names) {
+          const id = store.textIds.get(runtimeName);
+          if (
+            id !== undefined &&
+            id < dupSnap.prefixTextCount &&
+            (pBits[id >>> 5] & (1 << (id & 31))) !== 0
+          ) {
+            rtConflict = runtimeName;
+            break;
+          }
+        }
+        if (rtConflict === null && pFallback.length > 0) {
+          for (let i = 0; i < pFallback.length; i++) {
+            if (runtime.names.has(pFallback[i])) {
+              rtConflict = pFallback[i];
+              break;
+            }
+          }
+        }
+        dupSnap.keptPrefixRuntimeConflictCache.set(runtime.names, rtConflict);
+      }
+      if (rtConflict !== null) {
+        twice = rtConflict;
+      } else {
+        seenDefBits.set(dupSnap.keptPrefixSeenBits, 0);
+        const pFallback = dupSnap.keptPrefixSeenFallback!;
+        for (let i = 0; i < pFallback.length; i++) seenDefFallback.add(pFallback[i]);
+        for (let index = 0; index < dupTotalUnits; index++) {
+          if (!checkSingleNamed(named[index].definition)) break;
+        }
+        if (twice === undefined) {
+          for (let index = dupTotalUnits + dupKeptPrefix; index < named.length; index++) {
+            if (!checkSingleNamed(named[index].definition)) break;
+          }
+        }
+      }
+    }
+  } else {
+    const runtimeBits = new Uint32Array((textCount + 31) >>> 5);
+    for (const runtimeName of runtime.names) {
+      const id = store.textIds.get(runtimeName);
+      if (id !== undefined) runtimeBits[id >>> 5] |= 1 << (id & 31);
+    }
+    for (let index = 0; index < named.length; index++) {
+      const definition = named[index].definition;
+      const name = definition.name;
+      if (definition.code !== undefined) {
+        const id = store.names[definition.code];
         const word = id >>> 5;
         const bit = 1 << (id & 31);
         if ((seenDefBits[word] & bit) !== 0 || (runtimeBits[word] & bit) !== 0) {
@@ -6407,11 +6554,22 @@ export const compileToJsTla = (
         }
         seenDefBits[word] |= bit;
       } else {
-        if (seenDefFallback.has(name) || runtime.names.has(name)) {
-          twice = name;
-          break;
+        const id = store.textIds.get(name);
+        if (id !== undefined) {
+          const word = id >>> 5;
+          const bit = 1 << (id & 31);
+          if ((seenDefBits[word] & bit) !== 0 || (runtimeBits[word] & bit) !== 0) {
+            twice = name;
+            break;
+          }
+          seenDefBits[word] |= bit;
+        } else {
+          if (seenDefFallback.has(name) || runtime.names.has(name)) {
+            twice = name;
+            break;
+          }
+          seenDefFallback.add(name);
         }
-        seenDefFallback.add(name);
       }
     }
   }

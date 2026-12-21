@@ -1,0 +1,237 @@
+import ts from "@typescript/typescript6";
+import { describe, expect, it } from "vite-plus/test";
+import type { ProgramFile } from "../../src/typescript/spec/specialize";
+import { pruneModuleGraph } from "../../src/typescript/spec/tree-shake";
+
+const makeGraph = (
+  entries: readonly {
+    path: string;
+    code: string;
+    kind?: ProgramFile["kind"];
+    targets?: Record<string, number>;
+  }[],
+): ProgramFile[] =>
+  entries.map((entry) => ({
+    sourceFile: ts.createSourceFile(entry.path, entry.code, ts.ScriptTarget.ESNext, true),
+    path: entry.path,
+    kind: entry.kind ?? "module",
+    targets: new Map(Object.entries(entry.targets ?? {})),
+    exportNames: [],
+  }));
+
+const keptText = (file: ProgramFile): string =>
+  (file.prunedStatements ?? file.sourceFile.statements)
+    .map((s) => s.getText(file.sourceFile))
+    .join("\n");
+
+describe("pruneModuleGraph", () => {
+  it("prunes dead pure exports, dead pure modules, and keeps owner-attached prototypes", () => {
+    const graph = makeGraph([
+      {
+        path: "entry.js",
+        code: `import { used } from "./lib.js";\nexport const result = used(1);\n`,
+        targets: { "./lib.js": 2 },
+      },
+      {
+        path: "lib.js",
+        code: [
+          `import { helper } from "./dead.js";`,
+          `function Box(v) { this.v = v; }`,
+          `Box.prototype = { get() { return this.v; } };`,
+          `function DeadBox(v) { this.v = v; }`,
+          `DeadBox.prototype = { get() { return this.v; } };`,
+          `export const used = (x) => new Box(x).get();`,
+          `export const unused = () => helper() + new DeadBox(2).get();`,
+        ].join("\n"),
+        targets: { "./dead.js": 3 },
+      },
+      {
+        path: "dead.js",
+        code: `export const helper = () => 42;\n`,
+      },
+    ]);
+
+    const pruned = pruneModuleGraph(graph);
+    expect(pruned.map((f) => f.path)).toEqual(["entry.js", "lib.js"]);
+    const libText = keptText(pruned[1]);
+    expect(libText).toContain("function Box");
+    expect(libText).toContain("Box.prototype");
+    expect(libText).toContain("export const used");
+    expect(libText).not.toContain("DeadBox");
+    expect(libText).not.toContain("export const unused");
+    expect(libText).not.toContain("./dead.js");
+  });
+
+  it("preserves top-level side effects in exact module evaluation order", () => {
+    const graph = makeGraph([
+      {
+        path: "entry.js",
+        code: `import { used } from "./a.js";\nexport const out = used;\n`,
+        targets: { "./a.js": 2 },
+      },
+      {
+        path: "a.js",
+        code: `import { dead } from "./effectful.js";\nexport const used = 1;\nexport const other = dead;\n`,
+        targets: { "./effectful.js": 3 },
+      },
+      {
+        path: "effectful.js",
+        code: `console.log("side-effect");\nexport const dead = 2;\n`,
+      },
+    ]);
+
+    const pruned = pruneModuleGraph(graph);
+    expect(pruned.map((f) => f.path)).toEqual(["entry.js", "a.js", "effectful.js"]);
+    expect(keptText(pruned[2])).toContain(`console.log("side-effect")`);
+    expect(keptText(pruned[2])).not.toContain("export const dead");
+  });
+
+  it("prunes pure dual(2, fn) calls while preserving throwing dual(0, fn) calls", () => {
+    const graph = makeGraph([
+      {
+        path: "entry.js",
+        code: `import { ok } from "./ops.js";\nexport const r = ok;\n`,
+        targets: { "./ops.js": 2 },
+      },
+      {
+        path: "ops.js",
+        code: [
+          `import { dual } from "./fn.js";`,
+          `export const ok = 1;`,
+          `export const deadPure = dual(2, (a, b) => a + b);`,
+          `export const deadThrow = dual(0, (a) => a);`,
+        ].join("\n"),
+        targets: { "./fn.js": 3 },
+      },
+      {
+        path: "fn.js",
+        code: [
+          `export const dual = function(arity, body) {`,
+          `  switch (arity) {`,
+          `    case 0: case 1: throw new RangeError("bad");`,
+          `    case 2: return function(a, b) { return arguments.length >= 2 ? body(a, b) : (s) => body(s, a); };`,
+          `  }`,
+          `  return function() { return body; };`,
+          `};`,
+        ].join("\n"),
+      },
+    ]);
+
+    const pruned = pruneModuleGraph(graph);
+    const opsText = keptText(pruned[1]);
+    expect(opsText).not.toContain("deadPure");
+    expect(opsText).toContain("deadThrow");
+  });
+
+  it("distinguishes pure vs side-effectful branches in factory calls", () => {
+    const graph = makeGraph([
+      {
+        path: "entry.js",
+        code: `import { live } from "./refs.js";\nexport const r = live;\n`,
+        targets: { "./refs.js": 2 },
+      },
+      {
+        path: "refs.js",
+        code: [
+          `const cache = new Set();`,
+          `const makeRef = (key, opts) => {`,
+          `  const obj = { key };`,
+          `  if (opts?.cached) { cache.add(key); }`,
+          `  return obj;`,
+          `};`,
+          `export const live = 1;`,
+          `export const deadPureRef = makeRef("a", { defaultValue: 1 });`,
+          `export const deadCachedRef = makeRef("b", { defaultValue: 2, cached: true });`,
+        ].join("\n"),
+      },
+    ]);
+
+    const pruned = pruneModuleGraph(graph);
+    const text = keptText(pruned[1]);
+    expect(text).not.toContain("deadPureRef");
+    expect(text).toContain("deadCachedRef");
+  });
+
+  it("preserves potential TDZ errors across cyclic module imports", () => {
+    const graph = makeGraph([
+      {
+        path: "entry.js",
+        code: `import { a } from "./a.js";\nexport const r = a;\n`,
+        targets: { "./a.js": 2 },
+      },
+      {
+        path: "a.js",
+        code: `import { b } from "./b.js";\nexport const a = 1;\nexport const tdz = b;\n`,
+        targets: { "./b.js": 3 },
+      },
+      {
+        path: "b.js",
+        code: `import { a } from "./a.js";\nexport const b = a + 1;\n`,
+        targets: { "./a.js": 2 },
+      },
+    ]);
+
+    const pruned = pruneModuleGraph(graph);
+    expect(keptText(pruned[1])).toContain("export const tdz = b");
+  });
+
+  it("keeps all exports when a namespace escapes, and narrows when only ns.prop is read", () => {
+    const makeNsGraph = (entryCode: string) =>
+      makeGraph([
+        { path: "entry.js", code: entryCode, targets: { "./ns.js": 2 } },
+        { path: "ns.js", code: `export const a = 1;\nexport const b = 2;\n` },
+      ]);
+
+    const narrowed = pruneModuleGraph(
+      makeNsGraph(`import * as ns from "./ns.js";\nexport const x = ns.a;\n`),
+    );
+    expect(keptText(narrowed[1])).toContain("export const a = 1");
+    expect(keptText(narrowed[1])).not.toContain("export const b = 2");
+
+    const escaped = pruneModuleGraph(
+      makeNsGraph(`import * as ns from "./ns.js";\nexport const x = Object.keys(ns);\n`),
+    );
+    expect(keptText(escaped[1])).toContain("export const a = 1");
+    expect(keptText(escaped[1])).toContain("export const b = 2");
+  });
+
+  it("bails out on eval, dynamic import(), and non-module entry files", () => {
+    const withDynamicImport = makeGraph([
+      {
+        path: "entry.js",
+        code: `export const load = () => import("./a.js");\n`,
+        targets: { "./a.js": 2 },
+      },
+      { path: "a.js", code: `export const dead = 1;\n` },
+    ]);
+    expect(pruneModuleGraph(withDynamicImport)).toBe(withDynamicImport);
+
+    const scriptEntry = makeGraph([
+      {
+        path: "entry.js",
+        kind: "script",
+        code: `import("./a.js");\n`,
+        targets: { "./a.js": 2 },
+      },
+      { path: "a.js", code: `export const dead = 1;\n` },
+    ]);
+    expect(pruneModuleGraph(scriptEntry)).toBe(scriptEntry);
+  });
+
+  it("disables built-in purity assumptions if any module mutates a watched built-in", () => {
+    const graph = makeGraph([
+      {
+        path: "entry.js",
+        code: `import { x } from "./lib.js";\nObject.assign = () => { throw new Error("patched"); };\nexport const out = x;\n`,
+        targets: { "./lib.js": 2 },
+      },
+      {
+        path: "lib.js",
+        code: `export const x = 1;\nexport const dead = Object.assign({}, { a: 1 });\n`,
+      },
+    ]);
+
+    const pruned = pruneModuleGraph(graph);
+    expect(keptText(pruned[1])).toContain("export const dead");
+  });
+});
