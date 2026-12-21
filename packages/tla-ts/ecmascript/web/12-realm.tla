@@ -1,0 +1,110 @@
+\* The web's part of a realm (Web IDL §3.7 to §3.13), which a Window realm has beside JavaScript's
+\* intrinsics: for each interface X, its interface object WebX, its prototype WebXPrototype, and
+\* WebOwnX, whose properties each of its objects gets. WebAgent holds what the agent keeps outside
+\* any object.
+WebM(o, k, family, name, len, w) == [t |-> "wm", o |-> o, k |-> k, id |-> <<family, name>>, len |-> len, w |-> w]
+WebG(o, k, family, get, set, c) == [t |-> "wg", o |-> o, k |-> k, get |-> <<family, get>>, set |-> <<family, set>>, c |-> c]
+
+WebIntrinsicNames ==
+  <<"WebAgent", "WebIteratorPrototype">> \o
+  ConcatMap(WebInterfaces, LAMBDA x : <<"Web" \o x.name, "Web" \o x.name \o "Prototype", "WebOwn" \o x.name>>)
+WebIntrinsicIndex == [name \in Range(WebIntrinsicNames) |-> CHOOSE i \in DOMAIN WebIntrinsicNames : WebIntrinsicNames[i] = name]
+
+WebInterfaceObjects(s, realm, x) ==
+  LET At(name) == Obj(realm[name])
+      parent == CASE x.name = "DOMException" -> <<"FunctionPrototype", "ErrorPrototype">>
+                  [] x.parent = "" -> <<"FunctionPrototype", "ObjectPrototype">>
+                  [] OTHER -> <<"Web" \o x.parent, "Web" \o x.parent \o "Prototype">>
+      prototype == PutProp(PutProp(MakeObject(At(parent[2]), "ordinary", [none |-> TRUE]), SV("constructor"),
+                                   DataDesc(At("Web" \o x.name), TRUE, FALSE, TRUE)),
+                           SymToStringTag, DataDesc(Str(x.units), FALSE, FALSE, TRUE))
+      interface == [BuiltinObject(At(parent[1]), <<"Web" \o x.name, "constructor">>, x.length, x.units, TRUE, Empty, s.realmId)
+                    EXCEPT !.slots.initialName = x.units]
+      own == MakeObject(Null, "ordinary", [none |-> TRUE])
+  IN IF x.kind = "namespace"
+     THEN <<PutProp(MakeObject(At("ObjectPrototype"), "ordinary", [none |-> TRUE]), SymToStringTag, DataDesc(Str(x.units), FALSE, FALSE, TRUE)), own, own>>
+     ELSE <<PutProp(interface, SV("prototype"), DataDesc(At("Web" \o x.name \o "Prototype"), FALSE, FALSE, FALSE)),
+            IF x.isGlobal THEN [prototype EXCEPT !.class = "immutableProto"] ELSE prototype, own>>
+
+WebAgentStart ==
+  [tasks |-> <<>>, time |-> 0, nextHandle |-> 1, sequence |-> 0, currentEvent |-> <<>>, observers |-> <<>>,
+   isObserverQueued |-> FALSE, slotSignals |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, reactions |-> <<>>, backup |-> <<>>,
+   isBackupRunning |-> FALSE, errors |-> <<>>, document |-> Null, names |-> <<>>, location |-> <<>>, currentScript |-> Null]
+
+AddWebProperty(s, p) ==
+  LET owner == Intrinsic(s, p.o) IN
+  CASE p.t = "wm" ->
+         LET f == BuiltinForKey(s, p.id, p.len, p.k, <<>>) IN SetO(f.s, owner, PutProp(O(f.s, owner), p.k, DataDesc(f.v, p.w, TRUE, p.w)))
+    [] p.t = "wg" ->
+         LET g == BuiltinForKey(s, p.get, 0, p.k, N("get"))
+             st == IF p.set[2] = "" THEN [s |-> g.s, v |-> Undefined] ELSE BuiltinForKey(g.s, p.set, 1, p.k, N("set"))
+         IN SetO(st.s, owner, PutProp(O(st.s, owner), p.k, AccessorDesc(g.v, st.v, TRUE, p.c)))
+    [] p.t = "v" -> SetO(s, owner, PutProp(O(s, owner), p.k, DataDesc(p.v, p.w, p.e, p.c)))
+    [] p.t = "unscopables" ->
+         LET known == IF HasProp(O(s, owner), SymUnscopables) THEN O(s, owner).props[NamedBucket][SymUnscopables].value ELSE Empty
+             o == IF known = Empty THEN OrdinaryObjectCreate(s, Null) ELSE Ok(s, known)
+             s1 == SetO(o.s, Val(o), WithDataProps(O(o.s, Val(o)), [i \in DOMAIN p.names |-> <<p.names[i], True>>]))
+         IN SetO(s1, owner, PutProp(O(s1, owner), SymUnscopables, DataDesc(Val(o), FALSE, FALSE, TRUE)))
+    [] p.t = "iterable" -> AddWebIterable(s, owner, p)
+
+\* The members that an iterable declaration, or an indexed getter without one, adds (§3.7.9).
+AddWebIterable(s, owner, p) ==
+  LET Array(name) == O(s, Intrinsic(s, "ArrayPrototype")).props[NamedBucket][name].value
+      WithValue(state, key, v, isEnumerable) == SetO(state, owner, PutProp(O(state, owner), key, DataDesc(v, TRUE, isEnumerable, TRUE)))
+      family == "Web" \o p.interface
+      Method(state, key, name, len) == BuiltinForKey(state, <<family, name>>, len, key, <<>>)
+  IN CASE p.kind = "indexed" -> WithValue(s, SymIterator, Array(SV("values")), FALSE)
+       [] p.kind = "value" ->
+            LET s1 == WithValue(s, SymIterator, Array(SV("values")), FALSE)
+                s2 == WithValue(s1, SV("entries"), Array(SV("entries")), TRUE)
+                s3 == WithValue(s2, SV("keys"), Array(SV("keys")), TRUE)
+                s4 == WithValue(s3, SV("values"), Array(SV("values")), TRUE)
+            IN WithValue(s4, SV("forEach"), Array(SV("forEach")), TRUE)
+       [] p.kind = "pair" ->
+            LET entries == Method(s, SV("entries"), "entries", 0)
+                s1 == WithValue(WithValue(entries.s, SV("entries"), entries.v, TRUE), SymIterator, entries.v, FALSE)
+                keys == Method(s1, SV("keys"), "keys", 0)
+                values == Method(WithValue(keys.s, SV("keys"), keys.v, TRUE), SV("values"), "values", 0)
+                each == Method(WithValue(values.s, SV("values"), values.v, TRUE), SV("forEach"), "forEach", 1)
+            IN WithValue(each.s, SV("forEach"), each.v, TRUE)
+       [] OTHER -> s
+\* Adds the properties from first to last by halves, which keeps the recursion shallow.
+AddWebProperties(s, first, last) ==
+  IF first = last THEN AddWebProperty(s, WebRealmMembers[first])
+  ELSE LET middle == (first + last) \div 2
+       IN AddWebProperties(AddWebProperties(s, first, middle), middle + 1, last)
+
+\* Defines the interface objects on the global object, with their legacy window aliases.
+AddWebGlobals(s, i) ==
+  IF i > Len(WebInterfaces) THEN s ELSE
+  LET x == WebInterfaces[i]
+      global == Intrinsic(s, "GlobalObject")
+      desc == DataDesc(Intrinsic(s, "Web" \o x.name), TRUE, FALSE, TRUE)
+      Put(state, units) == SetO(state, global, PutProp(O(state, global), Str(units), desc))
+      s1 == IF x.isShown THEN Put(s, x.units) ELSE s
+      s2 == IF x.aliases = <<>> THEN s1 ELSE IF Len(x.aliases) = 1 THEN Put(s1, x.aliases[1]) ELSE Put(Put(s1, x.aliases[1]), x.aliases[2])
+  IN AddWebGlobals(s2, i + 1)
+
+\* Gives the current realm the web's intrinsics, whose global object becomes a Window.
+WebRealm(s) ==
+  LET offset == s.objs.size
+      realm == s.realm @@ [name \in DOMAIN WebIntrinsicIndex |-> offset + WebIntrinsicIndex[name]]
+      agent == MakeObject(Null, "cell", WebAgentStart)
+      iterator == PutProp(MakeObject(Intrinsic(s, "IteratorPrototype"), "ordinary", [none |-> TRUE]), SymToStringTag,
+                          DataDesc(SV("Iterator"), FALSE, FALSE, TRUE))
+      objects == <<agent, iterator>> \o ConcatMap(WebInterfaces, LAMBDA x : WebInterfaceObjects(s, realm, x))
+      s0 == [s EXCEPT !.objs = HeapAppendFrom(@, objects, 1), !.realm = realm, !.realms[s.realmId].intrinsics = realm]
+      global == Intrinsic(s0, "GlobalObject")
+      s1 == SetO(s0, global, [O(s0, global) EXCEPT !.proto = Intrinsic(s0, "WebWindowPrototype"), !.class = "immutableProto",
+                                                   !.slots = [iface |-> "Window", listeners |-> <<>>, handlers |-> <<>>] @@ @])
+      next == BuiltinForKey(s1, <<"WebIterator", "next">>, 0, SV("next"), <<>>)
+      s2 == SetO(next.s, Intrinsic(next.s, "WebIteratorPrototype"),
+                 PutProp(O(next.s, Intrinsic(next.s, "WebIteratorPrototype")), SV("next"), DataDesc(next.v, TRUE, TRUE, TRUE)))
+  IN AddWebProperties(AddWebGlobals(s2, 1), 1, Len(WebRealmMembers))
+\* The state that a page starts in, before its document.
+WebInitialState == WebRealm(InitialState)
+
+\* The agent's web state.
+WebAgent(s) == Obj(s.realms[1].intrinsics["WebAgent"])
+WebState(s) == O(s, WebAgent(s)).slots
+SetWebState(s, slots) == SetO(s, WebAgent(s), [O(s, WebAgent(s)) EXCEPT !.slots = slots @@ @])
