@@ -206,7 +206,7 @@ LEMMA JsHeapAppend == \A h, x : JsHeap(h) =>
     <2>3. /\ JsSeq(Append(h.pages[P], x), n % 256 + 1)
           /\ \A k \in 1..(n % 256) : Append(h.pages[P], x)[k] = h.pages[P][k]
           /\ Append(h.pages[P], x)[n % 256 + 1] = x
-      BY <2>2, JsAppend
+      BY <2>2, JsAppend, Isa
     <2>4. JsSeq(g.pages, P) /\ g.pages[P] = Append(h.pages[P], x) /\ \A p \in 1..(P - 1) : g.pages[p] = h.pages[p]
       BY <1>0, <2>0, <2>1 DEF JsSeq
     <2>5. \A p \in 1..P : JsSeq(g.pages[p], JsPageLen(n + 1, p))

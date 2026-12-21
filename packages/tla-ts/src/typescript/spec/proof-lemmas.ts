@@ -66,7 +66,7 @@ export const VALUE_LEMMAS: readonly ValueLemma[] = [
     uses: ["Num", "NumIntNum", "MkNum"],
     triggers: [],
     text: String.raw`LEMMA JsOfInt == \A n \in JsIntRange : Num(NumIntNum(n)) = JsInt(n) /\ NumIntNum(n) = JsInt(n).value
-  BY DEF Num, NumIntNum, MkNum, JsInt`,
+  BY Zenon DEF Num, NumIntNum, MkNum, JsInt`,
   },
   {
     name: "JsArith",
@@ -110,7 +110,7 @@ export const VALUE_LEMMAS: readonly ValueLemma[] = [
   <1>1. -j \in JsIntRange BY DEF JsIntRange, IntLimit
   <1>2. JsInt(j).value.k = "int" /\ JsInt(j).value.i = j BY DEF JsInt
   <1>3. NumUnaryMinus(JsInt(j).value) = NumIntNum(-j) BY <1>2 DEF NumUnaryMinus
-  <1>4. NumIntNum(-j) = JsInt(-j).value BY DEF NumIntNum, MkNum, JsInt
+  <1>4. NumIntNum(-j) = JsInt(-j).value BY Zenon DEF NumIntNum, MkNum, JsInt
   <1> QED BY <1>1, <1>3, <1>4`,
   },
   {
@@ -123,7 +123,7 @@ export const VALUE_LEMMAS: readonly ValueLemma[] = [
   <1> HAVE j # 0
   <1>1. NumUnaryMinus(JsInt(j).value) = JsInt(-j).value /\ -j \in JsIntRange BY JsNegate
   <1>2. NumSub(JsInt(i).value, JsInt(j).value) = NumAdd(JsInt(i).value, JsInt(-j).value) BY <1>1 DEF NumSub, NumSubtract
-  <1> QED BY <1>1, <1>2, JsAddInt`,
+  <1> QED BY <1>1, <1>2, JsAddInt, Zenon`,
   },
   {
     name: "JsSub",
@@ -142,7 +142,7 @@ export const VALUE_LEMMAS: readonly ValueLemma[] = [
   <1> HAVE j # 0
   <1>1. NumUnaryMinus(JsInt(j).value) = JsInt(-j).value /\ -j \in JsIntRange BY JsNegate
   <1>2. LNegate(JsInt(j)) = Num(NumUnaryMinus(JsInt(j).value)) BY DEF LNegate, LNumber, JsInt
-  <1>3. Num(JsInt(-j).value) = JsInt(-j) BY DEF Num, JsInt
+  <1>3. Num(JsInt(-j).value) = JsInt(-j) BY Zenon DEF Num, JsInt
   <1> QED BY <1>1, <1>2, <1>3`,
   },
   getRelation("JsGreater", ">", "i > j"),
@@ -218,7 +218,7 @@ export const VALUE_LEMMAS: readonly ValueLemma[] = [
   <1>3. LMethod(a, "push", <<x>>) = [c |-> [a EXCEPT !.elems = @ \o <<x>>], v |-> IntV(Len(a.elems) + Len(<<x>>))]
     BY <1>1, <1>2 DEF LMethod, LIsOwnedArgument
   <1>4. [a EXCEPT !.elems = @ \o <<x>>] = [type |-> "larray", elems |-> a.elems \o <<x>>] BY DEF IsJsIntArray
-  <1> QED BY <1>3, <1>4`,
+  <1> QED BY <1>3, <1>4, Zenon`,
   },
   {
     name: "JsPop",
@@ -234,7 +234,7 @@ export const VALUE_LEMMAS: readonly ValueLemma[] = [
     BY <1>1 DEF LMethod
   <1>3. [a EXCEPT !.elems = SubSeq(@, 1, Len(@) - 1)] = [type |-> "larray", elems |-> SubSeq(a.elems, 1, Len(a.elems) - 1)]
     BY DEF IsJsIntArray
-  <1> QED BY <1>2, <1>3`,
+  <1> QED BY <1>2, <1>3, Zenon`,
   },
   {
     name: "JsLength",
