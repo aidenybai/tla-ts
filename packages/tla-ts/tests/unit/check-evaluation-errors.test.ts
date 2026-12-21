@@ -6184,6 +6184,25 @@ describe("evaluation errors match TLC", () => {
   });
 
   it.each([
+    "<<1, 1>> = [p \\in (0..4) \\X (0..4) |-> 0]",
+    "<<1>> = [p \\in [a : 1..25] |-> 0]",
+    "x[[p \\in (0..4) \\X (0..4) |-> 0]] = 0",
+  ])(
+    "fails at -maxSetSize in %s as TLC's TupleValue converts the function with toTuple, which collects a domain other than an interval",
+    async (expression) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = [q \\in {<<1, 1>>, <<1, 2>>} |-> 0]\nNext == x' = x /\\ PrintT(${expression})\n====`,
+        config: "INIT Init\nNEXT Next",
+        maxSetSize: 10,
+      });
+      expect([result.failure?.message, getFailureSummary(result)]).toEqual([
+        "TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a util.WrongInvocationException\n: Attempted to construct a set with too many elements (>10).",
+        ["error", ["(<<1, 1>> :> 0 @@ <<1, 2>> :> 0)"], [1, 1, 0, 1], 75],
+      ]);
+    },
+  );
+
+  it.each([
     [
       "(x[1] = 1 /\\ x' = <<2, {Nat}, 1>>)",
       ["<<0, 0, 0>>", "<<1, 0, 0>>", "<<2, {Nat}, 1>>"],
