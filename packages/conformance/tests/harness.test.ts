@@ -284,6 +284,7 @@ describe("runTest with shared workers", () => {
       join(SUITE_DIRECTORY, "tlc/checker/simulate/file_and_num.tla"),
       join(SUITE_DIRECTORY, "tlapm/smoke/arith_by_smt.tla"),
       join(SUITE_DIRECTORY, "tlc/temporal/modes/dfid_fairness_only_accepted.tla"),
+      join(SUITE_DIRECTORY, "tlc/standard/tlc_ext/assert_error_head.tla"),
     ]);
   });
 

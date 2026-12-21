@@ -333,7 +333,8 @@ const runTlc = async (
   if (isJava) mkdirSync(javaDirectory);
   const shouldReuseWorker = test.path.startsWith(GENERATED_DIRECTORY)
     ? !SLOW_RANDOM_EXPRESSIONS.has(test.moduleName)
-    : test.metadata.contexts === undefined && test.metadata.stack === undefined && !isExitOnly;
+    : test.metadata.contexts === undefined &&
+      (context.name !== "model" || (test.metadata.stack === undefined && !isExitOnly));
   const result = await spawnRun({
     command: [
       command[0],
