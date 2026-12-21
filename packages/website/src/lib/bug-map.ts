@@ -12,7 +12,6 @@ export interface BugMarker {
   left: number;
   top: number;
   depth: number;
-  color: string;
 }
 
 const RADIUS = Math.max(...bugPoints.map((point) => Math.hypot(point[0], point[1], point[2])));
@@ -25,7 +24,6 @@ const positions = bugPoints.map((point, index) => {
     horizontal,
     vertical,
     depth: -point[0] / RADIUS,
-    color: `oklch(63% 0.19 ${252 + horizontal * 104 + vertical * 58})`,
   };
 });
 
@@ -47,9 +45,9 @@ const projectBugs = (scene: Scene, width: number, height: number) => {
     const top = (position.vertical * level - distance * tilt) * perspective;
     span = Math.max(span, Math.abs(left));
     rise = Math.max(rise, Math.abs(top));
-    return { bug: position.bug, left, top, depth, color: position.color };
+    return { bug: position.bug, left, top, depth };
   });
-  const scale = Math.min((width / 2 - 22) / span, (height / 2 - 20) / rise);
+  const scale = Math.min((width / 2 - 22) / span, (height / 2 - 46) / rise);
   const focus = points.find((point) => point.bug === scene.selected);
   const shift = Math.max(0, scene.zoom - 1) * scale;
   const centerX = width / 2 - (focus?.left ?? 0) * shift;
@@ -61,11 +59,8 @@ const projectBugs = (scene: Scene, width: number, height: number) => {
   return points;
 };
 
-const drawDot = (context: CanvasRenderingContext2D, point: BugMarker, radius: number) => {
-  context.beginPath();
-  context.arc(point.left, point.top, radius, 0, 2 * Math.PI);
-  context.fillStyle = point.color;
-  context.fill();
+const drawMarker = (context: CanvasRenderingContext2D, point: BugMarker, size: number) => {
+  context.fillRect(Math.round(point.left - size / 2), Math.round(point.top - size / 2), size, size);
 };
 
 interface Scene {
@@ -89,13 +84,18 @@ export const drawBugMap = (scene: Scene): BugMarker[] => {
   if (canvas.height !== Math.round(height * ratio)) canvas.height = Math.round(height * ratio);
   context.setTransform(ratio, 0, 0, ratio, 0, 0);
   context.clearRect(0, 0, width, height);
+  const style = getComputedStyle(canvas);
+  const ink = style.getPropertyValue("--foreground");
+  const accent = style.getPropertyValue("--destructive");
+  const paper = style.getPropertyValue("--card");
   const points = projectBugs(scene, width, height);
   const shown = points.filter((point) => scene.matches.has(point.bug));
   const active = scene.selected ?? scene.hovered;
   const focus = points.find((point) => point.bug === active);
   const closest = active && getClosestBug(active);
   const neighbor = shown.find((point) => point.bug === closest);
-  context.lineWidth = 0.85;
+  context.strokeStyle = ink;
+  context.lineWidth = 1;
   for (let index = 0; index < points.length; index++) {
     const point = points[index];
     const nearest = bugPoints[index][3];
@@ -103,22 +103,22 @@ export const drawBugMap = (scene: Scene): BugMarker[] => {
     if (!scene.matches.has(point.bug) || !scene.matches.has(other.bug)) continue;
     if (nearest < index && bugPoints[nearest][3] === index) continue;
     const length = Math.hypot(point.left - other.left, point.top - other.top);
-    context.globalAlpha = (active ? 0.09 : 0.36) / (1 + length / 80);
-    context.strokeStyle = point.color;
+    context.globalAlpha = (active ? 0.055 : 0.19) / (1 + length / 80);
     context.beginPath();
     context.moveTo(point.left, point.top);
     context.lineTo(other.left, other.top);
     context.stroke();
   }
-  const radius = Math.min(1, width / 520) * Math.sqrt(scene.zoom);
+  context.fillStyle = ink;
+  const scale = Math.min(1, width / 500) * Math.sqrt(scene.zoom);
   shown.sort((first, second) => first.depth - second.depth);
   for (const point of shown) {
-    context.globalAlpha = (active ? 0.28 : 1) * Math.min(1, 0.7 + point.depth * 0.62);
-    drawDot(context, point, (3.15 + 2.5 * point.depth) * radius);
+    context.globalAlpha = (active ? 0.3 : 1) * Math.min(1, 0.57 + point.depth * 0.54);
+    drawMarker(context, point, (4.2 + 2.7 * point.depth) * scale);
   }
   context.globalAlpha = 1;
   if (focus && neighbor) {
-    context.strokeStyle = focus.color;
+    context.strokeStyle = accent;
     context.lineWidth = 2;
     context.beginPath();
     context.moveTo(focus.left, focus.top);
@@ -127,14 +127,10 @@ export const drawBugMap = (scene: Scene): BugMarker[] => {
   }
   for (const point of [neighbor, focus]) {
     if (!point) continue;
-    drawDot(context, point, point === focus ? 6 : 4);
-    context.strokeStyle = "#fff";
-    context.lineWidth = 2;
-    context.stroke();
-    context.beginPath();
-    context.arc(point.left, point.top, point === focus ? 10 : 8, 0, 2 * Math.PI);
-    context.strokeStyle = point.color;
-    context.stroke();
+    context.fillStyle = paper;
+    drawMarker(context, point, 12);
+    context.fillStyle = accent;
+    drawMarker(context, point, point === focus ? 8 : 6);
   }
 
   const placed: { left: number; top: number }[] = [];
@@ -144,37 +140,35 @@ export const drawBugMap = (scene: Scene): BugMarker[] => {
       scene.selected && neighbor && focus
         ? point === (focus.top < neighbor.top ? focus : neighbor)
         : point.top < height / 2;
-    const left = clamp(point.left + (point.left - width / 2) * 0.28, 70, width - 70);
-    const top = clamp(point.top + (isAbove ? -58 : 58), left < 165 ? 54 : 24, height - 24);
+    const inset = scene.selected ? 96 : 70;
+    const left = clamp(point.left + (point.left - width / 2) * 0.28, inset, width - inset);
+    const top = isAbove ? 22 : height - 22;
     const isHidden =
       point.left < 0 ||
       point.left > width ||
       point.top < 0 ||
       point.top > height ||
       (!scene.selected &&
-        (placed.length >= (width < 500 ? 4 : 7) ||
-          placed.some(
-            (other) =>
-              Math.abs(other.left - left) < Math.max(130, width / 5) &&
-              Math.abs(other.top - top) < height / 4,
-          )));
+        placed.some((other) => other.top === top && Math.abs(other.left - left) < 136));
     if (label.hidden !== isHidden) label.hidden = isHidden;
     if (isHidden) continue;
     placed.push({ left, top });
     label.style.transform = `translate(${left}px, ${top}px) translate(-50%, -50%)`;
     const isDimmed = active && active !== bug && neighbor?.bug !== bug;
     label.style.opacity = isDimmed ? "0.4" : "1";
-    context.strokeStyle = point.color;
+    context.strokeStyle = active && !isDimmed ? accent : ink;
     context.lineWidth = 1;
-    context.globalAlpha = isDimmed ? 0.25 : 0.85;
+    context.globalAlpha = isDimmed ? 0.15 : 0.55;
     context.beginPath();
     context.moveTo(left, top);
     context.lineTo(point.left, point.top);
     context.stroke();
     if (point !== focus && point !== neighbor) {
-      drawDot(context, point, 4.5);
-      context.strokeStyle = "#fff";
-      context.stroke();
+      context.globalAlpha = isDimmed ? 0.25 : 1;
+      context.fillStyle = paper;
+      drawMarker(context, point, 10);
+      context.fillStyle = accent;
+      drawMarker(context, point, 6);
     }
   }
   return shown;
