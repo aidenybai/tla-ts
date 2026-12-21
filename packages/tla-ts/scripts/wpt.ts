@@ -1,10 +1,12 @@
 import { fork } from "node:child_process";
+import { once } from "node:events";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, extname, join, relative } from "node:path";
 import { TlaTypeScriptError } from "../src/errors";
 import { check } from "../src/parallel";
-import { compileToJsTla, type PageScript } from "../src/typescript/spec/compile";
+import { compileToJsTla, type JsTlaSpec } from "../src/typescript/spec/compile";
 import { foldNames } from "../src/typescript/spec/library";
+import type { Page, PageResource } from "../src/typescript/spec/page";
 import { getScriptSteps, prepareRuntime, prepareWeb } from "../src/typescript/spec/prepare";
 import {
   CONFORMANCE_DIRECTORY,
@@ -28,9 +30,13 @@ interface HarnessReport {
   tests: Subtest[];
 }
 
-type WptRun =
-  | { kind: "reported"; id: string; report: HarnessReport }
-  | { kind: "stopped"; id: string; reason: string };
+interface WptReport {
+  kind: "reported";
+  id: string;
+  report: HarnessReport;
+}
+
+type WptRun = WptReport | { kind: "stopped"; id: string; reason: string };
 
 const ORIGIN = "http://web-platform.test:8000";
 const ECMASCRIPT_DIRECTORY = join(import.meta.dirname, "../ecmascript");
@@ -188,6 +194,12 @@ const getPrintedText = (printed: string) =>
 const createRunner = () => {
   const runtime = prepareRuntime(ECMASCRIPT_DIRECTORY);
   const web = prepareWeb(readFileSync(join(ECMASCRIPT_DIRECTORY, "WEB.tla"), "utf8"), runtime);
+  // A page that evaluates a string is compiled again with it, which needs the web's module too.
+  const addWeb = (spec: JsTlaSpec): JsTlaSpec => ({
+    ...spec,
+    preparedModules: [...spec.preparedModules, web.module],
+    learnKeys: (keys) => addWeb(spec.learnKeys(keys)),
+  });
   return async (id: string): Promise<WptRun> => {
     try {
       const spec = compileToJsTla("", "page.js", runtime, {
@@ -202,8 +214,7 @@ const createRunner = () => {
       });
       const prints: string[] = [];
       const result = await check({
-        ...spec,
-        preparedModules: [...spec.preparedModules, web.module],
+        ...addWeb(spec),
         onPrint: (text) => {
           prints.push(text);
         },
@@ -228,9 +239,19 @@ type WptRecord =
   | { kind: "ran"; id: string; passed: number; failed: string[] }
   | { kind: "stopped"; id: string; reason: string };
 
-const getRecord = (run: WptRun): WptRecord =>
-  run.kind === "stopped"
-    ? { kind: "stopped", id: run.id, reason: getStopReason(run.reason) }
+// Input that only a browser's automation can produce, which testdriver.js reports by rejecting.
+const getDriverCommand = (run: WptReport) =>
+  run.report.tests
+    .map((test) => /(\w+)\(\) is not implemented by testdriver-vendor/.exec(test.message ?? "")?.[1])
+    .find((command) => command !== undefined);
+
+const getRecord = (run: WptRun): WptRecord => {
+  if (run.kind === "stopped") {
+    return { kind: "stopped", id: run.id, reason: getStopReason(run.reason) };
+  }
+  const command = getDriverCommand(run);
+  return command !== undefined
+    ? { kind: "stopped", id: run.id, reason: `the test needs testdriver's ${command}` }
     : {
         kind: "ran",
         id: run.id,
@@ -242,6 +263,7 @@ const getRecord = (run: WptRun): WptRecord =>
           ...(run.report.status === 0 ? [] : [`ERROR ${run.report.message ?? ""}`]),
         ],
       };
+};
 
 const getStopReason = (reason: string) =>
   /tla-ts can't [^"]*/.exec(reason.replaceAll(/\s+/g, " "))?.[0].trim() ??
@@ -283,25 +305,37 @@ const isWorse = (expected: WptRecord, actual: WptRecord) =>
     actual.passed < expected.passed ||
     actual.failed.some((name) => !expected.failed.includes(name)));
 
+const runWorker = async (queue: string[], onRun: (run: WptRun) => void) => {
+  const worker = fork(process.argv[1], [...process.argv.slice(2), "--worker"]);
+  let current: string | undefined;
+  const sendNext = () => {
+    current = queue.shift();
+    if (current === undefined) worker.disconnect();
+    else worker.send(current);
+  };
+  worker.on("message", (run: WptRun) => {
+    onRun(run);
+    sendNext();
+  });
+  sendNext();
+  const [code, signal] = await once(worker, "exit");
+  if (current !== undefined) {
+    onRun({ kind: "stopped", id: current, reason: `the worker died with ${signal ?? code}` });
+  }
+};
+
 const runFiles = async (ids: readonly string[], jobs: number) => {
   const queue = [...ids];
   const records: WptRecord[] = [];
   await Promise.all(
     Array.from({ length: Math.min(jobs, queue.length) }, async () => {
-      const worker = fork(process.argv[1], [...process.argv.slice(2), "--worker"]);
-      const sendNext = () => {
-        const id = queue.shift();
-        if (id === undefined) worker.disconnect();
-        else worker.send(id);
-      };
-      worker.on("message", (run: WptRun) => {
-        const record = getRecord(run);
-        records.push(record);
-        report(run, record);
-        sendNext();
-      });
-      sendNext();
-      await new Promise((resolve) => worker.on("exit", resolve));
+      while (queue.length > 0) {
+        await runWorker(queue, (run) => {
+          const record = getRecord(run);
+          records.push(record);
+          report(run, record);
+        });
+      }
     }),
   );
   return sortById(records);
@@ -343,8 +377,6 @@ if (process.argv.includes("--worker")) {
   console.log(
     `${passed} subtests pass and ${failed} fail in ${records.length - stopped} files; ${stopped} files stop`,
   );
-  const missing = ids.length - records.length;
-  if (missing > 0) console.error(`${missing} files have no result: a worker died`);
   if (process.argv.includes("--record")) {
     for (const record of records) expected.set(record.id, record);
     writeLines(EXPECTED_PATH, sortById([...expected.values()]));
@@ -354,5 +386,5 @@ if (process.argv.includes("--worker")) {
     return before !== undefined && isWorse(before, record);
   });
   for (const record of worse) console.error(`WORSE ${record.id}`);
-  process.exitCode = missing > 0 || worse.length > 0 ? 1 : 0;
+  process.exitCode = worse.length > 0 ? 1 : 0;
 }

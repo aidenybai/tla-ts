@@ -1144,11 +1144,14 @@ RECURSIVE WebPutLink(_, _, _, _)
 RECURSIVE WebDropLink(_, _)
 RECURSIVE WebRemove(_, _)
 RECURSIVE WebRemoveEach(_, _)
+RECURSIVE WebRemoveQuietly(_, _)
+RECURSIVE WebRemoveEachQuietly(_, _)
 RECURSIVE WebSetDocuments(_, _, _)
 RECURSIVE WebAdoptContent(_, _, _)
 RECURSIVE WebSetAttrDocuments(_, _, _)
 RECURSIVE WebAdopt(_, _, _)
 RECURSIVE WebInsert(_, _, _, _)
+RECURSIVE WebInsertWith(_, _, _, _, _)
 RECURSIVE WebInsertEach(_, _, _, _, _)
 RECURSIVE WebIsLoading(_, _)
 RECURSIVE WebConnect(_, _)
@@ -1205,6 +1208,33 @@ RECURSIVE WebNewData(_, _, _)
 RECURSIVE Text_new(_, _, _)
 RECURSIVE Comment_new(_, _, _)
 RECURSIVE DocumentFragment_new(_, _, _)
+RECURSIVE WebObservers(_, _)
+RECURSIVE WebHasOption(_, _)
+RECURSIVE WebQueueTree(_, _, _, _, _, _)
+RECURSIVE WebQueueRecord(_, _, _, _)
+RECURSIVE WebInterested(_, _, _, _, _, _)
+RECURSIVE WebInterestedAt(_, _, _, _, _, _)
+RECURSIVE WebEnqueueRecords(_, _, _, _, _, _)
+RECURSIVE WebQueueNotify(_)
+RECURSIVE WebNotifyObservers(_)
+RECURSIVE WebNotifyEach(_, _)
+RECURSIVE WebAddTransient(_, _, _)
+RECURSIVE WebAddTransientFrom(_, _, _, _)
+RECURSIVE WebDropTransient(_, _)
+RECURSIVE WebDropObserver(_, _, _, _)
+RECURSIVE MutationObserver_new(_, _, _)
+RECURSIVE MutationObserver_observe(_, _, _)
+RECURSIVE MutationObserver_disconnect(_, _, _)
+RECURSIVE MutationObserver_takeRecords(_, _, _)
+RECURSIVE MutationRecord_get_type(_, _)
+RECURSIVE MutationRecord_get_target(_, _)
+RECURSIVE MutationRecord_get_addedNodes(_, _)
+RECURSIVE MutationRecord_get_removedNodes(_, _)
+RECURSIVE MutationRecord_get_previousSibling(_, _)
+RECURSIVE MutationRecord_get_nextSibling(_, _)
+RECURSIVE MutationRecord_get_attributeName(_, _)
+RECURSIVE MutationRecord_get_attributeNamespace(_, _)
+RECURSIVE MutationRecord_get_oldValue(_, _)
 RECURSIVE WebHtmlInterface(_)
 RECURSIVE WebSvgInterface(_)
 RECURSIVE WebAttrAt(_, _, _, _)
@@ -1423,6 +1453,107 @@ RECURSIVE ChildNode_before(_, _, _)
 RECURSIVE ChildNode_after(_, _, _)
 RECURSIVE ChildNode_replaceWith(_, _, _)
 RECURSIVE ChildNode_remove(_, _, _)
+RECURSIVE WebPoint(_, _)
+RECURSIVE WebNodeLength(_, _)
+RECURSIVE WebIndex(_, _)
+RECURSIVE WebIndexFrom(_, _, _)
+RECURSIVE WebLastInclusive(_, _)
+RECURSIVE WebPreceding(_, _, _)
+RECURSIVE WebFilterNode(_, _, _)
+RECURSIVE WebTraverser(_)
+RECURSIVE Document_createNodeIterator(_, _, _)
+RECURSIVE NodeIterator_get_root(_, _)
+RECURSIVE NodeIterator_get_referenceNode(_, _)
+RECURSIVE NodeIterator_get_pointerBeforeReferenceNode(_, _)
+RECURSIVE NodeIterator_get_whatToShow(_, _)
+RECURSIVE NodeIterator_get_filter(_, _)
+RECURSIVE NodeIterator_detach(_, _, _)
+RECURSIVE NodeIterator_nextNode(_, _, _)
+RECURSIVE NodeIterator_previousNode(_, _, _)
+RECURSIVE WebIterate(_, _, _)
+RECURSIVE WebAdjustPointer(_, _, _, _)
+RECURSIVE WebAdjustIterators(_, _, _)
+RECURSIVE Document_createTreeWalker(_, _, _)
+RECURSIVE TreeWalker_get_root(_, _)
+RECURSIVE TreeWalker_get_whatToShow(_, _)
+RECURSIVE TreeWalker_get_filter(_, _)
+RECURSIVE TreeWalker_get_currentNode(_, _)
+RECURSIVE TreeWalker_set_currentNode(_, _, _)
+RECURSIVE WebWalkTo(_, _, _)
+RECURSIVE WebIsWalkRoot(_, _, _)
+RECURSIVE TreeWalker_parentNode(_, _, _)
+RECURSIVE WebWalkUp(_, _, _)
+RECURSIVE TreeWalker_firstChild(_, _, _)
+RECURSIVE TreeWalker_lastChild(_, _, _)
+RECURSIVE WebWalkChild(_, _, _, _, _)
+RECURSIVE WebWalkChildOver(_, _, _, _, _)
+RECURSIVE TreeWalker_nextSibling(_, _, _)
+RECURSIVE TreeWalker_previousSibling(_, _, _)
+RECURSIVE WebWalkSiblings(_, _, _, _, _)
+RECURSIVE WebWalkSibling(_, _, _, _, _, _)
+RECURSIVE TreeWalker_previousNode(_, _, _)
+RECURSIVE WebWalkBack(_, _, _, _)
+RECURSIVE WebWalkDeep(_, _, _)
+RECURSIVE TreeWalker_nextNode(_, _, _)
+RECURSIVE WebWalkNext(_, _, _, _)
+RECURSIVE WebPosition(_, _, _)
+RECURSIVE WebDivergeAt(_, _, _)
+RECURSIVE WebIsContained(_, _, _, _)
+RECURSIVE WebCommon(_, _, _)
+RECURSIVE WebMoveRanges(_, _)
+RECURSIVE WebMoveEachRange(_, _, _)
+RECURSIVE WebMovePoint(_, _, _)
+RECURSIVE WebBeforeRemove(_, _)
+RECURSIVE WebRangesInserted(_, _, _, _)
+RECURSIVE WebSplitText(_, _, _)
+RECURSIVE Text_splitText(_, _, _)
+RECURSIVE Text_get_wholeText(_, _)
+RECURSIVE WebFirstText(_, _)
+RECURSIVE WebTextsFrom(_, _, _)
+RECURSIVE AbstractRange_get_startOffset(_, _)
+RECURSIVE AbstractRange_get_endOffset(_, _)
+RECURSIVE AbstractRange_get_collapsed(_, _)
+RECURSIVE NodeRange_get_startContainer(_, _)
+RECURSIVE NodeRange_get_endContainer(_, _)
+RECURSIVE WebOffset(_)
+RECURSIVE StaticRange_new(_, _, _)
+RECURSIVE WebAddRange(_, _, _, _)
+RECURSIVE WebNewRange(_, _, _)
+RECURSIVE Range_new(_, _, _)
+RECURSIVE Document_createRange(_, _, _)
+RECURSIVE Range_cloneRange(_, _, _)
+RECURSIVE Range_detach(_, _, _)
+RECURSIVE Range_get_commonAncestorContainer(_, _)
+RECURSIVE WebPutRange(_, _, _, _)
+RECURSIVE WebRangeRoot(_, _)
+RECURSIVE WebSetBoundary(_, _, _, _, _)
+RECURSIVE WebSetBeside(_, _, _, _, _)
+RECURSIVE Range_setStart(_, _, _)
+RECURSIVE Range_setEnd(_, _, _)
+RECURSIVE Range_setStartBefore(_, _, _)
+RECURSIVE Range_setStartAfter(_, _, _)
+RECURSIVE Range_setEndBefore(_, _, _)
+RECURSIVE Range_setEndAfter(_, _, _)
+RECURSIVE Range_collapse(_, _, _)
+RECURSIVE Range_selectNode(_, _, _)
+RECURSIVE Range_selectNodeContents(_, _, _)
+RECURSIVE Range_compareBoundaryPoints(_, _, _)
+RECURSIVE WebWhere(_, _, _)
+RECURSIVE Range_isPointInRange(_, _, _)
+RECURSIVE Range_comparePoint(_, _, _)
+RECURSIVE Range_intersectsNode(_, _, _)
+RECURSIVE Range_toString(_, _, _)
+RECURSIVE WebCollapsePoint(_, _, _)
+RECURSIVE WebBelow(_, _, _)
+RECURSIVE WebCut(_, _, _, _)
+RECURSIVE Range_deleteContents(_, _, _)
+RECURSIVE Range_extractContents(_, _, _)
+RECURSIVE Range_cloneContents(_, _, _)
+RECURSIVE WebContents(_, _, _, _, _)
+RECURSIVE WebAppendNodes(_, _, _)
+RECURSIVE WebContentsPart(_, _, _, _, _, _)
+RECURSIVE Range_insertNode(_, _, _)
+RECURSIVE Range_surroundContents(_, _, _)
 RECURSIVE WebHasClasses(_, _, _)
 RECURSIVE WebMatches(_, _, _)
 RECURSIVE WebDescendants(_, _)
@@ -2110,6 +2241,8 @@ RECURSIVE Element_insertAdjacentHTML(_, _, _)
 RECURSIVE HTMLTemplateElement_get_content(_, _)
 RECURSIVE DOMParser_new(_, _, _)
 RECURSIVE DOMParser_parseFromString(_, _, _)
+RECURSIVE Range_createContextualFragment(_, _, _)
+RECURSIVE HtmlUnstart(_, _)
 RECURSIVE WebHasAttr(_, _, _)
 RECURSIVE WebStripSpaces(_)
 RECURSIVE WebScriptType(_, _)
@@ -14745,7 +14878,7 @@ WebStringKinds == {"DOMString", "USVString", "ByteString", "enum"}
 WebNumericKinds == {"integer", "float"}
 WebAgentStart ==
   [tasks |-> <<>>, time |-> 1, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, handles |-> <<>>, nextHandle |-> 1, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
-   currentEvent |-> Undefined, isReporting |-> FALSE, errors |-> <<>>, document |-> Null, hasNamed |-> FALSE, hasForms |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE, name |-> EmptyStr]
+   currentEvent |-> Undefined, isReporting |-> FALSE, errors |-> <<>>, document |-> Null, ranges |-> <<>>, iterators |-> <<>>, hasObservers |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasForms |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE, name |-> EmptyStr]
 WebInitialState == WebStartDocument(WebRealm(InitialState))
 WebIdnaRuns ==
   <<
@@ -15117,6 +15250,7 @@ WebSpaces == {9, 10, 12, 13, 32}
 WebLoaders ==
   {N("iframe"), N("frame"), N("object"), N("embed"), N("img"), N("video"), N("audio"), N("source"), N("track")}
 WebLoadAttributes == {N("src"), N("srcset"), N("srcdoc"), N("data")}
+WebMutation == [name |-> Null, ns |-> Null, old |-> Null, added |-> <<>>, removed |-> <<>>, prev |-> Null, next |-> Null]
 WebSvgInterfaceList ==
   <<
     <<N("a"), "SVGAElement">>, <<N("animate"), "SVGAnimateElement">>, <<N("animateMotion"), "SVGAnimateMotionElement">>,
@@ -16324,6 +16458,9 @@ WebAbortSignalBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"AbortSignal", m>>)
 WebAbstractRangeBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get startOffset" -> IF ~WebIs(s, this, "AbstractRange") THEN ThrowTypeError(s) ELSE AbstractRange_get_startOffset(s, this)
+    [] m = "get endOffset" -> IF ~WebIs(s, this, "AbstractRange") THEN ThrowTypeError(s) ELSE AbstractRange_get_endOffset(s, this)
+    [] m = "get collapsed" -> IF ~WebIs(s, this, "AbstractRange") THEN ThrowTypeError(s) ELSE AbstractRange_get_collapsed(s, this)
     [] OTHER -> WebStop(<<"AbstractRange", m>>)
 WebAudioNodeBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -16535,6 +16672,8 @@ WebCharacterDataBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"CharacterData", m>>)
 WebTextBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "Text", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Str(<<>>)]>>>>) IN IF IsAbrupt(r) THEN r ELSE Text_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get wholeText" -> IF ~WebIs(s, this, "Text") THEN ThrowTypeError(s) ELSE Text_get_wholeText(s, this)
+    [] m = "splitText" -> LET r == WebOperation(s, "Text", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Text_splitText(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"Text", m>>)
 WebCDATASectionBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -17179,6 +17318,9 @@ WebDocumentBuiltin(s, f, m, this, args, nt) ==
     [] m = "createAttribute" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_createAttribute(r.s, Val(r).this, Val(r).args)
     [] m = "createAttributeNS" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_createAttributeNS(r.s, Val(r).this, Val(r).args)
     [] m = "createEvent" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_createEvent(r.s, Val(r).this, Val(r).args)
+    [] m = "createRange" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_createRange(r.s, Val(r).this, Val(r).args)
+    [] m = "createNodeIterator" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> Num(StrToNum(N("4294967295")))], [t |-> [k |-> "nullable", t |-> [k |-> "callbackInterface", name |-> "NodeFilter"]], opt |-> TRUE, rest |-> FALSE, default |-> Null]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_createNodeIterator(r.s, Val(r).this, Val(r).args)
+    [] m = "createTreeWalker" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> Num(StrToNum(N("4294967295")))], [t |-> [k |-> "nullable", t |-> [k |-> "callbackInterface", name |-> "NodeFilter"]], opt |-> TRUE, rest |-> FALSE, default |-> Null]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_createTreeWalker(r.s, Val(r).this, Val(r).args)
     [] m = "getElementsByName" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_getElementsByName(r.s, Val(r).this, Val(r).args)
     [] m = "getElementById" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE NonElementParentNode_getElementById(r.s, Val(r).this, Val(r).args)
     [] m = "prepend" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Node"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> TRUE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ParentNode_prepend(r.s, Val(r).this, Val(r).args)
@@ -19565,9 +19707,22 @@ WebMimeTypeArrayBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"MimeTypeArray", m>>)
 WebMutationObserverBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"MutationObserver", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "MutationObserver", args, nt, <<<<[t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE MutationObserver_new(r.s, Val(r).this, Val(r).args)
+    [] m = "observe" -> LET r == WebOperation(s, "MutationObserver", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "MutationObserverInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE MutationObserver_observe(r.s, Val(r).this, Val(r).args)
+    [] m = "disconnect" -> LET r == WebOperation(s, "MutationObserver", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE MutationObserver_disconnect(r.s, Val(r).this, Val(r).args)
+    [] m = "takeRecords" -> LET r == WebOperation(s, "MutationObserver", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE MutationObserver_takeRecords(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"MutationObserver", m>>)
 WebMutationRecordBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get type" -> IF ~WebIs(s, this, "MutationRecord") THEN ThrowTypeError(s) ELSE MutationRecord_get_type(s, this)
+    [] m = "get target" -> IF ~WebIs(s, this, "MutationRecord") THEN ThrowTypeError(s) ELSE MutationRecord_get_target(s, this)
+    [] m = "get addedNodes" -> IF ~WebIs(s, this, "MutationRecord") THEN ThrowTypeError(s) ELSE MutationRecord_get_addedNodes(s, this)
+    [] m = "get removedNodes" -> IF ~WebIs(s, this, "MutationRecord") THEN ThrowTypeError(s) ELSE MutationRecord_get_removedNodes(s, this)
+    [] m = "get previousSibling" -> IF ~WebIs(s, this, "MutationRecord") THEN ThrowTypeError(s) ELSE MutationRecord_get_previousSibling(s, this)
+    [] m = "get nextSibling" -> IF ~WebIs(s, this, "MutationRecord") THEN ThrowTypeError(s) ELSE MutationRecord_get_nextSibling(s, this)
+    [] m = "get attributeName" -> IF ~WebIs(s, this, "MutationRecord") THEN ThrowTypeError(s) ELSE MutationRecord_get_attributeName(s, this)
+    [] m = "get attributeNamespace" -> IF ~WebIs(s, this, "MutationRecord") THEN ThrowTypeError(s) ELSE MutationRecord_get_attributeNamespace(s, this)
+    [] m = "get oldValue" -> IF ~WebIs(s, this, "MutationRecord") THEN ThrowTypeError(s) ELSE MutationRecord_get_oldValue(s, this)
     [] OTHER -> WebStop(<<"MutationRecord", m>>)
 WebNamedNodeMapBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -19640,6 +19795,14 @@ WebNodeFilterBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"NodeFilter", m>>)
 WebNodeIteratorBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get root" -> IF ~WebIs(s, this, "NodeIterator") THEN ThrowTypeError(s) ELSE NodeIterator_get_root(s, this)
+    [] m = "get referenceNode" -> IF ~WebIs(s, this, "NodeIterator") THEN ThrowTypeError(s) ELSE NodeIterator_get_referenceNode(s, this)
+    [] m = "get pointerBeforeReferenceNode" -> IF ~WebIs(s, this, "NodeIterator") THEN ThrowTypeError(s) ELSE NodeIterator_get_pointerBeforeReferenceNode(s, this)
+    [] m = "get whatToShow" -> IF ~WebIs(s, this, "NodeIterator") THEN ThrowTypeError(s) ELSE NodeIterator_get_whatToShow(s, this)
+    [] m = "get filter" -> IF ~WebIs(s, this, "NodeIterator") THEN ThrowTypeError(s) ELSE NodeIterator_get_filter(s, this)
+    [] m = "nextNode" -> LET r == WebOperation(s, "NodeIterator", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE NodeIterator_nextNode(r.s, Val(r).this, Val(r).args)
+    [] m = "previousNode" -> LET r == WebOperation(s, "NodeIterator", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE NodeIterator_previousNode(r.s, Val(r).this, Val(r).args)
+    [] m = "detach" -> LET r == WebOperation(s, "NodeIterator", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE NodeIterator_detach(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"NodeIterator", m>>)
 WebNodeListBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -19648,6 +19811,8 @@ WebNodeListBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"NodeList", m>>)
 WebNodeRangeBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get startContainer" -> IF ~WebIs(s, this, "NodeRange") THEN ThrowTypeError(s) ELSE NodeRange_get_startContainer(s, this)
+    [] m = "get endContainer" -> IF ~WebIs(s, this, "NodeRange") THEN ThrowTypeError(s) ELSE NodeRange_get_endContainer(s, this)
     [] OTHER -> WebStop(<<"NodeRange", m>>)
 WebNotRestoredReasonDetailsBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -20005,7 +20170,31 @@ WebRadioNodeListBuiltin(s, f, m, this, args, nt) ==
     [] m = "set value" -> IF ~WebIs(s, this, "RadioNodeList") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE RadioNodeList_set_value(r.s, this, Val(r))
     [] OTHER -> WebStop(<<"RadioNodeList", m>>)
 WebRangeBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"Range", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "Range", args, nt, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Range_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get commonAncestorContainer" -> IF ~WebIs(s, this, "Range") THEN ThrowTypeError(s) ELSE Range_get_commonAncestorContainer(s, this)
+    [] m = "setStart" -> LET r == WebOperation(s, "Range", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Range_setStart(r.s, Val(r).this, Val(r).args)
+    [] m = "setEnd" -> LET r == WebOperation(s, "Range", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Range_setEnd(r.s, Val(r).this, Val(r).args)
+    [] m = "setStartBefore" -> LET r == WebOperation(s, "Range", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Range_setStartBefore(r.s, Val(r).this, Val(r).args)
+    [] m = "setStartAfter" -> LET r == WebOperation(s, "Range", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Range_setStartAfter(r.s, Val(r).this, Val(r).args)
+    [] m = "setEndBefore" -> LET r == WebOperation(s, "Range", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Range_setEndBefore(r.s, Val(r).this, Val(r).args)
+    [] m = "setEndAfter" -> LET r == WebOperation(s, "Range", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Range_setEndAfter(r.s, Val(r).this, Val(r).args)
+    [] m = "collapse" -> LET r == WebOperation(s, "Range", FALSE, this, args, <<<<[t |-> [k |-> "boolean"], opt |-> TRUE, rest |-> FALSE, default |-> False]>>>>) IN IF IsAbrupt(r) THEN r ELSE Range_collapse(r.s, Val(r).this, Val(r).args)
+    [] m = "selectNode" -> LET r == WebOperation(s, "Range", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Range_selectNode(r.s, Val(r).this, Val(r).args)
+    [] m = "selectNodeContents" -> LET r == WebOperation(s, "Range", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Range_selectNodeContents(r.s, Val(r).this, Val(r).args)
+    [] m = "compareBoundaryPoints" -> LET r == WebOperation(s, "Range", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "Range"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Range_compareBoundaryPoints(r.s, Val(r).this, Val(r).args)
+    [] m = "deleteContents" -> LET r == WebOperation(s, "Range", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Range_deleteContents(r.s, Val(r).this, Val(r).args)
+    [] m = "extractContents" -> LET r == WebOperation(s, "Range", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Range_extractContents(r.s, Val(r).this, Val(r).args)
+    [] m = "cloneContents" -> LET r == WebOperation(s, "Range", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Range_cloneContents(r.s, Val(r).this, Val(r).args)
+    [] m = "insertNode" -> LET r == WebOperation(s, "Range", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Range_insertNode(r.s, Val(r).this, Val(r).args)
+    [] m = "surroundContents" -> LET r == WebOperation(s, "Range", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Range_surroundContents(r.s, Val(r).this, Val(r).args)
+    [] m = "cloneRange" -> LET r == WebOperation(s, "Range", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Range_cloneRange(r.s, Val(r).this, Val(r).args)
+    [] m = "detach" -> LET r == WebOperation(s, "Range", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Range_detach(r.s, Val(r).this, Val(r).args)
+    [] m = "isPointInRange" -> LET r == WebOperation(s, "Range", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Range_isPointInRange(r.s, Val(r).this, Val(r).args)
+    [] m = "comparePoint" -> LET r == WebOperation(s, "Range", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Range_comparePoint(r.s, Val(r).this, Val(r).args)
+    [] m = "intersectsNode" -> LET r == WebOperation(s, "Range", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Range_intersectsNode(r.s, Val(r).this, Val(r).args)
+    [] m = "toString" -> LET r == WebOperation(s, "Range", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Range_toString(r.s, Val(r).this, Val(r).args)
+    [] m = "createContextualFragment" -> LET r == WebOperation(s, "Range", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "TrustedHTML"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Range_createContextualFragment(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"Range", m>>)
 WebReadableByteStreamControllerBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"ReadableByteStreamController", m>>)
@@ -20773,7 +20962,8 @@ WebSpeechSynthesisVoiceBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"SpeechSynthesisVoice", m>>)
 WebStaticRangeBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"StaticRange", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "StaticRange", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "StaticRangeInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE StaticRange_new(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"StaticRange", m>>)
 WebStereoPannerNodeBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"StereoPannerNode", m>>)
 WebStorageBuiltin(s, f, m, this, args, nt) ==
@@ -20892,6 +21082,18 @@ WebTransitionEventBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"TransitionEvent", m>>)
 WebTreeWalkerBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get root" -> IF ~WebIs(s, this, "TreeWalker") THEN ThrowTypeError(s) ELSE TreeWalker_get_root(s, this)
+    [] m = "get whatToShow" -> IF ~WebIs(s, this, "TreeWalker") THEN ThrowTypeError(s) ELSE TreeWalker_get_whatToShow(s, this)
+    [] m = "get filter" -> IF ~WebIs(s, this, "TreeWalker") THEN ThrowTypeError(s) ELSE TreeWalker_get_filter(s, this)
+    [] m = "get currentNode" -> IF ~WebIs(s, this, "TreeWalker") THEN ThrowTypeError(s) ELSE TreeWalker_get_currentNode(s, this)
+    [] m = "set currentNode" -> IF ~WebIs(s, this, "TreeWalker") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "interface", name |-> "Node"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE TreeWalker_set_currentNode(r.s, this, Val(r))
+    [] m = "parentNode" -> LET r == WebOperation(s, "TreeWalker", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE TreeWalker_parentNode(r.s, Val(r).this, Val(r).args)
+    [] m = "firstChild" -> LET r == WebOperation(s, "TreeWalker", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE TreeWalker_firstChild(r.s, Val(r).this, Val(r).args)
+    [] m = "lastChild" -> LET r == WebOperation(s, "TreeWalker", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE TreeWalker_lastChild(r.s, Val(r).this, Val(r).args)
+    [] m = "previousSibling" -> LET r == WebOperation(s, "TreeWalker", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE TreeWalker_previousSibling(r.s, Val(r).this, Val(r).args)
+    [] m = "nextSibling" -> LET r == WebOperation(s, "TreeWalker", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE TreeWalker_nextSibling(r.s, Val(r).this, Val(r).args)
+    [] m = "previousNode" -> LET r == WebOperation(s, "TreeWalker", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE TreeWalker_previousNode(r.s, Val(r).this, Val(r).args)
+    [] m = "nextNode" -> LET r == WebOperation(s, "TreeWalker", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE TreeWalker_nextNode(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"TreeWalker", m>>)
 WebURLBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "URL", args, nt, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE URL_new(r.s, Val(r).this, Val(r).args)
@@ -22852,7 +23054,9 @@ WebRunJobs(s) ==
   IF s.jobs = <<>> THEN s ELSE
   LET job == Head(s.jobs)
       s1 == [s EXCEPT !.jobs = Tail(@)]
-      r == IF job.kind = "microtask" THEN Call(s1, job.callback, Undefined, <<>>) ELSE RunJob(s1, job)
+      r == CASE job.kind = "microtask" -> Call(s1, job.callback, Undefined, <<>>)
+             [] job.kind = "observers" -> Ok(WebNotifyObservers(s1), Undefined)
+             [] OTHER -> RunJob(s1, job)
   IN WebRunJobs(IF r.c.type = "throw" THEN WebReport(r.s, r.c.value) ELSE r.s)
 Window_queueMicrotask(s, this, a) == Ok(EnqueueJob(s, [kind |-> "microtask", callback |-> a[1]]), Undefined)
 WebAddTimer(s, delay, task) ==
@@ -23054,9 +23258,14 @@ WebDropLink(s, node) ==
       s2 == IF after = Null THEN SetSlots(s1, parent, [last |-> before]) ELSE SetSlots(s1, after, [prev |-> before])
   IN SetSlots(s2, node, [parent |-> Null, prev |-> Null, next |-> Null])
 WebRemove(s, node) ==
-  LET s1 == WebDropLink(s, node) IN
-  IF WebState(s).hasForms \/ WebState(s).hasParserForm THEN WebControlsRemoved(s1, node, O(s, node).slots.parent) ELSE s1
+  LET slots == O(s, node).slots IN WebQueueTree(WebRemoveQuietly(s, node), slots.parent, <<>>, <<node>>, slots.prev, slots.next)
 WebRemoveEach(s, nodes) == IF nodes = <<>> THEN s ELSE WebRemoveEach(WebRemove(s, Head(nodes)), Tail(nodes))
+WebRemoveQuietly(s, node) ==
+  LET parent == O(s, node).slots.parent
+      s1 == WebDropLink(WebBeforeRemove(s, node), node)
+      s2 == IF WebState(s).hasForms \/ WebState(s).hasParserForm THEN WebControlsRemoved(s1, node, parent) ELSE s1
+  IN IF WebState(s2).hasObservers THEN WebAddTransient(s2, node, parent) ELSE s2
+WebRemoveEachQuietly(s, nodes) == IF nodes = <<>> THEN s ELSE WebRemoveEachQuietly(WebRemoveQuietly(s, Head(nodes)), Tail(nodes))
 WebSetDocuments(s, nodes, doc) ==
   IF nodes = <<>> THEN s
   ELSE LET s1 == SetSlots(s, Head(nodes), [doc |-> doc])
@@ -23072,14 +23281,18 @@ WebSetAttrDocuments(s, attrs, doc) ==
 WebAdopt(s, node, doc) ==
   LET s1 == IF O(s, node).slots.parent = Null THEN s ELSE WebRemove(s, node)
   IN IF O(s1, node).slots.doc = doc THEN s1 ELSE WebSetDocuments(s1, WebInclusiveDescendants(s1, node), doc)
-WebInsert(s, node, parent, child) ==
+WebInsert(s, node, parent, child) == WebInsertWith(s, node, parent, child, FALSE)
+WebInsertWith(s, node, parent, child, isSuppressed) ==
   LET isFragment == WebIs(s, node, "DocumentFragment")
       nodes == IF isFragment THEN WebChildren(s, node) ELSE <<node>>
       doc == O(s, parent).slots.doc
-      s0 == WebInsertEach(IF isFragment THEN WebRemoveEach(s, nodes) ELSE s, nodes, parent, child, doc)
-      s1 == IF WebState(s0).hasForms THEN WebControlsInserted(s0, ConcatMap(nodes, LAMBDA x : WebInclusiveDescendants(s0, x))) ELSE s0
+      before == IF child = Null THEN O(s, parent).slots.last ELSE O(s, child).slots.prev
+      emptied == IF isFragment THEN WebQueueTree(WebRemoveEachQuietly(s, nodes), node, <<>>, nodes, Null, Null) ELSE s
+      s0 == WebInsertEach(WebRangesInserted(emptied, parent, child, Len(nodes)), nodes, parent, child, doc)
+      s1 == LET placed == IF WebState(s0).hasForms THEN WebControlsInserted(s0, ConcatMap(nodes, LAMBDA x : WebInclusiveDescendants(s0, x))) ELSE s0
+            IN IF isSuppressed THEN placed ELSE WebQueueTree(placed, parent, nodes, <<>>, before, child)
       s2 == WebConnect(s1, ConcatMap(nodes, LAMBDA x : WebInclusiveDescendants(s1, x)))
-  IN IF nodes = <<>> \/ ~WebIsConnected(s1, parent) THEN s1
+  IN IF nodes = <<>> THEN s ELSE IF ~WebIsConnected(s1, parent) THEN s1
      ELSE IF WebIsHtml(s1, parent, {N("script")}) THEN WebConnectScript(s2, parent) ELSE s2
 WebInsertEach(s, nodes, parent, child, doc) ==
   IF nodes = <<>> THEN s ELSE WebInsertEach(WebPutLink(WebAdopt(s, Head(nodes), doc), Head(nodes), parent, child), Tail(nodes), parent, child, doc)
@@ -23100,7 +23313,11 @@ WebPreInsert(s, node, parent, child) ==
   LET valid == WebEnsureInsert(s, node, parent, child, {}) IN IF IsAbrupt(valid) THEN valid ELSE
   LET reference == IF child = node THEN O(s, node).slots.next ELSE child IN Ok(WebInsert(s, node, parent, reference), node)
 WebReplaceAll(s, node, parent) ==
-  LET s1 == WebRemoveEach(s, WebChildren(s, parent)) IN IF node = Null THEN s1 ELSE WebInsert(s1, node, parent, Null)
+  LET removed == WebChildren(s, parent)
+      added == IF node = Null THEN <<>> ELSE IF WebIs(s, node, "DocumentFragment") THEN WebChildren(s, node) ELSE <<node>>
+      s1 == WebRemoveEachQuietly(s, removed)
+      s2 == IF node = Null THEN s1 ELSE WebInsertWith(s1, node, parent, Null, TRUE)
+  IN IF added = <<>> /\ removed = <<>> THEN s2 ELSE WebQueueTree(s2, parent, added, removed, Null, Null)
 Node_appendChild(s, this, a) == WebPreInsert(s, a[1], this, Null)
 Node_insertBefore(s, this, a) == WebPreInsert(s, a[1], this, a[2])
 Node_removeChild(s, this, a) ==
@@ -23113,8 +23330,12 @@ Node_replaceChild(s, this, a) ==
      LET next == O(s, child).slots.next
          reference == IF next = node THEN O(s, node).slots.next ELSE next
          s1 == WebAdopt(s, node, O(s, this).slots.doc)
-         s2 == IF O(s1, child).slots.parent = Null THEN s1 ELSE WebRemove(s1, child)
-     IN Ok(WebInsert(s2, node, this, reference), child)
+         isGone == O(s1, child).slots.parent = Null
+         s2 == IF isGone THEN s1 ELSE WebRemoveQuietly(s1, child)
+         added == IF WebIs(s2, node, "DocumentFragment") THEN WebChildren(s2, node) ELSE <<node>>
+         removed == IF isGone THEN <<>> ELSE <<child>>
+         s3 == WebInsertWith(s2, node, this, reference, TRUE)
+     IN Ok(IF added = <<>> /\ removed = <<>> THEN s3 ELSE WebQueueTree(s3, this, added, removed, O(s, child).slots.prev, reference), child)
 Node_get_nodeType(s, this) ==
   Ok(s, IntV(CASE WebIs(s, this, "Element") -> 1
                [] WebIs(s, this, "Attr") -> 2
@@ -23235,12 +23456,18 @@ WebNormalizeEach(s, nodes) ==
   LET slots == O(s, Head(nodes)).slots IN
   IF slots.data = <<>> THEN WebNormalizeEach(WebRemove(s, Head(nodes)), Tail(nodes))
   ELSE IF ~WebIsExclusiveText(s, slots.prev) THEN WebNormalizeEach(s, Tail(nodes))
-  ELSE LET s1 == WebReplaceData(s, slots.prev, Len(O(s, slots.prev).slots.data), 0, slots.data).s
-       IN WebNormalizeEach(WebRemove(s1, Head(nodes)), Tail(nodes))
+  ELSE LET length == Len(O(s, slots.prev).slots.data)
+           s1 == WebReplaceData(s, slots.prev, length, 0, slots.data).s
+           s2 == IF WebState(s1).ranges = <<>> THEN s1
+                 ELSE WebMoveRanges(s1, [kind |-> "merge", node |-> Head(nodes), to |-> slots.prev, length |-> length, parent |-> slots.parent, index |-> WebIndex(s, Head(nodes))])
+       IN WebNormalizeEach(WebRemove(s2, Head(nodes)), Tail(nodes))
 WebReplaceData(s, node, offset, count, data) ==
   LET old == O(s, node).slots.data
       end == IntegerMin(offset + count, Len(old))
-  IN Ok(SetSlots(s, node, [data |-> SubSeq(old, 1, offset) \o data \o SubSeq(old, end + 1, Len(old))]), Undefined)
+      s1 == WebQueueRecord(s, "characterData", node, [WebMutation EXCEPT !.old = Str(old)])
+      s2 == SetSlots(s1, node, [data |-> SubSeq(old, 1, offset) \o data \o SubSeq(old, end + 1, Len(old))])
+  IN Ok(IF WebState(s2).ranges = <<>> THEN s2
+        ELSE WebMoveRanges(s2, [kind |-> "data", node |-> node, parent |-> Absent, offset |-> offset, count |-> end - offset, length |-> Len(data)]), Undefined)
 WebSetData(s, node, data) == WebReplaceData(s, node, 0, Len(O(s, node).slots.data), data).s
 WebCount(s, this, v) ==
   LET length == Len(O(s, this).slots.data) IN IF v.value.k = "int" /\ v.value.i <= length THEN v.value.i ELSE length
@@ -23267,6 +23494,108 @@ WebNewData(s, this, data) ==
 Text_new(s, this, a) == WebNewData(s, this, a[1])
 Comment_new(s, this, a) == WebNewData(s, this, a[1])
 DocumentFragment_new(s, this, a) == Ok(SetSlots(s, this, WebNodeStart(WebState(s).document)), this)
+WebObservers(s, node) == LET slots == O(s, node).slots IN IF "observers" \in DOMAIN slots THEN slots.observers ELSE <<>>
+WebHasOption(options, name) == name \in DOMAIN options /\ options[name] = True
+WebQueueTree(s, target, added, removed, prev, next) ==
+  WebQueueRecord(s, "childList", target, [WebMutation EXCEPT !.added = added, !.removed = removed, !.prev = prev, !.next = next])
+WebQueueRecord(s, type, target, change) ==
+  IF ~WebState(s).hasObservers THEN s ELSE
+  LET interested == WebInterested(s, target, target, type, change, <<>>) IN
+  IF interested = <<>> THEN s ELSE WebQueueNotify(WebEnqueueRecords(s, interested, type, target, change, 1))
+WebInterested(s, node, target, type, change, acc) ==
+  IF node = Null THEN acc
+  ELSE WebInterested(s, O(s, node).slots.parent, target, type, change, WebInterestedAt(WebObservers(s, node), node = target, type, change, 1, acc))
+WebInterestedAt(registered, isTarget, type, change, i, acc) ==
+  IF i > Len(registered) THEN acc ELSE
+  LET observer == registered[i].observer
+      options == registered[i].options
+      isWatched == /\ isTarget \/ WebHasOption(options, "subtree")
+                   /\ WebHasOption(options, type)
+                   /\ (type = "attributes" /\ "attributeFilter" \in DOMAIN options) => (change.ns = Null /\ change.name \in Range(options.attributeFilter))
+      old == IF \/ type = "attributes" /\ WebHasOption(options, "attributeOldValue")
+                \/ type = "characterData" /\ WebHasOption(options, "characterDataOldValue") THEN change.old ELSE Null
+      known == {j \in DOMAIN acc : acc[j].observer = observer}
+      next == IF ~isWatched THEN acc
+              ELSE IF known = {} THEN Append(acc, [observer |-> observer, old |-> old])
+              ELSE IF old = Null THEN acc ELSE [acc EXCEPT ![CHOOSE j \in known : TRUE].old = old]
+  IN WebInterestedAt(registered, isTarget, type, change, i + 1, next)
+WebEnqueueRecords(s, interested, type, target, change, i) ==
+  IF i > Len(interested) THEN s ELSE
+  LET observer == interested[i].observer
+      record == WebAlloc(s, "MutationRecord", [change EXCEPT !.old = interested[i].old] @@ [type |-> type, target |-> target])
+      s1 == SetSlots(record.s, observer, [records |-> Append(O(record.s, observer).slots.records, record.v)])
+  IN WebEnqueueRecords(SetWebState(s1, [pendingObservers |-> WebState(s1).pendingObservers \cup {observer}]), interested, type, target, change, i + 1)
+WebQueueNotify(s) ==
+  IF WebState(s).isNotifyQueued THEN s ELSE EnqueueJob(SetWebState(s, [isNotifyQueued |-> TRUE]), [kind |-> "observers"])
+WebNotifyObservers(s) ==
+  WebNotifyEach(SetWebState(s, [isNotifyQueued |-> FALSE, pendingObservers |-> {}]), WebState(s).pendingObservers)
+WebNotifyEach(s, pending) ==
+  IF pending = {} THEN s ELSE
+  LET observer == CHOOSE first \in pending : \A other \in pending : first.id <= other.id
+      records == O(s, observer).slots.records
+      s1 == WebDropTransient(SetSlots(s, observer, [records |-> <<>>]), observer)
+  IN IF records = <<>> THEN WebNotifyEach(s1, pending \ {observer}) ELSE
+     LET array == CreateArrayFromList(s1, records)
+         r == Call(array.s, O(s, observer).slots.callback, observer, <<Val(array), observer>>)
+     IN WebNotifyEach(IF r.c.type = "throw" THEN WebReport(r.s, r.c.value) ELSE r.s, pending \ {observer})
+WebAddTransient(s, node, ancestor) ==
+  IF ancestor = Null THEN s ELSE
+  WebAddTransient(WebAddTransientFrom(s, node, ancestor, WebObservers(s, ancestor)), node, O(s, ancestor).slots.parent)
+WebAddTransientFrom(s, node, ancestor, registered) ==
+  IF registered = <<>> THEN s ELSE
+  LET from == Head(registered)
+      source == IF from.source = Null THEN ancestor ELSE from.source
+      list == WebObservers(s, node)
+      isKnown == \E i \in DOMAIN list : list[i].observer = from.observer /\ list[i].source = source
+      s1 == SetSlots(s, node, [observers |-> Append(list, [from EXCEPT !.source = source])])
+      s2 == SetSlots(s1, from.observer, [transients |-> Append(O(s1, from.observer).slots.transients, node)])
+      s3 == SetWebState(s2, [pendingObservers |-> WebState(s2).pendingObservers \cup {from.observer}])
+  IN WebAddTransientFrom(IF ~WebHasOption(from.options, "subtree") \/ isKnown THEN s ELSE WebQueueNotify(s3), node, ancestor, Tail(registered))
+WebDropTransient(s, observer) ==
+  SetSlots(WebDropObserver(s, O(s, observer).slots.transients, observer, Null), observer, [transients |-> <<>>])
+WebDropObserver(s, nodes, observer, source) ==
+  IF nodes = <<>> THEN s ELSE
+  LET kept == SelectSeq(WebObservers(s, Head(nodes)), LAMBDA one :
+                one.observer # observer \/ (source # Absent /\ (one.source = Null \/ (source # Null /\ one.source # source))))
+  IN WebDropObserver(SetSlots(s, Head(nodes), [observers |-> kept]), Tail(nodes), observer, source)
+MutationObserver_new(s, this, a) ==
+  Ok(SetSlots(s, this, [callback |-> a[1], nodes |-> <<>>, transients |-> <<>>, records |-> <<>>]), this)
+MutationObserver_observe(s, this, a) ==
+  LET target == a[1]
+      Given(name) == name \in DOMAIN a[2]
+      attributes == IF ~Given("attributes") /\ (Given("attributeOldValue") \/ Given("attributeFilter")) THEN [attributes |-> True] ELSE <<>>
+      characterData == IF ~Given("characterData") /\ Given("characterDataOldValue") THEN [characterData |-> True] ELSE <<>>
+      options == attributes @@ characterData @@ a[2]
+      Wants(name) == WebHasOption(options, name)
+      list == WebObservers(s, target)
+      known == {i \in DOMAIN list : list[i].observer = this /\ list[i].source = Null}
+  IN IF \/ ~Wants("childList") /\ ~Wants("attributes") /\ ~Wants("characterData")
+        \/ ~Wants("attributes") /\ (Wants("attributeOldValue") \/ Given("attributeFilter"))
+        \/ ~Wants("characterData") /\ Wants("characterDataOldValue") THEN ThrowTypeError(s)
+     ELSE IF known = {} THEN
+       LET s1 == SetSlots(s, target, [observers |-> Append(list, [observer |-> this, options |-> options, source |-> Null])])
+       IN Ok(SetWebState(SetSlots(s1, this, [nodes |-> Append(O(s1, this).slots.nodes, target)]), [hasObservers |-> TRUE]), Undefined)
+     ELSE
+       LET s1 == WebDropObserver(s, O(s, this).slots.transients, this, target)
+           kept == WebObservers(s1, target)
+           at == CHOOSE i \in DOMAIN kept : kept[i].observer = this /\ kept[i].source = Null
+       IN Ok(SetSlots(s1, target, [observers |-> [kept EXCEPT ![at].options = options]]), Undefined)
+MutationObserver_disconnect(s, this, a) ==
+  LET s1 == WebDropObserver(s, O(s, this).slots.nodes, this, Absent)
+  IN Ok(SetSlots(WebDropTransient(s1, this), this, [nodes |-> <<>>, records |-> <<>>]), Undefined)
+MutationObserver_takeRecords(s, this, a) ==
+  CreateArrayFromList(SetSlots(s, this, [records |-> <<>>]), O(s, this).slots.records)
+MutationRecord_get_type(s, this) ==
+  LET type == O(s, this).slots.type IN
+  Ok(s, CASE type = "attributes" -> SV("attributes") [] type = "characterData" -> SV("characterData") [] OTHER -> SV("childList"))
+MutationRecord_get_target(s, this) == Ok(s, O(s, this).slots.target)
+MutationRecord_get_addedNodes(s, this) == WebSame(s, this, "addedList", "NodeList", [root |-> this, filter |-> [kind |-> "static", nodes |-> O(s, this).slots.added]])
+MutationRecord_get_removedNodes(s, this) == WebSame(s, this, "removedList", "NodeList", [root |-> this, filter |-> [kind |-> "static", nodes |-> O(s, this).slots.removed]])
+MutationRecord_get_previousSibling(s, this) == Ok(s, O(s, this).slots.prev)
+MutationRecord_get_nextSibling(s, this) == Ok(s, O(s, this).slots.next)
+MutationRecord_get_attributeName(s, this) == Ok(s, O(s, this).slots.name)
+MutationRecord_get_attributeNamespace(s, this) == Ok(s, O(s, this).slots.ns)
+MutationRecord_get_oldValue(s, this) == Ok(s, O(s, this).slots.old)
 WebHtmlInterface(local) ==
   CASE local \in {N("a")} -> "HTMLAnchorElement"
     [] local \in {N("area")} -> "HTMLAreaElement"
@@ -23357,8 +23686,10 @@ WebAttrNamed(s, element, name) ==
 WebAttr(ns, prefix, local, value) ==
   [ns |-> ns, prefix |-> prefix, local |-> local, name |-> IF prefix = Null THEN local ELSE prefix.value \o <<58>> \o local,
    value |-> value, node |-> Null]
-WebAttrChanged(s, element, attr, old, value) ==
-  LET s1 == IF attr.ns = Null THEN WebControlChanged(WebUnlink(s, element, attr.local), element, attr.local, old, IF value = Null THEN Absent ELSE value.value) ELSE s IN
+WebAttrChanged(changed, element, attr, old, value) ==
+  LET s == WebQueueRecord(changed, "attributes", element,
+                          [WebMutation EXCEPT !.name = Str(attr.local), !.ns = attr.ns, !.old = IF old = Absent THEN Null ELSE Str(old)])
+      s1 == IF attr.ns = Null THEN WebControlChanged(WebUnlink(s, element, attr.local), element, attr.local, old, IF value = Null THEN Absent ELSE value.value) ELSE s IN
   IF attr.ns = Null /\ Len(attr.local) > 2 /\ SubSeq(attr.local, 1, 2) = N("on") /\ O(s, element).slots.ns = WebHtmlNamespace
   THEN WebHandlerSet(s1, element, SubSeq(attr.local, 3, Len(attr.local)), IF value = Null THEN Null ELSE [type |-> "raw", value |-> value.value]).s
   ELSE IF WebIsHtml(s, element, WebLoaders \cup {N("script")}) /\ attr.ns = Null /\ attr.local \in WebLoadAttributes
@@ -23802,7 +24133,12 @@ ParentNode_moveBefore(s, this, a) ==
           /\ \/ WebHasChild(s, this, "Element", {})
              \/ child # Null /\ \E i \in DOMAIN siblings :
                   WebIs(s, siblings[i], "DocumentType") /\ i >= (CHOOSE j \in DOMAIN siblings : siblings[j] = child) -> Bad
-       [] OTHER -> Ok(WebPutLink(WebDropLink(s, node), node, this, child), Undefined)
+       [] OTHER ->
+            LET slots == O(s, node).slots
+                s1 == WebRangesInserted(WebDropLink(WebBeforeRemove(s, node), node), this, child, 1)
+                before == IF child = Null THEN O(s1, this).slots.last ELSE O(s1, child).slots.prev
+                s2 == WebQueueTree(WebPutLink(s1, node, this, child), slots.parent, <<>>, <<node>>, slots.prev, slots.next)
+            IN Ok(WebQueueTree(s2, this, <<node>>, <<>>, before, child), Undefined)
 NonDocumentTypeChildNode_get_previousElementSibling(s, this) == Ok(s, WebElementBefore(s, WebLink(s, this, "prev")))
 NonDocumentTypeChildNode_get_nextElementSibling(s, this) == Ok(s, WebElementFrom(s, WebLink(s, this, "next")))
 ChildNode_before(s, this, a) ==
@@ -23825,6 +24161,342 @@ ChildNode_replaceWith(s, this, a) ==
        [] WebLink(node.s, this, "parent") = parent -> WebDone(Node_replaceChild(node.s, parent, <<Val(node), this>>))
        [] OTHER -> WebDone(WebPreInsert(node.s, Val(node), parent, after))
 ChildNode_remove(s, this, a) == Ok(IF WebLink(s, this, "parent") = Null THEN s ELSE WebRemove(s, this), Undefined)
+WebPoint(node, offset) == [node |-> node, offset |-> offset]
+WebNodeLength(s, node) ==
+  CASE WebIs(s, node, "CharacterData") -> Len(O(s, node).slots.data)
+    [] WebIs(s, node, "DocumentType") \/ WebIs(s, node, "Attr") -> 0
+    [] OTHER -> Len(WebChildren(s, node))
+WebIndex(s, node) == WebIndexFrom(s, O(s, node).slots.prev, 0)
+WebIndexFrom(s, node, n) == IF node = Null THEN n ELSE WebIndexFrom(s, O(s, node).slots.prev, n + 1)
+WebLastInclusive(s, node) == LET last == O(s, node).slots.last IN IF last = Null THEN node ELSE WebLastInclusive(s, last)
+WebPreceding(s, node, root) ==
+  LET slots == O(s, node).slots IN IF node = root THEN Null ELSE IF slots.prev = Null THEN slots.parent ELSE WebLastInclusive(s, slots.prev)
+WebFilterNode(s, this, node) ==
+  LET slots == O(s, this).slots
+      bit == Val(Node_get_nodeType(s, node)).value.i - 1
+      r == WebCallInterface(SetSlots(s, this, [isActive |-> TRUE]), slots.filter, SV("acceptNode"), Undefined, <<node>>)
+      n == IF IsAbrupt(r) THEN r ELSE WebConvertInteger(r.s, Val(r), [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "wrap"])
+      s1 == SetSlots(n.s, this, [isActive |-> FALSE])
+  IN CASE slots.isActive -> WebThrow(s, "InvalidStateError")
+       [] (slots.mask \div (2 ^ bit)) % 2 = 0 -> Ok(s, 3)
+       [] slots.filter = Null -> Ok(s, 1)
+       [] IsAbrupt(n) -> [n EXCEPT !.s = s1]
+       [] OTHER -> Ok(s1, Val(n).value.i)
+WebTraverser(a) == [root |-> a[1], show |-> a[2], mask |-> NumToInt32(a[2].value), filter |-> a[3], isActive |-> FALSE]
+Document_createNodeIterator(s, this, a) ==
+  LET made == WebAlloc(s, "NodeIterator", [reference |-> [node |-> a[1], isBefore |-> TRUE], candidate |-> Null] @@ WebTraverser(a))
+  IN Ok(SetWebState(made.s, [iterators |-> Append(WebState(made.s).iterators, made.v)]), made.v)
+NodeIterator_get_root(s, this) == Ok(s, O(s, this).slots.root)
+NodeIterator_get_referenceNode(s, this) == Ok(s, O(s, this).slots.reference.node)
+NodeIterator_get_pointerBeforeReferenceNode(s, this) == Ok(s, Bool(O(s, this).slots.reference.isBefore))
+NodeIterator_get_whatToShow(s, this) == Ok(s, O(s, this).slots.show)
+NodeIterator_get_filter(s, this) == Ok(s, O(s, this).slots.filter)
+NodeIterator_detach(s, this, a) == Ok(s, Undefined)
+NodeIterator_nextNode(s, this, a) == WebIterate(SetSlots(s, this, [candidate |-> O(s, this).slots.reference]), this, TRUE)
+NodeIterator_previousNode(s, this, a) == WebIterate(SetSlots(s, this, [candidate |-> O(s, this).slots.reference]), this, FALSE)
+WebIterate(s, this, isNext) ==
+  LET slots == O(s, this).slots
+      from == slots.candidate
+      node == IF from.isBefore = isNext THEN from.node
+              ELSE IF isNext THEN WebFollowing(s, from.node, slots.root) ELSE WebPreceding(s, from.node, slots.root)
+      r == WebFilterNode(SetSlots(s, this, [candidate |-> [node |-> node, isBefore |-> ~isNext]]), this, node)
+  IN IF node = Null THEN Ok(SetSlots(s, this, [candidate |-> Null]), Null)
+     ELSE IF IsAbrupt(r) THEN [r EXCEPT !.s = SetSlots(@, this, [candidate |-> Null])]
+     ELSE IF Val(r) = 1 THEN Ok(SetSlots(r.s, this, [reference |-> O(r.s, this).slots.candidate, candidate |-> Null]), node)
+     ELSE WebIterate(r.s, this, isNext)
+WebAdjustPointer(s, pointer, root, removed) ==
+  IF ~WebIsInclusiveAncestor(s, removed, pointer.node) \/ WebIsInclusiveAncestor(s, removed, root) THEN pointer ELSE
+  LET next == WebAfter(s, removed, root)
+  IN IF pointer.isBefore /\ next # Null THEN [node |-> next, isBefore |-> TRUE] ELSE [node |-> WebPreceding(s, removed, root), isBefore |-> FALSE]
+WebAdjustIterators(s, iterators, removed) ==
+  IF iterators = <<>> THEN s ELSE
+  LET slots == O(s, Head(iterators)).slots
+      candidate == IF slots.candidate = Null THEN Null ELSE WebAdjustPointer(s, slots.candidate, slots.root, removed)
+      moved == [reference |-> WebAdjustPointer(s, slots.reference, slots.root, removed), candidate |-> candidate]
+  IN WebAdjustIterators(IF O(s, slots.root).slots.doc # O(s, removed).slots.doc THEN s ELSE SetSlots(s, Head(iterators), moved), Tail(iterators), removed)
+Document_createTreeWalker(s, this, a) ==
+  LET made == WebAlloc(s, "TreeWalker", [current |-> a[1]] @@ WebTraverser(a)) IN Ok(made.s, made.v)
+TreeWalker_get_root(s, this) == Ok(s, O(s, this).slots.root)
+TreeWalker_get_whatToShow(s, this) == Ok(s, O(s, this).slots.show)
+TreeWalker_get_filter(s, this) == Ok(s, O(s, this).slots.filter)
+TreeWalker_get_currentNode(s, this) == Ok(s, O(s, this).slots.current)
+TreeWalker_set_currentNode(s, this, v) == Ok(SetSlots(s, this, [current |-> v]), Undefined)
+WebWalkTo(s, this, node) == Ok(SetSlots(s, this, [current |-> node]), node)
+WebIsWalkRoot(s, this, node) == node = O(s, this).slots.root
+TreeWalker_parentNode(s, this, a) == WebWalkUp(s, this, O(s, this).slots.current)
+WebWalkUp(s, this, node) ==
+  LET parent == O(s, node).slots.parent
+      r == WebFilterNode(s, this, parent)
+  IN IF WebIsWalkRoot(s, this, node) \/ parent = Null THEN Ok(s, Null)
+     ELSE IF IsAbrupt(r) THEN r ELSE IF Val(r) = 1 THEN WebWalkTo(r.s, this, parent) ELSE WebWalkUp(r.s, this, parent)
+TreeWalker_firstChild(s, this, a) == WebWalkChild(s, this, WebLink(s, O(s, this).slots.current, "first"), "first", "next")
+TreeWalker_lastChild(s, this, a) == WebWalkChild(s, this, WebLink(s, O(s, this).slots.current, "last"), "last", "prev")
+WebWalkChild(s, this, node, down, over) ==
+  IF node = Null THEN Ok(s, Null) ELSE
+  LET r == WebFilterNode(s, this, node) IN
+  IF IsAbrupt(r) THEN r ELSE IF Val(r) = 1 THEN WebWalkTo(r.s, this, node)
+  ELSE LET child == WebLink(r.s, node, down) IN
+       IF Val(r) = 3 /\ child # Null THEN WebWalkChild(r.s, this, child, down, over) ELSE WebWalkChildOver(r.s, this, node, down, over)
+WebWalkChildOver(s, this, node, down, over) ==
+  LET sibling == WebLink(s, node, over)
+      parent == WebLink(s, node, "parent")
+  IN IF sibling # Null THEN WebWalkChild(s, this, sibling, down, over)
+     ELSE IF parent = Null \/ WebIsWalkRoot(s, this, parent) \/ parent = O(s, this).slots.current THEN Ok(s, Null)
+     ELSE WebWalkChildOver(s, this, parent, down, over)
+TreeWalker_nextSibling(s, this, a) == WebWalkSiblings(s, this, O(s, this).slots.current, "first", "next")
+TreeWalker_previousSibling(s, this, a) == WebWalkSiblings(s, this, O(s, this).slots.current, "last", "prev")
+WebWalkSiblings(s, this, node, down, over) ==
+  IF WebIsWalkRoot(s, this, node) THEN Ok(s, Null) ELSE WebWalkSibling(s, this, node, WebLink(s, node, over), down, over)
+WebWalkSibling(s, this, node, sibling, down, over) ==
+  LET parent == O(s, node).slots.parent
+      target == IF sibling = Null THEN parent ELSE sibling
+      r == WebFilterNode(s, this, target)
+  IN IF sibling = Null /\ (parent = Null \/ WebIsWalkRoot(s, this, parent)) THEN Ok(s, Null)
+     ELSE IF IsAbrupt(r) THEN r
+     ELSE IF sibling = Null THEN IF Val(r) = 1 THEN Ok(r.s, Null) ELSE WebWalkSibling(r.s, this, parent, WebLink(r.s, parent, over), down, over)
+     ELSE IF Val(r) = 1 THEN WebWalkTo(r.s, this, sibling)
+     ELSE LET child == WebLink(r.s, sibling, down)
+          IN WebWalkSibling(r.s, this, sibling, IF Val(r) = 2 \/ child = Null THEN WebLink(r.s, sibling, over) ELSE child, down, over)
+TreeWalker_previousNode(s, this, a) ==
+  LET node == O(s, this).slots.current IN IF WebIsWalkRoot(s, this, node) THEN Ok(s, Null) ELSE WebWalkBack(s, this, node, WebLink(s, node, "prev"))
+WebWalkBack(s, this, node, sibling) ==
+  LET parent == O(s, node).slots.parent
+      r == IF sibling = Null THEN WebFilterNode(s, this, parent) ELSE WebWalkDeep(s, this, sibling)
+      reached == IF sibling = Null THEN parent ELSE Val(r)[1]
+  IN IF sibling = Null /\ (WebIsWalkRoot(s, this, node) \/ parent = Null) THEN Ok(s, Null)
+     ELSE IF IsAbrupt(r) THEN r
+     ELSE IF (IF sibling = Null THEN Val(r) ELSE Val(r)[2]) = 1 THEN WebWalkTo(r.s, this, reached)
+     ELSE IF sibling = Null /\ WebIsWalkRoot(r.s, this, reached) THEN Ok(r.s, Null)
+     ELSE WebWalkBack(r.s, this, reached, WebLink(r.s, reached, "prev"))
+WebWalkDeep(s, this, node) ==
+  LET r == WebFilterNode(s, this, node) IN
+  IF IsAbrupt(r) THEN r ELSE
+  LET last == WebLink(r.s, node, "last") IN IF Val(r) = 2 \/ last = Null THEN Ok(r.s, <<node, Val(r)>>) ELSE WebWalkDeep(r.s, this, last)
+TreeWalker_nextNode(s, this, a) == WebWalkNext(s, this, O(s, this).slots.current, 1)
+WebWalkNext(s, this, node, result) ==
+  LET first == O(s, node).slots.first
+      next == IF result # 2 /\ first # Null THEN first ELSE WebAfter(s, node, O(s, this).slots.root)
+      r == WebFilterNode(s, this, next)
+  IN IF next = Null THEN Ok(s, Null) ELSE IF IsAbrupt(r) THEN r
+     ELSE IF Val(r) = 1 THEN WebWalkTo(r.s, this, next) ELSE WebWalkNext(r.s, this, next, Val(r))
+WebPosition(s, x, y) ==
+  IF x.node = y.node THEN IF x.offset < y.offset THEN -1 ELSE IF x.offset = y.offset THEN 0 ELSE 1 ELSE
+  LET left == WebPathTo(s, x.node, <<>>)
+      right == WebPathTo(s, y.node, <<>>)
+      i == WebDivergeAt(left, right, 1)
+  IN CASE i > Len(left) -> IF WebIndex(s, right[i]) < x.offset THEN 1 ELSE -1
+       [] i > Len(right) -> IF WebIndex(s, left[i]) < y.offset THEN -1 ELSE 1
+       [] OTHER -> IF WebIndex(s, left[i]) < WebIndex(s, right[i]) THEN -1 ELSE 1
+WebDivergeAt(left, right, i) == IF i > Len(left) \/ i > Len(right) \/ left[i] # right[i] THEN i ELSE WebDivergeAt(left, right, i + 1)
+WebIsContained(s, node, start, end) ==
+  WebPosition(s, WebPoint(node, 0), start) = 1 /\ WebPosition(s, WebPoint(node, WebNodeLength(s, node)), end) = -1
+WebCommon(s, node, other) == IF WebIsInclusiveAncestor(s, node, other) THEN node ELSE WebCommon(s, O(s, node).slots.parent, other)
+WebMoveRanges(s, change) == WebMoveEachRange(s, WebState(s).ranges, change)
+WebMoveEachRange(s, ranges, change) ==
+  IF ranges = <<>> THEN s ELSE
+  LET slots == O(s, Head(ranges)).slots
+      start == WebMovePoint(s, slots.start, change)
+      end == WebMovePoint(s, slots.end, change)
+  IN WebMoveEachRange(IF start = slots.start /\ end = slots.end THEN s ELSE SetSlots(s, Head(ranges), [start |-> start, end |-> end]), Tail(ranges), change)
+WebMovePoint(s, point, change) ==
+  LET offset == point.offset
+      isAt == point.node = change.node
+      isAbove == point.node = change.parent
+  IN CASE change.kind = "remove" ->
+            IF WebIsInclusiveAncestor(s, change.node, point.node) THEN WebPoint(change.parent, change.index)
+            ELSE IF isAbove /\ offset > change.index THEN WebPoint(point.node, offset - 1) ELSE point
+       [] change.kind = "insert" -> IF isAbove /\ offset > change.index THEN WebPoint(point.node, offset + change.count) ELSE point
+       [] change.kind = "data" ->
+            IF ~isAt \/ offset <= change.offset THEN point
+            ELSE WebPoint(point.node, IF offset <= change.offset + change.count THEN change.offset ELSE offset + change.length - change.count)
+       [] change.kind = "split" ->
+            IF isAt /\ offset > change.offset THEN WebPoint(change.to, offset - change.offset)
+            ELSE IF isAbove /\ offset = change.index + 1 THEN WebPoint(point.node, offset + 1) ELSE point
+       [] change.kind = "merge" ->
+            IF isAt THEN WebPoint(change.to, change.length + offset)
+            ELSE IF isAbove /\ offset = change.index THEN WebPoint(change.to, change.length) ELSE point
+WebBeforeRemove(s, node) ==
+  LET s1 == IF WebState(s).ranges = <<>> THEN s
+            ELSE WebMoveRanges(s, [kind |-> "remove", node |-> node, parent |-> O(s, node).slots.parent, index |-> WebIndex(s, node)])
+  IN IF WebState(s).iterators = <<>> THEN s1 ELSE WebAdjustIterators(s1, WebState(s).iterators, node)
+WebRangesInserted(s, parent, child, count) ==
+  IF child = Null \/ WebState(s).ranges = <<>> THEN s
+  ELSE WebMoveRanges(s, [kind |-> "insert", node |-> Absent, parent |-> parent, index |-> WebIndex(s, child), count |-> count])
+WebSplitText(s, node, offset) ==
+  LET slots == O(s, node).slots
+      count == Len(slots.data) - offset
+      made == WebNewText(s, slots.doc, SubSeq(slots.data, offset + 1, Len(slots.data)))
+      s1 == WebInsert(made.s, made.v, slots.parent, slots.next)
+      s2 == IF WebState(s1).ranges = <<>> THEN s1
+            ELSE WebMoveRanges(s1, [kind |-> "split", node |-> node, offset |-> offset, to |-> made.v, parent |-> slots.parent, index |-> WebIndex(s1, node)])
+  IN [s |-> WebReplaceData(IF slots.parent = Null THEN made.s ELSE s2, node, offset, count, <<>>).s, v |-> made.v]
+Text_splitText(s, this, a) ==
+  IF WebIsPast(s, this, a[1]) THEN WebThrow(s, "IndexSizeError")
+  ELSE LET r == WebSplitText(s, this, WebCount(s, this, a[1])) IN Ok(r.s, r.v)
+Text_get_wholeText(s, this) ==
+  LET first == WebFirstText(s, this) IN Ok(s, Str(WebTextsFrom(s, first, <<>>)))
+WebFirstText(s, node) == LET prev == O(s, node).slots.prev IN IF prev # Null /\ WebIs(s, prev, "Text") THEN WebFirstText(s, prev) ELSE node
+WebTextsFrom(s, node, acc) ==
+  IF node = Null \/ ~WebIs(s, node, "Text") THEN acc ELSE WebTextsFrom(s, O(s, node).slots.next, acc \o O(s, node).slots.data)
+AbstractRange_get_startOffset(s, this) == Ok(s, IntV(O(s, this).slots.start.offset))
+AbstractRange_get_endOffset(s, this) == Ok(s, IntV(O(s, this).slots.end.offset))
+AbstractRange_get_collapsed(s, this) == Ok(s, Bool(O(s, this).slots.start = O(s, this).slots.end))
+NodeRange_get_startContainer(s, this) == Ok(s, O(s, this).slots.start.node)
+NodeRange_get_endContainer(s, this) == Ok(s, O(s, this).slots.end.node)
+WebOffset(v) == IF v.value.k = "int" THEN v.value.i ELSE 2147483647
+StaticRange_new(s, this, a) ==
+  LET nodes == {a[1]["startContainer"], a[1]["endContainer"]}
+      Number(name) == IF a[1][name].value.k = "int" THEN a[1][name].value.i ELSE WebStopWhere("a static range's offset of 2^31 or more")
+  IN IF \E node \in nodes : WebIs(s, node, "DocumentType") \/ WebIs(s, node, "Attr") THEN WebThrow(s, "InvalidNodeTypeError")
+     ELSE Ok(SetSlots(s, this, [start |-> WebPoint(a[1]["startContainer"], Number("startOffset")),
+                                end |-> WebPoint(a[1]["endContainer"], Number("endOffset"))]), this)
+WebAddRange(s, range, start, end) ==
+  LET s1 == SetSlots(s, range, [start |-> start, end |-> end]) IN SetWebState(s1, [ranges |-> Append(WebState(s1).ranges, range)])
+WebNewRange(s, start, end) == LET made == WebAlloc(s, "Range", <<>>) IN Ok(WebAddRange(made.s, made.v, start, end), made.v)
+Range_new(s, this, a) == LET start == WebPoint(WebState(s).document, 0) IN Ok(WebAddRange(s, this, start, start), this)
+Document_createRange(s, this, a) == WebNewRange(s, WebPoint(this, 0), WebPoint(this, 0))
+Range_cloneRange(s, this, a) == WebNewRange(s, O(s, this).slots.start, O(s, this).slots.end)
+Range_detach(s, this, a) == Ok(s, Undefined)
+Range_get_commonAncestorContainer(s, this) == LET slots == O(s, this).slots IN Ok(s, WebCommon(s, slots.start.node, slots.end.node))
+WebPutRange(s, this, start, end) == Ok(SetSlots(s, this, [start |-> start, end |-> end]), Undefined)
+WebRangeRoot(s, this) == WebRoot(s, O(s, this).slots.start.node)
+WebSetBoundary(s, this, node, offset, isStart) ==
+  LET slots == O(s, this).slots
+      point == WebPoint(node, offset)
+      other == IF isStart THEN slots.end ELSE slots.start
+      isCollapsing == WebRangeRoot(s, this) # WebRoot(s, node) \/ WebPosition(s, point, other) = IF isStart THEN 1 ELSE -1
+      far == IF isCollapsing THEN point ELSE other
+  IN CASE WebIs(s, node, "DocumentType") -> WebThrow(s, "InvalidNodeTypeError")
+       [] offset > WebNodeLength(s, node) -> WebThrow(s, "IndexSizeError")
+       [] OTHER -> IF isStart THEN WebPutRange(s, this, point, far) ELSE WebPutRange(s, this, far, point)
+WebSetBeside(s, this, node, after, isStart) ==
+  LET parent == O(s, node).slots.parent
+  IN IF parent = Null THEN WebThrow(s, "InvalidNodeTypeError") ELSE WebSetBoundary(s, this, parent, WebIndex(s, node) + after, isStart)
+Range_setStart(s, this, a) == WebSetBoundary(s, this, a[1], WebOffset(a[2]), TRUE)
+Range_setEnd(s, this, a) == WebSetBoundary(s, this, a[1], WebOffset(a[2]), FALSE)
+Range_setStartBefore(s, this, a) == WebSetBeside(s, this, a[1], 0, TRUE)
+Range_setStartAfter(s, this, a) == WebSetBeside(s, this, a[1], 1, TRUE)
+Range_setEndBefore(s, this, a) == WebSetBeside(s, this, a[1], 0, FALSE)
+Range_setEndAfter(s, this, a) == WebSetBeside(s, this, a[1], 1, FALSE)
+Range_collapse(s, this, a) ==
+  LET slots == O(s, this).slots
+      point == IF a[1] = True THEN slots.start ELSE slots.end
+  IN WebPutRange(s, this, point, point)
+Range_selectNode(s, this, a) ==
+  LET parent == O(s, a[1]).slots.parent
+      index == WebIndex(s, a[1])
+  IN IF parent = Null THEN WebThrow(s, "InvalidNodeTypeError") ELSE WebPutRange(s, this, WebPoint(parent, index), WebPoint(parent, index + 1))
+Range_selectNodeContents(s, this, a) ==
+  IF WebIs(s, a[1], "DocumentType") THEN WebThrow(s, "InvalidNodeTypeError")
+  ELSE WebPutRange(s, this, WebPoint(a[1], 0), WebPoint(a[1], WebNodeLength(s, a[1])))
+Range_compareBoundaryPoints(s, this, a) ==
+  LET how == a[1].value.i
+      mine == O(s, this).slots
+      source == O(s, a[2]).slots
+  IN CASE how > 3 -> WebThrow(s, "NotSupportedError")
+       [] WebRangeRoot(s, this) # WebRangeRoot(s, a[2]) -> WebThrow(s, "WrongDocumentError")
+       [] OTHER -> Ok(s, IntV(WebPosition(s, IF how \in {0, 3} THEN mine.start ELSE mine.end, IF how \in {0, 1} THEN source.start ELSE source.end)))
+WebWhere(s, this, point) ==
+  LET slots == O(s, this).slots IN IF WebPosition(s, point, slots.start) = -1 THEN -1 ELSE IF WebPosition(s, point, slots.end) = 1 THEN 1 ELSE 0
+Range_isPointInRange(s, this, a) ==
+  CASE WebRoot(s, a[1]) # WebRangeRoot(s, this) -> Ok(s, False)
+    [] WebIs(s, a[1], "DocumentType") -> WebThrow(s, "InvalidNodeTypeError")
+    [] WebOffset(a[2]) > WebNodeLength(s, a[1]) -> WebThrow(s, "IndexSizeError")
+    [] OTHER -> Ok(s, Bool(WebWhere(s, this, WebPoint(a[1], WebOffset(a[2]))) = 0))
+Range_comparePoint(s, this, a) ==
+  CASE WebRoot(s, a[1]) # WebRangeRoot(s, this) -> WebThrow(s, "WrongDocumentError")
+    [] WebIs(s, a[1], "DocumentType") -> WebThrow(s, "InvalidNodeTypeError")
+    [] WebOffset(a[2]) > WebNodeLength(s, a[1]) -> WebThrow(s, "IndexSizeError")
+    [] OTHER -> Ok(s, IntV(WebWhere(s, this, WebPoint(a[1], WebOffset(a[2])))))
+Range_intersectsNode(s, this, a) ==
+  LET slots == O(s, this).slots
+      parent == O(s, a[1]).slots.parent
+      index == WebIndex(s, a[1])
+  IN Ok(s, Bool(/\ WebRoot(s, a[1]) = WebRangeRoot(s, this)
+                /\ \/ parent = Null
+                   \/ /\ WebPosition(s, WebPoint(parent, index), slots.end) = -1
+                      /\ WebPosition(s, WebPoint(parent, index + 1), slots.start) = 1))
+Range_toString(s, this, a) ==
+  LET start == O(s, this).slots.start
+      end == O(s, this).slots.end
+      Part(point, from, to) == IF WebIs(s, point.node, "Text") THEN SubSeq(O(s, point.node).slots.data, from, to) ELSE <<>>
+      inner == SelectSeq(WebInclusiveDescendants(s, WebCommon(s, start.node, end.node)), LAMBDA x : WebIs(s, x, "Text") /\ WebIsContained(s, x, start, end))
+  IN Ok(s, Str(IF start.node = end.node /\ WebIs(s, start.node, "Text") THEN Part(start, start.offset + 1, end.offset)
+               ELSE Part(start, start.offset + 1, WebNodeLength(s, start.node)) \o ConcatMap(inner, LAMBDA x : O(s, x).slots.data) \o Part(end, 1, end.offset)))
+WebCollapsePoint(s, start, end) ==
+  IF WebIsInclusiveAncestor(s, start.node, end.node) THEN start
+  ELSE LET reference == WebBelow(s, start.node, end.node) IN WebPoint(O(s, reference).slots.parent, WebIndex(s, reference) + 1)
+WebBelow(s, node, other) == LET parent == O(s, node).slots.parent IN IF WebIsInclusiveAncestor(s, parent, other) THEN node ELSE WebBelow(s, parent, other)
+WebCut(s, node, offset, count) == IF WebIs(s, node, "CharacterData") THEN WebReplaceData(s, node, offset, count, <<>>).s ELSE s
+Range_deleteContents(s, this, a) ==
+  LET start == O(s, this).slots.start
+      end == O(s, this).slots.end
+      gone == SelectSeq(WebInclusiveDescendants(s, WebCommon(s, start.node, end.node)), LAMBDA x :
+                WebIsContained(s, x, start, end) /\ (O(s, x).slots.parent = Null \/ ~WebIsContained(s, O(s, x).slots.parent, start, end)))
+      point == WebCollapsePoint(s, start, end)
+      s1 == WebCut(WebPutRange(s, this, point, point).s, start.node, start.offset, WebNodeLength(s, start.node) - start.offset)
+  IN CASE start = end -> Ok(s, Undefined)
+       [] start.node = end.node /\ WebIs(s, start.node, "CharacterData") -> Ok(WebCut(s, start.node, start.offset, end.offset - start.offset), Undefined)
+       [] OTHER -> Ok(WebCut(WebRemoveEach(s1, gone), end.node, 0, end.offset), Undefined)
+Range_extractContents(s, this, a) == WebContents(s, this, O(s, this).slots.start, O(s, this).slots.end, FALSE)
+Range_cloneContents(s, this, a) == WebContents(s, this, O(s, this).slots.start, O(s, this).slots.end, TRUE)
+WebContents(s, range, start, end, isClone) ==
+  LET fragment == WebNewNode(s, "DocumentFragment", O(s, start.node).slots.doc, <<>>)
+      common == WebCommon(s, start.node, end.node)
+      first == IF WebIsInclusiveAncestor(s, start.node, end.node) THEN Null ELSE WebBelow(s, start.node, end.node)
+      last == IF WebIsInclusiveAncestor(s, end.node, start.node) THEN Null ELSE WebBelow(s, end.node, start.node)
+      inner == SelectSeq(WebChildren(s, common), LAMBDA x : WebIsContained(s, x, start, end))
+      point == WebCollapsePoint(s, start, end)
+      s1 == IF isClone \/ range = Absent THEN fragment.s ELSE WebPutRange(fragment.s, range, point, point).s
+      s2 == IF first = Null THEN s1 ELSE WebContentsPart(s1, first, start, WebPoint(first, WebNodeLength(s, first)), fragment.v, isClone)
+      s3 == IF isClone THEN WebCloneEach(s2, inner, O(s, start.node).slots.doc, fragment.v) ELSE WebAppendNodes(s2, inner, fragment.v)
+      s4 == IF last = Null THEN s3 ELSE WebContentsPart(s3, last, WebPoint(last, 0), end, fragment.v, isClone)
+  IN CASE start = end -> Ok(fragment.s, fragment.v)
+       [] start.node = end.node /\ WebIs(s, start.node, "CharacterData") -> Ok(WebContentsPart(fragment.s, start.node, start, end, fragment.v, isClone), fragment.v)
+       [] \E i \in DOMAIN inner : WebIs(s, inner[i], "DocumentType") -> WebThrow(fragment.s, "HierarchyRequestError")
+       [] OTHER -> Ok(s4, fragment.v)
+WebAppendNodes(s, nodes, parent) == IF nodes = <<>> THEN s ELSE WebAppendNodes(WebInsert(s, Head(nodes), parent, Null), Tail(nodes), parent)
+WebContentsPart(s, child, start, end, fragment, isClone) ==
+  LET copy == WebCloneOne(s, child, O(s, child).slots.doc)
+      isData == WebIs(s, child, "CharacterData")
+      s1 == IF ~isData THEN copy.s ELSE SetSlots(copy.s, copy.v, [data |-> SubSeq(O(s, child).slots.data, start.offset + 1, end.offset)])
+      s2 == WebInsert(s1, copy.v, fragment, Null)
+      below == WebContents(s2, Absent, start, end, isClone)
+  IN IF isData THEN IF isClone THEN s2 ELSE WebCut(s2, child, start.offset, end.offset - start.offset)
+     ELSE WebInsert(below.s, Val(below), copy.v, Null)
+Range_insertNode(s, this, a) ==
+  LET start == O(s, this).slots.start
+      node == a[1]
+      isText == WebIs(s, start.node, "Text")
+      children == WebChildren(s, start.node)
+      reference == IF isText THEN start.node ELSE IF start.offset < Len(children) THEN children[start.offset + 1] ELSE Null
+      parent == IF reference = Null THEN start.node ELSE O(s, reference).slots.parent
+      valid == WebEnsureInsert(s, node, parent, reference, {})
+      split == IF isText THEN WebSplitText(s, start.node, start.offset) ELSE [s |-> s, v |-> reference]
+      before == IF node = split.v THEN O(split.s, node).slots.next ELSE split.v
+      s1 == IF O(split.s, node).slots.parent = Null THEN split.s ELSE WebRemove(split.s, node)
+      offset == (IF before = Null THEN WebNodeLength(s1, parent) ELSE WebIndex(s1, before))
+                + (IF WebIs(s1, node, "DocumentFragment") THEN WebNodeLength(s1, node) ELSE 1)
+      r == WebPreInsert(s1, node, parent, before)
+      slots == O(r.s, this).slots
+  IN CASE \/ WebIs(s, start.node, "ProcessingInstruction") \/ WebIs(s, start.node, "Comment")
+          \/ isText /\ O(s, start.node).slots.parent = Null
+          \/ start.node = node -> WebThrow(s, "HierarchyRequestError")
+       [] IsAbrupt(valid) -> valid
+       [] IsAbrupt(r) -> r
+       [] slots.start = slots.end -> WebPutRange(r.s, this, slots.start, WebPoint(parent, offset))
+       [] OTHER -> Ok(r.s, Undefined)
+Range_surroundContents(s, this, a) ==
+  LET start == O(s, this).slots.start
+      end == O(s, this).slots.end
+      parent == a[1]
+      Partial(node, other) == SelectSeq(WebPathTo(s, node, <<>>), LAMBDA x : ~WebIs(s, x, "Text") /\ ~WebIsInclusiveAncestor(s, x, other))
+  IN IF Partial(start.node, end.node) # <<>> \/ Partial(end.node, start.node) # <<>> THEN WebThrow(s, "InvalidStateError")
+     ELSE IF \E name \in {"Document", "DocumentType", "DocumentFragment"} : WebIs(s, parent, name) THEN WebThrow(s, "InvalidNodeTypeError")
+     ELSE LET fragment == Range_extractContents(s, this, <<>>) IN IF IsAbrupt(fragment) THEN fragment
+     ELSE LET inserted == Range_insertNode(IF WebLink(fragment.s, parent, "first") = Null THEN fragment.s ELSE WebReplaceAll(fragment.s, Null, parent), this, <<parent>>)
+          IN IF IsAbrupt(inserted) THEN inserted
+     ELSE LET r == WebPreInsert(inserted.s, Val(fragment), parent, Null) IN IF IsAbrupt(r) THEN r ELSE Range_selectNode(r.s, this, <<parent>>)
 WebHasClasses(s, element, classes) ==
   LET i == WebAttrAt(s, element, Null, N("class"))
       units == O(s, element).slots.attrs[i].value
@@ -26104,6 +26776,18 @@ DOMParser_parseFromString(s, this, a) ==
   LET doc == WebNewDocument(s, "Document", "html", N("text/html"), O(s, WebState(s).document).slots.url)
       parsed == HtmlParse(HtmlNewParser(doc.s, doc.v, HtmlMarkup(a[1])))
   IN IF a[2].value # N("text/html") THEN WebStopWhere("a parser of XML") ELSE Ok(parsed.s, doc.v)
+Range_createContextualFragment(s, this, a) ==
+  LET node == O(s, this).slots.start.node
+      parent == WebLink(s, node, "parent")
+      element == CASE WebIs(s, node, "Element") -> node
+                   [] (WebIs(s, node, "Text") \/ WebIs(s, node, "Comment")) /\ WebIs(s, parent, "Element") -> parent
+                   [] OTHER -> Null
+      needsBody == element = Null \/ (WebIsHtml(s, element, {N("html")}) /\ WebIsHtmlDocument(s, O(s, element).slots.doc))
+      body == HtmlBodyFor(s, node)
+      fragment == IF needsBody THEN HtmlFragment(body.s, body.v, a[1]) ELSE HtmlFragment(s, element, a[1])
+  IN Ok(HtmlUnstart(fragment.s, SelectSeq(WebInclusiveDescendants(fragment.s, fragment.v), LAMBDA x : WebIsHtml(fragment.s, x, {N("script")}))), fragment.v)
+HtmlUnstart(s, scripts) ==
+  IF scripts = <<>> THEN s ELSE HtmlUnstart(SetSlots(s, Head(scripts), [isStarted |-> FALSE, isParserInserted |-> FALSE]), Tail(scripts))
 WebHasAttr(s, element, local) == WebAttrAt(s, element, Null, local) # 0
 WebStripSpaces(units) == LET words == WebSplit(units, 1, 1, <<>>) IN WebJoined(words)
 WebScriptType(s, element) ==

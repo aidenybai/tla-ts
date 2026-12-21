@@ -109,3 +109,17 @@ DOMParser_parseFromString(s, this, a) ==
   LET doc == WebNewDocument(s, "Document", "html", N("text/html"), O(s, WebState(s).document).slots.url)
       parsed == HtmlParse(HtmlNewParser(doc.s, doc.v, HtmlMarkup(a[1])))
   IN IF a[2].value # N("text/html") THEN WebStopWhere("a parser of XML") ELSE Ok(parsed.s, doc.v)
+
+\* A fragment whose scripts can run (HTML §8.5.7).
+Range_createContextualFragment(s, this, a) ==
+  LET node == O(s, this).slots.start.node
+      parent == WebLink(s, node, "parent")
+      element == CASE WebIs(s, node, "Element") -> node
+                   [] (WebIs(s, node, "Text") \/ WebIs(s, node, "Comment")) /\ WebIs(s, parent, "Element") -> parent
+                   [] OTHER -> Null
+      needsBody == element = Null \/ (WebIsHtml(s, element, {N("html")}) /\ WebIsHtmlDocument(s, O(s, element).slots.doc))
+      body == HtmlBodyFor(s, node)
+      fragment == IF needsBody THEN HtmlFragment(body.s, body.v, a[1]) ELSE HtmlFragment(s, element, a[1])
+  IN Ok(HtmlUnstart(fragment.s, SelectSeq(WebInclusiveDescendants(fragment.s, fragment.v), LAMBDA x : WebIsHtml(fragment.s, x, {N("script")}))), fragment.v)
+HtmlUnstart(s, scripts) ==
+  IF scripts = <<>> THEN s ELSE HtmlUnstart(SetSlots(s, Head(scripts), [isStarted |-> FALSE, isParserInserted |-> FALSE]), Tail(scripts))

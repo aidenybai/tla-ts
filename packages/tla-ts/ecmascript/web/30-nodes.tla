@@ -139,9 +139,15 @@ WebDropLink(s, node) ==
   IN SetSlots(s2, node, [parent |-> Null, prev |-> Null, next |-> Null])
 
 WebRemove(s, node) ==
-  LET s1 == WebDropLink(s, node) IN
-  IF WebState(s).hasForms \/ WebState(s).hasParserForm THEN WebControlsRemoved(s1, node, O(s, node).slots.parent) ELSE s1
+  LET slots == O(s, node).slots IN WebQueueTree(WebRemoveQuietly(s, node), slots.parent, <<>>, <<node>>, slots.prev, slots.next)
 WebRemoveEach(s, nodes) == IF nodes = <<>> THEN s ELSE WebRemoveEach(WebRemove(s, Head(nodes)), Tail(nodes))
+\* Removes a node with suppressObservers set.
+WebRemoveQuietly(s, node) ==
+  LET parent == O(s, node).slots.parent
+      s1 == WebDropLink(WebBeforeRemove(s, node), node)
+      s2 == IF WebState(s).hasForms \/ WebState(s).hasParserForm THEN WebControlsRemoved(s1, node, parent) ELSE s1
+  IN IF WebState(s2).hasObservers THEN WebAddTransient(s2, node, parent) ELSE s2
+WebRemoveEachQuietly(s, nodes) == IF nodes = <<>> THEN s ELSE WebRemoveEachQuietly(WebRemoveQuietly(s, Head(nodes)), Tail(nodes))
 WebSetDocuments(s, nodes, doc) ==
   IF nodes = <<>> THEN s
   ELSE LET s1 == SetSlots(s, Head(nodes), [doc |-> doc])
@@ -158,14 +164,18 @@ WebSetAttrDocuments(s, attrs, doc) ==
 WebAdopt(s, node, doc) ==
   LET s1 == IF O(s, node).slots.parent = Null THEN s ELSE WebRemove(s, node)
   IN IF O(s1, node).slots.doc = doc THEN s1 ELSE WebSetDocuments(s1, WebInclusiveDescendants(s1, node), doc)
-WebInsert(s, node, parent, child) ==
+WebInsert(s, node, parent, child) == WebInsertWith(s, node, parent, child, FALSE)
+WebInsertWith(s, node, parent, child, isSuppressed) ==
   LET isFragment == WebIs(s, node, "DocumentFragment")
       nodes == IF isFragment THEN WebChildren(s, node) ELSE <<node>>
       doc == O(s, parent).slots.doc
-      s0 == WebInsertEach(IF isFragment THEN WebRemoveEach(s, nodes) ELSE s, nodes, parent, child, doc)
-      s1 == IF WebState(s0).hasForms THEN WebControlsInserted(s0, ConcatMap(nodes, LAMBDA x : WebInclusiveDescendants(s0, x))) ELSE s0
+      before == IF child = Null THEN O(s, parent).slots.last ELSE O(s, child).slots.prev
+      emptied == IF isFragment THEN WebQueueTree(WebRemoveEachQuietly(s, nodes), node, <<>>, nodes, Null, Null) ELSE s
+      s0 == WebInsertEach(WebRangesInserted(emptied, parent, child, Len(nodes)), nodes, parent, child, doc)
+      s1 == LET placed == IF WebState(s0).hasForms THEN WebControlsInserted(s0, ConcatMap(nodes, LAMBDA x : WebInclusiveDescendants(s0, x))) ELSE s0
+            IN IF isSuppressed THEN placed ELSE WebQueueTree(placed, parent, nodes, <<>>, before, child)
       s2 == WebConnect(s1, ConcatMap(nodes, LAMBDA x : WebInclusiveDescendants(s1, x)))
-  IN IF nodes = <<>> \/ ~WebIsConnected(s1, parent) THEN s1
+  IN IF nodes = <<>> THEN s ELSE IF ~WebIsConnected(s1, parent) THEN s1
      ELSE IF WebIsHtml(s1, parent, {N("script")}) THEN WebConnectScript(s2, parent) ELSE s2
 WebInsertEach(s, nodes, parent, child, doc) ==
   IF nodes = <<>> THEN s ELSE WebInsertEach(WebPutLink(WebAdopt(s, Head(nodes), doc), Head(nodes), parent, child), Tail(nodes), parent, child, doc)
@@ -191,7 +201,11 @@ WebPreInsert(s, node, parent, child) ==
   LET valid == WebEnsureInsert(s, node, parent, child, {}) IN IF IsAbrupt(valid) THEN valid ELSE
   LET reference == IF child = node THEN O(s, node).slots.next ELSE child IN Ok(WebInsert(s, node, parent, reference), node)
 WebReplaceAll(s, node, parent) ==
-  LET s1 == WebRemoveEach(s, WebChildren(s, parent)) IN IF node = Null THEN s1 ELSE WebInsert(s1, node, parent, Null)
+  LET removed == WebChildren(s, parent)
+      added == IF node = Null THEN <<>> ELSE IF WebIs(s, node, "DocumentFragment") THEN WebChildren(s, node) ELSE <<node>>
+      s1 == WebRemoveEachQuietly(s, removed)
+      s2 == IF node = Null THEN s1 ELSE WebInsertWith(s1, node, parent, Null, TRUE)
+  IN IF added = <<>> /\ removed = <<>> THEN s2 ELSE WebQueueTree(s2, parent, added, removed, Null, Null)
 
 Node_appendChild(s, this, a) == WebPreInsert(s, a[1], this, Null)
 Node_insertBefore(s, this, a) == WebPreInsert(s, a[1], this, a[2])
@@ -205,8 +219,12 @@ Node_replaceChild(s, this, a) ==
      LET next == O(s, child).slots.next
          reference == IF next = node THEN O(s, node).slots.next ELSE next
          s1 == WebAdopt(s, node, O(s, this).slots.doc)
-         s2 == IF O(s1, child).slots.parent = Null THEN s1 ELSE WebRemove(s1, child)
-     IN Ok(WebInsert(s2, node, this, reference), child)
+         isGone == O(s1, child).slots.parent = Null
+         s2 == IF isGone THEN s1 ELSE WebRemoveQuietly(s1, child)
+         added == IF WebIs(s2, node, "DocumentFragment") THEN WebChildren(s2, node) ELSE <<node>>
+         removed == IF isGone THEN <<>> ELSE <<child>>
+         s3 == WebInsertWith(s2, node, this, reference, TRUE)
+     IN Ok(IF added = <<>> /\ removed = <<>> THEN s3 ELSE WebQueueTree(s3, this, added, removed, O(s, child).slots.prev, reference), child)
 
 Node_get_nodeType(s, this) ==
   Ok(s, IntV(CASE WebIs(s, this, "Element") -> 1
@@ -338,15 +356,21 @@ WebNormalizeEach(s, nodes) ==
   LET slots == O(s, Head(nodes)).slots IN
   IF slots.data = <<>> THEN WebNormalizeEach(WebRemove(s, Head(nodes)), Tail(nodes))
   ELSE IF ~WebIsExclusiveText(s, slots.prev) THEN WebNormalizeEach(s, Tail(nodes))
-  ELSE LET s1 == WebReplaceData(s, slots.prev, Len(O(s, slots.prev).slots.data), 0, slots.data).s
-       IN WebNormalizeEach(WebRemove(s1, Head(nodes)), Tail(nodes))
+  ELSE LET length == Len(O(s, slots.prev).slots.data)
+           s1 == WebReplaceData(s, slots.prev, length, 0, slots.data).s
+           s2 == IF WebState(s1).ranges = <<>> THEN s1
+                 ELSE WebMoveRanges(s1, [kind |-> "merge", node |-> Head(nodes), to |-> slots.prev, length |-> length, parent |-> slots.parent, index |-> WebIndex(s, Head(nodes))])
+       IN WebNormalizeEach(WebRemove(s2, Head(nodes)), Tail(nodes))
 
 \* Character data (§4.10). Offsets and counts are Numbers, of which only the first may be too large
 \* for a TLA+ integer.
 WebReplaceData(s, node, offset, count, data) ==
   LET old == O(s, node).slots.data
       end == IntegerMin(offset + count, Len(old))
-  IN Ok(SetSlots(s, node, [data |-> SubSeq(old, 1, offset) \o data \o SubSeq(old, end + 1, Len(old))]), Undefined)
+      s1 == WebQueueRecord(s, "characterData", node, [WebMutation EXCEPT !.old = Str(old)])
+      s2 == SetSlots(s1, node, [data |-> SubSeq(old, 1, offset) \o data \o SubSeq(old, end + 1, Len(old))])
+  IN Ok(IF WebState(s2).ranges = <<>> THEN s2
+        ELSE WebMoveRanges(s2, [kind |-> "data", node |-> node, parent |-> Absent, offset |-> offset, count |-> end - offset, length |-> Len(data)]), Undefined)
 WebSetData(s, node, data) == WebReplaceData(s, node, 0, Len(O(s, node).slots.data), data).s
 \* A count of code units that is no more than those of the data.
 WebCount(s, this, v) ==

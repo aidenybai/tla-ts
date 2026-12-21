@@ -47,7 +47,12 @@ ParentNode_moveBefore(s, this, a) ==
           /\ \/ WebHasChild(s, this, "Element", {})
              \/ child # Null /\ \E i \in DOMAIN siblings :
                   WebIs(s, siblings[i], "DocumentType") /\ i >= (CHOOSE j \in DOMAIN siblings : siblings[j] = child) -> Bad
-       [] OTHER -> Ok(WebPutLink(WebDropLink(s, node), node, this, child), Undefined)
+       [] OTHER ->
+            LET slots == O(s, node).slots
+                s1 == WebRangesInserted(WebDropLink(WebBeforeRemove(s, node), node), this, child, 1)
+                before == IF child = Null THEN O(s1, this).slots.last ELSE O(s1, child).slots.prev
+                s2 == WebQueueTree(WebPutLink(s1, node, this, child), slots.parent, <<>>, <<node>>, slots.prev, slots.next)
+            IN Ok(WebQueueTree(s2, this, <<node>>, <<>>, before, child), Undefined)
 
 NonDocumentTypeChildNode_get_previousElementSibling(s, this) == Ok(s, WebElementBefore(s, WebLink(s, this, "prev")))
 NonDocumentTypeChildNode_get_nextElementSibling(s, this) == Ok(s, WebElementFrom(s, WebLink(s, this, "next")))
