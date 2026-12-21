@@ -267969,6 +267969,747 @@ const STUDIES_53: NpmStudy[] = [
   },
 ];
 
+const STUDIES_54: NpmStudy[] = [
+  {
+    name: "astronomia",
+    bundle: "browser",
+    version: "4.3.1",
+    slug: "astronomia-leap-decimal-year-midpoint",
+    file: "src/julian.js",
+    line: 139,
+    project: "astronomia",
+    title: "The middle of a leap year fell on July 3",
+    summary:
+      "`new Calendar().fromYear(2000.5).getDate()` returned `{ year: 2000, month: 7, day: 3 }`. Exactly half of the 366 days had elapsed at the start of July 2.",
+    example:
+      "A lunar calendar uses [decimal years for phase calculations](https://github.com/commenthol/astronomia/blob/22f3dc03d42d69a085a145dcf6521570e80a4165/test/moonphase.test.js#L7-L21). The [calendar tests](https://github.com/commenthol/astronomia/blob/22f3dc03d42d69a085a145dcf6521570e80a4165/test/julian.test.js#L435-L438) explicitly convert July 2, 2000 to 2000.5. Converting it back with [fromYear](https://github.com/commenthol/astronomia/blob/22f3dc03d42d69a085a145dcf6521570e80a4165/src/julian.js#L128-L145) moves the date one day ahead. The [existing round trip](https://github.com/commenthol/astronomia/blob/22f3dc03d42d69a085a145dcf6521570e80a4165/test/julian.test.js#L320-L325) uses a common year.",
+    cause:
+      "The method scales the fraction by 366 in a leap year but looks up month boundaries in a 365-day table. The patch uses leap-year offsets starting in March for both the month search and the day calculation.",
+    action: "leapMidpoint()",
+    observation: "result",
+    actual: "2000-07-03",
+    expected: "2000-07-02",
+    invariant: "midpointDate",
+    property:
+      "`leapMidpoint` and `commonMidpoint` read the UTC calendar date from the decimal year using the public API. `midpointDate` requires July 2 in each year.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <leapMidpoint>\n/\\ tested = TRUE\n/\\ result = "2000-07-03"\n/\\ expected = "2000-07-02"',
+    states: 3,
+    model:
+      'import { Calendar } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const leapMidpoint = () => {\n  tested = true;\n  result = new Calendar().fromYear(2000.5).toISOString().slice(0, 10);\n  expected = "2000-07-02";\n};\n\nexport const commonMidpoint = () => {\n  tested = true;\n  result = new Calendar().fromYear(2001.5).toISOString().slice(0, 10);\n  expected = "2001-07-02";\n};\n\nexport const midpointDate = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/julian.js b/src/julian.js\nindex 6313cf6..38e6432 100644\n--- a/src/julian.js\n+++ b/src/julian.js\n@@ -18,6 +18,7 @@ const int = Math.trunc\n export const GREGORIAN0JD = 2299160.5\n \n const DAYS_OF_YEAR = [0, 0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334]\n+const LEAP_DAYS_OF_YEAR = DAYS_OF_YEAR.map((n, m) => m > 2 ? n + 1 : n)\n const SECS_OF_DAY = 86400 // 24 * 60 * 60\n \n /** @typedef {{year: number, month: number, day: number}} CalendarDateParts */\n@@ -135,12 +136,13 @@ export class Calendar {\n     this.year = y\n     const days = this.isLeapYear() ? 366 : 365\n     const dayOfYear = base.round(f * days, 5)\n+    const starts = days === 366 ? LEAP_DAYS_OF_YEAR : DAYS_OF_YEAR\n     let m = 12\n-    while (m > 0 && DAYS_OF_YEAR[m] > dayOfYear) {\n+    while (m > 0 && starts[m] > dayOfYear) {\n       m--\n     }\n     this.month = m\n-    this.day = 1 + dayOfYear - DAYS_OF_YEAR[this.month]\n+    this.day = 1 + dayOfYear - starts[this.month]\n     return this\n   }\n \n",
+  },
+  {
+    name: "astronomia",
+    version: "4.3.1",
+    slug: "astronomia-new-moon-fully-illuminated",
+    file: "src/moonillum.js",
+    line: 55,
+    project: "astronomia",
+    title: "An exactly aligned new moon appeared fully illuminated",
+    summary:
+      "`illuminated(phaseAngleEcliptic(new Coord(0, 0, 384400), new Coord(0, 0, 149600000)))` returned `1` instead of `0` when the Moon lay directly between Earth and the Sun.",
+    example:
+      "A phase diagram places the Moon and Sun at the same ecliptic longitude and zero latitude, with distances in kilometers. The Moon's sunlit side faces away from Earth. The [phase angle function](https://github.com/commenthol/astronomia/blob/22f3dc03d42d69a085a145dcf6521570e80a4165/src/moonillum.js#L77-L88) returns negative zero radians and the [illuminated fraction](https://github.com/commenthol/astronomia/blob/22f3dc03d42d69a085a145dcf6521570e80a4165/src/base.js#L153-L164) becomes 100%. Even the [simplified angle function](https://github.com/commenthol/astronomia/blob/22f3dc03d42d69a085a145dcf6521570e80a4165/src/moonillum.js#L99-L112) gives π radians and 0% for that alignment. This is the ideal alignment in a geometric model, independent of ephemeris accuracy.",
+    cause:
+      "The shared angle calculation adds π when the arctangent is negative. At exact conjunction the numerator vanishes and the denominator is negative. The arctangent gives negative zero, which compares equal to zero. Testing the denominator's sign instead selects the correct quadrant even then.",
+    action: "newMoon()",
+    observation: "result",
+    actual: "1",
+    expected: "0",
+    invariant: "visibleFraction",
+    property:
+      "`newMoon` and `fullMoon` place the Moon in the same and opposite directions as the Sun. `visibleFraction` requires the ideal geometric illuminated fractions 0 and 1 respectively.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <newMoon>\n/\\ tested = TRUE\n/\\ result = "1"\n/\\ expected = "0"',
+    states: 3,
+    model:
+      'import { phaseAngleEcliptic } from "./package/src/moonillum.js";\nimport { Coord, illuminated } from "./package/src/base.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const newMoon = () => {\n  tested = true;\n  const moon = new Coord(0, 0, 384400);\n  const sun = new Coord(0, 0, 149600000);\n  result = String(illuminated(phaseAngleEcliptic(moon, sun)));\n  expected = "0";\n};\n\nexport const fullMoon = () => {\n  tested = true;\n  const moon = new Coord(Math.PI, 0, 384400);\n  const sun = new Coord(0, 0, 149600000);\n  result = String(illuminated(phaseAngleEcliptic(moon, sun)));\n  expected = "1";\n};\n\nexport const visibleFraction = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/moonillum.js b/src/moonillum.js\nindex 7c74bc4..1b4dd56 100644\n--- a/src/moonillum.js\n+++ b/src/moonillum.js\n@@ -52,7 +52,7 @@ function cosEq(α, δ, α0, δ0) {\n function pa(Δ, R, cψ) {\n   const sψ = Math.sin(Math.acos(cψ))\n   let i = Math.atan((R * sψ) / (Δ - R * cψ))\n-  if (i < 0) {\n+  if (Δ < R * cψ) { // at conjunction i is negative zero\n     i += Math.PI\n   }\n   return i\n",
+  },
+  {
+    name: "color-space",
+    version: "3.6.0",
+    slug: "color-space-cmyk-lost-red-weight",
+    file: "hub.js",
+    line: 65,
+    project: "color-space",
+    title: "Scalar CMYK conversion dropped the red luma weight",
+    summary:
+      "`space.cmyk.ycbcr(0, 100, 100, 0, 0.114, 0.299)[0]` returned `62.559400000000004`. The same red pixel in a batch gave `81.481`.",
+    example:
+      "A red print swatch destined for standard-definition video needs the [BT.601 coefficients](https://github.com/colorjs/color-space/blob/29c29478e897235d5ebbd1fe06cfce870d714533/spaces/ycbcr.js#L22-L25). The [conversion API](https://github.com/colorjs/color-space/blob/29c29478e897235d5ebbd1fe06cfce870d714533/hub.js#L1-L21) passes both weights to the target conversion and the [tests](https://github.com/colorjs/color-space/blob/29c29478e897235d5ebbd1fe06cfce870d714533/test/index.js#L108-L116) require scalar and batch agreement. Red should have luma 16 + 219 × 0.299, giving byte 81. Processing just one pixel as separate arguments gave byte 63.",
+    cause:
+      "The scalar wrapper forwarded only five values. Four ink percentages plus the blue weight filled every slot, so the target conversion silently used its default red weight. The patch forwards a sixth argument. The batch path already keeps both weights.",
+    action: "scalarRed()",
+    observation: "result",
+    actual: "63",
+    expected: "81",
+    invariant: "usesRedWeight",
+    property:
+      "`scalarRed` and `batchRed` use the public createHub function with CMYK, RGB and YCbCr. Each converts the same red pixel with the two BT.601 weights. `usesRedWeight` requires the rounded luma to equal 81.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <scalarRed>\n/\\ tested = TRUE\n/\\ result = "63"\n/\\ expected = "81"',
+    states: 2,
+    model:
+      'import { createHub } from "./package/hub.js";\nimport cmyk from "./package/spaces/cmyk.js";\nimport rgb from "./package/spaces/rgb.js";\nimport ycbcr from "./package/spaces/ycbcr.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const scalarRed = () => {\n  tested = true;\n  result = String(Math.round(createHub([rgb, cmyk, ycbcr]).cmyk.ycbcr(0, 100, 100, 0, 0.114, 0.299)[0]));\n  expected = "81";\n};\n\nexport const batchRed = () => {\n  tested = true;\n  result = String(Math.round(createHub([rgb, cmyk, ycbcr]).cmyk.ycbcr([0, 100, 100, 0], 0.114, 0.299)[0]));\n  expected = "81";\n};\n\nexport const usesRedWeight = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/hub.js b/hub.js\nindex 1becea9..fdb21ea 100644\n--- a/hub.js\n+++ b/hub.js\n@@ -58,11 +58,11 @@ const callP = (fn, n) =>\n // allocation-free (fixed arity — ≤4 channels + ≤2 trailing params covers every space)\n const batched = (scalar, from, to) => {\n \tconst si = from.range.length\n-\tconst fn = (a, b, c, d, e) => {\n+\tconst fn = (a, b, c, d, e, f) => {\n \t\tif (typeof a === 'object' && a !== null) return batch(scalar, from, to, a, b, c)\n \t\tif ((si === 3 ? c : si === 4 ? d : si === 2 ? b : a) === undefined)\n \t\t\tthrow Error(`color-space: ${from.name}→${to.name} expects ${si} channel values`)\n-\t\treturn scalar(a, b, c, d, e)\n+\t\treturn scalar(a, b, c, d, e, f)\n \t}\n \tfn.scalar = scalar\n \treturn fn\n",
+  },
+  {
+    name: "culori",
+    version: "4.0.2",
+    slug: "culori-closed-basis-negative-cycle",
+    file: "src/interpolate/splineBasis.js",
+    line: 22,
+    project: "Culori",
+    title: "A closed basis spline returned NaN one cycle before a valid sample",
+    summary:
+      "`interpolatorSplineBasisClosed([0, 48, 0])(-1.25)` returned `NaN`. The same phase at `0.25` returned `23`.",
+    example:
+      "Consider a repeating lightness curve with three control values. The [closed basis interpolator](https://github.com/Evercoder/culori/blob/5e5bddb37b1dafeb88e4531bd19afeb1cc24ad29/docs/api.md#L716-L722) treats them as periodic, and the [extrapolation test](https://github.com/Evercoder/culori/blob/5e5bddb37b1dafeb88e4531bd19afeb1cc24ad29/test/interpolatorSplineBasis.test.js#L41-L50) samples outside the unit interval. Three control values span two intervals per unit, so moving back three intervals from 0.25 to -1.25 should repeat the same lightness. [Issue 91](https://github.com/Evercoder/culori/issues/91) discusses such sampling and [PR 141](https://github.com/Evercoder/culori/pull/141) added extrapolation tests.",
+    cause:
+      "The index helper adds one array length before taking the remainder. Earlier samples can still have a negative index, so one of the four spline terms uses an undefined value. The patch reduces the segment index by whole cycles before looking up neighbors and keeps the original segment for computing the fractional position.",
+    action: "earlierCycle()",
+    observation: "result",
+    actual: "NaN",
+    expected: "23",
+    invariant: "lightnessRepeats",
+    property:
+      "`earlierCycle` and `currentCycle` sample the same closed lightness curve at -1.25 and 0.25. At this halfway point the only nonzero control has weight 23/48. `lightnessRepeats` requires both samples to equal 23.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <earlierCycle>\n/\\ tested = TRUE\n/\\ result = "NaN"\n/\\ expected = "23"',
+    states: 2,
+    model:
+      'import { interpolatorSplineBasisClosed } from "./package/src/index.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const earlierCycle = () => {\n  tested = true;\n  result = String(interpolatorSplineBasisClosed([0, 48, 0])(-1.25));\n  expected = "23";\n};\n\nexport const currentCycle = () => {\n  tested = true;\n  result = String(interpolatorSplineBasisClosed([0, 48, 0])(0.25));\n  expected = "23";\n};\n\nexport const lightnessRepeats = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/interpolate/splineBasis.js b/src/interpolate/splineBasis.js\nindex fc887c8..3313716 100644\n--- a/src/interpolate/splineBasis.js\n+++ b/src/interpolate/splineBasis.js\n@@ -48,11 +48,12 @@ export const interpolatorSplineBasis = arr => t => {\n export const interpolatorSplineBasisClosed = arr => t => {\n \tconst classes = arr.length - 1;\n \tconst i = Math.floor(t * classes);\n+\tconst j = i < -classes ? i % arr.length : i;\n \treturn bspline(\n-\t\tarr[mod(i - 1, arr.length)],\n-\t\tarr[mod(i, arr.length)],\n-\t\tarr[mod(i + 1, arr.length)],\n-\t\tarr[mod(i + 2, arr.length)],\n+\t\tarr[mod(j - 1, arr.length)],\n+\t\tarr[mod(j, arr.length)],\n+\t\tarr[mod(j + 1, arr.length)],\n+\t\tarr[mod(j + 2, arr.length)],\n \t\t(t - i / classes) * classes\n \t);\n };\n",
+  },
+  {
+    name: "flo-poly",
+    bundle: "browser",
+    version: "9.0.2",
+    slug: "flo-poly-horner-constant-derivative",
+    file: "src/evaluate/double/horner-with-running-error.ts",
+    line: 28,
+    project: "FloPoly",
+    title: "FloPoly returned an undefined slope for a constant function",
+    summary:
+      "`hornerWithRunningError([], 2)` returned `[undefined, NaN]` for the derivative of a constant. The slope and rounding error are both zero.",
+    example:
+      "For a horizontal line at height 5, `differentiate([5])` produces `[]`. FloPoly's [derivative tests](https://github.com/FlorisSteenkamp/FloPoly/blob/8ff2c7eb7d94dd32d74cd59530820ec7fdcfa515/__tests__/calculus/double/differentiate.spec.ts#L10-L15) use that representation for the derivative of a constant and its [evaluation tests](https://github.com/FlorisSteenkamp/FloPoly/blob/8ff2c7eb7d94dd32d74cd59530820ec7fdcfa515/__tests__/evaluate/double/comp-horner-k.spec.ts#L7-L11) evaluate it to zero. The [running error API](https://github.com/FlorisSteenkamp/FloPoly/blob/8ff2c7eb7d94dd32d74cd59530820ec7fdcfa515/src/evaluate/double/horner-with-running-error.ts#L7-L19) promises a pair containing the value and its error bound. A graphing tool requesting the slope at x = 2 gets neither number.",
+    cause:
+      "The evaluator initializes its accumulator with the first coefficient. The zero polynomial has no coefficients, so the accumulator starts undefined and its absolute value is NaN. The patch returns the exact pair `[0, 0]` for the zero polynomial before starting Horner's method.",
+    action: "constantDerivative()",
+    observation: "result",
+    actual: "undefined,NaN",
+    expected: "0,0",
+    invariant: "slopeMatchesDerivative",
+    property:
+      "`constantDerivative` evaluates the derivative of 5 and `linearDerivative` evaluates the derivative of 3x + 5. Both use x = 2. `slopeMatchesDerivative` checks the returned slope and error bound against the exact pair for each derivative.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <constantDerivative>\n/\\ tested = TRUE\n/\\ result = "undefined,NaN"\n/\\ expected = "0,0"',
+    states: 3,
+    model:
+      'import { hornerWithRunningError } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const constantDerivative = () => {\n  tested = true;\n  result = String(hornerWithRunningError([], 2)[0]) + "," + String(hornerWithRunningError([], 2)[1]);\n  expected = "0,0";\n};\n\nexport const linearDerivative = () => {\n  tested = true;\n  result = String(hornerWithRunningError([3], 2)[0]) + "," + String(hornerWithRunningError([3], 2)[1]);\n  expected = "3,0";\n};\n\nexport const slopeMatchesDerivative = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/evaluate/double/horner-with-running-error.ts b/src/evaluate/double/horner-with-running-error.ts\nindex c5a900b..998307e 100644\n--- a/src/evaluate/double/horner-with-running-error.ts\n+++ b/src/evaluate/double/horner-with-running-error.ts\n@@ -24,6 +24,8 @@ function hornerWithRunningError(\n         p: number[], \r\n         x: number): number[] {\r\n \r\n+    if (p.length === 0) { return [0, 0]; }\r\n+\r\n     const _x = abs(x);\r\n     let r̂ = p[0]; \r\n     let e = abs(r̂) * 0.5;\r\n",
+  },
+  {
+    name: "flo-poly",
+    bundle: "browser",
+    version: "9.0.2",
+    slug: "flo-poly-scaled-quadratic-phantom-root",
+    file: "src/roots/naive/quadratic-roots.ts",
+    line: 29,
+    project: "FloPoly",
+    title: "FloPoly reported a real root for a strictly positive quadratic",
+    summary:
+      "`quadraticRoots([1e-180, 0, 1e-180])` returned `[-0]` instead of `[]`. The polynomial is positive at every real x.",
+    example:
+      "Scaling the graph of x² + 1 vertically by a positive factor cannot add an x-intercept. FloPoly's [quadratic solver](https://github.com/FlorisSteenkamp/FloPoly/blob/8ff2c7eb7d94dd32d74cd59530820ec7fdcfa515/src/roots/naive/quadratic-roots.ts#L6-L17) takes three double coefficients with a nonzero leading coefficient. The [solver tests](https://github.com/FlorisSteenkamp/FloPoly/blob/8ff2c7eb7d94dd32d74cd59530820ec7fdcfa515/__tests__/roots/naive/quadratic-roots.spec.ts#L10-L15) expect an empty array when there are no real roots. Both nonzero coefficients are equal, finite, normal doubles. The intermediate product falls below the range of a double.",
+    cause:
+      "The solver computes b² − 4ac directly. Both terms round to zero, so it takes the repeated-root branch. When both terms vanish despite a nonzero b or c, the patch factors out x if c is zero. Otherwise it multiplies all three coefficients by the same power of two and retries. In this branch a and c are nonzero with product too small to represent, so neither can be large enough for this scaling to overflow.",
+    action: "scaledCurve()",
+    observation: "result",
+    actual: "1",
+    expected: "0",
+    invariant: "noRealRoots",
+    property:
+      "`scaledCurve` and `unitCurve` call the solver on positive multiples of x² + 1. `noRealRoots` requires the result of each call to have length zero.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <scaledCurve>\n/\\ tested = TRUE\n/\\ result = "1"\n/\\ expected = "0"',
+    states: 2,
+    model:
+      'import { quadraticRoots } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const scaledCurve = () => {\n  tested = true;\n  result = String(quadraticRoots([1e-180, 0, 1e-180]).length);\n  expected = "0";\n};\n\nexport const unitCurve = () => {\n  tested = true;\n  result = String(quadraticRoots([1, 0, 1]).length);\n  expected = "0";\n};\n\nexport const noRealRoots = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/roots/naive/quadratic-roots.ts b/src/roots/naive/quadratic-roots.ts\nindex c5f9538..691b850 100644\n--- a/src/roots/naive/quadratic-roots.ts\n+++ b/src/roots/naive/quadratic-roots.ts\n@@ -34,6 +34,16 @@ function quadraticRoots(p: number[]): number[] {\n     }\r\n     \r\n     if (_D === 0) {\r\n+        if (b*b === 0 && (b !== 0 || c !== 0)) {\r\n+            if (c === 0) {\r\n+                const r = -b / a;\r\n+                return r < 0 ? [r, 0] : [0, r];\r\n+            }\r\n+            // Both discriminant terms rounded to zero. Scale by a power of\r\n+            // two so even the smallest nonzero coefficients give a normal product.\r\n+            const k = 2**600;\r\n+            return quadraticRoots([a*k, b*k, c*k]);\r\n+        }\r\n         return [-b / (2*a)];\r\n     }\r\n     \r\n",
+  },
+  {
+    name: "n2words",
+    bundle: "browser",
+    entry: "src/lv-LV.js",
+    version: "6.4.0",
+    slug: "n2words-latvian-zettabyte-count",
+    file: "src/lv-LV.js",
+    line: 72,
+    project: "n2words",
+    title: "Latvian used the wrong vowel in every form of sekstiljons",
+    summary:
+      'In `n2words/lv-LV`, `toCardinal("1000000000000000000000")` returned `sikstiljons` for 10²¹. The Latvian name is `sekstiljons`.',
+    example:
+      "A storage chart spells out the byte count in a zettabyte. The [Dictionary of Contemporary Latvian](https://mlvv.tezaurs.lv/sekstiljons) explicitly defines `sekstiljons` as a one followed by 21 zeros. The [Latvian API](https://github.com/forzagreen/n2words/blob/b60dd54d63f3be9d0ff165d2dff1ff534af602d8/src/lv-LV.js#L361-L377) accepts exact decimal strings and the [supported range](https://github.com/forzagreen/n2words/blob/b60dd54d63f3be9d0ff165d2dff1ff534af602d8/LANGUAGES.md#L155) extends to 10³⁰ − 1. The previous unit, an exabyte, already matches the [project's example](https://github.com/forzagreen/n2words/blob/b60dd54d63f3be9d0ff165d2dff1ff534af602d8/test/fixtures/lv-LV.js#L74).",
+    cause:
+      "The Latvian table uses the stem `sikstiljon-` in all three entries for the seventh group of thousands. The patch changes it to `sekstiljon-` and preserves the endings and the rule that selects them.",
+    action: "zettabyte()",
+    observation: "result",
+    actual: "sikstiljons",
+    expected: "sekstiljons",
+    invariant: "latvianByteCount",
+    property:
+      "The actions spell the exact byte counts in one zettabyte and one exabyte. The invariant compares the returned strings with the Latvian names of those counts.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <zettabyte>\n/\\ tested = TRUE\n/\\ result = "sikstiljons"\n/\\ expected = "sekstiljons"',
+    states: 3,
+    model:
+      'import { toCardinal } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const zettabyte = () => {\n  tested = true;\n  result = toCardinal("1000000000000000000000");\n  expected = "sekstiljons";\n};\n\nexport const exabyte = () => {\n  tested = true;\n  result = toCardinal("1000000000000000000");\n  expected = "kvintiljons";\n};\n\nexport const latvianByteCount = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/lv-LV.js b/src/lv-LV.js\nindex 9507672..30a2a93 100644\n--- a/src/lv-LV.js\n+++ b/src/lv-LV.js\n@@ -69,7 +69,7 @@ const SCALE_FORMS = [\n   ['triljons', 'triljoni', 'triljonu'],\n   ['kvadriljons', 'kvadriljoni', 'kvadriljonu'],\n   ['kvintiljons', 'kvintiljoni', 'kvintiljonu'],\n-  ['sikstiljons', 'sikstiljoni', 'sikstiljonu'],\n+  ['sekstiljons', 'sekstiljoni', 'sekstiljonu'],\n   ['septiljons', 'septiljoni', 'septiljonu'],\n   ['oktiljons', 'oktiljoni', 'oktiljonu'],\n ]\n",
+  },
+  {
+    name: "n2words",
+    bundle: "browser",
+    entry: "src/pl-PL.js",
+    version: "6.4.0",
+    slug: "n2words-polish-ronna-prefix",
+    file: "src/pl-PL.js",
+    line: 47,
+    project: "n2words",
+    title: "Polish dropped a letter from the name of 10²⁷",
+    summary:
+      'In `n2words/pl-PL`, `toCardinal("1000000000000000000000000000")` returned `kwaryliard`. The Polish word is `kwadryliard`.',
+    example:
+      "A Polish science lesson expands one ronnametre into metres. The [University of Silesia](https://przystaneknauka.us.edu.pl/artykul/ronnametry-i-quettagramy) gives the full integer and its Polish name, `kwadryliard`. The [Polish converter](https://github.com/forzagreen/n2words/blob/b60dd54d63f3be9d0ff165d2dff1ff534af602d8/src/pl-PL.js#L323-L339) accepts numeric strings, and the [published cardinal range](https://github.com/forzagreen/n2words/blob/b60dd54d63f3be9d0ff165d2dff1ff534af602d8/LANGUAGES.md#L161) reaches 10³³ − 1. Two ronnametres already give `dwa kwadryliardy` with the correct stem.",
+    cause:
+      "The ninth group of three zeros selects a row with three Polish forms. The singular entry alone omits the d after kwa. The patch restores that letter and leaves both plural forms unchanged.",
+    action: "oneRonnametre()",
+    observation: "result",
+    actual: "kwaryliard",
+    expected: "kwadryliard",
+    invariant: "polishMetreCount",
+    property:
+      "The two actions pass exact metre counts for one and two ronnametres to `toCardinal`. The invariant checks each complete Polish phrase.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <oneRonnametre>\n/\\ tested = TRUE\n/\\ result = "kwaryliard"\n/\\ expected = "kwadryliard"',
+    states: 3,
+    model:
+      'import { toCardinal } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const oneRonnametre = () => {\n  tested = true;\n  result = toCardinal("1000000000000000000000000000");\n  expected = "kwadryliard";\n};\n\nexport const twoRonnametres = () => {\n  tested = true;\n  result = toCardinal("2000000000000000000000000000");\n  expected = "dwa kwadryliardy";\n};\n\nexport const polishMetreCount = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/pl-PL.js b/src/pl-PL.js\nindex da49c43..34d609b 100644\n--- a/src/pl-PL.js\n+++ b/src/pl-PL.js\n@@ -44,7 +44,7 @@ const PLURAL_FORMS = {\n   6: ['trylion', 'tryliony', 'trylionów'],\n   7: ['tryliard', 'tryliardy', 'tryliardów'],\n   8: ['kwadrylion', 'kwadryliony', 'kwadrylionów'],\n-  9: ['kwaryliard', 'kwadryliardy', 'kwadryliardów'],\n+  9: ['kwadryliard', 'kwadryliardy', 'kwadryliardów'],\n   10: ['kwintylion', 'kwintyliony', 'kwintylionów'],\n }\n \n",
+  },
+  {
+    name: "natural",
+    bundle: "browser",
+    version: "8.2.6",
+    slug: "natural-noun-bookshelves",
+    file: "lib/natural/inflectors/noun_inflector.js",
+    line: 74,
+    project: "Natural",
+    title: "The noun inflector added an s to bookshelf",
+    summary:
+      '`new NounInflector().pluralize("bookshelf")` returned `"bookshelfs"` instead of `"bookshelves"`.',
+    example:
+      'A furniture inventory needs "two bookshelves". Natural\'s [tests for nouns ending in f](https://github.com/NaturalNode/natural/blob/e5bb63d6af741209e71691ae8702e91664d61c29/spec/noun_inflector_spec.ts#L318-L343) require shelf and shelves in both directions. [Issue 500](https://github.com/NaturalNode/natural/issues/500) and [the resulting change](https://github.com/NaturalNode/natural/pull/593) cover the simple noun. The same ending applies to [bookshelf in Cambridge Dictionary](https://dictionary.cambridge.org/dictionary/english/bookshelf). Natural already turns bookshelves back into bookshelf.',
+    cause:
+      "The irregular table looks up the whole word. It finds shelf but misses bookshelf, so the default rule adds s. The patch changes a final shelf to shelves while retaining the prefix. Nouns like roof still take s.",
+    action: "compound()",
+    observation: "result",
+    actual: "bookshelfs",
+    expected: "bookshelves",
+    invariant: "correctNoun",
+    property:
+      "`compound` and `simple` pluralize bookshelf and shelf. `correctNoun` requires bookshelves and shelves respectively.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <compound>\n/\\ tested = TRUE\n/\\ result = "bookshelfs"\n/\\ expected = "bookshelves"',
+    states: 4,
+    model:
+      'import NounInflector from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const compound = () => {\n  tested = true;\n  result = new NounInflector().pluralize("bookshelf");\n  expected = "bookshelves";\n};\n\nexport const simple = () => {\n  tested = true;\n  result = new NounInflector().pluralize("shelf");\n  expected = "shelves";\n};\n\nexport const correctNoun = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/natural/inflectors/noun_inflector.js b/lib/natural/inflectors/noun_inflector.js\nindex e6706b1..3a43260 100644\n--- a/lib/natural/inflectors/noun_inflector.js\n+++ b/lib/natural/inflectors/noun_inflector.js\n@@ -63,6 +63,7 @@ class NounInflector extends SingularPluralInflector {\n     this.pluralForms.regularForms.push([/([aeiou]y)$/i, '$1s'])\n     this.pluralForms.regularForms.push([/y$/i, 'ies'])\n     this.pluralForms.regularForms.push([/ife$/i, 'ives'])\n+    this.pluralForms.regularForms.push([/shelf$/i, 'shelves'])\n     this.pluralForms.regularForms.push([/(antenn|formul|nebul|vertebr|vit)a$/i, '$1ae'])\n     this.pluralForms.regularForms.push([/(octop|vir|radi|nucle|fung|cact|stimul|alumn|calcul|hippopotam|macrofung|phoet|syllab|troph)us$/i, '$1i'])\n     this.pluralForms.regularForms.push([/(buffal|tomat|tornad)o$/i, '$1oes'])\n",
+  },
+  {
+    name: "@stdlib/stats-base-dists-geometric-logpmf",
+    dependencies: [
+      "@stdlib/math-base-special-ln@0.2.5",
+      "@stdlib/constants-float64-ninf@0.2.3",
+      "@stdlib/math-base-assert-is-nan@0.2.3",
+      "@stdlib/utils-constant-function@0.2.3",
+      "@stdlib/math-base-assert-is-nonnegative-integer@0.2.2",
+      "@stdlib/utils-define-nonenumerable-read-only-property@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.3.1",
+    slug: "stdlib-geometric-certain-first-success",
+    file: "lib/main.js",
+    line: 73,
+    project: "@stdlib/stats-base-dists-geometric-logpmf",
+    title: "The geometric log probability was NaN for a certain first success",
+    summary:
+      "`logpmf(0, 1)` returned `NaN`. With success guaranteed, zero failures has probability 1 and log probability 0.",
+    example:
+      "A reliability model can include a step that always succeeds. The [distribution definition](https://github.com/stdlib-js/stats-base-dists-geometric-logpmf/blob/738caca6652982938769379f50da23ce4563db9e/README.md#L40-L55) counts failures before the first success, and the [logarithm API](https://github.com/stdlib-js/stats-base-dists-geometric-logpmf/blob/738caca6652982938769379f50da23ce4563db9e/README.md#L89-L101) includes a success probability of 1. That step contributes zero to the total log likelihood. A NaN makes the whole total unusable. [Pull request 16890](https://github.com/stdlib-js/stdlib/pull/16890) reports the same case.",
+    cause:
+      "The code multiplies the number of failures by the log of the failure probability. Zero times negative infinity produces NaN. Both JavaScript paths now return the log of the success probability directly for zero failures.",
+    action: "firstSuccess()",
+    observation: "result",
+    actual: "NaN",
+    expected: "0",
+    invariant: "matchesCertainty",
+    property:
+      "`firstSuccess` checks zero failures and `oneFailure` checks an impossible failure before success. `matchesCertainty` requires log probabilities 0 and negative infinity, respectively.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <firstSuccess>\n/\\ tested = TRUE\n/\\ result = "NaN"\n/\\ expected = "0"',
+    states: 3,
+    model:
+      'import logpmf from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const firstSuccess = () => {\n  tested = true;\n  result = String(logpmf(0, 1));\n  expected = "0";\n};\n\nexport const oneFailure = () => {\n  tested = true;\n  result = String(logpmf(1, 1));\n  expected = "-Infinity";\n};\n\nexport const matchesCertainty = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/factory.js b/lib/factory.js\nindex c9590c5..bf9fc4f 100644\n--- a/lib/factory.js\n+++ b/lib/factory.js\n@@ -70,6 +70,9 @@ function factory( p ) {\n \t\t\treturn NaN;\n \t\t}\n \t\tif ( isNonNegativeInteger( x ) ) {\n+\t\t\tif ( x === 0.0 ) {\n+\t\t\t\treturn ln( p );\n+\t\t\t}\n \t\t\tq = 1.0 - p;\n \t\t\treturn ln( p ) + (x * ln( q ));\n \t\t}\ndiff --git a/lib/main.js b/lib/main.js\nindex 6388c7c..93dc266 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -69,6 +69,9 @@ function logpmf( x, p ) {\n \t\treturn NaN;\n \t}\n \tif ( isNonNegativeInteger( x ) ) {\n+\t\tif ( x === 0.0 ) {\n+\t\t\treturn ln( p );\n+\t\t}\n \t\tq = 1.0 - p;\n \t\treturn ln( p ) + (x * ln( q ));\n \t}\n",
+  },
+  {
+    name: "@stdlib/stats-base-dists-hypergeometric-cdf",
+    dependencies: [
+      "@stdlib/array-float64@0.2.3",
+      "@stdlib/math-base-special-max@0.3.1",
+      "@stdlib/math-base-special-min@0.2.4",
+      "@stdlib/constants-float64-pinf@0.2.3",
+      "@stdlib/math-base-assert-is-nan@0.2.3",
+      "@stdlib/math-base-special-trunc@0.2.3",
+      "@stdlib/utils-constant-function@0.2.3",
+      "@stdlib/stats-base-dists-hypergeometric-pmf@0.3.1",
+      "@stdlib/math-base-assert-is-nonnegative-integer@0.2.2",
+      "@stdlib/utils-define-nonenumerable-read-only-property@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.2.1",
+    slug: "stdlib-hypergeometric-negative-cutoff",
+    file: "lib/main.js",
+    line: 119,
+    project: "@stdlib/stats-base-dists-hypergeometric-cdf",
+    title: "A negative cutoff included zero successes in a hypergeometric probability",
+    summary:
+      "`cdf(-0.5, 2, 1, 1)` returned `0.5`. The number of successes cannot be negative, so the probability is `0`.",
+    example:
+      "Draw one of two tickets, one of which wins. At zero wins the cumulative probability is one half. At a cutoff of −0.5 it must be zero. The [formula](https://github.com/stdlib-js/stats-base-dists-hypergeometric-cdf/blob/8abe30b39da9d829318e6b1862042c0fb9dfd392/README.md#L40-L47) sums up to the floor of the cutoff, and the [support test](https://github.com/stdlib-js/stats-base-dists-hypergeometric-cdf/blob/8abe30b39da9d829318e6b1862042c0fb9dfd392/test/test.cdf.js#L72-L83) requires zero below the minimum. [Issue 16972](https://github.com/stdlib-js/stdlib/issues/16972) and [pull request 16973](https://github.com/stdlib-js/stdlib/pull/16973) describe this error.",
+    cause:
+      "The direct and factory functions truncate the cutoff toward zero before comparing it with the smallest possible count. This makes −0.5 indistinguishable from zero. The patch performs the lower support comparison before truncation in both JavaScript paths.",
+    action: "belowZero()",
+    observation: "result",
+    actual: "0.5",
+    expected: "0",
+    invariant: "probabilityMatchesDraw",
+    property:
+      "`belowZero` and `atZero` use the same draw. `probabilityMatchesDraw` requires zero below the support and one half at its first point.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <belowZero>\n/\\ tested = TRUE\n/\\ result = "0.5"\n/\\ expected = "0"',
+    states: 4,
+    model:
+      'import cdf from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const belowZero = () => {\n  tested = true;\n  result = String(cdf(-0.5, 2, 1, 1));\n  expected = "0";\n};\n\nexport const atZero = () => {\n  tested = true;\n  result = String(cdf(0, 2, 1, 1));\n  expected = "0.5";\n};\n\nexport const probabilityMatchesDraw = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/factory.js b/lib/factory.js\nindex 5a04737..7630823 100644\n--- a/lib/factory.js\n+++ b/lib/factory.js\n@@ -88,10 +88,10 @@ function factory( N, K, n ) {\n \t\tif ( isnan( x ) ) {\n \t\t\treturn NaN;\n \t\t}\n-\t\tx = trunc( x );\n \t\tif ( x < max( 0, n + K - N ) ) {\n \t\t\treturn 0.0;\n \t\t}\n+\t\tx = trunc( x );\n \t\tif ( x >= min( n, K ) ) {\n \t\t\treturn 1.0;\n \t\t}\ndiff --git a/lib/main.js b/lib/main.js\nindex 40d85d9..e51b253 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -116,10 +116,10 @@ function cdf( x, N, K, n ) {\n \t) {\n \t\treturn NaN;\n \t}\n-\tx = trunc( x );\n \tif ( x < max( 0, n+K-N ) ) {\n \t\treturn 0.0;\n \t}\n+\tx = trunc( x );\n \tif ( x >= min( n, K ) ) {\n \t\treturn 1.0;\n \t}\n",
+  },
+  {
+    name: "svg-path-commander",
+    bundle: "browser",
+    entry: "src/util/getSegmentOfPoint.ts",
+    version: "2.4.4",
+    slug: "svg-path-commander-disconnected-endpoint-segment",
+    file: "src/util/getPropertiesAtPoint.ts",
+    line: 71,
+    project: "svg-path-commander",
+    title: "An endpoint selected a segment on a disconnected stroke",
+    summary:
+      'getSegmentOfPoint("M0 0L10 0M30 0L40 0", {x: 10, y: 0}).index returned 3. Only segment 1 contains (10, 0).',
+    example:
+      "Clicking the right end of a stroke should select that stroke. Here the first line ends at x = 10 and the second starts at x = 30. The [public utility](https://github.com/thednp/svg-path-commander/blob/6444507b44d3227f0849200d3fc4854cea40ef40/src/util/getSegmentOfPoint.ts#L5-L17) promises the segment containing the point. The [frame tests](https://github.com/thednp/svg-path-commander/blob/6444507b44d3227f0849200d3fc4854cea40ef40/test/static.test.ts#L548-L575) also require the segment point to follow the closest point. The lookup finds (10, 0) but returns the line from (30, 0) to (40, 0). [Issue 7](https://github.com/thednp/svg-path-commander/issues/7) introduced point selection and [issue 61](https://github.com/thednp/svg-path-commander/issues/61) concerns a related length boundary.",
+    cause:
+      "A moveto adds no length. The point lookup samples the end of the earlier stroke, but the segment search picks the last segment starting at that length. The patch checks tied starts for a moveto and selects the segment before the move. It keeps the following segment at ordinary joins.",
+    action: "disconnected()",
+    observation: "result",
+    actual: "3",
+    expected: "1",
+    invariant: "containsEndpoint",
+    property:
+      "disconnected and singleStroke query the same endpoint with and without a second stroke. containsEndpoint requires segment index 1 in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <disconnected>\n/\\ tested = TRUE\n/\\ result = "3"\n/\\ expected = "1"',
+    states: 2,
+    model:
+      'import { getSegmentOfPoint } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const disconnected = () => {\n  tested = true;\n  result = String(getSegmentOfPoint("M0 0L10 0M30 0L40 0", { x: 10, y: 0 }).index);\n  expected = "1";\n};\n\nexport const singleStroke = () => {\n  tested = true;\n  result = String(getSegmentOfPoint("M0 0L10 0", { x: 10, y: 0 }).index);\n  expected = "1";\n};\n\nexport const containsEndpoint = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/src/util/getPropertiesAtPoint.ts b/src/util/getPropertiesAtPoint.ts\nindex 6e49ed8..9adf016 100755\n--- a/src/util/getPropertiesAtPoint.ts\n+++ b/src/util/getPropertiesAtPoint.ts\n@@ -74,7 +74,16 @@ const findSegmentIndex = (measures: SegmentMeasure[], distance: number): number\n       high = mid - 1;\n     }\n   }\n-  return low;\n+  // At a moveto the same length refers to two different points. The\n+  // sampled point belongs to the preceding sub-path. Keep the following\n+  // segment at an ordinary join, where both segments share the point.\n+  let index = low;\n+  let beforeMove = low;\n+  while (index > 0 && measures[index].lengthAtSegment === distance) {\n+    if (measures[index].geometry[0] === "M") beforeMove = index - 1;\n+    index -= 1;\n+  }\n+  return beforeMove;\n };\n \n /**\n',
+  },
+  {
+    name: "svg-path-properties",
+    bundle: "browser",
+    entry: "src/main.ts",
+    version: "2.2.1",
+    slug: "svg-path-properties-consecutive-smooth-quadratics",
+    file: "src/svg-path-properties.ts",
+    line: 240,
+    project: "svg-path-properties",
+    title: "Consecutive smooth quadratics lengthened a straight path",
+    summary:
+      'new svgPathProperties("M10 10T20 10T40 10").getTotalLength() returned 34.043162487968154 for a 30-unit horizontal line.',
+    example:
+      "A drawing tool measuring a straight stroke from (10, 10) to (40, 10) should get 30 units. The [length tests](https://github.com/rveciana/svg-path-properties/blob/9b49eb1e0dd2284e47d84cc2fba5a4a4045c62c8/test/length.test.ts#L82-L97) cover chained smooth quadratics and an initial T. The [segment tests](https://github.com/rveciana/svg-path-properties/blob/9b49eb1e0dd2284e47d84cc2fba5a4a4045c62c8/test/get-details.test.ts#L121-L140) check fallback and reflection. Under the [SVG quadratic rules](https://www.w3.org/TR/SVG2/paths.html#PathDataQuadraticBezierCommands), the first control is (10, 10) and its reflection across (20, 10) is (30, 10). The second segment instead uses (20, 0), bending the stroke. [PR 55](https://github.com/rveciana/svg-path-properties/pull/55) addressed a separate relative endpoint update.",
+    cause:
+      "After a nonquadratic command, T and t create a line but still reflect the old control point into prevPoint. The patch remembers the current point as the implicit control on that branch and reflects only when the previous segment is quadratic.",
+    action: "shorthand()",
+    observation: "result",
+    actual: "34",
+    expected: "30",
+    invariant: "straightLength",
+    property:
+      "With shorthand and explicit controls, both paths cover the same 30 units. shorthand and explicitCurves measure each path and straightLength compares the rounded length to 30.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <shorthand>\n/\\ tested = TRUE\n/\\ result = "34"\n/\\ expected = "30"',
+    states: 3,
+    model:
+      'import { svgPathProperties } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const shorthand = () => {\n  tested = true;\n  result = String(Math.round(new svgPathProperties("M10 10T20 10T40 10").getTotalLength()));\n  expected = "30";\n};\n\nexport const explicitCurves = () => {\n  tested = true;\n  result = String(Math.round(new svgPathProperties("M10 10Q10 10 20 10Q30 10 40 10").getTotalLength()));\n  expected = "30";\n};\n\nexport const straightLength = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/svg-path-properties.ts b/src/svg-path-properties.ts\nindex 6da7f4e..192bb95 100644\n--- a/src/svg-path-properties.ts\n+++ b/src/svg-path-properties.ts\n@@ -231,13 +231,14 @@ export default class SVGPathProperties implements Properties {\n           )\n           this.functions.push(curve)\n           this.length += curve.getTotalLength()\n+          prevPoint = [2 * cur[0] - prevPoint[0], 2 * cur[1] - prevPoint[1]]\n         } else {\n+          prevPoint = cur\n           const linearCurve = new LinearPosition(cur[0], parsed[i][1], cur[1], parsed[i][2], 'L')\n           this.functions.push(linearCurve)\n           this.length += linearCurve.getTotalLength()\n         }\n \n-        prevPoint = [2 * cur[0] - prevPoint[0], 2 * cur[1] - prevPoint[1]]\n         cur = [parsed[i][1], parsed[i][2]]\n       } else if (parsed[i][0] === 't') {\n         if (i > 0 && ['Q', 'q', 'T', 't'].indexOf(parsed[i - 1][0]) > -1) {\n@@ -253,7 +254,9 @@ export default class SVGPathProperties implements Properties {\n           )\n           this.length += curve.getTotalLength()\n           this.functions.push(curve)\n+          prevPoint = [2 * cur[0] - prevPoint[0], 2 * cur[1] - prevPoint[1]]\n         } else {\n+          prevPoint = cur\n           const linearCurve = new LinearPosition(\n             cur[0],\n             cur[0] + parsed[i][1],\n@@ -265,7 +268,6 @@ export default class SVGPathProperties implements Properties {\n           this.functions.push(linearCurve)\n         }\n \n-        prevPoint = [2 * cur[0] - prevPoint[0], 2 * cur[1] - prevPoint[1]]\n         cur = [parsed[i][1] + cur[0], parsed[i][2] + cur[1]]\n       } else if (parsed[i][0] === 'A') {\n         const arcCurve = new Arc(\n",
+  },
+  {
+    name: "svg-path-properties",
+    bundle: "browser",
+    entry: "src/main.ts",
+    version: "2.2.1",
+    slug: "svg-path-properties-diagonal-semicircle-length",
+    file: "src/arc.ts",
+    line: 321,
+    project: "svg-path-properties",
+    title: "A diagonal semicircle returned NaN for its length",
+    summary:
+      'new svgPathProperties("M0 0A13 13 0 0 1 10 24").getTotalLength() returned NaN. The semicircle measures approximately 40.84 units.',
+    example:
+      "To measure a curved icon outline, take a radius of 13 and endpoints (0, 0) and (10, 24). The chord length is 26, exactly the diameter. Rotating a semicircle leaves its length at 13π. The [arc tests](https://github.com/rveciana/svg-path-properties/blob/9b49eb1e0dd2284e47d84cc2fba5a4a4045c62c8/test/length.test.ts#L100-L110) use the same semicircle formula for a horizontal diameter and the [API](https://github.com/rveciana/svg-path-properties/blob/9b49eb1e0dd2284e47d84cc2fba5a4a4045c62c8/README.md#L31-L33) promises total path length. [Issue 66](https://github.com/rveciana/svg-path-properties/issues/66) describes a separate elliptical position problem and [issue 257](https://github.com/rveciana/svg-path-properties/issues/257) concerns zero radii.",
+    cause:
+      "The normalized dot product of the opposite radius vectors rounds to -1.0000000000000002. Taking its inverse cosine gives NaN and the length calculation inherits it. The patch confines the cosine to its mathematical range using the existing clamp function.",
+    action: "diagonal()",
+    observation: "result",
+    actual: "NaN",
+    expected: "41",
+    invariant: "sameLength",
+    property:
+      "diagonal and horizontal measure radius-13 semicircles with different diameter orientations. sameLength requires each length to round to 41 units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ orientation = ""\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <diagonal>\n/\\ orientation = "diagonal"\n/\\ result = "NaN"\n/\\ expected = "41"',
+    states: 3,
+    model:
+      'import { svgPathProperties } from "./module.js";\n\nlet orientation = "";\nlet result = "";\nlet expected = "";\n\nexport const diagonal = () => {\n  orientation = "diagonal";\n  result = String(Math.round(new svgPathProperties("M0 0A13 13 0 0 1 10 24").getTotalLength()));\n  expected = "41";\n};\n\nexport const horizontal = () => {\n  orientation = "horizontal";\n  result = String(Math.round(new svgPathProperties("M0 0A13 13 0 0 1 26 0").getTotalLength()));\n  expected = "41";\n};\n\nexport const sameLength = () => !orientation || result === expected;\n',
+    patch:
+      "diff --git a/src/arc.ts b/src/arc.ts\nindex 309ca65..bd1c636 100644\n--- a/src/arc.ts\n+++ b/src/arc.ts\n@@ -318,7 +318,7 @@ const angleBetween = (v0: Point, v1: Point) => {\n   const p = v0.x * v1.x + v0.y * v1.y\n   const n = Math.hypot(v0.x, v0.y) * Math.hypot(v1.x, v1.y)\n   const sign = v0.x * v1.y - v0.y * v1.x < 0 ? -1 : 1\n-  const angle = sign * Math.acos(p / n)\n+  const angle = sign * Math.acos(clamp(p / n, -1, 1))\n \n   return angle\n }\n",
+  },
+  {
+    name: "@thi.ng/geom-sdf",
+    dependencies: [
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/geom-poly-utils@3.1.35",
+      "@thi.ng/geom-resample@3.0.98",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/vectors@8.7.3",
+    ],
+    bundle: "browser",
+    entry: "packages/geom-sdf/src/shapes.ts",
+    version: "1.1.8",
+    slug: "thi-ng-circle-negative-offset",
+    file: "packages/geom-sdf/src/ops.ts",
+    line: 48,
+    project: "@thi.ng/geom-sdf",
+    title: "A negative offset left the circle boundary unchanged",
+    summary:
+      "`circle2([0, 0], 3, { offset: -1 })([2, 0])` returned `-1` instead of `0`. Passing `() => -1` as the offset returned `0`.",
+    example:
+      "To draw a circle one unit inside a radius-three outline, apply an offset of −1. The [offset option](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-sdf/src/api.ts#L42-L52) subtracts its value from the distance, whether provided as a number or a function. At the point `[2, 0]`, the original distance is −1. Subtracting −1 gives zero, which the [circle tests](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-sdf/test/shapes.test.ts#L5-L11) use for points on the outline.",
+    cause:
+      "The modifier builder applied offsets only for positive numbers or callbacks. The patch applies every nonzero numeric offset as well as callbacks, preserving the default zero case and the order of the other modifiers.",
+    action: "numericInset()",
+    observation: "result",
+    actual: "-1",
+    expected: "0",
+    invariant: "onInsetCircle",
+    property:
+      "`numericInset` uses a negative number and `callbackInset` supplies the same value through a function. `onInsetCircle` requires the distance at the new boundary to be zero.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <numericInset>\n/\\ tested = TRUE\n/\\ result = "-1"\n/\\ expected = "0"',
+    states: 2,
+    model:
+      'import { circle2 } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const numericInset = () => {\n  const circle = circle2([0, 0], 3, { offset: -1 });\n  tested = true;\n  result = String(circle([2, 0]));\n  expected = "0";\n};\n\nexport const callbackInset = () => {\n  const circle = circle2([0, 0], 3, { offset: () => -1 });\n  tested = true;\n  result = String(circle([2, 0]));\n  expected = "0";\n};\n\nexport const onInsetCircle = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/geom-sdf/src/ops.ts b/packages/geom-sdf/src/ops.ts\nindex 5a97cec..11a9d66 100644\n--- a/packages/geom-sdf/src/ops.ts\n+++ b/packages/geom-sdf/src/ops.ts\n@@ -45,7 +45,7 @@ export const withSDFModifiers = (fn: SDFn, mods: Partial<SDFModifiers>) => {\n \t\tmax: $max,\n \t} = { ...DEFAULT_MODS, ...mods };\n \tif ($abs) fn = abs(fn);\n-\tif (isFunction($offset) || $offset > 0) fn = offset(fn, $offset);\n+\tif ($offset) fn = offset(fn, $offset);\n \tif ($flip) fn = flip(fn);\n \tif ($min >= -Infinity) {\n \t\tif ($max < Infinity) return clamp(fn, $min, $max);\n",
+  },
+  {
+    name: "@thi.ng/dual-algebra",
+    bundle: "browser",
+    version: "1.0.49",
+    slug: "thi-ng-dual-algebra-dot-extra-derivative",
+    file: "packages/dual-algebra/src/vector.ts",
+    line: 55,
+    project: "@thi.ng/dual-algebra",
+    title: "A dual vector dot product added a nonexistent derivative",
+    summary:
+      "`dot([[2, 1], [3, 0]], [[3, 0], [1, 0]])` returned `[9, 3, NaN]` instead of `[9, 3]` for a function of one variable.",
+    example:
+      "The [dual dot product](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/dual-algebra/src/vector.ts#L48-L55) of (x, 3) and (3, 1) gives 3x + 3. At x = 2 the value is 9 and the only derivative is 3. The [documented representation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/dual-algebra/README.md#L44-L63) stores the value followed by one entry per variable. A graphing tool reading the returned array would find an extra derivative with no corresponding variable.",
+    cause:
+      "The initial sum passes the full length of a dual number to [dual](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/dual-algebra/src/ops.ts#L4-L15), which takes the number of variables and reserves a separate entry for the value. The extra slot is added to a missing component and becomes NaN. The patch subtracts the value slot before allocating the sum.",
+    action: "oneVariable()",
+    observation: "result",
+    actual: "3",
+    expected: "2",
+    invariant: "oneSlotPerVariable",
+    property:
+      "`oneVariable` computes a dot product for 3x + 3 and `twoVariables` computes one for 3x + y. `oneSlotPerVariable` requires the result to contain the value and exactly one derivative per variable.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <oneVariable>\n/\\ tested = TRUE\n/\\ result = "3"\n/\\ expected = "2"',
+    states: 3,
+    model:
+      'import { dot } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const oneVariable = () => {\n  tested = true;\n  result = String(dot([[2, 1], [3, 0]], [[3, 0], [1, 0]]).length);\n  expected = "2";\n};\n\nexport const twoVariables = () => {\n  tested = true;\n  result = String(dot([[2, 1, 0], [3, 0, 1]], [[3, 0, 0], [1, 0, 0]]).length);\n  expected = "3";\n};\n\nexport const oneSlotPerVariable = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/dual-algebra/src/vector.ts b/packages/dual-algebra/src/vector.ts\nindex 112ff4f..6fb481c 100644\n--- a/packages/dual-algebra/src/vector.ts\n+++ b/packages/dual-algebra/src/vector.ts\n@@ -52,4 +52,4 @@ export const vdiv = __defVecOp2(div);\n  * @param b -\n  */\n export const dot: FnU2<Dual[], Dual> = (a, b) =>\n-\ta.reduce((acc, a, i) => add(acc, mul(a, b[i])), dual(0, a[0].length));\n+\ta.reduce((acc, a, i) => add(acc, mul(a, b[i])), dual(0, a[0].length - 1));\n",
+  },
+  {
+    name: "@thi.ng/dual-algebra",
+    bundle: "browser",
+    version: "1.0.49",
+    slug: "thi-ng-dual-algebra-log-partial-derivative",
+    file: "packages/dual-algebra/src/ops.ts",
+    line: 149,
+    project: "@thi.ng/dual-algebra",
+    title: "Adding a second variable made the slope of log at 1 infinite",
+    summary:
+      "`log([1, 1, 0])` returned `[0, Infinity, NaN]` instead of `[0, 1, 0]`. The one-variable call `log([1, 1])` returned the correct slope of 1.",
+    example:
+      "For f(x, y) = ln(x), changing y leaves the value unchanged. At x = 1 the partial derivatives are 1 and 0. The [dual number format](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/dual-algebra/README.md#L44-L60) stores the value followed by one derivative per variable. The [operations list](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/dual-algebra/README.md#L84-L101) explicitly includes `log` among functions computing multivariate first derivatives.",
+    cause:
+      "The multivariate path divides each incoming derivative by the logarithm of x. At x = 1 that denominator is zero. The patch divides by x itself, matching the chain rule and the existing single-variable path.",
+    action: "twoVariables()",
+    observation: "result",
+    actual: "Infinity",
+    expected: "1",
+    invariant: "unitSlope",
+    property:
+      "`twoVariables` and `oneVariable` compute the first derivative component of the logarithm at 1 with and without an unrelated variable. `unitSlope` requires the same slope of 1 in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <twoVariables>\n/\\ tested = TRUE\n/\\ result = "Infinity"\n/\\ expected = "1"',
+    states: 2,
+    model:
+      'import { log } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const twoVariables = () => {\n  tested = true;\n  result = String(log([1, 1, 0])[1]);\n  expected = "1";\n};\n\nexport const oneVariable = () => {\n  tested = true;\n  result = String(log([1, 1])[1]);\n  expected = "1";\n};\n\nexport const unitSlope = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/dual-algebra/src/ops.ts b/packages/dual-algebra/src/ops.ts\nindex c1f09c9..7a91c18 100644\n--- a/packages/dual-algebra/src/ops.ts\n+++ b/packages/dual-algebra/src/ops.ts\n@@ -146,10 +146,9 @@ export const log = defOp<Op1>(\n \t([ar, ad]) => [Math.log(ar), ad / ar],\n \t(a) => {\n \t\tconst ar = Math.log(a[0]);\n-\t\tconst iar = 1 / ar;\n \t\tconst out = [ar];\n \t\tfor (let i = a.length; i-- > 1; ) {\n-\t\t\tout[i] = iar * a[i];\n+\t\t\tout[i] = a[i] / a[0];\n \t\t}\n \t\treturn out;\n \t}\n",
+  },
+  {
+    name: "@thi.ng/geom-accel",
+    dependencies: [
+      "@thi.ng/equiv@2.1.118",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/geom-isec@4.0.98",
+      "@thi.ng/heaps@2.1.138",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/transducers@9.7.2",
+      "@thi.ng/vectors@8.7.3",
+    ],
+    bundle: "browser",
+    version: "4.2.4",
+    slug: "thi-ng-quadtree-set-zero-size",
+    file: "packages/geom-accel/src/nd-quadtree-set.ts",
+    line: 64,
+    project: "@thi.ng/geom-accel",
+    title: "A populated quadtree set reported zero points",
+    summary:
+      "After `const tree = NdQuadtreeSet.fromMinMax([0, 0], [10, 10])` and `tree.add([2, 3])`, `tree.size` was `0` even though iteration returned `[[2,3]]`.",
+    example:
+      "A drawing tool indexes one marker inside a ten-unit square. The [shared ES6 Set-like API](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-accel/README.md#L29-L44) exposes [size and iteration](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-accel/src/api.ts#L22-L34) on spatial sets. The [set size test](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-accel/test/kdtree.test.ts#L60-L70) counts the indexed points in the k-d tree implementation. With the [quadtree implementation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-accel/src/nd-quadtree-set.ts#L10-L33), the marker is present but the same count says the drawing is empty.",
+    cause:
+      "The set forwards changes to an internal map but reads a separate counter initialized to zero. The patch reads the size maintained by the map, so additions, removals and clearing share the same count.",
+    action: "addMarker()",
+    observation: "result",
+    actual: "0",
+    expected: "1",
+    invariant: "sizeMatchesMarkers",
+    property:
+      "`addMarker` inserts a point and `removeMarker` also removes it. `sizeMatchesMarkers` compares the reported size with the number of points produced by iteration.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <addMarker>\n/\\ tested = TRUE\n/\\ result = "0"\n/\\ expected = "1"',
+    states: 3,
+    model:
+      'import { NdQuadtreeSet } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const addMarker = () => {\n  const tree = NdQuadtreeSet.fromMinMax([0, 0], [10, 10]);\n  tree.add([2, 3]);\n  tested = true;\n  result = String(tree.size);\n  expected = String([...tree].length);\n};\n\nexport const removeMarker = () => {\n  const tree = NdQuadtreeSet.fromMinMax([0, 0], [10, 10]);\n  tree.add([2, 3]);\n  tree.remove([2, 3]);\n  tested = true;\n  result = String(tree.size);\n  expected = String([...tree].length);\n};\n\nexport const sizeMatchesMarkers = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/geom-accel/src/nd-quadtree-set.ts b/packages/geom-accel/src/nd-quadtree-set.ts\nindex 9d54e4c..ea74ee4 100644\n--- a/packages/geom-accel/src/nd-quadtree-set.ts\n+++ b/packages/geom-accel/src/nd-quadtree-set.ts\n@@ -61,7 +61,7 @@ export class NdQuadtreeSet<K extends ReadonlyVec>\n \t}\n \n \tget size() {\n-\t\treturn this._size;\n+\t\treturn this.tree.size;\n \t}\n \n \tcopy(): NdQuadtreeSet<K> {\n",
+  },
+  {
+    name: "@thi.ng/geom-tessellate",
+    dependencies: ["@thi.ng/geom-accel@4.2.4", "@thi.ng/vectors@8.7.3"],
+    bundle: "browser",
+    version: "3.0.109",
+    slug: "thi-ng-seeded-mesh-point-id",
+    file: "packages/geom-tessellate/src/tessellation.ts",
+    line: 60,
+    project: "@thi.ng/geom-tessellate",
+    title: "A new mesh vertex pointed back to the first corner",
+    summary:
+      "With a triangle in the constructor, `mesh.pointsForIDs([mesh.addPoint([2, 2])])` returned `[[0,0]]` instead of `[[2,2]]`.",
+    example:
+      "To extend a triangle into a square, start with `new MeshTessellation(2, [[0,0],[2,0],[0,2]], [[0,1,2]])`. The [addPoint contract](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-tessellate/src/api.ts#L39-L49) says that the returned ID indexes the added point or a matching vertex. The [lookup contract](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-tessellate/src/api.ts#L70-L78) maps that ID back to its coordinates. The fourth corner gets ID 3, but looking up 3 gives the first corner again. Adding the same three initial vertices through `addPoints` works.",
+    cause:
+      "The constructor stores the supplied point array and then appends those vertices to it again while populating the tree. The next ID comes from the smaller tree size. The patch indexes the original vertices in place, skips inserting a vertex if the tree already has a match within tolerance, and assigns each new ID from the point array length. This preserves existing face indices even when the supplied array has repeated vertices.",
+    action: "seededTriangle()",
+    observation: "result",
+    actual: "[[0,0]]",
+    expected: "[[2,2]]",
+    invariant: "cornerMatches",
+    property:
+      "Both actions add the fourth corner and resolve its ID. `seededTriangle` supplies the triangle to the constructor and `builtTriangle` adds it in a separate step. `cornerMatches` requires the lookup to return the new corner.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <seededTriangle>\n/\\ tested = TRUE\n/\\ result = "[[0,0]]"\n/\\ expected = "[[2,2]]"',
+    states: 2,
+    model:
+      'import { MeshTessellation } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const seededTriangle = () => {\n  const mesh = new MeshTessellation(2, [[0, 0], [2, 0], [0, 2]], [[0, 1, 2]]);\n  tested = true;\n  result = JSON.stringify(mesh.pointsForIDs([mesh.addPoint([2, 2])]));\n  expected = "[[2,2]]";\n};\n\nexport const builtTriangle = () => {\n  const mesh = new MeshTessellation(2);\n  mesh.addPoints([[0, 0], [2, 0], [0, 2]]);\n  mesh.addFaces([[0, 1, 2]]);\n  tested = true;\n  result = JSON.stringify(mesh.pointsForIDs([mesh.addPoint([2, 2])]));\n  expected = "[[2,2]]";\n};\n\nexport const cornerMatches = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/geom-tessellate/src/tessellation.ts b/packages/geom-tessellate/src/tessellation.ts\nindex 49edb01..357877b 100644\n--- a/packages/geom-tessellate/src/tessellation.ts\n+++ b/packages/geom-tessellate/src/tessellation.ts\n@@ -57,7 +57,9 @@ export class MeshTessellation extends ATessellation {\n \t\t\tundefined,\n \t\t\tdim === 2 ? distSq2 : distSq3\n \t\t);\n-\t\tthis.addPoints(points);\n+\t\tfor (let i = 0; i < points.length; i++) {\n+\t\t\tif (!this.tree.has(points[i], eps)) this.tree.set(points[i], i, eps);\n+\t\t}\n \t}\n \n \tempty() {\n@@ -68,7 +70,7 @@ export class MeshTessellation extends ATessellation {\n \t\tconst tree = this.tree;\n \t\tlet id = tree.get(p, this.eps);\n \t\tif (id !== undefined) return id;\n-\t\tid = tree.size;\n+\t\tid = this.points.length;\n \t\ttree.set(p, id, this.eps);\n \t\tthis.points.push(p);\n \t\treturn id;\n",
+  },
+  {
+    name: "@thi.ng/geom-accel",
+    dependencies: ["@thi.ng/transducers@9.7.2", "@thi.ng/vectors@8.7.3"],
+    bundle: "browser",
+    version: "4.2.4",
+    slug: "thi-ng-spatial-hash-skipped-exact-match",
+    file: "packages/geom-accel/src/spatial-hash.ts",
+    line: 355,
+    project: "@thi.ng/geom-accel",
+    title: "The spatial hash picked a neighboring point over an exact match",
+    summary:
+      "After `grid.add([1, 2], 7)` and `grid.add([2, 2], 8)`, `grid.closestValue([2, 2])` returned `7` instead of `8`.",
+    example:
+      "A drawing tool snaps the cursor to the nearest stored marker. The [spatial hash API](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-accel/src/spatial-hash.ts#L13-L27) offers `closestValue` for a key and optional radius. Its [2D implementation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-accel/src/spatial-hash.ts#L337-L364) selects the smallest [squared Euclidean distance](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/vectors/src/distsqs.ts#L4-L11). Marker 8 lies exactly under the cursor and marker 7 is one unit away. Even with only those two choices the cursor snaps to 7.",
+    cause:
+      "Each candidate must match the cell currently being scanned. The distance calculation compares the stored coordinates to that very cell, giving zero for every candidate. The first occupied cell therefore wins. The patch measures from the query point in the 2D, 3D and generic implementations.",
+    action: "rightMarker()",
+    observation: "result",
+    actual: "7",
+    expected: "8",
+    invariant: "exactMarkerWins",
+    property:
+      "`rightMarker` and `leftMarker` query the same two markers from their respective locations. `exactMarkerWins` requires the returned ID to identify the marker at the cursor.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <rightMarker>\n/\\ tested = TRUE\n/\\ result = "7"\n/\\ expected = "8"',
+    states: 3,
+    model:
+      'import { SpatialHash2 } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const rightMarker = () => {\n  const grid = new SpatialHash2({ capacity: 4, buckets: 8 });\n  grid.add([1, 2], 7);\n  grid.add([2, 2], 8);\n  tested = true;\n  result = String(grid.closestValue([2, 2]));\n  expected = "8";\n};\n\nexport const leftMarker = () => {\n  const grid = new SpatialHash2({ capacity: 4, buckets: 8 });\n  grid.add([1, 2], 7);\n  grid.add([2, 2], 8);\n  tested = true;\n  result = String(grid.closestValue([1, 2]));\n  expected = "7";\n};\n\nexport const exactMarkerWins = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/geom-accel/src/spatial-hash.ts b/packages/geom-accel/src/spatial-hash.ts\nindex cf03f80..d8aa5ad 100644\n--- a/packages/geom-accel/src/spatial-hash.ts\n+++ b/packages/geom-accel/src/spatial-hash.ts\n@@ -196,7 +196,7 @@ export class SpatialHashNd implements ISpatialHash {\n \t\t\t\tk = i * dim;\n \t\t\t\twhile (j-- > 0 && q[j] === keys[k + j]);\n \t\t\t\tif (j < 0) {\n-\t\t\t\t\tconst d = distSqS(q, keys, dim, 0, k);\n+\t\t\t\t\tconst d = distSqS(p, keys, dim, 0, k);\n \t\t\t\t\tif (d < minD) {\n \t\t\t\t\t\tminD = d;\n \t\t\t\t\t\tclosest = values[i];\n@@ -352,7 +352,7 @@ export class SpatialHash2 extends SpatialHashNd {\n \t\t\t\t) {\n \t\t\t\t\tj = i << 1;\n \t\t\t\t\tif (x === keys[j] && y === keys[j + 1]) {\n-\t\t\t\t\t\tconst d = distSqS2(q, keys, 0, j);\n+\t\t\t\t\t\tconst d = distSqS2(p, keys, 0, j);\n \t\t\t\t\t\tif (d < minD) {\n \t\t\t\t\t\t\tminD = d;\n \t\t\t\t\t\t\tclosest = values[i];\n@@ -470,7 +470,7 @@ export class SpatialHash3 extends SpatialHashNd {\n \t\t\t\t\t\t\ty === keys[j + 1] &&\n \t\t\t\t\t\t\tz === keys[j + 2]\n \t\t\t\t\t\t) {\n-\t\t\t\t\t\t\tconst d = distSqS3(q, keys, 0, j);\n+\t\t\t\t\t\t\tconst d = distSqS3(p, keys, 0, j);\n \t\t\t\t\t\t\tif (d < minD) {\n \t\t\t\t\t\t\t\tminD = d;\n \t\t\t\t\t\t\t\tclosest = values[i];\n",
+  },
+  {
+    name: "@tonaljs/pitch-note",
+    dependencies: ["@tonaljs/pitch@5.0.5"],
+    bundle: "browser",
+    entry: "packages/pitch-note/index.ts",
+    version: "6.2.2",
+    slug: "tonal-double-sharp-counted-once",
+    file: "packages/pitch-note/index.ts",
+    line: 110,
+    project: "Tonal",
+    title: "Tonal counted a double sharp written as x as one semitone",
+    summary:
+      '`accToAlt("x")` returned `1`. The same double sharp in `note("Ax").alt` returned `2`.',
+    example:
+      "A notation editor stores the letter A and its accidental separately. Tonal's [pitch tests](https://github.com/tonaljs/tonal/blob/bac60f8b0d250c1f3478b5cac58981438daabbb6/packages/pitch-note/test.ts#L5-L8) read the accidental in `Ax` as `##`, and the [accidental conversion API](https://github.com/tonaljs/tonal/blob/bac60f8b0d250c1f3478b5cac58981438daabbb6/packages/pitch-note/index.ts#L101-L110) gives that spelling two semitones. Calling the converter on the original `x` raises A only to A sharp. [Issue #554](https://github.com/tonaljs/tonal/issues/554) describes the same notation in scale names.",
+    cause:
+      "The converter counted every character in a sharp accidental as one semitone. The full note parser expands each x to two sharps before conversion. The patch counts each x as two in the standalone converter as well.",
+    action: "doubleSharpSign()",
+    observation: "result",
+    actual: "1",
+    expected: "2",
+    invariant: "raisesTwoSemitones",
+    property:
+      "`doubleSharpSign` and `twoSharps` pass the two spellings to accToAlt. `raisesTwoSemitones` requires a two-semitone alteration for both.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <doubleSharpSign>\n/\\ tested = TRUE\n/\\ result = "1"\n/\\ expected = "2"',
+    states: 2,
+    model:
+      'import { accToAlt } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const doubleSharpSign = () => {\n  tested = true;\n  result = String(accToAlt("x"));\n  expected = "2";\n};\n\nexport const twoSharps = () => {\n  tested = true;\n  result = String(accToAlt("##"));\n  expected = "2";\n};\n\nexport const raisesTwoSemitones = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/pitch-note/index.ts b/packages/pitch-note/index.ts\nindex c308384..2c82ec7 100644\n--- a/packages/pitch-note/index.ts\n+++ b/packages/pitch-note/index.ts\n@@ -106,8 +106,11 @@ export const altToAcc = (alt: number): string =>\n  * accToAlt("bb") // => -2\n  * accToAlt("") // => 0\n  */\n-export const accToAlt = (acc: string): number =>\n-  typeof acc !== "string" ? 0 : acc[0] === "b" ? -acc.length : acc.length;\n+export const accToAlt = (acc: string): number => {\n+  if (typeof acc !== "string") return 0;\n+  const sign = acc[0];\n+  return sign === "b" ? -acc.length : sign === "x" ? 2 * acc.length : acc.length;\n+};\n \n /**\n  * Get the Note object of a note literal (a note name, a pitch object or an\n',
+  },
+  {
+    name: "@visactor/vscale",
+    dependencies: ["@visactor/vutils@1.0.29"],
+    bundle: "browser",
+    version: "1.0.29",
+    slug: "visactor-quantize-fixed-maximum",
+    file: "packages/vscale/src/quantize-scale.ts",
+    line: 135,
+    project: "@visactor/vscale",
+    title: "Rounding a quantized scale's minimum cut its maximum to the bin boundary",
+    summary:
+      "`new QuantizeScale().domain([12, 87]).niceMin(5).domain()` returned `[0, 49.5]` instead of `[0, 87]`.",
+    example:
+      "A two-color legend covers 12 to 87 units. The [one-sided rounding methods](https://github.com/VisActor/VUtil/blob/2b8e37539d5f1a1ceecca1517afb3f3bc132f7c6/packages/vscale/src/quantize-scale.ts#L129-L158) promise to restore the fixed endpoint. Rounding just the minimum should keep the legend at 87 on the upper end. Instead it stops at the old color break of 49.5. The [linear scale examples](https://github.com/VisActor/VUtil/blob/2b8e37539d5f1a1ceecca1517afb3f3bc132f7c6/packages/vscale/__tests__/linear.test.ts#L387-L397) show the same domain and tick count with each end held fixed.",
+    cause:
+      "The quantized scale stores internal thresholds in `_domain`. Each method takes the boundary to preserve from that array. The patch uses the actual upper and lower endpoints `x1` and `x0` respectively.",
+    action: "roundMinimum()",
+    observation: "result",
+    actual: "0,49.5",
+    expected: "0,87",
+    invariant: "domainMatchesRounding",
+    property:
+      "`roundMinimum` and `roundBoth` use the same five-tick request. `domainMatchesRounding` checks both ends, allowing the upper limit to reach 100 only when rounding both.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <roundMinimum>\n/\\ tested = TRUE\n/\\ result = "0,49.5"\n/\\ expected = "0,87"',
+    states: 3,
+    model:
+      'import { QuantizeScale } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const roundMinimum = () => {\n  tested = true;\n  result = String(new QuantizeScale().domain([12, 87]).niceMin(5).domain());\n  expected = "0,87";\n};\n\nexport const roundBoth = () => {\n  tested = true;\n  result = String(new QuantizeScale().domain([12, 87]).nice(5).domain());\n  expected = "0,100";\n};\n\nexport const domainMatchesRounding = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/vscale/src/quantize-scale.ts b/packages/vscale/src/quantize-scale.ts\nindex 813f120..d5c8117 100644\n--- a/packages/vscale/src/quantize-scale.ts\n+++ b/packages/vscale/src/quantize-scale.ts\n@@ -132,7 +132,7 @@ export class QuantizeScale implements IBaseScale {\n    * @param count\n    */\n   niceMin(count: number = 10): this {\n-    const maxD = this._domain[this._domain.length - 1];\n+    const maxD = this.x1;\n     const niceDomain = niceLinear(this.domain(), count);\n \n     if (niceDomain) {\n@@ -150,7 +150,7 @@ export class QuantizeScale implements IBaseScale {\n    * @returns\n    */\n   niceMax(count: number = 10): this {\n-    const minD = this._domain[0];\n+    const minD = this.x0;\n     const niceDomain = niceLinear(this.domain(), count);\n \n     if (niceDomain) {\n",
+  },
+  {
+    name: "@vueform/vueform",
+    bundle: "browser",
+    entry: "locales/ar/index.mjs",
+    version: "1.13.13",
+    slug: "vueform-arabic-time-both-periods",
+    file: "locales/ar/index.mjs",
+    line: 178,
+    project: "Vueform",
+    title: "Vueform's Arabic 12-hour format showed both AM and PM for every hour",
+    summary:
+      'Reading `ar.vueform.dateFormats.time12` from `@vueform/vueform/locales/ar` returned `"hh:mm ص/م"`. With Moment\'s Arabic locale, both 09:00 and 21:00 formatted as `٠٩:٠٠ ص/م`.',
+    example:
+      "A customer booking a 9 p.m. appointment sees the same time as someone booking 9 a.m. The [DateElement documentation](https://vueform.com/reference/date-element#displayformat) defines the visible format, and the [default format test](https://github.com/vueform/vueform/blob/8d11010348df177bd05c5f55b67813e4e50f7151/tests/features/dateFormat.js#L179-L195) selects `time12` when the time is shown without the date, seconds or a 24-hour clock. [Arabic day periods](https://github.com/unicode-org/cldr/blob/release-48/common/main/ar.xml#L1944-L1948) use ص for AM and م for PM. The [Arabic language contribution](https://github.com/vueform/vueform/pull/336) added the locale. Its own [picker labels](https://github.com/vueform/vueform/blob/8d11010348df177bd05c5f55b67813e4e50f7151/locales/ar/index.mjs#L161-L164) distinguish those periods.",
+    cause:
+      "The [datepicker wrapper](https://github.com/vueform/vueform/blob/8d11010348df177bd05c5f55b67813e4e50f7151/src/components/wrappers/DatepickerWrapper.js#L180-L187) passes the format to Moment. Four 12-hour masks contained literal Arabic text for both periods. The patch uses the [same a token as Vueform's 12-hour data formats](https://github.com/vueform/vueform/blob/8d11010348df177bd05c5f55b67813e4e50f7151/src/composables/elements/useDateFormat.js#L69-L79), so Moment chooses the appropriate marker in its active language.",
+    action: "twelveHour()",
+    observation: "result",
+    actual: "hh:mm [1589]/[1605]",
+    expected: "hh:mm a",
+    invariant: "clockFormatMatchesMode",
+    property:
+      "The twelveHour and withSeconds actions read the public Arabic locale's 12-hour time and date-time masks. The twentyFourHour control reads the 24-hour mask. The clockFormatMatchesMode invariant checks the corresponding format strings, including a day-period token for the 12-hour modes. The trace shows non-ASCII characters as decimal UTF-16 values in brackets.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <twelveHour>\n/\\ tested = TRUE\n/\\ result = "hh:mm [1589]/[1605]"\n/\\ expected = "hh:mm a"',
+    states: 4,
+    model:
+      'import ar from "./module.js";\n\nconst visible = (text) => {\n  let output = "";\n  for (let i = 0; i < text.length; i++) {\n    const code = text.charCodeAt(i);\n    output += code < 128 ? text[i] : "[" + code + "]";\n  }\n  return output;\n};\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const twelveHour = () => {\n  tested = true;\n  result = visible(ar.vueform.dateFormats.time12);\n  expected = visible("hh:mm a");\n};\n\nexport const withSeconds = () => {\n  tested = true;\n  result = visible(ar.vueform.dateFormats.datetimeSeconds12);\n  expected = visible("YYYY-MM-DD hh:mm:ss a");\n};\n\nexport const twentyFourHour = () => {\n  tested = true;\n  result = visible(ar.vueform.dateFormats.time24);\n  expected = visible("HH:mm");\n};\n\nexport const clockFormatMatchesMode = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/locales/ar/index.mjs b/locales/ar/index.mjs\nindex fdbb10d..ddf39d4 100644\n--- a/locales/ar/index.mjs\n+++ b/locales/ar/index.mjs\n@@ -169,13 +169,13 @@ export default {\n     },\n     "dateFormats": {\n       "datetimeSeconds24": "YYYY-MM-DD HH:mm:ss",\n-      "datetimeSeconds12": "YYYY-MM-DD hh:mm:ss ص/م",\n+      "datetimeSeconds12": "YYYY-MM-DD hh:mm:ss a",\n       "datetime24": "YYYY-MM-DD HH:mm",\n-      "datetime12": "YYYY-MM-DD hh:mm ص/م",\n+      "datetime12": "YYYY-MM-DD hh:mm a",\n       "timeSeconds24": "HH:mm:ss",\n-      "timeSeconds12": "hh:mm:ss ص/م",\n+      "timeSeconds12": "hh:mm:ss a",\n       "time24": "HH:mm",\n-      "time12": "hh:mm ص/م",\n+      "time12": "hh:mm a",\n       "date": "YYYY-MM-DD"\n     },\n     "multiselect": {\n',
+  },
+];
+
 export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_1,
   ...STUDIES_2,
@@ -268023,6 +268764,7 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_51,
   ...STUDIES_52,
   ...STUDIES_53,
+  ...STUDIES_54,
   {
     name: "iconv-lite",
     version: "0.7.3",

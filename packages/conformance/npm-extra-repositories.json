@@ -4268,5 +4268,70 @@
     "name": "vuetify",
     "repository": "https://github.com/vuetifyjs/vuetify.git",
     "commit": "905bc56df2d5a39a4d1604df2a28ac1ab6e1da02"
+  },
+  {
+    "name": "astronomia",
+    "repository": "https://github.com/commenthol/astronomia.git",
+    "commit": "22f3dc03d42d69a085a145dcf6521570e80a4165"
+  },
+  {
+    "name": "color-space",
+    "repository": "https://github.com/colorjs/color-space.git",
+    "commit": "29c29478e897235d5ebbd1fe06cfce870d714533"
+  },
+  {
+    "name": "flo-poly",
+    "repository": "https://github.com/FlorisSteenkamp/FloPoly.git",
+    "commit": "8ff2c7eb7d94dd32d74cd59530820ec7fdcfa515"
+  },
+  {
+    "name": "natural",
+    "repository": "https://github.com/NaturalNode/natural.git",
+    "commit": "e5bb63d6af741209e71691ae8702e91664d61c29"
+  },
+  {
+    "name": "@stdlib/stats-base-dists-geometric-logpmf",
+    "repository": "https://github.com/stdlib-js/stats-base-dists-geometric-logpmf.git",
+    "commit": "738caca6652982938769379f50da23ce4563db9e"
+  },
+  {
+    "name": "@stdlib/stats-base-dists-hypergeometric-cdf",
+    "repository": "https://github.com/stdlib-js/stats-base-dists-hypergeometric-cdf.git",
+    "commit": "8abe30b39da9d829318e6b1862042c0fb9dfd392"
+  },
+  {
+    "name": "svg-path-commander",
+    "repository": "https://github.com/thednp/svg-path-commander.git",
+    "commit": "6444507b44d3227f0849200d3fc4854cea40ef40"
+  },
+  {
+    "name": "svg-path-properties",
+    "repository": "https://github.com/rveciana/svg-path-properties.git",
+    "commit": "9b49eb1e0dd2284e47d84cc2fba5a4a4045c62c8"
+  },
+  {
+    "name": "@thi.ng/dual-algebra",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@thi.ng/geom-tessellate",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@tonaljs/pitch-note",
+    "repository": "https://github.com/tonaljs/tonal.git",
+    "commit": "bac60f8b0d250c1f3478b5cac58981438daabbb6"
+  },
+  {
+    "name": "@visactor/vscale",
+    "repository": "https://github.com/VisActor/VUtil.git",
+    "commit": "2b8e37539d5f1a1ceecca1517afb3f3bc132f7c6"
+  },
+  {
+    "name": "@vueform/vueform",
+    "repository": "https://github.com/vueform/vueform.git",
+    "commit": "8d11010348df177bd05c5f55b67813e4e50f7151"
   }
 ]

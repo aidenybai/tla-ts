@@ -2770,5 +2770,57 @@
   "@stdlib/string-base-last-code-point": {
     "downloads": 115,
     "stars": 1
+  },
+  "astronomia": {
+    "downloads": 7664532,
+    "stars": 183
+  },
+  "flo-poly": {
+    "downloads": 95459,
+    "stars": 4
+  },
+  "@thi.ng/dual-algebra": {
+    "downloads": 3026,
+    "stars": 3845
+  },
+  "@stdlib/stats-base-dists-hypergeometric-cdf": {
+    "downloads": 15715,
+    "stars": 1
+  },
+  "@thi.ng/geom-tessellate": {
+    "downloads": 7474,
+    "stars": 3845
+  },
+  "@visactor/vscale": {
+    "downloads": 292435,
+    "stars": 43
+  },
+  "color-space": {
+    "downloads": 5361200,
+    "stars": 407
+  },
+  "svg-path-properties": {
+    "downloads": 1517307,
+    "stars": 294
+  },
+  "@stdlib/stats-base-dists-geometric-logpmf": {
+    "downloads": 411,
+    "stars": 2
+  },
+  "svg-path-commander": {
+    "downloads": 621356,
+    "stars": 309
+  },
+  "@tonaljs/pitch-note": {
+    "downloads": 550192,
+    "stars": 4307
+  },
+  "@vueform/vueform": {
+    "downloads": 67568,
+    "stars": 1506
+  },
+  "natural": {
+    "downloads": 8422855,
+    "stars": 10879
   }
 }
