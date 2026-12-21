@@ -1,5 +1,5 @@
 import { fileSystem } from "../file-system";
-import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { tmpdir } from "node:os";
 import { setFlagsFromString } from "node:v8";
 import type { CheckOptions, LearnedSpec, ModuleOperator, CheckStatus, Violation } from "../check";
@@ -192,14 +192,8 @@ const getEmbeddedConfig = (contents: string, name: string) => {
   return `${trimJava(section?.lines.slice(1, section.isEnded ? -1 : undefined).join("\n") ?? "")}\n`;
 };
 
-const getJavaParent = (path: string) => {
-  const normalized = getJavaPath(path);
-  const separator = normalized.lastIndexOf("/");
-  return separator === -1 ? "." : normalized.slice(0, Math.max(separator, 1));
-};
-
 const resolveJavaPath = (directory: string, name: string) =>
-  directory.endsWith("/") ? `${directory}${name}` : `${directory}/${name}`;
+  directory.endsWith(sep) ? `${directory}${name}` : `${directory}${sep}${name}`;
 
 const getTraceSpecLocation = (
   args: TlcArguments,
@@ -219,9 +213,12 @@ const getTraceSpecLocation = (
   const module = `${basename(mainFile)}_TTrace_${Math.floor(startTime / 1000)}`;
   const location =
     output === undefined
-      ? { directory: getJavaParent(mainFile), module }
+      ? { directory: dirname(getJavaPath(mainFile)), module }
       : output.toLowerCase().endsWith(".tla")
-        ? { directory: getJavaParent(output), module: basename(output).replace(/\.tla$/, "") }
+        ? {
+            directory: dirname(getJavaPath(output)),
+            module: basename(output).replace(/\.tla$/, ""),
+          }
         : { directory: getJavaPath(output), module };
   return {
     ...location,
@@ -1051,7 +1048,7 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
 
 const createMissingFilePrinter174 = (specPath: string, java: JavaProperties) => {
   const jar = getToolsJar(java);
-  const specDirectory = specPath.slice(0, specPath.lastIndexOf("/") + 1);
+  const specDirectory = specPath.slice(0, specPath.lastIndexOf(sep) + 1);
   const isRelativeToDirectory = !isAbsolute(specPath) && specDirectory !== "";
   const libraries = (isRelativeToDirectory ? [specDirectory] : java.libraries).map(toLibraryPath);
   const lastDirectory =

@@ -23,6 +23,7 @@ import {
   skipCasts,
 } from "../context";
 import { isProcessDeclared, isProcessExit } from "../common-js";
+import { getPathRoot, pathToFileURL } from "../../paths";
 import { createNames, getFreshName } from "../names";
 import { getMayReadArguments } from "./eval-code";
 import { getOuterParts } from "./locals";
@@ -1248,10 +1249,13 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   });
   // Node finds a module by its real path, from the real path of the file that imports it.
   const getPath = (file: ts.SourceFile) =>
-    system.realpath(system.resolvePath(file.fileName)).replaceAll("\\", "/").split("/");
-  const directory = getPath(sourceFile).slice(0, -1);
+    system.realpath(system.resolvePath(file.fileName)).replaceAll("\\", "/");
+  const importer = getPath(sourceFile);
+  const directory = importer.split("/").slice(0, -1);
   const getSpecifier = (file: ts.SourceFile) => {
-    const target = getPath(file);
+    const path = getPath(file);
+    if (getPathRoot(path) !== getPathRoot(importer)) return pathToFileURL(path).href;
+    const target = path.split("/");
     const shared = directory.findIndex((part, position) => target[position] !== part);
     const common = shared === -1 ? directory.length : shared;
     const steps = directory.length - common;
