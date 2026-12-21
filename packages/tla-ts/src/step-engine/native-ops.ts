@@ -7297,7 +7297,8 @@ export const createNativePorts = (program: Program): NativePorts => {
           const count = counts[node];
           if (count === 0) return emptySeq;
           const f = firsts[node];
-          const items: Value[] = Array.from({ length: count });
+          // eslint-disable-next-line unicorn/no-new-array
+          const items = new Array<Value>(count);
           for (let i = 0; i < count; i++) {
             const v = evalNode(operands[f + i]);
             if (v === undefined) return undefined;
@@ -7309,7 +7310,8 @@ export const createNativePorts = (program: Program): NativePorts => {
           const count = counts[node];
           if (count === 0) return EMPTY_SET;
           const f = firsts[node];
-          const items: Value[] = Array.from({ length: count });
+          // eslint-disable-next-line unicorn/no-new-array
+          const items = new Array<Value>(count);
           for (let i = 0; i < count; i++) {
             const v = evalNode(operands[f + i]);
             if (v === undefined) return undefined;
@@ -7338,7 +7340,8 @@ export const createNativePorts = (program: Program): NativePorts => {
           }
           if (plan === undefined) {
             const fieldIds = new Int32Array(count);
-            const fieldNames: string[] = Array.from({ length: count });
+            // eslint-disable-next-line unicorn/no-new-array
+            const fieldNames = new Array<string>(count);
             for (let i = 0; i < count; i++) {
               const fid = names[operands[f + i]];
               fieldIds[i] = fid;
@@ -7348,7 +7351,8 @@ export const createNativePorts = (program: Program): NativePorts => {
             plan = { fieldIds, shape };
             if (recordShapePlans.length < 32) recordShapePlans.push(plan);
           }
-          const values: Value[] = Array.from({ length: count });
+          // eslint-disable-next-line unicorn/no-new-array
+          const values = new Array<Value>(count);
           for (let i = 0; i < count; i++) {
             const fieldNode = operands[f + i];
             const v = evalNode(operands[firsts[fieldNode]]);
@@ -7383,6 +7387,50 @@ export const createNativePorts = (program: Program): NativePorts => {
             return createFunction([[k, v]]);
           }
           if (op === "@@" && count === 2) {
+            // Fast path: flatten @@ chains of distinct Units :> Value pairs into a single createFunction call.
+            const stack: number[] = [operands[f + 1], operands[f]];
+            const entries: [Value, Value][] = [];
+            const seenUnitKeys = new Set<string>();
+            let flatOk = true;
+            while (stack.length > 0) {
+              const curNode = stack.pop()!;
+              if (kinds[curNode] === CODE_KINDS.Apply && counts[curNode] === 2) {
+                const curOp = texts[names[curNode]];
+                const cf = firsts[curNode];
+                if (curOp === "@@") {
+                  stack.push(operands[cf + 1], operands[cf]);
+                  continue;
+                }
+                if (curOp === ":>") {
+                  const keyNode = operands[cf];
+                  let rawKey: string | undefined;
+                  if (kinds[keyNode] === CODE_KINDS.Units) {
+                    rawKey = texts[names[keyNode]];
+                  } else if (
+                    kinds[keyNode] === CODE_KINDS.Apply &&
+                    counts[keyNode] === 1 &&
+                    texts[names[keyNode]] === "StringUnits" &&
+                    kinds[operands[firsts[keyNode]]] === CODE_KINDS.String
+                  ) {
+                    rawKey = texts[names[operands[firsts[keyNode]]]];
+                  }
+                  if (rawKey !== undefined) {
+                    const v = evalNode(operands[cf + 1]);
+                    if (v === undefined) return undefined;
+                    if (!seenUnitKeys.has(rawKey)) {
+                      seenUnitKeys.add(rawKey);
+                      entries.push([stringToUnits(rawKey), v]);
+                    }
+                    continue;
+                  }
+                }
+              }
+              flatOk = false;
+              break;
+            }
+            if (flatOk && entries.length > 0) {
+              return createFunction(entries);
+            }
             const a = evalNode(operands[f]);
             const b = evalNode(operands[f + 1]);
             if (

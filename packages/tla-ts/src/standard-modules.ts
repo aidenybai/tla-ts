@@ -40,6 +40,7 @@ import {
   ANY_SET,
   createUnsortedCopy,
   isCanonicalPage,
+  MAXIMUM_ARRAY_LENGTH,
   stringToUnits,
   TextUnits,
   truncatePage,
@@ -460,6 +461,13 @@ const createSequencesOperators = (version: TlcVersion) => {
       return createTuple(next);
     }),
     defineOperator("Head", 1, (args) => {
+      const first = args[0];
+      if (first instanceof TextUnits && first.length <= MAXIMUM_ARRAY_LENGTH) {
+        if (first.length === 0) {
+          throw new TlaModuleError("Attempted to apply Head to the empty sequence.");
+        }
+        return first.text.charCodeAt(0);
+      }
       const elements = getSequenceArgument(args, 0, HEAD_MESSAGE);
       if (elements.length === 0)
         throw new TlaModuleError("Attempted to apply Head to the empty sequence.");
