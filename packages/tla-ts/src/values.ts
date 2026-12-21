@@ -9294,6 +9294,19 @@ const writeLazyParameters = (writer: ValueWriter, source: LazyFunctionSource) =>
   }
 };
 
+const writeLazyFunction = (writer: ValueWriter, source: LazyFunctionSource | undefined) => {
+  if (!source) return writeText(writer, "<function>");
+  writeText(writer, "[");
+  writeLazyParameters(writer, source);
+  return writeText(writer, ` |-> <expression ${source.body}>]`);
+};
+
+export const formatLazyFunction = (value: LazyFunctionValue) => {
+  const writer: ValueWriter = { parts: [], depth: 0, pending: undefined, isSortingSets: false };
+  writeLazyFunction(writer, value.source);
+  return writer.parts.join("");
+};
+
 const formatLazyParameters = (source: LazyFunctionSource) => {
   const writer: ValueWriter = { parts: [], depth: 0, pending: undefined, isSortingSets: false };
   writeLazyParameters(writer, source);
@@ -9313,11 +9326,7 @@ const writeFunction = (
         ? toPrintedFunction(value)
         : undefined;
   if (functionValue === undefined) {
-    const source = value.kind === "LazyFunction" ? value.source : undefined;
-    if (!source) return writeText(writer, "<function>");
-    writeText(writer, "[");
-    writeLazyParameters(writer, source);
-    return writeText(writer, ` |-> <expression ${source.body}>]`);
+    return writeLazyFunction(writer, value.kind === "LazyFunction" ? value.source : undefined);
   }
   if (functionValue.domain.length === 0 && isVersion174 && getFunctionClass(value) !== "tuple") {
     return writeText(writer, "<< >>");

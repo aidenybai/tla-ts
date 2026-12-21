@@ -2869,6 +2869,39 @@ describe("evaluation errors match TLC", () => {
   );
 
   it.each([
+    [
+      'ASSUME [<<a>> \\in {"x"} |-> 1]["x"] = 1',
+      '[<<a>> \\in {"x"} |-> <expression 1>],\nthe first argument is:\n"x"',
+    ],
+    [
+      "ASSUME (LET f[<<a>> \\in {1}] == a IN f[1]) = 1",
+      "[<<a>> \\in {1} |-> <expression line 6, col 33 to line 6, col 33 of module M>],\nthe first argument is:\n1",
+    ],
+  ])("rejects a first argument that doesn't match its tuple pattern in %s", async (body, shown) => {
+    const result = await checkModule(body);
+    expect(result.violation?.message).toBe(
+      `In applying the function\n${shown}\nwhich does not match its formal parameter.\n`,
+    );
+  });
+
+  it("rejects a first argument that doesn't match its tuple pattern in an action", async () => {
+    const result = await checkSteps(
+      "Step == x' = [<<a>> \\in {1} |-> a][1]",
+      "INIT Init\nNEXT Step",
+    );
+    expect(result.failure?.message).toBe(
+      `${UNEXPECTED_EXCEPTION}In applying the function\n[<<a>> \\in {1} |-> <expression line 6, col 33 to line 6, col 33 of module M>],\nthe first argument is:\n1\nwhich does not match its formal parameter.\n`,
+    );
+  });
+
+  it("rejects a first argument shorter than its tuple pattern, where TLC dereferences the null FcnLambdaValue#apply returns", async () => {
+    const result = await checkModule("ASSUME [<<a, b>> \\in {<<1>>} |-> a][<<1>>] = 1");
+    expect(result.violation?.message).toBe(
+      "In applying the function\n[<<a, b>> \\in {<<1>>} |-> <expression line 6, col 34 to line 6, col 34 of module M>],\nthe first argument is:\n<<1>>\nwhich does not match its formal parameter.\n",
+    );
+  });
+
+  it.each([
     "\\E <<a, b>> \\in {[i \\in {1, 2} |-> i]} : a = 1",
     "\\A <<a, b>> \\in {[i \\in {1, 2} |-> i]} : a = 1",
     "\\E <<a, b>> \\in [1..2 -> {3}] : a = 3",

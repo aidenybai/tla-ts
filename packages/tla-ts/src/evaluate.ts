@@ -130,6 +130,7 @@ import {
   markSortedSet,
   createWrittenRecord,
   createTuple,
+  formatLazyFunction,
   formatValue,
   getParametersSize,
   getCardinality,
@@ -1185,8 +1186,22 @@ const getParameterDomains = (bounds: Bound[], domain: Value) =>
     ? domain.factors
     : undefined;
 
-const bindArgument = (bounds: Bound[], scope: Scope | undefined, argument: Value) => {
-  if (bounds.length === 1) return bindPattern(scope, bounds[0].pattern, argument);
+const bindArgument = (
+  bounds: Bound[],
+  scope: Scope | undefined,
+  argument: Value,
+  functionValue: LazyFunctionValue,
+) => {
+  if (bounds.length === 1) {
+    const pattern = bounds[0].pattern;
+    // Deviation from TLC: FcnLambdaValue#apply returns null for a tuple of the wrong length, which TLC assigns to a variable or dereferences.
+    if (pattern.kind === "Tuple" && getSequenceLength(argument) !== pattern.names.length) {
+      throw new TlaEvaluationError(
+        `In applying the function\n${prettyPrint(formatLazyFunction(functionValue))},\nthe first argument is:\n${prettyPrint(formatValue(argument))}\nwhich does not match its formal parameter.\n`,
+      );
+    }
+    return bindPattern(scope, pattern, argument);
+  }
   const components = getSequenceElements(argument) ?? [];
   return bounds.reduce<Scope | undefined>(
     (current, bound, index) => bindPattern(current, bound.pattern, components[index]),
@@ -1238,7 +1253,7 @@ export const bindLazyArguments = (
         describeArgument("first argument", argument, "which is not in its domain"),
       );
     }
-    return bindArgument(bounds, lambda.scope, argument);
+    return bindArgument(bounds, lambda.scope, argument, value);
   }
   const elements = getSequenceElements(argument);
   const domains = getParameterDomains(bounds, value.domain) ?? [];
@@ -1286,6 +1301,7 @@ export const bindLazyArguments = (
     bounds,
     lambda.scope,
     components === elements ? toBoundTuple(argument, elements) : createTuple(components),
+    value,
   );
 };
 
@@ -1418,12 +1434,17 @@ const getRecursiveEvaluator = (
   const template = getLazyFunctionTemplate(definition.bounds, definition.body);
   const build = getLazyFunctionBuilder(definition, template, isVaryingBody);
   const createRecursiveFunction = (context: Context, domain: Value): RebindableLazyFunction => {
-    const compute = (argument: Value, self: Value, isKeepLazy: boolean | undefined) =>
+    const compute = (argument: Value, self: LazyFunctionValue, isKeepLazy: boolean | undefined) =>
       evaluate(
         definition.body,
         withAppliedScope(
           context,
-          bindArgument(definition.bounds, bindSelf(undefined, definition.name, self), argument),
+          bindArgument(
+            definition.bounds,
+            bindSelf(undefined, definition.name, self),
+            argument,
+            self,
+          ),
           isKeepLazy,
         ),
       );
@@ -4703,8 +4724,10 @@ export const getFunctionBuilder = (
     const outer = trimScope(context.scope, bodyNames);
     const lambdaContext = withScope(context, outer);
     let scope = outer;
-    const compute = (argument: Value, _self: LazyFunctionValue, isKeepLazy: boolean | undefined) =>
-      body(withAppliedScope(lambdaContext, bindArgument(bounds, scope, argument), isKeepLazy));
+    const compute = (argument: Value, self: LazyFunctionValue, isKeepLazy: boolean | undefined) =>
+      body(
+        withAppliedScope(lambdaContext, bindArgument(bounds, scope, argument, self), isKeepLazy),
+      );
     const value = buildLazy(environment, domain, compute);
     if (name !== undefined) scope = bindSelf(outer, name, value);
     return keepLambda({
