@@ -5108,7 +5108,8 @@ const enumerateSet = (
       if (!isSetValue(value.base) || isOverriddenSet(value.base)) {
         throw createAttemptError(describeUnenumerableFilterBase, value);
       }
-      const test = value.startPass?.(true).test ?? getPlainTest(value);
+      const pass = value.startPass?.(true);
+      const test = pass?.test ?? getPlainTest(value);
       const kept: Value[] = [];
       someOpenedElement(value.base, opened ?? openSetStream(value.base), (element) => {
         if (!test(element)) return false;
@@ -5116,6 +5117,7 @@ const enumerateSet = (
         else kept.push(element);
         return false;
       });
+      pass?.end();
       return toFiniteSet(createEnumeratedSet(kept)).elements;
     }
     case "Union":

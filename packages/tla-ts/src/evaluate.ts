@@ -5017,17 +5017,19 @@ export const getLazyFilter = (
       isPassObserved: true,
       startPass: (isMaterialized) => {
         stopFirstAttempt();
-        const draws = createFilterBaseEnumerator(coverage, base, isMaterialized);
+        const draws = createFilterBaseEnumerator(coverage, base);
+        let kept = 0;
         return {
           test: (element) => {
             draws?.next();
             coverage.secondary[node]++;
             const value = runAtCoverageNode(coverage, node, () => test(element, false));
-            if (isMaterialized && value) coverage.secondary[node]++;
+            if (value) kept++;
             return value;
           },
           end: () => {
             draws?.next();
+            if (isMaterialized) coverage.secondary[node] += kept;
           },
         };
       },
