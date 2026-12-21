@@ -19045,6 +19045,88 @@ Next == /\\ x = 0
 
   it.each([
     [
+      "{0..1}",
+      "UNION (S \\cup {{k + 5}})",
+      [
+        "line 6, col 25 to line 6, col 53 of module M: 6",
+        "|line 6, col 30 to line 6, col 53 of module M: 6",
+        "||line 6, col 37 to line 6, col 52 of module M: 6",
+        "|||line 6, col 37 to line 6, col 37 of module M: 6",
+        "|||line 6, col 44 to line 6, col 52 of module M: 6:12",
+        "||||line 6, col 45 to line 6, col 51 of module M: 6:12",
+        "|||||line 6, col 46 to line 6, col 50 of module M: 6",
+      ],
+    ],
+    [
+      "{0..1}",
+      "UNION ({{k + 5}} \\cup S)",
+      [
+        "line 6, col 25 to line 6, col 53 of module M: 6",
+        "|line 6, col 30 to line 6, col 53 of module M: 6",
+        "||line 6, col 37 to line 6, col 52 of module M: 6",
+        "|||line 6, col 37 to line 6, col 45 of module M: 6",
+        "||||line 6, col 38 to line 6, col 44 of module M: 6:12",
+        "|||||line 6, col 39 to line 6, col 43 of module M: 6",
+        "|||line 6, col 52 to line 6, col 52 of module M: 6",
+      ],
+    ],
+    [
+      "{SUBSET {1}}",
+      "UNION (S \\cup {{{k + 5}}})",
+      [
+        "line 6, col 25 to line 6, col 55 of module M: 6",
+        "|line 6, col 30 to line 6, col 55 of module M: 6",
+        "||line 6, col 37 to line 6, col 54 of module M: 6",
+        "|||line 6, col 37 to line 6, col 37 of module M: 6",
+        "|||line 6, col 44 to line 6, col 54 of module M: 6:12",
+        "||||line 6, col 45 to line 6, col 53 of module M: 6:12",
+        "|||||line 6, col 46 to line 6, col 52 of module M: 6",
+      ],
+    ],
+    [
+      "{0..1}",
+      "UNION {0..1, UNION (S \\cup {{k + 5}})}",
+      [
+        "line 6, col 25 to line 6, col 67 of module M: 6",
+        "|line 6, col 30 to line 6, col 67 of module M: 6",
+        "||line 6, col 36 to line 6, col 67 of module M: 6:84",
+        "|||line 6, col 37 to line 6, col 40 of module M: 6",
+        "|||line 6, col 43 to line 6, col 66 of module M: 6",
+        "||||line 6, col 50 to line 6, col 65 of module M: 6",
+        "|||||line 6, col 50 to line 6, col 50 of module M: 6",
+        "|||||line 6, col 57 to line 6, col 65 of module M: 6:12",
+        "||||||line 6, col 58 to line 6, col 64 of module M: 6:12",
+        "|||||||line 6, col 59 to line 6, col 63 of module M: 6",
+      ],
+    ],
+    [
+      "{0..1}",
+      "{y \\in UNION (S \\cup {{k + 5}}) : y > k}",
+      [
+        "line 6, col 25 to line 6, col 69 of module M: 6",
+        "|line 6, col 30 to line 6, col 69 of module M: 6:24",
+        "||line 6, col 64 to line 6, col 68 of module M: 18",
+        "||line 6, col 37 to line 6, col 60 of module M: 6",
+        "|||line 6, col 44 to line 6, col 59 of module M: 6",
+        "||||line 6, col 44 to line 6, col 44 of module M: 6",
+        "||||line 6, col 51 to line 6, col 59 of module M: 6:12",
+        "|||||line 6, col 52 to line 6, col 58 of module M: 6:12",
+        "||||||line 6, col 53 to line 6, col 57 of module M: 6",
+      ],
+    ],
+  ])(
+    "charges the sets inside the base of a UNION under coverage when S == %s left the base without a cost model, as TLC does for %s",
+    async (definition, next, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nS == ${definition}\nInit == x = {}\nNext == \\E k \\in 1..2 : x' = ${next}\n====`,
+        "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      );
+      expect(lines?.at(-1)).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
       "SUBSET x \\subseteq SUBSET {1, 2}",
       [
         [
