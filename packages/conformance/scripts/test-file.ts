@@ -7,6 +7,15 @@ import { SuiteFileError } from "./errors";
 export const SUITE_DIRECTORY = join(import.meta.dirname, "../test");
 export const GENERATED_DIRECTORY = join(SUITE_DIRECTORY, "tlc/generated/");
 
+// V8 enumerates two of these billion-element ranges faster in a fresh process.
+const LONG_RANGES = new Map([
+  ["random_02309", { shouldStartFreshNode: true, shouldOptimizeJava: false }],
+  ["random_04193", { shouldStartFreshNode: false, shouldOptimizeJava: true }],
+  ["random_06973", { shouldStartFreshNode: true, shouldOptimizeJava: true }],
+  ["random_07533", { shouldStartFreshNode: false, shouldOptimizeJava: true }],
+  ["random_08023", { shouldStartFreshNode: false, shouldOptimizeJava: true }],
+]);
+
 export const OUTCOME_EXITS = {
   any: [0, 10, 11, 12, 13, 14, 75, 76, 77, 150, 151, 152, 153, 255],
   success: [0],
@@ -183,10 +192,16 @@ export const getContexts = (test: SuiteTest): TestContext[] =>
       }))
     : [{ name: "model", source: test.source, config: test.metadata.config ?? "" }];
 
-export const getShard = <Item>(items: Item[], shard: string | undefined) => {
-  if (!shard) return items;
-  const parts = shard.split("/").map(Number);
-  return items.filter((_item, index) => index % parts[1] === parts[0]);
+export const getLongRange = (test: SuiteTest) =>
+  test.path.startsWith(GENERATED_DIRECTORY) ? LONG_RANGES.get(test.moduleName) : undefined;
+
+export const getShard = (tests: SuiteTest[], shard: string | undefined) => {
+  if (!shard) return tests;
+  const [part, count] = shard.split("/").map(Number);
+  const getPriority = (test: SuiteTest) => Number(getLongRange(test) !== undefined);
+  return tests
+    .toSorted((left, right) => getPriority(right) - getPriority(left))
+    .filter((_test, index) => index % count === part);
 };
 
 const ALL_CONTEXTS = "all";
