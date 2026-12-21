@@ -2,7 +2,13 @@ import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../../errors";
 import { containsModuleSyntax } from "../early-errors";
 import { isNodeModule } from "../common-js";
-import { getProject, getProjectOptions, getTypedFile, hasCheckedImport } from "../program";
+import {
+  getProject,
+  getProjectOptions,
+  getRunSourceFile,
+  getTypedFile,
+  hasCheckedImport,
+} from "../program";
 import { getHostSystem, type ProgramSystem } from "../system";
 import { stripTypes } from "./strip-types";
 
@@ -856,13 +862,26 @@ const hasImportsTarget = (value: unknown): boolean =>
     ? value.startsWith("#")
     : typeof value === "object" && value !== null && Object.values(value).some(hasImportsTarget);
 
-export const hasModuleSyntax = (path: string, text: string) =>
-  containsModuleSyntax(
+const moduleSyntaxCache = new Map<string, { text: string; result: boolean }>();
+
+export const hasModuleSyntax = (path: string, text: string) => {
+  const cached = moduleSyntaxCache.get(path);
+  if (cached !== undefined && cached.text === text) return cached.result;
+  const result = containsModuleSyntax(
     path,
     /\.[cm]?ts$/.test(path)
-      ? stripTypes(ts.createSourceFile(path, text, ts.ScriptTarget.ESNext, true, ts.ScriptKind.TS))
+      ? stripTypes(
+          getRunSourceFile(path, text)?.file ??
+            ts.createSourceFile(path, text, ts.ScriptTarget.ESNext, true, ts.ScriptKind.TS),
+        )
       : text,
   );
+  if (text.length <= 262144) {
+    if (moduleSyntaxCache.size >= 64) moduleSyntaxCache.clear();
+    moduleSyntaxCache.set(path, { text, result });
+  }
+  return result;
+};
 
 export const getStaticModuleFormat = (
   path: string,

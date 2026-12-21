@@ -865,18 +865,17 @@ const planModel = (
     ...runtime.realm.moduleGlobals.map((global) => global.name),
   ];
   const commonJs = getCommonJsExports(file);
+  const moduleFormat = getModuleFormat(fileName, text, system);
   const isCommonJs =
-    (commonJs.locals.size > 0 || commonJs.functions.size > 0) &&
-    getModuleFormat(fileName, text, system) === "commonjs";
-  const unnamed =
-    getModuleFormat(fileName, text, system) === "commonjs" ? commonJs.unnamed : undefined;
+    (commonJs.locals.size > 0 || commonJs.functions.size > 0) && moduleFormat === "commonjs";
+  const unnamed = moduleFormat === "commonjs" ? commonJs.unnamed : undefined;
   if (unnamed !== undefined) {
     throw new TlaTypeScriptError(
       `tla-ts can't check a function that ${unnamed.getText()} sets without a binding that names it, as exports.name = name names one`,
       unnamed,
     );
   }
-  const isModuleFormat = getModuleFormat(fileName, text, system) === "module";
+  const isModuleFormat = moduleFormat === "module";
   const isModuleFile =
     file.statements.some(
       (statement) =>
