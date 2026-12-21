@@ -280,6 +280,86 @@ describe("typed tier matches TLC", () => {
     },
   );
 
+  it.each([
+    [
+      "an invariant on a number",
+      "Init == y = 0\nNext == y' = 1 \\/ y = 0\nInv == y = 0",
+      "INVARIANT Inv",
+      { status: "invariant-violation", name: "Inv" },
+    ],
+    [
+      "an invariant on a sequence",
+      "Init == y = <<>>\nNext == y' = <<1>> \\/ y = <<>>\nInv == y = <<>>",
+      "INVARIANT Inv",
+      { status: "invariant-violation", name: "Inv" },
+    ],
+    [
+      "an action property",
+      "Init == y = 0\nNext == y' = 1 \\/ y = 0\nProp == [][FALSE]_y",
+      "PROPERTY Prop",
+      { status: "liveness-violation", name: "Prop" },
+    ],
+  ])(
+    "stops at the first step that violates %s, before the disjunct that leaves y unassigned, as TLC does",
+    async (_title, definitions, property, violation) => {
+      let isTierDeclined = false;
+      const result = await checkSequentially(
+        {
+          source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE y\n${definitions}\n====`,
+          config: `INIT Init\nNEXT Next\n${property}`,
+        },
+        0,
+        { now: () => 0 },
+        {
+          checkInParallel: () => {
+            isTierDeclined = true;
+            return undefined;
+          },
+        },
+      );
+      expect({
+        isTierDeclined,
+        status: result.status,
+        name: result.violation?.name,
+        counts: [result.generatedStates, result.distinctStates, result.queuedStates, result.depth],
+      }).toEqual({ isTierDeclined: false, ...violation, counts: [2, 2, 0, 2] });
+    },
+  );
+
+  it.each([
+    ["32 numbers", "i \\in 1..32", undefined, [2, 2, 0, 2]],
+    ["the subsets of a set of five", "i \\in SUBSET (1..5)", undefined, [2, 2, 0, 2]],
+    ["six numbers", "i \\in 1..6", undefined, [2, 2, 0, 2]],
+    ["six numbers", "i \\in 1..6", true, [131, 2, 0, 2]],
+  ])(
+    "takes a step once for each way a disjunction holds for all of %s (%s) until a violation stops the check, as TLC does (isContinued: %s)",
+    async (_title, bound, isContinued, counts) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE y\nInit == y = 0\nNext == y' = 1 \\/ ((\\A ${bound} : TRUE \\/ TRUE) /\\ y' = y)\nInv == y = 0\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+        isContinued,
+        onProgress: () => {},
+      });
+      expect([
+        result.status,
+        [result.generatedStates, result.distinctStates, result.queuedStates, result.depth],
+      ]).toEqual(["invariant-violation", counts]);
+    },
+  );
+
+  it("stops at the first initial state that violates an invariant, before the 2^32 ways the next one holds, as TLC does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE y\nInit == y = 1 \\/ ((\\A i \\in 1..32 : TRUE \\/ TRUE) /\\ y = 0)\nNext == y' = 0\nInv == y = 0\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+    });
+    expect([result.status, result.generatedStates, result.distinctStates]).toEqual([
+      "invariant-violation",
+      1,
+      1,
+    ]);
+  });
+
   it("reads the fourth variable in a map over a set of keys, past the values the map builds, as TLC does", async () => {
     const result = await check({
       source:
