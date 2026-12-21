@@ -1586,7 +1586,9 @@ export const double = (value: 1 | 2): number => value * 2;
       expect(result.stdout).toContain(
         "tla-ts calls no Failure.describe: tla-ts can't choose every value of the parameter cause of new Failure: {} isn't finite: use a union of literals, or records, tuples, and sets of them\n",
       );
-      expect(result.stdout).toContain("Finished computing initial states: 0 distinct states generated");
+      expect(result.stdout).toContain(
+        "Finished computing initial states: 0 distinct states generated",
+      );
       expect(result.stdout).toContain("Model checking completed. No error has been found.");
     });
 
