@@ -2925,6 +2925,17 @@ describe("the CLI reads a monolith's configs and modules like TLC", () => {
       150,
       "Cannot find source file for module B imported in module M.",
     ],
+    [
+      "an inner module that extends a missing module its parent instantiates",
+      {
+        "M.tla":
+          "---- MODULE M ----\n---- MODULE Inner ----\nEXTENDS Zq\n====\nI == INSTANCE Zq\n====",
+        "M.cfg": "",
+      },
+      [],
+      150,
+      "Cannot find source file for module Zq imported in module Inner.",
+    ],
   ])("%s", (_name, files, args, status, line) => {
     const directory = mkdtempSync(join(tmpdir(), "monolith-"));
     for (const entry of Object.entries(files)) writeFileSync(join(directory, entry[0]), entry[1]);

@@ -1341,7 +1341,9 @@ const collectStringOrder = (
     parsedUnits.add(name);
     const unit = getParsed(name);
     if (!unit.isStandard && unit.tokens.length === 0 && !unit.isTreeOnly) {
-      const importer = module.unit ?? getModuleName(getParsed(undefined).tokens);
+      const importer =
+        module.key.slice(module.key.lastIndexOf("/") + 1) ||
+        getModuleName(getParsed(undefined).tokens);
       throw createMissingModuleError(name, importer);
     }
     const precomputedTexts = unit.texts;
