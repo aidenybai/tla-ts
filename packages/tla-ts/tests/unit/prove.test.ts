@@ -64,6 +64,16 @@ THEOREM "can't, [x]" # "cant" BY SMT
     expect(result.obligations[0].status).toBe("proved");
   });
 
+  it("proves a claim about strings that hold the characters that end a quoted SMT-LIB name", async () => {
+    const result = await prove({
+      source: String.raw`---- MODULE Bar ----
+EXTENDS TLAPS
+THEOREM "|" # "\\" BY SMT
+====`,
+    });
+    expect(result.obligations[0].status).toBe("proved");
+  });
+
   it("rejects a false membership claim whose left operand is a nonfix equality", async () => {
     const result = await prove({
       source: String.raw`---- MODULE Nonfix ----
