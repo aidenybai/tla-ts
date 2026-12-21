@@ -27,9 +27,8 @@ WebInterfaceObjects(s, realm, x) ==
             IF x.isGlobal THEN [prototype EXCEPT !.class = "immutableProto"] ELSE prototype, own>>
 
 WebAgentStart ==
-  [tasks |-> <<>>, time |-> 0, nextHandle |-> 1, sequence |-> 0, currentEvent |-> <<>>, observers |-> <<>>,
-   isObserverQueued |-> FALSE, slotSignals |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, reactions |-> <<>>, backup |-> <<>>,
-   isBackupRunning |-> FALSE, errors |-> <<>>, document |-> Null, names |-> <<>>, location |-> <<>>, currentScript |-> Null]
+  [tasks |-> <<>>, time |-> 0, nesting |-> 0, handles |-> <<>>, nextHandle |-> 1, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
+   currentEvent |-> Undefined, isReporting |-> FALSE, errors |-> <<>>, document |-> Null]
 
 AddWebProperty(s, p) ==
   LET owner == Intrinsic(s, p.o) IN

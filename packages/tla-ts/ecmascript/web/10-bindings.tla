@@ -307,10 +307,10 @@ WebDistinguish(s, candidates, args, i, count) ==
        [] OTHER -> Primitive(s)
 
 \* Steps of an operation's function (§3.7.6) up to its method steps: the receiver and the arguments.
-\* mode is "instance", "static", or "global", whose receiver defaults to the global object.
-WebOperation(s, name, mode, this, args, overloads) ==
-  LET self == IF mode = "global" THEN WebGlobalThis(s, this) ELSE this IN
-  IF mode # "static" /\ ~WebIs(s, self, name) THEN ThrowTypeError(s) ELSE
+\* A static operation has no receiver, and another's defaults to the global object.
+WebOperation(s, name, isStatic, this, args, overloads) ==
+  LET self == IF isStatic THEN this ELSE WebGlobalThis(s, this) IN
+  IF ~isStatic /\ ~WebIs(s, self, name) THEN ThrowTypeError(s) ELSE
   LET specs == IF Len(overloads) = 1
                THEN IF Len(args) < WebRequired(overloads[1]) THEN ThrowTypeError(s) ELSE Ok(s, overloads[1])
                ELSE WebOverload(s, overloads, args)
@@ -328,7 +328,7 @@ WebResolved(s, value) == PromiseResolve(s, Intrinsic(s, "Promise"), value)
 \* A constructor's steps up to its constructor steps (§3.7.1), with the new object as this.
 WebConstruct(s, f, name, args, nt, overloads) ==
   IF nt = Undefined THEN ThrowTypeError(s) ELSE
-  LET r == WebOperation(s, name, "static", Undefined, args, overloads) IN IF IsAbrupt(r) THEN r ELSE
+  LET r == WebOperation(s, name, TRUE, Undefined, args, overloads) IN IF IsAbrupt(r) THEN r ELSE
   LET proto == GetPrototypeFromConstructor(r.s, nt, "Web" \o name \o "Prototype") IN IF IsAbrupt(proto) THEN proto ELSE
   LET o == WebAllocWith(proto.s, name, Val(proto), "platform", <<>>)
   IN Ok(o.s, [this |-> o.v, args |-> Val(r).args])
