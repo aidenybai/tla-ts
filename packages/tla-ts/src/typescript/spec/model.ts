@@ -896,19 +896,19 @@ const planModel = (
     instances,
     unbuiltInstances,
   );
+  if (today.kind === "unbuilt") {
+    return planModel(written, fileName, runtime, {
+      ...options,
+      compiledText: compiled,
+      unbuiltInstances: today.unbuilt,
+    });
+  }
   if (today.isScript) {
     return {
       isScript: true,
       notes: today.notes,
       exportCounts: today.exportCounts,
     };
-  }
-  if (today.unbuilt.size > unbuiltInstances.size) {
-    return planModel(written, fileName, runtime, {
-      ...options,
-      compiledText: compiled,
-      unbuiltInstances: today.unbuilt,
-    });
   }
   const stripped = /\.[cm]?ts$/.test(fileName) ? stripTypes(file) : text;
   const getStrippedText = (node: ts.Node) => stripped.slice(node.getStart(), node.end);

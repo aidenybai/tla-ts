@@ -4071,6 +4071,12 @@ export const frameModel = (
       );
     }
   }
+  if (unbuilt.size > unbuiltInstances.size) {
+    return {
+      kind: "unbuilt" as const,
+      unbuilt: new Map([...unbuilt].map((entry) => [entry[0].name, entry[1]])),
+    };
+  }
   for (const instance of instances) {
     if (unbuilt.has(instance)) continue;
     const parameters = [...constructedDomains.values()].filter(
@@ -4652,6 +4658,7 @@ export const frameModel = (
     });
   }
   return {
+    kind: "framed" as const,
     isScript: called.length === 0,
     exportCounts: hasExports(sourceFile, commonJs)
       ? {
@@ -4668,7 +4675,6 @@ export const frameModel = (
     bindings,
     imported,
     methods,
-    unbuilt: new Map([...unbuilt].map((entry) => [entry[0].name, entry[1]])),
     exportNames,
     constructors: calledPaths,
     properties: new Set(
