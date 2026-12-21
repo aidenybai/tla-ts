@@ -1775,7 +1775,9 @@ const convertCharged = (
   }
   if (
     (set.kind === "SetOperation" && drainChargedSet(coverage, set, true) !== undefined) ||
-    computeOnFailure(chargeSetEnumeration, chargeFailedConversion, coverage, set)
+    (set.kind === "RecordSet" || set.kind === "ProductSet"
+      ? computeOnFailure(chargeSetEnumeration, chargeFailedConversion, coverage, set)
+      : chargeSetEnumeration(coverage, set))
   ) {
     return convert(set, isSortedRead);
   }
