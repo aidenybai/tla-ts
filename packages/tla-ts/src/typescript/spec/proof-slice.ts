@@ -10,6 +10,7 @@ import {
   mapChildren,
   mapExpression,
 } from "./proof-expressions";
+import { getRecursionAxioms } from "./proof-recursion";
 import { HOOKS } from "./library";
 
 export interface SliceModule {
@@ -39,6 +40,14 @@ export interface Slice {
   programs: ReadonlyMap<string, OperatorDefinition>;
   defined: ReadonlySet<string>;
   recursive: ReadonlySet<string>;
+  /** The axioms that unfold each recursive operator where its recursion finishes. */
+  unfoldings: ReadonlyMap<string, Unfolding>;
+}
+
+export interface Unfolding {
+  domain: string;
+  unfold: string;
+  enter: string | undefined;
 }
 
 interface Pooled {
@@ -323,15 +332,13 @@ export const getSlice = (modules: readonly SliceModule[], options: SliceOptions)
         );
       }
       const found = new Set<string>();
-      collectDefinitionReferences(
+      const rendered =
         isProgram || definition.kind !== "Operator"
           ? definition
-          : { ...definition, body: renameHooks(definition.body) },
-        new Set(),
-        found,
-      );
+          : { ...definition, body: renameHooks(definition.body) };
+      collectDefinitionReferences(rendered, new Set(), found);
       pool.set(definition.name, {
-        definition,
+        definition: rendered,
         text: isProgram ? text : text.replace(HOOK_NAMES, "Program$1"),
         references: [...found],
       });
@@ -399,6 +406,7 @@ export const getSlice = (modules: readonly SliceModule[], options: SliceOptions)
   const programs = new Map<string, OperatorDefinition>();
   const defined = new Set<string>();
   const recursive = new Set<string>();
+  const unfoldings = new Map<string, Unfolding>();
   for (const component of getComponents(graph, options.roots)) {
     const members = component.filter((name) => !isCutName.has(name));
     if (members.length === 0) continue;
@@ -445,6 +453,26 @@ export const getSlice = (modules: readonly SliceModule[], options: SliceOptions)
         defined.add(part.name);
       }
     }
+    if (!isCyclic) continue;
+    const cycle = new Map(
+      members.flatMap((name) => {
+        const definition = pool.get(name)?.definition;
+        if (definition?.kind !== "Operator") return [];
+        const isPlain = /^\w+$/.test(name) && definition.params.every((param) => param.arity === 0);
+        const domain = isPlain ? getName(`JsDomain_${name}`) : undefined;
+        return [[name, { definition, domain }] as const];
+      }),
+    );
+    const domains = [...cycle.values()].flatMap((member) =>
+      member.domain === undefined ? [] : [getShape(member.domain, member.definition.params.length)],
+    );
+    if (domains.length > 0) units.push(`CONSTANTS ${domains.join(", ")}`);
+    for (const [name, member] of cycle) {
+      const axioms = getRecursionAxioms(name, cycle, getName);
+      if (axioms === undefined || member.domain === undefined) continue;
+      units.push(...axioms.units);
+      unfoldings.set(name, { domain: member.domain, unfold: axioms.unfold, enter: axioms.enter });
+    }
   }
   return {
     constants: [...constants].map((entry) => getShape(entry[0], entry[1])),
@@ -455,6 +483,7 @@ export const getSlice = (modules: readonly SliceModule[], options: SliceOptions)
     programs,
     defined,
     recursive,
+    unfoldings,
   };
 };
 
