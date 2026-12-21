@@ -1799,6 +1799,7 @@ export const createSearch = (
     ...getCoveredChecks("invariant", properties.invariants, false),
   ];
   // Deviation from TLC: CostModelCreator replaces the tool object of a constraint's definition with an Action, so under -coverage TLC reports any other use of the operator as undefined, and crashes on the cast when one operator is both kinds of constraint.
+  // Deviation from TLC: CostModelCreator#create replaces the OpDefNode that SpecProcessor#processActionConstraints stores on a body with an Action, so SpecProcessor#processConstraints throws a ClassCastException under -coverage when one operator is both a constraint and an action constraint.
   const coveredActionConstraints = getCoveredChecks("constraint", actionConstraints);
   const coveredConstraints = getCoveredChecks("constraint", namedConstraints);
   const coveredInitialPredicates = getCoveredChecks("implied", properties.initialPredicates, false);

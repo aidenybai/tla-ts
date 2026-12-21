@@ -1738,6 +1738,18 @@ Next == x' = x
     ]).toEqual([undefined, "Inv", [3]]);
   });
 
+  it("checks an operator that is both a constraint and an action constraint under coverage", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = (x + 1) % 3\nAlways == 1 .. 1 = 2\n====",
+      config: "INIT Init\nNEXT Next\nCONSTRAINT Always\nACTION_CONSTRAINT Always",
+      coverage: 1,
+    });
+    expect(result.failure?.message).toBe(
+      "Attempted to check equality of the set {1} with the value:\n2",
+    );
+  });
+
   it("stops at the first witness of ENABLED before binding a malformed tuple under coverage", async () => {
     const prints: string[] = [];
     const result = await check({
