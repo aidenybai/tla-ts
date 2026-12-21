@@ -1,5 +1,5 @@
 import type { Definition } from "../../ast";
-import { applyFunction, formatValue, valuesEqual, type Value } from "../../values";
+import { applyFunction, formatValue, getSequenceElements, valuesEqual, type Value } from "../../values";
 import { getExpressionReferences, getFieldNames, isComparingExcept } from "./proof-expressions";
 import type { Unfolding } from "./proof-slice";
 import {
@@ -10,6 +10,7 @@ import {
   getStateTerm,
   getStateValue,
   getTerm,
+  isClosedTerm,
   HEAP_FIELDS,
   preparePlan,
   type NamedState,
@@ -71,12 +72,15 @@ interface StepContext extends StepOptions {
   stateFields: ReadonlySet<string>;
   /** The step that states where each named state agrees with the base state, by term. */
   baseFrames: Map<string, BaseFrame>;
+  /** The step that states that each heap keeps the realm's objects, by the heap's term. */
+  realmFrames: Map<string, string[]>;
 }
 
 const HEAP_LEMMAS = ["JsHeapSet", "JsHeapSetShape", "JsHeapAppend", "JsHeapTruncate"];
 const HEAP_OPERATORS = new Set(["HeapSet", "HeapAppend", "HeapTruncate"]);
 const LIBRARY_LEMMAS = new Map([["Cardinality", ["FS_EmptySet"]]]);
-export const MODEL_VALUE_PREFIX = "JsModelValue_";
+/** The facts that hold by definition, which check() can't evaluate. */
+export const ASSUMED_FACT = /^Js(?:ModelValue|Finished)_/;
 const FUNCTION_NAME = /\bJsV\d+\b/g;
 
 const isInlined = (definition: Definition | undefined) =>
@@ -102,6 +106,32 @@ const getFactName = (fact: string, context: StepContext) => {
   return name;
 };
 
+const getFinishedFact = (domain: string, context: StepContext) => {
+  const facts = context.steps.facts;
+  const known = [...facts].find((entry) => entry[1] === domain)?.[0];
+  if (known !== undefined) return known;
+  const name = `JsFinished_${facts.size + 1}`;
+  facts.set(name, domain);
+  return name;
+};
+
+/** States a call of constants as a fact that check() evaluates, in place of a step for each call it makes. */
+const emitClosedCall = (call: TracedCall, context: StepContext): string[] => {
+  const terms = context.terms;
+  const args = call.args.map((value) => getTerm(value, terms)).join(", ");
+  const head = args === "" ? call.operator : `${call.operator}(${args})`;
+  const result = getTerm(call.result, terms);
+  terms.facts.clear();
+  const statement = `${head} = ${result}`;
+  const name = getFactName(statement, context);
+  context.statements.set(name, statement);
+  context.calls.set(name, { head, result });
+  const domain = context.unfoldings.get(call.operator)?.domain;
+  return domain === undefined
+    ? [name]
+    : [getFinishedFact(args === "" ? domain : `${domain}(${args})`, context), name];
+};
+
 const getModelValueFact = (name: string, context: StepContext) => {
   const others = [...context.modelValues].filter((other) => other !== name);
   return [
@@ -116,7 +146,7 @@ const getConstantFacts = (operator: string, context: StepContext) => {
   if (definition?.kind !== "Operator") return [];
   return [...getExpressionReferences(definition.body)].flatMap((name) => {
     if (context.modelValues.has(name)) {
-      const fact = `${MODEL_VALUE_PREFIX}${name}`;
+      const fact = `JsModelValue_${name}`;
       context.steps.facts.set(fact, getModelValueFact(name, context));
       return [fact];
     }
@@ -333,6 +363,74 @@ const emitHeapRead = (call: TracedCall, head: string, result: string, context: S
   return [label];
 };
 
+/** The steps that state that heap keeps the first count objects of the base state, where it does. */
+const getRealmFrame = (heap: Value, count: number, context: StepContext): string[] | undefined => {
+  const terms = context.terms;
+  const owner = getHeapOwner(heap, terms);
+  if (owner === undefined || getHeapSize(heap) < count) return undefined;
+  if (owner.state === undefined) return [];
+  const term = `${owner.state.term}.objs`;
+  const known = context.realmFrames.get(term);
+  if (known !== undefined) return known;
+  const isRealmWritten = (owner.state.heaps.get("objs") ?? []).some(
+    (change) => change.index !== undefined && change.index <= count,
+  );
+  const before = applyFunction(getStateValue(owner.state.previous, terms), "objs");
+  const previous = isRealmWritten ? undefined : getRealmFrame(before, count, context);
+  if (previous === undefined) return undefined;
+  const label = pushStep(
+    context,
+    `\\A jsObject \\in 1..${count} : HeapGet(${term}, jsObject) = HeapGet(${terms.baseTerm}.objs, jsObject)`,
+    getBy(
+      [
+        ...getFieldFacts(owner.state, "objs", context),
+        ...getHeapFacts(before, context),
+        ...HEAP_LEMMAS,
+        ...previous,
+      ],
+      [],
+    ),
+  );
+  context.realmFrames.set(term, [label]);
+  return [label];
+};
+
+/** Proves that a step changed no object of the realm by JsRealmKept, in place of a read of each object. */
+const emitRealmKept = (call: TracedCall, context: StepContext) => {
+  const terms = context.terms;
+  if (getSequenceElements(call.result)?.length !== 0) return undefined;
+  const args = call.args.map((value) => getTerm(value, terms));
+  const [heap, initialHeap] = call.args.map((value) => applyFunction(value, "objs"));
+  const count = getHeapSize(initialHeap);
+  const initialFrame = getRealmFrame(initialHeap, count, context);
+  const frame = getRealmFrame(heap, count, context);
+  if (initialFrame === undefined || frame === undefined) return undefined;
+  const head = `${call.operator}(${args.join(", ")})`;
+  const unwritten = call.args.flatMap((value) => {
+    const state = typeof value === "object" ? terms.byValue.get(value) : undefined;
+    return state !== undefined && getHeapOwner(applyFunction(value, "objs"), terms)?.state !== state
+      ? getFieldFacts(state, "objs", context)
+      : [];
+  });
+  const label = pushStep(
+    context,
+    `${head} = <<>>`,
+    getBy(
+      [
+        "JsRealmKept",
+        ...unwritten,
+        ...frame,
+        ...initialFrame,
+        ...getHeapFacts(initialHeap, context),
+        getFactName(`FoldLeftSeq([i \\in 1..JsPages(${count}) |-> <<>>]) = <<>>`, context),
+      ],
+      [],
+    ),
+  );
+  context.calls.set(label, { head, result: "<<>>" });
+  return [label];
+};
+
 const getReadFields = (operators: readonly string[], context: StepContext) =>
   new Set(
     operators.flatMap((operator) => {
@@ -343,6 +441,10 @@ const getReadFields = (operators: readonly string[], context: StepContext) =>
 
 const emitCall = (call: TracedCall, context: StepContext): string[] => {
   const terms = context.terms;
+  const isClosed = [...call.args, call.result].every((value) => isClosedTerm(value, terms));
+  if (isClosed && !HEAP_OPERATORS.has(call.operator)) return emitClosedCall(call, context);
+  const realmSteps = call.operator === "ChangedRealmObjects" ? emitRealmKept(call, context) : undefined;
+  if (realmSteps !== undefined) return realmSteps;
   const children = getCalls(call.calls, context).flatMap((child) => emitCall(child, context));
   if (HEAP_OPERATORS.has(call.operator)) return children;
   const inlined = [...new Set(getInlined(call.calls, context))];
@@ -513,6 +615,7 @@ export const getCallSteps = (calls: readonly TracedCall[], options: StepOptions)
     heapFacts: new Map(),
     stateFields: new Set(options.terms.base.domain.map(String)),
     baseFrames: new Map(),
+    realmFrames: new Map(),
   };
   for (const call of getCalls(calls, context)) {
     const labels = emitCall(call, context);

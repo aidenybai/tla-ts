@@ -27,6 +27,8 @@ export interface NamedState {
   body: string;
   value: FunctionValue;
   previous: NamedState | undefined;
+  /** Whether the state and those before it mention no symbol, so that check() can evaluate it. */
+  isClosed: boolean;
   /** The changes to each heap field over the state before, in the order the definition applies them. */
   heaps: Map<string, HeapChange[]>;
 }
@@ -128,8 +130,7 @@ export const startScope = (terms: Terms) => {
   terms.scope = terms.states.length;
 };
 
-const isState = (value: Value, base: FunctionValue): value is FunctionValue =>
-  isFunction(value) &&
+const isState = (value: FunctionValue, base: FunctionValue) =>
   value.domain.length === base.domain.length &&
   value.domain.every((key, index) => key === base.domain[index]);
 
@@ -243,6 +244,8 @@ const isSymbolic = (value: Value, terms: Terms): boolean => {
   );
 };
 
+const isOverClosed = (previous: NamedState | undefined) => previous?.isClosed ?? true;
+
 const getPrevious = (value: FunctionValue, terms: Terms) => {
   const isClosed = !isSymbolic(value, terms);
   return [...terms.families, ...terms.states.slice(terms.scope)]
@@ -265,6 +268,7 @@ const nameState = (value: FunctionValue, terms: Terms): NamedState => {
     body: "",
     value,
     previous,
+    isClosed: isOverClosed(previous) && !isSymbolic(value, terms),
     heaps: new Map(),
   };
   terms.byValue.set(value, state);
@@ -316,6 +320,7 @@ export const nameFamily = (
     body: "",
     value,
     previous,
+    isClosed: isOverClosed(previous) && !isSymbolic(value, terms),
     heaps: new Map(),
   };
   terms.byValue.set(value, state);
@@ -350,6 +355,7 @@ export const addInstance = (
         body: substitute(familyState.body),
         value: inner,
         previous: familyState.previous,
+        isClosed: isOverClosed(familyState.previous) && !isSymbolic(inner, terms),
         heaps: new Map(
           [...familyState.heaps].map((entry) => [
             entry[0],
@@ -401,7 +407,7 @@ const writeFunction = (
   return `[jsKey \\in {${keys.join(", ")}} |-> ${body}]`;
 };
 
-const isHeap = (value: FunctionValue) =>
+const isHeap = (value: FunctionValue): boolean =>
   value.domain.length === 2 && value.domain.every((key) => key === "pages" || key === "size");
 
 const getSharedPages = (heap: Value, other: Value) => {
@@ -492,6 +498,26 @@ const writeTerm = (value: Value, terms: Terms, isLiteral: boolean): string => {
   }
   if (value.kind === "Interval") return formatValue(value);
   throw new TlaTypeScriptError(`tla-ts can't write a ${value.kind} value as a term`);
+};
+
+/** Whether the term of value mentions no symbol, directly or through the states it names. */
+export const isClosedTerm = (value: Value, terms: Terms): boolean => {
+  if (typeof value !== "object" || value === terms.base) return true;
+  if (value.kind === "ModelValue") return !isSymbolic(value, terms);
+  if (value.kind === "Set") return value.elements.every((element) => isClosedTerm(element, terms));
+  if (!isFunction(value)) return true;
+  if (isHeap(value)) {
+    const owner = terms.heapOwners.get(value);
+    return owner !== undefined && isOverClosed(owner.state);
+  }
+  if (!isState(value, terms.base)) {
+    return [...value.domain, ...value.range].every((inner) => isClosedTerm(inner, terms));
+  }
+  if (terms.plans.has(value)) return false;
+  return (
+    terms.byValue.get(value)?.isClosed ??
+    (isOverClosed(getPrevious(value, terms)) && !isSymbolic(value, terms))
+  );
 };
 
 /** The state and heap field that first held heap, where a named state or the base state does. */

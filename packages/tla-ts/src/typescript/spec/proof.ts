@@ -18,6 +18,7 @@ import {
   HEAP_PREDICATES,
   HEAP_SEQUENCE_MODULE,
   HEAP_SEQUENCE_PREDICATE,
+  REALM_LEMMA,
 } from "./proof-heap";
 import {
   FAMILY,
@@ -832,6 +833,7 @@ export const getSpecProof = async (
       : [
           HEAP_PREDICATES,
           HEAP_LEMMAS,
+          ...(slice.defined.has("ChangedRealmObjects") ? [REALM_LEMMA] : []),
           JS_INT_SORTED,
           ...actionProofs.definitions,
           ...actionProofs.facts,

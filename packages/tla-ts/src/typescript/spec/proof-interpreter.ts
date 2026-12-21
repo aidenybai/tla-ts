@@ -4,7 +4,7 @@ import { applyFunction, createRecord, createTuple, type Value } from "../../valu
 import { getExpressionReferences } from "./proof-expressions";
 import { createLoopSummaries, writeLoopLemma, type LoopSummary } from "./proof-loops";
 import type { Slice } from "./proof-slice";
-import { getCallSteps, MODEL_VALUE_PREFIX } from "./proof-steps";
+import { ASSUMED_FACT, getCallSteps } from "./proof-steps";
 import {
   createSymbolicNumber,
   findHeapFamily,
@@ -416,7 +416,7 @@ export const writeActionProofs = (
     }),
   );
   const getNames = (text: string) => (text.match(DEFINED_NAME) ?? []).filter((name) => named.has(name));
-  const tlcFacts = [...facts].filter((entry) => !entry[0].startsWith(MODEL_VALUE_PREFIX));
+  const tlcFacts = [...facts].filter((entry) => !ASSUMED_FACT.test(entry[0]));
   const pending = tlcFacts.flatMap((entry) => getNames(entry[1]));
   const needed = new Set<string>();
   while (pending.length > 0) {

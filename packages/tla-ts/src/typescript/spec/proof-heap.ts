@@ -350,3 +350,44 @@ LEMMA JsHeapTruncate == \A h, n : JsHeap(h) /\ n \in 0..h.size =>
       <3> QED BY <3>2, <3>3
     <2> QED BY <1>3, <2>6, <2>7
   <1> QED BY <1>6, <1>7`;
+
+/** A step that keeps every object of the realm leaves ChangedRealmObjects empty, whatever the pages it copied. */
+export const REALM_LEMMA = String.raw`LEMMA JsRealmKept == \A s, initial, count :
+    /\ JsHeap(initial.objs) /\ initial.objs.size = count
+    /\ FoldLeftSeq([i \in 1..JsPages(count) |-> <<>>]) = <<>>
+    /\ \A i \in 1..count : HeapGet(s.objs, i) = HeapGet(initial.objs, i)
+    => ChangedRealmObjects(s, initial) = <<>>
+  <1> SUFFICES ASSUME NEW s, NEW initial, NEW count,
+                      JsHeap(initial.objs), initial.objs.size = count,
+                      FoldLeftSeq([i \in 1..JsPages(count) |-> <<>>]) = <<>>,
+                      \A i \in 1..count : HeapGet(s.objs, i) = HeapGet(initial.objs, i)
+               PROVE ChangedRealmObjects(s, initial) = <<>>
+    OBVIOUS
+  <1> DEFINE JsHigh(p) == IF p * HeapPageSize < count THEN p * HeapPageSize ELSE count
+             JsLow(p) == (p - 1) * HeapPageSize
+             JsIds(p) == [i \in 1..(JsHigh(p) - JsLow(p)) |-> JsLow(p) + i]
+             JsDiffers(i) == HeapGet(s.objs, i) # HeapGet(initial.objs, i)
+             JsChanged(p) == IF s.objs.pages[p] = initial.objs.pages[p] THEN <<>> ELSE SelectSeq(JsIds(p), JsDiffers)
+             JsAll == [p \in 1..JsPages(count) |-> p]
+  <1>1. count \in Nat /\ Len(initial.objs.pages) = JsPages(count) BY JsIsSeq DEF JsHeap
+  <1>2. ASSUME NEW p \in 1..JsPages(count) PROVE JsChanged(p) = <<>>
+    <2>1. JsLow(p) \in Nat /\ JsHigh(p) \in Nat /\ JsLow(p) <= JsHigh(p) /\ JsHigh(p) <= count
+      BY <1>1 DEF HeapPageSize, JsPages
+    <2> DEFINE JsSame == {i \in 1..count : ~JsDiffers(i)}
+               JsKept == SelectSeq(JsIds(p), JsDiffers)
+    <2>2. JsIds(p) \in Seq(JsSame) BY <1>1, <2>1, IsASeq
+    <2>3. JsKept \in Seq(JsSame) /\ \A i \in DOMAIN JsKept : JsDiffers(JsKept[i])
+      <3> HIDE DEF JsIds, JsDiffers, JsSame
+      <3> QED BY SMT, <2>2
+    <2>4. JsKept = <<>>
+      <3>1. SUFFICES ASSUME JsKept # <<>> PROVE FALSE OBVIOUS
+      <3> HIDE DEF JsKept
+      <3>2. 1 \in DOMAIN JsKept /\ JsKept[1] \in JsSame BY <2>3, <3>1
+      <3> QED BY <2>3, <3>2
+    <2> QED BY <2>4
+  <1>3. ChangedRealmObjects(s, initial) = FoldLeftSeq([i \in DOMAIN JsAll |-> JsChanged(JsAll[i])])
+    BY <1>1 DEF ChangedRealmObjects, ConcatMap
+  <1>4. [i \in DOMAIN JsAll |-> JsChanged(JsAll[i])] = [i \in 1..JsPages(count) |-> <<>>]
+    <2> HIDE DEF JsChanged
+    <2> QED BY <1>2
+  <1> QED BY <1>3, <1>4`;
