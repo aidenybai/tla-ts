@@ -1027,7 +1027,7 @@ export const isEmpty = () => count === 0;
         expect(Object.keys(getLast(result.trace) ?? {})).not.toContain("../lib/runs.limit");
       });
 
-      it("keeps the rest of the trace where it can't show a value", async () => {
+      it("shows a value that TLA+ can't hold as Node's util.inspect does", async () => {
         const result = await checkRuns(`let count = 0;
 const cyclic: { self?: unknown } = {};
 let mixed = new Set<unknown>([1, "a"]);
@@ -1040,15 +1040,14 @@ export const step = async () => {
 export const isStart = () => count === 0 || mixed.size === 0 || large === 0n;
 `);
         expect([result.status, result.name]).toEqual(["invariant-violation", "runs_isStart"]);
-        const unshown = '"tla-ts can\'t show this value"';
         expect(getLast(result.trace)).toEqual({
           openRequests: "<<>>",
           running: "<<>>",
           returned: '<<"runs.step() returns undefined">>',
           "runs.count": "1",
-          "runs.cyclic": unshown,
-          "runs.mixed": unshown,
-          "runs.large": unshown,
+          "runs.cyclic": '"{ self: [Circular] }"',
+          "runs.mixed": `"Set(2) { 1, 'a' }"`,
+          "runs.large": '"1n"',
         });
       });
     });
