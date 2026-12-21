@@ -1,4 +1,4 @@
-import { getCompiledProgram } from "../compile";
+import { getCompiledSpec } from "../compile";
 import { TlaMethodError, TlaProverError, TlaUnsupportedError } from "../errors";
 import {
   getChildren,
@@ -733,19 +733,23 @@ export const proveObligations = async (
 
 /** Proves the theorems of a TLA+ module, or the invariants of the TypeScript program that compile() compiled into the spec it's given. */
 export const prove = async (options: ProveOptions): Promise<ProveResult> => {
-  const program = getCompiledProgram(options);
-  const source =
-    program === undefined
-      ? options.source
-      : (await import("../typescript/proof")).compileProofSpec(program).source;
+  const compiled = getCompiledSpec(options);
+  const proof =
+    compiled === undefined
+      ? undefined
+      : await (
+          await import("../typescript/spec/proof")
+        ).getSpecProof(compiled.spec, compiled.program);
+  const source = proof?.source ?? options.source;
   const results = getObligations(
     [{ file: `${getModuleName(source)}.tla`, source }],
     (moduleName) => {
       const loaded =
-        (program === undefined ? options.loadModule?.(moduleName) : undefined) ??
+        (proof === undefined ? options.loadModule?.(moduleName) : proof.modules.get(moduleName)) ??
         TLAPM_LIBRARY.get(moduleName);
       return loaded === undefined ? undefined : { file: `${moduleName}.tla`, source: loaded };
     },
+    { isRecursionOpaque: proof !== undefined },
   );
   const obligations = results.flatMap((result) => result.obligations);
   const counts = {
@@ -758,5 +762,16 @@ export const prove = async (options: ProveOptions): Promise<ProveResult> => {
     isProofOmitted: true,
     onReport: (report) => options.onObligation?.(report.obligation),
   });
-  return { obligations: reports.map((report) => report.obligation), ...counts };
+  const interpreted = (proof?.interpreted ?? []).map((step, index): ProofObligation => ({
+    id: obligations.length + index + 1,
+    location: step.location,
+    text: step.text,
+    status: "unsupported",
+    reason: step.reason,
+  }));
+  for (const obligation of interpreted) options.onObligation?.(obligation);
+  return {
+    obligations: [...reports.map((report) => report.obligation), ...interpreted],
+    ...counts,
+  };
 };

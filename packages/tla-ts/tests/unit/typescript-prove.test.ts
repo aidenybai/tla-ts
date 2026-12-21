@@ -25,6 +25,47 @@ const getUnproved = (obligations: readonly ProofObligation[]) =>
     (obligation) => obligation.status !== "proved" && obligation.status !== "trivial",
   );
 
+describe("prove proves a compiled spec through the definitions that compile gives TLC", () => {
+  it("proves a counter stays non-negative through JS.tla's Numbers", async () => {
+    const result = await proveFixture(join(PROOFS, "counter.ts"));
+    expect(getUnproved(result.obligations)).toEqual([]);
+    expect(result.missingProofCount).toBe(0);
+  });
+
+  it("fails only the invariant of the action that breaks it", async () => {
+    const source = `let count = 0;
+export const increment = () => {
+  count -= 1;
+};
+export const reset = () => {
+  count = 0;
+};
+export const isNonNegative = () => count >= 0;
+`;
+    const result = await prove(await compile({ source, fileName: "down.ts" }));
+    const unproved = getUnproved(result.obligations);
+    expect(unproved.map((obligation) => obligation.status)).toEqual(["failed"]);
+    expect(unproved[0].text).toContain("increment");
+    expect(unproved[0].text).toContain("isNonNegative'");
+  });
+
+  it("reports an action that runs only through JS.tla's interpreter", async () => {
+    const source = `let count = 0;
+export const fill = () => {
+  while (count < 10) count += 1;
+};
+export const isBounded = () => count <= 10;
+`;
+    const result = await prove(await compile({ source, fileName: "fill.ts" }));
+    expect(getUnproved(result.obligations)).toEqual([
+      expect.objectContaining({
+        status: "unsupported",
+        reason: "fill runs only through JS.tla's interpreter, whose steps tla-ts doesn't prove yet",
+      }),
+    ]);
+  });
+});
+
 describe("prove proves the invariants of the TypeScript that compile compiled", () => {
   it("proves a counter stays non-negative over Int", async () => {
     const result = await proveFixture(join(PROOFS, "counter.ts"));
