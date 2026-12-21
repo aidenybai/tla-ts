@@ -2834,5 +2834,53 @@
   "@arco-design/web-vue": {
     "downloads": 121210,
     "stars": 3128
+  },
+  "datatables.net-plugins": {
+    "downloads": 165552,
+    "stars": 1072
+  },
+  "@taiga-ui/i18n": {
+    "downloads": 176368,
+    "stars": 4104
+  },
+  "echarts": {
+    "downloads": 48672969,
+    "stars": 67998
+  },
+  "apexcharts": {
+    "downloads": 12297591,
+    "stars": 15206
+  },
+  "proj4": {
+    "downloads": 10728737,
+    "stars": 2250
+  },
+  "@tonaljs/chart": {
+    "downloads": 25625,
+    "stars": 4307
+  },
+  "calcforge": {
+    "downloads": 1298,
+    "stars": 0
+  },
+  "to-words-7-7-4": {
+    "downloads": 872173,
+    "stars": 139
+  },
+  "@stdlib/math-base-special-ahavercos": {
+    "downloads": 474,
+    "stars": 1
+  },
+  "@stdlib/stats-base-dists-negative-binomial-mode": {
+    "downloads": 743,
+    "stars": 2
+  },
+  "vega-scenegraph": {
+    "downloads": 11583728,
+    "stars": 12083
+  },
+  "@thi.ng/tensors": {
+    "downloads": 2211,
+    "stars": 3845
   }
 }

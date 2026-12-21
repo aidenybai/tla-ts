@@ -42,9 +42,11 @@ import {
   isElementOf,
   isFunctionValue,
   isModelValue as isTlaModelValue,
+  isSameFingerprintValue,
   isSetValue,
   isUnfingerprintableHash,
   isWrittenSlot,
+  LazyRangeFunction,
   markCanonical,
   PAGE_BITS,
   PAGE_SIZE,
@@ -671,6 +673,7 @@ const MAKE_OPEN_SOURCES: (FunctionValue | undefined)[] = [];
 const MAKE_OPEN_RANGES: (Value[] | undefined)[] = [];
 const MAKE_OPEN_STEPS: number[] = [];
 const MAKE_OPEN_KINDS: number[] = [];
+const MAKE_OPEN_DIRTY: number[] = [];
 
 export const makeRecord = (page: CanonicalPage, slot: number): Value => {
   const source = page.sources[slot];
@@ -679,15 +682,16 @@ export const makeRecord = (page: CanonicalPage, slot: number): Value => {
   const start = page.edges[EDGE_STARTS + slot];
   const root = toFiniteFunction(source);
   MAKE_OPEN_SOURCES[0] = root;
-  const rootRange = root.range.slice();
-  MAKE_OPEN_RANGES[0] = rootRange;
+  MAKE_OPEN_RANGES[0] = root.range;
   MAKE_OPEN_KINDS[0] = 0;
+  MAKE_OPEN_DIRTY[0] = 0;
   let open = 0;
   let maxOpen = 0;
   const closeLevel = (level: number) => {
+    if (MAKE_OPEN_DIRTY[level] === 0) return;
+    MAKE_OPEN_DIRTY[level] = 0;
     const inner = MAKE_OPEN_SOURCES[level] as FunctionValue;
     const range = MAKE_OPEN_RANGES[level] as Value[];
-    if (isEveryKept(range, inner.range)) return;
     (MAKE_OPEN_RANGES[level - 1] as Value[])[MAKE_OPEN_STEPS[level - 1] >> 1] =
       MAKE_OPEN_KINDS[level] === 1 ? createTuple(range) : createChangedFunction(inner, range);
   };
@@ -709,22 +713,36 @@ export const makeRecord = (page: CanonicalPage, slot: number): Value => {
       MAKE_OPEN_STEPS[open] = step;
       const next = open + 1;
       MAKE_OPEN_SOURCES[next] = inner;
-      MAKE_OPEN_RANGES[next] = inner.range.slice();
+      MAKE_OPEN_RANGES[next] = inner.range;
       MAKE_OPEN_KINDS[next] = located[offset + 3 + open] & 1;
+      MAKE_OPEN_DIRTY[next] = 0;
       if (next > maxOpen) maxOpen = next;
     }
     const range = MAKE_OPEN_RANGES[open] as Value[];
     const position = located[offset + 2 + depth] >> 1;
-    range[position] = target > 0 ? renameRef(range[position], target) : -target;
+    const curVal = range[position];
+    const nextVal = target > 0 ? renameRef(curVal, target) : -target;
+    if (nextVal !== curVal) {
+      if (MAKE_OPEN_DIRTY[open] === 0) {
+        for (let lv = 0; lv <= open; lv++) {
+          if (MAKE_OPEN_DIRTY[lv] === 0) {
+            MAKE_OPEN_RANGES[lv] = (MAKE_OPEN_SOURCES[lv] as FunctionValue).range.slice();
+            MAKE_OPEN_DIRTY[lv] = 1;
+          }
+        }
+      }
+      (MAKE_OPEN_RANGES[open] as Value[])[position] = nextVal;
+    }
   }
   for (; open > 0; open--) closeLevel(open);
+  const rootDirty = MAKE_OPEN_DIRTY[0] !== 0;
+  const finalRootRange = rootDirty ? (MAKE_OPEN_RANGES[0] as Value[]) : undefined;
+  MAKE_OPEN_DIRTY[0] = 0;
   for (let level = 0; level <= maxOpen; level++) {
     MAKE_OPEN_SOURCES[level] = undefined;
     MAKE_OPEN_RANGES[level] = undefined;
   }
-  return isEveryKept(rootRange, root.range)
-    ? source
-    : markCanonical(createChangedFunction(root, rootRange));
+  return !rootDirty ? source : markCanonical(createChangedFunction(root, finalRootRange!));
 };
 
 const getFingerprintOf = (value: Value, hash: number) =>
@@ -905,6 +923,8 @@ const sortLocated = (located: number[]) => {
 let cachedTypedShape = -1;
 let cachedTypedTypeIdx = -1;
 let cachedTypeOnlyShape = -1;
+let cachedNumShape = -1;
+let cachedNumTypeIdx = -1;
 let cachedObjRefShape = -1;
 let cachedObjRefTypeIdx = -1;
 let cachedObjRefIdIdx = -1;
@@ -912,6 +932,14 @@ let cachedDescShape = -1;
 let cachedDescValIdx = -1;
 let cachedDescGetIdx = -1;
 let cachedDescSetIdx = -1;
+let cachedObjShape = -1;
+let cachedObjProtoIdx = -1;
+let cachedObjPropsIdx = -1;
+let cachedObjPrivsIdx = -1;
+let cachedObjSlotsIdx = -1;
+let cachedBindShape = -1;
+let cachedBindValIdx = -1;
+let cachedAbsentVal: Value | undefined;
 
 const pushRef = (node: number, refs: number[], path: Path) => {
   if (path.located !== undefined) {
@@ -926,6 +954,7 @@ const objectRef = (value: Value, realm: Realm, refs: number[], path: Path) => {
     const shape = value.shape > 0 ? value.shape : getShape(value);
     if (shape > 0) {
       if (shape === cachedTypedShape || shape === cachedTypeOnlyShape) return;
+      if (shape === cachedNumShape && value.range[cachedNumTypeIdx] !== "object") return;
       if (shape === cachedObjRefShape) {
         const range = value.range;
         if (range[cachedObjRefTypeIdx] === "object") {
@@ -975,6 +1004,14 @@ const objectRef = (value: Value, realm: Realm, refs: number[], path: Path) => {
                 if (negative !== 0) pushRef(negative, refs, path);
               }
             }
+          } else if (
+            typeVal === "number" &&
+            shape > 0 &&
+            hostSlot === -1 &&
+            FIELDS.id.slots[shape] === -1
+          ) {
+            cachedNumShape = shape;
+            cachedNumTypeIdx = typeSlot;
           }
         }
         return;
@@ -1773,11 +1810,68 @@ const bucketRefs = (value: Value, realm: Realm, refs: number[], path: Path) => {
     positionRefs(bucket, pair.position, realm, refs, path, descriptorRefs);
 };
 
+let cachedObjRefWalkShape = -1;
+let cachedObjRefWalkProtoIdx = -1;
+let cachedObjRefWalkPropsIdx = -1;
+let cachedObjRefWalkKeysIdx = -1;
+let cachedObjRefWalkPrivsIdx = -1;
+
 const objectRefs = (object: Value, realm: Realm, refs: number[], path: Path) => {
-  fieldRefs(object, FIELDS.proto, realm, refs, path, maybeRef);
-  const props = toFiniteFunction(get(object, FIELDS.props));
   const trackPath = path.located !== undefined;
-  if (trackPath) path.steps.push(getFieldIndex(toFiniteFunction(object), FIELDS.props) * 2);
+  let props: FunctionValue;
+  let keys: Value[];
+  let privsVal: Value | undefined;
+  let privsIdx = -1;
+  if (typeof object === "object" && object.kind === "Function") {
+    const shape = object.shape > 0 ? object.shape : getShape(object);
+    let protoIdx = -1;
+    let propsIdx = -1;
+    let keysIdx = -1;
+    if (shape > 0) {
+      if (shape === cachedObjRefWalkShape) {
+        protoIdx = cachedObjRefWalkProtoIdx;
+        propsIdx = cachedObjRefWalkPropsIdx;
+        keysIdx = cachedObjRefWalkKeysIdx;
+        privsIdx = cachedObjRefWalkPrivsIdx;
+      } else {
+        protoIdx = FIELDS.proto.slots[shape];
+        propsIdx = FIELDS.props.slots[shape];
+        keysIdx = FIELDS.keys.slots[shape];
+        privsIdx = FIELDS.privs.slots[shape];
+        if (protoIdx >= 0 && propsIdx >= 0 && keysIdx >= 0 && privsIdx >= 0) {
+          cachedObjRefWalkShape = shape;
+          cachedObjRefWalkProtoIdx = protoIdx;
+          cachedObjRefWalkPropsIdx = propsIdx;
+          cachedObjRefWalkKeysIdx = keysIdx;
+          cachedObjRefWalkPrivsIdx = privsIdx;
+        }
+      }
+    }
+    if (protoIdx >= 0 && propsIdx >= 0 && keysIdx >= 0 && privsIdx >= 0) {
+      const range = object.range;
+      if (trackPath) {
+        path.steps.push(protoIdx * 2);
+        maybeRef(range[protoIdx], realm, refs, path);
+        path.steps.pop();
+        path.steps.push(propsIdx * 2);
+      } else {
+        maybeRef(range[protoIdx], realm, refs, path);
+      }
+      props = toFiniteFunction(range[propsIdx]);
+      keys = getList(range[keysIdx]);
+      privsVal = range[privsIdx];
+    } else {
+      fieldRefs(object, FIELDS.proto, realm, refs, path, maybeRef);
+      props = toFiniteFunction(get(object, FIELDS.props));
+      if (trackPath) path.steps.push(getFieldIndex(toFiniteFunction(object), FIELDS.props) * 2);
+      keys = getList(get(object, FIELDS.keys));
+    }
+  } else {
+    fieldRefs(object, FIELDS.proto, realm, refs, path, maybeRef);
+    props = toFiniteFunction(get(object, FIELDS.props));
+    if (trackPath) path.steps.push(getFieldIndex(toFiniteFunction(object), FIELDS.props) * 2);
+    keys = getList(get(object, FIELDS.keys));
+  }
   let namedPosition = -1;
   let isAscending = true;
   let previousBucket = -Infinity;
@@ -1802,7 +1896,6 @@ const objectRefs = (object: Value, realm: Realm, refs: number[], path: Path) => 
       .sort((left, right) => Number(left.bucket) - Number(right.bucket)))
       positionRefs(props, entry.position, realm, refs, path, bucketRefs);
   }
-  const keys = getList(get(object, FIELDS.keys));
   const keyCount = keys.length;
   if (keyCount > 0) {
     let named: FunctionValue | undefined;
@@ -1869,7 +1962,17 @@ const objectRefs = (object: Value, realm: Realm, refs: number[], path: Path) => 
     if (named !== undefined && trackPath) path.steps.pop();
   }
   if (trackPath) path.steps.pop();
-  fieldRefs(object, FIELDS.privs, realm, refs, path, elementListRefs);
+  if (privsVal !== undefined) {
+    if (trackPath) {
+      path.steps.push(privsIdx * 2);
+      elementListRefs(privsVal, realm, refs, path);
+      path.steps.pop();
+    } else {
+      elementListRefs(privsVal, realm, refs, path);
+    }
+  } else {
+    fieldRefs(object, FIELDS.privs, realm, refs, path, elementListRefs);
+  }
   slotRefs(object, realm, refs, path);
 };
 
@@ -1909,15 +2012,83 @@ const compareUnitValues = (left: Value, right: Value): number => {
 const bindingDomainOrder = new WeakMap<readonly Value[], Int32Array | null>();
 const namedDomainIndex = new WeakMap<readonly Value[], Map<Value, number>>();
 
-const bindingValueRefs = (binding: Value, realm: Realm, refs: number[], path: Path) =>
+let cachedBindingShape = -1;
+let cachedBindingValueIdx = -1;
+
+const bindingValueRefs = (binding: Value, realm: Realm, refs: number[], path: Path) => {
+  if (typeof binding === "object" && binding.kind === "Function") {
+    const shape = binding.shape;
+    if (shape > 0) {
+      let idx: number;
+      if (shape === cachedBindingShape) {
+        idx = cachedBindingValueIdx;
+      } else {
+        idx = FIELDS.value.slots[shape];
+        if (idx !== -1 && cachedBindingShape === -1) {
+          cachedBindingShape = shape;
+          cachedBindingValueIdx = idx;
+        }
+      }
+      if (idx !== -1) {
+        const val = binding.range[idx];
+        if (path.located !== undefined) {
+          path.steps.push(idx * 2);
+          maybeRef(val, realm, refs, path);
+          path.steps.pop();
+        } else {
+          maybeRef(val, realm, refs, path);
+        }
+        return;
+      }
+    }
+  }
   fieldRefs(binding, FIELDS.value, realm, refs, path, maybeRef);
+};
 
 const bindingRefs = (bindings: Value, realm: Realm, refs: number[], path: Path) => {
   const functionValue = toFiniteFunction(bindings);
   const domain = functionValue.domain;
   const len = domain.length;
+  const trackPath = path.located !== undefined;
+  const range = functionValue.range;
+  const visitBindingAt = (pos: number) => {
+    const binding = range[pos];
+    if (typeof binding === "object" && binding.kind === "Function") {
+      const shape = binding.shape;
+      if (shape > 0) {
+        let idx: number;
+        if (shape === cachedBindingShape) {
+          idx = cachedBindingValueIdx;
+        } else {
+          idx = FIELDS.value.slots[shape];
+          if (idx !== -1 && cachedBindingShape === -1) {
+            cachedBindingShape = shape;
+            cachedBindingValueIdx = idx;
+          }
+        }
+        if (idx !== -1) {
+          const val = binding.range[idx];
+          if (!(
+            typeof val === "object" &&
+            val.kind === "ModelValue" &&
+            (val.name === "Absent" || val.name === "Empty")
+          )) {
+            if (trackPath) {
+              path.steps.push(pos * 2, idx * 2);
+              objectRef(val, realm, refs, path);
+              path.steps.length -= 2;
+            } else {
+              objectRef(val, realm, refs, path);
+            }
+          }
+          return;
+        }
+      }
+    }
+    positionRefs(functionValue, pos, realm, refs, path, bindingValueRefs);
+  };
   if (len <= 1) {
-    if (len === 1) positionRefs(functionValue, 0, realm, refs, path, bindingValueRefs);
+    if (len === 1) visitBindingAt(0);
     return;
   }
   let cachedOrder = bindingDomainOrder.get(domain);
@@ -1940,14 +2111,10 @@ const bindingRefs = (bindings: Value, realm: Realm, refs: number[], path: Path) 
     bindingDomainOrder.set(domain, cachedOrder);
   }
   if (cachedOrder === null) {
-    for (let position = 0; position < len; position++) {
-      positionRefs(functionValue, position, realm, refs, path, bindingValueRefs);
-    }
+    for (let position = 0; position < len; position++) visitBindingAt(position);
     return;
   }
-  for (let index = 0; index < len; index++) {
-    positionRefs(functionValue, cachedOrder[index], realm, refs, path, bindingValueRefs);
-  }
+  for (let index = 0; index < len; index++) visitBindingAt(cachedOrder[index]);
 };
 
 const environmentRefs = (environment: Value, realm: Realm, refs: number[], path: Path) => {
@@ -2060,9 +2227,40 @@ export class CanonicalOut implements FunctionValue {
   }
 }
 
-const isSameRecord = (record: Value | undefined, page: CanonicalPage, slot: number) =>
-  record !== undefined &&
-  (record === page.records[slot] || valuesEqual(record, getPageRecord(page, slot)));
+const isSameRecord = (record: Value | undefined, page: CanonicalPage, slot: number) => {
+  if (record === undefined) return false;
+  const existing = page.records[slot];
+  if (record === existing) return true;
+  if (
+    existing === undefined &&
+    page.locations[slot] === undefined &&
+    record === page.sources[slot]
+  ) {
+    return true;
+  }
+  if (record instanceof LazyRangeFunction && record.isDifferentFromBase !== undefined) {
+    const baseTarget =
+      existing ?? (page.locations[slot] === undefined ? page.sources[slot] : undefined);
+    if (
+      baseTarget !== undefined &&
+      typeof baseTarget === "object" &&
+      baseTarget.kind === "Function"
+    ) {
+      const diff = record.isDifferentFromBase(baseTarget);
+      if (diff !== undefined) return !diff;
+    }
+  }
+  if (
+    typeof record === "object" &&
+    record.kind === "Function" &&
+    record.hash !== 0 &&
+    record.hash !== -1
+  ) {
+    const slotHash = page.hashes[slot];
+    if (slotHash !== 0 && slotHash !== -1 && record.hash !== slotHash) return false;
+  }
+  return isSameFingerprintValue(record, existing ?? getPageRecord(page, slot));
+};
 
 export const createCanonicalOut = (
   numbers: Int32Array,
@@ -2342,12 +2540,6 @@ const canonicalStateOf = (
   const objectCanonicalPages = getCanonicalPages(pages);
   const environmentCanonicalPages = getCanonicalPages(environmentPages);
   const getSlot = (node: number) => ((node > 0 ? node : -node) - 1) & (PAGE_SIZE - 1);
-  const getPage = (node: number) => {
-    const page = (node > 0 ? objectCanonicalPages : environmentCanonicalPages)[
-      ((node > 0 ? node : -node) - 1) >> PAGE_BITS
-    ];
-    return page === undefined || isWrittenSlot(page, getSlot(node)) ? undefined : page;
-  };
   const rootPath: Path = { steps: [], located: undefined };
   const findReusedLog = () => {
     if (!isIncremental) return undefined;
@@ -2409,20 +2601,48 @@ const canonicalStateOf = (
           noteFallback("the step freed what the start held");
           return false;
         }
-        for (let slot = 0; slot < fromPage.records.length; slot++) {
-          if (isDerived) {
-            if (!isWrittenSlot(page, slot) || isSameRecord(page.records[slot], fromPage, slot)) {
-              continue;
+        const pageStart = position * PAGE_SIZE;
+        const slotLimit = Math.min(fromPage.records.length, bound - pageStart);
+        if (slotLimit <= 0) continue;
+        if (isDerived) {
+          const writtenSlots = page.writtenSlots;
+          if (writtenSlots === undefined) continue;
+          const wordCount = (slotLimit + 31) >>> 5;
+          for (let word = 0; word < wordCount; word++) {
+            let mask = writtenSlots[word];
+            while (mask !== 0) {
+              const bit = mask & -mask;
+              const slot = (word << 5) + 31 - Math.clz32(bit);
+              mask ^= bit;
+              if (slot >= slotLimit) break;
+              if (isSameRecord(page.records[slot], fromPage, slot)) continue;
+              const id = pageStart + slot + 1;
+              if (sign > 0 ? id <= realm.objects : id <= 0) {
+                noteFallback("the step wrote a realm object");
+                return false;
+              }
+              const refs: number[] = [];
+              getRefs(getRecord(id), refs);
+              if (!areSameEdges(refs, getSlotEdges(fromPage, slot))) {
+                noteFallback(
+                  `the step changed the edges of a ${sign > 0 ? String(get(getRecord(id), FIELDS.class)) : "environment"}`,
+                );
+                return false;
+              }
+              written.push(sign * id);
             }
-          } else if (isSameRecord(records?.[slot], fromPage, slot)) {
+          }
+          continue;
+        }
+        for (let slot = 0; slot < slotLimit; slot++) {
+          if (isSameRecord(records?.[slot], fromPage, slot)) {
             continue;
           }
-          const id = position * PAGE_SIZE + slot + 1;
+          const id = pageStart + slot + 1;
           if (sign > 0 ? id <= realm.objects : id <= 0) {
             noteFallback("the step wrote a realm object");
             return false;
           }
-          if (id > bound) continue;
           const refs: number[] = [];
           getRefs(getRecord(id), refs);
           if (!areSameEdges(refs, getSlotEdges(fromPage, slot))) {
@@ -2475,10 +2695,36 @@ const canonicalStateOf = (
   const collectChanged = (into: number[]) => {
     for (let position = 0; position < initialPages.length; position++) {
       const page = initialPages[position];
-      if (pages[position] === page) continue;
-      const high = Math.min((position + 1) * PAGE_SIZE, realm.objects);
-      for (let id = position * PAGE_SIZE + 1; id <= high; id++) {
-        if (!valuesEqual(getObject(id), getInitialObject(id))) into.push(id);
+      const current = pages[position];
+      if (current === page) continue;
+      const pageStart = position * PAGE_SIZE;
+      const high = Math.min(pageStart + PAGE_SIZE, realm.objects);
+      const slotLimit = high - pageStart;
+      if (
+        isCanonicalPage(current) &&
+        isCanonicalPage(page) &&
+        current.edges === page.edges &&
+        page.writtenSlots === undefined
+      ) {
+        const writtenSlots = current.writtenSlots;
+        if (writtenSlots === undefined) continue;
+        const wordCount = (slotLimit + 31) >>> 5;
+        for (let word = 0; word < wordCount; word++) {
+          let mask = writtenSlots[word];
+          while (mask !== 0) {
+            const bit = mask & -mask;
+            const slot = (word << 5) + 31 - Math.clz32(bit);
+            mask ^= bit;
+            if (slot >= slotLimit) break;
+            if (!isSameRecord(current.records[slot], page, slot)) into.push(pageStart + slot + 1);
+          }
+        }
+        continue;
+      }
+      for (let id = pageStart + 1; id <= high; id++) {
+        const obj = getObject(id);
+        const initObj = getInitialObject(id);
+        if (obj !== initObj && !isSameFingerprintValue(obj, initObj)) into.push(id);
       }
     }
   };
@@ -2583,7 +2829,14 @@ const canonicalStateOf = (
   let isMainWalk = reused === undefined;
   const walkNode = (node: number, number: number) => {
     const walk = node > 0 ? objectWalk : environmentWalk;
-    const page = getPage(node);
+    const absNode = node > 0 ? node : -node;
+    const rawPage = (node > 0 ? objectCanonicalPages : environmentCanonicalPages)[
+      (absNode - 1) >> PAGE_BITS
+    ];
+    const page =
+      rawPage === undefined || isWrittenSlot(rawPage, (absNode - 1) & (PAGE_SIZE - 1))
+        ? undefined
+        : rawPage;
     let isWeakMap = false;
     let isWeak = false;
     let flags = 0;
@@ -2913,6 +3166,7 @@ const canonicalStateOf = (
       const shape = value.shape > 0 ? value.shape : getShape(value);
       if (shape > 0) {
         if (shape === cachedTypedShape || shape === cachedTypeOnlyShape) return value;
+        if (shape === cachedNumShape && value.range[cachedNumTypeIdx] !== "object") return value;
         if (shape === cachedObjRefShape) {
           const range = value.range;
           if (range[cachedObjRefTypeIdx] === "object") {
@@ -2946,11 +3200,13 @@ const canonicalStateOf = (
     return id <= realmObjects ? value : renameRef(value, getNew(id));
   };
   const renameMaybe = (value: Value): Value => {
+    if (value === cachedAbsentVal) return value;
     if (typeof value === "object") {
       if (value.kind === "Function") {
         const shape = value.shape > 0 ? value.shape : getShape(value);
         if (shape > 0) {
           if (shape === cachedTypedShape || shape === cachedTypeOnlyShape) return value;
+          if (shape === cachedNumShape && value.range[cachedNumTypeIdx] !== "object") return value;
           if (shape === cachedObjRefShape) {
             const range = value.range;
             if (range[cachedObjRefTypeIdx] === "object") {
@@ -3036,29 +3292,29 @@ const canonicalStateOf = (
     }
     if (getSlot >= 0) {
       const old = range[getSlot];
-      if (
-        typeof old !== "object" ||
-        old.kind !== "ModelValue" ||
-        (old.name !== "Absent" && old.name !== "Empty")
-      ) {
-        const next = renameMaybe(old);
-        if (next !== old) {
-          changed ??= range.slice();
-          changed[getSlot] = next;
+      if (old !== cachedAbsentVal) {
+        if (typeof old === "object" && old.kind === "ModelValue" && old.name === "Absent") {
+          cachedAbsentVal = old;
+        } else if (typeof old !== "object" || old.kind !== "ModelValue" || old.name !== "Empty") {
+          const next = renameMaybe(old);
+          if (next !== old) {
+            changed ??= range.slice();
+            changed[getSlot] = next;
+          }
         }
       }
     }
     if (setSlot >= 0) {
       const old = range[setSlot];
-      if (
-        typeof old !== "object" ||
-        old.kind !== "ModelValue" ||
-        (old.name !== "Absent" && old.name !== "Empty")
-      ) {
-        const next = renameMaybe(old);
-        if (next !== old) {
-          changed ??= range.slice();
-          changed[setSlot] = next;
+      if (old !== cachedAbsentVal) {
+        if (typeof old === "object" && old.kind === "ModelValue" && old.name === "Absent") {
+          cachedAbsentVal = old;
+        } else if (typeof old !== "object" || old.kind !== "ModelValue" || old.name !== "Empty") {
+          const next = renameMaybe(old);
+          if (next !== old) {
+            changed ??= range.slice();
+            changed[setSlot] = next;
+          }
         }
       }
     }
@@ -3283,26 +3539,40 @@ const canonicalStateOf = (
   };
   const renameProps = (props: Value) => {
     const buckets = toFiniteFunction(props);
+    const bucketRange = buckets.range;
+    const bucketCount = bucketRange.length;
+    if (bucketCount === 0 && buckets.writtenKeys === undefined) return buckets;
     let range: Value[] | undefined;
     let isEmptied = false;
-    for (let position = 0; position < buckets.range.length; position++) {
-      const bucket = buckets.range[position];
-      if (toFiniteFunction(bucket).domain.length === 0) {
+    for (let position = 0; position < bucketCount; position++) {
+      const bucket = bucketRange[position];
+      const bucketFn = toFiniteFunction(bucket);
+      const descRange = bucketFn.range;
+      const descCount = descRange.length;
+      if (descCount === 0) {
         isEmptied = true;
         continue;
       }
-      const renamed = mapRange(bucket, renameDescriptor);
-      if (renamed === bucket) continue;
-      range ??= buckets.range.slice();
-      range[position] = renamed;
+      let nextDescs: Value[] | undefined;
+      for (let i = 0; i < descCount; i++) {
+        const oldDesc = descRange[i];
+        const newDesc = renameDescriptor(oldDesc);
+        if (newDesc !== oldDesc) {
+          nextDescs ??= descRange.slice();
+          nextDescs[i] = newDesc;
+        }
+      }
+      if (nextDescs === undefined && bucketFn.writtenKeys === undefined) continue;
+      range ??= bucketRange.slice();
+      range[position] = createChangedFunction(bucketFn, nextDescs ?? descRange.slice());
     }
     if (!isEmptied) {
       return range === undefined && buckets.writtenKeys === undefined
         ? buckets
-        : createChangedFunction(buckets, range ?? buckets.range.slice());
+        : createChangedFunction(buckets, range ?? bucketRange.slice());
     }
     isEveryPositionKept = false;
-    const renamedBuckets = range ?? buckets.range;
+    const renamedBuckets = range ?? bucketRange;
     const keys: Value[] = [];
     const kept: Value[] = [];
     for (let position = 0; position < renamedBuckets.length; position++) {
@@ -3318,11 +3588,6 @@ const canonicalStateOf = (
     [FIELDS.privs, renameElements],
     [FIELDS.slots, (_slots: Value, object: Value) => renameSlots(object)],
   ];
-  let cachedObjShape = -1;
-  let cachedObjProtoIdx = -1;
-  let cachedObjPropsIdx = -1;
-  let cachedObjPrivsIdx = -1;
-  let cachedObjSlotsIdx = -1;
   const renameObject = (object: Value): FunctionValue => {
     if (typeof object === "object" && object.kind === "Function") {
       const shape = object.shape > 0 ? object.shape : getShape(object);
@@ -3356,9 +3621,24 @@ const canonicalStateOf = (
           const oldProps = range[propsIdx];
           const newProps = renameProps(oldProps);
           const oldPrivs = range[privsIdx];
-          const newPrivs = renameElements(oldPrivs);
+          const newPrivs =
+            typeof oldPrivs === "object" &&
+            oldPrivs.kind === "Function" &&
+            oldPrivs.domain.length === 0 &&
+            oldPrivs.writtenKeys === undefined
+              ? oldPrivs
+              : renameElements(oldPrivs);
           const oldSlots = range[slotsIdx];
-          const newSlots = renameSlots(object);
+          const newSlots =
+            typeof oldSlots === "object" &&
+            oldSlots.kind === "Function" &&
+            oldSlots.writtenKeys === undefined &&
+            (oldSlots.domain.length === 0 ||
+              (oldSlots.domain.length === 1 &&
+                oldSlots.domain[0] === "none" &&
+                oldSlots.range[0] === true))
+              ? oldSlots
+              : renameSlots(object);
           if (
             newProto === oldProto &&
             newProps === oldProps &&
@@ -3379,8 +3659,48 @@ const canonicalStateOf = (
     }
     return exceptByFields(object, objectFieldChanges);
   };
-  const renameBinding = (binding: Value) => exceptField1(binding, FIELDS.value, renameMaybe);
-  const renameBindings = (bindings: Value) => mapRange(bindings, renameBinding);
+  const renameBinding = (binding: Value): FunctionValue => {
+    const fn = toFiniteFunction(binding);
+    const shape = fn.shape > 0 ? fn.shape : getShape(fn);
+    let valIdx: number;
+    if (shape > 0 && shape === cachedBindShape) {
+      valIdx = cachedBindValIdx;
+    } else {
+      valIdx = shape > 0 ? FIELDS.value.slots[shape] : findFieldIndex(fn.domain, "value");
+      if (shape > 0 && valIdx >= 0) {
+        cachedBindShape = shape;
+        cachedBindValIdx = valIdx;
+      }
+    }
+    if (valIdx === -1) {
+      return fn.writtenKeys === undefined ? fn : createChangedFunction(fn, fn.range.slice());
+    }
+    const range = fn.range;
+    const oldVal = range[valIdx];
+    const newVal = renameMaybe(oldVal);
+    if (newVal === oldVal && fn.writtenKeys === undefined) return fn;
+    const nextRange = range.slice();
+    nextRange[valIdx] = newVal;
+    return createChangedFunction(fn, nextRange);
+  };
+  const renameBindings = (bindings: Value): FunctionValue => {
+    const fn = toFiniteFunction(bindings);
+    const range = fn.range;
+    const len = range.length;
+    if (len === 0 && fn.writtenKeys === undefined) return fn;
+    let next: Value[] | undefined;
+    for (let i = 0; i < len; i++) {
+      const oldBinding = range[i];
+      const newBinding = renameBinding(oldBinding);
+      if (newBinding !== oldBinding) {
+        next ??= range.slice();
+        next[i] = newBinding;
+      }
+    }
+    return next === undefined && fn.writtenKeys === undefined
+      ? fn
+      : createChangedFunction(fn, next ?? range.slice());
+  };
   const declarativeFieldChanges: readonly FieldChange[] = [
     [FIELDS.outer, renameEnvironment],
     [FIELDS.b, renameBindings],
@@ -3693,8 +4013,24 @@ const canonicalStateOf = (
     pagesBefore: Value[],
     bound: number,
     touched: Uint8Array,
-  ) =>
-    Array.from({ length: Math.ceil(size / PAGE_SIZE) }, (_value, page) => {
+  ) => {
+    const pageCount = Math.ceil(size / PAGE_SIZE);
+    // eslint-disable-next-line unicorn/no-new-array
+    const result = new Array<Value>(pageCount);
+    const isObjectWalk = walk === objectWalk;
+    const canonicalPages = isObjectWalk ? objectCanonicalPages : environmentCanonicalPages;
+    const fromPages =
+      reused === undefined
+        ? undefined
+        : isObjectWalk
+          ? reused.fromObjectPages
+          : reused.fromEnvironmentPages;
+    const walkNodes = walk.nodes;
+    const walkFlags = walk.flags;
+    const walkStarts = walk.starts;
+    const walkEnds = walk.ends;
+    const walkRenamed = walk.renamed;
+    for (let page = 0; page < pageCount; page++) {
       const first = page * PAGE_SIZE;
       const count = Math.min(PAGE_SIZE, size - first);
       const previous = pagesBefore[page];
@@ -3706,14 +4042,18 @@ const canonicalStateOf = (
         previous.writtenSlots === undefined &&
         previous.domain.length === count
       ) {
-        return previous;
+        result[page] = previous;
+        continue;
       }
       const isPrevious =
         isIncremental &&
         isCanonicalPage(previous) &&
         previous.writtenSlots === undefined &&
         previous.domain.length === count;
-      if (isPrevious && isPageInPlace(walk, first, count, previous)) return previous;
+      if (isPrevious && isPageInPlace(walk, first, count, previous)) {
+        result[page] = previous;
+        continue;
+      }
       const slots = createSlots(count);
       pageAt = EDGE_NODES;
       pageScratch.fill(0, 0, EDGE_STARTS);
@@ -3721,31 +4061,33 @@ const canonicalStateOf = (
       pageScratch[1] = realm.environments;
       // eslint-disable-next-line unicorn/no-new-array
       const locations = new Array<number[] | Int32Array | undefined>(count);
-      const fromPage =
-        reused === undefined
-          ? undefined
-          : (walk === objectWalk ? reused.fromObjectPages : reused.fromEnvironmentPages)[page];
+      const fromPage = fromPages === undefined ? undefined : fromPages[page];
       const keptPage = fromPage !== undefined && isCanonicalPage(fromPage) ? fromPage : undefined;
-      const walkNodes = walk.nodes;
-      const walkFlags = walk.flags;
-      const walkStarts = walk.starts;
-      const walkEnds = walk.ends;
-      const walkRenamed = walk.renamed;
-      const isObjectWalk = walk === objectWalk;
+      const selfCanon = canonicalPages[page];
       for (let slot = 0; slot < count; slot++) {
         const number = first + slot + 1;
         const walkedNode = walkNodes[number];
         const isWalked = walkedNode !== 0;
         const node = isWalked ? walkedNode : isObjectWalk ? number : -number;
-        const nodePage = getPage(node);
+        let nodePage: CanonicalPage | undefined;
+        if (isWalked) {
+          const absNode = walkedNode > 0 ? walkedNode : -walkedNode;
+          const cp = canonicalPages[(absNode - 1) >> PAGE_BITS];
+          nodePage =
+            cp === undefined || isWrittenSlot(cp, (absNode - 1) & (PAGE_SIZE - 1)) ? undefined : cp;
+        } else {
+          nodePage =
+            selfCanon === undefined || isWrittenSlot(selfCanon, slot) ? undefined : selfCanon;
+        }
         const isKeptPage = !isWalked && keptPage !== undefined;
         if (isKeptPage && !hasSlotBit(keptPage.edges, WEAK_CLASS_BITS, slot)) {
+          const wantSelfCanon = nodePage !== undefined;
           let end = slot + 1;
           while (
             end < count &&
             walkNodes[first + end + 1] === 0 &&
             !hasSlotBit(keptPage.edges, WEAK_CLASS_BITS, end) &&
-            getPage(isObjectWalk ? first + end + 1 : -first - end - 1) === nodePage
+            (selfCanon !== undefined && !isWrittenSlot(selfCanon, end)) === wantSelfCanon
           ) {
             end++;
           }
@@ -3869,9 +4211,12 @@ const canonicalStateOf = (
       const offset = pageAt;
       let isKept = isPrevious;
       for (let slot = 0; isKept && slot < count; slot++) isKept = slots.isInPlace[slot] === 1;
-      if (isKept) return previous;
+      if (isKept) {
+        result[page] = previous;
+        continue;
+      }
       for (let slot = count; slot <= PAGE_SIZE; slot++) pageScratch[EDGE_STARTS + slot] = offset;
-      if (walk === objectWalk) {
+      if (isObjectWalk) {
         for (let index = 0; index < weakMaps.length; index++) {
           const slot = getObjectNumber(weakMaps[index]) - 1 - first;
           if (slot >= 0 && slot < count) setSlotBit(pageScratch, WEAK_MAP_BITS, slot);
@@ -3890,8 +4235,10 @@ const canonicalStateOf = (
         undefined,
       );
       made.hash = getPageHash(made);
-      return made;
-    });
+      result[page] = made;
+    }
+    return result;
+  };
   const objectSize = realm.objects + objectCount;
   const environmentSize = realm.environments + environmentCount;
   const touchedObjectPages = new Uint8Array(Math.ceil(objectSize / PAGE_SIZE));

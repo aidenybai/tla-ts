@@ -162,6 +162,7 @@ export interface LazyStoredCode {
   readonly prefixStoreSize?: number;
   readonly prefixTextCount?: number;
   readonly treeNameIndex?: TreeNameIndex;
+  readonly recursiveNames?: ReadonlySet<string>;
   readonly simpleCheckFlags?: number;
   accepted?: AcceptedResolver;
   resolvedKeys?: (string | undefined)[];
@@ -273,6 +274,11 @@ const parseArrayIndex = (prop: string | symbol, length: number): number => {
   return Number.isInteger(index) && index >= 0 && index < length ? index : -1;
 };
 
+const lazyArrayGetters = new WeakMap<object, (index: number) => unknown>();
+
+export const getLazyArrayGetter = <T>(array: readonly T[]): ((index: number) => T) | undefined =>
+  lazyArrayGetters.get(array) as ((index: number) => T) | undefined;
+
 export const createLazyArrayProxy = <T>(length: number, materialize: (index: number) => T): T[] => {
   // eslint-disable-next-line unicorn/no-new-array
   const raw = new Array<T>(length);
@@ -284,7 +290,7 @@ export const createLazyArrayProxy = <T>(length: number, materialize: (index: num
     }
     return value;
   };
-  return new Proxy(raw, {
+  const proxy = new Proxy(raw, {
     get(target, prop, receiver) {
       if (prop === "length") return target.length;
       if (prop === Symbol.iterator) {
@@ -321,6 +327,8 @@ export const createLazyArrayProxy = <T>(length: number, materialize: (index: num
       return Reflect.ownKeys(target);
     },
   });
+  lazyArrayGetters.set(proxy, getItem);
+  return proxy;
 };
 
 export const hashDefName = (name: string): number => {
@@ -415,6 +423,7 @@ export const findStoredTreeByName = (stored: LazyStoredCode, name: string): numb
 
 export class LazyDefinitionNameTable {
   readonly definitions: readonly Definition[];
+  readonly #getItem: ((index: number) => Definition) | undefined;
   readonly #slots: Int32Array;
   readonly #mask: number;
   readonly #getNameAt: ((index: number) => string) | undefined;
@@ -430,6 +439,7 @@ export class LazyDefinitionNameTable {
 
   constructor(definitions: readonly Definition[]) {
     this.definitions = definitions;
+    this.#getItem = getLazyArrayGetter(definitions);
     const meta = getLazyDefinitionList(definitions);
     this.#getArityAt = meta?.getArityAt;
     const pre = meta?.treeNameIndex;
@@ -642,7 +652,9 @@ export class LazyDefinitionNameTable {
 
   get(name: string): Definition | undefined {
     const index = this.getIndex(name);
-    return index === -1 ? undefined : this.definitions[index];
+    if (index === -1) return undefined;
+    const getItem = this.#getItem;
+    return getItem !== undefined ? getItem(index) : this.definitions[index];
   }
 
   getArity(name: string): number | undefined {
@@ -653,7 +665,8 @@ export class LazyDefinitionNameTable {
       const arity = getArityAt(index);
       if (arity !== undefined) return arity;
     }
-    const def = this.definitions[index];
+    const getItem = this.#getItem;
+    const def = getItem !== undefined ? getItem(index) : this.definitions[index];
     return def.kind === "Operator" ? def.params.length : 0;
   }
 }

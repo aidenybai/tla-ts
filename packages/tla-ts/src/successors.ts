@@ -38,6 +38,7 @@ import {
   getMissingArgumentDescriber,
   getQuantifierElements,
   getReevaluatedDefinitions,
+  getEnteredFunctionBody,
   hasStartupValue,
   getStaticVariableIndex,
   getSubstituteClosure,
@@ -1098,8 +1099,13 @@ const compileIdentifier = (
     ? undefined
     : environment.variableIndex.get(expression.name);
   const isDefinitionReference = expression.resolution?.isDefinition === true;
+  const functionDefinition =
+    isLocallyResolved(expression) || isSubstituted
+      ? undefined
+      : environment.definitions.get(expression.name);
   let bodyRunner: Runner | undefined;
   let calledRunner: Runner | undefined;
+  let functionRunner: Runner | undefined;
   return (run, scope, partial, action, isFixed, onComplete) => {
     const binding = lookupScope(scope, expression.name);
     // TLC's getNextStates takes a LET definition's literal body and an argument's LazyValue#getCachedValue as a value, where enabled enters both.
@@ -1149,6 +1155,14 @@ const compileIdentifier = (
           : undefined;
     if (boundValue !== undefined && typeof boundValue !== "boolean") {
       throw createBoundValueError(run, expression, boundValue);
+    }
+    const functionBody = binding
+      ? undefined
+      : getEnteredFunctionBody(functionDefinition, environment);
+    if (functionBody) {
+      functionRunner ??= getRunner(functionBody, environment, isInit);
+      functionRunner(run, undefined, partial, action, isFixed, onComplete);
+      return;
     }
     if (
       binding ||

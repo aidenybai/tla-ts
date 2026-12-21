@@ -2,6 +2,7 @@ import {
   getBodyModule,
   getBuiltBody,
   getDefinitionNameTable,
+  getLazyArrayGetter,
   getLazyBodiesGroup,
   getLazyDefinitionList,
   getStoredBody,
@@ -288,11 +289,12 @@ interface LazyDefinitionMapLayer {
   readonly definitions: readonly Definition[];
   readonly table: LazyDefinitionNameTable;
   deleted: Set<string> | undefined;
+  hasOverrides: boolean;
 }
 
 export class LayeredDefinitions implements Map<string, Definition> {
   readonly own = new Map<string, Definition>();
-  private readonly lookup = new Map<string, Definition>();
+  private readonly layerCache = new Map<string, Definition>();
   readonly layers: LazyDefinitionMapLayer[] = [];
 
   addLayer(
@@ -301,17 +303,51 @@ export class LayeredDefinitions implements Map<string, Definition> {
     definitions: readonly Definition[],
     table: LazyDefinitionNameTable,
   ): LazyDefinitionMapLayer {
+    let hasOverrides = false;
+    const suffixLen = suffix.length;
+    const lastChar = suffix.charCodeAt(suffixLen - 1);
+    for (const key of this.own.keys()) {
+      if (
+        key.length > suffixLen &&
+        key.charCodeAt(key.length - 1) === lastChar &&
+        key.endsWith(suffix)
+      ) {
+        hasOverrides = true;
+        break;
+      }
+    }
     const layer: LazyDefinitionMapLayer = {
       suffix,
-      suffixLen: suffix.length,
-      lastChar: suffix.charCodeAt(suffix.length - 1),
+      suffixLen,
+      lastChar,
       moduleName,
       definitions,
       table,
       deleted: undefined,
+      hasOverrides,
     };
     this.layers.push(layer);
     return layer;
+  }
+
+  setDirect(key: string, value: Definition): void {
+    this.own.set(key, value);
+  }
+
+  hasLayerWithSuffix(suffix: string): boolean {
+    const layers = this.layers;
+    for (let i = 0; i < layers.length; i++) {
+      if (layers[i].suffix === suffix) return true;
+    }
+    return false;
+  }
+
+  setBatchDirect(keys: readonly string[], defs: readonly Definition[], isDef: Uint8Array): void {
+    const own = this.own;
+    for (let i = 0; i < defs.length; i++) {
+      if (isDef[i] === 0) continue;
+      own.set(keys[i], defs[i]);
+    }
   }
 
   get size(): number {
@@ -324,24 +360,38 @@ export class LayeredDefinitions implements Map<string, Definition> {
   }
 
   get(key: string): Definition | undefined {
-    const found = this.lookup.get(key);
-    if (found !== undefined) return found;
     const layers = this.layers;
     const layerCount = layers.length;
-    if (layerCount === 0) return undefined;
+    if (layerCount === 0) return this.own.get(key);
     const keyLen = key.length;
-    if (keyLen === 0) return undefined;
+    if (keyLen === 0) return this.own.get(key);
     const last = key.charCodeAt(keyLen - 1);
     if (layerCount === 1) {
       const layer = layers[0];
-      if (last !== layer.lastChar || keyLen <= layer.suffixLen || !key.endsWith(layer.suffix)) {
-        return undefined;
+      if (last === layer.lastChar && keyLen > layer.suffixLen && key.endsWith(layer.suffix)) {
+        if (layer.hasOverrides) {
+          const ownFound = this.own.get(key);
+          if (ownFound !== undefined) return ownFound;
+        }
+        const layerCache = this.layerCache;
+        if (layerCache.size > 0) {
+          const cached = layerCache.get(key);
+          if (cached !== undefined) return cached;
+        }
+        const name = key.slice(0, keyLen - layer.suffixLen);
+        if (layer.deleted?.has(name)) return undefined;
+        const def = layer.table.get(name);
+        if (def !== undefined) layerCache.set(key, def);
+        return def;
       }
-      const name = key.slice(0, keyLen - layer.suffixLen);
-      if (layer.deleted?.has(name)) return undefined;
-      const def = layer.table.get(name);
-      if (def !== undefined) this.lookup.set(key, def);
-      return def;
+      return this.own.get(key);
+    }
+    const found = this.own.get(key);
+    if (found !== undefined) return found;
+    const layerCache = this.layerCache;
+    if (layerCache.size > 0) {
+      const cached = layerCache.get(key);
+      if (cached !== undefined) return cached;
     }
     for (let i = 0; i < layerCount; i++) {
       const layer = layers[i];
@@ -349,7 +399,7 @@ export class LayeredDefinitions implements Map<string, Definition> {
         const name = key.slice(0, keyLen - layer.suffixLen);
         if (layer.deleted?.has(name)) return undefined;
         const def = layer.table.get(name);
-        if (def !== undefined) this.lookup.set(key, def);
+        if (def !== undefined) layerCache.set(key, def);
         return def;
       }
     }
@@ -357,11 +407,15 @@ export class LayeredDefinitions implements Map<string, Definition> {
   }
 
   getArity(key: string): number | undefined {
-    const found = this.lookup.get(key);
-    if (found !== undefined) return found.kind === "Operator" ? found.params.length : 0;
     const layers = this.layers;
     const layerCount = layers.length;
+    const ownFound = this.own.get(key);
+    if (ownFound !== undefined) return ownFound.kind === "Operator" ? ownFound.params.length : 0;
     if (layerCount === 0) return undefined;
+    if (this.layerCache.size > 0) {
+      const cached = this.layerCache.get(key);
+      if (cached !== undefined) return cached.kind === "Operator" ? cached.params.length : 0;
+    }
     const keyLen = key.length;
     if (keyLen === 0) return undefined;
     const last = key.charCodeAt(keyLen - 1);
@@ -377,26 +431,29 @@ export class LayeredDefinitions implements Map<string, Definition> {
   }
 
   getMaterialized(key: string): Definition | undefined {
-    return this.lookup.get(key);
+    return this.own.get(key) ?? (this.layerCache.size > 0 ? this.layerCache.get(key) : undefined);
   }
 
   has(key: string): boolean {
-    if (this.lookup.has(key)) return true;
     const layers = this.layers;
     const layerCount = layers.length;
-    if (layerCount === 0) return false;
+    if (layerCount === 0) return this.own.has(key);
     const keyLen = key.length;
-    if (keyLen === 0) return false;
+    if (keyLen === 0) return this.own.has(key);
     const last = key.charCodeAt(keyLen - 1);
     if (layerCount === 1) {
       const layer = layers[0];
-      if (last !== layer.lastChar || keyLen <= layer.suffixLen || !key.endsWith(layer.suffix)) {
-        return false;
+      if (last === layer.lastChar && keyLen > layer.suffixLen && key.endsWith(layer.suffix)) {
+        if (layer.hasOverrides && this.own.has(key)) return true;
+        if (this.layerCache.size > 0 && this.layerCache.has(key)) return true;
+        const name = key.slice(0, keyLen - layer.suffixLen);
+        if (layer.deleted?.has(name)) return false;
+        return layer.table.getIndex(name) !== -1;
       }
-      const name = key.slice(0, keyLen - layer.suffixLen);
-      if (layer.deleted?.has(name)) return false;
-      return layer.table.getIndex(name) !== -1;
+      return this.own.has(key);
     }
+    if (this.own.has(key)) return true;
+    if (this.layerCache.size > 0 && this.layerCache.has(key)) return true;
     for (let i = 0; i < layerCount; i++) {
       const layer = layers[i];
       if (last === layer.lastChar && keyLen > layer.suffixLen && key.endsWith(layer.suffix)) {
@@ -413,9 +470,19 @@ export class LayeredDefinitions implements Map<string, Definition> {
     for (let i = 0; i < this.layers.length; i++) {
       const layer = this.layers[i];
       const defs = layer.definitions;
+      const getItem = getLazyArrayGetter(defs);
       const deleted = layer.deleted;
       if (deleted === undefined || deleted.size === 0) {
-        for (let j = 0; j < defs.length; j++) visit(defs[j]);
+        if (getItem !== undefined) {
+          for (let j = 0; j < defs.length; j++) visit(getItem(j));
+        } else {
+          for (let j = 0; j < defs.length; j++) visit(defs[j]);
+        }
+      } else if (getItem !== undefined) {
+        for (let j = 0; j < defs.length; j++) {
+          const def = getItem(j);
+          if (!deleted.has(def.name)) visit(def);
+        }
       } else {
         for (let j = 0; j < defs.length; j++) {
           const def = defs[j];
@@ -529,6 +596,7 @@ export class LayeredDefinitions implements Map<string, Definition> {
       const layer = layers[i];
       const suffix = layer.suffix;
       if (key.length > suffix.length && key.endsWith(suffix)) {
+        layer.hasOverrides = true;
         const name = key.slice(0, key.length - suffix.length);
         if (layer.table.getIndex(name) !== -1) {
           (layer.deleted ??= new Set()).add(name);
@@ -536,8 +604,8 @@ export class LayeredDefinitions implements Map<string, Definition> {
         break;
       }
     }
+    if (this.layerCache.size > 0) this.layerCache.delete(key);
     this.own.set(key, value);
-    this.lookup.set(key, value);
     return this;
   }
 
@@ -558,7 +626,7 @@ export class LayeredDefinitions implements Map<string, Definition> {
 
   delete(key: string): boolean {
     let removed = this.own.delete(key);
-    this.lookup.delete(key);
+    if (this.layerCache.size > 0) this.layerCache.delete(key);
     const layers = this.layers;
     for (let i = 0; i < layers.length; i++) {
       const layer = layers[i];
@@ -577,7 +645,7 @@ export class LayeredDefinitions implements Map<string, Definition> {
 
   clear(): void {
     this.own.clear();
-    this.lookup.clear();
+    this.layerCache.clear();
     this.layers.length = 0;
   }
 
@@ -687,7 +755,7 @@ class LazyReplacedDefinitions implements Map<string, Definition> {
   }
 
   has(key: string): boolean {
-    return this.own.has(key) || this.lazy.has(key);
+    return (this.own.size > 0 && this.own.has(key)) || (this.lazy.size > 0 && this.lazy.has(key));
   }
 
   get(key: string): Definition | undefined {
@@ -789,6 +857,33 @@ interface LazyDefinitionLayer {
   readonly zeroArityPositions: readonly number[];
   readonly getSymbol: (definition: Definition, key: string) => ModuleSymbol;
 }
+
+const precomputedModuleDefsCache = new WeakMap<
+  readonly Definition[],
+  {
+    readonly suffix: string;
+    readonly recursiveCount: number;
+    readonly keys: readonly string[];
+    readonly symbols: readonly (DefinitionSymbol | undefined)[];
+    readonly isDef: Uint8Array;
+    readonly isLocal: Uint8Array;
+    readonly ownExported: Map<string, ModuleSymbol>;
+  }
+>();
+
+const simpleModuleMetaCache = new WeakMap<
+  readonly Definition[],
+  {
+    readonly isAllSimpleOperator: boolean;
+    readonly zeroArityDefinitions: readonly Definition[];
+    readonly zeroArityPositions: readonly number[];
+  }
+>();
+
+const packDefSlotsCache = new WeakMap<
+  object,
+  WeakMap<readonly Definition[], { readonly slots: Int32Array; readonly isAllNarrow: boolean }>
+>();
 
 const isEmptySymbols = (symbols: Symbols): boolean =>
   symbols instanceof LayeredSymbols ? symbols.isEmpty() : symbols.size === 0;
@@ -971,7 +1066,7 @@ class LayeredSymbols implements Symbols {
       const parent = this.parent;
       if (parent === undefined || isEmptySymbols(parent)) {
         total += defs.length;
-      } else if (parent instanceof Map && parent.size < defs.length) {
+      } else if (parent.size < defs.length) {
         let overlap = 0;
         const table = lazy.table;
         for (const name of parent.keys()) {
@@ -1216,6 +1311,9 @@ export interface LinkedModule {
   visible: Symbols;
   enclosing: Symbols;
   exported: Symbols;
+  ownExported?: Map<string, ModuleSymbol>;
+  allExtended?: ReadonlySet<LinkedModule>;
+  hasExtendedOverride?: boolean;
   modules: Map<string, LinkedModule>;
   extended: LinkedModule[];
   recursion: NestedRecursion;
@@ -2851,10 +2949,34 @@ export const createEnvironment = (
     const reports = [extendsReport];
     let exported: Symbols = new Map();
     const mergeExtended = (symbols: Symbols) => {
+      const checkExtendedConflict = (name: string, current: ModuleSymbol, symbol: ModuleSymbol) => {
+        if (current === symbol || !current.range || !symbol.range) return;
+        const currentRange = current.sourceRange ?? current.range;
+        const symbolRange = symbol.sourceRange ?? symbol.range;
+        if (
+          isSameRange(currentRange, symbolRange) ||
+          formatRange(currentRange) === formatRange(symbolRange)
+        ) {
+          return;
+        }
+        const location = formatRange(symbol.range);
+        const existing = formatRange(current.range);
+        if (getNodeClass(current.kind) === getNodeClass(symbol.kind)) {
+          extendsReport.warnings.push({
+            location,
+            message: `Warning: the ${getNodeWord(current.kind)} of '${name}' conflicts with \nits ${getNodeWord(current.kind)} at ${existing}.`,
+          });
+          return;
+        }
+        extendsReport.errors.push({
+          location,
+          message: `The ${getNodeWord(symbol.kind)} of '${name}' conflicts with \nits ${getNodeWord(current.kind)} at ${existing}.`,
+        });
+      };
       if (isEmptySymbols(exported)) {
         if (scope.symbols.size === 0 && hasSymbolsAbove(symbols, 4096)) {
           exported = new LayeredSymbols(symbols);
-          visible = new LayeredSymbols(exported, undefined, coreOperatorMap);
+          visible = new LayeredSymbols(symbols, undefined, coreOperatorMap);
           return;
         }
         if (scope.symbols.size === 0 && hasSymbolsAbove(symbols, 64)) {
@@ -2874,39 +2996,18 @@ export const createEnvironment = (
       if (
         scope.symbols.size === 0 &&
         !(exported instanceof LayeredSymbols) &&
-        hasSymbolsAbove(symbols, Math.max(4096, exported.size * 4))
+        hasSymbolsAbove(symbols, Math.max(4096, exported.size * 2))
       ) {
         const priorExported = exported;
         const nextExported = new LayeredSymbols(symbols);
-        const nextVisible = new LayeredSymbols(nextExported, undefined, coreOperatorMap);
+        const nextVisible = new LayeredSymbols(symbols, undefined, coreOperatorMap);
         for (const [name, current] of priorExported) {
           const symbol = symbols.get(name);
-          nextExported.set(name, current);
-          nextVisible.set(name, current);
-          if (symbol === undefined || current === symbol || !current.range || !symbol.range) {
-            continue;
+          if (symbol !== current) {
+            nextExported.set(name, current);
+            nextVisible.set(name, current);
+            if (symbol !== undefined) checkExtendedConflict(name, current, symbol);
           }
-          const currentRange = current.sourceRange ?? current.range;
-          const symbolRange = symbol.sourceRange ?? symbol.range;
-          if (
-            isSameRange(currentRange, symbolRange) ||
-            formatRange(currentRange) === formatRange(symbolRange)
-          ) {
-            continue;
-          }
-          const location = formatRange(symbol.range);
-          const existing = formatRange(current.range);
-          if (getNodeClass(current.kind) === getNodeClass(symbol.kind)) {
-            extendsReport.warnings.push({
-              location,
-              message: `Warning: the ${getNodeWord(current.kind)} of '${name}' conflicts with \nits ${getNodeWord(current.kind)} at ${existing}.`,
-            });
-            continue;
-          }
-          extendsReport.errors.push({
-            location,
-            message: `The ${getNodeWord(symbol.kind)} of '${name}' conflicts with \nits ${getNodeWord(current.kind)} at ${existing}.`,
-          });
         }
         exported = nextExported;
         visible = nextVisible;
@@ -2919,34 +3020,14 @@ export const createEnvironment = (
           exported.set(name, symbol);
           continue;
         }
-        if (current === symbol || !current.range || !symbol.range) {
-          continue;
-        }
-        const currentRange = current.sourceRange ?? current.range;
-        const symbolRange = symbol.sourceRange ?? symbol.range;
-        if (
-          isSameRange(currentRange, symbolRange) ||
-          formatRange(currentRange) === formatRange(symbolRange)
-        ) {
-          continue;
-        }
-        const location = formatRange(symbol.range);
-        const existing = formatRange(current.range);
-        if (getNodeClass(current.kind) === getNodeClass(symbol.kind)) {
-          extendsReport.warnings.push({
-            location,
-            message: `Warning: the ${getNodeWord(current.kind)} of '${name}' conflicts with \nits ${getNodeWord(current.kind)} at ${existing}.`,
-          });
-          continue;
-        }
-        extendsReport.errors.push({
-          location,
-          message: `The ${getNodeWord(symbol.kind)} of '${name}' conflicts with \nits ${getNodeWord(current.kind)} at ${existing}.`,
-        });
+        checkExtendedConflict(name, current, symbol);
       }
     };
     const modules = new Map<string, LinkedModule>();
     const extended: LinkedModule[] = [];
+    const mergedExtended = new Set<LinkedModule>();
+    let hasExtendedOverride = false;
+    let hasStandardExtends = false;
     const getKey = (item: { name: string }) => `${item.name}${KEY_SEPARATOR}${scope.id}`;
     const extendedConstants: KeyedDeclaration[] = [];
     // SANY's nested module doesn't declare a name its enclosing module already binds.
@@ -2961,6 +3042,7 @@ export const createEnvironment = (
       const nested = scope.modules.get(name);
       const standardSymbols = nested ? undefined : getStandardSymbols(name);
       if (standardSymbols) {
+        hasStandardExtends = true;
         mergeExtended(standardSymbols);
         continue;
       }
@@ -2988,7 +3070,28 @@ export const createEnvironment = (
         variables.push(variable);
         variableLocations.push(linked.variableLocations[index]);
       }
-      mergeExtended(linked.exported);
+      const isCleanMergeState =
+        !hasExtendedOverride &&
+        extendsReport.errors.length === 0 &&
+        extendsReport.warnings.length === 0;
+      if (mergedExtended.has(linked) && isCleanMergeState) {
+        // Already transitively merged with identical ModuleSymbol references and no conflicts.
+      } else if (
+        linked.ownExported !== undefined &&
+        !linked.hasExtendedOverride &&
+        linked.extended.length > 0 &&
+        linked.extended.every((ext) => mergedExtended.has(ext)) &&
+        isCleanMergeState
+      ) {
+        mergeExtended(linked.ownExported);
+      } else {
+        mergeExtended(linked.exported);
+      }
+      if (linked.hasExtendedOverride) hasExtendedOverride = true;
+      mergedExtended.add(linked);
+      if (linked.allExtended !== undefined) {
+        for (const ext of linked.allExtended) mergedExtended.add(ext);
+      }
       for (const [moduleName, module] of linked.modules) modules.set(moduleName, module);
       extended.push(linked);
     }
@@ -3511,27 +3614,41 @@ export const createEnvironment = (
       const slots = acceptedFacts.definitionSlots;
       const isWide = acceptedFacts.isWide;
       const moduleDefinitions = module.definitions;
-      let isAllNarrow = scope.id === parsed.name && moduleDefinitions.length > 512;
-      if (isAllNarrow) {
+      let byModule = packDefSlotsCache.get(acceptedFacts);
+      let cachedPackSlots = byModule?.get(moduleDefinitions);
+      if (cachedPackSlots === undefined) {
+        const slotArr = new Int32Array(moduleDefinitions.length);
+        let allNarrow = true;
         for (let index = 0; index < isWide.length; index++) {
           if (isWide[index] !== 0) {
-            isAllNarrow = false;
+            allNarrow = false;
             break;
           }
         }
+        for (let index = 0; index < moduleDefinitions.length; index++) {
+          slotArr[index] = slots.get(moduleDefinitions[index].name) ?? -1;
+        }
+        cachedPackSlots = { slots: slotArr, isAllNarrow: allNarrow };
+        if (byModule === undefined) {
+          byModule = new WeakMap();
+          packDefSlotsCache.set(acceptedFacts, byModule);
+        }
+        byModule.set(moduleDefinitions, cachedPackSlots);
       }
+      const slotArr = cachedPackSlots.slots;
+      const isAllNarrow =
+        cachedPackSlots.isAllNarrow && scope.id === parsed.name && moduleDefinitions.length > 512;
       if (isAllNarrow) {
         narrowModules.add(parsed.name);
         for (let index = 0; index < moduleDefinitions.length; index++) {
-          const definition = moduleDefinitions[index];
-          const slot = slots.get(definition.name);
-          if (slot !== undefined) preparedFactEntries.set(definition, packBits | slot);
+          const slot = slotArr[index];
+          if (slot !== -1) preparedFactEntries.set(moduleDefinitions[index], packBits | slot);
         }
       } else {
         for (let index = 0; index < moduleDefinitions.length; index++) {
-          const definition = moduleDefinitions[index];
-          const slot = slots.get(definition.name);
-          if (slot !== undefined) {
+          const slot = slotArr[index];
+          if (slot !== -1) {
+            const definition = moduleDefinitions[index];
             preparedFactEntries.set(definition, packBits | slot);
             if (isWide[slot] === 0) narrowDefinitionSet.add(definition);
           }
@@ -3551,6 +3668,7 @@ export const createEnvironment = (
         ),
     ];
     const moduleDefinitions = module.definitions;
+    let ownExported: Map<string, ModuleSymbol> | undefined;
     const keySuffix = `${KEY_SEPARATOR}${scope.id}`;
     const isUniqueLinkedAsIs =
       isLinkedAsIs &&
@@ -3560,10 +3678,11 @@ export const createEnvironment = (
     if (isUniqueLinkedAsIs) {
       const useParameterizedSuffix =
         !isParameterFree &&
-        moduleDefinitions.length > 512 &&
+        moduleDefinitions.length > 0 &&
         scope.symbols.size === 0 &&
         parsed.instances.length === 0 &&
-        parsed.modules.length === 0;
+        parsed.modules.length === 0 &&
+        !parameterizedKeySuffixes.has(keySuffix);
       if (useParameterizedSuffix) parameterizedSuffixes.add(keySuffix);
       const hasParameterized =
         (!isParameterFree && !useParameterizedSuffix) ||
@@ -3576,9 +3695,12 @@ export const createEnvironment = (
         resolved.boundRecursive.length === 0 &&
         resolved.boundTheorems.length === 0;
       let isAllSimpleOperator = isUsingLazySymbols;
-      let lazyZeroArityDefinitions: Definition[] | undefined = [];
-      const lazyZeroArityPositions: number[] = [];
-      const isUsingLevelTable = acceptedLevels !== undefined && moduleDefinitions.length > 512;
+      let lazyZeroArityDefinitions: readonly Definition[] | undefined = [];
+      let lazyZeroArityPositions: readonly number[] = [];
+      const isUsingLevelTable =
+        acceptedLevels !== undefined &&
+        moduleDefinitions.length > 0 &&
+        !preparedLevelTables.has(keySuffix);
       if (isUsingLevelTable) {
         preparedLevelTables.set(keySuffix, {
           levels: acceptedLevels,
@@ -3597,24 +3719,41 @@ export const createEnvironment = (
           if (isAllSimpleOperator) {
             lazyZeroArityDefinitions = undefined;
             const isZeroArityAt = lazyMeta.isZeroArityAt;
+            const zeroPos: number[] = [];
             for (let position = 0; position < moduleDefinitions.length; position++) {
               if (isZeroArityAt(position)) {
-                lazyZeroArityPositions.push(position);
+                zeroPos.push(position);
               }
             }
+            lazyZeroArityPositions = zeroPos;
           }
         } else {
-          for (let position = 0; position < moduleDefinitions.length; position++) {
-            const definition = moduleDefinitions[position];
-            if (definition.kind !== "Operator" || definition.isLocal) {
-              isAllSimpleOperator = false;
-              break;
+          let meta = simpleModuleMetaCache.get(moduleDefinitions);
+          if (meta === undefined) {
+            let allSimple = true;
+            const zDefs: Definition[] = [];
+            const zPos: number[] = [];
+            for (let position = 0; position < moduleDefinitions.length; position++) {
+              const definition = moduleDefinitions[position];
+              if (definition.kind !== "Operator" || definition.isLocal) {
+                allSimple = false;
+                break;
+              }
+              if (definition.params.length === 0) {
+                zDefs.push(definition);
+                zPos.push(position);
+              }
             }
-            if (definition.params.length === 0) {
-              lazyZeroArityDefinitions.push(definition);
-              lazyZeroArityPositions.push(position);
-            }
+            meta = {
+              isAllSimpleOperator: allSimple,
+              zeroArityDefinitions: allSimple ? zDefs : [],
+              zeroArityPositions: allSimple ? zPos : [],
+            };
+            simpleModuleMetaCache.set(moduleDefinitions, meta);
           }
+          isAllSimpleOperator = meta.isAllSimpleOperator;
+          lazyZeroArityDefinitions = meta.zeroArityDefinitions;
+          lazyZeroArityPositions = meta.zeroArityPositions;
         }
         if (isAllSimpleOperator) {
           const table = getDefinitionNameTable(moduleDefinitions);
@@ -3628,15 +3767,124 @@ export const createEnvironment = (
             }
           }
         } else {
-          if (lazyZeroArityDefinitions !== undefined) lazyZeroArityDefinitions.length = 0;
-          lazyZeroArityPositions.length = 0;
+          lazyZeroArityDefinitions = undefined;
+          lazyZeroArityPositions = [];
           for (let position = 0; position < moduleDefinitions.length; position++) {
             const definition = moduleDefinitions[position];
             if (!isDefining(definition)) continue;
             definitions.set(`${definition.name}${keySuffix}`, definition);
           }
         }
+      } else if (
+        !isUsingLazySymbols &&
+        !hasParameterized &&
+        !setLazyLevels &&
+        !checkUnresolved &&
+        outerRecursive.length === 0 &&
+        !hasParsedTheorems &&
+        scope.id === parsed.name &&
+        moduleDefinitions.length > 0
+      ) {
+        let pre = precomputedModuleDefsCache.get(moduleDefinitions);
+        if (
+          pre === undefined ||
+          pre.suffix !== keySuffix ||
+          pre.recursiveCount !== firstRecursive.size
+        ) {
+          const len = moduleDefinitions.length;
+          // eslint-disable-next-line unicorn/no-new-array
+          const keys = new Array<string>(len);
+          // eslint-disable-next-line unicorn/no-new-array
+          const symbols = new Array<DefinitionSymbol | undefined>(len);
+          const isDef = new Uint8Array(len);
+          const isLocal = new Uint8Array(len);
+          const preOwnExported = new Map<string, ModuleSymbol>();
+          for (let position = 0; position < len; position++) {
+            const definition = moduleDefinitions[position];
+            if (!isDefining(definition)) continue;
+            isDef[position] = 1;
+            if (definition.isLocal) isLocal[position] = 1;
+            const key = `${definition.name}${keySuffix}`;
+            keys[position] = key;
+            const declared =
+              firstRecursive.size === 0 ? undefined : firstRecursive.get(definition.name);
+            const symbol = new DefinitionSymbol(
+              key,
+              declared !== undefined && isBefore(declared.location, definition.location)
+                ? declared.arity
+                : getArity(definition),
+              getParamArities(definition),
+              "Definition",
+              getFunctionArity(definition),
+              definition.location,
+            );
+            symbols[position] = symbol;
+            if (!definition.isLocal) preOwnExported.set(definition.name, symbol);
+          }
+          pre = {
+            suffix: keySuffix,
+            recursiveCount: firstRecursive.size,
+            keys,
+            symbols,
+            isDef,
+            isLocal,
+            ownExported: preOwnExported,
+          };
+          precomputedModuleDefsCache.set(moduleDefinitions, pre);
+        }
+        const preKeys = pre.keys;
+        const preSymbols = pre.symbols;
+        const preIsDef = pre.isDef;
+        const preIsLocal = pre.isLocal;
+        if (!definitions.hasLayerWithSuffix(keySuffix)) {
+          definitions.setBatchDirect(preKeys, moduleDefinitions, preIsDef);
+        } else {
+          for (let position = 0; position < moduleDefinitions.length; position++) {
+            if (preIsDef[position] === 0) continue;
+            definitions.set(preKeys[position], moduleDefinitions[position]);
+          }
+        }
+        const trackOwnExported =
+          !hasStandardExtends &&
+          parsed.constants.length === 0 &&
+          parsed.variables.length === 0 &&
+          parsed.instances.length === 0 &&
+          parsed.modules.length === 0 &&
+          resolved.boundRecursive.length === 0 &&
+          resolved.boundTheorems.length === 0 &&
+          moduleDefinitions.length <= 512;
+        if (trackOwnExported) ownExported = pre.ownExported;
+        const hadPriorExported = !isEmptySymbols(exported);
+        for (let position = 0; position < moduleDefinitions.length; position++) {
+          if (preIsDef[position] === 0) continue;
+          const defName = moduleDefinitions[position].name;
+          const symbol = preSymbols[position]!;
+          visible.set(defName, symbol);
+          if (preIsLocal[position] === 0) {
+            if (hadPriorExported && !hasExtendedOverride && exported.has(defName)) {
+              hasExtendedOverride = true;
+            }
+            exported.set(defName, symbol);
+          }
+        }
       } else {
+        const mutZeroDefs: Definition[] = [];
+        const mutZeroPos: number[] = [];
+        lazyZeroArityDefinitions = mutZeroDefs;
+        lazyZeroArityPositions = mutZeroPos;
+        const canSetDirect = !definitions.hasLayerWithSuffix(keySuffix);
+        const trackOwnExported =
+          !isUsingLazySymbols &&
+          !hasStandardExtends &&
+          parsed.constants.length === 0 &&
+          parsed.variables.length === 0 &&
+          parsed.instances.length === 0 &&
+          parsed.modules.length === 0 &&
+          resolved.boundRecursive.length === 0 &&
+          resolved.boundTheorems.length === 0 &&
+          moduleDefinitions.length <= 512;
+        if (trackOwnExported) ownExported = new Map();
+        const hadPriorExported = !isEmptySymbols(exported);
         for (let position = 0; position < moduleDefinitions.length; position++) {
           const definition = moduleDefinitions[position];
           if (!isDefining(definition)) {
@@ -3645,7 +3893,8 @@ export const createEnvironment = (
           }
           const defName = definition.name;
           const key = `${defName}${keySuffix}`;
-          definitions.set(key, definition);
+          if (canSetDirect) definitions.setDirect(key, definition);
+          else definitions.set(key, definition);
           if (setLazyLevels) {
             lazyPreparedLevels.set(key, [acceptedLevels, position]);
           }
@@ -3666,19 +3915,26 @@ export const createEnvironment = (
             if (definition.isLocal || definition.kind !== "Operator") {
               isAllSimpleOperator = false;
             } else if (definition.params.length === 0) {
-              lazyZeroArityDefinitions.push(definition);
-              lazyZeroArityPositions.push(position);
+              mutZeroDefs.push(definition);
+              mutZeroPos.push(position);
             }
           }
           if (!isUsingLazySymbols) {
             const symbol = getDefinitionSymbol(definition, key);
             visible.set(defName, symbol);
-            if (!definition.isLocal) exported.set(defName, symbol);
+            if (!definition.isLocal) {
+              if (hadPriorExported && !hasExtendedOverride && exported.has(defName)) {
+                hasExtendedOverride = true;
+              }
+              exported.set(defName, symbol);
+              if (ownExported !== undefined) ownExported.set(defName, symbol);
+            }
             if (symbol.kind === "Theorem" && symbol.range) theorems.set(key, symbol.range);
           }
         }
       }
       if (isAllSimpleOperator) {
+        hasExtendedOverride = true;
         exported = new LayeredSymbols(exported, {
           suffix: keySuffix,
           definitions,
@@ -3692,6 +3948,7 @@ export const createEnvironment = (
         });
         visible = new LayeredSymbols(exported, undefined, coreOperatorMap);
       } else if (isUsingLazySymbols) {
+        hasExtendedOverride = true;
         for (let position = 0; position < moduleDefinitions.length; position++) {
           const definition = moduleDefinitions[position];
           if (!isDefining(definition)) continue;
@@ -3704,6 +3961,7 @@ export const createEnvironment = (
         }
       }
     } else {
+      hasExtendedOverride = true;
       const ownDefinitions = new Map<string, Definition>();
       for (let index = moduleDefinitions.length - 1; index >= 0; index--) {
         const definition = moduleDefinitions[index];
@@ -3805,6 +4063,15 @@ export const createEnvironment = (
       visible,
       enclosing: scope.symbols,
       exported,
+      ownExported,
+      allExtended: mergedExtended.size > 0 ? mergedExtended : undefined,
+      hasExtendedOverride:
+        hasExtendedOverride ||
+        parsed.instances.length > 0 ||
+        resolved.boundRecursive.length > 0 ||
+        resolved.boundTheorems.length > 0 ||
+        extendsReport.errors.length > 0 ||
+        extendsReport.warnings.length > 0,
       modules,
       extended,
       recursion: resolved.recursion,
@@ -3908,7 +4175,7 @@ export const createEnvironment = (
   options.onFrontEnd?.(warnings.length > 0);
   const runtimeInvariants = options.runtimeInvariants ?? [];
   let rootKeys: Pick<ReadonlyMap<string, string>, "get" | "has">;
-  if (linkedRoot.visible.size > 512) {
+  if (hasSymbolsAbove(linkedRoot.visible, 512)) {
     const preOverrides = new Map<string, string>();
     const postOverrides = new Map<string, string>();
     for (const invariant of runtimeInvariants) {
@@ -4475,9 +4742,16 @@ export const createEnvironment = (
         }
         for (let upperIndex = 0; upperIndex < upperLazies.length; upperIndex++) {
           const upperLazy = upperLazies[upperIndex];
-          const upperKey = `${name}${upperLazy.suffix}`;
-          if (upperLazy.definitions.has(upperKey) || upperLazy.replacedDefinitions.has(upperKey)) {
-            return true;
+          if (upperLazy.table.getIndex(name) !== -1) {
+            const upperKey = `${name}${upperLazy.suffix}`;
+            if (
+              upperLazy.definitions.has(upperKey) ||
+              upperLazy.replacedDefinitions.has(upperKey)
+            ) {
+              return true;
+            }
+          } else if (upperLazy.replacedDefinitions.size > 0) {
+            if (upperLazy.replacedDefinitions.has(`${name}${upperLazy.suffix}`)) return true;
           }
         }
         return false;

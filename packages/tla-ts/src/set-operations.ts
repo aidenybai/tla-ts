@@ -42,6 +42,7 @@ const combineReducible = (
   operator: SetOperationValue["operator"],
   set: ReducibleSet,
   other: Value,
+  isMember: typeof isElementOf,
   onDraw: (() => void) | undefined,
 ): Value => {
   if (set.kind === "Interval") getCardinality(set);
@@ -50,7 +51,7 @@ const combineReducible = (
     const isKept = operator === "\\cap";
     const kept: Value[] = [];
     forEachElement(elements, (element) => {
-      if (isElementOf(element, other) === isKept) addBoundedElement(kept, element);
+      if (isMember(element, other) === isKept) addBoundedElement(kept, element);
     });
     return isNormalizedReducible(set) ? createNormalizedSet(kept) : createEnumeratedSet(kept);
   }
@@ -72,6 +73,7 @@ export const combineSets = (
   operator: SetOperationValue["operator"],
   left: Value,
   right: Value,
+  isMember: typeof isElementOf,
   onDraw: (() => void) | undefined,
 ): Value => {
   const isFilteredByInterval =
@@ -132,13 +134,13 @@ export const combineSets = (
         return kept;
       },
       (reducibleLeft, reducibleRight) =>
-        combineReducible(operator, reducibleLeft, reducibleRight, onDraw),
+        combineReducible(operator, reducibleLeft, reducibleRight, isMember, onDraw),
       left,
       right,
     );
   }
-  if (isReducibleSet(left)) return combineReducible(operator, left, right, onDraw);
+  if (isReducibleSet(left)) return combineReducible(operator, left, right, isMember, onDraw);
   if (operator !== "\\" && isReducibleSet(right))
-    return combineReducible(operator, right, left, onDraw);
+    return combineReducible(operator, right, left, isMember, onDraw);
   return markStreamedSet(createSetOperation(operator, left, right, undefined));
 };

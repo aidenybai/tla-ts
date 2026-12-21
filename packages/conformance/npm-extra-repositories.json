@@ -4348,5 +4348,65 @@
     "name": "igniteui-i18n-resources",
     "repository": "https://github.com/IgniteUI/igniteui-i18n.git",
     "commit": "7d12ca47e8b5797f7e38dd5519f4190d7b5b757d"
+  },
+  {
+    "name": "apexcharts",
+    "repository": "https://github.com/apexcharts/apexcharts.js.git",
+    "commit": "10fe4a403479e91a0e2282de77d7a76013e8e62c"
+  },
+  {
+    "name": "calcforge",
+    "repository": "https://github.com/Reim-developer/calcforge.git",
+    "commit": "ada35930e32bc7c2db51a9ab1776357551a386ec"
+  },
+  {
+    "name": "datatables.net-plugins",
+    "repository": "https://github.com/DataTables/Plugins.git",
+    "commit": "e38a92162b128d7cd512392f6d058a25fc6ae832"
+  },
+  {
+    "name": "echarts",
+    "repository": "https://github.com/apache/echarts.git",
+    "commit": "c5a48f5f97d23e5379720870b8444cd05b50ffb4"
+  },
+  {
+    "name": "proj4",
+    "repository": "https://github.com/proj4js/proj4js.git",
+    "commit": "3277d2debb3f856158efd054e8fda988c17a018d"
+  },
+  {
+    "name": "@stdlib/math-base-special-ahavercos",
+    "repository": "https://github.com/stdlib-js/math-base-special-ahavercos.git",
+    "commit": "88da74dd786a5eb6af04f28d7b48a69e55f5476d"
+  },
+  {
+    "name": "@stdlib/stats-base-dists-negative-binomial-mode",
+    "repository": "https://github.com/stdlib-js/stats-base-dists-negative-binomial-mode.git",
+    "commit": "e2c59b200b974f4fda89c947b4d22af1863874c1"
+  },
+  {
+    "name": "@taiga-ui/i18n",
+    "repository": "https://github.com/taiga-family/taiga-ui.git",
+    "commit": "9243534930e59ab67c64ff4c30854cea44171987"
+  },
+  {
+    "name": "to-words-7-7-4",
+    "repository": "https://github.com/mastermunj/to-words.git",
+    "commit": "d81cfc1e9cd5449c9e5c14393231e87d0af91d64"
+  },
+  {
+    "name": "@tonaljs/chart",
+    "repository": "https://github.com/tonaljs/tonal.git",
+    "commit": "10bd06803dc6e66f261687bc42757360f2bbf83f"
+  },
+  {
+    "name": "@thi.ng/tensors",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "vega-scenegraph",
+    "repository": "https://github.com/vega/vega.git",
+    "commit": "b9fb458657e25dce6891c6968a0c62275dd69c59"
   }
 ]

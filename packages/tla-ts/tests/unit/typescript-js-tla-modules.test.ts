@@ -1431,6 +1431,53 @@ if (log.join() !== "true,1,10,20,y") throw new Error(log.join());
   });
 });
 
+describe("runs Node's diagnostics_channel as Node does, as lru-cache publishes its metrics", () => {
+  const getFiles = (expected: string) => ({
+    "main.js": getMain(
+      `import { channel, hasSubscribers, subscribe, unsubscribe, tracingChannel, Channel } from "node:diagnostics_channel";
+      const log = [];
+      const metrics = channel("cache:metrics");
+      log.push(metrics === channel("cache:metrics"), metrics instanceof Channel, metrics.name, metrics.hasSubscribers, hasSubscribers("cache:metrics"));
+      metrics.publish("dropped");
+      const onMessage = (message, name) => log.push("got:" + message + ":" + name);
+      metrics.subscribe(onMessage);
+      log.push(metrics.hasSubscribers, hasSubscribers("cache:metrics"), metrics instanceof Channel);
+      metrics.publish("set");
+      subscribe("cache:metrics", (message) => log.push("second:" + message));
+      metrics.publish("get");
+      log.push(metrics.unsubscribe(onMessage), metrics.unsubscribe(onMessage), unsubscribe("cache:other", onMessage));
+      metrics.publish("delete");
+      const tracing = tracingChannel("cache");
+      log.push(tracing.hasSubscribers, tracing.traceSync((a, b) => a + b, {}, undefined, 1, 2));
+      tracing.subscribe({
+        start: (context) => log.push("start:" + context.key),
+        end: (context) => log.push("end:" + context.result),
+        error: (context) => log.push("error:" + context.error.message),
+      });
+      log.push(tracing.hasSubscribers, tracing.traceSync(function () { return this.base * 2; }, { key: "k" }, { base: 21 }));
+      try {
+        tracing.traceSync(() => { throw new Error("boom"); }, { key: "e" });
+      } catch (error) {
+        log.push("caught:" + error.message);
+      }
+      log.push(tracing.start === channel("tracing:cache:start"), channel("tracing:cache:start").hasSubscribers);`,
+      expected,
+    ),
+  });
+  const LOG =
+    "true,true,cache:metrics,false,false,true,true,true,got:set:cache:metrics,got:get:cache:metrics,second:get,true,false,false,second:delete,false,3,start:k,end:42,true,42,start:e,error:boom,end:undefined,caught:boom,true,true";
+
+  it("agrees with Node", async () => {
+    expect((await checkModules(getFiles(LOG))).message).toBeUndefined();
+  });
+
+  it("rejects another result", async () => {
+    expect(
+      (await checkModules(getFiles(LOG.replace("second:get", "second:get,second:get")))).message,
+    ).toContain(THREW);
+  });
+});
+
 describe("gives a module Node's global, the global object that tslib exports its helpers onto", () => {
   const getFiles = (expected: string) => ({
     "main.js": getMain(

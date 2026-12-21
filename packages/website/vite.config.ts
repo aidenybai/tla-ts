@@ -20,6 +20,7 @@ import { LOGO_PATH } from "./src/lib/logo";
 import { fillRoot } from "./src/lib/page-html";
 import { DOCS_GROUPS, DOCS_ROUTE, DOCS_SLUGS, getDocsRoute, getDocsSlug } from "./src/lib/docs";
 import { getSearch, getTraceSearch } from "./src/lib/search";
+import { getBugPoints } from "./scripts/bug-embeddings";
 import { getBugTrace } from "./scripts/bug-trace";
 import { BUG_CATEGORIES } from "./scripts/bug-categories";
 import { NPM_BUGS, POPULARITY } from "./scripts/npm-bugs";
@@ -288,6 +289,7 @@ const DOCS_URL = new URL("./docs/", import.meta.url);
 const CHAPTER = /^# (?<title>.+)\n\n(?<summary>.+)\n(?<body>[\s\S]*)$/;
 
 const BUGS_MODULE = "virtual:bugs";
+const BUG_MAP_MODULE = "virtual:bug-map";
 const BUGS_URL = new URL("./bugs/", import.meta.url);
 const BUG_MODELS_URL = new URL("./bug-models/", import.meta.url);
 const FEATURED_BUGS = [
@@ -323,7 +325,7 @@ const readChapter = (slug: string, directory: URL) => {
   if (study) return study;
   const groups = CHAPTER.exec(readFileSync(new URL(`${slug}.md`, directory), "utf8"))?.groups;
   if (!groups) throw new Error(`${slug}.md needs a title and a summary`);
-  return groups;
+  return { title: groups.title, summary: groups.summary, body: groups.body };
 };
 
 const getBugListing = (
@@ -434,24 +436,55 @@ const getBugSections = (slug: string, highlight: Awaited<ReturnType<typeof creat
 
 const BUG_SECTIONS_URL = /^\/bugs\/(?<slug>[^/?#]+)\.json(?:[?#].*)?$/;
 
-const getNpmListing = (entry: (typeof LISTED_NPM_BUGS)[number]) =>
-  getBugListing({
-    slug: entry[0],
-    project: entry[1].project,
-    downloads: entry[1].downloads,
-    stars: entry[1].stars,
-  });
+const FEATURED_SOURCES = FEATURED_BUGS.map((bug) => ({
+  slug: bug.slug,
+  project: bug.project,
+  ...POPULARITY[bug.name],
+}));
+const NPM_SOURCES = LISTED_NPM_BUGS.map((entry) => ({
+  slug: entry[0],
+  project: entry[1].project,
+  downloads: entry[1].downloads,
+  stars: entry[1].stars,
+}));
+const BUG_SOURCES = [...FEATURED_SOURCES, ...NPM_SOURCES];
 
 const bugs = (): Plugin => ({
   name: "bugs",
-  resolveId: (id) => (id === BUGS_MODULE ? `\0${BUGS_MODULE}` : undefined),
-  load(id) {
-    if (id !== `\0${BUGS_MODULE}`) return undefined;
-    const listings = LISTED_NPM_BUGS.map(getNpmListing);
-    const logos = Object.fromEntries(
-      [...PROJECT_LOGOS].filter((logo) => listings.some((bug) => bug.project === logo[0])),
-    );
-    return `const logos = ${JSON.stringify(logos)};\nexport const npmBugs = ${JSON.stringify(listings)}.map((bug) => ({ ...bug, logo: logos[bug.project] }));`;
+  resolveId: (id) => (id === BUGS_MODULE || id === BUG_MAP_MODULE ? `\0${id}` : undefined),
+  load(id, options) {
+    if (id !== `\0${BUGS_MODULE}` && id !== `\0${BUG_MAP_MODULE}`) return undefined;
+    for (const path of BUG_PATHS) this.addWatchFile(path);
+    if (id === `\0${BUGS_MODULE}`) {
+      const details = BUG_SOURCES.map((source) => {
+        const listing = getBugListing(source);
+        return {
+          category: listing.category,
+          downloads: listing.downloads,
+          summary: listing.summary,
+          additions: listing.additions,
+          deletions: listing.deletions,
+        };
+      });
+      return [
+        `import { previews } from "${BUG_MAP_MODULE}";`,
+        `export const listings = ${JSON.stringify(details)}.map((detail, index) => ({ ...previews[index], ...detail }));`,
+      ].join("\n");
+    }
+    const chapters = BUG_SOURCES.map((bug) => readChapter(bug.slug, BUGS_URL));
+    const previews = BUG_SOURCES.map((bug, index) => ({
+      slug: bug.slug,
+      project: bug.project,
+      stars: bug.stars ?? 0,
+      title: chapters[index].title,
+    }));
+    const projects = new Set(BUG_SOURCES.map((bug) => bug.project));
+    const logos = Object.fromEntries([...PROJECT_LOGOS].filter((entry) => projects.has(entry[0])));
+    return [
+      `const logos = ${JSON.stringify(logos)};`,
+      `export const previews = ${JSON.stringify(previews)}.map((bug) => ({ ...bug, logo: logos[bug.project] }));`,
+      `export const bugPoints = ${JSON.stringify(options?.ssr ? [] : getBugPoints(chapters))};`,
+    ].join("\n");
   },
   configureServer(server) {
     const highlighter = createHighlighter();
@@ -473,14 +506,14 @@ const siteData = (): Plugin => ({
     for (const path of [...paths, fileURLToPath(README_URL), ...BUG_PATHS]) this.addWatchFile(path);
     const highlight = await createHighlighter();
     const npmHighlights = HIGHLIGHT_SLUGS.flatMap((slug) => {
-      const entry = LISTED_NPM_BUGS.find((item) => item[0] === slug);
+      const entry = NPM_SOURCES.find((item) => item.slug === slug);
       if (!entry) return [];
-      return [{ ...getNpmListing(entry), logo: PROJECT_LOGOS.get(entry[1].project) }];
+      return [{ ...getBugListing(entry), logo: PROJECT_LOGOS.get(entry.project) }];
     });
     return [
       `export const examples = ${JSON.stringify(paths.map((path) => getExample(path, highlight)))};`,
       `export const bugsHead = ${JSON.stringify(BUGS_HEAD)};`,
-      `export const featuredBugs = ${JSON.stringify(FEATURED_BUGS.map((bug) => ({ ...getBugListing({ slug: bug.slug, project: bug.project, ...POPULARITY[bug.name] }), logo: PROJECT_LOGOS.get(bug.project) })))};`,
+      `export const featuredBugs = ${JSON.stringify(FEATURED_SOURCES.map((bug) => ({ ...getBugListing(bug), logo: PROJECT_LOGOS.get(bug.project) })))};`,
       `export const npmHighlights = ${JSON.stringify(npmHighlights)};`,
       `export const npmBugCount = ${LISTED_NPM_BUGS.length};`,
       `export const benchmarks = ${JSON.stringify(getBenchmarks())};`,

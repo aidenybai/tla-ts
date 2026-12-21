@@ -23,12 +23,54 @@ export interface TimeZoneTextInput {
 }
 
 interface CachedZoneText {
-  readonly names: readonly string[];
+  readonly zoneKeys: readonly string[];
+  readonly zonePrefixes: readonly string[];
+  readonly rejectedPrefixes: readonly string[];
+  readonly otherNames: readonly string[];
   readonly hasSupportedValuesOf: boolean;
+}
+
+const TIME_ZONE_KEYS = Object.keys(TIME_ZONES);
+const PREFIX_TO_ZONES = new Map<string, string[]>();
+const PREFIX_TO_REJECTED = new Map<string, string[]>();
+for (let i = 0; i < TIME_ZONE_KEYS.length; i++) {
+  const key = TIME_ZONE_KEYS[i];
+  for (let j = 0; j < key.length; j++) {
+    const ch = key.charCodeAt(j);
+    if (ch === 47 || ch === 43 || ch === 45) {
+      const prefix = key.slice(0, j + 1);
+      let list = PREFIX_TO_ZONES.get(prefix);
+      if (list === undefined) {
+        list = [];
+        PREFIX_TO_ZONES.set(prefix, list);
+      }
+      list.push(key);
+    }
+  }
+}
+for (let i = 0; i < REJECTED_TIME_ZONES.length; i++) {
+  const key = REJECTED_TIME_ZONES[i];
+  for (let j = 0; j < key.length; j++) {
+    const ch = key.charCodeAt(j);
+    if (ch === 47 || ch === 43 || ch === 45) {
+      const prefix = key.slice(0, j + 1);
+      let list = PREFIX_TO_REJECTED.get(prefix);
+      if (list === undefined) {
+        list = [];
+        PREFIX_TO_REJECTED.set(prefix, list);
+      }
+      list.push(key);
+    }
+  }
 }
 
 const zoneTextCache = new Map<string, CachedZoneText>();
 const MAX_ZONE_TEXT_CACHE = 1024;
+const rejectedZoneCache = new WeakMap<(zone: string) => boolean, Map<string, boolean>>();
+const rejectedFileCache = new WeakMap<(zone: string) => boolean, Map<string, readonly string[]>>();
+const MAX_REJECTED_ZONE_CACHE = 16384;
+const MAX_REJECTED_FILE_CACHE = 1024;
+let cachedSupportedTimeZones: readonly string[] | undefined;
 
 const extractZoneText = (text: string): CachedZoneText => {
   const unique = new Set<string>();
@@ -40,21 +82,105 @@ const extractZoneText = (text: string): CachedZoneText => {
       }
     }
   }
-  return { names: [...unique], hasSupportedValuesOf: /\bsupportedValuesOf\b/.test(text) };
+  const zoneKeys: string[] = [];
+  const zonePrefixes: string[] = [];
+  const rejectedPrefixes: string[] = [];
+  const otherNames: string[] = [];
+  for (const name of unique) {
+    if (Object.hasOwn(TIME_ZONES, name)) {
+      zoneKeys.push(name);
+    } else {
+      otherNames.push(name);
+    }
+    const last = name.charCodeAt(name.length - 1);
+    if (last === 47 || last === 43 || last === 45) {
+      if (PREFIX_TO_ZONES.has(name)) zonePrefixes.push(name);
+      if (PREFIX_TO_REJECTED.has(name)) rejectedPrefixes.push(name);
+    }
+  }
+  return {
+    zoneKeys,
+    zonePrefixes,
+    rejectedPrefixes,
+    otherNames,
+    hasSupportedValuesOf: /\bsupportedValuesOf\b/.test(text),
+  };
 };
 
 export const getHostTimeZone = (
   text: string | readonly TimeZoneTextInput[],
   realm: HostRealm,
 ): { code?: number; text?: string } => {
-  let names: string[];
+  const isRejectedZone = realm.isRejectedZone;
+  const entrySet = new Set<string>();
+  const rejectedPrefixSet = new Set<string>();
+  let rejectedSet: Set<string> | undefined;
+  let otherUnique: Set<string> | undefined;
+  let zoneRejectMap: Map<string, boolean> | undefined;
+  let fileRejectMap: Map<string, readonly string[]> | undefined;
+  if (isRejectedZone !== undefined) {
+    zoneRejectMap = rejectedZoneCache.get(isRejectedZone);
+    if (zoneRejectMap === undefined) {
+      zoneRejectMap = new Map<string, boolean>();
+      rejectedZoneCache.set(isRejectedZone, zoneRejectMap);
+    }
+    fileRejectMap = rejectedFileCache.get(isRejectedZone);
+    if (fileRejectMap === undefined) {
+      fileRejectMap = new Map<string, readonly string[]>();
+      rejectedFileCache.set(isRejectedZone, fileRejectMap);
+    }
+  }
   let hasSupportedValuesOf = false;
+  const ingest = (extracted: CachedZoneText, cacheKey?: string) => {
+    if (extracted.hasSupportedValuesOf) hasSupportedValuesOf = true;
+    const zKeys = extracted.zoneKeys;
+    for (let j = 0; j < zKeys.length; j++) entrySet.add(zKeys[j]);
+    const zPrefixes = extracted.zonePrefixes;
+    for (let j = 0; j < zPrefixes.length; j++) {
+      const matched = PREFIX_TO_ZONES.get(zPrefixes[j]);
+      if (matched !== undefined) {
+        for (let k = 0; k < matched.length; k++) entrySet.add(matched[k]);
+      }
+    }
+    const rPrefixes = extracted.rejectedPrefixes;
+    for (let j = 0; j < rPrefixes.length; j++) rejectedPrefixSet.add(rPrefixes[j]);
+    if (isRejectedZone !== undefined) {
+      if (cacheKey !== undefined && fileRejectMap !== undefined) {
+        let fileRej = fileRejectMap.get(cacheKey);
+        if (fileRej === undefined) {
+          const others = extracted.otherNames;
+          const found: string[] = [];
+          for (let j = 0; j < others.length; j++) {
+            const key = others[j];
+            let isRej = zoneRejectMap!.get(key);
+            if (isRej === undefined) {
+              isRej = isRejectedZone(key) === true;
+              if (zoneRejectMap!.size >= MAX_REJECTED_ZONE_CACHE) zoneRejectMap!.clear();
+              zoneRejectMap!.set(key, isRej);
+            }
+            if (isRej) found.push(key);
+          }
+          fileRej = found;
+          if (fileRejectMap.size >= MAX_REJECTED_FILE_CACHE) {
+            const oldest = fileRejectMap.keys().next().value;
+            if (oldest !== undefined) fileRejectMap.delete(oldest);
+          }
+          fileRejectMap.set(cacheKey, fileRej);
+        }
+        if (fileRej.length > 0) {
+          rejectedSet ??= new Set<string>();
+          for (let j = 0; j < fileRej.length; j++) rejectedSet.add(fileRej[j]);
+        }
+      } else {
+        otherUnique ??= new Set<string>();
+        const others = extracted.otherNames;
+        for (let j = 0; j < others.length; j++) otherUnique.add(others[j]);
+      }
+    }
+  };
   if (typeof text === "string") {
-    const extracted = extractZoneText(text);
-    names = [...extracted.names];
-    hasSupportedValuesOf = extracted.hasSupportedValuesOf;
+    ingest(extractZoneText(text));
   } else {
-    const unique = new Set<string>();
     for (let i = 0; i < text.length; i++) {
       const item = text[i];
       let extracted: CachedZoneText;
@@ -73,42 +199,77 @@ export const getHostTimeZone = (
       } else {
         extracted = extractZoneText(item.getText());
       }
-      if (extracted.hasSupportedValuesOf) hasSupportedValuesOf = true;
-      for (let j = 0; j < extracted.names.length; j++) unique.add(extracted.names[j]);
+      ingest(extracted, item.cacheKey);
     }
-    names = [...unique];
   }
-  const prefixes = names.filter((name) => /[/+-]$/.test(name));
-  const supported =
-    hasSupportedValuesOf && realm.getLocale !== undefined
-      ? Intl.supportedValuesOf("timeZone").map((zone) => zone.toLowerCase())
-      : [];
-  const keys = [
-    ...new Set([
-      ...names,
-      ...supported,
-      ...Object.keys(TIME_ZONES).filter((key) => prefixes.some((prefix) => key.startsWith(prefix))),
-    ]),
-  ].sort();
-  const entries = keys.filter((key) => Object.hasOwn(TIME_ZONES, key));
-  const rejected = [
-    ...names.filter(
-      (key) => !Object.hasOwn(TIME_ZONES, key) && realm.isRejectedZone?.(key) === true,
-    ),
-    ...REJECTED_TIME_ZONES.filter((name) => prefixes.some((prefix) => name.startsWith(prefix))),
-  ];
+  if (hasSupportedValuesOf && realm.getLocale !== undefined) {
+    const supported = (cachedSupportedTimeZones ??= Intl.supportedValuesOf("timeZone").map((zone) =>
+      zone.toLowerCase(),
+    ));
+    for (let i = 0; i < supported.length; i++) {
+      const zone = supported[i];
+      if (Object.hasOwn(TIME_ZONES, zone)) entrySet.add(zone);
+    }
+  }
+  const entries = entrySet.size === 0 ? [] : [...entrySet].sort();
+  const rejected: string[] = rejectedSet === undefined ? [] : [...rejectedSet];
+  if (isRejectedZone !== undefined && otherUnique !== undefined && otherUnique.size > 0) {
+    for (const key of otherUnique) {
+      let isRej = zoneRejectMap!.get(key);
+      if (isRej === undefined) {
+        isRej = isRejectedZone(key) === true;
+        if (zoneRejectMap!.size >= MAX_REJECTED_ZONE_CACHE) zoneRejectMap!.clear();
+        zoneRejectMap!.set(key, isRej);
+      }
+      if (isRej && (rejectedSet === undefined || !rejectedSet.has(key))) rejected.push(key);
+    }
+  }
+  if (rejectedPrefixSet.size > 0) {
+    const rPrefixes = [...rejectedPrefixSet];
+    for (let i = 0; i < REJECTED_TIME_ZONES.length; i++) {
+      const name = REJECTED_TIME_ZONES[i];
+      for (let j = 0; j < rPrefixes.length; j++) {
+        if (name.startsWith(rPrefixes[j])) {
+          rejected.push(name);
+          break;
+        }
+      }
+    }
+  }
   const getEntry = (key: string) => {
-    const table = { ...TIME_ZONES[key], ...TIME_ZONE_DATA[TIME_ZONES[key].data] };
-    const days = table.times.map((time) => Math.floor(time / 86400));
+    const zone = TIME_ZONES[key];
+    const data = TIME_ZONE_DATA[zone.data];
+    const times = data.times;
+    const tLen = times.length;
+    // eslint-disable-next-line unicorn/no-new-array
+    const dayNodes = new Array<number>(tLen);
+    // eslint-disable-next-line unicorn/no-new-array
+    const secondNodes = new Array<number>(tLen);
+    for (let i = 0; i < tLen; i++) {
+      const t = times[i];
+      const d = Math.floor(t / 86400);
+      dayNodes[i] = numeral(d);
+      secondNodes[i] = numeral(t - d * 86400);
+    }
+    const offsets = data.offsets;
+    const oLen = offsets.length;
+    // eslint-disable-next-line unicorn/no-new-array
+    const offsetNodes = new Array<number>(oLen);
+    for (let i = 0; i < oLen; i++) offsetNodes[i] = numeral(offsets[i]);
+    const rule = data.rule;
+    const rLen = rule.length;
+    // eslint-disable-next-line unicorn/no-new-array
+    const ruleNodes = new Array<number>(rLen);
+    for (let i = 0; i < rLen; i++) ruleNodes[i] = numeral(rule[i]);
     return recordOf([
       ["found", string("zone")],
-      ["id", codeUnits(table.id)],
-      ["primary", codeUnits(table.primary)],
-      ["offsets", tuple(table.offsets.map(numeral))],
-      ["days", tuple(days.map(numeral))],
-      ["seconds", tuple(table.times.map((time, index) => numeral(time - days[index] * 86400)))],
-      ["isFinal", table.isFinal ? "TRUE" : "FALSE"],
-      ["rule", tuple(table.rule.map(numeral))],
+      ["id", codeUnits(zone.id)],
+      ["primary", codeUnits(zone.primary)],
+      ["offsets", tuple(offsetNodes)],
+      ["days", tuple(dayNodes)],
+      ["seconds", tuple(secondNodes)],
+      ["isFinal", data.isFinal ? "TRUE" : "FALSE"],
+      ["rule", tuple(ruleNodes)],
     ]);
   };
   const arms = [

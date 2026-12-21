@@ -1753,7 +1753,7 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
             getSource("<=", "count === 1 ? Promise.reject(count) : Promise.resolve(count)"),
           )
         ).message,
-      ).toContain('the second argument was:\n"1"');
+      ).toContain('the second argument was:\n"tick throws: 1 (arguments <<>>, at spec.ts:3)"');
     });
   });
 
@@ -2616,7 +2616,9 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
         false,
       );
       expect(result.status).toBe("error");
-      expect(result.message).toContain(FAILURE);
+      expect(result.message).toContain(
+        '"add throws: a promise is left rejected with no handler: offline (arguments <<\\"a\\">>, at spec.ts:7)"',
+      );
     });
 
     it("fails at a check's floating promise", async () => {
@@ -3544,7 +3546,9 @@ export const small = () => count < 2;
     it("throws where a declare binds nothing, as Node does", async () => {
       const result = await checkModel(getSource("declare const pending: Set<number>;"));
       expect([result.status, result.distinct]).toEqual(["error", 1]);
-      expect(result.message).toContain('"pending is not defined"');
+      expect(result.message).toContain(
+        '"take throws: pending is not defined (arguments <<>>, at spec.ts:4)"',
+      );
     });
 
     it("takes the step where the module binds it", async () => {
@@ -5070,7 +5074,10 @@ ASSUME \A i \in DOMAIN PoolKeyLists : LET keys == PoolKeyLists[i] IN
 
     it("finds the violation of ResourceMutex where a client takes a resource another holds", async () => {
       const result = await checkModel(source.replace(" || !given.isDisjointFrom(taken)", ""), path);
-      expect(result.message).toContain('"two clients hold a resource"');
+      expect(result.message).toContain(
+        '"checkMutex throws: two clients hold a resource (arguments <<\\"c2\\", \\"c1\\">>, at ',
+      );
+      expect(result.message).toContain('simple-allocator.ts:32)"');
     });
   });
 
