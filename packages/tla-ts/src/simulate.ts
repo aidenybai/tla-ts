@@ -603,7 +603,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     if (!isComplete(state)) {
       reportMessage(
         MESSAGE_CODE.initialStateIncomplete,
-        `State is not completely specified by the initial predicate:\n${formatInitialState(toRecord(state))}`,
+        `State is not completely specified by the initial predicate:\n${formatErrorState(toRecord(state))}`,
       );
       return EXIT_STATUS.error;
     }

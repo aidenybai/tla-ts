@@ -19,6 +19,7 @@ import {
   getBuiltBody,
   getDeferredBodyGroup,
   getDefinitionNameTable,
+  getLazyArrayGetter,
   getLazyBodiesGroup,
   getLazyBodiesTree,
   getLazyDefinitionList,
@@ -819,11 +820,14 @@ export const createDefinitionReferenceScanner = (environment: Environment) => {
   };
 };
 
-const WIDE_CHARACTER = /[\u0100-\uffff]/;
-
 const DESERIALIZERS = new Set(["JsonDeserialize", "ndJsonDeserialize"]);
 
-export const isWideString = (text: string) => WIDE_CHARACTER.test(text);
+export const isWideString = (text: string) => {
+  for (let i = 0; i < text.length; i++) {
+    if (text.charCodeAt(i) > 255) return true;
+  }
+  return false;
+};
 
 export const isDeserializer = (name: string) => DESERIALIZERS.has(name);
 
@@ -1130,16 +1134,32 @@ interface SccOrder {
   componentCount: number;
 }
 
+let sccScratchIndex = new Int32Array(0);
+let sccScratchLowLink = new Int32Array(0);
+let sccScratchStack = new Int32Array(0);
+let sccScratchFrameNodes = new Int32Array(0);
+let sccScratchFramePositions = new Int32Array(0);
+
 const computeSccOrder = (edges: EdgeLists): SccOrder => {
   const count = edges.starts.length - 1;
   const starts = edges.starts;
   const targets = edges.targets;
-  const index = new Int32Array(count).fill(-1);
-  const lowLink = new Int32Array(count);
+  if (count > sccScratchIndex.length) {
+    let cap = Math.max(4096, sccScratchIndex.length);
+    while (cap < count) cap *= 2;
+    sccScratchIndex = new Int32Array(cap);
+    sccScratchLowLink = new Int32Array(cap);
+    sccScratchStack = new Int32Array(cap);
+    sccScratchFrameNodes = new Int32Array(cap);
+    sccScratchFramePositions = new Int32Array(cap);
+  }
+  const index = sccScratchIndex;
+  index.fill(-1, 0, count);
+  const lowLink = sccScratchLowLink;
   const component = new Int32Array(count).fill(-1);
-  const stack = new Int32Array(count);
-  const frameNodes = new Int32Array(count);
-  const framePositions = new Int32Array(count);
+  const stack = sccScratchStack;
+  const frameNodes = sccScratchFrameNodes;
+  const framePositions = sccScratchFramePositions;
   const nodes = new Int32Array(count);
   const componentStarts = new Int32Array(count + 1);
   let stackTop = 0;
@@ -1419,11 +1439,13 @@ class DefinitionIdMap implements ReadonlyMap<Definition, number> {
     const base = this.#lazyBase;
     const end = base + this.#lazyLen;
     const idToPos = this.#lazyIdToPos;
+    const getLazyDef = getLazyArrayGetter(lazyDefs);
     this.#definitionsView = createLazyArrayProxy(this.#totalLen, (index) => {
       if (index < base) return prefix[index];
       if (index < end) {
         const offset = index - base;
-        return lazyDefs[idToPos !== undefined ? idToPos[offset] : offset];
+        const pos = idToPos !== undefined ? idToPos[offset] : offset;
+        return getLazyDef !== undefined ? getLazyDef(pos) : lazyDefs[pos];
       }
       return suffix[index - end];
     });
@@ -1683,7 +1705,7 @@ interface FactsPrefixSnapshot {
   finalState?: FactsPrefixFinalState;
 }
 
-const MAX_FACTS_PREFIX_CACHE = 8;
+const MAX_FACTS_PREFIX_CACHE = 16;
 const factsPrefixCache = new Map<string, FactsPrefixSnapshot>();
 
 interface PackStaticMeta {
@@ -1899,6 +1921,7 @@ export const createDefinitionFacts = (
     }
   }
   const definitions = ids.getDefinitions();
+  const getDef = getLazyArrayGetter(definitions) ?? ((index: number) => definitions[index]);
   const getLazyIdAtPos = (group: LazyBodies, pos: number) => ids.getLazyIdAtPos(group, pos);
   const lazyGroupRef = ids.getLazyGroup();
   const lazyBaseRef = ids.getLazyBase();
@@ -2140,7 +2163,7 @@ export const createDefinitionFacts = (
             break;
           }
           for (let j = 0; j < spec.length; j++) {
-            if (definitions[startId + j] !== cDefs[spec.offset + j]) {
+            if (getDef(startId + j) !== cDefs[spec.offset + j]) {
               matched = false;
               break;
             }
@@ -2520,7 +2543,7 @@ export const createDefinitionFacts = (
               const def = ownDefs[tree];
               const seqId = baseDefId >= 0 ? baseDefId + tree : -1;
               const calleeId =
-                seqId >= 0 && seqId < defTotal && definitions[seqId] === def ? seqId : ids.get(def);
+                seqId >= 0 && seqId < defTotal && getDef(seqId) === def ? seqId : ids.get(def);
               if (calleeId === undefined) continue;
               textMeta[textId] |= 1;
               calleeIds[textId] = calleeId;
@@ -2592,7 +2615,7 @@ export const createDefinitionFacts = (
               if (specialNames.has(def.name)) continue;
               const seqId = baseDefId >= 0 ? baseDefId + tree : -1;
               const calleeId =
-                seqId >= 0 && seqId < defTotal && definitions[seqId] === def ? seqId : ids.get(def);
+                seqId >= 0 && seqId < defTotal && getDef(seqId) === def ? seqId : ids.get(def);
               if (calleeId === undefined) continue;
               textMeta[textId] |= 1;
               calleeIds[textId] = calleeId;
@@ -3225,11 +3248,16 @@ export const createDefinitionFacts = (
               nonActionReplaced++;
             }
           }
+          let nonSpecialConstants = 0;
+          const prefixHasCodeArgs = directLazyStored.code.textIds?.has("CodeArgs") === true;
+          for (const k of environment.constants.keys()) {
+            if (k !== "CodeArgs" || prefixHasCodeArgs) nonSpecialConstants++;
+          }
           let substKey = "";
           if (environment.substitutions.size > 0) {
             for (const [sk, sv] of environment.substitutions) substKey += `${sk}=${sv},`;
           }
-          return `${prefixKey}\0${words}\0${prefixTreeCount}\0${environment.variables.join(",")}\0${nonActionBuiltins}\0${environment.constants.size}\0${substKey}\0${nonActionReplaced}`;
+          return `${prefixKey}\0${words}\0${prefixTreeCount}\0${environment.variables.join(",")}\0${nonActionBuiltins}\0${nonSpecialConstants}\0${substKey}\0${nonActionReplaced}`;
         })()
       : undefined;
     let activeFactsSnap: FactsPrefixSnapshot | undefined;
@@ -3388,10 +3416,6 @@ export const createDefinitionFacts = (
           if (tid >= 0 && tid < definitions.length) recIdToTree[tid] = t;
         }
       }
-    }
-    if (!fastFixedPointActive && packFastFpActive && definitions.length > 10000) {
-      packFastFpActive = false;
-      ensureResolvedPacks();
     }
     const directLazyTable =
       directLazyStored !== undefined ? getStoredTextTable(directLazyStored) : undefined;
@@ -3598,7 +3622,7 @@ export const createDefinitionFacts = (
           continue;
         }
       }
-      const definition = definitions[id];
+      const definition = getDef(id);
 
       if (definition.kind === "Operator") {
         if (isPureConstantLazyDefinition(definition)) {
@@ -3836,18 +3860,20 @@ export const createDefinitionFacts = (
             }
             const fl = recEdgeFlagsBuf![ei];
             const own = recOwnersBuf![ei];
-            let dup = false;
-            for (let j = treeOutStart; j < outEdgeLen; j++) {
-              if (
-                snapCalleesTmp[j] === encodedCallee &&
-                snapFlagsTmp[j] === fl &&
-                snapOwnersTmp[j] === own
-              ) {
-                dup = true;
-                break;
+            if (own !== -1) {
+              let dup = false;
+              for (let j = treeOutStart; j < outEdgeLen; j++) {
+                if (
+                  snapCalleesTmp[j] === encodedCallee &&
+                  snapFlagsTmp[j] === fl &&
+                  snapOwnersTmp[j] === own
+                ) {
+                  dup = true;
+                  break;
+                }
               }
+              if (dup) continue;
             }
-            if (dup) continue;
             snapCalleesTmp[outEdgeLen] = encodedCallee;
             snapFlagsTmp[outEdgeLen] = fl;
             snapOwnersTmp[outEdgeLen] = own;
@@ -3935,7 +3961,7 @@ export const createDefinitionFacts = (
         continue;
       }
     }
-    const def = definitions[id];
+    const def = getDef(id);
     if (def.kind === "Operator" && def.params.length === 0) {
       zeroArityBits[id >>> 5] |= 1 << (id & 31);
     }
@@ -5288,8 +5314,18 @@ export const createDefinitionFacts = (
     let curStart = -1;
     let curOff = 0;
     let curLen = 0;
+    const skipLazyAcceptedRange =
+      lazyGroupRef?.stored?.accepted !== undefined && lazyBaseRef >= 0 && lazyEndRef > lazyBaseRef;
     for (let id = 0; id < definitionCount; id++) {
-      const def = definitions[id];
+      if (
+        skipLazyAcceptedRange &&
+        id >= lazyBaseRef &&
+        id < lazyEndRef &&
+        ids.getLazyTreeAtId(id) >= 0
+      ) {
+        continue;
+      }
+      const def = getDef(id);
       const ent = entriesMap.get(def);
       if (ent === undefined) continue;
       if (
@@ -6444,7 +6480,7 @@ export const createDefinitionFacts = (
           const packs = preparedTable.packs;
           for (let c = 0; c < packClusterIds.length; c++) {
             const caller = packClusterIds[c];
-            const ent = entriesMap.get(definitions[caller]);
+            const ent = entriesMap.get(getDef(caller));
             if (ent === undefined) continue;
             const pkIdx = ent >>> PACK_SLOT_BITS;
             const slot = ent & PACK_SLOT_MASK;
@@ -7409,9 +7445,10 @@ const collectReachedBodies = (
       }
     }
   };
+  const getReachedDef = getLazyArrayGetter(definitions) ?? ((index: number) => definitions[index]);
   for (let id = 0; id < definitions.length; id++) {
     if (isEffectfulDefinition(id)) {
-      visitBody(definitions[id], true, isStreamedDefinition(id));
+      visitBody(getReachedDef(id), true, isStreamedDefinition(id));
     }
   }
   for (const assumption of assumptions) {
@@ -7448,7 +7485,7 @@ const collectReachedBodies = (
       if ((effectRows.local[id * words] & NO_BODY_CONSTRUCT) !== 0 && !isStreamed) {
         return;
       }
-      const definition = definitions[id];
+      const definition = getReachedDef(id);
       if (getBuiltBody(definition) === undefined) {
         const lazyBodies = getDeferredBodyGroup(definition);
         if (lazyBodies !== undefined) {

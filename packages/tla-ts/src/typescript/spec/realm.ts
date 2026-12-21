@@ -81,12 +81,12 @@ const MODELED_GLOBALS = new Set([
   "queueMicrotask",
   "setImmediate",
   "clearImmediate",
+  "clearTimeout",
   "MessageChannel",
   "atob",
   "btoa",
   "Headers",
   "Response",
-  "Buffer",
 ]);
 
 const QUIET_CONSTRUCTORS = new Set([

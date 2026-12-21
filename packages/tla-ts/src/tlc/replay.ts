@@ -65,6 +65,7 @@ import {
   lookupScope,
   resolveApplyOperator,
   resolveGlobalOperator,
+  setSource,
   type BoundScopes,
   type CallStack,
   type Context,
@@ -971,7 +972,11 @@ const visitAssignment = (
     }
   }
   const enumerator = coverage ? createChargedEnumerator(coverage, set, elements, false) : undefined;
-  const count = getElementCount(elements);
+  // TLC's \in enumerates an interval without sizing it, which fails past 2^31 - 1 elements.
+  const count =
+    !Array.isArray(elements) && elements.kind === "Interval"
+      ? Math.max(0, elements.high - elements.low + 1)
+      : getElementCount(elements);
   for (let position = 0; position < count; position++) {
     enumerator?.next();
     proceedWith(getElementAt(elements, position));
@@ -1233,13 +1238,16 @@ const visitApplication = (
       }
       const isTuple = expression.args.length > 1;
       if (replay.coverage && isTuple) countArgumentTuple(replay.coverage, node, expression);
-      const argument = runAt(replay, node, () =>
-        replay.callStack && isTuple
-          ? withFrame(replay, getArgumentTuple(expression), () =>
-              evaluateArgument(expression, context),
-            )
-          : evaluateArgument(expression, context),
-      );
+      const callStack = replay.callStack;
+      const argument = runAt(replay, node, () => {
+        if (!callStack || !isTuple) return evaluateArgument(expression, context);
+        const tuple = getArgumentTuple(expression);
+        return withFrame(replay, tuple, () => {
+          const tupleValue = evaluateArgument(expression, context);
+          setSource(callStack, tupleValue, tuple);
+          return tupleValue;
+        });
+      });
       const isMember = replay.coverage ? replay.coverage.isMember : isElementOf;
       if (lambda === undefined) {
         const sets = setTrace.sets;
@@ -1374,12 +1382,17 @@ const visitUnchanged = (
         : replay.current?.[index];
       if (value === undefined) return false;
       const assigned = partial[index];
-      if (
-        assigned !== undefined &&
-        !(replay.isEnabled ? isEqualLikeTlc(assigned, value) : isEqualLikeTlc(value, assigned))
-      ) {
-        warnChangedUnchanged(replay.environment, index, expression);
-        return false;
+      if (assigned !== undefined) {
+        const sets = replay.isEnabled ? setTrace.sets : undefined;
+        sets?.push(assigned);
+        const isSame = replay.isEnabled
+          ? isEqualLikeTlc(assigned, value)
+          : isEqualLikeTlc(value, assigned);
+        sets?.pop();
+        if (!isSame) {
+          warnChangedUnchanged(replay.environment, index, expression);
+          return false;
+        }
       }
       return proceedWithValue(replay, items, partial, index, value, node);
     }

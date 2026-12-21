@@ -5,6 +5,7 @@ import { BACKEND_VERDICTS, getBackend, TLAPM_OUTCOME_EXITS } from "./tlapm";
 import { SuiteFileError } from "./errors";
 
 export const SUITE_DIRECTORY = join(import.meta.dirname, "../test");
+export const GENERATED_DIRECTORY = join(SUITE_DIRECTORY, "tlc/generated/");
 
 export const OUTCOME_EXITS = {
   any: [0, 10, 11, 12, 13, 14, 75, 76, 77, 150, 151, 152, 153, 255],

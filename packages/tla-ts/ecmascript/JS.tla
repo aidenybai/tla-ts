@@ -12847,8 +12847,9 @@ AsyncDisposableBuiltin(s, f, m, this, args, nt) ==
                CASE ~isStack -> Call(error.s, Val(cap).reject, Undefined, <<error.c.value>>)
                  [] O(cap.s, this).slots.state = "disposed" -> Call(cap.s, Val(cap).resolve, Undefined, <<Undefined>>)
                  [] OTHER ->
-                      AsyncFunctionStep(Val(cap), DisposeResources(O(cap.s, this).slots.stack,
-                                                    Ok(SetO(cap.s, this, [O(cap.s, this) EXCEPT !.slots.state = "disposed"]), Undefined)))
+                      AsyncFunctionStep([kind |-> "async", capability |-> Val(cap), f |-> Empty, this |-> Empty],
+                                        DisposeResources(O(cap.s, this).slots.stack,
+                                                         Ok(SetO(cap.s, this, [O(cap.s, this) EXCEPT !.slots.state = "disposed"]), Undefined)))
          IN Ok(settled.s, Val(cap).promise)
     [] OTHER -> StackMethod(s, m, "AsyncDisposableStack", "asyncDisposableStack", "async-dispose", this, args)
 \* The Iterator constructor and Iterator.prototype's helpers (§27.1.3, §27.1.4), %IteratorHelperPrototype%
@@ -16513,9 +16514,10 @@ GeneratorBuiltin(s, f, m, this, args, nt) ==
     [] m = "asyncIterator" -> Ok(s, this)
     [] m \in {"generator", "asyncGenerator", "async"} -> CreateDynamicFunction(s, f, nt, m, args)
 \* The driver of an async function or async generator body that suspended or completed with r,
-\* for owner [kind |-> "async", capability] or [kind |-> "asyncGenerator", generator].
+\* for owner [kind |-> "async", capability, f, this] or [kind |-> "asyncGenerator", generator]. f is
+\* the async function, or Empty for a module or disposeAsync, and this its receiver, or Empty.
 ActivationStep(owner, r) ==
-  IF owner.kind = "async" THEN AsyncFunctionStep(owner.capability, r) ELSE AsyncGeneratorStep(owner.generator, r)
+  IF owner.kind = "async" THEN AsyncFunctionStep(owner, r) ELSE AsyncGeneratorStep(owner.generator, r)
 \* The rest of Await (§6.2.3.1) once the body suspends: resumes it when the promise for v settles.
 PerformAwait(s, owner, frames, v) ==
   LET p == PromiseResolve(s, Intrinsic(s, "Promise"), v) IN
@@ -16538,15 +16540,16 @@ EvaluateAsyncFunctionBody(s, f, ctx, args) ==
       body == O(s, f).slots.body
       started ==
         IF IsAbrupt(i) THEN Call(i.s, Val(cap).reject, Undefined, <<i.c.value>>)
-        ELSE AsyncFunctionStep(Val(cap), IF body.type = "AsyncBody" THEN EvaluateDisposing(i.s, Val(i), body.FunctionStatementList)
-                                          ELSE ReturnValueThen(EvaluateValue(i.s, Val(i), ConciseExpression(body))))
+        ELSE AsyncFunctionStep([kind |-> "async", capability |-> Val(cap), f |-> f, this |-> Empty],
+                               IF body.type = "AsyncBody" THEN EvaluateDisposing(i.s, Val(i), body.FunctionStatementList)
+                               ELSE ReturnValueThen(EvaluateValue(i.s, Val(i), ConciseExpression(body))))
   IN Abrupt(started.s, Completion("return", Val(cap).promise, Empty))
 \* AsyncBlockStart (§27.7.5.2) from where the body stopped.
-AsyncFunctionStep(cap, r) ==
-  IF IsSuspended(r) THEN PerformAwait(r.s, [kind |-> "async", capability |-> cap], r.c.frames, r.c.value)
-  ELSE LET settled == CASE r.c.type = "normal" -> Call(r.s, cap.resolve, Undefined, <<Undefined>>)
-                        [] r.c.type = "return" -> Call(r.s, cap.resolve, Undefined, <<r.c.value>>)
-                        [] OTHER -> Call(r.s, cap.reject, Undefined, <<r.c.value>>)
+AsyncFunctionStep(owner, r) ==
+  IF IsSuspended(r) THEN PerformAwait(r.s, owner, r.c.frames, r.c.value)
+  ELSE LET settled == CASE r.c.type = "normal" -> Call(r.s, owner.capability.resolve, Undefined, <<Undefined>>)
+                        [] r.c.type = "return" -> Call(r.s, owner.capability.resolve, Undefined, <<r.c.value>>)
+                        [] OTHER -> Call(r.s, owner.capability.reject, Undefined, <<r.c.value>>)
        IN Ok(settled.s, Undefined)
 \* EvaluateAsyncGeneratorBody (§15.6.2) with AsyncGeneratorStart (§27.6.3.3).
 EvaluateAsyncGeneratorBody(s, f, ctx, args) ==
@@ -17623,7 +17626,8 @@ ExecuteAsyncModule(s, m) ==
       onFulfilled == CreateBuiltinFunction(cap.s, <<"Module", "asyncFulfilled">>, 0, <<>>, m)
       onRejected == CreateBuiltinFunction(onFulfilled.s, <<"Module", "asyncRejected">>, 0, <<>>, m)
       then == AddPromiseReactions(onRejected.s, Val(cap).promise, Val(onFulfilled), Val(onRejected), Empty)
-  IN AsyncFunctionStep(Val(cap), EvaluateDisposing(then.s, ModuleContext(ModuleAt(s, m).env), ModuleItems(ModuleAt(s, m).node))).s
+  IN AsyncFunctionStep([kind |-> "async", capability |-> Val(cap), f |-> Empty, this |-> Empty],
+                       EvaluateDisposing(then.s, ModuleContext(ModuleAt(s, m).env), ModuleItems(ModuleAt(s, m).node))).s
 \* AsyncModuleExecutionFulfilled (§16.2.1.6.1.3.4), returning the state.
 AsyncModuleExecutionFulfilled(s, m) ==
   IF ModuleAt(s, m).status = "evaluated" THEN s ELSE

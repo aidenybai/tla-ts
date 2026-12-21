@@ -303,15 +303,13 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
 
   const initialEntries: StateEntry[] = [];
   let errorState: Value[] | undefined;
+  let incompleteState: (Value | undefined)[] | undefined;
   const computeInitialStates = (): number => {
     const generated = collectInitialStates(search.spec, environment, covered?.inits);
     generatedCount = generated.length;
     for (const state of generated) {
       if (!isComplete(state)) {
-        message(
-          MESSAGE_CODE.initialStateIncomplete,
-          `State is not completely specified by the initial predicate:\n${formatInitialState(toRecord(state))}`,
-        );
+        incompleteState = state;
         return MESSAGE_CODE.initialStateIncomplete;
       }
       errorState = state;
@@ -752,6 +750,12 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     return closeDump(isReplayFailed ? EXIT_STATUS.specEvaluationFailure : getErrorExitCode(inner));
   }
   if (initialFailure.code !== NO_ERROR) {
+    if (incompleteState) {
+      message(
+        MESSAGE_CODE.initialStateIncomplete,
+        `State is not completely specified by the initial predicate:\n${formatErrorState(toRecord(incompleteState))}`,
+      );
+    }
     return closeDump(getMessageExitStatus(initialFailure.code));
   }
   message(

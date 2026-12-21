@@ -34,6 +34,26 @@ describe("name resolution matches SANY", () => {
     );
   });
 
+  it.each([
+    "---- MODULE Inner ----\nEXTENDS Zq\n====\nI == INSTANCE Zq",
+    "I == INSTANCE Zq\n---- MODULE Inner ----\nEXTENDS Zq\n====",
+  ])(
+    "names the inner module that extends a missing module its parent instantiates in %s",
+    async (source) => {
+      await expect(checkNames(source)).rejects.toThrow(
+        createSanyError(
+          [
+            {
+              location: "In module Inner",
+              message: "Cannot find source file for module Zq imported in module Inner.",
+            },
+          ],
+          { isFatal: true },
+        ),
+      );
+    },
+  );
+
   it("fails to parse an EXTENDS of a name that is not an identifier", async () => {
     await expect(checkNames("EXTENDS)Sequences")).rejects.toThrow("line 2, column 8");
     await expect(checkNames("EXTENDS +, Sequences")).rejects.toThrow("line 2, column 9");

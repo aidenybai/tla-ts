@@ -29,6 +29,9 @@ interface CachedZoneText {
 
 const zoneTextCache = new Map<string, CachedZoneText>();
 const MAX_ZONE_TEXT_CACHE = 1024;
+const rejectedZoneCache = new WeakMap<(zone: string) => boolean, Map<string, boolean>>();
+const MAX_REJECTED_ZONE_CACHE = 16384;
+let cachedSupportedTimeZones: readonly string[] | undefined;
 
 const extractZoneText = (text: string): CachedZoneText => {
   const unique = new Set<string>();
@@ -81,7 +84,9 @@ export const getHostTimeZone = (
   const prefixes = names.filter((name) => /[/+-]$/.test(name));
   const supported =
     hasSupportedValuesOf && realm.getLocale !== undefined
-      ? Intl.supportedValuesOf("timeZone").map((zone) => zone.toLowerCase())
+      ? (cachedSupportedTimeZones ??= Intl.supportedValuesOf("timeZone").map((zone) =>
+          zone.toLowerCase(),
+        ))
       : [];
   const keys = [
     ...new Set([
@@ -91,12 +96,40 @@ export const getHostTimeZone = (
     ]),
   ].sort();
   const entries = keys.filter((key) => Object.hasOwn(TIME_ZONES, key));
-  const rejected = [
-    ...names.filter(
-      (key) => !Object.hasOwn(TIME_ZONES, key) && realm.isRejectedZone?.(key) === true,
-    ),
-    ...REJECTED_TIME_ZONES.filter((name) => prefixes.some((prefix) => name.startsWith(prefix))),
-  ];
+  const isRejectedZone = realm.isRejectedZone;
+  let zoneRejectMap: Map<string, boolean> | undefined;
+  if (isRejectedZone !== undefined) {
+    zoneRejectMap = rejectedZoneCache.get(isRejectedZone);
+    if (zoneRejectMap === undefined) {
+      zoneRejectMap = new Map<string, boolean>();
+      rejectedZoneCache.set(isRejectedZone, zoneRejectMap);
+    }
+  }
+  const rejected: string[] = [];
+  if (isRejectedZone !== undefined && zoneRejectMap !== undefined) {
+    for (let i = 0; i < names.length; i++) {
+      const key = names[i];
+      if (Object.hasOwn(TIME_ZONES, key)) continue;
+      let isRej = zoneRejectMap.get(key);
+      if (isRej === undefined) {
+        isRej = isRejectedZone(key) === true;
+        if (zoneRejectMap.size >= MAX_REJECTED_ZONE_CACHE) zoneRejectMap.clear();
+        zoneRejectMap.set(key, isRej);
+      }
+      if (isRej) rejected.push(key);
+    }
+  }
+  if (prefixes.length > 0) {
+    for (let i = 0; i < REJECTED_TIME_ZONES.length; i++) {
+      const name = REJECTED_TIME_ZONES[i];
+      for (let j = 0; j < prefixes.length; j++) {
+        if (name.startsWith(prefixes[j])) {
+          rejected.push(name);
+          break;
+        }
+      }
+    }
+  }
   const getEntry = (key: string) => {
     const table = { ...TIME_ZONES[key], ...TIME_ZONE_DATA[TIME_ZONES[key].data] };
     const days = table.times.map((time) => Math.floor(time / 86400));

@@ -1,7 +1,7 @@
 import type { CheckResult } from "../../check";
 import { TlaTypeScriptError } from "../../errors";
 import type { GraphAction, GraphState, StateGraph } from "../../state-graph";
-import { createField, getFieldOf, getList, getString } from "../../step-engine/heap";
+import { createField, getFieldOf, getList, getNumber, getString } from "../../step-engine/heap";
 import { getValueHash, isSameValue, type Value } from "../../values";
 
 export interface ServiceVariables {
@@ -9,8 +9,12 @@ export interface ServiceVariables {
   calls: string;
 }
 
-interface Returned {
+interface RunningCall {
+  id: string;
   call: string;
+}
+
+interface Returned extends RunningCall {
   result: string;
 }
 
@@ -18,7 +22,7 @@ interface CallNode {
   state: GraphState;
   heap: number;
   isIdle: boolean;
-  running: string[];
+  running: RunningCall[];
   returned: Returned[];
   steps: CallStep[];
 }
@@ -51,6 +55,7 @@ const FIELDS = {
   running: createField("running"),
   returned: createField("returned"),
   call: createField("call"),
+  slot: createField("slot"),
   result: createField("result"),
 };
 
@@ -60,11 +65,17 @@ const getShadowKey = (shadow: Shadow) =>
 const getLinearizationKey = (linearization: Linearization) =>
   `${linearization.node.state.fingerprint} ${linearization.shadows?.map(getShadowKey).sort().join("\n") ?? "idle"}`;
 
-const getStarted = (node: CallNode, next: CallNode) => {
-  const started = [...next.running, ...next.returned.map((returned) => returned.call)];
-  for (const call of node.running) started.splice(started.indexOf(call), 1);
-  return started;
+const getRunningCall = (value: Value): RunningCall => {
+  const call = getString(getFieldOf(value, FIELDS.call));
+  return { id: `${getNumber(getFieldOf(value, FIELDS.slot))} ${call}`, call };
 };
+
+const getCallOf = (id: string) => id.slice(id.indexOf(" ") + 1);
+
+const getStarted = (node: CallNode, next: CallNode) =>
+  [...next.running, ...next.returned].filter(
+    (call) => !node.running.some((running) => running.id === call.id),
+  );
 
 const getHistoryLines = (path: Linearization[]) => {
   const last = path[path.length - 1];
@@ -84,7 +95,7 @@ const getHistoryLines = (path: Linearization[]) => {
     : [
         `No order of the calls after state ${start + 1}, run one at a time, gives these results:`,
         ...results,
-        ...last.node.running.map((call) => `${call} is still running`),
+        ...last.node.running.map((running) => `${running.call} is still running`),
       ];
 };
 
@@ -112,9 +123,9 @@ export const createCallGraph = (variables: ServiceVariables) => {
       state,
       heap: getHeapId(record[variables.heap]),
       isIdle: getFieldOf(calls, FIELDS.isIdle) === true,
-      running: getList(getFieldOf(calls, FIELDS.running)).map(getString),
+      running: getList(getFieldOf(calls, FIELDS.running)).map(getRunningCall),
       returned: getList(getFieldOf(calls, FIELDS.returned)).map((returned) => ({
-        call: getString(getFieldOf(returned, FIELDS.call)),
+        ...getRunningCall(returned),
         result: getString(getFieldOf(returned, FIELDS.result)),
       })),
       steps: [],
@@ -168,8 +179,11 @@ export const createCallGraph = (variables: ServiceVariables) => {
       if (!node.isIdle || sequential.has(node.heap)) continue;
       const calls = new Map<string, Outcome[]>();
       for (const step of node.steps) {
-        for (const call of getStarted(node, step.node)) {
-          calls.set(call, [...(calls.get(call) ?? []), ...getAloneOutcomes(step.node)]);
+        for (const started of getStarted(node, step.node)) {
+          calls.set(started.call, [
+            ...(calls.get(started.call) ?? []),
+            ...getAloneOutcomes(step.node),
+          ]);
         }
       }
       sequential.set(node.heap, calls);
@@ -179,7 +193,7 @@ export const createCallGraph = (variables: ServiceVariables) => {
   const findViolation = () => {
     const sequential = getSequentialOutcomes();
     const getLinearized = (shadows: Shadow[], returned: Returned) => {
-      const entry = JSON.stringify([returned.call, returned.result]);
+      const entry = JSON.stringify([returned.id, returned.result]);
       const found = new Map<string, Shadow>();
       const seen = new Set(shadows.map(getShadowKey));
       let frontier = shadows;
@@ -192,8 +206,8 @@ export const createCallGraph = (variables: ServiceVariables) => {
             found.set(getShadowKey(kept), kept);
             continue;
           }
-          for (const call of new Set(shadow.pending)) {
-            for (const outcome of sequential.get(shadow.heap)?.get(call) ?? []) {
+          for (const call of shadow.pending) {
+            for (const outcome of sequential.get(shadow.heap)?.get(getCallOf(call)) ?? []) {
               const moved = {
                 heap: outcome.heap,
                 pending: shadow.pending.toSpliced(shadow.pending.indexOf(call), 1),
@@ -216,7 +230,7 @@ export const createCallGraph = (variables: ServiceVariables) => {
         getLinearized,
         (from.shadows ?? [{ heap: from.node.heap, pending: [], linearized: [] }]).map((shadow) => ({
           ...shadow,
-          pending: [...shadow.pending, ...started].sort(),
+          pending: [...shadow.pending, ...started.map((call) => call.id)].sort(),
         })),
       );
       if (!step.node.isIdle) return shadows;

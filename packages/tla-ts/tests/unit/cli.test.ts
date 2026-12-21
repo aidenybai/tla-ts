@@ -647,6 +647,103 @@ const TLC_REPORTS = [
     ],
   ],
   [
+    "UnfingerprintedLazyArgument",
+    75,
+    [
+      "Starting... (_)",
+      "Computing initial states...",
+      "Finished computing initial states: 1 distinct state generated at _.",
+      "Error: TLC threw an unexpected exception.",
+      "This was probably caused by an error in the spec or model.",
+      "See the User Output or TLC Console for clues to what happened.",
+      "The exception was a java.lang.RuntimeException",
+      ": Attempted to compare the function <<1, 1>> with the value:",
+      "2",
+      "Error: The behavior up to this point is:",
+      "State 1: <Initial predicate>",
+      "x = 0",
+      "",
+      "Error: TLC was unable to fingerprint.",
+      "",
+      "Fingerprint Stack Trace:",
+      "0. Line 5, column 9 to line 5, column 22 in UnfingerprintedLazyArgument",
+      "1. Line 5, column 9 to line 5, column 12 in UnfingerprintedLazyArgument",
+      "2. Line 3, column 20 to line 3, column 26 in UnfingerprintedLazyArgument",
+      "3. Line 3, column 20 to line 3, column 26 in UnfingerprintedLazyArgument",
+      "",
+      "",
+      "Reason:",
+      "Attempted to compare the function <<1, 1>> with the value:",
+      "2",
+      "1 states generated, 1 distinct states found, 0 states left on queue.",
+      "The depth of the complete state graph search is 1.",
+      "Finished in _ at (_)",
+    ],
+  ],
+  [
+    "UnfingerprintedEnabledUnchanged",
+    75,
+    [
+      "Starting... (_)",
+      "Computing initial states...",
+      "Error: Attempted to check equality of the set {} with the value:",
+      "0",
+      "While working on the initial state:",
+      "x = 0",
+      "",
+      "Error: TLC was unable to fingerprint.",
+      "",
+      "Fingerprint Stack Trace:",
+      "0. Line 3, column 9 to line 3, column 13 in UnfingerprintedEnabledUnchanged",
+      "1. Line 6, column 8 to line 6, column 17 in UnfingerprintedEnabledUnchanged",
+      "2. Line 6, column 9 to line 6, column 17 in UnfingerprintedEnabledUnchanged",
+      "3. Line 6, column 17 to line 6, column 17 in UnfingerprintedEnabledUnchanged",
+      "4. Line 4, column 6 to line 4, column 27 in UnfingerprintedEnabledUnchanged",
+      "5. Line 4, column 6 to line 4, column 12 in UnfingerprintedEnabledUnchanged",
+      "6. Line 4, column 17 to line 4, column 27 in UnfingerprintedEnabledUnchanged",
+      "7. Line 4, column 27 to line 4, column 27 in UnfingerprintedEnabledUnchanged",
+      "8. Line 4, column 11 to line 4, column 12 in UnfingerprintedEnabledUnchanged",
+      "",
+      "",
+      "Reason:",
+      "Attempted to check equality of the set {} with the value:",
+      "0",
+      "1 states generated, 1 distinct states found, 1 states left on queue.",
+      "The depth of the complete state graph search is 1.",
+      "Finished in _ at (_)",
+    ],
+  ],
+  [
+    "UnfingerprintedFairUnchanged",
+    75,
+    [
+      "Starting... (_)",
+      "Implied-temporal checking--satisfiability problem has 1 branches.",
+      "Computing initial states...",
+      "Finished computing initial states: 1 distinct state generated at _.",
+      "Error: TLC threw an unexpected exception.",
+      "This was probably caused by an error in the spec or model.",
+      "See the User Output or TLC Console for clues to what happened.",
+      "The exception was a java.lang.RuntimeException",
+      ": Attempted to check equality of integer 0 with non-integer:",
+      "{}",
+      "Error: The behavior up to this point is:",
+      "State 1: <Initial predicate>",
+      "x = 0",
+      "",
+      "Error: The error occurred when TLC was evaluating the nested",
+      "expressions at the following positions:",
+      "0. Line 4, column 9 to line 4, column 30 in UnfingerprintedFairUnchanged",
+      "1. Line 4, column 9 to line 4, column 15 in UnfingerprintedFairUnchanged",
+      "2. Line 4, column 20 to line 4, column 30 in UnfingerprintedFairUnchanged",
+      "",
+      "",
+      "1 states generated, 1 distinct states found, 0 states left on queue.",
+      "The depth of the complete state graph search is 1.",
+      "Finished in _ at (_)",
+    ],
+  ],
+  [
     "UnfingerprintedConcat",
     75,
     [
@@ -2198,9 +2295,12 @@ describe("the CLI takes several specs and globs", () => {
       "Checking UnfingerprintedDifference.tla with UnfingerprintedDifference.cfg",
       "Checking UnfingerprintedDifferenceStep.tla with UnfingerprintedDifferenceStep.cfg",
       "Checking UnfingerprintedEnabled.tla with UnfingerprintedEnabled.cfg",
+      "Checking UnfingerprintedEnabledUnchanged.tla with UnfingerprintedEnabledUnchanged.cfg",
       "Checking UnfingerprintedEquality.tla with UnfingerprintedEquality.cfg",
+      "Checking UnfingerprintedFairUnchanged.tla with UnfingerprintedFairUnchanged.cfg",
       "Checking UnfingerprintedFairness.tla with UnfingerprintedFairness.cfg",
       "Checking UnfingerprintedImpliedAction.tla with UnfingerprintedImpliedAction.cfg",
+      "Checking UnfingerprintedLazyArgument.tla with UnfingerprintedLazyArgument.cfg",
       "Checking UnfingerprintedLiveAction.tla with UnfingerprintedLiveAction.cfg",
       "Checking UnfingerprintedLiveReplay.tla with UnfingerprintedLiveReplay.cfg",
       "Checking UnfingerprintedProduct.tla with UnfingerprintedProduct.cfg",
@@ -2825,6 +2925,17 @@ describe("the CLI reads a monolith's configs and modules like TLC", () => {
       150,
       "Cannot find source file for module B imported in module M.",
     ],
+    [
+      "an inner module that extends a missing module its parent instantiates",
+      {
+        "M.tla":
+          "---- MODULE M ----\n---- MODULE Inner ----\nEXTENDS Zq\n====\nI == INSTANCE Zq\n====",
+        "M.cfg": "",
+      },
+      [],
+      150,
+      "Cannot find source file for module Zq imported in module Inner.",
+    ],
   ])("%s", (_name, files, args, status, line) => {
     const directory = mkdtempSync(join(tmpdir(), "monolith-"));
     for (const entry of Object.entries(files)) writeFileSync(join(directory, entry[0]), entry[1]);
@@ -2907,6 +3018,26 @@ it.each([
     writeFileSync(join(directory, "M.cfg"), "INIT Init\nNEXT Next\nVIEW view\n");
     const result = cli.runCliWith(directory, ["-view", "-noGenerateSpecTE", ...args, "M.tla"]);
     expect([result.stdout.includes(printed), result.status]).toEqual([true, status]);
+  },
+);
+
+it.each([[[]], [["-simulate", "num=1"]], [["-dfid", "2"]]])(
+  "evaluates the VIEW -view %j prints on the initial state that leaves x unassigned, as TLC fails to look x up",
+  (args) => {
+    const directory = mkdtempSync(join(tmpdir(), "view-unassigned-init-"));
+    onTestFinished(() => rmSync(directory, { recursive: true }));
+    writeFileSync(
+      join(directory, "M.tla"),
+      "---- MODULE M ----\nVARIABLES x, y\nview == <<x, y>>\nInit == y = 0\nNext == UNCHANGED <<x, y>>\n====\n",
+    );
+    writeFileSync(join(directory, "M.cfg"), "INIT Init\nNEXT Next\nVIEW view\n");
+    const result = cli.runCliWith(directory, ["-view", "-noGenerateSpecTE", ...args, "M.tla"]);
+    expect([result.status, result.stdout]).toEqual([
+      151,
+      expect.stringContaining(
+        "\nError: In evaluation, the identifier x is either undefined or not an operator.\nline 3, col 11 to line 3, col 11 of module M\nFinished in ",
+      ),
+    ]);
   },
 );
 
