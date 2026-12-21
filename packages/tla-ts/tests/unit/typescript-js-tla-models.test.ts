@@ -949,7 +949,7 @@ console.log(JSON.stringify(holds));`);
         expect([result.status, result.name]).toEqual(["invariant-violation", "runs_isUncalled"]);
         expect(result.trace?.map((state) => state.returned)).toEqual([
           "<<>>",
-          '<<"runs.fail() throws boom">>',
+          '<<"runs.fail() throws Error: boom">>',
         ]);
       });
     });
