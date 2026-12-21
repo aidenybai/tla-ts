@@ -492,6 +492,46 @@ describe("typed tier matches TLC", () => {
     },
   );
 
+  it.each([
+    [
+      "the VIEW of the state before it",
+      "VARIABLES x, s\nInit == x = 0 /\\ s = 1\nNext == s = 1 /\\ s' = 0 /\\ UNCHANGED x\nInv == s # 0\nProp == [][FALSE]_<<x, s>>\nView == x",
+      "VIEW View",
+      [2, 1, 0, 1],
+      2,
+    ],
+    [
+      "the VIEW of a state on another path",
+      "VARIABLES x, s\nInit == x = 0 /\\ s = 1\nNext ==\n  \\/ x = 0 /\\ x' \\in {1, 2} /\\ s' = 1\n  \\/ x = 2 /\\ x' = 1 /\\ s' = 0\nInv == s # 0\nProp == [][s' # 0]_<<x, s>>\nView == x",
+      "VIEW View",
+      [4, 3, 0, 2],
+      3,
+    ],
+    [
+      "a permutation of a state",
+      "CONSTANTS a, b\nVARIABLE x\nInit == x = a\nNext == x = a /\\ x' = b\nInv == x # b\nProp == [][FALSE]_x\nSym == Permutations({a, b})",
+      "CONSTANTS a = a b = b\nSYMMETRY Sym",
+      [2, 1, 0, 1],
+      2,
+    ],
+  ])(
+    "reports the action property that a step to %s violates, not the invariant TLC checks only on new states",
+    async (_title, definitions, config, counts, traceLength) => {
+      const options = {
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLC\n${definitions}\n====`,
+        config: `${config}\nINIT Init\nNEXT Next\nINVARIANT Inv\nPROPERTY Prop\nCHECK_DEADLOCK FALSE`,
+      };
+      const typed = await check(options);
+      expect([
+        typed.status,
+        typed.violation?.name,
+        [typed.generatedStates, typed.distinctStates, typed.queuedStates, typed.depth],
+        typed.violation?.trace.length,
+      ]).toEqual(["liveness-violation", "Prop", counts, traceLength]);
+      expect(typed).toEqual(await check({ ...options, maxSetSize: INTERPRETED_SET_SIZE }));
+    },
+  );
+
   it("reports TLC's error applying a function on model values to TRUE", async () => {
     const result = await check({
       source:
