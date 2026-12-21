@@ -71,8 +71,24 @@ const TEST_GROUPS: TestGroup[] = [
       "tests/unit/typescript-react-hooks.test.ts",
     ],
   },
-  { task: "test corpus 1/2", environment: "JS_TLA_WORKERS=4 CORPUS_SHARD=0/2 ", files: [CORPUS] },
-  { task: "test corpus 2/2", environment: "JS_TLA_WORKERS=4 CORPUS_SHARD=1/2 ", files: [CORPUS] },
+  {
+    task: "test corpus 1/2",
+    environment: "JS_TLA_WORKERS=4 CORPUS_SHARD=0/2 ",
+    files: [
+      CORPUS,
+      "tests/unit/js-tla-native.test.ts",
+      "tests/unit/typescript-js-tla-modules.test.ts",
+    ],
+  },
+  {
+    task: "test corpus 2/2",
+    environment: "JS_TLA_WORKERS=4 CORPUS_SHARD=1/2 ",
+    files: [
+      CORPUS,
+      "tests/unit/js-tla-native-bindings.test.ts",
+      "tests/unit/js-tla-native-errors.test.ts",
+    ],
+  },
 ];
 const GROUPED_TESTS = TEST_GROUPS.flatMap((group) => group.files);
 
@@ -218,7 +234,7 @@ const getTestJobs = (files: string[] | undefined): TestJob[] => {
 const testJobs = isTesting ? getTestJobs(affectedTests) : [];
 
 const plans = {
-  conformance: getSuitePlan(isConforming, suiteDirectories, 7, 4000),
+  conformance: getSuitePlan(isConforming, suiteDirectories, 5, 4000),
   tlc: getSuitePlan(
     isRecording,
     suiteDirectories.filter((directory) => directory.startsWith("tlc/")),
