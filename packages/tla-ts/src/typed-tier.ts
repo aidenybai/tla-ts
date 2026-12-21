@@ -5359,8 +5359,10 @@ const compileMembership = (
         return {
           type: createBool(),
           emit: () => {
-            if (isMask(element.type, program.plains)) throw UNSUPPORTED;
-            return `${element.emit()}.every((${name}) => ${test.emit()})`;
+            const elements = isMask(element.type, program.plains)
+              ? getMaskElementsCode(element.type, program.plains, element.emit())
+              : element.emit();
+            return `${elements}.every((${name}) => ${test.emit()})`;
           },
         };
       });
