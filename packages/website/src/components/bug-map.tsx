@@ -279,7 +279,7 @@ export const BugMap = (props: BugMapProps) => {
         <ToolbarRoot
           label="Map controls"
           orientation={isNarrow ? "horizontal" : "vertical"}
-          className="absolute bottom-[12px] left-1/2 -translate-x-1/2 gap-[2px] p-[4px] sm:left-[12px] sm:translate-x-0 max-sm:data-[orientation=vertical]:flex-row [&_button]:size-[32px] pointer-coarse:[&_button]:size-[44px] [&_svg]:size-[16px]"
+          className="pointer-events-none absolute bottom-[12px] left-1/2 -translate-x-1/2 gap-[2px] p-[4px] sm:left-[12px] sm:translate-x-0 max-sm:data-[orientation=vertical]:flex-row [&_button]:pointer-events-auto [&_button]:size-[32px] pointer-coarse:[&_button]:size-[44px] [&_svg]:size-[16px]"
         >
           {!isReduced && (
             <ToolbarButton
