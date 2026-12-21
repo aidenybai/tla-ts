@@ -2,13 +2,17 @@ import type { Expression } from "./ast";
 import type { OutputLine, TraceFailure } from "./check";
 import { runUncounted, type Coverage } from "./coverage";
 import {
+  FILE_NOT_FOUND_EXCEPTION,
   getErrorExitCode,
   isStackOverflow,
   TlaEvaluationError,
+  TlaFileError,
   TlaModuleError,
   TlaOutOfMemoryError,
   UNEXPECTED_EVAL_EXCEPTION,
+  UNEXPECTED_EXCEPTION,
   TlaSetBoundError,
+  WRONG_INVOCATION_EXCEPTION,
 } from "./errors";
 import {
   createTracingEnvironment,
@@ -19,7 +23,14 @@ import {
   type FingerprintFailure,
 } from "./evaluate";
 import { EXIT_STATUS, getExitCode, getMessageExitStatus } from "./exit-codes";
-import { getCodedMessage, getFailureMessage, isEvalException } from "./tlc/messages";
+import {
+  formatInnerMessage,
+  formatNestedMessage,
+  getCodedMessage,
+  getFailureMessage,
+  isEvalException,
+  MESSAGE_CODE,
+} from "./tlc/messages";
 import { fingerprintValue, getFingerprintFailure, type Value } from "./values";
 
 export const getTraceFailure = (error: TlaEvaluationError, output: OutputLine[]): TraceFailure => ({
@@ -31,6 +42,34 @@ export const getTraceFailure = (error: TlaEvaluationError, output: OutputLine[])
   ),
   output,
 });
+
+export const getUnexpectedPrefix = (error: TlaEvaluationError) =>
+  isEvalException(error)
+    ? UNEXPECTED_EVAL_EXCEPTION
+    : error instanceof TlaSetBoundError
+      ? WRONG_INVOCATION_EXCEPTION
+      : error instanceof TlaFileError
+        ? FILE_NOT_FOUND_EXCEPTION
+        : UNEXPECTED_EXCEPTION;
+
+export const getUncaughtFailure = (failure: TlaEvaluationError) => {
+  const coded = isEvalException(failure) ? undefined : getCodedMessage(failure.message);
+  if (coded) {
+    return {
+      code: coded.code,
+      message: failure.message,
+      toolMessage: formatInnerMessage(coded.code, failure.message, true),
+      isSummarized: false,
+    };
+  }
+  const prefix = getUnexpectedPrefix(failure);
+  return {
+    code: MESSAGE_CODE.general,
+    message: `${prefix}${failure.message}`,
+    toolMessage: `${prefix}${formatNestedMessage(failure.message, true)}`,
+    isSummarized: prefix !== UNEXPECTED_EXCEPTION,
+  };
+};
 
 interface ReplayFailure {
   callStack: Expression[];

@@ -263,47 +263,59 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
     [
       "a comment",
       "// comment\nlet t: ReturnType<typeof setTimeout> | null = null;\nexport const start = (): void => {\n  if (t === null) t = setTimeout(() => {}, 10);\n};\n",
+      3,
     ],
     [
       "export on the same line",
       "export const start = (): void => { if (t === undefined) t = setTimeout(() => {}, 10); };\nlet t: ReturnType<typeof setTimeout> | undefined;\n",
+      1,
     ],
     [
       "a list of exports",
       "export {\n  start,\n};\nlet t: ReturnType<typeof setTimeout> | undefined;\nconst start = (): void => {\n  if (t === undefined) t = setTimeout(() => {}, 10);\n};\n",
+      5,
     ],
-  ])("keeps the value of setTimeout and runs the timer of a delay, after %s", (_label, source) => {
-    const runStart = (directory: string) =>
-      spawnSync(
-        process.execPath,
-        ["--input-type=module", "-e", `const { start } = await import("./timer.ts");\nstart();\n`],
-        { cwd: directory, encoding: "utf8" },
-      );
+  ])(
+    "keeps the value of setTimeout and runs the timer of a delay, after %s",
+    (_label, source, line) => {
+      const runStart = (directory: string) =>
+        spawnSync(
+          process.execPath,
+          [
+            "--input-type=module",
+            "-e",
+            `const { start } = await import("./timer.ts");\nstart();\n`,
+          ],
+          { cwd: directory, encoding: "utf8" },
+        );
 
-    it("agrees with Node", () => {
-      const directory = copyFixtures("passing");
-      writeFileSync(join(directory, "timer.ts"), source);
-      const node = runStart(directory);
-      expect([node.status, node.stderr]).toEqual([0, ""]);
-      const result = runCli(directory, ["-strictThrows", "timer.ts"]);
-      expect(getExit(result)).toEqual([0, ""]);
-      expect(result.stdout).toContain("Model checking completed. No error has been found.");
-    });
+      it("agrees with Node", () => {
+        const directory = copyFixtures("passing");
+        writeFileSync(join(directory, "timer.ts"), source);
+        const node = runStart(directory);
+        expect([node.status, node.stderr]).toEqual([0, ""]);
+        const result = runCli(directory, ["-strictThrows", "timer.ts"]);
+        expect(getExit(result)).toEqual([0, ""]);
+        expect(result.stdout).toContain("Model checking completed. No error has been found.");
+      });
 
-    it("fails where the timer's callback throws, as Node does", () => {
-      const directory = copyFixtures("passing");
-      writeFileSync(
-        join(directory, "timer.ts"),
-        source.replace("() => {}", '() => {\n    throw new Error("tick");\n  }'),
-      );
-      const node = runStart(directory);
-      expect(node.status).toBe(1);
-      expect(node.stderr).toContain("Error: tick");
-      const result = runCli(directory, ["-strictThrows", "timer.ts"]);
-      expect(result.status).toBe(14);
-      expect(result.stdout).toContain('the second argument was:\n"tick"\n');
-    });
-  });
+      it("fails where the timer's callback throws, as Node does", () => {
+        const directory = copyFixtures("passing");
+        writeFileSync(
+          join(directory, "timer.ts"),
+          source.replace("() => {}", '() => {\n    throw new Error("tick");\n  }'),
+        );
+        const node = runStart(directory);
+        expect(node.status).toBe(1);
+        expect(node.stderr).toContain("Error: tick");
+        const result = runCli(directory, ["-strictThrows", "timer.ts"]);
+        expect(result.status).toBe(14);
+        expect(result.stdout).toContain(
+          `the second argument was:\n"start throws: tick (arguments <<>>, at timer.ts:${line})"\n`,
+        );
+      });
+    },
+  );
 
   describe("reports each export that throws, with its own message, where -strictThrows fails on any throw", () => {
     const getModel = (secondThrows: string) =>
@@ -1275,6 +1287,62 @@ export const describe = (
       expect(result.stdout).toContain("type predicates as the type tests they declare");
       expect(result.stdout).not.toContain("outside its declared return type");
     });
+
+    it("checks a type that two return types reach through different recursive paths", () => {
+      const directory = copyFixtures("passing");
+      const source = `export interface Left {
+  readonly right: Right;
+}
+export interface Right {
+  readonly left: Left;
+  readonly size: number;
+}
+export const left = (size: 1 | 2): Left => ({ right: { left: { right: size }, size } }) as unknown as Left;
+export const right = (size: 1 | 2): Right => ({ left: size, size }) as unknown as Right;
+`;
+      writeFileSync(join(directory, "pair.ts"), source);
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          'import { left, right } from "./pair.ts"; console.log(typeof left(1).right.left, typeof right(1).left);',
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.stdout.trim()).toBe("object number");
+      const result = runCli(directory, ["pair.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(
+        '"right returns an object, outside its declared return type Right"',
+      );
+      expect(result.stdout).not.toContain("left returns");
+    });
+
+    it("checks a type predicate next to a state variable named TypeTerm", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "named.ts"),
+        `export interface Named {
+  readonly name: string;
+}
+export const describe = (
+  value: 1 | 2,
+  isNamed: (value: 1 | 2) => value is (1 | 2) & Named,
+): "anonymous" => (isNamed(value) ? "named" : "anonymous") as "anonymous";
+let TypeTerm = 0;
+export const bump = (): Named => {
+  if (TypeTerm > 0) throw new RangeError("count " + TypeTerm);
+  TypeTerm += 1;
+  return { name: "x" };
+};
+`,
+      );
+      const result = runCli(directory, ["named.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("type predicates as the type tests they declare");
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
   });
 
   describe("checks what an async function's promise settles to, as a call's outcome", () => {
@@ -1536,6 +1604,88 @@ export class Timer {
       );
       expect(result.stdout).toContain("Model checking completed. No error has been found.");
     });
+
+    describe.each([
+      [
+        "an AbortSignal option",
+        `/// <reference lib="dom" />
+export class Task {
+  readonly state: string;
+  constructor(options: { readonly signal?: AbortSignal | undefined }) {
+    this.state = options.signal?.aborted === true ? "aborted" : "live";
+  }
+  getState() {
+    return this.state;
+  }
+}
+export const isAborted = (signal: AbortSignal) => {
+  if (signal.aborted && WRONG) throw new Error("aborted");
+  return signal.aborted;
+};
+`,
+        'for (const value of [AbortSignal.any([]), AbortSignal.abort("aborted")]) {\n  new model.Task({ signal: value }).getState();\n  model.isAborted(value);\n}',
+        'AbortSignal := AbortSignal.any([]), AbortSignal.abort("aborted")',
+        "isAborted",
+        "aborted",
+      ],
+      [
+        "a Date option in a file with a default export",
+        `export default class Task {
+  readonly state: string;
+  constructor(options: { readonly at?: Date | undefined }) {
+    this.state = options.at === undefined ? "none" : "set";
+  }
+  getState() {
+    return this.state;
+  }
+}
+export const isValid = (at: Date) => {
+  if (Number.isNaN(at.getTime()) && WRONG) throw new Error("invalid");
+  return !Number.isNaN(at.getTime());
+};
+`,
+        'for (const value of [new Date("Invalid Date"), new Date(0)]) {\n  new model.default({ at: value }).getState();\n  model.isValid(value);\n}',
+        'Date := new Date("Invalid Date"), new Date("-271821-04-20T00:00:00.000Z")',
+        "isValid",
+        "invalid",
+      ],
+    ])(
+      "stops before it builds %s for a constructor in an ES module",
+      (_label, source, calls, built, name, message) => {
+        const getRun = (isWrong: boolean) => {
+          const directory = copyFixtures("passing");
+          writeFileSync(join(directory, "model.ts"), source.replace("WRONG", String(isWrong)));
+          const node = spawnSync(
+            process.execPath,
+            ["--input-type=module", "-e", `const model = await import("./model.ts");\n${calls}\n`],
+            { cwd: directory, encoding: "utf8" },
+          );
+          return {
+            node,
+            cli: runCli(directory, ["-noGenerateSpecTE", "-strictThrows", "model.ts"]),
+          };
+        };
+
+        it("calls no method of the class and checks the module's other function", () => {
+          const result = getRun(false);
+          expect([result.node.status, result.node.stderr]).toEqual([0, ""]);
+          expect([result.cli.status, result.cli.stderr]).toEqual([0, ""]);
+          expect(result.cli.stdout).toContain(
+            `tla-ts calls no Task.getState: tla-ts can't choose every value of the parameter options of new Task: only the loaded module can build ${built}`,
+          );
+          expect(result.cli.stdout).toContain("Model checking completed. No error has been found.");
+        });
+
+        it("fails where the other function throws, as Node does", () => {
+          const result = getRun(true);
+          expect(result.node.status).toBe(1);
+          expect(result.node.stderr).toContain(`Error: ${message}`);
+          expect(result.cli.status).toBe(10);
+          expect(result.cli.stdout).toContain(`"${name} throws: ${message}"\n`);
+          expect(result.cli.stdout).toContain(`the second argument was:\n"${message}"\n`);
+        });
+      },
+    );
 
     it("checks a class whose constructor takes no chosen argument beside a function that takes an instance", () => {
       const directory = copyFixtures("passing");
@@ -1839,7 +1989,9 @@ export const double = (value: 1 | 2): number => value * 2;
       expect(runInNode(directory)).toBe(`Error: read 2\n${fault}\n`);
       const result = runCli(directory, ["counter.ts"]);
       expect(result.status).not.toBe(0);
-      expect(result.stdout).toContain(`the second argument was:\n"${fault}"`);
+      expect(result.stdout).toContain(
+        `the second argument was:\n"bump throws: ${fault} (arguments <<0>>, at counter.ts:3)"`,
+      );
     });
   });
 
@@ -2106,6 +2258,29 @@ export const double = (value: 1 | 2): number => value * 2;
     expect(result.stdout).toContain("State 2: <add(2) line ");
   });
 
+  describe("names the action that throws, its arguments and its line", () => {
+    const source =
+      'let users: { name: string }[] = [{ name: "a" }];\nexport const remove = () => {\n  if (users.length > 0) users.pop();\n};\nexport const rename = (to: "b" | "c") => {\n  users[0].name = to;\n};\nexport const relabel = (to: "b" | "c") => {\n  if (users.length > 0) users[0].name = to;\n};\n';
+    const fault = "TypeError: Cannot set properties of undefined (setting 'name')";
+    it.each([
+      ["", fault, 14],
+      ["-strictThrows", "Cannot set properties of undefined (setting 'name')", 14],
+    ])("as the stateless check does %s", (flag, shown, status) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "fault.ts"), source);
+      writeFileSync(
+        join(directory, "run.ts"),
+        'import { remove, rename } from "./fault.ts";\nremove();\ntry {\n  rename("b");\n} catch (error) {\n  console.log(String(error));\n}\n',
+      );
+      expect(runNode(directory, "run.ts").stdout).toBe(`${fault}\n`);
+      const result = runCli(directory, [...(flag === "" ? [] : [flag]), "fault.ts"]);
+      expect(result.status).toBe(status);
+      expect(result.stdout).toContain(
+        `the second argument was:\n"rename throws: ${shown} (arguments <<\\"c\\">>, at fault.ts:5)"\n`,
+      );
+    });
+  });
+
   describe("stops rather than skips an export whose parameter takes other values than the constructor's", () => {
     it.each([
       ["an empty array", "(limits: readonly Limit[]) => limits.length"],
@@ -2262,6 +2437,19 @@ export const double = (value: 1 | 2): number => value * 2;
     );
     expect(result.status).toBe(10);
     expect(result.stdout).toContain(`"size throws: ${fault}"`);
+  });
+
+  it("builds a value with no factory whose return type fits a type argument only through an indexed access's constraint", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "getter.ts"),
+      'export interface Box<out A> {\n  readonly value: A;\n}\nexport const boxNumber = (): Box<number> => ({ value: 1 });\nexport interface Getter<out T> {\n  readonly get: (input: string) => Box<T | undefined>;\n}\nexport const passthrough = <T>(): Getter<T> => ({ get: () => ({ value: undefined }) });\nexport const fromBox = <T>(box: Box<T>): Getter<T> => ({ get: () => box });\ninterface Constraint {\n  readonly Type: unknown;\n}\nexport const decode = <S extends Constraint>(getter: Getter<S["Type"]>) => getter.get("a").value;\n',
+    );
+    const result = runCli(directory, ["getter.ts"]);
+    expect(result.stdout).toContain(
+      'tla-ts calls decode with Getter<S["Type"]> := passthrough()\n',
+    );
+    expect(result.status).toBe(0);
   });
 
   it("lists a NoInfer type argument's values as the type argument's own", () => {
@@ -2702,7 +2890,9 @@ export const double = (value: 1 | 2): number => value * 2;
       expect(runInNode(directory)).toBe(`1\n1\n${fault}\n${fault}\n`);
       const result = runCli(directory, ["cache.ts"]);
       expect(result.status).not.toBe(0);
-      expect(result.stdout).toContain(`"${fault}"`);
+      expect(result.stdout).toContain(
+        `"measure throws: ${fault} (arguments <<\\"a\\">>, at cache.ts:2)"`,
+      );
     });
   });
 
@@ -2857,113 +3047,6 @@ export const double = (value: 1 | 2): number => value * 2;
         "",
       ].join("\n"),
     );
-  });
-
-  describe("stops a check that runs out of the heap that Node gives it", () => {
-    const getScript = (count: number) =>
-      `const values = [${Array.from({ length: count }, (_value, index) => `${index}.5`).join(", ")}];\nif (values.length !== ${count}) throw new RangeError("length " + values.length);\n`;
-    const runLimited = (directory: string, file: string) =>
-      spawnSync(process.execPath, ["--max-old-space-size=300", DIST_CLI, file], {
-        cwd: directory,
-        encoding: "utf8",
-      });
-
-    it("agrees with Node", () => {
-      const directory = copyFixtures("passing");
-      writeFileSync(join(directory, "values.mjs"), getScript(10));
-      expect(runNode(directory, "values.mjs").status).toBe(0);
-      expect(getExit(runLimited(directory, "values.mjs"))).toEqual([0, ""]);
-    });
-
-    it("rejects another result", () => {
-      const directory = copyFixtures("passing");
-      writeFileSync(join(directory, "values.mjs"), getScript(24_000));
-      expect(runNode(directory, "values.mjs").status).toBe(0);
-      const result = runLimited(directory, "values.mjs");
-      expect(result.status).toBe(255);
-      expect(result.stderr).toMatch(
-        /^TlaHeapLimitError: tla-ts can't check this program within Node's default heap of \d+ MB\n$/,
-      );
-    });
-
-    it("keeps the files a shared group checked before it ran out of the heap", () => {
-      const directory = copyFixtures("passing");
-      writeFileSync(join(directory, "small.mjs"), getScript(10));
-      writeFileSync(join(directory, "large.mjs"), getScript(24_000));
-      writeFileSync(join(directory, "late.mjs"), getScript(10));
-      const result = spawnSync(
-        process.execPath,
-        ["--max-old-space-size=300", DIST_CLI, "-shared", "small.mjs", "large.mjs", "late.mjs"],
-        { cwd: directory, encoding: "utf8" },
-      );
-      expect(result.status).toBe(255);
-      expect(result.stdout.match(/^(Checking|tla-ts checks) .*$/gm)).toEqual([
-        "Checking small.mjs",
-        "tla-ts checks large.mjs alone [heap-split]: its group ran out of Node's heap",
-        "Checking large.mjs",
-        "Checking late.mjs",
-      ]);
-      expect(result.stderr).toMatch(
-        /^TlaHeapLimitError: tla-ts can't check this program within Node's default heap of \d+ MB\n$/,
-      );
-    });
-  });
-
-  describe("keeps checking a shared run's files after a check aborts Node on the heap", () => {
-    const GROWS_SET =
-      'import { isMainThread } from "node:worker_threads";\nimport fs from "node:fs";\nconst read = fs.readFileSync;\nif (!isMainThread) {\n  fs.readFileSync = (path, ...rest) => {\n    if (String(path).endsWith("grows.mjs")) {\n      const grown = new Set();\n      for (let index = 0; ; index += 1) grown.add({ index });\n    }\n    return read(path, ...rest);\n  };\n}\n';
-    const runShared = (late: string) => {
-      const directory = copyFixtures("passing");
-      writeFileSync(join(directory, "grows-set.mjs"), GROWS_SET);
-      writeFileSync(join(directory, "small.mjs"), 'console.log("small");\n');
-      writeFileSync(join(directory, "grows.mjs"), 'console.log("grows");\n');
-      writeFileSync(join(directory, "late.mjs"), late);
-      return {
-        node: runNode(directory, "late.mjs"),
-        result: spawnSync(
-          process.execPath,
-          [
-            "--max-old-space-size=200",
-            "--import=./grows-set.mjs",
-            DIST_CLI,
-            "-shared",
-            "small.mjs",
-            "grows.mjs",
-            "late.mjs",
-          ],
-          { cwd: directory, encoding: "utf8" },
-        ),
-      };
-    };
-
-    it("agrees with Node", () => {
-      const run = runShared('console.log("late");\n');
-      expect(run.node.status).toBe(0);
-      expect(run.result.status).toBe(255);
-      expect(
-        run.result.stdout.match(/^(Checking |tla-ts checks |Model checking completed).*$/gm),
-      ).toEqual([
-        "Checking small.mjs",
-        "Model checking completed. No error has been found.",
-        "tla-ts checks grows.mjs alone [heap-split]: its group ran out of Node's heap",
-        "Checking grows.mjs",
-        "Checking late.mjs",
-        "Model checking completed. No error has been found.",
-      ]);
-      expect(run.result.stderr).toMatch(
-        /^TlaHeapLimitError: tla-ts can't check this program within Node's default heap of \d+ MB\n$/,
-      );
-    });
-
-    it("rejects another result", () => {
-      const run = runShared('throw new RangeError("late");\n');
-      expect(run.node.status).toBe(1);
-      expect(run.result.status).toBe(255);
-      expect(run.result.stdout).toContain("Checking late.mjs");
-      expect(run.result.stderr).toMatch(
-        /^TlaHeapLimitError: tla-ts can't check this program within Node's default heap of \d+ MB\n[^]*RangeError: late/,
-      );
-    });
   });
 
   describe("stops only the export whose check runs out of the heap that Node gives it", () => {

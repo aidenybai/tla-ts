@@ -30,7 +30,7 @@ import { getTags, PREDICATE_TAGS, TEMPORAL_TAGS, VALUE_TAGS } from "./tags";
 import { getUnitsOf } from "./units";
 import { type CallSite, createCallSiteFinder } from "./call-sites";
 import { createProgram, getCompiledText, type Library, parseFile } from "../program";
-import { getHostSystem } from "../system";
+import { getHostSystem, type ProgramSystem } from "../system";
 import { createModuleExports } from "./module-exports";
 import { createComponentReader, type ReactProject } from "./react";
 import type { ClassInstance } from "./instances";
@@ -137,6 +137,23 @@ export const getScriptEntry = (sourceFile: ts.SourceFile): JsTlaScript | undefin
 };
 
 type BindingNode = ts.Identifier | ts.FunctionDeclaration | ts.ExportAssignment;
+
+interface TypeTerm {
+  text: string;
+  types: readonly ts.Type[];
+  isOuterType: readonly boolean[];
+  symbols: readonly (ts.Symbol | undefined)[];
+  isOuterSymbol: readonly boolean[];
+}
+
+const hasOuterSymbol = (outer: readonly ts.Type[], symbol: ts.Symbol | undefined) =>
+  outer.some((innerType) => innerType.getSymbol() === symbol);
+
+const isSameOuter = (typeTerm: TypeTerm, outer: readonly ts.Type[]) =>
+  typeTerm.types.every((query, index) => outer.includes(query) === typeTerm.isOuterType[index]) &&
+  typeTerm.symbols.every(
+    (query, index) => hasOuterSymbol(outer, query) === typeTerm.isOuterSymbol[index],
+  );
 
 interface Declared {
   name: string;
@@ -783,26 +800,37 @@ export const getDomainKey = (domain: Expression | readonly Definition[]) => {
   return writeDomainKey("", domain, bound) ?? "";
 };
 
-export const frameModel = (
-  source: string,
-  fileName: string,
-  library?: Library,
-  reserved: ReadonlySet<string> = new Set(),
+interface FrameOptions {
+  library?: Library;
+  reserved?: ReadonlySet<string>;
   // The most values that TLC puts in a set, as its -maxSetSize sets it.
-  setBound = getSetBound(),
-  localNames: ReadonlySet<string> = new Set(),
-  system = getHostSystem(),
-  react?: ReactProject,
-  heldExports: ReadonlyMap<number, string> = new Map(),
-  compiled = parseFile(fileName, getCompiledText(fileName, source, system)),
-  isService = false,
-  instances: readonly ClassInstance[] = [],
-  unbuiltInstances: ReadonlyMap<string, string> = new Map(),
-) => {
-  const program = createProgram(source, fileName.replaceAll("\\", "/"), library, system);
+  setBound?: number;
+  localNames?: ReadonlySet<string>;
+  system?: ProgramSystem;
+  react?: ReactProject;
+  heldExports?: ReadonlyMap<number, string>;
+  compiled?: ts.SourceFile;
+  isService?: boolean;
+  instances?: readonly ClassInstance[];
+  // The classes whose constructor tla-ts can't call, with the reason.
+  unbuiltInstances?: ReadonlyMap<string, string>;
+  // Whether Node runs the file as an ES module, whose bindings exist only once it loads.
+  isModule?: boolean;
+}
+
+export const frameModel = (source: string, fileName: string, options: FrameOptions = {}) => {
+  const setBound = options.setBound ?? getSetBound();
+  const system = options.system ?? getHostSystem();
+  const react = options.react;
+  const compiled =
+    options.compiled ?? parseFile(fileName, getCompiledText(fileName, source, system));
+  const isService = options.isService ?? false;
+  const instances = options.instances ?? [];
+  const unbuiltInstances = options.unbuiltInstances ?? new Map<string, string>();
+  const program = createProgram(source, fileName.replaceAll("\\", "/"), options.library, system);
   const sourceFile = program.sourceFile;
   const checker = program.checker;
-  const names = createNames(new Set([...MODEL_NAMES, ...reserved]));
+  const names = createNames(new Set([...MODEL_NAMES, ...(options.reserved ?? [])]));
   const fieldNames = createNames(new Set());
   const getSymbol = (node: ts.Node) =>
     isShorthandPropertyAssignment(node.parent) && node.parent.name === node
@@ -1304,12 +1332,12 @@ export const frameModel = (
     source,
     program.sourceFile.fileName,
     new Set(exported.flatMap(getCalleeNames)),
-    library,
+    options.library,
     system,
   );
   const getExportName = (base: string): string => {
     const name = names.getFresh(base);
-    return localNames.has(name) ? getExportName(base) : name;
+    return options.localNames?.has(name) === true ? getExportName(base) : name;
   };
   const imported = new Map<
     string,
@@ -2042,7 +2070,7 @@ export const frameModel = (
     ).declarations?.[0];
     return declaration === undefined ? 0 : declaration.getStart();
   };
-  const getListed = (type: ts.Type) => {
+  const getSubstitutionEnd = (type: ts.Type) => {
     const seen = new Set<ts.Type>();
     let current = type;
     while (
@@ -2051,10 +2079,14 @@ export const frameModel = (
     ) {
       seen.add(current);
       const substituted = getSubstitution(current);
-      if (substituted === undefined) return getConstraint(current) ?? current;
+      if (substituted === undefined) return { type: current, isOpen: true };
       current = substituted;
     }
-    return current;
+    return { type: current, isOpen: false };
+  };
+  const getListed = (type: ts.Type) => {
+    const end = getSubstitutionEnd(type);
+    return end.isOpen ? (getConstraint(end.type) ?? end.type) : end.type;
   };
   const getInstantiation = (constructor: Constructor, type: ts.Type) => {
     const returned = constructor.returned;
@@ -2084,7 +2116,8 @@ export const frameModel = (
       if (instantiation === undefined) return undefined;
       const target = wanted[position];
       if (!constructor.typeParameters.includes(argument)) {
-        const targetListed = getListed(target);
+        const end = getSubstitutionEnd(target);
+        const targetListed = end.isOpen ? (getConstraint(end.type) ?? end.type) : target;
         return checker.isTypeAssignableTo(argument, targetListed) &&
           (!isIn(position) || checker.isTypeAssignableTo(targetListed, argument))
           ? instantiation
@@ -2785,7 +2818,12 @@ export const frameModel = (
   ): (Domain | Infinite)[] => {
     if (isBuiltInType(type, dateSymbol) && isSampling) return getUniform(getDateDomain(type, mask));
     if (abortSignalSymbol !== undefined && isBuiltInType(type, abortSignalSymbol) && isSampling) {
-      return getUniform(getAbortSignalDomain(type, abortSignalSymbol, mask));
+      for (const frame of domainFrames) {
+        if (constructing.length === 0 || frame.constructingDepth > 0) frame.isOuter = true;
+      }
+      if (constructing.length === 0) {
+        return getUniform(getAbortSignalDomain(type, abortSignalSymbol, mask));
+      }
     }
     const isConstructing = hasMethods(type) && isSampling;
     const constructed = isConstructing ? getConstructedDomain(type, mask) : NOT_CONSTRUCTED;
@@ -3133,7 +3171,7 @@ export const frameModel = (
       });
       const predicate = checker.getTypePredicateOfSignature(callback);
       if (predicate?.kind === ts.TypePredicateKind.Identifier && predicate.parameterIndex === 0) {
-        const guard = getTypeTerm(getListed(predicate.type), []);
+        const guard = getInlineTypeTerm(getTypeTerm(getListed(predicate.type), []).text);
         return mapRungs(mask, [keys], (index, group): Domain | Infinite => {
           const keyDomain = keys[index];
           if (isUnlisted(keyDomain)) return keyDomain;
@@ -3457,57 +3495,95 @@ export const frameModel = (
     primitiveTypes.flatMap((primitive) =>
       checker.isTypeAssignableTo(primitive.type, type) ? [primitive.kind] : [],
     );
-  const getTypeTerm = (type: ts.Type, outer: readonly ts.Type[]): string => {
-    const getInner = (inner: ts.Type) => getTypeTerm(inner, [...outer, type]);
-    const getTerms = (kind: string, types: readonly ts.Type[]) => {
-      const terms = types.map(getInner);
+  const typeTerms = new Map<ts.Type, TypeTerm[]>();
+  const typeTermIndexes = new Map<string, number>();
+  const typeTermBodies: string[] = [];
+  const getTypeTermReference = (text: string) => {
+    const index = typeTermIndexes.get(text) ?? typeTermBodies.push(text) - 1;
+    typeTermIndexes.set(text, index);
+    return `@${index}@`;
+  };
+  const replaceTypeTermReferences = (text: string, getReplaced: (index: number) => string) =>
+    text.replace(/@(\d+)@/g, (_match, index: string) => getReplaced(Number(index)));
+  const getInlineTypeTerm = (text: string): string =>
+    replaceTypeTermReferences(text, (index) => getInlineTypeTerm(typeTermBodies[index]));
+  const getTypeTerm = (type: ts.Type, outer: readonly ts.Type[]): TypeTerm => {
+    for (const known of typeTerms.get(type) ?? []) if (isSameOuter(known, outer)) return known;
+    const types = new Set([type]);
+    const symbols = new Set<ts.Symbol | undefined>();
+    const getInner = (inner: ts.Type) => {
+      const innerTerm = getTypeTerm(inner, [...outer, type]);
+      for (const query of innerTerm.types) if (query !== type) types.add(query);
+      for (const query of innerTerm.symbols) if (query !== type.getSymbol()) symbols.add(query);
+      return innerTerm.text;
+    };
+    const getTerms = (kind: string, members: readonly ts.Type[]) => {
+      const terms = members.map(getInner);
       return kind === "union" && terms.includes(ANY_TERM)
         ? ANY_TERM
-        : `[kind |-> "${kind}", types |-> <<${terms.join(", ")}>>]`;
+        : getTypeTermReference(`[kind |-> "${kind}", types |-> <<${terms.join(", ")}>>]`);
     };
-    if (
-      outer.includes(type) ||
-      type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown | ts.TypeFlags.TypeVariable)
-    ) {
-      return ANY_TERM;
-    }
-    if (type.flags & ts.TypeFlags.Never) return getTerms("union", []);
-    if (type.isUnion()) return getTerms("union", type.types);
-    if (type.isIntersection()) return getTerms("all", type.types);
-    if (type.isStringLiteral()) {
-      return `[kind |-> "literal", value |-> Str(${getUnitsOf(type.value)})]`;
-    }
-    if (type.isNumberLiteral() && isTlcInteger(type.value)) {
-      return `[kind |-> "literal", value |-> IntV(${type.value})]`;
-    }
-    if (type.flags & ts.TypeFlags.BooleanLiteral) {
-      return `[kind |-> "literal", value |-> Bool(${checker.typeToString(type) === "true" ? "TRUE" : "FALSE"})]`;
-    }
-    const kind = TYPE_KINDS.find((entry) => type.flags & entry.flag);
-    if (kind !== undefined) return getKindTerm(kind.kinds);
-    if (!isObjectType(type)) return ANY_TERM;
-    if (type.getCallSignatures().length > 0) return getKindTerm(["function"]);
-    const elements = isTypeReference(type) ? checker.getTypeArguments(type) : [];
-    if (checker.isArrayType(type))
-      return `[kind |-> "array", element |-> ${getInner(elements[0])}]`;
-    if (isTypeReference(type) && isTupleTarget(type.target)) {
-      return type.target.elementFlags.every((flag) => flag === ts.ElementFlags.Required)
-        ? `[kind |-> "tuple", types |-> <<${elements.map(getInner).join(", ")}>>]`
-        : `[kind |-> "array", element |-> ${getTerms("union", elements)}]`;
-    }
-    const symbol = type.getSymbol();
-    if (
-      (symbol?.declarations ?? []).every(
-        (declaration) => declaration.getSourceFile().isDeclarationFile,
-      )
-    ) {
-      return getKindTerm(["object", "function", ...getPrimitiveKinds(type)]);
-    }
-    if (outer.some((innerType) => innerType.getSymbol() === symbol)) return ANY_TERM;
-    const properties = type
-      .getProperties()
-      .filter((property) => !property.name.startsWith("__@") && !property.name.startsWith("#"));
-    return `[kind |-> "object", keys |-> <<${properties.map((property) => `Str(${getUnitsOf(property.name)})`).join(", ")}>>, types |-> <<${properties.map((property) => getInner(checker.getTypeOfSymbol(property))).join(", ")}>>, primitives |-> ${getKindSet(getPrimitiveKinds(type))}]`;
+    const getText = () => {
+      if (
+        outer.includes(type) ||
+        type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown | ts.TypeFlags.TypeVariable)
+      ) {
+        return ANY_TERM;
+      }
+      if (type.flags & ts.TypeFlags.Never) return getTerms("union", []);
+      if (type.isUnion()) return getTerms("union", type.types);
+      if (type.isIntersection()) return getTerms("all", type.types);
+      if (type.isStringLiteral()) {
+        return `[kind |-> "literal", value |-> Str(${getUnitsOf(type.value)})]`;
+      }
+      if (type.isNumberLiteral() && isTlcInteger(type.value)) {
+        return `[kind |-> "literal", value |-> IntV(${type.value})]`;
+      }
+      if (type.flags & ts.TypeFlags.BooleanLiteral) {
+        return `[kind |-> "literal", value |-> Bool(${checker.typeToString(type) === "true" ? "TRUE" : "FALSE"})]`;
+      }
+      const kind = TYPE_KINDS.find((entry) => type.flags & entry.flag);
+      if (kind !== undefined) return getKindTerm(kind.kinds);
+      if (!isObjectType(type)) return ANY_TERM;
+      if (type.getCallSignatures().length > 0) return getKindTerm(["function"]);
+      const elements = isTypeReference(type) ? checker.getTypeArguments(type) : [];
+      if (checker.isArrayType(type)) {
+        return getTypeTermReference(`[kind |-> "array", element |-> ${getInner(elements[0])}]`);
+      }
+      if (isTypeReference(type) && isTupleTarget(type.target)) {
+        return type.target.elementFlags.every((flag) => flag === ts.ElementFlags.Required)
+          ? getTypeTermReference(
+              `[kind |-> "tuple", types |-> <<${elements.map(getInner).join(", ")}>>]`,
+            )
+          : getTypeTermReference(`[kind |-> "array", element |-> ${getTerms("union", elements)}]`);
+      }
+      const symbol = type.getSymbol();
+      if (
+        (symbol?.declarations ?? []).every(
+          (declaration) => declaration.getSourceFile().isDeclarationFile,
+        )
+      ) {
+        return getKindTerm(["object", "function", ...getPrimitiveKinds(type)]);
+      }
+      symbols.add(symbol);
+      if (hasOuterSymbol(outer, symbol)) return ANY_TERM;
+      const properties = type
+        .getProperties()
+        .filter((property) => !property.name.startsWith("__@") && !property.name.startsWith("#"));
+      return getTypeTermReference(
+        `[kind |-> "object", keys |-> <<${properties.map((property) => `Str(${getUnitsOf(property.name)})`).join(", ")}>>, types |-> <<${properties.map((property) => getInner(checker.getTypeOfSymbol(property))).join(", ")}>>, primitives |-> ${getKindSet(getPrimitiveKinds(type))}]`,
+      );
+    };
+    const text = getText();
+    const typeTerm: TypeTerm = {
+      text,
+      types: [...types],
+      isOuterType: [...types].map((query) => outer.includes(query)),
+      symbols: [...symbols],
+      isOuterSymbol: [...symbols].map((query) => hasOuterSymbol(outer, query)),
+    };
+    typeTerms.set(type, [...(typeTerms.get(type) ?? []), typeTerm]);
+    return typeTerm;
   };
   const getReturnTerm = (definition: Exported) => {
     const returned = getReturnType(definition);
@@ -3522,11 +3598,11 @@ export const frameModel = (
     const inner = getTypeTerm(
       isAwaited(definition.node) ? (checker.getAwaitedType(returned) ?? returned) : returned,
       [],
-    );
+    ).text;
     const term =
       inner === ANY_TERM || !isAwaited(definition.node)
         ? inner
-        : `[kind |-> "awaited", type |-> ${inner}]`;
+        : getTypeTermReference(`[kind |-> "awaited", type |-> ${inner}]`);
     return term === ANY_TERM
       ? []
       : [[definition.name, { term, written: written.getText().replace(/\s+/g, " ") }] as const];
@@ -4046,7 +4122,8 @@ export const frameModel = (
       if (isInfinite(domain)) return [[constructed, getMessage(domain)] as const];
       return /\{\[(?:callback|guard|constant|promised) \|-> /.test(domain) ||
         [...domain.matchAll(/\[constructed \|-> \[(\S+) \|->/g)].some(
-          (match) => constructors.get(match[1])?.path[0] !== "globalThis",
+          (match) =>
+            options.isModule === true || constructors.get(match[1])?.path[0] !== "globalThis",
         )
         ? [
             [
@@ -4148,7 +4225,7 @@ export const frameModel = (
     const taken = facts.assumed;
     const count = getListCount(facts);
     const reason =
-      heldExports.get(exportIndex) ??
+      options.heldExports?.get(exportIndex) ??
       (definition.method === undefined ? undefined : unbuilt.get(definition.method.instance)) ??
       (propsPlan.kind === "stopped" ? propsPlan.reason : undefined) ??
       getUncalledReason(definition, facts) ??
@@ -4626,11 +4703,18 @@ export const frameModel = (
   }
   const isGuarded = next.some((step) => step.includes(GUARDED));
   const stateNames = variables.map((variable) => variable.name);
+  const returned = called
+    .filter((definition) => !components.has(definition) && !hooks.has(definition))
+    .flatMap(getReturnTerm);
+  const typeTermNames = typeTermBodies.map(() => names.getFresh("TypeTerm"));
+  const getNamedTypeTerm = (text: string) =>
+    replaceTypeTermReferences(text, (index) => typeTermNames[index]);
   const text = [
     "---- MODULE Frame ----",
     ...([...stateNames, ...(isGuarded ? [GUARDED] : [])].length === 0
       ? []
       : [`VARIABLES ${[...stateNames, ...(isGuarded ? [GUARDED] : [])].join(", ")}`]),
+    ...typeTermBodies.map((body, index) => `${typeTermNames[index]} == ${getNamedTypeTerm(body)}`),
     `vars == <<${stateNames.join(", ")}>>`,
     `Init == ${junction("/\\", ["TRUE", ...init])}`,
     `Next == ${next.length === 0 ? "FALSE" : junction("\\/", next)}`,
@@ -4695,9 +4779,7 @@ export const frameModel = (
       called.flatMap((definition) => (isAwaited(definition.node) ? [definition.name] : [])),
     ),
     returns: new Map(
-      called
-        .filter((definition) => !components.has(definition) && !hooks.has(definition))
-        .flatMap(getReturnTerm),
+      returned.map((entry) => [entry[0], { ...entry[1], term: getNamedTypeTerm(entry[1].term) }]),
     ),
     callSites,
     keptCounts: new Map([...keptCounts].map((entry) => [entry[0].name, entry[1]] as const)),

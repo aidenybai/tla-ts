@@ -169,9 +169,9 @@ IsUnhandled(r) == r.c.target # Empty /\ r.c.target.kind = "rejection"
 \* Whether a step threw a fault: an engine's error of a kind that marks a bug, as reading a property
 \* of undefined or calling a value that isn't a function does, which the function's documentation,
 \* of the names in documented, doesn't say it throws, or any error where documented holds never, or
-\* left a promise rejected with no handler.
+\* left a promise rejected with no handler, or a job or task that threw.
 IsFault(r, documented) ==
-  "never" \in documented \/ IsUnhandled(r) \/ (IsEngineError(r) /\ O(r.s, r.c.value).slots.engine \in {"TypeError", "RangeError", "ReferenceError"} \ documented)
+  "never" \in documented \/ (r.c.target # Empty /\ r.c.target.kind \in {"rejection", "uncaught"}) \/ (IsEngineError(r) /\ O(r.s, r.c.value).slots.engine \in {"TypeError", "RangeError", "ReferenceError"} \ documented)
 \* Whether a step threw an error that React or React DOM made, as they do where a component loops on
 \* its updates or changes its hooks, which the top frame of the error's stack shows.
 IsReactError(r) ==
@@ -634,14 +634,14 @@ ExitStep(s, e) ==
   IF e.exitCode # 0 THEN ExitCodeStop(e)
   ELSE IF e.written THEN Assert(FALSE, "tla-ts can't model an action that changes the state and then calls process.exit")
   ELSE {StepEnd(s)}
-StepOf(s, name, converted) ==
-  UNION {IF IsExiting(r.s) THEN ExitStep(converted.s, r.s)
-         ELSE IF Completed(r).s.written THEN {StepEnd(r.s)} ELSE {} : r \in ModelRuns(converted.s, name, converted.args)}
+StepOf(s, name, converted, a, shown, at) ==
+  UNION {IF IsExiting(r.s) THEN ExitStep(converted.s, r.s) ELSE IF r.c.type = "throw" THEN Assert(FALSE, shown \o ThrownText(r) \o " (arguments " \o ToString(SubSeq(a, 2, Len(a))) \o at \o ")")
+         ELSE IF r.s.written THEN {StepEnd(r.s)} ELSE {} : r \in ModelRuns(converted.s, name, converted.args)}
 \* A step that stops where it throws a fault, and where it throws another error, which a check's call
 \* counts as no violation, leaves the state that its writes before the throw made, as Node keeps them.
-FaultActionOf(s, name, converted, documented) ==
+FaultActionOf(s, name, converted, documented, a, shown, at) ==
   UNION {IF IsExiting(r.s) THEN ExitStep(converted.s, r.s)
-         ELSE IF r.c.type = "throw" /\ IsFault(r, documented) THEN Assert(FALSE, OutcomeText(r))
+         ELSE IF r.c.type = "throw" /\ IsFault(r, documented) THEN Assert(FALSE, shown \o OutcomeText(r) \o " (arguments " \o ToString(SubSeq(a, 2, Len(a))) \o at \o ")")
          ELSE IF r.s.written THEN {StepEnd(r.s)} ELSE {} : r \in ModelRuns(converted.s, name, converted.args)}
 \* The state that a check's call r, from s, leaves as a step, which a driver that calls the check
 \* reaches whatever it returns: none where the call changes nothing that a later call may read.
@@ -881,21 +881,36 @@ const planModel = (
       unnamed,
     );
   }
-  const today = frameModel(
-    source,
-    fileName,
-    options.library,
-    runtime.names,
-    options.setBound,
-    LOCAL_NAMES,
+  const isModuleFormat = getModuleFormat(fileName, text, system) === "module";
+  const isModuleFile =
+    file.statements.some(
+      (statement) =>
+        (ts.isExportAssignment(statement) && statement.isExportEquals !== true) ||
+        hasModifier(statement, ts.SyntaxKind.DefaultKeyword) ||
+        (ts.isImportDeclaration(statement) && statement.importClause?.isTypeOnly !== true) ||
+        (ts.isExportDeclaration(statement) &&
+          statement.moduleSpecifier !== undefined &&
+          !statement.isTypeOnly),
+    ) ||
+    (isModuleFormat &&
+      (hasTopLevelAwait(file) ||
+        findTimerValue(file) !== undefined ||
+        hostGlobals.some((name) => name !== "process" && identifiers.has(name)) ||
+        isReadingImportMeta(file)));
+  const today = frameModel(source, fileName, {
+    library: options.library,
+    reserved: runtime.names,
+    setBound: options.setBound,
+    localNames: LOCAL_NAMES,
     system,
-    getReactProject(file, fileName, isCommonJs, system),
-    options.heldExports ?? new Map(),
-    file,
-    options.isService,
+    react: getReactProject(file, fileName, isCommonJs, system),
+    heldExports: options.heldExports,
+    compiled: file,
+    isService: options.isService,
     instances,
     unbuiltInstances,
-  );
+    isModule: isModuleFile,
+  });
   if (today.kind === "unbuilt") {
     return planModel(written, fileName, runtime, {
       ...options,
@@ -913,21 +928,9 @@ const planModel = (
   const stripped = /\.[cm]?ts$/.test(fileName) ? stripTypes(file) : text;
   const getStrippedText = (node: ts.Node) => stripped.slice(node.getStart(), node.end);
   const isModule =
-    file.statements.some(
-      (statement) =>
-        (ts.isExportAssignment(statement) && statement.isExportEquals !== true) ||
-        hasModifier(statement, ts.SyntaxKind.DefaultKeyword) ||
-        (ts.isImportDeclaration(statement) && statement.importClause?.isTypeOnly !== true) ||
-        (ts.isExportDeclaration(statement) &&
-          statement.moduleSpecifier !== undefined &&
-          !statement.isTypeOnly),
-    ) ||
-    (getModuleFormat(fileName, text, system) === "module" &&
-      (hasTopLevelAwait(file) ||
-        findTimerValue(file) !== undefined ||
-        hostGlobals.some((name) => name !== "process" && identifiers.has(name)) ||
-        isReadingImportMeta(file) ||
-        [...today.constructors.values()].some((constructor) => constructor.module !== undefined)));
+    isModuleFile ||
+    (isModuleFormat &&
+      [...today.constructors.values()].some((constructor) => constructor.module !== undefined));
   const module = today.source;
   const config = parseConfig(today.config);
   const bindings = today.bindings;
@@ -2149,7 +2152,14 @@ const planModel = (
   const useHeapSymmetry = canUseHeapSymmetry && symmetric.length > 0;
   const native =
     lowered === undefined || useTlcSymmetry ? undefined : getNativeFunctions(file, lowered);
-  const getReturns = (name: string) => today.returns.get(name)?.term ?? ANY_TERM;
+  const getReturns = (name: string) => {
+    const term = today.returns.get(name)?.term ?? ANY_TERM;
+    return definitions.has(term)
+      ? printExpression(
+          copyDefinitions({ kind: "Identifier", name: term, location: module.location }),
+        )
+      : term;
+  };
   const getDocumented = (name: string) =>
     `{${(exported.get(name)?.documented ?? []).map((error) => JSON.stringify(error)).join(", ")}}`;
   const hasRest = (name: string) =>
@@ -2311,15 +2321,31 @@ const planModel = (
     while (names.includes(outcome)) outcome += "_";
     return `\\E ${outcome} \\in ${outcomes} : IoStepped(${outcome}) /\\ ${variable}' = ${outcome}.s /\\ ${calls}' = IoCalls(${calls}, ${outcome})`;
   };
+  const getShownName = (name: string) => {
+    const binding = bindings.get(name);
+    return (
+      today.imported.get(binding ?? "")?.path ??
+      today.methods.get(binding ?? "")?.path ??
+      today.exportNames.get(name) ??
+      (binding === "*default*" ? "default" : (binding ?? name))
+    );
+  };
+  const getLocation = (name: string) => {
+    const declared = exported.get(name)?.node;
+    return declared === undefined
+      ? undefined
+      : `${declared.getSourceFile().fileName}:${declared.getSourceFile().getLineAndCharacterOfPosition(declared.getStart()).line + 1}`;
+  };
   const serviceActions: string[] = [];
   for (const [action, bounds] of actions) {
     entries.add(bindings.get(action) ?? action);
     const startIndex = startIndexes.get(action);
+    const location = getLocation(action);
     const guarded = guardedSteps.get(action);
     const step = define(
       "Step",
       (name) =>
-        `${name}(a) ==\n  LET s == StepStart(${isMounting ? `Completed(ModelCall(${getState("a[1]")}, ${getUnitsOf(DRIVER.act)}, <<>>)).s` : getState("a[1]")})\n      converted == ${getArguments(action, "s", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n  IN ${startIndex !== undefined ? `IoSettled(IoStart(converted.s, ${startIndex}, ${getBinding(action)}, converted.args), <<IoCallText(<<${startIndex}, [i \\in DOMAIN converted.args |-> Shown(converted.s, converted.args[i], 0)]>>)>>)` : `${isStrict ? "StepOf" : "FaultActionOf"}(s, ${getBinding(action)}, converted${isStrict ? "" : `, ${getDocumented(action)}`})`}`,
+        `${name}(a) ==\n  LET s == StepStart(${isMounting ? `Completed(ModelCall(${getState("a[1]")}, ${getUnitsOf(DRIVER.act)}, <<>>)).s` : getState("a[1]")})\n      converted == ${getArguments(action, "s", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n  IN ${startIndex !== undefined ? `IoSettled(IoStart(converted.s, ${startIndex}, ${getBinding(action)}, converted.args), <<IoCallText(<<${startIndex}, [i \\in DOMAIN converted.args |-> Shown(converted.s, converted.args[i], 0)]>>)>>)` : `${isStrict ? "StepOf" : "FaultActionOf"}(s, ${getBinding(action)}, converted${isStrict ? "" : `, ${getDocumented(action)}`}, a, ${JSON.stringify(`${getShownName(action)} ${today.awaited.has(action) ? "rejects" : "throws"}: `)}, ${JSON.stringify(location === undefined ? "" : `, at ${location}`)})`}`,
     );
     if (startIndex !== undefined) {
       serviceActions.push(
@@ -2592,15 +2618,6 @@ const planModel = (
   };
   for (const item of config.invariants) defineInvariant(item);
   for (const item of config.constraints) defineInvariant(item);
-  const getShownName = (name: string) => {
-    const binding = bindings.get(name);
-    return (
-      today.imported.get(binding ?? "")?.path ??
-      today.methods.get(binding ?? "")?.path ??
-      today.exportNames.get(name) ??
-      (binding === "*default*" ? "default" : (binding ?? name))
-    );
-  };
   const changes: string[] = [];
   const convertedTables = new Map<string, string>();
   const getConvertedTable = (set: Expression, converter: string, isSkippable: boolean) => {
@@ -2763,12 +2780,8 @@ const planModel = (
           `${operatorName} ==\n  ${skipped === undefined ? "" : `IF ${skipped} # "" THEN <<>> ELSE `}LET t == {v \\in DOMAIN ${calls} : ${!isStrict && today.components.has(name) ? `~IsMountable(${calls}[v].thrown)` : `${calls}[v].thrown # <<>>`}}\n      f == ${faults}${returns === undefined ? "" : `\n      r == {v \\in DOMAIN ${calls} : ${calls}[v].returned # ""}`}\n  IN IF f # {} THEN LET v == CHOOSE v \\in f : TRUE\n                        m == ${isStrict ? "CheckText" : "OutcomeText"}(${calls}[v].thrown[1])\n                    IN <<m, TRUE, ${shownArguments}, ${JSON.stringify(`${shownName} ${thrownVerb}: `)} \\o m>>\n     ELSE IF t # {} THEN LET m == OutcomeText(${calls}[CHOOSE v \\in t : TRUE].thrown[1])\n                         IN <<m, FALSE, <<>>, ${JSON.stringify(`${shownName} ${thrownVerb} (not a violation): `)} \\o m>>${strayed}\n     ELSE <<>>`,
       );
       const changed = `(${skipped === undefined ? "" : `${skipped} = "" /\\ `}\\E v \\in DOMAIN ${calls} : ${calls}[v].changed)`;
-      const declared = exported.get(name)?.node;
-      const location =
-        declared === undefined
-          ? ""
-          : `, at |-> ${JSON.stringify(`${declared.getSourceFile().fileName}:${declared.getSourceFile().getLineAndCharacterOfPosition(declared.getStart()).line + 1}`)}`;
-      const printed = `${skipped === undefined ? "" : `IF ${skipped} # "" THEN PrintT(${skipped}) ELSE `}IF ${outcome} = <<>> THEN TRUE ELSE IF ${outcome}[2] THEN PrintT(${outcome}[4]) /\\ PrintT([function |-> ${JSON.stringify(shownName)}, arguments |-> ${outcome}[3]${location}]) ELSE PrintT(${outcome}[4])`;
+      const location = getLocation(name);
+      const printed = `${skipped === undefined ? "" : `IF ${skipped} # "" THEN PrintT(${skipped}) ELSE `}IF ${outcome} = <<>> THEN TRUE ELSE IF ${outcome}[2] THEN PrintT(${outcome}[4]) /\\ PrintT([function |-> ${JSON.stringify(shownName)}, arguments |-> ${outcome}[3]${location === undefined ? "" : `, at |-> ${JSON.stringify(location)}`}]) ELSE PrintT(${outcome}[4])`;
       if (isStateless) {
         changes.push(changed);
         checkSteps.push(

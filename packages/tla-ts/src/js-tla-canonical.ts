@@ -42,9 +42,11 @@ import {
   isElementOf,
   isFunctionValue,
   isModelValue as isTlaModelValue,
+  isSameFingerprintValue,
   isSetValue,
   isUnfingerprintableHash,
   isWrittenSlot,
+  LazyRangeFunction,
   markCanonical,
   PAGE_BITS,
   PAGE_SIZE,
@@ -671,6 +673,7 @@ const MAKE_OPEN_SOURCES: (FunctionValue | undefined)[] = [];
 const MAKE_OPEN_RANGES: (Value[] | undefined)[] = [];
 const MAKE_OPEN_STEPS: number[] = [];
 const MAKE_OPEN_KINDS: number[] = [];
+const MAKE_OPEN_DIRTY: number[] = [];
 
 export const makeRecord = (page: CanonicalPage, slot: number): Value => {
   const source = page.sources[slot];
@@ -679,15 +682,16 @@ export const makeRecord = (page: CanonicalPage, slot: number): Value => {
   const start = page.edges[EDGE_STARTS + slot];
   const root = toFiniteFunction(source);
   MAKE_OPEN_SOURCES[0] = root;
-  const rootRange = root.range.slice();
-  MAKE_OPEN_RANGES[0] = rootRange;
+  MAKE_OPEN_RANGES[0] = root.range;
   MAKE_OPEN_KINDS[0] = 0;
+  MAKE_OPEN_DIRTY[0] = 0;
   let open = 0;
   let maxOpen = 0;
   const closeLevel = (level: number) => {
+    if (MAKE_OPEN_DIRTY[level] === 0) return;
+    MAKE_OPEN_DIRTY[level] = 0;
     const inner = MAKE_OPEN_SOURCES[level] as FunctionValue;
     const range = MAKE_OPEN_RANGES[level] as Value[];
-    if (isEveryKept(range, inner.range)) return;
     (MAKE_OPEN_RANGES[level - 1] as Value[])[MAKE_OPEN_STEPS[level - 1] >> 1] =
       MAKE_OPEN_KINDS[level] === 1 ? createTuple(range) : createChangedFunction(inner, range);
   };
@@ -709,22 +713,36 @@ export const makeRecord = (page: CanonicalPage, slot: number): Value => {
       MAKE_OPEN_STEPS[open] = step;
       const next = open + 1;
       MAKE_OPEN_SOURCES[next] = inner;
-      MAKE_OPEN_RANGES[next] = inner.range.slice();
+      MAKE_OPEN_RANGES[next] = inner.range;
       MAKE_OPEN_KINDS[next] = located[offset + 3 + open] & 1;
+      MAKE_OPEN_DIRTY[next] = 0;
       if (next > maxOpen) maxOpen = next;
     }
     const range = MAKE_OPEN_RANGES[open] as Value[];
     const position = located[offset + 2 + depth] >> 1;
-    range[position] = target > 0 ? renameRef(range[position], target) : -target;
+    const curVal = range[position];
+    const nextVal = target > 0 ? renameRef(curVal, target) : -target;
+    if (nextVal !== curVal) {
+      if (MAKE_OPEN_DIRTY[open] === 0) {
+        for (let lv = 0; lv <= open; lv++) {
+          if (MAKE_OPEN_DIRTY[lv] === 0) {
+            MAKE_OPEN_RANGES[lv] = (MAKE_OPEN_SOURCES[lv] as FunctionValue).range.slice();
+            MAKE_OPEN_DIRTY[lv] = 1;
+          }
+        }
+      }
+      (MAKE_OPEN_RANGES[open] as Value[])[position] = nextVal;
+    }
   }
   for (; open > 0; open--) closeLevel(open);
+  const rootDirty = MAKE_OPEN_DIRTY[0] !== 0;
+  const finalRootRange = rootDirty ? (MAKE_OPEN_RANGES[0] as Value[]) : undefined;
+  MAKE_OPEN_DIRTY[0] = 0;
   for (let level = 0; level <= maxOpen; level++) {
     MAKE_OPEN_SOURCES[level] = undefined;
     MAKE_OPEN_RANGES[level] = undefined;
   }
-  return isEveryKept(rootRange, root.range)
-    ? source
-    : markCanonical(createChangedFunction(root, rootRange));
+  return !rootDirty ? source : markCanonical(createChangedFunction(root, finalRootRange!));
 };
 
 const getFingerprintOf = (value: Value, hash: number) =>
@@ -1773,11 +1791,68 @@ const bucketRefs = (value: Value, realm: Realm, refs: number[], path: Path) => {
     positionRefs(bucket, pair.position, realm, refs, path, descriptorRefs);
 };
 
+let cachedObjRefWalkShape = -1;
+let cachedObjRefWalkProtoIdx = -1;
+let cachedObjRefWalkPropsIdx = -1;
+let cachedObjRefWalkKeysIdx = -1;
+let cachedObjRefWalkPrivsIdx = -1;
+
 const objectRefs = (object: Value, realm: Realm, refs: number[], path: Path) => {
-  fieldRefs(object, FIELDS.proto, realm, refs, path, maybeRef);
-  const props = toFiniteFunction(get(object, FIELDS.props));
   const trackPath = path.located !== undefined;
-  if (trackPath) path.steps.push(getFieldIndex(toFiniteFunction(object), FIELDS.props) * 2);
+  let props: FunctionValue;
+  let keys: Value[];
+  let privsVal: Value | undefined;
+  let privsIdx = -1;
+  if (typeof object === "object" && object.kind === "Function") {
+    const shape = object.shape > 0 ? object.shape : getShape(object);
+    let protoIdx = -1;
+    let propsIdx = -1;
+    let keysIdx = -1;
+    if (shape > 0) {
+      if (shape === cachedObjRefWalkShape) {
+        protoIdx = cachedObjRefWalkProtoIdx;
+        propsIdx = cachedObjRefWalkPropsIdx;
+        keysIdx = cachedObjRefWalkKeysIdx;
+        privsIdx = cachedObjRefWalkPrivsIdx;
+      } else {
+        protoIdx = FIELDS.proto.slots[shape];
+        propsIdx = FIELDS.props.slots[shape];
+        keysIdx = FIELDS.keys.slots[shape];
+        privsIdx = FIELDS.privs.slots[shape];
+        if (protoIdx >= 0 && propsIdx >= 0 && keysIdx >= 0 && privsIdx >= 0) {
+          cachedObjRefWalkShape = shape;
+          cachedObjRefWalkProtoIdx = protoIdx;
+          cachedObjRefWalkPropsIdx = propsIdx;
+          cachedObjRefWalkKeysIdx = keysIdx;
+          cachedObjRefWalkPrivsIdx = privsIdx;
+        }
+      }
+    }
+    if (protoIdx >= 0 && propsIdx >= 0 && keysIdx >= 0 && privsIdx >= 0) {
+      const range = object.range;
+      if (trackPath) {
+        path.steps.push(protoIdx * 2);
+        maybeRef(range[protoIdx], realm, refs, path);
+        path.steps.pop();
+        path.steps.push(propsIdx * 2);
+      } else {
+        maybeRef(range[protoIdx], realm, refs, path);
+      }
+      props = toFiniteFunction(range[propsIdx]);
+      keys = getList(range[keysIdx]);
+      privsVal = range[privsIdx];
+    } else {
+      fieldRefs(object, FIELDS.proto, realm, refs, path, maybeRef);
+      props = toFiniteFunction(get(object, FIELDS.props));
+      if (trackPath) path.steps.push(getFieldIndex(toFiniteFunction(object), FIELDS.props) * 2);
+      keys = getList(get(object, FIELDS.keys));
+    }
+  } else {
+    fieldRefs(object, FIELDS.proto, realm, refs, path, maybeRef);
+    props = toFiniteFunction(get(object, FIELDS.props));
+    if (trackPath) path.steps.push(getFieldIndex(toFiniteFunction(object), FIELDS.props) * 2);
+    keys = getList(get(object, FIELDS.keys));
+  }
   let namedPosition = -1;
   let isAscending = true;
   let previousBucket = -Infinity;
@@ -1802,7 +1877,6 @@ const objectRefs = (object: Value, realm: Realm, refs: number[], path: Path) => 
       .sort((left, right) => Number(left.bucket) - Number(right.bucket)))
       positionRefs(props, entry.position, realm, refs, path, bucketRefs);
   }
-  const keys = getList(get(object, FIELDS.keys));
   const keyCount = keys.length;
   if (keyCount > 0) {
     let named: FunctionValue | undefined;
@@ -1869,7 +1943,17 @@ const objectRefs = (object: Value, realm: Realm, refs: number[], path: Path) => 
     if (named !== undefined && trackPath) path.steps.pop();
   }
   if (trackPath) path.steps.pop();
-  fieldRefs(object, FIELDS.privs, realm, refs, path, elementListRefs);
+  if (privsVal !== undefined) {
+    if (trackPath) {
+      path.steps.push(privsIdx * 2);
+      elementListRefs(privsVal, realm, refs, path);
+      path.steps.pop();
+    } else {
+      elementListRefs(privsVal, realm, refs, path);
+    }
+  } else {
+    fieldRefs(object, FIELDS.privs, realm, refs, path, elementListRefs);
+  }
   slotRefs(object, realm, refs, path);
 };
 
@@ -1909,15 +1993,83 @@ const compareUnitValues = (left: Value, right: Value): number => {
 const bindingDomainOrder = new WeakMap<readonly Value[], Int32Array | null>();
 const namedDomainIndex = new WeakMap<readonly Value[], Map<Value, number>>();
 
-const bindingValueRefs = (binding: Value, realm: Realm, refs: number[], path: Path) =>
+let cachedBindingShape = -1;
+let cachedBindingValueIdx = -1;
+
+const bindingValueRefs = (binding: Value, realm: Realm, refs: number[], path: Path) => {
+  if (typeof binding === "object" && binding.kind === "Function") {
+    const shape = binding.shape;
+    if (shape > 0) {
+      let idx: number;
+      if (shape === cachedBindingShape) {
+        idx = cachedBindingValueIdx;
+      } else {
+        idx = FIELDS.value.slots[shape];
+        if (idx !== -1 && cachedBindingShape === -1) {
+          cachedBindingShape = shape;
+          cachedBindingValueIdx = idx;
+        }
+      }
+      if (idx !== -1) {
+        const val = binding.range[idx];
+        if (path.located !== undefined) {
+          path.steps.push(idx * 2);
+          maybeRef(val, realm, refs, path);
+          path.steps.pop();
+        } else {
+          maybeRef(val, realm, refs, path);
+        }
+        return;
+      }
+    }
+  }
   fieldRefs(binding, FIELDS.value, realm, refs, path, maybeRef);
+};
 
 const bindingRefs = (bindings: Value, realm: Realm, refs: number[], path: Path) => {
   const functionValue = toFiniteFunction(bindings);
   const domain = functionValue.domain;
   const len = domain.length;
+  const trackPath = path.located !== undefined;
+  const range = functionValue.range;
+  const visitBindingAt = (pos: number) => {
+    const binding = range[pos];
+    if (typeof binding === "object" && binding.kind === "Function") {
+      const shape = binding.shape;
+      if (shape > 0) {
+        let idx: number;
+        if (shape === cachedBindingShape) {
+          idx = cachedBindingValueIdx;
+        } else {
+          idx = FIELDS.value.slots[shape];
+          if (idx !== -1 && cachedBindingShape === -1) {
+            cachedBindingShape = shape;
+            cachedBindingValueIdx = idx;
+          }
+        }
+        if (idx !== -1) {
+          const val = binding.range[idx];
+          if (!(
+            typeof val === "object" &&
+            val.kind === "ModelValue" &&
+            (val.name === "Absent" || val.name === "Empty")
+          )) {
+            if (trackPath) {
+              path.steps.push(pos * 2, idx * 2);
+              objectRef(val, realm, refs, path);
+              path.steps.length -= 2;
+            } else {
+              objectRef(val, realm, refs, path);
+            }
+          }
+          return;
+        }
+      }
+    }
+    positionRefs(functionValue, pos, realm, refs, path, bindingValueRefs);
+  };
   if (len <= 1) {
-    if (len === 1) positionRefs(functionValue, 0, realm, refs, path, bindingValueRefs);
+    if (len === 1) visitBindingAt(0);
     return;
   }
   let cachedOrder = bindingDomainOrder.get(domain);
@@ -1940,14 +2092,10 @@ const bindingRefs = (bindings: Value, realm: Realm, refs: number[], path: Path) 
     bindingDomainOrder.set(domain, cachedOrder);
   }
   if (cachedOrder === null) {
-    for (let position = 0; position < len; position++) {
-      positionRefs(functionValue, position, realm, refs, path, bindingValueRefs);
-    }
+    for (let position = 0; position < len; position++) visitBindingAt(position);
     return;
   }
-  for (let index = 0; index < len; index++) {
-    positionRefs(functionValue, cachedOrder[index], realm, refs, path, bindingValueRefs);
-  }
+  for (let index = 0; index < len; index++) visitBindingAt(cachedOrder[index]);
 };
 
 const environmentRefs = (environment: Value, realm: Realm, refs: number[], path: Path) => {
@@ -2060,9 +2208,40 @@ export class CanonicalOut implements FunctionValue {
   }
 }
 
-const isSameRecord = (record: Value | undefined, page: CanonicalPage, slot: number) =>
-  record !== undefined &&
-  (record === page.records[slot] || valuesEqual(record, getPageRecord(page, slot)));
+const isSameRecord = (record: Value | undefined, page: CanonicalPage, slot: number) => {
+  if (record === undefined) return false;
+  const existing = page.records[slot];
+  if (record === existing) return true;
+  if (
+    existing === undefined &&
+    page.locations[slot] === undefined &&
+    record === page.sources[slot]
+  ) {
+    return true;
+  }
+  if (record instanceof LazyRangeFunction && record.isDifferentFromBase !== undefined) {
+    const baseTarget =
+      existing ?? (page.locations[slot] === undefined ? page.sources[slot] : undefined);
+    if (
+      baseTarget !== undefined &&
+      typeof baseTarget === "object" &&
+      baseTarget.kind === "Function"
+    ) {
+      const diff = record.isDifferentFromBase(baseTarget);
+      if (diff !== undefined) return !diff;
+    }
+  }
+  if (
+    typeof record === "object" &&
+    record.kind === "Function" &&
+    record.hash !== 0 &&
+    record.hash !== -1
+  ) {
+    const slotHash = page.hashes[slot];
+    if (slotHash !== 0 && slotHash !== -1 && record.hash !== slotHash) return false;
+  }
+  return isSameFingerprintValue(record, existing ?? getPageRecord(page, slot));
+};
 
 export const createCanonicalOut = (
   numbers: Int32Array,
@@ -2409,20 +2588,48 @@ const canonicalStateOf = (
           noteFallback("the step freed what the start held");
           return false;
         }
-        for (let slot = 0; slot < fromPage.records.length; slot++) {
-          if (isDerived) {
-            if (!isWrittenSlot(page, slot) || isSameRecord(page.records[slot], fromPage, slot)) {
-              continue;
+        const pageStart = position * PAGE_SIZE;
+        const slotLimit = Math.min(fromPage.records.length, bound - pageStart);
+        if (slotLimit <= 0) continue;
+        if (isDerived) {
+          const writtenSlots = page.writtenSlots;
+          if (writtenSlots === undefined) continue;
+          const wordCount = (slotLimit + 31) >>> 5;
+          for (let word = 0; word < wordCount; word++) {
+            let mask = writtenSlots[word];
+            while (mask !== 0) {
+              const bit = mask & -mask;
+              const slot = (word << 5) + 31 - Math.clz32(bit);
+              mask ^= bit;
+              if (slot >= slotLimit) break;
+              if (isSameRecord(page.records[slot], fromPage, slot)) continue;
+              const id = pageStart + slot + 1;
+              if (sign > 0 ? id <= realm.objects : id <= 0) {
+                noteFallback("the step wrote a realm object");
+                return false;
+              }
+              const refs: number[] = [];
+              getRefs(getRecord(id), refs);
+              if (!areSameEdges(refs, getSlotEdges(fromPage, slot))) {
+                noteFallback(
+                  `the step changed the edges of a ${sign > 0 ? String(get(getRecord(id), FIELDS.class)) : "environment"}`,
+                );
+                return false;
+              }
+              written.push(sign * id);
             }
-          } else if (isSameRecord(records?.[slot], fromPage, slot)) {
+          }
+          continue;
+        }
+        for (let slot = 0; slot < slotLimit; slot++) {
+          if (isSameRecord(records?.[slot], fromPage, slot)) {
             continue;
           }
-          const id = position * PAGE_SIZE + slot + 1;
+          const id = pageStart + slot + 1;
           if (sign > 0 ? id <= realm.objects : id <= 0) {
             noteFallback("the step wrote a realm object");
             return false;
           }
-          if (id > bound) continue;
           const refs: number[] = [];
           getRefs(getRecord(id), refs);
           if (!areSameEdges(refs, getSlotEdges(fromPage, slot))) {
@@ -2475,10 +2682,36 @@ const canonicalStateOf = (
   const collectChanged = (into: number[]) => {
     for (let position = 0; position < initialPages.length; position++) {
       const page = initialPages[position];
-      if (pages[position] === page) continue;
-      const high = Math.min((position + 1) * PAGE_SIZE, realm.objects);
-      for (let id = position * PAGE_SIZE + 1; id <= high; id++) {
-        if (!valuesEqual(getObject(id), getInitialObject(id))) into.push(id);
+      const current = pages[position];
+      if (current === page) continue;
+      const pageStart = position * PAGE_SIZE;
+      const high = Math.min(pageStart + PAGE_SIZE, realm.objects);
+      const slotLimit = high - pageStart;
+      if (
+        isCanonicalPage(current) &&
+        isCanonicalPage(page) &&
+        current.edges === page.edges &&
+        page.writtenSlots === undefined
+      ) {
+        const writtenSlots = current.writtenSlots;
+        if (writtenSlots === undefined) continue;
+        const wordCount = (slotLimit + 31) >>> 5;
+        for (let word = 0; word < wordCount; word++) {
+          let mask = writtenSlots[word];
+          while (mask !== 0) {
+            const bit = mask & -mask;
+            const slot = (word << 5) + 31 - Math.clz32(bit);
+            mask ^= bit;
+            if (slot >= slotLimit) break;
+            if (!isSameRecord(current.records[slot], page, slot)) into.push(pageStart + slot + 1);
+          }
+        }
+        continue;
+      }
+      for (let id = pageStart + 1; id <= high; id++) {
+        const obj = getObject(id);
+        const initObj = getInitialObject(id);
+        if (obj !== initObj && !isSameFingerprintValue(obj, initObj)) into.push(id);
       }
     }
   };
@@ -2536,12 +2769,26 @@ const canonicalStateOf = (
     let isEveryUnmoved = true;
     for (let index = first; index < end; index++) {
       const target = array[index];
-      const targetNumber = reach(target);
       if (target > 0) {
+        let targetNumber: number;
+        if (target <= objectBound) {
+          targetNumber = target;
+        } else {
+          targetNumber = objectNumbers[target];
+          if (targetNumber === 0) targetNumber = reach(target);
+        }
         if (targetNumber !== target) isEveryUnmoved = false;
         renamed[offset++] = targetNumber;
       } else {
-        if (targetNumber !== -target) isEveryUnmoved = false;
+        const envId = -target;
+        let targetNumber: number;
+        if (envId <= environmentBound) {
+          targetNumber = envId;
+        } else {
+          targetNumber = environmentNumbers[envId];
+          if (targetNumber === 0) targetNumber = reach(target);
+        }
+        if (targetNumber !== envId) isEveryUnmoved = false;
         renamed[offset++] = -targetNumber;
       }
     }
@@ -2630,12 +2877,18 @@ const canonicalStateOf = (
           !isCanonicalPage(rawRecord) &&
           !(rawRecord instanceof TextUnits)
         ) {
-          const packedLoc = sortedLoc === undefined ? undefined : Int32Array.from(sortedLoc);
+          let packedLoc: Int32Array | undefined;
+          if (sortedLoc !== undefined) {
+            packedLoc = new Int32Array(sortedLoc.length);
+            for (let li = 0; li < sortedLoc.length; li++) packedLoc[li] = sortedLoc[li];
+          }
+          const packedRefs = new Int32Array(refs.length);
+          for (let ri = 0; ri < refs.length; ri++) packedRefs[ri] = refs[ri];
           const entry: RawNodeWalkCacheEntry = {
             realmObjects: realm.objects,
             realmEnvironments: realm.environments,
             isClockScan: realm.isClockScan,
-            refs: Int32Array.from(refs),
+            refs: packedRefs,
             located: packedLoc,
             hasClock: realm.foundClock,
             isWeakMap,
@@ -3298,7 +3551,67 @@ const canonicalStateOf = (
     [FIELDS.privs, renameElements],
     [FIELDS.slots, (_slots: Value, object: Value) => renameSlots(object)],
   ];
-  const renameObject = (object: Value) => exceptByFields(object, objectFieldChanges);
+  let cachedObjShape = -1;
+  let cachedObjProtoIdx = -1;
+  let cachedObjPropsIdx = -1;
+  let cachedObjPrivsIdx = -1;
+  let cachedObjSlotsIdx = -1;
+  const renameObject = (object: Value): FunctionValue => {
+    if (typeof object === "object" && object.kind === "Function") {
+      const shape = object.shape > 0 ? object.shape : getShape(object);
+      if (shape > 0) {
+        let protoIdx: number;
+        let propsIdx: number;
+        let privsIdx: number;
+        let slotsIdx: number;
+        if (shape === cachedObjShape) {
+          protoIdx = cachedObjProtoIdx;
+          propsIdx = cachedObjPropsIdx;
+          privsIdx = cachedObjPrivsIdx;
+          slotsIdx = cachedObjSlotsIdx;
+        } else {
+          protoIdx = PROTO_SLOTS[shape];
+          propsIdx = PROPS_SLOTS[shape];
+          privsIdx = PRIVS_SLOTS[shape];
+          slotsIdx = SLOTS_SLOTS[shape];
+          if (protoIdx >= 0 && propsIdx >= 0 && privsIdx >= 0 && slotsIdx >= 0) {
+            cachedObjShape = shape;
+            cachedObjProtoIdx = protoIdx;
+            cachedObjPropsIdx = propsIdx;
+            cachedObjPrivsIdx = privsIdx;
+            cachedObjSlotsIdx = slotsIdx;
+          }
+        }
+        if (protoIdx >= 0 && propsIdx >= 0 && privsIdx >= 0 && slotsIdx >= 0) {
+          const range = object.range;
+          const oldProto = range[protoIdx];
+          const newProto = renameMaybe(oldProto);
+          const oldProps = range[propsIdx];
+          const newProps = renameProps(oldProps);
+          const oldPrivs = range[privsIdx];
+          const newPrivs = renameElements(oldPrivs);
+          const oldSlots = range[slotsIdx];
+          const newSlots = renameSlots(object);
+          if (
+            newProto === oldProto &&
+            newProps === oldProps &&
+            newPrivs === oldPrivs &&
+            newSlots === oldSlots &&
+            object.writtenKeys === undefined
+          ) {
+            return object;
+          }
+          const nextRange = range.slice();
+          nextRange[protoIdx] = newProto;
+          nextRange[propsIdx] = newProps;
+          nextRange[privsIdx] = newPrivs;
+          nextRange[slotsIdx] = newSlots;
+          return createChangedFunction(object, nextRange);
+        }
+      }
+    }
+    return exceptByFields(object, objectFieldChanges);
+  };
   const renameBinding = (binding: Value) => exceptField1(binding, FIELDS.value, renameMaybe);
   const renameBindings = (bindings: Value) => mapRange(bindings, renameBinding);
   const declarativeFieldChanges: readonly FieldChange[] = [
@@ -3712,8 +4025,26 @@ const canonicalStateOf = (
           for (let index = edgeStart; index < edgeEnd; index++) {
             pageScratch[pageAt++] = walkRenamed[index];
           }
-          if (!isWalked) keepSlot(node, nodePage, slots, true);
-          else rename(node, number, flags, nodePage, renameRecord, slots);
+          if (!isWalked) {
+            keepSlot(node, nodePage, slots, true);
+          } else if (
+            nodePage !== undefined &&
+            (flags & EDGES_UNMOVED) !== 0 &&
+            (!isObjectWalk ||
+              !nodePage.hasClassBits ||
+              !hasSlotBit(nodePage.edges, WEAK_CLASS_BITS, getSlot(node)))
+          ) {
+            const ns = getSlot(node);
+            const sc = slots.count++;
+            slots.records[sc] = nodePage.records[ns];
+            slots.sources[sc] = nodePage.sources[ns];
+            slots.plans[sc] = nodePage.plans[ns];
+            slots.hashes[sc] = nodePage.hashes[ns];
+            slots.fingerprints[sc] = nodePage.fingerprints[ns];
+            slots.isInPlace[sc] = (node > 0 ? node : -node) === number ? 1 : 0;
+          } else {
+            rename(node, number, flags, nodePage, renameRecord, slots);
+          }
         }
         locations[slot] = getLocated(
           node,

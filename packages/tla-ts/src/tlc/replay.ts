@@ -48,6 +48,7 @@ import {
   getBoundScopes,
   getChargedBounds,
   getLazyFunction,
+  getEnteredFunctionBody,
   hasLookupValue,
   getMissingArgumentDescriber,
   getElementAt,
@@ -825,6 +826,8 @@ const visitDefined = (
     ) {
       return visit(replay, operator.body, items, operator.scope, partial, node);
     }
+    const functionBody = getEnteredFunctionBody(definition, replay.environment);
+    if (functionBody) return visit(replay, functionBody, items, undefined, partial, node);
     const variableIndex = binding
       ? undefined
       : replay.environment.variableIndex.get(expression.name);
@@ -972,7 +975,11 @@ const visitAssignment = (
     }
   }
   const enumerator = coverage ? createChargedEnumerator(coverage, set, elements, false) : undefined;
-  const count = getElementCount(elements);
+  // TLC's \in enumerates an interval without sizing it, which fails past 2^31 - 1 elements.
+  const count =
+    !Array.isArray(elements) && elements.kind === "Interval"
+      ? Math.max(0, elements.high - elements.low + 1)
+      : getElementCount(elements);
   for (let position = 0; position < count; position++) {
     enumerator?.next();
     proceedWith(getElementAt(elements, position));

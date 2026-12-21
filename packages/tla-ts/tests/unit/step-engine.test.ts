@@ -635,6 +635,45 @@ describe("runs a script's typed array operations on the native heap", () => {
   });
 });
 
+describe("converts a native index and argument list as the spec does", () => {
+  const getSource = (expected: string) => `
+    function count() {
+      return 1;
+    }
+    const empty = new ArrayBuffer(-0);
+    const view = new DataView(new ArrayBuffer(4), -0, -0);
+    const thrown = [undefined, null, 1].map((list) => {
+      try {
+        return String(Reflect.apply(count, null, list));
+      } catch (error) {
+        return error.constructor.name;
+      }
+    });
+    const seen = [Object.is(empty.byteLength, 0), Object.is(view.byteOffset, 0),
+      Object.is(view.byteLength, 0), ...thrown].join();
+    if (seen !== ${JSON.stringify(expected)}) throw new Error("seen " + seen);
+  `;
+
+  it("turns -0 into +0 and rejects a list that isn't an object", async () => {
+    const source = getSource("true,true,true,TypeError,TypeError,TypeError");
+    expect(() => runInNewContext(source)).not.toThrow();
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getEntries(native, "Program compared")).toBe(1);
+    expect(getCounts(native)).toEqual(getCounts(await checkTest262Script(source, "off")));
+  });
+
+  it("stops where the script expects -0 and calls with no list", async () => {
+    const source = getSource("false,false,false,1,1,TypeError");
+    expect(() => runInNewContext(source)).toThrow(
+      "seen true,true,true,TypeError,TypeError,TypeError",
+    );
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("error");
+    expect(native.message).toBe((await checkTest262Script(source, "off")).message);
+  });
+});
+
 describe("keeps typed array pages private to each successor", () => {
   const source = `
     let values = new Uint16Array(130);
@@ -4069,6 +4108,38 @@ export const add = (first: Box, second: Box) => first.value + second.value;
   });
 });
 
+describe("captures record fields in a type predicate's converter", () => {
+  const source = `export const check = (isOne: (value: 1 | 2) => value is 1) => {
+  if (!isOne(1) || isOne(2)) throw new Error("wrong predicate");
+  return 1;
+};
+`;
+
+  it("reads the converted keys and the current state natively", async () => {
+    const native = await checkModel(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getEntries(native, "Convert")).toBeGreaterThan(0);
+    expect(native.fallbacks.filter((entry) => entry[0].startsWith("native: Convert"))).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+
+  it("falls back when the guard reads an older state", async () => {
+    const change: [string, string] = [
+      String.raw`va == NewArray(ka.s, [i \in DOMAIN keyOrder |-> Bool(IsOfType`,
+      String.raw`later == NewArray(ka.s, <<>>)
+      va == NewArray(later.s, [i \in DOMAIN keyOrder |-> Bool(ka.s.objs.size < later.s.objs.size /\ IsOfType`,
+    ];
+    const native = await checkModel(source, "on", "spec.ts", change);
+    const tla = await checkModel(source, "off", "spec.ts", change);
+    expect(tla.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(tla));
+    expect(getNativeFallbacks(native)).toContainEqual([
+      expect.stringMatching(/^native: Convert\d+@ProgramCode: a stale state$/),
+      1,
+    ]);
+  });
+});
+
 describe("reuses a conversion within one expansion", () => {
   const getSource = (most: number) =>
     `class Box {
@@ -4266,9 +4337,9 @@ export const add = (by: 1 | 2) => total.bump(by);
     );
     const [native, off] = runScript(source, ["on", "off"], "spec.ts");
     expect(off.output).toContain(
-      "State 2: <pair(1,[constructed |-> [box |-> <<0>>]]) line 825, col 19 to line 825, col 64 of module ProgramCode>",
+      "State 2: <pair(1,[constructed |-> [box |-> <<0>>]]) line 826, col 19 to line 826, col 64 of module ProgramCode>",
     );
-    expect(off.output).toContain("3. Line 821, column 3 to line 824, column 72 in ProgramCode");
+    expect(off.output).toContain("3. Line 822, column 3 to line 825, column 72 in ProgramCode");
     expect(native).toEqual(off);
   });
 });

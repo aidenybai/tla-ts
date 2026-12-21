@@ -238,7 +238,11 @@ export interface Closure {
   definition?: Definition;
 }
 
-type Operator = Closure | Builtin | OperatorValue;
+interface CallerContextCall {
+  callIn: (args: Value[], caller: Context) => Value;
+}
+
+type Operator = Closure | Builtin | OperatorValue | (OperatorValue & CallerContextCall);
 
 interface CodeSite {
   expression: Expression;
@@ -769,6 +773,7 @@ const describeNonTupleFilterElement = (pattern: TuplePattern, element: Value) =>
   `Attempted to check if the value:\n${prettyPrint(formatValue(element))}\nis an element of a set of ${pattern.names.length}-tuples.`;
 
 // Deviation from TLC: ContextEnumerator#nextElement rejects a function on 1..n bound to a tuple pattern, and Tool's {<<a, b>> \in S : P} and FcnLambdaValue#toFcnRcd fail to cast it to TupleValue.
+// Deviation from TLC: Tool's {<<a, b>> \in S : P} and FcnLambdaValue#toFcnRcd cast an element to TupleValue without checking its length, so TLC leaks a ClassCastException or an index error, or binds part of a longer tuple.
 const bindPattern = (
   scope: Scope | undefined,
   pattern: BoundPattern,
@@ -1646,6 +1651,14 @@ export const hasLookupValue = (definition: Definition, environment: Environment)
   hasStartupValue(definition, environment) ||
   (definition.kind === "Operator" && getBodyLiteral(definition.body, environment) !== undefined);
 
+export const getEnteredFunctionBody = (
+  definition: Definition | undefined,
+  environment: Environment,
+) =>
+  definition?.kind === "Function" && !hasLookupValue(definition, environment)
+    ? getFunctionConstruction(definition)
+    : undefined;
+
 export interface StartupSubstitute {
   key: string;
   target: string;
@@ -2207,6 +2220,9 @@ const forceThunk = (thunk: Thunk, context: Context) => {
     (thunk.isReleased || context.isPrimed !== true) &&
     (context.state === thunk.state || isStateWithin(context.state, thunk.state)) &&
     (context.next === thunk.next || isStateWithin(context.next, thunk.next)) &&
+    // TLC evaluates a LazyValue again under a state, so its CallStackTool replay sources a substitute's sets anew.
+    (context.environment.callStack === undefined ||
+      !context.environment.definitionThunks.has(thunk)) &&
     // TLC builds the function again at each reference, and outside KeepLazy evaluates each element.
     !(
       thunk.isRebuilt &&
@@ -2377,15 +2393,27 @@ const callOperatorWithValues = (operator: Operator, args: Value[], context: Cont
 };
 
 // Deviation from TLC: OpLambdaValue#eval throws a NullPointerException on a built-in operator such as SUBSET, whose OpDefNode has no body.
-const toOperatorValue = (operator: Operator, name: string, context: Context): OperatorValue => {
+const toOperatorValue = (
+  operator: Operator,
+  name: string,
+  context: Context,
+): OperatorValue | (OperatorValue & CallerContextCall) => {
   if (operator.kind === "Operator") return operator;
   const coverage = context.environment.coverage;
   const arity = getArity(operator);
+  // TLC's OpLambdaValue#eval evaluates its body with the Tool that built it, so a value the search built records no frames while a trace is rebuilt.
+  const environment = context.environment;
+  const getCallContext = (caller: Context) =>
+    caller.environment === environment ? caller : { ...caller, environment };
   // TLC's OpLambdaValue#eval, which a Java override or a split action calls, evaluates the operator's body without a cost model.
-  const call = coverage
-    ? (args: Value[]) =>
-        runAtCoverageNode(coverage, -1, () => callOperatorWithValues(operator, args, context))
-    : (args: Value[]) => callOperatorWithValues(operator, args, context);
+  const callIn = coverage
+    ? (args: Value[], caller: Context) =>
+        runAtCoverageNode(coverage, -1, () =>
+          callOperatorWithValues(operator, args, getCallContext(caller)),
+        )
+    : (args: Value[], caller: Context) =>
+        callOperatorWithValues(operator, args, getCallContext(caller));
+  const call = (args: Value[]) => callIn(args, context);
   return operator.kind === "Builtin" && operator.signature !== undefined
     ? {
         kind: "Operator",
@@ -2393,9 +2421,10 @@ const toOperatorValue = (operator: Operator, name: string, context: Context): Op
         name,
         arity,
         call,
+        callIn,
         signature: operator.signature,
       }
-    : { kind: "Operator", javaClass: "OpLambdaValue", name, arity, call };
+    : { kind: "Operator", javaClass: "OpLambdaValue", name, arity, call, callIn };
 };
 
 export const evaluateOperatorValue = (expression: Expression, context: Context) => {
@@ -2554,6 +2583,8 @@ const compileArgumentBinder = (
     const global = isLocallyResolved(argument)
       ? undefined
       : findGlobalName(argument.name, environment);
+    // TLC's enabled enters an argument's LazyValue, so it reports a value where the argument was written.
+    const runtime = environment.runtime;
     if (global?.kind === "Value") {
       const binding: ArgumentBinding = {
         kind: "Value",
@@ -2561,12 +2592,16 @@ const compileArgumentBinder = (
         argument: environment.callStack ? argument : undefined,
         isSelf: false,
       };
-      return () => binding;
+      return environment.callStack
+        ? () => binding
+        : (context) =>
+            runtime.evalControl === "Enabled" ? createThunk(argument, context, undefined) : binding;
     }
     if (global === undefined && !environment.callStack) {
       return (context) => {
         const binding = lookupScope(context.scope, argument.name);
-        return binding?.kind === "Value" || binding?.kind === "Thunk"
+        return binding?.kind === "Thunk" ||
+          (binding?.kind === "Value" && runtime.evalControl !== "Enabled")
           ? binding
           : createThunk(argument, context, undefined);
       };
@@ -2937,8 +2972,10 @@ const callOperator = (
       ? evaluateTailCalls(operator, tail, bodyContext)
       : evaluate(operator.body, bodyContext);
   }
-  if (operator.kind === "Operator")
-    return operator.call(args.map((argument) => evaluate(argument, context)));
+  if (operator.kind === "Operator") {
+    const values = args.map((argument) => evaluate(argument, context));
+    return "callIn" in operator ? operator.callIn(values, context) : operator.call(values);
+  }
   if (operator.isLazy) {
     return operator.evaluateLazy
       ? operator.evaluateLazy(args, context)
@@ -4320,7 +4357,7 @@ const compileCoveredBuiltin = (
       leftValue: Value,
       rightValue: Value,
       onDraw: (() => void) | undefined,
-    ) => combineSets(operator, leftValue, rightValue, onDraw);
+    ) => combineSets(operator, leftValue, rightValue, coverage.isMember, onDraw);
     return (context) => {
       const leftValue = left(context);
       const rightValue = right(context);

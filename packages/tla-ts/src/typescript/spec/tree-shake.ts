@@ -1,4 +1,12 @@
 import ts from "@typescript/typescript6";
+import {
+  flushShakeDiskCache,
+  loadCachedFileShake,
+  loadCachedSccPurity,
+  saveCachedFileShake,
+  saveCachedSccPurity,
+  type SerializedFileShake,
+} from "./module-unit";
 import type { ProgramFile } from "./specialize";
 
 const SK = ts.SyntaxKind;
@@ -6,7 +14,7 @@ const SK = ts.SyntaxKind;
 interface NamedImportItem {
   readonly local: string;
   readonly imported: string;
-  readonly node: ts.ImportSpecifier;
+  readonly node?: ts.ImportSpecifier;
 }
 
 interface ImportDeclInfo {
@@ -21,7 +29,7 @@ interface ImportDeclInfo {
 interface NamedExportItem {
   readonly exportName: string;
   readonly localOrImportName: string;
-  readonly node: ts.ExportSpecifier;
+  readonly node?: ts.ExportSpecifier;
 }
 
 interface ExportDeclInfo {
@@ -65,6 +73,11 @@ type TopLevelBinding =
     };
 
 interface FileShakeAst {
+  readonly stmtCount: number;
+  readonly isSummaryOnly: boolean;
+  readonly hasGlobalPropWrites: boolean;
+  readonly globalPropWriteKeyNames: readonly string[];
+  readonly safeConstExports: ReadonlySet<string>;
   readonly hasBailout: boolean;
   readonly mutatesBuiltins: boolean;
   readonly globalPropWriteKeys: readonly ts.Expression[];
@@ -87,6 +100,159 @@ interface FileShakeAst {
   readonly stmtNsEscaped: readonly (readonly string[])[];
   readonly allStaticSpecifiers: readonly string[];
 }
+
+const EMPTY_HOISTED = new Set<string>();
+const EMPTY_BINDINGS = new Map<string, TopLevelBinding>();
+const EMPTY_GLOBAL_KEYS: readonly ts.Expression[] = [];
+const EMPTY_STRINGS: readonly string[] = [];
+const EMPTY_STRING_SET: ReadonlySet<string> = new Set<string>();
+const hydratedSummaryCache = new WeakMap<SerializedFileShake, FileShakeAst>();
+
+interface LibShakeEntry {
+  readonly rawTextHash: string;
+  readonly allExports: boolean;
+  readonly exports: ReadonlySet<string>;
+}
+
+interface LibShakeSnapshot {
+  readonly files: ReadonlyMap<string, LibShakeEntry>;
+  readonly totalExports: number;
+}
+
+const MAX_LIB_SHAKE_CACHE = 12;
+const libShakeCache: LibShakeSnapshot[] = [];
+
+const serializeFileShakeAst = (ast: FileShakeAst): SerializedFileShake => ({
+  stmtCount: ast.stmtCount,
+  hasBailout: ast.hasBailout,
+  mutatesBuiltins: ast.mutatesBuiltins,
+  hasGlobalPropWrites: ast.hasGlobalPropWrites,
+  ...(ast.globalPropWriteKeyNames.length > 0
+    ? { globalPropWriteKeyNames: ast.globalPropWriteKeyNames }
+    : {}),
+  ...(ast.safeConstExports.size > 0 ? { safeConstExports: [...ast.safeConstExports] } : {}),
+  hasTopLevelAwait: ast.hasTopLevelAwait,
+  imports: [...ast.imports.entries()].map(([k, v]) => [k, v.specifier, v.importedName, v.stmtIdx]),
+  importDecls: ast.importDecls.map((d) => ({
+    stmtIdx: d.stmtIdx,
+    specifier: d.specifier,
+    isBare: d.isBare,
+    ...(d.defaultLocal !== undefined ? { defaultLocal: d.defaultLocal } : {}),
+    ...(d.nsLocal !== undefined ? { nsLocal: d.nsLocal } : {}),
+    named: d.named.map((n) => [n.local, n.imported]),
+  })),
+  exportDecls: ast.exportDecls.map((d) => ({
+    stmtIdx: d.stmtIdx,
+    ...(d.specifier !== undefined ? { specifier: d.specifier } : {}),
+    isStar: d.isStar,
+    ...(d.nsExportName !== undefined ? { nsExportName: d.nsExportName } : {}),
+    named: d.named.map((n) => [n.exportName, n.localOrImportName]),
+  })),
+  localExports: [...ast.localExports.entries()].map(([k, v]) => [
+    k,
+    v.stmtIdx,
+    v.localName ?? null,
+  ]),
+  reExports: [...ast.reExports.entries()].map(([k, v]) => [
+    k,
+    v.specifier,
+    v.importedName,
+    v.stmtIdx,
+  ]),
+  starExports: ast.starExports.map((s) => [s.specifier, s.stmtIdx]),
+  declToStmts: [...ast.declToStmts.entries()],
+  stmtDeclNames: ast.stmtDeclNames,
+  stmtOwnerAttach: ast.stmtOwnerAttach.map((v) => v ?? null),
+  stmtRefs: ast.stmtRefs,
+  stmtNsProps: ast.stmtNsProps,
+  stmtNsEscaped: ast.stmtNsEscaped,
+  allStaticSpecifiers: ast.allStaticSpecifiers,
+});
+
+const hydrateFileShakeAst = (s: SerializedFileShake): FileShakeAst => {
+  const existing = hydratedSummaryCache.get(s);
+  if (existing !== undefined) return existing;
+  const imports = new Map<string, ImportBinding>();
+  for (let i = 0; i < s.imports.length; i++) {
+    const [k, specifier, importedName, stmtIdx] = s.imports[i];
+    imports.set(k, { specifier, importedName, stmtIdx });
+  }
+  const importDecls: ImportDeclInfo[] = new Array(s.importDecls.length);
+  const importDeclByStmt = new Map<number, ImportDeclInfo>();
+  for (let i = 0; i < s.importDecls.length; i++) {
+    const d = s.importDecls[i];
+    const info: ImportDeclInfo = {
+      stmtIdx: d.stmtIdx,
+      specifier: d.specifier,
+      isBare: d.isBare,
+      defaultLocal: d.defaultLocal,
+      nsLocal: d.nsLocal,
+      named: d.named.map(([local, imported]) => ({ local, imported })),
+    };
+    importDecls[i] = info;
+    importDeclByStmt.set(d.stmtIdx, info);
+  }
+  const exportDecls: ExportDeclInfo[] = new Array(s.exportDecls.length);
+  const exportDeclByStmt = new Map<number, ExportDeclInfo>();
+  for (let i = 0; i < s.exportDecls.length; i++) {
+    const d = s.exportDecls[i];
+    const info: ExportDeclInfo = {
+      stmtIdx: d.stmtIdx,
+      specifier: d.specifier,
+      isStar: d.isStar,
+      nsExportName: d.nsExportName,
+      named: d.named.map(([exportName, localOrImportName]) => ({ exportName, localOrImportName })),
+    };
+    exportDecls[i] = info;
+    exportDeclByStmt.set(d.stmtIdx, info);
+  }
+  const localExports = new Map<string, LocalExportEntry>();
+  for (let i = 0; i < s.localExports.length; i++) {
+    const [k, stmtIdx, localName] = s.localExports[i];
+    localExports.set(k, { stmtIdx, localName: localName ?? undefined });
+  }
+  const reExports = new Map<string, ReExportEntry>();
+  for (let i = 0; i < s.reExports.length; i++) {
+    const [k, specifier, importedName, stmtIdx] = s.reExports[i];
+    reExports.set(k, { specifier, importedName, stmtIdx });
+  }
+  const starExports = s.starExports.map(([specifier, stmtIdx]) => ({ specifier, stmtIdx }));
+  const declToStmts = new Map<string, readonly number[]>(s.declToStmts);
+  const stmtOwnerAttach = s.stmtOwnerAttach.map((v) => v ?? undefined);
+  const ast: FileShakeAst = {
+    stmtCount: s.stmtCount,
+    isSummaryOnly: true,
+    hasGlobalPropWrites: s.hasGlobalPropWrites,
+    globalPropWriteKeyNames: s.globalPropWriteKeyNames ?? EMPTY_STRINGS,
+    safeConstExports:
+      s.safeConstExports !== undefined && s.safeConstExports.length > 0
+        ? new Set(s.safeConstExports)
+        : EMPTY_STRING_SET,
+    hasBailout: s.hasBailout,
+    mutatesBuiltins: s.mutatesBuiltins,
+    globalPropWriteKeys: EMPTY_GLOBAL_KEYS,
+    hasTopLevelAwait: s.hasTopLevelAwait,
+    imports,
+    importDecls,
+    importDeclByStmt,
+    exportDecls,
+    exportDeclByStmt,
+    localExports,
+    reExports,
+    starExports,
+    declToStmts,
+    hoistedFnNames: EMPTY_HOISTED,
+    bindings: EMPTY_BINDINGS,
+    stmtDeclNames: s.stmtDeclNames,
+    stmtOwnerAttach,
+    stmtRefs: s.stmtRefs,
+    stmtNsProps: s.stmtNsProps,
+    stmtNsEscaped: s.stmtNsEscaped,
+    allStaticSpecifiers: s.allStaticSpecifiers,
+  };
+  hydratedSummaryCache.set(s, ast);
+  return ast;
+};
 
 const KNOWN_PURE_GLOBALS = new Set([
   "undefined",
@@ -981,7 +1147,78 @@ const analyzeSourceFile = (sf: ts.SourceFile): FileShakeAst => {
     }
   }
 
+  const isSafeConstInit = (init: ts.Expression): boolean => {
+    const u = unwrapExpr(init);
+    if (ts.isStringLiteral(u) || ts.isNoSubstitutionTemplateLiteral(u)) {
+      return !WATCHED_BUILTINS.has(u.text);
+    }
+    if (ts.isCallExpression(u)) {
+      const c = unwrapExpr(u.expression);
+      if (
+        (ts.isIdentifier(c) && c.text === "Symbol") ||
+        (ts.isPropertyAccessExpression(c) &&
+          ts.isIdentifier(c.expression) &&
+          c.expression.text === "Symbol" &&
+          c.name.text === "for")
+      ) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  // Filter out globalThis[key] writes whose key is already proven safe as a local non-reassigned const.
+  if (globalPropWriteKeys.length > 0 && !mutatesBuiltins) {
+    let writeIdx = 0;
+    for (let i = 0; i < globalPropWriteKeys.length; i++) {
+      const arg = globalPropWriteKeys[i];
+      let locallySafe = false;
+      if (ts.isIdentifier(arg)) {
+        const b = bindings.get(arg.text);
+        if (
+          b !== undefined &&
+          b.kind === "var" &&
+          b.isConst &&
+          !b.isReassigned &&
+          b.init !== undefined &&
+          isSafeConstInit(b.init)
+        ) {
+          locallySafe = true;
+        }
+      }
+      if (!locallySafe) globalPropWriteKeys[writeIdx++] = arg;
+    }
+    globalPropWriteKeys.length = writeIdx;
+  }
+
+  const globalPropWriteKeyNames: string[] = [];
+  for (let i = 0; i < globalPropWriteKeys.length; i++) {
+    const arg = globalPropWriteKeys[i];
+    if (ts.isIdentifier(arg)) globalPropWriteKeyNames.push(arg.text);
+  }
+  const safeConstExports = new Set<string>();
+  for (const [expName, localExp] of localExports) {
+    if (localExp.localName === undefined) continue;
+    const b = bindings.get(localExp.localName);
+    if (
+      b !== undefined &&
+      b.kind === "var" &&
+      b.isConst &&
+      !b.isReassigned &&
+      b.init !== undefined &&
+      isSafeConstInit(b.init)
+    ) {
+      safeConstExports.add(expName);
+    }
+  }
+
   const ast: FileShakeAst = {
+    stmtCount: stmts.length,
+    isSummaryOnly: false,
+    hasGlobalPropWrites: globalPropWriteKeys.length > 0,
+    globalPropWriteKeyNames:
+      globalPropWriteKeyNames.length > 0 ? globalPropWriteKeyNames : EMPTY_STRINGS,
+    safeConstExports: safeConstExports.size > 0 ? safeConstExports : EMPTY_STRING_SET,
     hasBailout,
     mutatesBuiltins,
     globalPropWriteKeys,
@@ -1090,15 +1327,40 @@ export const pruneModuleGraph = (
       }
       continue;
     }
+    if (i >= 1 && file.ensureSourceFile !== undefined && file.rawTextHash !== undefined) {
+      const cached = loadCachedFileShake(file.rawTextHash);
+      if (cached !== undefined) {
+        if (cached.hasBailout) return files;
+        if (cached.mutatesBuiltins) anyMutatesBuiltins = true;
+        asts[i] = hydrateFileShakeAst(cached);
+        continue;
+      }
+    }
     if (file.ensureSourceFile !== undefined) {
       file.sourceFile = file.ensureSourceFile();
       file.ensureSourceFile = undefined;
     }
     const ast = analyzeSourceFile(file.sourceFile);
+    if (i >= 1 && file.rawTextHash !== undefined) {
+      saveCachedFileShake(file.rawTextHash, serializeFileShakeAst(ast));
+    }
     if (ast.hasBailout) return files;
     if (ast.mutatesBuiltins) anyMutatesBuiltins = true;
     asts[i] = ast;
   }
+
+  const ensureParsed = (fileIdx: number): FileShakeAst | undefined => {
+    const existing = asts[fileIdx];
+    if (existing === undefined || !existing.isSummaryOnly) return existing;
+    const file = files[fileIdx];
+    if (file.ensureSourceFile !== undefined) {
+      file.sourceFile = file.ensureSourceFile();
+      file.ensureSourceFile = undefined;
+    }
+    const full = analyzeSourceFile(file.sourceFile);
+    asts[fileIdx] = full;
+    return full;
+  };
 
   // Step 2: Compute Tarjan SCCs on the static ES module import/re-export graph.
   const n = files.length;
@@ -1170,9 +1432,10 @@ export const pruneModuleGraph = (
     const localExp = ast.localExports.get(exportName);
     if (localExp !== undefined) {
       if (localExp.localName !== undefined) {
-        const b = ast.bindings.get(localExp.localName);
+        const full = ast.isSummaryOnly ? ensureParsed(fileIdx)! : ast;
+        const b = full.bindings.get(localExp.localName);
         if (b !== undefined) {
-          return { fileIdx, binding: b, isHoisted: ast.hoistedFnNames.has(localExp.localName) };
+          return { fileIdx, binding: b, isHoisted: full.hoistedFnNames.has(localExp.localName) };
         }
         // Local export of an imported binding: `import { x } from "./y"; export { x }`
         const imp = ast.imports.get(localExp.localName);
@@ -1244,7 +1507,7 @@ export const pruneModuleGraph = (
     depth = 0,
   ): { fileIdx: number; binding: TopLevelBinding } | undefined => {
     if (depth > 8) return undefined;
-    const ast = asts[fileIdx];
+    const ast = ensureParsed(fileIdx);
     if (ast === undefined) return undefined;
     const e = unwrapExpr(expr);
 
@@ -1333,10 +1596,71 @@ export const pruneModuleGraph = (
   };
 
   // Check any `globalThis[key] = ...` writes across modules to verify `key` is a non-builtin constant string/symbol.
+  const isExportSummarySafeConst = (
+    fileIdx: number,
+    exportName: string,
+    visited: Set<string>,
+  ): boolean => {
+    const key = `${fileIdx}\0${exportName}`;
+    if (visited.has(key)) return false;
+    visited.add(key);
+    const curAst = asts[fileIdx];
+    if (curAst === undefined) return false;
+    if (curAst.safeConstExports.has(exportName)) return true;
+    const localExp = curAst.localExports.get(exportName);
+    if (localExp !== undefined) {
+      if (localExp.localName !== undefined) {
+        const imp = curAst.imports.get(localExp.localName);
+        if (imp !== undefined && imp.importedName !== "*") {
+          const t = files[fileIdx].targets.get(imp.specifier);
+          if (t !== undefined && t > 0) {
+            return isExportSummarySafeConst(t - 1, imp.importedName, visited);
+          }
+        }
+      }
+      return false;
+    }
+    const reExp = curAst.reExports.get(exportName);
+    if (reExp !== undefined && reExp.importedName !== "*") {
+      const t = files[fileIdx].targets.get(reExp.specifier);
+      if (t !== undefined && t > 0) {
+        return isExportSummarySafeConst(t - 1, reExp.importedName, visited);
+      }
+      return false;
+    }
+    for (let si = 0; si < curAst.starExports.length; si++) {
+      const t = files[fileIdx].targets.get(curAst.starExports[si].specifier);
+      if (t !== undefined && t > 0 && isExportSummarySafeConst(t - 1, exportName, visited)) {
+        return true;
+      }
+    }
+    return false;
+  };
   if (!anyMutatesBuiltins) {
     for (let i = 0; i < n && !anyMutatesBuiltins; i++) {
-      const ast = asts[i];
-      if (ast === undefined) continue;
+      const rawAst = asts[i];
+      if (rawAst === undefined || !rawAst.hasGlobalPropWrites) continue;
+      if (rawAst.isSummaryOnly && rawAst.globalPropWriteKeyNames.length > 0) {
+        let allSafeFromSummary = true;
+        for (let k = 0; k < rawAst.globalPropWriteKeyNames.length; k++) {
+          const imp = rawAst.imports.get(rawAst.globalPropWriteKeyNames[k]);
+          if (imp === undefined || imp.importedName === "*") {
+            allSafeFromSummary = false;
+            break;
+          }
+          const t = files[i].targets.get(imp.specifier);
+          if (
+            t === undefined ||
+            t <= 0 ||
+            !isExportSummarySafeConst(t - 1, imp.importedName, new Set())
+          ) {
+            allSafeFromSummary = false;
+            break;
+          }
+        }
+        if (allSafeFromSummary) continue;
+      }
+      const ast = ensureParsed(i)!;
       for (let k = 0; k < ast.globalPropWriteKeys.length; k++) {
         const resolved = resolveBindingExpr(i, ast.globalPropWriteKeys[k], -1);
         let safe = false;
@@ -3606,8 +3930,8 @@ export const pruneModuleGraph = (
   const hasOwnImpureStmt = new Uint8Array(n);
 
   const evalFilePurity = (fileIdx: number) => {
+    const ast = ensureParsed(fileIdx);
     const file = files[fileIdx];
-    const ast = asts[fileIdx];
     if (ast === undefined) {
       hasOwnImpureStmt[fileIdx] = 1;
       return;
@@ -3744,17 +4068,27 @@ export const pruneModuleGraph = (
       }
     }
     let coneKey: string | undefined;
+    let allHaveRawHash = cacheable;
     if (cacheable) {
-      // Sort members by sourceFileId for a canonical SCC key independent of file traversal order.
+      const getFileCacheId = (idx: number): string => {
+        const rh = files[idx].rawTextHash;
+        if (rh !== undefined) return rh;
+        allHaveRawHash = false;
+        return `#${getSourceFileId(files[idx].sourceFile)}`;
+      };
+      const fileCacheIds = new Map<number, string>();
+      for (let mi = 0; mi < members.length; mi++) {
+        fileCacheIds.set(members[mi], getFileCacheId(members[mi]));
+      }
+      // Sort members by content hash (or sourceFileId) for a canonical SCC key independent of file traversal order.
       const ordered =
         members.length === 1
           ? members
-          : members
-              .slice()
-              .sort(
-                (a, b) =>
-                  getSourceFileId(files[a].sourceFile) - getSourceFileId(files[b].sourceFile),
-              );
+          : members.slice().sort((a, b) => {
+              const ka = fileCacheIds.get(a)!;
+              const kb = fileCacheIds.get(b)!;
+              return ka < kb ? -1 : ka > kb ? 1 : 0;
+            });
       const localPos = new Map<number, number>();
       if (ordered.length > 1) {
         for (let mi = 0; mi < ordered.length; mi++) localPos.set(ordered[mi], mi);
@@ -3763,7 +4097,7 @@ export const pruneModuleGraph = (
       for (let mi = 0; mi < ordered.length; mi++) {
         const m = ordered[mi];
         const ast = asts[m]!;
-        keyParts.push(`#${getSourceFileId(files[m].sourceFile)}`);
+        keyParts.push(`#${fileCacheIds.get(m)!}`);
         const targets = files[m].targets;
         for (let si = 0; si < ast.allStaticSpecifiers.length; si++) {
           const spec = ast.allStaticSpecifiers[si];
@@ -3782,7 +4116,7 @@ export const pruneModuleGraph = (
               cacheable = false;
               break;
             }
-            keyParts.push(`${spec}=${depHash}:${getSourceFileId(files[w].sourceFile)}`);
+            keyParts.push(`${spec}=${depHash}:${getFileCacheId(w)}`);
           }
         }
         if (!cacheable) break;
@@ -3790,7 +4124,21 @@ export const pruneModuleGraph = (
       if (cacheable) {
         coneKey = hashFnv1a(keyParts.join("\0"));
         sccConeHash[c] = coneKey;
-        const cached = sccPurityCache.get(coneKey);
+        let cached = sccPurityCache.get(coneKey);
+        if (cached === undefined && allHaveRawHash) {
+          const disk = loadCachedSccPurity(coneKey);
+          if (disk !== undefined && disk.stmtIsPure.length === ordered.length) {
+            cached = {
+              stmtIsPure: disk.stmtIsPure.map((arr) => Uint8Array.from(arr)),
+              hasOwnImpure: Uint8Array.from(disk.hasOwnImpure),
+            };
+            if (sccPurityCache.size >= MAX_SCC_PURITY_CACHE) {
+              const oldest = sccPurityCache.keys().next().value;
+              if (oldest !== undefined) sccPurityCache.delete(oldest);
+            }
+            sccPurityCache.set(coneKey, cached);
+          }
+        }
         if (cached !== undefined && cached.stmtIsPure.length === ordered.length) {
           sccPurityCache.delete(coneKey);
           sccPurityCache.set(coneKey, cached);
@@ -3814,6 +4162,12 @@ export const pruneModuleGraph = (
           if (oldest !== undefined) sccPurityCache.delete(oldest);
         }
         sccPurityCache.set(coneKey, { stmtIsPure: cachedStmts, hasOwnImpure: cachedImpure });
+        if (allHaveRawHash) {
+          saveCachedSccPurity(coneKey, {
+            stmtIsPure: cachedStmts.map((arr) => Array.from(arr)),
+            hasOwnImpure: Array.from(cachedImpure),
+          });
+        }
         continue;
       }
     }
@@ -3935,7 +4289,10 @@ export const pruneModuleGraph = (
 
   const origImpureOrder = canElidePureWrappers ? computeImpureEvalOrder() : undefined;
 
-  const runLiveness = (useTreeSideEffect: boolean) => {
+  const runLiveness = (
+    useTreeSideEffect: boolean,
+    seedLibExports?: ReadonlyMap<number, LibShakeEntry>,
+  ) => {
     const sideEffectFlag = useTreeSideEffect ? treeHasSideEffect : hasOwnImpureStmt;
     const reachable = new Uint8Array(n);
     const liveStmts: (Uint8Array | undefined)[] = new Array(n);
@@ -3945,7 +4302,7 @@ export const pruneModuleGraph = (
 
     for (let i = 0; i < n; i++) {
       if (asts[i] !== undefined) {
-        liveStmts[i] = new Uint8Array(files[i].sourceFile.statements.length);
+        liveStmts[i] = new Uint8Array(asts[i]!.stmtCount);
       }
     }
 
@@ -4047,7 +4404,7 @@ export const pruneModuleGraph = (
 
     markReachable(0);
     if (asts[0] !== undefined) {
-      const entryStmts = files[0].sourceFile.statements.length;
+      const entryStmts = asts[0].stmtCount;
       for (let s = 0; s < entryStmts; s++) markStmt(0, s);
       markExport(0, "*");
       for (let i = 0; i < asts[0].allStaticSpecifiers.length; i++) {
@@ -4087,6 +4444,16 @@ export const pruneModuleGraph = (
         files[i].path.startsWith("tla-ts:")
       ) {
         markExport(i, "*");
+      }
+    }
+
+    if (seedLibExports !== undefined) {
+      for (const [fileIdx, entry] of seedLibExports) {
+        if (entry.allExports) {
+          markExport(fileIdx, "*");
+        } else {
+          for (const expName of entry.exports) markExport(fileIdx, expName);
+        }
       }
     }
 
@@ -4148,16 +4515,17 @@ export const pruneModuleGraph = (
     return { reachable, liveStmts, liveExports, allExportsLive, usedImportLocals, sideEffectFlag };
   };
 
-  let liveness = runLiveness(!canElidePureWrappers);
-  if (canElidePureWrappers && origImpureOrder !== undefined) {
-    // Verify that the pruned graph evaluates EVERY side-effectful module in the EXACT same ECMAScript DFS order!
+  let usedTreeSideEffect = !canElidePureWrappers;
+  let liveness = runLiveness(usedTreeSideEffect);
+  const checkImpureOrderMatches = (cand: typeof liveness): boolean => {
+    if (!canElidePureWrappers || origImpureOrder === undefined) return true;
     const keptEdge = (fromIdx: number, spec: string, toIdx: number): boolean => {
-      if (liveness.reachable[fromIdx] === 0 || liveness.reachable[toIdx] === 0) return false;
+      if (cand.reachable[fromIdx] === 0 || cand.reachable[toIdx] === 0) return false;
       if (fromIdx === 0) return true;
       const ast = asts[fromIdx];
       if (ast === undefined) return true;
       if (hasOwnImpureStmt[toIdx] !== 0) return true;
-      const usedLocals = liveness.usedImportLocals[fromIdx];
+      const usedLocals = cand.usedImportLocals[fromIdx];
       for (let i = 0; i < ast.importDecls.length; i++) {
         const imp = ast.importDecls[i];
         if (imp.specifier !== spec) continue;
@@ -4167,8 +4535,8 @@ export const pruneModuleGraph = (
           if (usedLocals.has(imp.named[j].local)) return true;
         }
       }
-      const allExps = liveness.allExportsLive[fromIdx] !== 0;
-      const liveExps = liveness.liveExports[fromIdx];
+      const allExps = cand.allExportsLive[fromIdx] !== 0;
+      const liveExps = cand.liveExports[fromIdx];
       for (let i = 0; i < ast.exportDecls.length; i++) {
         const exp = ast.exportDecls[i];
         if (exp.specifier !== spec) continue;
@@ -4194,17 +4562,125 @@ export const pruneModuleGraph = (
       return false;
     };
     const prunedImpureOrder = computeImpureEvalOrder(keptEdge);
-    let exactMatch = prunedImpureOrder.length === origImpureOrder.length;
-    if (exactMatch) {
-      for (let i = 0; i < origImpureOrder.length; i++) {
-        if (prunedImpureOrder[i] !== origImpureOrder[i]) {
-          exactMatch = false;
-          break;
+    if (prunedImpureOrder.length !== origImpureOrder.length) return false;
+    for (let i = 0; i < origImpureOrder.length; i++) {
+      if (prunedImpureOrder[i] !== origImpureOrder[i]) return false;
+    }
+    return true;
+  };
+  if (canElidePureWrappers && origImpureOrder !== undefined && !checkImpureOrderMatches(liveness)) {
+    usedTreeSideEffect = true;
+    liveness = runLiveness(true);
+  }
+
+  // Reuse a previously-compiled /node_modules/ superset shake when current live exports are a subset,
+  // so sibling entry points share identical library prunedHashes, specialize prefix, and RunModuleNode cache.
+  {
+    let libCount = 0;
+    let totalLibExports = 0;
+    let libPathToIdx: Map<string, number> | undefined;
+    for (let i = 1; i < n; i++) {
+      const f = files[i];
+      if (f.kind === "module" && f.rawTextHash !== undefined && f.path.includes("/node_modules/")) {
+        libPathToIdx ??= new Map();
+        libPathToIdx.set(f.path, i);
+        if (liveness.reachable[i] !== 0) {
+          libCount++;
+          totalLibExports += liveness.liveExports[i].size;
         }
       }
     }
-    if (!exactMatch) {
-      liveness = runLiveness(true);
+    if (libCount >= 16 && libPathToIdx !== undefined) {
+      let bestSnap: LibShakeSnapshot | undefined;
+      let bestExtraExports = Infinity;
+      let isExactCached = false;
+      for (let si = 0; si < libShakeCache.length; si++) {
+        const snap = libShakeCache[si];
+        if (snap.files.size < libCount || snap.files.size > libCount + 2) continue;
+        if (snap.totalExports < totalLibExports) continue;
+        const extra = snap.totalExports - totalLibExports;
+        if (extra >= bestExtraExports) continue;
+        let ok = true;
+        for (let i = 1; i < n; i++) {
+          if (liveness.reachable[i] === 0) continue;
+          const f = files[i];
+          if (
+            f.kind !== "module" ||
+            f.rawTextHash === undefined ||
+            !f.path.includes("/node_modules/")
+          ) {
+            continue;
+          }
+          const entry = snap.files.get(f.path);
+          if (entry === undefined || entry.rawTextHash !== f.rawTextHash) {
+            ok = false;
+            break;
+          }
+          if (liveness.allExportsLive[i] !== 0 && !entry.allExports) {
+            ok = false;
+            break;
+          }
+          if (!entry.allExports) {
+            for (const exp of liveness.liveExports[i]) {
+              if (!entry.exports.has(exp)) {
+                ok = false;
+                break;
+              }
+            }
+            if (!ok) break;
+          }
+        }
+        if (!ok) continue;
+        for (const [p, entry] of snap.files) {
+          const idx = libPathToIdx.get(p);
+          if (idx === undefined || files[idx].rawTextHash !== entry.rawTextHash) {
+            ok = false;
+            break;
+          }
+          if (liveness.reachable[idx] === 0 && hasOwnImpureStmt[idx] !== 0) {
+            ok = false;
+            break;
+          }
+        }
+        if (!ok) continue;
+        if (extra === 0 && snap.files.size === libCount) {
+          isExactCached = true;
+          bestSnap = undefined;
+          break;
+        }
+        bestSnap = snap;
+        bestExtraExports = extra;
+      }
+      if (!isExactCached && bestSnap !== undefined) {
+        const seedMap = new Map<number, LibShakeEntry>();
+        for (const [p, entry] of bestSnap.files) {
+          const idx = libPathToIdx.get(p);
+          if (idx !== undefined) seedMap.set(idx, entry);
+        }
+        const seeded = runLiveness(usedTreeSideEffect, seedMap);
+        if (checkImpureOrderMatches(seeded)) {
+          liveness = seeded;
+        }
+      } else if (!isExactCached) {
+        const snapFiles = new Map<string, LibShakeEntry>();
+        for (let i = 1; i < n; i++) {
+          if (liveness.reachable[i] === 0) continue;
+          const f = files[i];
+          if (
+            f.kind === "module" &&
+            f.rawTextHash !== undefined &&
+            f.path.includes("/node_modules/")
+          ) {
+            snapFiles.set(f.path, {
+              rawTextHash: f.rawTextHash,
+              allExports: liveness.allExportsLive[i] !== 0,
+              exports: new Set(liveness.liveExports[i]),
+            });
+          }
+        }
+        if (libShakeCache.length >= MAX_LIB_SHAKE_CACHE) libShakeCache.shift();
+        libShakeCache.push({ files: snapFiles, totalExports: totalLibExports });
+      }
     }
   }
 
@@ -4258,117 +4734,228 @@ export const pruneModuleGraph = (
     }
 
     // Pruned ES module (oldIdx >= 1)
-    const origStmts = file.sourceFile.statements;
     const liveArr = liveStmts[oldIdx]!;
     const usedLocals = usedImportLocals[oldIdx];
     const liveExps = liveExports[oldIdx];
     const allExps = allExportsLive[oldIdx] !== 0;
 
-    const keptStmts: ts.Statement[] = [];
-    const keptSpecifiers = new Set<string>();
-    const hashParts: string[] = [];
-    let modified = false;
+    const buildKeptStmts = (
+      sf: ts.SourceFile,
+      fullAst: FileShakeAst,
+    ): {
+      keptStmts: ts.Statement[];
+      keptSpecifiers: Set<string>;
+      hashParts: string[];
+      modified: boolean;
+    } => {
+      const origStmts = sf.statements;
+      const keptStmts: ts.Statement[] = [];
+      const keptSpecifiers = new Set<string>();
+      const hashParts: string[] = [];
+      let modified = false;
 
-    for (let s = 0; s < origStmts.length; s++) {
-      const stmt = origStmts[s];
+      for (let s = 0; s < origStmts.length; s++) {
+        const stmt = origStmts[s];
 
-      const impInfo = ast.importDeclByStmt.get(s);
-      if (impInfo !== undefined) {
-        const origTarget = file.targets.get(impInfo.specifier);
-        if (origTarget === undefined || origTarget === 0) {
-          // Built-in or unresolved specifier: keep untouched
-          keptStmts.push(stmt);
-          if (origTarget !== undefined) keptSpecifiers.add(impInfo.specifier);
-          hashParts.push(`i${s}`);
-          continue;
-        }
-        const targetIdx = origTarget - 1;
-        if (reachable[targetIdx] === 0) {
-          modified = true;
-          continue;
-        }
-        const needSideEffect = sideEffectFlag[targetIdx] !== 0;
-        const keepDefault =
-          impInfo.defaultLocal !== undefined && usedLocals.has(impInfo.defaultLocal);
-        const keepNs = impInfo.nsLocal !== undefined && usedLocals.has(impInfo.nsLocal);
-        const keptNamed: ts.ImportSpecifier[] = [];
-        for (let j = 0; j < impInfo.named.length; j++) {
-          if (usedLocals.has(impInfo.named[j].local)) keptNamed.push(impInfo.named[j].node);
-        }
-        const anyBindingKept = keepDefault || keepNs || keptNamed.length > 0;
-        if (!anyBindingKept && !needSideEffect) {
-          modified = true;
-          continue;
-        }
-        keptSpecifiers.add(impInfo.specifier);
-        const allBindingsKept =
-          (impInfo.defaultLocal === undefined || keepDefault) &&
-          (impInfo.nsLocal === undefined || keepNs) &&
-          keptNamed.length === impInfo.named.length;
-        if (allBindingsKept) {
-          keptStmts.push(stmt);
-          hashParts.push(`i${s}`);
-        } else {
-          modified = true;
-          const origImp = stmt as ts.ImportDeclaration;
-          let nextClause: ts.ImportClause | undefined;
-          if (anyBindingKept && origImp.importClause !== undefined) {
-            const origClause = origImp.importClause;
-            const nextDefault = keepDefault ? origClause.name : undefined;
-            let nextBindings: ts.NamedImportBindings | undefined;
-            if (
-              keepNs &&
-              origClause.namedBindings !== undefined &&
-              ts.isNamespaceImport(origClause.namedBindings)
-            ) {
-              nextBindings = origClause.namedBindings;
-            } else if (
-              keptNamed.length > 0 &&
-              origClause.namedBindings !== undefined &&
-              ts.isNamedImports(origClause.namedBindings)
-            ) {
-              nextBindings = setRangeAndParent(
-                ts.factory.createNamedImports(keptNamed),
-                origClause.namedBindings,
-              );
-            }
-            nextClause = setRangeAndParent(
-              ts.factory.createImportClause(origClause.phaseModifier, nextDefault, nextBindings),
-              origClause,
-            );
+        const impInfo = fullAst.importDeclByStmt.get(s);
+        if (impInfo !== undefined) {
+          const origTarget = file.targets.get(impInfo.specifier);
+          if (origTarget === undefined || origTarget === 0) {
+            keptStmts.push(stmt);
+            if (origTarget !== undefined) keptSpecifiers.add(impInfo.specifier);
+            hashParts.push(`i${s}`);
+            continue;
           }
-          const nextImp = setRangeAndParent(
-            ts.factory.createImportDeclaration(
-              origImp.modifiers,
-              nextClause,
-              origImp.moduleSpecifier,
-              origImp.attributes,
-            ),
-            origImp,
-          );
-          keptStmts.push(nextImp);
-          hashParts.push(
-            `it${s}:${keepDefault ? "d" : ""}${keepNs ? "*" : ""}${keptNamed.map((n) => n.name.text).join(",")}`,
-          );
-        }
-        continue;
-      }
-
-      const expInfo = ast.exportDeclByStmt.get(s);
-      if (expInfo !== undefined) {
-        const origExp = stmt as ts.ExportDeclaration;
-        if (expInfo.specifier === undefined) {
-          // Local `export { a, b }`
-          const keptNamed: ts.ExportSpecifier[] = [];
-          for (let j = 0; j < expInfo.named.length; j++) {
-            if (allExps || liveExps.has(expInfo.named[j].exportName)) {
-              keptNamed.push(expInfo.named[j].node);
-            }
-          }
-          if (keptNamed.length === 0) {
+          const targetIdx = origTarget - 1;
+          if (reachable[targetIdx] === 0) {
             modified = true;
             continue;
           }
+          const needSideEffect = sideEffectFlag[targetIdx] !== 0;
+          const keepDefault =
+            impInfo.defaultLocal !== undefined && usedLocals.has(impInfo.defaultLocal);
+          const keepNs = impInfo.nsLocal !== undefined && usedLocals.has(impInfo.nsLocal);
+          const keptNamed: ts.ImportSpecifier[] = [];
+          for (let j = 0; j < impInfo.named.length; j++) {
+            if (usedLocals.has(impInfo.named[j].local)) keptNamed.push(impInfo.named[j].node!);
+          }
+          const anyBindingKept = keepDefault || keepNs || keptNamed.length > 0;
+          if (!anyBindingKept && !needSideEffect) {
+            modified = true;
+            continue;
+          }
+          keptSpecifiers.add(impInfo.specifier);
+          const allBindingsKept =
+            (impInfo.defaultLocal === undefined || keepDefault) &&
+            (impInfo.nsLocal === undefined || keepNs) &&
+            keptNamed.length === impInfo.named.length;
+          if (allBindingsKept) {
+            keptStmts.push(stmt);
+            hashParts.push(`i${s}`);
+          } else {
+            modified = true;
+            const origImp = stmt as ts.ImportDeclaration;
+            let nextClause: ts.ImportClause | undefined;
+            if (anyBindingKept && origImp.importClause !== undefined) {
+              const origClause = origImp.importClause;
+              const nextDefault = keepDefault ? origClause.name : undefined;
+              let nextBindings: ts.NamedImportBindings | undefined;
+              if (
+                keepNs &&
+                origClause.namedBindings !== undefined &&
+                ts.isNamespaceImport(origClause.namedBindings)
+              ) {
+                nextBindings = origClause.namedBindings;
+              } else if (
+                keptNamed.length > 0 &&
+                origClause.namedBindings !== undefined &&
+                ts.isNamedImports(origClause.namedBindings)
+              ) {
+                nextBindings = setRangeAndParent(
+                  ts.factory.createNamedImports(keptNamed),
+                  origClause.namedBindings,
+                );
+              }
+              nextClause = setRangeAndParent(
+                ts.factory.createImportClause(origClause.phaseModifier, nextDefault, nextBindings),
+                origClause,
+              );
+            }
+            const nextImp = setRangeAndParent(
+              ts.factory.createImportDeclaration(
+                origImp.modifiers,
+                nextClause,
+                origImp.moduleSpecifier,
+                origImp.attributes,
+              ),
+              origImp,
+            );
+            keptStmts.push(nextImp);
+            hashParts.push(
+              `it${s}:${keepDefault ? "d" : ""}${keepNs ? "*" : ""}${keptNamed.map((n) => n.name.text).join(",")}`,
+            );
+          }
+          continue;
+        }
+
+        const expInfo = fullAst.exportDeclByStmt.get(s);
+        if (expInfo !== undefined) {
+          const origExp = stmt as ts.ExportDeclaration;
+          if (expInfo.specifier === undefined) {
+            const keptNamed: ts.ExportSpecifier[] = [];
+            for (let j = 0; j < expInfo.named.length; j++) {
+              if (allExps || liveExps.has(expInfo.named[j].exportName)) {
+                keptNamed.push(expInfo.named[j].node!);
+              }
+            }
+            if (keptNamed.length === 0) {
+              modified = true;
+              continue;
+            }
+            if (keptNamed.length === expInfo.named.length) {
+              keptStmts.push(stmt);
+              hashParts.push(`e${s}`);
+            } else {
+              modified = true;
+              const nextClause = setRangeAndParent(
+                ts.factory.createNamedExports(keptNamed),
+                origExp.exportClause!,
+              );
+              const nextExp = setRangeAndParent(
+                ts.factory.createExportDeclaration(
+                  origExp.modifiers,
+                  false,
+                  nextClause,
+                  undefined,
+                  origExp.attributes,
+                ),
+                origExp,
+              );
+              keptStmts.push(nextExp);
+              hashParts.push(`et${s}:${keptNamed.map((n) => n.name.text).join(",")}`);
+            }
+            continue;
+          }
+
+          const origTarget = file.targets.get(expInfo.specifier);
+          if (origTarget === undefined || origTarget === 0) {
+            keptStmts.push(stmt);
+            if (origTarget !== undefined) keptSpecifiers.add(expInfo.specifier);
+            hashParts.push(`e${s}`);
+            continue;
+          }
+          const targetIdx = origTarget - 1;
+          if (reachable[targetIdx] === 0) {
+            modified = true;
+            continue;
+          }
+          const needSideEffect = sideEffectFlag[targetIdx] !== 0;
+
+          if (expInfo.isStar) {
+            let needed = allExps || needSideEffect;
+            if (!needed) {
+              for (const expName of liveExps) {
+                if (
+                  !fullAst.localExports.has(expName) &&
+                  !fullAst.reExports.has(expName) &&
+                  moduleCanExport(targetIdx, expName)
+                ) {
+                  needed = true;
+                  break;
+                }
+              }
+            }
+            if (needed) {
+              keptStmts.push(stmt);
+              keptSpecifiers.add(expInfo.specifier);
+              hashParts.push(`e${s}`);
+            } else {
+              modified = true;
+            }
+            continue;
+          }
+
+          if (expInfo.nsExportName !== undefined) {
+            if (allExps || liveExps.has(expInfo.nsExportName)) {
+              keptStmts.push(stmt);
+              keptSpecifiers.add(expInfo.specifier);
+              hashParts.push(`e${s}`);
+            } else if (needSideEffect) {
+              modified = true;
+              const emptyClause = setRangeAndParent(
+                ts.factory.createNamedExports([]),
+                origExp.exportClause!,
+              );
+              const nextExp = setRangeAndParent(
+                ts.factory.createExportDeclaration(
+                  origExp.modifiers,
+                  false,
+                  emptyClause,
+                  origExp.moduleSpecifier,
+                  origExp.attributes,
+                ),
+                origExp,
+              );
+              keptStmts.push(nextExp);
+              keptSpecifiers.add(expInfo.specifier);
+              hashParts.push(`eb${s}`);
+            } else {
+              modified = true;
+            }
+            continue;
+          }
+
+          const keptNamed: ts.ExportSpecifier[] = [];
+          for (let j = 0; j < expInfo.named.length; j++) {
+            if (allExps || liveExps.has(expInfo.named[j].exportName)) {
+              keptNamed.push(expInfo.named[j].node!);
+            }
+          }
+          if (keptNamed.length === 0 && !needSideEffect) {
+            modified = true;
+            continue;
+          }
+          keptSpecifiers.add(expInfo.specifier);
           if (keptNamed.length === expInfo.named.length) {
             keptStmts.push(stmt);
             hashParts.push(`e${s}`);
@@ -4383,7 +4970,7 @@ export const pruneModuleGraph = (
                 origExp.modifiers,
                 false,
                 nextClause,
-                undefined,
+                origExp.moduleSpecifier,
                 origExp.attributes,
               ),
               origExp,
@@ -4394,117 +4981,172 @@ export const pruneModuleGraph = (
           continue;
         }
 
-        const origTarget = file.targets.get(expInfo.specifier);
-        if (origTarget === undefined || origTarget === 0) {
+        if (liveArr[s] !== 0) {
           keptStmts.push(stmt);
-          if (origTarget !== undefined) keptSpecifiers.add(expInfo.specifier);
-          hashParts.push(`e${s}`);
-          continue;
-        }
-        const targetIdx = origTarget - 1;
-        if (reachable[targetIdx] === 0) {
-          modified = true;
-          continue;
-        }
-        const needSideEffect = sideEffectFlag[targetIdx] !== 0;
-
-        if (expInfo.isStar) {
-          let needed = allExps || needSideEffect;
-          if (!needed) {
-            for (const expName of liveExps) {
-              if (
-                !ast.localExports.has(expName) &&
-                !ast.reExports.has(expName) &&
-                moduleCanExport(targetIdx, expName)
-              ) {
-                needed = true;
-                break;
-              }
-            }
-          }
-          if (needed) {
-            keptStmts.push(stmt);
-            keptSpecifiers.add(expInfo.specifier);
-            hashParts.push(`e${s}`);
-          } else {
-            modified = true;
-          }
-          continue;
-        }
-
-        if (expInfo.nsExportName !== undefined) {
-          if (allExps || liveExps.has(expInfo.nsExportName)) {
-            keptStmts.push(stmt);
-            keptSpecifiers.add(expInfo.specifier);
-            hashParts.push(`e${s}`);
-          } else if (needSideEffect) {
-            modified = true;
-            const emptyClause = setRangeAndParent(
-              ts.factory.createNamedExports([]),
-              origExp.exportClause!,
-            );
-            const nextExp = setRangeAndParent(
-              ts.factory.createExportDeclaration(
-                origExp.modifiers,
-                false,
-                emptyClause,
-                origExp.moduleSpecifier,
-                origExp.attributes,
-              ),
-              origExp,
-            );
-            keptStmts.push(nextExp);
-            keptSpecifiers.add(expInfo.specifier);
-            hashParts.push(`eb${s}`);
-          } else {
-            modified = true;
-          }
-          continue;
-        }
-
-        // Re-export `export { a, b } from "./B"`
-        const keptNamed: ts.ExportSpecifier[] = [];
-        for (let j = 0; j < expInfo.named.length; j++) {
-          if (allExps || liveExps.has(expInfo.named[j].exportName)) {
-            keptNamed.push(expInfo.named[j].node);
-          }
-        }
-        if (keptNamed.length === 0 && !needSideEffect) {
-          modified = true;
-          continue;
-        }
-        keptSpecifiers.add(expInfo.specifier);
-        if (keptNamed.length === expInfo.named.length) {
-          keptStmts.push(stmt);
-          hashParts.push(`e${s}`);
+          hashParts.push(`s${s}`);
         } else {
           modified = true;
-          const nextClause = setRangeAndParent(
-            ts.factory.createNamedExports(keptNamed),
-            origExp.exportClause!,
-          );
-          const nextExp = setRangeAndParent(
-            ts.factory.createExportDeclaration(
-              origExp.modifiers,
-              false,
-              nextClause,
-              origExp.moduleSpecifier,
-              origExp.attributes,
-            ),
-            origExp,
-          );
-          keptStmts.push(nextExp);
-          hashParts.push(`et${s}:${keptNamed.map((n) => n.name.text).join(",")}`);
         }
-        continue;
       }
+      return { keptStmts, keptSpecifiers, hashParts, modified };
+    };
 
-      if (liveArr[s] !== 0) {
-        keptStmts.push(stmt);
-        hashParts.push(`s${s}`);
-      } else {
-        modified = true;
+    let keptStmts: ts.Statement[] | undefined;
+    const keptSpecifiers = new Set<string>();
+    const hashParts: string[] = [];
+    let modified = false;
+
+    if (file.ensureSourceFile !== undefined) {
+      // Compute exact prunedHash & keptSpecifiers directly from summary AST without parsing TypeScript!
+      const stmtCount = ast.stmtCount;
+      for (let s = 0; s < stmtCount; s++) {
+        const impInfo = ast.importDeclByStmt.get(s);
+        if (impInfo !== undefined) {
+          const origTarget = file.targets.get(impInfo.specifier);
+          if (origTarget === undefined || origTarget === 0) {
+            if (origTarget !== undefined) keptSpecifiers.add(impInfo.specifier);
+            hashParts.push(`i${s}`);
+            continue;
+          }
+          const targetIdx = origTarget - 1;
+          if (reachable[targetIdx] === 0) {
+            modified = true;
+            continue;
+          }
+          const needSideEffect = sideEffectFlag[targetIdx] !== 0;
+          const keepDefault =
+            impInfo.defaultLocal !== undefined && usedLocals.has(impInfo.defaultLocal);
+          const keepNs = impInfo.nsLocal !== undefined && usedLocals.has(impInfo.nsLocal);
+          const keptNamedTexts: string[] = [];
+          for (let j = 0; j < impInfo.named.length; j++) {
+            if (usedLocals.has(impInfo.named[j].local)) keptNamedTexts.push(impInfo.named[j].local);
+          }
+          const anyBindingKept = keepDefault || keepNs || keptNamedTexts.length > 0;
+          if (!anyBindingKept && !needSideEffect) {
+            modified = true;
+            continue;
+          }
+          keptSpecifiers.add(impInfo.specifier);
+          const allBindingsKept =
+            (impInfo.defaultLocal === undefined || keepDefault) &&
+            (impInfo.nsLocal === undefined || keepNs) &&
+            keptNamedTexts.length === impInfo.named.length;
+          if (allBindingsKept) {
+            hashParts.push(`i${s}`);
+          } else {
+            modified = true;
+            hashParts.push(
+              `it${s}:${keepDefault ? "d" : ""}${keepNs ? "*" : ""}${keptNamedTexts.join(",")}`,
+            );
+          }
+          continue;
+        }
+
+        const expInfo = ast.exportDeclByStmt.get(s);
+        if (expInfo !== undefined) {
+          if (expInfo.specifier === undefined) {
+            const keptNamedTexts: string[] = [];
+            for (let j = 0; j < expInfo.named.length; j++) {
+              if (allExps || liveExps.has(expInfo.named[j].exportName)) {
+                keptNamedTexts.push(expInfo.named[j].exportName);
+              }
+            }
+            if (keptNamedTexts.length === 0) {
+              modified = true;
+              continue;
+            }
+            if (keptNamedTexts.length === expInfo.named.length) {
+              hashParts.push(`e${s}`);
+            } else {
+              modified = true;
+              hashParts.push(`et${s}:${keptNamedTexts.join(",")}`);
+            }
+            continue;
+          }
+
+          const origTarget = file.targets.get(expInfo.specifier);
+          if (origTarget === undefined || origTarget === 0) {
+            if (origTarget !== undefined) keptSpecifiers.add(expInfo.specifier);
+            hashParts.push(`e${s}`);
+            continue;
+          }
+          const targetIdx = origTarget - 1;
+          if (reachable[targetIdx] === 0) {
+            modified = true;
+            continue;
+          }
+          const needSideEffect = sideEffectFlag[targetIdx] !== 0;
+
+          if (expInfo.isStar) {
+            let needed = allExps || needSideEffect;
+            if (!needed) {
+              for (const expName of liveExps) {
+                if (
+                  !ast.localExports.has(expName) &&
+                  !ast.reExports.has(expName) &&
+                  moduleCanExport(targetIdx, expName)
+                ) {
+                  needed = true;
+                  break;
+                }
+              }
+            }
+            if (needed) {
+              keptSpecifiers.add(expInfo.specifier);
+              hashParts.push(`e${s}`);
+            } else {
+              modified = true;
+            }
+            continue;
+          }
+
+          if (expInfo.nsExportName !== undefined) {
+            if (allExps || liveExps.has(expInfo.nsExportName)) {
+              keptSpecifiers.add(expInfo.specifier);
+              hashParts.push(`e${s}`);
+            } else if (needSideEffect) {
+              modified = true;
+              keptSpecifiers.add(expInfo.specifier);
+              hashParts.push(`eb${s}`);
+            } else {
+              modified = true;
+            }
+            continue;
+          }
+
+          const keptNamedTexts: string[] = [];
+          for (let j = 0; j < expInfo.named.length; j++) {
+            if (allExps || liveExps.has(expInfo.named[j].exportName)) {
+              keptNamedTexts.push(expInfo.named[j].exportName);
+            }
+          }
+          if (keptNamedTexts.length === 0 && !needSideEffect) {
+            modified = true;
+            continue;
+          }
+          keptSpecifiers.add(expInfo.specifier);
+          if (keptNamedTexts.length === expInfo.named.length) {
+            hashParts.push(`e${s}`);
+          } else {
+            modified = true;
+            hashParts.push(`et${s}:${keptNamedTexts.join(",")}`);
+          }
+          continue;
+        }
+
+        if (liveArr[s] !== 0) {
+          hashParts.push(`s${s}`);
+        } else {
+          modified = true;
+        }
       }
+    } else {
+      const fullAst = ensureParsed(oldIdx)!;
+      const built = buildKeptStmts(file.sourceFile, fullAst);
+      keptStmts = built.keptStmts;
+      for (const spec of built.keptSpecifiers) keptSpecifiers.add(spec);
+      for (let i = 0; i < built.hashParts.length; i++) hashParts.push(built.hashParts[i]);
+      modified = built.modified;
     }
 
     if (modified) anyPruned = true;
@@ -4523,13 +5165,32 @@ export const pruneModuleGraph = (
       file.facade === undefined ? undefined : file.facade === 0 ? 0 : oldToNew[file.facade - 1] + 1;
 
     if (modified) {
-      out[newIdx] = {
-        ...file,
-        targets: nextTargets,
-        facade: nextFacade,
-        prunedStatements: keptStmts,
-        prunedHash: hashFnv1a(hashParts.join("|")),
-      };
+      if (keptStmts !== undefined) {
+        out[newIdx] = {
+          ...file,
+          targets: nextTargets,
+          facade: nextFacade,
+          prunedStatements: keptStmts,
+          prunedHash: hashFnv1a(hashParts.join("|")),
+        };
+      } else {
+        const origEnsure = file.ensureSourceFile!;
+        const outFile: ProgramFile = {
+          ...file,
+          targets: nextTargets,
+          facade: nextFacade,
+          prunedHash: hashFnv1a(hashParts.join("|")),
+          ensureSourceFile: () => {
+            const sf = origEnsure();
+            outFile.sourceFile = sf;
+            outFile.ensureSourceFile = undefined;
+            const fullAst = analyzeSourceFile(sf);
+            outFile.prunedStatements = buildKeptStmts(sf, fullAst).keptStmts;
+            return sf;
+          },
+        };
+        out[newIdx] = outFile;
+      }
     } else {
       out[newIdx] =
         survivingOldIndices.length < n
@@ -4538,5 +5199,6 @@ export const pruneModuleGraph = (
     }
   }
 
+  flushShakeDiskCache();
   return anyPruned ? out : files;
 };

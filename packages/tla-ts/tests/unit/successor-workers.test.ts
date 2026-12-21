@@ -893,6 +893,14 @@ describe("a worker's program", () => {
     ]);
   });
 
+  it("keeps the field order of up(2) when the worker fingerprints right(2)", async () => {
+    const expanded = await expandOnWorkerValues(getWorkerReach);
+    const states: Value[][] = [];
+    const printed = expanded.read((state) => states.push(state));
+    writeStateFingerprint(states[1], new Int32Array(2));
+    expect(formatValue(states[3][0])).toBe(printed[3]);
+  });
+
   it("withholds only a value the check holds, even where Next reads no definition", async () => {
     const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"));
     const config = parseConfig(compiled.config);
@@ -1048,6 +1056,7 @@ const expandOnWorkerValues = async (
     action: Expression,
     inner: Environment,
     scope: typeof search.spec.scope,
+    onState?: (state: Value[]) => void,
   ) => {
     const found: string[] = [];
     forEachSuccessor(
@@ -1055,6 +1064,7 @@ const expandOnWorkerValues = async (
       expanded,
       inner,
       (successor) => {
+        onState?.(successor.state);
         found.push(successor.state.map((value) => formatValue(value)).join(" "));
         return false;
       },
@@ -1067,7 +1077,8 @@ const expandOnWorkerValues = async (
       key[2] === "withheld" ? [prepared[key[0]].module.definitions[key[1]].name] : [],
     ),
     expected: getSuccessors(state, next, environment, search.spec.scope),
-    read: () => getSuccessors(workerState, workerNext, workerEnvironment, workerSearch.spec.scope),
+    read: (onState?: (state: Value[]) => void) =>
+      getSuccessors(workerState, workerNext, workerEnvironment, workerSearch.spec.scope, onState),
   };
 };
 

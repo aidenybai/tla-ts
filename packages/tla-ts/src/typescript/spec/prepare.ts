@@ -52,6 +52,7 @@ import {
   getRealmQuery,
   getRuntimeRealmKey,
   type HostRealm,
+  hasHostTemporalZonedDateTime,
   isRejectedZone,
   type RuntimeRealm,
 } from "./realm";
@@ -422,7 +423,9 @@ export const recordJsTlaHost = (directory: string): Required<JsTlaHost> => {
 export const prepareHostRuntime = (host: JsTlaHost) => {
   const realm = {
     ...host.realm,
-    isRejectedZone: (name: string) => isRejectedZone(globalThis, name),
+    isRejectedZone: hasHostTemporalZonedDateTime(globalThis)
+      ? (name: string) => isRejectedZone(globalThis, name)
+      : undefined,
   };
   return host.prepared !== undefined && host.prepared.realmKey === getRuntimeRealmKey(realm)
     ? createJsTlaRuntime(readPrepared(host.prepared), realm)

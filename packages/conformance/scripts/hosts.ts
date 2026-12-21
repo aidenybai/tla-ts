@@ -322,6 +322,9 @@ const runTlc = async (
   const javaDirectory = join(directory, ".java");
   const isJava = basename(command[0]) === "java";
   if (isJava) mkdirSync(javaDirectory);
+  const shouldReuseWorker = test.path.startsWith(GENERATED_DIRECTORY)
+    ? !SLOW_RANDOM_EXPRESSIONS.has(test.moduleName)
+    : context.name !== "model" && test.metadata.contexts === undefined;
   const result = await spawnRun({
     command: [
       command[0],
@@ -342,11 +345,7 @@ const runTlc = async (
     directory,
     limits: options,
     expressionWorkers:
-      command === TLA_TS &&
-      test.path.startsWith(GENERATED_DIRECTORY) &&
-      !SLOW_RANDOM_EXPRESSIONS.has(test.moduleName)
-        ? options.expressionWorkers
-        : undefined,
+      command === TLA_TS && shouldReuseWorker ? options.expressionWorkers : undefined,
   });
   const files = test.metadata.files;
   return {

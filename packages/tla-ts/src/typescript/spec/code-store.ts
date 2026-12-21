@@ -1239,17 +1239,17 @@ export const withInnerLines = (node: CodeNode, indent: number) =>
 
 const CAPITALIZED = /\b[A-Z]\w*\b/g;
 
+const ASCII_WORD_CHAR = new Uint8Array(128);
+for (let c = 48; c <= 57; c++) ASCII_WORD_CHAR[c] = 1;
+for (let c = 65; c <= 90; c++) ASCII_WORD_CHAR[c] = 1;
+for (let c = 97; c <= 122; c++) ASCII_WORD_CHAR[c] = 1;
+ASCII_WORD_CHAR[95] = 1;
+
 const isWordName = (text: string): boolean => {
-  for (let index = 1; index < text.length; index++) {
+  const len = text.length;
+  for (let index = 1; index < len; index++) {
     const code = text.charCodeAt(index);
-    if (!(
-      (code >= 65 && code <= 90) ||
-      (code >= 97 && code <= 122) ||
-      (code >= 48 && code <= 57) ||
-      code === 95
-    )) {
-      return false;
-    }
+    if (code >= 128 || ASCII_WORD_CHAR[code] === 0) return false;
   }
   return true;
 };
@@ -1450,12 +1450,9 @@ const extractCapitalizedWords = (text: string): readonly string[] => {
     const code = text.charCodeAt(i);
     if (code >= 65 && code <= 90) hasUpper = true;
     else if (
-      code === 34 ||
-      code === 92 ||
-      code === 10 ||
-      code === 13 ||
-      code === 9 ||
-      code === 12
+      code <= 34
+        ? code === 34 || code === 10 || code === 13 || code === 9 || code === 12
+        : code === 92
     ) {
       hasEscape = true;
     }
@@ -1474,16 +1471,8 @@ const extractCapitalizedWords = (text: string): readonly string[] => {
         i++;
         while (i < srcLen) {
           const ch = source.charCodeAt(i);
-          if (
-            (ch >= 65 && ch <= 90) ||
-            (ch >= 97 && ch <= 122) ||
-            (ch >= 48 && ch <= 57) ||
-            ch === 95
-          ) {
-            i++;
-          } else {
-            break;
-          }
+          if (ch < 128 && ASCII_WORD_CHAR[ch] === 1) i++;
+          else break;
         }
         matches ??= [];
         matches.push(source.slice(start, i));
@@ -1492,7 +1481,7 @@ const extractCapitalizedWords = (text: string): readonly string[] => {
       }
       prevWord = true;
     } else {
-      prevWord = (code >= 97 && code <= 122) || (code >= 48 && code <= 57) || code === 95;
+      prevWord = code < 128 && ASCII_WORD_CHAR[code] === 1;
     }
     i++;
   }

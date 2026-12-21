@@ -1932,12 +1932,12 @@ export const run = (n: number) => {
     slug: "effect-concat-reducer",
     file: "packages/effect/src/Array.ts",
     line: 5100,
-    title: "Effect rebuilds the accumulated array at every reduction",
+    title: "Effect copied the accumulated array for every batch",
     summary:
       "The array reducer's `combineAll` calls `concat` once per batch. Each call makes a new array containing all previous batches.",
     workload: "Combine `n` one-item batches. Count the slots filled in the accumulated arrays.",
     calculation:
-      "The intermediate arrays have lengths 1 through `n`. Together they hold `n(n + 1)/2` slots. In a single result each batch contributes one slot.",
+      "The arrays created by `concat` have lengths 1 through `n`. Filling them takes `n(n + 1) / 2` slots in total. A single result array needs `n` slots.",
     unit: "accumulator slots written",
     example: `import { makeReducerConcat } from "./package/packages/effect/src/Array.ts";
 
@@ -1971,7 +1971,7 @@ export const run = (n: number) => {
       [1176, 48],
       [2080, 64],
     ],
-    fix: "Append to one private result. Advance its length over holes and retain native concatenation for arrays that opt out of spreading.",
+    fix: "Append each batch to one private result array. Increase its length for each hole to preserve sparse arrays. Keep native `concat` for arrays that opt out of spreading.",
     patch: `diff --git a/packages/effect/src/Array.ts b/packages/effect/src/Array.ts
 --- a/packages/effect/src/Array.ts
 +++ b/packages/effect/src/Array.ts
@@ -2146,13 +2146,13 @@ export const run = (n: number) => {
     slug: "fp-ts-chunks-tail",
     file: "src/NonEmptyArray.ts",
     line: 612,
-    title: "fp-ts copies the remaining array on every split",
+    title: "fp-ts copied the rest of the array on every split",
     summary:
-      "`NonEmptyArray.chunksOf` repeatedly calls `splitAt` on a shrinking array. Producing one-element chunks recreates every suffix even though the caller only needs the chunks.",
+      "To make one-element chunks, `NonEmptyArray.chunksOf` calls `splitAt` on successively shorter arrays. Each split copies the remaining elements into a new array.",
     workload:
-      "Split an array of `n` elements at intervals of one. Count slots returned by each split, both in the first chunk and in the remaining suffix.",
+      "Split an array of `n` elements into chunks of one. At each split, count the slots in both the chunk and the remaining array.",
     calculation:
-      "The split lengths add up to `n(n + 1)/2` slots. The patch fills `n` singleton groups in order, with no suffix arrays.",
+      "The first split returns `n` slots, the second returns `n - 1`, and the last returns one. That adds up to `n(n + 1)/2` slots. The patch fills `n` one-element chunks without copying the remaining elements.",
     unit: "chunk and suffix slots",
     example: `import { chunksOf, range } from "./package/src/NonEmptyArray.ts";
 
@@ -2188,7 +2188,7 @@ export const run = (n: number) => chunksOf(1)(range(1, n));`,
       [1176, 48],
       [2080, 64],
     ],
-    fix: "Keep an offset into the input. Create each chunk directly and fill it once, preserving the nonempty result type and the order of every item. `ReadonlyNonEmptyArray.chunksOf`, and `ReadonlyArray.chunksOf` through it, has the same cost and this patch does not change it.",
+    fix: "Track the offset into the input and fill each chunk once, preserving item order and the nonempty result type. The patch leaves `ReadonlyNonEmptyArray.chunksOf` and its caller `ReadonlyArray.chunksOf` unchanged. Both still copy the remaining elements at each split.",
     patch: `diff --git a/src/NonEmptyArray.ts b/src/NonEmptyArray.ts
 --- a/src/NonEmptyArray.ts
 +++ b/src/NonEmptyArray.ts
@@ -2910,11 +2910,11 @@ export const run = (n: number) => {
     slug: "jstat-matrix-views",
     file: "src/regression.js",
     line: 67,
-    title: "jStat copies the row lists inside every multiply-add",
+    title: "jStat copied both row lists for every multiplication in matrixmult",
     summary:
       "`matrixmult` calls `toArray` on both matrices inside its innermost loop. Each call slices a list of rows to read one number.",
     workload:
-      "Multiply an `n` by `n` matrix by an `n` by 1 column. Count conversions of the two operands.",
+      "Multiply an `n × n` matrix by an `n × 1` column. Count calls to `toArray` on both operands.",
     calculation:
       "Each of the `n` output rows takes `n` multiplications. Converting both operands inside the loop takes `2n²` calls. Converting each once before the loop takes two.",
     unit: "operand conversions",
@@ -3516,13 +3516,13 @@ export const run = (n: number) => {
     slug: "luxon-merge-prefix",
     file: "src/interval.js",
     line: 490,
-    title: "Luxon copies every finished interval at each gap",
+    title: "Luxon copied every completed interval at each gap",
     summary:
-      "`Interval.merge` sorts the intervals and collects the spans it has finished. At a gap, `concat` copies every earlier span to add one more.",
+      "`Interval.merge` sorts the intervals and combines those that overlap or touch. At each gap, `concat` copies all completed intervals into a new array to add one more.",
     workload:
-      "Merge `n + 1` disjoint intervals. Each of the `n` gaps produces a list one element longer than the previous list. Count the slots written in those lists, before the final append.",
+      "Merge `n + 1` intervals separated by `n` gaps. Count the array slots that `concat` writes at each gap. Exclude the final append.",
     calculation:
-      "The first gap stores one finished interval. The last gap copies all `n` finished intervals. Those copies total `n(n + 1)/2` slots. Appending once per gap writes `n`.",
+      "The first gap writes one slot. The last gap copies `n - 1` earlier intervals and adds one, writing `n` slots. That totals `n(n + 1)/2` writes. Appending once per gap takes `n` writes.",
     unit: "interval slots written",
     example: `import { Interval } from "./package/src/luxon.js";
 
@@ -3560,7 +3560,7 @@ export const run = (n: number) => {
       [1176, 48],
       [2080, 64],
     ],
-    fix: "Append each finished span to the private list. The reducer never needs an older version of that list. Sorting and the handling of overlapping and adjacent spans stay the same.",
+    fix: "Append each completed interval to the private array. The reducer never needs an earlier version of the array. Keep the existing sort and the rules for overlapping and adjacent intervals.",
     patch: `diff --git a/src/interval.js b/src/interval.js
 --- a/src/interval.js
 +++ b/src/interval.js
@@ -3902,13 +3902,13 @@ export const run = (n: number) => {
     slug: "mathjs-sorted-percentiles",
     file: "src/function/statistics/quantileSeq.js",
     line: 125,
-    title: "Math.js flattens a sorted sample again for each requested quantile",
+    title: "math.js flattened a sorted sample again for each requested quantile",
     summary:
-      "With the sorted flag set, `quantileSeq` reads one or two positions for each percentile. It still builds a flat copy of the whole sample before every lookup.",
+      "With the sorted flag set, `quantileSeq` needs only one or two entries per quantile. It still flattens the entire sample before each lookup.",
     workload:
       "Ask for `n` evenly spaced quantiles of a sorted column with `n` rows. Count sample entries copied by `flatten`.",
     calculation:
-      "The function flattens `n` rows for each of `n` requests. Reusing one flat array reduces the copies from `n²` to `n`. Interpolation still runs separately at every requested position.",
+      "The function flattens `n` rows for each of `n` requests. Reusing one flat array reduces the number of entries copied from `n²` to `n`. Each fractional index still requires its own interpolation.",
     unit: "sample entries copied by `flatten`",
     example: `import math from "./package/src/defaultInstance.js";
 
@@ -3947,7 +3947,7 @@ export const run = (n: number) => {
       [2304, 48],
       [4096, 64],
     ],
-    fix: "Flatten sorted input once for each batch of requests. Reuse that array for both the numeric count and the list of probabilities. The selection algorithm for unsorted data still gets a private copy per call.",
+    fix: "Flatten the sorted sample once per batch, whether the caller supplies a count or a list of probabilities. Keep a separate copy for each selection on unsorted data.",
     patch: `diff --git a/src/function/statistics/quantileSeq.js b/src/function/statistics/quantileSeq.js
 --- a/src/function/statistics/quantileSeq.js
 +++ b/src/function/statistics/quantileSeq.js
@@ -4132,7 +4132,7 @@ export const run = (n: number) => {
     slug: "ml-matrix-mask-columns",
     file: "src/symmetricMatrix.js",
     line: 148,
-    title: "ml-matrix rebuilds every remaining row after each deletion",
+    title: "ml-matrix rebuilt every remaining row after each deletion",
     summary:
       "`SymmetricMatrix.applyMask` removes each rejected row and column separately. A column removal allocates a shorter typed array for every remaining row, including rows the next removal will discard.",
     workload:
@@ -4180,7 +4180,7 @@ export const run = (n: number) => {
       [1225, 50],
       [2145, 66],
     ],
-    fix: "Collect the retained indices once. Select those rows and columns into one matrix, and keep the original object around it. An all-true mask leaves the storage untouched.",
+    fix: "Collect the retained indices once. Select those rows and columns into a new matrix and replace the storage inside the original `SymmetricMatrix`. Leave the storage untouched if every mask entry is true.",
     patch: `diff --git a/src/symmetricMatrix.js b/src/symmetricMatrix.js
 --- a/src/symmetricMatrix.js
 +++ b/src/symmetricMatrix.js
@@ -4780,13 +4780,13 @@ export const run = async (n: number) => {
     slug: "radash-assign-copies",
     file: "src/object.ts",
     line: 280,
-    title: "Radash rebuilds a record for every field in assign",
+    title: "Radash rebuilt the result of assign for every field",
     summary:
-      "`assign` spreads all the fields it has merged so far into a fresh record for the next field. Even replacing a flat set of options takes quadratic work.",
+      "For each field, `assign` copies every field it has merged so far into a new record. Even a flat set of options takes quadratic work.",
     workload:
-      "Override `n` numeric options in an empty record. Count the fields written to the output records during the reduction. The last step alone writes all `n` fields.",
+      "Start with an empty record and apply `n` numeric options. Count the fields written to output records during the reduction. The last step alone writes all `n` fields.",
     calculation:
-      "Building each successively larger record writes `1 + 2 + … + n` fields. Collecting the entries first lets the output record receive each of its `n` fields once.",
+      "The reduction writes `1 + 2 + … + n` fields, or `n(n + 1)/2` in total. Collecting entries first lets the function write each of the `n` output fields once.",
     unit: "output fields written",
     example: `import { assign } from "./package/src/object.ts";
 
@@ -5418,13 +5418,13 @@ export const run = (n: number) => {
     slug: "remeda-primitive-set-matching",
     file: "packages/remeda/src/internal/isDeepEqual.ts",
     line: 141,
-    title: "Remeda compares primitive set members as if they were objects",
+    title: "Remeda scanned an array for every integer in a set comparison",
     summary:
-      "Remeda's `isDeepEqual` copies the second set and searches it for each element of the first. Numbers already use the same equality rules in both the set and the deep comparison.",
+      "Remeda's `isDeepEqual` copies the second set into an array and searches it for each element of the first set. For numbers, `Set.has` uses the same equality rules as `isDeepEqual`.",
     workload:
       "Compare two sets containing the same `n` integers in opposite insertion orders. Count candidate comparisons and direct membership tests. Each search finds the last remaining candidate.",
     calculation:
-      "The candidate list shrinks by one on each match, so the original compares `n(n + 1)/2` pairs. The patch asks for membership once per integer. This counts each set lookup as one operation.",
+      "Each match removes one candidate. The original compares `n + (n − 1) + … + 1` pairs, or `n(n + 1)/2`. The patch makes `n` membership tests, counting each `Set.has` call as one operation.",
     unit: "candidate comparisons or membership tests",
     example: `import { isDeepEqual } from "./package/packages/remeda/src/isDeepEqual.ts";
 
@@ -5464,7 +5464,7 @@ export const run = (n: number) => {
       [1176, 48],
       [2080, 64],
     ],
-    fix: "Use set membership while the first set contains only primitive values or functions. If an object needs structural comparison, use the original matching algorithm. This preserves the one-to-one comparison of distinct objects with equal fields.",
+    fix: "Use `Set.has` if every member of the first set is a primitive or a function. If an object needs structural comparison, keep the original search so each object can match only once.",
     patch: `diff --git a/packages/remeda/src/internal/isDeepEqual.ts b/packages/remeda/src/internal/isDeepEqual.ts
 --- a/packages/remeda/src/internal/isDeepEqual.ts
 +++ b/packages/remeda/src/internal/isDeepEqual.ts
@@ -5835,13 +5835,13 @@ export const run = (n: number) => {
     slug: "rxjs-virtual-queue",
     file: "src/internal/scheduler/VirtualTimeScheduler.ts",
     line: 99,
-    title: "RxJS sorts the whole scheduler queue after an ordered append",
+    title: "RxJS sorted the entire scheduler queue after each insertion in frame order",
     summary:
-      "`VirtualTimeScheduler` appends every action to its queue, then sorts the queue. A schedule in chronological order already satisfies the ordering by frame and insertion index.",
+      "`VirtualTimeScheduler` sorts the queue after appending each action, even when the queue is already in order by frame and insertion index.",
     workload:
-      "Schedule `n` actions for increasing frames before flushing the scheduler. Count the number of queue entries passed to `sort` across all insertions. The patch still compares each new action with its predecessor.",
+      "In RxJS 7.8.2, schedule `n` actions for increasing frames before flushing the scheduler. Count the number of queue entries passed to `sort` across all insertions. The patch still compares each new action with its predecessor.",
     calculation:
-      "The sorter receives `1 + 2 + … + n` entries in total. All the new frames come after the previous frame, so the patch never invokes the sorter on this schedule.",
+      "The original passes `1 + 2 + … + n = n(n + 1)/2` entries to `sort` in total. Each new frame follows the previous one, so the patch passes zero entries to `sort` on this schedule.",
     unit: "entries passed to sort",
     example: `import { VirtualTimeScheduler } from "./package/src/index.ts";
 
@@ -7741,11 +7741,11 @@ export const controls = () => [0, -3, -1, 2, 1.5, 10, -10].map(start => [indexOf
     slug: "underscore-uniq-scan",
     file: "modules/uniq.js",
     line: 31,
-    title: "Underscore searches a growing list of unique values",
+    title: "Underscore's uniq made a quadratic number of comparisons",
     summary:
-      "`uniq` calls `contains` on its output for every unsorted value. The longer the distinct prefix, the more elements each search can revisit.",
+      "For unsorted input without an iteratee, `uniq` calls `contains` on its output for each value. Each new distinct value adds another element to scan.",
     workload:
-      "Deduplicate two consecutive copies of `n` distinct IDs. The first pass makes `n(n - 1)/2` comparisons. The second makes `n(n + 1)/2`. Count each set lookup or insertion as one operation.",
+      "Deduplicate two consecutive copies of `n` distinct IDs. Scanning the first copy takes `n(n - 1)/2` comparisons. Scanning the second takes `n(n + 1)/2`. Count each set lookup or insertion as one operation.",
     calculation:
       "The two comparison counts sum to `n²`. The patch tests all `2n` IDs for membership and inserts the `n` distinct ones. The model counts those `3n` operations equally.",
     unit: "membership operations",
@@ -12343,13 +12343,13 @@ export const run = (n: number) => math.fft(Array.from({ length: 2 * n + 1 }, (_,
     slug: "mathjs-concat-prefixes",
     file: "src/function/matrix/concat.js",
     line: 118,
-    title: "Joining vectors copies the growing prefix at every step",
+    title: "Joining vectors copied earlier elements at every step",
     summary:
-      "The matrix concatenation routine clones each input and then joins the copies in pairs. On vectors, every join copies all the elements from earlier arguments one more time.",
+      "`concat` clones each input and joins the copies in pairs. For vectors, every join copies all the elements from earlier arguments again.",
     workload:
       "Concatenate `n` single-element arrays. Count output slots created by concatenation after the common input clones. Compare the final list and the source arrays.",
     calculation:
-      "The pairwise joins write arrays of length two through `n`. One concatenation along the outer dimension writes the final `n` slots directly.",
+      "The pairwise joins allocate arrays of lengths 2 through `n`, for a total of `n(n + 1)/2 − 1` slots. A single join along the outer dimension allocates `n` slots.",
     unit: "concatenation slots",
     example: `import math from "./package/src/defaultInstance.js";
 
@@ -12408,13 +12408,13 @@ export const run = (n: number) => {
     slug: "mathjs-equal-pivot",
     file: "src/function/matrix/partitionSelect.js",
     line: 119,
-    title: "Selecting the last of equal values discards one slot per pass",
+    title: "Selecting the last of equal values eliminated one candidate per pass",
     summary:
-      "Every value equal to the pivot moves to the large side of the partition. When all values tie, the next pass sees almost the same array, regardless of the randomly chosen pivot.",
+      "`partitionSelect` groups values equal to the pivot with larger values. When all values tie and the requested position is last, each pass excludes only one value, whichever pivot it chooses.",
     workload:
       "Select position `n − 1` in an array of `n` sevens. Count comparator calls and check the selected value as well as the partitioned list.",
     calculation:
-      "A pass over `i` equal values compares all `i`, then removes one candidate. Summing from two through `n` gives the original count. A three-way partition finds the whole equal range in one pass.",
+      "A pass over `i` equal values makes `i` comparisons and removes one candidate. The passes make `n(n + 1)/2 − 1` comparisons in total. A three-way partition finds the entire equal range in one pass.",
     unit: "pivot comparisons",
     example: `import math from "./package/src/defaultInstance.js";
 
@@ -13122,13 +13122,13 @@ export const run = (n: number) => {
     slug: "ramda-clone-identity",
     file: "source/internal/_clone.js",
     line: 104,
-    title: "Ramda makes `n(n + 1)/2` identity comparisons to clone this chain",
+    title: "Ramda made n(n + 1)/2 identity comparisons to clone a chain of n records",
     summary:
       "Ramda groups records by the types of their values in enumeration order. Every record in this chain has one `next` property pointing to an object, so they all share a bucket. Each lookup scans that bucket for a matching object identity.",
     workload:
-      "Make a chain of `n` distinct records whose last link points back to itself. Count explicit identity comparisons in the lookup loops, including the visit that closes the cycle.",
+      "Create a chain of `n` distinct records. Point the last record's `next` property back to that record. Count explicit identity comparisons in the lookup loops, including the lookup that closes the cycle.",
     calculation:
-      "Looking up new records scans zero through `n − 1` earlier entries. Resolving the last link checks `n` more. A native identity map removes these JavaScript scans. Its internal operations are outside the count.",
+      "The first `n` lookups compare each new record with all earlier records, for `n(n − 1)/2` comparisons. The last lookup adds `n` comparisons, bringing the total to `n(n + 1)/2`. The count excludes operations inside the proposed `WeakMap`.",
     unit: "explicit identity comparisons",
     example: `import clone from "./package/source/clone.js";
 
@@ -13163,7 +13163,7 @@ export const run = (n: number) => {
       [1176, 0],
       [2080, 0],
     ],
-    fix: "Use a WeakMap to associate objects with their copies. Retain the original table for older runtimes. This avoids scanning same-shaped records while preserving cycles and shared children.",
+    fix: "Use a `WeakMap` to associate objects with their copies. This removes the JavaScript scans while preserving cycles and shared children. Keep the original table for runtimes without `WeakMap`.",
     patch: `diff --git a/source/internal/_clone.js b/source/internal/_clone.js
 --- a/source/internal/_clone.js
 +++ b/source/internal/_clone.js

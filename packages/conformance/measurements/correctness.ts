@@ -109,13 +109,13 @@ export const run = (n: number) => {
     slug: "bezier-js-point-parameter",
     file: "src/bezier.js",
     line: 271,
-    title: "Looking up an exact point on a curve throws a ReferenceError",
+    title: "Looking up an exact point on a curve threw a ReferenceError",
     summary:
-      "`on` accumulates a parameter in a variable declared in the loop header. The return statement tries to use it after the loop. The no-hit path exits early, hiding the error until a point matches.",
+      "When `on` found a matching point, it tried to return a parameter using `t` outside the loop that declared it. If no point matched, the method returned before reading `t`.",
     workload:
-      "Use a straight quadratic from zero to 100. Test a point at x = `10n` and report the parameter in hundredths. Record minus one for a ReferenceError.",
+      "Use a straight quadratic curve from `x = 0` to `x = 100`. Look up the point at `x = 10n` and report its parameter in hundredths. Record `-1` for a `ReferenceError`.",
     calculation:
-      "The midpoint control point gives `x(t) = 100t`. The point at `10n` lies on the lookup grid at exactly `10n` hundredths.",
+      "With the control point halfway between the endpoints, `x(t) = 100t`. At `x = 10n`, the lookup table contains a sample with `t = 10n / 100`. The expected result in hundredths is `10n`.",
     unit: "parameter in hundredths",
     example: `import { Bezier } from "./package/src/bezier.js";
 
@@ -141,7 +141,7 @@ export const run = (n: number) => {
       [-1, 70],
       [-1, 80],
     ],
-    fix: "Keep a sum and count in function scope. Average the parameters stored on the matching samples, which already account for the endpoint in the lookup table.",
+    fix: "Keep the sum and count in function scope. Average the `t` values stored on matching samples. Those values already account for the endpoint in the lookup table.",
     patch: `diff --git a/src/bezier.js b/src/bezier.js
 --- a/src/bezier.js
 +++ b/src/bezier.js
@@ -179,11 +179,11 @@ export const run = (n: number) => {
     slug: "bezier-js-projection-distance",
     file: "src/bezier.js",
     line: 301,
-    title: "Projection understates the distance for a point beyond the endpoint",
+    title: "Projection understated the distance beyond a curve endpoint",
     summary:
-      "The search tries parameters outside the curve and saves the distance to the best trial. It clamps the final parameter to an endpoint but returns the distance to the discarded trial.",
+      "For `x = -5`, the projection returned the endpoint at `x = 0` but reported a distance of `0` instead of `5`. The search found a match at `t = -0.005` and clamped the parameter to `0` without updating the distance.",
     workload:
-      "Project a point `n` units left of a horizontal curve from zero to 1000. Round the reported distance to the nearest unit.",
+      "Project a point `n` units to the left of a horizontal curve that runs from `x = 0` to `x = 1000`. Round the reported distance to the nearest unit.",
     calculation:
       "The nearest point on the segment is its left endpoint. Its distance from the query is exactly `n`, even when the extended line passes through the query.",
     unit: "reported distance",
@@ -203,7 +203,7 @@ export const run = (n: number) => Math.round(new Bezier(0, 0, 500, 0, 1000, 0).p
       [0, 7],
       [0, 8],
     ],
-    fix: "Keep the nearest grid point as the initial candidate, including exact endpoints. Restrict refinement to the segment so the stored distance always belongs to the returned parameter.",
+    fix: "Start with the nearest grid point, including either endpoint. Restrict the search to the segment so the stored distance corresponds to the returned parameter.",
     patch: `diff --git a/src/bezier.js b/src/bezier.js
 --- a/src/bezier.js
 +++ b/src/bezier.js
@@ -294,13 +294,13 @@ export const run = (n: number) => {
     slug: "bezier-js-spatial-curvature",
     file: "src/utils.js",
     line: 675,
-    title: "Curvature becomes NaN when a planar curve gains a z coordinate",
+    title: "Curvature became NaN when a planar curve gained a z coordinate",
     summary:
-      "The spatial curvature formula uses all three components of both derivatives. The helper evaluating the derivative curves omits the dimensionality flag, so the cross product uses an absent component.",
+      "The spatial curvature formula uses the cross product of two derivatives. For this quadratic curve, the helper dropped the first derivative’s `z` component. The constant second derivative kept all three components.",
     workload:
-      "Set all three heights to `n` on the quadratic with planar control points (0, 0), (1, 2) and (2, 0). Read midpoint curvature and record minus one for a nonfinite result.",
+      "Use a quadratic curve with control points `(0, 0)`, `(1, 2)` and `(2, 0)` in the plane. Set the `z` coordinate of each point to `n`. Measure curvature at the midpoint and record `-1` if the result is nonfinite.",
     calculation:
-      "The midpoint velocity is (2, 0, 0) and acceleration is (0, −8, 0). Their cross product has length 16. Dividing by the cubed speed gives two, independent of height.",
+      "At the midpoint, velocity is `(2, 0, 0)` and acceleration is `(0, -8, 0)`. Their cross product has length 16. Dividing by the cubed speed gives `16 / 8 = 2` at every height.",
     unit: "midpoint curvature",
     example: `import { Bezier } from "./package/src/bezier.js";
 
@@ -322,7 +322,7 @@ export const run = (n: number) => {
       [-1, 2],
       [-1, 2],
     ],
-    fix: "Pass the dimensionality flag to both derivative evaluations. The spatial cross product then receives a numeric height component, including zero on a horizontal plane.",
+    fix: "Pass the flag for three dimensions to both derivative evaluations. For a curve in a horizontal plane, both derivatives then have a `z` component of zero.",
     patch: `diff --git a/src/utils.js b/src/utils.js
 --- a/src/utils.js
 +++ b/src/utils.js
@@ -346,9 +346,9 @@ export const run = (n: number) => {
     slug: "color-convert-basic-palette",
     file: "conversions.js",
     line: 736,
-    title: "The first 16 terminal colors produce negative RGB values",
+    title: "The first 16 terminal colors produced negative RGB values",
     summary:
-      "Palette index 0 becomes `[-51, -153, -204]`. The decoder subtracts 16 to locate a color in the RGB cube even when the index belongs to the terminal's basic palette.",
+      "Palette index `0` became `[-51, -153, -204]`. The decoder subtracted 16 to locate a color in the RGB cube even when the index belongs to the terminal's basic palette.",
     workload:
       "Decode index `n − 1` and its bright counterpart at `n + 7`. Count the colors with at least one channel outside the range from 0 through 255.",
     calculation:
@@ -589,9 +589,9 @@ export const run = (n: number) => {
     slug: "complex-js-log-magnitude",
     file: "src/complex.js",
     line: 137,
-    title: "Halving a large complex number still gives an infinite logarithm",
+    title: "The real part of a complex logarithm overflowed at 1e200",
     summary:
-      "`logHypot` halves the coordinates before squaring. At `1e200`, each square still overflows. The logarithm returns infinity even though the answer is about 461.",
+      "With both components set to `1e200`, `logHypot` returned infinity instead of about `460.864`. Even after the function halved each component, squaring it overflowed.",
     workload:
       "Set both components to `10^(32n)`. Take the real part of the natural logarithm, convert it to base ten and round. Use zero to flag a nonfinite result.",
     calculation:
@@ -617,7 +617,7 @@ export const run = (n: number) => {
       [0, 224],
       [0, 256],
     ],
-    fix: "When the coordinates are too large or too small to square safely, factor out the larger absolute coordinate. Add its logarithm to half the logarithm of one plus the squared ratio. Keep the existing rounding for ordinary magnitudes.",
+    fix: "When the components are too large or too small to square safely, factor out the larger absolute value `m`. Divide the smaller absolute value by `m` to get `r`. Compute `ln(m) + ln(1 + r²) / 2`. Keep the existing rounding for ordinary magnitudes.",
     patch: `diff --git a/src/complex.js b/src/complex.js
 --- a/src/complex.js
 +++ b/src/complex.js
@@ -905,11 +905,11 @@ export const run = (n: number) => {
     slug: "culori-full-palette",
     file: "src/nearest.js",
     line: 15,
-    title: "Requesting every color drops the farthest one",
+    title: "Requesting the full palette dropped the farthest color",
     summary:
-      "The nearest-color search caps any finite request at one less than the palette length. A request for all three swatches returns two, even with no distance limit.",
+      "Requesting all three swatches from `nearest` returns two even with no distance limit. For palettes with at least two colors, `nearest` caps finite requests at one less than the palette size.",
     workload:
-      "Create `n + 1` red intensities. Ask for exactly that many nearest colors to black and read the result length.",
+      "Create a palette of `n + 1` shades of red. Ask `nearest` for the `n + 1` colors closest to black and count the results.",
     calculation:
       "Every swatch has finite distance from black and the default limit is infinite. All `n + 1` colors qualify.",
     unit: "returned colors",
@@ -933,7 +933,7 @@ export const run = (n: number) => {
       [7, 8],
       [8, 9],
     ],
-    fix: "Use the number of entries as the upper bound. The slice already excludes its end index.",
+    fix: "Cap the count at the palette length. `slice(0, n)` already excludes the element at index `n`.",
     patch: `diff --git a/src/nearest.js b/src/nearest.js
 --- a/src/nearest.js
 +++ b/src/nearest.js
@@ -1006,13 +1006,13 @@ export const run = (n: number) => {
     slug: "culori-zero-hint",
     file: "src/interpolate/interpolate.js",
     line: 116,
-    title: "A gradient ignores a midpoint hint at zero",
+    title: "A gradient ignored a midpoint hint at zero",
     summary:
-      "The hint lookup uses a truthiness test to choose between a local midpoint and the global easing function. A midpoint of zero disappears before the easing function can handle it.",
+      "With a midpoint hint of `0`, a gradient from black to white produces gray at interior samples that should be white. The lookup treats `0` as a missing hint and falls back to the global easing function.",
     workload:
       "Interpolate from black to white with the number zero between the stops. Sample at `n / 10` and report the brightness in tenths.",
     calculation:
-      "Culori's midpoint easing returns one at positive positions for a midpoint at the start. Every sample lies strictly inside the segment, so it should already be white.",
+      "With the midpoint at the start, `easingMidpoint` returns `1` at every positive position. All samples lie strictly inside the segment, so each should be white.",
     unit: "brightness in tenths",
     example: `import { interpolate } from "./package/src/index.js";
 
@@ -1052,13 +1052,13 @@ export const run = (n: number) => Math.round(10 * interpolate(["black", 0, "whit
     slug: "d3-array-date-overlap",
     file: "src/disjoint.js",
     line: 10,
-    title: "Two copies of the same date appear disjoint",
+    title: "disjoint missed two dates with the same timestamp",
     summary:
-      "The set already compares dates by their timestamps. The first pass over the second input compares object identities instead, so it misses a match when the left input holds a single date.",
+      "`disjoint` returns `true` for two single-element collections containing distinct `Date` objects with the same timestamp. It compares newly read dates by object identity even though its set compares them by timestamp.",
     workload:
-      "Construct two distinct date objects from the same timestamp `n`. Record one if the function says the singleton collections are disjoint.",
+      "Create two distinct `Date` objects from timestamp `n`. Put each in a separate collection and record `1` if `disjoint` returns `true`.",
     calculation:
-      "The package's set operations use the value of a date as its key. Both inputs represent the same millisecond and therefore share one key.",
+      "The set uses each date's numeric value as its key. Both dates represent the same millisecond, so the collections share a key and `disjoint` should return `false`.",
     unit: "disjoint results",
     example: `import disjoint from "./package/src/disjoint.js";
 
@@ -1076,7 +1076,7 @@ export const run = (n: number) => Number(disjoint([new Date(n)], [new Date(n)]))
       [1, 0],
       [1, 0],
     ],
-    fix: "Use the existing interned set for the newly read value as well as earlier values. The set compares the numeric keys of dates and retains identity for ordinary objects.",
+    fix: "Use the existing `InternSet` to check newly read values as well as earlier values. It compares dates by timestamp and ordinary objects by identity.",
     patch: `diff --git a/src/disjoint.js b/src/disjoint.js
 --- a/src/disjoint.js
 +++ b/src/disjoint.js
@@ -1159,13 +1159,13 @@ export const run = (n: number) => {
     slug: "d3-force-balanced-strengths",
     file: "src/manyBody.js",
     line: 56,
-    title: "Equal and opposite strengths stop both particles",
+    title: "Equal and opposite strengths caused the force to skip both particles",
     summary:
-      "The two strengths cancel at the root of the quadtree. The force skips that entire cell, even with the approximation threshold set to zero. Neither node receives the other node's contribution.",
+      "Equal and opposite strengths sum to zero at the root of the quadtree. Even with the approximation threshold set to zero, the force skips the entire cell. Neither particle receives the other's contribution.",
     workload:
-      "Place particles at `(0, 0)` and `(1, 1)` with strengths `2n` and `−2n`. Disable approximation and apply the force once with alpha one. Read the first particle's horizontal velocity.",
+      "Place particles at `(0, 0)` and `(1, 1)` with strengths `2n` and `−2n`, respectively. Disable approximation and apply the force once with alpha `1`. Read the first particle's horizontal velocity.",
     calculation:
-      "The first particle excludes its own strength. The horizontal offset is one, and the squared distance is two. The other particle contributes `−2n / 2` to the velocity.",
+      "The first particle excludes its own strength. The horizontal offset is `1` and the squared distance is `2`, so the other particle contributes `−2n / 2 = −n` to the horizontal velocity.",
     unit: "horizontal velocity",
     example: `import manyBody from "./package/src/manyBody.js";
 
@@ -1955,13 +1955,13 @@ export const run = (n: number) => {
     slug: "d3-scale-descending-stops",
     file: "src/continuous.js",
     line: 41,
-    title: "Reversing a scale brings an unused stop into the domain",
+    title: "Reversing a descending scale paired an extra stop with an output",
     summary:
-      "The piecewise scale pairs stops up to the shorter input length. For descending domains it reverses both complete arrays first, moving an unmatched trailing stop into the active range.",
+      "When the descending domain had four stops and the range had three, the scale mapped `n` to `20` instead of `10`. It reversed both arrays before dropping the extra stop.",
     workload:
       "Pair descending domain stops `[3n, 2n, n, 0]` with outputs `[30, 20, 10]`. Read the output for the last matched stop, `n`.",
     calculation:
-      "The three matched pairs end at `(n, 10)`. The extra domain value has no partner and should not move any of the three outputs.",
+      "The [linear scale documentation](https://d3js.org/d3-scale/linear#linear_domain) limits the number of pairs to the shorter array length. The third pair is `(n, 10)`. Reversing the full arrays pairs `0` with `10` and `n` with `20`.",
     unit: "mapped value",
     example: `import linear from "./package/src/linear.js";
 
@@ -2003,13 +2003,13 @@ export const run = (n: number) => linear([3 * n, 2 * n, n, 0], [30, 20, 10])(n);
     slug: "d3-scale-one-bucket",
     file: "src/quantize.js",
     line: 35,
-    title: "A one-color quantize scale has no upper endpoint",
+    title: "invertExtent returned an undefined upper bound for a single bucket",
     summary:
-      "With only one output value there are no internal thresholds. `invertExtent` still looks up the first threshold to close the only interval, returning an undefined endpoint.",
+      "With only one output value, a quantize scale has no internal thresholds. `invertExtent` still reads the first threshold and returns `undefined` for the upper bound.",
     workload:
-      "Set the numeric domain to `[0, n]` and map every value to a single label. Read the upper bound for that label and report minus one if it is missing.",
+      "Set the numeric domain to `[0, n]` and map every value to a single label. Read the upper bound for that label and report `-1` if it is missing.",
     calculation:
-      "The one bucket covers the whole domain. Its upper endpoint equals the maximum input `n`.",
+      "A [quantize scale](https://d3js.org/d3-scale/quantize#quantize_range) with one label has one bucket covering the whole domain. Its upper endpoint is `n`.",
     unit: "upper bound",
     example: `import quantize from "./package/src/quantize.js";
 
@@ -2027,7 +2027,7 @@ export const run = (n: number) => quantize().domain([0, n]).range(["all"]).inver
       [-1, 7],
       [-1, 8],
     ],
-    fix: "Use the domain maximum for the first bucket when no threshold exists. Preserve the missing-label result and the normal multi-bucket boundaries.",
+    fix: "Use the domain maximum for the first bucket when no threshold exists. Keep `[NaN, NaN]` for unknown labels and preserve the boundaries for multiple buckets.",
     patch: `diff --git a/src/quantize.js b/src/quantize.js
 --- a/src/quantize.js
 +++ b/src/quantize.js
@@ -2338,13 +2338,13 @@ export const run = (n: number) => {
     slug: "d3-time-format-negative-timestamps",
     file: "src/locale.js",
     line: 503,
-    title: "Dates before 1970 fail a Unix timestamp round trip",
+    title: "The Unix timestamp parser rejected dates before 1970",
     summary:
-      "The formatter writes a minus sign for dates before the Unix epoch. Both timestamp readers use the unsigned pattern for calendar fields and stop at that sign.",
+      "The formatter writes a minus sign for timestamps before the Unix epoch. The `%s` and `%Q` parsers both use the unsigned pattern for calendar fields and stop at that sign.",
     workload:
       "Format the instant `n` milliseconds before the epoch with `%Q`. Parse the resulting string and return the recovered timestamp, using zero for a parse failure.",
     calculation:
-      "Unix time measures signed distance from the epoch. Reading the formatted integer back should preserve the negative millisecond count.",
+      "The [timestamp parser](https://d3js.org/d3-time-format#locale_parse) should recover the signed number of milliseconds since the epoch. For this instant, the result is `-n`.",
     unit: "milliseconds since 1970",
     example: `import { utcFormat, utcParse } from "./package/src/index.js";
 
@@ -2366,7 +2366,7 @@ export const run = (n: number) => {
       [0, -7],
       [0, -8],
     ],
-    fix: "Give the seconds and milliseconds readers a signed integer pattern. Calendar components keep their existing unsigned grammar.",
+    fix: "Use a signed integer pattern for seconds and milliseconds since the epoch. Keep the unsigned pattern for calendar fields.",
     patch: `diff --git a/src/locale.js b/src/locale.js
 --- a/src/locale.js
 +++ b/src/locale.js
@@ -2402,11 +2402,11 @@ export const run = (n: number) => {
     slug: "dagrejs-graphlib-empty-id-cycle",
     file: "lib/alg/find-cycles.ts",
     line: 28,
-    title: "Cycle detection skips the node named by the empty string",
+    title: "Cycle detection skipped a self-loop on an empty string ID",
     summary:
-      "Graphlib accepts an empty string as a node ID. When cycle detection visits the corresponding component, it treats that first ID as if the component were empty.",
+      'Graphlib accepts `""` as a node ID. The cycle finder mistakes a component containing only `""` for an empty component and skips its self-loop.',
     workload:
-      "Create a self-loop on the empty ID alongside `n` ordinary self-loops. Count the components that the cycle finder returns.",
+      'Create a self-loop on the node with ID `""` alongside `n` ordinary self-loops. Count the components the cycle finder returns.',
     calculation:
       "Every node has a direct edge back to itself. With no edges between nodes, there are exactly `n + 1` separate cycles.",
     unit: "cycle components",
@@ -2432,7 +2432,7 @@ export const run = (n: number) => {
       [7, 8],
       [8, 9],
     ],
-    fix: "Test for a missing first entry explicitly so an empty ID reaches the same self-loop check as every other string.",
+    fix: 'Check whether the first entry is missing so the cycle finder tests `""` for a self-loop like any other ID.',
     patch: `diff --git a/lib/alg/find-cycles.ts b/lib/alg/find-cycles.ts
 --- a/lib/alg/find-cycles.ts
 +++ b/lib/alg/find-cycles.ts
@@ -2609,13 +2609,13 @@ export const run = (n: number) => {
     slug: "dayjs-invalid-interval",
     file: "src/plugin/isBetween/index.js",
     line: 9,
-    title: "A missing date falls inside a closed interval",
+    title: "Day.js counted a missing date as a match in a closed interval",
     summary:
-      "Day.js treats `null` as an invalid date. The `isBetween` plugin checks an inclusive endpoint by negating a strict comparison. Both strict comparisons return false for an invalid date, so both inclusive checks pass.",
+      "For a closed interval, `isBetween` returned `true` when the midpoint or either endpoint was `null`. Day.js treats `null` as an invalid date, so each call should return `false`.",
     workload:
-      "Use the interval from zero to `2n` milliseconds after the Unix epoch and the midpoint `n`. Replace the midpoint, the start and the end with `null` in three separate calls. Count the calls that report a match.",
+      "Use a closed interval from the Unix epoch to `2n` milliseconds later, with the midpoint at `n` milliseconds. Replace the midpoint, the start and the end with `null` in three separate calls. Count the calls that return `true`.",
     calculation:
-      "A closed interval includes its endpoints. Each match still needs three valid timestamps. Every call has one missing timestamp, so the count must be zero.",
+      "`isBetween` negates strict comparisons to include the endpoints. Both `isBefore` and `isAfter` return `false` for an invalid date, so negating them lets all three calls pass. Each call lacks a valid timestamp, so the expected count is zero.",
     unit: "matches",
     example: `import dayjs from "./package/src/index.js";
 import isBetween from "./package/src/plugin/isBetween/index.js";
@@ -2777,11 +2777,11 @@ export const run = (n: number) => dayjs.utc(0).utcOffset(1).utcOffset(n + 1).hou
     slug: "es-toolkit-past-start",
     file: "src/array/pullAt.ts",
     line: 21,
-    title: "An index before the start removes the last item",
+    title: "pullAt removed the last item for an index before the start",
     summary:
-      "On a three-item array, `pullAt` reports that index −4 is missing and still removes the third item. Its own index conversion produces −1, which `splice` counts from the end a second time.",
+      "On a three-item array, `pullAt` returned `[undefined]` for `[-4]` but still removed the third item. It converted `-4` to `-1`, which `splice` counted from the end again.",
     workload:
-      "Request the index one position before the first item in an array of length `n`. Read the length after removal.",
+      "For an array of length `n`, request index `-(n + 1)`, one position before the first item. Read the array length after `pullAt` returns.",
     calculation:
       "The requested position falls outside the array. There are no elements to delete, so all `n` items should remain.",
     unit: "remaining items",
@@ -2805,7 +2805,7 @@ export const run = (n: number) => {
       [6, 7],
       [7, 8],
     ],
-    fix: "Truncate each index as the lookup does. Resolve negative offsets once and discard out-of-bounds positions before deleting in descending order.",
+    fix: "Truncate each index as the lookup does. Resolve negative offsets once, discard positions outside the array and delete the remaining positions in descending order.",
     patch: `diff --git a/src/array/pullAt.ts b/src/array/pullAt.ts
 --- a/src/array/pullAt.ts
 +++ b/src/array/pullAt.ts
@@ -2997,13 +2997,13 @@ diff --git a/src/Map.ts b/src/Map.ts
     slug: "fraction-js-large-quotient",
     file: "src/fraction.js",
     line: 892,
-    title: "A ratio close to one converts to NaN",
+    title: "A ratio close to one converted to NaN",
     summary:
-      "`valueOf` converts each big integer separately. For a numerator of `10^320 + 1` and denominator of `10^320` it divides infinity by infinity.",
+      "`valueOf` converts the numerator `10^320 + 1` and denominator `10^320` to JavaScript numbers separately. Both conversions return `Infinity`, so division gives `NaN`.",
     workload:
       "Set the denominator to `10^(40n)` and add one for the numerator. Record whether conversion rounds to one.",
     calculation:
-      "The excess over one is at most `10^-40`. It is smaller than half the distance to the next JavaScript number above one.",
+      "For `n ≥ 1`, the quotient exceeds one by at most `10^-40`. That difference is less than half the gap to the next JavaScript number above one, so the quotient rounds to one.",
     unit: "values rounding to one",
     example: `import Fraction from "./package/src/fraction.js";
 
@@ -3163,13 +3163,13 @@ export const run = (n: number) => new Fraction(-n).pow(n, n)?.valueOf() ?? 0;`,
     slug: "fuse-js-expanded-highlight",
     file: "src/search/bitap/index.ts",
     line: 117,
-    title: "An exact search for Strasse highlights past the end of Straße",
+    title: "An exact search for strasse highlighted past the end of Straße",
     summary:
-      "With diacritics ignored, Fuse.js expands `ß` to `ss` for comparison. The exact-match path uses that longer string when reporting the final character index into the original text.",
+      "With diacritics ignored, Fuse.js expands `ß` to `ss` for comparison. For an exact match, it reports the last index of the expanded string as the end of the highlight in the original text.",
     workload:
       "Repeat the word `Straße` `n` times and search for the same number of copies of `strasse`. Include match ranges and read the inclusive end of the first highlight.",
     calculation:
-      "Each original word takes six JavaScript string positions. An exact match starts at zero and ends at `6n − 1`, even when the comparison form is longer.",
+      "Each copy of `Straße` occupies six UTF-16 code units. The comparison string uses seven, so the highlight ends at `7n − 1`. The correct range starts at zero and ends at `6n − 1`.",
     unit: "last character index",
     example: `import Fuse from "./package/src/core/index.ts";
 
@@ -3379,11 +3379,11 @@ export const run = (n: number) => Math.round(pow([0, 0, 0, 0], [0, 0, 0, -1], n)
     slug: "gl-matrix-reflection-scale",
     file: "src/mat4.js",
     line: 1253,
-    title: "Decomposing a reflected matrix erases its reflection",
+    title: "Decomposing a reflected matrix erased its reflection",
     summary:
       "Extracting three nonnegative column lengths removes the sign of a reflection. A rotation quaternion cannot represent the remaining change of handedness.",
     workload:
-      "Build a transformation with x scale `-n`, y scale two and z scale three. Decompose it, rebuild it from the returned components and read the x coefficient.",
+      "Build a transformation with scale factors `(-n, 2, 3)` along the x, y and z axes. Decompose it, rebuild it from the returned components and read the x coefficient.",
     calculation:
       "The original matrix maps the x unit vector to `(-n, 0, 0)`. Any valid decomposition must have the same effect after recomposition, regardless of which scale carries the sign.",
     unit: "reconstructed x coefficient",
@@ -3408,7 +3408,7 @@ export const run = (n: number) => {
       [7, -7],
       [8, -8],
     ],
-    fix: "Check the determinant of the three basis columns. Put its negative sign on the first scale before normalizing those columns. The remaining basis represents a rotation.",
+    fix: "Compute the determinant of the three basis columns. If it is negative, negate the first scale factor before normalizing the columns. The remaining basis represents a rotation.",
     patch: `diff --git a/src/mat4.js b/src/mat4.js
 --- a/src/mat4.js
 +++ b/src/mat4.js
@@ -3432,9 +3432,9 @@ export const run = (n: number) => {
     slug: "gl-matrix-small-axis-angle",
     file: "src/quat.js",
     line: 74,
-    title: "A quaternion loses a small angle when its scalar part rounds to one",
+    title: "getAxisAngle lost small rotations when the scalar rounded to one",
     summary:
-      "A quaternion in a 32-bit float array still stores a small rotation in its vector part. `getAxisAngle` reads the angle from the scalar part alone and reports zero for `n` from 1 to 4. For `n` of 5, 6 and 8 it reports 7.",
+      "`getAxisAngle` reads only the scalar part of a quaternion to recover the angle. In a 32-bit float array, the vector part still records small rotations. Measured in ten-thousandths of a radian, inputs `1` through `4` returned `0` and inputs `5` through `8` returned `7`.",
     workload:
       "Rotate around the y axis by `n` ten-thousandths of a radian. Use the default quaternion array, then recover the angle in the same units.",
     calculation:
@@ -3459,7 +3459,7 @@ export const run = (n: number) => {
       [7, 7],
       [7, 8],
     ],
-    fix: "Pass the length of the vector part and the scalar component to `atan2`. Use that length to normalize the axis.",
+    fix: "Pass the vector length and scalar component to `atan2`, then double the result to recover the angle. Use the vector length to normalize the axis.",
     patch: `diff --git a/src/quat.js b/src/quat.js
 --- a/src/quat.js
 +++ b/src/quat.js
@@ -4241,11 +4241,11 @@ export const run = (n: number) => Duration.ofNanos(-n * 1000000 - 1).toMillis();
     slug: "jstat-beta-density-edge",
     file: "src/distribution.js",
     line: 82,
-    title: "jStat loses the density at the edge of a beta distribution",
+    title: "jStat returned NaN for the beta density at zero",
     summary:
-      "At `x = 0` the density of a beta distribution with shapes 1 and 512 is 512. At this size jStat switches to logarithms and multiplies zero by negative infinity.",
+      "`jStat.beta.pdf(0, 1, 512)` returned `NaN` instead of `512`. At this shape, jStat switches to logarithms and multiplies zero by negative infinity.",
     workload:
-      "Fix the first shape at one. Set the other shape to `510 + n`, crossing the switch at 512. Round the density to an integer and record −1 for `NaN`.",
+      "Set the first shape to `1` and the second to `510 + n` to test the switch at `512`. Round the density at zero to an integer and record `−1` for `NaN`.",
     calculation:
       "The density reduces to `b(1 − x)^(b − 1)` when the first shape is one. At zero the power equals one, so the result must be `b`.",
     unit: "rounded density, with −1 for NaN",
@@ -4268,7 +4268,7 @@ export const run = (n: number) => {
       [-1, 517],
       [-1, 518],
     ],
-    fix: "Handle the two endpoints with exponent zero before the logarithmic formula. The other shape gives the exact density.",
+    fix: "Check for a zero exponent at each endpoint before using logarithms. At `x = 0` with first shape `1`, return the second shape. At `x = 1` with second shape `1`, return the first.",
     patch: `diff --git a/src/distribution.js b/src/distribution.js
 --- a/src/distribution.js
 +++ b/src/distribution.js
@@ -4336,13 +4336,13 @@ export const run = (n: number) => Math.round(1000 * jStat.beta.mode(0.5, n + 1))
     slug: "jstat-density-support",
     file: "src/distribution.js",
     line: 380,
-    title: "The Kumaraswamy density returns NaN outside the unit interval",
+    title: "The Kumaraswamy density returned NaN outside the unit interval",
     summary:
-      "With both shape parameters set to two, the density takes the logarithm of a negative number on either side of the unit interval. A second test group with the same name replaces the one that checks those inputs.",
+      "With both shapes set to two, `jStat.kumaraswamy.pdf` took the logarithm of a negative number outside `[0, 1]`. Two test groups shared the name `kumaraswamy pdf`, so the second replaced the one checking these inputs.",
     workload:
       "Set both shapes to two. Evaluate the density at `−n` and `1 + n`. Count how many of the two calls return exactly zero. The original returns `NaN` for both.",
     calculation:
-      "The cumulative probability stays at zero below zero and at one above one. The density is the derivative of those two constant functions, so both values must be zero.",
+      "The cumulative probability is constant on each side of `[0, 1]`. It equals zero below the interval and one above it. Its derivative, the density, is zero on both sides.",
     unit: "zero densities",
     example: `import jStat from "./package/dist/jstat.js";
 
@@ -4624,13 +4624,13 @@ export const run = (n: number) => {
     slug: "jstat-negative-pivot",
     file: "src/linearalgebra.js",
     line: 226,
-    title: "A negative pivot makes jStat swap in a zero",
+    title: "jStat replaced a negative pivot with zero",
     summary:
-      "The equations `−2x = −6` and `y = 1` have the solution `x = 3`. Gaussian elimination compares −2 with the magnitude of zero and replaces the first pivot.",
+      "For `−2x = −6` and `y = 1`, `gauss_elimination` returned `[NaN, NaN]` instead of `[3, 1]`. It compared `−2` with the absolute value of zero and swapped the rows.",
     workload:
-      "Use a diagonal system with coefficients −2 and 1. Vary the first right hand side as `−2n`. Record zero if the solver returns a nonfinite first coordinate.",
+      "Solve `−2x = −2n` and `y = 1` for each `n`. Record zero if the first coordinate isn't finite.",
     calculation:
-      "The equations are independent. Dividing the first right hand side by −2 gives `n` for every system.",
+      "The equations are independent. Dividing `−2n` by `−2` gives `x = n` for every system.",
     unit: "first coordinate, with zero for a nonfinite result",
     example: `import jStat from "./package/dist/jstat.js";
 
@@ -4651,7 +4651,7 @@ export const run = (n: number) => {
       [0, 7],
       [0, 8],
     ],
-    fix: "Compare both magnitudes. The selected row can have either sign, so each subsequent comparison must use the magnitude of the current pivot.",
+    fix: "Compare the absolute values of both pivot candidates. A row swap can select another negative pivot, so use its absolute value in every subsequent comparison.",
     patch: `diff --git a/src/linearalgebra.js b/src/linearalgebra.js
 --- a/src/linearalgebra.js
 +++ b/src/linearalgebra.js
@@ -4673,13 +4673,13 @@ export const run = (n: number) => {
     slug: "jstat-pareto-median",
     file: "src/distribution.js",
     line: 585,
-    title: "jStat puts a Pareto median above the 87th percentile",
+    title: "jStat placed the Pareto median above the 87th percentile for shape two",
     summary:
-      "With scale one and shape two, `pareto.median` returns twice the median given by `pareto.inv(0.5, 1, 2)`. The cumulative probability is 0.875.",
+      "With scale one and shape two, `pareto.median` returned twice the value of `pareto.inv(0.5, 1, 2)`. The cumulative probability at the reported median was `0.875`.",
     workload:
-      "Ask for the median with shape two and scale `n`. Feed it into the distribution's own cumulative probability function. Round the probability to thousandths.",
+      "Compute the median for shape two and scale `n`. Evaluate the distribution's cumulative probability at that median, multiply by `1000` and round to the nearest integer.",
     calculation:
-      "The distribution is continuous and strictly increasing above its scale. Exactly half its mass must lie at or below its median, so the reading must be 500.",
+      "The cumulative distribution function is continuous and strictly increasing above the scale. Its value at the median is `0.5`, so the rounded result must be `500`.",
     unit: "cumulative probability in thousandths",
     example: `import jStat from "./package/dist/jstat.js";
 
@@ -4697,7 +4697,7 @@ export const run = (n: number) => Math.round(1000 * jStat.pareto.cdf(jStat.paret
       [875, 500],
       [875, 500],
     ],
-    fix: "The formula multiplies the shape by the square root of two. Use the existing quantile function at probability one half to evaluate the correct power.",
+    fix: "The original formula multiplied the scale by `shape × √2`. Use `pareto.inv` at probability `0.5` to multiply the scale by `2^(1 / shape)`.",
     patch: `diff --git a/src/distribution.js b/src/distribution.js
 --- a/src/distribution.js
 +++ b/src/distribution.js
@@ -4719,13 +4719,13 @@ export const run = (n: number) => Math.round(1000 * jStat.pareto.cdf(jStat.paret
     slug: "jstat-pareto-scale",
     file: "src/distribution.js",
     line: 581,
-    title: "jStat raises the scale to the power of the shape in a Pareto mean",
+    title: "jStat squared the scale in the Pareto mean for shape two",
     summary:
-      "When the shape is two, the mean is twice the scale. For a scale of 3 the expected mean is 6. The call to `pareto.mean` returns 18.",
+      "For shape two, the Pareto mean is twice the scale. `pareto.mean(3, 2)` returned `18` instead of `6`.",
     workload:
       "Set the shape to two and pass each scale `n` to `pareto.mean`. At scale one the two formulas agree, which hides the extra exponent.",
     calculation:
-      "For shape two the survival probability is one up to `n` and `(n / x)²` above it. Each region contributes `n` to the mean.",
+      "For shape two, the survival probability is one from zero to `n` and `(n / x)²` above `n`. Integrating over each region gives `n`, so the mean is `2n`.",
     unit: "mean",
     example: `import jStat from "./package/dist/jstat.js";
 
@@ -4743,7 +4743,7 @@ export const run = (n: number) => jStat.pareto.mean(n, 2);`,
       [98, 14],
       [128, 16],
     ],
-    fix: "The density contains a power of the scale, but the mean is linear in the scale. Keep the existing guard for a shape at or below one.",
+    fix: "Replace `scale^shape` with `scale` in the numerator. Keep returning `undefined` for shapes at or below one.",
     patch: `diff --git a/src/distribution.js b/src/distribution.js
 --- a/src/distribution.js
 +++ b/src/distribution.js
@@ -4765,11 +4765,11 @@ export const run = (n: number) => jStat.pareto.mean(n, 2);`,
     slug: "jstat-poisson-mass",
     file: "src/distribution.js",
     line: 1009,
-    title: "jStat loses the most likely count of a Poisson distribution",
+    title: "jStat returned NaN for the Poisson probability at the mean",
     summary:
-      "For a mean of 200, the mass at 200 is about 0.028. Both the power and the factorial overflow, leaving `NaN`.",
+      "`jStat.poisson.pdf(200, 200)` returned `NaN` instead of about `0.028`. Both the power and the factorial overflowed.",
     workload:
-      "Evaluate the probability at its own mean, `100 + 20n`. Record one for agreement with a recurrence to within a relative error of `1e-8`.",
+      "Set the mean and the event count to `100 + 20n`. Record one if the result agrees with the recurrence within a relative error of `1e-8`.",
     calculation:
       "The probability of zero events is `exp(−λ)`. Each successive probability multiplies the last by `λ / k`. This gives an independent comparison without forming a large power or factorial.",
     unit: "matching probabilities",
@@ -4795,7 +4795,7 @@ export const run = (n: number) => {
       [0, 1],
       [0, 1],
     ],
-    fix: "Subtract the log factorial before exponentiating when either intermediate exceeds the floating point range. Preserve direct evaluation for small inputs, including a rate of zero.",
+    fix: "When the power or factorial overflows, compute `k log(λ) − λ − log(k!)` before exponentiating. Keep the direct calculation for small inputs, including a rate of zero.",
     patch: `diff --git a/src/distribution.js b/src/distribution.js
 --- a/src/distribution.js
 +++ b/src/distribution.js
@@ -4821,9 +4821,9 @@ export const run = (n: number) => {
     slug: "jstat-rectangular-assignment",
     file: "src/core.js",
     line: 519,
-    title: "jStat stops a row assignment at the height of the matrix",
+    title: "jStat swapped the row and column limits in sliceAssign",
     summary:
-      "Writing three entries into a matrix with one row changes only the first cell. The row branch uses the height as its column limit. The column branch makes the opposite mistake.",
+      "Writing three entries into a matrix with one row changed only the first cell. `sliceAssign` limited a row assignment to the matrix height and a column assignment to its width.",
     workload:
       "Fill an entire row of width `n` and an entire column of height `n`. Add the number of updated cells in the two matrices.",
     calculation:
@@ -4883,13 +4883,11 @@ export const run = (n: number) => {
     slug: "jstat-single-determinant",
     file: "src/linearalgebra.js",
     line: 184,
-    title: "jStat reports zero for a one by one determinant",
+    title: "jStat returned zero for the determinant of a 1 × 1 matrix",
     summary:
-      "Expanding the only entry leaves an empty minor. The recursive call starts at zero and has no columns to visit, so every such determinant vanishes.",
-    workload:
-      "Use `n` as the only entry of a square matrix. The two by two special case does not run.",
-    calculation:
-      "A single entry scales a one-dimensional interval by that entry. Its determinant equals `n`.",
+      "`jStat.det([[3]])` returned `0` instead of `3`. Expanding the only entry left an empty minor. The recursive call started at zero and had no columns to visit.",
+    workload: "Call `jStat.det` on `[[n]]`. This skips the special case for a `2 × 2` matrix.",
+    calculation: "The determinant of a `1 × 1` matrix equals its only entry, `n`.",
     unit: "determinant",
     example: `import jStat from "./package/dist/jstat.js";
 
@@ -4907,7 +4905,7 @@ export const run = (n: number) => jStat.det([[n]]);`,
       [0, 7],
       [0, 8],
     ],
-    fix: "Stop at a single entry and return it directly. Retain the existing shortcut for a two by two matrix.",
+    fix: "Return the only entry directly for a `1 × 1` matrix. Keep the existing shortcut for a `2 × 2` matrix.",
     patch: `diff --git a/src/linearalgebra.js b/src/linearalgebra.js
 --- a/src/linearalgebra.js
 +++ b/src/linearalgebra.js
@@ -4928,11 +4926,11 @@ export const run = (n: number) => jStat.det([[n]]);`,
     slug: "jstat-uniform-midpoint",
     file: "src/distribution.js",
     line: 710,
-    title: "jStat passes two numbers to an array mean",
+    title: "jStat returned NaN for the median of a uniform distribution",
     summary:
-      "The median of the uniform interval from 2 to 6 is 4. The distribution passes the two endpoints to a function that expects an array. The result is `NaN`.",
+      "`uniform.median(2, 6)` returned `NaN` instead of `4`. It passed the two endpoints to `jStat.mean`, which expects an array.",
     workload:
-      "Take the median of the interval from `n` to `n + 4`. The left endpoint has no array length. Record −1 when the calculation returns `NaN`.",
+      "Compute the median for the interval from `n` to `n + 4`. Record `−1` when the calculation returns `NaN`.",
     calculation:
       "Each interval has constant density and width four. Its left and right halves meet at `n + 2`.",
     unit: "median, with −1 for NaN",
@@ -4955,7 +4953,7 @@ export const run = (n: number) => {
       [-1, 9],
       [-1, 10],
     ],
-    fix: "Call the uniform distribution's two-argument mean. It already computes the midpoint.",
+    fix: "Call `jStat.uniform.mean` with both endpoints. It already computes the midpoint.",
     patch: `diff --git a/src/distribution.js b/src/distribution.js
 --- a/src/distribution.js
 +++ b/src/distribution.js
@@ -4977,11 +4975,11 @@ export const run = (n: number) => {
     slug: "lodash-bigint-copy",
     file: "lodash.js",
     line: 329,
-    title: "Deep cloning a BigInt64Array returns an empty object",
+    title: "Lodash returned an empty object when cloning a BigInt64Array",
     summary:
-      "The typed array cloning code already knows how to copy a buffer and reconstruct a view. The list of supported tags omits the signed and unsigned 64-bit integer views, so a top-level copy falls back to an empty object.",
+      "`cloneDeep(new BigInt64Array([1n]))` returned `{}`. Lodash can copy a buffer and reconstruct its typed array view, but its list of supported types omits `BigInt64Array` and `BigUint64Array`. A top-level clone of either type falls back to an empty object.",
     workload:
-      "Fill a BigInt64Array of length `n` with ones. Clone it, change the first element of the source and count the ones in the clone.",
+      "Fill a `BigInt64Array` of length `n` with `1n`. Clone it, change the first element of the source and count the ones in the clone.",
     calculation:
       "A deep copy must remain a separate typed array with the original `n` entries, even after the source changes.",
     unit: "retained integers",
@@ -5006,7 +5004,7 @@ export const run = (n: number) => {
       [0, 7],
       [0, 8],
     ],
-    fix: "Register both BigInt typed arrays in the type and clone tables. Route them through the existing typed array constructor so the offset and length survive.",
+    fix: "Register `BigInt64Array` and `BigUint64Array` in the type and clone tables. Use `cloneTypedArray` to preserve each view's offset and length.",
     patch: `diff --git a/lodash.js b/lodash.js
 --- a/lodash.js
 +++ b/lodash.js
@@ -5052,13 +5050,12 @@ export const run = (n: number) => {
     slug: "lodash-last-undefined",
     file: "lodash.js",
     line: 7735,
-    title: "A missing value appears one position past the array",
+    title: "lastIndexOf found undefined past the end of the array",
     summary:
-      "`lastIndexOf([1, 2], undefined)` returns 2. The default starting index is the array length, and reading that position returns the value the caller wants to find.",
+      "`lastIndexOf([1, 2], undefined)` returned `2` instead of `-1`. By default, the search starts at the array length. Reading that index returns `undefined` before the search checks any elements.",
     workload:
-      "Search a dense list of `n` consecutive numbers for undefined. Omit the starting position.",
-    calculation:
-      "Every element is a number. No index matches, so the return value must be minus one.",
+      "Search a dense list of `n` consecutive numbers for `undefined`. Omit the starting position.",
+    calculation: "Every element is a number, so the search should return `-1`.",
     unit: "reported index",
     example: `import lodash from "./package/lodash.js";
 
@@ -5076,7 +5073,7 @@ export const run = (n: number) => lodash.lastIndexOf(Array.from({ length: n }, (
       [7, -1],
       [8, -1],
     ],
-    fix: "Start the inclusive reverse search at the last valid index. Keep the empty-array return and explicit index handling.",
+    fix: "Start the inclusive reverse search at `length - 1`. Preserve the return value for empty arrays and the handling of explicit starting indices.",
     patch: `diff --git a/lodash.js b/lodash.js
 --- a/lodash.js
 +++ b/lodash.js
@@ -5153,13 +5150,13 @@ export const run = (n: number) => {
     slug: "lodash-xor-single",
     file: "lodash.js",
     line: 4478,
-    title: "A single list makes xorBy ignore its grouping key",
+    title: "xorBy ignored its grouping key for a single array",
     summary:
-      "With one array, the symmetric difference takes a shortcut through ordinary deduplication. The projection supplied to `xorBy` never reaches that call.",
+      "`xorBy([1.2, 1.3], Math.floor)` returned both values. Adding an empty second array returned `[1.2]`. With one array, Lodash calls `baseUniq` without the grouping function.",
     workload:
-      "Create `n` pairs of different integers sharing a group under division by two and flooring. Pass the single list to `xorBy` and count representatives.",
+      "Create one array of `n` pairs of distinct integers. Choose the pairs so `Math.floor(x / 2)` gives one key per pair and `n` distinct keys in all. Pass the array and that grouping function to `xorBy` and count the results.",
     calculation:
-      "There are `n` distinct keys. With no second input to exclude a group, each should contribute its first element once.",
+      "The array has `n` distinct keys. With no second array to exclude any keys, `xorBy` should return the first element for each key.",
     unit: "representatives",
     example: `import lodash from "./package/lodash.js";
 
@@ -5177,7 +5174,7 @@ export const run = (n: number) => lodash.xorBy(Array.from({ length: 2 * n }, (_,
       [14, 7],
       [16, 8],
     ],
-    fix: "Pass the iteratee and comparator to the same uniqueness helper used at the end of the multi-array path.",
+    fix: "Pass the iteratee and comparator to `baseUniq` in the single array case, as Lodash does for multiple arrays.",
     patch: `diff --git a/lodash.js b/lodash.js
 --- a/lodash.js
 +++ b/lodash.js
@@ -5199,13 +5196,13 @@ export const run = (n: number) => lodash.xorBy(Array.from({ length: 2 * n }, (_,
     slug: "luxon-conversion-accuracy",
     file: "src/duration.js",
     line: 124,
-    title: "Switching Luxon to long-term conversion keeps the 365-day year",
+    title: "Luxon kept a 365-day year after switching to long-term conversion",
     summary:
-      "Reconfiguring a duration updates its accuracy label. The clone also supplies its old conversion matrix, which takes priority over the newly selected built-in matrix.",
+      'Switching `conversionAccuracy` to `"longterm"` changed the setting but kept the original conversion matrix. The constructor gives that matrix priority over the new setting, so a year still converts to 365 days instead of 365.2425.',
     workload:
-      "Create `n` years in the default mode. Switch to long-term conversion and measure the resulting number of days in units of one four-hundredth of a day.",
+      "Create a duration of `n` years in the default mode. Switch to long-term conversion, convert to days and multiply by 400.",
     calculation:
-      "The long-term matrix spreads the 146,097 days of a Gregorian cycle across 400 years. In the chosen units each year contributes exactly 146,097.",
+      "The long-term matrix spreads 146,097 days over a Gregorian cycle of 400 years. Multiplying the day count by 400 should give `146097 * n`.",
     unit: "four-hundredths of a day",
     example: `import { Duration } from "./package/src/luxon.js";
 
@@ -5308,13 +5305,13 @@ export const run = (n: number) => {
     slug: "luxon-invalid-locale",
     file: "src/duration.js",
     line: 731,
-    title: "Changing the locale turns an invalid duration into a valid zero",
+    title: "Changing the locale turned an invalid duration into a valid zero",
     summary:
-      "The duration clone copies values and display options but omits the reason a duration is invalid. Changing the locale of a failed parse creates a valid duration with no units.",
+      "After a failed parse, switching to French produced a valid duration with no units. The clone copied the values and display options but omitted the reason the parse failed.",
     workload:
-      "Try to parse a duration with `n` hours but no required time separator. Switch the display locale to French and record one if Luxon now considers the duration valid.",
+      "Parse a duration of `n` hours without the required `T` before the hours field. Set the display locale to French and record `1` if Luxon considers the result valid.",
     calculation:
-      "Changing the language cannot supply the missing separator. All eight inputs lack the `T` before the hours field and should remain invalid.",
+      "All eight inputs lack the required `T`. Changing the locale should leave all eight invalid.",
     unit: "valid durations",
     example: `import { Duration } from "./package/src/luxon.js";
 
@@ -5356,10 +5353,9 @@ export const run = (n: number) => {
     slug: "luxon-named-zone-interval",
     file: "src/interval.js",
     line: 137,
-    title:
-      "An interval in Europe/Paris cannot read its own ISO string when zone names are included (the default toISO() output parses fine)",
+    title: "Luxon failed to parse its own ISO interval with Europe/Paris zone names",
     summary:
-      "Luxon can include the zone name in brackets on each endpoint. Splitting the interval at every slash treats the one between Europe and Paris as the boundary between dates.",
+      "`Interval.fromISO` parsed the default `toISO()` output. With zone names enabled, it mistook the slash in `[Europe/Paris]` for the separator between endpoints.",
     workload:
       "Start at midnight in Paris on January 1 and add `n` days. Serialize with extended zone names, then parse with zone preservation. Read the length in hours, or zero for an invalid interval.",
     calculation:
@@ -5386,7 +5382,7 @@ export const run = (n: number) => {
       [0, 168],
       [0, 192],
     ],
-    fix: "Find the first slash outside square brackets. Pass everything on either side through the existing date and duration readers, keeping any slashes in the second zone too.",
+    fix: "Split at the first slash outside square brackets. Pass both complete parts to the existing date and duration parsers, preserving slashes in either zone name.",
     patch: `diff --git a/src/interval.js b/src/interval.js
 --- a/src/interval.js
 +++ b/src/interval.js
@@ -5470,11 +5466,11 @@ export const run = (n: number) => {
     slug: "mathjs-translated-correlation",
     file: "src/function/statistics/corr.js",
     line: 72,
-    title: "Adding a constant makes perfect correlation disappear",
+    title: "Adding a constant to one series erased a perfect correlation",
     summary:
-      "The correlation formula subtracts two large, nearly equal products to recover a small variance. With a large common offset the products round to the same number and the denominator vanishes.",
+      "`corr` computes a variance term by subtracting two large, nearly equal products. A large offset can make those products round to the same number, leaving a denominator of zero.",
     workload:
-      "Correlate the three numbers `10¹⁰ − n, 10¹⁰, 10¹⁰ + n` with `−n, 0, n`. Report one when the result is within one trillionth of one.",
+      "Correlate `[10¹⁰ − n, 10¹⁰, 10¹⁰ + n]` with `[−n, 0, n]`. Record `1` when the result is within `10⁻¹²` of 1.",
     calculation:
       "The series differ only by an additive constant. Both have nonzero variance and their centered samples are identical, so their correlation is exactly one.",
     unit: "unit correlations",
@@ -5498,7 +5494,7 @@ export const run = (n: number) => {
       [0, 1],
       [0, 1],
     ],
-    fix: "Translate tightly clustered finite samples by their first value before forming the products. Subtracting a common offset leaves the correlation unchanged and reduces the size of the squared terms here. Keep generic numeric types on the existing path.",
+    fix: "For tightly clustered finite samples, subtract the first value of each series from every value in that series before multiplying. This leaves the correlation unchanged and reduces the squared terms in this example. Keep the existing calculation for generic numeric types.",
     patch: `diff --git a/src/function/statistics/corr.js b/src/function/statistics/corr.js
 --- a/src/function/statistics/corr.js
 +++ b/src/function/statistics/corr.js
@@ -5646,13 +5642,13 @@ export const run = (n: number) => Number(new Matrix([[1, n, 0], [0, 0, 1]]).isRe
     slug: "ml-matrix-mirrored-scalar",
     file: "src/symmetricMatrix.js",
     line: 100,
-    title: "Scalar multiplication scales symmetric pairs twice",
+    title: "Scalar multiplication scaled off-diagonal entries twice",
     summary:
       "Setting an entry of a symmetric matrix also writes its mirror. The inherited multiplier reaches that mirror later and scales the updated value a second time.",
     workload:
       "Put `n` in both off-diagonal positions of a two-by-two matrix. Multiply by three and read the upper-right value.",
     calculation:
-      "Multiplication by a scalar applies one factor to each original entry. The pair should contain `3n`. Two visits to the same logical pair yield `9n`.",
+      "Each original entry should be multiplied by three once, giving `3n` in both positions. Visiting both positions and mirroring each write gives `9n`.",
     unit: "upper-right entry",
     example: `import { SymmetricMatrix } from "./package/src/symmetricMatrix.js";
 
@@ -5752,11 +5748,11 @@ export const run = (n: number) => {
     slug: "ml-matrix-wide-reduction",
     file: "src/matrix.js",
     line: 376,
-    title: "Row reduction stops searching at the row count",
+    title: "Row reduction missed pivots beyond the first two columns of a two-row matrix",
     summary:
       "For this two-row matrix, the backward pass checks only column indices 0 and 1 for the second row's pivot. It uses the zero at index 2 in the first row as the elimination factor, leaving `n` above the pivot at index 3.",
     workload:
-      "Start with two rows, a pivot in the first column, two zero columns and a final column containing `n` above one. Read the top entry in that column after reduction.",
+      "Reduce the matrix `[[1, 0, 0, n], [0, 0, 0, 1]]`. Read the last entry of the first row.",
     calculation:
       "Subtracting `n` times the second row clears the value above its pivot. The reduced entry must be zero for every input.",
     unit: "entry above the pivot",
@@ -5776,7 +5772,7 @@ export const run = (n: number) => new Matrix([[1, 0, 0, n], [0, 0, 0, 1]]).reduc
       [7, 0],
       [8, 0],
     ],
-    fix: "Search all `m` columns for the leading one. Keep `n` as the bound for the row traversal.",
+    fix: "Use the column count `m` as the limit when searching for the leading one. Use the row count `n` only for traversing rows.",
     patch: `diff --git a/src/matrix.js b/src/matrix.js
 --- a/src/matrix.js
 +++ b/src/matrix.js
@@ -5798,9 +5794,9 @@ export const run = (n: number) => new Matrix([[1, 0, 0, n], [0, 0, 0, 1]]).reduc
     slug: "ml-matrix-zero-row-order",
     file: "src/matrix.js",
     line: 297,
-    title: "An empty row can precede a pivot in echelon form",
+    title: "isEchelonForm accepted a zero row before a pivot",
     summary:
-      "`isEchelonForm` remembers the previous pivot column. A row of zeros advances the row counter without changing that column, so a later pivot can still pass.",
+      "`isEchelonForm` remembers the previous pivot column. It skips a row of zeros without updating that column, so the next row can still pass the pivot check.",
     workload:
       "Put `n` rows of zeros before a row that begins with one. Record one if the method accepts the matrix.",
     calculation:
@@ -5825,7 +5821,7 @@ export const run = (n: number) => {
       [1, 0],
       [1, 0],
     ],
-    fix: "Move the previous pivot past the last column when a row has no pivot. Later zero rows remain valid, but no pivot can follow.",
+    fix: "When a row has no pivot, set the previous pivot index beyond the last column. This permits further zero rows and rejects any later pivot.",
     patch: `diff --git a/src/matrix.js b/src/matrix.js
 --- a/src/matrix.js
 +++ b/src/matrix.js
@@ -5964,13 +5960,12 @@ export const run = (n: number) => {
     slug: "mnemonist-popped-bit",
     file: "bit-vector.js",
     line: 288,
-    title: "A popped one reappears when a zero takes its place",
+    title: "BitVector returned a removed one after appending a zero",
     summary:
       "`pop` shortens the vector but leaves the last bit set. Appending zero only advances the length, so the old value becomes visible again.",
     workload:
       "Start with `n` zero bits, append a one and remove it. Append a zero at the same position and read it back.",
-    calculation:
-      "The final append writes the logical value zero. The previous occupant of that position must have no effect on it.",
+    calculation: "The last append should set the bit to zero regardless of its previous value.",
     unit: "last bit",
     example: `import BitVector from "./package/bit-vector.js";
 
@@ -5994,7 +5989,7 @@ export const run = (n: number) => {
       [1, 0],
       [1, 0],
     ],
-    fix: "Read the departing bit and reset it before reducing the length. The existing reset operation also decrements the count if that bit was set.",
+    fix: "Read the last bit and reset it before reducing the length. The existing `reset` operation also decrements the count if that bit was set.",
     patch: `diff --git a/bit-vector.js b/bit-vector.js
 --- a/bit-vector.js
 +++ b/bit-vector.js
@@ -6076,13 +6071,13 @@ export const run = (n: number) => {
     slug: "mnemonist-single-extreme",
     file: "heap.js",
     line: 223,
-    title: "Requesting one minimum invents an element for empty input",
+    title: "Requesting one minimum from an empty array returned Infinity",
     summary:
-      "The special case for one result always writes its starting value to an output slot. A query on an empty array returns `[Infinity]`. Larger result limits correctly return no elements.",
+      "When asked for one result, the heap helper always writes its initial value to the output. For an empty array, it returns `[Infinity]`. Larger result limits correctly return no elements.",
     workload:
       "Ask for the `n` smallest values of an empty array. Count the values that the heap helper returns.",
     calculation:
-      "A selection can contain at most as many elements as the input. Here the upper bound is zero for every positive request.",
+      "The result can't contain more elements than the input. An empty array should give zero results for every positive `n`.",
     unit: "selected values",
     example: `import Heap from "./package/heap.js";
 
@@ -6100,7 +6095,7 @@ export const run = (n: number) => Heap.nsmallest(n, []).length;`,
       [0, 0],
       [0, 0],
     ],
-    fix: "Seed the one-item selection from a real element. Return an empty container if the source has none. Use the same rule for the largest value and preserve typed array output.",
+    fix: "Initialize the selection with the first available element. Return an empty container if the input has no elements. Apply the same rule when selecting the largest value and preserve typed array output.",
     patch: `diff --git a/heap.js b/heap.js
 --- a/heap.js
 +++ b/heap.js
@@ -6305,13 +6300,13 @@ export const run = (n: number) => Array.from(range(-n, 0)).length;`,
     slug: "radash-literal-price",
     file: "src/string.ts",
     line: 124,
-    title: "A template reinserts the placeholder when a value contains $&",
+    title: "Radash reinserted a placeholder when a template value contained $&",
     summary:
-      "The template passes the replacement text straight to `String.replace`. A literal `$&` in the supplied value has a special meaning there and expands to the matched placeholder.",
+      "`template` passes the value directly to `String.replace`, which expands `$&` to the matched placeholder. Substituting `$&` for `{{label}}` therefore returns `{{label}}`.",
     workload:
-      "Substitute a value containing `n` copies of the two characters `$&`. Measure the length of the output string.",
+      "Use `{{label}}` as the entire template. Substitute a value containing `n` copies of `$&` and measure the output length.",
     calculation:
-      "The template consists of a single field and has no surrounding text. Its result should contain the two characters of each copy exactly once.",
+      "Each `$&` expands to the nine characters in `{{label}}`, giving `9n` characters. Literal substitution should give `2n` characters.",
     unit: "output characters",
     example: `import { template } from "./package/src/string.ts";
 
@@ -6329,7 +6324,7 @@ export const run = (n: number) => template("{{label}}", { label: "$&".repeat(n) 
       [63, 14],
       [72, 16],
     ],
-    fix: "Pass literal data through a replacement callback. The string engine inserts the callback result as text. Preserve explicit function replacements.",
+    fix: "Use a replacement callback for literal values so `String.replace` inserts the returned text unchanged. Preserve explicit function replacements.",
     patch: `diff --git a/src/string.ts b/src/string.ts
 --- a/src/string.ts
 +++ b/src/string.ts
@@ -6352,13 +6347,13 @@ export const run = (n: number) => template("{{label}}", { label: "$&".repeat(n) 
     slug: "radash-number-boundaries",
     file: "src/string.ts",
     line: 58,
-    title: "Snake case separates only the first numeric suffix",
+    title: "Radash split only the first numeric suffix in a multiword name",
     summary:
-      "The number separator runs once on the joined string. The single-word shortcut skips it entirely. With `splitOnNumber` enabled, `part1 part2` becomes `part_1_part2`.",
+      "With `splitOnNumber` enabled, `snake` converts `part1 part2` to `part_1_part2` instead of `part_1_part_2`. It checks for a number only once and skips single words entirely.",
     workload:
       "Join `n` copies of `part2` with spaces. Ask for a split before each number and count the resulting `_2` suffixes.",
     calculation:
-      "Each word contains exactly one letter-to-digit transition. Separating numbers should therefore create `n` suffixes.",
+      "Each word contains one letter followed by a digit, so the result should contain `n` occurrences of `_2`. The function produces none when `n` is 1 and only one when `n` is larger.",
     unit: "separated numbers",
     example: `import { snake } from "./package/src/string.ts";
 
@@ -6376,7 +6371,7 @@ export const run = (n: number) => snake(Array(n).fill("part2").join(" "), { spli
       [1, 7],
       [1, 8],
     ],
-    fix: "Join the normalized words first, including single words. Replace each letter followed by a digit, keeping a run of successive digits together.",
+    fix: "Join the normalized words even when there is only one. When `splitOnNumber` is enabled, insert an underscore between each letter and the digit that follows it. Keep consecutive digits together.",
     patch: `diff --git a/src/string.ts b/src/string.ts
 --- a/src/string.ts
 +++ b/src/string.ts
@@ -6405,12 +6400,13 @@ export const run = (n: number) => snake(Array(n).fill("part2").join(" "), { spli
     slug: "radash-toggle-zero",
     file: "src/array.ts",
     line: 477,
-    title: "Toggling zero leaves it in the list",
+    title: "Radash left zero in the list after a toggle",
     summary:
-      "`toggle` treats a zero item as missing. A second truthiness test on the found value would also mistake a match at zero for a miss.",
+      "`toggle` treats `0` as missing and returns a copy of the original list. Even without that check, testing the truthiness of the value returned by `find` would miss a matching `0`.",
     workload:
       "Start with zero followed by `n` positive integers. Toggle zero and report the length.",
-    calculation: "The one copy of zero must disappear. The `n` other numbers should stay in order.",
+    calculation:
+      "The returned list still has `n + 1` items. Removing the single zero should leave the `n` positive integers in order.",
     unit: "remaining items",
     example: `import { toggle } from "./package/src/array.ts";
 
@@ -6428,7 +6424,7 @@ export const run = (n: number) => toggle(Array.from({ length: n + 1 }, (_, index
       [8, 7],
       [9, 8],
     ],
-    fix: "Reserve the missing-value path for null and undefined. Use a boolean membership test to distinguish a matching zero from an absent item.",
+    fix: "Treat only `null` and `undefined` as missing. Use a boolean membership test to distinguish a matching zero from an absent item.",
     patch: `diff --git a/src/array.ts b/src/array.ts
 --- a/src/array.ts
 +++ b/src/array.ts
@@ -7771,13 +7767,13 @@ export const run = (n: number) => {
     slug: "tweenjs-tween-js-closed-overshoot",
     file: "src/Interpolation.ts",
     line: 51,
-    title: "A closed spline returns NaN after a one-segment overshoot",
+    title: "A closed spline returned NaN one segment past the end",
     summary:
-      "The closed Catmull-Rom branch wraps three neighboring indices but reads the center point directly. An easing value beyond the final segment can put that index past the end of the control list.",
+      "For a closed Catmull-Rom spline, the interpolator wraps three neighboring indices but reads the center point directly. An easing value past the final segment can put the center index beyond the control points.",
     workload:
-      "Use four segments that close at zero. Sample at 1.25 turns, one segment past the join. The first point after the join has value `n`. Report minus one for a non-finite result.",
+      "Use four segments that start and end at zero. Set the first point after zero to `n` and sample the spline at `1.25` turns. Record `-1` for a nonfinite result.",
     calculation:
-      "A closed spline repeats its control points at each full turn. At one and a quarter turns it lands on the first point after zero.",
+      "The control points repeat every full turn. A quarter turn spans one of the four segments, so the value at `1.25` turns should be `n`.",
     unit: "interpolated position",
     example: `import Interpolation from "./package/src/Interpolation.ts";
 
@@ -7798,7 +7794,7 @@ export const run = (n: number) => {
       [-1, 7],
       [-1, 8],
     ],
-    fix: "Reduce an out-of-range parameter to its fractional turn before selecting control points. A single point defines a constant curve. The open-curve extrapolation stays unchanged.",
+    fix: "For a closed spline, reduce a parameter outside the interval `[0, 1]` to its fractional turn before selecting control points. Treat a single point as a constant curve. Keep the existing extrapolation for open curves.",
     patch: `diff --git a/src/Interpolation.ts b/src/Interpolation.ts
 --- a/src/Interpolation.ts
 +++ b/src/Interpolation.ts
@@ -7924,13 +7920,13 @@ export const run = (n: number) => {
     slug: "valtio-callback-receiver",
     file: "src/vanilla/utils/proxyMap.ts",
     line: 148,
-    title: "A reactive map forgets the receiver passed to forEach",
+    title: "Valtio's reactive map ignored the receiver passed to forEach",
     summary:
-      "The map accepts the same arguments as native `Map.forEach`, but it invokes the callback as a plain function. The optional receiver never reaches the visitor.",
+      "`proxyMap` promises the same API as a native `Map`. Its `forEach` method calls the callback directly, so the supplied `thisArg` never becomes the callback's `this` value.",
     workload:
-      "Pass an object with an initial total of zero as the receiver. Visit `n` entries worth one each and let the callback update the receiver if it is present. Read its final total.",
+      "Pass an object with a total of `0` as the receiver. Visit `n` entries worth `1` each. Have the callback add each value to the receiver's total if the receiver is present. Read the final total.",
     calculation:
-      "Native Map calls the visitor with the supplied receiver once per entry. With `n` unit entries the accumulator must finish at `n`.",
+      "Native `Map.prototype.forEach` calls the callback once per entry with the supplied receiver. The total should be `n`.",
     unit: "accumulated total",
     example: `import { proxyMap } from "./package/src/vanilla/utils/proxyMap.ts";
 
@@ -7955,7 +7951,7 @@ export const run = (n: number) => {
       [0, 7],
       [0, 8],
     ],
-    fix: "Accept the optional receiver in both reactive collections and call the visitor with it. The callback still receives the value, key and original collection.",
+    fix: "Accept the optional receiver in both `proxyMap` and `proxySet` and call the callback with that receiver. Keep passing the value, key and original collection as arguments.",
     patch: `diff --git a/src/vanilla/utils/proxyMap.ts b/src/vanilla/utils/proxyMap.ts
 --- a/src/vanilla/utils/proxyMap.ts
 +++ b/src/vanilla/utils/proxyMap.ts
@@ -8164,13 +8160,13 @@ export const run = (n: number) => {
     slug: "valtio-replaced-entry",
     file: "src/vanilla/utils/proxyMap.ts",
     line: 79,
-    title: "A replaced map entry still sends change notifications",
+    title: "Valtio notified map subscribers about changes to a replaced value",
     summary:
-      "The reactive map constructor reserves one backing position per input pair. Repeating a key points it at the last value but leaves the earlier object in a hidden position, where it can still notify subscribers.",
+      "`proxyMap` allocates one array slot per input pair. A repeated key points to the last value, but the earlier object stays in the reactive array. Editing that object still triggers notifications.",
     workload:
       "Build a map from two entries for the same key. Subscribe synchronously, edit the discarded object `n` times and count the notifications seen by the map subscriber.",
     calculation:
-      "The second object is the only value in the resulting map. Changes to the discarded object do not change that value and should send no notifications.",
+      "The map contains only the second object. Editing the discarded object should trigger `0` notifications.",
     unit: "subscriber calls",
     example: `import { proxy, subscribe } from "./package/src/vanilla.ts";
 import { proxyMap } from "./package/src/vanilla/utils/proxyMap.ts";

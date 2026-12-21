@@ -7729,15 +7729,23 @@ export const specialize = (
     const targetPrefixLen =
       heaviestLibConeEnd >= 16 &&
       heaviestLibConeEnd < fullPrefixLen &&
-      fullPrefixLen - heaviestLibConeEnd < 24
+      fullPrefixLen - heaviestLibConeEnd < 4
         ? heaviestLibConeEnd
         : fullPrefixLen;
     if (cachedPrefix !== undefined) {
       restorePrefixSnap(cachedPrefix);
-      // Promote to a larger snapshot when there are >= 24 extra non-entry modules, OR when the
-      // exact same full unit-key prefix is seen a second time (e.g. a shared harness like pairs +
-      // witnesses whose pruned tail has few files but thousands of definitions).
-      if (targetPrefixLen > startOrderPos) {
+      if (
+        longestCommonLen > startOrderPos &&
+        longestCommonLen < targetPrefixLen &&
+        unitRejected[blitOrder[longestCommonLen]] === 0
+      ) {
+        finalizeAndSavePrefix(startOrderPos, longestCommonLen);
+      }
+      // Promote to a larger snapshot when there are >= 24 extra non-entry modules, when there is a
+      // multi-file shared harness tail beyond the library cone, OR when the exact same full
+      // unit-key prefix is seen a second time.
+      const promoteLen = fullPrefixLen > startOrderPos ? fullPrefixLen : targetPrefixLen;
+      if (promoteLen > startOrderPos) {
         const divIdx = blitOrder[startOrderPos];
         const divModKey = moduleKeys[divIdx];
         const divUnitKey = unitKeys[divIdx] ?? "";
@@ -7758,15 +7766,19 @@ export const specialize = (
             }
           }
         }
-        if (targetPrefixLen - startOrderPos >= 24 && !isMutatedModule) {
+        const isSharedHarnessTail =
+          heaviestLibConeEnd >= 16 &&
+          targetPrefixLen === fullPrefixLen &&
+          fullPrefixLen - heaviestLibConeEnd >= 4;
+        if ((targetPrefixLen - startOrderPos >= 24 && !isMutatedModule) || isSharedHarnessTail) {
           finalizeAndSavePrefix(startOrderPos, targetPrefixLen);
-        } else {
+        } else if (promoteLen - startOrderPos >= 2) {
           const fullUnitKey = Array.from(
-            { length: targetPrefixLen },
+            { length: promoteLen },
             (_unused, p) => unitKeys[blitOrder[p]] ?? "",
           ).join("\n");
           if (seenFullPrefixKeys.has(fullUnitKey)) {
-            finalizeAndSavePrefix(startOrderPos, targetPrefixLen);
+            finalizeAndSavePrefix(startOrderPos, promoteLen);
           } else {
             if (seenFullPrefixKeys.size >= 64) seenFullPrefixKeys.clear();
             seenFullPrefixKeys.add(fullUnitKey);
@@ -7782,6 +7794,14 @@ export const specialize = (
       finalizeAndSavePrefix(0, longestCommonLen);
     } else {
       finalizeAndSavePrefix(0, targetPrefixLen);
+      if (targetPrefixLen < fullPrefixLen && fullPrefixLen - targetPrefixLen >= 2) {
+        const fullUnitKey = Array.from(
+          { length: fullPrefixLen },
+          (_unused, p) => unitKeys[blitOrder[p]] ?? "",
+        ).join("\n");
+        if (seenFullPrefixKeys.size >= 64) seenFullPrefixKeys.clear();
+        seenFullPrefixKeys.add(fullUnitKey);
+      }
     }
   }
   for (let pos = startOrderPos; pos < blitOrder.length; pos++) {

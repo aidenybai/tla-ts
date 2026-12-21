@@ -6,9 +6,9 @@ import {
   type TraceStep,
   type Violation,
 } from "./check";
+import { getUncaughtFailure, getUnexpectedPrefix } from "./check-failure";
 import type { CoverageOutput } from "./coverage";
 import {
-  FILE_NOT_FOUND_EXCEPTION,
   getTracePrintFailure,
   isStackOverflow,
   isTraceStateFailure,
@@ -19,10 +19,6 @@ import {
   TlaModuleError,
   TlaStackOverflowError,
   TlaTooManyStatesError,
-  TlaSetBoundError,
-  UNEXPECTED_EVAL_EXCEPTION,
-  UNEXPECTED_EXCEPTION,
-  WRONG_INVOCATION_EXCEPTION,
 } from "./errors";
 import { isComplete, type State } from "./evaluate";
 import { describeNode } from "./describe-expression";
@@ -48,12 +44,8 @@ import { getActionLabel, toActionValue, type SpecAction } from "./spec-descripti
 import { forEachSuccessor, type Successor } from "./successors";
 import {
   formatErrorMessage,
-  formatInnerMessage,
-  formatNestedMessage,
   formatTlcDate,
-  getCodedMessage,
   getFailureMessage,
-  isEvalException,
   MESSAGE_CODE,
   MESSAGE_LEVEL,
   withUnexpectedException,
@@ -950,28 +942,15 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     return undefined;
   };
   const toException = (error: unknown, node: TraceNode): WorkerError => {
-    const failure = toEvaluationError(error);
-    const coded = isEvalException(failure) ? undefined : getCodedMessage(failure.message);
-    if (coded) {
-      return {
-        kind: "trace",
-        code: coded.code,
-        message: failure.message,
-        toolMessage: formatInnerMessage(coded.code, failure.message, true),
-        node,
-        isException: true,
-        isSummarized: false,
-      };
-    }
-    const prefix = getUnexpectedPrefix(failure);
+    const failure = getUncaughtFailure(toEvaluationError(error));
     return {
       kind: "trace",
-      code: MESSAGE_CODE.general,
-      message: `${prefix}${failure.message}`,
-      toolMessage: `${prefix}${formatNestedMessage(failure.message, true)}`,
+      code: failure.code,
+      message: failure.message,
+      toolMessage: failure.toolMessage,
       node,
       isException: true,
-      isSummarized: prefix !== UNEXPECTED_EXCEPTION,
+      isSummarized: failure.isSummarized,
     };
   };
 
@@ -1240,12 +1219,3 @@ const toEvaluationError = (error: unknown) => {
   if (!(error instanceof TlaEvaluationError)) throw error;
   return error;
 };
-
-const getUnexpectedPrefix = (error: TlaEvaluationError) =>
-  isEvalException(error)
-    ? UNEXPECTED_EVAL_EXCEPTION
-    : error instanceof TlaSetBoundError
-      ? WRONG_INVOCATION_EXCEPTION
-      : error instanceof TlaFileError
-        ? FILE_NOT_FOUND_EXCEPTION
-        : UNEXPECTED_EXCEPTION;

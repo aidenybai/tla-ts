@@ -2151,6 +2151,15 @@ Spec == Init /\\ [][Next]_x
     expect(report.text).toContain(`\n\n${error}\n`);
   });
 
+  it("reports a label parameter that has the label's name at the parameter, as SANY does", async () => {
+    const report = await getReport({
+      M: "---- MODULE M ----\nCONSTANT S\nE == \\A y \\in S : L(L):: y = 1\n====\n",
+    });
+    expect(report.text).toContain(
+      "\n\nline 3, col 21 to line 3, col 21 of module M\n\nIllegal parameter L of label `L'.\n",
+    );
+  });
+
   it.each([
     "THEOREM T == ASSUME a :: ASSUME 1 = 1 PROVE 2 = 2 PROVE TRUE\nX == T!a!2",
     "THEOREM T == ASSUME a :: ASSUME TRUE PROVE TRUE PROVE TRUE\nX == T!a!1",
