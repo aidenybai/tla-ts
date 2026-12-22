@@ -312,6 +312,7 @@ export type CheckProgress =
       statistics: SearchStatistics;
     }
   | { kind: "liveness-finished" }
+  | { kind: "liveness-skipped"; statistics: SearchStatistics }
   | { kind: "sequential-fallback"; string: string }
   | EvaluationWarning
   | ViolationProgress
@@ -2119,7 +2120,9 @@ const searchStates = (
       depth: typed.generatedStates === 0 ? 0 : Math.max(typed.depth, 1),
       initialStates: typed.initialStates,
     };
-    if (liveness && options.livenessCheck !== "off") {
+    if (liveness && options.livenessCheck === "off") {
+      options.onProgress?.({ kind: "liveness-skipped", statistics });
+    } else if (liveness) {
       options.onProgress?.({
         kind: "liveness-started",
         branches: liveness.branches,
@@ -3038,6 +3041,8 @@ const searchStates = (
         : getGraphStates(finalLiveness),
       statistics: createResult("success"),
     });
+  } else if (liveness) {
+    options.onProgress?.({ kind: "liveness-skipped", statistics: createResult("success") });
   }
   const getLassoIndexes = (indexes: number[]) =>
     indexes.map((index) => lassoIndexes.get(index) ?? -1);
