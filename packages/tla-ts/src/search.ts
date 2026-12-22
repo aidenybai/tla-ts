@@ -451,11 +451,9 @@ export const reportStartup = (
     const image = loadStartupValuesImage(cacheKey);
     if (image !== undefined) {
       const factDefs = environment.facts.definitions;
-      const isLazyProgramCode = environment.facts.isLazyStoredId;
       let valid = true;
       for (let i = 0; i < image.entries.length; i++) {
         const [defId, name, mod] = image.entries[i];
-        if (mod === "ProgramCode" && isLazyProgramCode?.(defId) === true) continue;
         const def = factDefs[defId];
         if (def === undefined || def.name !== name || (getBodyModule(def) ?? "") !== mod) {
           valid = false;
