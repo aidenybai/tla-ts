@@ -3,6 +3,8 @@ WebSlots_DOMPointReadOnly == {"x", "y", "z", "w"}
 WebSlots_DOMPoint == {"x", "y", "z", "w"}
 WebSlots_DOMRectReadOnly == {"x", "y", "width", "height"}
 WebSlots_DOMRect == {"x", "y", "width", "height"}
+DOMPoint_set(s, this, name, v) == SvgWrite(s, this, name :> v, Undefined)
+DOMRect_set(s, this, name, v) == SvgWrite(s, this, name :> v, Undefined)
 GeometryPoint(a) == [x |-> a[1], y |-> a[2], z |-> a[3], w |-> a[4]]
 DOMPointReadOnly_new(s, this, a) == Ok(SetSlots(s, this, GeometryPoint(a)), this)
 DOMPoint_new(s, this, a) == DOMPointReadOnly_new(s, this, a)
@@ -222,7 +224,7 @@ DOMMatrix_set(s, this, name, v) ==
   LET i == MatrixNames[name]
       slots == Slots(s, this)
       isKept == name \in {"a", "b", "c", "d", "e", "f"} \/ i \in Range(MatrixPlane) \/ NumSameValueZero(v.value, MatrixUnit[i])
-  IN Ok(SetSlots(s, this, [m |-> [slots.m EXCEPT ![i] = v.value], is2D |-> slots.is2D /\ isKept]), Undefined)
+  IN SvgWrite(s, this, [m |-> [slots.m EXCEPT ![i] = v.value], is2D |-> slots.is2D /\ isKept], Undefined)
 DOMMatrixReadOnly_get_is2D(s, this) == Ok(s, Bool(Slots(s, this).is2D))
 DOMMatrixReadOnly_get_isIdentity(s, this) == Ok(s, Bool(\A i \in 1..16 : NumSameValueZero(Slots(s, this).m[i], MatrixUnit[i])))
 MatrixSlots(s, this) == LET slots == Slots(s, this) IN [m |-> slots.m, is2D |-> slots.is2D]
@@ -257,7 +259,7 @@ DOMMatrixReadOnly_toString(s, this, a) ==
   IF \E i \in 1..16 : ~NumIsFinite(matrix.m[i]) THEN WebThrow(s, "InvalidStateError") ELSE Ok(s, Str(MatrixText(matrix)))
 \* Each method that makes a matrix, by the change to the current one, and its twin that changes the current one.
 MatrixMade(s, this, Step(_)) == GeometryMake(s, "DOMMatrix", Step(MatrixSlots(s, this)))
-MatrixChanged(s, this, Step(_)) == Ok(SetSlots(s, this, Step(MatrixSlots(s, this))), this)
+MatrixChanged(s, this, Step(_)) == SvgWrite(s, this, Step(MatrixSlots(s, this)), this)
 MatrixTranslated(a, x) == MatrixTimes(x, MatrixMove(a[1].value, a[2].value, a[3].value))
 MatrixScaled(a, x) ==
   LET y == IF a[2] = Absent THEN a[1].value ELSE a[2].value IN MatrixAround(x, MatrixScale(a[1].value, y, a[3].value), a[4].value, a[5].value, a[6].value)
@@ -300,7 +302,7 @@ DOMMatrix_multiplySelf(s, this, a) ==
 DOMMatrix_preMultiplySelf(s, this, a) ==
   LET other == MatrixOfInit(a[1]) IN IF other = Absent THEN ThrowTypeError(s) ELSE MatrixChanged(s, this, LAMBDA x : MatrixTimes(other, x))
 DOMMatrix_setMatrixValue(s, this, a) ==
-  LET matrix == MatrixParse(a[1].value) IN IF matrix = Absent THEN WebThrow(s, "SyntaxError") ELSE Ok(SetSlots(s, this, matrix), this)
+  LET matrix == MatrixParse(a[1].value) IN IF matrix = Absent THEN WebThrow(s, "SyntaxError") ELSE SvgWrite(s, this, matrix, this)
 MatrixPoint(s, point, matrix) ==
   LET p == <<point.x.value, point.y.value, point.z.value, point.w.value>>
       At(row) == Num(NumAdd(NumAdd(NumAdd(NumMul(matrix.m[row], p[1]), NumMul(matrix.m[row + 4], p[2])), NumMul(matrix.m[row + 8], p[3])), NumMul(matrix.m[row + 12], p[4])))

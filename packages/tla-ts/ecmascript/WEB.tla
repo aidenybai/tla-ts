@@ -3355,6 +3355,8 @@ RECURSIVE WebDirState(_, _)
 RECURSIVE WebDirection(_, _)
 RECURSIVE HTMLInputElement_get_files(_, _)
 RECURSIVE HTMLInputElement_set_files(_, _, _)
+RECURSIVE DOMPoint_set(_, _, _, _)
+RECURSIVE DOMRect_set(_, _, _, _)
 RECURSIVE GeometryPoint(_)
 RECURSIVE DOMPointReadOnly_new(_, _, _)
 RECURSIVE DOMPoint_new(_, _, _)
@@ -3468,6 +3470,229 @@ RECURSIVE DOMMatrix_setMatrixValue(_, _, _)
 RECURSIVE MatrixPoint(_, _, _)
 RECURSIVE DOMMatrixReadOnly_transformPoint(_, _, _)
 RECURSIVE DOMPointReadOnly_matrixTransform(_, _, _)
+RECURSIVE SvgFloat(_)
+RECURSIVE SvgNumberText(_)
+RECURSIVE SvgTrimZeros(_, _)
+RECURSIVE SvgInitial(_, _, _)
+RECURSIVE SvgKeywordsOf(_, _, _)
+RECURSIVE SvgTokens(_)
+RECURSIVE SvgMeasure(_, _)
+RECURSIVE SvgParseOne(_, _)
+RECURSIVE SvgParseLength(_)
+RECURSIVE SvgParseAngle(_)
+RECURSIVE SvgListed(_, _, _, _)
+RECURSIVE SvgParseMany(_, _)
+RECURSIVE SvgParseNumbers(_)
+RECURSIVE SvgFunctionNumber(_)
+RECURSIVE SvgParseTransform(_)
+RECURSIVE SvgMatrixOf(_, _)
+RECURSIVE SvgParseTransforms(_)
+RECURSIVE SvgPairsOf(_)
+RECURSIVE SvgIsValid(_, _)
+RECURSIVE SvgLengthOf(_, _, _)
+RECURSIVE SvgItems(_, _, _, _)
+RECURSIVE SvgCommaWords(_)
+RECURSIVE SvgJoin(_, _)
+RECURSIVE SvgText(_, _)
+RECURSIVE SvgMakeTransform(_, _, _, _)
+RECURSIVE SvgMakeItem(_, _, _)
+RECURSIVE SvgSetItem(_, _, _)
+RECURSIVE SvgDetach(_, _)
+RECURSIVE SvgDetachAll(_, _)
+RECURSIVE SvgFillList(_, _, _, _, _)
+RECURSIVE SvgRefresh(_, _)
+RECURSIVE SvgSync(_, _, _)
+RECURSIVE SvgAttrChanged(_, _, _)
+RECURSIVE SvgCommit(_, _)
+RECURSIVE SvgIsFixed(_, _)
+RECURSIVE SvgWrite(_, _, _, _)
+RECURSIVE SvgLive(_, _, _, _, _, _, _)
+RECURSIVE SvgLocal(_, _)
+RECURSIVE SvgAnimated(_, _, _, _, _)
+RECURSIVE SvgHref(_, _)
+RECURSIVE SVGAnimatedString_get(_, _, _)
+RECURSIVE SVGAnimatedString_set(_, _, _, _)
+RECURSIVE SVGAnimatedBoolean_get(_, _, _)
+RECURSIVE SVGAnimatedBoolean_set(_, _, _, _)
+RECURSIVE SVGAnimatedEnumeration_get(_, _, _)
+RECURSIVE SVGAnimatedEnumeration_set(_, _, _, _)
+RECURSIVE SvgPart(_, _, _)
+RECURSIVE SvgPartGet(_, _, _)
+RECURSIVE SvgPartSet(_, _, _, _)
+RECURSIVE SVGAnimatedInteger_get(_, _, _)
+RECURSIVE SVGAnimatedInteger_set(_, _, _, _)
+RECURSIVE SVGAnimatedNumber_get(_, _, _)
+RECURSIVE SVGAnimatedNumber_set(_, _, _, _)
+RECURSIVE SvgInner(_, _, _, _)
+RECURSIVE SVGAnimatedLength_get(_, _, _)
+RECURSIVE SVGAnimatedAngle_get(_, _, _)
+RECURSIVE SVGAnimatedRect_get(_, _, _)
+RECURSIVE SVGAnimatedNumberList_get(_, _, _)
+RECURSIVE SVGAnimatedLengthList_get(_, _, _)
+RECURSIVE SVGAnimatedTransformList_get(_, _, _)
+RECURSIVE SVGAnimatedPreserveAspectRatio_get(_, _, _)
+RECURSIVE SVGNumber_get_value(_, _)
+RECURSIVE SVGNumber_set_value(_, _, _)
+RECURSIVE SvgAxisOf(_)
+RECURSIVE SvgViewportOf(_, _)
+RECURSIVE SvgIs(_, _, _)
+RECURSIVE SvgBoxOf(_, _)
+RECURSIVE SvgSideOf(_, _, _, _)
+RECURSIVE SvgViewportSize(_, _)
+RECURSIVE SvgPercentBase(_, _, _)
+RECURSIVE SvgFontSize(_, _)
+RECURSIVE SvgUserUnits(_, _, _, _, _)
+RECURSIVE SvgFromUser(_, _, _, _, _)
+RECURSIVE SvgUnitNumber(_, _)
+RECURSIVE SVGLength_get_unitType(_, _)
+RECURSIVE SvgLengthValue(_, _)
+RECURSIVE SVGLength_get_value(_, _)
+RECURSIVE SvgConverted(_, _, _, _)
+RECURSIVE SVGLength_set_value(_, _, _)
+RECURSIVE SVGLength_get_valueInSpecifiedUnits(_, _)
+RECURSIVE SVGLength_set_valueInSpecifiedUnits(_, _, _)
+RECURSIVE SVGLength_get_valueAsString(_, _)
+RECURSIVE SVGLength_set_valueAsString(_, _, _)
+RECURSIVE SvgSetUnits(_, _, _, _, _)
+RECURSIVE SVGLength_newValueSpecifiedUnits(_, _, _)
+RECURSIVE SVGLength_convertToSpecifiedUnits(_, _, _)
+RECURSIVE SvgDegrees(_, _)
+RECURSIVE SvgFromDegrees(_, _)
+RECURSIVE SVGAngle_get_unitType(_, _)
+RECURSIVE SVGAngle_get_value(_, _)
+RECURSIVE SVGAngle_set_value(_, _, _)
+RECURSIVE SVGAngle_get_valueInSpecifiedUnits(_, _)
+RECURSIVE SVGAngle_set_valueInSpecifiedUnits(_, _, _)
+RECURSIVE SVGAngle_get_valueAsString(_, _)
+RECURSIVE SVGAngle_set_valueAsString(_, _, _)
+RECURSIVE SVGAngle_newValueSpecifiedUnits(_, _, _)
+RECURSIVE SVGAngle_convertToSpecifiedUnits(_, _, _)
+RECURSIVE SVGNumberList_count(_, _)
+RECURSIVE SVGNumberList_at(_, _, _)
+RECURSIVE SVGNumberList_setAt(_, _, _, _)
+RECURSIVE SVGNumberList_get_length(_, _)
+RECURSIVE SVGNumberList_get_numberOfItems(_, _)
+RECURSIVE SvgListSet(_, _, _, _)
+RECURSIVE SvgItemFields(_, _)
+RECURSIVE SvgAttach(_, _, _)
+RECURSIVE SVGNumberList_clear(_, _, _)
+RECURSIVE SVGNumberList_initialize(_, _, _)
+RECURSIVE SvgListIndex(_, _, _)
+RECURSIVE SVGNumberList_getItem(_, _, _)
+RECURSIVE SVGNumberList_insertItemBefore(_, _, _)
+RECURSIVE SVGNumberList_replaceItem(_, _, _)
+RECURSIVE SVGNumberList_removeItem(_, _, _)
+RECURSIVE SVGNumberList_appendItem(_, _, _)
+RECURSIVE SVGTransform_get_type(_, _)
+RECURSIVE SVGTransform_get_matrix(_, _)
+RECURSIVE SVGTransform_get_angle(_, _)
+RECURSIVE SvgTransformTo(_, _, _, _, _)
+RECURSIVE SvgMatrixFields(_)
+RECURSIVE SVGTransform_setMatrix(_, _, _)
+RECURSIVE SvgTransformBy(_, _, _, _)
+RECURSIVE SVGTransform_setTranslate(_, _, _)
+RECURSIVE SVGTransform_setScale(_, _, _)
+RECURSIVE SVGTransform_setRotate(_, _, _)
+RECURSIVE SVGTransform_setSkewX(_, _, _)
+RECURSIVE SVGTransform_setSkewY(_, _, _)
+RECURSIVE SVGTransformList_createSVGTransformFromMatrix(_, _, _)
+RECURSIVE SVGTransformList_consolidate(_, _, _)
+RECURSIVE SvgAspect(_, _)
+RECURSIVE SVGPreserveAspectRatio_get_align(_, _)
+RECURSIVE SVGPreserveAspectRatio_get_meetOrSlice(_, _)
+RECURSIVE SvgSetAspect(_, _, _, _, _, _)
+RECURSIVE SVGPreserveAspectRatio_set_align(_, _, _)
+RECURSIVE SVGPreserveAspectRatio_set_meetOrSlice(_, _, _)
+RECURSIVE SVGElement_get_viewportElement(_, _)
+RECURSIVE SVGElement_get_ownerSVGElement(_, _)
+RECURSIVE SvgAncestor(_, _, _)
+RECURSIVE Document_get_rootElement(_, _)
+RECURSIVE SVGSVGElement_get_currentScale(_, _)
+RECURSIVE SVGSVGElement_set_currentScale(_, _, _)
+RECURSIVE SvgPointAt(_, _)
+RECURSIVE SVGSVGElement_get_currentTranslate(_, _)
+RECURSIVE SVGSVGElement_deselectAll(_, _, _)
+RECURSIVE SVGSVGElement_createSVGNumber(_, _, _)
+RECURSIVE SVGSVGElement_createSVGLength(_, _, _)
+RECURSIVE SVGSVGElement_createSVGAngle(_, _, _)
+RECURSIVE SVGSVGElement_createSVGPoint(_, _, _)
+RECURSIVE SVGSVGElement_createSVGMatrix(_, _, _)
+RECURSIVE SVGSVGElement_createSVGRect(_, _, _)
+RECURSIVE SVGSVGElement_createSVGTransform(_, _, _)
+RECURSIVE SVGSVGElement_createSVGTransformFromMatrix(_, _, _)
+RECURSIVE SVGSVGElement_getElementById(_, _, _)
+RECURSIVE SVGSVGElement_suspendRedraw(_, _, _)
+RECURSIVE SVGSVGElement_unsuspendRedraw(_, _, _)
+RECURSIVE SVGSVGElement_unsuspendRedrawAll(_, _, _)
+RECURSIVE SVGSVGElement_forceRedraw(_, _, _)
+RECURSIVE SVGMarkerElement_get_orient(_, _)
+RECURSIVE SVGMarkerElement_set_orient(_, _, _)
+RECURSIVE SVGMarkerElement_setOrientToAuto(_, _, _)
+RECURSIVE SVGMarkerElement_setOrientToAngle(_, _, _)
+RECURSIVE SVGImageElement_get_crossOrigin(_, _)
+RECURSIVE SVGImageElement_set_crossOrigin(_, _, _)
+RECURSIVE SVGScriptElement_get_crossOrigin(_, _)
+RECURSIVE SVGScriptElement_set_crossOrigin(_, _, _)
+RECURSIVE SVGImageElement_get_referrerPolicy(_, _)
+RECURSIVE SVGImageElement_set_referrerPolicy(_, _, _)
+RECURSIVE SVGScriptElement_get_referrerPolicy(_, _)
+RECURSIVE SVGScriptElement_set_referrerPolicy(_, _, _)
+RECURSIVE SVGAElement_get_referrerPolicy(_, _)
+RECURSIVE SVGAElement_set_referrerPolicy(_, _, _)
+RECURSIVE PathUpper(_)
+RECURSIVE PathCount(_)
+RECURSIVE PathSkip(_, _)
+RECURSIVE PathSkipComma(_, _)
+RECURSIVE PathDigits(_, _)
+RECURSIVE PathIs(_, _, _)
+RECURSIVE PathNumberEnd(_, _)
+RECURSIVE PathNumbers(_, _, _, _)
+RECURSIVE PathSegments(_, _, _, _)
+RECURSIVE PathParse(_)
+RECURSIVE PathText(_)
+RECURSIVE PathAdd(_, _)
+RECURSIVE PathMinus(_, _)
+RECURSIVE PathTimes(_, _)
+RECURSIVE PathMix(_, _, _)
+RECURSIVE PathDistance(_, _)
+RECURSIVE PathDot(_, _)
+RECURSIVE PathCross(_, _)
+RECURSIVE PathElevated(_, _, _)
+RECURSIVE PathPlain(_, _, _, _, _, _)
+RECURSIVE PathPieces(_)
+RECURSIVE PathArc(_, _, _, _)
+RECURSIVE PathSlope(_, _)
+RECURSIVE PathRough(_)
+RECURSIVE PathSplit(_, _)
+RECURSIVE PathMeasured(_, _, _)
+RECURSIVE PathCurve(_)
+RECURSIVE PathPieceLength(_)
+RECURSIVE PathLength(_)
+RECURSIVE PathAlong(_, _, _, _)
+RECURSIVE PathFind(_, _, _)
+RECURSIVE PathPointAt(_, _)
+RECURSIVE PathUnion(_, _)
+RECURSIVE PathBoxOf(_)
+RECURSIVE PathTurns(_, _)
+RECURSIVE PathPieceBox(_)
+RECURSIVE PathBox(_)
+RECURSIVE PathMapped(_, _)
+RECURSIVE PathMappedAll(_, _)
+RECURSIVE PathChords(_, _)
+RECURSIVE PathSubpaths(_)
+RECURSIVE PathNear(_, _, _)
+RECURSIVE PathEdges(_)
+RECURSIVE PathLoop(_)
+RECURSIVE PathWinding(_, _)
+RECURSIVE PathIsFilled(_, _, _)
+RECURSIVE PathUnitOf(_)
+RECURSIVE PathIsInBox(_, _, _, _, _)
+RECURSIVE PathIsInJoin(_, _, _, _, _)
+RECURSIVE PathIsLong(_)
+RECURSIVE PathIsStroked(_, _, _)
+RECURSIVE PathDashed(_, _, _, _, _, _)
+RECURSIVE PathDashStart(_, _, _)
+RECURSIVE PathStrokes(_, _)
 
 WebInterfaces ==
   << [name |-> "ANGLE_instanced_arrays", units |-> N("ANGLE_instanced_arrays"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
@@ -20935,7 +21160,7 @@ WebExotics ==
    RadioNodeList |-> [isIndexed |-> TRUE, isNamed |-> FALSE, itemType |-> Absent, nameType |-> Absent, isDeleted |-> FALSE, isOverriding |-> FALSE, isHidden |-> FALSE],
    SVGLengthList |-> [isIndexed |-> TRUE, isNamed |-> FALSE, itemType |-> [k |-> "interface", name |-> "SVGLength"], nameType |-> Absent, isDeleted |-> FALSE, isOverriding |-> FALSE, isHidden |-> FALSE],
    SVGNumberList |-> [isIndexed |-> TRUE, isNamed |-> FALSE, itemType |-> [k |-> "interface", name |-> "SVGNumber"], nameType |-> Absent, isDeleted |-> FALSE, isOverriding |-> FALSE, isHidden |-> FALSE],
-   SVGPointList |-> [isIndexed |-> TRUE, isNamed |-> FALSE, itemType |-> [k |-> "interface", name |-> "SVGPoint"], nameType |-> Absent, isDeleted |-> FALSE, isOverriding |-> FALSE, isHidden |-> FALSE],
+   SVGPointList |-> [isIndexed |-> TRUE, isNamed |-> FALSE, itemType |-> [k |-> "interface", name |-> "DOMPoint"], nameType |-> Absent, isDeleted |-> FALSE, isOverriding |-> FALSE, isHidden |-> FALSE],
    SVGStringList |-> [isIndexed |-> TRUE, isNamed |-> FALSE, itemType |-> [k |-> "DOMString", isNullEmpty |-> FALSE], nameType |-> Absent, isDeleted |-> FALSE, isOverriding |-> FALSE, isHidden |-> FALSE],
    SVGTransformList |-> [isIndexed |-> TRUE, isNamed |-> FALSE, itemType |-> [k |-> "interface", name |-> "SVGTransform"], nameType |-> Absent, isDeleted |-> FALSE, isOverriding |-> FALSE, isHidden |-> FALSE],
    SourceBufferList |-> [isIndexed |-> TRUE, isNamed |-> FALSE, itemType |-> Absent, nameType |-> Absent, isDeleted |-> FALSE, isOverriding |-> FALSE, isHidden |-> FALSE],
@@ -25358,7 +25583,63 @@ MatrixFunctions ==
   @@ (N("rotatex") :> <<"a", 1>>) @@ (N("rotatey") :> <<"a", 1>>) @@ (N("rotatez") :> <<"a", 1>>) @@ (N("rotate3d") :> <<"nnna", 4>>) @@ (N("skew") :> <<"aa", 1>>)
   @@ (N("skewx") :> <<"a", 1>>) @@ (N("skewy") :> <<"a", 1>>) @@ (N("perspective") :> <<"l", 1>>)
 MatrixMade(s, this, Step(_)) == GeometryMake(s, "DOMMatrix", Step(MatrixSlots(s, this)))
-MatrixChanged(s, this, Step(_)) == Ok(SetSlots(s, this, Step(MatrixSlots(s, this))), this)
+MatrixChanged(s, this, Step(_)) == SvgWrite(s, this, Step(MatrixSlots(s, this)), this)
+SvgZero == [n |-> PosZero, unit |-> <<>>]
+SvgLocals ==
+  [className |-> N("class"), in1 |-> N("in"), orientType |-> N("orient"), orientAngle |-> N("orient"), animatedPoints |-> N("points"),
+   kernelUnitLengthX |-> N("kernelUnitLength"), kernelUnitLengthY |-> N("kernelUnitLength"), stdDeviationX |-> N("stdDeviation"),
+   stdDeviationY |-> N("stdDeviation"), baseFrequencyX |-> N("baseFrequency"), baseFrequencyY |-> N("baseFrequency"), orderX |-> N("order"),
+   orderY |-> N("order"), radiusX |-> N("radius"), radiusY |-> N("radius")]
+SvgFirsts == {"kernelUnitLengthX", "stdDeviationX", "baseFrequencyX", "orderX", "radiusX"}
+SvgSeconds == {"kernelUnitLengthY", "stdDeviationY", "baseFrequencyY", "orderY", "radiusY"}
+SvgInitials ==
+  ("SVGFilterElement.x" :> N("-10%")) @@ ("SVGFilterElement.y" :> N("-10%")) @@ ("SVGFilterElement.width" :> N("120%")) @@ ("SVGFilterElement.height" :> N("120%"))
+  @@ ("SVGMaskElement.x" :> N("-10%")) @@ ("SVGMaskElement.y" :> N("-10%")) @@ ("SVGMaskElement.width" :> N("120%")) @@ ("SVGMaskElement.height" :> N("120%"))
+  @@ ("SVGLinearGradientElement.x1" :> N("0%")) @@ ("SVGLinearGradientElement.y1" :> N("0%")) @@ ("SVGLinearGradientElement.x2" :> N("100%"))
+  @@ ("SVGLinearGradientElement.y2" :> N("0%")) @@ ("SVGMarkerElement.markerWidth" :> N("3")) @@ ("SVGMarkerElement.markerHeight" :> N("3"))
+  @@ ("SVGRadialGradientElement.cx" :> N("50%")) @@ ("SVGRadialGradientElement.cy" :> N("50%")) @@ ("SVGRadialGradientElement.r" :> N("50%"))
+  @@ ("SVGRadialGradientElement.fx" :> N("50%")) @@ ("SVGRadialGradientElement.fy" :> N("50%")) @@ ("SVGRadialGradientElement.fr" :> N("0%"))
+  @@ ("SVGSVGElement.width" :> N("100%")) @@ ("SVGSVGElement.height" :> N("100%")) @@ ("SVGFEDropShadowElement.dx" :> N("2")) @@ ("SVGFEDropShadowElement.dy" :> N("2"))
+  @@ ("SVGFEDropShadowElement.stdDeviationX" :> N("2")) @@ ("SVGFEDropShadowElement.stdDeviationY" :> N("2")) @@ (".slope" :> N("1")) @@ (".amplitude" :> N("1"))
+  @@ (".exponent" :> N("1")) @@ (".divisor" :> N("1")) @@ (".diffuseConstant" :> N("1")) @@ (".surfaceScale" :> N("1")) @@ (".specularConstant" :> N("1"))
+  @@ (".specularExponent" :> N("1")) @@ (".numOctaves" :> N("1")) @@ (".orderX" :> N("3")) @@ (".orderY" :> N("3")) @@ (".in1" :> <<>>)
+SvgFilterInitials == [x |-> N("0%"), y |-> N("0%"), width |-> N("100%"), height |-> N("100%")]
+SvgUnitWords == <<N("userSpaceOnUse"), N("objectBoundingBox")>>
+SvgEdgeWords == <<N("duplicate"), N("wrap"), N("none")>>
+SvgChannelWords == <<N("R"), N("G"), N("B"), N("A")>>
+SvgKeywords ==
+  (".lengthAdjust" :> <<<<N("spacing"), N("spacingAndGlyphs")>>, 1>>) @@ (".method" :> <<<<N("align"), N("stretch")>>, 1>>) @@ (".spacing" :> <<<<N("auto"), N("exact")>>, 2>>)
+  @@ (".side" :> <<<<N("left"), N("right")>>, 1>>) @@ (".markerUnits" :> <<<<N("userSpaceOnUse"), N("strokeWidth")>>, 2>>) @@ (".orientType" :> <<<<N("auto"), <<48>>>>, 2>>)
+  @@ (".gradientUnits" :> <<SvgUnitWords, 2>>) @@ (".patternUnits" :> <<SvgUnitWords, 2>>) @@ (".patternContentUnits" :> <<SvgUnitWords, 1>>) @@ (".clipPathUnits" :> <<SvgUnitWords, 1>>)
+  @@ (".maskUnits" :> <<SvgUnitWords, 2>>) @@ (".maskContentUnits" :> <<SvgUnitWords, 1>>) @@ (".filterUnits" :> <<SvgUnitWords, 2>>) @@ (".primitiveUnits" :> <<SvgUnitWords, 1>>)
+  @@ (".spreadMethod" :> <<<<N("pad"), N("reflect"), N("repeat")>>, 1>>)
+  @@ (".mode" :> <<<<N("normal"), N("multiply"), N("screen"), N("darken"), N("lighten"), N("overlay"), N("color-dodge"), N("color-burn"), N("hard-light"), N("soft-light"),
+                     N("difference"), N("exclusion"), N("hue"), N("saturation"), N("color"), N("luminosity")>>, 1>>)
+  @@ ("SVGFEColorMatrixElement.type" :> <<<<N("matrix"), N("saturate"), N("hueRotate"), N("luminanceToAlpha")>>, 1>>)
+  @@ ("SVGFETurbulenceElement.type" :> <<<<N("fractalNoise"), N("turbulence")>>, 2>>) @@ (".type" :> <<<<N("identity"), N("table"), N("discrete"), N("linear"), N("gamma")>>, 1>>)
+  @@ ("SVGFECompositeElement.operator" :> <<<<N("over"), N("in"), N("out"), N("atop"), N("xor"), N("arithmetic")>>, 1>>) @@ (".operator" :> <<<<N("erode"), N("dilate")>>, 1>>)
+  @@ ("SVGFEGaussianBlurElement.edgeMode" :> <<SvgEdgeWords, 3>>) @@ (".edgeMode" :> <<SvgEdgeWords, 1>>) @@ (".stitchTiles" :> <<<<N("stitch"), N("noStitch")>>, 2>>)
+  @@ (".xChannelSelector" :> <<SvgChannelWords, 4>>) @@ (".yChannelSelector" :> <<SvgChannelWords, 4>>)
+SvgLengthUnits == <<<<>>, <<37>>, N("em"), N("ex"), N("px"), N("cm"), N("mm"), N("in"), N("pt"), N("pc")>>
+SvgAngleUnits == <<<<>>, N("deg"), N("rad"), N("grad")>>
+SvgOtherUnits == {N("ch"), N("rem"), N("cap"), N("ic"), N("lh"), N("rlh"), N("vw"), N("vh"), N("vmin"), N("vmax"), N("q")}
+SvgAllLengths == Range(SvgLengthUnits) \cup SvgOtherUnits
+SvgAllAngles == Range(SvgAngleUnits) \cup {N("turn")}
+SvgFunctionNames == <<N("matrix"), N("translate"), N("scale"), N("rotate"), N("skewX"), N("skewY")>>
+SvgFunctionCounts == <<{6}, {1, 2}, {1, 2}, {1, 3}, {1}, {1}>>
+SvgPositive == {N("width"), N("height"), N("r"), N("rx"), N("ry"), N("fr"), N("markerWidth"), N("markerHeight"), N("textLength")}
+SvgItemInterfaces == [SVGNumberList |-> "SVGNumber", SVGLengthList |-> "SVGLength", SVGPointList |-> "DOMPoint", SVGTransformList |-> "SVGTransform"]
+SvgAligns ==
+  <<N("none"), N("xMinYMin"), N("xMidYMin"), N("xMaxYMin"), N("xMinYMid"), N("xMidYMid"), N("xMaxYMid"), N("xMinYMax"), N("xMidYMax"), N("xMaxYMax")>>
+SvgFits == <<N("meet"), N("slice")>>
+SvgDetached == [source |-> Null, isFixed |-> FALSE]
+PathOrigin == <<PosZero, PosZero>>
+PathHalf == StrToNum(N("0.5"))
+PathThird == NumDiv(OneNum, NumFromInt(3))
+PathQuadrature ==
+  LET Node(text, weight, sign) == [t |-> NumMul(NumAdd(OneNum, NumMul(StrToNum(text), NumFromInt(sign))), PathHalf), w |-> NumMul(StrToNum(weight), PathHalf)] IN
+  <<Node(N("0"), N("0.5688888888888889"), 1), Node(N("0.5384693101056831"), N("0.47862867049936647"), 1), Node(N("0.5384693101056831"), N("0.47862867049936647"), -1),
+    Node(N("0.906179845938664"), N("0.23692688505618908"), 1), Node(N("0.906179845938664"), N("0.23692688505618908"), -1)>>
 
 WebPairs(s, this, name) ==
   CASE name = "FormData" -> FormData_pairs(s, this)
@@ -25367,6 +25648,11 @@ WebPairs(s, this, name) ==
 WebItemCount(s, this) ==
   CASE WebIs(s, this, "HTMLSelectElement") -> HTMLSelectElement_count(s, this)
     [] WebIs(s, this, "HTMLFormElement") -> HTMLFormElement_count(s, this)
+    [] WebIs(s, this, "SVGTransformList") -> SVGNumberList_count(s, this)
+    [] WebIs(s, this, "SVGStringList") -> SVGNumberList_count(s, this)
+    [] WebIs(s, this, "SVGPointList") -> SVGNumberList_count(s, this)
+    [] WebIs(s, this, "SVGNumberList") -> SVGNumberList_count(s, this)
+    [] WebIs(s, this, "SVGLengthList") -> SVGNumberList_count(s, this)
     [] WebIs(s, this, "NodeList") -> NodeList_count(s, this)
     [] WebIs(s, this, "NamedNodeMap") -> NamedNodeMap_count(s, this)
     [] WebIs(s, this, "HTMLCollection") -> HTMLCollection_count(s, this)
@@ -25378,6 +25664,11 @@ WebItemCount(s, this) ==
 WebItemAt(s, this, i) ==
   CASE WebIs(s, this, "HTMLSelectElement") -> HTMLSelectElement_at(s, this, i)
     [] WebIs(s, this, "HTMLFormElement") -> HTMLFormElement_at(s, this, i)
+    [] WebIs(s, this, "SVGTransformList") -> SVGNumberList_at(s, this, i)
+    [] WebIs(s, this, "SVGStringList") -> SVGNumberList_at(s, this, i)
+    [] WebIs(s, this, "SVGPointList") -> SVGNumberList_at(s, this, i)
+    [] WebIs(s, this, "SVGNumberList") -> SVGNumberList_at(s, this, i)
+    [] WebIs(s, this, "SVGLengthList") -> SVGNumberList_at(s, this, i)
     [] WebIs(s, this, "NodeList") -> NodeList_at(s, this, i)
     [] WebIs(s, this, "NamedNodeMap") -> NamedNodeMap_at(s, this, i)
     [] WebIs(s, this, "HTMLCollection") -> HTMLCollection_at(s, this, i)
@@ -25389,6 +25680,11 @@ WebItemAt(s, this, i) ==
 WebSetItemAt(s, this, i, v) ==
   CASE WebIs(s, this, "HTMLSelectElement") -> WebReact(HTMLSelectElement_setAt(WebReactions(s), this, i, v))
     [] WebIs(s, this, "HTMLOptionsCollection") -> WebReact(HTMLOptionsCollection_setAt(WebReactions(s), this, i, v))
+    [] WebIs(s, this, "SVGTransformList") -> WebReact(SVGNumberList_setAt(WebReactions(s), this, i, v))
+    [] WebIs(s, this, "SVGStringList") -> WebReact(SVGNumberList_setAt(WebReactions(s), this, i, v))
+    [] WebIs(s, this, "SVGPointList") -> WebReact(SVGNumberList_setAt(WebReactions(s), this, i, v))
+    [] WebIs(s, this, "SVGNumberList") -> WebReact(SVGNumberList_setAt(WebReactions(s), this, i, v))
+    [] WebIs(s, this, "SVGLengthList") -> WebReact(SVGNumberList_setAt(WebReactions(s), this, i, v))
     [] OTHER -> WebStop(<<O(s, this).slots.iface, "setAt">>)
 WebItemNames(s, this) ==
   CASE WebIs(s, this, "HTMLFormElement") -> HTMLFormElement_names(s, this)
@@ -26460,13 +26756,13 @@ WebDOMPointReadOnlyBuiltin(s, f, m, this, args, nt) ==
 WebDOMPointBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "DOMPoint", args, nt, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> TRUE, rest |-> FALSE, default |-> IntV(1)]>>>>) IN IF IsAbrupt(r) THEN r ELSE DOMPoint_new(r.s, Val(r).this, Val(r).args)
     [] m = "get x" -> IF ~WebIs(s, this, "DOMPoint") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).x)
-    [] m = "set x" -> IF ~WebIs(s, this, "DOMPoint") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE Ok(SetSlots(r.s, this, [x |-> Val(r)]), Undefined)
+    [] m = "set x" -> IF ~WebIs(s, this, "DOMPoint") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE DOMPoint_set(r.s, this, "x", Val(r))
     [] m = "get y" -> IF ~WebIs(s, this, "DOMPoint") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).y)
-    [] m = "set y" -> IF ~WebIs(s, this, "DOMPoint") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE Ok(SetSlots(r.s, this, [y |-> Val(r)]), Undefined)
+    [] m = "set y" -> IF ~WebIs(s, this, "DOMPoint") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE DOMPoint_set(r.s, this, "y", Val(r))
     [] m = "get z" -> IF ~WebIs(s, this, "DOMPoint") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).z)
-    [] m = "set z" -> IF ~WebIs(s, this, "DOMPoint") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE Ok(SetSlots(r.s, this, [z |-> Val(r)]), Undefined)
+    [] m = "set z" -> IF ~WebIs(s, this, "DOMPoint") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE DOMPoint_set(r.s, this, "z", Val(r))
     [] m = "get w" -> IF ~WebIs(s, this, "DOMPoint") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).w)
-    [] m = "set w" -> IF ~WebIs(s, this, "DOMPoint") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE Ok(SetSlots(r.s, this, [w |-> Val(r)]), Undefined)
+    [] m = "set w" -> IF ~WebIs(s, this, "DOMPoint") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE DOMPoint_set(r.s, this, "w", Val(r))
     [] m = "static fromPoint" -> LET r == WebOperation(s, "DOMPoint", TRUE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "DOMPointInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE DOMPoint_fromPoint(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"DOMPoint", m>>)
 WebDOMQuadBuiltin(s, f, m, this, args, nt) ==
@@ -26496,13 +26792,13 @@ WebDOMRectReadOnlyBuiltin(s, f, m, this, args, nt) ==
 WebDOMRectBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "DOMRect", args, nt, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)]>>>>) IN IF IsAbrupt(r) THEN r ELSE DOMRect_new(r.s, Val(r).this, Val(r).args)
     [] m = "get x" -> IF ~WebIs(s, this, "DOMRect") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).x)
-    [] m = "set x" -> IF ~WebIs(s, this, "DOMRect") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE Ok(SetSlots(r.s, this, [x |-> Val(r)]), Undefined)
+    [] m = "set x" -> IF ~WebIs(s, this, "DOMRect") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE DOMRect_set(r.s, this, "x", Val(r))
     [] m = "get y" -> IF ~WebIs(s, this, "DOMRect") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).y)
-    [] m = "set y" -> IF ~WebIs(s, this, "DOMRect") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE Ok(SetSlots(r.s, this, [y |-> Val(r)]), Undefined)
+    [] m = "set y" -> IF ~WebIs(s, this, "DOMRect") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE DOMRect_set(r.s, this, "y", Val(r))
     [] m = "get width" -> IF ~WebIs(s, this, "DOMRect") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).width)
-    [] m = "set width" -> IF ~WebIs(s, this, "DOMRect") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE Ok(SetSlots(r.s, this, [width |-> Val(r)]), Undefined)
+    [] m = "set width" -> IF ~WebIs(s, this, "DOMRect") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE DOMRect_set(r.s, this, "width", Val(r))
     [] m = "get height" -> IF ~WebIs(s, this, "DOMRect") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).height)
-    [] m = "set height" -> IF ~WebIs(s, this, "DOMRect") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE Ok(SetSlots(r.s, this, [height |-> Val(r)]), Undefined)
+    [] m = "set height" -> IF ~WebIs(s, this, "DOMRect") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE DOMRect_set(r.s, this, "height", Val(r))
     [] m = "static fromRect" -> LET r == WebOperation(s, "DOMRect", TRUE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "DOMRectInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE DOMRect_fromRect(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"DOMRect", m>>)
 WebDOMRectListBuiltin(s, f, m, this, args, nt) ==
@@ -26600,6 +26896,7 @@ WebDocumentBuiltin(s, f, m, this, args, nt) ==
     [] m = "get contentType" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE Document_get_contentType(s, this)
     [] m = "get doctype" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE Document_get_doctype(s, this)
     [] m = "get documentElement" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE Document_get_documentElement(s, this)
+    [] m = "get rootElement" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE Document_get_rootElement(s, this)
     [] m = "set fullscreenEnabled" -> Ok(s, Undefined)
     [] m = "set fullscreen" -> Ok(s, Undefined)
     [] m = "get onfullscreenchange" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("fullscreenchange"))
@@ -30607,6 +30904,9 @@ WebSFrameTransformErrorEventBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"SFrameTransformErrorEvent", m>>)
 WebSVGElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get className" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "className", N("className"), "SVGAnimatedString")
+    [] m = "get ownerSVGElement" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE SVGElement_get_ownerSVGElement(s, this)
+    [] m = "get viewportElement" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE SVGElement_get_viewportElement(s, this)
     [] m = "get onanimationstart" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("animationstart"))
     [] m = "set onanimationstart" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("animationstart"), Val(r))
     [] m = "get onanimationiteration" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("animationiteration"))
@@ -30839,10 +31139,13 @@ WebSVGElementBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"SVGElement", m>>)
 WebSVGGraphicsElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get transform" -> IF ~WebIs(s, this, "SVGGraphicsElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "transform", N("transform"), "SVGAnimatedTransformList")
+    [] m = "get requiredExtensions" -> IF ~WebIs(s, this, "SVGGraphicsElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "requiredExtensions", N("requiredExtensions"), "SVGStringList")
+    [] m = "get systemLanguage" -> IF ~WebIs(s, this, "SVGGraphicsElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "systemLanguage", N("systemLanguage"), "SVGStringList")
     [] OTHER -> WebStop(<<"SVGGraphicsElement", m>>)
 WebSVGAElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "get target" -> IF ~WebIs(s, this, "SVGAElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("target"), attribute |-> <<"SVGAElement", "target">>, mode |-> "Reflect", t |-> [k |-> "interface", name |-> "SVGAnimatedString"], default |-> Absent, range |-> <<>>])
+    [] m = "get target" -> IF ~WebIs(s, this, "SVGAElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "target", N("target"), "SVGAnimatedString")
     [] m = "get download" -> IF ~WebIs(s, this, "SVGAElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("download"), attribute |-> <<"SVGAElement", "download">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
     [] m = "set download" -> IF ~WebIs(s, this, "SVGAElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("download"), attribute |-> <<"SVGAElement", "download">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
     [] m = "get ping" -> IF ~WebIs(s, this, "SVGAElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("ping"), attribute |-> <<"SVGAElement", "ping">>, mode |-> "Reflect", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
@@ -30851,6 +31154,9 @@ WebSVGAElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set rel" -> IF ~WebIs(s, this, "SVGAElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("rel"), attribute |-> <<"SVGAElement", "rel">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
     [] m = "get relList" -> IF ~WebIs(s, this, "SVGAElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("rel"), attribute |-> <<"SVGAElement", "relList">>, mode |-> "Reflect", t |-> [k |-> "interface", name |-> "DOMTokenList"], default |-> Absent, range |-> <<>>])
     [] m = "set relList" -> IF ~WebIs(s, this, "SVGAElement") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("relList"), N("value"), args)
+    [] m = "get referrerPolicy" -> IF ~WebIs(s, this, "SVGAElement") THEN ThrowTypeError(s) ELSE SVGAElement_get_referrerPolicy(s, this)
+    [] m = "set referrerPolicy" -> IF ~WebIs(s, this, "SVGAElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE SVGAElement_set_referrerPolicy(r.s, this, Val(r))
+    [] m = "get href" -> IF ~WebIs(s, this, "SVGAElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "href", N("href"), "SVGAnimatedString")
     [] m = "get origin" -> IF ~WebIs(s, this, "SVGAElement") THEN ThrowTypeError(s) ELSE HyperlinkElementUtils_get_origin(s, this)
     [] m = "get protocol" -> IF ~WebIs(s, this, "SVGAElement") THEN ThrowTypeError(s) ELSE HyperlinkElementUtils_get_protocol(s, this)
     [] m = "set protocol" -> IF ~WebIs(s, this, "SVGAElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(HyperlinkElementUtils_set_protocol(WebReactions(r.s), this, Val(r)))
@@ -30877,6 +31183,15 @@ WebSVGAElementBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"SVGAElement", m>>)
 WebSVGAngleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get unitType" -> IF ~WebIs(s, this, "SVGAngle") THEN ThrowTypeError(s) ELSE SVGAngle_get_unitType(s, this)
+    [] m = "get value" -> IF ~WebIs(s, this, "SVGAngle") THEN ThrowTypeError(s) ELSE SVGAngle_get_value(s, this)
+    [] m = "set value" -> IF ~WebIs(s, this, "SVGAngle") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE SVGAngle_set_value(r.s, this, Val(r))
+    [] m = "get valueInSpecifiedUnits" -> IF ~WebIs(s, this, "SVGAngle") THEN ThrowTypeError(s) ELSE SVGAngle_get_valueInSpecifiedUnits(s, this)
+    [] m = "set valueInSpecifiedUnits" -> IF ~WebIs(s, this, "SVGAngle") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE SVGAngle_set_valueInSpecifiedUnits(r.s, this, Val(r))
+    [] m = "get valueAsString" -> IF ~WebIs(s, this, "SVGAngle") THEN ThrowTypeError(s) ELSE SVGAngle_get_valueAsString(s, this)
+    [] m = "set valueAsString" -> IF ~WebIs(s, this, "SVGAngle") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE SVGAngle_set_valueAsString(r.s, this, Val(r))
+    [] m = "newValueSpecifiedUnits" -> LET r == WebOperation(s, "SVGAngle", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGAngle_newValueSpecifiedUnits(r.s, Val(r).this, Val(r).args)
+    [] m = "convertToSpecifiedUnits" -> LET r == WebOperation(s, "SVGAngle", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGAngle_convertToSpecifiedUnits(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"SVGAngle", m>>)
 WebSVGAnimationElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -30886,6 +31201,8 @@ WebSVGAnimationElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set onend" -> IF ~WebIs(s, this, "SVGAnimationElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("end"), Val(r))
     [] m = "get onrepeat" -> IF ~WebIs(s, this, "SVGAnimationElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("repeat"))
     [] m = "set onrepeat" -> IF ~WebIs(s, this, "SVGAnimationElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("repeat"), Val(r))
+    [] m = "get requiredExtensions" -> IF ~WebIs(s, this, "SVGAnimationElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "requiredExtensions", N("requiredExtensions"), "SVGStringList")
+    [] m = "get systemLanguage" -> IF ~WebIs(s, this, "SVGAnimationElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "systemLanguage", N("systemLanguage"), "SVGStringList")
     [] OTHER -> WebStop(<<"SVGAnimationElement", m>>)
 WebSVGAnimateElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -30898,51 +31215,93 @@ WebSVGAnimateTransformElementBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"SVGAnimateTransformElement", m>>)
 WebSVGAnimatedAngleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get baseVal" -> IF ~WebIs(s, this, "SVGAnimatedAngle") THEN ThrowTypeError(s) ELSE SVGAnimatedAngle_get(s, this, "baseVal")
+    [] m = "get animVal" -> IF ~WebIs(s, this, "SVGAnimatedAngle") THEN ThrowTypeError(s) ELSE SVGAnimatedAngle_get(s, this, "animVal")
     [] OTHER -> WebStop(<<"SVGAnimatedAngle", m>>)
 WebSVGAnimatedBooleanBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get baseVal" -> IF ~WebIs(s, this, "SVGAnimatedBoolean") THEN ThrowTypeError(s) ELSE SVGAnimatedBoolean_get(s, this, "baseVal")
+    [] m = "set baseVal" -> IF ~WebIs(s, this, "SVGAnimatedBoolean") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE SVGAnimatedBoolean_set(r.s, this, "baseVal", Val(r))
+    [] m = "get animVal" -> IF ~WebIs(s, this, "SVGAnimatedBoolean") THEN ThrowTypeError(s) ELSE SVGAnimatedBoolean_get(s, this, "animVal")
     [] OTHER -> WebStop(<<"SVGAnimatedBoolean", m>>)
 WebSVGAnimatedEnumerationBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get baseVal" -> IF ~WebIs(s, this, "SVGAnimatedEnumeration") THEN ThrowTypeError(s) ELSE SVGAnimatedEnumeration_get(s, this, "baseVal")
+    [] m = "set baseVal" -> IF ~WebIs(s, this, "SVGAnimatedEnumeration") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE SVGAnimatedEnumeration_set(r.s, this, "baseVal", Val(r))
+    [] m = "get animVal" -> IF ~WebIs(s, this, "SVGAnimatedEnumeration") THEN ThrowTypeError(s) ELSE SVGAnimatedEnumeration_get(s, this, "animVal")
     [] OTHER -> WebStop(<<"SVGAnimatedEnumeration", m>>)
 WebSVGAnimatedIntegerBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get baseVal" -> IF ~WebIs(s, this, "SVGAnimatedInteger") THEN ThrowTypeError(s) ELSE SVGAnimatedInteger_get(s, this, "baseVal")
+    [] m = "set baseVal" -> IF ~WebIs(s, this, "SVGAnimatedInteger") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE SVGAnimatedInteger_set(r.s, this, "baseVal", Val(r))
+    [] m = "get animVal" -> IF ~WebIs(s, this, "SVGAnimatedInteger") THEN ThrowTypeError(s) ELSE SVGAnimatedInteger_get(s, this, "animVal")
     [] OTHER -> WebStop(<<"SVGAnimatedInteger", m>>)
 WebSVGAnimatedLengthBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get baseVal" -> IF ~WebIs(s, this, "SVGAnimatedLength") THEN ThrowTypeError(s) ELSE SVGAnimatedLength_get(s, this, "baseVal")
+    [] m = "get animVal" -> IF ~WebIs(s, this, "SVGAnimatedLength") THEN ThrowTypeError(s) ELSE SVGAnimatedLength_get(s, this, "animVal")
     [] OTHER -> WebStop(<<"SVGAnimatedLength", m>>)
 WebSVGAnimatedLengthListBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get baseVal" -> IF ~WebIs(s, this, "SVGAnimatedLengthList") THEN ThrowTypeError(s) ELSE SVGAnimatedLengthList_get(s, this, "baseVal")
+    [] m = "get animVal" -> IF ~WebIs(s, this, "SVGAnimatedLengthList") THEN ThrowTypeError(s) ELSE SVGAnimatedLengthList_get(s, this, "animVal")
     [] OTHER -> WebStop(<<"SVGAnimatedLengthList", m>>)
 WebSVGAnimatedNumberBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get baseVal" -> IF ~WebIs(s, this, "SVGAnimatedNumber") THEN ThrowTypeError(s) ELSE SVGAnimatedNumber_get(s, this, "baseVal")
+    [] m = "set baseVal" -> IF ~WebIs(s, this, "SVGAnimatedNumber") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE SVGAnimatedNumber_set(r.s, this, "baseVal", Val(r))
+    [] m = "get animVal" -> IF ~WebIs(s, this, "SVGAnimatedNumber") THEN ThrowTypeError(s) ELSE SVGAnimatedNumber_get(s, this, "animVal")
     [] OTHER -> WebStop(<<"SVGAnimatedNumber", m>>)
 WebSVGAnimatedNumberListBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get baseVal" -> IF ~WebIs(s, this, "SVGAnimatedNumberList") THEN ThrowTypeError(s) ELSE SVGAnimatedNumberList_get(s, this, "baseVal")
+    [] m = "get animVal" -> IF ~WebIs(s, this, "SVGAnimatedNumberList") THEN ThrowTypeError(s) ELSE SVGAnimatedNumberList_get(s, this, "animVal")
     [] OTHER -> WebStop(<<"SVGAnimatedNumberList", m>>)
 WebSVGAnimatedPreserveAspectRatioBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get baseVal" -> IF ~WebIs(s, this, "SVGAnimatedPreserveAspectRatio") THEN ThrowTypeError(s) ELSE SVGAnimatedPreserveAspectRatio_get(s, this, "baseVal")
+    [] m = "get animVal" -> IF ~WebIs(s, this, "SVGAnimatedPreserveAspectRatio") THEN ThrowTypeError(s) ELSE SVGAnimatedPreserveAspectRatio_get(s, this, "animVal")
     [] OTHER -> WebStop(<<"SVGAnimatedPreserveAspectRatio", m>>)
 WebSVGAnimatedRectBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get baseVal" -> IF ~WebIs(s, this, "SVGAnimatedRect") THEN ThrowTypeError(s) ELSE SVGAnimatedRect_get(s, this, "baseVal")
+    [] m = "get animVal" -> IF ~WebIs(s, this, "SVGAnimatedRect") THEN ThrowTypeError(s) ELSE SVGAnimatedRect_get(s, this, "animVal")
     [] OTHER -> WebStop(<<"SVGAnimatedRect", m>>)
 WebSVGAnimatedStringBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get baseVal" -> IF ~WebIs(s, this, "SVGAnimatedString") THEN ThrowTypeError(s) ELSE SVGAnimatedString_get(s, this, "baseVal")
+    [] m = "set baseVal" -> IF ~WebIs(s, this, "SVGAnimatedString") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "union", ts |-> <<[k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "interface", name |-> "TrustedScriptURL"]>>]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE SVGAnimatedString_set(r.s, this, "baseVal", Val(r))
+    [] m = "get animVal" -> IF ~WebIs(s, this, "SVGAnimatedString") THEN ThrowTypeError(s) ELSE SVGAnimatedString_get(s, this, "animVal")
     [] OTHER -> WebStop(<<"SVGAnimatedString", m>>)
 WebSVGAnimatedTransformListBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get baseVal" -> IF ~WebIs(s, this, "SVGAnimatedTransformList") THEN ThrowTypeError(s) ELSE SVGAnimatedTransformList_get(s, this, "baseVal")
+    [] m = "get animVal" -> IF ~WebIs(s, this, "SVGAnimatedTransformList") THEN ThrowTypeError(s) ELSE SVGAnimatedTransformList_get(s, this, "animVal")
     [] OTHER -> WebStop(<<"SVGAnimatedTransformList", m>>)
 WebSVGGeometryElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get pathLength" -> IF ~WebIs(s, this, "SVGGeometryElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "pathLength", N("pathLength"), "SVGAnimatedNumber")
     [] OTHER -> WebStop(<<"SVGGeometryElement", m>>)
 WebSVGCircleElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get cx" -> IF ~WebIs(s, this, "SVGCircleElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "cx", N("cx"), "SVGAnimatedLength")
+    [] m = "get cy" -> IF ~WebIs(s, this, "SVGCircleElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "cy", N("cy"), "SVGAnimatedLength")
+    [] m = "get r" -> IF ~WebIs(s, this, "SVGCircleElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "r", N("r"), "SVGAnimatedLength")
     [] OTHER -> WebStop(<<"SVGCircleElement", m>>)
 WebSVGClipPathElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get clipPathUnits" -> IF ~WebIs(s, this, "SVGClipPathElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "clipPathUnits", N("clipPathUnits"), "SVGAnimatedEnumeration")
+    [] m = "get transform" -> IF ~WebIs(s, this, "SVGClipPathElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "transform", N("transform"), "SVGAnimatedTransformList")
     [] OTHER -> WebStop(<<"SVGClipPathElement", m>>)
 WebSVGComponentTransferFunctionElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get type" -> IF ~WebIs(s, this, "SVGComponentTransferFunctionElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "type", N("type"), "SVGAnimatedEnumeration")
+    [] m = "get tableValues" -> IF ~WebIs(s, this, "SVGComponentTransferFunctionElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "tableValues", N("tableValues"), "SVGAnimatedNumberList")
+    [] m = "get slope" -> IF ~WebIs(s, this, "SVGComponentTransferFunctionElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "slope", N("slope"), "SVGAnimatedNumber")
+    [] m = "get intercept" -> IF ~WebIs(s, this, "SVGComponentTransferFunctionElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "intercept", N("intercept"), "SVGAnimatedNumber")
+    [] m = "get amplitude" -> IF ~WebIs(s, this, "SVGComponentTransferFunctionElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "amplitude", N("amplitude"), "SVGAnimatedNumber")
+    [] m = "get exponent" -> IF ~WebIs(s, this, "SVGComponentTransferFunctionElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "exponent", N("exponent"), "SVGAnimatedNumber")
+    [] m = "get offset" -> IF ~WebIs(s, this, "SVGComponentTransferFunctionElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "offset", N("offset"), "SVGAnimatedNumber")
     [] OTHER -> WebStop(<<"SVGComponentTransferFunctionElement", m>>)
 WebSVGDefsElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -30952,36 +31311,128 @@ WebSVGDescElementBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"SVGDescElement", m>>)
 WebSVGEllipseElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get cx" -> IF ~WebIs(s, this, "SVGEllipseElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "cx", N("cx"), "SVGAnimatedLength")
+    [] m = "get cy" -> IF ~WebIs(s, this, "SVGEllipseElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "cy", N("cy"), "SVGAnimatedLength")
+    [] m = "get rx" -> IF ~WebIs(s, this, "SVGEllipseElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "rx", N("rx"), "SVGAnimatedLength")
+    [] m = "get ry" -> IF ~WebIs(s, this, "SVGEllipseElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "ry", N("ry"), "SVGAnimatedLength")
     [] OTHER -> WebStop(<<"SVGEllipseElement", m>>)
 WebSVGFEBlendElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get in1" -> IF ~WebIs(s, this, "SVGFEBlendElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "in1", N("in1"), "SVGAnimatedString")
+    [] m = "get in2" -> IF ~WebIs(s, this, "SVGFEBlendElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "in2", N("in2"), "SVGAnimatedString")
+    [] m = "get mode" -> IF ~WebIs(s, this, "SVGFEBlendElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "mode", N("mode"), "SVGAnimatedEnumeration")
+    [] m = "get x" -> IF ~WebIs(s, this, "SVGFEBlendElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "x", N("x"), "SVGAnimatedLength")
+    [] m = "get y" -> IF ~WebIs(s, this, "SVGFEBlendElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "y", N("y"), "SVGAnimatedLength")
+    [] m = "get width" -> IF ~WebIs(s, this, "SVGFEBlendElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "width", N("width"), "SVGAnimatedLength")
+    [] m = "get height" -> IF ~WebIs(s, this, "SVGFEBlendElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "height", N("height"), "SVGAnimatedLength")
+    [] m = "get result" -> IF ~WebIs(s, this, "SVGFEBlendElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "result", N("result"), "SVGAnimatedString")
     [] OTHER -> WebStop(<<"SVGFEBlendElement", m>>)
 WebSVGFEColorMatrixElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get in1" -> IF ~WebIs(s, this, "SVGFEColorMatrixElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "in1", N("in1"), "SVGAnimatedString")
+    [] m = "get type" -> IF ~WebIs(s, this, "SVGFEColorMatrixElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "type", N("type"), "SVGAnimatedEnumeration")
+    [] m = "get values" -> IF ~WebIs(s, this, "SVGFEColorMatrixElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "values", N("values"), "SVGAnimatedNumberList")
+    [] m = "get x" -> IF ~WebIs(s, this, "SVGFEColorMatrixElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "x", N("x"), "SVGAnimatedLength")
+    [] m = "get y" -> IF ~WebIs(s, this, "SVGFEColorMatrixElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "y", N("y"), "SVGAnimatedLength")
+    [] m = "get width" -> IF ~WebIs(s, this, "SVGFEColorMatrixElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "width", N("width"), "SVGAnimatedLength")
+    [] m = "get height" -> IF ~WebIs(s, this, "SVGFEColorMatrixElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "height", N("height"), "SVGAnimatedLength")
+    [] m = "get result" -> IF ~WebIs(s, this, "SVGFEColorMatrixElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "result", N("result"), "SVGAnimatedString")
     [] OTHER -> WebStop(<<"SVGFEColorMatrixElement", m>>)
 WebSVGFEComponentTransferElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get in1" -> IF ~WebIs(s, this, "SVGFEComponentTransferElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "in1", N("in1"), "SVGAnimatedString")
+    [] m = "get x" -> IF ~WebIs(s, this, "SVGFEComponentTransferElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "x", N("x"), "SVGAnimatedLength")
+    [] m = "get y" -> IF ~WebIs(s, this, "SVGFEComponentTransferElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "y", N("y"), "SVGAnimatedLength")
+    [] m = "get width" -> IF ~WebIs(s, this, "SVGFEComponentTransferElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "width", N("width"), "SVGAnimatedLength")
+    [] m = "get height" -> IF ~WebIs(s, this, "SVGFEComponentTransferElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "height", N("height"), "SVGAnimatedLength")
+    [] m = "get result" -> IF ~WebIs(s, this, "SVGFEComponentTransferElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "result", N("result"), "SVGAnimatedString")
     [] OTHER -> WebStop(<<"SVGFEComponentTransferElement", m>>)
 WebSVGFECompositeElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get in1" -> IF ~WebIs(s, this, "SVGFECompositeElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "in1", N("in1"), "SVGAnimatedString")
+    [] m = "get in2" -> IF ~WebIs(s, this, "SVGFECompositeElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "in2", N("in2"), "SVGAnimatedString")
+    [] m = "get operator" -> IF ~WebIs(s, this, "SVGFECompositeElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "operator", N("operator"), "SVGAnimatedEnumeration")
+    [] m = "get k1" -> IF ~WebIs(s, this, "SVGFECompositeElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "k1", N("k1"), "SVGAnimatedNumber")
+    [] m = "get k2" -> IF ~WebIs(s, this, "SVGFECompositeElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "k2", N("k2"), "SVGAnimatedNumber")
+    [] m = "get k3" -> IF ~WebIs(s, this, "SVGFECompositeElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "k3", N("k3"), "SVGAnimatedNumber")
+    [] m = "get k4" -> IF ~WebIs(s, this, "SVGFECompositeElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "k4", N("k4"), "SVGAnimatedNumber")
+    [] m = "get x" -> IF ~WebIs(s, this, "SVGFECompositeElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "x", N("x"), "SVGAnimatedLength")
+    [] m = "get y" -> IF ~WebIs(s, this, "SVGFECompositeElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "y", N("y"), "SVGAnimatedLength")
+    [] m = "get width" -> IF ~WebIs(s, this, "SVGFECompositeElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "width", N("width"), "SVGAnimatedLength")
+    [] m = "get height" -> IF ~WebIs(s, this, "SVGFECompositeElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "height", N("height"), "SVGAnimatedLength")
+    [] m = "get result" -> IF ~WebIs(s, this, "SVGFECompositeElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "result", N("result"), "SVGAnimatedString")
     [] OTHER -> WebStop(<<"SVGFECompositeElement", m>>)
 WebSVGFEConvolveMatrixElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get in1" -> IF ~WebIs(s, this, "SVGFEConvolveMatrixElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "in1", N("in1"), "SVGAnimatedString")
+    [] m = "get orderX" -> IF ~WebIs(s, this, "SVGFEConvolveMatrixElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "orderX", N("orderX"), "SVGAnimatedInteger")
+    [] m = "get orderY" -> IF ~WebIs(s, this, "SVGFEConvolveMatrixElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "orderY", N("orderY"), "SVGAnimatedInteger")
+    [] m = "get kernelMatrix" -> IF ~WebIs(s, this, "SVGFEConvolveMatrixElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "kernelMatrix", N("kernelMatrix"), "SVGAnimatedNumberList")
+    [] m = "get divisor" -> IF ~WebIs(s, this, "SVGFEConvolveMatrixElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "divisor", N("divisor"), "SVGAnimatedNumber")
+    [] m = "get bias" -> IF ~WebIs(s, this, "SVGFEConvolveMatrixElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "bias", N("bias"), "SVGAnimatedNumber")
+    [] m = "get targetX" -> IF ~WebIs(s, this, "SVGFEConvolveMatrixElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "targetX", N("targetX"), "SVGAnimatedInteger")
+    [] m = "get targetY" -> IF ~WebIs(s, this, "SVGFEConvolveMatrixElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "targetY", N("targetY"), "SVGAnimatedInteger")
+    [] m = "get edgeMode" -> IF ~WebIs(s, this, "SVGFEConvolveMatrixElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "edgeMode", N("edgeMode"), "SVGAnimatedEnumeration")
+    [] m = "get kernelUnitLengthX" -> IF ~WebIs(s, this, "SVGFEConvolveMatrixElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "kernelUnitLengthX", N("kernelUnitLengthX"), "SVGAnimatedNumber")
+    [] m = "get kernelUnitLengthY" -> IF ~WebIs(s, this, "SVGFEConvolveMatrixElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "kernelUnitLengthY", N("kernelUnitLengthY"), "SVGAnimatedNumber")
+    [] m = "get preserveAlpha" -> IF ~WebIs(s, this, "SVGFEConvolveMatrixElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "preserveAlpha", N("preserveAlpha"), "SVGAnimatedBoolean")
+    [] m = "get x" -> IF ~WebIs(s, this, "SVGFEConvolveMatrixElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "x", N("x"), "SVGAnimatedLength")
+    [] m = "get y" -> IF ~WebIs(s, this, "SVGFEConvolveMatrixElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "y", N("y"), "SVGAnimatedLength")
+    [] m = "get width" -> IF ~WebIs(s, this, "SVGFEConvolveMatrixElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "width", N("width"), "SVGAnimatedLength")
+    [] m = "get height" -> IF ~WebIs(s, this, "SVGFEConvolveMatrixElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "height", N("height"), "SVGAnimatedLength")
+    [] m = "get result" -> IF ~WebIs(s, this, "SVGFEConvolveMatrixElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "result", N("result"), "SVGAnimatedString")
     [] OTHER -> WebStop(<<"SVGFEConvolveMatrixElement", m>>)
 WebSVGFEDiffuseLightingElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get in1" -> IF ~WebIs(s, this, "SVGFEDiffuseLightingElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "in1", N("in1"), "SVGAnimatedString")
+    [] m = "get surfaceScale" -> IF ~WebIs(s, this, "SVGFEDiffuseLightingElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "surfaceScale", N("surfaceScale"), "SVGAnimatedNumber")
+    [] m = "get diffuseConstant" -> IF ~WebIs(s, this, "SVGFEDiffuseLightingElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "diffuseConstant", N("diffuseConstant"), "SVGAnimatedNumber")
+    [] m = "get kernelUnitLengthX" -> IF ~WebIs(s, this, "SVGFEDiffuseLightingElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "kernelUnitLengthX", N("kernelUnitLengthX"), "SVGAnimatedNumber")
+    [] m = "get kernelUnitLengthY" -> IF ~WebIs(s, this, "SVGFEDiffuseLightingElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "kernelUnitLengthY", N("kernelUnitLengthY"), "SVGAnimatedNumber")
+    [] m = "get x" -> IF ~WebIs(s, this, "SVGFEDiffuseLightingElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "x", N("x"), "SVGAnimatedLength")
+    [] m = "get y" -> IF ~WebIs(s, this, "SVGFEDiffuseLightingElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "y", N("y"), "SVGAnimatedLength")
+    [] m = "get width" -> IF ~WebIs(s, this, "SVGFEDiffuseLightingElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "width", N("width"), "SVGAnimatedLength")
+    [] m = "get height" -> IF ~WebIs(s, this, "SVGFEDiffuseLightingElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "height", N("height"), "SVGAnimatedLength")
+    [] m = "get result" -> IF ~WebIs(s, this, "SVGFEDiffuseLightingElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "result", N("result"), "SVGAnimatedString")
     [] OTHER -> WebStop(<<"SVGFEDiffuseLightingElement", m>>)
 WebSVGFEDisplacementMapElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get in1" -> IF ~WebIs(s, this, "SVGFEDisplacementMapElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "in1", N("in1"), "SVGAnimatedString")
+    [] m = "get in2" -> IF ~WebIs(s, this, "SVGFEDisplacementMapElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "in2", N("in2"), "SVGAnimatedString")
+    [] m = "get scale" -> IF ~WebIs(s, this, "SVGFEDisplacementMapElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "scale", N("scale"), "SVGAnimatedNumber")
+    [] m = "get xChannelSelector" -> IF ~WebIs(s, this, "SVGFEDisplacementMapElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "xChannelSelector", N("xChannelSelector"), "SVGAnimatedEnumeration")
+    [] m = "get yChannelSelector" -> IF ~WebIs(s, this, "SVGFEDisplacementMapElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "yChannelSelector", N("yChannelSelector"), "SVGAnimatedEnumeration")
+    [] m = "get x" -> IF ~WebIs(s, this, "SVGFEDisplacementMapElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "x", N("x"), "SVGAnimatedLength")
+    [] m = "get y" -> IF ~WebIs(s, this, "SVGFEDisplacementMapElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "y", N("y"), "SVGAnimatedLength")
+    [] m = "get width" -> IF ~WebIs(s, this, "SVGFEDisplacementMapElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "width", N("width"), "SVGAnimatedLength")
+    [] m = "get height" -> IF ~WebIs(s, this, "SVGFEDisplacementMapElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "height", N("height"), "SVGAnimatedLength")
+    [] m = "get result" -> IF ~WebIs(s, this, "SVGFEDisplacementMapElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "result", N("result"), "SVGAnimatedString")
     [] OTHER -> WebStop(<<"SVGFEDisplacementMapElement", m>>)
 WebSVGFEDistantLightElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get azimuth" -> IF ~WebIs(s, this, "SVGFEDistantLightElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "azimuth", N("azimuth"), "SVGAnimatedNumber")
+    [] m = "get elevation" -> IF ~WebIs(s, this, "SVGFEDistantLightElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "elevation", N("elevation"), "SVGAnimatedNumber")
     [] OTHER -> WebStop(<<"SVGFEDistantLightElement", m>>)
 WebSVGFEDropShadowElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get in1" -> IF ~WebIs(s, this, "SVGFEDropShadowElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "in1", N("in1"), "SVGAnimatedString")
+    [] m = "get dx" -> IF ~WebIs(s, this, "SVGFEDropShadowElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "dx", N("dx"), "SVGAnimatedNumber")
+    [] m = "get dy" -> IF ~WebIs(s, this, "SVGFEDropShadowElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "dy", N("dy"), "SVGAnimatedNumber")
+    [] m = "get stdDeviationX" -> IF ~WebIs(s, this, "SVGFEDropShadowElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "stdDeviationX", N("stdDeviationX"), "SVGAnimatedNumber")
+    [] m = "get stdDeviationY" -> IF ~WebIs(s, this, "SVGFEDropShadowElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "stdDeviationY", N("stdDeviationY"), "SVGAnimatedNumber")
+    [] m = "get x" -> IF ~WebIs(s, this, "SVGFEDropShadowElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "x", N("x"), "SVGAnimatedLength")
+    [] m = "get y" -> IF ~WebIs(s, this, "SVGFEDropShadowElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "y", N("y"), "SVGAnimatedLength")
+    [] m = "get width" -> IF ~WebIs(s, this, "SVGFEDropShadowElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "width", N("width"), "SVGAnimatedLength")
+    [] m = "get height" -> IF ~WebIs(s, this, "SVGFEDropShadowElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "height", N("height"), "SVGAnimatedLength")
+    [] m = "get result" -> IF ~WebIs(s, this, "SVGFEDropShadowElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "result", N("result"), "SVGAnimatedString")
     [] OTHER -> WebStop(<<"SVGFEDropShadowElement", m>>)
 WebSVGFEFloodElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get x" -> IF ~WebIs(s, this, "SVGFEFloodElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "x", N("x"), "SVGAnimatedLength")
+    [] m = "get y" -> IF ~WebIs(s, this, "SVGFEFloodElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "y", N("y"), "SVGAnimatedLength")
+    [] m = "get width" -> IF ~WebIs(s, this, "SVGFEFloodElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "width", N("width"), "SVGAnimatedLength")
+    [] m = "get height" -> IF ~WebIs(s, this, "SVGFEFloodElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "height", N("height"), "SVGAnimatedLength")
+    [] m = "get result" -> IF ~WebIs(s, this, "SVGFEFloodElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "result", N("result"), "SVGAnimatedString")
     [] OTHER -> WebStop(<<"SVGFEFloodElement", m>>)
 WebSVGFEFuncAElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -30997,111 +31448,320 @@ WebSVGFEFuncRElementBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"SVGFEFuncRElement", m>>)
 WebSVGFEGaussianBlurElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get in1" -> IF ~WebIs(s, this, "SVGFEGaussianBlurElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "in1", N("in1"), "SVGAnimatedString")
+    [] m = "get stdDeviationX" -> IF ~WebIs(s, this, "SVGFEGaussianBlurElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "stdDeviationX", N("stdDeviationX"), "SVGAnimatedNumber")
+    [] m = "get stdDeviationY" -> IF ~WebIs(s, this, "SVGFEGaussianBlurElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "stdDeviationY", N("stdDeviationY"), "SVGAnimatedNumber")
+    [] m = "get edgeMode" -> IF ~WebIs(s, this, "SVGFEGaussianBlurElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "edgeMode", N("edgeMode"), "SVGAnimatedEnumeration")
+    [] m = "get x" -> IF ~WebIs(s, this, "SVGFEGaussianBlurElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "x", N("x"), "SVGAnimatedLength")
+    [] m = "get y" -> IF ~WebIs(s, this, "SVGFEGaussianBlurElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "y", N("y"), "SVGAnimatedLength")
+    [] m = "get width" -> IF ~WebIs(s, this, "SVGFEGaussianBlurElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "width", N("width"), "SVGAnimatedLength")
+    [] m = "get height" -> IF ~WebIs(s, this, "SVGFEGaussianBlurElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "height", N("height"), "SVGAnimatedLength")
+    [] m = "get result" -> IF ~WebIs(s, this, "SVGFEGaussianBlurElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "result", N("result"), "SVGAnimatedString")
     [] OTHER -> WebStop(<<"SVGFEGaussianBlurElement", m>>)
 WebSVGFEImageElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get preserveAspectRatio" -> IF ~WebIs(s, this, "SVGFEImageElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "preserveAspectRatio", N("preserveAspectRatio"), "SVGAnimatedPreserveAspectRatio")
+    [] m = "get crossOrigin" -> IF ~WebIs(s, this, "SVGFEImageElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "crossOrigin", N("crossOrigin"), "SVGAnimatedString")
+    [] m = "get x" -> IF ~WebIs(s, this, "SVGFEImageElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "x", N("x"), "SVGAnimatedLength")
+    [] m = "get y" -> IF ~WebIs(s, this, "SVGFEImageElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "y", N("y"), "SVGAnimatedLength")
+    [] m = "get width" -> IF ~WebIs(s, this, "SVGFEImageElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "width", N("width"), "SVGAnimatedLength")
+    [] m = "get height" -> IF ~WebIs(s, this, "SVGFEImageElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "height", N("height"), "SVGAnimatedLength")
+    [] m = "get result" -> IF ~WebIs(s, this, "SVGFEImageElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "result", N("result"), "SVGAnimatedString")
+    [] m = "get href" -> IF ~WebIs(s, this, "SVGFEImageElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "href", N("href"), "SVGAnimatedString")
     [] OTHER -> WebStop(<<"SVGFEImageElement", m>>)
 WebSVGFEMergeElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get x" -> IF ~WebIs(s, this, "SVGFEMergeElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "x", N("x"), "SVGAnimatedLength")
+    [] m = "get y" -> IF ~WebIs(s, this, "SVGFEMergeElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "y", N("y"), "SVGAnimatedLength")
+    [] m = "get width" -> IF ~WebIs(s, this, "SVGFEMergeElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "width", N("width"), "SVGAnimatedLength")
+    [] m = "get height" -> IF ~WebIs(s, this, "SVGFEMergeElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "height", N("height"), "SVGAnimatedLength")
+    [] m = "get result" -> IF ~WebIs(s, this, "SVGFEMergeElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "result", N("result"), "SVGAnimatedString")
     [] OTHER -> WebStop(<<"SVGFEMergeElement", m>>)
 WebSVGFEMergeNodeElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get in1" -> IF ~WebIs(s, this, "SVGFEMergeNodeElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "in1", N("in1"), "SVGAnimatedString")
     [] OTHER -> WebStop(<<"SVGFEMergeNodeElement", m>>)
 WebSVGFEMorphologyElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get in1" -> IF ~WebIs(s, this, "SVGFEMorphologyElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "in1", N("in1"), "SVGAnimatedString")
+    [] m = "get operator" -> IF ~WebIs(s, this, "SVGFEMorphologyElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "operator", N("operator"), "SVGAnimatedEnumeration")
+    [] m = "get radiusX" -> IF ~WebIs(s, this, "SVGFEMorphologyElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "radiusX", N("radiusX"), "SVGAnimatedNumber")
+    [] m = "get radiusY" -> IF ~WebIs(s, this, "SVGFEMorphologyElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "radiusY", N("radiusY"), "SVGAnimatedNumber")
+    [] m = "get x" -> IF ~WebIs(s, this, "SVGFEMorphologyElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "x", N("x"), "SVGAnimatedLength")
+    [] m = "get y" -> IF ~WebIs(s, this, "SVGFEMorphologyElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "y", N("y"), "SVGAnimatedLength")
+    [] m = "get width" -> IF ~WebIs(s, this, "SVGFEMorphologyElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "width", N("width"), "SVGAnimatedLength")
+    [] m = "get height" -> IF ~WebIs(s, this, "SVGFEMorphologyElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "height", N("height"), "SVGAnimatedLength")
+    [] m = "get result" -> IF ~WebIs(s, this, "SVGFEMorphologyElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "result", N("result"), "SVGAnimatedString")
     [] OTHER -> WebStop(<<"SVGFEMorphologyElement", m>>)
 WebSVGFEOffsetElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get in1" -> IF ~WebIs(s, this, "SVGFEOffsetElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "in1", N("in1"), "SVGAnimatedString")
+    [] m = "get dx" -> IF ~WebIs(s, this, "SVGFEOffsetElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "dx", N("dx"), "SVGAnimatedNumber")
+    [] m = "get dy" -> IF ~WebIs(s, this, "SVGFEOffsetElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "dy", N("dy"), "SVGAnimatedNumber")
+    [] m = "get x" -> IF ~WebIs(s, this, "SVGFEOffsetElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "x", N("x"), "SVGAnimatedLength")
+    [] m = "get y" -> IF ~WebIs(s, this, "SVGFEOffsetElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "y", N("y"), "SVGAnimatedLength")
+    [] m = "get width" -> IF ~WebIs(s, this, "SVGFEOffsetElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "width", N("width"), "SVGAnimatedLength")
+    [] m = "get height" -> IF ~WebIs(s, this, "SVGFEOffsetElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "height", N("height"), "SVGAnimatedLength")
+    [] m = "get result" -> IF ~WebIs(s, this, "SVGFEOffsetElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "result", N("result"), "SVGAnimatedString")
     [] OTHER -> WebStop(<<"SVGFEOffsetElement", m>>)
 WebSVGFEPointLightElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get x" -> IF ~WebIs(s, this, "SVGFEPointLightElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "x", N("x"), "SVGAnimatedNumber")
+    [] m = "get y" -> IF ~WebIs(s, this, "SVGFEPointLightElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "y", N("y"), "SVGAnimatedNumber")
+    [] m = "get z" -> IF ~WebIs(s, this, "SVGFEPointLightElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "z", N("z"), "SVGAnimatedNumber")
     [] OTHER -> WebStop(<<"SVGFEPointLightElement", m>>)
 WebSVGFESpecularLightingElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get in1" -> IF ~WebIs(s, this, "SVGFESpecularLightingElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "in1", N("in1"), "SVGAnimatedString")
+    [] m = "get surfaceScale" -> IF ~WebIs(s, this, "SVGFESpecularLightingElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "surfaceScale", N("surfaceScale"), "SVGAnimatedNumber")
+    [] m = "get specularConstant" -> IF ~WebIs(s, this, "SVGFESpecularLightingElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "specularConstant", N("specularConstant"), "SVGAnimatedNumber")
+    [] m = "get specularExponent" -> IF ~WebIs(s, this, "SVGFESpecularLightingElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "specularExponent", N("specularExponent"), "SVGAnimatedNumber")
+    [] m = "get kernelUnitLengthX" -> IF ~WebIs(s, this, "SVGFESpecularLightingElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "kernelUnitLengthX", N("kernelUnitLengthX"), "SVGAnimatedNumber")
+    [] m = "get kernelUnitLengthY" -> IF ~WebIs(s, this, "SVGFESpecularLightingElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "kernelUnitLengthY", N("kernelUnitLengthY"), "SVGAnimatedNumber")
+    [] m = "get x" -> IF ~WebIs(s, this, "SVGFESpecularLightingElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "x", N("x"), "SVGAnimatedLength")
+    [] m = "get y" -> IF ~WebIs(s, this, "SVGFESpecularLightingElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "y", N("y"), "SVGAnimatedLength")
+    [] m = "get width" -> IF ~WebIs(s, this, "SVGFESpecularLightingElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "width", N("width"), "SVGAnimatedLength")
+    [] m = "get height" -> IF ~WebIs(s, this, "SVGFESpecularLightingElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "height", N("height"), "SVGAnimatedLength")
+    [] m = "get result" -> IF ~WebIs(s, this, "SVGFESpecularLightingElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "result", N("result"), "SVGAnimatedString")
     [] OTHER -> WebStop(<<"SVGFESpecularLightingElement", m>>)
 WebSVGFESpotLightElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get x" -> IF ~WebIs(s, this, "SVGFESpotLightElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "x", N("x"), "SVGAnimatedNumber")
+    [] m = "get y" -> IF ~WebIs(s, this, "SVGFESpotLightElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "y", N("y"), "SVGAnimatedNumber")
+    [] m = "get z" -> IF ~WebIs(s, this, "SVGFESpotLightElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "z", N("z"), "SVGAnimatedNumber")
+    [] m = "get pointsAtX" -> IF ~WebIs(s, this, "SVGFESpotLightElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "pointsAtX", N("pointsAtX"), "SVGAnimatedNumber")
+    [] m = "get pointsAtY" -> IF ~WebIs(s, this, "SVGFESpotLightElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "pointsAtY", N("pointsAtY"), "SVGAnimatedNumber")
+    [] m = "get pointsAtZ" -> IF ~WebIs(s, this, "SVGFESpotLightElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "pointsAtZ", N("pointsAtZ"), "SVGAnimatedNumber")
+    [] m = "get specularExponent" -> IF ~WebIs(s, this, "SVGFESpotLightElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "specularExponent", N("specularExponent"), "SVGAnimatedNumber")
+    [] m = "get limitingConeAngle" -> IF ~WebIs(s, this, "SVGFESpotLightElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "limitingConeAngle", N("limitingConeAngle"), "SVGAnimatedNumber")
     [] OTHER -> WebStop(<<"SVGFESpotLightElement", m>>)
 WebSVGFETileElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get in1" -> IF ~WebIs(s, this, "SVGFETileElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "in1", N("in1"), "SVGAnimatedString")
+    [] m = "get x" -> IF ~WebIs(s, this, "SVGFETileElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "x", N("x"), "SVGAnimatedLength")
+    [] m = "get y" -> IF ~WebIs(s, this, "SVGFETileElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "y", N("y"), "SVGAnimatedLength")
+    [] m = "get width" -> IF ~WebIs(s, this, "SVGFETileElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "width", N("width"), "SVGAnimatedLength")
+    [] m = "get height" -> IF ~WebIs(s, this, "SVGFETileElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "height", N("height"), "SVGAnimatedLength")
+    [] m = "get result" -> IF ~WebIs(s, this, "SVGFETileElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "result", N("result"), "SVGAnimatedString")
     [] OTHER -> WebStop(<<"SVGFETileElement", m>>)
 WebSVGFETurbulenceElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get baseFrequencyX" -> IF ~WebIs(s, this, "SVGFETurbulenceElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "baseFrequencyX", N("baseFrequencyX"), "SVGAnimatedNumber")
+    [] m = "get baseFrequencyY" -> IF ~WebIs(s, this, "SVGFETurbulenceElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "baseFrequencyY", N("baseFrequencyY"), "SVGAnimatedNumber")
+    [] m = "get numOctaves" -> IF ~WebIs(s, this, "SVGFETurbulenceElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "numOctaves", N("numOctaves"), "SVGAnimatedInteger")
+    [] m = "get seed" -> IF ~WebIs(s, this, "SVGFETurbulenceElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "seed", N("seed"), "SVGAnimatedNumber")
+    [] m = "get stitchTiles" -> IF ~WebIs(s, this, "SVGFETurbulenceElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "stitchTiles", N("stitchTiles"), "SVGAnimatedEnumeration")
+    [] m = "get type" -> IF ~WebIs(s, this, "SVGFETurbulenceElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "type", N("type"), "SVGAnimatedEnumeration")
+    [] m = "get x" -> IF ~WebIs(s, this, "SVGFETurbulenceElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "x", N("x"), "SVGAnimatedLength")
+    [] m = "get y" -> IF ~WebIs(s, this, "SVGFETurbulenceElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "y", N("y"), "SVGAnimatedLength")
+    [] m = "get width" -> IF ~WebIs(s, this, "SVGFETurbulenceElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "width", N("width"), "SVGAnimatedLength")
+    [] m = "get height" -> IF ~WebIs(s, this, "SVGFETurbulenceElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "height", N("height"), "SVGAnimatedLength")
+    [] m = "get result" -> IF ~WebIs(s, this, "SVGFETurbulenceElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "result", N("result"), "SVGAnimatedString")
     [] OTHER -> WebStop(<<"SVGFETurbulenceElement", m>>)
 WebSVGFilterElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get filterUnits" -> IF ~WebIs(s, this, "SVGFilterElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "filterUnits", N("filterUnits"), "SVGAnimatedEnumeration")
+    [] m = "get primitiveUnits" -> IF ~WebIs(s, this, "SVGFilterElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "primitiveUnits", N("primitiveUnits"), "SVGAnimatedEnumeration")
+    [] m = "get x" -> IF ~WebIs(s, this, "SVGFilterElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "x", N("x"), "SVGAnimatedLength")
+    [] m = "get y" -> IF ~WebIs(s, this, "SVGFilterElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "y", N("y"), "SVGAnimatedLength")
+    [] m = "get width" -> IF ~WebIs(s, this, "SVGFilterElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "width", N("width"), "SVGAnimatedLength")
+    [] m = "get height" -> IF ~WebIs(s, this, "SVGFilterElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "height", N("height"), "SVGAnimatedLength")
     [] OTHER -> WebStop(<<"SVGFilterElement", m>>)
 WebSVGForeignObjectElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get x" -> IF ~WebIs(s, this, "SVGForeignObjectElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "x", N("x"), "SVGAnimatedLength")
+    [] m = "get y" -> IF ~WebIs(s, this, "SVGForeignObjectElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "y", N("y"), "SVGAnimatedLength")
+    [] m = "get width" -> IF ~WebIs(s, this, "SVGForeignObjectElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "width", N("width"), "SVGAnimatedLength")
+    [] m = "get height" -> IF ~WebIs(s, this, "SVGForeignObjectElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "height", N("height"), "SVGAnimatedLength")
     [] OTHER -> WebStop(<<"SVGForeignObjectElement", m>>)
 WebSVGGElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"SVGGElement", m>>)
 WebSVGGradientElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get gradientUnits" -> IF ~WebIs(s, this, "SVGGradientElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "gradientUnits", N("gradientUnits"), "SVGAnimatedEnumeration")
+    [] m = "get gradientTransform" -> IF ~WebIs(s, this, "SVGGradientElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "gradientTransform", N("gradientTransform"), "SVGAnimatedTransformList")
+    [] m = "get spreadMethod" -> IF ~WebIs(s, this, "SVGGradientElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "spreadMethod", N("spreadMethod"), "SVGAnimatedEnumeration")
+    [] m = "get href" -> IF ~WebIs(s, this, "SVGGradientElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "href", N("href"), "SVGAnimatedString")
     [] OTHER -> WebStop(<<"SVGGradientElement", m>>)
 WebSVGImageElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get x" -> IF ~WebIs(s, this, "SVGImageElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "x", N("x"), "SVGAnimatedLength")
+    [] m = "get y" -> IF ~WebIs(s, this, "SVGImageElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "y", N("y"), "SVGAnimatedLength")
+    [] m = "get width" -> IF ~WebIs(s, this, "SVGImageElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "width", N("width"), "SVGAnimatedLength")
+    [] m = "get height" -> IF ~WebIs(s, this, "SVGImageElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "height", N("height"), "SVGAnimatedLength")
+    [] m = "get preserveAspectRatio" -> IF ~WebIs(s, this, "SVGImageElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "preserveAspectRatio", N("preserveAspectRatio"), "SVGAnimatedPreserveAspectRatio")
+    [] m = "get crossOrigin" -> IF ~WebIs(s, this, "SVGImageElement") THEN ThrowTypeError(s) ELSE SVGImageElement_get_crossOrigin(s, this)
+    [] m = "set crossOrigin" -> IF ~WebIs(s, this, "SVGImageElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE SVGImageElement_set_crossOrigin(r.s, this, Val(r))
+    [] m = "get referrerPolicy" -> IF ~WebIs(s, this, "SVGImageElement") THEN ThrowTypeError(s) ELSE SVGImageElement_get_referrerPolicy(s, this)
+    [] m = "set referrerPolicy" -> IF ~WebIs(s, this, "SVGImageElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE SVGImageElement_set_referrerPolicy(r.s, this, Val(r))
+    [] m = "get href" -> IF ~WebIs(s, this, "SVGImageElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "href", N("href"), "SVGAnimatedString")
     [] OTHER -> WebStop(<<"SVGImageElement", m>>)
 WebSVGLengthBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get unitType" -> IF ~WebIs(s, this, "SVGLength") THEN ThrowTypeError(s) ELSE SVGLength_get_unitType(s, this)
+    [] m = "get value" -> IF ~WebIs(s, this, "SVGLength") THEN ThrowTypeError(s) ELSE SVGLength_get_value(s, this)
+    [] m = "set value" -> IF ~WebIs(s, this, "SVGLength") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE SVGLength_set_value(r.s, this, Val(r))
+    [] m = "get valueInSpecifiedUnits" -> IF ~WebIs(s, this, "SVGLength") THEN ThrowTypeError(s) ELSE SVGLength_get_valueInSpecifiedUnits(s, this)
+    [] m = "set valueInSpecifiedUnits" -> IF ~WebIs(s, this, "SVGLength") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE SVGLength_set_valueInSpecifiedUnits(r.s, this, Val(r))
+    [] m = "get valueAsString" -> IF ~WebIs(s, this, "SVGLength") THEN ThrowTypeError(s) ELSE SVGLength_get_valueAsString(s, this)
+    [] m = "set valueAsString" -> IF ~WebIs(s, this, "SVGLength") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE SVGLength_set_valueAsString(r.s, this, Val(r))
+    [] m = "newValueSpecifiedUnits" -> LET r == WebOperation(s, "SVGLength", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGLength_newValueSpecifiedUnits(r.s, Val(r).this, Val(r).args)
+    [] m = "convertToSpecifiedUnits" -> LET r == WebOperation(s, "SVGLength", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGLength_convertToSpecifiedUnits(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"SVGLength", m>>)
 WebSVGLengthListBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get length" -> IF ~WebIs(s, this, "SVGLengthList") THEN ThrowTypeError(s) ELSE SVGNumberList_get_length(s, this)
+    [] m = "get numberOfItems" -> IF ~WebIs(s, this, "SVGLengthList") THEN ThrowTypeError(s) ELSE SVGNumberList_get_numberOfItems(s, this)
+    [] m = "clear" -> LET r == WebOperation(s, "SVGLengthList", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGNumberList_clear(r.s, Val(r).this, Val(r).args)
+    [] m = "initialize" -> LET r == WebOperation(s, "SVGLengthList", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "SVGLength"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGNumberList_initialize(r.s, Val(r).this, Val(r).args)
+    [] m = "getItem" -> LET r == WebOperation(s, "SVGLengthList", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGNumberList_getItem(r.s, Val(r).this, Val(r).args)
+    [] m = "insertItemBefore" -> LET r == WebOperation(s, "SVGLengthList", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "SVGLength"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGNumberList_insertItemBefore(r.s, Val(r).this, Val(r).args)
+    [] m = "replaceItem" -> LET r == WebOperation(s, "SVGLengthList", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "SVGLength"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGNumberList_replaceItem(r.s, Val(r).this, Val(r).args)
+    [] m = "removeItem" -> LET r == WebOperation(s, "SVGLengthList", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGNumberList_removeItem(r.s, Val(r).this, Val(r).args)
+    [] m = "appendItem" -> LET r == WebOperation(s, "SVGLengthList", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "SVGLength"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGNumberList_appendItem(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"SVGLengthList", m>>)
 WebSVGLineElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get x1" -> IF ~WebIs(s, this, "SVGLineElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "x1", N("x1"), "SVGAnimatedLength")
+    [] m = "get y1" -> IF ~WebIs(s, this, "SVGLineElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "y1", N("y1"), "SVGAnimatedLength")
+    [] m = "get x2" -> IF ~WebIs(s, this, "SVGLineElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "x2", N("x2"), "SVGAnimatedLength")
+    [] m = "get y2" -> IF ~WebIs(s, this, "SVGLineElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "y2", N("y2"), "SVGAnimatedLength")
     [] OTHER -> WebStop(<<"SVGLineElement", m>>)
 WebSVGLinearGradientElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get x1" -> IF ~WebIs(s, this, "SVGLinearGradientElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "x1", N("x1"), "SVGAnimatedLength")
+    [] m = "get y1" -> IF ~WebIs(s, this, "SVGLinearGradientElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "y1", N("y1"), "SVGAnimatedLength")
+    [] m = "get x2" -> IF ~WebIs(s, this, "SVGLinearGradientElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "x2", N("x2"), "SVGAnimatedLength")
+    [] m = "get y2" -> IF ~WebIs(s, this, "SVGLinearGradientElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "y2", N("y2"), "SVGAnimatedLength")
     [] OTHER -> WebStop(<<"SVGLinearGradientElement", m>>)
 WebSVGMPathElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get href" -> IF ~WebIs(s, this, "SVGMPathElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "href", N("href"), "SVGAnimatedString")
     [] OTHER -> WebStop(<<"SVGMPathElement", m>>)
 WebSVGMarkerElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get refX" -> IF ~WebIs(s, this, "SVGMarkerElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "refX", N("refX"), "SVGAnimatedLength")
+    [] m = "get refY" -> IF ~WebIs(s, this, "SVGMarkerElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "refY", N("refY"), "SVGAnimatedLength")
+    [] m = "get markerUnits" -> IF ~WebIs(s, this, "SVGMarkerElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "markerUnits", N("markerUnits"), "SVGAnimatedEnumeration")
+    [] m = "get markerWidth" -> IF ~WebIs(s, this, "SVGMarkerElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "markerWidth", N("markerWidth"), "SVGAnimatedLength")
+    [] m = "get markerHeight" -> IF ~WebIs(s, this, "SVGMarkerElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "markerHeight", N("markerHeight"), "SVGAnimatedLength")
+    [] m = "get orientType" -> IF ~WebIs(s, this, "SVGMarkerElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "orientType", N("orientType"), "SVGAnimatedEnumeration")
+    [] m = "get orientAngle" -> IF ~WebIs(s, this, "SVGMarkerElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "orientAngle", N("orientAngle"), "SVGAnimatedAngle")
+    [] m = "get orient" -> IF ~WebIs(s, this, "SVGMarkerElement") THEN ThrowTypeError(s) ELSE SVGMarkerElement_get_orient(s, this)
+    [] m = "set orient" -> IF ~WebIs(s, this, "SVGMarkerElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE SVGMarkerElement_set_orient(r.s, this, Val(r))
+    [] m = "get viewBox" -> IF ~WebIs(s, this, "SVGMarkerElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "viewBox", N("viewBox"), "SVGAnimatedRect")
+    [] m = "get preserveAspectRatio" -> IF ~WebIs(s, this, "SVGMarkerElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "preserveAspectRatio", N("preserveAspectRatio"), "SVGAnimatedPreserveAspectRatio")
+    [] m = "setOrientToAuto" -> LET r == WebOperation(s, "SVGMarkerElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGMarkerElement_setOrientToAuto(r.s, Val(r).this, Val(r).args)
+    [] m = "setOrientToAngle" -> LET r == WebOperation(s, "SVGMarkerElement", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "SVGAngle"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGMarkerElement_setOrientToAngle(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"SVGMarkerElement", m>>)
 WebSVGMaskElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get maskUnits" -> IF ~WebIs(s, this, "SVGMaskElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "maskUnits", N("maskUnits"), "SVGAnimatedEnumeration")
+    [] m = "get maskContentUnits" -> IF ~WebIs(s, this, "SVGMaskElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "maskContentUnits", N("maskContentUnits"), "SVGAnimatedEnumeration")
+    [] m = "get x" -> IF ~WebIs(s, this, "SVGMaskElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "x", N("x"), "SVGAnimatedLength")
+    [] m = "get y" -> IF ~WebIs(s, this, "SVGMaskElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "y", N("y"), "SVGAnimatedLength")
+    [] m = "get width" -> IF ~WebIs(s, this, "SVGMaskElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "width", N("width"), "SVGAnimatedLength")
+    [] m = "get height" -> IF ~WebIs(s, this, "SVGMaskElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "height", N("height"), "SVGAnimatedLength")
     [] OTHER -> WebStop(<<"SVGMaskElement", m>>)
 WebSVGMetadataElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"SVGMetadataElement", m>>)
 WebSVGNumberBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get value" -> IF ~WebIs(s, this, "SVGNumber") THEN ThrowTypeError(s) ELSE SVGNumber_get_value(s, this)
+    [] m = "set value" -> IF ~WebIs(s, this, "SVGNumber") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE SVGNumber_set_value(r.s, this, Val(r))
     [] OTHER -> WebStop(<<"SVGNumber", m>>)
 WebSVGNumberListBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get length" -> IF ~WebIs(s, this, "SVGNumberList") THEN ThrowTypeError(s) ELSE SVGNumberList_get_length(s, this)
+    [] m = "get numberOfItems" -> IF ~WebIs(s, this, "SVGNumberList") THEN ThrowTypeError(s) ELSE SVGNumberList_get_numberOfItems(s, this)
+    [] m = "clear" -> LET r == WebOperation(s, "SVGNumberList", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGNumberList_clear(r.s, Val(r).this, Val(r).args)
+    [] m = "initialize" -> LET r == WebOperation(s, "SVGNumberList", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "SVGNumber"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGNumberList_initialize(r.s, Val(r).this, Val(r).args)
+    [] m = "getItem" -> LET r == WebOperation(s, "SVGNumberList", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGNumberList_getItem(r.s, Val(r).this, Val(r).args)
+    [] m = "insertItemBefore" -> LET r == WebOperation(s, "SVGNumberList", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "SVGNumber"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGNumberList_insertItemBefore(r.s, Val(r).this, Val(r).args)
+    [] m = "replaceItem" -> LET r == WebOperation(s, "SVGNumberList", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "SVGNumber"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGNumberList_replaceItem(r.s, Val(r).this, Val(r).args)
+    [] m = "removeItem" -> LET r == WebOperation(s, "SVGNumberList", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGNumberList_removeItem(r.s, Val(r).this, Val(r).args)
+    [] m = "appendItem" -> LET r == WebOperation(s, "SVGNumberList", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "SVGNumber"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGNumberList_appendItem(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"SVGNumberList", m>>)
 WebSVGPathElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get pathLength" -> IF ~WebIs(s, this, "SVGPathElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "pathLength", N("pathLength"), "SVGAnimatedNumber")
     [] OTHER -> WebStop(<<"SVGPathElement", m>>)
 WebSVGPathSegmentBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"SVGPathSegment", m>>)
 WebSVGPatternElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get patternUnits" -> IF ~WebIs(s, this, "SVGPatternElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "patternUnits", N("patternUnits"), "SVGAnimatedEnumeration")
+    [] m = "get patternContentUnits" -> IF ~WebIs(s, this, "SVGPatternElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "patternContentUnits", N("patternContentUnits"), "SVGAnimatedEnumeration")
+    [] m = "get patternTransform" -> IF ~WebIs(s, this, "SVGPatternElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "patternTransform", N("patternTransform"), "SVGAnimatedTransformList")
+    [] m = "get x" -> IF ~WebIs(s, this, "SVGPatternElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "x", N("x"), "SVGAnimatedLength")
+    [] m = "get y" -> IF ~WebIs(s, this, "SVGPatternElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "y", N("y"), "SVGAnimatedLength")
+    [] m = "get width" -> IF ~WebIs(s, this, "SVGPatternElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "width", N("width"), "SVGAnimatedLength")
+    [] m = "get height" -> IF ~WebIs(s, this, "SVGPatternElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "height", N("height"), "SVGAnimatedLength")
+    [] m = "get viewBox" -> IF ~WebIs(s, this, "SVGPatternElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "viewBox", N("viewBox"), "SVGAnimatedRect")
+    [] m = "get preserveAspectRatio" -> IF ~WebIs(s, this, "SVGPatternElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "preserveAspectRatio", N("preserveAspectRatio"), "SVGAnimatedPreserveAspectRatio")
+    [] m = "get href" -> IF ~WebIs(s, this, "SVGPatternElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "href", N("href"), "SVGAnimatedString")
     [] OTHER -> WebStop(<<"SVGPatternElement", m>>)
 WebSVGPointListBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get length" -> IF ~WebIs(s, this, "SVGPointList") THEN ThrowTypeError(s) ELSE SVGNumberList_get_length(s, this)
+    [] m = "get numberOfItems" -> IF ~WebIs(s, this, "SVGPointList") THEN ThrowTypeError(s) ELSE SVGNumberList_get_numberOfItems(s, this)
+    [] m = "clear" -> LET r == WebOperation(s, "SVGPointList", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGNumberList_clear(r.s, Val(r).this, Val(r).args)
+    [] m = "initialize" -> LET r == WebOperation(s, "SVGPointList", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "DOMPoint"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGNumberList_initialize(r.s, Val(r).this, Val(r).args)
+    [] m = "getItem" -> LET r == WebOperation(s, "SVGPointList", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGNumberList_getItem(r.s, Val(r).this, Val(r).args)
+    [] m = "insertItemBefore" -> LET r == WebOperation(s, "SVGPointList", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "DOMPoint"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGNumberList_insertItemBefore(r.s, Val(r).this, Val(r).args)
+    [] m = "replaceItem" -> LET r == WebOperation(s, "SVGPointList", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "DOMPoint"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGNumberList_replaceItem(r.s, Val(r).this, Val(r).args)
+    [] m = "removeItem" -> LET r == WebOperation(s, "SVGPointList", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGNumberList_removeItem(r.s, Val(r).this, Val(r).args)
+    [] m = "appendItem" -> LET r == WebOperation(s, "SVGPointList", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "DOMPoint"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGNumberList_appendItem(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"SVGPointList", m>>)
 WebSVGPolygonElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get points" -> IF ~WebIs(s, this, "SVGPolygonElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "points", N("points"), "SVGPointList")
+    [] m = "get animatedPoints" -> IF ~WebIs(s, this, "SVGPolygonElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "animatedPoints", N("animatedPoints"), "SVGPointList")
     [] OTHER -> WebStop(<<"SVGPolygonElement", m>>)
 WebSVGPolylineElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get points" -> IF ~WebIs(s, this, "SVGPolylineElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "points", N("points"), "SVGPointList")
+    [] m = "get animatedPoints" -> IF ~WebIs(s, this, "SVGPolylineElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "animatedPoints", N("animatedPoints"), "SVGPointList")
     [] OTHER -> WebStop(<<"SVGPolylineElement", m>>)
 WebSVGPreserveAspectRatioBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get align" -> IF ~WebIs(s, this, "SVGPreserveAspectRatio") THEN ThrowTypeError(s) ELSE SVGPreserveAspectRatio_get_align(s, this)
+    [] m = "set align" -> IF ~WebIs(s, this, "SVGPreserveAspectRatio") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE SVGPreserveAspectRatio_set_align(r.s, this, Val(r))
+    [] m = "get meetOrSlice" -> IF ~WebIs(s, this, "SVGPreserveAspectRatio") THEN ThrowTypeError(s) ELSE SVGPreserveAspectRatio_get_meetOrSlice(s, this)
+    [] m = "set meetOrSlice" -> IF ~WebIs(s, this, "SVGPreserveAspectRatio") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE SVGPreserveAspectRatio_set_meetOrSlice(r.s, this, Val(r))
     [] OTHER -> WebStop(<<"SVGPreserveAspectRatio", m>>)
 WebSVGRadialGradientElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get cx" -> IF ~WebIs(s, this, "SVGRadialGradientElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "cx", N("cx"), "SVGAnimatedLength")
+    [] m = "get cy" -> IF ~WebIs(s, this, "SVGRadialGradientElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "cy", N("cy"), "SVGAnimatedLength")
+    [] m = "get r" -> IF ~WebIs(s, this, "SVGRadialGradientElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "r", N("r"), "SVGAnimatedLength")
+    [] m = "get fx" -> IF ~WebIs(s, this, "SVGRadialGradientElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "fx", N("fx"), "SVGAnimatedLength")
+    [] m = "get fy" -> IF ~WebIs(s, this, "SVGRadialGradientElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "fy", N("fy"), "SVGAnimatedLength")
+    [] m = "get fr" -> IF ~WebIs(s, this, "SVGRadialGradientElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "fr", N("fr"), "SVGAnimatedLength")
     [] OTHER -> WebStop(<<"SVGRadialGradientElement", m>>)
 WebSVGRectElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get x" -> IF ~WebIs(s, this, "SVGRectElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "x", N("x"), "SVGAnimatedLength")
+    [] m = "get y" -> IF ~WebIs(s, this, "SVGRectElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "y", N("y"), "SVGAnimatedLength")
+    [] m = "get width" -> IF ~WebIs(s, this, "SVGRectElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "width", N("width"), "SVGAnimatedLength")
+    [] m = "get height" -> IF ~WebIs(s, this, "SVGRectElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "height", N("height"), "SVGAnimatedLength")
+    [] m = "get rx" -> IF ~WebIs(s, this, "SVGRectElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "rx", N("rx"), "SVGAnimatedLength")
+    [] m = "get ry" -> IF ~WebIs(s, this, "SVGRectElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "ry", N("ry"), "SVGAnimatedLength")
     [] OTHER -> WebStop(<<"SVGRectElement", m>>)
 WebSVGSVGElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get x" -> IF ~WebIs(s, this, "SVGSVGElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "x", N("x"), "SVGAnimatedLength")
+    [] m = "get y" -> IF ~WebIs(s, this, "SVGSVGElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "y", N("y"), "SVGAnimatedLength")
+    [] m = "get width" -> IF ~WebIs(s, this, "SVGSVGElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "width", N("width"), "SVGAnimatedLength")
+    [] m = "get height" -> IF ~WebIs(s, this, "SVGSVGElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "height", N("height"), "SVGAnimatedLength")
+    [] m = "get currentScale" -> IF ~WebIs(s, this, "SVGSVGElement") THEN ThrowTypeError(s) ELSE SVGSVGElement_get_currentScale(s, this)
+    [] m = "set currentScale" -> IF ~WebIs(s, this, "SVGSVGElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE SVGSVGElement_set_currentScale(r.s, this, Val(r))
+    [] m = "get currentTranslate" -> IF ~WebIs(s, this, "SVGSVGElement") THEN ThrowTypeError(s) ELSE SVGSVGElement_get_currentTranslate(s, this)
+    [] m = "get viewBox" -> IF ~WebIs(s, this, "SVGSVGElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "viewBox", N("viewBox"), "SVGAnimatedRect")
+    [] m = "get preserveAspectRatio" -> IF ~WebIs(s, this, "SVGSVGElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "preserveAspectRatio", N("preserveAspectRatio"), "SVGAnimatedPreserveAspectRatio")
     [] m = "get ongamepadconnected" -> IF ~WebIs(s, this, "SVGSVGElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("gamepadconnected"))
     [] m = "set ongamepadconnected" -> IF ~WebIs(s, this, "SVGSVGElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("gamepadconnected"), Val(r))
     [] m = "get ongamepaddisconnected" -> IF ~WebIs(s, this, "SVGSVGElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("gamepaddisconnected"))
@@ -31144,20 +31804,49 @@ WebSVGSVGElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set onunload" -> IF ~WebIs(s, this, "SVGSVGElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("unload"), Val(r))
     [] m = "get onportalactivate" -> IF ~WebIs(s, this, "SVGSVGElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("portalactivate"))
     [] m = "set onportalactivate" -> IF ~WebIs(s, this, "SVGSVGElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("portalactivate"), Val(r))
+    [] m = "deselectAll" -> LET r == WebOperation(s, "SVGSVGElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGSVGElement_deselectAll(r.s, Val(r).this, Val(r).args)
+    [] m = "createSVGNumber" -> LET r == WebOperation(s, "SVGSVGElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGSVGElement_createSVGNumber(r.s, Val(r).this, Val(r).args)
+    [] m = "createSVGLength" -> LET r == WebOperation(s, "SVGSVGElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGSVGElement_createSVGLength(r.s, Val(r).this, Val(r).args)
+    [] m = "createSVGAngle" -> LET r == WebOperation(s, "SVGSVGElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGSVGElement_createSVGAngle(r.s, Val(r).this, Val(r).args)
+    [] m = "createSVGPoint" -> LET r == WebOperation(s, "SVGSVGElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGSVGElement_createSVGPoint(r.s, Val(r).this, Val(r).args)
+    [] m = "createSVGMatrix" -> LET r == WebOperation(s, "SVGSVGElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGSVGElement_createSVGMatrix(r.s, Val(r).this, Val(r).args)
+    [] m = "createSVGRect" -> LET r == WebOperation(s, "SVGSVGElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGSVGElement_createSVGRect(r.s, Val(r).this, Val(r).args)
+    [] m = "createSVGTransform" -> LET r == WebOperation(s, "SVGSVGElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGSVGElement_createSVGTransform(r.s, Val(r).this, Val(r).args)
+    [] m = "createSVGTransformFromMatrix" -> LET r == WebOperation(s, "SVGSVGElement", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "DOMMatrix2DInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGSVGElement_createSVGTransformFromMatrix(r.s, Val(r).this, Val(r).args)
+    [] m = "getElementById" -> LET r == WebOperation(s, "SVGSVGElement", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGSVGElement_getElementById(r.s, Val(r).this, Val(r).args)
+    [] m = "suspendRedraw" -> LET r == WebOperation(s, "SVGSVGElement", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGSVGElement_suspendRedraw(r.s, Val(r).this, Val(r).args)
+    [] m = "unsuspendRedraw" -> LET r == WebOperation(s, "SVGSVGElement", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGSVGElement_unsuspendRedraw(r.s, Val(r).this, Val(r).args)
+    [] m = "unsuspendRedrawAll" -> LET r == WebOperation(s, "SVGSVGElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGSVGElement_unsuspendRedrawAll(r.s, Val(r).this, Val(r).args)
+    [] m = "forceRedraw" -> LET r == WebOperation(s, "SVGSVGElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGSVGElement_forceRedraw(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"SVGSVGElement", m>>)
 WebSVGScriptElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get type" -> IF ~WebIs(s, this, "SVGScriptElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("type"), attribute |-> <<"SVGScriptElement", "type">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
     [] m = "set type" -> IF ~WebIs(s, this, "SVGScriptElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("type"), attribute |-> <<"SVGScriptElement", "type">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get crossOrigin" -> IF ~WebIs(s, this, "SVGScriptElement") THEN ThrowTypeError(s) ELSE SVGScriptElement_get_crossOrigin(s, this)
+    [] m = "set crossOrigin" -> IF ~WebIs(s, this, "SVGScriptElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE SVGScriptElement_set_crossOrigin(r.s, this, Val(r))
+    [] m = "get referrerPolicy" -> IF ~WebIs(s, this, "SVGScriptElement") THEN ThrowTypeError(s) ELSE SVGScriptElement_get_referrerPolicy(s, this)
+    [] m = "set referrerPolicy" -> IF ~WebIs(s, this, "SVGScriptElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE SVGScriptElement_set_referrerPolicy(r.s, this, Val(r))
+    [] m = "get href" -> IF ~WebIs(s, this, "SVGScriptElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "href", N("href"), "SVGAnimatedString")
     [] OTHER -> WebStop(<<"SVGScriptElement", m>>)
 WebSVGSetElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"SVGSetElement", m>>)
 WebSVGStopElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get offset" -> IF ~WebIs(s, this, "SVGStopElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "offset", N("offset"), "SVGAnimatedNumber")
     [] OTHER -> WebStop(<<"SVGStopElement", m>>)
 WebSVGStringListBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get length" -> IF ~WebIs(s, this, "SVGStringList") THEN ThrowTypeError(s) ELSE SVGNumberList_get_length(s, this)
+    [] m = "get numberOfItems" -> IF ~WebIs(s, this, "SVGStringList") THEN ThrowTypeError(s) ELSE SVGNumberList_get_numberOfItems(s, this)
+    [] m = "clear" -> LET r == WebOperation(s, "SVGStringList", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGNumberList_clear(r.s, Val(r).this, Val(r).args)
+    [] m = "initialize" -> LET r == WebOperation(s, "SVGStringList", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGNumberList_initialize(r.s, Val(r).this, Val(r).args)
+    [] m = "getItem" -> LET r == WebOperation(s, "SVGStringList", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGNumberList_getItem(r.s, Val(r).this, Val(r).args)
+    [] m = "insertItemBefore" -> LET r == WebOperation(s, "SVGStringList", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGNumberList_insertItemBefore(r.s, Val(r).this, Val(r).args)
+    [] m = "replaceItem" -> LET r == WebOperation(s, "SVGStringList", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGNumberList_replaceItem(r.s, Val(r).this, Val(r).args)
+    [] m = "removeItem" -> LET r == WebOperation(s, "SVGStringList", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGNumberList_removeItem(r.s, Val(r).this, Val(r).args)
+    [] m = "appendItem" -> LET r == WebOperation(s, "SVGStringList", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGNumberList_appendItem(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"SVGStringList", m>>)
 WebSVGStyleElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -31173,12 +31862,21 @@ WebSVGSwitchElementBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"SVGSwitchElement", m>>)
 WebSVGSymbolElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get viewBox" -> IF ~WebIs(s, this, "SVGSymbolElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "viewBox", N("viewBox"), "SVGAnimatedRect")
+    [] m = "get preserveAspectRatio" -> IF ~WebIs(s, this, "SVGSymbolElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "preserveAspectRatio", N("preserveAspectRatio"), "SVGAnimatedPreserveAspectRatio")
     [] OTHER -> WebStop(<<"SVGSymbolElement", m>>)
 WebSVGTextContentElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get textLength" -> IF ~WebIs(s, this, "SVGTextContentElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "textLength", N("textLength"), "SVGAnimatedLength")
+    [] m = "get lengthAdjust" -> IF ~WebIs(s, this, "SVGTextContentElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "lengthAdjust", N("lengthAdjust"), "SVGAnimatedEnumeration")
     [] OTHER -> WebStop(<<"SVGTextContentElement", m>>)
 WebSVGTextPositioningElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get x" -> IF ~WebIs(s, this, "SVGTextPositioningElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "x", N("x"), "SVGAnimatedLengthList")
+    [] m = "get y" -> IF ~WebIs(s, this, "SVGTextPositioningElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "y", N("y"), "SVGAnimatedLengthList")
+    [] m = "get dx" -> IF ~WebIs(s, this, "SVGTextPositioningElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "dx", N("dx"), "SVGAnimatedLengthList")
+    [] m = "get dy" -> IF ~WebIs(s, this, "SVGTextPositioningElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "dy", N("dy"), "SVGAnimatedLengthList")
+    [] m = "get rotate" -> IF ~WebIs(s, this, "SVGTextPositioningElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "rotate", N("rotate"), "SVGAnimatedNumberList")
     [] OTHER -> WebStop(<<"SVGTextPositioningElement", m>>)
 WebSVGTSpanElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -31188,24 +31886,56 @@ WebSVGTextElementBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"SVGTextElement", m>>)
 WebSVGTextPathElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get startOffset" -> IF ~WebIs(s, this, "SVGTextPathElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "startOffset", N("startOffset"), "SVGAnimatedLength")
+    [] m = "get method" -> IF ~WebIs(s, this, "SVGTextPathElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "method", N("method"), "SVGAnimatedEnumeration")
+    [] m = "get spacing" -> IF ~WebIs(s, this, "SVGTextPathElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "spacing", N("spacing"), "SVGAnimatedEnumeration")
+    [] m = "get side" -> IF ~WebIs(s, this, "SVGTextPathElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "side", N("side"), "SVGAnimatedEnumeration")
+    [] m = "get href" -> IF ~WebIs(s, this, "SVGTextPathElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "href", N("href"), "SVGAnimatedString")
     [] OTHER -> WebStop(<<"SVGTextPathElement", m>>)
 WebSVGTitleElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"SVGTitleElement", m>>)
 WebSVGTransformBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get type" -> IF ~WebIs(s, this, "SVGTransform") THEN ThrowTypeError(s) ELSE SVGTransform_get_type(s, this)
+    [] m = "get matrix" -> IF ~WebIs(s, this, "SVGTransform") THEN ThrowTypeError(s) ELSE SVGTransform_get_matrix(s, this)
+    [] m = "get angle" -> IF ~WebIs(s, this, "SVGTransform") THEN ThrowTypeError(s) ELSE SVGTransform_get_angle(s, this)
+    [] m = "setMatrix" -> LET r == WebOperation(s, "SVGTransform", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "DOMMatrix2DInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGTransform_setMatrix(r.s, Val(r).this, Val(r).args)
+    [] m = "setTranslate" -> LET r == WebOperation(s, "SVGTransform", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGTransform_setTranslate(r.s, Val(r).this, Val(r).args)
+    [] m = "setScale" -> LET r == WebOperation(s, "SVGTransform", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGTransform_setScale(r.s, Val(r).this, Val(r).args)
+    [] m = "setRotate" -> LET r == WebOperation(s, "SVGTransform", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGTransform_setRotate(r.s, Val(r).this, Val(r).args)
+    [] m = "setSkewX" -> LET r == WebOperation(s, "SVGTransform", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGTransform_setSkewX(r.s, Val(r).this, Val(r).args)
+    [] m = "setSkewY" -> LET r == WebOperation(s, "SVGTransform", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGTransform_setSkewY(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"SVGTransform", m>>)
 WebSVGTransformListBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get length" -> IF ~WebIs(s, this, "SVGTransformList") THEN ThrowTypeError(s) ELSE SVGNumberList_get_length(s, this)
+    [] m = "get numberOfItems" -> IF ~WebIs(s, this, "SVGTransformList") THEN ThrowTypeError(s) ELSE SVGNumberList_get_numberOfItems(s, this)
+    [] m = "clear" -> LET r == WebOperation(s, "SVGTransformList", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGNumberList_clear(r.s, Val(r).this, Val(r).args)
+    [] m = "initialize" -> LET r == WebOperation(s, "SVGTransformList", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "SVGTransform"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGNumberList_initialize(r.s, Val(r).this, Val(r).args)
+    [] m = "getItem" -> LET r == WebOperation(s, "SVGTransformList", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGNumberList_getItem(r.s, Val(r).this, Val(r).args)
+    [] m = "insertItemBefore" -> LET r == WebOperation(s, "SVGTransformList", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "SVGTransform"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGNumberList_insertItemBefore(r.s, Val(r).this, Val(r).args)
+    [] m = "replaceItem" -> LET r == WebOperation(s, "SVGTransformList", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "SVGTransform"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGNumberList_replaceItem(r.s, Val(r).this, Val(r).args)
+    [] m = "removeItem" -> LET r == WebOperation(s, "SVGTransformList", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGNumberList_removeItem(r.s, Val(r).this, Val(r).args)
+    [] m = "appendItem" -> LET r == WebOperation(s, "SVGTransformList", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "SVGTransform"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGNumberList_appendItem(r.s, Val(r).this, Val(r).args)
+    [] m = "createSVGTransformFromMatrix" -> LET r == WebOperation(s, "SVGTransformList", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "DOMMatrix2DInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGTransformList_createSVGTransformFromMatrix(r.s, Val(r).this, Val(r).args)
+    [] m = "consolidate" -> LET r == WebOperation(s, "SVGTransformList", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE SVGTransformList_consolidate(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"SVGTransformList", m>>)
 WebSVGUnitTypesBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"SVGUnitTypes", m>>)
 WebSVGUseElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get x" -> IF ~WebIs(s, this, "SVGUseElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "x", N("x"), "SVGAnimatedLength")
+    [] m = "get y" -> IF ~WebIs(s, this, "SVGUseElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "y", N("y"), "SVGAnimatedLength")
+    [] m = "get width" -> IF ~WebIs(s, this, "SVGUseElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "width", N("width"), "SVGAnimatedLength")
+    [] m = "get height" -> IF ~WebIs(s, this, "SVGUseElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "height", N("height"), "SVGAnimatedLength")
+    [] m = "get href" -> IF ~WebIs(s, this, "SVGUseElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "href", N("href"), "SVGAnimatedString")
     [] OTHER -> WebStop(<<"SVGUseElement", m>>)
 WebSVGViewElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get viewBox" -> IF ~WebIs(s, this, "SVGViewElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "viewBox", N("viewBox"), "SVGAnimatedRect")
+    [] m = "get preserveAspectRatio" -> IF ~WebIs(s, this, "SVGViewElement") THEN ThrowTypeError(s) ELSE SvgAnimated(s, this, "preserveAspectRatio", N("preserveAspectRatio"), "SVGAnimatedPreserveAspectRatio")
     [] OTHER -> WebStop(<<"SVGViewElement", m>>)
 WebSanitizerBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"Sanitizer", m>>)
@@ -35109,7 +35839,7 @@ WebAttr(ns, prefix, local, value) ==
   [ns |-> ns, prefix |-> prefix, local |-> local, name |-> IF prefix = Null THEN local ELSE prefix.value \o <<58>> \o local,
    value |-> value, node |-> Null]
 WebAttrChanged(changed, element, attr, old, value) ==
-  LET s == WebQueueRecord(changed, "attributes", element,
+  LET s == WebQueueRecord(IF attr.ns = Null THEN SvgAttrChanged(changed, element, attr.local) ELSE changed, "attributes", element,
                           [WebMutation EXCEPT !.name = Str(attr.local), !.ns = attr.ns, !.old = IF old = Absent THEN Null ELSE Str(old)])
       controlled == IF attr.ns = Null THEN WebControlChanged(WebUnlink(s, element, attr.local), element, attr.local, old, IF value = Null THEN Absent ELSE value.value) ELSE s
       reacted == IF WebState(s).definitions = <<>> THEN controlled
@@ -40779,6 +41509,8 @@ HTMLInputElement_get_files(s, this) ==
       made == WebAlloc(s, "FileList", [files |-> <<>>])
   IN IF WebInputType(s, this) # N("file") THEN Ok(s, Null) ELSE IF known # Null THEN Ok(s, known) ELSE Ok(SetSlots(made.s, this, [files |-> made.v]), made.v)
 HTMLInputElement_set_files(s, this, v) == Ok(IF v = Null \/ WebInputType(s, this) # N("file") THEN s ELSE SetSlots(s, this, [files |-> v]), Undefined)
+DOMPoint_set(s, this, name, v) == SvgWrite(s, this, name :> v, Undefined)
+DOMRect_set(s, this, name, v) == SvgWrite(s, this, name :> v, Undefined)
 GeometryPoint(a) == [x |-> a[1], y |-> a[2], z |-> a[3], w |-> a[4]]
 DOMPointReadOnly_new(s, this, a) == Ok(SetSlots(s, this, GeometryPoint(a)), this)
 DOMPoint_new(s, this, a) == DOMPointReadOnly_new(s, this, a)
@@ -40965,7 +41697,7 @@ DOMMatrix_set(s, this, name, v) ==
   LET i == MatrixNames[name]
       slots == Slots(s, this)
       isKept == name \in {"a", "b", "c", "d", "e", "f"} \/ i \in Range(MatrixPlane) \/ NumSameValueZero(v.value, MatrixUnit[i])
-  IN Ok(SetSlots(s, this, [m |-> [slots.m EXCEPT ![i] = v.value], is2D |-> slots.is2D /\ isKept]), Undefined)
+  IN SvgWrite(s, this, [m |-> [slots.m EXCEPT ![i] = v.value], is2D |-> slots.is2D /\ isKept], Undefined)
 DOMMatrixReadOnly_get_is2D(s, this) == Ok(s, Bool(Slots(s, this).is2D))
 DOMMatrixReadOnly_get_isIdentity(s, this) == Ok(s, Bool(\A i \in 1..16 : NumSameValueZero(Slots(s, this).m[i], MatrixUnit[i])))
 MatrixSlots(s, this) == LET slots == Slots(s, this) IN [m |-> slots.m, is2D |-> slots.is2D]
@@ -41040,7 +41772,7 @@ DOMMatrix_multiplySelf(s, this, a) ==
 DOMMatrix_preMultiplySelf(s, this, a) ==
   LET other == MatrixOfInit(a[1]) IN IF other = Absent THEN ThrowTypeError(s) ELSE MatrixChanged(s, this, LAMBDA x : MatrixTimes(other, x))
 DOMMatrix_setMatrixValue(s, this, a) ==
-  LET matrix == MatrixParse(a[1].value) IN IF matrix = Absent THEN WebThrow(s, "SyntaxError") ELSE Ok(SetSlots(s, this, matrix), this)
+  LET matrix == MatrixParse(a[1].value) IN IF matrix = Absent THEN WebThrow(s, "SyntaxError") ELSE SvgWrite(s, this, matrix, this)
 MatrixPoint(s, point, matrix) ==
   LET p == <<point.x.value, point.y.value, point.z.value, point.w.value>>
       At(row) == Num(NumAdd(NumAdd(NumAdd(NumMul(matrix.m[row], p[1]), NumMul(matrix.m[row + 4], p[2])), NumMul(matrix.m[row + 8], p[3])), NumMul(matrix.m[row + 12], p[4])))
@@ -41048,4 +41780,674 @@ MatrixPoint(s, point, matrix) ==
 DOMMatrixReadOnly_transformPoint(s, this, a) == MatrixPoint(s, GeometryPointOf(a[1]), MatrixSlots(s, this))
 DOMPointReadOnly_matrixTransform(s, this, a) ==
   LET matrix == MatrixOfInit(a[1]) IN IF matrix = Absent THEN ThrowTypeError(s) ELSE MatrixPoint(s, Slots(s, this), matrix)
+SvgFloat(n) ==
+  LET rounded == MathFround(n)
+      most == StrToNum(N("3.4028234663852886e+38"))
+  IN IF NumIsFinite(rounded) \/ NumIsNaN(rounded) THEN rounded ELSE IF NumLess(rounded, PosZero) THEN NumNeg(most) ELSE most
+SvgNumberText(n) ==
+  LET text == NumToPrecision(n, 6)
+      e == WebFind(text, {101}, 1)
+      digits == SubSeq(text, 1, e - 1)
+  IN IF NumIsZero(n) \/ ~NumIsFinite(n) THEN NumToString(n) ELSE (IF 46 \in Range(digits) THEN SvgTrimZeros(digits, Len(digits)) ELSE digits) \o WebFrom(text, e)
+SvgTrimZeros(units, i) == IF units[i] = 48 THEN SvgTrimZeros(units, i - 1) ELSE SubSeq(units, 1, IF units[i] = 46 THEN i - 1 ELSE i)
+SvgInitial(s, element, name) ==
+  LET iface == O(s, element).slots.iface
+      key == iface \o "." \o name
+      isPrimitive == Len(iface) > 5 /\ SubSeq(iface, 1, 5) = "SVGFE" /\ iface \notin {"SVGFEPointLightElement", "SVGFESpotLightElement"}
+  IN IF key \in DOMAIN SvgInitials THEN SvgInitials[key] ELSE IF isPrimitive /\ name \in DOMAIN SvgFilterInitials THEN SvgFilterInitials[name]
+     ELSE IF "." \o name \in DOMAIN SvgInitials THEN SvgInitials["." \o name] ELSE N("0")
+SvgKeywordsOf(s, element, name) ==
+  LET key == O(s, element).slots.iface \o "." \o name IN IF key \in DOMAIN SvgKeywords THEN SvgKeywords[key] ELSE SvgKeywords["." \o name]
+SvgTokens(units) == CssTokens(CssPrepared(units), 1, 0, <<>>).v
+SvgMeasure(token, known) ==
+  LET unit == IF token.t = "percentage" THEN <<37>> ELSE WebLower(token.v) IN
+  IF token.t \notin {"number", "dimension", "percentage"} THEN Absent
+  ELSE IF unit \in known THEN [n |-> SvgFloat(StrToNum(token.raw)), unit |-> unit] ELSE Absent
+SvgParseOne(units, known) == LET tokens == CssTrim(SvgTokens(units)) IN IF Len(tokens) # 1 THEN Absent ELSE SvgMeasure(tokens[1], known)
+SvgParseLength(units) == SvgParseOne(units, SvgAllLengths)
+SvgParseAngle(units) == SvgParseOne(units, SvgAllAngles)
+SvgListed(tokens, i, isAfterComma, acc) ==
+  IF i > Len(tokens) THEN IF isAfterComma THEN Absent ELSE acc
+  ELSE IF tokens[i].t = "space" THEN SvgListed(tokens, i + 1, isAfterComma, acc)
+  ELSE IF CssIsChar(tokens, i, 44) THEN IF isAfterComma \/ acc = <<>> THEN Absent ELSE SvgListed(tokens, i + 1, TRUE, acc)
+  ELSE SvgListed(tokens, i + 1, FALSE, Append(acc, tokens[i]))
+SvgParseMany(units, known) ==
+  LET tokens == SvgListed(SvgTokens(units), 1, FALSE, <<>>)
+      list == [i \in DOMAIN tokens |-> SvgMeasure(tokens[i], known)]
+  IN IF tokens = Absent THEN Absent ELSE IF \E i \in DOMAIN list : list[i] = Absent THEN Absent ELSE list
+SvgParseNumbers(units) == LET list == SvgParseMany(units, {<<>>}) IN IF list = Absent THEN Absent ELSE [i \in DOMAIN list |-> list[i].n]
+SvgFunctionNumber(name) == LET at == {i \in 1..6 : WebLower(SvgFunctionNames[i]) = WebLower(name)} IN IF at = {} THEN 0 ELSE CHOOSE i \in at : TRUE
+SvgParseTransform(token) ==
+  LET kind == SvgFunctionNumber(token.v)
+      tokens == SvgListed(token.args, 1, FALSE, <<>>)
+      Argument(i) ==
+        IF tokens[i].t = "number" THEN StrToNum(tokens[i].raw) ELSE IF kind = 2 \/ (kind = 4 /\ i > 1) THEN MatrixLength(tokens[i]) ELSE IF kind \in 4..6 /\ i = 1 THEN MatrixAngle(tokens[i]) ELSE Absent
+      args == [i \in DOMAIN tokens |-> Argument(i)]
+      other == MatrixFunction(token)
+  IN IF token.t # "function" THEN Absent
+     ELSE IF kind = 0 THEN IF other = Absent THEN Absent ELSE [kind |-> 0, args |-> <<>>, matrix |-> other]
+     ELSE IF tokens = Absent \/ Len(tokens) \notin SvgFunctionCounts[kind] \/ \E i \in DOMAIN args : args[i] = Absent THEN Absent
+     ELSE [kind |-> kind, args |-> args, matrix |-> SvgMatrixOf(kind, args)]
+SvgMatrixOf(kind, args) ==
+  LET Second(default) == IF Len(args) > 1 THEN args[2] ELSE default IN
+  CASE kind = 1 -> MatrixOf2D(args)
+    [] kind = 2 -> MatrixMove(args[1], Second(PosZero), PosZero)
+    [] kind = 3 -> MatrixScale(args[1], Second(args[1]), OneNum)
+    [] kind = 4 -> IF Len(args) = 1 THEN MatrixTurn(args[1]) ELSE MatrixAround(MatrixIdentity, MatrixTurn(args[1]), args[2], args[3], PosZero)
+    [] kind = 5 -> MatrixSkew(args[1], PosZero)
+    [] OTHER -> MatrixSkew(PosZero, args[1])
+SvgParseTransforms(units) ==
+  LET tokens == SvgListed(SvgTokens(units), 1, FALSE, <<>>)
+      list == [i \in DOMAIN tokens |-> SvgParseTransform(tokens[i])]
+  IN CASE tokens = Absent -> Absent
+       [] Len(tokens) = 1 /\ CssIsWord(tokens, 1, N("none")) -> <<>>
+       [] \E i \in DOMAIN list : list[i] = Absent -> Absent
+       [] OTHER -> list
+SvgPairsOf(numbers) == IF numbers = Absent THEN Absent ELSE [i \in 1..(Len(numbers) \div 2) |-> [x |-> Num(numbers[2 * i - 1]), y |-> Num(numbers[2 * i])]]
+SvgIsValid(local, value) == value # Absent /\ ~(local \in SvgPositive /\ NumLess(value.n, PosZero))
+SvgLengthOf(s, source, text) ==
+  LET value == IF text = Absent THEN Absent ELSE SvgParseLength(text)
+  IN IF SvgIsValid(source.local, value) THEN value ELSE SvgParseLength(SvgInitial(s, source.element, source.name))
+SvgItems(s, iface, source, text) ==
+  LET numbers == IF text = Absent THEN Absent ELSE SvgParseNumbers(text)
+      lengths == SvgParseMany(text, SvgAllLengths)
+      list == CASE text = Absent -> Absent
+                [] iface = "SVGNumberList" -> IF numbers = Absent THEN Absent ELSE [i \in DOMAIN numbers |-> [n |-> numbers[i]]]
+                [] iface = "SVGLengthList" -> lengths
+                [] iface = "SVGPointList" -> SvgPairsOf(numbers)
+                [] iface = "SVGTransformList" -> SvgParseTransforms(text)
+                [] OTHER -> LET words == IF source.local = N("systemLanguage") THEN SvgCommaWords(text) ELSE WebSplit(text, 1, 1, <<>>) IN [i \in DOMAIN words |-> Str(words[i])]
+  IN IF list = Absent THEN <<>> ELSE list
+SvgCommaWords(text) == LET parts == WebSplitOn(text, 44) IN IF WebStrip(text) = <<>> THEN <<>> ELSE [i \in DOMAIN parts |-> WebStrip(parts[i])]
+SvgJoin(list, separator) == ConcatMap([i \in DOMAIN list |-> i], LAMBDA i : IF i = 1 THEN list[1] ELSE separator \o list[i])
+SvgText(s, v) ==
+  LET slots == O(s, v).slots IN
+  CASE slots.iface \in {"SVGLength", "SVGAngle"} -> SvgNumberText(slots.n) \o slots.unit
+    [] slots.iface = "SVGNumber" -> SvgNumberText(slots.n)
+    [] slots.iface = "DOMPoint" -> SvgNumberText(slots.x.value) \o <<44>> \o SvgNumberText(slots.y.value)
+    [] slots.iface = "DOMRect" -> SvgJoin(<<SvgNumberText(slots.x.value), SvgNumberText(slots.y.value), SvgNumberText(slots.width.value), SvgNumberText(slots.height.value)>>, <<32>>)
+    [] slots.iface = "SVGTransform" -> MatrixText(MatrixSlots(s, slots.matrix))
+    [] slots.iface = "SVGStringList" -> SvgJoin([i \in DOMAIN slots.items |-> slots.items[i].value], IF slots.source.local = N("systemLanguage") THEN <<44>> ELSE <<32>>)
+    [] OTHER -> SvgJoin([i \in DOMAIN slots.items |-> SvgText(s, slots.items[i])], <<32>>)
+SvgMakeTransform(s, fields, source, isFixed) ==
+  LET made == WebAlloc(s, "SVGTransform", [kind |-> fields.kind, args |-> fields.args, matrix |-> Null, source |-> source, isFixed |-> isFixed])
+      matrix == WebAlloc(made.s, "DOMMatrix", fields.matrix @@ [source |-> [kind |-> "transform", of |-> made.v], isFixed |-> isFixed])
+  IN [s |-> SetSlots(matrix.s, made.v, [matrix |-> matrix.v]), v |-> made.v]
+SvgMakeItem(s, list, fields) ==
+  LET slots == O(s, list).slots
+      source == [kind |-> "list", of |-> list]
+      point == [x |-> IntV(0), y |-> IntV(0), z |-> IntV(0), w |-> IntV(1), source |-> source, isFixed |-> slots.isFixed]
+  IN CASE slots.iface = "SVGTransformList" -> SvgMakeTransform(s, fields, source, slots.isFixed)
+       [] slots.iface = "SVGPointList" -> WebAlloc(s, "DOMPoint", fields @@ point)
+       [] OTHER -> WebAlloc(s, SvgItemInterfaces[slots.iface], fields @@ [source |-> source, isFixed |-> slots.isFixed, name |-> slots.source.name, element |-> slots.source.element])
+SvgSetItem(s, item, fields) ==
+  IF "matrix" \notin DOMAIN fields THEN SetSlots(s, item, fields)
+  ELSE SetSlots(SetSlots(s, item, [kind |-> fields.kind, args |-> fields.args]), O(s, item).slots.matrix, fields.matrix)
+SvgDetach(s, item) ==
+  LET slots == O(s, item).slots
+      s1 == SetSlots(s, item, [source |-> Null, isFixed |-> FALSE, element |-> Null, name |-> ""])
+  IN IF item.type = "string" THEN s ELSE IF slots.iface = "SVGTransform" THEN SetSlots(s1, slots.matrix, [isFixed |-> FALSE]) ELSE s1
+SvgDetachAll(s, items) == IF items = <<>> THEN s ELSE SvgDetachAll(SvgDetach(s, Head(items)), Tail(items))
+SvgFillList(s, list, values, i, acc) ==
+  LET items == O(s, list).slots.items
+      made == SvgMakeItem(s, list, values[i])
+  IN CASE i > Len(values) -> SetSlots(SvgDetachAll(s, WebFrom(items, i)), list, [items |-> acc])
+       [] i <= Len(items) -> SvgFillList(SvgSetItem(s, items[i], values[i]), list, values, i + 1, Append(acc, items[i]))
+       [] OTHER -> SvgFillList(made.s, list, values, i + 1, Append(acc, made.v))
+SvgRefresh(s, v) ==
+  LET slots == O(s, v).slots
+      source == slots.source
+      text == WebAttrOrAbsent(s, source.element, source.local)
+      items == SvgItems(s, slots.iface, source, text)
+      angle == IF text = Absent THEN Absent ELSE SvgParseAngle(text)
+      box == IF text = Absent THEN Absent ELSE SvgParseNumbers(text)
+      isBox == IF box = Absent THEN FALSE ELSE Len(box) = 4 /\ ~NumLess(box[3], PosZero) /\ ~NumLess(box[4], PosZero)
+      Side(i) == IF isBox THEN Num(box[i]) ELSE IntV(0)
+      s1 == SetSlots(s, v, [text |-> text])
+  IN CASE slots.text = text /\ slots.iface = "SVGLength" -> IF text = Absent \/ SvgIsValid(source.local, [n |-> slots.n]) THEN s ELSE SetSlots(s, v, SvgLengthOf(s, source, Absent))
+       [] slots.text = text -> s
+       [] slots.iface = "SVGLength" -> SetSlots(s1, v, SvgLengthOf(s, source, text))
+       [] slots.iface = "SVGAngle" -> SetSlots(s1, v, IF angle = Absent THEN SvgZero ELSE angle)
+       [] slots.iface = "DOMRect" -> SetSlots(s1, v, [x |-> Side(1), y |-> Side(2), width |-> Side(3), height |-> Side(4)])
+       [] slots.iface = "SVGStringList" -> SetSlots(s1, v, [items |-> items])
+       [] OTHER -> SvgFillList(s1, v, items, 1, <<>>)
+SvgSync(s, live, local) ==
+  IF live = <<>> THEN s ELSE SvgSync(IF O(s, Head(live)).slots.source.local = local THEN SvgRefresh(s, Head(live)) ELSE s, Tail(live), local)
+SvgAttrChanged(s, element, local) == LET slots == O(s, element).slots IN IF "live" \in DOMAIN slots THEN SvgSync(s, slots.live, local) ELSE s
+SvgCommit(s, v) ==
+  LET slots == O(s, v).slots
+      source == slots.source
+      text == SvgText(s, v)
+      matrix == MatrixSlots(s, v)
+      plane == [i \in 1..6 |-> matrix.m[MatrixPlane[i]]]
+  IN CASE source = Null -> s
+       [] source.kind = "list" -> SvgCommit(s, source.of)
+       [] source.kind = "transform" -> SvgCommit(SetSlots(s, source.of, [kind |-> IF matrix.is2D THEN 1 ELSE 0, args |-> IF matrix.is2D THEN plane ELSE <<>>]), source.of)
+       [] OTHER -> WebPutAttr(SetSlots(s, v, [text |-> text]), source.element, Null, Null, source.local, text)
+SvgIsFixed(s, this) == LET slots == O(s, this).slots IN "isFixed" \in DOMAIN slots /\ slots.isFixed
+SvgWrite(s, this, fields, value) ==
+  LET s1 == SetSlots(s, this, fields) IN
+  IF "source" \notin DOMAIN O(s, this).slots THEN Ok(s1, value) ELSE IF SvgIsFixed(s, this) THEN WebThrow(s, "NoModificationAllowedError") ELSE Ok(SvgCommit(s1, this), value)
+SvgLive(s, element, key, iface, name, local, isFixed) ==
+  LET same == O(s, element).slots
+      source == [kind |-> "attr", element |-> element, local |-> local, name |-> name]
+      made == WebAlloc(s, iface, SvgZero @@ [items |-> <<>>, text |-> Empty, source |-> source, isFixed |-> isFixed, element |-> element, name |-> name])
+      s1 == SetSlots(made.s, element, (key :> made.v) @@ [live |-> Append(WebSlotOr(s, element, "live", <<>>), made.v)])
+  IN IF key \in DOMAIN same THEN Ok(s, same[key]) ELSE Ok(SvgRefresh(s1, made.v), made.v)
+SvgLocal(name, units) == IF name \in DOMAIN SvgLocals THEN SvgLocals[name] ELSE units
+SvgAnimated(s, this, name, units, type) ==
+  LET local == SvgLocal(name, units) IN
+  IF type \in {"SVGPointList", "SVGStringList"} THEN SvgLive(s, this, "svg " \o name, type, name, local, name = "animatedPoints")
+  ELSE WebSame(s, this, "svg " \o name, type, [element |-> this, name |-> name, local |-> local])
+SvgHref(s, element) ==
+  LET i == WebAttrAt(s, element, SV("http://www.w3.org/1999/xlink"), N("href")) IN IF WebAttrOrAbsent(s, element, N("href")) = Absent THEN i ELSE 0
+SVGAnimatedString_get(s, this, name) ==
+  LET slots == O(s, this).slots
+      i == IF slots.name = "href" THEN SvgHref(s, slots.element) ELSE 0
+  IN Ok(s, Str(IF i = 0 THEN WebAttrOf(s, slots.element, slots.local) ELSE O(s, slots.element).slots.attrs[i].value))
+SVGAnimatedString_set(s, this, name, v) ==
+  LET slots == O(s, this).slots
+      i == IF slots.name = "href" THEN SvgHref(s, slots.element) ELSE 0
+      text == IF "value" \in DOMAIN v THEN v.value ELSE WebStopWhere("a TrustedScriptURL in SVG")
+  IN Ok(IF i = 0 THEN WebPutAttr(s, slots.element, Null, Null, slots.local, text) ELSE WebChangeAttr(s, slots.element, i, text), Undefined)
+SVGAnimatedBoolean_get(s, this, name) == LET slots == O(s, this).slots IN Ok(s, Bool(WebAttrOf(s, slots.element, slots.local) = N("true")))
+SVGAnimatedBoolean_set(s, this, name, v) ==
+  LET slots == O(s, this).slots IN WebSetText(s, slots.element, slots.local, IF v = True THEN N("true") ELSE N("false"))
+SVGAnimatedEnumeration_get(s, this, name) ==
+  LET slots == O(s, this).slots
+      text == WebAttrOrAbsent(s, slots.element, slots.local)
+      words == SvgKeywordsOf(s, slots.element, slots.name)
+      at == {i \in DOMAIN words[1] : words[1][i] = text}
+  IN Ok(s, IntV(CASE text = Absent -> words[2] [] slots.name = "orientType" /\ text = N("auto-start-reverse") -> 0 [] at = {} -> words[2] [] OTHER -> CHOOSE i \in at : TRUE))
+SVGAnimatedEnumeration_set(s, this, name, v) ==
+  LET slots == O(s, this).slots
+      words == SvgKeywordsOf(s, slots.element, slots.name)[1]
+  IN IF v.value.i \notin DOMAIN words THEN ThrowTypeError(s) ELSE WebSetText(s, slots.element, slots.local, words[v.value.i])
+SvgPart(s, slots, isWhole) ==
+  LET text == WebAttrOrAbsent(s, slots.element, slots.local)
+      parsed == IF text = Absent THEN Absent ELSE SvgParseNumbers(text)
+      isPair == slots.name \in SvgFirsts \cup SvgSeconds
+      share == IF text = Absent THEN Absent ELSE IF slots.name = "offset" THEN SvgParseOne(text, {<<>>, <<37>>}) ELSE Absent
+      isGood == IF parsed = Absent THEN FALSE ELSE /\ Len(parsed) \in (IF isPair THEN {1, 2} ELSE {1}) /\ (~isWhole \/ \A i \in DOMAIN parsed : NumIsIntegral(parsed[i]))
+      initial == StrToNum(SvgInitial(s, slots.element, slots.name))
+  IN CASE share # Absent -> <<IF share.unit = <<>> THEN share.n ELSE SvgFloat(NumDiv(share.n, NumFromInt(100)))>> [] isGood -> IF Len(parsed) = 1 /\ isPair THEN <<parsed[1], parsed[1]>> ELSE parsed
+       [] OTHER -> <<initial, initial>>
+SvgPartGet(s, this, isWhole) == LET slots == O(s, this).slots IN Ok(s, Num(SvgPart(s, slots, isWhole)[IF slots.name \in SvgSeconds THEN 2 ELSE 1]))
+SvgPartSet(s, this, v, isWhole) ==
+  LET slots == O(s, this).slots
+      part == SvgPart(s, slots, isWhole)
+      text == SvgNumberText(v.value)
+      other == SvgNumberText(part[IF slots.name \in SvgSeconds THEN 1 ELSE 2])
+  IN WebSetText(s, slots.element, slots.local, IF slots.name \in SvgFirsts THEN text \o <<32>> \o other ELSE IF slots.name \in SvgSeconds THEN other \o <<32>> \o text ELSE text)
+SVGAnimatedInteger_get(s, this, name) == SvgPartGet(s, this, TRUE)
+SVGAnimatedInteger_set(s, this, name, v) == SvgPartSet(s, this, v, TRUE)
+SVGAnimatedNumber_get(s, this, name) == SvgPartGet(s, this, FALSE)
+SVGAnimatedNumber_set(s, this, name, v) == SvgPartSet(s, this, v, FALSE)
+SvgInner(s, this, name, iface) == LET slots == O(s, this).slots IN SvgLive(s, slots.element, "svg " \o slots.name \o " " \o name, iface, slots.name, slots.local, name = "animVal")
+SVGAnimatedLength_get(s, this, name) == SvgInner(s, this, name, "SVGLength")
+SVGAnimatedAngle_get(s, this, name) == SvgInner(s, this, name, "SVGAngle")
+SVGAnimatedRect_get(s, this, name) == SvgInner(s, this, name, "DOMRect")
+SVGAnimatedNumberList_get(s, this, name) == SvgInner(s, this, name, "SVGNumberList")
+SVGAnimatedLengthList_get(s, this, name) == SvgInner(s, this, name, "SVGLengthList")
+SVGAnimatedTransformList_get(s, this, name) == SvgInner(s, this, name, "SVGTransformList")
+SVGAnimatedPreserveAspectRatio_get(s, this, name) ==
+  LET slots == O(s, this).slots IN WebSame(s, this, name, "SVGPreserveAspectRatio", [element |-> slots.element, isFixed |-> name = "animVal"])
+SVGNumber_get_value(s, this) == Ok(s, Num(O(s, this).slots.n))
+SVGNumber_set_value(s, this, v) == SvgWrite(s, this, [n |-> v.value], Undefined)
+SvgAxisOf(name) ==
+  CASE name \in {"x", "width", "cx", "rx", "x1", "x2", "fx", "dx", "refX", "markerWidth"} -> "x" [] name \in {"y", "height", "cy", "ry", "y1", "y2", "fy", "dy", "refY", "markerHeight"} -> "y" [] OTHER -> "both"
+SvgViewportOf(s, element) ==
+  LET parent == O(s, element).slots.parent IN IF parent = Null THEN Null ELSE IF SvgIs(s, parent, {N("svg"), N("symbol")}) THEN parent ELSE SvgViewportOf(s, parent)
+SvgIs(s, node, names) == WebIs(s, node, "SVGElement") /\ O(s, node).slots.local \in names
+SvgBoxOf(s, element) ==
+  LET box == SvgParseNumbers(WebAttrOf(s, element, N("viewBox"))) IN
+  IF box = Absent THEN Absent ELSE IF Len(box) # 4 THEN Absent ELSE IF NumLess(box[3], PosZero) \/ NumLess(box[4], PosZero) THEN Absent ELSE box
+SvgSideOf(s, element, local, name) ==
+  LET own == SvgLengthOf(s, [element |-> element, local |-> local, name |-> name], WebAttrOrAbsent(s, element, local)) IN SvgUserUnits(s, element, name, own.n, own.unit)
+SvgViewportSize(s, element) ==
+  LET box == SvgBoxOf(s, element) IN IF box # Absent THEN <<box[3], box[4]>> ELSE <<SvgSideOf(s, element, N("width"), "width"), SvgSideOf(s, element, N("height"), "height")>>
+SvgPercentBase(s, element, name) ==
+  LET viewport == IF element = Null THEN Null ELSE SvgViewportOf(s, element)
+      size == SvgViewportSize(s, viewport)
+      axis == SvgAxisOf(name)
+  IN CASE element = Null -> NumFromInt(100)
+       [] viewport = Null -> IF O(s, WebRoot(s, element)).class = "" \/ ~WebIsConnected(s, element) THEN PosZero ELSE WebStopWhere("a percentage of a box's size")
+       [] axis = "x" -> size[1]
+       [] axis = "y" -> size[2]
+       [] OTHER -> NumDiv(MathHypot(size), MathSqrt(NumFromInt(2)))
+SvgFontSize(s, element) == IF element = Null \/ ~WebIsConnected(s, element) THEN NumFromInt(16) ELSE WebStopWhere("an element's font size")
+SvgUserUnits(s, element, name, n, unit) ==
+  LET ratio == MatrixUnits[unit] IN
+  CASE unit = <<>> -> n
+    [] unit = <<37>> -> SvgFloat(NumDiv(NumMul(n, SvgPercentBase(s, element, name)), NumFromInt(100)))
+    [] unit = N("em") -> SvgFloat(NumMul(n, SvgFontSize(s, element)))
+    [] unit = N("ex") -> SvgFloat(NumDiv(NumMul(n, SvgFontSize(s, element)), NumFromInt(2)))
+    [] unit \in DOMAIN MatrixUnits -> SvgFloat(NumDiv(NumMul(n, NumFromInt(ratio[1])), NumFromInt(ratio[2])))
+    [] OTHER -> WebStopWhere("a length in a unit of the font or the window")
+SvgFromUser(s, element, name, value, unit) ==
+  LET ratio == MatrixUnits[unit] IN
+  CASE unit = <<>> -> value
+    [] unit = <<37>> -> SvgFloat(NumDiv(NumMul(value, NumFromInt(100)), SvgPercentBase(s, element, name)))
+    [] unit = N("em") -> SvgFloat(NumDiv(value, SvgFontSize(s, element)))
+    [] unit = N("ex") -> SvgFloat(NumDiv(NumMul(value, NumFromInt(2)), SvgFontSize(s, element)))
+    [] OTHER -> SvgFloat(NumDiv(NumMul(value, NumFromInt(ratio[2])), NumFromInt(ratio[1])))
+SvgUnitNumber(units, unit) == LET at == {i \in DOMAIN units : units[i] = unit} IN IF at = {} THEN 0 ELSE CHOOSE i \in at : TRUE
+SVGLength_get_unitType(s, this) == Ok(s, IntV(SvgUnitNumber(SvgLengthUnits, O(s, this).slots.unit)))
+SvgLengthValue(s, this) == LET slots == O(s, this).slots IN SvgUserUnits(s, WebSlotOr(s, this, "element", Null), WebSlotOr(s, this, "name", ""), slots.n, slots.unit)
+SVGLength_get_value(s, this) == Ok(s, Num(SvgLengthValue(s, this)))
+SvgConverted(s, this, value, unit) == [n |-> SvgFromUser(s, WebSlotOr(s, this, "element", Null), WebSlotOr(s, this, "name", ""), value, unit), unit |-> unit]
+SVGLength_set_value(s, this, v) ==
+  LET unit == O(s, this).slots.unit IN
+  IF SvgIsFixed(s, this) THEN WebThrow(s, "NoModificationAllowedError")
+  ELSE SvgWrite(s, this, IF SvgUnitNumber(SvgLengthUnits, unit) = 0 THEN [n |-> v.value, unit |-> <<>>] ELSE SvgConverted(s, this, v.value, unit), Undefined)
+SVGLength_get_valueInSpecifiedUnits(s, this) == Ok(s, Num(O(s, this).slots.n))
+SVGLength_set_valueInSpecifiedUnits(s, this, v) == SvgWrite(s, this, [n |-> v.value], Undefined)
+SVGLength_get_valueAsString(s, this) == Ok(s, Str(SvgText(s, this)))
+SVGLength_set_valueAsString(s, this, v) ==
+  LET value == SvgParseLength(v.value) IN
+  IF SvgIsFixed(s, this) THEN WebThrow(s, "NoModificationAllowedError") ELSE IF value = Absent THEN WebThrow(s, "SyntaxError") ELSE SvgWrite(s, this, value, Undefined)
+SvgSetUnits(s, this, a, units, fields) ==
+  IF SvgIsFixed(s, this) THEN WebThrow(s, "NoModificationAllowedError") ELSE IF a[1].value.i \notin DOMAIN units THEN WebThrow(s, "NotSupportedError") ELSE SvgWrite(s, this, fields, Undefined)
+SVGLength_newValueSpecifiedUnits(s, this, a) == SvgSetUnits(s, this, a, SvgLengthUnits, [n |-> a[2].value, unit |-> SvgLengthUnits[a[1].value.i]])
+SVGLength_convertToSpecifiedUnits(s, this, a) == SvgSetUnits(s, this, a, SvgLengthUnits, SvgConverted(s, this, SvgLengthValue(s, this), SvgLengthUnits[a[1].value.i]))
+SvgDegrees(n, unit) ==
+  CASE unit = N("rad") -> SvgFloat(NumDiv(NumMul(n, NumFromInt(180)), MatrixPi)) [] unit = N("grad") -> SvgFloat(NumDiv(NumMul(n, NumFromInt(9)), NumFromInt(10)))
+    [] unit = N("turn") -> SvgFloat(NumMul(n, NumFromInt(360))) [] OTHER -> n
+SvgFromDegrees(n, unit) ==
+  CASE unit = N("rad") -> SvgFloat(NumDiv(NumMul(n, MatrixPi), NumFromInt(180))) [] unit = N("grad") -> SvgFloat(NumDiv(NumMul(n, NumFromInt(10)), NumFromInt(9))) [] OTHER -> n
+SVGAngle_get_unitType(s, this) == Ok(s, IntV(SvgUnitNumber(SvgAngleUnits, O(s, this).slots.unit)))
+SVGAngle_get_value(s, this) == LET slots == O(s, this).slots IN Ok(s, Num(SvgDegrees(slots.n, slots.unit)))
+SVGAngle_set_value(s, this, v) == SvgWrite(s, this, [n |-> v.value, unit |-> <<>>], Undefined)
+SVGAngle_get_valueInSpecifiedUnits(s, this) == SVGLength_get_valueInSpecifiedUnits(s, this)
+SVGAngle_set_valueInSpecifiedUnits(s, this, v) == SVGLength_set_valueInSpecifiedUnits(s, this, v)
+SVGAngle_get_valueAsString(s, this) == SVGLength_get_valueAsString(s, this)
+SVGAngle_set_valueAsString(s, this, v) ==
+  LET value == SvgParseAngle(v.value) IN
+  IF SvgIsFixed(s, this) THEN WebThrow(s, "NoModificationAllowedError") ELSE IF value = Absent THEN WebThrow(s, "SyntaxError") ELSE SvgWrite(s, this, value, Undefined)
+SVGAngle_newValueSpecifiedUnits(s, this, a) == SvgSetUnits(s, this, a, SvgAngleUnits, [n |-> a[2].value, unit |-> SvgAngleUnits[a[1].value.i]])
+SVGAngle_convertToSpecifiedUnits(s, this, a) ==
+  LET slots == O(s, this).slots
+      unit == SvgAngleUnits[a[1].value.i]
+  IN SvgSetUnits(s, this, a, SvgAngleUnits, [n |-> SvgFromDegrees(SvgDegrees(slots.n, slots.unit), unit), unit |-> unit])
+SVGNumberList_count(s, this) == Len(O(s, this).slots.items)
+SVGNumberList_at(s, this, i) == Ok(s, O(s, this).slots.items[i + 1])
+SVGNumberList_setAt(s, this, i, v) == SVGNumberList_replaceItem(s, this, <<v, IntV(i)>>)
+SVGNumberList_get_length(s, this) == Ok(s, IntV(SVGNumberList_count(s, this)))
+SVGNumberList_get_numberOfItems(s, this) == SVGNumberList_get_length(s, this)
+SvgListSet(s, this, items, value) == Ok(SvgCommit(SetSlots(s, this, [items |-> items]), this), value)
+SvgItemFields(s, item) ==
+  LET slots == O(s, item).slots IN
+  CASE slots.iface = "SVGTransform" -> [kind |-> slots.kind, args |-> slots.args, matrix |-> MatrixSlots(s, slots.matrix)]
+    [] slots.iface = "DOMPoint" -> [x |-> slots.x, y |-> slots.y, z |-> slots.z, w |-> slots.w]
+    [] slots.iface = "SVGNumber" -> [n |-> slots.n]
+    [] OTHER -> [n |-> slots.n, unit |-> slots.unit]
+SvgAttach(s, list, item) ==
+  LET slots == O(s, item).slots
+      isFree == IF "source" \in DOMAIN slots THEN slots.source = Null ELSE TRUE
+      owner == O(s, list).slots.source
+      s1 == SetSlots(s, item, [source |-> [kind |-> "list", of |-> list], isFixed |-> FALSE, element |-> owner.element, name |-> owner.name])
+  IN IF item.type = "string" THEN [s |-> s, v |-> item] ELSE IF isFree THEN [s |-> s1, v |-> item] ELSE SvgMakeItem(s, list, SvgItemFields(s, item))
+SVGNumberList_clear(s, this, a) ==
+  LET s1 == SvgDetachAll(s, O(s, this).slots.items) IN IF SvgIsFixed(s, this) THEN WebThrow(s, "NoModificationAllowedError") ELSE SvgListSet(s1, this, <<>>, Undefined)
+SVGNumberList_initialize(s, this, a) ==
+  LET made == SvgAttach(SvgDetachAll(s, O(s, this).slots.items), this, a[1])
+  IN IF SvgIsFixed(s, this) THEN WebThrow(s, "NoModificationAllowedError") ELSE SvgListSet(made.s, this, <<made.v>>, made.v)
+SvgListIndex(s, this, index) == IF index.value.k = "int" /\ index.value.i < SVGNumberList_count(s, this) THEN index.value.i + 1 ELSE 0
+SVGNumberList_getItem(s, this, a) == LET i == SvgListIndex(s, this, a[1]) IN IF i = 0 THEN WebThrow(s, "IndexSizeError") ELSE Ok(s, O(s, this).slots.items[i])
+SVGNumberList_insertItemBefore(s, this, a) ==
+  LET i == SvgListIndex(s, this, a[2])
+      items == O(s, this).slots.items
+      made == SvgAttach(s, this, a[1])
+      at == IF i = 0 THEN Len(items) + 1 ELSE i
+  IN IF SvgIsFixed(s, this) THEN WebThrow(s, "NoModificationAllowedError") ELSE SvgListSet(made.s, this, SubSeq(items, 1, at - 1) \o <<made.v>> \o WebFrom(items, at), made.v)
+SVGNumberList_replaceItem(s, this, a) ==
+  LET i == SvgListIndex(s, this, a[2])
+      items == O(s, this).slots.items
+      made == SvgAttach(s, this, a[1])
+  IN IF SvgIsFixed(s, this) THEN WebThrow(s, "NoModificationAllowedError") ELSE IF i = 0 THEN WebThrow(s, "IndexSizeError")
+     ELSE SvgListSet(SvgDetach(made.s, items[i]), this, [items EXCEPT ![i] = made.v], made.v)
+SVGNumberList_removeItem(s, this, a) ==
+  LET i == SvgListIndex(s, this, a[1])
+      items == O(s, this).slots.items
+  IN IF SvgIsFixed(s, this) THEN WebThrow(s, "NoModificationAllowedError") ELSE IF i = 0 THEN WebThrow(s, "IndexSizeError")
+     ELSE SvgListSet(SvgDetach(s, items[i]), this, SubSeq(items, 1, i - 1) \o WebFrom(items, i + 1), items[i])
+SVGNumberList_appendItem(s, this, a) == SVGNumberList_insertItemBefore(s, this, <<a[1], IntV(SVGNumberList_count(s, this))>>)
+SVGTransform_get_type(s, this) == Ok(s, IntV(O(s, this).slots.kind))
+SVGTransform_get_matrix(s, this) == Ok(s, O(s, this).slots.matrix)
+SVGTransform_get_angle(s, this) == LET slots == O(s, this).slots IN Ok(s, Num(IF slots.kind \in 4..6 THEN SvgFloat(slots.args[1]) ELSE PosZero))
+SvgTransformTo(s, this, kind, args, matrix) ==
+  IF SvgIsFixed(s, this) THEN WebThrow(s, "NoModificationAllowedError") ELSE Ok(SvgCommit(SvgSetItem(s, this, [kind |-> kind, args |-> args, matrix |-> matrix]), this), Undefined)
+SvgMatrixFields(matrix) == [kind |-> IF matrix.is2D THEN 1 ELSE 0, args |-> IF matrix.is2D THEN [i \in 1..6 |-> matrix.m[MatrixPlane[i]]] ELSE <<>>, matrix |-> matrix]
+SVGTransform_setMatrix(s, this, a) ==
+  LET matrix == MatrixOfInit(a[1])
+      fields == SvgMatrixFields(matrix)
+  IN IF matrix = Absent THEN ThrowTypeError(s) ELSE SvgTransformTo(s, this, fields.kind, fields.args, matrix)
+SvgTransformBy(s, this, kind, args) == SvgTransformTo(s, this, kind, args, SvgMatrixOf(kind, args))
+SVGTransform_setTranslate(s, this, a) == SvgTransformBy(s, this, 2, <<a[1].value, a[2].value>>)
+SVGTransform_setScale(s, this, a) == SvgTransformBy(s, this, 3, <<a[1].value, a[2].value>>)
+SVGTransform_setRotate(s, this, a) == SvgTransformBy(s, this, 4, <<a[1].value, a[2].value, a[3].value>>)
+SVGTransform_setSkewX(s, this, a) == SvgTransformBy(s, this, 5, <<a[1].value>>)
+SVGTransform_setSkewY(s, this, a) == SvgTransformBy(s, this, 6, <<a[1].value>>)
+SVGTransformList_createSVGTransformFromMatrix(s, this, a) ==
+  LET matrix == MatrixOfInit(a[1])
+      made == SvgMakeTransform(s, SvgMatrixFields(matrix), Null, FALSE)
+  IN IF matrix = Absent THEN ThrowTypeError(s) ELSE Ok(made.s, made.v)
+SVGTransformList_consolidate(s, this, a) ==
+  LET items == O(s, this).slots.items
+      product == WebFold(LAMBDA acc, item : MatrixTimes(acc, MatrixSlots(s, O(s, item).slots.matrix)), MatrixIdentity, items)
+      made == SvgMakeItem(SvgDetachAll(s, items), this, SvgMatrixFields(product))
+  IN IF SvgIsFixed(s, this) THEN WebThrow(s, "NoModificationAllowedError") ELSE IF items = <<>> THEN Ok(s, Null) ELSE SvgListSet(made.s, this, <<made.v>>, made.v)
+SvgAspect(s, element) ==
+  LET words == WebSplit(WebAttrOf(s, element, N("preserveAspectRatio")), 1, 1, <<>>)
+      align == IF words = <<>> THEN 0 ELSE SvgUnitNumber(SvgAligns, words[1])
+      fit == IF Len(words) = 1 THEN 1 ELSE IF Len(words) = 2 THEN SvgUnitNumber(SvgFits, words[2]) ELSE 0
+  IN IF align = 0 \/ fit = 0 THEN <<6, 1>> ELSE <<align, fit>>
+SVGPreserveAspectRatio_get_align(s, this) == Ok(s, IntV(SvgAspect(s, O(s, this).slots.element)[1]))
+SVGPreserveAspectRatio_get_meetOrSlice(s, this) == Ok(s, IntV(SvgAspect(s, O(s, this).slots.element)[2]))
+SvgSetAspect(s, this, v, words, align, fit) ==
+  IF SvgIsFixed(s, this) THEN WebThrow(s, "NoModificationAllowedError") ELSE IF v.value.i \notin DOMAIN words THEN ThrowTypeError(s)
+  ELSE WebSetText(s, O(s, this).slots.element, N("preserveAspectRatio"), SvgAligns[align] \o <<32>> \o SvgFits[fit])
+SVGPreserveAspectRatio_set_align(s, this, v) == SvgSetAspect(s, this, v, SvgAligns, v.value.i, SvgAspect(s, O(s, this).slots.element)[2])
+SVGPreserveAspectRatio_set_meetOrSlice(s, this, v) == SvgSetAspect(s, this, v, SvgFits, SvgAspect(s, O(s, this).slots.element)[1], v.value.i)
+SVGElement_get_viewportElement(s, this) == Ok(s, SvgAncestor(s, this, {N("svg"), N("symbol")}))
+SVGElement_get_ownerSVGElement(s, this) == Ok(s, SvgAncestor(s, this, {N("svg")}))
+SvgAncestor(s, node, names) ==
+  LET parent == O(s, node).slots.parent IN IF parent = Null \/ SvgIs(s, parent, names) THEN parent ELSE IF ~WebIs(s, parent, "SVGElement") THEN Null ELSE SvgAncestor(s, parent, names)
+Document_get_rootElement(s, this) == LET root == WebDocumentElement(s, this) IN Ok(s, IF root = Null THEN Null ELSE IF SvgIs(s, root, {N("svg")}) THEN root ELSE Null)
+SVGSVGElement_get_currentScale(s, this) == Ok(s, WebSlotOr(s, this, "scale", IntV(1)))
+SVGSVGElement_set_currentScale(s, this, v) == Ok(SetSlots(s, this, [scale |-> v]), Undefined)
+SvgPointAt(x, y) == [x |-> x, y |-> y, z |-> IntV(0), w |-> IntV(1)]
+SVGSVGElement_get_currentTranslate(s, this) == WebSame(s, this, "svg currentTranslate", "DOMPoint", SvgPointAt(IntV(0), IntV(0)))
+SVGSVGElement_deselectAll(s, this, a) == Selection_removeAllRanges(s, Val(Document_getSelection(s, O(s, this).slots.doc, <<>>)), <<>>)
+SVGSVGElement_createSVGNumber(s, this, a) == GeometryMake(s, "SVGNumber", [n |-> PosZero] @@ SvgDetached)
+SVGSVGElement_createSVGLength(s, this, a) == GeometryMake(s, "SVGLength", SvgZero @@ SvgDetached)
+SVGSVGElement_createSVGAngle(s, this, a) == GeometryMake(s, "SVGAngle", SvgZero @@ SvgDetached)
+SVGSVGElement_createSVGPoint(s, this, a) == GeometryMake(s, "DOMPoint", SvgPointAt(IntV(0), IntV(0)))
+SVGSVGElement_createSVGMatrix(s, this, a) == GeometryMake(s, "DOMMatrix", MatrixIdentity)
+SVGSVGElement_createSVGRect(s, this, a) == GeometryMake(s, "DOMRect", [x |-> IntV(0), y |-> IntV(0), width |-> IntV(0), height |-> IntV(0)])
+SVGSVGElement_createSVGTransform(s, this, a) == LET made == SvgMakeTransform(s, SvgMatrixFields(MatrixIdentity), Null, FALSE) IN Ok(made.s, made.v)
+SVGSVGElement_createSVGTransformFromMatrix(s, this, a) == SVGTransformList_createSVGTransformFromMatrix(s, this, a)
+SVGSVGElement_getElementById(s, this, a) ==
+  LET found == SelectSeq(WebDescendants(s, this), LAMBDA node : WebIs(s, node, "Element") /\ WebAttrOf(s, node, N("id")) = a[1].value) IN Ok(s, IF found = <<>> \/ a[1].value = <<>> THEN Null ELSE found[1])
+SVGSVGElement_suspendRedraw(s, this, a) == Ok(s, IntV(0))
+SVGSVGElement_unsuspendRedraw(s, this, a) == Ok(s, Undefined)
+SVGSVGElement_unsuspendRedrawAll(s, this, a) == Ok(s, Undefined)
+SVGSVGElement_forceRedraw(s, this, a) == Ok(s, Undefined)
+SVGMarkerElement_get_orient(s, this) == Ok(s, Str(WebAttrOf(s, this, N("orient"))))
+SVGMarkerElement_set_orient(s, this, v) == WebSetText(s, this, N("orient"), v.value)
+SVGMarkerElement_setOrientToAuto(s, this, a) == WebSetText(s, this, N("orient"), N("auto"))
+SVGMarkerElement_setOrientToAngle(s, this, a) == WebSetText(s, this, N("orient"), SvgText(s, a[1]))
+SVGImageElement_get_crossOrigin(s, this) == HTMLLinkElement_get_crossOrigin(s, this)
+SVGImageElement_set_crossOrigin(s, this, v) == HTMLLinkElement_set_crossOrigin(s, this, v)
+SVGScriptElement_get_crossOrigin(s, this) == HTMLLinkElement_get_crossOrigin(s, this)
+SVGScriptElement_set_crossOrigin(s, this, v) == HTMLLinkElement_set_crossOrigin(s, this, v)
+SVGImageElement_get_referrerPolicy(s, this) == WebKnown(s, this, N("referrerpolicy"), WebReferrerPolicies)
+SVGImageElement_set_referrerPolicy(s, this, v) == WebSetText(s, this, N("referrerpolicy"), v.value)
+SVGScriptElement_get_referrerPolicy(s, this) == SVGImageElement_get_referrerPolicy(s, this)
+SVGScriptElement_set_referrerPolicy(s, this, v) == SVGImageElement_set_referrerPolicy(s, this, v)
+SVGAElement_get_referrerPolicy(s, this) == SVGImageElement_get_referrerPolicy(s, this)
+SVGAElement_set_referrerPolicy(s, this, v) == SVGImageElement_set_referrerPolicy(s, this, v)
+PathUpper(c) == IF c \in 97..122 THEN c - 32 ELSE c
+PathCount(c) ==
+  LET u == PathUpper(c) IN
+  CASE u \in {77, 76, 84} -> 2 [] u \in {72, 86} -> 1 [] u = 67 -> 6 [] u \in {83, 81} -> 4 [] u = 65 -> 7 [] u = 90 -> 0 [] OTHER -> -1
+PathSkip(units, i) == IF i > Len(units) THEN i ELSE IF units[i] \in WebSpaces THEN PathSkip(units, i + 1) ELSE i
+PathSkipComma(units, i) == LET j == PathSkip(units, i) IN IF j <= Len(units) /\ units[j] = 44 THEN PathSkip(units, j + 1) ELSE j
+PathDigits(units, i) == IF i > Len(units) THEN i ELSE IF units[i] \in 48..57 THEN PathDigits(units, i + 1) ELSE i
+PathIs(units, i, set) == i <= Len(units) /\ units[i] \in set
+PathNumberEnd(units, i) ==
+  LET start == IF PathIs(units, i, {43, 45}) THEN i + 1 ELSE i
+      whole == PathDigits(units, start)
+      fraction == IF PathIs(units, whole, {46}) THEN PathDigits(units, whole + 1) ELSE whole
+      mantissa == IF fraction = whole + 1 THEN whole ELSE fraction
+      sign == IF PathIs(units, mantissa + 1, {43, 45}) THEN mantissa + 2 ELSE mantissa + 1
+  IN IF whole = start /\ fraction <= whole + 1 THEN i
+     ELSE IF PathIs(units, mantissa, {69, 101}) /\ PathDigits(units, sign) > sign THEN PathDigits(units, sign) ELSE mantissa
+PathNumbers(units, i, command, acc) ==
+  LET end == IF command = 65 /\ Len(acc) \in {3, 4} THEN IF PathIs(units, i, {48, 49}) THEN i + 1 ELSE i ELSE PathNumberEnd(units, i)
+      text == IF PathIs(units, i, {43}) THEN SubSeq(units, i + 1, end - 1) ELSE SubSeq(units, i, end - 1)
+      next == Append(acc, SvgFloat(StrToNum(text)))
+  IN CASE Len(acc) = PathCount(command) -> [i |-> i, v |-> acc]
+       [] end = i -> [i |-> i, v |-> Absent]
+       [] OTHER -> PathNumbers(units, IF Len(next) = PathCount(command) THEN PathSkip(units, end) ELSE PathSkipComma(units, end), command, next)
+PathSegments(units, start, acc, repeated) ==
+  LET i == PathSkip(units, start)
+      isRepeat == repeated # 0 /\ i <= Len(units) /\ units[i] \in ({43, 44, 45, 46} \cup 48..57)
+      c == IF isRepeat THEN repeated ELSE units[i]
+      read == PathNumbers(units, IF ~isRepeat THEN PathSkip(units, i + 1) ELSE IF units[i] = 44 THEN PathSkip(units, i + 1) ELSE i, PathUpper(c), <<>>)
+  IN IF i > Len(units) THEN acc
+     ELSE IF PathCount(c) < 0 \/ (acc = <<>> /\ PathUpper(c) # 77) THEN acc
+     ELSE IF read.v = Absent THEN acc
+     ELSE PathSegments(units, read.i, Append(acc, [type |-> c, values |-> read.v]), CASE c = 77 -> 76 [] c = 109 -> 108 [] PathUpper(c) = 90 -> 0 [] OTHER -> c)
+PathParse(units) == IF WebStrip(units) = N("none") THEN <<>> ELSE PathSegments(units, 1, <<>>, 0)
+PathText(segments) == SvgJoin([i \in DOMAIN segments |-> SvgJoin(<<<<IF segments[i].type = 122 THEN 90 ELSE segments[i].type>>>> \o [k \in DOMAIN segments[i].values |-> SvgNumberText(segments[i].values[k])], <<32>>)], <<32>>)
+PathAdd(p, q) == <<NumAdd(p[1], q[1]), NumAdd(p[2], q[2])>>
+PathMinus(p, q) == <<NumSub(p[1], q[1]), NumSub(p[2], q[2])>>
+PathTimes(p, k) == <<NumMul(p[1], k), NumMul(p[2], k)>>
+PathMix(p, q, t) == PathAdd(p, PathTimes(PathMinus(q, p), t))
+PathDistance(p, q) == MathHypot(PathMinus(q, p))
+PathDot(p, q) == NumAdd(NumMul(p[1], q[1]), NumMul(p[2], q[2]))
+PathCross(p, q) == NumSub(NumMul(p[1], q[2]), NumMul(p[2], q[1]))
+PathElevated(from, control, to) == <<PathMix(control, from, PathThird), PathMix(control, to, PathThird), to>>
+PathPlain(segments, i, from, start, last, acc) ==
+  LET segment == segments[i]
+      u == PathUpper(segment.type)
+      base == IF segment.type = u THEN PathOrigin ELSE from
+      v == segment.values
+      Point(k) == PathAdd(<<v[k], v[k + 1]>>, base)
+      before == IF i = 1 THEN 0 ELSE PathUpper(segments[i - 1].type)
+      mirrored == IF (u = 83 /\ before \in {67, 83}) \/ (u = 84 /\ before \in {81, 84}) THEN PathMinus(PathTimes(from, NumFromInt(2)), last) ELSE from
+      Piece(kind, points) == [kind |-> kind, from |-> from, points |-> points, i |-> i]
+      Next(to, control, pieces) == PathPlain(segments, i + 1, to, IF u = 77 THEN to ELSE start, control, acc \o pieces)
+      Line(to) == Next(to, to, <<Piece("line", <<to>>)>>)
+  IN IF i > Len(segments) THEN acc
+     ELSE CASE u = 77 -> Next(Point(1), Point(1), <<Piece("move", <<Point(1)>>)>>)
+            [] u = 76 -> Line(Point(1))
+            [] u = 72 -> Line(<<NumAdd(v[1], base[1]), from[2]>>)
+            [] u = 86 -> Line(<<from[1], NumAdd(v[1], base[2])>>)
+            [] u = 90 -> Next(start, start, <<Piece("close", <<start>>)>>)
+            [] u = 67 -> Next(Point(5), Point(3), <<Piece("curve", <<Point(1), Point(3), Point(5)>>)>>)
+            [] u = 83 -> Next(Point(3), Point(1), <<Piece("curve", <<mirrored, Point(1), Point(3)>>)>>)
+            [] u = 81 -> Next(Point(3), Point(1), <<Piece("curve", PathElevated(from, Point(1), Point(3)))>>)
+            [] u = 84 -> Next(Point(1), mirrored, <<Piece("curve", PathElevated(from, mirrored, Point(1)))>>)
+            [] OTHER -> Next(Point(6), Point(6), PathArc(from, v, Point(6), i))
+PathPieces(segments) == PathPlain(segments, 1, PathOrigin, PathOrigin, PathOrigin, <<>>)
+PathArc(from, v, to, i) ==
+  LET phi == MatrixRadians(v[3])
+      cosine == MathCos(phi)
+      sine == MathSin(phi)
+      Unturn(p) == <<NumAdd(NumMul(cosine, p[1]), NumMul(sine, p[2])), NumSub(NumMul(cosine, p[2]), NumMul(sine, p[1]))>>
+      Turn(p) == <<NumSub(NumMul(cosine, p[1]), NumMul(sine, p[2])), NumAdd(NumMul(sine, p[1]), NumMul(cosine, p[2]))>>
+      half == Unturn(PathTimes(PathMinus(from, to), PathHalf))
+      excess == NumAdd(NumMul(NumDiv(half[1], v[1]), NumDiv(half[1], v[1])), NumMul(NumDiv(half[2], v[2]), NumDiv(half[2], v[2])))
+      growth == IF NumLess(OneNum, excess) THEN MathSqrt(excess) ELSE OneNum
+      rx == NumMul(NumAbs(v[1]), growth)
+      ry == NumMul(NumAbs(v[2]), growth)
+      a == <<NumDiv(half[1], rx), NumDiv(half[2], ry)>>
+      norm == PathDot(a, a)
+      root == IF NumLess(norm, OneNum) THEN MathSqrt(NumDiv(NumSub(OneNum, norm), norm)) ELSE PosZero
+      factor == IF NumIsZero(v[4]) = NumIsZero(v[5]) THEN NumNeg(root) ELSE root
+      unit == <<NumMul(factor, a[2]), NumNeg(NumMul(factor, a[1]))>>
+      center == PathAdd(Turn(<<NumMul(unit[1], rx), NumMul(unit[2], ry)>>), PathTimes(PathAdd(from, to), PathHalf))
+      begin == PathMinus(a, unit)
+      finish == PathMinus(PathTimes(a, NumNeg(OneNum)), unit)
+      theta == MathAtan2(begin[2], begin[1])
+      raw == MathAtan2(PathCross(begin, finish), PathDot(begin, finish))
+      full == NumMul(NumFromInt(2), MatrixPi)
+      sweep == IF NumIsZero(v[5]) THEN IF NumLess(PosZero, raw) THEN NumSub(raw, full) ELSE raw ELSE IF NumLess(raw, PosZero) THEN NumAdd(raw, full) ELSE raw
+      quarters == NumDiv(NumAbs(sweep), NumDiv(MatrixPi, NumFromInt(2)))
+      Below(k) == NumLess(NumAdd(NumFromInt(k), StrToNum(N("1e-7"))), quarters)
+      count == IF Below(3) THEN 4 ELSE IF Below(2) THEN 3 ELSE IF Below(1) THEN 2 ELSE 1
+      step == NumDiv(sweep, NumFromInt(count))
+      kappa == NumMul(NumDiv(NumFromInt(4), NumFromInt(3)), MathTan(NumDiv(step, NumFromInt(4))))
+      Angle(k) == NumAdd(theta, NumMul(step, NumFromInt(k)))
+      Place(p) == PathAdd(Turn(<<NumMul(p[1], rx), NumMul(p[2], ry)>>), center)
+      On(k) == <<MathCos(Angle(k)), MathSin(Angle(k))>>
+      Tangent(k) == <<NumNeg(MathSin(Angle(k))), MathCos(Angle(k))>>
+      End(k) == IF k = 0 THEN from ELSE IF k = count THEN to ELSE Place(On(k))
+      Curve(k) ==
+        [kind |-> "curve", from |-> End(k - 1), i |-> i,
+         points |-> <<Place(PathAdd(On(k - 1), PathTimes(Tangent(k - 1), kappa))), Place(PathMinus(On(k), PathTimes(Tangent(k), kappa))), End(k)>>]
+  IN IF from = to THEN <<>>
+     ELSE IF NumIsZero(v[1]) \/ NumIsZero(v[2]) THEN <<[kind |-> "line", from |-> from, points |-> <<to>>, i |-> i]>>
+     ELSE [k \in 1..count |-> Curve(k)]
+PathSlope(c, t) ==
+  LET u == NumSub(OneNum, t) IN
+  PathTimes(PathAdd(PathAdd(PathTimes(PathMinus(c[2], c[1]), NumMul(u, u)), PathTimes(PathMinus(c[3], c[2]), NumMul(NumFromInt(2), NumMul(u, t)))), PathTimes(PathMinus(c[4], c[3]), NumMul(t, t))), NumFromInt(3))
+PathRough(c) == WebFold(LAMBDA sum, node : NumAdd(sum, NumMul(node.w, MathHypot(PathSlope(c, node.t)))), PosZero, PathQuadrature)
+PathSplit(c, t) ==
+  LET ab == PathMix(c[1], c[2], t)
+      bc == PathMix(c[2], c[3], t)
+      cd == PathMix(c[3], c[4], t)
+      abc == PathMix(ab, bc, t)
+      bcd == PathMix(bc, cd, t)
+      middle == PathMix(abc, bcd, t)
+  IN <<<<c[1], ab, abc, middle>>, <<middle, bcd, cd, c[4]>>>>
+PathMeasured(c, rough, depth) ==
+  LET halves == PathSplit(c, PathHalf)
+      left == PathRough(halves[1])
+      right == PathRough(halves[2])
+      sum == NumAdd(left, right)
+  IN IF depth = 0 \/ ~NumLess(NumMul(sum, StrToNum(N("1e-7"))), NumAbs(NumSub(sum, rough))) THEN sum
+     ELSE NumAdd(PathMeasured(halves[1], left, depth - 1), PathMeasured(halves[2], right, depth - 1))
+PathCurve(piece) == <<piece.from>> \o piece.points
+PathPieceLength(piece) ==
+  CASE piece.kind = "move" -> PosZero [] piece.kind = "curve" -> PathMeasured(PathCurve(piece), PathRough(PathCurve(piece)), 10) [] OTHER -> PathDistance(piece.from, piece.points[1])
+PathLength(pieces) == WebFold(LAMBDA sum, piece : NumAdd(sum, PathPieceLength(piece)), PosZero, pieces)
+PathAlong(c, length, distance, depth) ==
+  LET halves == PathSplit(c, PathHalf)
+      left == PathMeasured(halves[1], PathRough(halves[1]), 10)
+  IN IF depth = 0 \/ NumIsZero(length) THEN PathMix(c[1], c[4], IF NumIsZero(length) THEN PosZero ELSE NumDiv(distance, length))
+     ELSE IF NumLess(left, distance) THEN PathAlong(halves[2], NumSub(length, left), NumSub(distance, left), depth - 1) ELSE PathAlong(halves[1], left, distance, depth - 1)
+PathFind(pieces, i, distance) ==
+  LET length == PathPieceLength(pieces[i]) IN
+  IF i = Len(pieces) THEN [piece |-> pieces[i], length |-> length, distance |-> MathMin2(distance, length)]
+  ELSE IF NumLess(length, distance) \/ (pieces[i].kind = "move" /\ pieces[i + 1].kind # "move" /\ ~NumIsZero(distance)) THEN PathFind(pieces, i + 1, NumSub(distance, length)) ELSE [piece |-> pieces[i], length |-> length, distance |-> distance]
+PathPointAt(pieces, distance) ==
+  LET found == PathFind(pieces, 1, MathMax2(distance, PosZero))
+      piece == found.piece
+      part == IF NumIsZero(found.length) THEN PosZero ELSE NumDiv(found.distance, found.length)
+  IN IF pieces = <<>> THEN PathOrigin
+     ELSE IF piece.kind = "move" THEN piece.points[1] ELSE IF piece.kind = "curve" THEN PathAlong(PathCurve(piece), found.length, found.distance, 16) ELSE PathMix(piece.from, piece.points[1], part)
+PathUnion(a, b) ==
+  IF a = Absent THEN b ELSE IF b = Absent THEN a ELSE <<MathMin2(a[1], b[1]), MathMin2(a[2], b[2]), MathMax2(a[3], b[3]), MathMax2(a[4], b[4])>>
+PathBoxOf(points) == WebFold(LAMBDA box, p : PathUnion(box, <<p[1], p[2], p[1], p[2]>>), Absent, points)
+PathTurns(c, axis) ==
+  LET d1 == NumSub(c[2][axis], c[1][axis])
+      d2 == NumSub(c[3][axis], c[2][axis])
+      d3 == NumSub(c[4][axis], c[3][axis])
+      a == NumAdd(NumSub(d1, NumMul(NumFromInt(2), d2)), d3)
+      b == NumMul(NumFromInt(2), NumSub(d2, d1))
+      disc == NumSub(NumMul(b, b), NumMul(NumMul(NumFromInt(4), a), d1))
+      root == MathSqrt(disc)
+      Inside(t) == NumLess(PosZero, t) /\ NumLess(t, OneNum)
+      double == NumMul(NumFromInt(2), a)
+      isLine == NumLess(NumAbs(a), StrToNum(N("1e-12")))
+      list == IF isLine THEN IF NumIsZero(b) THEN <<>> ELSE <<NumNeg(NumDiv(d1, b))>>
+              ELSE IF NumLess(disc, PosZero) THEN <<>> ELSE <<NumDiv(NumSub(root, b), double), NumDiv(NumNeg(NumAdd(root, b)), double)>>
+  IN SelectSeq(list, Inside)
+PathPieceBox(piece) ==
+  LET c == PathCurve(piece)
+      turns == PathTurns(c, 1) \o PathTurns(c, 2)
+  IN IF piece.kind = "move" THEN PathBoxOf(piece.points) ELSE IF piece.kind = "curve" THEN PathBoxOf(<<c[1], c[4]>> \o [i \in DOMAIN turns |-> PathSplit(c, turns[i])[1][4]]) ELSE PathBoxOf(<<piece.from, piece.points[1]>>)
+PathBox(pieces) == WebFold(LAMBDA box, piece : PathUnion(box, PathPieceBox(piece)), Absent, pieces)
+PathMapped(matrix, p) ==
+  LET m == matrix.m IN <<NumAdd(NumAdd(NumMul(m[1], p[1]), NumMul(m[5], p[2])), m[13]), NumAdd(NumAdd(NumMul(m[2], p[1]), NumMul(m[6], p[2])), m[14])>>
+PathMappedAll(matrix, pieces) ==
+  IF matrix = MatrixIdentity THEN pieces ELSE
+  [i \in DOMAIN pieces |-> [pieces[i] EXCEPT !.from = PathMapped(matrix, pieces[i].from), !.points = [k \in DOMAIN pieces[i].points |-> PathMapped(matrix, pieces[i].points[k])]]]
+PathChords(c, depth) ==
+  LET halves == PathSplit(c, PathHalf)
+      chord == PathMinus(c[4], c[1])
+      size == NumAdd(NumAbs(chord[1]), NumAbs(chord[2]))
+      Off(p) == IF NumIsZero(size) THEN PathDistance(p, c[1]) ELSE NumDiv(NumAbs(PathCross(chord, PathMinus(p, c[1]))), size)
+  IN IF depth = 0 \/ (NumLess(Off(c[2]), StrToNum(N("0.01"))) /\ NumLess(Off(c[3]), StrToNum(N("0.01")))) THEN <<c[4]>> ELSE PathChords(halves[1], depth - 1) \o PathChords(halves[2], depth - 1)
+PathSubpaths(pieces) ==
+  LET Step(list, piece) ==
+        LET last == list[Len(list)]
+            fresh == IF list = <<>> THEN TRUE ELSE last.isClosed
+            open == IF fresh THEN Append(list, [points |-> <<piece.from>>, isClosed |-> FALSE]) ELSE list
+            More(points) == [open EXCEPT ![Len(open)].points = @ \o points]
+        IN CASE piece.kind = "move" -> Append(list, [points |-> piece.points, isClosed |-> FALSE])
+             [] piece.kind = "line" -> More(piece.points)
+             [] piece.kind = "curve" -> More(PathChords(PathCurve(piece), 8))
+             [] OTHER -> [open EXCEPT ![Len(open)].isClosed = TRUE]
+  IN WebFold(Step, <<>>, pieces)
+PathNear(p, a, b) ==
+  LET along == PathMinus(b, a)
+      square == PathDot(along, along)
+      t == IF NumIsZero(square) THEN PosZero ELSE MathMin2(OneNum, MathMax2(PosZero, NumDiv(PathDot(PathMinus(p, a), along), square)))
+  IN PathDistance(p, PathMix(a, b, t))
+PathEdges(subpath) ==
+  LET points == subpath.points IN [i \in 1..(Len(points) - 1) |-> <<points[i], points[i + 1]>>]
+PathLoop(subpath) == PathEdges(subpath) \o <<<<subpath.points[Len(subpath.points)], subpath.points[1]>>>>
+PathWinding(p, edges) ==
+  WebFold(LAMBDA sum, e : LET side == PathCross(PathMinus(e[2], e[1]), PathMinus(p, e[1]))
+                              isUp == ~NumLess(p[2], e[1][2]) /\ NumLess(p[2], e[2][2])
+                              isDown == ~NumLess(p[2], e[2][2]) /\ NumLess(p[2], e[1][2])
+                          IN IF isUp /\ NumLess(PosZero, side) THEN sum + 1 ELSE IF isDown /\ NumLess(side, PosZero) THEN sum - 1 ELSE sum, 0, edges)
+PathIsFilled(pieces, p, isEvenOdd) ==
+  LET edges == ConcatMap(PathSubpaths(pieces), PathLoop)
+      winding == PathWinding(p, edges)
+  IN \/ IF isEvenOdd THEN winding % 2 = 1 ELSE winding # 0
+     \/ \E i \in DOMAIN edges : ~NumLess(StrToNum(N("0.001")), PathNear(p, edges[i][1], edges[i][2]))
+PathUnitOf(e) == LET d == PathMinus(e[2], e[1]) IN PathTimes(d, NumDiv(OneNum, MathHypot(d)))
+PathIsInBox(p, e, half, before, after) ==
+  LET u == PathUnitOf(e)
+      along == PathDot(PathMinus(p, e[1]), u)
+  IN /\ ~NumLess(half, NumAbs(PathCross(u, PathMinus(p, e[1]))))
+     /\ ~NumLess(along, NumNeg(before)) /\ ~NumLess(NumAdd(PathDistance(e[1], e[2]), after), along)
+PathIsInJoin(p, e, f, half, style) ==
+  LET u == PathUnitOf(e)
+      w == PathUnitOf(f)
+      turn == PathCross(u, w)
+      side == IF NumLess(PosZero, turn) THEN OneNum ELSE NumNeg(OneNum)
+      Outer(d) == <<NumMul(NumMul(d[2], side), half), NumNeg(NumMul(NumMul(d[1], side), half))>>
+      c == e[2]
+      a == PathAdd(c, Outer(u))
+      b == PathAdd(c, Outer(w))
+      cosine == PathDot(u, w)
+      ratio == NumDiv(OneNum, MathSqrt(NumDiv(NumAdd(OneNum, cosine), NumFromInt(2))))
+      middle == PathMinus(PathTimes(PathAdd(a, b), PathHalf), c)
+      size == MathHypot(middle)
+      tip == PathAdd(c, PathTimes(middle, NumDiv(NumMul(half, ratio), size)))
+      Covers(points) == PathIsFilled([i \in 1..(Len(points) + 1) |-> [kind |-> IF i = 1 THEN "move" ELSE "line", from |-> points[IF i = 1 THEN 1 ELSE i - 1], points |-> <<points[IF i > Len(points) THEN 1 ELSE i]>>, i |-> 1]], p, FALSE)
+  IN CASE style.join = "round" -> ~NumLess(half, PathDistance(p, c))
+       [] NumIsZero(turn) -> FALSE
+       [] style.join = "miter" /\ ~NumLess(style.miter, ratio) -> Covers(<<c, a, tip, b>>)
+       [] OTHER -> Covers(<<c, a, b>>)
+PathIsLong(e) == e[1] # e[2]
+PathIsStroked(subpath, p, style) ==
+  LET edges == SelectSeq(IF subpath.isClosed THEN PathLoop(subpath) ELSE PathEdges(subpath), PathIsLong)
+      n == Len(edges)
+      half == NumDiv(style.width, NumFromInt(2))
+      Extra(isEnd) == IF isEnd /\ ~subpath.isClosed /\ style.cap = "square" THEN half ELSE PosZero
+  IN IF n = 0 THEN CASE style.cap = "round" -> ~NumLess(half, PathDistance(p, subpath.points[1]))
+                     [] style.cap = "square" -> LET d == PathMinus(p, subpath.points[1]) IN ~NumLess(half, NumAbs(d[1])) /\ ~NumLess(half, NumAbs(d[2]))
+                     [] OTHER -> FALSE
+     ELSE \/ \E i \in 1..n : PathIsInBox(p, edges[i], half, Extra(i = 1), Extra(i = n))
+          \/ \E i \in 1..(n - 1) : PathIsInJoin(p, edges[i], edges[i + 1], half, style)
+          \/ subpath.isClosed /\ PathIsInJoin(p, edges[n], edges[1], half, style)
+          \/ /\ ~subpath.isClosed /\ style.cap = "round"
+             /\ ~NumLess(half, PathDistance(p, edges[1][1])) \/ ~NumLess(half, PathDistance(p, edges[n][2]))
+PathDashed(edges, dashes, k, left, open, acc) ==
+  LET e == edges[1]
+      length == PathDistance(e[1], e[2])
+      isOn == k % 2 = 1
+      next == (k % Len(dashes)) + 1
+      cut == PathMix(e[1], e[2], NumDiv(left, length))
+      kept == IF ~isOn THEN <<>> ELSE IF open = <<>> THEN <<e[1]>> ELSE open
+      closed == IF kept = <<>> THEN acc ELSE Append(acc, [points |-> Append(kept, cut), isClosed |-> FALSE])
+  IN CASE edges = <<>> -> IF open = <<>> THEN acc ELSE Append(acc, [points |-> open, isClosed |-> FALSE])
+       [] NumLess(left, length) -> PathDashed(<<<<cut, e[2]>>>> \o Tail(edges), dashes, next, dashes[next], <<>>, closed)
+       [] OTHER -> PathDashed(Tail(edges), dashes, k, NumSub(left, length), IF isOn THEN Append(kept, e[2]) ELSE <<>>, acc)
+PathDashStart(dashes, k, offset) ==
+  IF NumLess(offset, dashes[k]) THEN [k |-> k, left |-> NumSub(dashes[k], offset)] ELSE PathDashStart(dashes, (k % Len(dashes)) + 1, NumSub(offset, dashes[k]))
+PathStrokes(pieces, style) ==
+  LET subpaths == PathSubpaths(pieces)
+      total == WebFold(NumAdd, PosZero, style.dashes)
+      offset == NumSub(style.offset, NumMul(total, MathFloor(NumDiv(style.offset, total))))
+      first == PathDashStart(style.dashes, 1, offset)
+      Cut(subpath) == PathDashed(SelectSeq(IF subpath.isClosed THEN PathLoop(subpath) ELSE PathEdges(subpath), PathIsLong), style.dashes, first.k, first.left, <<>>, <<>>)
+  IN IF NumIsZero(total) THEN subpaths ELSE ConcatMap(subpaths, Cut)
 ====

@@ -51,6 +51,8 @@ export interface WebIdl {
   callbacks: Set<string>;
   callbackInterfaces: Set<string>;
   mixinNames: Map<Member, string>;
+  /** The interfaces that legacy names, such as SVGPoint, stand for. */
+  aliases: Map<string, string>;
   /** Every member that the files declare, even one that a window doesn't get. */
   declared: { spec: string; key: string }[];
 }
@@ -84,6 +86,12 @@ const isIncluded = (attributes: readonly ExtendedAttribute[]) =>
 const getMemberName = (member: Member) =>
   "name" in member && typeof member.name === "string" ? member.name : undefined;
 
+const getAliases = (attributes: readonly ExtendedAttribute[]) => {
+  const aliases = getAttribute(attributes, "LegacyWindowAlias")?.rhs;
+  if (aliases?.type === "identifier") return [aliases.value];
+  return aliases?.type === "identifier-list" ? aliases.value.map((entry) => entry.value) : [];
+};
+
 const getMemberKey = (owner: string, member: Member) =>
   `${owner}.${getMemberName(member) || ("special" in member && member.special) || member.type}`;
 
@@ -91,6 +99,7 @@ export const readWebIdl = (directory: string) => {
   const idl: WebIdl = {
     mixinNames: new Map(),
     declared: [],
+    aliases: new Map(),
     interfaces: new Map(),
     dictionaries: new Map(),
     enums: new Map(),
@@ -166,6 +175,7 @@ export const readWebIdl = (directory: string) => {
         continue;
       }
       if (!isIncluded(attributes)) continue;
+      for (const alias of getAliases(attributes)) idl.aliases.set(alias, definition.name);
       idl.interfaces.set(definition.name, {
         name: definition.name,
         kind: definition.type === "namespace" ? "namespace" : "interface",
@@ -294,7 +304,7 @@ export const createTypeWriter = (idl: WebIdl) => {
     if (idl.callbackInterfaces.has(name)) {
       return `[k |-> "callbackInterface", name |-> ${getText(name)}]`;
     }
-    return `[k |-> "interface", name |-> ${getText(name)}]`;
+    return `[k |-> "interface", name |-> ${getText(idl.aliases.get(name) ?? name)}]`;
   };
   return write;
 };
@@ -369,6 +379,7 @@ export interface WebTables {
 interface ExoticArm {
   depth: number;
   name: string;
+  operators: string;
 }
 
 const EXOTIC_OPERATORS = [
@@ -380,6 +391,8 @@ const EXOTIC_OPERATORS = [
   { kind: "setNamed", dispatcher: "WebSetItemNamed", parameters: "s, this, name, v" },
   { kind: "deleteNamed", dispatcher: "WebDeleteItemNamed", parameters: "s, this, name" },
 ];
+
+const SVG_LIVE_TYPE = /^SVG(?:Animated\w+|PointList|StringList)$/;
 
 const SPECIAL_KINDS = new Map([
   ["indexed getter", "at"],
@@ -422,6 +435,7 @@ export const writeWebTables = (
   idl: WebIdl,
   implemented: ImplementedOperators,
   slots: SlotAttributes,
+  models: ReadonlyMap<string, string>,
   styleProperties: readonly StyleProperty[],
 ): WebTables => {
   const writeType = createTypeWriter(idl);
@@ -482,8 +496,10 @@ export const writeWebTables = (
     const arms: string[] = [];
     const operatorPrefix = name === "console" ? "Console" : name;
     const getOperator = (member: Member, suffix: string) => {
-      const shared = `${idl.mixinNames.get(member)}_${suffix}`;
-      return implemented.has(shared) && !implemented.has(`${name}_${suffix}`)
+      const shared = [idl.mixinNames.get(member), models.get(name)]
+        .map((owner) => `${owner}_${suffix}`)
+        .find((operator) => implemented.has(operator));
+      return shared !== undefined && !implemented.has(`${name}_${suffix}`)
         ? shared
         : `${operatorPrefix}_${suffix}`;
     };
@@ -502,13 +518,7 @@ export const writeWebTables = (
     const hasInterfaceObject =
       getAttribute(definition.attributes, "LegacyNoInterfaceObject") === undefined &&
       getAttribute(definition.attributes, "LegacyNamespace") === undefined;
-    const aliases = getAttribute(definition.attributes, "LegacyWindowAlias")?.rhs;
-    const aliasNames =
-      aliases?.type === "identifier"
-        ? [aliases.value]
-        : aliases?.type === "identifier-list"
-          ? aliases.value.map((entry) => entry.value)
-          : [];
+    const aliasNames = getAliases(definition.attributes);
     intrinsicNames.push(`Web${name}`, `Web${name}Prototype`, `WebOwn${name}`);
     const isHeir = getInclusiveAncestors(idl, name)
       .slice(1)
@@ -600,7 +610,7 @@ export const writeWebTables = (
           const kind = SPECIAL_KINDS.get(
             `${member.arguments[0]?.idlType.idlType === "unsigned long" ? "indexed" : "named"} ${member.special}`,
           );
-          record(member, `${name}[${member.special}]`, implemented.has(`${name}_${kind}`));
+          record(member, `${name}[${member.special}]`, implemented.has(`${models.get(name) ?? name}_${kind}`));
           continue;
         }
         const table = member.special === "static" ? statics : operations;
@@ -680,7 +690,12 @@ export const writeWebTables = (
         ...(attribute.member.type === "attribute" && attribute.member.special === "inherit"
           ? getInclusiveAncestors(idl, name)
           : [name]),
+        models.get(name) ?? name,
       ].find((candidate) => slots.get(candidate)?.has(attribute.name) === true);
+      const animatedType =
+        implemented.has("SvgAnimated") && typeof attribute.idl.idlType === "string"
+          ? SVG_LIVE_TYPE.exec(attribute.idl.idlType)?.[0]
+          : undefined;
       const isGetterReflected = canReflect && reflect?.name !== "ReflectSetter";
       const getter = getOperator(attribute.member, `get_${attribute.name}`);
       const isEventHandler =
@@ -695,6 +710,10 @@ export const writeWebTables = (
         const read = implemented.has(`${slotOwner}_get`)
           ? `${slotOwner}_get(s, this, ${getText(attribute.name)})`
           : `Ok(s, Slots(s, this).${attribute.name})`;
+        arms.push(`m = ${getText(`get ${attribute.name}`)} -> ${guard(read)}`);
+      } else if (animatedType !== undefined) {
+        record(attribute.member, `${name}.${attribute.name}`, true);
+        const read = `SvgAnimated(s, this, ${getText(attribute.name)}, ${getUnits(attribute.name)}, ${getText(animatedType)})`;
         arms.push(`m = ${getText(`get ${attribute.name}`)} -> ${guard(read)}`);
       } else if (isGetterReflected && implemented.has("WebReflectGet")) {
         record(attribute.member, `${name}.${attribute.name}`, true);
@@ -866,8 +885,13 @@ export const writeWebTables = (
     const exotic = getExoticFlags(idl, name, writeType);
     if (exotic !== undefined && !isGlobal) exoticLines.push(`${name} |-> ${exotic}`);
     for (const [kind, implementers] of exoticArms) {
-      if (implemented.has(`${name}_${kind}`)) {
-        implementers.unshift({ depth: getInclusiveAncestors(idl, name).length, name });
+      const operators = models.get(name) ?? name;
+      if (implemented.has(`${operators}_${kind}`)) {
+        implementers.unshift({
+          depth: getInclusiveAncestors(idl, name).length,
+          name,
+          operators,
+        });
       }
     }
     const hasIndexedGetter = definition.members.some(
@@ -917,8 +941,8 @@ export const writeWebTables = (
             (arm) =>
               `WebIs(s, this, ${getText(arm.name)}) -> ${
                 hasReactions && /^(?:set|delete)/.test(operator.kind)
-                  ? `WebReact(${arm.name}_${operator.kind}(${operator.parameters.replace("s,", "WebReactions(s),")}))`
-                  : `${arm.name}_${operator.kind}(${operator.parameters})`
+                  ? `WebReact(${arm.operators}_${operator.kind}(${operator.parameters.replace("s,", "WebReactions(s),")}))`
+                  : `${arm.operators}_${operator.kind}(${operator.parameters})`
               }`,
           );
         return `${operator.dispatcher}(${operator.parameters}) ==\n  ${arms.length === 0 ? "" : `CASE ${arms.join("\n    [] ")}\n    [] OTHER -> `}WebStop(<<O(s, this).slots.iface, "${operator.kind}">>)`;

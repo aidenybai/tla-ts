@@ -10,6 +10,9 @@ const OPERATOR_PATTERN = /^([A-Z][A-Za-z0-9_]*)(?:\((.*)\))?\s*==/gm;
 
 const SLOTS_PATTERN = /^WebSlots_(\w+) ==\s*\{([^}]*)\}/gm;
 
+// An interface whose members run the operators of another one.
+const MODEL_PATTERN = /^WebLike_(\w+) == "(\w+)"$/gm;
+
 const interfacesDirectory = process.argv[2];
 if (interfacesDirectory === undefined) {
   throw new SpecificationError("Usage: build-web <wpt>/interfaces");
@@ -28,9 +31,14 @@ const slots = new Map(
     .flatMap((text) => [...text.matchAll(SLOTS_PATTERN)])
     .map((match) => [match[1], new Set([...match[2].matchAll(/"(\w+)"/g)].map((name) => name[1]))]),
 );
-const tables = writeWebTables(idl, implemented, slots, readStyleProperties());
+const models = new Map(
+  parts
+    .flatMap((text) => [...text.matchAll(MODEL_PATTERN)])
+    .map((match): [string, string] => [match[1], match[2]]),
+);
+const tables = writeWebTables(idl, implemented, slots, models, readStyleProperties());
 
-const texts = [tables.text, ...parts.map((text) => text.replaceAll(SLOTS_PATTERN, ""))];
+const texts = [tables.text, ...parts.map((text) => text.replaceAll(SLOTS_PATTERN, "").replaceAll(MODEL_PATTERN, ""))];
 const operators = texts.flatMap((text) =>
   [...text.matchAll(OPERATOR_PATTERN)].map((match) => ({
     name: match[1],
