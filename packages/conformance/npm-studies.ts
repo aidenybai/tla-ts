@@ -8023,7 +8023,7 @@ index 2ea7f1a..ec38837 100644
     example:
       "The first playlist has one track that links to itself. The second plays an intro, then repeats its second track. Comparing the second playlist with the first gave `true`. Swapping the arguments gave `false`.",
     cause:
-      "Underscore checked whether it had visited a track on the left. It missed the first repeated track on the right. The patch checks both paths and accepts a repeat only when the same pair of tracks appeared together earlier.\n\nThe patch below targets `4a4019e`. The [cycle tracker at 6b47c22](https://github.com/jashkenas/underscore/blob/6b47c22d0271cc166391de342a71b024a609a48c/modules/isEqual.js#L27-L75) has a `Map` implementation and an array fallback. Both need to track repeats on the right. I tested a second map for reverse lookups on that revision. I timed 15 paired batches of 60,000 comparisons between two `{ x: 2, y: 3 }` objects in one Node process. The median slowdown was 31%. The patch below uses arrays.",
+      "Underscore checked whether it had visited a track on the left. It missed the first repeated track on the right. The patch checks both paths and accepts a repeat only when the same pair of tracks appeared together earlier.\n\nThe patch below targets `4a4019e`. It scans both arrays. Comparing equal objects nested 128 levels deep took 30% longer with the patch in two Node 26.15.1 runs. The tests alternated the original and patched versions across 19 paired batches in one run and 11 in the other. Other processes ran during both tests.\n\nThe [cycle tracker at 6b47c22](https://github.com/jashkenas/underscore/blob/6b47c22d0271cc166391de342a71b024a609a48c/modules/isEqual.js#L27-L75) uses a `Map` with an array fallback. I tested a second map for reverse lookups on that revision. In 15 paired batches of 60,000 comparisons between two `{ x: 2, y: 3 }` objects, the median slowdown was 31%. The patch below does not apply to that revision.",
     action: "compare(true, false)",
     observation: "forward",
     actual: true,
@@ -252460,7 +252460,7 @@ index b0ed47e..d85d239 100644
     example:
       "After a tenth of a second, a logo scaling up on a spring reaches 34% of its final size at 30 fps. At 10 fps, it reaches 16%. The [spring parameters](https://github.com/remotion-dev/remotion/blob/cb0fd4d3c3211ac016b6214925e7e93a422cde5e/packages/docs/docs/spring.mdx#L37-L43) specify the frame number and frame rate. One frame at 10 fps and three at 30 fps represent the same elapsed time.",
     cause:
-      "The solver advances its timestamp by the full frame interval but uses at most 64 ms to calculate the spring's motion. At 10 fps, that discards 36 ms per frame. The patch uses the full interval in the closed-form solution.\n\nThe patch below targets `cb0fd4d`. The [spring calculation at ee9b413](https://github.com/remotion-dev/remotion/blob/ee9b4139824636e15a6b56c6543fa2baf65f85bf/packages/core/src/spring/spring-utils.ts#L46-L56) now caches coefficients by elapsed time. Use the full interval for the cache key too.",
+      "The solver advances its timestamp by the full frame interval but uses at most 64 ms to calculate the spring's motion. At 10 fps, that discards 36 ms per frame. The patch uses the full interval in the closed-form solution.\n\nThe patch below targets `cb0fd4d`. The [spring calculation at 777b161](https://github.com/remotion-dev/remotion/blob/777b161e6c879258c331ae5a08816c1614fde424/packages/core/src/spring/spring-utils.ts#L46-L56) now caches coefficients by elapsed time. Use the full interval for the cache key too.",
     action: "tenFps()",
     observation: "result",
     actual: "16",
@@ -259649,7 +259649,7 @@ const STUDIES_34: NpmStudy[] = [
     example:
       "A matrix holds a single measurement, `12`. [Removing all size-one dimensions](https://github.com/stdlib-js/ndarray-base-remove-singleton-dimensions/blob/00396f08f2d64b482f49830c3f39c0622ba577fb/README.md#L76-L106) should produce a scalar view `y`. The [base ndarray constructor](https://github.com/stdlib-js/ndarray-base-ctor/blob/8e39281fe3e7e956e84c43660aa9d70a801702c7/README.md#L104-L117) specifies shape `[]` and strides `[0]` for that view. Reading `y` still gave `12`, but the first element of `prependSingletonDimensions(y, 1, false)` was `undefined`.",
     cause:
-      "The loop kept a stride only when it kept the corresponding axis. Removing every axis left both the shape and stride arrays empty. When the new shape is empty, the patch adds the required zero stride before constructing the view.\n\nThe patch below targets `00396f0`. The [removeSingletonDimensions at 8c4a4b8](https://github.com/stdlib-js/ndarray-base-remove-singleton-dimensions/blob/8c4a4b8bc2235c4978c10ccaa6cff823a125ee7b/lib/main.js#L55-L79) function now takes a `writable` argument. Keep the read-only option when adding the zero stride.",
+      "The loop kept a stride only when it kept the corresponding axis. Removing every axis left both the shape and stride arrays empty. When the new shape is empty, the patch adds the required zero stride before constructing the view.\n\nThe patch below targets `00396f0`. The [removeSingletonDimensions at 8c4a4b8](https://github.com/stdlib-js/ndarray-base-remove-singleton-dimensions/blob/8c4a4b8bc2235c4978c10ccaa6cff823a125ee7b/lib/main.js#L55-L79) function now requires a `writable` argument. Keep the read-only option when adding the zero stride.",
     action: "singleCell()",
     observation: "result",
     actual: "[]",
@@ -260832,7 +260832,7 @@ const STUDIES_37: NpmStudy[] = [
     example:
       "A rotation can eliminate a matrix entry without changing the length of the column. Version 0.2.3 exposes `drotg.assign`. The [drotg interface](https://github.com/stdlib-js/blas-base-drotg/blob/def229173f590645254e6fbe7884a4766d55cc96/README.md#L80-L104) follows the [BLAS rotation equations](https://netlib.org/lapack/explore-html/d7/dc5/group__rotg_gaafa91c51f75df6c3f2182032a221c2db.html). The entries are three and four times `3e307`, so the column length is `5 × 3e307`. That fits in a double.",
     cause:
-      "The sum of the magnitudes overflowed. Dividing both inputs by infinity gave two zeros, and multiplying their length by infinity produced `NaN`. When the sum of two finite magnitudes overflows, the patch divides both inputs by `2^1023`. It computes the rotation coefficients at that scale before multiplying the signed radius by `2^1023`.\n\nThe patch below targets `def2291`. The [array implementation at 843bc5d](https://github.com/stdlib-js/blas-base-drotg/blob/843bc5d08909e7b9e926d550f66ebe7f07441482/lib/ndarray.js#L83-L98) takes arrays and computes the rotation in `lib/ndarray.js`.",
+      "The sum of the magnitudes overflowed. Dividing both inputs by infinity gave two zeros, and multiplying their length by infinity produced `NaN`. When the sum of two finite magnitudes overflows, the patch divides both inputs by `2^1023`. It computes the rotation coefficients at that scale before multiplying the signed radius by `2^1023`.\n\nThe patch below targets `def2291`. The [array implementation at 843bc5d](https://github.com/stdlib-js/blas-base-drotg/blob/843bc5d08909e7b9e926d550f66ebe7f07441482/lib/ndarray.js#L83-L98) takes four arrays and computes the rotation in `lib/ndarray.js`. The checks cover inputs whose true radius fits in a finite double. For larger radii near the overflow boundary, the patch can round to the wrong side of that boundary.",
     action: "largeColumn()",
     observation: "result",
     actual: "NaN",
@@ -266797,7 +266797,7 @@ const STUDIES_48: NpmStudy[] = [
     example:
       "Two samples contain zero and 2⁶⁵ particles. Both counts lie exactly 2⁶⁴ particles from their mean. The [population standard deviation](https://github.com/stdlib-js/stats-strided-sstdevpn/blob/0aa3e0e97cce32b31d722e12f151253f871b13e7/README.md#L40-L55) therefore equals 2⁶⁴. The [population test](https://github.com/stdlib-js/stats-strided-sstdevpn/blob/0aa3e0e97cce32b31d722e12f151253f871b13e7/test/test.ndarray.js#L46-L59) takes the square root before rounding the result to single precision.",
     cause:
-      "The JavaScript implementation takes the square root after rounding the variance to single precision. Here the variance is 2¹²⁸, beyond the float32 range. If the variance calculation returns positive infinity or `NaN` with a valid divisor, the patch repeats both passes in double precision. It rounds the result to single precision after taking the square root.\n\nThe patch below targets `0aa3e0e`. In the updated [dependency list at 4fe0e72](https://github.com/stdlib-js/stats-strided-sstdevpn/blob/4fe0e72ed3bd9dfd386e5d00d7a150c138d1eb00/package.json#L59-L72), move the float32 conversion helper from development dependencies to runtime dependencies.",
+      "The JavaScript implementation takes the square root after rounding the variance to single precision. Here the variance is 2¹²⁸, beyond the float32 range. If the variance calculation returns positive infinity or `NaN` with a valid divisor, the patch repeats both passes in double precision. It rounds the result to single precision after taking the square root.\n\nThe patch below targets `0aa3e0e`. In the updated [dependency list at 4fe0e72](https://github.com/stdlib-js/stats-strided-sstdevpn/blob/4fe0e72ed3bd9dfd386e5d00d7a150c138d1eb00/package.json#L59-L72), move the float32 conversion helper from development dependencies to runtime dependencies. The patch covers the JavaScript implementation only.",
     action: "highCount()",
     observation: "result",
     actual: "Infinity",
@@ -274290,7 +274290,7 @@ const STUDIES_58: NpmStudy[] = [
     example:
       'A document editor uses the heading "Appendices" for several attachments. When only one remains, the [singularize API](https://github.com/trananhtung/inflectkit/blob/cded74cdab763da498fcf26c11c462b08a60bf15/src/index.ts#L16-L19) should give "Appendix". The [plural rule](https://github.com/trananhtung/inflectkit/blob/cded74cdab763da498fcf26c11c462b08a60bf15/src/rules.ts#L18-L20) already converts "appendix" to "appendices". The editor instead displays "Appendice".',
     cause:
-      'The rule that changes "ices" back to "ix" recognizes only the stem "matr". For "appendices", the fallback removes the final "s". The patch adds "append" to the same rule.\n\nThe patch below targets `cded74c`. The [singular rules at 3f6793c](https://github.com/trananhtung/inflectkit/blob/3f6793c68a9aac84509f8f4f082a3f41a483ab47/src/rules.ts#L54-L64) still use a lowercase `ix` suffix. The change fixes `appendices` and `Appendices`, but `APPENDICES` becomes `APPENDix`.',
+      'The rule that changes "ices" back to "ix" recognizes only the stem "matr". For "appendices", the fallback removes the final "s". The patch adds "append" to the same rule.\n\nThe patch below applies to `cded74c` and the newer [singular rules at 3f6793c](https://github.com/trananhtung/inflectkit/blob/3f6793c68a9aac84509f8f4f082a3f41a483ab47/src/rules.ts#L54-L64). Both revisions use a lowercase `ix` suffix. The change fixes `appendices` and `Appendices`, but `APPENDICES` becomes `APPENDix`.',
     action: "oneAppendix()",
     observation: "result",
     actual: "appendice",
@@ -274303,8 +274303,17 @@ const STUDIES_58: NpmStudy[] = [
     states: 3,
     model:
       'import { singularize } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const oneAppendix = () => {\n  tested = true;\n  result = singularize("appendices");\n  expected = "appendix";\n};\n\nexport const oneMatrix = () => {\n  tested = true;\n  result = singularize("matrices");\n  expected = "matrix";\n};\n\nexport const singularMatchesNoun = () => !tested || result === expected;\n',
-    patch:
-      'diff --git a/src/rules.ts b/src/rules.ts\nindex c36847d..a82b2c5 100644\n--- a/src/rules.ts\n+++ b/src/rules.ts\n@@ -46,7 +46,7 @@ export const DEFAULT_SINGULAR: Rule[] = [\n   { regex: /(alias|status)es$/i,            replacement: "$1" },\n   { regex: /^(ox)en/i,                      replacement: "$1" },\n   { regex: /(vert|ind)ices$/i,              replacement: "$1ex" },\n-  { regex: /(matr)ices$/i,                  replacement: "$1ix" },\n+  { regex: /(matr|append)ices$/i,           replacement: "$1ix" },\n   { regex: /(quiz)zes$/i,                   replacement: "$1" },\n   { regex: /(database)s$/i,                 replacement: "$1" },\n ];\n',
+    patch: `diff --git a/src/rules.ts b/src/rules.ts
+--- a/src/rules.ts
++++ b/src/rules.ts
+@@ -47,5 +47,5 @@ export const DEFAULT_SINGULAR: Rule[] = [
+   { regex: /^(ox)en/i,                      replacement: "$1" },
+   { regex: /(vert|ind)ices$/i,              replacement: "$1ex" },
+-  { regex: /(matr)ices$/i,                  replacement: "$1ix" },
++  { regex: /(matr|append)ices$/i,           replacement: "$1ix" },
+   { regex: /(quiz)zes$/i,                   replacement: "$1" },
+   { regex: /(database)s$/i,                 replacement: "$1" },
+`,
   },
   {
     name: "@joint/core",
