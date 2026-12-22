@@ -27,12 +27,14 @@ export interface SymbolicInteger {
   linear: Linear;
 }
 
-/** A symbolic boolean, with the sum that it says is at least 0 where that is known. */
+/** A symbolic boolean, with the sums that it says are each at least 0, or none where that isn't what it says. */
 export interface SymbolicBoolean {
   kind: "Boolean";
   text: string;
-  bound: Linear | undefined;
+  bounds: readonly Linear[];
   variables: readonly string[];
+  /** The boolean that this one is the opposite of, where bounds can't say so. */
+  opposite: Value | undefined;
 }
 
 /** The text that ToString gives of a value that holds symbols. */
@@ -52,8 +54,8 @@ export interface Interval {
 export interface Decision {
   text: string;
   value: boolean;
-  /** The sum that the decision makes at least 0, where it is a bound. */
-  bound: Linear | undefined;
+  /** The sums that the decision makes at least 0, where it says so of any. */
+  bounds: readonly Linear[];
 }
 
 /** The symbolic values of an evaluation, the ranges of its variables and the path it takes. */
@@ -70,6 +72,8 @@ export interface Symbols {
   /** What the lemmas that the path takes values from state of the terms in them. */
   facts: string[];
 }
+
+const DECISION_LIMIT = 200;
 
 /** The range of an integer that nothing bounds. */
 export const EVERY_INTEGER: Interval = {
@@ -181,6 +185,16 @@ export const createLinear = (symbols: Symbols, linear: Linear): Value =>
 export const createInteger = (symbols: Symbols, variable: string, offset = 0) =>
   createLinear(symbols, getVariableLinear(variable, offset));
 
+/** The boolean that the TLA+ term text names. */
+export const createBooleanSymbol = (symbols: Symbols, text: string) =>
+  addSymbol(symbols, {
+    kind: "Boolean",
+    text,
+    bounds: [],
+    variables: [text],
+    opposite: undefined,
+  });
+
 /** Whether value is a symbol or holds one. */
 export const hasSymbols = (symbols: Symbols, value: Value): boolean => {
   if (typeof value !== "object") return false;
@@ -236,12 +250,11 @@ const wrap = (text: string) => (/^[\w.]+$/.test(text) ? text : `(${text})`);
 const createBoolean = (
   symbols: Symbols,
   text: string,
-  bound: Linear | undefined,
+  bounds: readonly Linear[],
   variables: readonly string[],
-): Value => {
-  const decided = bound === undefined ? undefined : getBoundTruth(symbols, bound);
-  return decided ?? addSymbol(symbols, { kind: "Boolean", text, bound, variables });
-};
+): Value =>
+  getBoundsTruth(symbols, bounds) ??
+  addSymbol(symbols, { kind: "Boolean", text, bounds, variables, opposite: undefined });
 
 const getLow = (symbols: Symbols, linear: Linear) =>
   linear.terms.reduce((sum, term) => {
@@ -256,9 +269,10 @@ export const isAtLeastZero = (symbols: Symbols, linear: Linear) =>
 
 const getNegatedBound = (bound: Linear) => addLinear(getConstant(-1), bound, -1);
 
-const getBoundTruth = (symbols: Symbols, bound: Linear) => {
-  if (isAtLeastZero(symbols, bound)) return true;
-  return isAtLeastZero(symbols, getNegatedBound(bound)) ? false : undefined;
+const getBoundsTruth = (symbols: Symbols, bounds: readonly Linear[]) => {
+  if (bounds.length === 0) return undefined;
+  if (bounds.every((bound) => isAtLeastZero(symbols, bound))) return true;
+  return bounds.some((bound) => isAtLeastZero(symbols, getNegatedBound(bound))) ? false : undefined;
 };
 
 /** Makes the path know that bound is at least 0. */
@@ -286,15 +300,22 @@ export const getTruth = (symbols: Symbols, value: Value, where: string): boolean
   if (symbolic?.kind !== "Boolean") {
     throw new TlaTypeScriptError(`tla-ts can't read ${where} as a boolean`);
   }
-  const bound = symbolic.bound;
+  if (symbolic.opposite !== undefined) return !getTruth(symbols, symbolic.opposite, where);
   const known =
-    (bound === undefined ? undefined : getBoundTruth(symbols, bound)) ??
+    getBoundsTruth(symbols, symbolic.bounds) ??
     symbols.taken.find((decision) => decision.text === symbolic.text)?.value;
   if (known !== undefined) return known;
+  if (symbols.taken.length >= DECISION_LIMIT) {
+    throw new TlaTypeScriptError(
+      `tla-ts can't prove a step that takes more than ${DECISION_LIMIT} decisions`,
+    );
+  }
   const decided = symbols.path[symbols.taken.length] ?? true;
-  const made = bound === undefined || decided ? bound : getNegatedBound(bound);
-  symbols.taken.push({ text: symbolic.text, value: decided, bound: made });
-  if (made !== undefined) narrow(symbols, made);
+  const open = symbolic.bounds.filter((bound) => !isAtLeastZero(symbols, bound));
+  const refuted = open.length === 1 ? open.map(getNegatedBound) : [];
+  const bounds = decided ? symbolic.bounds : refuted;
+  symbols.taken.push({ text: symbolic.text, value: decided, bounds });
+  for (const bound of bounds) narrow(symbols, bound);
   return decided;
 };
 
@@ -329,7 +350,7 @@ const compare = (symbols: Symbols, operator: string, left: Value, right: Value):
     : createBoolean(
         symbols,
         `${wrap(getLinearText(leftLinear))} ${operator} ${wrap(getLinearText(rightLinear))}`,
-        bound,
+        [bound],
         getVariables(symbols, [left, right]),
       );
 };
@@ -350,12 +371,11 @@ const negate = (symbols: Symbols, value: Value): Value => {
   const symbolic = getSymbolic(symbols, value);
   if (symbolic?.kind !== "Boolean")
     throw new TlaTypeScriptError("tla-ts can't negate a symbolic value");
-  return createBoolean(
-    symbols,
-    `~${wrap(symbolic.text)}`,
-    symbolic.bound === undefined ? undefined : getNegatedBound(symbolic.bound),
-    symbolic.variables,
-  );
+  if (symbolic.opposite !== undefined) return symbolic.opposite;
+  const text = `~${wrap(symbolic.text)}`;
+  return symbolic.bounds.length === 1
+    ? createBoolean(symbols, text, symbolic.bounds.map(getNegatedBound), symbolic.variables)
+    : addSymbol(symbols, { ...symbolic, text, bounds: [], opposite: value });
 };
 
 const conjoin = (symbols: Symbols, parts: readonly Value[]): Value => {
@@ -363,13 +383,23 @@ const conjoin = (symbols: Symbols, parts: readonly Value[]): Value => {
   const open = parts.filter((part) => part !== true);
   if (open.length === 0) return true;
   if (open.length === 1) return open[0];
+  const bounds = open.map((part) => getBounds(symbols, part));
   return createBoolean(
     symbols,
     open.map((part) => wrap(getBooleanText(symbols, part))).join(" /\\ "),
-    undefined,
+    bounds.every((inner) => inner.length > 0) ? bounds.flat() : [],
     getVariables(symbols, open),
   );
 };
+
+const getBounds = (symbols: Symbols, value: Value) => {
+  const symbolic = getSymbolic(symbols, value);
+  return symbolic?.kind === "Boolean" ? symbolic.bounds : [];
+};
+
+const isKnownEqual = (symbols: Symbols, left: Linear, right: Linear) =>
+  isAtLeastZero(symbols, addLinear(left, right, -1)) &&
+  isAtLeastZero(symbols, addLinear(right, left, -1));
 
 /** Whether left equals right: a boolean where the values settle it, else a symbolic boolean. */
 export const getEquality = (symbols: Symbols, left: Value, right: Value): Value => {
@@ -382,16 +412,33 @@ export const getEquality = (symbols: Symbols, left: Value, right: Value): Value 
     if (kind === "Integer") {
       if (typeof left !== "number" && leftSymbolic?.kind !== "Integer") return false;
       if (typeof right !== "number" && rightSymbolic?.kind !== "Integer") return false;
-      const lower = compare(symbols, "<=", left, right);
-      const upper = compare(symbols, ">=", left, right);
-      return conjoin(symbols, [lower, upper]);
+      const difference = addLinear(getLinear(symbols, left), getLinear(symbols, right), -1);
+      return difference.terms.length === 0
+        ? difference.offset === 0
+        : createBoolean(
+            symbols,
+            `${wrap(getLinearText(getLinear(symbols, left)))} = ${wrap(getLinearText(getLinear(symbols, right)))}`,
+            [difference, addLinear(getConstant(0), difference, -1)],
+            getVariables(symbols, [left, right]),
+          );
     }
     if (typeof left !== "boolean" && leftSymbolic?.kind !== "Boolean") return false;
     if (typeof right !== "boolean" && rightSymbolic?.kind !== "Boolean") return false;
+    if (typeof left === "boolean") return left ? right : negate(symbols, right);
+    if (typeof right === "boolean") return right ? left : negate(symbols, left);
+    const leftBounds = getBounds(symbols, left);
+    const rightBounds = getBounds(symbols, right);
+    if (
+      leftBounds.length > 0 &&
+      leftBounds.length === rightBounds.length &&
+      leftBounds.every((bound, index) => isKnownEqual(symbols, bound, rightBounds[index]))
+    ) {
+      return true;
+    }
     return createBoolean(
       symbols,
       `${wrap(getBooleanText(symbols, left))} <=> ${wrap(getBooleanText(symbols, right))}`,
-      undefined,
+      [],
       getVariables(symbols, [left, right]),
     );
   }
@@ -404,13 +451,22 @@ export const getEquality = (symbols: Symbols, left: Value, right: Value): Value 
   ) {
     return valuesEqual(left, right);
   }
+  if (left.domain.some((key, index) => !valuesEqual(key, right.domain[index]))) return false;
+  const intervals = symbols.intervals;
+  const known = symbols.known;
   const parts: Value[] = [];
   for (let index = 0; index < left.domain.length; index++) {
-    if (!valuesEqual(left.domain[index], right.domain[index])) return false;
     const part = getEquality(symbols, left.range[index], right.range[index]);
-    if (part === false) return false;
     parts.push(part);
+    if (part === false) break;
+    const bounds = getBounds(symbols, part);
+    if (bounds.length === 0) continue;
+    symbols.intervals = new Map(symbols.intervals);
+    symbols.known = [...symbols.known];
+    for (const bound of bounds) narrow(symbols, bound);
   }
+  symbols.intervals = intervals;
+  symbols.known = known;
   return conjoin(symbols, parts);
 };
 
@@ -456,6 +512,20 @@ export const getBoundText = (linear: Linear) => {
     : `${getLinearText({ terms: positive, offset: 0 })} >= ${wrap(getLinearText({ ...negative, offset: -linear.offset }))}`;
 };
 
+const getBoundsText = (bounds: readonly Linear[]) => {
+  const first = bounds[0];
+  if (bounds.length !== 2 || !isSameLinear(first, addLinear(getConstant(0), bounds[1], -1))) {
+    return bounds.map((bound) => wrap(getBoundText(bound))).join(" /\\ ");
+  }
+  const getSide = (sign: number) => ({
+    terms: first.terms
+      .filter((term) => term.coefficient * sign > 0)
+      .map((term) => ({ variable: term.variable, coefficient: term.coefficient * sign })),
+    offset: first.offset * sign > 0 ? first.offset * sign : 0,
+  });
+  return `${wrap(getLinearText(getSide(1)))} = ${wrap(getLinearText(getSide(-1)))}`;
+};
+
 /** value with replacement in place of variable in each symbol. */
 export const substituteValue = (
   symbols: Symbols,
@@ -474,19 +544,20 @@ export const substituteValue = (
     if (symbolic.kind === "Integer") {
       return createLinear(symbols, substituteLinear(symbolic.linear, variable, replacement));
     }
-    if (symbolic.bound === undefined) {
+    if (symbolic.opposite !== undefined) return negate(symbols, substitute(symbolic.opposite));
+    if (symbolic.bounds.length === 0) {
       throw new TlaTypeScriptError(
         `tla-ts can't replace ${variable} in ${symbolic.text}, since it isn't a bound`,
       );
     }
-    const bound = substituteLinear(symbolic.bound, variable, replacement);
-    return bound.terms.length === 0
-      ? bound.offset >= 0
+    const bounds = symbolic.bounds.map((bound) => substituteLinear(bound, variable, replacement));
+    return bounds.every((bound) => bound.terms.length === 0)
+      ? bounds.every((bound) => bound.offset >= 0)
       : createBoolean(
           symbols,
-          getBoundText(bound),
-          bound,
-          bound.terms.map((term) => term.variable),
+          getBoundsText(bounds),
+          bounds,
+          bounds.flatMap((bound) => bound.terms.map((term) => term.variable)),
         );
   }
   if (value.kind === "Set") {
@@ -529,8 +600,9 @@ export const isSameValue = (symbols: Symbols, left: Value, right: Value): boolea
       return isSameLinear(leftSymbolic.linear, rightSymbolic.linear);
     }
     if (leftSymbolic.kind === "Boolean" && rightSymbolic.kind === "Boolean") {
-      return leftSymbolic.bound !== undefined && rightSymbolic.bound !== undefined
-        ? isSameLinear(leftSymbolic.bound, rightSymbolic.bound)
+      const rightBounds = rightSymbolic.bounds;
+      return leftSymbolic.bounds.length > 0 && leftSymbolic.bounds.length === rightBounds.length
+        ? leftSymbolic.bounds.every((bound, index) => isSameLinear(bound, rightBounds[index]))
         : leftSymbolic.text === rightSymbolic.text;
     }
     if (leftSymbolic.kind === "Text" && rightSymbolic.kind === "Text") {

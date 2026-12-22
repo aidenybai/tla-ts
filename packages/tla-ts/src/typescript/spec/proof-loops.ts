@@ -174,7 +174,7 @@ const summarizeLoop = (
   const intervals = new Map([...ranges, [parameter, COUNTING] as const]);
   const stepped = [state, context, loop, value];
   const decisions = findIteration(traceIteration(tracer, stepped, intervals, []))?.decisions ?? [];
-  const bounds = decisions.flatMap((decision) => decision.bound ?? []);
+  const bounds = decisions.flatMap((decision) => decision.bounds);
   const getCoefficient = (bound: Linear) =>
     bound.terms.find((term) => term.variable === parameter)?.coefficient ?? 0;
   const falling = bounds.find((bound) => getCoefficient(bound) < 0);
@@ -260,7 +260,7 @@ const takeSummary = (symbols: Symbols, summary: LoopSummary) => {
   const counter = getVariableLinear(summary.counter);
   symbols.intervals.set(summary.counter, COUNTING);
   const exit = summary.exits.length === 1 ? summary.exits[0] : undefined;
-  const ending = exit?.decisions.flatMap((decision) => decision.bound ?? []) ?? [];
+  const ending = exit?.decisions.flatMap((decision) => decision.bounds) ?? [];
   for (const bound of [...summary.reached, ...ending]) {
     narrow(symbols, substituteLinear(bound, summary.parameter, counter));
   }
@@ -292,8 +292,7 @@ export const createLoopSummaries = (parameters: readonly string[]) => {
   return { summaries, summarize };
 };
 
-/** The TLA+ formula that variable is an integer in interval. */
-export const getRangeText = (variable: string, interval: Interval) =>
+const getRangeText = (variable: string, interval: Interval) =>
   [
     `${variable} \\in Int`,
     ...(interval.low === Number.NEGATIVE_INFINITY ? [] : [`${variable} >= (${interval.low})`]),

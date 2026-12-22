@@ -188,7 +188,7 @@ const getConstantFacts = (operator: string, context: StepContext) => {
 const getBy = (cited: readonly string[], expanded: readonly string[]) =>
   `BY ${["JsSMT", ...new Set(cited)].join(", ")}${expanded.length === 0 ? "" : ` DEF ${[...new Set(expanded)].join(", ")}`}`;
 
-export const getFunctionNames = (text: string) => [...new Set(text.match(FUNCTION_NAME) ?? [])];
+const getFunctionNames = (text: string) => [...new Set(text.match(FUNCTION_NAME) ?? [])];
 
 const getReachedFunctions = (text: string, terms: Terms) => {
   const literals = new Map(

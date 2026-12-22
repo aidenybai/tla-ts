@@ -22,7 +22,6 @@ const getDefinitions = () =>
   getSlice([{ name: "Definitions", text: DEFINITIONS }], {
     roots: ["Fact", "Loop", "Sum", "Deep"],
     isCut: () => false,
-    isLifted: () => false,
     replaced: new Map(),
   });
 
@@ -109,7 +108,6 @@ describe("proof slices of replaced constants", () => {
       {
         roots: ["Use"],
         isCut: () => false,
-        isLifted: () => false,
         replaced: new Map([["Slots", "StubSlots"]]),
       },
     );

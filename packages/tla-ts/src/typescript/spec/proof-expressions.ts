@@ -339,14 +339,6 @@ export const mapExpression = (
   rewrite: (expression: Expression) => Expression,
 ): Expression => rewrite(mapChildren(expression, (inner) => mapExpression(inner, rewrite)));
 
-export const substituteIdentifiers = (
-  expression: Expression,
-  substitution: ReadonlyMap<string, Expression>,
-) =>
-  mapExpression(expression, (inner) =>
-    inner.kind === "Identifier" ? (substitution.get(inner.name) ?? inner) : inner,
-  );
-
 /** Rewrites expression, with each operator that operators names replaced by the operator it gives. */
 export const applyOperators = (
   expression: Expression,
