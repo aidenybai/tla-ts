@@ -762,6 +762,49 @@ it("charges the sets a state holds for each ENABLED of fairness in a behavior, a
   ]);
 });
 
+it.each([
+  ["UNION (SUBSET {1, 2, 3})", 7n, ["6", "|1", "||1:59", "|||1"]],
+  [
+    "{k \\in UNION (SUBSET {1, 2, 3}) : k < 3}",
+    5n,
+    ["4", "|1:26", "||12", "||1", "|||1:39", "||||1"],
+  ],
+])(
+  "draws each element of %s once in -generate, as TLC's EnumerableValue#elements converts the set to size it",
+  (set, states, costs) => {
+    const totals: bigint[] = [];
+    const reports: string[][] = [];
+    for (const coverage of [undefined, 1]) {
+      simulate({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' \\in ${set}\nCon == x = 0\n====`,
+        config: "INIT Init\nNEXT Next\nCONSTRAINT Con\nCHECK_DEADLOCK FALSE",
+        seed: 4n,
+        traceDepth: 5,
+        traceCount: 1n,
+        aril: 0n,
+        isGenerating: true,
+        scheduler: "random",
+        coverage,
+        onSimulation: (output) => {
+          if (output.kind === "summary") totals.push(BigInt(output.statistics.generatedStates));
+          if (output.kind !== "coverage") return;
+          reports.push(
+            output.coverage.relations
+              .filter((relation) => relation.label.startsWith("Next "))
+              .flatMap((relation) =>
+                relation.expressions.map(
+                  (expression) =>
+                    `${"|".repeat(expression.depth)}${expression.count}${expression.cost > 0 ? `:${expression.cost}` : ""}`,
+                ),
+              ),
+          );
+        },
+      });
+    }
+    expect([totals, reports.at(-1)]).toEqual([[states, states], costs]);
+  },
+);
+
 // Deviation from TLC: Tool#getNextStates in -generate throws an UnsupportedOperationException at a CASE.
 it("takes the arm of a CASE in -generate as the model checker does", () => {
   const traces: string[][] = [];
