@@ -1679,6 +1679,9 @@ describe("evaluation errors match TLC", () => {
     ['\\E v \\in {{"b", "a"}, {"c"}} : 3 \\in v', '"c"'],
     ['\\E v \\in {{"d", "c"}, {"b", "a"}} : 3 \\in v', '"b"'],
     ['\\E v \\in {<<{"c"}>>, <<{"b", "a"}>>} : 3 \\in v[1]', '"c"'],
+    ["\\E v \\in {[b |-> 1, a |-> 2]} : v \\in [b : {1}, a : {2}] /\\ 3 \\in DOMAIN v", '"a"'],
+    ['\\E v \\in {[b |-> 1, a |-> 2]} : v # [i \\in {"b", "a"} |-> 1] /\\ 3 \\in DOMAIN v', '"a"'],
+    ['\\E v \\in {[b |-> 1, a |-> 2]} : [i \\in {"b", "a"} |-> 1] # v /\\ 3 \\in DOMAIN v', '"a"'],
   ])("searches the sorted set in %s from the element, as TLC does", async (condition, member) => {
     const result = await check({
       source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = x /\\ (${condition})\n====`,
