@@ -91,6 +91,7 @@ import {
   type Slot,
 } from "./native-code";
 import {
+  acquireEnvBindingMap,
   BudgetedNativeHeap,
   getFrameTla,
   isRandomStringKey,
@@ -2158,6 +2159,38 @@ export const createNativePorts = (program: Program): NativePorts => {
         }
       }
       const startIndex = (typeof start === "number" ? start : getNumber(start)) - 1;
+      if (
+        h.envValidEpoch[id] === h.envEpoch &&
+        h.envLazyMode[id] !== 0 &&
+        h.bindingsTla[id] === 0 &&
+        !Array.isArray(h.bindings[id])
+      ) {
+        let map = h.bindings[id] as Map<string, NBinding> | undefined;
+        let total = map === undefined ? 0 : map.size;
+        for (let index = startIndex; index < decoded.length; index++) {
+          total += decoded[index].names.length;
+        }
+        if (total > 0 && total < 64) {
+          if (map === undefined) {
+            map = acquireEnvBindingMap();
+            h.bindings[id] = map;
+          }
+          for (let index = startIndex; index < decoded.length; index++) {
+            const decl = decoded[index];
+            const isConst = decl.isConst;
+            const names = decl.names;
+            for (let j = 0; j < names.length; j++) {
+              map.set(
+                names[j],
+                isConst
+                  ? new NBinding(undefined, false, false, true, false)
+                  : new NBinding(undefined, true, false, false, false),
+              );
+            }
+          }
+          return STATE;
+        }
+      }
       for (let index = startIndex; index < decoded.length; index++) {
         const decl = decoded[index];
         const isConst = decl.isConst;
@@ -2203,8 +2236,8 @@ export const createNativePorts = (program: Program): NativePorts => {
         h.envLazyMode[lex] !== 0 &&
         h.kind[lex] === "function"
       ) {
-        if (nameCount > 0) {
-          const map = new Map<string, NBinding>();
+        if (nameCount > 0 && nameCount < 64) {
+          const map = acquireEnvBindingMap();
           const valCount = values.length;
           for (let index = 0; index < nameCount; index++) {
             map.set(
@@ -2213,6 +2246,15 @@ export const createNativePorts = (program: Program): NativePorts => {
             );
           }
           h.bindings[lex] = map;
+        } else if (nameCount >= 64) {
+          const valCount = values.length;
+          for (let index = 0; index < nameCount; index++) {
+            h.setBinding(
+              lex,
+              names[index],
+              new NBinding(index < valCount ? values[index] : undefined, true, true, false, false),
+            );
+          }
         }
       } else {
         createBindings(lex, names, false);
