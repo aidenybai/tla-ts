@@ -134,6 +134,16 @@ describe("check dumps the state graph like TLC's -dump", () => {
     expect(dump.written.get("Registers_liveness.dot")).toBe(readTlcDump("Registers_liveness.dot"));
   });
 
+  it("writes the initial states that TLC finds as it reruns a failed one for a call stack", async () => {
+    const dump = await dumpFixture("state-graph", "FailedInitial", {
+      path: "FailedInitial.dot",
+      dot: true,
+    });
+    expect(dump.written.get("FailedInitial.dot")).toBe(readTlcDump("FailedInitial.dot"));
+    const nodes = dump.written.get("FailedInitial_liveness.dot")?.match(/^"-?\d+(?=\.)/gm);
+    expect(nodes).toEqual(['"-686636423115914061', '"-7115858903467826205']);
+  });
+
   it("lists the reachable states without dot", async () => {
     const dump = await dumpFixture("counter", "Counter", { path: "Counter.dump" });
     expect(dump.written.get("Counter.dump")).toBe(readTlcDump("Counter.dump"));

@@ -1025,8 +1025,9 @@ const searchStates = (
         try {
           const addFingerprint = () => {
             if (!addReplayed(state).isUnseen) return;
+            stateWriter?.writeInitialState(getGraphState(state, 1));
             runtime.queueSize++;
-            liveness?.addInitialState(states.length, state, tracing);
+            liveness?.addInitialState(runtime.distinctStates - 1, state, tracing);
           };
           search.checkReplayedInitialState(state, tracing, addFingerprint, (violation) => {
             const traced = traces.toTrace([{ action: undefined, state }], []).trace[0];
