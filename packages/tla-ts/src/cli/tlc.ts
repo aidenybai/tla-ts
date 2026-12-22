@@ -546,6 +546,7 @@ const checkSpec = async (
               name: invariant.expression,
               module: undefined,
               source: undefined,
+              failure: undefined,
             }))
           : (await import("./runtime-invariants")).getRuntimeInvariants(
               source,
@@ -656,6 +657,7 @@ const checkSpec = async (
         runtimeInvariants: runtimeInvariants.map((invariant) => ({
           name: invariant.name,
           module: invariant.module,
+          failure: invariant.failure,
         })),
         loadModule: (name) => getRuntimeInvariantSource(name) ?? loadModule(name),
         overriddenModules: java.overriddenModules,

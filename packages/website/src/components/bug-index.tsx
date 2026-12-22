@@ -4,24 +4,11 @@ import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "cn";
 import { BugMap } from "@/components/bug-map";
 import { BugMapFrame, BugName, FixLink, ProjectLogo, ProjectStats } from "@/components/found-bugs";
-import { ToggleGroup } from "@/components/ui/toggle-group";
-import type { BugCategory, BugListing } from "@/lib/site-data";
+import type { BugListing } from "@/lib/site-data";
 import { createPartsContext } from "@/lib/utils";
 import { TitleText } from "@/components/ui/title-text";
 
-type BugTab = "all" | BugCategory;
-
-const BUG_TABS: { value: BugTab; label: string }[] = [
-  { value: "all", label: "All" },
-  { value: "correctness", label: "Correctness" },
-  { value: "security", label: "Security" },
-  { value: "performance", label: "Performance" },
-];
-
 interface BugIndexState {
-  bugs: BugListing[];
-  tab: BugTab;
-  setTab: (tab: BugTab) => void;
   query: string;
   setQuery: (query: string) => void;
   matches: BugListing[];
@@ -35,46 +22,16 @@ interface BugIndexRootProps {
 }
 
 const BugIndexRoot = (props: BugIndexRootProps) => {
-  const [tab, setTab] = useState<BugTab>("all");
   const [query, setQuery] = useState("");
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
   const matches = props.bugs.filter((bug) => {
     const text = `${bug.project} ${bug.title} ${bug.summary}`.toLowerCase();
-    return (tab === "all" || bug.category === tab) && terms.every((term) => text.includes(term));
+    return terms.every((term) => text.includes(term));
   });
   return (
-    <bugIndexContext.PartsContext
-      value={{ bugs: props.bugs, tab, setTab, query, setQuery, matches }}
-    >
+    <bugIndexContext.PartsContext value={{ query, setQuery, matches }}>
       {props.children}
     </bugIndexContext.PartsContext>
-  );
-};
-
-const BugIndexTabs = () => {
-  const index = bugIndexContext.useParts();
-  return (
-    <ToggleGroup.Root
-      label="Bug category"
-      variant="pill"
-      className="grid grid-cols-[4.75rem_7.5rem_4.75rem_7rem] @max-[35rem]:w-full @max-[35rem]:grid-cols-[0.68fr_1.15fr_0.87fr_1.3fr] @max-[35rem]:[&>button]:px-0 @max-[17rem]:grid-cols-2 @max-[11rem]:grid-cols-1 @max-[17rem]:rounded-xl @max-[17rem]:gap-y-2 @max-[17rem]:[&>button]:h-auto @max-[17rem]:[&>button]:min-h-[44px] @max-[17rem]:[&>button]:wrap-anywhere"
-      value={index.tab}
-      onValueChange={(value) =>
-        index.setTab(BUG_TABS.find((tab) => tab.value === value)?.value ?? "all")
-      }
-    >
-      {BUG_TABS.map((tab) => (
-        <ToggleGroup.Item key={tab.value} value={tab.value}>
-          {tab.label}
-          <span className="ml-1 text-faint tabular-nums @max-[35rem]:hidden">
-            {(tab.value === "all"
-              ? index.bugs.length
-              : index.bugs.filter((bug) => bug.category === tab.value).length
-            ).toLocaleString("en-US")}
-          </span>
-        </ToggleGroup.Item>
-      ))}
-    </ToggleGroup.Root>
   );
 };
 
@@ -108,16 +65,14 @@ const BugIndexMap = () => {
     <BugMapFrame>
       {index.matches.length ? (
         <BugMap
-          key={`${index.tab}:${index.query}`}
+          key={index.query}
           matches={index.matches}
           isRotating={isRotating}
           setIsRotating={setIsRotating}
         />
       ) : (
         <p role="status" className="m-auto max-h-full overflow-auto p-4 text-center wrap-anywhere">
-          {index.query.trim() === ""
-            ? "No bugs here yet."
-            : `No bugs match “${index.query.trim()}”.`}
+          No bugs match “{index.query.trim()}”.
         </p>
       )}
     </BugMapFrame>
@@ -278,7 +233,6 @@ const BugIndexList = () => {
 
 export const BugIndex = {
   Root: BugIndexRoot,
-  Tabs: BugIndexTabs,
   Search: BugIndexSearch,
   Map: BugIndexMap,
   List: BugIndexList,

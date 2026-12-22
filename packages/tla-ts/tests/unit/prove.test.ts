@@ -54,6 +54,18 @@ describe("prove follows tlapm's default method", () => {
     });
   });
 
+  it("fails the Zenon attempt on a numeral too large to write as successors", async () => {
+    const result = await prove({
+      source: [
+        "---- MODULE Numeral ----",
+        'Zen == TRUE (*{ by (prover:"zenon") }*)',
+        "THEOREM \\A x : x = 1073741824 => x # 0 BY Zen",
+        "====",
+      ].join("\n"),
+    });
+    expect(result.obligations[0]).toMatchObject({ status: "failed" });
+  });
+
   it("rejects a false membership claim whose left operand is a nonfix equality", async () => {
     const result = await prove({
       source: String.raw`---- MODULE Nonfix ----

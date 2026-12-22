@@ -676,6 +676,31 @@ const TLC_REPORTS = [
     ],
   ],
   [
+    "UnfingerprintedPrints",
+    75,
+    [
+      "Starting... (_)",
+      "Computing initial states...",
+      "{}",
+      "{1}",
+      "Error: Shouldn't call isEmpty() on value 1",
+      "While working on the initial state:",
+      "/\\ a = (1 \\X 1)",
+      "/\\ b = {{}, {1}}",
+      "",
+      "Error: TLC was unable to fingerprint.",
+      "",
+      "Fingerprint Stack Trace:",
+      "0) line 4, col 13 to line 4, col 18 of module UnfingerprintedPrints",
+      "",
+      "Reason:",
+      "Shouldn't call isEmpty() on value 1",
+      "1 states generated, 0 distinct states found, 0 states left on queue.",
+      "The depth of the complete state graph search is 1.",
+      "Finished in _ at (_)",
+    ],
+  ],
+  [
     "UnfingerprintedTupleBound",
     75,
     [
@@ -2322,6 +2347,38 @@ describe("the CLI checks an invariant of -inv in a module of its own like TLC", 
       "",
     ]);
   });
+
+  it.each([
+    [
+      "after an undefined invariant",
+      "MissingInvariant.cfg",
+      151,
+      [
+        "Error: The invariant Missing specified in the configuration file",
+        "is not defined in the specification.",
+      ],
+    ],
+    [
+      "before an undefined constraint",
+      "MissingConstraint.cfg",
+      150,
+      [
+        'Error: Parsing or semantic analysis failed.Parsing or semantic analysis failed.Syntax error while parsing breakpoint expression "x <"',
+      ],
+    ],
+  ])(
+    "reports an invariant that doesn't parse %s, as TLC's SpecProcessor#processConfig does",
+    (_title, config, status, failure) => {
+      const result = runInvariants("RuntimeInvariants", ["-config", config, "-inv", "x <"]);
+      expect(result.status).toBe(status);
+      expect(getSteadyLines(result.stdout)).toEqual([
+        "Starting... (_)",
+        ...failure,
+        "Finished in _ at (_)",
+        "",
+      ]);
+    },
+  );
 });
 
 describe("the CLI takes several specs and globs", () => {
@@ -2363,6 +2420,7 @@ describe("the CLI takes several specs and globs", () => {
       "Checking UnfingerprintedLazyArgument.tla with UnfingerprintedLazyArgument.cfg",
       "Checking UnfingerprintedLiveAction.tla with UnfingerprintedLiveAction.cfg",
       "Checking UnfingerprintedLiveReplay.tla with UnfingerprintedLiveReplay.cfg",
+      "Checking UnfingerprintedPrints.tla with UnfingerprintedPrints.cfg",
       "Checking UnfingerprintedProduct.tla with UnfingerprintedProduct.cfg",
       "Checking UnfingerprintedState.tla with UnfingerprintedState.cfg",
       "Checking UnfingerprintedTupleBound.tla with UnfingerprintedTupleBound.cfg",
@@ -2864,6 +2922,21 @@ describe("the CLI reports where an EXCEPT warning that -messagesAsErrors names f
     expect(result.status).toBe(75);
     expect(getSteadyLines(result.stdout)).toEqual(
       readFileSync(join(cli.fixtures, "warning-errors", `${name}.out`), "utf8").split("\n"),
+    );
+  });
+});
+
+describe("the CLI repeats an EXCEPT warning on a successor that leaves the variables a predicate reads unchanged, as TLC does", () => {
+  it.each(["WarnedInvariant", "WarnedConstraint"])("reports %s", (name) => {
+    const result = runCli("reused-warnings", name, [
+      "-workers",
+      "1",
+      "-deadlock",
+      "-noGenerateSpecTE",
+    ]);
+    expect(result.status).toBe(0);
+    expect(getSteadyLines(result.stdout)).toEqual(
+      readFileSync(join(cli.fixtures, "reused-warnings", `${name}.out`), "utf8").split("\n"),
     );
   });
 });

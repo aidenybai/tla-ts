@@ -138,6 +138,10 @@ export interface FilteredSetValue extends LazySet {
   enumerateCompiled?: () => SetValue | undefined;
 }
 
+// TLC's SetPredValue#convertAndCache replaces inVal, which toString prints and CallStackTool copies, with the filtered elements.
+export const getFilterInput = (value: FilteredSetValue) =>
+  value.isCached && value.enumerated ? value.enumerated : value.base;
+
 interface FilterPass {
   test: (element: Value) => boolean;
   end: () => void;
@@ -613,7 +617,7 @@ export const normalizeUnsortedFunction = (functionValue: FunctionValue) => {
   functionValue.flags &= ~VALUE_UNSORTED;
 };
 
-const forgetWrittenOrder = (functionValue: FunctionValue) => {
+export const forgetWrittenOrder = (functionValue: FunctionValue) => {
   normalizeUnsortedFunction(functionValue);
   functionValue.writtenKeys = undefined;
 };
@@ -6263,6 +6267,7 @@ const drainChargedFilter = (charges: ChargeTable, value: FilteredSetValue, isKep
   ) {
     return undefined;
   }
+  stopFirstAttempt();
   const sets = setTrace.sets;
   sets?.push(value);
   const elements = drainChargedStream(charges, {
@@ -8495,7 +8500,7 @@ export const updateFunction = (
   return updated;
 };
 
-// TLC's takeExcept builds a new value at each level of a path it finds, so none of them keeps the source of the value it updates.
+// TLC's takeExcept builds a new value at each level of a path it finds, so none of them keeps the source or cost model of the value it updates.
 export const copyExceptPath = (value: Value, path: Value[], depth: number): Value => {
   if (depth === path.length || typeof value !== "object" || value.kind !== "Function") return value;
   const position = findExceptPosition(value, path[depth]);
@@ -9763,13 +9768,7 @@ const writeLazySet = (writer: ValueWriter, value: LazySetValue, isStrict: boolea
       return writeParenthesized(writer, value.right, isStrict, isParenthesizedOperand(value.right));
     case "FilteredSet":
       writeText(writer, value.source ? `{${value.source.names} \\in ` : "{x \\in ");
-      // TLC's SetPredValue#convertAndCache replaces inVal, which toString prints, with the filtered elements.
-      writeInner(
-        writer,
-        value.isCached && value.enumerated ? value.enumerated : value.base,
-        isStrict,
-        false,
-      );
+      writeInner(writer, getFilterInput(value), isStrict, false);
       return writeText(
         writer,
         value.source ? ` : <expression ${value.source.predicate}> }` : " : ...}",

@@ -1159,6 +1159,44 @@ const runScript = (source: string, modes: string[], fileName = "spec.js") => {
   return results;
 };
 
+describe("keeps a loop and an assignment in separate statement blocks", () => {
+  const sameFrame = `let value = 0;
+export function step(enabled: boolean) {
+  if (enabled) {
+    for (let index = 0, end = 2; index < end; index++) value = index;
+  }
+  if (enabled) {
+    value = 3;
+  }
+}
+export const correct = () => value === 0 || value === 3;`;
+  const differentFrames = `let value = 0;
+function loop(enabled: boolean) {
+  if (enabled) {
+    for (let index = 0, end = 2; index < end; index++) value++;
+  }
+}
+function assign(enabled: boolean) {
+  if (enabled) {
+    value = 3;
+  }
+}
+export function step() {
+  loop(true);
+  assign(true);
+}
+export const correct = () => value === 0 || value === 3;`;
+
+  it.each([
+    { frames: "the same frame", source: sameFrame },
+    { frames: "different frames", source: differentFrames },
+  ])("runs the assignment after the loop in $frames", (example) => {
+    const [native, off] = runScript(example.source, ["on", "off"], "spec.ts");
+    expect(off.status).toBe(0);
+    expect(native).toEqual(off);
+  });
+});
+
 describe("updates a script's global bindings", () => {
   const checkScript = async (source: string) => {
     expect(() =>

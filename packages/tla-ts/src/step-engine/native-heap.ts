@@ -1590,6 +1590,14 @@ export class NativeHeap {
   >();
   private modulesFieldSeen: Value | undefined;
   private moduleEnvCache: Int32Array = new Int32Array(0);
+  namespaceCache: (
+    | {
+        readonly slots: Value;
+        readonly envId: number;
+        readonly localExports: Map<string, string>;
+      }
+    | undefined
+  )[] = [];
 
   getModuleEnvId(m: number): number {
     if (m >= 0 && m < this.moduleEnvCache.length) {
@@ -1604,6 +1612,7 @@ export class NativeHeap {
     if (mods !== this.modulesFieldSeen) {
       this.modulesFieldSeen = mods;
       if (this.moduleEnvCache.length > 0) this.moduleEnvCache.fill(-1);
+      if (this.namespaceCache.length > 0) this.namespaceCache.length = 0;
     }
     const mod = lookup(mods, m);
     const env = mod === undefined ? 0 : getNumber(getField(mod, FIELDS.env));
@@ -1647,6 +1656,7 @@ export class NativeHeap {
     if (mods !== this.modulesFieldSeen) {
       this.modulesFieldSeen = mods;
       if (this.moduleEnvCache.length > 0) this.moduleEnvCache.fill(-1);
+      if (this.namespaceCache.length > 0) this.namespaceCache.length = 0;
     }
     if (this.fields.size > 0) this.fields.clear();
     if (prevObjPages === undefined) {
@@ -1986,6 +1996,7 @@ export class NativeHeap {
     if (name === "modules" && value !== this.modulesFieldSeen) {
       this.modulesFieldSeen = value;
       if (this.moduleEnvCache.length > 0) this.moduleEnvCache.fill(-1);
+      if (this.namespaceCache.length > 0) this.namespaceCache.length = 0;
     }
   }
 

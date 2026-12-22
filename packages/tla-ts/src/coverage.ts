@@ -4,7 +4,6 @@ import {
   isLocallyResolved,
   type Definition,
   type Expression,
-  type SourceLocation,
   type SourceRange,
 } from "./ast";
 import { formatRange, TlaSetBoundError } from "./errors";
@@ -401,13 +400,6 @@ export const getCoverageLabel = (
 const getRangeKey = (range: SourceRange) =>
   `${range.module}:${range.start.line}:${range.start.column}:${range.end.line}:${range.end.column}`;
 
-const getStartRange = (location: SourceLocation, last: SourceRange | undefined) =>
-  last && {
-    module: last.module,
-    start: location.range?.start ?? { line: location.line, column: location.column },
-    end: last.end,
-  };
-
 const bindNames = (
   names: string[],
   locals: Local | undefined,
@@ -494,17 +486,11 @@ export const buildCoverage = (
   const applications = new Map<Expression, number[]>();
   const instancedTops = new Map<number, number[]>();
   let unadopted: Expression | undefined;
+  let isInSubstitute = false;
 
-  const resolve = (expression: Expression, name: string, locals: Local | undefined) => {
-    if (isLocallyResolved(expression)) {
-      const local = findLocal(locals, name);
-      return local?.definition && { definition: local.definition, scope: local.scope };
-    }
-    const target = environment.substitutions.get(name) ?? name;
-    if (environment.variableIndex.has(target) || environment.constants.has(target)) {
-      return undefined;
-    }
-    const definition = environment.definitions.get(target);
+  const getWalkedDefinition = (name: string): Resolved | undefined => {
+    const definition =
+      environment.definitions.get(name) ?? environment.configuredDefinitions.get(name);
     const module = definition?.location.range?.module ?? definition?.body.location.range?.module;
     // Deviation from TLC: CostModelCreator expands every non-recursive operator per call path, which runs out of memory on JS.tla, so its operators stay unexpanded like a standard module's.
     return definition &&
@@ -512,6 +498,15 @@ export const buildCoverage = (
       !environment.runtimeModules.has(module ?? "")
       ? { definition, scope: undefined }
       : undefined;
+  };
+
+  const resolve = (expression: Expression, name: string, locals: Local | undefined) => {
+    if (isLocallyResolved(expression)) {
+      const local = findLocal(locals, name);
+      return local?.definition && { definition: local.definition, scope: local.scope };
+    }
+    const target = environment.substitutions.get(name) ?? name;
+    return environment.variableIndex.has(target) ? undefined : getWalkedDefinition(target);
   };
 
   const enter = (
@@ -529,7 +524,8 @@ export const buildCoverage = (
         if (!coverage.isPart[stack[index]]) break;
       }
     }
-    coverage.isPrimed[node] = range !== undefined && primed.has(getRangeKey(range));
+    coverage.isPrimed[node] =
+      !isInSubstitute && range !== undefined && primed.has(getRangeKey(range));
     const applied =
       expression === unadopted ? undefined : expression && applications.get(expression);
     for (const application of applied ?? []) {
@@ -583,6 +579,23 @@ export const buildCoverage = (
       });
     } else walk(definition.body, bindNames(names, resolved.scope, operatorBodies));
     walking.pop();
+  };
+
+  const walkConfigSubstitute = (
+    name: string,
+    substitute: Resolved,
+    operatorBodies?: (Expression | undefined)[],
+  ) => {
+    const isNested = isInSubstitute;
+    isInSubstitute = true;
+    // CostModelCreator adds a substitute's body only where SANY makes it an OpApplNode, so TLC's lookups in a LET or label body fall back to the application.
+    const body = substitute.definition.body;
+    const outer = body.kind === "Let" || body.kind === "Label" ? stack.splice(0) : [];
+    walkDefinition(substitute);
+    stack.push(...outer);
+    isInSubstitute = isNested;
+    const replaced = getWalkedDefinition(name);
+    if (replaced) walkDefinition(replaced, operatorBodies);
   };
 
   const hasParams = (resolved: Resolved | undefined) =>
@@ -774,11 +787,13 @@ export const buildCoverage = (
           () => {
             if (!resolved || isSubstituted) return;
             // SANY's OpArgNode names the constant a configuration substitutes, so CostModelCreator connects no body to it and TLC's lookups in that body fall back.
-            const isDetached =
-              hasParams(resolved) &&
-              !isLocallyResolved(expression) &&
-              environment.substitutions.has(expression.name);
-            const outer = isDetached ? stack.splice(0) : [];
+            const isConfigSubstitute =
+              !isLocallyResolved(expression) && environment.substitutions.has(expression.name);
+            if (isConfigSubstitute && !hasParams(resolved)) {
+              walkConfigSubstitute(expression.name, resolved);
+              return;
+            }
+            const outer = isConfigSubstitute ? stack.splice(0) : [];
             walkDefinition(resolved);
             stack.push(...outer);
           },
@@ -798,17 +813,12 @@ export const buildCoverage = (
           if (resolved && !expression.hasSubstitutedOperator) {
             const isConfigSubstitute =
               !isLocallyResolved(expression) && environment.substitutions.has(expression.operator);
-            const body = resolved.definition.body;
-            // CostModelCreator adds a substitute's body only where SANY makes it an OpApplNode, so TLC's lookups in a LET or label body fall back to the application.
-            const isDetached = isConfigSubstitute && (body.kind === "Let" || body.kind === "Label");
-            const outer = isDetached ? stack.splice(0) : [];
-            walkDefinition(
-              resolved,
-              isConfigSubstitute
-                ? undefined
-                : expression.args.map((argument) => getOperatorBody(argument, locals)),
+            const operatorBodies = expression.args.map((argument) =>
+              getOperatorBody(argument, locals),
             );
-            stack.push(...outer);
+            if (isConfigSubstitute) {
+              walkConfigSubstitute(expression.operator, resolved, operatorBodies);
+            } else walkDefinition(resolved, operatorBodies);
           }
           for (const [index, argument] of expression.args.entries()) {
             if (!syntheticIdentifiers.has(argument)) {
@@ -853,12 +863,7 @@ export const buildCoverage = (
       case "RecordSet":
         enter(expression, range, () => {
           for (const field of expression.fields)
-            enter(
-              undefined,
-              getStartRange(field.location, field.value.location.range),
-              () => walk(field.value, locals),
-              true,
-            );
+            enter(undefined, field.location.range, () => walk(field.value, locals), true);
         });
         return;
       case "FunctionApplication":
@@ -1229,8 +1234,7 @@ export const chargeSetOperation = (
   if (receiver === undefined) {
     // TLC builds S \cap T and S \ T without a cost model, though their enumerators charge S's and T's.
     const costNode = operator === "\\cup" ? node : undefined;
-    return result.kind === "SetOperation" &&
-      (costNode !== undefined || hasSetCost(coverage, left) || hasSetCost(coverage, right))
+    return result.kind === "SetOperation"
       ? markStreamedSet(
           createSetOperation(result.operator, result.left, result.right, {
             node: costNode,
@@ -1386,14 +1390,20 @@ const createProductSetEnumerator = (
   return createProductEnumerator(coverage, set.cost.node, enumerators);
 };
 
-export const createFilterBaseEnumerator = (coverage: Coverage, set: Value) => {
+export const createFilterBaseEnumerator = (coverage: Coverage, set: Value, filterNode: number) => {
+  if (typeof set === "object" && coverage.values.get(set) === filterNode) {
+    return createListEnumerator(coverage, filterNode, getCardinality(set));
+  }
   if (typeof set === "object" && set.kind === "Subset" && set.cost?.charges !== undefined) {
     if (getKnownSize(set.base) !== undefined) chargeSubsetElements(coverage, set);
     return undefined;
   }
   if (
     typeof set === "object" &&
-    (set.kind === "SetOperation" || set.kind === "Union" || set.kind === "Subset")
+    (set.kind === "SetOperation" ||
+      set.kind === "Union" ||
+      set.kind === "Subset" ||
+      set.kind === "FilteredSet")
   ) {
     return getSetEnumerator(coverage, set);
   }
@@ -1494,7 +1504,9 @@ const hasKnownSize = (set: Value): boolean => {
       return true;
     }
     case "SetOperation":
-      return !set.isCached && hasKnownSize(set.left) && hasKnownSize(set.right);
+      return set.isCached === true || (hasKnownSize(set.left) && hasKnownSize(set.right));
+    case "Union":
+      return set.isCached === true;
     default:
       return false;
   }
@@ -1507,6 +1519,11 @@ const getComponentDrawCount = (set: Value) => {
   // TLC's SubsetValue#elements sizes the base even when SubsetValue#size would overflow.
   return getKnownSize(set.base) === undefined ? undefined : 2 ** getCardinality(set.base);
 };
+
+const openEnumerator = (coverage: ChargeTable, set: Value, size: number | undefined) =>
+  size === undefined
+    ? getSetEnumerator(coverage, set)
+    : createEnumerator(coverage, set, size, false);
 
 const createUnionEnumerator = (
   coverage: ChargeTable,
@@ -1521,9 +1538,15 @@ const createUnionEnumerator = (
     knownLeft ?? (size !== undefined && knownRight !== undefined ? size - knownRight : undefined);
   const rightSize =
     knownRight ?? (size !== undefined && knownLeft !== undefined ? size - knownLeft : undefined);
-  if (leftSize === undefined || rightSize === undefined) return undefined;
-  const left = createEnumerator(coverage, set.left, leftSize, false);
-  const right = createEnumerator(coverage, set.right, rightSize, false);
+  if (
+    (leftSize === undefined && !hasKnownSize(set.left)) ||
+    (rightSize === undefined && !hasKnownSize(set.right))
+  ) {
+    return undefined;
+  }
+  const left = openEnumerator(coverage, set.left, leftSize);
+  const right = openEnumerator(coverage, set.right, rightSize);
+  if (left === undefined || right === undefined) return undefined;
   return {
     next: () => {
       if (node !== undefined) coverage.secondary[node]++;
@@ -1542,7 +1565,9 @@ const createUnionOfSetsEnumerator = (
 ): ChargedEnumerator | undefined => {
   const node = set.cost?.node;
   const baseSize = getKnownSize(set.base);
-  if (set.cost?.charges === undefined || baseSize === undefined) return undefined;
+  if (set.cost?.charges === undefined || (baseSize === undefined && !hasKnownSize(set.base))) {
+    return undefined;
+  }
   const sets = getStreamedElements(set.base);
   // eslint-disable-next-line unicorn/no-new-array
   const sizes = new Array<number>(sets.length);
@@ -1556,7 +1581,8 @@ const createUnionOfSetsEnumerator = (
     isTlcEnumerable(sets[index])
       ? createEnumerator(coverage, sets[index], sizes[index], false)
       : undefined;
-  const outer = createEnumerator(coverage, set.base, baseSize, false);
+  const outer = openEnumerator(coverage, set.base, baseSize);
+  if (outer === undefined) return undefined;
   let position = 0;
   let inner = outer.next() ? openSet(0) : undefined;
   return {
@@ -1666,6 +1692,7 @@ const RANDOMLY_INDEXED_KINDS = new Set<string>([
 // TLC's EnumerableValue#elements(Ordering.RANDOMIZED) draws indices, but a value class without its own k-out-of-n enumerator draws the whole set first, and SubsetValue converts itself to a SetEnumValue.
 export const chargeRandomOrder = (coverage: Coverage, set: Value, size: number) => {
   if (typeof set !== "object" || RANDOMLY_INDEXED_KINDS.has(set.kind)) return;
+  chargeSize(coverage, set);
   if (set.kind !== "Subset") {
     const enumerator = createEnumerator(coverage, set, size, false);
     for (let position = 0; position <= size; position++) enumerator.next();
