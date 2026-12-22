@@ -2862,6 +2862,17 @@ export const specialize = (
         ),
       );
     }
+    if (phase === "source") {
+      const specifier = value(node.arguments[0], scope);
+      return defineCode(
+        "ImportSourceCall",
+        checked(
+          "r",
+          specifier("s", "ctx"),
+          apply("HostImportSourceCall", ["r.s", applyStatic1(TEXT_VAL, "r")]),
+        ),
+      );
+    }
     const callee = isParenthesizedExpression(node.expression)
       ? node.expression.expression
       : node.expression;

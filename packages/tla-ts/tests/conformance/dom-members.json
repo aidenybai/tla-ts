@@ -21,9 +21,7 @@
   "EXT_clip_control": {
     "members": 7,
     "implemented": 6,
-    "missing": [
-      "EXT_clip_control.clipControlEXT"
-    ]
+    "missing": ["EXT_clip_control.clipControlEXT"]
   },
   "EXT_color_buffer_half_float": {
     "members": 4,
@@ -52,16 +50,12 @@
   "EXT_disjoint_timer_query_webgl2": {
     "members": 5,
     "implemented": 4,
-    "missing": [
-      "EXT_disjoint_timer_query_webgl2.queryCounterEXT"
-    ]
+    "missing": ["EXT_disjoint_timer_query_webgl2.queryCounterEXT"]
   },
   "EXT_polygon_offset_clamp": {
     "members": 2,
     "implemented": 1,
-    "missing": [
-      "EXT_polygon_offset_clamp.polygonOffsetClampEXT"
-    ]
+    "missing": ["EXT_polygon_offset_clamp.polygonOffsetClampEXT"]
   },
   "EXT_sRGB": {
     "members": 4,
@@ -231,9 +225,7 @@
   "OVR_multiview2": {
     "members": 5,
     "implemented": 4,
-    "missing": [
-      "OVR_multiview2.framebufferTextureMultiviewOVR"
-    ]
+    "missing": ["OVR_multiview2.framebufferTextureMultiviewOVR"]
   },
   "SVG": {
     "members": 306,
@@ -288,9 +280,7 @@
   "WEBGL_compressed_texture_astc": {
     "members": 29,
     "implemented": 28,
-    "missing": [
-      "WEBGL_compressed_texture_astc.getSupportedProfiles"
-    ]
+    "missing": ["WEBGL_compressed_texture_astc.getSupportedProfiles"]
   },
   "WEBGL_compressed_texture_etc": {
     "members": 10,
@@ -325,9 +315,7 @@
   "WEBGL_debug_shaders": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "WEBGL_debug_shaders.getTranslatedShaderSource"
-    ]
+    "missing": ["WEBGL_debug_shaders.getTranslatedShaderSource"]
   },
   "WEBGL_depth_texture": {
     "members": 1,
@@ -337,9 +325,7 @@
   "WEBGL_draw_buffers": {
     "members": 35,
     "implemented": 34,
-    "missing": [
-      "WEBGL_draw_buffers.drawBuffersWEBGL"
-    ]
+    "missing": ["WEBGL_draw_buffers.drawBuffersWEBGL"]
   },
   "WEBGL_draw_instanced_base_vertex_base_instance": {
     "members": 2,
@@ -352,10 +338,7 @@
   "WEBGL_lose_context": {
     "members": 2,
     "implemented": 0,
-    "missing": [
-      "WEBGL_lose_context.loseContext",
-      "WEBGL_lose_context.restoreContext"
-    ]
+    "missing": ["WEBGL_lose_context.loseContext", "WEBGL_lose_context.restoreContext"]
   },
   "WEBGL_multi_draw": {
     "members": 4,
@@ -378,16 +361,12 @@
   "WEBGL_polygon_mode": {
     "members": 5,
     "implemented": 4,
-    "missing": [
-      "WEBGL_polygon_mode.polygonModeWEBGL"
-    ]
+    "missing": ["WEBGL_polygon_mode.polygonModeWEBGL"]
   },
   "WEBGL_provoking_vertex": {
     "members": 4,
     "implemented": 3,
-    "missing": [
-      "WEBGL_provoking_vertex.provokingVertexWEBGL"
-    ]
+    "missing": ["WEBGL_provoking_vertex.provokingVertexWEBGL"]
   },
   "WEBGL_shader_pixel_local_storage": {
     "members": 25,
@@ -424,10 +403,7 @@
   "ambient-light": {
     "members": 2,
     "implemented": 0,
-    "missing": [
-      "AmbientLightSensor.constructor",
-      "AmbientLightSensor.illuminance"
-    ]
+    "missing": ["AmbientLightSensor.constructor", "AmbientLightSensor.illuminance"]
   },
   "anchors": {
     "members": 10,
@@ -466,10 +442,7 @@
   "anonymous-iframe": {
     "members": 2,
     "implemented": 0,
-    "missing": [
-      "HTMLIFrameElement.credentialless",
-      "Window.credentialless"
-    ]
+    "missing": ["HTMLIFrameElement.credentialless", "Window.credentialless"]
   },
   "attribution": {
     "members": 5,
@@ -493,26 +466,17 @@
   "audio-session": {
     "members": 4,
     "implemented": 1,
-    "missing": [
-      "AudioSession.type",
-      "AudioSession.state",
-      "Navigator.audioSession"
-    ]
+    "missing": ["AudioSession.type", "AudioSession.state", "Navigator.audioSession"]
   },
   "autofill-event": {
     "members": 3,
     "implemented": 1,
-    "missing": [
-      "AutofillEvent.autofillValues",
-      "AutofillEvent.refill"
-    ]
+    "missing": ["AutofillEvent.autofillValues", "AutofillEvent.refill"]
   },
   "autoplay-detection": {
     "members": 3,
     "implemented": 0,
-    "missing": [
-      "Navigator.getAutoplayPolicy"
-    ]
+    "missing": ["Navigator.getAutoplayPolicy"]
   },
   "background-fetch": {
     "members": 26,
@@ -561,10 +525,7 @@
   "badging": {
     "members": 2,
     "implemented": 0,
-    "missing": [
-      "NavigatorBadge.setAppBadge",
-      "NavigatorBadge.clearAppBadge"
-    ]
+    "missing": ["NavigatorBadge.setAppBadge", "NavigatorBadge.clearAppBadge"]
   },
   "battery-status": {
     "members": 9,
@@ -682,10 +643,7 @@
   "capture-handle-identity": {
     "members": 3,
     "implemented": 1,
-    "missing": [
-      "MediaDevices.setCaptureHandleConfig",
-      "MediaStreamTrack.getCaptureHandle"
-    ]
+    "missing": ["MediaDevices.setCaptureHandleConfig", "MediaStreamTrack.getCaptureHandle"]
   },
   "captured-mouse-events": {
     "members": 4,
@@ -712,17 +670,12 @@
   "compat": {
     "members": 3,
     "implemented": 2,
-    "missing": [
-      "Window.orientation"
-    ]
+    "missing": ["Window.orientation"]
   },
   "compression": {
     "members": 2,
     "implemented": 0,
-    "missing": [
-      "CompressionStream.constructor",
-      "DecompressionStream.constructor"
-    ]
+    "missing": ["CompressionStream.constructor", "DecompressionStream.constructor"]
   },
   "compute-pressure": {
     "members": 10,
@@ -742,9 +695,7 @@
   "connection-allowlists": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "HTMLIFrameElement.connectionAllowlist"
-    ]
+    "missing": ["HTMLIFrameElement.connectionAllowlist"]
   },
   "console": {
     "members": 19,
@@ -821,9 +772,7 @@
   "cpu-performance": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "Navigator.cpuPerformance"
-    ]
+    "missing": ["Navigator.cpuPerformance"]
   },
   "crash-reporting": {
     "members": 4,
@@ -867,9 +816,7 @@
   "csp-embedded-enforcement": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "HTMLIFrameElement.csp"
-    ]
+    "missing": ["HTMLIFrameElement.csp"]
   },
   "css-anchor-position": {
     "members": 72,
@@ -893,9 +840,7 @@
   "css-animations-2": {
     "members": 2,
     "implemented": 1,
-    "missing": [
-      "CSSAnimation.animationName"
-    ]
+    "missing": ["CSSAnimation.animationName"]
   },
   "css-animations": {
     "members": 19,
@@ -1026,9 +971,7 @@
   "css-images-4": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "CSS.elementSources"
-    ]
+    "missing": ["CSS.elementSources"]
   },
   "css-layout-api": {
     "members": 35,
@@ -1200,23 +1143,17 @@
   "css-shadow": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "Element.part"
-    ]
+    "missing": ["Element.part"]
   },
   "css-sizing-4": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "Window.requestResize"
-    ]
+    "missing": ["Window.requestResize"]
   },
   "css-transitions-2": {
     "members": 2,
     "implemented": 1,
-    "missing": [
-      "CSSTransition.transitionProperty"
-    ]
+    "missing": ["CSSTransition.transitionProperty"]
   },
   "css-transitions": {
     "members": 8,
@@ -1444,10 +1381,7 @@
   "css-viewport": {
     "members": 2,
     "implemented": 0,
-    "missing": [
-      "Window.viewport",
-      "Viewport.segments"
-    ]
+    "missing": ["Window.viewport", "Viewport.segments"]
   },
   "cssom-view": {
     "members": 96,
@@ -1521,11 +1455,7 @@
   "datacue": {
     "members": 3,
     "implemented": 0,
-    "missing": [
-      "DataCue.constructor",
-      "DataCue.value",
-      "DataCue.type"
-    ]
+    "missing": ["DataCue.constructor", "DataCue.value", "DataCue.type"]
   },
   "device-attributes": {
     "members": 5,
@@ -1541,17 +1471,12 @@
   "device-memory": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "NavigatorDeviceMemory.deviceMemory"
-    ]
+    "missing": ["NavigatorDeviceMemory.deviceMemory"]
   },
   "device-posture": {
     "members": 3,
     "implemented": 1,
-    "missing": [
-      "Navigator.devicePosture",
-      "DevicePosture.type"
-    ]
+    "missing": ["Navigator.devicePosture", "DevicePosture.type"]
   },
   "digital-credentials": {
     "members": 4,
@@ -1645,10 +1570,7 @@
   "element-capture": {
     "members": 2,
     "implemented": 0,
-    "missing": [
-      "RestrictionTarget.fromElement",
-      "BrowserCaptureMediaStreamTrack.restrictTo"
-    ]
+    "missing": ["RestrictionTarget.fromElement", "BrowserCaptureMediaStreamTrack.restrictTo"]
   },
   "element-timing": {
     "members": 10,
@@ -1735,10 +1657,7 @@
   "eyedropper-api": {
     "members": 2,
     "implemented": 0,
-    "missing": [
-      "EyeDropper.constructor",
-      "EyeDropper.open"
-    ]
+    "missing": ["EyeDropper.constructor", "EyeDropper.open"]
   },
   "fedcm": {
     "members": 10,
@@ -1941,26 +1860,17 @@
   "get-installed-related-apps": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "Navigator.getInstalledRelatedApps"
-    ]
+    "missing": ["Navigator.getInstalledRelatedApps"]
   },
   "gpc": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "GlobalPrivacyControl.globalPrivacyControl"
-    ]
+    "missing": ["GlobalPrivacyControl.globalPrivacyControl"]
   },
   "gyroscope": {
     "members": 4,
     "implemented": 0,
-    "missing": [
-      "Gyroscope.constructor",
-      "Gyroscope.x",
-      "Gyroscope.y",
-      "Gyroscope.z"
-    ]
+    "missing": ["Gyroscope.constructor", "Gyroscope.x", "Gyroscope.y", "Gyroscope.z"]
   },
   "handwriting-recognition": {
     "members": 13,
@@ -2005,17 +1915,12 @@
   "hr-time": {
     "members": 6,
     "implemented": 4,
-    "missing": [
-      "WorkletPerformance.now",
-      "AudioWorkletGlobalScope.performance"
-    ]
+    "missing": ["WorkletPerformance.now", "AudioWorkletGlobalScope.performance"]
   },
   "html-media-capture": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "HTMLInputElement.capture"
-    ]
+    "missing": ["HTMLInputElement.capture"]
   },
   "html": {
     "members": 1476,
@@ -2302,9 +2207,7 @@
   "input-events": {
     "members": 2,
     "implemented": 1,
-    "missing": [
-      "InputEvent.getTargetRanges"
-    ]
+    "missing": ["InputEvent.getTargetRanges"]
   },
   "install-element": {
     "members": 11,
@@ -2344,10 +2247,7 @@
   "is-input-pending": {
     "members": 2,
     "implemented": 0,
-    "missing": [
-      "Scheduling.isInputPending",
-      "Navigator.scheduling"
-    ]
+    "missing": ["Scheduling.isInputPending", "Navigator.scheduling"]
   },
   "js-self-profiling": {
     "members": 4,
@@ -2362,18 +2262,12 @@
   "keyboard-lock": {
     "members": 3,
     "implemented": 0,
-    "missing": [
-      "Navigator.keyboard",
-      "Keyboard.lock",
-      "Keyboard.unlock"
-    ]
+    "missing": ["Navigator.keyboard", "Keyboard.lock", "Keyboard.unlock"]
   },
   "keyboard-map": {
     "members": 3,
     "implemented": 2,
-    "missing": [
-      "Keyboard.getLayoutMap"
-    ]
+    "missing": ["Keyboard.getLayoutMap"]
   },
   "largest-contentful-paint": {
     "members": 6,
@@ -2414,17 +2308,12 @@
   "local-network-access": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "Request.targetAddressSpace"
-    ]
+    "missing": ["Request.targetAddressSpace"]
   },
   "login-status": {
     "members": 2,
     "implemented": 0,
-    "missing": [
-      "NavigatorLogin.setStatus",
-      "Navigator.login"
-    ]
+    "missing": ["NavigatorLogin.setStatus", "Navigator.login"]
   },
   "long-animation-frames": {
     "members": 31,
@@ -2486,24 +2375,17 @@
   "managed-configuration": {
     "members": 3,
     "implemented": 1,
-    "missing": [
-      "Navigator.managed",
-      "NavigatorManagedData.getManagedConfiguration"
-    ]
+    "missing": ["Navigator.managed", "NavigatorManagedData.getManagedConfiguration"]
   },
   "manifest-incubations": {
     "members": 4,
     "implemented": 3,
-    "missing": [
-      "BeforeInstallPromptEvent.prompt"
-    ]
+    "missing": ["BeforeInstallPromptEvent.prompt"]
   },
   "mathml-core": {
     "members": 2,
     "implemented": 1,
-    "missing": [
-      "MathMLAnchorElement.href"
-    ]
+    "missing": ["MathMLAnchorElement.href"]
   },
   "media-capabilities": {
     "members": 4,
@@ -2696,9 +2578,7 @@
   "mediacapture-viewport": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "MediaDevices.getViewportMedia"
-    ]
+    "missing": ["MediaDevices.getViewportMedia"]
   },
   "mediaqueries-5": {
     "members": 14,
@@ -2778,9 +2658,7 @@
   "mst-content-hint": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "MediaStreamTrack.contentHint"
-    ]
+    "missing": ["MediaStreamTrack.contentHint"]
   },
   "navigation-timing": {
     "members": 48,
@@ -2867,10 +2745,7 @@
   "page-lifecycle": {
     "members": 4,
     "implemented": 2,
-    "missing": [
-      "Document.wasDiscarded",
-      "Client.lifecycleState"
-    ]
+    "missing": ["Document.wasDiscarded", "Client.lifecycleState"]
   },
   "paint-timing": {
     "members": 4,
@@ -2905,9 +2780,7 @@
   "performance-measure-memory": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "Performance.measureUserAgentSpecificMemory"
-    ]
+    "missing": ["Performance.measureUserAgentSpecificMemory"]
   },
   "performance-timeline": {
     "members": 17,
@@ -2942,16 +2815,12 @@
   "permissions-request": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "Permissions.request"
-    ]
+    "missing": ["Permissions.request"]
   },
   "permissions-revoke": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "Permissions.revoke"
-    ]
+    "missing": ["Permissions.revoke"]
   },
   "permissions": {
     "members": 6,
@@ -2974,11 +2843,7 @@
   "pointer-animations": {
     "members": 3,
     "implemented": 0,
-    "missing": [
-      "PointerTimeline.constructor",
-      "PointerTimeline.source",
-      "PointerTimeline.axis"
-    ]
+    "missing": ["PointerTimeline.constructor", "PointerTimeline.source", "PointerTimeline.axis"]
   },
   "pointerevents": {
     "members": 56,
@@ -3021,10 +2886,7 @@
   "prerendering-revamped": {
     "members": 3,
     "implemented": 1,
-    "missing": [
-      "Document.prerendering",
-      "PerformanceNavigationTiming.activationStart"
-    ]
+    "missing": ["Document.prerendering", "PerformanceNavigationTiming.activationStart"]
   },
   "presentation-api": {
     "members": 33,
@@ -3052,9 +2914,7 @@
   "private-click-measurement": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "HTMLAnchorElement.attributionSourceId"
-    ]
+    "missing": ["HTMLAnchorElement.attributionSourceId"]
   },
   "prompt-api": {
     "members": 34,
@@ -3236,9 +3096,7 @@
   "savedata": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "NetworkInformationSaveData.saveData"
-    ]
+    "missing": ["NetworkInformationSaveData.saveData"]
   },
   "scheduling-apis": {
     "members": 10,
@@ -3257,10 +3115,7 @@
   "screen-orientation": {
     "members": 6,
     "implemented": 4,
-    "missing": [
-      "ScreenOrientation.lock",
-      "ScreenOrientation.unlock"
-    ]
+    "missing": ["ScreenOrientation.lock", "ScreenOrientation.unlock"]
   },
   "screen-wake-lock": {
     "members": 6,
@@ -3289,9 +3144,7 @@
   "scroll-to-text-fragment": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "Document.fragmentDirective"
-    ]
+    "missing": ["Document.fragmentDirective"]
   },
   "secure-payment-confirmation": {
     "members": 2,
@@ -3304,10 +3157,7 @@
   "selection-api": {
     "members": 29,
     "implemented": 27,
-    "missing": [
-      "Selection.getComposedRanges",
-      "Selection.modify"
-    ]
+    "missing": ["Selection.getComposedRanges", "Selection.modify"]
   },
   "serial": {
     "members": 17,
@@ -3501,10 +3351,7 @@
   "storage-access": {
     "members": 2,
     "implemented": 0,
-    "missing": [
-      "Document.hasStorageAccess",
-      "Document.requestStorageAccess"
-    ]
+    "missing": ["Document.hasStorageAccess", "Document.requestStorageAccess"]
   },
   "storage-buckets": {
     "members": 13,
@@ -3766,9 +3613,7 @@
   "vibration": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "Navigator.vibrate"
-    ]
+    "missing": ["Navigator.vibrate"]
   },
   "video-rvfc": {
     "members": 2,
@@ -3793,9 +3638,7 @@
   "wai-aria": {
     "members": 53,
     "implemented": 52,
-    "missing": [
-      "ARIANotifyMixin.ariaNotify"
-    ]
+    "missing": ["ARIANotifyMixin.ariaNotify"]
   },
   "wasm-js-api": {
     "members": 29,
@@ -3834,10 +3677,7 @@
   "wasm-web-api": {
     "members": 2,
     "implemented": 0,
-    "missing": [
-      "WebAssembly.compileStreaming",
-      "WebAssembly.instantiateStreaming"
-    ]
+    "missing": ["WebAssembly.compileStreaming", "WebAssembly.instantiateStreaming"]
   },
   "web-animations-2": {
     "members": 29,
@@ -3977,17 +3817,12 @@
   "web-otp": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "OTPCredential.code"
-    ]
+    "missing": ["OTPCredential.code"]
   },
   "web-share": {
     "members": 2,
     "implemented": 0,
-    "missing": [
-      "Navigator.share",
-      "Navigator.canShare"
-    ]
+    "missing": ["Navigator.share", "Navigator.canShare"]
   },
   "webaudio": {
     "members": 213,
@@ -4360,9 +4195,7 @@
   "webdriver": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "NavigatorAutomationInformation.webdriver"
-    ]
+    "missing": ["NavigatorAutomationInformation.webdriver"]
   },
   "webgl1": {
     "members": 452,
@@ -5048,9 +4881,7 @@
   "webrtc-priority": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "RTCDataChannel.priority"
-    ]
+    "missing": ["RTCDataChannel.priority"]
   },
   "webrtc": {
     "members": 170,
@@ -5295,16 +5126,12 @@
   "webxr-dom-overlays": {
     "members": 2,
     "implemented": 1,
-    "missing": [
-      "XRSession.domOverlayState"
-    ]
+    "missing": ["XRSession.domOverlayState"]
   },
   "webxr-gamepads-module": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "XRInputSource.gamepad"
-    ]
+    "missing": ["XRInputSource.gamepad"]
   },
   "webxr-hand-input": {
     "members": 9,

@@ -1959,7 +1959,7 @@ const HOST_PATCHES = [
     name: "SystemTime",
     from: "NumFromInt(s.clock)",
     to: `LET page == PageAgent(s) IN
-  IF page.timeOrigin = Absent THEN ${CLOCK_STOP}
+  IF page.timeOrigin = Absent THEN NumFromInt(s.clock)
   ELSE NumAdd(NumMul(NumFromInt(page.timeOrigin[1]), NumFromInt(1000000)), NumFromInt(page.timeOrigin[2] + page.time))`,
   },
   {

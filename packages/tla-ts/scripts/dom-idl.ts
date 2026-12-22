@@ -164,9 +164,7 @@ export const readWebIdl = (directory: string) => {
           (scope) => !isPart || getScopes(attributes).includes(scope),
         );
         idl.memberScopes.set(member, scopes);
-        const isWholeSecure =
-          getAttribute(attributes, "SecureContext") !== undefined &&
-          isPart;
+        const isWholeSecure = getAttribute(attributes, "SecureContext") !== undefined && isPart;
         if (isWholeSecure || getAttribute(member.extAttrs, "SecureContext") !== undefined) {
           idl.secureMembers.add(member);
         }
