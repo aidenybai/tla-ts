@@ -9,6 +9,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { createRequire } from "node:module";
 import { basename, dirname, join } from "node:path";
 import { build } from "vite-plus";
 import { describe, expect, it } from "vite-plus/test";
@@ -60,6 +61,38 @@ const writeBundlerProject = (files: Record<string, string>) => {
     writeFileSync(join(directory, entry[0]), entry[1]);
   }
   return directory;
+};
+
+const getServerProject = (directory: string) => {
+  const file = join(directory, "main.ts");
+  const typescript = createRequire(import.meta.url).resolve("@typescript/typescript6");
+  const server = spawnSync(
+    process.execPath,
+    [
+      createRequire(typescript).resolve("@typescript/old/lib/tsserver.js"),
+      "--disableAutomaticTypingAcquisition",
+    ],
+    {
+      encoding: "utf8",
+      input: [
+        { seq: 1, type: "request", command: "open", arguments: { file } },
+        {
+          seq: 2,
+          type: "request",
+          command: "projectInfo",
+          arguments: { file, needFileNameList: false },
+        },
+      ]
+        .map((request) => `${JSON.stringify(request)}\n`)
+        .join(""),
+    },
+  );
+  const response = server.stdout
+    .split("\n")
+    .filter((line) => line.startsWith("{"))
+    .map((line) => JSON.parse(line))
+    .find((message) => message.command === "projectInfo");
+  return basename(response.body.configFileName);
 };
 
 // Node's exit running tsc's output of a project's main.ts, and the CLI's checking main.ts.
@@ -661,6 +694,58 @@ registerHooks({
         expect(node.status).toBe(1);
         expect(node.stderr).toContain("ERR_MODULE_NOT_FOUND");
         expect(getExit(runCli(directory, ["main.ts"]))).toEqual(getExit(node));
+      });
+    },
+  );
+
+  describe.each<[string, Record<string, string[]>, string]>([
+    ["the nearest tsconfig references both", { "tsconfig.json": ["first", "second"] }, "first"],
+    [
+      "the nearest tsconfig references the second and a project that references the first",
+      { "tsconfig.json": ["outer", "second"], "tsconfig.outer.json": ["first"] },
+      "second",
+    ],
+    [
+      "the first is a level deeper below an earlier reference than the second is below a later one",
+      {
+        "tsconfig.json": ["outer", "other"],
+        "tsconfig.outer.json": ["inner"],
+        "tsconfig.inner.json": ["first"],
+        "tsconfig.other.json": ["second"],
+      },
+      "first",
+    ],
+  ])(
+    "reads a file that two projects include by the one that TypeScript's server picks where %s",
+    (_title, references, picked) => {
+      it.each(["first", "second"])("and only the %s is a bundler project", (bundler) => {
+        const getOptions = (name: string) =>
+          name === bundler
+            ? '"module": "esnext", "moduleResolution": "bundler"'
+            : '"module": "nodenext"';
+        const directory = writeBundlerProject({
+          ...Object.fromEntries(
+            Object.entries(references).map((entry) => [
+              entry[0],
+              `${JSON.stringify({ files: [], references: entry[1].map((path) => ({ path: `./tsconfig.${path}.json` })) })}\n`,
+            ]),
+          ),
+          ...Object.fromEntries(
+            ["first", "second"].map((name) => [
+              `tsconfig.${name}.json`,
+              `{ "compilerOptions": { "composite": true, ${getOptions(name)}, "strict": true }, "include": ["*.ts"] }\n`,
+            ]),
+          ),
+          "two.ts": "export const two: number = 2;\n",
+          "main.ts":
+            'import { two } from "./two";\nif (two !== 2) {\n    throw new Error("two");\n}\n',
+        });
+        const node = runNode(directory, "main.ts");
+        expect(node.stderr).toContain("ERR_MODULE_NOT_FOUND");
+        expect(getServerProject(directory)).toBe(`tsconfig.${picked}.json`);
+        expect(getExit(runCli(directory, ["main.ts"]))).toEqual(
+          bundler === picked ? [0, ""] : getExit(node),
+        );
       });
     },
   );
