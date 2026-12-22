@@ -37,6 +37,7 @@ import type {
   Callback,
   CallLemma,
   LemmaApplication,
+  LemmaConclusion,
   TracedCall,
   TracedPath,
   Tracer,
@@ -127,9 +128,10 @@ interface StepContext extends StepOptions {
 }
 
 const HEAP_OPERATORS = new Set(["HeapSet", "HeapAppend", "HeapTruncate"]);
-const LIBRARY_LEMMAS = new Map([["Cardinality", ["FS_EmptySet"]]]);
+const LIBRARY_LEMMAS = new Map([["Cardinality", ["FS_EmptySet", "FS_Singleton"]]]);
 /** The facts that hold by definition, which check() can't evaluate. */
 export const ASSUMED_FACT = /^Js(?:ModelValue|Finished)_/;
+const UPDATED_FIELD = /!\.(\w+)/g;
 const NAMED_UPDATE = "EXCEPT !.props[(-1)]";
 const COMPUTED_OPERATORS = ["@@", ":>"];
 const FUNCTION_NAME = /\bJsV\d+\b/g;
@@ -564,6 +566,25 @@ const emitRealmKept = (call: TracedCall, context: StepContext) => {
   return [label];
 };
 
+const emitKeptPages = (call: TracedCall, context: StepContext) => {
+  if (call.operator !== "BaseKept") return [];
+  const base = applyFunction(context.terms.base, "objs");
+  const kept = applyFunction(call.args[2], "objs");
+  const frame = getRealmFrame(kept, getHeapSize(base), context);
+  if (kept === base || frame === undefined) return [];
+  const [pages, basePages] = [kept, base].map((heap) => `${getTerm(heap, context.terms)}.pages`);
+  return [
+    pushStep(
+      context,
+      `\\A jsPage \\in DOMAIN ${basePages} : IF Len(${pages}[jsPage]) = Len(${basePages}[jsPage]) THEN ${pages}[jsPage] = ${basePages}[jsPage] ELSE SubSeq(${pages}[jsPage], 1, Len(${basePages}[jsPage])) = ${basePages}[jsPage]`,
+      getBy(
+        ["JsHeapKept", ...frame, ...getHeapFacts(kept, context), ...getHeapFacts(base, context)],
+        [],
+      ),
+    ),
+  ];
+};
+
 const getLifted = (operator: string, context: StepContext) => {
   if (!context.lifted.has(operator)) {
     context.lifted.set(
@@ -646,6 +667,15 @@ const emitComputed = (computed: Computed, cited: readonly string[], context: Ste
   terms.facts.clear();
   const statement = `${computed.text} = ${value}`;
   if (computed.isClosed) return getFactName(statement, context);
+  const kept = typeof computed.value === "object" ? terms.byValue.get(computed.value) : undefined;
+  if (kept !== undefined) {
+    const fields = new Set([...computed.text.matchAll(UPDATED_FIELD)].map((match) => match[1]));
+    return pushStep(
+      context,
+      statement,
+      getBy([getCopyFact(kept, context), ...getStateFacts(kept, fields, context)], []),
+    );
+  }
   const part = computed.part;
   const operators = [
     ...COMPUTED_OPERATORS.filter((operator) => computed.text.includes(operator)),
@@ -852,13 +882,15 @@ const emitApplication = (
   statement: string,
   lemma: CallLemma,
   application: LemmaApplication,
+  conclusion: LemmaConclusion,
+  held: readonly string[],
   facts: readonly string[],
   context: StepContext,
 ) => {
   const level = `<${context.level + 1}>`;
   const writeTerm = (value: Value) => getTerm(value, context.terms);
   const getNames = (values: readonly Value[]) =>
-    values.flatMap((value) => getFunctionNames(writeTerm(value)));
+    values.flatMap((value) => getReachedFunctions(writeTerm(value), context.terms));
   const hidden = [...application.hidden.keys()];
   const givenLabels = application.given.map((_premise, index) => `${level}${index + 1}`);
   const last = `${level}${givenLabels.length + 1}`;
@@ -869,13 +901,18 @@ const emitApplication = (
     ...application.given.flatMap((premise, index) => [
       `  ${givenLabels[index]}. ${premise.write(writeTerm)}`,
       `    ${getBy(
-        premise.facts.map((fact) => getFactName(fact, context)),
+        [
+          ...givenLabels.slice(0, index),
+          ...held,
+          ...premise.lemmas,
+          ...premise.facts.map((fact) => getFactName(fact, context)),
+        ],
         [...premise.definitions, ...getNames(premise.unfolded)],
       )}`,
     ]),
     `  ${level} HIDE ${context.used.join(", ")}${context.used.length === 0 ? "" : " "}DEF ${hidden.join(", ")}`,
-    `  ${last}. ${application.write(writeTerm)}`,
-    `    ${getBy([...givenLabels, ...application.names], [])}`,
+    `  ${last}. ${conclusion.write(writeTerm)}`,
+    `    ${getBy([...givenLabels, ...conclusion.names], [])}`,
     `  ${level} QED ${getBy(
       [
         last,
@@ -1028,12 +1065,17 @@ const emitCall = (call: TracedCall, context: StepContext): string[] => {
       [...lemma.names, ...facts, ...lemma.facts.map((fact) => getFactName(fact, context))],
       lemma.definitions,
     );
-    const domain =
-      unfolding === undefined ? [] : [pushStep(context, applied(unfolding.domain), reason)];
+    const application = lemma.application;
+    const finishing = application?.finishing;
+    const domain = (unfolding === undefined ? [] : [applied(unfolding.domain)]).map((finished) =>
+      application === undefined || finishing === undefined
+        ? pushStep(context, finished, reason)
+        : emitApplication(finished, lemma, application, finishing, children, facts, context),
+    );
     const value =
-      lemma.application === undefined
+      application === undefined
         ? pushStep(context, statement, reason)
-        : emitApplication(statement, lemma, lemma.application, facts, context);
+        : emitApplication(statement, lemma, application, application, children, facts, context);
     if (lemma.fact !== undefined) {
       useStep(context, pushStep(context, lemma.fact, reason));
     }
@@ -1052,7 +1094,7 @@ const emitCall = (call: TracedCall, context: StepContext): string[] => {
         emitComputed(entry, getComputedCites(entry, values, computed, facts, context), context),
     });
   }
-  cited.push(...computed.map((step) => step.label));
+  cited.push(...computed.map((step) => step.label), ...emitKeptPages(call, context));
   cited.push(
     ...emitAliases(
       [call.result, ...calls.flatMap((child) => child.args)],

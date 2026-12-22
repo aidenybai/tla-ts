@@ -264,6 +264,7 @@ export const createCallbackSummaries = () => {
           ["type", "boolean"],
           ["value", value],
         ]),
+        calls: [],
         callback,
         lemma: undefined,
       };
@@ -282,6 +283,7 @@ export const createCallbackSummaries = () => {
         ["type", "larray"],
         ["elems", createSequence(symbols, { ...sequence, source: filtered, size })],
       ]),
+      calls: [],
       callback,
       lemma: undefined,
     };

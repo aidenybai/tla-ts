@@ -362,7 +362,23 @@ LEMMA JsEmptyTail == \A s : SubSeq(s, 2, 1) = <<>>
   <1>1. 2 \in Int /\ 1 \in Int /\ 2 = 1 + 1 BY JsSMT
   <1> QED BY Zenon, JsEmptySubSeq, <1>1`;
 
-export const SAME_HEAP_LEMMA = String.raw`LEMMA JsHeapSame == \A g, h :
+export const SAME_HEAP_LEMMA = String.raw`LEMMA JsHeapSlot == \A n \in Nat : \A p \in 1..JsPages(n) : \A q \in 1..JsPageLen(n, p) :
+    (p - 1) * 256 + q \in 1..n /\ JsPageOf((p - 1) * 256 + q) = p /\ JsSlotOf((p - 1) * 256 + q) = q
+  <1> SUFFICES ASSUME NEW n \in Nat, NEW p \in 1..JsPages(n), NEW q \in 1..JsPageLen(n, p)
+               PROVE (p - 1) * 256 + q \in 1..n /\ JsPageOf((p - 1) * 256 + q) = p /\ JsSlotOf((p - 1) * 256 + q) = q
+    OBVIOUS
+  <1> DEFINE i == (p - 1) * 256 + q
+  <1>1. q \in 1..256 /\ i \in 1..n BY DEF JsPages, JsPageLen
+  <1>2. i - 1 = 256 * (p - 1) + (q - 1) /\ q - 1 \in 0..255 BY <1>1
+  <1>3. JsPageOf(i) = p /\ JsSlotOf(i) = q
+    <2> HIDE DEF i
+    <2>1. i - 1 \in Nat /\ p - 1 \in Int BY <1>1, <1>2
+    <2>2. (i - 1) \div 256 = p - 1 BY <1>2, <2>1, D0
+    <2>3. i - 1 = 256 * ((i - 1) \div 256) + ((i - 1) % 256) /\ (i - 1) % 256 \in 0..255 BY <2>1, A0
+    <2>4. (i - 1) % 256 = q - 1 BY <1>1, <1>2, <2>2, <2>3
+    <2> QED BY <1>1, <2>2, <2>4 DEF JsPageOf, JsSlotOf
+  <1> QED BY <1>1, <1>3
+LEMMA JsHeapSame == \A g, h :
     JsHeap(g) /\ JsHeap(h) /\ g.size = h.size /\ (\A i \in 1..h.size : HeapGet(g, i) = HeapGet(h, i)) => g = h
   <1> SUFFICES ASSUME NEW g, NEW h, JsHeap(g), JsHeap(h), g.size = h.size,
                       \A i \in 1..h.size : HeapGet(g, i) = HeapGet(h, i)
@@ -371,23 +387,43 @@ export const SAME_HEAP_LEMMA = String.raw`LEMMA JsHeapSame == \A g, h :
   <1>1. h.size \in Nat BY DEF JsHeap
   <1>2. ASSUME NEW p \in 1..JsPages(h.size), NEW q \in 1..JsPageLen(h.size, p)
         PROVE g.pages[p][q] = h.pages[p][q]
-    <2> DEFINE i == (p - 1) * 256 + q
-    <2>1. q \in 1..256 /\ i \in 1..h.size BY <1>1 DEF JsPages, JsPageLen
-    <2>2. i - 1 = 256 * (p - 1) + (q - 1) /\ q - 1 \in 0..255 BY <2>1
-    <2>3. JsPageOf(i) = p /\ JsSlotOf(i) = q
-      <3> HIDE DEF i
-      <3>1. i - 1 \in Nat /\ p - 1 \in Int BY <2>1, <2>2
-      <3>2. (i - 1) \div 256 = p - 1 BY <2>2, <3>1, D0
-      <3>3. i - 1 = 256 * ((i - 1) \div 256) + ((i - 1) % 256) /\ (i - 1) % 256 \in 0..255 BY <3>1, A0
-      <3>4. (i - 1) % 256 = q - 1 BY <2>1, <2>2, <3>2, <3>3
-      <3> QED BY <2>1, <3>2, <3>4 DEF JsPageOf, JsSlotOf
-    <2>4. HeapGet(g, i) = HeapGet(h, i) BY <2>1
-    <2> HIDE DEF i
-    <2> QED BY <2>3, <2>4, JsHeapGet
+    BY <1>1, JsHeapSlot, JsHeapGet
   <1>3. \A p \in 1..JsPages(h.size) : g.pages[p] = h.pages[p]
     BY <1>2 DEF JsHeap, JsSeq
   <1>4. g.pages = h.pages BY <1>3 DEF JsHeap, JsSeq
-  <1> QED BY <1>4 DEF JsHeap`;
+  <1> QED BY <1>4 DEF JsHeap
+LEMMA JsHeapKept == \A g, h :
+    JsHeap(g) /\ JsHeap(h) /\ h.size <= g.size /\ (\A i \in 1..h.size : HeapGet(g, i) = HeapGet(h, i)) =>
+    \A p \in DOMAIN h.pages : IF Len(g.pages[p]) = Len(h.pages[p])
+                              THEN g.pages[p] = h.pages[p]
+                              ELSE SubSeq(g.pages[p], 1, Len(h.pages[p])) = h.pages[p]
+  <1> SUFFICES ASSUME NEW g, NEW h, JsHeap(g), JsHeap(h), h.size <= g.size,
+                      \A i \in 1..h.size : HeapGet(g, i) = HeapGet(h, i),
+                      NEW p \in DOMAIN h.pages
+               PROVE IF Len(g.pages[p]) = Len(h.pages[p])
+                     THEN g.pages[p] = h.pages[p]
+                     ELSE SubSeq(g.pages[p], 1, Len(h.pages[p])) = h.pages[p]
+    OBVIOUS
+  <1> DEFINE m == JsPageLen(h.size, p)
+             n == JsPageLen(g.size, p)
+  <1>1. h.size \in Nat /\ g.size \in Nat BY DEF JsHeap
+  <1>2. p \in 1..JsPages(h.size) BY <1>1 DEF JsHeap, JsSeq
+  <1>3. p \in 1..JsPages(g.size) /\ m \in Nat /\ n \in Nat /\ m <= n BY <1>1, <1>2 DEF JsPages, JsPageLen
+  <1>4. JsSeq(h.pages[p], m) /\ JsSeq(g.pages[p], n) BY <1>2, <1>3 DEF JsHeap
+  <1>5. Len(h.pages[p]) = m /\ Len(g.pages[p]) = n BY <1>4, JsIsSeq
+  <1>6. \A q \in 1..m : g.pages[p][q] = h.pages[p][q]
+    BY <1>1, <1>2, JsHeapSlot, JsHeapGet
+  <1> HIDE DEF m, n
+  <1>7. CASE m = n BY <1>4, <1>5, <1>6, <1>7 DEF JsSeq
+  <1>8. CASE m # n
+    <2>1. 1 \in Int /\ m \in Int /\ 1 <= m + 1 /\ 1 + m - 1 = m BY <1>3
+    <2>2. JsSeq(SubSeq(g.pages[p], 1, m), m) /\ \A q \in 1..m : SubSeq(g.pages[p], 1, m)[q] = g.pages[p][q]
+      <3>1. /\ JsSeq(SubSeq(g.pages[p], 1, m), 1 + m - 1)
+            /\ \A q \in 1..(1 + m - 1) : SubSeq(g.pages[p], 1, m)[q] = g.pages[p][q + 1 - 1]
+        BY <2>1, JsSubSeq
+      <3> QED BY <2>1, <3>1
+    <2> QED BY <1>4, <1>5, <1>6, <1>8, <2>2 DEF JsSeq
+  <1> QED BY <1>3, <1>7, <1>8`;
 
 export const REALM_LEMMA = String.raw`LEMMA JsRealmKept == \A s, initial, count :
     /\ JsHeap(initial.objs) /\ initial.objs.size = count

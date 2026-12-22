@@ -126,6 +126,8 @@ export interface Symbols {
   range: Interval;
 }
 
+/** The code units of the name of the length of an array. */
+export const LENGTH_UNITS = [108, 101, 110, 103, 116, 104];
 const DECISION_LIMIT = 200;
 
 /** The range of an integer that nothing bounds. */
@@ -494,6 +496,21 @@ const getSequenceEquality = (symbols: Symbols, left: Value, right: Value): Value
   return getEquality(symbols, createLinear(symbols, getSequenceLength(symbolic)), 0);
 };
 
+const isLengthName = (units: readonly Value[] | undefined) =>
+  units?.length === LENGTH_UNITS.length &&
+  units.every((unit, index) => unit === LENGTH_UNITS[index]);
+
+const separateDigits = (symbols: Symbols, index: Value) => {
+  const range = { low: 0, high: 65_535 };
+  assumeRange(symbols, index, range, getIntervalTerm(range));
+  const text = `JsDigits(${getLinearText(getLinear(symbols, index))})`;
+  symbols.reads.set(text, {
+    value: addSymbol(symbols, { kind: "Digits", index }),
+    facts: [`${text} # <<${LENGTH_UNITS.join(", ")}>>`],
+    lemmas: ["JsArrayKeyUnnamed"],
+  });
+};
+
 /** Whether left equals right: a boolean where the values settle it, else a symbolic boolean. */
 export const getEquality = (symbols: Symbols, left: Value, right: Value): Value => {
   if (left === right) return true;
@@ -505,6 +522,12 @@ export const getEquality = (symbols: Symbols, left: Value, right: Value): Value 
     if (kind === "Sequence") return getSequenceEquality(symbols, left, right);
     if (kind === "Properties" || kind === "Digits") {
       if (isSameValue(symbols, left, right)) return true;
+      const digits = leftSymbolic ?? rightSymbolic;
+      const units = getSequenceElements(leftSymbolic === undefined ? left : right);
+      if (digits?.kind === "Digits" && isLengthName(units)) {
+        separateDigits(symbols, digits.index);
+        return false;
+      }
       throw new TlaTypeScriptError("tla-ts can't compare the properties of a symbolic array");
     }
     if (kind === "Integer") {

@@ -53,7 +53,7 @@ interface WalkPath {
 
 interface Span {
   from: Linear;
-  to: Linear;
+  end: Linear;
 }
 
 /** A walk over a symbolic sequence whose visits each add what its element gives to an integer. */
@@ -73,7 +73,6 @@ export interface WalkSummary {
   paths: WalkPath[];
 }
 
-/** The part of a walk's summary that the trace of its body reads. */
 type WalkStart = Pick<WalkSummary, "index" | "sequence" | "start" | "args">;
 
 interface Visit {
@@ -138,11 +137,11 @@ const takeHypothesis = (tracer: Tracer, visit: Visit, args: readonly Value[]) =>
   const walk = visit.walk;
   const symbols = tracer.symbols;
   const from = findIndex(symbols, args[2]);
-  const to = findIndex(symbols, args[3]);
+  const end = findIndex(symbols, args[3]);
   const sum = findSum(symbols, args[6]);
   if (
     from === undefined ||
-    to === undefined ||
+    end === undefined ||
     sum === undefined ||
     ![0, 1, 4, 5].every((index) => isSameValue(symbols, args[index], walk.args[index])) ||
     !isSameValue(symbols, replaceSum(args[6], false), replaceSum(walk.args[6], false))
@@ -159,12 +158,13 @@ const takeHypothesis = (tracer: Tracer, visit: Visit, args: readonly Value[]) =>
   }
   if (isVisited && before !== undefined) visit.added = addLinear(sum, before, -1);
   visit.states.push(args[0]);
-  visit.spans.push({ from, to });
+  visit.spans.push({ from, end });
   return {
     result: evaluateApart(tracer, "VisitNext", [
       args[0],
-      replaceSum(args[6], createPartial(symbols, walk, to)),
+      replaceSum(args[6], createPartial(symbols, walk, end)),
     ]),
+    calls: [],
     callback: undefined,
     lemma: {
       names: [HYPOTHESIS],
@@ -312,6 +312,7 @@ export const createWalkSummaries = (parameters: readonly string[]) => {
         args[0],
         replaceSum(args[6], createSum(symbols, summary.start, getSummedTerm(summary))),
       ]),
+      calls: [],
       callback: undefined,
       lemma: {
         names: [`JsWalk${summary.index}`],
@@ -377,9 +378,9 @@ export const planWalk = (summary: WalkSummary, terms: Terms) => {
 
 const getSpanText = (walk: WalkStart, span: Span) => {
   const from = getLinearText(span.from);
-  const to = getLinearText(span.to);
+  const end = getLinearText(span.end);
   const range = `0..${walk.sequence.size}`;
-  return `${from} \\in ${range} /\\ ${to} \\in ${range} /\\ ${from} <= ${to} /\\ ${to} - (${from}) < ${HIGH} - ${LOW}`;
+  return `${from} \\in ${range} /\\ ${end} \\in ${range} /\\ ${from} <= ${end} /\\ ${end} - (${from}) < ${HIGH} - ${LOW}`;
 };
 
 const indent = (lines: readonly string[]) => lines.map((line) => `  ${line}`);

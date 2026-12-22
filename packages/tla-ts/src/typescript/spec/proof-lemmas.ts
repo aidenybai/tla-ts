@@ -10,6 +10,7 @@ JsBools == {[type |-> "boolean", value |-> b] : b \in BOOLEAN}
 IsJsArray(v, S) == v.elems \in Seq(S) /\ Len(v.elems) < IntLimit /\ v = [type |-> "larray", elems |-> v.elems]`;
 
 /** Lemmas that the literals of the values that a trace names have their shapes. */
+export const ELEMENT_LEMMAS = ["JsIsIntMember", "JsIsBoolMember", "JsAppendTyped", "JsDropTyped"];
 export const SHAPE_LEMMAS = String.raw`LEMMA JsIsInt == \A i, n : i \in JsIntRange /\ n = (i < 0) =>
     IsJsInt([type |-> "number", value |-> [e |-> 0, i |-> i, k |-> "int", m |-> <<>>, neg |-> n]])
   BY Zenon DEF IsJsInt, JsInt

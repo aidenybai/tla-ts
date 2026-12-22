@@ -1,6 +1,7 @@
 import type { CompiledSource } from "../../compile";
 import { TlaEvaluationError, TlaTypeScriptError } from "../../errors";
 import { applyFunction, createRecord, createTuple, type Value } from "../../values";
+import { summarizeArrayWrite } from "./proof-array-writes";
 import { summarizeArray } from "./proof-arrays";
 import {
   COLLECTING_OPERATORS,
@@ -276,6 +277,7 @@ export const traceActions = (
     if (operator === "NumFromInt") assumeRange(inner.symbols, args[0], range, "JsIntRange");
     return (
       summarizeArray(inner, operator, args, operators) ??
+      summarizeArrayWrite(inner, operator, args, operators) ??
       callbacks.summarize(inner, operator, args, operators) ??
       walks.summarize(inner, operator, args, operators) ??
       loops.summarize(inner, operator, args, operators)
@@ -472,6 +474,9 @@ export const writeActionProofs = (
   const facts = new Map<string, string>();
   const lifted = new Map<string, LiftedOperator | undefined>();
   const arms = new Map<string, Arm | undefined>();
+  for (const entry of traced.paths) {
+    for (const parameter of entry.action.parameters) addParameter(terms, parameter.name);
+  }
   planLoops(traced.summaries, terms);
   for (const summary of traced.walks) planWalk(summary, terms);
   for (const callback of traced.callbacks) defineCallback(callback, terms);

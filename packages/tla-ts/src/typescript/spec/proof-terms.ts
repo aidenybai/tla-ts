@@ -309,7 +309,7 @@ const getParameters = (text: string, terms: Terms) =>
 
 /** Lets lemmas bind parameter, so that the states and functions that hold it take it. */
 export const addParameter = (terms: Terms, parameter: string) => {
-  terms.parameters.set(parameter, new RegExp(`\\b${parameter}\\b`));
+  terms.parameters.set(parameter, new RegExp(`(?<![.!"\\w])${parameter}(?!\\w|"| \\|->)`));
 };
 
 const getApplication = (operator: string, parameters: readonly string[]) =>

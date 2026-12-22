@@ -4,9 +4,11 @@ import {
   createFunction,
   createRecord,
   formatValue,
+  getSequenceElements,
   updateFunction,
   type Value,
 } from "../../values";
+import { ELEMENT_LEMMAS } from "./proof-lemmas";
 import { NAMED_BUCKET, readSequence } from "./proof-sequences";
 import {
   addLinear,
@@ -20,6 +22,7 @@ import {
   getSequenceLength,
   getSymbolic,
   isAtLeastZero,
+  type Linear,
   type Symbols,
   type SymbolicProperties,
   type SymbolicSequence,
@@ -27,10 +30,13 @@ import {
 import { getRecordField } from "./proof-terms";
 import {
   evaluateApart,
+  evaluateName,
   type CallLemma,
   type LemmaPremise,
   type Summarize,
+  type TracedCall,
   type Tracer,
+  type WriteTerm,
 } from "./proof-trace";
 
 /** What the name of a lemma that JS.tla's walk over a sequence changes nothing starts with. */
@@ -128,6 +134,35 @@ LEMMA JsArrayHeldIndex == \A o, e, n, i : JsLength(e) /\ o.props = JsArrayProps(
   BY Zenon, JsArrayIndexed
 LEMMA JsArrayIndex == \A o, e, n, i : JsLength(e) /\ o.props = JsArrayProps(e, n) /\ i \in 0..(Len(e) - 1) => OrdinaryGetOwnProperty(o, JsKey(i)) = DataDesc(e[i + 1], TRUE, TRUE, TRUE)
   BY Zenon, JsArrayIndexed
+LEMMA JsArrayPast == \A o, e, n, i : JsLength(e) /\ o.props = JsArrayProps(e, n) /\ i \in Len(e)..65535 =>
+    HasProp(o, JsKey(i)) = FALSE /\ OrdinaryGetOwnProperty(o, JsKey(i)) = Absent
+  <1> SUFFICES ASSUME NEW o, NEW e, NEW n, NEW i, JsLength(e), o.props = JsArrayProps(e, n), i \in Len(e)..65535
+      PROVE HasProp(o, JsKey(i)) = FALSE
+    BY DEF OrdinaryGetOwnProperty
+  <1> DEFINE b == i \div 100
+  <1>1. i \in 0..65535 /\ Len(e) \in Nat BY DEF JsLength
+  <1>2. PropBucket(JsKey(i)) = b /\ UnitsValue(JsDigits(i)) = i /\ b # NamedBucket BY <1>1, JsIndexKeys DEF NamedBucket
+  <1>3. ASSUME b \in DOMAIN o.props, JsKey(i) \in DOMAIN o.props[b] PROVE FALSE
+    <2>1. b \in JsBuckets(e) /\ o.props[b] = JsBucket(e, b) BY <1>1, <1>3 DEF JsArrayProps
+    <2>2. PICK j \in IntegerMax(b * 100, 0)..IntegerMin(b * 100 + 99, Len(e) - 1) : JsKey(i) = Str(NumToString(NumFromInt(j)))
+      BY <1>3, <2>1 DEF JsBucket
+    <2>3. j \in 0..(Len(e) - 1) /\ j \in 0..65535 BY <1>1, <2>2 DEF IntegerMax, IntegerMin, JsLength
+    <2>4. JsKey(i) = JsKey(j) BY <2>2, <2>3, JsIndexKeys DEF JsKey, JsDigits, Str
+    <2>5. JsDigits(i) = JsDigits(j) BY <2>4 DEF JsKey
+    <2>6. i = j BY <1>1, <2>3, <2>5, JsIndexKeys
+    <2> QED BY <1>1, <2>3, <2>6
+  <1> QED BY <1>2, <1>3 DEF HasProp
+LEMMA JsArrayFreeIndex == \A o, e, n, i : JsLength(e) /\ o.props = JsArrayProps(e, n) /\ i \in Len(e)..65535 => HasProp(o, JsKey(i)) = FALSE
+  BY JsArrayPast
+LEMMA JsArrayPastEnd == \A o, e, n, i : JsLength(e) /\ o.props = JsArrayProps(e, n) /\ i \in Len(e)..65535 => OrdinaryGetOwnProperty(o, JsKey(i)) = Absent
+  BY JsArrayPast
+LEMMA JsUnindexedHeld == \A o, i : DOMAIN o.props \subseteq {-1} /\ i \in 0..65535 => HasProp(o, JsKey(i)) = FALSE
+  <1> SUFFICES ASSUME NEW o, NEW i \in 0..65535, DOMAIN o.props \subseteq {-1} PROVE HasProp(o, JsKey(i)) = FALSE OBVIOUS
+  <1>1. PropBucket(JsKey(i)) = i \div 100 BY JsIndexKeys
+  <1>2. i \div 100 # -1 OBVIOUS
+  <1> QED BY <1>1, <1>2 DEF HasProp, NamedBucket
+LEMMA JsUnindexed == \A o, i : DOMAIN o.props \subseteq {-1} /\ i \in 0..65535 => OrdinaryGetOwnProperty(o, JsKey(i)) = Absent
+  BY JsUnindexedHeld DEF OrdinaryGetOwnProperty
 LEMMA JsArrayData == \A v : DataDesc(v, TRUE, TRUE, TRUE) = [configurable |-> [type |-> "boolean", value |-> TRUE], enumerable |-> [type |-> "boolean", value |-> TRUE], get |-> Absent, set |-> Absent, value |-> v, writable |-> [type |-> "boolean", value |-> TRUE]]
   BY DEF DataDesc, Bool, True
 LEMMA JsArrayHeld == \A o, e, n, k : o.props = JsArrayProps(e, n) /\ PropBucket(k) = -1 /\ "randomKeys" \notin DOMAIN o /\ "host" \notin DOMAIN k =>
@@ -175,11 +210,15 @@ export const writeMaterializedLemma = (set: string) => {
   <1> QED BY <1>4 DEF P`;
 };
 
-const LENGTHS = { low: 0, high: 65_536 };
+/** The lengths of the arrays that JS.tla lowers. */
+export const LENGTHS = { low: 0, high: 65_536 };
 const ELEMENT = "jsElement";
-const ARRAY = "jsArray";
-const PROPERTY = "jsProperty";
+/** The names that a proof hides an array object and a property key behind. */
+export const ARRAY = "jsArray";
+export const PROPERTY = "jsProperty";
 const EXOTIC = "jsExotic";
+/** The indices of the elements of those arrays. */
+export const INDICES = { low: 0, high: LENGTHS.high - 1 };
 const PLAIN_TYPES = ["number", "boolean"];
 const ONE = { terms: [], offset: 1 };
 
@@ -190,47 +229,88 @@ export const getProperties = (symbols: Symbols, object: Value) => {
   return symbolic?.kind === "Properties" ? symbolic : undefined;
 };
 
-const getIndex = (symbols: Symbols, key: Value) => {
+/** The index that key is the text of, where it is a symbol. */
+export const findIndexOf = (symbols: Symbols, key: Value) => {
   const units = getRecordField(key, "value");
   const symbolic = units === undefined ? undefined : getSymbolic(symbols, units);
   return symbolic?.kind === "Digits" ? symbolic.index : undefined;
 };
 
-const createPremise = (
+/** The index that key is the text of, where it has no symbols. */
+export const findKnownIndex = (key: Value) => {
+  const units = getRecordField(key, "value");
+  const elements = units === undefined ? undefined : getSequenceElements(units);
+  const text = String.fromCharCode(...(elements ?? []).map(Number));
+  return /^(?:0|[1-9]\d{0,4})$/.test(text) ? Number(text) : undefined;
+};
+
+const formatDigits = (index: number) =>
+  `<<${[...String(index)].map((digit) => digit.charCodeAt(0)).join(", ")}>>`;
+
+/** Something that a lemma asks of the arguments of a call, which write states. */
+export const createPremise = (
   write: LemmaPremise["write"],
   premise: Partial<LemmaPremise> = {},
-): LemmaPremise => ({ write, definitions: [], unfolded: [], facts: [], ...premise });
+): LemmaPremise => ({ write, lemmas: [], definitions: [], unfolded: [], facts: [], ...premise });
 
-const createPropsPremise = (object: Value) =>
+/** The premise that the hidden array object holds the properties of object. */
+export const createPropsPremise = (object: Value) =>
   createPremise((writeTerm) => `${ARRAY}.props = ${writeTerm(applyFunction(object, "props"))}`);
 
-const getLengthPremise = (sequence: SymbolicSequence) => {
-  if (sequence.dropped + sequence.added.length > 0) {
-    throw new TlaTypeScriptError("tla-ts can't prove a step on an array of a changed sequence");
-  }
-  return createPremise(() => `JsLength(${sequence.source})`, { definitions: ["JsLength"] });
-};
+/** The premise that elements is a sequence of length members of set. */
+export const createElementsPremise = (elements: Value, set: string, length: Linear) =>
+  createPremise(
+    (writeTerm) =>
+      `${writeTerm(elements)} \\in Seq(${set}) /\\ Len(${writeTerm(elements)}) = ${getLinearText(length)}`,
+    { lemmas: ELEMENT_LEMMAS, definitions: ["JsIntRange", "IntLimit"] },
+  );
+
+/** The premise that the sequence elements isn't longer than JS.tla lowers. */
+export const createLengthPremise = (elements: Value) =>
+  createPremise((writeTerm) => `JsLength(${writeTerm(elements)})`, { definitions: ["JsLength"] });
+
+/** The premise that the hidden property key is the text of index. */
+export const createKeyPremise = (index: Linear) =>
+  createPremise(() => `${PROPERTY} = JsKey(${getLinearText(index)})`, {
+    definitions: ["JsKey"],
+    facts:
+      index.terms.length === 0 ? [`JsDigits(${index.offset}) = ${formatDigits(index.offset)}`] : [],
+  });
 
 const readIndex = (symbols: Symbols, properties: SymbolicProperties, index: Value) => {
   const linear = findLinear(symbols, index);
   const elements = getSymbolic(symbols, properties.elements);
-  if (linear !== undefined && elements?.kind === "Sequence") {
+  if (linear !== undefined && elements?.kind === "Sequence" && isAtLeastZero(symbols, linear)) {
     const position = addLinear(linear, ONE, 1);
-    const isInside =
-      isAtLeastZero(symbols, linear) &&
-      isAtLeastZero(symbols, addLinear(getSequenceLength(elements), position, -1));
-    const element = isInside
-      ? readSequence(symbols, properties.elements, createLinear(symbols, position))
-      : undefined;
-    if (element !== undefined) {
-      const text = getLinearText(linear);
+    const length = getSequenceLength(elements);
+    const text = getLinearText(linear);
+    if (isAtLeastZero(symbols, addLinear(length, position, -1))) {
+      const element = readSequence(symbols, properties.elements, createLinear(symbols, position));
+      if (element !== undefined) {
+        return {
+          element,
+          writeData: (writeTerm: WriteTerm) =>
+            `DataDesc(${writeTerm(properties.elements)}[${getLinearText(position)}], TRUE, TRUE, TRUE)`,
+          given: [
+            createLengthPremise(properties.elements),
+            createPremise(
+              (writeTerm) => `${text} \\in 0..(Len(${writeTerm(properties.elements)}) - 1)`,
+            ),
+            createKeyPremise(linear),
+          ],
+        };
+      }
+    }
+    if (isAtLeastZero(symbols, addLinear(linear, length, -1))) {
       return {
-        element,
-        data: `DataDesc(${elements.source}[${getLinearText(position)}], TRUE, TRUE, TRUE)`,
+        element: undefined,
+        writeData: () => "Absent",
         given: [
-          getLengthPremise(elements),
-          createPremise(() => `${text} \\in 0..(Len(${elements.source}) - 1)`),
-          createPremise(() => `${PROPERTY} = JsKey(${text})`, { definitions: ["JsKey"] }),
+          createLengthPremise(properties.elements),
+          createPremise(
+            (writeTerm) => `${text} \\in Len(${writeTerm(properties.elements)})..65535`,
+          ),
+          createKeyPremise(linear),
         ],
       };
     }
@@ -238,8 +318,14 @@ const readIndex = (symbols: Symbols, properties: SymbolicProperties, index: Valu
   throw new TlaTypeScriptError("tla-ts can't tell whether a symbolic array holds an index");
 };
 
-const createSummary = (result: Value, lemma: Partial<CallLemma>) => ({
+/** The value of a call that lemma gives, whose body the trace doesn't evaluate. */
+export const createSummary = (
+  result: Value,
+  lemma: Partial<CallLemma>,
+  calls: TracedCall[] = [],
+) => ({
   result,
+  calls,
   callback: undefined,
   lemma: {
     names: [],
@@ -269,11 +355,16 @@ const summarizeDigits = (tracer: Tracer, number: Value) => {
   });
 };
 
+/** Whether no element of sequence is an object. */
+export const isPlainSequence = (sequence: SymbolicSequence) => {
+  const type = getRecordField(sequence.getElement(ELEMENT).value, "type");
+  return typeof type === "string" && PLAIN_TYPES.includes(type);
+};
+
 const summarizeList = (tracer: Tracer, args: readonly Value[]) => {
   const list = getSymbolic(tracer.symbols, args[1]);
   if (list?.kind !== "Sequence") return undefined;
-  const type = getRecordField(list.getElement(ELEMENT).value, "type");
-  if (typeof type !== "string" || !PLAIN_TYPES.includes(type)) {
+  if (!isPlainSequence(list)) {
     throw new TlaTypeScriptError("tla-ts can't prove a step that allocates each element");
   }
   return createSummary(
@@ -307,10 +398,11 @@ const summarizeAdded = (tracer: Tracer, args: readonly Value[]) => {
     updateFunction(args[0], ["props"], 0, () => added),
     {
       application: {
+        finishing: undefined,
         names: ["JsArrayAdded"],
         hidden: new Map([[ARRAY, args[0]]]),
         given: [
-          getLengthPremise(elements),
+          createLengthPremise(args[1]),
           createPremise(
             (writeTerm) => `${ARRAY}.props = [jsKey \\in {-1} |-> ${writeTerm(named)}]`,
             { unfolded: [props] },
@@ -321,7 +413,7 @@ const summarizeAdded = (tracer: Tracer, args: readonly Value[]) => {
           ),
         ],
         write: (writeTerm) =>
-          `AddIndexProps(${ARRAY}, ${elements.source}, 1) = [${ARRAY} EXCEPT !.props = ${writeTerm(added)}]`,
+          `AddIndexProps(${ARRAY}, ${writeTerm(args[1])}, 1) = [${ARRAY} EXCEPT !.props = ${writeTerm(added)}]`,
         unfolded: [],
       },
     },
@@ -337,25 +429,37 @@ const summarizeIndex = (
 ) => {
   const read = readIndex(tracer.symbols, properties, index);
   const isHeld = operator === "HasProp";
+  const isInside = read.element !== undefined;
   if (!isHeld && operator !== "OrdinaryGetOwnProperty") {
     throw new TlaTypeScriptError(`tla-ts can't prove ${operator} at an index`);
   }
-  return createSummary(
-    isHeld ? true : evaluateApart(tracer, "DataDesc", [read.element, true, true, true]),
-    {
-      names: isHeld ? [] : ["JsArrayData"],
-      application: {
-        names: [isHeld ? "JsArrayHeldIndex" : "JsArrayIndex"],
-        hidden: new Map([
-          [ARRAY, args[0]],
-          [PROPERTY, args[1]],
-        ]),
-        given: [createPropsPremise(args[0]), ...read.given],
-        write: () => `${operator}(${ARRAY}, ${PROPERTY}) = ${isHeld ? "TRUE" : read.data}`,
-        unfolded: [],
-      },
+  const getData = () =>
+    read.element === undefined
+      ? evaluateName(tracer, "Absent")
+      : evaluateApart(tracer, "DataDesc", [read.element, true, true, true]);
+  return createSummary(isHeld ? isInside : getData(), {
+    names: isHeld || !isInside ? [] : ["JsArrayData"],
+    application: {
+      finishing: undefined,
+      names: [
+        isInside
+          ? isHeld
+            ? "JsArrayHeldIndex"
+            : "JsArrayIndex"
+          : isHeld
+            ? "JsArrayFreeIndex"
+            : "JsArrayPastEnd",
+      ],
+      hidden: new Map([
+        [ARRAY, args[0]],
+        [PROPERTY, args[1]],
+      ]),
+      given: [createPropsPremise(args[0]), ...read.given],
+      write: (writeTerm) =>
+        `${operator}(${ARRAY}, ${PROPERTY}) = ${isHeld ? formatValue(isInside) : read.writeData(writeTerm)}`,
+      unfolded: [],
     },
-  );
+  });
 };
 
 const summarizeName = (
@@ -375,6 +479,7 @@ const summarizeName = (
   return createSummary(evaluateApart(tracer, operator, [object, ...args.slice(1)]), {
     definitions: isOwn ? ["IsDataDescriptor"] : [],
     application: {
+      finishing: undefined,
       names: [isOwn ? "JsArrayOwn" : operator === "HasProp" ? "JsArrayHeld" : "JsArrayName"],
       hidden: new Map([
         [ARRAY, args[0]],
@@ -412,10 +517,51 @@ const summarizeName = (
   });
 };
 
+const summarizeUnindexed = (
+  tracer: Tracer,
+  operator: string,
+  args: readonly Value[],
+  index: Value,
+) => {
+  const symbols = tracer.symbols;
+  const props = getRecordField(args[0], "props");
+  const linear = findLinear(symbols, index);
+  if (
+    linear === undefined ||
+    typeof props !== "object" ||
+    props.kind !== "Function" ||
+    props.domain.some((bucket) => bucket !== NAMED_BUCKET)
+  ) {
+    throw new TlaTypeScriptError("tla-ts can't tell whether an object holds a symbolic index");
+  }
+  const isHeld = operator === "HasProp";
+  assumeRange(symbols, index, INDICES, getIntervalTerm(INDICES));
+  return createSummary(isHeld ? false : evaluateName(tracer, "Absent"), {
+    application: {
+      finishing: undefined,
+      names: [isHeld ? "JsUnindexedHeld" : "JsUnindexed"],
+      hidden: new Map([
+        [ARRAY, args[0]],
+        [PROPERTY, args[1]],
+      ]),
+      given: [
+        createPremise(() => `DOMAIN ${ARRAY}.props \\subseteq {-1}`, { unfolded: [props] }),
+        createPremise(() => `${getLinearText(linear)} \\in 0..65535`),
+        createKeyPremise(linear),
+      ],
+      write: () => `${operator}(${ARRAY}, ${PROPERTY}) = ${isHeld ? "FALSE" : "Absent"}`,
+      unfolded: [],
+    },
+  });
+};
+
 const summarizeRead = (tracer: Tracer, operator: string, args: readonly Value[]) => {
   const properties = getProperties(tracer.symbols, args[0]);
-  if (properties === undefined) return undefined;
-  const index = getIndex(tracer.symbols, args[1]);
+  if (properties === undefined) {
+    const index = findIndexOf(tracer.symbols, args[1]);
+    return index === undefined ? undefined : summarizeUnindexed(tracer, operator, args, index);
+  }
+  const index = findIndexOf(tracer.symbols, args[1]) ?? findKnownIndex(args[1]);
   return index === undefined
     ? summarizeName(tracer, operator, args, properties)
     : summarizeIndex(tracer, operator, args, properties, index);

@@ -290,6 +290,7 @@ export const createLoopSummaries = (parameters: readonly string[]) => {
     summary.calls.push(args);
     return {
       result: takeSummary(symbols, summary),
+      calls: [],
       callback: undefined,
       lemma: {
         names: [summary.name],

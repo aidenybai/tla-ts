@@ -57,18 +57,23 @@ export interface CallLemma {
   fact: string | undefined;
 }
 
-type WriteTerm = (value: Value) => string;
+/** Gives the term of a value in the proof that a step is in. */
+export type WriteTerm = (value: Value) => string;
+
+/** What lemmas state of a call. */
+export interface LemmaConclusion {
+  names: readonly string[];
+  write: (writeTerm: WriteTerm) => string;
+}
 
 /** What lemmas give of a call whose arguments a proof hides behind names, so that the solver matches them as they are. */
-export interface LemmaApplication {
+export interface LemmaApplication extends LemmaConclusion {
   /** The hidden arguments, by name. */
   hidden: ReadonlyMap<string, Value>;
-  /** The lemmas. */
-  names: readonly string[];
+  /** What gives that the call's recursion finishes, where it recurses. */
+  finishing: LemmaConclusion | undefined;
   /** What they ask of the arguments. */
   given: readonly LemmaPremise[];
-  /** What they state of the call. */
-  write: (writeTerm: WriteTerm) => string;
   /** The values whose terms the call's value unfolds. */
   unfolded: readonly Value[];
 }
@@ -76,6 +81,7 @@ export interface LemmaApplication {
 /** Something that a lemma asks of the arguments of a call. */
 export interface LemmaPremise {
   write: (writeTerm: WriteTerm) => string;
+  lemmas: readonly string[];
   definitions: readonly string[];
   /** The values whose terms the premise unfolds. */
   unfolded: readonly Value[];
@@ -97,6 +103,8 @@ export interface Callback {
 
 interface Summary {
   result: Value;
+  /** The calls whose values the lemma's premises take. */
+  calls: TracedCall[];
   callback: Callback | undefined;
   lemma: CallLemma | undefined;
 }
@@ -248,7 +256,7 @@ export const createTracer = (
       }
       const summary = summarize(tracer, operator, args, operators);
       if (summary === undefined) return traceCall(stack, operator, args, evaluateBody);
-      calls.push({ operator, args, calls: [], ...summary });
+      calls.push({ operator, args, ...summary });
       return summary.result;
     },
   };
@@ -321,10 +329,15 @@ export const traceApart = <Traced>(tracer: Tracer, trace: () => Traced) => {
   return traced;
 };
 
-/** The value of operator on args, whose calls the evaluation that asks for it doesn't record. */
-export const evaluateApart = (tracer: Tracer, operator: string, args: readonly Value[]) =>
+/** The value of operator on args, whose calls go to calls and not to the evaluation that asks for it. */
+export const evaluateApart = (
+  tracer: Tracer,
+  operator: string,
+  args: readonly Value[],
+  calls: TracedCall[] = [],
+) =>
   traceApart(tracer, () => {
-    tracer.stack.push([]);
+    tracer.stack.push(calls);
     return evaluateCall(tracer, operator, args);
   });
 

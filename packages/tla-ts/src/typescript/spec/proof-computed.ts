@@ -150,9 +150,14 @@ const addComputed = (
         ? expression.name
         : "",
   );
+  const isKept =
+    expression.kind === "Except" &&
+    isFunction(value) &&
+    isState(value, terms.base) &&
+    value === getValue(expression.function, scope, context);
   const isWritten =
     part === undefined
-      ? !hasStateOrHeap(value, terms)
+      ? isKept || !hasStateOrHeap(value, terms)
       : !isHeap(value) && !(isFunction(value) && isState(value, terms.base));
   if (!isWritten || isHeapPart(value, terms)) return;
   const read: Value[] = [value];
