@@ -275,8 +275,7 @@ export class SeqEqSolver {
     const lengthValue = manager.mkNumeral(length.num);
     const lengthTerm = mkSeqApp(manager, OP_SEQ_LENGTH, [variable]);
     const isLength = this.mkEq(lengthValue, lengthTerm);
-    if (this.host.expr2rep(isLength) === manager.falseExpr)
-      return manager.closeScope(scope, false);
+    if (this.host.expr2rep(isLength) === manager.falseExpr) return manager.closeScope(scope, false);
     const prefix = this.mkConcat(units.slice(0, Number(length.num)), manager.sorts[variable]);
     const eq = this.axioms.skolem.mkEq(variable, prefix);
     this.addConsequence(this.axioms.mkNot(isLength), eq);

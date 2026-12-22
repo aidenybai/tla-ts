@@ -368,9 +368,7 @@ export class Monadic {
     const manager = this.manager;
     const views =
       this.solution.get(variable) ??
-      (this.isReversed
-        ? this.solution.get(manager.hold(this.mkRevVar(variable)))
-        : undefined);
+      (this.isReversed ? this.solution.get(manager.hold(this.mkRevVar(variable))) : undefined);
     if (views === undefined)
       return isAllowingUnconstrained
         ? { status: L_TRUE, word: mkEmptySeq(manager, manager.sorts[variable]) }

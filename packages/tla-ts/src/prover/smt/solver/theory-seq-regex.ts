@@ -706,13 +706,8 @@ export abstract class TheorySeqRegex extends TheorySeqSolve {
       let partApproximation = -1;
       let last = -1;
       for (const part of getConcat(manager, seq, [])) {
-        partApproximation = assignOwned(
-          manager,
-          partApproximation,
-          this.getOverapproxRegex(part),
-        );
-        if (approximation === -1)
-          approximation = assign(manager, approximation, partApproximation);
+        partApproximation = assignOwned(manager, partApproximation, this.getOverapproxRegex(part));
+        if (approximation === -1) approximation = assign(manager, approximation, partApproximation);
         else if (last !== dotStar || partApproximation !== dotStar)
           approximation = assign(
             manager,
@@ -895,8 +890,7 @@ export abstract class TheorySeqRegex extends TheorySeqSolve {
         ? this.areEquivalent(first, second)
         : L_UNDEF;
     manager.endTemporaries(outer);
-    if (status === L_TRUE)
-      this.addAxiomOf(this.mkEqLiteral(first, second, false), FALSE_LITERAL);
+    if (status === L_TRUE) this.addAxiomOf(this.mkEqLiteral(first, second, false), FALSE_LITERAL);
     else if (status === L_UNDEF) {
       this.addUnhandledExpr(first);
       this.addUnhandledExpr(second);

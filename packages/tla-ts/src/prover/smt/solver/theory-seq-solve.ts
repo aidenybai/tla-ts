@@ -494,8 +494,7 @@ export abstract class TheorySeqSolve extends TheorySeqState {
     if (context.getAssignment(literal) !== L_TRUE) return manager.closeScope(scope, false);
     for (let index = 0; index < this.eqs.size; index++) {
       const eq = this.eqs.get(index);
-      if (isSameList(eq.ls, ls2) && isSameList(eq.rs, rs2))
-        return manager.closeScope(scope, false);
+      if (isSameList(eq.ls, ls2) && isSameList(eq.rs, rs2)) return manager.closeScope(scope, false);
     }
     const deps = this.mkJoinLiteral(inputDeps, literal);
     this.eqs.push(this.mkDepEq(++this.eqId, ls2, rs2, deps));
@@ -1437,7 +1436,8 @@ export abstract class TheorySeqSolve extends TheorySeqState {
   protected checkLengthCoherence() {
     const numLengths = this.lengths.size;
     for (let index = 0; index < numLengths; index++)
-      if (this.checkLengthCoherence0(this.manager.getArg(this.lengths.items[index], 0))) return true;
+      if (this.checkLengthCoherence0(this.manager.getArg(this.lengths.items[index], 0)))
+        return true;
     let isChanged = false;
     const size = this.lengths.size;
     for (let index = 0; index < size; index++) {

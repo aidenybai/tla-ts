@@ -24,7 +24,14 @@ import { RefVector } from "./ref-vector";
 import { Rewriter } from "./rewriter";
 import { TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
 import { SeqAxioms } from "./seq-axioms";
-import { getConcat, getConcatUnits, isEmptySeq, mkConcatOf, mkEmptySeq, mkSeqApp } from "./seq-decl-plugin";
+import {
+  getConcat,
+  getConcatUnits,
+  isEmptySeq,
+  mkConcatOf,
+  mkEmptySeq,
+  mkSeqApp,
+} from "./seq-decl-plugin";
 import { SeqEqSolver } from "./seq-eq-solver";
 import { SeqRewriter } from "./seq-rewriter";
 import type { SeqSkolem } from "./seq-skolem";
@@ -131,8 +138,7 @@ export class ScopedVector<T> {
   }
 
   release() {
-    if (this.refs !== undefined)
-      for (const element of this.elements) this.refs.destroy(element);
+    if (this.refs !== undefined) for (const element of this.elements) this.refs.destroy(element);
   }
 
   pushScope() {
@@ -646,9 +652,7 @@ export abstract class TheorySeqState extends Theory {
   }
 
   protected mkConcat(args: readonly number[], sort?: number) {
-    return this.manager.hold(
-      mkConcatOf(this.manager, args, sort ?? this.manager.sorts[args[0]]),
-    );
+    return this.manager.hold(mkConcatOf(this.manager, args, sort ?? this.manager.sorts[args[0]]));
   }
 
   protected mkConcat2(first: number, second: number) {

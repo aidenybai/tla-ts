@@ -183,7 +183,8 @@ export class TheorySeq extends TheorySeqRegex {
   private checkFixedLength(isZero: boolean, isCheckingLongStrings: boolean) {
     let isFound = false;
     for (let index = 0; index < this.lengths.size; index++)
-      if (this.fixedLength(this.lengths.items[index], isZero, isCheckingLongStrings)) isFound = true;
+      if (this.fixedLength(this.lengths.items[index], isZero, isCheckingLongStrings))
+        isFound = true;
     return isFound;
   }
 

@@ -483,11 +483,7 @@ export class SeqAxioms {
       this.mkNot(this.mkGe(length, 0)),
     );
     const isAbove = this.mkNot(isWithin);
-    this.addClause(manager.beginScope(), [
-      isNegative,
-      isAbove,
-      this.mkEq(exprLength, length),
-    ]);
+    this.addClause(manager.beginScope(), [isNegative, isAbove, this.mkEq(exprLength, length)]);
     this.addClause(manager.beginScope(), [isWithin, this.mkEq(expr, seq)]);
   }
 
@@ -553,11 +549,7 @@ export class SeqAxioms {
     const isTextEmpty = this.mkEqEmpty(text);
     this.addClause(manager.beginScope(), [this.mkGe(index, -1)]);
     this.addClause(manager.beginScope(), [contains, isMinusOne]);
-    this.addClause(manager.beginScope(), [
-      this.mkNot(isTextEmpty),
-      isPatternEmpty,
-      isMinusOne,
-    ]);
+    this.addClause(manager.beginScope(), [this.mkNot(isTextEmpty), isPatternEmpty, isMinusOne]);
     const skolem = this.skolem;
     if (offset === undefined || manager.getNumeral(offset) === 0n) {
       this.addClause(manager.beginScope(), [this.mkNot(isPatternEmpty), isZero]);
@@ -657,11 +649,7 @@ export class SeqAxioms {
     const isTextEmpty = this.mkEqEmpty(text);
     const whole = this.mkConcat(left, pattern, right);
     this.addClause(manager.beginScope(), [contains, isMinusOne]);
-    this.addClause(manager.beginScope(), [
-      this.mkNot(isTextEmpty),
-      isPatternEmpty,
-      isMinusOne,
-    ]);
+    this.addClause(manager.beginScope(), [this.mkNot(isTextEmpty), isPatternEmpty, isMinusOne]);
     this.addClause(manager.beginScope(), [
       this.mkNot(isPatternEmpty),
       this.mkEq(index, this.mkLenAxiom(text)),
@@ -862,10 +850,7 @@ export class SeqAxioms {
     const length = this.mkLenAxiom(seq);
     const isNonNegative = this.mkGe(expr, 0);
     const isShort = this.mkLe(length, limit);
-    this.addClause(manager.beginScope(), [
-      this.mkNot(isShort),
-      this.mkEq(expr, stoi(limit - 1)),
-    ]);
+    this.addClause(manager.beginScope(), [this.mkNot(isShort), this.mkEq(expr, stoi(limit - 1))]);
     {
       const statement = manager.beginScope();
       const isEmpty = this.mkLe(length, 0);

@@ -534,6 +534,164 @@ describe("regular expression membership", () => {
   });
 });
 
+describe("the terms the theory of sequences releases", () => {
+  it("splits a word equation by the lengths of its variables", () => {
+    expect(
+      run([
+        "(declare-const x String)",
+        "(declare-const y String)",
+        "(declare-const z String)",
+        "(declare-const w String)",
+        "(assert (= (str.++ x y) (str.++ z w)))",
+        "(assert (= (str.len x) (+ 2 (str.len z))))",
+        '(assert (str.contains x "ab"))',
+        "(assert (not (str.prefixof z w)))",
+        "(check-sat)",
+        "(get-value (x y z w))",
+        "(get-info :rlimit)",
+      ]).join("\n"),
+    ).toBe(
+      ["sat", '((x "Aab")', ' (y "")', ' (z "A")', ' (w "ab"))', "(:rlimit 27536)"].join("\n"),
+    );
+  });
+
+  it("builds a string from an index", () => {
+    expect(
+      run([
+        "(declare-const s String)",
+        '(assert (> (str.indexof s "a") 5))',
+        "(check-sat)",
+        "(get-model)",
+        "(get-info :rlimit)",
+      ]).join("\n"),
+    ).toBe(
+      ["sat", "(", "  (define-fun s () String", '    "BACDEFaa")', ")", "(:rlimit 24094)"].join(
+        "\n",
+      ),
+    );
+  });
+
+  it("fixes the length of a string", () => {
+    expect(
+      run([
+        "(declare-const s String)",
+        "(assert (= (str.len s) 5))",
+        "(check-sat)",
+        "(get-model)",
+        "(get-info :rlimit)",
+      ]).join("\n"),
+    ).toBe(
+      ["sat", "(", "  (define-fun s () String", '    "ABCED")', ")", "(:rlimit 2049)"].join("\n"),
+    );
+  });
+
+  it("excludes a value a regular expression allows", () => {
+    expect(
+      run([
+        "(declare-const s String)",
+        "(declare-const t String)",
+        "(declare-const u String)",
+        '(assert (str.in_re t (re.union (str.to_re "abc") (re.+ (str.to_re "d")))))',
+        "(assert (= (str.indexof u t 0) 1))",
+        "(assert (not (= s t)))",
+        "(check-sat)",
+        "(get-info :rlimit)",
+        "(get-model)",
+      ]).join("\n"),
+    ).toBe(
+      [
+        "sat",
+        "(:rlimit 8294)",
+        "(",
+        "  (define-fun u () String",
+        '    "Ad")',
+        "  (define-fun t () String",
+        '    "d")',
+        "  (define-fun s () String",
+        '    "BC")',
+        ")",
+      ].join("\n"),
+    );
+  });
+
+  it("compares the bounds of a range that is not a literal", () => {
+    expect(
+      run([
+        "(declare-const s String)",
+        "(declare-const t String)",
+        "(declare-const u String)",
+        "(declare-const n Int)",
+        "(declare-const p Bool)",
+        '(assert (not (str.in_re u (re.range (str.at t 0) "z"))))',
+        "(assert (= (str.len u) 1))",
+        '(assert (not (str.in_re s (re.+ (re.range "0" "9")))))',
+        "(check-sat)",
+        "(get-info :rlimit)",
+        "(get-model)",
+      ]).join("\n"),
+    ).toBe(
+      [
+        "sat",
+        "(:rlimit 25668)",
+        "(",
+        "  (define-fun u () String",
+        '    "3")',
+        "  (define-fun t () String",
+        '    "")',
+        "  (define-fun s () String",
+        '    "")',
+        "  (define-fun p () Bool",
+        "    false)",
+        "  (define-fun n () Int",
+        "    0)",
+        ")",
+      ].join("\n"),
+    );
+  });
+
+  it("checks again after a pop", () => {
+    expect(
+      run([
+        "(declare-const s String)",
+        "(declare-const t String)",
+        "(declare-const u String)",
+        "(declare-const n Int)",
+        "(declare-const p Bool)",
+        "(push)",
+        '(assert (= (str.++ t "b") (str.++ "a" s)))',
+        '(assert (= (re.range "a" "c") (re.range "a" "c")))',
+        "(check-sat)",
+        "(get-info :rlimit)",
+        "(pop)",
+        "(assert (= (str.len t) 4))",
+        '(assert (= (str.++ s "b") (str.++ "a" u)))',
+        "(check-sat)",
+        "(get-info :rlimit)",
+        "(get-model)",
+      ]).join("\n"),
+    ).toBe(
+      [
+        "sat",
+        "(:rlimit 791)",
+        "sat",
+        "(:rlimit 3076)",
+        "(",
+        "  (define-fun u () String",
+        '    "b")',
+        "  (define-fun t () String",
+        '    "BCDA")',
+        "  (define-fun s () String",
+        '    "a")',
+        "  (define-fun p () Bool",
+        "    false)",
+        "  (define-fun n () Int",
+        "    0)",
+        ")",
+      ].join("\n"),
+    );
+  });
+});
+
 class ReleaseCountingManager extends AstManager {
   numDeadReleases = 0;
 
