@@ -1468,7 +1468,7 @@ index d5f7975..b669349 100644
     example:
       "The schema requires `1970-01-01T00:00:00Z` or later. Ajv accepted `1969-12-31T23:59:59Z`, one second too early.",
     cause:
-      "The comparator treated the epoch's timestamp of zero as a missing date and returned `undefined`. Ajv rejects values below the minimum only when the comparison is negative. The proposed patch checks for `NaN` so the comparator can subtract a valid timestamp of zero.",
+      "The comparator treated the epoch's timestamp of zero as a missing date and returned `undefined`. Ajv rejects values below `formatMinimum` only when the comparison is negative.\n\nThe proposed patch checks for `NaN` and gives `Date` at most three fractional digits. When the millisecond timestamps match, it compares the remaining digits and ignores trailing zeros. That keeps `1970-01-01T00:00:00.0001Z` strictly after the epoch.",
     action: "compare(1)",
     observation: "isEarlier",
     actual: false,
@@ -1500,16 +1500,38 @@ export const compare = (index: 0 | 1 | 2 | 3) => {
 
 export const ordersSeconds = () => isEarlier;`,
     patch: `diff --git a/src/formats.ts b/src/formats.ts
-index d3cde9b..6483edc 100644
+index d3cde9b..41ca768 100644
 --- a/src/formats.ts
 +++ b/src/formats.ts
-@@ -213,5 +213,5 @@ function compareDateTime(dt1: string, dt2: string): number | undefined {
-   const d1 = new Date(dt1).valueOf()
-   const d2 = new Date(dt2).valueOf()
+@@ -210,10 +210,24 @@ function getDateTime(strictTimeZone?: boolean): (str: string) => boolean {
+\x20
+ function compareDateTime(dt1: string, dt2: string): number | undefined {
+   if (!(dt1 && dt2)) return undefined
+-  const d1 = new Date(dt1).valueOf()
+-  const d2 = new Date(dt2).valueOf()
 -  if (!(d1 && d2)) return undefined
+-  return d1 - d2
++  // Limit Date parsing to milliseconds so long fractions keep their leading zeros.
++  const extraDigits = /(\\.\\d{3})\\d+/
++  const d1 = new Date(dt1.replace(extraDigits, "$1")).valueOf()
++  const d2 = new Date(dt2.replace(extraDigits, "$1")).valueOf()
 +  if (Number.isNaN(d1) || Number.isNaN(d2)) return undefined
-   return d1 - d2
++  if (d1 !== d2) return d1 - d2
++
++  const f1 = subMillisecondDigits(dt1)
++  const f2 = subMillisecondDigits(dt2)
++  if (f1 > f2) return 1
++  if (f1 < f2) return -1
++  return 0
++}
++
++function subMillisecondDigits(dt: string): string {
++  // Date keeps three fractional digits. Ignore trailing zeros when comparing the rest.
++  const match = /\\.\\d{3}(\\d*[1-9])/.exec(dt)
++  return match ? match[1] : ""
  }
+\x20
+ function compareIsoDateTime(dt1: string, dt2: string): number | undefined {
 `,
   },
   {
@@ -1601,7 +1623,7 @@ index ae07eae..e7d03b1 100755
     example:
       'A form sends the same choice twice, once as `"1"` and once as `1`. Converting both to numbers should leave a single choice. Superstruct kept the string, so the result failed the [set schema\'s element check](https://github.com/ianstormtaylor/superstruct/blob/4b87da17bf03a6c59d8b9cd0131f85ecca10f7d2/docs/reference/types.md#L282-L291).',
     cause:
-      "The conversion loop added each converted value to the set it was reading, leaving the original value in place. The patch collects converted values in a fresh set and passes that set to the refinements. It identifies set entries by their matching keys and values, even when a lazy or dynamic schema supplies them.",
+      "The loop added each converted value to the set it was reading, leaving the original in place. The patch records replacements while traversing the copy made by `set()`, including through lazy or dynamic schemas. It rebuilds that copy in insertion order before checking the set's size. Elements that fail a refinement still count. Intersections that reuse the input set keep their existing behavior.",
     action: "convert(true, false)",
     observation: "size",
     actual: 2,
@@ -1635,32 +1657,83 @@ export const convert = (hasString: boolean, hasBoth: boolean) => {
 
 export const keepsOneChoice = () => size === 1 && hasNumber;`,
     patch: `diff --git a/src/utils.ts b/src/utils.ts
-index 5c05d1e..5a298e2 100644
+index 5c05d1e..63473ba 100644
 --- a/src/utils.ts
 +++ b/src/utils.ts
-@@ -154,4 +154,5 @@ export function* run<T, S>(
+@@ -136,10 +136,12 @@ export function* run<T, S>(
+     coerce?: boolean
+     mask?: boolean
+     message?: string
+-  } = {}
++  } = {},
++  includeUnrefined = false
+ ): IterableIterator<[Failure, undefined] | [undefined, T]> {
+   const { path = [], branch = [value], coerce = false, mask = false } = options
+   const ctx: Context = { path, branch, mask }
++  const input = value
+\x20
+   if (coerce) {
+     value = struct.coercer(value, ctx)
+@@ -153,19 +155,31 @@ export function* run<T, S>(
+     yield [failure, undefined]
    }
 \x20
-+  let elements: Set<unknown> | undefined
++  // set() clones its input. Intersections can share the original set.
++  const clonedSet = value !== input && value instanceof Set ? value : undefined
++  let replacements: Map<unknown, unknown> | undefined
++
    for (let [k, v, s] of struct.entries(value, ctx)) {
-     const ts = run(v, s as Struct, {
-@@ -168,4 +169,9 @@ export function* run<T, S>(
+-    const ts = run(v, s as Struct, {
++    const isSetElement = clonedSet !== undefined && Object.is(k, v)
++    if (isSetElement && replacements?.has(k)) v = replacements.get(k)
++    const optionsForChild = {
+       path: k === undefined ? path : [...path, k],
+       branch: k === undefined ? branch : [...branch, v],
+       coerce,
+       mask,
+       message: options.message,
+-    })
++    }
++    const ts = run(v, s as Struct, optionsForChild, isSetElement)
+\x20
+     for (const t of ts) {
+       if (t[0]) {
+         status = t[0].refinement != null ? 'not_refined' : 'not_valid'
          yield [t[0], undefined]
-       } else if (coerce) {
-+        if (value instanceof Set && Object.is(k, v)) {
-+          elements ??= new Set()
-+          elements.add(t[1])
-+          continue
++      } else if (isSetElement) {
++        if (!Object.is(v, t[1])) {
++          replacements ??= new Map()
++          replacements.set(k, t[1])
 +        }
+       } else if (coerce) {
          v = t[1]
 \x20
-@@ -183,4 +189,6 @@ export function* run<T, S>(
+@@ -182,6 +196,15 @@ export function* run<T, S>(
+     }
    }
 \x20
-+  if (elements) value = elements
++  // Rebuild in insertion order after traversal, retaining unchanged elements.
++  if (clonedSet && replacements) {
++    const elements = [...clonedSet]
++    clonedSet.clear()
++    for (const v of elements) {
++      clonedSet.add(replacements.has(v) ? replacements.get(v) : v)
++    }
++  }
 +
    if (status !== 'not_valid') {
      for (const failure of struct.refiner(value as T, ctx)) {
+       failure.explanation = options.message
+@@ -190,7 +213,8 @@ export function* run<T, S>(
+     }
+   }
+\x20
+-  if (status === 'valid') {
++  // Parent set refinements need every type-valid element, even after a failure.
++  if (status === 'valid' || (includeUnrefined && status === 'not_refined')) {
+     yield [undefined, value as T]
+   }
+ }
 `,
   },
   {
@@ -3219,7 +3292,7 @@ index a047805..3efce9a 100644
     example:
       "The square of `1.5` is exactly `2.25`. Pass the smaller number `2.2499999999999999` to big.js as a string to preserve every digit. Its square root should round to `1`, but big.js returned the same result as it did for `2.25`.",
     cause:
-      "Converting the input to a JavaScript number for the initial estimate rounded it to `2.25`. Even with four extra decimal places, the next calculation gave `1.5`. At a rounding boundary, the patch squares the candidate and compares it with the exact input, applying the tie rule only on equality. It can round roots below a tenth of the rounding unit directly.",
+      "Converting the input to a JavaScript number for the initial estimate rounded it to `2.25`. Even with four extra decimal places, the next calculation gave `1.5`. At a rounding boundary, the patch squares the candidate and compares it with the exact input. It applies the tie rule only on equality. It checks the decimal place setting before rounding tiny roots directly and scales the estimate to keep four extra digits without changing `Big.DP`.",
     action: "roundRoot(0)",
     observation: "nearest",
     actual: 2,
@@ -3252,68 +3325,138 @@ export const roundRoot = (index: 0 | 1 | 2) => {
 
 export const roundsToNearest = () => nearest === expected;`,
     patch: `diff --git a/big.js b/big.js
-index ebe4cce..af44788 100644
 --- a/big.js
 +++ b/big.js
-@@ -823,4 +823,7 @@
+@@ -792,9 +792,11 @@
+    * necessary, to a maximum of Big.DP decimal places using rounding mode Big.RM.
+    */
+   P.sqrt = function () {
+-    var r, c, t,
++    var r, c, t, scaled, sd, side,
+       x = this,
+       Big = x.constructor,
++      dp = Big.DP,
++      rm = Big.RM,
+       s = x.s,
+       e = x.e,
+       half = new Big('0.5');
+@@ -807,6 +809,13 @@
+       throw Error(NAME + 'No square root');
      }
 \x20
-+    var dp = Big.DP, rm = Big.RM;
-+    if (r.e + dp < -1) return round(r, dp + r.e + 1, rm);
++    if (dp !== ~~dp || dp < 0 || dp > MAX_DP) {
++      throw Error(INVALID_DP);
++    }
 +
-     e = r.e + (Big.DP += 4);
++    // A positive root smaller than a tenth of the rounding unit rounds up only in mode 3.
++    if (e < -2 * (dp + 1)) return round(new Big(x), dp + e + 1, rm);
++
+     // Estimate.
+     s = Math.sqrt(+stringify(x, true, true));
 \x20
-@@ -831,5 +834,18 @@
+@@ -822,15 +831,33 @@
+       r = new Big(s + '');
+     }
+\x20
+-    e = r.e + (Big.DP += 4);
++    // Scale the root by 1e4 for four guard digits without changing Big.DP.
++    scaled = new Big(x);
++    scaled.e += 8;
++    r.e += 4;
++    e = r.e + dp;
+\x20
+     // Newton-Raphson iteration.
+     do {
+       t = r;
+-      r = half.times(t.plus(x.div(t)));
++      r = half.times(t.plus(scaled.div(t)));
      } while (t.c.slice(0, e).join('') !== r.c.slice(0, e).join(''));
 \x20
 -    return round(r, (Big.DP -= 4) + r.e + 1, Big.RM);
-+    Big.DP = dp;
-+    round(r, dp + r.e + 2, 1);
-+    var sd = dp + r.e + 1;
++    r.e -= 4;
 +
++    // Keep one extra digit. At a rounding boundary, compare its square with the exact input.
++    round(r, dp + r.e + 2, 1);
++    sd = dp + r.e + 1;
 +    if ((rm === 1 || rm === 2) && r.c[sd] === 5) {
-+      var side = r.times(r).cmp(x);
++      side = r.times(r).cmp(x);
 +      if (side) rm = side < 0 ? 3 : 0;
 +    } else if ((rm === 0 || rm === 3) && r.c.length <= sd) {
-+      var direction = r.times(r).cmp(x);
-+      if (rm === 0 && direction > 0) return r.minus('1e-' + dp);
-+      if (rm === 3 && direction < 0) return r.plus('1e-' + dp);
++      side = r.times(r).cmp(x);
++      if (rm === 0 && side > 0) return r.minus('1e-' + dp);
++      if (rm === 3 && side < 0) return r.plus('1e-' + dp);
 +    }
 +
 +    return round(r, sd, rm);
    };
 \x20
+\x20
 diff --git a/big.mjs b/big.mjs
-index 3cb74cf..554b6cf 100644
 --- a/big.mjs
 +++ b/big.mjs
-@@ -821,4 +821,7 @@ P.sqrt = function () {
+@@ -790,9 +790,11 @@
+  * necessary, to a maximum of Big.DP decimal places using rounding mode Big.RM.
+  */
+ P.sqrt = function () {
+-  var r, c, t,
++  var r, c, t, scaled, sd, side,
+     x = this,
+     Big = x.constructor,
++    dp = Big.DP,
++    rm = Big.RM,
+     s = x.s,
+     e = x.e,
+     half = new Big('0.5');
+@@ -805,6 +807,13 @@
+     throw Error(NAME + 'No square root');
    }
 \x20
-+  var dp = Big.DP, rm = Big.RM;
-+  if (r.e + dp < -1) return round(r, dp + r.e + 1, rm);
++  if (dp !== ~~dp || dp < 0 || dp > MAX_DP) {
++    throw Error(INVALID_DP);
++  }
 +
-   e = r.e + (Big.DP += 4);
++  // A positive root smaller than a tenth of the rounding unit rounds up only in mode 3.
++  if (e < -2 * (dp + 1)) return round(new Big(x), dp + e + 1, rm);
++
+   // Estimate.
+   s = Math.sqrt(+stringify(x, true, true));
 \x20
-@@ -829,5 +832,18 @@ P.sqrt = function () {
+@@ -820,15 +829,33 @@
+     r = new Big(s + '');
+   }
+\x20
+-  e = r.e + (Big.DP += 4);
++  // Scale the root by 1e4 for four guard digits without changing Big.DP.
++  scaled = new Big(x);
++  scaled.e += 8;
++  r.e += 4;
++  e = r.e + dp;
+\x20
+   // Newton-Raphson iteration.
+   do {
+     t = r;
+-    r = half.times(t.plus(x.div(t)));
++    r = half.times(t.plus(scaled.div(t)));
    } while (t.c.slice(0, e).join('') !== r.c.slice(0, e).join(''));
 \x20
 -  return round(r, (Big.DP -= 4) + r.e + 1, Big.RM);
-+  Big.DP = dp;
-+  round(r, dp + r.e + 2, 1);
-+  var sd = dp + r.e + 1;
++  r.e -= 4;
 +
++  // Keep one extra digit. At a rounding boundary, compare its square with the exact input.
++  round(r, dp + r.e + 2, 1);
++  sd = dp + r.e + 1;
 +  if ((rm === 1 || rm === 2) && r.c[sd] === 5) {
-+    var side = r.times(r).cmp(x);
++    side = r.times(r).cmp(x);
 +    if (side) rm = side < 0 ? 3 : 0;
 +  } else if ((rm === 0 || rm === 3) && r.c.length <= sd) {
-+    var direction = r.times(r).cmp(x);
-+    if (rm === 0 && direction > 0) return r.minus('1e-' + dp);
-+    if (rm === 3 && direction < 0) return r.plus('1e-' + dp);
++    side = r.times(r).cmp(x);
++    if (rm === 0 && side > 0) return r.minus('1e-' + dp);
++    if (rm === 3 && side < 0) return r.plus('1e-' + dp);
 +  }
 +
 +  return round(r, sd, rm);
  };
+\x20
 \x20
 `,
   },
@@ -4063,9 +4206,9 @@ index 1edc89f..fced681 100644
     summary:
       '`times("1e-2", 100)` returned `1`. Changing the exponent marker to uppercase in `times("1E-2", 100)` gave `0.01`.',
     example:
-      "A spreadsheet writes one hundredth as `1E-2`. A chart that multiplied this value by 100 displayed 0.01% instead of 1%. The package's [decimal place tests](https://github.com/nefe/number-precision/blob/6e721680ca116b5b2c3c03db2b36ac57358cd595/test/index.test.ts#L24-L25) accept both spellings.",
+      "Suppose a spreadsheet writes one hundredth as `1E-2`. A chart that multiplies this value by 100 would display 0.01% instead of 1%. The package's [decimal place tests](https://github.com/nefe/number-precision/blob/6e721680ca116b5b2c3c03db2b36ac57358cd595/test/index.test.ts#L24-L25) accept both spellings.",
     cause:
-      "`digitLength()` recognized both `e` and `E`, but `float2Fixed()` checked only for `e`. It left `1E-2` at `0.01` instead of scaling it to `1`. `times()` still divided the product by 100 to undo that scaling. The patch uses the same exponent check in both functions.",
+      "`digitLength()` recognized both `e` and `E`, but `float2Fixed()` checked only for `e`. It left `1E-2` at `0.01` instead of scaling it to `1`. `times()` still divided the product by 100 to undo that scaling. The patch handles uppercase exponents separately. When scaling is necessary, it reads the mantissa digits directly to avoid rounding them to 15 significant digits.",
     action: "scale(true, false)",
     observation: "product",
     actual: 0.01,
@@ -4091,16 +4234,27 @@ export const scale = (uppercase: boolean, tenths: boolean) => {
 
 export const cancelsExponent = () => product === 1;`,
     patch: `diff --git a/src/index.ts b/src/index.ts
-index 9393b02..296cec4 100644
 --- a/src/index.ts
 +++ b/src/index.ts
-@@ -38,5 +38,5 @@ function digitLength(num: NumberType): number {
+@@ -37,8 +37,16 @@
+  * @param num The input number
   */
  function float2Fixed(num: NumberType): number {
 -  if (num.toString().indexOf('e') === -1) {
-+  if (!/[eE]/.test(num.toString())) {
-     return Number(num.toString().replace('.', ''));
+-    return Number(num.toString().replace('.', ''));
++  const text = num.toString();
++  if (text.indexOf('e') === -1) {
++    const marker = text.indexOf('E');
++    if (marker === -1) return Number(text.replace('.', ''));
++
++    const value = Number(num);
++    if (isNaN(value) || digitLength(num) === 0) return value;
++
++    // Scaling a decimal by its number of places leaves the mantissa digits.
++    return Number(text.slice(0, marker).replace('.', ''));
    }
+   const dLen = digitLength(num);
+   return dLen > 0 ? strip(Number(num) * Math.pow(10, dLen)) : Number(num);
 `,
   },
   {
@@ -12489,12 +12643,12 @@ console.log(
     expected: 5,
     invariant: "keepsMonth",
     property:
-      "In UTC, `checkArmenianMonth` formats a June 2023 date in Armenian with `MMMM` and parses the result with the same pattern. `checkArmenianNumericMonth` repeats the check with `MM`, which already works. `keepsMonth` requires `5`, the zero-based index of June.",
+      "With `TZ=UTC`, `checkArmenianMonth` formats a June 2023 date in Armenian with `MMMM` and parses the result with the same pattern. `checkArmenianNumericMonth` repeats the check with `MM`, which already works. `keepsMonth` requires `5`, the zero-based index of June.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ usedPattern = ""\n/\\ parsedMonth = 0\n\nState 2: <checkArmenianMonth>\n/\\ tested = TRUE\n/\\ usedPattern = "MMMM"\n/\\ parsedMonth = 0',
     states: 3,
     model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { hy } from "./package/pkgs/core/src/locale/hy/index.ts";\n\nlet tested = false;\nlet usedPattern = "";\nlet parsedMonth = 0;\n\nconst readMonth = (pattern: string) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1, 12);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 5, 15, 12);\n  const written = format(date, pattern, { locale: hy });\n  const back = parse(written, pattern, reference, { locale: hy });\n  tested = true;\n  usedPattern = pattern;\n  parsedMonth = Number.isNaN(back.getTime()) ? -1 : back.getUTCMonth();\n};\n\nexport const checkArmenianMonth = () => readMonth("MMMM");\n\nexport const checkArmenianNumericMonth = () => readMonth("MM");\n\nexport const keepsMonth = () => !tested || parsedMonth === 5;',
+      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { hy } from "./package/pkgs/core/src/locale/hy/index.ts";\n\nlet tested = false;\nlet usedPattern = "";\nlet parsedMonth = 0;\n\nconst readMonth = (pattern: string) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 5, 15);\n  const written = format(date, pattern, { locale: hy });\n  const back = parse(written, pattern, reference, { locale: hy });\n  tested = true;\n  usedPattern = pattern;\n  parsedMonth = Number.isNaN(back.getTime()) ? -1 : back.getUTCMonth();\n};\n\nexport const checkArmenianMonth = () => readMonth("MMMM");\n\nexport const checkArmenianNumericMonth = () => readMonth("MM");\n\nexport const keepsMonth = () => !tested || parsedMonth === 5;',
     patch:
       "diff --git a/pkgs/core/src/locale/hy/_lib/match/index.ts b/pkgs/core/src/locale/hy/_lib/match/index.ts\nindex 5b69f1089..d39c573d4 100644\n--- a/pkgs/core/src/locale/hy/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/hy/_lib/match/index.ts\n@@ -45,12 +45,12 @@ const parseMonthPatterns = {\n     /^դ/i,\n   ] as const,\n   any: [\n-    /^հու/i,\n+    /^հուն(վ|$)/i,\n     /^փ/i,\n     /^մար/i,\n     /^ա/i,\n     /^մայ/i,\n-    /^հուն/i,\n+    /^հունի/i,\n     /^հուլ/i,\n     /^օ/i,\n     /^ս/i,\n",
   },
@@ -12519,12 +12673,12 @@ console.log(
     expected: 4,
     invariant: "keepsWeekday",
     property:
-      "In UTC, `checkKhmerWeekday` formats a Thursday in Khmer with `EEEE` and parses the result with the same pattern. `checkKhmerFriday` repeats the test for Friday, which already parsed correctly. `keepsWeekday` requires the parsed weekday to match the original.",
+      "With `TZ=UTC`, `checkKhmerWeekday` formats a Thursday in Khmer with `EEEE` and parses the result with the same pattern. `checkKhmerFriday` repeats the test for Friday, which already parsed correctly. `keepsWeekday` requires the parsed weekday to match the original.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ writtenDay = 0\n/\\ usedPattern = ""\n/\\ parsedWeekday = 0\n\nState 2: <checkKhmerWeekday>\n/\\ tested = TRUE\n/\\ writtenDay = 4\n/\\ usedPattern = "EEEE"\n/\\ parsedWeekday = 3',
     states: 3,
     model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { km } from "./package/pkgs/core/src/locale/km/index.ts";\n\nlet tested = false;\nlet writtenDay = 0;\nlet usedPattern = "";\nlet parsedWeekday = 0;\n\nconst readWeekday = (pattern: string, day: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1, 12);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 0, day, 12);\n  const written = format(date, pattern, { locale: km });\n  const back = parse(written, pattern, reference, { locale: km });\n  tested = true;\n  writtenDay = date.getUTCDay();\n  usedPattern = pattern;\n  parsedWeekday = Number.isNaN(back.getTime()) ? -1 : back.getUTCDay();\n};\n\nexport const checkKhmerWeekday = () => readWeekday("EEEE", 5);\n\nexport const checkKhmerFriday = () => readWeekday("EEEE", 6);\n\nexport const keepsWeekday = () => !tested || parsedWeekday === writtenDay;',
+      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { km } from "./package/pkgs/core/src/locale/km/index.ts";\n\nlet tested = false;\nlet writtenDay = 0;\nlet usedPattern = "";\nlet parsedWeekday = 0;\n\nconst readWeekday = (pattern: string, day: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 0, day);\n  const written = format(date, pattern, { locale: km });\n  const back = parse(written, pattern, reference, { locale: km });\n  tested = true;\n  writtenDay = date.getUTCDay();\n  usedPattern = pattern;\n  parsedWeekday = Number.isNaN(back.getTime()) ? -1 : back.getUTCDay();\n};\n\nexport const checkKhmerWeekday = () => readWeekday("EEEE", 5);\n\nexport const checkKhmerFriday = () => readWeekday("EEEE", 6);\n\nexport const keepsWeekday = () => !tested || parsedWeekday === writtenDay;',
     patch:
       "diff --git a/pkgs/core/src/locale/km/_lib/match/index.ts b/pkgs/core/src/locale/km/_lib/match/index.ts\n--- a/pkgs/core/src/locale/km/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/km/_lib/match/index.ts\n@@ -68,7 +68,7 @@\n };\n const parseDayPatterns = {\n   narrow: [/^អា/i, /^ច/i, /^អ/i, /^ព/i, /^ព្រ/i, /^សុ/i, /^ស/i] as const,\n-  any: [/^អា/i, /^ច/i, /^អ/i, /^ព/i, /^ព្រ/i, /^សុ/i, /^សៅ/i] as const,\n+  any: [/^អា/i, /^ច/i, /^អ/i, /^ព(?!្)/i, /^ព្រ/i, /^សុ/i, /^សៅ/i] as const,\n };\n \n const matchDayPeriodPatterns = {\n",
   },
@@ -12548,12 +12702,12 @@ console.log(
     expected: 5,
     invariant: "keepsMonth",
     property:
-      "In UTC, `checkKazakhMonth` formats a date in June 2023 with `MMMM` and parses the result with the same pattern. `checkKazakhAbbreviatedMonth` repeats the test with `MMM`. `keepsMonth` requires month index `5` for June in both cases.",
+      "With `TZ=UTC`, `checkKazakhMonth` formats a date in June 2023 with `MMMM` and parses the result with the same pattern. `checkKazakhAbbreviatedMonth` repeats the test with `MMM`. `keepsMonth` requires month index `5` for June in both cases.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ usedPattern = ""\n/\\ parsedValue = 0\n\nState 2: <checkKazakhMonth>\n/\\ tested = TRUE\n/\\ usedPattern = "MMMM"\n/\\ parsedValue = 4',
     states: 3,
     model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { kk } from "./package/pkgs/core/src/locale/kk/index.ts";\n\nlet tested = false;\nlet usedPattern = "";\nlet parsedValue = 0;\n\nconst readMonth = (pattern: string, month: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1, 12);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, month, 15, 12);\n  const written = format(date, pattern, { locale: kk });\n  const back = parse(written, pattern, reference, { locale: kk });\n  tested = true;\n  usedPattern = pattern;\n  parsedValue = Number.isNaN(back.getTime()) ? -1 : back.getUTCMonth();\n};\n\nexport const checkKazakhMonth = () => readMonth("MMMM", 5);\n\nexport const checkKazakhAbbreviatedMonth = () => readMonth("MMM", 5);\n\nexport const keepsMonth = () => !tested || parsedValue === 5;',
+      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { kk } from "./package/pkgs/core/src/locale/kk/index.ts";\n\nlet tested = false;\nlet usedPattern = "";\nlet parsedValue = 0;\n\nconst readMonth = (pattern: string, month: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, month, 15);\n  const written = format(date, pattern, { locale: kk });\n  const back = parse(written, pattern, reference, { locale: kk });\n  tested = true;\n  usedPattern = pattern;\n  parsedValue = Number.isNaN(back.getTime()) ? -1 : back.getUTCMonth();\n};\n\nexport const checkKazakhMonth = () => readMonth("MMMM", 5);\n\nexport const checkKazakhAbbreviatedMonth = () => readMonth("MMM", 5);\n\nexport const keepsMonth = () => !tested || parsedValue === 5;',
     patch:
       "diff --git a/pkgs/core/src/locale/kk/_lib/match/index.ts b/pkgs/core/src/locale/kk/_lib/match/index.ts\n--- a/pkgs/core/src/locale/kk/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/kk/_lib/match/index.ts\n@@ -63,8 +63,8 @@\n     /^а/i,\n     /^н/i,\n     /^с/i,\n+    /^мам/i,\n     /^м/i,\n-    /^м/i,\n     /^ш/i,\n     /^т/i,\n     /^қ/i,\n",
   },
@@ -12598,19 +12752,19 @@ console.log(
     example:
       "The abbreviations for January (`1-р сар`) and December (`12-р сар`) both start with `1`. The full name for December parsed correctly.",
     cause:
-      "The parser tested January's `^(1|нэгдүгээр)` pattern before it reached December's `12` entry. The patch requires `1-р` for numeric January, so `12-р` no longer matches.",
+      "The parser tested January's `^(1|нэгдүгээр)` pattern before it reached December's `12` entry. The patch requires `1-р` for numeric January, so `12-р` no longer matches. The full name for November still fails to parse with `MMMM`.",
     action: "checkMongolianMonth()",
     observation: "parsedValue",
     actual: 0,
     expected: 11,
     invariant: "keepsMonth",
     property:
-      "`checkMongolianMonth` formats a date in December 2023 in Mongolian with `MMM` and parses the result with the same pattern. `checkMongolianWideMonth` repeats the check with `MMMM`, which already works. `keepsMonth` requires both results to have month index `11` for December.",
+      "With `TZ=UTC`, `checkMongolianMonth` formats a date in December 2023 in Mongolian with `MMM` and parses the result with the same pattern. `checkMongolianWideMonth` repeats the check with `MMMM`, which already works. `keepsMonth` requires both results to have month index `11` for December.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ usedPattern = ""\n/\\ parsedValue = 0\n\nState 2: <checkMongolianMonth>\n/\\ tested = TRUE\n/\\ usedPattern = "MMM"\n/\\ parsedValue = 0',
     states: 3,
     model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { mn } from "./package/pkgs/core/src/locale/mn/index.ts";\n\nlet tested = false;\nlet usedPattern = "";\nlet parsedValue = 0;\n\nconst readMonth = (pattern: string, month: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1, 12);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, month, 15, 12);\n  const written = format(date, pattern, { locale: mn });\n  const back = parse(written, pattern, reference, { locale: mn });\n  tested = true;\n  usedPattern = pattern;\n  parsedValue = Number.isNaN(back.getTime()) ? -1 : back.getUTCMonth();\n};\n\nexport const checkMongolianMonth = () => readMonth("MMM", 11);\n\nexport const checkMongolianWideMonth = () => readMonth("MMMM", 11);\n\nexport const keepsMonth = () => !tested || parsedValue === 11;',
+      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { mn } from "./package/pkgs/core/src/locale/mn/index.ts";\n\nlet tested = false;\nlet usedPattern = "";\nlet parsedValue = 0;\n\nconst readMonth = (pattern: string, month: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, month, 15);\n  const written = format(date, pattern, { locale: mn });\n  const back = parse(written, pattern, reference, { locale: mn });\n  tested = true;\n  usedPattern = pattern;\n  parsedValue = Number.isNaN(back.getTime()) ? -1 : back.getUTCMonth();\n};\n\nexport const checkMongolianMonth = () => readMonth("MMM", 11);\n\nexport const checkMongolianWideMonth = () => readMonth("MMMM", 11);\n\nexport const keepsMonth = () => !tested || parsedValue === 11;',
     patch:
       "diff --git a/pkgs/core/src/locale/mn/_lib/match/index.ts b/pkgs/core/src/locale/mn/_lib/match/index.ts\n--- a/pkgs/core/src/locale/mn/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/mn/_lib/match/index.ts\n@@ -51,7 +51,7 @@\n     /^xii$/i,\n   ] as const,\n   any: [\n-    /^(1|нэгдүгээр)/i,\n+    /^(1-р|нэгдүгээр)/i,\n     /^(2|хоёрдугаар)/i,\n     /^(3|гуравдугаар)/i,\n     /^(4|дөрөвдүгээр)/i,\n",
   },
@@ -12635,12 +12789,12 @@ console.log(
     expected: 0,
     invariant: "keepsMonth",
     property:
-      "In UTC, `checkIcelandicMonth` formats a date in January 2023 with `MMMM` and parses the result with the same pattern. `checkIcelandicAbbreviatedMonth` repeats the test with `MMM`, which already worked for January. `keepsMonth` requires month index `0` in both cases.",
+      "With `TZ=UTC`, `checkIcelandicMonth` formats a date in January 2023 with `MMMM` and parses the result with the same pattern. `checkIcelandicAbbreviatedMonth` repeats the test with `MMM`, which already worked for January. `keepsMonth` requires month index `0` in both cases.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ usedPattern = ""\n/\\ parsedValue = 0\n\nState 2: <checkIcelandicMonth>\n/\\ tested = TRUE\n/\\ usedPattern = "MMMM"\n/\\ parsedValue = -1',
     states: 3,
     model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { is } from "./package/pkgs/core/src/locale/is/index.ts";\n\nlet tested = false;\nlet usedPattern = "";\nlet parsedValue = 0;\n\nconst readMonth = (pattern: string) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1, 12);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 0, 15, 12);\n  const written = format(date, pattern, { locale: is });\n  const back = parse(written, pattern, reference, { locale: is });\n  tested = true;\n  usedPattern = pattern;\n  parsedValue = Number.isNaN(back.getTime()) ? -1 : back.getUTCMonth();\n};\n\nexport const checkIcelandicMonth = () => readMonth("MMMM");\n\nexport const checkIcelandicAbbreviatedMonth = () => readMonth("MMM");\n\nexport const keepsMonth = () => !tested || parsedValue === 0;',
+      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { is } from "./package/pkgs/core/src/locale/is/index.ts";\n\nlet tested = false;\nlet usedPattern = "";\nlet parsedValue = 0;\n\nconst readMonth = (pattern: string) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 0, 15);\n  const written = format(date, pattern, { locale: is });\n  const back = parse(written, pattern, reference, { locale: is });\n  tested = true;\n  usedPattern = pattern;\n  parsedValue = Number.isNaN(back.getTime()) ? -1 : back.getUTCMonth();\n};\n\nexport const checkIcelandicMonth = () => readMonth("MMMM");\n\nexport const checkIcelandicAbbreviatedMonth = () => readMonth("MMM");\n\nexport const keepsMonth = () => !tested || parsedValue === 0;',
     patch:
       "diff --git a/pkgs/core/src/locale/is/_lib/match/index.ts b/pkgs/core/src/locale/is/_lib/match/index.ts\nindex a4fd7ae40..9a2f19a3e 100644\n--- a/pkgs/core/src/locale/is/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/is/_lib/match/index.ts\n@@ -27,8 +27,8 @@ const parseQuarterPatterns = {\n const matchMonthPatterns = {\n   narrow: /^[jfmásónd]/i,\n   abbreviated:\n-    /^(jan\\.|feb\\.|mars\\.|apríl\\.|maí|júní|júlí|águst|sep\\.|oct\\.|nov\\.|dec\\.)/i,\n-  wide: /^(januar|febrúar|mars|apríl|maí|júní|júlí|águst|september|október|nóvember|desember)/i,\n+    /^(jan\\.|feb\\.|mars\\.?|apríl\\.?|maí|júní|júlí|ág[úu]st|sept?\\.|o[kc]t\\.|n[óo]v\\.|de[sc]\\.)/i,\n+  wide: /^(jan[úu]ar|febrúar|mars|apríl|maí|júní|júlí|ág[úu]st|september|október|nóvember|desember)/i,\n };\n \n const parseMonthPatterns = {\n@@ -54,9 +54,9 @@ const parseMonthPatterns = {\n     /^maí/i,\n     /^jún/i,\n     /^júl/i,\n-    /^áu/i,\n+    /^ág/i,\n     /^s/i,\n-    /^ó/i,\n+    /^o/i,\n     /^n/i,\n     /^d/i,\n   ] as const,\n",
   },
@@ -12657,19 +12811,20 @@ console.log(
       "`parse` rejected `duminică` and `marți`, the full Romanian names for Sunday and Tuesday.",
     example:
       "The pattern for Sunday used `duminica` with a plain `a` in place of `ă`. The pattern for Tuesday used `marţi` with a cedilla (`ţ`) where the formatter wrote a comma below (`ț`).",
-    cause: "The patch accepts both spellings of each name with `duminic[ăa]` and `mar[țţ]i`.",
+    cause:
+      "The patch accepts both spellings of each name with `duminic[ăa]` and `mar[țţ]i`. The abbreviated forms `joi`, `vin` and `sâm` still fail with `EEE`.",
     action: "checkRomanianWeekday()",
     observation: "parsedValue",
     actual: -1,
     expected: 0,
     invariant: "keepsWeekday",
     property:
-      "`checkRomanianWeekday` formats a Sunday in Romanian with `EEEE` and parses the result with the same pattern. `checkRomanianAbbreviatedWeekday` repeats the check with `EEE`, which already works. `keepsWeekday` requires weekday `0` for Sunday in both results.",
+      "With `TZ=UTC`, `checkRomanianWeekday` formats a Sunday in Romanian with `EEEE` and parses the result with the same pattern. `checkRomanianAbbreviatedWeekday` repeats the check with `EEE`, which already works. `keepsWeekday` requires weekday `0` for Sunday in both results.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ usedPattern = ""\n/\\ parsedValue = 0\n\nState 2: <checkRomanianWeekday>\n/\\ tested = TRUE\n/\\ usedPattern = "EEEE"\n/\\ parsedValue = -1',
     states: 3,
     model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { ro } from "./package/pkgs/core/src/locale/ro/index.ts";\n\nlet tested = false;\nlet usedPattern = "";\nlet parsedValue = 0;\n\nconst readWeekday = (pattern: string) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1, 12);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 0, 1, 12);\n  const written = format(date, pattern, { locale: ro });\n  const back = parse(written, pattern, reference, { locale: ro });\n  tested = true;\n  usedPattern = pattern;\n  parsedValue = Number.isNaN(back.getTime()) ? -1 : back.getUTCDay();\n};\n\nexport const checkRomanianWeekday = () => readWeekday("EEEE");\n\nexport const checkRomanianAbbreviatedWeekday = () => readWeekday("EEE");\n\nexport const keepsWeekday = () => !tested || parsedValue === 0;',
+      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { ro } from "./package/pkgs/core/src/locale/ro/index.ts";\n\nlet tested = false;\nlet usedPattern = "";\nlet parsedValue = 0;\n\nconst readWeekday = (pattern: string) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 0, 1);\n  const written = format(date, pattern, { locale: ro });\n  const back = parse(written, pattern, reference, { locale: ro });\n  tested = true;\n  usedPattern = pattern;\n  parsedValue = Number.isNaN(back.getTime()) ? -1 : back.getUTCDay();\n};\n\nexport const checkRomanianWeekday = () => readWeekday("EEEE");\n\nexport const checkRomanianAbbreviatedWeekday = () => readWeekday("EEE");\n\nexport const keepsWeekday = () => !tested || parsedValue === 0;',
     patch:
       "diff --git a/pkgs/core/src/locale/ro/_lib/match/index.ts b/pkgs/core/src/locale/ro/_lib/match/index.ts\nindex 86b615099..4505c39bf 100644\n--- a/pkgs/core/src/locale/ro/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/ro/_lib/match/index.ts\n@@ -69,7 +69,7 @@ const matchDayPatterns = {\n   narrow: /^[dlmjvs]/i,\n   short: /^(d|l|ma|mi|j|v|s)/i,\n   abbreviated: /^(dum|lun|mar|mie|jo|vi|sâ)/i,\n-  wide: /^(duminica|luni|marţi|miercuri|joi|vineri|sâmbătă)/i,\n+  wide: /^(duminic[ăa]|luni|mar[țţ]i|miercuri|joi|vineri|sâmbătă)/i,\n };\n const parseDayPatterns = {\n   narrow: [/^d/i, /^l/i, /^m/i, /^m/i, /^j/i, /^v/i, /^s/i] as const,\n",
   },
@@ -12693,12 +12848,12 @@ console.log(
     expected: 4,
     invariant: "keepsWeekday",
     property:
-      "`checkMalteseWeekday` formats a Thursday in Maltese with `EEEE` and parses the result with the same pattern. `checkMalteseFriday` repeats the check for Friday, which already works. `keepsWeekday` requires each parsed weekday to match the original.",
+      "With `TZ=UTC`, `checkMalteseWeekday` formats a Thursday in Maltese with `EEEE` and parses the result with the same pattern. `checkMalteseFriday` repeats the check for Friday, which already works. `keepsWeekday` requires each parsed weekday to match the original.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ writtenDay = 0\n/\\ usedPattern = ""\n/\\ parsedValue = 0\n\nState 2: <checkMalteseWeekday>\n/\\ tested = TRUE\n/\\ writtenDay = 4\n/\\ usedPattern = "EEEE"\n/\\ parsedValue = -1',
     states: 3,
     model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { mt } from "./package/pkgs/core/src/locale/mt/index.ts";\n\nlet tested = false;\nlet writtenDay = 0;\nlet usedPattern = "";\nlet parsedValue = 0;\n\nconst readWeekday = (pattern: string, day: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1, 12);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 0, day, 12);\n  const written = format(date, pattern, { locale: mt });\n  const back = parse(written, pattern, reference, { locale: mt });\n  tested = true;\n  writtenDay = date.getUTCDay();\n  usedPattern = pattern;\n  parsedValue = Number.isNaN(back.getTime()) ? -1 : back.getUTCDay();\n};\n\nexport const checkMalteseWeekday = () => readWeekday("EEEE", 5);\n\nexport const checkMalteseFriday = () => readWeekday("EEEE", 6);\n\nexport const keepsWeekday = () => !tested || parsedValue === writtenDay;',
+      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { mt } from "./package/pkgs/core/src/locale/mt/index.ts";\n\nlet tested = false;\nlet writtenDay = 0;\nlet usedPattern = "";\nlet parsedValue = 0;\n\nconst readWeekday = (pattern: string, day: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 0, day);\n  const written = format(date, pattern, { locale: mt });\n  const back = parse(written, pattern, reference, { locale: mt });\n  tested = true;\n  writtenDay = date.getUTCDay();\n  usedPattern = pattern;\n  parsedValue = Number.isNaN(back.getTime()) ? -1 : back.getUTCDay();\n};\n\nexport const checkMalteseWeekday = () => readWeekday("EEEE", 5);\n\nexport const checkMalteseFriday = () => readWeekday("EEEE", 6);\n\nexport const keepsWeekday = () => !tested || parsedValue === writtenDay;',
     patch:
       "diff --git a/pkgs/core/src/locale/mt/_lib/match/index.ts b/pkgs/core/src/locale/mt/_lib/match/index.ts\n--- a/pkgs/core/src/locale/mt/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/mt/_lib/match/index.ts\n@@ -73,7 +73,7 @@\n     /^(it-)?tn/i,\n     /^(it-)?tl/i,\n     /^(l-)?er/i,\n-    /^(il-)?ham/i,\n+    /^(il-)?ħam/i,\n     /^(il-)?ġi/i,\n     /^(is-)?si/i,\n   ] as const,\n",
   },
@@ -12722,12 +12877,12 @@ console.log(
     expected: 11,
     invariant: "keepsMonth",
     property:
-      "`checkTeluguMonth` formats a date in December 2023 in Telugu with `MMM` and parses the result with the same pattern. `checkTeluguWideMonth` repeats the check with `MMMM`, which already works. `keepsMonth` requires both results to have month index `11` for December.",
+      "With `TZ=UTC`, `checkTeluguMonth` formats a date in December 2023 in Telugu with `MMM` and parses the result with the same pattern. `checkTeluguWideMonth` repeats the check with `MMMM`, which already works. `keepsMonth` requires both results to have month index `11` for December.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ usedPattern = ""\n/\\ parsedValue = 0\n\nState 2: <checkTeluguMonth>\n/\\ tested = TRUE\n/\\ usedPattern = "MMM"\n/\\ parsedValue = -1',
     states: 3,
     model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { te } from "./package/pkgs/core/src/locale/te/index.ts";\n\nlet tested = false;\nlet usedPattern = "";\nlet parsedValue = 0;\n\nconst readMonth = (pattern: string) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1, 12);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 11, 15, 12);\n  const written = format(date, pattern, { locale: te });\n  const back = parse(written, pattern, reference, { locale: te });\n  tested = true;\n  usedPattern = pattern;\n  parsedValue = Number.isNaN(back.getTime()) ? -1 : back.getUTCMonth();\n};\n\nexport const checkTeluguMonth = () => readMonth("MMM");\n\nexport const checkTeluguWideMonth = () => readMonth("MMMM");\n\nexport const keepsMonth = () => !tested || parsedValue === 11;',
+      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { te } from "./package/pkgs/core/src/locale/te/index.ts";\n\nlet tested = false;\nlet usedPattern = "";\nlet parsedValue = 0;\n\nconst readMonth = (pattern: string) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 11, 15);\n  const written = format(date, pattern, { locale: te });\n  const back = parse(written, pattern, reference, { locale: te });\n  tested = true;\n  usedPattern = pattern;\n  parsedValue = Number.isNaN(back.getTime()) ? -1 : back.getUTCMonth();\n};\n\nexport const checkTeluguMonth = () => readMonth("MMM");\n\nexport const checkTeluguWideMonth = () => readMonth("MMMM");\n\nexport const keepsMonth = () => !tested || parsedValue === 11;',
     patch:
       "diff --git a/pkgs/core/src/locale/te/_lib/match/index.ts b/pkgs/core/src/locale/te/_lib/match/index.ts\nindex ef26afe20..ef2f9fed5 100644\n--- a/pkgs/core/src/locale/te/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/te/_lib/match/index.ts\n@@ -27,7 +27,7 @@ const parseQuarterPatterns = {\n \n const matchMonthPatterns = {\n   narrow: /^(జూ|జు|జ|ఫి|మా|ఏ|మే|ఆ|సె|అ|న|డి)/i,\n-  abbreviated: /^(జన|ఫిబ్ర|మార్చి|ఏప్రి|మే|జూన్|జులై|ఆగ|సెప్|అక్టో|నవ|డిసె)/i,\n+  abbreviated: /^(జన|ఫిబ్ర|మార్చి|ఏప్రి|మే|జూన్|జులై|ఆగ|సెప్(టెం)?|అక్టో|నవం?|డిసెం?)/i,\n   wide: /^(జనవరి|ఫిబ్రవరి|మార్చి|ఏప్రిల్|మే|జూన్|జులై|ఆగస్టు|సెప్టెంబర్|అక్టోబర్|నవంబర్|డిసెంబర్)/i,\n };\n const parseMonthPatterns = {\n",
   },
@@ -12820,12 +12975,12 @@ console.log(
     expected: 5,
     invariant: "keepsMonth",
     property:
-      "In UTC, `checkGalicianMonth` formats a date in June 2023 with `MMMM` and parses the result with the same pattern. `checkGalicianAbbreviatedMonth` repeats the test with `MMM`. `keepsMonth` requires both dates to have month index `5` for June.",
+      "With `TZ=UTC`, `checkGalicianMonth` formats a date in June 2023 with `MMMM` and parses the result with the same pattern. `checkGalicianAbbreviatedMonth` repeats the test with `MMM`. `keepsMonth` requires both dates to have month index `5` for June.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ usedPattern = ""\n/\\ parsedValue = 0\n\nState 2: <checkGalicianMonth>\n/\\ tested = TRUE\n/\\ usedPattern = "MMMM"\n/\\ parsedValue = -1',
     states: 3,
     model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { gl } from "./package/pkgs/core/src/locale/gl/index.ts";\n\nlet tested = false;\nlet usedPattern = "";\nlet parsedValue = 0;\n\nconst readMonth = (pattern: string, month: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1, 12);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, month, 15, 12);\n  const written = format(date, pattern, { locale: gl });\n  const back = parse(written, pattern, reference, { locale: gl });\n  tested = true;\n  usedPattern = pattern;\n  parsedValue = Number.isNaN(back.getTime()) ? -1 : back.getUTCMonth();\n};\n\nexport const checkGalicianMonth = () => readMonth("MMMM", 5);\n\nexport const checkGalicianAbbreviatedMonth = () => readMonth("MMM", 5);\n\nexport const keepsMonth = () => !tested || parsedValue === 5;',
+      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { gl } from "./package/pkgs/core/src/locale/gl/index.ts";\n\nlet tested = false;\nlet usedPattern = "";\nlet parsedValue = 0;\n\nconst readMonth = (pattern: string, month: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, month, 15);\n  const written = format(date, pattern, { locale: gl });\n  const back = parse(written, pattern, reference, { locale: gl });\n  tested = true;\n  usedPattern = pattern;\n  parsedValue = Number.isNaN(back.getTime()) ? -1 : back.getUTCMonth();\n};\n\nexport const checkGalicianMonth = () => readMonth("MMMM", 5);\n\nexport const checkGalicianAbbreviatedMonth = () => readMonth("MMM", 5);\n\nexport const keepsMonth = () => !tested || parsedValue === 5;',
     patch:
       "diff --git a/pkgs/core/src/locale/gl/_lib/match/index.ts b/pkgs/core/src/locale/gl/_lib/match/index.ts\n--- a/pkgs/core/src/locale/gl/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/gl/_lib/match/index.ts\n@@ -54,7 +54,7 @@\n     /^mar/i,\n     /^abr/i,\n     /^mai/i,\n-    /^xun/i,\n+    /^xu[nñ]/i,\n     /^xul/i,\n     /^ago/i,\n     /^set/i,\n",
   },
@@ -12850,12 +13005,12 @@ console.log(
     expected: 4,
     invariant: "keepsWeekday",
     property:
-      "`checkKurdishWeekday` formats a Thursday in Central Kurdish with `EEEE` and parses the result with the same pattern. `keepsWeekday` requires weekday index `4` for Thursday.",
+      "With `TZ=UTC`, `checkKurdishWeekday` formats a Thursday in Central Kurdish with `EEEE` and parses the result with the same pattern. `keepsWeekday` requires weekday index `4` for Thursday.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ usedPattern = ""\n/\\ parsedValue = 0\n\nState 2: <checkKurdishWeekday>\n/\\ tested = TRUE\n/\\ usedPattern = "EEEE"\n/\\ parsedValue = -1',
     states: 2,
     model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { ckb } from "./package/pkgs/core/src/locale/ckb/index.ts";\n\nlet tested = false;\nlet usedPattern = "";\nlet parsedValue = 0;\n\nconst readWeekday = (pattern: string, day: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1, 12);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 0, day, 12);\n  const written = format(date, pattern, { locale: ckb });\n  const back = parse(written, pattern, reference, { locale: ckb });\n  tested = true;\n  usedPattern = pattern;\n  parsedValue = Number.isNaN(back.getTime()) ? -1 : back.getUTCDay();\n};\n\nexport const checkKurdishWeekday = () => readWeekday("EEEE", 5);\n\nexport const keepsWeekday = () => !tested || parsedValue === 4;',
+      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { ckb } from "./package/pkgs/core/src/locale/ckb/index.ts";\n\nlet tested = false;\nlet usedPattern = "";\nlet parsedValue = 0;\n\nconst readWeekday = (pattern: string, day: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 0, day);\n  const written = format(date, pattern, { locale: ckb });\n  const back = parse(written, pattern, reference, { locale: ckb });\n  tested = true;\n  usedPattern = pattern;\n  parsedValue = Number.isNaN(back.getTime()) ? -1 : back.getUTCDay();\n};\n\nexport const checkKurdishWeekday = () => readWeekday("EEEE", 5);\n\nexport const keepsWeekday = () => !tested || parsedValue === 4;',
     patch:
       "diff --git a/pkgs/core/src/locale/ckb/_lib/match/index.ts b/pkgs/core/src/locale/ckb/_lib/match/index.ts\n--- a/pkgs/core/src/locale/ckb/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/ckb/_lib/match/index.ts\n@@ -74,8 +74,8 @@\n   wide: /^(یەک شەمە|دوو شەمە|سێ شەمە|چوار شەمە|پێنج شەمە|هەینی|شەمە)/i,\n };\n const parseDayPatterns = {\n-  narrow: [/^s/i, /^m/i, /^t/i, /^w/i, /^t/i, /^f/i, /^s/i] as const,\n-  any: [/^su/i, /^m/i, /^tu/i, /^w/i, /^th/i, /^f/i, /^sa/i] as const,\n+  narrow: [/^ی/i, /^د/i, /^س/i, /^چ/i, /^پ/i, /^ه/i, /^ش/i] as const,\n+  any: [/^ی/i, /^د/i, /^س/i, /^چ/i, /^پ/i, /^ه/i, /^ش/i] as const,\n };\n \n const matchDayPeriodPatterns = {\n",
   },
@@ -12910,12 +13065,12 @@ console.log(
     expected: 11,
     invariant: "keepsMonth",
     property:
-      "`checkAfrikaansMonth` formats a date in December 2023 with `MMMM` in the Afrikaans locale, then parses the result with the same pattern. `checkAfrikaansNumericMonth` uses `MM`. `keepsMonth` requires both dates to retain the zero-based month index `11`.",
+      "With `TZ=UTC`, `checkAfrikaansMonth` formats a date in December 2023 with `MMMM` in the Afrikaans locale, then parses the result with the same pattern. `checkAfrikaansNumericMonth` uses `MM`. `keepsMonth` requires both dates to retain the zero-based month index `11`.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ text = ""\n/\\ parsedValue = 0\n\nState 2: <checkAfrikaansMonth>\n/\\ tested = TRUE\n/\\ text = "Desember"\n/\\ parsedValue = -1',
     states: 3,
     model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { af } from "./package/pkgs/core/src/locale/af/index.ts";\n\nlet tested = false;\nlet text = "";\nlet parsedValue = 0;\n\nconst readMonth = (pattern: string) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1, 12);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 11, 15, 12);\n  const written = format(date, pattern, { locale: af });\n  const back = parse(written, pattern, reference, { locale: af });\n  tested = true;\n  text = written;\n  parsedValue = Number.isNaN(back.getTime()) ? -1 : back.getUTCMonth();\n};\n\nexport const checkAfrikaansMonth = () => readMonth("MMMM");\n\nexport const checkAfrikaansNumericMonth = () => readMonth("MM");\n\nexport const keepsMonth = () => !tested || parsedValue === 11;',
+      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { af } from "./package/pkgs/core/src/locale/af/index.ts";\n\nlet tested = false;\nlet text = "";\nlet parsedValue = 0;\n\nconst readMonth = (pattern: string) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 11, 15);\n  const written = format(date, pattern, { locale: af });\n  const back = parse(written, pattern, reference, { locale: af });\n  tested = true;\n  text = written;\n  parsedValue = Number.isNaN(back.getTime()) ? -1 : back.getUTCMonth();\n};\n\nexport const checkAfrikaansMonth = () => readMonth("MMMM");\n\nexport const checkAfrikaansNumericMonth = () => readMonth("MM");\n\nexport const keepsMonth = () => !tested || parsedValue === 11;',
     patch:
       "diff --git a/pkgs/core/src/locale/af/_lib/match/index.ts b/pkgs/core/src/locale/af/_lib/match/index.ts\nindex 8876dc41c..8e847ba5a 100644\n--- a/pkgs/core/src/locale/af/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/af/_lib/match/index.ts\n@@ -26,7 +26,7 @@ const parseQuarterPatterns = {\n \n const matchMonthPatterns = {\n   narrow: /^[jfmasond]/i,\n-  abbreviated: /^(Jan|Feb|Mrt|Apr|Mei|Jun|Jul|Aug|Sep|Okt|Nov|Dec)\\.?/i,\n+  abbreviated: /^(Jan|Feb|Mrt|Apr|Mei|Jun|Jul|Aug|Sep|Okt|Nov|De[sc])\\.?/i,\n   wide: /^(Januarie|Februarie|Maart|April|Mei|Junie|Julie|Augustus|September|Oktober|November|Desember)/i,\n };\n const parseMonthPatterns = {\n@@ -47,7 +47,7 @@ const parseMonthPatterns = {\n   any: [\n     /^Jan/i,\n     /^Feb/i,\n-    /^Mrt/i,\n+    /^M(aa)?rt/i,\n     /^Apr/i,\n     /^Mei/i,\n     /^Jun/i,\n@@ -56,7 +56,7 @@ const parseMonthPatterns = {\n     /^Sep/i,\n     /^Okt/i,\n     /^Nov/i,\n-    /^Dec/i,\n+    /^De[sc]/i,\n   ] as const,\n };\n \n",
   },
@@ -13063,12 +13218,12 @@ console.log(
     expected: 0,
     invariant: "keepsMonth",
     property:
-      "In UTC, `checkGaelicMonth` formats a January 2023 date in Scottish Gaelic with `MMMM` and parses the result with the same pattern. `checkGaelicAbbreviatedMonth` repeats the check with `MMM`, which already works for January. `keepsMonth` requires `0`, the zero-based index of January.",
+      "With `TZ=UTC`, `checkGaelicMonth` formats a January 2023 date in Scottish Gaelic with `MMMM` and parses the result with the same pattern. `checkGaelicAbbreviatedMonth` repeats the check with `MMM`, which already works for January. `keepsMonth` requires `0`, the zero-based index of January.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ text = ""\n/\\ parsedValue = 0\n\nState 2: <checkGaelicMonth>\n/\\ tested = TRUE\n/\\ text = "Am Faoilleach"\n/\\ parsedValue = -1',
     states: 3,
     model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { gd } from "./package/pkgs/core/src/locale/gd/index.ts";\n\nlet tested = false;\nlet text = "";\nlet parsedValue = 0;\n\nconst readMonth = (pattern: string, month: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1, 12);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, month, 15, 12);\n  const written = format(date, pattern, { locale: gd });\n  const back = parse(written, pattern, reference, { locale: gd });\n  tested = true;\n  text = written;\n  parsedValue = Number.isNaN(back.getTime()) ? -1 : back.getUTCMonth();\n};\n\nexport const checkGaelicMonth = () => readMonth("MMMM", 0);\n\nexport const checkGaelicAbbreviatedMonth = () => readMonth("MMM", 0);\n\nexport const keepsMonth = () => !tested || parsedValue === 0;',
+      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { gd } from "./package/pkgs/core/src/locale/gd/index.ts";\n\nlet tested = false;\nlet text = "";\nlet parsedValue = 0;\n\nconst readMonth = (pattern: string, month: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, month, 15);\n  const written = format(date, pattern, { locale: gd });\n  const back = parse(written, pattern, reference, { locale: gd });\n  tested = true;\n  text = written;\n  parsedValue = Number.isNaN(back.getTime()) ? -1 : back.getUTCMonth();\n};\n\nexport const checkGaelicMonth = () => readMonth("MMMM", 0);\n\nexport const checkGaelicAbbreviatedMonth = () => readMonth("MMM", 0);\n\nexport const keepsMonth = () => !tested || parsedValue === 0;',
     patch:
       "diff --git a/pkgs/core/src/locale/gd/_lib/match/index.ts b/pkgs/core/src/locale/gd/_lib/match/index.ts\n--- a/pkgs/core/src/locale/gd/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/gd/_lib/match/index.ts\n@@ -45,18 +45,18 @@\n     /^d/i,\n   ] as const,\n   any: [\n-    /^fa/i,\n-    /^ge/i,\n-    /^mà/i,\n-    /^gi/i,\n-    /^c/i,\n-    /^ò/i,\n-    /^i/i,\n-    /^l/i,\n-    /^su/i,\n-    /^d/i,\n-    /^sa/i,\n-    /^d/i,\n+    /^(am )?fa/i,\n+    /^(an )?ge/i,\n+    /^(am )?mà/i,\n+    /^(an )?gi/i,\n+    /^(an )?c/i,\n+    /^(an t-)?ò/i,\n+    /^(an t-)?i/i,\n+    /^(an )?l/i,\n+    /^(an t-)?su/i,\n+    /^(an )?dà/i,\n+    /^(an t-)?sa/i,\n+    /^(an )?dù/i,\n   ] as const,\n };\n \n",
   },
@@ -13161,12 +13316,12 @@ console.log(
     expected: 1,
     invariant: "keepsDay",
     property:
-      "In UTC, `checkBengaliOrdinal` formats January 1, 2023 in Bengali with `do` and parses the result with the same pattern. `checkBengaliNumericDay` repeats the check with `d`, which already works. `keepsDay` requires day `1`.",
+      "With `TZ=UTC`, `checkBengaliOrdinal` formats January 1, 2023 in Bengali with `do` and parses the result with the same pattern. `checkBengaliNumericDay` repeats the check with `d`, which already works. `keepsDay` requires day `1`.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ usedPattern = ""\n/\\ parsedValue = 0\n\nState 2: <checkBengaliOrdinal>\n/\\ tested = TRUE\n/\\ usedPattern = "do"\n/\\ parsedValue = -1',
     states: 3,
     model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { bn } from "./package/pkgs/core/src/locale/bn/index.ts";\n\nlet tested = false;\nlet usedPattern = "";\nlet parsedValue = 0;\n\nconst readDay = (pattern: string) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1, 12);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 0, 1, 12);\n  const written = format(date, pattern, { locale: bn });\n  const back = parse(written, pattern, reference, { locale: bn });\n  tested = true;\n  usedPattern = pattern;\n  parsedValue = Number.isNaN(back.getTime()) ? -1 : back.getUTCDate();\n};\n\nexport const checkBengaliOrdinal = () => readDay("do");\n\nexport const checkBengaliNumericDay = () => readDay("d");\n\nexport const keepsDay = () => !tested || parsedValue === 1;',
+      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { bn } from "./package/pkgs/core/src/locale/bn/index.ts";\n\nlet tested = false;\nlet usedPattern = "";\nlet parsedValue = 0;\n\nconst readDay = (pattern: string) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 0, 1);\n  const written = format(date, pattern, { locale: bn });\n  const back = parse(written, pattern, reference, { locale: bn });\n  tested = true;\n  usedPattern = pattern;\n  parsedValue = Number.isNaN(back.getTime()) ? -1 : back.getUTCDate();\n};\n\nexport const checkBengaliOrdinal = () => readDay("do");\n\nexport const checkBengaliNumericDay = () => readDay("d");\n\nexport const keepsDay = () => !tested || parsedValue === 1;',
     patch:
       'diff --git a/pkgs/core/src/locale/bn/_lib/match/index.ts b/pkgs/core/src/locale/bn/_lib/match/index.ts\nindex 127bb31be..83573d6f8 100644\n--- a/pkgs/core/src/locale/bn/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/bn/_lib/match/index.ts\n@@ -3,8 +3,9 @@ import type { Match } from "../../../types.ts";\n import { buildMatchFn } from "../../../_lib/buildMatchFn/index.ts";\n import { buildMatchPatternFn } from "../../../_lib/buildMatchPatternFn/index.ts";\n \n-const matchOrdinalNumberPattern = /^(\\d+)(ম|য়|র্থ|ষ্ঠ|শে|ই|তম)?/i;\n-const parseOrdinalNumberPattern = /\\d+/i;\n+const matchOrdinalNumberPattern =\n+  /^([\\d০-৯]+)(ম|য়|র্থ|ষ্ঠ|শে|ই|তম|লা|রা|ঠা)?/i;\n+const parseOrdinalNumberPattern = /[\\d০-৯]+/i;\n \n const matchEraPatterns = {\n   narrow: /^(খ্রিঃপূঃ|খ্রিঃ)/i,\n@@ -107,7 +108,11 @@ export const match: Match = {\n   ordinalNumber: buildMatchPatternFn({\n     matchPattern: matchOrdinalNumberPattern,\n     parsePattern: parseOrdinalNumberPattern,\n-    valueCallback: (value) => parseInt(value, 10),\n+    valueCallback: (value) =>\n+      parseInt(\n+        value.replace(/[০-৯]/g, (digit) => String("০১২৩৪৫৬৭৮৯".indexOf(digit))),\n+        10,\n+      ),\n   }),\n \n   era: buildMatchFn({\n',
   },
@@ -13196,7 +13351,7 @@ console.log(
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ text = ""\n/\\ parsedText = ""\n\nState 2: <checkGermanPeriod>\n/\\ tested = TRUE\n/\\ text = "nachmittags"\n/\\ parsedText = "invalid"',
     states: 3,
     model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { de } from "./package/pkgs/core/src/locale/de/index.ts";\n\nlet tested = false;\nlet text = "";\nlet parsedText = "";\n\nconst readPeriod = (pattern: string, hour: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1, 12);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 0, 15);\n  date.setUTCHours(hour, 0, 0, 0);\n  const written = format(date, pattern, { locale: de });\n  const back = parse(written, pattern, reference, { locale: de });\n  tested = true;\n  text = written;\n  parsedText = Number.isNaN(back.getTime()) ? "invalid" : format(back, pattern, { locale: de });\n};\n\nexport const checkGermanPeriod = () => readPeriod("B", 12);\n\nexport const checkGermanWidePeriod = () => readPeriod("BBBB", 12);\n\nexport const keepsPeriod = () => !tested || parsedText === text;',
+      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { de } from "./package/pkgs/core/src/locale/de/index.ts";\n\nlet tested = false;\nlet text = "";\nlet parsedText = "";\n\nconst readPeriod = (pattern: string, hour: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 0, 15);\n  date.setUTCHours(hour, 0, 0, 0);\n  const written = format(date, pattern, { locale: de });\n  const back = parse(written, pattern, reference, { locale: de });\n  tested = true;\n  text = written;\n  parsedText = Number.isNaN(back.getTime()) ? "invalid" : format(back, pattern, { locale: de });\n};\n\nexport const checkGermanPeriod = () => readPeriod("B", 12);\n\nexport const checkGermanWidePeriod = () => readPeriod("BBBB", 12);\n\nexport const keepsPeriod = () => !tested || parsedText === text;',
     patch:
       "diff --git a/pkgs/core/src/locale/de/_lib/match/index.ts b/pkgs/core/src/locale/de/_lib/match/index.ts\n--- a/pkgs/core/src/locale/de/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/de/_lib/match/index.ts\n@@ -74,7 +74,7 @@\n const matchDayPeriodPatterns = {\n   narrow: /^(vm\\.?|nm\\.?|Mitternacht|Mittag|morgens|nachm\\.?|abends|nachts)/i,\n   abbreviated:\n-    /^(vorm\\.?|nachm\\.?|Mitternacht|Mittag|morgens|nachm\\.?|abends|nachts)/i,\n+    /^(vormittags|vorm\\.?|nachmittags|nachm\\.?|Mitternacht|Mittag|morgens|abends|nachts)/i,\n   wide: /^(vormittags|nachmittags|Mitternacht|Mittag|morgens|nachmittags|abends|nachts)/i,\n };\n const parseDayPeriodPatterns = {\n",
   },
@@ -13449,36 +13604,6 @@ console.log(JSON.stringify({ valid }));`,
      evening: /filgħaxija/i,
      night: /lejl/i,
 `,
-  },
-  {
-    name: "date-fns",
-    dependencies: ["@date-fns/dev@link:./package/pkgs/dev"],
-    version: "4.4.0",
-    slug: "date-fns-hindi-period-parse",
-    file: "pkgs/core/src/locale/hi/_lib/match/index.ts",
-    line: 88,
-    project: "date-fns",
-    title: "parse rejected Hindi day periods with the B token",
-    summary:
-      '`parse("सुबह", "B", reference, { locale: hi })` failed, though the Hindi formatter writes that word for the morning.',
-    example:
-      "The matcher read only `सु` from `सुबह`, `दो` from `दोपहर`, `रा` from `रात` and `शा` from `शाम`. The unread text made parsing fail for morning, noon, afternoon, evening and night. The matcher read `पूर्वाह्न` and `अपराह्न` in full.",
-    cause:
-      "The abbreviated and wide forms shared a pattern that matched only the beginning of each day period. The patch matches the full words at those widths. The narrow `BBBBB` pattern still rejects all four flexible day periods.",
-    action: "checkHindiPeriod()",
-    observation: "keepsText",
-    actual: false,
-    expected: true,
-    invariant: "keepsPeriod",
-    property:
-      "In UTC, `checkHindiPeriod` formats `05:00` in Hindi with `B` and parses the result with the same token. `checkHindiMorningMarker` repeats the test with `a`, which already worked. `keepsPeriod` checks the text after formatting again. For `B`, the parsed time of `04:00` still formats as `सुबह`.",
-    trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ usedPattern = ""\n/\\ parsedHour = 0\n/\\ keepsText = FALSE\n\nState 2: <checkHindiPeriod>\n/\\ tested = TRUE\n/\\ usedPattern = "B"\n/\\ parsedHour = -1\n/\\ keepsText = FALSE',
-    states: 3,
-    model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { hi } from "./package/pkgs/core/src/locale/hi/index.ts";\n\nlet tested = false;\nlet usedPattern = "";\nlet parsedHour = 0;\nlet keepsText = false;\n\nconst readPeriod = (pattern: string, hour: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1, 12);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 0, 15);\n  date.setUTCHours(hour, 0, 0, 0);\n  const written = format(date, pattern, { locale: hi });\n  const back = parse(written, pattern, reference, { locale: hi });\n  tested = true;\n  usedPattern = pattern;\n  parsedHour = Number.isNaN(back.getTime()) ? -1 : back.getUTCHours();\n  keepsText = parsedHour !== -1 && format(back, pattern, { locale: hi }) === written;\n};\n\nexport const checkHindiPeriod = () => readPeriod("B", 5);\n\nexport const checkHindiMorningMarker = () => readPeriod("a", 5);\n\nexport const keepsPeriod = () => !tested || keepsText;',
-    patch:
-      "diff --git a/pkgs/core/src/locale/hi/_lib/match/index.ts b/pkgs/core/src/locale/hi/_lib/match/index.ts\n--- a/pkgs/core/src/locale/hi/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/hi/_lib/match/index.ts\n@@ -85,7 +85,7 @@\n \n const matchDayPeriodPatterns = {\n   narrow: /^(पू|अ|म|द.\\?|सु|दो|शा|रा)/i,\n-  any: /^(पूर्वाह्न|अपराह्न|म|द.\\?|सु|दो|शा|रा)/i,\n+  any: /^(पूर्वाह्न|अपराह्न|मध्यरात्रि|दोपहर|सुबह|शाम|रात)/i,\n };\n const parseDayPeriodPatterns = {\n   any: {\n",
   },
   {
     name: "date-fns",
@@ -14001,12 +14126,12 @@ console.log(JSON.stringify({ valid }));`,
     expected: true,
     invariant: "keepsPeriod",
     property:
-      "In UTC, `checkGujaratiPeriod` formats `18:00` in Gujarati with `B` and parses the result with the same token. It records the parsed hour or `-1` for an invalid date. `keepsPeriod` requires the parsed time to format back to the original text.",
+      "With `TZ=UTC`, `checkGujaratiPeriod` formats `18:00` in Gujarati with `B` and parses the result with the same token. It records the parsed hour or `-1` for an invalid date. `keepsPeriod` requires the parsed time to format back to the original text.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ usedPattern = ""\n/\\ parsedHour = 0\n/\\ parsesPeriod = FALSE\n\nState 2: <checkGujaratiPeriod>\n/\\ tested = TRUE\n/\\ usedPattern = "B"\n/\\ parsedHour = -1\n/\\ parsesPeriod = FALSE',
     states: 2,
     model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { gu } from "./package/pkgs/core/src/locale/gu/index.ts";\n\nlet tested = false;\nlet usedPattern = "";\nlet parsedHour = 0;\nlet parsesPeriod = false;\n\nconst readPeriod = (pattern: string, hour: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1, 12);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 0, 15);\n  date.setUTCHours(hour, 0, 0, 0);\n  const written = format(date, pattern, { locale: gu });\n  const back = parse(written, pattern, reference, { locale: gu });\n  tested = true;\n  usedPattern = pattern;\n  parsedHour = Number.isNaN(back.getTime()) ? -1 : back.getUTCHours();\n  parsesPeriod = parsedHour !== -1 && format(back, pattern, { locale: gu }) === written;\n};\n\nexport const checkGujaratiPeriod = () => readPeriod("B", 18);\n\nexport const keepsPeriod = () => !tested || parsesPeriod;',
+      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { gu } from "./package/pkgs/core/src/locale/gu/index.ts";\n\nlet tested = false;\nlet usedPattern = "";\nlet parsedHour = 0;\nlet parsesPeriod = false;\n\nconst readPeriod = (pattern: string, hour: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 0, 15);\n  date.setUTCHours(hour, 0, 0, 0);\n  const written = format(date, pattern, { locale: gu });\n  const back = parse(written, pattern, reference, { locale: gu });\n  tested = true;\n  usedPattern = pattern;\n  parsedHour = Number.isNaN(back.getTime()) ? -1 : back.getUTCHours();\n  parsesPeriod = parsedHour !== -1 && format(back, pattern, { locale: gu }) === written;\n};\n\nexport const checkGujaratiPeriod = () => readPeriod("B", 18);\n\nexport const keepsPeriod = () => !tested || parsesPeriod;',
     patch:
       "diff --git a/pkgs/core/src/locale/gu/_lib/match/index.ts b/pkgs/core/src/locale/gu/_lib/match/index.ts\nindex 6052827e8..b79fb848f 100644\n--- a/pkgs/core/src/locale/gu/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/gu/_lib/match/index.ts\n@@ -73,16 +73,17 @@ const parseDayPatterns = {\n };\n \n const matchDayPeriodPatterns = {\n-  narrow: /^(a|p|મ\\.?|સ|બ|સાં|રા)/i,\n-  any: /^(a|p|મ\\.?|સ|બ|સાં|રા)/i,\n+  narrow:\n+    /^(am|pm|a|p|\\u200b?મધ્યરાત્રિ|મ\\.રાત્રિ|બપોરે|બ\\.|સવારે|સાંજે|રાત્રે|મ\\.?|સાં|સ|બ|રા)/i,\n+  any: /^(am|pm|a|p|\\u200b?મધ્યરાત્રિ|મ\\.રાત્રિ|બપોરે|બ\\.|સવારે|સાંજે|રાત્રે|મ\\.?|સાં|સ|બ|રા)/i,\n };\n const parseDayPeriodPatterns = {\n   any: {\n     am: /^a/i,\n     pm: /^p/i,\n-    midnight: /^મ\\.?/i,\n+    midnight: /^\\u200b?મ/i,\n     noon: /^બ/i,\n-    morning: /સ/i,\n+    morning: /^સ(વારે)?$/i,\n     afternoon: /બ/i,\n     evening: /સાં/i,\n     night: /રા/i,\n",
   },
@@ -14509,12 +14634,12 @@ console.log(JSON.stringify({ valid }));`,
     expected: "pagi",
     invariant: "keepsPeriod",
     property:
-      "In UTC, `checkIndonesianPeriod` formats `05:00` in Indonesian with `B` and parses the result with the same token. `checkIndonesianMorningMarker` repeats the test with `a`, which already worked. `keepsPeriod` checks that the parsed time formats back to the same text. For `B`, `04:00` still formats as `pagi`.",
+      "With `TZ=UTC`, `checkIndonesianPeriod` formats `05:00` in Indonesian with `B` and parses the result with the same token. `checkIndonesianMorningMarker` repeats the test with `a`, which already worked. `keepsPeriod` checks that the parsed time formats back to the same text. For `B`, `04:00` still formats as `pagi`.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ text = ""\n/\\ parsedText = ""\n\nState 2: <checkIndonesianPeriod>\n/\\ tested = TRUE\n/\\ text = "pagi"\n/\\ parsedText = "invalid"',
     states: 3,
     model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { id } from "./package/pkgs/core/src/locale/id/index.ts";\n\nlet tested = false;\nlet text = "";\nlet parsedText = "";\n\nconst readPeriod = (pattern: string, hour: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1, 12);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 0, 15);\n  date.setUTCHours(hour, 0, 0, 0);\n  const written = format(date, pattern, { locale: id });\n  const back = parse(written, pattern, reference, { locale: id });\n  tested = true;\n  text = written;\n  parsedText = Number.isNaN(back.getTime()) ? "invalid" : format(back, pattern, { locale: id });\n};\n\nexport const checkIndonesianPeriod = () => readPeriod("B", 5);\n\nexport const checkIndonesianMorningMarker = () => readPeriod("a", 5);\n\nexport const keepsPeriod = () => !tested || parsedText === text;',
+      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { id } from "./package/pkgs/core/src/locale/id/index.ts";\n\nlet tested = false;\nlet text = "";\nlet parsedText = "";\n\nconst readPeriod = (pattern: string, hour: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 0, 15);\n  date.setUTCHours(hour, 0, 0, 0);\n  const written = format(date, pattern, { locale: id });\n  const back = parse(written, pattern, reference, { locale: id });\n  tested = true;\n  text = written;\n  parsedText = Number.isNaN(back.getTime()) ? "invalid" : format(back, pattern, { locale: id });\n};\n\nexport const checkIndonesianPeriod = () => readPeriod("B", 5);\n\nexport const checkIndonesianMorningMarker = () => readPeriod("a", 5);\n\nexport const keepsPeriod = () => !tested || parsedText === text;',
     patch:
       "diff --git a/pkgs/core/src/locale/id/_lib/match/index.ts b/pkgs/core/src/locale/id/_lib/match/index.ts\n--- a/pkgs/core/src/locale/id/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/id/_lib/match/index.ts\n@@ -73,7 +73,7 @@\n \n const matchDayPeriodPatterns = {\n   narrow: /^(a|p|tengah m|tengah h|(di(\\swaktu)?) (pagi|siang|sore|malam))/i,\n-  any: /^([ap]\\.?\\s?m\\.?|tengah malam|tengah hari|(di(\\swaktu)?) (pagi|siang|sore|malam))/i,\n+  any: /^([ap]\\.?\\s?m\\.?|tengah malam|tengah hari|(di(\\swaktu)? )?(pagi|siang|sore|malam))/i,\n };\n const parseDayPeriodPatterns = {\n   any: {\n",
   },
@@ -14539,12 +14664,12 @@ console.log(JSON.stringify({ valid }));`,
     expected: 0,
     invariant: "keepsQuarter",
     property:
-      "In UTC, `checkUzbekQuarter` formats a January 2023 date in Uzbek with `QQQ` and parses the result with the same pattern. `checkUzbekNumericQuarter` repeats the test with `Q`, which already works. `keepsQuarter` requires both results to have quarter index `0`.",
+      "With `TZ=UTC`, `checkUzbekQuarter` formats a January 2023 date in Uzbek with `QQQ` and parses the result with the same pattern. `checkUzbekNumericQuarter` repeats the test with `Q`, which already works. `keepsQuarter` requires both results to have quarter index `0`.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ text = ""\n/\\ parsedQuarter = 0\n\nState 2: <checkUzbekQuarter>\n/\\ tested = TRUE\n/\\ text = "CH.1"\n/\\ parsedQuarter = -1',
     states: 3,
     model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { uz } from "./package/pkgs/core/src/locale/uz/index.ts";\n\nlet tested = false;\nlet text = "";\nlet parsedQuarter = 0;\n\nconst readQuarter = (pattern: string) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1, 12);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 0, 15, 12);\n  const written = format(date, pattern, { locale: uz });\n  const back = parse(written, pattern, reference, { locale: uz });\n  tested = true;\n  text = written;\n  parsedQuarter = Number.isNaN(back.getTime()) ? -1 : Math.floor(back.getUTCMonth() / 3);\n};\n\nexport const checkUzbekQuarter = () => readQuarter("QQQ");\n\nexport const checkUzbekNumericQuarter = () => readQuarter("Q");\n\nexport const keepsQuarter = () => !tested || parsedQuarter === 0;',
+      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { uz } from "./package/pkgs/core/src/locale/uz/index.ts";\n\nlet tested = false;\nlet text = "";\nlet parsedQuarter = 0;\n\nconst readQuarter = (pattern: string) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 0, 15);\n  const written = format(date, pattern, { locale: uz });\n  const back = parse(written, pattern, reference, { locale: uz });\n  tested = true;\n  text = written;\n  parsedQuarter = Number.isNaN(back.getTime()) ? -1 : Math.floor(back.getUTCMonth() / 3);\n};\n\nexport const checkUzbekQuarter = () => readQuarter("QQQ");\n\nexport const checkUzbekNumericQuarter = () => readQuarter("Q");\n\nexport const keepsQuarter = () => !tested || parsedQuarter === 0;',
     patch:
       "diff --git a/pkgs/core/src/locale/uz/_lib/match/index.ts b/pkgs/core/src/locale/uz/_lib/match/index.ts\nindex ac602e108..6906663aa 100644\n--- a/pkgs/core/src/locale/uz/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/uz/_lib/match/index.ts\n@@ -17,8 +17,8 @@ const parseEraPatterns = {\n \n const matchQuarterPatterns = {\n   narrow: /^[1234]/i,\n-  abbreviated: /^q[1234]/i,\n-  wide: /^[1234](chi)? chorak/i,\n+  abbreviated: /^(q|ch\\.?)[1234]/i,\n+  wide: /^[1234](-?chi)? chorak/i,\n };\n const parseQuarterPatterns = {\n   any: [/1/i, /2/i, /3/i, /4/i] as const,\n",
   },
@@ -14698,12 +14823,12 @@ console.log(
     expected: 0,
     invariant: "keepsQuarter",
     property:
-      "In UTC, `checkLithuanianQuarter` formats a date in January 2023 with `QQQ` and parses the result with the same pattern. `checkLithuanianNumericQuarter` repeats the test with `Q`, which already worked. `keepsQuarter` requires index `0` for the first quarter in both cases.",
+      "With `TZ=UTC`, `checkLithuanianQuarter` formats a date in January 2023 with `QQQ` and parses the result with the same pattern. `checkLithuanianNumericQuarter` repeats the test with `Q`, which already worked. `keepsQuarter` requires index `0` for the first quarter in both cases.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ text = ""\n/\\ parsedQuarter = 0\n\nState 2: <checkLithuanianQuarter>\n/\\ tested = TRUE\n/\\ text = "I k."\n/\\ parsedQuarter = -1',
     states: 3,
     model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { lt } from "./package/pkgs/core/src/locale/lt/index.ts";\n\nlet tested = false;\nlet text = "";\nlet parsedQuarter = 0;\n\nconst readQuarter = (pattern: string) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1, 12);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 0, 15, 12);\n  const written = format(date, pattern, { locale: lt });\n  const back = parse(written, pattern, reference, { locale: lt });\n  tested = true;\n  text = written;\n  parsedQuarter = Number.isNaN(back.getTime()) ? -1 : Math.floor(back.getUTCMonth() / 3);\n};\n\nexport const checkLithuanianQuarter = () => readQuarter("QQQ");\n\nexport const checkLithuanianNumericQuarter = () => readQuarter("Q");\n\nexport const keepsQuarter = () => !tested || parsedQuarter === 0;',
+      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { lt } from "./package/pkgs/core/src/locale/lt/index.ts";\n\nlet tested = false;\nlet text = "";\nlet parsedQuarter = 0;\n\nconst readQuarter = (pattern: string) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 0, 15);\n  const written = format(date, pattern, { locale: lt });\n  const back = parse(written, pattern, reference, { locale: lt });\n  tested = true;\n  text = written;\n  parsedQuarter = Number.isNaN(back.getTime()) ? -1 : Math.floor(back.getUTCMonth() / 3);\n};\n\nexport const checkLithuanianQuarter = () => readQuarter("QQQ");\n\nexport const checkLithuanianNumericQuarter = () => readQuarter("Q");\n\nexport const keepsQuarter = () => !tested || parsedQuarter === 0;',
     patch:
       "diff --git a/pkgs/core/src/locale/lt/_lib/match/index.ts b/pkgs/core/src/locale/lt/_lib/match/index.ts\nindex 37c812d1e..74f9a7b93 100644\n--- a/pkgs/core/src/locale/lt/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/lt/_lib/match/index.ts\n@@ -18,12 +18,12 @@ const parseEraPatterns = {\n \n const matchQuarterPatterns = {\n   narrow: /^([1234])/i,\n-  abbreviated: /^(I|II|III|IV)\\s?ketv?\\.?/i,\n+  abbreviated: /^(I|II|III|IV)\\s?(ketv?|k)\\.?/i,\n   wide: /^(I|II|III|IV)\\s?ketvirtis/i,\n };\n const parseQuarterPatterns = {\n   narrow: [/1/i, /2/i, /3/i, /4/i] as const,\n-  any: [/I$/i, /II$/i, /III/i, /IV/i] as const,\n+  any: [/^I(?![IV])/i, /^II(?!I)/i, /^III/i, /^IV/i] as const,\n };\n \n const matchMonthPatterns = {\n",
   },
@@ -15104,12 +15229,12 @@ console.log(
     expected: 0,
     invariant: "keepsQuarter",
     property:
-      "In UTC, `checkHungarianQuarter` formats a date in January 2023 with `QQQ` and parses the result with the same pattern. `checkHungarianStandaloneQuarter` repeats the test with `qqq`. `keepsQuarter` requires index `0` for the first quarter in both cases.",
+      "With `TZ=UTC`, `checkHungarianQuarter` formats a date in January 2023 with `QQQ` and parses the result with the same pattern. `checkHungarianStandaloneQuarter` repeats the test with `qqq`. `keepsQuarter` requires index `0` for the first quarter in both cases.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ usedPattern = ""\n/\\ parsedQuarter = 0\n\nState 2: <checkHungarianQuarter>\n/\\ tested = TRUE\n/\\ usedPattern = "QQQ"\n/\\ parsedQuarter = -1',
     states: 3,
     model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { hu } from "./package/pkgs/core/src/locale/hu/index.ts";\n\nlet tested = false;\nlet usedPattern = "";\nlet parsedQuarter = 0;\n\nconst readQuarter = (pattern: string, month: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1, 12);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, month, 15, 12);\n  const written = format(date, pattern, { locale: hu });\n  const back = parse(written, pattern, reference, { locale: hu });\n  tested = true;\n  usedPattern = pattern;\n  parsedQuarter = Number.isNaN(back.getTime()) ? -1 : Math.floor(back.getUTCMonth() / 3);\n};\n\nexport const checkHungarianQuarter = () => readQuarter("QQQ", 0);\n\nexport const checkHungarianStandaloneQuarter = () => readQuarter("qqq", 0);\n\nexport const keepsQuarter = () => !tested || parsedQuarter === 0;',
+      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { hu } from "./package/pkgs/core/src/locale/hu/index.ts";\n\nlet tested = false;\nlet usedPattern = "";\nlet parsedQuarter = 0;\n\nconst readQuarter = (pattern: string, month: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, month, 15);\n  const written = format(date, pattern, { locale: hu });\n  const back = parse(written, pattern, reference, { locale: hu });\n  tested = true;\n  usedPattern = pattern;\n  parsedQuarter = Number.isNaN(back.getTime()) ? -1 : Math.floor(back.getUTCMonth() / 3);\n};\n\nexport const checkHungarianQuarter = () => readQuarter("QQQ", 0);\n\nexport const checkHungarianStandaloneQuarter = () => readQuarter("qqq", 0);\n\nexport const keepsQuarter = () => !tested || parsedQuarter === 0;',
     patch:
       "diff --git a/pkgs/core/src/locale/hu/_lib/match/index.ts b/pkgs/core/src/locale/hu/_lib/match/index.ts\n--- a/pkgs/core/src/locale/hu/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/hu/_lib/match/index.ts\n@@ -19,11 +19,11 @@\n \n const matchQuarterPatterns = {\n   narrow: /^[1234]\\.?/i,\n-  abbreviated: /^[1234]?\\.?\\s?n\\.év/i,\n+  abbreviated: /^([1234]|I|II|III|IV)\\.?\\s?n\\.év/i,\n   wide: /^([1234]|I|II|III|IV)?\\.?\\s?negyedév/i,\n };\n const parseQuarterPatterns = {\n-  any: [/1|I$/i, /2|II$/i, /3|III/i, /4|IV/i] as const,\n+  any: [/^(1|I(?![IV]))/i, /^(2|II(?!I))/i, /^(3|III)/i, /^(4|IV)/i] as const,\n };\n \n const matchMonthPatterns = {\n",
   },
@@ -15204,19 +15329,19 @@ console.log(
     example:
       "With `QQQQ` alone, `1ci kvartal` and `2ci kvartal` parsed correctly. Both `3cü kvartal` and `4cü kvartal` failed.",
     cause:
-      "The pattern allowed only `ci` as a suffix after the digit. The proposed fix also accepts `cü`.",
+      "The pattern allowed only `ci` as a suffix after the digit. The proposed fix also accepts `cü`. The matcher still expects the quarter at the end of the input. Both `QQQ y` and `QQQQ y` fail when a year follows the quarter.",
     action: "checkAzerbaijaniQuarter()",
     observation: "parsedQuarter",
     actual: -1,
     expected: 2,
     invariant: "keepsQuarter",
     property:
-      "`checkAzerbaijaniQuarter` formats a July 2023 date in Azerbaijani with `QQQQ` and parses the result with the same pattern. `checkAzerbaijaniAbbreviatedQuarter` repeats the check with `QQQ`, which already works. `keepsQuarter` requires `2`, the zero-based index of the third quarter.",
+      "With `TZ=UTC`, `checkAzerbaijaniQuarter` formats a July 2023 date in Azerbaijani with `QQQQ` and parses the result with the same pattern. `checkAzerbaijaniAbbreviatedQuarter` repeats the check with `QQQ`, which already works. `keepsQuarter` requires `2`, the zero-based index of the third quarter.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ usedPattern = ""\n/\\ parsedQuarter = 0\n\nState 2: <checkAzerbaijaniQuarter>\n/\\ tested = TRUE\n/\\ usedPattern = "QQQQ"\n/\\ parsedQuarter = -1',
     states: 3,
     model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { az } from "./package/pkgs/core/src/locale/az/index.ts";\n\nlet tested = false;\nlet usedPattern = "";\nlet parsedQuarter = 0;\n\nconst readQuarter = (pattern: string, month: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1, 12);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, month, 15, 12);\n  const written = format(date, pattern, { locale: az });\n  const back = parse(written, pattern, reference, { locale: az });\n  tested = true;\n  usedPattern = pattern;\n  parsedQuarter = Number.isNaN(back.getTime()) ? -1 : Math.floor(back.getUTCMonth() / 3);\n};\n\nexport const checkAzerbaijaniQuarter = () => readQuarter("QQQQ", 6);\n\nexport const checkAzerbaijaniAbbreviatedQuarter = () => readQuarter("QQQ", 6);\n\nexport const keepsQuarter = () => !tested || parsedQuarter === 2;',
+      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { az } from "./package/pkgs/core/src/locale/az/index.ts";\n\nlet tested = false;\nlet usedPattern = "";\nlet parsedQuarter = 0;\n\nconst readQuarter = (pattern: string, month: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, month, 15);\n  const written = format(date, pattern, { locale: az });\n  const back = parse(written, pattern, reference, { locale: az });\n  tested = true;\n  usedPattern = pattern;\n  parsedQuarter = Number.isNaN(back.getTime()) ? -1 : Math.floor(back.getUTCMonth() / 3);\n};\n\nexport const checkAzerbaijaniQuarter = () => readQuarter("QQQQ", 6);\n\nexport const checkAzerbaijaniAbbreviatedQuarter = () => readQuarter("QQQ", 6);\n\nexport const keepsQuarter = () => !tested || parsedQuarter === 2;',
     patch:
       "diff --git a/pkgs/core/src/locale/az/_lib/match/index.ts b/pkgs/core/src/locale/az/_lib/match/index.ts\n--- a/pkgs/core/src/locale/az/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/az/_lib/match/index.ts\n@@ -18,7 +18,7 @@\n const matchQuarterPatterns = {\n   narrow: /^[1234]$/i,\n   abbreviated: /^K[1234]$/i,\n-  wide: /^[1234](ci)? kvartal$/i,\n+  wide: /^[1234](c[üu]|ci)? kvartal$/i,\n };\n const parseQuarterPatterns = {\n   any: [/1/i, /2/i, /3/i, /4/i] as const,\n",
   },
@@ -15531,81 +15656,79 @@ console.log(
   },
   {
     name: "date-fns",
+    dependencies: ["@date-fns/dev@link:./package/pkgs/dev"],
     version: "4.4.0",
-    file: "pkgs/core/src/locale/hi/_lib/match/index.ts",
-    line: 17,
-    project: "date-fns",
     slug: "date-fns-hindi-quarter-parse",
-    title: "parse could not read the Hindi quarter words",
-    summary: "`parse` failed on `पहली तिमाही`, the Hindi name of the first quarter.",
+    file: "pkgs/core/src/locale/hi/_lib/match/index.ts",
+    line: 23,
+    project: "date-fns",
+    title: "date-fns could not parse the Hindi quarter names it formats",
+    summary:
+      "In UTC, `format` wrote `पहली तिमाही` for January 15, 2023. Parsing it with the same Hindi locale and `QQQQ` token returned an invalid date.",
     example:
-      "The wide values are `पहली तिमाही`, `दूसरी तिमाही`, `तीसरी तिमाही` and `चौथी तिमाही`, but the pattern required a digit in front of the word and the parse table only knew digits. No wide quarter matched.",
-    cause: "The fix matches the words and adds parse patterns for them.",
+      "The [Hindi formatter](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/hi/_lib/localize/index.ts#L76-L80) spells out all four quarters. For example, January falls in `पहली तिमाही` and April in `दूसरी तिमाही`. The [full quarter token](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/parse/index.ts#L121-L124) failed on all four names. The shorter `QQQ` token already parsed `ति1`.",
+    cause:
+      "The matcher required a leading digit even though the formatter writes the full name without one. The parser also looked only for digits to identify the quarter. The patch accepts the four names and maps each to its quarter. It keeps the earlier numeric forms and leaves the day period rules unchanged.",
     action: "checkHindiQuarter()",
     observation: "parsedQuarter",
     actual: -1,
-    expected: 0,
+    expected: 1,
     invariant: "keepsQuarter",
     property:
-      "Node formats the quarter with the Hindi locale, parses the text back and records the quarter, or minus one when the parse fails. The model checks it, and `keepsQuarter` requires the same quarter.",
+      "In UTC, the model formats a date in each quarter of 2023 and parses the result with the same token. It checks all four full names and the abbreviated first quarter. The parsed quarter must match the original. An invalid date gives `-1`.",
     trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ parsedQuarter = -1
+/\ usedPattern = ""
+/\ expectedQuarter = 0
+/\ parsedQuarter = 0
 
 State 2: <checkHindiQuarter>
-/\ tested = TRUE
+/\ usedPattern = "QQQQ"
+/\ expectedQuarter = 1
 /\ parsedQuarter = -1`,
-    states: 2,
-    model: `import { outputs } from "./outputs.ts";
+    states: 6,
+    model: `import { format } from "./package/pkgs/core/src/format/index.ts";
+import { parse } from "./package/pkgs/core/src/parse/index.ts";
+import { hi } from "./package/pkgs/core/src/locale/hi/index.ts";
 
-let tested = false;
-let parsedQuarter = -1;
+let usedPattern = "";
+let expectedQuarter = 0;
+let parsedQuarter = 0;
 
-export const checkHindiQuarter = () => {
-  tested = true;
-  parsedQuarter = outputs.quarter;
+const readQuarter = (pattern: string, quarter: number) => {
+  const reference = new Date(0);
+  reference.setUTCFullYear(2000, 0, 1);
+  const date = new Date(0);
+  date.setUTCFullYear(2023, (quarter - 1) * 3, 15);
+  const text = format(date, pattern, { locale: hi });
+  const back = parse(text, pattern, reference, { locale: hi });
+  usedPattern = pattern;
+  expectedQuarter = quarter;
+  parsedQuarter = Number.isNaN(back.getTime()) ? -1 : Math.floor(back.getUTCMonth() / 3) + 1;
 };
 
-export const keepsQuarter = () => !tested || parsedQuarter === 0;`,
-    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
-const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
-const { hi } = await import("./package/pkgs/core/src/locale/hi/index.ts");
+export const checkHindiQuarter = () => readQuarter("QQQQ", 1);
+export const checkSecond = () => readQuarter("QQQQ", 2);
+export const checkThird = () => readQuarter("QQQQ", 3);
+export const checkFourth = () => readQuarter("QQQQ", 4);
+export const checkAbbreviation = () => readQuarter("QQQ", 1);
 
-const reference = new Date(0);
-reference.setUTCFullYear(2000, 0, 1, 12);
-const date = new Date(0);
-date.setUTCFullYear(2023, 0, 15, 12);
-const text = format(date, "QQQQ", { locale: hi });
-const back = parse(text, "QQQQ", reference, { locale: hi });
-console.log(
-  JSON.stringify({
-    quarter: Number.isNaN(back.getTime()) ? -1 : Math.floor(back.getUTCMonth() / 3),
-  }),
-);`,
+export const keepsQuarter = () => parsedQuarter === expectedQuarter;`,
     patch: `diff --git a/pkgs/core/src/locale/hi/_lib/match/index.ts b/pkgs/core/src/locale/hi/_lib/match/index.ts
 --- a/pkgs/core/src/locale/hi/_lib/match/index.ts
 +++ b/pkgs/core/src/locale/hi/_lib/match/index.ts
-@@ -20,9 +20,10 @@
+@@ -20,10 +20,10 @@
  const matchQuarterPatterns = {
    narrow: /^[1234]/i,
    abbreviated: /^ति[1234]/i,
 -  wide: /^[1234](पहली|दूसरी|तीसरी|चौथी)? तिमाही/i,
-+  wide: /^(पहली|दूसरी|तीसरी|चौथी) तिमाही/i,
++  wide: /^([1234]|[1234]?(पहली|दूसरी|तीसरी|चौथी)) तिमाही/i,
  };
  const parseQuarterPatterns = {
-+  wide: [/पहली/, /दूसरी/, /तीसरी/, /चौथी/] as const,
-   any: [/1/i, /2/i, /3/i, /4/i] as const,
+-  any: [/1/i, /2/i, /3/i, /4/i] as const,
++  any: [/1|^पहली/i, /2|^दूसरी/i, /3|^तीसरी/i, /4|^चौथी/i] as const,
  };
 \x20
-@@ -85,7 +86,7 @@
-\x20
- const matchDayPeriodPatterns = {
-   narrow: /^(पू|अ|म|द.\\?|सु|दो|शा|रा)/i,
--  any: /^(पूर्वाह्न|अपराह्न|म|द.\\?|सु|दो|शा|रा)/i,
-+  any: /^(पूर्वाह्न|अपराह्न|मध्यरात्रि|दोपहर|सुबह|शाम|रात)/i,
- };
- const parseDayPeriodPatterns = {
-   any: {
+ const matchMonthPatterns = {
 `,
   },
   {
@@ -16208,12 +16331,12 @@ console.log(
     expected: 2023,
     invariant: "keepsYear",
     property:
-      "`checkPolishEra` formats the year 2023 in Polish with `G y` and parses the result with the same pattern. `checkPolishWideEra` repeats the check with `GGGG y`, which already works. `keepsYear` requires both results to have year `2023`.",
+      "With `TZ=UTC`, `checkPolishEra` formats the year 2023 in Polish with `G y` and parses the result with the same pattern. `checkPolishWideEra` repeats the check with `GGGG y`, which already works. `keepsYear` requires both results to have year `2023`.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ text = ""\n/\\ parsedYear = 0\n\nState 2: <checkPolishEra>\n/\\ tested = TRUE\n/\\ text = "n.e. 2023"\n/\\ parsedYear = -9999',
     states: 3,
     model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { pl } from "./package/pkgs/core/src/locale/pl/index.ts";\n\nlet tested = false;\nlet text = "";\nlet parsedYear = 0;\n\nconst readYear = (pattern: string, year: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 5, 15, 12);\n  const date = new Date(0);\n  date.setUTCFullYear(year, 5, 15, 12);\n  const written = format(date, pattern, { locale: pl });\n  const back = parse(written, pattern, reference, { locale: pl });\n  tested = true;\n  text = written;\n  parsedYear = Number.isNaN(back.getTime()) ? -9999 : back.getUTCFullYear();\n};\n\nexport const checkPolishEra = () => readYear("G y", 2023);\n\nexport const checkPolishWideEra = () => readYear("GGGG y", 2023);\n\nexport const keepsYear = () => !tested || parsedYear === 2023;',
+      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { pl } from "./package/pkgs/core/src/locale/pl/index.ts";\n\nlet tested = false;\nlet text = "";\nlet parsedYear = 0;\n\nconst readYear = (pattern: string, year: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 5, 15);\n  const date = new Date(0);\n  date.setUTCFullYear(year, 5, 15);\n  const written = format(date, pattern, { locale: pl });\n  const back = parse(written, pattern, reference, { locale: pl });\n  tested = true;\n  text = written;\n  parsedYear = Number.isNaN(back.getTime()) ? -9999 : back.getUTCFullYear();\n};\n\nexport const checkPolishEra = () => readYear("G y", 2023);\n\nexport const checkPolishWideEra = () => readYear("GGGG y", 2023);\n\nexport const keepsYear = () => !tested || parsedYear === 2023;',
     patch:
       "diff --git a/pkgs/core/src/locale/pl/_lib/match/index.ts b/pkgs/core/src/locale/pl/_lib/match/index.ts\n--- a/pkgs/core/src/locale/pl/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/pl/_lib/match/index.ts\n@@ -7,8 +7,8 @@\n const parseOrdinalNumberPattern = /\\d+/i;\n \n const matchEraPatterns = {\n-  narrow: /^(p\\.?\\s*n\\.?\\s*e\\.?\\s*|n\\.?\\s*e\\.?\\s*)/i,\n-  abbreviated: /^(p\\.?\\s*n\\.?\\s*e\\.?\\s*|n\\.?\\s*e\\.?\\s*)/i,\n+  narrow: /^(p\\.?\\s*n\\.?\\s*e\\.?|n\\.?\\s*e\\.?)/i,\n+  abbreviated: /^(p\\.?\\s*n\\.?\\s*e\\.?|n\\.?\\s*e\\.?)/i,\n   wide: /^(przed\\s*nasz(ą|a)\\s*er(ą|a)|naszej\\s*ery)/i,\n };\n const parseEraPatterns = {\n",
   },
@@ -16729,12 +16852,12 @@ console.log(
     expected: 2023,
     invariant: "keepsYear",
     property:
-      "`checkOccitanEra` formats the year 2023 in Occitan with `G y` and parses the result with the same pattern. `checkOccitanWideEra` repeats the check with `GGGG y`, which already works. `keepsYear` requires both results to have year `2023`.",
+      "With `TZ=UTC`, `checkOccitanEra` formats the year 2023 in Occitan with `G y` and parses the result with the same pattern. `checkOccitanWideEra` repeats the check with `GGGG y`, which already works. `keepsYear` requires both results to have year `2023`.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ usedPattern = ""\n/\\ parsedYear = 0\n\nState 2: <checkOccitanEra>\n/\\ tested = TRUE\n/\\ usedPattern = "G y"\n/\\ parsedYear = -9999',
     states: 3,
     model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { oc } from "./package/pkgs/core/src/locale/oc/index.ts";\n\nlet tested = false;\nlet usedPattern = "";\nlet parsedYear = 0;\n\nconst readYear = (pattern: string) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 5, 15, 12);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 5, 15, 12);\n  const written = format(date, pattern, { locale: oc });\n  const back = parse(written, pattern, reference, { locale: oc });\n  tested = true;\n  usedPattern = pattern;\n  parsedYear = Number.isNaN(back.getTime()) ? -9999 : back.getUTCFullYear();\n};\n\nexport const checkOccitanEra = () => readYear("G y");\n\nexport const checkOccitanWideEra = () => readYear("GGGG y");\n\nexport const keepsYear = () => !tested || parsedYear === 2023;',
+      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { oc } from "./package/pkgs/core/src/locale/oc/index.ts";\n\nlet tested = false;\nlet usedPattern = "";\nlet parsedYear = 0;\n\nconst readYear = (pattern: string) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 5, 15);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 5, 15);\n  const written = format(date, pattern, { locale: oc });\n  const back = parse(written, pattern, reference, { locale: oc });\n  tested = true;\n  usedPattern = pattern;\n  parsedYear = Number.isNaN(back.getTime()) ? -9999 : back.getUTCFullYear();\n};\n\nexport const checkOccitanEra = () => readYear("G y");\n\nexport const checkOccitanWideEra = () => readYear("GGGG y");\n\nexport const keepsYear = () => !tested || parsedYear === 2023;',
     patch:
       "diff --git a/pkgs/core/src/locale/oc/_lib/match/index.ts b/pkgs/core/src/locale/oc/_lib/match/index.ts\nindex e5f4a07e0..7d75ebfef 100644\n--- a/pkgs/core/src/locale/oc/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/oc/_lib/match/index.ts\n@@ -7,8 +7,9 @@ const matchOrdinalNumberPattern = /^(\\d+)(èr|nd|en)?[a]?/i;\n const parseOrdinalNumberPattern = /\\d+/i;\n \n const matchEraPatterns = {\n-  narrow: /^(ab\\.J\\.C|apr\\.J\\.C|apr\\.J\\.-C)/i,\n-  abbreviated: /^(ab\\.J\\.-C|ab\\.J-C|apr\\.J\\.-C|apr\\.J-C|ap\\.J-C)/i,\n+  narrow: /^(ab\\. J\\.C\\.|apr\\. J\\.C\\.|ab\\.J\\.C|apr\\.J\\.C|apr\\.J\\.-C)/i,\n+  abbreviated:\n+    /^(ab\\. J\\.C\\.|apr\\. J\\.C\\.|ab\\.J\\.-C|ab\\.J-C|apr\\.J\\.-C|apr\\.J-C|ap\\.J-C)/i,\n   wide: /^(abans Jèsus-Crist|après Jèsus-Crist)/i,\n };\n const parseEraPatterns = {\n",
   },
@@ -16759,12 +16882,12 @@ console.log(
     expected: 2023,
     invariant: "keepsYear",
     property:
-      "In UTC, `checkKannadaEra` formats AD 2023 with `G y` and parses the result with the same pattern. `checkKannadaEarlierEra` repeats the test for 2 BC, which already parsed correctly. `keepsYear` requires the original year in each case, `2023` for AD 2023 and `-1` for 2 BC.",
+      "With `TZ=UTC`, `checkKannadaEra` formats AD 2023 with `G y` and parses the result with the same pattern. `checkKannadaEarlierEra` repeats the test for 2 BC, which already parsed correctly. `keepsYear` requires the original year in each case, `2023` for AD 2023 and `-1` for 2 BC.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ writtenYear = 0\n/\\ usedPattern = ""\n/\\ parsedYear = 0\n\nState 2: <checkKannadaEra>\n/\\ tested = TRUE\n/\\ writtenYear = 2023\n/\\ usedPattern = "G y"\n/\\ parsedYear = -2022',
     states: 3,
     model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { kn } from "./package/pkgs/core/src/locale/kn/index.ts";\n\nlet tested = false;\nlet writtenYear = 0;\nlet usedPattern = "";\nlet parsedYear = 0;\n\nconst readYear = (pattern: string, year: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 5, 15, 12);\n  const date = new Date(0);\n  date.setUTCFullYear(year, 5, 15, 12);\n  const written = format(date, pattern, { locale: kn });\n  const back = parse(written, pattern, reference, { locale: kn });\n  tested = true;\n  writtenYear = year;\n  usedPattern = pattern;\n  parsedYear = Number.isNaN(back.getTime()) ? -9999 : back.getUTCFullYear();\n};\n\nexport const checkKannadaEra = () => readYear("G y", 2023);\n\nexport const checkKannadaEarlierEra = () => readYear("G y", -1);\n\nexport const keepsYear = () => !tested || parsedYear === writtenYear;',
+      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { kn } from "./package/pkgs/core/src/locale/kn/index.ts";\n\nlet tested = false;\nlet writtenYear = 0;\nlet usedPattern = "";\nlet parsedYear = 0;\n\nconst readYear = (pattern: string, year: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 5, 15);\n  const date = new Date(0);\n  date.setUTCFullYear(year, 5, 15);\n  const written = format(date, pattern, { locale: kn });\n  const back = parse(written, pattern, reference, { locale: kn });\n  tested = true;\n  writtenYear = year;\n  usedPattern = pattern;\n  parsedYear = Number.isNaN(back.getTime()) ? -9999 : back.getUTCFullYear();\n};\n\nexport const checkKannadaEra = () => readYear("G y", 2023);\n\nexport const checkKannadaEarlierEra = () => readYear("G y", -1);\n\nexport const keepsYear = () => !tested || parsedYear === writtenYear;',
     patch:
       "diff --git a/pkgs/core/src/locale/kn/_lib/match/index.ts b/pkgs/core/src/locale/kn/_lib/match/index.ts\n--- a/pkgs/core/src/locale/kn/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/kn/_lib/match/index.ts\n@@ -12,7 +12,7 @@\n   wide: /^(ಕ್ರಿಸ್ತ ಪೂರ್ವ|ಕ್ರಿಸ್ತ ಶಕ|ಪ್ರಸಕ್ತ ಶಕ)/i,\n };\n const parseEraPatterns = {\n-  any: [/^ಪೂ/i, /^(ಶ|ಪ್ರ)/i] as const,\n+  any: [/ಪೂ/i, /ಶ/i] as const,\n };\n \n const matchQuarterPatterns = {\n",
   },
@@ -16988,11 +17111,12 @@ console.log(
     line: 9,
     project: "date-fns",
     title: "The Tamil parser read 2023 AD as 2023 BC",
-    summary: "`parse` returned year `-2022` instead of `2023` for `அன்னோ டோமினி 2023` in Tamil.",
+    summary:
+      "In UTC, `parse` returned year `-2022` instead of `2023` for `அன்னோ டோமினி 2023` in Tamil.",
     example:
       "The locale matched the full era name `அன்னோ டோமினி`, but the parser could identify only the abbreviations `கி.மு.` and `கி.பி.`.",
     cause:
-      "The parser set the era flag to `undefined`, so it calculated the year as `1 - 2023`. The patch also recognizes the full names `கிறிஸ்துவுக்கு முன்` and `அன்னோ டோமினி`.",
+      "The parser set the era flag to `undefined`, so it calculated the year as `1 - 2023`. The patch recognizes `கிறிஸ்துவுக்கு முன்` as BC and `அன்னோ டோமினி` as AD. It keeps the existing rules for abbreviations.",
     action: "checkTamilEra()",
     observation: "parsedYear",
     actual: -2022,
@@ -17003,10 +17127,47 @@ console.log(
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ usedPattern = ""\n/\\ parsedYear = 0\n\nState 2: <checkTamilEra>\n/\\ tested = TRUE\n/\\ usedPattern = "GGGG y"\n/\\ parsedYear = -2022',
     states: 3,
-    model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { ta } from "./package/pkgs/core/src/locale/ta/index.ts";\n\nlet tested = false;\nlet usedPattern = "";\nlet parsedYear = 0;\n\nconst readYear = (pattern: string, year: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 5, 15, 12);\n  const date = new Date(0);\n  date.setUTCFullYear(year, 5, 15, 12);\n  const written = format(date, pattern, { locale: ta });\n  const back = parse(written, pattern, reference, { locale: ta });\n  tested = true;\n  usedPattern = pattern;\n  parsedYear = Number.isNaN(back.getTime()) ? -9999 : back.getUTCFullYear();\n};\n\nexport const checkTamilEra = () => readYear("GGGG y", 2023);\n\nexport const checkTamilAbbreviatedEra = () => readYear("G y", 2023);\n\nexport const keepsYear = () => !tested || parsedYear === 2023;',
-    patch:
-      "diff --git a/pkgs/core/src/locale/ta/_lib/match/index.ts b/pkgs/core/src/locale/ta/_lib/match/index.ts\n--- a/pkgs/core/src/locale/ta/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/ta/_lib/match/index.ts\n@@ -12,7 +12,7 @@\n   wide: /^(கிறிஸ்துவுக்கு\\sமுன்|அன்னோ\\sடோமினி)/i,\n };\n const parseEraPatterns = {\n-  any: [/கி\\.?\\s?மு\\.?/, /கி\\.?\\s?பி\\.?/] as const,\n+  any: [/மு|முன்/, /பி|அன்னோ/] as const,\n };\n \n const matchQuarterPatterns = {\n",
+    model: `import { format } from "./package/pkgs/core/src/format/index.ts";
+import { parse } from "./package/pkgs/core/src/parse/index.ts";
+import { ta } from "./package/pkgs/core/src/locale/ta/index.ts";
+
+let tested = false;
+let usedPattern = "";
+let parsedYear = 0;
+
+const readYear = (pattern: string, year: number) => {
+  const reference = new Date(0);
+  reference.setUTCFullYear(2000, 5, 15);
+  const date = new Date(0);
+  date.setUTCFullYear(year, 5, 15);
+  const written = format(date, pattern, { locale: ta });
+  const back = parse(written, pattern, reference, { locale: ta });
+  tested = true;
+  usedPattern = pattern;
+  parsedYear = Number.isNaN(back.getTime()) ? -9999 : back.getUTCFullYear();
+};
+
+export const checkTamilEra = () => readYear("GGGG y", 2023);
+
+export const checkTamilAbbreviatedEra = () => readYear("G y", 2023);
+
+export const keepsYear = () => !tested || parsedYear === 2023;`,
+    patch: `diff --git a/pkgs/core/src/locale/ta/_lib/match/index.ts b/pkgs/core/src/locale/ta/_lib/match/index.ts
+--- a/pkgs/core/src/locale/ta/_lib/match/index.ts
++++ b/pkgs/core/src/locale/ta/_lib/match/index.ts
+@@ -12,7 +12,10 @@
+   wide: /^(கிறிஸ்துவுக்கு\\sமுன்|அன்னோ\\sடோமினி)/i,
+ };
+ const parseEraPatterns = {
+-  any: [/கி\\.?\\s?மு\\.?/, /கி\\.?\\s?பி\\.?/] as const,
++  any: [
++    /கி\\.?\\s?மு\\.?|^கிறிஸ்துவுக்கு\\sமுன்/,
++    /கி\\.?\\s?பி\\.?|^அன்னோ\\sடோமினி/,
++  ] as const,
+ };
+\x20
+ const matchQuarterPatterns = {
+`,
   },
   {
     name: "date-fns",
@@ -17379,12 +17540,12 @@ console.log(
     expected: -1,
     invariant: "keepsYear",
     property:
-      "In UTC, `checkEsperantoEra` formats 2 BC in Esperanto with `GGGG y` and parses the result with the same pattern. `checkEsperantoAbbreviatedEra` repeats the check with `G y`, which already works. `keepsYear` requires `-1`, the JavaScript year for 2 BC.",
+      "With `TZ=UTC`, `checkEsperantoEra` formats 2 BC in Esperanto with `GGGG y` and parses the result with the same pattern. `checkEsperantoAbbreviatedEra` repeats the check with `G y`, which already works. `keepsYear` requires `-1`, the JavaScript year for 2 BC.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ usedPattern = ""\n/\\ parsedYear = 0\n\nState 2: <checkEsperantoEra>\n/\\ tested = TRUE\n/\\ usedPattern = "GGGG y"\n/\\ parsedYear = -9999',
     states: 3,
     model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { eo } from "./package/pkgs/core/src/locale/eo/index.ts";\n\nlet tested = false;\nlet usedPattern = "";\nlet parsedYear = 0;\n\nconst readYear = (pattern: string, year: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 5, 15, 12);\n  const date = new Date(0);\n  date.setUTCFullYear(year, 5, 15, 12);\n  const written = format(date, pattern, { locale: eo });\n  const back = parse(written, pattern, reference, { locale: eo });\n  tested = true;\n  usedPattern = pattern;\n  parsedYear = Number.isNaN(back.getTime()) ? -9999 : back.getUTCFullYear();\n};\n\nexport const checkEsperantoEra = () => readYear("GGGG y", -1);\n\nexport const checkEsperantoAbbreviatedEra = () => readYear("G y", -1);\n\nexport const keepsYear = () => !tested || parsedYear === -1;',
+      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { eo } from "./package/pkgs/core/src/locale/eo/index.ts";\n\nlet tested = false;\nlet usedPattern = "";\nlet parsedYear = 0;\n\nconst readYear = (pattern: string, year: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 5, 15);\n  const date = new Date(0);\n  date.setUTCFullYear(year, 5, 15);\n  const written = format(date, pattern, { locale: eo });\n  const back = parse(written, pattern, reference, { locale: eo });\n  tested = true;\n  usedPattern = pattern;\n  parsedYear = Number.isNaN(back.getTime()) ? -9999 : back.getUTCFullYear();\n};\n\nexport const checkEsperantoEra = () => readYear("GGGG y", -1);\n\nexport const checkEsperantoAbbreviatedEra = () => readYear("G y", -1);\n\nexport const keepsYear = () => !tested || parsedYear === -1;',
     patch:
       "diff --git a/pkgs/core/src/locale/eo/_lib/match/index.ts b/pkgs/core/src/locale/eo/_lib/match/index.ts\n--- a/pkgs/core/src/locale/eo/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/eo/_lib/match/index.ts\n@@ -9,7 +9,7 @@\n const matchEraPatterns = {\n   narrow: /^([ap]k)/i,\n   abbreviated: /^([ap]\\.?\\s?k\\.?\\s?e\\.?)/i,\n-  wide: /^((antaǔ |post )?komuna erao)/i,\n+  wide: /^((antaŭ |post )?komuna erao)/i,\n };\n const parseEraPatterns = {\n   any: [/^a/i, /^[kp]/i] as const,\n",
   },
@@ -17408,12 +17569,12 @@ console.log(
     expected: -1,
     invariant: "keepsYear",
     property:
-      "In UTC, `checkWelshEra` formats 2 BC in Welsh with `GGGG y` and parses the result with the same pattern. `checkWelshAbbreviatedEra` repeats the test with `G y`. `keepsYear` requires both results to have the JavaScript year `-1`.",
+      "With `TZ=UTC`, `checkWelshEra` formats 2 BC in Welsh with `GGGG y` and parses the result with the same pattern. `checkWelshAbbreviatedEra` repeats the test with `G y`. `keepsYear` requires both results to have the JavaScript year `-1`.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ text = ""\n/\\ parsedYear = 0\n\nState 2: <checkWelshEra>\n/\\ tested = TRUE\n/\\ text = "Cyn Crist 2"\n/\\ parsedYear = -9999',
     states: 3,
     model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { cy } from "./package/pkgs/core/src/locale/cy/index.ts";\n\nlet tested = false;\nlet text = "";\nlet parsedYear = 0;\n\nconst readYear = (pattern: string, year: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 5, 15, 12);\n  const date = new Date(0);\n  date.setUTCFullYear(year, 5, 15, 12);\n  const written = format(date, pattern, { locale: cy });\n  const back = parse(written, pattern, reference, { locale: cy });\n  tested = true;\n  text = written;\n  parsedYear = Number.isNaN(back.getTime()) ? -9999 : back.getUTCFullYear();\n};\n\nexport const checkWelshEra = () => readYear("GGGG y", -1);\n\nexport const checkWelshAbbreviatedEra = () => readYear("G y", -1);\n\nexport const keepsYear = () => !tested || parsedYear === -1;',
+      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { cy } from "./package/pkgs/core/src/locale/cy/index.ts";\n\nlet tested = false;\nlet text = "";\nlet parsedYear = 0;\n\nconst readYear = (pattern: string, year: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 5, 15);\n  const date = new Date(0);\n  date.setUTCFullYear(year, 5, 15);\n  const written = format(date, pattern, { locale: cy });\n  const back = parse(written, pattern, reference, { locale: cy });\n  tested = true;\n  text = written;\n  parsedYear = Number.isNaN(back.getTime()) ? -9999 : back.getUTCFullYear();\n};\n\nexport const checkWelshEra = () => readYear("GGGG y", -1);\n\nexport const checkWelshAbbreviatedEra = () => readYear("G y", -1);\n\nexport const keepsYear = () => !tested || parsedYear === -1;',
     patch:
       "diff --git a/pkgs/core/src/locale/cy/_lib/match/index.ts b/pkgs/core/src/locale/cy/_lib/match/index.ts\n--- a/pkgs/core/src/locale/cy/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/cy/_lib/match/index.ts\n@@ -9,7 +9,7 @@\n const matchEraPatterns = {\n   narrow: /^(c|o)/i,\n   abbreviated: /^(c\\.?\\s?c\\.?|o\\.?\\s?c\\.?)/i,\n-  wide: /^(cyn christ|ar ôl crist|ar ol crist)/i,\n+  wide: /^(cyn crist|ar ôl crist|ar ol crist)/i,\n };\n const parseEraPatterns = {\n   wide: [/^c/i, /^(ar ôl crist|ar ol crist)/i] as const,\n",
   },
@@ -17717,12 +17878,12 @@ console.log(
     expected: 12,
     invariant: "keepsHour",
     property:
-      "`checkSerbianAmPm` formats `12:30` in Serbian with `h:mm a` and parses the result with the same pattern. `checkSerbian24HourTime` repeats the check with `H:mm`, which already works. `keepsHour` requires both results to have hour `12`.",
+      "With `TZ=UTC`, `checkSerbianAmPm` formats `12:30` in Serbian with `h:mm a` and parses the result with the same pattern. `checkSerbian24HourTime` repeats the check with `H:mm`, which already works. `keepsHour` requires both results to have hour `12`.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ usedPattern = ""\n/\\ parsedHour = 0\n\nState 2: <checkSerbianAmPm>\n/\\ tested = TRUE\n/\\ usedPattern = "h:mm a"\n/\\ parsedHour = 0',
     states: 3,
     model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { sr } from "./package/pkgs/core/src/locale/sr/index.ts";\n\nlet tested = false;\nlet usedPattern = "";\nlet parsedHour = 0;\n\nconst readHour = (pattern: string) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 5, 15, 12);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 0, 15);\n  date.setUTCHours(12, 30, 0, 0);\n  const written = format(date, pattern, { locale: sr });\n  const back = parse(written, pattern, reference, { locale: sr });\n  tested = true;\n  usedPattern = pattern;\n  parsedHour = Number.isNaN(back.getTime()) ? -1 : back.getUTCHours();\n};\n\nexport const checkSerbianAmPm = () => readHour("h:mm a");\n\nexport const checkSerbian24HourTime = () => readHour("H:mm");\n\nexport const keepsHour = () => !tested || parsedHour === 12;',
+      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { sr } from "./package/pkgs/core/src/locale/sr/index.ts";\n\nlet tested = false;\nlet usedPattern = "";\nlet parsedHour = 0;\n\nconst readHour = (pattern: string) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 5, 15);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 0, 15);\n  date.setUTCHours(12, 30, 0, 0);\n  const written = format(date, pattern, { locale: sr });\n  const back = parse(written, pattern, reference, { locale: sr });\n  tested = true;\n  usedPattern = pattern;\n  parsedHour = Number.isNaN(back.getTime()) ? -1 : back.getUTCHours();\n};\n\nexport const checkSerbianAmPm = () => readHour("h:mm a");\n\nexport const checkSerbian24HourTime = () => readHour("H:mm");\n\nexport const keepsHour = () => !tested || parsedHour === 12;',
     patch:
       "diff --git a/pkgs/core/src/locale/sr/_lib/match/index.ts b/pkgs/core/src/locale/sr/_lib/match/index.ts\nindex 308119a46..ffd837c31 100644\n--- a/pkgs/core/src/locale/sr/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/sr/_lib/match/index.ts\n@@ -72,12 +72,12 @@ const parseDayPatterns = {\n };\n \n const matchDayPeriodPatterns = {\n-  any: /^(ам|пм|поноћ|(по)?подне|увече|ноћу|после подне|ујутру)/i,\n+  any: /^(ам|пм|am|pm|поноћ|(по)?подне|увече|ноћу|после подне|ујутру)/i,\n };\n const parseDayPeriodPatterns = {\n   any: {\n-    am: /^a/i,\n-    pm: /^p/i,\n+    am: /^(a|ам)/i,\n+    pm: /^(p|пм)/i,\n     midnight: /^поно/i,\n     noon: /^под/i,\n     morning: /ујутру/i,\n",
   },
@@ -17823,12 +17984,12 @@ console.log(
     expected: 15,
     invariant: "keepsHour",
     property:
-      "`checkMalayAmPm` formats `15:30` in Malay with `hh:mm aaaa` and parses the result with the same pattern. `checkMalayShortAmPm` repeats the check with `hh:mm a`, which already works. `keepsHour` requires both results to have hour `15`.",
+      "With `TZ=UTC`, `checkMalayAmPm` formats `15:30` in Malay with `hh:mm aaaa` and parses the result with the same pattern. `checkMalayShortAmPm` repeats the check with `hh:mm a`, which already works. `keepsHour` requires both results to have hour `15`.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ text = ""\n/\\ parsedHour = 0\n\nState 2: <checkMalayAmPm>\n/\\ tested = TRUE\n/\\ text = "03:30 p.m."\n/\\ parsedHour = 3',
     states: 3,
     model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { ms } from "./package/pkgs/core/src/locale/ms/index.ts";\n\nlet tested = false;\nlet text = "";\nlet parsedHour = 0;\n\nconst readHour = (pattern: string) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 5, 15, 12);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 0, 15);\n  date.setUTCHours(15, 30, 0, 0);\n  const written = format(date, pattern, { locale: ms });\n  const back = parse(written, pattern, reference, { locale: ms });\n  tested = true;\n  text = written;\n  parsedHour = Number.isNaN(back.getTime()) ? -1 : back.getUTCHours();\n};\n\nexport const checkMalayAmPm = () => readHour("hh:mm aaaa");\n\nexport const checkMalayShortAmPm = () => readHour("hh:mm a");\n\nexport const keepsHour = () => !tested || parsedHour === 15;',
+      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { ms } from "./package/pkgs/core/src/locale/ms/index.ts";\n\nlet tested = false;\nlet text = "";\nlet parsedHour = 0;\n\nconst readHour = (pattern: string) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 5, 15);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 0, 15);\n  date.setUTCHours(15, 30, 0, 0);\n  const written = format(date, pattern, { locale: ms });\n  const back = parse(written, pattern, reference, { locale: ms });\n  tested = true;\n  text = written;\n  parsedHour = Number.isNaN(back.getTime()) ? -1 : back.getUTCHours();\n};\n\nexport const checkMalayAmPm = () => readHour("hh:mm aaaa");\n\nexport const checkMalayShortAmPm = () => readHour("hh:mm a");\n\nexport const keepsHour = () => !tested || parsedHour === 15;',
     patch:
       "diff --git a/pkgs/core/src/locale/ms/_lib/match/index.ts b/pkgs/core/src/locale/ms/_lib/match/index.ts\nindex fc380bc2a..17883f0c6 100644\n--- a/pkgs/core/src/locale/ms/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/ms/_lib/match/index.ts\n@@ -78,7 +78,7 @@ const matchDayPeriodPatterns = {\n const parseDayPeriodPatterns = {\n   any: {\n     am: /^a/i,\n-    pm: /^pm/i,\n+    pm: /^p\\.?\\s?m/i,\n     midnight: /^tengah m/i,\n     noon: /^tengah h/i,\n     morning: /pa/i,\n",
   },
@@ -18057,12 +18218,12 @@ console.log(
     expected: 0,
     invariant: "keepsDay",
     property:
-      "In UTC, `checkItalianWeekday` formats a Sunday in Italian with `cccccc` and parses the result with the same pattern. `checkItalianWideWeekday` repeats the test with `cccc`, which already worked. `keepsDay` requires weekday index `0` for Sunday in both cases.",
+      "With `TZ=UTC`, `checkItalianWeekday` formats a Sunday in Italian with `cccccc` and parses the result with the same pattern. `checkItalianWideWeekday` repeats the test with `cccc`, which already worked. `keepsDay` requires weekday index `0` for Sunday in both cases.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ text = ""\n/\\ parsedDay = 0\n\nState 2: <checkItalianWeekday>\n/\\ tested = TRUE\n/\\ text = "dom"\n/\\ parsedDay = -1',
     states: 3,
     model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { it } from "./package/pkgs/core/src/locale/it/index.ts";\n\nlet tested = false;\nlet text = "";\nlet parsedDay = 0;\n\nconst readWeekday = (pattern: string) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1, 12);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 0, 1, 12);\n  const written = format(date, pattern, { locale: it });\n  const back = parse(written, pattern, reference, { locale: it });\n  tested = true;\n  text = written;\n  parsedDay = Number.isNaN(back.getTime()) ? -1 : back.getUTCDay();\n};\n\nexport const checkItalianWeekday = () => readWeekday("cccccc");\n\nexport const checkItalianWideWeekday = () => readWeekday("cccc");\n\nexport const keepsDay = () => !tested || parsedDay === 0;',
+      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { it } from "./package/pkgs/core/src/locale/it/index.ts";\n\nlet tested = false;\nlet text = "";\nlet parsedDay = 0;\n\nconst readWeekday = (pattern: string) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 0, 1);\n  const written = format(date, pattern, { locale: it });\n  const back = parse(written, pattern, reference, { locale: it });\n  tested = true;\n  text = written;\n  parsedDay = Number.isNaN(back.getTime()) ? -1 : back.getUTCDay();\n};\n\nexport const checkItalianWeekday = () => readWeekday("cccccc");\n\nexport const checkItalianWideWeekday = () => readWeekday("cccc");\n\nexport const keepsDay = () => !tested || parsedDay === 0;',
     patch:
       "diff --git a/pkgs/core/src/locale/it/_lib/match/index.ts b/pkgs/core/src/locale/it/_lib/match/index.ts\nindex 903518e09..2f71b77ff 100644\n--- a/pkgs/core/src/locale/it/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/it/_lib/match/index.ts\n@@ -62,7 +62,7 @@ const parseMonthPatterns = {\n \n const matchDayPatterns = {\n   narrow: /^[dlmgvs]/i,\n-  short: /^(do|lu|ma|me|gi|ve|sa)/i,\n+  short: /^(dom?|lun?|mar?|mer?|gio?|ven?|sab?)/i,\n   abbreviated: /^(dom|lun|mar|mer|gio|ven|sab)/i,\n   wide: /^(domenica|luned[i|ì]|marted[i|ì]|mercoled[i|ì]|gioved[i|ì]|venerd[i|ì]|sabato)/i,\n };\n",
   },
@@ -18155,12 +18316,12 @@ console.log(
     expected: 0,
     invariant: "keepsDay",
     property:
-      "`checkCatalanWeekday` formats a Sunday in Catalan with `cccccc` and parses the result with the same pattern. `checkCatalanAbbreviatedWeekday` repeats the check with `ccc`, which already works. `keepsDay` requires `0`, the weekday index for Sunday.",
+      "With `TZ=UTC`, `checkCatalanWeekday` formats a Sunday in Catalan with `cccccc` and parses the result with the same pattern. `checkCatalanAbbreviatedWeekday` repeats the check with `ccc`, which already works. `keepsDay` requires `0`, the weekday index for Sunday.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ text = ""\n/\\ parsedDay = 0\n\nState 2: <checkCatalanWeekday>\n/\\ tested = TRUE\n/\\ text = "dg."\n/\\ parsedDay = -1',
     states: 2,
     model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { ca } from "./package/pkgs/core/src/locale/ca/index.ts";\n\nlet tested = false;\nlet text = "";\nlet parsedDay = 0;\n\nconst readWeekday = (pattern: string, day: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1, 12);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 0, day, 12);\n  const written = format(date, pattern, { locale: ca });\n  const back = parse(written, pattern, reference, { locale: ca });\n  tested = true;\n  text = written;\n  parsedDay = Number.isNaN(back.getTime()) ? -1 : back.getUTCDay();\n};\n\nexport const checkCatalanWeekday = () => readWeekday("cccccc", 1);\n\nexport const checkCatalanAbbreviatedWeekday = () => readWeekday("ccc", 1);\n\nexport const keepsDay = () => !tested || parsedDay === 0;',
+      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { ca } from "./package/pkgs/core/src/locale/ca/index.ts";\n\nlet tested = false;\nlet text = "";\nlet parsedDay = 0;\n\nconst readWeekday = (pattern: string, day: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 0, day);\n  const written = format(date, pattern, { locale: ca });\n  const back = parse(written, pattern, reference, { locale: ca });\n  tested = true;\n  text = written;\n  parsedDay = Number.isNaN(back.getTime()) ? -1 : back.getUTCDay();\n};\n\nexport const checkCatalanWeekday = () => readWeekday("cccccc", 1);\n\nexport const checkCatalanAbbreviatedWeekday = () => readWeekday("ccc", 1);\n\nexport const keepsDay = () => !tested || parsedDay === 0;',
     patch:
       "diff --git a/pkgs/core/src/locale/ca/_lib/match/index.ts b/pkgs/core/src/locale/ca/_lib/match/index.ts\n--- a/pkgs/core/src/locale/ca/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/ca/_lib/match/index.ts\n@@ -84,6 +84,15 @@\n   wide: /^(diumenge|dilluns|dimarts|dimecres|dijous|divendres|dissabte)/i,\n };\n const parseDayPatterns = {\n+  short: [\n+    /^dg./i,\n+    /^dl./i,\n+    /^dt./i,\n+    /^dm./i,\n+    /^dj./i,\n+    /^dv./i,\n+    /^ds./i,\n+  ] as const,\n   narrow: [\n     /^dg./i,\n     /^dl./i,\n@@ -109,7 +118,7 @@\n     /^dimecres/i,\n     /^dijous/i,\n     /^divendres/i,\n-    /^disssabte/i,\n+    /^dissabte/i,\n   ] as const,\n };\n \n",
   },
@@ -18275,12 +18436,12 @@ console.log(
     expected: 0,
     invariant: "keepsDay",
     property:
-      "`checkEstonianWeekday` formats a Sunday in Estonian with `EEE` and parses the result with the same pattern. `checkEstonianWideWeekday` repeats the check with `EEEE`, which already works. `keepsDay` requires `0`, the weekday index for Sunday.",
+      "With `TZ=UTC`, `checkEstonianWeekday` formats a Sunday in Estonian with `EEE` and parses the result with the same pattern. `checkEstonianWideWeekday` repeats the check with `EEEE`, which already works. `keepsDay` requires `0`, the weekday index for Sunday.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ usedPattern = ""\n/\\ parsedDay = 0\n\nState 2: <checkEstonianWeekday>\n/\\ tested = TRUE\n/\\ usedPattern = "EEE"\n/\\ parsedDay = -1',
     states: 3,
     model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { et } from "./package/pkgs/core/src/locale/et/index.ts";\n\nlet tested = false;\nlet usedPattern = "";\nlet parsedDay = 0;\n\nconst readWeekday = (pattern: string) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1, 12);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 0, 1, 12);\n  const written = format(date, pattern, { locale: et });\n  const back = parse(written, pattern, reference, { locale: et });\n  tested = true;\n  usedPattern = pattern;\n  parsedDay = Number.isNaN(back.getTime()) ? -1 : back.getUTCDay();\n};\n\nexport const checkEstonianWeekday = () => readWeekday("EEE");\n\nexport const checkEstonianWideWeekday = () => readWeekday("EEEE");\n\nexport const keepsDay = () => !tested || parsedDay === 0;',
+      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { et } from "./package/pkgs/core/src/locale/et/index.ts";\n\nlet tested = false;\nlet usedPattern = "";\nlet parsedDay = 0;\n\nconst readWeekday = (pattern: string) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 0, 1);\n  const written = format(date, pattern, { locale: et });\n  const back = parse(written, pattern, reference, { locale: et });\n  tested = true;\n  usedPattern = pattern;\n  parsedDay = Number.isNaN(back.getTime()) ? -1 : back.getUTCDay();\n};\n\nexport const checkEstonianWeekday = () => readWeekday("EEE");\n\nexport const checkEstonianWideWeekday = () => readWeekday("EEEE");\n\nexport const keepsDay = () => !tested || parsedDay === 0;',
     patch:
       "diff --git a/pkgs/core/src/locale/et/_lib/match/index.ts b/pkgs/core/src/locale/et/_lib/match/index.ts\nindex 2da062806..fd8141e5f 100644\n--- a/pkgs/core/src/locale/et/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/et/_lib/match/index.ts\n@@ -63,7 +63,8 @@ const parseMonthPatterns = {\n const matchDayPatterns = {\n   narrow: /^[petknrl]/i,\n   short: /^[petknrl]/i,\n-  abbreviated: /^(püh?|esm?|tei?|kolm?|nel?|ree?|laup?)\\.?/i,\n+  abbreviated:\n+    /^(pühap|esmasp|teisip|kolmap|neljap|reede|püh?|esm?|tei?|kolm?|nel?|ree?|laup?)\\.?/i,\n   wide: /^(pühapäev|esmaspäev|teisipäev|kolmapäev|neljapäev|reede|laupäev)/i,\n };\n const parseDayPatterns = {\n",
   },
@@ -18379,12 +18540,12 @@ console.log(
     expected: 6,
     invariant: "keepsDay",
     property:
-      "In UTC, `checkFrisianWeekday` formats a Saturday in West Frisian with `EEE` and parses the result with the same pattern. `checkFrisianFriday` repeats the check for Friday, which already works. `keepsDay` requires the parsed weekday to match the original weekday.",
+      "With `TZ=UTC`, `checkFrisianWeekday` formats a Saturday in West Frisian with `EEE` and parses the result with the same pattern. `checkFrisianFriday` repeats the check for Friday, which already works. `keepsDay` requires the parsed weekday to match the original weekday.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ writtenDay = 0\n/\\ text = ""\n/\\ parsedDay = 0\n\nState 2: <checkFrisianWeekday>\n/\\ tested = TRUE\n/\\ writtenDay = 6\n/\\ text = "sneon"\n/\\ parsedDay = 0',
     states: 3,
     model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { fy } from "./package/pkgs/core/src/locale/fy/index.ts";\n\nlet tested = false;\nlet writtenDay = 0;\nlet text = "";\nlet parsedDay = 0;\n\nconst readWeekday = (pattern: string, day: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1, 12);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 0, day, 12);\n  const written = format(date, pattern, { locale: fy });\n  const back = parse(written, pattern, reference, { locale: fy });\n  tested = true;\n  writtenDay = date.getUTCDay();\n  text = written;\n  parsedDay = Number.isNaN(back.getTime()) ? -1 : back.getUTCDay();\n};\n\nexport const checkFrisianWeekday = () => readWeekday("EEE", 7);\n\nexport const checkFrisianFriday = () => readWeekday("EEE", 6);\n\nexport const keepsDay = () => !tested || parsedDay === writtenDay;',
+      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { fy } from "./package/pkgs/core/src/locale/fy/index.ts";\n\nlet tested = false;\nlet writtenDay = 0;\nlet text = "";\nlet parsedDay = 0;\n\nconst readWeekday = (pattern: string, day: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 0, day);\n  const written = format(date, pattern, { locale: fy });\n  const back = parse(written, pattern, reference, { locale: fy });\n  tested = true;\n  writtenDay = date.getUTCDay();\n  text = written;\n  parsedDay = Number.isNaN(back.getTime()) ? -1 : back.getUTCDay();\n};\n\nexport const checkFrisianWeekday = () => readWeekday("EEE", 7);\n\nexport const checkFrisianFriday = () => readWeekday("EEE", 6);\n\nexport const keepsDay = () => !tested || parsedDay === writtenDay;',
     patch:
       "diff --git a/pkgs/core/src/locale/fy/_lib/match/index.ts b/pkgs/core/src/locale/fy/_lib/match/index.ts\n--- a/pkgs/core/src/locale/fy/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/fy/_lib/match/index.ts\n@@ -70,7 +70,7 @@\n };\n const parseDayPatterns = {\n   narrow: [/^s/i, /^m/i, /^t/i, /^w/i, /^t/i, /^f/i, /^s/i] as const,\n-  any: [/^sn/i, /^mo/i, /^ti/i, /^wo/i, /^to/i, /^fr/i, /^sn/i] as const,\n+  any: [/^(snein|si)/i, /^mo/i, /^ti/i, /^wo/i, /^to/i, /^fr/i, /^(sneon|so)/i] as const,\n };\n \n const matchDayPeriodPatterns = {\n",
   },
@@ -18481,12 +18642,12 @@ console.log(
     expected: 1,
     invariant: "keepsDay",
     property:
-      "In UTC, `checkTurkishWeekday` formats a Monday in Turkish with `EEE` and parses the result with the same pattern. `checkTurkishWideWeekday` repeats the test with `EEEE`, which already works. `keepsDay` requires both results to have weekday `1`.",
+      "With `TZ=UTC`, `checkTurkishWeekday` formats a Monday in Turkish with `EEE` and parses the result with the same pattern. `checkTurkishWideWeekday` repeats the test with `EEEE`, which already works. `keepsDay` requires both results to have weekday `1`.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ text = ""\n/\\ parsedDay = 0\n\nState 2: <checkTurkishWeekday>\n/\\ tested = TRUE\n/\\ text = "Pzt"\n/\\ parsedDay = 0',
     states: 3,
     model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { tr } from "./package/pkgs/core/src/locale/tr/index.ts";\n\nlet tested = false;\nlet text = "";\nlet parsedDay = 0;\n\nconst readWeekday = (pattern: string, day: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1, 12);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 0, day, 12);\n  const written = format(date, pattern, { locale: tr });\n  const back = parse(written, pattern, reference, { locale: tr });\n  tested = true;\n  text = written;\n  parsedDay = Number.isNaN(back.getTime()) ? -1 : back.getUTCDay();\n};\n\nexport const checkTurkishWeekday = () => readWeekday("EEE", 2);\n\nexport const checkTurkishWideWeekday = () => readWeekday("EEEE", 2);\n\nexport const keepsDay = () => !tested || parsedDay === 1;',
+      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { tr } from "./package/pkgs/core/src/locale/tr/index.ts";\n\nlet tested = false;\nlet text = "";\nlet parsedDay = 0;\n\nconst readWeekday = (pattern: string, day: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 0, day);\n  const written = format(date, pattern, { locale: tr });\n  const back = parse(written, pattern, reference, { locale: tr });\n  tested = true;\n  text = written;\n  parsedDay = Number.isNaN(back.getTime()) ? -1 : back.getUTCDay();\n};\n\nexport const checkTurkishWeekday = () => readWeekday("EEE", 2);\n\nexport const checkTurkishWideWeekday = () => readWeekday("EEEE", 2);\n\nexport const keepsDay = () => !tested || parsedDay === 1;',
     patch:
       "diff --git a/pkgs/core/src/locale/tr/_lib/match/index.ts b/pkgs/core/src/locale/tr/_lib/match/index.ts\n--- a/pkgs/core/src/locale/tr/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/tr/_lib/match/index.ts\n@@ -75,7 +75,7 @@\n };\n const parseDayPatterns = {\n   narrow: [/^p/i, /^p/i, /^s/i, /^ç/i, /^p/i, /^c/i, /^c/i] as const,\n-  any: [/^pz/i, /^pt/i, /^sa/i, /^ça/i, /^pe/i, /^cu/i, /^ct/i] as const,\n+  any: [/^(paz|pz)$/i, /^(pzt|pt)/i, /^sa/i, /^ça/i, /^pe/i, /^cu/i, /^ct/i] as const,\n   wide: [\n     /^pazar(?!tesi)/i,\n     /^pazartesi/i,\n",
   },
@@ -18510,12 +18671,12 @@ console.log(
     expected: 6,
     invariant: "keepsDay",
     property:
-      "`checkSlovakWeekday` formats a Saturday in Slovak with `cccc` and parses the result with the same pattern. `checkSlovakAbbreviatedWeekday` repeats the check with `ccc`, which already works. `keepsDay` requires weekday `6` for Saturday in both results.",
+      "With `TZ=UTC`, `checkSlovakWeekday` formats a Saturday in Slovak with `cccc` and parses the result with the same pattern. `checkSlovakAbbreviatedWeekday` repeats the check with `ccc`, which already works. `keepsDay` requires weekday `6` for Saturday in both results.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ text = ""\n/\\ parsedDay = 0\n\nState 2: <checkSlovakWeekday>\n/\\ tested = TRUE\n/\\ text = "sobota"\n/\\ parsedDay = -1',
     states: 3,
     model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { sk } from "./package/pkgs/core/src/locale/sk/index.ts";\n\nlet tested = false;\nlet text = "";\nlet parsedDay = 0;\n\nconst readWeekday = (pattern: string, day: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1, 12);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 0, day, 12);\n  const written = format(date, pattern, { locale: sk });\n  const back = parse(written, pattern, reference, { locale: sk });\n  tested = true;\n  text = written;\n  parsedDay = Number.isNaN(back.getTime()) ? -1 : back.getUTCDay();\n};\n\nexport const checkSlovakWeekday = () => readWeekday("cccc", 7);\n\nexport const checkSlovakAbbreviatedWeekday = () => readWeekday("ccc", 7);\n\nexport const keepsDay = () => !tested || parsedDay === 6;',
+      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { sk } from "./package/pkgs/core/src/locale/sk/index.ts";\n\nlet tested = false;\nlet text = "";\nlet parsedDay = 0;\n\nconst readWeekday = (pattern: string, day: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 0, day);\n  const written = format(date, pattern, { locale: sk });\n  const back = parse(written, pattern, reference, { locale: sk });\n  tested = true;\n  text = written;\n  parsedDay = Number.isNaN(back.getTime()) ? -1 : back.getUTCDay();\n};\n\nexport const checkSlovakWeekday = () => readWeekday("cccc", 7);\n\nexport const checkSlovakAbbreviatedWeekday = () => readWeekday("ccc", 7);\n\nexport const keepsDay = () => !tested || parsedDay === 6;',
     patch:
       "diff --git a/pkgs/core/src/locale/sk/_lib/match/index.ts b/pkgs/core/src/locale/sk/_lib/match/index.ts\n--- a/pkgs/core/src/locale/sk/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/sk/_lib/match/index.ts\n@@ -64,7 +64,7 @@\n   narrow: /^[npusšp]/i,\n   short: /^(ne|po|ut|st|št|pi|so)/i,\n   abbreviated: /^(ne|po|ut|st|št|pi|so)/i,\n-  wide: /^(nede[ľl]a|pondelok|utorok|streda|[šs]tvrtok|piatok|sobota])/i,\n+  wide: /^(nede[ľl]a|pondelok|utorok|streda|[šs]tvrtok|piatok|sobota)/i,\n };\n const parseDayPatterns = {\n   narrow: [/^n/i, /^p/i, /^u/i, /^s/i, /^š/i, /^p/i, /^s/i] as const,\n",
   },
@@ -18606,12 +18767,12 @@ console.log(
     expected: 2,
     invariant: "keepsDay",
     property:
-      "`checkGreekWeekday` formats a Tuesday in Greek with `EEE` and parses the result with the same pattern. `checkGreekWideWeekday` repeats the test with `EEEE`, which already worked. `keepsDay` requires weekday index `2` for Tuesday in both cases.",
+      "With `TZ=UTC`, `checkGreekWeekday` formats a Tuesday in Greek with `EEE` and parses the result with the same pattern. `checkGreekWideWeekday` repeats the test with `EEEE`, which already worked. `keepsDay` requires weekday index `2` for Tuesday in both cases.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ usedPattern = ""\n/\\ parsedDay = 0\n\nState 2: <checkGreekWeekday>\n/\\ tested = TRUE\n/\\ usedPattern = "EEE"\n/\\ parsedDay = -1',
     states: 3,
     model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { el } from "./package/pkgs/core/src/locale/el/index.ts";\n\nlet tested = false;\nlet usedPattern = "";\nlet parsedDay = 0;\n\nconst readWeekday = (pattern: string) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1, 12);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 0, 3, 12);\n  const written = format(date, pattern, { locale: el });\n  const back = parse(written, pattern, reference, { locale: el });\n  tested = true;\n  usedPattern = pattern;\n  parsedDay = Number.isNaN(back.getTime()) ? -1 : back.getUTCDay();\n};\n\nexport const checkGreekWeekday = () => readWeekday("EEE");\n\nexport const checkGreekWideWeekday = () => readWeekday("EEEE");\n\nexport const keepsDay = () => !tested || parsedDay === 2;',
+      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { el } from "./package/pkgs/core/src/locale/el/index.ts";\n\nlet tested = false;\nlet usedPattern = "";\nlet parsedDay = 0;\n\nconst readWeekday = (pattern: string) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 0, 3);\n  const written = format(date, pattern, { locale: el });\n  const back = parse(written, pattern, reference, { locale: el });\n  tested = true;\n  usedPattern = pattern;\n  parsedDay = Number.isNaN(back.getTime()) ? -1 : back.getUTCDay();\n};\n\nexport const checkGreekWeekday = () => readWeekday("EEE");\n\nexport const checkGreekWideWeekday = () => readWeekday("EEEE");\n\nexport const keepsDay = () => !tested || parsedDay === 2;',
     patch:
       "diff --git a/pkgs/core/src/locale/el/_lib/match/index.ts b/pkgs/core/src/locale/el/_lib/match/index.ts\nindex 7838ba8f8..16aa32f8e 100644\n--- a/pkgs/core/src/locale/el/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/el/_lib/match/index.ts\n@@ -64,7 +64,7 @@ const parseMonthPatterns = {\n const matchDayPatterns = {\n   narrow: /^[κδτπσ]/i,\n   short: /^(κυ|δε|τρ|τε|π[εέ]|π[αά]|σ[αά])/i,\n-  abbreviated: /^(κυρ|δευ|τρι|τετ|πεμ|παρ|σαβ)/i,\n+  abbreviated: /^(κυρ|δευ|τρ[ίι]|τετ|π[έε]μ|παρ|σ[άα]β)/i,\n   wide: /^(κυριακ(ή|η)|δευτ(έ|ε)ρα|τρ(ί|ι)τη|τετ(ά|α)ρτη|π(έ|ε)μπτη|παρασκευ(ή|η)|σ(ά|α)ββατο)/i,\n };\n const parseDayPatterns = {\n",
   },
@@ -19048,12 +19209,12 @@ console.log(
     expected: 6,
     invariant: "keepsDay",
     property:
-      "`checkSpanishWeekday` formats a Saturday in Spanish with `EEE` and parses the result with the same pattern. `checkSpanishNarrowWeekday` repeats the check with `EEEEE`, which already works. `keepsDay` requires weekday `6` for Saturday in both results.",
+      "With `TZ=UTC`, `checkSpanishWeekday` formats a Saturday in Spanish with `EEE` and parses the result with the same pattern. `checkSpanishNarrowWeekday` repeats the check with `EEEEE`, which already works. `keepsDay` requires weekday `6` for Saturday in both results.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ usedPattern = ""\n/\\ parsedDay = 0\n\nState 2: <checkSpanishWeekday>\n/\\ tested = TRUE\n/\\ usedPattern = "EEE"\n/\\ parsedDay = -1',
     states: 3,
     model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { es } from "./package/pkgs/core/src/locale/es/index.ts";\n\nlet tested = false;\nlet usedPattern = "";\nlet parsedDay = 0;\n\nconst readWeekday = (pattern: string, day: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1, 12);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 0, day, 12);\n  const written = format(date, pattern, { locale: es });\n  const back = parse(written, pattern, reference, { locale: es });\n  tested = true;\n  usedPattern = pattern;\n  parsedDay = Number.isNaN(back.getTime()) ? -1 : back.getUTCDay();\n};\n\nexport const checkSpanishWeekday = () => readWeekday("EEE", 7);\n\nexport const checkSpanishNarrowWeekday = () => readWeekday("EEEEE", 7);\n\nexport const keepsDay = () => !tested || parsedDay === 6;',
+      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { es } from "./package/pkgs/core/src/locale/es/index.ts";\n\nlet tested = false;\nlet usedPattern = "";\nlet parsedDay = 0;\n\nconst readWeekday = (pattern: string, day: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 0, day);\n  const written = format(date, pattern, { locale: es });\n  const back = parse(written, pattern, reference, { locale: es });\n  tested = true;\n  usedPattern = pattern;\n  parsedDay = Number.isNaN(back.getTime()) ? -1 : back.getUTCDay();\n};\n\nexport const checkSpanishWeekday = () => readWeekday("EEE", 7);\n\nexport const checkSpanishNarrowWeekday = () => readWeekday("EEEEE", 7);\n\nexport const keepsDay = () => !tested || parsedDay === 6;',
     patch:
       "diff --git a/pkgs/core/src/locale/es/_lib/match/index.ts b/pkgs/core/src/locale/es/_lib/match/index.ts\n--- a/pkgs/core/src/locale/es/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/es/_lib/match/index.ts\n@@ -72,7 +72,7 @@\n };\n const parseDayPatterns = {\n   narrow: [/^d/i, /^l/i, /^m/i, /^m/i, /^j/i, /^v/i, /^s/i] as const,\n-  any: [/^do/i, /^lu/i, /^ma/i, /^mi/i, /^ju/i, /^vi/i, /^sa/i] as const,\n+  any: [/^do/i, /^lu/i, /^ma/i, /^mi/i, /^ju/i, /^vi/i, /^s[áa]/i] as const,\n };\n \n const matchDayPeriodPatterns = {\n",
   },
@@ -19810,12 +19971,12 @@ console.log(
     expected: 5,
     invariant: "keepsMonth",
     property:
-      "`checkFinnishFullDate` formats a June 2023 date with the Finnish full date pattern and parses the result with the same pattern. It records the month index or `-1` if `parse` throws or returns an invalid date. `checkFinnishLongDate` repeats the check with the long pattern, which already works. `keepsMonth` requires June.",
+      "With `TZ=UTC`, `checkFinnishFullDate` formats a June 2023 date with the Finnish full date pattern and parses the result with the same pattern. It records the month index or `-1` if `parse` throws or returns an invalid date. `checkFinnishLongDate` repeats the check with the long pattern, which already works. `keepsMonth` requires June.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ usedPattern = ""\n/\\ parsedMonth = 0\n\nState 2: <checkFinnishFullDate>\n/\\ tested = TRUE\n/\\ usedPattern = "eeee d. MMMM y"\n/\\ parsedMonth = -1',
     states: 3,
     model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { fi } from "./package/pkgs/core/src/locale/fi/index.ts";\n\nlet tested = false;\nlet usedPattern = "";\nlet parsedMonth = 0;\n\nconst readMonth = (width: "full" | "long") => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1, 12);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 5, 15, 12);\n  const pattern = fi.formatLong.date({ width });\n  const written = format(date, pattern, { locale: fi });\n  tested = true;\n  usedPattern = pattern;\n  try {\n    const back = parse(written, pattern, reference, { locale: fi });\n    parsedMonth = Number.isNaN(back.getTime()) ? -1 : back.getUTCMonth();\n  } catch {\n    parsedMonth = -1;\n  }\n};\n\nexport const checkFinnishFullDate = () => readMonth("full");\n\nexport const checkFinnishLongDate = () => readMonth("long");\n\nexport const keepsMonth = () => !tested || parsedMonth === 5;',
+      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { fi } from "./package/pkgs/core/src/locale/fi/index.ts";\n\nlet tested = false;\nlet usedPattern = "";\nlet parsedMonth = 0;\n\nconst readMonth = (width: "full" | "long") => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 5, 15);\n  const pattern = fi.formatLong.date({ width });\n  const written = format(date, pattern, { locale: fi });\n  tested = true;\n  usedPattern = pattern;\n  try {\n    const back = parse(written, pattern, reference, { locale: fi });\n    parsedMonth = Number.isNaN(back.getTime()) ? -1 : back.getUTCMonth();\n  } catch {\n    parsedMonth = -1;\n  }\n};\n\nexport const checkFinnishFullDate = () => readMonth("full");\n\nexport const checkFinnishLongDate = () => readMonth("long");\n\nexport const keepsMonth = () => !tested || parsedMonth === 5;',
     patch:
       'diff --git a/pkgs/core/src/locale/fi/_lib/formatLong/index.ts b/pkgs/core/src/locale/fi/_lib/formatLong/index.ts\n--- a/pkgs/core/src/locale/fi/_lib/formatLong/index.ts\n+++ b/pkgs/core/src/locale/fi/_lib/formatLong/index.ts\n@@ -2,7 +2,7 @@\n import { buildFormatLongFn } from "../../../_lib/buildFormatLongFn/index.ts";\n \n const dateFormats = {\n-  full: "eeee d. MMMM y",\n+  full: "EEEE d. MMMM y",\n   long: "d. MMMM y",\n   medium: "d. MMM y",\n   short: "d.M.y",\n',
   },
@@ -19840,12 +20001,12 @@ console.log(
     expected: 5,
     invariant: "keepsMonth",
     property:
-      "`checkBasqueFullDate` formats June 15, 2023 with the Basque full date pattern and parses the result with the same pattern. It records the month index or `-1` if `parse` throws or returns an invalid date. `checkBasqueLongDate` repeats the check with the long pattern, which already works. `keepsMonth` requires `5`, the zero-based index of June.",
+      "With `TZ=UTC`, `checkBasqueFullDate` formats June 15, 2023 with the Basque full date pattern and parses the result with the same pattern. It records the month index or `-1` if `parse` throws or returns an invalid date. `checkBasqueLongDate` repeats the check with the long pattern, which already works. `keepsMonth` requires `5`, the zero-based index of June.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ text = ""\n/\\ parsedMonth = 0\n\nState 2: <checkBasqueFullDate>\n/\\ tested = TRUE\n/\\ text = "osteguna, 2023ko ekainaren 15a 2023ren"\n/\\ parsedMonth = -1',
     states: 3,
     model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { eu } from "./package/pkgs/core/src/locale/eu/index.ts";\n\nlet tested = false;\nlet text = "";\nlet parsedMonth = 0;\n\nconst readMonth = (width: "full" | "long") => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1, 12);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 5, 15, 12);\n  const pattern = eu.formatLong.date({ width });\n  const written = format(date, pattern, { locale: eu });\n  tested = true;\n  text = written;\n  try {\n    const back = parse(written, pattern, reference, { locale: eu });\n    parsedMonth = Number.isNaN(back.getTime()) ? -1 : back.getUTCMonth();\n  } catch {\n    parsedMonth = -1;\n  }\n};\n\nexport const checkBasqueFullDate = () => readMonth("full");\n\nexport const checkBasqueLongDate = () => readMonth("long");\n\nexport const keepsMonth = () => !tested || parsedMonth === 5;',
+      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { eu } from "./package/pkgs/core/src/locale/eu/index.ts";\n\nlet tested = false;\nlet text = "";\nlet parsedMonth = 0;\n\nconst readMonth = (width: "full" | "long") => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 5, 15);\n  const pattern = eu.formatLong.date({ width });\n  const written = format(date, pattern, { locale: eu });\n  tested = true;\n  text = written;\n  try {\n    const back = parse(written, pattern, reference, { locale: eu });\n    parsedMonth = Number.isNaN(back.getTime()) ? -1 : back.getUTCMonth();\n  } catch {\n    parsedMonth = -1;\n  }\n};\n\nexport const checkBasqueFullDate = () => readMonth("full");\n\nexport const checkBasqueLongDate = () => readMonth("long");\n\nexport const keepsMonth = () => !tested || parsedMonth === 5;',
     patch:
       "diff --git a/pkgs/core/src/locale/eu/_lib/formatLong/index.ts b/pkgs/core/src/locale/eu/_lib/formatLong/index.ts\nindex fa44dc63b..61d3efee0 100644\n--- a/pkgs/core/src/locale/eu/_lib/formatLong/index.ts\n+++ b/pkgs/core/src/locale/eu/_lib/formatLong/index.ts\n@@ -2,7 +2,7 @@ import type { FormatLong } from \"../../../types.ts\";\n import { buildFormatLongFn } from \"../../../_lib/buildFormatLongFn/index.ts\";\n \n const dateFormats = {\n-  full: \"EEEE, y'ko' MMMM'ren' d'a' y'ren'\",\n+  full: \"EEEE, y'ko' MMMM'ren' d'a'\",\n   long: \"y'ko' MMMM'ren' d'a'\",\n   medium: \"y MMM d\",\n   short: \"yy/MM/dd\",\n",
   },
@@ -35592,12 +35753,12 @@ diff --git a/pkgs/core/src/locale/ar-SA/_lib/formatLong/index.ts b/pkgs/core/src
     expected: 14,
     invariant: "keepsPeriod",
     property:
-      "Run the model in UTC. `checkPeriod` formats `14:30` with `h:mm:ss a` in the Algerian Arabic locale, then parses the result with the same pattern. `check24HourTime` uses `H:mm:ss`, which already parses correctly. `keepsPeriod` requires both parsed hours to equal `14`.",
+      "With `TZ=UTC`, `checkPeriod` formats `14:30` with `h:mm:ss a` in the Algerian Arabic locale, then parses the result with the same pattern. `check24HourTime` uses `H:mm:ss`, which already parses correctly. `keepsPeriod` requires both parsed hours to equal `14`.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ usedPattern = ""\n/\\ parsedHour = 0\n\nState 2: <checkPeriod>\n/\\ tested = TRUE\n/\\ usedPattern = "h:mm:ss a"\n/\\ parsedHour = -1',
     states: 3,
     model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { arDZ } from "./package/pkgs/core/src/locale/ar-DZ/index.ts";\n\nlet tested = false;\nlet usedPattern = "";\nlet parsedHour = 0;\n\nconst readHour = (pattern: string) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1, 12);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 5, 15);\n  date.setUTCHours(14, 30, 0, 0);\n  const written = format(date, pattern, { locale: arDZ });\n  const back = parse(written, pattern, reference, { locale: arDZ });\n  tested = true;\n  usedPattern = pattern;\n  parsedHour = Number.isNaN(back.getTime()) ? -1 : back.getUTCHours();\n};\n\nexport const checkPeriod = () => readHour("h:mm:ss a");\n\nexport const check24HourTime = () => readHour("H:mm:ss");\n\nexport const keepsPeriod = () => !tested || parsedHour === 14;',
+      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { arDZ } from "./package/pkgs/core/src/locale/ar-DZ/index.ts";\n\nlet tested = false;\nlet usedPattern = "";\nlet parsedHour = 0;\n\nconst readHour = (pattern: string) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 5, 15);\n  date.setUTCHours(14, 30, 0, 0);\n  const written = format(date, pattern, { locale: arDZ });\n  const back = parse(written, pattern, reference, { locale: arDZ });\n  tested = true;\n  usedPattern = pattern;\n  parsedHour = Number.isNaN(back.getTime()) ? -1 : back.getUTCHours();\n};\n\nexport const checkPeriod = () => readHour("h:mm:ss a");\n\nexport const check24HourTime = () => readHour("H:mm:ss");\n\nexport const keepsPeriod = () => !tested || parsedHour === 14;',
     patch:
       "diff --git a/pkgs/core/src/locale/ar-DZ/_lib/match/index.ts b/pkgs/core/src/locale/ar-DZ/_lib/match/index.ts\nindex a9a0cca19..471d408a3 100644\n--- a/pkgs/core/src/locale/ar-DZ/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/ar-DZ/_lib/match/index.ts\n@@ -82,19 +82,20 @@ const parseDayPatterns = {\n };\n \n const matchDayPeriodPatterns = {\n-  narrow: /^(a|p|mi|n|(in the|at) (morning|afternoon|evening|night))/i,\n-  any: /^([ap]\\.?\\s?m\\.?|midnight|noon|(in the|at) (morning|afternoon|evening|night))/i,\n+  narrow:\n+    /^(نصف الليل|ن|ظهر|ظ|في الصباح|صباحاً|بعد الظـ?هر|في المساء|مساءاً|في الليل|ليلاً|ص|م|a|p|mi|n|(in the|at) (morning|afternoon|evening|night))/i,\n+  any: /^(نصف الليل|ن|ظهر|ظ|في الصباح|صباحاً|بعد الظـ?هر|في المساء|مساءاً|في الليل|ليلاً|ص|م|[ap]\\.?\\s?m\\.?|midnight|noon|(in the|at) (morning|afternoon|evening|night))/i,\n };\n const parseDayPeriodPatterns = {\n   any: {\n-    am: /^a/i,\n-    pm: /^p/i,\n-    midnight: /^mi/i,\n-    noon: /^no/i,\n-    morning: /morning/i,\n-    afternoon: /afternoon/i,\n-    evening: /evening/i,\n-    night: /night/i,\n+    am: /^(ص$|a)/i,\n+    pm: /^(م$|p)/i,\n+    midnight: /^((ن|نصف الليل)$|mi)/i,\n+    noon: /^((ظ|ظهر)$|no)/i,\n+    morning: /^(في الصباح|صباحاً)$|morning/i,\n+    afternoon: /^بعد الظـ?هر$|afternoon/i,\n+    evening: /^(في المساء|مساءاً)$|evening/i,\n+    night: /^(في الليل|ليلاً)$|night/i,\n   },\n };\n \n",
   },
@@ -237951,7 +238112,7 @@ const STUDIES_12: NpmStudy[] = [
     example:
       "The [README](https://github.com/janl/node-jsonpointer/blob/4a253c0d8f0d4d7f4c01f566bf8bf16f775dcdca/README.md?plain=1#L3) says the package implements JSON Pointer. [RFC 6901, section 4](https://www.rfc-editor.org/rfc/rfc6901#section-4) allows `0` or a positive decimal integer without a leading zero as an array index. The special token `-` refers to the position after the last element. Tokens such as `1.5`, `-1` and `01` become named array properties that serialization omits, as in [issue 68](https://github.com/janl/node-jsonpointer/issues/68).",
     cause:
-      "The setter created an array if the next token was `-` or a nonempty string that compared numerically below `Infinity`. Fractions, negative numbers, hexadecimal values and exponential notation passed that test. The fix creates an array only for a valid index token or `-`.",
+      "When a parent was missing, the setter created an array if the next token was `-` or a nonempty string that compared numerically below `Infinity`. Fractions, negative numbers, hexadecimal values and exponential notation passed that test. The patch keeps `-` for appends. For other tokens, it requires decimal digits without leading zeros except for `0` itself. It also checks that the index fits in a JavaScript array, so keys above `4294967294` stay on objects.",
     action: "checkFractionToken()",
     observation: "json",
     actual: '{"a":[]}',
@@ -237964,8 +238125,32 @@ const STUDIES_12: NpmStudy[] = [
     states: 3,
     model:
       'import jsonpointer from "./package/jsonpointer.js";\n\nlet tested = false;\nlet token = "";\nlet json = "";\n\nconst setToken = (name: string) => {\n  const document = {};\n  jsonpointer.set(document, "/a/" + name + "/b", 1);\n  tested = true;\n  token = name;\n  json = JSON.stringify(document);\n};\n\nexport const checkFractionToken = () => {\n  setToken("1.5");\n};\n\nexport const checkNameToken = () => {\n  setToken("x");\n};\n\nexport const createsObject = () => !tested || json === \'{"a":{"\' + token + \'":{"b":1}}}\';\n',
-    patch:
-      "diff --git a/jsonpointer.js b/jsonpointer.js\nindex dad907d..36718fa 100644\n--- a/jsonpointer.js\n+++ b/jsonpointer.js\n@@ -31,7 +31,7 @@ function setter (obj, pointer, value) {\n \n       // support nested objects/array when setting values\n       if (hasNextPart) {\n-        if ((pointer[p] !== '' && pointer[p] < Infinity) || pointer[p] === '-') obj[part] = []\n+        if (/^(0|[1-9][0-9]*|-)$/.test(pointer[p])) obj[part] = []\n         else obj[part] = {}\n       }\n     }\n",
+    patch: `diff --git a/jsonpointer.js b/jsonpointer.js
+index dad907d..89dfa88 100644
+--- a/jsonpointer.js
++++ b/jsonpointer.js
+@@ -13,6 +13,11 @@ function untilde (str) {
+   return str.replace(escapeMatcher, escapeReplacer)
+ }
+\x20
++function isArrayIndex (token) {
++  // The maximum JavaScript array length is 2^32 - 1.
++  return /^(0|[1-9][0-9]*)$/.test(token) && Number(token) < 4294967295
++}
++
+ function setter (obj, pointer, value) {
+   var part
+   var hasNextPart
+@@ -31,7 +36,7 @@ function setter (obj, pointer, value) {
+\x20
+       // support nested objects/array when setting values
+       if (hasNextPart) {
+-        if ((pointer[p] !== '' && pointer[p] < Infinity) || pointer[p] === '-') obj[part] = []
++        if (pointer[p] === '-' || isArrayIndex(pointer[p])) obj[part] = []
+         else obj[part] = {}
+       }
+     }
+`,
   },
   {
     name: "jsonpointer",
@@ -238563,7 +238748,7 @@ const STUDIES_12: NpmStudy[] = [
     example:
       "The [README example](https://github.com/martinandert/inflected/blob/57f0b4b5bae67a0996f280fba25090d1d7b17cb9/README.md?plain=1#L330) uses `+` to join the words in `Donald E. Knuth`. Using `*`, `|` or `$` also throws a `SyntaxError`. Using `.` matches every character.",
     cause:
-      "The function passed the separator text to `new RegExp` without escaping it, so `+` was read as a quantifier. The fix escapes the regular expression characters in the separator before it builds the patterns.",
+      "The function passed the separator to `new RegExp` without escaping it, so the engine read `+` as a quantifier. The proposed patch escapes the separator and groups it so `{2,}` matches repeats of the whole separator. That keeps the first digit of `100` in `Invoice 100` when the separator is `$1`. Replacement callbacks also insert strings such as `$&` literally.",
     action: "checkPlusSeparator()",
     observation: "text",
     actual: "threw SyntaxError",
@@ -238576,8 +238761,42 @@ const STUDIES_12: NpmStudy[] = [
     states: 3,
     model:
       'import { parameterize } from "./module.js";\n\nlet text = "";\nlet expected = "";\n\nconst run = (separator: string) => {\n  try {\n    return parameterize("Donald E. Knuth", { separator });\n  } catch (error) {\n    return "threw " + (error as Error).name;\n  }\n};\n\nexport const checkPlusSeparator = () => {\n  text = run("+");\n  expected = "donald+e+knuth";\n};\n\nexport const checkUnderscoreSeparator = () => {\n  text = run("_");\n  expected = "donald_e_knuth";\n};\n\nexport const acceptsDocumentedSeparator = () => text === expected;\n',
-    patch:
-      'diff --git a/src/parameterize.js b/src/parameterize.js\nindex 8811e66..5738b18 100644\n--- a/src/parameterize.js\n+++ b/src/parameterize.js\n@@ -15,7 +15,9 @@ export default function parameterize(string, options = {}) {\n   result = result.replace(/[^a-z0-9\\-_]+/ig, options.separator);\n \n   if (options.separator.length) {\n-    const separatorRegex = new RegExp(options.separator);\n+    const separatorRegex = new RegExp(\n+      options.separator.replace(/[\\\\^$.*+?()[\\]{}|]/g, "\\\\$&")\n+    );\n \n     // no more than one of the separator in a row\n     result = result.replace(\n',
+    patch: `diff --git a/src/parameterize.js b/src/parameterize.js
+index 8811e66..fe0792d 100644
+--- a/src/parameterize.js
++++ b/src/parameterize.js
+@@ -12,23 +12,21 @@ export default function parameterize(string, options = {}) {
+   // replace accented chars with their ascii equivalents
+   let result = transliterate(string, options);
+\x20
+-  result = result.replace(/[^a-z0-9\\-_]+/ig, options.separator);
++  const separator = options.separator;
++  result = result.replace(/[^a-z0-9\\-_]+/ig, () => separator);
+\x20
+-  if (options.separator.length) {
+-    const separatorRegex = new RegExp(options.separator);
++  if (separator.length) {
++    const escaped = separator.replace(/[\\\\^$.*+?()[\\]{}|]/g, "\\\\$&");
+\x20
+     // no more than one of the separator in a row
+     result = result.replace(
+-      new RegExp(separatorRegex.source + "{2,}"),
+-      options.separator
++      new RegExp("(?:" + escaped + "){2,}"),
++      () => separator
+     );
+\x20
+     // remove leading/trailing separator
+     result = result.replace(
+-      new RegExp(
+-        "^" + separatorRegex.source + "|" + separatorRegex.source + "$",
+-        "i"
+-      ),
++      new RegExp("^" + escaped + "|" + escaped + "$", "i"),
+       ""
+     );
+   }
+`,
   },
   {
     name: "inflected",
@@ -242743,7 +242962,7 @@ const STUDIES_16: NpmStudy[] = [
     example:
       "A table with three headings and a row of one cell prints one column. With no rows it prints no headings. If another row fills every column, the short row gets blank cells, as in the [README example](https://github.com/sorensen/ascii-table/blob/39e671b325578f026aa7f68503bb52d52602174e/readme.md#L112-L123) with `('e', 'elephants')`. See the [`setHeading` documentation](https://github.com/sorensen/ascii-table/blob/39e671b325578f026aa7f68503bb52d52602174e/readme.md#L430-L444) and [issue #26](https://github.com/sorensen/ascii-table/issues/26).",
     cause:
-      "The table renders `__maxCells` columns, and only `addRow` raises that count. `setHeading` stores the headings without counting them. The proposed patch counts columns across both the headings and the widest row. It uses the larger count for column widths, row separators and rows.",
+      "Only `addRow` updates `__maxCells`, so rendering stops at the widest row even when `setHeading` stores more headings. The patch measures all columns in the headings and rows, including values such as `0` and `false`. It uses those widths to render each row and pad the divider. An empty column can then have zero content width without adding an extra divider character.",
     action: "checkShortRow()",
     observation: "heading",
     actual: "| a |",
@@ -242756,8 +242975,60 @@ const STUDIES_16: NpmStudy[] = [
     states: 2,
     model:
       'import AsciiTable from "./package/ascii-table.js";\n\nlet tested = false;\nlet heading = "";\n\nexport const checkShortRow = () => {\n  tested = true;\n  heading = new AsciiTable().setHeading("a", "b").addRow(1).toString().split("\\n")[1];\n};\n\nexport const checkFullRow = () => {\n  tested = true;\n  heading = new AsciiTable().setHeading("a", "b").addRow(1, 2).toString().split("\\n")[1];\n};\n\nexport const everyHeadingIsPrinted = () => !tested || heading === "| a | b |";',
-    patch:
-      "diff --git a/ascii-table.js b/ascii-table.js\nindex 2c630ea..46028d2 100644\n--- a/ascii-table.js\n+++ b/ascii-table.js\n@@ -497,7 +497,7 @@ AsciiTable.prototype.valueOf =\n AsciiTable.prototype.toString = function() {\n   var self = this\n     , body = []\n-    , mLen = this.__maxCells\n+    , mLen = this._cells()\n     , max = AsciiTable.arrayFill(mLen, 0)\n     , total = mLen * 3\n     , rows = this.__rows\n@@ -552,6 +552,10 @@ AsciiTable.prototype.toString = function() {\n  * @api private\n  */\n \n+AsciiTable.prototype._cells = function() {\n+  return Math.max(this.__maxCells, this.__heading ? this.__heading.length : 0)\n+}\n+\n AsciiTable.prototype._seperator = function(len, sep) {\n   sep || (sep = this.__edge)\n   return sep + AsciiTable.alignRight(sep, len, this.__fill)\n@@ -565,7 +569,7 @@ AsciiTable.prototype._seperator = function(len, sep) {\n  */\n \n AsciiTable.prototype._rowSeperator = function() {\n-  var blanks = AsciiTable.arrayFill(this.__maxCells, this.__fill)\n+  var blanks = AsciiTable.arrayFill(this._cells(), this.__fill)\n   return this._renderRow(blanks, this.__fill)\n }\n \n@@ -597,7 +601,7 @@ AsciiTable.prototype._renderRow = function(row, str, align) {\n   var tmp = ['']\n     , max = this.__colMaxes\n \n-  for (var k = 0; k < this.__maxCells; k++) {\n+  for (var k = 0, cells = this._cells(); k < cells; k++) {\n     var cell = row[k]\n       , just = this.__justify ? Math.max.apply(null, max) : max[k]\n       // , pad = k === this.__maxCells - 1 ? just : just + this.__spacing\n",
+    patch: `diff --git a/ascii-table.js b/ascii-table.js
+index 2c630ea..7e5e06c 100644
+--- a/ascii-table.js
++++ b/ascii-table.js
+@@ -497,7 +497,7 @@ AsciiTable.prototype.valueOf =
+ AsciiTable.prototype.toString = function() {
+   var self = this
+     , body = []
+-    , mLen = this.__maxCells
++    , mLen = Math.max(this.__maxCells, this.__heading ? this.__heading.length : 0)
+     , max = AsciiTable.arrayFill(mLen, 0)
+     , total = mLen * 3
+     , rows = this.__rows
+@@ -512,7 +512,7 @@ AsciiTable.prototype.toString = function() {
+     var row = all[i]
+     for (var k = 0; k < mLen; k++) {
+       var cell = row[k]
+-      max[k] = Math.max(max[k], cell ? cell.toString().length : 0)
++      max[k] = Math.max(max[k], cell == null ? 0 : cell.toString().length)
+     }
+   }
+   this.__colMaxes = max
+@@ -533,7 +533,7 @@ AsciiTable.prototype.toString = function() {
+   }
+   if (this.__heading) {
+     body.push(this._renderRow(this.__heading, ' ', this.__headingAlign))
+-    body.push(this._rowSeperator(mLen, this.__fill))
++    body.push(this._rowSeperator())
+   }
+   for (var i = 0; i < this.__rows.length; i++) {
+     body.push(this._renderRow(this.__rows[i], ' '))
+@@ -565,8 +565,7 @@ AsciiTable.prototype._seperator = function(len, sep) {
+  */
+\x20
+ AsciiTable.prototype._rowSeperator = function() {
+-  var blanks = AsciiTable.arrayFill(this.__maxCells, this.__fill)
+-  return this._renderRow(blanks, this.__fill)
++  return this._renderRow([], this.__fill)
+ }
+\x20
+ /**
+@@ -597,10 +596,9 @@ AsciiTable.prototype._renderRow = function(row, str, align) {
+   var tmp = ['']
+     , max = this.__colMaxes
+\x20
+-  for (var k = 0; k < this.__maxCells; k++) {
++  for (var k = 0; k < max.length; k++) {
+     var cell = row[k]
+       , just = this.__justify ? Math.max.apply(null, max) : max[k]
+-      // , pad = k === this.__maxCells - 1 ? just : just + this.__spacing
+       , pad = just
+       , cAlign = this.__aligns[k]
+       , use = align
+`,
   },
   {
     name: "ascii-table",
@@ -243492,7 +243763,7 @@ const STUDIES_16: NpmStudy[] = [
     example:
       "After `jexl.addFunction('max', Math.max)`, `max(-1, 2)` evaluates to `2`, but `max(1, -2)` throws. The README lists negative numbers such as `-7.2` and arrays as native types. The maintainer confirmed the cause in [issue 97](https://github.com/TomFrost/Jexl/issues/97).",
     cause:
-      "The lexer checks the previous token to distinguish a negative sign from subtraction. `minusNegatesAfter` includes operators, opening brackets, `?` and `:` but omits commas. The lexer therefore reads a minus after a comma as subtraction with no left operand. The patch adds `comma` to the list.",
+      "The lexer uses `minusNegatesAfter` to distinguish a negative sign from subtraction. The list includes operators, opening brackets, `?` and `:`, but omits commas. After a comma, the default lexer reads `-` as subtraction with no left operand. The patch handles commas separately so a registered unary `-` still evaluates expressions such as `[7, -x]`. Otherwise, the lexer treats `-` after a comma as a negative sign.",
     action: "checkNegativeSecondElement()",
     observation: "result",
     actual: "Error: Token - (binaryOp) unexpected in expression: [1, -",
@@ -243505,8 +243776,28 @@ const STUDIES_16: NpmStudy[] = [
     states: 3,
     model:
       'import jexl from "./package/lib/Jexl.js";\n\nlet tested = false;\nlet result = "";\n\nexport const checkNegativeSecondElement = () => {\n  tested = true;\n  try {\n    result = jexl.evalSync("[1, -2]").join(",");\n  } catch (error) {\n    result = String(error);\n  }\n};\n\nexport const checkNegativeFirstElement = () => {\n  tested = true;\n  try {\n    result = jexl.evalSync("[-2, 1]").reverse().join(",");\n  } catch (error) {\n    result = String(error);\n  }\n};\n\nexport const negativeElementsParse = () => !tested || result === "1,-2";',
-    patch:
-      "diff --git a/lib/Lexer.js b/lib/Lexer.js\nindex bbed63e..8b87647 100644\n--- a/lib/Lexer.js\n+++ b/lib/Lexer.js\n@@ -29,7 +29,8 @@ const minusNegatesAfter = [\n   'openParen',\n   'openBracket',\n   'question',\n-  'colon'\n+  'colon',\n+  'comma'\n ]\n \n /**\n",
+    patch: `diff --git a/lib/Lexer.js b/lib/Lexer.js
+index bbed63e..f41eb61 100644
+--- a/lib/Lexer.js
++++ b/lib/Lexer.js
+@@ -216,9 +216,13 @@ class Lexer {
+    */
+   _isNegative(tokens) {
+     if (!tokens.length) return true
+-    return minusNegatesAfter.some(
+-      (type) => type === tokens[tokens.length - 1].type
+-    )
++    const previous = tokens[tokens.length - 1].type
++    if (previous === 'comma') {
++      // A registered unary minus already works at the start of an argument.
++      const minus = this._grammar.elements['-']
++      return !minus || minus.type === 'binaryOp'
++    }
++    return minusNegatesAfter.indexOf(previous) !== -1
+   }
+\x20
+   /**
+`,
   },
   {
     name: "jexl",
@@ -244427,7 +244718,7 @@ const STUDIES_16: NpmStudy[] = [
     example:
       "Reversing a gradient from black to white should move its midpoint from 75% to 25%. Instead, `reverse().css()` returned `linear-gradient(to right, rgb(255, 255, 255) 0%, rgb(0, 0, 0) 25%, rgb(0, 0, 0) 100%)`, leaving the last three quarters solid black. `loop()` also turned the midpoint black. The README says `reverse` [returns a new instance with reversed colors](https://github.com/mistic100/tinygradient/blob/085e07ebf5af4803ed2b2059e5d31091aa4dc35a/README.md?plain=1#L122-L128) and documents [position-only stops](https://github.com/mistic100/tinygradient/blob/085e07ebf5af4803ed2b2059e5d31091aa4dc35a/README.md?plain=1#L139-L149).",
     cause:
-      "`reverse` and `loop` copied each stop as `{ color: stop.color, pos }`. A position-only stop stores `null` as its color. The constructor passes `null` to `tinycolor`, which treats it as black. The patch passes `undefined` instead so the constructor preserves the position-only stop.",
+      "`reverse` and `loop` copy each stop's color. A position-only stop initially stores `null`, which `tinycolor` treats as black. After `rgb()` or `hsv()` samples the gradient, the same stop stores a computed color. Copying either value turns the midpoint into an explicit color stop.\n\nThe patch checks `colorLess` and passes `undefined` for those stops so the constructor preserves the midpoint. When `rgbAt()` or `hsvAt()` needs that stop, it computes the midpoint from the adjacent colors using the same interpolation as `rgb()` or `hsv()`. This lets you look up a color before sampling the gradient.",
     action: "reverseWithPositionOnlyStop()",
     observation: "css",
     actual: "linear-gradient(to right, rgb(255, 255, 255) 0%, rgb(0, 0, 0) 25%, rgb(0, 0, 0) 100%)",
@@ -244440,8 +244731,74 @@ const STUDIES_16: NpmStudy[] = [
     states: 3,
     model:
       'import tinygradient from "./module.js";\n\nlet tested = false;\nlet wanted = "";\nlet css = "";\n\nexport const reverseWithPositionOnlyStop = () => {\n  tested = true;\n  wanted = "linear-gradient(to right, rgb(255, 255, 255) 0%, 25%, rgb(0, 0, 0) 100%)";\n  css = tinygradient([{ color: "black", pos: 0 }, { pos: 0.75 }, { color: "white", pos: 1 }])\n    .reverse()\n    .css();\n};\n\nexport const reverseWithColorStop = () => {\n  tested = true;\n  wanted = "linear-gradient(to right, rgb(255, 255, 255) 0%, rgb(128, 128, 128) 25%, rgb(0, 0, 0) 100%)";\n  css = tinygradient([{ color: "black", pos: 0 }, { color: "#808080", pos: 0.75 }, { color: "white", pos: 1 }])\n    .reverse()\n    .css();\n};\n\nexport const reversesStops = () => !tested || css === wanted;',
-    patch:
-      "diff --git a/index.js b/index.js\nindex 8aaa334..7d2d9cc 100644\n--- a/index.js\n+++ b/index.js\n@@ -293,7 +293,7 @@ class TinyGradient {\n \n         this.stops.forEach((stop) => {\n             stops.push({\n-                color: stop.color,\n+                color: stop.colorLess ? undefined : stop.color,\n                 pos  : 1 - stop.pos\n             });\n         });\n@@ -311,14 +311,14 @@ class TinyGradient {\n \n         this.stops.forEach((stop) => {\n             stops1.push({\n-                color: stop.color,\n+                color: stop.colorLess ? undefined : stop.color,\n                 pos  : stop.pos / 2\n             });\n         });\n \n         this.stops.slice(0, -1).forEach((stop) => {\n             stops2.push({\n-                color: stop.color,\n+                color: stop.colorLess ? undefined : stop.color,\n                 pos  : 1 - stop.pos / 2\n             });\n         });\n",
+    patch: `diff --git a/index.js b/index.js
+index 8aaa334..932293b 100644
+--- a/index.js
++++ b/index.js
+@@ -198,21 +198,29 @@ function computeAt(stops, pos, method, max) {
+         throw new Error('Position must be between 0 and 1');
+     }
+\x20
+-    let start, end;
++    let index = stops.length - 1;
+     for (let i = 0, l = stops.length; i < l - 1; i++) {
+         if (pos >= stops[i].pos && pos < stops[i + 1].pos) {
+-            start = stops[i];
+-            end = stops[i + 1];
++            index = i;
+             break;
+         }
+     }
+\x20
+-    if (!start) {
+-        start = end = stops[stops.length - 1];
++    // A position-only stop is always between two color stops. A previous
++    // rgb() or hsv() call may have filled its color in another color space.
++    function channels(i) {
++        const stop = stops[i];
++        if (!stop.colorLess) {
++            return stop.color[method]();
++        }
++        const midpoint = method === 'toRgb' ? interpolateRgb : interpolateHsv;
++        return midpoint(stops[i - 1], stops[i + 1], 2)[1][method]();
+     }
+\x20
+-    const step = stepize(start.color[method](), end.color[method](), (end.pos - start.pos) * 100);
+-    const color = interpolate(step, start.color[method](), (pos - start.pos) * 100, max);
++    const next = Math.min(index + 1, stops.length - 1);
++    const start = channels(index);
++    const step = stepize(start, channels(next), (stops[next].pos - stops[index].pos) * 100);
++    const color = interpolate(step, start, (pos - stops[index].pos) * 100, max);
+     return tinycolor(color);
+ }
+\x20
+@@ -293,7 +301,7 @@ class TinyGradient {
+\x20
+         this.stops.forEach((stop) => {
+             stops.push({
+-                color: stop.color,
++                color: stop.colorLess ? undefined : stop.color,
+                 pos  : 1 - stop.pos
+             });
+         });
+@@ -311,14 +319,14 @@ class TinyGradient {
+\x20
+         this.stops.forEach((stop) => {
+             stops1.push({
+-                color: stop.color,
++                color: stop.colorLess ? undefined : stop.color,
+                 pos  : stop.pos / 2
+             });
+         });
+\x20
+         this.stops.slice(0, -1).forEach((stop) => {
+             stops2.push({
+-                color: stop.color,
++                color: stop.colorLess ? undefined : stop.color,
+                 pos  : 1 - stop.pos / 2
+             });
+         });
+`,
   },
   {
     name: "tinygradient",
@@ -245591,38 +245948,6 @@ const STUDIES_17: NpmStudy[] = [
       "diff --git a/packages/turf-distance/index.ts b/packages/turf-distance/index.ts\nindex 1d6b34ee..8a1e1285 100644\n--- a/packages/turf-distance/index.ts\n+++ b/packages/turf-distance/index.ts\n@@ -45,7 +45,8 @@ function distance(\n     Math.pow(Math.sin(dLon / 2), 2) * Math.cos(lat1) * Math.cos(lat2);\n \n   return radiansToLength(\n-    2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)),\n+    // For antipodal points rounding can leave a just above 1, and the root of 1 - a would be NaN\n+    2 * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a))),\n     options.units\n   );\n }\n",
   },
   {
-    name: "@turf/square",
-    dependencies: ["@turf/distance@7.5.1", "@turf/helpers@7.5.1", "@turf/invariant@7.5.1"],
-    bundle: "browser",
-    entry: "packages/turf-square/index.ts",
-    version: "7.5.1",
-    slug: "turf-square-result-cuts-off-the-input",
-    file: "packages/turf-square/index.ts",
-    line: 26,
-    project: "Turf",
-    title: "Turf's square function cut off both sides of a bounding box",
-    summary:
-      "`square([0, 60, 10, 66])` returned `[2, 60, 8, 66]`. The input runs from 0 to 10 degrees east, so the result cuts 2 degrees off each side.",
-    example:
-      "A map fitted to this square would omit the western and eastern edges of a region between 60 and 66 degrees north. The [documentation](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-square/index.ts#L5-L10) promises the smallest square bounding box that contains the input. A collaborator explained the cause in [issue #355](https://github.com/Turfjs/turf/issues/355) in 2016. [Issue #1727](https://github.com/Turfjs/turf/issues/1727) dates to 2019, and [PR #3144](https://github.com/Turfjs/turf/pull/3144) proposes a fix.",
-    cause:
-      "`square` compares great-circle distances in kilometres, then copies the longer side's span in degrees to the other side. At 60 degrees north, 10 degrees of longitude span a shorter distance than 6 degrees of latitude. The function therefore reduces the width to 6 degrees. The patch compares both spans in degrees.",
-    action: "squareAtSixtyNorth()",
-    observation: "box",
-    actual: "2 60 8 66",
-    expected: "0 58 10 68",
-    invariant: "squareContainsInput",
-    property:
-      "`squareAtSixtyNorth` calls `square([0, 60, 10, 66])` and stores the four coordinates as text. `squareAtEquator` uses `square([0, 0, 5, 10])` from the upstream test. `squareContainsInput` requires `0 58 10 68` for the first box and `-2.5 0 7.5 10` for the second.",
-    trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ wanted = ""\n/\\ box = ""\n\nState 2: <squareAtSixtyNorth>\n/\\ tested = TRUE\n/\\ wanted = "0 58 10 68"\n/\\ box = "2 60 8 66"',
-    states: 3,
-    model:
-      'import { square } from "./module.js";\n\nlet tested = false;\nlet wanted = "";\nlet box = "";\n\nexport const squareAtSixtyNorth = () => {\n  tested = true;\n  wanted = "0 58 10 68";\n  box = square([0, 60, 10, 66]).join(" ");\n};\n\nexport const squareAtEquator = () => {\n  tested = true;\n  wanted = "-2.5 0 7.5 10";\n  box = square([0, 0, 5, 10]).join(" ");\n};\n\nexport const squareContainsInput = () => !tested || box === wanted;\n',
-    patch:
-      'diff --git a/packages/turf-square/index.ts b/packages/turf-square/index.ts\nindex 7818261b..47c66415 100644\n--- a/packages/turf-square/index.ts\n+++ b/packages/turf-square/index.ts\n@@ -1,4 +1,3 @@\n-import { distance } from "@turf/distance";\n import { BBox } from "geojson";\n \n /**\n@@ -21,9 +20,8 @@ function square(bbox: BBox): BBox {\n   var east = bbox[2];\n   var north = bbox[3];\n \n-  var horizontalDistance = distance(bbox.slice(0, 2), [east, south]);\n-  var verticalDistance = distance(bbox.slice(0, 2), [west, north]);\n-  if (horizontalDistance >= verticalDistance) {\n+  // The sides are compared in degrees, the unit the shorter side grows by below\n+  if (east - west >= north - south) {\n     var verticalMidpoint = (south + north) / 2;\n     return [\n       west,\n',
-  },
-  {
     name: "wildcard-match",
     bundle: "node",
     entry: "src/index.ts",
@@ -246618,7 +246943,7 @@ const STUDIES_19: NpmStudy[] = [
     example:
       "A terrain service exports parcels with elevations and the six values that RFC 7946 defines for a 3D bounding box. The lookup rejects every longitude greater than the minimum elevation, which is `0` here. That excludes the entire parcel, including its center. The [documentation](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-boolean-point-in-polygon/index.ts#L16-L25) specifies `true` for interior points. [PR #3215](https://github.com/Turfjs/turf/pull/3215) reports this case.",
     cause:
-      "Before testing the polygon, `inBBox` checks the point against `polygon.bbox`. It reads `bbox[2]` and `bbox[3]` as the eastern and northern limits. In a 3D box, those entries hold the minimum elevation and the eastern limit. The patch reads the eastern and northern limits at indices `3` and `4` for boxes with six values.",
+      "Before testing the polygon, `inBBox` reads `bbox[2]` and `bbox[3]` as the eastern and northern limits. In a 3D box, those entries hold the minimum elevation and the eastern limit. The patch reads indices `3` and `4` for boxes with six values. If the box crosses the antimeridian, the check accepts either longitude range, `x >= west` or `x <= east`.",
     action: "pointInPolygonWithBoxOfSix()",
     observation: "answer",
     actual: "false",
@@ -246631,8 +246956,37 @@ const STUDIES_19: NpmStudy[] = [
     states: 2,
     model:
       'import { booleanPointInPolygon } from "./module.js";\n\nlet tested = false;\nlet answer = "";\n\nconst parcel = (bbox: number[]) => ({\n  type: "Feature",\n  bbox,\n  properties: {},\n  geometry: {\n    type: "Polygon",\n    coordinates: [[[10, 40, 0], [20, 40, 100], [20, 50, 100], [10, 50, 0], [10, 40, 0]]],\n  },\n});\n\nexport const pointInPolygonWithBoxOfSix = () => {\n  tested = true;\n  answer = String(booleanPointInPolygon([15, 45], parcel([10, 40, 0, 20, 50, 100])));\n};\n\nexport const pointInPolygonWithBoxOfFour = () => {\n  tested = true;\n  answer = String(booleanPointInPolygon([15, 45], parcel([10, 40, 20, 50])));\n};\n\nexport const bboxDoesNotHideInsidePoint = () => !tested || answer === "true";\n',
-    patch:
-      "diff --git a/packages/turf-boolean-point-in-polygon/index.ts b/packages/turf-boolean-point-in-polygon/index.ts\nindex 121cf6d0a..a6a3fd3b9 100644\n--- a/packages/turf-boolean-point-in-polygon/index.ts\n+++ b/packages/turf-boolean-point-in-polygon/index.ts\n@@ -90,8 +90,13 @@ function booleanPointInPolygon<\n  * @returns {boolean} true/false if point is inside BBox\n  */\n function inBBox(pt: number[], bbox: BBox) {\n+  // A bbox of six numbers lists its upper corner from index 3 (RFC 7946, section 5)\n+  const upper = bbox.length === 6 ? 3 : 2;\n   return (\n-    bbox[0] <= pt[0] && bbox[1] <= pt[1] && bbox[2] >= pt[0] && bbox[3] >= pt[1]\n+    bbox[0] <= pt[0] &&\n+    bbox[1] <= pt[1] &&\n+    bbox[upper] >= pt[0] &&\n+    bbox[upper + 1] >= pt[1]\n   );\n }\n \n",
+    patch: `diff --git a/packages/turf-boolean-point-in-polygon/index.ts b/packages/turf-boolean-point-in-polygon/index.ts
+index 121cf6d..3a935f6 100644
+--- a/packages/turf-boolean-point-in-polygon/index.ts
++++ b/packages/turf-boolean-point-in-polygon/index.ts
+@@ -86,13 +86,20 @@ function booleanPointInPolygon<
+  *
+  * @private
+  * @param {Position} pt point [x,y]
+- * @param {BBox} bbox BBox [west, south, east, north]
+- * @returns {boolean} true/false if point is inside BBox
++ * @param {BBox} bbox [west, south, east, north] or [west, south, minZ, east, north, maxZ]
++ * @returns {boolean} true if the point lies inside the horizontal extent
+  */
+ function inBBox(pt: number[], bbox: BBox) {
+-  return (
+-    bbox[0] <= pt[0] && bbox[1] <= pt[1] && bbox[2] >= pt[0] && bbox[3] >= pt[1]
+-  );
++  const west = bbox[0];
++  const east = bbox.length === 6 ? bbox[3] : bbox[2];
++  const north = bbox.length === 6 ? bbox[4] : bbox[3];
++
++  // A box that crosses the antimeridian covers two longitude intervals.
++  const inLongitude =
++    west > east
++      ? pt[0] >= west || pt[0] <= east
++      : pt[0] >= west && pt[0] <= east;
++  return inLongitude && pt[1] >= bbox[1] && pt[1] <= north;
+ }
+\x20
+ export { booleanPointInPolygon };
+`,
   },
   {
     name: "@turf/boolean-touches",
@@ -248799,7 +249153,7 @@ const STUDIES_22: NpmStudy[] = [
     example:
       "A sensor recorded three speeds and a spurious spike at 100. The spike has zero weight. The [weighted quantile definition](https://github.com/simple-statistics/simple-statistics/blob/cc130a5adac67d13fe775d98739b6692aaee379a/src/weighted_quantile.js#L4-L18) selects the first speed where cumulative weight reaches the target. At 100%, that happens at 3. The [upstream tests](https://github.com/simple-statistics/simple-statistics/blob/cc130a5adac67d13fe775d98739b6692aaee379a/test/weighted_quantile.test.js#L17-L23) cover decimal weights and a zero-weight maximum separately. Combining them makes the answer depend on row order.",
     cause:
-      "The input weights sum to `0.6000000000000001`. After sorting by speed they sum to `0.6`. The scan never reaches its threshold and falls back to the last value, even if its weight is zero. For `p === 1`, the patch walks backward from the largest value to the last positive weight.",
+      "The input weights sum to `0.6000000000000001`. After sorting by speed, they sum to `0.6`. The scan misses its threshold and returns the last speed, even when its weight is zero. The patch removes trailing pairs with zero weight from the sorted copy. It returns the largest remaining speed at `p === 1` and whenever rounding prevents the scan from reaching its threshold.",
     action: "unsortedSpeeds()",
     observation: "result",
     actual: "100",
@@ -248812,8 +249166,35 @@ const STUDIES_22: NpmStudy[] = [
     states: 2,
     model:
       'import weightedQuantile from "./package/src/weighted_quantile.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const unsortedSpeeds = () => {\n  tested = true;\n  result = String(weightedQuantile([3, 2, 1, 100], [0.1, 0.2, 0.3, 0], 1));\n  expected = "3";\n};\n\nexport const sortedSpeeds = () => {\n  tested = true;\n  result = String(weightedQuantile([1, 2, 3, 100], [0.3, 0.2, 0.1, 0], 1));\n  expected = "3";\n};\n\nexport const largestIncludedSpeed = () => !tested || result === expected;\n',
-    patch:
-      "diff --git a/src/weighted_quantile.js b/src/weighted_quantile.js\nindex 3a0703c..0a5b86b 100644\n--- a/src/weighted_quantile.js\n+++ b/src/weighted_quantile.js\n@@ -49,6 +49,13 @@ function weightedQuantileSorted(sorted, totalWeight, p) {\n         return sorted[0][0];\n     }\n \n+    if (p === 1) {\n+        // The two sums can round differently after sorting.\n+        let last = sorted.length - 1;\n+        while (sorted[last][1] === 0) last--;\n+        return sorted[last][0];\n+    }\n+\n     const threshold = p * totalWeight;\n     let cumulativeWeight = 0;\n \n",
+    patch: `diff --git a/src/weighted_quantile.js b/src/weighted_quantile.js
+index 3a0703c..4318081 100644
+--- a/src/weighted_quantile.js
++++ b/src/weighted_quantile.js
+@@ -27,6 +27,12 @@ function weightedQuantile(x, weights, p) {
+\x20
+     sorted.sort(compareValue);
+\x20
++    // Keep the last positive weight as the upper limit, even if the
++    // cumulative weight falls short of the threshold after sorting.
++    while (sorted[sorted.length - 1][1] === 0) {
++        sorted.pop();
++    }
++
+     if (Array.isArray(p)) {
+         const results = [];
+\x20
+@@ -49,6 +55,10 @@ function weightedQuantileSorted(sorted, totalWeight, p) {
+         return sorted[0][0];
+     }
+\x20
++    if (p === 1) {
++        return sorted[sorted.length - 1][0];
++    }
++
+     const threshold = p * totalWeight;
+     let cumulativeWeight = 0;
+\x20
+`,
   },
   {
     name: "simple-statistics",
@@ -248966,7 +249347,7 @@ const STUDIES_23: NpmStudy[] = [
     example:
       "A chart plugin marks where a stepped series crosses a threshold. The [interpolation method](https://github.com/chartjs/Chart.js/blob/027cc91d6ef936d545bb4eb630aecf298240c02a/src/elements/element.line.ts#L374-L380) promises a point on the line and the [public type](https://github.com/chartjs/Chart.js/blob/027cc91d6ef936d545bb4eb630aecf298240c02a/src/types/index.ts#L2032-L2037) accepts either axis. The [drawing code](https://github.com/chartjs/Chart.js/blob/027cc91d6ef936d545bb4eb630aecf298240c02a/src/helpers/helpers.canvas.ts#L344-L364) puts the vertical part of a middle step halfway between the two samples. [PR #12370](https://github.com/chartjs/Chart.js/pull/12370) discusses a separate error when looking up a plateau by x.",
     cause:
-      "The method passes the fraction of the height to a helper that interprets it as a fraction of the width. It then overwrites `y`, leaving `x` at 25 instead of 50. For heights strictly between the two samples, the patch uses the `x` coordinate of the vertical segment for the selected step mode.",
+      "The method uses the fraction of the height as a fraction of the width. It then overwrites `y`, leaving `x` at 25 instead of 50. After a plateau, `_boundSegments` can also return the first point at that height as the start of the step.\n\nFor a height strictly between samples, the patch finds the last non-skipped point before the height changes. It uses the same vertical segment as the drawing code. The segment falls halfway between the two points for `middle`, at the previous point for `after`, and at the next point for `before` or `true`.",
     action: "middleStep()",
     observation: "result",
     actual: "25",
@@ -248979,8 +249360,30 @@ const STUDIES_23: NpmStudy[] = [
     states: 3,
     model:
       'import LineElement from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nfunction crossing(stepped: boolean | string) {\n  const line = new LineElement({\n    points: [{x: 0, y: 0}, {x: 100, y: 100}],\n    options: {stepped}\n  });\n  tested = true;\n  result = String(line.interpolate({x: 0, y: 25}, "y").x);\n  expected = stepped ? "50" : "25";\n}\n\nexport const middleStep = () => { crossing("middle"); };\nexport const straightLine = () => { crossing(false); };\nexport const crossingIsOnPath = () => !tested || result === expected;\n',
-    patch:
-      "diff --git a/src/elements/element.line.ts b/src/elements/element.line.ts\nindex 047ddbb..637e106 100644\n--- a/src/elements/element.line.ts\n+++ b/src/elements/element.line.ts\n@@ -399,6 +399,13 @@ export default class LineElement<\n         continue;\n       }\n       const t = Math.abs((value - p1[property]) / (p2[property] - p1[property]));\n+      if (property === 'y' && options.stepped && t > 0 && t < 1) {\n+        // An interior y intersects the vertical part of the step drawn by _steppedLineTo.\n+        const x = options.stepped === 'middle' ? (p1.x + p2.x) / 2\n+          : options.stepped === 'after' ? p1.x : p2.x;\n+        result.push({x, y: value});\n+        continue;\n+      }\n       const interpolated = _interpolate(p1, p2, t, options.stepped);\n       interpolated[property] = point[property];\n       result.push(interpolated);\n",
+    patch: `diff --git a/src/elements/element.line.ts b/src/elements/element.line.ts
+index 047ddbb..be37919 100644
+--- a/src/elements/element.line.ts
++++ b/src/elements/element.line.ts
+@@ -398,6 +398,18 @@ export default class LineElement<
+         result.push(p1);
+         continue;
+       }
++      if (property === 'y' && options.stepped && value > Math.min(p1.y, p2.y) && value < Math.max(p1.y, p2.y)) {
++        // _boundSegments can start at the first point of a plateau.
++        // The step is drawn from the last non-skipped point before end.
++        let prev = (end + points.length - 1) % points.length;
++        while (prev !== start && points[prev].skip) {
++          prev = (prev + points.length - 1) % points.length;
++        }
++        const x = options.stepped === 'middle' ? (points[prev].x + p2.x) / 2
++          : options.stepped === 'after' ? points[prev].x : p2.x;
++        result.push({x, y: value});
++        continue;
++      }
+       const t = Math.abs((value - p1[property]) / (p2[property] - p1[property]));
+       const interpolated = _interpolate(p1, p2, t, options.stepped);
+       interpolated[property] = point[property];
+`,
   },
   {
     name: "chart.js",
@@ -259575,7 +259978,7 @@ const STUDIES_40: NpmStudy[] = [
     example:
       "At 30 fps, a title should shrink out of view as the default spring plays backward over 28 frames. Remove the duration but keep a threshold of `0.001`, and the title still exceeds its original size on frame 30. The [spring documentation](https://github.com/remotion-dev/remotion/blob/cb0fd4d3c3211ac016b6214925e7e93a422cde5e/packages/docs/docs/spring.mdx#L113-L117) says the threshold applies only when you specify `durationInFrames`. An [earlier fix for reversing a delayed spring](https://github.com/remotion-dev/remotion/pull/2464) concerned an explicit duration.",
     cause:
-      "To find the starting frame for reverse playback, `spring` measures the natural duration. It passes the custom threshold to `measureSpring` even without an explicit duration, moving the starting frame from 28 to 39. The patch uses the default threshold unless you specify a duration.",
+      "To find the first frame of reverse playback, `spring` passes the custom threshold to `measureSpring`. That moves the first frame from 28 to 39 even without an explicit duration. The patch uses the default threshold unless you specify a duration.\n\n[`springTiming`](https://github.com/remotion-dev/remotion/blob/cb0fd4d3c3211ac016b6214925e7e93a422cde5e/packages/docs/docs/transitions/timings/springtiming.mdx#L51-L73) also uses the threshold to set the length of a transition. When you omit the duration, the patch reverses playback by subtracting the current frame from that measured length. A threshold of `0.001` still gives a 39-frame transition at 30 fps.",
     action: "withThreshold()",
     observation: "result",
     actual: "1.1243547674084116",
@@ -259588,8 +259991,62 @@ const STUDIES_40: NpmStudy[] = [
     states: 2,
     model:
       'import { spring } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const withThreshold = () => {\n  tested = true;\n  result = String(spring({fps: 30, frame: 30, reverse: true, durationRestThreshold: 0.001}));\n  expected = "0";\n};\n\nexport const withoutThreshold = () => {\n  tested = true;\n  result = String(spring({fps: 30, frame: 30, reverse: true}));\n  expected = "0";\n};\n\nexport const springHasReturned = () => !tested || result === expected;\n',
-    patch:
-      "diff --git a/packages/core/src/spring/index.ts b/packages/core/src/spring/index.ts\nindex ca35899..2165faa 100644\n--- a/packages/core/src/spring/index.ts\n+++ b/packages/core/src/spring/index.ts\n@@ -46,7 +46,10 @@ export function spring({\n \t\t? measureSpring({\n \t\t\t\tfps,\n \t\t\t\tconfig,\n-\t\t\t\tthreshold: durationRestThreshold,\n+\t\t\t\tthreshold:\n+\t\t\t\t\tpassedDurationInFrames === undefined\n+\t\t\t\t\t\t? undefined\n+\t\t\t\t\t\t: durationRestThreshold,\n \t\t\t})\n \t\t: undefined;\n \n",
+    patch: `diff --git a/packages/core/src/spring/index.ts b/packages/core/src/spring/index.ts
+index ca35899..2165faa 100644
+--- a/packages/core/src/spring/index.ts
++++ b/packages/core/src/spring/index.ts
+@@ -46,7 +46,10 @@ export function spring({
+\x20		? measureSpring({
+\x20				fps,
+\x20				config,
+-				threshold: durationRestThreshold,
++				threshold:
++					passedDurationInFrames === undefined
++						? undefined
++						: durationRestThreshold,
+\x20			})
+\x20		: undefined;
+\x20
+diff --git a/packages/transitions/src/timings/spring-timing.ts b/packages/transitions/src/timings/spring-timing.ts
+index 747d6b2..1af0273 100644
+--- a/packages/transitions/src/timings/spring-timing.ts
++++ b/packages/transitions/src/timings/spring-timing.ts
+@@ -10,7 +10,7 @@ export const springTiming = (
+\x20		reverse?: boolean;
+\x20	} = {},
+ ): TransitionTiming => {
+-	return {
++	const timing: TransitionTiming = {
+\x20		getDurationInFrames: ({fps}) => {
+\x20			if (options.durationInFrames) {
+\x20				return options.durationInFrames;
+@@ -25,16 +25,23 @@ export const springTiming = (
+\x20		getProgress: ({fps, frame}) => {
+\x20			const to = options.reverse ? 0 : 1;
+\x20			const from = options.reverse ? 1 : 0;
++			// Use the transition's own rest threshold for natural reverse playback.
++			const reverseNatural =
++				options.reverse && options.durationInFrames === undefined;
+\x20			return spring({
+\x20				fps,
+-				frame,
++				frame: reverseNatural
++					? timing.getDurationInFrames({fps}) - frame
++					: frame,
+\x20				to,
+\x20				from,
+\x20				config: options.config,
+\x20				durationInFrames: options.durationInFrames,
+\x20				durationRestThreshold: options.durationRestThreshold,
+-				reverse: options.reverse,
++				reverse: options.reverse && !reverseNatural,
+\x20			});
+\x20		},
+\x20	};
++
++	return timing;
+ };
+`,
   },
   {
     name: "@thi.ng/color",
@@ -283633,7 +284090,7 @@ console.log(JSON.stringify({ matches: back.getDay() === 1 }));
     expected: 6,
     invariant: "readsSaturday",
     property:
-      "`parseSaturday` formats a Saturday in the Serbian Latin locale with `EEEE` and parses the result with the same pattern. `readsSaturday` requires weekday `6` for Saturday.",
+      "With `TZ=UTC`, `parseSaturday` formats a Saturday in the Serbian Latin locale with `EEEE` and parses the result with the same pattern. `readsSaturday` requires weekday `6` for Saturday.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ text = ""\n/\\ parsedDay = 0\n\nState 2: <parseSaturday>\n/\\ tested = TRUE\n/\\ text = "subota"\n/\\ parsedDay = 0',
     states: 2,

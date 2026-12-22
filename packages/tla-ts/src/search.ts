@@ -341,7 +341,10 @@ const hasBodyValue = (definition: Definition, environment: Environment) =>
 // TLC's defns holds the definition a configuration file substitutes for a name, not the value processConstantDefns stored for it.
 const getConstantValue = (key: string, definition: Definition, environment: Environment) => {
   if (environment.constants.has(key)) return environment.constants.get(key);
-  return hasBodyValue(definition, environment) || environment.substitutions.has(key)
+  if (environment.substitutions.has(key)) return undefined;
+  if (environment.evaluatedOverrides.has(definition))
+    return getLookupValue(definition, environment);
+  return hasBodyValue(definition, environment) || environment.evaluatedSubstitutes.has(definition)
     ? undefined
     : getStartupValue(definition, environment);
 };
@@ -1911,11 +1914,27 @@ export const createSearch = (
       for (let index = 0; index < state.length; index++) normalizeDeeply(state[index]);
     return representative;
   };
+  const getViewValueAtLevel = (
+    expression: Expression,
+    state: State,
+    level: number,
+    viewEnvironment = environment,
+  ) => {
+    const searchLevel = runtime.getLevel;
+    runtime.getLevel = () => level;
+    try {
+      return getViewValue(expression, state, viewEnvironment);
+    } finally {
+      runtime.getLevel = searchLevel;
+    }
+  };
   const getViewState = (state: Value[], viewEnvironment = environment) => {
     const representative = getRepresentativeState(state);
-    return view === undefined
-      ? representative
-      : [getViewValue(view.expression, representative, viewEnvironment)];
+    if (view === undefined) return representative;
+    if (representative === state) return [getViewValue(view.expression, state, viewEnvironment)];
+    // Deviation from TLC: TLCStateMut#fingerPrint evaluates the view on a new state at level 1, so TLCGet("level") tells a permuted state from the state it equals, and TLC counts both or reports a false liveness violation.
+    const level = runtime.getLevel(state);
+    return [getViewValueAtLevel(view.expression, representative, level, viewEnvironment)];
   };
   const getViewFingerprint = (viewState: Value[]) =>
     getTlcFingerprint(
@@ -2005,16 +2024,10 @@ export const createSearch = (
     viewDefinition?.body.kind === "Tuple" &&
     viewNames.length === viewElements.length &&
     new Set(viewNames).size === viewNames.length;
-  const getPrintedViewValue = (expression: Expression, state: State, level: number | undefined) => {
-    if (level === undefined) return getViewValue(expression, state);
-    const searchLevel = runtime.getLevel;
-    runtime.getLevel = () => level;
-    try {
-      return getViewValue(expression, state);
-    } finally {
-      runtime.getLevel = searchLevel;
-    }
-  };
+  const getPrintedViewValue = (expression: Expression, state: State, level: number | undefined) =>
+    level === undefined
+      ? getViewValue(expression, state)
+      : getViewValueAtLevel(expression, state, level);
   const getViewText = (expression: Expression, state: State, level: number | undefined) => {
     const indexes = getTlcOrder().filter((index) =>
       viewNames.includes(environment.variables[index]),

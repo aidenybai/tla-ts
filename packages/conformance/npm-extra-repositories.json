@@ -3080,11 +3080,6 @@
     "commit": "7ece33fb2e3f124b6572c2bba747e32da3d7be3e"
   },
   {
-    "name": "@turf/square",
-    "repository": "https://github.com/Turfjs/turf.git",
-    "commit": "7ece33fb2e3f124b6572c2bba747e32da3d7be3e"
-  },
-  {
     "name": "wildcard-match",
     "repository": "https://github.com/axtgr/wildcard-match.git",
     "commit": "a33212e42b8d054c8322b15167c6a8dbadb04b51"

@@ -114,6 +114,7 @@ import {
   createNonIntegerKeyError,
   forEachElement,
   isBeyondSetBound,
+  MAXIMUM_ARRAY_LENGTH,
   createRecord,
   createConstructedFunction,
   createEnumeratedSet,
@@ -177,6 +178,7 @@ import {
   valuesEqual,
   type FilteredSetValue,
   type CountedLazyFunctionValue,
+  type IntervalValue,
   type LazyFunctionValue,
   type ObjectValue,
   type OperatorValue,
@@ -408,7 +410,10 @@ export interface Environment {
   bodyValues: WeakMap<Expression, Value>;
   substitutions: Map<string, string>;
   overriddenOperatorConstants: Map<string, Declaration>;
+  configuredDefinitions: Map<string, Definition>;
   reevaluatedSubstitutes: Map<string, Definition>;
+  evaluatedSubstitutes: Set<Definition>;
+  evaluatedOverrides: Set<Definition>;
   instanceNames: Map<string, string>;
   standardAliasBodies: Set<Expression>;
   variables: string[];
@@ -2082,6 +2087,7 @@ export const evaluateStartupDefinitions = (
       const definition = substitute.definition;
       try {
         evaluateAtStartup(definition, definitionId, environment);
+        environment.evaluatedSubstitutes.add(definition);
       } catch (error) {
         if (!(error instanceof TlaEvaluationError)) throw error;
         if (isEvaluatedAtStartup(definition, environment)) continue;
@@ -2116,6 +2122,10 @@ export const evaluateStartupDefinitions = (
         : module.definitions;
     const deferredStates = environment.deferredStartup.states;
     for (const entry of entries) {
+      if (entry.isOverride) {
+        environment.evaluatedSubstitutes.delete(entry.definition);
+        environment.evaluatedOverrides.add(entry.definition);
+      }
       const definitionId = getPendingDefinition(entry, environment);
       if (definitionId === undefined) continue;
       const definition = entry.definition;
@@ -4824,6 +4834,9 @@ export const getFunctionBuilder = (
   const bounds = expression.bounds;
   const bound = bounds[0];
   const isSingleName = bounds.length === 1 && bound.pattern.kind === "Name";
+  const shouldStreamDomain = (domain: Value): domain is IntervalValue =>
+    isBeyondSetBound(domain) &&
+    ((!coverage && !isVaryingBody) || domain.high - domain.low >= MAXIMUM_ARRAY_LENGTH);
   const construct = (domain: Value, context: Context) => {
     if (isSingleName && bound.pattern.kind === "Name") {
       const name = bound.pattern.name;
@@ -4832,7 +4845,7 @@ export const getFunctionBuilder = (
       // TLC's FcnLambdaValue#toFcnRcd sizes its domain first, which sorts a set literal in place.
       getCardinality(domain);
       // TLC evaluates the body at each element of a domain too large to hold.
-      if (isBeyondSetBound(domain)) {
+      if (shouldStreamDomain(domain)) {
         forEachElement(domain, evaluateAt);
         // Deviation from TLC: toFcnRcd allocates the function before it evaluates the body and runs out of memory past the heap, where tla-ts keeps it lazy.
         return createLazy(domain, context);
@@ -4930,7 +4943,7 @@ export const getFunctionBuilder = (
       isNormalizing = outerNormalizing;
     }
   };
-  return { build, createLazy, buildCharged };
+  return { build, createLazy, buildCharged, shouldStreamDomain };
 };
 
 const compileFunctionConstruction = (
