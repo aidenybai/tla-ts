@@ -2385,7 +2385,7 @@ export const run = (n: number) => {
       [0, -7],
       [0, -8],
     ],
-    fix: "Use a signed integer pattern for seconds and milliseconds since the epoch. Keep the unsigned pattern for calendar fields.",
+    fix: "Allow a leading minus sign for seconds and milliseconds since the epoch. Keep rejecting a leading plus sign. Calendar fields still use the unsigned pattern.",
     patch: `diff --git a/src/locale.js b/src/locale.js
 --- a/src/locale.js
 +++ b/src/locale.js
@@ -2393,7 +2393,7 @@ export const run = (n: number) => {
 \x20
  var pads = {"-": "", "_": " ", "0": "0"},
      numberRe = /^\\s*\\d+/, // note: ignores next directive
-+    timestampRe = /^\\s*[+-]?\\d+/,
++    timestampRe = /^\\s*-?\\d+/,
      percentRe = /^%/,
      requoteRe = /[\\\\^$*+?|[\\]().{}]/g;
 \x20
@@ -2824,7 +2824,7 @@ export const run = (n: number) => {
       [6, 7],
       [7, 8],
     ],
-    fix: "Truncate each index as the lookup does. Resolve negative offsets once, discard positions outside the array and delete the remaining positions in descending order.",
+    fix: "Read every index just as `at` does. An empty slot in the list of indices selects position zero. Truncate each value, resolve negative offsets once and discard positions outside the array. Remove each remaining position once, starting at the end.",
     patch: `diff --git a/src/array/pullAt.ts b/src/array/pullAt.ts
 --- a/src/array/pullAt.ts
 +++ b/src/array/pullAt.ts
@@ -2833,8 +2833,8 @@ export const run = (n: number) => {
  export function pullAt<T>(arr: T[], indicesToRemove: readonly number[]): T[] {
    const removed = at(arr, indicesToRemove);
 -  const indices = new Set(indicesToRemove.map(index => (index < 0 ? index + arr.length : index)).sort((x, y) => y - x));
-+  const normalized = indicesToRemove.map(value => {
-+    const index = Math.trunc(value) || 0;
++  const normalized = Array.from({ length: indicesToRemove.length }, (_, i) => {
++    const index = Math.trunc(indicesToRemove[i]) || 0;
 +    return index < 0 ? index + arr.length : index;
 +  });
 +  const indices = new Set(normalized.filter(index => index >= 0 && index < arr.length).sort((x, y) => y - x));
@@ -3457,7 +3457,7 @@ export const run = (n: number) => {
       [7, -7],
       [8, -8],
     ],
-    fix: "Compute the determinant of the three basis columns. If it is negative, negate the first scale factor before normalizing the columns. The remaining basis represents a rotation.",
+    fix: "Compute the determinant of the three basis columns. If it is negative, negate the first scale factor before normalizing the columns. The remaining basis represents a rotation.\n\nThe example has a diagonal 3 × 3 basis and a translation. The patch assumes nonzero scales and no shear. The linked revision divides each column by its scale. In npm 3.4.4 the same divisors apply to rows. That can change the result when a rotation mixes axes with different scales.",
     patch: `diff --git a/src/mat4.js b/src/mat4.js
 --- a/src/mat4.js
 +++ b/src/mat4.js
@@ -3508,7 +3508,7 @@ export const run = (n: number) => {
       [7, 7],
       [7, 8],
     ],
-    fix: "Pass the vector length and scalar component to `atan2`, then double the result to recover the angle. Use the vector length to normalize the axis.",
+    fix: "Use the vector length and the scalar component to recover the angle with `atan2`. Normalize every nonzero vector, even below the rounding threshold. A tiny rotation around the negative x axis must keep that direction. When the vector is zero, keep the default axis.",
     patch: `diff --git a/src/quat.js b/src/quat.js
 --- a/src/quat.js
 +++ b/src/quat.js
@@ -3520,7 +3520,8 @@ export const run = (n: number) => {
 -  let s = Math.sin(rad / 2.0);
 +  const s = Math.hypot(q[0], q[1], q[2]);
 +  const rad = 2 * Math.atan2(s, q[3]);
-   if (s > glMatrix.EPSILON) {
+-  if (s > glMatrix.EPSILON) {
++  if (s > 0) {
      out_axis[0] = q[0] / s;
      out_axis[1] = q[1] / s;
 `,
@@ -4317,7 +4318,7 @@ export const run = (n: number) => {
       [-1, 517],
       [-1, 518],
     ],
-    fix: "Check for a zero exponent at each endpoint before using logarithms. At `x = 0` with first shape `1`, return the second shape. At `x = 1` with second shape `1`, return the first.",
+    fix: "Handle the endpoints before taking logarithms. At zero, return the second shape if the first is one. At one, return the first shape if the second is one. These shortcuts apply only when both shapes are positive, finite numbers.",
     patch: `diff --git a/src/distribution.js b/src/distribution.js
 --- a/src/distribution.js
 +++ b/src/distribution.js
@@ -4325,8 +4326,8 @@ export const run = (n: number) => {
      if (alpha == 1 && beta == 1)
        return 1;
 \x20
-+    if (x === 0 && alpha === 1) return beta;
-+    if (x === 1 && beta === 1) return alpha;
++    if (x === 0 && alpha === 1 && beta > 0 && Number.isFinite(beta)) return beta;
++    if (x === 1 && beta === 1 && alpha > 0 && Number.isFinite(alpha)) return alpha;
      if (alpha < 512 && beta < 512) {
        return (Math.pow(x, alpha - 1) * Math.pow(1 - x, beta - 1)) /
            jStat.betafn(alpha, beta);
@@ -4746,7 +4747,7 @@ export const run = (n: number) => Math.round(1000 * jStat.pareto.cdf(jStat.paret
       [875, 500],
       [875, 500],
     ],
-    fix: "The original formula multiplied the scale by `shape × √2`. Use `pareto.inv` at probability `0.5` to multiply the scale by `2^(1 / shape)`.",
+    fix: "The original formula multiplied the scale by `shape × √2`. Use `pareto.inv` at probability `0.5` to multiply the scale by `2^(1 / shape)`.\n\nThis uses the same arithmetic as the inverse function. For very small shapes its denominator can still round to zero even when the median is finite.",
     patch: `diff --git a/src/distribution.js b/src/distribution.js
 --- a/src/distribution.js
 +++ b/src/distribution.js
@@ -4844,7 +4845,7 @@ export const run = (n: number) => {
       [0, 1],
       [0, 1],
     ],
-    fix: "When the power or factorial overflows, compute `k log(λ) − λ − log(k!)` before exponentiating. Keep the direct calculation for small inputs, including a rate of zero.",
+    fix: "When the power or factorial overflows, compute `k log(λ) − λ − log(k!)` before exponentiating. Keep the direct calculation for small inputs, including a rate of zero.\n\nThe check covers means from 120 to 260 with the event count equal to the mean. Subtracting two large logarithms can still lose precision at much larger counts. The direct calculation can also round a small probability to zero when the mean is large.",
     patch: `diff --git a/src/distribution.js b/src/distribution.js
 --- a/src/distribution.js
 +++ b/src/distribution.js
@@ -4901,7 +4902,7 @@ export const run = (n: number) => {
       [2, 14],
       [2, 16],
     ],
-    fix: "Use the row width for column indices and the matrix height for row indices. Count negative bounds from the end of that axis before clipping them. Keep an explicit stop of zero. For reverse slices, use a stop before index zero when the caller omits it. An explicit `-1` refers to the last element.",
+    fix: "Use the row width for column indices and the matrix height for row indices. Count negative bounds from the end of that axis before clipping them. Keep an explicit stop of zero. For reverse slices, use a stop before index zero when the caller omits it. An explicit `-1` refers to the last element.\n\nThis change covers a single row or column with a separate array of values. It leaves assignments between two ranges unchanged. Reversing a row in place can still overwrite values before the code reads them.",
     patch: `diff --git a/src/core.js b/src/core.js
 index fa08d7c..7a00d1d 100644
 --- a/src/core.js
@@ -5039,16 +5040,17 @@ export const run = (n: number) => {
       [-1, 9],
       [-1, 10],
     ],
-    fix: "Call `jStat.uniform.mean` with both endpoints. It already computes the midpoint.",
+    fix: "Add the endpoints and divide by two. If the sum overflows, halve each endpoint before adding. For example, the midpoint of `1e308` and `1.2e308` is `1.1e308` even though their sum exceeds the largest finite number.",
     patch: `diff --git a/src/distribution.js b/src/distribution.js
 --- a/src/distribution.js
 +++ b/src/distribution.js
-@@ -707,7 +707,7 @@ jStat.extend(jStat.uniform, {
+@@ -707,7 +707,8 @@ jStat.extend(jStat.uniform, {
    },
 \x20
    median: function median(a, b) {
 -    return jStat.mean(a, b);
-+    return jStat.uniform.mean(a, b);
++    var sum = a + b;
++    return isFinite(sum) ? sum / 2 : a / 2 + b / 2;
    },
 \x20
    mode: function mode(/*a, b*/) {
