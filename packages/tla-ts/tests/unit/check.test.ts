@@ -2128,6 +2128,27 @@ Next == x' = x
     },
   );
 
+  it.each([
+    [
+      "UNCHANGED x",
+      [
+        "line 7, col 13 to line 7, col 27 of module M: 3",
+        "line 6, col 20 to line 6, col 30 of module M: 0",
+        "line 8, col 20 to line 8, col 20 of module M: 3",
+      ],
+    ],
+    ["x' = n", ["line 8, col 16 to line 8, col 21 of module M: 3"]],
+  ])(
+    "counts an action that replaces one with %s without its primed variables, as TLC's CostModelCreator does",
+    async (body, lines) => {
+      const coverage = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nAdd == x < 2 /\\ x' = x + 1\nSet(n) == n < 9 /\\ ${body}\nOther(n) == x < n /\\ x' = n\nNext == Add \\/ Set(x)\n====`,
+        "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\nCONSTANT Set <- Other",
+      );
+      expect(coverage?.at(-1)).toEqual(lines);
+    },
+  );
+
   it("lists the UNCHANGED of an action the configuration replaces with a value in the coverage, as TLC's CostModelCreator does", async () => {
     expect(
       await getCoverageCounts(
