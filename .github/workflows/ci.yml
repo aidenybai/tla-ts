@@ -23,6 +23,7 @@ jobs:
     outputs:
       test-jobs: ${{ steps.plan.outputs.test-jobs }}
       test-run: ${{ steps.reuse.outputs.run }}
+      package-run: ${{ steps.reuse.outputs.packages }}
       conformance-run: ${{ steps.reuse.outputs.reports }}
       conformance-shards: ${{ steps.plan.outputs.conformance-shards }}
       conformance-filters: ${{ steps.plan.outputs.conformance-filters }}
@@ -52,7 +53,7 @@ jobs:
           BASE: ${{ steps.base.outputs.commit }}
         run: node scripts/plan-ci.ts "$BASE"
       - id: reuse
-        if: github.event_name == 'push' && github.run_attempt == '1' && github.event.before == steps.base.outputs.commit && steps.plan.outputs.test-jobs != '[]'
+        if: github.event_name == 'push' && github.run_attempt == '1' && github.event.before == steps.base.outputs.commit
         env:
           GH_TOKEN: ${{ github.token }}
           BASE: ${{ steps.base.outputs.commit }}
@@ -62,9 +63,10 @@ jobs:
 
   checks:
     name: build, typecheck and lint
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    steps:
+    steps: &package-checks
       - uses: actions/checkout@v4
         with:
           sparse-checkout-cone-mode: false
@@ -88,6 +90,14 @@ jobs:
         run: pnpm run typecheck:packages
       - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm run check
+
+  push-checks:
+    name: build, typecheck and lint on main
+    needs: plan
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.plan.outputs.package-run == '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps: *package-checks
 
   tests:
     name: ${{ matrix.task }}
@@ -113,8 +123,8 @@ jobs:
 
   conformance:
     name: conformance ${{ matrix.shard }}/${{ strategy.job-total }}
-    needs: plan
-    if: needs.plan.outputs.conformance-shards != '[]'
+    needs: [plan, push-checks]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.conformance-shards != '[]' }}
     permissions:
       contents: read
       actions: read

@@ -15,9 +15,18 @@ interface Merge {
 export const isSameMerge = (expected: Merge, tested: string): boolean =>
   tested === `${expected.tree} ${expected.base} ${expected.head}`;
 
+export const hasPackageChecks = (successes: string[]): boolean =>
+  [
+    "pnpm install --frozen-lockfile",
+    "./.github/actions/build",
+    "pnpm run publint",
+    "pnpm run typecheck:packages",
+    "pnpm run check",
+  ].every((command) => successes.includes(`build, typecheck and lint\tRun ${command}`));
+
 export const getTestedMerge = (jobs: TestJob[], successes: string[]): string | undefined => {
   if (
-    jobs.length === 0 ||
+    (jobs.length === 0 && !hasPackageChecks(successes)) ||
     jobs.some((job) => !successes.includes(`${job.task}\tRun ${job.command}`))
   )
     return undefined;
@@ -76,9 +85,7 @@ const getVerifiedRun = () => {
     `actions/runs/${run}/jobs?per_page=100`,
     `.jobs[] | select(.conclusion == "success") | .name as $job |
       .steps[] | select(.conclusion == "success") |
-      if $job == "plan" then .name
-      elif ($job | startswith("test") or startswith("conformance ")) then [$job, .name] | join("\\t")
-      else empty end`,
+      if $job == "plan" then .name else [$job, .name] | join("\\t") end`,
   );
   const jobs: TestJob[] = JSON.parse(process.env.TEST_JOBS ?? "[]");
   const steps = successes.split("\n");
@@ -87,16 +94,29 @@ const getVerifiedRun = () => {
   const tested = query(`git/commits/${merge}`, '[.tree.sha, .parents[].sha] | join(" ")');
   if (!isSameMerge({ tree, base, head }, tested)) return undefined;
   const shards: number[] = JSON.parse(process.env.CONFORMANCE_SHARDS ?? "[]");
-  return { run, hasReports: hasFullConformance(shards, steps) };
+  return {
+    run,
+    hasTests: jobs.length > 0,
+    hasPackages: hasPackageChecks(steps),
+    hasReports: hasFullConformance(shards, steps),
+  };
 };
 
 if (import.meta.main) {
   const verified = getVerifiedRun();
   if (verified && process.env.GITHUB_OUTPUT && process.env.GITHUB_STEP_SUMMARY) {
     const url = `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${verified.run}`;
-    appendFileSync(process.env.GITHUB_OUTPUT, `run=${verified.run}\n`);
+    if (verified.hasTests) appendFileSync(process.env.GITHUB_OUTPUT, `run=${verified.run}\n`);
+    if (verified.hasPackages)
+      appendFileSync(process.env.GITHUB_OUTPUT, `packages=${verified.run}\n`);
     if (verified.hasReports) appendFileSync(process.env.GITHUB_OUTPUT, `reports=${verified.run}\n`);
-    const checks = verified.hasReports ? "unit tests and conformance" : "unit tests";
+    const checks = [
+      verified.hasPackages && "package checks",
+      verified.hasTests && "unit tests",
+      verified.hasReports && "conformance",
+    ]
+      .filter(Boolean)
+      .join(", ");
     appendFileSync(
       process.env.GITHUB_STEP_SUMMARY,
       `\n[Run ${verified.run}](${url}) passed the planned ${checks} on this tree and base commit.\n`,
