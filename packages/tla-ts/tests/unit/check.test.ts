@@ -19445,6 +19445,54 @@ Next == /\\ x = 0
 
   it.each([
     [
+      "(SUBSET {1, 2}) \\ {{}}",
+      "UNION y = {1, 2}",
+      [
+        "line 4, col 9 to line 4, col 34 of module M: 1",
+        "|line 4, col 13 to line 4, col 34 of module M: 1",
+        "||line 4, col 14 to line 4, col 26 of module M: 1:7",
+        "|||line 4, col 21 to line 4, col 26 of module M: 1",
+        "||line 4, col 31 to line 4, col 34 of module M: 1",
+      ],
+    ],
+    [
+      "(SUBSET {1}) \\cap (SUBSET {1, 2})",
+      "UNION y = {1}",
+      [
+        "line 4, col 9 to line 4, col 45 of module M: 1",
+        "|line 4, col 13 to line 4, col 45 of module M: 1",
+        "||line 4, col 14 to line 4, col 23 of module M: 1:6",
+        "|||line 4, col 21 to line 4, col 23 of module M: 1",
+        "||line 4, col 32 to line 4, col 44 of module M: 1",
+      ],
+    ],
+    [
+      "((SUBSET {1}) \\cup {{2}}) \\ {{}}",
+      "\\A v \\in UNION y : v > 0",
+      [
+        "line 4, col 9 to line 4, col 44 of module M: 1",
+        "|line 4, col 13 to line 4, col 44 of module M: 1",
+        "||line 4, col 14 to line 4, col 36 of module M: 1",
+        "|||line 4, col 15 to line 4, col 24 of module M: 1:2",
+        "||||line 4, col 22 to line 4, col 24 of module M: 1",
+        "|||line 4, col 32 to line 4, col 36 of module M: 1:8",
+        "||||line 4, col 33 to line 4, col 35 of module M: 1:2",
+        "||line 4, col 41 to line 4, col 44 of module M: 1",
+      ],
+    ],
+  ])(
+    "charges the subsets inside y == %s for the draws of %s under coverage, as TLC does",
+    async (init, invariant, lines) => {
+      const coverage = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers\nVARIABLE y\nInit == y = ${init}\nNext == UNCHANGED y\nInv == ${invariant}\n====`,
+        "INIT Init\nNEXT Next\nINVARIANT Inv",
+      );
+      expect(coverage?.[0]).toEqual(lines);
+    },
+  );
+
+  it.each([
+    [
       "UNION UNION {{r \\in SUBSET {{1}, {2}} : r # {{2}}}}",
       [
         "line 5, col 9 to line 5, col 64 of module M: 2",
