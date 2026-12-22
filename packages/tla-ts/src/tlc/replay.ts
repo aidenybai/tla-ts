@@ -845,10 +845,15 @@ const visitDefined = (
     ) {
       throw createUnassignedConjunctError(replay, expression, variableIndex);
     }
+    // TLC's Tool#lookup returns a variable's own value, which CallStackTool#eval doesn't copy.
+    const lookupValue =
+      variableIndex === undefined
+        ? undefined
+        : (replay.isInit ? partial : replay.current)?.[variableIndex];
     return visitValue(
       replay,
       expression,
-      evaluateOperatorAt(replay, node, expression, context),
+      lookupValue ?? evaluateOperatorAt(replay, node, expression, context),
       items,
       partial,
       node,

@@ -2149,6 +2149,26 @@ Next == x' = x
     },
   );
 
+  it.each([
+    ["y' = y", "<<1>>[2] = 1", ["1:13", "6"]],
+    ["UNCHANGED y", "y", ["1:6", "4"]],
+    ["ENABLED y", "TRUE", ["2:12", "8"]],
+  ])(
+    "counts a filtered set the state keeps with the actions %s and %s, as TLC's CallStackTool copies its filtered elements",
+    async (keep, fail, counts) => {
+      const coverage = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == x = 0 /\\ y = {v \\in SUBSET {1, 2} : 1 \\in v}\nKeep == UNCHANGED x /\\ ${keep}\nFail == ${fail} /\\ UNCHANGED <<x, y>>\nNext == Keep \\/ Fail\n====`,
+        "INIT Init\nNEXT Next",
+      );
+      expect(coverage?.[0]).toEqual(
+        expect.arrayContaining([
+          `|line 4, col 22 to line 4, col 52 of module M: ${counts[0]}`,
+          `||line 4, col 45 to line 4, col 51 of module M: ${counts[1]}`,
+        ]),
+      );
+    },
+  );
+
   it("lists the UNCHANGED of an action the configuration replaces with a value in the coverage, as TLC's CostModelCreator does", async () => {
     expect(
       await getCoverageCounts(

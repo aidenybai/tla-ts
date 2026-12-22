@@ -1390,7 +1390,10 @@ const createProductSetEnumerator = (
   return createProductEnumerator(coverage, set.cost.node, enumerators);
 };
 
-export const createFilterBaseEnumerator = (coverage: Coverage, set: Value) => {
+export const createFilterBaseEnumerator = (coverage: Coverage, set: Value, filterNode: number) => {
+  if (typeof set === "object" && coverage.values.get(set) === filterNode) {
+    return createListEnumerator(coverage, filterNode, getCardinality(set));
+  }
   if (typeof set === "object" && set.kind === "Subset" && set.cost?.charges !== undefined) {
     if (getKnownSize(set.base) !== undefined) chargeSubsetElements(coverage, set);
     return undefined;
