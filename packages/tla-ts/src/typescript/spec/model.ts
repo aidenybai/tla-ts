@@ -67,6 +67,7 @@ interface JsTlaModel extends JsTlaSpec {
   hasView: boolean;
   isLowered: boolean;
   serviceVariables: ServiceVariables | undefined;
+  callLimit: number | undefined;
 }
 
 const ENDLESS_STEPS = 20;
@@ -1121,13 +1122,14 @@ const planModel = (
   const isMounting = today.components.size > 0;
   const isDriven = isMounting || today.hooks.size > 0;
   const startIndexes = new Map(today.started.map((name, index) => [name, index]));
+  const callLimit = options.calls ?? DEFAULT_CALLS;
   const appended = [
     ...(isDriven ? [DRIVER_CODE] : []),
     ...(options.isService === true
       ? [
           getIoDriverCode({
             entries: startIndexes.size,
-            limit: options.calls ?? DEFAULT_CALLS,
+            limit: callLimit,
             hasSyncStarts: today.hasSyncStarts,
           }),
         ]
@@ -3410,6 +3412,7 @@ const planModel = (
       hasView: config.view !== undefined,
       isLowered: lowered !== undefined,
       serviceVariables: options.isService === true ? { heap: variable, calls } : undefined,
+      callLimit: options.isService === true ? callLimit : undefined,
       entryCache: preparedRefinements.length === 0 ? compiled.entryCache : undefined,
     };
   };
