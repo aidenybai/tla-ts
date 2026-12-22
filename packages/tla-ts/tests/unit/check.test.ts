@@ -4828,6 +4828,33 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
   );
 
   it.each([
+    [
+      "an initial state",
+      "Init == link = [p \\in 1 \\X 1 |-> 1] /\\ up = [n \\in 2 |-> 1]\nNext == UNCHANGED <<link, up>>",
+      "Attempted to compute the number of elements in the integer 2.",
+    ],
+    [
+      "an initial state with the values swapped",
+      "Init == up = [p \\in 1 \\X 1 |-> 1] /\\ link = [n \\in 2 |-> 1]\nNext == UNCHANGED <<link, up>>",
+      "Shouldn't call isEmpty() on value 1",
+    ],
+    [
+      "a successor",
+      "Init == link = 0 /\\ up = 0\nNext == link = 0 /\\ link' = [p \\in 1 \\X 1 |-> 1] /\\ up' = [n \\in 2 |-> 1]",
+      "Attempted to compute the number of elements in the integer 2.",
+    ],
+  ])(
+    "blames the first variable in TLC's order when two values of %s can't be fingerprinted, as TLCStateMut#fingerPrint does",
+    async (_title, definitions, reason) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES link, up\n${definitions}\n====`,
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      });
+      expect(result.failure?.message).toContain(reason);
+    },
+  );
+
+  it.each([
     ["TRUE", 40, "Shouldn't call isEmpty() on value TRUE"],
     [
       "Nat",

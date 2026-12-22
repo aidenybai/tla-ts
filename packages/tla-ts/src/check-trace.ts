@@ -258,8 +258,11 @@ export const createTraceBuilder = (context: TraceContext) => {
     captureAtState(state, level, () => {
       try {
         // TLC's StatePrinter formats a state before it fingerprints it, so a lazy set in the state Tool#getState rebuilds for the last step charges its coverage twice.
-        if (isFormatted) for (const value of state) formatValue(value);
-        fingerprintModelState(getFingerprintState(state));
+        if (isFormatted) for (const index of search.getTlcOrder()) formatValue(state[index]);
+        fingerprintModelState(
+          getFingerprintState(state),
+          search.isViewed ? [0] : search.getTlcOrder(),
+        );
         return undefined;
       } catch (error) {
         if (!(error instanceof TlaEvaluationError)) throw error;
