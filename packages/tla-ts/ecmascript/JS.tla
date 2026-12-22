@@ -11059,7 +11059,7 @@ ArrayMethod(s, o, len, m, args) ==
              start == IF m = "reduce" THEN PosZero ELSE NumSub(len, OneNum)
              bound == IF m = "reduce" THEN len ELSE NumFromInt(-1)
          IN IF ~IsCallable(s, Arg(args, 1)) THEN ThrowTypeError(s)
-            ELSE IF NumIsZero(len) /\ Len(args) < 2 THEN ThrowTypeError(s)
+            ELSE IF Len(args) < 2 /\ NumIsZero(len) THEN ThrowTypeError(s)
             ELSE LET init == IF Len(args) >= 2 THEN Ok(s, [stop |-> TRUE, st |-> [acc |-> args[2], next |-> start]])
                              ELSE VisitPresent(s, o, start, bound, dir, "reduceInit", [acc |-> Undefined, next |-> start, dir |-> dir])
                  IN IF IsAbrupt(init) THEN init
