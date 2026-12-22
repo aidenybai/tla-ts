@@ -1538,10 +1538,14 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
     });
 
     it.each([
-      ["a Set of a number and a string", 'new Set<unknown>([1])', 'value.add("a")'],
+      ["a Set of a number and a string", "new Set<unknown>([1])", 'value.add("a")'],
       ["a Set of integers and NaN", "new Set<unknown>([1])", "value.add(NaN)"],
       ["a Set of a number and a boolean", "new Set<unknown>([1])", "value.add(true)"],
-      ["a Map with keys of two types", 'new Map<unknown, unknown>([[1, "one"]])', 'value.set("b", [2, null])'],
+      [
+        "a Map with keys of two types",
+        'new Map<unknown, unknown>([[1, "one"]])',
+        'value.set("b", [2, null])',
+      ],
       ["a BigInt", "[] as unknown[]", "value.push(2n ** 70n)"],
       [
         "a BigInt five levels deep",
@@ -1553,9 +1557,17 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
         "[] as unknown[]",
         "for (let index = 0; index < 120; index++) value.push(BigInt(index))",
       ],
-      ["a string of 200 characters beside a BigInt", "[] as unknown[]", 'value.push("x".repeat(200), 1n)'],
+      [
+        "a string of 200 characters beside a BigInt",
+        "[] as unknown[]",
+        'value.push("x".repeat(200), 1n)',
+      ],
       ["a symbol", "[] as unknown[]", 'value.push(Symbol("key"))'],
-      ["a function beside a BigInt", "[] as unknown[]", "value.push(1n, function named() {}, () => {})"],
+      [
+        "a function beside a BigInt",
+        "[] as unknown[]",
+        "value.push(1n, function named() {}, () => {})",
+      ],
     ])("shows %s in a trace as Node's util.inspect does", async (_value, initial, change) => {
       const result = await checkModel(
         `const value = ${initial};\nlet count = 0;\nexport const step = () => {\n  if (count === 1) return;\n  count += 1;\n  ${change};\n};\nexport const isUnchanged = () => count === 0;\n`,
