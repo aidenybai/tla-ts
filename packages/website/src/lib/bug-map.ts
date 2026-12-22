@@ -111,11 +111,11 @@ const drawSphere = (context: CanvasRenderingContext2D, globe: Globe, ink: string
   context.fill();
 };
 
-const traceRay = (path: Path2D, globe: Globe, point: BugMarker, from: number, to: number) => {
+const traceRay = (path: Path2D, globe: Globe, point: BugMarker, start: number, end: number) => {
   const across = point.left - globe.left;
   const down = point.top - globe.top;
-  path.moveTo(globe.left + across * from, globe.top + down * from);
-  path.lineTo(globe.left + across * to, globe.top + down * to);
+  path.moveTo(globe.left + across * start, globe.top + down * start);
+  path.lineTo(globe.left + across * end, globe.top + down * end);
 };
 
 const drawMarker = (context: CanvasRenderingContext2D, point: BugMarker, size: number) => {
