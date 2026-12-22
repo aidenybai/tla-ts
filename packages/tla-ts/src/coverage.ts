@@ -493,9 +493,7 @@ export const buildCoverage = (
       return local?.definition && { definition: local.definition, scope: local.scope };
     }
     const target = environment.substitutions.get(name) ?? name;
-    if (environment.variableIndex.has(target) || environment.constants.has(target)) {
-      return undefined;
-    }
+    if (environment.variableIndex.has(target)) return undefined;
     const definition = environment.definitions.get(target);
     const module = definition?.location.range?.module ?? definition?.body.location.range?.module;
     // Deviation from TLC: CostModelCreator expands every non-recursive operator per call path, which runs out of memory on JS.tla, so its operators stay unexpanded like a standard module's.
