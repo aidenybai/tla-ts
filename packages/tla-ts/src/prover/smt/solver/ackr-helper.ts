@@ -1,20 +1,4 @@
-import {
-  type AstManager,
-  FAMILY_USER,
-  KIND_APP,
-  KIND_QUANTIFIER,
-  OP_BSDIV0,
-  OP_BSMOD0,
-  OP_BSREM0,
-  OP_BUDIV0,
-  OP_BUREM0,
-  OP_DIV0,
-  OP_IDIV0,
-  OP_MOD0,
-  OP_POWER0,
-  OP_SELECT,
-  OP_SEQ_NTH_U,
-} from "./ast";
+import { type AstManager, KIND_APP, KIND_QUANTIFIER, OP_SELECT } from "./ast";
 import type { Goal } from "./goal";
 import { ObjHashtable, ObjMap } from "./hashtable";
 import { RewriterTpl } from "./rewriter-tpl";
@@ -25,21 +9,8 @@ export interface AppOcc {
   varArgs: ObjHashtable;
 }
 
-const CONSIDERED_UNINTERPRETED_OPS = new Set([
-  OP_DIV0,
-  OP_IDIV0,
-  OP_MOD0,
-  OP_POWER0,
-  OP_BSDIV0,
-  OP_BUDIV0,
-  OP_BSREM0,
-  OP_BUREM0,
-  OP_BSMOD0,
-  OP_SEQ_NTH_U,
-]);
-
 export const isUninterpFn = (manager: AstManager, app: number) =>
-  manager.getFamily(app) === FAMILY_USER || CONSIDERED_UNINTERPRETED_OPS.has(manager.getOp(app));
+  manager.isConsideredUninterpreted(manager.decls[app]);
 
 export const isAckrSelect = (manager: AstManager, app: number) =>
   manager.getOp(app) === OP_SELECT && manager.isUninterpretedConst(manager.getArg(app, 0));

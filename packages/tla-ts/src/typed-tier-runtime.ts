@@ -88,15 +88,15 @@ export interface FingerprinterCode {
 export interface StateTable {
   hashes: Int32Array;
   sharedHashes?: Int32Array<SharedArrayBuffer>;
-  indices: Int32Array;
+  indices: Int32Array | undefined;
   mask: number;
+  capacity: number;
   zeroIndex: number;
 }
 
 export interface FastEmitContext {
   table: StateTable;
   keys: Arena;
-  hasTableIndices: boolean;
   statistics: { generated: number; distinct: number; depth: number };
   expansion: { successors: number; newStates: number };
   level: { depth: number; end: number };
