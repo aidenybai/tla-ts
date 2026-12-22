@@ -1712,6 +1712,22 @@ Next ==
     },
   );
 
+  it.each([
+    ['x + "a"', "Cannot cast tlc2.value.impl.StringValue to tlc2.value.impl.IntValue", 75],
+    ['<<"m", Head(<<>>)>>', "Attempted to apply Head to the empty sequence.", 255],
+    ['{v \\in {"a"} : v = x}', 'Attempted to check equality of string "a" with non-string:\n0', 75],
+  ])(
+    "evaluates the message %s of an Assert that holds, as TLC does",
+    async (assertion, message, exitCode) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, Sequences, TLC\nVARIABLE x\nInit == x = 0\nNext == x < 2 /\\ Assert(x < 2, ${assertion}) /\\ x' = x + 1\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect(result.failure?.message).toContain(message);
+      expect([result.failure?.exitCode, result.generatedStates]).toEqual([exitCode, 1]);
+    },
+  );
+
   it("branches on the right side of => only with warnings off, like TLC", async () => {
     const results = await Promise.all([
       checkFixture("ImpliesBranches", false),
