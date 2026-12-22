@@ -6,14 +6,29 @@ StorageEmpty == [names |-> <<>>, values |-> <<>>, size |-> 0]
 \* What browsers let an origin's area hold, in code units.
 StorageMost == 5242880
 StorageTop(s, id) == LET container == WebPageAt(s, id).container IN IF container = Null THEN id ELSE StorageTop(s, WebPageOfNode(s, container))
+\* What sets the storage of the current page apart from that of its origin's other pages, as browsers do for a page inside one of
+\* another site: the top page's site after a space, or nothing (https://privacycg.github.io/storage-partitioning).
+StoragePartition(s) ==
+  LET page == WebPage(s)
+      top == WebOriginUrl(EnterRealm(s, StorageTop(s, s.realmId)))
+      labels == WebSplitOn(WebUrlPart(top.host), 46)
+      site == JoinUnits(SubSeq(labels, IF Len(labels) < 2 THEN 1 ELSE Len(labels) - 1, Len(labels)), <<46>>)
+  IN CASE page.worker # Absent -> page.worker.partition
+       [] page.container = Null \/ StorageIsNear(s, s.realmId) -> <<>>
+       [] OTHER -> <<32>> \o top.scheme \o <<58>> \o site
+StorageIsNear(s, id) ==
+  LET container == WebPageAt(s, id).container IN
+  IF container = Null THEN TRUE ELSE LET parent == WebPageOfNode(s, container) IN WebSameSite(WebOriginUrl(s), WebOriginUrl(EnterRealm(s, parent))) /\ StorageIsNear(s, parent)
+\* The current page's storage key, or <<>> for an opaque origin.
+StorageKey(s) == LET origin == WebUrlOrigin(WebOriginUrl(s)) IN IF origin = <<>> THEN <<>> ELSE origin \o StoragePartition(s)
 StorageArea(s, this) == O(s, this).slots.area
 StorageItems(s, this) == LET areas == WebState(s).areas IN IF StorageArea(s, this) \in DOMAIN areas THEN areas[StorageArea(s, this)] ELSE StorageEmpty
 StorageKeep(s, this, items) == SetWebState(s, [areas |-> (StorageArea(s, this) :> items) @@ WebState(s).areas])
 StorageOpen(s, this, isLocal) ==
   LET id == WebPageOf(s, this)
-      origin == WebInPage(s, id, LAMBDA t : [s |-> t, v |-> WebWriteOrigin(WebOriginUrl(t))]).v
+      origin == WebInPage(s, id, LAMBDA t : [s |-> t, v |-> StorageKey(t)]).v
       key == IF isLocal THEN "localStorage" ELSE "sessionStorage"
-  IN IF origin = N("null") THEN WebThrow(s, "SecurityError")
+  IN IF origin = <<>> THEN WebThrow(s, "SecurityError")
      ELSE WebSame(s, this, key, "Storage", [area |-> [isLocal |-> isLocal, top |-> IF isLocal THEN 0 ELSE WebWindowAt(s, StorageTop(s, id)).id, origin |-> origin]])
 WindowLocalStorage_get_localStorage(s, this) == StorageOpen(s, this, TRUE)
 WindowSessionStorage_get_sessionStorage(s, this) == StorageOpen(s, this, FALSE)

@@ -312,6 +312,7 @@ PageAnswer(request, store) ==
   IN CASE WebUrlPart(request.url.host) \notin ServerNames -> ServerReply(store, 0, <<>>, <<>>)
        [] "frame" \in DOMAIN request -> ServerFrame(request, store, q)
        [] request.url.port \in {N("8666"), N("8667")} -> ServerSocket(request, store, q)
+       [] FetchStarts(path, N("/eventsource/resources/")) /\ (Is(N(".py")) \/ Is(N(".event_stream"))) -> ServerSource(request, store, q, WebFrom(path, 24))
        [] ~Is(N(".py")) -> ServerFile(request, store, q)
        [] FetchStarts(path, N("/workers/")) -> ServerWorkers(request, store, q)
        [] IsApi(N("redirect.py")) \/ IsApi(N("redirect.h2.py")) -> ServerRedirect(request, store, q)

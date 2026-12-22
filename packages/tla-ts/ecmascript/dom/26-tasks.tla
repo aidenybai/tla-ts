@@ -28,7 +28,7 @@ WebCalledAt(s) ==
 WebFileAt(pos, default) == IF pos = <<>> THEN default ELSE LET file == HostFileLocation(PositionFile(pos)) IN IF file = Empty THEN default ELSE file
 WebCheckpoint(s) ==
   IF WebState(s).depth > 0 \/ WebState(s).isCheckpoint THEN s
-  ELSE WebNotifyRejected(SetWebState(WebRunJobs(SetWebState(s, [isCheckpoint |-> TRUE])), [isCheckpoint |-> FALSE]))
+  ELSE IdbRest(WebNotifyRejected(SetWebState(WebRunJobs(SetWebState(s, [isCheckpoint |-> TRUE])), [isCheckpoint |-> FALSE])))
 \* Notifies about rejected promises (HTML §8.1.4.7), where the agent's rejecting are the pages that have some.
 WebNotifyRejected(s) ==
   LET pages == WebState(s).rejecting
@@ -71,7 +71,11 @@ WebRunJobs(s) ==
              [] job.kind = "image" -> Ok(ImageRun(s1, job), Undefined)
              [] job.kind = "imageDecode" -> Ok(ImageDecodeRun(s1, job), Undefined)
              [] job.kind = "mirrors" -> Ok(WebPerformMirrors(s1, job.select), Undefined)
-             [] OTHER -> LET ran == RunJob(WebContinue(s1, IF job.kind = "reaction" THEN job.reaction ELSE job), job) IN [ran EXCEPT !.s = WebContinue(@, s1)]
+             [] OTHER ->
+                  LET handler == IF job.kind = "reaction" THEN job.reaction.handler ELSE job.then
+                      s2 == IF handler = Empty THEN s1 ELSE SetWebState(s1, [scriptPage |-> WebPageOfCallback(s1, handler)])
+                      ran == RunJob(WebContinue(s2, IF job.kind = "reaction" THEN job.reaction ELSE job), job)
+                  IN [ran EXCEPT !.s = WebContinue(IF handler = Empty THEN @ ELSE SetWebState(@, [scriptPage |-> WebState(s1).scriptPage]), s1)]
   IN WebRunJobs(IF r.c.type = "throw" THEN WebReportFor(r.s, IF job.kind = "microtask" THEN job.callback ELSE Null, r.c.value) ELSE r.s)
 \* The continuation state (§8.1.6.4.2), which a promise's jobs take from the script that asked for them. The compiled
 \* runtime keeps it as contextFrame, and without that every job starts with none.
@@ -208,6 +212,8 @@ WebRunTask(s, timer) ==
     [] task.kind = "rejected" -> WebRunRejected(s, task.promises)
     [] task.kind = "rejectionHandled" -> WebRunHandled(s, task.promises)
     [] task.kind = "postLater" -> IF PostIsAborted(s, task.post) THEN s ELSE PostAdd(s, task.post)
+    [] task.kind = "source" -> SourceRun(s, task)
+    [] task.kind = "idb" -> IdbRun(s, task)
     [] task.kind = "lockGranted" -> LockGranted(s, task.request)
     [] task.kind = "resolve" -> StreamResolve(s, task.promise, task.value)
     [] task.kind = "timer" ->

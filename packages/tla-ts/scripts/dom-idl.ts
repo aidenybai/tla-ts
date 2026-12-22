@@ -547,6 +547,9 @@ export const writeWebTables = (
     const name = definition.name;
     const arms: string[] = [];
     const operatorPrefix = name === "console" ? "Console" : name;
+    const operationNames = new Set(
+      definition.members.flatMap((member) => (member.type === "operation" ? [member.name] : [])),
+    );
     const getOperator = (member: Member, suffix: string) => {
       const shared = [idl.mixinNames.get(member), models.get(name)]
         .map((owner) => `${owner}_${suffix}`)
@@ -807,9 +810,10 @@ export const writeWebTables = (
         );
       } else if (slotOwner !== undefined) {
         record(attribute.member, `${name}.${attribute.name}`, true);
-        const read = implemented.has(`${slotOwner}_get`)
-          ? `${slotOwner}_get(s, this, ${getText(attribute.name)})`
-          : `Ok(s, Slots(s, this).${attribute.name})`;
+        const read =
+          !operationNames.has("get") && implemented.has(`${slotOwner}_get`)
+            ? `${slotOwner}_get(s, this, ${getText(attribute.name)})`
+            : `Ok(s, Slots(s, this).${attribute.name})`;
         arms.push(`m = ${getText(`get ${attribute.name}`)} -> ${guard(read)}`);
       } else if (animatedType !== undefined) {
         record(attribute.member, `${name}.${attribute.name}`, true);
@@ -1024,7 +1028,7 @@ export const writeWebTables = (
     if (exotic !== undefined && !isGlobal) exoticLines.push(`${name} |-> ${exotic}`);
     for (const [kind, implementers] of exoticArms) {
       const operators = models.get(name) ?? name;
-      if (implemented.has(`${operators}_${kind}`)) {
+      if (!operationNames.has(kind) && implemented.has(`${operators}_${kind}`)) {
         implementers.unshift({
           depth: getInclusiveAncestors(idl, name).length,
           name,

@@ -91,7 +91,7 @@ NetMain(state, asked) ==
       url == NetUrl(given)
       policed == IF given.policy = <<>> THEN [given EXCEPT !.policy = NetPagePolicy(s)] ELSE given
       q == [policed EXCEPT !.referrer = NetReferrer(s, policed, url)]
-      isUnsafe == q.isUpload \/ q.method \notin {N("GET"), N("HEAD"), N("POST")} \/ NetUnsafeNames(q.list) # <<>>
+      isUnsafe == ~WebFieldOr(q, "isSimple", FALSE) /\ (q.isUpload \/ q.method \notin {N("GET"), N("HEAD"), N("POST")} \/ NetUnsafeNames(q.list) # <<>>)
       isMixed == NetIsHttp(url) /\ q.origin.scheme = N("https") /\ ~NetIsSafeOrigin(url)
   IN CASE checked.isBlocked \/ (NetIsHttp(url) /\ (FetchHasBadPort(url) \/ isMixed)) -> NetFail(s)
        [] url.scheme = N("data") \/ q.mode = N("navigate") \/ (q.taint = "basic" /\ (NetIsSame(url, q.origin) \/ NetIsOwnBlob(s, url, q.origin))) -> NetScheme(s, [q EXCEPT !.taint = "basic"])
@@ -266,7 +266,8 @@ NetSend(s, q) ==
        [] isStored -> From(s, stored.response)
        [] cache = N("only-if-cached") -> NetFail(s)
        [] isAsked -> NetSend(cookied, [q EXCEPT !.list = Append(@, <<N("Authorization"), N("Basic ") \o EncodeBase64(WebPercentDecode(url.username) \o <<58>> \o WebPercentDecode(url.password), 1, Base64Digits, FALSE)>>)])
-       [] answer.response # Absent -> IF answer.response.status = 0 \/ (\E i \in DOMAIN answer.response.list : \E j \in DOMAIN answer.response.list[i][2] : answer.response.list[i][2][j] \in {0, 10, 13}) THEN NetFail(cookied) ELSE From(cached, IF isValidated THEN freshened ELSE answer.response)
+       [] answer.response # Absent -> IF answer.response.status = 0 THEN [s |-> cookied, r |-> [kind |-> "error", isDropped |-> TRUE]]
+            ELSE IF (\E i \in DOMAIN answer.response.list : \E j \in DOMAIN answer.response.list[i][2] : answer.response.list[i][2][j] \in {0, 10, 13}) THEN NetFail(cookied) ELSE From(cached, IF isValidated THEN freshened ELSE answer.response)
        [] resource = Absent -> WebStopWhere("a fetch of " \o WebText(WebWriteUrlWithout(url)) \o ", which the page's host doesn't have")
        [] q.method \notin {N("GET"), N("HEAD")} \/ ~Missing(N("range")) -> WebStopWhere("a fetch that only a server's program can answer")
        [] OTHER -> LET file == WebAnswerFile(resource) IN From(s, [file EXCEPT !.list = IF resource.type = <<>> THEN @ ELSE Append(@, <<N("Content-Length"), IntUnits(Len(file.bytes))>>)])

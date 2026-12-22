@@ -474,7 +474,7 @@ Window_close(s, this, a) ==
         ELSE WebInPage(SetWebPageAt(s, id, [isClosing |-> TRUE]), id, LAMBDA t : WebAddTimer(t, NumFromInt(0), [kind |-> "close"])).s, Undefined)
 NavRunClose(s) == LET warned == NavWarn(s) IN SetWebPage(NavLeave(IF WebPage(s).isShowing THEN warned ELSE s, s.realmId), [opener |-> Null])
 Window_stop(s, this, a) ==
-  Ok(WebFold(LAMBDA u, id : LET t == WebInPage(u, id, LAMBDA inner : [s |-> NaviAbortAll(inner)]).s IN SetWebPageAt(MarkupAbort(t, WebPageAt(t, id).document), id, [navigation |-> IF WebPageAt(t, id).isUnloading THEN WebPageAt(t, id).navigation ELSE 0]), s, NavTree(s, WebPageOf(s, this))), Undefined)
+  Ok(WebFold(LAMBDA u, id : LET t == WebInPage(u, id, LAMBDA inner : [s |-> NaviAbortAll(inner)]).s IN SetWebPageAt(SourceStop(MarkupAbort(t, WebPageAt(t, id).document), id), id, [navigation |-> IF WebPageAt(t, id).isUnloading THEN WebPageAt(t, id).navigation ELSE 0]), s, NavTree(s, WebPageOf(s, this))), Undefined)
 
 \* Following a hyperlink (§4.6.4) and submitting a form (§4.10.22.3).
 NavTargetOf(s, element, given) ==

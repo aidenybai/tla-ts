@@ -135,7 +135,7 @@ EventTarget_dispatchEvent(s, this, a) ==
 
 \* A target's get the parent algorithm.
 WebEventParent(s, target, event) ==
-  CASE ~WebIsNode(s, target) -> Null
+  CASE ~WebIsNode(s, target) -> IdbParent(s, target)
     [] WebIsShadowRoot(s, target) ->
          LET slots == O(s, event).slots IN
          IF ~slots.isComposed /\ WebIsNode(s, slots.path[1].target) /\ WebRoot(s, slots.path[1].target) = target THEN Null
@@ -174,7 +174,7 @@ WebBuildPath(s, event, target, parent, isSlotted, isActivation, activation, path
       isClosedSlot == isSlotted /\ WebIsShadowRoot(s, root) /\ O(s, root).slots.mode = "closed"
       isNextSlotted == WebIsNode(s, parent) /\ WebLink(s, parent, "assigned") # Null
       related == WebRetarget(s, O(s, event).slots.related, parent)
-      isInTree == WebIs(s, parent, "Window") \/
+      isInTree == ~WebIsNode(s, parent) \/
                   (WebIsNode(s, parent) /\ WebIsNode(s, target) /\ WebIsIncludingAncestor(s, WebRoot(s, target), parent))
       Active(isAllowed) ==
         IF isActivation /\ activation = Null /\ isAllowed /\ WebHasActivation(s, parent) THEN parent ELSE activation
@@ -233,7 +233,7 @@ WebInvokeEach(s, event, listeners, i, isCapturing, item, isFound) ==
          s2 == IF item.isInShadow THEN s1 ELSE SetWebPageAt(s1, page, [currentEvent |-> event])
          s3 == IF listener.passive THEN SetSlots(s2, event, [isPassive |-> TRUE]) ELSE s2
          called == WebCallListener(s3, listener.callback, event, item.target)
-         s4 == IF called.c.type = "throw" THEN WebReportFor(called.s, listener.callback, called.c.value) ELSE called.s
+         s4 == IF called.c.type = "throw" THEN WebReportFor(SetSlots(called.s, event, [didThrow |-> TRUE]), listener.callback, called.c.value) ELSE called.s
          s5 == SetWebPageAt(SetSlots(s4, event, [isPassive |-> FALSE]), page, [currentEvent |-> previous])
      IN IF O(s5, event).slots.isStoppedNow THEN [s |-> s5, isFound |-> TRUE]
         ELSE WebInvokeEach(s5, event, listeners, i + 1, isCapturing, item, TRUE)

@@ -417,4 +417,6 @@ StreamCodecRun(s, algorithm, args) ==
   LET chunk == IF args = <<>> THEN Undefined ELSE args[1]
       r == CASE algorithm.kind = "decode" -> CodecDecode(s, algorithm.this, algorithm.op, chunk)
              [] algorithm.kind = "encode" -> CodecEncode(s, algorithm.this, algorithm.op, chunk)
+             [] algorithm.kind = "compress" -> CodecCompress(s, algorithm.this, algorithm.op, chunk)
+             [] algorithm.kind = "decompress" -> CodecDecompress(s, algorithm.this, algorithm.op, chunk)
   IN IF IsAbrupt(r) THEN StreamRejected(r.s, r.c.value) ELSE StreamResolved(r.s, Undefined)

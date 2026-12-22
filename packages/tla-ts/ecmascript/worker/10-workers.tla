@@ -35,7 +35,7 @@ WorkersLeave(s, id) ==
         IF worker.owners = {id} /\ ~worker.isExtended THEN WorkerEnd(t, page) ELSE SetWebPageAt(t, page, [worker |-> [worker EXCEPT !.owners = @ \ {id}]])
   IN IF ~WebState(s).hasWorkers THEN s ELSE WebFold(Leave, s, WorkersOf(s, id))
 \* Closes a worker (§10.2.4), whose tasks don't run any more.
-WorkerEnd(s, id) == IF WebPageAt(s, id).isClosed THEN s ELSE WorkersLeave(LockClose(SetWebPageAt(s, id, [isClosed |-> TRUE]), id), id)
+WorkerEnd(s, id) == IF WebPageAt(s, id).isClosed THEN s ELSE WorkersLeave(IdbLeave(LockClose(SetWebPageAt(s, id, [isClosed |-> TRUE]), id), id), id)
 
 \* Creating a worker (§10.2.6). The worker's fetches use its owner's settings, which its page has until then.
 WorkerPorts(s, outside, isEnabled) ==
@@ -73,7 +73,7 @@ SharedWorker_get_port(s, this) == Ok(s, O(s, this).slots.port)
 \* Fetches a worker's script (§8.1.4.2) in its page and lets it run there once it has come, as [s, page, ready], with page 0 for a failure.
 WorkerStart(s, task) ==
   LET isShared == task.scope = "SharedWorker"
-      worker == [kind |-> task.scope, object |-> IF isShared THEN Null ELSE task.object, owners |-> {s.realmId}, port |-> task.port, name |-> task.name, type |-> task.type, isExtended |-> task.isExtended]
+      worker == [kind |-> task.scope, object |-> IF isShared THEN Null ELSE task.object, owners |-> {s.realmId}, port |-> task.port, name |-> task.name, type |-> task.type, isExtended |-> task.isExtended, partition |-> StoragePartition(s)]
       opened == WorkerOpen(s, worker)
       inside == EnterRealm(opened.s, opened.v)
       now == WebState(s).time
@@ -121,7 +121,7 @@ WorkerIsScript(r, isMain) ==
 WorkerError(s, task, wait) == WebAddTimer(s, NumFromInt(wait), [kind |-> "event", target |-> task.object, iface |-> "Event", type |-> N("error"), init |-> <<>>]).s
 \* Finds the shared worker that a SharedWorker connects to, or starts one.
 WorkerShare(s, task) ==
-  LET origin == WebWriteOrigin(WebOriginUrl(s))
+  LET origin == WebWriteOrigin(WebOriginUrl(s)) \o StoragePartition(s)
       Fits(x) == x.origin = origin /\ x.url = WebWriteUrl(task.url) /\ x.name = task.name /\ ~WebPageAt(s, x.page).isClosed
       known == SelectSeq(WebState(s).workers, Fits)
       entry == known[1]

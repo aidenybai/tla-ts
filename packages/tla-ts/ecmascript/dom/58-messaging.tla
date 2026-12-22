@@ -95,7 +95,7 @@ WebRunPort(s, task) ==
           IN EnterRealm(IF port.sink = Absent THEN WebFireMessage(s2, port.object, Head(port.queue), <<>>) ELSE StreamPortMessage(s2, port.sink, Head(port.queue)), s.realmId)
 
 BroadcastChannel_new(s, this, a) ==
-  Ok(SetWebState(SetSlots(s, this, [name |-> a[1], isClosed |-> FALSE, page |-> s.realmId, listeners |-> <<>>, handlers |-> <<>>]),
+  Ok(SetWebState(SetSlots(s, this, [name |-> a[1], origin |-> WebOriginUrl(s), partition |-> StoragePartition(s), isClosed |-> FALSE, page |-> s.realmId, listeners |-> <<>>, handlers |-> <<>>]),
                  [channels |-> Append(WebState(s).channels, this)]), this)
 BroadcastChannel_get_name(s, this) == Ok(s, O(s, this).slots.name)
 WebBroadcast(s, channels, task) ==
@@ -105,7 +105,7 @@ WebBroadcast(s, channels, task) ==
 BroadcastChannel_postMessage(s, this, a) ==
   LET slots == O(s, this).slots
       message == WebSerializeWith(s, a[1], <<>>)
-      others == SelectSeq(WebState(s).channels, LAMBDA one : one # this /\ O(s, one).slots.name = slots.name)
+      others == SelectSeq(WebState(s).channels, LAMBDA one : LET other == Slots(s, one) IN one # this /\ other.name = slots.name /\ other.partition = slots.partition /\ NavSameOrigin(other.origin, slots.origin))
       task == [kind |-> "broadcast", target |-> this, message |-> Val(message), fields |-> [origin |-> Str(WebWriteOrigin(WebOriginUrl(s)))]]
   IN IF slots.isClosed THEN WebThrow(s, "InvalidStateError") ELSE IF WebPage(s).isClosed THEN Ok(s, Undefined)
      ELSE IF IsAbrupt(message) THEN message ELSE Ok(WebBroadcast(message.s, others, task), Undefined)

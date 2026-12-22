@@ -110,7 +110,7 @@ PostAborted(s, algorithm, reason) == StreamReject(SetWebState(s, [posts |-> Sele
 \* callback, promise, signal], of every origin and name in one sequence. The lock task queue takes no time.
 NavigatorLocks_get_locks(s, this) == WebSame(s, this, "locks", "LockManager", <<>>)
 LockRefused(s, name) == LET e == WebException(s, name, WebExceptionNames[name]) IN LET p == StreamRejected(e.s, e.v) IN Ok(p.s, p.v)
-LockOrigin(s, this) == WebInPage(s, WebHomeOf(s, this), LAMBDA t : [s |-> t, v |-> WebUrlOrigin(WebOriginUrl(t))]).v
+LockOrigin(s, this) == WebInPage(s, WebHomeOf(s, this), LAMBDA t : [s |-> t, v |-> StorageKey(t)]).v
 LockManager_request(s, this, a) ==
   LET options == IF Len(a) = 3 THEN a[2] ELSE <<>>
       name == a[1].value

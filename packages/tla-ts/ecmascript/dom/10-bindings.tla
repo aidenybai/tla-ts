@@ -7,8 +7,10 @@
 \* Node_get_firstChild(s, this), or a setter's Node_set_nodeValue(s, this, v).
 
 \* The interfaces that each interface inherits from, with itself.
-WebParents == [name \in {WebInterfaces[i].name : i \in DOMAIN WebInterfaces} |->
-                 LET i == CHOOSE i \in DOMAIN WebInterfaces : WebInterfaces[i].name = name IN WebInterfaces[i].parent]
+WebParents ==
+  LET interfaces == WebInterfaces
+      names == [i \in DOMAIN interfaces |-> interfaces[i].name]
+  IN [name \in Range(names) |-> interfaces[CHOOSE i \in DOMAIN names : names[i] = name].parent]
 WebChain(name) == IF name = "" THEN {} ELSE {name} \cup WebChain(WebParents[name])
 WebAncestors == [name \in DOMAIN WebParents |-> WebChain(name)]
 

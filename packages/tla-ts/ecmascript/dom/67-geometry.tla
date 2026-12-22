@@ -31,9 +31,14 @@ DOMRectList_get_length(s, this) == Ok(s, IntV(DOMRectList_count(s, this)))
 DOMRectList_item(s, this, a) == WebItemOr(s, this, a[1])
 \* Allocates several objects of one interface, into [s, v] with the sequence of them.
 WebFold(Step(_, _), start, list) ==
-  LET result[i \in 0..Len(list)] ==
-        IF i = 0 THEN start ELSE LET before == result[i - 1] IN IF Len(<<before>>) = 1 THEN Step(before, list[i]) ELSE start
-  IN result[Len(list)]
+  LET FoldRun(begun, from, size) ==
+        LET result[i \in 0..size] ==
+              IF i = 0 THEN begun ELSE LET before == result[i - 1] IN IF Len(<<before>>) = 1 THEN Step(before, list[from + i]) ELSE start
+        IN result[size]
+      \* In runs of 64, so that a list of thousands doesn't nest as deep.
+      runs[k \in 0..(Len(list) \div 64)] == IF k = 0 THEN start ELSE LET before == runs[k - 1] IN IF Len(<<before>>) = 1 THEN FoldRun(before, 64 * (k - 1), 64) ELSE start
+      last == Len(list) \div 64
+  IN IF Len(list) <= 64 THEN FoldRun(start, 0, Len(list)) ELSE FoldRun(runs[last], 64 * last, Len(list) % 64)
 GeometryMakeAll(s, iface, list) ==
   WebFold(LAMBDA acc, slots : LET made == WebAlloc(acc.s, iface, slots) IN [s |-> made.s, v |-> Append(acc.v, made.v)], [s |-> s, v |-> <<>>], list)
 GeometryQuadSlots(s, points) == LET made == GeometryMakeAll(s, "DOMPoint", points) IN [s |-> made.s, v |-> [points |-> made.v]]

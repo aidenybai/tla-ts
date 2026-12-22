@@ -304,6 +304,7 @@ WebWorkerGlobalScopeBuiltin(s, f, m, this, args, nt) ==
     [] m = "set onrejectionhandled" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "WorkerGlobalScope") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("rejectionhandled"), Val(r))
     [] m = "get onunhandledrejection" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "WorkerGlobalScope") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("unhandledrejection"))
     [] m = "set onunhandledrejection" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "WorkerGlobalScope") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("unhandledrejection"), Val(r))
+    [] m = "get indexedDB" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "WorkerGlobalScope") THEN ThrowTypeError(s) ELSE WindowOrWorkerGlobalScope_get_indexedDB(s, self)
     [] m = "get performance" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "WorkerGlobalScope") THEN ThrowTypeError(s) ELSE WindowOrWorkerGlobalScope_get_performance(s, self)
     [] m = "set performance" -> WebReplace(s, this, N("performance"), args)
     [] m = "get origin" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "WorkerGlobalScope") THEN ThrowTypeError(s) ELSE Window_get_origin(s, self)
@@ -450,7 +451,7 @@ WorkersLeave(s, id) ==
         LET worker == WebPageAt(t, page).worker IN
         IF worker.owners = {id} /\ ~worker.isExtended THEN WorkerEnd(t, page) ELSE SetWebPageAt(t, page, [worker |-> [worker EXCEPT !.owners = @ \ {id}]])
   IN IF ~WebState(s).hasWorkers THEN s ELSE WebFold(Leave, s, WorkersOf(s, id))
-WorkerEnd(s, id) == IF WebPageAt(s, id).isClosed THEN s ELSE WorkersLeave(LockClose(SetWebPageAt(s, id, [isClosed |-> TRUE]), id), id)
+WorkerEnd(s, id) == IF WebPageAt(s, id).isClosed THEN s ELSE WorkersLeave(IdbLeave(LockClose(SetWebPageAt(s, id, [isClosed |-> TRUE]), id), id), id)
 WorkerPorts(s, outside, isEnabled) ==
   LET n == Cardinality(DOMAIN WebPorts(s))
       start == [peer |-> n + 2, object |-> outside, page |-> s.realmId, queue |-> <<>>, isEnabled |-> isEnabled, sink |-> Absent]
@@ -484,7 +485,7 @@ SharedWorker_new(s, this, a) ==
 SharedWorker_get_port(s, this) == Ok(s, O(s, this).slots.port)
 WorkerStart(s, task) ==
   LET isShared == task.scope = "SharedWorker"
-      worker == [kind |-> task.scope, object |-> IF isShared THEN Null ELSE task.object, owners |-> {s.realmId}, port |-> task.port, name |-> task.name, type |-> task.type, isExtended |-> task.isExtended]
+      worker == [kind |-> task.scope, object |-> IF isShared THEN Null ELSE task.object, owners |-> {s.realmId}, port |-> task.port, name |-> task.name, type |-> task.type, isExtended |-> task.isExtended, partition |-> StoragePartition(s)]
       opened == WorkerOpen(s, worker)
       inside == EnterRealm(opened.s, opened.v)
       now == WebState(s).time
@@ -529,7 +530,7 @@ WorkerIsScript(r, isMain) ==
   IN r.status \in 200..299 /\ (essence \in WebScriptTypes \/ (isMain /\ ~NetIsHttp(r.urls[Len(r.urls)])))
 WorkerError(s, task, wait) == WebAddTimer(s, NumFromInt(wait), [kind |-> "event", target |-> task.object, iface |-> "Event", type |-> N("error"), init |-> <<>>]).s
 WorkerShare(s, task) ==
-  LET origin == WebWriteOrigin(WebOriginUrl(s))
+  LET origin == WebWriteOrigin(WebOriginUrl(s)) \o StoragePartition(s)
       Fits(x) == x.origin = origin /\ x.url = WebWriteUrl(task.url) /\ x.name = task.name /\ ~WebPageAt(s, x.page).isClosed
       known == SelectSeq(WebState(s).workers, Fits)
       entry == known[1]

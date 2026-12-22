@@ -5653,10 +5653,9 @@ export const specialize = (
       const site = options.isPage
         ? getPosition(node, node.getStart(currentSourceFile))
         : tuple(
-            [
-              getFileId(currentSourceFile ?? node.getSourceFile()),
-              throwIndexes.get(node) ?? 0,
-            ].map(numeral),
+            [getFileId(currentSourceFile ?? node.getSourceFile()), throwIndexes.get(node) ?? 0].map(
+              numeral,
+            ),
           );
       return (state, context) => apply("ThrowAtThen", [site, thrown(state, context)]);
     }

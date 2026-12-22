@@ -494,6 +494,7 @@ const SERVER_TEXT = [
   "wpt-server-security.tla",
   "wpt-server-sockets.tla",
   "wpt-server-workers.tla",
+  "wpt-server-sources.tla",
 ]
   .map((name) => foldNames(readFileSync(join(CONFORMANCE_DIRECTORY, name), "utf8")))
   .join("\n");
