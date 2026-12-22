@@ -3817,7 +3817,7 @@ index 7eff110..af95a4c 100644
     example:
       "A view keeps a counter on screen until its exit animation ends. Jotai [keeps the old value for this case](https://github.com/pmndrs/jotai/blob/cee57633e01e301cf5a60226f073f9de37544d39/src/vanilla/utils/splitAtom.ts#L89-L95). If the counter was zero, the next render failed with `splitAtom: index out of bounds for read`.",
     cause:
-      'The fallback tested whether the previous value was truthy, so `0`, `false` and `""` all failed. The patch returns the value saved when Jotai created the row atom. Writes to removed rows still throw.',
+      'The fallback checked whether the previous value was truthy. That check rejected `0`, `false` and `""`. The patch returns the value Jotai saved when it created the row atom. The [write check](https://github.com/pmndrs/jotai/blob/cee57633e01e301cf5a60226f073f9de37544d39/src/vanilla/utils/splitAtom.ts#L104-L110) still throws while the key or index is absent. If another row reuses that key or index, the write updates that row.',
     action: "read(0, true)",
     observation: "readable",
     actual: false,
@@ -5460,7 +5460,7 @@ index cc0dac2..a15e7d2 100644
     example:
       'A map uses `scaleQuantize().unknown("gray")` to fill regions with no data. Those regions appear gray. The legend needs the same color for its swatch, but `scale.unknown()` returns a function.',
     cause:
-      "The setter returns the scale so callers can chain methods. The getter returns the scale too, although [its type declaration](https://github.com/DefinitelyTyped/DefinitelyTyped/blob/HEAD/types/d3-scale/index.d.ts#L1950-L1958) specifies the stored value. The patch makes the getter return that value, as it does on threshold and quantile scales.",
+      "The [ScaleQuantize type declaration](https://github.com/DefinitelyTyped/DefinitelyTyped/blob/de112987c3faad4a0c7b134666f2a8cc058193d2/types/d3-scale/index.d.ts#L1950-L1958) says the setter returns the scale and the getter returns the stored value. In version 4.0.3, both calls return the scale. The patch makes `scale.unknown()` return the stored value, as the getters on threshold and quantile scales do. The setter still returns the scale so you can chain methods.",
     action: "read(false, false)",
     observation: "color",
     actual: "function",
@@ -240075,7 +240075,7 @@ index 8811e66..fe0792d 100644
     version: "2.8.1",
     slug: "rrule-bysetpos-duplicate-dates",
     file: "src/iter/poslist.ts",
-    line: 48,
+    line: 47,
     project: "rrule",
     title: "rrule.js counted the same Monday twice when two BYSETPOS values selected it",
     summary:
@@ -241364,7 +241364,7 @@ const STUDIES_13: NpmStudy[] = [
     expected: false,
     invariant: "rejectsJoinedAliases",
     property:
-      "`checkAliases` validates `* * * janfeb *` with `alias: true` and stores the result. `checkAliasRange` validates `* * * jan-feb *` as a control. `rejectsJoinedAliases` requires the first to be invalid and the second to be valid.",
+      "`checkAliases` validates `* * * janfeb *` with `alias: true` and stores the result. `checkAliasRange` validates `* * * jan-feb *` as a control. `rejectsJoinedAliases` requires the first to be invalid and the second to be valid.\n\nTLA-ts tracks the JavaScript heap. The graph shows five states but only four combinations of the displayed variables. Running both checks in opposite orders reaches two distinct states with the same displayed values.",
     trace:
       "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ joinedValid = FALSE\n/\\ rangeTested = FALSE\n/\\ rangeValid = FALSE\n\nState 2: <checkAliases>\n/\\ tested = TRUE\n/\\ joinedValid = TRUE\n/\\ rangeTested = FALSE\n/\\ rangeValid = FALSE",
     states: 5,
@@ -241474,9 +241474,9 @@ const STUDIES_13: NpmStudy[] = [
     summary:
       "`decimalToSexagesimal(51.516666666666666)` returned `51° 30' 60.0\"`. The value is 51 degrees 31 minutes, so the result should be `51° 31' 00.0\"`.",
     example:
-      "The first README example uses `51° 31' N`, which `sexagesimalToDecimal(\"51° 31' N\")` converts to `51.516666666666666`. Of 5,400 whole-minute coordinates from 0° through 89° 59', 1,764 converted back with 60 seconds. The [package test](https://github.com/manuelbieh/geolib/blob/d77a2e7db347bf5c86b0746cd8f8d4b85f1e775d/src/decimalToSexagesimal.test.js#L33-L34) expects `00.0` seconds for a whole minute. [Issue #330](https://github.com/manuelbieh/geolib/issues/330) reports the same problem.",
+      "The [getDistance example in the README](https://github.com/manuelbieh/geolib/blob/d77a2e7db347bf5c86b0746cd8f8d4b85f1e775d/README.md#L87-L98) uses `51° 31' N`. Calling `sexagesimalToDecimal(\"51° 31' N\")` gives `51.516666666666666`. The [whole-minute tests](https://github.com/manuelbieh/geolib/blob/d77a2e7db347bf5c86b0746cd8f8d4b85f1e775d/src/decimalToSexagesimal.test.js#L33-L34) expect `00.0` seconds. Of 5,400 whole-minute coordinates from 0° through 89° 59', 1,764 convert back with 60 seconds.",
     cause:
-      "The function rounds minutes down before rounding seconds to four decimal places. A value of `59.99999` seconds rounds to `60` without increasing the minutes. The patch carries 60 seconds into the minutes and 60 minutes into the degrees.",
+      "The function rounds minutes down before rounding seconds to four decimal places. A value of `59.99999` seconds rounds to `60` without increasing the minutes. The patch carries 60 seconds into the minutes and 60 minutes into the degrees.\n\n[Geolib issue 330](https://github.com/manuelbieh/geolib/issues/330) reports both the rounding problem and a separate error for numbers in scientific notation. The patch leaves the scientific notation error unchanged.",
     action: "checkWholeMinute()",
     observation: "text",
     actual: "51 deg 30' 60.0\"",
@@ -241537,9 +241537,9 @@ const STUDIES_13: NpmStudy[] = [
     summary:
       "`isValidTime('13:00:61')` and `isValidTime('13:00:00X123')` both returned `true`. Both should return `false`.",
     example:
-      "The [seconds test](https://github.com/Bwca/iso-datestring-validator/blob/efe5ad3552f43816c1a2067ee7a2dc512144f565/src/is-valid-time/is-valid-time.spec.ts#L90) accepts 0 through 60 and rejects larger values, but it appends `.000` to every input. Without the fraction, seconds from 61 through 99 passed validation. The [README](https://github.com/Bwca/iso-datestring-validator/blob/efe5ad3552f43816c1a2067ee7a2dc512144f565/README.md?plain=1#L9) also requires a dot before fractional seconds, yet `X` worked as a separator.",
+      "The [seconds test](https://github.com/Bwca/iso-datestring-validator/blob/efe5ad3552f43816c1a2067ee7a2dc512144f565/src/is-valid-time/is-valid-time.spec.ts#L90-L110) accepts 0 through 60 and rejects larger values. It appends `.000` to every input. Without that fraction, seconds from 61 through 99 passed validation. The [time validation rules](https://github.com/Bwca/iso-datestring-validator/blob/efe5ad3552f43816c1a2067ee7a2dc512144f565/README.md?plain=1#L9) require a dot before fractional seconds, yet `X` worked as a separator.",
     cause:
-      "In a JavaScript template literal, `\\.` becomes `.`. The resulting fraction pattern `(.[0-9]{1,9})?` matched `:61` in `13:00:61` as a fraction, so the seconds check never ran. The patch writes `\\\\.` in the template so the regular expression matches a literal dot.",
+      "In a JavaScript template literal, `\\.` becomes `.`, a wildcard in the regular expression. The optional seconds group rejects `:61` in `13:00:61`. The matcher can then skip that group and match `:61` with the fraction pattern `(.[0-9]{1,9})?`. The patch writes `\\\\.` in the template so the regular expression requires a literal dot.",
     action: "checkTimes()",
     observation: "letterValid",
     actual: true,
@@ -241962,7 +241962,7 @@ const STUDIES_13: NpmStudy[] = [
     summary:
       'On a tree built from `[[1, "old"]]`, `tree.with(1, "new").get(1)` returned `"old"` instead of `"new"`. `with` returned the original tree.',
     example:
-      "The [README](https://github.com/qwertie/btree-typescript/blob/1cfb471f3d5323a347cb3deba1613449ca50315e/readme.md#L80.) shows `t.with(key, value)` as the persistent form of `set` for changing one pair. With two arguments, `with` returned an updated copy only for a new key. For an existing key, passing `true` as the third argument produced the expected copy. See also [PR #62](https://github.com/qwertie/btree-typescript/pull/62).",
+      "The [persistent update example in the README](https://github.com/qwertie/btree-typescript/blob/1cfb471f3d5323a347cb3deba1613449ca50315e/readme.md?plain=1#L80) uses `t.with(key, value)` to change one pair in a new tree. With two arguments, `with` returned an updated copy only for a new key. For an existing key, passing `true` as the third argument produced the expected copy. [Pull request 62](https://github.com/qwertie/btree-typescript/pull/62) proposes the same fix.",
     cause:
       "`with` calls `set` on a clone and returns it only if `set` adds a key or `overwrite` is truthy. By default, `set` replaces an existing value but returns `false` because the key already exists. Omitting `overwrite` therefore makes `with` discard the updated clone. The patch keeps the clone unless the key already exists and `overwrite` is explicitly `false`.",
     action: "withExistingKey()",
@@ -243253,9 +243253,9 @@ index 2c630ea..7e5e06c 100644
     summary:
       "`parse(\"rgb(1px 2 3)\")` threw `TypeError: Cannot read properties of undefined (reading 'type')`. The documentation says `parse` returns `undefined` for a string it cannot match.",
     example:
-      "A form checks a color with `parse(text) === undefined`. For `rgb(1px 2 3)`, `lab(50 10px 3)`, `rgb(1 2 3 / 1px)` or `hsl(90DEG 100% 50%)`, `parse` throws a `TypeError` before the comparison. For `rgb(1 2 3 / 50deg)`, it returns `undefined` as documented.",
+      "A form checks a color with `parse(text) === undefined`. The [Culori parser documentation](https://github.com/Evercoder/culori/blob/5e5bddb37b1dafeb88e4531bd19afeb1cc24ad29/docs/api.md#L138-L142) says `parse` returns `undefined` when no parser matches. A `px` unit in `rgb(1px 2 3)`, `lab(50 10px 3)` or `rgb(1 2 3 / 1px)` causes a `TypeError` before the comparison. An angle in the alpha channel, as in `rgb(1 2 3 / 50deg)`, already returns `undefined`.",
     cause:
-      "When an identifier follows a number, `num` recognizes only `deg`, `rad`, `grad` and `turn`. For other units, `num` returns `undefined`. `tokenize` either adds that value to the token list for a parser to read or accesses its `.type` directly after a slash. The patch makes `tokenize` return `undefined` as soon as `num` does.",
+      "When an identifier follows a number, `num` recognizes only `deg`, `rad`, `grad` and `turn`. For other units, `num` returns `undefined`. `tokenize` either adds that value to the token list or reads its `.type` directly after a slash. The patch stops tokenization as soon as `num` returns `undefined`.\n\nThe patch keeps the case-sensitive check for angle units. For `hsl(90DEG 100% 50%)`, `parse` now returns `undefined`. The lowercase form `hsl(90deg 100% 50%)` returns a color.",
     action: "checkLengthUnit()",
     observation: "outcome",
     actual: "threw TypeError",
@@ -245155,9 +245155,9 @@ const STUDIES_17: NpmStudy[] = [
     summary:
       "For the line `[[179, 0], [180, 0], [-180, 0], [-179, 0]]`, `geoBounds` returned `[[-179, 0], [180, 0]]`. The box should cross the antimeridian from 179°E to 179°W.",
     example:
-      "Converting TopoJSON to GeoJSON can leave vertices at both 180° and -180° on rings that touch the antimeridian. The ring `[[180,-17],[179,-17],[179,-16],[-180,-16],[-179,-16],[-179,-17],[-180,-17],[180,-17]]` gets bounds spanning every longitude from -180° to 180°. In the `countries-50m` dataset from `world-atlas`, a map fitted to a Fijian island with this shape spans every longitude. The [geoBounds documentation](https://github.com/d3/d3/blob/04628441044a8259892ea722146872eb7c58a41e/docs/d3-geo/math.md?plain=1#L11) specifies the minimum and maximum longitude. [Issue 243](https://github.com/d3/d3-geo/issues/243) reports the problem and [pull request 297](https://github.com/d3/d3-geo/pull/297) proposes a fix.",
+      "Converting TopoJSON to GeoJSON can leave vertices at both 180° and -180° on the same ring. For `[[180,-17],[179,-17],[179,-16],[-180,-16],[-179,-16],[-179,-17],[-180,-17],[180,-17]]`, `geoBounds` returns a box spanning every longitude. [D3 issue 243](https://github.com/d3/d3-geo/issues/243) shows the same result for a Fijian island in the `countries-50m` dataset from `world-atlas`. [Pull request 297](https://github.com/d3/d3-geo/pull/297) proposes a fix.",
     cause:
-      "At -180°, the tracker updates the previous longitude but keeps the range `[179, 180]`. The next step to -179° lowers the minimum to -179°, widening the range to 359°. The patch uses the source changes from pull request 297. It measures distances modulo 360° to treat 180° and -180° as the same endpoint and extend the shorter arc. The second commit also changes how ranges merge across parts because narrower ranges expose a separate bug in that merge.",
+      "At -180°, `geoBounds` updates the previous longitude but keeps the range `[179, 180]`. The next step to -179° lowers the minimum to -179°, widening the range to 359°. The patch from pull request 297 measures distances modulo 360°. It treats 180° and -180° as the same endpoint and extends the shorter arc. The second commit also fixes how ranges merge when one crosses the antimeridian.\n\nThe [geoBounds documentation](https://github.com/d3/d3/blob/04628441044a8259892ea722146872eb7c58a41e/docs/d3-geo/math.md?plain=1#L11) describes a spherical bounding box. Fitting a map to that box can show the whole world for one island. The [projection fitting code](https://github.com/d3/d3-geo/blob/bcfc112de60605429a9e9397109ae4de5b0674fa/src/projection/fit.js#L1-L11) uses projected path bounds. The patch leaves `fitSize` unchanged.",
     action: "boundTrack(true)",
     observation: "box",
     actual: "-179,0 180,0",
@@ -246417,7 +246417,7 @@ const STUDIES_19: NpmStudy[] = [
     file: "src/impl/format.ts",
     line: 62,
     project: "jsonc-parser",
-    title: "format returned undefined for exactly 200 characters of indentation",
+    title: "format produced an edit with undefined content at 200 characters of indentation",
     summary:
       "Formatting 50 nested arrays with `{ tabSize: 4, insertSpaces: true }` produced an edit with `content: undefined`. `applyEdits` turned the innermost line into `[undefined1`, making the JSON invalid.",
     example:
@@ -247796,7 +247796,7 @@ const STUDIES_21: NpmStudy[] = [
     example:
       'The [selector documentation](https://github.com/cytoscape/cytoscape.js/blob/d954c71a97d9104a04145a0060fbe36d85d24a78/documentation/md/selectors.md#L112-L113) says `@` makes a comparison case insensitive. Adding it to `[name < "m"]` also selects nodes without a name. Those nodes match `[name @= ""]` too. [Issue #3630](https://github.com/cytoscape/cytoscape.js/issues/3630) describes the problem and [PR #3631](https://github.com/cytoscape/cytoscape.js/pull/3631) proposes a fix.',
     cause:
-      'For a case-insensitive comparison, `valCmp` replaces a missing field with `""`, which sorts before `"m"`. The patch limits case-insensitive and substring comparisons to strings and numbers. The `!` modifier still negates the result, except that negated inequalities still exclude missing fields.',
+      'For case-insensitive comparisons, `valCmp` replaces a missing field with `""`, which sorts before `"m"`. The patch limits case-insensitive and substring comparisons to strings and numbers. The `!` modifier negates the result except for inequalities on missing or null fields. With the patch, `[name !@> "m"]` excludes nodes without a name, as `[name !> "m"]` already does.',
     action: "removeNameOfB()",
     observation: "matched",
     actual: 3,
@@ -250067,8 +250067,32 @@ index 047ddbb..be37919 100644
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <accessorColumn>\n/\\ tested = TRUE\n/\\ result = "false,false"\n/\\ expected = "true,true"',
     states: 2,
-    model:
-      'import fn from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const accessorColumn = () => {\n  tested = true;\n  result = fn({ length: 2, data: [0, 1], get(i) { return this.data[i] }, set(i, v) { this.data[i] = v } }, (v, i, arr) => i === arr.length - 1 && v > 0).join(",");\n  expected = "true,true";\n};\n\nexport const plainColumn = () => {\n  tested = true;\n  result = fn([0, 1], (v, i, arr) => i === arr.length - 1 && v > 0).join(",");\n  expected = "true,true";\n};\n\nexport const includesLastSale = () => !tested || result === expected;\n',
+    model: `import fn from "./module.js";
+
+let tested = false;
+let result = "";
+let expected = "";
+
+export const accessorColumn = () => {
+  tested = true;
+  const column = {
+    length: 2,
+    data: [0, 1],
+    get(i: number) { return this.data[i]; },
+    set(v: number, i = 0) { this.data[i] = v; },
+  };
+  result = fn(column, (v, i, arr) => i === arr.length - 1 && v > 0).join(",");
+  expected = "true,true";
+};
+
+export const plainColumn = () => {
+  tested = true;
+  result = fn([0, 1], (v, i, arr) => i === arr.length - 1 && v > 0).join(",");
+  expected = "true,true";
+};
+
+export const includesLastSale = () => !tested || result === expected;
+`,
     patch:
       "diff --git a/lib/assign.js b/lib/assign.js\nindex f61b422..ae3fa25 100644\n--- a/lib/assign.js\n+++ b/lib/assign.js\n@@ -111,7 +111,7 @@ function accessors( x, y, stride, offset, predicate, thisArg ) {\n \tflg = false;\n \tio = offset;\n \tfor ( i = xdata.length - 1; i >= 0; i-- ) {\n-\t\tif ( !flg && predicate.call( thisArg, xget( xdata, i ), i, x ) ) {\n+\t\tif ( !flg && predicate.call( thisArg, xget( xdata, i ), i, xdata ) ) {\n \t\t\tflg = true;\n \t\t}\n \t\tyset( ydata, io, flg );\n",
   },
@@ -251038,7 +251062,7 @@ const STUDIES_24: NpmStudy[] = [
     summary:
       '`interpolate(12, [0, 10, 11], [0, 100, 11], {easing: [Easing.spring({allowTail: true, damping: 20, durationRestThreshold: 0.1}), Easing.linear], extrapolateRight: "identity"})` returned `7.226746711568381` instead of `12`.',
     example:
-      "A playhead follows a spring through frame 10 and moves linearly back to the timeline at frame 11. At frame 12, the [identity option](https://github.com/remotion-dev/remotion/blob/cb0fd4d3c3211ac016b6214925e7e93a422cde5e/packages/docs/docs/interpolate.mdx#L249-L274) should return the input because it lies outside the range. Only the earlier spring has a tail. The [discussion of spring tails](https://github.com/remotion-dev/remotion/pull/14387) concerns the separate `clamp` option.",
+      "The final linear segment targets a value of `11` at frame 11. The [earlier spring keeps settling](https://github.com/remotion-dev/remotion/blob/cb0fd4d3c3211ac016b6214925e7e93a422cde5e/packages/docs/docs/easing.mdx#L255-L259), so the combined value at that frame is about `4.37`. Frame 12 lies outside the input range, where the [identity option](https://github.com/remotion-dev/remotion/blob/cb0fd4d3c3211ac016b6214925e7e93a422cde5e/packages/docs/docs/interpolate.mdx#L249-L274) should return the input, `12`. The [discussion of spring tails](https://github.com/remotion-dev/remotion/pull/14387) concerns the separate `clamp` option.",
     cause:
       'The last segment returns the input correctly. The loop over earlier segments then adds the spring\'s remaining displacement. With `extrapolateRight: "identity"`, the patch returns the resolved input before processing any segments when that input exceeds the upper bound.',
     action: "withTail()",
@@ -251896,7 +251920,7 @@ const STUDIES_25: NpmStudy[] = [
     version: "4.1.5",
     slug: "numfmt-eighths-missing-denominator",
     file: "src/runPart.ts",
-    line: 182,
+    line: 158,
     project: "numfmt",
     title: "numfmt left the denominator blank for a whole measurement in eighths",
     summary:
@@ -254031,11 +254055,11 @@ const STUDIES_28: NpmStudy[] = [
     file: "ui/lang/gn.js",
     line: 38,
     project: "Quasar",
-    title: "Quasar's Guaraní label for the next month announced the next year",
+    title: 'Quasar\'s Guaraní pack labeled the next month button "Año próximo"',
     summary:
       "Reading `gn.date.nextMonth` from `quasar/lang/gn.js` returned `Año próximo`, Spanish for next year. The label should say next month, `Jasy oúva`.",
     example:
-      "When you move from May to June, a screen reader would announce a change of year. [Quasar documents separate month and year labels](https://github.com/quasarframework/quasar/blob/7de7b9f8fd64848fa64b9dd5cb303ffa05e71f23/ui/src/plugins/lang/Lang.json#L239-L248) and [QDate chooses between them](https://github.com/quasarframework/quasar/blob/7de7b9f8fd64848fa64b9dd5cb303ffa05e71f23/ui/src/components/date/QDate.js#L1455-L1465). The [Guaraní pack](https://github.com/quasarframework/quasar/pull/17884) supplies the text. [Paraguay's language secretariat](https://spl.gov.py/files/DGIL/Nombre_propio_%20guarani_ESP.pdf#page=20) lists `jasy` for month and [uses the phrase `jasy oúvape`](https://spl.gov.py/gn/2024/10/page/2/) for upcoming months.",
+      "In May, the button that opens June has the accessible name `Año próximo`, Spanish for \"next year\". [Quasar's language API](https://github.com/quasarframework/quasar/blob/7de7b9f8fd64848fa64b9dd5cb303ffa05e71f23/ui/src/plugins/lang/Lang.json#L239-L253) defines separate labels for the month and year buttons. [QDate](https://github.com/quasarframework/quasar/blob/7de7b9f8fd64848fa64b9dd5cb303ffa05e71f23/ui/src/components/date/QDate.js#L1455-L1465) uses `nextMonth` or `nextYear` for the button's `aria-label`. [Quasar's date button update](https://github.com/quasarframework/quasar/pull/17884) added `Año próximo` to the Guaraní pack. [Paraguay's language secretariat](https://spl.gov.py/files/DGIL/Nombre_propio_%20guarani_ESP.pdf#page=20) lists `jasy` for month and [uses the phrase `jasy oúvape`](https://spl.gov.py/gn/2024/10/page/2/) for upcoming months.",
     cause:
       "The Guaraní pack stores the Spanish phrase for next year under `nextMonth`. The patch changes that entry to `Jasy oúva`, using the same word for next as [the pack's next page label](https://github.com/quasarframework/quasar/blob/7de7b9f8fd64848fa64b9dd5cb303ffa05e71f23/ui/lang/gn.js#L64-L69).",
     action: "advanceMonth()",
@@ -265895,7 +265919,7 @@ const STUDIES_51: NpmStudy[] = [
     summary:
       "`cs_CZ.currency` returned `Kč`. `Intl.NumberFormat` requires the currency code `CZK` for the Czech koruna.",
     example:
-      "When you enable [automatic currency display](https://github.com/DouyinFE/semi-design/blob/7db305200a2b0fd2b20f0559819f2fa55631e2ba/content/input/inputnumber/index-en-US.md#L433-L434) with the [Czech locale](https://github.com/DouyinFE/semi-design/blob/7db305200a2b0fd2b20f0559819f2fa55631e2ba/content/other/locale/index-en-US.md#L195-L198), Semi [passes the locale currency to InputNumber](https://github.com/DouyinFE/semi-design/blob/7db305200a2b0fd2b20f0559819f2fa55631e2ba/packages/semi-ui/inputNumber/index.tsx#L604-L605). [Unicode CLDR](https://github.com/unicode-org/cldr/blob/release-48/common/main/cs.xml#L11052-L11058) lists `Kč` as the symbol for `CZK`. For a price of `100`, `Intl.NumberFormat` raised a `RangeError` with `Kč` and formatted the price as `100,00 Kč` with `CZK`.",
+      "Enable [automatic currency display](https://github.com/DouyinFE/semi-design/blob/7db305200a2b0fd2b20f0559819f2fa55631e2ba/content/input/inputnumber/index-en-US.md#L433-L434) with the [Czech locale](https://github.com/DouyinFE/semi-design/blob/7db305200a2b0fd2b20f0559819f2fa55631e2ba/content/other/locale/index-en-US.md#L195-L198). Semi [passes the locale currency to InputNumber](https://github.com/DouyinFE/semi-design/blob/7db305200a2b0fd2b20f0559819f2fa55631e2ba/packages/semi-ui/inputNumber/index.tsx#L604-L605). [Unicode CLDR](https://github.com/unicode-org/cldr/blob/release-48/common/main/cs.xml#L11052-L11058) lists `Kč` as the symbol for `CZK`. With `Kč`, `Intl.NumberFormat` threw a `RangeError`. With `CZK`, it formatted `100` as `100,00` followed by a non-breaking space and `Kč`.",
     cause:
       "The Czech locale stores the symbol in the currency field. [The formatter](https://github.com/DouyinFE/semi-design/blob/7db305200a2b0fd2b20f0559819f2fa55631e2ba/packages/semi-foundation/inputNumber/foundation.ts#L141-L146) expects a [three-letter currency code](https://tc39.es/ecma402/#sec-currency-codes). The patch supplies `CZK` so the formatter can choose the display symbol.",
     action: "koruna()",
@@ -267361,7 +267385,7 @@ const STUDIES_52: NpmStudy[] = [
     version: "4.21.31",
     slug: "vxe-pc-ui-portuguese-march-may",
     file: "packages/language/pt-BR.ts",
-    line: 327,
+    line: 364,
     project: "vxe-pc-ui",
     title: "The Brazilian Portuguese date panel used verbs for March and May",
     summary:
@@ -268284,7 +268308,7 @@ const STUDIES_53: NpmStudy[] = [
     example:
       "Two roads connect three towns in a line. Traffic can travel both ways on each road. Each diagonal entry of the [degree matrix](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/adjacency/src/sparse.ts#L89-L102) should count the roads that meet at that town. The [graph interface](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/adjacency/src/api.ts#L51-L60) says the direction option has no effect on undirected graphs, yet `inout` changed the middle entry from 2 to 4.",
     cause:
-      "The matrix stores each undirected connection in two symmetric cells. The `inout` branch added the row and column counts, counting both cells for the same connection. The patch uses the row count for all undirected degree matrices, as the individual degree lookup does.",
+      "The matrix [stores an undirected edge](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/adjacency/src/sparse.ts#L35-L42) between different vertices in two symmetric cells. A self-loop occupies a single diagonal cell. [Adding the row and column counts](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/adjacency/src/sparse.ts#L114-L118) counted each edge twice, including self-loops. The patch uses the row count for every undirected graph, matching [the degree of each vertex](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/adjacency/src/sparse.ts#L70-L76).",
     action: "bothDirections()",
     observation: "result",
     actual: "4",
@@ -271176,7 +271200,7 @@ const STUDIES_58: NpmStudy[] = [
     summary:
       "`new CalendarChinese().fromGregorian(1929, 1, 1).toGregorian()` returned `{ year: 1928, month: 12, day: 31 }`.",
     example:
-      "An archive indexes consecutive entries for December 31 and January 1. Both become day 20 of the same lunar month. The [conversion guide](https://github.com/commenthol/date-chinese/blob/d3c7499a1b7d935bfbd9c0a33b4cf096ff4f85b3/README.md#L74-L102) describes the change from Beijing time to China Standard Time in 1929 and shows how to convert a date back. January 1 should advance to day 21 and convert back to January 1. The [round-trip tests in pull request 13](https://github.com/commenthol/date-chinese/pull/13) identified ten failures during this change of time zone. The [round-trip tests in pull request 13](https://github.com/commenthol/date-chinese/pull/13) identified ten failures during this change of time zone.",
+      "An archive indexes entries for December 31, 1928 and January 1, 1929. Both dates become day 20 of the same lunar month. January 1 should advance to day 21 and convert back to January 1. The [conversion guide](https://github.com/commenthol/date-chinese/blob/d3c7499a1b7d935bfbd9c0a33b4cf096ff4f85b3/README.md#L74-L102) describes the switch from Beijing time to China Standard Time in 1929. The [round-trip results in pull request 13](https://github.com/commenthol/date-chinese/pull/13) report ten failures during that change. Each date from January 1 through January 10 converts back to the previous day.",
     cause:
       "The [UTC offset](https://github.com/commenthol/date-chinese/blob/d3c7499a1b7d935bfbd9c0a33b4cf096ff4f85b3/src/Chinese.js#L238-L243) increases by 14 minutes and 20 seconds between the new moon and January 1. The two local midnights are 20 calendar days apart, but the elapsed time falls short of 20 full days. Truncation counts 19 days. The patch rounds the difference between midnights to the nearest whole day.",
     action: "newYearsDay()",
@@ -271298,7 +271322,7 @@ const STUDIES_58: NpmStudy[] = [
     summary:
       "`haversine([105, 12], [-75, -12])` returned `NaN`. The two points lie half a circumference apart, or `20037508.342789244` meters on the package's sphere.",
     example:
-      "Measure the distance from a map marker in Cambodia to its opposite point in Peru. The [GeoJSON example](https://github.com/dcousens/haversine-distance/blob/919e501c5909bb9e93958b05526c43700927c905/README.md#L36-L43) takes longitude and latitude in that order and returns meters. The points differ by 180 degrees of longitude and have opposite latitudes. Their distance is pi times the [radius of 6,378,137 meters](https://github.com/dcousens/haversine-distance/blob/919e501c5909bb9e93958b05526c43700927c905/index.js#L7-L8). The same calculation succeeds on the equator. The [discussion of rounding above one](https://github.com/dcousens/haversine-distance/pull/19#issuecomment-2979787740) describes the same risk in other implementations. The [discussion of rounding above one](https://github.com/dcousens/haversine-distance/pull/19#issuecomment-2979787740) describes the same risk in other implementations.",
+      "The [GeoJSON example](https://github.com/dcousens/haversine-distance/blob/919e501c5909bb9e93958b05526c43700927c905/README.md#L36-L43) takes longitude first and returns distances in meters. The markers in Cambodia and Peru have opposite latitudes and longitudes 180 degrees apart. On the package's sphere, their distance is pi times the [radius of 6,378,137 meters](https://github.com/dcousens/haversine-distance/blob/919e501c5909bb9e93958b05526c43700927c905/index.js#L7-L8). The [discussion of rounding above one](https://github.com/dcousens/haversine-distance/pull/19#issuecomment-2979787740) describes the same risk in other implementations.",
     cause:
       "Rounding pushes the haversine sum to `1.0000000000000002`. Subtracting that sum from one gives a negative argument to the square root. The patch caps the sum at its mathematical maximum of one before taking either square root.",
     action: "oppositeMarkers()",
@@ -271307,7 +271331,7 @@ const STUDIES_58: NpmStudy[] = [
     expected: "20037508.342789244",
     invariant: "halfCircumference",
     property:
-      "`oppositeMarkers` measures the Cambodia and Peru pair. `equatorialMarkers` uses the same longitudes at latitude zero. `halfCircumference` requires both distances to equal pi times the package's radius.",
+      "`oppositeMarkers` measures the distance between the Cambodia and Peru markers. `equatorialMarkers` uses the same longitudes at latitude zero, where the original calculation succeeds. For these two pairs, `halfCircumference` checks for exact equality with pi times the package's radius. Rounding can give a slightly shorter distance for other pairs of opposite points.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <oppositeMarkers>\n/\\ tested = TRUE\n/\\ result = "NaN"\n/\\ expected = "20037508.342789244"',
     states: 2,
@@ -272001,7 +272025,7 @@ const STUDIES_59: NpmStudy[] = [
     summary:
       'Reading `ptPT.page_size` from `@rc-component/pagination/locale/pt_PT` returned `"mărimea paginii"` instead of `"tamanho da página"`.',
     example:
-      "When you select the [Portuguese locale for Portugal](https://github.com/react-component/pagination/blob/a428d413dd7e735a8b2ea56aa299b2583d31778f/src/locale/pt_PT.ts#L3-L17) for a table, the page field says `Página`. The [size selector](https://github.com/react-component/pagination/blob/a428d413dd7e735a8b2ea56aa299b2583d31778f/src/Options.tsx#L122-L135) receives a Romanian label through `aria-label`. The [locale API](https://github.com/react-component/pagination/blob/a428d413dd7e735a8b2ea56aa299b2583d31778f/README.md#L18-L24) exposes these strings directly. [The first Portuguese translation](https://github.com/react-component/pagination/pull/111) introduced the label.",
+      "The [locale API](https://github.com/react-component/pagination/blob/a428d413dd7e735a8b2ea56aa299b2583d31778f/README.md#L18-L24) exposes the [Portuguese locale for Portugal](https://github.com/react-component/pagination/blob/a428d413dd7e735a8b2ea56aa299b2583d31778f/src/locale/pt_PT.ts#L3-L17). Its `page` field reads `Página`. Enable `showSizeChanger` and supply [a renderer for the page size selector](https://github.com/react-component/pagination/blob/a428d413dd7e735a8b2ea56aa299b2583d31778f/src/Options.tsx#L122-L135). The `sizeChangerRender` callback receives the Romanian text `mărimea paginii` as its `aria-label`.",
     cause:
       "The `pt_PT` file assigns Romanian text to `page_size`. The patch reuses the [Portuguese wording in pt_BR](https://github.com/react-component/pagination/blob/a428d413dd7e735a8b2ea56aa299b2583d31778f/src/locale/pt_BR.ts#L15-L18) for this field.",
     action: "pageSize()",
