@@ -131,9 +131,30 @@ const getUnitDir = (builtins: NodeBuiltins): string => {
   return builtins.path.join(
     override !== undefined && override !== ""
       ? override
-      : builtins.path.join(builtins.os.tmpdir(), "tla-ts-units", `v${UNIT_FORMAT_VERSION}`),
+      : builtins.path.join(builtins.os.tmpdir(), "tla-ts-units"),
+    `v${UNIT_FORMAT_VERSION}`,
     BUILD_ID,
   );
+};
+
+const MAX_CACHED_BUILDS = 8;
+const MAX_REMOVED_BUILDS = 2;
+
+const getDirsNamed = (builtins: NodeBuiltins, parent: string, name: RegExp): string[] =>
+  builtins.fs
+    .readdirSync(parent, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && name.test(entry.name))
+    .map((entry) => builtins.path.join(parent, entry.name));
+
+const removeOldestBuilds = (builtins: NodeBuiltins, directory: string) => {
+  const root = builtins.path.dirname(builtins.path.dirname(directory));
+  const builds = getDirsNamed(builtins, root, /^v\d+$/)
+    .flatMap((formatDir) => getDirsNamed(builtins, formatDir, /^[\da-f]{64}$/))
+    .map((path) => ({ path, modifiedAt: builtins.fs.statSync(path).mtimeMs }))
+    .toSorted((left, right) => right.modifiedAt - left.modifiedAt);
+  for (const build of builds.slice(MAX_CACHED_BUILDS).slice(-MAX_REMOVED_BUILDS)) {
+    builtins.fs.rmSync(build.path, { recursive: true, force: true });
+  }
 };
 
 let ensuredDir: string | undefined;
@@ -141,11 +162,12 @@ let ensuredDir: string | undefined;
 const ensureDir = (builtins: NodeBuiltins, dir: string): boolean => {
   if (ensuredDir === dir) return true;
   try {
-    builtins.fs.mkdirSync(dir, { recursive: true });
+    const isCreated = builtins.fs.mkdirSync(dir, { recursive: true }) !== undefined;
     ensuredDir = dir;
+    if (isCreated) removeOldestBuilds(builtins, dir);
     return true;
   } catch {
-    return false;
+    return ensuredDir === dir;
   }
 };
 
