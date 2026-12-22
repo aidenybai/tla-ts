@@ -83,7 +83,6 @@ import {
   getRecordShape,
   getSortedFiniteElements,
   isElementOf,
-  isBeyondSetBound,
   isEqualLikeTlc,
   isReducibleSet,
   isTlcInteger,
@@ -207,7 +206,6 @@ const createGeneratedHelpers = () => ({
   finiteElements: getSortedFiniteElements,
   addBounded: addBoundedElement,
   normalizedSet: createNormalizedSet,
-  isBeyondBound: isBeyondSetBound,
   cardinality: getCardinality,
   functionDomain: getFunctionDomain,
   constructedFunction: createConstructedFunction,
@@ -463,7 +461,7 @@ const generateFunctionConstruction = (
     const set = generateExpression(generator, expression.bounds[0].set, bodyFrame);
     bodyFrame.locals.set(name, element);
     const store = `const ${value} = ${generateExpression(generator, expression.body, bodyFrame)}; if (!${isBeyond}) ${values}.push(${value});`;
-    return `const ${domain} = ${set}; ${built} const ${isBeyond} = H.isBeyondBound(${domain}); const ${keys} = ${isBeyond} ? ${domain} : H.functionDomain(${domain}); if (${isBeyond}) H.cardinality(${domain}); const ${values} = []; ${generateLoop(generator, createLocal, keys, element, store)} return ${isBeyond} ? ${builder}.createLazy(${domain}, ${builtContext}) : H.constructedFunction(${domain}, ${keys}, ${values});`;
+    return `const ${domain} = ${set}; ${built} const ${isBeyond} = ${builder}.shouldStreamDomain(${domain}); const ${keys} = ${isBeyond} ? ${domain} : H.functionDomain(${domain}); if (${isBeyond}) H.cardinality(${domain}); const ${values} = []; ${generateLoop(generator, createLocal, keys, element, store)} return ${isBeyond} ? ${builder}.createLazy(${domain}, ${builtContext}) : H.constructedFunction(${domain}, ${keys}, ${values});`;
   });
 
 const getStringLiterals = (elements: Expression[]) =>

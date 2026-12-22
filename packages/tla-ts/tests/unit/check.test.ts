@@ -3088,6 +3088,56 @@ ASSUME TLCFP(a) = -887695703
     expect([result.status, prints]).toEqual(["error", ["2  2"]]);
   });
 
+  it.each([
+    [
+      "11 \\in DOMAIN [i \\in 1..11 |-> i+1]",
+      [
+        "line 4, col 12 to line 4, col 16 of module M: 1",
+        "line 5, col 12 to line 5, col 54 of module M: 1",
+        "|line 5, col 19 to line 5, col 53 of module M: 1",
+        "||line 5, col 26 to line 5, col 53 of module M: 1",
+        "|||line 5, col 33 to line 5, col 53 of module M: 1:11",
+        "||||line 5, col 50 to line 5, col 52 of module M: 11",
+        "||||line 5, col 40 to line 5, col 44 of module M: 1",
+      ],
+    ],
+    [
+      "[i \\in 1..11 |-> i+1]",
+      [
+        "line 4, col 12 to line 4, col 16 of module M: 1",
+        "line 5, col 12 to line 5, col 40 of module M: 1",
+        "|line 5, col 19 to line 5, col 39 of module M: 1:11",
+        "||line 5, col 36 to line 5, col 38 of module M: 11",
+        "||line 5, col 26 to line 5, col 30 of module M: 1",
+      ],
+    ],
+  ])(
+    "charges the function in %s once past -maxSetSize as TLC's toFcnRcd does",
+    async (expression, expected) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC, FiniteSets\nVARIABLE x\nInit == /\\ x = 0\n        /\\ PrintT(${expression})\nNext == UNCHANGED x\n====`,
+        config: "INIT Init\nNEXT Next",
+        maxSetSize: 10,
+        coverage: 1,
+      });
+      expect(result.status).toBe("success");
+      expect(formatCoverage(result)?.[0]).toEqual(expected);
+    },
+  );
+
+  it("prints each function argument once past -maxSetSize as TLC's toFcnRcd does", async () => {
+    const prints: string[] = [];
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers, TLC, FiniteSets\nVARIABLE x\nASSUME PrintT([i \\in 1..11 |-> PrintT(i)] \\in [1..11 -> BOOLEAN])\nInit == x = 0\nNext == UNCHANGED x\n====",
+      config: "INIT Init\nNEXT Next",
+      maxSetSize: 10,
+      onPrint: (text) => prints.push(text),
+    });
+    expect(result.status).toBe("success");
+    expect(prints).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "TRUE"]);
+  });
+
   it("charges the domain element drawn before a body fails while TLC's toFcnRcd prints the function", async () => {
     const lines = await getCoverageLines(
       "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nStep[i \\in {1, 2}] == x' = x + i\nInit == x = 0\nNext == x < 2 /\\ Step[0]\n====",
