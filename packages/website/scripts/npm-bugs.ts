@@ -7,7 +7,8 @@ import { NPM_FUZZ_STUDIES } from "../../conformance/fuzz-studies";
 import packages from "./npm-packages.json";
 import popularity from "./popularity.json";
 import { PROJECT_NAMES } from "./project-names";
-import { FIXED_PACKAGES, FIXED_SLUGS } from "./fixed-bugs";
+import { WITHDRAWN_SLUGS } from "./withdrawn-bugs";
+import { ARCHIVED_SLUGS, FIXED_PACKAGES, FIXED_SLUGS } from "./fixed-bugs";
 import { TlaConfigError } from "../../tla-ts/src/errors";
 
 const repositories = [...corpus, ...extraRepositories];
@@ -193,4 +194,8 @@ export const NPM_BUGS = new Map(
       },
     ];
   }),
+);
+
+export const ARCHIVED_NPM_BUGS = new Map(
+  [...NPM_BUGS].filter((entry) => ARCHIVED_SLUGS.has(entry[0]) && !WITHDRAWN_SLUGS.has(entry[0])),
 );
