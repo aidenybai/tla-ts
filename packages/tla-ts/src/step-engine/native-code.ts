@@ -5788,35 +5788,35 @@ const storedHasLocalOrExceptAt = (
   return false;
 };
 
-const isStoredProgramValue = (sc: StoredCompilerState, root: number): boolean => {
-  const code = sc.code;
+const isStoredProgramValue = (compiler: StoredCompilerState, root: number): boolean => {
+  const code = compiler.code;
   const stack: number[] = [root];
-  while (stack.length > 0) {
-    const node = stack.pop()!;
+  for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
     const kind = code.kinds[node];
     if (kind === CODE_KINDS.Identifier || kind === CODE_KINDS.Apply) {
-      const id = code.names[node];
-      const tree = id < sc.defIndexByTextId.length ? sc.defIndexByTextId[id] : -1;
+      const nameId = code.names[node];
+      const tree =
+        nameId < compiler.defIndexByTextId.length ? compiler.defIndexByTextId[nameId] : -1;
       if (tree >= 0) {
         if (kind === CODE_KINDS.Apply) return true;
-        const pureInfo = computePureConstInfo(sc, tree);
+        const pureInfo = computePureConstInfo(compiler, tree);
         if (pureInfo === null || pureInfo[3].length > 0) return true;
       }
-      if (isStoredBaseNumber(sc, id)) return true;
+      if (isStoredBaseNumber(compiler, nameId)) return true;
     }
     const first = code.firsts[node];
     const count = code.counts[node];
-    for (let i = 0; i < count; i++) stack.push(code.operands[first + i]);
+    for (let index = 0; index < count; index++) stack.push(code.operands[first + index]);
   }
   return false;
 };
 
 const storedReferencesAny = (
-  sc: StoredCompilerState,
+  compiler: StoredCompilerState,
   root: number,
   keys: ReadonlySet<string>,
 ): boolean => {
-  const code = sc.code;
+  const code = compiler.code;
   const kinds = code.kinds;
   const names = code.names;
   const firsts = code.firsts;
@@ -5827,7 +5827,7 @@ const storedReferencesAny = (
     const node = stack.pop()!;
     const kind = kinds[node];
     if (kind === CODE_KINDS.Apply || kind === CODE_KINDS.Identifier) {
-      if (keys.has(resolveStoredKey(sc, names[node]))) return true;
+      if (keys.has(resolveStoredKey(compiler, names[node]))) return true;
     }
     if (
       kind === CODE_KINDS.Number ||
