@@ -770,6 +770,8 @@ export class ProtoModel {
     this.arithValues.reset();
     this.bvValues.reset();
     this.datatypeValues.reset();
+    this.seqFactory?.release();
+    this.charFactory?.release();
     for (const enumeration of this.freshEnumerations.values()) enumeration.release();
     this.enumeratedTerms.reset();
     for (const entry of this.constInterps) {

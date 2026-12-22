@@ -5,6 +5,7 @@ import {
   OP_ITE,
   OP_LE,
   OP_SEQ_AT,
+  OP_SEQ_CONCAT,
   OP_SEQ_CONTAINS,
   OP_SEQ_EXTRACT,
   OP_SEQ_FOLDL,
@@ -21,13 +22,14 @@ import {
   SORT_BOOL,
 } from "./ast";
 import type { Enode } from "./enode";
+import { assign, assignOwned, release } from "./expr-ref";
 import { L_FALSE, L_TRUE, L_UNDEF } from "./lbool";
 import { FALSE_LITERAL, type Literal, negate } from "./literal";
 import { type Dependency, mkJoin } from "./lp/dependency";
 import { Rational } from "./rational";
+import { RefVector } from "./ref-vector";
 import { getMinLengthOf } from "./seq-axioms";
-import { getConcat, mkSeqApp } from "./seq-decl-plugin";
-import type { EqPair } from "./seq-rewriter";
+import { mkConcatOf, mkSeqApp } from "./seq-decl-plugin";
 import { type DecomposedEq, type DepEq, type Ne, TheorySeqState } from "./theory-seq-state";
 import { getPresent } from "../../../get-present";
 
@@ -47,12 +49,14 @@ const isSameList = (first: readonly number[], second: readonly number[]) =>
   first.length === second.length && first.every((expr, index) => expr === second[index]);
 
 export abstract class TheorySeqSolve extends TheorySeqState {
+  private canonical = -1;
+
   protected canonize(expr: number, state: DepState) {
     const expanded = this.expand(expr, state);
-    return expanded === undefined ? undefined : this.rewrite(expanded);
+    return expanded === undefined ? undefined : this.rewriteOwned(expanded);
   }
 
-  private canonizeInto(input: number, result: number[], state: DepState): boolean {
+  private canonizeInto(input: number, result: RefVector, state: DepState): boolean {
     const manager = this.manager;
     let expr = input;
     for (;;) {
@@ -69,12 +73,12 @@ export abstract class TheorySeqSolve extends TheorySeqState {
       const expanded = this.expand(expr, state);
       if (expanded === undefined) return false;
       if (expanded !== expr) state.isChanged = true;
-      getConcat(manager, expanded, result);
+      this.pushConcat(expanded, result);
       return true;
     }
   }
 
-  protected canonizeList(exprs: readonly number[], result: number[], state: DepState) {
+  protected canonizeList(exprs: readonly number[], result: RefVector, state: DepState) {
     return exprs.every((expr) => this.canonizeInto(expr, result, state));
   }
 
@@ -121,17 +125,20 @@ export abstract class TheorySeqSolve extends TheorySeqState {
       }
       return isComplete ? args : undefined;
     };
+    let owned = -1;
     const rebuild = (indexes: number[], isRewriting = false) => {
       const args = expandArgs(indexes);
       if (args === undefined) return undefined;
       const rebuilt = manager.mkApp(manager.decls[expr], args, manager.sorts[expr]);
-      return isRewriting ? this.context.rewriter.rewrite(rebuilt) : rebuilt;
+      if (!isRewriting) return rebuilt;
+      owned = this.rewriteOwned(rebuilt, this.context.rewriter);
+      return owned;
     };
     let result: number | undefined;
     if (this.isConcat(expr)) {
       const args = expandArgs([0, 1]);
       if (args === undefined) return undefined;
-      result = this.mkConcat2(args[0], args[1]);
+      result = mkSeqApp(manager, OP_SEQ_CONCAT, args);
     } else if (this.isEmpty(expr) || this.isString(expr)) result = expr;
     else if (op === OP_SEQ_PREFIX || op === OP_SEQ_SUFFIX || op === OP_SEQ_CONTAINS) {
       result = rebuild([0, 1]);
@@ -175,7 +182,8 @@ export abstract class TheorySeqSolve extends TheorySeqState {
       if (result === undefined) return undefined;
     } else result = expr;
     const dep = result === original ? null : state.dep;
-    this.rep.addCache(this.keep(original), this.keep(result), dep);
+    this.rep.addCache(original, result, dep);
+    release(manager, owned);
     outer.dep = mkJoin(outer.dep, dep);
     return result;
   }
@@ -193,47 +201,45 @@ export abstract class TheorySeqSolve extends TheorySeqState {
 
   private solveEq(index: number) {
     const context = this.context;
-    const eq = this.eqs.items[index];
-    const ls: number[] = [];
-    const rs: number[] = [];
+    const eq = this.eqs.get(index);
+    const ls = this.ls;
+    const rs = this.rs;
+    ls.reset();
+    rs.reset();
     const state: DepState = { dep: null, isChanged: false };
     if (!this.canonizeList(eq.ls, ls, state)) return false;
     if (!this.canonizeList(eq.rs, rs, state)) return false;
     const deps = mkJoin(state.dep, eq.dep);
-    const pair = { left: ls, right: rs };
-    if (!context.isInconsistent() && this.simplifyEq(pair, deps)) return true;
-    if (!context.isInconsistent() && this.liftIte(pair.left, pair.right, deps)) return true;
+    if (!context.isInconsistent() && this.simplifyEq(ls, rs, deps)) return true;
+    if (!context.isInconsistent() && this.liftIte(ls.items, rs.items, deps)) return true;
     this.eqDeps = deps;
-    if (!context.isInconsistent() && this.eqSolver.reduce(pair.left, pair.right)) return true;
-    if (!context.isInconsistent() && this.solveNthEq(pair.left, pair.right, deps)) return true;
-    if (!context.isInconsistent() && this.solveNthEq(pair.right, pair.left, deps)) return true;
+    if (!context.isInconsistent() && this.eqSolver.reduce(ls.items, rs.items)) return true;
+    if (!context.isInconsistent() && this.solveNthEq(ls.items, rs.items, deps)) return true;
+    if (!context.isInconsistent() && this.solveNthEq(rs.items, ls.items, deps)) return true;
     if (!context.isInconsistent() && state.isChanged)
-      this.eqs.set(index, this.mkDepEq(this.eqId++, pair.left, pair.right, deps));
+      this.eqs.set(index, this.mkDepEq(this.eqId++, ls.items.slice(), rs.items.slice(), deps));
     return false;
   }
 
-  private simplifyEq(pair: { left: number[]; right: number[] }, deps: Dependency) {
+  private simplifyEq(ls: RefVector, rs: RefVector, deps: Dependency) {
     const context = this.context;
-    const newEqs: EqPair[] = [];
-    const isChanged = this.seqRewriter.reduceEqOf(pair, newEqs);
+    const newEqs = this.newEqs;
+    newEqs.reset();
+    const isChanged = this.seqRewriter.reduceEqOf(ls, rs, newEqs);
     if (isChanged === undefined) {
       this.setConflict(deps);
       return true;
     }
     if (!isChanged) return false;
-    this.seqRewriter.addSeqs(pair.left, pair.right, newEqs);
-    for (const newEq of newEqs) {
+    this.seqRewriter.addSeqs(ls.items, rs.items, newEqs);
+    for (let index = 0; index < newEqs.size; index += 2) {
       if (context.isInconsistent()) break;
+      const left = newEqs.items[index];
+      const right = newEqs.items[index + 1];
       this.eqDeps = deps;
-      if (this.eqSolver.reduce([newEq.left], [newEq.right])) continue;
-      if (this.isSeq(newEq.left) || this.isRe(newEq.left))
-        this.eqs.push(this.mkEqDep(newEq.left, newEq.right, deps));
-      else
-        this.propagateEqNodes(
-          deps,
-          this.ensureEnodeOf(newEq.left),
-          this.ensureEnodeOf(newEq.right),
-        );
+      if (this.eqSolver.reduce([left], [right])) continue;
+      if (this.isSeq(left) || this.isRe(left)) this.eqs.push(this.mkEqDep(left, right, deps));
+      else this.propagateEqNodes(deps, this.ensureEnodeOf(left), this.ensureEnodeOf(right));
     }
     return true;
   }
@@ -257,29 +263,49 @@ export abstract class TheorySeqSolve extends TheorySeqState {
   private solveNthEq(ls: readonly number[], rs: readonly number[], deps: Dependency) {
     const manager = this.manager;
     if (ls.length !== 1 || !this.isOp(ls[0], OP_SEQ_NTH_I)) return false;
-    const seq = manager.getArg(ls[0], 0);
-    const index = manager.getArg(ls[0], 1);
-    const rhs = this.mkConcat(rs, manager.sorts[ls[0]]);
+    const nth = ls[0];
+    const seq = manager.getArg(nth, 0);
+    const index = manager.getArg(nth, 1);
+    const scope = manager.beginScope();
+    const rhs = this.mkConcat(rs, manager.sorts[nth]);
     if (rs.every((expr) => this.isUnit(expr) || this.isString(expr)))
-      return this.addSolution(ls[0], rhs, deps);
+      return manager.closeScope(scope, this.addSolution(nth, rhs, deps));
     const isIndexZero = manager.getNumeral(index) === 0n;
     const nextIndex = this.rewrite(this.mkArith(OP_ADD, [index, this.mkInt(1)]));
-    const key = `${rhs},${ls[0]}`;
-    if (this.nthEq2Cache.has(key)) return false;
-    this.keep(rhs);
+    const key = `${rhs},${nth}`;
+    if (this.nthEq2Cache.has(key)) return manager.closeScope(scope, false);
+    manager.incRef(rhs);
+    manager.incRef(nth);
     this.nthEq2Cache.add(key);
     this.trailStack.push(() => {
       this.nthEq2Cache.delete(key);
+      manager.decRef(rhs);
+      manager.decRef(nth);
     });
     const rs1: number[] = [];
     if (!isIndexZero) rs1.push(this.sk.mkPre(seq, index));
     rs1.push(mkSeqApp(manager, OP_SEQ_UNIT, [rhs]));
     rs1.push(this.sk.mkPost(seq, nextIndex));
     this.eqs.push(this.mkDepEq(this.eqId++, [seq], rs1, deps));
-    return true;
+    return manager.closeScope(scope, true);
   }
 
   private getLengthOf(expr: number, literals: Literal[]) {
+    const manager = this.manager;
+    const scope = manager.beginScope();
+    const length = this.getLengthTerm(expr, literals);
+    return length === undefined
+      ? manager.closeScope(scope, undefined)
+      : manager.leaveTemporaries(scope, length);
+  }
+
+  private mkDifferenceLiteral(first: number, second: number, bound: number) {
+    const scope = this.manager.beginScope();
+    const literal = this.mkGeLiteral(this.mkSub(first, second), bound);
+    return this.manager.closeScope(scope, literal);
+  }
+
+  private getLengthTerm(expr: number, literals: Literal[]) {
     const manager = this.manager;
     const context = this.context;
     const op = manager.getOp(expr);
@@ -288,10 +314,14 @@ export abstract class TheorySeqSolve extends TheorySeqState {
     if (op === OP_SEQ_EXTRACT) {
       const [seq, index, length] = manager.getArgs(expr);
       const seqLength = this.mkLen(seq);
-      const rest = this.mkSub(this.mkSub(seqLength, index), length);
+      const statement = manager.beginScope();
+      const rest = manager.leaveTemporaries(
+        statement,
+        this.mkSub(this.mkSub(seqLength, index), length),
+      );
       const antecedents = [
         isZero(index) ? undefined : this.mkGeLiteral(index, 0),
-        negate(this.mkGeLiteral(this.mkSub(index, seqLength), 0)),
+        negate(this.mkDifferenceLiteral(index, seqLength, 0)),
         this.mkGeLiteral(rest, 0),
         this.mkGeLiteral(length, 0),
       ];
@@ -303,10 +333,11 @@ export abstract class TheorySeqSolve extends TheorySeqState {
     if (op === OP_SEQ_AT || this.sk.isPre(expr)) {
       const seq = manager.getArg(expr, 0);
       const index = manager.getArg(expr, 1);
-      const antecedents = [
-        isZero(index) ? undefined : this.mkGeLiteral(index, 0),
-        negate(this.mkGeLiteral(this.mkSub(index, this.mkLen(seq)), 0)),
-      ];
+      const isNonNegative = isZero(index) ? undefined : this.mkGeLiteral(index, 0);
+      const statement = manager.beginScope();
+      const isWithin = negate(this.mkDifferenceLiteral(index, this.mkLen(seq), 0));
+      manager.endTemporaries(statement);
+      const antecedents = [isNonNegative, isWithin];
       if (!antecedents.every((literal) => literal === undefined || isTrue(literal)))
         return undefined;
       for (const literal of antecedents) if (literal !== undefined) literals.push(literal);
@@ -316,7 +347,9 @@ export abstract class TheorySeqSolve extends TheorySeqState {
       const seq = manager.getArg(expr, 0);
       const index = manager.getArg(expr, 1);
       const isIndexNonNegative = this.mkGeLiteral(index, 0);
-      const isWithin = this.mkGeLiteral(this.mkSub(this.mkLen(seq), index), 0);
+      const statement = manager.beginScope();
+      const isWithin = this.mkDifferenceLiteral(this.mkLen(seq), index, 0);
+      manager.endTemporaries(statement);
       if (!isTrue(isIndexNonNegative) || !isTrue(isWithin)) return undefined;
       literals.push(isIndexNonNegative, isWithin);
       return this.mkSub(this.mkLen(seq), index);
@@ -325,11 +358,12 @@ export abstract class TheorySeqSolve extends TheorySeqState {
       const seq = manager.getArg(expr, 0);
       const index = manager.getArg(expr, 1);
       const seqLength = this.mkLen(seq);
-      const isLonger = this.mkGeLiteral(this.mkSub(seqLength, index), 1);
+      const isLonger = this.mkDifferenceLiteral(seqLength, index, 1);
       const value = context.getAssignment(isLonger);
       if (value === L_TRUE) {
+        const remaining = this.mkSub(seqLength, index);
         literals.push(isLonger);
-        return this.mkSub(this.mkSub(seqLength, index), this.mkInt(1));
+        return this.mkSub(remaining, manager.hold(this.mkInt(1)));
       }
       if (value === L_FALSE) {
         literals.push(negate(isLonger));
@@ -342,11 +376,12 @@ export abstract class TheorySeqSolve extends TheorySeqState {
   }
 
   private reduceLength(left: number, right: number) {
+    const manager = this.manager;
+    const scope = manager.beginScope();
     const literals: Literal[] = [];
     const leftLength = this.getLengthOf(left, literals);
-    if (leftLength === undefined) return undefined;
-    const rightLength = this.getLengthOf(right, literals);
-    return rightLength !== undefined && leftLength === rightLength ? literals : undefined;
+    const isSame = leftLength !== undefined && leftLength === this.getLengthOf(right, literals);
+    return manager.closeScope(scope, isSame ? literals : undefined);
   }
 
   protected reduceLengthEqOf(ls: readonly number[], rs: readonly number[], inputDeps: Dependency) {
@@ -449,18 +484,23 @@ export abstract class TheorySeqSolve extends TheorySeqState {
     const ls2 = isFront ? ls.slice(leftIndex) : ls.slice(0, leftIndex);
     const rs1 = isFront ? rs.slice(0, rightIndex) : rs.slice(rightIndex);
     const rs2 = isFront ? rs.slice(rightIndex) : rs.slice(0, rightIndex);
-    const sort = this.manager.sorts[ls[0]];
+    const manager = this.manager;
+    const scope = manager.beginScope();
+    const sort = manager.sorts[ls[0]];
     const left = this.mkConcat(ls1, sort);
     const right = this.mkConcat(rs1, sort);
     const literal = this.mkEqLiteral(this.mkLen(left), this.mkLen(right), false);
     context.markLiteralAsRelevant(literal);
-    if (context.getAssignment(literal) !== L_TRUE) return false;
-    for (const eq of this.eqs.items)
-      if (isSameList(eq.ls, ls2) && isSameList(eq.rs, rs2)) return false;
+    if (context.getAssignment(literal) !== L_TRUE) return manager.closeScope(scope, false);
+    for (let index = 0; index < this.eqs.size; index++) {
+      const eq = this.eqs.get(index);
+      if (isSameList(eq.ls, ls2) && isSameList(eq.rs, rs2))
+        return manager.closeScope(scope, false);
+    }
     const deps = this.mkJoinLiteral(inputDeps, literal);
     this.eqs.push(this.mkDepEq(++this.eqId, ls2, rs2, deps));
     this.propagateEq(deps, [], left, right, true);
-    return true;
+    return manager.closeScope(scope, true);
   }
 
   protected solveNqs(start: number) {
@@ -470,7 +510,7 @@ export abstract class TheorySeqSolve extends TheorySeqState {
   }
 
   private solveNe(index: number) {
-    const ne = this.nqs.items[index];
+    const ne = this.nqs.get(index);
     let numUndef = 0;
     for (const literal of ne.literals) {
       const value = this.context.getAssignment(literal);
@@ -486,7 +526,7 @@ export abstract class TheorySeqSolve extends TheorySeqState {
 
   private propagateNe2Lit(index: number) {
     const context = this.context;
-    const ne = this.nqs.items[index];
+    const ne = this.nqs.get(index);
     if (ne.eqs.length > 0) return false;
     const literals: Literal[] = [];
     let undefLiteral: Literal | undefined;
@@ -516,7 +556,7 @@ export abstract class TheorySeqSolve extends TheorySeqState {
   }
 
   private propagateNe2Eq(index: number) {
-    const ne = this.nqs.items[index];
+    const ne = this.nqs.get(index);
     if (ne.eqs.length !== 1) return false;
     const eq = ne.eqs[0];
     if (eq.ls.length === 0) return this.propagateNe2EqOf(ne, eq.rs);
@@ -526,59 +566,74 @@ export abstract class TheorySeqSolve extends TheorySeqState {
 
   private propagateNe2EqOf(ne: Ne, exprs: readonly number[]) {
     if (exprs.length === 0) return false;
+    const manager = this.manager;
     for (const expr of exprs) {
-      const lower = this.lowerBound(this.mkLen(expr));
+      const scope = manager.beginScope();
+      const lower = manager.closeScope(scope, this.lowerBound(this.mkLen(expr)));
       if (lower !== undefined && lower.isPositive()) return true;
     }
+    const scope = manager.beginScope();
     const expr = this.mkConcat(exprs);
-    const decomposition = this.decompose(expr);
-    this.propagateEq(
-      ne.dep,
-      ne.literals,
-      expr,
-      this.mkConcat2(decomposition.head, decomposition.tail),
-      true,
-    );
-    return true;
+    const parts = this.decompose(expr);
+    const whole = this.mkConcat2(parts.head, parts.tail);
+    this.propagateEq(ne.dep, ne.literals, expr, whole, true);
+    return manager.closeScope(scope, true);
   }
 
   private reduceNe(index: number) {
+    const newEqs: DecomposedEq[] = [];
+    const isSolved = this.reduceNeInto(index, newEqs);
+    for (const eq of newEqs) this.sideRefs.destroy(eq);
+    return isSolved;
+  }
+
+  private pushSides(eqs: DecomposedEq[], ls: readonly number[], rs: readonly number[]) {
+    const eq = { ls: ls.slice(), rs: rs.slice() };
+    this.sideRefs.hold(eq);
+    eqs.push(eq);
+  }
+
+  private reduceNeInto(index: number, newEqs: DecomposedEq[]) {
     const context = this.context;
-    const ne = this.nqs.items[index];
+    const ne = this.nqs.get(index);
+    const ls = this.ls;
+    const rs = this.rs;
+    const eqs = this.newEqs;
     let isUpdated = false;
     let newDeps = ne.dep;
-    const newEqs: DecomposedEq[] = [];
     const newLiterals = [...ne.literals];
     for (let eqIndex = 0; eqIndex < ne.eqs.length; eqIndex++) {
       const eq = ne.eqs[eqIndex];
-      const pair = { left: new Array<number>(), right: new Array<number>() };
+      ls.reset();
+      rs.reset();
+      eqs.reset();
       const state: DepState = { dep: null, isChanged: false };
-      if (!this.canonizeList(eq.ls, pair.left, state)) return false;
-      if (!this.canonizeList(eq.rs, pair.right, state)) return false;
+      if (!this.canonizeList(eq.ls, ls, state)) return false;
+      if (!this.canonizeList(eq.rs, rs, state)) return false;
       newDeps = mkJoin(state.dep, newDeps);
-      const eqs: EqPair[] = [];
-      const isChanged = this.seqRewriter.reduceEqOf(pair, eqs);
+      const isChanged = this.seqRewriter.reduceEqOf(ls, rs, eqs);
       if (isChanged === undefined) return true;
       if (!isChanged) {
-        if (isUpdated) newEqs.push(eq);
+        if (isUpdated) this.pushSides(newEqs, eq.ls, eq.rs);
         continue;
       }
       if (!isUpdated) {
-        for (let previous = 0; previous < eqIndex; previous++) newEqs.push(ne.eqs[previous]);
+        for (let previous = 0; previous < eqIndex; previous++)
+          this.pushSides(newEqs, ne.eqs[previous].ls, ne.eqs[previous].rs);
         isUpdated = true;
       }
-      if (pair.left.length > 0 || pair.right.length > 0)
-        newEqs.push({
-          ls: pair.left.map((expr) => this.keep(expr)),
-          rs: pair.right.map((expr) => this.keep(expr)),
-        });
-      for (const newEq of eqs) {
-        if (this.isSeq(newEq.left) || this.isRe(newEq.left)) {
-          const ls = this.getConcatUnits(newEq.left, []).map((expr) => this.keep(expr));
-          const rs = this.getConcatUnits(newEq.right, []).map((expr) => this.keep(expr));
-          newEqs.push({ ls, rs });
-        } else if (newEq.left !== newEq.right) {
-          const literal = this.mkEqLiteral(newEq.left, newEq.right, false);
+      if (ls.size > 0 || rs.size > 0) this.pushSides(newEqs, ls.items, rs.items);
+      for (let pair = 0; pair < eqs.size; pair += 2) {
+        const left = eqs.items[pair];
+        const right = eqs.items[pair + 1];
+        if (this.isSeq(left) || this.isRe(left)) {
+          ls.reset();
+          rs.reset();
+          this.pushConcatUnits(left, ls);
+          this.pushConcatUnits(right, rs);
+          this.pushSides(newEqs, ls.items, rs.items);
+        } else if (left !== right) {
+          const literal = this.mkEqLiteral(left, right, false);
           context.markLiteralAsRelevant(literal);
           newLiterals.push(literal);
           const value = context.getAssignment(literal);
@@ -587,23 +642,29 @@ export abstract class TheorySeqSolve extends TheorySeqState {
         }
       }
     }
-    if (isUpdated)
-      this.nqs.set(index, {
+    if (isUpdated) {
+      const updated = {
         left: ne.left,
         right: ne.right,
-        eqs: newEqs,
+        eqs: newEqs.slice(),
         literals: newLiterals,
         dep: newDeps,
-      });
+      };
+      this.neRefs.hold(updated);
+      this.nqs.set(index, updated);
+    }
     return false;
   }
 
   protected branchNqs() {
     for (let index = 0; index < this.nqs.size; index++) {
-      const result = this.branchNq(this.nqs.items[index]);
-      if (result === L_UNDEF) return true;
-      this.nqs.eraseAndSwap(index--);
-      if (result === L_FALSE) return true;
+      const ne = this.nqs.get(index);
+      this.neRefs.hold(ne);
+      const scope = this.manager.beginScope();
+      const result = this.manager.closeScope(scope, this.branchNq(ne));
+      if (result !== L_UNDEF) this.nqs.eraseAndSwap(index--);
+      this.neRefs.destroy(ne);
+      if (result !== L_TRUE) return true;
     }
     return false;
   }
@@ -616,7 +677,9 @@ export abstract class TheorySeqSolve extends TheorySeqState {
     if (lengthValue === L_FALSE) return L_TRUE;
     if (lengthValue === L_UNDEF) return L_UNDEF;
     const eq = this.mkEqLiteral(ne.left, ne.right, false);
+    const statement = this.manager.beginScope();
     const isNonEmpty = this.mkLiteralOf(this.mkArith(OP_GE, [this.mkLen(ne.left), this.mkInt(1)]));
+    this.manager.endTemporaries(statement);
     context.markLiteralAsRelevant(isNonEmpty);
     const nonEmptyValue = context.getAssignment(isNonEmpty);
     if (nonEmptyValue === L_FALSE) {
@@ -764,7 +827,7 @@ export abstract class TheorySeqSolve extends TheorySeqState {
     const size = this.eqs.size;
     const start = this.context.getRandomValue();
     for (let index = 0; index < size; index++) {
-      const eq = this.eqs.items[(index + start) % size];
+      const eq = this.eqs.get((index + start) % size);
       if (!this.isComplex(eq)) continue;
       if (
         eq.ls.length === 0 ||
@@ -785,10 +848,12 @@ export abstract class TheorySeqSolve extends TheorySeqState {
         isChanged = true;
         break;
       }
+      const scope = this.manager.beginScope();
       const left = this.mkConcat(eq.ls);
       const right = this.mkConcat(eq.rs);
       if (this.propagateEq(eq.dep, [], this.mkLen(left), this.mkLen(right), false))
         isChanged = true;
+      this.manager.endTemporaries(scope);
     }
     return isChanged;
   }
@@ -821,14 +886,18 @@ export abstract class TheorySeqSolve extends TheorySeqState {
     if (last === undefined || (!this.isVar(last) && !this.isUnit(last))) return false;
     if (variable === last) return false;
     if (lastLength.isZero()) return this.setEmpty(last);
-    const prefix = this.mkConcat(bs, this.manager.sorts[variable]);
+    const manager = this.manager;
+    const scope = manager.beginScope();
+    const prefix = this.mkConcat(bs, manager.sorts[variable]);
     const variableLengthExpr = this.mkLen(variable);
     const lastLengthExpr = this.mkLen(last);
     const prefixLengthExpr = this.mkLen(prefix);
-    const isLonger = negate(this.mkLeLiteral(this.mkSub(variableLengthExpr, prefixLengthExpr), 0));
-    const isShorter = this.mkLeLiteral(
-      this.mkSub(this.mkSub(variableLengthExpr, prefixLengthExpr), lastLengthExpr),
-      0,
+    const isLonger = negate(this.mkAtMostLiteral(variableLengthExpr, prefixLengthExpr));
+    const statement = manager.beginScope();
+    const difference = this.mkSub(variableLengthExpr, prefixLengthExpr);
+    const isShorter = manager.closeScope(
+      statement,
+      this.mkAtMostLiteral(difference, lastLengthExpr),
     );
     const literals = [isLonger, isShorter];
     if (context.getAssignment(isLonger) !== L_TRUE || context.getAssignment(isShorter) !== L_TRUE) {
@@ -836,18 +905,29 @@ export abstract class TheorySeqSolve extends TheorySeqState {
       context.markLiteralAsRelevant(isShorter);
     } else if (this.isUnit(last)) {
       bs.push(last);
-      this.propagateEq(dep, literals, variable, this.mkConcat(bs, this.manager.sorts[last]), true);
+      this.propagateEq(dep, literals, variable, this.mkConcat(bs, manager.sorts[last]), true);
     } else {
       const left = this.sk.mkLeft([variable, prefix, last]);
       const right = this.sk.mkRight([variable, prefix, last]);
-      this.propagateEq(dep, literals, variable, this.mkConcat2(prefix, left), true);
-      this.propagateEq(dep, literals, last, this.mkConcat2(left, right), true);
+      const variableValue = this.mkConcat2(prefix, left);
+      const lastValue = this.mkConcat2(left, right);
+      this.propagateEq(dep, literals, variable, variableValue, true);
+      this.propagateEq(dep, literals, last, lastValue, true);
     }
-    return true;
+    return manager.closeScope(scope, true);
+  }
+
+  private mkAtMostLiteral(first: number, second: number) {
+    const scope = this.manager.beginScope();
+    const literal = this.mkLeLiteral(this.mkSub(first, second), 0);
+    return this.manager.closeScope(scope, literal);
   }
 
   protected branchBinaryVariable() {
-    return this.eqs.items.some((eq) => this.branchBinaryVariableOf(eq));
+    const size = this.eqs.size;
+    for (let index = 0; index < size; index++)
+      if (this.branchBinaryVariableOf(this.eqs.get(index))) return true;
+    return false;
   }
 
   private branchBinaryVariableOf(eq: DepEq) {
@@ -869,34 +949,48 @@ export abstract class TheorySeqSolve extends TheorySeqState {
     }
     const xsSize = Rational.of(BigInt(match.xs.length));
     const ysSize = Rational.of(BigInt(match.ys.length));
+    const manager = this.manager;
+    const scope = manager.beginScope();
     if (!xLength.add(xsSize).equals(yLength.add(ysSize))) {
-      const difference = this.mkSub(this.mkLen(match.x), this.mkLen(match.y));
-      const offset = this.mkInt(match.ys.length - match.xs.length);
+      const xLengthExpr = this.mkLen(match.x);
+      const statement = manager.beginScope();
+      const difference = manager.leaveTemporaries(
+        statement,
+        this.mkSub(xLengthExpr, this.mkLen(match.y)),
+      );
+      const offset = manager.hold(this.mkInt(match.ys.length - match.xs.length));
       this.propagateLit(eq.dep, [], this.mkEqLiteral(difference, offset, false));
-      return true;
+      return manager.closeScope(scope, true);
     }
     if (xLength.compare(ysSize) <= 0) {
       this.eqDeps = eq.dep;
-      if (this.eqSolver.branchUnitVariableOf(match.x, match.ys)) return true;
+      if (this.eqSolver.branchUnitVariableOf(match.x, match.ys))
+        return manager.closeScope(scope, true);
     }
-    const literal = this.mkLiteralOf(
+    const statement = manager.beginScope();
+    const isAtMost = manager.leaveTemporaries(
+      statement,
       this.mkArith(OP_LE, [this.mkLen(match.x), this.mkInt(match.ys.length)]),
     );
+    const literal = this.mkLiteralOf(isAtMost);
     if (context.getAssignment(literal) === L_FALSE) {
       const left = this.sk.mkLeft([match.x, match.y]);
       const right = this.sk.mkRight([match.x, match.y]);
       const ysLeft = this.mkConcat([...match.ys, left]);
       const xs = this.mkConcat(match.xs);
+      const leftRight = this.mkConcat2(left, right);
       const notLiteral = [negate(literal)];
       this.propagateEq(eq.dep, notLiteral, match.x, ysLeft);
-      this.propagateEq(eq.dep, notLiteral, match.y, this.mkConcat2(left, right));
+      this.propagateEq(eq.dep, notLiteral, match.y, leftRight);
       this.propagateEq(eq.dep, notLiteral, right, xs);
     } else context.markLiteralAsRelevant(literal);
-    return true;
+    return manager.closeScope(scope, true);
   }
 
   protected branchUnitVariable() {
-    for (const eq of this.eqs.items) {
+    const size = this.eqs.size;
+    for (let index = 0; index < size; index++) {
+      const eq = this.eqs.get(index);
       this.eqDeps = eq.dep;
       if (this.eqSolver.branchUnitVariable(eq.ls, eq.rs)) return true;
     }
@@ -904,21 +998,34 @@ export abstract class TheorySeqSolve extends TheorySeqState {
   }
 
   private branchTernaryVariable() {
-    return this.eqs.items.some(
-      (eq) => this.branchTernaryVariableRhs(eq) || this.branchTernaryVariableLhs(eq),
-    );
+    const manager = this.manager;
+    const size = this.eqs.size;
+    for (let index = 0; index < size; index++) {
+      const eq = this.eqs.get(index);
+      const rhsScope = manager.beginScope();
+      if (manager.closeScope(rhsScope, this.branchTernaryVariableRhs(eq))) return true;
+      const lhsScope = manager.beginScope();
+      if (manager.closeScope(lhsScope, this.branchTernaryVariableLhs(eq))) return true;
+    }
+    return false;
   }
 
   private canAlignOf(isFromLeft: boolean, ls: readonly number[], rs: readonly number[]) {
-    const pair = this.manager.mkApp(OP_EQ, [this.mkConcat(ls), this.mkConcat(rs)], SORT_BOOL);
+    const manager = this.manager;
+    const scope = manager.beginScope();
+    const left = this.mkConcat(ls);
+    const right = this.mkConcat(rs);
+    const pair = manager.hold(manager.mkApp(OP_EQ, [left, right], SORT_BOOL));
     const overlap = isFromLeft ? this.overlapLeft : this.overlapRight;
-    const cached = overlap.get(pair);
-    if (cached !== undefined) return cached;
-    const result = isFromLeft
-      ? this.eqSolver.canAlignFromLhs(ls, rs)
-      : this.eqSolver.canAlignFromRhs(ls, rs);
-    overlap.set(this.keep(pair), result);
-    return result;
+    let result = overlap.get(pair);
+    if (result === undefined) {
+      result = isFromLeft
+        ? this.eqSolver.canAlignFromLhs(ls, rs)
+        : this.eqSolver.canAlignFromRhs(ls, rs);
+      manager.incRef(pair);
+      overlap.set(pair, result);
+    }
+    return manager.closeScope(scope, result);
   }
 
   private ensureLengths(exprs: readonly number[]) {
@@ -936,15 +1043,15 @@ export abstract class TheorySeqSolve extends TheorySeqState {
     const ys = this.mkConcat(match.ys);
     const y1ys = this.mkConcat2(match.y1, ys);
     const align = this.sk.mkAlignR([xs, match.y1, ys, match.y2]);
+    const alignXs = this.mkConcat2(align, xs);
+    const y1ysAlign = this.mkConcat2(y1ys, align);
     const dep = eq.dep;
-    let isPropagated = false;
-    if (this.propagateLit(dep, [], this.mkGeLiteral(this.mkLen(match.y2), match.xs.length)))
-      isPropagated = true;
-    const difference = this.mkSub(this.mkLen(match.x), this.mkLen(match.y1));
-    if (this.propagateLit(dep, [], this.mkGeLiteral(difference, match.ys.length)))
-      isPropagated = true;
-    if (this.propagateEq(dep, [], match.x, this.mkConcat2(y1ys, align), true)) isPropagated = true;
-    if (this.propagateEq(dep, [], match.y2, this.mkConcat2(align, xs), true)) isPropagated = true;
+    const isY2Long = this.mkLengthAtLeast(match.y2, match.xs.length);
+    let isPropagated = this.propagateLit(dep, [], isY2Long);
+    const isXLonger = this.mkLongerLiteral(match.x, match.y1, match.ys.length);
+    if (this.propagateLit(dep, [], isXLonger)) isPropagated = true;
+    if (this.propagateEq(dep, [], match.x, y1ysAlign, true)) isPropagated = true;
+    if (this.propagateEq(dep, [], match.y2, alignXs, true)) isPropagated = true;
     return isPropagated;
   }
 
@@ -958,20 +1065,38 @@ export abstract class TheorySeqSolve extends TheorySeqState {
     const ys = this.mkConcat(match.ys);
     const ysy2 = this.mkConcat2(ys, match.y2);
     const align = this.sk.mkAlignL([xs, match.y1, ys, match.y2]);
+    const xsAlign = this.mkConcat2(xs, align);
+    const alignYsy2 = this.mkConcat2(align, ysy2);
     const dep = eq.dep;
-    let isPropagated = false;
-    if (this.propagateLit(dep, [], this.mkGeLiteral(this.mkLen(match.y1), match.xs.length)))
-      isPropagated = true;
-    const difference = this.mkSub(this.mkLen(match.x), this.mkLen(match.y2));
-    if (this.propagateLit(dep, [], this.mkGeLiteral(difference, match.ys.length)))
-      isPropagated = true;
-    if (this.propagateEq(dep, [], match.x, this.mkConcat2(align, ysy2), true)) isPropagated = true;
-    if (this.propagateEq(dep, [], match.y1, this.mkConcat2(xs, align), true)) isPropagated = true;
+    const isY1Long = this.mkLengthAtLeast(match.y1, match.xs.length);
+    let isPropagated = this.propagateLit(dep, [], isY1Long);
+    const isXLonger = this.mkLongerLiteral(match.x, match.y2, match.ys.length);
+    if (this.propagateLit(dep, [], isXLonger)) isPropagated = true;
+    if (this.propagateEq(dep, [], match.x, alignYsy2, true)) isPropagated = true;
+    if (this.propagateEq(dep, [], match.y1, xsAlign, true)) isPropagated = true;
     return isPropagated;
   }
 
+  private mkLengthAtLeast(seq: number, bound: number) {
+    const scope = this.manager.beginScope();
+    return this.manager.closeScope(scope, this.mkGeLiteral(this.mkLen(seq), bound));
+  }
+
+  private mkLongerLiteral(first: number, second: number, bound: number) {
+    const scope = this.manager.beginScope();
+    const firstLength = this.mkLen(first);
+    const literal = this.mkDifferenceLiteral(firstLength, this.mkLen(second), bound);
+    return this.manager.closeScope(scope, literal);
+  }
+
   private branchQuatVariable() {
-    return this.eqs.items.some((eq) => this.branchQuatVariableOf(eq));
+    const manager = this.manager;
+    const size = this.eqs.size;
+    for (let index = 0; index < size; index++) {
+      const scope = manager.beginScope();
+      if (manager.closeScope(scope, this.branchQuatVariableOf(this.eqs.get(index)))) return true;
+    }
+    return false;
   }
 
   private mkAlignment(first: number, second: number): Literal {
@@ -982,9 +1107,11 @@ export abstract class TheorySeqSolve extends TheorySeqState {
       if (manager.getArg(first, 1) === manager.getArg(second, 1) && firstPrefix !== secondPrefix)
         return this.mkAlignment(firstPrefix, secondPrefix);
     }
-    return this.mkSimplifiedLiteral(
+    const scope = manager.beginScope();
+    const literal = this.mkSimplifiedLiteral(
       this.mkArith(OP_LE, [this.mkSub(this.mkLen(first), this.mkLen(second)), this.mkInt(0)]),
     );
+    return manager.closeScope(scope, literal);
   }
 
   private branchQuatVariableOf(eq: DepEq) {
@@ -1025,14 +1152,8 @@ export abstract class TheorySeqSolve extends TheorySeqState {
       literals.push(negate(literal));
     }
     const isAligned = this.mkAlignment(match.x1, match.y1);
-    const isRightLonger = this.mkGeLiteral(
-      this.mkSub(this.mkLen(match.y1), this.mkLen(match.x1)),
-      match.xs.length,
-    );
-    const isLeftLonger = this.mkGeLiteral(
-      this.mkSub(this.mkLen(match.x1), this.mkLen(match.y1)),
-      match.ys.length,
-    );
+    const isRightLonger = this.mkLongerLiteral(match.y1, match.x1, match.xs.length);
+    const isLeftLonger = this.mkLongerLiteral(match.x1, match.y1, match.ys.length);
     const aligned = context.getAssignment(isAligned);
     if (aligned === L_UNDEF) {
       context.markLiteralAsRelevant(isAligned);
@@ -1057,14 +1178,18 @@ export abstract class TheorySeqSolve extends TheorySeqState {
     const leftLonger = context.getAssignment(isLeftLonger);
     if (aligned === L_TRUE && rightLonger === L_TRUE) {
       const align = this.sk.mkAlignM(match.y1, match.x1, xs, match.x2);
-      this.propagateEq(dep, [isRightLonger], this.mkConcat2(x1xs, align), match.y1, true);
-      this.propagateEq(dep, [isRightLonger], match.x2, this.mkConcat2(align, ysy2), true);
+      const x1xsAlign = this.mkConcat2(x1xs, align);
+      const alignYsy2 = this.mkConcat2(align, ysy2);
+      this.propagateEq(dep, [isRightLonger], x1xsAlign, match.y1, true);
+      this.propagateEq(dep, [isRightLonger], match.x2, alignYsy2, true);
       return true;
     }
     if (aligned === L_FALSE && leftLonger === L_TRUE) {
       const align = this.sk.mkAlignM(match.x1, match.y1, ys, match.y2);
-      this.propagateEq(dep, [isLeftLonger], match.x1, this.mkConcat2(y1ys, align), true);
-      this.propagateEq(dep, [isLeftLonger], this.mkConcat2(align, xsx2), match.y2, true);
+      const y1ysAlign = this.mkConcat2(y1ys, align);
+      const alignXsx2 = this.mkConcat2(align, xsx2);
+      this.propagateEq(dep, [isLeftLonger], match.x1, y1ysAlign, true);
+      this.propagateEq(dep, [isLeftLonger], alignXsx2, match.y2, true);
       return true;
     }
     if (aligned === L_FALSE && rightLonger === L_TRUE)
@@ -1088,7 +1213,7 @@ export abstract class TheorySeqSolve extends TheorySeqState {
     const size = this.eqs.size;
     const start = this.context.getRandomValue();
     for (let index = 0; index < size; index++)
-      if (this.branchVariableEqOf(this.eqs.items[(index + start) % size])) return true;
+      if (this.branchVariableEqOf(this.eqs.get((index + start) % size))) return true;
     return this.context.isInconsistent();
   }
 
@@ -1119,44 +1244,50 @@ export abstract class TheorySeqSolve extends TheorySeqState {
     rs: readonly number[],
   ) {
     const context = this.context;
+    const manager = this.manager;
     if (ls.length === 0) return false;
     const left = ls[0];
     if (!this.isVar(left)) return false;
     const rest = ls.slice(1);
-    if (
-      this.canBeEqual(rest, rs) &&
-      this.assumeEquality(left, this.mkEmpty(this.manager.sorts[left]))
-    )
+    const mkPrefix = (size: number) => mkConcatOf(manager, rs.slice(0, size), manager.sorts[rs[0]]);
+    let prefix = assign(manager, -1, this.mkEmpty(manager.sorts[left]));
+    try {
+      if (this.canBeEqual(rest, rs) && this.assumeEquality(left, prefix)) return true;
+      for (; position.start < rs.length; position.start++) {
+        const index = position.start;
+        if (left === rs[index]) return false;
+        if (!this.canBeEqual(rest, rs.slice(index + 1))) continue;
+        prefix = assign(manager, prefix, mkPrefix(index + 1));
+        if (this.assumeEquality(left, prefix)) {
+          position.start++;
+          return true;
+        }
+      }
+      if (!rs.every((expr) => this.isUnit(expr))) return false;
+      const literals = [negate(this.mkEqEmpty(left))];
+      for (let index = 0; index < rs.length; index++)
+        if (this.canBeEqual(rest, rs.slice(index + 1))) {
+          prefix = assign(manager, prefix, mkPrefix(index + 1));
+          literals.push(negate(this.mkEqLiteral(left, prefix, false)));
+        }
+      for (const literal of literals) {
+        const value = context.getAssignment(literal);
+        if (value === L_FALSE) {
+          position.start = 0;
+          return false;
+        }
+        if (value === L_UNDEF) {
+          context.markLiteralAsRelevant(literal);
+          context.forcePhase(negate(literal));
+          position.start = 0;
+          return true;
+        }
+      }
+      this.setConflict(dep, literals);
       return true;
-    for (; position.start < rs.length; position.start++) {
-      const index = position.start;
-      if (left === rs[index]) return false;
-      if (!this.canBeEqual(rest, rs.slice(index + 1))) continue;
-      if (this.assumeEquality(left, this.mkConcat(rs.slice(0, index + 1)))) {
-        position.start++;
-        return true;
-      }
+    } finally {
+      manager.decRef(prefix);
     }
-    if (!rs.every((expr) => this.isUnit(expr))) return false;
-    const literals = [negate(this.mkEqEmpty(left))];
-    for (let index = 0; index < rs.length; index++)
-      if (this.canBeEqual(rest, rs.slice(index + 1)))
-        literals.push(negate(this.mkEqLiteral(left, this.mkConcat(rs.slice(0, index + 1)), false)));
-    for (const literal of literals) {
-      const value = context.getAssignment(literal);
-      if (value === L_FALSE) {
-        position.start = 0;
-        return false;
-      }
-      if (value === L_UNDEF) {
-        context.markLiteralAsRelevant(literal);
-        context.forcePhase(negate(literal));
-        position.start = 0;
-        return true;
-      }
-    }
-    this.setConflict(dep, literals);
-    return true;
   }
 
   private canBeEqual(inputLs: readonly number[], inputRs: readonly number[]) {
@@ -1179,11 +1310,17 @@ export abstract class TheorySeqSolve extends TheorySeqState {
   }
 
   protected assumeEquality(left: number, right: number) {
-    const context = this.context;
     const manager = this.manager;
     if (this.exclude.contains(left, right)) return false;
-    const eq = this.rewrite(manager.mkApp(OP_EQ, [left, right], SORT_BOOL));
-    if (eq === manager.trueExpr || eq === manager.falseExpr) return false;
+    const eq = this.rewriteOwned(manager.mkApp(OP_EQ, [left, right], SORT_BOOL));
+    const isAssumed =
+      eq !== manager.trueExpr && eq !== manager.falseExpr && this.assumeNodes(left, right);
+    manager.decRef(eq);
+    return isAssumed;
+  }
+
+  private assumeNodes(left: number, right: number) {
+    const context = this.context;
     const first = this.ensureEnodeOf(left);
     const second = this.ensureEnodeOf(right);
     if (first.root === second.root || context.isDiseq(first, second)) return false;
@@ -1198,20 +1335,42 @@ export abstract class TheorySeqSolve extends TheorySeqState {
     const lower = this.lowerBound2(expr);
     if (lower === undefined || !lower.isPositive() || lower.compare(Rational.of(2048n)) >= 0)
       return false;
-    const elems: number[] = [];
-    let seq = expr;
-    for (let index = 0n; index < lower.num; index++) {
-      const decomposition = this.decompose(seq);
-      elems.push(decomposition.head);
-      seq = decomposition.tail;
-    }
-    const empty = this.mkEmpty(this.manager.sorts[expr]);
-    elems.push(seq);
-    const tail = this.mkConcat(elems);
-    const isAtLeast = this.mkLiteralOf(
-      this.mkArith(OP_GE, [this.mkLen(expr), this.manager.mkNumeral(lower.num)]),
+    const manager = this.manager;
+    const elems = new RefVector(manager);
+    const rest = this.pushHeads(expr, lower.num, elems);
+    const head = assign(manager, -1, elems.items[elems.size - 1]);
+    const scope = manager.beginScope();
+    const empty = manager.hold(this.mkEmpty(manager.sorts[expr]));
+    elems.push(rest);
+    const whole = assign(
+      manager,
+      -1,
+      mkConcatOf(manager, elems.items, manager.sorts[elems.items[0]]),
     );
-    const eq = this.mkSeqEq(expr, tail);
+    const isAdded = this.addLengthCoherence(expr, lower, whole, rest, empty);
+    manager.endTemporaries(scope);
+    elems.reset();
+    manager.decRef(rest);
+    manager.decRef(whole);
+    manager.decRef(head);
+    return isAdded;
+  }
+
+  private addLengthCoherence(
+    expr: number,
+    lower: Rational,
+    whole: number,
+    rest: number,
+    empty: number,
+  ) {
+    const manager = this.manager;
+    const mkLengthBound = (op: number, seq: number, bound: number) => {
+      const statement = manager.beginScope();
+      return manager.leaveTemporaries(statement, this.mkArith(op, [this.mkLen(seq), bound]));
+    };
+    const lowerExpr = manager.hold(manager.mkNumeral(lower.num));
+    const isAtLeast = this.mkLiteralOf(mkLengthBound(OP_GE, expr, lowerExpr));
+    const eq = this.mkSeqEq(expr, whole);
     let isAdded = false;
     if (this.context.getAssignment(eq) !== L_TRUE) {
       this.addAxiomOf(negate(isAtLeast), eq);
@@ -1219,18 +1378,18 @@ export abstract class TheorySeqSolve extends TheorySeqState {
     }
     const length = this.mkLen(expr);
     const upper = this.upperBound(length);
-    if (upper === undefined) return this.assumeEquality(seq, empty) || isAdded;
-    const isAtMost = this.mkArith(OP_LE, [length, this.manager.mkNumeral(upper.num)]);
+    if (upper === undefined) return this.assumeEquality(rest, empty) || isAdded;
+    const isAtMost = manager.hold(this.mkArith(OP_LE, [length, manager.mkNumeral(upper.num)]));
     if (upper.equals(lower)) {
       this.addAxiomOf(
         negate(isAtLeast),
         negate(this.mkLiteralOf(isAtMost)),
-        this.mkSeqEq(seq, empty),
+        this.mkSeqEq(rest, empty),
       );
       return true;
     }
     const isRestShort = this.mkLiteralOf(
-      this.mkArith(OP_LE, [this.mkLen(seq), this.manager.mkNumeral(upper.sub(lower).num)]),
+      mkLengthBound(OP_LE, rest, manager.mkNumeral(upper.sub(lower).num)),
     );
     if (this.context.getAssignment(isRestShort) !== L_TRUE) {
       this.addAxiomOf(negate(isAtLeast), negate(this.mkLiteralOf(isAtMost)), isRestShort);
@@ -1242,27 +1401,25 @@ export abstract class TheorySeqSolve extends TheorySeqState {
   protected checkLengthCoherenceOf(expr: number) {
     if (!this.isVar(expr) || !this.rep.isRoot(expr)) return false;
     if (!this.checkLengthCoherence0(expr)) {
-      const empty = this.mkEmpty(this.manager.sorts[expr]);
-      const decomposition = this.decompose(expr);
-      const conc = this.mkConcat2(decomposition.head, decomposition.tail);
-      if (this.propagateIsConc(expr, conc)) this.assumeEquality(decomposition.tail, empty);
+      const manager = this.manager;
+      const scope = manager.beginScope();
+      const empty = manager.hold(this.mkEmpty(manager.sorts[expr]));
+      const parts = this.decompose(expr);
+      const whole = this.mkConcat2(parts.head, parts.tail);
+      if (this.propagateIsConc(expr, whole)) this.assumeEquality(parts.tail, empty);
+      manager.endTemporaries(scope);
     }
     return true;
   }
 
   private checkLengthCoherence0(expr: number) {
     if (!this.isVar(expr) || !this.rep.isRoot(expr)) return false;
-    const empty = this.mkEmpty(this.manager.sorts[expr]);
-    if (!this.propagateLengthCoherence(expr) && !this.assumeEquality(expr, empty)) return false;
-    if (this.context.scopeLevel !== this.context.baseLevel) {
-      const kept = this.keep(expr);
-      this.trailStack.push(() => {
-        this.replay.push(() => {
-          this.checkLengthCoherenceOf(kept);
-        });
-      });
-    }
-    return true;
+    const manager = this.manager;
+    const scope = manager.beginScope();
+    const empty = manager.hold(this.mkEmpty(manager.sorts[expr]));
+    const isAdded = this.propagateLengthCoherence(expr) || this.assumeEquality(expr, empty);
+    if (isAdded) this.pushReplay(expr, (replayed) => this.checkLengthCoherenceOf(replayed));
+    return manager.closeScope(scope, isAdded);
   }
 
   private propagateIsConc(expr: number, conc: number) {
@@ -1278,13 +1435,13 @@ export abstract class TheorySeqSolve extends TheorySeqState {
   }
 
   protected checkLengthCoherence() {
-    const numLengths = this.lengths.length;
+    const numLengths = this.lengths.size;
     for (let index = 0; index < numLengths; index++)
-      if (this.checkLengthCoherence0(this.manager.getArg(this.lengths[index], 0))) return true;
+      if (this.checkLengthCoherence0(this.manager.getArg(this.lengths.items[index], 0))) return true;
     let isChanged = false;
-    const size = this.lengths.length;
+    const size = this.lengths.size;
     for (let index = 0; index < size; index++) {
-      const expr = this.manager.getArg(this.lengths[index], 0);
+      const expr = this.manager.getArg(this.lengths.items[index], 0);
       if (this.checkLengthCoherenceOf(expr)) return true;
       if (!this.context.isEInternalized(expr)) isChanged = true;
       const node = this.ensureEnodeOf(expr);
@@ -1297,7 +1454,7 @@ export abstract class TheorySeqSolve extends TheorySeqState {
   protected reduceLengthEq() {
     const start = this.context.getRandomValue();
     for (let index = 0; !this.context.isInconsistent() && index < this.eqs.size; index++) {
-      const eq = this.eqs.items[(index + start) % this.eqs.size];
+      const eq = this.eqs.get((index + start) % this.eqs.size);
       if (this.reduceLengthEqOf(eq.ls, eq.rs, eq.dep)) return true;
     }
     return false;
@@ -1312,17 +1469,32 @@ export abstract class TheorySeqSolve extends TheorySeqState {
       return true;
     const other = this.canonize(secondExpr, { dep: null, isChanged: false });
     if (other === undefined) return false;
-    const eqs: EqPair[] = [];
-    if (this.seqRewriter.reduceEq(canonical, other, eqs) === undefined) {
-      this.exclude.update(this.keep(firstExpr), this.keep(secondExpr));
-      return true;
-    }
-    if (eqs.some((eq) => this.exclude.contains(eq.left, eq.right))) return true;
-    this.context.assumeEq(first, second);
-    return false;
+    const eqs = this.newEqs;
+    eqs.reset();
+    const isSatisfiable = this.seqRewriter.reduceEq(canonical, other, eqs) !== undefined;
+    let isExcluded = !isSatisfiable;
+    if (!isSatisfiable) this.exclude.update(firstExpr, secondExpr);
+    for (let index = 0; !isExcluded && index < eqs.size; index += 2)
+      isExcluded = this.exclude.contains(eqs.items[index], eqs.items[index + 1]);
+    if (!isExcluded) this.context.assumeEq(first, second);
+    manager.decRef(other);
+    return isExcluded;
+  }
+
+  private setCanonical(expr: number) {
+    const canonical = this.canonize(expr, { dep: null, isChanged: false });
+    if (canonical === undefined) return false;
+    this.canonical = assignOwned(this.manager, this.canonical, canonical);
+    return true;
   }
 
   protected checkExtensionality() {
+    const isExtensional = this.checkVarsExtensionality();
+    this.canonical = assign(this.manager, this.canonical, -1);
+    return isExtensional;
+  }
+
+  private checkVarsExtensionality() {
     const context = this.context;
     const size = this.getNumVars();
     const seqs: number[] = [];
@@ -1331,24 +1503,21 @@ export abstract class TheorySeqSolve extends TheorySeqState {
       const expr = node.owner;
       if (this.isNthU(expr) && node.isCgr()) {
         const firstRoot = node.getArg(0).root;
-        const secondRoot = node.getArg(1).root;
-        const canonical = this.canonize(firstRoot.owner, { dep: null, isChanged: false });
-        if (canonical === undefined) return false;
-        for (const parent of secondRoot.parents)
+        if (!this.setCanonical(firstRoot.owner)) return false;
+        for (const parent of node.getArg(1).root.parents)
           if (
             parent !== node &&
             parent.isCgr() &&
             this.isNthU(parent.owner) &&
-            !this.checkExtensionalityOf(canonical, firstRoot, parent.getArg(0).root)
+            !this.checkExtensionalityOf(this.canonical, firstRoot, parent.getArg(0).root)
           )
             return false;
       }
       if (node.root !== node || !this.isSeq(expr)) continue;
       if (seqs.length > 0 && context.isRelevant(expr) && context.isShared(node)) {
-        const canonical = this.canonize(expr, { dep: null, isChanged: false });
-        if (canonical === undefined) return false;
+        if (!this.setCanonical(expr)) return false;
         for (const other of seqs)
-          if (!this.checkExtensionalityOf(canonical, node, this.getEnode(other))) return false;
+          if (!this.checkExtensionalityOf(this.canonical, node, this.getEnode(other))) return false;
       }
       seqs.push(thVar);
     }

@@ -18,7 +18,9 @@ import {
   SORT_BOOL,
   SORT_INT,
 } from "./ast";
+import { assign } from "./expr-ref";
 import { Rational } from "./rational";
+import { RefVector } from "./ref-vector";
 import { isEmptySeq, mkConcatOf, mkSeqApp } from "./seq-decl-plugin";
 import type { SeqAxioms } from "./seq-axioms";
 
@@ -62,11 +64,19 @@ const isSameList = (first: readonly number[], second: readonly number[]) =>
   first.length === second.length && first.every((expr, index) => expr === second[index]);
 
 export class SeqEqSolver {
+  private clause: RefVector;
+
   constructor(
     private manager: AstManager,
     private host: SeqEqSolverHost,
     private axioms: SeqAxioms,
-  ) {}
+  ) {
+    this.clause = new RefVector(manager);
+  }
+
+  release() {
+    this.clause.reset();
+  }
 
   private isOp(expr: number, op: number) {
     return this.manager.getOp(expr) === op;
@@ -77,11 +87,11 @@ export class SeqEqSolver {
   }
 
   private mkEq(first: number, second: number) {
-    return this.manager.mkApp(OP_EQ, [first, second], SORT_BOOL);
+    return this.manager.hold(this.manager.mkApp(OP_EQ, [first, second], SORT_BOOL));
   }
 
   private mkConcat(exprs: readonly number[], sort: number) {
-    return mkConcatOf(this.manager, exprs, sort);
+    return this.manager.hold(mkConcatOf(this.manager, exprs, sort));
   }
 
   reduce(ls: readonly number[], rs: readonly number[]) {
@@ -96,19 +106,35 @@ export class SeqEqSolver {
     );
   }
 
-  private addConsequence(...clause: number[]) {
-    this.host.addConsequence(true, clause);
+  private addConsequence(...exprs: number[]) {
+    this.clause.reset();
+    for (const expr of exprs) this.clause.push(expr);
+    this.host.addConsequence(true, this.clause.items);
   }
 
   private reduceItos1(ls: readonly number[], rs: readonly number[]) {
     if (ls.length !== 1 || rs.length !== 1) return false;
     if (!this.isOp(ls[0], OP_STRING_ITOS) || !this.isOp(rs[0], OP_STRING_ITOS)) return false;
-    const first = this.manager.getArg(ls[0], 0);
-    const second = this.manager.getArg(rs[0], 0);
+    const manager = this.manager;
+    const first = manager.getArg(ls[0], 0);
+    const second = manager.getArg(rs[0], 0);
+    const scope = manager.beginScope();
     const eq = this.mkEq(first, second);
-    this.addConsequence(eq, this.axioms.mkLe(first, -1));
-    this.addConsequence(eq, this.axioms.mkLe(second, -1));
-    return true;
+    this.addBounded(eq, first);
+    this.addBounded(eq, second);
+    return manager.closeScope(scope, true);
+  }
+
+  private addBounded(eq: number, expr: number) {
+    const scope = this.manager.beginScope();
+    this.addConsequence(eq, this.axioms.mkLe(expr, -1));
+    this.manager.endTemporaries(scope);
+  }
+
+  private addNegative(expr: number) {
+    const scope = this.manager.beginScope();
+    this.addConsequence(this.axioms.mkLe(expr, -1));
+    return this.manager.closeScope(scope, true);
   }
 
   private reduceItos2(ls: readonly number[], rs: readonly number[]) {
@@ -119,8 +145,7 @@ export class SeqEqSolver {
           ? rs[0]
           : undefined;
     if (itos === undefined) return false;
-    this.addConsequence(this.axioms.mkLe(this.manager.getArg(itos, 0), -1));
-    return true;
+    return this.addNegative(this.manager.getArg(itos, 0));
   }
 
   private reduceItos3(ls: readonly number[], rs: readonly number[]) {
@@ -129,20 +154,21 @@ export class SeqEqSolver {
     if (!isLeft && !(rs.length === 1 && this.isOp(rs[0], OP_STRING_ITOS))) return false;
     const number = manager.getArg(isLeft ? ls[0] : rs[0], 0);
     const digits = isLeft ? rs : ls;
-    if (digits.length === 0) {
-      this.addConsequence(this.axioms.mkLe(number, -1));
-      return true;
-    }
+    if (digits.length === 0) return this.addNegative(number);
+    const skolem = this.axioms.skolem;
     for (const digit of digits) {
       if (!this.isUnit(digit)) continue;
+      const scope = manager.beginScope();
       const isDigit = this.axioms.isDigit(manager.getArg(digit, 0));
       if (this.host.expr2rep(isDigit) !== manager.trueExpr) this.addConsequence(isDigit);
+      manager.endTemporaries(scope);
     }
     if (!digits.every((digit) => this.isUnit(digit))) return false;
     let num = -1;
     for (const digit of digits) {
-      const value = this.axioms.skolem.mkDigit2int(manager.getArg(digit, 0));
-      num =
+      const scope = manager.beginScope();
+      const value = skolem.mkDigit2int(manager.getArg(digit, 0));
+      const next =
         num === -1
           ? value
           : manager.mkApp(
@@ -150,29 +176,35 @@ export class SeqEqSolver {
               [manager.mkApp(OP_MUL, [manager.mkNumeral(10n), num], SORT_INT), value],
               SORT_INT,
             );
+      num = assign(manager, num, next);
+      manager.endTemporaries(scope);
     }
-    this.addConsequence(this.axioms.rewrite(this.mkEq(number, num)));
+    const scope = manager.beginScope();
+    this.addConsequence(this.axioms.rewrite(manager.mkApp(OP_EQ, [number, num], SORT_BOOL)));
     if (digits.length > 1) {
-      const value = this.axioms.skolem.mkDigit2int(manager.getArg(digits[0], 0));
+      const inner = manager.beginScope();
+      const value = skolem.mkDigit2int(manager.getArg(digits[0], 0));
       this.addConsequence(this.axioms.mkGe(value, 1));
+      manager.endTemporaries(inner);
     }
     const term = this.mkConcat(digits, manager.sorts[digits[0]]);
     this.host.addSolution(mkSeqApp(manager, OP_STRING_ITOS, [number]), term);
+    manager.endTemporaries(scope);
+    manager.decRef(num);
     return true;
   }
 
   private reduceUnit(ls: readonly number[], rs: readonly number[]) {
     if (isSameList(ls, rs)) return true;
+    return this.solveVar(ls, rs) || this.solveVar(rs, ls);
+  }
+
+  private solveVar(ls: readonly number[], rs: readonly number[]) {
+    if (ls.length !== 1 || !this.isVar(ls[0]) || this.occurs(ls[0], rs)) return false;
     const manager = this.manager;
-    if (ls.length === 1 && this.isVar(ls[0]) && !this.occurs(ls[0], rs)) {
-      this.host.addSolution(ls[0], this.mkConcat(rs, manager.sorts[ls[0]]));
-      return true;
-    }
-    if (rs.length === 1 && this.isVar(rs[0]) && !this.occurs(rs[0], ls)) {
-      this.host.addSolution(rs[0], this.mkConcat(ls, manager.sorts[rs[0]]));
-      return true;
-    }
-    return false;
+    const scope = manager.beginScope();
+    this.host.addSolution(ls[0], this.mkConcat(rs, manager.sorts[ls[0]]));
+    return manager.closeScope(scope, true);
   }
 
   private reduceUbv2s(ls: readonly number[], rs: readonly number[]) {
@@ -188,25 +220,27 @@ export class SeqEqSolver {
     const match = this.matchSelfBinaryEq(ls, rs);
     if (match === undefined) return false;
     if (match.xs.length !== match.ys.length) {
-      this.host.addConsequence(true, []);
+      this.addConsequence();
       return true;
     }
     if (match.xs.length === 0) return true;
     if (match.xs.length !== 1) return false;
     const host = this.host;
     if (host.expr2rep(match.xs[0]) === host.expr2rep(match.ys[0])) return false;
+    const manager = this.manager;
+    const scope = manager.beginScope();
     const eq = this.mkEq(match.xs[0], match.ys[0]);
     const value = host.expr2rep(eq);
-    if (value === this.manager.trueExpr) return false;
-    this.addConsequence(eq);
-    return value === this.manager.falseExpr;
+    if (value !== manager.trueExpr) this.addConsequence(eq);
+    return manager.closeScope(scope, value === manager.falseExpr);
   }
 
   private reduceNthSolved(ls: readonly number[], rs: readonly number[]) {
+    const manager = this.manager;
+    const scope = manager.beginScope();
     const solved = this.matchNthSolved(ls, rs) ?? this.matchNthSolved(rs, ls);
-    if (solved === undefined) return false;
-    this.host.addSolution(solved.x, solved.y);
-    return true;
+    if (solved !== undefined) this.host.addSolution(solved.x, solved.y);
+    return manager.closeScope(scope, solved !== undefined);
   }
 
   private matchNthSolved(ls: readonly number[], rs: readonly number[]) {
@@ -231,20 +265,22 @@ export class SeqEqSolver {
     const manager = this.manager;
     const length = this.host.getLength(variable).value;
     const count = Rational.of(BigInt(units.length));
+    const scope = manager.beginScope();
     if (length.compare(count) > 0) {
       this.addConsequence(
         this.axioms.mkLe(mkSeqApp(manager, OP_SEQ_LENGTH, [variable]), units.length),
       );
-      return true;
+      return manager.closeScope(scope, true);
     }
     const lengthValue = manager.mkNumeral(length.num);
     const lengthTerm = mkSeqApp(manager, OP_SEQ_LENGTH, [variable]);
     const isLength = this.mkEq(lengthValue, lengthTerm);
-    if (this.host.expr2rep(isLength) === manager.falseExpr) return false;
+    if (this.host.expr2rep(isLength) === manager.falseExpr)
+      return manager.closeScope(scope, false);
     const prefix = this.mkConcat(units.slice(0, Number(length.num)), manager.sorts[variable]);
     const eq = this.axioms.skolem.mkEq(variable, prefix);
     this.addConsequence(this.axioms.mkNot(isLength), eq);
-    return true;
+    return manager.closeScope(scope, true);
   }
 
   branchUnitVariable(ls: readonly number[], rs: readonly number[]) {

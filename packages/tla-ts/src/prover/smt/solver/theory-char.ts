@@ -14,10 +14,13 @@ import {
 import { BitBlaster } from "./bit-blaster";
 import type { Context } from "./context";
 import { type Enode, TheoryJustification } from "./enode";
+import { assign } from "./expr-ref";
 import { L_FALSE, L_TRUE, L_UNDEF } from "./lbool";
 import { type Literal, mkLiteral, negate } from "./literal";
 import type { ProtoModel } from "./proto-model";
+import { RefVector } from "./ref-vector";
 import { isSkolemOf, mkSkolem } from "./seq-decl-plugin";
+import type { CharFactory } from "./seq-factory";
 import { FC_CONTINUE, FC_DONE, Theory } from "./theory";
 import { getPresent } from "../../../get-present";
 
@@ -27,10 +30,11 @@ const NO_VALUE = -1;
 export class TheoryChar extends Theory {
   readonly name = "char";
   private bits: Literal[][] = [];
-  private ebits: number[][] = [];
+  private ebits: RefVector[] = [];
   private var2value: number[] = [];
   private value2var: number[] = [];
   private bitBlaster: BitBlaster;
+  private factory: CharFactory | undefined;
 
   constructor(context: Context) {
     super(context, FAMILY_CHAR);
@@ -89,15 +93,14 @@ export class TheoryChar extends Theory {
     const manager = this.manager;
     const expr = this.getExpr(thVar);
     while (this.bits.length <= thVar) this.bits.push([]);
-    while (this.ebits.length <= thVar) this.ebits.push([]);
+    while (this.ebits.length <= thVar) this.ebits.push(new RefVector(manager));
     context.pushTrail(() => {
       this.bits[thVar] = [];
-      this.ebits[thVar] = [];
+      this.ebits[thVar].reset();
     });
     const bits: Literal[] = [];
-    const ebits: number[] = [];
+    const ebits = this.ebits[thVar];
     this.bits[thVar] = bits;
-    this.ebits[thVar] = ebits;
     if (isSkolemOf(manager, expr, BITS2CHAR)) {
       for (const arg of manager.getArgs(expr)) {
         ebits.push(arg);
@@ -105,15 +108,12 @@ export class TheoryChar extends Theory {
       }
       return;
     }
-    for (let index = 0; index < this.manager.charBits; index++) {
-      const bit = mkSkolem(manager, "char.bit", [expr], SORT_BOOL, [index], [index]);
-      manager.incRef(bit);
-      ebits.push(bit);
-    }
-    for (const bit of ebits) context.internalize(bit, true);
-    for (const bit of ebits) bits.push(mkLiteral(context.getBoolVar(bit)));
+    for (let index = 0; index < this.manager.charBits; index++)
+      ebits.push(mkSkolem(manager, "char.bit", [expr], SORT_BOOL, [index], [index]));
+    for (const bit of ebits.items) context.internalize(bit, true);
+    for (const bit of ebits.items) bits.push(mkLiteral(context.getBoolVar(bit)));
     for (const bit of bits) context.markLiteralAsRelevant(bit);
-    const bits2char = mkSkolem(manager, BITS2CHAR, ebits, manager.sorts[expr]);
+    const bits2char = mkSkolem(manager, BITS2CHAR, ebits.items, manager.sorts[expr]);
     manager.incRef(bits2char);
     context.markAsRelevant(bits2char);
     const first = this.ensureEnodeOf(expr);
@@ -122,6 +122,7 @@ export class TheoryChar extends Theory {
       kind: "justification",
       justification: new TheoryJustification(this.id, [], []),
     });
+    manager.decRef(bits2char);
   }
 
   private internalizeLe(literal: Literal, term: number) {
@@ -131,10 +132,12 @@ export class TheoryChar extends Theory {
     const second = getPresent(context.getEnode(manager.getArg(term, 1))).getThVar(this.id);
     this.initBits(first);
     this.initBits(second);
-    const le = this.mkLiteralOf(this.bitBlaster.mkUle(this.ebits[first], this.ebits[second]));
+    const atMost = this.bitBlaster.mkUle(this.ebits[first].items, this.ebits[second].items);
+    const le = this.mkLiteralOf(atMost);
     context.markLiteralAsRelevant(le);
     context.mkThAxiom([negate(literal), le]);
     context.mkThAxiom([literal, negate(le)]);
+    manager.decRef(atMost);
   }
 
   private internalizeIsDigit(literal: Literal, term: number) {
@@ -148,14 +151,16 @@ export class TheoryChar extends Theory {
     this.initBits(thVar);
     this.initBits(zeroVar);
     this.initBits(nineVar);
-    const bits = this.ebits[thVar];
-    const atLeastZero = this.bitBlaster.mkUle(this.ebits[zeroVar], bits);
-    const atMostNine = this.bitBlaster.mkUle(bits, this.ebits[nineVar]);
+    const bits = this.ebits[thVar].items;
+    const atLeastZero = this.bitBlaster.mkUle(this.ebits[zeroVar].items, bits);
+    const atMostNine = this.bitBlaster.mkUle(bits, this.ebits[nineVar].items);
     const first = this.mkLiteralOf(atLeastZero);
     const second = this.mkLiteralOf(atMostNine);
     context.mkThAxiom([negate(literal), first]);
     context.mkThAxiom([negate(literal), second]);
     context.mkThAxiom([negate(first), negate(second), literal]);
+    manager.decRef(atMostNine);
+    manager.decRef(atLeastZero);
   }
 
   private getBits(thVar: number) {
@@ -219,19 +224,24 @@ export class TheoryChar extends Theory {
     const manager = this.manager;
     const charVar = getPresent(context.getEnode(char)).getThVar(this.id);
     this.initBits(charVar);
-    const sum = this.ebits[charVar].map((bit, position) => {
-      const thenValue = manager.mkNumeral(BigInt(1 << position));
-      const elseValue = manager.mkNumeral(0n);
-      return manager.mkApp(OP_ITE, [bit, thenValue, elseValue], SORT_INT);
-    });
-    const sumBits = manager.mkApp(OP_ADD, sum, SORT_INT);
-    manager.incRef(sumBits);
+    const bits = this.ebits[charVar].items;
+    const sum = new RefVector(manager);
+    for (let position = 0; position < bits.length; position++) {
+      const thenValue = assign(manager, -1, manager.mkNumeral(BigInt(1 << position)));
+      const elseValue = assign(manager, -1, manager.mkNumeral(0n));
+      sum.push(manager.mkApp(OP_ITE, [bits[position], thenValue, elseValue], SORT_INT));
+      manager.decRef(elseValue);
+      manager.decRef(thenValue);
+    }
+    const sumBits = assign(manager, -1, manager.mkApp(OP_ADD, sum.items, SORT_INT));
     const first = this.getEnode(thVar);
     const second = this.ensureEnodeOf(sumBits);
     context.pushEq(first, second, {
       kind: "justification",
       justification: new TheoryJustification(this.id, [], []),
     });
+    manager.decRef(sumBits);
+    sum.reset();
   }
 
   finalCheckEh() {
@@ -312,8 +322,9 @@ export class TheoryChar extends Theory {
     const maxVar = node.getThVar(this.id);
     this.initBits(maxVar);
     this.initBits(thVar);
-    const le = this.bitBlaster.mkUle(this.ebits[thVar], this.ebits[maxVar]);
+    const le = this.bitBlaster.mkUle(this.ebits[thVar].items, this.ebits[maxVar].items);
     this.context.assign(this.mkLiteralOf(le), null);
+    this.manager.decRef(le);
   }
 
   private enforceAckerman(inputFirst: number, inputSecond: number) {
@@ -325,8 +336,8 @@ export class TheoryChar extends Theory {
     const literals: Literal[] = [];
     this.initBits(first);
     this.initBits(second);
-    const firstBits = this.ebits[first];
-    const secondBits = this.ebits[second];
+    const firstBits = this.ebits[first].items;
+    const secondBits = this.ebits[second].items;
     for (let index = firstBits.length - 1; index >= 0; index--) {
       const bitEq = this.mkEqLiteral(firstBits[index], secondBits[index], false);
       literals.push(negate(bitEq));
@@ -350,10 +361,13 @@ export class TheoryChar extends Theory {
 
   initModel(model: ProtoModel) {
     const factory = model.getCharFactory();
+    this.factory = factory;
     for (const value of this.var2value) if (value !== NO_VALUE) factory.registerValue(value);
   }
 
   mkValue(node: Enode) {
-    return this.manager.mkChar(this.var2value[node.getThVar(this.id)]);
+    return getPresent(this.factory).addTrail(
+      this.manager.mkChar(this.var2value[node.getThVar(this.id)]),
+    );
   }
 }

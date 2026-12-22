@@ -3,6 +3,7 @@ import {
   FAMILY_SEQ,
   OP_EQ,
   OP_SEQ_AT,
+  OP_SEQ_CONCAT,
   OP_SEQ_CONTAINS,
   OP_SEQ_EXTRACT,
   OP_SEQ_FOLDL,
@@ -36,6 +37,7 @@ import {
 } from "./ast";
 import type { Context } from "./context";
 import type { Enode } from "./enode";
+import { assign, assignOwned, release } from "./expr-ref";
 import { ObjMap } from "./hashtable";
 import { L_FALSE, L_TRUE, L_UNDEF } from "./lbool";
 import {
@@ -47,7 +49,8 @@ import {
   TRUE_LITERAL,
 } from "./literal";
 import type { ProtoModel } from "./proto-model";
-import { mkSeqApp } from "./seq-decl-plugin";
+import { RefVector } from "./ref-vector";
+import { mkConcatOf, mkSeqApp } from "./seq-decl-plugin";
 import type { SeqFactory } from "./seq-factory";
 import { type DependentValue, FC_CONTINUE, FC_DONE, FC_GIVEUP } from "./theory";
 import { TheorySeqRegex } from "./theory-seq-regex";
@@ -179,8 +182,8 @@ export class TheorySeq extends TheorySeqRegex {
 
   private checkFixedLength(isZero: boolean, isCheckingLongStrings: boolean) {
     let isFound = false;
-    for (let index = 0; index < this.lengths.length; index++)
-      if (this.fixedLength(this.lengths[index], isZero, isCheckingLongStrings)) isFound = true;
+    for (let index = 0; index < this.lengths.size; index++)
+      if (this.fixedLength(this.lengths.items[index], isZero, isCheckingLongStrings)) isFound = true;
     return isFound;
   }
 
@@ -206,33 +209,31 @@ export class TheorySeq extends TheorySeqRegex {
     const isLength = this.mkEqLiteral(length, manager.mkNumeral(lower.num), false);
     if (context.getAssignment(isLength) === L_FALSE) return false;
     if (!isCheckingLongStrings && lower.num > 20n && !isZero) return false;
-    this.fixed.add(this.keep(expr));
+    this.fixed.add(expr);
     this.trailStack.push(() => {
       this.fixed.delete(expr);
     });
-    let seq = expr;
-    if (lower.isZero()) seq = this.mkEmpty(manager.sorts[expr]);
-    else if (!isZero) {
-      const elems: number[] = [];
-      for (let index = 0n; index < lower.num; index++) {
-        const decomposition = this.decompose(seq);
-        elems.push(decomposition.head);
-        seq = decomposition.tail;
-      }
-      seq = this.mkConcat(elems);
+    const scope = manager.beginScope();
+    const eq = this.mkSeqEq(this.mkFixedSeq(expr, lower.num, isZero), expr);
+    const isNew = context.getAssignment(eq) !== L_TRUE;
+    if (isNew) {
+      this.addAxiomOf(negate(isLength), eq);
+      this.pushReplay(length, (replayed) => this.fixedLength(replayed, false, false));
     }
-    const eq = this.mkSeqEq(seq, expr);
-    if (context.getAssignment(eq) === L_TRUE) return false;
-    this.addAxiomOf(negate(isLength), eq);
-    if (context.scopeLevel !== context.baseLevel) {
-      const kept = this.keep(length);
-      this.trailStack.push(() => {
-        this.replay.push(() => {
-          this.fixedLength(kept, false, false);
-        });
-      });
-    }
-    return true;
+    return manager.closeScope(scope, isNew);
+  }
+
+  private mkFixedSeq(expr: number, count: bigint, isZero: boolean) {
+    const manager = this.manager;
+    if (count === 0n) return manager.hold(this.mkEmpty(manager.sorts[expr]));
+    if (isZero) return expr;
+    const elems = new RefVector(manager);
+    const tail = this.pushHeads(expr, count, elems);
+    const seq = this.mkConcat(elems.items);
+    manager.hold(elems.items[elems.size - 1]);
+    elems.reset();
+    manager.releaseLater(tail);
+    return seq;
   }
 
   private checkContains() {
@@ -243,7 +244,7 @@ export class TheorySeq extends TheorySeqRegex {
 
   private solveNc(index: number) {
     const manager = this.manager;
-    const nc = this.ncs.items[index];
+    const nc = this.ncs.get(index);
     const text = manager.getArg(nc.contains, 0);
     const pattern = manager.getArg(nc.contains, 1);
     const value = this.context.getAssignment(nc.lengthGreater);
@@ -258,7 +259,9 @@ export class TheorySeq extends TheorySeqRegex {
       return false;
     }
     if (!this.sk.isTail(text)) this.addLengthLimit(text, this.maxUnfoldingDepth, true);
+    const scope = manager.beginScope();
     this.ax.unrollNotContains(nc.contains);
+    manager.endTemporaries(scope);
     return true;
   }
 
@@ -286,9 +289,9 @@ export class TheorySeq extends TheorySeqRegex {
       return { first, second, literal, isStrict };
     };
     for (let index = 0; index + 1 < size; index++) {
-      const outer = orient(this.lts.items[index]);
+      const outer = orient(this.lts.get(index));
       for (let other = index + 1; other < size; other++) {
-        const inner = orient(this.lts.items[other]);
+        const inner = orient(this.lts.get(other));
         if (
           getPresent(context.getEnode(outer.second)).root !==
           getPresent(context.getEnode(inner.first)).root
@@ -324,7 +327,7 @@ export class TheorySeq extends TheorySeqRegex {
 
   private checkIntString() {
     let isChanged = false;
-    for (const expr of this.intStrings) if (this.checkIntStringOf(expr)) isChanged = true;
+    for (const expr of this.intStrings.items) if (this.checkIntStringOf(expr)) isChanged = true;
     return isChanged;
   }
 
@@ -345,7 +348,7 @@ export class TheorySeq extends TheorySeqRegex {
 
   private branchItos() {
     let isChanged = false;
-    for (const expr of this.intStrings) if (this.branchItosOf(expr)) isChanged = true;
+    for (const expr of this.intStrings.items) if (this.branchItosOf(expr)) isChanged = true;
     return isChanged;
   }
 
@@ -373,13 +376,15 @@ export class TheorySeq extends TheorySeqRegex {
 
   private solveRecfuns() {
     for (let index = 0; index < this.recfuns.size && !this.context.isInconsistent(); index++) {
-      const term = this.recfuns.items[index];
+      const term = this.recfuns.get(index);
       const state = { dep: null, isChanged: false };
       const canonical = this.canonize(term, state);
-      if (canonical !== undefined && canonical !== term) {
+      if (canonical === undefined) continue;
+      if (canonical !== term) {
         this.addSolution(term, canonical, state.dep);
         this.recfuns.eraseAndSwap(index--);
       }
+      this.manager.decRef(canonical);
     }
     return this.isNewPropagation || this.context.isInconsistent();
   }
@@ -398,23 +403,28 @@ export class TheorySeq extends TheorySeqRegex {
           if (this.isSeq(arg) || this.sk.isSkolem(arg)) todo.push(arg);
         continue;
       }
-      const tracker = this.keep(this.ax.lengthLimit(expr, limit));
-      const previous = this.limitMap.get(expr);
-      if (previous !== undefined && limit <= previous) continue;
-      this.limitMap.set(this.keep(expr), limit);
-      this.lengthLimits.push(tracker);
-      this.trailStack.push(() => {
-        this.lengthLimits.pop();
-      });
-      this.trailStack.push(() => {
-        if (previous === undefined) this.limitMap.delete(expr);
-        else this.limitMap.set(expr, previous);
-      });
-      if (isSearching) {
-        const depth = this.sk.mkMaxUnfoldingDepth(this.maxUnfoldingDepth);
-        this.addAxiomOf(negate(this.mkLiteralOf(depth)), this.mkLiteralOf(tracker));
-      }
+      const scope = manager.beginScope();
+      this.addLengthLimitOf(expr, limit, isSearching);
+      manager.endTemporaries(scope);
     }
+  }
+
+  private addLengthLimitOf(expr: number, limit: number, isSearching: boolean) {
+    const tracker = this.ax.lengthLimit(expr, limit);
+    const previous = this.limitMap.get(expr);
+    if (previous !== undefined && limit <= previous) return;
+    this.limitMap.set(expr, limit);
+    this.lengthLimits.push(tracker);
+    this.trailStack.push(() => {
+      this.lengthLimits.pop();
+    });
+    this.trailStack.push(() => {
+      if (previous === undefined) this.limitMap.delete(expr);
+      else this.limitMap.set(expr, previous);
+    });
+    if (!isSearching) return;
+    const depth = this.sk.mkMaxUnfoldingDepth(this.maxUnfoldingDepth);
+    this.addAxiomOf(negate(this.mkLiteralOf(depth)), this.mkLiteralOf(tracker));
   }
 
   assignEh(boolVar: BoolVar, isTrue: boolean) {
@@ -428,35 +438,13 @@ export class TheorySeq extends TheorySeqRegex {
         this.propagateNotAffix(expr);
         return;
       }
-      const first = this.rewrite(manager.getArg(expr, 0));
-      const second = this.rewrite(manager.getArg(expr, 1));
-      const isPrefix = op === OP_SEQ_PREFIX;
-      const inverse = isPrefix
-        ? this.sk.mkPrefixInv(first, second)
-        : this.sk.mkSuffixInv(first, second);
-      const whole = isPrefix ? this.mkConcat2(first, inverse) : this.mkConcat2(inverse, first);
-      this.propagateEq(null, [literal], whole, second, true);
-      this.propagateEq(null, [literal], this.mkLen(whole), this.mkLen(second), false);
+      this.propagateAffix(expr, literal, op === OP_SEQ_PREFIX);
       return;
     }
     if (op === OP_SEQ_CONTAINS) {
       if (this.canonizes(isTrue, expr)) return;
-      const text = this.rewrite(manager.getArg(expr, 0));
-      const pattern = this.rewrite(manager.getArg(expr, 1));
-      if (isTrue) {
-        const left = this.sk.mkContainsLeft(text, pattern);
-        const right = this.sk.mkContainsRight(text, pattern);
-        const whole = this.mkConcat([left, pattern, right]);
-        const original = manager.getArg(expr, 0);
-        this.propagateEq(null, [literal], whole, original, true);
-        this.propagateEq(null, [literal], this.mkLen(whole), this.mkLen(original), false);
-        return;
-      }
-      this.propagateLit(null, [literal], negate(this.mkEqEmpty(pattern)));
-      const dep = this.mkLiteralLeaf(literal);
-      const isShorter = this.mkLeLiteral(this.mkSub(this.mkLen(text), this.mkLen(pattern)), -1);
-      context.forcePhase(isShorter);
-      this.ncs.push({ contains: this.keep(expr), lengthGreater: isShorter, dep });
+      if (isTrue) this.propagateContains(expr, literal);
+      else this.propagateNotContains(expr, literal);
       return;
     }
     if (this.sk.getAccept(expr) !== undefined) {
@@ -494,10 +482,69 @@ export class TheorySeq extends TheorySeqRegex {
     );
   }
 
+  private propagateAffix(expr: number, literal: Literal, isPrefix: boolean) {
+    const manager = this.manager;
+    const scope = manager.beginScope();
+    const first = this.rewrite(manager.getArg(expr, 0));
+    const second = this.rewrite(manager.getArg(expr, 1));
+    const statement = manager.beginScope();
+    const inverse = isPrefix
+      ? this.sk.mkPrefixInv(first, second)
+      : this.sk.mkSuffixInv(first, second);
+    const args = isPrefix ? [first, inverse] : [inverse, first];
+    const whole = assign(manager, -1, mkSeqApp(manager, OP_SEQ_CONCAT, args));
+    manager.endTemporaries(statement);
+    this.propagateEq(null, [literal], whole, second, true);
+    this.propagateEqualLengths(literal, whole, second);
+    manager.endTemporaries(scope);
+    manager.decRef(whole);
+  }
+
+  private propagateEqualLengths(literal: Literal, whole: number, part: number) {
+    const manager = this.manager;
+    const wholeLength = this.mkLen(whole);
+    const statement = manager.beginScope();
+    this.propagateEq(null, [literal], wholeLength, this.mkLen(part), false);
+    manager.endTemporaries(statement);
+  }
+
+  private propagateContains(expr: number, literal: Literal) {
+    const manager = this.manager;
+    const scope = manager.beginScope();
+    const original = manager.getArg(expr, 0);
+    const text = this.rewrite(original);
+    const pattern = this.rewrite(manager.getArg(expr, 1));
+    const left = this.sk.mkContainsLeft(text, pattern);
+    const right = this.sk.mkContainsRight(text, pattern);
+    const parts = [left, pattern, right];
+    const whole = assign(manager, -1, mkConcatOf(manager, parts, manager.sorts[left]));
+    this.propagateEq(null, [literal], whole, original, true);
+    this.propagateEqualLengths(literal, whole, original);
+    manager.endTemporaries(scope);
+    manager.decRef(whole);
+  }
+
+  private propagateNotContains(expr: number, literal: Literal) {
+    const manager = this.manager;
+    const scope = manager.beginScope();
+    const text = this.rewrite(manager.getArg(expr, 0));
+    const pattern = this.rewrite(manager.getArg(expr, 1));
+    this.propagateLit(null, [literal], negate(this.mkEqEmpty(pattern)));
+    const dep = this.mkLiteralLeaf(literal);
+    const textLength = this.mkLen(text);
+    const statement = manager.beginScope();
+    const isShorter = this.mkLeLiteral(this.mkSub(textLength, this.mkLen(pattern)), -1);
+    manager.endTemporaries(statement);
+    this.context.forcePhase(isShorter);
+    manager.incRef(expr);
+    this.ncs.push({ contains: expr, lengthGreater: isShorter, dep });
+    manager.endTemporaries(scope);
+  }
+
   private assignLt(expr: number, literal: Literal, isTrue: boolean) {
     const manager = this.manager;
     const context = this.context;
-    this.lts.push(this.keep(expr));
+    this.lts.push(expr);
     const getBound = (predicate: number) => {
       const first = manager.getArg(predicate, 0);
       const second = manager.getArg(predicate, 1);
@@ -512,7 +559,8 @@ export class TheorySeq extends TheorySeqRegex {
     const own = isTrue && manager.getOp(expr) === OP_STRING_LT ? getBound(expr) : undefined;
     if (own === undefined || !context.isEInternalized(own.variable)) return;
     const root = getPresent(context.getEnode(own.variable)).root;
-    for (const predicate of this.lts.items) {
+    for (let index = 0; index < this.lts.size; index++) {
+      const predicate = this.lts.get(index);
       if (predicate === expr || manager.getOp(predicate) !== OP_STRING_LT) continue;
       const predicateLiteral = context.getLiteral(predicate);
       if (predicateLiteral === TRUE_LITERAL || predicateLiteral === FALSE_LITERAL) continue;
@@ -547,28 +595,33 @@ export class TheorySeq extends TheorySeqRegex {
 
   newDiseqEh(first: number, second: number) {
     const manager = this.manager;
-    const context = this.context;
     const firstNode = this.getEnode(first);
     const secondNode = this.getEnode(second);
-    let left = firstNode.owner;
-    let right = secondNode.owner;
     if (firstNode.root === secondNode.root) return;
+    const left = firstNode.owner;
+    const right = secondNode.owner;
     if (this.isRe(left)) {
       this.propagateReNe(left, right);
       return;
     }
     if (!this.isSeq(left)) return;
-    this.exclude.update(this.keep(left), this.keep(right));
-    if (this.rewrite(manager.mkApp(OP_EQ, [left, right], SORT_BOOL)) === manager.falseExpr) return;
-    const literal = this.mkEqLiteral(left, right, false);
+    this.exclude.update(left, right);
+    const eq = this.rewriteOwned(manager.mkApp(OP_EQ, [left, right], SORT_BOOL));
+    if (eq !== manager.falseExpr) this.addDisequation(left, right);
+    manager.decRef(eq);
+  }
+
+  private addDisequation(first: number, second: number) {
+    const context = this.context;
+    const literal = this.mkEqLiteral(first, second, false);
     context.markLiteralAsRelevant(literal);
-    if (this.isEmpty(right)) {
-      const swapped = left;
-      left = right;
-      right = swapped;
-    }
+    const isSwapped = this.isEmpty(second);
+    const left = isSwapped ? second : first;
+    const right = isSwapped ? first : second;
     const dep = this.mkLiteralLeaf(negate(literal));
-    this.nqs.push({ left, right, eqs: [{ ls: [left], rs: [right] }], literals: [], dep });
+    const ne = { left, right, eqs: [{ ls: [left], rs: [right] }], literals: [], dep };
+    this.neRefs.hold(ne);
+    this.nqs.push(ne);
     if (context.getAssignment(literal) !== L_UNDEF) this.solveNqs(this.nqs.size - 1);
   }
 
@@ -602,7 +655,7 @@ export class TheorySeq extends TheorySeqRegex {
     this.lts.popScope(numScopes);
     this.recfuns.popScope(numScopes);
     this.rewriter.reset();
-    if (context.baseLevel > context.scopeLevel - numScopes) this.replay = [];
+    if (context.baseLevel > context.scopeLevel - numScopes) this.resetReplay();
   }
 
   relevantEh(expr: number) {
@@ -630,14 +683,14 @@ export class TheorySeq extends TheorySeqRegex {
     )
       this.enqueAxiom(expr);
     if (op === OP_STRING_ITOS || op === OP_STRING_STOI) {
-      this.intStrings.push(this.keep(expr));
+      this.intStrings.push(expr);
       this.trailStack.push(() => {
         this.intStrings.pop();
       });
     }
     if (op === OP_SEQ_FOLDL || op === OP_SEQ_FOLDLI || op === OP_SEQ_MAP || op === OP_SEQ_MAPI) {
       this.addLengthToEqc(manager.getArg(expr, manager.getNumArgs(expr) - 1));
-      this.recfuns.push(this.keep(expr));
+      this.recfuns.push(expr);
     }
     if (this.sk.isTail(expr))
       this.addLengthLimit(manager.getArg(expr, 0), this.maxUnfoldingDepth, true);
@@ -650,18 +703,20 @@ export class TheorySeq extends TheorySeqRegex {
   }
 
   canPropagate() {
-    return this.axiomsHead < this.axioms.length || this.replay.length > 0 || this.isNewSolution;
+    return this.axiomsHead < this.axioms.size || this.replay.length > 0 || this.isNewSolution;
   }
 
   propagate() {
     const context = this.context;
-    while (this.axiomsHead < this.axioms.length && !context.isInconsistent()) {
-      this.dequeAxiom(this.axioms[this.axiomsHead]);
+    while (this.axiomsHead < this.axioms.size && !context.isInconsistent()) {
+      this.dequeAxiom(this.axioms.items[this.axiomsHead]);
       this.axiomsHead++;
     }
     while (this.replay.length > 0 && !context.isInconsistent()) {
-      this.replay[this.replay.length - 1]();
+      const replay = this.replay[this.replay.length - 1];
+      replay.run(replay.expr);
       this.replay.pop();
+      this.manager.decRef(replay.expr);
     }
     if (this.isNewSolution) {
       this.simplifyAndSolveEqs();
@@ -671,7 +726,7 @@ export class TheorySeq extends TheorySeqRegex {
 
   private enqueAxiom(expr: number) {
     if (this.axiomSet.has(expr)) return;
-    this.axioms.push(this.keep(expr));
+    this.axioms.push(expr);
     this.axiomSet.add(expr);
     this.trailStack.push(() => {
       this.axioms.pop();
@@ -683,17 +738,21 @@ export class TheorySeq extends TheorySeqRegex {
 
   private dequeAxiom(expr: number) {
     const manager = this.manager;
-    const ax = this.ax;
+    const scope = manager.beginScope();
+    this.addAxiomsFor(expr);
+    manager.endTemporaries(scope);
     const op = manager.getOp(expr);
+    if (op === OP_SEQ_LENGTH) this.pushReplay(expr, (replayed) => this.enqueAxiom(replayed));
+    if (op === OP_STRING_ITOS || op === OP_STRING_STOI || op === OP_SEQ_POWER)
+      this.addLengthLimit(expr, this.maxUnfoldingDepth, true);
+  }
+
+  private addAxiomsFor(expr: number) {
+    const ax = this.ax;
+    const op = this.manager.getOp(expr);
     if (op === OP_SEQ_LENGTH) {
       this.addLength(expr);
       ax.lengthAxiom(expr);
-      if (this.context.scopeLevel !== this.context.baseLevel)
-        this.trailStack.push(() => {
-          this.replay.push(() => {
-            this.enqueAxiom(expr);
-          });
-        });
     } else if (this.isEmpty(expr) && !this.hasLength(expr) && this.hasLengthSet.size > 0)
       this.addLengthToEqc(expr);
     else if (op === OP_SEQ_INDEX) ax.indexofAxiom(expr);
@@ -703,19 +762,13 @@ export class TheorySeq extends TheorySeqRegex {
     else if (op === OP_SEQ_AT) ax.atAxiom(expr);
     else if (op === OP_SEQ_NTH_I) ax.nthAxiom(expr);
     else if (this.isString(expr)) this.addElimStringAxiom(expr);
-    else if (op === OP_STRING_ITOS) {
-      ax.itosAxiom(expr);
-      this.addLengthLimit(expr, this.maxUnfoldingDepth, true);
-    } else if (op === OP_STRING_STOI) {
-      ax.stoiAxiom(expr);
-      this.addLengthLimit(expr, this.maxUnfoldingDepth, true);
-    } else if (op === OP_STRING_LT) ax.ltAxiom(expr);
+    else if (op === OP_STRING_ITOS) ax.itosAxiom(expr);
+    else if (op === OP_STRING_STOI) ax.stoiAxiom(expr);
+    else if (op === OP_STRING_LT) ax.ltAxiom(expr);
     else if (op === OP_STRING_LE) ax.leAxiom(expr);
     else if (op === OP_SEQ_UNIT) ax.unitAxiom(expr);
-    else if (op === OP_SEQ_POWER) {
-      ax.powerAxiom(expr);
-      this.addLengthLimit(expr, this.maxUnfoldingDepth, true);
-    } else if (op === OP_STRING_IS_DIGIT) ax.isDigitAxiom(expr);
+    else if (op === OP_SEQ_POWER) ax.powerAxiom(expr);
+    else if (op === OP_STRING_IS_DIGIT) ax.isDigitAxiom(expr);
     else if (op === OP_STRING_FROM_CODE) ax.strFromCodeAxiom(expr);
     else if (op === OP_STRING_TO_CODE) ax.strToCodeAxiom(expr);
   }
@@ -725,68 +778,72 @@ export class TheorySeq extends TheorySeqRegex {
     const chars = getPresent(manager.getString(expr));
     if (chars.length === 0) return;
     const mkUnit = (code: number) => mkSeqApp(manager, OP_SEQ_UNIT, [manager.mkChar(code)]);
-    let result = mkUnit(chars[chars.length - 1]);
-    for (let index = chars.length - 1; index-- > 0;)
-      result = this.mkConcat2(mkUnit(chars[index]), result);
+    let result = assign(manager, -1, mkUnit(chars[chars.length - 1]));
+    for (let index = chars.length - 1; index-- > 0;) {
+      const args = [mkUnit(chars[index]), result];
+      result = assign(manager, result, mkSeqApp(manager, OP_SEQ_CONCAT, args));
+    }
     this.addAxiomOf(this.mkEqLiteral(expr, result, false));
-    this.rep.update(this.keep(expr), this.keep(result), null);
+    this.rep.update(expr, result, null);
     this.isNewSolution = true;
+    manager.decRef(result);
   }
 
   private propagateLengthLimit(expr: number) {
     const manager = this.manager;
     const limit = getPresent(this.sk.getLengthLimit(expr));
     const op = manager.getOp(limit.seq);
+    const scope = manager.beginScope();
     if (op === OP_STRING_STOI) this.ax.stoiAxiomOf(limit.seq, limit.limit);
     if (op === OP_STRING_ITOS) this.ax.itosAxiomOf(limit.seq, limit.limit);
     if (op === OP_SEQ_POWER) this.ax.powerUnfoldAxiom(limit.seq, limit.limit);
+    manager.endTemporaries(scope);
   }
 
   private propagateNotAffix(expr: number) {
+    const manager = this.manager;
     const literal = this.context.getLiteral(expr);
     const state = { dep: null, isChanged: false };
-    const canonical = this.canonize(expr, state);
-    if (canonical === this.manager.trueExpr) {
-      this.propagateLit(state.dep, [], literal);
-      return;
+    const canonical = this.canonize(expr, state) ?? -1;
+    if (canonical === manager.trueExpr) this.propagateLit(state.dep, [], literal);
+    else {
+      const isEmpty = this.mkEqEmpty(manager.getArg(expr, 0));
+      this.propagateLit(null, [negate(literal)], negate(isEmpty));
+      const scope = manager.beginScope();
+      if (this.isOp(expr, OP_SEQ_PREFIX)) this.ax.prefixAxiom(expr);
+      else this.ax.suffixAxiom(expr);
+      manager.endTemporaries(scope);
     }
-    this.propagateLit(
-      null,
-      [negate(literal)],
-      negate(this.mkEqEmpty(this.manager.getArg(expr, 0))),
-    );
-    if (this.isOp(expr, OP_SEQ_PREFIX)) this.ax.prefixAxiom(expr);
-    else this.ax.suffixAxiom(expr);
+    release(manager, canonical);
   }
 
   private canonizes(isTrue: boolean, expr: number) {
     const manager = this.manager;
     const state = { dep: null, isChanged: false };
-    const canonical = this.canonize(expr, state) ?? expr;
-    if (
-      (canonical === manager.trueExpr && !isTrue) ||
-      (canonical === manager.falseExpr && isTrue)
-    ) {
+    const canonical = this.canonize(expr, state) ?? assign(manager, -1, expr);
+    const isDecided = canonical === manager.trueExpr || canonical === manager.falseExpr;
+    if (isDecided && (canonical === manager.trueExpr) !== isTrue) {
       const literal = this.context.getLiteral(expr);
       this.propagateLit(state.dep, [], isTrue ? negate(literal) : literal);
-      return true;
     }
-    return (
-      (canonical === manager.falseExpr && !isTrue) || (canonical === manager.trueExpr && isTrue)
-    );
+    manager.decRef(canonical);
+    return isDecided;
   }
 
   addTheoryAssumptions(assumptions: number[]) {
     if (!this.hasSeq) return;
+    const manager = this.manager;
+    const scope = manager.beginScope();
     const depth = this.sk.mkMaxUnfoldingDepth(this.maxUnfoldingDepth);
     const previous = this.maxUnfoldingLiteral;
     this.trailStack.push(() => {
       this.maxUnfoldingLiteral = previous;
     });
     this.maxUnfoldingLiteral = this.mkLiteralOf(depth);
-    assumptions.push(this.keep(depth));
+    assumptions.push(assign(manager, -1, depth));
     for (const [seq, limit] of this.limitMap.entries())
-      if (limit > 0) assumptions.push(this.keep(this.sk.mkLengthLimit(seq, limit)));
+      if (limit > 0) assumptions.push(assign(manager, -1, this.sk.mkLengthLimit(seq, limit)));
+    manager.endTemporaries(scope);
   }
 
   shouldResearch(unsatCore: readonly number[]) {
@@ -831,27 +888,29 @@ export class TheorySeq extends TheorySeqRegex {
     this.rep.pushScope();
     const factory = model.getSeqFactory();
     this.factory = factory;
-    for (const ne of this.nqs.items) {
+    const size = this.nqs.size;
+    for (let index = 0; index < size; index++) {
+      const ne = this.nqs.get(index);
       factory.registerValue(ne.left);
       factory.registerValue(ne.right);
     }
-    for (const ne of this.nqs.items)
-      for (const eq of ne.eqs) {
+    for (let index = 0; index < size; index++)
+      for (const eq of this.nqs.get(index).eqs) {
         this.initModelOf(eq.ls);
         this.initModelOf(eq.rs);
       }
   }
 
   private initModelOf(exprs: readonly number[]) {
+    const manager = this.manager;
     for (const expr of exprs) {
       const state = { dep: null, isChanged: false };
-      const canonical = this.canonize(expr, state) ?? expr;
+      const canonical = this.canonize(expr, state) ?? assign(manager, -1, expr);
       if (this.isVar(canonical)) {
-        const fresh = this.keep(
-          getPresent(this.factory).getFreshValue(this.manager.sorts[canonical]),
-        );
-        this.rep.update(this.keep(canonical), fresh, state.dep);
+        const fresh = getPresent(this.factory).getFreshValue(manager.sorts[canonical]);
+        this.rep.update(canonical, fresh, state.dep);
       }
+      manager.decRef(canonical);
     }
   }
 
@@ -911,6 +970,7 @@ export class TheorySeq extends TheorySeqRegex {
     values: readonly number[],
   ) {
     const manager = this.manager;
+    const factory = getPresent(this.factory);
     let valueIndex = 0;
     let stringIndex = 0;
     if (manager.isStringSort(sort)) {
@@ -919,37 +979,45 @@ export class TheorySeq extends TheorySeqRegex {
         if (source === SOURCE_UNIT) codes.push(manager.getChar(values[valueIndex++]));
         else if (source === SOURCE_STRING) {
           const string = strings[stringIndex++];
-          const canonical = this.canonize(string, { dep: null, isChanged: false }) ?? string;
-          const chars = manager.getString(this.strRewriter.rewrite(canonical));
+          const state = { dep: null, isChanged: false };
+          const canonical = this.canonize(string, state) ?? assign(manager, -1, string);
+          const rewritten = this.strRewriter.rewrite(canonical);
+          manager.decRef(canonical);
+          const chars = manager.getString(rewritten);
           if (chars !== undefined) codes.push(...chars);
+          manager.decRef(rewritten);
         } else {
           const value = manager.getNumeral(values[valueIndex++]);
           if (value !== undefined && value >= 0n)
             for (const digit of value.toString()) codes.push(digit.charCodeAt(0));
         }
       }
-      return this.keep(manager.mkString(codes));
+      return factory.addOwned(assign(manager, -1, manager.mkString(codes)));
     }
-    const args = sources.map((source) =>
-      source === SOURCE_UNIT
-        ? mkSeqApp(manager, OP_SEQ_UNIT, [values[valueIndex++]])
-        : strings[stringIndex++],
-    );
-    return this.keep(this.strRewriter.rewrite(this.mkConcat(args, sort)));
+    const args = new RefVector(manager);
+    for (const source of sources)
+      args.push(
+        source === SOURCE_UNIT
+          ? mkSeqApp(manager, OP_SEQ_UNIT, [values[valueIndex++]])
+          : strings[stringIndex++],
+      );
+    const result = this.rewriteOwned(mkConcatOf(manager, args.items, sort), this.strRewriter);
+    args.reset();
+    return factory.addOwned(result);
   }
 
   private mkValueOf(input: number) {
     const manager = this.manager;
     const factory = getPresent(this.factory);
     const expr = this.getIteValue(input);
-    let result = this.rep.find(expr);
-    if (this.isVar(result)) result = factory.getFreshValue(manager.sorts[result]);
-    else result = this.rewrite(result);
+    const found = this.rep.find(expr);
+    let result = this.isVar(found)
+      ? assign(manager, -1, factory.getFreshValue(manager.sorts[found]))
+      : this.rewriteOwned(found);
     if (this.isSeq(result) && !manager.isValue(result)) {
-      const fresh = factory.getFreshValue(manager.sorts[result]);
+      let fresh = assign(manager, -1, factory.getFreshValue(manager.sorts[result]));
       const chars = manager.getString(fresh);
       const lower = chars === undefined ? undefined : this.lowerBound2(expr);
-      result = fresh;
       if (
         chars !== undefined &&
         lower !== undefined &&
@@ -959,11 +1027,12 @@ export class TheorySeq extends TheorySeqRegex {
       ) {
         const padded = [...chars];
         while (padded.length < Number(lower.num)) padded.push(97);
-        result = manager.mkString(padded);
+        fresh = assign(manager, fresh, manager.mkString(padded));
       }
+      result = assignOwned(manager, result, fresh);
     }
-    this.keep(result);
-    this.rep.update(this.keep(expr), result, null);
+    factory.addOwned(result);
+    this.rep.update(expr, result, null);
     return result;
   }
 }

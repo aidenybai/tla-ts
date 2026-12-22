@@ -1,5 +1,6 @@
 import { SmtUnsupportedError } from "../../../errors";
 import { type AstManager, OP_SEQ_TO_RE, OP_SEQ_UNIT } from "./ast";
+import { RefVector } from "./ref-vector";
 import { mkConcatOf, mkSeqApp } from "./seq-decl-plugin";
 
 interface ElementModel {
@@ -19,8 +20,20 @@ const encodeZstring = (chars: readonly number[]) =>
 export class CharFactory {
   private chars = new Set<number>();
   private next = 65;
+  private trail: RefVector;
 
-  constructor(private manager: AstManager) {}
+  constructor(private manager: AstManager) {
+    this.trail = new RefVector(manager);
+  }
+
+  release() {
+    this.trail.reset();
+  }
+
+  addTrail(value: number) {
+    this.trail.push(value);
+    return value;
+  }
 
   getSomeValue() {
     this.chars.add(97);
@@ -45,11 +58,23 @@ export class SeqFactory {
   private next = 0;
   private delimiter = "!";
   private uniqueSequences = new Map<number, number>();
+  private trail: RefVector;
 
   constructor(
     private manager: AstManager,
     private model: ElementModel,
-  ) {}
+  ) {
+    this.trail = new RefVector(manager);
+  }
+
+  release() {
+    this.trail.reset();
+  }
+
+  addOwned(value: number) {
+    this.trail.pushOwned(value);
+    return value;
+  }
 
   getFreshValue(sort: number): number {
     const manager = this.manager;
@@ -70,7 +95,7 @@ export class SeqFactory {
     const unit = mkSeqApp(manager, OP_SEQ_UNIT, [this.model.getSomeValue(element)]);
     const previous = this.uniqueSequences.get(sort);
     const unique = previous === undefined ? unit : mkConcatOf(manager, [unit, previous], sort);
-    manager.incRef(unique);
+    this.trail.push(unique);
     this.uniqueSequences.set(sort, unique);
     return unique;
   }
