@@ -65,7 +65,13 @@ import {
   isComplete,
 } from "./evaluate";
 import { forEachChild } from "./instances";
-import { createRandomInterval, getRandomSubset, nextPrime, type JavaRandom } from "./tlc/random";
+import {
+  createRandomInterval,
+  getRandomSubset,
+  getSizedElements,
+  nextPrime,
+  type JavaRandom,
+} from "./tlc/random";
 import {
   bindUnchangedApplication,
   createBoundValueError,
@@ -89,7 +95,6 @@ import {
 import {
   applyFunction,
   createTuple,
-  getStreamedElements,
   isElementOf,
   isEqualLikeTlc,
   isFunctionValue,
@@ -746,7 +751,7 @@ const compileMembership = (
       return;
     }
     if (generator && !isInterval) {
-      const elements = getStreamedElements(value);
+      const elements = getSizedElements(value);
       for (const element of getRandomSubset(
         elements.length,
         value,

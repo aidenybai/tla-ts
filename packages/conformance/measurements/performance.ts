@@ -1971,21 +1971,27 @@ export const run = (n: number) => {
       [1176, 48],
       [2080, 64],
     ],
-    fix: "Append each batch to one private result array. Increase its length for each hole to preserve sparse arrays. Keep native `concat` for arrays that opt out of spreading.",
+    fix: "Append each batch to one private result array. Read each batch length once and preserve holes as you copy. If a batch opts out of spreading, append the batch itself.",
     patch: `diff --git a/packages/effect/src/Array.ts b/packages/effect/src/Array.ts
 --- a/packages/effect/src/Array.ts
 +++ b/packages/effect/src/Array.ts
-@@ -5097,7 +5097,15 @@ const combineConcat = <A>(a: ReadonlyArray<A>, b: ReadonlyArray<A>): Array<A> =>
+@@ -5097,7 +5097,21 @@
  const combineAllConcat = <A>(collection: Iterable<ReadonlyArray<A>>): Array<A> => {
    let out: Array<A> = []
    for (const value of collection) {
 -    out = out.concat(value)
-+    const spread = Array.isArray(value) ? Reflect.get(value, Symbol.isConcatSpreadable) : false
-+    if (spread !== undefined && !spread) {
++    if (!Array.isArray(value)) {
 +      out = out.concat(value)
 +      continue
 +    }
-+    for (let index = 0; index < value.length; index++) {
++    const spread = Reflect.get(value, Symbol.isConcatSpreadable)
++    if (spread !== undefined && !spread) {
++      // A batch that opts out of spreading becomes a single element.
++      Array.prototype.push.call(out, value)
++      continue
++    }
++    const length = value.length
++    for (let index = 0; index < length; index++) {
 +      if (index in value) out.push(value[index])
 +      else out.length++
 +    }
@@ -5464,23 +5470,36 @@ export const run = (n: number) => {
       [1176, 48],
       [2080, 64],
     ],
-    fix: "Use `Set.has` if every member of the first set is a primitive or a function. If an object needs structural comparison, keep the original search so each object can match only once.",
+    fix: "For native sets without own properties, check primitives and functions with `Set.has`. At the first object, restart the original search so each member can match only once. Keep that search for subclasses and sets with custom properties.",
     patch: `diff --git a/packages/remeda/src/internal/isDeepEqual.ts b/packages/remeda/src/internal/isDeepEqual.ts
 --- a/packages/remeda/src/internal/isDeepEqual.ts
 +++ b/packages/remeda/src/internal/isDeepEqual.ts
-@@ -131,6 +131,16 @@ function isDeepEqualSets(
+@@ -131,6 +131,29 @@
      return false;
    }
 \x20
-+  let hasObject = false;
-+  for (const item of data) {
-+    if (typeof item === "object" && item !== null) {
-+      hasObject = true;
-+      break;
++  if (
++    Object.getPrototypeOf(data) === Set.prototype &&
++    Reflect.ownKeys(data).length === 0 &&
++    Reflect.ownKeys(other).length === 0 &&
++    data[Symbol.iterator] === Set.prototype[Symbol.iterator] &&
++    other[Symbol.iterator] === Set.prototype[Symbol.iterator] &&
++    other.has === Set.prototype.has
++  ) {
++    let hasObject = false;
++    for (const item of data) {
++      if (typeof item === "object" && item !== null) {
++        hasObject = true;
++        break;
++      }
++      if (!other.has(item)) {
++        return false;
++      }
 +    }
-+    if (!other.has(item)) return false;
++    if (!hasObject) {
++      return true;
++    }
 +  }
-+  if (!hasObject) return true;
 +
    // To ensure we only count each item once we need to "remember" which items of
    // the other set we've already matched against. We do this by creating a copy
@@ -5892,7 +5911,7 @@ export const run = (n: number) => {
       [1176, 0],
       [2080, 0],
     ],
-    fix: "Check the last action before appending. Sort only if the new action belongs earlier. Compare both time and index so actions on the same frame retain their order.",
+    fix: "Check the last action before appending. Sort only if the new action belongs earlier. Compare both time and index so actions on the same frame retain their order.\n\nThe patch also applies to the [RxJS 7.x scheduler at 584a108](https://github.com/reactivex/rxjs/blob/584a10897e7f8830aac270fbfd634ba2949617cc/src/internal/scheduler/VirtualTimeScheduler.ts#L94-L104). The [RxJS 9 entry point](https://github.com/ReactiveX/rxjs/blob/aa809af2ec0a51475253c9be17aeb42e1206215e/packages/rxjs/src/index.ts) no longer exports `VirtualTimeScheduler`. This performance result covers 7.x only.",
     patch: `diff --git a/src/internal/scheduler/VirtualTimeScheduler.ts b/src/internal/scheduler/VirtualTimeScheduler.ts
 --- a/src/internal/scheduler/VirtualTimeScheduler.ts
 +++ b/src/internal/scheduler/VirtualTimeScheduler.ts
@@ -7782,11 +7801,11 @@ export const run = (n: number) => {
       [2304, 144],
       [4096, 192],
     ],
-    fix: "Track unsorted values in a set and append the original value on its first occurrence. Keep the existing sorted path, iteratee path and special handling of `NaN`.",
+    fix: "For unsorted input without an iteratee, use a set when available. Treat both signs of zero as the same key and keep the first value unchanged. Retain the existing `NaN` search and fall back to scanning when `Set` is unavailable.",
     patch: `diff --git a/modules/uniq.js b/modules/uniq.js
 --- a/modules/uniq.js
 +++ b/modules/uniq.js
-@@ -16,6 +16,7 @@ export default function uniq(array, isSorted, iteratee, context) {
+@@ -16,6 +16,7 @@
    }
    if (iteratee != null) iteratee = cb(iteratee, context);
    var result = [];
@@ -7794,14 +7813,16 @@ export const run = (n: number) => {
    var seen = [];
    for (var i = 0, length = getLength(array); i < length; i++) {
      var value = array[i],
-@@ -28,6 +29,11 @@ export default function uniq(array, isSorted, iteratee, context) {
+@@ -28,6 +29,13 @@
          seen.push(computed);
          result.push(value);
        }
 +    } else if (distinct && value === value) {
++      // Older sets distinguish signed zeros. Keep the original sign in computed.
++      value = computed === 0 ? 0 : computed;
 +      if (!distinct.has(value)) {
 +        distinct.add(value);
-+        result.push(value);
++        result.push(computed);
 +      }
      } else if (!contains(result, value)) {
        result.push(value);
@@ -12347,9 +12368,9 @@ export const run = (n: number) => math.fft(Array.from({ length: 2 * n + 1 }, (_,
     summary:
       "`concat` clones each input and joins the copies in pairs. For vectors, every join copies all the elements from earlier arguments again.",
     workload:
-      "Concatenate `n` single-element arrays. Count output slots created by concatenation after the common input clones. Compare the final list and the source arrays.",
+      "Concatenate `n` single-element arrays. Count the result slots filled after cloning the inputs. Compare the final list and the source arrays.",
     calculation:
-      "The pairwise joins allocate arrays of lengths 2 through `n`, for a total of `n(n + 1)/2 − 1` slots. A single join along the outer dimension allocates `n` slots.",
+      "The pairwise joins fill arrays of lengths 2 through `n`, for a total of `n(n + 1)/2 − 1` slots. Appending each value once fills `n` slots in one result array.",
     unit: "concatenation slots",
     example: `import math from "./package/src/defaultInstance.js";
 
@@ -12360,7 +12381,7 @@ export const run = (n: number) => {
     controls: `export const controls = () => [math.concat([1, 2], [3, 4]), math.concat([[1]], [[2]], 1), math.concat([[1]], [[2]], 0), math.concat(math.matrix([1]), [2]).toArray()];`,
     probes: [
       ["a.concat(b)", "tallyItems(a.concat(b))", "src/utils/array.js"],
-      ["[].concat(...matrices)", "tallyItems([].concat(...matrices))"],
+      ["joined.push(m[j])", "tallyWork(joined.push(m[j]))"],
     ],
     action: "JoinVectors",
     setup: ["0", "0"],
@@ -12383,16 +12404,33 @@ export const run = (n: number) => {
       [1175, 48],
       [2079, 64],
     ],
-    fix: "Concatenate the cloned inputs in a single call when the requested dimension is zero. Preserve the original matrix conversion and use the recursive join on inner dimensions.",
+    fix: "For dimension zero, append the cloned arrays to one result and preserve empty slots. This avoids passing every array as a separate argument to `concat`. Keep the original path for single inputs, custom arrays and inner dimensions. Return a matrix when any input is a matrix.",
     patch: `diff --git a/src/function/matrix/concat.js b/src/function/matrix/concat.js
 --- a/src/function/matrix/concat.js
 +++ b/src/function/matrix/concat.js
-@@ -113,6 +113,11 @@ export const createConcat = /* #__PURE__ */ factory(name, dependencies, ({ typed
+@@ -1,5 +1,5 @@
+ import { isBigNumber, isMatrix, isNumber } from '../../utils/is.js'
+-import { clone } from '../../utils/object.js'
++import { clone, hasOwnProperty } from '../../utils/object.js'
+ import { arraySize, concat as _concat } from '../../utils/array.js'
+ import { IndexError } from '../../error/IndexError.js'
+ import { DimensionError } from '../../error/DimensionError.js'
+@@ -113,6 +113,21 @@
          throw new SyntaxError('At least one matrix expected')
        }
 \x20
-+      if (dim === 0) {
-+        const joined = [].concat(...matrices)
++      if (dim === 0 && matrices.length > 1 &&
++          !hasOwnProperty(matrices[0], 'constructor') && !hasOwnProperty(matrices[0], 'concat') &&
++          matrices.every(m => Array.isArray(m) && Object.getPrototypeOf(m) === Array.prototype &&
++            !(Symbol.isConcatSpreadable in m))) {
++        const joined = []
++        for (const m of matrices) {
++          const length = m.length
++          for (let j = 0; j < length; j++) {
++            if (j in m) joined.push(m[j])
++            else joined.length++
++          }
++        }
 +        return asMatrix ? matrix(joined) : joined
 +      }
 +

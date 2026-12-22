@@ -10,6 +10,7 @@ import {
   formatRange,
   TlaBoundValueError,
   TlaEvaluationError,
+  TlaTooManyStatesError,
   TlaUnassignedError,
   TlaUncodedError,
 } from "../errors";
@@ -107,7 +108,7 @@ import { getKeyName, untracedExpressions } from "../resolve";
 import { CORE_OPERATORS } from "../standard-modules";
 import type { SuccessorGenerator } from "../successors";
 import { MESSAGE_CODE } from "./messages";
-import { createRandomInterval, getRandomSubset, nextPrime } from "./random";
+import { createRandomInterval, getRandomSubset, getSizedElements, nextPrime } from "./random";
 import { withRangeEnd } from "../source-location";
 
 interface ReplayAction {
@@ -845,10 +846,15 @@ const visitDefined = (
     ) {
       throw createUnassignedConjunctError(replay, expression, variableIndex);
     }
+    // TLC's Tool#lookup returns a variable's own value, which CallStackTool#eval doesn't copy.
+    const lookupValue =
+      variableIndex === undefined
+        ? undefined
+        : (replay.isInit ? partial : replay.current)?.[variableIndex];
     return visitValue(
       replay,
       expression,
-      evaluateOperatorAt(replay, node, expression, context),
+      lookupValue ?? evaluateOperatorAt(replay, node, expression, context),
       items,
       partial,
       node,
@@ -956,12 +962,13 @@ const visitAssignment = (
     someStreamedElement(set, proceedWith);
     return isProduced;
   }
+  const getElements = generator ? getSizedElements : getStreamedElements;
   const elements =
     typeof set === "object" && set.kind === "Interval"
       ? set
       : coverage
-        ? getChargedElements(coverage, set, () => getStreamedElements(set))
-        : getStreamedElements(set);
+        ? getChargedElements(coverage, set, () => getElements(set))
+        : getElements(set);
   if (generator && !Array.isArray(elements)) {
     const runtime = replay.environment.runtime;
     let isKeptProduced = false;
@@ -1563,10 +1570,14 @@ export const getReplayedSuccessors = (
   action: ReplayAction,
   state: Value[],
   environment: Environment,
+  bound = Infinity,
 ): Value[][] => {
   const successors: Value[][] = [];
   const node = action.node ?? -1;
-  walkSuccessors(action, node, state, environment, (next) => successors.push(next));
+  walkSuccessors(action, node, state, environment, (next) => {
+    if (successors.length === bound) throw new TlaTooManyStatesError();
+    successors.push(next);
+  });
   const coverage = environment.coverage;
   if (coverage && node !== -1) coverage.primary[node] += successors.length;
   return successors;

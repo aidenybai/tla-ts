@@ -113,6 +113,7 @@ import {
   addBoundedElement,
   createNonIntegerKeyError,
   forEachElement,
+  getFilterInput,
   isBeyondSetBound,
   MAXIMUM_ARRAY_LENGTH,
   createRecord,
@@ -410,8 +411,10 @@ export interface Environment {
   bodyValues: WeakMap<Expression, Value>;
   substitutions: Map<string, string>;
   overriddenOperatorConstants: Map<string, Declaration>;
+  configuredDefinitions: Map<string, Definition>;
   reevaluatedSubstitutes: Map<string, Definition>;
   evaluatedSubstitutes: Set<Definition>;
+  evaluatedOverrides: Set<Definition>;
   instanceNames: Map<string, string>;
   standardAliasBodies: Set<Expression>;
   variables: string[];
@@ -698,6 +701,7 @@ const getCoveredSubset = (
     return subset(leftValue, rightValue);
   }
   if (leftValue.kind !== "Set") return isChargedSubset(coverage, leftValue, rightValue);
+  markSortedSet(leftValue);
   const elements = leftValue.elements;
   let drawn = 0;
   // TLC's SetEnumValue enumerator charges each element it draws, also one whose membership test fails.
@@ -2112,7 +2116,10 @@ export const evaluateStartupDefinitions = (
         : module.definitions;
     const deferredStates = environment.deferredStartup.states;
     for (const entry of entries) {
-      if (entry.isOverride) environment.evaluatedSubstitutes.delete(entry.definition);
+      if (entry.isOverride) {
+        environment.evaluatedSubstitutes.delete(entry.definition);
+        environment.evaluatedOverrides.add(entry.definition);
+      }
       const definitionId = getPendingDefinition(entry, environment);
       if (definitionId === undefined) continue;
       const definition = entry.definition;
@@ -3266,7 +3273,7 @@ export const hasRepeatedEffects = (environment: Environment) =>
   );
 
 interface RebindableFilteredSet extends FilteredSetValue {
-  rebind: (environment: Environment) => Value;
+  rebind: (environment: Environment, input: Value) => Value;
 }
 
 interface RebindableLazyFunction extends LazyFunctionValue {
@@ -3292,7 +3299,11 @@ const isRebindable = (value: Value): value is RebindableFilteredSet | Rebindable
 
 // TLC's CallStackTool#eval hands out each FcnLambdaValue as a copy.
 const getTracedValue = (computed: Value, tracing: Environment): Value => {
-  if (isRebindable(computed)) return computed.rebind(tracing);
+  if (isRebindable(computed)) {
+    return computed.kind === "FilteredSet"
+      ? computed.rebind(tracing, getFilterInput(computed))
+      : computed.rebind(tracing);
+  }
   if (typeof computed !== "object" || computed.kind !== "LazyFunction") return computed;
   return (
     rebaseLazyFunction(computed, (base) => rebindLazyConstruction(base, tracing)) ??
@@ -3382,7 +3393,7 @@ const traceEvaluator =
     setTrace.callStack = callStack;
     try {
       const computed = evaluator(context);
-      const traced = getTracedValue(computed, environment);
+      const traced = callStack.isSourcing ? getTracedValue(computed, environment) : computed;
       // TLC's CallStackTool#eval hands out a new value for \cap and \, so their source never lands on an operand they return whole.
       const value =
         traced === computed &&
@@ -4904,7 +4915,7 @@ export const getFunctionBuilder = (
     try {
       return construct(domain, context);
     } catch (error) {
-      headFingerprint(callStack, expression, error, depth);
+      if (callStack.isSourcing) headFingerprint(callStack, expression, error, depth);
       throw error;
     }
   };
@@ -5101,9 +5112,12 @@ export const getLazyFilter = (
       }
       return value;
     };
-    const rebind = (tracing: Environment) => {
+    const rebind = (tracing: Environment, input: Value) => {
       const traced = getEvaluator(expression.predicate, tracing);
-      return createFiltered(base, { ...context, environment: tracing }, traced, node);
+      if (coverage && node >= 0 && input !== base && typeof input === "object") {
+        coverage.values.set(input, node);
+      }
+      return createFiltered(input, { ...context, environment: tracing }, traced, node);
     };
     if (!coverage || node < 0) {
       if (isTestObserved) {
@@ -5134,7 +5148,7 @@ export const getLazyFilter = (
       charges: coverage,
       startPass: (isMaterialized) => {
         stopFirstAttempt();
-        const draws = createFilterBaseEnumerator(coverage, base);
+        const draws = createFilterBaseEnumerator(coverage, base, node);
         let kept = 0;
         return {
           test: (element) => {
