@@ -6,7 +6,7 @@ describe("checks the React components a file exports as React renders them in No
     expect(checkComponents("counter.tsx", COUNTER)).toEqual({
       node: [],
       notes: [
-        "tla-ts renders Counter as a React component with react-dom/server's renderToString, for each props value of { start: 0 | 1; }, then mounts each that renders with react-dom/client and fires each click, change and submit a user can make on it",
+        "tla-ts renders Counter as a React component with react-dom/server's renderToString, for each props value of { start: 0 | 1; }, then mounts each that renders with react-dom/client and fires each click, change and submit a user can make on it, at most one of them while React has work left",
       ],
       thrown: [],
       events: [],
@@ -143,7 +143,7 @@ describe("checks the React components a file exports as React renders them in No
     expect(checkComponents("button.tsx", BUTTON)).toEqual({
       node: [],
       notes: [
-        `tla-ts renders Button as a React component with react-dom/server's renderToString, for each props value of Pick<DetailedHTMLProps<ButtonHTMLAttributes<HTMLButtonElement>, HTMLButtonElement>, "disabled"> & { label: "save" | "send"; }, then mounts each that renders with react-dom/client and fires each click, change and submit a user can make on it`,
+        `tla-ts renders Button as a React component with react-dom/server's renderToString, for each props value of Pick<DetailedHTMLProps<ButtonHTMLAttributes<HTMLButtonElement>, HTMLButtonElement>, "disabled"> & { label: "save" | "send"; }, then mounts each that renders with react-dom/client and fires each click, change and submit a user can make on it, at most one of them while React has work left`,
       ],
       thrown: [],
       events: [],
@@ -171,7 +171,7 @@ describe("checks the React components a file exports as React renders them in No
     expect(checkComponents("badge.tsx", BADGE)).toEqual({
       node: [],
       notes: [
-        "tla-ts renders Badge as a React component with react-dom/server's renderToString, with no props, then mounts each that renders with react-dom/client and fires each click, change and submit a user can make on it",
+        "tla-ts renders Badge as a React component with react-dom/server's renderToString, with no props, then mounts each that renders with react-dom/client and fires each click, change and submit a user can make on it, at most one of them while React has work left",
       ],
       thrown: [],
       events: [],
@@ -190,9 +190,9 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.verdict).toBeUndefined();
   });
 
-  it("stops at the performance API that React DOM's development build reads", () => {
+  it("checks a component with React's development build", () => {
     const outcome = checkComponents("counter.tsx", COUNTER, [], "development");
     expect(outcome.node).toEqual([]);
-    expect(outcome.stop).toBe("tla-ts can't run the host's performance, which JS.tla leaves out");
+    expect(outcome.verdict).toBe(PASSING);
   });
 });

@@ -71,6 +71,7 @@
     "conformance:sany": "bun scripts/run.ts proof-conformance",
     "conformance:ptl": "bun scripts/run.ts ptl-conformance",
     "conformance:smt": "bun scripts/run.ts smt-conformance",
+    "conformance:react": "pnpm build && bun scripts/run.ts react-conformance",
     "conformance:record": "bun scripts/run.ts record-tlc",
     "conformance:record-sany": "bun scripts/run.ts record-sany",
     "conformance:record-statechart": "bun scripts/run.ts record-statechart",
@@ -97,7 +98,7 @@
     "publint": "^0.3.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "react-reconciler": "0.33.0",
+    "react-reconciler": "0.34.0",
     "solid-js": "1.9.21",
     "typescript": "^7.1.2",
     "vite-plus": "1.11.0"

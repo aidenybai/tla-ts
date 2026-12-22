@@ -2,6 +2,7 @@ import ts from "@typescript/typescript6";
 import { resolveImport } from "../common-js";
 import { isTypeReference, skipCasts } from "../context";
 import type { ProgramSystem } from "../system";
+import { REACT_TASKS } from "./scheduler";
 import {
   apply,
   codeUnits,
@@ -36,7 +37,6 @@ export const DRIVER = {
   events: "$tlaTsEvents",
   fire: "$tlaTsFire",
   view: "$tlaTsView",
-  timed: "$tlaTsTimed",
   act: "$tlaTsAct",
 };
 
@@ -831,6 +831,10 @@ class Node {
   set data(text) {
     this.nodeValue = text;
   }
+  contains(node) {
+    for (let other = node; other !== null && other !== undefined; other = other.parentNode) if (other === this) return true;
+    return false;
+  }
   getRootNode(options) {
     if (options !== undefined) return getMissing(this, "getRootNode");
     return this.parentNode === null ? this : this.parentNode.getRootNode();
@@ -874,6 +878,86 @@ const setMissing = (node, key, value) => Reflect.set(nodeMissing, key, value, no
 
 const HTML = "http://www.w3.org/1999/xhtml";
 
+const VOID_TAGS = ["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"];
+const TEXT_TAGS = ["script", "style", "textarea", "title"];
+const BLOCK_TAGS = ["address", "article", "aside", "blockquote", "div", "dl", "fieldset", "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr", "main", "nav", "ol", "p", "pre", "section", "table", "ul"];
+const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: "\\u00a0" };
+
+const decode = (text) =>
+  text.replace(/&(?:#x([0-9a-f]+)|#([0-9]+)|([a-z]+));/gi, (reference, hex, decimal, name) =>
+    name === undefined
+      ? String.fromCodePoint(hex === undefined ? Number(decimal) : parseInt(hex, 16))
+      : (ENTITIES[name] ?? reference),
+  );
+
+const isMisnested = (parent, tagName) => {
+  if (tagName === "tr" || tagName === "td" || tagName === "th") return parent.localName === "table" || parent.localName === "tbody" && tagName !== "tr";
+  for (let node = parent; BLOCK_TAGS.includes(tagName) && node !== null; node = node.parentNode) if (node.localName === "p") return true;
+  return ["li", "option", "a", "button"].includes(tagName) && parent.localName === tagName;
+};
+
+const parseHtml = (root, html) => {
+  const token = /<!--([\\s\\S]*?)-->|<\\/([a-z][^\\s>]*)\\s*>|<([a-z][^\\s\\/>]*)((?:\\s+[^\\s=>\\/]+(?:="[^"]*")?)*)\\s*\\/?>|([^<]+)/giy;
+  const document = root.ownerDocument;
+  let parent = root;
+  while (token.lastIndex < html.length) {
+    const match = token.exec(html);
+    if (match === null) return false;
+    const [, comment, closed, opened, attributes, text] = match;
+    if (comment !== undefined) parent.appendChild(document.createComment(comment));
+    else if (text !== undefined) parent.appendChild(document.createTextNode(decode(text)));
+    else if (closed !== undefined) {
+      if (parent === root || parent.localName !== closed.toLowerCase()) return false;
+      parent = parent.parentNode;
+    } else {
+      const tagName = opened.toLowerCase();
+      if (tagName === "svg" || tagName === "math" || isMisnested(parent, tagName)) return false;
+      const element = document.createElement(tagName);
+      for (const [, name, value] of attributes.matchAll(/([^\\s=]+)(?:="([^"]*)")?/g)) element.setAttribute(name, decode(value ?? ""));
+      if (tagName === "input") {
+        element.type = element.getAttribute("type") ?? "text";
+        element.value = element.getAttribute("value") ?? "";
+        element.checked = element.hasAttribute("checked");
+      }
+      parent.appendChild(element);
+      if (TEXT_TAGS.includes(tagName)) {
+        const end = html.indexOf(\`</\${tagName}>\`, token.lastIndex);
+        if (end === -1) return false;
+        const content = html.slice(token.lastIndex, end);
+        element.textContent = tagName === "script" || tagName === "style" ? content : decode(content);
+        token.lastIndex = end + tagName.length + 3;
+      } else if (!VOID_TAGS.includes(tagName)) parent = element;
+    }
+  }
+  return parent === root;
+};
+
+const FOCUSED_TAGS = ["BUTTON", "INPUT", "SELECT", "TEXTAREA"];
+const SELECTED_TYPES = ["text", "search", "tel", "url", "password", "textarea"];
+let focused = null;
+
+const isFocusable = (element) =>
+  element.ownerDocument.contains(element) &&
+  !element.hasAttribute("disabled") &&
+  (FOCUSED_TAGS.includes(element.tagName) ||
+    (element.tagName === "A" && element.hasAttribute("href")) ||
+    element.hasAttribute("tabindex") ||
+    element.hasAttribute("contenteditable"));
+
+const moveFocus = (next) => {
+  const previous = document.activeElement === document.body ? null : focused;
+  if (previous === next) return;
+  focused = null;
+  if (previous !== null) {
+    dispatch(previous, "blur", { bubbles: false, cancelable: false, relatedTarget: next });
+    dispatch(previous, "focusout", { cancelable: false, relatedTarget: next });
+  }
+  if (next === null || focused !== null) return;
+  focused = next;
+  dispatch(next, "focus", { bubbles: false, cancelable: false, relatedTarget: previous });
+  dispatch(next, "focusin", { cancelable: false, relatedTarget: previous });
+};
+
 const getAttributeName = (element, name) =>
   element.namespaceURI === HTML ? name.replace(/[A-Z]/g, (letter) => letter.toLowerCase()) : name;
 
@@ -896,6 +980,52 @@ class Element extends Node {
   }
   hasAttribute(name) {
     return this.attributes.has(getAttributeName(this, name));
+  }
+  get innerHTML() {
+    return getMissing(this, "innerHTML");
+  }
+  set innerHTML(html) {
+    this.textContent = "";
+    if (!parseHtml(this, String(html))) setMissing(this, "innerHTML", html);
+  }
+  focus() {
+    if (isFocusable(this)) moveFocus(this);
+  }
+  blur() {
+    if (document.activeElement === this) moveFocus(null);
+  }
+  get selectionStart() {
+    return SELECTED_TYPES.includes(this.type) ? this.value.length : getMissing(this, "selectionStart");
+  }
+  set selectionStart(value) {
+    if (value !== this.selectionStart) setMissing(this, "selectionStart", value);
+  }
+  get selectionEnd() {
+    return SELECTED_TYPES.includes(this.type) ? this.value.length : getMissing(this, "selectionEnd");
+  }
+  set selectionEnd(value) {
+    if (value !== this.selectionEnd) setMissing(this, "selectionEnd", value);
+  }
+  reset() {
+    if (this.tagName !== "FORM") return getMissing(this, "reset");
+    if (dispatch(this, "reset").defaultPrevented) return;
+    for (const element of getElements(this)) {
+      if (element.tagName === "SELECT") getMissing(element, "options");
+      if (element.tagName === "TEXTAREA") element.isDirty = false;
+      if (element.tagName === "INPUT") {
+        element.value = element.defaultValue;
+        element.checked = element.defaultChecked;
+      }
+    }
+  }
+  get method() {
+    if (this.tagName !== "FORM") return getMissing(this, "method");
+    const method = this.getAttribute("method")?.toLowerCase();
+    return method === "post" || method === "dialog" ? method : "get";
+  }
+  set method(value) {
+    if (this.tagName !== "FORM") setMissing(this, "method", value);
+    else this.setAttribute("method", value);
   }
   get contentEditable() {
     if (this.namespaceURI !== HTML) return getMissing(this, "contentEditable");
@@ -963,14 +1093,70 @@ class Element extends Node {
 }
 
 const windowMissing = process.getBuiltinModule("tla-ts:dom", "window") ?? Object.prototype;
+let frameCallbacks = [];
 const frames = {
-  requestAnimationFrame(_callback) {
-    return windowMissing.requestAnimationFrame;
+  requestAnimationFrame(callback) {
+    const handle = createHandle();
+    frameCallbacks.push({ handle, callback });
+    return handle;
   },
-  cancelAnimationFrame(_handle) {
-    return windowMissing.cancelAnimationFrame;
+  cancelAnimationFrame(handle) {
+    frameCallbacks = frameCallbacks.filter((frame) => frame.handle !== handle);
   },
 };
+
+class FormData {
+  constructor(form, submitter) {
+    setOwn(this, { fields: [] });
+    if (form === undefined) return;
+    for (const element of getElements(form)) {
+      const name = element.getAttribute("name");
+      if (name === null || name === "" || element.hasAttribute("disabled")) continue;
+      if (element.tagName === "BUTTON" || (element.tagName === "INPUT" && ["button", "submit", "reset"].includes(element.type))) {
+        if (element === submitter) this.append(name, element.getAttribute("value") ?? "");
+      } else if (element.tagName === "INPUT" && (element.type === "checkbox" || element.type === "radio")) {
+        if (element.checked) this.append(name, element.getAttribute("value") ?? "on");
+      } else if (element.tagName === "INPUT" && ["file", "image"].includes(element.type)) getMissing(element, "files");
+      else if (["INPUT", "SELECT", "TEXTAREA"].includes(element.tagName)) this.append(name, element.value);
+    }
+  }
+  append(name, value) {
+    this.fields.push([String(name), String(value)]);
+  }
+  set(name, value) {
+    const index = this.fields.findIndex(([key]) => key === String(name));
+    if (index === -1) return this.append(name, value);
+    this.fields = this.fields.filter(([key], other) => key !== String(name) || other === index);
+    this.fields[index] = [String(name), String(value)];
+  }
+  delete(name) {
+    this.fields = this.fields.filter(([key]) => key !== String(name));
+  }
+  get(name) {
+    return this.fields.find(([key]) => key === String(name))?.[1] ?? null;
+  }
+  getAll(name) {
+    return this.fields.filter(([key]) => key === String(name)).map(([, value]) => value);
+  }
+  has(name) {
+    return this.fields.some(([key]) => key === String(name));
+  }
+  forEach(callback, self) {
+    for (const [name, value] of this.fields) callback.call(self, value, name, this);
+  }
+  *entries() {
+    for (const [name, value] of this.fields) yield [name, value];
+  }
+  *keys() {
+    for (const [name] of this.fields) yield name;
+  }
+  *values() {
+    for (const [, value] of this.fields) yield value;
+  }
+  [Symbol.iterator]() {
+    return this.entries();
+  }
+}
 
 class Document extends Node {
   constructor() {
@@ -1005,7 +1191,8 @@ class Document extends Node {
     this.documentElement.appendChild(this.body);
   }
   get activeElement() {
-    return this.body;
+    if (focused !== null && !this.contains(focused)) focused = null;
+    return focused ?? this.body;
   }
   createElement(tagName) {
     return new Element(tagName.toLowerCase(), this, HTML);
@@ -1081,25 +1268,107 @@ Object.assign(globalThis, {
   ...frames,
   window,
   document,
+  FormData,
   reportError: reportException,
 });
 Object.setPrototypeOf(globalThis, windowMissing);
 
-let isTimed = false;
-for (const name of ["setTimeout", "setInterval"]) {
+const hostTimers = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout };
+const MOST_DELAY = 2147483647;
+let timerBatches = [];
+
+const createHandle = () => {
+  const handle = Reflect.apply(hostTimers.setTimeout, globalThis, [() => {}, 1]);
+  Reflect.apply(hostTimers.clearTimeout, globalThis, [handle]);
+  return handle;
+};
+
+const startTimer = (callback, delay, args, isRepeated) => {
+  const handle = createHandle();
+  const wait = Number(delay);
+  if (timerBatches.length === 0) timerBatches.push([]);
+  timerBatches[timerBatches.length - 1].push({
+    handle,
+    callback,
+    args,
+    delay: wait >= 1 && wait <= MOST_DELAY ? Math.trunc(wait) : 1,
+    isRepeated,
+  });
+  return handle;
+};
+
+const dropTimer = (handle) => {
+  timerBatches = timerBatches.map((batch) => batch.filter((timer) => timer.handle !== handle));
+};
+
+let runningTimer = null;
+const clearTimer = (handle) => {
+  dropTimer(handle);
+  if (runningTimer !== null && runningTimer.handle === handle) runningTimer = null;
+};
+
+export const startEvent = () => {
+  timerBatches = timerBatches.filter((batch) => batch.length > 0);
+  timerBatches.push([]);
+};
+
+const getDueTimers = () =>
+  timerBatches.flatMap((batch, batchIndex) =>
+    batch.filter(
+      (timer, index) =>
+        !timerBatches.slice(0, batchIndex).some((earlier) => earlier.some((other) => other.delay <= timer.delay)) &&
+        !batch.some((other, otherIndex) => other.delay < timer.delay || (other.delay === timer.delay && otherIndex < index)),
+    ),
+  );
+
+const getTimerLabel = (timer, index) => \`\${index + 1} after \${timer.delay}ms\`;
+
+const fireTimer = (label) => {
+  const timer = getDueTimers().find((other, index) => getTimerLabel(other, index) === label);
+  dropTimer(timer.handle);
+  runningTimer = timer;
+  try {
+    Reflect.apply(timer.callback, timer.handle, timer.args);
+  } catch (error) {
+    reportException(error);
+  }
+  if (timer.isRepeated && runningTimer === timer) timerBatches[timerBatches.length - 1].push(timer);
+  runningTimer = null;
+};
+
+const fireFrame = () => {
+  const callbacks = frameCallbacks;
+  frameCallbacks = [];
+  const time = performance.now();
+  for (const { callback } of callbacks) {
+    try {
+      callback(time);
+    } catch (error) {
+      reportException(error);
+    }
+  }
+};
+
+const isInteractive = () => containers.length > 0;
+
+for (const [name, isRepeated] of [["setTimeout", false], ["setInterval", true]]) {
   globalThis[name] = new Proxy(globalThis[name], {
     apply(target, self, args) {
-      isTimed = true;
-      return Reflect.apply(target, self, args);
+      return isInteractive() && typeof args[0] === "function"
+        ? startTimer(args[0], args[1], args.slice(2), isRepeated)
+        : Reflect.apply(target, self, args);
     },
   });
 }
 
-export const takeTimed = () => {
-  const wasTimed = isTimed;
-  isTimed = false;
-  return wasTimed;
-};
+for (const name of ["clearTimeout", "clearInterval"]) {
+  globalThis[name] = new Proxy(globalThis[name], {
+    apply(target, self, args) {
+      if (!isInteractive()) return Reflect.apply(target, self, args);
+      clearTimer(args[0]);
+    },
+  });
+}
 
 export const rethrow = () => {
   if (reported.length === 0) return;
@@ -1127,8 +1396,10 @@ const isInLink = (node) =>
 
 const CHANGED = ["", "a", "b"];
 
-export const getEvents = () =>
-  getRendered().flatMap((element, index) => {
+export const getEvents = () => [
+  ...getDueTimers().map((timer, index) => ["timer", getTimerLabel(timer, index), ""]),
+  ...(frameCallbacks.length > 0 ? [["frame", "callbacks", ""]] : []),
+  ...getRendered().flatMap((element, index) => {
     const label = \`\${element.tagName.toLowerCase()} \${index + 1}\`;
     if (element.hasAttribute("disabled") || isInLink(element)) return [];
     const isTyped =
@@ -1150,7 +1421,8 @@ export const getEvents = () =>
       ...(element.tagName === "FORM" ? [["submit", label, ""]] : []),
       ...values.flatMap((value) => (value === element.value ? [] : [["change", label, value]])),
     ];
-  });
+  }),
+];
 
 const runListeners = (event, isReported) => {
   const path = [];
@@ -1182,7 +1454,7 @@ const runListeners = (event, isReported) => {
   return event;
 };
 
-const dispatch = (target, type) =>
+const dispatch = (target, type, fields = {}) =>
   runListeners({
     type,
     target,
@@ -1199,11 +1471,15 @@ const dispatch = (target, type) =>
       this.isPropagationStopped = true;
     },
     preventDefault() {
-      this.defaultPrevented = true;
+      if (this.cancelable) this.defaultPrevented = true;
     },
+    ...(type === "submit" ? { submitter: null } : {}),
+    ...fields,
   }, false);
 
 export const fire = (kind, label, value) => {
+  if (kind === "timer") return fireTimer(label);
+  if (kind === "frame") return fireFrame();
   const element = getRendered()[Number(label.slice(label.lastIndexOf(" ") + 1)) - 1];
   if (kind === "change") {
     if (element.tagName === "TEXTAREA") Reflect.set(Element.prototype, "value", value, element);
@@ -1273,11 +1549,12 @@ export const getReactProject = (
   };
 };
 
-export const DRIVER_IMPORT = `import { createContainer as $tlaTsDomContainer, fire as $tlaTsDomFire, getEvents as $tlaTsDomEvents, getRenderedHtml as $tlaTsDomHtml, rethrow as $tlaTsRethrow, takeTimed as $tlaTsTakeTimed } from ${JSON.stringify(DOM_MODULE)}; `;
+export const DRIVER_IMPORT = `import { createContainer as $tlaTsDomContainer, fire as $tlaTsDomFire, getEvents as $tlaTsDomEvents, getRenderedHtml as $tlaTsDomHtml, rethrow as $tlaTsRethrow, startEvent as $tlaTsStartEvent } from ${JSON.stringify(DOM_MODULE)}; `;
 
-export const DRIVER_CODE = `import { createElement as $tlaTsCreateElement } from "react";
+export const DRIVER_CODE = `import * as $tlaTsReact from "react";
+import { createElement as $tlaTsCreateElement } from "react";
 import { flushSync as $tlaTsFlushSync } from "react-dom";
-import { createRoot as $tlaTsCreateRoot } from "react-dom/client";
+import $tlaTsClient, { createRoot as $tlaTsCreateRoot } from "react-dom/client";
 import { renderToString as $tlaTsRenderToString } from "react-dom/server";
 const ${DRIVER.render} = (component, props) => $tlaTsRenderToString($tlaTsCreateElement(component, props));
 const ${DRIVER.renderHook} = (hook, ...args) => {
@@ -1290,6 +1567,11 @@ const ${DRIVER.renderHook} = (hook, ...args) => {
   );
   return result;
 };
+const $tlaTsInternals = $tlaTsReact.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
+if ($tlaTsInternals !== undefined && "recentlyCreatedOwnerStacks" in $tlaTsInternals)
+  Object.defineProperty($tlaTsInternals, "recentlyCreatedOwnerStacks", { get: () => 0, set: () => {} });
+const $tlaTsTasks = $tlaTsClient.${REACT_TASKS};
+let $tlaTsInterruptions = 0;
 let $tlaTsEvent = "";
 const $tlaTsShow = (value) => {
   try {
@@ -1300,6 +1582,8 @@ const $tlaTsShow = (value) => {
 };
 const ${DRIVER.mount} = (component, props) => {
   $tlaTsEvent = \`mount \${component.name}\${props === undefined ? "" : \` \${$tlaTsShow(props)}\`}\`;
+  $tlaTsStartEvent();
+  $tlaTsTasks?.start();
   const container = $tlaTsDomContainer();
   const root = $tlaTsCreateRoot(container);
   try {
@@ -1307,22 +1591,28 @@ const ${DRIVER.mount} = (component, props) => {
   } finally {
     $tlaTsRethrow();
   }
-  return $tlaTsTakeTimed();
 };
-const ${DRIVER.events} = () => $tlaTsDomEvents();
+const $tlaTsQueue = () => $tlaTsTasks?.getQueue() ?? [];
+const ${DRIVER.events} = () => [$tlaTsQueue(), $tlaTsDomEvents(), $tlaTsInterruptions];
 const ${DRIVER.fire} = (kind, label, value) => {
   $tlaTsEvent = kind === "change" ? \`change \${label} \${JSON.stringify(value)}\` : \`\${kind} \${label}\`;
+  $tlaTsStartEvent();
+  const isTask = kind === "task" || kind === "slice";
+  if (!isTask && $tlaTsQueue().length > 0) $tlaTsInterruptions += 1;
   try {
-    $tlaTsFlushSync(() => $tlaTsDomFire(kind, label, value));
+    if (isTask)
+      $tlaTsEvent = \`\${$tlaTsTasks.run(Number.parseInt(label), kind === "slice") ? "slice" : "task"} \${label}\`;
+    else if (kind === "timer" || kind === "frame") $tlaTsDomFire(kind, label, value);
+    else $tlaTsFlushSync(() => $tlaTsDomFire(kind, label, value));
   } finally {
+    if ($tlaTsQueue().length === 0) $tlaTsInterruptions = 0;
     $tlaTsRethrow();
   }
-  return $tlaTsTakeTimed();
 };
 const ${DRIVER.view} = () => [$tlaTsEvent, $tlaTsDomHtml()];
-const ${DRIVER.timed} = () => $tlaTsTakeTimed();
 const ${DRIVER.act} = () => {
   $tlaTsEvent = "";
+  $tlaTsStartEvent();
 };`;
 
 const getReturned = (body: ts.ConciseBody): ts.Expression[] => {

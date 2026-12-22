@@ -21,6 +21,7 @@ export default defineConfig({
     singleQuote: false,
     // One line per module keeps the recordings of SANY and tlapm small enough to commit.
     ignorePatterns: [
+      "packages/tla-ts/tests/fixtures/react-conformance/sessions.json",
       "packages/tla-ts/tests/conformance/sany.json",
       "packages/tla-ts/tests/conformance/tlapm.json",
       "packages/tla-ts/tests/conformance/proofs.json",

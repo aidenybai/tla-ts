@@ -50,7 +50,7 @@ describe("checks the React components a file exports as React renders them in No
       "click button 1: fewPresses is true",
     ]);
     expect(outcome.stop).toBe(
-      "tla-ts can't tell whether the states of a mounted React component end: the check stopped after every state within 10 events",
+      "tla-ts can't tell whether the states of a mounted React component end: the check stopped after every state within 30 events",
     );
     expect(outcome.verdict).toBeUndefined();
   });
@@ -115,14 +115,6 @@ describe("checks the React components a file exports as React renders them in No
     { kind: "wait" },
     { kind: "view" },
   ];
-
-  it("stops at an event whose handler starts a timer", () => {
-    const outcome = checkComponents("timer.tsx", LATER);
-    expect(outcome.node).toEqual(["<button>hidden</button>", "<button>shown</button>"]);
-    expect(outcome.stop).toBe(
-      "tla-ts can't fire a user's next event after a timer starts: the user may act before it fires or after",
-    );
-  });
 
   it("stops at an event whose handler calls process.exit", () => {
     const outcome = checkComponents("timer.tsx", LATER, [

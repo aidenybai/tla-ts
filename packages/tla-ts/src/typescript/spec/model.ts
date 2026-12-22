@@ -1,5 +1,7 @@
 import ts from "@typescript/typescript6";
 import type { Bound, Definition, Expression, QuantifierExpression } from "../../ast";
+import { REACT_DEFINITIONS } from "./react-module";
+import { getComponentExports, getComponentText } from "./component-exports";
 import { parseConfig } from "../../config";
 import { parseModule } from "../../parser";
 import { TlaTypeScriptError } from "../../errors";
@@ -73,7 +75,7 @@ const ENDLESS_STEPS = 20;
 
 const DEFAULT_CALLS = 2;
 
-const MOST_EVENTS = 10;
+const MOST_EVENTS = 30;
 
 const MODEL_DEFINITIONS =
   foldNames(String.raw`CharacterOf == [u \in {CharacterUnits[c] : c \in DOMAIN CharacterUnits} |-> CHOOSE c \in DOMAIN CharacterUnits : CharacterUnits[c] = u]
@@ -134,21 +136,15 @@ ActionHelper(name) ==
   CASE name \in RenderedComponents -> N("${DRIVER.render}") [] name \in RenderedHooks -> N("${DRIVER.renderHook}") [] OTHER -> <<>>
 ActionCall(s, name, args) == HelperCall(s, name, ActionHelper(name), args)
 ModelCall(s, name, args) == NotExited(ActionCall(s, name, args))
-TimerStop == Assert(FALSE, "tla-ts can't fire a user's next event after a timer starts: the user may act before it fires or after")
-\* A call of the driver's function that helper names with args, which stops where the call, or the
-\* jobs and tasks it leaves, start a timer, and the jobs and tasks it leaves.
+\* A call of the driver's function that helper names with args, and the jobs and tasks it leaves.
 DriverCall(s, helper, args) ==
   LET g == BindingValue(s, helper) IN IF IsAbrupt(g) THEN g ELSE
   LET r == Call(g.s, Val(g), Undefined, args) IN
-  IF IsAbrupt(r) THEN r ELSE IF Val(r) = True THEN TimerStop ELSE
-  LET t == ModelSettle(r) IN
-  IF IsAbrupt(t) THEN t ELSE
-  LET c == ModelCall(t.s, N("${DRIVER.timed}"), <<>>) IN
-  IF IsAbrupt(c) THEN c ELSE IF Val(c) = True THEN TimerStop ELSE t
+  IF IsAbrupt(r) THEN r ELSE ModelSettle(r)
 \* A mount of the React component that name names with the props args, as react-dom/client mounts it.
 MountCall(s, name, args) ==
   LET f == CalledValue(s, name) IN IF IsAbrupt(f) THEN f ELSE NotExited(DriverCall(f.s, N("${DRIVER.mount}"), <<Val(f)>> \o args))
-${getClockRuns("ActionCall(t, call.name, call.args)", "[c |-> r.c, s |-> CanonicalState([r.s EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]])]")}
+${getClockRuns('(CASE call.kind = "mount" -> MountCall(t, call.name, call.args) [] call.kind = "fire" -> NotExited(DriverCall(t, call.name, call.args)) [] OTHER -> ActionCall(t, call.name, call.args))', "[c |-> r.c, s |-> CanonicalState([r.s EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]])]")}
 \* Whether a step threw an error that JS.tla made, with the message that Node writes, which no
 \* program reads.
 IsHostMessage(r) == IsObject(r.c.value) /\ O(r.s, r.c.value).class = "error" /\ "hostMessage" \in DOMAIN O(r.s, r.c.value).slots
@@ -627,7 +623,7 @@ const getLoweredSteps = (names: string[], loweredText = LOWERED_DEFINITIONS) => 
   ];
 };
 
-const STEP_OF = String.raw`ModelRuns(s, name, args) == ClockRuns([name |-> name, args |-> args], s)
+const STEP_OF = String.raw`ModelRuns(s, name, args) == ClockRuns([kind |-> "action", name |-> name, args |-> args], s)
 \* The step of an action whose call from s exits the process in state e: s again, where the program
 \* ends.
 ExitStep(s, e) ==
@@ -855,9 +851,11 @@ const planModel = (
   const instances = getClassInstances(parsed);
   const unbuiltInstances = options.unbuiltInstances ?? new Map<string, string>();
   const builtInstances = instances.filter((instance) => !unbuiltInstances.has(instance.name));
-  const source = `${written}${getInstanceText(builtInstances, /\.[cm]?tsx?$/.test(fileName))}`;
-  const text =
-    compiled === written ? source : `${compiled}${getInstanceText(builtInstances, false)}`;
+  const componentExports = getComponentExports(parsed);
+  const getAppended = (isTyped: boolean) =>
+    `${getInstanceText(builtInstances, isTyped)}${getComponentText(componentExports, isTyped)}`;
+  const source = `${written}${getAppended(/\.[cm]?tsx?$/.test(fileName))}`;
+  const text = compiled === written ? source : `${compiled}${getAppended(false)}`;
   const file = text === written ? parsed : parseFile(fileName, text);
   const identifiers = new Set<string>();
   const collect = (node: ts.Node): void => {
@@ -908,6 +906,7 @@ const planModel = (
     isService: options.isService,
     instances,
     unbuiltInstances,
+    componentExports,
     isModule: isModuleFile,
   });
   if (today.kind === "unbuilt") {
@@ -2998,23 +2997,24 @@ const planModel = (
     const mount = define(
       "Mount",
       (operatorName) =>
-        `${operatorName}(a) ==\n  LET converted == ${getArguments(name, "StepStart(a[1])", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n      r == MountCall(converted.s, ${getBinding(name)}, converted.args)\n  IN IF r.c.type # "throw" THEN StepEnd(r.s)\n     ELSE IF ${isStrict ? "TRUE" : `IsFault(r, ${getDocumented(name)}) \\/ IsReactError(r)`} THEN IF PrintT(${JSON.stringify(`${shownName} throws: `)} \\o ${outcome}(r)) THEN Assert(FALSE, ${outcome}(r)) ELSE Empty\n     ELSE IF PrintT(${JSON.stringify(`${shownName} throws (not a violation): `)} \\o ${outcome}(r)) THEN Empty ELSE Empty`,
+        `${operatorName}(a) ==\n  LET converted == ${getArguments(name, "StepStart(a[1])", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n      call == [kind |-> "mount", name |-> ${getBinding(name)}, args |-> converted.args]\n  IN UNION {IF r.c.type # "throw" THEN {StepEnd(r.s)}\n            ELSE IF ${isStrict ? "TRUE" : `IsFault(r, ${getDocumented(name)}) \\/ IsReactError(r)`} THEN IF PrintT(${JSON.stringify(`${shownName} throws: `)} \\o ${outcome}(r)) THEN Assert(FALSE, ${outcome}(r)) ELSE {}\n            ELSE IF PrintT(${JSON.stringify(`${shownName} throws (not a violation): `)} \\o ${outcome}(r)) THEN {} ELSE {} : r \\in ClockRuns(call, converted.s)}`,
     );
     const calls = callTables.get(name);
     return bounds.length === 0
-      ? `(IF ${isStrict ? `${calls}[<<>>].thrown = <<>>` : `IsMountable(${calls}[<<>>].thrown)`} THEN ({ApplyTo(${mount}, <<s>>) : s \\in InitialSet} \\ {Empty}) ELSE {})`
-      : `({ApplyTo(${mount}, <<s, v>>) : s \\in InitialSet, v \\in {x \\in DOMAIN ${calls} : ${isStrict ? `${calls}[x].thrown = <<>>` : `IsMountable(${calls}[x].thrown)`}}} \\ {Empty})`;
+      ? `(IF ${isStrict ? `${calls}[<<>>].thrown = <<>>` : `IsMountable(${calls}[<<>>].thrown)`} THEN UNION {ApplyTo(${mount}, <<s>>) : s \\in InitialSet} ELSE {})`
+      : `(UNION {ApplyTo(${mount}, <<s, v>>) : s \\in InitialSet, v \\in {x \\in DOMAIN ${calls} : ${isStrict ? `${calls}[x].thrown = <<>>` : `IsMountable(${calls}[x].thrown)`}}})`;
   });
   if (isMounting) {
+    steps.push(REACT_DEFINITIONS);
     const events = define(
       "Events",
       (operatorName) =>
-        `${operatorName}(m) == LET r == Completed(ModelCall(m, ${getUnitsOf(DRIVER.events)}, <<>>)) IN Range(Shown(r.s, Val(r), 0))`,
+        `${operatorName}(m) == LET r == Completed(ModelCall(m, ${getUnitsOf(DRIVER.events)}, <<>>)) IN LET facts == Shown(r.s, Val(r), 0) IN ReactEvents(facts[1], Range(facts[2]), facts[3])`,
     );
     const fire = define(
       "Fire",
       (operatorName) =>
-        `${operatorName}(a) ==\n  LET r == NotExited(DriverCall(StepStart(a[1]), ${getUnitsOf(DRIVER.fire)}, <<Str(StringUnits(a[2])), Str(StringUnits(a[3])), Str(StringUnits(a[4]))>>)) IN\n  IF r.c.type = "throw" THEN Assert(FALSE, EventText(a, r))\n  ELSE IF r.s.written THEN {StepEnd(r.s)} ELSE {}`,
+        `${operatorName}(a) ==\n  LET call == [kind |-> "fire", name |-> ${getUnitsOf(DRIVER.fire)}, args |-> <<Str(StringUnits(a[2])), Str(StringUnits(a[3])), Str(StringUnits(a[4]))>>] IN\n  UNION {IF r.c.type = "throw" THEN Assert(FALSE, EventText(a, r))\n         ELSE IF r.s.written THEN {StepEnd(r.s)} ELSE {} : r \\in ClockRuns(call, StepStart(a[1]))}`,
     );
     const targets = define(
       "Targets",
@@ -3026,7 +3026,7 @@ const planModel = (
       (operatorName) =>
         `${operatorName}(target) == {x[3] : x \\in {y \\in ApplyTo(${events}, ${variable}) : y[1] = "change" /\\ y[2] = target}}`,
     );
-    const fired = ["click", "change", "submit"].map((kind) => {
+    const fired = ["click", "change", "submit", "timer", "frame", "task", "slice"].map((kind) => {
       const name = getFreeName(kind);
       steps.push(
         `${name}(target${kind === "change" ? ", value" : ""}) == ${variable}' \\in ApplyTo(${fire}, <<${variable}, ${JSON.stringify(kind)}, target, ${kind === "change" ? "value" : '""'}>>)`,
