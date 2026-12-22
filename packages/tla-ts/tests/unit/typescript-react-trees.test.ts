@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { CLOCK, checkComponents, PASSING, type ComponentStep } from "./react-components";
+import { checkComponents, PASSING, type ComponentStep } from "./react-components";
 
 describe("checks the React components a file exports as React renders them in Node", () => {
   const ROTATING: ComponentStep[] = [
@@ -54,12 +54,12 @@ describe("checks the React components a file exports as React renders them in No
     { kind: "fire", event: "click button 2", holds: "neverCaught" },
   ];
 
-  it("stops at the V8 stack that React reads to describe an error a boundary catches", () => {
+  it("runs componentDidCatch of a boundary whose child throws", () => {
     const outcome = checkComponents("boundary.tsx", GUARDED);
     expect(outcome.node.filter((line) => line.startsWith("click"))).toEqual([
       "click button 2: neverCaught is false",
     ]);
-    expect(outcome.stop).toBe("tla-ts can't tell the position V8 gives this frame");
+    expect(outcome.verdict).toBe("Error: Invariant neverCaught is violated.");
   });
 
   it("accepts the boundary's children where none throws", () => {
@@ -75,13 +75,14 @@ describe("checks the React components a file exports as React renders them in No
     { kind: "mount", name: "Page" },
     { kind: "view" },
     { kind: "wait" },
+    { kind: "timers" },
     { kind: "view" },
   ];
 
-  it("stops at the clock that React's scheduler reads to retry a lazy component", () => {
+  it("retries a lazy component once it loads", () => {
     const outcome = checkComponents("lazy.tsx", PAGE);
     expect(outcome.node).toEqual(["<p>loading</p>", "<p>loaded</p>"]);
-    expect(outcome.stop).toBe(CLOCK);
+    expect(outcome.verdict).toBe(PASSING);
   });
 
   it("renders the page that needs no Suspense", () => {

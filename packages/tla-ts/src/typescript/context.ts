@@ -306,7 +306,7 @@ export interface InstanceMethod extends ts.MethodDeclaration {
   readonly body: ts.Block;
 }
 
-const isExportedByName = (sourceFile: ts.SourceFile, name: string) =>
+export const isExportedByName = (sourceFile: ts.SourceFile, name: string) =>
   sourceFile.statements.some(
     (statement) =>
       (ts.isExportAssignment(statement) &&
@@ -323,10 +323,29 @@ const isExportedByName = (sourceFile: ts.SourceFile, name: string) =>
         )),
   );
 
+export const importsReact = (file: ts.SourceFile) =>
+  file.statements.some(
+    (statement) =>
+      ts.isImportDeclaration(statement) &&
+      ts.isStringLiteral(statement.moduleSpecifier) &&
+      statement.moduleSpecifier.text === "react",
+  );
+
+export const isComponentClass = (file: ts.SourceFile, statement: ts.ClassDeclaration) =>
+  importsReact(file) &&
+  (statement.heritageClauses ?? []).some(
+    (clause) =>
+      clause.token === ts.SyntaxKind.ExtendsKeyword &&
+      clause.types.some((type) =>
+        /^(?:React\.)?(?:Pure)?Component$/.test(type.expression.getText(file)),
+      ),
+  );
+
 export const getInstanceMethods = (sourceFile: ts.SourceFile, statement: ts.Statement) => {
   if (
     !ts.isClassDeclaration(statement) ||
     statement.name === undefined ||
+    isComponentClass(sourceFile, statement) ||
     !(
       hasModifier(statement, ts.SyntaxKind.ExportKeyword) ||
       isExportedByName(sourceFile, statement.name.text)
@@ -362,11 +381,48 @@ export const getInstanceMethods = (sourceFile: ts.SourceFile, statement: ts.Stat
   });
 };
 
+const EXOTIC_CALLS = new Set(["memo", "forwardRef", "lazy"]);
+
+const getCalledName = (node: ts.Expression) => {
+  const call = skipCasts(node);
+  if (!ts.isCallExpression(call)) return undefined;
+  const callee = call.expression;
+  if (ts.isIdentifier(callee)) return callee.text;
+  return ts.isPropertyAccessExpression(callee) && callee.expression.getText() === "React"
+    ? callee.name.text
+    : undefined;
+};
+
+export const isExoticCall = (node: ts.Expression) => EXOTIC_CALLS.has(getCalledName(node) ?? "");
+
+export const getComponentNames = (file: ts.SourceFile, statement: ts.Statement): string[] => {
+  const isExported = (name: string) =>
+    hasModifier(statement, ts.SyntaxKind.ExportKeyword) || isExportedByName(file, name);
+  if (ts.isClassDeclaration(statement)) {
+    return statement.name !== undefined &&
+      isComponentClass(file, statement) &&
+      !hasModifier(statement, ts.SyntaxKind.AbstractKeyword) &&
+      isExported(statement.name.text)
+      ? [statement.name.text]
+      : [];
+  }
+  if (!ts.isVariableStatement(statement) || !importsReact(file)) return [];
+  return statement.declarationList.declarations.flatMap((declaration) =>
+    ts.isIdentifier(declaration.name) &&
+    declaration.initializer !== undefined &&
+    isExoticCall(declaration.initializer) &&
+    isExported(declaration.name.text)
+      ? [declaration.name.text]
+      : [],
+  );
+};
+
 export const isScript = (sourceFile: ts.SourceFile, commonJs: CommonJsExports) =>
   !hasCommonJsExports(commonJs) &&
   sourceFile.statements.every(
     (statement) =>
       getInstanceMethods(sourceFile, statement).length === 0 &&
+      getComponentNames(sourceFile, statement).length === 0 &&
       !(ts.isExportAssignment(statement) && isFunctionExportedByDefault(sourceFile, statement)) &&
       !(ts.isExportDeclaration(statement) && !statement.isTypeOnly) &&
       (!hasModifier(statement, ts.SyntaxKind.ExportKeyword) ||

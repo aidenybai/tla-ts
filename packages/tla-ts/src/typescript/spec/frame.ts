@@ -13,6 +13,7 @@ import {
   getAnyFunction,
   getBoundNames,
   getInstanceMethods,
+  importsReact,
   hasExports,
   hasModifier,
   isCast,
@@ -32,6 +33,8 @@ import { type CallSite, createCallSiteFinder } from "./call-sites";
 import { createProgram, getCompiledText, type Library, parseFile } from "../program";
 import { getHostSystem, type ProgramSystem } from "../system";
 import { createModuleExports } from "./module-exports";
+import { REACT_NAMES } from "./react-module";
+import { getUnnamedComponentNotes, type ComponentExport } from "./component-exports";
 import { createComponentReader, type ReactProject } from "./react";
 import type { ClassInstance } from "./instances";
 
@@ -576,7 +579,7 @@ const MOST_DOMAIN_CHARACTERS = 1_000_000;
 
 const GUARDED = "GuardedSet";
 
-const MODEL_NAMES = new Set(["heap", "model", GUARDED]);
+const MODEL_NAMES = new Set(["heap", "model", GUARDED, ...REACT_NAMES]);
 
 const getRoot = (node: ts.Expression): ts.Expression =>
   isPropertyAccessExpression(node) ||
@@ -813,6 +816,7 @@ interface FrameOptions {
   isService?: boolean;
   instances?: readonly ClassInstance[];
   unbuiltInstances?: ReadonlyMap<string, string>;
+  componentExports?: readonly ComponentExport[];
   // Whether Node runs the file as an ES module, whose bindings exist only once it loads.
   isModule?: boolean;
 }
@@ -4024,7 +4028,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           `tla-ts renders ${shownName} without the ${plan.unread} optional props it doesn't read by name`,
         ]),
   ];
-  const notes: string[] = [];
+  const notes: string[] = getUnnamedComponentNotes(sourceFile);
   const getFacts = (definition: Exported, isStep: boolean, mask: number) => {
     const parameters = PREVIOUS_STATE_TAGS.has(getTag(definition) ?? "")
       ? []
@@ -4094,14 +4098,13 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       );
     }),
   );
-  const importsReact = (file: ts.SourceFile) =>
-    file.statements.some(
-      (statement) =>
-        isImportDeclaration(statement) &&
-        isStringLiteral(statement.moduleSpecifier) &&
-        statement.moduleSpecifier.text === "react",
-    );
+  const wrapped = new Map(
+    options.componentExports?.map((component) => [component.wrapper, component.name]),
+  );
   const getShownName = (definition: Exported) =>
+    wrapped.get(
+      exportNames.get(definition.name) ?? bindings.get(definition.name) ?? definition.name,
+    ) ??
     definition.imported?.path ??
     methods.get(bindings.get(definition.name) ?? "")?.path ??
     exportNames.get(definition.name) ??
@@ -4289,7 +4292,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       );
     else if (isComponent)
       notes.push(
-        `tla-ts renders ${shownName} as a React component with react-dom/server's renderToString, ${props === undefined ? "with no props" : `for each props value of ${printType(props.type)}`}${taking}, then mounts each that renders with react-dom/client and fires each click, change and submit a user can make on it`,
+        `tla-ts renders ${shownName} as a React component with react-dom/server's renderToString, ${props === undefined ? "with no props" : `for each props value of ${printType(props.type)}`}${taking}, then mounts each that renders with react-dom/client and fires each click, change and submit a user can make on it, at most one of them while React has work left`,
       );
     else if (isHook)
       notes.push(

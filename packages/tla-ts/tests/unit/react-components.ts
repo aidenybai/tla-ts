@@ -28,7 +28,8 @@ export type ComponentStep =
   | { kind: "mount"; name: string; props?: Record<string, unknown> }
   | { kind: "fire"; event: string; holds?: string }
   | { kind: "view" }
-  | { kind: "wait" };
+  | { kind: "wait" }
+  | { kind: "timers" };
 
 export const COMPONENTS = join(FIXTURES, "components");
 
@@ -68,7 +69,8 @@ export const checkComponents = (
       cwd: directory,
       encoding: "utf8",
       env: environment,
-      input: `const driver = await import("./driver.mjs");
+      input: `const sleep = setTimeout;
+const driver = await import("./driver.mjs");
 const exported = await import("./component.mjs");
 for (const step of ${JSON.stringify(steps)}) {
 try {
@@ -77,9 +79,13 @@ try {
   else if (step.kind === "renderHook") driver.${DRIVER.renderHook}(exported[step.name], ...step.args);
   else if (step.kind === "mount") driver.${DRIVER.mount}(exported[step.name], step.props);
   else if (step.kind === "view") console.log(driver.${DRIVER.view}()[1]);
-  else if (step.kind === "wait") await new Promise((resolve) => setTimeout(resolve, 1000));
+  else if (step.kind === "wait") await new Promise((resolve) => sleep(resolve, 1000));
+  else if (step.kind === "timers") {
+    for (const [kind, label, value] of driver.${DRIVER.events}()[1]) if (kind === "timer") driver.${DRIVER.fire}(kind, label, value);
+    await new Promise((resolve) => sleep(resolve, 1000));
+  }
   else {
-    const [kind, label, value] = step.event.match(/^(\\w+) (\\w+ \\d+)(?: (.*))?$/).slice(1);
+    const [kind, label, value] = step.event.match(/^(\\w+) (\\w+ \\d+|\\d+ after \\d+ms|callbacks)(?: (.*))?$/).slice(1);
     driver.${DRIVER.fire}(kind, label, value === undefined ? "" : JSON.parse(value));
     if (step.holds !== undefined) console.log(\`\${step.event}: \${step.holds} is \${exported[step.holds]()}\`);
   }
@@ -115,6 +121,8 @@ try {
   }
 };
 
+export const isOutsideEvent = (event: string) => !/^(?:task|slice) /.test(event);
+
 export const PASSING = "Model checking completed. No error has been found.";
 
 export const COUNTER = [0, 1].map((start): ComponentStep => ({
@@ -122,6 +130,3 @@ export const COUNTER = [0, 1].map((start): ComponentStep => ({
   name: "Counter",
   props: { start },
 }));
-
-export const CLOCK =
-  "tla-ts can't tell which way a comparison of times the host's clock gives goes outside a step, which alone takes each way";

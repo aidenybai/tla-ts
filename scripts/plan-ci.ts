@@ -87,6 +87,16 @@ const TEST_GROUPS: TestGroup[] = [
       "tests/unit/typescript-react-trees.test.ts",
     ],
   },
+  {
+    task: "test react host",
+    environment: "",
+    files: [
+      "tests/unit/react-module.test.ts",
+      "tests/unit/react-conformance.test.ts",
+      "tests/unit/typescript-react-cache.test.ts",
+      "tests/unit/typescript-react-host.test.ts",
+    ],
+  },
 ];
 const GROUPED_TESTS = [...TEST_GROUPS.flatMap((group) => group.files), ...CORPUS_TESTS];
 

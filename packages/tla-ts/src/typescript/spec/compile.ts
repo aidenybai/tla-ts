@@ -96,6 +96,7 @@ import { parseCommonJs } from "./cjs-lexer";
 import { buildDomDefinitions, DOM_MODEL, DOM_MODULE, type DomTables } from "./react";
 import { pruneModuleGraph } from "./tree-shake";
 import { IO_MODEL, IO_MODULE } from "./io";
+import { getReactText, REACT_FILE, SCHEDULER_MODEL, SCHEDULER_MODULE } from "./scheduler";
 import { NODE_IMPORT } from "./node-import";
 import {
   type FileWarning,
@@ -4641,6 +4642,12 @@ const nodeModulesRelResolveCache = new Map<
   { readonly file: string; readonly realFile: string }
 >();
 
+const MODELED_MODULES = new Map<string, { text: string; kind: "commonjs" | "module" }>([
+  [DOM_MODULE, { text: DOM_MODEL, kind: "module" }],
+  [IO_MODULE, { text: IO_MODEL, kind: "module" }],
+  [SCHEDULER_MODULE, { text: SCHEDULER_MODEL, kind: "commonjs" }],
+]);
+
 const loadFiles = (
   source: string,
   fileName: string,
@@ -4752,7 +4759,7 @@ const loadFiles = (
   const readFile = (path: string) => {
     const text = system.readFile(path);
     if (text === undefined) throw new TlaTypeScriptError(`Can't read ${path}`);
-    return text;
+    return host.domTables !== undefined && REACT_FILE.test(path) ? getReactText(text) : text;
   };
   const isScript = !isModule;
   if (isScript && !/\bimport\s*\(/.test(source)) {
@@ -4882,8 +4889,11 @@ const loadFiles = (
     readonly isRespelled: boolean;
   }
   const pendingFileMetas: PendingFileMeta[] = [];
+  const isSchedulerSpecifier = (specifier: string) =>
+    specifier === "scheduler" && host.domTables !== undefined;
   const prepare = (path: string) => {
     const original = facades.get(path);
+    const modeled = MODELED_MODULES.get(path);
     const builtin =
       path === EVENT_TARGET_MODULE
         ? getEventTargetFacade(system)
@@ -4893,17 +4903,15 @@ const loadFiles = (
     const text =
       builtin !== undefined
         ? builtin.text
-        : path === DOM_MODULE
-          ? DOM_MODEL
-          : path === IO_MODULE
-            ? IO_MODEL
-            : original !== undefined
-              ? `export * from ${JSON.stringify(original)};\nexport { default } from ${JSON.stringify(original)};\nexport const __esModule = true;\n`
-              : path === entry
-                ? host.isCompiled === true
-                  ? source
-                  : getCompiledText(path, source, system)
-                : readCompiled(path);
+        : modeled !== undefined
+          ? modeled.text
+          : original !== undefined
+            ? `export * from ${JSON.stringify(original)};\nexport { default } from ${JSON.stringify(original)};\nexport const __esModule = true;\n`
+            : path === entry
+              ? host.isCompiled === true
+                ? source
+                : getCompiledText(path, source, system)
+              : readCompiled(path);
     if (path.endsWith(".json")) return { path, text, kind: "json" as const };
     let rawTextHash: string | undefined;
     let metaKey: string | undefined;
@@ -4911,8 +4919,8 @@ const loadFiles = (
       const formatHint: "commonjs" | "module" | "auto" =
         builtin !== undefined
           ? builtin.kind
-          : path === DOM_MODULE || path === IO_MODULE
-            ? "module"
+          : modeled !== undefined
+            ? modeled.kind
             : host.isTest262Host === true
               ? "module"
               : (getCachedStaticModuleFormat(path) ?? "auto");
@@ -4933,8 +4941,8 @@ const loadFiles = (
     const kind =
       builtin !== undefined
         ? builtin.kind
-        : path === DOM_MODULE || path === IO_MODULE
-          ? "module"
+        : modeled !== undefined
+          ? modeled.kind
           : path !== entry
             ? getKind(path, text)
             : isScript
@@ -5017,9 +5025,11 @@ const loadFiles = (
         const builtin =
           kind === "module" && !isRequire && spec === IO_MODULE && host.isService === true
             ? IO_MODULE
-            : (isRequire ? kind === "commonjs" : kind === "module")
-              ? getBuiltinSpecifier(literal, system)
-              : undefined;
+            : isSchedulerSpecifier(spec)
+              ? SCHEDULER_MODULE
+              : (isRequire ? kind === "commonjs" : kind === "module")
+                ? getBuiltinSpecifier(literal, system)
+                : undefined;
         if (builtin !== undefined) {
           resolvedSpecs.push({
             spec,
@@ -5289,13 +5299,15 @@ const loadFiles = (
                   literal.text === IO_MODULE &&
                   host.isService === true
                 ? IO_MODULE
-                : (
-                      isCallExpression(literal.parent)
-                        ? kind === "commonjs" && !isImportCall(literal.parent)
-                        : kind === "module"
-                    )
-                  ? getBuiltinSpecifier(literal, system)
-                  : undefined;
+                : isSchedulerSpecifier(literal.text)
+                  ? SCHEDULER_MODULE
+                  : (
+                        isCallExpression(literal.parent)
+                          ? kind === "commonjs" && !isImportCall(literal.parent)
+                          : kind === "module"
+                      )
+                    ? getBuiltinSpecifier(literal, system)
+                    : undefined;
         if (builtin !== undefined) {
           if (!numbers.has(builtin)) numbers.set(builtin, numbers.size + 1);
           if (

@@ -4,13 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { DIST_CLI } from "./cli-harness";
-import {
-  CLOCK,
-  checkComponents,
-  COMPONENTS,
-  PASSING,
-  type ComponentStep,
-} from "./react-components";
+import { checkComponents, COMPONENTS, PASSING, type ComponentStep } from "./react-components";
 
 describe("checks the React components a file exports as React renders them in Node", () => {
   const THEME: ComponentStep[] = [
@@ -197,10 +191,10 @@ describe("checks the React components a file exports as React renders them in No
     { kind: "fire", event: "click button 1", holds: "notYetBoth" },
   ];
 
-  it("stops at the clock that React's scheduler reads to schedule a passive effect", () => {
+  it("runs a passive effect after the commit that schedules it", () => {
     const outcome = checkComponents("effects.tsx", BOTH);
     expect(outcome.node).toEqual(["click button 1: notYetBoth is false"]);
-    expect(outcome.stop).toBe(CLOCK);
+    expect(outcome.verdict).toBe("Error: Invariant notYetBoth is violated.");
   });
 
   it("runs the effect within the commit where it's a layout effect", () => {
