@@ -89,9 +89,9 @@ export const getModuleLabels = (paths: readonly string[], directory: string) => 
   ];
   return relatives.map(
     (path, index) =>
-      candidates.find(
-        (names) => names.filter((name) => name === names[index]).length === 1,
-      )?.[index] ?? path,
+      candidates.find((names) => names.filter((name) => name === names[index]).length === 1)?.[
+        index
+      ] ?? path,
   );
 };
 

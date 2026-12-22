@@ -1020,7 +1020,9 @@ export const add = async () => {
 export const isEmpty = () => count === 0;
 `);
         expect([result.status, result.name]).toEqual(["invariant-violation", "runs_isEmpty"]);
-        expect(result.trace?.map((state) => [state["runs.count"], state["../lib/runs.seen"]])).toEqual([
+        expect(
+          result.trace?.map((state) => [state["runs.count"], state["../lib/runs.seen"]]),
+        ).toEqual([
           ["0", "{}"],
           ["1", '{"one"}'],
         ]);
@@ -1623,48 +1625,63 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
       [
         "a Map with keys of two types",
         'new Map<unknown, unknown>([[1, "one"]])',
-        'value.set("b", [2, null])', false],
+        'value.set("b", [2, null])',
+        false,
+      ],
       ["a BigInt", "[] as unknown[]", "value.push(2n ** 70n)", false],
       [
         "a BigInt five levels deep",
         "new Set<unknown>([1])",
-        "value.add({ a: { b: { c: { d: [1n] } } } })", false],
+        "value.add({ a: { b: { c: { d: [1n] } } } })",
+        false,
+      ],
       [
         "an array of 120 BigInts",
         "[] as unknown[]",
-        "for (let index = 0; index < 120; index++) value.push(BigInt(index))", false],
+        "for (let index = 0; index < 120; index++) value.push(BigInt(index))",
+        false,
+      ],
       [
         "a string of 200 characters beside a BigInt",
         "[] as unknown[]",
-        'value.push("x".repeat(200), 1n)', false],
+        'value.push("x".repeat(200), 1n)',
+        false,
+      ],
       ["a negative zero beside a BigInt", "[] as unknown[]", "value.push(-0, 1n)", true],
       [
         "the holes of an array beside a BigInt",
         "[] as unknown[]",
-        "value.length = 2; value.push(1n); value.length = 4; value.push(undefined)", true],
+        "value.length = 2; value.push(1n); value.length = 4; value.push(undefined)",
+        true,
+      ],
       ["a symbol", "[] as unknown[]", 'value.push(Symbol("key"))', true],
       [
         "a function beside a BigInt",
         "[] as unknown[]",
-        "value.push(1n, function named() {}, () => {})", true],
-    ])("shows %s in a trace as Node's util.inspect does", async (_value, initial, change, isHeap) => {
-      const result = await checkModel(
-        `const value = ${initial};\nlet count = 0;\nexport const step = () => {\n  if (count === 1) return;\n  count += 1;\n  ${change};\n};\nexport const isUnchanged = () => count === 0;\n`,
-        "spec.ts",
-        isHeap ? "compared" : "canonical",
-      );
-      expect([result.status, result.name]).toEqual(["invariant-violation", "isUnchanged"]);
-      const inspected = spawnSync(
-        process.execPath,
-        [
-          "--input-type=module-typescript",
-          "--eval",
-          `import { inspect } from "node:util";\nconst value = ${initial};\n${change};\nprocess.stdout.write(inspect(value, { breakLength: Infinity, compact: true, depth: Infinity, maxArrayLength: Infinity, maxStringLength: Infinity }));`,
-        ],
-        { encoding: "utf8" },
-      ).stdout;
-      expect(result.trace?.at(-1)).toEqual({ value: JSON.stringify(inspected), count: "1" });
-    });
+        "value.push(1n, function named() {}, () => {})",
+        true,
+      ],
+    ])(
+      "shows %s in a trace as Node's util.inspect does",
+      async (_value, initial, change, isHeap) => {
+        const result = await checkModel(
+          `const value = ${initial};\nlet count = 0;\nexport const step = () => {\n  if (count === 1) return;\n  count += 1;\n  ${change};\n};\nexport const isUnchanged = () => count === 0;\n`,
+          "spec.ts",
+          isHeap ? "compared" : "canonical",
+        );
+        expect([result.status, result.name]).toEqual(["invariant-violation", "isUnchanged"]);
+        const inspected = spawnSync(
+          process.execPath,
+          [
+            "--input-type=module-typescript",
+            "--eval",
+            `import { inspect } from "node:util";\nconst value = ${initial};\n${change};\nprocess.stdout.write(inspect(value, { breakLength: Infinity, compact: true, depth: Infinity, maxArrayLength: Infinity, maxStringLength: Infinity }));`,
+          ],
+          { encoding: "utf8" },
+        ).stdout;
+        expect(result.trace?.at(-1)).toEqual({ value: JSON.stringify(inspected), count: "1" });
+      },
+    );
 
     it("shows an object that holds itself in a trace, and the state's other variables as before", async () => {
       const result = await checkModel(
