@@ -1,17 +1,8 @@
 \* The page's Window and Document, beyond the node tree (DOM §4.5, HTML §3.1 and §7.2).
-Window_get_length(s, this) == Ok(s, IntV(0))
-Window_get_closed(s, this) == Ok(s, False)
-Window_get_frameElement(s, this) == Ok(s, Null)
-Window_get_name(s, this) == Ok(s, WebState(s).name)
-Window_set_name(s, this, v) == Ok(SetWebState(s, [name |-> v]), Undefined)
-Window_get_opener(s, this) == Ok(s, Null)
-Window_set_opener(s, this, v) ==
-  IF v = Null THEN Ok(s, Undefined) ELSE WebDone(DefinePropertyOrThrow(s, this, SV("opener"), DataDesc(v, TRUE, TRUE, TRUE)))
-
 Document_new(s, this, a) ==
   Ok(SetSlots(s, this, WebNodeStart(this) @@ [type |-> "xml", contentType |-> N("application/xml"), url |-> N("about:blank"),
                                              mode |-> "no-quirks", readiness |-> "complete"]), this)
-Document_get_defaultView(s, this) == Ok(s, IF this = WebState(s).document THEN Intrinsic(s, "GlobalObject") ELSE Null)
+Document_get_defaultView(s, this) == Ok(s, IF WebIsActive(s, this) THEN WebWindowAt(s, WebPageOf(s, this)) ELSE Null)
 Document_get_URL(s, this) == Ok(s, Str(O(s, this).slots.url))
 Document_get_documentURI(s, this) == Ok(s, Str(O(s, this).slots.url))
 Document_get_compatMode(s, this) == Ok(s, IF WebMode(s, this) = "quirks" THEN SV("BackCompat") ELSE SV("CSS1Compat"))

@@ -1,7 +1,7 @@
 import { fork } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { basename, dirname, extname, join, relative } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { basename, extname, join, relative } from "node:path";
 import { TlaTypeScriptError } from "../src/errors";
 import { check } from "../src/parallel";
 import { compileToJsTla, type JsTlaSpec } from "../src/typescript/spec/compile";
@@ -78,7 +78,31 @@ if (!existsSync(join(root, "resources/testharness.js"))) {
 
 const REWRITES = new Map([["resources/WebIDLParser.js", "resources/webidl2/lib/webidl2.js"]]);
 
-const readSource = (path: string) => readFileSync(join(root, REWRITES.get(path) ?? path), "utf8");
+const HOST = "web-platform.test";
+const PORTS = new Map([
+  ["http", ["8000", "8001"]],
+  ["https", ["8443", "8444"]],
+  ["ws", ["8666"]],
+  ["wss", ["8667"]],
+]);
+
+// The substitutions that the tests' server makes in a file whose name has .sub.
+const getSubstitution = (expression: string) => {
+  const [name, ...keys] = expression.split(/[[\]]+/).filter((part) => part !== "");
+  if (name === "host") return HOST;
+  if (name === "ports") return PORTS.get(keys[0])?.[Number(keys[1])];
+  if (name === "domains") return `${keys[0] ?? ""}.${HOST}`.replace(/^\./, "");
+  if (name !== "hosts") return undefined;
+  const domain = keys[0] === "alt" ? `not-${HOST}` : HOST;
+  return `${keys[1] ?? ""}.${domain}`.replace(/^\./, "");
+};
+
+const readSource = (path: string) => {
+  const source = readFileSync(join(root, REWRITES.get(path) ?? path), "utf8");
+  return /\.sub\./.test(path)
+    ? source.replaceAll(/\{\{([^}]+)\}\}/g, (text, expression: string) => getSubstitution(expression) ?? text)
+    : source;
+};
 
 const getMetadata = (text: string, key: string) =>
   [...text.matchAll(/^\/\/ META: *(\w+)=(.*)$/gm)]
@@ -87,6 +111,8 @@ const getMetadata = (text: string, key: string) =>
 
 const MIME_TYPES = new Map([
   [".css", "text/css"],
+  [".htm", "text/html"],
+  [".html", "text/html"],
   [".js", "text/javascript"],
   [".json", "application/json"],
   [".txt", "text/plain"],
@@ -104,22 +130,37 @@ const readResource = (path: string): PageResource[] => {
 
 const isPageUrl = (url: string) => URL.canParse(url) && new URL(url).origin === ORIGIN;
 
-// A page's resources are the files that its markup links, and the data beside it that a script names.
-const getResources = (id: string, markup: string): PageResource[] => {
-  const linked = [...markup.matchAll(/\b(?:src|href)\s*=\s*["']?([^"'\s>]+)/g)]
-    .map((match) => URL.parse(match[1], `${ORIGIN}/${id}`)?.href ?? "")
+const isScriptOrPage = (resource: PageResource) =>
+  resource.type === "text/html" || resource.type === "text/javascript";
+
+// The files that some text of a page names, by a link in markup or as a script's string.
+const getNamedPaths = (text: string, url: string) =>
+  [
+    ...text.matchAll(/\b(?:src|href)\s*=\s*["']?([^"'\s>]+)/g),
+    ...text.matchAll(/["'`]([^"'`\s<>]+\.(?:html?|json|txt))\b[^"'`\s<>]*["'`]/g),
+  ]
+    .map((match) => URL.parse(match[1], url)?.href ?? "")
     .filter(isPageUrl)
-    .map((url) => new URL(url).pathname.slice(1));
-  const scripts = [...new Set(linked)].flatMap(readResource);
-  const directory = join(root, dirname(id), "resources");
-  const data = (existsSync(directory) ? readdirSync(directory) : [])
-    .filter(
-      (name) =>
-        /\.(?:json|txt)$/.test(name) &&
-        [markup, ...scripts.map((script) => script.source)].some((source) => source.includes(name)),
-    )
-    .flatMap((name) => readResource(`${dirname(id)}/resources/${name}`));
-  return [...scripts, ...data];
+    .map((href) => new URL(href).pathname.slice(1));
+
+const getResources = (id: string, markup: string): PageResource[] => {
+  const base = `${ORIGIN}/${id}`;
+  const resources = new Map<string, PageResource>();
+  const waiting = getNamedPaths(markup, base);
+  while (waiting.length > 0) {
+    const path = waiting.pop() ?? "";
+    if (resources.has(path)) continue;
+    for (const resource of readResource(path)) {
+      resources.set(path, resource);
+      // A script's strings are relative to the page that runs it.
+      if (isScriptOrPage(resource) && !path.startsWith("resources/")) {
+        waiting.push(
+          ...getNamedPaths(resource.source, resource.type === "text/html" ? resource.url : base),
+        );
+      }
+    }
+  }
+  return [...resources.values()];
 };
 
 const TREE_TESTS = "html/syntax/parsing/resources";

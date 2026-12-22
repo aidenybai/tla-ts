@@ -18,7 +18,7 @@ WebRunJobs(s) ==
              [] job.kind = "reactions" -> Ok(WebRunBackup(s1), Undefined)
              [] job.kind = "observers" -> Ok(WebNotifyObservers(s1), Undefined)
              [] OTHER -> RunJob(s1, job)
-  IN WebRunJobs(IF r.c.type = "throw" THEN WebReport(r.s, r.c.value) ELSE r.s)
+  IN WebRunJobs(IF r.c.type = "throw" THEN WebReportFor(r.s, IF job.kind = "microtask" THEN job.callback ELSE Null, r.c.value) ELSE r.s)
 Window_queueMicrotask(s, this, a) == Ok(EnqueueJob(s, [kind |-> "microtask", callback |-> a[1]]), Undefined)
 
 \* Adds a task after a delay, a Number, and returns the new state and the task's order. Tasks due
@@ -27,7 +27,7 @@ WebAddTimer(s, delay, task) ==
   LET id == WebNextId(s)
       state == WebState(id.s)
       wait == IF delay.k = "int" /\ delay.i > 0 THEN delay.i ELSE 0
-      timer == [at |-> state.time + wait, order |-> id.v, nesting |-> state.nesting, task |-> task]
+      timer == [at |-> state.time + wait, order |-> id.v, nesting |-> state.nesting, task |-> task, page |-> s.realmId]
       earlier == Len(SelectSeq(state.tasks, LAMBDA other : other.at <= timer.at))
       later == SubSeq(state.tasks, earlier + 1, Len(state.tasks))
   IN IF delay.k # "int" THEN WebStopWhere("a timer of 2^31 milliseconds or more")
@@ -68,7 +68,7 @@ WebRunFrames(s, last, now) ==
   LET frames == WebState(s).frames IN
   IF frames = <<>> \/ frames[1].handle >= last THEN s ELSE
   LET r == WebLeaveScript(Call(WebEnterScript(SetWebState(s, [frames |-> Tail(frames)])), frames[1].callback, Undefined, <<IntV(now)>>))
-  IN WebRunFrames(IF r.c.type = "throw" THEN WebReport(r.s, r.c.value) ELSE r.s, last, now)
+  IN WebRunFrames(IF r.c.type = "throw" THEN WebReportFor(r.s, frames[1].callback, r.c.value) ELSE r.s, last, now)
 WebRunFrameTask(s) ==
   LET last == WebState(s).nextFrame
       s1 == WebRunFrames(s, last, WebState(s).time)
@@ -81,20 +81,24 @@ WebRunTask(s, timer) ==
   LET task == timer.task IN
   CASE task.kind = "abort" -> LET e == WebException(s, "TimeoutError", N("signal timed out")) IN WebSignalAbort(e.s, task.signal, e.v)
     [] task.kind = "contentLoaded" -> WebContentLoaded(s)
-    [] task.kind = "load" -> IF WebState(s).delays = {} THEN WebLoad(s) ELSE WebAddTimer(s, NumFromInt(0), task).s
+    [] task.kind = "load" -> IF WebPage(s).delays = {} THEN WebLoad(s) ELSE WebAddTimer(s, NumFromInt(0), task).s
     [] task.kind = "frame" -> WebRunFrameTask(s)
     [] task.kind = "selection" ->
-         LET s1 == SetWebState(s, [hasSelectionTask |-> FALSE]) IN WebFire(s1, WebState(s1).document, N("selectionchange")).s
+         LET s1 == SetWebPage(s, [hasSelectionTask |-> FALSE]) IN WebFire(s1, WebPage(s1).document, N("selectionchange")).s
     [] task.kind = "toggle" -> WebToggled(s, task)
     [] task.kind = "navigate" -> WebNavigate(s, task.url).s
+    [] task.kind = "message" -> WebRunMessage(s, task)
+    [] task.kind = "port" -> WebRunPort(s, task)
+    [] task.kind = "broadcast" -> WebRunBroadcast(s, task)
+    [] task.kind = "page" -> WebRunNavigation(s, task)
     [] task.kind = "script" -> WebRunQueuedScript(s, task)
-    [] task.kind = "fire" -> SetWebState(WebFire(s, task.element, task.type).s, [delays |-> WebState(s).delays \ {task.element}])
+    [] task.kind = "fire" -> SetWebPage(WebFire(s, task.element, task.type).s, [delays |-> WebPage(s).delays \ {task.element}])
     [] task.kind = "hashChange" -> WebHashChange(s, task)
     [] task.kind = "fetched" -> WebFetched(s, task)
     [] task.kind = "timer" ->
          IF ~IsCallable(s, task.handler) THEN WebStopWhere("a timer whose handler is a string") ELSE
          LET r == WebLeaveScript(Call(WebEnterScript(s), task.handler, Intrinsic(s, "GlobalObject"), task.args))
-             s1 == IF r.c.type = "throw" THEN WebReport(r.s, r.c.value) ELSE r.s
+             s1 == IF r.c.type = "throw" THEN WebReportFor(r.s, task.handler, r.c.value) ELSE r.s
              handles == WebState(s1).handles
          IN CASE task.handle \notin DOMAIN handles \/ handles[task.handle] # timer.order -> s1
               [] task.isRepeating -> WebSetTimer(s1, task.handler, task.delay, task.args, TRUE, task.handle).s
@@ -106,7 +110,8 @@ WebRunTasks(s) ==
   IN IF tasks = <<>> THEN s1 ELSE
      LET timer == Head(tasks)
          s2 == SetWebState(s1, [tasks |-> Tail(tasks), time |-> timer.at, nesting |-> timer.nesting + 1])
-     IN WebRunTasks(SetWebState(WebRunTask(s2, timer), [nesting |-> 0]))
+         ran == IF WebPageAt(s2, timer.page).isClosed THEN s2 ELSE EnterRealm(WebRunTask(EnterRealm(s2, timer.page), timer), s2.realmId)
+     IN WebRunTasks(SetWebState(ran, [nesting |-> 0]))
 \* The frames of an error's stack, which no standard gives: V8's for the script that ran, without the
 \* page's own built-ins or the async frames below a job.
 WebBottomFrames(s, t, pos, r) == IF pos = <<>> THEN r ELSE VisitFrame(s, t, [kind |-> "top", pos |-> pos], r)

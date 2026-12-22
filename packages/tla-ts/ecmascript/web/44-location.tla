@@ -1,12 +1,21 @@
 \* A page's URL (HTML §2.4 and §7.2.4), its origin, and base64. The page is the only document in its
 \* browsing context, whose navigation to another URL stops.
 WebDocumentUrl(s, doc) == WebParseUrl(O(s, doc).slots.url, Empty).url
-WebPageUrl(s) == WebDocumentUrl(s, WebState(s).document)
+WebPageUrl(s) == WebDocumentUrl(s, WebPage(s).document)
 \* The document base URL. An agent's hasBase is TRUE once a base element has an href.
 WebBaseElement(s, doc) ==
   IF ~WebState(s).hasBase THEN <<>>
   ELSE SelectSeq(WebDescendants(s, doc), LAMBDA node : WebIsHtml(s, node, {N("base")}) /\ WebAttrOrAbsent(s, node, N("href")) # Absent)
-WebFallbackBaseUrl(s, doc) == IF O(s, doc).slots.url = N("about:blank") THEN WebPageUrl(s) ELSE WebDocumentUrl(s, doc)
+\* An about: document has the base URL of what embeds or opened it.
+WebFallbackBaseUrl(s, doc) ==
+  LET page == WebPageAt(s, IF WebIsActive(s, doc) THEN WebPageOf(s, doc) ELSE s.realmId)
+      from == CASE O(s, doc).slots.url \notin {N("about:blank"), N("about:srcdoc")} -> doc
+                [] ~WebIsActive(s, doc) -> page.document
+                [] page.container # Null -> O(s, page.container).slots.doc
+                [] page.opener # Null -> WebPageAt(s, WebPageOf(s, page.opener)).document
+                [] OTHER -> doc
+  IN IF from = doc THEN WebDocumentUrl(s, doc) ELSE WebBaseUrl(s, from)
+WebOriginUrl(s) == IF WebPageUrl(s).scheme = N("about") THEN WebFallbackBaseUrl(s, WebPage(s).document) ELSE WebPageUrl(s)
 WebBaseUrl(s, doc) ==
   LET bases == WebBaseElement(s, doc)
       fallback == WebFallbackBaseUrl(s, doc)
@@ -17,26 +26,26 @@ WebEncodingParse(s, doc, units) == WebParseUrl(units, WebBaseUrl(s, doc))
 Node_get_baseURI(s, this) ==
   Ok(s, Str(WebWriteUrl(WebBaseUrl(s, O(s, this).slots.doc))))
 
-Window_get_location(s, this) == WebSame(s, WebState(s).document, "location", "Location", <<>>)
+Window_get_location(s, this) == WebSame(s, WebPage(s).document, "location", "Location", <<>>)
 Window_set_location(s, this, v) == WebLocationTo(s, v)
-Document_get_location(s, this) == IF this = WebState(s).document THEN Window_get_location(s, this) ELSE Ok(s, Null)
-Document_set_location(s, this, v) == IF this = WebState(s).document THEN WebLocationTo(s, v) ELSE Ok(s, Undefined)
-Window_get_origin(s, this) == Ok(s, Str(WebWriteOrigin(WebPageUrl(s))))
+Document_get_location(s, this) == IF WebIsActive(s, this) THEN WebInPage(s, WebPageOf(s, this), LAMBDA t : Window_get_location(t, this)) ELSE Ok(s, Null)
+Document_set_location(s, this, v) == IF WebIsActive(s, this) THEN WebInPage(s, WebPageOf(s, this), LAMBDA t : WebLocationTo(t, v)) ELSE Ok(s, Undefined)
+Window_get_origin(s, this) == Ok(s, Str(WebWriteOrigin(WebOriginUrl(s))))
 Window_get_isSecureContext(s, this) ==
-  LET url == WebPageUrl(s) IN Ok(s, Bool(url.scheme \in {N("https"), N("wss"), N("file")} \/ url.host \in {N("localhost"), N("127.0.0.1"), N("[::1]")}))
+  LET url == WebOriginUrl(s) IN Ok(s, Bool(url.scheme \in {N("https"), N("wss"), N("file")} \/ url.host \in {N("localhost"), N("127.0.0.1"), N("[::1]")}))
 Window_get_crossOriginIsolated(s, this) == Ok(s, False)
 
 WebNavigate(s, url) ==
   LET old == WebPageUrl(s) IN
-  IF url.fragment = Empty \/ WebWriteUrlWithout(url) # WebWriteUrlWithout(old) THEN WebStopWhere("a navigation to another document") ELSE
-  LET s1 == SetSlots(s, WebState(s).document, [url |-> WebWriteUrl(url)])
+  IF url.fragment = Empty \/ WebWriteUrlWithout(url) # WebWriteUrlWithout(old) THEN Ok(WebNavigatePage(s, s.realmId, url), Undefined) ELSE
+  LET s1 == SetSlots(s, WebPage(s).document, [url |-> WebWriteUrl(url)])
       popped == WebFireWith(s1, Intrinsic(s1, "GlobalObject"), "PopStateEvent", N("popstate"), <<>>)
       changed == [kind |-> "hashChange", old |-> WebWriteUrl(old), new |-> WebWriteUrl(url)]
   IN Ok(IF url.fragment = old.fragment THEN popped.s ELSE WebAddTimer(popped.s, NumFromInt(0), changed).s, Undefined)
 WebHashChange(s, task) ==
   WebFireWith(s, Intrinsic(s, "GlobalObject"), "HashChangeEvent", N("hashchange"), [oldURL |-> Str(task.old), newURL |-> Str(task.new)]).s
 WebLocationTo(s, v) ==
-  LET parsed == WebEncodingParse(s, WebState(s).document, v.value) IN
+  LET parsed == WebEncodingParse(s, WebPage(s).document, v.value) IN
   IF ~parsed.ok THEN WebThrow(s, "SyntaxError") ELSE WebNavigate(s, parsed.url)
 WebLocationSet(s, part, v) == WebNavigate(s, WebSetUrlPart(WebPageUrl(s), part, v.value))
 

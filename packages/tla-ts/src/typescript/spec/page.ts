@@ -22,10 +22,15 @@ export interface PageScript {
 
 const isScript = (resource: PageResource) => resource.type === "text/javascript";
 
-const getInlineScripts = (page: Page) =>
-  [...page.source.replaceAll(/\r\n?/g, "\n").matchAll(/<script\b[^>]*>([^]*?)<\/script/gi)]
+const getMarkupScripts = (markup: string) =>
+  [...markup.replaceAll(/\r\n?/g, "\n").matchAll(/<script\b[^>]*>([^]*?)<\/script/gi)]
     .map((match) => match[1])
     .filter((source) => source.trim() !== "");
+
+const getInlineScripts = (page: Page) =>
+  [page, ...page.resources.filter((resource) => resource.type === "text/html")].flatMap(
+    (document) => getMarkupScripts(document.source),
+  );
 
 /** The scripts that a page may run, which are more than those that its parser finds. */
 export const getPageScripts = (page: Page): PageScript[] => [

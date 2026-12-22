@@ -403,7 +403,7 @@ CssMatchesPseudo(s, name, node, scope) ==
        [] name = "defined" ->
             \/ slots.ns # WebHtmlNamespace \/ WebCustomState(s, node) = "custom"
             \/ WebCustomState(s, node) = "undefined" /\ ~WebIsCustomName(slots.local) /\ WebIsValue(s, node) = Absent
-       [] name = "target" -> slots.doc = WebState(s).document /\ node = WebTarget(s, slots.doc)
+       [] name = "target" -> WebIsActive(s, slots.doc) /\ node = WebTarget(s, slots.doc)
        [] name = "required" -> canRequire /\ isRequired
        [] name = "optional" -> canRequire /\ ~isRequired
        [] name = "focus" -> WebMatchesFocus(s, node)

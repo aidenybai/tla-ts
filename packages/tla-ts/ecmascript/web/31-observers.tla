@@ -52,7 +52,7 @@ WebNotifyEach(s, pending) ==
   IN IF records = <<>> THEN WebNotifyEach(s1, pending \ {observer}) ELSE
      LET array == CreateArrayFromList(s1, records)
          r == Call(array.s, O(s, observer).slots.callback, observer, <<Val(array), observer>>)
-     IN WebNotifyEach(IF r.c.type = "throw" THEN WebReport(r.s, r.c.value) ELSE r.s, pending \ {observer})
+     IN WebNotifyEach(IF r.c.type = "throw" THEN WebReportFor(r.s, O(s, observer).slots.callback, r.c.value) ELSE r.s, pending \ {observer})
 
 \* Transient registered observers, which follow a node that leaves an observed subtree.
 WebAddTransient(s, node, ancestor) ==

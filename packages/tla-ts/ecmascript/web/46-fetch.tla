@@ -1,16 +1,18 @@
 \* Fetch, https://fetch.spec.whatwg.org, of the resources that the page's host has. Each is [type,
 \* text, code], where a script has a number as its code and no text. WebResource gives Absent for a URL without one. A compiled page overrides it.
 WebResource(url) == Absent
+\* The host serves files, so a URL's query makes no difference.
+WebResourceOf(url) == WebResource(WebWriteUrlWithout([url EXCEPT !.query = Empty]))
 Window_fetch(s, this, a) ==
   LET cap == NewPromiseCapability(s, Intrinsic(s, "Promise"))
-      url == WebEncodingParse(s, WebState(s).document, a[1].value)
+      url == WebEncodingParse(s, WebPage(s).document, a[1].value)
       task == [kind |-> "fetched", capability |-> Val(cap), url |-> url.url]
   IN IF "type" \notin DOMAIN a[1] \/ a[1].type # "string" \/ DOMAIN a[2] # {} THEN WebStopWhere("a fetch with a Request or options")
      ELSE IF ~url.ok \/ WebHasCredentials(url.url) THEN WebPromise(ThrowTypeError(s))
-     ELSE IF url.url.scheme \notin {N("http"), N("https")} \/ WebWriteOrigin(url.url) # WebWriteOrigin(WebPageUrl(s)) THEN WebStopWhere("a fetch from another origin")
+     ELSE IF url.url.scheme \notin {N("http"), N("https")} \/ WebWriteOrigin(url.url) # WebWriteOrigin(WebOriginUrl(s)) THEN WebStopWhere("a fetch from another origin")
      ELSE Ok(WebAddTimer(cap.s, NumFromInt(0), task).s, Val(cap).promise)
 WebFetched(s, task) ==
-  LET resource == WebResource(WebWriteUrlWithout(task.url))
+  LET resource == WebResourceOf(task.url)
       response == WebAlloc(s, "Response", [url |-> WebWriteUrlWithout(task.url), text |-> resource.text, isUsed |-> FALSE])
   IN IF resource = Absent THEN WebStopWhere("a fetch of a resource that the page's host doesn't have")
      ELSE IF resource.text = Absent THEN WebStopWhere("a fetch of a script's text")

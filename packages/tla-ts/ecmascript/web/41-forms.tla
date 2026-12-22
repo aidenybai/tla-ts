@@ -499,7 +499,7 @@ WebActivate(s, target, event) ==
   LET isInput == WebIsHtml(s, target, {N("input")})
       type == IF isInput THEN WebInputType(s, target) ELSE WebButtonType(s, target)
       form == WebFormOwner(s, target)
-      isActive == O(s, target).slots.doc = WebState(s).document
+      isActive == WebPageOfNode(s, target) # 0
       changed == WebFireWith(s, target, "Event", N("input"), [bubbles |-> True, composed |-> True]).s
   IN CASE WebIsHtml(s, target, {N("a"), N("area")}) ->
             IF ~WebHasAttr(s, target, N("href")) \/ ~WebIsConnected(s, target) \/ ~isActive THEN s ELSE WebFollow(s, target)

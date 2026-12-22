@@ -827,6 +827,16 @@ RECURSIVE WebPutProps(_, _, _, _)
 RECURSIVE WebAgent(_)
 RECURSIVE WebState(_)
 RECURSIVE SetWebState(_, _)
+RECURSIVE WebPageCell(_, _)
+RECURSIVE WebPageAt(_, _)
+RECURSIVE SetWebPageAt(_, _, _)
+RECURSIVE WebPage(_)
+RECURSIVE SetWebPage(_, _)
+RECURSIVE WebPageOf(_, _)
+RECURSIVE WebIsActive(_, _)
+RECURSIVE WebWindowAt(_, _)
+RECURSIVE WebPageOfNode(_, _)
+RECURSIVE WebPageOfCallback(_, _)
 RECURSIVE WebExoticOf(_, _)
 RECURSIVE WebHasItem(_, _, _)
 RECURSIVE WebIsOnChain(_, _, _)
@@ -839,6 +849,7 @@ RECURSIVE WebExoticSet(_, _, _, _, _)
 RECURSIVE WebExoticDelete(_, _, _)
 RECURSIVE WebExoticKeys(_, _)
 RECURSIVE WebWindowGetOwn(_, _, _)
+RECURSIVE WebWindowOwn(_, _, _)
 RECURSIVE WebExoticBuiltin(_, _, _, _, _, _)
 RECURSIVE WebItemOr(_, _, _)
 RECURSIVE WebSame(_, _, _, _, _)
@@ -1065,6 +1076,7 @@ RECURSIVE WebHandlerSet(_, _, _, _)
 RECURSIVE WebPutHandler(_, _, _, _)
 RECURSIVE WebRunHandler(_, _, _, _)
 RECURSIVE WebReport(_, _)
+RECURSIVE WebReportFor(_, _, _)
 RECURSIVE Window_reportError(_, _, _)
 RECURSIVE WebNewSignal(_)
 RECURSIVE WebIsAborted(_, _)
@@ -1112,8 +1124,22 @@ RECURSIVE WebWalkUnshown(_, _, _, _)
 RECURSIVE WebUnknownStackName(_)
 RECURSIVE WebCustomState(_, _)
 RECURSIVE WebIsValue(_, _)
-RECURSIVE WebDefinitionAt(_, _, _)
+RECURSIVE WebDefinitionAt(_, _, _, _)
 RECURSIVE WebDefinitionFor(_, _)
+RECURSIVE WebNewRegistry(_, _)
+RECURSIVE WebIsScoped(_, _)
+RECURSIVE WebOwnRegistry(_, _)
+RECURSIVE WebDocumentRegistry(_, _)
+RECURSIVE WebGlobalRegistry(_, _)
+RECURSIVE WebRegistryOf(_, _)
+RECURSIVE WebIsKept(_, _)
+RECURSIVE WebRegistrySlot(_, _, _)
+RECURSIVE WebAdoptRegistry(_, _, _, _)
+RECURSIVE WebInheritedRegistry(_, _)
+RECURSIVE CustomElementRegistry_new(_, _, _)
+RECURSIVE WebNoteScoped(_, _)
+RECURSIVE CustomElementRegistry_initialize(_, _, _)
+RECURSIVE WebInitializeEach(_, _, _, _)
 RECURSIVE WebPushConstruction(_, _, _)
 RECURSIVE WebPopConstruction(_, _)
 RECURSIVE WebReactions(_)
@@ -1129,21 +1155,22 @@ RECURSIVE WebTryUpgrade(_, _)
 RECURSIVE WebTryEach(_, _)
 RECURSIVE WebCustomConnected(_, _)
 RECURSIVE WebCustomMoved(_, _)
-RECURSIVE WebConstructScript(_, _)
+RECURSIVE WebConstructScript(_, _, _)
 RECURSIVE WebUpgrade(_, _, _)
 RECURSIVE WebUpgradeAttrs(_, _, _)
-RECURSIVE WebCreateElement(_, _, _, _, _, _, _)
-RECURSIVE WebConstructNow(_, _, _, _, _)
+RECURSIVE WebCreateElement(_, _, _, _, _, _, _, _)
+RECURSIVE WebConstructNow(_, _, _, _, _, _)
 RECURSIVE WebHtmlConstructor(_, _, _, _)
 RECURSIVE Window_get_customElements(_, _)
-RECURSIVE WebRegistryOf(_, _)
 RECURSIVE Element_get_customElementRegistry(_, _)
 RECURSIVE DocumentOrShadowRoot_get_customElementRegistry(_, _)
 RECURSIVE WebReadLifecycle(_, _, _, _)
 RECURSIVE WebReadStrings(_, _, _)
 RECURSIVE WebReadDefinition(_, _)
+RECURSIVE WebDefinitionsOf(_, _)
+RECURSIVE WebUpgradeIn(_, _, _, _)
 RECURSIVE CustomElementRegistry_define(_, _, _)
-RECURSIVE WebDefinitionNamed(_, _)
+RECURSIVE WebDefinitionNamed(_, _, _)
 RECURSIVE CustomElementRegistry_get(_, _, _)
 RECURSIVE CustomElementRegistry_getName(_, _, _)
 RECURSIVE CustomElementRegistry_whenDefined(_, _, _)
@@ -1223,9 +1250,10 @@ RECURSIVE Node_isEqualNode(_, _, _)
 RECURSIVE WebPathTo(_, _, _)
 RECURSIVE WebIsPreceding(_, _, _)
 RECURSIVE Node_compareDocumentPosition(_, _, _)
-RECURSIVE WebCloneOne(_, _, _)
-RECURSIVE WebClone(_, _, _, _, _)
-RECURSIVE WebCloneEach(_, _, _, _)
+RECURSIVE WebCloneOne(_, _, _, _)
+RECURSIVE WebCloneRegistry(_, _, _, _)
+RECURSIVE WebClone(_, _, _, _, _, _)
+RECURSIVE WebCloneEach(_, _, _, _, _)
 RECURSIVE Node_cloneNode(_, _, _)
 RECURSIVE WebIsExclusiveText(_, _)
 RECURSIVE Node_normalize(_, _, _)
@@ -1276,7 +1304,7 @@ RECURSIVE MutationRecord_get_oldValue(_, _)
 RECURSIVE WebHtmlInterface(_)
 RECURSIVE WebShadowOf(_, _)
 RECURSIVE WebIncludingDescendants(_, _)
-RECURSIVE WebAttachShadow(_, _, _)
+RECURSIVE WebAttachShadow(_, _, _, _)
 RECURSIVE Element_attachShadow(_, _, _)
 RECURSIVE Element_get_shadowRoot(_, _)
 RECURSIVE ShadowRoot_get_mode(_, _)
@@ -1365,7 +1393,8 @@ RECURSIVE Element_toggleAttribute(_, _, _)
 RECURSIVE Element_getAttributeNode(_, _, _)
 RECURSIVE Element_getAttributeNodeNS(_, _, _)
 RECURSIVE Element_removeAttributeNode(_, _, _)
-RECURSIVE WebIsOption(_)
+RECURSIVE WebElementOptions(_, _, _)
+RECURSIVE WebIsForeignRegistry(_, _, _)
 RECURSIVE Document_createElement(_, _, _)
 RECURSIVE Document_createElementNS(_, _, _)
 RECURSIVE Document_createTextNode(_, _, _)
@@ -1377,12 +1406,7 @@ RECURSIVE Document_get_documentElement(_, _)
 RECURSIVE Document_get_body(_, _)
 RECURSIVE Document_get_head(_, _)
 RECURSIVE WebStartDocument(_)
-RECURSIVE WebWindow(_)
-RECURSIVE Window_get_window(_, _)
-RECURSIVE Window_get_self(_, _)
-RECURSIVE Window_get_frames(_, _)
-RECURSIVE Window_get_parent(_, _)
-RECURSIVE Window_get_top(_, _)
+RECURSIVE WebNewPageDocument(_, _)
 RECURSIVE Window_get_document(_, _)
 RECURSIVE WebSetText(_, _, _, _)
 RECURSIVE WebDropAttr(_, _, _)
@@ -2029,13 +2053,6 @@ RECURSIVE HTMLTextAreaElement_get_validationMessage(_, _)
 RECURSIVE HTMLTextAreaElement_checkValidity(_, _, _)
 RECURSIVE HTMLTextAreaElement_reportValidity(_, _, _)
 RECURSIVE HTMLTextAreaElement_setCustomValidity(_, _, _)
-RECURSIVE Window_get_length(_, _)
-RECURSIVE Window_get_closed(_, _)
-RECURSIVE Window_get_frameElement(_, _)
-RECURSIVE Window_get_name(_, _)
-RECURSIVE Window_set_name(_, _, _)
-RECURSIVE Window_get_opener(_, _)
-RECURSIVE Window_set_opener(_, _, _)
 RECURSIVE Document_new(_, _, _)
 RECURSIVE Document_get_defaultView(_, _)
 RECURSIVE Document_get_URL(_, _)
@@ -2078,6 +2095,7 @@ RECURSIVE WebDocumentUrl(_, _)
 RECURSIVE WebPageUrl(_)
 RECURSIVE WebBaseElement(_, _)
 RECURSIVE WebFallbackBaseUrl(_, _)
+RECURSIVE WebOriginUrl(_)
 RECURSIVE WebBaseUrl(_, _)
 RECURSIVE WebEncodingParse(_, _, _)
 RECURSIVE Node_get_baseURI(_, _)
@@ -2137,6 +2155,7 @@ RECURSIVE Window_btoa(_, _, _)
 RECURSIVE Window_atob(_, _, _)
 RECURSIVE WebBase64Decode(_)
 RECURSIVE WebResource(_)
+RECURSIVE WebResourceOf(_)
 RECURSIVE Window_fetch(_, _, _)
 RECURSIVE WebFetched(_, _)
 RECURSIVE Response_get_type(_, _)
@@ -2225,7 +2244,7 @@ RECURSIVE HtmlDocumentLocation(_)
 RECURSIVE HtmlRootLocation(_)
 RECURSIVE HtmlAttribute(_, _)
 RECURSIVE HtmlAddAttributes(_, _, _, _)
-RECURSIVE HtmlCreate(_, _, _, _)
+RECURSIVE HtmlCreate(_, _, _, _, _)
 RECURSIVE HtmlPut(_, _, _)
 RECURSIVE HtmlIsPoint(_, _)
 RECURSIVE HtmlAddAt(_, _, _, _)
@@ -2329,6 +2348,7 @@ RECURSIVE WebScriptType(_, _)
 RECURSIVE WebIsForWindow(_, _)
 RECURSIVE WebFlag(_, _, _)
 RECURSIVE WebConnectScript(_, _)
+RECURSIVE WebConnectScriptIn(_, _)
 RECURSIVE WebPrepareScript(_, _)
 RECURSIVE WebQueueFire(_, _, _)
 RECURSIVE WebLoadScript(_, _, _, _, _)
@@ -2339,11 +2359,13 @@ RECURSIVE Document_get_currentScript(_, _)
 RECURSIVE HTMLScriptElement_get_async(_, _)
 RECURSIVE HTMLScriptElement_set_async(_, _, _)
 RECURSIVE WebLoadStyle(_, _)
+RECURSIVE WebLoadStyleIn(_, _)
 RECURSIVE WebSetReadiness(_, _, _)
 RECURSIVE WebRunDeferred(_)
 RECURSIVE WebEndParsing(_)
 RECURSIVE WebContentLoaded(_)
 RECURSIVE WebLoad(_)
+RECURSIVE WebParsePage(_, _, _)
 RECURSIVE WebRunPage(_, _, _)
 RECURSIVE WebSelection(_)
 RECURSIVE Document_getSelection(_, _, _)
@@ -2435,14 +2457,18 @@ RECURSIVE WebFocusArea(_, _)
 RECURSIVE WebFocusDelegate(_, _)
 RECURSIVE WebFireFocus(_, _, _, _, _)
 RECURSIVE WebMoveFocus(_, _)
+RECURSIVE WebFocusFrame(_, _)
 RECURSIVE WebChangeOnBlur(_, _)
 RECURSIVE HTMLOrSVGOrMathMLElement_focus(_, _, _)
+RECURSIVE WebFocusOn(_, _, _)
 RECURSIVE HTMLOrSVGOrMathMLElement_blur(_, _, _)
+RECURSIVE WebBlurOn(_, _)
 RECURSIVE Window_focus(_, _, _)
 RECURSIVE Window_blur(_, _, _)
 RECURSIVE Document_hasFocus(_, _, _)
 RECURSIVE WebFocusRemoved(_, _)
 RECURSIVE DocumentOrShadowRoot_get_activeElement(_, _)
+RECURSIVE WebFocusedOf(_, _)
 RECURSIVE WebMatchesFocus(_, _)
 RECURSIVE WebHoldsFocus(_, _)
 RECURSIVE WebHoldsFlat(_, _, _)
@@ -2458,6 +2484,109 @@ RECURSIVE WebMergeNext(_, _)
 RECURSIVE WebInsertAdjacent(_, _, _, _)
 RECURSIVE Element_insertAdjacentElement(_, _, _)
 RECURSIVE Element_insertAdjacentText(_, _, _)
+RECURSIVE WebMoveValue(_, _)
+RECURSIVE WebMoveDesc(_, _)
+RECURSIVE WebMoveObject(_, _, _)
+RECURSIVE WebMovePages(_, _, _, _)
+RECURSIVE WebNewRealm(_)
+RECURSIVE WebOpenPage(_, _, _, _)
+RECURSIVE WebFrameOf(_, _)
+RECURSIVE WebFrames(_, _)
+RECURSIVE WebNavigateTo(_, _, _, _)
+RECURSIVE WebNavigatePage(_, _, _)
+RECURSIVE WebRunNavigation(_, _)
+RECURSIVE WebConnectFrame(_, _)
+RECURSIVE WebConnectFrameIn(_, _)
+RECURSIVE WebProcessFrame(_, _, _)
+RECURSIVE WebFrameChanged(_, _, _)
+RECURSIVE WebFrameLoaded(_, _)
+RECURSIVE WebCloseFrames(_, _)
+RECURSIVE WebClosePage(_, _)
+RECURSIVE WebFrameDocument(_, _)
+RECURSIVE WebFrameWindow(_, _)
+RECURSIVE HTMLIFrameElement_get_contentDocument(_, _)
+RECURSIVE HTMLIFrameElement_get_contentWindow(_, _)
+RECURSIVE HTMLIFrameElement_getSVGDocument(_, _, _)
+RECURSIVE HTMLFrameElement_get_contentDocument(_, _)
+RECURSIVE HTMLFrameElement_get_contentWindow(_, _)
+RECURSIVE HTMLIFrameElement_get_srcdoc(_, _)
+RECURSIVE HTMLIFrameElement_set_srcdoc(_, _, _)
+RECURSIVE WebParentPage(_, _)
+RECURSIVE WebTopPage(_, _)
+RECURSIVE Window_get_window(_, _)
+RECURSIVE Window_get_self(_, _)
+RECURSIVE Window_get_frames(_, _)
+RECURSIVE Window_get_parent(_, _)
+RECURSIVE Window_get_top(_, _)
+RECURSIVE Window_get_frameElement(_, _)
+RECURSIVE Window_get_length(_, _)
+RECURSIVE Window_get_closed(_, _)
+RECURSIVE Window_get_name(_, _)
+RECURSIVE Window_set_name(_, _, _)
+RECURSIVE Window_get_opener(_, _)
+RECURSIVE Window_set_opener(_, _, _)
+RECURSIVE Window_close(_, _, _)
+RECURSIVE Window_open(_, _, _)
+RECURSIVE WebCloneStart(_)
+RECURSIVE WebCloneAt(_)
+RECURSIVE WebCloneWith(_, _)
+RECURSIVE WebCloneError(_)
+RECURSIVE WebCloneAdd(_, _, _)
+RECURSIVE WebSerialize(_, _)
+RECURSIVE WebCloneEntries(_, _, _)
+RECURSIVE WebSerializeView(_, _, _)
+RECURSIVE WebSerializeMap(_, _, _, _, _)
+RECURSIVE WebSerializeSet(_, _, _, _, _)
+RECURSIVE WebSerializeError(_, _)
+RECURSIVE WebSerializeOwn(_, _, _)
+RECURSIVE WebSerializeKeys(_, _, _, _, _, _)
+RECURSIVE WebSerializePlatform(_, _, _)
+RECURSIVE WebSerializeSlots(_, _, _, _, _)
+RECURSIVE WebSerializeEach(_, _, _)
+RECURSIVE WebMade(_, _, _)
+RECURSIVE WebDeserialize(_, _)
+RECURSIVE WebDeserializeMap(_, _, _, _)
+RECURSIVE WebDeserializeEach(_, _, _)
+RECURSIVE WebDeserializeSet(_, _)
+RECURSIVE WebDeserializeOwn(_, _, _)
+RECURSIVE WebDeserializeSlots(_, _)
+RECURSIVE WebIsTransferable(_, _)
+RECURSIVE WebSerializeWith(_, _, _)
+RECURSIVE WebTakeEach(_, _, _)
+RECURSIVE WebReceiveEach(_, _, _)
+RECURSIVE WebDeserializeWith(_, _)
+RECURSIVE WebTransferOf(_)
+RECURSIVE Window_structuredClone(_, _, _)
+RECURSIVE WebFrozenArray(_, _)
+RECURSIVE WebFireMessage(_, _, _, _)
+RECURSIVE WebCallingPage(_)
+RECURSIVE WebCallerOf(_, _)
+RECURSIVE WebOptionsOrTarget(_, _)
+RECURSIVE Window_postMessage(_, _, _)
+RECURSIVE WebThrowIn(_, _, _)
+RECURSIVE WebRunMessage(_, _)
+RECURSIVE MessageEvent_get_source(_, _)
+RECURSIVE MessageEvent_get_ports(_, _)
+RECURSIVE MessageEvent_initMessageEvent(_, _, _)
+RECURSIVE WebPorts(_)
+RECURSIVE WebPutPort(_, _, _)
+RECURSIVE WebNewPort(_, _, _)
+RECURSIVE WebReceivePort(_, _)
+RECURSIVE MessageChannel_new(_, _, _)
+RECURSIVE MessageChannel_get_port1(_, _)
+RECURSIVE MessageChannel_get_port2(_, _)
+RECURSIVE WebPortTasks(_, _, _)
+RECURSIVE MessagePort_postMessage(_, _, _)
+RECURSIVE MessagePort_start(_, _, _)
+RECURSIVE MessagePort_set_onmessage(_, _, _)
+RECURSIVE MessagePort_close(_, _, _)
+RECURSIVE WebRunPort(_, _)
+RECURSIVE BroadcastChannel_new(_, _, _)
+RECURSIVE BroadcastChannel_get_name(_, _)
+RECURSIVE WebBroadcast(_, _, _)
+RECURSIVE BroadcastChannel_postMessage(_, _, _)
+RECURSIVE BroadcastChannel_close(_, _, _)
+RECURSIVE WebRunBroadcast(_, _)
 
 WebInterfaces ==
   << [name |-> "ANGLE_instanced_arrays", units |-> N("ANGLE_instanced_arrays"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
@@ -18821,10 +18950,15 @@ WebStringKinds == {"DOMString", "USVString", "ByteString", "enum"}
 WebNumericKinds == {"integer", "float"}
 WebAgentStart ==
   [tasks |-> <<>>, time |-> 1, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, handles |-> <<>>, nextHandle |-> 1, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
-   currentEvent |-> Undefined, isReporting |-> FALSE, errors |-> <<>>, document |-> Null, ranges |-> <<>>, iterators |-> <<>>, selected |-> Null, hasSelectionTask |-> FALSE, focused |-> Null, isFocusShown |-> TRUE, hasShadows |-> FALSE, signals |-> <<>>, definitions |-> <<>>, isDefining |-> FALSE, definitionPromises |-> <<>>, reactions |-> <<>>,
-   backup |-> <<>>, isBackupRunning |-> FALSE, hasObservers |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasForms |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE, name |-> EmptyStr]
+   isReporting |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, isFocusShown |-> TRUE, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, ports |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
+   backup |-> <<>>, isBackupRunning |-> FALSE, hasObservers |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasForms |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
+WebPageStart ==
+  [currentEvent |-> Undefined, document |-> Null, selected |-> Null, hasSelectionTask |-> FALSE, focused |-> Null, name |-> EmptyStr,
+   delays |-> {}, deferred |-> <<>>, currentScript |-> Null, container |-> Null, opener |-> Null, isInitial |-> TRUE, isClosed |-> FALSE]
 WebRealmState == WebRealm(InitialState)
 WebInitialState == WebStartDocument(WebRealmState)
+WebInPage(s, id, Run(_)) ==
+  IF id \in {0, s.realmId} THEN Run(s) ELSE LET r == Run(EnterRealm(s, id)) IN [r EXCEPT !.s = EnterRealm(@, s.realmId)]
 WebIdnaRuns ==
   <<
     <<837, 837, 1, 116>>, <<1010, 1010, 1, -47>>, <<1368, 1368, 1, 15>>, <<1419, 1419, 1, -32>>, <<1420, 1420, 1, -23>>, <<5024, 5109, 1, 0>>,
@@ -19196,8 +19330,8 @@ WebLifecycle ==
 WebXmlNamespace == SV("http://www.w3.org/XML/1998/namespace")
 WebXmlnsNamespace == SV("http://www.w3.org/2000/xmlns/")
 WebSpaces == {9, 10, 12, 13, 32}
-WebLoaders ==
-  {N("iframe"), N("frame"), N("object"), N("embed"), N("img"), N("video"), N("audio"), N("source"), N("track")}
+WebFramers == {N("iframe"), N("frame")}
+WebLoaders == {N("object"), N("embed"), N("img"), N("video"), N("audio"), N("source"), N("track")}
 WebLoadAttributes == {N("src"), N("srcset"), N("srcdoc"), N("data")}
 WebMutation == [name |-> Null, ns |-> Null, old |-> Null, added |-> <<>>, removed |-> <<>>, prev |-> Null, next |-> Null]
 WebShadowHosts ==
@@ -20348,6 +20482,13 @@ WebLengthUnits ==
    N("lvb"), N("dvb"), N("vmin"), N("svmin"), N("lvmin"), N("dvmin"), N("vmax"), N("svmax"), N("lvmax"), N("dvmax"), N("cm"), N("mm"),
    N("q"), N("in"), N("pt"), N("pc"), N("cqw"), N("cqh"), N("cqi"), N("cqb"), N("cqmin"), N("cqmax")}
 WebStyleUnits == [length |-> WebLengthUnits, angle |-> {N("deg"), N("grad"), N("rad"), N("turn")}, time |-> {N("s"), N("ms")}]
+WebErrorNames ==
+  [Error |-> SV("Error"), EvalError |-> SV("EvalError"), RangeError |-> SV("RangeError"), ReferenceError |-> SV("ReferenceError"),
+   SyntaxError |-> SV("SyntaxError"), TypeError |-> SV("TypeError"), URIError |-> SV("URIError")]
+WebSerializables ==
+  {"DOMException", "QuotaExceededError", "Blob", "File", "FileList", "DOMPoint", "DOMPointReadOnly", "DOMRect", "DOMRectReadOnly",
+   "DOMMatrix", "DOMMatrixReadOnly", "DOMQuad", "ImageData", "CryptoKey"}
+WebNestedSlots == [DOMQuad |-> <<[name |-> "points", isMany |-> TRUE]>>, FileList |-> <<[name |-> "files", isMany |-> TRUE]>>, ImageData |-> <<[name |-> "data", isMany |-> FALSE]>>]
 
 WebPairs(s, this, name) ==
   CASE name = "URLSearchParams" -> URLSearchParams_pairs(s, this)
@@ -20610,10 +20751,14 @@ WebBlobEventBuiltin(s, f, m, this, args, nt) ==
     [] m = "get timecode" -> IF ~WebIs(s, this, "BlobEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "timecode", Null)
     [] OTHER -> WebStop(<<"BlobEvent", m>>)
 WebBroadcastChannelBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "get onmessage" -> IF ~WebIs(s, this, "BroadcastChannel") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("message"))
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "BroadcastChannel", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE BroadcastChannel_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get name" -> IF ~WebIs(s, this, "BroadcastChannel") THEN ThrowTypeError(s) ELSE BroadcastChannel_get_name(s, this)
+    [] m = "get onmessage" -> IF ~WebIs(s, this, "BroadcastChannel") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("message"))
     [] m = "set onmessage" -> IF ~WebIs(s, this, "BroadcastChannel") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("message"), Val(r))
     [] m = "get onmessageerror" -> IF ~WebIs(s, this, "BroadcastChannel") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("messageerror"))
     [] m = "set onmessageerror" -> IF ~WebIs(s, this, "BroadcastChannel") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("messageerror"), Val(r))
+    [] m = "postMessage" -> LET r == WebOperation(s, "BroadcastChannel", FALSE, this, args, <<<<[t |-> [k |-> "any"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE BroadcastChannel_postMessage(r.s, Val(r).this, Val(r).args)
+    [] m = "close" -> LET r == WebOperation(s, "BroadcastChannel", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE BroadcastChannel_close(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"BroadcastChannel", m>>)
 WebByteLengthQueuingStrategyBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"ByteLengthQueuingStrategy", m>>)
@@ -20936,11 +21081,13 @@ WebCryptoKeyBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"CryptoKey", m>>)
 WebCustomElementRegistryBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "define" -> LET r == WebOperation(s, "CustomElementRegistry", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ElementDefinitionOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebReact(CustomElementRegistry_define(WebReactions(r.s), Val(r).this, Val(r).args))
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "CustomElementRegistry", args, nt, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE CustomElementRegistry_new(r.s, Val(r).this, Val(r).args)
+    [] m = "define" -> LET r == WebOperation(s, "CustomElementRegistry", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ElementDefinitionOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebReact(CustomElementRegistry_define(WebReactions(r.s), Val(r).this, Val(r).args))
     [] m = "get" -> LET r == WebOperation(s, "CustomElementRegistry", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CustomElementRegistry_get(r.s, Val(r).this, Val(r).args)
     [] m = "getName" -> LET r == WebOperation(s, "CustomElementRegistry", FALSE, this, args, <<<<[t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CustomElementRegistry_getName(r.s, Val(r).this, Val(r).args)
     [] m = "whenDefined" -> WebPromise(LET r == WebOperation(s, "CustomElementRegistry", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CustomElementRegistry_whenDefined(r.s, Val(r).this, Val(r).args))
     [] m = "upgrade" -> LET r == WebOperation(s, "CustomElementRegistry", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebReact(CustomElementRegistry_upgrade(WebReactions(r.s), Val(r).this, Val(r).args))
+    [] m = "initialize" -> LET r == WebOperation(s, "CustomElementRegistry", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebReact(CustomElementRegistry_initialize(WebReactions(r.s), Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"CustomElementRegistry", m>>)
 WebCustomEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "CustomEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "CustomEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
@@ -22436,6 +22583,8 @@ WebHTMLFrameElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set longDesc" -> IF ~WebIs(s, this, "HTMLFrameElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("longdesc"), attribute |-> <<"HTMLFrameElement", "longDesc">>, mode |-> "ReflectURL", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r)))
     [] m = "get noResize" -> IF ~WebIs(s, this, "HTMLFrameElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("noresize"), attribute |-> <<"HTMLFrameElement", "noResize">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
     [] m = "set noResize" -> IF ~WebIs(s, this, "HTMLFrameElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("noresize"), attribute |-> <<"HTMLFrameElement", "noResize">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get contentDocument" -> IF ~WebIs(s, this, "HTMLFrameElement") THEN ThrowTypeError(s) ELSE HTMLFrameElement_get_contentDocument(s, this)
+    [] m = "get contentWindow" -> IF ~WebIs(s, this, "HTMLFrameElement") THEN ThrowTypeError(s) ELSE HTMLFrameElement_get_contentWindow(s, this)
     [] m = "get marginHeight" -> IF ~WebIs(s, this, "HTMLFrameElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("marginheight"), attribute |-> <<"HTMLFrameElement", "marginHeight">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>])
     [] m = "set marginHeight" -> IF ~WebIs(s, this, "HTMLFrameElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("marginheight"), attribute |-> <<"HTMLFrameElement", "marginHeight">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>], Val(r)))
     [] m = "get marginWidth" -> IF ~WebIs(s, this, "HTMLFrameElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("marginwidth"), attribute |-> <<"HTMLFrameElement", "marginWidth">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>])
@@ -22518,6 +22667,8 @@ WebHTMLIFrameElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> WebHtmlConstructor(s, f, "HTMLIFrameElement", nt)
     [] m = "get src" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("src"), attribute |-> <<"HTMLIFrameElement", "src">>, mode |-> "ReflectURL", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
     [] m = "set src" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("src"), attribute |-> <<"HTMLIFrameElement", "src">>, mode |-> "ReflectURL", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get srcdoc" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE HTMLIFrameElement_get_srcdoc(s, this)
+    [] m = "set srcdoc" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "union", ts |-> <<[k |-> "interface", name |-> "TrustedHTML"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(HTMLIFrameElement_set_srcdoc(WebReactions(r.s), this, Val(r)))
     [] m = "get name" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("name"), attribute |-> <<"HTMLIFrameElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
     [] m = "set name" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("name"), attribute |-> <<"HTMLIFrameElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r)))
     [] m = "get sandbox" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("sandbox"), attribute |-> <<"HTMLIFrameElement", "sandbox">>, mode |-> "Reflect", t |-> [k |-> "interface", name |-> "DOMTokenList"], default |-> Absent, range |-> <<>>])
@@ -22534,6 +22685,8 @@ WebHTMLIFrameElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set referrerPolicy" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(HTMLIFrameElement_set_referrerPolicy(WebReactions(r.s), this, Val(r)))
     [] m = "get loading" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE HTMLIFrameElement_get_loading(s, this)
     [] m = "set loading" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(HTMLIFrameElement_set_loading(WebReactions(r.s), this, Val(r)))
+    [] m = "get contentDocument" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE HTMLIFrameElement_get_contentDocument(s, this)
+    [] m = "get contentWindow" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE HTMLIFrameElement_get_contentWindow(s, this)
     [] m = "get align" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("align"), attribute |-> <<"HTMLIFrameElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
     [] m = "set align" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("align"), attribute |-> <<"HTMLIFrameElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r)))
     [] m = "get scrolling" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("scrolling"), attribute |-> <<"HTMLIFrameElement", "scrolling">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
@@ -22546,6 +22699,7 @@ WebHTMLIFrameElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set marginHeight" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("marginheight"), attribute |-> <<"HTMLIFrameElement", "marginHeight">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>], Val(r)))
     [] m = "get marginWidth" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("marginwidth"), attribute |-> <<"HTMLIFrameElement", "marginWidth">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>])
     [] m = "set marginWidth" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("marginwidth"), attribute |-> <<"HTMLIFrameElement", "marginWidth">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "getSVGDocument" -> LET r == WebOperation(s, "HTMLIFrameElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLIFrameElement_getSVGDocument(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"HTMLIFrameElement", m>>)
 WebHTMLImageElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> WebHtmlConstructor(s, f, "HTMLImageElement", nt)
@@ -23762,19 +23916,28 @@ WebMediaStreamTrackEventBuiltin(s, f, m, this, args, nt) ==
     [] m = "get track" -> IF ~WebIs(s, this, "MediaStreamTrackEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "track", Null)
     [] OTHER -> WebStop(<<"MediaStreamTrackEvent", m>>)
 WebMessageChannelBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"MessageChannel", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "MessageChannel", args, nt, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE MessageChannel_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get port1" -> IF ~WebIs(s, this, "MessageChannel") THEN ThrowTypeError(s) ELSE MessageChannel_get_port1(s, this)
+    [] m = "get port2" -> IF ~WebIs(s, this, "MessageChannel") THEN ThrowTypeError(s) ELSE MessageChannel_get_port2(s, this)
+    [] OTHER -> WebStop(<<"MessageChannel", m>>)
 WebMessageEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "MessageEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "MessageEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] m = "get data" -> IF ~WebIs(s, this, "MessageEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "data", Undefined)
     [] m = "get origin" -> IF ~WebIs(s, this, "MessageEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "origin", Null)
     [] m = "get lastEventId" -> IF ~WebIs(s, this, "MessageEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "lastEventId", Null)
+    [] m = "get source" -> IF ~WebIs(s, this, "MessageEvent") THEN ThrowTypeError(s) ELSE MessageEvent_get_source(s, this)
+    [] m = "get ports" -> IF ~WebIs(s, this, "MessageEvent") THEN ThrowTypeError(s) ELSE MessageEvent_get_ports(s, this)
+    [] m = "initMessageEvent" -> LET r == WebOperation(s, "MessageEvent", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "boolean"], opt |-> TRUE, rest |-> FALSE, default |-> False], [t |-> [k |-> "boolean"], opt |-> TRUE, rest |-> FALSE, default |-> False], [t |-> [k |-> "any"], opt |-> TRUE, rest |-> FALSE, default |-> Null], [t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Str(<<>>)], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Str(<<>>)], [t |-> [k |-> "nullable", t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "WindowProxy"], [k |-> "interface", name |-> "MessagePort"], [k |-> "interface", name |-> "ServiceWorker"]>>]], opt |-> TRUE, rest |-> FALSE, default |-> Null], [t |-> [k |-> "sequence", t |-> [k |-> "interface", name |-> "MessagePort"]], opt |-> TRUE, rest |-> FALSE, default |-> WebEmptySequence]>>>>) IN IF IsAbrupt(r) THEN r ELSE MessageEvent_initMessageEvent(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"MessageEvent", m>>)
 WebMessagePortBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get onmessage" -> IF ~WebIs(s, this, "MessagePort") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("message"))
-    [] m = "set onmessage" -> IF ~WebIs(s, this, "MessagePort") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("message"), Val(r))
+    [] m = "set onmessage" -> IF ~WebIs(s, this, "MessagePort") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE MessagePort_set_onmessage(r.s, this, Val(r))
     [] m = "get onmessageerror" -> IF ~WebIs(s, this, "MessagePort") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("messageerror"))
     [] m = "set onmessageerror" -> IF ~WebIs(s, this, "MessagePort") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("messageerror"), Val(r))
+    [] m = "postMessage" -> LET r == WebOperation(s, "MessagePort", FALSE, this, args, <<<<[t |-> [k |-> "any"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "sequence", t |-> [k |-> "object"]]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "any"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "StructuredSerializeOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE MessagePort_postMessage(r.s, Val(r).this, Val(r).args)
+    [] m = "start" -> LET r == WebOperation(s, "MessagePort", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE MessagePort_start(r.s, Val(r).this, Val(r).args)
+    [] m = "close" -> LET r == WebOperation(s, "MessagePort", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE MessagePort_close(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"MessagePort", m>>)
 WebMimeTypeBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -25758,8 +25921,11 @@ WebWindowBuiltin(s, f, m, this, args, nt) ==
     [] m = "get isSecureContext" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_isSecureContext(s, self)
     [] m = "get crossOriginIsolated" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_crossOriginIsolated(s, self)
     [] m = "set scheduler" -> WebReplace(s, this, N("scheduler"), args)
+    [] m = "close" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_close(r.s, Val(r).this, Val(r).args)
     [] m = "focus" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_focus(r.s, Val(r).this, Val(r).args)
     [] m = "blur" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_blur(r.s, Val(r).this, Val(r).args)
+    [] m = "open" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Str(<<>>)], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Str(N("_blank"))], [t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], opt |-> TRUE, rest |-> FALSE, default |-> Str(<<>>)]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_open(r.s, Val(r).this, Val(r).args)
+    [] m = "postMessage" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "any"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "sequence", t |-> [k |-> "object"]], opt |-> TRUE, rest |-> FALSE, default |-> WebEmptySequence]>>, <<[t |-> [k |-> "any"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "WindowPostMessageOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_postMessage(r.s, Val(r).this, Val(r).args)
     [] m = "getSelection" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_getSelection(r.s, Val(r).this, Val(r).args)
     [] m = "fetch" -> WebPromise(LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Request"], [k |-> "USVString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "RequestInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_fetch(r.s, Val(r).this, Val(r).args))
     [] m = "reportError" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "any"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_reportError(r.s, Val(r).this, Val(r).args)
@@ -25770,6 +25936,7 @@ WebWindowBuiltin(s, f, m, this, args, nt) ==
     [] m = "setInterval" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "callback", isObjectAllowed |-> FALSE], [k |-> "interface", name |-> "TrustedScript"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)], [t |-> [k |-> "any"], opt |-> FALSE, rest |-> TRUE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_setInterval(r.s, Val(r).this, Val(r).args)
     [] m = "clearInterval" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_clearInterval(r.s, Val(r).this, Val(r).args)
     [] m = "queueMicrotask" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_queueMicrotask(r.s, Val(r).this, Val(r).args)
+    [] m = "structuredClone" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "any"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "StructuredSerializeOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_structuredClone(r.s, Val(r).this, Val(r).args)
     [] m = "requestAnimationFrame" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE AnimationFrameProvider_requestAnimationFrame(r.s, Val(r).this, Val(r).args)
     [] m = "cancelAnimationFrame" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE AnimationFrameProvider_cancelAnimationFrame(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"Window", m>>)
@@ -26205,16 +26372,16 @@ AddWebGlobals(s, first, last) ==
 WebRealm(s) ==
   LET offset == s.objs.size
       realm == s.realm @@ [name \in DOMAIN WebIntrinsicIndex |-> offset + WebIntrinsicIndex[name]]
-      agent == MakeObject(Null, "cell", WebAgentStart)
+      agent == MakeObject(Null, "cell", WebAgentStart @@ WebPageStart)
       iterator == PutProp(MakeObject(Intrinsic(s, "IteratorPrototype"), "ordinary", [none |-> TRUE]), SymToStringTag,
                           DataDesc(SV("Iterator"), FALSE, FALSE, TRUE))
-      named == PutProp([MakeObject(Obj(realm["WebEventTargetPrototype"]), "exotic", [isWindowProperties |-> TRUE]) EXCEPT !.class = "exotic"],
+      named == PutProp([MakeObject(Obj(realm["WebEventTargetPrototype"]), "exotic", [isWindowProperties |-> TRUE, page |-> s.realmId]) EXCEPT !.class = "exotic"],
                        SymToStringTag, DataDesc(SV("WindowProperties"), FALSE, FALSE, TRUE))
       objects == <<agent, iterator, named>> \o ConcatMap(WebInterfaces, LAMBDA x : WebInterfaceObjects(s, realm, x))
       s0 == [s EXCEPT !.objs = HeapAppendFrom(@, objects, 1), !.realm = realm, !.realms[s.realmId].intrinsics = realm]
       global == Intrinsic(s0, "GlobalObject")
       s1 == SetO(s0, global, [O(s0, global) EXCEPT !.proto = Intrinsic(s0, "WebWindowPrototype"), !.class = "immutableProto",
-                                                   !.slots = [iface |-> "Window", listeners |-> <<>>, handlers |-> <<>>] @@ @])
+                                                   !.slots = [iface |-> "Window", page |-> s.realmId, listeners |-> <<>>, handlers |-> <<>>] @@ @])
       next == BuiltinForKey(s1, <<"WebIterator", "next">>, 0, SV("next"), <<>>)
       s2 == SetO(next.s, Intrinsic(next.s, "WebIteratorPrototype"),
                  PutProp(O(next.s, Intrinsic(next.s, "WebIteratorPrototype")), SV("next"), DataDesc(next.v, TRUE, TRUE, TRUE)))
@@ -26228,6 +26395,17 @@ WebPutProps(o, from, keys, i) == IF i > Len(keys) THEN o ELSE WebPutProps(PutPro
 WebAgent(s) == Obj(s.realms[1].intrinsics["WebAgent"])
 WebState(s) == O(s, WebAgent(s)).slots
 SetWebState(s, slots) == SetO(s, WebAgent(s), [O(s, WebAgent(s)) EXCEPT !.slots = slots @@ @])
+WebPageCell(s, id) == Obj(s.realms[id].intrinsics["WebAgent"])
+WebPageAt(s, id) == O(s, WebPageCell(s, id)).slots
+SetWebPageAt(s, id, slots) == SetO(s, WebPageCell(s, id), [O(s, WebPageCell(s, id)) EXCEPT !.slots = slots @@ @])
+WebPage(s) == WebPageAt(s, s.realmId)
+SetWebPage(s, slots) == SetWebPageAt(s, s.realmId, slots)
+WebPageOf(s, v) == LET slots == O(s, v).slots IN IF "page" \in DOMAIN slots THEN slots.page ELSE 0
+WebIsActive(s, v) == WebPageOf(s, v) # 0
+WebWindowAt(s, id) == Obj(s.realms[id].intrinsics["GlobalObject"])
+WebPageOfNode(s, node) == WebPageOf(s, O(s, node).slots.doc)
+WebPageOfCallback(s, callback) ==
+  IF ~IsCallable(s, callback) THEN s.realmId ELSE LET realm == GetFunctionRealm(s, callback) IN IF IsAbrupt(realm) THEN s.realmId ELSE Val(realm)
 WebExoticOf(s, v) == WebExotics[O(s, v).slots.iface]
 WebHasItem(s, v, k) == LET index == StrToNum(k.value) IN index.k = "int" /\ index.i < WebItemCount(s, v)
 WebIsOnChain(s, p, k) == IF p = Null THEN FALSE ELSE HasProp(O(s, p), k) \/ WebIsOnChain(s, O(s, p).proto, k)
@@ -26278,11 +26456,15 @@ WebExoticKeys(s, v) ==
       names == IF kind.isNamed THEN WebItemNames(s, v) ELSE <<>>
       visible == SelectSeq([i \in DOMAIN names |-> Str(names[i])], LAMBDA k : WebIsVisible(s, v, k))
   IN Ok(s, (IF kind.isIndexed THEN [i \in 1..WebItemCount(s, v) |-> Index(NumFromInt(i - 1))] ELSE <<>>) \o visible \o OwnKeysOf(O(s, v)))
-WebWindowGetOwn(s, v, k) ==
+WebWindowGetOwn(s, v, k) == WebInPage(s, O(s, v).slots.page, LAMBDA t : WebWindowOwn(t, v, k))
+WebWindowOwn(s, v, k) ==
   LET global == Intrinsic(s, "GlobalObject")
+      frames == WebFrames(s, WebPage(s).document)
+      at == {i \in DOMAIN frames : Index(NumFromInt(i - 1)) = k}
       found == IF ~IsString(k) \/ HasProp(O(s, global), k) \/ WebIsOnChain(s, O(s, global).proto, k) THEN <<>> ELSE WebWindowNamed(s, k.value)
-      made == IF Len(found) = 1 THEN Ok(s, found[1]) ELSE WebCollection(s, "HTMLCollection", WebState(s).document, [kind |-> "window", name |-> k.value])
-  IN IF found = <<>> THEN Ok(s, OrdinaryGetOwnProperty(O(s, v), k)) ELSE Ok(made.s, DataDesc(Val(made), TRUE, FALSE, TRUE))
+      made == IF Len(found) = 1 THEN Ok(s, found[1]) ELSE WebCollection(s, "HTMLCollection", WebPage(s).document, [kind |-> "window", name |-> k.value])
+  IN IF at # {} THEN Ok(s, DataDesc(WebWindowAt(s, frames[CHOOSE i \in at : TRUE]), FALSE, TRUE, TRUE))
+     ELSE IF found = <<>> THEN Ok(s, OrdinaryGetOwnProperty(O(s, v), k)) ELSE Ok(made.s, DataDesc(Val(made), TRUE, FALSE, TRUE))
 WebExoticBuiltin(s, f, m, this, args, nt) ==
   CASE "isWindowProperties" \in DOMAIN O(s, this).slots ->
          CASE m = "getOwn" -> WebWindowGetOwn(s, this, args[1])
@@ -26863,7 +27045,8 @@ WebCreateEvent(s, interface, type, fields) ==
       time == WebState(s).time
   IN WebAlloc(d.s, interface, WebEventSlots(type, init, TRUE, time))
 WebFireWith(s, target, interface, type, fields) ==
-  LET e == WebCreateEvent(s, interface, type, fields) IN WebDispatch(e.s, e.v, target, FALSE)
+  WebInPage(s, IF WebIsNode(s, target) THEN WebPageOfNode(s, target) ELSE WebPageOf(s, target), LAMBDA t :
+    LET e == WebCreateEvent(t, interface, type, fields) IN WebDispatch(e.s, e.v, target, FALSE))
 WebFire(s, target, type) == WebFireWith(s, target, "Event", type, <<>>)
 WebEventGet(s, this, name, missing) ==
   LET init == O(s, this).slots.init IN Ok(s, IF name \in DOMAIN init THEN init[name] ELSE missing)
@@ -26969,7 +27152,7 @@ WebEventParent(s, target, event) ==
          IF ~slots.isComposed /\ WebIsNode(s, slots.path[1].target) /\ WebRoot(s, slots.path[1].target) = target THEN Null
          ELSE WebLink(s, target, "host")
     [] WebIs(s, target, "Document") ->
-         IF O(s, event).slots.type = N("load") \/ target # WebState(s).document THEN Null ELSE Intrinsic(s, "GlobalObject")
+         IF O(s, event).slots.type = N("load") \/ ~WebIsActive(s, target) THEN Null ELSE WebWindowAt(s, WebPageOf(s, target))
     [] OTHER -> LET slot == WebLink(s, target, "assigned") IN IF slot # Null THEN slot ELSE WebLink(s, target, "parent")
 WebPathItem(s, target, adjusted, related, isClosedSlot) ==
   [target |-> target, isInShadow |-> WebIsNode(s, target) /\ WebIsShadowRoot(s, WebRoot(s, target)), adjusted |-> adjusted,
@@ -26979,7 +27162,7 @@ WebDispatch(s, event, target, isOverridden) ==
       related == WebRetarget(s, start.related, target)
       s1 == SetSlots(s, event, [isDispatched |-> TRUE])
   IN IF target = related /\ target # start.related THEN WebDispatchEnd(s1, event, Null, FALSE) ELSE
-     LET adjusted == IF isOverridden THEN WebState(s1).document ELSE target
+     LET adjusted == IF isOverridden THEN WebPageAt(s1, WebPageOf(s1, target)).document ELSE target
          isActivation == WebIs(s1, event, "MouseEvent") /\ start.type = N("click")
          activation == IF isActivation /\ WebHasActivation(s1, target) THEN target ELSE Null
          first == WebPathItem(s1, target, adjusted, related, FALSE)
@@ -27047,22 +27230,23 @@ WebInvokeEach(s, event, listeners, i, isCapturing, item, isFound) ==
   IN IF ~isMatching THEN WebInvokeEach(s, event, listeners, i + 1, isCapturing, item, isFound)
      ELSE IF listener.capture # isCapturing THEN WebInvokeEach(s, event, listeners, i + 1, isCapturing, item, TRUE) ELSE
      LET s1 == IF listener.once THEN WebRemoveListener(s, item.target, listener.id) ELSE s
-         previous == WebState(s1).currentEvent
-         s2 == IF item.isInShadow THEN s1 ELSE SetWebState(s1, [currentEvent |-> event])
+         page == WebPageOfCallback(s, listener.callback)
+         previous == WebPageAt(s1, page).currentEvent
+         s2 == IF item.isInShadow THEN s1 ELSE SetWebPageAt(s1, page, [currentEvent |-> event])
          s3 == IF listener.passive THEN SetSlots(s2, event, [isPassive |-> TRUE]) ELSE s2
          called == WebCallListener(s3, listener.callback, event, item.target)
-         s4 == IF called.c.type = "throw" THEN WebReport(called.s, called.c.value) ELSE called.s
-         s5 == SetWebState(SetSlots(s4, event, [isPassive |-> FALSE]), [currentEvent |-> previous])
+         s4 == IF called.c.type = "throw" THEN WebReportFor(called.s, listener.callback, called.c.value) ELSE called.s
+         s5 == SetWebPageAt(SetSlots(s4, event, [isPassive |-> FALSE]), page, [currentEvent |-> previous])
      IN IF O(s5, event).slots.isStoppedNow THEN [s |-> s5, isFound |-> TRUE]
         ELSE WebInvokeEach(s5, event, listeners, i + 1, isCapturing, item, TRUE)
 WebCallListener(s, callback, event, target) ==
   IF callback.type = "handler" THEN WebRunHandler(s, target, callback.name, event)
   ELSE WebLeaveScript(WebCallInterface(WebEnterScript(s), callback, SV("handleEvent"), target, <<event>>))
-Window_get_event(s, this) == Ok(s, WebState(s).currentEvent)
+Window_get_event(s, this) == Ok(s, WebPage(s).currentEvent)
 WebHandlerType(name) == IF name \in DOMAIN WebHandlerTypes THEN WebHandlerTypes[name] ELSE name
 WebHandlerTarget(s, this, name) ==
   IF name \notin WebWindowHandlers \/ ~WebIsHtml(s, this, {N("body"), N("frameset")}) THEN this
-  ELSE IF O(s, this).slots.doc = WebState(s).document THEN Intrinsic(s, "GlobalObject") ELSE Null
+  ELSE IF WebPageOfNode(s, this) # 0 THEN WebWindowAt(s, WebPageOfNode(s, this)) ELSE Null
 WebHandlerValue(s, target, name) ==
   LET handlers == WebHandlers(s, target) IN
   IF name \notin DOMAIN handlers THEN Ok(s, Null)
@@ -27101,6 +27285,7 @@ WebReport(s, v) ==
                               [cancelable |-> True, message |-> Str(message), error |-> v])
          s1 == SetWebState(fired.s, [isReporting |-> FALSE])
      IN IF Val(fired) = True THEN Keep(s1) ELSE s1
+WebReportFor(s, callback, v) == WebInPage(s, WebPageOfCallback(s, callback), LAMBDA t : [s |-> WebReport(t, v)]).s
 Window_reportError(s, this, a) == Ok(WebReport(s, a[1]), Undefined)
 WebNewSignal(s) == WebAlloc(s, "AbortSignal", WebSignalStart)
 WebIsAborted(s, signal) == O(s, signal).slots.reason # Undefined
@@ -27172,13 +27357,13 @@ WebRunJobs(s) ==
              [] job.kind = "reactions" -> Ok(WebRunBackup(s1), Undefined)
              [] job.kind = "observers" -> Ok(WebNotifyObservers(s1), Undefined)
              [] OTHER -> RunJob(s1, job)
-  IN WebRunJobs(IF r.c.type = "throw" THEN WebReport(r.s, r.c.value) ELSE r.s)
+  IN WebRunJobs(IF r.c.type = "throw" THEN WebReportFor(r.s, IF job.kind = "microtask" THEN job.callback ELSE Null, r.c.value) ELSE r.s)
 Window_queueMicrotask(s, this, a) == Ok(EnqueueJob(s, [kind |-> "microtask", callback |-> a[1]]), Undefined)
 WebAddTimer(s, delay, task) ==
   LET id == WebNextId(s)
       state == WebState(id.s)
       wait == IF delay.k = "int" /\ delay.i > 0 THEN delay.i ELSE 0
-      timer == [at |-> state.time + wait, order |-> id.v, nesting |-> state.nesting, task |-> task]
+      timer == [at |-> state.time + wait, order |-> id.v, nesting |-> state.nesting, task |-> task, page |-> s.realmId]
       earlier == Len(SelectSeq(state.tasks, LAMBDA other : other.at <= timer.at))
       later == SubSeq(state.tasks, earlier + 1, Len(state.tasks))
   IN IF delay.k # "int" THEN WebStopWhere("a timer of 2^31 milliseconds or more")
@@ -27216,7 +27401,7 @@ WebRunFrames(s, last, now) ==
   LET frames == WebState(s).frames IN
   IF frames = <<>> \/ frames[1].handle >= last THEN s ELSE
   LET r == WebLeaveScript(Call(WebEnterScript(SetWebState(s, [frames |-> Tail(frames)])), frames[1].callback, Undefined, <<IntV(now)>>))
-  IN WebRunFrames(IF r.c.type = "throw" THEN WebReport(r.s, r.c.value) ELSE r.s, last, now)
+  IN WebRunFrames(IF r.c.type = "throw" THEN WebReportFor(r.s, frames[1].callback, r.c.value) ELSE r.s, last, now)
 WebRunFrameTask(s) ==
   LET last == WebState(s).nextFrame
       s1 == WebRunFrames(s, last, WebState(s).time)
@@ -27228,20 +27413,24 @@ WebRunTask(s, timer) ==
   LET task == timer.task IN
   CASE task.kind = "abort" -> LET e == WebException(s, "TimeoutError", N("signal timed out")) IN WebSignalAbort(e.s, task.signal, e.v)
     [] task.kind = "contentLoaded" -> WebContentLoaded(s)
-    [] task.kind = "load" -> IF WebState(s).delays = {} THEN WebLoad(s) ELSE WebAddTimer(s, NumFromInt(0), task).s
+    [] task.kind = "load" -> IF WebPage(s).delays = {} THEN WebLoad(s) ELSE WebAddTimer(s, NumFromInt(0), task).s
     [] task.kind = "frame" -> WebRunFrameTask(s)
     [] task.kind = "selection" ->
-         LET s1 == SetWebState(s, [hasSelectionTask |-> FALSE]) IN WebFire(s1, WebState(s1).document, N("selectionchange")).s
+         LET s1 == SetWebPage(s, [hasSelectionTask |-> FALSE]) IN WebFire(s1, WebPage(s1).document, N("selectionchange")).s
     [] task.kind = "toggle" -> WebToggled(s, task)
     [] task.kind = "navigate" -> WebNavigate(s, task.url).s
+    [] task.kind = "message" -> WebRunMessage(s, task)
+    [] task.kind = "port" -> WebRunPort(s, task)
+    [] task.kind = "broadcast" -> WebRunBroadcast(s, task)
+    [] task.kind = "page" -> WebRunNavigation(s, task)
     [] task.kind = "script" -> WebRunQueuedScript(s, task)
-    [] task.kind = "fire" -> SetWebState(WebFire(s, task.element, task.type).s, [delays |-> WebState(s).delays \ {task.element}])
+    [] task.kind = "fire" -> SetWebPage(WebFire(s, task.element, task.type).s, [delays |-> WebPage(s).delays \ {task.element}])
     [] task.kind = "hashChange" -> WebHashChange(s, task)
     [] task.kind = "fetched" -> WebFetched(s, task)
     [] task.kind = "timer" ->
          IF ~IsCallable(s, task.handler) THEN WebStopWhere("a timer whose handler is a string") ELSE
          LET r == WebLeaveScript(Call(WebEnterScript(s), task.handler, Intrinsic(s, "GlobalObject"), task.args))
-             s1 == IF r.c.type = "throw" THEN WebReport(r.s, r.c.value) ELSE r.s
+             s1 == IF r.c.type = "throw" THEN WebReportFor(r.s, task.handler, r.c.value) ELSE r.s
              handles == WebState(s1).handles
          IN CASE task.handle \notin DOMAIN handles \/ handles[task.handle] # timer.order -> s1
               [] task.isRepeating -> WebSetTimer(s1, task.handler, task.delay, task.args, TRUE, task.handle).s
@@ -27252,20 +27441,72 @@ WebRunTasks(s) ==
   IN IF tasks = <<>> THEN s1 ELSE
      LET timer == Head(tasks)
          s2 == SetWebState(s1, [tasks |-> Tail(tasks), time |-> timer.at, nesting |-> timer.nesting + 1])
-     IN WebRunTasks(SetWebState(WebRunTask(s2, timer), [nesting |-> 0]))
+         ran == IF WebPageAt(s2, timer.page).isClosed THEN s2 ELSE EnterRealm(WebRunTask(EnterRealm(s2, timer.page), timer), s2.realmId)
+     IN WebRunTasks(SetWebState(ran, [nesting |-> 0]))
 WebBottomFrames(s, t, pos, r) == IF pos = <<>> THEN r ELSE VisitFrame(s, t, [kind |-> "top", pos |-> pos], r)
 WebWalkUnshown(s, t, e, r) == WalkFrames(s, t, e.next, e.site, r)
 WebUnknownStackName(message) == <<>>
 WebCustomState(s, element) == LET slots == O(s, element).slots IN IF "state" \in DOMAIN slots THEN slots.state ELSE "undefined"
 WebIsValue(s, element) == LET slots == O(s, element).slots IN IF "is" \in DOMAIN slots THEN slots.is ELSE Absent
-WebDefinitionAt(s, local, is) ==
+WebDefinitionAt(s, registry, local, is) ==
   LET known == WebState(s).definitions
-      found == {i \in DOMAIN known : known[i].local = local /\ (known[i].name = local \/ (is # Absent /\ known[i].name = is))}
-  IN IF found = {} THEN 0 ELSE CHOOSE i \in found : TRUE
+      found == {i \in DOMAIN known : /\ known[i].registry = registry
+                                     /\ known[i].local = local
+                                     /\ known[i].name = local \/ (is # Absent /\ known[i].name = is)}
+  IN IF known = <<>> \/ registry = Null \/ found = {} THEN 0 ELSE CHOOSE i \in found : TRUE
 WebDefinitionFor(s, element) ==
   LET slots == O(s, element).slots
-  IN IF WebState(s).definitions = <<>> THEN 0 ELSE IF slots.ns # WebHtmlNamespace \/ slots.doc # WebState(s).document THEN 0
-     ELSE WebDefinitionAt(s, slots.local, WebIsValue(s, element))
+  IN IF WebState(s).definitions = <<>> \/ slots.ns # WebHtmlNamespace THEN 0
+     ELSE WebDefinitionAt(s, WebRegistryOf(s, element), slots.local, WebIsValue(s, element))
+WebNewRegistry(s, isScoped) ==
+  WebAlloc(s, "CustomElementRegistry", [isScoped |-> isScoped, isDefining |-> FALSE, promises |-> <<>>, documents |-> <<>>])
+WebIsScoped(s, registry) == registry # Null /\ O(s, registry).slots.isScoped
+WebOwnRegistry(s, node) == LET slots == O(s, node).slots IN IF "registry" \in DOMAIN slots THEN slots.registry ELSE Absent
+WebDocumentRegistry(s, doc) == LET own == WebOwnRegistry(s, doc) IN IF own = Absent THEN Null ELSE own
+WebGlobalRegistry(s, doc) == LET registry == WebDocumentRegistry(s, doc) IN IF WebIsScoped(s, registry) THEN Null ELSE registry
+WebRegistryOf(s, node) ==
+  LET own == WebOwnRegistry(s, node)
+      doc == O(s, node).slots.doc
+  IN IF own # Absent THEN own ELSE IF node = doc THEN Null ELSE WebGlobalRegistry(s, doc)
+WebIsKept(s, node) == LET slots == O(s, node).slots IN "isKept" \in DOMAIN slots /\ slots.isKept
+WebRegistrySlot(s, doc, registry) == IF registry = WebGlobalRegistry(s, doc) THEN <<>> ELSE [registry |-> registry]
+WebAdoptRegistry(s, node, old, doc) ==
+  LET explicit == WebOwnRegistry(s, node)
+      own == IF explicit = Absent THEN WebGlobalRegistry(s, old) ELSE explicit
+      parent == WebLink(s, node, "parent")
+      isLoose == parent = Null \/ ~(WebIs(s, parent, "Element") \/ WebIsShadowRoot(s, parent))
+      above == WebRegistryOf(s, parent)
+      isNull == own = Null /\ ~isLoose /\ (above = Null \/ WebIsScoped(s, above))
+  IN IF ~(WebIs(s, node, "Element") \/ WebIsShadowRoot(s, node)) \/ WebIsKept(s, node) \/ WebIsScoped(s, own) THEN s
+     ELSE IF isNull /\ WebGlobalRegistry(s, doc) # Null THEN SetSlots(s, node, [registry |-> Null])
+     ELSE IF explicit = Absent \/ isNull THEN s ELSE SetSlots(s, node, [registry |-> Absent])
+WebInheritedRegistry(s, element) ==
+  LET parent == WebLink(s, element, "parent")
+      isLoose == parent = Null \/ (WebIs(s, parent, "DocumentFragment") /\ ~WebIsShadowRoot(s, parent))
+  IN WebRegistryOf(s, IF isLoose THEN O(s, element).slots.doc ELSE parent)
+CustomElementRegistry_new(s, this, a) ==
+  Ok(SetWebState(SetSlots(s, this, [isScoped |-> TRUE, isDefining |-> FALSE, promises |-> <<>>, documents |-> <<>>]), [hasScoped |-> TRUE]), this)
+WebNoteScoped(s, nodes) ==
+  IF nodes = <<>> THEN s ELSE
+  LET node == Head(nodes)
+      registry == IF WebIs(s, node, "Element") \/ WebIsShadowRoot(s, node) THEN WebRegistryOf(s, node) ELSE Null
+      doc == O(s, node).slots.doc
+      known == O(s, registry).slots.documents
+  IN WebNoteScoped(IF ~WebIsScoped(s, registry) THEN s ELSE IF doc \in Range(known) THEN s ELSE SetSlots(s, registry, [documents |-> Append(known, doc)]), Tail(nodes))
+CustomElementRegistry_initialize(s, this, a) ==
+  LET root == a[1]
+      doc == O(s, root).slots.doc
+      isRoot == (root = doc \/ WebIsShadowRoot(s, root)) /\ WebRegistryOf(s, root) = Null
+      s1 == IF isRoot THEN SetSlots(s, root, [registry |-> this, isKept |-> FALSE]) ELSE s
+      nodes == SelectSeq(WebInclusiveDescendants(s1, root), LAMBDA x : WebIs(s1, x, "Element"))
+  IN IF ~WebIsScoped(s, this) /\ (root = doc \/ WebDocumentRegistry(s, doc) # this) THEN WebThrow(s, "NotSupportedError")
+     ELSE Ok(WebInitializeEach(s1, this, nodes, [i \in DOMAIN nodes |-> WebRegistryOf(s, nodes[i])]), Undefined)
+WebInitializeEach(s, registry, nodes, old) ==
+  IF nodes = <<>> THEN s ELSE
+  LET node == Head(nodes)
+      s1 == IF Head(old) = Null THEN SetSlots(s, node, [registry |-> registry, isKept |-> FALSE]) ELSE s
+      s2 == IF WebIsScoped(s, registry) THEN WebNoteScoped(s1, <<node>>) ELSE s1
+  IN WebInitializeEach(IF WebRegistryOf(s1, node) = registry THEN WebTryUpgrade(s2, node) ELSE s1, registry, Tail(nodes), Tail(old))
 WebPushConstruction(s, i, element) ==
   LET known == WebState(s).definitions IN SetWebState(s, [definitions |-> [known EXCEPT ![i].stack = Append(@, element)]])
 WebPopConstruction(s, i) ==
@@ -27282,7 +27523,7 @@ WebInvokeFor(s, element) ==
       reaction == Head(queue)
       s1 == WebEnterScript(SetSlots(s, element, [queue |-> Tail(queue)]))
       r == WebLeaveScript(IF reaction.kind = "upgrade" THEN WebUpgrade(s1, element, reaction.definition) ELSE Call(s1, reaction.callback, element, reaction.args))
-  IN IF queue = <<>> THEN s ELSE WebInvokeFor(IF r.c.type = "throw" THEN WebReport(r.s, r.c.value) ELSE r.s, element)
+  IN IF queue = <<>> THEN s ELSE WebInvokeFor(IF r.c.type = "throw" THEN WebReportFor(r.s, IF reaction.kind = "upgrade" THEN WebState(s).definitions[reaction.definition].constructor ELSE reaction.callback, r.c.value) ELSE r.s, element)
 WebRunBackup(s) ==
   LET elements == WebState(s).backup IN SetWebState(WebInvokeReactions(SetWebState(s, [backup |-> <<>>]), elements), [isBackupRunning |-> FALSE])
 WebEnqueueReaction(s, element, reaction) ==
@@ -27316,15 +27557,19 @@ WebCustomMoved(s, nodes) ==
       hasMove == "connectedMoveCallback" \in DOMAIN WebState(s).definitions[i].callbacks
   IN WebCustomMoved(IF i = 0 THEN s ELSE IF hasMove THEN WebEnqueueCallback(s, node, "connectedMoveCallback", <<>>)
                     ELSE WebEnqueueCallback(WebEnqueueCallback(s, node, "disconnectedCallback", <<>>), node, "connectedCallback", <<>>), Tail(nodes))
-WebConstructScript(s, constructor) == WebLeaveScript(Construct(WebEnterScript(s), constructor, <<>>, constructor))
+WebConstructScript(s, definition, registry) ==
+  LET old == WebState(s).constructing
+      s1 == SetWebState(s, [constructing |-> IF registry = Null THEN SelectSeq(old, LAMBDA x : x.constructor # definition.constructor)
+                                             ELSE <<[constructor |-> definition.constructor, registry |-> registry]>> \o old])
+      r == Construct(WebEnterScript(s1), definition.constructor, <<>>, definition.constructor)
+  IN WebLeaveScript([r EXCEPT !.s = SetWebState(@, [constructing |-> old])])
 WebUpgrade(s, element, i) ==
   LET slots == O(s, element).slots
-      constructor == WebState(s).definitions[i].constructor
       s1 == WebUpgradeAttrs(SetSlots(s, element, [definition |-> i, state |-> "failed"]), element, slots.attrs)
       s2 == IF WebIsConnected(s1, element) THEN WebEnqueueCallback(s1, element, "connectedCallback", <<>>) ELSE s1
       s3 == WebPushConstruction(s2, i, element)
       made == IF WebState(s).definitions[i].isShadowless /\ WebShadowOf(s, element) # Null THEN WebThrow(s3, "NotSupportedError")
-              ELSE WebConstructScript(SetSlots(s3, element, [state |-> "precustomized"]), constructor)
+              ELSE WebConstructScript(SetSlots(s3, element, [state |-> "precustomized"]), WebState(s).definitions[i], WebRegistryOf(s3, element))
       r == IF ~IsAbrupt(made) /\ Val(made) # element THEN ThrowTypeError(made.s) ELSE made
       s4 == WebPopConstruction(r.s, i)
   IN IF WebCustomState(s, element) # "undefined" THEN Ok(s, Undefined)
@@ -27334,40 +27579,45 @@ WebUpgradeAttrs(s, element, attrs) ==
   IF attrs = <<>> THEN s
   ELSE LET attr == Head(attrs)
        IN WebUpgradeAttrs(WebEnqueueCallback(s, element, "attributeChangedCallback", <<Str(attr.local), Null, Str(attr.value), attr.ns>>), element, Tail(attrs))
-WebCreateElement(s, doc, ns, prefix, local, is, isNow) ==
-  LET i == IF WebState(s).definitions = <<>> \/ ns # WebHtmlNamespace \/ doc # WebState(s).document THEN 0 ELSE WebDefinitionAt(s, local, is)
+WebCreateElement(s, doc, ns, prefix, local, is, isNow, wanted) ==
+  LET registry == IF wanted = Absent THEN WebDocumentRegistry(s, doc) ELSE wanted
+      i == IF ns # WebHtmlNamespace THEN 0 ELSE WebDefinitionAt(s, registry, local, is)
       made == WebNewElement(s, doc, ns, prefix, local)
       element == made.v
-      s1 == IF is = Absent THEN made.s ELSE SetSlots(made.s, element, [is |-> is])
+      extra == WebRegistrySlot(s, doc, registry) @@ (IF is = Absent THEN <<>> ELSE [is |-> is])
+      s1 == IF extra = <<>> THEN made.s ELSE SetSlots(made.s, element, extra)
       upgraded == WebUpgrade(s1, element, i)
       isBuiltin == WebState(s).definitions[i].name # local
   IN CASE i = 0 -> [s |-> s1, v |-> element]
        [] ~isNow -> [s |-> WebEnqueueReaction(s1, element, [kind |-> "upgrade", definition |-> i]), v |-> element]
-       [] isBuiltin -> [s |-> IF IsAbrupt(upgraded) THEN WebReport(upgraded.s, upgraded.c.value) ELSE upgraded.s, v |-> element]
-       [] OTHER -> WebConstructNow(s, doc, prefix, local, WebState(s).definitions[i].constructor)
-WebConstructNow(s, doc, prefix, local, constructor) ==
-  LET made == WebConstructScript(s, constructor)
+       [] isBuiltin -> [s |-> IF IsAbrupt(upgraded) THEN WebReportFor(upgraded.s, WebState(s).definitions[i].constructor, upgraded.c.value) ELSE upgraded.s, v |-> element]
+       [] OTHER -> WebConstructNow(s, doc, prefix, local, WebState(s).definitions[i], WebRegistrySlot(s, doc, registry))
+WebConstructNow(s, doc, prefix, local, definition, extra) ==
+  LET made == WebConstructScript(s, definition, definition.registry)
       element == Val(made)
       slots == O(made.s, element).slots
       isWell == slots.attrs = <<>> /\ slots.first = Null /\ slots.parent = Null /\ slots.doc = doc /\ slots.local = local
       r == IF IsAbrupt(made) THEN made ELSE IF ~WebIs(made.s, element, "HTMLElement") THEN ThrowTypeError(made.s)
            ELSE IF isWell THEN made ELSE WebThrow(made.s, "NotSupportedError")
       name == IF prefix = Null THEN local ELSE prefix.value \o <<58>> \o local
-      reported == WebReport(r.s, r.c.value)
+      reported == WebReportFor(r.s, definition.constructor, r.c.value)
   IN IF IsAbrupt(r)
-     THEN WebNewNode(reported, "HTMLUnknownElement", doc, [ns |-> WebHtmlNamespace, prefix |-> prefix, local |-> local, name |-> name, attrs |-> <<>>, state |-> "failed"])
-     ELSE [s |-> SetSlots(made.s, element, [prefix |-> prefix, name |-> name]), v |-> element]
+     THEN WebNewNode(reported, "HTMLUnknownElement", doc, [ns |-> WebHtmlNamespace, prefix |-> prefix, local |-> local, name |-> name, attrs |-> <<>>, state |-> "failed"] @@ extra)
+     ELSE [s |-> SetSlots(made.s, element, [prefix |-> prefix, name |-> name] @@ extra), v |-> element]
 WebHtmlConstructor(s, f, name, nt) ==
   LET known == WebState(s).definitions
-      found == {j \in DOMAIN known : known[j].constructor = nt}
+      running == SelectSeq(WebState(s).constructing, LAMBDA x : x.constructor = nt)
+      doc == WebPage(s).document
+      registry == IF running = <<>> THEN WebDocumentRegistry(s, doc) ELSE running[1].registry
+      found == {j \in DOMAIN known : known[j].constructor = nt /\ known[j].registry = registry}
       i == CHOOSE j \in found : TRUE
       definition == known[i]
       isBuiltin == definition.name # definition.local
       n == Len(definition.stack)
       proto == GetPrototypeFromConstructor(s, nt, "Web" \o name \o "Prototype")
-      made == WebNewElement(proto.s, WebState(s).document, WebHtmlNamespace, Null, definition.local)
+      made == WebNewElement(proto.s, doc, WebHtmlNamespace, Null, definition.local)
       element == IF n = 0 THEN made.v ELSE definition.stack[n]
-      s1 == IF n = 0 THEN SetSlots(made.s, element, [definition |-> i, state |-> "custom"] @@ (IF isBuiltin THEN [is |-> definition.name] ELSE <<>>)) ELSE proto.s
+      s1 == IF n = 0 THEN SetSlots(made.s, element, [definition |-> i, state |-> "custom"] @@ WebRegistrySlot(s, doc, registry) @@ (IF isBuiltin THEN [is |-> definition.name] ELSE <<>>)) ELSE proto.s
       now == WebState(s1).definitions
       s2 == IF n = 0 THEN s1 ELSE SetWebState(s1, [definitions |-> [now EXCEPT ![i].stack[n] = Absent]])
       placed == SetPrototypeOf(s2, element, Val(proto))
@@ -27376,10 +27626,9 @@ WebHtmlConstructor(s, f, name, nt) ==
        [] IsAbrupt(proto) -> proto
        [] element = Absent -> ThrowTypeError(proto.s)
        [] OTHER -> IF IsAbrupt(placed) THEN placed ELSE Ok(placed.s, element)
-Window_get_customElements(s, this) == WebSame(s, this, "customElements", "CustomElementRegistry", [none |-> TRUE])
-WebRegistryOf(s, doc) == IF doc = WebState(s).document THEN Window_get_customElements(s, Intrinsic(s, "GlobalObject")) ELSE Ok(s, Null)
-Element_get_customElementRegistry(s, this) == WebRegistryOf(s, O(s, this).slots.doc)
-DocumentOrShadowRoot_get_customElementRegistry(s, this) == WebRegistryOf(s, O(s, this).slots.doc)
+Window_get_customElements(s, this) == Ok(s, WebDocumentRegistry(s, WebPage(s).document))
+Element_get_customElementRegistry(s, this) == Ok(s, WebRegistryOf(s, this))
+DocumentOrShadowRoot_get_customElementRegistry(s, this) == Ok(s, WebRegistryOf(s, this))
 WebReadLifecycle(s, prototype, i, acc) ==
   IF i > Len(WebLifecycle) THEN Ok(s, acc) ELSE
   LET r == Get(s, prototype, WebLifecycle[i][2]) IN
@@ -27400,47 +27649,51 @@ WebReadDefinition(s, constructor) ==
   IF ToBooleanValue(Val(associated)) THEN WebStopWhere("a form-associated custom element")
   ELSE Ok(associated.s, [constructor |-> constructor, callbacks |-> Val(callbacks), observed |-> Val(observed), stack |-> <<>>,
                          isShadowless |-> N("shadow") \in Val(disabled), isInternalless |-> N("internals") \in Val(disabled)])
+WebDefinitionsOf(s, registry) == SelectSeq(WebState(s).definitions, LAMBDA x : x.registry = registry)
+WebUpgradeIn(s, registry, documents, i) ==
+  IF documents = <<>> THEN s ELSE
+  LET doc == Head(documents)
+      nodes == SelectSeq(WebIncludingDescendants(s, doc), LAMBDA x : WebIs(s, x, "Element") /\ WebDefinitionFor(s, x) = i)
+  IN WebUpgradeIn(WebTryEach(s, nodes), registry, Tail(documents), i)
 CustomElementRegistry_define(s, this, a) ==
   LET name == a[1].value
-      known == WebState(s).definitions
+      slots == O(s, this).slots
+      known == WebDefinitionsOf(s, this)
       extends == IF "extends" \in DOMAIN a[3] THEN a[3]["extends"].value ELSE Absent
       local == IF extends = Absent THEN name ELSE extends
       Bad == WebThrow(s, "NotSupportedError")
-      read == WebReadDefinition(SetWebState(s, [isDefining |-> TRUE]), a[2])
-      s1 == SetWebState(read.s, [isDefining |-> FALSE])
-      s2 == SetWebState(s1, [definitions |-> Append(WebState(s1).definitions, [name |-> name, local |-> local] @@ Val(read))])
-      isUpgradable(x) == WebIs(s2, x, "Element") /\ WebDefinitionFor(s2, x) = Len(WebState(s2).definitions)
-      s3 == WebTryEach(s2, SelectSeq(WebIncludingDescendants(s2, WebState(s2).document), LAMBDA x : isUpgradable(x)))
-      promises == WebState(s3).definitionPromises
+      read == WebReadDefinition(SetSlots(s, this, [isDefining |-> TRUE]), a[2])
+      s1 == SetSlots(read.s, this, [isDefining |-> FALSE])
+      s2 == SetWebState(s1, [definitions |-> Append(WebState(s1).definitions, [registry |-> this, name |-> name, local |-> local] @@ Val(read))])
+      documents == IF slots.isScoped THEN O(s2, this).slots.documents ELSE <<WebPage(s2).document>>
+      s3 == WebUpgradeIn(s2, this, documents, Len(WebState(s2).definitions))
+      promises == O(s3, this).slots.promises
       waiting == {i \in DOMAIN promises : promises[i].name = name}
       s4 == Call(s3, promises[CHOOSE i \in waiting : TRUE].resolve, Undefined, <<a[2]>>).s
   IN CASE ~IsConstructor(s, a[2]) -> ThrowTypeError(s)
        [] ~WebIsCustomName(name) -> WebThrow(s, "SyntaxError")
        [] \E i \in DOMAIN known : known[i].name = name \/ known[i].constructor = a[2] -> Bad
-       [] extends # Absent /\ (WebIsCustomName(local) \/ WebHtmlInterface(local) = "HTMLUnknownElement") -> Bad
-       [] WebState(s).isDefining -> Bad
+       [] extends # Absent /\ (slots.isScoped \/ WebIsCustomName(local) \/ WebHtmlInterface(local) = "HTMLUnknownElement") -> Bad
+       [] slots.isDefining -> Bad
        [] IsAbrupt(read) -> [read EXCEPT !.s = s1]
        [] waiting = {} -> Ok(s3, Undefined)
-       [] OTHER -> Ok(SetWebState(s4, [definitionPromises |-> SelectSeq(promises, LAMBDA one : one.name # name)]), Undefined)
-WebDefinitionNamed(s, name) ==
-  LET known == WebState(s).definitions
-      found == {i \in DOMAIN known : known[i].name = name}
-  IN IF found = {} THEN Absent ELSE known[CHOOSE i \in found : TRUE].constructor
-CustomElementRegistry_get(s, this, a) == LET found == WebDefinitionNamed(s, a[1].value) IN Ok(s, IF found = Absent THEN Undefined ELSE found)
+       [] OTHER -> Ok(SetSlots(s4, this, [promises |-> SelectSeq(promises, LAMBDA one : one.name # name)]), Undefined)
+WebDefinitionNamed(s, registry, name) ==
+  LET found == SelectSeq(WebDefinitionsOf(s, registry), LAMBDA x : x.name = name) IN IF found = <<>> THEN Absent ELSE found[1].constructor
+CustomElementRegistry_get(s, this, a) ==
+  LET found == WebDefinitionNamed(s, this, a[1].value) IN Ok(s, IF found = Absent THEN Undefined ELSE found)
 CustomElementRegistry_getName(s, this, a) ==
-  LET known == WebState(s).definitions
-      found == {i \in DOMAIN known : known[i].constructor = a[1]}
-  IN Ok(s, IF found = {} THEN Null ELSE Str(known[CHOOSE i \in found : TRUE].name))
+  LET found == SelectSeq(WebDefinitionsOf(s, this), LAMBDA x : x.constructor = a[1]) IN Ok(s, IF found = <<>> THEN Null ELSE Str(found[1].name))
 CustomElementRegistry_whenDefined(s, this, a) ==
   LET name == a[1].value
-      found == WebDefinitionNamed(s, name)
-      promises == WebState(s).definitionPromises
-      waiting == {i \in DOMAIN promises : promises[i].name = name}
+      found == WebDefinitionNamed(s, this, name)
+      promises == O(s, this).slots.promises
+      waiting == SelectSeq(promises, LAMBDA one : one.name = name)
       cap == NewPromiseCapability(s, Intrinsic(s, "Promise"))
   IN CASE ~WebIsCustomName(name) -> WebThrow(s, "SyntaxError")
        [] found # Absent -> WebResolved(s, found)
-       [] waiting # {} -> Ok(s, promises[CHOOSE i \in waiting : TRUE].promise)
-       [] OTHER -> Ok(SetWebState(cap.s, [definitionPromises |-> Append(promises, [name |-> name, promise |-> Val(cap).promise, resolve |-> Val(cap).resolve])]),
+       [] waiting # <<>> -> Ok(s, waiting[1].promise)
+       [] OTHER -> Ok(SetSlots(cap.s, this, [promises |-> Append(promises, [name |-> name, promise |-> Val(cap).promise, resolve |-> Val(cap).resolve])]),
                       Val(cap).promise)
 CustomElementRegistry_upgrade(s, this, a) == Ok(WebTryEach(s, WebIncludingDescendants(s, a[1])), Undefined)
 WebLower(units) == [i \in DOMAIN units |-> IF units[i] >= 65 /\ units[i] <= 90 THEN units[i] + 32 ELSE units[i]]
@@ -27566,7 +27819,8 @@ WebRemove(s, node) ==
 WebRemoveEach(s, nodes) == IF nodes = <<>> THEN s ELSE WebRemoveEach(WebRemove(s, Head(nodes)), Tail(nodes))
 WebRemoveQuietly(s, node) ==
   LET parent == O(s, node).slots.parent
-      s1 == WebDropLink(WebFocusRemoved(WebBeforeRemove(s, node), node), node)
+      s0 == IF WebState(s).hasFrames THEN WebCloseFrames(s, WebIncludingDescendants(s, node)) ELSE s
+      s1 == WebDropLink(WebFocusRemoved(WebBeforeRemove(s0, node), node), node)
       s2 == IF WebState(s).hasForms \/ WebState(s).hasParserForm THEN WebControlsRemoved(s1, node, parent) ELSE s1
       s3 == IF WebState(s2).hasShadows THEN WebSlotsRemoved(s2, node, parent) ELSE s2
       s4 == IF WebState(s3).definitions = <<>> THEN s3 ELSE IF WebIsConnected(s3, parent)
@@ -27575,7 +27829,7 @@ WebRemoveQuietly(s, node) ==
 WebRemoveEachQuietly(s, nodes) == IF nodes = <<>> THEN s ELSE WebRemoveEachQuietly(WebRemoveQuietly(s, Head(nodes)), Tail(nodes))
 WebSetDocuments(s, nodes, doc) ==
   IF nodes = <<>> THEN s
-  ELSE LET s1 == SetSlots(s, Head(nodes), [doc |-> doc])
+  ELSE LET s1 == WebAdoptRegistry(SetSlots(s, Head(nodes), [doc |-> doc]), Head(nodes), O(s, Head(nodes)).slots.doc, doc)
            attrs == IF WebIs(s1, Head(nodes), "Element") THEN SelectSeq(O(s1, Head(nodes)).slots.attrs, LAMBDA attr : attr.node # Null) ELSE <<>>
        IN WebSetDocuments(WebAdoptContent(WebSetAttrDocuments(s1, attrs, doc), Head(nodes), doc), Tail(nodes), doc)
 WebAdoptContent(s, node, doc) ==
@@ -27602,7 +27856,8 @@ WebInsertWith(s, node, parent, child, isSuppressed) ==
       s1 == LET placed == IF WebState(s0).hasForms THEN WebControlsInserted(s0, ConcatMap(nodes, LAMBDA x : WebInclusiveDescendants(s0, x))) ELSE s0
             IN IF isSuppressed THEN placed ELSE WebQueueTree(placed, parent, nodes, <<>>, before, child)
       entered == ConcatMap(nodes, LAMBDA x : WebIncludingDescendants(s1, x))
-      s2 == WebConnect(IF WebState(s1).definitions = <<>> THEN s1 ELSE WebCustomConnected(s1, entered), entered)
+      noted == IF WebState(s1).hasScoped THEN WebNoteScoped(s1, entered) ELSE s1
+      s2 == WebConnect(IF WebState(s1).definitions = <<>> THEN noted ELSE WebCustomConnected(noted, entered), entered)
   IN IF nodes = <<>> THEN s ELSE IF ~WebIsConnected(s1, parent) THEN s1
      ELSE IF WebIsHtml(s1, parent, {N("script")}) THEN WebConnectScript(s2, parent) ELSE s2
 WebInsertEach(s, nodes, parent, child, doc) ==
@@ -27611,14 +27866,14 @@ WebInsertEach(s, nodes, parent, child, doc) ==
   IN WebInsertEach(IF WebState(s1).hasShadows THEN WebSlotsInserted(s1, Head(nodes), parent) ELSE s1, Tail(nodes), parent, child, doc)
 WebIsLoading(s, node) ==
   /\ WebIsHtml(s, node, WebLoaders)
-  /\ O(s, node).slots.doc = WebState(s).document
+  /\ WebPageOfNode(s, node) # 0
   /\ LET slots == O(s, node).slots IN
-     \/ slots.local \in {N("iframe"), N("frame")}
-     \/ \E i \in DOMAIN slots.attrs : slots.attrs[i].ns = Null /\ slots.attrs[i].local \in WebLoadAttributes
+     \E i \in DOMAIN slots.attrs : slots.attrs[i].ns = Null /\ slots.attrs[i].local \in WebLoadAttributes
 WebConnect(s, nodes) ==
   IF nodes = <<>> THEN s
   ELSE IF WebIsLoading(s, Head(nodes)) THEN WebStopWhere("a resource element that enters a document")
   ELSE IF ~WebIs(s, Head(nodes), "Element") THEN WebConnect(s, Tail(nodes))
+  ELSE IF WebIsHtml(s, Head(nodes), WebFramers) THEN WebConnect(WebConnectFrame(s, Head(nodes)), Tail(nodes))
   ELSE IF WebIsHtml(s, Head(nodes), {N("script")}) THEN WebConnect(WebConnectScript(s, Head(nodes)), Tail(nodes))
   ELSE IF WebIsHtml(s, Head(nodes), {N("style"), N("link")}) THEN WebConnect(WebLoadStyle(s, Head(nodes)), Tail(nodes))
   ELSE WebConnect(s, Tail(nodes))
@@ -27737,12 +27992,17 @@ Node_compareDocumentPosition(s, this, a) ==
                   [] (node1 # node2 /\ WebIsInclusiveAncestor(s, node2, node1) /\ ~isThisAttr) \/ (node1 = node2 /\ isOtherAttr) -> 20
                   [] WebIsPreceding(s, node1, node2) -> 2
                   [] OTHER -> 4))
-WebCloneOne(s, node, doc) ==
-  LET slots == O(s, node).slots IN
-  IF WebIs(s, node, "Document") THEN WebNewDocument(s, slots.iface, slots.type, slots.contentType, slots.url)
+WebCloneOne(s, node, doc, fallback) ==
+  LET slots == O(s, node).slots
+      copied == WebNewDocument(s, slots.iface, slots.type, slots.contentType, slots.url)
+  IN
+  IF WebIs(s, node, "Document")
+  THEN IF WebIsScoped(s, WebDocumentRegistry(s, node)) THEN [copied EXCEPT !.s = SetSlots(@, copied.v, [registry |-> slots.registry])] ELSE copied
   ELSE IF WebIs(s, node, "Element")
-  THEN LET element == WebCreateElement(s, doc, slots.ns, slots.prefix, slots.local, WebIsValue(s, node), FALSE)
-           s1 == HtmlAddAttributes(element.s, element.v, [i \in DOMAIN slots.attrs |-> [slots.attrs[i] EXCEPT !.node = Null]], 1)
+  THEN LET registry == WebCloneRegistry(s, node, doc, IF WebIsKept(s, node) THEN Null ELSE fallback)
+           element == WebCreateElement(s, doc, slots.ns, slots.prefix, slots.local, WebIsValue(s, node), FALSE, registry)
+           s0 == IF WebIsKept(s, node) THEN SetSlots(element.s, element.v, [isKept |-> TRUE]) ELSE element.s
+           s1 == HtmlAddAttributes(s0, element.v, [i \in DOMAIN slots.attrs |-> [slots.attrs[i] EXCEPT !.node = Null]], 1)
        IN [s |-> WebCloneState(s1, node, element.v), v |-> element.v]
   ELSE WebNewNode(s, slots.iface, doc,
          CASE WebIs(s, node, "Attr") ->
@@ -27751,18 +28011,23 @@ WebCloneOne(s, node, doc) ==
            [] WebIs(s, node, "ProcessingInstruction") -> [piTarget |-> slots.piTarget, data |-> slots.data]
            [] WebIs(s, node, "CharacterData") -> [data |-> slots.data]
            [] OTHER -> <<>>)
-WebClone(s, node, doc, isDeep, parent) ==
-  LET copy == WebCloneOne(s, node, doc)
+WebCloneRegistry(s, node, doc, fallback) ==
+  LET own == WebRegistryOf(s, node)
+      registry == IF own = Null THEN fallback ELSE own
+  IN IF registry = Null \/ WebIsScoped(s, registry) THEN registry ELSE WebGlobalRegistry(s, doc)
+WebClone(s, node, doc, isDeep, parent, fallback) ==
+  LET copy == WebCloneOne(s, node, doc, fallback)
+      below == IF WebIs(s, node, "Element") /\ WebIsKept(s, node) THEN Null ELSE fallback
       started == IF ~isDeep \/ ~WebIsHtml(s, node, {N("template")}) THEN copy.s ELSE
                  LET content == O(copy.s, copy.v).slots.content
-                 IN WebCloneEach(copy.s, WebChildren(s, O(s, node).slots.content), O(copy.s, content).slots.doc, content)
+                 IN WebCloneEach(copy.s, WebChildren(s, O(s, node).slots.content), O(copy.s, content).slots.doc, content, Null)
       s1 == IF parent = Null THEN started ELSE WebInsert(started, copy.v, parent, Null)
-      s2 == IF isDeep THEN WebCloneEach(s1, WebChildren(s1, node), IF WebIs(s1, node, "Document") THEN copy.v ELSE doc, copy.v) ELSE s1
+      s2 == IF isDeep THEN WebCloneEach(s1, WebChildren(s1, node), IF WebIs(s1, node, "Document") THEN copy.v ELSE doc, copy.v, below) ELSE s1
   IN [s |-> IF WebState(s2).hasShadows THEN WebCloneShadow(s2, node, copy.v, doc) ELSE s2, v |-> copy.v]
-WebCloneEach(s, nodes, doc, parent) ==
-  IF nodes = <<>> THEN s ELSE WebCloneEach(WebClone(s, Head(nodes), doc, TRUE, parent).s, Tail(nodes), doc, parent)
+WebCloneEach(s, nodes, doc, parent, fallback) ==
+  IF nodes = <<>> THEN s ELSE WebCloneEach(WebClone(s, Head(nodes), doc, TRUE, parent, fallback).s, Tail(nodes), doc, parent, fallback)
 Node_cloneNode(s, this, a) ==
-  IF WebIsShadowRoot(s, this) THEN WebThrow(s, "NotSupportedError") ELSE LET copy == WebClone(s, this, O(s, this).slots.doc, a[1] = True, Null) IN Ok(copy.s, copy.v)
+  IF WebIsShadowRoot(s, this) THEN WebThrow(s, "NotSupportedError") ELSE LET copy == WebClone(s, this, O(s, this).slots.doc, a[1] = True, Null, Null) IN Ok(copy.s, copy.v)
 WebIsExclusiveText(s, v) == v # Null /\ WebIs(s, v, "Text") /\ ~WebIs(s, v, "CDATASection")
 Node_normalize(s, this, a) ==
   Ok(WebNormalizeEach(s, SelectSeq(WebInclusiveDescendants(s, this), LAMBDA x : x # this /\ WebIsExclusiveText(s, x))), Undefined)
@@ -27805,10 +28070,10 @@ CharacterData_replaceData(s, this, a) ==
   IF WebIsPast(s, this, a[1]) THEN WebThrow(s, "IndexSizeError")
   ELSE WebReplaceData(s, this, WebCount(s, this, a[1]), WebCount(s, this, a[2]), a[3].value)
 WebNewData(s, this, data) ==
-  Ok(SetSlots(s, this, WebNodeStart(WebState(s).document) @@ [data |-> data.value]), this)
+  Ok(SetSlots(s, this, WebNodeStart(WebPage(s).document) @@ [data |-> data.value]), this)
 Text_new(s, this, a) == WebNewData(s, this, a[1])
 Comment_new(s, this, a) == WebNewData(s, this, a[1])
-DocumentFragment_new(s, this, a) == Ok(SetSlots(s, this, WebNodeStart(WebState(s).document)), this)
+DocumentFragment_new(s, this, a) == Ok(SetSlots(s, this, WebNodeStart(WebPage(s).document)), this)
 WebObservers(s, node) == LET slots == O(s, node).slots IN IF "observers" \in DOMAIN slots THEN slots.observers ELSE <<>>
 WebHasOption(options, name) == name \in DOMAIN options /\ options[name] = True
 WebQueueTree(s, target, added, removed, prev, next) ==
@@ -27853,7 +28118,7 @@ WebNotifyEach(s, pending) ==
   IN IF records = <<>> THEN WebNotifyEach(s1, pending \ {observer}) ELSE
      LET array == CreateArrayFromList(s1, records)
          r == Call(array.s, O(s, observer).slots.callback, observer, <<Val(array), observer>>)
-     IN WebNotifyEach(IF r.c.type = "throw" THEN WebReport(r.s, r.c.value) ELSE r.s, pending \ {observer})
+     IN WebNotifyEach(IF r.c.type = "throw" THEN WebReportFor(r.s, O(s, observer).slots.callback, r.c.value) ELSE r.s, pending \ {observer})
 WebAddTransient(s, node, ancestor) ==
   IF ancestor = Null THEN s ELSE
   WebAddTransient(WebAddTransientFrom(s, node, ancestor, WebObservers(s, ancestor)), node, O(s, ancestor).slots.parent)
@@ -27990,11 +28255,11 @@ WebIncludingDescendants(s, root) ==
   LET nodes == WebInclusiveDescendants(s, root) IN
   IF ~WebState(s).hasShadows THEN nodes
   ELSE ConcatMap(nodes, LAMBDA x : IF WebShadowOf(s, x) = Null THEN <<x>> ELSE <<x>> \o WebIncludingDescendants(s, WebShadowOf(s, x)))
-WebAttachShadow(s, element, init) ==
+WebAttachShadow(s, element, init, registry) ==
   LET slots == O(s, element).slots
       known == WebShadowOf(s, element)
-      definition == WebDefinitionAt(s, slots.local, WebIsValue(s, element))
-      root == WebNewNode(s, "ShadowRoot", slots.doc, init @@ [host |-> element, isDeclarative |-> FALSE, listeners |-> <<>>, handlers |-> <<>>,
+      definition == WebDefinitionFor(s, element)
+      root == WebNewNode(s, "ShadowRoot", slots.doc, init @@ WebRegistrySlot(s, slots.doc, registry) @@ [host |-> element, isDeclarative |-> FALSE, listeners |-> <<>>, handlers |-> <<>>,
                          isAvailable |-> WebCustomState(s, element) \in {"precustomized", "custom"}])
   IN CASE slots.ns # WebHtmlNamespace \/ (slots.local \notin WebShadowHosts /\ ~WebIsCustomName(slots.local)) -> WebThrow(s, "NotSupportedError")
        [] definition # 0 /\ WebState(s).definitions[definition].isShadowless -> WebThrow(s, "NotSupportedError")
@@ -28002,10 +28267,11 @@ WebAttachShadow(s, element, init) ==
        [] ~O(s, known).slots.isDeclarative \/ O(s, known).slots.mode # init.mode -> WebThrow(s, "NotSupportedError")
        [] OTHER -> Ok(SetSlots(WebRemoveEach(s, WebChildren(s, known)), known, [isDeclarative |-> FALSE]), known)
 Element_attachShadow(s, this, a) ==
-  IF "customElementRegistry" \in DOMAIN a[1] THEN WebStopWhere("a scoped custom element registry")
-  ELSE WebAttachShadow(s, this, [mode |-> IF a[1]["mode"] = SV("open") THEN "open" ELSE "closed",
+  LET doc == O(s, this).slots.doc
+      registry == IF "customElementRegistry" \in DOMAIN a[1] THEN a[1]["customElementRegistry"] ELSE WebDocumentRegistry(s, doc)
+  IN IF WebIsForeignRegistry(s, registry, doc) THEN WebThrow(s, "NotSupportedError") ELSE WebAttachShadow(s, this, [mode |-> IF a[1]["mode"] = SV("open") THEN "open" ELSE "closed",
                                  assignment |-> IF a[1]["slotAssignment"] = SV("manual") THEN "manual" ELSE "named",
-                                 delegates |-> a[1]["delegatesFocus"], clonable |-> a[1]["clonable"], serializable |-> a[1]["serializable"]])
+                                 delegates |-> a[1]["delegatesFocus"], clonable |-> a[1]["clonable"], serializable |-> a[1]["serializable"]], registry)
 Element_get_shadowRoot(s, this) ==
   LET shadow == WebShadowOf(s, this) IN Ok(s, IF shadow = Null \/ O(s, shadow).slots.mode = "closed" THEN Null ELSE shadow)
 ShadowRoot_get_mode(s, this) == Ok(s, IF O(s, this).slots.mode = "open" THEN SV("open") ELSE SV("closed"))
@@ -28094,10 +28360,10 @@ WebSlotAttrChanged(s, element, local) ==
 WebCloneShadow(s, node, copy, doc) ==
   LET shadow == WebShadowOf(s, node)
       slots == O(s, shadow).slots
-      made == WebAttachShadow(s, copy, [name \in {"mode", "assignment", "delegates", "clonable", "serializable"} |-> slots[name]])
+      made == WebAttachShadow(s, copy, [name \in {"mode", "assignment", "delegates", "clonable", "serializable"} |-> slots[name]], WebCloneRegistry(s, shadow, doc, Null))
       root == Val(made)
   IN IF shadow = Null THEN s ELSE IF slots.clonable # True THEN s
-     ELSE WebCloneEach(SetSlots(made.s, root, [isDeclarative |-> slots.isDeclarative]), WebChildren(s, shadow), doc, root)
+     ELSE WebCloneEach(SetSlots(made.s, root, [isDeclarative |-> slots.isDeclarative, isKept |-> WebIsKept(s, shadow)]), WebChildren(s, shadow), doc, root, Null)
 WebSvgInterface(local) == IF local \in DOMAIN WebSvgInterfaces THEN WebSvgInterfaces[local] ELSE "SVGElement"
 WebAttrAt(s, element, ns, local) ==
   LET attrs == O(s, element).slots.attrs
@@ -28124,8 +28390,9 @@ WebAttrChanged(changed, element, attr, old, value) ==
       s1 == IF WebState(s).hasShadows /\ attr.ns = Null THEN WebSlotAttrChanged(reacted, element, attr.local) ELSE reacted IN
   IF attr.ns = Null /\ Len(attr.local) > 2 /\ SubSeq(attr.local, 1, 2) = N("on") /\ O(s, element).slots.ns = WebHtmlNamespace
   THEN WebHandlerSet(s1, element, SubSeq(attr.local, 3, Len(attr.local)), IF value = Null THEN Null ELSE [type |-> "raw", value |-> value.value]).s
+  ELSE IF WebIsHtml(s, element, WebFramers) /\ attr.ns = Null THEN WebFrameChanged(s1, element, attr.local)
   ELSE IF WebIsHtml(s, element, WebLoaders \cup {N("script")}) /\ attr.ns = Null /\ attr.local \in WebLoadAttributes
-          /\ O(s, element).slots.doc = WebState(s).document
+          /\ WebPageOfNode(s, element) # 0
           /\ (WebIsConnected(s, element) \/ WebIsHtml(s, element, {N("img"), N("video"), N("audio")}))
   THEN IF WebIsHtml(s, element, {N("script")}) THEN IF attr.local = N("src") /\ value # Null THEN WebConnectScript(s1, element) ELSE s1
        ELSE WebStopWhere("an attribute that loads a resource")
@@ -28215,27 +28482,37 @@ Element_getAttributeNodeNS(s, this, a) ==
   LET i == WebAttrAt(s, this, WebNamespace(a[1]), a[2].value) IN IF i = 0 THEN Ok(s, Null) ELSE WebAttrNode(s, this, i)
 Element_removeAttributeNode(s, this, a) ==
   IF O(s, a[1]).slots.element # this THEN WebThrow(s, "NotFoundError") ELSE Ok(WebRemoveAttr(s, this, WebAttrPlace(s, a[1])), a[1])
-WebIsOption(options) ==
-  IF options = Absent THEN Absent ELSE IF "type" \in DOMAIN options THEN Absent
-  ELSE IF "customElementRegistry" \in DOMAIN options THEN WebStopWhere("a scoped custom element registry")
-  ELSE IF "is" \in DOMAIN options THEN options["is"].value ELSE Absent
+WebElementOptions(s, options, doc) ==
+  LET isGiven == options # Absent /\ "type" \notin DOMAIN options
+      is == IF isGiven /\ "is" \in DOMAIN options THEN options["is"].value ELSE Absent
+      registry == IF isGiven /\ "customElementRegistry" \in DOMAIN options THEN options["customElementRegistry"] ELSE Absent
+  IN IF registry # Absent /\ (is # Absent \/ WebIsForeignRegistry(s, registry, doc)) THEN WebThrow(s, "NotSupportedError")
+     ELSE Ok(s, [is |-> is, registry |-> registry])
+WebIsForeignRegistry(s, registry, doc) == registry # Null /\ ~WebIsScoped(s, registry) /\ registry # WebDocumentRegistry(s, doc)
 Document_createElement(s, this, a) ==
   IF ~WebIsElementName(a[1].value) THEN WebThrow(s, "InvalidCharacterError")
   ELSE
   LET slots == O(s, this).slots
       ns == IF slots.type = "html" \/ slots.contentType = N("application/xhtml+xml") THEN WebHtmlNamespace ELSE Null
-      element == WebCreateElement(s, this, ns, Null, IF slots.type = "html" THEN WebLower(a[1].value) ELSE a[1].value, WebIsOption(a[2]), TRUE)
-  IN Ok(element.s, element.v)
+      options == WebElementOptions(s, a[2], this)
+      local == IF slots.type = "html" THEN WebLower(a[1].value) ELSE a[1].value
+      element == WebCreateElement(s, this, ns, Null, local, Val(options).is, TRUE, Val(options).registry)
+  IN IF IsAbrupt(options) THEN options ELSE Ok(element.s, element.v)
 Document_createElementNS(s, this, a) ==
   LET name == WebExtract(s, a[1], a[2].value, "element") IN IF IsAbrupt(name) THEN name ELSE
-  LET element == WebCreateElement(s, this, Val(name).ns, Val(name).prefix, Val(name).local, WebIsOption(a[3]), TRUE) IN Ok(element.s, element.v)
+  LET options == WebElementOptions(s, a[3], this)
+      element == WebCreateElement(s, this, Val(name).ns, Val(name).prefix, Val(name).local, Val(options).is, TRUE, Val(options).registry)
+  IN IF IsAbrupt(options) THEN options ELSE Ok(element.s, element.v)
 Document_createTextNode(s, this, a) == LET text == WebNewText(s, this, a[1].value) IN Ok(text.s, text.v)
 Document_createComment(s, this, a) == LET comment == WebNewNode(s, "Comment", this, [data |-> a[1].value]) IN Ok(comment.s, comment.v)
 Document_createDocumentFragment(s, this, a) == LET fragment == WebNewNode(s, "DocumentFragment", this, <<>>) IN Ok(fragment.s, fragment.v)
 Document_importNode(s, this, a) ==
   IF WebIs(s, a[1], "Document") \/ WebIsShadowRoot(s, a[1]) THEN WebThrow(s, "NotSupportedError")
-  ELSE IF a[2] \notin {True, False} THEN WebStopWhere("importNode's options")
-  ELSE LET copy == WebClone(s, a[1], this, a[2] = True, Null) IN Ok(copy.s, copy.v)
+  ELSE LET isOption == "type" \notin DOMAIN a[2]
+           isDeep == IF isOption THEN a[2]["selfOnly"] # True ELSE a[2] = True
+           wanted == IF isOption /\ "customElementRegistry" \in DOMAIN a[2] THEN a[2]["customElementRegistry"] ELSE Null
+           copy == WebClone(s, a[1], this, isDeep, Null, IF wanted = Null THEN WebDocumentRegistry(s, this) ELSE wanted)
+       IN IF WebIsForeignRegistry(s, wanted, this) THEN WebThrow(s, "NotSupportedError") ELSE Ok(copy.s, copy.v)
 Document_adoptNode(s, this, a) ==
   IF WebIs(s, a[1], "Document") THEN WebThrow(s, "NotSupportedError") ELSE IF WebIsShadowRoot(s, a[1]) THEN WebThrow(s, "HierarchyRequestError") ELSE Ok(WebAdopt(s, a[1], this), a[1])
 Document_get_documentElement(s, this) == Ok(s, WebDocumentElement(s, this))
@@ -28244,15 +28521,14 @@ Document_get_head(s, this) ==
   LET root == WebDocumentElement(s, this) IN
   Ok(s, IF root = Null \/ ~WebIsHtml(s, root, {N("html")}) THEN Null ELSE WebHtmlFrom(s, WebLink(s, root, "first"), {N("head")}))
 WebStartDocument(s) ==
-  LET doc == WebNewDocument(s, "Document", "html", N("text/html"), N("about:blank"))
-  IN SetWebState(SetSlots(doc.s, doc.v, [readiness |-> "loading"]), [document |-> doc.v])
-WebWindow(s) == Ok(s, Intrinsic(s, "GlobalObject"))
-Window_get_window(s, this) == WebWindow(s)
-Window_get_self(s, this) == WebWindow(s)
-Window_get_frames(s, this) == WebWindow(s)
-Window_get_parent(s, this) == WebWindow(s)
-Window_get_top(s, this) == WebWindow(s)
-Window_get_document(s, this) == Ok(s, WebState(s).document)
+  LET doc == WebNewPageDocument(s, N("about:blank")) IN SetSlots(doc.s, doc.v, [readiness |-> "loading"])
+WebNewPageDocument(s, url) ==
+  LET old == WebPage(s).document
+      s1 == IF old = Null THEN s ELSE SetSlots(s, old, [page |-> 0])
+      doc == WebNewDocument(s1, "Document", "html", N("text/html"), url)
+      registry == WebNewRegistry(doc.s, FALSE)
+  IN [s |-> SetWebPage(SetSlots(registry.s, doc.v, [page |-> s.realmId, registry |-> registry.v]), [document |-> doc.v]), v |-> doc.v]
+Window_get_document(s, this) == Ok(s, WebPage(s).document)
 WebSetText(s, element, local, units) == Ok(WebPutAttr(s, element, Null, Null, local, units), Undefined)
 WebDropAttr(s, element, local) ==
   LET i == WebAttrAt(s, element, Null, local) IN Ok(IF i = 0 THEN s ELSE WebRemoveAttr(s, element, i), Undefined)
@@ -28791,7 +29067,7 @@ StaticRange_new(s, this, a) ==
 WebAddRange(s, range, start, end) ==
   LET s1 == SetSlots(s, range, [start |-> start, end |-> end]) IN SetWebState(s1, [ranges |-> Append(WebState(s1).ranges, range)])
 WebNewRange(s, start, end) == LET made == WebAlloc(s, "Range", <<>>) IN Ok(WebAddRange(made.s, made.v, start, end), made.v)
-Range_new(s, this, a) == LET start == WebPoint(WebState(s).document, 0) IN Ok(WebAddRange(s, this, start, start), this)
+Range_new(s, this, a) == LET start == WebPoint(WebPage(s).document, 0) IN Ok(WebAddRange(s, this, start, start), this)
 Document_createRange(s, this, a) == WebNewRange(s, WebPoint(this, 0), WebPoint(this, 0))
 Range_cloneRange(s, this, a) == WebNewRange(s, O(s, this).slots.start, O(s, this).slots.end)
 Range_detach(s, this, a) == Ok(s, Undefined)
@@ -28799,7 +29075,7 @@ Range_get_commonAncestorContainer(s, this) == LET slots == O(s, this).slots IN O
 WebPutRange(s, this, start, end) ==
   LET slots == O(s, this).slots IN
   IF slots.start = start /\ slots.end = end THEN Ok(s, Undefined)
-  ELSE LET s1 == SetSlots(s, this, [start |-> start, end |-> end]) IN Ok(IF WebState(s).selected = this THEN WebNoteSelection(s1) ELSE s1, Undefined)
+  ELSE LET s1 == SetSlots(s, this, [start |-> start, end |-> end]) IN Ok(IF WebPage(s).selected = this THEN WebNoteSelection(s1) ELSE s1, Undefined)
 WebRangeRoot(s, this) == WebRoot(s, O(s, this).slots.start.node)
 WebSetBoundary(s, this, node, offset, isStart) ==
   LET slots == O(s, this).slots
@@ -28890,7 +29166,7 @@ WebContents(s, range, start, end, isClone) ==
       point == WebCollapsePoint(s, start, end)
       s1 == IF isClone \/ range = Absent THEN fragment.s ELSE WebPutRange(fragment.s, range, point, point).s
       s2 == IF first = Null THEN s1 ELSE WebContentsPart(s1, first, start, WebPoint(first, WebNodeLength(s, first)), fragment.v, isClone)
-      s3 == IF isClone THEN WebCloneEach(s2, inner, O(s, start.node).slots.doc, fragment.v) ELSE WebAppendNodes(s2, inner, fragment.v)
+      s3 == IF isClone THEN WebCloneEach(s2, inner, O(s, start.node).slots.doc, fragment.v, Null) ELSE WebAppendNodes(s2, inner, fragment.v)
       s4 == IF last = Null THEN s3 ELSE WebContentsPart(s3, last, WebPoint(last, 0), end, fragment.v, isClone)
   IN CASE start = end -> Ok(fragment.s, fragment.v)
        [] start.node = end.node /\ WebIs(s, start.node, "CharacterData") -> Ok(WebContentsPart(fragment.s, start.node, start, end, fragment.v, isClone), fragment.v)
@@ -28898,7 +29174,7 @@ WebContents(s, range, start, end, isClone) ==
        [] OTHER -> Ok(s4, fragment.v)
 WebAppendNodes(s, nodes, parent) == IF nodes = <<>> THEN s ELSE WebAppendNodes(WebInsert(s, Head(nodes), parent, Null), Tail(nodes), parent)
 WebContentsPart(s, child, start, end, fragment, isClone) ==
-  LET copy == WebCloneOne(s, child, O(s, child).slots.doc)
+  LET copy == WebCloneOne(s, child, O(s, child).slots.doc, Null)
       isData == WebIs(s, child, "CharacterData")
       s1 == IF ~isData THEN copy.s ELSE SetSlots(copy.s, copy.v, [data |-> SubSeq(O(s, child).slots.data, start.offset + 1, end.offset)])
       s2 == WebInsert(s1, copy.v, fragment, Null)
@@ -29424,7 +29700,7 @@ CssMatchesPseudo(s, name, node, scope) ==
        [] name = "defined" ->
             \/ slots.ns # WebHtmlNamespace \/ WebCustomState(s, node) = "custom"
             \/ WebCustomState(s, node) = "undefined" /\ ~WebIsCustomName(slots.local) /\ WebIsValue(s, node) = Absent
-       [] name = "target" -> slots.doc = WebState(s).document /\ node = WebTarget(s, slots.doc)
+       [] name = "target" -> WebIsActive(s, slots.doc) /\ node = WebTarget(s, slots.doc)
        [] name = "required" -> canRequire /\ isRequired
        [] name = "optional" -> canRequire /\ ~isRequired
        [] name = "focus" -> WebMatchesFocus(s, node)
@@ -29470,16 +29746,17 @@ Document_names(s, this) ==
                 SelectSeq(<<WebAttrOf(s, element, N("id")), WebAttrOf(s, element, N("name"))>>, LAMBDA name : WebIsNamed(s, element, name))), <<>>)
 Document_named(s, this, name) ==
   LET found == SelectSeq(WebNamedElements(s, this), LAMBDA element : WebIsNamed(s, element, name)) IN
-  IF Len(found) = 1 THEN IF WebIsHtml(s, found[1], {N("iframe")}) THEN WebStopWhere("an iframe") ELSE Ok(s, found[1])
+  IF Len(found) = 1 THEN Ok(s, IF WebFrameOf(s, found[1]) # 0 THEN WebWindowAt(s, WebFrameOf(s, found[1])) ELSE found[1])
   ELSE WebCollection(s, "HTMLCollection", this, [kind |-> "named", name |-> name])
 WebIsWindowNamed(s, element, name) ==
   /\ WebIs(s, element, "Element")
   /\ \/ WebAttrOf(s, element, N("id")) = name
      \/ WebAttrOf(s, element, N("name")) = name /\ WebIsHtml(s, element, WebNamers)
 WebWindowNamed(s, name) ==
-  LET found == SelectSeq(WebDescendants(s, WebState(s).document), LAMBDA element : WebIsWindowNamed(s, element, name)) IN
+  LET found == SelectSeq(WebDescendants(s, WebPage(s).document), LAMBDA element : WebIsWindowNamed(s, element, name)) IN
   IF name = <<>> THEN <<>>
-  ELSE IF \E element \in Range(found) : WebIsHtml(s, element, {N("iframe")}) /\ WebAttrOf(s, element, N("name")) = name THEN WebStopWhere("an iframe") ELSE found
+  ELSE LET frames == SelectSeq(WebFrames(s, WebPage(s).document), LAMBDA page : WebPageAt(s, page).name = Str(name))
+       IN IF frames # <<>> THEN <<WebWindowAt(s, frames[1])>> ELSE found
 Document_getElementsByName(s, this, a) == WebCollection(s, "NodeList", this, [kind |-> "name", name |-> a[1].value])
 WebIsLowerAlpha(c) == c >= 97 /\ c <= 122
 WebIsUpperAlpha(c) == c >= 65 /\ c <= 90
@@ -29963,7 +30240,7 @@ WebActivate(s, target, event) ==
   LET isInput == WebIsHtml(s, target, {N("input")})
       type == IF isInput THEN WebInputType(s, target) ELSE WebButtonType(s, target)
       form == WebFormOwner(s, target)
-      isActive == O(s, target).slots.doc = WebState(s).document
+      isActive == WebPageOfNode(s, target) # 0
       changed == WebFireWith(s, target, "Event", N("input"), [bubbles |-> True, composed |-> True]).s
   IN CASE WebIsHtml(s, target, {N("a"), N("area")}) ->
             IF ~WebHasAttr(s, target, N("href")) \/ ~WebIsConnected(s, target) \/ ~isActive THEN s ELSE WebFollow(s, target)
@@ -30115,18 +30392,10 @@ HTMLTextAreaElement_get_validationMessage(s, this) == WebMessage(s, this)
 HTMLTextAreaElement_checkValidity(s, this, a) == WebCheck(s, this)
 HTMLTextAreaElement_reportValidity(s, this, a) == WebCheck(s, this)
 HTMLTextAreaElement_setCustomValidity(s, this, a) == WebSetCustomError(s, this, a)
-Window_get_length(s, this) == Ok(s, IntV(0))
-Window_get_closed(s, this) == Ok(s, False)
-Window_get_frameElement(s, this) == Ok(s, Null)
-Window_get_name(s, this) == Ok(s, WebState(s).name)
-Window_set_name(s, this, v) == Ok(SetWebState(s, [name |-> v]), Undefined)
-Window_get_opener(s, this) == Ok(s, Null)
-Window_set_opener(s, this, v) ==
-  IF v = Null THEN Ok(s, Undefined) ELSE WebDone(DefinePropertyOrThrow(s, this, SV("opener"), DataDesc(v, TRUE, TRUE, TRUE)))
 Document_new(s, this, a) ==
   Ok(SetSlots(s, this, WebNodeStart(this) @@ [type |-> "xml", contentType |-> N("application/xml"), url |-> N("about:blank"),
                                              mode |-> "no-quirks", readiness |-> "complete"]), this)
-Document_get_defaultView(s, this) == Ok(s, IF this = WebState(s).document THEN Intrinsic(s, "GlobalObject") ELSE Null)
+Document_get_defaultView(s, this) == Ok(s, IF WebIsActive(s, this) THEN WebWindowAt(s, WebPageOf(s, this)) ELSE Null)
 Document_get_URL(s, this) == Ok(s, Str(O(s, this).slots.url))
 Document_get_documentURI(s, this) == Ok(s, Str(O(s, this).slots.url))
 Document_get_compatMode(s, this) == Ok(s, IF WebMode(s, this) = "quirks" THEN SV("BackCompat") ELSE SV("CSS1Compat"))
@@ -30242,11 +30511,19 @@ Document_createEvent(s, this, a) ==
        [] interface \notin DOMAIN WebEventInits -> WebStopWhere("createEvent of an event without a constructor")
        [] OTHER -> Ok(SetSlots(event.s, event.v, [isTrusted |-> FALSE, isInitialized |-> FALSE]), event.v)
 WebDocumentUrl(s, doc) == WebParseUrl(O(s, doc).slots.url, Empty).url
-WebPageUrl(s) == WebDocumentUrl(s, WebState(s).document)
+WebPageUrl(s) == WebDocumentUrl(s, WebPage(s).document)
 WebBaseElement(s, doc) ==
   IF ~WebState(s).hasBase THEN <<>>
   ELSE SelectSeq(WebDescendants(s, doc), LAMBDA node : WebIsHtml(s, node, {N("base")}) /\ WebAttrOrAbsent(s, node, N("href")) # Absent)
-WebFallbackBaseUrl(s, doc) == IF O(s, doc).slots.url = N("about:blank") THEN WebPageUrl(s) ELSE WebDocumentUrl(s, doc)
+WebFallbackBaseUrl(s, doc) ==
+  LET page == WebPageAt(s, IF WebIsActive(s, doc) THEN WebPageOf(s, doc) ELSE s.realmId)
+      from == CASE O(s, doc).slots.url \notin {N("about:blank"), N("about:srcdoc")} -> doc
+                [] ~WebIsActive(s, doc) -> page.document
+                [] page.container # Null -> O(s, page.container).slots.doc
+                [] page.opener # Null -> WebPageAt(s, WebPageOf(s, page.opener)).document
+                [] OTHER -> doc
+  IN IF from = doc THEN WebDocumentUrl(s, doc) ELSE WebBaseUrl(s, from)
+WebOriginUrl(s) == IF WebPageUrl(s).scheme = N("about") THEN WebFallbackBaseUrl(s, WebPage(s).document) ELSE WebPageUrl(s)
 WebBaseUrl(s, doc) ==
   LET bases == WebBaseElement(s, doc)
       fallback == WebFallbackBaseUrl(s, doc)
@@ -30256,25 +30533,25 @@ WebBaseUrl(s, doc) ==
 WebEncodingParse(s, doc, units) == WebParseUrl(units, WebBaseUrl(s, doc))
 Node_get_baseURI(s, this) ==
   Ok(s, Str(WebWriteUrl(WebBaseUrl(s, O(s, this).slots.doc))))
-Window_get_location(s, this) == WebSame(s, WebState(s).document, "location", "Location", <<>>)
+Window_get_location(s, this) == WebSame(s, WebPage(s).document, "location", "Location", <<>>)
 Window_set_location(s, this, v) == WebLocationTo(s, v)
-Document_get_location(s, this) == IF this = WebState(s).document THEN Window_get_location(s, this) ELSE Ok(s, Null)
-Document_set_location(s, this, v) == IF this = WebState(s).document THEN WebLocationTo(s, v) ELSE Ok(s, Undefined)
-Window_get_origin(s, this) == Ok(s, Str(WebWriteOrigin(WebPageUrl(s))))
+Document_get_location(s, this) == IF WebIsActive(s, this) THEN WebInPage(s, WebPageOf(s, this), LAMBDA t : Window_get_location(t, this)) ELSE Ok(s, Null)
+Document_set_location(s, this, v) == IF WebIsActive(s, this) THEN WebInPage(s, WebPageOf(s, this), LAMBDA t : WebLocationTo(t, v)) ELSE Ok(s, Undefined)
+Window_get_origin(s, this) == Ok(s, Str(WebWriteOrigin(WebOriginUrl(s))))
 Window_get_isSecureContext(s, this) ==
-  LET url == WebPageUrl(s) IN Ok(s, Bool(url.scheme \in {N("https"), N("wss"), N("file")} \/ url.host \in {N("localhost"), N("127.0.0.1"), N("[::1]")}))
+  LET url == WebOriginUrl(s) IN Ok(s, Bool(url.scheme \in {N("https"), N("wss"), N("file")} \/ url.host \in {N("localhost"), N("127.0.0.1"), N("[::1]")}))
 Window_get_crossOriginIsolated(s, this) == Ok(s, False)
 WebNavigate(s, url) ==
   LET old == WebPageUrl(s) IN
-  IF url.fragment = Empty \/ WebWriteUrlWithout(url) # WebWriteUrlWithout(old) THEN WebStopWhere("a navigation to another document") ELSE
-  LET s1 == SetSlots(s, WebState(s).document, [url |-> WebWriteUrl(url)])
+  IF url.fragment = Empty \/ WebWriteUrlWithout(url) # WebWriteUrlWithout(old) THEN Ok(WebNavigatePage(s, s.realmId, url), Undefined) ELSE
+  LET s1 == SetSlots(s, WebPage(s).document, [url |-> WebWriteUrl(url)])
       popped == WebFireWith(s1, Intrinsic(s1, "GlobalObject"), "PopStateEvent", N("popstate"), <<>>)
       changed == [kind |-> "hashChange", old |-> WebWriteUrl(old), new |-> WebWriteUrl(url)]
   IN Ok(IF url.fragment = old.fragment THEN popped.s ELSE WebAddTimer(popped.s, NumFromInt(0), changed).s, Undefined)
 WebHashChange(s, task) ==
   WebFireWith(s, Intrinsic(s, "GlobalObject"), "HashChangeEvent", N("hashchange"), [oldURL |-> Str(task.old), newURL |-> Str(task.new)]).s
 WebLocationTo(s, v) ==
-  LET parsed == WebEncodingParse(s, WebState(s).document, v.value) IN
+  LET parsed == WebEncodingParse(s, WebPage(s).document, v.value) IN
   IF ~parsed.ok THEN WebThrow(s, "SyntaxError") ELSE WebNavigate(s, parsed.url)
 WebLocationSet(s, part, v) == WebNavigate(s, WebSetUrlPart(WebPageUrl(s), part, v.value))
 Location_get_href(s, this) == Ok(s, Str(WebWriteUrl(WebPageUrl(s))))
@@ -30349,16 +30626,17 @@ WebBase64Decode(units) ==
   IN IF size % 4 = 1 \/ \E i \in DOMAIN digits : digits[i] < 0 THEN Absent
      ELSE FoldLeftSeq([k \in 1..((size + 3) \div 4) |-> Group(4 * k - 3)])
 WebResource(url) == Absent
+WebResourceOf(url) == WebResource(WebWriteUrlWithout([url EXCEPT !.query = Empty]))
 Window_fetch(s, this, a) ==
   LET cap == NewPromiseCapability(s, Intrinsic(s, "Promise"))
-      url == WebEncodingParse(s, WebState(s).document, a[1].value)
+      url == WebEncodingParse(s, WebPage(s).document, a[1].value)
       task == [kind |-> "fetched", capability |-> Val(cap), url |-> url.url]
   IN IF "type" \notin DOMAIN a[1] \/ a[1].type # "string" \/ DOMAIN a[2] # {} THEN WebStopWhere("a fetch with a Request or options")
      ELSE IF ~url.ok \/ WebHasCredentials(url.url) THEN WebPromise(ThrowTypeError(s))
-     ELSE IF url.url.scheme \notin {N("http"), N("https")} \/ WebWriteOrigin(url.url) # WebWriteOrigin(WebPageUrl(s)) THEN WebStopWhere("a fetch from another origin")
+     ELSE IF url.url.scheme \notin {N("http"), N("https")} \/ WebWriteOrigin(url.url) # WebWriteOrigin(WebOriginUrl(s)) THEN WebStopWhere("a fetch from another origin")
      ELSE Ok(WebAddTimer(cap.s, NumFromInt(0), task).s, Val(cap).promise)
 WebFetched(s, task) ==
-  LET resource == WebResource(WebWriteUrlWithout(task.url))
+  LET resource == WebResourceOf(task.url)
       response == WebAlloc(s, "Response", [url |-> WebWriteUrlWithout(task.url), text |-> resource.text, isUsed |-> FALSE])
   IN IF resource = Absent THEN WebStopWhere("a fetch of a resource that the page's host doesn't have")
      ELSE IF resource.text = Absent THEN WebStopWhere("a fetch of a script's text")
@@ -30633,13 +30911,16 @@ HtmlAttribute(attr, ns) ==
     [] ns = "math" /\ attr.name = N("definitionurl") -> WebAttr(Null, Null, N("definitionURL"), attr.value)
     [] OTHER -> WebAttr(Null, Null, attr.name, attr.value)
 HtmlAddAttributes(s, element, attrs, i) == IF i > Len(attrs) THEN s ELSE HtmlAddAttributes(WebAppendAttr(s, element, attrs[i]), element, attrs, i + 1)
-HtmlCreate(s, t, ns, parent) ==
+HtmlCreate(s, t, ns, parent, isFragment) ==
   LET doc == O(s, parent).slots.doc
       marks == {i \in DOMAIN t.attrs : t.attrs[i].name = N("is")}
       is == IF marks = {} \/ ns # "html" THEN Absent ELSE t.attrs[CHOOSE i \in marks : TRUE].value
-      isCustom == WebState(s).definitions # <<>> /\ ns = "html" /\ doc = WebState(s).document /\ WebDefinitionAt(s, t.name, is) # 0
-      element == WebCreateElement(IF isCustom THEN WebReactions(WebCheckpoint(s)) ELSE s, doc, HtmlNamespaces[ns], Null, t.name, is, TRUE)
-      s1 == IF ns = "html" /\ t.tag = "script" THEN SetSlots(element.s, element.v, [isParserInserted |-> TRUE]) ELSE element.s
+      isKept == ns = "html" /\ \E i \in DOMAIN t.attrs : t.attrs[i].name = N("customelementregistry")
+      registry == IF isKept THEN Null ELSE WebRegistryOf(s, parent)
+      isCustom == ns = "html" /\ ~isFragment /\ WebDefinitionAt(s, registry, t.name, is) # 0
+      element == WebCreateElement(IF isCustom THEN WebReactions(WebCheckpoint(s)) ELSE s, doc, HtmlNamespaces[ns], Null, t.name, is, isCustom, registry)
+      s0 == IF isKept THEN SetSlots(element.s, element.v, [isKept |-> TRUE]) ELSE element.s
+      s1 == IF ns = "html" /\ t.tag = "script" THEN SetSlots(s0, element.v, [isParserInserted |-> TRUE]) ELSE s0
       s2 == HtmlAddAttributes(s1, element.v, [i \in DOMAIN t.attrs |-> HtmlAttribute(t.attrs[i], ns)], 1)
   IN [s |-> IF isCustom THEN WebReact(Ok(s2, Undefined)).s ELSE s2, v |-> element.v]
 HtmlPut(s, node, at) ==
@@ -30650,7 +30931,7 @@ HtmlIsPoint(t, ns) ==
   \/ ns = "math" /\ t.name = N("annotation-xml")
      /\ \E i \in DOMAIN t.attrs : t.attrs[i].name = N("encoding") /\ WebLower(t.attrs[i].value) \in {N("text/html"), N("application/xhtml+xml")}
 HtmlAddAt(h, t, ns, at) ==
-  LET made == HtmlCreate(h.s, t, ns, at.parent)
+  LET made == HtmlCreate(h.s, t, ns, at.parent, h.context # Absent)
       owned == IF h.form = Null \/ ns # "html" \/ HtmlHasTemplate(h) THEN made.s ELSE WebAssociate(made.s, made.v, h.form, at.parent)
       isReacting == WebState(owned).definitions # <<>> /\ h.context = Absent
       placed == IF isReacting THEN WebReact(Ok(HtmlPut(WebReactions(owned), made.v, at), Undefined)).s ELSE HtmlPut(owned, made.v, at)
@@ -30788,12 +31069,14 @@ HtmlOpenShadow(from, t) ==
       Named(name) == {i \in DOMAIN t.attrs : t.attrs[i].name = name}
       Value(name) == IF Named(name) = {} THEN <<>> ELSE WebLower(t.attrs[CHOOSE i \in Named(name) : TRUE].value)
       host == HtmlCurrent(h).el
+      isKept == Named(N("shadowrootcustomelementregistry")) # {}
+      registry == IF isKept THEN Null ELSE WebDocumentRegistry(h.s, O(h.s, host).slots.doc)
       made == WebAttachShadow(h.s, host, [mode |-> IF Value(N("shadowrootmode")) = N("open") THEN "open" ELSE "closed",
                               assignment |-> IF Value(N("shadowrootslotassignment")) = N("manual") THEN "manual" ELSE "named",
                               delegates |-> Bool(Named(N("shadowrootdelegatesfocus")) # {}), clonable |-> Bool(Named(N("shadowrootclonable")) # {}),
-                              serializable |-> Bool(Named(N("shadowrootserializable")) # {})])
-      template == HtmlCreate(made.s, t, "html", host)
-      s1 == SetSlots(SetSlots(template.s, template.v, [content |-> Val(made)]), Val(made), [isDeclarative |-> TRUE, isAvailable |-> TRUE])
+                              serializable |-> Bool(Named(N("shadowrootserializable")) # {})], registry)
+      template == HtmlCreate(made.s, t, "html", host, TRUE)
+      s1 == SetSlots(SetSlots(template.s, template.v, [content |-> Val(made)]), Val(made), [isDeclarative |-> TRUE, isAvailable |-> TRUE, isKept |-> isKept])
       isPlain == WebShadowOf(h.s, host) # Null \/ IsAbrupt(made)
       opened == IF isPlain THEN HtmlAdd(HtmlMark(h), t) ELSE [HtmlMark(h) EXCEPT !.s = s1, !.stack = Append(@, HtmlEntry(template.v, "html", t.name, FALSE))]
   IN [opened EXCEPT !.isFramesetOk = FALSE, !.mode = "in template", !.templates = Append(@, "in template")]
@@ -30944,7 +31227,7 @@ HtmlAdoptBlock(h, active, open, block) ==
       inner == HtmlAdoptInner([h |-> h, last |-> furthest.el, bookmark |-> active, isMoved |-> FALSE], open, block - 1, 1)
       s1 == HtmlPut(inner.h.s, inner.last, HtmlLocation(inner.h, h.stack[open - 1]))
       at == HtmlInside(inner.h, furthest.el, Null)
-      made == HtmlCreate(s1, formatting.token, "html", at.parent)
+      made == HtmlCreate(s1, formatting.token, "html", at.parent, h.context # Absent)
       s2 == WebInsert(HtmlMoveChildren(made.s, WebChildren(made.s, furthest.el), made.v), made.v, at.parent, at.child)
       old == HtmlPlaceOf(inner.h.active, Len(inner.h.active), formatting.el)
       others == HtmlWithout(inner.h.active, old)
@@ -30955,13 +31238,15 @@ HtmlAdoptBlock(h, active, open, block) ==
                      !.active = SubSeq(others, 1, mark - 1) \o <<[formatting EXCEPT !.el = made.v]>> \o SubSeq(others, mark, Len(others)),
                      !.stack = SubSeq(stack, 1, below) \o <<HtmlEntry(made.v, "html", formatting.token.name, FALSE)>>
                                \o SubSeq(stack, below + 1, Len(stack))]
-HtmlMoveChildren(s, nodes, parent) == IF nodes = <<>> THEN s ELSE HtmlMoveChildren(WebInsert(s, Head(nodes), parent, Null), Tail(nodes), parent)
+HtmlMoveChildren(s, nodes, parent) ==
+  IF nodes = <<>> THEN s
+  ELSE HtmlMoveChildren(IF WebIsIncludingAncestor(s, Head(nodes), parent) THEN s ELSE WebInsert(s, Head(nodes), parent, Null), Tail(nodes), parent)
 HtmlAdoptInner(r, open, i, count) ==
   IF i = open THEN r ELSE
   LET h == r.h
       active == HtmlPlaceOf(h.active, Len(h.active), h.stack[i].el)
       token == h.active[active].token
-      made == HtmlCreate(h.s, token, "html", HtmlInside(h, h.stack[open - 1].el, Null).parent)
+      made == HtmlCreate(h.s, token, "html", HtmlInside(h, h.stack[open - 1].el, Null).parent, h.context # Absent)
   IN IF active = 0 \/ count > 3
      THEN HtmlAdoptInner([r EXCEPT !.h = [h EXCEPT !.stack = HtmlWithout(@, i), !.active = IF active = 0 THEN @ ELSE HtmlWithout(@, active)],
                                    !.bookmark = IF active # 0 /\ active < @ THEN @ - 1 ELSE @], open, i - 1, count + 1)
@@ -31158,10 +31443,12 @@ HtmlParseFragment(s, target, markup) ==
       slots == O(s, element).slots
       ns == HtmlNamespaceName(slots.ns)
       entry == HtmlEntry(element, ns, slots.local, HtmlIsPoint([name |-> slots.local, attrs |-> slots.attrs], ns))
-      isScripted == slots.doc = WebState(s).document
+      isScripted == WebIsActive(s, slots.doc)
       doc == WebNewDocument(s, "Document", "html", N("text/html"), N("about:blank"))
       root == WebNewElement(SetSlots(doc.s, doc.v, [mode |-> O(s, slots.doc).slots.mode]), doc.v, WebHtmlNamespace, Null, N("html"))
-      fragment == WebNewNode(WebInsert(root.s, root.v, doc.v, Null), "DocumentFragment", slots.doc, <<>>)
+      own == IF WebIs(s, target, "Element") \/ WebIsShadowRoot(s, target) THEN WebOwnRegistry(s, target) ELSE Null
+      rooted == WebInsert(root.s, root.v, doc.v, Null)
+      fragment == WebNewNode(rooted, "DocumentFragment", O(s, target).slots.doc, IF own = Absent THEN <<>> ELSE [registry |-> own])
       h == [HtmlNewParser(fragment.s, doc.v, markup) EXCEPT
               !.context = entry, !.target = fragment.v, !.isScripted = isScripted, !.state = HtmlTokenizerState(entry, isScripted),
               !.stack = <<HtmlEntry(root.v, "html", N("html"), FALSE)>>, !.templates = IF entry.tag = "template" THEN <<"in template">> ELSE <<>>,
@@ -31190,7 +31477,7 @@ HtmlIsVoid(s, node) == WebIsHtml(s, node, HtmlVoid)
 HtmlSerializeText(s, node) ==
   LET slots == O(s, node).slots
       parent == slots.parent
-  IN IF parent # Null /\ (WebIsHtml(s, parent, HtmlLiteral) \/ (WebIsHtml(s, parent, {N("noscript")}) /\ slots.doc = WebState(s).document)) THEN slots.data
+  IN IF parent # Null /\ (WebIsHtml(s, parent, HtmlLiteral) \/ (WebIsHtml(s, parent, {N("noscript")}) /\ WebIsActive(s, slots.doc))) THEN slots.data
      ELSE HtmlEscape(slots.data, FALSE)
 HtmlSerializeOne(s, node) ==
   LET slots == O(s, node).slots
@@ -31198,7 +31485,10 @@ HtmlSerializeOne(s, node) ==
       attributes == ConcatMap(slots.attrs, LAMBDA attr : <<32>> \o HtmlAttributeName(attr) \o <<61, 34>> \o HtmlEscape(attr.value, TRUE) \o <<34>>)
       is == WebIsValue(s, node)
       isShown == is # Absent /\ WebAttrAt(s, node, Null, N("is")) = 0
-      start == <<60>> \o name \o (IF isShown THEN N(" is=\"") \o HtmlEscape(is, TRUE) \o <<34>> ELSE <<>>) \o attributes \o <<62>>
+      registry == WebRegistryOf(s, node)
+      isApart == /\ WebOwnRegistry(s, node) # Absent /\ slots.ns = WebHtmlNamespace /\ WebAttrAt(s, node, Null, N("customelementregistry")) = 0
+                 /\ registry # WebInheritedRegistry(s, node) /\ (registry = Null \/ WebIsScoped(s, registry))
+      start == <<60>> \o name \o (IF isApart THEN N(" customelementregistry=\"\"") ELSE <<>>) \o (IF isShown THEN N(" is=\"") \o HtmlEscape(is, TRUE) \o <<34>> ELSE <<>>) \o attributes \o <<62>>
   IN CASE WebIs(s, node, "Element") -> IF HtmlIsVoid(s, node) THEN start ELSE start \o HtmlSerialize(s, node) \o <<60, 47>> \o name \o <<62>>
        [] WebIs(s, node, "Text") -> HtmlSerializeText(s, node)
        [] WebIs(s, node, "Comment") -> N("<!--") \o slots.data \o N("-->")
@@ -31213,7 +31503,7 @@ ShadowRoot_get_innerHTML(s, this) == HtmlSerialized(s, this, HtmlSerialize(s, th
 Element_get_outerHTML(s, this) == HtmlSerialized(s, this, HtmlSerializeOne(s, this))
 Element_set_innerHTML(s, this, v) ==
   LET target == IF WebIsHtml(s, this, {N("template")}) THEN O(s, this).slots.content ELSE this
-      fragment == HtmlFragment(s, this, v)
+      fragment == HtmlFragment(s, target, v)
   IN Ok(WebReplaceAll(fragment.s, fragment.v, target), Undefined)
 ShadowRoot_set_innerHTML(s, this, v) == LET fragment == HtmlFragment(s, this, v) IN Ok(WebReplaceAll(fragment.s, fragment.v, this), Undefined)
 HtmlBodyFor(s, node) == WebNewElement(s, O(s, node).slots.doc, WebHtmlNamespace, Null, N("body"))
@@ -31242,7 +31532,7 @@ Element_insertAdjacentHTML(s, this, a) ==
 HTMLTemplateElement_get_content(s, this) == Ok(s, O(s, this).slots.content)
 DOMParser_new(s, this, a) == Ok(s, this)
 DOMParser_parseFromString(s, this, a) ==
-  LET doc == WebNewDocument(s, "Document", "html", N("text/html"), O(s, WebState(s).document).slots.url)
+  LET doc == WebNewDocument(s, "Document", "html", N("text/html"), O(s, WebPage(s).document).slots.url)
       parsed == HtmlParse(HtmlNewParser(doc.s, doc.v, HtmlMarkup(a[1])))
   IN IF a[2].value # N("text/html") THEN WebStopWhere("a parser of XML") ELSE Ok(parsed.s, doc.v)
 Range_createContextualFragment(s, this, a) ==
@@ -31275,7 +31565,8 @@ WebIsForWindow(s, element) ==
   \/ /\ WebLower(WebStripSpaces(WebAttrOrAbsent(s, element, N("for")))) = N("window")
      /\ WebLower(WebStripSpaces(WebAttrOrAbsent(s, element, N("event")))) \in {N("onload"), N("onload()")}
 WebFlag(s, node, name) == LET slots == O(s, node).slots IN name \in DOMAIN slots /\ slots[name]
-WebConnectScript(s, element) ==
+WebConnectScript(s, element) == WebInPage(s, WebPageOfNode(s, element), LAMBDA t : [s |-> WebConnectScriptIn(t, element)]).s
+WebConnectScriptIn(s, element) ==
   IF ~WebIsConnected(s, element) \/ WebFlag(s, element, "isParserInserted") THEN s ELSE WebPrepareScript(s, element)
 WebPrepareScript(s, element) ==
   LET slots == O(s, element).slots
@@ -31288,36 +31579,37 @@ WebPrepareScript(s, element) ==
       s2 == SetSlots(s1, element, [isStarted |-> TRUE] @@ (IF isParserInserted THEN [isParserInserted |-> TRUE, isForcedAsync |-> FALSE] ELSE <<>>))
   IN CASE WebFlag(s, element, "isStarted") -> s
        [] (src = Absent /\ source = <<>>) \/ ~WebIsConnected(s, element) \/ type = "none" -> s1
-       [] \/ slots.doc # WebState(s).document
+       [] \/ ~WebIsActive(s, slots.doc)
           \/ type = "classic" /\ (WebHasAttr(s, element, N("nomodule")) \/ ~WebIsForWindow(s, element)) -> s2
        [] type # "classic" -> WebStopWhere("a module script, an import map or speculation rules")
        [] src = Absent -> WebExecuteScript(s2, element, Absent)
        [] OTHER -> WebLoadScript(s2, element, WebEncodingParse(s2, slots.doc, src), isParserInserted, isAsync)
 WebQueueFire(s, element, type) ==
-  WebAddTimer(SetWebState(s, [delays |-> WebState(s).delays \cup {element}]), NumFromInt(0), [kind |-> "fire", element |-> element, type |-> type]).s
+  WebAddTimer(SetWebPage(s, [delays |-> WebPage(s).delays \cup {element}]), NumFromInt(0), [kind |-> "fire", element |-> element, type |-> type]).s
 WebLoadScript(s, element, url, isParserInserted, isAsync) ==
-  LET resource == WebResource(WebWriteUrlWithout(url.url))
+  LET resource == WebResourceOf(url.url)
       s1 == SetSlots(s, element, [isExternal |-> TRUE])
       queued == [kind |-> "script", element |-> element, code |-> resource.code]
   IN CASE WebAttrOrAbsent(s, element, N("src")) = <<>> \/ ~url.ok -> WebQueueFire(s, element, N("error"))
        [] resource = Absent -> WebStopWhere("a script that the page's host doesn't have")
        [] resource.code = 0 -> WebStopWhere("a script whose resource isn't JavaScript")
        [] isAsync \/ ~isParserInserted ->
-            WebAddTimer(SetWebState(s1, [delays |-> WebState(s1).delays \cup {element}]), NumFromInt(0), queued).s
-       [] WebHasAttr(s, element, N("defer")) -> SetWebState(s1, [deferred |-> Append(WebState(s1).deferred, queued)])
+            WebAddTimer(SetWebPage(s1, [delays |-> WebPage(s1).delays \cup {element}]), NumFromInt(0), queued).s
+       [] WebHasAttr(s, element, N("defer")) -> SetWebPage(s1, [deferred |-> Append(WebPage(s1).deferred, queued)])
        [] OTHER -> WebExecuteScript(s1, element, resource.code)
 WebRunQueuedScript(s, task) ==
-  LET s1 == WebExecuteScript(s, task.element, task.code) IN SetWebState(s1, [delays |-> WebState(s1).delays \ {task.element}])
+  LET s1 == WebExecuteScript(s, task.element, task.code) IN SetWebPage(s1, [delays |-> WebPage(s1).delays \ {task.element}])
 WebRunScript(s, code) == Assert(FALSE, "tla-ts can't run a page's script without the page")
 WebExecuteScript(s, element, code) ==
   LET doc == O(s, element).slots.doc
-      old == WebState(s).currentScript
-      s1 == WebEnterScript(SetWebState(s, [currentScript |-> IF WebIsShadowRoot(s, WebRoot(s, element)) THEN Null ELSE element]))
+      old == WebPage(s).currentScript
+      page == WebState(s).scriptPage
+      s1 == WebEnterScript(SetWebPage(SetWebState(s, [scriptPage |-> s.realmId]), [currentScript |-> IF WebIsShadowRoot(s, WebRoot(s, element)) THEN Null ELSE element]))
       r == IF code = Absent THEN EvalScript(s1, Str(WebChildText(s1, element))) ELSE WebRunScript(s1, code)
       left == WebLeaveScript([r EXCEPT !.s = IF r.c.type = "throw" THEN WebReport(r.s, r.c.value) ELSE r.s])
-      s2 == SetWebState(left.s, [currentScript |-> old])
-  IN IF doc # WebState(s).document THEN s ELSE IF code = Absent THEN s2 ELSE WebFire(s2, element, N("load")).s
-Document_get_currentScript(s, this) == Ok(s, IF this = WebState(s).document THEN WebState(s).currentScript ELSE Null)
+      s2 == SetWebPage(SetWebState(left.s, [scriptPage |-> page]), [currentScript |-> old])
+  IN IF ~WebIsActive(s, doc) THEN s ELSE IF code = Absent THEN s2 ELSE WebFire(s2, element, N("load")).s
+Document_get_currentScript(s, this) == Ok(s, IF WebIsActive(s, this) THEN WebPageAt(s, WebPageOf(s, this)).currentScript ELSE Null)
 HTMLScriptElement_get_async(s, this) ==
   LET slots == O(s, this).slots IN
   Ok(s, Bool((IF "isForcedAsync" \in DOMAIN slots THEN slots.isForcedAsync ELSE ~WebFlag(s, this, "isParserInserted")) \/ WebHasAttr(s, this, N("async"))))
@@ -31325,75 +31617,79 @@ HTMLScriptElement_set_async(s, this, v) ==
   LET s1 == SetSlots(s, this, [isForcedAsync |-> FALSE])
       i == WebAttrAt(s, this, Null, N("async"))
   IN Ok(IF v = True THEN WebPutAttr(s1, this, Null, Null, N("async"), <<>>) ELSE IF i = 0 THEN s1 ELSE WebRemoveAttr(s1, this, i), Undefined)
-WebLoadStyle(s, element) ==
+WebLoadStyle(s, element) == WebInPage(s, WebPageOfNode(s, element), LAMBDA t : [s |-> WebLoadStyleIn(t, element)]).s
+WebLoadStyleIn(s, element) ==
   LET rels == Range(WebSplit(WebLower(WebAttrOr(s, element, N("rel"), <<>>)), 1, 1, <<>>))
       href == WebAttrOr(s, element, N("href"), <<>>)
       url == WebEncodingParse(s, O(s, element).slots.doc, href)
       type == WebLower(WebAttrOr(s, element, N("type"), N("text/css")))
-  IN CASE O(s, element).slots.doc # WebState(s).document -> s
+  IN CASE WebPageOfNode(s, element) = 0 -> s
        [] WebIsHtml(s, element, {N("style")}) -> IF type \in {<<>>, N("text/css")} THEN WebQueueFire(s, element, N("load")) ELSE s
        [] href = <<>> \/ rels \cap {N("stylesheet"), N("preload"), N("modulepreload"), N("prefetch"), N("manifest")} = {} -> s
        [] rels \cap {N("preload"), N("modulepreload"), N("prefetch"), N("manifest"), N("alternate")} # {} -> WebStopWhere("a link that loads a resource")
        [] ~url.ok -> WebQueueFire(s, element, N("error"))
-       [] WebResource(WebWriteUrlWithout(url.url)) = Absent -> WebStopWhere("a style sheet that the page's host doesn't have")
+       [] WebResourceOf(url.url) = Absent -> WebStopWhere("a style sheet that the page's host doesn't have")
        [] OTHER -> WebQueueFire(s, element, N("load"))
 WebSetReadiness(s, doc, readiness) == WebFire(SetSlots(s, doc, [readiness |-> readiness]), doc, N("readystatechange")).s
 WebRunDeferred(s) ==
-  LET deferred == WebState(s).deferred IN
+  LET deferred == WebPage(s).deferred IN
   IF deferred = <<>> THEN s
-  ELSE WebRunDeferred(WebExecuteScript(SetWebState(s, [deferred |-> Tail(deferred)]), Head(deferred).element, Head(deferred).code))
+  ELSE WebRunDeferred(WebExecuteScript(SetWebPage(s, [deferred |-> Tail(deferred)]), Head(deferred).element, Head(deferred).code))
 WebEndParsing(s) ==
-  LET s1 == WebRunDeferred(WebSetReadiness(s, WebState(s).document, "interactive"))
+  LET s1 == WebRunDeferred(WebSetReadiness(s, WebPage(s).document, "interactive"))
       s2 == WebAddTimer(s1, NumFromInt(0), [kind |-> "contentLoaded"]).s
   IN WebAddTimer(s2, NumFromInt(0), [kind |-> "load"]).s
-WebContentLoaded(s) == WebFireWith(s, WebState(s).document, "Event", N("DOMContentLoaded"), [bubbles |-> True]).s
+WebContentLoaded(s) == WebFireWith(s, WebPage(s).document, "Event", N("DOMContentLoaded"), [bubbles |-> True]).s
 WebLoad(s) ==
-  LET s1 == WebSetReadiness(s, WebState(s).document, "complete")
+  LET s1 == WebSetReadiness(s, WebPage(s).document, "complete")
       event == WebCreateEvent(s1, "Event", N("load"), <<>>)
-  IN WebDispatch(event.s, event.v, Intrinsic(event.s, "GlobalObject"), TRUE).s
+      loaded == WebDispatch(event.s, event.v, Intrinsic(event.s, "GlobalObject"), TRUE).s
+      container == WebPage(loaded).container
+  IN IF container = Null THEN loaded ELSE WebFrameLoaded(loaded, container)
+WebParsePage(s, doc, markup) ==
+  WebEndParsing(HtmlParse([HtmlNewParser(SetWebPage(s, [delays |-> {}, deferred |-> <<>>]), doc, markup) EXCEPT !.isScripted = TRUE, !.hasShadows = TRUE]).s)
 WebRunPage(s, url, markup) ==
-  LET doc == WebState(s).document
-      s1 == SetWebState(SetSlots(s, doc, [url |-> url]), [delays |-> {}, deferred |-> <<>>, currentScript |-> Null])
-      parsed == HtmlParse([HtmlNewParser(s1, doc, markup) EXCEPT !.isScripted = TRUE, !.hasShadows = TRUE])
-      s2 == WebRunTasks(WebEndParsing(parsed.s))
+  LET doc == WebPage(s).document
+      s1 == SetWebPage(SetSlots(s, doc, [url |-> url]), [isInitial |-> FALSE])
+      s2 == WebRunTasks(WebParsePage(s1, doc, markup))
       errors == WebState(s2).errors
   IN IF errors = <<>> THEN Ok(s2, Undefined) ELSE ThrowValue(s2, errors[1])
-WebSelection(s) == WebSame(s, WebState(s).document, "selection", "Selection", [isBackward |-> FALSE, isDirected |-> FALSE])
-Document_getSelection(s, this, a) == IF this = WebState(s).document THEN WebSelection(s) ELSE Ok(s, Null)
+WebSelection(s) == WebSame(s, WebPage(s).document, "selection", "Selection", [isBackward |-> FALSE, isDirected |-> FALSE])
+Document_getSelection(s, this, a) == IF WebIsActive(s, this) THEN WebInPage(s, WebPageOf(s, this), LAMBDA t : WebSelection(t)) ELSE Ok(s, Null)
 Window_getSelection(s, this, a) == WebSelection(s)
 WebNoteSelection(s) ==
-  IF WebState(s).hasSelectionTask THEN s
-  ELSE WebAddTimer(SetWebState(s, [hasSelectionTask |-> TRUE]), PosZero, [kind |-> "selection"]).s
+  IF WebPage(s).hasSelectionTask THEN s
+  ELSE WebAddTimer(SetWebPage(s, [hasSelectionTask |-> TRUE]), PosZero, [kind |-> "selection"]).s
 WebSelect(s, this, range, isBackward, isDirected) ==
-  LET s1 == SetSlots(SetWebState(s, [selected |-> range]), this, [isBackward |-> isBackward, isDirected |-> isDirected])
-      old == WebState(s).selected
+  LET s1 == SetSlots(SetWebPage(s, [selected |-> range]), this, [isBackward |-> isBackward, isDirected |-> isDirected])
+      old == WebPage(s).selected
       Points(r) == <<O(s, r).slots.start, O(s, r).slots.end>>
       isSame == old = range \/ (old # Null /\ range # Null /\ Points(old) = Points(range))
   IN Ok(IF isSame THEN s1 ELSE WebNoteSelection(s1), Undefined)
 WebSelectPoints(s, this, start, end, isBackward, isDirected) ==
   LET made == WebNewRange(s, start, end) IN WebSelect(made.s, this, Val(made), isBackward, isDirected)
-WebIsInPage(s, node) == WebRootHost(s, node) = WebState(s).document
+WebIsInPage(s, node) == WebRootHost(s, node) = WebPage(s).document
 WebIsSelected(s) ==
-  LET range == WebState(s).selected IN range # Null /\ WebRangeRoot(s, range) = WebState(s).document
+  LET range == WebPage(s).selected IN range # Null /\ WebRangeRoot(s, range) = WebPage(s).document
 WebSelectionPoint(s, this, isAnchor) ==
-  LET slots == O(s, WebState(s).selected).slots IN IF isAnchor = O(s, this).slots.isBackward THEN slots.end ELSE slots.start
+  LET slots == O(s, WebPage(s).selected).slots IN IF isAnchor = O(s, this).slots.isBackward THEN slots.end ELSE slots.start
 WebSelectionEnd(s, this, isAnchor) == IF WebIsSelected(s) THEN WebSelectionPoint(s, this, isAnchor) ELSE WebPoint(Null, 0)
 Selection_get_anchorNode(s, this) == Ok(s, WebSelectionEnd(s, this, TRUE).node)
 Selection_get_anchorOffset(s, this) == Ok(s, IntV(WebSelectionEnd(s, this, TRUE).offset))
 Selection_get_focusNode(s, this) == Ok(s, WebSelectionEnd(s, this, FALSE).node)
 Selection_get_focusOffset(s, this) == Ok(s, IntV(WebSelectionEnd(s, this, FALSE).offset))
 WebIsCollapsed(s, range) == O(s, range).slots.start = O(s, range).slots.end
-Selection_get_isCollapsed(s, this) == Ok(s, Bool(WebState(s).selected = Null \/ WebIsCollapsed(s, WebState(s).selected)))
+Selection_get_isCollapsed(s, this) == Ok(s, Bool(WebPage(s).selected = Null \/ WebIsCollapsed(s, WebPage(s).selected)))
 Selection_get_rangeCount(s, this) == Ok(s, IntV(IF WebIsSelected(s) THEN 1 ELSE 0))
 Selection_get_type(s, this) ==
-  Ok(s, IF ~WebIsSelected(s) THEN SV("None") ELSE IF WebIsCollapsed(s, WebState(s).selected) THEN SV("Caret") ELSE SV("Range"))
+  Ok(s, IF ~WebIsSelected(s) THEN SV("None") ELSE IF WebIsCollapsed(s, WebPage(s).selected) THEN SV("Caret") ELSE SV("Range"))
 Selection_get_direction(s, this) ==
   LET slots == O(s, this).slots
-  IN Ok(s, IF WebState(s).selected = Null \/ ~slots.isDirected THEN SV("none") ELSE IF slots.isBackward THEN SV("backward") ELSE SV("forward"))
-Selection_getRangeAt(s, this, a) == IF WebOffset(a[1]) # 0 \/ ~WebIsSelected(s) THEN WebThrow(s, "IndexSizeError") ELSE Ok(s, WebState(s).selected)
+  IN Ok(s, IF WebPage(s).selected = Null \/ ~slots.isDirected THEN SV("none") ELSE IF slots.isBackward THEN SV("backward") ELSE SV("forward"))
+Selection_getRangeAt(s, this, a) == IF WebOffset(a[1]) # 0 \/ ~WebIsSelected(s) THEN WebThrow(s, "IndexSizeError") ELSE Ok(s, WebPage(s).selected)
 Selection_addRange(s, this, a) ==
-  IF WebRangeRoot(s, a[1]) # WebState(s).document \/ WebIsSelected(s) THEN Ok(s, Undefined) ELSE WebSelect(s, this, a[1], FALSE, TRUE)
-Selection_removeRange(s, this, a) == IF WebState(s).selected = a[1] THEN WebSelect(s, this, Null, FALSE, FALSE) ELSE WebThrow(s, "NotFoundError")
+  IF WebRangeRoot(s, a[1]) # WebPage(s).document \/ WebIsSelected(s) THEN Ok(s, Undefined) ELSE WebSelect(s, this, a[1], FALSE, TRUE)
+Selection_removeRange(s, this, a) == IF WebPage(s).selected = a[1] THEN WebSelect(s, this, Null, FALSE, FALSE) ELSE WebThrow(s, "NotFoundError")
 Selection_removeAllRanges(s, this, a) == WebSelect(s, this, Null, FALSE, FALSE)
 Selection_empty(s, this, a) == Selection_removeAllRanges(s, this, a)
 Selection_collapse(s, this, a) ==
@@ -31405,9 +31701,9 @@ Selection_collapse(s, this, a) ==
        [] OTHER -> WebSelectPoints(s, this, point, point, FALSE, FALSE)
 Selection_setPosition(s, this, a) == Selection_collapse(s, this, a)
 WebCollapseTo(s, this, isStart) ==
-  LET slots == O(s, WebState(s).selected).slots
+  LET slots == O(s, WebPage(s).selected).slots
       point == IF isStart THEN slots.start ELSE slots.end
-  IN IF WebState(s).selected = Null THEN WebThrow(s, "InvalidStateError") ELSE WebSelectPoints(s, this, point, point, FALSE, FALSE)
+  IN IF WebPage(s).selected = Null THEN WebThrow(s, "InvalidStateError") ELSE WebSelectPoints(s, this, point, point, FALSE, FALSE)
 Selection_collapseToStart(s, this, a) == WebCollapseTo(s, this, TRUE)
 Selection_collapseToEnd(s, this, a) == WebCollapseTo(s, this, FALSE)
 Selection_extend(s, this, a) ==
@@ -31415,10 +31711,10 @@ Selection_extend(s, this, a) ==
       focus == WebPoint(a[1], WebOffset(a[2]))
       isBackward == WebPosition(s, focus, anchor) = -1
   IN CASE ~WebIsInPage(s, a[1]) -> Ok(s, Undefined)
-       [] WebState(s).selected = Null -> WebThrow(s, "InvalidStateError")
+       [] WebPage(s).selected = Null -> WebThrow(s, "InvalidStateError")
        [] WebIs(s, a[1], "DocumentType") -> WebThrow(s, "InvalidNodeTypeError")
        [] focus.offset > WebNodeLength(s, a[1]) -> WebThrow(s, "IndexSizeError")
-       [] WebRoot(s, a[1]) # WebRangeRoot(s, WebState(s).selected) -> WebSelectPoints(s, this, focus, focus, FALSE, TRUE)
+       [] WebRoot(s, a[1]) # WebRangeRoot(s, WebPage(s).selected) -> WebSelectPoints(s, this, focus, focus, FALSE, TRUE)
        [] isBackward -> WebSelectPoints(s, this, focus, anchor, TRUE, TRUE)
        [] OTHER -> WebSelectPoints(s, this, anchor, focus, FALSE, TRUE)
 Selection_setBaseAndExtent(s, this, a) ==
@@ -31433,19 +31729,19 @@ Selection_setBaseAndExtent(s, this, a) ==
        [] OTHER -> WebSelectPoints(s, this, anchor, focus, FALSE, TRUE)
 Selection_selectAllChildren(s, this, a) ==
   CASE WebIs(s, a[1], "DocumentType") -> WebThrow(s, "InvalidNodeTypeError")
-    [] WebRoot(s, a[1]) # WebState(s).document -> Ok(s, Undefined)
+    [] WebRoot(s, a[1]) # WebPage(s).document -> Ok(s, Undefined)
     [] OTHER -> WebSelectPoints(s, this, WebPoint(a[1], 0), WebPoint(a[1], Len(WebChildren(s, a[1]))), FALSE, TRUE)
-Selection_deleteFromDocument(s, this, a) == IF WebIsSelected(s) THEN Range_deleteContents(s, WebState(s).selected, <<>>) ELSE Ok(s, Undefined)
+Selection_deleteFromDocument(s, this, a) == IF WebIsSelected(s) THEN Range_deleteContents(s, WebPage(s).selected, <<>>) ELSE Ok(s, Undefined)
 Selection_containsNode(s, this, a) ==
-  LET range == O(s, WebState(s).selected).slots
+  LET range == O(s, WebPage(s).selected).slots
       first == WebPoint(a[1], 0)
       last == WebPoint(a[1], WebNodeLength(s, a[1]))
       isPartial == a[2] = True
-  IN Ok(s, Bool(/\ WebState(s).selected # Null /\ WebRoot(s, a[1]) = WebState(s).document /\ WebIsSelected(s)
+  IN Ok(s, Bool(/\ WebPage(s).selected # Null /\ WebRoot(s, a[1]) = WebPage(s).document /\ WebIsSelected(s)
                 /\ WebPosition(s, range.start, IF isPartial THEN last ELSE first) # 1
                 /\ WebPosition(s, range.end, IF isPartial THEN first ELSE last) # -1))
 Selection_toString(s, this, a) ==
-  LET text == Range_toString(s, WebState(s).selected, <<>>)
+  LET text == Range_toString(s, WebPage(s).selected, <<>>)
   IN IF ~WebIsSelected(s) \/ Val(text) = EmptyStr THEN Ok(s, EmptyStr) ELSE WebStopWhere("the rendered text of a selection")
 WebIsCustomStyle(name) == Len(name) > 2 /\ name[1] = 45 /\ name[2] = 45
 WebStyleNumber(token) ==
@@ -31653,7 +31949,7 @@ WebFlatParent(s, node) ==
   LET slot == WebLink(s, node, "assigned")
       parent == WebLink(s, node, "parent")
   IN IF slot # Null THEN slot ELSE IF WebIsShadowRoot(s, node) THEN O(s, node).slots.host ELSE parent
-WebIsRendered(s, element) == WebRootHost(s, element) = WebState(s).document /\ WebIsUnhidden(s, element)
+WebIsRendered(s, element) == WebIsActive(s, WebRootHost(s, element)) /\ WebIsUnhidden(s, element)
 WebIsUnhidden(s, node) ==
   IF node = Null THEN TRUE ELSE IF WebIs(s, node, "Element") /\ WebStyleHides(s, node) THEN FALSE ELSE WebIsUnhidden(s, WebFlatParent(s, node))
 WebIsInert(s, node) ==
@@ -31673,7 +31969,7 @@ WebIsFocusable(s, element) ==
 WebDelegates(s, element) == LET shadow == WebShadowOf(s, element) IN shadow # Null /\ O(s, shadow).slots.delegates = True
 WebFocusArea(s, element) ==
   LET shadow == WebShadowOf(s, element) IN
-  IF WebDelegates(s, element) THEN IF WebState(s).focused # Null /\ WebIsIncludingAncestor(s, shadow, WebState(s).focused) THEN Null ELSE WebFocusDelegate(s, shadow)
+  IF WebDelegates(s, element) THEN IF WebPage(s).focused # Null /\ WebIsIncludingAncestor(s, shadow, WebPage(s).focused) THEN Null ELSE WebFocusDelegate(s, shadow)
   ELSE IF WebIsFocusable(s, element) THEN element ELSE Null
 WebFocusDelegate(s, shadow) ==
   LET nodes == SelectSeq(WebInclusiveDescendants(s, shadow), LAMBDA x : WebIs(s, x, "Element"))
@@ -31683,38 +31979,47 @@ WebFocusDelegate(s, shadow) ==
 WebFireFocus(s, target, type, related, bubbles) ==
   WebFireWith(s, target, "FocusEvent", type, [relatedTarget |-> related, bubbles |-> bubbles, composed |-> True, view |-> Intrinsic(s, "GlobalObject")]).s
 WebMoveFocus(s, to) ==
-  LET from == WebState(s).focused
-      s1 == SetWebState(s, [focused |-> Null])
+  LET from == WebPage(s).focused
+      s1 == SetWebPage(s, [focused |-> Null])
       s2 == IF from = Null THEN s1 ELSE WebFireFocus(WebChangeOnBlur(s1, from), from, N("blur"), to, False)
       s3 == IF from = Null THEN s2 ELSE WebFireFocus(s2, from, N("focusout"), to, True)
-      s4 == SetWebState(s3, [focused |-> to])
+      s4 == WebFocusFrame(SetWebPage(s3, [focused |-> to]), TRUE)
       s5 == WebFireFocus(s4, to, N("focus"), from, False)
-  IN IF from = to THEN s ELSE IF to = Null \/ WebState(s3).focused # Null THEN s3
-     ELSE IF WebState(s5).focused # to THEN s5 ELSE WebFireFocus(s5, to, N("focusin"), from, True)
+  IN IF from = to THEN s ELSE IF WebPage(s3).focused # Null THEN s3 ELSE IF to = Null THEN WebFocusFrame(s3, FALSE)
+     ELSE IF WebPage(s5).focused # to THEN s5 ELSE WebFireFocus(s5, to, N("focusin"), from, True)
+WebFocusFrame(s, isFocused) ==
+  LET container == WebPage(s).container IN
+  IF container = Null THEN s ELSE
+  EnterRealm(WebFocusFrame(SetWebPage(EnterRealm(s, WebPageOfNode(s, container)), [focused |-> IF isFocused THEN container ELSE Null]), isFocused), s.realmId)
 WebChangeOnBlur(s, element) == s
-HTMLOrSVGOrMathMLElement_focus(s, this, a) ==
-  LET area == IF WebRootHost(s, this) = WebState(s).document THEN WebFocusArea(s, this) ELSE Null
+HTMLOrSVGOrMathMLElement_focus(s, this, a) == WebInPage(s, WebPageOfNode(s, this), LAMBDA t : WebFocusOn(t, this, a))
+WebFocusOn(s, this, a) ==
+  LET area == IF WebIsActive(s, WebRootHost(s, this)) THEN WebFocusArea(s, this) ELSE Null
       isShown == ~("focusVisible" \in DOMAIN a[1] /\ a[1]["focusVisible"] = False)
   IN Ok(IF area = Null THEN s ELSE WebMoveFocus(SetWebState(s, [isFocusShown |-> isShown]), area), Undefined)
-HTMLOrSVGOrMathMLElement_blur(s, this, a) ==
-  LET from == WebState(s).focused
+HTMLOrSVGOrMathMLElement_blur(s, this, a) == WebInPage(s, WebPageOfNode(s, this), LAMBDA t : WebBlurOn(t, this))
+WebBlurOn(s, this) ==
+  LET from == WebPage(s).focused
       isMine == from # Null /\ (from = this \/ (WebDelegates(s, this) /\ WebIsIncludingAncestor(s, WebShadowOf(s, this), from)))
   IN Ok(IF isMine THEN WebMoveFocus(s, Null) ELSE s, Undefined)
 Window_focus(s, this, a) == Ok(s, Undefined)
 Window_blur(s, this, a) == Ok(s, Undefined)
-Document_hasFocus(s, this, a) == Ok(s, Bool(this = WebState(s).document))
+Document_hasFocus(s, this, a) == Ok(s, Bool(WebIsActive(s, this)))
 WebFocusRemoved(s, node) ==
-  IF WebState(s).focused = Null THEN s ELSE IF WebIsIncludingAncestor(s, node, WebState(s).focused) THEN SetWebState(s, [focused |-> Null]) ELSE s
+  LET id == IF WebPageOfNode(s, node) = 0 THEN s.realmId ELSE WebPageOfNode(s, node)
+      focused == WebPageAt(s, id).focused
+  IN IF focused = Null THEN s ELSE IF WebIsIncludingAncestor(s, node, focused) THEN SetWebPageAt(s, id, [focused |-> Null]) ELSE s
 DocumentOrShadowRoot_get_activeElement(s, this) ==
-  LET focused == WebState(s).focused
+  LET focused == WebFocusedOf(s, this)
       found == IF focused = Null \/ (this # O(s, this).slots.doc /\ ~WebIsShadowRoot(s, this)) THEN Null ELSE WebRetarget(s, focused, this)
       body == WebBody(s, this)
   IN Ok(s, IF found # Null /\ WebRoot(s, found) = this THEN found
            ELSE IF WebIsShadowRoot(s, this) THEN Null ELSE IF body # Null THEN body ELSE WebDocumentElement(s, this))
+WebFocusedOf(s, node) == LET id == WebPageOfNode(s, node) IN IF id = 0 THEN Null ELSE WebPageAt(s, id).focused
 WebMatchesFocus(s, node) ==
-  LET focused == WebState(s).focused IN
+  LET focused == WebFocusedOf(s, node) IN
   focused # Null /\ (focused = node \/ (WebShadowOf(s, node) # Null /\ WebIsIncludingAncestor(s, WebShadowOf(s, node), focused)))
-WebHoldsFocus(s, node) == WebState(s).focused # Null /\ WebHoldsFlat(s, node, WebState(s).focused)
+WebHoldsFocus(s, node) == WebFocusedOf(s, node) # Null /\ WebHoldsFlat(s, node, WebFocusedOf(s, node))
 WebHoldsFlat(s, node, below) == IF below = Null THEN FALSE ELSE below = node \/ WebHoldsFlat(s, node, WebFlatParent(s, below))
 WebIsPlainLine(units) ==
   /\ \A i \in DOMAIN units : units[i] \notin {9, 10, 12, 13}
@@ -31766,4 +32071,409 @@ Element_insertAdjacentText(s, this, a) ==
   LET text == WebNewText(s, O(s, this).slots.doc, a[2].value)
       r == WebInsertAdjacent(text.s, this, a[1].value, text.v)
   IN IF IsAbrupt(r) THEN r ELSE Ok(r.s, Undefined)
+WebMoveValue(v, offset) == IF v \in {Absent, Empty} THEN v ELSE IF v.type = "object" THEN Obj(v.id + offset) ELSE v
+WebMoveDesc(d, offset) ==
+  IF d.value # Absent THEN IF d.value.type = "object" THEN [d EXCEPT !.value = Obj(@.id + offset)] ELSE d
+  ELSE [d EXCEPT !.get = WebMoveValue(@, offset), !.set = WebMoveValue(@, offset)]
+WebMoveObject(o, offset, id) ==
+  LET slots == o.slots
+      moved == CASE o.class = "builtin" -> [slots EXCEPT !.realm = id]
+                 [] "page" \in DOMAIN slots -> [slots EXCEPT !.page = id]
+                 [] "stackGet" \in DOMAIN slots -> [stackGet |-> WebMoveValue(slots.stackGet, offset), stackSet |-> WebMoveValue(slots.stackSet, offset)]
+                 [] OTHER -> slots
+  IN [o EXCEPT !.proto = WebMoveValue(@, offset), !.slots = moved,
+               !.props = [bucket \in DOMAIN @ |-> [key \in DOMAIN @[bucket] |-> WebMoveDesc(@[bucket][key], offset)]]]
+WebMovePages(s, pages, offset, id) ==
+  IF pages = <<>> THEN s
+  ELSE WebMovePages([s EXCEPT !.objs = HeapAppendFrom(@, [i \in DOMAIN Head(pages) |-> WebMoveObject(Head(pages)[i], offset, id)], 1)], Tail(pages), offset, id)
+WebNewRealm(s) ==
+  LET base == WebRealmState
+      offset == s.objs.size
+      id == Len(s.realms) + 1
+      intrinsics == [name \in DOMAIN base.realm |-> base.realm[name] + offset]
+      s1 == WebMovePages(s, base.objs.pages, offset, id)
+  IN HoldEnvs([s1 EXCEPT !.envs = HeapAppendFrom(@, GlobalEnvironments(offset, s.envs.size), 1),
+                         !.realms = Append(@, [intrinsics |-> intrinsics, globalEnv |-> s.envs.size + 3])])
+WebOpenPage(s, container, opener, name) ==
+  LET s1 == WebNewRealm(s)
+      id == Len(s1.realms)
+      cell == WebPageCell(s1, id)
+      s2 == SetO(s1, cell, [O(s1, cell) EXCEPT !.slots = [container |-> container, opener |-> opener, name |-> name] @@ WebPageStart])
+      doc == WebNewPageDocument(EnterRealm(s2, id), N("about:blank"))
+      html == WebUnder(SetSlots(doc.s, doc.v, [mode |-> "quirks"]), doc.v, doc.v, N("html"))
+      head == WebUnder(html.s, doc.v, html.v, N("head"))
+      body == WebUnder(head.s, doc.v, html.v, N("body"))
+  IN [s |-> SetWebState(EnterRealm(body.s, s.realmId), [hasFrames |-> TRUE]), v |-> id]
+WebFrameOf(s, element) == LET slots == O(s, element).slots IN IF "frame" \in DOMAIN slots THEN slots.frame ELSE 0
+WebFrames(s, doc) ==
+  IF ~WebState(s).hasFrames THEN <<>>
+  ELSE LET pages == ConcatMap(WebDescendants(s, doc), LAMBDA x : IF WebIs(s, x, "Element") THEN <<WebFrameOf(s, x)>> ELSE <<>>) IN SelectSeq(pages, LAMBDA page : page # 0)
+WebNavigateTo(s, id, url, markup) ==
+  LET order == WebNextId(s)
+      container == WebPageAt(s, id).container
+      parent == WebPageOfNode(s, container)
+      s1 == SetWebPageAt(order.s, id, [navigation |-> order.v])
+      s2 == IF container = Null THEN s1 ELSE SetWebPageAt(s1, parent, [delays |-> WebPageAt(s1, parent).delays \cup {container}])
+      task == [kind |-> "page", url |-> url, markup |-> markup, navigation |-> order.v]
+  IN EnterRealm(WebAddTimer(EnterRealm(s2, id), NumFromInt(0), task).s, s.realmId)
+WebNavigatePage(s, id, url) ==
+  LET resource == WebResourceOf(url)
+      isLocal == url.scheme \in {N("http"), N("https")} /\ WebWriteOrigin(url) = WebWriteOrigin(WebOriginUrl(s))
+  IN CASE url.scheme = N("about") /\ WebWriteUrlWithout(url) = N("about:blank") -> WebNavigateTo(s, id, WebWriteUrl(url), <<>>)
+       [] url.scheme = N("javascript") -> WebStopWhere("a javascript: URL")
+       [] ~isLocal -> WebStopWhere("a page from another origin")
+       [] resource = Absent -> WebStopWhere("a page that the page's host doesn't have")
+       [] resource.type # N("text/html") -> WebStopWhere("a page that isn't HTML")
+       [] OTHER -> WebNavigateTo(s, id, WebWriteUrl(url), resource.text)
+WebRunNavigation(s, task) ==
+  LET doc == WebNewPageDocument(s, task.url)
+      s1 == SetWebPage(SetSlots(doc.s, doc.v, [readiness |-> "loading", isSrcdoc |-> task.url = N("about:srcdoc")]), [isInitial |-> FALSE])
+  IN IF WebPage(s).navigation # task.navigation THEN s ELSE IF ~WebPage(s).isInitial THEN WebStopWhere("a page's second document")
+     ELSE WebParsePage(s1, doc.v, task.markup)
+WebConnectFrame(s, element) == WebInPage(s, WebPageOfNode(s, element), LAMBDA t : [s |-> WebConnectFrameIn(t, element)]).s
+WebConnectFrameIn(s, element) ==
+  LET opened == WebOpenPage(s, element, Null, Str(WebAttrOr(s, element, N("name"), <<>>)))
+      s1 == SetSlots(opened.s, element, [frame |-> opened.v])
+  IN IF WebPageOfNode(s, element) = 0 THEN s ELSE IF WebHasAttr(s, element, N("sandbox")) THEN WebStopWhere("a sandboxed frame")
+     ELSE WebProcessFrame(s1, element, TRUE)
+WebProcessFrame(s, element, isFirst) ==
+  LET id == WebFrameOf(s, element)
+      isInline == WebIsHtml(s, element, {N("iframe")})
+      srcdoc == IF isInline THEN WebAttrOrAbsent(s, element, N("srcdoc")) ELSE Absent
+      src == WebAttrOr(s, element, N("src"), <<>>)
+      parsed == IF src = <<>> THEN WebParseUrl(N("about:blank"), Empty) ELSE WebEncodingParse(s, O(s, element).slots.doc, src)
+      url == IF parsed.ok THEN parsed.url ELSE WebParseUrl(N("about:blank"), Empty).url
+      isBlank == WebWriteUrlWithout(url) = N("about:blank")
+  IN IF srcdoc # Absent THEN WebNavigateTo(s, id, N("about:srcdoc"), srcdoc)
+     ELSE IF isBlank /\ isFirst THEN WebFire(s, element, N("load")).s
+     ELSE IF isInline /\ WebLower(WebAttrOr(s, element, N("loading"), <<>>)) = N("lazy") THEN WebStopWhere("a frame that loads lazily")
+     ELSE WebNavigatePage(s, id, url)
+WebFrameChanged(s, element, local) ==
+  LET id == WebFrameOf(s, element)
+      isSource == local = N("srcdoc") \/ (local = N("src") /\ WebAttrOrAbsent(s, element, N("srcdoc")) = Absent)
+  IN CASE id = 0 -> s
+       [] local = N("name") -> SetWebPageAt(s, id, [name |-> Str(WebAttrOr(s, element, N("name"), <<>>))])
+       [] isSource -> WebInPage(s, WebPageOfNode(s, element), LAMBDA t : [s |-> WebProcessFrame(t, element, FALSE)]).s
+       [] OTHER -> s
+WebFrameLoaded(s, element) ==
+  LET id == WebPageOfNode(s, element)
+      s1 == SetWebPageAt(s, id, [delays |-> WebPageAt(s, id).delays \ {element}])
+  IN WebFire(s1, element, N("load")).s
+WebCloseFrames(s, nodes) ==
+  IF nodes = <<>> THEN s ELSE
+  LET element == Head(nodes)
+      id == IF WebIs(s, element, "Element") THEN WebFrameOf(s, element) ELSE 0
+      parent == WebPageOfNode(s, element)
+      s1 == IF id = 0 THEN s ELSE WebClosePage(SetSlots(s, element, [frame |-> 0]), id)
+  IN WebCloseFrames(IF id = 0 \/ parent = 0 THEN s1 ELSE SetWebPageAt(s1, parent, [delays |-> WebPageAt(s1, parent).delays \ {element}]), Tail(nodes))
+WebClosePage(s, id) ==
+  LET doc == WebPageAt(s, id).document
+      s1 == WebCloseFrames(s, WebIncludingDescendants(s, doc))
+  IN SetSlots(SetWebPageAt(s1, id, [isClosed |-> TRUE, container |-> Null]), doc, [page |-> 0])
+WebFrameDocument(s, this) == LET id == WebFrameOf(s, this) IN Ok(s, IF id = 0 THEN Null ELSE WebPageAt(s, id).document)
+WebFrameWindow(s, this) == LET id == WebFrameOf(s, this) IN Ok(s, IF id = 0 THEN Null ELSE WebWindowAt(s, id))
+HTMLIFrameElement_get_contentDocument(s, this) == WebFrameDocument(s, this)
+HTMLIFrameElement_get_contentWindow(s, this) == WebFrameWindow(s, this)
+HTMLIFrameElement_getSVGDocument(s, this, a) == Ok(s, Null)
+HTMLFrameElement_get_contentDocument(s, this) == WebFrameDocument(s, this)
+HTMLFrameElement_get_contentWindow(s, this) == WebFrameWindow(s, this)
+HTMLIFrameElement_get_srcdoc(s, this) == Ok(s, Str(WebAttrOr(s, this, N("srcdoc"), <<>>)))
+HTMLIFrameElement_set_srcdoc(s, this, v) == WebSetText(s, this, N("srcdoc"), HtmlMarkup(v))
+WebParentPage(s, id) == LET container == WebPageAt(s, id).container IN IF container = Null THEN id ELSE WebPageOfNode(s, container)
+WebTopPage(s, id) == IF WebParentPage(s, id) = id THEN id ELSE WebTopPage(s, WebParentPage(s, id))
+Window_get_window(s, this) == Ok(s, Intrinsic(s, "GlobalObject"))
+Window_get_self(s, this) == Ok(s, Intrinsic(s, "GlobalObject"))
+Window_get_frames(s, this) == Ok(s, Intrinsic(s, "GlobalObject"))
+Window_get_parent(s, this) == Ok(s, IF WebPage(s).isClosed THEN Null ELSE WebWindowAt(s, WebParentPage(s, s.realmId)))
+Window_get_top(s, this) == Ok(s, IF WebPage(s).isClosed THEN Null ELSE WebWindowAt(s, WebTopPage(s, s.realmId)))
+Window_get_frameElement(s, this) == Ok(s, WebPage(s).container)
+Window_get_length(s, this) == Ok(s, IntV(Len(WebFrames(s, WebPage(s).document))))
+Window_get_closed(s, this) == Ok(s, Bool(WebPage(s).isClosed))
+Window_get_name(s, this) == Ok(s, WebPage(s).name)
+Window_set_name(s, this, v) == Ok(SetWebPage(s, [name |-> v]), Undefined)
+Window_get_opener(s, this) == Ok(s, WebPage(s).opener)
+Window_set_opener(s, this, v) ==
+  IF v = Null THEN Ok(SetWebPage(s, [opener |-> Null]), Undefined) ELSE WebDone(DefinePropertyOrThrow(s, this, SV("opener"), DataDesc(v, TRUE, TRUE, TRUE)))
+Window_close(s, this, a) ==
+  LET page == WebPage(s) IN Ok(IF page.isClosed \/ page.container # Null \/ page.opener = Null THEN s ELSE WebClosePage(s, s.realmId), Undefined)
+Window_open(s, this, a) ==
+  LET target == a[2].value
+      word == WebLower(target)
+      features == WebLower(a[3].value)
+      parsed == IF a[1].value = <<>> THEN WebParseUrl(N("about:blank"), Empty) ELSE WebEncodingParse(s, WebPage(s).document, a[1].value)
+      isNamed == \E id \in DOMAIN s.realms : ~WebPageAt(s, id).isClosed /\ WebPageAt(s, id).name = Str(target)
+      opened == WebOpenPage(s, Null, this, IF word = N("_blank") THEN EmptyStr ELSE a[2])
+      isBlank == WebWriteUrlWithout(parsed.url) = N("about:blank")
+  IN CASE ~parsed.ok -> WebThrow(s, "SyntaxError")
+       [] features # <<>> /\ \E i \in DOMAIN features : i + 1 <= Len(features) /\ features[i] = 110 /\ features[i + 1] = 111 -> WebStopWhere("a window without an opener")
+       [] word \in {N("_self"), N("_parent"), N("_top")} \/ (target # <<>> /\ word # N("_blank") /\ isNamed) -> WebStopWhere("window.open for a window that exists")
+       [] OTHER -> Ok(IF isBlank THEN opened.s ELSE WebNavigatePage(opened.s, opened.v, parsed.url), WebWindowAt(opened.s, opened.v))
+WebCloneStart(s) == [s |-> s, c |-> NormalCompletion(Undefined), known |-> <<>>, records |-> <<>>]
+WebCloneAt(n) == [type |-> "clone", at |-> n]
+WebCloneWith(r, completed) == [r EXCEPT !.s = completed.s, !.c = completed.c]
+WebCloneError(r) == WebCloneWith(r, WebThrow(r.s, "DataCloneError"))
+WebCloneAdd(r, v, record) ==
+  LET n == Len(r.records) + 1 IN
+  [r EXCEPT !.known = (v.id :> n) @@ @, !.records = Append(@, record), !.c = NormalCompletion(WebCloneAt(n))]
+WebSerialize(r, v) ==
+  IF v.type = "symbol" THEN WebCloneError(r)
+  ELSE IF v.type # "object" THEN [r EXCEPT !.c = NormalCompletion(v)]
+  ELSE IF v.id \in DOMAIN r.known THEN [r EXCEPT !.c = NormalCompletion(WebCloneAt(r.known[v.id]))]
+  ELSE LET o == O(r.s, v)
+           slots == o.slots
+       IN CASE "iface" \in DOMAIN slots -> WebSerializePlatform(r, v, slots)
+            [] o.class \in {"boolean", "number", "bigint", "string", "date"} -> WebCloneAdd(r, v, [kind |-> o.class, data |-> slots.data])
+            [] o.class = "regexp" -> WebCloneAdd(r, v, [kind |-> "regexp", source |-> slots.source, flags |-> slots.flags])
+            [] o.class = "arrayBuffer" ->
+                 IF slots.shared \/ slots.detached THEN WebCloneError(r)
+                 ELSE WebCloneAdd(r, v, [kind |-> "arrayBuffer", data |-> slots.data, max |-> slots.max])
+            [] o.class \in {"typedArray", "dataView"} -> WebSerializeView(r, v, o)
+            [] o.class = "map" -> WebSerializeMap(WebCloneAdd(r, v, [kind |-> "map", entries |-> <<>>]), Len(r.records) + 1, MapData(r.s, v), 1, <<>>)
+            [] o.class = "set" -> WebSerializeSet(WebCloneAdd(r, v, [kind |-> "set", entries |-> <<>>]), Len(r.records) + 1, slots.setData, 1, <<>>)
+            [] o.class = "error" -> WebSerializeError(r, v)
+            [] o.class = "array" ->
+                 WebSerializeOwn(WebCloneAdd(r, v, [kind |-> "array", length |-> OrdinaryGetOwnProperty(o, SV("length")).value, entries |-> <<>>]),
+                                 Len(r.records) + 1, v)
+            [] IsCallable(r.s, v) \/ o.class \notin {"ordinary", "immutableProto"} -> WebCloneError(r)
+            [] OTHER -> WebSerializeOwn(WebCloneAdd(r, v, [kind |-> "object", entries |-> <<>>]), Len(r.records) + 1, v)
+WebCloneEntries(r, n, entries) == [r EXCEPT !.records[n].entries = entries, !.c = NormalCompletion(WebCloneAt(n))]
+WebSerializeView(r, v, o) ==
+  LET slots == o.slots
+      isTyped == o.class = "typedArray"
+      size == ArrayBufferByteLength(r.s, slots.buffer)
+      end == slots.byteOffset + (IF slots.byteLength = Empty THEN 0 ELSE slots.byteLength)
+      buffer == WebSerialize(r, slots.buffer)
+      isOutside == IF isTyped THEN IsTypedArrayOutOfBounds(r.s, v) ELSE IsDetachedBuffer(r.s, slots.buffer) \/ slots.byteOffset > size \/ end > size
+  IN IF isOutside THEN WebCloneError(r) ELSE IF IsAbrupt(buffer) THEN buffer
+     ELSE WebCloneAdd(buffer, v, [kind |-> o.class, slots |-> slots, buffer |-> Val(buffer)])
+WebSerializeMap(r, n, data, i, acc) ==
+  IF i > Len(data) THEN WebCloneEntries(r, n, acc)
+  ELSE IF data[i] = Empty THEN WebSerializeMap(r, n, data, i + 1, acc)
+  ELSE LET key == WebSerialize(r, data[i].key) IN IF IsAbrupt(key) THEN key ELSE
+       LET value == WebSerialize(key, data[i].value) IN IF IsAbrupt(value) THEN value ELSE WebSerializeMap(value, n, data, i + 1, Append(acc, <<Val(key), Val(value)>>))
+WebSerializeSet(r, n, data, i, acc) ==
+  IF i > Len(data) THEN WebCloneEntries(r, n, acc)
+  ELSE IF data[i] = Empty THEN WebSerializeSet(r, n, data, i + 1, acc)
+  ELSE LET value == WebSerialize(r, data[i]) IN IF IsAbrupt(value) THEN value ELSE WebSerializeSet(value, n, data, i + 1, Append(acc, Val(value)))
+WebSerializeError(r, v) ==
+  LET name == Get(r.s, v, SV("name")) IN IF IsAbrupt(name) THEN WebCloneWith(r, name) ELSE
+  LET known == {one \in DOMAIN WebErrorNames : Val(name) = WebErrorNames[one]}
+      desc == GetOwnProperty(name.s, v, SV("message")) IN IF IsAbrupt(desc) THEN WebCloneWith(r, desc) ELSE
+  LET hasMessage == Val(desc) # Absent /\ IsDataDescriptor(Val(desc))
+      message == IF hasMessage THEN ToStr(desc.s, Val(desc).value) ELSE Ok(desc.s, Undefined)
+  IN IF IsAbrupt(message) THEN WebCloneWith(r, message)
+     ELSE WebCloneAdd([r EXCEPT !.s = message.s], v, [kind |-> "error", name |-> IF known = {} THEN "Error" ELSE CHOOSE one \in known : TRUE, message |-> Val(message)])
+WebSerializeOwn(r, n, v) ==
+  LET keys == EnumerableOwnProperties(r.s, v, "key") IN
+  IF IsAbrupt(keys) THEN WebCloneWith(r, keys) ELSE WebSerializeKeys([r EXCEPT !.s = keys.s], n, v, Val(keys), 1, <<>>)
+WebSerializeKeys(r, n, v, keys, i, acc) ==
+  IF i > Len(keys) THEN WebCloneEntries(r, n, acc) ELSE
+  LET own == GetOwnProperty(r.s, v, keys[i])
+      value == Get(own.s, v, keys[i])
+      item == WebSerialize([r EXCEPT !.s = value.s], Val(value))
+  IN IF IsAbrupt(own) THEN WebCloneWith(r, own) ELSE IF Val(own) = Absent THEN WebSerializeKeys([r EXCEPT !.s = own.s], n, v, keys, i + 1, acc)
+     ELSE IF IsAbrupt(value) THEN WebCloneWith(r, value) ELSE IF IsAbrupt(item) THEN item
+     ELSE WebSerializeKeys(item, n, v, keys, i + 1, Append(acc, <<keys[i], Val(item)>>))
+WebSerializePlatform(r, v, slots) ==
+  LET nested == IF slots.iface \in DOMAIN WebNestedSlots THEN WebNestedSlots[slots.iface] ELSE <<>>
+      plain == [name \in DOMAIN slots \ {nested[i].name : i \in DOMAIN nested} |-> slots[name]]
+  IN IF slots.iface \notin WebSerializables THEN WebCloneError(r)
+     ELSE WebSerializeSlots(WebCloneAdd(r, v, [kind |-> "platform", slots |-> plain, entries |-> <<>>]), Len(r.records) + 1, slots, nested, <<>>)
+WebSerializeSlots(r, n, slots, nested, acc) ==
+  IF nested = <<>> THEN WebCloneEntries(r, n, acc) ELSE
+  LET slot == Head(nested)
+      value == slots[slot.name]
+      items == WebSerializeEach(r, IF slot.isMany THEN value ELSE <<value>>, <<>>)
+  IN IF IsAbrupt(items) THEN items ELSE WebSerializeSlots(items, n, slots, Tail(nested), Append(acc, [name |-> slot.name, isMany |-> slot.isMany, items |-> Val(items)]))
+WebSerializeEach(r, values, acc) ==
+  IF values = <<>> THEN [r EXCEPT !.c = NormalCompletion(acc)] ELSE
+  LET item == WebSerialize(r, Head(values)) IN IF IsAbrupt(item) THEN item ELSE WebSerializeEach(item, Tail(values), Append(acc, Val(item)))
+WebMade(d, n, made) == [d |-> [d EXCEPT !.s = made.s, !.made = (n :> made.v) @@ @], v |-> made.v]
+WebDeserialize(d, v) ==
+  IF v.type # "clone" THEN [d |-> d, v |-> v]
+  ELSE IF v.at \in DOMAIN d.made THEN [d |-> d, v |-> d.made[v.at]]
+  ELSE LET record == d.records[v.at]
+           s == d.s
+           Make(proto, class, slots) == WebMade(d, v.at, Alloc(s, MakeObject(Intrinsic(s, proto), class, slots)))
+           Of(r) == WebMade(d, v.at, [s |-> r.s, v |-> Val(r)])
+       IN CASE record.kind \in {"boolean", "number", "bigint"} -> Of(ToObject(s, record.data))
+            [] record.kind = "string" -> Of(ToObject(s, Str(record.data)))
+            [] record.kind = "date" -> Make("DatePrototype", "date", [data |-> record.data])
+            [] record.kind = "regexp" -> Of(RegExpCreate(s, Str(record.source), Str(record.flags)))
+            [] record.kind = "arrayBuffer" ->
+                 Make("ArrayBufferPrototype", "arrayBuffer", [data |-> record.data, detached |-> FALSE, immutable |-> FALSE, shared |-> FALSE, max |-> record.max])
+            [] record.kind \in {"typedArray", "dataView"} ->
+                 LET buffer == WebDeserialize(d, record.buffer)
+                     proto == IF record.kind = "dataView" THEN "DataViewPrototype" ELSE record.slots.name \o "Prototype"
+                 IN WebMade(buffer.d, v.at, Alloc(buffer.d.s, MakeObject(Intrinsic(s, proto), record.kind, [record.slots EXCEPT !.buffer = buffer.v])))
+            [] record.kind = "error" ->
+                 LET made == Alloc(s, MakeObject(Intrinsic(s, record.name \o "Prototype"), "error", [data |-> Empty]))
+                     o == O(made.s, made.v)
+                 IN WebMade(d, v.at, [made EXCEPT !.s = IF record.message = Undefined THEN @
+                                                        ELSE SetO(@, made.v, PutProp(o, SV("message"), DataDesc(record.message, TRUE, FALSE, TRUE)))])
+            [] record.kind = "map" -> WebDeserializeMap(Make("MapPrototype", "map", [mapData |-> <<>>]), record.entries, 1, <<>>)
+            [] record.kind = "set" -> WebDeserializeSet(Make("SetPrototype", "set", [setData |-> <<>>]), record.entries)
+            [] record.kind = "array" -> 
+                 WebDeserializeOwn(WebMade(d, v.at, Alloc(s, PutProp(MakeObject(Intrinsic(s, "ArrayPrototype"), "array", [none |-> TRUE]), SV("length"),
+                                                                     DataDesc(record.length, TRUE, FALSE, FALSE)))), record.entries, 1)
+            [] record.kind = "object" -> WebDeserializeOwn(Of(OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))), record.entries, 1)
+            [] record.kind = "platform" ->
+                 WebDeserializeSlots(WebMade(d, v.at, WebAlloc(s, record.slots.iface, record.slots)), record.entries)
+WebDeserializeMap(r, entries, i, acc) ==
+  IF i > Len(entries) THEN [r EXCEPT !.d.s = SetMapData(@, r.v, acc)] ELSE
+  LET key == WebDeserialize(r.d, entries[i][1])
+      value == WebDeserialize(key.d, entries[i][2])
+  IN WebDeserializeMap([r EXCEPT !.d = value.d], entries, i + 1, Append(acc, [key |-> key.v, value |-> value.v]))
+WebDeserializeEach(r, items, acc) ==
+  IF items = <<>> THEN [d |-> r, v |-> acc] ELSE LET one == WebDeserialize(r, Head(items)) IN WebDeserializeEach(one.d, Tail(items), Append(acc, one.v))
+WebDeserializeSet(r, entries) ==
+  LET all == WebDeserializeEach(r.d, entries, <<>>) IN [r EXCEPT !.d = [all.d EXCEPT !.s = SetSlots(@, r.v, [setData |-> all.v])]]
+WebDeserializeOwn(r, entries, i) ==
+  IF i > Len(entries) THEN r ELSE
+  LET value == WebDeserialize(r.d, entries[i][2])
+      put == SetO(value.d.s, r.v, PutProp(O(value.d.s, r.v), entries[i][1], DataDesc(value.v, TRUE, TRUE, TRUE)))
+  IN WebDeserializeOwn([r EXCEPT !.d = [value.d EXCEPT !.s = put]], entries, i + 1)
+WebDeserializeSlots(r, entries) ==
+  IF entries = <<>> THEN r ELSE
+  LET entry == Head(entries)
+      all == WebDeserializeEach(r.d, entry.items, <<>>)
+  IN WebDeserializeSlots([r EXCEPT !.d = [all.d EXCEPT !.s = SetSlots(@, r.v, (entry.name :> (IF entry.isMany THEN all.v ELSE all.v[1])))]], Tail(entries))
+WebIsTransferable(s, v) == IsBuffer(s, v, FALSE) \/ WebIs(s, v, "MessagePort")
+WebSerializeWith(s, value, transfer) ==
+  LET n == Len(transfer)
+      start == [WebCloneStart(s) EXCEPT !.known = [id \in {transfer[i].id : i \in 1..n} |-> CHOOSE i \in 1..n : transfer[i].id = id],
+                                        !.records = [i \in 1..n |-> [kind |-> "transferred"]]]
+      r == WebSerialize(start, value)
+      isBad == (\E i \in 1..n : ~WebIsTransferable(s, transfer[i])) \/ Cardinality(DOMAIN start.known) # n
+      isGone == \E i \in 1..n : O(r.s, transfer[i]).slots["detached"]
+  IN IF isBad THEN WebThrow(s, "DataCloneError") ELSE IF IsAbrupt(r) THEN Abrupt(r.s, r.c) ELSE IF isGone THEN WebThrow(r.s, "DataCloneError")
+     ELSE LET taken == WebTakeEach(r.s, transfer, <<>>)
+          IN IF IsAbrupt(taken) THEN taken ELSE Ok(taken.s, [value |-> Val(r), records |-> r.records, holders |-> Val(taken)])
+WebTakeEach(s, transfer, acc) ==
+  IF transfer = <<>> THEN Ok(s, acc) ELSE
+  LET v == Head(transfer)
+      slots == O(s, v).slots
+  IN IF WebIs(s, v, "MessagePort") THEN WebTakeEach(SetSlots(s, v, [detached |-> TRUE]), Tail(transfer), Append(acc, [kind |-> "port", port |-> slots.port]))
+     ELSE IF slots.immutable THEN ThrowTypeError(s)
+     ELSE WebTakeEach(DetachArrayBuffer(s, v), Tail(transfer), Append(acc, [kind |-> "arrayBuffer", data |-> slots.data, max |-> slots.max]))
+WebReceiveEach(s, holders, acc) ==
+  IF holders = <<>> THEN [s |-> s, v |-> acc] ELSE
+  LET holder == Head(holders)
+      made == IF holder.kind = "port" THEN WebReceivePort(s, holder.port)
+              ELSE Alloc(s, MakeObject(Intrinsic(s, "ArrayBufferPrototype"), "arrayBuffer",
+                                       [data |-> holder.data, detached |-> FALSE, immutable |-> FALSE, shared |-> FALSE, max |-> holder.max]))
+  IN WebReceiveEach(made.s, Tail(holders), Append(acc, made.v))
+WebDeserializeWith(s, message) ==
+  LET received == WebReceiveEach(s, message.holders, <<>>)
+      r == WebDeserialize([s |-> received.s, made |-> received.v, records |-> message.records], message.value)
+  IN Ok(r.d.s, [value |-> r.v, transferred |-> received.v])
+WebTransferOf(options) == IF "transfer" \in DOMAIN options THEN options["transfer"] ELSE <<>>
+Window_structuredClone(s, this, a) ==
+  LET message == WebSerializeWith(s, a[1], WebTransferOf(a[2]))
+      r == WebDeserializeWith(message.s, Val(message))
+  IN IF IsAbrupt(message) THEN message ELSE Ok(r.s, Val(r).value)
+WebFrozenArray(s, values) == LET array == CreateArrayFromList(s, values) IN Ok(SetIntegrityLevel(array.s, Val(array), "frozen").s, Val(array))
+WebFireMessage(s, target, message, fields) ==
+  LET r == WebDeserializeWith(s, message)
+      ports == SelectSeq(Val(r).transferred, LAMBDA v : WebIs(r.s, v, "MessagePort"))
+  IN WebFireWith(r.s, target, "MessageEvent", N("message"), [data |-> Val(r).value, ports |-> ports] @@ fields).s
+WebCallingPage(s) == WebCallerOf(s, s.callers)
+WebCallerOf(s, frame) ==
+  IF frame = Null THEN WebState(s).scriptPage
+  ELSE IF "f" \notin DOMAIN frame THEN WebState(s).scriptPage
+  ELSE IF O(s, frame.f).class = "function" THEN O(s, frame.f).slots.realm ELSE WebCallerOf(s, frame.next)
+WebOptionsOrTarget(v, transfer) ==
+  IF v = Absent THEN [origin |-> N("/"), transfer |-> <<>>]
+  ELSE IF "type" \in DOMAIN v THEN [origin |-> v.value, transfer |-> IF transfer = Absent THEN <<>> ELSE transfer]
+  ELSE [origin |-> v["targetOrigin"].value, transfer |-> WebTransferOf(v)]
+Window_postMessage(s, this, a) ==
+  LET options == WebOptionsOrTarget(a[2], IF Len(a) > 2 THEN a[3] ELSE Absent)
+      from == WebCallingPage(s)
+      caller == EnterRealm(s, from)
+      parsed == WebParseUrl(options.origin, Empty)
+      origin == WebWriteOrigin(WebOriginUrl(caller))
+      message == WebInPage(s, from, LAMBDA t : WebSerializeWith(t, a[1], options.transfer))
+      wanted == IF options.origin = N("/") THEN origin ELSE WebWriteOrigin(parsed.url)
+      isWanted == options.origin = N("*") \/ (wanted = WebWriteOrigin(WebOriginUrl(s)) /\ wanted # N("null"))
+      task == [kind |-> "message", target |-> Intrinsic(s, "GlobalObject"), message |-> Val(message), isWanted |-> isWanted,
+               fields |-> [origin |-> Str(origin), source |-> WebWindowAt(s, from)]]
+  IN IF options.origin \notin {N("/"), N("*")} /\ ~parsed.ok THEN WebThrowIn(s, from, "SyntaxError")
+     ELSE IF IsAbrupt(message) THEN message ELSE Ok(WebAddTimer(message.s, NumFromInt(0), task).s, Undefined)
+WebThrowIn(s, page, name) == WebInPage(s, page, LAMBDA t : WebThrow(t, name))
+WebRunMessage(s, task) == IF task.isWanted THEN WebFireMessage(s, task.target, task.message, task.fields) ELSE s
+MessageEvent_get_source(s, this) == WebEventGet(s, this, "source", Null)
+MessageEvent_get_ports(s, this) ==
+  LET slots == O(s, this).slots
+      made == WebFrozenArray(s, IF "ports" \in DOMAIN slots.init THEN slots.init["ports"] ELSE <<>>)
+  IN IF "ports" \in DOMAIN slots /\ slots.ports # Absent THEN Ok(s, slots.ports) ELSE Ok(SetSlots(made.s, this, [ports |-> Val(made)]), Val(made))
+MessageEvent_initMessageEvent(s, this, a) ==
+  LET slots == O(s, this).slots
+      init == [data |-> a[4], origin |-> a[5], lastEventId |-> a[6], source |-> a[7], ports |-> a[8]] @@ slots.init
+  IN IF slots.isDispatched THEN Ok(s, Undefined)
+     ELSE Ok(SetSlots(Event_initEvent(s, this, <<a[1], a[2], a[3]>>).s, this, [init |-> init, ports |-> Absent]), Undefined)
+WebPorts(s) == WebState(s).ports
+WebPutPort(s, id, port) == SetWebState(s, [ports |-> (id :> port) @@ WebPorts(s)])
+WebNewPort(s, id, peer) ==
+  LET made == WebAlloc(s, "MessagePort", [port |-> id, detached |-> FALSE, listeners |-> <<>>, handlers |-> <<>>])
+  IN [s |-> WebPutPort(made.s, id, [peer |-> peer, object |-> made.v, page |-> s.realmId, queue |-> <<>>, isEnabled |-> FALSE]), v |-> made.v]
+WebReceivePort(s, id) ==
+  LET made == WebAlloc(s, "MessagePort", [port |-> id, detached |-> FALSE, listeners |-> <<>>, handlers |-> <<>>])
+  IN [s |-> WebPutPort(made.s, id, [WebPorts(s)[id] EXCEPT !.object = made.v, !.page = s.realmId, !.isEnabled = FALSE]), v |-> made.v]
+MessageChannel_new(s, this, a) ==
+  LET n == Cardinality(DOMAIN WebPorts(s))
+      first == WebNewPort(s, n + 1, n + 2)
+      second == WebNewPort(first.s, n + 2, n + 1)
+  IN Ok(SetSlots(second.s, this, [port1 |-> first.v, port2 |-> second.v]), this)
+MessageChannel_get_port1(s, this) == Ok(s, O(s, this).slots.port1)
+MessageChannel_get_port2(s, this) == Ok(s, O(s, this).slots.port2)
+WebPortTasks(s, id, count) ==
+  IF count = 0 THEN s
+  ELSE LET added == WebAddTimer(EnterRealm(s, WebPorts(s)[id].page), NumFromInt(0), [kind |-> "port", port |-> id]).s
+       IN WebPortTasks(EnterRealm(added, s.realmId), id, count - 1)
+MessagePort_postMessage(s, this, a) ==
+  LET id == O(s, this).slots.port
+      transfer == IF "items" \in DOMAIN a[2] THEN a[2].items ELSE WebTransferOf(a[2])
+      message == WebSerializeWith(s, a[1], transfer)
+      peer == WebPorts(s)[id].peer
+      target == WebPorts(message.s)[peer]
+      s1 == WebPutPort(message.s, peer, [target EXCEPT !.queue = Append(@, Val(message))])
+  IN IF this \in Range(transfer) THEN WebThrow(s, "DataCloneError") ELSE IF IsAbrupt(message) THEN message
+     ELSE IF O(s, this).slots.detached \/ peer = 0 THEN Ok(message.s, Undefined)
+     ELSE IF target.object \in Range(transfer) THEN Ok(message.s, Undefined)
+     ELSE Ok(IF target.isEnabled THEN WebPortTasks(s1, peer, 1) ELSE s1, Undefined)
+MessagePort_start(s, this, a) ==
+  LET id == O(s, this).slots.port
+      port == WebPorts(s)[id]
+  IN IF O(s, this).slots.detached \/ port.isEnabled THEN Ok(s, Undefined)
+     ELSE Ok(WebPortTasks(WebPutPort(s, id, [port EXCEPT !.isEnabled = TRUE]), id, Len(port.queue)), Undefined)
+MessagePort_set_onmessage(s, this, v) == MessagePort_start(WebHandlerSet(s, this, N("message"), v).s, this, <<>>)
+MessagePort_close(s, this, a) ==
+  LET id == O(s, this).slots.port
+      peer == WebPorts(s)[id].peer
+      s1 == SetSlots(s, this, [detached |-> TRUE])
+      s2 == WebPutPort(s1, id, [WebPorts(s)[id] EXCEPT !.peer = 0])
+  IN Ok(IF O(s, this).slots.detached \/ peer = 0 THEN s1 ELSE WebPutPort(s2, peer, [WebPorts(s)[peer] EXCEPT !.peer = 0]), Undefined)
+WebRunPort(s, task) ==
+  LET port == WebPorts(s)[task.port]
+      s1 == WebPutPort(s, task.port, [port EXCEPT !.queue = Tail(@)])
+  IN IF port.queue = <<>> \/ ~port.isEnabled THEN s
+     ELSE EnterRealm(WebFireMessage(EnterRealm(s1, port.page), port.object, Head(port.queue), <<>>), s.realmId)
+BroadcastChannel_new(s, this, a) ==
+  Ok(SetWebState(SetSlots(s, this, [name |-> a[1], isClosed |-> FALSE, page |-> s.realmId, listeners |-> <<>>, handlers |-> <<>>]),
+                 [channels |-> Append(WebState(s).channels, this)]), this)
+BroadcastChannel_get_name(s, this) == Ok(s, O(s, this).slots.name)
+WebBroadcast(s, channels, task) ==
+  IF channels = <<>> THEN s ELSE
+  LET added == WebAddTimer(EnterRealm(s, O(s, Head(channels)).slots.page), NumFromInt(0), [task EXCEPT !.target = Head(channels)])
+  IN WebBroadcast(EnterRealm(added.s, s.realmId), Tail(channels), task)
+BroadcastChannel_postMessage(s, this, a) ==
+  LET slots == O(s, this).slots
+      message == WebSerializeWith(s, a[1], <<>>)
+      others == SelectSeq(WebState(s).channels, LAMBDA one : one # this /\ O(s, one).slots.name = slots.name)
+      task == [kind |-> "broadcast", target |-> this, message |-> Val(message), fields |-> [origin |-> Str(WebWriteOrigin(WebOriginUrl(s)))]]
+  IN IF slots.isClosed THEN WebThrow(s, "InvalidStateError") ELSE IF WebPage(s).isClosed THEN Ok(s, Undefined)
+     ELSE IF IsAbrupt(message) THEN message ELSE Ok(WebBroadcast(message.s, others, task), Undefined)
+BroadcastChannel_close(s, this, a) ==
+  Ok(SetWebState(SetSlots(s, this, [isClosed |-> TRUE]), [channels |-> Remove(WebState(s).channels, this)]), Undefined)
+WebRunBroadcast(s, task) == IF O(s, task.target).slots.isClosed THEN s ELSE WebFireMessage(s, task.target, task.message, task.fields)
 ====

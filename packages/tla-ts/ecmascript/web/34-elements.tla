@@ -28,8 +28,9 @@ WebAttrChanged(changed, element, attr, old, value) ==
       s1 == IF WebState(s).hasShadows /\ attr.ns = Null THEN WebSlotAttrChanged(reacted, element, attr.local) ELSE reacted IN
   IF attr.ns = Null /\ Len(attr.local) > 2 /\ SubSeq(attr.local, 1, 2) = N("on") /\ O(s, element).slots.ns = WebHtmlNamespace
   THEN WebHandlerSet(s1, element, SubSeq(attr.local, 3, Len(attr.local)), IF value = Null THEN Null ELSE [type |-> "raw", value |-> value.value]).s
+  ELSE IF WebIsHtml(s, element, WebFramers) /\ attr.ns = Null THEN WebFrameChanged(s1, element, attr.local)
   ELSE IF WebIsHtml(s, element, WebLoaders \cup {N("script")}) /\ attr.ns = Null /\ attr.local \in WebLoadAttributes
-          /\ O(s, element).slots.doc = WebState(s).document
+          /\ WebPageOfNode(s, element) # 0
           /\ (WebIsConnected(s, element) \/ WebIsHtml(s, element, {N("img"), N("video"), N("audio")}))
   THEN IF WebIsHtml(s, element, {N("script")}) THEN IF attr.local = N("src") /\ value # Null THEN WebConnectScript(s1, element) ELSE s1
        ELSE WebStopWhere("an attribute that loads a resource")
@@ -125,27 +126,39 @@ Element_removeAttributeNode(s, this, a) ==
   IF O(s, a[1]).slots.element # this THEN WebThrow(s, "NotFoundError") ELSE Ok(WebRemoveAttr(s, this, WebAttrPlace(s, a[1])), a[1])
 
 \* Documents (§4.5).
-WebIsOption(options) ==
-  IF options = Absent THEN Absent ELSE IF "type" \in DOMAIN options THEN Absent
-  ELSE IF "customElementRegistry" \in DOMAIN options THEN WebStopWhere("a scoped custom element registry")
-  ELSE IF "is" \in DOMAIN options THEN options["is"].value ELSE Absent
+\* Flattens element creation options, whose value is [is, registry], each Absent where it is the default.
+WebElementOptions(s, options, doc) ==
+  LET isGiven == options # Absent /\ "type" \notin DOMAIN options
+      is == IF isGiven /\ "is" \in DOMAIN options THEN options["is"].value ELSE Absent
+      registry == IF isGiven /\ "customElementRegistry" \in DOMAIN options THEN options["customElementRegistry"] ELSE Absent
+  IN IF registry # Absent /\ (is # Absent \/ WebIsForeignRegistry(s, registry, doc)) THEN WebThrow(s, "NotSupportedError")
+     ELSE Ok(s, [is |-> is, registry |-> registry])
+\* Whether a registry is the global one of another document.
+WebIsForeignRegistry(s, registry, doc) == registry # Null /\ ~WebIsScoped(s, registry) /\ registry # WebDocumentRegistry(s, doc)
 Document_createElement(s, this, a) ==
   IF ~WebIsElementName(a[1].value) THEN WebThrow(s, "InvalidCharacterError")
   ELSE
   LET slots == O(s, this).slots
       ns == IF slots.type = "html" \/ slots.contentType = N("application/xhtml+xml") THEN WebHtmlNamespace ELSE Null
-      element == WebCreateElement(s, this, ns, Null, IF slots.type = "html" THEN WebLower(a[1].value) ELSE a[1].value, WebIsOption(a[2]), TRUE)
-  IN Ok(element.s, element.v)
+      options == WebElementOptions(s, a[2], this)
+      local == IF slots.type = "html" THEN WebLower(a[1].value) ELSE a[1].value
+      element == WebCreateElement(s, this, ns, Null, local, Val(options).is, TRUE, Val(options).registry)
+  IN IF IsAbrupt(options) THEN options ELSE Ok(element.s, element.v)
 Document_createElementNS(s, this, a) ==
   LET name == WebExtract(s, a[1], a[2].value, "element") IN IF IsAbrupt(name) THEN name ELSE
-  LET element == WebCreateElement(s, this, Val(name).ns, Val(name).prefix, Val(name).local, WebIsOption(a[3]), TRUE) IN Ok(element.s, element.v)
+  LET options == WebElementOptions(s, a[3], this)
+      element == WebCreateElement(s, this, Val(name).ns, Val(name).prefix, Val(name).local, Val(options).is, TRUE, Val(options).registry)
+  IN IF IsAbrupt(options) THEN options ELSE Ok(element.s, element.v)
 Document_createTextNode(s, this, a) == LET text == WebNewText(s, this, a[1].value) IN Ok(text.s, text.v)
 Document_createComment(s, this, a) == LET comment == WebNewNode(s, "Comment", this, [data |-> a[1].value]) IN Ok(comment.s, comment.v)
 Document_createDocumentFragment(s, this, a) == LET fragment == WebNewNode(s, "DocumentFragment", this, <<>>) IN Ok(fragment.s, fragment.v)
 Document_importNode(s, this, a) ==
   IF WebIs(s, a[1], "Document") \/ WebIsShadowRoot(s, a[1]) THEN WebThrow(s, "NotSupportedError")
-  ELSE IF a[2] \notin {True, False} THEN WebStopWhere("importNode's options")
-  ELSE LET copy == WebClone(s, a[1], this, a[2] = True, Null) IN Ok(copy.s, copy.v)
+  ELSE LET isOption == "type" \notin DOMAIN a[2]
+           isDeep == IF isOption THEN a[2]["selfOnly"] # True ELSE a[2] = True
+           wanted == IF isOption /\ "customElementRegistry" \in DOMAIN a[2] THEN a[2]["customElementRegistry"] ELSE Null
+           copy == WebClone(s, a[1], this, isDeep, Null, IF wanted = Null THEN WebDocumentRegistry(s, this) ELSE wanted)
+       IN IF WebIsForeignRegistry(s, wanted, this) THEN WebThrow(s, "NotSupportedError") ELSE Ok(copy.s, copy.v)
 Document_adoptNode(s, this, a) ==
   IF WebIs(s, a[1], "Document") THEN WebThrow(s, "NotSupportedError") ELSE IF WebIsShadowRoot(s, a[1]) THEN WebThrow(s, "HierarchyRequestError") ELSE Ok(WebAdopt(s, a[1], this), a[1])
 Document_get_documentElement(s, this) == Ok(s, WebDocumentElement(s, this))
@@ -154,14 +167,12 @@ Document_get_head(s, this) ==
   LET root == WebDocumentElement(s, this) IN
   Ok(s, IF root = Null \/ ~WebIsHtml(s, root, {N("html")}) THEN Null ELSE WebHtmlFrom(s, WebLink(s, root, "first"), {N("head")}))
 WebStartDocument(s) ==
-  LET doc == WebNewDocument(s, "Document", "html", N("text/html"), N("about:blank"))
-  IN SetWebState(SetSlots(doc.s, doc.v, [readiness |-> "loading"]), [document |-> doc.v])
-
-\* The Window (HTML §7.2), which has no parent.
-WebWindow(s) == Ok(s, Intrinsic(s, "GlobalObject"))
-Window_get_window(s, this) == WebWindow(s)
-Window_get_self(s, this) == WebWindow(s)
-Window_get_frames(s, this) == WebWindow(s)
-Window_get_parent(s, this) == WebWindow(s)
-Window_get_top(s, this) == WebWindow(s)
-Window_get_document(s, this) == Ok(s, WebState(s).document)
+  LET doc == WebNewPageDocument(s, N("about:blank")) IN SetSlots(doc.s, doc.v, [readiness |-> "loading"])
+\* Gives the current realm's Window a new document.
+WebNewPageDocument(s, url) ==
+  LET old == WebPage(s).document
+      s1 == IF old = Null THEN s ELSE SetSlots(s, old, [page |-> 0])
+      doc == WebNewDocument(s1, "Document", "html", N("text/html"), url)
+      registry == WebNewRegistry(doc.s, FALSE)
+  IN [s |-> SetWebPage(SetSlots(registry.s, doc.v, [page |-> s.realmId, registry |-> registry.v]), [document |-> doc.v]), v |-> doc.v]
+Window_get_document(s, this) == Ok(s, WebPage(s).document)

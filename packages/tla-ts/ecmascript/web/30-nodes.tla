@@ -144,7 +144,8 @@ WebRemoveEach(s, nodes) == IF nodes = <<>> THEN s ELSE WebRemoveEach(WebRemove(s
 \* Removes a node with suppressObservers set.
 WebRemoveQuietly(s, node) ==
   LET parent == O(s, node).slots.parent
-      s1 == WebDropLink(WebFocusRemoved(WebBeforeRemove(s, node), node), node)
+      s0 == IF WebState(s).hasFrames THEN WebCloseFrames(s, WebIncludingDescendants(s, node)) ELSE s
+      s1 == WebDropLink(WebFocusRemoved(WebBeforeRemove(s0, node), node), node)
       s2 == IF WebState(s).hasForms \/ WebState(s).hasParserForm THEN WebControlsRemoved(s1, node, parent) ELSE s1
       s3 == IF WebState(s2).hasShadows THEN WebSlotsRemoved(s2, node, parent) ELSE s2
       s4 == IF WebState(s3).definitions = <<>> THEN s3 ELSE IF WebIsConnected(s3, parent)
@@ -153,7 +154,7 @@ WebRemoveQuietly(s, node) ==
 WebRemoveEachQuietly(s, nodes) == IF nodes = <<>> THEN s ELSE WebRemoveEachQuietly(WebRemoveQuietly(s, Head(nodes)), Tail(nodes))
 WebSetDocuments(s, nodes, doc) ==
   IF nodes = <<>> THEN s
-  ELSE LET s1 == SetSlots(s, Head(nodes), [doc |-> doc])
+  ELSE LET s1 == WebAdoptRegistry(SetSlots(s, Head(nodes), [doc |-> doc]), Head(nodes), O(s, Head(nodes)).slots.doc, doc)
            attrs == IF WebIs(s1, Head(nodes), "Element") THEN SelectSeq(O(s1, Head(nodes)).slots.attrs, LAMBDA attr : attr.node # Null) ELSE <<>>
        IN WebSetDocuments(WebAdoptContent(WebSetAttrDocuments(s1, attrs, doc), Head(nodes), doc), Tail(nodes), doc)
 \* A template's adopting steps (HTML §4.12.3).
@@ -181,7 +182,8 @@ WebInsertWith(s, node, parent, child, isSuppressed) ==
       s1 == LET placed == IF WebState(s0).hasForms THEN WebControlsInserted(s0, ConcatMap(nodes, LAMBDA x : WebInclusiveDescendants(s0, x))) ELSE s0
             IN IF isSuppressed THEN placed ELSE WebQueueTree(placed, parent, nodes, <<>>, before, child)
       entered == ConcatMap(nodes, LAMBDA x : WebIncludingDescendants(s1, x))
-      s2 == WebConnect(IF WebState(s1).definitions = <<>> THEN s1 ELSE WebCustomConnected(s1, entered), entered)
+      noted == IF WebState(s1).hasScoped THEN WebNoteScoped(s1, entered) ELSE s1
+      s2 == WebConnect(IF WebState(s1).definitions = <<>> THEN noted ELSE WebCustomConnected(noted, entered), entered)
   IN IF nodes = <<>> THEN s ELSE IF ~WebIsConnected(s1, parent) THEN s1
      ELSE IF WebIsHtml(s1, parent, {N("script")}) THEN WebConnectScript(s2, parent) ELSE s2
 WebInsertEach(s, nodes, parent, child, doc) ==
@@ -189,19 +191,19 @@ WebInsertEach(s, nodes, parent, child, doc) ==
   LET s1 == WebPutLink(WebAdopt(s, Head(nodes), doc), Head(nodes), parent, child)
   IN WebInsertEach(IF WebState(s1).hasShadows THEN WebSlotsInserted(s1, Head(nodes), parent) ELSE s1, Tail(nodes), parent, child, doc)
 \* The insertion and post-connection steps of nodes that enter a document.
-WebLoaders ==
-  {N("iframe"), N("frame"), N("object"), N("embed"), N("img"), N("video"), N("audio"), N("source"), N("track")}
+WebFramers == {N("iframe"), N("frame")}
+WebLoaders == {N("object"), N("embed"), N("img"), N("video"), N("audio"), N("source"), N("track")}
 WebLoadAttributes == {N("src"), N("srcset"), N("srcdoc"), N("data")}
 WebIsLoading(s, node) ==
   /\ WebIsHtml(s, node, WebLoaders)
-  /\ O(s, node).slots.doc = WebState(s).document
+  /\ WebPageOfNode(s, node) # 0
   /\ LET slots == O(s, node).slots IN
-     \/ slots.local \in {N("iframe"), N("frame")}
-     \/ \E i \in DOMAIN slots.attrs : slots.attrs[i].ns = Null /\ slots.attrs[i].local \in WebLoadAttributes
+     \E i \in DOMAIN slots.attrs : slots.attrs[i].ns = Null /\ slots.attrs[i].local \in WebLoadAttributes
 WebConnect(s, nodes) ==
   IF nodes = <<>> THEN s
   ELSE IF WebIsLoading(s, Head(nodes)) THEN WebStopWhere("a resource element that enters a document")
   ELSE IF ~WebIs(s, Head(nodes), "Element") THEN WebConnect(s, Tail(nodes))
+  ELSE IF WebIsHtml(s, Head(nodes), WebFramers) THEN WebConnect(WebConnectFrame(s, Head(nodes)), Tail(nodes))
   ELSE IF WebIsHtml(s, Head(nodes), {N("script")}) THEN WebConnect(WebConnectScript(s, Head(nodes)), Tail(nodes))
   ELSE IF WebIsHtml(s, Head(nodes), {N("style"), N("link")}) THEN WebConnect(WebLoadStyle(s, Head(nodes)), Tail(nodes))
   ELSE WebConnect(s, Tail(nodes))
@@ -331,12 +333,17 @@ Node_compareDocumentPosition(s, this, a) ==
                   [] OTHER -> 4))
 
 \* Clones a node. A document's clone is its own node document.
-WebCloneOne(s, node, doc) ==
-  LET slots == O(s, node).slots IN
-  IF WebIs(s, node, "Document") THEN WebNewDocument(s, slots.iface, slots.type, slots.contentType, slots.url)
+WebCloneOne(s, node, doc, fallback) ==
+  LET slots == O(s, node).slots
+      copied == WebNewDocument(s, slots.iface, slots.type, slots.contentType, slots.url)
+  IN
+  IF WebIs(s, node, "Document")
+  THEN IF WebIsScoped(s, WebDocumentRegistry(s, node)) THEN [copied EXCEPT !.s = SetSlots(@, copied.v, [registry |-> slots.registry])] ELSE copied
   ELSE IF WebIs(s, node, "Element")
-  THEN LET element == WebCreateElement(s, doc, slots.ns, slots.prefix, slots.local, WebIsValue(s, node), FALSE)
-           s1 == HtmlAddAttributes(element.s, element.v, [i \in DOMAIN slots.attrs |-> [slots.attrs[i] EXCEPT !.node = Null]], 1)
+  THEN LET registry == WebCloneRegistry(s, node, doc, IF WebIsKept(s, node) THEN Null ELSE fallback)
+           element == WebCreateElement(s, doc, slots.ns, slots.prefix, slots.local, WebIsValue(s, node), FALSE, registry)
+           s0 == IF WebIsKept(s, node) THEN SetSlots(element.s, element.v, [isKept |-> TRUE]) ELSE element.s
+           s1 == HtmlAddAttributes(s0, element.v, [i \in DOMAIN slots.attrs |-> [slots.attrs[i] EXCEPT !.node = Null]], 1)
        IN [s |-> WebCloneState(s1, node, element.v), v |-> element.v]
   ELSE WebNewNode(s, slots.iface, doc,
          CASE WebIs(s, node, "Attr") ->
@@ -345,18 +352,24 @@ WebCloneOne(s, node, doc) ==
            [] WebIs(s, node, "ProcessingInstruction") -> [piTarget |-> slots.piTarget, data |-> slots.data]
            [] WebIs(s, node, "CharacterData") -> [data |-> slots.data]
            [] OTHER -> <<>>)
-WebClone(s, node, doc, isDeep, parent) ==
-  LET copy == WebCloneOne(s, node, doc)
+\* The registry that the clone of an element or a shadow root has.
+WebCloneRegistry(s, node, doc, fallback) ==
+  LET own == WebRegistryOf(s, node)
+      registry == IF own = Null THEN fallback ELSE own
+  IN IF registry = Null \/ WebIsScoped(s, registry) THEN registry ELSE WebGlobalRegistry(s, doc)
+WebClone(s, node, doc, isDeep, parent, fallback) ==
+  LET copy == WebCloneOne(s, node, doc, fallback)
+      below == IF WebIs(s, node, "Element") /\ WebIsKept(s, node) THEN Null ELSE fallback
       started == IF ~isDeep \/ ~WebIsHtml(s, node, {N("template")}) THEN copy.s ELSE
                  LET content == O(copy.s, copy.v).slots.content
-                 IN WebCloneEach(copy.s, WebChildren(s, O(s, node).slots.content), O(copy.s, content).slots.doc, content)
+                 IN WebCloneEach(copy.s, WebChildren(s, O(s, node).slots.content), O(copy.s, content).slots.doc, content, Null)
       s1 == IF parent = Null THEN started ELSE WebInsert(started, copy.v, parent, Null)
-      s2 == IF isDeep THEN WebCloneEach(s1, WebChildren(s1, node), IF WebIs(s1, node, "Document") THEN copy.v ELSE doc, copy.v) ELSE s1
+      s2 == IF isDeep THEN WebCloneEach(s1, WebChildren(s1, node), IF WebIs(s1, node, "Document") THEN copy.v ELSE doc, copy.v, below) ELSE s1
   IN [s |-> IF WebState(s2).hasShadows THEN WebCloneShadow(s2, node, copy.v, doc) ELSE s2, v |-> copy.v]
-WebCloneEach(s, nodes, doc, parent) ==
-  IF nodes = <<>> THEN s ELSE WebCloneEach(WebClone(s, Head(nodes), doc, TRUE, parent).s, Tail(nodes), doc, parent)
+WebCloneEach(s, nodes, doc, parent, fallback) ==
+  IF nodes = <<>> THEN s ELSE WebCloneEach(WebClone(s, Head(nodes), doc, TRUE, parent, fallback).s, Tail(nodes), doc, parent, fallback)
 Node_cloneNode(s, this, a) ==
-  IF WebIsShadowRoot(s, this) THEN WebThrow(s, "NotSupportedError") ELSE LET copy == WebClone(s, this, O(s, this).slots.doc, a[1] = True, Null) IN Ok(copy.s, copy.v)
+  IF WebIsShadowRoot(s, this) THEN WebThrow(s, "NotSupportedError") ELSE LET copy == WebClone(s, this, O(s, this).slots.doc, a[1] = True, Null, Null) IN Ok(copy.s, copy.v)
 
 \* Normalizes the exclusive Text nodes among a node's descendants.
 WebIsExclusiveText(s, v) == v # Null /\ WebIs(s, v, "Text") /\ ~WebIs(s, v, "CDATASection")
@@ -405,7 +418,7 @@ CharacterData_replaceData(s, this, a) ==
   IF WebIsPast(s, this, a[1]) THEN WebThrow(s, "IndexSizeError")
   ELSE WebReplaceData(s, this, WebCount(s, this, a[1]), WebCount(s, this, a[2]), a[3].value)
 WebNewData(s, this, data) ==
-  Ok(SetSlots(s, this, WebNodeStart(WebState(s).document) @@ [data |-> data.value]), this)
+  Ok(SetSlots(s, this, WebNodeStart(WebPage(s).document) @@ [data |-> data.value]), this)
 Text_new(s, this, a) == WebNewData(s, this, a[1])
 Comment_new(s, this, a) == WebNewData(s, this, a[1])
-DocumentFragment_new(s, this, a) == Ok(SetSlots(s, this, WebNodeStart(WebState(s).document)), this)
+DocumentFragment_new(s, this, a) == Ok(SetSlots(s, this, WebNodeStart(WebPage(s).document)), this)

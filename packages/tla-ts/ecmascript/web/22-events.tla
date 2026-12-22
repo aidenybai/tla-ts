@@ -23,7 +23,8 @@ WebCreateEvent(s, interface, type, fields) ==
   IN WebAlloc(d.s, interface, WebEventSlots(type, init, TRUE, time))
 \* Fires an event at a target (§2.10). The value is False where the event was canceled.
 WebFireWith(s, target, interface, type, fields) ==
-  LET e == WebCreateEvent(s, interface, type, fields) IN WebDispatch(e.s, e.v, target, FALSE)
+  WebInPage(s, IF WebIsNode(s, target) THEN WebPageOfNode(s, target) ELSE WebPageOf(s, target), LAMBDA t :
+    LET e == WebCreateEvent(t, interface, type, fields) IN WebDispatch(e.s, e.v, target, FALSE))
 WebFire(s, target, type) == WebFireWith(s, target, "Event", type, <<>>)
 
 \* The getter of an attribute that an event's dictionary initializes.
@@ -140,7 +141,7 @@ WebEventParent(s, target, event) ==
          IF ~slots.isComposed /\ WebIsNode(s, slots.path[1].target) /\ WebRoot(s, slots.path[1].target) = target THEN Null
          ELSE WebLink(s, target, "host")
     [] WebIs(s, target, "Document") ->
-         IF O(s, event).slots.type = N("load") \/ target # WebState(s).document THEN Null ELSE Intrinsic(s, "GlobalObject")
+         IF O(s, event).slots.type = N("load") \/ ~WebIsActive(s, target) THEN Null ELSE WebWindowAt(s, WebPageOf(s, target))
     [] OTHER -> LET slot == WebLink(s, target, "assigned") IN IF slot # Null THEN slot ELSE WebLink(s, target, "parent")
 
 WebPathItem(s, target, adjusted, related, isClosedSlot) ==
@@ -152,7 +153,7 @@ WebDispatch(s, event, target, isOverridden) ==
       related == WebRetarget(s, start.related, target)
       s1 == SetSlots(s, event, [isDispatched |-> TRUE])
   IN IF target = related /\ target # start.related THEN WebDispatchEnd(s1, event, Null, FALSE) ELSE
-     LET adjusted == IF isOverridden THEN WebState(s1).document ELSE target
+     LET adjusted == IF isOverridden THEN WebPageAt(s1, WebPageOf(s1, target)).document ELSE target
          isActivation == WebIs(s1, event, "MouseEvent") /\ start.type = N("click")
          activation == IF isActivation /\ WebHasActivation(s1, target) THEN target ELSE Null
          first == WebPathItem(s1, target, adjusted, related, FALSE)
@@ -227,18 +228,19 @@ WebInvokeEach(s, event, listeners, i, isCapturing, item, isFound) ==
   IN IF ~isMatching THEN WebInvokeEach(s, event, listeners, i + 1, isCapturing, item, isFound)
      ELSE IF listener.capture # isCapturing THEN WebInvokeEach(s, event, listeners, i + 1, isCapturing, item, TRUE) ELSE
      LET s1 == IF listener.once THEN WebRemoveListener(s, item.target, listener.id) ELSE s
-         previous == WebState(s1).currentEvent
-         s2 == IF item.isInShadow THEN s1 ELSE SetWebState(s1, [currentEvent |-> event])
+         page == WebPageOfCallback(s, listener.callback)
+         previous == WebPageAt(s1, page).currentEvent
+         s2 == IF item.isInShadow THEN s1 ELSE SetWebPageAt(s1, page, [currentEvent |-> event])
          s3 == IF listener.passive THEN SetSlots(s2, event, [isPassive |-> TRUE]) ELSE s2
          called == WebCallListener(s3, listener.callback, event, item.target)
-         s4 == IF called.c.type = "throw" THEN WebReport(called.s, called.c.value) ELSE called.s
-         s5 == SetWebState(SetSlots(s4, event, [isPassive |-> FALSE]), [currentEvent |-> previous])
+         s4 == IF called.c.type = "throw" THEN WebReportFor(called.s, listener.callback, called.c.value) ELSE called.s
+         s5 == SetWebPageAt(SetSlots(s4, event, [isPassive |-> FALSE]), page, [currentEvent |-> previous])
      IN IF O(s5, event).slots.isStoppedNow THEN [s |-> s5, isFound |-> TRUE]
         ELSE WebInvokeEach(s5, event, listeners, i + 1, isCapturing, item, TRUE)
 WebCallListener(s, callback, event, target) ==
   IF callback.type = "handler" THEN WebRunHandler(s, target, callback.name, event)
   ELSE WebLeaveScript(WebCallInterface(WebEnterScript(s), callback, SV("handleEvent"), target, <<event>>))
-Window_get_event(s, this) == Ok(s, WebState(s).currentEvent)
+Window_get_event(s, this) == Ok(s, WebPage(s).currentEvent)
 
 \* Event handlers (HTML §8.1.8.1), by the type of the event that each handles.
 WebHandlerTypes ==
@@ -253,7 +255,7 @@ WebWindowHandlers ==
    N("unhandledrejection"), N("unload")}
 WebHandlerTarget(s, this, name) ==
   IF name \notin WebWindowHandlers \/ ~WebIsHtml(s, this, {N("body"), N("frameset")}) THEN this
-  ELSE IF O(s, this).slots.doc = WebState(s).document THEN Intrinsic(s, "GlobalObject") ELSE Null
+  ELSE IF WebPageOfNode(s, this) # 0 THEN WebWindowAt(s, WebPageOfNode(s, this)) ELSE Null
 WebHandlerValue(s, target, name) ==
   LET handlers == WebHandlers(s, target) IN
   IF name \notin DOMAIN handlers THEN Ok(s, Null)
@@ -295,4 +297,5 @@ WebReport(s, v) ==
                               [cancelable |-> True, message |-> Str(message), error |-> v])
          s1 == SetWebState(fired.s, [isReporting |-> FALSE])
      IN IF Val(fired) = True THEN Keep(s1) ELSE s1
+WebReportFor(s, callback, v) == WebInPage(s, WebPageOfCallback(s, callback), LAMBDA t : [s |-> WebReport(t, v)]).s
 Window_reportError(s, this, a) == Ok(WebReport(s, a[1]), Undefined)

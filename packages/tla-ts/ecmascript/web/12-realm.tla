@@ -24,8 +24,15 @@ WebInterfaceObjects(s, realm, x) ==
 
 WebAgentStart ==
   [tasks |-> <<>>, time |-> 1, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, handles |-> <<>>, nextHandle |-> 1, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
-   currentEvent |-> Undefined, isReporting |-> FALSE, errors |-> <<>>, document |-> Null, ranges |-> <<>>, iterators |-> <<>>, selected |-> Null, hasSelectionTask |-> FALSE, focused |-> Null, isFocusShown |-> TRUE, hasShadows |-> FALSE, signals |-> <<>>, definitions |-> <<>>, isDefining |-> FALSE, definitionPromises |-> <<>>, reactions |-> <<>>,
-   backup |-> <<>>, isBackupRunning |-> FALSE, hasObservers |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasForms |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE, name |-> EmptyStr]
+   isReporting |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, isFocusShown |-> TRUE, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, ports |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
+   backup |-> <<>>, isBackupRunning |-> FALSE, hasObservers |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasForms |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
+
+\* What the agent keeps for each Window and its document: container is the element that embeds it,
+\* and opener the Window that opened it, each Null where there is none. A page is initial until it
+\* leaves its first about:blank.
+WebPageStart ==
+  [currentEvent |-> Undefined, document |-> Null, selected |-> Null, hasSelectionTask |-> FALSE, focused |-> Null, name |-> EmptyStr,
+   delays |-> {}, deferred |-> <<>>, currentScript |-> Null, container |-> Null, opener |-> Null, isInitial |-> TRUE, isClosed |-> FALSE]
 
 AddWebProperty(s, p) ==
   LET owner == Intrinsic(s, p.o) IN
@@ -89,16 +96,16 @@ AddWebGlobals(s, first, last) ==
 WebRealm(s) ==
   LET offset == s.objs.size
       realm == s.realm @@ [name \in DOMAIN WebIntrinsicIndex |-> offset + WebIntrinsicIndex[name]]
-      agent == MakeObject(Null, "cell", WebAgentStart)
+      agent == MakeObject(Null, "cell", WebAgentStart @@ WebPageStart)
       iterator == PutProp(MakeObject(Intrinsic(s, "IteratorPrototype"), "ordinary", [none |-> TRUE]), SymToStringTag,
                           DataDesc(SV("Iterator"), FALSE, FALSE, TRUE))
-      named == PutProp([MakeObject(Obj(realm["WebEventTargetPrototype"]), "exotic", [isWindowProperties |-> TRUE]) EXCEPT !.class = "exotic"],
+      named == PutProp([MakeObject(Obj(realm["WebEventTargetPrototype"]), "exotic", [isWindowProperties |-> TRUE, page |-> s.realmId]) EXCEPT !.class = "exotic"],
                        SymToStringTag, DataDesc(SV("WindowProperties"), FALSE, FALSE, TRUE))
       objects == <<agent, iterator, named>> \o ConcatMap(WebInterfaces, LAMBDA x : WebInterfaceObjects(s, realm, x))
       s0 == [s EXCEPT !.objs = HeapAppendFrom(@, objects, 1), !.realm = realm, !.realms[s.realmId].intrinsics = realm]
       global == Intrinsic(s0, "GlobalObject")
       s1 == SetO(s0, global, [O(s0, global) EXCEPT !.proto = Intrinsic(s0, "WebWindowPrototype"), !.class = "immutableProto",
-                                                   !.slots = [iface |-> "Window", listeners |-> <<>>, handlers |-> <<>>] @@ @])
+                                                   !.slots = [iface |-> "Window", page |-> s.realmId, listeners |-> <<>>, handlers |-> <<>>] @@ @])
       next == BuiltinForKey(s1, <<"WebIterator", "next">>, 0, SV("next"), <<>>)
       s2 == SetO(next.s, Intrinsic(next.s, "WebIteratorPrototype"),
                  PutProp(O(next.s, Intrinsic(next.s, "WebIteratorPrototype")), SV("next"), DataDesc(next.v, TRUE, TRUE, TRUE)))
@@ -118,3 +125,21 @@ WebInitialState == WebStartDocument(WebRealmState)
 WebAgent(s) == Obj(s.realms[1].intrinsics["WebAgent"])
 WebState(s) == O(s, WebAgent(s)).slots
 SetWebState(s, slots) == SetO(s, WebAgent(s), [O(s, WebAgent(s)) EXCEPT !.slots = slots @@ @])
+
+\* The page of the current realm, and that of a document, which has a slot page, the index of its
+\* realm, or 0 once no Window has it.
+WebPageCell(s, id) == Obj(s.realms[id].intrinsics["WebAgent"])
+WebPageAt(s, id) == O(s, WebPageCell(s, id)).slots
+SetWebPageAt(s, id, slots) == SetO(s, WebPageCell(s, id), [O(s, WebPageCell(s, id)) EXCEPT !.slots = slots @@ @])
+WebPage(s) == WebPageAt(s, s.realmId)
+SetWebPage(s, slots) == SetWebPageAt(s, s.realmId, slots)
+WebPageOf(s, v) == LET slots == O(s, v).slots IN IF "page" \in DOMAIN slots THEN slots.page ELSE 0
+WebIsActive(s, v) == WebPageOf(s, v) # 0
+WebWindowAt(s, id) == Obj(s.realms[id].intrinsics["GlobalObject"])
+\* Runs an operation, whose result has a state s, in the realm of a page.
+WebInPage(s, id, Run(_)) ==
+  IF id \in {0, s.realmId} THEN Run(s) ELSE LET r == Run(EnterRealm(s, id)) IN [r EXCEPT !.s = EnterRealm(@, s.realmId)]
+WebPageOfNode(s, node) == WebPageOf(s, O(s, node).slots.doc)
+\* The page of the realm that a callback is of.
+WebPageOfCallback(s, callback) ==
+  IF ~IsCallable(s, callback) THEN s.realmId ELSE LET realm == GetFunctionRealm(s, callback) IN IF IsAbrupt(realm) THEN s.realmId ELSE Val(realm)

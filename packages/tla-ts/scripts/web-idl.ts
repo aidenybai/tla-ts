@@ -462,15 +462,25 @@ export const writeWebTables = (
   const exoticArms = new Map(
     EXOTIC_OPERATORS.map((operator): [string, ExoticArm[]] => [operator.kind, []]),
   );
-  const writeArguments = (args: readonly Argument[]) =>
+  const isDictionary = (argument: Argument | undefined) =>
+    typeof argument?.idlType.idlType === "string" && idl.dictionaries.has(argument.idlType.idlType);
+  const writeOverloads = (overloads: readonly { arguments: readonly Argument[] }[]) =>
     getTuple(
-      args.map((argument) => {
-        const missing =
-          argument.default === null || isUndefinedDefault(argument.default)
-            ? "Absent"
-            : getDefault(argument.default);
-        return `[t |-> ${writeType(argument.idlType, argument.extAttrs)}, opt |-> ${getBoolean(argument.optional)}, rest |-> ${getBoolean(argument.variadic)}, default |-> ${missing}]`;
-      }),
+      overloads.map((overload) =>
+        getTuple(
+          overload.arguments.map((argument, index) => {
+            const missing =
+              argument.default === null || isUndefinedDefault(argument.default)
+                ? "Absent"
+                : getDefault(argument.default);
+            const type = writeType(argument.idlType, argument.extAttrs);
+            const isTagged =
+              argument.idlType.generic === "sequence" &&
+              overloads.some((other) => isDictionary(other.arguments[index]));
+            return `[t |-> ${isTagged ? `[k |-> "union", ts |-> ${getTuple([type])}]` : type}, opt |-> ${getBoolean(argument.optional)}, rest |-> ${getBoolean(argument.variadic)}, default |-> ${missing}]`;
+          }),
+        ),
+      ),
     );
   const getLength = (overloads: readonly { arguments: readonly Argument[] }[]) =>
     Math.min(
@@ -541,7 +551,7 @@ export const writeWebTables = (
         eventInits.push(`${name} |-> ${getText(initializer)}`);
       }
       arms.push(
-        `m = "constructor" -> LET r == WebConstruct(s, f, ${getText(name)}, args, nt, ${getTuple(constructors.map((member) => writeArguments(member.arguments)))}) IN IF IsAbrupt(r) THEN r ELSE ${isEvent ? "WebEventNew" : `${name}_new`}(r.s, Val(r).this, Val(r).args)`,
+        `m = "constructor" -> LET r == WebConstruct(s, f, ${getText(name)}, args, nt, ${writeOverloads(constructors)}) IN IF IsAbrupt(r) THEN r ELSE ${isEvent ? "WebEventNew" : `${name}_new`}(r.s, Val(r).this, Val(r).args)`,
       );
     } else if (constructors.length === 0 && definition.kind === "interface") {
       arms.push(`m = "constructor" -> ThrowTypeError(s)`);
@@ -763,7 +773,7 @@ export const writeWebTables = (
         const call = hasReactions
           ? `WebReact(${operator}(WebReactions(r.s), Val(r).this, Val(r).args))`
           : `${operator}(r.s, Val(r).this, Val(r).args)`;
-        const body = `LET r == WebOperation(s, ${getText(name)}, ${getBoolean(isReceiverless)}, this, args, ${getTuple(overloads.map((overload) => writeArguments(overload.arguments)))}) IN IF IsAbrupt(r) THEN r ELSE ${call}`;
+        const body = `LET r == WebOperation(s, ${getText(name)}, ${getBoolean(isReceiverless)}, this, args, ${writeOverloads(overloads)}) IN IF IsAbrupt(r) THEN r ELSE ${call}`;
         arms.push(`m = ${getText(id)} -> ${isPromise ? `WebPromise(${body})` : body}`);
       } else if (isDefaultJson && implemented.has("WebDefaultToJson")) {
         members[members.length - 1] = { id: `${name}.toJSON()`, isImplemented: true };

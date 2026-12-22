@@ -11,11 +11,11 @@ WebShadowHosts ==
   {N("article"), N("aside"), N("blockquote"), N("body"), N("div"), N("footer"), N("h1"), N("h2"), N("h3"), N("h4"), N("h5"), N("h6"),
    N("header"), N("main"), N("nav"), N("p"), N("section"), N("span")}
 \* Attaches a shadow root, whose value is the root.
-WebAttachShadow(s, element, init) ==
+WebAttachShadow(s, element, init, registry) ==
   LET slots == O(s, element).slots
       known == WebShadowOf(s, element)
-      definition == WebDefinitionAt(s, slots.local, WebIsValue(s, element))
-      root == WebNewNode(s, "ShadowRoot", slots.doc, init @@ [host |-> element, isDeclarative |-> FALSE, listeners |-> <<>>, handlers |-> <<>>,
+      definition == WebDefinitionFor(s, element)
+      root == WebNewNode(s, "ShadowRoot", slots.doc, init @@ WebRegistrySlot(s, slots.doc, registry) @@ [host |-> element, isDeclarative |-> FALSE, listeners |-> <<>>, handlers |-> <<>>,
                          isAvailable |-> WebCustomState(s, element) \in {"precustomized", "custom"}])
   IN CASE slots.ns # WebHtmlNamespace \/ (slots.local \notin WebShadowHosts /\ ~WebIsCustomName(slots.local)) -> WebThrow(s, "NotSupportedError")
        [] definition # 0 /\ WebState(s).definitions[definition].isShadowless -> WebThrow(s, "NotSupportedError")
@@ -23,10 +23,11 @@ WebAttachShadow(s, element, init) ==
        [] ~O(s, known).slots.isDeclarative \/ O(s, known).slots.mode # init.mode -> WebThrow(s, "NotSupportedError")
        [] OTHER -> Ok(SetSlots(WebRemoveEach(s, WebChildren(s, known)), known, [isDeclarative |-> FALSE]), known)
 Element_attachShadow(s, this, a) ==
-  IF "customElementRegistry" \in DOMAIN a[1] THEN WebStopWhere("a scoped custom element registry")
-  ELSE WebAttachShadow(s, this, [mode |-> IF a[1]["mode"] = SV("open") THEN "open" ELSE "closed",
+  LET doc == O(s, this).slots.doc
+      registry == IF "customElementRegistry" \in DOMAIN a[1] THEN a[1]["customElementRegistry"] ELSE WebDocumentRegistry(s, doc)
+  IN IF WebIsForeignRegistry(s, registry, doc) THEN WebThrow(s, "NotSupportedError") ELSE WebAttachShadow(s, this, [mode |-> IF a[1]["mode"] = SV("open") THEN "open" ELSE "closed",
                                  assignment |-> IF a[1]["slotAssignment"] = SV("manual") THEN "manual" ELSE "named",
-                                 delegates |-> a[1]["delegatesFocus"], clonable |-> a[1]["clonable"], serializable |-> a[1]["serializable"]])
+                                 delegates |-> a[1]["delegatesFocus"], clonable |-> a[1]["clonable"], serializable |-> a[1]["serializable"]], registry)
 Element_get_shadowRoot(s, this) ==
   LET shadow == WebShadowOf(s, this) IN Ok(s, IF shadow = Null \/ O(s, shadow).slots.mode = "closed" THEN Null ELSE shadow)
 ShadowRoot_get_mode(s, this) == Ok(s, IF O(s, this).slots.mode = "open" THEN SV("open") ELSE SV("closed"))
@@ -121,7 +122,7 @@ WebSlotAttrChanged(s, element, local) ==
 WebCloneShadow(s, node, copy, doc) ==
   LET shadow == WebShadowOf(s, node)
       slots == O(s, shadow).slots
-      made == WebAttachShadow(s, copy, [name \in {"mode", "assignment", "delegates", "clonable", "serializable"} |-> slots[name]])
+      made == WebAttachShadow(s, copy, [name \in {"mode", "assignment", "delegates", "clonable", "serializable"} |-> slots[name]], WebCloneRegistry(s, shadow, doc, Null))
       root == Val(made)
   IN IF shadow = Null THEN s ELSE IF slots.clonable # True THEN s
-     ELSE WebCloneEach(SetSlots(made.s, root, [isDeclarative |-> slots.isDeclarative]), WebChildren(s, shadow), doc, root)
+     ELSE WebCloneEach(SetSlots(made.s, root, [isDeclarative |-> slots.isDeclarative, isKept |-> WebIsKept(s, shadow)]), WebChildren(s, shadow), doc, root, Null)

@@ -15,7 +15,7 @@ Document_names(s, this) ==
                 SelectSeq(<<WebAttrOf(s, element, N("id")), WebAttrOf(s, element, N("name"))>>, LAMBDA name : WebIsNamed(s, element, name))), <<>>)
 Document_named(s, this, name) ==
   LET found == SelectSeq(WebNamedElements(s, this), LAMBDA element : WebIsNamed(s, element, name)) IN
-  IF Len(found) = 1 THEN IF WebIsHtml(s, found[1], {N("iframe")}) THEN WebStopWhere("an iframe") ELSE Ok(s, found[1])
+  IF Len(found) = 1 THEN Ok(s, IF WebFrameOf(s, found[1]) # 0 THEN WebWindowAt(s, WebFrameOf(s, found[1])) ELSE found[1])
   ELSE WebCollection(s, "HTMLCollection", this, [kind |-> "named", name |-> name])
 \* The named properties of a Window (HTML §7.2.2.3).
 WebIsWindowNamed(s, element, name) ==
@@ -23,9 +23,10 @@ WebIsWindowNamed(s, element, name) ==
   /\ \/ WebAttrOf(s, element, N("id")) = name
      \/ WebAttrOf(s, element, N("name")) = name /\ WebIsHtml(s, element, WebNamers)
 WebWindowNamed(s, name) ==
-  LET found == SelectSeq(WebDescendants(s, WebState(s).document), LAMBDA element : WebIsWindowNamed(s, element, name)) IN
+  LET found == SelectSeq(WebDescendants(s, WebPage(s).document), LAMBDA element : WebIsWindowNamed(s, element, name)) IN
   IF name = <<>> THEN <<>>
-  ELSE IF \E element \in Range(found) : WebIsHtml(s, element, {N("iframe")}) /\ WebAttrOf(s, element, N("name")) = name THEN WebStopWhere("an iframe") ELSE found
+  ELSE LET frames == SelectSeq(WebFrames(s, WebPage(s).document), LAMBDA page : WebPageAt(s, page).name = Str(name))
+       IN IF frames # <<>> THEN <<WebWindowAt(s, frames[1])>> ELSE found
 Document_getElementsByName(s, this, a) == WebCollection(s, "NodeList", this, [kind |-> "name", name |-> a[1].value])
 
 \* An element's data-* attributes (HTML §3.2.6.6).

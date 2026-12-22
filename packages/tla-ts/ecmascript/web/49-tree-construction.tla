@@ -207,13 +207,16 @@ HtmlAttribute(attr, ns) ==
     [] OTHER -> WebAttr(Null, Null, attr.name, attr.value)
 HtmlAddAttributes(s, element, attrs, i) == IF i > Len(attrs) THEN s ELSE HtmlAddAttributes(WebAppendAttr(s, element, attrs[i]), element, attrs, i + 1)
 \* Creates an element for a token, and returns the new state and the element.
-HtmlCreate(s, t, ns, parent) ==
+HtmlCreate(s, t, ns, parent, isFragment) ==
   LET doc == O(s, parent).slots.doc
       marks == {i \in DOMAIN t.attrs : t.attrs[i].name = N("is")}
       is == IF marks = {} \/ ns # "html" THEN Absent ELSE t.attrs[CHOOSE i \in marks : TRUE].value
-      isCustom == WebState(s).definitions # <<>> /\ ns = "html" /\ doc = WebState(s).document /\ WebDefinitionAt(s, t.name, is) # 0
-      element == WebCreateElement(IF isCustom THEN WebReactions(WebCheckpoint(s)) ELSE s, doc, HtmlNamespaces[ns], Null, t.name, is, TRUE)
-      s1 == IF ns = "html" /\ t.tag = "script" THEN SetSlots(element.s, element.v, [isParserInserted |-> TRUE]) ELSE element.s
+      isKept == ns = "html" /\ \E i \in DOMAIN t.attrs : t.attrs[i].name = N("customelementregistry")
+      registry == IF isKept THEN Null ELSE WebRegistryOf(s, parent)
+      isCustom == ns = "html" /\ ~isFragment /\ WebDefinitionAt(s, registry, t.name, is) # 0
+      element == WebCreateElement(IF isCustom THEN WebReactions(WebCheckpoint(s)) ELSE s, doc, HtmlNamespaces[ns], Null, t.name, is, isCustom, registry)
+      s0 == IF isKept THEN SetSlots(element.s, element.v, [isKept |-> TRUE]) ELSE element.s
+      s1 == IF ns = "html" /\ t.tag = "script" THEN SetSlots(s0, element.v, [isParserInserted |-> TRUE]) ELSE s0
       s2 == HtmlAddAttributes(s1, element.v, [i \in DOMAIN t.attrs |-> HtmlAttribute(t.attrs[i], ns)], 1)
   IN [s |-> IF isCustom THEN WebReact(Ok(s2, Undefined)).s ELSE s2, v |-> element.v]
 HtmlPut(s, node, at) ==
@@ -224,7 +227,7 @@ HtmlIsPoint(t, ns) ==
   \/ ns = "math" /\ t.name = N("annotation-xml")
      /\ \E i \in DOMAIN t.attrs : t.attrs[i].name = N("encoding") /\ WebLower(t.attrs[i].value) \in {N("text/html"), N("application/xhtml+xml")}
 HtmlAddAt(h, t, ns, at) ==
-  LET made == HtmlCreate(h.s, t, ns, at.parent)
+  LET made == HtmlCreate(h.s, t, ns, at.parent, h.context # Absent)
       owned == IF h.form = Null \/ ns # "html" \/ HtmlHasTemplate(h) THEN made.s ELSE WebAssociate(made.s, made.v, h.form, at.parent)
       isReacting == WebState(owned).definitions # <<>> /\ h.context = Absent
       placed == IF isReacting THEN WebReact(Ok(HtmlPut(WebReactions(owned), made.v, at), Undefined)).s ELSE HtmlPut(owned, made.v, at)
@@ -374,12 +377,14 @@ HtmlOpenShadow(from, t) ==
       Named(name) == {i \in DOMAIN t.attrs : t.attrs[i].name = name}
       Value(name) == IF Named(name) = {} THEN <<>> ELSE WebLower(t.attrs[CHOOSE i \in Named(name) : TRUE].value)
       host == HtmlCurrent(h).el
+      isKept == Named(N("shadowrootcustomelementregistry")) # {}
+      registry == IF isKept THEN Null ELSE WebDocumentRegistry(h.s, O(h.s, host).slots.doc)
       made == WebAttachShadow(h.s, host, [mode |-> IF Value(N("shadowrootmode")) = N("open") THEN "open" ELSE "closed",
                               assignment |-> IF Value(N("shadowrootslotassignment")) = N("manual") THEN "manual" ELSE "named",
                               delegates |-> Bool(Named(N("shadowrootdelegatesfocus")) # {}), clonable |-> Bool(Named(N("shadowrootclonable")) # {}),
-                              serializable |-> Bool(Named(N("shadowrootserializable")) # {})])
-      template == HtmlCreate(made.s, t, "html", host)
-      s1 == SetSlots(SetSlots(template.s, template.v, [content |-> Val(made)]), Val(made), [isDeclarative |-> TRUE, isAvailable |-> TRUE])
+                              serializable |-> Bool(Named(N("shadowrootserializable")) # {})], registry)
+      template == HtmlCreate(made.s, t, "html", host, TRUE)
+      s1 == SetSlots(SetSlots(template.s, template.v, [content |-> Val(made)]), Val(made), [isDeclarative |-> TRUE, isAvailable |-> TRUE, isKept |-> isKept])
       isPlain == WebShadowOf(h.s, host) # Null \/ IsAbrupt(made)
       opened == IF isPlain THEN HtmlAdd(HtmlMark(h), t) ELSE [HtmlMark(h) EXCEPT !.s = s1, !.stack = Append(@, HtmlEntry(template.v, "html", t.name, FALSE))]
   IN [opened EXCEPT !.isFramesetOk = FALSE, !.mode = "in template", !.templates = Append(@, "in template")]
@@ -535,7 +540,7 @@ HtmlAdoptBlock(h, active, open, block) ==
       inner == HtmlAdoptInner([h |-> h, last |-> furthest.el, bookmark |-> active, isMoved |-> FALSE], open, block - 1, 1)
       s1 == HtmlPut(inner.h.s, inner.last, HtmlLocation(inner.h, h.stack[open - 1]))
       at == HtmlInside(inner.h, furthest.el, Null)
-      made == HtmlCreate(s1, formatting.token, "html", at.parent)
+      made == HtmlCreate(s1, formatting.token, "html", at.parent, h.context # Absent)
       s2 == WebInsert(HtmlMoveChildren(made.s, WebChildren(made.s, furthest.el), made.v), made.v, at.parent, at.child)
       old == HtmlPlaceOf(inner.h.active, Len(inner.h.active), formatting.el)
       others == HtmlWithout(inner.h.active, old)
@@ -546,13 +551,16 @@ HtmlAdoptBlock(h, active, open, block) ==
                      !.active = SubSeq(others, 1, mark - 1) \o <<[formatting EXCEPT !.el = made.v]>> \o SubSeq(others, mark, Len(others)),
                      !.stack = SubSeq(stack, 1, below) \o <<HtmlEntry(made.v, "html", formatting.token.name, FALSE)>>
                                \o SubSeq(stack, below + 1, Len(stack))]
-HtmlMoveChildren(s, nodes, parent) == IF nodes = <<>> THEN s ELSE HtmlMoveChildren(WebInsert(s, Head(nodes), parent, Null), Tail(nodes), parent)
+\* A custom element's reactions can have moved the new parent below a node, which then stays.
+HtmlMoveChildren(s, nodes, parent) ==
+  IF nodes = <<>> THEN s
+  ELSE HtmlMoveChildren(IF WebIsIncludingAncestor(s, Head(nodes), parent) THEN s ELSE WebInsert(s, Head(nodes), parent, Null), Tail(nodes), parent)
 HtmlAdoptInner(r, open, i, count) ==
   IF i = open THEN r ELSE
   LET h == r.h
       active == HtmlPlaceOf(h.active, Len(h.active), h.stack[i].el)
       token == h.active[active].token
-      made == HtmlCreate(h.s, token, "html", HtmlInside(h, h.stack[open - 1].el, Null).parent)
+      made == HtmlCreate(h.s, token, "html", HtmlInside(h, h.stack[open - 1].el, Null).parent, h.context # Absent)
   IN IF active = 0 \/ count > 3
      THEN HtmlAdoptInner([r EXCEPT !.h = [h EXCEPT !.stack = HtmlWithout(@, i), !.active = IF active = 0 THEN @ ELSE HtmlWithout(@, active)],
                                    !.bookmark = IF active # 0 /\ active < @ THEN @ - 1 ELSE @], open, i - 1, count + 1)

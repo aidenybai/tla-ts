@@ -12,7 +12,7 @@ WebFlatParent(s, node) ==
   LET slot == WebLink(s, node, "assigned")
       parent == WebLink(s, node, "parent")
   IN IF slot # Null THEN slot ELSE IF WebIsShadowRoot(s, node) THEN O(s, node).slots.host ELSE parent
-WebIsRendered(s, element) == WebRootHost(s, element) = WebState(s).document /\ WebIsUnhidden(s, element)
+WebIsRendered(s, element) == WebIsActive(s, WebRootHost(s, element)) /\ WebIsUnhidden(s, element)
 WebIsUnhidden(s, node) ==
   IF node = Null THEN TRUE ELSE IF WebIs(s, node, "Element") /\ WebStyleHides(s, node) THEN FALSE ELSE WebIsUnhidden(s, WebFlatParent(s, node))
 WebIsInert(s, node) ==
@@ -33,7 +33,7 @@ WebIsFocusable(s, element) ==
 WebDelegates(s, element) == LET shadow == WebShadowOf(s, element) IN shadow # Null /\ O(s, shadow).slots.delegates = True
 WebFocusArea(s, element) ==
   LET shadow == WebShadowOf(s, element) IN
-  IF WebDelegates(s, element) THEN IF WebState(s).focused # Null /\ WebIsIncludingAncestor(s, shadow, WebState(s).focused) THEN Null ELSE WebFocusDelegate(s, shadow)
+  IF WebDelegates(s, element) THEN IF WebPage(s).focused # Null /\ WebIsIncludingAncestor(s, shadow, WebPage(s).focused) THEN Null ELSE WebFocusDelegate(s, shadow)
   ELSE IF WebIsFocusable(s, element) THEN element ELSE Null
 WebFocusDelegate(s, shadow) ==
   LET nodes == SelectSeq(WebInclusiveDescendants(s, shadow), LAMBDA x : WebIs(s, x, "Element"))
@@ -46,41 +46,51 @@ WebFireFocus(s, target, type, related, bubbles) ==
 \* Moves the focus to an element or Null, with the events of the focus update steps, and focusout
 \* and focusin as browsers order them (UI Events §3.3.2).
 WebMoveFocus(s, to) ==
-  LET from == WebState(s).focused
-      s1 == SetWebState(s, [focused |-> Null])
+  LET from == WebPage(s).focused
+      s1 == SetWebPage(s, [focused |-> Null])
       s2 == IF from = Null THEN s1 ELSE WebFireFocus(WebChangeOnBlur(s1, from), from, N("blur"), to, False)
       s3 == IF from = Null THEN s2 ELSE WebFireFocus(s2, from, N("focusout"), to, True)
-      s4 == SetWebState(s3, [focused |-> to])
+      s4 == WebFocusFrame(SetWebPage(s3, [focused |-> to]), TRUE)
       s5 == WebFireFocus(s4, to, N("focus"), from, False)
-  IN IF from = to THEN s ELSE IF to = Null \/ WebState(s3).focused # Null THEN s3
-     ELSE IF WebState(s5).focused # to THEN s5 ELSE WebFireFocus(s5, to, N("focusin"), from, True)
+  IN IF from = to THEN s ELSE IF WebPage(s3).focused # Null THEN s3 ELSE IF to = Null THEN WebFocusFrame(s3, FALSE)
+     ELSE IF WebPage(s5).focused # to THEN s5 ELSE WebFireFocus(s5, to, N("focusin"), from, True)
+\* The focus of the page that embeds the current one is then the frame, or is lost with it.
+WebFocusFrame(s, isFocused) ==
+  LET container == WebPage(s).container IN
+  IF container = Null THEN s ELSE
+  EnterRealm(WebFocusFrame(SetWebPage(EnterRealm(s, WebPageOfNode(s, container)), [focused |-> IF isFocused THEN container ELSE Null]), isFocused), s.realmId)
 \* A control's change event waits for its own user's edits, which no page here has.
 WebChangeOnBlur(s, element) == s
-HTMLOrSVGOrMathMLElement_focus(s, this, a) ==
-  LET area == IF WebRootHost(s, this) = WebState(s).document THEN WebFocusArea(s, this) ELSE Null
+HTMLOrSVGOrMathMLElement_focus(s, this, a) == WebInPage(s, WebPageOfNode(s, this), LAMBDA t : WebFocusOn(t, this, a))
+WebFocusOn(s, this, a) ==
+  LET area == IF WebIsActive(s, WebRootHost(s, this)) THEN WebFocusArea(s, this) ELSE Null
       isShown == ~("focusVisible" \in DOMAIN a[1] /\ a[1]["focusVisible"] = False)
   IN Ok(IF area = Null THEN s ELSE WebMoveFocus(SetWebState(s, [isFocusShown |-> isShown]), area), Undefined)
-HTMLOrSVGOrMathMLElement_blur(s, this, a) ==
-  LET from == WebState(s).focused
+HTMLOrSVGOrMathMLElement_blur(s, this, a) == WebInPage(s, WebPageOfNode(s, this), LAMBDA t : WebBlurOn(t, this))
+WebBlurOn(s, this) ==
+  LET from == WebPage(s).focused
       isMine == from # Null /\ (from = this \/ (WebDelegates(s, this) /\ WebIsIncludingAncestor(s, WebShadowOf(s, this), from)))
   IN Ok(IF isMine THEN WebMoveFocus(s, Null) ELSE s, Undefined)
 Window_focus(s, this, a) == Ok(s, Undefined)
 Window_blur(s, this, a) == Ok(s, Undefined)
-Document_hasFocus(s, this, a) == Ok(s, Bool(this = WebState(s).document))
+Document_hasFocus(s, this, a) == Ok(s, Bool(WebIsActive(s, this)))
 \* The focus of a page whose focused element left it, which no event tells of.
 WebFocusRemoved(s, node) ==
-  IF WebState(s).focused = Null THEN s ELSE IF WebIsIncludingAncestor(s, node, WebState(s).focused) THEN SetWebState(s, [focused |-> Null]) ELSE s
+  LET id == IF WebPageOfNode(s, node) = 0 THEN s.realmId ELSE WebPageOfNode(s, node)
+      focused == WebPageAt(s, id).focused
+  IN IF focused = Null THEN s ELSE IF WebIsIncludingAncestor(s, node, focused) THEN SetWebPageAt(s, id, [focused |-> Null]) ELSE s
 DocumentOrShadowRoot_get_activeElement(s, this) ==
-  LET focused == WebState(s).focused
+  LET focused == WebFocusedOf(s, this)
       found == IF focused = Null \/ (this # O(s, this).slots.doc /\ ~WebIsShadowRoot(s, this)) THEN Null ELSE WebRetarget(s, focused, this)
       body == WebBody(s, this)
   IN Ok(s, IF found # Null /\ WebRoot(s, found) = this THEN found
            ELSE IF WebIsShadowRoot(s, this) THEN Null ELSE IF body # Null THEN body ELSE WebDocumentElement(s, this))
 \* Whether :focus matches an element: the focused one, or a host whose shadow tree has it.
+WebFocusedOf(s, node) == LET id == WebPageOfNode(s, node) IN IF id = 0 THEN Null ELSE WebPageAt(s, id).focused
 WebMatchesFocus(s, node) ==
-  LET focused == WebState(s).focused IN
+  LET focused == WebFocusedOf(s, node) IN
   focused # Null /\ (focused = node \/ (WebShadowOf(s, node) # Null /\ WebIsIncludingAncestor(s, WebShadowOf(s, node), focused)))
-WebHoldsFocus(s, node) == WebState(s).focused # Null /\ WebHoldsFlat(s, node, WebState(s).focused)
+WebHoldsFocus(s, node) == WebFocusedOf(s, node) # Null /\ WebHoldsFlat(s, node, WebFocusedOf(s, node))
 WebHoldsFlat(s, node, below) == IF below = Null THEN FALSE ELSE below = node \/ WebHoldsFlat(s, node, WebFlatParent(s, below))
 
 \* innerText and outerText (HTML §3.2.7), whose getter needs a layout for an element that is

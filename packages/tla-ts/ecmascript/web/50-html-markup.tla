@@ -16,10 +16,12 @@ HtmlParseFragment(s, target, markup) ==
       slots == O(s, element).slots
       ns == HtmlNamespaceName(slots.ns)
       entry == HtmlEntry(element, ns, slots.local, HtmlIsPoint([name |-> slots.local, attrs |-> slots.attrs], ns))
-      isScripted == slots.doc = WebState(s).document
+      isScripted == WebIsActive(s, slots.doc)
       doc == WebNewDocument(s, "Document", "html", N("text/html"), N("about:blank"))
       root == WebNewElement(SetSlots(doc.s, doc.v, [mode |-> O(s, slots.doc).slots.mode]), doc.v, WebHtmlNamespace, Null, N("html"))
-      fragment == WebNewNode(WebInsert(root.s, root.v, doc.v, Null), "DocumentFragment", slots.doc, <<>>)
+      own == IF WebIs(s, target, "Element") \/ WebIsShadowRoot(s, target) THEN WebOwnRegistry(s, target) ELSE Null
+      rooted == WebInsert(root.s, root.v, doc.v, Null)
+      fragment == WebNewNode(rooted, "DocumentFragment", O(s, target).slots.doc, IF own = Absent THEN <<>> ELSE [registry |-> own])
       h == [HtmlNewParser(fragment.s, doc.v, markup) EXCEPT
               !.context = entry, !.target = fragment.v, !.isScripted = isScripted, !.state = HtmlTokenizerState(entry, isScripted),
               !.stack = <<HtmlEntry(root.v, "html", N("html"), FALSE)>>, !.templates = IF entry.tag = "template" THEN <<"in template">> ELSE <<>>,
@@ -54,7 +56,7 @@ HtmlIsVoid(s, node) == WebIsHtml(s, node, HtmlVoid)
 HtmlSerializeText(s, node) ==
   LET slots == O(s, node).slots
       parent == slots.parent
-  IN IF parent # Null /\ (WebIsHtml(s, parent, HtmlLiteral) \/ (WebIsHtml(s, parent, {N("noscript")}) /\ slots.doc = WebState(s).document)) THEN slots.data
+  IN IF parent # Null /\ (WebIsHtml(s, parent, HtmlLiteral) \/ (WebIsHtml(s, parent, {N("noscript")}) /\ WebIsActive(s, slots.doc))) THEN slots.data
      ELSE HtmlEscape(slots.data, FALSE)
 HtmlSerializeOne(s, node) ==
   LET slots == O(s, node).slots
@@ -62,7 +64,10 @@ HtmlSerializeOne(s, node) ==
       attributes == ConcatMap(slots.attrs, LAMBDA attr : <<32>> \o HtmlAttributeName(attr) \o <<61, 34>> \o HtmlEscape(attr.value, TRUE) \o <<34>>)
       is == WebIsValue(s, node)
       isShown == is # Absent /\ WebAttrAt(s, node, Null, N("is")) = 0
-      start == <<60>> \o name \o (IF isShown THEN N(" is=\"") \o HtmlEscape(is, TRUE) \o <<34>> ELSE <<>>) \o attributes \o <<62>>
+      registry == WebRegistryOf(s, node)
+      isApart == /\ WebOwnRegistry(s, node) # Absent /\ slots.ns = WebHtmlNamespace /\ WebAttrAt(s, node, Null, N("customelementregistry")) = 0
+                 /\ registry # WebInheritedRegistry(s, node) /\ (registry = Null \/ WebIsScoped(s, registry))
+      start == <<60>> \o name \o (IF isApart THEN N(" customelementregistry=\"\"") ELSE <<>>) \o (IF isShown THEN N(" is=\"") \o HtmlEscape(is, TRUE) \o <<34>> ELSE <<>>) \o attributes \o <<62>>
   IN CASE WebIs(s, node, "Element") -> IF HtmlIsVoid(s, node) THEN start ELSE start \o HtmlSerialize(s, node) \o <<60, 47>> \o name \o <<62>>
        [] WebIs(s, node, "Text") -> HtmlSerializeText(s, node)
        [] WebIs(s, node, "Comment") -> N("<!--") \o slots.data \o N("-->")
@@ -78,7 +83,7 @@ ShadowRoot_get_innerHTML(s, this) == HtmlSerialized(s, this, HtmlSerialize(s, th
 Element_get_outerHTML(s, this) == HtmlSerialized(s, this, HtmlSerializeOne(s, this))
 Element_set_innerHTML(s, this, v) ==
   LET target == IF WebIsHtml(s, this, {N("template")}) THEN O(s, this).slots.content ELSE this
-      fragment == HtmlFragment(s, this, v)
+      fragment == HtmlFragment(s, target, v)
   IN Ok(WebReplaceAll(fragment.s, fragment.v, target), Undefined)
 ShadowRoot_set_innerHTML(s, this, v) == LET fragment == HtmlFragment(s, this, v) IN Ok(WebReplaceAll(fragment.s, fragment.v, this), Undefined)
 HtmlBodyFor(s, node) == WebNewElement(s, O(s, node).slots.doc, WebHtmlNamespace, Null, N("body"))
@@ -108,7 +113,7 @@ HTMLTemplateElement_get_content(s, this) == Ok(s, O(s, this).slots.content)
 
 DOMParser_new(s, this, a) == Ok(s, this)
 DOMParser_parseFromString(s, this, a) ==
-  LET doc == WebNewDocument(s, "Document", "html", N("text/html"), O(s, WebState(s).document).slots.url)
+  LET doc == WebNewDocument(s, "Document", "html", N("text/html"), O(s, WebPage(s).document).slots.url)
       parsed == HtmlParse(HtmlNewParser(doc.s, doc.v, HtmlMarkup(a[1])))
   IN IF a[2].value # N("text/html") THEN WebStopWhere("a parser of XML") ELSE Ok(parsed.s, doc.v)
 

@@ -209,7 +209,7 @@ StaticRange_new(s, this, a) ==
 WebAddRange(s, range, start, end) ==
   LET s1 == SetSlots(s, range, [start |-> start, end |-> end]) IN SetWebState(s1, [ranges |-> Append(WebState(s1).ranges, range)])
 WebNewRange(s, start, end) == LET made == WebAlloc(s, "Range", <<>>) IN Ok(WebAddRange(made.s, made.v, start, end), made.v)
-Range_new(s, this, a) == LET start == WebPoint(WebState(s).document, 0) IN Ok(WebAddRange(s, this, start, start), this)
+Range_new(s, this, a) == LET start == WebPoint(WebPage(s).document, 0) IN Ok(WebAddRange(s, this, start, start), this)
 Document_createRange(s, this, a) == WebNewRange(s, WebPoint(this, 0), WebPoint(this, 0))
 Range_cloneRange(s, this, a) == WebNewRange(s, O(s, this).slots.start, O(s, this).slots.end)
 Range_detach(s, this, a) == Ok(s, Undefined)
@@ -217,7 +217,7 @@ Range_get_commonAncestorContainer(s, this) == LET slots == O(s, this).slots IN O
 WebPutRange(s, this, start, end) ==
   LET slots == O(s, this).slots IN
   IF slots.start = start /\ slots.end = end THEN Ok(s, Undefined)
-  ELSE LET s1 == SetSlots(s, this, [start |-> start, end |-> end]) IN Ok(IF WebState(s).selected = this THEN WebNoteSelection(s1) ELSE s1, Undefined)
+  ELSE LET s1 == SetSlots(s, this, [start |-> start, end |-> end]) IN Ok(IF WebPage(s).selected = this THEN WebNoteSelection(s1) ELSE s1, Undefined)
 WebRangeRoot(s, this) == WebRoot(s, O(s, this).slots.start.node)
 WebSetBoundary(s, this, node, offset, isStart) ==
   LET slots == O(s, this).slots
@@ -315,7 +315,7 @@ WebContents(s, range, start, end, isClone) ==
       point == WebCollapsePoint(s, start, end)
       s1 == IF isClone \/ range = Absent THEN fragment.s ELSE WebPutRange(fragment.s, range, point, point).s
       s2 == IF first = Null THEN s1 ELSE WebContentsPart(s1, first, start, WebPoint(first, WebNodeLength(s, first)), fragment.v, isClone)
-      s3 == IF isClone THEN WebCloneEach(s2, inner, O(s, start.node).slots.doc, fragment.v) ELSE WebAppendNodes(s2, inner, fragment.v)
+      s3 == IF isClone THEN WebCloneEach(s2, inner, O(s, start.node).slots.doc, fragment.v, Null) ELSE WebAppendNodes(s2, inner, fragment.v)
       s4 == IF last = Null THEN s3 ELSE WebContentsPart(s3, last, WebPoint(last, 0), end, fragment.v, isClone)
   IN CASE start = end -> Ok(fragment.s, fragment.v)
        [] start.node = end.node /\ WebIs(s, start.node, "CharacterData") -> Ok(WebContentsPart(fragment.s, start.node, start, end, fragment.v, isClone), fragment.v)
@@ -324,7 +324,7 @@ WebContents(s, range, start, end, isClone) ==
 WebAppendNodes(s, nodes, parent) == IF nodes = <<>> THEN s ELSE WebAppendNodes(WebInsert(s, Head(nodes), parent, Null), Tail(nodes), parent)
 \* Puts the part of a child between two points into a fragment.
 WebContentsPart(s, child, start, end, fragment, isClone) ==
-  LET copy == WebCloneOne(s, child, O(s, child).slots.doc)
+  LET copy == WebCloneOne(s, child, O(s, child).slots.doc, Null)
       isData == WebIs(s, child, "CharacterData")
       s1 == IF ~isData THEN copy.s ELSE SetSlots(copy.s, copy.v, [data |-> SubSeq(O(s, child).slots.data, start.offset + 1, end.offset)])
       s2 == WebInsert(s1, copy.v, fragment, Null)
