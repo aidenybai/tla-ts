@@ -148,13 +148,28 @@ BeaconSend(s, address, data) ==
       type == Val(from).type
       list == IF type = Absent THEN <<>> ELSE <<<<N("Content-Type"), type>>>>
       isSafe == type = Absent \/ (IF type = Absent THEN TRUE ELSE FetchIsSafeHeader(N("content-type"), type))
-      plan == [urls |-> <<url.url>>, method |-> N("POST"), list |-> list, body |-> Val(from).body.source, hasSource |-> TRUE, mode |-> IF isSafe THEN N("no-cors") ELSE N("cors"), credentials |-> N("include"),
-               cache |-> N("default"), redirect |-> N("follow"), referrer |-> N("about:client"), policy |-> <<>>, destination |-> <<>>, integrity |-> <<>>, keepalive |-> TRUE, origin |-> WebOriginUrl(s),
-               taint |-> "basic", isTainted |-> FALSE, isUntimed |-> FALSE, isPassword |-> FALSE, isUpload |-> FALSE, count |-> 0, inFlight |-> 0]
+      plan == [BeaconPlan(s, url.url, list, Val(from).body.source) EXCEPT !.mode = IF isSafe THEN N("no-cors") ELSE N("cors")]
       size == IF plan.body = Absent THEN 0 ELSE Len(plan.body)
   IN IF ~url.ok THEN ThrowTypeError(s) ELSE IF url.url.scheme \notin {N("http"), N("https")} THEN ThrowTypeError(s)
      ELSE IF IsAbrupt(from) THEN from ELSE IF size + NetInFlight(s) > 65536 THEN Ok(from.s, False)
-     ELSE Ok(WebAddTimer(from.s, NumFromInt(0), [kind |-> "beacon", plan |-> plan, start |-> WebNowNumber(s)]).s, True)
+     ELSE Ok(BeaconLater(from.s, plan, N("beacon")), True)
+BeaconPlan(s, url, list, body) ==
+  [urls |-> <<url>>, method |-> N("POST"), list |-> list, body |-> body, hasSource |-> TRUE, mode |-> N("no-cors"), credentials |-> N("include"),
+   cache |-> N("default"), redirect |-> N("follow"), referrer |-> N("about:client"), policy |-> <<>>, destination |-> <<>>, integrity |-> <<>>, keepalive |-> TRUE, origin |-> WebOriginUrl(s),
+   taint |-> "basic", isTainted |-> FALSE, isUntimed |-> FALSE, isPassword |-> FALSE, isUpload |-> FALSE, count |-> 0, inFlight |-> 0]
+BeaconLater(s, plan, initiator) == WebAddTimer(s, NumFromInt(0), [kind |-> "beacon", plan |-> plan, start |-> WebNowNumber(s), initiator |-> initiator]).s
+\* What a followed link tells the addresses in its ping attribute (HTML §4.6.6).
+BeaconPing(s, link, target) ==
+  LET doc == O(s, link).slots.doc
+      page == WebDocumentUrl(s, doc)
+      To == <<N("Ping-To"), WebWriteUrl(target)>>
+      Told(acc, address) ==
+        LET url == WebEncodingParse(acc, doc, address)
+            isShown == page.scheme # N("https") \/ WebUrlOrigin(page) = WebUrlOrigin(url.url)
+            list == <<<<N("Content-Type"), N("text/ping")>>>> \o (IF isShown THEN <<<<N("Ping-From"), WebWriteUrl(page)>>>> ELSE <<>>) \o <<To>>
+        IN IF ~url.ok THEN acc ELSE IF url.url.scheme \notin {N("http"), N("https")} THEN acc
+           ELSE BeaconLater(acc, [BeaconPlan(acc, url.url, list, N("PING")) EXCEPT !.referrer = <<>>, !.policy = N("no-referrer")], N("ping"))
+  IN WebFold(Told, s, WebSplit(WebAttrOf(s, link, N("ping")), 1, 1, <<>>))
 BeaconRun(s, task) ==
   LET got == NetFetch(SetWebState(s, [netDelay |-> 0]), task.plan) IN
-  PerfFetch(got.s, [kind |-> "fetchGot", r |-> got.r, size |-> 0, start |-> task.start, url |-> task.plan.urls[1], initiator |-> N("beacon")])
+  PerfFetch(got.s, [kind |-> "fetchGot", r |-> got.r, size |-> 0, start |-> task.start, url |-> task.plan.urls[1], initiator |-> task.initiator])

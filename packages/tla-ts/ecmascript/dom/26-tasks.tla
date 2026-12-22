@@ -28,7 +28,7 @@ WebCalledAt(s) ==
 WebFileAt(pos, default) == IF pos = <<>> THEN default ELSE LET file == HostFileLocation(PositionFile(pos)) IN IF file = Empty THEN default ELSE file
 WebCheckpoint(s) ==
   IF WebState(s).depth > 0 \/ WebState(s).isCheckpoint THEN s
-  ELSE IdbRest(WebNotifyRejected(SetWebState(WebRunJobs(SetWebState(s, [isCheckpoint |-> TRUE])), [isCheckpoint |-> FALSE])))
+  ELSE IdbRest(WebNotifyRejected(SetWebState(WebRunJobs(SetWebState(s, [isCheckpoint |-> TRUE])), [isCheckpoint |-> FALSE, layouts |-> <<>>])))
 \* Notifies about rejected promises (HTML §8.1.4.7), where the agent's rejecting are the pages that have some.
 WebNotifyRejected(s) ==
   LET pages == WebState(s).rejecting

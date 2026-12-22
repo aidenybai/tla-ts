@@ -85,6 +85,7 @@ WebConvert(s, v, t) ==
     [] t.k = "ByteString" ->
          LET r == ToStr(s, v) IN
          IF IsAbrupt(r) THEN r ELSE IF \E i \in DOMAIN Val(r).value : Val(r).value[i] > 255 THEN ThrowTypeError(r.s) ELSE r
+    [] t.k = "interface" /\ t.name = "SVGPathSegment" -> IF ~IsObject(v) THEN ThrowTypeError(s) ELSE WebConvertDictionary(s, v, PathSegmentFields, 1, <<>>)
     [] t.k = "interface" -> IF WebIs(s, v, t.name) THEN Ok(s, v) ELSE ThrowTypeError(s)
     [] t.k = "nullable" ->
          IF t.t.k = "callback" /\ t.t.isObjectAllowed THEN Ok(s, IF IsObject(v) THEN v ELSE Null)

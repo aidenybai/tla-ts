@@ -30,8 +30,9 @@ ViewHitFrags(got, x, y) ==
   LET s == got.s
       At(node) == LET turn == LayoutTurnOf(got, got.frags, node, Null) IN IF turn = Absent THEN <<x, y>> ELSE LayoutPointAt(MatrixInverse(turn), x, y)
       Inside(point, left, top, right, bottom) == ~NumLess(point[1], LayoutNum(left)) /\ NumLess(point[1], LayoutNum(right)) /\ ~NumLess(point[2], LayoutNum(top)) /\ NumLess(point[2], LayoutNum(bottom))
-      Holds(frag) == Inside(At(frag.node), frag.x, frag.y, frag.x + frag.w, frag.y + frag.h) /\ \A i \in DOMAIN frag.clip : LET clip == frag.clip[i] IN Inside(At(clip[1]), clip[2], clip[3], clip[4], clip[5])
-      Takes(frag) == LET v == LayoutValues(got, IF frag.k = "text" THEN ViewTaker(s, frag) ELSE frag.node) IN v[N("pointer-events")] # N("none") /\ v[N("visibility")] = N("visible")
+      IsLetter(frag) == IF frag.k = "text" /\ frag.node.type # "pseudo" THEN ShapeLocal(s, WebFlatParent(s, frag.node)) # <<>> ELSE FALSE
+      Holds(frag) == ~IsLetter(frag) /\ (LET edge == IF "lin" \in DOMAIN frag THEN 1 ELSE 0 IN Inside(At(frag.node), frag.x - edge, frag.y - edge, frag.x + frag.w + edge, frag.y + frag.h + edge)) /\ \A i \in DOMAIN frag.clip : LET clip == frag.clip[i] IN Inside(At(clip[1]), clip[2], clip[3], clip[4], clip[5])
+      Takes(frag) == IF "lin" \in DOMAIN frag THEN ShapeIsHit(got, frag, At(frag.node)) ELSE LET v == LayoutValues(got, IF frag.k = "text" THEN ViewTaker(s, frag) ELSE frag.node) IN v[N("pointer-events")] # N("none") /\ v[N("visibility")] = N("visible")
       hit == SelectSeq([i \in DOMAIN got.frags |-> [frag |-> got.frags[i], at |-> i]] \o <<>>, LAMBDA one : Holds(one.frag) /\ Takes(one.frag))
       Order(node) == got.cx.known[LayoutTarget(node)].order
       TextOrder(node) == LET before == IF node.type = "pseudo" THEN Null ELSE ViewElementBefore(s, node) IN IF before = Null THEN 0 ELSE IF LayoutTarget(before) \in DOMAIN got.cx.known THEN Order(before) ELSE 0

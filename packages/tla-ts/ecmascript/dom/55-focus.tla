@@ -1,20 +1,17 @@
 \* Focus (HTML §6.6). The agent's focused is the element whose document's focused area it is, or
 \* Null for the viewport, and isFocusShown whether :focus-visible matches it. The page has system
 \* focus. No input reaches a page here but its own calls, so script's focus is always visible.
-WebStyleHides(s, element) ==
-  /\ O(s, element).slots.ns = WebHtmlNamespace
-  /\ \/ WebAttrAt(s, element, Null, N("hidden")) # 0
-     \/ LET text == WebAttrOrAbsent(s, element, N("style"))
-            shown == IF text = Absent THEN Absent ELSE WebStyleFind(WebStyleBlock(text), N("display"))
-        IN shown # Absent /\ shown.value = N("none")
-\* Whether an element is rendered as far as its markup tells: in the page, with no ancestor that hides it.
 WebFlatParent(s, node) ==
   LET slot == WebLink(s, node, "assigned")
       parent == WebLink(s, node, "parent")
   IN IF slot # Null THEN slot ELSE IF WebIsShadowRoot(s, node) THEN O(s, node).slots.host ELSE parent
-WebIsRendered(s, element) == WebIsActive(s, WebRootHost(s, element)) /\ WebIsUnhidden(s, element)
-WebIsUnhidden(s, node) ==
-  IF node = Null THEN TRUE ELSE IF WebIs(s, node, "Element") /\ WebStyleHides(s, node) THEN FALSE ELSE WebIsUnhidden(s, WebFlatParent(s, node))
+\* Whether an element is being rendered. An SVG one also is only where SVG draws it.
+WebIsRendered(s, element) ==
+  LET target == LayoutTarget(element)
+      ready == CssReady(s, element)
+  IN IF ~WebIsActive(s, WebRootHost(s, element)) \/ ~CssHasStyle(s, target) THEN FALSE ELSE CssHasBox(ready.s, ready.cx, target) /\ ShapeIsPlaced(s, element)
+ShapeIsPlaced(s, node) ==
+  LET local == ShapeLocal(s, node) IN local = <<>> \/ ((local \in ShapeDrawn \/ local \in ShapeSpans) /\ ShapeIsPlaced(s, WebFlatParent(s, node)))
 WebIsInert(s, node) ==
   IF node = Null THEN FALSE
   ELSE (WebIs(s, node, "HTMLElement") /\ WebAttrAt(s, node, Null, N("inert")) # 0) \/ WebIsInert(s, WebFlatParent(s, node))
@@ -23,7 +20,7 @@ WebIsEditingHost(s, element) ==
 WebIsFocusable(s, element) ==
   LET text == WebAttrOrAbsent(s, element, N("tabindex"))
       isIndexed == text # Absent /\ LET n == WebParseInteger(text) IN n # Absent /\ n.k = "int"
-      isNative == CASE WebIsHtml(s, element, {N("a"), N("area")}) -> WebAttrOrAbsent(s, element, N("href")) # Absent
+      isNative == CASE WebIsLink(s, element) -> WebLinkHref(s, element) # Absent
                     [] WebIsHtml(s, element, {N("input")}) -> WebLower(WebAttrOr(s, element, N("type"), N("text"))) # N("hidden")
                     [] WebIsHtml(s, element, {N("button"), N("select"), N("textarea"), N("iframe")}) -> TRUE
                     [] WebIsHtml(s, element, {N("summary")}) -> Val(HTMLOrSVGOrMathMLElement_get_tabIndex(s, element)) = IntV(0)

@@ -86,8 +86,12 @@ Location_set_hash(s, this, v) ==
   IN IF WebUrlPart(old.fragment) = url.fragment THEN Ok(s, Undefined) ELSE WebNavigate(s, url)
 
 \* Hyperlinks (HTML §4.6.3), whose URL is parsed at each use.
+WebIsLink(s, node) == WebIsHtml(s, node, {N("a"), N("area")}) \/ ShapeLocal(s, node) = N("a")
+\* The address that a link has, which an SVG one may have in another namespace.
+WebLinkHref(s, link) ==
+  LET i == IF WebIs(s, link, "SVGElement") THEN SvgHref(s, link) ELSE 0 IN IF i = 0 THEN WebAttrOrAbsent(s, link, N("href")) ELSE O(s, link).slots.attrs[i].value
 WebLinkUrl(s, this) ==
-  LET href == WebAttrOrAbsent(s, this, N("href")) IN IF href = Absent THEN WebUrlFail(WebNoUrl) ELSE WebEncodingParse(s, O(s, this).slots.doc, href)
+  LET href == WebLinkHref(s, this) IN IF href = Absent THEN WebUrlFail(WebNoUrl) ELSE WebEncodingParse(s, O(s, this).slots.doc, href)
 HTMLHyperlinkElementUtils_get_href(s, this) ==
   LET parsed == WebLinkUrl(s, this)
       href == WebAttrOrAbsent(s, this, N("href"))
@@ -98,7 +102,8 @@ WebLinkPart(s, this, Part(_)) ==
 WebLinkSet(s, this, part, v) ==
   LET parsed == WebLinkUrl(s, this)
       isFixed == IF part \in {"username", "password", "port"} THEN WebHasNoPort(parsed.url) ELSE part \in {"host", "hostname", "pathname"} /\ parsed.url.isOpaque
-  IN IF ~parsed.ok \/ isFixed THEN Ok(s, Undefined) ELSE WebSetText(s, this, N("href"), WebWriteUrl(WebSetUrlPart(parsed.url, part, v.value)))
+  IN IF ~parsed.ok \/ isFixed THEN Ok(s, Undefined) ELSE LET text == WebWriteUrl(WebSetUrlPart(parsed.url, part, v.value)) IN
+     IF WebIs(s, this, "SVGElement") THEN SvgSetHref(s, this, N("href"), text) ELSE WebSetText(s, this, N("href"), text)
 HyperlinkElementUtils_get_protocol(s, this) ==
   LET parsed == WebLinkUrl(s, this) IN Ok(s, Str((IF parsed.ok THEN parsed.url.scheme ELSE <<>>) \o <<58>>))
 HyperlinkElementUtils_get_origin(s, this) == WebLinkPart(s, this, LAMBDA url : WebWriteOrigin(url))

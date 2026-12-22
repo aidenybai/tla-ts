@@ -441,7 +441,7 @@ CssMatchesPseudo(s, name, node, scope) ==
        [] name = "first-of-type" -> Nth(FALSE, TRUE)
        [] name = "last-of-type" -> Nth(TRUE, TRUE)
        [] name = "only-of-type" -> Nth(FALSE, TRUE) /\ Nth(TRUE, TRUE)
-       [] name = "any-link" -> WebIsHtml(s, node, {N("a"), N("area")}) /\ WebAttrAt(s, node, Null, N("href")) # 0
+       [] name = "any-link" -> WebIsLink(s, node) /\ WebLinkHref(s, node) # Absent
        [] name = "enabled" -> (WebIsHtml(s, node, WebCanDisable) \/ (WebIsListed(s, node) /\ ~WebIsHtml(s, node, {N("object"), N("output")}))) /\ ~WebIsDisabled(s, node)
        [] name = "disabled" -> WebIsDisabled(s, node)
        [] name = "defined" ->

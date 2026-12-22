@@ -135,7 +135,7 @@ LayoutDepthAt(v, x, y, w, h) ==
       depth == MathMax2(OneNum, LayoutNum(LayoutLength(N("left"), v[N("perspective")], 0)))
   IN MatrixTimes(MatrixTimes(MatrixMove(ox, oy, PosZero), [m |-> [MatrixUnit EXCEPT ![12] = NumNeg(NumDiv(OneNum, depth))], is2D |-> FALSE]), MatrixMove(NumNeg(ox), NumNeg(oy), PosZero))
 \* The nodes whose boxes move or deepen what is in them.
-LayoutTurners(cx) == {target \in DOMAIN cx.known : LET v == cx.known[target].used IN LayoutIsTurned(v) \/ v[N("perspective")] # N("none")}
+LayoutTurners(s, cx) == {target \in DOMAIN cx.known : LET v == cx.known[target].used IN ShapeLocal(s, target.node) = N("foreignObject") \/ LayoutIsTurned(v) \/ v[N("perspective")] # N("none")}
 \* The matrix of the fragments of a node, from the transforms of it and what it's in, up to the node stop. It's Absent for none.
 LayoutTurnOf(g, frags, node, stop) ==
   LET ups == LayoutUps(g.s, node)
@@ -147,7 +147,10 @@ LayoutTurnOf(g, frags, node, stop) ==
             box == own[1]
             v == LayoutValues(g, at)
             deep == IF i = 1 \/ v[N("perspective")] = N("none") THEN acc ELSE MatrixTimes(LayoutDepthAt(v, box.x, box.y, box.w, box.h), acc)
-        IN IF LayoutTarget(at) \notin g.turners \/ own = <<>> THEN acc ELSE IF LayoutIsTurned(v) THEN MatrixTimes(LayoutTurnAt(v, box.x, box.y, box.w, box.h), deep) ELSE deep
+        IN IF own = <<>> THEN acc
+           ELSE IF "turn" \in DOMAIN box THEN IF box.turn = Absent \/ (i > 1 /\ ShapeLocal(g.s, at) # N("foreignObject")) THEN acc
+             ELSE MatrixTimes(MatrixTimes(MatrixTimes(MatrixMove(LayoutNum(box.x), LayoutNum(box.y), PosZero), box.turn), MatrixMove(LayoutNum(0 - box.x), LayoutNum(0 - box.y), PosZero)), acc)
+           ELSE IF LayoutTarget(at) \notin g.turners THEN acc ELSE IF LayoutIsTurned(v) THEN MatrixTimes(LayoutTurnAt(v, box.x, box.y, box.w, box.h), deep) ELSE deep
       whole == WebFold(Step, MatrixIdentity, [i \in DOMAIN within |-> i] \o <<>>)
   IN IF g.turners = {} \/ node = Null THEN Absent ELSE IF whole = MatrixIdentity THEN Absent ELSE whole
 LayoutPointAt(turn, x, y) ==

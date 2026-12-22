@@ -491,8 +491,9 @@ NavFollow(s, element, url, target, how) ==
       added == WebAddTimer(chosen.s, NumFromInt(0), task)
   IN IF chosen.v = 0 THEN s ELSE IF ~WebIsHtml(s, element, {N("form")}) THEN NavGo(chosen.s, chosen.v, url, task.how) ELSE SetSlots(added.s, element, [planned |-> added.v])
 WebFollow(s, link) ==
-  LET url == WebEncodingParse(s, O(s, link).slots.doc, WebAttrOf(s, link, N("href"))) IN
-  IF ~url.ok THEN s ELSE IF WebHasAttr(s, link, N("download")) THEN NaviFire(s, "push", url.url, FALSE, [NaviRequest EXCEPT !.element = link, !.file = Str(WebAttrOf(s, link, N("download")))]).s ELSE NavFollow(s, link, url.url, NavTargetOf(s, link, Absent), NavPlain)
+  LET url == WebLinkUrl(s, link)
+      told == IF url.ok THEN BeaconPing(s, link, url.url) ELSE s
+  IN IF ~url.ok THEN s ELSE IF WebHasAttr(s, link, N("download")) THEN NaviFire(told, "push", url.url, FALSE, [NaviRequest EXCEPT !.element = link, !.file = Str(WebAttrOf(s, link, N("download")))]).s ELSE NavFollow(told, link, url.url, NavTargetOf(s, link, Absent), NavPlain)
 NavRunFollow(s, task, order) ==
   IF WebSlotOr(s, task.form, "planned", 0) # order THEN s ELSE NavGo(s, WebPageOf(s, task.target), task.url, task.how)
 \* Submits a form whose submit event let it, or that a script submitted.

@@ -147,32 +147,12 @@
   },
   "SVG": {
     "members": 306,
-    "implemented": 282,
+    "implemented": 302,
     "missing": [
-      "SVGGraphicsElement.getBBox",
-      "SVGGraphicsElement.getCTM",
-      "SVGGraphicsElement.getScreenCTM",
-      "SVGGeometryElement.isPointInFill",
-      "SVGGeometryElement.isPointInStroke",
-      "SVGGeometryElement.getTotalLength",
-      "SVGGeometryElement.getPointAtLength",
-      "SVGSVGElement.getIntersectionList",
-      "SVGSVGElement.getEnclosureList",
-      "SVGSVGElement.checkIntersection",
-      "SVGSVGElement.checkEnclosure",
       "ShadowAnimation.constructor",
       "ShadowAnimation.sourceAnimation",
       "GetSVGDocument.getSVGDocument",
-      "SVGStyleElement.disabled",
-      "SVGTextContentElement.getNumberOfChars",
-      "SVGTextContentElement.getComputedTextLength",
-      "SVGTextContentElement.getSubStringLength",
-      "SVGTextContentElement.getStartPositionOfChar",
-      "SVGTextContentElement.getEndPositionOfChar",
-      "SVGTextContentElement.getExtentOfChar",
-      "SVGTextContentElement.getRotationOfChar",
-      "SVGTextContentElement.getCharNumAtPosition",
-      "SVGTextContentElement.selectSubString"
+      "SVGStyleElement.disabled"
     ]
   },
   "WEBGL_blend_equation_advanced_coherent": {
@@ -3227,16 +3207,8 @@
   },
   "svg-paths": {
     "members": 8,
-    "implemented": 1,
-    "missing": [
-      "SVGPathSegment.type",
-      "SVGPathSegment.values",
-      "SVGPathData.getPathData",
-      "SVGPathData.setPathData",
-      "SVGPathElement.getTotalLength",
-      "SVGPathElement.getPointAtLength",
-      "SVGPathElement.getPathSegmentAtLength"
-    ]
+    "implemented": 8,
+    "missing": []
   },
   "text-detection-api": {
     "members": 4,

@@ -223,10 +223,16 @@ CssLogicalNames == {name \in DOMAIN WebStyles : WebStyles[name].isLogical /\ Web
 CssWritingSides(s, cx, target) == CssSides(CssComputed(s, cx, target, N("writing-mode")), CssComputed(s, cx, target, N("direction")))
 CssPhysicalName(s, cx, target, name) == IF name \in CssLogicalNames THEN CssPhysical(name, CssWritingSides(s, cx, target)) ELSE name
 CssSameNames(s, cx, target, name) ==
-  LET group == WebStyles[name].group
-      siblings == {other \in CssLogicalNames : WebStyles[other].group = group}
+  LET matches == CssMatchesOf(s, cx, target)
       sides == CssWritingSides(s, cx, target)
-  IN IF group = <<>> \/ siblings = {} THEN {name} ELSE {name} \cup {other \in siblings : CssPhysical(other, sides) = name}
+  IN IF name \notin DOMAIN CssSiblings THEN {name}
+     ELSE IF \A i \in DOMAIN matches : \A k \in DOMAIN matches[i].block : matches[i].block[k].name \notin CssSiblings[name] THEN {name}
+     ELSE {name} \cup {other \in CssSiblings[name] : CssPhysical(other, sides) = name}
+\* The logical names in the group of each name that has some.
+CssSiblings ==
+  LET groups == {WebStyles[name].group : name \in CssLogicalNames} \ {<<>>}
+      Of(group) == {other \in CssLogicalNames : WebStyles[other].group = group}
+  IN WebFold(LAMBDA acc, name : (name :> Of(WebStyles[name].group)) @@ acc, <<>>, SetToSeqFrom({name \in DOMAIN WebStyles : WebStyles[name].group \in groups}, <<>>))
 
 \* Substitutes var() and the like (CSS Variables §3). The result is [ok, ts, loop], whose loop is the name where
 \* the references closed a cycle.
@@ -500,7 +506,6 @@ CssFunctionComputed(part) ==
 CssBorderSides == {N("border-top-width"), N("border-right-width"), N("border-bottom-width"), N("border-left-width")}
 CssThickness == (N("thin") :> 1) @@ (N("medium") :> 3) @@ (N("thick") :> 5)
 CssFontSizes == (N("xx-small") :> 9) @@ (N("x-small") :> 10) @@ (N("small") :> 13) @@ (N("medium") :> 16) @@ (N("large") :> 18) @@ (N("x-large") :> 24) @@ (N("xx-large") :> 32) @@ (N("xxx-large") :> 48)
-CssOpacities == {N("opacity"), N("fill-opacity"), N("stroke-opacity"), N("stop-opacity"), N("flood-opacity"), N("shape-image-threshold")}
 CssWidths ==
   (N("ultra-condensed") :> N("50")) @@ (N("extra-condensed") :> N("62.5")) @@ (N("condensed") :> N("75")) @@ (N("semi-condensed") :> N("87.5")) @@ (N("normal") :> N("100")) @@ (N("semi-expanded") :> N("112.5"))
   @@ (N("expanded") :> N("125")) @@ (N("extra-expanded") :> N("150")) @@ (N("ultra-expanded") :> N("200"))
@@ -547,6 +552,8 @@ CssAdjusted(s, cx, target, name, parts) ==
        [] name = N("font-width") \/ name = N("font-stretch") -> IF isWord THEN <<CssNumberOf(StrToNum(CssWidths[first.v]), <<37>>)>> ELSE parts
        [] name \in CssOpacities /\ first.t = "number" ->
             LET n == IF first.unit = <<37>> THEN NumDiv(first.n, NumFromInt(100)) ELSE first.n IN <<CssNumberOf(IF name = N("shape-image-threshold") THEN n ELSE CssClamp(n, 0, 1), <<>>)>>
+       [] name = <<100>> -> CssPathWith(parts, PathAbsolute)
+       [] name \in {N("stroke-width"), N("stroke-dasharray"), N("stroke-dashoffset")} -> [i \in DOMAIN parts |-> IF parts[i].t = "number" /\ parts[i].unit = <<>> THEN [parts[i] EXCEPT !.unit = N("px")] ELSE parts[i]]
        [] isWidth /\ isWord -> CssAdjusted(s, cx, target, name, Px(NumFromInt(CssThickness[first.v])))
        [] isWidth /\ first.t = "number" -> Px(snapped)
        [] name \in {N("word-spacing"), N("letter-spacing")} /\ isWord -> IF name = N("word-spacing") THEN Px(PosZero) ELSE parts
@@ -618,6 +625,7 @@ CssResolved(s, cx, target, given, got) ==
        [] name \in CssColorProperties /\ text = N("currentcolor") -> CssComputed(s, cx, target, N("color"))
        [] name = N("caret-color") /\ text = N("auto") -> CssComputed(s, cx, target, N("color"))
        [] name = N("line-height") /\ text # N("normal") -> CssNumberText(CssLineHeight(s, cx, target)) \o N("px")
+       [] isSize /\ target.pseudo = <<>> /\ ShapeIsSized(s, target.node) -> IF CssHasBox(s, cx, target) THEN ShapeUsed(got, target.node, name) ELSE text
        [] name \in CssLaidOut /\ ~isPlain -> IF CssHasBox(s, cx, target) THEN ViewUsed(got, IF target.pseudo = <<>> THEN target.node ELSE LayoutPseudo(target.node, target.pseudo), name, text) ELSE text
        [] OTHER -> text
 CssComputedNames == LET names == {name \in DOMAIN WebStyles : WebStyles[name].longhands = <<>> /\ WebStyles[name].alias = <<>>} IN CssSortedNames(names)

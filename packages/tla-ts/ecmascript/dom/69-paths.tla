@@ -35,6 +35,15 @@ PathSegments(units, start, acc, repeated) ==
 PathParse(units) == IF WebStrip(units) = N("none") THEN <<>> ELSE PathSegments(units, 1, <<>>, 0)
 PathText(segments) == SvgJoin([i \in DOMAIN segments |-> SvgJoin(<<<<IF segments[i].type = 122 THEN 90 ELSE segments[i].type>>>> \o [k \in DOMAIN segments[i].values |-> SvgNumberText(segments[i].values[k])], <<32>>)], <<32>>)
 
+PathAbsolute(segments) ==
+  LET Next(acc, one) ==
+        LET u == PathUpper(one.type)
+            base == IF one.type = u THEN PathOrigin ELSE acc.at
+            size == Len(one.values)
+            values == [k \in DOMAIN one.values |-> IF u = 65 /\ k < 6 THEN one.values[k] ELSE NumAdd(one.values[k], base[IF u = 72 THEN 1 ELSE IF u = 86 THEN 2 ELSE IF u = 65 THEN k - 5 ELSE 2 - (k % 2)])] \o <<>>
+            to == CASE u = 90 -> acc.start [] u = 72 -> <<values[1], acc.at[2]>> [] u = 86 -> <<acc.at[1], values[1]>> [] OTHER -> <<values[size - 1], values[size]>>
+        IN [at |-> to, start |-> IF u = 77 THEN to ELSE acc.start, list |-> Append(acc.list, [type |-> u, values |-> values])]
+  IN WebFold(Next, [at |-> PathOrigin, start |-> PathOrigin, list |-> <<>>], segments).list
 \* Points are pairs of numbers. PathPlain turns segments into absolute moves, lines, cubic curves and closes,
 \* each of which starts where the one before it ends: [kind, from, points, i], with i the segment's number.
 PathAdd(p, q) == <<NumAdd(p[1], q[1]), NumAdd(p[2], q[2])>>
@@ -219,12 +228,25 @@ PathWinding(p, edges) ==
                               isUp == ~NumLess(p[2], e[1][2]) /\ NumLess(p[2], e[2][2])
                               isDown == ~NumLess(p[2], e[2][2]) /\ NumLess(p[2], e[1][2])
                           IN IF isUp /\ NumLess(PosZero, side) THEN sum + 1 ELSE IF isDown /\ NumLess(side, PosZero) THEN sum - 1 ELSE sum, 0, edges)
+\* How far from an edge a point still is on it.
+PathSlack == StrToNum(N("0.001"))
 PathIsFilled(pieces, p, isEvenOdd) ==
   LET edges == ConcatMap(PathSubpaths(pieces), PathLoop)
       winding == PathWinding(p, edges)
   IN \/ IF isEvenOdd THEN winding % 2 = 1 ELSE winding # 0
-     \/ \E i \in DOMAIN edges : ~NumLess(StrToNum(N("0.001")), PathNear(p, edges[i][1], edges[i][2]))
+     \/ \E i \in DOMAIN edges : ~NumLess(PathSlack, PathNear(p, edges[i][1], edges[i][2]))
 
+\* Whether a line from a to b touches a box.
+PathCrosses(a, b, box) ==
+  LET d == PathMinus(b, a)
+      Cut(range, axis) ==
+        LET low == NumSub(box[axis], a[axis])
+            high == NumSub(box[axis + 2], a[axis])
+            first == NumDiv(IF NumLess(d[axis], PosZero) THEN high ELSE low, d[axis])
+            last == NumDiv(IF NumLess(d[axis], PosZero) THEN low ELSE high, d[axis])
+        IN IF NumIsZero(d[axis]) THEN IF NumLess(PosZero, low) \/ NumLess(high, PosZero) THEN <<OneNum, PosZero>> ELSE range ELSE <<MathMax2(range[1], first), MathMin2(range[2], last)>>
+      range == Cut(Cut(<<PosZero, OneNum>>, 1), 2)
+  IN ~NumLess(range[2], range[1])
 \* The stroke's shape (§13.5.7): a box for each edge, a join between two edges and a cap at each end.
 \* style is [width, cap, join, miter, dashes, offset].
 PathUnitOf(e) == LET d == PathMinus(e[2], e[1]) IN PathTimes(d, NumDiv(OneNum, MathHypot(d)))
@@ -232,7 +254,7 @@ PathIsInBox(p, e, half, before, after) ==
   LET u == PathUnitOf(e)
       along == PathDot(PathMinus(p, e[1]), u)
   IN /\ ~NumLess(half, NumAbs(PathCross(u, PathMinus(p, e[1]))))
-     /\ ~NumLess(along, NumNeg(before)) /\ ~NumLess(NumAdd(PathDistance(e[1], e[2]), after), along)
+     /\ ~NumLess(along, NumSub(NumNeg(before), PathSlack)) /\ ~NumLess(NumAdd(NumAdd(PathDistance(e[1], e[2]), after), PathSlack), along)
 PathIsInJoin(p, e, f, half, style) ==
   LET u == PathUnitOf(e)
       w == PathUnitOf(f)

@@ -27,7 +27,7 @@ WebDissociate(s, nodes) ==
   LET slots == O(s, Head(nodes)).slots IN
   WebDissociate(IF "parserForm" \in DOMAIN slots /\ WebRoot(s, slots.parserForm) # WebRoot(s, Head(nodes)) THEN DropSlot(s, Head(nodes), "parserForm") ELSE s,
                 Tail(nodes))
-DropSlot(s, v, name) == LET o == O(s, v) IN SetO(s, v, [o EXCEPT !.slots = [key \in DOMAIN @ \ {name} |-> @[key]]])
+DropSlot(s, v, name) == LET o == O(s, v) IN SetO(WebUnlaid(s), v, [o EXCEPT !.slots = [key \in DOMAIN @ \ {name} |-> @[key]]])
 
 \* An input element's type, and the mode of its value IDL attribute.
 WebInputType(s, node) == HTMLInputElement_get_type(s, node).c.value.value
@@ -571,7 +571,7 @@ WebToggled(s, task) ==
 
 \* Activation behavior (DOM §2.7), which HTML gives these elements.
 WebActivated == {N("a"), N("area"), N("button"), N("input"), N("label"), N("summary")}
-WebHasActivation(s, target) == WebIsHtml(s, target, WebActivated)
+WebHasActivation(s, target) == WebIsHtml(s, target, WebActivated) \/ WebIsLink(s, target)
 WebPreActivate(s, target) ==
   LET type == IF WebIsHtml(s, target, {N("input")}) THEN WebInputType(s, target) ELSE <<>>
       group == SelectSeq(WebRadioGroup(s, target), LAMBDA x : WebFlag(s, x, "isChecked"))
@@ -599,8 +599,8 @@ WebActivate(s, target, event) ==
       form == WebFormOwner(s, target)
       isActive == WebPageOfNode(s, target) # 0
       changed == WebFireWith(s, target, "Event", N("input"), [bubbles |-> True, composed |-> True]).s
-  IN CASE WebIsHtml(s, target, {N("a"), N("area")}) ->
-            IF ~WebHasAttr(s, target, N("href")) \/ ~WebIsConnected(s, target) \/ ~isActive THEN s ELSE WebFollow(s, target)
+  IN CASE WebIsLink(s, target) ->
+            IF WebLinkHref(s, target) = Absent \/ ~WebIsConnected(s, target) \/ ~isActive THEN s ELSE WebFollow(s, target)
        [] WebIsHtml(s, target, {N("label")}) -> WebActivateLabel(s, target, event)
        [] WebIsHtml(s, target, {N("summary")}) -> WebActivateSummary(s, target)
        [] isInput /\ type \in {N("checkbox"), N("radio")} ->
@@ -615,7 +615,7 @@ WebActivate(s, target, event) ==
 WebIsInteractive(s, node, label) ==
   node # Null /\ node # label /\
   (WebIsHtml(s, node, {N("button"), N("details"), N("embed"), N("iframe"), N("label"), N("select"), N("textarea")})
-   \/ (WebIsHtml(s, node, {N("a")}) /\ WebHasAttr(s, node, N("href"))) \/ (WebIsHtml(s, node, {N("input")}) /\ WebInputType(s, node) # N("hidden"))
+   \/ ((ShapeLocal(s, node) = N("a") \/ WebIsHtml(s, node, {N("a")})) /\ WebLinkHref(s, node) # Absent) \/ (WebIsHtml(s, node, {N("input")}) /\ WebInputType(s, node) # N("hidden"))
    \/ (WebIs(s, node, "Element") /\ WebHasAttr(s, node, N("tabindex"))) \/ WebIsInteractive(s, O(s, node).slots.parent, label))
 WebActivateLabel(s, label, event) ==
   LET control == WebLabeled(s, label)

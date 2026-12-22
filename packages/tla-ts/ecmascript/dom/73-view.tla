@@ -3,7 +3,7 @@
 ViewOf(s, node) ==
   LET doc == IF WebIs(s, node, "Document") THEN node ELSE O(s, node).slots.doc
       isLaid == WebIsActive(s, doc) /\ (doc = node \/ WebIsConnected(s, node))
-      laid == LayoutOf(s, doc)
+      laid == LayoutFor(s, doc)
   IN IF isLaid THEN laid @@ [own |-> SelectSeq(laid.frags, LAMBDA one : one.node = node /\ one.k # "marker"), doc |-> doc]
      ELSE [s |-> s, cx |-> Absent, frags |-> <<>>, area |-> <<0, 0>>, range |-> <<0, 0, 0, 0>>, scroll |-> <<0, 0>>, view |-> <<0, 0>>, turners |-> {}, spread |-> {}, own |-> <<>>, doc |-> doc]
 \* The rectangle of a fragment in its viewport after the transforms, as the Numbers <<x, y, right, bottom>>.
@@ -83,7 +83,7 @@ ViewStandsFor(s, got, element) ==
 ViewHides(got, node) == LayoutValues(got, node)[N("overflow-x")] \notin {N("visible"), N("clip")}
 ViewIsScroller(got, node) == node \notin got.spread /\ (IF LayoutTarget(node) \in DOMAIN got.cx.known THEN ViewHides(got, node) ELSE FALSE)
 ViewIsIdleRoot(s, got, element) == ViewIsQuirky(s, got.doc) /\ element = WebDocumentElement(s, got.doc)
-ViewIsBlock(got) == got.own # <<>> /\ (IF got.own = <<>> THEN FALSE ELSE got.own[1].k = "box")
+ViewIsBlock(got) == got.own # <<>> /\ (IF got.own = <<>> THEN FALSE ELSE got.own[1].k = "box" /\ ("lin" \notin DOMAIN got.own[1] \/ ShapeLocal(got.s, got.own[1].node) = N("foreignObject")))
 \* A text field scrolls its content box along the line, so its padding there is outside of what a client size covers.
 ViewIsField(s, element) == WebIsHtml(s, element, {N("input")}) /\ WebLower(WebAttrOr(s, element, N("type"), N("text"))) \notin {N("checkbox"), N("radio"), N("button"), N("submit"), N("reset"), N("image"), N("file"), N("color"), N("range"), N("hidden")}
 ViewClient(s, this, i) ==

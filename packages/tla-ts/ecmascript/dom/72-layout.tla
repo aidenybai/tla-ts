@@ -105,7 +105,8 @@ LayoutBoxesOf(g, node, v, raw) ==
       display == v[N("display")]
       isTable == display \in {N("table"), N("inline-table")}
       kids == IF isTable \/ display \in TableParts \ {N("table-cell"), N("table-caption")} \/ display = N("contents") THEN raw ELSE TableAdopted(raw, v, display = N("inline"))
-      isEmbedded == isElement /\ (IF isElement THEN WebIsHtml(g.s, node, LayoutEmbedded) ELSE FALSE)
+      isImage == isElement /\ (IF isElement THEN ShapeIsOuter(g.s, node) ELSE FALSE)
+      isEmbedded == isImage \/ (isElement /\ (IF isElement THEN WebIsHtml(g.s, node, LayoutEmbedded) ELSE FALSE))
       flow == LayoutFlow(v)
       isInline == display = N("inline") /\ flow = "flow"
       Made(kind) == [k |-> kind, node |-> node, v |-> v, kids |-> LayoutRuns(kids, v), flow |-> flow, display |-> display]
@@ -115,7 +116,7 @@ LayoutBoxesOf(g, node, v, raw) ==
        [] (IF isElement THEN WebIsHtml(g.s, node, {N("br")}) ELSE FALSE) -> <<[k |-> "break", node |-> node, v |-> v]>>
        [] display = N("contents") -> IF isEmbedded THEN <<>> ELSE kids
        [] isEmbedded -> <<[Made(IF display = N("block") \/ flow # "flow" THEN "block" ELSE "atom") EXCEPT !.kids = <<>>, !.display = N("embedded")]>>
-       [] (IF isElement THEN O(g.s, node).slots.ns = WebSvgNamespace ELSE FALSE) -> WebStopWhere("a page that lays out an SVG image")
+       [] (IF isElement THEN O(g.s, node).slots.ns = WebSvgNamespace ELSE FALSE) -> <<>>
        [] isInline -> LayoutSplit([k |-> "inline", node |-> node, v |-> v, kids |-> kids, isFirst |-> TRUE, isLast |-> TRUE])
        [] display \in {N("block"), N("flow-root"), N("list-item")} -> <<Made("block")>>
        [] display \in {N("flex"), N("inline-flex")} -> <<[Made(IF display = N("flex") THEN "block" ELSE "atom") EXCEPT !.kids = kids]>>
@@ -284,7 +285,7 @@ LayoutPlaceBlock(g, box, x, y, w, h, floats, room) ==
       trail |-> IF isLeft THEN LayoutJoin(margin, inner.trail) ELSE margin, base |-> inner.base]
 LayoutDone(frags, pending, floats, bottom, trail, base) == [frags |-> frags, pending |-> pending, floats |-> floats, bottom |-> bottom, trail |-> trail, base |-> base]
 LayoutFill(g, box, x, y, w, h, floats, isOpen) ==
-  IF box.display = N("embedded") THEN LayoutDone(<<>>, <<>>, floats, y, LayoutNoMargin, Absent)
+  IF box.display = N("embedded") THEN LayoutDone(ShapesOf(g, box, x, y, w, LayoutOr(h, 0)), <<>>, floats, y, LayoutNoMargin, Absent)
   ELSE IF LayoutIsFlex(box) THEN LayoutFlex(g, box, x, y, w, h, floats)
   ELSE IF LayoutHasLines(box) THEN LayoutLines(g, box, x, y, w, h, floats)
   ELSE WebFold(LAMBDA acc, kid : LayoutNext(g, box, acc, kid, x, w, h), LayoutDone(<<>>, <<>>, floats, y, LayoutNoMargin, Absent) @@ [isOpen |-> isOpen], box.kids)
@@ -360,7 +361,10 @@ LayoutEmbeddedSize(g, kid, edges, room, base) ==
       natural == LayoutNatural(g, kid)
       isScaled == natural.isScaled /\ natural.w > 0 /\ natural.h > 0
       Scaled(size, one, other) == LayoutUnits(NumDiv(NumMul(LayoutNum(size), LayoutNum(one)), LayoutNum(other)))
-      usedWide == LayoutClamp(v, IF w # Absent THEN w ELSE IF h # Absent /\ isScaled THEN Scaled(h, natural.w, natural.h) ELSE natural.w, N("width"), room, wide)
+      margins == LayoutOr(edges.margin[2], 0) + LayoutOr(edges.margin[4], 0)
+      \* An image with a ratio but no size of its own is as wide as its container.
+      isFilling == isScaled /\ room # Absent /\ w = Absent /\ h = Absent /\ ShapeLocal(g.s, kid.node) = N("svg")
+      usedWide == LayoutClamp(v, IF isFilling THEN LayoutMax(0, room - wide - margins) ELSE IF w # Absent THEN w ELSE IF h # Absent /\ isScaled THEN Scaled(h, natural.w, natural.h) ELSE natural.w, N("width"), room, wide)
       usedTall == LayoutClamp(v, IF h # Absent THEN h ELSE IF isScaled THEN Scaled(usedWide, natural.h, natural.w) ELSE natural.h, N("height"), base, tall)
   IN [w |-> usedWide, h |-> usedTall]
 \* Natural sizes. HTML leaves those of controls to the host.
@@ -373,7 +377,12 @@ LayoutNatural(g, kid) ==
       Sized(w, h, isScaled) == [w |-> w, h |-> h, isScaled |-> isScaled]
       Zoomed(w, h, isScaled) == IF zoom = OneNum THEN Sized(w, h, isScaled) ELSE Sized(LayoutUnits(NumMul(LayoutNum(w), zoom)), LayoutUnits(NumMul(LayoutNum(h), zoom)), isScaled)
       Side(name, default) == LET n == WebParseInteger(WebAttrOr(g.s, node, name, <<>>)) IN 64 * (IF n = Absent THEN default ELSE IF n.k # "int" \/ n.i < 0 THEN default ELSE n.i)
-  IN CASE WebIsHtml(g.s, node, {N("img")}) -> IF image = Absent THEN Sized(0, 0, FALSE) ELSE Zoomed(LayoutUnits(image.width), LayoutUnits(image.height), TRUE)
+      box == SvgBoxOf(g.s, node)
+      hasRatio == IF box = Absent THEN FALSE ELSE NumLess(PosZero, box[3]) /\ NumLess(PosZero, box[4]) /\ SvgAspect(g.s, node)[1] # 1
+  IN CASE ShapeLocal(g.s, node) = N("svg") ->
+            IF node = g.root THEN Sized(g.view[1], g.view[2], FALSE)
+            ELSE IF hasRatio THEN Sized(64 * 300, LayoutUnits(NumDiv(NumMul(NumFromInt(300), box[4]), box[3])), TRUE) ELSE Zoomed(64 * 300, 64 * 150, FALSE)
+       [] WebIsHtml(g.s, node, {N("img")}) -> IF image = Absent THEN Sized(0, 0, FALSE) ELSE Zoomed(LayoutUnits(image.width), LayoutUnits(image.height), TRUE)
        [] WebIsHtml(g.s, node, {N("canvas")}) -> Zoomed(Side(N("width"), 300), Side(N("height"), 150), TRUE)
        [] WebIsHtml(g.s, node, {N("iframe"), N("video"), N("embed"), N("object")}) -> Zoomed(64 * 300, 64 * 150, WebIsHtml(g.s, node, {N("video")}))
        [] WebIsHtml(g.s, node, {N("textarea")}) -> Sized(Side(N("cols"), 20) * (font.advance \div 64), Side(N("rows"), 2) * (font.line \div 64), FALSE)
@@ -643,6 +652,14 @@ LayoutHung(line) ==
   IN [i \in DOMAIN line |-> IF i > last /\ line[i].k = "space" THEN [line[i] EXCEPT !.w = 0, !.to = line[i].from] ELSE line[i]] \o <<>>
 
 \* The layout of a document: [s, cx, frags, area, range, scroll, view], whose fragments are in its viewport. A body or root that scrolls hands its overflow to the viewport.
+\* The layout of a document. The worker module keeps it in the agent until something changes, since that module can replace SetSlots.
+LayoutFor(s, doc) == LayoutOf(s, doc)
+LayoutKept(s, doc) ==
+  LET kept == WebState(s).layouts
+      made == LayoutOf(s, doc)
+      laid == [name \in DOMAIN made \ {"s"} |-> made[name]]
+  IN IF doc \in DOMAIN kept THEN [s |-> s] @@ kept[doc]
+     ELSE [s |-> SetWebState(made.s, [layouts |-> (doc :> laid) @@ WebState(made.s).layouts])] @@ laid
 LayoutOf(s, doc) ==
   LET root == WebDocumentElement(s, doc)
       ready == LayoutReady(s, root)
@@ -653,7 +670,7 @@ LayoutOf(s, doc) ==
       isBodied == body # Null /\ [node |-> body, pseudo |-> <<>>] \in DOMAIN cx.known
       isShown == top[N("display")] # N("none")
       spread == {root} \cup (IF ~isBodied THEN {} ELSE IF top[N("overflow-x")] = N("visible") THEN {body} ELSE {})
-      g == [s |-> ready.s, cx |-> cx, root |-> root, view |-> view, spread |-> spread, turners |-> LayoutTurners(cx)]
+      g == [s |-> ready.s, cx |-> cx, root |-> root, view |-> view, spread |-> spread, turners |-> LayoutTurners(ready.s, cx)]
       boxes == LayoutBoxes(g, root, Absent)
       box == boxes[1]
       edges == LayoutEdges(box.v, view[1])

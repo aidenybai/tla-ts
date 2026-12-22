@@ -78,8 +78,17 @@ CssRepeats(parts) ==
                  [] layer = <<CssWord(N("repeat")), CssWord(N("no-repeat"))>> -> <<CssWord(N("repeat-x"))>>
                  [] layer = <<CssWord(N("no-repeat")), CssWord(N("repeat"))>> -> <<CssWord(N("repeat-y"))>> [] OTHER -> layer
   IN IF commas = {} THEN short ELSE short \o <<parts[end]>> \o CssRepeats(SubSeq(parts, end + 1, Len(parts)))
+CssOpacities == {N("opacity"), N("fill-opacity"), N("stroke-opacity"), N("stop-opacity"), N("flood-opacity"), N("shape-image-threshold")}
+\* An order without what follows from its start (SVG §13.8).
+CssPaintOrder(parts) ==
+  LET left == IF parts[1].v = N("fill") THEN N("stroke") ELSE N("fill") IN IF Len(parts) = 1 THEN parts ELSE IF parts[2].v = left THEN <<parts[1]>> ELSE SubSeq(parts, 1, 2)
+CssPathWith(parts, F(_)) == [i \in DOMAIN parts |-> IF parts[i].t = "function" THEN [parts[i] EXCEPT !.args = [k \in DOMAIN @ |-> [@[k] EXCEPT !.v = PathText(F(PathParse(@)))]]] ELSE parts[i]]
 CssShortest(name, parts) ==
   IF name = N("font-family") THEN [i \in DOMAIN parts |-> CssFamilyPart(parts[i])] ELSE
+  IF name = <<100>> THEN CssPathWith(parts, LAMBDA list : list) ELSE
+  IF name = N("paint-order") THEN CssPaintOrder(parts) ELSE
+  IF name = N("stroke-dasharray") THEN LET sizes == SelectSeq(parts, LAMBDA part : part.t # "char") IN SvgJoin([i \in DOMAIN sizes |-> <<sizes[i]>>], <<[t |-> "char", v |-> 44]>>) ELSE
+  IF name \in CssOpacities THEN [i \in DOMAIN parts |-> IF parts[i].t = "number" /\ parts[i].unit = <<37>> THEN CssNumberOf(NumDiv(parts[i].n, NumFromInt(100)), <<>>) ELSE parts[i]] ELSE
   LET isRepeat == name \in {N("background-repeat"), N("mask-repeat")}
       isPair == Len(parts) = 2 /\ parts[1] = parts[2] /\ parts[1].t \in {"number", "word", "math"} IN
   IF isRepeat THEN CssRepeats(parts) ELSE IF isPair /\ name \in {N("border-top-left-radius"), N("border-top-right-radius"), N("border-bottom-right-radius"), N("border-bottom-left-radius"), N("border-image-repeat"), N("border-spacing")}

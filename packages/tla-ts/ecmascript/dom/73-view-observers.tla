@@ -58,7 +58,9 @@ ViewSizes(got, node) ==
       w == box.w - box.border[2] - box.border[4] - box.padding[2] - box.padding[4]
       h == box.h - box.border[1] - box.border[3] - box.padding[1] - box.padding[3]
       Whole(units) == ((units + 32) \div 64) * 64
-  IN IF WebIs(got.s, node, "SVGGraphicsElement") /\ O(got.s, node).slots.name # N("svg") /\ got.cx # Absent THEN WebStopWhere("the bounding box of an SVG shape")
+      shape == ShapeBoxOf(got, node, ShapeHow)
+      side == IF shape = Absent THEN <<0, 0>> ELSE <<LayoutUnits(NumSub(shape[3], shape[1])), LayoutUnits(NumSub(shape[4], shape[2]))>>
+  IN IF WebIs(got.s, node, "SVGGraphicsElement") /\ ~ShapeIsOuter(got.s, node) /\ got.cx # Absent THEN [border |-> side, content |-> side, pixel |-> <<Whole(side[1]), Whole(side[2])>>, w |-> side[1], h |-> side[2], x |-> 0, y |-> 0]
      ELSE IF ~ViewIsBlock(got) THEN [border |-> <<0, 0>>, content |-> <<0, 0>>, pixel |-> <<0, 0>>, w |-> 0, h |-> 0, x |-> 0, y |-> 0]
      ELSE [border |-> Turned(Of(box.w), Of(box.h)), content |-> Turned(Of(w), Of(h)), pixel |-> Turned(Whole(left + w) - Whole(left), Whole(top + h) - Whole(top)), w |-> Of(w), h |-> Of(h), x |-> Of(box.padding[4]), y |-> Of(box.padding[1])]
 ViewSizeFor(sizes, box) == CASE box = N("border-box") -> sizes.border [] box = N("content-box") -> sizes.content [] OTHER -> sizes.pixel

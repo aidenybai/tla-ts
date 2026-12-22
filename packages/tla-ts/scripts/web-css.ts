@@ -199,7 +199,25 @@ const MISSING_INITIALS = new Map([
   ["-webkit-user-select", "auto"],
 ]);
 
-const FONT_TYPES: readonly [string, string][] = [
+const GIVEN_STYLES = new Map([
+  ["d", "none | path( <string> )"],
+  [
+    "image-rendering",
+    "auto | smooth | high-quality | pixelated | crisp-edges | optimizespeed | optimizequality",
+  ],
+  [
+    "paint-order",
+    "normal | fill [ stroke markers? | markers stroke? ]? | stroke [ fill markers? | markers fill? ]? | markers [ fill stroke? | stroke fill? ]?",
+  ],
+  ["stroke-dasharray", "none | [ <number [0,∞]> | <length-percentage [0,∞]> ]+#"],
+  ["stroke-dashoffset", "<number> | <length-percentage>"],
+  ["stroke-linejoin", "miter | miter-clip | round | bevel | arcs"],
+  ["stroke-miterlimit", "<number [0,∞]>"],
+  ["stroke-width", "<number [0,∞]> | <length-percentage [0,∞]>"],
+]);
+
+const GIVEN_TYPES: readonly [string, string][] = [
+  ["paint", "none | <color> | <url> [ none | <color> ]? | context-fill | context-stroke"],
   ["font-src-list", "<font-src>#"],
   [
     "font-src",
@@ -287,10 +305,14 @@ export const readStyleData = (): StyleData => {
           (left.name < right.name ? -1 : 1),
       )
       .map((property) => property.name);
+  const getSyntax = (property: CssProperty) => {
+    const text = GIVEN_STYLES.get(property.name) ?? property.syntax;
+    return text === undefined ? undefined : parseSyntax(text);
+  };
   const properties = supported.map((property) => ({
     name: property.name,
     attributes: property.styleDeclaration,
-    syntax: property.syntax === undefined ? undefined : parseSyntax(property.syntax),
+    syntax: getSyntax(property),
     initial: property.initial ?? MISSING_INITIALS.get(property.name) ?? "",
     isInherited: property.inherited === "yes",
     subs: getSubs(property.name),
@@ -309,7 +331,7 @@ export const readStyleData = (): StyleData => {
       type.name,
       type.syntax,
     ]),
-    ...FONT_TYPES,
+    ...GIVEN_TYPES,
   ]);
   const types = new Map<string, Syntax>([
     ["color-word", { kind: "words", words: readColorWords(data) }],

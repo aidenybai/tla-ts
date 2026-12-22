@@ -228,9 +228,9 @@ SVGAnimatedString_set(s, this, name, v) ==
   IF slots.name = "href" /\ WebIs(s, slots.element, "SVGScriptElement") THEN TrustThen(s, WebHomeOf(s, this), "TrustedScriptURL", v, N("SVGScriptElement href"), LAMBDA t, text : SvgSetText(t, this, text.value))
   ELSE SvgSetText(s, this, TrustUnits(s, v))
 SvgSetText(s, this, text) ==
-  LET slots == O(s, this).slots
-      i == IF slots.name = "href" THEN SvgHref(s, slots.element) ELSE 0
-  IN Ok(IF i = 0 THEN WebPutAttr(s, slots.element, Null, Null, slots.local, text) ELSE WebChangeAttr(s, slots.element, i, text), Undefined)
+  LET slots == O(s, this).slots IN IF slots.name = "href" THEN SvgSetHref(s, slots.element, slots.local, text) ELSE Ok(WebPutAttr(s, slots.element, Null, Null, slots.local, text), Undefined)
+SvgSetHref(s, element, local, text) ==
+  LET i == SvgHref(s, element) IN Ok(IF i = 0 THEN WebPutAttr(s, element, Null, Null, local, text) ELSE WebChangeAttr(s, element, i, text), Undefined)
 WebSlots_SVGAnimatedString == {"baseVal", "animVal"}
 WebSlots_SVGAnimatedBoolean == {"baseVal", "animVal"}
 SVGAnimatedBoolean_get(s, this, name) == LET slots == O(s, this).slots IN Ok(s, Bool(WebAttrOf(s, slots.element, slots.local) = N("true")))
@@ -302,17 +302,24 @@ SvgBoxOf(s, element) ==
 SvgSideOf(s, element, local, name) ==
   LET own == SvgLengthOf(s, [element |-> element, local |-> local, name |-> name], WebAttrOrAbsent(s, element, local)) IN SvgUserUnits(s, element, name, own.n, own.unit)
 SvgViewportSize(s, element) ==
-  LET box == SvgBoxOf(s, element) IN IF box # Absent THEN <<box[3], box[4]>> ELSE <<SvgSideOf(s, element, N("width"), "width"), SvgSideOf(s, element, N("height"), "height")>>
+  LET box == SvgBoxOf(s, element)
+      got == ViewOf(s, element)
+      laid == IF got.cx = Absent \/ ~ShapeIsOuter(s, element) THEN Absent ELSE ShapeContent(got, element)
+  IN IF box # Absent THEN <<box[3], box[4]>> ELSE IF laid # Absent THEN <<laid[3], laid[4]>> ELSE <<SvgSideOf(s, element, N("width"), "width"), SvgSideOf(s, element, N("height"), "height")>>
 SvgPercentBase(s, element, name) ==
   LET viewport == IF element = Null THEN Null ELSE SvgViewportOf(s, element)
       size == SvgViewportSize(s, viewport)
       axis == SvgAxisOf(name)
   IN CASE element = Null -> NumFromInt(100)
-       [] viewport = Null -> IF O(s, WebRoot(s, element)).class = "" \/ ~WebIsConnected(s, element) THEN PosZero ELSE WebStopWhere("a percentage of a box's size")
+       [] viewport = Null -> IF O(s, WebRoot(s, element)).class = "" \/ ~WebIsConnected(s, element) THEN PosZero ELSE
+              LET up == WebFlatParent(s, element)
+                  got == ViewOf(s, up)
+              IN IF WebIs(s, up, "Element") /\ got.own # <<>> THEN LET inner == ShapeContent(got, up) IN IF inner = Absent THEN PosZero ELSE IF axis = "x" THEN inner[3] ELSE IF axis = "y" THEN inner[4] ELSE ShapeDiagonal(<<inner[3], inner[4]>>)
+                 ELSE LET window == CssViewOf(s, O(s, element).slots.doc) IN IF axis = "x" THEN window[1] ELSE IF axis = "y" THEN window[2] ELSE ShapeDiagonal(window)
        [] axis = "x" -> size[1]
        [] axis = "y" -> size[2]
        [] OTHER -> NumDiv(MathHypot(size), MathSqrt(NumFromInt(2)))
-SvgFontSize(s, element) == IF element = Null \/ ~WebIsConnected(s, element) THEN NumFromInt(16) ELSE WebStopWhere("an element's font size")
+SvgFontSize(s, element) == IF element = Null \/ ~WebIsConnected(s, element) THEN NumFromInt(16) ELSE LET ready == CssReady(s, element) IN CssFontSize(ready.s, ready.cx, LayoutTarget(element))
 SvgUserUnits(s, element, name, n, unit) ==
   LET ratio == MatrixUnits[unit] IN
   CASE unit = <<>> -> n
@@ -320,7 +327,7 @@ SvgUserUnits(s, element, name, n, unit) ==
     [] unit = N("em") -> SvgFloat(NumMul(n, SvgFontSize(s, element)))
     [] unit = N("ex") -> SvgFloat(NumDiv(NumMul(n, SvgFontSize(s, element)), NumFromInt(2)))
     [] unit \in DOMAIN MatrixUnits -> SvgFloat(NumDiv(NumMul(n, NumFromInt(ratio[1])), NumFromInt(ratio[2])))
-    [] OTHER -> WebStopWhere("a length in a unit of the font or the window")
+    [] OTHER -> IF element = Null \/ ~WebIsConnected(s, element) THEN PosZero ELSE LET ready == CssReady(s, element) IN SvgFloat(ShapeMeasured(ready, element, n, unit, PosZero))
 SvgFromUser(s, element, name, value, unit) ==
   LET ratio == MatrixUnits[unit] IN
   CASE unit = <<>> -> value
@@ -469,7 +476,7 @@ SvgAncestor(s, node, names) ==
   LET parent == O(s, node).slots.parent IN IF parent = Null \/ SvgIs(s, parent, names) THEN parent ELSE IF ~WebIs(s, parent, "SVGElement") THEN Null ELSE SvgAncestor(s, parent, names)
 Document_get_rootElement(s, this) == LET root == WebDocumentElement(s, this) IN Ok(s, IF root = Null THEN Null ELSE IF SvgIs(s, root, {N("svg")}) THEN root ELSE Null)
 SVGSVGElement_get_currentScale(s, this) == Ok(s, WebSlotOr(s, this, "scale", IntV(1)))
-SVGSVGElement_set_currentScale(s, this, v) == Ok(SetSlots(s, this, [scale |-> v]), Undefined)
+SVGSVGElement_set_currentScale(s, this, v) == Ok(IF ShapeIsOuter(s, this) THEN SetSlots(s, this, [scale |-> v]) ELSE s, Undefined)
 SvgPointAt(x, y) == [x |-> x, y |-> y, z |-> IntV(0), w |-> IntV(1)]
 SVGSVGElement_get_currentTranslate(s, this) == WebSame(s, this, "svg currentTranslate", "DOMPoint", SvgPointAt(IntV(0), IntV(0)))
 SVGSVGElement_deselectAll(s, this, a) == Selection_removeAllRanges(s, Val(Document_getSelection(s, O(s, this).slots.doc, <<>>)), <<>>)
