@@ -13,9 +13,12 @@ import {
   createFunction,
   createRecord,
   createSet,
+  createSortedFunction,
   createTuple,
   createUnfingerprintableError,
   formatValue,
+  getDomainInterval,
+  getDomainOfInterval,
   getFunctionClass,
   getModelValues,
   getRepeatedKey,
@@ -229,6 +232,14 @@ const serializeValue = (value: Value, variableNames: string[]) => {
     }
     writeByte(TAGS.function);
     writeNat(functionValue.domain.length);
+    const interval = getDomainInterval(functionValue.domain);
+    if (interval) {
+      writeByte(0);
+      writeInt(interval.low);
+      writeInt(interval.high);
+      for (const element of functionValue.range) write(element);
+      return;
+    }
     writeByte(1);
     for (const [index, key] of functionValue.domain.entries()) {
       write(key);
@@ -559,13 +570,14 @@ const deserializeValue = (bytes: Uint8Array, path: string) => {
     }
     if (frame.kind === "Interval") {
       // Deviation from TLC: FcnRcdValue#createFromExternal pairs an interval domain with however many values follow it.
-      if (frame.high - frame.low + 1 !== frame.length) {
+      if (Math.max(frame.high - frame.low + 1, 0) !== frame.length) {
         throw new TlaCorruptTraceError(
           `The trace file ${path} holds a function from ${frame.low}..${frame.high} with ${frame.length} values.`,
         );
       }
-      return createFunction(
-        frame.values.map((value, offset): [Value, Value] => [frame.low + offset, value]),
+      return createSortedFunction(
+        getDomainOfInterval({ kind: "Interval", low: frame.low, high: frame.high }),
+        frame.values,
       );
     }
     // Deviation from TLC: SetEnumValue#createFromExternal trusts the order of a set marked normalized, so TLC prints one written out of order or with a repeated element as written and matches no state with it.

@@ -26,7 +26,7 @@ import { isProcessDeclared, isProcessExit } from "../common-js";
 import { createNames, getFreshName } from "../names";
 import { getMayReadArguments } from "./eval-code";
 import { getOuterParts } from "./locals";
-import { getTags, PREDICATE_TAGS, TEMPORAL_TAGS, VALUE_TAGS } from "./tags";
+import { getTags, PREDICATE_TAGS, PREVIOUS_STATE_TAGS, TEMPORAL_TAGS, VALUE_TAGS } from "./tags";
 import { getUnitsOf } from "./units";
 import { type CallSite, createCallSiteFinder } from "./call-sites";
 import { createProgram, getCompiledText, type Library, parseFile } from "../program";
@@ -905,6 +905,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     );
   };
   const declarations = sourceFile.statements.flatMap(getDeclared);
+  const declaredNames = new Set(declarations.map((declared) => declared.name));
   const isLiteralObject = (symbol: ts.Symbol) => {
     const declaration = symbol.valueDeclaration;
     const initializer =
@@ -933,7 +934,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     const written = getWritten(node);
     if (written !== undefined && ts.findAncestor(node, isFunctionLike) !== undefined) {
       for (const root of getWrittenRoots(written)) {
-        const symbol = isIdentifier(root) ? getSymbol(root) : undefined;
+        const symbol =
+          isIdentifier(root) && declaredNames.has(root.text) ? getSymbol(root) : undefined;
         if (symbol !== undefined && isLiteralObject(symbol)) changed.add(symbol);
       }
     }
@@ -1000,6 +1002,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     return { name: getName(declared, "state variable"), symbol, declared };
   });
   const stateSymbols = new Set(variables.map((variable) => variable.symbol));
+  const stateSymbolNames = new Set(variables.map((variable) => variable.declared.name));
   const getBound = (node: ts.Node | undefined): ts.Node | undefined =>
     node !== undefined &&
     (isBindingElement(node) || isObjectBindingPattern(node) || isArrayBindingPattern(node))
@@ -1034,7 +1037,16 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           );
     if (root !== undefined) return root;
     if (isCallExpression(node)) {
-      const helper = getTopLevelDeclaration(getSymbol(node.expression));
+      const callee = node.expression;
+      const calleeName = isIdentifier(callee)
+        ? callee.text
+        : isPropertyAccessExpression(callee)
+          ? callee.name.text
+          : undefined;
+      const helper =
+        calleeName !== undefined && declaredNames.has(calleeName)
+          ? getTopLevelDeclaration(getSymbol(callee))
+          : undefined;
       if (helper !== undefined && !visited.has(helper)) {
         visited.add(helper);
         const found = findWrittenState(helper, visited);
@@ -1045,25 +1057,37 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   };
   const readsState = (node: ts.Node, visited: Set<ts.Node>): boolean => {
     if (isIdentifier(node)) {
-      const symbol = getSymbol(node);
-      if (symbol !== undefined && stateSymbols.has(symbol)) return true;
+      const text = node.text;
+      const isCommonJsGlobal = text === "exports" || text === "module";
       if (
-        (node.text === "exports" || node.text === "module") &&
-        !(symbol?.declarations ?? []).some(
-          (declaration) =>
-            isVariableDeclaration(declaration) ||
-            isParameter(declaration) ||
-            isBindingElement(declaration) ||
-            isFunctionDeclaration(declaration) ||
-            isClassDeclaration(declaration),
-        )
+        isCommonJsGlobal ||
+        ((stateSymbolNames.has(text) || declaredNames.has(text)) &&
+          !(
+            isPropertyAccessExpression(node.parent) &&
+            node.parent.name === node &&
+            !isIdentifier(node.parent.expression)
+          ))
       ) {
-        return true;
-      }
-      const declaration = getTopLevelDeclaration(symbol);
-      if (declaration !== undefined && !visited.has(declaration)) {
-        visited.add(declaration);
-        if (readsState(declaration, visited)) return true;
+        const symbol = getSymbol(node);
+        if (symbol !== undefined && stateSymbols.has(symbol)) return true;
+        if (
+          isCommonJsGlobal &&
+          !(symbol?.declarations ?? []).some(
+            (declaration) =>
+              isVariableDeclaration(declaration) ||
+              isParameter(declaration) ||
+              isBindingElement(declaration) ||
+              isFunctionDeclaration(declaration) ||
+              isClassDeclaration(declaration),
+          )
+        ) {
+          return true;
+        }
+        const declaration = getTopLevelDeclaration(symbol);
+        if (declaration !== undefined && !visited.has(declaration)) {
+          visited.add(declaration);
+          if (readsState(declaration, visited)) return true;
+        }
       }
     }
     return ts.forEachChild(node, (child) => readsState(child, visited) || undefined) ?? false;
@@ -4002,7 +4026,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   ];
   const notes: string[] = [];
   const getFacts = (definition: Exported, isStep: boolean, mask: number) => {
-    const parameters = getParameters(definition);
+    const parameters = PREVIOUS_STATE_TAGS.has(getTag(definition) ?? "")
+      ? []
+      : getParameters(definition);
     eagerRung = getLowestRung(mask);
     unsureRungs = 0;
     for (let index = 0; index < RUNGS.length; index++) {
@@ -4517,7 +4543,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const refinements: ModelRefinement[] = [];
   const translateProperty = (definition: Exported, tag: string) => {
     const node = definition.node;
-    const hasPreviousState = tag === "always" || tag === "actionConstraint";
+    const hasPreviousState = PREVIOUS_STATE_TAGS.has(tag);
     if (hasPreviousState) collectPrevConstRefs(node);
     const isQuantified = TEMPORAL_TAGS.has(tag) || tag === "leadsTo";
     if (!hasPreviousState && !isQuantified && node.parameters.length > 0) {
@@ -4933,6 +4959,64 @@ const findAsymmetry = (
       ),
     );
   };
+  if (shouldCheckTypes) {
+    const localFuncNames = new Set<string>();
+    const collectLocalFuncs = (node: ts.Node): void => {
+      if (isFunctionDeclaration(node) && node.name !== undefined) {
+        localFuncNames.add(node.name.text);
+      } else if (
+        isVariableDeclaration(node) &&
+        isIdentifier(node.name) &&
+        (node.parent.flags & ts.NodeFlags.Const) !== 0 &&
+        node.initializer !== undefined &&
+        (isArrowFunction(node.initializer) || isFunctionExpression(node.initializer))
+      ) {
+        localFuncNames.add(node.name.text);
+      }
+      ts.forEachChild(node, collectLocalFuncs);
+    };
+    collectLocalFuncs(sourceFile);
+    const visitSyntactic = (node: ts.Node, isTopLevel: boolean): ts.Node | undefined => {
+      if (
+        isTypeNode(node) ||
+        isTypeAliasDeclaration(node) ||
+        isInterfaceDeclaration(node) ||
+        (isObjectLiteralExpression(node) && isTopLevel && isSymmetricLiteral(node)) ||
+        (isExiting && isProcessExit(node))
+      ) {
+        return undefined;
+      }
+      if (
+        isForInStatement(node) ||
+        isForOfStatement(node) ||
+        isSpreadElement(node) ||
+        isSpreadAssignment(node) ||
+        isArrayBindingPattern(node) ||
+        (isBinaryExpression(node) &&
+          node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+          isArrayLiteralExpression(node.left)) ||
+        (isYieldExpression(node) && node.asteriskToken !== undefined) ||
+        isTemplateExpression(node) ||
+        isTaggedTemplateExpression(node) ||
+        (isNewExpression(node) &&
+          !(
+            isIdentifier(node.expression) &&
+            (node.expression.text === "Set" || node.expression.text === "Map")
+          )) ||
+        (isCallExpression(node) &&
+          (!isIdentifier(node.expression) || !localFuncNames.has(node.expression.text)) &&
+          (!isPropertyAccessExpression(node.expression) ||
+            !SYMMETRIC_METHODS.has(node.expression.name.text)))
+      ) {
+        return node;
+      }
+      return ts.forEachChild(node, (child) =>
+        visitSyntactic(child, isTopLevel && !isFunctionLike(child) && !isClassLike(child)),
+      );
+    };
+    const quick = ts.forEachChild(sourceFile, (statement) => visitSyntactic(statement, true));
+    if (quick !== undefined) return quick;
+  }
   const visit = (node: ts.Node, isTopLevel: boolean): ts.Node | undefined => {
     if (
       isTypeNode(node) ||
@@ -5094,22 +5178,23 @@ const getCounted = (
     return hasKey && counted.length > 0 && !counted.includes(undefined) ? counted[0] : undefined;
   }
   const expression = isExpressionStatement(statement) ? statement.expression : undefined;
-  const steps =
-    expression !== undefined && isBinaryExpression(expression)
-      ? getLiterals(expression.right)?.map((type) =>
-          type.isNumberLiteral() && Number.isSafeInteger(type.value) ? type.value : 0,
-        )
-      : undefined;
+  const isStepAssign =
+    expression !== undefined &&
+    isBinaryExpression(expression) &&
+    (expression.operatorToken.kind === ts.SyntaxKind.PlusEqualsToken ||
+      expression.operatorToken.kind === ts.SyntaxKind.MinusEqualsToken);
+  const steps = isStepAssign
+    ? getLiterals(expression.right)?.map((type) =>
+        type.isNumberLiteral() && Number.isSafeInteger(type.value) ? type.value : 0,
+      )
+    : undefined;
   const target =
     expression !== undefined &&
     (isPrefixUnaryExpression(expression) || isPostfixUnaryExpression(expression)) &&
     (expression.operator === ts.SyntaxKind.PlusPlusToken ||
       expression.operator === ts.SyntaxKind.MinusMinusToken)
       ? expression.operand
-      : expression !== undefined &&
-          isBinaryExpression(expression) &&
-          (expression.operatorToken.kind === ts.SyntaxKind.PlusEqualsToken ||
-            expression.operatorToken.kind === ts.SyntaxKind.MinusEqualsToken) &&
+      : isStepAssign &&
           steps !== undefined &&
           (steps.every((step) => step > 0) || steps.every((step) => step < 0))
         ? expression.left

@@ -65,6 +65,15 @@ it("gives npm studies and featured bugs distinct URLs", () => {
   expect([...NPM_BUGS.keys()].filter((slug) => featured.includes(`${slug}.md`))).toEqual([]);
 });
 
+it("links the npm release without assuming a direct Node import", () => {
+  const report = NPM_BUGS.get("measurements-js-max-chose-shorter-length");
+  expect(report?.summary).toContain("Bun");
+  expect(report?.body).toContain(
+    "[@cjfulford/measurements-js@1.11.1](https://www.npmjs.com/package/@cjfulford/measurements-js/v/1.11.1)",
+  );
+  expect(report?.body).not.toContain("in Node gave the same result");
+});
+
 it("keeps the recorded fuzz examples replayable at their original URLs", () => {
   for (const slug of [
     "klona-holes",
