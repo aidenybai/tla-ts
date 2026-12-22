@@ -528,11 +528,11 @@ CssSheetOf(s, element) ==
   IN IF source = Absent THEN [s |-> IF old = Absent THEN s ELSE SetSlots(dropped, element, [sheet |-> Null, sheetSource |-> Absent]), v |-> Null]
      ELSE IF old = source THEN [s |-> s, v |-> O(s, element).slots.sheet]
      ELSE [s |-> SetSlots(IF old = Absent THEN made.s ELSE SetSlots(made.s, O(s, element).slots.sheet, [owner |-> Null]), element, [sheet |-> made.v, sheetSource |-> source]), v |-> made.v]
-CssOwners(s, root) == SelectSeq(WebDescendants(s, root), LAMBDA node : WebIsHtml(s, node, {N("style"), N("link")}) \/ SvgIs(s, node, {N("style")}))
+CssOwners(s, root) == SelectSeq(WebDescendants(s, root), LAMBDA node : ~WebFlag(s, node, "isOpen") /\ (WebIsHtml(s, node, {N("style"), N("link")}) \/ SvgIs(s, node, {N("style")})))
 CssSheetsFrom(s, owners, acc) ==
   IF owners = <<>> THEN [s |-> s, v |-> acc] ELSE LET one == CssSheetOf(s, Head(owners)) IN CssSheetsFrom(one.s, Tail(owners), IF one.v = Null THEN acc ELSE Append(acc, one.v))
 CssSheets(s, root) == CssSheetsFrom(s, CssOwners(s, root), <<>>)
-LinkStyle_get_sheet(s, this) == LET one == CssSheetOf(s, this) IN Ok(one.s, one.v)
+LinkStyle_get_sheet(s, this) == IF WebFlag(s, this, "isOpen") THEN Ok(s, Null) ELSE LET one == CssSheetOf(s, this) IN Ok(one.s, one.v)
 DocumentOrShadowRoot_get_styleSheets(s, this) == WebSame(s, this, "styleSheets", "StyleSheetList", [root |-> this])
 StyleSheetList_count(s, this) == Len(CssSheets(s, O(s, this).slots.root).v)
 StyleSheetList_at(s, this, i) == LET sheets == CssSheets(s, O(s, this).slots.root) IN Ok(sheets.s, sheets.v[i + 1])

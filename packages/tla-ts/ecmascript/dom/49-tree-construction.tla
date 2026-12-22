@@ -158,7 +158,7 @@ HtmlWithout(entries, i) == SubSeq(entries, 1, i - 1) \o SubSeq(entries, i + 1, L
 \* Pops the open elements from a place on.
 HtmlCut(h, i) ==
   LET popped == [k \in 1..(Len(h.stack) - i + 1) |-> h.stack[Len(h.stack) - k + 1]]
-      parsed == SelectSeq(popped, LAMBDA entry : entry.tag \in {"select", "option"})
+      parsed == SelectSeq(popped, LAMBDA entry : entry.tag \in {"select", "option", "style"})
   IN IF parsed = <<>> THEN [h EXCEPT !.stack = SubSeq(@, 1, i - 1)]
      ELSE LET flushed == HtmlFlush(h) IN [flushed EXCEPT !.stack = SubSeq(@, 1, i - 1), !.s = WebParsedEach(@, [k \in DOMAIN parsed |-> parsed[k].el])]
 HtmlPop(h) == HtmlCut(h, Len(h.stack))
@@ -189,8 +189,11 @@ HtmlReconstruct(h) == IF h.active = <<>> THEN h ELSE HtmlReopen(h, HtmlFirstClos
 \* Creating and inserting nodes (§13.2.6.1). An insertion location is a parent and its child to
 \* insert before, or Null.
 HtmlInside(h, parent, child) ==
-  CASE WebIsHtml(h.s, parent, {N("template")}) -> [parent |-> O(h.s, parent).slots.content, child |-> Null]
-    [] h.target # Null /\ parent = h.stack[1].el -> [parent |-> h.target, child |-> Null]
+  CASE WebIsHtml(h.s, parent, {N("template")}) ->
+         LET patch == WebSlotOr(h.s, parent, "patch", Absent)
+             isBefore == patch # Absent /\ (IF patch = Absent THEN FALSE ELSE patch.end # Null) /\ (IF patch = Absent THEN FALSE ELSE IF patch.end = Null THEN FALSE ELSE WebLink(h.s, patch.end, "parent") = patch.parent)
+         IN IF patch = Absent THEN [parent |-> O(h.s, parent).slots.content, child |-> Null] ELSE [parent |-> patch.parent, child |-> IF isBefore THEN patch.end ELSE Null]
+    [] parent \in DOMAIN h.redirects -> LET to == h.redirects[parent] IN [parent |-> to.parent, child |-> to.child, from |-> parent]
     [] OTHER -> [parent |-> parent, child |-> child]
 HtmlLocation(h, entry) ==
   IF ~h.isFostering \/ entry.tag \notin {"table", "tbody", "tfoot", "thead", "tr"} THEN HtmlInside(h, entry.el, Null) ELSE
@@ -212,19 +215,35 @@ HtmlAttribute(attr, ns) ==
 HtmlAddAttributes(s, element, attrs, i) == IF i > Len(attrs) THEN s ELSE HtmlAddAttributes(WebAppendAttr(s, element, attrs[i]), element, attrs, i + 1)
 \* Counts what keeps scripts from writing to a document.
 HtmlGuard(s, doc, n) == SetSlots(s, doc, [guard |-> WebSlotOr(s, doc, "guard", 0) + n])
+\* What a parser's sanitizer does to an element (§8.6.4): "keep", "remove" or "replace" it with its children.
+HtmlAction(h, t, ns) == IF h.sanitizer = Absent THEN "keep" ELSE SanitizerAction(h.sanitizer, [name |-> t.name, ns |-> HtmlNamespaces[ns]])
+HtmlCleaned(h, t, ns) ==
+  IF h.sanitizer = Absent THEN t ELSE [t EXCEPT !.attrs = SelectSeq(@, LAMBDA attr : SanitizerAllows(h.sanitizer, [name |-> t.name, ns |-> HtmlNamespaces[ns]], HtmlAttribute(attr, ns)))]
+\* Whether an insertion location's child has left its parent, so that nothing can go there.
+HtmlIsStopped(h, s) == IF h.isLive THEN WebSlotOr(s, h.doc, "isStopped", FALSE) ELSE FALSE
+HtmlIsAway(s, at) == at.child # Null /\ (IF at.child = Null THEN FALSE ELSE WebLink(s, at.child, "parent") # at.parent)
+HtmlIsGone(h, s, at) == HtmlIsStopped(h, s) \/ HtmlIsAway(s, at)
+HtmlLose(h) == IF h.context = Absent \/ HtmlIsStopped(h, h.s) THEN h ELSE [h EXCEPT !.s = SetSlots(@, h.doc, [isLost |-> TRUE])]
 \* Creates an element for a token, and returns the new state and the element.
-HtmlCreate(s, t, ns, parent, isFragment, owner) ==
-  LET doc == O(s, parent).slots.doc
+HtmlCreate(h, given, ns, at) ==
+  LET parent == at.parent
+      isKeeping == HtmlAction(h, given, ns) = "keep" /\ ~HtmlIsGone(h, h.s, at)
+      s == IF isKeeping THEN h.s ELSE WebInertDocument(h.s, O(h.s, parent).slots.doc).s
+      isElement == WebIs(s, parent, "Element") \/ WebIsShadowRoot(s, parent)
+      above == WebRegistryOf(s, IF isElement THEN parent ELSE WebFieldOr(at, "from", parent))
+      doc == IF isKeeping THEN O(s, parent).slots.doc ELSE WebInertDocument(h.s, O(h.s, parent).slots.doc).v
+      isFragment == h.context # Absent
+      t == HtmlCleaned(h, given, ns)
       marks == {i \in DOMAIN t.attrs : t.attrs[i].name = N("is")}
       is == IF marks = {} \/ ns # "html" THEN Absent ELSE t.attrs[CHOOSE i \in marks : TRUE].value
       isKept == ns = "html" /\ \E i \in DOMAIN t.attrs : t.attrs[i].name = N("customelementregistry")
-      registry == IF isKept THEN Null ELSE WebRegistryOf(s, parent)
+      registry == IF isKept \/ ~isKeeping THEN Null ELSE above
       isCustom == ns = "html" /\ ~isFragment /\ WebDefinitionAt(s, registry, t.name, is) # 0
       element == WebCreateElement(IF isCustom THEN HtmlGuard(WebReactions(WebCheckpoint(s)), doc, 1) ELSE s, doc, HtmlNamespaces[ns], Null, t.name, is, isCustom, registry)
       free == IF isCustom THEN HtmlGuard(element.s, doc, -1) ELSE element.s
-      s0 == IF isKept THEN SetSlots(free, element.v, [isKept |-> TRUE]) ELSE free
-      s1 == IF t.name = N("script") /\ ns # "mathml" THEN SetSlots(s0, element.v, [isParserInserted |-> TRUE, parserDoc |-> owner])
-            ELSE IF ns # "html" THEN s0 ELSE IF t.tag = "select" THEN SetSlots(s0, element.v, [isParsing |-> TRUE]) ELSE s0
+      s0 == IF isKept THEN SetSlots(free, element.v, [isKept |-> TRUE]) ELSE IF HtmlAction(h, given, ns) = "replace" THEN SetSlots(free, element.v, [registry |-> above]) ELSE free
+      s1 == IF t.name = N("script") /\ ns # "mathml" THEN SetSlots(s0, element.v, [isParserInserted |-> TRUE, parserDoc |-> IF h.runs # Null THEN h.runs ELSE h.doc, madeBy |-> h.doc])
+            ELSE IF ns # "html" THEN s0 ELSE IF t.tag = "select" THEN SetSlots(s0, element.v, [isParsing |-> TRUE]) ELSE IF t.tag = "style" THEN SetSlots(s0, element.v, [isOpen |-> TRUE]) ELSE s0
       s2 == HtmlAddAttributes(s1, element.v, [i \in DOMAIN t.attrs |-> HtmlAttribute(t.attrs[i], ns)], 1)
   IN [s |-> IF isCustom THEN WebReact(Ok(s2, Undefined)).s ELSE s2, v |-> element.v]
 HtmlPut(s, node, at) ==
@@ -234,20 +253,24 @@ HtmlIsPoint(t, ns) ==
   \/ ns = "svg" /\ t.name \in {N("foreignObject"), N("desc"), N("title")}
   \/ ns = "math" /\ t.name = N("annotation-xml")
      /\ \E i \in DOMAIN t.attrs : t.attrs[i].name = N("encoding") /\ WebLower(t.attrs[i].value) \in {N("text/html"), N("application/xhtml+xml")}
-HtmlAddAt(h, t, ns, at) ==
-  LET made == HtmlCreate(h.s, t, ns, at.parent, h.context # Absent, h.doc)
+HtmlAddAt(h, t, ns, at) == HtmlAddAs(h, t, ns, at, HtmlAction(h, t, ns))
+HtmlAddAs(h, t, ns, at, action) ==
+  LET made == HtmlCreate(h, t, ns, at)
       owned == IF h.form = Null \/ ns # "html" \/ HtmlHasTemplate(h) THEN made.s ELSE WebAssociate(made.s, made.v, h.form, at.parent)
-      isReacting == WebState(owned).definitions # <<>> /\ h.context = Absent
-      placed == IF isReacting THEN WebReact(Ok(HtmlPut(WebReactions(owned), made.v, at), Undefined)).s ELSE HtmlPut(owned, made.v, at)
-  IN [h EXCEPT !.s = placed, !.stack = Append(@, HtmlEntry(made.v, ns, t.name, HtmlIsPoint(t, ns)))]
+      isReacting == WebState(owned).definitions # <<>> /\ (h.context = Absent \/ h.isLive)
+      isGone == HtmlIsGone(h, owned, at)
+      next == [h EXCEPT !.stack = Append(@, HtmlEntry(made.v, ns, t.name, HtmlIsPoint(t, ns)))]
+      placed == IF isGone \/ action # "keep" THEN owned ELSE IF isReacting THEN WebReact(Ok(HtmlPut(WebReactions(owned), made.v, at), Undefined)).s ELSE HtmlPut(owned, made.v, at)
+  IN IF action = "replace" THEN [next EXCEPT !.s = placed, !.redirects = (made.v :> at) @@ @] ELSE IF isGone THEN HtmlLose([next EXCEPT !.s = placed]) ELSE [next EXCEPT !.s = placed]
 HtmlAddForeign(from, t, ns) == LET h == HtmlFlush(from) IN HtmlAddAt(h, t, ns, HtmlLocation(h, HtmlCurrent(h)))
 HtmlAdd(h, t) == HtmlAddForeign(h, t, "html")
 HtmlAddVoid(h, t) == HtmlPop(HtmlAdd(h, t))
 HtmlUnitsOfTag == HtmlTable([i \in DOMAIN HtmlTagList |-> <<HtmlTagList[i][2], HtmlTagList[i][1]>>], 1, Len(HtmlTagList))
 HtmlBare(tag) == [type |-> "start", name |-> HtmlUnitsOfTag[tag], tag |-> tag, attrs |-> <<>>, isSelfClosing |-> FALSE]
 HtmlMerge(h, element, attrs) ==
-  LET added == SelectSeq(attrs, LAMBDA attr : WebAttrAt(h.s, element, Null, attr.name) = 0)
-  IN [h EXCEPT !.s = HtmlAddAttributes(@, element, [i \in DOMAIN added |-> HtmlAttribute(added[i], "html")], 1)]
+  LET slots == O(h.s, element).slots
+      added == SelectSeq(IF h.sanitizer = Absent THEN attrs ELSE SelectSeq(attrs, LAMBDA attr : SanitizerAllows(h.sanitizer, [name |-> slots.local, ns |-> slots.ns], HtmlAttribute(attr, "html"))), LAMBDA attr : WebAttrAt(h.s, element, Null, attr.name) = 0)
+  IN IF HtmlIsStopped(h, h.s) THEN h ELSE [h EXCEPT !.s = HtmlAddAttributes(@, element, [i \in DOMAIN added |-> HtmlAttribute(added[i], "html")], 1)]
 
 \* Text, which waits as pending, [at, data], until a token that isn't characters.
 HtmlFlush(h) ==
@@ -256,7 +279,8 @@ HtmlFlush(h) ==
       data == h.pending.data
       before == IF at.child = Null THEN WebLink(h.s, at.parent, "last") ELSE WebLink(h.s, at.child, "prev")
       text == WebNewText(h.s, O(h.s, at.parent).slots.doc, data)
-  IN [h EXCEPT !.pending = Absent,
+  IN IF HtmlIsGone(h, h.s, at) THEN HtmlLose([h EXCEPT !.pending = Absent]) ELSE
+     [h EXCEPT !.pending = Absent,
                !.s = IF before # Null /\ WebIs(h.s, before, "Text") THEN WebReplaceData(h.s, before, Len(O(h.s, before).slots.data), 0, data).s
                      ELSE WebInsert(text.s, text.v, at.parent, at.child)]
 HtmlAddText(from, data) ==
@@ -271,7 +295,8 @@ HtmlAddNode(h, t, at) ==
   LET doc == O(h.s, at.parent).slots.doc
       node == IF t.type = "comment" THEN WebNewNode(h.s, "Comment", doc, [data |-> t.data])
               ELSE WebNewNode(h.s, "ProcessingInstruction", doc, [piTarget |-> t.piTarget, data |-> t.data])
-  IN [h EXCEPT !.s = WebInsert(node.s, node.v, at.parent, at.child)]
+      isAllowed == h.sanitizer = Absent \/ (IF h.sanitizer = Absent THEN TRUE ELSE IF t.type = "comment" THEN h.sanitizer.comments ELSE SanitizerAllowsTarget(h.sanitizer, t.piTarget))
+  IN IF ~isAllowed THEN h ELSE IF HtmlIsGone(h, h.s, at) THEN HtmlLose(h) ELSE [h EXCEPT !.s = WebInsert(node.s, node.v, at.parent, at.child)]
 HtmlAddHere(h, t) == HtmlAddNode(h, t, HtmlLocation(h, HtmlCurrent(h)))
 HtmlIsNode(t) == t.type \in {"comment", "instruction"}
 HtmlIsStart(t, tags) == t.type = "start" /\ t.tag \in tags
@@ -374,12 +399,63 @@ HtmlHead(h, t) ==
     [] HtmlIsEndOf(t, {"template"}) -> HtmlCloseTemplate(h)
     [] t.type = "end" /\ t.tag \notin {"body", "html", "br"} -> h
     [] OTHER -> HtmlAgain(HtmlPop(h), "after head", t)
-HtmlOpenTemplate(h, t) ==
-  LET isPatch == \E i \in DOMAIN t.attrs : t.attrs[i].name = N("for")
+HtmlOpenTemplate(h, given) ==
+  LET t == HtmlCleaned(h, given, "html")
+      plain == HtmlAddAs(HtmlMark(HtmlFlush(h)), t, "html", HtmlLocation(h, HtmlCurrent(h)), IF HtmlAction(h, t, "html") = "keep" THEN "keep" ELSE "remove")
+      isHere == HtmlAction(h, t, "html") = "keep"
+      isPatch == \E i \in DOMAIN t.attrs : t.attrs[i].name = N("for")
       isShadow == \E i \in DOMAIN t.attrs : t.attrs[i].name = N("shadowrootmode") /\ WebLower(t.attrs[i].value) \in {N("open"), N("closed")}
-  IN IF h.hasShadows /\ isShadow /\ Len(h.stack) > 1 THEN HtmlOpenShadow(h, t)
-     ELSE IF isPatch THEN WebStopWhere("a template that patches content")
-     ELSE [HtmlAdd(HtmlMark(h), t) EXCEPT !.isFramesetOk = FALSE, !.mode = "in template", !.templates = Append(@, "in template")]
+      patched == HtmlPatch(HtmlFlush(h), t)
+  IN IF isHere /\ h.hasShadows /\ isShadow /\ Len(h.stack) > 1 /\ HtmlCurrent(h).el \notin DOMAIN h.redirects THEN HtmlOpenShadow(h, t)
+     ELSE IF isHere /\ isPatch /\ ~isShadow /\ patched # Absent THEN patched
+     ELSE [plain EXCEPT !.isFramesetOk = FALSE, !.mode = "in template", !.templates = Append(@, "in template")]
+\* Finds the markers that a template names in its tree (§4.12.3), as <<start, end>>, where start is Null for none, and end is
+\* start for a marker and Null for a range that nothing ends.
+HtmlRangeEnd(s, node, level) ==
+  LET isMark == node # Null /\ (IF node = Null THEN FALSE ELSE WebIs(s, node, "ProcessingInstruction"))
+      target == O(s, node).slots.piTarget
+  IN IF node = Null THEN Null
+     ELSE IF isMark /\ (IF isMark THEN target = N("end") ELSE FALSE) /\ level = 0 THEN node
+     ELSE HtmlRangeEnd(s, WebLink(s, node, "next"), IF ~isMark THEN level ELSE IF target = N("start") THEN level + 1 ELSE IF target = N("end") THEN level - 1 ELSE level)
+HtmlMarkers(s, scope, name) ==
+  LET IsMarker(node) ==
+        IF ~WebIs(s, node, "ProcessingInstruction") THEN FALSE ELSE IF O(s, node).slots.piTarget \notin {N("marker"), N("start")} THEN FALSE
+        ELSE LET map == PiMap(s, node) IN \E i \in DOMAIN map : map[i] = <<N("name"), name>>
+      found == SelectSeq(WebDescendants(s, scope), IsMarker)
+  IN IF found = <<>> THEN <<Null, Null>> ELSE IF O(s, found[1]).slots.piTarget = N("marker") THEN <<found[1], found[1]>> ELSE <<found[1], HtmlRangeEnd(s, WebLink(s, found[1], "next"), 0)>>
+\* The namespace in which a parser reads the content of a node (§13.2.4.2).
+HtmlContentNamespace(s, node) ==
+  LET at == IF WebIs(s, node, "DocumentFragment") THEN WebSlotOr(s, node, "host", Null) ELSE node
+      slots == O(s, at).slots
+      ns == HtmlNamespaceName(slots.ns)
+  IN CASE at = Null -> "html" [] ~WebIs(s, at, "Element") -> "html" [] WebIsHtml(s, at, {N("template")}) -> WebSlotOr(s, at, "contentNs", "html")
+       [] HtmlIsPoint([name |-> slots.local, attrs |-> slots.attrs], ns) \/ ns \notin {"svg", "math"} -> "html" [] OTHER -> ns
+HtmlRemoveBetween(s, node, end) == IF node \in {Null, end} THEN <<>> ELSE <<node>> \o HtmlRemoveBetween(s, WebLink(s, node, "next"), end)
+HtmlRemoveIn(s, node) == LET parent == WebLink(s, node, "parent") IN IF parent = Null THEN s ELSE WebRemove(s, node)
+\* Opens a template whose content goes to where the markers that its for attribute names are, or gives Absent where it can't.
+HtmlPatch(h, t) ==
+  LET name == t.attrs[CHOOSE i \in DOMAIN t.attrs : t.attrs[i].name = N("for")].value
+      is == SelectSeq(t.attrs, LAMBDA attr : attr.name = N("is"))
+      at == HtmlLocation(h, HtmlCurrent(h))
+      isBody == WebIs(h.s, at.parent, "Element") /\ HtmlPlaceOf(h.stack, Len(h.stack), at.parent) # 0 /\ at.parent = WebBody(h.s, O(h.s, at.parent).slots.doc)
+      scope == IF isBody THEN WebLink(h.s, at.parent, "parent") ELSE at.parent
+      template == HtmlCreate(h, t, "html", at)
+      isCustom == is # <<>> /\ (IF is = <<>> THEN FALSE ELSE WebDefinitionAt(template.s, WebRegistryOf(template.s, template.v), N("template"), is[1].value) # 0)
+      marks == HtmlMarkers(h.s, scope, name)
+      parent == WebLink(h.s, marks[1], "parent")
+      isLoose == WebIs(h.s, parent, "DocumentFragment") /\ WebSlotOr(h.s, parent, "host", Null) = Null
+      target == IF isLoose /\ h.context # Absent THEN h.context.el ELSE parent
+      slots == O(h.s, target).slots
+      isMath == WebIs(h.s, target, "Element") /\ (IF WebIs(h.s, target, "Element") THEN slots.ns = HtmlNamespaces["math"] /\ slots.local \in {N("annotation-xml"), N("mi"), N("mo"), N("mn"), N("ms"), N("mtext")} ELSE FALSE)
+      ns == HtmlContentNamespace(h.s, target)
+      set == SetSlots(template.s, template.v, [patch |-> [parent |-> parent, start |-> marks[1], end |-> marks[2]], contentNs |-> ns])
+      home == O(set, scope).slots.doc
+      Guard(s, n) == IF home = h.doc THEN HtmlGuard(s, home, n) ELSE HtmlGuard(HtmlGuard(s, home, n), h.doc, n)
+      gone == IF marks[1] = marks[2] THEN <<>> ELSE HtmlRemoveBetween(set, WebLink(set, marks[1], "next"), marks[2])
+      cleared == IF gone = <<>> THEN set ELSE Guard(WebFold(HtmlRemoveIn, Guard(set, 1), gone), -1)
+      mode == IF ns = "html" THEN "in template" ELSE "in body"
+  IN IF name = <<>> \/ isCustom THEN Absent ELSE IF marks[1] = Null THEN Absent ELSE IF isMath THEN Absent
+     ELSE [HtmlMark(h) EXCEPT !.s = cleared, !.stack = Append(@, [HtmlEntry(template.v, "html", t.name, FALSE) EXCEPT !.ns = ns]), !.isFramesetOk = FALSE, !.mode = mode, !.templates = Append(@, mode)]
 \* A template that declares its parent's shadow root, whose content is the root.
 HtmlOpenShadow(from, t) ==
   LET h == HtmlFlush(from)
@@ -392,14 +468,20 @@ HtmlOpenShadow(from, t) ==
                               assignment |-> IF Value(N("shadowrootslotassignment")) = N("manual") THEN "manual" ELSE "named",
                               delegates |-> Bool(Named(N("shadowrootdelegatesfocus")) # {}), clonable |-> Bool(Named(N("shadowrootclonable")) # {}),
                               serializable |-> Bool(Named(N("shadowrootserializable")) # {})], registry)
-      template == HtmlCreate(made.s, t, "html", host, TRUE, h.doc)
+      template == HtmlCreate([h EXCEPT !.s = made.s], t, "html", [parent |-> host, child |-> Null])
       s1 == SetSlots(SetSlots(template.s, template.v, [content |-> Val(made)]), Val(made), [isDeclarative |-> TRUE, isAvailable |-> TRUE, isKept |-> isKept])
       isPlain == WebShadowOf(h.s, host) # Null \/ IsAbrupt(made)
       opened == IF isPlain THEN HtmlAdd(HtmlMark(h), t) ELSE [HtmlMark(h) EXCEPT !.s = s1, !.stack = Append(@, HtmlEntry(template.v, "html", t.name, FALSE))]
   IN [opened EXCEPT !.isFramesetOk = FALSE, !.mode = "in template", !.templates = Append(@, "in template")]
 HtmlCloseTemplate(h) ==
-  LET i == HtmlInScope(h, {"template"}, {}) IN
-  IF i = 0 THEN h ELSE HtmlReset([HtmlUnmark(HtmlCut(h, i)) EXCEPT !.templates = SubSeq(@, 1, Len(@) - 1)])
+  LET i == HtmlInScope(h, {"template"}, {})
+      flushed == HtmlFlush(h)
+      element == h.stack[i].el
+      patch == WebSlotOr(h.s, element, "patch", Absent)
+      s1 == IF HtmlIsStopped(h, flushed.s) THEN flushed.s ELSE HtmlRemoveIn(flushed.s, patch.start)
+      s2 == IF patch.end = Null \/ HtmlIsStopped(h, flushed.s) THEN s1 ELSE HtmlRemoveIn(s1, patch.end)
+      closed == IF i = 0 THEN h ELSE IF patch = Absent THEN h ELSE [flushed EXCEPT !.s = SetSlots(s2, element, [patch |-> Absent])]
+  IN IF i = 0 THEN h ELSE HtmlReset([HtmlUnmark(HtmlCut(closed, i)) EXCEPT !.templates = SubSeq(@, 1, Len(@) - 1)])
 HtmlHeadNoscript(h, t) ==
   CASE t.type = "doctype" \/ HtmlIsStart(t, {"head", "noscript"}) \/ (t.type = "end" /\ t.tag \notin {"noscript", "br"}) -> h
     [] HtmlIsStart(t, {"html"}) -> HtmlBody(h, t)
@@ -546,20 +628,32 @@ HtmlAdopt(h, t, count) ==
 HtmlAdoptBlock(h, active, open, block) ==
   LET formatting == h.active[active]
       furthest == h.stack[block]
-      inner == HtmlAdoptInner([h |-> h, last |-> furthest.el, bookmark |-> active, isMoved |-> FALSE], open, block - 1, 1)
-      s1 == HtmlPut(inner.h.s, inner.last, HtmlLocation(inner.h, h.stack[open - 1]))
-      at == HtmlInside(inner.h, furthest.el, Null)
-      made == HtmlCreate(s1, formatting.token, "html", at.parent, h.context # Absent, h.doc)
-      s2 == WebInsert(HtmlMoveChildren(made.s, WebChildren(made.s, furthest.el), made.v), made.v, at.parent, at.child)
-      old == HtmlPlaceOf(inner.h.active, Len(inner.h.active), formatting.el)
-      others == HtmlWithout(inner.h.active, old)
+      above == h.stack[open - 1]
+      action == HtmlEntryAction(h, furthest)
+      isFixed == HtmlIsGone(h, h.s, HtmlLocation(h, above))
+      inner == HtmlAdoptInner([h |-> h, last |-> IF action = "keep" /\ ~isFixed THEN furthest.el ELSE Null, waiting |-> IF action = "replace" THEN <<furthest.el>> ELSE <<>>, bookmark |-> active, isMoved |-> FALSE], open, block - 1, 1)
+      place == HtmlLocation(inner.h, above)
+      moved == HtmlRedirect(inner.h, inner.waiting, place)
+      isStuck == inner.last = Null \/ HtmlIsGone(h, moved.s, place) \/ (IF inner.last = Null THEN TRUE ELSE WebIsIncludingAncestor(moved.s, inner.last, place.parent))
+      s1 == IF inner.last = Null THEN moved.s ELSE IF HtmlIsGone(h, moved.s, place) THEN moved.s ELSE IF isStuck THEN HtmlRemoveIn(moved.s, inner.last) ELSE HtmlPut(moved.s, inner.last, place)
+      made == HtmlCreate([moved EXCEPT !.s = s1], formatting.token, "html", HtmlInside(moved, furthest.el, Null))
+      own == HtmlAction(h, formatting.token, "html")
+      at == HtmlInside([moved EXCEPT !.s = made.s], furthest.el, Null)
+      filled == HtmlMoveChildren(made.s, WebChildren(made.s, furthest.el), made.v)
+      s2 == CASE own = "replace" \/ (own = "keep" /\ HtmlIsGone(h, made.s, at)) -> made.s [] own = "remove" -> filled [] OTHER -> HtmlPut(filled, made.v, at)
+      old == HtmlPlaceOf(moved.active, Len(moved.active), formatting.el)
+      others == HtmlWithout(moved.active, old)
       mark == IF old < inner.bookmark THEN inner.bookmark - 1 ELSE inner.bookmark
-      stack == HtmlWithout(inner.h.stack, open)
+      stack == HtmlWithout(moved.stack, open)
       below == HtmlPlaceOf(stack, Len(stack), furthest.el)
-  IN [inner.h EXCEPT !.s = s2,
-                     !.active = SubSeq(others, 1, mark - 1) \o <<[formatting EXCEPT !.el = made.v]>> \o SubSeq(others, mark, Len(others)),
-                     !.stack = SubSeq(stack, 1, below) \o <<HtmlEntry(made.v, "html", formatting.token.name, FALSE)>>
-                               \o SubSeq(stack, below + 1, Len(stack))]
+      redirected == [moved EXCEPT !.s = s2, !.redirects = IF own = "replace" THEN (made.v :> at) @@ @ ELSE @]
+      next == [redirected EXCEPT !.active = SubSeq(others, 1, mark - 1) \o <<[formatting EXCEPT !.el = made.v]>> \o SubSeq(others, mark, Len(others)),
+                                 !.stack = SubSeq(stack, 1, below) \o <<HtmlEntry(made.v, "html", formatting.token.name, FALSE)>> \o SubSeq(stack, below + 1, Len(stack))]
+  IN IF h.sanitizer = Absent THEN next ELSE HtmlRedirectBelow(next, below + 2, HtmlInside(next, made.v, Null))
+HtmlEntryAction(h, entry) == IF h.sanitizer = Absent THEN "keep" ELSE LET slots == O(h.s, entry.el).slots IN SanitizerAction(h.sanitizer, [name |-> slots.local, ns |-> slots.ns])
+\* Sends what goes into elements that the sanitizer replaced to a place.
+HtmlRedirect(h, elements, at) == IF elements = <<>> THEN h ELSE [h EXCEPT !.redirects = [element \in Range(elements) |-> at] @@ @]
+HtmlRedirectBelow(h, i, at) == IF i > Len(h.stack) THEN h ELSE IF h.stack[i].el \notin DOMAIN h.redirects THEN h ELSE HtmlRedirectBelow(HtmlRedirect(h, <<h.stack[i].el>>, at), i + 1, at)
 \* A custom element's reactions can have moved the new parent below a node, which then stays.
 HtmlMoveChildren(s, nodes, parent) ==
   IF nodes = <<>> THEN s
@@ -569,21 +663,28 @@ HtmlAdoptInner(r, open, i, count) ==
   LET h == r.h
       active == HtmlPlaceOf(h.active, Len(h.active), h.stack[i].el)
       token == h.active[active].token
-      made == HtmlCreate(h.s, token, "html", HtmlInside(h, h.stack[open - 1].el, Null).parent, h.context # Absent, h.doc)
+      made == HtmlCreate(h, token, "html", HtmlInside(h, h.stack[open - 1].el, Null))
+      action == HtmlAction(h, token, "html")
+      s1 == CASE r.last = Null \/ action = "replace" -> made.s [] action = "keep" -> WebInsert(made.s, r.last, made.v, Null) [] OTHER -> HtmlRemoveIn(made.s, r.last)
+      next == [h EXCEPT !.s = s1, !.active[active].el = made.v, !.stack[i].el = made.v]
   IN IF active = 0 \/ count > 3
      THEN HtmlAdoptInner([r EXCEPT !.h = [h EXCEPT !.stack = HtmlWithout(@, i), !.active = IF active = 0 THEN @ ELSE HtmlWithout(@, active)],
                                    !.bookmark = IF active # 0 /\ active < @ THEN @ - 1 ELSE @], open, i - 1, count + 1)
-     ELSE HtmlAdoptInner([h |-> [h EXCEPT !.s = WebInsert(made.s, r.last, made.v, Null), !.active[active].el = made.v, !.stack[i].el = made.v],
-                          last |-> made.v, bookmark |-> IF r.isMoved THEN r.bookmark ELSE active + 1, isMoved |-> TRUE], open, i - 1, count + 1)
+     ELSE HtmlAdoptInner([h |-> IF action = "replace" THEN next ELSE HtmlRedirect(next, r.waiting, [parent |-> made.v, child |-> Null]),
+                          last |-> CASE action = "keep" -> made.v [] action = "remove" -> Null [] OTHER -> r.last,
+                          waiting |-> IF action = "replace" THEN Append(r.waiting, made.v) ELSE <<>>,
+                          bookmark |-> IF r.isMoved THEN r.bookmark ELSE active + 1, isMoved |-> TRUE], open, i - 1, count + 1)
 
+\* Runs a script whose end tag a parser met, unless that stopped the parser.
+HtmlRunScript(h, element) == IF HtmlIsStopped(h, h.s) THEN [h EXCEPT !.s = SetSlots(@, element, [isStarted |-> TRUE])] ELSE MarkupScript(h, element)
 HtmlTextMode(h, t) ==
   LET node == HtmlCurrent(h)
       popped == HtmlAs(HtmlPop(h), h.return)
   IN
   CASE t.type = "chars" -> HtmlAddText(h, t.data)
     [] t.type = "eof" -> HtmlDispatch(IF node.tag = "script" THEN [popped EXCEPT !.s = SetSlots(@, node.el, [isStarted |-> TRUE, isUnclosed |-> TRUE])] ELSE popped, t)
-    [] node.tag = "script" /\ h.context # Absent -> [popped EXCEPT !.s = SetSlots(@, node.el, [isStarted |-> TRUE])]
-    [] node.tag = "script" -> MarkupScript([popped EXCEPT !.s = WebCheckpoint(@)], node.el)
+    [] node.tag = "script" /\ h.context # Absent /\ h.runs = Null -> [popped EXCEPT !.s = SetSlots(@, node.el, [isStarted |-> TRUE])]
+    [] node.tag = "script" -> HtmlRunScript([popped EXCEPT !.s = WebCheckpoint(@)], node.el)
     [] OTHER -> HtmlAs(HtmlPop(h), h.return)
 
 \* Tables (§13.2.6.4.9 to §13.2.6.4.15).
@@ -724,23 +825,24 @@ HtmlIsBreakout(t) ==
   \/ HtmlIsStart(t, HtmlBreakouts)
   \/ HtmlIsStart(t, {"font"}) /\ \E i \in DOMAIN t.attrs : t.attrs[i].name \in {N("color"), N("face"), N("size")}
   \/ HtmlIsEndOf(t, {"br", "p"})
-HtmlBreakOut(h) == LET node == HtmlCurrent(h) IN IF node.tag \in HtmlMathTexts \/ node.isPoint \/ node.ns = "html" THEN h ELSE HtmlBreakOut(HtmlPop(h))
+HtmlBreakOut(h) == LET node == HtmlCurrent(h) IN IF node.tag \in HtmlMathTexts \cup {"template"} \/ node.isPoint \/ node.ns = "html" THEN h ELSE HtmlBreakOut(HtmlPop(h))
 HtmlForeignEnd(h, t, i) ==
-  CASE i = 1 -> h
+  CASE h.stack[i].tag = "template" -> IF t.name = N("template") THEN HtmlHead(h, t) ELSE h
+    [] i = 1 -> h
     [] i = Len(h.stack) /\ h.stack[i].ns = "svg" /\ t.name = N("script") /\ h.stack[i].name = t.name -> HtmlForeignScript(h)
     [] WebLower(h.stack[i].name) = t.name -> HtmlCut(h, i)
-    [] h.stack[i - 1].ns = "html" -> HtmlRules(h, t)
+    [] h.stack[i - 1].ns = "html" /\ h.stack[i - 1].tag # "template" -> HtmlRules(h, t)
     [] OTHER -> HtmlForeignEnd(h, t, i - 1)
 HtmlForeignScript(h) ==
   LET element == HtmlCurrent(h).el
       popped == HtmlPop(HtmlFlush(h))
-  IN IF h.context # Absent THEN [popped EXCEPT !.s = SetSlots(@, element, [isStarted |-> TRUE])] ELSE MarkupScript([popped EXCEPT !.s = WebCheckpoint(@)], element)
+  IN IF h.context # Absent /\ h.runs = Null THEN [popped EXCEPT !.s = SetSlots(@, element, [isStarted |-> TRUE])] ELSE HtmlRunScript([popped EXCEPT !.s = WebCheckpoint(@)], element)
 HtmlForeign(h, t) ==
   CASE t.type = "chars" ->
          LET next == HtmlAddText(h, IF t.kind = "null" THEN <<65533>> ELSE t.data) IN IF t.kind = "text" THEN HtmlNotOk(next) ELSE next
     [] HtmlIsNode(t) -> HtmlAddHere(h, t)
     [] t.type = "doctype" -> h
-    [] HtmlIsBreakout(t) -> HtmlRules(HtmlBreakOut(h), t)
+    [] HtmlIsBreakout(t) -> LET out == HtmlBreakOut(h) IN IF HtmlCurrent(out).tag = "template" /\ HtmlCurrent(out).ns # "html" THEN h ELSE HtmlRules(out, t)
     [] t.type = "start" ->
          LET ns == HtmlAdjusted(h).ns
              name == IF ns = "svg" /\ t.name \in DOMAIN HtmlSvgTags THEN HtmlSvgTags[t.name] ELSE t.name
@@ -751,7 +853,7 @@ HtmlForeign(h, t) ==
 \* Runs a parser until it stops parsing.
 HtmlNewParser(s, doc, input) ==
   [s |-> s, doc |-> doc, in |-> HtmlInput(input), pos |-> 1, state |-> "data", last |-> <<>>, mode |-> "initial", return |-> "initial",
-   stack |-> <<>>, active |-> <<>>, templates |-> <<>>, head |-> Null, form |-> Null, context |-> Absent, target |-> Null,
+   stack |-> <<>>, active |-> <<>>, templates |-> <<>>, head |-> Null, form |-> Null, context |-> Absent, redirects |-> <<>>, sanitizer |-> Absent, isLive |-> FALSE, runs |-> Null,
    pending |-> Absent, tableText |-> <<>>, isFramesetOk |-> TRUE, isFostering |-> FALSE, isSkipping |-> FALSE, isScripted |-> FALSE,
    hasShadows |-> FALSE, isDone |-> FALSE]
 HtmlHandle(h, t, isSkipping) ==

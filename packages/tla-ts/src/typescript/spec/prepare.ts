@@ -136,7 +136,7 @@ const EXTENSION_TEXTS = [
   ["ESNative", NATIVE_MODULE],
 ] as const;
 
-const WEB_PROGRAM = EMPTY_PROGRAM.replace("EXTENDS ESRuntime", "EXTENDS ESRuntime, ESWeb");
+const WEB_PROGRAM = EMPTY_PROGRAM.replace("EXTENDS ESRuntime", "EXTENDS ESRuntime, ESDom");
 
 const REALM_ROOTS = ["InitialState", "Intrinsics", "RealmProperties", "IntrinsicIndex"];
 
@@ -282,7 +282,7 @@ export interface WebRuntime {
 
 export const prepareWeb = (source: string, runtime: JsTlaRuntime): WebRuntime => {
   const text = foldNames(
-    source.replace("MODULE WEB ", "MODULE ESWeb ").replace("EXTENDS JS\n", "EXTENDS ESRuntime\n"),
+    source.replace("MODULE DOM ", "MODULE ESDom ").replace("EXTENDS JS\n", "EXTENDS ESRuntime\n"),
   );
   return {
     library: {
@@ -292,7 +292,7 @@ export const prepareWeb = (source: string, runtime: JsTlaRuntime): WebRuntime =>
       ],
     },
     text,
-    module: prepareModules([["ESWeb", text]], runtime.whole, WEB_PROGRAM)[0],
+    module: prepareModules([["ESDom", text]], runtime.whole, WEB_PROGRAM)[0],
   };
 };
 

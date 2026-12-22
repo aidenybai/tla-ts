@@ -137,6 +137,7 @@ WebRunTask(s, timer) ==
     [] task.kind = "pageGot" -> NavGot(s, task)
     [] task.kind = "unblock" -> MarkupResume(s, task.doc)
     [] task.kind = "more" -> MarkupMore(s, task)
+    [] task.kind = "insertionDeferred" -> InsertionDeferred(s, task.doc)
     [] task.kind = "close" -> NavRunClose(s)
     [] task.kind = "message" -> WebRunMessage(s, task)
     [] task.kind = "port" -> WebRunPort(s, task)

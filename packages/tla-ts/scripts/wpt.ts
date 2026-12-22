@@ -438,7 +438,7 @@ const getPrintedText = (printed: string) =>
 
 const createRunner = () => {
   const runtime = prepareRuntime(ECMASCRIPT_DIRECTORY);
-  const web = prepareWeb(readFileSync(join(ECMASCRIPT_DIRECTORY, "WEB.tla"), "utf8"), runtime);
+  const web = prepareWeb(readFileSync(join(ECMASCRIPT_DIRECTORY, "DOM.tla"), "utf8"), runtime);
   // A page that evaluates a string is compiled again with it, which needs the web's module too.
   const addWeb = (spec: JsTlaSpec): JsTlaSpec => ({
     ...spec,
@@ -452,7 +452,7 @@ const createRunner = () => {
         model: {
           steps: REPORT_STEPS,
           entries: [],
-          extensions: ["ESWeb"],
+          extensions: ["ESDom"],
           reads: web.text,
           web: { ...web.library, page: getPage(id, learned) },
         },

@@ -11,26 +11,32 @@ HtmlTokenizerState(entry, isScripted) ==
 HtmlFormOf(s, node) == IF node = Null \/ WebIsHtml(s, node, {N("form")}) THEN node ELSE HtmlFormOf(s, WebLink(s, node, "parent"))
 HtmlNamespaceName(ns) ==
   CASE ns = HtmlNamespaces.html -> "html" [] ns = HtmlNamespaces.svg -> "svg" [] ns = HtmlNamespaces.math -> "math" [] OTHER -> "other"
-HtmlParseFragment(s, target, markup, hasShadows) ==
+\* Starts a parser of a fragment (§13.4) for a target, whose nodes go to a place, or where that is Absent, into a new fragment.
+HtmlFragmentParser(s, target, place, hasShadows, sanitizer) ==
   LET element == IF WebIs(s, target, "Element") THEN target ELSE WebLink(s, target, "host")
       slots == O(s, element).slots
       ns == HtmlNamespaceName(slots.ns)
-      entry == HtmlEntry(element, ns, slots.local, HtmlIsPoint([name |-> slots.local, attrs |-> slots.attrs], ns))
-      isScripted == WebIsActive(s, slots.doc)
+      entry == HtmlEntry(element, HtmlContentNamespace(s, target), slots.local, HtmlIsPoint([name |-> slots.local, attrs |-> slots.attrs], ns))
+      isScripted == WebIsActive(s, slots.doc) /\ (IF WebIsActive(s, slots.doc) THEN "scripts" \notin WebPageAt(s, WebPageOf(s, slots.doc)).flags ELSE FALSE)
       doc == WebNewDocument(s, "Document", "html", N("text/html"), N("about:blank"))
       root == WebNewElement(SetSlots(doc.s, doc.v, [mode |-> O(s, slots.doc).slots.mode]), doc.v, WebHtmlNamespace, Null, N("html"))
-      own == IF WebIs(s, target, "Element") \/ WebIsShadowRoot(s, target) THEN WebOwnRegistry(s, target) ELSE Null
-      rooted == WebInsert(root.s, root.v, doc.v, Null)
-      fragment == WebNewNode(rooted, "DocumentFragment", O(s, target).slots.doc, IF own = Absent THEN <<>> ELSE [registry |-> own])
-      h == [HtmlNewParser(fragment.s, doc.v, markup) EXCEPT
-              !.context = entry, !.target = fragment.v, !.hasShadows = hasShadows, !.isScripted = isScripted, !.state = HtmlTokenizerState(entry, isScripted),
-              !.stack = <<HtmlEntry(root.v, "html", N("html"), FALSE)>>, !.templates = IF entry.tag = "template" THEN <<"in template">> ELSE <<>>,
+      registry == IF WebIs(s, target, "Element") \/ WebIsShadowRoot(s, target) THEN WebRegistryOf(s, target) ELSE Null
+      rooted == WebInsert(SetSlots(root.s, root.v, [registry |-> registry]), root.v, doc.v, Null)
+      fragment == IF place # Absent THEN [s |-> rooted, v |-> place.parent] ELSE WebNewNode(rooted, "DocumentFragment", IF sanitizer # Absent THEN doc.v ELSE O(s, target).slots.doc, <<>>)
+      h == [HtmlNewParser(fragment.s, doc.v, <<>>) EXCEPT
+              !.context = [entry EXCEPT !.tag = IF ns = "html" THEN HtmlTagOf(slots.local) ELSE @], !.redirects = (root.v :> IF place = Absent THEN [parent |-> fragment.v, child |-> Null] ELSE place), !.sanitizer = sanitizer,
+              !.hasShadows = hasShadows, !.isScripted = isScripted, !.state = HtmlTokenizerState(HtmlEntry(element, ns, slots.local, FALSE), isScripted),
+              !.stack = <<HtmlEntry(root.v, "html", N("html"), FALSE)>>, !.templates = IF ns = "html" /\ slots.local = N("template") THEN <<"in template">> ELSE <<>>,
               !.form = HtmlFormOf(s, element)]
-      parsed == HtmlParse(HtmlReset(h))
-  IN [s |-> parsed.s, v |-> fragment.v]
+  IN HtmlReset(h)
+HtmlParseFragment(s, target, markup, hasShadows, sanitizer) ==
+  LET h == HtmlFragmentParser(s, target, Absent, hasShadows, sanitizer)
+      parsed == HtmlParse([h EXCEPT !.in = HtmlInput(markup)])
+      fragment == h.redirects[h.stack[1].el].parent
+  IN [s |-> IF sanitizer = Absent THEN parsed.s ELSE WebAdopt(parsed.s, fragment, O(s, target).slots.doc), v |-> fragment]
 HtmlMarkup(v) == IF IsObject(v) THEN WebStopWhere("a trusted type") ELSE WebUnits(v)
 HtmlFragment(s, target, v) ==
-  LET parsed == HtmlParseFragment(s, target, HtmlMarkup(v), FALSE) IN
+  LET parsed == HtmlParseFragment(s, target, HtmlMarkup(v), FALSE, Absent) IN
   IF WebIsHtmlDocument(s, O(s, target).slots.doc) THEN Ok(parsed.s, parsed.v) ELSE XmlFragment(s, target, HtmlMarkup(v))
 
 \* Serializes a node's children (§13.3).

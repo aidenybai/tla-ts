@@ -53,14 +53,16 @@ WebPrepareScript(s, element) ==
        [] type # "classic" /\ src # Absent -> WebQueueFire(s2, element, N("error"))
        [] type = "importmap" -> ScriptRegisterMap(s2, element)
        [] type = "speculationrules" -> ScriptRegisterRules(s2, element)
-       [] src = Absent /\ isParserInserted /\ SheetsWait(s, slots.doc, now) > now /\ (IF MarkupParser(s, slots.doc) = Absent THEN FALSE ELSE MarkupParser(s, slots.doc).nesting < 2) ->
+       [] src = Absent /\ isParserInserted /\ ScriptMaker(s, element) = slots.doc /\ SheetsWait(s, slots.doc, now) > now /\ (IF MarkupParser(s, slots.doc) = Absent THEN FALSE ELSE MarkupParser(s, slots.doc).nesting < 2) ->
             MarkupBlock(s2, slots.doc, [kind |-> "script", element |-> element, code |-> Absent, ready |-> SheetsWait(s, slots.doc, now)])
        [] src = Absent -> WebExecuteScript(s2, element, Absent)
        [] OTHER -> WebLoadScript(s2, element, WebEncodingParse(s2, slots.doc, src), isParserInserted, isAsync)
 WebQueueFire(s, element, type) ==
   WebAddTimer(SetWebPage(s, [delays |-> WebPage(s).delays \cup {element}]), NumFromInt(0), [kind |-> "fire", element |-> element, type |-> type]).s
+\* The document of the parser that made a script, or the script's own.
+ScriptMaker(s, element) == IF WebFlag(s, element, "isParserInserted") THEN WebSlotOr(s, element, "madeBy", O(s, element).slots.doc) ELSE O(s, element).slots.doc
 WebLoadScript(s, element, url, isParserInserted, isAsync) ==
-  LET doc == O(s, element).slots.doc
+  LET doc == ScriptMaker(s, element)
       known == WebResourceOf(url.url)
       isPlain == EncodingGet(WebAttrOr(s, element, N("charset"), <<>>)) \in {Absent, "UTF-8"}
       file == WebResourceAt(url.url)
@@ -88,7 +90,7 @@ WebLoadScript(s, element, url, isParserInserted, isAsync) ==
       isSent == resource = Absent
       isBad == IF isSent THEN got.r = Absent \/ (IF got.r = Absent THEN TRUE ELSE got.r.status \notin 200..299) ELSE resource.status = 404 \/ isRefused
       isInTurn == isParserInserted /\ ~isAsync
-      ready == LET own == IF isSent THEN got.ready ELSE now IN IF isInTurn THEN SheetsWait(s, doc, own) ELSE own
+      ready == LET own == IF isSent THEN got.ready ELSE now IN IF isInTurn /\ doc = O(s, element).slots.doc THEN SheetsWait(s, doc, own) ELSE own
       state == IF isSent THEN s2 ELSE s1
       queued == [kind |-> "script", element |-> element, code |-> IF isBad THEN failed ELSE IF isSent THEN sent ELSE code, ready |-> ready]
   IN CASE WebScriptSource(s, element) = <<>> \/ ~url.ok -> WebQueueFire(s, element, N("error"))
@@ -125,7 +127,7 @@ HTMLScriptElement_set_async(s, this, v) ==
   IN Ok(IF v = True THEN WebPutAttr(s1, this, Null, Null, N("async"), <<>>) ELSE IF i = 0 THEN s1 ELSE WebRemoveAttr(s1, this, i), Undefined)
 
 \* Style sheets (§4.2.4 and §4.2.6), whose rules the CSS model reads when something asks for them.
-WebLoadStyle(s, element) == WebInPage(WebPrefer(s, element), WebPageOfNode(s, element), LAMBDA t : [s |-> WebLoadStyleIn(t, element)]).s
+WebLoadStyle(s, element) == IF WebFlag(s, element, "isOpen") THEN s ELSE WebInPage(WebPrefer(s, element), WebPageOfNode(s, element), LAMBDA t : [s |-> WebLoadStyleIn(t, element)]).s
 \* The first title of a document's sheets is its preferred set's (CSSOM §6.2.2).
 WebRels(s, element) == Range(WebSplit(WebLower(WebAttrOr(s, element, N("rel"), <<>>)), 1, 1, <<>>))
 WebPrefer(s, element) ==

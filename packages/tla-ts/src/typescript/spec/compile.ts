@@ -223,7 +223,7 @@ interface JsTlaSteps {
   isCompiled?: boolean;
   candidates?: readonly string[];
   extensions?: readonly string[];
-  /** ESWeb's built-in families and the property names it reads, with the page that runs in its Window. */
+  /** ESDom's built-in families and the property names it reads, with the page that runs in its Window. */
   web?: WebLibrary & { page: Page };
   assumptions?: readonly string[];
   domTables?: DomTables;

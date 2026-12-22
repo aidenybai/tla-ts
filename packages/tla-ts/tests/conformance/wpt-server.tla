@@ -10,6 +10,7 @@ ServerQuery(request) ==
   IN [i \in DOMAIN parts |-> Pair(parts[i])]
 ServerHeader(request, name, default) == LET found == FetchGet(request.list, name) IN IF found = Absent THEN default ELSE found
 ServerNumber(units) == NumToInt(StrToNum(units))
+ServerMs(seconds) == NumToInt(MathFloor(NumAdd(NumMul(StrToNum(seconds), NumFromInt(1000)), StrToNum(N("0.5")))))
 ServerKnown(store, token, default) == LET kept == ServerFirst(store, token, Absent) IN IF kept = Absent THEN default ELSE kept @@ default
 ServerDrop(store, token) == SelectSeq(store, LAMBDA x : x[1] # token)
 ServerReply(store, status, list, bytes) ==
@@ -224,7 +225,7 @@ ServerFile(request, store, q) ==
             args == pipe[2]
         IN CASE name = N("header") -> [answer EXCEPT !.response.list = IF Len(args) = 3 THEN Append(@, <<args[1], args[2]>>) ELSE FetchPut(@, args[1], args[2])]
              [] name = N("status") -> [answer EXCEPT !.response.status = ServerNumber(args[1])]
-             [] name = N("trickle") /\ args[1] # <<>> /\ args[1][1] = 100 -> ServerWait(answer, ServerNumber(SubSeq(args[1], 2, Len(args[1]))) * 1000)
+             [] name = N("trickle") /\ args[1] # <<>> /\ args[1][1] = 100 -> ServerWait(answer, ServerMs(SubSeq(args[1], 2, Len(args[1]))))
              [] name = N("sub") -> [answer EXCEPT !.response.bytes = ServerSub(request, q, @, args[1] # N("none"))]
              [] OTHER -> Assert(FALSE, "tla-ts can't run a pipe of the web platform tests' server")
       path == WebWritePath(request.url)

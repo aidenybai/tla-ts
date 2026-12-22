@@ -21,7 +21,7 @@ MarkupDuring(h, Run(_)) ==
 \* Goes on with a document's parser when the script that it waits for is there.
 MarkupUnblockLater(s, doc) ==
   LET wait == MarkupParser(s, doc).blocking.ready - WebState(s).time IN
-  WebInPage(s, WebPageOf(s, doc), LAMBDA t : WebAddTimer(t, NumFromInt(IF wait > 0 THEN wait ELSE 0), [kind |-> "unblock", doc |-> doc])).s
+  WebInPage(s, WebSlotOr(s, doc, "home", WebPageOf(s, doc)), LAMBDA t : WebAddTimer(t, NumFromInt(IF wait > 0 THEN wait ELSE 0), [kind |-> "unblock", doc |-> doc])).s
 MarkupScript(h, element) == MarkupDuring(h, LAMBDA t : WebPrepareScript(t, element))
 MarkupUnblock(h, queued) == MarkupDuring(h, LAMBDA t : WebExecuteScript(t, queued.element, queued.code))
 \* Whether a script that would block the parser has to wait, since another script or no parser's script wrote it.
@@ -48,7 +48,7 @@ MarkupRun(h) ==
   LET isForeign == h.stack # <<>> /\ HtmlAdjusted(h).ns # "html"
       next == HtmlNext(h.in, h.pos, h.state, h.last, isForeign)
       p == MarkupParser(h.s, h.doc)
-  IN IF h.isDone \/ p.blocking # Absent \/ h.pos > Len(h.in) THEN h ELSE IF ~MarkupIsSettled(h, next) THEN h ELSE MarkupRun(HtmlStep(h, next))
+  IN IF p = Absent \/ h.isDone \/ HtmlIsStopped(h, h.s) THEN h ELSE IF p.blocking # Absent \/ h.pos > Len(h.in) THEN h ELSE IF ~MarkupIsSettled(h, next) THEN h ELSE MarkupRun(HtmlStep(h, next))
 \* Gives a document's parser some markup, and runs it.
 MarkupFeed(s, doc, units) ==
   LET p == MarkupParser(s, doc)
@@ -59,14 +59,14 @@ MarkupFeed(s, doc, units) ==
       fed == MarkupKeep(h.s, doc, [now EXCEPT !.h = [h EXCEPT !.s = Absent, !.in = <<>>, !.pos = 1], !.written = left])
       isLater == now.blocking # Absent /\ p.nesting = 0
   IN IF p.blocking # Absent THEN MarkupKeep(s, doc, [p EXCEPT !.written = text])
-     ELSE IF isLater THEN MarkupUnblockLater(fed, doc) ELSE fed
+     ELSE IF now = Absent THEN h.s ELSE IF isLater THEN MarkupUnblockLater(fed, doc) ELSE fed
 \* Runs the script that a parser waits for, once it's there, and goes on.
 MarkupResume(s, doc) ==
   LET p == MarkupParser(s, doc)
       h == MarkupUnblock([p.h EXCEPT !.s = MarkupKeep(s, doc, [p EXCEPT !.blocking = Absent])], p.blocking)
       now == MarkupParser(h.s, doc)
       kept == MarkupKeep(h.s, doc, [now EXCEPT !.h = [h EXCEPT !.s = Absent, !.in = <<>>, !.pos = 1], !.written = SubSeq(h.in, h.pos, Len(h.in)) \o p.written])
-      fed == MarkupFeed(kept, doc, <<>>)
+      fed == IF now = Absent THEN h.s ELSE IF "writable" \in DOMAIN O(s, doc).slots THEN InsertionFeed(kept, doc, <<>>) ELSE MarkupFeed(kept, doc, <<>>)
       after == MarkupParser(fed, doc)
   IN IF p = Absent THEN s ELSE IF p.blocking = Absent THEN s
      ELSE IF after = Absent THEN fed ELSE IF after.isClosed /\ after.blocking = Absent THEN MarkupEnd(fed, doc) ELSE fed
@@ -75,7 +75,7 @@ MarkupEnd(s, doc) ==
   LET p == MarkupParser(s, doc)
       h == HtmlParse([p.h EXCEPT !.s = MarkupKeep(s, doc, [p EXCEPT !.written = <<>>]), !.in = HtmlInput(p.written), !.pos = 1])
       ended == MarkupKeep(h.s, doc, Absent)
-  IN IF WebPageOf(ended, doc) = 0 THEN SetSlots(ended, doc, [readiness |-> "complete"]) ELSE WebInPage(ended, WebPageOf(ended, doc), LAMBDA t : [s |-> WebEndParsing(t)]).s
+  IN IF "writable" \in DOMAIN O(s, doc).slots THEN InsertionEnded(h.s, doc) ELSE IF WebPageOf(ended, doc) = 0 THEN SetSlots(ended, doc, [readiness |-> "complete"]) ELSE WebInPage(ended, WebPageOf(ended, doc), LAMBDA t : [s |-> WebEndParsing(t)]).s
 
 \* Parses a page as the parts of its response come, each <<when, units>>.
 MarkupStream(s, doc, h, units, parts, end) ==
@@ -108,7 +108,7 @@ MarkupOpen(s, doc) ==
       Move(t) == [s |-> SetWebPage(SetSlots(NavPut(t, [NavEntry(t) EXCEPT !.url = units], TRUE), doc, [url |-> units]), [isInitial |-> FALSE])]
       moved == IF id = 0 THEN emptied ELSE WebInPage(emptied, id, Move).s
       s1 == SetSlots(moved, doc, [mode |-> "no-quirks", readiness |-> "loading", isMuted |-> WebSlotOr(s, doc, "isLoadRunning", FALSE)])
-      h == [HtmlNewParser(s1, doc, <<>>) EXCEPT !.isScripted = id # 0 /\ (IF id = 0 THEN FALSE ELSE "scripts" \notin WebPageAt(s, id).flags), !.hasShadows = WebSlotOr(s, doc, "hasShadows", TRUE)]
+      h == [HtmlNewParser(s1, doc, <<>>) EXCEPT !.isScripted = id # 0 /\ (IF id = 0 THEN FALSE ELSE "scripts" \notin WebPageAt(s, id).flags), !.hasShadows = WebSlotOr(s, doc, "hasShadows", "page" \in DOMAIN slots)]
   IN CASE slots.type # "html" \/ WebSlotOr(s, doc, "guard", 0) > 0 -> WebThrow(s, "InvalidStateError")
        [] doc # entry /\ ~NavSameOrigin(origin, NavOriginAt(s, from)) -> WebThrow(s, "SecurityError")
        [] isRunning \/ WebSlotOr(s, doc, "isAborted", FALSE) -> Ok(s, doc)

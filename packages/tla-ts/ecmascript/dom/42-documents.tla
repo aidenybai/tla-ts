@@ -91,6 +91,73 @@ WebHasUnits(units, sought) == \E i \in 0..(Len(units) - Len(sought)) : SubSeq(un
 Document_createProcessingInstruction(s, this, a) ==
   LET pi == WebNewNode(s, "ProcessingInstruction", this, [piTarget |-> a[1].value, data |-> a[2].value]) IN
   IF ~WebIsXmlName(a[1].value) \/ WebHasUnits(a[2].value, N("?>")) THEN WebThrow(s, "InvalidCharacterError") ELSE Ok(pi.s, pi.v)
+\* The attribute map of a processing instruction, as a list of <<name, value>>, which its data's pseudo-attributes give
+\* (Associating Style Sheets with XML documents §4) until a method sets one. The slot pi keeps what a method set, as [data, map].
+PiSpaces == {9, 10, 13, 32}
+\* Text with its references replaced, or Absent where one is wrong.
+PiText(units, i, so) ==
+  LET next == WebFirstOf(units, {38}, i)
+      end == WebFirstOf(units, {59}, next)
+      name == SubSeq(units, next + 1, end - 1)
+      isHex == FetchStarts(name, N("#x"))
+      digits == IF isHex THEN SubSeq(name, 3, Len(name)) ELSE Tail(name)
+      Digit(c) == CASE c \in 48..57 -> c - 48 [] isHex /\ c \in 65..70 -> c - 55 [] isHex /\ c \in 97..102 -> c - 87 [] OTHER -> 99
+      isNumber == digits # <<>> /\ Len(digits) < 8 /\ \A k \in DOMAIN digits : Digit(digits[k]) # 99
+      code == WebFold(LAMBDA total, c : total * (IF isHex THEN 16 ELSE 10) + Digit(c), 0, digits)
+      value == CASE name = N("lt") -> <<60>> [] name = N("gt") -> <<62>> [] name = N("amp") -> <<38>> [] name = N("quot") -> <<34>> [] name = N("apos") -> <<39>>
+                 [] name # <<>> /\ (IF name = <<>> THEN FALSE ELSE name[1] = 35) /\ isNumber -> IF XmlIsChar(code) /\ code \in 1..1114111 /\ code \notin 55296..57343 THEN HtmlUnitsOf(code) ELSE Absent
+                 [] OTHER -> Absent
+  IN IF next > Len(units) THEN so \o SubSeq(units, i, Len(units)) ELSE IF end > Len(units) THEN Absent ELSE IF value = Absent THEN Absent
+     ELSE PiText(units, end + 1, so \o SubSeq(units, i, next - 1) \o value)
+PiParse(units, i, map) ==
+  LET start == WebSkip(units, i, PiSpaces)
+      end == WebFirstOf(units, PiSpaces \cup {61}, start)
+      equals == WebSkip(units, end, PiSpaces)
+      open == WebSkip(units, equals + 1, PiSpaces)
+      close == WebFirstOf(units, {units[open]}, open + 1)
+      name == SubSeq(units, start, end - 1)
+      raw == SubSeq(units, open + 1, close - 1)
+      value == PiText(raw, 1, <<>>)
+  IN IF start > Len(units) THEN map
+     ELSE IF (i > 1 /\ start = i) \/ equals > Len(units) \/ open > Len(units) \/ ~WebIsXmlName(name) THEN <<>>
+     ELSE IF units[equals] # 61 \/ units[open] \notin {34, 39} \/ close > Len(units) THEN <<>>
+     ELSE IF 60 \in Range(raw) \/ value = Absent \/ (\E k \in DOMAIN map : map[k][1] = name) THEN <<>>
+     ELSE PiParse(units, close + 1, Append(map, <<name, value>>))
+PiMap(s, pi) ==
+  LET slots == O(s, pi).slots
+      kept == IF "pi" \in DOMAIN slots THEN slots.pi ELSE Absent
+  IN IF kept = Absent THEN PiParse(slots.data, 1, <<>>) ELSE IF kept.data = slots.data THEN kept.map ELSE PiParse(slots.data, 1, <<>>)
+PiAt(map, name) == LET found == {i \in DOMAIN map : map[i][1] = name} IN IF found = {} THEN 0 ELSE CHOOSE i \in found : TRUE
+PiWrite(s, pi, map) ==
+  LET Escaped(units) == ConcatMap(units, LAMBDA c : CASE c = 38 -> N("&amp;") [] c = 60 -> N("&lt;") [] c = 62 -> N("&gt;") [] c = 34 -> N("&quot;") [] OTHER -> <<c>>)
+      data == JoinUnits([i \in DOMAIN map |-> map[i][1] \o <<61, 34>> \o Escaped(map[i][2]) \o <<34>>], <<32>>)
+  IN SetSlots(WebReplaceData(s, pi, 0, Len(O(s, pi).slots.data), data).s, pi, [pi |-> [data |-> data, map |-> map]])
+PiPut(s, pi, name, value) ==
+  LET map == PiMap(s, pi)
+      i == PiAt(map, name)
+  IN PiWrite(s, pi, IF i = 0 THEN Append(map, <<name, value>>) ELSE [map EXCEPT ![i] = <<name, value>>])
+PiDrop(s, pi, i) == LET map == PiMap(s, pi) IN PiWrite(s, pi, SubSeq(map, 1, i - 1) \o SubSeq(map, i + 1, Len(map)))
+ProcessingInstruction_new(s, this, a) ==
+  LET data == IF a[2] = Absent THEN <<>> ELSE a[2].value IN
+  IF ~WebIsXmlName(a[1].value) \/ WebHasUnits(data, N("?>")) THEN WebThrow(s, "InvalidCharacterError")
+  ELSE Ok(SetSlots(s, this, WebNodeStart(WebPage(s).document) @@ [piTarget |-> a[1].value, data |-> data]), this)
+ProcessingInstruction_hasAttributes(s, this, a) == Ok(s, Bool(PiMap(s, this) # <<>>))
+ProcessingInstruction_getAttributeNames(s, this, a) == LET map == PiMap(s, this) IN CreateArrayFromList(s, [i \in DOMAIN map |-> Str(map[i][1])])
+ProcessingInstruction_getAttribute(s, this, a) ==
+  LET map == PiMap(s, this)
+      i == PiAt(map, a[1].value)
+  IN Ok(s, IF i = 0 THEN Null ELSE Str(map[i][2]))
+ProcessingInstruction_hasAttribute(s, this, a) == Ok(s, Bool(PiAt(PiMap(s, this), a[1].value) # 0))
+ProcessingInstruction_setAttribute(s, this, a) ==
+  IF ~WebIsAttributeName(a[1].value) THEN WebThrow(s, "InvalidCharacterError") ELSE Ok(PiPut(s, this, a[1].value, a[2].value), Undefined)
+ProcessingInstruction_removeAttribute(s, this, a) == LET i == PiAt(PiMap(s, this), a[1].value) IN Ok(IF i = 0 THEN s ELSE PiDrop(s, this, i), Undefined)
+ProcessingInstruction_toggleAttribute(s, this, a) ==
+  LET i == PiAt(PiMap(s, this), a[1].value)
+      force == a[2]
+  IN CASE ~WebIsAttributeName(a[1].value) -> WebThrow(s, "InvalidCharacterError")
+       [] i = 0 -> IF force = False THEN Ok(s, False) ELSE Ok(PiPut(s, this, a[1].value, <<>>), True)
+       [] force # True -> Ok(PiDrop(s, this, i), False)
+       [] OTHER -> Ok(s, True)
 ProcessingInstruction_get_target(s, this) == Ok(s, Str(O(s, this).slots.piTarget))
 Document_createCDATASection(s, this, a) ==
   LET section == WebNewNode(s, "CDATASection", this, [data |-> a[1].value]) IN

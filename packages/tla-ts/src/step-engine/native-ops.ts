@@ -4531,7 +4531,7 @@ export const createNativePorts = (program: Program): NativePorts => {
   const isProgramCallBuiltin =
     isModelCallBuiltin || callBuiltinKey.startsWith("ProgramCallBuiltin@");
   const hasClockRead = program.context.environment.definitions.has("ClockRead@ESRuntime");
-  const isPage = program.context.environment.definitions.has("WebState@ESWeb");
+  const isPage = program.context.environment.definitions.has("WebState@ESDom");
   const hasRandomCall =
     program.context.environment.definitions.has("RandomCall@ESRuntime") &&
     !program.context.environment.substitutions.has("RandomCall@ESRuntime");

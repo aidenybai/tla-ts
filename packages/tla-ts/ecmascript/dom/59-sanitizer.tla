@@ -221,8 +221,7 @@ Sanitizer_get(s, this, a) ==
         \o SanitizerNameList(N("removeElements"), c.removeElements) \o SanitizerTargetList(N("removeProcessingInstructions"), c.removeTargets) \o SanitizerNameList(N("replaceWithChildrenElements"), c.replaced))
   IN Ok(made.s, made.v)
 
-\* What a configuration does to parsed nodes. HTML does it as the parser makes each node, which in a parser's own document
-\* nothing can tell from doing it once the parser is done.
+\* What a configuration does to what a parser makes.
 SanitizerIsScriptUrl(value) == LET url == WebParseUrl(value, Empty) IN IF url.ok THEN url.url.scheme = N("javascript") ELSE FALSE
 SanitizerNavigates(element, attr) ==
   \/ element.ns = WebHtmlNamespace /\ attr.ns = Null /\ <<element.name, attr.local>> \in {<<N("a"), N("href")>>, <<N("area"), N("href")>>, <<N("form"), N("action")>>, <<N("input"), N("formaction")>>, <<N("button"), N("formaction")>>}
@@ -236,24 +235,10 @@ SanitizerAllows(c, element, attr) ==
                   ELSE (own = Absent \/ SanitizerHolds(own, name)) /\ ~SanitizerHolds(c.removeAttributes, name)
       isAnimating == element.ns = SanitizerSvg /\ element.name \in {N("animate"), N("animateTransform"), N("set")} /\ attr.ns = Null /\ attr.local = N("attributeName") /\ attr.value \in {N("href"), N("xlink:href")}
   IN ~SanitizerHolds(removed, name) /\ isListed /\ (c.javascript \/ ~((SanitizerNavigates(element, attr) /\ SanitizerIsScriptUrl(attr.value)) \/ isAnimating))
-\* Drops the reactions of the elements that a configuration removes, which the parser wouldn't have made.
-SanitizerDrop(s, node) == WebFold(LAMBDA acc, x : IF WebQueueOf(acc, x) = <<>> THEN acc ELSE SetSlots(acc, x, [queue |-> <<>>]), s, WebInclusiveDescendants(s, node))
-SanitizerFilterEach(s, nodes, c) == WebFold(LAMBDA acc, node : SanitizerFilter(acc, node, c), s, nodes)
-SanitizerFilter(s, node, c) ==
-  LET slots == O(s, node).slots
-      name == [name |-> slots.local, ns |-> slots.ns]
-      parent == slots.parent
-      isKept == IF c.elements # Absent THEN SanitizerElementAt(c, name) # 0 ELSE ~SanitizerHolds(c.removeElements, name)
-      bare == SetSlots(s, node, [attrs |-> SelectSeq(slots.attrs, LAMBDA attr : SanitizerAllows(c, name, attr))])
-      shadow == WebShadowOf(s, node)
-      content == IF WebIsHtml(s, node, {N("template")}) THEN WebChildren(s, slots.content) ELSE <<>>
-      inner == SanitizerFilterEach(bare, WebChildren(s, node) \o content \o (IF shadow = Null THEN <<>> ELSE WebChildren(s, shadow)), c)
-      lifted == WebFold(LAMBDA acc, child : WebInsert(WebRemoveQuietly(acc, child), child, parent, node), inner, WebChildren(inner, node))
-  IN CASE WebIs(s, node, "Element") -> IF SanitizerHolds(c.replaced, name) THEN WebRemoveQuietly(lifted, node) ELSE IF isKept THEN inner ELSE WebRemoveQuietly(SanitizerDrop(s, node), node)
-       [] WebIs(s, node, "Comment") -> IF c.comments THEN s ELSE WebRemoveQuietly(s, node)
-       [] WebIs(s, node, "ProcessingInstruction") ->
-            LET target == [target |-> slots.piTarget] IN IF (IF c.targets # Absent THEN SanitizerHolds(c.targets, target) ELSE ~SanitizerHolds(c.removeTargets, target)) THEN s ELSE WebRemoveQuietly(s, node)
-       [] OTHER -> s
+SanitizerAction(c, name) ==
+  CASE SanitizerHolds(c.replaced, name) -> "replace" [] c.elements # Absent -> IF SanitizerElementAt(c, name) = 0 THEN "remove" ELSE "keep" [] OTHER -> IF SanitizerHolds(c.removeElements, name) THEN "remove" ELSE "keep"
+SanitizerAllowsTarget(c, piTarget) ==
+  LET target == [target |-> piTarget] IN IF c.targets # Absent THEN SanitizerHolds(c.targets, target) ELSE ~SanitizerHolds(c.removeTargets, target)
 \* The configuration that options give, or Absent for none, as a completion.
 SanitizerFrom(s, options, isSafe) ==
   LET given == IF "sanitizer" \in DOMAIN options THEN options["sanitizer"] ELSE Absent
@@ -265,13 +250,12 @@ SanitizerParse(s, target, html, options, isSafe) ==
   LET context == IF WebIs(s, target, "Element") THEN target ELSE WebLink(s, target, "host")
       slots == O(s, context).slots
       config == SanitizerFrom(s, options, isSafe)
-      parsed == HtmlParseFragment(config.s, target, HtmlMarkup(html), TRUE)
-      filtered == IF Val(config) = Absent THEN parsed.s ELSE SanitizerFilterEach(parsed.s, WebChildren(parsed.s, parsed.v), Val(config))
+      parsed == HtmlParseFragment(config.s, target, HtmlMarkup(html), TRUE, Val(config))
       runs == IF "runScripts" \in DOMAIN options THEN options["runScripts"] = True ELSE FALSE
-      scripts == SelectSeq(WebInclusiveDescendants(filtered, parsed.v), LAMBDA x : WebIsScript(filtered, x))
+      scripts == SelectSeq(WebInclusiveDescendants(parsed.s, parsed.v), LAMBDA x : WebIsScript(parsed.s, x))
   IN CASE isSafe /\ slots.local = N("script") /\ slots.ns \in {WebHtmlNamespace, SanitizerSvg} -> Ok(s, Null)
        [] IsAbrupt(config) -> config
-       [] OTHER -> Ok(IF runs THEN HtmlUnstart(filtered, scripts) ELSE filtered, parsed.v)
+       [] OTHER -> Ok(IF runs THEN HtmlUnstart(parsed.s, scripts) ELSE parsed.s, parsed.v)
 SanitizerHome(s, node) == IF WebIsHtml(s, node, {N("template")}) THEN O(s, node).slots.content ELSE node
 SanitizerSet(s, target, a, isSafe) ==
   LET fragment == SanitizerParse(s, target, a[1], a[2], isSafe) IN
@@ -312,8 +296,8 @@ NonDocumentTypeChildNode_replaceWithHTMLUnsafe(s, this, a) == SanitizerBeside(s,
 SanitizerDocument(s, a, isSafe) ==
   LET doc == WebNewDocument(s, "Document", "html", N("text/html"), N("about:blank"))
       config == SanitizerFrom(s, a[2], isSafe)
-      parsed == HtmlParse([HtmlNewParser(doc.s, doc.v, HtmlMarkup(a[1])) EXCEPT !.hasShadows = TRUE])
-  IN IF IsAbrupt(config) THEN config ELSE Ok(IF Val(config) = Absent THEN parsed.s ELSE SanitizerFilterEach(parsed.s, WebChildren(parsed.s, doc.v), Val(config)), doc.v)
+      parsed == HtmlParse([HtmlNewParser(doc.s, doc.v, HtmlMarkup(a[1])) EXCEPT !.hasShadows = TRUE, !.sanitizer = Val(config)])
+  IN IF IsAbrupt(config) THEN config ELSE Ok(parsed.s, doc.v)
 Document_parseHTML(s, this, a) == SanitizerDocument(s, a, TRUE)
 Document_parseHTMLUnsafe(s, this, a) == SanitizerDocument(s, a, FALSE)
 SanitizerHtml(s, this, a) ==

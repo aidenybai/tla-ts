@@ -244,6 +244,7 @@ ScriptPlace(s, element, code, ready, isParserInserted, isAsync) ==
       s1 == SetWebPage(s, [delays |-> WebPage(s).delays \cup {element}])
   IN CASE isAsync \/ WebSlotOr(s, element, "isForcedAsync", ~isParserInserted) -> WebAddTimer(s1, NumFromInt(wait), queued).s
        [] ~isParserInserted -> WebAddTimer(SetWebPage(s1, [ordered |-> Append(WebPage(s1).ordered, queued)]), NumFromInt(wait), [kind |-> "ordered"]).s
+       [] ScriptMaker(s, element) # O(s, element).slots.doc -> SetSlots(s, ScriptMaker(s, element), [deferred |-> Append(WebSlotOr(s, ScriptMaker(s, element), "deferred", <<>>), queued)])
        [] OTHER -> SetWebPage(s, [deferred |-> Append(WebPage(s).deferred, queued)])
 \* Runs the scripts that go in order, while the first is there.
 ScriptRunOrdered(s) ==
