@@ -8,7 +8,7 @@ WebBaseElement(s, doc) ==
   ELSE SelectSeq(WebDescendants(s, doc), LAMBDA node : WebIsHtml(s, node, {N("base")}) /\ WebAttrOrAbsent(s, node, N("href")) # Absent)
 \* A page's about: document keeps the base URL of what embedded or opened it.
 WebFallbackBaseUrl(s, doc) == LET slots == O(s, doc).slots IN IF "aboutBase" \in DOMAIN slots THEN slots.aboutBase ELSE WebDocumentUrl(s, doc)
-WebOriginUrl(s) == IF WebPageUrl(s).scheme = N("about") THEN WebFallbackBaseUrl(s, WebPage(s).document) ELSE WebPageUrl(s)
+WebOriginUrl(s) == IF WebPage(s).origin # Absent THEN WebPage(s).origin ELSE IF WebPageUrl(s).scheme = N("about") THEN WebFallbackBaseUrl(s, WebPage(s).document) ELSE WebPageUrl(s)
 WebBaseUrl(s, doc) ==
   LET bases == WebBaseElement(s, doc)
       fallback == WebFallbackBaseUrl(s, doc)
@@ -31,42 +31,40 @@ WebEncodingParse(s, doc, units) ==
 Node_get_baseURI(s, this) ==
   Ok(s, Str(WebWriteUrl(WebBaseUrl(s, O(s, this).slots.doc))))
 
-Window_get_location(s, this) == WebSame(s, WebPage(s).document, "location", "Location", <<>>)
+Window_get_location(s, this) == WebSame(s, Intrinsic(s, "GlobalObject"), "location", "Location", <<>>)
 Window_set_location(s, this, v) == WebLocationTo(s, v)
 Document_get_location(s, this) == IF WebIsActive(s, this) THEN WebInPage(s, WebPageOf(s, this), LAMBDA t : Window_get_location(t, this)) ELSE Ok(s, Null)
 Document_set_location(s, this, v) == IF WebIsActive(s, this) THEN WebInPage(s, WebPageOf(s, this), LAMBDA t : WebLocationTo(t, v)) ELSE Ok(s, Undefined)
 Window_get_origin(s, this) == Ok(s, Str(WebWriteOrigin(WebOriginUrl(s))))
 Window_get_isSecureContext(s, this) == Ok(s, Bool(WebIsSecure(s)))
-WebIsSecure(s) ==
-  LET url == WebOriginUrl(s) IN (url.scheme \in {N("https"), N("wss"), N("file")} \/ url.host \in {N("localhost"), N("127.0.0.1"), N("[::1]")})
+WebIsSecure(s) == WebPage(s).isSecure
 Window_get_crossOriginIsolated(s, this) == Ok(s, False)
 
 WebNavigate(s, url) == WebNavigateWith(s, url, FALSE)
 WebNavigateWith(s, url, isReplacing) ==
-  LET old == WebPageUrl(s) IN
-  IF url.fragment = Empty \/ WebWriteUrlWithout(url) # WebWriteUrlWithout(old) THEN Ok(WebNavigatePage(s, s.realmId, url), Undefined) ELSE
-  LET entry == [url |-> WebWriteUrl(url), state |-> Absent, doc |-> WebPage(s).document]
-      s1 == SetWebPage(SetSlots(WebHistoryPut(s, entry, isReplacing \/ entry.url = WebWriteUrl(old)), WebPage(s).document, [url |-> entry.url]), [shownState |-> Null])
-      popped == WebFireWith(s1, Intrinsic(s1, "GlobalObject"), "PopStateEvent", N("popstate"), <<>>)
-      changed == [kind |-> "hashChange", old |-> WebWriteUrl(old), new |-> WebWriteUrl(url)]
-  IN Ok(IF url.fragment = old.fragment THEN popped.s ELSE WebAddTimer(popped.s, NumFromInt(0), changed).s, Undefined)
+  LET id == s.realmId
+      from == WebCallingPage(s)
+  IN IF WebPage(s).isClosed THEN Ok(s, Undefined)
+     ELSE WebInPage(s, from, LAMBDA t : NavTry(t, id, url, [NavPlain EXCEPT !.isReplacing = isReplacing \/ ~WebPageAt(t, id).isLoaded]))
 WebHashChange(s, task) ==
   WebFireWith(s, Intrinsic(s, "GlobalObject"), "HashChangeEvent", N("hashchange"), [oldURL |-> Str(task.old), newURL |-> Str(task.new)]).s
 WebLocationTo(s, v) == WebLocationWith(s, v, FALSE)
 WebLocationWith(s, v, isReplacing) ==
-  LET parsed == WebEncodingParse(s, WebPage(s).document, v.value) IN
+  LET parsed == WebEncodingParse(s, WebPageAt(s, WebCallingPage(s)).document, v.value) IN
   IF ~parsed.ok THEN WebThrow(s, "SyntaxError") ELSE WebNavigateWith(s, parsed.url, isReplacing)
 WebLocationSet(s, part, v) == WebNavigate(s, WebSetUrlPart(WebPageUrl(s), part, v.value))
+\* A Location whose document is gone shows about:blank.
+WebHereUrl(s) == IF WebPage(s).isClosed THEN WebParseUrl(N("about:blank"), Empty).url ELSE WebPageUrl(s)
 
-Location_get_href(s, this) == Ok(s, Str(WebWriteUrl(WebPageUrl(s))))
-Location_get_origin(s, this) == Ok(s, Str(WebWriteOrigin(WebPageUrl(s))))
-Location_get_protocol(s, this) == Ok(s, Str(WebPageUrl(s).scheme \o <<58>>))
-Location_get_host(s, this) == Ok(s, Str(WebWriteHost(WebPageUrl(s))))
-Location_get_hostname(s, this) == Ok(s, Str(WebUrlPart(WebPageUrl(s).host)))
-Location_get_port(s, this) == Ok(s, Str(WebUrlPart(WebPageUrl(s).port)))
-Location_get_pathname(s, this) == Ok(s, Str(WebWritePath(WebPageUrl(s))))
-Location_get_search(s, this) == Ok(s, Str(WebWritePrefixed(63, WebPageUrl(s).query)))
-Location_get_hash(s, this) == Ok(s, Str(WebWritePrefixed(35, WebPageUrl(s).fragment)))
+Location_get_href(s, this) == Ok(s, Str(WebWriteUrl(WebHereUrl(s))))
+Location_get_origin(s, this) == Ok(s, Str(WebWriteOrigin(WebHereUrl(s))))
+Location_get_protocol(s, this) == Ok(s, Str(WebHereUrl(s).scheme \o <<58>>))
+Location_get_host(s, this) == Ok(s, Str(WebWriteHost(WebHereUrl(s))))
+Location_get_hostname(s, this) == Ok(s, Str(WebUrlPart(WebHereUrl(s).host)))
+Location_get_port(s, this) == Ok(s, Str(WebUrlPart(WebHereUrl(s).port)))
+Location_get_pathname(s, this) == Ok(s, Str(WebWritePath(WebHereUrl(s))))
+Location_get_search(s, this) == Ok(s, Str(WebWritePrefixed(63, WebHereUrl(s).query)))
+Location_get_hash(s, this) == Ok(s, Str(WebWritePrefixed(35, WebHereUrl(s).fragment)))
 Location_set_href(s, this, v) == WebLocationTo(s, v)
 Location_assign(s, this, a) == WebLocationTo(s, a[1])
 Location_replace(s, this, a) == WebLocationWith(s, a[1], TRUE)

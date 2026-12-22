@@ -17,7 +17,7 @@ WebEventNew(s, this, a) ==
   Ok(SetSlots(s, this, WebEventSlots(a[1].value, a[2], FALSE, WebNowNumber(s))), this)
 \* Creates an event with some attributes initialized, and returns the new state and the event.
 WebCreateEvent(s, interface, type, fields) ==
-  LET d == WebConvertDictionary(s, Undefined, WebDictionaries[WebEventInits[interface]], 1, <<>>)
+  LET d == WebConvertDictionary(s, Undefined, WebDictionaries[IF interface \in DOMAIN WebEventInits THEN WebEventInits[interface] ELSE "EventInit"], 1, <<>>)
       init == fields @@ (IF IsAbrupt(d) THEN <<>> ELSE Val(d))
       time == WebNowNumber(s)
   IN WebAlloc(d.s, interface, WebEventSlots(type, init, TRUE, time))
@@ -260,7 +260,7 @@ WebHandlerTarget(s, this, name) ==
 WebHandlerValue(s, target, name) ==
   LET handlers == WebHandlers(s, target) IN
   IF name \notin DOMAIN handlers THEN Ok(s, Null)
-  ELSE IF handlers[name].value.type = "raw" THEN WebCompileHandler(s, target, name, handlers[name].value.value) ELSE Ok(s, handlers[name].value)
+  ELSE IF handlers[name].value.type = "raw" THEN IF "scripts" \in WebPageAt(s, IF WebPageOf(s, target) = 0 THEN s.realmId ELSE WebPageOf(s, target)).flags THEN Ok(s, Null) ELSE WebCompileHandler(s, target, name, handlers[name].value.value) ELSE Ok(s, handlers[name].value)
 \* Compiles a content attribute (§8.1.8.1) to a function whose scopes are the document, the form owner and the element.
 WebCompileHandler(s, target, name, body) ==
   LET isElement == WebIsNode(s, target)
@@ -299,6 +299,12 @@ WebPutHandler(s, target, name, v) ==
      ELSE IF isKnown THEN SetSlots(s, target, [handlers |-> [handlers EXCEPT ![name].value = v]])
      ELSE LET added == WebAddListener(s, target, WebListener(WebHandlerType(name), [type |-> "handler", name |-> name], Absent))
           IN SetSlots(added.s, target, [handlers |-> (name :> [value |-> v, id |-> added.v]) @@ handlers])
+\* What a beforeunload handler returns is the event's text, unless a listener gave it one.
+WebAskToStay(s, event, value) ==
+  LET text == ToStr(s, value) IN
+  IF IsAbrupt(text) THEN text ELSE Ok(WebCancel(IF WebSlotOr(text.s, event, "text", EmptyStr) = EmptyStr THEN SetSlots(text.s, event, [text |-> Val(text)]) ELSE text.s, event), Undefined)
+BeforeUnloadEvent_get_returnValue(s, this) == Ok(s, WebSlotOr(s, this, "text", EmptyStr))
+BeforeUnloadEvent_set_returnValue(s, this, v) == Ok(SetSlots(s, this, [text |-> v]), Undefined)
 \* The event handler processing algorithm.
 WebRunHandler(s, target, name, event) ==
   LET handler == WebHandlerValue(s, target, name) IN
@@ -309,7 +315,7 @@ WebRunHandler(s, target, name, event) ==
       args == IF isError THEN <<Field("message"), Field("filename"), Field("lineno"), Field("colno"), Field("error")>> ELSE <<event>>
       r == WebLeaveScript(Call(WebEnterScript(handler.s), Val(handler), slots.current, args))
   IN IF IsAbrupt(r) THEN r
-     ELSE IF WebIs(r.s, event, "BeforeUnloadEvent") /\ slots.type = N("beforeunload") THEN WebStopWhere("a beforeunload handler")
+     ELSE IF WebIs(r.s, event, "BeforeUnloadEvent") /\ slots.type = N("beforeunload") THEN IF Val(r) \in {Undefined, Null} THEN r ELSE WebAskToStay(r.s, event, Val(r))
      ELSE Ok(IF Val(r) = Bool(isError) THEN WebCancel(r.s, event) ELSE r.s, Undefined)
 
 \* Reports an exception (HTML §8.1.4.6). Its message is the one that Chrome gives. Its position, which the host defines, is the start of the

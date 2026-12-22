@@ -14,25 +14,26 @@ StorageOpen(s, this, isLocal) ==
       origin == WebInPage(s, id, LAMBDA t : [s |-> t, v |-> WebWriteOrigin(WebOriginUrl(t))]).v
       key == IF isLocal THEN "localStorage" ELSE "sessionStorage"
   IN IF origin = N("null") THEN WebThrow(s, "SecurityError")
-     ELSE WebSame(s, this, key, "Storage", [area |-> [isLocal |-> isLocal, top |-> IF isLocal THEN 0 ELSE StorageTop(s, id), origin |-> origin]])
+     ELSE WebSame(s, this, key, "Storage", [area |-> [isLocal |-> isLocal, top |-> IF isLocal THEN 0 ELSE WebWindowAt(s, StorageTop(s, id)).id, origin |-> origin]])
 WindowLocalStorage_get_localStorage(s, this) == StorageOpen(s, this, TRUE)
 WindowSessionStorage_get_sessionStorage(s, this) == StorageOpen(s, this, FALSE)
 \* Gives a page that another opened its own copy of the session's areas.
 StorageCopy(s, from, to) ==
   LET areas == WebState(s).areas
-      top == StorageTop(s, from)
+      top == WebWindowAt(s, StorageTop(s, from)).id
       copied == {area \in DOMAIN areas : ~area.isLocal /\ area.top = top}
-      Copy(state, area) == SetWebState(state, [areas |-> ([area EXCEPT !.top = to] :> areas[area]) @@ WebState(state).areas])
+      Copy(state, area) == SetWebState(state, [areas |-> ([area EXCEPT !.top = WebWindowAt(s, to).id] :> areas[area]) @@ WebState(state).areas])
   IN WebFold(Copy, s, StorageList(copied))
 \* Tells the other Storage objects of an area about a change to it.
 StorageTell(s, this, key, old, new) ==
   LET url == Str(WebWriteUrl(WebInPage(s, WebHomeOf(s, this), LAMBDA t : [s |-> t, v |-> WebPageUrl(t)]).v))
       Tell(state, id) ==
-        LET store == WebSlotOr(state, WebWindowAt(state, id), IF StorageArea(s, this).isLocal THEN "localStorage" ELSE "sessionStorage", Null)
+        LET opened == WebInPage(state, id, LAMBDA t : StorageOpen(t, Intrinsic(t, "GlobalObject"), StorageArea(s, this).isLocal))
+            store == Val(opened)
             task == [kind |-> "event", target |-> WebWindowAt(state, id), iface |-> "StorageEvent", type |-> N("storage"),
                      init |-> [key |-> key, oldValue |-> old, newValue |-> new, url |-> url, storageArea |-> store]]
-        IN IF store \in {Null, this} \/ WebPageAt(state, id).isClosed THEN state
-           ELSE IF StorageArea(state, store) # StorageArea(s, this) THEN state ELSE WebInPage(state, id, LAMBDA t : WebAddTimer(t, NumFromInt(0), task)).s
+        IN IF WebPageAt(state, id).isClosed \/ IsAbrupt(opened) THEN state
+           ELSE IF store = this \/ StorageArea(opened.s, store) # StorageArea(s, this) THEN state ELSE WebInPage(opened.s, id, LAMBDA t : WebAddTimer(t, NumFromInt(0), task)).s
   IN WebFold(Tell, s, [id \in 1..Len(s.realms) |-> id])
 StorageRead(s, this, name) == LET items == StorageItems(s, this) IN IF name \in DOMAIN items.values THEN Str(items.values[name]) ELSE Null
 Storage_get_length(s, this) == Ok(s, IntV(Len(StorageItems(s, this).names)))

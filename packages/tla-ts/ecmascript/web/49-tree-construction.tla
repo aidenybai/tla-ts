@@ -210,6 +210,8 @@ HtmlAttribute(attr, ns) ==
     [] ns = "math" /\ attr.name = N("definitionurl") -> WebAttr(Null, Null, N("definitionURL"), attr.value)
     [] OTHER -> WebAttr(Null, Null, attr.name, attr.value)
 HtmlAddAttributes(s, element, attrs, i) == IF i > Len(attrs) THEN s ELSE HtmlAddAttributes(WebAppendAttr(s, element, attrs[i]), element, attrs, i + 1)
+\* Counts what keeps scripts from writing to a document.
+HtmlGuard(s, doc, n) == SetSlots(s, doc, [guard |-> WebSlotOr(s, doc, "guard", 0) + n])
 \* Creates an element for a token, and returns the new state and the element.
 HtmlCreate(s, t, ns, parent, isFragment) ==
   LET doc == O(s, parent).slots.doc
@@ -218,8 +220,9 @@ HtmlCreate(s, t, ns, parent, isFragment) ==
       isKept == ns = "html" /\ \E i \in DOMAIN t.attrs : t.attrs[i].name = N("customelementregistry")
       registry == IF isKept THEN Null ELSE WebRegistryOf(s, parent)
       isCustom == ns = "html" /\ ~isFragment /\ WebDefinitionAt(s, registry, t.name, is) # 0
-      element == WebCreateElement(IF isCustom THEN WebReactions(WebCheckpoint(s)) ELSE s, doc, HtmlNamespaces[ns], Null, t.name, is, isCustom, registry)
-      s0 == IF isKept THEN SetSlots(element.s, element.v, [isKept |-> TRUE]) ELSE element.s
+      element == WebCreateElement(IF isCustom THEN HtmlGuard(WebReactions(WebCheckpoint(s)), doc, 1) ELSE s, doc, HtmlNamespaces[ns], Null, t.name, is, isCustom, registry)
+      free == IF isCustom THEN HtmlGuard(element.s, doc, -1) ELSE element.s
+      s0 == IF isKept THEN SetSlots(free, element.v, [isKept |-> TRUE]) ELSE free
       s1 == IF ns # "html" THEN s0 ELSE IF t.tag = "script" THEN SetSlots(s0, element.v, [isParserInserted |-> TRUE])
             ELSE IF t.tag = "select" THEN SetSlots(s0, element.v, [isParsing |-> TRUE]) ELSE s0
       s2 == HtmlAddAttributes(s1, element.v, [i \in DOMAIN t.attrs |-> HtmlAttribute(t.attrs[i], ns)], 1)
@@ -329,14 +332,15 @@ HtmlAs(h, mode) == [h EXCEPT !.mode = mode]
 HtmlAgain(h, mode, t) == HtmlDispatch([h EXCEPT !.mode = mode], t)
 HtmlStop(h) == [h EXCEPT !.isDone = TRUE]
 
+HtmlKeepsMode(h) == WebSlotOr(h.s, h.doc, "isSrcdoc", FALSE) \/ WebSlotOr(h.s, h.doc, "isFixedMode", FALSE)
 HtmlInitial(h, t) ==
   LET doctype == WebNewDoctype(h.s, h.doc, IF t.name = Absent THEN <<>> ELSE t.name, IF t.publicId = Absent THEN <<>> ELSE t.publicId,
                                IF t.systemId = Absent THEN <<>> ELSE t.systemId)
   IN CASE HtmlIsSpace(t) -> h
        [] HtmlIsNode(t) -> HtmlAddNode(h, t, HtmlDocumentLocation(h))
        [] t.type = "doctype" ->
-            [h EXCEPT !.mode = "before html", !.s = SetSlots(WebInsert(doctype.s, doctype.v, h.doc, Null), h.doc, [mode |-> HtmlDoctypeMode(t)])]
-       [] OTHER -> HtmlAgain([h EXCEPT !.s = SetSlots(@, h.doc, [mode |-> "quirks"])], "before html", t)
+            [h EXCEPT !.mode = "before html", !.s = SetSlots(WebInsert(doctype.s, doctype.v, h.doc, Null), h.doc, [mode |-> IF HtmlKeepsMode(h) THEN "no-quirks" ELSE HtmlDoctypeMode(t)])]
+       [] OTHER -> HtmlAgain([h EXCEPT !.s = IF HtmlKeepsMode(h) THEN @ ELSE SetSlots(@, h.doc, [mode |-> "quirks"])], "before html", t)
 HtmlBeforeHtml(h, t) ==
   CASE t.type = "doctype" \/ HtmlIsSpace(t) \/ (t.type = "end" /\ t.tag \notin {"head", "body", "html", "br"}) -> h
     [] HtmlIsNode(t) -> HtmlAddNode(h, t, HtmlDocumentLocation(h))
@@ -579,7 +583,7 @@ HtmlTextMode(h, t) ==
   CASE t.type = "chars" -> HtmlAddText(h, t.data)
     [] t.type = "eof" -> HtmlDispatch(IF node.tag = "script" THEN [popped EXCEPT !.s = SetSlots(@, node.el, [isStarted |-> TRUE, isUnclosed |-> TRUE])] ELSE popped, t)
     [] node.tag = "script" /\ h.context # Absent -> [popped EXCEPT !.s = SetSlots(@, node.el, [isStarted |-> TRUE])]
-    [] node.tag = "script" -> [popped EXCEPT !.s = WebPrepareScript(WebCheckpoint(@), node.el)]
+    [] node.tag = "script" -> MarkupScript([popped EXCEPT !.s = WebCheckpoint(@)], node.el)
     [] OTHER -> HtmlAs(HtmlPop(h), h.return)
 
 \* Tables (§13.2.6.4.9 to §13.2.6.4.15).
@@ -754,6 +758,7 @@ HtmlParse(h) ==
   IF h.isDone THEN h ELSE
   LET isForeign == h.stack # <<>> /\ HtmlAdjusted(h).ns # "html"
       next == HtmlNext(h.in, h.pos, h.state, h.last, isForeign)
-      t == next.token
-  IN HtmlParse(HtmlHandle([h EXCEPT !.pos = next.pos, !.state = next.state, !.isSkipping = FALSE, !.last = IF t.type = "start" THEN t.name ELSE @],
-                          t, h.isSkipping))
+  IN HtmlParse(HtmlStep(h, next))
+HtmlStep(h, next) ==
+  LET t == next.token IN
+  HtmlHandle([h EXCEPT !.pos = next.pos, !.state = next.state, !.isSkipping = FALSE, !.last = IF t.type = "start" THEN t.name ELSE @], t, h.isSkipping)

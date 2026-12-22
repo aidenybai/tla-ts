@@ -110,20 +110,30 @@ WebRunFrameTask(s) ==
       s1 == WebRunFrames(s, last)
   IN IF WebState(s1).frames = <<>> THEN s1 ELSE WebAddTimer(s1, NumFromInt(16), [kind |-> "frame"]).s
 
+\* Waits with a page's load until the next task that isn't such a wait, if there is one.
+WebLoadLater(s, task) ==
+  LET IsWait(timer) == timer.task.kind = "load" /\ WebPageAt(s, timer.page).delays # {}
+      others == SelectSeq(WebState(s).tasks, LAMBDA timer : ~IsWait(timer))
+  IN IF others = <<>> THEN s ELSE WebAddTimer(s, NumFromInt(IF others[1].at > WebState(s).time THEN others[1].at - WebState(s).time ELSE 0), task).s
 WebRunTask(s, timer) ==
   LET task == timer.task IN
   CASE task.kind = "abort" -> LET e == WebException(s, "TimeoutError", N("signal timed out")) IN WebSignalAbort(e.s, task.signal, e.v)
     [] task.kind = "contentLoaded" -> WebContentLoaded(s)
-    [] task.kind = "load" -> IF WebPage(s).delays = {} THEN WebLoad(s) ELSE WebAddTimer(s, NumFromInt(0), task).s
+    [] task.kind = "load" -> IF WebPage(s).run # task.run THEN s ELSE IF WebPage(s).delays = {} THEN WebLoad(s) ELSE WebLoadLater(s, task)
     [] task.kind = "frame" -> WebRunFrameTask(s)
     [] task.kind = "selection" ->
          LET s1 == SetWebPage(s, [hasSelectionTask |-> FALSE]) IN WebFire(s1, WebPage(s1).document, N("selectionchange")).s
     [] task.kind = "toggle" -> WebToggled(s, task)
     [] task.kind = "traverse" -> WebRunTraverse(s, task)
+    [] task.kind = "traverseTo" -> NaviRunTraverse(s, task)
+    [] task.kind = "resume" -> NavTraverseTo(s, task.step, FALSE)
     [] task.kind = "toggling" -> WebRunToggling(s, task)
     [] task.kind = "event" -> WebFireWith(s, task.target, task.iface, task.type, task.init).s
     [] task.kind = "selectionChanged" -> WebFireWith(SetSlots(s, task.element, [isChanging |-> FALSE]), task.element, "Event", N("selectionchange"), [bubbles |-> True]).s
-    [] task.kind = "navigate" -> WebNavigate(s, task.url).s
+    [] task.kind = "navigate" -> NavRunFollow(s, task, timer.order)
+    [] task.kind = "pageGot" -> NavGot(s, task)
+    [] task.kind = "unblock" -> MarkupResume(s, task.doc)
+    [] task.kind = "close" -> NavRunClose(s)
     [] task.kind = "message" -> WebRunMessage(s, task)
     [] task.kind = "port" -> WebRunPort(s, task)
     [] task.kind = "blob" -> WebRunBlob(s, task)

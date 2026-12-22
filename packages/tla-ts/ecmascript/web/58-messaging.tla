@@ -25,9 +25,9 @@ Window_postMessage(s, this, a) ==
       origin == WebWriteOrigin(WebOriginUrl(caller))
       message == WebInPage(s, from, LAMBDA t : WebSerializeWith(t, a[1], options.transfer))
       wanted == IF options.origin = N("/") THEN origin ELSE WebWriteOrigin(parsed.url)
-      isWanted == options.origin = N("*") \/ (wanted = WebWriteOrigin(WebOriginUrl(s)) /\ wanted # N("null"))
+      isWanted == options.origin = N("*") \/ (IF options.origin = N("/") THEN NavSameOrigin(WebOriginUrl(caller), WebOriginUrl(s)) ELSE wanted = WebWriteOrigin(WebOriginUrl(s)) /\ wanted # N("null"))
       task == [kind |-> "message", target |-> Intrinsic(s, "GlobalObject"), message |-> Val(message), isWanted |-> isWanted,
-               fields |-> [origin |-> Str(origin), source |-> WebWindowAt(s, from)]]
+               fields |-> [origin |-> Str(origin), source |-> WebProxy(s, from)]]
   IN IF options.origin \notin {N("/"), N("*")} /\ ~parsed.ok THEN WebThrowIn(s, from, "SyntaxError")
      ELSE IF IsAbrupt(message) THEN message ELSE Ok(WebAddTimer(message.s, NumFromInt(0), task).s, Undefined)
 WebThrowIn(s, page, name) == WebInPage(s, page, LAMBDA t : WebThrow(t, name))

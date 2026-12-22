@@ -39,7 +39,7 @@ WebPrepareScript(s, element) ==
       s2 == SetSlots(s1, element, [isStarted |-> TRUE] @@ (IF isParserInserted THEN [isParserInserted |-> TRUE, isForcedAsync |-> FALSE] ELSE <<>>))
   IN CASE WebFlag(s, element, "isStarted") -> s
        [] (src = Absent /\ source = <<>>) \/ ~WebIsConnected(s, element) \/ type = "none" -> s1
-       [] \/ ~WebIsActive(s, slots.doc)
+       [] \/ ~WebIsActive(s, slots.doc) \/ ~NavCanScript(s)
           \/ type = "classic" /\ (WebHasAttr(s, element, N("nomodule")) \/ ~WebIsForWindow(s, element)) -> s2
        [] type # "classic" -> WebStopWhere("a module script, an import map or speculation rules")
        [] src = Absent -> WebExecuteScript(s2, element, Absent)
@@ -62,6 +62,7 @@ WebLoadScript(s, element, url, isParserInserted, isAsync) ==
        [] isAsync \/ ~isParserInserted ->
             WebAddTimer(SetWebPage(s1, [delays |-> WebPage(s1).delays \cup {element}]), NumFromInt(0), queued).s
        [] WebHasAttr(s, element, N("defer")) -> SetWebPage(s1, [deferred |-> Append(WebPage(s1).deferred, queued)])
+       [] MarkupWaits(s1, O(s, element).slots.doc) -> MarkupBlock(s1, O(s, element).slots.doc, queued)
        [] OTHER -> WebExecuteScript(s1, element, code)
 WebRunQueuedScript(s, task) ==
   LET s1 == WebExecuteScript(s, task.element, task.code) IN SetWebPage(s1, [delays |-> WebPage(s1).delays \ {task.element}])
@@ -73,10 +74,11 @@ WebExecuteScript(s, element, code) ==
       old == WebPage(s).currentScript
       page == WebState(s).scriptPage
       script == IF code = Absent THEN [url |-> Absent, isMuted |-> FALSE] ELSE [url |-> code.url, isMuted |-> code.isMuted]
-      s1 == WebEnterScript(SetWebPage(SetWebState(s, [scriptPage |-> s.realmId, script |-> script]), [currentScript |-> IF WebIsShadowRoot(s, WebRoot(s, element)) THEN Null ELSE element]))
+      Ignore(t, n) == IF code = Absent THEN t ELSE SetSlots(t, doc, [ignoring |-> WebSlotOr(t, doc, "ignoring", 0) + n])
+      s1 == WebEnterScript(SetWebPage(SetWebState(Ignore(s, 1), [scriptPage |-> s.realmId, script |-> script]), [currentScript |-> IF WebIsShadowRoot(s, WebRoot(s, element)) THEN Null ELSE element]))
       r == IF code = Absent THEN EvalScript(s1, Str(WebChildText(s1, element))) ELSE IF code.at = 0 THEN EvalScript(s1, Str(code.text)) ELSE WebRunScript(s1, code.at)
       left == WebLeaveScript([r EXCEPT !.s = IF r.c.type = "throw" THEN WebReport(r.s, r.c.value) ELSE r.s])
-      s2 == SetWebPage(SetWebState(left.s, [scriptPage |-> page, script |-> WebState(s).script]), [currentScript |-> old])
+      s2 == SetWebPage(SetWebState(Ignore(left.s, -1), [scriptPage |-> page, script |-> WebState(s).script]), [currentScript |-> old])
   IN IF ~WebIsActive(s, doc) THEN s ELSE IF code = Absent THEN s2 ELSE WebFire(s2, element, N("load")).s
 Document_get_currentScript(s, this) == Ok(s, IF WebIsActive(s, this) THEN WebPageAt(s, WebPageOf(s, this)).currentScript ELSE Null)
 HTMLScriptElement_get_async(s, this) ==
@@ -128,26 +130,31 @@ WebRunDeferred(s) ==
   ELSE WebRunDeferred(WebExecuteScript(SetWebPage(s, [deferred |-> Tail(deferred)]), Head(deferred).element, Head(deferred).code))
 WebEndParsing(s) ==
   LET s1 == WebRunDeferred(WebSetReadiness(PerfStep(s, "interactive"), WebPage(s).document, "interactive"))
-      s2 == WebAddTimer(s1, NumFromInt(0), [kind |-> "contentLoaded"]).s
-  IN WebAddTimer(s2, NumFromInt(0), [kind |-> "load"]).s
+      run == WebNextId(s1)
+      s2 == WebAddTimer(SetWebPage(run.s, [run |-> run.v]), NumFromInt(0), [kind |-> "contentLoaded"]).s
+  IN WebAddTimer(s2, NumFromInt(0), [kind |-> "load", run |-> run.v]).s
 WebContentLoaded(s) == PerfStep(WebFireWith(PerfStep(s, "contentStart"), WebPage(s).document, "Event", N("DOMContentLoaded"), [bubbles |-> True]).s, "contentEnd")
 WebLoad(s) ==
   LET s1 == PerfStep(WebSetReadiness(PerfStep(s, "complete"), WebPage(s).document, "complete"), "loadStart")
       event == WebCreateEvent(s1, "Event", N("load"), <<>>)
       loaded == PerfLoaded(WebDispatch(event.s, event.v, Intrinsic(event.s, "GlobalObject"), TRUE).s)
-      container == WebPage(loaded).container
-  IN IF container = Null THEN loaded ELSE WebFrameLoaded(loaded, container)
+      shown == IF WebPage(loaded).isShowing THEN loaded ELSE NavPageEvent(SetWebPage(loaded, [isShowing |-> TRUE]), N("pageshow"))
+      done == SetWebPage(shown, [isLoaded |-> TRUE])
+      container == WebPage(done).container
+  IN IF WebPage(loaded).isClosed THEN loaded ELSE IF container = Null THEN done ELSE WebFrameLoaded(done, container)
 \* Parses a page from a source of its type, charset and text.
 WebParsePage(s, doc, source) ==
-  LET isXml == source.type # N("text/html")
-      s1 == SetSlots(SetWebPage(s, [delays |-> {}, deferred |-> <<>>]), doc, [charset |-> EncodingGet(source.charset)] @@ (IF isXml THEN [type |-> "xml", contentType |-> source.type, mode |-> "no-quirks"] ELSE [type |-> "html"]))
+  LET kind == IF "kind" \in DOMAIN source THEN source.kind ELSE IF source.type = N("text/html") THEN "html" ELSE "xml"
+      isXml == kind = "xml"
+      s1 == SetSlots(SetWebPage(s, [delays |-> {}, deferred |-> <<>>]), doc, [charset |-> EncodingGet(source.charset)] @@ (IF isXml THEN [type |-> "xml", contentType |-> source.type, mode |-> "no-quirks"] ELSE IF kind \in {"html", "error"} THEN [type |-> "html"] ELSE [type |-> "html", contentType |-> source.type, mode |-> "no-quirks", isFixedMode |-> TRUE]))
       read == XmlEvents(source.text, <<>>)
-  IN WebEndParsing(IF isXml THEN XmlBuildPage(s1, doc, IF read.ok THEN read.events ELSE XmlErrorEvents) ELSE HtmlParse([HtmlNewParser(s1, doc, source.text) EXCEPT !.isScripted = TRUE, !.hasShadows = TRUE]).s)
+      parsed == IF isXml THEN XmlBuildPage(s1, doc, IF read.ok THEN read.events ELSE XmlErrorEvents) ELSE HtmlParse([HtmlNewParser(s1, doc, source.text) EXCEPT !.isScripted = NavCanScript(s), !.hasShadows = TRUE]).s
+  IN IF WebSlotOr(parsed, doc, "isAborted", FALSE) THEN WebSetReadiness(WebSetReadiness(parsed, doc, "interactive"), doc, "complete") ELSE WebEndParsing(parsed)
 \* Loads a page, its URL and source, and then runs its tasks. The page fails where nothing handled
 \* an exception.
 WebRunPage(s, url, markup) ==
   LET doc == WebPage(s).document
-      s1 == SetWebPage(SetSlots(s, doc, [url |-> url]), [isInitial |-> FALSE, created |-> url])
+      s1 == SetWebPage(SetSlots(s, doc, [url |-> url]), [isInitial |-> FALSE, created |-> url, isSecure |-> NetIsSafeOrigin(WebParseUrl(url, Empty).url)])
       s2 == WebRunTasks(WebParsePage(IF WebIsSecure(s1) THEN s1 ELSE WebHideSecure(s1), doc, markup))
       errors == WebState(s2).errors
   IN IF errors = <<>> THEN Ok(s2, Undefined) ELSE ThrowValue(s2, errors[1])

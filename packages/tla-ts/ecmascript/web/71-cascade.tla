@@ -89,7 +89,8 @@ CssViewOf(s, doc) ==
             given == IF text = Absent THEN Absent ELSE CssPixels(text.value)
             n == WebParseInteger(WebAttrOr(s, container, name, <<>>))
         IN IF given # Absent THEN given ELSE IF n # Absent /\ n.k = "int" THEN NumFromInt(n.i) ELSE NumFromInt(default)
-  IN IF container = Null THEN CssViewport ELSE <<Side(N("width"), 300), Side(N("height"), 150)>>
+      bounds == IF WebIsActive(s, doc) THEN WebPageAt(s, WebPageOf(s, doc)).bounds ELSE Absent
+  IN IF container = Null THEN IF bounds = Absent THEN CssViewport ELSE <<NumFromInt(bounds[3]), NumFromInt(bounds[4])>> ELSE <<Side(N("width"), 300), Side(N("height"), 150)>>
 CssPixels(text) == LET ts == CssTokensOf(text) IN IF Len(ts) = 1 /\ ts[1].t = "dimension" /\ WebLower(ts[1].v) = N("px") THEN StrToNum(ts[1].raw) ELSE Absent
 CssInlineOf(s, node) == LET text == WebAttrOrAbsent(s, node, N("style")) IN IF text = Absent THEN <<>> ELSE CssInlineBlock(s, node, text)
 

@@ -47,7 +47,8 @@ WebFireFocus(s, target, type, related, bubbles) ==
 \* and focusin as browsers order them (UI Events §3.3.2).
 WebMoveFocus(s, to) ==
   LET from == WebPage(s).focused
-      s1 == SetWebPage(s, [focused |-> Null])
+      nav == NaviOf(s)
+      s1 == SetWebPage(IF nav = Null THEN s ELSE NaviSet(s, nav, [isFocusMoved |-> TRUE]), [focused |-> Null])
       s2 == IF from = Null THEN s1 ELSE WebFireFocus(WebChangeOnBlur(s1, from), from, N("blur"), to, False)
       s3 == IF from = Null THEN s2 ELSE WebFireFocus(s2, from, N("focusout"), to, True)
       s4 == WebFocusFrame(SetWebPage(s3, [focused |-> to]), TRUE)

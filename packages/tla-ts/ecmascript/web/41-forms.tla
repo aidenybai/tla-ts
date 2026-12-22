@@ -610,10 +610,6 @@ WebActivate(s, target, event) ==
        [] form # Null /\ ~isInput /\ WebLower(WebAttrOf(s, target, N("type"))) # N("button") -> s
        [] \E name \in {N("popovertarget"), N("commandfor"), N("command")} : WebHasAttr(s, target, name) -> WebActivateTarget(s, target)
        [] OTHER -> s
-WebFollow(s, link) ==
-  LET url == WebEncodingParse(s, O(s, link).slots.doc, WebAttrOf(s, link, N("href"))) IN
-  IF ~url.ok THEN s ELSE IF url.url.fragment = Empty \/ WebHasAttr(s, link, N("target")) \/ WebHasAttr(s, link, N("download")) THEN WebStopWhere("a link to another document")
-  ELSE WebAddTimer(s, NumFromInt(0), [kind |-> "navigate", url |-> url.url]).s
 \* Whether an event's target is in an interactive element inside a label, which then does nothing.
 WebIsInteractive(s, node, label) ==
   node # Null /\ node # label /\
@@ -637,7 +633,7 @@ WebSubmit(s, form, submitter) ==
   IN CASE ~WebIsConnected(s, form) \/ WebFlag(s, form, "isSubmitting") -> s
        [] Val(checked) = False -> checked.s
        [] Val(fired) = False -> fired.s
-       [] OTHER -> WebStopWhere("a form's submission")
+       [] OTHER -> NavSubmit(fired.s, form, submitter)
 HTMLFormElement_requestSubmit(s, this, a) ==
   LET submitter == a[1]
       isButton == \/ WebIsHtml(s, submitter, {N("button")}) /\ WebButtonType(s, submitter) = N("submit")

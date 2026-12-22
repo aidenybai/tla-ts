@@ -65,13 +65,23 @@ WebWindowOwn(s, v, k) ==
       made == IF Len(found) = 1 THEN Ok(s, found[1]) ELSE WebCollection(s, "HTMLCollection", WebPage(s).document, [kind |-> "window", name |-> k.value])
   IN IF at # {} THEN Ok(s, DataDesc(WebWindowAt(s, frames[CHOOSE i \in at : TRUE]), FALSE, TRUE, TRUE))
      ELSE IF found = <<>> THEN Ok(s, OrdinaryGetOwnProperty(O(s, v), k)) ELSE Ok(made.s, DataDesc(Val(made), TRUE, FALSE, TRUE))
+\* OrdinarySetPrototypeOf, but for the objects whose prototype never changes.
+WebExoticSetProto(s, v, proto) ==
+  LET now == GetPrototypeOf(s, v)
+      isFixed == IF "isWindowProperties" \in DOMAIN O(s, v).slots THEN TRUE ELSE O(s, v).slots.iface \in {"Window", "Location"}
+  IN IF SameValue(proto, Val(now)) THEN Ok(s, True) ELSE IF isFixed \/ ~O(s, v).ext THEN Ok(s, False)
+     ELSE IF PrototypeChainHas(s, proto, v) THEN Ok(s, False) ELSE Ok(SetO(s, v, [O(s, v) EXCEPT !.proto = proto]), True)
 WebExoticBuiltin(s, f, m, this, args, nt) ==
-  CASE "isWindowProperties" \in DOMAIN O(s, this).slots ->
+  CASE m = "setProto" -> WebExoticSetProto(s, this, args[1])
+    [] "isWindowProperties" \in DOMAIN O(s, this).slots ->
          CASE m = "getOwn" -> WebWindowGetOwn(s, this, args[1])
            [] m = "keys" -> Ok(s, OwnKeysOf(O(s, this)))
+           [] m = "proto" -> Ok(s, O(s, this).proto)
            [] m = "set" ->
                 LET own == WebWindowGetOwn(s, this, args[1]) IN OrdinarySetWithOwnDescriptor(own.s, this, args[1], args[2], args[3], Val(own))
            [] OTHER -> Ok(s, False)
+    [] m = "proto" /\ O(s, this).slots.iface \notin {"Window", "Location"} -> Ok(s, O(s, this).proto)
+    [] O(s, this).slots.iface \in {"Window", "Location"} -> NavForeign(s, m, this, args)
     [] m = "getOwn" -> WebExoticGetOwn(s, this, args[1], FALSE)
     [] m = "define" -> WebExoticDefine(s, this, args[1], args[2])
     [] m = "set" -> WebExoticSet(s, this, args[1], args[2], args[3])

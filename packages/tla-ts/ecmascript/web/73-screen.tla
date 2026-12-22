@@ -9,13 +9,15 @@ WebViewSide(s, i) == CssViewOf(s, WebPage(s).document)[i]
 WebViewNumber(n) == IntV(NumToInt(MathFloor(n)))
 Window_get_innerWidth(s, this) == Ok(s, WebViewNumber(WebViewSide(s, 1)))
 Window_get_innerHeight(s, this) == Ok(s, WebViewNumber(WebViewSide(s, 2)))
-Window_get_outerWidth(s, this) == Ok(s, WebViewNumber(CssViewport[1]))
-Window_get_outerHeight(s, this) == Ok(s, WebViewNumber(CssViewport[2]))
+\* Where the top page's window is and how large, as <<left, top, width, height>>.
+WebBounds(s) == LET bounds == WebPageAt(s, WebTopPage(s, s.realmId)).bounds IN IF bounds = Absent THEN <<0, 0, NumToInt(CssViewport[1]), NumToInt(CssViewport[2])>> ELSE bounds
+Window_get_outerWidth(s, this) == Ok(s, IntV(WebBounds(s)[3]))
+Window_get_outerHeight(s, this) == Ok(s, IntV(WebBounds(s)[4]))
 Window_get_devicePixelRatio(s, this) == Ok(s, IntV(1))
-Window_get_screenX(s, this) == Ok(s, IntV(0))
-Window_get_screenY(s, this) == Ok(s, IntV(0))
-Window_get_screenLeft(s, this) == Ok(s, IntV(0))
-Window_get_screenTop(s, this) == Ok(s, IntV(0))
+Window_get_screenX(s, this) == Ok(s, IntV(WebBounds(s)[1]))
+Window_get_screenY(s, this) == Ok(s, IntV(WebBounds(s)[2]))
+Window_get_screenLeft(s, this) == Ok(s, IntV(WebBounds(s)[1]))
+Window_get_screenTop(s, this) == Ok(s, IntV(WebBounds(s)[2]))
 \* A page can't move or resize the host's window (§4).
 Window_moveTo(s, this, a) == Ok(s, Undefined)
 Window_moveBy(s, this, a) == Ok(s, Undefined)

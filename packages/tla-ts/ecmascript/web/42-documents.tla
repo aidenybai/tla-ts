@@ -128,5 +128,4 @@ Document_createEvent(s, this, a) ==
   LET interface == WebLegacyEvents(WebLower(a[1].value))
       event == WebCreateEvent(s, interface, <<>>, <<>>)
   IN CASE interface = "" -> WebThrow(s, "NotSupportedError")
-       [] interface \notin DOMAIN WebEventInits -> WebStopWhere("createEvent of an event without a constructor")
        [] OTHER -> Ok(SetSlots(event.s, event.v, [isTrusted |-> FALSE, isInitialized |-> FALSE]), event.v)

@@ -479,6 +479,8 @@ WebStepBuiltin(s, f, m, this, args, nt) ==
       v == Arg(args, 1)
       Finished(state) == Ok(state, Undefined)
   IN CASE m = "nothing" -> Ok(s, Undefined)
+       [] m = "naviKept" -> Finished(NaviKept(s, data))
+       [] m = "naviBroken" -> Finished(NaviBroken(s, data, v))
        [] m = "pulled" -> Finished(ControllerPulled(s, data))
        [] m = "controllerFailed" -> Finished(ControllerFail(s, data, v))
        [] m = "readableStarted" -> Finished(ControllerCallPull(SetSlots(s, data, [isStarted |-> TRUE]), data))

@@ -16,8 +16,8 @@ Document_captureEvents(s, this, a) == Ok(s, Undefined)
 Document_releaseEvents(s, this, a) == Ok(s, Undefined)
 Window_captureEvents(s, this, a) == Ok(s, Undefined)
 Window_releaseEvents(s, this, a) == Ok(s, Undefined)
-Document_get_hidden(s, this) == Ok(s, Bool(~WebIsActive(s, this)))
-Document_get_visibilityState(s, this) == Ok(s, IF WebIsActive(s, this) THEN SV("visible") ELSE SV("hidden"))
+Document_get_hidden(s, this) == Ok(s, Bool(~WebIsActive(s, this) \/ WebSlotOr(s, this, "isHidden", FALSE)))
+Document_get_visibilityState(s, this) == Ok(s, IF Val(Document_get_hidden(s, this)) = True THEN SV("hidden") ELSE SV("visible"))
 \* Attributes of the body element that the document shows.
 WebBodyColor(s, this, name) == LET body == WebBody(s, this) IN Ok(s, IF WebIsHtml(s, body, {N("body")}) THEN Str(WebAttrOr(s, body, name, <<>>)) ELSE EmptyStr)
 WebSetBodyColor(s, this, name, v) == LET body == WebBody(s, this) IN IF WebIsHtml(s, body, {N("body")}) THEN WebSetText(s, body, name, v.value) ELSE Ok(s, Undefined)
@@ -39,14 +39,16 @@ Document_get_referrer(s, this) ==
   LET page == WebPageAt(s, WebPageOf(s, this))
       from == IF page.container # Null THEN O(s, page.container).slots.doc ELSE IF page.opener # Null THEN WebPageAt(s, WebPageOf(s, page.opener)).document ELSE Null
       url == IF from = Null THEN Empty ELSE WebBaseUrl(s, from)
-  IN Ok(s, IF ~WebIsActive(s, this) THEN EmptyStr ELSE IF from = Null THEN EmptyStr ELSE IF url.scheme \in {N("http"), N("https")} THEN Str(WebWriteUrlWithout(url)) ELSE EmptyStr)
+  IN Ok(s, IF ~WebIsActive(s, this) THEN EmptyStr ELSE IF WebSlotOr(s, this, "referrer", Absent) # Absent THEN Str(O(s, this).slots.referrer) ELSE IF from = Null THEN EmptyStr ELSE IF url.scheme \in {N("http"), N("https")} THEN Str(WebWriteUrlWithout(url)) ELSE EmptyStr)
 Document_get_domain(s, this) ==
-  LET url == WebInPage(s, WebPageOf(s, this), LAMBDA t : [s |-> t, v |-> WebOriginUrl(t)]).v IN Ok(s, Str(WebUrlPart(url.host)))
+  LET url == WebInPage(s, WebPageOf(s, this), LAMBDA t : [s |-> t, v |-> IF WebPage(t).domain # Absent THEN WebPage(t).domain ELSE WebUrlPart(WebOriginUrl(t).host)]).v IN Ok(s, Str(url))
 Document_set_domain(s, this, v) ==
-  LET host == Val(Document_get_domain(s, this)).value
-      given == v.value
+  LET id == WebPageOf(s, this)
+      host == Val(Document_get_domain(s, this)).value
+      given == WebUrlPart(WebParseUrl(N("http://") \o v.value, Empty).url.host)
       isSuffix == given = host \/ (Len(given) < Len(host) /\ SubSeq(host, Len(host) - Len(given), Len(host)) = <<46>> \o given /\ 46 \in Range(given))
-  IN IF ~WebIsActive(s, this) \/ given = <<>> \/ ~isSuffix THEN WebThrow(s, "SecurityError") ELSE IF given = host THEN Ok(s, Undefined) ELSE WebStopWhere("a document whose domain is relaxed")
+  IN IF id = 0 \/ host = <<>> \/ given = <<>> \/ ~isSuffix THEN WebThrow(s, "SecurityError") ELSE IF "domain" \in WebPageAt(s, id).flags THEN WebThrow(s, "SecurityError")
+     ELSE Ok(NavLook(SetWebPageAt(s, id, [domain |-> given])), Undefined)
 WebNowOf(s) ==
   LET origin == WebState(s).timeOrigin IN
   IF origin = Absent THEN WebStopWhere("a date without the page's time origin") ELSE NumAdd(NumAdd(NumMul(NumFromInt(origin[1]), NumFromInt(1000000)), NumFromInt(origin[2])), NumFromInt(WebState(s).time))
@@ -220,7 +222,7 @@ Window_get_personalbar(s, this) == WebBar(s, this, "personalbar")
 Window_get_scrollbars(s, this) == WebBar(s, this, "scrollbars")
 Window_get_statusbar(s, this) == WebBar(s, this, "statusbar")
 Window_get_toolbar(s, this) == WebBar(s, this, "toolbar")
-BarProp_get_visible(s, this) == Ok(s, True)
+BarProp_get_visible(s, this) == LET id == WebHomeOf(s, this) IN Ok(s, Bool(IF WebPageAt(s, id).isClosed THEN FALSE ELSE ~WebPageAt(s, WebTopPage(s, id)).isPopup))
 Window_get_status(s, this) == Ok(s, WebSlotOr(s, this, "status", EmptyStr))
 Window_set_status(s, this, v) == Ok(SetSlots(s, this, [status |-> v]), Undefined)
 Window_get_external(s, this) == WebSame(s, this, "external", "External", <<>>)
@@ -242,56 +244,20 @@ WebAncestorOrigins(s, id) ==
   IN IF container = Null THEN <<>> ELSE IF parent = 0 THEN <<>> ELSE <<Str(WebWriteOrigin(WebOriginUrl(EnterRealm(s, parent))))>> \o WebAncestorOrigins(s, parent)
 Location_get_ancestorOrigins(s, this) == WebSame(s, this, "ancestorOrigins", "DOMStringList", [names |-> WebAncestorOrigins(s, s.realmId)])
 
-\* A page's session history (§7.4), whose entries are [url, state, doc] with the state as a serialized message. The slot
-\* shownState of the History object is the state's value for its entry.
-WebHistoryOf(s) ==
-  LET page == WebPage(s) IN IF page.entries # <<>> THEN page.entries ELSE <<[url |-> O(s, page.document).slots.url, state |-> Absent, doc |-> page.document]>>
-WebEntryAt(s) == IF WebPage(s).entries = <<>> THEN 1 ELSE WebPage(s).entry
-WebHistoryPut(s, entry, isReplacing) ==
-  LET at == WebEntryAt(s)
-      entries == WebHistoryOf(s)
-  IN IF isReplacing \/ WebPage(s).isInitial THEN SetWebPage(s, [entries |-> [entries EXCEPT ![at] = entry], entry |-> at])
-     ELSE SetWebPage(s, [entries |-> Append(SubSeq(entries, 1, at), entry), entry |-> at + 1])
 WebStateValue(s, message) == IF message = Absent THEN [s |-> s, v |-> Null] ELSE LET r == WebDeserializeWith(s, message) IN [s |-> r.s, v |-> Val(r).value]
 WebShowState(s, message) == LET r == WebStateValue(s, message) IN SetWebPage(r.s, [shownState |-> r.v])
-Window_get_history(s, this) == WebSame(s, this, "history", "History", [page |-> s.realmId])
-WebHistoryIn(s, this, Run(_)) ==
-  LET page == O(s, this).slots.page IN IF ~WebIsActive(s, WebPageAt(s, page).document) \/ WebPageAt(s, page).isClosed THEN WebThrow(s, "SecurityError") ELSE WebInPage(s, page, Run)
-History_get_length(s, this) == WebHistoryIn(s, this, LAMBDA t : Ok(t, IntV(Len(WebHistoryOf(t)))))
 History_get_state(s, this) == WebHistoryIn(s, this, LAMBDA t : Ok(t, WebPage(t).shownState))
 History_get_scrollRestoration(s, this) == WebHistoryIn(s, this, LAMBDA t : Ok(t, WebSlotOr(t, this, "restoration", SV("auto"))))
 History_set_scrollRestoration(s, this, v) == WebHistoryIn(s, this, LAMBDA t : Ok(SetSlots(t, this, [restoration |-> v]), Undefined))
 WebCanRewrite(from, to) ==
   /\ from.scheme = to.scheme /\ from.username = to.username /\ from.password = to.password /\ from.host = to.host /\ from.port = to.port
   /\ CASE to.scheme \in {N("http"), N("https")} -> TRUE [] to.scheme = N("file") -> from.path = to.path [] OTHER -> from.path = to.path /\ from.query = to.query
-WebUpdateHistory(s, a, isReplacing) ==
-  LET doc == WebPage(s).document
-      message == WebSerializeWith(s, a[1], <<>>)
-      parsed == IF a[3] \in {Null, Absent, EmptyStr} THEN [ok |-> TRUE, url |-> WebDocumentUrl(s, doc)] ELSE WebEncodingParse(message.s, doc, a[3].value)
-      url == WebWriteUrl(parsed.url)
-      s1 == WebHistoryPut(message.s, [url |-> url, state |-> Val(message), doc |-> doc], isReplacing)
-  IN IF IsAbrupt(message) THEN message ELSE IF ~parsed.ok THEN WebThrow(message.s, "SecurityError") ELSE IF ~WebCanRewrite(WebDocumentUrl(s, doc), parsed.url) THEN WebThrow(message.s, "SecurityError")
-     ELSE Ok(WebShowState(SetSlots(s1, doc, [url |-> url]), Val(message)), Undefined)
 History_pushState(s, this, a) == WebHistoryIn(s, this, LAMBDA t : WebUpdateHistory(t, a, FALSE))
 History_replaceState(s, this, a) == WebHistoryIn(s, this, LAMBDA t : WebUpdateHistory(t, a, TRUE))
-WebTraverseLater(t, delta) ==
-  IF delta = 0 THEN WebNavigatePage(t, t.realmId, WebPageUrl(t)) ELSE WebAddTimer(t, NumFromInt(0), [kind |-> "traverse", delta |-> delta]).s
 History_go(s, this, a) == WebHistoryIn(s, this, LAMBDA t : Ok(WebTraverseLater(t, NumToInt(a[1].value)), Undefined))
 History_back(s, this, a) == WebHistoryIn(s, this, LAMBDA t : Ok(WebTraverseLater(t, -1), Undefined))
 History_forward(s, this, a) == WebHistoryIn(s, this, LAMBDA t : Ok(WebTraverseLater(t, 1), Undefined))
 Location_reload(s, this, a) == Ok(WebTraverseLater(s, 0), Undefined)
-WebRunTraverse(s, task) ==
-  LET entries == WebHistoryOf(s)
-      at == WebEntryAt(s) + task.delta
-      entry == entries[at]
-      doc == WebPage(s).document
-      old == WebDocumentUrl(s, doc)
-      url == WebParseUrl(entry.url, Empty).url
-      s1 == WebShowState(SetSlots(SetWebPage(s, [entries |-> entries, entry |-> at]), doc, [url |-> entry.url]), entry.state)
-      popped == WebFireWith(s1, Intrinsic(s1, "GlobalObject"), "PopStateEvent", N("popstate"), [state |-> WebPage(s1).shownState]).s
-      isHashed == url.fragment # old.fragment /\ WebWriteUrlWithout(url) = WebWriteUrlWithout(old)
-  IN IF at \notin DOMAIN entries THEN s ELSE IF entry.doc # doc THEN WebStopWhere("a page's second document")
-     ELSE IF isHashed THEN WebHashChange(popped, [old |-> WebWriteUrl(old), new |-> entry.url]) ELSE popped
 
 \* Drag data (§6.11), without a pointer to drag. A store's items are [kind, type, data, object].
 DataTransfer_new(s, this, a) == Ok(SetSlots(s, this, [dropEffect |-> SV("none"), effectAllowed |-> SV("none"), store |-> <<>>, isWritable |-> TRUE]), this)

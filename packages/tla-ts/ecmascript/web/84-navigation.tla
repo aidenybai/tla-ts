@@ -1,0 +1,583 @@
+\* Navigation (HTML §7.4 and §7.5). A document gets a page of its own, a realm with a Window, but for the first that a page
+\* shows in place of its about:blank. The new Window takes the place of the old one's object, so what scripts hold stands for
+\* whichever Window is there, as a WindowProxy does, and the old page keeps its Window in the object that the new one had.
+\*
+\* How to navigate is [isReplacing, isReload, markup, body, policy, at, from], where markup is an iframe's srcdoc, body the
+\* [type, bytes] that a form posts, at the index of the history entry that a traversal goes to, or 0, and from the [origin, base]
+\* of the document that asked, or Absent for the current page's. isPushing asks for a new history entry, saved is the state that the
+\* navigation API gives it and tracker that API's own, element what started the navigation and data the entries of its form.
+NavPlain == [isReplacing |-> FALSE, isReload |-> FALSE, markup |-> Absent, body |-> Absent, policy |-> <<>>, at |-> 0, from |-> Absent,
+             isPushing |-> FALSE, saved |-> Absent, tracker |-> 0, element |-> Null, data |-> Absent]
+\* An opaque origin stands as a URL that no other origin equals.
+NavOpaque(id) == [WebNoUrl EXCEPT !.scheme = N("opaque"), !.path = <<IntUnits(id)>>]
+NavSameOrigin(one, other) == IF WebUrlOrigin(one) = <<>> THEN one = other ELSE WebUrlOrigin(one) = WebUrlOrigin(other)
+NavOriginAt(s, id) == IF id = s.realmId THEN WebOriginUrl(s) ELSE WebOriginUrl(EnterRealm(s, id))
+\* Whether two pages are same origin-domain (§7.1.1).
+NavIsNear(s, one, other) ==
+  LET a == WebPageAt(s, one).domain
+      b == WebPageAt(s, other).domain
+  IN one = other \/ (IF a = Absent /\ b = Absent THEN NavSameOrigin(NavOriginAt(s, one), NavOriginAt(s, other))
+                     ELSE a # Absent /\ b # Absent /\ (IF a = Absent \/ b = Absent THEN FALSE ELSE a = b) /\ NavOriginAt(s, one).scheme = NavOriginAt(s, other).scheme)
+NavIsAbove(s, one, other) == LET parent == WebParentPage(s, other) IN IF parent = other THEN FALSE ELSE parent = one \/ NavIsAbove(s, one, parent)
+
+\* Sandboxing (§7.1.5). A page's flags are what it may not do.
+NavFlagsAll == {"navigation", "auxiliary", "topNavigation", "origin", "forms", "pointerLock", "scripts", "domain", "escape", "modals", "orientation", "presentation", "downloads", "custom"}
+NavFlagsOf(units) ==
+  LET words == Range(WebSplit(WebLower(units), 1, 1, <<>>))
+      Allowed(word) ==
+        CASE word = N("allow-popups") -> {"auxiliary", "custom"} [] word = N("allow-top-navigation") -> {"topNavigation", "custom"} [] word = N("allow-same-origin") -> {"origin"}
+          [] word = N("allow-forms") -> {"forms"} [] word = N("allow-pointer-lock") -> {"pointerLock"} [] word = N("allow-scripts") -> {"scripts"}
+          [] word = N("allow-popups-to-escape-sandbox") -> {"escape"} [] word = N("allow-modals") -> {"modals"} [] word = N("allow-orientation-lock") -> {"orientation"}
+          [] word = N("allow-presentation") -> {"presentation"} [] word = N("allow-downloads") -> {"downloads"} [] word = N("allow-top-navigation-to-custom-protocols") -> {"custom"} [] OTHER -> {}
+  IN NavFlagsAll \ UNION {Allowed(word) : word \in words}
+NavContainerFlags(s, container) ==
+  IF container = Null THEN {}
+  ELSE WebPageAt(s, WebPageOfNode(s, container)).flags \cup (IF WebHasAttr(s, container, N("sandbox")) /\ WebIsHtml(s, container, {N("iframe")}) THEN NavFlagsOf(WebAttrOf(s, container, N("sandbox"))) ELSE {})
+NavCanScript(s) == "scripts" \notin WebPage(s).flags
+\* Whether the current page may navigate another (§7.4.2.4).
+NavMay(s, id) ==
+  LET flags == WebPage(s).flags
+      isTop == WebPageAt(s, id).container = Null
+  IN \/ flags = {} \/ id = s.realmId \/ NavIsAbove(s, s.realmId, id)
+     \/ IF isTop /\ NavIsAbove(s, id, s.realmId) THEN "topNavigation" \notin flags ELSE "navigation" \notin flags \/ (isTop /\ WebPageAt(s, id).opener = WebProxy(s, s.realmId))
+
+\* Navigates a page to a URL (§7.4.2.2), whose document is there by the page's next task.
+NavGo(s, id, url, how) ==
+  LET page == WebPageAt(s, id)
+      old == WebDocumentUrl(s, page.document)
+      isFragment == how.markup = Absent /\ how.body = Absent /\ ~how.isReload /\ how.at = 0 /\ url.fragment # Empty /\ WebWriteUrlWithout(url) = WebWriteUrlWithout(old)
+      isSame == WebWriteUrl(url) = WebWriteUrl(old) /\ NavSameOrigin(WebOriginUrl(s), NavOriginAt(s, id)) /\ ~how.isPushing
+      going == [how EXCEPT !.isReplacing = @ \/ page.isInitial \/ url.scheme = N("javascript") \/ isSame]
+      isHeard == ~page.isInitial /\ url.scheme \in {N("http"), N("https"), N("about"), N("blob"), N("data"), N("file")} /\ NavIsNear(s, s.realmId, id)
+      request == [NaviRequest EXCEPT !.element = how.element, !.data = how.data, !.saved = how.saved, !.tracker = how.tracker]
+      fired == WebInPage(s, id, LAMBDA t : IF isHeard THEN NaviFire(t, IF going.isReplacing THEN "replace" ELSE "push", url, FALSE, request) ELSE [s |-> IF url.scheme = N("javascript") THEN t ELSE NaviAbortAll(t), v |-> TRUE])
+  IN IF page.isClosed \/ page.isUnloading \/ ~NavMay(s, id) THEN s
+     ELSE IF isFragment THEN WebInPage(s, id, LAMBDA t : [s |-> NavFragment(t, url, going)]).s
+     ELSE IF ~fired.v \/ WebPageAt(fired.s, id).isClosed THEN fired.s ELSE NavStart(fired.s, id, url, going)
+NavTry(s, id, url, how) == IF NavMay(s, id) THEN Ok(NavGo(s, id, url, how), Undefined) ELSE WebThrow(s, "SecurityError")
+NavStart(s, id, url, how) ==
+  LET order == WebNextId(s)
+      container == WebPageAt(s, id).container
+      parent == WebPageOfNode(s, container)
+      s1 == SetWebPageAt(order.s, id, [navigation |-> order.v])
+      s2 == IF container = Null THEN s1 ELSE SetWebPageAt(s1, parent, [delays |-> WebPageAt(s1, parent).delays \cup {container}])
+      from == IF how.from # Absent THEN how.from ELSE [origin |-> WebOriginUrl(s), base |-> WebBaseUrl(s, WebPage(s).document), policy |-> IF how.policy = <<>> THEN NetPagePolicy(s) ELSE how.policy]
+      task == [kind |-> "page", url |-> url, how |-> [how EXCEPT !.from = from], navigation |-> order.v]
+  IN EnterRealm(WebAddTimer(EnterRealm(s2, id), NumFromInt(0), task).s, s.realmId)
+\* Navigates the current page to a fragment of its document (§7.4.2.3.3).
+NavFragment(s, url, how) ==
+  LET doc == WebPage(s).document
+      old == WebDocumentUrl(s, doc)
+      units == WebWriteUrl(url)
+      saved == IF how.tracker = 0 THEN NavEntry(s).saved ELSE how.saved
+      type == IF how.isReplacing THEN "replace" ELSE "push"
+      fired == NaviFire(s, type, url, TRUE, [NaviRequest EXCEPT !.element = how.element, !.data = how.data, !.saved = saved, !.tracker = how.tracker])
+      put == NavPut(fired.s, [NavEntry(s) EXCEPT !.url = units, !.state = Absent, !.saved = saved], how.isReplacing)
+      s1 == NaviUpdate(SetWebPage(SetSlots(put, doc, [url |-> units]), [shownState |-> Null]), type)
+      popped == WebFireWith(s1, Intrinsic(s1, "GlobalObject"), "PopStateEvent", N("popstate"), <<>>)
+      changed == [kind |-> "hashChange", old |-> WebWriteUrl(old), new |-> units]
+  IN IF ~fired.v THEN fired.s ELSE IF url.fragment = old.fragment THEN popped.s ELSE WebAddTimer(popped.s, NumFromInt(0), changed).s
+
+\* Takes the current page's step in its navigation, unless a later one has begun.
+WebRunNavigation(s, task) ==
+  LET warned == NavWarn(s)
+      asked == NavAsk(SetWebState(warned, [netDelay |-> 0]), task)
+      rest == IF asked.r = Absent THEN Absent ELSE IF asked.r.kind = "error" THEN Absent ELSE WebFieldOr(asked.r, "rest", Absent)
+      waited == WebState(asked.s).netDelay
+      delay == IF waited = 0 /\ task.url.scheme \in {N("http"), N("https")} THEN 1 ELSE waited + (IF rest = Absent THEN 0 ELSE rest.end.at)
+      whole == IF rest = Absent THEN asked.r ELSE [asked.r EXCEPT !.bytes = IF @ = Absent THEN @ ELSE @ \o ConcatMap(rest.parts, LAMBDA part : part.bytes)]
+      later == [kind |-> "pageGot", url |-> task.url, how |-> task.how, navigation |-> task.navigation, r |-> whole]
+  IN IF WebPage(s).navigation # task.navigation THEN s
+     ELSE IF task.url.scheme = N("javascript") THEN NavScript(s, task)
+     ELSE IF WebPage(warned).navigation # task.navigation \/ WebPage(warned).isClosed THEN warned
+     ELSE IF rest # Absent /\ (IF rest = Absent THEN FALSE ELSE rest.end.kind = "never") THEN asked.s
+     ELSE IF delay = 0 THEN NavGot(asked.s, later) ELSE WebAddTimer(asked.s, NumFromInt(delay), later).s
+\* Fires beforeunload at the documents that would go away (§7.4.2.4). Nobody is there to answer a prompt, so none stops it.
+NavWarn(s) ==
+  LET Warn(state, id) ==
+        LET t == EnterRealm(state, id)
+            event == WebCreateEvent(SetWebPage(t, [isUnloading |-> TRUE]), "BeforeUnloadEvent", N("beforeunload"), [cancelable |-> True])
+            fired == WebDispatch(SetWebState(event.s, [leaving |-> WebState(event.s).leaving + 1]), event.v, Intrinsic(event.s, "GlobalObject"), FALSE).s
+        IN EnterRealm(SetWebPage(SetWebState(fired, [leaving |-> WebState(fired).leaving - 1]), [isUnloading |-> FALSE]), state.realmId)
+  IN IF WebPage(s).isInitial THEN s ELSE WebFold(Warn, s, NavTree(s, s.realmId))
+\* A page and those in its frames, in tree order.
+NavTree(s, id) == <<id>> \o ConcatMap(WebFrames(s, WebPageAt(s, id).document), LAMBDA child : NavTree(s, child))
+\* Asks the network for a navigation's document, as [s, r], where r is Absent for a URL that another program handles.
+NavAsk(s, task) ==
+  LET url == task.url
+      how == task.how
+      from == how.from
+      container == WebPage(s).container
+      typed == IF how.body = Absent THEN <<>> ELSE <<<<N("Content-Type"), how.body.type>>>>
+      q == [urls |-> <<url>>, method |-> IF how.body = Absent THEN N("GET") ELSE N("POST"),
+            list |-> typed \o <<<<N("Upgrade-Insecure-Requests"), <<49>>>>, <<N("Accept"), N("text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")>>>>,
+            body |-> IF how.body = Absent THEN Absent ELSE how.body.bytes, hasSource |-> TRUE, mode |-> N("navigate"), credentials |-> N("include"),
+            cache |-> IF how.isReload THEN N("no-cache") ELSE N("default"), redirect |-> N("follow"), referrer |-> IF NetIsHttp(from.origin) THEN WebWriteUrl(from.origin) ELSE <<>>,
+            policy |-> from.policy, destination |-> IF container = Null THEN N("document") ELSE O(s, container).slots.local, integrity |-> <<>>, keepalive |-> FALSE, origin |-> from.origin,
+            taint |-> "basic", isTainted |-> FALSE, isUntimed |-> FALSE, isPassword |-> FALSE, isUpload |-> FALSE, count |-> 0, inFlight |-> 0]
+      got == NetFetch(s, q)
+      blank == [kind |-> "basic", status |-> 200, list |-> <<>>, bytes |-> <<>>, urls |-> <<url>>]
+  IN IF how.markup # Absent \/ (url.scheme = N("about") /\ WebWritePath(url) = N("blank")) THEN [s |-> s, r |-> blank]
+     ELSE IF url.scheme \notin {N("http"), N("https"), N("data"), N("blob"), N("about"), N("file")} THEN [s |-> s, r |-> Absent]
+     ELSE [s |-> got.s, r |-> [referrer |-> NetReferrer(s, q, url)] @@ got.r]
+\* Leaves the current page's document where it is.
+NavStay(s) ==
+  LET container == WebPage(s).container
+      parent == WebPageOfNode(s, container)
+  IN IF container = Null THEN s ELSE IF parent = 0 THEN s ELSE SetWebPageAt(s, parent, [delays |-> WebPageAt(s, parent).delays \ {container}])
+NavGot(s, task) ==
+  LET r == task.r
+      url == IF r = Absent THEN task.url ELSE IF r.kind = "error" THEN task.url ELSE IF r.urls = <<>> THEN task.url ELSE r.urls[Len(r.urls)]
+      source == NavSource(s, task.how, url, r)
+  IN IF WebPage(s).navigation # task.navigation THEN s ELSE IF source = Absent THEN NavStay(s) ELSE NavShow(s, task, url, source)
+
+\* What a response shows (§7.4.5), as [kind, type, charset, text], or Absent for a response that shows nothing.
+WebFieldOr(record, name, default) == IF name \in DOMAIN record THEN record[name] ELSE default
+NavError == [kind |-> "error", type |-> N("text/html"), charset |-> N("utf-8"), text |-> <<>>]
+NavSource(s, how, url, r) ==
+  LET sent == FetchMime(r.list)
+      start == SubSeq(r.bytes, 1, IF Len(r.bytes) < 1445 THEN Len(r.bytes) ELSE 1445)
+      first == WebSkip(start, 1, {9, 10, 12, 13, 32})
+      Starts(units) == Len(start) >= first + Len(units) - 1 /\ WebLower(SubSeq(start, first, first + Len(units) - 1)) = units
+      isMarkup == \E tag \in {N("<!doctype html"), N("<html"), N("<head"), N("<script"), N("<iframe"), N("<h1"), N("<div"), N("<font"), N("<table"), N("<a"), N("<style"), N("<title"), N("<b"), N("<body"), N("<br"), N("<p"), N("<!--")} : Starts(tag)
+      mime == IF sent # Absent THEN sent ELSE MimeParse(IF isMarkup THEN N("text/html") ELSE IF Starts(N("<?xml")) THEN N("text/xml") ELSE N("text/plain"))
+      type == MimeEssence(mime)
+      isText == FetchStarts(type, N("text/")) \/ type \in WebScriptTypes \/ type = N("application/json") \/ (Len(type) > 5 /\ SubSeq(type, Len(type) - 4, Len(type)) = N("+json"))
+      isAttached == LET value == FetchGet(r.list, N("content-disposition")) IN IF value = Absent THEN FALSE ELSE FetchStarts(WebLower(value), N("attachment"))
+      text == NavText(s, url, r, mime)
+      Shown(kind, given) == [kind |-> kind, type |-> type, charset |-> text.charset, text |-> given]
+      Escaped(units) == ConcatMap(units, LAMBDA c : CASE c = 38 -> N("&amp;") [] c = 60 -> N("&lt;") [] OTHER -> <<c>>)
+      address == Escaped(WebWriteUrl(url))
+  IN CASE r = Absent -> Absent
+       [] how.markup # Absent -> [kind |-> "html", type |-> N("text/html"), charset |-> N("utf-8"), text |-> how.markup]
+       [] r.kind = "error" -> NavError
+       [] url.scheme = N("about") -> [kind |-> "html", type |-> N("text/html"), charset |-> N("utf-8"), text |-> <<>>]
+       [] r.status \in {204, 205} \/ isAttached \/ r.bytes = Absent -> Absent
+       [] NavIsRefused(s, r.list, url) -> NavError
+       [] type = N("text/html") -> Shown("html", text.units)
+       [] MimeIsXml(mime) -> Shown("xml", text.units)
+       [] isText -> Shown("text", N("<pre>\n") \o Escaped(text.units))
+       [] FetchStarts(type, N("image/")) -> Shown("image", N("<html><head></head><body><img src=\"") \o address \o N("\"></body></html>"))
+       [] FetchStarts(type, N("video/")) \/ FetchStarts(type, N("audio/")) -> Shown("media", N("<html><head></head><body><video controls autoplay src=\"") \o address \o N("\"></video></body></html>"))
+       [] OTHER -> Absent
+\* X-Frame-Options (§7.7).
+NavIsRefused(s, list, url) ==
+  LET tokens == NetTokens(list, N("x-frame-options"))
+      values == IF tokens = Absent THEN {} ELSE {WebLower(tokens[i]) : i \in DOMAIN tokens}
+      IsOther(id) == ~NavSameOrigin(NavOriginAt(s, id), url)
+      IsUnder(id) == LET parent == WebParentPage(s, id) IN IF parent = id THEN FALSE ELSE IsOther(parent)
+  IN WebPage(s).container # Null /\ values # {} /\ (IF Cardinality(values) > 1 THEN values \cap {N("deny"), N("allowall"), N("sameorigin")} # {}
+     ELSE N("deny") \in values \/ (N("sameorigin") \in values /\ \E id \in {WebParentPage(s, s.realmId), WebTopPage(s, s.realmId)} : IsOther(id)))
+\* A response's text and the label of its encoding (§13.2.3.2), which a file of the page's host comes with.
+NavText(s, url, r, mime) ==
+  LET file == WebResourceOf(url)
+      sent == MimeParameter(mime, N("charset"))
+      isFile == file # Absent /\ sent = Absent /\ (IF file = Absent THEN FALSE ELSE file.text # Absent) /\ (IF url.query = Empty THEN TRUE ELSE FetchFind(url.query, N("pipe="), 1) = 0)
+      start == WebLower(SubSeq(r.bytes, 1, IF Len(r.bytes) < 1024 THEN Len(r.bytes) ELSE 1024))
+      meta == FetchFind(start, N("<meta"), 1)
+      at == IF meta = 0 THEN 0 ELSE FetchFind(start, N("charset="), meta)
+      from == WebSkip(start, at + 8, {32, 34, 39})
+      declared == IF at = 0 THEN Absent ELSE EncodingGet(SubSeq(start, from, WebFirstOf(start, {32, 34, 39, 47, 59, 62}, from) - 1))
+      given == IF sent = Absent THEN Absent ELSE EncodingGet(sent)
+      name == IF given # Absent THEN given ELSE IF MimeIsXml(mime) THEN "UTF-8" ELSE IF declared # Absent THEN IF declared \in {"UTF-16LE", "UTF-16BE"} THEN "UTF-8" ELSE declared ELSE "windows-1252"
+      sniffed == EncodingSniff(r.bytes, name).name
+  IN IF isFile THEN [charset |-> file.charset, units |-> file.text] ELSE [charset |-> WebEncodingLabel(sniffed), units |-> EncodingText(r.bytes, name)]
+WebEncodingLabel(name) == CHOOSE label \in DOMAIN EncodingLabels : EncodingLabels[label] = name
+
+\* Shows a document in the current page's place (§7.5.1 and §7.4.6).
+NavShow(s, task, url, source) ==
+  LET page == WebPage(s)
+      how == task.how
+      unique == WebNextId(s)
+      flags == IF page.container = Null THEN page.flags ELSE NavContainerFlags(s, page.container)
+      isAbout == url.scheme = N("about") \/ how.markup # Absent
+      origin == CASE "origin" \in flags \/ source.kind = "error" \/ url.scheme = N("data") -> NavOpaque(unique.v)
+                  [] isAbout -> how.from.origin
+                  [] url.scheme = N("blob") -> LET inner == WebParseUrl(WebWritePath(url), Empty) IN IF inner.ok /\ NetIsHttp(inner.url) THEN inner.url ELSE NavOpaque(unique.v)
+                  [] OTHER -> url
+      isReused == page.isInitial /\ page.domain = Absent /\ NavSameOrigin(WebOriginUrl(s), origin)
+      top == WebTopPage(s, s.realmId)
+      gone == UNION {NavStepsOf(s, id) : id \in Range(NavTree(s, s.realmId)) \ {s.realmId}}
+      kept == IF gone = {} THEN unique.s ELSE SetWebPageAt(unique.s, top, [lost |-> WebPageAt(s, top).lost \cup gone])
+      left == IF page.isInitial THEN unique.s ELSE NavLeave(kept, s.realmId)
+      swapped == IF isReused THEN [s |-> left, v |-> s.realmId] ELSE NavReplace(left, s.realmId)
+      t == EnterRealm(swapped.s, swapped.v)
+      parent == IF page.container = Null THEN 0 ELSE WebPageOfNode(s, page.container)
+      isSecure == (NetIsSafeOrigin(IF isAbout \/ url.scheme = N("blob") THEN how.from.origin ELSE url) \/ (isAbout /\ NavIsSecureOrigin(s, how))) /\ (parent = 0 \/ (IF parent = 0 THEN TRUE ELSE WebIsSecure(EnterRealm(s, parent))))
+      secured == IF isReused THEN t ELSE SetWebPage(IF isSecure THEN t ELSE WebHideSecure(t), [isSecure |-> isSecure])
+      units == WebWriteUrl(url)
+      doc == WebNewPageDocument(secured, units)
+      hasReferrer == "referrer" \in DOMAIN task.r
+      based == IF isAbout THEN SetSlots(doc.s, doc.v, [aboutBase |-> how.from.base]) ELSE doc.s
+      s1 == SetSlots(based, doc.v, [readiness |-> "loading", isSrcdoc |-> how.markup # Absent, referrer |-> IF hasReferrer THEN task.r.referrer ELSE IF isAbout /\ NetIsHttp(how.from.origin) THEN WebWriteUrlWithout(how.from.origin) ELSE <<>>])
+      isReplacing == how.isReplacing \/ page.isInitial
+      type == IF how.at # 0 THEN "traverse" ELSE IF how.isReload THEN "reload" ELSE IF isReplacing THEN "replace" ELSE "push"
+      isAway == page.container = Null /\ page.opener = Null /\ ~NavSameOrigin(WebOriginUrl(s), origin)
+      s2 == SetWebPage(s1, [isInitial |-> FALSE, isLoaded |-> FALSE, isShowing |-> FALSE, activated |-> [from |-> IF page.isInitial THEN Absent ELSE NavEntry(s), type |-> type], flags |-> flags, origin |-> IF origin = url THEN Absent ELSE origin, born |-> WebState(s).time,
+                            created |-> IF isAbout THEN Absent ELSE units] @@ (IF isAway THEN [name |-> EmptyStr] ELSE <<>>))
+      entry == [url |-> units, state |-> Absent, doc |-> doc.v, step |-> 0, how |-> [how EXCEPT !.tracker = 0], key |-> 0, id |-> 0, saved |-> how.saved, origin |-> origin]
+      s3 == CASE how.at # 0 -> NavReturn(s2, how.at, doc.v) [] how.isReload -> NavReturn(s2, WebEntryAt(s), doc.v) [] OTHER -> NavPut(s2, entry, isReplacing)
+  IN IF WebPage(left).isClosed /\ ~page.isInitial /\ page.container # Null /\ WebPageAt(left, s.realmId).container = Null /\ ~WebIsConnected(left, page.container) THEN left
+     ELSE WebParsePage(NavLook(s3), doc.v, source)
+NavIsSecureOrigin(s, how) == how.from.origin.scheme = N("opaque") /\ WebIsSecure(s)
+\* Marks the Windows and Locations of an agent with documents of different origins, whose properties each access then checks.
+NavLook(s) ==
+  LET Mark(state, v) == SetO(state, v, [O(state, v) EXCEPT !.class = "exotic"])
+      isMixed == \E id \in 1..Len(s.realms) : ~WebPageAt(s, id).isClosed /\ ~NavIsNear(s, id, s.realmId)
+      Both(state, id) ==
+        LET window == WebWindowAt(state, id)
+            marked == IF O(state, window).class = "exotic" THEN state ELSE Mark(state, window)
+            location == WebSlotOr(marked, window, "location", Null)
+        IN IF location = Null THEN marked ELSE IF O(marked, location).class = "exotic" THEN marked ELSE Mark(marked, location)
+  IN IF ~WebState(s).hasForeign /\ ~isMixed THEN s ELSE WebFold(Both, SetWebState(s, [hasForeign |-> TRUE]), [id \in 1..Len(s.realms) |-> id])
+
+\* Unloads a page and those in its frames (§7.5.8 and §7.5.10), whose Windows hear of it. The model keeps no document for later.
+NavLeave(s, id) == WebClosePage(NavTell(s, id), id)
+NavTell(s, id) ==
+  LET s1 == WebFold(LAMBDA t, child : NavTell(t, child), s, WebFrames(s, WebPageAt(s, id).document)) IN WebInPage(s1, id, LAMBDA t : [s |-> NavHide(t)]).s
+NavHide(s) ==
+  LET doc == WebPage(s).document
+      isShowing == WebPage(s).isShowing
+      s1 == SetWebState(SetWebPage(s, [isUnloading |-> TRUE, isShowing |-> FALSE]), [leaving |-> WebState(s).leaving + 1])
+      hidden == SetSlots(NavPageEvent(s1, N("pagehide")), doc, [isHidden |-> TRUE])
+      s2 == IF isShowing THEN WebFireWith(hidden, doc, "Event", N("visibilitychange"), [bubbles |-> True]).s ELSE s1
+      event == WebCreateEvent(s2, "Event", N("unload"), <<>>)
+      s3 == WebDispatch(event.s, event.v, Intrinsic(s, "GlobalObject"), TRUE).s
+  IN SetWebState(SetWebPage(s3, [isUnloading |-> FALSE]), [leaving |-> WebState(s3).leaving - 1])
+NavPageEvent(s, type) ==
+  LET event == WebCreateEvent(s, "PageTransitionEvent", type, [persisted |-> False, bubbles |-> True, cancelable |-> True]) IN WebDispatch(event.s, event.v, Intrinsic(event.s, "GlobalObject"), TRUE).s
+
+\* Gives a page that has closed a successor with a realm of its own, as [s, v].
+NavReplace(s, id) ==
+  LET s1 == WebNewRealm(s)
+      n == Len(s1.realms)
+      proxy == WebWindowAt(s1, id)
+      made == WebWindowAt(s1, n)
+      fresh == O(s1, made)
+      s2 == SetO(SetO(s1, made, O(s1, proxy)), proxy, [fresh EXCEPT !.props[NamedBucket][SV("globalThis")].value = proxy])
+      s3 == [s2 EXCEPT !.realms = [@ EXCEPT ![n].intrinsics["GlobalObject"] = proxy.id, ![id].intrinsics["GlobalObject"] = made.id]]
+      after == s3.realms[n].globalEnv
+      before == s3.realms[id].globalEnv
+      s4 == SetE(SetE(s3, after, [E(s3, after) EXCEPT !.this = proxy]), E(s3, after).objRec, [E(s3, E(s3, after).objRec) EXCEPT !.obj = proxy])
+      s5 == SetE(s4, E(s4, before).objRec, [E(s4, E(s4, before).objRec) EXCEPT !.obj = made])
+      old == WebPageAt(s, id)
+      kept == [container |-> old.was, opener |-> old.opener, name |-> old.name, entries |-> old.entries, entry |-> old.entry, step |-> old.step, lost |-> old.lost, first |-> old.first, isOpened |-> old.isOpened, was |-> old.was, bounds |-> old.bounds, isPopup |-> old.isPopup]
+      cell == WebPageCell(s5, n)
+      s6 == SetO(s5, cell, [O(s5, cell) EXCEPT !.slots = kept @@ WebPageStart])
+      s7 == IF old.was = Null THEN s6 ELSE SetSlots(s6, old.was, [frame |-> n])
+  IN [s |-> [s7 EXCEPT !.realm = s7.realms[s7.realmId].intrinsics], v |-> n]
+\* The object that scripts have for a page's Window.
+WebProxy(s, id) == E(s, s.realms[id].globalEnv).this
+
+\* Runs the script of a javascript: URL (§7.4.2.3.2), whose string, if it gives one, is the source of a new document.
+NavScript(s, task) ==
+  LET page == WebPage(s)
+      from == task.how.from
+      source == WebUtf8Decode(WebPercentDecode(WebFrom(WebWriteUrl(task.url), 12)))
+      isAllowed == NavSameOrigin(from.origin, WebOriginUrl(s)) /\ NavCanScript(s)
+      ran == EvalScript(WebEnterScript(SetWebPage(s, [navigation |-> 0])), Str(source))
+      left == WebLeaveScript([ran EXCEPT !.s = IF ran.c.type = "throw" THEN WebReport(ran.s, ran.c.value) ELSE ran.s])
+      isString == ran.c.type # "throw" /\ (IF ran.c.type = "throw" THEN FALSE ELSE IsString(Val(ran)))
+      url == WebDocumentUrl(left.s, page.document)
+      shown == [url |-> url, how |-> [task.how EXCEPT !.isReplacing = TRUE, !.from = [from EXCEPT !.base = WebBaseUrl(s, page.document)]], navigation |-> 0, r |-> [list |-> <<>>, referrer |-> Val(Document_get_referrer(s, page.document)).value]]
+      given == [kind |-> "html", type |-> N("text/html"), charset |-> N("utf-8"), text |-> Val(ran).value]
+      stayed == NavStay(left.s)
+      isFirst == page.isInitial /\ page.container # Null
+  IN IF ~isAllowed THEN IF isFirst THEN WebFrameLoaded(s, page.container) ELSE NavStay(s)
+     ELSE IF WebPage(left.s).isClosed THEN left.s
+     ELSE IF isString THEN NavShow(left.s, shown, url, given)
+     ELSE IF isFirst /\ WebPage(left.s).navigation = 0 THEN WebFrameLoaded(left.s, page.container) ELSE stayed
+
+\* Session history (§7.4.1). A page's entries are [url, state, doc, step, how], where how says where the document came from. The top
+\* page has the traversable's current step, and the steps of the documents in its frames that are gone.
+WebHistoryOf(s) ==
+  LET page == WebPage(s) IN IF page.entries # <<>> THEN page.entries ELSE <<[url |-> O(s, page.document).slots.url, state |-> Absent, doc |-> page.document, step |-> page.first, how |-> NavPlain, key |-> 1000000 + s.realmId, id |-> 1000000 + s.realmId, saved |-> Absent, origin |-> WebOriginUrl(s)]>>
+WebEntryAt(s) == IF WebPage(s).entries = <<>> THEN 1 ELSE WebPage(s).entry
+NavEntry(s) == WebHistoryOf(s)[WebEntryAt(s)]
+NavStepsOf(s, id) == LET entries == WebHistoryOf(EnterRealm(s, id)) IN {entries[i].step : i \in DOMAIN entries}
+NavSteps(s, top) == WebPageAt(s, top).lost \cup UNION {NavStepsOf(s, id) : id \in Range(NavTree(s, top))}
+\* Puts an entry in the current page's history, in place of its own or after the traversable's current step.
+NavPut(start, given, isReplacing) ==
+  LET fresh == WebNextId(start)
+      s == fresh.s
+      at == WebEntryAt(s)
+      entries == WebHistoryOf(s)
+      entry == [given EXCEPT !.id = fresh.v, !.key = IF isReplacing THEN entries[at].key ELSE fresh.v]
+      top == WebTopPage(s, s.realmId)
+      step == WebPageAt(s, top).step
+      Cut(state, id) ==
+        LET t == EnterRealm(state, id)
+            kept == SelectSeq(WebHistoryOf(t), LAMBDA x : x.step <= step)
+        IN EnterRealm(IF Len(kept) = Len(WebHistoryOf(t)) THEN t ELSE SetWebPage(t, [entries |-> kept, entry |-> IF WebEntryAt(t) > Len(kept) THEN Len(kept) ELSE WebEntryAt(t)]), state.realmId)
+      cut == WebFold(Cut, s, NavTree(s, top))
+      s1 == SetWebPageAt(cut, top, [step |-> step + 1, lost |-> {x \in WebPageAt(s, top).lost : x <= step}])
+      mine == SelectSeq(entries, LAMBDA x : x.step <= step)
+  IN IF isReplacing THEN SetWebPage(s, [entries |-> [entries EXCEPT ![at] = [entry EXCEPT !.step = entries[at].step]], entry |-> at])
+     ELSE SetWebPage(s1, [entries |-> Append(mine, [entry EXCEPT !.step = step + 1]), entry |-> Len(mine) + 1])
+\* Gives an entry of the current page's history the document that a traversal or a reload made for it.
+NavReturn(s, at, doc) ==
+  LET entries == WebHistoryOf(s) IN
+  WebShowState(SetWebPage(s, [entries |-> [entries EXCEPT ![at].doc = doc], entry |-> at]), entries[at].state)
+WebTraverseLater(s, delta) ==
+  IF delta = 0 THEN NavReload(s) ELSE LET top == WebTopPage(s, s.realmId) IN WebInPage(s, top, LAMBDA t : WebAddTimer(t, NumFromInt(0), [kind |-> "traverse", delta |-> delta])).s
+NavReload(s) == NavReloadWith(s, NavEntry(s).saved, 0)
+NavReloadWith(s, saved, tracker) ==
+  LET entry == NavEntry(s)
+      at == WebEntryAt(s)
+      url == WebParseUrl(entry.url, Empty).url
+      fired == NaviFire(s, "reload", url, FALSE, [NaviRequest EXCEPT !.saved = saved, !.tracker = tracker])
+      kept == IF tracker = 0 THEN fired.s ELSE SetWebPage(fired.s, [entries |-> [WebHistoryOf(fired.s) EXCEPT ![at].saved = saved], entry |-> at])
+  IN IF WebPage(s).isUnloading THEN s ELSE IF ~fired.v \/ WebPage(fired.s).isClosed THEN fired.s
+     ELSE NavStart(kept, s.realmId, url, [entry.how EXCEPT !.isReload = TRUE, !.at = 0])
+\* Goes some steps of a traversable's history (§7.4.4), in its top page.
+WebRunTraverse(s, task) ==
+  LET steps == NavSteps(s, s.realmId)
+      now == WebPage(s).step
+      target == {x \in steps : Cardinality({y \in steps : y <= x}) = Cardinality({y \in steps : y <= now}) + task.delta}
+  IN IF target = {} THEN s ELSE NavTraverseTo(s, CHOOSE x \in target : TRUE, TRUE)
+\* Goes to a step, telling the navigation API of each page that changes if isFiring. The top page's can cancel the whole.
+NavTraverseTo(s, step, isFiring) ==
+  LET Told(t, at) ==
+        LET entry == WebHistoryOf(t)[at] IN
+        IF isFiring THEN NaviFire(t, "traverse", WebParseUrl(entry.url, Empty).url, entry.doc = WebPage(t).document, [NaviRequest EXCEPT !.entry = entry]) ELSE [s |-> t, v |-> TRUE]
+      Place(t) == Len(SelectSeq(WebHistoryOf(t), LAMBDA x : x.step <= step))
+      own == IF Place(s) \in {0, WebEntryAt(s)} THEN [s |-> s, v |-> TRUE] ELSE Told(s, Place(s))
+      Visit(state, id) ==
+        IF WebPageAt(state, id).isClosed THEN state ELSE
+        LET t == EnterRealm(state, id)
+            at == Place(t)
+            told == IF id = s.realmId THEN [s |-> t, v |-> TRUE] ELSE Told(t, at)
+        IN IF at \in {0, WebEntryAt(t)} THEN state ELSE EnterRealm(IF told.v /\ ~WebPage(told.s).isClosed THEN NavVisit(told.s, at) ELSE told.s, state.realmId)
+  IN IF ~own.v \/ WebPage(own.s).isClosed THEN own.s ELSE WebFold(Visit, SetWebPage(own.s, [step |-> step]), NavTree(own.s, s.realmId))
+NavVisit(s, at) ==
+  LET entries == WebHistoryOf(s)
+      entry == entries[at]
+      doc == WebPage(s).document
+      old == WebDocumentUrl(s, doc)
+      url == WebParseUrl(entry.url, Empty).url
+      s1 == NaviUpdate(WebShowState(SetSlots(SetWebPage(s, [entries |-> entries, entry |-> at]), doc, [url |-> entry.url]), entry.state), "traverse")
+      popped == WebFireWith(s1, Intrinsic(s1, "GlobalObject"), "PopStateEvent", N("popstate"), [state |-> WebPage(s1).shownState]).s
+      isHashed == url.fragment # old.fragment /\ WebWriteUrlWithout(url) = WebWriteUrlWithout(old)
+  IN IF entry.doc # doc THEN NavStart(s, s.realmId, url, [entry.how EXCEPT !.at = at, !.isReload = FALSE, !.isReplacing = TRUE])
+     ELSE IF isHashed THEN WebHashChange(popped, [old |-> WebWriteUrl(old), new |-> entry.url]) ELSE popped
+Window_get_history(s, this) == WebSame(s, this, "history", "History", [page |-> s.realmId])
+WebHistoryIn(s, this, Run(_)) == LET page == O(s, this).slots.page IN IF WebPageAt(s, page).isClosed THEN WebThrow(s, "SecurityError") ELSE WebInPage(s, page, Run)
+History_get_length(s, this) == WebHistoryIn(s, this, LAMBDA t : Ok(t, IntV(Cardinality(NavSteps(t, WebTopPage(t, t.realmId))))))
+WebUpdateHistory(s, a, isReplacing) ==
+  LET doc == WebPage(s).document
+      message == WebSerializeWith(s, a[1], <<>>)
+      parsed == IF a[3] \in {Null, Absent, EmptyStr} THEN [ok |-> TRUE, url |-> WebDocumentUrl(s, doc)] ELSE WebEncodingParse(message.s, doc, a[3].value)
+      type == IF isReplacing \/ WebPage(s).isInitial THEN "replace" ELSE "push"
+      fired == NaviFire(message.s, type, parsed.url, TRUE, [NaviRequest EXCEPT !.classic = <<Val(message)>>])
+  IN IF IsAbrupt(message) THEN message ELSE IF ~parsed.ok THEN WebThrow(message.s, "SecurityError") ELSE IF ~WebCanRewrite(WebDocumentUrl(s, doc), parsed.url) THEN WebThrow(message.s, "SecurityError")
+     ELSE IF WebPage(s).isUnloading THEN message ELSE Ok(IF fired.v /\ ~WebPage(fired.s).isClosed THEN NaviMove(fired.s, parsed.url, <<Val(message)>>, type, Absent) ELSE fired.s, Undefined)
+
+\* The Window that a name chooses (§7.3.1.7), as [s, v, isNew], where v is a page, or 0 for none.
+NavChoose(s, name, isAlone) ==
+  LET word == WebLower(name)
+      here == s.realmId
+      flags == WebPage(s).flags
+      named == {id \in DOMAIN s.realms : ~WebPageAt(s, id).isClosed /\ ~WebPageAt(s, id).isClosing /\ WebPageAt(s, id).name = Str(name) /\ NavKnows(s, id)}
+      opened == WebOpenPage(s, Null, IF isAlone THEN Null ELSE WebProxy(s, here), IF word = N("_blank") THEN EmptyStr ELSE Str(name))
+      copied == IF isAlone THEN opened.s ELSE StorageCopy(opened.s, here, opened.v)
+      Found(id) == [s |-> s, v |-> id, isNew |-> FALSE]
+  IN CASE word \in {<<>>, N("_self")} -> Found(here)
+       [] word = N("_parent") -> Found(WebParentPage(s, here))
+       [] word = N("_top") -> Found(WebTopPage(s, here))
+       [] word # N("_blank") /\ named # {} -> Found(CHOOSE id \in named : \A other \in named : id <= other)
+       [] "auxiliary" \in flags \/ WebState(s).leaving > 0 -> Found(0)
+       [] OTHER -> [s |-> SetWebPageAt(copied, opened.v, [flags |-> IF "escape" \in flags THEN flags ELSE {}]), v |-> opened.v, isNew |-> TRUE]
+\* Whether the current page is familiar with another (§7.3.1.6).
+NavKnows(s, id) ==
+  LET opener == WebPageAt(s, id).opener IN
+  \/ NavIsNear(s, s.realmId, id) \/ WebTopPage(s, id) = s.realmId
+  \/ (opener # Null /\ (IF opener = Null THEN FALSE ELSE WebPageOf(s, opener) = s.realmId \/ NavIsNear(s, s.realmId, WebPageOf(s, opener))))
+  \/ \E above \in {x \in Range([i \in DOMAIN s.realms |-> i]) : NavIsAbove(s, x, id)} : NavIsNear(s, s.realmId, above)
+
+\* The window open steps (§7.2.2.1). A window's features are a sequence of <<name, value>>.
+WebIsSeparator(c) == c \in {9, 10, 12, 13, 32, 44, 61}
+WebFeatures(units, i, acc) ==
+  LET from == WebSkip(units, i, {9, 10, 12, 13, 32, 44, 61})
+      end == WebFirstOf(units, {9, 10, 12, 13, 32, 44, 61}, from)
+      word == SubSeq(units, from, end - 1)
+      name == CASE word = N("screenx") -> N("left") [] word = N("screeny") -> N("top") [] word = N("innerwidth") -> N("width") [] word = N("innerheight") -> N("height") [] OTHER -> word
+      mark == WebSkip(units, end, {9, 10, 12, 13, 32})
+      isGiven == IF mark > Len(units) THEN FALSE ELSE units[mark] = 61
+      start == WebSkip(units, mark, {9, 10, 12, 13, 32, 61})
+      stop == WebFirstOf(units, {9, 10, 12, 13, 32, 44, 61}, start)
+  IN IF i > Len(units) \/ word = <<>> THEN acc
+     ELSE IF isGiven THEN WebFeatures(units, stop, Append(acc, <<name, SubSeq(units, start, stop - 1)>>)) ELSE WebFeatures(units, mark, Append(acc, <<name, <<>>>>))
+\* The last value of a feature, or Absent, and whether it is on.
+WebFeature(features, name) == LET found == SelectSeq(features, LAMBDA x : x[1] = name) IN IF found = <<>> THEN Absent ELSE found[Len(found)][2]
+WebLeadingInt(units) ==
+  LET from == WebSkip(units, 1, {9, 10, 12, 13, 32})
+      isSigned == IF from > Len(units) THEN FALSE ELSE units[from] \in {43, 45}
+      start == IF isSigned THEN from + 1 ELSE from
+      digits == SubSeq(units, start, WebSkip(units, start, 48..57) - 1)
+  IN IF digits = <<>> THEN 0 ELSE (IF isSigned /\ units[from] = 45 THEN -1 ELSE 1) * WebDigitsOf(digits)
+WebHasFeature(features, name, default) ==
+  LET value == WebFeature(features, name) IN IF value = Absent THEN default ELSE value \in {<<>>, N("yes"), N("true")} \/ WebLeadingInt(value) # 0
+WebIsPopup(features) ==
+  LET Is(name, default) == WebHasFeature(features, name, default) IN
+  /\ features # <<>>
+  /\ IF WebFeature(features, N("popup")) # Absent THEN Is(N("popup"), FALSE)
+     ELSE (~Is(N("location"), FALSE) /\ ~Is(N("toolbar"), FALSE)) \/ ~Is(N("menubar"), FALSE) \/ ~Is(N("resizable"), TRUE) \/ ~Is(N("scrollbars"), FALSE) \/ ~Is(N("status"), FALSE)
+Window_open(s, this, a) == WebInPage(s, WebPageOf(s, this), LAMBDA t : WebOpenIn(t, a))
+WebOpenIn(s, a) ==
+  LET isEmpty == a[1].value = <<>>
+      parsed == IF isEmpty THEN WebParseUrl(N("about:blank"), Empty) ELSE WebEncodingParse(s, WebPage(s).document, a[1].value)
+      all == WebFeatures(WebLower(a[3].value), 1, <<>>)
+      isHiding == WebHasFeature(all, N("noreferrer"), FALSE)
+      isAlone == isHiding \/ WebHasFeature(all, N("noopener"), FALSE)
+      features == SelectSeq(all, LAMBDA x : x[1] \notin {N("noopener"), N("noreferrer")})
+      target == IF a[2].value = <<>> THEN N("_blank") ELSE a[2].value
+      isWord == WebLower(target) \in {N("_self"), N("_parent"), N("_top")}
+      chosen == NavChoose(s, target, isAlone)
+      id == chosen.v
+      Side(name) == LET value == WebFeature(features, name) IN IF value = Absent THEN Absent ELSE WebLeadingInt(value)
+      Held(value, least, default) == IF value = Absent THEN default ELSE IF value = 0 /\ least > 0 THEN default ELSE IF value < least THEN least ELSE value
+      sized == SetWebPageAt(chosen.s, id, [isPopup |-> WebIsPopup(features), bounds |-> <<Held(Side(N("left")), 0, 0), Held(Side(N("top")), 0, 0), Held(Side(N("width")), 100, NumToInt(CssViewport[1])), Held(Side(N("height")), 100, NumToInt(CssViewport[2]))>>])
+      how == [NavPlain EXCEPT !.policy = IF isHiding THEN N("no-referrer") ELSE <<>>]
+      isBlank == parsed.url.scheme = N("about") /\ WebWritePath(parsed.url) = N("blank")
+      blank == SetSlots(sized, WebPageAt(sized, id).document, [url |-> WebWriteUrl(parsed.url)])
+      opener == IF isAlone \/ id = s.realmId THEN chosen.s ELSE SetWebPageAt(chosen.s, id, [opener |-> WebProxy(s, s.realmId)])
+  IN CASE WebState(s).leaving > 0 -> Ok(s, Null)
+       [] ~parsed.ok -> WebThrow(s, "SyntaxError")
+       [] id = 0 -> Ok(chosen.s, Null)
+       [] chosen.isNew -> Ok(IF isBlank THEN blank ELSE NavGo(sized, id, parsed.url, how), IF isAlone THEN Null ELSE WebProxy(sized, id))
+       [] ~isEmpty /\ ~NavMay(s, id) -> WebThrow(s, "SecurityError")
+       [] OTHER -> Ok(IF isEmpty THEN opener ELSE NavGo(opener, id, parsed.url, how), IF isAlone /\ ~isWord THEN Null ELSE WebProxy(s, id))
+\* Closing (§7.2.2.1), whose task unloads the page.
+Window_get_closed(s, this) == LET page == WebPageAt(s, WebPageOf(s, this)) IN Ok(s, Bool(page.isClosed \/ page.isClosing))
+Window_close(s, this, a) ==
+  LET id == WebPageOf(s, this)
+      page == WebPageAt(s, id)
+      isOwn == page.isOpened \/ Cardinality(NavSteps(s, id)) = 1
+  IN Ok(IF page.isClosed \/ page.isClosing \/ page.container # Null \/ ~isOwn THEN s
+        ELSE WebInPage(SetWebPageAt(s, id, [isClosing |-> TRUE]), id, LAMBDA t : WebAddTimer(t, NumFromInt(0), [kind |-> "close"])).s, Undefined)
+NavRunClose(s) == LET warned == NavWarn(s) IN SetWebPage(NavLeave(IF WebPage(s).isShowing THEN warned ELSE s, s.realmId), [opener |-> Null])
+Window_stop(s, this, a) ==
+  Ok(WebFold(LAMBDA u, id : LET t == WebInPage(u, id, LAMBDA inner : [s |-> NaviAbortAll(inner)]).s IN SetWebPageAt(MarkupAbort(t, WebPageAt(t, id).document), id, [navigation |-> IF WebPageAt(t, id).isUnloading THEN WebPageAt(t, id).navigation ELSE 0]), s, NavTree(s, WebPageOf(s, this))), Undefined)
+
+\* Following a hyperlink (§4.6.4) and submitting a form (§4.10.22.3).
+NavTargetOf(s, element, given) ==
+  LET bases == SelectSeq(WebDescendants(s, O(s, element).slots.doc), LAMBDA node : WebIsHtml(s, node, {N("base")}) /\ WebHasAttr(s, node, N("target")))
+      own == IF given # Absent THEN given ELSE IF WebHasAttr(s, element, N("target")) THEN WebAttrOf(s, element, N("target")) ELSE IF bases = <<>> THEN <<>> ELSE WebAttrOf(s, bases[1], N("target"))
+  IN IF Range(own) \cap {9, 10, 13} # {} /\ 60 \in Range(own) THEN N("_blank") ELSE own
+NavFollow(s, element, url, target, how) ==
+  LET rels == WebRels(s, element)
+      isAlone == rels \cap {N("noopener"), N("noreferrer")} # {} \/ (N("opener") \notin rels /\ WebLower(target) = N("_blank"))
+      chosen == NavChoose(s, target, isAlone)
+      policy == IF N("noreferrer") \in rels THEN N("no-referrer") ELSE WebLower(WebAttrOr(s, element, N("referrerpolicy"), <<>>))
+      task == [kind |-> "navigate", url |-> url, target |-> WebProxy(chosen.s, chosen.v), how |-> [how EXCEPT !.policy = IF policy \in NetPolicies THEN policy ELSE <<>>, !.element = IF how.element = Null THEN element ELSE how.element], form |-> element]
+      added == WebAddTimer(chosen.s, NumFromInt(0), task)
+  IN IF chosen.v = 0 THEN s ELSE SetSlots(added.s, element, [planned |-> added.v])
+WebFollow(s, link) ==
+  LET url == WebEncodingParse(s, O(s, link).slots.doc, WebAttrOf(s, link, N("href"))) IN
+  IF ~url.ok THEN s ELSE IF WebHasAttr(s, link, N("download")) THEN NaviFire(s, "push", url.url, FALSE, [NaviRequest EXCEPT !.element = link, !.file = Str(WebAttrOf(s, link, N("download")))]).s ELSE NavFollow(s, link, url.url, NavTargetOf(s, link, Absent), NavPlain)
+NavRunFollow(s, task, order) ==
+  LET planned == WebSlotOr(s, task.form, "planned", 0) IN
+  IF WebIsHtml(s, task.form, {N("form")}) /\ planned # order THEN s ELSE NavGo(s, WebPageOf(s, task.target), task.url, task.how)
+\* Submits a form whose submit event let it, or that a script submitted.
+NavSubmit(s, form, submitter) ==
+  LET doc == O(s, form).slots.doc
+      Of(name) == IF submitter # form /\ WebHasAttr(s, submitter, N("form") \o name) THEN WebAttrOf(s, submitter, N("form") \o name) ELSE WebAttrOf(s, form, name)
+      list == FormEntries(s, form, submitter)
+      word == WebLower(Of(N("method")))
+      method == IF word \in {N("post"), N("dialog")} THEN word ELSE N("get")
+      action == IF Of(N("action")) = <<>> THEN O(s, doc).slots.url ELSE Of(N("action"))
+      parsed == WebEncodingParse(s, doc, action)
+      url == parsed.url
+      Text(entry) == IF IsObject(entry.value) THEN O(list.s, entry.value).slots.name.value ELSE entry.value.value
+      pairs == [i \in DOMAIN list.v |-> <<FormNewlines(list.v[i].name), FormNewlines(Text(list.v[i]))>>]
+      query == WebWriteForm(pairs)
+      plain == ConcatMap(pairs, LAMBDA pair : pair[1] \o <<61>> \o pair[2] \o <<13, 10>>)
+      kind == WebLower(Of(N("enctype")))
+      id == WebNextId(list.s)
+      digits == IntUnits(id.v)
+      boundary == N("----tla-ts-form-boundary-") \o Repeat(48, 16 - Len(digits)) \o digits
+      body == CASE kind = N("multipart/form-data") -> [type |-> N("multipart/form-data; boundary=") \o boundary, bytes |-> FetchMultipart(id.s, list.v, boundary)]
+                [] kind = N("text/plain") -> [type |-> kind, bytes |-> WebUtf8Encode(plain)]
+                [] OTHER -> [type |-> N("application/x-www-form-urlencoded"), bytes |-> query]
+      isHttp == url.scheme \in {N("http"), N("https")}
+      isMail == url.scheme = N("mailto")
+      Spaced(units) == ConcatMap(units, LAMBDA c : IF c = 43 THEN N("%20") ELSE <<c>>)
+      mail == IF kind = N("text/plain") THEN WebPercentEncode(plain, WebUserinfoSet) ELSE query
+      final == CASE method = N("get") /\ (isHttp \/ url.scheme = N("data")) -> [url EXCEPT !.query = query]
+                 [] isMail -> [url EXCEPT !.query = IF method = N("get") THEN Spaced(query) ELSE (IF @ \in {Empty, <<>>} THEN <<>> ELSE Append(@, 38)) \o N("body=") \o mail]
+                 [] OTHER -> url
+      target == IF submitter # form /\ WebHasAttr(s, submitter, N("formtarget")) THEN WebAttrOf(s, submitter, N("formtarget")) ELSE Absent
+      isEarly == ~WebPageAt(s, WebPageOfNode(s, form)).isLoaded
+      how == [NavPlain EXCEPT !.body = IF method = N("post") /\ isHttp THEN body ELSE Absent, !.data = IF method = N("post") THEN list.v ELSE Absent, !.element = submitter, !.isReplacing = isEarly /\ NavTargetOf(s, form, target) = <<>>]
+      dialog == WebAncestor(s, form, {N("dialog")})
+      result == CASE submitter = form -> Null [] WebIsHtml(s, submitter, {N("input")}) /\ WebInputType(s, submitter) = N("image") -> SV("0,0")
+                  [] OTHER -> LET value == WebAttrOrAbsent(s, submitter, N("value")) IN IF value = Absent THEN Null ELSE Str(value)
+      CanGo(state) == WebPageOfNode(state, form) # 0 /\ WebIsConnected(state, form)
+  IN CASE ~CanGo(s) \/ "forms" \in WebPageAt(s, WebPageOfNode(s, form)).flags \/ list.v = Null -> s
+       [] ~CanGo(list.s) -> list.s
+       [] method = N("dialog") -> IF dialog = Null THEN list.s ELSE IF ~WebHasAttr(s, dialog, N("open")) THEN list.s ELSE WebCloseDialog(list.s, dialog, result, Null)
+       [] ~parsed.ok -> list.s
+       [] OTHER -> WebInPage(id.s, WebPageOfNode(s, form), LAMBDA t : [s |-> NavFollow(t, form, final, NavTargetOf(t, form, target), how)]).s
+FormNewlines(units) ==
+  LET Turn(i) == CASE units[i] = 10 -> IF i > 1 /\ (IF i > 1 THEN units[i - 1] = 13 ELSE FALSE) THEN <<>> ELSE <<13, 10>> [] units[i] = 13 -> <<13, 10>> [] OTHER -> <<units[i]>>
+  IN IF Range(units) \cap {10, 13} = {} THEN units ELSE ConcatMap([i \in DOMAIN units |-> i], Turn)
+HTMLFormElement_submit(s, this, a) == Ok(NavSubmit(s, this, this), Undefined)
+
+\* Cross-origin access to a Window or Location (§7.2.1), which the page of another origin has.
+NavOpenNames(isWindow) ==
+  IF isWindow THEN <<SV("window"), SV("self"), SV("location"), SV("close"), SV("closed"), SV("focus"), SV("blur"), SV("frames"), SV("length"), SV("top"), SV("opener"), SV("parent"), SV("postMessage")>>
+  ELSE <<SV("href"), SV("replace")>>
+NavQuietNames == <<SV("then"), SymToStringTag, SymHasInstance, SymIsConcatSpreadable>>
+NavPageOfForeign(s, this) == IF O(s, this).slots.iface = "Window" THEN WebPageOf(s, this) ELSE WebHomeOf(s, this)
+\* A copy of a function in the current realm, which the object keeps for each page that asks.
+NavCopy(s, f) ==
+  IF f = Undefined THEN [s |-> s, v |-> f] ELSE LET made == Alloc(s, [O(s, f) EXCEPT !.proto = Intrinsic(s, "FunctionPrototype")]) IN [s |-> made.s, v |-> made.v]
+NavForeignOwn(s, this, k) ==
+  LET isWindow == O(s, this).slots.iface = "Window"
+      id == NavPageOfForeign(s, this)
+      kept == WebSlotOr(s, this, "foreign", <<>>)
+      key == <<s.realmId, k>>
+      own == OrdinaryGetOwnProperty(O(s, this), k)
+      desc == IF own # Absent THEN own ELSE OrdinaryGetOwnProperty(O(s, Intrinsic(EnterRealm(s, id), IF isWindow THEN "WebWindowPrototype" ELSE "WebLocationPrototype")), k)
+      isMethod == desc.value # Absent
+      value == NavCopy(s, desc.value)
+      get == IF k = SV("href") THEN [s |-> s, v |-> Undefined] ELSE NavCopy(s, desc.get)
+      set == IF k \in {SV("href"), SV("location")} THEN NavCopy(get.s, desc.set) ELSE [s |-> get.s, v |-> Undefined]
+      made == IF isMethod THEN DataDesc(value.v, FALSE, FALSE, TRUE) ELSE AccessorDesc(get.v, set.v, FALSE, TRUE)
+      s1 == IF isMethod THEN value.s ELSE set.s
+      frames == IF isWindow THEN WebFrames(s, WebPageAt(s, id).document) ELSE <<>>
+      named == IF IsString(k) THEN SelectSeq(frames, LAMBDA page : WebPageAt(s, page).name = k) ELSE <<>>
+  IN CASE k \in Range(NavOpenNames(isWindow)) -> IF key \in DOMAIN kept THEN Ok(s, kept[key]) ELSE Ok(SetSlots(s1, this, [foreign |-> (key :> made) @@ kept]), made)
+       [] named # <<>> /\ k.value # <<>> -> Ok(s, DataDesc(WebProxy(s, named[1]), FALSE, FALSE, TRUE))
+       [] k \in Range(NavQuietNames) -> Ok(s, DataDesc(Undefined, FALSE, FALSE, TRUE))
+       [] OTHER -> WebThrow(s, "SecurityError")
+\* The internal methods of a Window or Location that pages of different origins can reach.
+NavForeign(s, m, this, args) ==
+  LET slots == O(s, this).slots
+      isWindow == slots.iface = "Window"
+      id == NavPageOfForeign(s, this)
+      isNear == NavIsNear(s, s.realmId, id)
+      isIndex == isWindow /\ IsArrayIndex(args[1])
+      frames == WebFrames(s, WebPageAt(s, id).document)
+      at == StrToNum(args[1].value)
+      isFrame == at.k = "int" /\ (IF at.k = "int" THEN at.i < Len(frames) ELSE FALSE)
+      frame == DataDesc(WebProxy(s, frames[at.i + 1]), FALSE, TRUE, TRUE)
+      own == CASE isIndex /\ isFrame -> Ok(s, frame)
+               [] isIndex -> IF isNear THEN Ok(s, Absent) ELSE WebThrow(s, "SecurityError")
+               [] isNear -> Ok(s, OrdinaryGetOwnProperty(O(s, this), args[1]))
+               [] OTHER -> NavForeignOwn(s, this, args[1])
+      setter == Val(own).set
+      called == Call(own.s, setter, args[3], <<args[2]>>)
+      indices == [i \in 1..Len(frames) |-> Index(NumFromInt(i - 1))]
+      opened == NavOpenNames(isWindow) \o NavQuietNames
+  IN CASE m = "getOwn" -> own
+       [] m = "define" -> IF ~isNear THEN WebThrow(s, "SecurityError") ELSE IF isIndex THEN Ok(s, False) ELSE OrdinaryDefineOwnProperty(s, this, args[1], args[2])
+       [] m = "set" ->
+            IF isNear THEN IF IsAbrupt(own) THEN own ELSE OrdinarySetWithOwnDescriptor(own.s, this, args[1], args[2], args[3], Val(own))
+            ELSE IF IsAbrupt(own) THEN own ELSE IF IsDataDescriptor(Val(own)) THEN WebThrow(own.s, "SecurityError") ELSE IF setter = Undefined THEN WebThrow(own.s, "SecurityError")
+            ELSE IF IsAbrupt(called) THEN called ELSE Ok(called.s, True)
+       [] m = "delete" ->
+            IF ~isNear THEN WebThrow(s, "SecurityError") ELSE IF isIndex THEN Ok(s, Bool(~isFrame))
+            ELSE IF Val(own) = Absent THEN Ok(s, True) ELSE IF Val(own).configurable = False THEN Ok(s, False) ELSE Ok(SetO(s, this, DropProp(O(s, this), args[1])), True)
+       [] m = "keys" -> Ok(s, (IF isWindow THEN indices ELSE <<>>) \o (IF isNear THEN OwnKeysOf(O(s, this)) ELSE opened))
+       [] OTHER -> Ok(s, IF isNear THEN O(s, this).proto ELSE Null)
