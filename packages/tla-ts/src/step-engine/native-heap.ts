@@ -2973,6 +2973,13 @@ export class NativeHeap {
     return written;
   }
 
+  getMostBuckets(id: number) {
+    this.checkObject(id);
+    const source = this.propsTla[id];
+    if (!isFunctionValue(source)) throw new TlaStepEngineFallback("a lazy function");
+    return source.domain.length + (this.buckets[id]?.size ?? 0) + 1;
+  }
+
   getIndexKeys(id: number): string[] {
     this.checkObject(id);
     const source = this.propsTla[id];

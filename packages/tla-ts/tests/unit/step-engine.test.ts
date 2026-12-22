@@ -470,11 +470,11 @@ describe("captures the script context before installing global declarations", ()
 });
 
 describe("stops where V8 may throw RangeError for an array longer than 2^27", () => {
+  const LIMIT_TEXT =
+    "tla-ts can't tell where V8 throws RangeError for an array longer than 134217728 with more than 8388608 elements";
   const checkStop = async (source: string) => {
     const native = await checkTest262Script(source, "differential");
-    expect(native.message).toContain(
-      "tla-ts can't tell where V8 throws RangeError for an array longer than 134217728 with more than 8388608 elements",
-    );
+    expect(native.message).toContain(LIMIT_TEXT);
     expect(native.message).toBe((await checkTest262Script(source, "off")).message);
   };
 
@@ -484,34 +484,18 @@ describe("stops where V8 may throw RangeError for an array longer than 2^27", ()
   it("stops before fill stores an array's elements, where Node throws after 11184812", () =>
     checkStop("new Array(2 ** 27 + 1).fill(0);"));
 
-  it("hands JS.tla a store and a length past 2^27, where the stop is", async () => {
-    const source = `
-      const keyless = [];
-      keyless.length = 2 ** 27 + 1;
-      const last = [0, 1];
-      last[4294967294] = 2;
-    `;
-    const native = await checkTest262Script(source, "differential");
-    expect(native.status).toBe("success");
-    expect(getCrossed(native, ["DefineOwnProperty"])).toEqual([["DefineOwnProperty@ESRuntime", 2]]);
-  });
-
-  it("hands JS.tla a push past 2^27, where the stop is", async () => {
-    const source = `
-      const called = [];
-      called.length = 2 ** 27;
-      called.push(1);
-      const applied = [];
-      applied.length = 2 ** 27;
-      Array.prototype.push.call(applied, 1, 2);
-      const result = [called.length, applied.length].join();
-      if (result !== "134217729,134217730") throw new Error(result);
-    `;
-    expect(() => runInNewContext(source)).not.toThrow();
-    const native = await checkTest262Script(source, "differential");
-    expect(native.status).toBe("success");
-    expect(getCrossed(native, ["DefineOwnProperty"])).toEqual([["DefineOwnProperty@ESRuntime", 3]]);
-  });
+  for (const [name, statement] of [
+    ["store", "items[2 ** 27] = 0;"],
+    ["length", "items.length = 2 ** 27 + 1;"],
+    ["push", "items.length = 2 ** 27; items.push(0);"],
+  ]) {
+    it(`stops before a ${name} past 2^27 into 83886 index buckets`, async () => {
+      const source = `const items = [];
+        for (let index = 0; index < 83886; index++) items[index * 100] = 0;
+        ${statement}`;
+      expect((await checkTest262Script(source, "on")).message).toContain(LIMIT_TEXT);
+    });
+  }
 
   const getSparseSource = (expected: string) => `
     const keyless = [];
@@ -528,6 +512,7 @@ describe("stops where V8 may throw RangeError for an array longer than 2^27", ()
     expect(() => runInNewContext(source)).not.toThrow();
     const native = await checkTest262Script(source, "differential");
     expect(native.status).toBe("success");
+    expect(getCrossed(native, ["ArrayBuiltin", "DefineOwnProperty"])).toEqual([]);
     expect(getCounts(native)).toEqual(getCounts(await checkTest262Script(source, "off")));
   });
 

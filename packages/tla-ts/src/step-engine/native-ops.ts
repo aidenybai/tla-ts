@@ -166,6 +166,7 @@ const NO_ENVIRONMENT = 0;
 
 const NONE: unique symbol = Symbol("none");
 const SCANNED_INDICES = 100;
+const SPARSE_ELEMENTS_MOST = 2 ** 23;
 const CREATE_LIST_FROM_ARRAY_LIKE_LIMIT = 10_000_000;
 
 const isPrimitive = (value: unknown) =>
@@ -1628,11 +1629,18 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     return true;
   };
+  const mayPassElementsLimit = (id: number, added: number) =>
+    100 * heap().getMostBuckets(id) + added > SPARSE_ELEMENTS_MOST;
   const defineIndex = (id: number, key: string, descriptor: NDesc): Result | undefined => {
     const length = heap().getOwn(id, "length");
     if (length === undefined || typeof length.value !== "number") return undefined;
     const index = Number(key);
-    if (index >= MAXIMUM_ARRAY_LENGTH || length.value > MAXIMUM_ARRAY_LENGTH) return undefined;
+    if (
+      (index >= MAXIMUM_ARRAY_LENGTH || length.value > MAXIMUM_ARRAY_LENGTH) &&
+      mayPassElementsLimit(id, 1)
+    ) {
+      return undefined;
+    }
     if (index >= length.value && length.writable === false) return false;
     const defined = defineOwn(id, key, descriptor);
     if (defined === undefined || defined === false) return defined;
@@ -1665,7 +1673,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (value === ABSENT) return defineOwn(id, "length", descriptor);
     if (typeof value !== "number" || value >>> 0 !== value) return undefined;
     const length = value >>> 0;
-    if (length > MAXIMUM_ARRAY_LENGTH) return undefined;
+    if (length > MAXIMUM_ARRAY_LENGTH && mayPassElementsLimit(id, 0)) return undefined;
     const old = heap().getOwn(id, "length");
     if (old === undefined || typeof old.value !== "number") return undefined;
     const updated = new NDesc(
@@ -10472,17 +10480,11 @@ export const createNativePorts = (program: Program): NativePorts => {
     end: NativeValue,
   ): Result | typeof NONE => {
     const length = getOrdinaryLength(target);
-    if (
-      length === undefined ||
-      length > MAXIMUM_ARRAY_LENGTH ||
-      !isOptionalNumber(start) ||
-      !isOptionalNumber(end)
-    ) {
-      return NONE;
-    }
+    if (length === undefined || !isOptionalNumber(start) || !isOptionalNumber(end)) return NONE;
     const array = toObject(target);
     let index = getRelativeIndex(start, length, 0);
     const final = getRelativeIndex(end, length, length);
+    if (length > MAXIMUM_ARRAY_LENGTH && mayPassElementsLimit(array.id, final - index)) return NONE;
     const element = dataDesc(value, true, true, true);
     for (; index < final; index++) {
       const key = String(index);
