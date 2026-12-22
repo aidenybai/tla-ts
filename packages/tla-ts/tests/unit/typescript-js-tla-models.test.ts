@@ -1538,39 +1538,41 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
     });
 
     it.each([
-      ["a Set of a number and a string", "new Set<unknown>([1])", 'value.add("a")'],
-      ["a Set of integers and NaN", "new Set<unknown>([1])", "value.add(NaN)"],
-      ["a Set of a number and a boolean", "new Set<unknown>([1])", "value.add(true)"],
+      ["a Set of a number and a string", "new Set<unknown>([1])", 'value.add("a")', false],
+      ["a Set of integers and NaN", "new Set<unknown>([1])", "value.add(NaN)", false],
+      ["a Set of a number and a boolean", "new Set<unknown>([1])", "value.add(true)", false],
       [
         "a Map with keys of two types",
         'new Map<unknown, unknown>([[1, "one"]])',
-        'value.set("b", [2, null])',
-      ],
-      ["a BigInt", "[] as unknown[]", "value.push(2n ** 70n)"],
+        'value.set("b", [2, null])', false],
+      ["a BigInt", "[] as unknown[]", "value.push(2n ** 70n)", false],
       [
         "a BigInt five levels deep",
         "new Set<unknown>([1])",
-        "value.add({ a: { b: { c: { d: [1n] } } } })",
-      ],
+        "value.add({ a: { b: { c: { d: [1n] } } } })", false],
       [
         "an array of 120 BigInts",
         "[] as unknown[]",
-        "for (let index = 0; index < 120; index++) value.push(BigInt(index))",
-      ],
+        "for (let index = 0; index < 120; index++) value.push(BigInt(index))", false],
       [
         "a string of 200 characters beside a BigInt",
         "[] as unknown[]",
-        'value.push("x".repeat(200), 1n)',
-      ],
-      ["a symbol", "[] as unknown[]", 'value.push(Symbol("key"))'],
+        'value.push("x".repeat(200), 1n)', false],
+      ["a negative zero beside a BigInt", "[] as unknown[]", "value.push(-0, 1n)", true],
+      [
+        "the holes of an array beside a BigInt",
+        "[] as unknown[]",
+        "value.length = 2; value.push(1n); value.length = 4; value.push(undefined)", true],
+      ["a symbol", "[] as unknown[]", 'value.push(Symbol("key"))', true],
       [
         "a function beside a BigInt",
         "[] as unknown[]",
-        "value.push(1n, function named() {}, () => {})",
-      ],
-    ])("shows %s in a trace as Node's util.inspect does", async (_value, initial, change) => {
+        "value.push(1n, function named() {}, () => {})", true],
+    ])("shows %s in a trace as Node's util.inspect does", async (_value, initial, change, isHeap) => {
       const result = await checkModel(
         `const value = ${initial};\nlet count = 0;\nexport const step = () => {\n  if (count === 1) return;\n  count += 1;\n  ${change};\n};\nexport const isUnchanged = () => count === 0;\n`,
+        "spec.ts",
+        isHeap ? "compared" : "canonical",
       );
       expect([result.status, result.name]).toEqual(["invariant-violation", "isUnchanged"]);
       const inspected = spawnSync(
@@ -1588,6 +1590,8 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
     it("shows an object that holds itself in a trace, and the state's other variables as before", async () => {
       const result = await checkModel(
         "const node: { next?: unknown; size: number } = { size: 2 };\nlet sizes = new Set([3, 1]);\nlet count = 0;\nexport const step = () => {\n  if (count === 1) return;\n  count += 1;\n  node.next = { node };\n};\nexport const isUnchanged = () => count === 0 || sizes.size === 0;\n",
+        "spec.ts",
+        "compared",
       );
       expect(result.trace).toEqual([
         { node: "[size |-> 2]", sizes: "{1, 3}", count: "0" },

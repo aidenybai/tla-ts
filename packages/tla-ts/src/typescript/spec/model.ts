@@ -365,7 +365,7 @@ InspectedText(s, v, path) ==
     [] IsClock(v) -> ClockStop
     [] v.type \in {"undefined", "null"} -> v.type
     [] v.type = "boolean" -> IF v.value THEN "true" ELSE "false"
-    [] v.type = "number" -> UnitsToString(NumToString(v.value))
+    [] v.type = "number" -> IF v.value = NegZero THEN "-0" ELSE UnitsToString(NumToString(v.value))
     [] v.type = "bigint" -> UnitsToString(BigIntToString(v.value, 10)) \o "n"
     [] v.type = "string" -> "'" \o EscapedText(v.value) \o "'"
     [] v.type = "symbol" -> EscapedText(SymbolDescriptiveString(s, v).value)
@@ -378,7 +378,14 @@ InspectedText(s, v, path) ==
              listed(open, parts, close) == IF parts = <<>> THEN open \o close ELSE open \o " " \o ListedText(parts) \o " " \o close
          IN CASE v.id \in path -> "[Circular]"
               [] o.class = "array" ->
-                   listed("[", [i \in 1..NumToInt(data(SV("length")).value) |-> part(Str(NumToString(NumFromInt(i - 1))))], "]")
+                   LET length == NumToInt(data(SV("length")).value)
+                       key(i) == Str(NumToString(NumFromInt(i - 1)))
+                       isHeld(i) == HasProp(o, key(i))
+                       starts == SelectSeq([i \in 1..length |-> i], LAMBDA i : isHeld(i) \/ i = 1 \/ isHeld(i - 1))
+                       holes(i) == Cardinality({j \in i..length : \A between \in i..j : ~isHeld(between)})
+                   IN listed("[", [i \in DOMAIN starts |->
+                        IF isHeld(starts[i]) THEN part(key(starts[i]))
+                        ELSE "<" \o UnitsToString(IntUnits(holes(starts[i]))) \o " empty item" \o (IF holes(starts[i]) = 1 THEN "" ELSE "s") \o ">"], "]")
               [] o.class = "set" ->
                    LET elements == SelectSeq(o.slots.setData, LAMBDA e : e # Empty)
                    IN listed("Set" \o count(Len(elements)), [i \in DOMAIN elements |-> inner(elements[i])], "}")
