@@ -1847,6 +1847,32 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each([
+    [
+      '{v \\in SUBSET {"a"} : 1 \\in v}',
+      "x",
+      ["Line 5, column 9 to line 5, column 42 in M", "Line 5, column 35 to line 5, column 41 in M"],
+    ],
+    [
+      '{v \\in SUBSET {"a"} : 1 \\in v}',
+      "<<x>>",
+      ["Line 5, column 9 to line 5, column 42 in M", "Line 5, column 35 to line 5, column 41 in M"],
+    ],
+    ["0", '[i \\in {1, 2} |-> i = "a"]', ["Line 5, column 9 to line 5, column 13 in M"]],
+  ])(
+    "prints the frames of the state, not of the VIEW, where x = %s fails to fingerprint under the VIEW %s, as TLC does",
+    async (init, view, callStack) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nV == ${view}\nInit == x = ${init}\nNext == x' = x\n====`,
+        config: "INIT Init\nNEXT Next\nVIEW V",
+      });
+      expect([formatFingerprintLines(result) ?? [], formatCallStackLines(result)]).toEqual([
+        [],
+        callStack,
+      ]);
+    },
+  );
+
   it("reports the failure of a VIEW on a successor that holds Nat, as TLCStateMut#fingerPrint evaluates the VIEW on the deep-normalized state", async () => {
     const result = await check({
       source:
