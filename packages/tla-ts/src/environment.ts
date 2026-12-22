@@ -1961,6 +1961,10 @@ export const createEnvironment = (
   };
   const uncheckedModules: Module[] = [];
 
+  const shouldResolveAcceptedModules =
+    options.isSanyAccepted === true &&
+    options.onPlainModule === undefined &&
+    options.onModuleLevels === undefined;
   const acceptedModules = new Set<Module>();
   const loadModule = (name: string, importer: string) => {
     const prepared = order.getPreparedModule(name);
@@ -3508,10 +3512,7 @@ export const createEnvironment = (
       return result;
     };
     const fastResolved =
-      isPlainChecked &&
-      options.isSanyAccepted === true &&
-      options.onPlainModule === undefined &&
-      options.onModuleLevels === undefined
+      isPlainChecked && shouldResolveAcceptedModules
         ? resolveAcceptedModule(parsed, visible, (name) => getKey({ name }))
         : undefined;
     if (fastResolved !== undefined && !fastResolved.isWide) {
@@ -4381,7 +4382,7 @@ export const createEnvironment = (
     );
   const programCodeCacheKey =
     layoutCacheKey !== undefined && typeof options.source === "string" && isStandardProgramLink
-      ? hashString(`${layoutCacheKey}\0${options.source}`)
+      ? hashString(`${layoutCacheKey}\0${shouldResolveAcceptedModules}\0${options.source}`)
       : undefined;
   if (
     programCodeCacheKey !== undefined &&

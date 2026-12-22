@@ -4718,5 +4718,195 @@
     "name": "@xlscalc/formula-engine",
     "repository": "https://github.com/Victor-EU/xls-renderer-calc.git",
     "commit": "6812a4f5c82f57d19a4bf038121fce94e46b648c"
+  },
+  {
+    "name": "chronos-date",
+    "repository": "https://github.com/nazmul-nhb/chronos-date.git",
+    "commit": "0c88a815f1d3be336a2723232b25172a1cafc3aa"
+  },
+  {
+    "name": "color-bits",
+    "repository": "https://github.com/romgrk/color-bits.git",
+    "commit": "11f289cfd412a7fe87ff11dbe1aa72e6f41c16b5"
+  },
+  {
+    "name": "colorizr",
+    "repository": "https://github.com/gilbarbara/colorizr.git",
+    "commit": "12655288859f75bc8608617ebd82d017356d1150"
+  },
+  {
+    "name": "commons-math-interpolation",
+    "repository": "https://github.com/chdh/commons-math-interpolation.git",
+    "commit": "380d2d5e09e91fa3ab56de38a07317ef700456d3"
+  },
+  {
+    "name": "@krishnapawar/date-time-slots",
+    "repository": "https://github.com/krishnapawar/timeSlotLib.git",
+    "commit": "151d046ed2fa9f1551bd9b94543599bd8269883e"
+  },
+  {
+    "name": "@dirty-geometry/vec2",
+    "repository": "https://github.com/JonasWard/dirty-geometry.git",
+    "commit": "630004bc256ccb432378343cc4b7775f440a9189"
+  },
+  {
+    "name": "@echecs/pgn",
+    "repository": "https://github.com/echecsjs/pgn.git",
+    "commit": "2ae48019f447f1024f41ca85843ccb6cdb0e9db2"
+  },
+  {
+    "name": "ethiopian-calendar-date-converter",
+    "repository": "https://github.com/melaku-z/ethio-european-date-converter.git",
+    "commit": "fdc11d7b21ead41d4ae7ad0348636e57498f9e23"
+  },
+  {
+    "name": "fast-date-kit",
+    "repository": "https://github.com/heXCXms/fast-date-kit.git",
+    "commit": "7839dfe9070d3d00ae9804b12f445915394d95d2"
+  },
+  {
+    "name": "fractions-math",
+    "repository": "https://github.com/vladkens/fractions-math.git",
+    "commit": "53e27da4aacdee7a1da6b8d45743ddbc655cf9f2"
+  },
+  {
+    "name": "@funnest/charts-viz",
+    "repository": "https://github.com/funnest-xyz/funnest-charts.git",
+    "commit": "40ac6e3a0278dcd84d1b28181deb998ca24b984d"
+  },
+  {
+    "name": "geohashing",
+    "repository": "https://github.com/arseny034/geohashing.git",
+    "commit": "cab02eb1038b1a700bff8e19ccbcf4a638214fe6"
+  },
+  {
+    "name": "gsap",
+    "repository": "https://github.com/greensock/GSAP.git",
+    "commit": "5e6c35ff8eedea12d4f229129def635277d8b0f2"
+  },
+  {
+    "name": "humanize-numbers",
+    "repository": "https://github.com/oleegarch/humanize-numbers.git",
+    "commit": "b723b0af08f7f64f5334dc0fa7198165e756b907"
+  },
+  {
+    "name": "@itrocks/sorted-array",
+    "repository": "https://github.com/itrocks-ts/sorted-array.git",
+    "commit": "45766486a65fb57041df7bbfccc64cf46612a548"
+  },
+  {
+    "name": "@nshiab/journalism-format",
+    "repository": "https://github.com/nshiab/journalism-format.git",
+    "commit": "036159a5ef9d9dbf2688c3fcc12880724841eeef"
+  },
+  {
+    "name": "@kirnu/arabic-core",
+    "repository": "https://github.com/getkirnu/arabic-core.git",
+    "commit": "d996dada731eb08e1a5f115b2de90219a7048551"
+  },
+  {
+    "name": "@cjfulford/measurements-js",
+    "repository": "https://github.com/CJFulford/measurements-js.git",
+    "commit": "84dddf24cb744c95d0252a7dbbc6030a8917fb9d"
+  },
+  {
+    "name": "moo-color",
+    "repository": "https://github.com/archco/moo-color.git",
+    "commit": "068d628f87aef05c2b7ee67cf04993228bb2564d"
+  },
+  {
+    "name": "@openaip/coordinate-parser",
+    "repository": "https://github.com/openAIP/openaip-coordinate-parser.git",
+    "commit": "516f24b8ede480b0fe647275de92f24559926085"
+  },
+  {
+    "name": "opentype.js",
+    "repository": "https://github.com/opentypejs/opentype.js.git",
+    "commit": "3d9b274507f1b0ea70d4724dabbcf0bbdd02d662"
+  },
+  {
+    "name": "@0dep/piso",
+    "repository": "https://github.com/zerodep/piso.git",
+    "commit": "d0070b9c9a8cb449949ef3749fd49cf142c7a725"
+  },
+  {
+    "name": "plur",
+    "repository": "https://github.com/sindresorhus/plur.git",
+    "commit": "5b27951f577af81bf857aa72134a116216f96c89"
+  },
+  {
+    "name": "poker-extval",
+    "repository": "https://github.com/DarraghGeo/poker-extval.git",
+    "commit": "3f345178dfa137e3061ce94da34abae0bcc0e9e9"
+  },
+  {
+    "name": "react-native-format-currency",
+    "repository": "https://github.com/AwesomeLabs/react-native-format-currency.git",
+    "commit": "a9ba6ad12e6bcf77ead2db85a63ca6049b639e09"
+  },
+  {
+    "name": "riichi-score",
+    "repository": "https://github.com/cwebley/kotenho.git",
+    "commit": "718e0bbd66228c8a8e6802f11f7e04959d82bb84"
+  },
+  {
+    "name": "science",
+    "repository": "https://github.com/jasondavies/science.js.git",
+    "commit": "6e540a972157a60b1ee7644d78e19847f512b93d"
+  },
+  {
+    "name": "sort-array",
+    "repository": "https://github.com/75lb/sort-array.git",
+    "commit": "403db9b9d9afd1d16a11560c080ac1679941b654"
+  },
+  {
+    "name": "@spacexr/geometry",
+    "repository": "https://github.com/pandaGaume/geometry_ts.git",
+    "commit": "d72fa3eeca1b5cebc895b49f26e3afe02636af52"
+  },
+  {
+    "name": "string-kit",
+    "repository": "https://github.com/cronvel/string-kit.git",
+    "commit": "cc67e2bb870196ff889549779d240d6859bf6255"
+  },
+  {
+    "name": "terra-route",
+    "repository": "https://github.com/JamesLMilner/terra-route.git",
+    "commit": "bafbffdf5c99dc0156c8ee01c7e0c84f9bdc08a1"
+  },
+  {
+    "name": "thistogram",
+    "repository": "https://github.com/streetsidesoftware/thistogram.git",
+    "commit": "289dc5ff1ea2094c36b4d94c86ed0d16e14f48c4"
+  },
+  {
+    "name": "ts-time-utils",
+    "repository": "https://github.com/hatefrad/ts-time-utils.git",
+    "commit": "f1b9560e088f7b5c6baba77b52be243ed44ad75c"
+  },
+  {
+    "name": "@tsdotnet/date-time",
+    "repository": "https://github.com/tsdotnet/date-time.git",
+    "commit": "9982fa1dfadd999b0dbaed38b659e223f4ced278"
+  },
+  {
+    "name": "@umalqura/core",
+    "repository": "https://github.com/umalqura/umalqura.git",
+    "commit": "5e74fbe91d1b8b9ec35ff6298dcf6410b8987ab4"
+  },
+  {
+    "name": "util-stunks",
+    "repository": "https://github.com/costa-dnl/util-stunks.git",
+    "commit": "919cc9cfa7120196fb3491e5dfc14bd05cbed8f5"
+  },
+  {
+    "name": "xen-dev-utils",
+    "repository": "https://github.com/xenharmonic-devs/xen-dev-utils.git",
+    "commit": "ea142e6a91ffb17e6b5f8b663ab40368cd1db904"
+  },
+  {
+    "name": "jalali-date",
+    "repository": "https://github.com/arashm/JDate.git",
+    "commit": "efaa0bc486c276ac60279bd5cb57a1c8f11485cc"
   }
 ]

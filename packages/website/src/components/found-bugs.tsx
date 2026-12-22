@@ -144,7 +144,7 @@ interface BugMapFrameProps {
 export const BugMapFrame = (props: BugMapFrameProps) => (
   <figure
     ref={props.ref}
-    className="@container relative flex h-[max(364px,16rem)] flex-col overflow-hidden rounded-[18px] bg-card font-sans text-sm shadow-raised sm:h-[max(408px,16rem)]"
+    className="relative ml-[calc(50%-min(50vw,430px))] flex h-[min(100vw+7rem,clamp(28rem,68svh,42rem))] w-[min(100vw,860px)] flex-col font-sans text-sm"
   >
     {props.children}
   </figure>

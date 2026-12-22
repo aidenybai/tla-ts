@@ -451,11 +451,9 @@ export const reportStartup = (
     const image = loadStartupValuesImage(cacheKey);
     if (image !== undefined) {
       const factDefs = environment.facts.definitions;
-      const isLazyProgramCode = environment.facts.isLazyStoredId;
       let valid = true;
       for (let i = 0; i < image.entries.length; i++) {
         const [defId, name, mod] = image.entries[i];
-        if (mod === "ProgramCode" && isLazyProgramCode?.(defId) === true) continue;
         const def = factDefs[defId];
         if (def === undefined || def.name !== name || (getBodyModule(def) ?? "") !== mod) {
           valid = false;
@@ -1951,7 +1949,7 @@ export const createSearch = (
       }
       for (let position = 0; position < invariant.conjuncts.length; position++) {
         const conjunct = invariant.conjuncts[position];
-        if (isUnchangedFor(conjunct, state, checkedParent)) continue;
+        if (!runtime.hasWarned && isUnchangedFor(conjunct, state, checkedParent)) continue;
         const context = getContext(environment, state, undefined, invariant.scope);
         const membership = conjunct.membership;
         const isHeld =
@@ -2316,7 +2314,7 @@ export const createSearch = (
         const constraint = constraints[index];
         for (let position = 0; position < constraint.conjuncts.length; position++) {
           const conjunct = constraint.conjuncts[position];
-          if (isUnchangedFor(conjunct, state, parent)) continue;
+          if (!runtime.hasWarned && isUnchangedFor(conjunct, state, parent)) continue;
           if (
             !holdsLikeTlc(
               conjunct.expression,

@@ -147,8 +147,8 @@ import {
   getStreamedElements,
   getValueNode,
   hasSetCost,
+  isIntervalSubset,
   isCostedSet,
-  isEnumeratedSet,
   hasLazyPart,
   normalizeShallowly,
   getFunctionClass,
@@ -668,6 +668,9 @@ const getCoveredSubset = (
   ) {
     return getCoveredSubset(coverage, subset, leftValue.base, rightValue.base);
   }
+  if (typeof leftValue === "object" && leftValue.kind === "Interval") {
+    return isIntervalSubset(leftValue, rightValue, coverage.isMember);
+  }
   if (
     typeof leftValue !== "object" ||
     (leftValue.kind !== "Set" &&
@@ -676,8 +679,7 @@ const getCoveredSubset = (
       leftValue.kind !== "FunctionSet" &&
       leftValue.kind !== "SetOperation" &&
       leftValue.kind !== "Union" &&
-      leftValue.kind !== "FilteredSet") ||
-    !hasSetCost(coverage, leftValue)
+      leftValue.kind !== "FilteredSet")
   ) {
     return subset(leftValue, rightValue);
   }
@@ -4353,12 +4355,7 @@ const compileCoveredBuiltin = (
         return set;
       }
       // TLC's SetEnumValue#cup builds its result without a cost model, but the sets inside keep theirs.
-      const isCharged =
-        hasSetCost(coverage, union.base) ||
-        (isEnumeratedSet(union.base) && hasSetCosts(coverage, union.base.elements));
-      return isCharged
-        ? markStreamedSet(createUnion(union.base, { node, charges: coverage }))
-        : union;
+      return markStreamedSet(createUnion(union.base, { node, charges: coverage }));
     };
   }
   if (isSetOperator(builtin.name) && args.length === 2) {
@@ -4922,7 +4919,7 @@ const compileExcept = (
     if (step.kind === "Field") return step.name;
     return step.args[0](context);
   };
-  const isTraced = environment.callStack !== undefined;
+  const isCopied = environment.callStack !== undefined || environment.coverage !== undefined;
   return (context) => {
     let current = evaluateFunction(context);
     for (const item of updates) {
@@ -4944,7 +4941,7 @@ const compileExcept = (
         );
       });
       if (!isFound) warnExceptMissed(expression, context);
-      else if (isTraced) current = copyExceptPath(current, keys, 0);
+      else if (isCopied) current = copyExceptPath(current, keys, 0);
     }
     return current;
   };

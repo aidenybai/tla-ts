@@ -1334,22 +1334,14 @@ export const createNativePorts = (program: Program): NativePorts => {
   const isKey = (key: NativeValue): key is NKey => typeof key === "string" || key instanceof NSym;
   const toKey = (name: NativeValue): NKey | undefined =>
     isKey(name) ? name : typeof name === "number" ? String(name) : undefined;
-  const getV = (start: NObj, key: NativeValue, receiver: NativeValue): Result => {
-    if (!isKey(key)) {
-      return crossing("GetV", ["state", "n", "n", "n"], [STATE, start, key, receiver]);
-    }
-    const h = heap();
-    const found = h.findOrdinaryProperty(start, key);
-    if (found !== undefined) {
-      if (isData(found)) return found.value;
-      if (found.get === undefined || found.get === ABSENT) return undefined;
-      return callFunction(found.get, receiver, []);
-    }
-    if (h.resolvedObj === undefined) return undefined;
-    for (let current = h.resolvedObj; ;) {
-      const objectClass = heap().getClass(current.id);
+  const getVFromResolved = (h: NativeHeap, key: NKey, receiver: NativeValue): Result => {
+    for (let current = h.resolvedObj!; ;) {
+      const objectClass =
+        h.objectValidEpoch[current.id] === h.objectEpoch
+          ? h.objectClass[current.id]!
+          : h.getClass(current.id);
       if (objectClass === "namespace" && typeof key === "string") {
-        const value = getExport(current.id, key);
+        const value = getExportFast(h, current.id, key);
         if (value !== NONE) return value;
       }
       if (objectClass === "typedArray" && typeof key === "string" && INDEX_KEY.test(key)) {
@@ -1439,6 +1431,20 @@ export const createNativePorts = (program: Program): NativePorts => {
       if (descriptor.get === undefined || descriptor.get === ABSENT) return undefined;
       return callFunction(descriptor.get, receiver, []);
     }
+  };
+  const getV = (start: NObj, key: NativeValue, receiver: NativeValue): Result => {
+    if (!isKey(key)) {
+      return crossing("GetV", ["state", "n", "n", "n"], [STATE, start, key, receiver]);
+    }
+    const h = registers.nativeHeap;
+    const found = h.findOrdinaryProperty(start, key);
+    if (found !== undefined) {
+      if (found.value !== ABSENT || found.writable !== ABSENT) return found.value;
+      if (found.get === undefined || found.get === ABSENT) return undefined;
+      return callFunction(found.get, receiver, []);
+    }
+    if (h.resolvedObj === undefined) return undefined;
+    return getVFromResolved(h, key, receiver);
   };
   const getStringIndex = (id: number, key: NKey) => {
     if (typeof key !== "string" || !INDEX_KEY.test(key)) return undefined;
@@ -1786,7 +1792,13 @@ export const createNativePorts = (program: Program): NativePorts => {
           return callFunction(found.get, value, []);
         }
         if (h.resolvedObj === undefined) return undefined;
-        return getV(value, key, value);
+        if (h.resolvedObjClass === "namespace" && typeof key === "string") {
+          const val = getExportFast(h, h.resolvedObj.id, key);
+          return val !== NONE
+            ? val
+            : crossing("GetV", ["state", "n", "n", "n"], [STATE, h.resolvedObj, key, value]);
+        }
+        return getVFromResolved(h, key, value);
       }
       if (isWrapped(value) && isKey(key)) return getPrimitive(value, key, value);
       return crossing("PropertyValue", ["state", "n", "n", "raw"], [STATE, value, key, position]);
@@ -1846,14 +1858,35 @@ export const createNativePorts = (program: Program): NativePorts => {
     localExportNames.set(fileId, names);
     return names;
   };
+  const getExportFast = (h: NativeHeap, id: number, name: string): NativeValue | typeof NONE => {
+    if (STEP_ENGINE_MODE !== "differential" && name !== "then") {
+      const entry = h.namespaceCache[id];
+      if (entry !== undefined) {
+        const curSlots = h.objectValidEpoch[id] === h.objectEpoch ? h.slots[id] : h.getSlots(id);
+        if (entry.slots === curSlots) {
+          const localName = entry.localExports.get(name);
+          if (localName !== undefined) {
+            const found = h.getBinding(entry.envId, localName);
+            if (found !== undefined) {
+              if (found.importMod >= 0) return getImportedBinding(found);
+              if (found.init) return found.value;
+            }
+          }
+        }
+      }
+    }
+    return getExport(id, name);
+  };
   const getExport = (id: number, name: string): NativeValue | typeof NONE => {
-    const slots = heap().getSlots(id);
+    const h = registers.nativeHeap;
+    const slots = h.getSlots(id);
     if (getField(slots, FIELDS.deferred) !== false || name === "then") return NONE;
-    const record = lookup(heap().getField(FIELDS.modules), getFieldOf(slots, FIELDS.module));
+    const record = lookup(h.getField(FIELDS.modules), getFieldOf(slots, FIELDS.module));
     const isSourceText = record !== undefined && getField(record, FIELDS.kind) !== "synthetic";
-    const localName = isSourceText
-      ? getLocalExportsForNode(getFieldOf(record, FIELDS.node)).get(name)
+    const localExports = isSourceText
+      ? getLocalExportsForNode(getFieldOf(record, FIELDS.node))
       : undefined;
+    const localName = localExports?.get(name);
     if (
       (localName === undefined || STEP_ENGINE_MODE === "differential") &&
       !hasSortedUnits(getList(getFieldOf(slots, FIELDS.exports)), name)
@@ -1866,9 +1899,12 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (!isSourceText) return NONE;
     if (STEP_ENGINE_MODE === "differential") checkLocalExport(record, name, localName);
     const environment = getNumber(getField(record, FIELDS.env));
-    if (localName === undefined || environment === 0 || heap().getKind(environment) !== "module")
+    if (localName === undefined || environment === 0 || h.getKind(environment) !== "module")
       return NONE;
-    const found = heap().getBinding(environment, localName);
+    if (STEP_ENGINE_MODE !== "differential" && localExports !== undefined) {
+      h.namespaceCache[id] = { slots, envId: environment, localExports };
+    }
+    const found = h.getBinding(environment, localName);
     if (found === undefined) return NONE;
     if (found.importMod >= 0) return getImportedBinding(found);
     return found.init ? found.value : NONE;
@@ -2606,9 +2642,23 @@ export const createNativePorts = (program: Program): NativePorts => {
         if (found !== undefined && (found.value !== ABSENT || found.writable !== ABSENT)) {
           return new NCallee(found.value, base);
         }
+        if (found === undefined && h.resolvedObj === undefined) {
+          return new NCallee(undefined, base);
+        }
+        if (found === undefined && h.resolvedObjClass === "namespace") {
+          const nsVal = getExportFast(h, h.resolvedObj!.id, result.name);
+          if (nsVal !== NONE) return new NCallee(nsVal, base);
+          const crossed = crossing(
+            "GetV",
+            ["state", "n", "n", "n"],
+            [STATE, h.resolvedObj!, result.name, base],
+          );
+          if (crossed === ABRUPT) return ABRUPT;
+          return new NCallee(crossed, base);
+        }
         const callee =
-          found === undefined && h.resolvedObj === undefined
-            ? undefined
+          found === undefined
+            ? getVFromResolved(h, result.name, base)
             : getV(base, result.name, base);
         if (callee === ABRUPT) return ABRUPT;
         return new NCallee(callee, base);
