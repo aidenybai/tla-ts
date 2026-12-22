@@ -67,10 +67,8 @@ const projectBugs = (scene: Scene, width: number, height: number) => {
     point.depth = depth;
   }
   const scale = Math.min((width * 0.45) / span, (height * 0.46) / rise);
-  const focus = scene.selected && scene.plot.markers.get(scene.selected);
-  const shift = Math.max(0, scene.zoom - 1) * scale;
-  const centerX = width / 2 - (focus?.left ?? 0) * shift;
-  const centerY = height * 0.48 - (focus?.top ?? 0) * shift;
+  const centerX = width / 2;
+  const centerY = height * 0.48;
   for (const point of points) {
     point.left = centerX + point.left * scale * scene.zoom;
     point.top = centerY + point.top * scale * scene.zoom;
@@ -118,9 +116,8 @@ interface Scene {
   rotation: Rotation;
   zoom: number;
   plot: ReturnType<typeof createBugScene>;
-  selected: BugPreview | undefined;
   hovered: BugPreview | undefined;
-  labels: Map<BugPreview, HTMLButtonElement>;
+  labels: Map<BugPreview, HTMLAnchorElement>;
 }
 
 export const drawBugMap = (scene: Scene): BugMarker[] => {
@@ -141,7 +138,7 @@ export const drawBugMap = (scene: Scene): BugMarker[] => {
   const paper = style.getPropertyValue("--background");
   projectBugs(scene, width, height);
   const shown = scene.plot.shown;
-  const active = scene.selected ?? scene.hovered;
+  const active = scene.hovered;
   const focus = active && scene.plot.markers.get(active);
   context.strokeStyle = ink;
   context.lineWidth = 1;
@@ -179,7 +176,7 @@ export const drawBugMap = (scene: Scene): BugMarker[] => {
     const point = scene.plot.markers.get(bug);
     if (!point) continue;
     const isActive = active === bug;
-    const inset = scene.selected ? 96 : isActive ? 138 : 70;
+    const inset = isActive ? 138 : 70;
     const left = clamp(point.left, inset, width - inset);
     const top = point.top - LABEL_RISE_PX;
     const isHidden =

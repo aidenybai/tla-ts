@@ -1,4 +1,4 @@
-import { IconFullscreen, IconMinus, IconPlus, IconX } from "@pierre/icons";
+import { IconFullscreen, IconMinus, IconPlus } from "@pierre/icons";
 import {
   type PointerEvent,
   useCallback,
@@ -10,7 +10,7 @@ import {
   useState,
 } from "react";
 import { cn } from "cn";
-import { BugName, ProjectLogo } from "@/components/found-bugs";
+import { ProjectLogo } from "@/components/found-bugs";
 import { PlayPauseIcon } from "@/components/play-pause-icon";
 import { Spinner } from "@/components/ui/spinner";
 import { useIsHydrated } from "@/hooks/use-is-hydrated";
@@ -21,6 +21,7 @@ import { ToolbarButton, ToolbarRoot } from "@/components/ui/toolbar";
 import { ZOOM_STEP } from "@/lib/utils";
 import { createBugScene, drawBugMap, type BugMarker, type Rotation } from "@/lib/bug-map";
 import type { BugPreview } from "@/lib/site-data";
+import { BUGS_ROUTE } from "@/router";
 
 interface BugMapProps {
   matches?: BugPreview[];
@@ -36,12 +37,11 @@ interface Drag extends Rotation {
 
 export const BugMap = (props: BugMapProps) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const labels = useRef(new Map<BugPreview, HTMLButtonElement>());
+  const labels = useRef(new Map<BugPreview, HTMLAnchorElement>());
   const drag = useRef<Drag | null>(null);
   const rotation = useRef<Rotation>({ yaw: 0, pitch: 0 });
   const visible = useRef<BugMarker[]>([]);
   const [hovered, setHovered] = useState<BugPreview>();
-  const [selected, setSelected] = useState<BugPreview>();
   const [zoom, setZoom] = useState(1);
   const isHydrated = useIsHydrated();
   const isInView = useInView(canvasRef, { amount: 0.25 });
@@ -59,11 +59,7 @@ export const BugMap = (props: BugMapProps) => {
         .sort((first, second) => second.stars - first.stars),
     [plot],
   );
-  const markers = selected
-    ? [selected]
-    : hovered && !projects.includes(hovered)
-      ? [...projects, hovered]
-      : projects;
+  const markers = hovered && !projects.includes(hovered) ? [...projects, hovered] : projects;
 
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
@@ -74,10 +70,9 @@ export const BugMap = (props: BugMapProps) => {
       zoom,
       plot,
       hovered,
-      selected,
       labels: labels.current,
     });
-  }, [plot, hovered, selected, zoom]);
+  }, [plot, hovered, zoom]);
   const redraw = useEffectEvent(draw);
 
   useLayoutEffect(() => {
@@ -110,7 +105,6 @@ export const BugMap = (props: BugMapProps) => {
     props.setIsRotating(false);
     rotation.current = { yaw: 0, pitch: 0 };
     setZoom(1);
-    setSelected(undefined);
     setHovered(undefined);
     draw();
   };
@@ -131,17 +125,11 @@ export const BugMap = (props: BugMapProps) => {
     return closest;
   };
 
-  const select = (bug: BugPreview | undefined) => {
-    props.setIsRotating(false);
-    setHovered(undefined);
-    setSelected(bug === selected ? undefined : bug);
-  };
-
   const move = (event: PointerEvent<HTMLCanvasElement>) => {
     if (!event.isPrimary) return;
     const start = drag.current;
     if (!start) {
-      if (!selected && event.pointerType === "mouse") setHovered(pick(event));
+      if (event.pointerType === "mouse") setHovered(pick(event));
       return;
     }
     const across = event.clientX - start.left;
@@ -166,7 +154,10 @@ export const BugMap = (props: BugMapProps) => {
           aria-label="3D map of bugs. Use the arrow keys to rotate."
           tabIndex={0}
           ref={canvasRef}
-          className="relative block size-full cursor-grab touch-pan-y outline-none focus:touch-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-faint active:cursor-grabbing"
+          className={cn(
+            "relative block size-full touch-pan-y outline-none focus:touch-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-faint",
+            hovered ? "cursor-pointer" : "cursor-grab active:cursor-grabbing",
+          )}
           onPointerDown={(event) => {
             if (!event.isPrimary || event.button !== 0) return;
             props.setIsRotating(false);
@@ -182,7 +173,12 @@ export const BugMap = (props: BugMapProps) => {
           onPointerMove={move}
           onTouchEnd={(event) => event.preventDefault()}
           onPointerUp={(event) => {
-            if (event.isPrimary && drag.current && !drag.current.didMove) select(pick(event));
+            if (!event.isPrimary || !drag.current || drag.current.didMove) return;
+            const bug = pick(event);
+            if (!bug) return;
+            const href = `${BUGS_ROUTE}/${bug.slug}`;
+            if (event.metaKey || event.ctrlKey) window.open(href, "_blank", "noopener");
+            else location.assign(href);
           }}
           onLostPointerCapture={() => {
             drag.current = null;
@@ -202,33 +198,31 @@ export const BugMap = (props: BugMapProps) => {
           }}
         />
         {markers.map((bug) => (
-          <button
+          <a
             key={bug.slug}
-            type="button"
+            href={`${BUGS_ROUTE}/${bug.slug}`}
+            draggable={false}
             hidden
-            ref={(button) => {
-              if (button) labels.current.set(bug, button);
+            ref={(link) => {
+              if (link) labels.current.set(bug, link);
               else labels.current.delete(bug);
             }}
-            aria-pressed={selected === bug}
             aria-label={`${bug.project}. ${bug.title.replaceAll("`", "")}`}
             onFocus={() => props.setIsRotating(false)}
-            onClick={() => select(bug)}
             onPointerEnter={(event) => {
-              if (!selected && event.pointerType === "mouse") setHovered(bug);
+              if (event.pointerType === "mouse") setHovered(bug);
             }}
             onPointerLeave={() => setHovered(undefined)}
             className={cn(
-              "absolute top-0 left-0 flex min-h-[44px] min-w-[44px] cursor-pointer items-end justify-center outline-none select-none focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-faint",
+              "absolute top-0 left-0 flex [&[hidden]]:hidden min-h-[44px] min-w-[44px] cursor-pointer items-end justify-center outline-none select-none focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-faint",
               hovered === bug && "z-10",
             )}
           >
             <span
               className={cn(
                 "flex max-w-[128px] flex-col gap-0.5 rounded-md border bg-card/90 px-[8px] py-[4px] font-mono text-xs whitespace-nowrap text-foreground hover:border-faint in-focus-visible:border-foreground",
-                selected && "max-w-[176px]",
                 hovered === bug && "w-max max-w-[260px]",
-                (selected === bug || hovered === bug) && "border-faint bg-popover",
+                hovered === bug && "border-faint bg-popover",
               )}
             >
               <span className="flex items-center gap-1.5">
@@ -241,28 +235,10 @@ export const BugMap = (props: BugMapProps) => {
                 </span>
               )}
             </span>
-          </button>
+          </a>
         ))}
       </div>
       <div className="pointer-events-none absolute inset-x-0 bottom-0 mx-auto flex max-w-[644px] items-end justify-between gap-4 px-[24px] max-sm:flex-col max-sm:items-center max-sm:gap-2">
-        {selected && (
-          <figcaption className="pointer-events-auto flex min-w-0 items-start gap-2 rounded-xl border bg-card/80 py-2.5 pr-2 pl-3 wrap-anywhere backdrop-blur-md">
-            <span className="relative flex min-w-0 flex-1 flex-col gap-1">
-              <BugName bug={selected} />
-              <span className="line-clamp-2">
-                <TitleText text={selected.title} />
-              </span>
-            </span>
-            <button
-              type="button"
-              aria-label="Clear selection"
-              onClick={() => select(undefined)}
-              className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-faint hover:text-foreground pointer-coarse:size-11"
-            >
-              <IconX className="size-3.5" />
-            </button>
-          </figcaption>
-        )}
         <ToolbarRoot
           label="Map controls"
           orientation="horizontal"
