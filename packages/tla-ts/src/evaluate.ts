@@ -147,6 +147,7 @@ import {
   getStreamedElements,
   getValueNode,
   hasSetCost,
+  isIntervalSubset,
   isCostedSet,
   isEnumeratedSet,
   hasLazyPart,
@@ -668,6 +669,9 @@ const getCoveredSubset = (
   ) {
     return getCoveredSubset(coverage, subset, leftValue.base, rightValue.base);
   }
+  if (typeof leftValue === "object" && leftValue.kind === "Interval") {
+    return isIntervalSubset(leftValue, rightValue, coverage.isMember);
+  }
   if (
     typeof leftValue !== "object" ||
     (leftValue.kind !== "Set" &&
@@ -676,8 +680,7 @@ const getCoveredSubset = (
       leftValue.kind !== "FunctionSet" &&
       leftValue.kind !== "SetOperation" &&
       leftValue.kind !== "Union" &&
-      leftValue.kind !== "FilteredSet") ||
-    !hasSetCost(coverage, leftValue)
+      leftValue.kind !== "FilteredSet")
   ) {
     return subset(leftValue, rightValue);
   }
