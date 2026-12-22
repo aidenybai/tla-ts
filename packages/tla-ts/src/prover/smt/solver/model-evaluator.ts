@@ -448,7 +448,7 @@ export class ModelEvaluator extends RewriterTpl {
       }
       return getPresent(interp.getInterp());
     }
-    if (!this.isModelCompletion || info.family !== FAMILY_USER) return -1;
+    if (!this.isModelCompletion || !manager.isConsideredUninterpreted(decl)) return -1;
     const some = model.getSomeValue(info.range);
     const created = new FuncInterp(manager, info.domain.length);
     created.setElse(some);

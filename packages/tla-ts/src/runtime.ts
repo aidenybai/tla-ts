@@ -234,6 +234,10 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
 };
 
 export const EMPTY_STATE: (Value | undefined)[] = [];
+export const UNROLL_STATE: (Value | undefined)[] = [];
+
+export const isBeforeChecker = (state: (Value | undefined)[] | undefined) =>
+  state === EMPTY_STATE || state === UNROLL_STATE;
 
 export const PERIODIC_STATE: (Value | undefined)[] = [];
 

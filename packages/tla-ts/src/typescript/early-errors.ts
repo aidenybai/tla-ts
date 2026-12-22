@@ -186,18 +186,49 @@ export const getModuleSyntaxError = (path: string, text: string) =>
     ),
   )?.error;
 
+let sharedModulesWorker: InstanceType<typeof import("node:worker_threads").Worker> | undefined;
+
+const MAX_ACCEPTED_MODULE_TEXTS = 256;
+const MAX_ACCEPTED_MODULE_CHARS = 8 * 1024 * 1024;
+const acceptedModuleTextCache = new Map<string, number>();
+let acceptedModuleTextChars = 0;
+
+const rememberAcceptedModuleText = (text: string) => {
+  const len = text.length;
+  if (len > 2 * 1024 * 1024) return;
+  if (acceptedModuleTextCache.has(text)) {
+    acceptedModuleTextCache.delete(text);
+    acceptedModuleTextCache.set(text, len);
+    return;
+  }
+  while (
+    acceptedModuleTextCache.size >= MAX_ACCEPTED_MODULE_TEXTS ||
+    (acceptedModuleTextCache.size > 0 && acceptedModuleTextChars + len > MAX_ACCEPTED_MODULE_CHARS)
+  ) {
+    const oldest = acceptedModuleTextCache.entries().next().value;
+    if (oldest === undefined) break;
+    acceptedModuleTextCache.delete(oldest[0]);
+    acceptedModuleTextChars -= oldest[1];
+  }
+  acceptedModuleTextCache.set(text, len);
+  acceptedModuleTextChars += len;
+};
+
 export const createModulesParser = () => {
   const host = globalThis.process;
   const threads = host?.getBuiltinModule?.("node:worker_threads");
   if (threads === undefined || host.versions.bun !== undefined) return undefined;
-  let worker: InstanceType<typeof threads.Worker> | undefined;
   const getWorker = () => {
-    if (worker !== undefined) return worker;
-    worker = new threads.Worker(MODULES_WORKER, {
+    if (sharedModulesWorker !== undefined) return sharedModulesWorker;
+    const worker = new threads.Worker(MODULES_WORKER, {
       eval: true,
       execArgv: ["--experimental-vm-modules", "--no-warnings"],
     });
     worker.unref();
+    worker.on("exit", () => {
+      if (sharedModulesWorker === worker) sharedModulesWorker = undefined;
+    });
+    sharedModulesWorker = worker;
     return worker;
   };
   return {
@@ -210,7 +241,7 @@ export const createModulesParser = () => {
       channel.port1.close();
       return accepted;
     },
-    close: () => void worker?.terminate(),
+    close: () => {},
   };
 };
 
@@ -226,10 +257,11 @@ export const getNodeParses = (
   for (let index = 0; index < sourceFiles.length; index++) {
     const sourceFile = sourceFiles[index];
     if (isScriptFile(sourceFile)) continue;
-    if (
-      sourceFile.text.length <= PORTED_PARSE_MAX_LENGTH &&
-      !hasPortedEarlyError(sourceFile.text)
-    ) {
+    const text = sourceFile.text;
+    if (acceptedModuleTextCache.has(text)) {
+      portedAccepted.add(sourceFile);
+    } else if (text.length <= PORTED_PARSE_MAX_LENGTH && !hasPortedEarlyError(text)) {
+      rememberAcceptedModuleText(text);
       portedAccepted.add(sourceFile);
     } else {
       modules.push(sourceFile);
@@ -251,10 +283,14 @@ export const getNodeParses = (
       : run === undefined || run.error !== undefined || run.status !== 0
         ? []
         : JSON.parse(run.stdout);
+  for (let i = 0; i < accepted.length && i < modules.length; i++) {
+    if (accepted[i] === true) {
+      rememberAcceptedModuleText(modules[i].text);
+      portedAccepted.add(modules[i]);
+    }
+  }
   return sourceFiles.map((sourceFile) =>
-    portedAccepted.has(sourceFile) || accepted[modules.indexOf(sourceFile)] === true
-      ? { error: undefined }
-      : getNodeParse(sourceFile),
+    portedAccepted.has(sourceFile) ? { error: undefined } : getNodeParse(sourceFile),
   );
 };
 

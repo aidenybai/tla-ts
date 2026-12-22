@@ -9,6 +9,7 @@ import {
   formatValue,
   getFunctionDomain,
   getIntervalSize,
+  getStreamedElements,
   type IntervalValue,
   isCartesianProduct,
   isEmptySet,
@@ -297,6 +298,13 @@ export const getNormalizedElements = (set: Value) => {
   markSortedSet(set);
   return toFiniteSet(set).elements;
 };
+
+// TLC's EnumerableValue#elements(Ordering.RANDOMIZED) asks for the size first, which converts these sets, so the enumeration after it repeats no element.
+export const getSizedElements = (set: Value) =>
+  typeof set === "object" &&
+  (set.kind === "Union" || set.kind === "SetOperation" || set.kind === "FilteredSet")
+    ? getNormalizedElements(set)
+    : getStreamedElements(set);
 
 const getProduct = (set: Value): Product | undefined => {
   if (typeof set !== "object") return undefined;
