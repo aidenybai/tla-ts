@@ -79,24 +79,38 @@ WorkerStart(s, task) ==
       isModule == task.type = N("module")
       options == [mode |-> N("same-origin"), credentials |-> IF isModule THEN task.credentials ELSE N("same-origin"), policy |-> <<>>, integrity |-> <<>>, referrer |-> N("about:client"),
                   destination |-> IF isShared THEN N("sharedworker") ELSE N("worker")]
-      got == ScriptGet(inside, task.url, options, now)
+      got == WorkerGet(inside, task.url, options)
       module == ScriptFetch(inside, task.url, <<>>, options, now)
       graph == ScriptGraph(module.s, module.entry)
-      list == IF isModule THEN module.list ELSE got.r.list
       url == IF isModule THEN ModuleAt(module.s, module.entry.m).host.base ELSE got.r.urls[Len(got.r.urls)]
       isBad == IF isModule THEN module.entry = Absent \/ (IF module.entry = Absent THEN TRUE ELSE module.entry.error # Empty \/ graph.result = Absent) ELSE ~WorkerIsScript(got.r)
       ready == IF isModule THEN IF module.entry = Absent THEN module.ready ELSE graph.ready ELSE got.ready
       address == WebWriteUrl(url)
-      known == WebResourceOf(url)
-      text == WebUtf8Decode(got.r.bytes)
       code == IF isModule THEN [kind |-> "module", result |-> graph.result]
-              ELSE [kind |-> "classic", at |-> IF known = Absent THEN 0 ELSE IF known.text = text THEN known.code ELSE 0, text |-> text, script |-> [ScriptPlain EXCEPT !.url = address]]
+              ELSE [kind |-> "classic", at |-> got.at, text |-> got.text, script |-> [ScriptPlain EXCEPT !.url = address]]
       isLocal == url.scheme \in {N("blob"), N("data"), N("about")}
       s1 == IF isModule THEN IF module.entry = Absent THEN module.s ELSE graph.s ELSE got.s
       s2 == SetSlots(s1, WebPage(s1).document, [url |-> address])
-      s3 == SetWebPage(s2, (IF isLocal THEN <<>> ELSE [csp |-> CspSent(list, url)]) @@ [origin |-> IF url.scheme = N("data") THEN NavOpaque(opened.v) ELSE WebPage(s1).origin])
+      s3 == SetWebPage(s2, (IF isLocal THEN <<>> ELSE [csp |-> CspSent(IF isModule THEN module.list ELSE got.r.list, url)]) @@ [origin |-> IF url.scheme = N("data") THEN NavOpaque(opened.v) ELSE WebPage(s1).origin])
       s4 == WebAddTimer(s3, NumFromInt(ready - now), [kind |-> "worker", step |-> "run", code |-> code, page |-> opened.v]).s
   IN IF isBad THEN [s |-> EnterRealm(SetWebPage(s1, [isClosed |-> TRUE]), s.realmId), page |-> 0, ready |-> ready] ELSE [s |-> EnterRealm(s4, s.realmId), page |-> opened.v, ready |-> ready]
+\* Fetches a classic script, as [s, r, ready, at, text], where at is the number of a file's script that a page has, or 0.
+WorkerGet(s, url, options) ==
+  LET file == WebResourceAt(url)
+      now == WebState(s).time
+      query == ScriptQuery(s, url, options)
+      isFile == IF file = Absent THEN FALSE ELSE file.code # 0 /\ ~(CspIsGated(s) /\ CspUpgraded(s, query) # query)
+      policed == IF CspIsGated(s) THEN CspRequest(s, query) ELSE [s |-> s, isBlocked |-> FALSE]
+      type == IF file.type = <<>> \/ FetchHas(file.list, N("content-type")) THEN <<>> ELSE <<<<N("Content-Type"), file.type>>>>
+      isFar == WebWriteOrigin(url) # WebWriteOrigin(WebOriginUrl(s))
+      r == [kind |-> IF isFar THEN "opaque" ELSE "basic", status |-> file.status, list |-> type \o file.list, urls |-> <<url>>]
+      got == ScriptGet(s, url, options, now)
+      known == WebResourceOf(got.r.urls[Len(got.r.urls)])
+      text == IF got.r = Absent THEN <<>> ELSE WebUtf8Decode(got.r.bytes)
+      at == IF got.r = Absent THEN 0 ELSE IF known = Absent THEN 0 ELSE IF known.text = text THEN known.code ELSE 0
+  IN IF ~isFile \/ (isFar /\ options.mode = N("same-origin")) THEN [at |-> at, text |-> text] @@ got
+     ELSE IF policed.isBlocked THEN [s |-> policed.s, r |-> Absent, ready |-> now, at |-> 0, text |-> <<>>]
+     ELSE [s |-> PerfFile(policed.s, url, file, IF options.destination = N("script") THEN N("importScripts") ELSE N("worker")), r |-> r, ready |-> now, at |-> file.code, text |-> <<>>]
 \* Whether a response is a classic script that a worker may run.
 WorkerIsScript(r) ==
   IF r = Absent THEN FALSE ELSE
@@ -159,15 +173,12 @@ WorkerGlobalScope_importScripts(s, this, a) ==
      ELSE IF \E i \in DOMAIN urls : ~urls[i].ok THEN WebThrow(texts.s, "SyntaxError")
      ELSE WebFold(LAMBDA r, parsed : IF IsAbrupt(r) THEN r ELSE WorkerImport(r.s, parsed.url), Ok(texts.s, Undefined), urls)
 WorkerImport(s, url) ==
-  LET got == ScriptGet(s, url, [mode |-> N("no-cors"), credentials |-> N("same-origin"), policy |-> <<>>, integrity |-> <<>>, referrer |-> N("about:client"), destination |-> N("script")], WebState(s).time)
+  LET got == WorkerGet(s, url, [mode |-> N("no-cors"), credentials |-> N("same-origin"), policy |-> <<>>, integrity |-> <<>>, referrer |-> N("about:client"), destination |-> N("script")])
       s1 == SetWebState(got.s, [time |-> IF got.ready > WebState(got.s).time THEN got.ready ELSE WebState(got.s).time])
-      isMuted == got.r.kind = "opaque"
-      known == WebResourceOf(url)
-      text == WebUtf8Decode(got.r.bytes)
-      at == IF known = Absent THEN 0 ELSE IF known.text = text THEN known.code ELSE 0
+      isMuted == (IF got.r = Absent THEN FALSE ELSE got.r.kind = "opaque")
       script == [ScriptPlain EXCEPT !.url = WebWriteUrl(got.r.urls[Len(got.r.urls)]), !.isMuted = isMuted]
       begun == SetWebState(s1, [script |-> script])
-      r == IF at = 0 THEN EvalScript(begun, Str(text)) ELSE WebRunScript(begun, at)
+      r == IF got.at = 0 THEN EvalScript(begun, Str(got.text)) ELSE WebRunScript(begun, got.at)
       ended == [r EXCEPT !.s = SetWebState(@, [script |-> WebState(s).script])]
   IN IF ~WorkerIsScript(got.r) THEN WebThrow(s1, "NetworkError") ELSE IF ended.c.type # "throw" THEN Ok(ended.s, Undefined) ELSE IF isMuted THEN WebThrow(ended.s, "NetworkError") ELSE ended
 

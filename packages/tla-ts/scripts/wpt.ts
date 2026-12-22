@@ -45,13 +45,60 @@ const getOrigin = (id: string) =>
 const ECMASCRIPT_DIRECTORY = join(import.meta.dirname, "../ecmascript");
 const STATUS_NAMES = ["PASS", "FAIL", "TIMEOUT", "NOTRUN", "PRECONDITION_FAILED"];
 
-const GLOBAL_SCRIPT = `
+const getGlobalScript = (isWindow: boolean) => `
 self.GLOBAL = {
-  isWindow: function() { return true; },
-  isWorker: function() { return false; },
+  isWindow: function() { return ${isWindow}; },
+  isWorker: function() { return ${!isWindow}; },
   isShadowRealm: function() { return false; },
 };
 `;
+
+interface Variant {
+  scope: string;
+  suffix: string;
+  constructorName?: string;
+  isModule: boolean;
+}
+
+const VARIANTS: readonly Variant[] = [
+  { scope: "window", suffix: ".any.js", isModule: false },
+  { scope: "window-module", suffix: ".any.window-module.html", isModule: true },
+  {
+    scope: "dedicatedworker",
+    suffix: ".any.worker.html",
+    constructorName: "Worker",
+    isModule: false,
+  },
+  {
+    scope: "dedicatedworker-module",
+    suffix: ".any.worker-module.html",
+    constructorName: "Worker",
+    isModule: true,
+  },
+  {
+    scope: "sharedworker",
+    suffix: ".any.sharedworker.html",
+    constructorName: "SharedWorker",
+    isModule: false,
+  },
+  {
+    scope: "sharedworker-module",
+    suffix: ".any.sharedworker-module.html",
+    constructorName: "SharedWorker",
+    isModule: true,
+  },
+];
+
+const getVariant = (id: string) => VARIANTS.find((variant) => id.endsWith(variant.suffix));
+
+const WORKER_SCRIPT_RE = /\.any\.worker(-module)?\.js$/;
+
+const getTestFile = (id: string) => {
+  const variant = getVariant(id);
+  return variant === undefined
+    ? id.replace(/\.worker\.html$/, ".worker.js").replace(WORKER_SCRIPT_RE, ".any.js")
+    : `${id.slice(0, -variant.suffix.length)}.any.js`;
+};
 const REPORT_SCRIPT = `
 setup({ output: 0, timeout_multiplier: 1, explicit_timeout: false, debug: false, message_events: ["completion"] });
 const closePage = window.close.bind(window);
@@ -166,6 +213,20 @@ const BINARY_TYPES = new Map([
   [".webp", "image/webp"],
 ]);
 
+const getWorkerScript = (path: string) => {
+  const isModule = WORKER_SCRIPT_RE.exec(path)?.[1] !== undefined;
+  const file = getTestFile(path);
+  const source = readSource(file);
+  return [
+    ...getMetadata(source, "title").map((title) => `self.META_TITLE = ${JSON.stringify(title)};`),
+    getGlobalScript(false),
+    ...["/resources/testharness.js", ...getMetadata(source, "script"), `/${file}`].map((script) =>
+      isModule ? `import ${JSON.stringify(script)};` : `importScripts(${JSON.stringify(script)});`,
+    ),
+    "done();",
+  ].join("\n");
+};
+
 const REPLACED_SCRIPTS = new Map([["resources/testharnessreport.js", REPORT_SCRIPT]]);
 
 const suitePaths = existsSync(join(root, ".git"))
@@ -246,6 +307,9 @@ const readResource = (path: string, origin: string): PageResource[] => {
     return [readWholeResponse(path, origin)];
   if (type === undefined) return [];
   const url = `${origin}/${path}`;
+  if (WORKER_SCRIPT_RE.test(path) && existsSync(join(root, getTestFile(path)))) {
+    return [{ url, type, source: getWorkerScript(path), headers: readHeaders(getTestFile(path)) }];
+  }
   if (replaced === undefined && !existsSync(join(root, REWRITES.get(path) ?? path))) {
     return suitePaths === undefined || suitePaths.has(path)
       ? []
@@ -297,7 +361,7 @@ const getNamedPaths = (text: string, url: string) =>
   [
     ...text.matchAll(/\b(?:src|href)\s*=\s*["']?([^"'\s>]+)/g),
     ...text.matchAll(
-      /["'`]([^"'`\s<>]+\.(?:asis|avif|bin|bmp|css|gif|html?|ico|idl|jpg|json|mjs|png|svg|txt|webp|xhtml|xml))\b[^"'`\s<>]*["'`]/g,
+      /["'`]([^"'`\s<>]+\.(?:asis|avif|bin|bmp|css|gif|html?|ico|idl|jpg|js|json|mjs|png|svg|txt|webp|xhtml|xml))\b[^"'`\s<>]*["'`]/g,
     ),
     ...text.matchAll(/url\(\s*["'`]?([^"'`\s<>)]+\.css)/g),
   ]
@@ -312,7 +376,7 @@ const getResources = (id: string, markup: string): PageResource[] => {
   const waiting = getNamedPaths(markup, base);
   if (waiting.includes("resources/idlharness.js")) {
     waiting.push(
-      ...[...readSource(id).matchAll(/["']([\w.-]+)["']/g)].map(
+      ...[...readSource(getTestFile(id)).matchAll(/["']([\w.-]+)["']/g)].map(
         (match) => `interfaces/${match[1]}.idl`,
       ),
     );
@@ -373,12 +437,17 @@ for (const testCase of parseDat(${JSON.stringify(readSource(id))})) {
 `;
 };
 
-const getWrapper = (source: string, scripts: readonly string[], end: string) => `<!doctype html>
+const getWrapper = (
+  source: string,
+  globals: string,
+  scripts: readonly string[],
+  end: string,
+) => `<!doctype html>
 <meta charset=utf-8>
 ${getMetadata(source, "title")
   .map((title) => `<title>${title}</title>`)
   .join("\n")}
-<script>${GLOBAL_SCRIPT}</script>
+${globals}
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 ${scripts.map((script) => `<script src="${script}"></script>`).join("\n")}
@@ -392,11 +461,30 @@ const getPageCharset = (id: string) =>
   isDocument(id) ? getCharset(id, readHeaders(id) ?? []) : "utf-8";
 
 const getMarkup = (id: string) => {
-  const source = readSource(id, getPageCharset(id));
-  if (isTreeTest(id)) return getWrapper("", [], `<script>${getTreeScript(id)}</script>`);
-  return extname(id) === ".js"
-    ? getWrapper(source, getMetadata(source, "script"), `<script src="/${id}"></script>`)
-    : source;
+  const file = getTestFile(id);
+  const source = readSource(file, getPageCharset(file));
+  const globals = `<script>${getGlobalScript(true)}</script>`;
+  if (isTreeTest(id)) return getWrapper("", globals, [], `<script>${getTreeScript(id)}</script>`);
+  if (extname(file) !== ".js") return source;
+  const variant = getVariant(id);
+  const constructorName = file.endsWith(".worker.js") ? "Worker" : variant?.constructorName;
+  if (constructorName !== undefined) {
+    const isModule = variant?.isModule === true;
+    const address = file.replace(/\.any\.js$/, `.any.worker${isModule ? "-module" : ""}.js`);
+    const options = isModule ? ', { type: "module" }' : "";
+    return getWrapper(
+      source,
+      "",
+      [],
+      `<script>fetch_tests_from_worker(new ${constructorName}("/${address}"${options}));</script>`,
+    );
+  }
+  return getWrapper(
+    source,
+    variant?.isModule === true ? "" : globals,
+    getMetadata(source, "script"),
+    `<script ${variant?.isModule === true ? "type=module " : ""}src="/${file}"></script>`,
+  );
 };
 
 const SERVER_TEXT = [
@@ -425,15 +513,22 @@ const SERVER = SERVER_TEXT.split(/^(?=\w+(?:\([^)]*\))? ==)/m).flatMap((text) =>
 const getPage = (id: string, learned: readonly PageResource[]): Page => {
   const source = getMarkup(id);
   const origin = getOrigin(id);
+  const file = getTestFile(id);
+  const url = `${origin}/${id.replace(/\.(?:js|dat)$/, ".html")}`;
+  const headers = readHeaders(file);
   return {
-    url: `${origin}/${id.replace(/\.(?:js|dat)$/, ".html")}`,
-    type: isDocument(id) ? MIME_TYPES.get(extname(id)) : undefined,
+    url,
+    type: isDocument(file) ? MIME_TYPES.get(extname(file)) : undefined,
     source,
-    charset: getPageCharset(id),
+    charset: getPageCharset(file),
     resources: [
       ...learned,
       ...getResources(id, source),
-      ...(readHeaders(id) === undefined ? [] : readResource(id, origin)),
+      ...(headers === undefined
+        ? []
+        : isDocument(file)
+          ? readResource(file, origin)
+          : [{ url, type: "text/html", source, headers }]),
     ],
     origins: getOtherOrigins(origin),
     hostMessage: "an engine's message",
@@ -458,18 +553,14 @@ const getMissingResource = (reason: string, id: string): PageResource | undefine
   const file = join(root, path);
   if (path.endsWith(".py")) return undefined;
   const url = `${getOrigin(id)}${pathname}`;
+  const known = readResource(path, getOrigin(id)).at(0);
+  if (known !== undefined) return { ...known, url };
   if (!existsSync(file) || !statSync(file).isFile()) {
     return suitePaths === undefined || suitePaths.has(path)
       ? undefined
       : { url, type: "text/html", source: "", status: 404 };
   }
-  return (
-    readResource(path, getOrigin(id)).at(0) ?? {
-      url,
-      type: "application/octet-stream",
-      source: readBytes(path),
-    }
-  );
+  return { url, type: "application/octet-stream", source: readBytes(path) };
 };
 
 const getPrintedText = (printed: string) =>
@@ -477,10 +568,17 @@ const getPrintedText = (printed: string) =>
 
 const createRunner = () => {
   const runtime = prepareRuntime(ECMASCRIPT_DIRECTORY);
-  const web = prepareWeb(readFileSync(join(ECMASCRIPT_DIRECTORY, "DOM.tla"), "utf8"), runtime);
+  const web = prepareWeb(
+    {
+      dom: readFileSync(join(ECMASCRIPT_DIRECTORY, "DOM.tla"), "utf8"),
+      worker: readFileSync(join(ECMASCRIPT_DIRECTORY, "Worker.tla"), "utf8"),
+      workerConfig: readFileSync(join(ECMASCRIPT_DIRECTORY, "Worker.cfg"), "utf8"),
+    },
+    runtime,
+  );
   const addWeb = (spec: JsTlaSpec): JsTlaSpec => ({
     ...spec,
-    preparedModules: [...spec.preparedModules, web.module],
+    preparedModules: [...spec.preparedModules, ...web.modules],
     learnKeys: (keys) => addWeb(spec.learnKeys(keys)),
   });
   const run = async (id: string, learned: readonly PageResource[]): Promise<WptRun> => {
@@ -490,7 +588,7 @@ const createRunner = () => {
         model: {
           steps: REPORT_STEPS,
           entries: [],
-          extensions: ["ESDom"],
+          extensions: ["ESDom", "ESWorker"],
           reads: web.text,
           web: { ...web.library, page: getPage(id, learned) },
         },
@@ -565,17 +663,25 @@ const getStopReason = (reason: string) =>
   reason.replaceAll(/\s+/g, " ").slice(0, 200).trim();
 
 const isTest = (id: string) =>
-  /\.(?:any|window)\.js$/.test(id) ||
+  /\.(?:any|window|worker)\.js$/.test(id) ||
   isTreeTest(id) ||
   (isDocument(id) &&
     !/[-.](?:manual|ref)\.|(?:^|\/)(?:resources|support)\//.test(id) &&
     readSource(id).includes("/resources/testharness.js"));
 
-const isInWindow = (id: string) =>
-  !id.endsWith(".any.js") ||
-  (getMetadata(readFileSync(join(root, id), "utf8"), "global")[0] ?? "window")
+const getTestIds = (file: string) => {
+  if (file.endsWith(".worker.js")) return [file.replace(/js$/, "html")];
+  if (!file.endsWith(".any.js")) return [file];
+  const scopes = (
+    getMetadata(readFileSync(join(root, file), "utf8"), "global")[0] ?? "window,dedicatedworker"
+  )
     .split(",")
-    .includes("window");
+    .map((scope) => scope.trim())
+    .flatMap((scope) => (scope === "worker" ? ["dedicatedworker", "sharedworker"] : [scope]));
+  return VARIANTS.filter((variant) => scopes.includes(variant.scope)).map((variant) =>
+    file.replace(/\.any\.js$/, variant.suffix),
+  );
+};
 
 const report = (run: WptRun, record: WptRecord) => {
   if (record.kind === "stopped") {
@@ -652,15 +758,14 @@ if (process.argv.includes("--worker")) {
     .filter((argument) => !argument.startsWith("--") && !values.has(argument));
   const ids = listFiles(root)
     .map((path) => relative(root, path))
-    .filter(
-      (id) =>
-        isTest(id) &&
-        (prefixes.length === 0
-          ? !isTentative(id)
-          : prefixes.some(
-              (prefix) => id.startsWith(prefix) && (!isTentative(id) || isTentative(prefix)),
-            )) &&
-        isInWindow(id),
+    .filter(isTest)
+    .flatMap(getTestIds)
+    .filter((id) =>
+      prefixes.length === 0
+        ? !isTentative(id)
+        : prefixes.some(
+            (prefix) => id.startsWith(prefix) && (!isTentative(id) || isTentative(prefix)),
+          ),
     );
   const records = await runFiles(ids, Number(getOption("--jobs") ?? 4));
   const known: WptRecord[] = existsSync(EXPECTED_PATH)

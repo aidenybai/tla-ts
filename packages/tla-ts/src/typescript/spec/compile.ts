@@ -214,6 +214,7 @@ export interface JsTlaSpec {
 export interface WebLibrary {
   families: readonly string[];
   internalKeys: readonly string[];
+  config: readonly string[];
 }
 
 interface JsTlaSteps {
@@ -7546,6 +7547,7 @@ export const compileToJsTla = (
         ]),
     ...(isWeb
       ? [
+          ...(model.web?.config ?? []),
           "CONSTANT WebRunScript <- PageRunScript",
           "CONSTANT EvalScript <- PageEvalScript",
           "CONSTANT WebParseModule <- PageParseModule",
@@ -7560,6 +7562,7 @@ export const compileToJsTla = (
           "CONSTANT BottomFrames <- WebBottomFrames",
           "CONSTANT WalkUnshown <- WebWalkUnshown",
           "CONSTANT UnknownStackName <- WebUnknownStackName",
+          ...(viewed.has("StackHeader") ? ["CONSTANT StackHeader <- WebStackHeader"] : []),
         ]
       : []),
     "",

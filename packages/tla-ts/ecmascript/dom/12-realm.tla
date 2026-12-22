@@ -152,6 +152,11 @@ WebInheritOwn(s, i) ==
   IN WebInheritOwn(SetO(s, own, WebPutProps(O(s, own), parent, parent.keys, 1)), i + 1)
 WebPutProps(o, from, keys, i) == IF i > Len(keys) THEN o ELSE WebPutProps(PutProp(o, keys[i], OrdinaryGetOwnProperty(from, keys[i])), from, keys, i + 1)
 \* The state that a page starts in, whose realm no page changes.
+\* What Worker.tla puts its own operators in the place of: a worker's tasks, the end of a page that keeps workers alive, and an exception
+\* that a worker doesn't handle.
+WebRunWorkerTask(s, task) == WebStopWhere("a worker without Worker.tla")
+WebLeaveWorkers(s, id) == s
+WebFailWorker(s, v, fields) == WebStopWhere("a worker without Worker.tla")
 WebRealmState == WebRealm(InitialState, "Window")
 WebInitialState == WebStartDocument(WebRealmState)
 

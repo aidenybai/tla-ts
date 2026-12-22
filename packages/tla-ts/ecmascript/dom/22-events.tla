@@ -334,6 +334,6 @@ WebReportFields(s, v, fields) ==
   IF WebState(s).isReporting THEN Keep(s) ELSE
      LET fired == WebFireWith(SetWebState(s, [isReporting |-> TRUE]), Intrinsic(s, "GlobalObject"), "ErrorEvent", N("error"), [cancelable |-> True] @@ fields)
          s1 == SetWebState(fired.s, [isReporting |-> FALSE])
-     IN IF Val(fired) # True THEN s1 ELSE IF WebPage(s1).worker = Absent THEN Keep(s1) ELSE IF WebPage(s1).worker.object = Null THEN Keep(s1) ELSE WorkerFailed(s1, v, fields)
+     IN IF Val(fired) # True THEN s1 ELSE IF WebPage(s1).worker = Absent THEN Keep(s1) ELSE IF WebPage(s1).worker.object = Null THEN Keep(s1) ELSE WebFailWorker(s1, v, fields)
 WebReportFor(s, callback, v) == WebInPage(s, WebPageOfCallback(s, callback), LAMBDA t : [s |-> WebReport(t, v)]).s
 Window_reportError(s, this, a) == Ok(WebInPage(s, WebPageOf(s, this), LAMBDA t : [s |-> WebReport(t, a[1])]).s, Undefined)

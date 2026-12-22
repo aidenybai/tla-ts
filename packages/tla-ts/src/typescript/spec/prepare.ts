@@ -136,7 +136,10 @@ const EXTENSION_TEXTS = [
   ["ESNative", NATIVE_MODULE],
 ] as const;
 
-const WEB_PROGRAM = EMPTY_PROGRAM.replace("EXTENDS ESRuntime", "EXTENDS ESRuntime, ESDom");
+const WEB_PROGRAM = EMPTY_PROGRAM.replace(
+  "EXTENDS ESRuntime",
+  "EXTENDS ESRuntime, ESDom, ESWorker",
+);
 
 const REALM_ROOTS = ["InitialState", "Intrinsics", "RealmProperties", "IntrinsicIndex"];
 
@@ -201,9 +204,10 @@ const prepareModules = (
   texts: readonly (readonly [string, string])[],
   extended: readonly PreparedModule[] = [],
   program = EMPTY_PROGRAM,
+  overrides = "",
 ): PreparedModule[] => {
   const modules = texts.map((entry) => prepare(entry[0], entry[1]));
-  const config = parseConfig(CONFIG);
+  const config = parseConfig(`${CONFIG}\n${overrides}`);
   const levels = new Map<Module, (OperatorLevels | undefined)[]>();
   let warning: string | undefined;
   createEnvironment(config, {
@@ -277,22 +281,48 @@ const prepareModules = (
 export interface WebRuntime {
   library: WebLibrary;
   text: string;
-  module: PreparedModule;
+  modules: PreparedModule[];
 }
 
-export const prepareWeb = (source: string, runtime: JsTlaRuntime): WebRuntime => {
-  const text = foldNames(
-    source.replace("MODULE DOM ", "MODULE ESDom ").replace("EXTENDS JS\n", "EXTENDS ESRuntime\n"),
+export interface WebSources {
+  dom: string;
+  worker: string;
+  /** What the worker module puts in the place of the DOM module's operators, as lines of a TLC config file. */
+  workerConfig: string;
+}
+
+export const prepareWeb = (given: WebSources, runtime: JsTlaRuntime): WebRuntime => {
+  const sources = [given.dom, given.worker].map((source) =>
+    source
+      .replace("MODULE DOM ", "MODULE ESDom ")
+      .replace("MODULE Worker ", "MODULE ESWorker ")
+      .replace("EXTENDS JS\n", "EXTENDS ESRuntime\n")
+      .replace("EXTENDS DOM\n", "EXTENDS ESDom\n"),
   );
+  const [dom, worker] = sources.map(foldNames);
+  const text = `${dom}\n${worker}`;
   return {
     library: {
       families: [...text.matchAll(/^(Web\w+)Builtin\(s, f, m,/gm)].map((match) => match[1]),
       internalKeys: [
-        ...new Set([...source.matchAll(/\bSV\("([^"]+)"\)/g)].map((match) => match[1])),
+        ...new Set(
+          sources.flatMap((source) =>
+            [...source.matchAll(/\bSV\("([^"]+)"\)/g)].map((match) => match[1]),
+          ),
+        ),
       ],
+      config: given.workerConfig.trim().split("\n"),
     },
     text,
-    module: prepareModules([["ESDom", text]], runtime.whole, WEB_PROGRAM)[0],
+    modules: prepareModules(
+      [
+        ["ESDom", dom],
+        ["ESWorker", worker],
+      ],
+      runtime.whole,
+      WEB_PROGRAM,
+      given.workerConfig,
+    ),
   };
 };
 

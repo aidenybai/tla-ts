@@ -164,7 +164,7 @@ WebRunTask(s, timer) ==
     [] task.kind = "fire" -> SetWebPage(WebFire(s, task.element, task.type).s, [delays |-> WebPage(s).delays \ {task.element}])
     [] task.kind = "image" -> ImageRunTask(s, task)
     [] task.kind = "socket" -> SocketRun(s, task)
-    [] task.kind = "worker" -> WorkerRunTask(s, task)
+    [] task.kind = "worker" -> WebRunWorkerTask(s, task)
     [] task.kind = "hashChange" -> WebHashChange(s, task)
     [] task.kind = "fetched" -> WebFetched(s, task)
     [] task.kind = "xhr" -> XhrRun(s, task)
@@ -214,3 +214,10 @@ WebRunTasks(s) ==
 WebBottomFrames(s, t, pos, r) == IF pos = <<>> THEN r ELSE VisitFrame(s, t, [kind |-> "top", pos |-> pos], r)
 WebWalkUnshown(s, t, e, r) == WalkFrames(s, t, e.next, e.site, r)
 WebUnknownStackName(message) == <<>>
+\* The first line of a stack, which the realm that made the error writes.
+WebStackHeader(s, error, t) ==
+  LET Write(there) ==
+        LET prepare == Get(there, Intrinsic(there, "Error"), SV("prepareStackTrace")) IN
+        IF IsAbrupt(prepare) THEN prepare
+        ELSE IF IsCallable(prepare.s, Val(prepare)) THEN WebStopWhere("a program's Error.prepareStackTrace") ELSE ErrorBuiltin(prepare.s, Undefined, "toString", error, <<>>, Undefined)
+  IN WebInPage(s, t.realm, Write)

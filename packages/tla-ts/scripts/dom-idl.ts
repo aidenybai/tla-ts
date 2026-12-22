@@ -410,7 +410,8 @@ export interface ImplementedOperators {
 export type SlotAttributes = ReadonlyMap<string, ReadonlySet<string>>;
 
 export interface WebTables {
-  text: string;
+  dom: string;
+  worker: string;
   members: { id: string; key: string; isImplemented: boolean }[];
 }
 
@@ -478,6 +479,7 @@ export const writeWebTables = (
   slots: SlotAttributes,
   models: ReadonlyMap<string, string>,
   styles: StyleData,
+  workerInterfaces: ReadonlySet<string>,
 ): WebTables => {
   const writeType = createTypeWriter(idl);
   const hasReactions = implemented.has("WebReact");
@@ -487,6 +489,8 @@ export const writeWebTables = (
   const heirLines: string[] = [];
   const propertyLines: string[] = [];
   const secureNames = new Map<string, Set<string>>();
+  const isWorkerInterface = (definition: WebInterface) =>
+    workerInterfaces.has(definition.name) || !getScopes(definition.attributes).includes("Window");
   const addSecureName = (owner: string, name: string) =>
     secureNames.set(owner, (secureNames.get(owner) ?? new Set()).add(name));
   const hiddenNames = new Map(SCOPES.map((scope) => [scope, new Map<string, Set<string>>()]));
@@ -541,7 +545,7 @@ export const writeWebTables = (
     const definition = idl.interfaces.get(name);
     if (definition !== undefined) visit(definition);
   }
-  for (const definition of ordered) {
+  const addInterface = (definition: WebInterface) => {
     const name = definition.name;
     const arms: string[] = [];
     const operatorPrefix = name === "console" ? "Console" : name;
@@ -1044,7 +1048,32 @@ export const writeWebTables = (
     builtins.push(
       `Web${name}Builtin(s, f, m, this, args, nt) ==\n${arms.map((arm, index) => `  ${index === 0 ? "CASE" : "  []"} ${arm}`).join("\n")}${arms.length === 0 ? "  " : "\n    [] OTHER -> "}WebStop(<<${getText(name)}, m>>)`,
     );
-  }
+  };
+  const takeNames = (owners: Map<string, Set<string>>) => {
+    const lines = [...owners].map(
+      (entry) =>
+        `<<${getText(entry[0])}, {${[...entry[1]].map((name) => `SV(${getText(name)})`).join(", ")}}>>`,
+    );
+    owners.clear();
+    return `<< ${lines.join(",\n     ")} >>`;
+  };
+  const takeTables = () => ({
+    lists: [
+      { name: "Interfaces", value: `<< ${interfaceLines.splice(0).join(",\n     ")} >>` },
+      { name: "Heirs", value: `<< ${heirLines.splice(0).join(",\n     ")} >>` },
+      { name: "RealmMembers", value: `<< ${propertyLines.splice(0).join(",\n     ")} >>` },
+      { name: "SecureNames", value: takeNames(secureNames) },
+    ],
+    hiddenNames: [...hiddenNames].map((entry) => ({ scope: entry[0], value: takeNames(entry[1]) })),
+    builtins: builtins.splice(0),
+  });
+  const writeIndex = (names: readonly string[], start: number) =>
+    `[${names.map((name, index) => `${name} |-> ${start + index + 1}`).join(",\n   ")}]`;
+  for (const definition of ordered) if (!isWorkerInterface(definition)) addInterface(definition);
+  const domTables = takeTables();
+  const domIntrinsicCount = intrinsicNames.length;
+  for (const definition of ordered) if (isWorkerInterface(definition)) addInterface(definition);
+  const workerTables = takeTables();
   const dictionaryLines = [...idl.dictionaries.keys()].map((name) => {
     const fields = getDictionaryFields(idl, name).map((field) => {
       const missing =
@@ -1060,13 +1089,23 @@ export const writeWebTables = (
   );
   return {
     members,
-    text: [
-      `WebInterfaces ==\n  << ${interfaceLines.join(",\n     ")} >>`,
-      `WebIntrinsicIndex ==\n  [${intrinsicNames.map((name, index) => `${name} |-> ${index + 1}`).join(",\n   ")}]`,
-      `WebHeirs ==\n  << ${heirLines.join(",\n     ")} >>`,
-      `WebRealmMembers ==\n  << ${propertyLines.join(",\n     ")} >>`,
-      `WebSecureNames ==\n  << ${[...secureNames].map((entry) => `<<${getText(entry[0])}, {${[...entry[1]].map((secureName) => `SV(${getText(secureName)})`).join(", ")}}>>`).join(",\n     ")} >>`,
-      `WebHiddenNames ==\n  [${[...hiddenNames].map((scope) => `${scope[0]} |-> << ${[...scope[1]].map((entry) => `<<${getText(entry[0])}, {${[...entry[1]].map((hiddenName) => `SV(${getText(hiddenName)})`).join(", ")}}>>`).join(",\n     ")} >>`).join(",\n   ")}]`,
+    worker: [
+      ...workerTables.lists.map(
+        (list) => `Worker${list.name} ==\n  Dom${list.name} \\o ${list.value}`,
+      ),
+      `WorkerIntrinsicIndex ==\n  DomIntrinsicIndex @@ ${writeIndex(intrinsicNames.slice(domIntrinsicCount), domIntrinsicCount)}`,
+      `WorkerHiddenNames ==\n  [${workerTables.hiddenNames.map((hidden, index) => `${hidden.scope} |-> ${hidden.scope === "Window" ? "DomHiddenNames" : domTables.hiddenNames[index].value} \\o ${hidden.value}`).join(",\n   ")}]`,
+      ...workerTables.builtins,
+    ].join("\n\n"),
+    dom: [
+      ...domTables.lists.flatMap((list) => [
+        `Dom${list.name} ==\n  ${list.value}`,
+        `Web${list.name} == Dom${list.name}`,
+      ]),
+      `DomIntrinsicIndex ==\n  ${writeIndex(intrinsicNames.slice(0, domIntrinsicCount), 0)}`,
+      "WebIntrinsicIndex == DomIntrinsicIndex",
+      `DomHiddenNames ==\n  ${domTables.hiddenNames[0].value}`,
+      "WebHiddenNames == [Window |-> DomHiddenNames]",
       `WebDictionaries ==\n  [${dictionaryLines.join(",\n   ")}]`,
       `WebEventInits ==\n  [${eventInits.join(",\n   ")}]`,
       `WebHandlerNames ==\n  {${getHandlerNames(idl).map(getUnits).join(", ")}}`,
@@ -1087,7 +1126,7 @@ export const writeWebTables = (
         return `${operator.dispatcher}(${operator.parameters}) ==\n  ${arms.length === 0 ? "" : `CASE ${arms.join("\n    [] ")}\n    [] OTHER -> `}WebStop(<<O(s, this).slots.iface, "${operator.kind}">>)`;
       }),
       writeStyleTables(styles),
-      ...builtins,
+      ...domTables.builtins,
     ].join("\n\n"),
   };
 };
