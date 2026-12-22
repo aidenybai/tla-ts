@@ -99,7 +99,7 @@ const resolveImport = (
     require(resolver).resolve();
   } finally {
     hooks.deregister();
-    delete require.cache[url.fileURLToPath(resolver)];
+    require.cache[url.fileURLToPath(resolver)] = undefined;
   }
   if (resolved.error !== undefined) throw resolved.error;
   return resolved.url;
