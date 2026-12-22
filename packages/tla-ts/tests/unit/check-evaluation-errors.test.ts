@@ -1354,6 +1354,44 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each([undefined, 1])(
+    "names an action with parameters that the configuration replaces with a value, with coverage %s",
+    async (coverage) => {
+      const result = await check({
+        source:
+          "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nAdd == x < 2 /\\ x' = x + 1\nSet(n) ==\n  /\\ n < 9\n  /\\ UNCHANGED x\nNext == Add \\/ \\E n \\in {1} : Set(n)\n====",
+        config: "INIT Init\nNEXT Next\nCONSTANT Set = TRUE",
+        coverage,
+      });
+      expect([result.failure?.message, result.failure?.trace?.at(-1)?.action]).toEqual([
+        "Successor state is not completely specified by action Set of the next-state relation. The following variable is not defined: x.\n",
+        "Set",
+      ]);
+      expect(result.coverage?.relations.map((relation) => relation.label)).toEqual(
+        coverage && [
+          "Init line 4, col 1 to line 4, col 4 of module M",
+          "Add line 5, col 1 to line 5, col 3 of module M",
+          "Set line 6, col 1 to line 6, col 6 of module M (9 31 9 36)",
+        ],
+      );
+    },
+  );
+
+  it.each(["Set(1)", "One"])(
+    "rejects an invariant that names the action %s, which the configuration replaces with a value, as SANY's level counts the action",
+    async (action) => {
+      await expect(
+        check({
+          source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x < 2 /\\ x' = x + 1\nSet(n) == x' = n\nOne == x' = 1\nInv == x < 9 \\/ ${action}\n====`,
+          config:
+            "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\nCONSTANTS Set = TRUE\nOne = TRUE",
+        }),
+      ).rejects.toThrow(
+        "The invariant Inv is not a state predicate (one with no primes or temporal operators).",
+      );
+    },
+  );
+
   it("blames the name of an action the configuration replaces with a model value", async () => {
     const result = await check({
       source:

@@ -606,10 +606,10 @@ const getActions = (
       ? undefined
       : environment.builtins.get(getOperatorName(expression) ?? "");
     const standard = builtin && getStandardDefinition(builtin.name, environment);
-    const overridden =
-      builtin || isLocallyResolved(expression)
-        ? undefined
-        : environment.definitions.get(getOperatorName(expression) ?? "");
+    const overridden = isLocallyResolved(expression)
+      ? undefined
+      : (environment.configuredDefinitions.get(getOperatorName(expression) ?? "") ??
+        (builtin ? undefined : environment.definitions.get(getOperatorName(expression) ?? "")));
     actions.push(
       overridden?.kind === "Operator"
         ? {
