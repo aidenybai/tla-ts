@@ -183,7 +183,9 @@ export const checkWithClock = async (
       (attemptOptions.moduleOperators?.length ?? 0) > 0;
     const attempt = createAttempt(hostKeys);
     if (isSequential) {
-      if (transfer !== undefined) attempt.onProgress({ kind: "one-worker" });
+      if (transfer !== undefined && attemptOptions.getWorkerProgram === undefined) {
+        attempt.onProgress({ kind: "one-worker" });
+      }
       return checkSequentially({ ...attemptOptions, config, ...attempt }, startedAt, clock);
     }
     return checkSequentially({ ...attemptOptions, config, ...attempt }, startedAt, clock, {

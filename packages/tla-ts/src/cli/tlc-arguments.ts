@@ -66,6 +66,7 @@ export interface SeededArguments extends TlcArguments {
   seed: bigint;
   fingerprintIndex: number;
   workers: number;
+  hasWorkersOption: boolean;
 }
 
 export interface RuntimeInvariantTemplate {
@@ -844,6 +845,7 @@ const drawUint32 = () => BigInt(Math.floor(Math.random() * 2 ** 32));
 export const drawSeeds = (args: TlcArguments, workers: number): SeededArguments => ({
   ...args,
   workers: args.workers ?? workers,
+  hasWorkersOption: args.workers !== undefined,
   fingerprintIndex:
     args.fingerprintIndex ?? Math.floor(Math.random() * FINGERPRINT_POLYNOMIAL_COUNT),
   seed: args.seed ?? BigInt.asIntN(64, (drawUint32() << 32n) | drawUint32()),

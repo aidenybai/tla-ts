@@ -621,6 +621,7 @@ const checkSpec = async (
         errorCodes: args.errorCodes,
         version,
         onProgress: (progress) => {
+          if (progress.kind === "one-worker" && !args.hasWorkersOption) return;
           if (
             held !== undefined &&
             progress.kind === (compiled?.isLowered === true ? "progress" : "initial-states-started")

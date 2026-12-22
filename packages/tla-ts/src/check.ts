@@ -2323,6 +2323,9 @@ const searchStates = (
     !isNextSplit &&
     !is174 &&
     !isExpressionImpure([next], environment, "replayed");
+  if (options.getWorkerProgram !== undefined && !isWorkerStartDue) {
+    options.onProgress?.({ kind: "one-worker" });
+  }
   const startWorkers = (index: number) => {
     isWorkerStartDue = false;
     launched.workers = launchWorkers?.();
