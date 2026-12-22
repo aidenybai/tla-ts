@@ -3229,7 +3229,7 @@ export const run = (n: number) => {
       [48, 41],
       [55, 47],
     ],
-    fix: "For an exact match in the default search, save the text length before lowercasing and removing diacritics. Use the original length to set the inclusive end of the highlight. Check both lengths against [the minimum match length](https://github.com/krisk/Fuse/blob/457fe762c6418357896d78311f7def8c937a64f8/docs/fuzzy-search.md#L96-L100). A minimum of seven now excludes `Straße` even though `strasse` has seven letters. Partial matches and extended search still need a separate mapping from normalized offsets.",
+    fix: "For an exact match in the default search, save the text length before lowercasing and removing diacritics. Use the original length to set the inclusive end of the highlight. Check both lengths against [the minimum match length](https://github.com/krisk/Fuse/blob/457fe762c6418357896d78311f7def8c937a64f8/docs/fuzzy-search.md#L96-L100). A minimum of seven now excludes `Straße` even though `strasse` has seven letters. Partial matches and extended search still need a separate mapping from normalized offsets.\n\nThe patch below targets `457fe76`. Fuse moved the [exact match check at c93ed10](https://github.com/krisk/Fuse/blob/c93ed10df0716a35260b762b3fd8346a3c0896c8/src/search/fuzzy/index.ts#L113-L136) to `src/search/fuzzy/index.ts`.",
     patch: `diff --git a/src/search/bitap/index.ts b/src/search/bitap/index.ts
 --- a/src/search/bitap/index.ts
 +++ b/src/search/bitap/index.ts
@@ -5468,7 +5468,7 @@ export const run = (n: number) => {
       [0, 168],
       [0, 192],
     ],
-    fix: "Split at the first slash outside square brackets. Pass both complete parts to the existing date and duration parsers, preserving slashes in either zone name.",
+    fix: "Split at the first slash outside square brackets. Pass both complete parts to the existing date and duration parsers, preserving slashes in either zone name.\n\nThe patch below targets `Interval.fromISO` at `4262a38`. In the [interval parser at f427515](https://github.com/moment/luxon/blob/f427515a38f6a671f8de663e6bcc040ed81f114e/src/interval.js#L136-L163), change only how the parser splits the input. Keep the handling of partial dates.",
     patch: `diff --git a/src/interval.js b/src/interval.js
 --- a/src/interval.js
 +++ b/src/interval.js

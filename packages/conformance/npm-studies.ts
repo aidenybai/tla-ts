@@ -6240,7 +6240,7 @@ index bd00d42..79eaeb1 100644
     example:
       "A lookup for `red` returns `blue` in the first map. The second map has no `red` key. Changing the insertion order should preserve equality, but swapping a key and its value should change the result.",
     cause:
-      "Lodash compares maps as lists of key and value pairs. It ignored the order of the pairs and then ignored the order inside each pair. The patch limits the unordered comparison to the list of entries. It also preserves the order of arrays inside sets.",
+      "Lodash compares maps as lists of key and value pairs. It ignored the order of the pairs and then ignored the order inside each pair. The patch limits the unordered comparison to the list of entries. It also preserves the order of arrays inside sets.\n\n[Lodash issue 3428](https://github.com/lodash/lodash/issues/3428) reports the same key and value swap. The patch below targets `4f0b76e`. In the [map comparison at 2b5e6f7](https://github.com/lodash/lodash/blob/2b5e6f7399a7b48005140b5d5c6bc6c0e62919a8/lodash.js#L5832-L5842), change only `lodash.js`. The separate `_equalByTag.js` file is absent.",
     action: "compare(true, false)",
     observation: "isEqualMap",
     actual: true,
@@ -7580,9 +7580,9 @@ index 5d99a8b..00bf439 100644
     summary:
       "`strictDeepEqual` missed a setter. Both scores read as 18, but only one object let the caller change the score.",
     example:
-      "Two scorecards use the same getter, but only one has a setter. Assigning a new score works on that card alone. The strict comparison promises to check property descriptors, so it should distinguish the cards.",
+      "Two scorecards use the same getter, but only one has a setter. Assigning a new score works on that card alone. The strict comparison promises to check [property descriptors](https://github.com/planttheidea/fast-equals/blob/710db83558e59e51b1bccdb6cbb1218bf4ae3395/README.md#L244-L250), so it should distinguish the cards.",
     cause:
-      "The comparator checked the value and the `configurable`, `enumerable` and `writable` flags. Neither accessor property has a `writable` flag. The patch also compares the presence of getters and setters.",
+      "The comparator checked the value and the `configurable`, `enumerable` and `writable` flags. Neither accessor property has a `writable` flag. The patch also compares the presence of getters and setters.\n\nThe patch below targets `710db83`. In the [descriptor comparison at 7017a87](https://github.com/planttheidea/fast-equals/blob/7017a87449ad9a27f57943c8906a8b1c0ba25b45/src/utils.ts#L78-L88), check for accessors alongside the descriptor flags. The patch does not compare getter or setter identity.",
     action: "compare(false, false)",
     observation: "equal",
     actual: true,
@@ -8023,7 +8023,7 @@ index 2ea7f1a..ec38837 100644
     example:
       "The first playlist has one track that links to itself. The second plays an intro, then repeats its second track. Comparing the second playlist with the first gave `true`. Swapping the arguments gave `false`.",
     cause:
-      "Underscore checked whether it had visited a track on the left. It missed the first repeated track on the right. The patch checks both paths and accepts a repeat only when the same pair of tracks appeared together earlier.",
+      "Underscore checked whether it had visited a track on the left. It missed the first repeated track on the right. The patch checks both paths and accepts a repeat only when the same pair of tracks appeared together earlier.\n\nThe patch below targets `4a4019e`. The [cycle tracker at 6b47c22](https://github.com/jashkenas/underscore/blob/6b47c22d0271cc166391de342a71b024a609a48c/modules/isEqual.js#L27-L75) has a `Map` implementation and an array fallback. Both need to track repeats on the right. I tested a second map for reverse lookups on that revision. I timed 15 paired batches of 60,000 comparisons between two `{ x: 2, y: 3 }` objects in one Node process. The median slowdown was 31%. The patch below uses arrays.",
     action: "compare(true, false)",
     observation: "forward",
     actual: true,
@@ -241646,7 +241646,7 @@ const STUDIES_13: NpmStudy[] = [
     example:
       "The [README](https://github.com/kelektiv/node-cron/blob/041447f1645dab0e57a25943a122ec271f86db85/README.md?plain=1#L231) says `nextDates(count)` returns upcoming dates for `onTick`. On a job scheduled for 1 January each year, `job.nextDates(9)` threw a `CronError`. So did `nextDates(3)` on the leap day schedule `0 0 29 2 *`, even though consecutive dates are at most eight years apart. [Issue 1114](https://github.com/kelektiv/node-cron/issues/1114) reports the error and [pull request 1115](https://github.com/kelektiv/node-cron/pull/1115) proposes the same fix.",
     cause:
-      "`getNextDateFrom` measured its eight-year search limit from the current time for every date in the list. In June 2025, the limit fell in June 2033, before the ninth match in January 2034. The patch measures eight years from the start of each search. Impossible dates such as 30 February still trigger an error.",
+      "`getNextDateFrom` measured its eight-year search limit from the current time for every date in the list. In June 2025, the limit fell in June 2033, before the ninth match in January 2034. The patch measures eight years from the start of each search. Impossible dates such as 30 February still trigger an error.\n\nThe patch below targets `041447f`. The [search limit at 8c7ae06](https://github.com/kelektiv/node-cron/blob/8c7ae0611e44f7711ebba246e4d43c66bea86866/src/time.ts#L298-L308) still starts at `DateTime.now()`. The loop no longer has the lint comment shown below.",
     action: "checkYearlyDates()",
     observation: "count",
     actual: 0,
@@ -246595,7 +246595,7 @@ const STUDIES_18: NpmStudy[] = [
     example:
       "A CSS minifier can shorten `rgba(255, 0, 0, 0.5)` to `rgba(255, 0, 0, .5)` without changing the color. The parser returns the correct alpha for `0.5` but loses the transparency with `.5`. The same problem affects `hsla(120, 100%, 50%, .3)`. The [README](https://github.com/WickyNilliams/pure-color/blob/22add01e19613a9a2297757cdb6882785338412f/README.md?plain=1#L5) lists support for both formats. [Issue #11](https://github.com/WickyNilliams/pure-color/issues/11) listed this case first in 2020, and [PR #12](https://github.com/WickyNilliams/pure-color/pull/12) proposed matching numbers that start with a decimal point.",
     cause:
-      'The regular expression requires a digit before the decimal point, so it matches only `5` in `.5`. The parser then clamps the alpha to `1`. The patch follows PR #12 for numbers that start with a decimal point. It also treats `.5` as `0` in an RGB channel, matching the result for `0.5`, since `parseInt(".5", 10)` returns `NaN`.',
+      'The regular expression requires a digit before the decimal point, so it matches only `5` in `.5`. The parser then clamps the alpha to `1`. The patch follows PR #12 for numbers that start with a decimal point. It also treats `.5` as `0` in an RGB channel, matching the result for `0.5`, since `parseInt(".5", 10)` returns `NaN`.\n\nThe patch below targets `22add01`. In the [RGB channel parser at 5d55b88](https://github.com/WickyNilliams/pure-color/blob/5d55b887e28ca8c4293e960489d7d81a51ef420c/parse/rgb.js#L9-L19), apply the fallback to the three color channels. Keep `parseFloat` for alpha.',
     action: "parseAlphaWithoutLeadingZero()",
     observation: "alphaPercent",
     actual: 100,
@@ -247010,7 +247010,7 @@ const STUDIES_19: NpmStudy[] = [
     example:
       'The [documentation](https://github.com/microsoft/node-jsonc-parser/blob/3c9b4203d663061d87d4d34dd0004690aef94db5/src/main.ts#L136-L141) says `stripComments` replaces each comment character except line breaks. Each comment after the start of the text adds one extra character. When a comment starts on a new line, the extra character is a line break. `stripComments("{\\n// c\\n}", " ")` turns three lines into four. [Pull request 148](https://github.com/microsoft/node-jsonc-parser/pull/148) proposes a fix.',
     cause:
-      "The scanner set `start = pos - 1` when `pos` already pointed to the first slash. In `{} // end`, the token has offset `3` and length `6`, but `getTokenValue()` includes the preceding space. `stripComments` replaces all seven characters in that value. The patch sets `start = pos`.",
+      "The scanner set `start = pos - 1` when `pos` already pointed to the first slash. In `{} // end`, the token has offset `3` and length `6`, but `getTokenValue()` includes the preceding space. `stripComments` replaces all seven characters in that value. The patch sets `start = pos`.\n\nThe patch below targets `3c9b420`. The [slash case at edc18ef](https://github.com/microsoft/node-jsonc-parser/blob/edc18ef86cf20f7190f41c15e92d57a7ff8acb4c/src/impl/scanner.ts#L247-L257) now has its own braces. Keep them when correcting the start offset.",
     action: "checkCommentAfterBraces()",
     observation: "text",
     actual: "{} *******",
@@ -251992,7 +251992,7 @@ const STUDIES_24: NpmStudy[] = [
     example:
       "A snap tool checks for an exact match after a 180° rotation. The [point test](https://github.com/fabricjs/fabric.js/blob/ce64f450bad811750cb5a75aa749fc1502c644be/src/Point.spec.ts#L560-L565) requires exactly `(-5, -1)` for a positive half-turn. The [sine helper](https://github.com/fabricjs/fabric.js/blob/ce64f450bad811750cb5a75aa749fc1502c644be/src/util/misc/sin.ts#L4-L25) aims to return exact values for known angles. Rotating in the opposite direction misses the same snap point, and rounding down to a pixel gives row `-2` instead of `-1`.",
     cause:
-      "The sine helper compared a signed count of quarter-turns with positive case labels. A negative half-turn gave `-2`, so the helper called `Math.sin` instead of returning zero. The patch matches cases using the absolute angle and keeps the original sign for signed results.",
+      "The sine helper compared a signed count of quarter-turns with positive case labels. A negative half-turn gave `-2`, so the helper called `Math.sin` instead of returning zero. The patch matches cases using the absolute angle and keeps the original sign for signed results.\n\nThe patch below targets `ce64f45`. Fabric moved the [sine helper at ee8036b](https://github.com/fabricjs/fabric.js/blob/ee8036ba37249291576fe880a1c37f70b7d9f3a4/packages/core/src/util/misc/sin.ts#L12-L22) to `packages/core/src/util/misc/sin.ts`.",
     action: "negativeTurn()",
     observation: "result",
     actual: "false",
@@ -252022,7 +252022,7 @@ const STUDIES_24: NpmStudy[] = [
     example:
       "A drawing tool uses unit vectors to mark the edges of a 270° sector. Move the cursor along the starting ray to the right of the center. The [angle test](https://github.com/fabricjs/fabric.js/blob/ce64f450bad811750cb5a75aa749fc1502c644be/src/util/misc/vectors.ts#L85-L99) accepts the cursor at one unit and rejects it at two. The [upstream tests](https://github.com/fabricjs/fabric.js/blob/ce64f450bad811750cb5a75aa749fc1502c644be/src/util/misc/vectors.spec.ts#L19-L64) cover both endpoints and vectors of different lengths.",
     cause:
-      "The equality check accepts a vector on a boundary ray only if its length matches the boundary vector's length. For angles over 180°, the cross product test then excludes the smaller sector and both boundary rays. The patch includes both rays by accepting vectors in either closed half-plane.",
+      "The equality check accepts a vector on a boundary ray only if its length matches the boundary vector's length. For angles over 180°, the cross product test then excludes the smaller sector and both boundary rays. The patch includes nonzero vectors on either ray. It keeps the zero vector outside a reflex angle.\n\nThe patch below targets `ce64f45`. Fabric moved the [angle test at ee8036b](https://github.com/fabricjs/fabric.js/blob/ee8036ba37249291576fe880a1c37f70b7d9f3a4/packages/core/src/util/misc/vectors.ts#L96-L100) to `packages/core/src/util/misc/vectors.ts`.",
     action: "longerVector()",
     observation: "result",
     actual: "false",
@@ -252035,8 +252035,19 @@ const STUDIES_24: NpmStudy[] = [
     states: 2,
     model:
       'import { createVector, isBetweenVectors } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nconst check = (length: number) => {\n  const origin = { x: 0, y: 0 };\n  const t = createVector(origin, { x: length, y: 0 });\n  const a = createVector(origin, { x: 1, y: 0 });\n  const b = createVector(origin, { x: 0, y: -1 });\n  tested = true;\n  result = String(isBetweenVectors(t, a, b));\n  expected = "true";\n};\n\nexport const longerVector = () => check(2);\nexport const unitVector = () => check(1);\nexport const includesStartingRay = () => !tested || result === expected;\n',
-    patch:
-      "diff --git a/src/util/misc/vectors.ts b/src/util/misc/vectors.ts\nindex b0ed47e..cd4ed42 100644\n--- a/src/util/misc/vectors.ts\n+++ b/src/util/misc/vectors.ts\n@@ -96,5 +96,5 @@ export const isBetweenVectors = (t: Point, a: Point, b: Point): boolean => {\n   const AxB = crossProduct(a, b),\n     AxT = crossProduct(a, t),\n     BxT = crossProduct(b, t);\n-  return AxB >= 0 ? AxT >= 0 && BxT <= 0 : !(AxT <= 0 && BxT >= 0);\n+  return AxB >= 0 ? AxT >= 0 && BxT <= 0 : AxT >= 0 || BxT <= 0;\n };\n",
+    patch: `diff --git a/src/util/misc/vectors.ts b/src/util/misc/vectors.ts
+index b0ed47e..d85d239 100644
+--- a/src/util/misc/vectors.ts
++++ b/src/util/misc/vectors.ts
+@@ -96,5 +96,6 @@ export const isBetweenVectors = (t: Point, a: Point, b: Point): boolean => {
+   const AxB = crossProduct(a, b),
+     AxT = crossProduct(a, t),
+     BxT = crossProduct(b, t);
+-  return AxB >= 0 ? AxT >= 0 && BxT <= 0 : !(AxT <= 0 && BxT >= 0);
++  if (AxB >= 0) return AxT >= 0 && BxT <= 0;
++  return (t.x !== 0 || t.y !== 0) && (AxT >= 0 || BxT <= 0);
+ };
+`,
   },
   {
     name: "@flatten-js/core",
@@ -252449,7 +252460,7 @@ const STUDIES_24: NpmStudy[] = [
     example:
       "After a tenth of a second, a logo scaling up on a spring reaches 34% of its final size at 30 fps. At 10 fps, it reaches 16%. The [spring parameters](https://github.com/remotion-dev/remotion/blob/cb0fd4d3c3211ac016b6214925e7e93a422cde5e/packages/docs/docs/spring.mdx#L37-L43) specify the frame number and frame rate. One frame at 10 fps and three at 30 fps represent the same elapsed time.",
     cause:
-      "The solver advances its timestamp by the full frame interval but uses at most 64 ms to calculate the spring's motion. At 10 fps, that discards 36 ms per frame. The patch uses the full interval in the closed-form solution.",
+      "The solver advances its timestamp by the full frame interval but uses at most 64 ms to calculate the spring's motion. At 10 fps, that discards 36 ms per frame. The patch uses the full interval in the closed-form solution.\n\nThe patch below targets `cb0fd4d`. The [spring calculation at ee9b413](https://github.com/remotion-dev/remotion/blob/ee9b4139824636e15a6b56c6543fa2baf65f85bf/packages/core/src/spring/spring-utils.ts#L46-L56) now caches coefficients by elapsed time. Use the full interval for the cache key too.",
     action: "tenFps()",
     observation: "result",
     actual: "16",
@@ -259110,7 +259121,7 @@ const STUDIES_33: NpmStudy[] = [
     example:
       "A designer lowers the threshold for a black and white filter from 1 to 0. The [threshold comparison](https://github.com/fabricjs/fabric.js/blob/ce64f450bad811750cb5a75aa749fc1502c644be/src/color/Color.ts#L157-L167) turns any shade at or above the cutoff white. The [red swatch test](https://github.com/fabricjs/fabric.js/blob/ce64f450bad811750cb5a75aa749fc1502c644be/src/color/color.test.ts#L155-L167) expects white at 1, so the output should stay white at 0. [Pull request 11296](https://github.com/fabricjs/fabric.js/pull/11296) reports the same reversal for dark gray.",
     cause:
-      "The expression `threshold || 127` replaced zero with 127, putting red below the cutoff. The patch uses `??` to keep zero and retain the fallback for a missing threshold.",
+      "The expression `threshold || 127` replaced zero with 127, putting red below the cutoff. The patch uses `??` to keep zero and retain the fallback for a missing threshold.\n\nThe patch below targets `ce64f45`. Fabric moved the [threshold comparison at ee8036b](https://github.com/fabricjs/fabric.js/blob/ee8036ba37249291576fe880a1c37f70b7d9f3a4/packages/core/src/color/Color.ts#L161-L171) to `packages/core/src/color/Color.ts`.",
     action: "zeroThreshold()",
     observation: "result",
     actual: "[0,0,0,1]",
@@ -259638,7 +259649,7 @@ const STUDIES_34: NpmStudy[] = [
     example:
       "A matrix holds a single measurement, `12`. [Removing all size-one dimensions](https://github.com/stdlib-js/ndarray-base-remove-singleton-dimensions/blob/00396f08f2d64b482f49830c3f39c0622ba577fb/README.md#L76-L106) should produce a scalar view `y`. The [base ndarray constructor](https://github.com/stdlib-js/ndarray-base-ctor/blob/8e39281fe3e7e956e84c43660aa9d70a801702c7/README.md#L104-L117) specifies shape `[]` and strides `[0]` for that view. Reading `y` still gave `12`, but the first element of `prependSingletonDimensions(y, 1, false)` was `undefined`.",
     cause:
-      "The loop kept a stride only when it kept the corresponding axis. Removing every axis left both the shape and stride arrays empty. When the new shape is empty, the patch adds the required zero stride before constructing the view.",
+      "The loop kept a stride only when it kept the corresponding axis. Removing every axis left both the shape and stride arrays empty. When the new shape is empty, the patch adds the required zero stride before constructing the view.\n\nThe patch below targets `00396f0`. The [removeSingletonDimensions at 8c4a4b8](https://github.com/stdlib-js/ndarray-base-remove-singleton-dimensions/blob/8c4a4b8bc2235c4978c10ccaa6cff823a125ee7b/lib/main.js#L55-L79) function now takes a `writable` argument. Keep the read-only option when adding the zero stride.",
     action: "singleCell()",
     observation: "result",
     actual: "[]",
@@ -260821,7 +260832,7 @@ const STUDIES_37: NpmStudy[] = [
     example:
       "A rotation can eliminate a matrix entry without changing the length of the column. Version 0.2.3 exposes `drotg.assign`. The [drotg interface](https://github.com/stdlib-js/blas-base-drotg/blob/def229173f590645254e6fbe7884a4766d55cc96/README.md#L80-L104) follows the [BLAS rotation equations](https://netlib.org/lapack/explore-html/d7/dc5/group__rotg_gaafa91c51f75df6c3f2182032a221c2db.html). The entries are three and four times `3e307`, so the column length is `5 × 3e307`. That fits in a double.",
     cause:
-      "The sum of the magnitudes overflowed. Dividing both inputs by infinity gave two zeros, and multiplying their length by infinity produced `NaN`. When the sum of two finite magnitudes overflows, the patch divides both inputs by `2^1023`. It computes the rotation coefficients at that scale before multiplying the signed radius by `2^1023`.",
+      "The sum of the magnitudes overflowed. Dividing both inputs by infinity gave two zeros, and multiplying their length by infinity produced `NaN`. When the sum of two finite magnitudes overflows, the patch divides both inputs by `2^1023`. It computes the rotation coefficients at that scale before multiplying the signed radius by `2^1023`.\n\nThe patch below targets `def2291`. The [array implementation at 843bc5d](https://github.com/stdlib-js/blas-base-drotg/blob/843bc5d08909e7b9e926d550f66ebe7f07441482/lib/ndarray.js#L83-L98) takes arrays and computes the rotation in `lib/ndarray.js`.",
     action: "largeColumn()",
     observation: "result",
     actual: "NaN",
@@ -264295,7 +264306,7 @@ const STUDIES_44: NpmStudy[] = [
     example:
       "A file list uses a custom metric table to show exact byte counts in one column. The summary uses the [default metric display](https://github.com/75lb/byte-size/blob/2e391037902390845aa75c2a6fd43d9011c6e38b/README.md#L37-L44). The [options documentation](https://github.com/75lb/byte-size/blob/2e391037902390845aa75c2a6fd43d9011c6e38b/README.md#L87-L109) reserves `byteSize.defaultOptions()` for changes that last for the entire process. A custom table passed to one call should leave the [1,000-byte example](https://github.com/75lb/byte-size/blob/2e391037902390845aa75c2a6fd43d9011c6e38b/test.js#L12-L16) unchanged.",
     cause:
-      "Each call merges `customUnits` into the shared `referenceTables` object. A custom table named `metric` replaces the default until another assignment overwrites it or the module reloads. The patch looks for the requested table in the merged options for that call first and leaves the built-in tables intact.",
+      "Each call merges `customUnits` into the shared `referenceTables` object. A custom table named `metric` replaces the default until another assignment overwrites it or the module reloads. The patch looks for the requested table in the merged options for that call first and leaves the built-in tables intact.\n\nThe patch below targets `2e39103`. After changing the [unit lookup at ae5d2a2](https://github.com/75lb/byte-size/blob/ae5d2a2d0408a1e81f12ac5c4c48a9168246ad40/index.js#L77-L87), install `@75lb/nature` and run `npm run dist` to rebuild `dist/index.cjs` for CommonJS.",
     action: "afterCustom()",
     observation: "result",
     actual: "1,000 B",
@@ -266786,7 +266797,7 @@ const STUDIES_48: NpmStudy[] = [
     example:
       "Two samples contain zero and 2⁶⁵ particles. Both counts lie exactly 2⁶⁴ particles from their mean. The [population standard deviation](https://github.com/stdlib-js/stats-strided-sstdevpn/blob/0aa3e0e97cce32b31d722e12f151253f871b13e7/README.md#L40-L55) therefore equals 2⁶⁴. The [population test](https://github.com/stdlib-js/stats-strided-sstdevpn/blob/0aa3e0e97cce32b31d722e12f151253f871b13e7/test/test.ndarray.js#L46-L59) takes the square root before rounding the result to single precision.",
     cause:
-      "The JavaScript implementation takes the square root after rounding the variance to single precision. Here the variance is 2¹²⁸, beyond the float32 range. If the variance calculation returns positive infinity or `NaN` with a valid divisor, the patch repeats both passes in double precision. It rounds the result to single precision after taking the square root.",
+      "The JavaScript implementation takes the square root after rounding the variance to single precision. Here the variance is 2¹²⁸, beyond the float32 range. If the variance calculation returns positive infinity or `NaN` with a valid divisor, the patch repeats both passes in double precision. It rounds the result to single precision after taking the square root.\n\nThe patch below targets `0aa3e0e`. In the updated [dependency list at 4fe0e72](https://github.com/stdlib-js/stats-strided-sstdevpn/blob/4fe0e72ed3bd9dfd386e5d00d7a150c138d1eb00/package.json#L59-L72), move the float32 conversion helper from development dependencies to runtime dependencies.",
     action: "highCount()",
     observation: "result",
     actual: "Infinity",
@@ -274279,7 +274290,7 @@ const STUDIES_58: NpmStudy[] = [
     example:
       'A document editor uses the heading "Appendices" for several attachments. When only one remains, the [singularize API](https://github.com/trananhtung/inflectkit/blob/cded74cdab763da498fcf26c11c462b08a60bf15/src/index.ts#L16-L19) should give "Appendix". The [plural rule](https://github.com/trananhtung/inflectkit/blob/cded74cdab763da498fcf26c11c462b08a60bf15/src/rules.ts#L18-L20) already converts "appendix" to "appendices". The editor instead displays "Appendice".',
     cause:
-      'The rule that changes "ices" back to "ix" recognizes only the stem "matr". For "appendices", the fallback removes the final "s". The patch adds "append" to the same rule.',
+      'The rule that changes "ices" back to "ix" recognizes only the stem "matr". For "appendices", the fallback removes the final "s". The patch adds "append" to the same rule.\n\nThe patch below targets `cded74c`. The [singular rules at 3f6793c](https://github.com/trananhtung/inflectkit/blob/3f6793c68a9aac84509f8f4f082a3f41a483ab47/src/rules.ts#L54-L64) still use a lowercase `ix` suffix. The change fixes `appendices` and `Appendices`, but `APPENDICES` becomes `APPENDix`.',
     action: "oneAppendix()",
     observation: "result",
     actual: "appendice",
@@ -275778,7 +275789,7 @@ const STUDIES_60: NpmStudy[] = [
     example:
       "A chart compares byte offsets. The first offset is the last byte of a 512 TiB volume, counting from zero. The [rangeLog contract](https://github.com/leeoniya/uPlot/blob/e995b061e9fc5476a6d862cd2fb2ebc7452ca012/dist/uPlot.d.ts#L135-L136) calls for outward rounding. On a [base 2 axis with full magnitudes](https://github.com/leeoniya/uPlot/blob/e995b061e9fc5476a6d862cd2fb2ebc7452ca012/demos/log-scales2.html#L91-L115), the first bound must be 256 TiB to include that offset. A [related discussion of log scale limits](https://github.com/leeoniya/uPlot/issues/1052#issuecomment-2802048496) explains why the axis should extend to a tick beyond the data.",
     cause:
-      "`Math.log2(562949953421311)` rounds to exactly `49`. Taking the floor leaves 49, so the lower bound becomes 2 to the power of 49. The patch compares each signed binary bound to its input and moves it one power outward if it excludes the endpoint.",
+      "`Math.log2(562949953421311)` rounds to exactly `49`. Taking the floor leaves 49, so the lower bound becomes 2 to the power of 49. The patch compares each signed binary bound to its input and moves it one power outward if it excludes the endpoint.\n\nThe patch below targets `e995b06`. In the [logBound function at 1d5dd39](https://github.com/leeoniya/uPlot/blob/1d5dd39b5aefa7f90e4811c05e055999cf2b4392/src/utils.js#L94-L109), correct each binary bound before `rangeLog` checks whether the rounded endpoints coincide.",
     action: "belowPower()",
     observation: "result",
     actual: "562949953421312,1125899906842624",
@@ -275968,7 +275979,7 @@ const STUDIES_61: NpmStudy[] = [
     example:
       "A chart needs two distinct series colors. The [palette options](https://github.com/gilbarbara/colorizr/blob/12655288859f75bc8608617ebd82d017356d1150/src/palette.ts#L18-L42) apply saturation and lightness to the base color before generating a [hue-rotated palette](https://github.com/gilbarbara/colorizr/blob/12655288859f75bc8608617ebd82d017356d1150/docs/src/content/docs/generators/palette.mdx#L1-L20). Adjusting gray gives red as the first swatch. The second swatch should sit 180 degrees away, as it does when you start with red. Starting with gray gave two red swatches.",
     cause:
-      "`palette` rotates the original gray before applying saturation. The intermediate hex color stays gray, so converting it back to HSL resets the hue to zero. When that intermediate color has zero saturation, the patch uses the base hue plus the rotation angle.",
+      "`palette` rotates the original gray before applying saturation. The intermediate hex color stays gray, so converting it back to HSL resets the hue to zero. When that intermediate color has zero saturation, the patch uses the base hue plus the rotation angle.\n\nThe patch below targets `1265528`. The [palette imports at f076f73](https://github.com/gilbarbara/colorizr/blob/f076f730f3da8174b13b69b0a578fca8c5094e6f/src/palette.ts#L3-L13) now include `isNumberInRange`. Keep that import when adding the hue calculation.",
     action: "grayBase()",
     observation: "result",
     actual: "#ff0000,#ff0000",
