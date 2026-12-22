@@ -17,6 +17,7 @@
 \input{sitestyle}
 
 \emergencystretch=1em
+\makeatletter\@beginparpenalty=10000 \makeatother
 
 \newcommand{\code}[1]{\texttt{#1}}
 \newcommand{\pending}[1]{\textcolor{destructive}{[#1]}}
@@ -42,17 +43,18 @@
 \maketitle
 
 \begin{abstract}
-A TLA+ specification is a second artifact, written in a second language, and it can diverge from the implementation it describes.
-TLA-ts model checks a TypeScript module directly.
-It encodes the module as data and executes it under \code{JS.tla}, a semantics of ECMAScript written in TLA+, inside a reimplementation of TLC that runs without a JVM.
-Module-level variables serve as state, exported functions that write state serve as actions, and exported predicates serve as invariants, and TLA-ts reports a violation as a trace of calls to those exported functions.
-We evaluate each layer against a reference.
-The checker and a reimplementation of the proof manager of the TLA+ Proof System match the recorded output of TLC and \code{tlapm} on all 75,632 cases of a conformance suite.
+Model checking can find bugs that only appear under a particular order of events, but with TLA+ it means writing a specification in a second language and keeping it in sync with the code.
+TLA-ts checks the TypeScript code itself.
+Module-level variables are the state, exported functions that write them are the actions, and exported predicates are the invariants, so when a check fails, the counterexample is a sequence of function calls.
+Instead of translating each TypeScript construct to TLA+, we wrote \code{JS.tla}, a semantics of ECMAScript in TLA+, and run the module under it as data.
+The model checker is our own reimplementation of TLC, which runs without a JVM.
+We test each layer against a reference.
+The checker and our reimplementation of the TLA+ proof manager match the recorded output of TLC and \code{tlapm} on all 75,632 cases of a conformance suite.
 The semantics passes 51,538 of the 53,755 test262 test files (95.88\%) and returns no wrong results.
-On production code, harnesses around 331 npm projects record faults in 625 source files.
-Each record holds a counterexample, the same failure in Node.js, and a patch, and a replay of one record per file reproduced 565 of the 625: the fault appears in both Node.js and TLA-ts, and both accept the patched code.
-Every recorded fault needs a single call.
-Upstream has fixed the faults of 55 records in a later release, and none of the others has been reported.
+We also built harnesses around 331 npm projects, which record bugs in 625 source files, each with a counterexample, the same failure in Node.js, and a patch.
+When we replayed one record per file, 565 of the 625 reproduced: the bug appears in both Node.js and TLA-ts, and both accept the patched code.
+Every one of these bugs needs only a single call.
+Upstream has fixed the bugs of 55 records in a later release, and none of the others has been reported.
 
 \keywords{Model checking \and TLA+ \and TypeScript \and ECMAScript semantics}
 \end{abstract}
@@ -60,74 +62,75 @@ Upstream has fixed the faults of 55 records in a later release, and none of the 
 \section{Introduction}
 \label{sec:introduction}
 
-Some faults depend on an ordering of events that no test anticipated.
-Model checking a TLA+ specification~\cite{lamport2002} can find them: it explores every interleaving of the events of a finite instance of a system and reports a counterexample trace when a property fails.
-Newcombe et al. report a replication fault in Amazon DynamoDB whose shortest error trace had 35 steps~\cite{newcombe2015}.
+Some bugs only show up when events happen in an order that nobody thought to test.
+Model checking is good at finding them.
+Given a finite instance of a system described in TLA+~\cite{lamport2002}, a model checker explores every interleaving of its events and, when a property fails, prints the trace that broke it.
+At Amazon, this turned up a replication bug in DynamoDB whose shortest error trace had 35 steps~\cite{newcombe2015}.
 
-However, one obstacle to wider use is that the specification is a second artifact, written in a second language.
-A developer who maintains \code{counter.ts} must also write \code{Counter.tla} and revise it whenever the implementation changes.
-Once a specification has diverged from its implementation, it no longer describes it.
-At MongoDB, for instance, Davis et al. found that checking traces of the server against its specification was impractical~\cite{davis2020}.
-The premise of this work is that coding agents make the obstacle more pressing: an agent changes the implementation often, and a hand-written specification says nothing about a change until someone revises the specification as well.
+However, TLA+ checks a specification rather than the code.
+A developer who maintains \code{counter.ts} also has to write \code{Counter.tla}, in a different language, and revise it every time the implementation changes.
+Once the two drift apart, the specification describes a program that no longer exists.
+Checking one against the other is hard too: at MongoDB, Davis et al. tried to check traces of the server against its specification and found it impractical~\cite{davis2020}.
+We expect coding agents to make this worse, because an agent changes the implementation often, and a hand-written specification says nothing about a change until someone updates it as well.
 
-Checking the implementation directly removes the second artifact, but the checker then needs a meaning for every construct that a program uses.
-For TypeScript, this means a semantics of ECMAScript~\cite{ecma262}, including its object model, coercions, and numeric behavior.
-The checker must also decide which parts of a program are state, transitions, and properties, and it must bound the inputs so that the search stays finite.
+We wanted to check the implementation directly, so that there is no second artifact to maintain.
+The difficulty is that the checker then needs to know what every construct in the program means.
+For TypeScript, this is the semantics of ECMAScript~\cite{ecma262}, including its object model, coercions, and numeric behavior.
+The checker also has to decide which parts of a program are state, transitions, and properties, and it has to bound the inputs so that the search stays finite.
 
 \begin{figure}[t]
 \centering
 \input{teaser}
-\caption{TLA-ts on a seven-line module. Top left, the input: \code{count} is the state, \code{increment} is an action, and \code{small} is an invariant. Bottom, the steps of a check and the states that the checker reaches. Top right, the output of \code{npx tla counter.ts} (version 0.0.21, TLC's format, abridged): three calls reach \code{count = 3}, which falsifies \code{small}. No TLA+ has to be written by hand.}
+\caption{TLA-ts on a seven-line module. Top left, the input, where \code{count} is the state, \code{increment} is an action, and \code{small} is an invariant. Bottom, the steps of a check and the states that it reaches. Top right, the output of \code{npx tla counter.ts} (version 0.0.21, TLC's format, abridged). Three calls take \code{count} to 3, which makes \code{small} false. No TLA+ has to be written by hand.}
 \label{fig:teaser}
 \end{figure}
 
-Previous tools take three approaches.
-Modeling notations~\cite{desai2013,lamport2009} require the developer to write in a dedicated language.
-Model extractors~\cite{corbett2000,havelund2000} translate each construct of a program into a construct of the target notation.
-Software model checkers~\cite{musuvathi2008,visser2003} execute the implementation under a custom virtual machine or scheduler.
-In the last two approaches, the meaning of the program is fixed inside a translator or a virtual machine.
+Existing tools handle this in three ways.
+Modeling notations such as P and PlusCal~\cite{desai2013,lamport2009} ask the developer to write in a dedicated language.
+Model extractors~\cite{corbett2000,havelund2000} translate a program, one construct at a time, into the notation of an existing model checker.
+Software model checkers~\cite{musuvathi2008,visser2003} run the implementation itself under a custom virtual machine or scheduler.
+In the last two, the meaning of the program is fixed inside a translator or a virtual machine.
 
-TLA-ts takes a different approach: it encodes a TypeScript module as data and executes it under \code{JS.tla}, a semantics of ECMAScript written in TLA+.
-As a result, the semantics is a single artifact that test262 can exercise independently of any checked program.
-Figure~\ref{fig:teaser} shows the idea on a seven-line module.
-A module-level \code{let} declaration is a state variable.
-An exported function that writes state is an action, which the checker applies in every reachable state with every argument in a finite domain derived from the parameter types.
-An exported function that takes no parameters and returns a boolean is an invariant.
-Because the encoding is regenerated from the source on each run, it cannot diverge from the source.
+TLA-ts keeps that meaning in a specification instead.
+It encodes a TypeScript module as data and executes it under \code{JS.tla}, a semantics of ECMAScript that we wrote in TLA+.
+Since the semantics is a single artifact, we can run test262 against it independently of any program we want to check.
 
-TLA-ts is implemented and published as the npm package \code{tla}.
-The checked module is either a production source file or a harness.
-A harness is a TypeScript module that imports production code and adds state, bounded inputs, and properties.
-Its actions call the production functions.
+Figure~\ref{fig:teaser} shows how this works on a seven-line module.
+The module-level \code{let} declaration is a state variable.
+An exported function that writes state, such as \code{increment}, is an action, and the checker calls it in every reachable state with every argument in a finite domain derived from its parameter types.
+An exported function that takes no parameters and returns a boolean, such as \code{small}, is an invariant.
+TLA-ts regenerates the encoding from the source on every run, so it cannot drift from the code.
+
+We publish TLA-ts as the npm package \code{tla}.
+It can check a production source file, or a harness, which is a TypeScript module that imports production code and adds state, bounded inputs, and properties around it.
+The actions of a harness call the production functions.
 Every result on production code in this paper uses a harness (Section~\ref{sec:rq3}).
 
-This paper makes four contributions:
+The paper makes the following contributions:
 \begin{itemize}
-\item A convention that expresses state, actions, invariants, bounded input domains, and temporal properties as an ordinary TypeScript module, and its interpretation as a transition system (Section~\ref{sec:interpretation}).
-\item \code{JS.tla}, a 21,847-line semantics of ECMAScript in TLA+, and a translator that encodes a TypeScript module as its input (Section~\ref{sec:semantics}). TLA-ts passes 95.88\% of the test files of test262 and returns a wrong result on none (Section~\ref{sec:rq2}).
-\item Reimplementations in TypeScript of the TLC model checker and of the proof manager of the TLA+ Proof System, so that a check runs from one npm package without a JVM (Section~\ref{sec:toolchain}). They match the recorded output of the reference tools on all 75,632 cases of a conformance suite (Section~\ref{sec:rq1}).
-\item A corpus of harnesses around 331 npm projects that records faults in 625 source files, each with a counterexample, the same failure in Node.js, and a patch. A replay reproduced 565 of the 625 (Section~\ref{sec:rq3}).
+\item A way to write state, actions, invariants, bounded inputs, and temporal properties as an ordinary TypeScript module, and a definition of the transition system that such a module stands for (Section~\ref{sec:interpretation}).
+\item \code{JS.tla}, a 21,847-line semantics of ECMAScript in TLA+, and a translator that turns a TypeScript module into its input (Section~\ref{sec:semantics}). TLA-ts passes 95.88\% of the test files of test262 and returns a wrong result on none (Section~\ref{sec:rq2}).
+\item TypeScript reimplementations of the TLC model checker and of the proof manager of the TLA+ Proof System, so that a check runs from one npm package without a JVM (Section~\ref{sec:toolchain}). They match the recorded output of the original tools on all 75,632 cases of a conformance suite (Section~\ref{sec:rq1}).
+\item A corpus of harnesses around 331 npm projects that records bugs in 625 source files, each with a counterexample, the same failure in Node.js, and a patch. When we replayed them, 565 of the 625 reproduced (Section~\ref{sec:rq3}).
 \end{itemize}
 
-The evidence has one boundary, which Section~\ref{sec:rq3} measures: every recorded fault needs a single call with a chosen input.
-The corpus therefore shows that TLA-ts executes production code as Node.js does, but not that it finds faults that depend on an order of calls.
+The corpus has one limit that matters for reading these results.
+Every recorded bug needs only a single call with a chosen input (Section~\ref{sec:rq3}), so the corpus shows that TLA-ts runs production code as Node.js does, but not that it finds bugs that depend on the order of calls.
 
 \section{Background}
 \label{sec:background}
 
-A TLA+ specification describes a system as a set of behaviors, each an infinite sequence of states.
-A state assigns a value to every declared variable.
-A specification usually has the form $\mathit{Init} \land \Box[\mathit{Next}]_{\mathit{vars}}$.
-The predicate $\mathit{Init}$ characterizes the initial states, and the action $\mathit{Next}$ relates a state to its successor.
-The subscript permits stuttering steps, which leave the variables unchanged.
-Fairness conditions of the forms WF and SF exclude behaviors in which an action is enabled continually, or infinitely often, and never occurs.
+A TLA+ specification describes a system by the sequences of states it can go through.
+A state assigns a value to every declared variable, and a behavior is an infinite sequence of states.
+A specification usually has the form $\mathit{Init} \land \Box[\mathit{Next}]_{\mathit{vars}}$, where $\mathit{Init}$ says which states the system can start in and the action $\mathit{Next}$ relates a state to the ones that can follow it.
+The subscript allows stuttering steps, which leave the variables unchanged.
+Fairness conditions of the forms WF and SF rule out behaviors in which an action is enabled continually, or infinitely often, but never happens.
 
 TLC~\cite{yu1999} is the explicit-state model checker for TLA+.
-Its input is a module and a configuration file that names the specification, its constants, and the properties to check.
-TLC enumerates the reachable states of a finite instance, checks invariants in every state, and checks temporal properties over the state graph.
-It reports a violation as a trace from an initial state.
-The TLA+ Proof System (TLAPS)~\cite{chaudhuri2010,cousineau2012} checks hierarchical proofs.
-Its proof manager, \code{tlapm}, turns a proof into obligations and sends each one to a backend prover.
+It takes a module and a configuration file that names the specification, its constants, and the properties to check.
+TLC then enumerates the reachable states of a finite instance, checks invariants in every state and temporal properties over the state graph, and reports a violation as a trace from an initial state.
+The TLA+ Proof System (TLAPS)~\cite{chaudhuri2010,cousineau2012} checks hierarchical proofs instead.
+Its proof manager, \code{tlapm}, breaks a proof into obligations and sends each one to a backend prover.
 
 \begin{figure}[t]
 \centering
@@ -150,43 +153,45 @@ Its proof manager, \code{tlapm}, turns a proof into obligations and sends each o
 \coderow[215]{33}{\kw{SPECIFICATION} Spec}
 \coderow[215]{45.4}{\kw{INVARIANTS}}
 \coderow[215]{57.8}{\ \ small}}
-\caption{Output of \code{npx tla -frame counter.ts}. The frame shows how the module of Figure~\ref{fig:teaser} maps to a specification: \code{count} is the variable, \code{Next} is \code{increment}, and \code{small} is the invariant. Every body is replaced by \code{TRUE}, so the frame is only a summary, not the specification that is executed.}
+\caption{Output of \code{npx tla -frame counter.ts}, which shows how the module of Figure~\ref{fig:teaser} maps to a specification. \code{count} is the variable, \code{Next} is \code{increment}, and \code{small} is the invariant. Every body is replaced by \code{TRUE}, so this is only a summary of the specification that is executed.}
 \label{fig:frame}
 \end{figure}
 
 \section{Overview}
 \label{sec:overview}
 
-The module in Figure~\ref{fig:teaser} has one state variable, \code{count}, and one function, \code{increment}, that writes it.
-The exported predicate \code{small} states the property we want to check: the counter remains below 3.
-The command \code{npx tla counter.ts} checks the module and prints the report on the right of the figure: a trace from the initial state to a state that falsifies \code{small}.
-Because each step names the exported function that produced it, the trace is a sequence of calls that can be replayed against the implementation.
-The check does not call a language model.
+Suppose we want to make sure that the counter in Figure~\ref{fig:teaser} always stays below 3.
+The module has one state variable, \code{count}, and one function that writes it, \code{increment}, so all we have to add is the exported predicate \code{small}.
+Running \code{npx tla counter.ts} checks the module and prints the report on the right of the figure, which is a trace from the initial state to a state where \code{small} is false.
+Each step is named after the exported function that produced it, so the trace is also a sequence of calls that we can replay against the implementation.
+The check itself does not call a language model.
 
-The executed specification does not mention \code{count}.
-The program is encoded as data and an interpreter executes it (Section~\ref{sec:semantics}).
-A single TLA+ variable holds the values of all module-level bindings in the encoding of \code{JS.tla}.
-In the last state of Figure~\ref{fig:teaser} that variable has the value
+The TLA+ that actually runs never mentions \code{count}.
+The program is encoded as data, an interpreter executes it (Section~\ref{sec:semantics}), and a single TLA+ variable holds the values of all module-level bindings in the encoding that \code{JS.tla} uses.
+In the last state of Figure~\ref{fig:teaser}, that variable has the value
 \inlinelisting{50}{%
 \coderow{16}{[count |-> [type |-> \str{"number"},}
 \coderow{28.4}{\ \ value |-> [i |-> \num{3}, e |-> \num{0}, m |-> <{}<>{}>,}
 \coderow{40.8}{\ \ \ \ \ \ \ \ \ \ \ \ \ k |-> \str{"int"}, neg |-> FALSE]]]}}
-in which the inner record represents the number 3, and the trace printer decodes the value to \code{count = 3}.
-Figure~\ref{fig:frame} is a readable summary rather than the specification that is executed.
-It is the output of the \code{-frame} option, which prints the specification with the bodies of its definitions replaced by \code{TRUE}, and it is the only human-readable TLA+ that the tool prints.
+where the inner record represents the number 3.
+The trace printer decodes it back to \code{count = 3}.
+
+For something more readable, the \code{-frame} option prints the specification with the body of every definition replaced by \code{TRUE}, as in Figure~\ref{fig:frame}.
+This is the only TLA+ that the tool prints for people to read, and it is a summary rather than the specification that is executed.
 
 \section{Interpretation of a TypeScript module}
 \label{sec:interpretation}
 
-This section defines which elements of a TypeScript module TLA-ts interprets and the transition system that a module denotes, as implemented in version 0.0.21.
+TypeScript has no notion of a transition system, so TLA-ts needs rules for reading one out of a module.
+We describe the rules as implemented in version 0.0.21.
 
 \subsection{Interpreted elements}
 \label{sec:elements}
 
 \paragraph{State.}
 Only module-level \code{let} declarations are state variables.
-A declaration with an initializer has that value in the initial state.
-A declaration without an initializer ranges over every value in the input domain of its declared type, which is defined below, so \code{let bit:\ 0 | 1} yields two initial states.
+A declaration with an initializer starts at that value.
+A declaration without one can start at any value in the input domain of its declared type, which we define below, so \code{let bit:\ 0 | 1} gives two initial states.
 
 \begin{figure}[t]
 \centering
@@ -208,13 +213,13 @@ A declaration without an initializer ranges over every value in the input domain
 \coderow{143.4}{\kw{export const} noOverdraft = () =>}
 \rowlabel{143.4}{invariant}
 \coderow{155.8}{\ \ balances.alice >= \num{0} \&\& balances.bob >= \num{0};}}
-\caption{A parameterized action with an enabling condition. The parameter types define eight argument combinations, including those where \code{from} equals \code{to}. The check completes with 29 states generated and 5 distinct states.}
+\caption{An action with parameters and an enabling condition. The parameter types give eight combinations of arguments, including those where \code{from} equals \code{to}. The check completes with 29 states generated and 5 distinct states.}
 \label{fig:transfer}
 \end{figure}
 
 \begin{table}[t]
 \centering
-\caption{The effect of applying an action to a state, in the default configuration. A call is a transition only if it writes state, and a throw discards the writes made before it.}
+\caption{What happens when the checker applies an action to a state, in the default configuration. A call is a transition only if it writes state, and a throw discards the writes made before it.}
 \label{tab:outcomes}
 \small
 \setlength{\tabcolsep}{5pt}
@@ -225,7 +230,7 @@ Outcome of the call & Effect \\
 \midrule
 Returns after a write to state & A transition to the resulting state, which may equal the source state. \\
 Returns without a write & No transition. \\
-Throws a \code{TypeError}, \code{RangeError}, or \code{ReferenceError} that the engine raised and that the function's \code{@throws} tag does not name & The check stops and reports the error as a fault. \\
+Throws a \code{TypeError}, \code{RangeError}, or \code{ReferenceError} that the engine raised and that the function's \code{@throws} tag does not name & The check stops and reports the error. \\
 Throws anything else & No transition. Writes made before the throw are discarded. \\
 \bottomrule
 \end{tabular}
@@ -233,7 +238,7 @@ Throws anything else & No transition. Writes made before the throw are discarded
 
 \begin{table}[t]
 \centering
-\caption{JSDoc tags and the temporal property, fairness condition, or constraint that each one designates. A tag is written in the JSDoc comment of an exported function.}
+\caption{JSDoc tags and what each one means. A tag goes in the JSDoc comment of an exported function.}
 \label{tab:tags}
 \small
 \setlength{\tabcolsep}{5pt}
@@ -254,191 +259,180 @@ Tag & Meaning \\
 \end{table}
 
 \paragraph{Actions.}
-An exported function is an action if its body syntactically writes a state variable, or if the module has state and the function's return type is \code{void} or \code{undefined}.
-The checker applies each action in every reachable state, once for every combination of argument values.
+An exported function is an action if its body syntactically writes a state variable, or if the module has state and the return type of the function is \code{void} or \code{undefined}.
+The checker calls each action in every reachable state, once for every combination of argument values.
 Figure~\ref{fig:transfer} shows an action with parameters.
 
 \paragraph{Outcomes of a call.}
-Table~\ref{tab:outcomes} gives the effect of applying an action.
-A call is a transition exactly when it writes a state variable.
-The checker records the write with a flag, without comparing the states before and after the call.
-A call that returns without writing is not a transition, so an early \code{return} is the enabling condition of an action.
-A call that assigns a variable the value it already holds is a transition from the state to itself, as is a transfer from an account to itself in Figure~\ref{fig:transfer}.
+Not every call is a transition.
+As Table~\ref{tab:outcomes} shows, a call counts only when it writes a state variable, which means that an early \code{return} acts as the enabling condition of an action.
+The checker records the write with a flag and does not compare the states before and after the call.
+As a result, assigning a variable the value it already holds is still a transition, from the state to itself, and so is a transfer from an account to itself in Figure~\ref{fig:transfer}.
 
-The last row differs from JavaScript, where writes made before a throw persist.
-As a result, a module whose actions throw after writing state is checked against a behavior different from the one the module actually has.
-The \code{-strictThrows} option makes every uncaught throw stop the check.
+Exceptions are where we differ from JavaScript.
+In JavaScript, writes made before a throw persist, but TLA-ts discards them, as the last row of the table shows.
+A module whose actions throw after writing state is therefore checked against a behavior that it does not actually have.
+The \code{-strictThrows} option avoids this by stopping the check at every uncaught throw.
 
 \paragraph{Invariants.}
-An exported function with no parameters and a boolean result is an invariant, which is violated in any reachable state in which it returns \code{false}.
-An exported function with any other result type is evaluated in every reachable state and is violated in a state in which it throws.
+An exported function with no parameters and a boolean result is an invariant, and it is violated in any reachable state where it returns \code{false}.
+We also evaluate exported functions with any other result type in every reachable state, and those are violated in a state where they throw.
 
 \paragraph{Bounded input domains.}
-To enumerate arguments and initial values, each type must denote a finite set, which we call its input domain.
-A union of literal types denotes its members, and \code{boolean} denotes both truth values.
-Unbounded types are restricted.
-By default \code{number} denotes the integers from $-3$ to 3, \code{string} denotes \code{""}, \code{"a"}, and \code{"b"}, and \code{T[]} denotes the arrays over \code{T} of length at most 3.
-Object and tuple types denote the product of their component domains.
-The types \code{unknown} and \code{any} denote seven fixed values, and \code{Date} denotes six.
+To enumerate arguments and initial values, the checker needs a finite set of values for each type, which we call its input domain.
+Some types are finite already: a union of literal types gives its members, and \code{boolean} gives both truth values.
+Unbounded types get a small default instead.
+By default, \code{number} gives the integers from $-3$ to 3, \code{string} gives \code{""}, \code{"a"}, and \code{"b"}, and \code{T[]} gives the arrays over \code{T} of length at most 3.
+Object and tuple types give the product of their component domains, \code{unknown} and \code{any} give seven fixed values, and \code{Date} gives six.
 
-Two rules handle parameter lists that are large or cannot be enumerated.
-First, if the parameters of a function yield more than 10,000 argument lists, the domains for that function shrink.
-They shrink to the integers from $-1$ to 1 and arrays of length at most 2, and if the limit is still exceeded, to the integers 0 and 1 and arrays of length at most 1.
-Second, an exported function whose parameters cannot be enumerated is not called, and the tool reports it as skipped.
+Even with small domains, a function with many parameters can have too many argument lists.
+If there are more than 10,000, the domains for that function shrink to the integers from $-1$ to 1 and arrays of length at most 2, and if that is still too many, to the integers 0 and 1 and arrays of length at most 1.
+When the parameters of an exported function cannot be enumerated at all, TLA-ts does not call it and reports it as skipped.
 
-The domains bound only the inputs, not the values that actions compute: the counter in Figure~\ref{fig:teaser} has the inferred type \code{number} and still reaches 3.
-The author of a module must therefore keep the reachable state space finite.
+The domains bound the inputs, but not the values that actions compute.
+Without \code{small}, for instance, the counter in Figure~\ref{fig:teaser} would keep growing.
+The author of a module therefore has to keep the reachable state space finite.
 
 \paragraph{Temporal properties.}
-A JSDoc tag on an exported function designates it as a temporal property, a fairness condition, or a state constraint.
+A JSDoc tag on an exported function turns it into a temporal property, a fairness condition, or a state constraint.
 Table~\ref{tab:tags} lists the supported tags.
 Deadlock checking is off by default for a TypeScript module, and a call to \code{process.exit} in an action marks an expected end state.
 
 \subsection{The transition system of a module}
 \label{sec:system}
 
-Let a module declare state variables $x_1, \ldots, x_n$.
-A state $s$ is a store that assigns an ECMAScript value, in the encoding of \code{JS.tla}, to each $x_i$.
-Let $D(\tau)$ be the input domain of a type $\tau$ (Section~\ref{sec:elements}).
-The module denotes a transition system $(S, I, T)$ in which $S$ is the set of all such stores.
-The set $I \subseteq S$ contains the stores that result from evaluating the module's top-level code, with each uninitialized variable $x_i$ of type $\tau_i$ ranging over $D(\tau_i)$.
+With these rules, we can define exactly what the checker explores.
+Suppose a module declares state variables $x_1, \ldots, x_n$.
+A state $s$ is a store that assigns an ECMAScript value, in the encoding of \code{JS.tla}, to each $x_i$, and we write $D(\tau)$ for the input domain of a type $\tau$ (Section~\ref{sec:elements}).
+The module denotes a transition system $(S, I, T)$, where $S$ is the set of all such stores.
+The initial states $I \subseteq S$ are the stores that result from evaluating the module's top-level code, with each uninitialized variable $x_i$ of type $\tau_i$ ranging over $D(\tau_i)$.
 
-Let $f$ be an action with parameter types $\sigma_1, \ldots, \sigma_k$, and let $v \in D(\sigma_1) \times \cdots \times D(\sigma_k)$ be an argument list.
+For the transitions, let $f$ be an action with parameter types $\sigma_1, \ldots, \sigma_k$, and let $v \in D(\sigma_1) \times \cdots \times D(\sigma_k)$ be an argument list.
 The triple $(s, f(v), s')$ is in $T$ exactly when evaluating $f(v)$ in $s$ under \code{JS.tla} returns in store $s'$ with the write flag set.
-A call may have more than one outcome, for example when it reads the clock, and each outcome that satisfies the condition contributes a transition.
+A call can have more than one outcome, for example when it reads the clock, and each outcome that satisfies the condition adds a transition.
+A state is reachable if it is in $I$ or is the target of a transition from a reachable state, and an invariant $p$ holds when $p(s)$ is true for every reachable state $s$.
 
-A state is reachable if it is in $I$ or is the target of a transition from a reachable state.
-An invariant $p$ holds when $p(s)$ is true for every reachable state $s$.
+In Figure~\ref{fig:teaser}, a state is a store for \code{count}, and $I$ contains the one store where \code{count} is 0.
+The action \code{increment} has no parameters, so its only argument list is empty, and each call writes \code{count}, so $T$ has one transition from every state.
+The check ends at the first reachable state where \code{small} is false, which is the one where \code{count} is 3.
 
-For the module of Figure~\ref{fig:teaser}, a state is a store for \code{count}, and $I$ contains the one store in which \code{count} is 0.
-The action \code{increment} has no parameters, so its only argument list is empty.
-Each call writes \code{count}, so $T$ contains one transition from every state.
-The check ends at the first reachable state that falsifies \code{small}, the one in which \code{count} is 3.
-
-The set $S$ is not finite in general, and the check terminates only when the reachable subset is finite.
-Each action runs to completion as one atomic step, so the system has interleavings between calls and none within a call.
+In general $S$ is not finite, so the check terminates only when the reachable part of it is.
+Each action also runs to completion as one atomic step, so the checker interleaves calls but never the code inside a call.
 
 \section{Translation and the ECMAScript semantics}
 \label{sec:semantics}
 
-This section describes how a module becomes input to the checker, the semantics that executes it, and the components on which a result depends.
-
 \subsection{A deep embedding}
 \label{sec:embedding}
 
-Instead of translating a TypeScript function into a TLA+ action over the program's own variables, TLA-ts uses a deep embedding: the program becomes data, and an interpreter written in TLA+ executes it.
-A translation would need a rule for every construct of ECMAScript, whereas with an interpreter, the semantics is a single artifact that test262 exercises independently of any checked program.
+The direct way to check a TypeScript function with TLA+ is to translate it into a TLA+ action over the program's own variables.
+However, this needs a translation rule for every construct of ECMAScript.
+TLA-ts uses a deep embedding instead, where the program becomes data and an interpreter written in TLA+ executes it.
+The semantics is then a single artifact, and test262 can exercise it independently of any checked program.
 
-The translator parses and type-checks the input with the TypeScript compiler.
-It then generates two TLA+ modules.
-The module \code{ProgramCode} holds the program's code and the definitions that drive it, including one definition for each action, invariant, and property.
-The root module, \code{Program}, extends \code{ProgramCode} and a runtime module, \code{ESRuntime}:
+The translator parses and type-checks the input with the TypeScript compiler and then generates two TLA+ modules.
+\code{ProgramCode} holds the code of the program and the definitions that drive it, including one for each action, invariant, and property.
+The root module, \code{Program}, extends \code{ProgramCode} and a runtime module called \code{ESRuntime}:
 \inlinelisting{50}{%
 \coderow{16}{\cmt{-{}-{}-{}-} \kw{MODULE} Program \cmt{-{}-{}-{}-}}
 \coderow{28.4}{\kw{EXTENDS} Naturals, Integers, Sequences, FiniteSets, TLC,}
 \coderow{40.8}{\ \ ESBigNat, ESNumber, ESRuntime, ProgramCode}}
-\code{ESRuntime} is assembled from \code{JS.tla} for the program at hand.
-Parts of the semantics that the program cannot reach are left out and replaced by stubs that stop the check if they are ever called.
-The declared types of parameters and uninitialized variables determine the input domains of Section~\ref{sec:interpretation}.
+We assemble \code{ESRuntime} from \code{JS.tla} for each program.
+Parts of the semantics that the program cannot reach are left out and replaced by stubs, which stop the check if they are ever called.
+The input domains of Section~\ref{sec:interpretation} come from the declared types of parameters and uninitialized variables.
 
-The generated TLA+ is not meant to be read as a specification of the program.
-Instead, as Figure~\ref{fig:teaser} shows, a counterexample is read against the TypeScript source, through the names of the exported functions and the decoded values of the state variables.
+The generated TLA+ is not meant to be read.
+As Figure~\ref{fig:teaser} shows, a developer reads a counterexample against the TypeScript source, through the names of the exported functions and the decoded values of the state variables.
 
 \subsection{JS.tla}
 \label{sec:jstla}
 
 \code{JS.tla} is a semantics of ECMAScript~\cite{ecma262} written in TLA+.
-It is 21,847 lines and 1.98~MB long.
-Separate modules define numbers, arbitrary-precision naturals, and names.
-The semantics was developed against the test262 suite~\cite{test262} (Section~\ref{sec:rq2}).
+It is 21,847 lines and 1.98~MB long, and separate modules define numbers, arbitrary-precision naturals, and names.
+We developed it against the test262 suite~\cite{test262} (Section~\ref{sec:rq2}).
 
 \paragraph{Native implementations.}
-The checker does not evaluate all of \code{JS.tla} by interpreting TLA+.
-In the default configuration a component called the step engine supplies native TypeScript implementations of 117 operators of the semantics, together with a native representation of the heap.
-Data that depends on the host, such as the contents of the global environment and the tables for internationalization and time zones, is supplied from TypeScript tables and from values recorded from Node.js.
-An environment setting turns the step engine off, and two further settings run the native and the TLA+ implementations together and compare them.
-As a result, the behavior of a checked program in the default configuration depends on these native implementations as well as on \code{JS.tla}.
+The checker does not interpret all of \code{JS.tla} as TLA+.
+By default, a component that we call the step engine supplies native TypeScript implementations of 117 operators of the semantics, together with a native representation of the heap.
+Data that depends on the host, such as the contents of the global environment and the tables for internationalization and time zones, comes from TypeScript tables and from values recorded from Node.js.
+This means that the behavior of a checked program depends on these native implementations as well as on \code{JS.tla}.
+To compare the two, one environment setting turns the step engine off, and two others run the native and the TLA+ implementations side by side and check that they agree.
 
 \paragraph{Host model.}
-\code{JS.tla} models promise jobs, timers, and the clock, and the Solid harness of Section~\ref{sec:rq3} relies on the settlement of promises.
-We do not give a formal account of how jobs and timers are scheduled, of the clock, or of module loading.
+\code{JS.tla} also models promise jobs, timers, and the clock, and the Solid harness in Section~\ref{sec:rq3} relies on it to settle promises.
+However, we do not give a formal account of how jobs and timers are scheduled, of the clock, or of module loading.
 
 \subsection{Trusted base}
 \label{sec:trusted}
 
-A result of TLA-ts on a TypeScript module depends on five components: the TypeScript compiler, the translator, \code{JS.tla}, the native implementations of the step engine, and the model checker.
-The compiler supplies the syntax tree and the types.
-A result also depends on TypeScript's type system, which is unsound~\cite{bierman2014}, to describe the inputs that a function receives.
-A defect in any of them can mask a fault in the program under analysis or produce a spurious counterexample.
+A result of TLA-ts on a TypeScript module depends on five components: the TypeScript compiler, which supplies the syntax tree and the types, the translator, \code{JS.tla}, the native implementations of the step engine, and the model checker.
+A defect in any of them can hide a bug in the program or produce a counterexample that is not real.
+TLA-ts also relies on TypeScript's types to describe the inputs that a function receives, and the type system is unsound~\cite{bierman2014}.
 
-We validate these components through the conformance testing of Section~\ref{sec:evaluation} and unit tests, rather than through a line-by-line review of the source.
-TLA-ts is distributed as a single npm package, \code{tla}, whose source has about 414,000 lines of TypeScript.
-About 203,000 of these lines are the proof manager and its backends, and about 73,000 are the TypeScript translator.
-The system was developed with coding agents between October 26 and December 16, 2026.
+We validate these components with the conformance tests of Section~\ref{sec:evaluation} and unit tests, rather than with a line-by-line review of the source.
+TLA-ts ships as a single npm package, \code{tla}, whose source has about 414,000 lines of TypeScript.
+Of these, about 203,000 are the proof manager and its backends, and about 73,000 are the TypeScript translator.
+We developed the system with coding agents between October 26 and December 16, 2026.
 
 \section{The TLA+ toolchain}
 \label{sec:toolchain}
 
-The model checker and the proof manager reimplement existing tools in TypeScript, so TLA-ts installs with \code{npm} and runs under Node.js without a JVM or an OCaml runtime.
-The checker and the TypeScript translator also run in a web browser: the project's online playground runs both in a worker on the client.
+We reimplemented the model checker and the proof manager in TypeScript, so TLA-ts installs with \code{npm} and runs under Node.js without a JVM or an OCaml runtime.
+The checker and the TypeScript translator also run in a web browser, and our online playground runs both in a worker on the client.
 
 \subsection{Model checker}
 \label{sec:checker}
 
 The checker reimplements TLC~\cite{yu1999} and SANY, the TLA+ front end.
-It accepts a TLA+ module and a TLC configuration file and checks invariants, deadlock freedom, and temporal properties.
-It accepts TLC's command-line options, among them \code{-config}, \code{-deadlock}, \code{-workers}, \code{-fp}, \code{-seed}, \code{-continue}, and \code{-dump}, and adds options for TypeScript input.
-TLA-ts therefore also checks existing specifications: \code{npx tla Counter.tla} reads \code{Counter.cfg} from the same directory, as TLC does.
+It takes a TLA+ module and a TLC configuration file and checks invariants, deadlock freedom, and temporal properties.
+It also accepts TLC's command-line options, such as \code{-config}, \code{-deadlock}, \code{-workers}, \code{-fp}, \code{-seed}, \code{-continue}, and \code{-dump}, and adds a few for TypeScript input.
+As a result, TLA-ts works on existing specifications too: \code{npx tla Counter.tla} reads \code{Counter.cfg} from the same directory, as TLC does.
 The checker runs on one thread by default.
 
-The reimplementation is designed to reproduce TLC's observable behavior, including its messages, because the conformance suite compares output (Section~\ref{sec:rq1}).
-Where TLC produces an incorrect result, terminates abnormally, or fails to terminate, TLA-ts implements the behavior that the author of the change considers correct and marks the deviation in the source.
+We designed the reimplementation to reproduce everything that a user of TLC can observe, including its messages, because our conformance suite compares output (Section~\ref{sec:rq1}).
+The exception is when TLC gives an incorrect result, terminates abnormally, or never finishes.
+In those cases, TLA-ts does what the author of the change considers correct and marks the deviation in the source.
 The source marks 177 deviations from TLC, 64 from SANY, 32 from Z3, and 30 from \code{tlapm}.
-We do not categorize these deviations, nor do we establish that each one corresponds to a defect in the reference tool.
+We have not categorized them, and we do not claim that each one is a defect in the reference tool.
 
 \subsection{Proof manager}
 \label{sec:proofs}
 
-Model checking establishes a property only for a finite instance.
-TLA-ts reimplements \code{tlapm}~\cite{cousineau2012} and four of its backends in TypeScript.
-The backends are Zenon~\cite{bonichon2007}, the LS4 prover for propositional temporal logic~\cite{suda2012}, the subset of Isabelle/TLA+~\cite{chaudhuri2010,wenzel2008} that \code{tlapm} calls, and an SMT backend that reimplements parts of Z3~\cite{demoura2008}.
-TLA-ts does not invoke an external solver.
-The command \code{npx tla tlapm Module.tla} classifies each obligation as proved, trivial, failed, or unsupported.
-Section~\ref{sec:rq1} reports its agreement with \code{tlapm}.
-The proof manager has not been applied to translated TypeScript.
+Model checking only establishes a property for a finite instance.
+To go beyond that, TLA-ts reimplements \code{tlapm}~\cite{cousineau2012} and four of its backends in TypeScript: Zenon~\cite{bonichon2007}, the LS4 prover for propositional temporal logic~\cite{suda2012}, the subset of Isabelle/TLA+~\cite{chaudhuri2010,wenzel2008} that \code{tlapm} calls, and an SMT backend that reimplements parts of Z3~\cite{demoura2008}.
+It never invokes an external solver.
+Running \code{npx tla tlapm Module.tla} classifies each obligation as proved, trivial, failed, or unsupported, and Section~\ref{sec:rq1} reports how well this agrees with \code{tlapm}.
+We have not applied the proof manager to translated TypeScript.
 
 \section{Evaluation}
 \label{sec:evaluation}
 
-The evaluation addresses three research questions:
+We ask three questions:
 \begin{description}
-\item[RQ1] Do the reimplemented checker and proof manager match the recorded output of the reference tools on the project's conformance suite?
-\item[RQ2] How much of test262 does TLA-ts pass when it executes the test files under \code{JS.tla}?
-\item[RQ3] Does TLA-ts execute production code as Node.js does, on inputs that expose faults?
+\item[RQ1] Do our checker and proof manager match the recorded output of the reference tools on our conformance suite?
+\item[RQ2] How much of test262 does TLA-ts pass when it runs the test files under \code{JS.tla}?
+\item[RQ3] Does TLA-ts run production code as Node.js does, on inputs that expose bugs?
 \end{description}
 
 RQ1 tests the third contribution, RQ2 the second, and RQ3 the fourth.
-
-RQ1 and RQ2 refer to version 0.0.21 of the package at revision \code{58fee1f} of the repository (December 16, 2026).
-RQ3 refers to version 0.0.22 at revision \code{4a29567} (December 17, 2026).
+For RQ1 and RQ2 we use version 0.0.21 of the package at revision \code{58fee1f} of the repository (December 16, 2026), and for RQ3 we use version 0.0.22 at revision \code{4a29567} (December 17, 2026).
 
 \subsection{RQ1: Agreement with the reference tools}
 \label{sec:rq1}
 
 \paragraph{Suite.}
-The repository contains a conformance suite in the style of test262.
-A case is a TLA+ module with its configuration and command-line arguments, together with a recording of the reference tool's exit status and its output.
-The suite normalizes timestamps, durations, paths, and similar volatile text.
-For a model-checking case the recorded output includes TLC's messages: the error reported, the counterexample trace, the numbers of generated and distinct states, and the depth of the search.
-A case passes when TLA-ts produces the same exit status and the same normalized output.
-For the 312 cases that exercise a marked deviation (Section~\ref{sec:toolchain}), the expected output is a corrected output stored with the case, rather than the recording.
+Our conformance suite follows the style of test262.
+Each case is a TLA+ module with its configuration and command-line arguments, together with a recording of the exit status and output of the reference tool.
+For a model-checking case, that output includes TLC's messages: the error reported, the counterexample trace, the numbers of generated and distinct states, and the depth of the search.
+We normalize text that changes between runs, such as timestamps, durations, and paths, and a case passes when TLA-ts produces the same exit status and the same normalized output.
+For the 312 cases that exercise a marked deviation (Section~\ref{sec:toolchain}), we compare against a corrected output stored with the case instead of the recording.
 
 The recordings come from TLC built at revision \code{40a7882} of the \code{tlaplus} repository and from \code{tlapm} built at revision \code{b91fb6c} with Z3 5.3.2.
 A separate workflow re-runs the reference tools and checks that the recordings still match.
 
 \begin{table}[t]
 \centering
-\caption{Cases of the conformance suite in the continuous-integration run for revision \code{58fee1f}. Every case passed. The project's generators produced 54,095 of the 75,632 cases, so the suite reflects what its authors thought to test.}
+\caption{Cases of the conformance suite in the continuous-integration run for revision \code{58fee1f}, all of which passed. The project's generators produced 54,095 of the 75,632 cases.}
 \label{tab:suite}
 \small
 \setlength{\tabcolsep}{5pt}
@@ -461,45 +455,39 @@ TLC & Imported from TLC's own tests & 800 \\
 \end{tabular}
 \end{table}
 
-\paragraph{Result.}
-In the continuous-integration run for revision \code{58fee1f}, all 75,632 cases passed.
-Table~\ref{tab:suite} gives the composition of the suite.
+\paragraph{Results.}
+All 75,632 cases passed in the continuous-integration run for revision \code{58fee1f}.
+Table~\ref{tab:suite} shows what the suite is made of.
 
-\paragraph{Interpretation.}
-TLA-ts matches the expected output on this suite.
-However, three properties of the suite limit this result.
-First, the project's contributors wrote or generated most of the cases, 54,095 of them with generators, so the suite reflects the behaviors that its authors thought to test.
-Second, every case must pass before a change is merged, so the 100\% pass rate is not an estimate of agreement on unseen specifications.
+However, three things limit what this result means.
+First, contributors to the project wrote or generated most of the cases, 54,095 of them with generators, so the suite reflects the behaviors that we thought to test.
+Second, every case has to pass before a change is merged, so the 100\% pass rate does not estimate how often TLA-ts agrees with the reference tools on specifications it has not seen.
 Third, the whole suite runs within the time limits of continuous integration, so its state spaces are small.
 
 \subsection{RQ2: test262}
 \label{sec:rq2}
 
-The test262 suite is the conformance suite for implementations of ECMAScript~\cite{test262}.
-The project runs it at revision \code{bd21f3a}.
+The test262 suite is the conformance suite for implementations of ECMAScript~\cite{test262}, and we run it at revision \code{bd21f3a}.
+Our runner translates and executes each test file, and the outcome is one of \emph{pass}, \emph{wrong}, \emph{untranslatable}, \emph{skipped}, or \emph{out of memory}.
 
-\paragraph{Procedure.}
-The runner translates and executes each test file, and the outcome is one of \emph{pass}, \emph{wrong}, \emph{untranslatable}, \emph{skipped}, or \emph{out of memory}.
-Three aspects of the procedure differ from a standard test262 run.
-First, each test runs in one mode: strict mode unless the test is flagged \code{noStrict} or \code{raw}.
-The suite's rules call for running an unflagged test in both modes.
-Second, the support files of test262 are replaced by ports written in TypeScript.
-Third, a test that Node.js itself fails is skipped, unless the test expects an error.
+\paragraph{Setup.}
+Our setup differs from a standard test262 run in three ways.
+We run each test in one mode, which is strict mode unless the test is flagged \code{noStrict} or \code{raw}, while the rules of the suite call for running an unflagged test in both modes.
+We replace the support files of test262 with ports written in TypeScript.
+We also skip any test that Node.js itself fails, unless the test expects an error.
 
-\paragraph{Result.}
-The run recorded on December 7, 2026 passed 51,538 of 53,755 test files (95.88\%).
-The script that records a run refuses to record it if any test is \emph{wrong}.
-The remaining 2,217 files were therefore skipped, untranslatable, or out of memory, and none produced a result that differs from the expected one.
-The recording stores neither the division of the 2,217 files among the three outcomes nor the engine configuration of the run.
+\paragraph{Results.}
+In the run recorded on December 7, 2026, TLA-ts passed 51,538 of 53,755 test files (95.88\%), and none of the other 2,217 produced a result that differs from the expected one.
+We know this because the script that records a run refuses to record it if any test is \emph{wrong}, which leaves only files that were skipped, untranslatable, or out of memory.
+The recording does not store how the 2,217 files divide among those three outcomes, or which engine configuration the run used.
 
-\paragraph{Interpretation.}
-The pass rate is computed over all test files, not only over the tests attempted.
+The pass rate counts all test files, including the ones we did not attempt.
 In the default configuration, it measures the semantics together with the native implementations of Section~\ref{sec:jstla}.
-It covers deterministic scripts, while the interpretation of a module as a transition system (Section~\ref{sec:interpretation}) is outside its scope.
+It only covers deterministic scripts, so it does not test how we interpret a module as a transition system (Section~\ref{sec:interpretation}).
 
 \begin{table}[t]
 \centering
-\caption{Records of the corpus at revision \code{4a29567}. Three packages hold 87\% of the records, so the paper counts faults by source file.}
+\caption{Records of the corpus at revision \code{4a29567}. Three packages hold 87\% of the records, so we count bugs by source file.}
 \label{tab:corpus}
 \small
 \setlength{\tabcolsep}{5pt}
@@ -518,57 +506,53 @@ Total & 4,540 & 625 \\
 \end{tabular}
 \end{table}
 
-\subsection{RQ3: Faults in npm packages}
+\subsection{RQ3: Bugs in npm packages}
 \label{sec:rq3}
 
 \paragraph{Corpus.}
+To find out whether TLA-ts runs production code as Node.js does, we collected bugs from npm packages.
 The repository pins 466 package revisions of 331 npm projects.
-For each recorded fault, a coding agent read the code, proposed a fault, and wrote a harness around a production function.
+For each recorded bug, a coding agent read the code, proposed a bug, and wrote a harness around a production function.
 A harness imports or bundles the production module, declares the inputs, and states the expected behavior as an invariant.
-The expected behavior comes from the project's documentation or tests, or from a standard that the project implements.
+That expected behavior comes from the project's documentation or tests, or from a standard that the project implements.
 Each record stores eight items: the source file and line, the harness, the invariant, the value that Node.js returned, the expected value, the counterexample of TLA-ts, the number of distinct states after the fix, and a patch.
 
-\paragraph{Counting.}
-The corpus holds 4,540 records.
-Records are not the same as faults: for example, 3,375 records are entries of one Big5 table in \code{iconv-lite} that differ from the WHATWG index, and 423 are in locale files of \code{date-fns}.
-We therefore count one fault per source file, which gives 625 faults in 331 projects.
-Table~\ref{tab:corpus} gives the composition.
+The corpus holds 4,540 records, but a record is not the same as a bug.
+For example, 3,375 records are entries of one Big5 table in \code{iconv-lite} that differ from the WHATWG index, and 423 are in locale files of \code{date-fns}.
+We therefore count one bug per source file, which gives 625 bugs in 331 projects (Table~\ref{tab:corpus}).
 
 \paragraph{Replay.}
-A script replays a record in four steps at the pinned commit.
-First, Node.js runs the harness against the unmodified code and must return the recorded faulty value.
-Second, TLA-ts checks the harness and must report the recorded invariant violation with the recorded trace.
-Third, the script applies the patch, and Node.js must return the expected value.
-Fourth, TLA-ts must complete with the recorded number of distinct states and no violation.
-We replayed the first record of each of the 625 source files on an Apple M4 Pro with Node.js 26.5.1.
-A replay took a median of 10.6 s.
+A script replays a record at the pinned commit in four steps.
+Node.js first runs the harness against the unmodified code and must return the recorded faulty value.
+TLA-ts then checks the harness and must report the recorded invariant violation with the recorded trace.
+Next, the script applies the patch, and Node.js must return the expected value.
+Finally, TLA-ts must complete with the recorded number of distinct states and no violation.
+We replayed the first record of each of the 625 source files on an Apple M4 Pro with Node.js 26.5.1, and a replay took a median of 10.6~s.
 
-\paragraph{Result.}
-Of the 625 replays, 565 passed all four steps.
-The other 60 divide into two groups.
-For 56, the replay could not build the harness, so the record is untested.
-In 37 of them the record names an entry file that the repository does not contain, in 11 an import of the production code does not resolve at the pinned commit, and in 8 the script that records the outputs fails to load.
-The remaining 4 ran and disagreed with the record.
-Two harnesses name an invariant that they do not define.
-One performance harness compares running times, and Node.js returned the opposite result on this machine.
-For one record, TLA-ts found no violation where the record has one.
-The paper counts these 4 as false records.
+\paragraph{Results.}
+Of the 625 replays, 565 passed all four steps, and the other 60 fall into two groups.
+For 56 of them, the replay could not build the harness, so the record is untested.
+In 37 of these the record names an entry file that the repository does not contain, in 11 an import of the production code does not resolve at the pinned commit, and in 8 the script that records the outputs fails to load.
 
-\paragraph{Shape of the faults.}
-Every counterexample in the corpus has two states: the initial state and the state after one call.
-After the fix, the harnesses complete with a median of 2 distinct states and at most 9.
-As a result, the corpus contains no fault that depends on an order of calls.
+The remaining 4 ran and disagreed with the record, and we count them as false records.
+Two of these harnesses name an invariant that they do not define.
+One compares running times, and Node.js returned the opposite result on this machine.
+For the last one, TLA-ts found no violation where the record has one.
+
+All of the bugs in the corpus are shallow.
+Every counterexample has two states, the initial state and the state after one call, and after the fix the harnesses complete with a median of 2 distinct states and at most 9.
+As a result, the corpus contains no bug that depends on an order of calls.
 
 \begin{table}[t]
 \centering
-\caption{Faults reproduced by harnesses around production code. Four faults concern a single call, and only the Solid fault needs a sequence of calls. Inputs is the number of input combinations that the harness enumerates. Patch gives the lines added and removed in the source file, excluding tests.}
+\caption{Five bugs reproduced by harnesses around production code. Four need a single call, and only the Solid bug needs a sequence of calls. Inputs is the number of input combinations that the harness enumerates. Patch gives the lines added and removed in the source file, excluding tests.}
 \label{tab:faults}
 \small
 \setlength{\tabcolsep}{5pt}
 \setlength{\extrarowheight}{2pt}
 \begin{tabular}{@{}lP{77mm}rr@{}}
 \toprule
-Project & Fault & Inputs & Patch \\
+Project & Bug & Inputs & Patch \\
 \midrule
 t3code & Live command output counted a tab as one column, so that later cursor edits overwrote the wrong text. & 10 & +7 $-$6 \\
 Effect & \code{Number.round(2.5, 308)} returned \code{Infinity} because an intermediate multiplier overflowed. & 3 & +11 $-$1 \\
@@ -580,25 +564,22 @@ TypeScript & \code{normalizePath}, a path utility of the repository's API packag
 \end{table}
 
 \paragraph{Status upstream.}
-Upstream has fixed the faults of 55 records in a later release than the pinned one.
-The records cite 29 distinct CVE identifiers.
-No other fault has been reported to its project, so no maintainer has judged whether the expected behavior of a harness is the intended one.
-A replay shows that the code behaves as a record says, but not that the maintainers consider the behavior a fault.
+Upstream has fixed the bugs of 55 records in a later release than the pinned one, and the records cite 29 distinct CVE identifiers.
+No other bug has been reported to its project, so no maintainer has judged whether a harness expects the intended behavior.
+A replay shows that the code behaves as a record says, but not that the maintainers would consider it a bug.
 
-\paragraph{Five faults in detail.}
-Table~\ref{tab:faults} describes five faults for which the author opened pull requests on forks of the projects on December 3, 2026.
-The Effect harness calls \code{Number.round} on 2.5 with a precision of 307, 308, or 309 and requires the result to be 2.5.
-In two of the five harnesses the invariant compares the result with an independent oracle.
-
+\paragraph{Five bugs in detail.}
+Table~\ref{tab:faults} describes five bugs that we patched in pull requests on our own forks of the projects on December 3, 2026.
+The Effect harness, for example, calls \code{Number.round} on 2.5 with a precision of 307, 308, or 309 and requires the result to be 2.5.
+In two of the five harnesses, the invariant compares the result with an independent oracle.
 After the fix, the five harnesses complete with between 4 and 19 distinct states.
-Only the Solid fault needs more than one call.
-The function \code{from()} of Solid's signals package exposes a subscription as an asynchronous iterator whose \code{next()} method returns a promise for the next value.
-Figure~\ref{fig:solid} shows the fault.
-When \code{next()} is called twice before a value arrives and the source then closes, the first promise is never settled.
-The cause is that \code{from()} recorded only a single pending call, so the second call to \code{next()} overwrote the record of the first.
-Each call to \code{next()} behaves correctly in isolation; the fault requires two pending calls followed by a close.
 
-The harness enumerates nine cases: one to three pending calls, followed by completion, an error, or \code{return()}.
+Only the Solid bug needs more than one call.
+The function \code{from()} of Solid's signals package exposes a subscription as an asynchronous iterator, whose \code{next()} method returns a promise for the next value.
+If \code{next()} is called twice before a value arrives and the source then closes, the first promise never settles (Figure~\ref{fig:solid}).
+This happens because \code{from()} recorded only a single pending call, so the second call to \code{next()} overwrote the record of the first.
+Each call to \code{next()} behaves correctly in isolation, which makes this the kind of bug that only a sequence of calls exposes: two pending calls followed by a close.
+The harness enumerates nine cases, with one to three pending calls followed by completion, an error, or \code{return()}.
 
 \begin{figure}[t]
 \centering
@@ -621,120 +602,107 @@ The harness enumerates nine cases: one to three pending calls, followed by compl
 \coderow[175.5]{77}{\ \ \ \ waiting = \{ resolve, reject \};}
 \rowlabel[336.3]{90}{overwritten}
 \coderow[175.5]{90}{\ \ \});}}
-\caption{The Solid fault. Left, a sequence of calls that leaves a promise unsettled. Right, a simplified rendering of the cause: one record for the pending call.}
+\caption{The Solid bug. Left, a sequence of calls that leaves a promise unsettled. Right, a simplified version of the cause, which keeps one record for the pending call.}
 \label{fig:solid}
 \end{figure}
 
 \paragraph{Artifacts.}
 The corpus is in the directory \code{packages/conformance} of the repository, and the command \code{check:npm-studies} replays it.
-The replay of this section used a copy of that script that continues after a failure and copies the stored entry files into each package.
-The five patches of Table~\ref{tab:faults} are the first pull requests of the author's forks \code{aidenybai/t3code}, \code{effect}, \code{solid}, \code{ink}, and \code{TypeScript} on GitHub.
+For this section, we used a copy of that script that continues after a failure and copies the stored entry files into each package.
+The five patches of Table~\ref{tab:faults} are the first pull requests of our forks \code{aidenybai/t3code}, \code{effect}, \code{solid}, \code{ink}, and \code{TypeScript} on GitHub.
 
-\paragraph{Interpretation.}
-TLA-ts executed production code from 331 projects and returned the same values as Node.js, both on the faulty code and on the patched code.
-However, the agent chose each fault and its input before the check, so the corpus measures how TLA-ts executes production code rather than how it searches for faults.
-A property-based test~\cite{claessen2000} over the same inputs would expose the same single-call faults.
+\paragraph{What the corpus shows.}
+TLA-ts executed production code from 331 projects and returned the same values as Node.js, both on the buggy code and on the patched code.
+However, the agent chose each bug and its input before the check, so the corpus measures how well TLA-ts runs production code rather than how well it searches for bugs.
+A property-based test~\cite{claessen2000} over the same inputs would expose the same single-call bugs.
 
 \section{Threats to validity and limitations}
 \label{sec:threats}
 
-The first two paragraphs concern the evidence.
-The last three concern the technique.
-
 \paragraph{Unmeasured coverage.}
-We do not measure what fraction of real TypeScript files TLA-ts accepts, how fast it executes TypeScript, or how large a TypeScript state space it completes.
-Although the repository applies TLA-ts to every tracked source and test file of 101 npm packages at pinned revisions, we do not report those results here.
-The repository also holds 350 measured comparisons of a function before and after a patch, which we do not evaluate.
+We have not measured what fraction of real TypeScript files TLA-ts accepts, how fast it executes TypeScript, or how large a TypeScript state space it completes.
+The repository does apply TLA-ts to every tracked source and test file of 101 npm packages at pinned revisions, and it holds 350 measured comparisons of a function before and after a patch, but we do not report or evaluate those results here.
 
 \paragraph{Corpus.}
-A coding agent selected the projects, the faults, and the inputs, and we did not record how many candidates it discarded.
-The expected behavior of each harness is the agent's reading of a document, a test, or a standard.
-Maintainers have judged only the 55 records whose faults they fixed.
-The corpus has no baseline against property-based testing.
-These threats concern whether TLA-ts finds faults, but they do not affect the replay result, because each replay runs the unmodified code in Node.js.
+A coding agent selected the projects, the bugs, and the inputs, and we did not record how many candidates it discarded.
+The expected behavior of each harness is the agent's reading of a document, a test, or a standard, and maintainers have judged only the 55 records whose bugs they fixed.
+We also have no baseline against property-based testing.
+All of this limits what we can say about whether TLA-ts finds bugs, but it does not affect the replay result, because each replay runs the unmodified code in Node.js.
 
-\paragraph{Interpretation of a module.}
-No differential test compares the transition system of Section~\ref{sec:interpretation} with Node.js on sequences of calls.
-The corpus exercises single calls only.
+\paragraph{Sequences of calls.}
+No differential test compares the transition system of Section~\ref{sec:interpretation} with Node.js on sequences of calls, and the corpus exercises single calls only.
 
 \paragraph{Bounded verification.}
-The checker enumerates finite input domains.
-A property that holds for the integers from $-3$ to 3 and for arrays of length at most 3 can fail for a value outside these bounds.
-The Effect fault in Table~\ref{tab:faults} involves the argument 308, which the default domain of \code{number} excludes, and the harness had to name that value.
+The checker enumerates finite input domains, so a property that holds for the integers from $-3$ to 3 and for arrays of length at most 3 can still fail for a value outside these bounds.
+The Effect bug in Table~\ref{tab:faults} is an example.
+It involves the argument 308, which the default domain of \code{number} excludes, so the harness had to name that value.
 As with any explicit-state model checker, the bounds limit what a passing check establishes, but they do not weaken a counterexample.
 
 \paragraph{Stated properties only.}
 TLA-ts checks the properties that a module exports.
-It gives no assurance about properties that were not stated, and it cannot determine whether an invariant expresses the developer's intent.
+It gives no assurance about properties that nobody stated, and it cannot tell whether an invariant expresses what the developer meant.
 
 \paragraph{Soundness of the interpretation.}
-Table~\ref{tab:outcomes} specifies that a call that throws loses its writes, and each call is one atomic step (Section~\ref{sec:interpretation}).
+A call that throws loses its writes (Table~\ref{tab:outcomes}), and each call is one atomic step (Section~\ref{sec:interpretation}).
 Both rules depart from the behavior of JavaScript, although the \code{-strictThrows} option removes the first departure.
 The components of the trusted base (Section~\ref{sec:trusted}) have not been verified.
 
 \section{Related work}
 \label{sec:related}
 
-Related work differs from TLA-ts along two lines: whether the input is a specification or a program, and where the meaning of the programming language is fixed.
+Earlier tools differ from TLA-ts in whether they take a specification or a program as input, and in where they define the meaning of the programming language.
 
 \paragraph{TLA+ tools.}
-TLC~\cite{yu1999} is the explicit-state model checker for TLA+, and Apalache~\cite{konnov2019} checks TLA+ specifications symbolically with an SMT solver.
-TLAPS~\cite{chaudhuri2010,cousineau2012} checks hierarchical proofs.
+TLC~\cite{yu1999} is the explicit-state model checker for TLA+, while Apalache~\cite{konnov2019} checks TLA+ specifications symbolically with an SMT solver and TLAPS~\cite{chaudhuri2010,cousineau2012} checks hierarchical proofs.
 Spectacle~\cite{spectacle} interprets TLA+ specifications in a web browser, and Quint~\cite{quint} is a specification language based on TLA with a syntax aimed at programmers.
-All of these take a specification as input.
-TLA-ts reimplements TLC and \code{tlapm} in TypeScript and adds a front end that accepts TypeScript modules.
+All of these start from a specification.
+TLA-ts reimplements TLC and \code{tlapm} in TypeScript and adds a front end that starts from a TypeScript module.
 
 \paragraph{Modeling notations.}
-PlusCal~\cite{lamport2009} is an algorithm language that is translated to TLA+.
-P~\cite{desai2013} is a language for asynchronous event-driven programs that is both model checked and compiled to executable code.
-Both require the developer to write in a dedicated language.
-A module checked by TLA-ts is a TypeScript module that the TypeScript compiler accepts without modification.
+PlusCal~\cite{lamport2009} is an algorithm language that is translated to TLA+, and P~\cite{desai2013} is a language for asynchronous event-driven programs that is both model checked and compiled to executable code.
+Both ask the developer to write in a dedicated language, whereas a module checked by TLA-ts is a TypeScript module that the TypeScript compiler accepts without modification.
 
 \paragraph{Model extraction.}
-Bandera~\cite{corbett2000} extracts finite-state models from Java source code for existing model checkers, and the first version of Java PathFinder translated Java to Promela~\cite{havelund2000}.
-C2TLA+~\cite{methni2015} translates concurrent C programs to TLA+.
-These tools translate program constructs into the constructs of the target notation.
-TLA-ts, by contrast, embeds the program in TLA+ as data under an interpreter, so its correctness rests on a single semantics rather than on a separate rule for each construct.
+Bandera~\cite{corbett2000} extracts finite-state models from Java source code for existing model checkers, the first version of Java PathFinder translated Java to Promela~\cite{havelund2000}, and C2TLA+~\cite{methni2015} translates concurrent C programs to TLA+.
+These tools map each program construct to a construct of the target notation.
+TLA-ts embeds the program in TLA+ as data and runs it under an interpreter, so its correctness rests on a single semantics rather than on a separate rule for each construct.
 
 \paragraph{Software model checking.}
-Java PathFinder~\cite{visser2003} later adopted a dedicated virtual machine that executes Java bytecode.
-CHESS~\cite{musuvathi2008} places a thin wrapper between a program and its concurrency API and systematically explores thread schedules.
-For JavaScript, R4~\cite{jensen2015} applies stateless model checking to event-driven web applications.
+Java PathFinder~\cite{visser2003} later moved to a dedicated virtual machine that executes Java bytecode.
+CHESS~\cite{musuvathi2008} places a thin wrapper between a program and its concurrency API and systematically explores thread schedules, and R4~\cite{jensen2015} applies stateless model checking to event-driven web applications in JavaScript.
 
-Like Java PathFinder, TLA-ts executes the implementation in a custom interpreter, but it differs in two respects.
-First, its interpreter is a TLA+ module, so the semantics of the language is a specification that the same checker executes, apart from the operators that run natively by default (Section~\ref{sec:jstla}).
-Second, its transitions are atomic calls of exported functions with enumerated arguments, rather than scheduling points inside the program.
+Like Java PathFinder, TLA-ts executes the implementation in a custom interpreter.
+Unlike its virtual machine, our interpreter is a TLA+ module, so the semantics of the language is itself a specification that the same checker executes, apart from the operators that run natively by default (Section~\ref{sec:jstla}).
+The transitions are different too, since ours are atomic calls of exported functions with enumerated arguments rather than scheduling points inside the program.
 
 \paragraph{Formal semantics of JavaScript.}
 $\lambda_{\mathrm{JS}}$~\cite{guha2010} reduces JavaScript to a small core calculus.
-JSCert~\cite{bodin2014} is a mechanized specification of ECMAScript 5 in Coq, and KJS~\cite{park2015} defines ECMAScript 5.1 in the K framework.
-JISET~\cite{park2020} extracts an executable semantics from the text of the standard.
-JSCert, KJS, and JISET were validated against test262.
-Park et al. report that KJS passes all 2,782 core tests of the suite for ECMAScript 5.1.
-The pass rate in Section~\ref{sec:rq2} is computed over a larger and later suite and counts skipped tests as not passed.
-\code{JS.tla} differs in purpose: it is meant to serve as the interpreter inside a model checker.
+JSCert~\cite{bodin2014} is a mechanized specification of ECMAScript 5 in Coq, KJS~\cite{park2015} defines ECMAScript 5.1 in the K framework, and JISET~\cite{park2020} extracts an executable semantics from the text of the standard.
+JSCert, KJS, and JISET were all validated against test262, and Park et al. report that KJS passes all 2,782 core tests of the suite for ECMAScript 5.1.
+Our pass rate in Section~\ref{sec:rq2} is computed over a larger and later suite and counts skipped tests as not passed.
+\code{JS.tla} also has a different purpose, since it is meant to be the interpreter inside a model checker.
 
 \paragraph{Conformance between specification and implementation.}
+Another option is to keep the specification and test it against the implementation.
 Trace validation checks recorded executions of an implementation against a TLA+ specification~\cite{cirstea2024,howard2025}, and Davis et al.~\cite{davis2020} evaluate trace checking and test-case generation.
-These techniques keep the specification as a separate artifact and test the link between specification and implementation.
+With these techniques, the specification is still a separate artifact.
 TLA-ts needs no specification when it checks a source file.
-A harness is still a separate artifact, but it is written in TypeScript and calls the production code instead of restating it.
+A harness is separate from the code as well, but it is written in TypeScript and calls the production code instead of restating it.
 
 \paragraph{Testing.}
 Property-based testing~\cite{claessen2000} samples inputs, and fast-check~\cite{dubien2026} brings it to TypeScript.
 Deterministic simulation testing, as practiced for FoundationDB~\cite{zhou2021}, samples schedules of a whole system.
-Both techniques scale to large programs, but neither is exhaustive.
-TLA-ts, in contrast, is exhaustive within its input domains.
+Both scale to large programs, but neither is exhaustive, whereas TLA-ts is exhaustive within its input domains.
 
 \section{Conclusion}
 \label{sec:conclusion}
 
 We presented TLA-ts, which checks a TypeScript module by executing it under a TLA+ semantics of ECMAScript.
-Each layer agrees with its reference: TLC and \code{tlapm} on 75,632 cases, test262 on 51,538 of 53,755 files, and Node.js on 565 of 625 faults in production code.
+Each layer agrees with its reference: TLC and \code{tlapm} on 75,632 cases, test262 on 51,538 of 53,755 files, and Node.js on 565 of 625 bugs in production code.
 
-However, every one of those faults needs a single call.
-The next experiment is a check of unmodified source files in which the checker, rather than an agent, chooses the calls.
-It requires the results of the 101-package corpus, a baseline against property-based testing, and a differential test of sequences of calls against Node.js.
+However, every one of those bugs needs only a single call, and model checking is most useful for the ones that do not.
+Next, we plan to check unmodified source files and let the checker, rather than an agent, choose the calls.
+This requires the results of the 101-package corpus, a baseline against property-based testing, and a differential test of sequences of calls against Node.js.
 
 \section*{Data Availability}
 
@@ -755,11 +723,11 @@ The commit history of the repository names Claude Opus 5.5 (Anthropic) as a co-a
 \pending{Author to add the names and versions of the other coding agents.}
 
 \paragraph{Corpus.}
-For each recorded fault, a coding agent selected the project and the inputs, read the code, proposed the fault, and wrote the harness (Section~\ref{sec:rq3}).
+For each recorded bug, a coding agent selected the project and the inputs, read the code, proposed the bug, and wrote the harness (Section~\ref{sec:rq3}).
 \pending{Author to add the name and version of this agent.}
 
 \paragraph{Manuscript.}
-Claude Opus 5.6 (Anthropic) revised the wording of the text, redrew the figures, and converted the paper to the LNCS format.
+Claude Opus 5.6 (Anthropic) rewrote the text to match earlier writing by the author, redrew the figures, and converted the paper to the LNCS format.
 \pending{Author to add any tools used for the first draft.}
 
 \paragraph{Human oversight.}
