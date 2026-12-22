@@ -186,32 +186,27 @@ export const checkWithClock = async (
       if (transfer !== undefined) attempt.onProgress({ kind: "one-worker" });
       return checkSequentially({ ...attemptOptions, config, ...attempt }, startedAt, clock);
     }
-    return checkSequentially(
-      { ...attemptOptions, config, ...attempt },
-      startedAt,
-      clock,
-      {
-        checkInParallel: (search, description) => {
-          if (
-            search.spec.init === undefined ||
-            search.spec.next === undefined ||
-            search.properties.liveness.length > 0 ||
-            description.isNextOverlapping ||
-            search.isImpure()
-          ) {
-            attempt.onProgress({ kind: "one-worker" });
-            return undefined;
-          }
-          return checkWithWorkers(
-            config,
-            attemptOptions,
-            createAttempt(hostKeys),
-            fallBack,
-            transfer.createStateEncoder,
-          );
-        },
+    return checkSequentially({ ...attemptOptions, config, ...attempt }, startedAt, clock, {
+      checkInParallel: (search, description) => {
+        if (
+          search.spec.init === undefined ||
+          search.spec.next === undefined ||
+          search.properties.liveness.length > 0 ||
+          description.isNextOverlapping ||
+          search.isImpure()
+        ) {
+          attempt.onProgress({ kind: "one-worker" });
+          return undefined;
+        }
+        return checkWithWorkers(
+          config,
+          attemptOptions,
+          createAttempt(hostKeys),
+          fallBack,
+          transfer.createStateEncoder,
+        );
       },
-    );
+    });
   };
   const checkLearning = async (
     attemptOptions: CheckOptions & CliSettings,
