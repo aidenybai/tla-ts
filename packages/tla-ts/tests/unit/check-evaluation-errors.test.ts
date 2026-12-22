@@ -106,6 +106,7 @@ describe("evaluation errors match TLC", () => {
     ],
     ["1 \\in [a |-> 1]", "Attempted to check if element:\n1\nis in the record:\n[a |-> 1]"],
     ["1 \\in <<1>>", "Attempted to check set membership in a tuple value."],
+    ['{1, "a"} \\in <<1>>', "Attempted to check set membership in a tuple value."],
   ])("words the function in %s like TLC", async (expression, message) => {
     const result = await check({
       source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == x' = x /\\ (${expression}) = TRUE\n====`,
