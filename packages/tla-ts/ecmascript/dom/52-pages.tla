@@ -187,7 +187,7 @@ WebFinishParsing(s) ==
      ELSE WebAddTimer(s2, NumFromInt(0), [kind |-> "load", run |-> run.v]).s
 WebContentLoaded(s) == PerfStep(WebFireWith(PerfStep(s, "contentStart"), WebPage(s).document, "Event", N("DOMContentLoaded"), [bubbles |-> True]).s, "contentEnd")
 WebLoad(s) ==
-  LET s1 == PerfStep(WebSetReadiness(PerfStep(s, "complete"), WebPage(s).document, "complete"), "loadStart")
+  LET s1 == PerfStep(WebSetReadiness(PerfStep(ViewToFragment(s, WebPage(s).document), "complete"), WebPage(s).document, "complete"), "loadStart")
       event == WebCreateEvent(s1, "Event", N("load"), <<>>)
       loaded == PerfLoaded(WebDispatch(event.s, event.v, Intrinsic(event.s, "GlobalObject"), TRUE).s)
       shown == IF WebPage(loaded).isShowing THEN loaded ELSE NavPageEvent(SetWebPage(loaded, [isShowing |-> TRUE]), N("pageshow"))

@@ -92,7 +92,13 @@ CssExpand(name, texts) ==
       Each(sub) == IF sub \in DOMAIN texts THEN IF WebHasLonghands(sub) THEN WebStyleValue(sub, CssTokensOf(texts[sub])) ELSE <<[name |-> sub, value |-> texts[sub]]>> ELSE CssInitially(sub)
   IN ConcatMap(subs, Each)
 CssGathered(items, ts) == LET ends == SelectSeq(CssGather(items, ts, 1, [k \in DOMAIN items |-> Absent], FALSE), LAMBDA r : r.i = Len(ts) + 1) IN IF ends = <<>> THEN Absent ELSE ends[1].got
-CssSubOf(name, items, k) == IF items[k].k = "property" /\ items[k].name \in Range(WebStyles[name].subs) THEN items[k].name ELSE WebStyles[name].subs[k]
+\* The part of a shorthand that its syntax's k-th item sets: the one it names, or else the next one that no item names.
+CssSubOf(name, items, k) ==
+  LET subs == WebStyles[name].subs
+      isNaming(i) == items[i].k = "property" /\ items[i].name \in Range(subs)
+      named == {items[i].name : i \in {j \in DOMAIN items : isNaming(j)}}
+      others == SelectSeq(subs, LAMBDA sub : sub \notin named)
+  IN IF isNaming(k) THEN items[k].name ELSE others[Cardinality({i \in 1..k : ~isNaming(i)})]
 CssGotTexts(names, got) == LET used == {k \in DOMAIN names : got[k] # Absent /\ names[k] # <<>>} IN [sub \in {names[k] : k \in used} |-> CssText(got[CHOOSE k \in used : names[k] = sub])]
 CssCommas(ts) == CssSplit(ts, 1, 1, <<>>)
 CssSlashes(ts) ==
@@ -407,6 +413,7 @@ CssShortText(name, values) ==
        [] name = N("font-synthesis") -> LET on == SelectSeq(subs, LAMBDA sub : values[sub] # N("none")) IN IF on = <<>> THEN N("none") ELSE SvgJoin([i \in DOMAIN on |-> SubSeq(on[i], 16, Len(on[i]))], <<32>>)
        [] name \in {N("animation"), N("transition"), N("background"), N("mask"), N("scroll-timeline"), N("view-timeline")} -> CssLayersText(name, values)
        [] name = N("border-image") -> CssBorderImageText(list)
+       [] name = N("vertical-align") -> LET kept == SelectSeq(<<values[N("baseline-source")], values[N("alignment-baseline")], values[N("baseline-shift")]>>, LAMBDA value : value \notin {N("auto"), N("baseline"), N("0"), N("0px")}) IN IF kept = <<>> THEN N("baseline") ELSE SvgJoin(kept, <<32>>)
        [] name = N("columns") -> LET kept == SelectSeq(list, LAMBDA value : value # N("auto")) IN IF kept = <<>> THEN N("auto") ELSE SvgJoin(kept, <<32>>)
        [] name = N("white-space") ->
             CASE list = <<N("collapse"), N("wrap")>> -> N("normal") [] list = <<N("preserve"), N("nowrap")>> -> N("pre") [] list = <<N("preserve"), N("wrap")>> -> N("pre-wrap") [] list = <<N("preserve-breaks"), N("wrap")>> -> N("pre-line")

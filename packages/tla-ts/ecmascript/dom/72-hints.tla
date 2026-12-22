@@ -86,7 +86,7 @@ WebSkipSpace(units, i) == IF i <= Len(units) /\ units[i] \in {9, 10, 12, 13, 32}
 \* Presentational hints (HTML §15 and SVG 2 §6.6) as a block.
 CssHints(s, node) ==
   LET slots == O(s, node).slots IN
-  IF slots.attrs = <<>> THEN <<>> ELSE IF slots.ns = WebHtmlNamespace THEN CssHtmlHints(s, node) ELSE IF slots.ns = WebSvgNamespace THEN CssSvgHints(s, node) ELSE <<>>
+  IF slots.attrs = <<>> /\ slots.local \notin {N("body"), N("center")} THEN <<>> ELSE IF slots.ns = WebHtmlNamespace THEN CssHtmlHints(s, node) ELSE IF slots.ns = WebSvgNamespace THEN CssSvgHints(s, node) ELSE <<>>
 WebSvgNamespace == SV("http://www.w3.org/2000/svg")
 CssSvgPresentation ==
   {N("alignment-baseline"), N("baseline-shift"), N("clip-path"), N("clip-rule"), N("color"), N("color-interpolation"), N("color-interpolation-filters"), N("cursor"), N("direction"), N("display"),
@@ -150,6 +150,14 @@ CssHtmlHints(s, node) ==
       Whole(name) == LET n == IF Text(name) = Absent THEN Absent ELSE WebParseInteger(Text(name)) IN IF n = Absent THEN Absent ELSE IF n.k # "int" THEN Absent ELSE IF n.i < 0 THEN Absent ELSE n.i
       Pixels(n) == NumToString(NumFromInt(n)) \o N("px")
       Pixel(name, properties) == LET n == Whole(name) IN IF n = Absent THEN <<>> ELSE [i \in DOMAIN properties |-> [name |-> properties[i], value |-> Pixels(n)]]
+      \* A body's margin comes from the first of its attributes and its frame's that is there, and is 8px without them.
+      Edge(name, older, properties) ==
+        LET holder == IF WebIsActive(s, O(s, node).slots.doc) THEN WebPageAt(s, WebPageOf(s, O(s, node).slots.doc)).container ELSE Null
+            framed == IF holder = Null THEN Absent ELSE IF WebIsHtml(s, holder, {N("frame"), N("iframe")}) THEN WebAttrOrAbsent(s, holder, name) ELSE Absent
+            given == IF Text(name) # Absent THEN Text(name) ELSE IF Text(older) # Absent THEN Text(older) ELSE framed
+            n == IF given = Absent THEN Absent ELSE WebParseInteger(given)
+            isGiven == IF n = Absent THEN FALSE ELSE IF n.k # "int" THEN FALSE ELSE n.i >= 0
+        IN [i \in DOMAIN properties |-> [name |-> properties[i], value |-> Pixels(IF isGiven THEN n.i ELSE 8)]]
       Each(properties, value) == [i \in DOMAIN properties |-> [name |-> properties[i], value |-> value]]
       Image ==
         LET url == WebEncodingParse(s, O(s, node).slots.doc, Text(N("background"))) IN
@@ -174,7 +182,7 @@ CssHtmlHints(s, node) ==
       frameless == Text(N("frameborder")) # Absent /\ (frame = Absent \/ (IF frame = Absent THEN TRUE ELSE frame = 0))
       found ==
         CASE local = N("body") -> Image \o Color(N("bgcolor"), <<N("background-color")>>) \o Color(N("text"), <<N("color")>>)
-                                  \o Pixel(N("marginheight"), <<N("margin-top"), N("margin-bottom")>>) \o Pixel(N("marginwidth"), <<N("margin-left"), N("margin-right")>>)
+                                  \o Edge(N("marginheight"), N("topmargin"), <<N("margin-top"), N("margin-bottom")>>) \o Edge(N("marginwidth"), N("leftmargin"), <<N("margin-left"), N("margin-right")>>)
           [] local = N("font") -> Color(N("color"), <<N("color")>>) \o (IF Text(N("face")) = Absent THEN <<>> ELSE LET family == WebStyleValue(N("font-family"), CssTokensOf(Text(N("face")))) IN IF family = Absent THEN <<>> ELSE family) \o CssFontHint(Text(N("size")))
           [] local \in {N("div"), N("center")} -> IF local = N("center") THEN Each(<<N("text-align")>>, N("center")) ELSE Aligned
           [] local = N("table") -> Image \o Color(N("bgcolor"), <<N("background-color")>>) \o Color(N("bordercolor"), CssEdges(N("color"))) \o Pixel(N("cellspacing"), <<N("border-spacing")>>)

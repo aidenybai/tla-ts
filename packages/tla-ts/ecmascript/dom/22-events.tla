@@ -23,7 +23,7 @@ WebCreateEvent(s, interface, type, fields) ==
   IN WebAlloc(d.s, interface, WebEventSlots(type, init, TRUE, time))
 \* Fires an event at a target (§2.10). The value is False where the event was canceled.
 WebFireWith(s, target, interface, type, fields) ==
-  WebInPage(s, IF WebIsNode(s, target) THEN WebPageOfNode(s, target) ELSE WebPageOf(s, target), LAMBDA t :
+  WebInPage(s, IF WebIsNode(s, target) THEN WebPageOfNode(s, target) ELSE IF WebPageOf(s, target) # 0 THEN WebPageOf(s, target) ELSE WebHomeOf(s, target), LAMBDA t :
     LET e == WebCreateEvent(t, interface, type, fields) IN WebDispatch(e.s, e.v, target, FALSE))
 WebFire(s, target, type) == WebFireWith(s, target, "Event", type, <<>>)
 
@@ -117,7 +117,8 @@ WebAddListener(s, target, listener) ==
       isKnown == \E i \in DOMAIN known : known[i].type = listener.type /\ known[i].callback = listener.callback
                                          /\ known[i].capture = listener.capture
       s1 == IF isKnown THEN id.s ELSE SetSlots(id.s, target, [listeners |-> Append(known, added)])
-  IN [s |-> IF listener.signal = Null THEN s1 ELSE WebAddAbort(s1, listener.signal, [kind |-> "listener", target |-> target, id |-> id.v]),
+      s2 == IF listener.type = N("resize") THEN ViewWatch(s1) ELSE s1
+  IN [s |-> IF listener.signal = Null THEN s2 ELSE WebAddAbort(s2, listener.signal, [kind |-> "listener", target |-> target, id |-> id.v]),
       v |-> id.v]
 WebRemoveListener(s, target, id) ==
   SetSlots(s, target, [listeners |-> SelectSeq(WebListeners(s, target), LAMBDA listener : listener.id # id)])

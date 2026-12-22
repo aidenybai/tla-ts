@@ -420,9 +420,12 @@ WebTarget(s, doc) ==
   LET fragment == WebDocumentUrl(s, doc).fragment
       nodes == WebDescendants(s, doc)
       Find(id) == SelectSeq(nodes, LAMBDA x : WebIs(s, x, "Element") /\ WebAttrOf(s, x, N("id")) = id)
-      raw == Find(fragment)
+      Named(id) == SelectSeq(nodes, LAMBDA x : WebIsHtml(s, x, {N("a")}) /\ WebAttrOf(s, x, N("name")) = id)
+      raw == Find(fragment) \o Named(fragment)
+      decoded == WebUtf8Decode(WebPercentDecode(fragment))
+      late == Find(decoded) \o Named(decoded)
       isEscaped == ~WebHasNone(fragment, {37})
-  IN IF fragment \in {Empty, <<>>} THEN Null ELSE IF raw # <<>> THEN raw[1] ELSE IF isEscaped THEN WebStopWhere("a percent-encoded fragment") ELSE Null
+  IN IF fragment \in {Empty, <<>>} THEN Null ELSE IF raw # <<>> THEN raw[1] ELSE IF isEscaped /\ late # <<>> THEN late[1] ELSE Null
 CssMatchesPseudo(s, name, node, scope) ==
   LET slots == O(s, node).slots
       Nth(isLast, isOfType) ==

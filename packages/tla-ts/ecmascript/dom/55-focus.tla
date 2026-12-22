@@ -94,16 +94,9 @@ WebMatchesFocus(s, node) ==
 WebHoldsFocus(s, node) == WebFocusedOf(s, node) # Null /\ WebHoldsFlat(s, node, WebFocusedOf(s, node))
 WebHoldsFlat(s, node, below) == IF below = Null THEN FALSE ELSE below = node \/ WebHoldsFlat(s, node, WebFlatParent(s, below))
 
-\* innerText and outerText (HTML §3.2.7), whose getter needs a layout for an element that is
-\* rendered, unless it holds only a line of plain text.
-WebIsPlainLine(units) ==
-  /\ \A i \in DOMAIN units : units[i] \notin {9, 10, 12, 13}
-  /\ units = <<>> \/ (units[1] # 32 /\ units[Len(units)] # 32 /\ \A i \in 1..(Len(units) - 1) : units[i] # 32 \/ units[i + 1] # 32)
+\* innerText and outerText (HTML §3.2.7).
 HTMLElement_get_innerText(s, this) ==
-  LET text == Node_get_textContent(s, this)
-      children == WebChildren(s, this)
-      isPlain == Len(children) <= 1 /\ (\A i \in DOMAIN children : WebIs(s, children[i], "Text")) /\ WebIsPlainLine(Val(text).value) /\ WebShadowOf(s, this) = Null
-  IN IF ~WebIsRendered(s, this) \/ isPlain THEN text ELSE WebStopWhere("the rendered text of an element")
+  IF WebIsRendered(s, this) THEN TextRendered(s, this) ELSE Node_get_textContent(s, this)
 HTMLElement_get_outerText(s, this) == HTMLElement_get_innerText(s, this)
 WebLinesOf(s, doc, units, fragment) ==
   LET end == WebFirstOf(units, {10, 13}, 1)

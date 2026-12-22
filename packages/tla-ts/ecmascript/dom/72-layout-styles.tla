@@ -1,0 +1,187 @@
+\* The styles that a layout reads. Each target's are [matches, values, used, order]: its computed values, the same with its zoom applied
+\* to their lengths, and its place in the page's flat tree.
+LayoutNames ==
+  {N("display"), N("position"), N("float"), N("clear"), N("direction"), N("writing-mode"), N("font-size"), N("line-height"), N("font-family"), N("white-space-collapse"), N("text-wrap-mode"), N("text-align"),
+   N("text-indent"), N("letter-spacing"), N("word-spacing"), N("alignment-baseline"), N("baseline-shift"), N("visibility"), N("pointer-events"), N("z-index"), N("border-collapse"), N("border-spacing"), N("caption-side"), N("table-layout"), N("flex-direction"), N("flex-wrap"), N("flex-basis"), N("flex-grow"), N("flex-shrink"), N("order"), N("align-items"), N("align-self"), N("align-content"), N("justify-content"), N("column-gap"), N("row-gap"), N("overflow-x"), N("overflow-y"), N("box-sizing"), N("width"), N("height"), N("min-width"), N("min-height"),
+   N("max-width"), N("max-height"), N("top"), N("right"), N("bottom"), N("left"), N("margin-top"), N("margin-right"), N("margin-bottom"), N("margin-left"), N("padding-top"), N("padding-right"),
+   N("padding-bottom"), N("padding-left"), N("border-top-style"), N("border-right-style"), N("border-bottom-style"), N("border-left-style"), N("border-top-width"), N("border-right-width"), N("border-bottom-width"), N("border-left-width"),
+   N("transform"), N("translate"), N("rotate"), N("scale"), N("transform-origin"), N("perspective"), N("perspective-origin"), N("filter"), N("backdrop-filter"), N("contain"), N("will-change"), N("opacity"), N("zoom"), N("content"),
+   N("isolation"), N("mix-blend-mode"), N("clip-path"), N("list-style-type"), N("list-style-image"), N("list-style-position"), N("aspect-ratio"), N("scroll-behavior"), N("transform-style"), N("text-transform"),
+   N("scroll-margin-top"), N("scroll-margin-right"), N("scroll-margin-bottom"), N("scroll-margin-left"), N("scroll-padding-top"), N("scroll-padding-right"), N("scroll-padding-bottom"), N("scroll-padding-left")}
+\* Names whose computed value may differ from its initial or inherited one without a declaration.
+LayoutTangled == {N("display")}
+LayoutPairs == (N("overflow-x") :> N("overflow-y")) @@ (N("overflow-y") :> N("overflow-x"))
+LayoutKnown(s, cx, target) ==
+  LET matches == CssMatchesFor(s, cx, target)
+      matched == [cx EXCEPT !.known = (target :> [matches |-> matches, values |-> <<>>]) @@ @]
+      declared == UNION {{matches[i].block[k].name : k \in DOMAIN matches[i].block} : i \in DOMAIN matches}
+      groups == {WebStyles[name].group : name \in declared \cap CssLogicalNames}
+      parent == CssParentOf(s, target)
+      above == IF parent = Absent THEN Absent ELSE CssKnown(cx, parent)
+      IsOpen(name) == name \in declared \/ name \in LayoutTangled \/ (WebStyles[name].group # <<>> /\ WebStyles[name].group \in groups) \/ (IF name \in DOMAIN LayoutPairs THEN LayoutPairs[name] \in declared ELSE FALSE)
+      Value(name) == IF IsOpen(name) THEN CssComputed(s, matched, target, name) ELSE IF WebStyles[name].isInherited /\ above # Absent THEN above.values[name] ELSE cx.initial[name]
+      values == WebFold(LAMBDA acc, name : (name :> Value(name)) @@ acc, <<>>, cx.names)
+      zoom == LET own == LayoutZoomOf(values[N("zoom")]) IN IF above = Absent THEN own ELSE NumMul(own, above.used[N("-zoom")])
+      used == IF zoom = OneNum THEN values ELSE [name \in DOMAIN values |-> IF FetchFind(values[name], N("px"), 1) = 0 THEN values[name] ELSE LayoutZoomed(values[name], zoom)]
+  IN [matched EXCEPT !.known = (target :> [matches |-> matches, values |-> values, used |-> (N("-zoom") :> zoom) @@ used, order |-> cx.count]) @@ @, !.count = @ + 1]
+LayoutZoomOf(text) ==
+  LET first == CssTokensOf(text)[1]
+      n == StrToNum(first.raw)
+      share == IF first.t = "percentage" THEN NumDiv(n, NumFromInt(100)) ELSE n
+  IN IF first.t = "ident" THEN OneNum ELSE IF NumIsZero(share) THEN OneNum ELSE share
+LayoutZoomed(text, zoom) == CssRawText(LayoutZoomedIn(CssTokensOf(text), zoom))
+LayoutZoomedIn(tokens, zoom) ==
+  ConcatMap(tokens, LAMBDA token : IF token.t = "dimension" /\ WebLower(token.v) = N("px") THEN CssTokensOf(CssNumberText(NumMul(StrToNum(token.raw), zoom)) \o N("px"))
+                                   ELSE IF token.t \in {"function", "block"} THEN <<[token EXCEPT !.args = LayoutZoomedIn(@, zoom)]>> ELSE <<token>>)
+\* A pseudo-element's box has a node that stands for it, which is [type, of, name].
+LayoutPseudo(node, name) == [type |-> "pseudo", of |-> node, name |-> name]
+LayoutIsPseudo(node) == node.type = "pseudo"
+LayoutTarget(node) == IF node.type = "pseudo" THEN [node |-> node.of, pseudo |-> node.name] ELSE [node |-> node, pseudo |-> <<>>]
+LayoutElement(node) == IF node.type = "pseudo" THEN node.of ELSE node
+LayoutUp(s, node) == IF node.type = "pseudo" THEN node.of ELSE WebFlatParent(s, node)
+\* The elements that a node is in, from itself up, in the flat tree.
+LayoutUps(s, node) ==
+  IF node = Null THEN <<>> ELSE IF node.type = "pseudo" THEN <<node>> \o LayoutUps(s, node.of) ELSE (IF WebIs(s, node, "Element") THEN <<node>> ELSE <<>>) \o LayoutUps(s, WebFlatParent(s, node))
+\* The children in the flat tree.
+LayoutKids(s, node) ==
+  LET shadow == IF WebIs(s, node, "Element") THEN WebShadowOf(s, node) ELSE Null
+      taken == IF WebIs(s, node, "Element") /\ WebIsSlot(s, node) THEN WebSlotNodes(s, node) ELSE <<>>
+  IN IF shadow # Null THEN WebChildren(s, shadow) ELSE IF taken # <<>> THEN taken ELSE WebChildren(s, node)
+\* The shadow roots in a page's flat tree.
+LayoutShadows(s, node, acc) ==
+  LET shadow == WebShadowOf(s, node)
+      kids == SelectSeq(LayoutKids(s, node), LAMBDA kid : WebIs(s, kid, "Element"))
+  IN WebFold(LAMBDA found, kid : LayoutShadows(s, kid, found), IF shadow = Null THEN acc ELSE acc \cup {shadow}, kids)
+\* The style of every element, from the root down, so that each inherits what is already known.
+LayoutStyles(s, cx, node) ==
+  LET target == [node |-> node, pseudo |-> <<>>]
+      own == LayoutKnown(s, cx, target)
+      isShown == own.known[target].values[N("display")] # N("none")
+      kids == SelectSeq(LayoutKids(s, node), LAMBDA kid : WebIs(s, kid, "Element"))
+      Marked(acc, name) ==
+        LET one == [node |-> node, pseudo |-> name] IN
+        IF (name \notin acc.pseudos /\ ~WebIsHtml(s, node, {N("q")})) THEN acc ELSE IF CssMatchesFor(s, acc, one) = <<>> THEN acc ELSE LayoutKnown(s, acc, one)
+      begun == Marked(own, N("::before"))
+      done == WebFold(LAMBDA acc, kid : LayoutStyles(s, acc, kid), begun, kids)
+  IN IF isShown THEN Marked(done, N("::after")) ELSE own
+\* What a layout of a page needs to know of its styles, whose known has every target.
+LayoutReady(s, root) ==
+  LET ready == CssReadyFor(s, root, LayoutShadows(s, root, {}))
+      names == SetToSeqFrom(LayoutNames \cap DOMAIN WebStyles, <<>>) \o <<>>
+      top == [node |-> root, pseudo |-> <<>>]
+      base == WebBaseUrl(ready.s, ready.cx.doc)
+      initial == WebFold(LAMBDA acc, name : (name :> CssComputedText(ready.s, ready.cx, top, name, CssInitialOf(name), base)) @@ acc, <<>>, names)
+      laid == ready.cx.laid
+      pseudos == UNION {{laid[tree].entries[i].pseudo : i \in DOMAIN laid[tree].entries} : tree \in DOMAIN laid}
+      cx == ready.cx @@ [names |-> names, initial |-> initial, count |-> 0, pseudos |-> pseudos]
+  IN [s |-> ready.s, cx |-> LayoutStyles(ready.s, cx, root)]
+
+\* Transforms (CSS Transforms 1 §6 and 2 §4), which move fragments after the layout.
+LayoutWillChange(v, names) == Range(WebSplit(CssCommaless(v[N("will-change")]), 1, 1, <<>>)) \cap names # {}
+CssCommaless(units) == [i \in DOMAIN units |-> IF units[i] = 44 THEN 32 ELSE units[i]] \o <<>>
+LayoutIsTurned(v) == v[N("transform")] # N("none") \/ v[N("translate")] # N("none") \/ v[N("rotate")] # N("none") \/ v[N("scale")] # N("none")
+\* Whether a box is the containing block of the fixed boxes in it too.
+LayoutHoldsAll(v) ==
+  \/ LayoutIsTurned(v) \/ v[N("transform-style")] = N("preserve-3d") \/ v[N("perspective")] # N("none") \/ v[N("filter")] # N("none") \/ v[N("backdrop-filter")] # N("none")
+  \/ LayoutWillChange(v, {N("transform"), N("translate"), N("rotate"), N("scale"), N("perspective"), N("filter"), N("backdrop-filter")})
+  \/ Range(WebSplit(v[N("contain")], 1, 1, <<>>)) \cap {N("paint"), N("layout"), N("strict"), N("content")} # {}
+LayoutHolds(v) == v[N("position")] # N("static") \/ LayoutHoldsAll(v)
+LayoutIsStacked(v) ==
+  \/ v[N("position")] \in {N("fixed"), N("sticky")} \/ (v[N("position")] # N("static") /\ v[N("z-index")] # N("auto")) \/ LayoutHoldsAll(v) \/ v[N("opacity")] # <<49>>
+  \/ v[N("isolation")] = N("isolate") \/ v[N("mix-blend-mode")] # N("normal") \/ v[N("clip-path")] # N("none") \/ LayoutWillChange(v, {N("opacity"), N("z-index"), N("position"), N("clip-path")})
+\* The matrix of a value of the property transform, whose percentages are of a box.
+LayoutMatrix(text, w, h) ==
+  LET Side(name, i) == IF name = N("translatey") \/ (name \in {N("translate"), N("translate3d")} /\ i = 2) THEN h ELSE w
+      Plain(name, i, arg) == IF Len(arg) = 1 /\ arg[1].t \in {"dimension", "number"} THEN arg ELSE CssTokensOf(CssNumberText(LayoutNum(LayoutOr(LayoutLength(N("left"), CssRawText(arg), Side(name, i)), 0))) \o N("px"))
+      Comma == [t |-> "char", v |-> 44]
+      Lengths(token) ==
+        LET name == WebLower(token.v)
+            items == CssSplit(token.args, 1, 1, <<>>)
+        IN IF name \in {N("translate"), N("translatex"), N("translatey"), N("translate3d")} THEN [token EXCEPT !.args = ConcatMap([i \in DOMAIN items |-> i] \o <<>>, LAMBDA i : (IF i = 1 THEN <<>> ELSE <<Comma>>) \o Plain(name, i, CssTrim(items[i])))] ELSE token
+      made == [i \in DOMAIN CssNoSpace(CssTokensOf(text)) |-> MatrixFunction(Lengths(CssNoSpace(CssTokensOf(text))[i]))] \o <<>>
+  IN IF text = N("none") THEN MatrixIdentity ELSE WebFold(LAMBDA acc, one : IF one = Absent THEN acc ELSE MatrixTimes(acc, one), MatrixIdentity, made)
+\* An origin whose words are lengths, across and then down.
+LayoutOrigin(words) ==
+  LET isSwapped == words[1] \in {N("top"), N("bottom")} \/ (IF Len(words) < 2 THEN FALSE ELSE words[2] \in {N("left"), N("right")})
+      two == IF Len(words) = 1 THEN Append(words, N("center")) ELSE words
+      Length(word) == CASE word \in {N("left"), N("top")} -> N("0%") [] word = N("center") -> N("50%") [] word \in {N("right"), N("bottom")} -> N("100%") [] OTHER -> word
+      ordered == IF isSwapped THEN [two EXCEPT ![1] = two[2], ![2] = two[1]] ELSE two
+  IN [i \in DOMAIN ordered |-> Length(ordered[i])] \o <<>>
+\* The matrix of a box whose border box is at x and y, about its origin.
+LayoutTurnAt(v, x, y, w, h) ==
+  LET Words(name) == LET list == CssNoSpace(CssTokensOf(v[name])) IN [i \in DOMAIN list |-> CssRawText(<<list[i]>>)] \o <<>>
+      origin == LayoutOrigin(Words(N("transform-origin")))
+      Length(text, base) == LayoutNum(LayoutOr(LayoutLength(N("left"), text, base), 0))
+      Number(text) == MatrixFactor(CssTokensOf(text)[1])
+      ox == NumAdd(LayoutNum(x), Length(origin[1], w))
+      oy == NumAdd(LayoutNum(y), Length(origin[2], h))
+      oz == IF Len(origin) < 3 THEN PosZero ELSE Length(origin[3], 0)
+      moves == Words(N("translate"))
+      move == IF moves[1] = N("none") THEN MatrixIdentity ELSE MatrixMove(Length(moves[1], w), IF Len(moves) < 2 THEN PosZero ELSE Length(moves[2], h), IF Len(moves) < 3 THEN PosZero ELSE Length(moves[3], 0))
+      turns == Words(N("rotate"))
+      angle == MatrixAngle(CssTokensOf(turns[Len(turns)])[1])
+      turn == CASE turns[1] = N("none") -> MatrixIdentity [] Len(turns) = 1 -> MatrixTurn(angle)
+                [] Len(turns) = 2 -> MatrixSpin(IF turns[1] = <<120>> THEN OneNum ELSE PosZero, IF turns[1] = <<121>> THEN OneNum ELSE PosZero, IF turns[1] = <<122>> THEN OneNum ELSE PosZero, angle)
+                [] OTHER -> MatrixSpin(Number(turns[1]), Number(turns[2]), Number(turns[3]), angle)
+      sizes == Words(N("scale"))
+      size == IF sizes[1] = N("none") THEN MatrixIdentity ELSE MatrixScale(Number(sizes[1]), Number(sizes[LayoutMin(2, Len(sizes))]), IF Len(sizes) < 3 THEN OneNum ELSE Number(sizes[3]))
+      whole == MatrixTimes(MatrixTimes(MatrixTimes(move, turn), size), LayoutMatrix(v[N("transform")], w, h))
+  IN MatrixTimes(MatrixTimes(MatrixMove(ox, oy, oz), whole), MatrixMove(NumNeg(ox), NumNeg(oy), NumNeg(oz)))
+\* The matrix that a box's perspective gives its children.
+LayoutDepthAt(v, x, y, w, h) ==
+  LET list == CssNoSpace(CssTokensOf(v[N("perspective-origin")]))
+      ox == NumAdd(LayoutNum(x), LayoutNum(LayoutOr(LayoutLength(N("left"), CssRawText(<<list[1]>>), w), 0)))
+      oy == NumAdd(LayoutNum(y), LayoutNum(LayoutOr(LayoutLength(N("left"), CssRawText(<<list[Len(list)]>>), h), 0)))
+      depth == MathMax2(OneNum, LayoutNum(LayoutLength(N("left"), v[N("perspective")], 0)))
+  IN MatrixTimes(MatrixTimes(MatrixMove(ox, oy, PosZero), [m |-> [MatrixUnit EXCEPT ![12] = NumNeg(NumDiv(OneNum, depth))], is2D |-> FALSE]), MatrixMove(NumNeg(ox), NumNeg(oy), PosZero))
+\* The nodes whose boxes move or deepen what is in them.
+LayoutTurners(cx) == {target \in DOMAIN cx.known : LET v == cx.known[target].used IN LayoutIsTurned(v) \/ v[N("perspective")] # N("none")}
+\* The matrix of the fragments of a node, from the transforms of it and what it's in, up to the node stop. It's Absent for none.
+LayoutTurnOf(g, frags, node, stop) ==
+  LET ups == LayoutUps(g.s, node)
+      until == {i \in DOMAIN ups : ups[i] = stop}
+      within == IF until = {} THEN ups ELSE SubSeq(ups, 1, (CHOOSE i \in until : TRUE) - 1)
+      Step(acc, i) ==
+        LET at == within[i]
+            own == SelectSeq(frags, LAMBDA one : one.node = at /\ one.k = "box")
+            box == own[1]
+            v == LayoutValues(g, at)
+            deep == IF i = 1 \/ v[N("perspective")] = N("none") THEN acc ELSE MatrixTimes(LayoutDepthAt(v, box.x, box.y, box.w, box.h), acc)
+        IN IF LayoutTarget(at) \notin g.turners \/ own = <<>> THEN acc ELSE IF LayoutIsTurned(v) THEN MatrixTimes(LayoutTurnAt(v, box.x, box.y, box.w, box.h), deep) ELSE deep
+      whole == WebFold(Step, MatrixIdentity, [i \in DOMAIN within |-> i] \o <<>>)
+  IN IF g.turners = {} \/ node = Null THEN Absent ELSE IF whole = MatrixIdentity THEN Absent ELSE whole
+LayoutPointAt(turn, x, y) ==
+  LET m == turn.m
+      Row(k) == NumAdd(NumAdd(NumMul(m[k], x), NumMul(m[4 + k], y)), m[12 + k])
+      w == IF turn.is2D THEN OneNum ELSE Row(4)
+  IN IF turn.is2D THEN <<Row(1), Row(2)>> ELSE <<NumDiv(Row(1), w), NumDiv(Row(2), w)>>
+\* The corners of a fragment, from the top left one clockwise.
+LayoutCorners(turn, frag) ==
+  LET x == LayoutNum(frag.x)
+      y == LayoutNum(frag.y)
+      right == LayoutNum(frag.x + frag.w)
+      bottom == LayoutNum(frag.y + frag.h)
+      plain == <<<<x, y>>, <<right, y>>, <<right, bottom>>, <<x, bottom>>>>
+  IN IF turn = Absent THEN plain ELSE [i \in 1..4 |-> LayoutPointAt(turn, plain[i][1], plain[i][2])] \o <<>>
+\* The rectangle around some points, as [x, y, right, bottom].
+LayoutBounds(turn, points) == IF turn = Absent THEN LayoutAround(points) ELSE LET seen == LayoutSeen(turn, points) IN IF seen = <<>> THEN <<PosZero, PosZero, PosZero, PosZero>> ELSE LayoutAround(seen)
+\* The corners of a polygon after a matrix, without the part that is behind the viewer.
+LayoutSeen(turn, points) ==
+  LET m == turn.m
+      Row(k, point) == NumAdd(NumAdd(NumMul(m[k], point[1]), NumMul(m[4 + k], point[2])), m[12 + k])
+      deep == [i \in DOMAIN points |-> <<Row(1, points[i]), Row(2, points[i]), Row(4, points[i])>>] \o <<>>
+      least == NumDiv(OneNum, NumFromInt(1024))
+      IsSeen(point) == NumLess(least, point[3])
+      Flat(point) == <<NumDiv(point[1], point[3]), NumDiv(point[2], point[3])>>
+      Between(one, other) ==
+        LET part == NumDiv(NumSub(one[3], least), NumSub(one[3], other[3]))
+            At(k) == NumAdd(one[k], NumMul(part, NumSub(other[k], one[k])))
+        IN Flat(<<At(1), At(2), least>>)
+      Edge(i) ==
+        LET one == deep[i]
+            other == deep[(i % Len(deep)) + 1]
+        IN (IF IsSeen(one) THEN <<Flat(one)>> ELSE <<>>) \o (IF IsSeen(one) # IsSeen(other) THEN <<Between(one, other)>> ELSE <<>>)
+  IN IF turn.is2D THEN [i \in DOMAIN points |-> LayoutPointAt(turn, points[i][1], points[i][2])] \o <<>> ELSE ConcatMap([i \in DOMAIN deep |-> i] \o <<>>, Edge)
+LayoutAround(points) ==
+  LET Side(i, Pick(_, _)) == WebFold(LAMBDA acc, point : Pick(acc, point[i]), points[1][i], points) IN <<Side(1, MathMin2), Side(2, MathMin2), Side(1, MathMax2), Side(2, MathMax2)>>
+

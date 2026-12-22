@@ -1,0 +1,160 @@
+\* Scrolling (CSSOM View §4.2, §7.1 and §13). A scroll container keeps its position in its slot scroll, and a document has its viewport's.
+\* A smooth scroll takes two frames, whose slot glide is [to, promise, isHalf].
+ViewGiven(got, target, v) ==
+  LET units == LayoutUnits(v.value) IN IF v = Absent THEN Absent ELSE IF ~NumIsFinite(v.value) THEN 0 ELSE IF WebIs(got.s, target, "Document") THEN units ELSE ViewZoomed(got, target, units)
+ViewResult(s, isInterrupted) == WebRecord(s, <<<<SV("interrupted"), Bool(isInterrupted)>>>>)
+ViewScrolled(s) == LET made == ViewResult(s, FALSE) IN Ok(made.s, made.v)
+\* Ends a target's smooth scroll before another one.
+ViewHalt(s, target) ==
+  LET glide == WebSlotOr(s, target, "glide", Absent)
+      made == ViewResult(DropSlot(s, target, "glide"), TRUE)
+  IN IF glide = Absent THEN s ELSE StreamResolve(made.s, glide.promise, made.v)
+\* Scrolls a target of a layout, and completes with a result or the promise of one.
+ViewMove(s, got, target, x, y, behavior) ==
+  LET isView == target = got.doc
+      own == IF isView THEN got ELSE ViewFrameOf(got, target)
+      next == LayoutWithin(<<LayoutOr(x, own.scroll[1]), LayoutOr(y, own.scroll[2])>>, own.range)
+      root == WebDocumentElement(s, got.doc)
+      isSmooth == behavior = N("smooth") \/ (behavior = N("auto") /\ LayoutValues(got, IF isView THEN root ELSE target)[N("scroll-behavior")] = N("smooth"))
+      halted == ViewHalt(s, target)
+      promise == StreamNewPromise(halted)
+      waiting == WebAddTimer(SetSlots(promise.s, target, [glide |-> [to |-> next, promise |-> promise.v, isHalf |-> FALSE]]), NumFromInt(16), [kind |-> "scroll", doc |-> got.doc, glide |-> target]).s
+  IN IF next = own.scroll THEN ViewScrolled(halted) ELSE IF isSmooth THEN Ok(waiting, promise.v) ELSE ViewScrolled(ViewTell(SetSlots(halted, target, [scroll |-> next]), got.doc, target, TRUE))
+ViewFrameOf(got, node) == SelectSeq(got.frags, LAMBDA one : one.node = node /\ one.k = "box")[1]
+\* The events of a scroll fire at the page's next chance to render (§13.1). Each target that waits is <<node, isEnd>>.
+ViewTell(s, doc, target, isEnd) ==
+  LET waiting == WebSlotOr(s, doc, "scrolled", <<>>)
+      at == {i \in DOMAIN waiting : waiting[i][1] = target}
+      next == IF at = {} THEN Append(waiting, <<target, isEnd>>) ELSE [i \in DOMAIN waiting |-> IF i \in at THEN <<target, isEnd \/ waiting[i][2]>> ELSE waiting[i]] \o <<>>
+      set == SetSlots(s, doc, [scrolled |-> next])
+  IN IF waiting # <<>> THEN set ELSE WebAddTimer(set, PosZero, [kind |-> "scroll", doc |-> doc, glide |-> Absent]).s
+ViewRunTask(s, task) ==
+  LET targets == WebSlotOr(s, task.doc, "scrolled", <<>>)
+      Tell(acc, target, type) == WebFireWith(acc, target, "Event", type, [bubbles |-> Bool(WebIs(acc, target, "Document"))]).s
+      begun == SetSlots(s, task.doc, [scrolled |-> <<>>])
+      moved == WebFold(LAMBDA acc, one : Tell(acc, one[1], N("scroll")), begun, targets)
+  IN IF task.glide # Absent THEN ViewGlide(s, task.doc, task.glide) ELSE WebFold(LAMBDA acc, one : IF one[2] THEN Tell(acc, one[1], N("scrollend")) ELSE acc, moved, targets)
+ViewGlide(s, doc, target) ==
+  LET glide == WebSlotOr(s, target, "glide", Absent)
+      now == WebSlotOr(s, target, "scroll", <<0, 0>>)
+      half == <<(now[1] + glide.to[1]) \div 2, (now[2] + glide.to[2]) \div 2>>
+      later == WebAddTimer(SetSlots(s, target, [scroll |-> half, glide |-> [glide EXCEPT !.isHalf = TRUE]]), NumFromInt(16), [kind |-> "scroll", doc |-> doc, glide |-> target]).s
+      made == ViewResult(DropSlot(SetSlots(s, target, [scroll |-> glide.to]), target, "glide"), FALSE)
+  IN IF glide = Absent THEN s ELSE IF ~glide.isHalf THEN ViewTell(later, doc, target, FALSE) ELSE ViewTell(StreamResolve(made.s, glide.promise, made.v), doc, target, TRUE)
+
+\* What a scroll of an element or a document moves, or Absent.
+ViewTargetOf(got, this) ==
+  LET isView == IF WebIs(got.s, this, "Document") THEN TRUE ELSE ViewStandsFor(got.s, got, this) IN
+  IF got.cx = Absent THEN Absent ELSE IF isView THEN got.doc ELSE IF ViewIsIdleRoot(got.s, got, this) \/ ~ViewIsBlock(got) THEN Absent ELSE IF ViewHides(got, this) THEN this ELSE Absent
+ViewScroll(s, this, X(_), Y(_), behavior) ==
+  LET got == ViewOf(s, this)
+      target == ViewTargetOf(got, this)
+      now == IF target = got.doc THEN got.scroll ELSE got.own[1].scroll
+  IN IF target = Absent THEN ViewScrolled(got.s) ELSE ViewMove(got.s, got, target, X([got |-> got, at |-> now[1]]), Y([got |-> got, at |-> now[2]]), behavior)
+ViewScrollArgs(s, this, a, isBy) ==
+  LET options == a[1]
+      left == IF Len(a) = 1 THEN WebFieldOr(options, "left", Absent) ELSE a[1]
+      top == IF Len(a) = 1 THEN WebFieldOr(options, "top", Absent) ELSE a[2]
+      Side(v, now) == LET given == ViewGiven(now.got, this, v) IN IF given = Absent THEN Absent ELSE IF isBy THEN now.at + given ELSE given
+  IN ViewScroll(s, this, LAMBDA now : Side(left, now), LAMBDA now : Side(top, now), IF Len(a) = 1 THEN WebFieldOr(options, "behavior", SV("auto")).value ELSE N("auto"))
+Element_scroll(s, this, a) == ViewScrollArgs(s, this, a, FALSE)
+Element_scrollTo(s, this, a) == ViewScrollArgs(s, this, a, FALSE)
+Element_scrollBy(s, this, a) == ViewScrollArgs(s, this, a, TRUE)
+ViewPosition(s, this, i) ==
+  LET got == ViewOf(s, this)
+      isView == IF WebIs(s, this, "Document") THEN TRUE ELSE ViewStandsFor(got.s, got, this)
+  IN IF got.cx = Absent THEN Ok(got.s, IntV(0)) ELSE IF isView THEN Ok(got.s, Num(LayoutNum(got.scroll[i]))) ELSE IF ViewIsBlock(got) THEN Ok(got.s, Num(LayoutNum(ViewUnzoomed(got, this, got.own[1].scroll[i])))) ELSE Ok(got.s, IntV(0))
+Element_get_scrollTop(s, this) == ViewPosition(s, this, 2)
+Element_get_scrollLeft(s, this) == ViewPosition(s, this, 1)
+ViewSetPosition(s, this, X(_), Y(_)) == Ok(ViewScroll(s, this, X, Y, N("auto")).s, Undefined)
+Element_set_scrollTop(s, this, v) == ViewSetPosition(s, this, LAMBDA now : Absent, LAMBDA now : ViewGiven(now.got, this, v))
+Element_set_scrollLeft(s, this, v) == ViewSetPosition(s, this, LAMBDA now : ViewGiven(now.got, this, v), LAMBDA now : Absent)
+Window_scroll(s, this, a) == ViewScrollArgs(s, WebPage(s).document, a, FALSE)
+Window_scrollTo(s, this, a) == ViewScrollArgs(s, WebPage(s).document, a, FALSE)
+Window_scrollBy(s, this, a) == ViewScrollArgs(s, WebPage(s).document, a, TRUE)
+Window_get_scrollX(s, this) == ViewPosition(s, WebPage(s).document, 1)
+Window_get_scrollY(s, this) == ViewPosition(s, WebPage(s).document, 2)
+Window_get_pageXOffset(s, this) == Window_get_scrollX(s, this)
+Window_get_pageYOffset(s, this) == Window_get_scrollY(s, this)
+Document_get_scrollingElement(s, this) ==
+  LET got == ViewOf(s, this)
+      body == WebBody(s, this)
+      root == WebDocumentElement(s, this)
+      hasBox == body # Null /\ got.cx # Absent /\ (\E i \in DOMAIN got.frags : got.frags[i].node = body)
+      Scrolls(axis) == LayoutValues(got, body)[axis] \notin {N("visible"), N("clip")} /\ LayoutValues(got, root)[axis] # N("visible")
+  IN IF ~ViewIsQuirky(s, this) THEN Ok(s, root) ELSE Ok(got.s, IF body = Null THEN Null ELSE IF ~hasBox THEN body ELSE IF Scrolls(N("overflow-x")) \/ Scrolls(N("overflow-y")) THEN Null ELSE body)
+\* Scrolls to the part of a page that its URL's fragment names (HTML §7.4.6.4).
+ViewToFragment(s, doc) ==
+  LET target == WebTarget(s, doc)
+      isTop == target = Null /\ WebDocumentUrl(s, doc).fragment \in {<<>>, N("top")} /\ WebSlotOr(s, doc, "scroll", <<0, 0>>) # <<0, 0>>
+  IN IF target # Null THEN ViewShow(s, target, [block |-> "start", inline |-> "nearest", behavior |-> N("auto"), isNearest |-> FALSE]).s
+     ELSE IF isTop THEN ViewScroll(s, doc, LAMBDA now : 0, LAMBDA now : 0, N("auto")).s ELSE s
+
+\* Scrolls each scroll container around an element, the innermost first, until the element is in view (§7.1.1).
+ViewAligned(mode, start, size, from, room) ==
+  LET end == start + size
+      isPast == start < from
+      isBeyond == end > from + room
+  IN CASE mode = "start" -> start - from [] mode = "end" -> end - from - room [] mode = "center" -> start + size \div 2 - from - room \div 2
+       [] OTHER -> IF isPast = isBeyond THEN 0 ELSE IF isPast = (size <= room) THEN start - from ELSE end - from - room
+\* The modes across and down of a box, from those along its block and inline axes.
+ViewModes(v, how) ==
+  LET Flip(mode) == CASE mode = "start" -> "end" [] mode = "end" -> "start" [] OTHER -> mode
+      isRight == v[N("direction")] = N("rtl")
+      inline == IF isRight THEN Flip(how.inline) ELSE how.inline
+      mode == v[N("writing-mode")]
+  IN IF mode = N("horizontal-tb") THEN <<inline, how.block>> ELSE <<IF mode \in {N("vertical-rl"), N("sideways-rl")} THEN Flip(how.block) ELSE how.block, inline>>
+ViewInsets(v, before, w, h) == [i \in 1..4 |-> LayoutOr(LayoutOfSide(v, before, LayoutSides[i], <<>>, IF i \in {1, 3} THEN h ELSE w), 0)] \o <<>>
+\* The box that an element scrolls its target into, without its scroll padding, as <<x, y, right, bottom>>.
+ViewPort(got, node) ==
+  LET box == ViewFrameOf(got, node)
+      root == WebDocumentElement(got.s, got.doc)
+      whole == IF node = Null THEN <<0, 0, got.view[1], got.view[2]>> ELSE <<box.x + box.border[4], box.y + box.border[1], box.x + box.w - box.border[2], box.y + box.h - box.border[3]>>
+      insets == ViewInsets(LayoutValues(got, IF node = Null THEN root ELSE node), N("scroll-padding-"), whole[3] - whole[1], whole[4] - whole[2])
+  IN <<whole[1] + insets[4], whole[2] + insets[1], whole[3] - insets[2], whole[4] - insets[3]>>
+\* Scrolls what holds a node, for a rectangle in the node's viewport. The state is [s, promises].
+ViewReveal(state, got, node, rect, how) ==
+  LET holder == ViewHolder(got.s, got, node)
+      isScroller == IF holder = Null THEN TRUE ELSE ViewIsScroller(got, holder)
+      port == ViewPort(got, holder)
+      own == IF holder = Null THEN got ELSE ViewFrameOf(got, holder)
+      modes == ViewModes(LayoutValues(got, IF holder = Null THEN WebDocumentElement(got.s, got.doc) ELSE holder), how)
+      x == own.scroll[1] + ViewAligned(modes[1], rect[1], rect[3] - rect[1], port[1], port[3] - port[1])
+      y == own.scroll[2] + ViewAligned(modes[2], rect[2], rect[4] - rect[2], port[2], port[4] - port[2])
+      to == LayoutWithin(<<x, y>>, own.range)
+      moved == ViewMove(state.s, got, IF holder = Null THEN got.doc ELSE holder, x, y, how.behavior)
+      dx == own.scroll[1] - to[1]
+      dy == own.scroll[2] - to[2]
+      shifted == <<rect[1] + dx, rect[2] + dy, rect[3] + dx, rect[4] + dy>>
+      clipped == <<LayoutMax(shifted[1], port[1]), LayoutMax(shifted[2], port[2]), LayoutMin(shifted[3], port[3]), LayoutMin(shifted[4], port[4])>>
+      next == IF holder = Null \/ clipped[1] >= clipped[3] \/ clipped[2] >= clipped[4] THEN shifted ELSE clipped
+      after == [s |-> moved.s, promises |-> Append(state.promises, Val(moved))]
+  IN IF ViewIsPinned(got.s, got, node) THEN ViewRevealFrame(state, got, rect, how)
+     ELSE IF ~isScroller THEN ViewReveal(state, got, holder, rect, how)
+     ELSE IF how.isNearest THEN after
+     ELSE IF holder = Null THEN ViewRevealFrame(after, got, next, how) ELSE ViewReveal(after, got, holder, next, how)
+\* Goes on in the page of the frame that a page is in, when their origins are the same.
+ViewRevealFrame(state, got, rect, how) ==
+  LET container == WebPageAt(state.s, WebPageOf(state.s, got.doc)).container
+      isSame == NavSameOrigin(NavOriginAt(state.s, WebPageOf(state.s, got.doc)), NavOriginAt(state.s, WebPageOf(state.s, O(state.s, container).slots.doc)))
+      outer == ViewOf(state.s, container)
+      box == outer.own[1]
+      dx == box.x + box.border[4] + box.padding[4]
+      dy == box.y + box.border[1] + box.padding[1]
+  IN IF container = Null THEN state ELSE IF ~isSame \/ outer.own = <<>> THEN state ELSE ViewReveal([state EXCEPT !.s = outer.s], outer, container, <<rect[1] + dx, rect[2] + dy, rect[3] + dx, rect[4] + dy>>, how)
+Element_scrollIntoView(s, this, a) ==
+  LET arg == a[1]
+      isBoolean == arg \in {True, False}
+      Mode(units) == CASE units = N("end") -> "end" [] units = N("center") -> "center" [] units = N("nearest") -> "nearest" [] OTHER -> "start"
+      how == IF isBoolean THEN [block |-> IF arg = True THEN "start" ELSE "end", inline |-> "nearest", behavior |-> N("auto"), isNearest |-> FALSE]
+             ELSE [block |-> Mode(WebFieldOr(arg, "block", SV("start")).value), inline |-> Mode(WebFieldOr(arg, "inline", SV("nearest")).value), behavior |-> WebFieldOr(arg, "behavior", SV("auto")).value,
+                   isNearest |-> WebFieldOr(arg, "container", SV("all")) = SV("nearest")]
+  IN ViewShow(s, this, how)
+ViewShow(s, this, how) ==
+  LET got == ViewOf(s, this)
+      around == ViewBounds(ViewBoxes(got, got.own))
+      margins == ViewInsets(LayoutValues(got, this), N("scroll-margin-"), 0, 0)
+      rect == <<LayoutUnits(around[1]) - margins[4], LayoutUnits(around[2]) - margins[1], LayoutUnits(around[3]) + margins[2], LayoutUnits(around[4]) + margins[3]>>
+      done == ViewReveal([s |-> got.s, promises |-> <<>>], got, this, rect, how)
+      waits == SelectSeq(done.promises, LAMBDA v : IsPromise(done.s, v))
+  IN IF got.own = <<>> THEN ViewScrolled(got.s) ELSE IF waits = <<>> THEN ViewScrolled(done.s) ELSE Ok(done.s, waits[Len(waits)])

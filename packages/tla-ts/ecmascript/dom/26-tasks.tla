@@ -141,7 +141,9 @@ WebRunFrames(s, last) ==
   IN WebRunFrames(IF r.c.type = "throw" THEN WebReportFor(r.s, frames[1].callback, r.c.value) ELSE r.s, last)
 WebRunFrameTask(s) ==
   LET last == WebState(s).nextFrame
-      s1 == WebRunFrames(s, last)
+      isWatching == WebState(s).isWatching
+      ran == WebRunFrames(IF isWatching THEN ViewResized(s) ELSE s, last)
+      s1 == IF isWatching THEN ViewObserved(ran) ELSE ran
   IN IF WebState(s1).frames = <<>> THEN s1 ELSE WebFrameLater(s1)
 
 \* Waits with a page's load until the next task that isn't such a wait, if there is one.
@@ -215,6 +217,10 @@ WebRunTask(s, timer) ==
     [] task.kind = "source" -> SourceRun(s, task)
     [] task.kind = "idb" -> IdbRun(s, task)
     [] task.kind = "crypto" -> CryptoRunTask(s, task)
+    [] task.kind = "scroll" -> ViewRunTask(s, task)
+    [] task.kind = "crossed" -> ViewCrossed(s, task.doc)
+    [] task.kind = "lazy" -> ViewLoad(s, task.element)
+    [] task.kind = "wake" -> s
     [] task.kind = "lockGranted" -> LockGranted(s, task.request)
     [] task.kind = "resolve" -> StreamResolve(s, task.promise, task.value)
     [] task.kind = "timer" ->
@@ -234,8 +240,9 @@ WebRunTasks(s) ==
   IN IF tasks = <<>> THEN s1 ELSE
      LET timer == Head(tasks)
          s2 == SetWebState(s1, [tasks |-> Tail(tasks), nesting |-> timer.nesting + 1] @@ (IF timer.at > WebState(s1).time THEN [time |-> timer.at, tenths |-> 0] ELSE [time |-> WebState(s1).time]))
-         ran == IF WebPageAt(s2, timer.page).isClosed /\ timer.task.kind # "beacon" THEN s2 ELSE EnterRealm(PerfWatch(WebRunTask(EnterRealm(s2, timer.page), timer), WebState(s2).time), s2.realmId)
-     IN WebRunTasks(SetWebState(ran, [nesting |-> 0]))
+         ran == IF WebPageAt(s2, timer.page).isClosed /\ timer.task.kind \notin {"beacon", "frame"} THEN s2 ELSE EnterRealm(PerfWatch(WebRunTask(EnterRealm(s2, timer.page), timer), WebState(s2).time), s2.realmId)
+         next == IF timer.task.kind # "frame" /\ WebState(ran).isWatching THEN WebFrameLater(ran) ELSE ran
+     IN WebRunTasks(SetWebState(next, [nesting |-> 0]))
 \* The frames of an error's stack, which no standard gives: V8's for the script that ran, without the
 \* page's own built-ins or the async frames below a job.
 WebBottomFrames(s, t, pos, r) == IF pos = <<>> THEN r ELSE VisitFrame(s, t, [kind |-> "top", pos |-> pos], r)

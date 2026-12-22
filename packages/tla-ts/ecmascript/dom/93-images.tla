@@ -59,9 +59,9 @@ ImageSelected(s, job) ==
   IN CASE selected = Absent -> Broken(OneNum, <<>>, Absent, WebHasAttr(s, element, N("src")) \/ ImageUsesSet(s, element))
        [] ~url.ok -> Broken(selected.density, selected.url, selected.url, TRUE)
        [] (IF image.pending = Absent THEN FALSE ELSE image.pending.url = text) -> ImagePut(s, element, [pending |-> [image.pending EXCEPT !.density = selected.density], source |-> selected.url])
-       [] isLazy -> LET waiting == ImagePut(placed, element, [resume |-> [url |-> url.url, job |-> job]]) IN IF WebIsConnected(s, element) THEN ImageTask(waiting, element, [step |-> "seen", id |-> job.run]) ELSE waiting
+       [] isLazy -> LET waiting == ImagePut(placed, element, [resume |-> [url |-> url.url, job |-> job]]) IN IF WebIsConnected(s, element) THEN ViewLazy(waiting, element) ELSE waiting
        [] OTHER -> ImageFetch(placed, element, url.url, job, TRUE)
-\* Loads a lazy image that nears the viewport, as each one in a document does since this host lays nothing out.
+\* Loads a lazy image that nears its viewport.
 ImageResume(s, element) ==
   LET resume == ImageOf(s, element).resume IN
   IF resume = Absent THEN s ELSE ImageFetch(ImagePut(s, element, [resume |-> Absent]), element, resume.url, resume.job, FALSE)
@@ -99,7 +99,6 @@ ImageRunTask(s, task) ==
       named == ImagePut(s, task.element, [current |-> [image.current EXCEPT !.url = task.url]])
   IN CASE task.step = "loaded" -> ImageLoaded(s, task)
        [] task.step = "settle" -> IF task.isOk THEN StreamResolve(s, task.promise, Undefined) ELSE StreamReject(error.s, task.promise, error.v)
-       [] task.step = "seen" -> IF image.run = task.id /\ WebIsConnected(s, task.element) THEN ImageResume(s, task.element) ELSE s
        [] image.current.id # task.id -> s
        [] task.step = "gone" -> ImageFire(named, task.element, N("error"), task.isWanted)
        [] OTHER -> ImageFire(named, task.element, N("load"), task.isWanted)
@@ -126,7 +125,7 @@ ImageConnected(s, element) ==
       isNew == image.run = 0 /\ (WebHasAttr(s, element, N("src")) \/ ImageUsesSet(s, element))
       page == WebPageOfNode(s, element)
   IN IF isNew THEN ImageUpdate(s, element, FALSE) ELSE IF image.resume = Absent \/ page = 0 THEN s
-     ELSE WebInPage(s, page, LAMBDA t : [s |-> ImageTask(t, element, [step |-> "seen", id |-> image.run])]).s
+     ELSE WebInPage(s, page, LAMBDA t : [s |-> ViewLazy(t, element)]).s
 
 \* Source sets (§4.8.4.3.7 to §4.8.4.3.12). An image source is [url, width, density], with Absent for a descriptor that it doesn't have.
 ImageSelect(s, element) ==

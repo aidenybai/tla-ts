@@ -64,15 +64,24 @@ WebProcessFrame(s, element, isFirst) ==
       how == [NavPlain EXCEPT !.isReplacing = ~WebPageAt(s, id).isLoaded, !.markup = srcdoc, !.policy = IF policy \in NetPolicies THEN policy ELSE <<>>]
       IsAbove(page) == WebWriteUrlWithout(WebDocumentUrl(s, WebPageAt(s, page).document)) = WebWriteUrlWithout(url) /\ url.scheme # N("about")
       isRepeated == \E page \in 1..Len(s.realms) : (page = s.realmId \/ NavIsAbove(s, page, s.realmId)) /\ ~WebPageAt(s, page).isClosed /\ IsAbove(page)
-  IN IF srcdoc # Absent THEN NavGo(s, id, WebParseUrl(N("about:srcdoc"), Empty).url, how)
+      isLazy == isInline /\ WebLower(WebAttrOr(s, element, N("loading"), <<>>)) = N("lazy") /\ NavCanScript(s)
+      Go(t, to) == IF isLazy THEN ViewLazy(SetSlots(t, element, [resume |-> [url |-> to, how |-> how]]), element) ELSE NavGo(SetSlots(t, element, [resume |-> Absent]), id, to, how)
+  IN IF srcdoc # Absent THEN Go(s, WebParseUrl(N("about:srcdoc"), Empty).url)
      ELSE IF isRepeated THEN s
      ELSE IF isBlank /\ isFirst THEN WebFire(blank, element, N("load")).s
-     ELSE IF isInline /\ WebLower(WebAttrOr(s, element, N("loading"), <<>>)) = N("lazy") THEN WebStopWhere("a frame that loads lazily")
-     ELSE NavGo(s, id, url, how)
+     ELSE Go(s, url)
+\* Goes on with a frame that waited to be near its viewport, which its page's load doesn't wait for.
+WebFrameResume(s, element) ==
+  LET resume == WebSlotOr(s, element, "resume", Absent)
+      id == WebFrameOf(s, element)
+      parent == WebPageOfNode(s, element)
+      gone == NavGo(SetSlots(s, element, [resume |-> Absent]), id, resume.url, [resume.how EXCEPT !.isReplacing = ~WebPageAt(s, id).isLoaded])
+  IN IF resume = Absent \/ id = 0 \/ parent = 0 THEN s ELSE SetWebPageAt(gone, parent, [delays |-> WebPageAt(gone, parent).delays \ {element}])
 WebFrameChanged(s, element, local) ==
   LET id == WebFrameOf(s, element)
       isSource == local = N("srcdoc") \/ (local = N("src") /\ WebAttrOrAbsent(s, element, N("srcdoc")) = Absent)
   IN CASE id = 0 -> s
+       [] local = N("loading") -> IF WebLower(WebAttrOr(s, element, N("loading"), <<>>)) = N("lazy") THEN s ELSE WebInPage(s, WebPageOfNode(s, element), LAMBDA t : [s |-> WebFrameResume(t, element)]).s
        [] local = N("name") -> SetWebPageAt(s, id, [name |-> Str(WebAttrOr(s, element, N("name"), <<>>))])
        [] isSource -> WebInPage(s, WebPageOfNode(s, element), LAMBDA t : [s |-> WebProcessFrame(t, element, FALSE)]).s
        [] OTHER -> s

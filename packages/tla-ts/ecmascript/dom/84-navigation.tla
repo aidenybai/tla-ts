@@ -76,7 +76,8 @@ NavFragment(s, url, how) ==
       s1 == NaviUpdate(SetWebPage(SetSlots(put, doc, [url |-> units]), [shownState |-> Null]), type)
       popped == WebFireWith(s1, Intrinsic(s1, "GlobalObject"), "PopStateEvent", N("popstate"), <<>>)
       changed == [kind |-> "hashChange", old |-> WebWriteUrl(old), new |-> units]
-  IN IF ~fired.v THEN fired.s ELSE IF url.fragment = old.fragment THEN popped.s ELSE WebAddTimer(popped.s, NumFromInt(0), changed).s
+      scrolled == ViewToFragment(popped.s, doc)
+  IN IF ~fired.v THEN fired.s ELSE IF url.fragment = old.fragment THEN scrolled ELSE WebAddTimer(scrolled, NumFromInt(0), changed).s
 
 \* Takes the current page's step in its navigation, unless a later one has begun.
 WebRunNavigation(s, task) ==

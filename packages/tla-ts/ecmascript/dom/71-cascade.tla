@@ -73,14 +73,15 @@ CssHomeOf(s, owner, root) == LET parent == IF owner = Null THEN Null ELSE O(s, o
 CssLaidRoot(s, root, view) ==
   LET sheets == SelectSeq(CssSheets(s, root).v \o CssAdopted(s, root), LAMBDA sheet : ~O(s, sheet).slots.isDisabled /\ CssMediaMetIn(O(s, sheet).slots.queries, view))
   IN WebFold(LAMBDA acc, sheet : CssLaidEach(acc, CssTreesOf(s, O(s, sheet).slots.rules), [CssOuterContext EXCEPT !.view = view, !.base = O(s, sheet).slots.base, !.home = CssHomeOf(s, O(s, sheet).slots.owner, root)]), CssEmptyLaid, sheets)
-CssReady(s, node) ==
-  LET roots == CssRootsOf(s, node, {})
+CssReady(s, node) == CssReadyFor(s, node, {})
+CssReadyFor(s, node, trees) ==
+  LET roots == trees \cup CssRootsOf(s, node, {})
       made == WebFold(LAMBDA acc, root : CssSheets(acc, root).s, s, SetToSeqFrom(roots, <<>>))
       doc == O(made, node).slots.doc
       view == CssViewOf(made, doc)
       laid == [root \in roots |-> CssLaidRoot(made, root, view)]
       main == IF doc \in roots THEN laid[doc].facts ELSE <<>>
-  IN [s |-> made, cx |-> [laid |-> laid, view |-> view, doc |-> doc, facts |-> main, registered |-> WebSlotOr(made, doc, "registered", <<>>)]]
+  IN [s |-> made, cx |-> [laid |-> laid, view |-> view, doc |-> doc, facts |-> main, registered |-> WebSlotOr(made, doc, "registered", <<>>), known |-> <<>>]]
 \* The viewport of a document: a frame's is its element's box.
 CssViewOf(s, doc) ==
   LET container == IF WebIsActive(s, doc) THEN WebPageAt(s, WebPageOf(s, doc)).container ELSE Null
@@ -90,7 +91,14 @@ CssViewOf(s, doc) ==
             n == WebParseInteger(WebAttrOr(s, container, name, <<>>))
         IN IF given # Absent THEN given ELSE IF n # Absent /\ n.k = "int" THEN NumFromInt(n.i) ELSE NumFromInt(default)
       bounds == IF WebIsActive(s, doc) THEN WebPageAt(s, WebPageOf(s, doc)).bounds ELSE Absent
-  IN IF container = Null THEN IF bounds = Absent THEN CssViewport ELSE <<NumFromInt(bounds[3]), NumFromInt(bounds[4])>> ELSE <<Side(N("width"), 300), Side(N("height"), 150)>>
+      inline == CssInlineOf(s, container)
+      outer == O(s, container).slots.doc
+      isPlain == CssSheets(s, outer).v \o CssAdopted(s, outer) = <<>> /\ \A i \in DOMAIN inline : inline[i].name \in {N("width"), N("height")} /\ CssPixels(inline[i].value) # Absent
+      laid == ViewOf(s, container)
+      box == laid.own[1]
+  IN IF container = Null THEN IF bounds = Absent THEN CssViewport ELSE <<NumFromInt(bounds[3]), NumFromInt(bounds[4])>>
+     ELSE IF isPlain THEN <<Side(N("width"), 300), Side(N("height"), 150)>> ELSE IF laid.own = <<>> THEN <<PosZero, PosZero>>
+     ELSE <<LayoutNum(box.w - box.border[2] - box.border[4] - box.padding[2] - box.padding[4]), LayoutNum(box.h - box.border[1] - box.border[3] - box.padding[1] - box.padding[3])>>
 CssPixels(text) == LET ts == CssTokensOf(text) IN IF Len(ts) = 1 /\ ts[1].t = "dimension" /\ WebLower(ts[1].v) = N("px") THEN StrToNum(ts[1].raw) ELSE Absent
 CssInlineOf(s, node) == LET text == WebAttrOrAbsent(s, node, N("style")) IN IF text = Absent THEN <<>> ELSE CssInlineBlock(s, node, text)
 
@@ -127,7 +135,10 @@ CssApplies(s, entries, node, pseudo, base) ==
   IN ConcatMap(entries, Each)
 CssContained(s, queries, node) == \A i \in DOMAIN queries : CssContainerMet(s, queries[i], WebFlatParent(s, node))
 CssBase(origin, depth, laid) == [origin |-> origin, depth |-> depth, layers |-> laid.layers]
-CssMatchesOf(s, cx, target) ==
+\* What a layout's pass over the page already knows of a target: its matches and its computed values.
+CssKnown(cx, target) == IF target \in DOMAIN cx.known THEN cx.known[target] ELSE [matches |-> Absent, values |-> <<>>]
+CssMatchesOf(s, cx, target) == LET known == CssKnown(cx, target).matches IN IF known # Absent THEN known ELSE CssMatchesFor(s, cx, target)
+CssMatchesFor(s, cx, target) ==
   LET node == target.node
       slots == O(s, node).slots
       depth == CssDepth(s, node)
@@ -418,7 +429,9 @@ CssComputed(s, cx, target, given) ==
       Initial == CssComputedText(s, cx, target, name, CssInitialOf(name), base)
       Inherited == IF parent = Absent THEN Initial ELSE CssComputed(s, cx, parent, name)
       Unset == IF WebStyles[name].isInherited THEN Inherited ELSE Initial
-  IN CASE won = Absent -> Unset
+      known == CssKnown(cx, target).values
+  IN CASE name \in DOMAIN known -> known[name]
+       [] won = Absent -> Unset
        [] won.value = N("initial") -> Initial
        [] won.value = N("inherit") -> Inherited
        [] won.value \in WebStyleWide -> Unset
@@ -589,7 +602,7 @@ CssHasBox(s, cx, target) ==
       parent == CssParentOf(s, target)
   IN display # N("none") /\ (display # N("contents") \/ target.pseudo # <<>>) /\ CssIsShown(s, cx, parent)
 CssIsShown(s, cx, target) == target = Absent \/ (IF target = Absent THEN TRUE ELSE CssComputed(s, cx, target, N("display")) # N("none") /\ CssIsShown(s, cx, CssParentOf(s, target)))
-CssResolved(s, cx, target, given) ==
+CssResolved(s, cx, target, given, got) ==
   LET name == CssPhysicalName(s, cx, target, given)
       text == CssComputed(s, cx, target, name)
       isFixed == CssPixels(text) # Absent
@@ -605,7 +618,7 @@ CssResolved(s, cx, target, given) ==
        [] name \in CssColorProperties /\ text = N("currentcolor") -> CssComputed(s, cx, target, N("color"))
        [] name = N("caret-color") /\ text = N("auto") -> CssComputed(s, cx, target, N("color"))
        [] name = N("line-height") /\ text # N("normal") -> CssNumberText(CssLineHeight(s, cx, target)) \o N("px")
-       [] name \in CssLaidOut /\ ~isPlain -> IF CssHasBox(s, cx, target) THEN WebStopWhere("a size that a page's layout gives") ELSE text
+       [] name \in CssLaidOut /\ ~isPlain -> IF CssHasBox(s, cx, target) THEN ViewUsed(got, IF target.pseudo = <<>> THEN target.node ELSE LayoutPseudo(target.node, target.pseudo), name, text) ELSE text
        [] OTHER -> text
 CssComputedNames == LET names == {name \in DOMAIN WebStyles : WebStyles[name].longhands = <<>> /\ WebStyles[name].alias = <<>>} IN CssSortedNames(names)
 CssSortedNames(names) ==
@@ -636,14 +649,15 @@ CssCustomNames(s, cx, target) ==
 CssComputedGet(s, this, name) ==
   LET target == CssStyledOf(s, this)
       ready == CssReady(s, target.node)
+      got == ViewOf(ready.s, target.node)
       longhands == WebStyles[name].longhands
-      block == [i \in DOMAIN longhands |-> [name |-> longhands[i], value |-> CssResolved(ready.s, ready.cx, target, longhands[i]), important |-> FALSE, from |-> Absent]]
+      block == [i \in DOMAIN longhands |-> [name |-> longhands[i], value |-> CssResolved(ready.s, ready.cx, target, longhands[i], got), important |-> FALSE, from |-> Absent]]
       custom == CssCustomText(ready.s, ready.cx, target, name)
   IN CASE ~CssHasStyle(s, target) -> Ok(s, EmptyStr)
        [] WebIsCustomStyle(name) -> Ok(ready.s, Str(IF custom = Absent THEN <<>> ELSE IF custom = <<>> THEN <<32>> ELSE custom))
        [] name \notin DOMAIN WebStyles -> Ok(s, EmptyStr)
        [] longhands # <<>> -> Ok(ready.s, Str(WebStyleShort(block, name)))
-       [] OTHER -> Ok(ready.s, Str(CssResolved(ready.s, ready.cx, target, name)))
+       [] OTHER -> Ok(ready.s, Str(CssResolved(ready.s, ready.cx, target, name, got)))
 CssComputedList(s, this) ==
   LET target == CssStyledOf(s, this)
       ready == CssReady(s, target.node)
