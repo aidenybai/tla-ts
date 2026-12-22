@@ -1676,18 +1676,18 @@ describe("evaluation errors match TLC", () => {
     ["\\E r \\in [a : {1}] : 3 \\in DOMAIN r", '"a"'],
     ["3 \\in DOMAIN CHOOSE r \\in [a : {1}] : TRUE", '"a"'],
     ["\\E r \\in UNION {[a : {1}]} : 3 \\in DOMAIN r", '"a"'],
-  ])(
-    "searches the enumerated subset or record domain in %s from the element, as TLC does",
-    async (condition, member) => {
-      const result = await check({
-        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = x /\\ (${condition})\n====`,
-        config: "INIT Init\nNEXT Next",
-      });
-      expect(result.failure?.message).toBe(
-        `TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: Attempted to compare integer 3 with non-integer:\n${member}`,
-      );
-    },
-  );
+    ['\\E v \\in {{"b", "a"}, {"c"}} : 3 \\in v', '"c"'],
+    ['\\E v \\in {{"d", "c"}, {"b", "a"}} : 3 \\in v', '"b"'],
+    ['\\E v \\in {<<{"c"}>>, <<{"b", "a"}>>} : 3 \\in v[1]', '"c"'],
+  ])("searches the sorted set in %s from the element, as TLC does", async (condition, member) => {
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = x /\\ (${condition})\n====`,
+      config: "INIT Init\nNEXT Next",
+    });
+    expect(result.failure?.message).toBe(
+      `TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: Attempted to compare integer 3 with non-integer:\n${member}`,
+    );
+  });
 
   it("applies the function CHOOSE binds to a tuple pattern as that function", async () => {
     const result = await check({
