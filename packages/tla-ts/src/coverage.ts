@@ -109,20 +109,31 @@ export interface Coverage extends ChargeTable {
   isPart: boolean[];
   isPrimed: boolean[];
   isUnchanged: boolean[];
-  recursive: number[];
   twins: number[];
-  lets: (number[] | undefined)[];
   appliedBodies: (AppliedBody[] | undefined)[];
-  children: (Map<Expression, number> | undefined)[];
+  children: ChildTable;
   roots: number[];
   primary: number[];
-  covered: WeakSet<Expression>;
+  sites: WeakMap<Expression, CoverageSite>;
+  siteCount: number;
   registers: Uint8Array;
   relations: CoverageRelation[];
   substitutionNodes: Map<number, Map<Substitution, number>>;
   frames: CoverageFrame[];
   hiddenFrames: CoverageFrame[];
   nextState: NextStateMode;
+}
+
+interface CoverageSite {
+  id: number;
+  isCovered: boolean;
+  outer: number;
+  node: number;
+}
+
+interface ChildTable {
+  count: number;
+  slots: Int32Array;
 }
 
 interface AppliedBody {
@@ -247,16 +258,15 @@ export const getCoverageEnvironment = (
     isPart: [],
     isPrimed: [],
     isUnchanged: [],
-    recursive: [],
     twins: [],
-    lets: [],
     appliedBodies: [],
-    children: [],
+    children: { count: 0, slots: new Int32Array(INITIAL_CHILD_SLOTS) },
     roots: [],
     primary: [],
     secondary: [],
     costModels: [],
-    covered: new WeakSet(),
+    sites: new WeakMap(),
+    siteCount: 0,
     values: new WeakMap(),
     registers: new Uint8Array(environment.variables.length * REGISTERS),
     relations: [],
@@ -305,6 +315,51 @@ export const runUncounted = <Result>(coverage: Coverage | undefined, run: () => 
   }
 };
 
+const CHILD_SLOT_SHIFT = 2;
+const CHILD_SLOT_WIDTH = 1 << CHILD_SLOT_SHIFT;
+const INITIAL_CHILD_SLOTS = 256 * CHILD_SLOT_WIDTH;
+
+export const getCoverageSite = (coverage: Coverage, expression: Expression) => {
+  const known = coverage.sites.get(expression);
+  if (known !== undefined) return known;
+  const site: CoverageSite = { id: coverage.siteCount++, isCovered: false, outer: -1, node: -1 };
+  coverage.sites.set(expression, site);
+  return site;
+};
+
+const findChildSlot = (slots: Int32Array, node: number, siteId: number) => {
+  const mask = slots.length - 1;
+  const mixed = Math.imul(node, 0x9e3779b1) ^ Math.imul(siteId, 0x85ebca6b);
+  let slot = ((mixed ^ (mixed >>> 15)) << CHILD_SLOT_SHIFT) & mask;
+  while (slots[slot] !== 0 && (slots[slot + 1] !== node || slots[slot + 2] !== siteId)) {
+    slot = (slot + CHILD_SLOT_WIDTH) & mask;
+  }
+  return slot;
+};
+
+const addChild = (coverage: Coverage, node: number, expression: Expression, child: number) => {
+  const children = coverage.children;
+  const site = getCoverageSite(coverage, expression);
+  const slot = findChildSlot(children.slots, node, site.id);
+  if (children.slots[slot] !== 0) return;
+  if (site.outer === -1 && coverage.expressions[node] !== expression) {
+    site.outer = node;
+    site.node = child;
+  }
+  children.slots[slot] = child + 1;
+  children.slots[slot + 1] = node;
+  children.slots[slot + 2] = site.id;
+  children.count++;
+  if (children.count * 2 * CHILD_SLOT_WIDTH <= children.slots.length) return;
+  const grown = new Int32Array(children.slots.length * 2);
+  for (let slotStart = 0; slotStart < children.slots.length; slotStart += CHILD_SLOT_WIDTH) {
+    if (children.slots[slotStart] === 0) continue;
+    const entry = children.slots.subarray(slotStart, slotStart + CHILD_SLOT_WIDTH);
+    grown.set(entry, findChildSlot(grown, entry[1], entry[2]));
+  }
+  children.slots = grown;
+};
+
 const addNode = (
   coverage: Coverage,
   expression: Expression | undefined,
@@ -322,16 +377,13 @@ const addNode = (
   coverage.isPart.push(isPart);
   coverage.isPrimed.push(false);
   coverage.isUnchanged.push(expression?.kind === "Unchanged");
-  coverage.recursive.push(-1);
   coverage.twins.push(-1);
-  coverage.lets.push(undefined);
   coverage.appliedBodies.push(undefined);
-  coverage.children.push(undefined);
   coverage.roots.push(parent === -1 ? node : coverage.roots[parent]);
   coverage.primary.push(0);
   coverage.secondary.push(0);
   coverage.costModels.push({ secondary: coverage.secondary, node });
-  if (expression) coverage.covered.add(expression);
+  if (expression) getCoverageSite(coverage, expression).isCovered = true;
   if (parent === -1) return node;
   const last = coverage.lastChild[parent];
   if (last === -1) coverage.firstChild[parent] = node;
@@ -483,6 +535,8 @@ export const buildCoverage = (
   const definitions: (Definition | undefined)[] = [];
   const walking: Definition[] = [];
   const letBodies = new Map<Expression, Expression>();
+  const lets: { outer: number; node: number }[] = [];
+  const recursions = new Map<number, number[]>();
   const applications = new Map<Expression, number[]>();
   const instancedTops = new Map<number, number[]>();
   let unadopted: Expression | undefined;
@@ -519,8 +573,7 @@ export const buildCoverage = (
     const node = addNode(coverage, expression, range, stack.at(-1) ?? -1, isPart);
     if (expression) {
       for (let index = stack.length - 1; index >= 0; index--) {
-        const children = (coverage.children[stack[index]] ??= new Map());
-        if (!children.has(expression)) children.set(expression, node);
+        addChild(coverage, stack[index], expression, node);
         if (!coverage.isPart[stack[index]]) break;
       }
     }
@@ -538,12 +591,16 @@ export const buildCoverage = (
     if (body) {
       for (let index = 0; index < stack.length; index++) {
         const outer = stack[index];
-        if (coverage.expressions[outer] === body) (coverage.lets[outer] ??= []).push(node);
+        if (coverage.expressions[outer] === body) lets.push({ outer, node });
       }
     }
     if (definition?.kind === "Operator" && definition.isRecursive) {
       const outer = stack.findLast((item) => definitions[item] === definition);
-      if (outer !== undefined) coverage.recursive[node] = outer;
+      if (outer !== undefined) {
+        const inner = recursions.get(outer);
+        if (inner) inner.push(node);
+        else recursions.set(outer, [node]);
+      }
     }
     definitions[node] = definition;
     stack.push(node);
@@ -982,23 +1039,39 @@ export const buildCoverage = (
     walk(relation.expression, getScopeLocals(relation.scope));
     stack.pop();
   }
+  for (let node = 0; node < coverage.appliedBodies.length; node++) {
+    for (const body of coverage.appliedBodies[node] ?? []) {
+      const expression = coverage.expressions[body.node];
+      if (expression) addChild(coverage, node, expression, body.node);
+    }
+  }
+  const slots = coverage.children.slots.slice();
+  for (let slot = 0; slot < slots.length; slot += CHILD_SLOT_WIDTH) {
+    if (slots[slot] === 0) continue;
+    const child = slots[slot] - 1;
+    const expression = coverage.expressions[child];
+    const inner = recursions.get(slots[slot + 1]);
+    if (!expression || !inner) continue;
+    for (const node of inner) addChild(coverage, node, expression, child);
+  }
+  // Deviation from TLC: OpApplNodeWrapper#get also warns (2776) where it finds a LET this way, a lookup bug it asks users to report.
+  for (let index = lets.length - 1; index >= 0; index--) {
+    const expression = coverage.expressions[lets[index].node];
+    if (expression) addChild(coverage, lets[index].outer, expression, lets[index].node);
+  }
 };
 
-const findChild = (coverage: Coverage, node: number, expression: Expression) =>
-  coverage.children[node]?.get(expression) ??
-  coverage.appliedBodies[node]?.find((body) => coverage.expressions[body.node] === expression)
-    ?.node ??
-  -1;
-
-export const getCoverageNode = (coverage: Coverage, node: number, expression: Expression) => {
+export const getCoverageNode = (
+  coverage: Coverage,
+  node: number,
+  expression: Expression,
+  site = getCoverageSite(coverage, expression),
+) => {
+  if (node === site.outer) return site.node;
   if (coverage.expressions[node] === expression) return node;
-  const child = findChild(coverage, node, expression);
-  if (child !== -1) return child;
-  const recursive = coverage.recursive[node];
-  const inner = recursive === -1 ? -1 : findChild(coverage, recursive, expression);
-  if (inner !== -1) return inner;
-  // Deviation from TLC: OpApplNodeWrapper#get also warns (2776) on this fallback, a lookup bug it asks users to report.
-  return coverage.lets[node]?.findLast((item) => coverage.expressions[item] === expression) ?? node;
+  const slots = coverage.children.slots;
+  const child = slots[findChildSlot(slots, node, site.id)];
+  return child === 0 ? node : child - 1;
 };
 
 // TLC's ActionWrapper#get unwraps one SubstInNode or LetInNode, so the LetInNode an instance's SubstInNode holds is no child.

@@ -609,7 +609,7 @@ const getActions = (
             params: [],
             body: thunk.expression,
             scope: thunk.scope,
-            site: thunk.site,
+            site: typeof thunk.site === "number" ? undefined : thunk.site,
             caller: closure,
           },
           environment,
@@ -854,7 +854,7 @@ const describeSpecification = (
           params: [],
           body: thunk.expression,
           scope: thunk.scope,
-          site: thunk.site,
+          site: typeof thunk.site === "number" ? undefined : thunk.site,
         }
       : resolveClosure(expression, scope, environment);
   if (
