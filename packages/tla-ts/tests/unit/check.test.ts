@@ -16,6 +16,7 @@ import {
 import type { CheckResult, OutputLine } from "../../src/check";
 import { printCheckProgress, printResult, type Timing } from "../../src/cli/tlc-output";
 import { createSanyError, UNEXPECTED_EVAL_EXCEPTION, UNEXPECTED_EXCEPTION } from "../../src/errors";
+import { getExitCode } from "../../src/exit-codes";
 import { formatMessage, type MessagePrinter } from "../../src/tlc/messages";
 import type { TlcVersion } from "../../src/tlc/version";
 import { formatState } from "../../src/values";
@@ -24658,6 +24659,43 @@ describe("initial predicate and next-state relation match TLC", () => {
       `${UNEXPECTED_EXCEPTION}In computing next states, TLC expected a boolean expression,\nbut didn't find one.\nline 6, col 24 to line 6, col 31 of module M`,
     );
   });
+
+  it.each([
+    [
+      "INIT Init\nNEXT Next\nINVARIANT Pred",
+      '{1, "s"}',
+      'Attempted to compare string "s" with non-string:\n1',
+    ],
+    [
+      "INIT Init\nNEXT Next\nCONSTRAINT Pred",
+      "{A_a, B_b}",
+      "Attempted to compare the differently-typed model values B_b and A_a",
+    ],
+    [
+      "INIT Init\nNEXT Next\nPROPERTY Pred",
+      "{A_a, 1}",
+      "Attempted to compare the typed model value A_a and the non-model value\n1",
+    ],
+    [
+      "INIT Init\nNEXT Next\nPROPERTY Live",
+      "{A_a, B_b}",
+      "Attempted to compare the differently-typed model values B_b and A_a",
+    ],
+    ["SPECIFICATION Spec", '{1, "s"}', 'Attempted to compare string "s" with non-string:\n1'],
+  ])(
+    "exits 255 where TLC can't print the value a configuration gives a predicate (%s, %s)",
+    async (field, value, message) => {
+      const error = await checkBody(
+        "VARIABLE x\nInit == x = 0\nNext == x' = x\nPred == TRUE\nSpec == Pred /\\ [][Next]_x\nLive == Pred /\\ [](x = 0)",
+        `${field}\nCONSTANT Pred = ${value}`,
+      ).then(
+        () => undefined,
+        (error_: unknown) => error_,
+      );
+      expect(error).toEqual(new TlaEvaluationError(`${UNEXPECTED_EXCEPTION}${message}`));
+      expect(error instanceof Error && getExitCode(error)).toBe(255);
+    },
+  );
 
   it("checks the configuration in the order TLC reads it, before any assumption", async () => {
     await expect(

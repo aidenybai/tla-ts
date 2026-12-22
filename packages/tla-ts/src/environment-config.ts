@@ -8,11 +8,11 @@ import {
 } from "./ast";
 import type { ConfigValue, ModelConfig } from "./config";
 import {
+  createUnexpectedError,
   TlaConfigError,
   TlaEvaluationError,
   TlaFeatureUnsupportedError,
   TlaModuleError,
-  UNEXPECTED_EXCEPTION,
 } from "./errors";
 import { EXIT_STATUS, setExitCode } from "./exit-codes";
 import type { LinkedModule } from "./environment";
@@ -116,10 +116,7 @@ const toConstantValue = (value: ConfigValue) => {
     ) {
       throw error;
     }
-    throw setExitCode(
-      new TlaEvaluationError(`${UNEXPECTED_EXCEPTION}${error.message}`),
-      EXIT_STATUS.error,
-    );
+    throw createUnexpectedError(error.message);
   }
 };
 
