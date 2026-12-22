@@ -83,7 +83,11 @@ CssFactsOf(laid) ==
         IN SubSeq(acc, 1, at - 1) \o <<[key |-> key, fact |-> fact]>> \o SubSeq(acc, at, Len(acc))
       sorted == WebFold(Insert, <<>>, laid.facts)
   IN IF \A i \in DOMAIN laid.facts : laid.facts[i].within = <<>> THEN laid.facts ELSE [i \in DOMAIN sorted |-> sorted[i].fact] \o <<>>
-CssReady(s, node) == CssReadyFor(s, node, {})
+CssReady(s, node) ==
+  LET ready == CssReadyFor(s, node, {})
+      laid == LayoutFor(ready.s, ready.cx.doc)
+      isAsking == CssHasSized(ready.cx.laid) /\ WebIsActive(s, ready.cx.doc)
+  IN IF isAsking THEN [s |-> laid.s, cx |-> [ready.cx EXCEPT !.sizes = laid.sizes]] ELSE ready
 CssReadyFor(s, node, trees) ==
   LET roots == trees \cup CssRootsOf(s, node, {})
       made == WebFold(LAMBDA acc, root : CssSheets(acc, root).s, s, SetToSeqFrom(roots, <<>>))
@@ -91,7 +95,7 @@ CssReadyFor(s, node, trees) ==
       view == CssViewOf(made, doc)
       laid == [root \in roots |-> CssLaidRoot(made, root, view)]
       main == IF doc \in roots THEN CssFactsOf(laid[doc]) ELSE <<>>
-  IN [s |-> made, cx |-> [laid |-> laid, view |-> view, doc |-> doc, facts |-> main, registered |-> WebSlotOr(made, doc, "registered", <<>>), known |-> <<>>]]
+  IN [s |-> made, cx |-> [laid |-> laid, view |-> view, doc |-> doc, facts |-> main, registered |-> WebSlotOr(made, doc, "registered", <<>>), known |-> <<>>, sizes |-> IF WebIsActive(made, doc) THEN Absent ELSE <<>>]]
 \* The viewport of a document: a frame's is its element's box.
 CssViewOf(s, doc) ==
   LET container == IF WebIsActive(s, doc) THEN WebPageAt(s, WebPageOf(s, doc)).container ELSE Null
@@ -134,16 +138,16 @@ CssTops(s, scopes, k, node, above) ==
 CssScopeNear(s, entry, node, above) ==
   LET tops == SelectSeq(CssTops(s, entry.scopes, Len(entry.scopes), node, above), LAMBDA x : CssMatchesFrom(s, entry.parts, Len(entry.parts), node, x))
   IN IF tops = <<>> THEN Absent ELSE [near |-> CssSpan(s, node, tops[1], 0), top |-> tops[1]]
-CssApplies(s, entries, node, pseudo, base) ==
+CssApplies(s, cx, target, entries, node, pseudo, base) ==
   LET root == WebRoot(s, node)
       top == IF WebIs(s, root, "Document") THEN WebDocumentElement(s, root) ELSE root
       Each(entry) ==
         LET near == IF entry.scopes = <<>> THEN Absent ELSE CssScopeNear(s, entry, node, top)
             isMatch == entry.pseudo = pseudo /\ (IF entry.scopes = <<>> THEN CssMatchesFrom(s, entry.parts, Len(entry.parts), node, top) ELSE near # Absent)
-        IN IF ~isMatch THEN <<>> ELSE IF entry.queries # <<>> /\ ~CssContained(s, entry.queries, node) THEN <<>>
+        IN IF ~isMatch THEN <<>> ELSE IF entry.queries # <<>> /\ ~CssContained(s, cx, entry.queries, IF target.pseudo = <<>> THEN WebFlatParent(s, target.node) ELSE target.node) THEN <<>>
            ELSE <<base @@ [spec |-> entry.spec, near |-> IF near = Absent THEN -100000 ELSE 0 - near.near, order |-> entry.order, block |-> entry.block, layer |-> entry.layer, inline |-> 0, base |-> entry.base]>>
   IN ConcatMap(entries, Each)
-CssContained(s, queries, node) == \A i \in DOMAIN queries : CssContainerMet(s, queries[i], WebFlatParent(s, node))
+CssContained(s, cx, queries, node) == \A i \in DOMAIN queries : CssContainerMet(s, cx, queries[i], node)
 CssBase(origin, depth, laid) == [origin |-> origin, depth |-> depth, layers |-> laid.layers]
 \* What a layout's pass over the page already knows of a target: its matches and its computed values.
 CssKnown(cx, target) == IF target \in DOMAIN cx.known THEN cx.known[target] ELSE [matches |-> Absent, values |-> <<>>]
@@ -163,11 +167,11 @@ CssMatchesFor(s, cx, target) ==
       hints == IF target.pseudo # <<>> THEN <<>> ELSE CssHints(s, node)
       inline == IF target.pseudo # <<>> THEN <<>> ELSE CssInlineOf(s, node)
       whole == [base |-> Absent, spec |-> <<0, 0, 0>>, near |-> 0, order |-> 0, layer |-> <<>>]
-  IN ConcatMap(tables, LAMBDA table : CssApplies(s, CssForType(table, slots.local), node, target.pseudo, CssBase(0, 0, none)))
-     \o (IF isHtml THEN CssApplies(s, CssForType(CssHintEntries, slots.local), node, target.pseudo, CssBase(1, 0, none)) ELSE <<>>)
+  IN ConcatMap(tables, LAMBDA table : CssApplies(s, cx, target, CssForType(table, slots.local), node, target.pseudo, CssBase(0, 0, none)))
+     \o (IF isHtml THEN CssApplies(s, cx, target, CssForType(CssHintEntries, slots.local), node, target.pseudo, CssBase(1, 0, none)) ELSE <<>>)
      \o (IF hints = <<>> THEN <<>> ELSE <<CssBase(1, 0, none) @@ [block |-> hints, inline |-> 0] @@ whole>>)
-     \o CssApplies(s, own.entries, node, target.pseudo, CssBase(2, depth, own))
-     \o (IF shadow = Null \/ shadow \notin DOMAIN cx.laid THEN <<>> ELSE CssApplies(s, hosted, shadow, target.pseudo, CssBase(2, depth + 1, cx.laid[shadow])))
+     \o CssApplies(s, cx, target, own.entries, node, target.pseudo, CssBase(2, depth, own))
+     \o (IF shadow = Null \/ shadow \notin DOMAIN cx.laid THEN <<>> ELSE CssApplies(s, cx, target, hosted, shadow, target.pseudo, CssBase(2, depth + 1, cx.laid[shadow])))
      \o (IF slot = Null THEN <<>> ELSE CssSlottedOf(s, cx, target, slot))
      \o (IF WebIsShadowRoot(s, root) THEN CssPartsOf(s, cx, target, O(s, root).slots.host, <<N("part")>>) ELSE <<>>)
      \o (IF inline = <<>> THEN <<>> ELSE <<CssBase(2, depth, none) @@ [block |-> inline, inline |-> 1] @@ whole>>)
@@ -176,7 +180,7 @@ CssSlottedOf(s, cx, target, slot) ==
       entries == IF root \in DOMAIN cx.laid THEN SelectSeq(cx.laid[root].entries, LAMBDA entry : IF entry.element = Absent THEN FALSE ELSE entry.element.name = N("slotted") /\ entry.pseudo = CssSimpleText(entry.element) \o target.pseudo) ELSE <<>>
       fitting == SelectSeq(entries, LAMBDA entry : CssMatchesFrom(s, <<[comb |-> 32, simple |-> entry.element.host]>>, 1, target.node, target.node))
       outer == WebLink(s, slot, "assigned")
-  IN CssApplies(s, [i \in DOMAIN fitting |-> [fitting[i] EXCEPT !.pseudo = <<>>]], slot, <<>>, CssBase(2, CssDepth(s, slot), cx.laid[root]))
+  IN CssApplies(s, cx, target, [i \in DOMAIN fitting |-> [fitting[i] EXCEPT !.pseudo = <<>>]], slot, <<>>, CssBase(2, CssDepth(s, slot), cx.laid[root]))
      \o (IF outer = Null THEN <<>> ELSE CssSlottedOf(s, cx, target, outer))
 CssPartsOf(s, cx, target, host, kind) ==
   LET root == WebRoot(s, host)
@@ -185,7 +189,7 @@ CssPartsOf(s, cx, target, host, kind) ==
         LET words == CssNoSpace(entry.element.args) IN
         entry.element.name = N("part") /\ entry.pseudo = CssSimpleText(entry.element) \o target.pseudo /\ \A i \in DOMAIN words : words[i].t = "ident" /\ words[i].v \in names
       fitting == IF names = {} \/ root \notin DOMAIN cx.laid THEN <<>> ELSE SelectSeq(cx.laid[root].entries, LAMBDA entry : IF entry.element = Absent THEN FALSE ELSE Fits(entry))
-  IN CssApplies(s, [i \in DOMAIN fitting |-> [fitting[i] EXCEPT !.pseudo = <<>>]], host, <<>>, CssBase(2, CssDepth(s, host), cx.laid[root]))
+  IN CssApplies(s, cx, target, [i \in DOMAIN fitting |-> [fitting[i] EXCEPT !.pseudo = <<>>]], host, <<>>, CssBase(2, CssDepth(s, host), cx.laid[root]))
 \* Sorts by importance, tree, style attribute, layer, specificity, scope and order (CSS Cascade 6 §2.1).
 CssKeyOf(match, isImportant) ==
   LET Flip(k) == IF isImportant THEN 0 - k ELSE k
@@ -267,7 +271,9 @@ CssSubstitute(s, cx, target, token, seen) ==
       value == CssCustomOf(s, cx, target, lead[1].v, seen)
       parent == CssParentOf(s, target)
       Or(got) == IF got.ok THEN got ELSE IF got.loop # Absent THEN got ELSE fallback
-      attr == WebAttrOrAbsent(s, target.node, IF WebIsHtml(s, target.node, {O(s, target.node).slots.local}) THEN WebLower(lead[1].v) ELSE lead[1].v)
+      \* An argument may be in braces (CSS Values 5 §2.4).
+      asked == IF Len(lead) = 1 /\ (IF Len(lead) = 1 THEN lead[1].t = "block" /\ lead[1].v = 123 ELSE FALSE) THEN CssNoSpace(lead[1].args) ELSE lead
+      attr == WebAttrOrAbsent(s, target.node, IF WebIsHtml(s, target.node, {O(s, target.node).slots.local}) THEN WebLower(asked[1].v) ELSE asked[1].v)
       braces == IF commas = {} THEN <<>> ELSE CssNoSpace(SubSeq(args, comma + 1, Len(args)))
       Joined == ConcatMap(CssNoSpace(inner.ts), LAMBDA one : IF one.t \in {"ident", "string"} THEN one.v ELSE IF one.t = "number" THEN one.raw ELSE <<>>)
   IN CASE token.t \notin {"function", "block"} -> CssFine(<<token>>)
@@ -275,7 +281,7 @@ CssSubstitute(s, cx, target, token, seen) ==
        [] token.t = "function" /\ name = N("ident") -> IF inner.ok THEN CssFine(<<[t |-> "ident", v |-> Joined]>>) ELSE inner
        [] token.t = "function" /\ name = N("env") -> IF Len(lead) >= 1 /\ lead[1].v \in {N("safe-area-inset-top"), N("safe-area-inset-right"), N("safe-area-inset-bottom"), N("safe-area-inset-left")} THEN CssFine(CssTokensOf(N("0px"))) ELSE fallback
        [] token.t = "function" /\ name = N("inherit") -> IF ~isVar THEN CssUnfit(Absent) ELSE IF parent = Absent THEN fallback ELSE Or(CssCustomOf(s, cx, parent, lead[1].v, {}))
-       [] token.t = "function" /\ name = N("attr") -> CssAttrValue(s, cx, target, lead, attr, fallback, commas # {})
+       [] token.t = "function" /\ name = N("attr") -> CssAttrValue(s, cx, target, asked, attr, fallback, commas # {})
        [] token.t = "function" /\ name = N("if") -> CssIfValue(s, cx, target, args, seen)
        [] token.t = "function" /\ name = N("random-item") -> WebStopWhere("the value of random-item()")
        [] OTHER -> IF inner.ok THEN CssFine(<<[token EXCEPT !.args = inner.ts]>>) ELSE inner
@@ -311,12 +317,6 @@ CssIfValue(s, cx, target, args, seen) ==
 WebTokenSplit(ts, c) == CssSplitAt(ts, c, 1, 1, <<>>)
 CssSplitAt(ts, c, start, i, acc) ==
   IF i > Len(ts) THEN Append(acc, SubSeq(ts, start, i - 1)) ELSE IF CssIsChar(ts, i, c) THEN CssSplitAt(ts, c, i + 1, i + 1, Append(acc, SubSeq(ts, start, i - 1))) ELSE CssSplitAt(ts, c, start, i + 1, acc)
-CssStyleQuery(s, cx, target, inner) ==
-  LET one == CssDeclaration(inner, CssRawText(inner))
-      name == IF one = Absent THEN CssTrim(inner)[1].v ELSE one.name
-      now == IF WebIsCustomStyle(name) THEN CssCustomText(s, cx, target, name) ELSE Str(CssComputed(s, cx, target, WebStyleName(name)))
-      given == CssSubstituted(s, cx, target, one.value, {})
-  IN IF one = Absent THEN now # Absent ELSE now # Absent /\ given.ok /\ (IF WebIsCustomStyle(name) THEN now ELSE now.value) = WebStrip(CssRawText(given.ts))
 
 \* Registered custom properties (CSS Properties and Values §2). A syntax is a grammar, or Empty for any value.
 CssSyntaxNames ==
@@ -419,7 +419,8 @@ CssDeclaredValue(s, cx, target, d) ==
       got == CssSubstituted(s, cx, target, ts, {})
       whole == WebStyleValue(IF hasFrom THEN d.from.name ELSE d.name, got.ts)
       one == IF whole = Absent THEN Absent ELSE WebStyleFind(whole, d.name)
-  IN IF isPlain THEN IF hasFrom THEN CssSystemFont(d.name) ELSE d.value ELSE IF ~got.ok THEN N("unset") ELSE IF one = Absent THEN N("unset") ELSE one.value
+        Exact(given) == IF "exact" \in DOMAIN given THEN IF given.exact = Absent THEN given.value ELSE given.exact ELSE given.value
+  IN IF isPlain THEN IF hasFrom THEN CssSystemFont(d.name) ELSE Exact(d) ELSE IF ~got.ok THEN N("unset") ELSE IF one = Absent THEN N("unset") ELSE Exact(one)
 \* The names that a value's own var() functions refer to, but for those in fallbacks, and whether a name leads to
 \* itself through them.
 CssRefs(ts) ==
@@ -459,9 +460,13 @@ CssComputedText(s, cx, target, name, text, base) ==
       computed == CssPartsComputed(s, cx, target, name, parts, base)
   IN IF parts = Absent THEN text ELSE CssText(CssShortest(name, CssAdjusted(s, cx, target, name, computed)))
 \* The units in parts, which tell what a value depends on.
-CssTreeUnits(node) == CASE node.k = "num" -> IF node.unit = Absent THEN {} ELSE {node.unit} [] node.k \in {"negate", "invert"} -> CssTreeUnits(node.item) [] OTHER -> UNION {CssTreeUnits(node.items[i]) : i \in DOMAIN node.items}
+CssTreeUnits(node) == CASE node.k = "num" -> IF node.unit = Absent THEN {} ELSE {node.unit} [] node.k = "channel" -> {CssChannelKey(node.v)} [] node.k \in {"negate", "invert"} -> CssTreeUnits(node.item) [] OTHER -> UNION {CssTreeUnits(node.items[i]) : i \in DOMAIN node.items}
 CssPartUnits(parts) ==
-  UNION {CASE parts[i].t = "number" -> {parts[i].unit} [] parts[i].t = "math" -> CssTreeUnits(parts[i].tree) [] parts[i].t \in {"function", "block"} -> CssPartUnits(parts[i].args) [] OTHER -> {} : i \in DOMAIN parts}
+  UNION {CASE parts[i].t = "number" -> {parts[i].unit} [] parts[i].t = "math" -> CssTreeUnits(parts[i].tree) [] parts[i].t \in {"function", "block"} -> CssPartUnits(parts[i].args)
+          [] parts[i].t = "tint" -> CssTintUnits(parts[i]) [] OTHER -> {} : i \in DOMAIN parts}
+CssTintUnits(tint) ==
+  LET Of(part) == IF part = Absent THEN {} ELSE CssPartUnits(<<part>>) IN
+  Of(tint.from) \cup CssPartUnits(tint.args) \cup Of(tint.alpha) \cup UNION {IF tint.k = "mix" THEN Of(tint.list[i].color) \cup Of(tint.list[i].share) ELSE Of(tint.list[i]) : i \in DOMAIN tint.list}
 CssPixelsOf(text) == StrToNum(SubSeq(text, 1, Len(text) - 2))
 CssFontSize(s, cx, target) == IF target = Absent THEN NumFromInt(16) ELSE CssPixelsOf(CssComputed(s, cx, target, N("font-size")))
 CssLineHeight(s, cx, target) ==
@@ -484,12 +489,27 @@ CssUnitSize(s, cx, target, name, unit) ==
   IN CASE unit \in {N("em"), N("ic"), N("cap")} -> CssFontSize(s, cx, own) [] unit \in {N("ex"), N("ch")} -> Half(CssFontSize(s, cx, own))
        [] unit \in {N("rem"), N("ric"), N("rcap")} -> CssFontSize(s, cx, root) [] unit \in {N("rex"), N("rch")} -> Half(CssFontSize(s, cx, root))
        [] unit = N("lh") -> Line(lined) [] unit = N("rlh") -> Line(root)
+       [] unit \in {N("cqw"), N("cqh"), N("cqi"), N("cqb"), N("cqmin"), N("cqmax")} -> Share(CssContainerUnit(s, cx, target, unit))
        [] tail \in {N("vw"), <<119>>} -> Share(cx.view[1]) [] tail \in {N("vh"), <<104>>} -> Share(cx.view[2])
        [] tail \in {N("vi"), <<105>>} -> Share(cx.view[IF isTall THEN 2 ELSE 1]) [] tail \in {N("vb"), <<98>>} -> Share(cx.view[IF isTall THEN 1 ELSE 2])
        [] tail \in {N("vmin"), N("min")} -> Share(MathMin2(cx.view[1], cx.view[2])) [] OTHER -> Share(MathMax2(cx.view[1], cx.view[2]))
+\* An element's place among its siblings, and their number (CSS Values 5 §9).
+CssTreeCounts(s, target) ==
+  LET parent == O(s, target.node).slots.parent
+      list == IF parent = Null THEN <<target.node>> ELSE WebElementChildren(s, parent)
+  IN
+  (CssChannelKey(N("sibling-index()")) :> NumFromInt(CHOOSE i \in DOMAIN list : list[i] = target.node)) @@ (CssChannelKey(N("sibling-count()")) :> NumFromInt(Len(list)))
 CssPartsComputed(s, cx, target, name, parts, base) ==
-  LET used == CssPartUnits(parts) \cap CssRelativeUnits
-      units == [unit \in used |-> <<CssUnitSize(s, cx, target, name, unit), N("px")>>] @@ CssAbsolute
+  LET all == CssPartUnits(parts)
+      used == all \cap CssRelativeUnits
+      counts == IF all \cap {CssChannelKey(N("sibling-index()")), CssChannelKey(N("sibling-count()"))} = {} THEN <<>> ELSE CssTreeCounts(s, target)
+      hasColor == \E i \in DOMAIN parts : parts[i].t \in {"tint", "function"} \/ parts[i] = CssWord(N("currentcolor"))
+      schemes == WebSplit(CssComputed(s, cx, target, N("color-scheme")), 1, 1, <<>>)
+      scheme == CssChannelKey(N("scheme")) :> IF N("dark") \in Range(schemes) /\ N("light") \notin Range(schemes) THEN 2 ELSE 1
+      parent == CssParentOf(s, target)
+      up == IF parent = Absent THEN CssNamedColors[N("canvastext")] ELSE CssColorOfText(CssComputed(s, cx, parent, name), CssAbsolute)
+      colored == IF ~hasColor \/ name = N("color-scheme") THEN <<>> ELSE IF name = N("color") THEN (CssChannelKey(N("currentcolor")) :> up) @@ scheme ELSE scheme
+      units == [unit \in used |-> <<CssUnitSize(s, cx, target, name, unit), N("px")>>] @@ colored @@ counts @@ CssAbsolute
   IN CssEachComputed(parts, units, base, name \in {N("appearance"), N("-webkit-appearance")})
 CssIsLength(unit) == unit \in WebLengthUnits
 CssEachComputed(parts, units, base, isPlain) ==
@@ -498,20 +518,16 @@ CssEachComputed(parts, units, base, isPlain) ==
             value == CssNum(part.n, part.unit)
             size == CssCanonical(units, part.n, part.unit)
             whole == IF part.isWhole THEN MathFloor(NumAdd(tree.n, NumDiv(OneNum, NumFromInt(2)))) ELSE tree.n
-            Bound(n) == LET low == IF part.least = Absent THEN n ELSE GeometryMost(n, StrToNum(part.least)) IN IF part.most = Absent THEN low ELSE GeometryLeast(low, StrToNum(part.most))
+            Bound(n) == LET low == IF part.least = Absent THEN n ELSE GeometryMost(n, CssBoundOf(part.least)) IN IF part.most = Absent THEN low ELSE GeometryLeast(low, CssBoundOf(part.most))
             Kept(n) == IF NumIsNaN(n) THEN PosZero ELSE IF NumIsFinite(n) THEN n ELSE IF NumLess(n, PosZero) THEN NumFromInt(-33554400) ELSE NumFromInt(33554400)
             url == WebParseUrl(part.v, base)
         IN CASE part.t = "number" -> IF part.unit = <<>> \/ part.unit = <<37>> THEN part ELSE [part EXCEPT !.n = size.n, !.unit = size.unit]
              [] part.t = "math" -> IF tree.k = "num" THEN CssNumberOf(Kept(Bound(whole)), tree.unit) ELSE [part EXCEPT !.tree = tree]
-             [] part.t \in {"function", "block"} -> CssFunctionComputed([part EXCEPT !.args = CssEachComputed(@, units, base, isPlain)])
-             [] part.t = "word" /\ ~isPlain /\ part.v \in DOMAIN CssNamedColors -> [t |-> "color", color |-> CssNamedColors[part.v]]
+             [] part.t \in {"function", "block"} -> CssFunctionComputed([part EXCEPT !.args = CssEachComputed(@, units, base, isPlain)], units)
+             [] part.t = "tint" \/ (part.t = "word" /\ ~isPlain /\ part.v \in DOMAIN CssNamedColors \cup {N("currentcolor")}) -> CssTintComputed(part, units)
              [] part.t = "url" -> IF part.v = <<>> \/ part.v[1] = 35 THEN part ELSE IF url.ok THEN [part EXCEPT !.v = WebWriteUrl(url.url)] ELSE part
              [] OTHER -> part
   IN [i \in DOMAIN parts |-> Each(parts[i])]
-\* Functions that a computed value has the result of.
-CssFunctionComputed(part) ==
-  LET comma == CHOOSE i \in DOMAIN part.args : part.args[i].t = "char" /\ part.args[i].v = 44 IN
-  IF part.t = "function" /\ part.v = N("light-dark") THEN part.args[1] ELSE part
 \* A property's own rules for its computed value.
 CssBorderSides == {N("border-top-width"), N("border-right-width"), N("border-bottom-width"), N("border-left-width")}
 CssThickness == (N("thin") :> 1) @@ (N("medium") :> 3) @@ (N("thick") :> 5)
@@ -519,7 +535,24 @@ CssFontSizes == (N("xx-small") :> 9) @@ (N("x-small") :> 10) @@ (N("small") :> 1
 CssWidths ==
   (N("ultra-condensed") :> N("50")) @@ (N("extra-condensed") :> N("62.5")) @@ (N("condensed") :> N("75")) @@ (N("semi-condensed") :> N("87.5")) @@ (N("normal") :> N("100")) @@ (N("semi-expanded") :> N("112.5"))
   @@ (N("expanded") :> N("125")) @@ (N("extra-expanded") :> N("150")) @@ (N("ultra-expanded") :> N("200"))
-CssPlaceWords == (N("left") :> 0) @@ (N("top") :> 0) @@ (N("center") :> 50) @@ (N("right") :> 100) @@ (N("bottom") :> 100)
+\* The settings of a font's features or axes: the last of each tag, by tag (CSS Fonts 4 §6.12).
+CssTagsSorted(parts) ==
+  LET layers == CssPartLayers(parts)
+      tags == {layers[i][1].v : i \in DOMAIN layers}
+      sorted == SortCodeUnits(tags)
+      FinalOf(tag) == LET own == {i \in DOMAIN layers : layers[i][1].v = tag} IN layers[CHOOSE i \in own : \A j \in own : i >= j]
+  IN SvgJoin([k \in DOMAIN sorted |-> FinalOf(sorted[k])], <<CssChar(44)>>)
+CssCorners == (N("round") :> OneNum) @@ (N("squircle") :> NumFromInt(2)) @@ (N("square") :> PosInf) @@ (N("bevel") :> PosZero) @@ (N("scoop") :> NumNeg(OneNum)) @@ (N("notch") :> NumNeg(PosInf))
+CssCornerOf(word) ==
+  LET n == CssCorners[word] IN
+  [t |-> "function", v |-> N("superellipse"), args |-> <<IF NumIsFinite(n) THEN CssNumberOf(n, <<>>) ELSE CssWord(IF NumLess(n, PosZero) THEN N("-infinity") ELSE N("infinity"))>>]
+CssShadowOf(layer) ==
+  LET inset == SelectSeq(layer, LAMBDA part : part = CssWord(N("inset")))
+      sizes == SelectSeq(layer, LAMBDA part : part.t \in {"number", "math"})
+      color == SelectSeq(layer, LAMBDA part : part # CssWord(N("inset")) /\ part.t \notin {"number", "math"})
+      zero == CssNumberOf(PosZero, N("px"))
+  IN (IF color = <<>> THEN <<CssWord(N("currentcolor"))>> ELSE color) \o SubSeq(sizes \o <<zero, zero>>, 1, 4) \o inset
+CssPlaceWords == (N("left") :> 0) @@ (N("x-start") :> 0) @@ (N("y-start") :> 0) @@ (N("x-end") :> 100) @@ (N("y-end") :> 100) @@ (N("top") :> 0) @@ (N("center") :> 50) @@ (N("right") :> 100) @@ (N("bottom") :> 100)
 \* Positions with their sides as percentages of the box.
 CssPlaced(parts) ==
   LET commas == {i \in DOMAIN parts : parts[i].t = "char" /\ parts[i].v = 44}
@@ -532,6 +565,14 @@ CssPlaced(parts) ==
         IF CssPlaceWords[parts[i].v] = 0 THEN parts[i + 1] ELSE IF tree.k = "num" THEN CssNumberOf(tree.n, tree.unit) ELSE [t |-> "math", tree |-> tree, base |-> "length", isWhole |-> FALSE, least |-> Absent, most |-> Absent]
       Each(i) == CASE IsSide(i - 1) -> <<>> [] ~IsSide(i) -> <<parts[i]>> [] hasOffset(i) -> <<Offset(i)>> [] OTHER -> <<CssNumberOf(Percent(i).n, <<37>>)>>
   IN ConcatMap([i \in DOMAIN parts |-> i], LAMBDA i : IF IsSide(i - 1) /\ parts[i].t = "char" THEN <<parts[i]>> ELSE Each(i))
+\* The widths of lines in a list, each a whole number of pixels.
+CssThickParts(parts) ==
+  LET Of(part) ==
+        CASE part.t = "word" /\ part.v \in DOMAIN CssThickness -> CssNumberOf(NumFromInt(CssThickness[part.v]), N("px"))
+          [] part.t = "number" /\ part.unit = N("px") -> CssNumberOf(IF NumLess(PosZero, part.n) /\ NumLess(part.n, OneNum) THEN OneNum ELSE MathFloor(part.n), part.unit)
+          [] part.t = "function" -> [part EXCEPT !.args = CssThickParts(@)]
+          [] OTHER -> part
+  IN [i \in DOMAIN parts |-> Of(parts[i])] \o <<>>
 CssAdjusted(s, cx, target, name, parts) ==
   LET first == parts[1]
       Px(n) == <<CssNumberOf(n, N("px"))>>
@@ -546,8 +587,7 @@ CssAdjusted(s, cx, target, name, parts) ==
       Than(n) == NumLess(weight, NumFromInt(n))
       isWord == Len(parts) = 1 /\ first.t = "word"
       Word(word) == <<CssWord(word)>>
-      snapped == IF NumLess(PosZero, first.n) /\ NumLess(first.n, OneNum) THEN OneNum ELSE MathFloor(first.n)
-      isWidth == name \in CssBorderSides \cup {N("outline-width"), N("column-rule-width")}
+      isWidth == name \in CssBorderSides \cup {N("outline-width")}
       other == CssComputed(s, cx, target, IF name = N("overflow-x") THEN N("overflow-y") ELSE N("overflow-x"))
       Scroll == {N("scroll"), N("auto"), N("hidden")}
       Specified(axis) == CssSpecifiedWord(s, cx, target, axis)
@@ -556,24 +596,49 @@ CssAdjusted(s, cx, target, name, parts) ==
             ELSE IF first.v = N("larger") THEN Px(NumMul(parentSize, StrToNum(N("1.2")))) ELSE IF first.v = N("smaller") THEN Px(NumDiv(parentSize, StrToNum(N("1.2")))) ELSE parts
        [] name = N("font-weight") /\ isWord ->
             <<CssNumberOf(NumFromInt(CASE first.v = N("normal") -> 400 [] first.v = N("bold") -> 700
-                                       [] first.v = N("bolder") -> IF Than(350) THEN 400 ELSE IF Than(550) THEN 700 ELSE 900
-                                       [] OTHER -> IF Than(100) THEN 400 ELSE IF Than(550) THEN 100 ELSE IF Than(750) THEN 400 ELSE 700), <<>>)>>
+                                       [] first.v = N("bolder") -> IF Than(350) THEN 400 ELSE IF Than(550) THEN 700 ELSE IF Than(900) THEN 900 ELSE NumToInt(weight)
+                                       [] OTHER -> IF Than(100) THEN NumToInt(weight) ELSE IF Than(550) THEN 100 ELSE IF Than(750) THEN 400 ELSE 700), <<>>)>>
+       [] name = N("font-style") /\ Len(parts) = 2 ->
+            LET angle == parts[2] IN
+            IF angle.t # "number" THEN parts ELSE CssShortest(name, <<first, CssNumberOf(GeometryMost(NumFromInt(-90), GeometryLeast(angle.n, NumFromInt(90))), angle.unit)>>)
+       [] name = N("font-size-adjust") /\ parts[Len(parts)] = CssWord(N("from-font")) ->
+            LET basis == IF Len(parts) = 2 THEN first.v ELSE N("ex-height") IN
+            CssShortest(name, SubSeq(parts, 1, Len(parts) - 1) \o <<CssNumberOf(IF basis \in {N("ic-width"), N("ic-height")} THEN OneNum ELSE NumDiv(OneNum, NumFromInt(2)), <<>>)>>)
+       [] name = N("justify-items") /\ isWord /\ first.v = N("legacy") ->
+            LET up == IF parent = Absent THEN N("normal") ELSE CssComputed(s, cx, parent, name) IN IF FetchFind(up, N("legacy"), 1) = 0 THEN Word(N("normal")) ELSE <<[t |-> "raw", v |-> up]>>
+       [] name \in {N("font-feature-settings"), N("font-variation-settings")} /\ ~isWord -> CssTagsSorted(parts)
+       [] FetchStarts(name, N("corner-")) -> [i \in DOMAIN parts |-> IF parts[i].t = "word" THEN CssCornerOf(parts[i].v) ELSE parts[i]]
+       [] name \in CssAlignments -> [i \in DOMAIN parts |-> IF CssIsWordOf(parts[i], {N("flex-start"), N("flex-end")}) THEN CssWord(IF parts[i].v = N("flex-start") THEN N("flow-start") ELSE N("flow-end")) ELSE parts[i]]
+       [] name \in CssPositionNames -> CssPlacedWith(name, parts, CssPlaceComputed)
+       [] name = N("mask-position") -> CssEachLayer(parts, CssPlaceComputed)
+       [] name = N("contain") -> LET words == {parts[i].v : i \in DOMAIN parts} IN
+            IF words = {N("size"), N("layout"), N("style"), N("paint")} THEN Word(N("strict")) ELSE IF words = {N("layout"), N("style"), N("paint")} THEN Word(N("content")) ELSE parts
+       [] name = N("text-emphasis-style") /\ first.t = "word" /\ parts[Len(parts)].v \in {N("filled"), N("open")} ->
+            Append(parts, CssWord(IF CssComputed(s, cx, target, N("writing-mode")) \in {N("vertical-rl"), N("vertical-lr")} THEN N("sesame") ELSE N("circle")))
+       [] name = N("text-size-adjust") /\ first = CssWord(N("none")) -> <<CssNumberOf(NumFromInt(100), <<37>>)>>
+       [] name = N("scroll-marker-group") /\ isWord /\ first.v \in {N("before"), N("after")} -> Append(parts, CssWord(N("links")))
+       [] name = N("offset-rotate") /\ first = CssWord(N("reverse")) ->
+            <<CssWord(N("auto")), CssNumberOf(IF Len(parts) = 1 THEN NumFromInt(180) ELSE NumAdd(parts[2].n, NumFromInt(180)), N("deg"))>>
+       [] name = N("caret-color") /\ Len(parts) = 2 /\ parts[2] = CssWord(N("auto")) -> <<first>>
+       [] name = N("outline-color") /\ first = CssWord(N("auto")) -> IF Specified(N("outline-style")) = N("auto") THEN parts ELSE Word(N("currentcolor"))
+       [] name = N("box-shadow") /\ ~isWord -> CssEachLayer(parts, CssShadowOf)
        [] name \in {N("line-height"), N("tab-size")} -> Percented(CssFontSize(s, cx, target))
        [] name = N("font-width") \/ name = N("font-stretch") -> IF isWord THEN <<CssNumberOf(StrToNum(CssWidths[first.v]), <<37>>)>> ELSE parts
        [] name \in CssOpacities /\ first.t = "number" ->
-            LET n == IF first.unit = <<37>> THEN NumDiv(first.n, NumFromInt(100)) ELSE first.n IN <<CssNumberOf(IF name = N("shape-image-threshold") THEN n ELSE CssClamp(n, 0, 1), <<>>)>>
+            LET n == IF first.unit = <<37>> THEN NumDiv(first.n, NumFromInt(100)) ELSE first.n IN <<CssNumberOf(CssClamp(n, 0, 1), <<>>)>>
        [] name = <<100>> -> CssPathWith(parts, PathAbsolute)
        [] name \in {N("stroke-width"), N("stroke-dasharray"), N("stroke-dashoffset")} -> [i \in DOMAIN parts |-> IF parts[i].t = "number" /\ parts[i].unit = <<>> THEN [parts[i] EXCEPT !.unit = N("px")] ELSE parts[i]]
+       [] name \in {N("column-rule-width"), N("row-rule-width")} -> CssThickParts(parts)
        [] isWidth /\ isWord -> CssAdjusted(s, cx, target, name, Px(NumFromInt(CssThickness[first.v])))
-       [] isWidth /\ first.t = "number" -> Px(snapped)
+       [] isWidth /\ first.t = "number" -> CssThickParts(parts)
        [] name \in {N("word-spacing"), N("letter-spacing")} /\ isWord -> IF name = N("word-spacing") THEN Px(PosZero) ELSE parts
-       [] name = N("display") -> IF isWord /\ CssIsBlockified(s, cx, target) THEN Word(IF first.v = N("contents") /\ CssIsTop(s, target) THEN N("block") ELSE CssBlockOf(first.v)) ELSE parts
+       [] name = N("display") -> IF isWord /\ CssIsBlockified(s, cx, target) THEN Word(IF first.v = N("contents") /\ CssIsTop(s, target) THEN N("block") ELSE CssBlockOf(first.v)) ELSE IF first.v = N("inline") /\ parent # Absent THEN IF CssComputed(s, cx, parent, N("writing-mode")) = CssComputed(s, cx, target, N("writing-mode")) THEN parts ELSE Word(N("inline-block")) ELSE parts
        [] name = N("position") -> IF isWord /\ first.v \notin {N("absolute"), N("fixed")} /\ CssIsTop(s, target) THEN Word(N("absolute")) ELSE parts
        [] name \in {N("background-position-x"), N("background-position-y"), N("mask-position-x"), N("mask-position-y")} -> CssPlaced(parts)
        [] name = N("float") -> IF Specified(N("position")) \in {N("absolute"), N("fixed")} \/ CssIsTop(s, target) THEN Word(N("none")) ELSE parts
        [] name \in {N("overflow-x"), N("overflow-y")} /\ isWord ->
             LET across == Specified(IF name = N("overflow-x") THEN N("overflow-y") ELSE N("overflow-x")) IN
-            IF first.v \in {N("visible"), N("clip")} /\ across \in Scroll THEN Word(IF first.v = N("clip") THEN N("hidden") ELSE N("auto")) ELSE parts
+            IF first.v = N("visible") /\ across \in Scroll THEN Word(N("auto")) ELSE parts
        [] name = N("text-align") /\ isWord /\ first.v = N("match-parent") ->
             LET up == IF parent = Absent THEN N("start") ELSE CssComputed(s, cx, parent, name)
                 isRight == parent # Absent /\ (IF parent = Absent THEN FALSE ELSE CssComputed(s, cx, parent, N("direction")) = N("rtl"))
@@ -596,29 +661,12 @@ CssBoxParent(s, cx, target) == LET up == CssParentOf(s, target) IN IF up # Absen
 CssBlockOf(display) ==
   CASE display \in {N("inline"), N("inline-block"), N("table-row-group"), N("table-column"), N("table-column-group"), N("table-header-group"), N("table-footer-group"), N("table-row"), N("table-cell"), N("table-caption"), N("ruby-base"), N("ruby-text"), N("ruby-base-container"), N("ruby-text-container")} -> N("block")
     [] display = N("inline-table") -> N("table") [] display = N("inline-flex") -> N("flex") [] display = N("inline-grid") -> N("grid") [] display = N("ruby") -> N("block ruby") [] display = N("math") -> N("block math") [] OTHER -> display
-\* Container queries (CSS Conditional 5 §4). Style queries need no layout.
-CssContainerMet(s, rule, node) ==
-  IF node = Null THEN FALSE ELSE IF ~WebIs(s, node, "Element") THEN CssContainerMet(s, rule, WebFlatParent(s, node)) ELSE
-  LET ready == CssReady(s, node)
-      target == [node |-> node, pseudo |-> <<>>]
-      names == Range(WebSplit(CssComputed(s, ready.cx, target, N("container-name")), 1, 1, <<>>))
-  IN IF rule.name # <<>> /\ rule.name \notin names THEN CssContainerMet(s, rule, WebFlatParent(s, node)) ELSE rule.query = <<>> \/ CssContainerTest(s, ready.cx, target, CssNoSpace(rule.query)) = TRUE
-CssContainerTest(s, cx, target, ts) ==
-  CssCondition(ts, LAMBDA token :
-    LET inner == CssNoSpace(token.args) IN
-    CASE token.t = "function" /\ WebLower(token.v) = N("style") -> CssStyleQuery(s, cx, target, CssTrim(token.args))
-      [] token.t = "block" /\ CssContainerTest(s, cx, target, inner) # Absent -> CssContainerTest(s, cx, target, inner)
-      [] OTHER -> WebStopWhere("a container query about a size"))
-
 \* Resolved values (CSSOM §9), which getComputedStyle gives.
 CssColorProperties ==
-  {N("background-color"), N("border-top-color"), N("border-right-color"), N("border-bottom-color"), N("border-left-color"), N("caret-color"), N("color"), N("outline-color"), N("column-rule-color"),
+  {N("background-color"), N("border-top-color"), N("border-right-color"), N("border-bottom-color"), N("border-left-color"), N("caret-color"), N("color"), N("outline-color"), N("column-rule-color"), N("row-rule-color"),
    N("text-decoration-color"), N("text-emphasis-color"), N("-webkit-text-fill-color"), N("-webkit-text-stroke-color"), N("flood-color"), N("lighting-color"), N("stop-color")}
-\* Properties with colors among their parts, and tokens with one color for currentcolor.
+\* Properties with colors among their parts.
 CssInked == {N("background-image"), N("border-image-source"), N("list-style-image"), N("mask-image"), N("box-shadow"), N("text-shadow"), N("filter"), N("backdrop-filter")}
-CssInk(tokens, color) ==
-  [i \in DOMAIN tokens |-> CASE tokens[i].t = "ident" -> IF WebLower(tokens[i].v) = N("currentcolor") THEN color ELSE tokens[i]
-                             [] tokens[i].t \in {"function", "block"} -> [tokens[i] EXCEPT !.args = CssInk(@, color)] [] OTHER -> tokens[i]]
 CssLaidOut ==
   {N("width"), N("height"), N("margin-top"), N("margin-right"), N("margin-bottom"), N("margin-left"), N("padding-top"), N("padding-right"), N("padding-bottom"), N("padding-left"), N("top"), N("right"), N("bottom"), N("left")}
 CssHasBox(s, cx, target) ==
@@ -639,14 +687,26 @@ CssResolved(s, cx, target, given, got) ==
       isItem == parent # Absent /\ (IF parent = Absent THEN FALSE ELSE CssComputed(s, cx, CssBoxParent(s, cx, parent), N("display")) \in {N("flex"), N("inline-flex"), N("grid"), N("inline-grid")})
       isKeptAuto == CssHasBox(s, cx, target) /\ display # N("contents") /\ (isItem \/ CssComputed(s, cx, target, N("aspect-ratio")) # N("auto"))
       box == IF name = N("transform") /\ text # N("none") /\ CssHasBox(s, cx, target) /\ target.pseudo = <<>> THEN got.own ELSE <<>>
-  IN CASE name = N("transform") /\ text # N("none") -> IF box = <<>> THEN MatrixText(LayoutMatrix(text, 0, 0)) ELSE MatrixText(LayoutMatrix(text, box[1].w, box[1].h))
+  IN CASE name = N("transform") /\ text # N("none") -> IF box = <<>> THEN MatrixText(MatrixFlattened(LayoutMatrix(text, 0, 0))) ELSE MatrixText(MatrixFlattened(LayoutMatrix(text, box[1].w, box[1].h)))
        [] name \in {N("min-width"), N("min-height")} /\ text = N("auto") -> IF isKeptAuto THEN text ELSE N("0px")
-       [] name \in CssColorProperties /\ text = N("currentcolor") -> CssComputed(s, cx, target, N("color"))
-       [] name \in CssInked /\ FetchFind(WebLower(text), N("currentcolor"), 1) # 0 -> CssRawText(CssInk(CssTokensOf(text), CssTokensOf(CssComputed(s, cx, target, N("color")))[1]))
+       [] name \in CssColorProperties \cup CssInked /\ FetchFind(text, N("currentcolor"), 1) # 0 ->
+            LET color == CssColorOfText(CssComputed(s, cx, target, N("color")), CssAbsolute) IN
+            CssText(CssEachComputed(CssGivenParts(name, CssNoSpace(CssTokensOf(text))), (CssChannelKey(N("currentcolor")) :> color) @@ CssAbsolute, Empty, FALSE))
+       [] name = N("animation-duration") -> LET list == CssListItems(text) IN SvgJoin([i \in DOMAIN list |-> IF list[i] = N("auto") THEN N("0s") ELSE list[i]], N(", "))
        [] name = N("caret-color") /\ text = N("auto") -> CssComputed(s, cx, target, N("color"))
+       [] name = N("letter-spacing") /\ text = N("0px") -> N("normal")
+       [] name \in {N("perspective-origin"), N("transform-origin")} /\ CssHasBox(s, cx, target) /\ target.pseudo = <<>> /\ got.own # <<>> ->
+            LET parts == CssGivenParts(name, CssNoSpace(CssTokensOf(text)))
+                Size(i) == LayoutNum(IF i = 1 THEN got.own[1].w ELSE got.own[1].h)
+                Sized(i) == CssEachComputed(<<parts[i]>>, (<<37>> :> <<NumDiv(Size(i), NumFromInt(100)), N("px")>>) @@ CssAbsolute, Empty, FALSE)[1]
+            IN CssText([i \in DOMAIN parts |-> IF i = 3 THEN parts[i] ELSE IF parts[i].t = "number" /\ parts[i].unit = <<37>> THEN CssNumberOf(NumDiv(NumMul(parts[i].n, Size(i)), NumFromInt(100)), N("px")) ELSE Sized(i)])
        [] name \in CssBorderSides -> IF CssComputed(s, cx, target, SubSeq(name, 1, Len(name) - 5) \o N("style")) \in {N("none"), N("hidden")} THEN N("0px") ELSE text
        [] name = N("line-height") /\ text # N("normal") -> CssNumberText(CssLineHeight(s, cx, target)) \o N("px")
        [] isSize /\ target.pseudo = <<>> /\ ShapeIsSized(s, target.node) -> IF CssHasBox(s, cx, target) THEN ShapeUsed(got, target.node, name) ELSE text
+       [] name \in {N("grid-template-columns"), N("grid-template-rows")} /\ display \in {N("grid"), N("inline-grid")} ->
+            LET node == IF target.pseudo = <<>> THEN target.node ELSE LayoutPseudo(target.node, target.pseudo)
+                own == SelectSeq(got.frags, LAMBDA one : one.node = node /\ one.k = "box")
+            IN IF ~CssHasBox(s, cx, target) THEN text ELSE IF own = <<>> THEN text ELSE GridListed(own[1].grid, IF name = N("grid-template-columns") THEN 1 ELSE 2, LayoutValues(got, node)[N("-zoom")])
        [] name \in CssLaidOut /\ ~isPlain -> IF CssHasBox(s, cx, target) THEN ViewUsed(got, IF target.pseudo = <<>> THEN target.node ELSE LayoutPseudo(target.node, target.pseudo), name, text) ELSE text
        [] OTHER -> text
 CssComputedNames == LET names == {name \in DOMAIN WebStyles : WebStyles[name].longhands = <<>> /\ WebStyles[name].alias = <<>>} IN CssSortedNames(names)
@@ -681,11 +741,17 @@ CssComputedGet(s, this, name) ==
       got == ViewOf(ready.s, target.node)
       isShort == WebStyles[name].longhands # <<>>
       longhands == WebStyles[name].longhands \o ConcatMap(WebStyles[name].resets, LAMBDA reset : LET initial == CssInitially(reset) IN [i \in DOMAIN initial |-> initial[i].name])
-      block == [i \in DOMAIN longhands |-> [name |-> longhands[i], value |-> CssResolved(ready.s, ready.cx, target, longhands[i], got), important |-> FALSE, from |-> Absent]]
+      \* The color of a line that has the text's own goes without saying.
+      Told(one) ==
+        LET text == CssResolved(ready.s, ready.cx, target, one, got) IN
+        IF one = N("text-decoration-color") THEN IF text = CssComputed(ready.s, ready.cx, target, N("color")) THEN N("currentcolor") ELSE text ELSE text
+      block == [i \in DOMAIN longhands |-> [name |-> longhands[i], value |-> Told(longhands[i]), important |-> FALSE, from |-> Absent]]
+      both == Told(N("text-emphasis-style")) \o <<32>> \o Told(N("text-emphasis-color"))
       custom == CssCustomText(ready.s, ready.cx, target, name)
   IN CASE ~CssHasStyle(s, target) -> Ok(s, EmptyStr)
        [] WebIsCustomStyle(name) -> Ok(ready.s, Str(IF custom = Absent THEN <<>> ELSE IF custom = <<>> THEN <<32>> ELSE custom))
        [] name \notin DOMAIN WebStyles -> Ok(s, EmptyStr)
+       [] name = N("text-emphasis") -> Ok(ready.s, Str(both))
        [] isShort -> Ok(ready.s, Str(WebStyleShort(block, name)))
        [] OTHER -> Ok(ready.s, Str(CssResolved(ready.s, ready.cx, target, name, got)))
 CssComputedList(s, this) ==

@@ -210,7 +210,7 @@ SvgLive(s, element, key, iface, name, local, isFixed) ==
   LET same == O(s, element).slots
       source == [kind |-> "attr", element |-> element, local |-> local, name |-> name]
       made == WebAlloc(s, iface, SvgZero @@ [items |-> <<>>, text |-> Empty, source |-> source, isFixed |-> isFixed, element |-> element, name |-> name])
-      s1 == SetSlots(made.s, element, (key :> made.v) @@ [live |-> Append(WebSlotOr(s, element, "live", <<>>), made.v)])
+      s1 == WebRemember(made.s, element, (key :> made.v) @@ [live |-> Append(WebSlotOr(s, element, "live", <<>>), made.v)])
   IN IF key \in DOMAIN same THEN Ok(s, same[key]) ELSE Ok(SvgRefresh(s1, made.v), made.v)
 SvgLocal(name, units) == IF name \in DOMAIN SvgLocals THEN SvgLocals[name] ELSE units
 SvgAnimated(s, this, name, units, type) ==

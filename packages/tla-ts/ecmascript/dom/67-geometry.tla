@@ -257,6 +257,8 @@ MatrixToArray(s, this, name) ==
   IN Ok(WebFold(LAMBDA t, i : TypedArrayStore(t, Val(made), NumFromInt(i - 1), Num(m[i])), made.s, [i \in 1..16 |-> i]), Val(made))
 DOMMatrixReadOnly_toFloat32Array(s, this, a) == MatrixToArray(s, this, "Float32Array")
 DOMMatrixReadOnly_toFloat64Array(s, this, a) == MatrixToArray(s, this, "Float64Array")
+\* A matrix as one of the plane, where it leaves the third axis alone.
+MatrixFlattened(matrix) == [matrix EXCEPT !.is2D = @ \/ \A i \in 1..16 : i \in Range(MatrixPlane) \/ NumIsZero(NumSub(matrix.m[i], MatrixUnit[i]))]
 MatrixText(matrix) ==
   LET list == IF matrix.is2D THEN [i \in 1..6 |-> matrix.m[MatrixPlane[i]]] ELSE matrix.m
       text == [i \in DOMAIN list |-> (IF i = 1 THEN <<>> ELSE N(", ")) \o NumToString(list[i])]

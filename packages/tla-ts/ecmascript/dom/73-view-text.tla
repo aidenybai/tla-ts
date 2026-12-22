@@ -80,7 +80,8 @@ TextJoined(items) ==
         IF item.n > 0 THEN [acc EXCEPT !.wait = LayoutMax(@, item.n)] ELSE IF item.units = <<>> THEN acc ELSE [units |-> acc.units \o (IF acc.units = <<>> THEN <<>> ELSE Repeat(10, acc.wait)) \o item.units, wait |-> 0]
   IN WebFold(Step, [units |-> <<>>, wait |-> 0], items).units
 TextRendered(s, element) ==
-  LET ready == LayoutReady(s, WebDocumentElement(s, O(s, element).slots.doc))
+  LET first == LayoutReady(s, WebDocumentElement(s, O(s, element).slots.doc), <<>>)
+      ready == IF first.cx.open = {} THEN first ELSE LayoutFor(s, O(s, element).slots.doc)
       isShown == LayoutTarget(element) \in DOMAIN ready.cx.known /\ (IF LayoutTarget(element) \in DOMAIN ready.cx.known THEN ready.cx.known[LayoutTarget(element)].used[N("display")] \notin {N("none")} ELSE FALSE)
       walked == WebFold(LAMBDA acc, kid : TextWalk(ready.s, ready.cx, acc, kid), [items |-> <<>>, isHeld |-> FALSE, isStart |-> TRUE], TextKids(s, element))
   IN IF isShown /\ TextIsReplaced(s, element) THEN Ok(ready.s, EmptyStr) ELSE IF isShown THEN Ok(ready.s, Str(TextJoined(walked.items))) ELSE Node_get_textContent(s, element)

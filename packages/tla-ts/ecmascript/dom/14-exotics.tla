@@ -96,7 +96,7 @@ WebItemOr(s, this, index) ==
 WebSame(s, this, key, name, slots) ==
   LET same == O(s, this).slots
       made == WebAlloc(s, name, slots)
-  IN IF key \in DOMAIN same THEN Ok(s, same[key]) ELSE Ok(SetSlots(made.s, this, key :> made.v), made.v)
+  IN IF key \in DOMAIN same THEN Ok(s, same[key]) ELSE Ok(WebRemember(made.s, this, key :> made.v), made.v)
 
 \* Maplike and setlike objects (§3.7.11 and §3.7.12), whose entries an ECMAScript Map or Set holds in the slot
 \* backing.

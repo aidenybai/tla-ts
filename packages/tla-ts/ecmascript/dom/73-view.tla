@@ -41,17 +41,23 @@ ViewTextBoxes(got, s, node, from, to) ==
         LET first == LayoutMax(start + 1, one.from)
             last == LayoutMin(end + 1, one.to)
             Offset(at) == LayoutAdvance(units, one, at)
-        IN [one EXCEPT !.x = @ + Offset(first), !.w = Offset(last) - Offset(first), !.from = first, !.to = last]
+            size == Offset(last) - Offset(first)
+            part == IF ModeIsTall(one.mode) THEN [one EXCEPT !.y = IF one.mode = N("sideways-lr") THEN @ + one.h - Offset(last) ELSE @ + Offset(first), !.h = size] ELSE [one EXCEPT !.x = @ + Offset(first), !.w = size]
+        IN [part EXCEPT !.from = first, !.to = last]
       cuts == SelectSeq([i \in DOMAIN own |-> Cut(own[i])] \o <<>>, LAMBDA one : one.from < one.to \/ start = end)
       Join(acc, one) ==
         LET last == acc[Len(acc)] IN
-        IF acc = <<>> \/ start = end THEN <<one>> ELSE IF last.y = one.y /\ last.x + last.w = one.x THEN [acc EXCEPT ![Len(acc)].w = @ + one.w] ELSE Append(acc, one)
+        IF acc = <<>> \/ start = end THEN <<one>> ELSE IF ~ModeIsTall(one.mode) /\ last.y = one.y /\ last.x + last.w = one.x THEN [acc EXCEPT ![Len(acc)].w = @ + one.w]
+        ELSE IF ModeIsTall(one.mode) /\ last.x = one.x /\ last.y + last.h = one.y THEN [acc EXCEPT ![Len(acc)].h = @ + one.h]
+        ELSE IF one.mode = N("sideways-lr") /\ last.x = one.x /\ one.y + one.h = last.y THEN [acc EXCEPT ![Len(acc)].y = one.y, ![Len(acc)].h = @ + one.h] ELSE Append(acc, one)
   IN WebFold(Join, <<>>, cuts)
 \* How far into a text fragment the unit at an index starts. Spaces that collapse are as wide as their first.
 LayoutAdvance(units, frag, at) ==
-  LET all == LayoutGlyphs(units, frag.from, frag.to) IN
-  IF at <= frag.from \/ all = 0 THEN 0 ELSE IF frag.isShut THEN frag.w ELSE IF at >= frag.to THEN frag.w ELSE IF frag.font.faces = <<>> THEN (frag.w \div all) * LayoutGlyphs(units, frag.from, at)
-  ELSE FontRunWidth(frag.font, units, frag.from, at) + ((frag.w - FontRunWidth(frag.font, units, frag.from, frag.to)) \div all) * LayoutGlyphs(units, frag.from, at)
+  LET all == LayoutGlyphs(units, frag.from, frag.to)
+      size == IF ModeIsTall(frag.mode) THEN frag.h ELSE frag.w
+  IN
+  IF at <= frag.from \/ all = 0 THEN 0 ELSE IF frag.isShut THEN size ELSE IF at >= frag.to THEN size ELSE IF frag.font.faces = <<>> THEN (size \div all) * LayoutGlyphs(units, frag.from, at)
+  ELSE FontRunWidth(frag.font, units, frag.from, at) + ((size - FontRunWidth(frag.font, units, frag.from, frag.to)) \div all) * LayoutGlyphs(units, frag.from, at)
 \* Ranges: the border boxes of the elements that are selected and not within another selected one, and the text (§8).
 ViewRangeBoxes(got, s, node, start, end, isInner) ==
   LET size == WebNodeLength(s, node)
@@ -157,11 +163,14 @@ ViewUsed(got, node, name, text) ==
               ELSE IF lines # <<>> THEN LayoutInlinePort(got, holder, lines)
               ELSE <<frame.x + Edge(4) - frame.scroll[1], frame.y + Edge(1) - frame.scroll[2], frame.x + frame.w - Edge(2) - frame.scroll[1], frame.y + frame.h - Edge(3) - frame.scroll[2]>>
       base == port[3] - port[1]
-      edges == LayoutEdges(v, base)
+      \* Percentages of margins and padding are of the line length around the box, which its fragment knows where it has one.
+      along == LayoutValues(got, IF isView THEN WebDocumentElement(got.s, got.doc) ELSE holder)[N("writing-mode")]
+      edges == LayoutEdges(v, IF ModeIsTall(along) THEN port[4] - port[2] ELSE base)
+      isShare == box.k = "box" /\ (IF name \in DOMAIN v THEN FetchFind(v[name], <<37>>, 1) # 0 ELSE FALSE)
       Inset(i) == LayoutOfSide(v, <<>>, LayoutSides[i], <<>>, IF i \in {1, 3} THEN port[4] - port[2] ELSE base)
       across == [i \in 1..4 |-> <<3, 4, 1, 2>>[i]]
       Moved(i) == IF Inset(i) # Absent THEN Inset(i) ELSE IF Inset(across[i]) # Absent THEN 0 - Inset(across[i]) ELSE 0
-      Margin(i) == IF edges.margin[i] # Absent THEN edges.margin[i] ELSE IF box.k # "box" THEN 0
+      Margin(i) == IF isShare THEN box.margin[i] ELSE IF edges.margin[i] # Absent THEN edges.margin[i] ELSE IF box.k # "box" THEN 0
                    ELSE box.margin[i]
       Kept(i) == box.margin[i]
       Placed(i) == CASE i = 4 -> box.x - Kept(4) - port[1] [] i = 2 -> port[3] - box.x - box.w - Kept(2) [] i = 1 -> box.y - Kept(1) - port[2] [] OTHER -> port[4] - box.y - box.h - Kept(3)
@@ -171,7 +180,7 @@ ViewUsed(got, node, name, text) ==
       isRow == v[N("display")] \in TableParts \ {N("table-cell"), N("table-caption")}
       units == CASE name \in {N("width"), N("height")} -> IF box.k # "box" THEN Absent ELSE IF name = N("width") THEN Size(box.w, 2, 4) ELSE Size(box.h, 1, 3)
                  [] FetchStarts(name, N("margin-")) -> IF v[N("display")] \in TableParts \ {N("table-caption")} THEN Absent ELSE Margin(Side(N("margin-")))
-                 [] FetchStarts(name, N("padding-")) -> IF isRow THEN Absent ELSE edges.padding[Side(N("padding-"))]
+                 [] FetchStarts(name, N("padding-")) -> IF isRow THEN Absent ELSE IF isShare THEN box.padding[Side(N("padding-"))] ELSE edges.padding[Side(N("padding-"))]
                  [] isAway -> IF Inset(Side(<<>>)) # Absent THEN Inset(Side(<<>>)) ELSE Placed(Side(<<>>))
                  [] v[N("position")] = N("relative") -> Moved(Side(<<>>))
                  [] OTHER -> Inset(Side(<<>>))

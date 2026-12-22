@@ -371,7 +371,7 @@ ShapeWalk(g, node, m, view, clip) ==
       one == IF box = Absent THEN <<>> ELSE <<ShapeFrag(g, node, inner, box, clips)>>
   IN CASE own.m = Absent -> <<>>
        [] local \in ShapeGroups -> one \o ConcatMap(ShapeKids(g, node), LAMBDA kid : ShapeWalk(g, kid, inner, own.view, within))
-       [] local = N("text") -> one \o ShapeTextFrags(g, node, inner, own.view, clips)
+       [] local = N("text") -> IF ModeIsTall(LayoutValues(g, node)[N("writing-mode")]) THEN WebStopWhere("a page that lays out vertical text in an image") ELSE one \o ShapeTextFrags(g, node, inner, own.view, clips)
        [] local = N("foreignObject") -> ShapeForeign(g, node, inner, box, clips)
        [] OTHER -> one
 \* The fragments of the elements in a text element, and of the runs of letters that follow each other.
@@ -392,19 +392,21 @@ ShapeTextFrags(g, node, m, view, clip) ==
             Scale(size, k) == IF ShapeIsPlain(m) THEN NumMul(size, m.m[k]) ELSE size
             Place(i, at) == LayoutUnits(IF ShapeIsPlain(m) THEN plain[i] ELSE NumAdd(corner[i], NumSub(at, whole[i])))
         IN [node |-> run.node, k |-> "text", x |-> Place(1, run.x), y |-> Place(2, top), w |-> LayoutUnits(Scale(NumSub(run.right, run.x), 1)), h |-> LayoutUnits(Scale(LayoutNum(run.font.ascent + run.font.descent), 6)),
-            clip |-> clip, isShut |-> FALSE, font |-> run.font, from |-> run.from, to |-> run.to]
+            clip |-> clip, mode |-> N("horizontal-tb"), isShut |-> FALSE, font |-> run.font, from |-> run.from, to |-> run.to]
       runs == WebFold(Step, <<>>, letters)
   IN ConcatMap(spans, Span) \o [i \in DOMAIN runs |-> Run(runs[i])]
 \* The boxes in a foreignObject, whose matrix turns them as a transform would.
-ShapeForeign(g, node, m, box, clip) ==
+ShapeForeign(g, node, m, area, clip) ==
   LET v == [LayoutValues(g, node) EXCEPT ![N("position")] = N("relative")]
       kids == TableAdopted(ConcatMap(LayoutKids(g.s, node), LAMBDA kid : LayoutBoxes(g, kid, v)), v, FALSE)
-      corner == PathMapped(m, <<box[1], box[2]>>)
-      w == LayoutUnits(NumSub(box[3], box[1]))
-      placed == LayoutPlaceBlock(g, [k |-> "block", node |-> node, v |-> v, kids |-> LayoutRuns(kids, v), flow |-> "flow", display |-> N("block")], LayoutUnits(corner[1]), LayoutUnits(corner[2]), w, LayoutUnits(NumSub(box[4], box[2])), <<>>, w)
+      corner == PathMapped(m, <<area[1], area[2]>>)
+      w == LayoutUnits(NumSub(area[3], area[1]))
+      mode == v[N("writing-mode")]
+      box == ModeSeen([k |-> "block", node |-> node, v |-> ModeValues(ModeWay(N("horizontal-tb"), mode), v), kids |-> LayoutRuns(kids, v), flow |-> "flow", display |-> N("block")], ModeOut(mode))
+      placed == LayoutPlace(g, box, LayoutUnits(corner[1]), LayoutUnits(corner[2]), w, LayoutUnits(NumSub(area[4], area[2])), <<>>, w)
       turn == ShapeLinear(m)
       Clipped(frag) == [frag EXCEPT !.clip = @ \o clip]
-  IN [i \in DOMAIN placed.frags |-> IF i > 1 THEN Clipped(placed.frags[i]) ELSE Clipped(placed.frags[1]) @@ [at |-> <<box[1], box[2]>>, lin |-> turn, turn |-> IF turn = MatrixIdentity THEN Absent ELSE turn]] \o <<>>
+  IN [i \in DOMAIN placed.frags |-> IF i > 1 THEN Clipped(placed.frags[i]) ELSE Clipped(placed.frags[1]) @@ [at |-> <<area[1], area[2]>>, lin |-> turn, turn |-> IF turn = MatrixIdentity THEN Absent ELSE turn]] \o <<>>
 \* The fragments in an outer svg element, whose content box is given.
 ShapesOf(g, box, x, y, w, h) ==
   LET size == <<LayoutNum(w), LayoutNum(h)>>
@@ -412,4 +414,4 @@ ShapesOf(g, box, x, y, w, h) ==
       inner == g @@ [outer |-> box.node]
       clip == IF box.v[N("overflow-x")] = N("visible") THEN <<>> ELSE <<<<box.node, x, y, x + w, y + h>>>>
       m == MatrixTimes(MatrixMove(LayoutNum(x), LayoutNum(y), PosZero), port.m)
-  IN IF ShapeLocal(g.s, box.node) # N("svg") THEN <<>> ELSE IF port.m = Absent THEN <<>> ELSE ConcatMap(ShapeKids(g, box.node), LAMBDA kid : ShapeWalk(inner, kid, m, port.view, clip))
+  IN IF ShapeLocal(g.s, box.node) # N("svg") \/ box.node \in g.cx.open THEN <<>> ELSE IF port.m = Absent THEN <<>> ELSE ConcatMap(ShapeKids(g, box.node), LAMBDA kid : ShapeWalk(inner, kid, m, port.view, clip))

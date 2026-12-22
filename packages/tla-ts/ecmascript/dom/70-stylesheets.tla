@@ -57,10 +57,15 @@ CssPrefixed(list, ctx) ==
 CssFrameKeys(prelude) ==
   LET parts == CssCommas(prelude)
       Key(ts) ==
-        LET n == StrToNum(ts[1].raw) IN
-        CASE Len(ts) # 1 -> Absent [] CssIsWord(ts, 1, N("from")) -> PosZero [] CssIsWord(ts, 1, N("to")) -> NumFromInt(100)
-          [] ts[1].t = "percentage" -> IF NumLess(n, PosZero) \/ NumLess(NumFromInt(100), n) THEN Absent ELSE n [] OTHER -> Absent
-      keys == [i \in DOMAIN parts |-> Key(parts[i])]
+        LET range == WebLower(ts[1].v)
+            isRanged == Len(ts) = 2 /\ ts[1].t = "ident" /\ range \in {N("cover"), N("contain"), N("entry"), N("exit"), N("entry-crossing"), N("exit-crossing"), N("scroll")}
+            got == CssMatchNumber([name |-> "percentage", least |-> Absent, most |-> Absent], ts, Len(ts))
+            isWhole == isRanged \/ (IF got[1].v[1].t = "number" THEN CssClamp(got[1].v[1].n, 0, 100) = got[1].v[1].n ELSE TRUE)
+        IN CASE CssIsWord(ts, 1, N("from")) /\ Len(ts) = 1 -> N("0%") [] CssIsWord(ts, 1, N("to")) /\ Len(ts) = 1 -> N("100%")
+             [] ts = <<>> \/ (Len(ts) # 1 /\ ~isRanged) -> Absent
+             [] got = <<>> \/ ~isWhole -> Absent
+             [] OTHER -> (IF isRanged THEN range \o <<32>> ELSE <<>>) \o CssPartText(got[1].v[1])
+      keys == [i \in DOMAIN parts |-> Key(CssNoSpace(parts[i]))]
   IN IF \E i \in DOMAIN keys : keys[i] = Absent THEN Absent ELSE keys
 CssConditional == {N("media"), N("supports"), N("container"), N("layer"), N("scope"), N("starting-style")}
 CssIdents(parts) == \A i \in DOMAIN parts : Len(parts[i]) = 1 /\ parts[i][1].t = "ident"
@@ -88,9 +93,10 @@ CssAtRule(in, name, prelude, text, body, ctx) ==
       condition == CssSupports(prelude, ctx)
       container == CssContainer(prelude)
       page == CssPageSelectors(prelude)
+      isPalette == isNamed /\ FetchStarts(ts[1].v, N("--"))
   IN CASE name = N("media") -> IF isBlock THEN CssRuleOf("media", [queries |-> CssMediaQueries(prelude), rules |-> grouped.rules]) ELSE Absent
-       [] name = N("supports") -> IF ~isBlock \/ condition = Absent THEN Absent ELSE CssRuleOf("supports", [text |-> CssRawText(prelude), isMet |-> condition, rules |-> grouped.rules])
-       [] name = N("container") -> IF ~isBlock \/ container = Absent THEN Absent ELSE CssRuleOf("container", container @@ [text |-> CssRawText(prelude), rules |-> grouped.rules])
+       [] name = N("supports") -> IF ~isBlock \/ condition = Absent THEN Absent ELSE CssRuleOf("supports", [text |-> CssRawText(CssSupportsTokens(prelude)), isMet |-> condition, rules |-> grouped.rules])
+       [] name = N("container") -> IF ~isBlock \/ container = Absent THEN Absent ELSE CssRuleOf("container", container @@ [text |-> CssContainerText(container.conditions), rules |-> grouped.rules])
        [] name = N("layer") ->
             IF \E i \in DOMAIN layers : layers[i] = Absent /\ ~(isBlock /\ prelude = <<>>) THEN Absent
             ELSE IF ~isBlock THEN IF ctx.isNested THEN Absent ELSE CssRuleOf("layers", [names |-> layers])
@@ -106,13 +112,13 @@ CssAtRule(in, name, prelude, text, body, ctx) ==
        [] ~isBlock -> Absent
        [] name = N("font-face") -> IF prelude = <<>> THEN CssRuleOf("font-face", [block |-> Descriptors("@font-face")]) ELSE Absent
        [] name \in {N("keyframes"), N("-webkit-keyframes")} ->
-            IF Len(ts) # 1 THEN Absent ELSE IF ts[1].t \notin {"ident", "string"} \/ (ts[1].t = "ident" /\ WebLower(ts[1].v) \in WebStyleWide \cup {N("none"), N("default")}) THEN Absent
+            IF Len(ts) # 1 THEN Absent ELSE IF ts[1].t \notin {"ident", "string"} \/ ts[1].v = <<>> \/ (ts[1].t = "ident" /\ WebLower(ts[1].v) \in WebStyleWide \cup {N("none"), N("default")}) THEN Absent
             ELSE CssRuleOf("keyframes", [name |-> ts[1].v, rules |-> Inner([ctx EXCEPT !.at = N("keyframes")]).rules])
        [] name = N("page") -> IF page = Absent THEN Absent ELSE LET content == CssPageContent(in, body[1], body[2], <<>>, <<>>) IN CssRuleOf("page", [selector |-> page, block |-> SelectSeq(content[1], LAMBDA d : CssIsPaged(d.name)), rules |-> content[2]])
        [] name = N("counter-style") -> IF isNamed THEN CssRuleOf("counter-style", [name |-> ts[1].v, block |-> Descriptors("@counter-style")]) ELSE Absent
        [] name = N("property") -> IF isDashed THEN CssPropertyRuleOf(ts[1].v, Descriptors("@property")) ELSE Absent
        [] name = N("position-try") -> IF isDashed THEN CssRuleOf("position-try", [name |-> ts[1].v, block |-> SelectSeq(Inner([ctx EXCEPT !.isBody = TRUE, !.isMain = TRUE]).main, LAMBDA d : ~d.important)]) ELSE Absent
-       [] name = N("font-palette-values") -> IF isDashed THEN CssRuleOf("font-palette-values", [name |-> ts[1].v, block |-> Descriptors("@font-palette-values")]) ELSE Absent
+       [] name = N("font-palette-values") -> IF isPalette THEN CssRuleOf("font-palette-values", [name |-> ts[1].v, block |-> Descriptors("@font-palette-values")]) ELSE Absent
        [] name = N("font-feature-values") -> IF prelude = <<>> THEN Absent ELSE CssRuleOf("font-feature-values", [family |-> CssRawText(prelude), values |-> CssFeatureValues(in, body[1], body[2], <<>>)])
        [] name = N("view-transition") -> IF prelude = <<>> THEN CssRuleOf("view-transition", [block |-> Descriptors("@view-transition")]) ELSE Absent
        [] name = N("color-profile") -> IF isNamed THEN CssRuleOf("color-profile", [name |-> ts[1].v, block |-> Descriptors("@color-profile")]) ELSE Absent
@@ -177,11 +183,16 @@ CssPageContent(in, i, end, block, rules) ==
 CssDescriptorTables == HtmlTable(CssDescriptorList, 1, Len(CssDescriptorList))
 CssDescriptorValue(kind, name, ts) ==
   LET table == CssDescriptorTables[kind]
-      parts == CssAll(table[name], CssNoSpace(ts))
+      sources == CssCommas(ts)
+      \* A list of sources drops the ones that it can't read.
+      parts == IF kind = "@font-face" /\ name = N("src") THEN CssSourcesOf(table[name], sources) ELSE CssAll(table[name], CssNoSpace(ts))
       bare == CssTrim(ts)
       \* A range of characters has no space within it (CSS Syntax §7.1).
       isSpaced == name = N("unicode-range") /\ \E i \in 2..(Len(bare) - 1) : bare[i].t = "space" /\ ~CssIsChar(bare, i - 1, 44) /\ ~CssIsChar(bare, i + 1, 44)
   IN IF name \notin DOMAIN table \/ CssNoSpace(ts) = <<>> \/ isSpaced THEN Absent ELSE IF CssHasSubstitution(ts) \/ parts = Absent THEN Absent ELSE CssText(IF name = N("font-feature-settings") THEN CssFeatures(parts) ELSE parts)
+CssSourcesOf(grammar, sources) ==
+  LET read == SelectSeq([i \in DOMAIN sources |-> CssAll(grammar, CssNoSpace(sources[i]))], LAMBDA one : one # Absent) IN
+  IF read = <<>> THEN Absent ELSE ConcatMap([i \in DOMAIN read |-> i], LAMBDA i : (IF i = 1 THEN <<>> ELSE <<CssChar(44)>>) \o read[i])
 \* A descriptor's name, where font-stretch is a legacy one (CSS Fonts 4 §4.4).
 CssDescriptorName(kind, name) == IF kind = "@font-face" /\ name = N("font-stretch") THEN N("font-width") ELSE name
 CssDescriptorRead(kind, tokens, acc) ==
@@ -238,15 +249,27 @@ CssSupportsAt(ts, ctx) ==
         name == WebLower(token.v)
         one == CssDeclaration(args, CssRawText(args))
         nested == CssSupportsAt(CssNoSpace(args), ctx)
-        list == CssList(args, [isReal |-> FALSE, isInHas |-> FALSE, isRelative |-> FALSE, names |-> ctx.names])
-        word == IF Len(args) = 1 /\ args[1].t \in {"ident", "string"} THEN WebLower(args[1].v) ELSE <<>>
+        list == CssList(args, [isReal |-> FALSE, isInHas |-> FALSE, isRelative |-> FALSE, isStrict |-> TRUE, names |-> ctx.names])
+        word == IF Len(args) = 1 /\ args[1].t \in {"ident", "at"} THEN WebLower(args[1].v) ELSE <<>>
     IN CASE token.t = "block" /\ token.v # 40 -> Empty
          [] token.t = "block" /\ one # Absent -> CssIsSupported(one.name, one.value, one.text)
          [] token.t = "block" -> IF nested = Absent THEN Empty ELSE nested
          [] name = N("selector") -> list # Absent /\ Len(CssCommas(args)) = 1
          [] name = N("font-tech") -> word \in {N("features-opentype"), N("features-aat"), N("variations"), N("color-colrv0"), N("color-colrv1"), N("color-sbix"), N("palettes")}
          [] name = N("font-format") -> word \in {N("opentype"), N("truetype"), N("woff"), N("woff2"), N("collection")}
+         [] name = N("at-rule") -> args[1].t = "at" /\ word \in CssAtRuleNames
+         [] name = N("named-feature") -> word = N("single-axis-scroll-container") /\ args[1].t = "ident"
          [] OTHER -> Empty)
+CssAtRuleNames ==
+  CssConditional \cup CssFeatureKinds \cup CssMargins \cup
+  {N("import"), N("namespace"), N("font-face"), N("keyframes"), N("-webkit-keyframes"), N("page"), N("counter-style"), N("property"), N("position-try"), N("font-palette-values"),
+   N("font-feature-values"), N("view-transition"), N("color-profile")}
+\* An at-rule's name stands without the spaces around it.
+CssSupportsTokens(tokens) ==
+  LET Of(token) ==
+        IF token.t \notin {"function", "block"} THEN token
+        ELSE IF token.t = "function" /\ (IF token.t = "function" THEN WebLower(token.v) = N("at-rule") ELSE FALSE) THEN [token EXCEPT !.args = CssTrim(@)] ELSE [token EXCEPT !.args = CssSupportsTokens(@)]
+  IN [i \in DOMAIN tokens |-> Of(tokens[i])] \o <<>>
 CssIsSupported(name, tokens, text) ==
   LET known == WebStyleName(name) IN
   IF WebIsCustomStyle(known) THEN CssCustomValue(known, tokens, text) # Absent ELSE known \in DOMAIN WebStyles /\ WebStyleValue(known, tokens) # Absent
@@ -259,11 +282,6 @@ CSS_supports(s, this, a) ==
   IN IF Len(a) > 1 THEN Ok(s, Bool(~hasBang /\ CssIsSupported(a[1].value, value, a[2].value) /\ (WebIsCustomStyle(a[1].value) \/ WebLower(a[1].value) \in DOMAIN WebStyles)))
      ELSE Ok(s, Bool(IF direct = Absent THEN wrapped = TRUE ELSE direct))
 CSS_escape(s, this, a) == Ok(s, Str(CssIdentText(a[1].value)))
-CssContainer(prelude) ==
-  LET ts == CssNoSpace(prelude)
-      isNamed == ts # <<>> /\ ts[1].t = "ident" /\ WebLower(ts[1].v) \notin {N("not"), N("and"), N("or"), N("none")}
-  IN IF ts = <<>> \/ (~isNamed /\ ts[1].t = "ident" /\ ~CssIsWord(ts, 1, N("not"))) THEN Absent
-     ELSE [name |-> IF isNamed THEN ts[1].v ELSE <<>>, query |-> IF isNamed THEN CssTrim(Tail(prelude)) ELSE prelude]
 
 \* Media queries (Media Queries §3), each [text, value], where value tells whether it matches the host: a
 \* screen with one device pixel for each CSS pixel and a mouse.
@@ -411,11 +429,13 @@ CssSimpleText(x) ==
        [] x.k = "class" -> <<46>> \o CssIdentText(x.names[1])
        [] x.k = "attribute" -> <<91>> \o (IF x.ns = "none" THEN <<>> ELSE Prefix) \o CssIdentText(x.name) \o (IF x.op = 0 THEN <<>> ELSE mark \o CssStringText(x.value)) \o (IF x.case = <<>> THEN <<>> ELSE <<32>> \o x.case) \o <<93>>
        [] x.k = "element" -> <<58, 58>> \o CssIdentText(x.name) \o (IF x.args = Absent THEN <<>> ELSE <<40>> \o (IF x.name = N("slotted") THEN CssComplexText(<<[comb |-> 32, simple |-> x.host]>>) ELSE CssRawText(x.args)) \o <<41>>)
+       [] x.k = "is" /\ "told" \in DOMAIN x ->
+            LET At(i) == Cardinality({j \in 1..i : x.told[j] = Absent}) IN Called(x.word, SvgJoin([i \in DOMAIN x.told |-> IF x.told[i] = Absent THEN CssComplexText(x.list[At(i)]) ELSE x.told[i]], N(", ")))
        [] x.k \in {"is", "not", "has"} -> Called(x.word, CssSelectorText(x.list))
        [] x.k = "nth" -> Called(nth, CssAnBText(x.a, x.b) \o (IF x.hasList THEN N(" of ") \o CssSelectorText(x.list) ELSE <<>>))
        [] x.k = "heading" -> Called(N("heading"), CssRawText(x.args))
        [] x.k = "lang" -> Called(N("lang"), SvgJoin([i \in DOMAIN CssCommas(x.args) |-> CssRawText(CssCommas(x.args)[i])], N(", ")))
-       [] x.k = "pseudo" -> IF x.args = Absent THEN <<58>> \o x.word ELSE Called(x.word, CssRawText(x.args))
+       [] x.k = "pseudo" -> IF x.args = Absent THEN <<58>> \o x.word ELSE Called(x.word, IF "host" \in DOMAIN x THEN CssComplexText(<<[comb |-> 32, simple |-> x.host]>>) ELSE CssRawText(x.args))
 CssAddSpecific(a, b) == <<a[1] + b[1], a[2] + b[2], a[3] + b[3]>>
 CssLessSpecific(a, b) == a[1] < b[1] \/ (a[1] = b[1] /\ (a[2] < b[2] \/ (a[2] = b[2] /\ a[3] < b[3])))
 CssMostSpecific(list) == WebFold(LAMBDA most, parts : LET one == CssSpecificity(parts) IN IF CssLessSpecific(most, one) THEN one ELSE most, <<0, 0, 0>>, list)
@@ -733,7 +753,8 @@ CssRuleText(s, rule) ==
        [] slots.k = "namespace" -> N("@namespace ") \o (IF slots.prefix = <<>> THEN <<>> ELSE CssIdentText(slots.prefix) \o <<32>>) \o N("url(") \o CssStringText(slots.url) \o N(");")
        [] slots.k = "keyframes" -> N("@keyframes ") \o frame \o N(" { ") \o ConcatMap(texts, LAMBDA text : <<10, 32, 32>> \o text) \o <<10, 125>>
        [] slots.k = "keyframe" -> Simple(CssKeysText(slots.keys))
-       [] slots.k = "page" -> IF texts = <<>> THEN Simple(IF slots.selector = <<>> THEN N("@page") ELSE N("@page ") \o slots.selector) ELSE CssBraced(IF slots.selector = <<>> THEN N("@page") ELSE N("@page ") \o slots.selector, <<block>> \o texts)
+       [] slots.k = "page" -> IF texts = <<>> THEN Simple(IF slots.selector = <<>> THEN N("@page") ELSE N("@page ") \o slots.selector) 
+            ELSE (IF slots.selector = <<>> THEN N("@page") ELSE N("@page ") \o slots.selector) \o N(" { ") \o SvgJoin(SelectSeq(<<block>> \o texts, LAMBDA text : text # <<>>), <<32>>) \o N(" }")
        [] slots.k = "margin" -> Simple(<<64>> \o name)
        [] slots.k = "font-face" -> Simple(N("@font-face"))
        [] slots.k = "counter-style" -> Simple(N("@counter-style ") \o CssIdentText(name))
@@ -743,7 +764,7 @@ CssRuleText(s, rule) ==
        [] slots.k = "view-transition" -> Simple(N("@view-transition"))
        [] slots.k = "color-profile" -> Simple(N("@color-profile ") \o CssIdentText(name))
        [] OTHER -> N("@font-feature-values ") \o slots.family \o N(" { }")
-CssKeysText(keys) == SvgJoin([i \in DOMAIN keys |-> CssNumberText(keys[i]) \o <<37>>], N(", "))
+CssKeysText(keys) == SvgJoin(keys, N(", "))
 
 CssRuleStyle(s, this, iface) == WebSame(s, this, "style", iface, [rule |-> this])
 CSSStyleRule_get_style(s, this) == CssRuleStyle(s, this, "CSSStyleProperties")
@@ -782,8 +803,6 @@ CSSConditionRule_get_conditionText(s, this) == LET slots == O(s, this).slots IN 
 CSSMediaRule_get_media(s, this) == WebSame(s, this, "mediaList", "MediaList", [of |-> this])
 CSSMediaRule_get_matches(s, this) == Ok(s, Bool(CssMediaMet(O(s, this).slots.queries)))
 CSSSupportsRule_get_matches(s, this) == Ok(s, Bool(O(s, this).slots.isMet))
-CSSContainerRule_get_containerName(s, this) == Ok(s, Str(CssIdentText(O(s, this).slots.name)))
-CSSContainerRule_get_containerQuery(s, this) == Ok(s, Str(CssRawText(O(s, this).slots.query)))
 CSSLayerBlockRule_get_name(s, this) == Ok(s, Str(CssLayerText(O(s, this).slots.name)))
 CSSLayerStatementRule_get_nameList(s, this) ==
   LET names == O(s, this).slots.names IN WebKeptArray(s, this, "nameList", [i \in DOMAIN names |-> Str(CssLayerText(names[i]))])

@@ -171,7 +171,11 @@ SetWebState(s, slots) == SetO(s, WebAgent(s), [O(s, WebAgent(s)) EXCEPT !.slots 
 
 \* Drops the layouts that the agent keeps, before something that they depend on changes.
 WebUnlaid(s) == IF WebState(s).layouts = <<>> THEN s ELSE SetWebState(s, [layouts |-> <<>>])
-WebSetSlots(s, v, slots) == LET o == O(s, v) IN SetO(IF "iface" \in DOMAIN o.slots THEN WebUnlaid(s) ELSE s, v, [o EXCEPT !.slots = slots @@ @])
+\* Keeps what an object made for a caller, which no layout depends on.
+WebRemember(s, v, slots) == SetO(s, v, [O(s, v) EXCEPT !.slots = slots @@ @])
+\* What no layout depends on.
+WebIsUnseen(slots) == "iface" \notin DOMAIN slots \/ "isDispatched" \in DOMAIN slots \/ (IF "iface" \in DOMAIN slots THEN slots.iface \in {"AbortController", "AbortSignal"} ELSE TRUE)
+WebSetSlots(s, v, slots) == LET o == O(s, v) IN SetO(IF WebIsUnseen(o.slots) THEN s ELSE WebUnlaid(s), v, [o EXCEPT !.slots = slots @@ @])
 
 \* The page of the current realm, and that of a document, which has a slot page, the index of its
 \* realm, or 0 once no Window has it.

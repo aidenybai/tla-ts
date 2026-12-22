@@ -102,7 +102,7 @@ ViewAligned(mode, start, size, from, room) ==
 \* The modes across and down of a box, from those along its block and inline axes.
 ViewModes(v, how) ==
   LET Flip(mode) == CASE mode = "start" -> "end" [] mode = "end" -> "start" [] OTHER -> mode
-      isRight == v[N("direction")] = N("rtl")
+      isRight == (v[N("direction")] = N("rtl")) # (v[N("writing-mode")] = N("sideways-lr"))
       inline == IF isRight THEN Flip(how.inline) ELSE how.inline
       mode == v[N("writing-mode")]
   IN IF mode = N("horizontal-tb") THEN <<inline, how.block>> ELSE <<IF mode \in {N("vertical-rl"), N("sideways-rl")} THEN Flip(how.block) ELSE how.block, inline>>

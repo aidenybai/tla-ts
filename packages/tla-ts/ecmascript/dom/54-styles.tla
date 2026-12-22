@@ -26,7 +26,9 @@ CssIsWellVar(token) ==
       rest == CssTrim(SubSeq(args, name + 1, Len(args)))
       isBraced == \E i \in DOMAIN rest : rest[i].t = "block" /\ rest[i].v = 123
   IN args # <<>> /\ (CssHasSubstitution(SubSeq(args, 1, 1)) \/ (isNamed /\ (name > Len(args) \/ CssIsChar(args, name, 44)) /\ (isBraced => Len(rest) = 1)))
-CssAreWellVars(ts) == \A i \in DOMAIN ts : ts[i].t \in {"function", "block"} => (ts[i].t = "function" /\ WebLower(ts[i].v) = N("var") => CssIsWellVar(ts[i])) /\ CssAreWellVars(ts[i].args)
+CssAreWellVars(ts) ==
+  \A i \in DOMAIN ts : ts[i].t \in {"function", "block"} =>
+    (ts[i].t = "function" /\ WebLower(ts[i].v) = N("var") => CssIsWellVar(ts[i])) /\ (ts[i].t = "function" /\ WebLower(ts[i].v) = N("attr") => CssNoSpace(ts[i].args) # <<>>) /\ CssAreWellVars(ts[i].args)
 CssHasSubstitution(ts) == \E i \in DOMAIN ts : ts[i].t \in {"function", "block"} /\ ((ts[i].t = "function" /\ WebLower(ts[i].v) \in CssSubstitutions) \/ CssHasSubstitution(ts[i].args))
 CssEachLonghand(name, value) == LET style == WebStyles[name] IN IF style.longhands = <<>> THEN <<[name |-> name, value |-> value]>> ELSE [i \in DOMAIN style.longhands |-> [name |-> style.longhands[i], value |-> value]]
 CssTokensOf(units) == CssTokens(CssPrepared(units), 1, 0, <<>>).v
@@ -39,7 +41,7 @@ WebStyleValue(name, tokens) ==
       isSubstituted == CssHasSubstitution(ts)
       text == CssRawText(CssTrim(tokens))
       from == [name |-> name, value |-> text]
-      parts == IF style.syntax = Absent THEN IF Len(ts) = 1 THEN <<CssRawPart(ts[1])>> ELSE Absent ELSE CssAll(style.syntax, ts)
+      parts == IF style.syntax = Absent THEN IF Len(ts) = 1 THEN <<CssRawPart(ts[1])>> ELSE Absent ELSE CssGivenParts(name, ts)
       sides == Len(style.subs)
       box == [i \in 1..sides |-> WebStyleValue(style.subs[i], <<ts[CASE i <= Len(ts) -> i [] i = 4 /\ Len(ts) > 1 -> 2 [] i = 4 -> 1 [] OTHER -> 1]>>)]
       found == CssShorthand(name, ts)
@@ -48,12 +50,14 @@ WebStyleValue(name, tokens) ==
        [] isWide -> CssEachLonghand(name, WebLower(ts[1].v)) \o ConcatMap(style.resets, LAMBDA reset : CssEachLonghand(reset, WebLower(ts[1].v)))
        [] isSubstituted /\ ~CssAreWellVars(ts) -> Absent
        [] isSubstituted -> IF style.longhands = <<>> THEN <<[name |-> name, value |-> text]>> ELSE [i \in DOMAIN style.longhands |-> [name |-> style.longhands[i], value |-> <<>>, from |-> from]] \o ConcatMap(style.resets, LAMBDA reset : LET each == CssInitially(reset) IN [i \in DOMAIN each |-> [name |-> each[i].name, value |-> <<>>, from |-> from]])
-       [] sides = 0 -> IF parts = Absent THEN Absent ELSE <<[name |-> name, value |-> CssText(CssShortest(name, parts))]>>
+       [] sides = 0 -> IF parts = Absent THEN Absent ELSE <<[name |-> name, value |-> CssText(CssShortest(name, parts))] @@ (IF CssIsRounded(parts) THEN [exact |-> text] ELSE <<>>)>>
        [] style.isBox \/ name = N("inset") -> IF Len(ts) > sides \/ \E i \in 1..sides : (box[i] = Absent \/ (Len(ts) > 1 /\ CssIsWide(ts[1]))) THEN Absent ELSE ConcatMap(box, LAMBDA one : one)
        [] name = N("font") /\ Len(ts) = 1 /\ ts[1].t = "ident" ->
             IF WebLower(ts[1].v) \notin {N("caption"), N("icon"), N("menu"), N("message-box"), N("small-caption"), N("status-bar")} THEN Absent
             ELSE [i \in DOMAIN style.longhands |-> [name |-> style.longhands[i], value |-> <<>>, from |-> [name |-> name, value |-> WebLower(ts[1].v)]]]
        [] OTHER -> IF found = Absent THEN Absent ELSE found \o resets
+\* Whether the text of a value rounds the colors in it, which the cascade reads as they were written.
+CssIsRounded(parts) == \E i \in DOMAIN parts : parts[i].t = "tint" \/ (IF parts[i].t \in {"function", "block"} THEN CssIsRounded(parts[i].args) ELSE FALSE)
 CssIsWide(token) == token.t = "ident" /\ WebLower(token.v) \in WebStyleWide
 \* The text of tokens as it was, but for comments and the kinds of spaces.
 CssRawText(tokens) == ConcatMap(tokens, CssTokenText)
@@ -61,7 +65,7 @@ CssTokenText(token) ==
   CASE token.t = "space" -> token.raw [] token.t = "ident" -> CssIdentText(token.v) [] token.t = "function" -> CssIdentText(token.v) \o <<40>> \o CssRawText(token.args) \o <<41>>
     [] token.t = "block" -> <<token.v>> \o CssRawText(token.args) \o <<CssClosers[token.v]>> [] token.t = "string" -> CssStringText(token.v) [] token.t = "url" -> N("url(") \o token.v \o <<41>>
     [] token.t \in {"hash", "digits"} -> <<35>> \o token.v [] token.t = "char" -> <<token.v>> [] token.t = "percentage" -> token.raw \o <<37>> [] token.t = "dimension" -> token.raw \o token.v
-    [] token.t = "number" -> token.raw [] token.t = "at" -> <<64>> \o token.v [] OTHER -> <<>>
+    [] token.t = "number" -> token.raw [] token.t = "at" -> <<64>> \o CssIdentText(token.v) [] OTHER -> <<>>
 \* Four sides without those that repeat their opposites.
 CssSidesOf(list) ==
   CASE Len(list) = 4 /\ list[4] = list[2] -> CssSidesOf(SubSeq(list, 1, 3)) [] Len(list) = 3 /\ list[3] = list[1] -> CssSidesOf(SubSeq(list, 1, 2)) [] Len(list) = 2 /\ list[2] = list[1] -> <<list[1]>> [] OTHER -> list
@@ -69,14 +73,13 @@ CssSliced(parts) == LET IsFill(part) == part = CssWord(N("fill")) IN CssSidesOf(
 \* The settings of font features, where on is 1 and left out, and off is 0.
 CssFeatures(parts) ==
   LET Of(part) == IF part = CssWord(N("on")) \/ part = CssNumberOf(OneNum, <<>>) THEN <<>> ELSE IF part = CssWord(N("off")) THEN <<CssNumberOf(PosZero, <<>>)>> ELSE <<part>> IN ConcatMap(parts, Of)
-\* Drops what a longhand's shortest form leaves out.
 CssGenericFamilies ==
   {N("serif"), N("sans-serif"), N("cursive"), N("fantasy"), N("monospace"), N("system-ui"), N("math"), N("emoji"), N("fangsong"), N("ui-serif"), N("ui-sans-serif"), N("ui-monospace"), N("ui-rounded"), N("default")}
 \* A quoted family name as identifiers, where they mean the same (CSS Fonts 4 §2.1.2).
 CssFamilyPart(part) ==
   LET words == WebSplitOn(part.v, 32)
       IsPlain(word) == word # <<>> /\ CssIdentText(word) = word
-  IN IF part.t # "string" THEN part ELSE IF WebLower(part.v) \in CssGenericFamilies \cup WebStyleWide \/ \E i \in DOMAIN words : ~IsPlain(words[i]) THEN part ELSE [t |-> "raw", v |-> part.v]
+  IN IF part.t = "name" /\ WebLower(part.v) \in CssGenericFamilies THEN [part EXCEPT !.v = WebLower(@)] ELSE IF part.t # "string" THEN part ELSE IF WebLower(part.v) \in CssGenericFamilies \cup WebStyleWide \/ \E i \in DOMAIN words : ~IsPlain(words[i]) THEN part ELSE [t |-> "raw", v |-> part.v]
 CssRepeats(parts) ==
   LET commas == {i \in DOMAIN parts : parts[i] = CssChar(44)}
       end == IF commas = {} THEN Len(parts) + 1 ELSE CHOOSE i \in commas : \A j \in commas : i <= j
@@ -90,19 +93,6 @@ CssOpacities == {N("opacity"), N("fill-opacity"), N("stroke-opacity"), N("stop-o
 CssPaintOrder(parts) ==
   LET left == IF parts[1].v = N("fill") THEN N("stroke") ELSE N("fill") IN IF Len(parts) = 1 THEN parts ELSE IF parts[2].v = left THEN <<parts[1]>> ELSE SubSeq(parts, 1, 2)
 CssPathWith(parts, F(_)) == [i \in DOMAIN parts |-> IF parts[i].t = "function" THEN [parts[i] EXCEPT !.args = [k \in DOMAIN @ |-> [@[k] EXCEPT !.v = PathText(F(PathParse(@)))]]] ELSE parts[i]]
-CssShortest(name, parts) ==
-  IF name = N("font-feature-settings") THEN CssFeatures(parts) ELSE
-  IF name = N("font-family") THEN [i \in DOMAIN parts |-> CssFamilyPart(parts[i])] ELSE
-  IF name = <<100>> THEN CssPathWith(parts, LAMBDA list : list) ELSE
-  IF name = N("paint-order") THEN CssPaintOrder(parts) ELSE
-  IF name \in {N("border-image-slice"), N("border-image-width"), N("border-image-outset")} THEN CssSliced(parts) ELSE
-  IF name = N("stroke-dasharray") THEN LET sizes == SelectSeq(parts, LAMBDA part : part.t # "char") IN SvgJoin([i \in DOMAIN sizes |-> <<sizes[i]>>], <<[t |-> "char", v |-> 44]>>) ELSE
-  IF name \in CssOpacities THEN [i \in DOMAIN parts |-> IF parts[i].t = "number" /\ parts[i].unit = <<37>> THEN CssNumberOf(NumDiv(parts[i].n, NumFromInt(100)), <<>>) ELSE parts[i]] ELSE
-  LET isRepeat == name \in {N("background-repeat"), N("mask-repeat")}
-      isPair == Len(parts) = 2 /\ parts[1] = parts[2] /\ parts[1].t \in {"number", "word", "math"} IN
-  IF isRepeat THEN CssRepeats(parts) ELSE IF isPair /\ name \in {N("border-top-left-radius"), N("border-top-right-radius"), N("border-bottom-right-radius"), N("border-bottom-left-radius"), N("border-image-repeat"), N("border-spacing")}
-  THEN <<parts[1]>> ELSE parts
-
 \* Shorthands of different properties. Each gives texts for the properties that it sets, and the others that it
 \* maps to get their initial values.
 CssExpand(name, texts) ==
@@ -123,9 +113,9 @@ CssSlashes(ts) ==
   LET at == {i \in DOMAIN ts : CssIsChar(ts, i, 47)} IN
   IF at = {} THEN <<ts>> ELSE LET i == CHOOSE i \in at : \A j \in at : i <= j IN <<SubSeq(ts, 1, i - 1)>> \o CssSlashes(SubSeq(ts, i + 1, Len(ts)))
 CssPairs ==
-  (N("gap") :> TRUE) @@ (N("pause") :> TRUE) @@ (N("place-content") :> TRUE) @@ (N("place-items") :> TRUE) @@ (N("place-self") :> TRUE)
+  (N("gap") :> TRUE) @@ (N("size") :> TRUE) @@ (N("pause") :> TRUE) @@ (N("rest") :> TRUE) @@ (N("cue") :> TRUE) @@ (N("max-size") :> TRUE) @@ (N("min-size") :> TRUE) @@ (N("place-content") :> TRUE) @@ (N("place-items") :> TRUE) @@ (N("place-self") :> TRUE)
 CssPropertyMatches(name, ts, i) == LET syntax == WebStyles[name].syntax IN CssMatch(syntax, ts, i)
-CssOnlyProperty(name, ts) == LET parts == CssAll(WebStyles[name].syntax, ts) IN IF ts = <<>> THEN Absent ELSE IF parts = Absent THEN Absent ELSE CssText(CssShortest(name, parts))
+CssOnlyProperty(name, ts) == LET parts == CssGivenParts(name, ts) IN IF ts = <<>> THEN Absent ELSE IF parts = Absent THEN Absent ELSE CssText(CssShortest(name, parts))
 CssShorthand(name, ts) ==
   LET style == WebStyles[name]
       subs == style.subs
@@ -136,7 +126,7 @@ CssShorthand(name, ts) ==
        [] name \in {N("border-block"), N("border-inline")} -> LET one == WebStyleValue(subs[1], ts) IN IF one = Absent THEN Absent ELSE one \o WebStyleValue(subs[2], ts)
        [] name \in DOMAIN CssPairs ->
             LET ends == SelectSeq(CssPropertyMatches(subs[1], ts, 1), LAMBDA r : IF r.i > Len(ts) THEN TRUE ELSE CssOnlyProperty(subs[2], SubSeq(ts, r.i, Len(ts))) # Absent)
-                first == CssText(ends[1].v)
+                first == CssText(CssShortest(subs[1], ends[1].v))
                 isBaseline == name = N("place-content") /\ \E i \in DOMAIN ends[1].v : ends[1].v[i] = CssWord(N("baseline"))
             IN IF ends = <<>> THEN Absent
                ELSE <<[name |-> subs[1], value |-> first], [name |-> subs[2], value |-> IF ends[1].i <= Len(ts) THEN CssOnlyProperty(subs[2], SubSeq(ts, ends[1].i, Len(ts))) ELSE IF isBaseline THEN N("start") ELSE first]>>
@@ -150,16 +140,21 @@ CssShorthand(name, ts) ==
        [] name = N("font-variant") -> CssFontVariant(name, ts)
        [] name = N("font-synthesis") ->
             LET words == {WebLower(ts[i].v) : i \in {j \in DOMAIN ts : ts[j].t = "ident"}}
-                On(sub, word) == [name |-> sub, value |-> IF word \in words THEN N("auto") ELSE N("none")]
+                On(sub, word) == [name |-> sub, value |-> IF word \in words THEN N("auto") ELSE IF word = N("style") /\ N("oblique-only") \in words THEN N("oblique-only") ELSE N("none")]
             IN IF CssAll(style.syntax, ts) = Absent THEN Absent ELSE [i \in DOMAIN subs |-> On(subs[i], SubSeq(subs[i], 16, Len(subs[i])))]
-       [] name \in {N("animation"), N("transition"), N("background"), N("mask"), N("scroll-timeline"), N("view-timeline")} -> CssLayers(name, CssCommas(ts))
-       [] name = N("animation-range") -> CssRange(name, ts)
-       [] name = N("offset") -> CssOffset(name, slashes)
-       [] name = N("column-rule") -> CssGapRules(ts, subs)
+       [] name \in {N("animation"), N("transition"), N("background"), N("mask"), N("scroll-timeline"), N("view-timeline"), N("pointer-timeline")} -> CssLayers(name, CssCommas(ts))
+       [] name = N("list-style") ->
+            LET rest == SelectSeq(ts, LAMBDA token : ~(token.t = "ident" /\ WebLower(token.v) = N("none")))
+                nones == Len(ts) - Len(rest)
+                texts == IF rest = <<>> THEN <<>> ELSE LET found == CssGathered(items, rest) IN IF found = Absent THEN Absent ELSE CssGotTexts([k \in DOMAIN items |-> CssSubOf(name, items, k)], found)
+                free == IF texts = Absent THEN {} ELSE {N("list-style-type"), N("list-style-image")} \ DOMAIN texts
+            IN IF texts = Absent \/ nones > Cardinality(free) THEN Absent ELSE CssExpand(name, (IF nones = 0 THEN <<>> ELSE [sub \in free |-> N("none")]) @@ texts)
+       [] CssWayOf(name) # Absent -> CssAsWay(CssWayOf(name), name, ts, slashes)
        [] name = N("columns") ->
             LET first == CssGathered(items[1].items, slashes[1])
                 texts == CssGotTexts([k \in DOMAIN items[1].items |-> items[1].items[k].name], first)
-            IN IF Len(slashes) > 1 \/ first = Absent THEN Absent ELSE CssExpand(name, texts)
+                height == CssOnlyProperty(N("column-height"), slashes[2])
+            IN IF Len(slashes) > 2 \/ first = Absent THEN Absent ELSE IF Len(slashes) = 1 THEN CssExpand(name, texts) ELSE IF height = Absent THEN Absent ELSE CssExpand(name, (N("column-height") :> height) @@ texts)
        [] name = N("white-space") -> CssWhiteSpace(name, ts)
        [] name = N("marker") -> LET value == CssOnlyProperty(subs[1], ts) IN IF value = Absent THEN Absent ELSE [i \in DOMAIN subs |-> [name |-> subs[i], value |-> value]]
        [] name = N("position-try") ->
@@ -206,15 +201,16 @@ CssRadius(subs, slashes) ==
   LET lists == [i \in DOMAIN slashes |-> [k \in DOMAIN slashes[i] |-> CssOnlyProperty(subs[1], <<slashes[i][k]>>)]]
       At(list, i) == list[CASE i <= Len(list) -> i [] i = 4 /\ Len(list) > 1 -> 2 [] OTHER -> 1]
       Corner(i) == LET x == At(lists[1], i) y == At(lists[Len(lists)], i) IN IF x = y THEN x ELSE x \o <<32>> \o y
-  IN IF Len(slashes) > 2 \/ \E i \in DOMAIN lists : (Len(lists[i]) \notin 1..4 \/ \E k \in DOMAIN lists[i] : lists[i][k] = Absent) THEN Absent
-     ELSE [i \in 1..4 |-> [name |-> subs[i], value |-> Corner(i)]]
+  IN IF Len(slashes) > 2 \/ \E i \in DOMAIN lists : (Len(lists[i]) \notin 1..Len(subs) \/ \E k \in DOMAIN lists[i] : lists[i][k] = Absent) THEN Absent
+     ELSE [i \in DOMAIN subs |-> [name |-> subs[i], value |-> Corner(i)]]
 CssFlex(name, ts) ==
   LET isNone == Len(ts) = 1 /\ CssIsWord(ts, 1, N("none"))
+      isOff == (\A i \in DOMAIN ts : ts[i].t = "number") /\ Len(ts) = 3 /\ ~CssIsBareZero(ts, 3)
       number == [k |-> "type", name |-> "number", least |-> <<48>>, most |-> Absent]
       numbers == [k |-> "sequence", items |-> <<number, [k |-> "repeat", item |-> number, least |-> 0, most |-> 1, isComma |-> FALSE]>>]
       got == CssGathered(<<numbers, WebStyles[N("flex-basis")].syntax>>, ts)
       Of(grow, shrink, basis) == <<[name |-> N("flex-grow"), value |-> grow], [name |-> N("flex-shrink"), value |-> shrink], [name |-> N("flex-basis"), value |-> basis]>>
-  IN IF isNone THEN Of(<<48>>, <<48>>, N("auto")) ELSE IF got = Absent THEN Absent
+  IN IF isNone THEN Of(<<48>>, <<48>>, N("auto")) ELSE IF got = Absent \/ isOff THEN Absent
      ELSE Of(IF got[1] = Absent THEN <<49>> ELSE CssText(<<got[1][1]>>), IF got[1] = Absent THEN <<49>> ELSE IF Len(got[1]) = 2 THEN CssText(<<got[1][2]>>) ELSE <<49>>, IF got[2] = Absent THEN N("0px") ELSE CssText(got[2]))
 CssBorderImage(name, ts) ==
   LET subs == WebStyles[name].subs
@@ -227,6 +223,7 @@ CssBorderImage(name, ts) ==
       sized == Slashed(got[2])
       Sized == [sub \in {subs[i + 1] : i \in {j \in DOMAIN sized : sized[j] # <<>>}} |-> CssText(CssShortest(sub, sized[(CHOOSE i \in DOMAIN sized : subs[i + 1] = sub)]))]
       texts == (IF got[1] = Absent THEN <<>> ELSE subs[1] :> CssText(got[1])) @@ (IF got[2] = Absent THEN <<>> ELSE Sized) @@ (IF got[3] = Absent THEN <<>> ELSE subs[5] :> CssText(CssShortest(subs[5], got[3])))
+               @@ (IF name = N("border-image") THEN <<>> ELSE IF got[4] = Absent THEN <<>> ELSE subs[6] :> CssText(got[4]))
   IN IF got = Absent THEN Absent ELSE CssExpand(name, texts)
 CssFont(name, ts) ==
   LET group == WebStyles[name].syntax.items[1].items
@@ -239,7 +236,7 @@ CssFont(name, ts) ==
             lines == IF isLined THEN CssPropertyMatches(N("line-height"), ts, one.size.i + 1) ELSE <<[i |-> one.size.i, v |-> Absent]>>
             family(line) == CssOnlyProperty(N("font-family"), SubSeq(ts, line.i, Len(ts)))
             fit == SelectSeq(lines, LAMBDA line : line.i <= Len(ts) /\ (~isLined \/ line.i > one.size.i + 1) /\ family(line) # Absent)
-            texts == CssGotTexts(<<N("font-style"), N("font-variant"), N("font-weight"), N("font-stretch")>>, one.head.got)
+            texts == CssGotTexts(<<N("font-style"), N("font-variant"), N("font-weight"), N("font-width")>>, one.head.got)
         IN IF fit = <<>> THEN <<>>
            ELSE <<texts @@ (N("font-size") :> CssText(one.size.v)) @@ (N("font-family") :> family(fit[1])) @@ (IF isLined THEN N("line-height") :> CssText(fit[1].v) ELSE <<>>)>>
       done == ConcatMap(ConcatMap(heads, Onward), Finish)
@@ -255,11 +252,12 @@ CssFontVariant(name, ts) ==
        [] OTHER -> CssExpand(name, CssGotTexts(subs, got))
 CssWhiteSpace(name, ts) ==
   LET word == IF Len(ts) = 1 /\ ts[1].t = "ident" THEN WebLower(ts[1].v) ELSE <<>>
-      Of(collapse, wrap) == <<[name |-> N("white-space-collapse"), value |-> collapse], [name |-> N("text-wrap-mode"), value |-> wrap]>>
-      got == CssGathered(<<[k |-> "property", name |-> N("white-space-collapse")], [k |-> "property", name |-> N("text-wrap-mode")]>>, ts)
+      Of(collapse, wrap) == <<[name |-> N("white-space-collapse"), value |-> collapse], [name |-> N("text-wrap-mode"), value |-> wrap], [name |-> N("white-space-trim"), value |-> N("none")]>>
+      subs == WebStyles[name].subs
+      got == CssGathered([i \in DOMAIN subs |-> [k |-> "property", name |-> subs[i]]], ts)
   IN CASE word = N("normal") -> Of(N("collapse"), N("wrap")) [] word = N("pre") -> Of(N("preserve"), N("nowrap")) [] word = N("pre-wrap") -> Of(N("preserve"), N("wrap"))
        [] word = N("pre-line") -> Of(N("preserve-breaks"), N("wrap")) [] got = Absent -> Absent
-       [] OTHER -> CssExpand(name, CssGotTexts(<<N("white-space-collapse"), N("text-wrap-mode")>>, got))
+       [] OTHER -> CssExpand(name, CssGotTexts(subs, got))
 \* The shorthands of lists, whose layers each give every property a value.
 CssLayerItem(name, isLast) ==
   CASE name = N("animation") -> CssTypes["single-animation"].items
@@ -282,12 +280,14 @@ CssLayer(name, ts, isLast) ==
       cut == {i \in DOMAIN place : place[i] = CssChar(47)}
       i == CHOOSE i \in cut : TRUE
       isSized == name \in {N("background"), N("mask")} /\ cut # {}
-      sized == (names[2] :> CssText(SubSeq(place, 1, i - 1))) @@ (name \o N("-size") :> CssText(WebFrom(place, i + 1)))
+      sized == (names[2] :> CssText(SubSeq(place, 1, i - 1))) @@ (name \o N("-size") :> CssText(CssShortest(name \o N("-size"), WebFrom(place, i + 1))))
       texts == CssGotTexts([k \in DOMAIN order |-> names[order[k]]], got)
       isBoxed == name \in {N("background"), N("mask")} /\ got[5] = Absent /\ got[IF name = N("mask") THEN 4 ELSE 5] # Absent
       origin == name \o N("-origin")
       clip == name \o N("-clip")
-      boxed == IF name \in {N("background"), N("mask")} /\ origin \in DOMAIN texts /\ clip \notin DOMAIN texts THEN (clip :> texts[origin]) @@ texts ELSE texts
+      \* A clip to the border or the text without a box to place the image in takes the border box.
+      isInked == name = N("background") /\ clip \in DOMAIN texts /\ origin \notin DOMAIN texts
+      boxed == IF isInked THEN (origin :> N("border-box")) @@ texts ELSE IF name \in {N("background"), N("mask")} /\ origin \in DOMAIN texts /\ clip \notin DOMAIN texts THEN (clip :> texts[origin]) @@ texts ELSE texts
   IN IF ts = <<>> \/ got = Absent THEN Absent ELSE IF isSized THEN sized @@ boxed ELSE boxed
 CssLayers(name, layers) ==
   LET subs == WebStyles[name].subs
@@ -316,8 +316,9 @@ CssGrid(name, ts, slashes) ==
             IF auto(2) = Absent \/ rows = Absent THEN Absent ELSE CssExpand(name, (N("grid-auto-flow") :> flow(2)) @@ (N("grid-auto-columns") :> auto(2)) @@ (N("grid-template-rows") :> rows))
        [] hasStrings ->
             LET text == CssOnlyProperty(N("grid-template-areas"), areas)
+                isExplicit == \A i \in DOMAIN slashes[Len(slashes)] : ~(slashes[Len(slashes)][i].t = "function" /\ WebLower(slashes[Len(slashes)][i].v) = N("repeat")) /\ ~CssIsWord(slashes[Len(slashes)], i, N("none"))
                 row == CssOnlyProperty(N("grid-template-rows"), sizes)
-            IN IF Len(slashes) > 2 \/ text = Absent \/ sizes = Absent \/ row = Absent \/ (Len(slashes) = 2 /\ columns = Absent) THEN Absent
+            IN IF Len(slashes) > 2 \/ ~isExplicit \/ text = Absent \/ sizes = Absent \/ row = Absent \/ (Len(slashes) = 2 /\ columns = Absent) THEN Absent
                ELSE CssExpand(name, (N("grid-template-areas") :> text) @@ (N("grid-template-rows") :> row) @@ (IF columns = Absent THEN <<>> ELSE N("grid-template-columns") :> columns))
        [] Len(slashes) # 2 \/ rows = Absent \/ columns = Absent -> Absent
        [] OTHER -> CssExpand(name, (N("grid-template-rows") :> rows) @@ (N("grid-template-columns") :> columns))
@@ -327,7 +328,8 @@ CssAreaRows(ts, i, isStart, acc) ==
       hasSize == i < Len(ts) /\ ts[i + 1].t \notin {"string", "block"}
   IN CASE i > Len(ts) -> acc
        [] ts[i].t = "string" -> CssAreaRows(ts, IF hasSize THEN i + 2 ELSE i + 1, FALSE, Append(acc, IF hasSize THEN ts[i + 1] ELSE auto))
-       [] ts[i].t = "block" -> CssAreaRows(ts, i + 1, FALSE, Append(acc, ts[i]))
+       [] ts[i].t = "block" ->
+            LET isJoined == acc # <<>> /\ (IF acc # <<>> THEN acc[Len(acc)].t = "block" ELSE FALSE) IN CssAreaRows(ts, i + 1, FALSE, IF isJoined THEN [acc EXCEPT ![Len(acc)].args = @ \o ts[i].args] ELSE Append(acc, ts[i]))
        [] OTHER -> Absent
 
 WebStyleName(name) == LET lower == WebLower(name) IN
@@ -369,7 +371,7 @@ CssDeclaration(tokens, text) ==
       mark == CHOOSE i \in marks : \A j \in marks : i >= j
   IN IF ~CssIsType(tokens, first, "ident") \/ ~CssIsChar(tokens, colon, 58) THEN Absent
      ELSE [name |-> tokens[first].v, value |-> value, isImportant |-> isImportant, text |-> WebStrip(SubSeq(text, at + 1, IF isImportant THEN mark - 1 ELSE Len(text)))]
-CssDeclared(one, isImportant) == [name |-> one.name, value |-> one.value, important |-> isImportant, from |-> IF "from" \in DOMAIN one THEN one.from ELSE Absent]
+CssDeclared(one, isImportant) == [name |-> one.name, value |-> one.value, important |-> isImportant, from |-> IF "from" \in DOMAIN one THEN one.from ELSE Absent, exact |-> IF "exact" \in DOMAIN one THEN one.exact ELSE Absent]
 WebStyleAddEach(block, found, isImportant) ==
   IF found = <<>> THEN block ELSE
   LET name == Head(found).name
@@ -412,7 +414,7 @@ CssShortText(name, values) ==
       items == style.syntax.items
       order == IF style.syntax.k = "some" THEN [k \in DOMAIN items |-> CssSubOf(name, items, k)] ELSE subs
       IsPlain(sub) == values[sub] = CssText(IF WebHasLonghands(sub) THEN <<>> ELSE <<[t |-> "raw", v |-> CssInitialOf(sub)]>>) \/ (WebHasLonghands(sub) /\ values[sub] = CssInitialOf(WebStyles[sub].longhands[1]))
-      told == SelectSeq(order, LAMBDA sub : ~IsPlain(sub))
+      told == SelectSeq(order, LAMBDA sub : ~IsPlain(sub) \/ (name = N("list-style") /\ sub = N("list-style-position") /\ values[N("list-style-type")] \in {N("inside"), N("outside")}))
       Told == IF told = <<>> THEN values[order[1]] ELSE SvgJoin([i \in DOMAIN told |-> values[told[i]]], <<32>>)
       Pair == IF list[1] = list[2] THEN list[1] ELSE list[1] \o <<32>> \o list[2]
   IN CASE \E i \in DOMAIN list : list[i] = <<>> -> <<>>
@@ -431,17 +433,20 @@ CssShortText(name, values) ==
        [] name = N("font") -> CssFontText(values)
        [] name = N("font-variant") ->
             LET kept == SelectSeq(list, LAMBDA value : value # N("normal")) IN IF kept = <<>> THEN N("normal") ELSE IF \E i \in DOMAIN kept : kept[i] = N("none") THEN IF Len(kept) = 1 THEN N("none") ELSE <<>> ELSE SvgJoin(kept, <<32>>)
-       [] name = N("font-synthesis") -> LET on == SelectSeq(subs, LAMBDA sub : values[sub] # N("none")) IN IF on = <<>> THEN N("none") ELSE SvgJoin([i \in DOMAIN on |-> SubSeq(on[i], 16, Len(on[i]))], <<32>>)
-       [] name \in {N("animation"), N("transition"), N("background"), N("mask"), N("scroll-timeline"), N("view-timeline")} -> CssLayersText(name, values)
+       [] name = N("font-synthesis") -> LET on == SelectSeq(subs, LAMBDA sub : values[sub] # N("none")) IN IF on = <<>> THEN N("none") ELSE SvgJoin([i \in DOMAIN on |-> IF values[on[i]] = N("oblique-only") THEN values[on[i]] ELSE SubSeq(on[i], 16, Len(on[i]))], <<32>>)
+       [] name \in {N("animation"), N("transition"), N("background"), N("mask"), N("scroll-timeline"), N("view-timeline"), N("pointer-timeline")} -> CssLayersText(name, values)
        [] name = N("border-image") -> CssBorderImageText(list)
        [] name = N("vertical-align") -> LET kept == SelectSeq(<<values[N("baseline-source")], values[N("alignment-baseline")], values[N("baseline-shift")]>>, LAMBDA value : value \notin {N("auto"), N("baseline"), N("0"), N("0px")}) IN IF kept = <<>> THEN N("baseline") ELSE SvgJoin(kept, <<32>>)
-       [] name = N("animation-range") -> CssRangeText(list)
-       [] name = N("offset") -> CssOffsetText(values)
-       [] name = N("column-rule") -> CssGapRulesText(list)
-       [] name = N("columns") -> LET kept == SelectSeq(list, LAMBDA value : value # N("auto")) IN IF kept = <<>> THEN N("auto") ELSE SvgJoin(kept, <<32>>)
+       [] CssWayOf(name) # Absent -> CssAsWayText(CssWayOf(name), name, values, list)
+       [] name = N("columns") ->
+            LET kept == SelectSeq(<<values[N("column-width")], values[N("column-count")]>>, LAMBDA value : value # N("auto"))
+                main == IF kept = <<>> THEN N("auto") ELSE SvgJoin(kept, <<32>>)
+            IN IF values[N("column-height")] = N("auto") THEN main ELSE main \o N(" / ") \o values[N("column-height")]
        [] name = N("white-space") ->
-            CASE list = <<N("collapse"), N("wrap")>> -> N("normal") [] list = <<N("preserve"), N("nowrap")>> -> N("pre") [] list = <<N("preserve"), N("wrap")>> -> N("pre-wrap") [] list = <<N("preserve-breaks"), N("wrap")>> -> N("pre-line")
-              [] list[1] = N("collapse") -> list[2] [] list[2] = N("wrap") -> list[1] [] OTHER -> SvgJoin(list, <<32>>)
+            LET isKept == list[3] = N("none")
+                kept == SelectSeq(<<1, 2, 3>>, LAMBDA i : list[i] # <<N("collapse"), N("wrap"), N("none")>>[i])
+            IN CASE isKept /\ list[1] = N("preserve") -> IF list[2] = N("wrap") THEN N("pre-wrap") ELSE N("pre") [] isKept /\ list[1] = N("preserve-breaks") /\ list[2] = N("wrap") -> N("pre-line")
+                 [] kept = <<>> -> N("normal") [] OTHER -> SvgJoin([i \in DOMAIN kept |-> list[kept[i]]], <<32>>)
        [] name = N("position-try") -> IF list[1] = N("normal") THEN list[2] ELSE SvgJoin(list, <<32>>)
        [] name \in {N("grid-template"), N("grid")} -> CssGridText(name, values)
        [] style.syntax.k = "some" -> Told
@@ -455,16 +460,16 @@ CssAreaShorter(values, second) ==
   IN IF n = 1 THEN values ELSE IF values[n] = implied THEN CssAreaShorter(SubSeq(values, 1, n - 1), second) ELSE values
 CssRadiusText(list) ==
   LET Corner(i) == LET words == WebSplitOn(list[i], 32) IN IF Len(words) = 2 THEN words ELSE <<list[i], list[i]>>
-      x == WebStyleJoined([i \in 1..4 |-> Corner(i)[1]])
-      y == WebStyleJoined([i \in 1..4 |-> Corner(i)[2]])
+      x == WebStyleJoined([i \in DOMAIN list |-> Corner(i)[1]] \o <<>>)
+      y == WebStyleJoined([i \in DOMAIN list |-> Corner(i)[2]] \o <<>>)
   IN IF x = y THEN x ELSE x \o N(" / ") \o y
 CssFontText(values) ==
-  LET stretch == LET given == values[N("font-stretch")]
+  LET stretch == LET given == values[N("font-width")]
                      named == {word \in DOMAIN CssWidths : CssWidths[word] \o <<37>> = given}
                  IN IF named = {} THEN given ELSE CHOOSE word \in named : TRUE
-      Told(sub) == IF sub = N("font-stretch") THEN stretch ELSE IF values[sub] = N("400") THEN N("normal") ELSE values[sub]
+      Told(sub) == IF sub = N("font-width") THEN stretch ELSE IF values[sub] = N("400") THEN N("normal") ELSE values[sub]
       Kept(sub) == Told(sub) # N("normal")
-      lead == SelectSeq(<<N("font-style"), N("font-variant"), N("font-weight"), N("font-stretch")>>, Kept)
+      lead == SelectSeq(<<N("font-style"), N("font-variant"), N("font-weight"), N("font-width")>>, Kept)
       line == values[N("line-height")]
       head == ConcatMap(lead, LAMBDA sub : Told(sub) \o <<32>>)
   IN IF values[N("font-variant")] \notin {N("normal"), N("small-caps")} \/ stretch \notin DOMAIN CssWidths THEN <<>>
@@ -492,7 +497,7 @@ CssLayersText(name, values) ==
             isDelayed == name \in {N("animation"), N("transition")} /\ lists[name \o N("-delay")][i] # N("0s")
         IN CASE sub = N("background-color") -> IF i = count /\ values[sub] # CssInitialOf(sub) THEN <<values[sub]>> ELSE <<>>
              [] isPlaced /\ sub = names[2] -> IF isSized THEN <<value \o N(" / ") \o lists[size][i]>> ELSE IF value = Initially(sub) THEN <<>> ELSE <<value>>
-             [] isPlaced /\ sub = origin -> IF isBoxed THEN <<value>> ELSE <<>>
+             [] isPlaced /\ sub = origin -> IF isBoxed /\ ~(value = N("border-box") /\ lists[clip][i] \in {N("no-clip"), N("border-area"), N("text"), N("border-area text")}) THEN <<value>> ELSE <<>>
              [] isPlaced /\ sub = clip -> IF isBoxed /\ value # lists[origin][i] THEN <<value>> ELSE <<>>
              [] name \in {N("animation"), N("transition")} /\ sub = name \o N("-duration") -> IF isDelayed \/ value \notin {Initially(sub), N("0s")} THEN <<value>> ELSE <<>>
              [] OTHER -> IF value = Initially(sub) THEN <<>> ELSE <<value>>
@@ -511,8 +516,9 @@ CssGridText(name, values) ==
       Sized(text) == IF text = N("auto") THEN <<>> ELSE <<32>> \o text
       strings == CssTokensOf(areas)
       sizes == CssNoSpace(CssTokensOf(rows))
-      isListed == Len(sizes) = Len(CssNoSpace(strings)) /\ \A i \in DOMAIN sizes : sizes[i].t # "block" /\ ~(sizes[i].t = "function" /\ WebLower(sizes[i].v) = N("repeat"))
-      Row(i) == CssTokenText(CssNoSpace(strings)[i]) \o Sized(CssTokenText(sizes[i]))
+      At(i) == Cardinality({j \in 1..i : sizes[j].t # "block"})
+      isListed == rows # N("none") /\ (IF sizes = <<>> THEN 0 ELSE At(Len(sizes))) = Len(CssNoSpace(strings)) /\ \A i \in DOMAIN sizes : ~(sizes[i].t = "function" /\ WebLower(sizes[i].v) = N("repeat"))
+      Row(i) == IF sizes[i].t = "block" THEN CssTokenText(sizes[i]) ELSE CssTokenText(CssNoSpace(strings)[At(i)]) \o Sized(CssTokenText(sizes[i]))
   IN CASE ~isExplicit /\ areas # N("none") -> <<>>
        [] ~isExplicit /\ isColumn /\ columns = N("none") /\ autoRows = N("auto") -> rows \o N(" / ") \o Dense \o Sized(autoColumns)
        [] ~isExplicit /\ ~isColumn /\ rows = N("none") /\ autoColumns = N("auto") -> Dense \o Sized(autoRows) \o N(" / ") \o columns

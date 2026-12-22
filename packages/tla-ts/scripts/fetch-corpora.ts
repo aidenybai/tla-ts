@@ -18,7 +18,7 @@ for (const corpus of getCorpora()) {
       "sparse-checkout",
       "set",
       "--no-cone",
-      ...corpus.paths.map((path) => `/${path}/`),
+      ...corpus.paths.map((path) => `/${path}`),
     ]);
   }
   git(directory, [

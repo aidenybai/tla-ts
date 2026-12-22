@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { getDomDeclarationText } from "../src/typescript/program";
 import { SpecificationError } from "./errors";
 
 interface CssProperty {
@@ -188,6 +187,7 @@ const readColorWords = (data: CssData) =>
     .concat("transparent", "currentcolor");
 
 const GIVEN_INITIALS = new Map([
+  ["animation-delay", "0s"],
   ["font-family", "serif"],
   ["column-width", "auto"],
   ["stop-color", "black"],
@@ -200,7 +200,14 @@ const GIVEN_INITIALS = new Map([
   ["-webkit-user-select", "auto"],
 ]);
 
+const LENGTH_PATTERN =
+  /^(?!.*<number)(?=.*<(?:length|border-radius|line-width|inset-value|'(?:margin|padding)))/;
+
 const GIVEN_STYLES = new Map([
+  ["clip", "auto | <legacy-rect>"],
+  ["color-scheme", "normal | [ light | dark | <scheme-ident> ]+ && only?"],
+  ["container-name", "none | <container-ident>+"],
+  ["cursor", "<cursor-predefined> | <cursor-image># , <cursor-predefined>"],
   ["d", "none | path( <string> )"],
   [
     "image-rendering",
@@ -215,14 +222,56 @@ const GIVEN_STYLES = new Map([
   ["stroke-linejoin", "miter | miter-clip | round | bevel | arcs"],
   ["stroke-miterlimit", "<number [0,∞]>"],
   ["stroke-width", "<number [0,∞]> | <length-percentage [0,∞]>"],
+  [
+    "text-justify",
+    "[ auto | none | inter-word | inter-character | distribute | ruby ] || no-compress",
+  ],
+  ["transition-property", "none | [ all | <property-ident> ]#"],
+  ["view-transition-class", "none | <class-ident>+"],
+  ["view-transition-name", "none | match-element | <custom-ident>"],
+  ["will-change", "auto | [ scroll-position | contents | <change-ident> ]#"],
 ]);
 
 const GIVEN_TYPES: readonly [string, string][] = [
+  ["cursor-image", "[ <url> | <url-set> | <light-dark-image> ] <number>{2}?"],
+  ["url-set", "image-set( [ [ <url> | <string> ] [ <resolution> || type(<string>) ]? ]# )"],
+  [
+    "image",
+    "<url> | <image()> | <image-set()> | <cross-fade()> | <element()> | <paint()> | <filter()> | <gradient> | <light-dark-image>",
+  ],
+  [
+    "grid-line",
+    "auto | <grid-ident> | [ <integer> && <grid-ident>? ] | [ span && [ <integer [1,∞]> || <grid-ident> ] ]",
+  ],
+  ["rect()", "rect( [ <length-percentage> | auto ]{4} [ round <'border-radius'> ]? )"],
+  ["legacy-rect", "rect( [ [ <length> | auto ]#{4} | [ <length> | auto ]{4} ] )"],
+  [
+    "mask-layer",
+    "<mask-reference> || <position> [ / <bg-size> ]? || <repeat-style> || <coord-box> || [ <coord-box> | no-clip ] || <compositing-operator> || <masking-mode>",
+  ],
+  [
+    "single-transition",
+    "[ none | <single-transition-property> ] || <time [0s,∞]> || <easing-function> || <time> || <transition-behavior-value>",
+  ],
+  ["blur()", "blur( <length [0,∞]>? )"],
+  ...["brightness", "contrast", "grayscale", "invert", "opacity", "saturate", "sepia"].map(
+    (name): [string, string] => [
+      `${name}()`,
+      `${name}( [ <number [0,∞]> | <percentage [0,∞]> ]? )`,
+    ],
+  ),
+  ["filter()", "filter( [ <image> | <string> ] , <filter-value-list> )"],
+  ["radial-size", "[ <radial-extent> | <length-percentage [0,∞]> ]{1,2}"],
+  ["scale()", "scale( [ <number> | <percentage> ]#{1,2} )"],
+  ["scaleX()", "scaleX( [ <number> | <percentage> ] )"],
+  ["scaleY()", "scaleY( [ <number> | <percentage> ] )"],
+  ["scaleZ()", "scaleZ( [ <number> | <percentage> ] )"],
+  ["scale3d()", "scale3d( [ <number> | <percentage> ]#{3} )"],
   ["paint", "none | <color> | <url> [ none | <color> ]? | context-fill | context-stroke"],
   ["font-src-list", "<font-src>#"],
   [
     "font-src",
-    "<url> [ format( <font-format> ) ]? [ tech( <font-tech># ) ]? | local( <font-family-name> )",
+    "<url> [ format( <font-format> ) ]? [ tech( <font-tech># ) ]? | local( [ <string> | <local-name> ] )",
   ],
   [
     "font-format",
@@ -250,25 +299,49 @@ const DESCRIPTOR_RULES = new Set([
 const getPrefixRank = (name: string) =>
   name.startsWith("-webkit-") ? 1 : name.startsWith("-") ? 2 : 0;
 
-const INTERFACE_PATTERN =
-  /^interface CSSStyle(?:Declaration|Properties)(?: extends [^{]+?)? \{\n([\s\S]*?)^\}/gm;
+const UNSHIPPED_LONGHANDS = new Set([
+  "animation-delay-end",
+  "animation-delay-start",
+  "background-position-block",
+  "background-position-inline",
+  "background-repeat-block",
+  "background-repeat-inline",
+  "background-repeat-x",
+  "background-repeat-y",
+  "box-shadow-blur",
+  "box-shadow-color",
+  "box-shadow-offset",
+  "box-shadow-position",
+  "box-shadow-spread",
+  "text-align-all",
+]);
 
-const readShippedAttributes = () =>
-  new Set(
-    [...getDomDeclarationText().matchAll(INTERFACE_PATTERN)].flatMap((found) =>
-      [...found[1].matchAll(/^ {4}"?([\w-]+)"?: /gm)].map((member) => member[1]),
-    ),
-  );
-
-const SINGLE_BROWSER_STYLES = ["overlay"];
+const GIVEN_LONGHANDS = new Map([
+  ...["bottom", "left", "right"].map((side): [string, string[]] => [`inset-${side}`, [side]]),
+  ["white-space", ["white-space-collapse", "text-wrap-mode", "white-space-trim"]],
+  [
+    "font-synthesis",
+    [
+      "font-synthesis-weight",
+      "font-synthesis-style",
+      "font-synthesis-small-caps",
+      "font-synthesis-position",
+    ],
+  ],
+]);
 
 export const readStyleData = (): StyleData => {
   const data = readCssData();
-  const shipped = readShippedAttributes().union(new Set(SINGLE_BROWSER_STYLES));
   const all = new Map(data.properties.map((property) => [property.name, property]));
   const supported = data.properties
-    .filter((property) => property.styleDeclaration.some((attribute) => shipped.has(attribute)))
-    .map((property) => ({ ...all.get(property.legacyAliasOf ?? ""), ...property }));
+    .filter((property) => !UNSHIPPED_LONGHANDS.has(property.name))
+    .map((property) => ({
+      ...all.get(property.legacyAliasOf ?? ""),
+      ...property,
+      longhands: (GIVEN_LONGHANDS.get(property.name) ?? property.longhands)?.map(
+        (name) => all.get(name)?.legacyAliasOf ?? name,
+      ),
+    }));
   const names = new Set(supported.map((property) => property.name));
   const getAlias = (property: CssProperty) =>
     property.legacyAliasOf !== undefined && names.has(property.legacyAliasOf)
@@ -312,11 +385,16 @@ export const readStyleData = (): StyleData => {
     const text = GIVEN_STYLES.get(property.name) ?? property.syntax;
     return text === undefined ? undefined : parseSyntax(text);
   };
+  const getInitial = (property: CssProperty) => {
+    const initial = GIVEN_INITIALS.get(property.name) ?? property.initial ?? "";
+    const isLength = LENGTH_PATTERN.test(property.syntax ?? "");
+    return initial === "0" && isLength ? "0px" : initial;
+  };
   const properties = supported.map((property) => ({
     name: property.name,
     attributes: property.styleDeclaration,
     syntax: getSyntax(property),
-    initial: GIVEN_INITIALS.get(property.name) ?? property.initial ?? "",
+    initial: getInitial(property),
     isInherited: property.inherited === "yes",
     subs: getSubs(property.name),
     longhands: longhands.get(property.name) ?? [],
@@ -324,7 +402,8 @@ export const readStyleData = (): StyleData => {
     shorthands: getShorthands(property.name),
     isBox:
       (property.longhands?.length === 4 && /^\S.*\{1,4\}$/.test(property.syntax ?? "")) ||
-      (property.longhands?.length === 2 && /^\S.*\{1,2\}$/.test(property.syntax ?? "")),
+      (property.longhands?.length === 2 &&
+        /^(?:\S.*\{1,2\}|<inset-value> <inset-value>\?)$/.test(property.syntax ?? "")),
     alias: getAlias(property),
     group: property.logicalPropertyGroup ?? "",
     isLogical: /(?:^|-)(?:block|inline)(?:-|$)/.test(property.name),
@@ -376,7 +455,7 @@ export const readStyleData = (): StyleData => {
 const getUnits = (value: string) => (value === "" ? "<<>>" : `N(${JSON.stringify(value)})`);
 
 const getBound = (bound: string | undefined) =>
-  bound !== undefined && /^-?[\d.]+$/.test(bound.trim()) ? getUnits(bound.trim()) : "Absent";
+  bound !== undefined && /^-?[\d.]+[a-z%]*$/.test(bound.trim()) ? getUnits(bound.trim()) : "Absent";
 
 const writeSyntax = (syntax: Syntax, types: ReadonlyMap<string, Syntax>): string => {
   const write = (item: Syntax) => writeSyntax(item, types);

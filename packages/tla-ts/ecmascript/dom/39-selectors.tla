@@ -107,7 +107,8 @@ WebReplaceCrLf(units, i, acc) ==
 \* Selectors (Selectors §3 and §18). A parsed complex selector is a sequence of compound ones, each
 \* [comb, simple] with the combinator before it, a character. A simple selector has kind k. A parser's
 \* result is Absent for an invalid selector. Its context has isReal, where pseudo-elements are
-\* invalid, isInHas and isRelative.
+\* invalid, isInHas and isRelative. Where it has them, isCompound tells that no combinators may be used, and after names
+\* the pseudo-element that comes before.
 CssIsChar(ts, i, c) == i <= Len(ts) /\ ts[i].t = "char" /\ ts[i].v = c
 CssIsType(ts, i, type) == i <= Len(ts) /\ ts[i].t = type
 CssPast(ts, i) == IF CssIsType(ts, i, "space") THEN i + 1 ELSE i
@@ -121,9 +122,17 @@ CssSplit(ts, start, i, acc) ==
 CssList(ts, ctx) ==
   LET items == CssSplit(ts, 1, 1, <<>>)
       list == [i \in DOMAIN items |-> CssComplex(items[i], ctx)]
-  IN IF \E i \in DOMAIN list : list[i] = Absent THEN Absent ELSE list
+  IN IF \E i \in DOMAIN list : IF list[i] = Absent THEN TRUE ELSE Len(list[i]) > 1 /\ "isCompound" \in DOMAIN ctx THEN Absent ELSE list
 CssForgivingList(ts, ctx) ==
-  LET items == CssSplit(ts, 1, 1, <<>>) IN SelectSeq([i \in DOMAIN items |-> CssComplex(items[i], ctx)], LAMBDA x : x # Absent)
+  LET items == CssSplit(ts, 1, 1, <<>>)
+      IsFit(parts) ==
+        IF parts = Absent THEN FALSE
+        ELSE IF "after" \in DOMAIN ctx THEN Len(parts) = 1 /\ \A i \in DOMAIN parts[1].simple : CssMayFollow(ctx.after, parts[1].simple[i])
+        ELSE Len(parts) = 1 \/ "isCompound" \notin DOMAIN ctx
+      Of(item) == LET parts == CssComplex(item, ctx) IN IF IsFit(parts) THEN parts ELSE Absent
+      each == [i \in DOMAIN items |-> Of(items[i])] \o <<>>
+  \* What isn't valid keeps its text.
+  IN [list |-> IF "isStrict" \in DOMAIN ctx /\ \E i \in DOMAIN each : each[i] = Absent THEN Absent ELSE SelectSeq(each, LAMBDA parts : parts # Absent), told |-> [i \in DOMAIN each |-> IF each[i] = Absent THEN CssRawText(items[i]) ELSE Absent] \o <<>>]
 CssCombinators == {43, 62, 126}
 CssIsCombinator(ts, i) == CssIsType(ts, i, "char") /\ ts[i].v \in CssCombinators
 CssComplex(ts, ctx) ==
@@ -155,7 +164,9 @@ CssCompound(ts, i, acc, ctx) ==
   LET type == CssQualified(ts, i)
       Bad == [i |-> i, v |-> Absent]
       Add(end, simple) ==
-        IF simple = Absent \/ (acc # <<>> /\ acc[Len(acc)].k = "element" /\ ~CssMayFollow(simple)) THEN Bad ELSE CssCompound(ts, end, Append(acc, simple), ctx)
+        IF simple = Absent \/ (acc # <<>> /\ acc[Len(acc)].k = "element" /\ ~CssMayFollow(acc[Len(acc)].name, simple)) THEN Bad ELSE CssCompound(ts, end, Append(acc, simple), ctx)
+      \* A test of support doesn't count the names that a page may use anyway.
+      isStrange == "isStrict" \in DOMAIN ctx /\ CssIsType(ts, i + 2, "ident") /\ (IF CssIsType(ts, i + 2, "ident") THEN WebLower(ts[i + 2].v) \notin CssElements ELSE FALSE)
       isElement == CssIsChar(ts, i, 58) /\ CssIsChar(ts, i + 1, 58)
   IN CASE acc = <<>> /\ (CssIsNamePart(ts, i) \/ CssIsChar(ts, i, 124)) ->
             LET names == IF "names" \in DOMAIN ctx THEN ctx.names ELSE <<>>
@@ -170,10 +181,10 @@ CssCompound(ts, i, acc, ctx) ==
        [] CssIsType(ts, i, "hash") -> Add(i + 1, [k |-> "id", name |-> ts[i].v])
        [] CssIsChar(ts, i, 46) -> Add(i + 2, IF CssIsType(ts, i + 1, "ident") THEN [k |-> "class", names |-> <<ts[i + 1].v>>] ELSE Absent)
        [] CssIsType(ts, i, "block") -> Add(i + 1, IF ts[i].v = 91 THEN CssAttribute(CssTrim(ts[i].args), IF "names" \in DOMAIN ctx THEN ctx.names ELSE <<>>) ELSE Absent)
-       [] isElement /\ (CssIsType(ts, i + 2, "ident") \/ CssIsType(ts, i + 2, "function")) -> Add(i + 3, IF ctx.isReal THEN Absent ELSE CssPseudoElement(ts[i + 2]))
+       [] isElement /\ (CssIsType(ts, i + 2, "ident") \/ CssIsType(ts, i + 2, "function")) -> Add(i + 3, IF ctx.isReal \/ isStrange THEN Absent ELSE CssPseudoElement(ts[i + 2]))
        [] CssIsChar(ts, i, 58) /\ CssIsType(ts, i + 1, "ident") ->
             Add(i + 2, IF WebLower(ts[i + 1].v) \notin CssOldElements THEN CssPseudo(ts[i + 1]) ELSE IF ctx.isReal THEN Absent ELSE CssPseudoElement(ts[i + 1]))
-       [] CssIsChar(ts, i, 58) /\ CssIsType(ts, i + 1, "function") -> Add(i + 2, CssPseudoFunction(ts[i + 1], ctx))
+       [] CssIsChar(ts, i, 58) /\ CssIsType(ts, i + 1, "function") -> Add(i + 2, CssPseudoFunction(ts[i + 1], IF acc # <<>> /\ (IF acc # <<>> THEN acc[Len(acc)].k = "element" ELSE FALSE) THEN [after |-> acc[Len(acc)].name] @@ ctx ELSE ctx))
        [] CssIsChar(ts, i, 58) \/ CssIsType(ts, i, "other") \/ CssIsType(ts, i, "comment") \/ CssIsType(ts, i, "at") \/ CssIsType(ts, i, "url") -> Bad
        [] OTHER -> [i |-> i, v |-> acc]
 CssAttribute(ts, names) ==
@@ -199,22 +210,46 @@ CssOldElements == {N("before"), N("after"), N("first-line"), N("first-letter")}
 CssElements ==
   CssOldElements \cup
   {N("backdrop"), N("cue"), N("details-content"), N("checkmark"), N("picker-icon"), N("file-selector-button"), N("grammar-error"), N("marker"), N("placeholder"), N("selection"),
-   N("spelling-error"), N("target-text"), N("view-transition")}
+   N("spelling-error"), N("target-text"), N("search-text"), N("view-transition"), N("column"), N("scroll-marker"), N("scroll-marker-group")}
 CssElementFunctions ==
   {N("cue"), N("highlight"), N("part"), N("picker"), N("slotted"), N("view-transition-group"), N("view-transition-image-pair"), N("view-transition-new"),
-   N("view-transition-old")}
+   N("view-transition-old"), N("scroll-button")}
+CssScrollSides == {N("up"), N("down"), N("left"), N("right"), N("block-start"), N("block-end"), N("inline-start"), N("inline-end"), N("prev"), N("next")}
 CssPseudoElement(token) ==
   LET name == WebLower(token.v)
       isKnown == IF token.t = "function" THEN name \in CssElementFunctions /\ CssTrim(token.args) # <<>>
                  ELSE name \in CssElements \/ (Len(name) > 8 /\ SubSeq(name, 1, 8) = N("-webkit-"))
-      host == CssCompound(CssTrim(token.args), 1, <<>>, [isReal |-> TRUE, isInHas |-> FALSE, isRelative |-> FALSE])
+      host == CssCompound(CssTrim(token.args), 1, <<>>, [isReal |-> TRUE, isInHas |-> FALSE, isRelative |-> FALSE, isCompound |-> TRUE])
       args == CssNoSpace(token.args)
-      isNameless == name = N("highlight") /\ ~(Len(args) = 1 /\ args[1].t = "ident")
+      word == WebLower(args[1].v)
+      isNameless == name \in {N("highlight"), N("picker"), N("scroll-button")} /\ ~(Len(args) = 1 /\ (args[1].t = "ident" \/ (name = N("scroll-button") /\ CssIsChar(args, 1, 42)))
+                      /\ (name # N("picker") \/ word = N("select")) /\ (name # N("scroll-button") \/ args[1].t = "char" \/ (IF args[1].t = "ident" THEN word \in CssScrollSides ELSE FALSE)))
       isTransition == token.t = "function" /\ Len(name) > 15 /\ SubSeq(name, 1, 15) = N("view-transition")
-      isLoose == isTransition /\ ~((CssIsChar(args, 1, 42) \/ CssIsType(args, 1, "ident") \/ CssIsChar(args, 1, 46)) /\ \A i \in DOMAIN args : args[i].t = "ident" \/ (args[i].t = "char" /\ args[i].v \in {42, 46}))
+      \* A name or an asterisk, and classes with no space between them.
+      classes == IF args # <<>> /\ ~CssIsChar(args, 1, 46) THEN Tail(args) ELSE args
+      isLoose == isTransition /\ ~(Len(args) = Len(CssTrim(token.args)) /\ Len(classes) % 2 = 0 /\ (Len(classes) = Len(args) \/ CssIsChar(args, 1, 42) \/ (args[1].t = "ident" /\ (IF args[1].t = "ident" THEN word \notin WebStyleWide \cup {N("default")} ELSE FALSE)))
+                   /\ \A i \in DOMAIN classes : IF i % 2 = 1 THEN CssIsChar(classes, i, 46) ELSE classes[i].t = "ident")
   IN IF ~isKnown \/ (token.t = "function" /\ (isNameless \/ isLoose)) \/ (token.t = "function" /\ name = N("slotted") /\ (host.v \in {Absent, <<>>} \/ host.i <= Len(CssTrim(token.args)))) THEN Absent
-     ELSE [k |-> "element", name |-> name, args |-> IF token.t = "function" THEN CssTrim(token.args) ELSE Absent, host |-> IF token.t = "function" THEN host.v ELSE Absent]
-CssMayFollow(simple) == simple.k = "element" \/ (simple.k = "pseudo" /\ simple.name \in {"active", "focus", "focus-visible", "focus-within", "hover"})
+     ELSE [k |-> "element", name |-> name, args |-> IF token.t # "function" THEN Absent ELSE IF name = N("picker") THEN <<[args[1] EXCEPT !.v = word]>> ELSE CssTrim(token.args), host |-> IF token.t = "function" THEN host.v ELSE Absent]
+\* What may come after a pseudo-element (Selectors 4 §3.6): the ones that real elements stand behind take any pseudo-class and have pseudo-elements of their own.
+CssBackedElements == {N("details-content"), N("file-selector-button"), N("part"), N("picker")}
+CssHighlights == {N("grammar-error"), N("highlight"), N("search-text"), N("selection"), N("spelling-error"), N("target-text")}
+CssNestedElements ==
+  (N("before") :> {N("marker"), N("column"), N("scroll-marker"), N("scroll-marker-group"), N("scroll-button"), N("first-letter"), N("first-line")}) @@ (N("after") :> {N("marker"), N("column"), N("scroll-marker"), N("scroll-marker-group"), N("scroll-button"), N("first-letter"), N("first-line")})
+  @@ (N("column") :> {N("scroll-marker")}) @@ (N("file-selector-button") :> {})
+CssMayFollow(name, simple) ==
+  LET isTransition == FetchStarts(name, N("view-transition"))
+      isBacked == name \in CssBackedElements
+      IsPseudo(one) == one.k = "pseudo" /\ (IF one.k = "pseudo" THEN one.name \notin {"host", "host()", "host-context()"} ELSE FALSE)
+      IsPlain(list) == \A i \in DOMAIN list : IF list[i] = Absent THEN FALSE ELSE Len(list[i]) = 1 /\ \A k \in DOMAIN list[i][1].simple : IsPseudo(list[i][1].simple[k])
+  IN CASE simple.k = "element" -> IF name \in DOMAIN CssNestedElements THEN simple.name \in CssNestedElements[name] ELSE (isBacked \/ name = N("slotted")) /\ simple.name \notin {N("part"), N("slotted")}
+       [] isTransition -> name # N("view-transition") /\ simple.k = "pseudo" /\ (IF simple.k = "pseudo" THEN simple.name = "only-child" ELSE FALSE)
+       [] name \in CssHighlights -> FALSE
+       [] simple.k = "is" -> TRUE
+       [] simple.k = "not" -> isBacked /\ IsPlain(simple.list)
+       [] simple.k \in {"lang", "heading"} -> isBacked
+       [] simple.k = "pseudo" -> IF isBacked THEN IsPseudo(simple) ELSE simple.name \in {"active", "focus", "focus-visible", "focus-within", "hover"} \/ (name = N("scroll-button") /\ simple.name \in {"disabled", "enabled"})
+       [] OTHER -> FALSE
 
 \* Pseudo-classes by name. A selector with one of the second table stops the model where it matters.
 CssPseudos == HtmlTable(<<
@@ -237,12 +272,12 @@ CssPseudoFunction(token, ctx) ==
       real == [ctx EXCEPT !.isReal = TRUE, !.isRelative = FALSE]
       Listed(kind, list) == IF list = Absent THEN Absent ELSE [k |-> kind, list |-> list, word |-> name]
       words == CssSplit(args, 1, 1, <<>>)
-      host == CssCompound(args, 1, <<>>, real)
+      host == CssCompound(args, 1, <<>>, [isCompound |-> TRUE] @@ real)
   IN CASE name = N("not") -> Listed("not", CssList(args, real))
-       [] name \in {N("is"), N("where"), N("-webkit-any")} -> Listed("is", CssForgivingList(args, real))
+       [] name \in {N("is"), N("where"), N("-webkit-any")} -> LET got == CssForgivingList(args, real) IN IF got.list = Absent THEN Absent ELSE [told |-> got.told] @@ Listed("is", got.list)
        [] name = N("heading") ->
             IF \E i \in DOMAIN words : Len(words[i]) # 1 \/ words[i][1].t # "number" \/ words[i][1].value = Absent THEN Absent ELSE [k |-> "heading", levels |-> {words[i][1].value : i \in DOMAIN words}, args |-> args]
-       [] name = N("has") -> IF ctx.isInHas THEN Absent ELSE Listed("has", CssList(args, [isReal |-> TRUE, isInHas |-> TRUE, isRelative |-> TRUE]))
+       [] name = N("has") -> IF ctx.isInHas THEN Absent ELSE Listed("has", CssList(args, [isReal |-> TRUE, isInHas |-> TRUE, isRelative |-> TRUE] @@ [field \in DOMAIN ctx \ {"isCompound", "after"} |-> ctx[field]]))
        [] name = N("nth-child") -> CssNth(args, FALSE, FALSE, real)
        [] name = N("nth-last-child") -> CssNth(args, TRUE, FALSE, real)
        [] name = N("nth-of-type") -> CssNth(args, FALSE, TRUE, real)

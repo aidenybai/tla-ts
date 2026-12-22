@@ -203,7 +203,7 @@ TablePlace(g, box, x, y, w, h, floats, room) ==
             tall == WebFold(LAMBDA acc, one : LayoutMax(acc, one.y + one.h), filled.bottom + LayoutCollapsed(filled.trail), filled.floats)
             extra == LayoutInset(sides, 1) + LayoutInset(sides, 3)
             asked == IF cell.box.node = Null THEN Absent ELSE LayoutSize(cell.box.v, N("height"), Absent, extra)
-        IN cell @@ [edges |-> sides, w |-> wide, content |-> tall, base |-> LayoutInset(sides, 1) + LayoutOr(filled.base, tall), outer |-> LayoutMax(tall, LayoutOr(asked, 0)) + extra, isAsked |-> asked # Absent]
+        IN cell @@ [edges |-> sides, w |-> wide, content |-> tall, base |-> LayoutInset(sides, 1) + LayoutOr(filled.first, tall), outer |-> LayoutMax(tall, LayoutOr(asked, 0)) + extra, isAsked |-> asked # Absent]
       cells == [i \in DOMAIN grid.cells |-> Measured(grid.cells[i])] \o <<>>
       IsBased(cell) == cell.box.node = Null \/ (IF cell.box.node = Null THEN TRUE ELSE LayoutAlign(cell.box.v) \notin {N("top"), N("middle"), N("bottom")})
       In(row) == SelectSeq(cells, LAMBDA cell : cell.row = row)
@@ -217,7 +217,9 @@ TablePlace(g, box, x, y, w, h, floats, room) ==
       least == WebFold(Taller, [row \in DOMAIN grid.rows |-> RowLeast(row)] \o <<>>, cells)
       spacing == IF grid.rows = <<>> THEN 0 ELSE gaps[2] * (Len(grid.rows) + 1)
       sides == LayoutInset(own, 1) + LayoutInset(own, 3)
-      askedTall == IF h = Absent THEN 0 ELSE h + sides - LayoutInset(edges, 1) - LayoutInset(edges, 3)
+      \* The size that a flex or grid container gives a table is for its captions too.
+      titles == IF box.flow = "item" /\ box.v[N("height")] = N("auto") THEN upper.y - y + WebFold(Captioned, none, SelectSeq(grid.captions, IsLow)).y - y ELSE 0
+      askedTall == IF h = Absent THEN 0 ELSE h - titles + sides - LayoutInset(edges, 1) - LayoutInset(edges, 3)
       natural == LayoutSum(least) + spacing
       floor == IF box.node = Null THEN 0 ELSE LayoutOr(LayoutSize(box.v, N("min-height"), Absent, sides), 0)
       tall == LayoutMax(natural, LayoutMax(askedTall, floor))
@@ -240,7 +242,7 @@ TablePlace(g, box, x, y, w, h, floats, room) ==
             filled == LayoutFill(g, cell.box, cx + LayoutInset(cell.edges, 4), cy + LayoutInset(cell.edges, 1) + drop, cell.w, IF isDefinite THEN outer - extra ELSE Absent, <<>>, FALSE)
             isHolder == cell.box.node # Null /\ (IF cell.box.node = Null THEN FALSE ELSE LayoutHolds(cell.box.v))
             wide == cell.w + LayoutInset(cell.edges, 2) + LayoutInset(cell.edges, 4)
-            held == IF isHolder THEN LayoutHeld(g, cell.box, filled.pending, cx + cell.edges.border[4], cy + cell.edges.border[1], wide - cell.edges.border[2] - cell.edges.border[4], outer - cell.edges.border[1] - cell.edges.border[3]) ELSE [frags |-> <<>>, pending |-> filled.pending]
+            held == IF isHolder THEN LayoutHeld(g, cell.box, filled.pending, cx + cell.edges.border[4], cy + cell.edges.border[1], wide - cell.edges.border[2] - cell.edges.border[4], outer - cell.edges.border[1] - cell.edges.border[3], Absent) ELSE [frags |-> <<>>, pending |-> filled.pending]
             frag == IF cell.box.node = Null THEN <<>> ELSE <<LayoutFrame(cell.box.node, cell.box.v, cx, cy, wide, outer, cell.edges)>>
         IN LayoutMoved(cell.box, [frags |-> frag \o filled.frags \o held.frags, pending |-> held.pending], w, h)
       full == LayoutMax(inner - 2 * gaps[1], 0)
@@ -255,9 +257,15 @@ TablePlace(g, box, x, y, w, h, floats, room) ==
       height == LayoutInset(edges, 1) + LayoutInset(edges, 3) + tall
       lower == WebFold(Captioned, [none EXCEPT !.y = top + height], SelectSeq(grid.captions, IsLow))
       frame == IF box.node = Null THEN <<>> ELSE <<[LayoutFrame(box.node, box.v, x, top, whole, height, edges) EXCEPT !.margin = [i \in 1..4 |-> LayoutOr(own.margin[i], 0)] \o <<>>, !.after = <<LayoutOr(own.margin[2], 0), LayoutOr(own.margin[3], 0)>>]>>
-      pending == upper.pending \o ConcatMap(placed, LAMBDA one : one.pending) \o lower.pending \o ([i \in DOMAIN grid.loose |-> [box |-> [grid.loose[i] EXCEPT !.flow = "positioned"], x |-> left, y |-> start, right |-> left + inner, isRight |-> isRight, within |-> Null]] \o <<>>)
+      pending == upper.pending \o ConcatMap(placed, LAMBDA one : one.pending) \o lower.pending \o ([i \in DOMAIN grid.loose |-> [box |-> [grid.loose[i] EXCEPT !.flow = "positioned"], x |-> left, y |-> start, right |-> left + inner, isRight |-> isRight, within |-> Null, rect |-> Absent]] \o <<>>)
       isHolder == box.node # Null /\ (IF box.node = Null THEN FALSE ELSE LayoutHolds(box.v))
-      held == IF isHolder THEN LayoutHeld(g, box, pending, x + edges.border[4], top + edges.border[1], whole - edges.border[2] - edges.border[4], height - edges.border[1] - edges.border[3]) ELSE [frags |-> <<>>, pending |-> pending]
-      base == IF grid.rows = <<>> THEN top + height ELSE RowTop(1) + (IF \E i \in DOMAIN cells : cells[i].row = 1 /\ IsBased(cells[i]) THEN RowBase(1) ELSE heights[1])
+      held == IF isHolder THEN LayoutHeld(g, box, pending, x + edges.border[4], top + edges.border[1], whole - edges.border[2] - edges.border[4], height - edges.border[1] - edges.border[3], Absent) ELSE [frags |-> <<>>, pending |-> pending]
+      \* The baseline of a row whose cells don't share one is the lowest end of their contents.
+      Based(row) ==
+        LET mine == SelectSeq(cells, LAMBDA cell : cell.row = row) IN
+        RowTop(row) + (IF \E i \in DOMAIN mine : IsBased(mine[i]) THEN RowBase(row) ELSE IF mine = <<>> THEN 0
+                       ELSE WebFold(LAMBDA acc, cell : LayoutMax(acc, Across(heights, row, cell.rows, gaps[2]) - LayoutInset(cell.edges, 3)), 0, mine))
+      first == IF grid.rows = <<>> THEN top + height ELSE Based(1)
+      last == IF grid.rows = <<>> THEN top + height ELSE Based(Len(grid.rows))
   IN LayoutDone(frame \o upper.own \o lower.own \o upper.frags \o groupFrags \o rowFrags \o ConcatMap(placed, LAMBDA one : one.frags) \o lower.frags \o held.frags, held.pending, floats, lower.y,
-                IF box.node = Null THEN LayoutNoMargin ELSE LayoutMargin(LayoutOr(own.margin[3], 0)), base)
+                IF box.node = Null THEN LayoutNoMargin ELSE LayoutMargin(LayoutOr(own.margin[3], 0)), first, last)

@@ -82,7 +82,7 @@ FontRead(bytes) ==
       units == FontShort(all, head + 18)
       map == FontMapOf(all, tables)
   IN IF tables = Absent THEN Absent ELSE IF ~(FontNeeded \subseteq DOMAIN tables) THEN Absent ELSE IF units = 0 \/ map = Absent THEN Absent
-     ELSE [bytes |-> all, tables |-> tables, units |-> units, ascent |-> FontSigned(all, from), descent |-> 0 - FontSigned(all, from + 2), gap |-> FontSigned(all, from + 4),
+     ELSE [bytes |-> all, tables |-> tables, units |-> units, ascent |-> FontSigned(all, from), descent |-> 0 - FontSigned(all, from + 2), high |-> IF os2 = 0 THEN 0 ELSE IF FontShort(all, os2) < 2 THEN 0 ELSE FontSigned(all, os2 + 86), gap |-> FontSigned(all, from + 4),
            metrics |-> FontShort(all, hhea + 34), glyphs |-> FontShort(all, tables[N("maxp")].at + 4), map |-> map]
 \* The first of some sorted groups whose end isn't before a code point, by halves.
 FontSearch(End(_), low, high, code) ==
@@ -135,6 +135,12 @@ FontWide(faces, size, codes) ==
            ELSE LayoutUnits(NumDiv(NumMul(NumMul(LayoutNum(size), face.scale), NumFromInt(FontWidth(face.font, FontGlyph(face.font, code)))), NumFromInt(face.font.units)))
   IN LayoutSum([i \in DOMAIN codes |-> One(codes[i])])
 FontRunWidth(font, units, first, end) ==
+  LET Rises(i) == ~(units[i] \in 56320..57343 \/ units[i] \in FontHidden \/ units[i] = 173) /\ (font.up = "all" \/ LayoutIsWide(units[i]))
+      isPlain == IF font.up = "none" THEN TRUE ELSE \A i \in first..(end - 1) : ~Rises(i)
+      lying == SelectSeq([i \in 1..(end - first) |-> first + i - 1] \o <<>>, LAMBDA i : ~Rises(i))
+      rest == [i \in DOMAIN lying |-> units[lying[i]]] \o <<>>
+  IN IF isPlain THEN FontFlatWidth(font, units, first, end) ELSE FontFlatWidth(font, rest, 1, Len(rest) + 1) + (end - first - Len(rest)) * (font.ascent + font.descent)
+FontFlatWidth(font, units, first, end) ==
   IF font.faces = <<>> THEN LayoutGlyphs(units, first, end) * font.advance ELSE FontWide(font.faces, font.size, StringToCodePoints(SubSeq(units, first, end - 1), 0, <<>>))
 
 \* Faces. A FontFace's slots are the descriptors' values, or rule for the one of a style rule, whose descriptors they are, and src, bytes, status,
@@ -400,7 +406,7 @@ FontMatching(s, set, units, text) ==
       Of(name) == (CHOOSE one \in Range(list) : one.name = name).value
       isBad == words \cap (WebStyleWide \cup {N("default")}) # {} \/ CssHasSubstitution(tokens)
       codes == Range(StringToCodePoints(text, 0, <<>>))
-      wish == [weight |-> FontWeightOf(Of(N("font-weight"))), width |-> FontPercent(Of(N("font-stretch"))), slope |-> FontSlope(Of(N("font-style")))]
+      wish == [weight |-> FontWeightOf(Of(N("font-weight"))), width |-> FontPercent(Of(N("font-width"))), slope |-> FontSlope(Of(N("font-style")))]
       families == FontFamilies(Of(N("font-family")))
       picked == ConcatMap(families, LAMBDA family : FontPicked(s, FontFacesIn(s, set), family.name, wish))
   IN IF isBad THEN Absent ELSE IF list = Absent THEN Absent ELSE [faces |-> SelectSeq(picked, LAMBDA face : \E code \in codes : FontCovers(FontRanges(FontValue(s, face, "unicodeRange")), code))]
@@ -428,13 +434,13 @@ FontAwait(s, cell) ==
 FontNext(s, cell) == FontAwait(SetSlots(s, cell, [left |-> Tail(O(s, cell).slots.left)]), cell)
 
 \* What a page's text needs. The rendering step starts the loads of the faces that its text would use.
-FontWish(s, cx, target) == [weight |-> FontWeightOf(CssComputed(s, cx, target, N("font-weight"))), width |-> FontPercent(CssComputed(s, cx, target, N("font-stretch"))), slope |-> FontSlope(CssComputed(s, cx, target, N("font-style")))]
+FontWish(s, cx, target) == [weight |-> FontWeightOf(CssComputed(s, cx, target, N("font-weight"))), width |-> FontPercent(CssComputed(s, cx, target, N("font-width"))), slope |-> FontSlope(CssComputed(s, cx, target, N("font-style")))]
 FontNeeds(s, set) ==
   LET doc == O(s, set).slots.source
       fresh == SelectSeq(FontFacesIn(s, set), LAMBDA face : O(s, face).slots.status = "unloaded" /\ O(s, face).slots.src # Absent)
       names == {WebLower(FontName(FontValue(s, fresh[i], "family"))) : i \in DOMAIN fresh}
       got == ViewOf(s, doc)
-      texts == {got.frags[i].node : i \in {j \in DOMAIN got.frags : got.frags[j].k = "text"}}
+      texts == {node \in {got.frags[i].node : i \in {j \in DOMAIN got.frags : got.frags[j].k = "text"}} : node.type = "pseudo" \/ WebIs(got.s, node, "Text")}
       Wanted(node) ==
         LET isPseudo == node.type = "pseudo"
             parent == IF isPseudo THEN node.of ELSE WebFlatParent(got.s, node)
@@ -468,13 +474,13 @@ FontFacesFor(s, cx, target, families) ==
       ready == SelectSeq(faces, LAMBDA face : O(s, face).slots.status = "loaded")
       wish == FontWish(s, cx, target)
       Tenths(n) == NumDiv(NumFromInt(n), NumFromInt(10))
-      Host(isAhem) == [font |-> Absent, isAhem |-> isAhem, isOwn |-> FALSE, ranges |-> <<>>, scale |-> OneNum, ascent |-> Tenths(IF isAhem THEN 8 ELSE 10), descent |-> Tenths(2), gap |-> PosZero]
+      Host(isAhem) == [font |-> Absent, isAhem |-> isAhem, isOwn |-> FALSE, ranges |-> <<>>, scale |-> OneNum, high |-> Tenths(IF isAhem THEN 8 ELSE 5), ascent |-> Tenths(IF isAhem THEN 8 ELSE 10), descent |-> Tenths(2), gap |-> PosZero]
       Share(text, default) == IF text = N("normal") THEN default ELSE NumDiv(StrToNum(CssTokensOf(text)[1].raw), NumFromInt(100))
       Shown(face) ==
         LET font == O(s, face).slots.font
             isAhem == font.units = 0
             Em(name) == IF isAhem THEN Host(TRUE)[name] ELSE NumDiv(NumFromInt(font[name]), NumFromInt(font.units))
-        IN [font |-> IF isAhem THEN Absent ELSE font, isAhem |-> isAhem, isOwn |-> TRUE, ranges |-> FontRanges(FontValue(s, face, "unicodeRange")), scale |-> Share(FontValue(s, face, "sizeAdjust"), OneNum), ascent |-> Share(FontValue(s, face, "ascentOverride"), Em("ascent")),
+        IN [font |-> IF isAhem THEN Absent ELSE font, isAhem |-> isAhem, isOwn |-> TRUE, ranges |-> FontRanges(FontValue(s, face, "unicodeRange")), scale |-> Share(FontValue(s, face, "sizeAdjust"), OneNum), high |-> IF isAhem THEN Tenths(8) ELSE IF font.units = 0 THEN Tenths(5) ELSE IF font.high <= 0 THEN Tenths(5) ELSE NumDiv(NumFromInt(font.high), NumFromInt(font.units)), ascent |-> Share(FontValue(s, face, "ascentOverride"), Em("ascent")),
                  descent |-> Share(FontValue(s, face, "descentOverride"), Em("descent")), gap |-> Share(FontValue(s, face, "lineGapOverride"), Em("gap"))]
       Of(family) ==
         LET picked == SelectSeq(FontPicked(s, faces, family.name, wish), LAMBDA face : O(s, face).slots.status = "loaded")

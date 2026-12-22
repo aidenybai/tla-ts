@@ -4,29 +4,29 @@ CssLeading(name, ts, IsFit(_)) ==
   LET ends == SelectSeq(CssPropertyMatches(name, ts, 1), LAMBDA r : IsFit(SubSeq(ts, r.i, Len(ts)))) IN
   IF ends = <<>> THEN Absent ELSE ends[CHOOSE k \in DOMAIN ends : \A other \in DOMAIN ends : ends[other].i <= ends[k].i /\ (ends[other].i = ends[k].i => k <= other)]
 
-\* animation-range (Scroll-driven Animations §3.3).
-CssRangeName(text) == LET ts == CssTokensOf(text) IN IF ts[1].t = "ident" /\ ts[1].v # N("normal") THEN ts[1].v ELSE Absent
-CssRangeParts(ts) ==
-  LET start == N("animation-range-start")
-      end == N("animation-range-end")
+\* animation-range (Scroll-driven Animations §3.3) and the ranges like it.
+CssRangeName(text) == LET ts == CssTokensOf(text) IN IF ts[1].t = "ident" /\ ts[1].v \notin {N("normal"), N("auto")} THEN ts[1].v ELSE Absent
+CssRangeParts(shorthand, ts) ==
+  LET start == WebStyles[shorthand].subs[1]
+      end == WebStyles[shorthand].subs[2]
       lead == CssLeading(start, ts, LAMBDA rest : rest = <<>> \/ (rest # <<>> /\ CssOnlyProperty(end, rest) # Absent))
       first == CssText(CssShortest(start, lead.v))
       name == CssRangeName(first)
       rest == SubSeq(ts, lead.i, Len(ts))
-  IN IF lead = Absent THEN Absent ELSE <<first, IF rest # <<>> THEN CssOnlyProperty(end, rest) ELSE IF name = Absent THEN N("normal") ELSE name>>
+  IN IF lead = Absent THEN Absent ELSE <<first, IF rest # <<>> THEN CssOnlyProperty(end, rest) ELSE IF name = Absent THEN CssInitialOf(end) ELSE name>>
 CssRange(name, ts) ==
   LET layers == CssCommas(ts)
-      parts == [i \in DOMAIN layers |-> IF layers[i] = <<>> THEN Absent ELSE CssRangeParts(layers[i])]
+      parts == [i \in DOMAIN layers |-> IF layers[i] = <<>> THEN Absent ELSE CssRangeParts(name, layers[i])]
       One(k) == SvgJoin([i \in DOMAIN parts |-> parts[i][k]], N(", "))
       subs == WebStyles[name].subs
   IN IF \E i \in DOMAIN parts : parts[i] = Absent THEN Absent ELSE <<[name |-> subs[1], value |-> One(1)], [name |-> subs[2], value |-> One(2)]>>
-CssRangeText(list) ==
+CssRangeText(shorthand, list) ==
   LET starts == CssListItems(list[1])
       ends == CssListItems(list[2])
       Layer(i) ==
         LET name == CssRangeName(starts[i])
             isBare == name = starts[i] /\ CssTokensOf(ends[i])[1].t # "ident"
-        IN IF ends[i] = (IF name = Absent THEN N("normal") ELSE name) THEN starts[i] ELSE starts[i] \o (IF isBare THEN N(" 0% ") ELSE <<32>>) \o ends[i]
+        IN IF ends[i] = (IF name = Absent THEN CssInitialOf(WebStyles[shorthand].subs[2]) ELSE name) THEN starts[i] ELSE starts[i] \o (IF isBare THEN N(" 0% ") ELSE <<32>>) \o ends[i]
   IN IF Len(starts) # Len(ends) THEN <<>> ELSE SvgJoin([i \in DOMAIN starts |-> Layer(i)], N(", "))
 
 \* offset (Motion Path 1 §7).
@@ -68,7 +68,7 @@ CssGapRule(ts) ==
 CssGapItem(ts) ==
   LET isRepeat == Len(ts) = 1 /\ (IF ts = <<>> THEN FALSE ELSE ts[1].t = "function" /\ WebLower(ts[1].v) = N("repeat"))
       parts == CssCommas(ts[1].args)
-  IN IF isRepeat THEN [count |-> CssRawText(CssTrim(parts[1])), rules |-> [i \in 1..(Len(parts) - 1) |-> CssGapRule(CssTrim(parts[i + 1]))]] ELSE [count |-> <<>>, rules |-> <<CssGapRule(ts)>>]
+  IN IF isRepeat THEN [count |-> CssRawText(CssTrim(parts[1])), rules |-> [i \in 1..(Len(parts) - 1) |-> CssGapRule(CssNoSpace(parts[i + 1]))]] ELSE [count |-> <<>>, rules |-> <<CssGapRule(ts)>>]
 CssGapListText(items, Text(_)) ==
   LET Item(item) == LET texts == SvgJoin([i \in DOMAIN item.rules |-> Text(item.rules[i])], N(", ")) IN IF item.count = <<>> THEN texts ELSE N("repeat(") \o item.count \o N(", ") \o texts \o <<41>>
   IN SvgJoin([i \in DOMAIN items |-> Item(items[i])], N(", "))

@@ -2,6 +2,11 @@
 \* A stacking context's own box comes before all that is in it. The parts of a context are its contexts with a negative z-index, its
 \* blocks, its floats, its lines, its positioned boxes and its contexts with a positive z-index.
 MaxOrder == 2147483647
+\* Whether a node's box is an item of a flex or grid container, which paints as an inline block does.
+ViewIsItem(s, got, node) ==
+  LET up == LayoutUp(s, node)
+      display == IF up = Null THEN <<>> ELSE IF LayoutTarget(up) \in DOMAIN got.cx.known THEN LayoutValues(got, up)[N("display")] ELSE <<>>
+  IN IF display = N("contents") THEN ViewIsItem(s, got, up) ELSE display \in {N("flex"), N("inline-flex"), N("grid"), N("inline-grid")}
 ViewKey(s, got, node) ==
   LET order == got.cx.known[LayoutTarget(node)].order
       v == LayoutValues(got, node)
@@ -9,18 +14,19 @@ ViewKey(s, got, node) ==
       above == IF up = Null THEN [context |-> <<>>, own |-> <<>>] ELSE ViewKey(s, got, up)
       index == WebParseInteger(v[N("z-index")])
       isPlaced == v[N("position")] # N("static")
-      z == IF v[N("z-index")] = N("auto") \/ ~isPlaced THEN 0 ELSE index.i
-      isAtom == v[N("display")] \in {N("inline-block"), N("inline-flex"), N("inline-table"), N("inline-grid")}
+      isItem == ~isPlaced /\ ViewIsItem(s, got, node)
+      z == IF v[N("z-index")] = N("auto") \/ ~(isPlaced \/ isItem) THEN 0 ELSE index.i
+      isAtom == isItem \/ v[N("display")] \in {N("inline-block"), N("inline-flex"), N("inline-table"), N("inline-grid")}
   IN IF node.type # "pseudo" /\ (IF node.type = "pseudo" THEN FALSE ELSE ~WebIs(s, node, "Element")) THEN above
      ELSE IF LayoutIsTop(s, node) THEN
        LET list == WebTopLayer(s, got.doc)
            inner == <<MaxOrder, 2, 2 * WebIndexIn(list, LayoutElement(node)) + (IF node.type = "pseudo" THEN 0 ELSE 1)>>
        IN [context |-> inner, own |-> inner]
      ELSE IF up = Null \/ LayoutTarget(node) \notin DOMAIN got.cx.known THEN above
-     ELSE IF LayoutIsStacked(v) THEN LET inner == above.context \o <<z, 1, order>> IN [context |-> inner, own |-> inner]
+     ELSE IF LayoutIsStacked(v) \/ (isItem /\ v[N("z-index")] # N("auto")) THEN LET inner == above.context \o <<z, 1, order>> IN [context |-> inner, own |-> inner]
      ELSE IF isPlaced THEN [above EXCEPT !.own = above.context \o <<0, 1, order>>]
-     ELSE IF v[N("float")] # N("none") THEN [above EXCEPT !.own = @ \o <<0, -2, order>>] ELSE IF isAtom THEN [above EXCEPT !.own = @ \o <<0, -1, order>>] ELSE above
-ViewStartsLayer(got, node) == LET v == LayoutValues(got, node) IN LayoutIsStacked(v) \/ v[N("position")] # N("static") \/ v[N("float")] # N("none") \/ v[N("display")] \in {N("inline-block"), N("inline-flex"), N("inline-table"), N("inline-grid")}
+     ELSE IF v[N("float")] # N("none") /\ ~isItem THEN [above EXCEPT !.own = @ \o <<0, -2, order>>] ELSE IF isAtom THEN [above EXCEPT !.own = @ \o <<0, -1, order>>] ELSE above
+ViewStartsLayer(got, node) == LET v == LayoutValues(got, node) IN LayoutIsStacked(v) \/ v[N("position")] # N("static") \/ v[N("float")] # N("none") \/ v[N("display")] \in {N("inline-block"), N("inline-flex"), N("inline-table"), N("inline-grid")} \/ ViewIsItem(got.s, got, node)
 \* The element that takes a hit on a fragment.
 ViewTaker(s, frag) == IF frag.node.type = "pseudo" THEN frag.node.of ELSE IF frag.k = "text" THEN LET up == WebFlatParent(s, frag.node) IN IF WebIsShadowRoot(s, up) THEN O(s, up).slots.host ELSE up ELSE frag.node
 \* The last element before a node in its parent, with the last one in it, whose box paints before the node's text.
@@ -86,7 +92,9 @@ Document_caretPositionFromPoint(s, this, a) ==
       texts == SelectSeq(got.frags, LAMBDA one : one.k = "text" /\ (IF one.k = "text" THEN one.node.type # "pseudo" /\ WebIsIncludingAncestor(got.s, top, one.node) ELSE FALSE))
       near == texts[CHOOSE i \in DOMAIN texts : \A k \in DOMAIN texts : Away(texts[i]) < Away(texts[k]) \/ (Away(texts[i]) = Away(texts[k]) /\ i <= k)]
       units == O(got.s, near.node).slots.data
-      Gap(at) == LET offset == near.x + LayoutAdvance(units, near, at) - px IN IF offset < 0 THEN 0 - offset ELSE offset
+      Gap(at) == LET along == LayoutAdvance(units, near, at)
+                     offset == IF ~ModeIsTall(near.mode) THEN near.x + along - px ELSE IF near.mode = N("sideways-lr") THEN near.y + near.h - along - py ELSE near.y + along - py
+                 IN IF offset < 0 THEN 0 - offset ELSE offset
       best == CHOOSE at \in near.from..near.to : \A other \in near.from..near.to : Gap(at) < Gap(other) \/ (Gap(at) = Gap(other) /\ at <= other)
       roots == a[3]["shadowRoots"]
       place == IF EditIsText(s, top) THEN ViewOutside(got.s, top, EditPointAt(got.s, ViewOf(got.s, top), top, x, y), roots)

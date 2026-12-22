@@ -43,7 +43,7 @@ CssMatchSequence(items, k, ts, i, isEmpty) ==
       list == CssMatch(items[k], ts, i)
       Onward(r) == LET rest == CssMatchSequence(items, k + 1, ts, r.i, isEmpty /\ r.i = i) IN [j \in DOMAIN rest |-> [i |-> rest[j].i, v |-> r.v \o rest[j].v]]
       skipped == IF isEmpty THEN CssMatchSequence(items, k + 1, ts, i, TRUE) ELSE SelectSeq(CssMatchSequence(items, k + 1, ts, i, FALSE), LAMBDA r : r.i = i)
-  IN IF k > Len(items) THEN <<[i |-> i, v |-> <<>>]>> ELSE IF isComma /\ list = <<>> THEN skipped ELSE CssFirstEnds(ConcatMap(list, Onward))
+  IN IF k > Len(items) THEN <<[i |-> i, v |-> <<>>]>> ELSE IF isComma /\ (isEmpty \/ list = <<>>) THEN skipped ELSE CssFirstEnds(ConcatMap(list, Onward))
 CssMatchRepeat(g, ts, i, count) ==
   LET start == IF g.isComma /\ count > 0 THEN IF CssIsChar(ts, i, 44) THEN i + 1 ELSE 0 ELSE i
       list == IF start = 0 \/ count = g.most THEN <<>> ELSE SelectSeq(CssMatch(g.item, ts, start), LAMBDA r : r.i > i)
@@ -68,9 +68,10 @@ CssNumericTypes ==
    resolution |-> {"resolution"}, flex |-> {"flex"}] @@ ("length-percentage" :> {"length", "percentage"}) @@ ("angle-percentage" :> {"angle", "percentage"}) @@ ("number-token" :> {"number"})
 CssMathNames ==
   {N("calc"), N("min"), N("max"), N("clamp"), N("round"), N("mod"), N("rem"), N("sin"), N("cos"), N("tan"), N("asin"), N("acos"), N("atan"), N("atan2"), N("pow"), N("sqrt"),
-   N("hypot"), N("log"), N("exp"), N("abs"), N("sign"), N("-webkit-calc")}
+   N("hypot"), N("log"), N("exp"), N("abs"), N("sign"), N("-webkit-calc"), N("sibling-index"), N("sibling-count")}
 CssInBounds(n, g) ==
-  (g.least = Absent \/ ~NumLess(n, StrToNum(g.least))) /\ (g.most = Absent \/ ~NumLess(StrToNum(g.most), n))
+  (g.name # "resolution" \/ ~NumLess(n, PosZero)) /\ (g.least = Absent \/ ~NumLess(n, CssBoundOf(g.least))) /\ (g.most = Absent \/ ~NumLess(CssBoundOf(g.most), n))
+CssBoundOf(text) == LET token == CssTokensOf(text)[1] IN IF "raw" \in DOMAIN token THEN StrToNum(token.raw) ELSE StrToNum(text)
 CssMatchNumber(g, ts, i) ==
   LET token == ts[i]
       bases == CssNumericTypes[g.name]
@@ -79,8 +80,10 @@ CssMatchNumber(g, ts, i) ==
       hint == IF Cardinality(bases) = 2 THEN CHOOSE base \in bases : base # "percentage" ELSE "percentage"
       tree == CssMathOf(token, hint)
       base == IF tree = Absent THEN Absent ELSE CssMathBase(tree, hint)
+      plain == CssSimplified(tree, (<<37>> :> <<OneNum, <<>>>>) @@ CssAbsolute)
+      simple == IF bases = {"percentage"} /\ plain.k = "num" THEN CssNum(plain.n, <<37>>) ELSE CssSimplified(tree, CssAbsolute)
   IN CASE token.t = "function" /\ WebLower(token.v) \in CssMathNames ->
-            IF base = Absent THEN <<>> ELSE IF base \in bases THEN CssOnly([t |-> "math", tree |-> CssSimplified(tree, CssAbsolute), base |-> hint, isWhole |-> g.name = "integer", least |-> g.least, most |-> g.most], i) ELSE <<>>
+            IF base = Absent THEN <<>> ELSE IF base \in bases THEN CssOnly([t |-> "math", tree |-> simple, base |-> hint, isWhole |-> g.name = "integer", least |-> g.least, most |-> g.most], i) ELSE <<>>
        [] token.t \notin {"number", "dimension", "percentage"} -> <<>>
        [] unit \notin DOMAIN CssBases -> <<>>
        [] unit = <<>> /\ "length" \in bases /\ NumIsZero(n) -> CssOnly(CssNumberOf(PosZero, N("px")), i)
@@ -91,7 +94,7 @@ CssMatchType(g, ts, i) ==
   LET token == ts[i]
       name == g.name
       Identifier == CssOnly([t |-> "name", v |-> token.v], i)
-      isDashed == token.t = "ident" /\ Len(token.v) > 2 /\ token.v[1] = 45 /\ token.v[2] = 45
+      isDashed == token.t = "ident" /\ Len(token.v) >= (IF name = "dashed-ident" THEN 2 ELSE 3) /\ token.v[1] = 45 /\ token.v[2] = 45
   IN CASE name = "declaration-value" \/ name = "any-value" -> IF i > Len(ts) THEN <<>> ELSE <<[i |-> Len(ts) + 1, v |-> [k \in 1..(Len(ts) - i + 1) |-> CssRawPart(ts[i + k - 1])]]>>
        [] i > Len(ts) -> IF name \in DOMAIN CssTypes THEN CssMatch(CssTypes[name], ts, i) ELSE <<>>
        [] name = "color" -> CssMatchColor(ts, i)
@@ -102,16 +105,36 @@ CssMatchType(g, ts, i) ==
             IF token.t = "url" THEN CssOnly([t |-> "url", v |-> token.v], i)
             ELSE IF token.t = "function" /\ WebLower(token.v) = N("url") /\ Len(CssNoSpace(token.args)) = 1 /\ CssIsType(CssNoSpace(token.args), 1, "string")
             THEN CssOnly([t |-> "url", v |-> CssNoSpace(token.args)[1].v], i) ELSE IF name = "url" THEN CssMatch(CssTypes["url"], ts, i) ELSE <<>>
+       [] name \in {"counter-name", "counter-style-name"} ->
+            LET word == WebLower(token.v) IN
+            IF token.t # "ident" THEN <<>> ELSE IF word \in WebStyleWide \cup {N("default"), N("none")} THEN <<>> ELSE IF name = "counter-style-name" /\ word \in CssCounterStyleNames THEN CssOnly([t |-> "name", v |-> word], i) ELSE Identifier
        [] name \in {"custom-ident", "ident", "ident-token"} ->
             IF token.t = "ident" /\ (name # "custom-ident" \/ WebLower(token.v) \notin WebStyleWide \cup {N("default")}) THEN Identifier ELSE <<>>
+       [] name \in DOMAIN CssIdentTypes -> IF token.t = "ident" /\ (IF token.t = "ident" THEN WebLower(token.v) \notin WebStyleWide \cup {N("default")} \cup CssIdentTypes[name] ELSE FALSE) THEN Identifier ELSE <<>>
+       [] name = "local-name" ->
+            \* Words that mean something else alone are names beside others.
+            LET ends == {k \in i..Len(ts) : \A j \in i..k : ts[j].t = "ident"}
+                end == CHOOSE k \in ends : k + 1 \notin ends
+                words == SvgJoin([k \in 1..(end - i + 1) |-> <<[t |-> "name", v |-> ts[i + k - 1].v]>>], <<>>)
+            IN IF ends = {} THEN <<>> ELSE IF end = i /\ WebLower(token.v) \in WebStyleWide \cup {N("default")} THEN <<>> ELSE <<[i |-> end + 1, v |-> words]>>
+       [] name = "line-names" ->
+            LET names == CssNoSpace(token.args)
+                isNamed == \A k \in DOMAIN names : names[k].t = "ident" /\ (IF names[k].t = "ident" THEN WebLower(names[k].v) \notin WebStyleWide \cup {N("default"), N("span"), N("auto")} ELSE FALSE)
+            IN IF token.t = "block" /\ token.v = 91 THEN IF isNamed THEN CssOnly([t |-> "block", v |-> 91, args |-> [k \in DOMAIN names |-> [t |-> "name", v |-> names[k].v]]], i) ELSE <<>> ELSE <<>>
        [] name \in {"dashed-ident", "custom-property-name"} -> IF isDashed THEN Identifier ELSE <<>>
        [] name = "timeline-range-name" ->
             IF token.t = "ident" /\ WebLower(token.v) \in {N("cover"), N("contain"), N("entry"), N("exit"), N("entry-crossing"), N("exit-crossing"), N("scroll")} THEN CssOnly(CssWord(WebLower(token.v)), i) ELSE <<>>
        [] name \in {"top", "right", "bottom", "left"} -> CssMatchNumber([g EXCEPT !.name = "length"], ts, i) \o (IF CssIsWord(ts, i, N("auto")) THEN CssOnly(CssWord(N("auto")), i) ELSE <<>>)
+       [] name = "try-tactic" -> CssMatchTactics(ts, i, {})
        [] name = "unicode-range-token" -> CssMatchRange(ts, i)
        [] name \in DOMAIN CssTypes -> CssMatch(CssTypes[name], ts, i)
        [] name \in DOMAIN CssFunctions -> CssMatch(CssFunctions[name], ts, i)
        [] OTHER -> <<>>
+\* Tactics keep their order (CSS Anchor Positioning §4.3).
+CssMatchTactics(ts, i, seen) ==
+  LET word == IF CssIsType(ts, i, "ident") THEN WebLower(ts[i].v) ELSE <<>>
+      rest == CssMatchTactics(ts, i + 1, seen \cup {word})
+  IN IF word \in {N("flip-block"), N("flip-inline"), N("flip-start"), N("flip-x"), N("flip-y")} \ seen THEN [k \in DOMAIN rest |-> [rest[k] EXCEPT !.v = <<CssWord(word)>> \o @]] \o <<[i |-> i + 1, v |-> <<CssWord(word)>>]>> ELSE <<>>
 \* A range of characters (CSS Syntax §7), which other tokens spell.
 CssMatchRange(ts, i) ==
   LET ends == {k \in i..Len(ts) : CssIsChar(ts, k, 44)}
@@ -154,7 +177,8 @@ CssMathOf(token, hint) ==
       count == Len(items)
       most == CASE name \in {N("min"), N("max"), N("hypot")} -> 1000 [] name = N("clamp") -> 3 [] name \in {N("round"), N("mod"), N("rem"), N("atan2"), N("pow"), N("log")} -> 2 [] OTHER -> 1
       least == IF name \in {N("clamp"), N("mod"), N("rem"), N("atan2"), N("pow")} THEN most ELSE 1
-  IN IF count < least \/ count > most \/ \E i \in DOMAIN items : items[i] = Absent THEN Absent
+  IN IF name \in {N("sibling-index"), N("sibling-count")} THEN IF CssNoSpace(token.args) = <<>> THEN [k |-> "channel", v |-> name \o N("()")] ELSE Absent
+     ELSE IF count < least \/ count > most \/ \E i \in DOMAIN items : items[i] = Absent THEN Absent
      ELSE IF name \in {N("calc"), N("-webkit-calc")} THEN items[1]
      ELSE [k |-> "call", name |-> name, items |-> items, way |-> IF hasWay THEN WebLower(parts[1][1].v) ELSE N("nearest")]
 CssValueAt(ts, i, hint) ==
@@ -166,6 +190,7 @@ CssValueAt(ts, i, hint) ==
      CASE token.t = "number" -> Got(CssNum(StrToNum(token.raw), <<>>))
        [] token.t = "percentage" -> Got(CssNum(StrToNum(token.raw), <<37>>))
        [] token.t = "dimension" -> Got(IF word \in DOMAIN CssBases THEN CssNum(StrToNum(token.raw), word) ELSE Absent)
+       [] token.t = "channel" -> Got([k |-> "channel", v |-> token.v])
        [] token.t = "ident" -> Got(IF word \in DOMAIN CssConstants THEN CssNum(CssConstants[word], <<>>) ELSE Absent)
        [] token.t = "block" -> Got(IF token.v = 40 /\ inner.i = Len(CssTrim(token.args)) + 1 THEN inner.v ELSE Absent)
        [] token.t = "function" -> Got(IF word \in CssMathNames THEN CssMathOf(token, hint) ELSE Absent)
@@ -195,6 +220,7 @@ CssTypeOf(node, hint) ==
       Only(allowed, result) == IF isSame /\ known # <<>> THEN IF known[1] \in allowed THEN result ELSE Absent ELSE Absent
       isAngular == node.name \in {N("sin"), N("cos"), N("tan")}
   IN CASE node.k = "num" -> IF node.unit = Absent THEN Empty ELSE CssPower(IF node.unit = <<37>> THEN hint ELSE CssBases[node.unit], 1)
+       [] node.k = "channel" -> CssPure
        [] node.k = "negate" -> inner
        [] node.k = "invert" -> IF inner = Absent THEN Absent ELSE [d \in CssDimensions |-> 0 - inner[d]]
        [] node.k = "product" -> IF \E i \in DOMAIN types : types[i] = Absent THEN Absent ELSE [d \in CssDimensions |-> WebFold(LAMBDA sum, type : sum + type[d], 0, types)]
@@ -225,6 +251,7 @@ CssSimplified(node, units) ==
   LET items == [i \in DOMAIN node.items |-> CssSimplified(node.items[i], units)]
       item == CssSimplified(node.item, units)
   IN CASE node.k = "num" -> IF node.unit = Absent THEN node ELSE CssCanonical(units, node.n, node.unit)
+       [] node.k = "channel" -> LET key == CssChannelKey(node.v) IN IF key \in DOMAIN units THEN CssNum(IF units[key] = Absent THEN PosZero ELSE units[key], <<>>) ELSE node
        [] node.k = "negate" -> CssNegated(item)
        [] node.k = "invert" -> IF CssIsPure(item) THEN CssNum(NumDiv(OneNum, item.n), <<>>) ELSE IF item.k = "invert" THEN item.item ELSE [node EXCEPT !.item = item]
        [] node.k = "sum" -> CssSummed(items)
@@ -338,26 +365,6 @@ CssIdentUnit(units, i) ==
 WebHexText(n) == (IF n < 16 THEN <<>> ELSE WebHexText(n \div 16)) \o <<IF n % 16 < 10 THEN 48 + (n % 16) ELSE 87 + (n % 16)>>
 CssStringText(units) ==
   <<34>> \o ConcatMap(units, LAMBDA c : CASE c = 0 -> <<65533>> [] c < 32 \/ c = 127 -> <<92>> \o WebHexText(c) \o <<32>> [] c \in {34, 92} -> <<92, c>> [] OTHER -> <<c>>) \o <<34>>
-\* A function's arguments without the ones that say what is so without them.
-CssShortArgs(name, args) ==
-  LET n == Len(args)
-      IsWordAt(i, word) == IF i \in 1..n THEN args[i] = CssWord(word) ELSE FALSE
-      IsCommaAt(i) == IF i \in 1..n THEN args[i] = CssChar(44) ELSE FALSE
-      isEllipse == IsWordAt(1, N("ellipse"))
-      shape == IF isEllipse THEN 1 ELSE 0
-      far == IF IsWordAt(shape + 1, N("farthest-corner")) THEN shape + 1 ELSE shape
-      isCircle == IsWordAt(1, N("circle"))
-      isFar == isCircle /\ IsWordAt(2, N("farthest-corner"))
-      rest == SubSeq(args, far + 1, n)
-      IsMiddle(i) == IF i \in 1..n THEN args[i] = CssWord(N("center")) \/ (IF args[i].t = "number" THEN args[i].unit = <<37>> /\ args[i].n = NumFromInt(50) ELSE FALSE) ELSE FALSE
-      isRound == name \in {N("radial-gradient"), N("repeating-radial-gradient"), N("conic-gradient"), N("repeating-conic-gradient")}
-      middle == IF isRound THEN {i \in 1..(n - 3) : IsWordAt(i, N("at")) /\ IsMiddle(i + 1) /\ IsMiddle(i + 2) /\ IsCommaAt(i + 3)} ELSE {}
-  IN CASE name \in {N("counter"), N("counters")} /\ IsCommaAt(n - 1) /\ args[n].t \in {"word", "name", "raw"} /\ args[n].v = N("decimal") -> SubSeq(args, 1, n - 2)
-       [] name \in {N("linear-gradient"), N("repeating-linear-gradient")} /\ IsWordAt(1, N("to")) /\ IsWordAt(2, N("bottom")) /\ IsCommaAt(3) -> SubSeq(args, 4, n)
-       [] middle # {} -> LET i == CHOOSE i \in middle : TRUE IN CssShortArgs(name, SubSeq(args, IF i = 1 THEN 5 ELSE 1, IF i = 1 THEN n ELSE i - 1) \o SubSeq(args, IF i = 1 THEN n + 1 ELSE i + 3, n))
-       [] name \in {N("radial-gradient"), N("repeating-radial-gradient")} ->
-            IF isFar THEN <<args[1]>> \o SubSeq(args, 3, n) ELSE IF far = 0 THEN args ELSE IF rest # <<>> /\ rest[1] = CssChar(44) THEN Tail(rest) ELSE rest
-       [] OTHER -> args
 CssPartText(part) ==
   CASE part.t \in {"word", "raw"} -> part.v
     [] part.t = "name" -> IF part.v # <<>> /\ part.v[1] = 35 THEN part.v ELSE CssIdentText(part.v)
@@ -366,6 +373,7 @@ CssPartText(part) ==
     [] part.t = "char" -> <<part.v>>
     [] part.t = "number" -> CssNumberText(part.n) \o part.unit
     [] part.t = "color" -> CssColorText(part.color)
+    [] part.t = "tint" -> CssTintText(part)
     [] part.t = "math" -> CssMathText(part.tree, part.base)
     [] part.t = "block" -> <<part.v>> \o CssText(part.args) \o <<CssClosers[part.v]>>
     [] part.t = "space" -> <<>>
@@ -391,6 +399,7 @@ CssTreeText(node) ==
         ELSE IF item.k = "num" /\ NumLess(item.n, PosZero) THEN N(" - ") \o CssNumText(CssNegated(item)) ELSE N(" + ") \o CssTreeText(item)
       Multiplied(item) == IF item.k = "invert" THEN N(" / ") \o CssTreeText(item.item) ELSE N(" * ") \o CssTreeText(item)
   IN CASE node.k = "num" -> CssNumText(node)
+       [] node.k = "channel" -> node.v
        [] node.k = "negate" -> N("(-1 * ") \o CssTreeText(node.item) \o <<41>>
        [] node.k = "invert" -> N("(1 / ") \o CssTreeText(node.item) \o <<41>>
        [] node.k = "sum" -> <<40>> \o CssTreeText(items[1]) \o ConcatMap(Tail(items), Added) \o <<41>>
@@ -401,94 +410,4 @@ CssCallText(node) ==
   LET way == IF node.name = N("round") /\ node.way # N("nearest") THEN node.way \o N(", ") ELSE <<>>
       texts == [i \in DOMAIN node.items |-> CssBare(CssTreeText(node.items[i]))]
   IN node.name \o <<40>> \o way \o SvgJoin(texts, N(", ")) \o <<41>>
-CssMathText(tree, base) == IF tree.k = "call" THEN CssCallText(tree) ELSE N("calc(") \o CssBare(CssTreeText(tree)) \o <<41>>
-
-\* Colors (CSS Color 4): [space, c, alpha], whose channels are numbers, or Absent for none. The space rgb is
-\* the legacy one, with channels up to 255.
-CssColorOf(space, c, alpha) == [space |-> space, c |-> c, alpha |-> alpha]
-CssLegacyNames == {N("rgb"), N("rgba"), N("hsl"), N("hsla")}
-CssColorNames == CssLegacyNames \cup {N("hwb"), N("lab"), N("lch"), N("oklab"), N("oklch"), N("color")}
-CssColorSpaces ==
-  {N("srgb"), N("srgb-linear"), N("display-p3"), N("display-p3-linear"), N("a98-rgb"), N("prophoto-rgb"), N("rec2020"), N("xyz"), N("xyz-d50"), N("xyz-d65")}
-CssClamp(n, least, most) == IF NumIsNaN(n) THEN PosZero ELSE MathMin2(NumFromInt(most), MathMax2(NumFromInt(least), n))
-CssMatchColor(ts, i) ==
-  LET token == ts[i]
-      word == WebLower(token.v)
-      hex == WebStyleHex(token.v)
-      color == CssColorFunction(word, CssNoSpace(token.args))
-  IN CASE token.t = "ident" -> IF word \in CssTypes["color-word"].words THEN CssOnly(CssWord(word), i) ELSE <<>>
-       [] token.t \in {"hash", "digits"} -> IF hex = Absent THEN <<>> ELSE CssOnly([t |-> "color", color |-> hex], i)
-       [] token.t # "function" -> <<>>
-       [] word \in CssColorNames /\ ~CssIsWord(CssNoSpace(token.args), 1, N("from")) -> IF color = Absent THEN <<>> ELSE CssOnly([t |-> "color", color |-> color], i)
-       [] OTHER -> CssMatch(CssTypes["color"], ts, i)
-WebStyleHex(digits) ==
-  LET HexPair(i) == IF Len(digits) < 6 THEN 17 * WebHexValue(<<digits[i]>>, 1, 0) ELSE WebHexValue(SubSeq(digits, 2 * i - 1, 2 * i), 1, 0)
-  IN IF Len(digits) \notin {3, 4, 6, 8} \/ \E i \in DOMAIN digits : digits[i] \notin WebHexDigits THEN Absent
-     ELSE CssColorOf(N("rgb"), [i \in 1..3 |-> NumFromInt(HexPair(i))], IF Len(digits) \in {4, 8} THEN StrToNum(WebAlphaText(HexPair(4))) ELSE OneNum)
-\* A channel as [n, unit], Absent for none, or Empty where it's invalid.
-CssChannel(token) ==
-  LET list == CssMatchNumber([name |-> "number", least |-> Absent, most |-> Absent], <<token>>, 1) \o CssMatchNumber([name |-> "angle-percentage", least |-> Absent, most |-> Absent], <<token>>, 1)
-      part == list[1].v[1]
-  IN IF CssIsWord(<<token>>, 1, N("none")) THEN Absent ELSE IF list = <<>> THEN Empty ELSE IF part.t = "math" THEN IF part.tree.k = "num" THEN [n |-> part.tree.n, unit |-> part.tree.unit] ELSE Empty ELSE [n |-> part.n, unit |-> part.unit]
-CssColorFunction(name, given) ==
-  LET isSpace == name = N("color")
-      ts == IF isSpace THEN Tail(given) ELSE given
-      isLegacy == CssIsChar(ts, 2, 44)
-      count == IF isLegacy THEN (Len(ts) + 1) \div 2 ELSE IF Len(ts) = 5 THEN 4 ELSE 3
-      Place(i) == IF isLegacy THEN 2 * i - 1 ELSE IF i = 4 THEN 5 ELSE i
-      isShaped == /\ Len(ts) = Place(count) /\ count \in {3, 4}
-                  /\ IF isLegacy THEN name \in CssLegacyNames /\ \A i \in 1..(count - 1) : CssIsChar(ts, 2 * i, 44) ELSE count = 3 \/ CssIsChar(ts, 4, 47)
-      raw == [i \in 1..count |-> CssChannel(ts[Place(i)])]
-      c == [i \in 1..3 |-> raw[i]]
-      isHue(i) == (name \in {N("hsl"), N("hsla"), N("hwb")} /\ i = 1) \/ (name \in {N("lch"), N("oklch")} /\ i = 3)
-      IsFit(i) == raw[i] # Empty /\ (raw[i] = Absent \/ raw[i].unit \in (IF isHue(i) THEN {<<>>, N("deg"), N("grad"), N("rad"), N("turn")} ELSE {<<>>, <<37>>}))
-      isRgb == name \in {N("rgb"), N("rgba")}
-      isEven == ~isLegacy \/ ((\A i \in DOMAIN raw : raw[i] # Absent) /\ IF isRgb THEN raw[1].unit = raw[2].unit /\ raw[2].unit = raw[3].unit ELSE raw[2].unit = <<37>> /\ raw[3].unit = <<37>>)
-      \* A percentage is of the channel's whole.
-      Of(i, whole) == IF c[i] = Absent THEN Absent ELSE IF c[i].unit = <<37>> THEN NumDiv(NumMul(c[i].n, whole), NumFromInt(100)) ELSE c[i].n
-      Zero(n) == IF n = Absent THEN PosZero ELSE n
-      hue(i) == IF c[i] = Absent THEN Absent ELSE CssModulo(CssCanonical(CssAbsolute, c[i].n, c[i].unit).n, NumFromInt(360), TRUE)
-      Bounded(n, least, most) == IF n = Absent THEN Absent ELSE MathMax2(least, MathMin2(most, n))
-      hundred == NumFromInt(100)
-      alpha == IF count < 4 THEN OneNum ELSE IF raw[4] = Absent THEN Absent ELSE CssClamp(IF raw[4].unit = <<37>> THEN NumDiv(raw[4].n, hundred) ELSE raw[4].n, 0, 1)
-      Tenth(text) == StrToNum(text)
-      space == WebLower(given[1].v)
-      Share(i) == NumDiv(CssClamp(Zero(Of(i, hundred)), 0, 100), hundred)
-      Eights(share) == [i \in 1..3 |-> NumMul(share[i], NumFromInt(255))]
-      top == NumFromInt(1000000000)
-      low == NumNeg(top)
-  IN IF ~isShaped \/ (isSpace /\ (~CssIsType(given, 1, "ident") \/ space \notin CssColorSpaces)) THEN Absent
-     ELSE IF ~isEven \/ \E i \in 1..count : ~IsFit(i) THEN Absent
-     ELSE CASE isRgb -> CssColorOf(N("rgb"), [i \in 1..3 |-> CssClamp(Zero(Of(i, NumFromInt(255))), 0, 255)], Zero(alpha))
-            [] name \in {N("hsl"), N("hsla")} -> CssColorOf(N("rgb"), Eights(CssHslToRgb(Zero(hue(1)), Share(2), Share(3))), Zero(alpha))
-            [] name = N("hwb") -> CssColorOf(N("rgb"), Eights(CssHwbToRgb(Zero(hue(1)), Share(2), Share(3))), Zero(alpha))
-            [] name = N("lab") -> CssColorOf(N("lab"), <<Bounded(Of(1, hundred), PosZero, hundred), Of(2, NumFromInt(125)), Of(3, NumFromInt(125))>>, alpha)
-            [] name = N("lch") -> CssColorOf(N("lch"), <<Bounded(Of(1, hundred), PosZero, hundred), Bounded(Of(2, NumFromInt(150)), PosZero, top), hue(3)>>, alpha)
-            [] name = N("oklab") -> CssColorOf(N("oklab"), <<Bounded(Of(1, OneNum), PosZero, OneNum), Of(2, Tenth(N("0.4"))), Of(3, Tenth(N("0.4")))>>, alpha)
-            [] name = N("oklch") -> CssColorOf(N("oklch"), <<Bounded(Of(1, OneNum), PosZero, OneNum), Bounded(Of(2, Tenth(N("0.4"))), PosZero, top), hue(3)>>, alpha)
-            [] OTHER -> CssColorOf(IF space = N("xyz") THEN N("xyz-d65") ELSE space, [i \in 1..3 |-> Of(i, OneNum)], alpha)
-CssHslToRgb(h, s, l) ==
-  LET a == NumMul(s, MathMin2(l, NumSub(OneNum, l)))
-      At(n) == LET k == CssModulo(NumAdd(NumFromInt(n), NumDiv(h, NumFromInt(30))), NumFromInt(12), TRUE)
-                   low == MathMin2(MathMin2(NumSub(k, NumFromInt(3)), NumSub(NumFromInt(9), k)), OneNum)
-               IN NumSub(l, NumMul(a, MathMax2(NumNeg(OneNum), low)))
-  IN <<At(0), At(8), At(4)>>
-CssHwbToRgb(h, white, black) ==
-  LET sum == NumAdd(white, black)
-      pure == CssHslToRgb(h, OneNum, StrToNum(N("0.5")))
-      gray == NumDiv(white, sum)
-  IN IF ~NumLess(sum, OneNum) THEN <<gray, gray, gray>> ELSE [i \in 1..3 |-> NumAdd(NumMul(pure[i], NumSub(OneNum, sum)), white)]
-\* An alpha of a byte as two decimals where they give the byte back, and else as three.
-WebAlphaText(byte) ==
-  LET two == (byte * 200 + 255) \div 510
-      three == (byte * 2000 + 255) \div 510
-      Decimal(n, size) == LET digits == NumToString(NumFromInt(n)) IN NumToString(StrToNum(N("0.") \o [i \in 1..(size - Len(digits)) |-> 48] \o digits))
-  IN IF byte = 255 THEN <<49>> ELSE IF (two * 510 + 100) \div 200 = byte THEN Decimal(two, 2) ELSE Decimal(three, 3)
-CssColorText(color) ==
-  LET Channel(i) == IF color.c[i] = Absent THEN N("none") ELSE IF color.space = N("rgb") THEN NumToString(MathRound(color.c[i])) ELSE CssNumberText(color.c[i])
-      isPlain == color.alpha = OneNum
-      alpha == IF color.alpha = Absent THEN N("none") ELSE CssNumberText(color.alpha)
-      plain == Channel(1) \o <<32>> \o Channel(2) \o <<32>> \o Channel(3) \o (IF isPlain THEN <<>> ELSE N(" / ") \o alpha)
-  IN CASE color.space = N("rgb") -> (IF isPlain THEN N("rgb(") ELSE N("rgba(")) \o Channel(1) \o N(", ") \o Channel(2) \o N(", ") \o Channel(3) \o (IF isPlain THEN <<>> ELSE N(", ") \o alpha) \o <<41>>
-       [] color.space \in {N("lab"), N("lch"), N("oklab"), N("oklch")} -> color.space \o <<40>> \o plain \o <<41>>
-       [] OTHER -> N("color(") \o color.space \o <<32>> \o plain \o <<41>>
+CssMathText(tree, base) == IF tree.k = "call" THEN CssCallText(tree) ELSE IF tree.k = "channel" /\ tree.v[Len(tree.v)] = 41 THEN tree.v ELSE N("calc(") \o CssBare(CssTreeText(tree)) \o <<41>>

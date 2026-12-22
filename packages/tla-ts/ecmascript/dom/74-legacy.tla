@@ -177,7 +177,7 @@ NavigatorLanguage_get_language(s, this) == Ok(s, SV("en-US"))
 WebKeptArray(s, this, key, values) ==
   LET known == WebSlotOr(s, this, key, Null)
       made == WebFrozenArray(s, values)
-  IN IF known # Null THEN Ok(s, known) ELSE Ok(SetSlots(made.s, this, key :> Val(made)), Val(made))
+  IN IF known # Null THEN Ok(s, known) ELSE Ok(WebRemember(made.s, this, key :> Val(made)), Val(made))
 NavigatorLanguage_get_languages(s, this) == WebKeptArray(s, this, "languages", <<SV("en-US")>>)
 NavigatorOnLine_get_onLine(s, this) == Ok(s, True)
 NavigatorCookies_get_cookieEnabled(s, this) == Ok(s, True)

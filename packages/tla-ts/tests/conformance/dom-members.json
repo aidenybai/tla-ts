@@ -767,9 +767,8 @@
   },
   "css-conditional-5": {
     "members": 7,
-    "implemented": 2,
+    "implemented": 3,
     "missing": [
-      "CSSContainerRule.conditions",
       "Element.matchContainer",
       "ContainerQueryList.query",
       "ContainerQueryList.matches",
