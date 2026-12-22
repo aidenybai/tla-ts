@@ -6955,6 +6955,7 @@ const compileStoredCrossing = (
   if (kind === undefined) throw new TlaStepEngineFallback(`${key} of an unknown kind`);
   const result = REP_OF[kind];
   const program = addReference(unit, unit.natives.program);
+  const operator = addReference(unit, key);
   const repsJs = addReference(unit, reps);
   const values = `[${codes.map((c) => codeJs(unit, c)).join(", ")}]`;
   if (result !== "n") nextVersion(unit);
@@ -6962,10 +6963,10 @@ const compileStoredCrossing = (
   unit.isCrossing ||= !isPure;
   if (isPure) addCount(counts.pureCrossingSites, key);
   return isPure
-    ? { rep: "raw", js: `H.callPure(${program}, ${JSON.stringify(key)}, ${repsJs}, ${values})` }
+    ? { rep: "raw", js: `H.callPure(${program}, ${operator}, ${repsJs}, ${values})` }
     : {
         rep: result,
-        js: `H.cross(${program}, ${JSON.stringify(key)}, ${repsJs}, ${JSON.stringify(result)}, ${values})`,
+        js: `H.cross(${program}, ${operator}, ${repsJs}, ${JSON.stringify(result)}, ${values})`,
       };
 };
 
