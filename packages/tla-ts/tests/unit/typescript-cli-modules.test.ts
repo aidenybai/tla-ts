@@ -293,7 +293,7 @@ describe("the CLI with TypeScript files", () => {
         runNode(directory, "main.mjs").status,
         result.status,
         (result.stdout + result.stderr).includes("tla-ts can't load the module ./Other.js"),
-      ]).toEqual(isFound ? [0, 0, false] : [1, 75, true]);
+      ]).toEqual(isFound ? [0, 0, false] : [1, 255, true]);
     });
 
     describe.each([
