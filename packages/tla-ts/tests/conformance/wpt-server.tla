@@ -193,6 +193,29 @@ ServerPipes(units, i, name, args, acc) ==
        [] units[i] \in {32, 124} -> ServerPipes(units, i + 1, <<>>, <<<<>>>>, IF name = <<>> THEN acc ELSE Append(acc, <<name, <<<<>>>>>>))
        [] OTHER -> ServerPipes(units, i + 1, Append(name, units[i]), <<<<>>>>, acc)
 \* A file of the suite, with the changes that the query's pipe makes (header and status).
+ServerIsMarkup(path) == \E end \in {N(".html"), N(".htm"), N(".xht"), N(".xhtml"), N(".xml"), N(".svg")} : Len(path) >= Len(end) /\ SubSeq(path, Len(path) - Len(end) + 1, Len(path)) = end
+\* The value of what a file has between {{ and }}, or Absent.
+ServerValue(request, q, text) ==
+  LET parts == SelectSeq(WebSplitOn([i \in DOMAIN text |-> IF text[i] = 93 THEN 91 ELSE text[i]], 91), LAMBDA part : part # <<>>)
+      Is(name) == parts[1] = name /\ Len(parts) = 2
+      host == WebUrlPart(request.url.host)
+      port == IF request.url.port = Empty THEN N("80") ELSE request.url.port
+  IN CASE parts = <<>> -> Absent
+       [] Is(N("GET")) -> ServerFirst(q, parts[2], <<>>)
+       [] Is(N("headers")) -> ServerHeader(request, WebLower(parts[2]), <<>>)
+       [] Is(N("location")) ->
+            CASE parts[2] = N("scheme") -> request.url.scheme [] parts[2] = N("host") -> host \o <<58>> \o port [] parts[2] = N("hostname") -> host [] parts[2] = N("port") -> port
+              [] parts[2] \in {N("path"), N("pathname")} -> WebWritePath(request.url) [] parts[2] = N("server") -> request.url.scheme \o N("://") \o host \o <<58>> \o port
+              [] parts[2] = N("query") -> <<63>> \o (IF request.url.query = Empty THEN <<>> ELSE request.url.query) [] OTHER -> Absent
+       [] OTHER -> Absent
+ServerSub(request, q, bytes, isEscaped) ==
+  LET starts == {i \in 1..(Len(bytes) - 1) : bytes[i] = 123 /\ bytes[i + 1] = 123}
+      start == CHOOSE i \in starts : \A j \in starts : i <= j
+      ends == {i \in (start + 2)..(Len(bytes) - 1) : bytes[i] = 125 /\ bytes[i + 1] = 125}
+      end == CHOOSE i \in ends : \A j \in ends : i <= j
+      value == ServerValue(request, q, SubSeq(bytes, start + 2, end - 1))
+      text == IF value = Absent THEN SubSeq(bytes, start, end + 1) ELSE IF isEscaped THEN ServerEscape(value) ELSE value
+  IN IF starts = {} THEN bytes ELSE IF ends = {} THEN bytes ELSE SubSeq(bytes, 1, start - 1) \o text \o ServerSub(request, q, SubSeq(bytes, end + 2, Len(bytes)), isEscaped)
 ServerFile(request, store, q) ==
   LET file == WebResource(ServerOrigin \o WebWritePath(request.url))
       pipes == ServerPipes(ServerFirst(q, N("pipe"), <<>>), 1, <<>>, <<<<>>>>, <<>>)
@@ -202,9 +225,12 @@ ServerFile(request, store, q) ==
         IN CASE name = N("header") -> [answer EXCEPT !.response.list = IF Len(args) = 3 THEN Append(@, <<args[1], args[2]>>) ELSE FetchPut(@, args[1], args[2])]
              [] name = N("status") -> [answer EXCEPT !.response.status = ServerNumber(args[1])]
              [] name = N("trickle") /\ args[1] # <<>> /\ args[1][1] = 100 -> ServerWait(answer, ServerNumber(SubSeq(args[1], 2, Len(args[1]))) * 1000)
-             [] name = N("sub") -> answer
+             [] name = N("sub") -> [answer EXCEPT !.response.bytes = ServerSub(request, q, @, args[1] # N("none"))]
              [] OTHER -> Assert(FALSE, "tla-ts can't run a pipe of the web platform tests' server")
-      shown == WebAnswerFile(file)
+      path == WebWritePath(request.url)
+      isSub == FetchFind(path, N(".sub."), 1) # 0
+      given == WebAnswerFile(file)
+      shown == IF isSub THEN [given EXCEPT !.bytes = ServerSub(request, q, @, ServerIsMarkup(path))] ELSE given
       sized == IF file.type = <<>> THEN shown ELSE [shown EXCEPT !.list = Append(@, <<N("Content-Length"), IntUnits(Len(shown.bytes))>>)]
   IN IF file = Absent THEN [response |-> Absent, store |-> store] ELSE WebFold(Step, [response |-> sized, store |-> store], pipes)
 \* A handler that keeps some text for a token, and gives it back once: beacon's .py files.
@@ -291,4 +317,4 @@ PageAnswer(request, store) ==
        [] IsXhr(N("parse-headers.py")) -> LET value == ServerFirst(q, N("my-custom-header"), Absent) IN ServerReply(store, 200, open \o ServerIf(value # Absent, N("My-Custom-Header"), value), <<>>)
        [] Is(N("/auth.py")) \/ IsXhr(N("authentication.py")) -> ServerXhrLogin(request, store)
        [] FetchStarts(path, N("/xhr/resources/")) -> ServerXhr(request, store, q, SubSeq(path, 16, Len(path)))
-       [] OTHER -> [response |-> Absent, store |-> store]
+       [] OTHER -> ServerPages(request, store, q, path)

@@ -276,7 +276,8 @@ WebCompileHandler(s, target, name, body) ==
       made == Make(withs \o N("return {on") \o name \o N(": function ") \o function \o N("}.on") \o name)
       \* A body that ends the function's braces itself isn't one, though the text around it may parse.
       checked == IF WebClosesEarly(body, 1, 0) THEN Make(body) ELSE made
-      kept == Call(made.s, Val(made), Undefined, scopes)
+      plain == SetWebState(made.s, [parsed |-> [WebState(made.s).parsed EXCEPT ![made.s.evalCount] = ScriptHostOf(EnterRealm(made.s, page), ScriptPlain)]])
+      kept == Call(plain, Val(made), Undefined, scopes)
       s1 == SetSlots(kept.s, Val(kept), [sourceText |-> N("function on") \o name \o function])
       Settled(state, v) == Ok(SetSlots(state, target, [handlers |-> [WebHandlers(state, target) EXCEPT ![name].value = v]]), v)
   IN IF isElement /\ WebPageOfNode(s, target) = 0 THEN Ok(s, Null)

@@ -84,13 +84,14 @@ WebRunNavigation(s, task) ==
       asked == NavAsk(SetWebState(warned, [netDelay |-> 0]), task)
       rest == IF asked.r = Absent THEN Absent ELSE IF asked.r.kind = "error" THEN Absent ELSE WebFieldOr(asked.r, "rest", Absent)
       waited == WebState(asked.s).netDelay
-      delay == IF waited = 0 /\ task.url.scheme \in {N("http"), N("https")} THEN 1 ELSE waited + (IF rest = Absent THEN 0 ELSE rest.end.at)
-      whole == IF rest = Absent THEN asked.r ELSE [asked.r EXCEPT !.bytes = IF @ = Absent THEN @ ELSE @ \o ConcatMap(rest.parts, LAMBDA part : part.bytes)]
+      isStream == rest # Absent /\ (IF rest = Absent THEN FALSE ELSE LET mime == FetchMime(asked.r.list) IN IF mime = Absent THEN FALSE ELSE MimeEssence(mime) = N("text/html"))
+      delay == IF waited = 0 /\ task.url.scheme \in {N("http"), N("https")} THEN 1 ELSE waited + (IF rest = Absent \/ isStream THEN 0 ELSE rest.end.at)
+      whole == IF rest = Absent \/ isStream THEN asked.r ELSE [asked.r EXCEPT !.bytes = IF @ = Absent THEN @ ELSE @ \o ConcatMap(rest.parts, LAMBDA part : part.bytes)]
       later == [kind |-> "pageGot", url |-> task.url, how |-> task.how, navigation |-> task.navigation, r |-> whole]
   IN IF WebPage(s).navigation # task.navigation THEN s
      ELSE IF task.url.scheme = N("javascript") THEN NavScript(s, task)
      ELSE IF WebPage(warned).navigation # task.navigation \/ WebPage(warned).isClosed THEN warned
-     ELSE IF rest # Absent /\ (IF rest = Absent THEN FALSE ELSE rest.end.kind = "never") THEN asked.s
+     ELSE IF rest # Absent /\ ~isStream /\ (IF rest = Absent THEN FALSE ELSE rest.end.kind = "never") THEN asked.s
      ELSE IF delay = 0 THEN NavGot(asked.s, later) ELSE WebAddTimer(asked.s, NumFromInt(delay), later).s
 \* Fires beforeunload at the documents that would go away (§7.4.2.4). Nobody is there to answer a prompt, so none stops it.
 NavWarn(s) ==
@@ -154,6 +155,9 @@ NavSource(s, how, url, r) ==
        [] url.scheme = N("about") -> [kind |-> "html", type |-> N("text/html"), charset |-> N("utf-8"), text |-> <<>>]
        [] r.status \in {204, 205} \/ isAttached \/ r.bytes = Absent -> Absent
        [] NavIsRefused(s, r.list, url) -> NavError
+       [] type = N("text/html") /\ WebFieldOr(r, "rest", Absent) # Absent ->
+            LET name == EncodingGet(text.charset) IN
+            [parts |-> [i \in DOMAIN r.rest.parts |-> <<r.rest.parts[i].at, EncodingText(r.rest.parts[i].bytes, name)>>], end |-> IF r.rest.end.kind = "never" THEN Absent ELSE r.rest.end.at] @@ Shown("html", text.units)
        [] type = N("text/html") -> Shown("html", text.units)
        [] MimeIsXml(mime) -> Shown("xml", text.units)
        [] isText -> Shown("text", N("<pre>\n") \o Escaped(text.units))
@@ -471,13 +475,12 @@ NavFollow(s, element, url, target, how) ==
       policy == IF N("noreferrer") \in rels THEN N("no-referrer") ELSE WebLower(WebAttrOr(s, element, N("referrerpolicy"), <<>>))
       task == [kind |-> "navigate", url |-> url, target |-> WebProxy(chosen.s, chosen.v), how |-> [how EXCEPT !.policy = IF policy \in NetPolicies THEN policy ELSE <<>>, !.element = IF how.element = Null THEN element ELSE how.element], form |-> element]
       added == WebAddTimer(chosen.s, NumFromInt(0), task)
-  IN IF chosen.v = 0 THEN s ELSE SetSlots(added.s, element, [planned |-> added.v])
+  IN IF chosen.v = 0 THEN s ELSE IF ~WebIsHtml(s, element, {N("form")}) THEN NavGo(chosen.s, chosen.v, url, task.how) ELSE SetSlots(added.s, element, [planned |-> added.v])
 WebFollow(s, link) ==
   LET url == WebEncodingParse(s, O(s, link).slots.doc, WebAttrOf(s, link, N("href"))) IN
   IF ~url.ok THEN s ELSE IF WebHasAttr(s, link, N("download")) THEN NaviFire(s, "push", url.url, FALSE, [NaviRequest EXCEPT !.element = link, !.file = Str(WebAttrOf(s, link, N("download")))]).s ELSE NavFollow(s, link, url.url, NavTargetOf(s, link, Absent), NavPlain)
 NavRunFollow(s, task, order) ==
-  LET planned == WebSlotOr(s, task.form, "planned", 0) IN
-  IF WebIsHtml(s, task.form, {N("form")}) /\ planned # order THEN s ELSE NavGo(s, WebPageOf(s, task.target), task.url, task.how)
+  IF WebSlotOr(s, task.form, "planned", 0) # order THEN s ELSE NavGo(s, WebPageOf(s, task.target), task.url, task.how)
 \* Submits a form whose submit event let it, or that a script submitted.
 NavSubmit(s, form, submitter) ==
   LET doc == O(s, form).slots.doc

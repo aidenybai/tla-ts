@@ -185,9 +185,10 @@ WebInsertWith(s, node, parent, child, isSuppressed) ==
             IN IF isSuppressed THEN placed ELSE WebQueueTree(placed, parent, nodes, <<>>, before, child)
       entered == ConcatMap(nodes, LAMBDA x : WebIncludingDescendants(s1, x))
       noted == IF WebState(s1).hasScoped THEN WebNoteScoped(s1, entered) ELSE s1
-      s2 == WebConnect(IF WebState(s1).definitions = <<>> THEN noted ELSE WebCustomConnected(noted, entered), entered)
+      met == IF WebState(s1).definitions = <<>> THEN noted ELSE WebCustomConnected(noted, entered)
+      s2 == WebConnect(met, entered)
   IN IF nodes = <<>> THEN s ELSE IF ~WebIsConnected(s1, parent) THEN s1
-     ELSE IF WebIsHtml(s1, parent, {N("script")}) THEN WebConnectScript(s2, parent) ELSE WebStyleChanged(s2, parent)
+     ELSE IF WebIsScript(s1, parent) THEN WebConnect(WebConnectScript(met, parent), entered) ELSE WebStyleChanged(s2, parent)
 \* The steps of a style element whose text or children changed (HTML §4.2.6).
 WebStyleChanged(s, node) == IF WebIsHtml(s, node, {N("style")}) /\ WebIsConnected(s, node) THEN WebLoadStyle(s, node) ELSE s
 WebInsertEach(s, nodes, parent, child, doc) ==
@@ -208,7 +209,7 @@ WebConnect(s, nodes) ==
   ELSE IF WebIsLoading(s, Head(nodes)) THEN WebStopWhere("a resource element that enters a document")
   ELSE IF ~WebIs(s, Head(nodes), "Element") THEN WebConnect(s, Tail(nodes))
   ELSE IF WebIsHtml(s, Head(nodes), WebFramers) THEN WebConnect(WebConnectFrame(s, Head(nodes)), Tail(nodes))
-  ELSE IF WebIsHtml(s, Head(nodes), {N("script")}) THEN WebConnect(WebConnectScript(s, Head(nodes)), Tail(nodes))
+  ELSE IF WebIsScript(s, Head(nodes)) THEN WebConnect(WebConnectScript(s, Head(nodes)), Tail(nodes))
   ELSE IF WebState(s).hasMirrors /\ WebIsHtml(s, Head(nodes), {N("option"), N("selectedcontent")}) THEN WebConnect(WebMirrorsConnected(s, Head(nodes)), Tail(nodes))
   ELSE IF WebIsHtml(s, Head(nodes), {N("style"), N("link")}) THEN WebConnect(WebLoadStyle(s, Head(nodes)), Tail(nodes))
   ELSE WebConnect(s, Tail(nodes))

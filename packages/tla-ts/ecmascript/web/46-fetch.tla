@@ -6,6 +6,10 @@ WebServed == [origin |-> <<>>, others |-> {}]
 \* What the page's server answers a request, as [response, store], with Absent for no response where it serves files alone.
 WebAnswer(request, store) == [response |-> Absent, store |-> store]
 \* The host serves files, so a URL's query makes no difference.
+\* The page's file at a URL, or Absent for one that only the server can answer, as it may for a query.
+WebResourceAt(url) == IF url.scheme = N("data") \/ url.query \in {Empty, <<>>} THEN WebResourceOf(url) ELSE Absent
+\* The page's file whose text the page has.
+WebTextAt(url) == LET file == WebResourceAt(url) IN IF file = Absent THEN Absent ELSE IF file.text = Absent THEN Absent ELSE file
 WebResourceOf(url) == IF url.scheme = N("data") THEN WebDataResource(WebWriteUrlWithout(url)) 
   ELSE LET own == WebResource(WebWriteUrlWithout([url EXCEPT !.query = Empty])) IN
        IF own = Absent /\ WebWriteOrigin(url) \in WebServed.others THEN WebResource(WebServed.origin \o WebWritePath(url)) ELSE own
@@ -458,8 +462,7 @@ WebFetched(s, task) ==
       size == IF task.plan.keepalive /\ task.plan.body # Absent THEN Len(task.plan.body) ELSE 0
       later == [kind |-> "fetchGot", cell |-> task.cell, r |-> got.r, size |-> size, start |-> WebNowNumber(s), url |-> task.plan.urls[1], initiator |-> N("fetch")]
       delay == WebState(got.s).netDelay
-  IN IF Slots(s, task.cell).isDone THEN s ELSE IF task.plan.integrity # <<>> THEN WebStopWhere("a fetch with integrity metadata")
-     ELSE IF delay = 0 THEN WebFetchGot(got.s, later) ELSE WebAddTimer(got.s, NumFromInt(delay), later).s
+  IN IF Slots(s, task.cell).isDone THEN s ELSE IF delay = 0 THEN WebFetchGot(got.s, later) ELSE WebAddTimer(got.s, NumFromInt(delay), later).s
 WebFetchGot(s, got) ==
   LET response == FetchResponse(s, got.r)
       e == StreamTypeError(s)

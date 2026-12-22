@@ -1,9 +1,10 @@
 \* Dynamic markup insertion (HTML §8.4). While a script runs for a document's parser, or once document.open made one, the document's
-\* slot parser is [h, written, nesting, isCreated, isClosed, blocking]: the parser without its state, the markup that waits to be
-\* parsed, how many of the parser's scripts are running, and the script that the parser waits for, or Absent.
+\* slot parser is [h, written, nesting, isCreated, isClosed, blocking, stream]: the parser without its state, the markup that waits to be
+\* parsed, how many of the parser's scripts are running, the script that the parser waits for, or Absent, and the number of the response
+\* that it reads from as its parts come, or 0.
 MarkupParser(s, doc) == WebSlotOr(s, doc, "parser", Absent)
 MarkupKeep(s, doc, p) == SetSlots(s, doc, [parser |-> p])
-MarkupStart(h) == [h |-> [h EXCEPT !.s = Absent], written |-> <<>>, nesting |-> 0, isCreated |-> FALSE, isClosed |-> FALSE, blocking |-> Absent]
+MarkupStart(h) == [h |-> [h EXCEPT !.s = Absent], written |-> <<>>, nesting |-> 0, isCreated |-> FALSE, isClosed |-> FALSE, blocking |-> Absent, stream |-> 0]
 \* Runs a script for a parser, which then reads what the script wrote before the rest of its input.
 MarkupDuring(h, Run(_)) ==
   LET doc == h.doc
@@ -13,7 +14,14 @@ MarkupDuring(h, Run(_)) ==
       now == MarkupParser(ran, doc)
       input == IF now.written = <<>> THEN h.in ELSE now.written \o SubSeq(h.in, h.pos, Len(h.in))
       after == [now.h EXCEPT !.s = MarkupKeep(ran, doc, IF old = Absent THEN Absent ELSE [now EXCEPT !.nesting = p.nesting, !.written = <<>>]), !.in = input, !.pos = IF now.written = <<>> THEN h.pos ELSE 1]
-  IN IF old = Absent /\ now.blocking # Absent THEN MarkupUnblock(after, now.blocking) ELSE after
+      wait == IF now.blocking = Absent THEN 0 ELSE now.blocking.ready - WebState(ran).time
+      parked == MarkupKeep(ran, doc, [now EXCEPT !.nesting = 0, !.isClosed = TRUE, !.written = SubSeq(input, after.pos, Len(input)), !.h = [after EXCEPT !.s = Absent, !.in = <<>>, !.pos = 1]])
+  IN IF old # Absent \/ now.blocking = Absent THEN after ELSE IF wait <= 0 THEN MarkupUnblock(after, now.blocking)
+     ELSE [after EXCEPT !.s = MarkupUnblockLater(parked, doc), !.isDone = TRUE]
+\* Goes on with a document's parser when the script that it waits for is there.
+MarkupUnblockLater(s, doc) ==
+  LET wait == MarkupParser(s, doc).blocking.ready - WebState(s).time IN
+  WebInPage(s, WebPageOf(s, doc), LAMBDA t : WebAddTimer(t, NumFromInt(IF wait > 0 THEN wait ELSE 0), [kind |-> "unblock", doc |-> doc])).s
 MarkupScript(h, element) == MarkupDuring(h, LAMBDA t : WebPrepareScript(t, element))
 MarkupUnblock(h, queued) == MarkupDuring(h, LAMBDA t : WebExecuteScript(t, queued.element, queued.code))
 \* Whether a script that would block the parser has to wait, since another script or no parser's script wrote it.
@@ -51,7 +59,7 @@ MarkupFeed(s, doc, units) ==
       fed == MarkupKeep(h.s, doc, [now EXCEPT !.h = [h EXCEPT !.s = Absent, !.in = <<>>, !.pos = 1], !.written = left])
       isLater == now.blocking # Absent /\ p.nesting = 0
   IN IF p.blocking # Absent THEN MarkupKeep(s, doc, [p EXCEPT !.written = text])
-     ELSE IF isLater THEN WebInPage(fed, WebPageOf(s, doc), LAMBDA t : WebAddTimer(t, NumFromInt(0), [kind |-> "unblock", doc |-> doc])).s ELSE fed
+     ELSE IF isLater THEN MarkupUnblockLater(fed, doc) ELSE fed
 \* Runs the script that a parser waits for, once it's there, and goes on.
 MarkupResume(s, doc) ==
   LET p == MarkupParser(s, doc)
@@ -69,6 +77,19 @@ MarkupEnd(s, doc) ==
       ended == MarkupKeep(h.s, doc, Absent)
   IN IF WebPageOf(ended, doc) = 0 THEN SetSlots(ended, doc, [readiness |-> "complete"]) ELSE WebInPage(ended, WebPageOf(ended, doc), LAMBDA t : [s |-> WebEndParsing(t)]).s
 
+\* Parses a page as the parts of its response come, each <<when, units>>.
+MarkupStream(s, doc, h, units, parts, end) ==
+  LET stream == WebNextId(s)
+      fed == MarkupFeed(MarkupKeep(stream.s, doc, [MarkupStart(h) EXCEPT !.stream = stream.v]), doc, units)
+      Later(t, part) == WebAddTimer(t, NumFromInt(part[1]), [kind |-> "more", doc |-> doc, stream |-> stream.v, units |-> part[2], isLast |-> FALSE]).s
+      last == [kind |-> "more", doc |-> doc, stream |-> stream.v, units |-> <<>>, isLast |-> TRUE]
+      queued == WebFold(Later, fed, parts)
+  IN IF end = Absent THEN queued ELSE WebAddTimer(queued, NumFromInt(end), last).s
+MarkupMore(s, task) ==
+  LET p == MarkupParser(s, task.doc)
+      isCurrent == p # Absent /\ (IF p = Absent THEN FALSE ELSE p.stream = task.stream /\ ~p.h.isDone)
+  IN IF ~isCurrent THEN s ELSE IF ~task.isLast THEN MarkupFeed(s, task.doc, task.units)
+     ELSE IF p.blocking # Absent THEN MarkupKeep(s, task.doc, [p EXCEPT !.isClosed = TRUE]) ELSE MarkupEnd(s, task.doc)
 \* The document open steps.
 MarkupForget(s, v) == SetSlots(s, v, [listeners |-> <<>>, handlers |-> <<>>])
 MarkupOpen(s, doc) ==
@@ -78,7 +99,7 @@ MarkupOpen(s, doc) ==
       p == MarkupParser(s, doc)
       entry == WebPageAt(s, from).document
       url == WebDocumentUrl(s, entry)
-      origin == IF id = 0 THEN WebDocumentUrl(s, doc) ELSE NavOriginAt(s, id)
+      origin == NavOriginAt(s, IF id = 0 THEN WebHomeOf(s, doc) ELSE id)
       isRunning == IF p = Absent THEN FALSE ELSE p.nesting > 0
       stopped == IF id = 0 THEN s ELSE SetWebPageAt(s, id, [navigation |-> 0])
       forgotten == WebFold(MarkupForget, IF id = 0 THEN stopped ELSE MarkupForget(stopped, WebWindowAt(s, id)), WebIncludingDescendants(s, doc))

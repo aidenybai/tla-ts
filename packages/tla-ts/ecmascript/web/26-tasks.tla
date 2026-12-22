@@ -2,6 +2,9 @@
 \* [at, order, nesting, task], in the order that they run, and time the page's clock in whole
 \* milliseconds since the time origin, which comes before any script runs. It moves on to the time of
 \* the next task, and by a tenth of a millisecond when a script reads it.
+\* Math.random from the page's seed, by Park and Miller's generator, whose products are exact.
+WebRandom(s) ==
+  LET next == NumRem(NumMul(WebState(s).random, NumFromInt(16807)), NumFromInt(2147483647)) IN Ok(SetWebState(s, [random |-> next]), Num(NumDivide(next, NumFromInt(2147483647))))
 WebEnterScript(s) == SetWebState(s, [depth |-> WebState(s).depth + 1])
 \* Cleans up after running script, whose result is r: a microtask checkpoint where no script runs.
 WebLeaveScript(r) ==
@@ -133,6 +136,7 @@ WebRunTask(s, timer) ==
     [] task.kind = "navigate" -> NavRunFollow(s, task, timer.order)
     [] task.kind = "pageGot" -> NavGot(s, task)
     [] task.kind = "unblock" -> MarkupResume(s, task.doc)
+    [] task.kind = "more" -> MarkupMore(s, task)
     [] task.kind = "close" -> NavRunClose(s)
     [] task.kind = "message" -> WebRunMessage(s, task)
     [] task.kind = "port" -> WebRunPort(s, task)
@@ -141,6 +145,10 @@ WebRunTask(s, timer) ==
     [] task.kind = "broadcast" -> WebRunBroadcast(s, task)
     [] task.kind = "page" -> WebRunNavigation(s, task)
     [] task.kind = "script" -> WebRunQueuedScript(s, task)
+    [] task.kind = "ordered" -> ScriptRunOrdered(s)
+    [] task.kind = "deferred" -> WebFinishParsing(s)
+    [] task.kind = "imported" -> WebLeaveScript(Ok(ScriptImported(WebEnterScript(s), task), Undefined)).s
+    [] task.kind = "importedAll" -> WebLeaveScript(Ok(ContinueDynamicImport(Ok(WebEnterScript(s), task.entry.m), task.capability, task.phase).s, Undefined)).s
     [] task.kind = "fire" -> SetWebPage(WebFire(s, task.element, task.type).s, [delays |-> WebPage(s).delays \ {task.element}])
     [] task.kind = "hashChange" -> WebHashChange(s, task)
     [] task.kind = "fetched" -> WebFetched(s, task)

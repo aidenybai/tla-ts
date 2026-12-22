@@ -213,7 +213,7 @@ HtmlAddAttributes(s, element, attrs, i) == IF i > Len(attrs) THEN s ELSE HtmlAdd
 \* Counts what keeps scripts from writing to a document.
 HtmlGuard(s, doc, n) == SetSlots(s, doc, [guard |-> WebSlotOr(s, doc, "guard", 0) + n])
 \* Creates an element for a token, and returns the new state and the element.
-HtmlCreate(s, t, ns, parent, isFragment) ==
+HtmlCreate(s, t, ns, parent, isFragment, owner) ==
   LET doc == O(s, parent).slots.doc
       marks == {i \in DOMAIN t.attrs : t.attrs[i].name = N("is")}
       is == IF marks = {} \/ ns # "html" THEN Absent ELSE t.attrs[CHOOSE i \in marks : TRUE].value
@@ -223,8 +223,8 @@ HtmlCreate(s, t, ns, parent, isFragment) ==
       element == WebCreateElement(IF isCustom THEN HtmlGuard(WebReactions(WebCheckpoint(s)), doc, 1) ELSE s, doc, HtmlNamespaces[ns], Null, t.name, is, isCustom, registry)
       free == IF isCustom THEN HtmlGuard(element.s, doc, -1) ELSE element.s
       s0 == IF isKept THEN SetSlots(free, element.v, [isKept |-> TRUE]) ELSE free
-      s1 == IF ns # "html" THEN s0 ELSE IF t.tag = "script" THEN SetSlots(s0, element.v, [isParserInserted |-> TRUE])
-            ELSE IF t.tag = "select" THEN SetSlots(s0, element.v, [isParsing |-> TRUE]) ELSE s0
+      s1 == IF t.name = N("script") /\ ns # "mathml" THEN SetSlots(s0, element.v, [isParserInserted |-> TRUE, parserDoc |-> owner])
+            ELSE IF ns # "html" THEN s0 ELSE IF t.tag = "select" THEN SetSlots(s0, element.v, [isParsing |-> TRUE]) ELSE s0
       s2 == HtmlAddAttributes(s1, element.v, [i \in DOMAIN t.attrs |-> HtmlAttribute(t.attrs[i], ns)], 1)
   IN [s |-> IF isCustom THEN WebReact(Ok(s2, Undefined)).s ELSE s2, v |-> element.v]
 HtmlPut(s, node, at) ==
@@ -235,7 +235,7 @@ HtmlIsPoint(t, ns) ==
   \/ ns = "math" /\ t.name = N("annotation-xml")
      /\ \E i \in DOMAIN t.attrs : t.attrs[i].name = N("encoding") /\ WebLower(t.attrs[i].value) \in {N("text/html"), N("application/xhtml+xml")}
 HtmlAddAt(h, t, ns, at) ==
-  LET made == HtmlCreate(h.s, t, ns, at.parent, h.context # Absent)
+  LET made == HtmlCreate(h.s, t, ns, at.parent, h.context # Absent, h.doc)
       owned == IF h.form = Null \/ ns # "html" \/ HtmlHasTemplate(h) THEN made.s ELSE WebAssociate(made.s, made.v, h.form, at.parent)
       isReacting == WebState(owned).definitions # <<>> /\ h.context = Absent
       placed == IF isReacting THEN WebReact(Ok(HtmlPut(WebReactions(owned), made.v, at), Undefined)).s ELSE HtmlPut(owned, made.v, at)
@@ -392,7 +392,7 @@ HtmlOpenShadow(from, t) ==
                               assignment |-> IF Value(N("shadowrootslotassignment")) = N("manual") THEN "manual" ELSE "named",
                               delegates |-> Bool(Named(N("shadowrootdelegatesfocus")) # {}), clonable |-> Bool(Named(N("shadowrootclonable")) # {}),
                               serializable |-> Bool(Named(N("shadowrootserializable")) # {})], registry)
-      template == HtmlCreate(made.s, t, "html", host, TRUE)
+      template == HtmlCreate(made.s, t, "html", host, TRUE, h.doc)
       s1 == SetSlots(SetSlots(template.s, template.v, [content |-> Val(made)]), Val(made), [isDeclarative |-> TRUE, isAvailable |-> TRUE, isKept |-> isKept])
       isPlain == WebShadowOf(h.s, host) # Null \/ IsAbrupt(made)
       opened == IF isPlain THEN HtmlAdd(HtmlMark(h), t) ELSE [HtmlMark(h) EXCEPT !.s = s1, !.stack = Append(@, HtmlEntry(template.v, "html", t.name, FALSE))]
@@ -549,7 +549,7 @@ HtmlAdoptBlock(h, active, open, block) ==
       inner == HtmlAdoptInner([h |-> h, last |-> furthest.el, bookmark |-> active, isMoved |-> FALSE], open, block - 1, 1)
       s1 == HtmlPut(inner.h.s, inner.last, HtmlLocation(inner.h, h.stack[open - 1]))
       at == HtmlInside(inner.h, furthest.el, Null)
-      made == HtmlCreate(s1, formatting.token, "html", at.parent, h.context # Absent)
+      made == HtmlCreate(s1, formatting.token, "html", at.parent, h.context # Absent, h.doc)
       s2 == WebInsert(HtmlMoveChildren(made.s, WebChildren(made.s, furthest.el), made.v), made.v, at.parent, at.child)
       old == HtmlPlaceOf(inner.h.active, Len(inner.h.active), formatting.el)
       others == HtmlWithout(inner.h.active, old)
@@ -569,7 +569,7 @@ HtmlAdoptInner(r, open, i, count) ==
   LET h == r.h
       active == HtmlPlaceOf(h.active, Len(h.active), h.stack[i].el)
       token == h.active[active].token
-      made == HtmlCreate(h.s, token, "html", HtmlInside(h, h.stack[open - 1].el, Null).parent, h.context # Absent)
+      made == HtmlCreate(h.s, token, "html", HtmlInside(h, h.stack[open - 1].el, Null).parent, h.context # Absent, h.doc)
   IN IF active = 0 \/ count > 3
      THEN HtmlAdoptInner([r EXCEPT !.h = [h EXCEPT !.stack = HtmlWithout(@, i), !.active = IF active = 0 THEN @ ELSE HtmlWithout(@, active)],
                                    !.bookmark = IF active # 0 /\ active < @ THEN @ - 1 ELSE @], open, i - 1, count + 1)
@@ -727,9 +727,14 @@ HtmlIsBreakout(t) ==
 HtmlBreakOut(h) == LET node == HtmlCurrent(h) IN IF node.tag \in HtmlMathTexts \/ node.isPoint \/ node.ns = "html" THEN h ELSE HtmlBreakOut(HtmlPop(h))
 HtmlForeignEnd(h, t, i) ==
   CASE i = 1 -> h
+    [] i = Len(h.stack) /\ h.stack[i].ns = "svg" /\ t.name = N("script") /\ h.stack[i].name = t.name -> HtmlForeignScript(h)
     [] WebLower(h.stack[i].name) = t.name -> HtmlCut(h, i)
     [] h.stack[i - 1].ns = "html" -> HtmlRules(h, t)
     [] OTHER -> HtmlForeignEnd(h, t, i - 1)
+HtmlForeignScript(h) ==
+  LET element == HtmlCurrent(h).el
+      popped == HtmlPop(HtmlFlush(h))
+  IN IF h.context # Absent THEN [popped EXCEPT !.s = SetSlots(@, element, [isStarted |-> TRUE])] ELSE MarkupScript([popped EXCEPT !.s = WebCheckpoint(@)], element)
 HtmlForeign(h, t) ==
   CASE t.type = "chars" ->
          LET next == HtmlAddText(h, IF t.kind = "null" THEN <<65533>> ELSE t.data) IN IF t.kind = "text" THEN HtmlNotOk(next) ELSE next
@@ -740,7 +745,7 @@ HtmlForeign(h, t) ==
          LET ns == HtmlAdjusted(h).ns
              name == IF ns = "svg" /\ t.name \in DOMAIN HtmlSvgTags THEN HtmlSvgTags[t.name] ELSE t.name
              next == HtmlAddForeign(h, [t EXCEPT !.name = name], ns)
-         IN IF t.isSelfClosing THEN HtmlPop(next) ELSE next
+         IN IF ~t.isSelfClosing THEN next ELSE IF ns = "svg" /\ t.name = N("script") THEN HtmlForeignScript(next) ELSE HtmlPop(next)
     [] OTHER -> HtmlForeignEnd(h, t, Len(h.stack))
 
 \* Runs a parser until it stops parsing.

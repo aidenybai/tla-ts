@@ -58,10 +58,19 @@ NetReferrer(s, q, url) ==
 \* Main fetch (§4.1), of which NetFetch is the steps for a request's first URL.
 \* The response's timing is what Resource Timing shows of it.
 NetFetch(s, q) ==
-  LET got == NetMain(s, q)
+  LET got == NetVerified(NetMain(s, q), q)
       mime == FetchMime(got.r.list)
       timing == [isShared |-> ~got.r.isUntimed, status |-> got.r.status, size |-> Len(got.r.bytes), content |-> IF mime = Absent THEN <<>> ELSE MimeEssence(mime), server |-> FetchGet(got.r.list, N("server-timing"))]
-  IN [got EXCEPT !.r = IF @.kind = "error" THEN @ ELSE [timing |-> timing] @@ NetFiltered(q, @)]
+  IN [got EXCEPT !.r = IF @.kind = "error" THEN @ ELSE [timing |-> timing, inner |-> [list |-> got.r.list, bytes |-> got.r.bytes, urls |-> got.r.urls]] @@ NetFiltered(q, @)]
+\* A response whose body matches the request's integrity metadata, which takes the whole body.
+NetVerified(got, q) ==
+  LET rest == IF got.r.kind = "error" THEN Absent ELSE WebFieldOr(got.r, "rest", Absent)
+      bytes == IF rest = Absent THEN got.r.bytes ELSE got.r.bytes \o ConcatMap(rest.parts, LAMBDA part : part.bytes)
+      s1 == IF rest = Absent THEN got.s ELSE SetWebState(got.s, [netDelay |-> WebState(got.s).netDelay + rest.end.at])
+      isBroken == IF rest = Absent THEN FALSE ELSE rest.end.kind # "close"
+  IN IF got.r.kind = "error" \/ IntegrityItems(q.integrity) = <<>> THEN got
+     ELSE IF isBroken \/ got.r.kind \in {"opaque", "opaqueredirect"} THEN NetFail(s1) ELSE IF ~IntegrityIsMet(q.integrity, bytes) THEN NetFail(s1)
+     ELSE [s |-> s1, r |-> IF rest = Absent THEN got.r ELSE [got.r EXCEPT !.bytes = bytes, !.rest = Absent]]
 NetFiltered(q, r) ==
   LET exposed == LET tokens == NetTokens(r.list, N("access-control-expose-headers")) IN IF tokens = Absent \/ ~NetAreTokens(tokens) THEN <<>> ELSE tokens
       isAll == q.credentials # N("include") /\ <<42>> \in Range(exposed)
@@ -250,7 +259,7 @@ NetSend(s, q) ==
        [] cache = N("only-if-cached") -> NetFail(s)
        [] isAsked -> NetSend(cookied, [q EXCEPT !.list = Append(@, <<N("Authorization"), N("Basic ") \o EncodeBase64(WebPercentDecode(url.username) \o <<58>> \o WebPercentDecode(url.password), 1, Base64Digits, FALSE)>>)])
        [] answer.response # Absent -> IF answer.response.status = 0 \/ (\E i \in DOMAIN answer.response.list : \E j \in DOMAIN answer.response.list[i][2] : answer.response.list[i][2][j] \in {0, 10, 13}) THEN NetFail(cookied) ELSE From(cached, IF isValidated THEN freshened ELSE answer.response)
-       [] resource = Absent -> WebStopWhere("a fetch of a resource that the page's host doesn't have")
+       [] resource = Absent -> WebStopWhere("a fetch of " \o WebText(WebWriteUrlWithout(url)) \o ", which the page's host doesn't have")
        [] q.method \notin {N("GET"), N("HEAD")} \/ ~Missing(N("range")) -> WebStopWhere("a fetch that only a server's program can answer")
        [] OTHER -> LET file == WebAnswerFile(resource) IN From(s, [file EXCEPT !.list = IF resource.type = <<>> THEN @ ELSE Append(@, <<N("Content-Length"), IntUnits(Len(file.bytes))>>)])
 \* The HTTP cache (RFC 9111), whose entries are [site, url, names, response, at], where names are the request's fields that

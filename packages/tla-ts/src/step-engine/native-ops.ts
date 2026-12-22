@@ -4532,7 +4532,9 @@ export const createNativePorts = (program: Program): NativePorts => {
     isModelCallBuiltin || callBuiltinKey.startsWith("ProgramCallBuiltin@");
   const hasClockRead = program.context.environment.definitions.has("ClockRead@ESRuntime");
   const isPage = program.context.environment.definitions.has("WebState@ESWeb");
-  const hasRandomCall = program.context.environment.definitions.has("RandomCall@ESRuntime");
+  const hasRandomCall =
+    program.context.environment.definitions.has("RandomCall@ESRuntime") &&
+    !program.context.environment.substitutions.has("RandomCall@ESRuntime");
   const hasFormatStack = program.context.environment.definitions.has("FormatStack@ESRuntime");
   const hostFileLocationKey =
     program.context.environment.substitutions.get("HostFileLocation@ESRuntime") ??

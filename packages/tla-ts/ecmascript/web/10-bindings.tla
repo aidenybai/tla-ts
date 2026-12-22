@@ -28,6 +28,7 @@ WebClass(name) == IF name \in DOMAIN WebExotics THEN "exotic" ELSE "platform"
 WebAlloc(s, name, slots) == WebAllocWith(s, name, Intrinsic(s, "Web" \o name \o "Prototype"), WebClass(name), slots)
 
 WebStop(id) == Assert(FALSE, "tla-ts can't run the browser's " \o id[1] \o "." \o id[2] \o " yet")
+WebText(units) == IF units = <<>> THEN "" ELSE (CHOOSE c \in DOMAIN CharacterUnits : CharacterUnits[c] = Head(units)) \o WebText(Tail(units))
 WebStopWhere(what) == Assert(FALSE, "tla-ts can't run " \o what \o " yet")
 
 \* Web IDL's DOMException names table (§2.8.1), with the legacy code of each.

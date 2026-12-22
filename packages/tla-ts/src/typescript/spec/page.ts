@@ -33,11 +33,14 @@ export interface Page {
   hostMessage?: string;
   /** When the page opens, in ms since 1970, after which only its timers move its clock. Without it a page stops where it reads a date. */
   timeOrigin?: number;
+  /** A seed from 1 to 2147483646 for random values, without which a page stops where it reads one. */
+  randomSeed?: number;
 }
 
 export interface PageScript {
   url: string;
   source: string;
+  isModule: boolean;
 }
 
 interface TextResource extends PageResource {
@@ -53,10 +56,19 @@ const isScript = (resource: PageResource): resource is TextResource =>
 const isMarkup = (resource: PageResource): resource is TextResource =>
   isText(resource) && (resource.type === "text/html" || /[/+]xml$/.test(resource.type));
 
+const MODULE_RE = /\btype\s*=\s*["']?\s*module\b/i;
+
+const MODULE_USE_RE = /\bimport\s*[(.]|["'=]\s*module(?:preload)?\b/i;
+
+const MOST_SHOWN_UNITS = 20_000;
+
 const getMarkupScripts = (markup: string) =>
-  [...markup.replaceAll(/\r\n?/g, "\n").matchAll(/<script\b[^>]*>([^]*?)<\/script/gi)]
-    .map((match) => match[1].replaceAll(/<!\[CDATA\[|\]\]>/g, ""))
-    .filter((source) => source.trim() !== "");
+  [...markup.replaceAll(/\r\n?/g, "\n").matchAll(/<script\b([^>]*)>([^]*?)<\/script/gi)]
+    .map((match) => ({
+      source: match[2].replaceAll(/<!\[CDATA\[|\]\]>/g, ""),
+      isModule: MODULE_RE.test(match[1]),
+    }))
+    .filter((script) => script.source.trim() !== "");
 
 const getInlineScripts = (page: Page) =>
   [page, ...page.resources.filter(isMarkup)].flatMap((document) =>
@@ -64,10 +76,20 @@ const getInlineScripts = (page: Page) =>
   );
 
 /** The scripts that a page may run, which are more than those that its parser finds. */
-export const getPageScripts = (page: Page): PageScript[] => [
-  ...getInlineScripts(page).map((source) => ({ url: page.url, source })),
-  ...page.resources.filter(isScript),
-];
+export const getPageScripts = (page: Page): PageScript[] => {
+  const scripts = page.resources.filter(isScript);
+  const hasModules = [page, ...page.resources.filter(isText)].some(
+    (resource) =>
+      resource.source.length <= MOST_SHOWN_UNITS && MODULE_USE_RE.test(resource.source),
+  );
+  return [
+    ...getInlineScripts(page).map((script) => ({ url: page.url, ...script })),
+    ...scripts.map((script) => ({ url: script.url, source: script.source, isModule: false })),
+    ...(hasModules ? scripts : [])
+      .filter((script) => script.source.length <= MOST_SHOWN_UNITS)
+      .map((script) => ({ url: script.url, source: script.source, isModule: true })),
+  ];
+};
 
 const HANDLER_RE = /\son([a-z]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/gi;
 
@@ -109,22 +131,26 @@ export const getPageHandlers = (page: Page) =>
 
 /** The scripts that a page runs by their text and not by their URL. */
 export const getInlineEntries = (page: Page, entries: readonly AgentEntry[]) => {
-  const inline = new Set(getInlineScripts(page));
+  const inline = new Set(getInlineScripts(page).map((script) => script.source));
   const external = new Set(page.resources.filter(isScript).map((resource) => resource.source));
-  return entries.filter((entry) => inline.has(entry.source) || !external.has(entry.source));
+  return entries.filter(
+    (entry) => entry.isModule || inline.has(entry.source) || !external.has(entry.source),
+  );
 };
 
 export const getPageDefinitions = (
   page: Page,
   entries: readonly AgentEntry[],
 ): CodeDefinition[] => {
-  const entryOf = new Map(entries.map((entry) => [entry.source, entry]));
+  const entryOf = new Map(
+    entries.flatMap((entry) => (entry.isModule ? [] : [[entry.source, entry]])),
+  );
   const scripts = page.resources.filter(isScript);
   const arms = scripts.map((script, index) => {
     const entry = entryOf.get(script.source);
     return `code = ${index + 1} -> ${
       entry?.kind === "compiled"
-        ? `${entry.name}(s)`
+        ? `${entry.name}(WebKnowScript(s, ${entry.fileId}))`
         : entry?.kind === "rejected"
           ? `ThrowError(s, "SyntaxError")`
           : `Assert(FALSE, "tla-ts can't parse a script of this page")`
@@ -137,7 +163,7 @@ export const getPageDefinitions = (
     const headers = (resource.headers ?? []).map(
       (header) => `<<${header.map(getUnitsOf).join(", ")}>>`,
     );
-    const isShown = isText(resource) && !(isScript(resource) && resource.source.length > 20_000);
+    const isShown = isText(resource) && !(isScript(resource) && resource.source.length > MOST_SHOWN_UNITS);
     const fields = [
       `type |-> ${getUnitsOf(resource.type)}`,
       `status |-> ${resource.status ?? 200}`,
@@ -181,6 +207,11 @@ export const getPageDefinitions = (
       name: "PageHostMessage",
       arity: 0,
       text: `PageHostMessage == ${page.hostMessage === undefined ? "Absent" : getUnitsOf(page.hostMessage)}`,
+    },
+    {
+      name: "PageRandomSeed",
+      arity: 0,
+      text: `PageRandomSeed == ${page.randomSeed === undefined ? "Absent" : `NumFromInt(${page.randomSeed})`}`,
     },
     {
       name: "PageTimeOrigin",

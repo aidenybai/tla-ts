@@ -1489,7 +1489,7 @@ const STACK_DEFINITIONS = [
   // V8 14.6.202.34 finds an error's async frames when it makes the error, before their promises settle.
   `StackTask(s) ==
   IF s.task.kind # "reaction" THEN s.task
-  ELSE [kind |-> "reaction", mayHaveAsyncFrames |-> MayHaveAsyncFrames(s, TaskPromise(s, JobHandler(s.callers)))]`,
+  ELSE [kind |-> "reaction", mayHaveAsyncFrames |-> s.callers # Null /\\ MayHaveAsyncFrames(s, TaskPromise(s, JobHandler(s.callers)))]`,
   `JobHandler(frame) == IF frame.next = Null THEN frame.f ELSE JobHandler(frame.next)`,
   `IsBuiltinOf(s, f, ids) == f # Empty /\\ O(s, f).class = "builtin" /\\ O(s, f).slots.id \\in ids`,
   `AwaitResumes == {<<"Await", "fulfilled">>, <<"Await", "rejected">>}`,

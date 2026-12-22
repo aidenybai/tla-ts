@@ -324,7 +324,7 @@ WebControlsMoved(s, node) ==
 WebCloneState(s, node, copy) ==
   LET slots == O(s, node).slots
       kept == DOMAIN slots \cap {"value", "isDirty", "isChecked", "isCheckedDirty", "isIndeterminate", "isStarted"}
-  IN IF kept = {} \/ ~WebIsHtml(s, node, {N("input"), N("textarea"), N("script")}) THEN s ELSE SetSlots(s, copy, [key \in kept |-> slots[key]])
+  IN IF kept = {} \/ ~(WebIsHtml(s, node, {N("input"), N("textarea")}) \/ WebIsScript(s, node)) THEN s ELSE SetSlots(s, copy, [key \in kept |-> slots[key]])
 
 \* Resetting (§4.10.22.4 and each element).
 WebResetEach(s, nodes) ==

@@ -268,7 +268,7 @@ SanitizerParse(s, target, html, options, isSafe) ==
       parsed == HtmlParseFragment(config.s, target, HtmlMarkup(html), TRUE)
       filtered == IF Val(config) = Absent THEN parsed.s ELSE SanitizerFilterEach(parsed.s, WebChildren(parsed.s, parsed.v), Val(config))
       runs == IF "runScripts" \in DOMAIN options THEN options["runScripts"] = True ELSE FALSE
-      scripts == SelectSeq(WebInclusiveDescendants(filtered, parsed.v), LAMBDA x : WebIsHtml(filtered, x, {N("script")}))
+      scripts == SelectSeq(WebInclusiveDescendants(filtered, parsed.v), LAMBDA x : WebIsScript(filtered, x))
   IN CASE isSafe /\ slots.local = N("script") /\ slots.ns \in {WebHtmlNamespace, SanitizerSvg} -> Ok(s, Null)
        [] IsAbrupt(config) -> config
        [] OTHER -> Ok(IF runs THEN HtmlUnstart(filtered, scripts) ELSE filtered, parsed.v)

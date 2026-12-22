@@ -87,9 +87,9 @@ type EvalSource =
   | { kind: "parsed"; key: EvalKey; sourceFile: ts.SourceFile };
 
 type AgentSource =
-  | { kind: "rejected"; source: string }
-  | { kind: "unknown"; source: string }
-  | { kind: "parsed"; source: string; sourceFile: ts.SourceFile };
+  | { kind: "rejected"; source: string; isModule: boolean }
+  | { kind: "unknown"; source: string; isModule: boolean }
+  | { kind: "parsed"; source: string; isModule: boolean; sourceFile: ts.SourceFile };
 
 type FunctionKind = "normal" | "generator" | "async" | "asyncGenerator";
 
@@ -107,7 +107,7 @@ type FunctionSource =
 export type LearnedSource =
   | { kind: "eval"; key: EvalKey }
   | { kind: "function"; key: FunctionKey }
-  | { kind: "agent"; source: string }
+  | { kind: "agent"; source: string; isModule: boolean }
   | { kind: "group" };
 
 export interface EvalSources {
@@ -366,8 +366,12 @@ const FUNCTION_GOALS: readonly FunctionKind[] = ["normal", "generator", "async",
 export const getLearnedSource = (key: Value | undefined): LearnedSource => {
   if (key === undefined) return { kind: "group" };
   const goal = applyFunction(key, "goal");
-  if (goal === "agent") {
-    return { kind: "agent", source: getUnitsText(applyFunction(key, "source")) };
+  if (goal === "agent" || goal === "module") {
+    return {
+      kind: "agent",
+      source: getUnitsText(applyFunction(key, "source")),
+      isModule: goal === "module",
+    };
   }
   if (goal === "eval") {
     return {
@@ -477,7 +481,7 @@ export const getEvalSources = (
   }[],
   parse: (key: EvalKey) => EvalParse,
   parseFunction: (key: FunctionKey) => FunctionParse,
-  parseAgent: (source: string) => EvalParse,
+  parseAgent: (source: string, isModule: boolean) => EvalParse,
   learned: readonly LearnedSource[],
   isPage: boolean,
 ): EvalSources => {
@@ -585,7 +589,7 @@ export const getEvalSources = (
     const text = getKeyText(key);
     if (functions.has(text)) return;
     const parsed = parseFunction(key);
-    if (parsed.kind !== "parsed" || hasImportCall(parsed.node)) {
+    if (parsed.kind !== "parsed" || (!isPage && hasImportCall(parsed.node))) {
       functions.set(
         text,
         parsed.kind === "rejected" ? { kind: "rejected", key } : { kind: "unknown", key },
@@ -599,7 +603,7 @@ export const getEvalSources = (
     const text = getKeyText(key);
     if (sources.has(text)) return;
     const parsed = parse(key);
-    if (parsed.kind !== "parsed" || hasImportCall(parsed.sourceFile)) {
+    if (parsed.kind !== "parsed" || (!isPage && hasImportCall(parsed.sourceFile))) {
       sources.set(
         text,
         parsed.kind === "rejected" ? { kind: "rejected", key } : { kind: "unknown", key },
@@ -632,26 +636,28 @@ export const getEvalSources = (
       privateNames: [],
     });
   }
-  const addAgent = (source: string) => {
-    if (agents.has(source)) return;
-    const parsed = parseAgent(source);
-    if (parsed.kind !== "parsed" || hasImportCall(parsed.sourceFile)) {
-      agents.set(
+  const addAgent = (source: string, isModule: boolean) => {
+    const key = `${isModule ? "module" : "script"} ${source}`;
+    if (agents.has(key)) return;
+    const parsed = parseAgent(source, isModule);
+    if (parsed.kind !== "parsed" || (!isPage && hasImportCall(parsed.sourceFile))) {
+      agents.set(key, {
+        kind: parsed.kind === "rejected" ? "rejected" : "unknown",
         source,
-        parsed.kind === "rejected" ? { kind: "rejected", source } : { kind: "unknown", source },
-      );
+        isModule,
+      });
       return;
     }
-    agents.set(source, { kind: "parsed", source, sourceFile: parsed.sourceFile });
+    agents.set(key, { kind: "parsed", source, isModule, sourceFile: parsed.sourceFile });
     visitFile(parsed.sourceFile, {
       ...GLOBAL_SCOPE,
-      isStrict: hasUseStrict(parsed.sourceFile.statements),
+      isStrict: isModule || hasUseStrict(parsed.sourceFile.statements),
     });
   };
   for (const source of learned) {
     if (source.kind === "eval") addSource(source.key);
     if (source.kind === "function") addFunction(source.key);
-    if (source.kind === "agent") addAgent(source.source);
+    if (source.kind === "agent") addAgent(source.source, source.isModule);
   }
   // A page's tests often evaluate the strings of their own lists, each of which would otherwise restart the page.
   if (isPage && dynamicKeys.size > 0) {
@@ -691,16 +697,17 @@ export type FunctionEntry =
   | { kind: "compiled"; key: FunctionKey; code: string; production: string };
 
 export type AgentEntry =
-  | { kind: "rejected"; source: string }
-  | { kind: "unknown"; source: string }
-  | { kind: "compiled"; source: string; name: string; fileId: number };
+  | { kind: "rejected"; source: string; isModule: boolean }
+  | { kind: "unknown"; source: string; isModule: boolean }
+  | { kind: "compiled"; source: string; isModule: boolean; name: string; fileId: number };
 
 const getBool = (isTrue: boolean) => (isTrue ? "TRUE" : "FALSE");
 
 const getKey = (key: EvalKey) =>
   `[goal |-> "eval", source |-> ${getUnitsOf(key.source)}, strict |-> ${getBool(key.isStrict)}, newTarget |-> ${getBool(key.isInFunction)}, superProperty |-> ${getBool(key.hasSuperProperty)}, superCall |-> ${getBool(key.hasSuperCall)}, privateNames |-> {${key.privateNames.map(getUnitsOf).join(", ")}}]`;
 
-const getAgentKey = (source: string) => `[goal |-> "agent", source |-> ${getUnitsOf(source)}]`;
+const getAgentKey = (entry: AgentEntry) =>
+  `[goal |-> "${entry.isModule ? "module" : "agent"}", source |-> ${getUnitsOf(entry.source)}]`;
 
 export const LEARN_EVAL: CodeDefinition = {
   name: "LearnEval",
@@ -711,15 +718,21 @@ export const LEARN_EVAL: CodeDefinition = {
 export const getAgentDefinitions = (
   agents: readonly AgentEntry[],
   learned: readonly LearnedSource[],
+  isPage: boolean,
 ): CodeDefinition[] => {
   const compiled = agents.flatMap((entry) => (entry.kind === "compiled" ? [entry] : []));
+  const scripts = compiled.filter((entry) => !entry.isModule);
+  const modules = compiled.filter((entry) => entry.isModule);
+  const unknown = agents.flatMap((entry) => (entry.kind === "unknown" ? [getAgentKey(entry)] : []));
+  const getAgentMiss = (name: string) =>
+    getMiss("key", "Len(key.source)", unknown, name, learned);
   const parses = agents.flatMap((entry) =>
     entry.kind === "unknown"
       ? []
-      : `(${getAgentKey(entry.source)} :> ${
+      : `(${getAgentKey(entry)} :> ${
           entry.kind === "rejected"
             ? "[ok |-> FALSE]"
-            : `[ok |-> TRUE, code |-> ${compiled.indexOf(entry) + 1}]`
+            : `[ok |-> TRUE, code |-> ${(entry.isModule ? modules : scripts).indexOf(entry) + 1}]`
         })`,
   );
   return [
@@ -732,9 +745,9 @@ export const getAgentDefinitions = (
       name: "AgentRun",
       arity: 2,
       text: `AgentRun(s, code) ==\n  ${
-        compiled.length === 0
+        scripts.length === 0
           ? `Assert(FALSE, "tla-ts can't run an agent's script that the program doesn't compile")`
-          : `CASE ${compiled.map((entry, index) => `code = ${index + 1} -> ${entry.name}(s)`).join("\n    [] ")}`
+          : `CASE ${scripts.map((entry, index) => `code = ${index + 1} -> ${entry.name}(${isPage ? `WebKnowScript(s, ${entry.fileId})` : "s"})`).join("\n    [] ")}`
       }`,
     },
     {
@@ -742,16 +755,32 @@ export const getAgentDefinitions = (
       arity: 2,
       text: `AgentScript(s, source) ==
   LET key == [goal |-> "agent", source |-> source] IN
-  IF key \\notin DOMAIN AgentParses THEN ${getMiss(
-    "key",
-    "Len(key.source)",
-    agents.flatMap((entry) => (entry.kind === "unknown" ? [getAgentKey(entry.source)] : [])),
-    "$262.agent.start",
-    learned,
-  )}
+  IF key \\notin DOMAIN AgentParses THEN ${getAgentMiss("$262.agent.start")}
   ELSE IF ~AgentParses[key].ok THEN ThrowError(s, "SyntaxError")
   ELSE AgentRun(s, AgentParses[key].code)`,
     },
+    ...(isPage
+      ? [
+          {
+            name: "PageModuleNode",
+            arity: 1,
+            text: `PageModuleNode(code) ==\n  ${
+              modules.length === 0
+                ? `Assert(FALSE, "tla-ts can't load a module that the page doesn't compile")`
+                : `CASE ${modules.map((entry, index) => `code = ${index + 1} -> ${entry.name}`).join("\n    [] ")}`
+            }`,
+          },
+          {
+            name: "PageParseModule",
+            arity: 2,
+            text: `PageParseModule(s, source) ==
+  LET key == [goal |-> "module", source |-> source] IN
+  IF key \\notin DOMAIN AgentParses THEN ${getAgentMiss("a module script")}
+  ELSE IF ~AgentParses[key].ok THEN ThrowError(s, "SyntaxError")
+  ELSE Ok(s, PageModuleNode(AgentParses[key].code))`,
+          },
+        ]
+      : []),
   ];
 };
 
@@ -792,7 +821,10 @@ export const getEvalDefinitions = (
   entries: readonly EvalEntry[],
   functions: readonly FunctionEntry[],
   learned: readonly LearnedSource[],
+  isPage: boolean,
 ): CodeDefinition[] => {
+  const known = isPage ? "(IF direct THEN WebKnowDirect(s, ctx) ELSE WebKnowCode(s))" : "s";
+  const knownFunction = isPage ? "WebKnowCode(proto.s)" : "proto.s";
   const compiled = entries.flatMap((entry) => (entry.kind === "compiled" ? [entry] : []));
   const compiledFunctions = functions.flatMap((entry) =>
     entry.kind === "compiled" ? [entry] : [],
@@ -854,7 +886,7 @@ export const getEvalDefinitions = (
   ELSE IF ~parsed.hasBody THEN Ok(s, Undefined)
   ELSE IF inFunction /\\ fn.initializerName # Empty /\\ parsed.containsArguments THEN ThrowError(s, "SyntaxError")
   ELSE
-  LET lex == AllocEnv([s EXCEPT !.evalCount = @ + 1],
+  LET lex == AllocEnv([${known} EXCEPT !.evalCount = @ + 1],
                       [kind |-> "declarative", outer |-> IF direct THEN ctx.lex ELSE s.globalEnv, b |-> <<>>,
                        parse |-> s.evalCount + 1])
       var == IF parsed.strict THEN lex.e ELSE IF direct THEN ctx.var ELSE s.globalEnv
@@ -901,7 +933,7 @@ export const getEvalDefinitions = (
                     [] OTHER -> "AsyncGeneratorFunctionPrototype"
       proto == GetPrototypeFromConstructor(body.s, nt, fallback)
   IN IF IsAbrupt(proto) THEN proto ELSE
-     LET env == AllocEnv([proto.s EXCEPT !.evalCount = @ + 1],
+     LET env == AllocEnv([${knownFunction} EXCEPT !.evalCount = @ + 1],
                          [kind |-> "declarative", outer |-> proto.s.globalEnv, b |-> <<>>, parse |-> proto.s.evalCount + 1])
          f == CodeFunctionCreate(env.s, Val(proto), FunctionCode(parsed.code), FALSE, env.e, NoPrivateEnvironment)
          s1 == SetFunctionName(f.s, f.v, Str(${getUnitsOf("anonymous")}), <<>>)

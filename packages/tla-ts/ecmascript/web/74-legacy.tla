@@ -377,7 +377,7 @@ HTMLElement_set_autocorrect(s, this, v) == WebSetText(s, this, N("autocorrect"),
 HTMLElement_get_accessKeyLabel(s, this) == Ok(s, EmptyStr)
 HTMLOrSVGOrMathMLElement_get_nonce(s, this) == Ok(s, WebSlotOr(s, this, "nonce", Str(WebAttrOf(s, this, N("nonce")))))
 HTMLOrSVGOrMathMLElement_set_nonce(s, this, v) == Ok(SetSlots(s, this, [nonce |-> v]), Undefined)
-HTMLScriptElement_supports(s, this, a) == Ok(s, Bool(a[1] \in {SV("classic"), SV("module"), SV("importmap")}))
+HTMLScriptElement_supports(s, this, a) == Ok(s, Bool(a[1] \in {SV("classic"), SV("module"), SV("importmap"), SV("speculationrules")}))
 HTMLScriptElement_get_innerText(s, this) == HTMLElement_get_innerText(s, this)
 HTMLScriptElement_set_innerText(s, this, v) == HTMLElement_set_innerText(s, this, v)
 

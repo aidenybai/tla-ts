@@ -1,6 +1,7 @@
 import { execFileSync, fork } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, readFileSync } from "node:fs";
+import { isUtf8 } from "node:buffer";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, extname, join, relative } from "node:path";
 import { TlaTypeScriptError } from "../src/errors";
 import { check } from "../src/parallel";
@@ -50,14 +51,7 @@ self.GLOBAL = {
   isShadowRealm: function() { return false; },
 };
 `;
-// A model has no random numbers, and the tests need only distinct ones.
 const REPORT_SCRIPT = `
-Math.random = (function(state) {
-  return function random() {
-    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-    return state / 4294967296;
-  };
-})(1);
 setup({ output: 0, timeout_multiplier: 1, explicit_timeout: false, debug: false, message_events: ["completion"] });
 const closePage = window.close.bind(window);
 add_completion_callback(function(tests, status) {
@@ -136,6 +130,7 @@ const MIME_TYPES = new Map([
   [".idl", "text/plain"],
   [".js", "text/javascript"],
   [".json", "application/json"],
+  [".mjs", "text/javascript"],
   [".svg", "image/svg+xml"],
   [".txt", "text/plain"],
   [".xhtml", "application/xhtml+xml"],
@@ -235,7 +230,9 @@ const readResource = (path: string, origin: string): PageResource[] => {
   const headers = readHeaders(path);
   if (binary !== undefined) return [{ url, type, source: readBytes(path), headers }];
   if (replaced !== undefined) return [{ url, type, source: replaced }];
-  const charset = /\.(?:html?|svg|xhtml|xml)$/.test(path) ? getCharset(path, headers ?? []) : "utf-8";
+  const isMarkup = /\.(?:html?|svg|xhtml|xml)$/.test(path);
+  if (!isMarkup && !isUtf8(readBytes(path))) return [{ url, type, source: readBytes(path), headers }];
+  const charset = isMarkup ? getCharset(path, headers ?? []) : "utf-8";
   return [{ url, type, source: readSource(path, charset), charset, headers }];
 };
 
@@ -273,7 +270,7 @@ const getAddresses = (name: string, url: string) => {
 const getNamedPaths = (text: string, url: string) =>
   [
     ...text.matchAll(/\b(?:src|href)\s*=\s*["']?([^"'\s>]+)/g),
-    ...text.matchAll(/["'`]([^"'`\s<>]+\.(?:asis|avif|bin|bmp|css|gif|html?|ico|idl|jpg|json|png|svg|txt|webp|xhtml|xml))\b[^"'`\s<>]*["'`]/g),
+    ...text.matchAll(/["'`]([^"'`\s<>]+\.(?:asis|avif|bin|bmp|css|gif|html?|ico|idl|jpg|json|mjs|png|svg|txt|webp|xhtml|xml))\b[^"'`\s<>]*["'`]/g),
     ...text.matchAll(/url\(\s*["'`]?([^"'`\s<>)]+\.css)/g),
   ]
     .flatMap((match) => getAddresses(match[1], url))
@@ -373,7 +370,7 @@ const getMarkup = (id: string) => {
     : source;
 };
 
-const SERVER_TEXT = ["wpt-server.tla", "wpt-server-xhr.tla"]
+const SERVER_TEXT = ["wpt-server.tla", "wpt-server-xhr.tla", "wpt-server-pages.tla"]
   .map((name) => foldNames(readFileSync(join(CONFORMANCE_DIRECTORY, name), "utf8")))
   .join("\n");
 
@@ -390,7 +387,7 @@ const SERVER = SERVER_TEXT.split(/^(?=\w+(?:\([^)]*\))? ==)/m).flatMap((text) =>
       ];
 });
 
-const getPage = (id: string): Page => {
+const getPage = (id: string, learned: readonly PageResource[]): Page => {
   const source = getMarkup(id);
   const origin = getOrigin(id);
   return {
@@ -399,6 +396,7 @@ const getPage = (id: string): Page => {
     source,
     charset: getPageCharset(id),
     resources: [
+      ...learned,
       ...getResources(id, source),
       ...(existsSync(join(root, `${id}.headers`)) ? readResource(id, origin) : []),
     ],
@@ -409,7 +407,30 @@ const getPage = (id: string): Page => {
       { name: "ServerOrigin", arity: 0, text: foldNames(`ServerOrigin == N(${JSON.stringify(origin)})`) },
     ],
     timeOrigin: Date.UTC(2026, 0, 1),
+    randomSeed: 1,
   };
+};
+
+// The resource that a page stopped for, which is a missing file unless a handler of the suite makes it.
+const getMissingResource = (reason: string, id: string): PageResource | undefined => {
+  const address = /a fetch of (\S+), which/.exec(reason)?.[1];
+  if (address === undefined) return undefined;
+  const path = decodeURIComponent(new URL(address).pathname.slice(1));
+  const file = join(root, path);
+  if (path.endsWith(".py")) return undefined;
+  const url = `${getOrigin(id)}/${path}`;
+  if (!existsSync(file) || !statSync(file).isFile()) {
+    return suitePaths === undefined || suitePaths.has(path)
+      ? undefined
+      : { url, type: "text/html", source: "", status: 404 };
+  }
+  return (
+    readResource(path, getOrigin(id)).at(0) ?? {
+      url,
+      type: "application/octet-stream",
+      source: readBytes(path),
+    }
+  );
 };
 
 const getPrintedText = (printed: string) =>
@@ -424,7 +445,7 @@ const createRunner = () => {
     preparedModules: [...spec.preparedModules, web.module],
     learnKeys: (keys) => addWeb(spec.learnKeys(keys)),
   });
-  return async (id: string): Promise<WptRun> => {
+  const run = async (id: string, learned: readonly PageResource[]): Promise<WptRun> => {
     try {
       const spec = compileToJsTla("", "page.js", runtime, {
         isModule: false,
@@ -433,7 +454,7 @@ const createRunner = () => {
           entries: [],
           extensions: ["ESWeb"],
           reads: web.text,
-          web: { ...web.library, page: getPage(id) },
+          web: { ...web.library, page: getPage(id, learned) },
         },
       });
       const prints: string[] = [];
@@ -445,17 +466,24 @@ const createRunner = () => {
       });
       const printed = prints.find((text) => /^\[\s*report \|->/.test(text));
       return printed === undefined || !printed.includes('type |-> "string"')
-        ? {
-            kind: "stopped",
-            id,
-            reason: `${result.failure?.message ?? "no report"} ${prints.at(-1) ?? ""}`,
-          }
+        ? await retry(id, learned, `${result.failure?.message ?? "no report"} ${prints.at(-1) ?? ""}`)
         : { kind: "reported", id, report: JSON.parse(getPrintedText(printed)) };
     } catch (error) {
       if (!(error instanceof TlaTypeScriptError)) throw error;
       return { kind: "stopped", id, reason: error.message };
     }
   };
+  const retry = async (
+    id: string,
+    learned: readonly PageResource[],
+    reason: string,
+  ): Promise<WptRun> => {
+    const missing = getMissingResource(reason, id);
+    return missing === undefined || learned.some((resource) => resource.url === missing.url)
+      ? { kind: "stopped", id, reason }
+      : run(id, [...learned, missing]);
+  };
+  return (id: string) => run(id, []);
 };
 
 /** A file's subtests that pass and those that don't, or why tla-ts stopped at the file. */

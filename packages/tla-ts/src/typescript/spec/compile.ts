@@ -3023,7 +3023,25 @@ const parseEvalSource = (key: EvalKey): EvalParse => {
     : { kind: "parsed", sourceFile };
 };
 
-const parseAgentSource = (source: string): EvalParse => {
+const parseAgentModule = (source: string): EvalParse => {
+  const sourceFile = ts.createSourceFile(
+    "module.mjs",
+    source,
+    { languageVersion: ts.ScriptTarget.ESNext, impliedNodeFormat: ts.ModuleKind.ESNext },
+    true,
+    ts.ScriptKind.JS,
+  );
+  if (hasEarlyError(sourceFile, undefined)) return { kind: "rejected" };
+  const parsed = getParsed(source, "module.mjs", true);
+  const read =
+    parsed.errors.length === 0
+      ? parsed.sourceFile
+      : readJavaScript(parsed, false, (text) => getParsed(text, "module.mjs", true));
+  return read === undefined ? { kind: "unknown" } : { kind: "parsed", sourceFile: read };
+};
+
+const parseAgentSource = (source: string, isModule: boolean): EvalParse => {
+  if (isModule) return parseAgentModule(source);
   if (isScriptRejected(source)) return { kind: "rejected" };
   const sourceFile = readScript(source, "agent.js");
   return sourceFile === undefined ? { kind: "unknown" } : { kind: "parsed", sourceFile };
@@ -6198,6 +6216,7 @@ export const compileToJsTla = (
           ...(model.web === undefined ? [] : getPageScripts(model.web.page)).map((script) => ({
             kind: "agent" as const,
             source: script.source,
+            isModule: script.isModule,
           })),
           ...(model.web === undefined ? [] : getPageHandlers(model.web.page)),
         ],
@@ -6210,7 +6229,7 @@ export const compileToJsTla = (
         ...runtime.realm.scriptGlobals.map((global) => global.name),
         ...runtime.realm.moduleGlobals.map((global) => global.name),
       ]),
-      { hasFrameLocals: !isRunningAgents },
+      { hasFrameLocals: !isRunningAgents, isPage: model.web !== undefined },
     );
     const timerValue =
       !isModule && model.web === undefined && specialized.identifiers.has("setTimeout")
@@ -6376,7 +6395,7 @@ export const compileToJsTla = (
       ? `LET w == ${tasks} IN IF ~IsAbrupt(w) /\\ IsPortListening(w.s) THEN Assert(FALSE, "tla-ts can't end a program whose MessagePort listens, which keeps Node running") ELSE w`
       : tasks;
   const run = isWeb
-    ? `RunProgram(s) == WebRunPage(SetWebState(s, [hostMessage |-> PageHostMessage, timeOrigin |-> PageTimeOrigin]), ${getUnitsOf(model.web?.page.url ?? "")}, PageDocument)`
+    ? `RunProgram(s) == WebRunPage(SetWebState(s, [hostMessage |-> PageHostMessage, timeOrigin |-> PageTimeOrigin, random |-> PageRandomSeed]), ${getUnitsOf(model.web?.page.url ?? "")}, PageDocument)`
     : files[0].kind === "module"
       ? `RunProgram(s) == LET h == ${hostImport} IN IF IsAbrupt(h) THEN h ELSE LET p == Program(h.s) IN IF IsAbrupt(p) THEN ExplainEntry(p, ${fileIds[0]}) ELSE LET j == RunJobs(p.s) IN IF IsAbrupt(j) THEN j ELSE IF Slots(j.s, Val(p)).state = "rejected" THEN ExplainEntry(Abrupt(j.s, Completion("throw", Slots(j.s, Val(p)).result, [kind |-> "module"])), ${fileIds[0]}) ELSE LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE LET t == ${getEnd("RunTasks(u.s)")} IN IF IsAbrupt(t) THEN t ELSE IF Slots(t.s, Val(p)).state = "pending" THEN LET e == ThrowError(t.s, "Error") IN [e EXCEPT !.c.target = [kind |-> "unsettled"]] ELSE t`
       : isModule
@@ -6651,13 +6670,14 @@ export const compileToJsTla = (
     ...(program.evals === undefined && !isRunningAgents && !isWeb ? [] : [LEARN_EVAL]),
     ...(program.evals === undefined
       ? []
-      : getEvalDefinitions(program.evals.entries, program.evals.functions, learned)),
+      : getEvalDefinitions(program.evals.entries, program.evals.functions, learned, isWeb)),
     ...(isRunningAgents || isWeb
       ? getAgentDefinitions(
           model.web === undefined
             ? program.agents
             : getInlineEntries(model.web.page, program.agents),
           learned,
+          isWeb,
         )
       : []),
     ...(model.web === undefined ? [] : getPageDefinitions(model.web.page, program.agents)),
@@ -7349,6 +7369,12 @@ export const compileToJsTla = (
       ? [
           "CONSTANT WebRunScript <- PageRunScript",
           "CONSTANT EvalScript <- PageEvalScript",
+          "CONSTANT WebParseModule <- PageParseModule",
+          ...(model.web?.page.randomSeed === undefined || !viewed.has("RandomCall")
+            ? []
+            : ["CONSTANT RandomCall <- WebRandom"]),
+          "CONSTANT HostLoadModuleFrom <- WebLoadImported",
+          ...(viewed.has("ImportMeta") ? ["CONSTANT ImportMeta <- WebImportMeta"] : []),
           "CONSTANT WebResource <- PageResource",
           "CONSTANT WebServed <- PageServed",
           ...(model.web?.page.server === undefined

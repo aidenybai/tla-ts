@@ -150,11 +150,11 @@ Range_createContextualFragment(s, this, a) ==
       parsed == IF needsBody THEN HtmlFragment(body.s, body.v, a[1]) ELSE HtmlFragment(s, element, a[1])
       fragment == IF IsAbrupt(parsed) \/ WebIsHtmlDocument(s, O(s, node).slots.doc) THEN parsed ELSE Ok(HtmlUnwrap(parsed.s, Val(parsed)), Val(parsed))
   IN IF IsAbrupt(fragment) THEN fragment
-     ELSE Ok(HtmlUnstart(fragment.s, SelectSeq(WebInclusiveDescendants(fragment.s, Val(fragment)), LAMBDA x : WebIsHtml(fragment.s, x, {N("script")}))), Val(fragment))
+     ELSE Ok(HtmlUnstart(fragment.s, SelectSeq(WebInclusiveDescendants(fragment.s, Val(fragment)), LAMBDA x : WebIsScript(fragment.s, x))), Val(fragment))
 \* Puts the children of the html, head and body elements of an XML document's fragment in their place.
 HtmlUnwrap(s, node) ==
   LET wraps == SelectSeq(WebChildren(s, node), LAMBDA x : WebIsHtml(s, x, {N("html"), N("head"), N("body")}))
       s1 == WebFold(LAMBDA state, child : WebInsert(WebRemove(state, child), child, node, wraps[1]), s, WebChildren(s, wraps[1]))
   IN IF wraps = <<>> THEN s ELSE HtmlUnwrap(WebRemove(s1, wraps[1]), node)
 HtmlUnstart(s, scripts) ==
-  IF scripts = <<>> THEN s ELSE HtmlUnstart(IF WebFlag(s, Head(scripts), "isUnclosed") THEN s ELSE SetSlots(s, Head(scripts), [isStarted |-> FALSE, isParserInserted |-> FALSE]), Tail(scripts))
+  IF scripts = <<>> THEN s ELSE HtmlUnstart(IF WebFlag(s, Head(scripts), "isUnclosed") THEN s ELSE SetSlots(s, Head(scripts), [isStarted |-> FALSE, isParserInserted |-> FALSE, parserDoc |-> O(s, Head(scripts)).slots.doc]), Tail(scripts))
