@@ -25,6 +25,7 @@ import {
 import { isProcessDeclared, isProcessExit } from "../common-js";
 import { createNames, getFreshName } from "../names";
 import { getMayReadArguments } from "./eval-code";
+import { hasIdentifier, readStepGuards, type StepGuard } from "./guards";
 import { getOuterParts } from "./locals";
 import { getTags, PREDICATE_TAGS, PREVIOUS_STATE_TAGS, TEMPORAL_TAGS, VALUE_TAGS } from "./tags";
 import { getUnitsOf } from "./units";
@@ -575,6 +576,12 @@ const INSTANTIATED_LISTS = 10_000;
 const MOST_DOMAIN_CHARACTERS = 1_000_000;
 
 const GUARDED = "GuardedSet";
+const TOTAL_OPERATORS = new Set([
+  ts.SyntaxKind.AmpersandAmpersandToken,
+  ts.SyntaxKind.BarBarToken,
+  ts.SyntaxKind.EqualsEqualsEqualsToken,
+  ts.SyntaxKind.ExclamationEqualsEqualsToken,
+]);
 
 const MODEL_NAMES = new Set(["heap", "model", GUARDED]);
 
@@ -625,13 +632,6 @@ const getWrittenRoots = (target: ts.Expression): ts.Expression[] => {
   if (isSpreadElement(target)) return getWrittenRoots(target.expression);
   return [getRoot(target)];
 };
-
-const isBareReturn = (statement: ts.Statement): boolean =>
-  isReturnStatement(statement)
-    ? statement.expression === undefined
-    : isBlock(statement) &&
-      statement.statements.length === 1 &&
-      isBareReturn(statement.statements[0]);
 
 const isAlwaysThrowing = (node: FunctionNode) => {
   const body = node.body;
@@ -3650,55 +3650,82 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     }
     return made;
   });
+  const isTotal = (node: ts.Expression): boolean => {
+    if (isParenthesizedExpression(node)) return isTotal(node.expression);
+    if (isPrefixUnaryExpression(node)) {
+      return node.operator === ts.SyntaxKind.ExclamationToken && isTotal(node.operand);
+    }
+    if (isBinaryExpression(node)) {
+      return (
+        TOTAL_OPERATORS.has(node.operatorToken.kind) && isTotal(node.left) && isTotal(node.right)
+      );
+    }
+    if (isCallExpression(node)) {
+      const callee = node.expression;
+      if (
+        !isPropertyAccessExpression(callee) ||
+        callee.name.text !== "has" ||
+        !isIdentifier(callee.expression)
+      ) {
+        return false;
+      }
+      const type = checker.getTypeAtLocation(callee.expression);
+      return (isSetType(type) || isMapType(type)) && node.arguments.every(isTotal);
+    }
+    return (
+      isIdentifier(node) ||
+      isLiteralExpression(node) ||
+      node.kind === ts.SyntaxKind.TrueKeyword ||
+      node.kind === ts.SyntaxKind.FalseKeyword ||
+      node.kind === ts.SyntaxKind.NullKeyword
+    );
+  };
+  const hasCall = (node: ts.Node): boolean =>
+    isCallExpression(node) ||
+    isNewExpression(node) ||
+    isTaggedTemplateExpression(node) ||
+    ts.isAwaitExpression(node) ||
+    (ts.forEachChild(node, (child) => hasCall(child) || undefined) ?? false);
   const getGuard = (
-    statement: ts.Statement,
+    found: StepGuard,
     parameters: Parameter[],
-    chosen: ReadonlySet<Parameter>,
+    chosen: ReadonlyMap<Parameter, Guard>,
   ) => {
-    if (
-      !isIfStatement(statement) ||
-      statement.elseStatement !== undefined ||
-      !isBareReturn(statement.thenStatement) ||
-      !isPrefixUnaryExpression(statement.expression) ||
-      statement.expression.operator !== ts.SyntaxKind.ExclamationToken
-    ) {
-      return undefined;
-    }
-    const operand = statement.expression.operand;
-    const call = isParenthesizedExpression(operand) ? operand.expression : operand;
-    if (
-      !isCallExpression(call) ||
-      !isPropertyAccessExpression(call.expression) ||
-      call.expression.name.text !== "has" ||
-      call.arguments.length !== 1
-    ) {
-      return undefined;
-    }
     const findUsed = (node: ts.Node): Parameter[] => [
       ...parameters.filter(
         (parameter) => isIdentifier(node) && parameter.symbol === getSymbol(node),
       ),
       ...node.getChildren().flatMap(findUsed),
     ];
-    const argument = call.arguments[0];
     const parameter = parameters.find(
-      (candidate) => candidate.symbol !== undefined && candidate.symbol === getSymbol(argument),
+      (candidate) =>
+        candidate.symbol !== undefined && candidate.symbol === getSymbol(found.parameter),
     );
-    const set = call.expression.expression;
-    const used = findUsed(set);
+    const used = findUsed(found.set);
+    const names = parameters.map((candidate) => candidate.name);
     return parameter === undefined ||
-      chosen.has(parameter) ||
       !used.every((candidate) => chosen.has(candidate)) ||
-      !isSetType(checker.getTypeAtLocation(set)) ||
-      findWrittenState(set, new Set()) !== undefined
+      !isSetType(checker.getTypeAtLocation(found.set)) ||
+      findWrittenState(found.set, new Set()) !== undefined ||
+      !found.skippedExits.every(isTotal) ||
+      !found.exits.every(
+        (exit) =>
+          isTotal(exit) || (!hasCall(exit) && findWrittenState(exit, new Set()) === undefined),
+      )
       ? undefined
-      : { parameter, guard: { isDependent: used.length > 0, set } };
+      : {
+          parameter,
+          guard: {
+            isDependent: used.length > 0 || found.exits.some((exit) => hasIdentifier(exit, names)),
+            set: found.set,
+          },
+        };
   };
   const readGuards = (definition: Exported, parameters: Parameter[]) => {
-    const statements = isBlock(definition.body) ? definition.body.statements : [];
     const chosen = new Map<Parameter, Guard>();
-    for (const statement of statements) {
-      const found = getGuard(statement, parameters, new Set(chosen.keys()));
+    const names = parameters.map((parameter) => parameter.name);
+    for (const step of readStepGuards(definition.body, names)) {
+      const found = getGuard(step, parameters, chosen);
       if (found === undefined) break;
       chosen.set(found.parameter, found.guard);
     }
