@@ -19022,6 +19022,57 @@ Next == /\\ x = 0
         "||line 5, col 82 to line 5, col 84 of module M: 3",
       ],
     ],
+    [
+      "(UNION {r \\in SUBSET {1, 2} : r # {2}}) \\X {7}",
+      [
+        "line 5, col 9 to line 5, col 59 of module M: 2",
+        "|line 5, col 14 to line 5, col 59 of module M: 2:18",
+        "||line 5, col 15 to line 5, col 51 of module M: 2",
+        "|||line 5, col 21 to line 5, col 51 of module M: 2:26",
+        "||||line 5, col 44 to line 5, col 50 of module M: 12",
+        "||||line 5, col 28 to line 5, col 40 of module M: 2:16",
+        "|||||line 5, col 35 to line 5, col 40 of module M: 2",
+        "||line 5, col 57 to line 5, col 59 of module M: 2:14",
+      ],
+    ],
+    [
+      "[1..2 -> UNION {r \\in SUBSET {1, 2} : r # {2}}]",
+      [
+        "line 5, col 9 to line 5, col 60 of module M: 2",
+        "|line 5, col 14 to line 5, col 60 of module M: 2:54",
+        "||line 5, col 15 to line 5, col 18 of module M: 2",
+        "||line 5, col 23 to line 5, col 59 of module M: 2",
+        "|||line 5, col 29 to line 5, col 59 of module M: 2:88",
+        "||||line 5, col 52 to line 5, col 58 of module M: 40",
+        "||||line 5, col 36 to line 5, col 48 of module M: 2:56",
+        "|||||line 5, col 43 to line 5, col 48 of module M: 2",
+      ],
+    ],
+    [
+      "[a : UNION {r \\in SUBSET {1, 2} : r # {2}}]",
+      [
+        "line 5, col 9 to line 5, col 56 of module M: 2",
+        "|line 5, col 14 to line 5, col 56 of module M: 2:12",
+        "||line 5, col 19 to line 5, col 55 of module M: 2",
+        "|||line 5, col 25 to line 5, col 55 of module M: 2:26",
+        "||||line 5, col 48 to line 5, col 54 of module M: 12",
+        "||||line 5, col 32 to line 5, col 44 of module M: 2:16",
+        "|||||line 5, col 39 to line 5, col 44 of module M: 2",
+      ],
+    ],
+    [
+      "(UNION {r \\in SUBSET {1, 2} : r # {2}}) \\X {}",
+      [
+        "line 5, col 9 to line 5, col 58 of module M: 2",
+        "|line 5, col 14 to line 5, col 58 of module M: 2",
+        "||line 5, col 15 to line 5, col 51 of module M: 2",
+        "|||line 5, col 21 to line 5, col 51 of module M: 2:8",
+        "||||line 5, col 44 to line 5, col 50 of module M: 4",
+        "||||line 5, col 28 to line 5, col 40 of module M: 2:4",
+        "|||||line 5, col 35 to line 5, col 40 of module M: 2",
+        "||line 5, col 57 to line 5, col 58 of module M: 2",
+      ],
+    ],
   ])(
     "charges a UNION over a filter for each element it draws under coverage, as TLC does for %s",
     async (value, expected) => {

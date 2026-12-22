@@ -6028,14 +6028,15 @@ const isChargedEmpty = (charges: ChargeTable | undefined, value: Value): boolean
     case "FunctionSet":
       break;
     case "Union":
-      return isEmptyLikeTlc(charges, value);
+      if (!isChargedUnion(charges, value)) return isEmptyLikeTlc(charges, value);
+      break;
     default:
       return isEmptySet(value);
   }
   const sets = setTrace.sets;
   sets?.push(value);
   const isEmpty =
-    value.kind === "SetOperation" || value.kind === "FilteredSet"
+    value.kind === "SetOperation" || value.kind === "FilteredSet" || value.kind === "Union"
       ? getNextChargedElement(charges, openChargedPart(charges, value)) === undefined
       : value.kind === "FunctionSet"
         ? !isChargedEmpty(charges, value.domain) && isChargedEmpty(charges, value.range)
