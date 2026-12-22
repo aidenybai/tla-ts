@@ -5275,10 +5275,10 @@ export const run = (n: number) => lodash.xorBy(Array.from({ length: 2 * n }, (_,
     summary:
       'Switching `conversionAccuracy` to `"longterm"` changed the setting but kept the original conversion matrix. The constructor gives that matrix priority over the new setting, so a year still converts to 365 days instead of 365.2425.',
     workload:
-      "Create a duration of `n` years in the default mode. Switch to long-term conversion, convert to days and multiply by 400.",
+      "Create a duration of `n` years in the default mode. Switch to [long-term conversion](https://github.com/moment/luxon/blob/4262a38ded7762e22608a9feb9f117b40d338ced/docs/math.md#L232-L257) with `reconfigure`. Convert to days, multiply by 400 and round to the nearest integer.",
     calculation:
       "The long-term matrix spreads 146,097 days over a Gregorian cycle of 400 years. Multiplying the day count by 400 should give `146097 * n`.",
-    unit: "four-hundredths of a day",
+    unit: "the results in units of 1/400 of a day",
     example: `import { Duration } from "./package/src/luxon.js";
 
 export const run = (n: number) => {
@@ -6479,9 +6479,9 @@ export const run = (n: number) => template("{{label}}", { label: "$&".repeat(n) 
     summary:
       "With `splitOnNumber` enabled, `snake` converts `part1 part2` to `part_1_part2` instead of `part_1_part_2`. It checks for a number only once and skips single words entirely.",
     workload:
-      "Join `n` copies of `part2` with spaces. Ask for a split before each number and count the resulting `_2` suffixes.",
+      "The [Radash documentation](https://github.com/rayepps/radash/blob/4cab1900d08e0997abc4f17aec3cbfe18958d766/docs/string/snake.mdx?plain=1#L17-L24) says `snake` converts `hello5` to `hello_5` by default. Join `n` copies of `part2` with spaces. Set `splitOnNumber` to `true` and count the resulting `_2` suffixes.",
     calculation:
-      "Each word contains one letter followed by a digit, so the result should contain `n` occurrences of `_2`. The function produces none when `n` is 1 and only one when `n` is larger.",
+      "In each `part2`, the ASCII letter `t` immediately precedes the digit `2`. Splitting each `t2` into `t_2` should produce `n` occurrences of `_2`. The function produces none when `n` is 1 and only one when `n` is larger.",
     unit: "separated numbers",
     example: `import { snake } from "./package/src/string.ts";
 
@@ -6499,7 +6499,7 @@ export const run = (n: number) => snake(Array(n).fill("part2").join(" "), { spli
       [1, 7],
       [1, 8],
     ],
-    fix: "Join the normalized words even when there is only one. When `splitOnNumber` is enabled, insert an underscore between each letter and the digit that follows it. Keep consecutive digits together.",
+    fix: "Join the normalized words even when there is only one. Unless `splitOnNumber` is `false`, insert an underscore wherever an ASCII letter immediately precedes an ASCII digit. Keep consecutive digits together.\n\nThe patch leaves `café2` unchanged. It also leaves digits attached to the letters that follow them. Both versions convert `5green fish 2blue fish` to `5green_fish_2blue_fish`. The documentation shows `5_green_fish_2_blue_fish`.",
     patch: `diff --git a/src/string.ts b/src/string.ts
 --- a/src/string.ts
 +++ b/src/string.ts
