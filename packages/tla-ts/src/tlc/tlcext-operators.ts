@@ -49,11 +49,17 @@ import {
   getFingerprintError,
   getSequenceElements,
   getValueKey,
+  normalizeDeeply,
   rankString,
   setFunctionClass,
   toFiniteSet,
   type Value,
 } from "../values";
+
+const checkFingerprint = (value: Value) => {
+  const error = getFingerprintError(value);
+  if (error) throw error;
+};
 
 export const createActionRecord = (action: string | undefined) =>
   createTlcRecord([
@@ -371,8 +377,7 @@ export const createTlcExtOperators = (runtime: CheckerRuntime): Builtin[] => {
         if (level === ACTION_LEVEL) return expression.call([]);
         const closureValue = getThunk(args, 1, "TLCCache")();
         // TLC's tlcEval2 hashes the closure, and Value#hashCode fingerprints it, which sorts every set it holds in place.
-        const error = getFingerprintError(closureValue);
-        if (error) throw error;
+        checkFingerprint(closureValue);
         const closure = getValueKey(closureValue);
         if (!source || !context) return expression.call([]);
         const isStateLevel = level === VARIABLE_LEVEL;
@@ -387,6 +392,10 @@ export const createTlcExtOperators = (runtime: CheckerRuntime): Builtin[] => {
         const cached = cache.get(closure);
         if (cached !== undefined) return cached;
         const value = expression.call([]);
+        if (!isStateLevel) {
+          normalizeDeeply(value);
+          checkFingerprint(value);
+        }
         cache.set(closure, value);
         return value;
       }),
@@ -394,8 +403,7 @@ export const createTlcExtOperators = (runtime: CheckerRuntime): Builtin[] => {
     },
     defineOperator("TLCFP", 1, (args) => {
       const value = getValue(args, 0, "TLCFP");
-      const error = getFingerprintError(value);
-      if (error) throw error;
+      checkFingerprint(value);
       return Number(BigInt.asIntN(32, getTlcFingerprint([value])));
     }),
     // Deviation from TLC: TLCExt#tlcDefByName lacks a minLevel, so TLC evaluates a constant definition with it as it starts, running the argument before a null getSpecProcessor() fails.
