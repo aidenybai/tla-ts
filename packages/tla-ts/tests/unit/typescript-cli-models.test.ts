@@ -2561,44 +2561,44 @@ export const measure = (box: Box) => {
     const getTraceOutput = (stdout: string) =>
       stdout.replaceAll(/ line \d+, col \d+ to line \d+, col \d+ of module ProgramCode/g, "");
     const trace = `State 1: <Initial predicate>
-/\\ openRequests = <<>>
 /\\ running = <<>>
 /\\ returned = <<>>
+/\\ openRequests = <<>>
 /\\ store.rows = [a |-> "running"]
 /\\ store.isCompleted = FALSE
 
 State 2: <runs_cancel("a")>
-/\\ openRequests = <<"select a">>
 /\\ running = <<"runs.cancel(\\"a\\")">>
 /\\ returned = <<>>
+/\\ openRequests = <<"select a">>
 /\\ store.rows = [a |-> "running"]
 /\\ store.isCompleted = FALSE
 
 State 3: <runs_complete("a")>
-/\\ openRequests = <<"select a", "update a completed">>
 /\\ running = <<"runs.cancel(\\"a\\")", "runs.complete(\\"a\\")">>
 /\\ returned = <<>>
+/\\ openRequests = <<"select a", "update a completed">>
 /\\ store.rows = [a |-> "running"]
 /\\ store.isCompleted = FALSE
 
 State 4: <CompleteRequest>
-/\\ openRequests = <<"update a completed", "update a cancelling">>
 /\\ running = <<"runs.cancel(\\"a\\")", "runs.complete(\\"a\\")">>
 /\\ returned = <<>>
+/\\ openRequests = <<"update a completed", "update a cancelling">>
 /\\ store.rows = [a |-> "running"]
 /\\ store.isCompleted = FALSE
 
 State 5: <CompleteRequest>
-/\\ openRequests = <<"update a cancelling">>
 /\\ running = <<"runs.cancel(\\"a\\")">>
 /\\ returned = <<"runs.complete(\\"a\\") returns undefined">>
+/\\ openRequests = <<"update a cancelling">>
 /\\ store.rows = [a |-> "completed"]
 /\\ store.isCompleted = TRUE
 
 State 6: <CompleteRequest>
-/\\ openRequests = <<>>
 /\\ running = <<>>
 /\\ returned = <<"runs.cancel(\\"a\\") returns undefined">>
+/\\ openRequests = <<>>
 /\\ store.rows = [a |-> "cancelling"]
 /\\ store.isCompleted = TRUE
 `;

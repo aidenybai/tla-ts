@@ -3382,8 +3382,10 @@ const planModel = (
     const shown = new Set(shownIds);
     const unshown = compiled.serviceFiles.flatMap((serviceFile) =>
       serviceFile.path.startsWith("/") &&
-      (serviceFile.kind === "module" || serviceFile.kind === "commonjs") &&
-      !shown.has(getModuleId(getModuleKeys([serviceFile], system)[0])) &&
+      serviceFile.path !== fileName &&
+      (serviceFile.kind === "commonjs" ||
+        (serviceFile.kind === "module" &&
+          !shown.has(getModuleId(getModuleKeys([serviceFile], system)[0])))) &&
       isModuleWritten(serviceFile.ensureSourceFile?.() ?? serviceFile.sourceFile)
         ? [
             serviceFile.path.includes("/node_modules/")
