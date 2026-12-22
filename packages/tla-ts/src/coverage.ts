@@ -1380,7 +1380,10 @@ export const createFilterBaseEnumerator = (coverage: Coverage, set: Value) => {
   }
   if (
     typeof set === "object" &&
-    (set.kind === "SetOperation" || set.kind === "Union" || set.kind === "Subset")
+    (set.kind === "SetOperation" ||
+      set.kind === "Union" ||
+      set.kind === "Subset" ||
+      set.kind === "FilteredSet")
   ) {
     return getSetEnumerator(coverage, set);
   }
