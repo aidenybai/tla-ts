@@ -5023,6 +5023,7 @@ export const getLazyFilter = (
         return runAtCoverageNode(coverage, isMember ? -1 : node, () => test(element, isMember));
       },
       isPassObserved: true,
+      charges: coverage,
       startPass: (isMaterialized) => {
         stopFirstAttempt();
         const draws = createFilterBaseEnumerator(coverage, base);
