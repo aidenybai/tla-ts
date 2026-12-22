@@ -5766,6 +5766,37 @@ describe("evaluation errors match TLC", () => {
     expect(result.failure?.trace.map((step) => step.state.x)).toEqual([0]);
   });
 
+  it.each([
+    ["Next == Step(R(0))", 3],
+    ["Next == Step(R(0)) \\/ Step(1)", 5],
+    ["Next == LET Move(n) == Step(n) IN Move(R(0))", 3],
+  ])(
+    "takes a call whose unread argument overflows the stack as one action, like TLC's getActionsAppl (%s)",
+    async (next, generatedStates) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nRECURSIVE R(_)\nR(n) == R(n + 1)\nStep(n) == x < 2 /\\ x' = (IF x > 5 THEN n ELSE x + 1)\nInit == x = 0\n${next}\n====`,
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      });
+      expect([result.status, result.generatedStates]).toEqual(["success", generatedStates]);
+    },
+  );
+
+  // Deviation from TLC: Tool#getActionsAppl hangs on these, as it catches the overflow at every level.
+  it.each([
+    "RECURSIVE Next\nNext == Next \\/ x' = x \\/ Next",
+    "RECURSIVE N(_)\nN(n) == \\E i \\in {1, 2} : N(n + i)\nNext == N(0)",
+  ])(
+    "reports the stack overflow of a next-state relation that calls itself twice (%s)",
+    async (next) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\n${next}\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect(result.failure?.message).toBe(STACK_OVERFLOW_MESSAGE);
+      expect(result.failure?.trace.map((step) => step.state.x)).toEqual([0]);
+    },
+  );
+
   it("evaluates a deep recursion whose calls, or LET operators that make them, end its body", async () => {
     const getResult = (definitions: string, value: string) =>
       check({
