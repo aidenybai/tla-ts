@@ -174,6 +174,25 @@ export const startScope = (terms: Terms) => {
   terms.hiddenHeaps = new Set([...terms.heaps.keys()].filter((heap) => !shared.has(heap)));
 };
 
+/** Runs write in a scope of its own, whose names for values hold only where its path does. */
+export const nameApart = <Result>(terms: Terms, write: () => Result) => {
+  const byValue = terms.byValue;
+  const heaps = terms.heaps;
+  const renamedHeaps = terms.renamedHeaps;
+  const instances = terms.instances;
+  terms.byValue = new Map(byValue);
+  terms.heaps = new Map(heaps);
+  terms.renamedHeaps = new Map(renamedHeaps);
+  terms.instances = new Map(instances);
+  startScope(terms);
+  const result = write();
+  terms.byValue = byValue;
+  terms.heaps = heaps;
+  terms.renamedHeaps = renamedHeaps;
+  terms.instances = instances;
+  return result;
+};
+
 export const isState = (value: FunctionValue, base: FunctionValue) =>
   value.domain.length === base.domain.length &&
   value.domain.every((key, index) => key === base.domain[index]);

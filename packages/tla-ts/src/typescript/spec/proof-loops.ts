@@ -54,6 +54,7 @@ import {
   getTerm,
   HEAP_FIELDS,
   isFunction,
+  nameApart,
   startScope,
   type Terms,
 } from "./proof-terms";
@@ -449,22 +450,6 @@ export const getGiven = (summary: LoopSummary) => [
   ...summary.given,
 ];
 
-const nameInstances = (summary: LoopSummary, terms: Terms) => {
-  const parameter = summary.parameter;
-  getTerm(summary.calls[0][0], terms);
-  startScope(terms);
-  for (const iteration of summary.iterations) {
-    const [state, value] = getNextState(iteration.path.result);
-    addInstance(terms, state, summary.state, parameter, `${parameter} + 1`);
-    addInstance(terms, value, summary.value, parameter, `${parameter} + 1`);
-  }
-  const ending = getExitState(terms.symbols, summary);
-  for (const exit of summary.exits) {
-    addInstance(terms, applyFunction(exit.result, "s"), ending, parameter, parameter);
-    addInstance(terms, getCompletionValue(exit.result), summary.value, parameter, parameter);
-  }
-};
-
 /** The family of the states in which the loop ends, which is its own where the last iteration changes nothing. */
 export const getExitState = (symbols: Symbols, summary: LoopSummary) => {
   const state = applyFunction(summary.ending, "s");
@@ -482,7 +467,8 @@ export const writeLoopLemma = (
   }
   const parameter = summary.parameter;
   const substitute = (text: string, argument: string) => substituteText(text, parameter, argument);
-  nameInstances(summary, terms);
+  getTerm(summary.calls[0][0], terms);
+  startScope(terms);
   const family = getTerm(summary.state, terms);
   const value = getTerm(summary.value, terms);
   const context = getTerm(summary.calls[0][1], terms);
@@ -519,7 +505,7 @@ export const writeLoopLemma = (
   const ended = (argument: string) => substitute(exit, argument);
   const isAssuming = isSafe(summary);
   const placed = getPlaceFacts(summary.places, parameter).join(" /\\ ");
-  const writeCases = (paths: readonly TracedPath[]) =>
+  const writeCases = (paths: readonly TracedPath[], state: Value, argument: string) =>
     paths.flatMap((path, index) => {
       const label = `<2>${index + 1}`;
       const assumed = path.assumed.join(" /\\ ");
@@ -528,11 +514,15 @@ export const writeLoopLemma = (
         label,
         ...(assumed === "" ? [] : ["<3>0"]),
       ];
-      const steps = getCallSteps(
-        path,
-        { ...options, level: 3, used },
-        separator === undefined ? [] : [separator.place],
-      );
+      const steps = nameApart(terms, () => {
+        addInstance(terms, applyFunction(path.result, "s"), state, parameter, argument);
+        addInstance(terms, getCompletionValue(path.result), summary.value, parameter, argument);
+        return getCallSteps(
+          path,
+          { ...options, level: 3, used },
+          separator === undefined ? [] : [separator.place],
+        );
+      });
       return [
         `  ${label}. CASE ${getCondition(path)}`,
         ...(assumed === ""
@@ -553,8 +543,8 @@ export const writeLoopLemma = (
     ]),
   }));
   const goes = going.map((path) => `(${getCondition(path)})`).join(" \\/ ");
-  const iterationLines = writeCases(going);
-  const exitLines = writeCases(summary.exits);
+  const iterationLines = writeCases(going, summary.state, `${parameter} + 1`);
+  const exitLines = writeCases(summary.exits, getExitState(terms.symbols, summary), parameter);
   const getLabels = (paths: readonly unknown[]) =>
     paths.map((_path, index) => `<2>${index + 1}`).join(", ");
   const placedLines = isRunning(summary.places) ? [`  <2>0. ${placed}`, "    BY <1>0"] : [];

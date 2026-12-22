@@ -32,6 +32,6 @@ describe("prove proves pushes that run only through JS.tla's interpreter", () =>
     const unproved = await proveUnproved(ENTRIES.replace(GUARD, ""));
     expect(unproved.map((obligation) => obligation.status)).toEqual(["failed"]);
     expect(unproved[0].text).toContain("push(js_amount)");
-    expect(unproved[0].text).toContain("isPositive'");
+    expect(unproved[0].text).toContain("PROVE  JsHolds_isPositive(");
   });
 });

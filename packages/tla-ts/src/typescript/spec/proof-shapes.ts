@@ -1,5 +1,6 @@
 import ts from "@typescript/typescript6";
 import { createRecord, type Value } from "../../values";
+import { isTypeReference } from "../context";
 import { createSymbolicNumber } from "./proof-family";
 import { createSequenceArgument } from "./proof-parameters";
 import { getRecordField } from "./proof-terms";
@@ -51,8 +52,8 @@ export const getShape = (type: ts.Type, checker: ts.TypeChecker): Shape | undefi
     const element = elementType && getShape(elementType, checker);
     return isScalar(element) ? { kind: "array", element } : undefined;
   }
-  if (type.symbol?.name === "Set") {
-    const elementType = checker.getTypeArguments(type as ts.TypeReference)[0];
+  if (type.symbol?.name === "Set" && isTypeReference(type)) {
+    const elementType = checker.getTypeArguments(type)[0];
     const element = elementType && getShape(elementType, checker);
     return element?.kind === "integer" ? { kind: "set", element } : undefined;
   }
@@ -129,7 +130,12 @@ export const getShapeFacts = (
   value: Value,
   getTermText: (inner: Value) => string,
 ): string[] => {
-  if (shape.kind === "boolean") return [];
+  if (shape.kind === "boolean") {
+    const truth = getRecordField(value, "value");
+    return truth === undefined || typeof truth === "boolean"
+      ? []
+      : [`${getTermText(truth)} \\in BOOLEAN`];
+  }
   if (shape.kind === "array" || shape.kind === "set") {
     const elements = getRecordField(value, "elems");
     if (elements === undefined) return [];

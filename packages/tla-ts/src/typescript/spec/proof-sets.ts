@@ -22,7 +22,6 @@ import {
 import { getRecordField } from "./proof-terms";
 import { evaluateApart, type Summarize, type TracedCall, type Tracer } from "./proof-trace";
 
-/** The set of the numbers whose sequences a proof can look a key up in. */
 const NUMBERS = "JsInts";
 const REFERENCE = "jsReference";
 /** What the name of a lemma that JS.tla lowers a Set to its elements starts with. */
@@ -221,19 +220,19 @@ const summarizeKeyIndex = (tracer: Tracer, args: readonly Value[]) => {
   }
   const text = getLinearText(linear);
   const has = `JsHas(${sequence.source}, ${text})`;
-  const at = `JsKeyAt(${sequence.source}, ${text})`;
+  const position = `JsKeyAt(${sequence.source}, ${text})`;
   const isHeld = getTruth(symbols, createBooleanSymbol(symbols, has), "whether a Set has a key");
   if (isHeld) {
     const high = (symbols.intervals.get(sequence.size) ?? EVERY_INTEGER).high;
-    symbols.intervals.set(at, { low: 1, high });
-    symbols.reads.set(at, {
-      value: createInteger(symbols, at),
-      facts: [`${at} \\in 1..${sequence.size}`],
+    symbols.intervals.set(position, { low: 1, high });
+    symbols.reads.set(position, {
+      value: createInteger(symbols, position),
+      facts: [`${position} \\in 1..${sequence.size}`],
       lemmas: ["JsKeyHeld"],
       definitions: [],
     });
   }
-  const result = isHeld ? createInteger(symbols, at) : 0;
+  const result = isHeld ? createInteger(symbols, position) : 0;
   return createSummary(result, {
     application: {
       names: [isHeld ? "JsKeyIs" : "JsKeyFree"],
@@ -245,7 +244,8 @@ const summarizeKeyIndex = (tracer: Tracer, args: readonly Value[]) => {
         createPremise(() => `${PROPERTY} = JsInt(${text})`, { definitions: ["JsInt"] }),
         createPremise(() => (isHeld ? has : `~${has}`)),
       ],
-      write: (writeTerm) => `KeyIndex(${writeTerm(args[0])}, ${PROPERTY}) = ${isHeld ? at : "0"}`,
+      write: (writeTerm) =>
+        `KeyIndex(${writeTerm(args[0])}, ${PROPERTY}) = ${isHeld ? position : "0"}`,
       unfolded: [],
     },
   });
@@ -253,7 +253,9 @@ const summarizeKeyIndex = (tracer: Tracer, args: readonly Value[]) => {
 
 const summarizeLoweredSet = (tracer: Tracer, args: readonly Value[]) => {
   const symbols = tracer.symbols;
-  const [state, reference, depth] = args;
+  const state = args[0];
+  const reference = args[1];
+  const depth = args[2];
   if (getRecordField(reference, "type") !== "object") return undefined;
   const calls: TracedCall[] = [];
   const object = evaluateApart(tracer, "O", [state, reference], calls);
