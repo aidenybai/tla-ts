@@ -1,3 +1,4 @@
+import { TlaEvaluationError, TlaTypeScriptError } from "../../errors";
 import { applyFunction, formatValue, updateFunction, type Value } from "../../values";
 import {
   createPlaces,
@@ -314,6 +315,14 @@ export const isSafe = (summary: LoopSummary) => getAssumed(summary).length > 0;
 export const getSafeTerm = (summary: LoopSummary) =>
   `JsSafe${summary.name.slice("JsLoop".length)}${summary.bound.length === 0 ? "" : `(${summary.bound.join(", ")})`}`;
 
+const getLastAssumed = (summary: LoopSummary) => {
+  const last = `(${summary.counter} - 1)`;
+  return getAssumed(summary).map(
+    (assumed) =>
+      `(${summary.counter} = 0 \\/ (${last} \\in Nat /\\ ${substituteText(assumed, summary.parameter, last)}))`,
+  );
+};
+
 /** What the lemma of summary states of the number of iterations that the loop makes. */
 export const getCounterFact = (summary: LoopSummary) =>
   [
@@ -321,6 +330,7 @@ export const getCounterFact = (summary: LoopSummary) =>
     `(${substituteText(`(${getReachedText(summary)}) /\\ (${getStopText(summary)})`, summary.parameter, summary.counter)})`,
     ...getPlaceFacts(summary.places, summary.counter),
     ...getEmptinessFacts(summary.places, summary.emptiness, summary.counter),
+    ...getLastAssumed(summary),
   ].join(" /\\ ");
 
 /** Defines the operators that give what the loop leaves in each place and the number of iterations that it makes. */
@@ -354,6 +364,20 @@ const takeSummary = (symbols: Symbols, summary: LoopSummary) => {
   return summary.result;
 };
 
+const findLoop = (
+  tracer: Tracer,
+  args: readonly Value[],
+  index: number,
+  parameters: readonly string[],
+) => {
+  try {
+    return summarizeLoop(tracer, args, index, parameters);
+  } catch (error) {
+    if (!(error instanceof TlaTypeScriptError || error instanceof TlaEvaluationError)) throw error;
+    return undefined;
+  }
+};
+
 /** Summarizes each LoopFrom call that goes through a family of states, over the variables parameters that proofs bind. */
 export const createLoopSummaries = (parameters: readonly string[]) => {
   const summaries: LoopSummary[] = [];
@@ -366,7 +390,7 @@ export const createLoopSummaries = (parameters: readonly string[]) => {
         summary.calls[0].every((value, index) => isSameValue(symbols, value, args[index])) &&
         isWithinRanges(ranges, summary.ranges),
     );
-    const summary = known ?? summarizeLoop(tracer, args, summaries.length + 1, parameters);
+    const summary = known ?? findLoop(tracer, args, summaries.length + 1, parameters);
     if (summary === undefined) return undefined;
     if (known === undefined) summaries.push(summary);
     summary.calls.push(args);
@@ -376,7 +400,7 @@ export const createLoopSummaries = (parameters: readonly string[]) => {
       callback: undefined,
       lemma: {
         names: [summary.name],
-        definitions: [],
+        definitions: symbols.assumed.length === 0 ? [] : ["JsIntRange", "IntLimit"],
         application: undefined,
         facts: [],
         fact: getCounterFact(summary),
@@ -757,7 +781,9 @@ export const writeLoopLemma = (
     "  <2>1. Reached(0)",
     "    BY JsSMT DEF Reached",
     `  <2>2. CASE ${substitute(measure, "0")} <= 0`,
-    "    BY JsSMT, <1>8, <2>1, <2>2 DEF S",
+    "    <3>1. S(0)",
+    "      BY <1>8",
+    "    <3> QED BY JsSMT, <2>1, <2>2, <3>1 DEF S",
     `  <2>3. CASE ${substitute(measure, "0")} \\in Nat`,
     `    <3>1. S(${substitute(measure, "0")})`,
     "      BY <1>8, <2>3",
@@ -769,7 +795,16 @@ export const writeLoopLemma = (
     `  BY <1>11 DEF ${summary.counter.replace(/\(.*$/, "")}, Reached, Stops`,
     `<1>13. jsEnd = ${summary.counter}`,
     "  BY <1>9, <1>11, <1>12",
+    ...(isAssuming
+      ? [
+          `<1>15. ${summary.counter} = 0 \\/ ${summary.counter} - 1 \\in Nat`,
+          "  BY SMT, <1>12",
+          `<1>16. ${getLastAssumed(summary).join(" /\\ ")}`,
+          `  BY JsSMT, <1>12, <1>15 DEF Reached, ${getSafeTerm(summary).replace(/\(.*$/, "")}`,
+        ]
+      : []),
     `<1> QED BY JsSMT, <1>10, <1>11, <1>12, <1>13${[
+      ...(isAssuming ? ["<1>16"] : []),
       ...(isRunning(summary.places) ? ["<1>0"] : []),
       ...summary.emptiness.map(getEmptinessLemma),
     ]

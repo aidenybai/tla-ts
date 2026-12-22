@@ -22,6 +22,13 @@ export const isBounded = () => count <= 10;
 export const isCounted = () => steps >= 0;
 `;
 
+const STEPPED = `let count = 0;
+export const grow = (limit: number) => {
+  while (count < limit) count += 2;
+};
+export const isUnsigned = () => count >= 0;
+`;
+
 const proveUnproved = async (source: string) => {
   const spec = await tlaTs.compile({ source, fileName: "fill.ts" });
   const result = await tlaTs.prove({ ...spec, workers: 4 });
@@ -34,6 +41,16 @@ const proveUnproved = async (source: string) => {
 describe("prove proves loops of compiled specs by induction", () => {
   it("proves a loop that an argument and a variable both bound", async () => {
     expect(await proveUnproved(FILL)).toEqual([]);
+  });
+
+  it("proves a loop whose last iteration can pass its bound", async () => {
+    expect(await proveUnproved(STEPPED)).toEqual([]);
+  });
+
+  it("fails only the invariant that such a loop breaks", async () => {
+    const unproved = await proveUnproved(STEPPED.replace("count >= 0", "count < 10"));
+    expect(unproved.map((obligation) => obligation.status)).toEqual(["failed"]);
+    expect(unproved[0].text).toContain("isUnsigned'");
   });
 
   it.each([
