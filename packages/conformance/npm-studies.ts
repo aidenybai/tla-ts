@@ -241376,13 +241376,13 @@ const STUDIES_13: NpmStudy[] = [
     file: "src/container/SequentialContainer/Deque.ts",
     line: 289,
     project: "js-sdsl",
-    title: "Deque overwrote later elements when erasing a middle position",
+    title: "Erasing a middle item duplicated the next item and dropped the last",
     summary:
       "Calling `eraseElementByPos(1)` on `new Deque([10, 20, 30, 40])` left `[10, 30, 30]` instead of `[10, 30, 40]`.",
     example:
-      "The [base class](https://github.com/js-sdsl/js-sdsl/blob/5662fb7f8df48c7def3e979f6fc707ec98e2e534/src/container/ContainerBase/index.ts#L200-L207) says `eraseElementByPos` removes the element at the specified position. The first and last positions work because they use `popFront` and `popBack`. When at least two elements follow an interior position, the deque duplicates the next element and drops the last. [Issue 213](https://github.com/js-sdsl/js-sdsl/issues/213) describes this behavior.",
+      "The [base class](https://github.com/js-sdsl/js-sdsl/blob/5662fb7f8df48c7def3e979f6fc707ec98e2e534/src/container/ContainerBase/index.ts#L200-L207) says `eraseElementByPos` removes the element at the specified position. The first and last positions work because they use `popFront` and `popBack`. When at least two elements follow an interior position, the deque duplicates the next element and drops the last. [The report on erasing a deque item](https://github.com/js-sdsl/js-sdsl/issues/213) describes this behavior.",
     cause:
-      "The loop read `this._getElementIndex(pos + 1)` on every pass. After the first copy, it kept copying the same element onto itself. The fix reads `this._getElementIndex(i + 1)` so the source advances with the destination.",
+      "The loop read `this._getElementIndex(pos + 1)` on every pass. After the first copy, it kept copying the same element onto itself. The patch reads `this._getElementIndex(i + 1)` so the source advances with the destination. After testing several sizes, we alternated middle erases and `pushBack` on a deque of 4,096 items. The median CPU cost rose 66% across 21 paired rounds. The slowdown disappeared when the same loop ran alone in a fresh Node process.",
     action: "eraseMiddle()",
     observation: "items",
     actual: "10,30,30",
@@ -242558,14 +242558,14 @@ const STUDIES_14: NpmStudy[] = [
     example:
       'The [README](https://github.com/chalk/slice-ansi/blob/9043bde48c295833b60385d28cfc3fea769b621a/readme.md#string) describes slicing strings styled by Chalk. With the output of `chalk.bold.dim("bold dim")`, slicing the first four columns dropped the bold code. Starting the slice after the style codes, as in columns 2 to 4, dropped it too.',
     cause:
-      "`sliceAnsi` stores each active style under its end code. Bold (`1`) and dim (`2`) share end code `22`, so dim replaced bold in the map. When the slice started, only the dim code remained. The patch gives dim its own key, lets `22` close both styles and writes each end code once.",
+      "`sliceAnsi` stores each active style under its end code. Bold (`1`) and dim (`2`) share end code `22`, so dim replaced bold in the map. When the slice started, only the dim code remained. The patch gives dim its own key and lets `22` close both styles. If both styles remain active at the slice boundary, it appends a single `22` code.",
     action: "checkBoldDim()",
     observation: "slice",
     actual: "ESC[2mboldESC[22m",
     expected: "ESC[1mESC[2mboldESC[22m",
     invariant: "sliceKeepsBold",
     property:
-      "`checkBoldDim` calls `sliceAnsi` with start `0` and end `4` on a string marked bold and dim. It stores the result with each escape character written as `ESC`. `sliceKeepsBold` requires the result to start with the bold code followed by the dim code.",
+      "`checkBoldDim` calls `sliceAnsi` with start `0` and end `4` on a string marked bold and dim. It stores the result with each escape character written as `ESC`. `sliceKeepsBold` requires the exact result `ESC[1mESC[2mboldESC[22m`.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ slice = ""\n\nState 2: <checkBoldDim>\n/\\ tested = TRUE\n/\\ slice = "ESC[2mboldESC[22m"',
     states: 2,
@@ -243341,7 +243341,7 @@ const STUDIES_16: NpmStudy[] = [
     example:
       'Add `"a"` with `addNode`, then add an edge from `"b"` to `"c"`. The [function documentation](https://github.com/datavis-tech/graph-data-structure/blob/bf01f127887b5fff43c48bc1fb19da5d588cd51b/src/utils/cloneGraph.ts#L3-L6) says the clone preserves node references. Since `graph.nodes` contains `"a"`, the clone should include it even though it has no edges.',
     cause:
-      "`cloneGraph` walks `graph.edges` and calls `addEdge` for each target. An isolated node is never a source or target of an edge, so the clone never adds it. The patch adds every node in `graph.nodes` before copying the edges.",
+      "`cloneGraph` walks `graph.edges` and calls `addEdge` for each target. An isolated node is never a source or target of an edge, so the clone never adds it. The patch adds every node in `graph.nodes` before copying the edges. A Node test timed just the clone operation on a graph with one isolated node. The median slowdown across 33 paired rounds was 39%.",
     action: "cloneLoneNode()",
     observation: "nodeCount",
     actual: 2,
@@ -247632,7 +247632,7 @@ const STUDIES_21: NpmStudy[] = [
     summary:
       "Two nodes, `a` and `b`, each measure 10 by 30 and have an edge in each direction. `layout(g)` set `g.graph().width` to `10` but placed the bends at `x = -5` and `x = 15`. Both should lie between zero and the graph width.",
     example:
-      "If you size a canvas from `g.graph().width` and `g.graph().height`, the canvas clips bends outside those bounds. A single node with a self-loop can also trigger it. The [layout tests](https://github.com/dagrejs/dagre/blob/5217ed5eebcafd859dea05c9061e86315f2af41f/test/layout-test.ts#L413) check that coordinates fit the graph. [Issue #291](https://github.com/dagrejs/dagre/issues/291) reports the failure.",
+      'If you size a canvas from `g.graph().width` and `g.graph().height`, the canvas clips bends outside those bounds. A self-loop on a single node can also extend past the canvas. On a 10 by 30 node with `labelpos: "l"`, a bend reached `x = 55` while the reported width was `40`. The [layout tests](https://github.com/dagrejs/dagre/blob/5217ed5eebcafd859dea05c9061e86315f2af41f/test/layout-test.ts#L413) check that coordinates fit the graph. [Dagre issue 291](https://github.com/dagrejs/dagre/issues/291) describes an edge with three control points at negative coordinates.',
     cause:
       "`translateGraph` computes the bounds from nodes and edge labels. It shifts edge points with the rest of the graph but leaves them out of the bounds. The patch includes the edge points available when `translateGraph` runs. A cluster with its own `rankdir` can still restore internal routes outside the box later.",
     action: "addReturnEdge()",
@@ -247728,14 +247728,14 @@ const STUDIES_21: NpmStudy[] = [
     example:
       "After the exception, `view.get()` returns both items. The view relies on the [add event](https://github.com/visjs/vis-data/blob/63100c3d387b54c1ad64e4d3dbd795bc0af8d8bd/src/data-set.ts#L222-L244) to update its cached length, so `view.length` stays at 1. A [maintainer review](https://github.com/visjs/vis-data/pull/24#pullrequestreview-288109364) called for failed batches to leave the data set unchanged. The earlier fix covers IDs already in the data set but misses IDs repeated within the batch.",
     cause:
-      "`add` checks each ID against the existing items, so both copies of ID 2 pass. The loop stores the first copy, then throws on the second before sending the event. The patch removes the items inserted by that batch and rethrows the error. It can still leave an automatically assigned ID on an input object.",
+      "`add` checks each ID against the existing items, so both copies of ID 2 pass. The loop stores the first copy, then throws on the second before sending the event. The patch removes the items inserted by that batch and rethrows the error. It can still leave an automatically assigned ID on an input object. Rolling back a large batch also takes time. One test created a data set, then added 1,024 distinct items followed by a repeat of ID 2. Across 27 paired rounds in Node, the median slowdown was 63%.",
     action: "addRepeatedId()",
     observation: "itemCount",
     actual: 2,
     expected: 1,
     invariant: "viewMatchesDataSet",
     property:
-      "Each action starts with item 1 and a `DataView` on the data set. `addRepeatedId` tries IDs 2 and 2, and `addExistingId` tries IDs 2 and 1. Both catch the error, while `addTwoItems` adds IDs 2 and 3 successfully. `viewMatchesDataSet` compares the recorded lengths of the view and data set and requires them to match.",
+      "Each action starts with item 1 and a `DataView` on the data set. `addRepeatedId` tries IDs 2 and 2, and `addExistingId` tries IDs 2 and 1. Both catch the error, while `addTwoItems` adds IDs 2 and 3 successfully. `viewMatchesDataSet` compares the recorded lengths of the view and data set and requires them to match. The original failure still reproduces. TLA-ts [verified the patched model at 925bb0d](https://github.com/aidenybai/tla-ts/commit/925bb0dec6dc67501f7875fc22ed82d5909062a6). A [later checker regression](https://github.com/aidenybai/tla-ts/issues/2511) stopped the same replay at a tuple access.",
     trace:
       "State 1: <Initial predicate>\n/\\ itemCount = 1\n/\\ viewCount = 1\n\nState 2: <addRepeatedId>\n/\\ itemCount = 2\n/\\ viewCount = 1",
     states: 2,
