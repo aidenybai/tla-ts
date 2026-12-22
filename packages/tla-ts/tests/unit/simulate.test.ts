@@ -70,6 +70,24 @@ it("searches the DOMAIN of a record in an initial state as a sorted set, which T
   );
 });
 
+it("reports the aril in the summary of an initial state that fails, where TLC's Simulator still has 0", () => {
+  const arils: bigint[] = [];
+  simulate({
+    source: "---- MODULE M ----\nVARIABLE x\nInit == x = 0 /\\ x \\in 1\nNext == x' = x\n====",
+    config: "INIT Init\nNEXT Next",
+    seed: 1n,
+    traceDepth: 5,
+    traceCount: 1n,
+    aril: 3n,
+    isGenerating: false,
+    scheduler: "random",
+    onSimulation: (output) => {
+      if (output.kind === "summary") arils.push(output.statistics.aril);
+    },
+  });
+  expect(arils).toEqual([3n]);
+});
+
 it.each(["[a : {0}, b : {1}]", '[{"a", "b"} -> {1}]'])(
   "sorts a record an invariant checks against %s, which TLC's member sorts in place",
   (set) => {
