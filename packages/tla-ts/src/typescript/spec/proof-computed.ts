@@ -72,6 +72,7 @@ const COMPUTING_OPERATORS = new Set([
   "\\intersect",
   "\\",
   "Append",
+  "Len",
   "Tail",
   "SubSeq",
   "SelectSeq",

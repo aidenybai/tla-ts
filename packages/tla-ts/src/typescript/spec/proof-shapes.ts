@@ -2,47 +2,105 @@ import ts from "@typescript/typescript6";
 import { createRecord, type Value } from "../../values";
 import { createSymbolicNumber } from "./proof-family";
 import { getRecordField } from "./proof-terms";
-import { createBooleanSymbol, createInteger, type Interval, type Symbols } from "./proof-symbols";
+import {
+  createBooleanSymbol,
+  createInteger,
+  createSequence,
+  type Interval,
+  type Symbols,
+} from "./proof-symbols";
+
+interface IntegerShape {
+  kind: "integer";
+}
+
+interface BooleanShape {
+  kind: "boolean";
+}
+
+type ScalarShape = IntegerShape | BooleanShape;
+
+interface ArrayShape {
+  kind: "array";
+  element: ScalarShape;
+}
+
+interface ShapedParts {
+  intervals: (readonly [string, Interval])[];
+  facts: string[];
+}
 
 /** What a proof knows of every value that a binding or an argument holds. */
-export type Shape = "integer" | "boolean";
+export type Shape = ScalarShape | ArrayShape;
+
+const isScalar = (shape: Shape | undefined): shape is ScalarShape =>
+  shape !== undefined && shape.kind !== "array";
 
 /** The shape of type's values, where a proof can name each of them with symbols. */
-export const getShape = (type: ts.Type): Shape | undefined => {
-  if (type.flags & ts.TypeFlags.NumberLike) return "integer";
-  if (type.flags & ts.TypeFlags.BooleanLike) return "boolean";
-  const shapes = type.isUnion() ? new Set(type.types.map(getShape)) : new Set<undefined>();
-  return shapes.size === 1 ? [...shapes][0] : undefined;
+export const getShape = (type: ts.Type, checker: ts.TypeChecker): Shape | undefined => {
+  if (type.flags & ts.TypeFlags.NumberLike) return { kind: "integer" };
+  if (type.flags & ts.TypeFlags.BooleanLike) return { kind: "boolean" };
+  if (checker.isArrayType(type)) {
+    const elementType = checker.getIndexTypeOfType(type, ts.IndexKind.Number);
+    const element = elementType && getShape(elementType, checker);
+    return isScalar(element) ? { kind: "array", element } : undefined;
+  }
+  if (!type.isUnion()) return undefined;
+  const shapes = type.types.map((inner) => getShape(inner, checker));
+  const first = shapes[0];
+  return isScalar(first) && shapes.every((shape) => shape?.kind === first.kind) ? first : undefined;
 };
 
 /** The shape of the elements of an action's parameter domain. */
 export const getDomainShape = (domain: string): Shape | undefined => {
-  if (domain === "JsIntRange") return "integer";
-  return domain === "BOOLEAN" ? "boolean" : undefined;
+  if (domain === "JsIntRange") return { kind: "integer" };
+  return domain === "BOOLEAN" ? { kind: "boolean" } : undefined;
 };
 
+const getElementSet = (shape: ScalarShape) => (shape.kind === "integer" ? "JsInts" : "JsBools");
+
 /** The TLA+ formula that value, a lowered binding, has shape. */
-export const getShapeFormula = (shape: Shape, value: string) =>
-  shape === "integer" ? `IsJsInt(${value})` : `IsJsBool(${value})`;
+export const getShapeFormula = (shape: Shape, value: string) => {
+  if (shape.kind === "array") return `IsJsArray(${value}, ${getElementSet(shape.element)})`;
+  return shape.kind === "integer" ? `IsJsInt(${value})` : `IsJsBool(${value})`;
+};
 
 /** The JS.tla value of shape that term names, over the symbols of its parts. */
-export const createShapedValue = (symbols: Symbols, shape: Shape, term: string): Value =>
-  shape === "integer"
-    ? createSymbolicNumber(symbols, `${term}.value.i`)
-    : createRecord([
-        ["type", "boolean"],
-        ["value", createBooleanSymbol(symbols, `${term}.value`)],
-      ]);
+export const createShapedValue = (symbols: Symbols, shape: Shape, term: string): Value => {
+  if (shape.kind === "integer") return createSymbolicNumber(symbols, `${term}.value.i`);
+  if (shape.kind === "boolean") {
+    return createRecord([
+      ["type", "boolean"],
+      ["value", createBooleanSymbol(symbols, `${term}.value`)],
+    ]);
+  }
+  const source = `${term}.elems`;
+  const element = shape.element;
+  return createRecord([
+    ["type", "larray"],
+    [
+      "elems",
+      createSequence(symbols, source, `Len(${source})`, (inner) => ({
+        value: createShapedValue(symbols, element, inner),
+        ...getShapedParts(element, inner, symbols.range),
+      })),
+    ],
+  ]);
+};
 
 /** The TLA+ value of shape that an action's parameter called name holds. */
 export const createShapedArgument = (symbols: Symbols, shape: Shape, name: string) =>
-  shape === "integer" ? createInteger(symbols, name) : createBooleanSymbol(symbols, name);
+  shape.kind === "integer" ? createInteger(symbols, name) : createBooleanSymbol(symbols, name);
 
 /** What the proof of a step takes of the parts of a value: the range of each integer and the facts of the others. */
-export const getShapedParts = (shape: Shape, term: string, range: Interval) =>
-  shape === "integer"
-    ? { intervals: [[`${term}.value.i`, range] as const], facts: [] }
-    : { intervals: [], facts: [`${term}.value \\in BOOLEAN`] };
+export const getShapedParts = (shape: Shape, term: string, range: Interval): ShapedParts => {
+  if (shape.kind === "integer") return { intervals: [[`${term}.value.i`, range]], facts: [] };
+  if (shape.kind === "boolean") return { intervals: [], facts: [`${term}.value \\in BOOLEAN`] };
+  return {
+    intervals: [[`Len(${term}.elems)`, { low: 0, high: range.high }]],
+    facts: [`${term}.elems \\in Seq(${getElementSet(shape.element)})`],
+  };
+};
 
 /** What value's shape asks of the terms in it, beyond its form. */
 export const getShapeFacts = (
@@ -50,7 +108,13 @@ export const getShapeFacts = (
   value: Value,
   getTermText: (inner: Value) => string,
 ): string[] => {
-  if (shape === "boolean") return [];
+  if (shape.kind === "boolean") return [];
+  if (shape.kind === "array") {
+    const elements = getRecordField(value, "elems");
+    if (elements === undefined) return [];
+    const sequence = getTermText(elements);
+    return [`${sequence} \\in Seq(${getElementSet(shape.element)})`, `Len(${sequence}) < IntLimit`];
+  }
   const number = getRecordField(value, "value");
   const integer = number === undefined ? undefined : getRecordField(number, "i");
   const isNegative = number === undefined ? undefined : getRecordField(number, "neg");

@@ -461,6 +461,8 @@ export interface SymbolicEvaluation {
   decide: (value: Value) => boolean | undefined;
   getBuiltin: (builtin: Builtin) => Builtin;
   call: (name: string, args: readonly Value[], evaluateBody: () => Value) => Value;
+  /** The value at argument of a function that a symbol stands for, or undefined where value isn't one. */
+  apply: (value: Value, argument: Value) => Value | undefined;
 }
 
 const getDecision = (environment: Environment | undefined, value: Value) =>
@@ -5662,6 +5664,18 @@ const compile = (expression: Expression, environment: Environment): Evaluator =>
       const describeMissing = getMissingArgumentDescriber(environment.runtime.version);
       const coverage = environment.coverage;
       const callStack = environment.callStack;
+      const symbolic = environment.symbolic;
+      if (symbolic !== undefined && args.length === 1) {
+        const argument = args[0];
+        return (context) => {
+          const applied = evaluated(context);
+          const index = argument(context);
+          return (
+            symbolic.apply(applied, index) ??
+            applyFunction(expectFunction(applied, expression), index, describeMissing, false)
+          );
+        };
+      }
       const traceArguments = (evaluator: Evaluator) =>
         callStack
           ? traceEvaluator(getArgumentTuple(expression), evaluator, environment, callStack)

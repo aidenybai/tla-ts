@@ -979,6 +979,14 @@ export const getCallSteps = (path: TracedPath, options: StepOptions): CallSteps 
     heapWrites: new Map(),
     aliases: new Map(),
   };
+  for (const [term, read] of path.reads) {
+    const label = pushStep(
+      context,
+      [`${term} = ${getTerm(read.value, context.terms)}`, ...read.facts].join(" /\\ "),
+      getBy(["JsIntElement", "JsBoolElement"], ["JsIntRange", "IntLimit"]),
+    );
+    steps.lines.push(`<${context.level}> USE ${label}`);
+  }
   for (const call of getCalls(path.calls, context)) {
     const labels = emitCall(call, context);
     steps.roots.push(labels.at(-1) ?? "");

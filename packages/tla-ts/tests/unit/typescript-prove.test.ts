@@ -73,6 +73,61 @@ export const isBounded = () => count <= 10;
     expect(unproved[0].text).toContain("fill");
     expect(unproved[0].text).toContain("isBounded'");
   });
+
+  it("proves a stack of numbers of any length", async () => {
+    const source = `let items: number[] = [];
+export const push = (item: number) => {
+  if (items.length < 10) items.push(item);
+};
+export const pop = () => {
+  if (items.length > 0) items.pop();
+};
+export const isBounded = () => items.length <= 10;
+`;
+    const result = await prove(await compile({ source, fileName: "stack.ts" }));
+    expect(getUnproved(result.obligations)).toEqual([]);
+    expect(result.missingProofCount + result.omittedProofCount).toBe(0);
+  });
+
+  it("fails the push that overfills a stack", async () => {
+    const source = `let items: number[] = [];
+export const push = (item: number) => {
+  if (items.length <= 10) items.push(item);
+};
+export const pop = () => {
+  if (items.length > 0) items.pop();
+};
+export const isBounded = () => items.length <= 10;
+`;
+    const result = await prove(await compile({ source, fileName: "stack.ts" }));
+    const unproved = getUnproved(result.obligations);
+    expect(unproved.map((obligation) => obligation.status)).toEqual(["failed"]);
+    expect(unproved[0].text).toContain("push");
+    expect(unproved[0].text).toContain("isBounded'");
+  });
+
+  it("proves every branch of an action that pushes and changes two counters", async () => {
+    const source = `let entries: number[] = [];
+let total = 0;
+let credits = 0;
+export const record = (amount: number) => {
+  entries.push(amount);
+  total += amount;
+  if (amount > 0) credits += 1;
+};
+export const undo = () => {
+  if (entries.length === 0) return;
+  const last = entries[entries.length - 1];
+  entries.pop();
+  total -= last;
+  if (last > 0 && credits > 0) credits -= 1;
+};
+export const isCounted = () => credits >= 0;
+`;
+    const result = await prove(await compile({ source, fileName: "ledger.ts" }));
+    expect(getUnproved(result.obligations)).toEqual([]);
+    expect(result.missingProofCount + result.omittedProofCount).toBe(0);
+  });
 });
 
 describe("prove proves the invariants of the TypeScript that compile compiled", () => {

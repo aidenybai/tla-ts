@@ -4,6 +4,7 @@ import {
   createModelValue,
   createSet,
   createSortedFunction,
+  getSequenceElements,
   setFunctionClass,
   valuesEqual,
   type Value,
@@ -43,7 +44,32 @@ export interface SymbolicText {
   value: Value;
 }
 
-export type Symbolic = SymbolicInteger | SymbolicBoolean | SymbolicText;
+/** A value over the symbols of its parts, with the ranges of its integers and the facts of its other parts. */
+export interface SequenceElement {
+  value: Value;
+  intervals: readonly (readonly [string, Interval])[];
+  facts: readonly string[];
+}
+
+/** An element that a path reads of a symbolic sequence, with what the sequence's shape says of its parts. */
+export interface SequenceRead {
+  value: Value;
+  facts: readonly string[];
+}
+
+/** A symbolic sequence: the elements of the sequence that source names but its last ones, then others. */
+export interface SymbolicSequence {
+  kind: "Sequence";
+  source: string;
+  /** The variable that is the source's length. */
+  size: string;
+  dropped: number;
+  added: readonly Value[];
+  /** The source's element that a term names. */
+  getElement: (term: string) => SequenceElement;
+}
+
+export type Symbolic = SymbolicInteger | SymbolicBoolean | SymbolicText | SymbolicSequence;
 
 export interface Interval {
   low: number;
@@ -71,6 +97,10 @@ export interface Symbols {
   known: Linear[];
   /** What the lemmas that the path takes values from state of the terms in them. */
   facts: string[];
+  /** The elements that the path reads of symbolic sequences, by term. */
+  reads: Map<string, SequenceRead>;
+  /** The range of the integers that JS.tla holds as such. */
+  range: Interval;
 }
 
 const DECISION_LIMIT = 200;
@@ -148,6 +178,8 @@ export const createSymbols = (): Symbols => ({
   assumed: [],
   known: [],
   facts: [],
+  reads: new Map(),
+  range: EVERY_INTEGER,
 });
 
 /** Starts an evaluation of one path: the decisions to take and what it knows of its variables. */
@@ -162,10 +194,11 @@ export const startPath = (
   symbols.assumed = [];
   symbols.known = [...known];
   symbols.facts = [];
+  symbols.reads = new Map();
   symbols.intervals = new Map(intervals);
 };
 
-const addSymbol = (symbols: Symbols, symbolic: Symbolic) => {
+export const addSymbol = (symbols: Symbols, symbolic: Symbolic) => {
   const name = `JsSymbol${symbols.table.size + 1}`;
   symbols.table.set(name, symbolic);
   return createModelValue(name);
@@ -195,6 +228,18 @@ export const createBooleanSymbol = (symbols: Symbols, text: string) =>
     opposite: undefined,
   });
 
+/** The sequence that the term source names, whose length is the variable size. */
+export const createSequence = (
+  symbols: Symbols,
+  source: string,
+  size: string,
+  getElement: SymbolicSequence["getElement"],
+) => addSymbol(symbols, { kind: "Sequence", source, size, dropped: 0, added: [], getElement });
+
+/** The length of sequence. */
+export const getSequenceLength = (sequence: SymbolicSequence) =>
+  getVariableLinear(sequence.size, sequence.added.length - sequence.dropped);
+
 /** Whether value is a symbol or holds one. */
 export const hasSymbols = (symbols: Symbols, value: Value): boolean => {
   if (typeof value !== "object") return false;
@@ -222,6 +267,10 @@ export const getVariables = (symbols: Symbols, values: readonly Value[]) => {
       for (const variable of symbolic.variables) variables.add(variable);
     }
     if (symbolic?.kind === "Text") visit(symbolic.value);
+    if (symbolic?.kind === "Sequence") {
+      variables.add(symbolic.size);
+      for (const inner of symbolic.added) visit(inner);
+    }
     if (value.kind === "Set") for (const element of value.elements) visit(element);
     if (value.kind !== "Function") return;
     for (const key of value.domain) visit(key);
@@ -401,6 +450,17 @@ const isKnownEqual = (symbols: Symbols, left: Linear, right: Linear) =>
   isAtLeastZero(symbols, addLinear(left, right, -1)) &&
   isAtLeastZero(symbols, addLinear(right, left, -1));
 
+const getSequenceEquality = (symbols: Symbols, left: Value, right: Value): Value => {
+  if (isSameValue(symbols, left, right)) return true;
+  const [sequence, other] = [left, right].map((value) => getSymbolic(symbols, value));
+  const symbolic = sequence ?? other;
+  const concrete = sequence === undefined ? left : right;
+  if (symbolic?.kind !== "Sequence" || getSequenceElements(concrete)?.length !== 0) {
+    throw new TlaTypeScriptError("tla-ts can't compare a symbolic sequence with one but <<>>");
+  }
+  return getEquality(symbols, createLinear(symbols, getSequenceLength(symbolic)), 0);
+};
+
 /** Whether left equals right: a boolean where the values settle it, else a symbolic boolean. */
 export const getEquality = (symbols: Symbols, left: Value, right: Value): Value => {
   if (left === right) return true;
@@ -409,6 +469,7 @@ export const getEquality = (symbols: Symbols, left: Value, right: Value): Value 
   if (leftSymbolic !== undefined || rightSymbolic !== undefined) {
     const kind = (leftSymbolic ?? rightSymbolic)?.kind;
     if (kind === "Text") throw new TlaTypeScriptError("tla-ts can't compare the text of a symbol");
+    if (kind === "Sequence") return getSequenceEquality(symbols, left, right);
     if (kind === "Integer") {
       if (typeof left !== "number" && leftSymbolic?.kind !== "Integer") return false;
       if (typeof right !== "number" && rightSymbolic?.kind !== "Integer") return false;
@@ -471,6 +532,12 @@ export const getEquality = (symbols: Symbols, left: Value, right: Value): Value 
 };
 
 const ARITHMETIC = new Set(["+", "-", "<", "<=", ">", ">="]);
+
+const getNumber = (number: number) => (number < 0 ? `(${number})` : String(number));
+
+/** The TLA+ range of interval. */
+export const getIntervalTerm = (interval: Interval) =>
+  `${getNumber(interval.low)}..${getNumber(interval.high)}`;
 
 /** The value of a builtin operator on values that hold symbols, or undefined where its arguments hold none. */
 export const applySymbolic = (symbols: Symbols, name: string, values: readonly Value[]) => {
@@ -544,6 +611,9 @@ export const substituteValue = (
     if (symbolic.kind === "Integer") {
       return createLinear(symbols, substituteLinear(symbolic.linear, variable, replacement));
     }
+    if (symbolic.kind === "Sequence") {
+      return addSymbol(symbols, { ...symbolic, added: symbolic.added.map(substitute) });
+    }
     if (symbolic.opposite !== undefined) return negate(symbols, substitute(symbolic.opposite));
     if (symbolic.bounds.length === 0) {
       throw new TlaTypeScriptError(
@@ -607,6 +677,15 @@ export const isSameValue = (symbols: Symbols, left: Value, right: Value): boolea
     }
     if (leftSymbolic.kind === "Text" && rightSymbolic.kind === "Text") {
       return isSameValue(symbols, leftSymbolic.value, rightSymbolic.value);
+    }
+    if (leftSymbolic.kind === "Sequence" && rightSymbolic.kind === "Sequence") {
+      const added = rightSymbolic.added;
+      return (
+        leftSymbolic.source === rightSymbolic.source &&
+        leftSymbolic.dropped === rightSymbolic.dropped &&
+        leftSymbolic.added.length === added.length &&
+        leftSymbolic.added.every((inner, index) => isSameValue(symbols, inner, added[index]))
+      );
     }
     return false;
   }

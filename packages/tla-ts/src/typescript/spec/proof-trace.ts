@@ -12,6 +12,7 @@ import {
 } from "../../evaluate";
 import { createCheckEnvironment } from "../../search";
 import type { Value } from "../../values";
+import { applySequence, readSequence } from "./proof-sequences";
 import {
   applySymbolic,
   createSymbols,
@@ -22,6 +23,7 @@ import {
   type Decision,
   type Interval,
   type Linear,
+  type SequenceRead,
   type Symbols,
 } from "./proof-symbols";
 
@@ -46,6 +48,8 @@ export interface TracedPath {
   known: readonly Linear[];
   /** What the lemmas that the path takes values from state of the terms in them. */
   facts: string[];
+  /** The elements that the path reads of symbolic sequences, by term. */
+  reads: ReadonlyMap<string, SequenceRead>;
   result: Value;
   calls: TracedCall[];
 }
@@ -79,25 +83,28 @@ const SYMBOLIC_BUILTINS = new Set([
   "-.",
   "ToString",
 ]);
+const SEQUENCE_BUILTINS = new Set(["Len", "Append", "\\o", "SubSeq"]);
 const LOCATION = { line: 0, column: 0 };
 
-const getSymbolicBuiltin = (builtin: Builtin, symbols: Symbols): Builtin => {
+const getSymbolicBuiltin = (
+  builtin: Builtin,
+  symbols: Symbols,
+  applyWith: typeof applySymbolic,
+): Builtin => {
   const name = builtin.name;
   const evaluateUnary = builtin.evaluateUnary;
   const evaluateBinary = builtin.evaluateBinary;
   return {
     ...builtin,
-    evaluate: (args, context) =>
-      applySymbolic(symbols, name, args) ?? builtin.evaluate(args, context),
+    evaluate: (args, context) => applyWith(symbols, name, args) ?? builtin.evaluate(args, context),
     evaluateUnary:
       evaluateUnary === undefined
         ? undefined
-        : (value) => applySymbolic(symbols, name, [value]) ?? evaluateUnary(value),
+        : (value) => applyWith(symbols, name, [value]) ?? evaluateUnary(value),
     evaluateBinary:
       evaluateBinary === undefined
         ? undefined
-        : (left, right) =>
-            applySymbolic(symbols, name, [left, right]) ?? evaluateBinary(left, right),
+        : (left, right) => applyWith(symbols, name, [left, right]) ?? evaluateBinary(left, right),
   };
 };
 
@@ -114,8 +121,15 @@ export const createTracer = (
       getSymbolic(symbols, value)?.kind === "Boolean"
         ? getTruth(symbols, value, "a condition")
         : undefined,
-    getBuiltin: (builtin) =>
-      SYMBOLIC_BUILTINS.has(builtin.name) ? getSymbolicBuiltin(builtin, symbols) : builtin,
+    getBuiltin: (builtin) => {
+      if (SEQUENCE_BUILTINS.has(builtin.name)) {
+        return getSymbolicBuiltin(builtin, symbols, applySequence);
+      }
+      return SYMBOLIC_BUILTINS.has(builtin.name)
+        ? getSymbolicBuiltin(builtin, symbols, applySymbolic)
+        : builtin;
+    },
+    apply: (value, argument) => readSequence(symbols, value, argument),
     call: (operator, args, evaluateBody) => {
       const calls = stack.at(-1);
       if (calls === undefined) {
@@ -224,6 +238,7 @@ export const tracePaths = (
       intervals: new Map(tracer.symbols.intervals),
       known: tracer.symbols.known,
       facts: tracer.symbols.facts,
+      reads: tracer.symbols.reads,
       result,
       calls,
     });

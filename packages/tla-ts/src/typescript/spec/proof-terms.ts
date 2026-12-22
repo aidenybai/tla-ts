@@ -561,9 +561,15 @@ const writeTerm = (value: Value, terms: Terms, isLiteral: boolean): string => {
   if (value.kind === "ModelValue") {
     const symbolic = getSymbolic(terms.symbols, value);
     if (symbolic === undefined) return value.name;
-    return symbolic.kind === "Text"
-      ? `ToString(${writeTerm(symbolic.value, terms, isLiteral)})`
-      : `(${symbolic.text})`;
+    if (symbolic.kind === "Text") return `ToString(${writeTerm(symbolic.value, terms, isLiteral)})`;
+    if (symbolic.kind !== "Sequence") return `(${symbolic.text})`;
+    const source =
+      symbolic.dropped === 0
+        ? symbolic.source
+        : `SubSeq(${symbolic.source}, 1, ${symbolic.size} - ${symbolic.dropped})`;
+    return symbolic.added.length === 0
+      ? source
+      : `(${source} \\o <<${symbolic.added.map((inner) => writeTerm(inner, terms, isLiteral)).join(", ")}>>)`;
   }
   if (value.kind === "Function") {
     if (!isLiteral && isState(value, terms.base)) {

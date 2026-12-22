@@ -25,7 +25,6 @@ import {
   FAMILY_VARIABLE,
   getCheckName,
   getHoldsName,
-  getIntervalTerm,
   INITIAL_FAMILY,
   INITIAL_VALUES,
   joinConditions,
@@ -36,6 +35,7 @@ import {
   type Successor,
 } from "./proof-interpreter";
 import { getFamilyInteger } from "./proof-family";
+import { getIntervalTerm } from "./proof-symbols";
 import { getDomainShape, getShape, getShapeFormula, type Shape } from "./proof-shapes";
 import { getSlice, printExpression, type SliceModule } from "./proof-slice";
 
@@ -74,7 +74,8 @@ const SLICED_MODULES = [
 ];
 const SPEC_OPERATOR = /^(?:Native)?(?:Step|Check)\d+$/;
 const OMITTED = "PROOF OMITTED";
-const VALUE_DEFINITIONS = ["IsJsInt", "JsInt", "IsJsBool", "JsIntRange", "IntLimit"];
+const ARRAY_LEMMAS = "JsIsIntMember, JsIsBoolMember, JsAppendTyped, JsDropTyped";
+const VALUE_DEFINITIONS = ["IsJsInt", "JsInt", "IsJsBool", "IsJsArray", "JsIntRange", "IntLimit"];
 const TLC_FUNCTIONS = String.raw`d :> e == [x \in {d} |-> e]
 f @@ g == [x \in (DOMAIN f) \cup (DOMAIN g) |-> IF x \in DOMAIN f THEN f[x] ELSE g[x]]`;
 
@@ -154,7 +155,10 @@ const getBindingShapes = (program: CompileOptions) => {
       ts.isVariableStatement(statement)
         ? statement.declarationList.declarations.flatMap((declaration): [string, Shape][] => {
             if (!ts.isIdentifier(declaration.name)) return [];
-            const shape = getShape(created.checker.getTypeAtLocation(declaration.name));
+            const shape = getShape(
+              created.checker.getTypeAtLocation(declaration.name),
+              created.checker,
+            );
             return shape === undefined ? [] : [[declaration.name.text, shape]];
           })
         : [],
@@ -187,7 +191,9 @@ const checkFacts = async (spec: CompiledSource, lines: readonly string[]) => {
 };
 
 const joinConjuncts = (conjuncts: readonly string[]) =>
-  conjuncts.length === 0 ? "TRUE" : conjuncts.map((conjunct) => `/\\ ${conjunct}`).join("\n     ");
+  conjuncts.length === 0
+    ? "TRUE"
+    : conjuncts.map((conjunct) => `(${conjunct})`).join("\n     /\\ ");
 
 /** Writes a TLAPS proof that a compiled spec's invariants hold, over the definitions that compile() gave TLC. */
 export const getSpecProof = async (
@@ -329,15 +335,16 @@ export const getSpecProof = async (
   ) => {
     const state = `${variable}${prime}`;
     const isBounded = actionProofs !== undefined && actionProofs.bounds.length > 0;
+    const hasArrays = fields.some((field) => field.shape.kind === "array");
     const typed = isBounded && guard.length === 0 ? ["JsTyped", "JsBounds"] : ["JsTyped"];
     const cases = successors.map((_successor, index) => `<2>${2 * index + 2}`);
     return [
       `  <1>${first}. TypeOK${prime}`,
       ...successors.flatMap((successor, index) => [
         `    <2>${2 * index + 1}. ${successor.condition} => ${joinConditions(successor.facts)}`,
-        "      BY SMT, <1>0 DEF JsIntRange, IntLimit",
+        `      BY SMT, <1>0${hasArrays ? `, ${ARRAY_LEMMAS}` : ""} DEF JsIntRange, IntLimit`,
         `    <2>${2 * index + 2}. ${successor.condition} => ${typed.map((name) => `${name}(${successor.state})`).join(" /\\ ")}`,
-        `      BY Zenon, JsIsInt, JsIsBool, <2>${2 * index + 1} DEF ${typed.join(", ")}`,
+        `      BY Zenon, JsIsInt, JsIsBool, JsIsArray, <2>${2 * index + 1} DEF ${typed.join(", ")}`,
       ]),
       `    <2> QED BY SMT, ${[`<1>${reached}`, ...facts, ...cases].join(", ")} DEF ${["TypeOK", ...guard].join(", ")}`,
       ...invariants.flatMap((name, index) => [

@@ -27,7 +27,7 @@ import {
   getShapeFacts,
   type Shape,
 } from "./proof-shapes";
-import { assumeRange, startPath, type Interval } from "./proof-symbols";
+import { assumeRange, getIntervalTerm, startPath, type Interval } from "./proof-symbols";
 import {
   addInstance,
   addParameter,
@@ -151,12 +151,6 @@ export const FAMILY = "JsFamily";
 export const CHECKED = "jsM";
 export const INITIAL_VALUES = "JsInitialValues";
 
-const getNumber = (number: number) => (number < 0 ? `(${number})` : String(number));
-
-/** The TLA+ range of interval. */
-export const getIntervalTerm = (interval: Interval) =>
-  `${getNumber(interval.low)}..${getNumber(interval.high)}`;
-
 /** The name of the lemma of the invariant name. */
 export const getCheckName = (name: string) => `JsCheck_${name}`;
 
@@ -165,7 +159,7 @@ export const getHoldsName = (name: string) => `JsHolds_${name}`;
 
 const getParameterIntervals = (step: SpecOperator, range: Interval) =>
   step.parameters.flatMap((parameter) =>
-    parameter.shape === "integer" ? [[parameter.name, range] as const] : [],
+    parameter.shape.kind === "integer" ? [[parameter.name, range] as const] : [],
   );
 
 const getSuccessors = (path: TracedPath) =>
@@ -202,7 +196,7 @@ const findPaths = (
       PATH_LIMIT,
     );
   } catch (error) {
-    if (!(error instanceof TlaTypeScriptError)) throw error;
+    if (!(error instanceof TlaTypeScriptError || error instanceof TlaEvaluationError)) throw error;
     return undefined;
   }
 };
@@ -262,6 +256,7 @@ export const traceActions = (
   const limit = evaluateName(tracer, "IntLimit");
   if (typeof limit !== "number") throw new TlaTypeScriptError("tla-ts can't read IntLimit");
   const range = { low: 1 - limit, high: limit - 1 };
+  tracer.symbols.range = range;
   const initial = evaluateName(tracer, "InitialSet");
   if (typeof initial !== "object" || initial.kind !== "Set") {
     throw new TlaTypeScriptError("tla-ts can't read the states that a compiled spec starts in");
@@ -502,7 +497,7 @@ export const writeActionProofs = (
           ? [`  <3> USE ${label}, <1>0`]
           : [
               `  <3>0. ${assumed}`,
-              `    BY JsSMT, ${label}, <1>0 DEF ${guard}`,
+              `    BY JsSMT, ${label}${family === undefined ? "" : ", <1>0"} DEF ${guard}`,
               `  <3> USE ${label}, <1>0, <3>0`,
             ]),
         ...steps.lines.map((line) => `  ${line}`),
@@ -652,7 +647,7 @@ export const writeActionProofs = (
       traced.paths.map((entry) => [
         entry.action.name,
         entry.action.parameters.flatMap((parameter) =>
-          parameter.shape === "integer"
+          parameter.shape.kind === "integer"
             ? [`${parameter.name} \\in ${getIntervalTerm(traced.range)}`]
             : [],
         ),
