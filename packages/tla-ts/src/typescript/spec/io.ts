@@ -87,12 +87,28 @@ RECURSIVE IoJoined(_)
 IoJoined(values) ==
   IF values = <<>> THEN "" ELSE IoValueText(Head(values)) \o (IF Len(values) = 1 THEN "" ELSE ", " \o IoJoined(Tail(values)))
 IoCallText(call) == IoNames[call[1] + 1] \o "(" \o IoJoined(call[2]) \o ")"
+IoIsCompared(o, k) ==
+  /\ IsString(k)
+  /\ o.props[PropBucket(k)][k].enumerable = True
+  /\ LET v == o.props[PropBucket(k)][k].value IN
+     /\ v # Absent
+     /\ ~IsClock(v)
+     /\ ~IsRandomValue(v)
+     /\ \/ v.type \in {"undefined", "null", "boolean", "string"}
+        \/ v.type = "number" /\ v.value # NegZero /\ NumIsIntegral(v.value) /\ NumFitsInt(v.value)
 IoThrownText(call, e) ==
   LET v == e.c.value IN
   IF ~IsObject(v) THEN "throws " \o IoValueText(Shown(e.s, v, 0))
   ELSE IF O(e.s, v).class # "error" THEN Assert(FALSE, "tla-ts can't compare what " \o IoCallText(call) \o " throws: it throws an object other than an error")
   ELSE IF IsHostMessage(e) THEN Assert(FALSE, "tla-ts can't compare what " \o IoCallText(call) \o " throws: its " \o ThrownErrorName(e) \o " has the message that Node writes")
-  ELSE LET fields == Shown(e.s, v, 0) IN
+  ELSE LET o == O(e.s, v)
+           others == SelectSeq(OwnKeysOf(o), LAMBDA k : k \notin {SV("message"), SV("stack")} /\ ~IoIsCompared(o, k))
+           fields == Shown(e.s, v, 0)
+  IN IF others # <<>>
+     THEN Assert(FALSE, "tla-ts can't compare what " \o IoCallText(call) \o " throws: its " \o ThrownErrorName(e) \o " has the property "
+            \o UnitsToString(IF IsString(Head(others)) THEN Head(others).value ELSE SymbolDescriptiveString(e.s, Head(others)).value)
+            \o ", and tla-ts compares only enumerable properties that hold a string, a boolean, an integer, null or undefined")
+     ELSE
   "throws " \o ThrownErrorName(e) \o ": " \o ThrownText(e) \o (IF DOMAIN fields = {} THEN "" ELSE " " \o ToString(fields))
 RECURSIVE IoReturns(_, _)
 IoReturns(s, returns) ==
