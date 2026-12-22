@@ -495,6 +495,37 @@ for (const size of [1, 2]) {
     }
   });
 
+  it("checks HourClock with one worker after two workers cached its startup values", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-startup-cache-"));
+    try {
+      const clock = readFileSync(
+        join(PACKAGE, "tests/fixtures/typescript/examples/hour-clock/hour-clock.ts"),
+        "utf8",
+      );
+      const names = Array.from({ length: 4096 }, (_value, index) => `void "word${index}";\n`);
+      writeFileSync(join(directory, "hour-clock.ts"), names.join("") + clock);
+      for (const workers of ["2", "1"]) {
+        const result = spawnSync(
+          process.execPath,
+          [join(PACKAGE, "dist/cli.js"), "-workers", workers, "hour-clock.ts"],
+          {
+            cwd: directory,
+            encoding: "utf8",
+            env: {
+              ...process.env,
+              TLA_TS_NO_MODULE_UNITS: undefined,
+              TLA_TS_UNIT_DIR: join(directory, "units"),
+            },
+          },
+        );
+        expect([result.status, result.stderr]).toEqual([0, ""]);
+        expect(result.stdout).toContain("24 states generated, 12 distinct states found");
+      }
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
   it("keeps each build's units from every other build", () => {
     const buildId = getBuildId();
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-unit-builds-"));
