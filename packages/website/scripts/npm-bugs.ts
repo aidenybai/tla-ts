@@ -7,7 +7,8 @@ import { NPM_FUZZ_STUDIES } from "../../conformance/fuzz-studies";
 import packages from "./npm-packages.json";
 import popularity from "./popularity.json";
 import { PROJECT_NAMES } from "./project-names";
-import { FIXED_PACKAGES, FIXED_SLUGS } from "./fixed-bugs";
+import { WITHDRAWN_SLUGS } from "./withdrawn-bugs";
+import { ARCHIVED_SLUGS, FIXED_PACKAGES, FIXED_SLUGS } from "./fixed-bugs";
 import { TlaConfigError } from "../../tla-ts/src/errors";
 
 const repositories = [...corpus, ...extraRepositories];
@@ -127,11 +128,11 @@ const getStudyBody = (study: (typeof studies)[number], revision: string, commit:
     : `[${entry}](${revision}/${entry})`;
   const packageName = PACKAGES[study.name] ?? study.name;
   const release = `https://www.npmjs.com/package/${packageName}/v/${study.version}`;
-  const reproduction = `Running [${packageName}@${study.version}](${release}) in Node gave the same result.`;
+  const releaseLink = `See [${packageName}@${study.version}](${release}) on npm.`;
   return `
 ## The bug
 
-${study.example.includes("\n") && !study.example.includes("\`\`\`") ? `\`\`\`text\n${study.example}\n\`\`\`\n\n${reproduction}` : `${capitalize(study.example)} ${reproduction}`}
+${study.example.includes("\n") && !study.example.includes("```") ? `\`\`\`text\n${study.example}\n\`\`\`\n\n${releaseLink}` : `${capitalize(study.example)} ${releaseLink}`}
 
 ## The model
 
@@ -193,4 +194,8 @@ export const NPM_BUGS = new Map(
       },
     ];
   }),
+);
+
+export const ARCHIVED_NPM_BUGS = new Map(
+  [...NPM_BUGS].filter((entry) => ARCHIVED_SLUGS.has(entry[0]) && !WITHDRAWN_SLUGS.has(entry[0])),
 );

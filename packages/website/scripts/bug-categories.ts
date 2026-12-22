@@ -1,4 +1,4 @@
-import type { BugCategory } from "../src/lib/site-data";
+type BugCategory = "correctness" | "security" | "performance";
 
 export const BUG_CATEGORIES = new Map<string, BugCategory>([
   ["tough-cookie", "security"],

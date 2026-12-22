@@ -53,7 +53,8 @@ const CORPUS_GROUPS = [
   [CORPUS, "tests/unit/js-tla-native.test.ts", "tests/unit/typescript-js-tla-modules.test.ts"],
   [CORPUS, "tests/unit/js-tla-native-bindings.test.ts", "tests/unit/js-tla-native-errors.test.ts"],
 ];
-const SOURCE_ONLY_TESTS = [...STUDY_TESTS, ...CORPUS_GROUPS.flat()];
+const CORPUS_TESTS = [...new Set(CORPUS_GROUPS.flat())];
+const SOURCE_ONLY_TESTS = [...STUDY_TESTS, ...CORPUS_TESTS];
 const TEST_GROUPS: TestGroup[] = [
   {
     task: "test cli",
@@ -86,13 +87,8 @@ const TEST_GROUPS: TestGroup[] = [
       "tests/unit/typescript-react-trees.test.ts",
     ],
   },
-  ...CORPUS_GROUPS.map((files, index) => ({
-    task: `test corpus ${index + 1}/${CORPUS_GROUPS.length}`,
-    environment: `JS_TLA_WORKERS=4 CORPUS_SHARD=${index}/${CORPUS_GROUPS.length} `,
-    files,
-  })),
 ];
-const GROUPED_TESTS = TEST_GROUPS.flatMap((group) => group.files);
+const GROUPED_TESTS = [...TEST_GROUPS.flatMap((group) => group.files), ...CORPUS_TESTS];
 
 interface Effects {
   isTesting: boolean;
@@ -123,7 +119,7 @@ const getLines = (text: string) => text.split("\n").filter(Boolean);
 const getChangedPaths = (base: string | undefined) => {
   if (!base) return undefined;
   if (runGit(["cat-file", "-e", `${base}^{commit}`]).status !== 0)
-    runGit(["fetch", "--quiet", "--depth=1", "origin", base]);
+    runGit(["fetch", "--quiet", "--depth=1", "--filter=blob:none", "origin", base]);
   const diff = runGit(["diff", "--name-only", "--no-renames", base, "HEAD"]);
   return diff.status === 0 ? getLines(diff.stdout) : undefined;
 };
@@ -132,6 +128,14 @@ const isNpmTool = (path: string) =>
   NPM_TOOL_PATHS.has(path) ||
   (path.startsWith("packages/conformance/npm-entries/") && path.endsWith(".mjs")) ||
   (path.startsWith("packages/conformance/featured-studies/") && path.endsWith(".json"));
+
+const isBugModel = (path: string) => /^packages\/website\/bug-models\/[^/]+\.json$/.test(path);
+
+const isStudyInput = (path: string) =>
+  NPM_STUDY_PATHS.has(path) ||
+  isBugModel(path) ||
+  path === "packages/website/scripts/npm-packages.json" ||
+  path === "packages/website/scripts/popularity.json";
 
 const getStudyTests = (path: string) => {
   if (path === CHECK_MEASUREMENTS) return [...STUDY_TESTS, NPM_CONFORMANCE_TEST];
@@ -188,6 +192,12 @@ const getSuitePlan = (
 };
 
 const changedPaths = getChangedPaths(process.argv[2]);
+const studyRun = process.env.STUDY_RUN;
+if (
+  studyRun !== undefined &&
+  (!changedPaths?.some((path) => NPM_STUDY_PATHS.has(path)) || !changedPaths.every(isStudyInput))
+)
+  process.exit(0);
 const isFull = changedPaths === undefined;
 const effects = (changedPaths ?? []).map(getEffects);
 const suiteDirectories = [
@@ -213,16 +223,25 @@ const getVitestCommand = (environment: string, args: string[]) => {
 };
 
 const getTestJobs = (files: string[] | undefined, paths: string[]): TestJob[] => {
+  const corpusGroups = files === undefined ? [CORPUS_TESTS] : CORPUS_GROUPS;
+  const groups = [
+    ...TEST_GROUPS,
+    ...corpusGroups.map((group, index) => ({
+      task: `test corpus ${index + 1}/${corpusGroups.length}`,
+      environment: `JS_TLA_WORKERS=4 CORPUS_SHARD=${index}/${corpusGroups.length} `,
+      files: group,
+    })),
+  ];
   if (files === undefined)
     return [
       ...[1, 2].map((shard) => ({
         task: `test ${shard}/2`,
         command: `${getVitestCommand("", [
           `--shard=${shard}/2`,
-          ...[...new Set(GROUPED_TESTS)].map((file) => `--exclude ${file}`),
+          ...GROUPED_TESTS.map((file) => `--exclude ${file}`),
         ])}${shard === 1 ? ` && ${CONFORMANCE_TEST_COMMAND}` : ""}`,
       })),
-      ...TEST_GROUPS.map((group) => ({
+      ...groups.map((group) => ({
         task: group.task,
         command: getVitestCommand(group.environment, group.files),
       })),
@@ -230,7 +249,7 @@ const getTestJobs = (files: string[] | undefined, paths: string[]): TestJob[] =>
   const ungrouped = files.filter((file) => !GROUPED_TESTS.includes(file));
   const harness = paths.some(isNpmTool)
     ? CONFORMANCE_TEST_COMMAND
-    : paths.some((path) => /^packages\/website\/bug-models\/[^/]+\.json$/.test(path))
+    : paths.some(isBugModel)
       ? `${CONFORMANCE_TEST_COMMAND} tests/bug-models.test.ts`
       : "";
   const commands = [ungrouped.length > 0 ? getVitestCommand("", ungrouped) : "", harness].filter(
@@ -238,7 +257,7 @@ const getTestJobs = (files: string[] | undefined, paths: string[]): TestJob[] =>
   );
   return [
     ...(commands.length > 0 ? [{ task: "test", command: commands.join(" && ") }] : []),
-    ...TEST_GROUPS.flatMap((group) => {
+    ...groups.flatMap((group) => {
       const groupFiles = group.files.filter((file) => files.includes(file));
       return groupFiles.length > 0
         ? [{ task: group.task, command: getVitestCommand(group.environment, groupFiles) }]
@@ -271,18 +290,21 @@ const describePlan = (plan: SuitePlan) => {
 };
 
 const summary = [
-  isFull
-    ? "No base commit to compare with, so CI runs everything."
-    : `${changedPaths.length} files changed since ${process.argv[2]}.`,
+  studyRun !== undefined
+    ? `Only npm study inputs changed since [run ${studyRun}](${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${studyRun}). CI repeats the affected tests and all package checks.`
+    : isFull
+      ? "No base commit to compare with, so CI runs everything."
+      : `${changedPaths.length} files changed since ${process.argv[2]}.`,
   "",
   `- unit tests: ${testJobs.length === 0 ? "skip" : testJobs.map((job) => job.task).join(", ")}${affectedTests === undefined || testJobs.length === 0 ? "" : ", only the affected test files"}`,
-  `- conformance: ${describePlan(plans.conformance)}`,
+  `- conformance: ${studyRun === undefined ? describePlan(plans.conformance) : "reuse reports and run any missing shards"}`,
   `- TLC recordings: ${describePlan(plans.tlc)}`,
   `- tlapm recordings: ${describePlan(plans.tlapm)}`,
 ].join("\n");
 console.log(summary);
 
 const outputs = [
+  ...(studyRun === undefined ? [] : [`reports=${studyRun}`]),
   `test-jobs=${JSON.stringify(testJobs)}`,
   ...Object.entries(plans).flatMap((entry) => [
     `${entry[0]}-shards=${JSON.stringify(entry[1].shards)}`,

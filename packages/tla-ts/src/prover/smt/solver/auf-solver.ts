@@ -159,8 +159,15 @@ interface AFINode {
   node: Node;
 }
 
-const ARITY_BOUND = 2 ** 20;
-const getAFIKey = (decl: number, index: number) => decl * ARITY_BOUND + index;
+const ARITY_BOUND = 2 ** 11;
+const DECL_BOUND = 2 ** 20;
+
+const getAFIKey = (decl: number, index: number) => {
+  if (decl >= DECL_BOUND || index >= ARITY_BOUND) {
+    throw new SmtInvariantError("the argument of a declaration has no key that ObjMap holds");
+  }
+  return decl * ARITY_BOUND + index;
+};
 
 export class AufSolver {
   private nodes: Node[] = [];

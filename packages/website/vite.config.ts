@@ -23,7 +23,7 @@ import { getSearch, getTraceSearch } from "./src/lib/search";
 import { getBugPoints } from "./scripts/bug-embeddings";
 import { getBugTrace } from "./scripts/bug-trace";
 import { BUG_CATEGORIES } from "./scripts/bug-categories";
-import { NPM_BUGS, POPULARITY } from "./scripts/npm-bugs";
+import { ARCHIVED_NPM_BUGS, NPM_BUGS, POPULARITY } from "./scripts/npm-bugs";
 import { WITHDRAWN_SLUGS } from "./scripts/withdrawn-bugs";
 import { PROJECT_LOGOS } from "./scripts/project-logos";
 import { NPM_FUZZ_STUDIES } from "../conformance/fuzz-studies";
@@ -339,7 +339,6 @@ const getBugListing = (
   const hunks = getPatchFiles(patch).flatMap((file) => file.hunks);
   return {
     ...bug,
-    category: NPM_BUGS.get(bug.slug)?.category ?? BUG_CATEGORIES.get(bug.slug) ?? "correctness",
     downloads: bug.downloads ?? 0,
     stars: bug.stars ?? 0,
     title: chapter.title,
@@ -459,15 +458,28 @@ const bugs = (): Plugin => ({
       const details = BUG_SOURCES.map((source) => {
         const listing = getBugListing(source);
         return {
-          category: listing.category,
           downloads: listing.downloads,
           summary: listing.summary,
           additions: listing.additions,
           deletions: listing.deletions,
         };
       });
+      const archived = Array.from(ARCHIVED_NPM_BUGS, (entry) => {
+        const slug = entry[0];
+        const study = entry[1];
+        return {
+          ...getBugListing({
+            slug,
+            project: study.project,
+            downloads: study.downloads,
+            stars: study.stars,
+          }),
+          logo: PROJECT_LOGOS.get(study.project),
+        };
+      });
       return [
         `import { previews } from "${BUG_MAP_MODULE}";`,
+        `export const archived = ${JSON.stringify(archived)};`,
         `export const listings = ${JSON.stringify(details)}.map((detail, index) => ({ ...previews[index], ...detail }));`,
       ].join("\n");
     }

@@ -2107,7 +2107,7 @@ const resolveExpression = (
         const field = expression.fields[index];
         if (expression.fields.findIndex((earlier) => earlier.name === field.name) < index) {
           unit.errors.push({
-            location: formatRange(field.location.range ?? getNameRange(field.location, field.name)),
+            location: formatRange(getNameRange(field.location, field.name)),
             message: "Non-unique fields in constructor.",
           });
         }

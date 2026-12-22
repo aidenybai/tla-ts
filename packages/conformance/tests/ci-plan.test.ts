@@ -8,7 +8,7 @@ describe("npm CI plans", () => {
   const root = fileSystem.mkdtempSync(join(tmpdir(), "tla-ts-ci-plan-"));
   afterAll(() => fileSystem.rmSync(root, { recursive: true, force: true }));
 
-  const getPlan = (paths: string[]) => {
+  const getPlan = (paths: string[], studyRun?: string) => {
     const directory = fileSystem.mkdtempSync(join(root, "repository-"));
     const runGit = (args: string[]) =>
       execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.com", ...args], {
@@ -25,6 +25,7 @@ describe("npm CI plans", () => {
     runGit(["add", "."]);
     runGit(["commit", "--quiet", "-m", "change"]);
     const output = join(directory, "output");
+    fileSystem.writeFileSync(output, "");
     execFileSync(
       process.execPath,
       [join(import.meta.dirname, "../../../scripts/plan-ci.ts"), base],
@@ -33,6 +34,7 @@ describe("npm CI plans", () => {
         env: {
           ...process.env,
           GITHUB_OUTPUT: output,
+          STUDY_RUN: studyRun,
           GITHUB_STEP_SUMMARY: join(directory, "summary"),
         },
       },
@@ -153,6 +155,39 @@ describe("npm CI plans", () => {
     expect(plan.get("tlapm-shards")).toBe("[]");
   });
 
+  it("rechecks the study inputs that changed since the pull request passed", () => {
+    const plan = getPlan(
+      [
+        "packages/conformance/npm-studies.ts",
+        "packages/website/bug-models/cytoscape-circle-layout-ignores-sort.json",
+        "packages/website/scripts/popularity.json",
+      ],
+      "50939339563",
+    );
+    expect(plan.get("reports")).toBe("50939339563");
+    expect(JSON.parse(plan.get("test-jobs") ?? "")).toEqual([
+      {
+        task: "test",
+        command:
+          "TLA_TS_TEST_BUILD=none pnpm --filter tla exec vp test run --maxWorkers=4 tests/unit/website-properties.test.ts && pnpm --filter @tla-ts/conformance test tests/bug-models.test.ts",
+      },
+    ]);
+  });
+
+  it.each([
+    "packages/tla-ts/src/values.ts",
+    "packages/tla-ts/tests/unit/check.test.ts",
+    "packages/conformance/scripts/hosts.ts",
+    "packages/conformance/test/tlc/HourClock.tla",
+    "packages/website/scripts/npm-bugs.ts",
+    ".github/workflows/ci.yml",
+    "scripts/plan-ci.ts",
+  ])("keeps the original push plan when a study and %s changed", (path) => {
+    const plan = getPlan(["packages/conformance/npm-studies.ts", path], "50939339563");
+    expect(plan.get("reports")).toBeUndefined();
+    expect(plan.get("test-jobs")).toBeUndefined();
+  });
+
   it("runs the website and changed unit tests when a fuzz study changes", () => {
     const plan = getPlan([
       "packages/conformance/fuzz-studies.ts",
@@ -176,6 +211,17 @@ describe("npm CI plans", () => {
     expect(plan.get("test-jobs")).toContain("TLA_TS_TEST_BUILD=none");
     expect(plan.get("test-jobs")).not.toContain("TLA_TS_TEST_BUILD=runtime");
     expect(plan.get("test-jobs")).not.toContain("tests/unit/typescript-js-tla-corpus.test.ts");
+  });
+
+  it("runs the whole corpus in one job when an engine change requires the full suite", () => {
+    const plan = getPlan(["packages/tla-ts/src/evaluate.ts"]);
+    const jobs = JSON.parse(plan.get("test-jobs") ?? "");
+    expect(jobs).toHaveLength(6);
+    expect(jobs).toContainEqual({
+      task: "test corpus 1/1",
+      command:
+        "JS_TLA_WORKERS=4 CORPUS_SHARD=0/1 TLA_TS_TEST_BUILD=none pnpm --filter tla exec vp test run --maxWorkers=4 tests/unit/typescript-js-tla-corpus.test.ts tests/unit/js-tla-native.test.ts tests/unit/typescript-js-tla-modules.test.ts tests/unit/js-tla-native-bindings.test.ts tests/unit/js-tla-native-errors.test.ts",
+    });
   });
 
   it("runs both halves of a changed corpus from source and builds the CLI for its own tests", () => {

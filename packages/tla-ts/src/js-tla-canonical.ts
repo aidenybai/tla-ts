@@ -1698,9 +1698,27 @@ const descriptorRefs = (descriptor: Value, realm: Realm, refs: number[], path: P
     if (valIdx >= 0 && getIdx >= 0 && setIdx >= 0) {
       const range = descriptor.range;
       const trackPath = path.located !== undefined;
+      const realmObjects = realm.objects;
       const val = range[valIdx];
       if (typeof val === "object" && val.kind === "Function") {
-        if (trackPath) {
+        const vShape = val.shape;
+        if (vShape > 0 && (vShape === cachedTypedShape || vShape === cachedTypeOnlyShape)) {
+          // Primitive typed value cannot contain an object ref.
+        } else if (vShape > 0 && vShape === cachedObjRefShape) {
+          if (val.range[cachedObjRefTypeIdx] === "object") {
+            const id = val.range[cachedObjRefIdIdx];
+            if (typeof id !== "number") throw new TlaEvaluationError("id isn't a number");
+            if (id > realmObjects) {
+              if (trackPath) {
+                path.steps.push(valIdx * 2);
+                pushRef(id, refs, path);
+                path.steps.pop();
+              } else {
+                refs.push(id);
+              }
+            }
+          }
+        } else if (trackPath) {
           path.steps.push(valIdx * 2);
           objectRef(val, realm, refs, path);
           path.steps.pop();
@@ -1722,7 +1740,24 @@ const descriptorRefs = (descriptor: Value, realm: Realm, refs: number[], path: P
       }
       const getter = range[getIdx];
       if (typeof getter === "object" && getter.kind === "Function") {
-        if (trackPath) {
+        const gShape = getter.shape;
+        if (gShape > 0 && (gShape === cachedTypedShape || gShape === cachedTypeOnlyShape)) {
+          // Primitive cannot contain an object ref.
+        } else if (gShape > 0 && gShape === cachedObjRefShape) {
+          if (getter.range[cachedObjRefTypeIdx] === "object") {
+            const id = getter.range[cachedObjRefIdIdx];
+            if (typeof id !== "number") throw new TlaEvaluationError("id isn't a number");
+            if (id > realmObjects) {
+              if (trackPath) {
+                path.steps.push(getIdx * 2);
+                pushRef(id, refs, path);
+                path.steps.pop();
+              } else {
+                refs.push(id);
+              }
+            }
+          }
+        } else if (trackPath) {
           path.steps.push(getIdx * 2);
           objectRef(getter, realm, refs, path);
           path.steps.pop();
@@ -1744,7 +1779,24 @@ const descriptorRefs = (descriptor: Value, realm: Realm, refs: number[], path: P
       }
       const setter = range[setIdx];
       if (typeof setter === "object" && setter.kind === "Function") {
-        if (trackPath) {
+        const sShape = setter.shape;
+        if (sShape > 0 && (sShape === cachedTypedShape || sShape === cachedTypeOnlyShape)) {
+          // Primitive cannot contain an object ref.
+        } else if (sShape > 0 && sShape === cachedObjRefShape) {
+          if (setter.range[cachedObjRefTypeIdx] === "object") {
+            const id = setter.range[cachedObjRefIdIdx];
+            if (typeof id !== "number") throw new TlaEvaluationError("id isn't a number");
+            if (id > realmObjects) {
+              if (trackPath) {
+                path.steps.push(setIdx * 2);
+                pushRef(id, refs, path);
+                path.steps.pop();
+              } else {
+                refs.push(id);
+              }
+            }
+          }
+        } else if (trackPath) {
           path.steps.push(setIdx * 2);
           objectRef(setter, realm, refs, path);
           path.steps.pop();
@@ -1815,6 +1867,8 @@ let cachedObjRefWalkProtoIdx = -1;
 let cachedObjRefWalkPropsIdx = -1;
 let cachedObjRefWalkKeysIdx = -1;
 let cachedObjRefWalkPrivsIdx = -1;
+let cachedObjRefWalkClassIdx = -1;
+let cachedObjRefWalkSlotsIdx = -1;
 
 const objectRefs = (object: Value, realm: Realm, refs: number[], path: Path) => {
   const trackPath = path.located !== undefined;
@@ -1822,44 +1876,102 @@ const objectRefs = (object: Value, realm: Realm, refs: number[], path: Path) => 
   let keys: Value[];
   let privsVal: Value | undefined;
   let privsIdx = -1;
+  let skipPlainSlots = false;
   if (typeof object === "object" && object.kind === "Function") {
     const shape = object.shape > 0 ? object.shape : getShape(object);
     let protoIdx = -1;
     let propsIdx = -1;
     let keysIdx = -1;
+    let classIdx = -1;
+    let slotsIdx = -1;
     if (shape > 0) {
       if (shape === cachedObjRefWalkShape) {
         protoIdx = cachedObjRefWalkProtoIdx;
         propsIdx = cachedObjRefWalkPropsIdx;
         keysIdx = cachedObjRefWalkKeysIdx;
         privsIdx = cachedObjRefWalkPrivsIdx;
+        classIdx = cachedObjRefWalkClassIdx;
+        slotsIdx = cachedObjRefWalkSlotsIdx;
       } else {
         protoIdx = FIELDS.proto.slots[shape];
         propsIdx = FIELDS.props.slots[shape];
         keysIdx = FIELDS.keys.slots[shape];
         privsIdx = FIELDS.privs.slots[shape];
-        if (protoIdx >= 0 && propsIdx >= 0 && keysIdx >= 0 && privsIdx >= 0) {
+        classIdx = FIELDS.class.slots[shape];
+        slotsIdx = FIELDS.slots.slots[shape];
+        if (
+          protoIdx >= 0 &&
+          propsIdx >= 0 &&
+          keysIdx >= 0 &&
+          privsIdx >= 0 &&
+          classIdx >= 0 &&
+          slotsIdx >= 0
+        ) {
           cachedObjRefWalkShape = shape;
           cachedObjRefWalkProtoIdx = protoIdx;
           cachedObjRefWalkPropsIdx = propsIdx;
           cachedObjRefWalkKeysIdx = keysIdx;
           cachedObjRefWalkPrivsIdx = privsIdx;
+          cachedObjRefWalkClassIdx = classIdx;
+          cachedObjRefWalkSlotsIdx = slotsIdx;
         }
       }
     }
     if (protoIdx >= 0 && propsIdx >= 0 && keysIdx >= 0 && privsIdx >= 0) {
       const range = object.range;
-      if (trackPath) {
-        path.steps.push(protoIdx * 2);
-        maybeRef(range[protoIdx], realm, refs, path);
-        path.steps.pop();
-        path.steps.push(propsIdx * 2);
-      } else {
-        maybeRef(range[protoIdx], realm, refs, path);
+      const protoVal = range[protoIdx];
+      if (
+        typeof protoVal === "object" &&
+        protoVal.kind === "Function" &&
+        protoVal.shape > 0 &&
+        protoVal.shape === cachedObjRefShape
+      ) {
+        if (protoVal.range[cachedObjRefTypeIdx] === "object") {
+          const id = protoVal.range[cachedObjRefIdIdx];
+          if (typeof id !== "number") throw new TlaEvaluationError("id isn't a number");
+          if (id > realm.objects) {
+            if (trackPath) {
+              path.steps.push(protoIdx * 2);
+              pushRef(id, refs, path);
+              path.steps.pop();
+            } else {
+              refs.push(id);
+            }
+          }
+        }
+      } else if (!(
+        typeof protoVal === "object" &&
+        protoVal.kind === "Function" &&
+        protoVal.shape > 0 &&
+        (protoVal.shape === cachedTypeOnlyShape || protoVal.shape === cachedTypedShape)
+      )) {
+        if (trackPath) {
+          path.steps.push(protoIdx * 2);
+          maybeRef(protoVal, realm, refs, path);
+          path.steps.pop();
+        } else {
+          maybeRef(protoVal, realm, refs, path);
+        }
       }
+      if (trackPath) path.steps.push(propsIdx * 2);
       props = toFiniteFunction(range[propsIdx]);
       keys = getList(range[keysIdx]);
       privsVal = range[privsIdx];
+      if (classIdx >= 0 && slotsIdx >= 0) {
+        const cls = range[classIdx];
+        if (cls === "ordinary" || cls === "array") {
+          const sv = range[slotsIdx];
+          if (
+            typeof sv === "object" &&
+            sv.kind === "Function" &&
+            sv.domain.length === 1 &&
+            sv.domain[0] === "none" &&
+            sv.range[0] === true
+          ) {
+            skipPlainSlots = true;
+          }
+        }
+      }
     } else {
       fieldRefs(object, FIELDS.proto, realm, refs, path, maybeRef);
       props = toFiniteFunction(get(object, FIELDS.props));
@@ -1872,29 +1984,35 @@ const objectRefs = (object: Value, realm: Realm, refs: number[], path: Path) => 
     if (trackPath) path.steps.push(getFieldIndex(toFiniteFunction(object), FIELDS.props) * 2);
     keys = getList(get(object, FIELDS.keys));
   }
+  const propsDomain = props.domain;
+  const propsLen = propsDomain.length;
   let namedPosition = -1;
-  let isAscending = true;
-  let previousBucket = -Infinity;
-  for (let position = 0; position < props.domain.length; position++) {
-    const bucket = props.domain[position];
-    if (bucket === NAMED_BUCKET) namedPosition = position;
-    else {
-      if (Number(bucket) < previousBucket) isAscending = false;
-      previousBucket = Number(bucket);
-    }
-  }
-  if (isAscending) {
-    for (let position = 0; position < props.domain.length; position++) {
-      if (props.domain[position] !== NAMED_BUCKET) {
-        positionRefs(props, position, realm, refs, path, bucketRefs);
+  if (propsLen === 1 && propsDomain[0] === NAMED_BUCKET) {
+    namedPosition = 0;
+  } else if (propsLen > 0) {
+    let isAscending = true;
+    let previousBucket = -Infinity;
+    for (let position = 0; position < propsLen; position++) {
+      const bucket = propsDomain[position];
+      if (bucket === NAMED_BUCKET) namedPosition = position;
+      else {
+        if (Number(bucket) < previousBucket) isAscending = false;
+        previousBucket = Number(bucket);
       }
     }
-  } else {
-    for (const entry of props.domain
-      .map((bucket, position) => ({ bucket, position }))
-      .filter((innerEntry) => innerEntry.bucket !== NAMED_BUCKET)
-      .sort((left, right) => Number(left.bucket) - Number(right.bucket)))
-      positionRefs(props, entry.position, realm, refs, path, bucketRefs);
+    if (isAscending) {
+      for (let position = 0; position < propsLen; position++) {
+        if (propsDomain[position] !== NAMED_BUCKET) {
+          positionRefs(props, position, realm, refs, path, bucketRefs);
+        }
+      }
+    } else {
+      for (const entry of propsDomain
+        .map((bucket, position) => ({ bucket, position }))
+        .filter((innerEntry) => innerEntry.bucket !== NAMED_BUCKET)
+        .sort((left, right) => Number(left.bucket) - Number(right.bucket)))
+        positionRefs(props, entry.position, realm, refs, path, bucketRefs);
+    }
   }
   const keyCount = keys.length;
   if (keyCount > 0) {
@@ -1915,17 +2033,6 @@ const objectRefs = (object: Value, realm: Realm, refs: number[], path: Path) => 
       }
       if (trackPath) path.steps.push(namedPosition * 2);
     }
-    const findNamedPos = (fn: FunctionValue, key: Value): number => {
-      if (namedIndex !== undefined) {
-        const pos = namedIndex.get(key);
-        return pos !== undefined ? pos : getKeyPosition(fn, key);
-      }
-      const dom = namedDomain!;
-      for (let i = 0; i < dom.length; i++) {
-        if (dom[i] === key) return i;
-      }
-      return getKeyPosition(fn, key);
-    };
     for (let index = 0; index < keyCount; index++) {
       const key = keys[index];
       let keyType: unknown;
@@ -1938,7 +2045,22 @@ const objectRefs = (object: Value, realm: Realm, refs: number[], path: Path) => 
       }
       if (keyType === "string") {
         if (named === undefined) throw new TlaEvaluationError("A key has no bucket");
-        positionRefs(named, findNamedPos(named, key), realm, refs, path, descriptorRefs);
+        let pos: number;
+        if (namedIndex !== undefined) {
+          const hit = namedIndex.get(key);
+          pos = hit !== undefined ? hit : getKeyPosition(named, key);
+        } else {
+          pos = -1;
+          const dom = namedDomain!;
+          for (let i = 0; i < dom.length; i++) {
+            if (dom[i] === key) {
+              pos = i;
+              break;
+            }
+          }
+          if (pos === -1) pos = getKeyPosition(named, key);
+        }
+        positionRefs(named, pos, realm, refs, path, descriptorRefs);
       } else if (keyType === "symbol") {
         hasSymbol = true;
       }
@@ -1956,24 +2078,45 @@ const objectRefs = (object: Value, realm: Realm, refs: number[], path: Path) => 
         }
         if (keyType !== "symbol") continue;
         if (named === undefined) throw new TlaEvaluationError("A key has no bucket");
-        positionRefs(named, findNamedPos(named, key), realm, refs, path, descriptorRefs);
+        let pos: number;
+        if (namedIndex !== undefined) {
+          const hit = namedIndex.get(key);
+          pos = hit !== undefined ? hit : getKeyPosition(named, key);
+        } else {
+          pos = -1;
+          const dom = namedDomain!;
+          for (let i = 0; i < dom.length; i++) {
+            if (dom[i] === key) {
+              pos = i;
+              break;
+            }
+          }
+          if (pos === -1) pos = getKeyPosition(named, key);
+        }
+        positionRefs(named, pos, realm, refs, path, descriptorRefs);
       }
     }
     if (named !== undefined && trackPath) path.steps.pop();
   }
   if (trackPath) path.steps.pop();
   if (privsVal !== undefined) {
-    if (trackPath) {
-      path.steps.push(privsIdx * 2);
-      elementListRefs(privsVal, realm, refs, path);
-      path.steps.pop();
-    } else {
-      elementListRefs(privsVal, realm, refs, path);
+    if (!(
+      typeof privsVal === "object" &&
+      privsVal.kind === "Function" &&
+      privsVal.domain.length === 0
+    )) {
+      if (trackPath) {
+        path.steps.push(privsIdx * 2);
+        elementListRefs(privsVal, realm, refs, path);
+        path.steps.pop();
+      } else {
+        elementListRefs(privsVal, realm, refs, path);
+      }
     }
   } else {
     fieldRefs(object, FIELDS.privs, realm, refs, path, elementListRefs);
   }
-  slotRefs(object, realm, refs, path);
+  if (!skipPlainSlots) slotRefs(object, realm, refs, path);
 };
 
 const compareUnitValues = (left: Value, right: Value): number => {
@@ -2045,50 +2188,90 @@ const bindingValueRefs = (binding: Value, realm: Realm, refs: number[], path: Pa
   fieldRefs(binding, FIELDS.value, realm, refs, path, maybeRef);
 };
 
+const visitBindingSlot = (
+  functionValue: FunctionValue,
+  range: readonly Value[],
+  pos: number,
+  realm: Realm,
+  refs: number[],
+  path: Path,
+  trackPath: boolean,
+) => {
+  const binding = range[pos];
+  if (typeof binding === "object" && binding.kind === "Function") {
+    const shape = binding.shape;
+    if (shape > 0) {
+      let idx: number;
+      if (shape === cachedBindingShape) {
+        idx = cachedBindingValueIdx;
+      } else {
+        idx = FIELDS.value.slots[shape];
+        if (idx !== -1 && cachedBindingShape === -1) {
+          cachedBindingShape = shape;
+          cachedBindingValueIdx = idx;
+        }
+      }
+      if (idx !== -1) {
+        const val = binding.range[idx];
+        if (typeof val === "object" && val.kind === "Function") {
+          const vShape = val.shape;
+          if (vShape > 0 && (vShape === cachedTypedShape || vShape === cachedTypeOnlyShape)) {
+            return;
+          }
+          if (vShape > 0 && vShape === cachedObjRefShape) {
+            if (val.range[cachedObjRefTypeIdx] === "object") {
+              const id = val.range[cachedObjRefIdIdx];
+              if (typeof id !== "number") throw new TlaEvaluationError("id isn't a number");
+              if (id > realm.objects) {
+                if (trackPath) {
+                  path.steps.push(pos * 2, idx * 2);
+                  pushRef(id, refs, path);
+                  path.steps.length -= 2;
+                } else {
+                  refs.push(id);
+                }
+              }
+            }
+            return;
+          }
+          if (trackPath) {
+            path.steps.push(pos * 2, idx * 2);
+            objectRef(val, realm, refs, path);
+            path.steps.length -= 2;
+          } else {
+            objectRef(val, realm, refs, path);
+          }
+          return;
+        }
+        if (!(
+          typeof val === "object" &&
+          val.kind === "ModelValue" &&
+          (val.name === "Absent" || val.name === "Empty")
+        )) {
+          if (trackPath) {
+            path.steps.push(pos * 2, idx * 2);
+            objectRef(val, realm, refs, path);
+            path.steps.length -= 2;
+          } else {
+            objectRef(val, realm, refs, path);
+          }
+        }
+        return;
+      }
+    }
+  }
+  positionRefs(functionValue, pos, realm, refs, path, bindingValueRefs);
+};
+
 const bindingRefs = (bindings: Value, realm: Realm, refs: number[], path: Path) => {
   const functionValue = toFiniteFunction(bindings);
   const domain = functionValue.domain;
   const len = domain.length;
+  if (len === 0) return;
   const trackPath = path.located !== undefined;
   const range = functionValue.range;
-  const visitBindingAt = (pos: number) => {
-    const binding = range[pos];
-    if (typeof binding === "object" && binding.kind === "Function") {
-      const shape = binding.shape;
-      if (shape > 0) {
-        let idx: number;
-        if (shape === cachedBindingShape) {
-          idx = cachedBindingValueIdx;
-        } else {
-          idx = FIELDS.value.slots[shape];
-          if (idx !== -1 && cachedBindingShape === -1) {
-            cachedBindingShape = shape;
-            cachedBindingValueIdx = idx;
-          }
-        }
-        if (idx !== -1) {
-          const val = binding.range[idx];
-          if (!(
-            typeof val === "object" &&
-            val.kind === "ModelValue" &&
-            (val.name === "Absent" || val.name === "Empty")
-          )) {
-            if (trackPath) {
-              path.steps.push(pos * 2, idx * 2);
-              objectRef(val, realm, refs, path);
-              path.steps.length -= 2;
-            } else {
-              objectRef(val, realm, refs, path);
-            }
-          }
-          return;
-        }
-      }
-    }
-    positionRefs(functionValue, pos, realm, refs, path, bindingValueRefs);
-  };
-  if (len <= 1) {
-    if (len === 1) visitBindingAt(0);
+  if (len === 1) {
+    visitBindingSlot(functionValue, range, 0, realm, refs, path, trackPath);
     return;
   }
   let cachedOrder = bindingDomainOrder.get(domain);
@@ -2111,13 +2294,145 @@ const bindingRefs = (bindings: Value, realm: Realm, refs: number[], path: Path) 
     bindingDomainOrder.set(domain, cachedOrder);
   }
   if (cachedOrder === null) {
-    for (let position = 0; position < len; position++) visitBindingAt(position);
+    for (let position = 0; position < len; position++) {
+      visitBindingSlot(functionValue, range, position, realm, refs, path, trackPath);
+    }
     return;
   }
-  for (let index = 0; index < len; index++) visitBindingAt(cachedOrder[index]);
+  for (let index = 0; index < len; index++) {
+    visitBindingSlot(functionValue, range, cachedOrder[index], realm, refs, path, trackPath);
+  }
 };
 
+let cachedSimpleEnvShape = -1;
+let cachedSimpleEnvOuterIdx = -1;
+let cachedSimpleEnvKindIdx = -1;
+let cachedSimpleEnvBIdx = -1;
+let cachedModuleEnvShape = -1;
+let cachedModuleEnvOuterIdx = -1;
+let cachedModuleEnvKindIdx = -1;
+let cachedModuleEnvBIdx = -1;
+let cachedFnEnvShape = -1;
+let cachedFnEnvOuterIdx = -1;
+let cachedFnEnvKindIdx = -1;
+let cachedFnEnvBIdx = -1;
+let cachedFnEnvThisIdx = -1;
+let cachedFnEnvFnIdx = -1;
+let cachedFnEnvNewTargetIdx = -1;
+
 const environmentRefs = (environment: Value, realm: Realm, refs: number[], path: Path) => {
+  if (typeof environment === "object" && environment.kind === "Function") {
+    const shape = environment.shape > 0 ? environment.shape : getShape(environment);
+    if (shape > 0) {
+      const trackPath = path.located !== undefined;
+      if (shape === cachedSimpleEnvShape || shape === cachedModuleEnvShape) {
+        const isMod = shape === cachedModuleEnvShape;
+        const kindIdx = isMod ? cachedModuleEnvKindIdx : cachedSimpleEnvKindIdx;
+        const outerIdx = isMod ? cachedModuleEnvOuterIdx : cachedSimpleEnvOuterIdx;
+        const bIdx = isMod ? cachedModuleEnvBIdx : cachedSimpleEnvBIdx;
+        const range = environment.range;
+        const kind = range[kindIdx];
+        if (kind === "declarative" || kind === "catch" || kind === "module") {
+          const outer = range[outerIdx];
+          if (typeof outer !== "number")
+            throw new TlaEvaluationError("An environment isn't a number");
+          if (outer > realm.environments) {
+            if (trackPath) {
+              path.steps.push(outerIdx * 2);
+              pushRef(-outer, refs, path);
+              path.steps.pop();
+            } else {
+              refs.push(-outer);
+            }
+          }
+          const b = range[bIdx];
+          if (!(typeof b === "object" && b.kind === "Function" && b.domain.length === 0)) {
+            if (trackPath) {
+              path.steps.push(bIdx * 2);
+              bindingRefs(b, realm, refs, path);
+              path.steps.pop();
+            } else {
+              bindingRefs(b, realm, refs, path);
+            }
+          }
+          return;
+        }
+      } else if (shape === cachedFnEnvShape) {
+        const range = environment.range;
+        if (range[cachedFnEnvKindIdx] === "function") {
+          const outer = range[cachedFnEnvOuterIdx];
+          if (typeof outer !== "number")
+            throw new TlaEvaluationError("An environment isn't a number");
+          if (outer > realm.environments) {
+            if (trackPath) {
+              path.steps.push(cachedFnEnvOuterIdx * 2);
+              pushRef(-outer, refs, path);
+              path.steps.pop();
+            } else {
+              refs.push(-outer);
+            }
+          }
+          const b = range[cachedFnEnvBIdx];
+          if (!(typeof b === "object" && b.kind === "Function" && b.domain.length === 0)) {
+            if (trackPath) {
+              path.steps.push(cachedFnEnvBIdx * 2);
+              bindingRefs(b, realm, refs, path);
+              path.steps.pop();
+            } else {
+              bindingRefs(b, realm, refs, path);
+            }
+          }
+          if (trackPath) {
+            path.steps.push(cachedFnEnvThisIdx * 2);
+            maybeRef(range[cachedFnEnvThisIdx], realm, refs, path);
+            path.steps.pop();
+            path.steps.push(cachedFnEnvFnIdx * 2);
+            objectRef(range[cachedFnEnvFnIdx], realm, refs, path);
+            path.steps.pop();
+            path.steps.push(cachedFnEnvNewTargetIdx * 2);
+            maybeRef(range[cachedFnEnvNewTargetIdx], realm, refs, path);
+            path.steps.pop();
+          } else {
+            maybeRef(range[cachedFnEnvThisIdx], realm, refs, path);
+            objectRef(range[cachedFnEnvFnIdx], realm, refs, path);
+            maybeRef(range[cachedFnEnvNewTargetIdx], realm, refs, path);
+          }
+          return;
+        }
+      } else {
+        const kindIdx = FIELDS.kind.slots[shape];
+        const outerIdx = FIELDS.outer.slots[shape];
+        const bIdx = FIELDS.b.slots[shape];
+        if (kindIdx >= 0 && outerIdx >= 0 && bIdx >= 0) {
+          const kind = environment.range[kindIdx];
+          if (cachedSimpleEnvShape === -1 && (kind === "declarative" || kind === "catch")) {
+            cachedSimpleEnvShape = shape;
+            cachedSimpleEnvOuterIdx = outerIdx;
+            cachedSimpleEnvKindIdx = kindIdx;
+            cachedSimpleEnvBIdx = bIdx;
+          } else if (cachedModuleEnvShape === -1 && kind === "module") {
+            cachedModuleEnvShape = shape;
+            cachedModuleEnvOuterIdx = outerIdx;
+            cachedModuleEnvKindIdx = kindIdx;
+            cachedModuleEnvBIdx = bIdx;
+          } else if (cachedFnEnvShape === -1 && kind === "function") {
+            const thisIdx = FIELDS.this.slots[shape];
+            const fnIdx = FIELDS.fn.slots[shape];
+            const ntIdx = FIELDS.newTarget.slots[shape];
+            if (thisIdx >= 0 && fnIdx >= 0 && ntIdx >= 0) {
+              cachedFnEnvShape = shape;
+              cachedFnEnvOuterIdx = outerIdx;
+              cachedFnEnvKindIdx = kindIdx;
+              cachedFnEnvBIdx = bIdx;
+              cachedFnEnvThisIdx = thisIdx;
+              cachedFnEnvFnIdx = fnIdx;
+              cachedFnEnvNewTargetIdx = ntIdx;
+            }
+          }
+        }
+      }
+    }
+  }
   fieldRefs(environment, FIELDS.outer, realm, refs, path, environmentRef);
   const kind = getString(environment, FIELDS.kind);
   if (kind === "declarative" || kind === "catch") {
@@ -4169,19 +4484,20 @@ const canonicalStateOf = (
             rename(node, number, flags, nodePage, renameRecord, slots);
           }
         }
-        locations[slot] = getLocated(
-          node,
-          (flags & BY_RECORD) !== 0,
-          isKeptPage ? keptPage : nodePage,
-        );
+        locations[slot] =
+          (flags & BY_RECORD) !== 0
+            ? node > 0
+              ? walkedObjLocations[node]
+              : walkedEnvLocations[absNode]
+            : (isKeptPage ? keptPage : nodePage)?.locations[nodeSlot];
         if (isWalked) {
           if ((flags & HAS_CLOCK) !== 0) setSlotBit(pageScratch, CLOCK_BITS, slot);
         } else if (isKeptPage) {
-          if (keptPage.hasClock && hasSlotBit(keptPage.edges, CLOCK_BITS, getSlot(node))) {
+          if (keptPage.hasClock && hasSlotBit(keptPage.edges, CLOCK_BITS, nodeSlot)) {
             setSlotBit(pageScratch, CLOCK_BITS, slot);
           }
         } else if (nodePage !== undefined) {
-          if (nodePage.hasClock && hasSlotBit(nodePage.edges, CLOCK_BITS, getSlot(node))) {
+          if (nodePage.hasClock && hasSlotBit(nodePage.edges, CLOCK_BITS, nodeSlot)) {
             setSlotBit(pageScratch, CLOCK_BITS, slot);
           }
         } else if (!isObjectWalk && hasClockInEnvironment(slots.sources[slot])) {

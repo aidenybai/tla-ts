@@ -375,6 +375,34 @@ export class CodeStore {
     return node;
   }
 
+  addListPlusTail(
+    kind: number,
+    placement: number,
+    name: number,
+    items: readonly number[],
+    tail: number,
+  ) {
+    const itemCount = items.length;
+    const count = itemCount + 1;
+    const node = this.size;
+    if (node === this.kinds.length) this.growNodes(node);
+    const first = this.operandSize;
+    if (first + count > this.operands.length)
+      this.operands = grow(this.operands, first + count, createInts);
+    for (let position = 0; position < itemCount; position++) {
+      this.operands[first + position] = items[position];
+    }
+    this.operands[first + itemCount] = tail;
+    this.kinds[node] = kind;
+    this.placements[node] = placement;
+    this.names[node] = name;
+    this.firsts[node] = first;
+    this.counts[node] = count;
+    this.size = node + 1;
+    this.operandSize = first + count;
+    return node;
+  }
+
   moveRows() {
     this.kinds = this.kinds.slice(0, this.size);
     this.placements = this.placements.slice(0, this.size);
@@ -946,18 +974,47 @@ export const ifThen = (condition: Operand, consequent: Operand, alternative: Ope
     toCode(alternative),
   );
 
-export const letIn = (definitions: readonly CodeNode[], body: Operand) =>
-  definitions.length === 1
-    ? store.add2(CODE_KINDS.Let, INLINE_PLACEMENT, 0, definitions[0], toCode(body))
-    : add(CODE_KINDS.Let, 0, [...definitions, toCode(body)]);
+export const letIn = (definitions: readonly CodeNode[], body: Operand) => {
+  const len = definitions.length;
+  const bodyCode = toCode(body);
+  if (len === 1) return store.add2(CODE_KINDS.Let, INLINE_PLACEMENT, 0, definitions[0], bodyCode);
+  if (len === 2)
+    return store.add3(
+      CODE_KINDS.Let,
+      INLINE_PLACEMENT,
+      0,
+      definitions[0],
+      definitions[1],
+      bodyCode,
+    );
+  return store.addListPlusTail(CODE_KINDS.Let, INLINE_PLACEMENT, 0, definitions, bodyCode);
+};
 
 export const boundIn = (variable: string, values: Operand) =>
   store.add1(CODE_KINDS.Bound, INLINE_PLACEMENT, store.getTextId(variable), toCode(values));
 
-export const functionOf = (bounds: readonly CodeNode[], body: Operand) =>
-  bounds.length === 1
-    ? store.add2(CODE_KINDS.FunctionConstruction, INLINE_PLACEMENT, 0, bounds[0], toCode(body))
-    : add(CODE_KINDS.FunctionConstruction, 0, [...bounds, toCode(body)]);
+export const functionOf = (bounds: readonly CodeNode[], body: Operand) => {
+  const len = bounds.length;
+  const bodyCode = toCode(body);
+  if (len === 1)
+    return store.add2(CODE_KINDS.FunctionConstruction, INLINE_PLACEMENT, 0, bounds[0], bodyCode);
+  if (len === 2)
+    return store.add3(
+      CODE_KINDS.FunctionConstruction,
+      INLINE_PLACEMENT,
+      0,
+      bounds[0],
+      bounds[1],
+      bodyCode,
+    );
+  return store.addListPlusTail(
+    CODE_KINDS.FunctionConstruction,
+    INLINE_PLACEMENT,
+    0,
+    bounds,
+    bodyCode,
+  );
+};
 
 export const setOf = (elements: readonly Operand[]) =>
   elements.length === 0

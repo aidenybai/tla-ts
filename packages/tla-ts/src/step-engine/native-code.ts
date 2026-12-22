@@ -6955,6 +6955,7 @@ const compileStoredCrossing = (
   if (kind === undefined) throw new TlaStepEngineFallback(`${key} of an unknown kind`);
   const result = REP_OF[kind];
   const program = addReference(unit, unit.natives.program);
+  const operator = addReference(unit, key);
   const repsJs = addReference(unit, reps);
   const values = `[${codes.map((c) => codeJs(unit, c)).join(", ")}]`;
   if (result !== "n") nextVersion(unit);
@@ -6962,10 +6963,10 @@ const compileStoredCrossing = (
   unit.isCrossing ||= !isPure;
   if (isPure) addCount(counts.pureCrossingSites, key);
   return isPure
-    ? { rep: "raw", js: `H.callPure(${program}, ${JSON.stringify(key)}, ${repsJs}, ${values})` }
+    ? { rep: "raw", js: `H.callPure(${program}, ${operator}, ${repsJs}, ${values})` }
     : {
         rep: result,
-        js: `H.cross(${program}, ${JSON.stringify(key)}, ${repsJs}, ${JSON.stringify(result)}, ${values})`,
+        js: `H.cross(${program}, ${operator}, ${repsJs}, ${JSON.stringify(result)}, ${values})`,
       };
 };
 
@@ -9982,6 +9983,17 @@ const MAX_STORED_CONTENT_FRAG_CACHE = 16384;
 const storedContentFragCache = new Map<string, MemCachedFragment>();
 const contentHashStack: number[] = [];
 const pureConstStack: number[] = [];
+let contentShadowEpoch = new Int32Array(4096);
+let contentShadowMark = 0;
+
+const ensureContentShadowCapacity = (needed: number) => {
+  if (needed <= contentShadowEpoch.length) return;
+  let nextLen = contentShadowEpoch.length * 2;
+  while (nextLen < needed) nextLen *= 2;
+  const next = new Int32Array(nextLen);
+  next.set(contentShadowEpoch);
+  contentShadowEpoch = next;
+};
 
 const isCrossPrefixCacheableKey = (key: string): boolean => !key.startsWith("Program");
 
@@ -10006,7 +10018,14 @@ const ensureTextHash = (sc: StoredCompilerState, textId: number): void => {
   }
   sc.textHash1[textId] = h1;
   sc.textHash2[textId] = h2;
-  flags[textId] = f | 1 | (s.startsWith("Units") || s.includes("Base") ? 8 : 0);
+  const hasBase = s.includes("Base");
+  flags[textId] =
+    f |
+    1 |
+    (hasBase || s.startsWith("Units") ? 8 : 0) |
+    (s.startsWith("Program") ? 16 : 0) |
+    (hasBase ? 32 : 0) |
+    (s === "s" ? 64 : 0);
 };
 
 const isStoredBaseNumber = (sc: StoredCompilerState, textId: number): boolean => {
@@ -10071,7 +10090,11 @@ const computePureConstInfo = (
       ph1 = Math.imul(ph1 ^ th1 ^ (pk + 101), 16777619);
       ph2 = Math.imul(ph2 ^ th2 ^ (pk << 11), 2246822519);
       ph3 = Math.imul(ph3 ^ th1 ^ th2 ^ 0x5bd1e995, 3266489917);
-    } else if (pk === CODE_KINDS.Tuple || pk === CODE_KINDS.Record) {
+    } else if (
+      pk === CODE_KINDS.Tuple ||
+      pk === CODE_KINDS.Record ||
+      pk === CODE_KINDS.SetEnumeration
+    ) {
       const pf = firsts[pn];
       for (let pi = pc - 1; pi >= 0; pi--) pureConstStack[psp++] = operands[pf + pi];
     } else if (pk === CODE_KINDS.Field) {
@@ -10117,6 +10140,7 @@ const computePureConstInfo = (
           pt !== "TRUE" &&
           pt !== "FALSE" &&
           pt !== "Empty" &&
+          pt !== "Absent" &&
           pt !== "Undefined" &&
           pt !== "Null" &&
           pt !== "EmptyStr"
@@ -10201,11 +10225,25 @@ const computeStoredContentKey = (
   const defNode = defNodes[tree];
   const defFirst = firsts[defNode];
   const paramCount = counts[defNode] - 1;
-  const shadowedIds: number[] | undefined =
-    posCalleeTextIds !== undefined || posSymTextIds !== undefined ? [] : undefined;
+  const trackShadow = posCalleeTextIds !== undefined || posSymTextIds !== undefined;
+  let shadowMark = 0;
+  let shadowEpoch = contentShadowEpoch;
+  if (trackShadow) {
+    if (texts.length > shadowEpoch.length) {
+      ensureContentShadowCapacity(texts.length);
+      shadowEpoch = contentShadowEpoch;
+    }
+    if (contentShadowMark === 0x7fffffff) {
+      shadowEpoch.fill(0);
+      contentShadowMark = 1;
+    } else {
+      contentShadowMark++;
+    }
+    shadowMark = contentShadowMark;
+  }
   for (let i = 0; i < paramCount; i++) {
     const paramTextId = names[operands[defFirst + i]];
-    if (shadowedIds !== undefined) shadowedIds.push(paramTextId);
+    if (trackShadow) shadowEpoch[paramTextId] = shadowMark;
     const paramName = texts[paramTextId];
     h1 = hashStrMix(paramName, h1 ^ 17);
     h2 = Math.imul(h2 ^ (paramName.length << 5), 2246822519);
@@ -10224,16 +10262,16 @@ const computeStoredContentKey = (
     );
     h2 = Math.imul(h2 ^ (kind * 31 + count), 2246822519);
     h3 = Math.imul(h3 ^ (nodeCount * 17 + kind), 3266489917);
-    if (kind === CODE_KINDS.Let && shadowedIds !== undefined) {
+    if (kind === CODE_KINDS.Let && trackShadow) {
       const letFirst = firsts[node];
       const innerCount = count - 1;
       for (let li = 0; li < innerCount; li++) {
         const innerDef = operands[letFirst + li];
-        shadowedIds.push(names[innerDef]);
+        shadowEpoch[names[innerDef]] = shadowMark;
         const innerFirst = firsts[innerDef];
         const innerParams = counts[innerDef] - 1;
         for (let pi = 0; pi < innerParams; pi++) {
-          shadowedIds.push(names[operands[innerFirst + pi]]);
+          shadowEpoch[names[operands[innerFirst + pi]]] = shadowMark;
         }
       }
     }
@@ -10245,7 +10283,7 @@ const computeStoredContentKey = (
       posCalleeTextIds !== undefined &&
       nameId < defIndexByTextId.length &&
       defIndexByTextId[nameId] >= 0 &&
-      !shadowedIds!.includes(nameId)
+      shadowEpoch[nameId] !== shadowMark
     ) {
       const refTree = defIndexByTextId[nameId];
       if (refTree === tree) {
@@ -10255,15 +10293,17 @@ const computeStoredContentKey = (
       } else {
         const refDefNode = defNodes[refTree];
         const refArity = counts[refDefNode] - 1;
-        const calleeText = texts[nameId];
-        if (refArity > 0 && !calleeText.startsWith("Program")) {
+        if ((textFlags[nameId] & 1) === 0) ensureTextHash(sc, nameId);
+        if (refArity > 0 && (textFlags[nameId] & 16) === 0) {
           let posIdx = posCalleeTextIds.indexOf(nameId);
           if (posIdx === -1) {
             posIdx = posCalleeTextIds.length;
             posCalleeTextIds.push(nameId);
             posCalleeTrees!.push(refTree);
           }
-          const isFirstS = texts[names[operands[firsts[refDefNode]]]] === "s" ? 1 : 0;
+          const firstParamId = names[operands[firsts[refDefNode]]];
+          if ((textFlags[firstParamId] & 1) === 0) ensureTextHash(sc, firstParamId);
+          const isFirstS = (textFlags[firstParamId] & 64) !== 0 ? 1 : 0;
           const isRecCallee = isStoredTreeRecursive(sc, refTree) ? 2 : 0;
           const isResultCallee =
             isFirstS !== 0 && isStoredResultNode(code, bodyNodes[refTree], 0) ? 4 : 0;
@@ -10285,7 +10325,6 @@ const computeStoredContentKey = (
           h2 = Math.imul(h2 ^ (sig + 997), 2246822519);
           h3 = Math.imul(h3 ^ (sig ^ 0x9e3779b9), 3266489917);
         } else {
-          if ((textFlags[nameId] & 1) === 0) ensureTextHash(sc, nameId);
           const th1 = textHash1[nameId];
           const th2 = textHash2[nameId];
           h1 = Math.imul(h1 ^ th1 ^ 31, 16777619);
@@ -10302,8 +10341,8 @@ const computeStoredContentKey = (
           const isPositionalConst = (textFlags[nameId] & 8) !== 0;
           const refBody = bodyNodes[refTree];
           const refKind = kinds[refBody];
-          if (refKind === CODE_KINDS.Number && texts[nameId].includes("Base")) {
-            if (posSymTextIds !== undefined && !shadowedIds!.includes(nameId)) {
+          if (refKind === CODE_KINDS.Number && (textFlags[nameId] & 32) !== 0) {
+            if (posSymTextIds !== undefined && shadowEpoch[nameId] !== shadowMark) {
               let sIdx = posSymTextIds.indexOf(nameId);
               if (sIdx === -1) {
                 sIdx = posSymTextIds.length;
@@ -10342,13 +10381,14 @@ const computeStoredContentKey = (
           if (
             refKind === CODE_KINDS.Tuple ||
             refKind === CODE_KINDS.Record ||
-            refKind === CODE_KINDS.Apply
+            refKind === CODE_KINDS.Apply ||
+            refKind === CODE_KINDS.SetEnumeration
           ) {
             const cachedPure = computePureConstInfo(sc, refTree);
             if (cachedPure !== null) {
               const pureBaseIds = cachedPure[3];
               if (pureBaseIds.length > 0) {
-                if (posSymTextIds !== undefined && !shadowedIds!.includes(nameId)) {
+                if (posSymTextIds !== undefined && shadowEpoch[nameId] !== shadowMark) {
                   let sIdx = posSymTextIds.indexOf(nameId);
                   if (sIdx === -1) {
                     sIdx = posSymTextIds.length;
@@ -10392,7 +10432,7 @@ const computeStoredContentKey = (
       }
       if (
         posSymTextIds !== undefined &&
-        !shadowedIds!.includes(nameId) &&
+        shadowEpoch[nameId] !== shadowMark &&
         isStoredBaseNumber(sc, nameId)
       ) {
         let sIdx = posSymTextIds.indexOf(nameId);
@@ -11049,7 +11089,10 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
     }
   }
   if (lazyStored !== undefined && lazyStored.accepted !== undefined) {
-    const cacheKey = lazyStored.cacheKey;
+    const cacheKey =
+      lazyStored.cacheKey === undefined
+        ? undefined
+        : natives.program.context.environment.programCodeCacheKey;
     const cacheState = cacheKey !== undefined ? initFragmentCache(natives, cacheKey) : undefined;
     if (
       cacheState?.loadedRuns !== undefined &&
