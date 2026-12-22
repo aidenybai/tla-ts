@@ -6,41 +6,47 @@ import { SpecificationError } from "./errors";
 interface CssProperty {
   name: string;
   syntax?: string;
+  initial?: string;
+  inherited?: string;
   longhands?: string[];
+  resetLonghands?: string[];
   legacyAliasOf?: string;
   logicalPropertyGroup?: string;
   styleDeclaration: string[];
 }
 
+interface CssType {
+  name: string;
+  syntax?: string;
+}
+
 interface CssData {
   properties: CssProperty[];
-  types: { name: string; syntax?: string }[];
+  types: CssType[];
+  functions: CssType[];
 }
 
 type Syntax =
-  | { kind: "word"; word: string }
+  | { kind: "words"; words: string[] }
+  | { kind: "char"; char: string }
   | { kind: "type"; name: string; range: string }
-  | { kind: "opaque" }
-  | { kind: "choice"; options: Syntax[] }
-  | { kind: "sequence"; items: Syntax[] }
-  | { kind: "repeated"; item: Syntax; least: number };
-
-/** The values of one token that a property accepts. */
-interface SingleValues {
-  words: Set<string>;
-  /** Numeric types with their least and greatest values, and "color". */
-  types: Map<string, string>;
-  /** Whether a token of another type may be a value. */
-  isOpen: boolean;
-}
+  | { kind: "property"; name: string }
+  | { kind: "function"; name: string; item: Syntax }
+  | { kind: "sequence" | "all" | "some" | "one"; items: Syntax[] }
+  | { kind: "repeat"; item: Syntax; least: number; most: number; isComma: boolean }
+  | { kind: "required"; item: Syntax };
 
 export interface StyleProperty {
   name: string;
   attributes: readonly string[];
-  words: readonly string[];
-  types: readonly (readonly [string, string])[];
-  isOpen: boolean;
+  syntax: Syntax | undefined;
+  initial: string;
+  isInherited: boolean;
+  /** The properties that a shorthand gives values to, some of which are shorthands themselves. */
+  subs: readonly string[];
   longhands: readonly string[];
+  /** The other longhands that a shorthand sets to their initial values. */
+  resets: readonly string[];
   /** The shorthands that map to the property, in the preferred order (CSSOM §6.6). */
   shorthands: readonly string[];
   /** Whether a shorthand gives its sides one to four values, or its axes one or two. */
@@ -50,15 +56,14 @@ export interface StyleProperty {
   isLogical: boolean;
 }
 
-const TOKEN_PATTERN =
-  /\s*(<[^<>]*\[[^\]]*\]>|<[^<>]*>|\|\||&&|\||\[|\]|\{[^}]*\}|#|\*|\+|\?|!|,|\/|\(|\)|[\w@-]+\(|[\w@-]+|\S)/y;
-const NUMERIC_TYPES = new Set(["length", "percentage", "number", "integer", "angle", "time"]);
+export interface StyleData {
+  properties: readonly StyleProperty[];
+  types: ReadonlyMap<string, Syntax>;
+  functions: ReadonlyMap<string, Syntax>;
+}
 
-const getRange = (range: string) => {
-  const [least = "", most = ""] = range.split(",").map((bound) => bound.trim());
-  const getBound = (bound: string) => (/^-?\d+$/.test(bound) ? bound : "Absent");
-  return `[least |-> ${getBound(least)}, most |-> ${getBound(most)}]`;
-};
+const TOKEN_PATTERN =
+  /\s*(<[^<>]*\[[^\]]*\]>|<[^<>]*>|\|\||&&|\||\[|\]|\{[^}]*\}|'[^']+'|[\w@-]+\(|[\w@-]+|\S)/y;
 
 const readTokens = (text: string) => {
   const tokens: string[] = [];
@@ -69,7 +74,17 @@ const readTokens = (text: string) => {
   return tokens;
 };
 
-// Reads the value definition syntax (CSS Values §2), whose combinators bind as &&, || and | do.
+const getGroup = (kind: "sequence" | "all" | "some" | "one", items: Syntax[]): Syntax => {
+  if (items.length === 1) return items[0];
+  if (kind !== "one") return { kind, items };
+  const words = items.flatMap((item) => (item.kind === "words" ? item.words : []));
+  const others = items.filter((item) => item.kind !== "words");
+  if (words.length === 0) return { kind, items };
+  const all: Syntax[] = [{ kind: "words", words }, ...others];
+  return all.length === 1 ? all[0] : { kind, items: all };
+};
+
+// Reads the value definition syntax (CSS Values §2).
 const parseSyntax = (text: string): Syntax => {
   const tokens = readTokens(text);
   let position = 0;
@@ -77,34 +92,53 @@ const parseSyntax = (text: string): Syntax => {
     const token = tokens[position];
     if (token === undefined || !/^(?:[*+?#!]|\{.*\})$/.test(token)) return item;
     position++;
-    const least = token === "*" || token === "?" ? 0 : /^\{/.test(token) ? parseInt(token.slice(1), 10) : 1;
-    return readMultipliers(token === "!" ? item : { kind: "repeated", item, least });
-  };
-  const readFunction = () => {
-    for (let depth = 1; depth > 0 && position < tokens.length; position++) {
-      if (tokens[position].endsWith("(")) depth++;
-      if (tokens[position] === ")") depth--;
-    }
+    if (token === "!") return readMultipliers({ kind: "required", item });
+    const next = tokens[position];
+    const isCounted = token === "#" && next !== undefined && next.startsWith("{");
+    if (isCounted) position++;
+    const bounds = /^\{\s*(\d+)\s*(,?)\s*(\d*|∞)\s*\}$/.exec(isCounted ? next : token);
+    const least = bounds !== null ? Number(bounds[1]) : token === "*" || token === "?" ? 0 : 1;
+    const most =
+      bounds !== null
+        ? bounds[2] === ""
+          ? least
+          : /^\d+$/.test(bounds[3])
+            ? Number(bounds[3])
+            : Infinity
+        : token === "?"
+          ? 1
+          : Infinity;
+    return readMultipliers({ kind: "repeat", item, least, most, isComma: token === "#" });
   };
   const readTerm = (): Syntax => {
     const token = tokens[position++];
+    if (token === undefined) throw new SpecificationError(`Unfinished syntax: ${text}`);
     if (token === "[") {
       const inner = readChoice();
       if (tokens[position++] !== "]") throw new SpecificationError(`Unclosed group: ${text}`);
       return inner;
     }
+    // Parentheses alone are a function without a name.
     if (token.endsWith("(")) {
-      readFunction();
-      return { kind: "opaque" };
+      const item: Syntax = tokens[position] === ")" ? { kind: "sequence", items: [] } : readChoice();
+      if (tokens[position++] !== ")") throw new SpecificationError(`Unclosed function: ${text}`);
+      return { kind: "function", name: token.slice(0, -1), item };
     }
-    if (token.startsWith("<")) {
+    if (token.length > 1 && token.startsWith("<")) {
+      const property = /^<'([\w-]+)'\s*(?:\[.*\])?>$/.exec(token);
+      if (property !== null) return { kind: "property", name: property[1] };
       const match = /^<([^\s[]+)\s*(?:\[(.*)\])?>$/.exec(token);
       if (match === null) throw new SpecificationError(`Unknown type: ${token}`);
       return { kind: "type", name: match[1], range: match[2] ?? "" };
     }
-    return /^[\w@-]+$/.test(token) ? { kind: "word", word: token.toLowerCase() } : { kind: "opaque" };
+    if (/^[\w@-]*\w[\w@-]*$/.test(token)) return { kind: "words", words: [token.toLowerCase()] };
+    return { kind: "char", char: token.replaceAll("'", "") };
   };
-  const readList = (separator: string | undefined, readItem: () => Syntax, kind: "choice" | "sequence") => {
+  const readList = (
+    kind: "sequence" | "all" | "some" | "one",
+    separator: string | undefined,
+    readItem: () => Syntax,
+  ) => {
     const items = [readItem()];
     while (
       position < tokens.length &&
@@ -115,25 +149,23 @@ const parseSyntax = (text: string): Syntax => {
       if (separator !== undefined) position++;
       items.push(readItem());
     }
-    if (items.length === 1) return items[0];
-    return kind === "choice"
-      ? { kind, options: items }
-      : { kind, items };
+    return getGroup(kind, items);
   };
-  const readSequence = () => readList(undefined, () => readMultipliers(readTerm()), "sequence");
-  const readAll = () => readList("&&", readSequence, "sequence");
-  // One token matches a || list where it matches one of its items.
-  const readSome = () => readList("||", readAll, "choice");
-  const readChoice = (): Syntax => readList("|", readSome, "choice");
-  return readChoice();
+  const readSequence = () =>
+    readList("sequence", undefined, () => readMultipliers(readTerm()));
+  const readAll = () => readList("all", "&&", readSequence);
+  const readSome = () => readList("some", "||", readAll);
+  const readChoice = (): Syntax => readList("one", "|", readSome);
+  const syntax = readChoice();
+  if (position < tokens.length) throw new SpecificationError(`Unread syntax: ${text}`);
+  return syntax;
 };
 
-const isOptional = (syntax: Syntax): boolean =>
-  syntax.kind === "repeated"
-    ? syntax.least === 0 || isOptional(syntax.item)
-    : syntax.kind === "sequence"
-      ? syntax.items.every(isOptional)
-      : syntax.kind === "choice" && syntax.options.some(isOptional);
+const visitSyntax = (syntax: Syntax, visit: (syntax: Syntax) => void): void => {
+  visit(syntax);
+  if ("items" in syntax) for (const item of syntax.items) visitSyntax(item, visit);
+  if ("item" in syntax) visitSyntax(syntax.item, visit);
+};
 
 const readCssData = (): CssData =>
   JSON.parse(
@@ -141,11 +173,15 @@ const readCssData = (): CssData =>
   );
 
 /** The keywords that are colors. */
-export const readColorWords = () =>
-  readCssData()
-    .types.filter((type) => /^(?:named|system|deprecated)-color$/.test(type.name))
+const readColorWords = (data: CssData) =>
+  data.types
+    .filter((type) => /^(?:named|system|deprecated)-color$/.test(type.name))
     .flatMap((type) => (type.syntax ?? "").toLowerCase().match(/[a-z]+/g) ?? [])
     .concat("transparent", "currentcolor");
+
+// The specification's prose defines these, or a number stands for all of them.
+const NATIVE_TYPE =
+  /^(?:length|percentage|length-percentage|angle-percentage|calc-.*|(?:calc|min|max|clamp|round|mod|rem|sin|cos|tan|asin|acos|atan|atan2|pow|sqrt|hypot|log|exp|abs|sign|progress)\(\))$/;
 
 const getPrefixRank = (name: string) =>
   name.startsWith("-webkit-") ? 1 : name.startsWith("-") ? 2 : 0;
@@ -161,101 +197,131 @@ const readShippedAttributes = () =>
     ),
   );
 
-export const readStyleProperties = (): StyleProperty[] => {
+export const readStyleData = (): StyleData => {
   const data = readCssData();
   const shipped = readShippedAttributes();
-  const supported = data.properties.filter((property) =>
-    property.styleDeclaration.some((attribute) => shipped.has(attribute)),
-  );
+  const all = new Map(data.properties.map((property) => [property.name, property]));
+  // A shipped alias of a property that isn't has the facts of that one.
+  const supported = data.properties
+    .filter((property) => property.styleDeclaration.some((attribute) => shipped.has(attribute)))
+    .map((property) => ({ ...all.get(property.legacyAliasOf ?? ""), ...property }));
   const names = new Set(supported.map((property) => property.name));
-  const types = new Map(data.types.map((type) => [type.name, type.syntax]));
-  const properties = new Map(data.properties.map((property) => [property.name, property]));
-  const collect = (syntax: Syntax, values: SingleValues, visiting: ReadonlySet<string>): void => {
-    if (syntax.kind === "word") values.words.add(syntax.word);
-    if (syntax.kind === "choice") {
-      for (const option of syntax.options) collect(option, values, visiting);
-    }
-    if (syntax.kind === "repeated" && syntax.least <= 1) collect(syntax.item, values, visiting);
-    if (syntax.kind === "sequence") {
-      const required = syntax.items.filter((item) => !isOptional(item));
-      if (required.length <= 1) {
-        for (const item of required.length === 0 ? syntax.items : required) {
-          collect(item, values, visiting);
-        }
-      }
-    }
-    if (syntax.kind !== "type" || syntax.name.endsWith("()")) return;
-    const name = syntax.name;
-    if (NUMERIC_TYPES.has(name)) {
-      values.types.set(name, values.types.has(name) && values.types.get(name) !== syntax.range ? "" : syntax.range);
-      return;
-    }
-    if (name === "color") {
-      values.types.set("color", "");
-      return;
-    }
-    const definition = name.startsWith("'")
-      ? properties.get(name.slice(1, -1))?.syntax
-      : name.startsWith("length-percentage")
-        ? "<length> | <percentage>"
-        : types.get(name);
-    if (definition === undefined || visiting.has(name)) {
-      values.isOpen = true;
-      return;
-    }
-    const ranged = name === "length-percentage" && syntax.range !== ""
-      ? `<length [${syntax.range}]> | <percentage [${syntax.range}]>`
-      : definition;
-    collect(parseSyntax(ranged), values, new Set([...visiting, name]));
-  };
+  const getAlias = (property: CssProperty) =>
+    property.legacyAliasOf !== undefined && names.has(property.legacyAliasOf)
+      ? property.legacyAliasOf
+      : "";
+  const isSupported = (name: string) => names.has(name);
+  const byName = new Map(supported.map((property) => [property.name, property]));
+  const getSubs = (name: string): string[] =>
+    byName.get(name)?.longhands?.filter(isSupported) ?? [];
+  const getLonghands = (name: string): string[] =>
+    getSubs(name).flatMap((sub) => (getSubs(sub).length === 0 ? [sub] : getLonghands(sub)));
+  const longhands = new Map(supported.map((property) => [property.name, getLonghands(property.name)]));
   const getShorthands = (name: string) =>
     supported
-      .filter((property) => property.longhands?.includes(name) === true)
+      .filter(
+        (property) =>
+          getAlias(property) === "" && longhands.get(property.name)?.includes(name) === true,
+      )
       .toSorted(
         (left, right) =>
-          (right.longhands?.length ?? 0) - (left.longhands?.length ?? 0) ||
+          (longhands.get(right.name)?.length ?? 0) - (longhands.get(left.name)?.length ?? 0) ||
           getPrefixRank(left.name) - getPrefixRank(right.name) ||
           (left.name < right.name ? -1 : 1),
       )
       .map((property) => property.name);
-  return supported.map((property) => {
-    const values: SingleValues = { words: new Set(), types: new Map(), isOpen: property.syntax === undefined };
-    if (property.syntax !== undefined) collect(parseSyntax(property.syntax), values, new Set());
-    return {
-      name: property.name,
-      attributes: property.styleDeclaration,
-      words: [...values.words],
-      types: [...values.types],
-      isOpen: values.isOpen,
-      longhands: property.longhands?.filter((longhand) => names.has(longhand)) ?? [],
-      shorthands: getShorthands(property.name),
-      isBox:
-        (property.longhands?.length === 4 && /^\S.*\{1,4\}$/.test(property.syntax ?? "")) ||
-        (property.longhands?.length === 2 && /^\S.*\{1,2\}$/.test(property.syntax ?? "")),
-      alias: property.legacyAliasOf ?? "",
-      group: property.logicalPropertyGroup ?? "",
-      isLogical: /(?:^|-)(?:block|inline)(?:-|$)/.test(property.name),
-    };
-  });
+  const properties = supported.map((property) => ({
+    name: property.name,
+    attributes: property.styleDeclaration,
+    syntax: property.syntax === undefined ? undefined : parseSyntax(property.syntax),
+    initial: property.initial ?? "",
+    isInherited: property.inherited === "yes",
+    subs: getSubs(property.name),
+    longhands: longhands.get(property.name) ?? [],
+    resets: property.resetLonghands?.filter(isSupported) ?? [],
+    shorthands: getShorthands(property.name),
+    isBox:
+      (property.longhands?.length === 4 && /^\S.*\{1,4\}$/.test(property.syntax ?? "")) ||
+      (property.longhands?.length === 2 && /^\S.*\{1,2\}$/.test(property.syntax ?? "")),
+    alias: getAlias(property),
+    group: property.logicalPropertyGroup ?? "",
+    isLogical: /(?:^|-)(?:block|inline)(?:-|$)/.test(property.name),
+  }));
+  const definitions = new Map([...data.types, ...data.functions].map((type) => [type.name, type.syntax]));
+  
+  const types = new Map<string, Syntax>([["color-word", { kind: "words", words: readColorWords(data) }]]);
+  const functions = new Map<string, Syntax>();
+  // The grammars that others name, where a property that isn't supported stands for its syntax.
+  const collect = (syntax: Syntax) => {
+    visitSyntax(syntax, (item) => {
+      const isProperty = item.kind === "property" && !names.has(item.name);
+      if (!isProperty && item.kind !== "type") return;
+      const name = isProperty ? `'${item.name}'` : item.name;
+      const table = name.endsWith("()") ? functions : types;
+      const definition = isProperty ? all.get(item.name)?.syntax : definitions.get(name);
+      if (table.has(name) || definition === undefined || NATIVE_TYPE.test(name)) return;
+      const parsed = parseSyntax(definition);
+      table.set(name, parsed);
+      collect(parsed);
+    });
+  };
+  for (const property of properties) if (property.syntax !== undefined) collect(property.syntax);
+  for (const name of ["color", "image", "gradient"]) collect({ kind: "type", name, range: "" });
+  return { properties, types, functions };
 };
 
 const getUnits = (value: string) => (value === "" ? "<<>>" : `N(${JSON.stringify(value)})`);
 
-export const writeStyleTables = (properties: readonly StyleProperty[]) => {
-  const list = properties.map((property) => {
-    const types = property.types.map((type) => `${type[0]} |-> ${getRange(type[1])}`);
-    return `<<${getUnits(property.name)}, [words |-> {${property.words.map(getUnits).join(", ")}}, types |-> ${types.length === 0 ? "[type \\in {} |-> type]" : `[${types.join(", ")}]`}, isOpen |-> ${property.isOpen ? "TRUE" : "FALSE"}, longhands |-> <<${property.longhands.map(getUnits).join(", ")}>>, shorthands |-> <<${property.shorthands.map(getUnits).join(", ")}>>, isBox |-> ${property.isBox ? "TRUE" : "FALSE"}, alias |-> ${getUnits(property.alias)}, group |-> ${getUnits(property.group)}, isLogical |-> ${property.isLogical ? "TRUE" : "FALSE"}]>>`;
-  });
+const getBound = (bound: string | undefined) =>
+  bound !== undefined && /^-?[\d.]+$/.test(bound.trim()) ? getUnits(bound.trim()) : "Absent";
+
+const writeSyntax = (syntax: Syntax, types: ReadonlyMap<string, Syntax>): string => {
+  const write = (item: Syntax) => writeSyntax(item, types);
+  switch (syntax.kind) {
+    case "words":
+      return `[k |-> "words", words |-> {${syntax.words.map(getUnits).join(", ")}}]`;
+    case "char":
+      return `[k |-> "char", v |-> ${syntax.char.charCodeAt(0)}]`;
+    case "type": {
+      const [least, most] = syntax.range.split(",");
+      return `[k |-> "type", name |-> ${JSON.stringify(syntax.name)}, least |-> ${getBound(least)}, most |-> ${getBound(most)}]`;
+    }
+    case "property":
+      return types.has(`'${syntax.name}'`)
+        ? `[k |-> "type", name |-> ${JSON.stringify(`'${syntax.name}'`)}, least |-> Absent, most |-> Absent]`
+        : `[k |-> "property", name |-> ${getUnits(syntax.name)}]`;
+    case "function":
+      return `[k |-> "function", name |-> ${getUnits(syntax.name.toLowerCase())}, shown |-> ${getUnits(syntax.name)}, item |-> ${write(syntax.item)}]`;
+    case "repeat":
+      return `[k |-> "repeat", item |-> ${write(syntax.item)}, least |-> ${syntax.least}, most |-> ${syntax.most === Infinity ? 1000 : syntax.most}, isComma |-> ${getBoolean(syntax.isComma)}]`;
+    case "required":
+      return `[k |-> "required", item |-> ${write(syntax.item)}]`;
+    default:
+      return `[k |-> "${syntax.kind}", items |-> <<${syntax.items.map(write).join(", ")}>>]`;
+  }
+};
+
+const getBoolean = (value: boolean) => (value ? "TRUE" : "FALSE");
+
+export const writeStyleTables = (data: StyleData) => {
+  const getNames = (names: readonly string[]) => `<<${names.map(getUnits).join(", ")}>>`;
+  const list = data.properties.map(
+    (property) =>
+      `<<${getUnits(property.name)}, [syntax |-> ${property.syntax === undefined ? "Absent" : writeSyntax(property.syntax, data.types)}, initial |-> ${getUnits(property.initial)}, isInherited |-> ${getBoolean(property.isInherited)}, subs |-> ${getNames(property.subs)}, longhands |-> ${getNames(property.longhands)}, resets |-> ${getNames(property.resets)}, shorthands |-> ${getNames(property.shorthands)}, isBox |-> ${getBoolean(property.isBox)}, alias |-> ${getUnits(property.alias)}, group |-> ${getUnits(property.group)}, isLogical |-> ${getBoolean(property.isLogical)}]>>`,
+  );
   const getAttributes = (kind: "get" | "set") =>
-    properties.flatMap((property) =>
+    data.properties.flatMap((property) =>
       property.attributes.map(
         (attribute) => `<<${JSON.stringify(`${kind} ${attribute}`)}, ${getUnits(property.name)}>>`,
       ),
     );
+  const getSyntaxes = (syntaxes: ReadonlyMap<string, Syntax>) =>
+    [...syntaxes].map(([name, syntax]) => `<<${JSON.stringify(name)}, ${writeSyntax(syntax, data.types)}>>`);
   return [
     `WebStyleList ==\n  << ${list.join(",\n     ")} >>`,
     `WebStyleGetterList ==\n  << ${getAttributes("get").join(",\n     ")} >>`,
     `WebStyleSetterList ==\n  << ${getAttributes("set").join(",\n     ")} >>`,
-    `WebColorWords ==\n  {${readColorWords().map(getUnits).join(", ")}}`,
+    `CssTypeList ==\n  << ${getSyntaxes(data.types).join(",\n     ")} >>`,
+    `CssFunctionList ==\n  << ${getSyntaxes(data.functions).join(",\n     ")} >>`,
   ].join("\n\n");
 };

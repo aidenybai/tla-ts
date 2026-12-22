@@ -15,7 +15,7 @@ import {
   type ValueDescription,
 } from "webidl2";
 import { WebIdlError } from "./errors";
-import { writeStyleTables, type StyleProperty } from "./web-css";
+import { writeStyleTables, type StyleData } from "./web-css";
 
 type Member = IDLInterfaceMemberType | IDLInterfaceMixinMemberType | IDLNamespaceMemberType;
 
@@ -436,7 +436,7 @@ export const writeWebTables = (
   implemented: ImplementedOperators,
   slots: SlotAttributes,
   models: ReadonlyMap<string, string>,
-  styleProperties: readonly StyleProperty[],
+  styles: StyleData,
 ): WebTables => {
   const writeType = createTypeWriter(idl);
   const hasReactions = implemented.has("WebReact");
@@ -830,7 +830,7 @@ export const writeWebTables = (
         `m \\in DOMAIN WebStyleGetters -> ${wrong} WebStyleGet(s, this, WebStyleGetters[m])`,
         `m \\in DOMAIN WebStyleSetters -> ${wrong} LET r == WebConvertSetter(s, args, ${textType}) IN IF IsAbrupt(r) THEN r ELSE WebReact(WebStyleSet(WebReactions(r.s), this, WebStyleSetters[m], Val(r)))`,
       );
-      for (const attribute of styleProperties.flatMap((property) => property.attributes)) {
+      for (const attribute of styles.properties.flatMap((property) => property.attributes)) {
         members.push({ id: `${name}.${attribute}`, key: `${name}.${attribute}`, isImplemented: true });
         propertyLines.push(
           `WebG(${getText(holder)}, SV(${getText(attribute)}), "Web${name}", ${getText(`get ${attribute}`)}, ${getText(`set ${attribute}`)}, TRUE)`,
@@ -947,7 +947,7 @@ export const writeWebTables = (
           );
         return `${operator.dispatcher}(${operator.parameters}) ==\n  ${arms.length === 0 ? "" : `CASE ${arms.join("\n    [] ")}\n    [] OTHER -> `}WebStop(<<O(s, this).slots.iface, "${operator.kind}">>)`;
       }),
-      writeStyleTables(styleProperties),
+      writeStyleTables(styles),
       ...builtins,
     ].join("\n\n"),
   };

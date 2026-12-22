@@ -1,6 +1,6 @@
 \* CSS tokens (CSS Syntax §4). A token is a record whose t is its type: "space", "ident", "string",
 \* "hash", "digits" (a hash that is no name), "number", "percentage", "dimension", "char", "function",
-\* "block" or "other". v is
+\* "block", "url", "at" (an at-keyword), "comment" (one of HTML's) or "other". v is
 \* its value, unit or name as code units, and a function's or a block's args are the tokens in it.
 \* Each reader takes a position and returns the one after what it read, as i, and that, as v.
 CssAt(in, i) == IF i <= Len(in) THEN in[i] ELSE 0
@@ -59,7 +59,18 @@ CssNumber(in, i) ==
        [] OTHER -> [i |-> end, v |-> number]
 CssInteger(digits) == LET n == StrToNum(digits) IN IF n.k = "int" /\ n.i < 1000000000 THEN n.i ELSE 1000000000
 CssCommentEnd(in, i) == IF i > Len(in) THEN i ELSE IF in[i] = 42 /\ CssAt(in, i + 1) = 47 THEN i + 2 ELSE CssCommentEnd(in, i + 1)
+\* Reads an unquoted URL, or what is left of a bad one.
 CssUrlEnd(in, i) == IF i > Len(in) THEN i ELSE IF in[i] = 41 THEN i + 1 ELSE CssUrlEnd(in, IF CssIsEscape(in, i) THEN i + 2 ELSE i + 1)
+CssUrl(in, i, acc) ==
+  LET c == CssAt(in, i)
+      escape == CssEscape(in, i + 1)
+      after == CssSkipSpace(in, i)
+      Bad == [i |-> CssUrlEnd(in, i), v |-> [t |-> "other"]]
+  IN CASE i > Len(in) \/ c = 41 -> [i |-> i + 1, v |-> [t |-> "url", v |-> acc]]
+       [] c \in {9, 10, 32} -> IF after > Len(in) \/ CssAt(in, after) = 41 THEN [i |-> after + 1, v |-> [t |-> "url", v |-> acc]] ELSE Bad
+       [] c \in {34, 39, 40, 127} \/ c < 32 -> Bad
+       [] c = 92 -> IF CssIsEscape(in, i) THEN CssUrl(in, escape.i, acc \o escape.v) ELSE Bad
+       [] OTHER -> CssUrl(in, i + 1, Append(acc, c))
 CssClosers == (40 :> 41) @@ (91 :> 93) @@ (123 :> 125)
 CssToken(in, i) ==
   LET c == in[i]
@@ -75,11 +86,12 @@ CssToken(in, i) ==
             [i |-> name.i, v |-> IF CssStartsName(in, i + 1) THEN [t |-> "hash", v |-> name.v] ELSE [t |-> "digits", v |-> name.v]]
        [] c \in {40, 91, 123} -> [i |-> block.i, v |-> [t |-> "block", v |-> c, args |-> block.v]]
        [] CssStartsNumber(in, i) -> CssNumber(in, i)
-       [] c = 45 /\ CssAt(in, i + 1) = 45 /\ CssAt(in, i + 2) = 62 -> [i |-> i + 3, v |-> [t |-> "other"]]
-       [] c = 64 /\ CssStartsName(in, i + 1) -> [i |-> name.i, v |-> [t |-> "other"]]
+       [] c = 45 /\ CssAt(in, i + 1) = 45 /\ CssAt(in, i + 2) = 62 -> [i |-> i + 3, v |-> [t |-> "comment"]]
+       [] c = 60 /\ i + 3 <= Len(in) /\ SubSeq(in, i, i + 3) = N("<!--") -> [i |-> i + 4, v |-> [t |-> "comment"]]
+       [] c = 64 /\ CssStartsName(in, i + 1) -> [i |-> name.i, v |-> [t |-> "at", v |-> name.v]]
        [] ~CssStartsName(in, i) -> Char
        [] CssAt(in, name.i) # 40 -> [i |-> name.i, v |-> [t |-> "ident", v |-> name.v]]
-       [] isUrl -> [i |-> CssUrlEnd(in, name.i + 1), v |-> [t |-> "other"]]
+       [] isUrl -> CssUrl(in, CssSkipSpace(in, name.i + 1), <<>>)
        [] OTHER -> [i |-> args.i, v |-> [t |-> "function", v |-> name.v, args |-> args.v]]
 \* Reads tokens up to a closing character, or 0 for the end.
 CssTokens(in, i, end, acc) ==
@@ -155,7 +167,7 @@ CssCompound(ts, i, acc, ctx) ==
        [] CssIsChar(ts, i, 58) /\ CssIsType(ts, i + 1, "ident") ->
             Add(i + 2, IF WebLower(ts[i + 1].v) \notin CssOldElements THEN CssPseudo(ts[i + 1]) ELSE IF ctx.isReal THEN Absent ELSE CssPseudoElement(ts[i + 1]))
        [] CssIsChar(ts, i, 58) /\ CssIsType(ts, i + 1, "function") -> Add(i + 2, CssPseudoFunction(ts[i + 1], ctx))
-       [] CssIsChar(ts, i, 58) \/ CssIsType(ts, i, "other") -> Bad
+       [] CssIsChar(ts, i, 58) \/ CssIsType(ts, i, "other") \/ CssIsType(ts, i, "comment") \/ CssIsType(ts, i, "at") \/ CssIsType(ts, i, "url") -> Bad
        [] OTHER -> [i |-> i, v |-> acc]
 CssAttribute(ts) ==
   LET name == CssQualified(ts, 1)

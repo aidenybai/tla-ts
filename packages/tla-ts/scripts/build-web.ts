@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { SpecificationError } from "./errors";
-import { readStyleProperties } from "./web-css";
+import { readStyleData } from "./web-css";
 import { readWebIdl, writeWebTables } from "./web-idl";
 
 const ECMASCRIPT_DIRECTORY = join(import.meta.dirname, "../ecmascript");
@@ -36,7 +36,7 @@ const models = new Map(
     .flatMap((text) => [...text.matchAll(MODEL_PATTERN)])
     .map((match): [string, string] => [match[1], match[2]]),
 );
-const tables = writeWebTables(idl, implemented, slots, models, readStyleProperties());
+const tables = writeWebTables(idl, implemented, slots, models, readStyleData());
 
 const texts = [tables.text, ...parts.map((text) => text.replaceAll(SLOTS_PATTERN, "").replaceAll(MODEL_PATTERN, ""))];
 const operators = texts.flatMap((text) =>
