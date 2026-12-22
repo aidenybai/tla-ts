@@ -706,6 +706,45 @@ describe("the terms the theory of sequences releases", () => {
       ].join("\n"),
     );
   });
+
+  it("tests a string of at most one character for a substring", () => {
+    expect(
+      run([
+        "(declare-const s String)",
+        "(declare-const t String)",
+        "(declare-const u String)",
+        "(declare-const n Int)",
+        "(declare-const p Bool)",
+        "(declare-const q Bool)",
+        "(assert (= n (str.len s)))",
+        "(assert (str.prefixof t u))",
+        "(assert (= (str.contains (str.from_code n) (str.from_int n)) (str.contains (ite p (str.at s 0) (str.at t 0)) (str.substr u 0 2))))",
+        '(assert (or (str.contains (str.at s 0) (str.from_int n)) (and q (str.contains (str.at (str.++ s t) n) "a"))))',
+        "(check-sat)",
+        "(get-info :rlimit)",
+        "(get-model)",
+      ]).join("\n"),
+    ).toBe(
+      [
+        "sat",
+        "(:rlimit 42245)",
+        "(",
+        "  (define-fun s () String",
+        '    "")',
+        "  (define-fun t () String",
+        '    "a")',
+        "  (define-fun q () Bool",
+        "    true)",
+        "  (define-fun p () Bool",
+        "    true)",
+        "  (define-fun u () String",
+        '    "a")',
+        "  (define-fun n () Int",
+        "    0)",
+        ")",
+      ].join("\n"),
+    );
+  });
 });
 
 class ReleaseCountingManager extends AstManager {
