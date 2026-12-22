@@ -649,6 +649,22 @@ describe("the terms the theory of sequences releases", () => {
     );
   });
 
+  it("compares strings by their order", () => {
+    expect(
+      run([
+        "(declare-const s String)",
+        "(declare-const t String)",
+        "(declare-const u String)",
+        "(declare-const n Int)",
+        "(assert (= n (str.len s)))",
+        "(assert (> (str.len t) 1))",
+        "(assert (str.<= t u))",
+        "(check-sat)",
+        "(get-info :rlimit)",
+      ]),
+    ).toEqual(["sat", "(:rlimit 41182)"]);
+  });
+
   it("checks again after a pop", () => {
     expect(
       run([
