@@ -1354,6 +1354,23 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it("blames the name of an action the configuration replaces with a model value", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nAdd == x < 2 /\\ x' = x + 1\nSkip == UNCHANGED x\nNext == Add \\/ Skip\n====",
+      config: "INIT Init\nNEXT Next\nCONSTANT Skip = a",
+    });
+    expect([
+      result.failure?.message,
+      formatCallStackLines(result),
+      result.failure?.exitCode,
+    ]).toEqual([
+      `${UNEXPECTED_EXCEPTION}In computing next states, TLC expected a boolean expression,\nbut instead found a.\nline 7, col 16 to line 7, col 19 of module M`,
+      ["Line 7, column 16 to line 7, column 19 in M"],
+      75,
+    ]);
+  });
+
   it.each([
     ["Next == x' = x", "INIT F\nNEXT Next"],
     ["Spec == F /\\ [][x' = x]_x", "SPECIFICATION Spec"],

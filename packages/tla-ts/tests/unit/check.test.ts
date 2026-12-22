@@ -2104,6 +2104,39 @@ Next == x' = x
     expect([result.generatedStates, result.distinctStates, result.depth]).toEqual([7, 4, 4]);
   });
 
+  it.each([
+    ["Add \\/ Skip", "Skip = FALSE", undefined, 3, 3],
+    ["Add \\/ Skip", "Skip = a", 75, 2, 2],
+    ["Add \\/ (x = 1 /\\ UNCHANGED Var)", "Var = 7", 75, 4, 3],
+    ["Add \\/ (x = 2 /\\ Var' = 5)", "Var = 7", undefined, 3, 3],
+    ["Add \\/ (x = 2 /\\ Var' = 5)", "Var = 5", 75, 4, 3],
+  ])(
+    "takes the value the configuration gives a definition in %s with %s, with and without coverage",
+    async (next, constant, exitCode, generated, distinct) => {
+      for (const coverage of [undefined, 1]) {
+        const result = await check({
+          source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nAdd == x < 2 /\\ x' = x + 1\nSkip ==\n  /\\ x < 9\n  /\\ UNCHANGED x\nVar == x\nNext == ${next}\n====`,
+          config: `INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\nCONSTANT ${constant}`,
+          coverage,
+        });
+        expect([result.failure?.exitCode, result.generatedStates, result.distinctStates]).toEqual([
+          exitCode,
+          generated,
+          distinct,
+        ]);
+      }
+    },
+  );
+
+  it("lists the UNCHANGED of an action the configuration replaces with a value in the coverage, as TLC's CostModelCreator does", async () => {
+    expect(
+      await getCoverageCounts(
+        "Init == x = 0\nAdd == x < 2 /\\ x' = x + 1\nSkip ==\n  /\\ x < 9\n  /\\ UNCHANGED x\nNext == Add \\/ Skip",
+        "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\nCONSTANT Skip = FALSE",
+      ),
+    ).toEqual(["1:1 1", "2:2 2 3 2", "0:0 0"]);
+  });
+
   it("evaluates a VIEW on a permuted initial state at level 1, as TLC does", async () => {
     const result = await checkFixture("view", "ViewSymmetryLevel", "ViewSymmetryLevelKeep");
     expect([result.status, result.generatedStates, result.distinctStates]).toEqual([

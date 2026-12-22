@@ -275,6 +275,9 @@ const bindLetDefinitions = (
     next: undefined,
   });
 
+const resolveEnteredOperator = (name: string, environment: Environment) =>
+  environment.constants.has(name) ? undefined : resolveGlobalOperator(name, environment);
+
 const getVariable = (
   environment: Environment,
   expression: Expression,
@@ -321,7 +324,7 @@ const getVariable = (
   if (binding?.kind === "Value") return undefined;
   const index = binding ? undefined : environment.variableIndex.get(name);
   if (index !== undefined) return index;
-  const operator = binding ? binding.operator : resolveGlobalOperator(name, environment);
+  const operator = binding ? binding.operator : resolveEnteredOperator(name, environment);
   return operator?.kind === "Closure" && operator.params.length === 0
     ? getVariable(environment, operator.body, operator.scope, frames)
     : undefined;
@@ -354,7 +357,7 @@ const getPrimedVariable = (
     return getPrimedVariable(environment, binding.expression, binding.scope, frames);
   }
   if (binding?.kind === "Value") return undefined;
-  const operator = binding ? binding.operator : resolveGlobalOperator(name, environment);
+  const operator = binding ? binding.operator : resolveEnteredOperator(name, environment);
   return operator?.kind === "Closure" && operator.params.length === 0
     ? getPrimedVariable(environment, operator.body, operator.scope, frames)
     : undefined;
@@ -814,10 +817,13 @@ const visitDefined = (
     ) {
       return visit(replay, binding.operator.body, items, binding.operator.scope, partial, node);
     }
-    const definition = binding ? undefined : replay.environment.definitions.get(expression.name);
+    const definition =
+      binding || replay.environment.constants.has(expression.name)
+        ? undefined
+        : replay.environment.definitions.get(expression.name);
     const operator = binding
       ? undefined
-      : resolveGlobalOperator(expression.name, replay.environment);
+      : resolveEnteredOperator(expression.name, replay.environment);
     if (
       operator?.kind === "Closure" &&
       operator.params.length === 0 &&
@@ -1419,7 +1425,7 @@ const visitUnchanged = (
         ? binding.kind === "Operator"
           ? binding.operator
           : undefined
-        : resolveGlobalOperator(expression.name, replay.environment);
+        : resolveEnteredOperator(expression.name, replay.environment);
       const definition = binding
         ? undefined
         : getZeroArityBody(expression.name, replay.environment);
@@ -1613,7 +1619,7 @@ export const getPrimedRanges = (actions: ReplayAction[], environment: Environmen
     }
     if (expression.kind !== "Identifier") return;
     const binding = lookupScope(scope, expression.name);
-    const operator = binding ? undefined : resolveGlobalOperator(expression.name, environment);
+    const operator = binding ? undefined : resolveEnteredOperator(expression.name, environment);
     if (
       operator?.kind === "Closure" &&
       operator.params.length === 0 &&
@@ -1707,7 +1713,7 @@ export const getPrimedRanges = (actions: ReplayAction[], environment: Environmen
               ? binding.operator
               : binding
                 ? undefined
-                : resolveGlobalOperator(name, environment);
+                : resolveEnteredOperator(name, environment);
         if (operator?.kind !== "Closure" || visited.has(operator.body)) return;
         const definition = environment.definitions.get(name);
         if (definition?.isRecursive) return;
