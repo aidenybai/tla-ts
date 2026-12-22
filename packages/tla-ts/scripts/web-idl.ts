@@ -451,7 +451,7 @@ export const writeWebTables = (
   const writeType = createTypeWriter(idl);
   const hasReactions = implemented.has("WebReact");
   const members: WebTables["members"] = [];
-  const intrinsicNames = ["WebAgent", "WebIteratorPrototype", "WebWindowProperties"];
+  const intrinsicNames = ["WebAgent", "WebWindowProperties"];
   const interfaceLines: string[] = [];
   const heirLines: string[] = [];
   const propertyLines: string[] = [];
@@ -504,11 +504,12 @@ export const writeWebTables = (
   for (const definition of ordered) {
     const name = definition.name;
     const arms: string[] = [];
+    const operatorPrefix = name === "console" ? "Console" : name;
     const getOperator = (member: Member, suffix: string) => {
       const shared = `${idl.mixinNames.get(member)}_${suffix}`;
       return implemented.has(shared) && !implemented.has(`${name}_${suffix}`)
         ? shared
-        : `${name}_${suffix}`;
+        : `${operatorPrefix}_${suffix}`;
     };
     const note = (id: string, operator: string) => {
       const isImplemented = implemented.has(operator);
@@ -821,15 +822,33 @@ export const writeWebTables = (
     for (const member of iterables) {
       const types = "idlType" in member && Array.isArray(member.idlType) ? member.idlType : [];
       const kind =
-        member.type === "iterable" ? (types.length === 2 ? "pair" : "value") : member.type;
+        member.type === "iterable"
+          ? types.length === 2
+            ? "pair"
+            : "value"
+          : member.type === "async_iterable" && types.length === 1
+            ? "asyncValue"
+            : member.type;
       propertyLines.push(
         `[t |-> "iterable", o |-> "Web${name}Prototype", interface |-> ${getText(name)}, kind |-> "${kind}", isReadonly |-> ${getBoolean("readonly" in member && member.readonly === true)}]`,
       );
       const hasEntries = kind === "pair" ? implemented.has(`${name}_pairs`) : false;
       members.push({
         id: `${name}[Symbol.iterator]()`,
-        isImplemented: kind === "value" || hasEntries,
+        isImplemented:
+          kind === "value" ||
+          hasEntries ||
+          (kind === "asyncValue" && implemented.has(`${name}_iterate`)),
       });
+      if (
+        kind === "asyncValue" &&
+        "arguments" in member &&
+        implemented.has(`${name}_iterate`)
+      ) {
+        arms.push(
+          `m = "values" -> LET r == WebOperation(s, ${getText(name)}, FALSE, this, args, ${writeOverloads([member])}) IN IF IsAbrupt(r) THEN r ELSE WebAsyncIteration(r.s, Val(r).this, ${getText(name)}, Val(r).args[1])`,
+        );
+      }
       if (hasEntries) {
         pairArms.push(`name = ${getText(name)} -> ${name}_pairs(s, this)`);
         arms.push(

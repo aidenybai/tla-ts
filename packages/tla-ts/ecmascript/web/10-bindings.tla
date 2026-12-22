@@ -20,7 +20,10 @@ WebGlobalThis(s, this) == IF IsNullish(this) THEN Intrinsic(s, "GlobalObject") E
 \* A new platform object of an interface, with the properties that [LegacyUnforgeable] puts on it.
 WebAllocWith(s, name, proto, class, slots) ==
   LET own == O(s, Intrinsic(s, "WebOwn" \o name))
-  IN Alloc(s, [MakeObject(proto, class, [iface |-> name] @@ slots) EXCEPT !.props = own.props, !.keys = own.keys])
+      held == IF s.realmId = 1 THEN [iface |-> name] ELSE [iface |-> name, realm |-> s.realmId]
+  IN Alloc(s, [MakeObject(proto, class, held @@ slots) EXCEPT !.props = own.props, !.keys = own.keys])
+\* The page whose realm made an object.
+WebHomeOf(s, v) == LET slots == O(s, v).slots IN IF "realm" \in DOMAIN slots THEN slots.realm ELSE 1
 WebClass(name) == IF name \in DOMAIN WebExotics THEN "exotic" ELSE "platform"
 WebAlloc(s, name, slots) == WebAllocWith(s, name, Intrinsic(s, "Web" \o name \o "Prototype"), WebClass(name), slots)
 
@@ -383,8 +386,24 @@ WebPairIteration(s, this, name, m, args) ==
   IF ~WebIs(s, this, name) THEN ThrowTypeError(s)
   ELSE IF m = "forEach" THEN
     IF ~IsCallable(s, Arg(args, 1)) THEN ThrowTypeError(s) ELSE WebForEachPair(s, this, name, Arg(args, 1), Arg(args, 2), 1)
-  ELSE LET it == Alloc(s, MakeObject(Intrinsic(s, "WebIteratorPrototype"), "webIterator",
-                                     [target |-> this, name |-> name, kind |-> m, index |-> 1])) IN Ok(it.s, it.v)
+  ELSE LET proto == WebIteratorPrototype(s, name, "")
+           it == Alloc(proto.s, MakeObject(proto.v, "webIterator", [target |-> this, name |-> name, kind |-> m, index |-> 1])) IN Ok(it.s, it.v)
+\* The iterator prototype object of an interface, made where a script first iterates, for which kind is
+\* "" or "Async".
+WebIteratorPrototype(s, name, kind) ==
+  LET known == WebPage(s).iteratorPrototypes
+      key == kind \o name
+      family == "Web" \o kind \o "Iterator"
+      tag == O(s, Intrinsic(s, "Web" \o name \o "Prototype")).props[NamedBucket][SymToStringTag].value.value
+      made == Alloc(s, PutProp(MakeObject(Intrinsic(s, kind \o "IteratorPrototype"), "ordinary", [none |-> TRUE]), SymToStringTag,
+                               DataDesc(Str(tag \o (IF kind = "" THEN N(" Iterator") ELSE N(" AsyncIterator"))), FALSE, FALSE, TRUE)))
+      Put(state, k, f) == SetO(state, made.v, PutProp(O(state, made.v), k, DataDesc(f, TRUE, TRUE, TRUE)))
+      next == BuiltinForKey(made.s, <<family, "next">>, 0, SV("next"), <<>>)
+      s1 == Put(next.s, SV("next"), next.v)
+      back == BuiltinForKey(s1, <<family, "return">>, 1, SV("return"), <<>>)
+      s2 == IF kind = "" THEN s1 ELSE Put(back.s, SV("return"), back.v)
+  IN IF key \in DOMAIN known THEN [s |-> s, v |-> known[key]]
+     ELSE [s |-> SetWebPage(s2, [iteratorPrototypes |-> (key :> made.v) @@ known]), v |-> made.v]
 WebForEachPair(s, this, name, callback, thisArg, i) ==
   LET pairs == WebPairs(s, this, name) IN
   IF i > Len(pairs) THEN Ok(s, Undefined) ELSE

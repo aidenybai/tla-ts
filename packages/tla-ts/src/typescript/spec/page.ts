@@ -13,6 +13,8 @@ export interface Page {
   /** The page's HTML. */
   source: string;
   resources: readonly PageResource[];
+  /** What the messages of the engine's own errors read as, without which a page stops where it reads one. */
+  hostMessage?: string;
 }
 
 export interface PageScript {
@@ -85,6 +87,11 @@ export const getPageDefinitions = (
       name: "PageMarkup",
       arity: 0,
       text: `PageMarkup == ${getUnitsOf(page.source)}`,
+    },
+    {
+      name: "PageHostMessage",
+      arity: 0,
+      text: `PageHostMessage == ${page.hostMessage === undefined ? "Absent" : getUnitsOf(page.hostMessage)}`,
     },
   ];
 };

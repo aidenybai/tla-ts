@@ -39,7 +39,8 @@ WebAbortEach(s, signals) ==
 WebRunAborts(s, signal, algorithms) ==
   IF algorithms = <<>> THEN s ELSE
   LET algorithm == Head(algorithms)
-  IN WebRunAborts(CASE algorithm.kind = "listener" -> WebRemoveListener(s, algorithm.target, algorithm.id), signal, Tail(algorithms))
+  IN WebRunAborts(CASE algorithm.kind = "listener" -> WebRemoveListener(s, algorithm.target, algorithm.id)
+                       [] algorithm.kind = "pipe" -> PipeAbort(s, algorithm.cell), signal, Tail(algorithms))
 
 \* Creates a dependent abort signal.
 AbortSignal_any(s, this, a) ==

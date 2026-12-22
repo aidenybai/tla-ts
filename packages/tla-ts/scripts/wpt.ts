@@ -49,7 +49,14 @@ self.GLOBAL = {
   isShadowRealm: function() { return false; },
 };
 `;
+// A model has no random numbers, and the tests need only distinct ones.
 const REPORT_SCRIPT = `
+Math.random = (function(state) {
+  return function random() {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+})(1);
 setup({ output: 0, timeout_multiplier: 1, explicit_timeout: false, debug: false, message_events: ["completion"] });
 add_completion_callback(function(tests, status) {
   window.__wptrunner_report = JSON.stringify({
@@ -113,6 +120,7 @@ const MIME_TYPES = new Map([
   [".css", "text/css"],
   [".htm", "text/html"],
   [".html", "text/html"],
+  [".idl", "text/plain"],
   [".js", "text/javascript"],
   [".json", "application/json"],
   [".txt", "text/plain"],
@@ -123,7 +131,8 @@ const REPLACED_SCRIPTS = new Map([["resources/testharnessreport.js", REPORT_SCRI
 const readResource = (path: string): PageResource[] => {
   const type = MIME_TYPES.get(extname(path));
   const replaced = REPLACED_SCRIPTS.get(path);
-  return type === undefined || (replaced === undefined && !existsSync(join(root, path)))
+  return type === undefined ||
+    (replaced === undefined && !existsSync(join(root, REWRITES.get(path) ?? path)))
     ? []
     : [{ url: `${ORIGIN}/${path}`, type, source: replaced ?? readSource(path) }];
 };
@@ -147,6 +156,14 @@ const getResources = (id: string, markup: string): PageResource[] => {
   const base = `${ORIGIN}/${id}`;
   const resources = new Map<string, PageResource>();
   const waiting = getNamedPaths(markup, base);
+  // idlharness.js makes these addresses from the names of the standards in the test.
+  if (waiting.includes("resources/idlharness.js")) {
+    waiting.push(
+      ...[...readSource(id).matchAll(/["']([\w-]+)["']/g)].map(
+        (match) => `interfaces/${match[1]}.idl`,
+      ),
+    );
+  }
   while (waiting.length > 0) {
     const path = waiting.pop() ?? "";
     if (resources.has(path)) continue;
@@ -226,6 +243,7 @@ const getPage = (id: string): Page => {
     url: `${ORIGIN}/${id.replace(/\.(?:js|dat)$/, ".html")}`,
     source,
     resources: getResources(id, source),
+    hostMessage: "an engine's message",
   };
 };
 
@@ -283,7 +301,7 @@ type WptRecord =
 // Input that only a browser's automation can produce, which testdriver.js reports by rejecting.
 const getDriverCommand = (run: WptReport) =>
   run.report.tests
-    .map((test) => /(\w+)\(\) is not implemented by testdriver-vendor/.exec(test.message ?? "")?.[1])
+    .map((test) => /([\w.]+)(?:\(\))? is not implemented by testdriver-vendor/.exec(test.message ?? "")?.[1])
     .find((command) => command !== undefined);
 
 const getRecord = (run: WptRun): WptRecord => {

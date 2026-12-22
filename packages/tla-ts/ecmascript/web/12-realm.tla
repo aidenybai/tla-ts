@@ -18,12 +18,14 @@ WebInterfaceObjects(s, realm, x) ==
                     EXCEPT !.slots.initialName = x.units]
       own == MakeObject(Null, "ordinary", [none |-> TRUE])
   IN IF x.kind = "namespace"
-     THEN <<PutProp(MakeObject(At("ObjectPrototype"), "ordinary", [none |-> TRUE]), SymToStringTag, DataDesc(Str(x.units), FALSE, FALSE, TRUE)), own, own>>
+     THEN <<PutProp(MakeObject(IF x.name = "console" THEN At("WebconsolePrototype") ELSE At("ObjectPrototype"), "ordinary", [none |-> TRUE]), SymToStringTag,
+                    DataDesc(Str(x.units), FALSE, FALSE, TRUE)),
+            MakeObject(At("ObjectPrototype"), "ordinary", [none |-> TRUE]), own>>
      ELSE <<PutProp(interface, SV("prototype"), DataDesc(At("Web" \o x.name \o "Prototype"), FALSE, FALSE, FALSE)),
             IF x.isGlobal THEN [prototype EXCEPT !.class = "immutableProto"] ELSE prototype, own>>
 
 WebAgentStart ==
-  [tasks |-> <<>>, time |-> 1, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, handles |-> <<>>, nextHandle |-> 1, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
+  [hostMessage |-> Absent, tasks |-> <<>>, time |-> 1, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, handles |-> <<>>, nextHandle |-> 1, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
    isReporting |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, isFocusShown |-> TRUE, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, ports |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
    backup |-> <<>>, isBackupRunning |-> FALSE, hasObservers |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasForms |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
 
@@ -32,7 +34,7 @@ WebAgentStart ==
 \* leaves its first about:blank.
 WebPageStart ==
   [currentEvent |-> Undefined, document |-> Null, selected |-> Null, hasSelectionTask |-> FALSE, focused |-> Null, name |-> EmptyStr,
-   delays |-> {}, deferred |-> <<>>, currentScript |-> Null, container |-> Null, opener |-> Null, isInitial |-> TRUE, isClosed |-> FALSE]
+   delays |-> {}, deferred |-> <<>>, currentScript |-> Null, container |-> Null, opener |-> Null, isInitial |-> TRUE, isClosed |-> FALSE, iteratorPrototypes |-> <<>>]
 
 AddWebProperty(s, p) ==
   LET owner == Intrinsic(s, p.o) IN
@@ -70,6 +72,8 @@ AddWebIterable(s, owner, p) ==
                 values == Method(WithValue(keys.s, SV("keys"), keys.v, TRUE), SV("values"), "values", 0)
                 each == Method(WithValue(values.s, SV("values"), values.v, TRUE), SV("forEach"), "forEach", 1)
             IN WithValue(each.s, SV("forEach"), each.v, TRUE)
+       [] p.kind = "asyncValue" ->
+            LET values == Method(s, SV("values"), "values", 0) IN WithValue(WithValue(values.s, SV("values"), values.v, TRUE), SymAsyncIterator, values.v, FALSE)
        [] OTHER -> s
 \* Adds the properties from first to last by halves. Reading the first half's heap before the second
 \* half starts keeps the recursion as deep as the halves nest, where arguments are lazy.
@@ -97,19 +101,14 @@ WebRealm(s) ==
   LET offset == s.objs.size
       realm == s.realm @@ [name \in DOMAIN WebIntrinsicIndex |-> offset + WebIntrinsicIndex[name]]
       agent == MakeObject(Null, "cell", WebAgentStart @@ WebPageStart)
-      iterator == PutProp(MakeObject(Intrinsic(s, "IteratorPrototype"), "ordinary", [none |-> TRUE]), SymToStringTag,
-                          DataDesc(SV("Iterator"), FALSE, FALSE, TRUE))
       named == PutProp([MakeObject(Obj(realm["WebEventTargetPrototype"]), "exotic", [isWindowProperties |-> TRUE, page |-> s.realmId]) EXCEPT !.class = "exotic"],
                        SymToStringTag, DataDesc(SV("WindowProperties"), FALSE, FALSE, TRUE))
-      objects == <<agent, iterator, named>> \o ConcatMap(WebInterfaces, LAMBDA x : WebInterfaceObjects(s, realm, x))
+      objects == <<agent, named>> \o ConcatMap(WebInterfaces, LAMBDA x : WebInterfaceObjects(s, realm, x))
       s0 == [s EXCEPT !.objs = HeapAppendFrom(@, objects, 1), !.realm = realm, !.realms[s.realmId].intrinsics = realm]
       global == Intrinsic(s0, "GlobalObject")
       s1 == SetO(s0, global, [O(s0, global) EXCEPT !.proto = Intrinsic(s0, "WebWindowPrototype"), !.class = "immutableProto",
                                                    !.slots = [iface |-> "Window", page |-> s.realmId, listeners |-> <<>>, handlers |-> <<>>] @@ @])
-      next == BuiltinForKey(s1, <<"WebIterator", "next">>, 0, SV("next"), <<>>)
-      s2 == SetO(next.s, Intrinsic(next.s, "WebIteratorPrototype"),
-                 PutProp(O(next.s, Intrinsic(next.s, "WebIteratorPrototype")), SV("next"), DataDesc(next.v, TRUE, TRUE, TRUE)))
-  IN WebInheritOwn(AddWebProperties(AddWebGlobals(s2, 1, Len(WebInterfaces)), 1, Len(WebRealmMembers)), 1)
+  IN WebInheritOwn(AddWebProperties(AddWebGlobals(s1, 1, Len(WebInterfaces)), 1, Len(WebRealmMembers)), 1)
 \* Gives an interface's objects the [LegacyUnforgeable] properties of the interfaces above it.
 WebInheritOwn(s, i) ==
   IF i > Len(WebHeirs) THEN s ELSE

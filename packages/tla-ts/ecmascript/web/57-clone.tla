@@ -79,7 +79,7 @@ WebSerializables ==
 WebNestedSlots == [DOMQuad |-> <<[name |-> "points", isMany |-> TRUE]>>, FileList |-> <<[name |-> "files", isMany |-> TRUE]>>, ImageData |-> <<[name |-> "data", isMany |-> FALSE]>>]
 WebSerializePlatform(r, v, slots) ==
   LET nested == IF slots.iface \in DOMAIN WebNestedSlots THEN WebNestedSlots[slots.iface] ELSE <<>>
-      plain == [name \in DOMAIN slots \ {nested[i].name : i \in DOMAIN nested} |-> slots[name]]
+      plain == [name \in (DOMAIN slots \ {"realm"}) \ {nested[i].name : i \in DOMAIN nested} |-> slots[name]]
   IN IF slots.iface \notin WebSerializables THEN WebCloneError(r)
      ELSE WebSerializeSlots(WebCloneAdd(r, v, [kind |-> "platform", slots |-> plain, entries |-> <<>>]), Len(r.records) + 1, slots, nested, <<>>)
 WebSerializeSlots(r, n, slots, nested, acc) ==
@@ -147,14 +147,14 @@ WebDeserializeSlots(r, entries) ==
 
 \* Serializes with a list of objects to transfer (§2.7.7), whose value is [value, records, holders], and holders
 \* gives the place and the content of each.
-WebIsTransferable(s, v) == IsBuffer(s, v, FALSE) \/ WebIs(s, v, "MessagePort")
+WebIsTransferable(s, v) == IsBuffer(s, v, FALSE) \/ WebIs(s, v, "MessagePort") \/ StreamIsTransferable(s, v)
 WebSerializeWith(s, value, transfer) ==
   LET n == Len(transfer)
       start == [WebCloneStart(s) EXCEPT !.known = [id \in {transfer[i].id : i \in 1..n} |-> CHOOSE i \in 1..n : transfer[i].id = id],
                                         !.records = [i \in 1..n |-> [kind |-> "transferred"]]]
       r == WebSerialize(start, value)
       isBad == (\E i \in 1..n : ~WebIsTransferable(s, transfer[i])) \/ Cardinality(DOMAIN start.known) # n
-      isGone == \E i \in 1..n : O(r.s, transfer[i]).slots["detached"]
+      isGone == \E i \in 1..n : ~StreamIsTransferable(s, transfer[i]) /\ O(r.s, transfer[i]).slots["detached"]
   IN IF isBad THEN WebThrow(s, "DataCloneError") ELSE IF IsAbrupt(r) THEN Abrupt(r.s, r.c) ELSE IF isGone THEN WebThrow(r.s, "DataCloneError")
      ELSE LET taken == WebTakeEach(r.s, transfer, <<>>)
           IN IF IsAbrupt(taken) THEN taken ELSE Ok(taken.s, [value |-> Val(r), records |-> r.records, holders |-> Val(taken)])
@@ -162,13 +162,16 @@ WebTakeEach(s, transfer, acc) ==
   IF transfer = <<>> THEN Ok(s, acc) ELSE
   LET v == Head(transfer)
       slots == O(s, v).slots
-  IN IF WebIs(s, v, "MessagePort") THEN WebTakeEach(SetSlots(s, v, [detached |-> TRUE]), Tail(transfer), Append(acc, [kind |-> "port", port |-> slots.port]))
+      sent == StreamSend(s, v)
+  IN IF StreamIsTransferable(s, v) THEN IF IsAbrupt(sent) THEN sent ELSE WebTakeEach(sent.s, Tail(transfer), Append(acc, Val(sent)))
+     ELSE IF WebIs(s, v, "MessagePort") THEN WebTakeEach(SetSlots(s, v, [detached |-> TRUE]), Tail(transfer), Append(acc, [kind |-> "port", port |-> slots.port]))
      ELSE IF slots.immutable THEN ThrowTypeError(s)
      ELSE WebTakeEach(DetachArrayBuffer(s, v), Tail(transfer), Append(acc, [kind |-> "arrayBuffer", data |-> slots.data, max |-> slots.max]))
 WebReceiveEach(s, holders, acc) ==
   IF holders = <<>> THEN [s |-> s, v |-> acc] ELSE
   LET holder == Head(holders)
       made == IF holder.kind = "port" THEN WebReceivePort(s, holder.port)
+              ELSE IF holder.kind \in {"readable", "writable", "transform"} THEN StreamReceive(s, holder)
               ELSE Alloc(s, MakeObject(Intrinsic(s, "ArrayBufferPrototype"), "arrayBuffer",
                                        [data |-> holder.data, detached |-> FALSE, immutable |-> FALSE, shared |-> FALSE, max |-> holder.max]))
   IN WebReceiveEach(made.s, Tail(holders), Append(acc, made.v))

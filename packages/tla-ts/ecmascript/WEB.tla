@@ -763,6 +763,7 @@ RECURSIVE WebIsPlatform(_, _)
 RECURSIVE WebIs(_, _, _)
 RECURSIVE WebGlobalThis(_, _)
 RECURSIVE WebAllocWith(_, _, _, _, _)
+RECURSIVE WebHomeOf(_, _)
 RECURSIVE WebClass(_)
 RECURSIVE WebAlloc(_, _, _)
 RECURSIVE WebStop(_)
@@ -811,6 +812,7 @@ RECURSIVE WebDefaultToJson(_, _, _)
 RECURSIVE WebJsonFrom(_, _, _, _)
 RECURSIVE WebCallInterface(_, _, _, _, _)
 RECURSIVE WebPairIteration(_, _, _, _, _)
+RECURSIVE WebIteratorPrototype(_, _, _)
 RECURSIVE WebForEachPair(_, _, _, _, _, _)
 RECURSIVE WebIteratorBuiltin(_, _, _, _, _, _)
 RECURSIVE WebM(_, _, _, _, _, _)
@@ -2572,6 +2574,7 @@ RECURSIVE WebPorts(_)
 RECURSIVE WebPutPort(_, _, _)
 RECURSIVE WebNewPort(_, _, _)
 RECURSIVE WebReceivePort(_, _)
+RECURSIVE WebNewChannel(_)
 RECURSIVE MessageChannel_new(_, _, _)
 RECURSIVE MessageChannel_get_port1(_, _)
 RECURSIVE MessageChannel_get_port2(_, _)
@@ -2587,6 +2590,277 @@ RECURSIVE WebBroadcast(_, _, _)
 RECURSIVE BroadcastChannel_postMessage(_, _, _)
 RECURSIVE BroadcastChannel_close(_, _, _)
 RECURSIVE WebRunBroadcast(_, _)
+RECURSIVE StreamNewPromise(_)
+RECURSIVE StreamIsPending(_, _)
+RECURSIVE StreamResolve(_, _, _)
+RECURSIVE StreamReject(_, _, _)
+RECURSIVE StreamResolved(_, _)
+RECURSIVE StreamRejected(_, _)
+RECURSIVE StreamHandled(_, _)
+RECURSIVE StreamRejectedHandled(_, _)
+RECURSIVE StreamTypeError(_)
+RECURSIVE StreamRejectType(_)
+RECURSIVE WebStep(_, _, _)
+RECURSIVE WebStepOrNone(_, _, _)
+RECURSIVE StreamUpon(_, _, _, _, _)
+RECURSIVE StreamThen(_, _, _, _, _)
+RECURSIVE StreamMicrotask(_, _, _, _)
+RECURSIVE StreamCell(_, _)
+RECURSIVE StreamCallback(_, _, _, _)
+RECURSIVE StreamCall(_, _, _, _)
+RECURSIVE StreamRun(_, _, _)
+RECURSIVE StreamStart(_, _)
+RECURSIVE StreamSize(_, _, _)
+RECURSIVE StreamHighWater(_, _, _)
+RECURSIVE StreamSizeOf(_)
+RECURSIVE StreamPut(_, _, _, _)
+RECURSIVE StreamTake(_, _)
+RECURSIVE StreamIsBytes(_, _)
+RECURSIVE StreamResetQueue(_, _)
+RECURSIVE ReadableIsLocked(_, _)
+RECURSIVE ReadableRequests(_, _)
+RECURSIVE ReadableHasReader(_, _, _)
+RECURSIVE ReadableAddRequest(_, _, _)
+RECURSIVE ReadableAnswer(_, _, _, _)
+RECURSIVE StreamCloseEach(_, _, _)
+RECURSIVE StreamFailEach(_, _, _)
+RECURSIVE ReadableClose(_, _)
+RECURSIVE ReadableError(_, _, _)
+RECURSIVE ReaderFail(_, _, _)
+RECURSIVE ReadableCancel(_, _, _)
+RECURSIVE ReaderSetUp(_, _, _)
+RECURSIVE ReaderAcquire(_, _, _)
+RECURSIVE ReaderSetUpBytes(_, _, _)
+RECURSIVE ReaderRelease(_, _)
+RECURSIVE ReaderRead(_, _, _)
+RECURSIVE StreamChunk(_, _, _)
+RECURSIVE StreamClosed(_, _, _)
+RECURSIVE StreamFailed(_, _, _)
+RECURSIVE StreamReadAll(_, _)
+RECURSIVE StreamAllChunk(_, _, _)
+RECURSIVE ControllerCanEnqueue(_, _)
+RECURSIVE ControllerDesiredSize(_, _)
+RECURSIVE ControllerShouldPull(_, _)
+RECURSIVE ControllerCallPull(_, _)
+RECURSIVE ControllerPulled(_, _)
+RECURSIVE ControllerClear(_, _)
+RECURSIVE ControllerFail(_, _, _)
+RECURSIVE ControllerSetUp(_, _, _, _, _)
+RECURSIVE ReadableCreate(_, _, _, _, _, _)
+RECURSIVE ReadableCreateBytes(_, _, _, _)
+RECURSIVE ReadableOfBytes(_, _)
+RECURSIVE StreamGiveBytes(_, _)
+RECURSIVE ControllerCancel(_, _, _)
+RECURSIVE ControllerPull(_, _, _)
+RECURSIVE ControllerRelease(_, _)
+RECURSIVE DefaultClose(_, _)
+RECURSIVE DefaultEnqueue(_, _, _)
+RECURSIVE ReadableStream_new(_, _, _)
+RECURSIVE ReadableStream_get_locked(_, _)
+RECURSIVE StreamAsResult(_)
+RECURSIVE ReadableStream_cancel(_, _, _)
+RECURSIVE ReadableStream_getReader(_, _, _)
+RECURSIVE StreamSignalOf(_)
+RECURSIVE StreamPrevents(_)
+RECURSIVE ReadableStream_pipeThrough(_, _, _)
+RECURSIVE ReadableStream_pipeTo(_, _, _)
+RECURSIVE ReadableStream_tee(_, _, _)
+RECURSIVE ReadableStream_from(_, _, _)
+RECURSIVE StreamIterate(_, _, _)
+RECURSIVE StreamIterated(_, _, _)
+RECURSIVE ReadableStreamGenericReader_get_closed(_, _)
+RECURSIVE ReadableStreamGenericReader_cancel(_, _, _)
+RECURSIVE ReadableStreamDefaultReader_new(_, _, _)
+RECURSIVE ReadableStreamDefaultReader_read(_, _, _)
+RECURSIVE ReadableStreamDefaultReader_releaseLock(_, _, _)
+RECURSIVE ReadableStreamBYOBReader_releaseLock(_, _, _)
+RECURSIVE ReadableStreamBYOBReader_new(_, _, _)
+RECURSIVE ReadableStreamDefaultController_get_desiredSize(_, _)
+RECURSIVE ReadableStreamDefaultController_close(_, _, _)
+RECURSIVE ReadableStreamDefaultController_enqueue(_, _, _)
+RECURSIVE ReadableStreamDefaultController_error(_, _, _)
+RECURSIVE ReadableStream_iterate(_, _, _)
+RECURSIVE ReadableStreamNext(_, _)
+RECURSIVE ReadableStreamReturn(_, _, _)
+RECURSIVE ReadableTee(_, _, _)
+RECURSIVE TeeWatch(_, _)
+RECURSIVE TeeController(_, _, _)
+RECURSIVE TeeIsOpen(_, _)
+RECURSIVE TeeSettle(_, _)
+RECURSIVE TeeFailed(_, _, _, _)
+RECURSIVE TeePull(_, _, _)
+RECURSIVE TeeReader(_, _, _)
+RECURSIVE TeeCancel(_, _, _, _)
+RECURSIVE TeeChunk(_, _, _)
+RECURSIVE TeeClosed(_, _, _)
+RECURSIVE ReadablePipe(_, _, _, _, _)
+RECURSIVE PipeWatchError(_, _, _, _, _)
+RECURSIVE PipeFailed(_, _, _, _)
+RECURSIVE PipeSourceClosed(_, _)
+RECURSIVE PipeAbort(_, _)
+RECURSIVE PipeLoop(_, _)
+RECURSIVE PipeReady(_, _)
+RECURSIVE PipeChunk(_, _, _)
+RECURSIVE PipeWrite(_, _, _)
+RECURSIVE PipeShut(_, _, _, _, _)
+RECURSIVE PipeWait(_, _)
+RECURSIVE PipeRest(_, _)
+RECURSIVE StreamBoth(_, _, _)
+RECURSIVE PipeEnd(_, _, _, _)
+RECURSIVE WebStepBuiltin(_, _, _, _, _, _)
+RECURSIVE StreamViewOf(_, _)
+RECURSIVE StreamView(_, _, _, _, _, _)
+RECURSIVE StreamBuffer(_, _)
+RECURSIVE StreamBufferOf(_, _)
+RECURSIVE StreamBytes(_, _)
+RECURSIVE StreamCanTransfer(_, _)
+RECURSIVE StreamTransfer(_, _)
+RECURSIVE ByteCopy(_, _)
+RECURSIVE ByteInvalidate(_, _)
+RECURSIVE ByteGetRequest(_, _)
+RECURSIVE ByteClose(_, _)
+RECURSIVE ByteShift(_, _)
+RECURSIVE BytePut(_, _, _, _, _)
+RECURSIVE BytePutCopy(_, _, _, _, _)
+RECURSIVE BytePutDetached(_, _, _)
+RECURSIVE ByteCommit(_, _, _)
+RECURSIVE ByteCommitEach(_, _, _)
+RECURSIVE ByteFill(_, _, _)
+RECURSIVE ByteCopyQueue(_, _, _, _)
+RECURSIVE ByteFillEach(_, _, _)
+RECURSIVE ByteDrain(_, _)
+RECURSIVE ByteGive(_, _, _)
+RECURSIVE ByteGiveEach(_, _)
+RECURSIVE BytePull(_, _, _)
+RECURSIVE ByteEnqueue(_, _, _)
+RECURSIVE ByteReaderRead(_, _, _, _, _)
+RECURSIVE BytePullInto(_, _, _, _, _)
+RECURSIVE ByteRespond(_, _, _)
+RECURSIVE ByteRespondWith(_, _, _)
+RECURSIVE ByteAnswer(_, _, _, _)
+RECURSIVE ReadableStreamBYOBReader_read(_, _, _)
+RECURSIVE ReadableByteStreamController_get_byobRequest(_, _)
+RECURSIVE ReadableByteStreamController_get_desiredSize(_, _)
+RECURSIVE ReadableByteStreamController_close(_, _, _)
+RECURSIVE ReadableByteStreamController_enqueue(_, _, _)
+RECURSIVE ReadableByteStreamController_error(_, _, _)
+RECURSIVE ReadableStreamBYOBRequest_get_view(_, _)
+RECURSIVE ReadableStreamBYOBRequest_respond(_, _, _)
+RECURSIVE ReadableStreamBYOBRequest_respondWithNewView(_, _, _)
+RECURSIVE WritableIsLocked(_, _)
+RECURSIVE WritableIsClosing(_, _)
+RECURSIVE WriterAcquire(_, _)
+RECURSIVE WriterSetUp(_, _, _)
+RECURSIVE WritableAbort(_, _, _)
+RECURSIVE WritableClose(_, _)
+RECURSIVE WritableStartErroring(_, _, _)
+RECURSIVE StreamRejectEach(_, _, _)
+RECURSIVE WritableFinishErroring(_, _)
+RECURSIVE WritableFailClosed(_, _)
+RECURSIVE WritableReject(_, _, _)
+RECURSIVE WritablePress(_, _, _)
+RECURSIVE WriterFail(_, _, _, _)
+RECURSIVE WriterCloseOrFail(_, _)
+RECURSIVE WriterRelease(_, _)
+RECURSIVE WriterWrite(_, _, _)
+RECURSIVE WritableSetUp(_, _, _, _, _)
+RECURSIVE WritableCreate(_, _, _, _, _, _, _)
+RECURSIVE WritableRoom(_, _)
+RECURSIVE WritableIsPressed(_, _)
+RECURSIVE WritableMeasure(_, _)
+RECURSIVE WritableClear(_, _)
+RECURSIVE WritableFail(_, _, _)
+RECURSIVE WritableAdvance(_, _)
+RECURSIVE WritableStep(_, _, _, _)
+RECURSIVE WritableClosed(_, _)
+RECURSIVE WritableStream_new(_, _, _)
+RECURSIVE WritableStream_get_locked(_, _)
+RECURSIVE StreamGiven(_)
+RECURSIVE WritableStream_abort(_, _, _)
+RECURSIVE WritableStream_close(_, _, _)
+RECURSIVE WritableStream_getWriter(_, _, _)
+RECURSIVE WritableStreamDefaultWriter_new(_, _, _)
+RECURSIVE WritableStreamDefaultWriter_get_closed(_, _)
+RECURSIVE WritableStreamDefaultWriter_get_ready(_, _)
+RECURSIVE WritableStreamDefaultWriter_get_desiredSize(_, _)
+RECURSIVE WritableStreamDefaultWriter_abort(_, _, _)
+RECURSIVE WritableStreamDefaultWriter_close(_, _, _)
+RECURSIVE WritableStreamDefaultWriter_releaseLock(_, _, _)
+RECURSIVE WritableStreamDefaultWriter_write(_, _, _)
+RECURSIVE WritableStreamDefaultController_get_signal(_, _)
+RECURSIVE WritableStreamDefaultController_error(_, _, _)
+RECURSIVE TransformSetUp(_, _, _, _, _, _, _, _)
+RECURSIVE TransformPress(_, _, _)
+RECURSIVE TransformUnblock(_, _)
+RECURSIVE TransformReadable(_, _)
+RECURSIVE TransformWritable(_, _)
+RECURSIVE TransformClear(_, _)
+RECURSIVE TransformFailWritable(_, _, _)
+RECURSIVE TransformFail(_, _, _)
+RECURSIVE TransformEnqueue(_, _, _)
+RECURSIVE TransformChunk(_, _, _)
+RECURSIVE TransformRun(_, _, _, _)
+RECURSIVE TransformFinish(_, _, _, _)
+RECURSIVE TransformFinished(_, _)
+RECURSIVE TransformFinishFailed(_, _, _)
+RECURSIVE TransformStream_new(_, _, _)
+RECURSIVE TransformFor(_, _, _, _)
+RECURSIVE TransformStream_get_readable(_, _)
+RECURSIVE TransformStream_get_writable(_, _)
+RECURSIVE GenericTransformStream_get_readable(_, _)
+RECURSIVE GenericTransformStream_get_writable(_, _)
+RECURSIVE TransformStreamDefaultController_get_desiredSize(_, _)
+RECURSIVE TransformStreamDefaultController_enqueue(_, _, _)
+RECURSIVE TransformStreamDefaultController_error(_, _, _)
+RECURSIVE TransformStreamDefaultController_terminate(_, _, _)
+RECURSIVE StreamSizeFunction(_, _, _)
+RECURSIVE ByteLengthQueuingStrategy_new(_, _, _)
+RECURSIVE ByteLengthQueuingStrategy_get_highWaterMark(_, _)
+RECURSIVE ByteLengthQueuingStrategy_get_size(_, _)
+RECURSIVE CountQueuingStrategy_new(_, _, _)
+RECURSIVE CountQueuingStrategy_get_highWaterMark(_, _)
+RECURSIVE CountQueuingStrategy_get_size(_, _)
+RECURSIVE StreamPost(_, _, _, _)
+RECURSIVE StreamPostOrFail(_, _, _, _)
+RECURSIVE StreamPortEnd(_, _)
+RECURSIVE StreamSink(_, _, _)
+RECURSIVE StreamPortReadable(_, _)
+RECURSIVE StreamPortWritable(_, _)
+RECURSIVE StreamPortRun(_, _, _)
+RECURSIVE StreamPortWrite(_, _)
+RECURSIVE StreamPortMessage(_, _, _)
+RECURSIVE StreamIsTransferable(_, _)
+RECURSIVE StreamSendReadable(_, _)
+RECURSIVE StreamSendWritable(_, _)
+RECURSIVE StreamSend(_, _)
+RECURSIVE StreamReceive(_, _)
+RECURSIVE WebAsyncIteration(_, _, _, _)
+RECURSIVE AsyncRunNext(_, _)
+RECURSIVE AsyncRunReturn(_, _, _)
+RECURSIVE WebAsyncIteratorBuiltin(_, _, _, _, _, _)
+RECURSIVE AsyncStep(_, _, _, _)
+RECURSIVE WebOtherStep(_, _, _, _)
+RECURSIVE StreamCodecRun(_, _, _)
+RECURSIVE ConsoleFormat(_, _)
+RECURSIVE Console_assert(_, _, _)
+RECURSIVE Console_debug(_, _, _)
+RECURSIVE Console_error(_, _, _)
+RECURSIVE Console_info(_, _, _)
+RECURSIVE Console_log(_, _, _)
+RECURSIVE Console_trace(_, _, _)
+RECURSIVE Console_warn(_, _, _)
+RECURSIVE Console_dirxml(_, _, _)
+RECURSIVE Console_group(_, _, _)
+RECURSIVE Console_groupCollapsed(_, _, _)
+RECURSIVE Console_clear(_, _, _)
+RECURSIVE Console_groupEnd(_, _, _)
+RECURSIVE Console_table(_, _, _)
+RECURSIVE Console_dir(_, _, _)
+RECURSIVE Console_count(_, _, _)
+RECURSIVE Console_countReset(_, _, _)
+RECURSIVE Console_time(_, _, _)
+RECURSIVE Console_timeLog(_, _, _)
+RECURSIVE Console_timeEnd(_, _, _)
 
 WebInterfaces ==
   << [name |-> "ANGLE_instanced_arrays", units |-> N("ANGLE_instanced_arrays"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
@@ -3339,2252 +3613,2251 @@ WebInterfaces ==
      [name |-> "console", units |-> N("console"), parent |-> "", kind |-> "namespace", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>] >>
 WebIntrinsicIndex ==
   [WebAgent |-> 1,
-   WebIteratorPrototype |-> 2,
-   WebWindowProperties |-> 3,
-   WebANGLE_instanced_arrays |-> 4,
-   WebANGLE_instanced_arraysPrototype |-> 5,
-   WebOwnANGLE_instanced_arrays |-> 6,
-   WebAbortController |-> 7,
-   WebAbortControllerPrototype |-> 8,
-   WebOwnAbortController |-> 9,
-   WebEventTarget |-> 10,
-   WebEventTargetPrototype |-> 11,
-   WebOwnEventTarget |-> 12,
-   WebAbortSignal |-> 13,
-   WebAbortSignalPrototype |-> 14,
-   WebOwnAbortSignal |-> 15,
-   WebAbstractRange |-> 16,
-   WebAbstractRangePrototype |-> 17,
-   WebOwnAbstractRange |-> 18,
-   WebAudioNode |-> 19,
-   WebAudioNodePrototype |-> 20,
-   WebOwnAudioNode |-> 21,
-   WebAnalyserNode |-> 22,
-   WebAnalyserNodePrototype |-> 23,
-   WebOwnAnalyserNode |-> 24,
-   WebAnimation |-> 25,
-   WebAnimationPrototype |-> 26,
-   WebOwnAnimation |-> 27,
-   WebAnimationEffect |-> 28,
-   WebAnimationEffectPrototype |-> 29,
-   WebOwnAnimationEffect |-> 30,
-   WebEvent |-> 31,
-   WebEventPrototype |-> 32,
-   WebOwnEvent |-> 33,
-   WebAnimationEvent |-> 34,
-   WebAnimationEventPrototype |-> 35,
-   WebOwnAnimationEvent |-> 36,
-   WebAnimationPlaybackEvent |-> 37,
-   WebAnimationPlaybackEventPrototype |-> 38,
-   WebOwnAnimationPlaybackEvent |-> 39,
-   WebAnimationTimeline |-> 40,
-   WebAnimationTimelinePrototype |-> 41,
-   WebOwnAnimationTimeline |-> 42,
-   WebNode |-> 43,
-   WebNodePrototype |-> 44,
-   WebOwnNode |-> 45,
-   WebAttr |-> 46,
-   WebAttrPrototype |-> 47,
-   WebOwnAttr |-> 48,
-   WebAudioBuffer |-> 49,
-   WebAudioBufferPrototype |-> 50,
-   WebOwnAudioBuffer |-> 51,
-   WebAudioScheduledSourceNode |-> 52,
-   WebAudioScheduledSourceNodePrototype |-> 53,
-   WebOwnAudioScheduledSourceNode |-> 54,
-   WebAudioBufferSourceNode |-> 55,
-   WebAudioBufferSourceNodePrototype |-> 56,
-   WebOwnAudioBufferSourceNode |-> 57,
-   WebBaseAudioContext |-> 58,
-   WebBaseAudioContextPrototype |-> 59,
-   WebOwnBaseAudioContext |-> 60,
-   WebAudioContext |-> 61,
-   WebAudioContextPrototype |-> 62,
-   WebOwnAudioContext |-> 63,
-   WebAudioData |-> 64,
-   WebAudioDataPrototype |-> 65,
-   WebOwnAudioData |-> 66,
-   WebAudioDecoder |-> 67,
-   WebAudioDecoderPrototype |-> 68,
-   WebOwnAudioDecoder |-> 69,
-   WebAudioDestinationNode |-> 70,
-   WebAudioDestinationNodePrototype |-> 71,
-   WebOwnAudioDestinationNode |-> 72,
-   WebAudioEncoder |-> 73,
-   WebAudioEncoderPrototype |-> 74,
-   WebOwnAudioEncoder |-> 75,
-   WebAudioListener |-> 76,
-   WebAudioListenerPrototype |-> 77,
-   WebOwnAudioListener |-> 78,
-   WebAudioParam |-> 79,
-   WebAudioParamPrototype |-> 80,
-   WebOwnAudioParam |-> 81,
-   WebAudioParamMap |-> 82,
-   WebAudioParamMapPrototype |-> 83,
-   WebOwnAudioParamMap |-> 84,
-   WebAudioProcessingEvent |-> 85,
-   WebAudioProcessingEventPrototype |-> 86,
-   WebOwnAudioProcessingEvent |-> 87,
-   WebAudioTrack |-> 88,
-   WebAudioTrackPrototype |-> 89,
-   WebOwnAudioTrack |-> 90,
-   WebAudioTrackList |-> 91,
-   WebAudioTrackListPrototype |-> 92,
-   WebOwnAudioTrackList |-> 93,
-   WebWorklet |-> 94,
-   WebWorkletPrototype |-> 95,
-   WebOwnWorklet |-> 96,
-   WebAudioWorklet |-> 97,
-   WebAudioWorkletPrototype |-> 98,
-   WebOwnAudioWorklet |-> 99,
-   WebAudioWorkletNode |-> 100,
-   WebAudioWorkletNodePrototype |-> 101,
-   WebOwnAudioWorkletNode |-> 102,
-   WebAuthenticatorResponse |-> 103,
-   WebAuthenticatorResponsePrototype |-> 104,
-   WebOwnAuthenticatorResponse |-> 105,
-   WebAuthenticatorAssertionResponse |-> 106,
-   WebAuthenticatorAssertionResponsePrototype |-> 107,
-   WebOwnAuthenticatorAssertionResponse |-> 108,
-   WebAuthenticatorAttestationResponse |-> 109,
-   WebAuthenticatorAttestationResponsePrototype |-> 110,
-   WebOwnAuthenticatorAttestationResponse |-> 111,
-   WebBarProp |-> 112,
-   WebBarPropPrototype |-> 113,
-   WebOwnBarProp |-> 114,
-   WebBeforeUnloadEvent |-> 115,
-   WebBeforeUnloadEventPrototype |-> 116,
-   WebOwnBeforeUnloadEvent |-> 117,
-   WebBiquadFilterNode |-> 118,
-   WebBiquadFilterNodePrototype |-> 119,
-   WebOwnBiquadFilterNode |-> 120,
-   WebBlob |-> 121,
-   WebBlobPrototype |-> 122,
-   WebOwnBlob |-> 123,
-   WebBlobEvent |-> 124,
-   WebBlobEventPrototype |-> 125,
-   WebOwnBlobEvent |-> 126,
-   WebBroadcastChannel |-> 127,
-   WebBroadcastChannelPrototype |-> 128,
-   WebOwnBroadcastChannel |-> 129,
-   WebByteLengthQueuingStrategy |-> 130,
-   WebByteLengthQueuingStrategyPrototype |-> 131,
-   WebOwnByteLengthQueuingStrategy |-> 132,
-   WebCharacterData |-> 133,
-   WebCharacterDataPrototype |-> 134,
-   WebOwnCharacterData |-> 135,
-   WebText |-> 136,
-   WebTextPrototype |-> 137,
-   WebOwnText |-> 138,
-   WebCDATASection |-> 139,
-   WebCDATASectionPrototype |-> 140,
-   WebOwnCDATASection |-> 141,
-   WebCSS |-> 142,
-   WebCSSPrototype |-> 143,
-   WebOwnCSS |-> 144,
-   WebCSSAnimation |-> 145,
-   WebCSSAnimationPrototype |-> 146,
-   WebOwnCSSAnimation |-> 147,
-   WebCSSRule |-> 148,
-   WebCSSRulePrototype |-> 149,
-   WebOwnCSSRule |-> 150,
-   WebCSSGroupingRule |-> 151,
-   WebCSSGroupingRulePrototype |-> 152,
-   WebOwnCSSGroupingRule |-> 153,
-   WebCSSConditionRule |-> 154,
-   WebCSSConditionRulePrototype |-> 155,
-   WebOwnCSSConditionRule |-> 156,
-   WebCSSContainerRule |-> 157,
-   WebCSSContainerRulePrototype |-> 158,
-   WebOwnCSSContainerRule |-> 159,
-   WebCSSCounterStyleRule |-> 160,
-   WebCSSCounterStyleRulePrototype |-> 161,
-   WebOwnCSSCounterStyleRule |-> 162,
-   WebCSSFontFaceRule |-> 163,
-   WebCSSFontFaceRulePrototype |-> 164,
-   WebOwnCSSFontFaceRule |-> 165,
-   WebCSSFontFeatureValuesRule |-> 166,
-   WebCSSFontFeatureValuesRulePrototype |-> 167,
-   WebOwnCSSFontFeatureValuesRule |-> 168,
-   WebCSSFontPaletteValuesRule |-> 169,
-   WebCSSFontPaletteValuesRulePrototype |-> 170,
-   WebOwnCSSFontPaletteValuesRule |-> 171,
-   WebCSSStyleValue |-> 172,
-   WebCSSStyleValuePrototype |-> 173,
-   WebOwnCSSStyleValue |-> 174,
-   WebCSSImageValue |-> 175,
-   WebCSSImageValuePrototype |-> 176,
-   WebOwnCSSImageValue |-> 177,
-   WebCSSImportRule |-> 178,
-   WebCSSImportRulePrototype |-> 179,
-   WebOwnCSSImportRule |-> 180,
-   WebCSSKeyframeRule |-> 181,
-   WebCSSKeyframeRulePrototype |-> 182,
-   WebOwnCSSKeyframeRule |-> 183,
-   WebCSSKeyframesRule |-> 184,
-   WebCSSKeyframesRulePrototype |-> 185,
-   WebOwnCSSKeyframesRule |-> 186,
-   WebCSSKeywordValue |-> 187,
-   WebCSSKeywordValuePrototype |-> 188,
-   WebOwnCSSKeywordValue |-> 189,
-   WebCSSLayerBlockRule |-> 190,
-   WebCSSLayerBlockRulePrototype |-> 191,
-   WebOwnCSSLayerBlockRule |-> 192,
-   WebCSSLayerStatementRule |-> 193,
-   WebCSSLayerStatementRulePrototype |-> 194,
-   WebOwnCSSLayerStatementRule |-> 195,
-   WebCSSMarginRule |-> 196,
-   WebCSSMarginRulePrototype |-> 197,
-   WebOwnCSSMarginRule |-> 198,
-   WebCSSNumericValue |-> 199,
-   WebCSSNumericValuePrototype |-> 200,
-   WebOwnCSSNumericValue |-> 201,
-   WebCSSMathValue |-> 202,
-   WebCSSMathValuePrototype |-> 203,
-   WebOwnCSSMathValue |-> 204,
-   WebCSSMathClamp |-> 205,
-   WebCSSMathClampPrototype |-> 206,
-   WebOwnCSSMathClamp |-> 207,
-   WebCSSMathInvert |-> 208,
-   WebCSSMathInvertPrototype |-> 209,
-   WebOwnCSSMathInvert |-> 210,
-   WebCSSMathMax |-> 211,
-   WebCSSMathMaxPrototype |-> 212,
-   WebOwnCSSMathMax |-> 213,
-   WebCSSMathMin |-> 214,
-   WebCSSMathMinPrototype |-> 215,
-   WebOwnCSSMathMin |-> 216,
-   WebCSSMathNegate |-> 217,
-   WebCSSMathNegatePrototype |-> 218,
-   WebOwnCSSMathNegate |-> 219,
-   WebCSSMathProduct |-> 220,
-   WebCSSMathProductPrototype |-> 221,
-   WebOwnCSSMathProduct |-> 222,
-   WebCSSMathSum |-> 223,
-   WebCSSMathSumPrototype |-> 224,
-   WebOwnCSSMathSum |-> 225,
-   WebCSSTransformComponent |-> 226,
-   WebCSSTransformComponentPrototype |-> 227,
-   WebOwnCSSTransformComponent |-> 228,
-   WebCSSMatrixComponent |-> 229,
-   WebCSSMatrixComponentPrototype |-> 230,
-   WebOwnCSSMatrixComponent |-> 231,
-   WebCSSMediaRule |-> 232,
-   WebCSSMediaRulePrototype |-> 233,
-   WebOwnCSSMediaRule |-> 234,
-   WebCSSNamespaceRule |-> 235,
-   WebCSSNamespaceRulePrototype |-> 236,
-   WebOwnCSSNamespaceRule |-> 237,
-   WebCSSNestedDeclarations |-> 238,
-   WebCSSNestedDeclarationsPrototype |-> 239,
-   WebOwnCSSNestedDeclarations |-> 240,
-   WebCSSNumericArray |-> 241,
-   WebCSSNumericArrayPrototype |-> 242,
-   WebOwnCSSNumericArray |-> 243,
-   WebCSSStyleDeclaration |-> 244,
-   WebCSSStyleDeclarationPrototype |-> 245,
-   WebOwnCSSStyleDeclaration |-> 246,
-   WebCSSPageDescriptors |-> 247,
-   WebCSSPageDescriptorsPrototype |-> 248,
-   WebOwnCSSPageDescriptors |-> 249,
-   WebCSSPageRule |-> 250,
-   WebCSSPageRulePrototype |-> 251,
-   WebOwnCSSPageRule |-> 252,
-   WebCSSPerspective |-> 253,
-   WebCSSPerspectivePrototype |-> 254,
-   WebOwnCSSPerspective |-> 255,
-   WebCSSPositionTryDescriptors |-> 256,
-   WebCSSPositionTryDescriptorsPrototype |-> 257,
-   WebOwnCSSPositionTryDescriptors |-> 258,
-   WebCSSPositionTryRule |-> 259,
-   WebCSSPositionTryRulePrototype |-> 260,
-   WebOwnCSSPositionTryRule |-> 261,
-   WebCSSPropertyRule |-> 262,
-   WebCSSPropertyRulePrototype |-> 263,
-   WebOwnCSSPropertyRule |-> 264,
-   WebCSSRotate |-> 265,
-   WebCSSRotatePrototype |-> 266,
-   WebOwnCSSRotate |-> 267,
-   WebCSSRuleList |-> 268,
-   WebCSSRuleListPrototype |-> 269,
-   WebOwnCSSRuleList |-> 270,
-   WebCSSScale |-> 271,
-   WebCSSScalePrototype |-> 272,
-   WebOwnCSSScale |-> 273,
-   WebCSSScopeRule |-> 274,
-   WebCSSScopeRulePrototype |-> 275,
-   WebOwnCSSScopeRule |-> 276,
-   WebCSSSkew |-> 277,
-   WebCSSSkewPrototype |-> 278,
-   WebOwnCSSSkew |-> 279,
-   WebCSSSkewX |-> 280,
-   WebCSSSkewXPrototype |-> 281,
-   WebOwnCSSSkewX |-> 282,
-   WebCSSSkewY |-> 283,
-   WebCSSSkewYPrototype |-> 284,
-   WebOwnCSSSkewY |-> 285,
-   WebCSSStartingStyleRule |-> 286,
-   WebCSSStartingStyleRulePrototype |-> 287,
-   WebOwnCSSStartingStyleRule |-> 288,
-   WebCSSStyleProperties |-> 289,
-   WebCSSStylePropertiesPrototype |-> 290,
-   WebOwnCSSStyleProperties |-> 291,
-   WebCSSStyleRule |-> 292,
-   WebCSSStyleRulePrototype |-> 293,
-   WebOwnCSSStyleRule |-> 294,
-   WebStyleSheet |-> 295,
-   WebStyleSheetPrototype |-> 296,
-   WebOwnStyleSheet |-> 297,
-   WebCSSStyleSheet |-> 298,
-   WebCSSStyleSheetPrototype |-> 299,
-   WebOwnCSSStyleSheet |-> 300,
-   WebCSSSupportsRule |-> 301,
-   WebCSSSupportsRulePrototype |-> 302,
-   WebOwnCSSSupportsRule |-> 303,
-   WebCSSTransformValue |-> 304,
-   WebCSSTransformValuePrototype |-> 305,
-   WebOwnCSSTransformValue |-> 306,
-   WebCSSTransition |-> 307,
-   WebCSSTransitionPrototype |-> 308,
-   WebOwnCSSTransition |-> 309,
-   WebCSSTranslate |-> 310,
-   WebCSSTranslatePrototype |-> 311,
-   WebOwnCSSTranslate |-> 312,
-   WebCSSUnitValue |-> 313,
-   WebCSSUnitValuePrototype |-> 314,
-   WebOwnCSSUnitValue |-> 315,
-   WebCSSUnparsedValue |-> 316,
-   WebCSSUnparsedValuePrototype |-> 317,
-   WebOwnCSSUnparsedValue |-> 318,
-   WebCSSVariableReferenceValue |-> 319,
-   WebCSSVariableReferenceValuePrototype |-> 320,
-   WebOwnCSSVariableReferenceValue |-> 321,
-   WebCSSViewTransitionRule |-> 322,
-   WebCSSViewTransitionRulePrototype |-> 323,
-   WebOwnCSSViewTransitionRule |-> 324,
-   WebCache |-> 325,
-   WebCachePrototype |-> 326,
-   WebOwnCache |-> 327,
-   WebCacheStorage |-> 328,
-   WebCacheStoragePrototype |-> 329,
-   WebOwnCacheStorage |-> 330,
-   WebMediaStreamTrack |-> 331,
-   WebMediaStreamTrackPrototype |-> 332,
-   WebOwnMediaStreamTrack |-> 333,
-   WebCanvasCaptureMediaStreamTrack |-> 334,
-   WebCanvasCaptureMediaStreamTrackPrototype |-> 335,
-   WebOwnCanvasCaptureMediaStreamTrack |-> 336,
-   WebCanvasGradient |-> 337,
-   WebCanvasGradientPrototype |-> 338,
-   WebOwnCanvasGradient |-> 339,
-   WebCanvasPattern |-> 340,
-   WebCanvasPatternPrototype |-> 341,
-   WebOwnCanvasPattern |-> 342,
-   WebCanvasRenderingContext2D |-> 343,
-   WebCanvasRenderingContext2DPrototype |-> 344,
-   WebOwnCanvasRenderingContext2D |-> 345,
-   WebCaretPosition |-> 346,
-   WebCaretPositionPrototype |-> 347,
-   WebOwnCaretPosition |-> 348,
-   WebChannelMergerNode |-> 349,
-   WebChannelMergerNodePrototype |-> 350,
-   WebOwnChannelMergerNode |-> 351,
-   WebChannelSplitterNode |-> 352,
-   WebChannelSplitterNodePrototype |-> 353,
-   WebOwnChannelSplitterNode |-> 354,
-   WebClipboard |-> 355,
-   WebClipboardPrototype |-> 356,
-   WebOwnClipboard |-> 357,
-   WebClipboardEvent |-> 358,
-   WebClipboardEventPrototype |-> 359,
-   WebOwnClipboardEvent |-> 360,
-   WebClipboardItem |-> 361,
-   WebClipboardItemPrototype |-> 362,
-   WebOwnClipboardItem |-> 363,
-   WebCloseEvent |-> 364,
-   WebCloseEventPrototype |-> 365,
-   WebOwnCloseEvent |-> 366,
-   WebCloseWatcher |-> 367,
-   WebCloseWatcherPrototype |-> 368,
-   WebOwnCloseWatcher |-> 369,
-   WebCommandEvent |-> 370,
-   WebCommandEventPrototype |-> 371,
-   WebOwnCommandEvent |-> 372,
-   WebComment |-> 373,
-   WebCommentPrototype |-> 374,
-   WebOwnComment |-> 375,
-   WebUIEvent |-> 376,
-   WebUIEventPrototype |-> 377,
-   WebOwnUIEvent |-> 378,
-   WebCompositionEvent |-> 379,
-   WebCompositionEventPrototype |-> 380,
-   WebOwnCompositionEvent |-> 381,
-   WebCompressionStream |-> 382,
-   WebCompressionStreamPrototype |-> 383,
-   WebOwnCompressionStream |-> 384,
-   WebConstantSourceNode |-> 385,
-   WebConstantSourceNodePrototype |-> 386,
-   WebOwnConstantSourceNode |-> 387,
-   WebContentVisibilityAutoStateChangeEvent |-> 388,
-   WebContentVisibilityAutoStateChangeEventPrototype |-> 389,
-   WebOwnContentVisibilityAutoStateChangeEvent |-> 390,
-   WebConvolverNode |-> 391,
-   WebConvolverNodePrototype |-> 392,
-   WebOwnConvolverNode |-> 393,
-   WebCookieChangeEvent |-> 394,
-   WebCookieChangeEventPrototype |-> 395,
-   WebOwnCookieChangeEvent |-> 396,
-   WebCookieStore |-> 397,
-   WebCookieStorePrototype |-> 398,
-   WebOwnCookieStore |-> 399,
-   WebCookieStoreManager |-> 400,
-   WebCookieStoreManagerPrototype |-> 401,
-   WebOwnCookieStoreManager |-> 402,
-   WebCountQueuingStrategy |-> 403,
-   WebCountQueuingStrategyPrototype |-> 404,
-   WebOwnCountQueuingStrategy |-> 405,
-   WebCredential |-> 406,
-   WebCredentialPrototype |-> 407,
-   WebOwnCredential |-> 408,
-   WebCredentialsContainer |-> 409,
-   WebCredentialsContainerPrototype |-> 410,
-   WebOwnCredentialsContainer |-> 411,
-   WebCrypto |-> 412,
-   WebCryptoPrototype |-> 413,
-   WebOwnCrypto |-> 414,
-   WebCryptoKey |-> 415,
-   WebCryptoKeyPrototype |-> 416,
-   WebOwnCryptoKey |-> 417,
-   WebCustomElementRegistry |-> 418,
-   WebCustomElementRegistryPrototype |-> 419,
-   WebOwnCustomElementRegistry |-> 420,
-   WebCustomEvent |-> 421,
-   WebCustomEventPrototype |-> 422,
-   WebOwnCustomEvent |-> 423,
-   WebCustomStateSet |-> 424,
-   WebCustomStateSetPrototype |-> 425,
-   WebOwnCustomStateSet |-> 426,
-   WebDOMException |-> 427,
-   WebDOMExceptionPrototype |-> 428,
-   WebOwnDOMException |-> 429,
-   WebDOMImplementation |-> 430,
-   WebDOMImplementationPrototype |-> 431,
-   WebOwnDOMImplementation |-> 432,
-   WebDOMMatrixReadOnly |-> 433,
-   WebDOMMatrixReadOnlyPrototype |-> 434,
-   WebOwnDOMMatrixReadOnly |-> 435,
-   WebDOMMatrix |-> 436,
-   WebDOMMatrixPrototype |-> 437,
-   WebOwnDOMMatrix |-> 438,
-   WebDOMParser |-> 439,
-   WebDOMParserPrototype |-> 440,
-   WebOwnDOMParser |-> 441,
-   WebDOMPointReadOnly |-> 442,
-   WebDOMPointReadOnlyPrototype |-> 443,
-   WebOwnDOMPointReadOnly |-> 444,
-   WebDOMPoint |-> 445,
-   WebDOMPointPrototype |-> 446,
-   WebOwnDOMPoint |-> 447,
-   WebDOMQuad |-> 448,
-   WebDOMQuadPrototype |-> 449,
-   WebOwnDOMQuad |-> 450,
-   WebDOMRectReadOnly |-> 451,
-   WebDOMRectReadOnlyPrototype |-> 452,
-   WebOwnDOMRectReadOnly |-> 453,
-   WebDOMRect |-> 454,
-   WebDOMRectPrototype |-> 455,
-   WebOwnDOMRect |-> 456,
-   WebDOMRectList |-> 457,
-   WebDOMRectListPrototype |-> 458,
-   WebOwnDOMRectList |-> 459,
-   WebDOMStringList |-> 460,
-   WebDOMStringListPrototype |-> 461,
-   WebOwnDOMStringList |-> 462,
-   WebDOMStringMap |-> 463,
-   WebDOMStringMapPrototype |-> 464,
-   WebOwnDOMStringMap |-> 465,
-   WebDOMTokenList |-> 466,
-   WebDOMTokenListPrototype |-> 467,
-   WebOwnDOMTokenList |-> 468,
-   WebDataTransfer |-> 469,
-   WebDataTransferPrototype |-> 470,
-   WebOwnDataTransfer |-> 471,
-   WebDataTransferItem |-> 472,
-   WebDataTransferItemPrototype |-> 473,
-   WebOwnDataTransferItem |-> 474,
-   WebDataTransferItemList |-> 475,
-   WebDataTransferItemListPrototype |-> 476,
-   WebOwnDataTransferItemList |-> 477,
-   WebDecompressionStream |-> 478,
-   WebDecompressionStreamPrototype |-> 479,
-   WebOwnDecompressionStream |-> 480,
-   WebDelayNode |-> 481,
-   WebDelayNodePrototype |-> 482,
-   WebOwnDelayNode |-> 483,
-   WebDeviceMotionEvent |-> 484,
-   WebDeviceMotionEventPrototype |-> 485,
-   WebOwnDeviceMotionEvent |-> 486,
-   WebDeviceMotionEventAcceleration |-> 487,
-   WebDeviceMotionEventAccelerationPrototype |-> 488,
-   WebOwnDeviceMotionEventAcceleration |-> 489,
-   WebDeviceMotionEventRotationRate |-> 490,
-   WebDeviceMotionEventRotationRatePrototype |-> 491,
-   WebOwnDeviceMotionEventRotationRate |-> 492,
-   WebDeviceOrientationEvent |-> 493,
-   WebDeviceOrientationEventPrototype |-> 494,
-   WebOwnDeviceOrientationEvent |-> 495,
-   WebDigitalCredential |-> 496,
-   WebDigitalCredentialPrototype |-> 497,
-   WebOwnDigitalCredential |-> 498,
-   WebDocument |-> 499,
-   WebDocumentPrototype |-> 500,
-   WebOwnDocument |-> 501,
-   WebDocumentFragment |-> 502,
-   WebDocumentFragmentPrototype |-> 503,
-   WebOwnDocumentFragment |-> 504,
-   WebDocumentTimeline |-> 505,
-   WebDocumentTimelinePrototype |-> 506,
-   WebOwnDocumentTimeline |-> 507,
-   WebDocumentType |-> 508,
-   WebDocumentTypePrototype |-> 509,
-   WebOwnDocumentType |-> 510,
-   WebMouseEvent |-> 511,
-   WebMouseEventPrototype |-> 512,
-   WebOwnMouseEvent |-> 513,
-   WebDragEvent |-> 514,
-   WebDragEventPrototype |-> 515,
-   WebOwnDragEvent |-> 516,
-   WebDynamicsCompressorNode |-> 517,
-   WebDynamicsCompressorNodePrototype |-> 518,
-   WebOwnDynamicsCompressorNode |-> 519,
-   WebEXT_blend_minmax |-> 520,
-   WebEXT_blend_minmaxPrototype |-> 521,
-   WebOwnEXT_blend_minmax |-> 522,
-   WebEXT_color_buffer_float |-> 523,
-   WebEXT_color_buffer_floatPrototype |-> 524,
-   WebOwnEXT_color_buffer_float |-> 525,
-   WebEXT_color_buffer_half_float |-> 526,
-   WebEXT_color_buffer_half_floatPrototype |-> 527,
-   WebOwnEXT_color_buffer_half_float |-> 528,
-   WebEXT_float_blend |-> 529,
-   WebEXT_float_blendPrototype |-> 530,
-   WebOwnEXT_float_blend |-> 531,
-   WebEXT_frag_depth |-> 532,
-   WebEXT_frag_depthPrototype |-> 533,
-   WebOwnEXT_frag_depth |-> 534,
-   WebEXT_sRGB |-> 535,
-   WebEXT_sRGBPrototype |-> 536,
-   WebOwnEXT_sRGB |-> 537,
-   WebEXT_shader_texture_lod |-> 538,
-   WebEXT_shader_texture_lodPrototype |-> 539,
-   WebOwnEXT_shader_texture_lod |-> 540,
-   WebEXT_texture_compression_bptc |-> 541,
-   WebEXT_texture_compression_bptcPrototype |-> 542,
-   WebOwnEXT_texture_compression_bptc |-> 543,
-   WebEXT_texture_compression_rgtc |-> 544,
-   WebEXT_texture_compression_rgtcPrototype |-> 545,
-   WebOwnEXT_texture_compression_rgtc |-> 546,
-   WebEXT_texture_filter_anisotropic |-> 547,
-   WebEXT_texture_filter_anisotropicPrototype |-> 548,
-   WebOwnEXT_texture_filter_anisotropic |-> 549,
-   WebEXT_texture_norm16 |-> 550,
-   WebEXT_texture_norm16Prototype |-> 551,
-   WebOwnEXT_texture_norm16 |-> 552,
-   WebElement |-> 553,
-   WebElementPrototype |-> 554,
-   WebOwnElement |-> 555,
-   WebElementInternals |-> 556,
-   WebElementInternalsPrototype |-> 557,
-   WebOwnElementInternals |-> 558,
-   WebEncodedAudioChunk |-> 559,
-   WebEncodedAudioChunkPrototype |-> 560,
-   WebOwnEncodedAudioChunk |-> 561,
-   WebEncodedVideoChunk |-> 562,
-   WebEncodedVideoChunkPrototype |-> 563,
-   WebOwnEncodedVideoChunk |-> 564,
-   WebErrorEvent |-> 565,
-   WebErrorEventPrototype |-> 566,
-   WebOwnErrorEvent |-> 567,
-   WebEventCounts |-> 568,
-   WebEventCountsPrototype |-> 569,
-   WebOwnEventCounts |-> 570,
-   WebEventSource |-> 571,
-   WebEventSourcePrototype |-> 572,
-   WebOwnEventSource |-> 573,
-   WebExternal |-> 574,
-   WebExternalPrototype |-> 575,
-   WebOwnExternal |-> 576,
-   WebFetchLaterResult |-> 577,
-   WebFetchLaterResultPrototype |-> 578,
-   WebOwnFetchLaterResult |-> 579,
-   WebFile |-> 580,
-   WebFilePrototype |-> 581,
-   WebOwnFile |-> 582,
-   WebFileList |-> 583,
-   WebFileListPrototype |-> 584,
-   WebOwnFileList |-> 585,
-   WebFileReader |-> 586,
-   WebFileReaderPrototype |-> 587,
-   WebOwnFileReader |-> 588,
-   WebFileSystem |-> 589,
-   WebFileSystemPrototype |-> 590,
-   WebOwnFileSystem |-> 591,
-   WebFileSystemEntry |-> 592,
-   WebFileSystemEntryPrototype |-> 593,
-   WebOwnFileSystemEntry |-> 594,
-   WebFileSystemDirectoryEntry |-> 595,
-   WebFileSystemDirectoryEntryPrototype |-> 596,
-   WebOwnFileSystemDirectoryEntry |-> 597,
-   WebFileSystemHandle |-> 598,
-   WebFileSystemHandlePrototype |-> 599,
-   WebOwnFileSystemHandle |-> 600,
-   WebFileSystemDirectoryHandle |-> 601,
-   WebFileSystemDirectoryHandlePrototype |-> 602,
-   WebOwnFileSystemDirectoryHandle |-> 603,
-   WebFileSystemDirectoryReader |-> 604,
-   WebFileSystemDirectoryReaderPrototype |-> 605,
-   WebOwnFileSystemDirectoryReader |-> 606,
-   WebFileSystemFileEntry |-> 607,
-   WebFileSystemFileEntryPrototype |-> 608,
-   WebOwnFileSystemFileEntry |-> 609,
-   WebFileSystemFileHandle |-> 610,
-   WebFileSystemFileHandlePrototype |-> 611,
-   WebOwnFileSystemFileHandle |-> 612,
-   WebWritableStream |-> 613,
-   WebWritableStreamPrototype |-> 614,
-   WebOwnWritableStream |-> 615,
-   WebFileSystemWritableFileStream |-> 616,
-   WebFileSystemWritableFileStreamPrototype |-> 617,
-   WebOwnFileSystemWritableFileStream |-> 618,
-   WebFocusEvent |-> 619,
-   WebFocusEventPrototype |-> 620,
-   WebOwnFocusEvent |-> 621,
-   WebFontFace |-> 622,
-   WebFontFacePrototype |-> 623,
-   WebOwnFontFace |-> 624,
-   WebFontFaceSet |-> 625,
-   WebFontFaceSetPrototype |-> 626,
-   WebOwnFontFaceSet |-> 627,
-   WebFontFaceSetLoadEvent |-> 628,
-   WebFontFaceSetLoadEventPrototype |-> 629,
-   WebOwnFontFaceSetLoadEvent |-> 630,
-   WebFormData |-> 631,
-   WebFormDataPrototype |-> 632,
-   WebOwnFormData |-> 633,
-   WebFormDataEvent |-> 634,
-   WebFormDataEventPrototype |-> 635,
-   WebOwnFormDataEvent |-> 636,
-   WebFragmentDirective |-> 637,
-   WebFragmentDirectivePrototype |-> 638,
-   WebOwnFragmentDirective |-> 639,
-   WebGPU |-> 640,
-   WebGPUPrototype |-> 641,
-   WebOwnGPU |-> 642,
-   WebGPUAdapter |-> 643,
-   WebGPUAdapterPrototype |-> 644,
-   WebOwnGPUAdapter |-> 645,
-   WebGPUAdapterInfo |-> 646,
-   WebGPUAdapterInfoPrototype |-> 647,
-   WebOwnGPUAdapterInfo |-> 648,
-   WebGPUBindGroup |-> 649,
-   WebGPUBindGroupPrototype |-> 650,
-   WebOwnGPUBindGroup |-> 651,
-   WebGPUBindGroupLayout |-> 652,
-   WebGPUBindGroupLayoutPrototype |-> 653,
-   WebOwnGPUBindGroupLayout |-> 654,
-   WebGPUBuffer |-> 655,
-   WebGPUBufferPrototype |-> 656,
-   WebOwnGPUBuffer |-> 657,
-   WebGPUCanvasContext |-> 658,
-   WebGPUCanvasContextPrototype |-> 659,
-   WebOwnGPUCanvasContext |-> 660,
-   WebGPUCommandBuffer |-> 661,
-   WebGPUCommandBufferPrototype |-> 662,
-   WebOwnGPUCommandBuffer |-> 663,
-   WebGPUCommandEncoder |-> 664,
-   WebGPUCommandEncoderPrototype |-> 665,
-   WebOwnGPUCommandEncoder |-> 666,
-   WebGPUCompilationInfo |-> 667,
-   WebGPUCompilationInfoPrototype |-> 668,
-   WebOwnGPUCompilationInfo |-> 669,
-   WebGPUCompilationMessage |-> 670,
-   WebGPUCompilationMessagePrototype |-> 671,
-   WebOwnGPUCompilationMessage |-> 672,
-   WebGPUComputePassEncoder |-> 673,
-   WebGPUComputePassEncoderPrototype |-> 674,
-   WebOwnGPUComputePassEncoder |-> 675,
-   WebGPUComputePipeline |-> 676,
-   WebGPUComputePipelinePrototype |-> 677,
-   WebOwnGPUComputePipeline |-> 678,
-   WebGPUDevice |-> 679,
-   WebGPUDevicePrototype |-> 680,
-   WebOwnGPUDevice |-> 681,
-   WebGPUDeviceLostInfo |-> 682,
-   WebGPUDeviceLostInfoPrototype |-> 683,
-   WebOwnGPUDeviceLostInfo |-> 684,
-   WebGPUError |-> 685,
-   WebGPUErrorPrototype |-> 686,
-   WebOwnGPUError |-> 687,
-   WebGPUExternalTexture |-> 688,
-   WebGPUExternalTexturePrototype |-> 689,
-   WebOwnGPUExternalTexture |-> 690,
-   WebGPUInternalError |-> 691,
-   WebGPUInternalErrorPrototype |-> 692,
-   WebOwnGPUInternalError |-> 693,
-   WebGPUOutOfMemoryError |-> 694,
-   WebGPUOutOfMemoryErrorPrototype |-> 695,
-   WebOwnGPUOutOfMemoryError |-> 696,
-   WebGPUPipelineError |-> 697,
-   WebGPUPipelineErrorPrototype |-> 698,
-   WebOwnGPUPipelineError |-> 699,
-   WebGPUPipelineLayout |-> 700,
-   WebGPUPipelineLayoutPrototype |-> 701,
-   WebOwnGPUPipelineLayout |-> 702,
-   WebGPUQuerySet |-> 703,
-   WebGPUQuerySetPrototype |-> 704,
-   WebOwnGPUQuerySet |-> 705,
-   WebGPUQueue |-> 706,
-   WebGPUQueuePrototype |-> 707,
-   WebOwnGPUQueue |-> 708,
-   WebGPURenderBundle |-> 709,
-   WebGPURenderBundlePrototype |-> 710,
-   WebOwnGPURenderBundle |-> 711,
-   WebGPURenderBundleEncoder |-> 712,
-   WebGPURenderBundleEncoderPrototype |-> 713,
-   WebOwnGPURenderBundleEncoder |-> 714,
-   WebGPURenderPassEncoder |-> 715,
-   WebGPURenderPassEncoderPrototype |-> 716,
-   WebOwnGPURenderPassEncoder |-> 717,
-   WebGPURenderPipeline |-> 718,
-   WebGPURenderPipelinePrototype |-> 719,
-   WebOwnGPURenderPipeline |-> 720,
-   WebGPUSampler |-> 721,
-   WebGPUSamplerPrototype |-> 722,
-   WebOwnGPUSampler |-> 723,
-   WebGPUShaderModule |-> 724,
-   WebGPUShaderModulePrototype |-> 725,
-   WebOwnGPUShaderModule |-> 726,
-   WebGPUSupportedFeatures |-> 727,
-   WebGPUSupportedFeaturesPrototype |-> 728,
-   WebOwnGPUSupportedFeatures |-> 729,
-   WebGPUSupportedLimits |-> 730,
-   WebGPUSupportedLimitsPrototype |-> 731,
-   WebOwnGPUSupportedLimits |-> 732,
-   WebGPUTexture |-> 733,
-   WebGPUTexturePrototype |-> 734,
-   WebOwnGPUTexture |-> 735,
-   WebGPUTextureView |-> 736,
-   WebGPUTextureViewPrototype |-> 737,
-   WebOwnGPUTextureView |-> 738,
-   WebGPUUncapturedErrorEvent |-> 739,
-   WebGPUUncapturedErrorEventPrototype |-> 740,
-   WebOwnGPUUncapturedErrorEvent |-> 741,
-   WebGPUValidationError |-> 742,
-   WebGPUValidationErrorPrototype |-> 743,
-   WebOwnGPUValidationError |-> 744,
-   WebGainNode |-> 745,
-   WebGainNodePrototype |-> 746,
-   WebOwnGainNode |-> 747,
-   WebGamepad |-> 748,
-   WebGamepadPrototype |-> 749,
-   WebOwnGamepad |-> 750,
-   WebGamepadButton |-> 751,
-   WebGamepadButtonPrototype |-> 752,
-   WebOwnGamepadButton |-> 753,
-   WebGamepadEvent |-> 754,
-   WebGamepadEventPrototype |-> 755,
-   WebOwnGamepadEvent |-> 756,
-   WebGamepadHapticActuator |-> 757,
-   WebGamepadHapticActuatorPrototype |-> 758,
-   WebOwnGamepadHapticActuator |-> 759,
-   WebGeolocation |-> 760,
-   WebGeolocationPrototype |-> 761,
-   WebOwnGeolocation |-> 762,
-   WebGeolocationCoordinates |-> 763,
-   WebGeolocationCoordinatesPrototype |-> 764,
-   WebOwnGeolocationCoordinates |-> 765,
-   WebGeolocationPosition |-> 766,
-   WebGeolocationPositionPrototype |-> 767,
-   WebOwnGeolocationPosition |-> 768,
-   WebGeolocationPositionError |-> 769,
-   WebGeolocationPositionErrorPrototype |-> 770,
-   WebOwnGeolocationPositionError |-> 771,
-   WebHTMLAllCollection |-> 772,
-   WebHTMLAllCollectionPrototype |-> 773,
-   WebOwnHTMLAllCollection |-> 774,
-   WebHTMLElement |-> 775,
-   WebHTMLElementPrototype |-> 776,
-   WebOwnHTMLElement |-> 777,
-   WebHTMLAnchorElement |-> 778,
-   WebHTMLAnchorElementPrototype |-> 779,
-   WebOwnHTMLAnchorElement |-> 780,
-   WebHTMLAreaElement |-> 781,
-   WebHTMLAreaElementPrototype |-> 782,
-   WebOwnHTMLAreaElement |-> 783,
-   WebHTMLMediaElement |-> 784,
-   WebHTMLMediaElementPrototype |-> 785,
-   WebOwnHTMLMediaElement |-> 786,
-   WebHTMLAudioElement |-> 787,
-   WebHTMLAudioElementPrototype |-> 788,
-   WebOwnHTMLAudioElement |-> 789,
-   WebHTMLBRElement |-> 790,
-   WebHTMLBRElementPrototype |-> 791,
-   WebOwnHTMLBRElement |-> 792,
-   WebHTMLBaseElement |-> 793,
-   WebHTMLBaseElementPrototype |-> 794,
-   WebOwnHTMLBaseElement |-> 795,
-   WebHTMLBodyElement |-> 796,
-   WebHTMLBodyElementPrototype |-> 797,
-   WebOwnHTMLBodyElement |-> 798,
-   WebHTMLButtonElement |-> 799,
-   WebHTMLButtonElementPrototype |-> 800,
-   WebOwnHTMLButtonElement |-> 801,
-   WebHTMLCanvasElement |-> 802,
-   WebHTMLCanvasElementPrototype |-> 803,
-   WebOwnHTMLCanvasElement |-> 804,
-   WebHTMLCollection |-> 805,
-   WebHTMLCollectionPrototype |-> 806,
-   WebOwnHTMLCollection |-> 807,
-   WebHTMLDListElement |-> 808,
-   WebHTMLDListElementPrototype |-> 809,
-   WebOwnHTMLDListElement |-> 810,
-   WebHTMLDataElement |-> 811,
-   WebHTMLDataElementPrototype |-> 812,
-   WebOwnHTMLDataElement |-> 813,
-   WebHTMLDataListElement |-> 814,
-   WebHTMLDataListElementPrototype |-> 815,
-   WebOwnHTMLDataListElement |-> 816,
-   WebHTMLDetailsElement |-> 817,
-   WebHTMLDetailsElementPrototype |-> 818,
-   WebOwnHTMLDetailsElement |-> 819,
-   WebHTMLDialogElement |-> 820,
-   WebHTMLDialogElementPrototype |-> 821,
-   WebOwnHTMLDialogElement |-> 822,
-   WebHTMLDirectoryElement |-> 823,
-   WebHTMLDirectoryElementPrototype |-> 824,
-   WebOwnHTMLDirectoryElement |-> 825,
-   WebHTMLDivElement |-> 826,
-   WebHTMLDivElementPrototype |-> 827,
-   WebOwnHTMLDivElement |-> 828,
-   WebHTMLEmbedElement |-> 829,
-   WebHTMLEmbedElementPrototype |-> 830,
-   WebOwnHTMLEmbedElement |-> 831,
-   WebHTMLFieldSetElement |-> 832,
-   WebHTMLFieldSetElementPrototype |-> 833,
-   WebOwnHTMLFieldSetElement |-> 834,
-   WebHTMLFontElement |-> 835,
-   WebHTMLFontElementPrototype |-> 836,
-   WebOwnHTMLFontElement |-> 837,
-   WebHTMLFormControlsCollection |-> 838,
-   WebHTMLFormControlsCollectionPrototype |-> 839,
-   WebOwnHTMLFormControlsCollection |-> 840,
-   WebHTMLFormElement |-> 841,
-   WebHTMLFormElementPrototype |-> 842,
-   WebOwnHTMLFormElement |-> 843,
-   WebHTMLFrameElement |-> 844,
-   WebHTMLFrameElementPrototype |-> 845,
-   WebOwnHTMLFrameElement |-> 846,
-   WebHTMLFrameSetElement |-> 847,
-   WebHTMLFrameSetElementPrototype |-> 848,
-   WebOwnHTMLFrameSetElement |-> 849,
-   WebHTMLHRElement |-> 850,
-   WebHTMLHRElementPrototype |-> 851,
-   WebOwnHTMLHRElement |-> 852,
-   WebHTMLHeadElement |-> 853,
-   WebHTMLHeadElementPrototype |-> 854,
-   WebOwnHTMLHeadElement |-> 855,
-   WebHTMLHeadingElement |-> 856,
-   WebHTMLHeadingElementPrototype |-> 857,
-   WebOwnHTMLHeadingElement |-> 858,
-   WebHTMLHtmlElement |-> 859,
-   WebHTMLHtmlElementPrototype |-> 860,
-   WebOwnHTMLHtmlElement |-> 861,
-   WebHTMLIFrameElement |-> 862,
-   WebHTMLIFrameElementPrototype |-> 863,
-   WebOwnHTMLIFrameElement |-> 864,
-   WebHTMLImageElement |-> 865,
-   WebHTMLImageElementPrototype |-> 866,
-   WebOwnHTMLImageElement |-> 867,
-   WebHTMLInputElement |-> 868,
-   WebHTMLInputElementPrototype |-> 869,
-   WebOwnHTMLInputElement |-> 870,
-   WebHTMLLIElement |-> 871,
-   WebHTMLLIElementPrototype |-> 872,
-   WebOwnHTMLLIElement |-> 873,
-   WebHTMLLabelElement |-> 874,
-   WebHTMLLabelElementPrototype |-> 875,
-   WebOwnHTMLLabelElement |-> 876,
-   WebHTMLLegendElement |-> 877,
-   WebHTMLLegendElementPrototype |-> 878,
-   WebOwnHTMLLegendElement |-> 879,
-   WebHTMLLinkElement |-> 880,
-   WebHTMLLinkElementPrototype |-> 881,
-   WebOwnHTMLLinkElement |-> 882,
-   WebHTMLMapElement |-> 883,
-   WebHTMLMapElementPrototype |-> 884,
-   WebOwnHTMLMapElement |-> 885,
-   WebHTMLMarqueeElement |-> 886,
-   WebHTMLMarqueeElementPrototype |-> 887,
-   WebOwnHTMLMarqueeElement |-> 888,
-   WebHTMLMenuElement |-> 889,
-   WebHTMLMenuElementPrototype |-> 890,
-   WebOwnHTMLMenuElement |-> 891,
-   WebHTMLMetaElement |-> 892,
-   WebHTMLMetaElementPrototype |-> 893,
-   WebOwnHTMLMetaElement |-> 894,
-   WebHTMLMeterElement |-> 895,
-   WebHTMLMeterElementPrototype |-> 896,
-   WebOwnHTMLMeterElement |-> 897,
-   WebHTMLModElement |-> 898,
-   WebHTMLModElementPrototype |-> 899,
-   WebOwnHTMLModElement |-> 900,
-   WebHTMLOListElement |-> 901,
-   WebHTMLOListElementPrototype |-> 902,
-   WebOwnHTMLOListElement |-> 903,
-   WebHTMLObjectElement |-> 904,
-   WebHTMLObjectElementPrototype |-> 905,
-   WebOwnHTMLObjectElement |-> 906,
-   WebHTMLOptGroupElement |-> 907,
-   WebHTMLOptGroupElementPrototype |-> 908,
-   WebOwnHTMLOptGroupElement |-> 909,
-   WebHTMLOptionElement |-> 910,
-   WebHTMLOptionElementPrototype |-> 911,
-   WebOwnHTMLOptionElement |-> 912,
-   WebHTMLOptionsCollection |-> 913,
-   WebHTMLOptionsCollectionPrototype |-> 914,
-   WebOwnHTMLOptionsCollection |-> 915,
-   WebHTMLOutputElement |-> 916,
-   WebHTMLOutputElementPrototype |-> 917,
-   WebOwnHTMLOutputElement |-> 918,
-   WebHTMLParagraphElement |-> 919,
-   WebHTMLParagraphElementPrototype |-> 920,
-   WebOwnHTMLParagraphElement |-> 921,
-   WebHTMLParamElement |-> 922,
-   WebHTMLParamElementPrototype |-> 923,
-   WebOwnHTMLParamElement |-> 924,
-   WebHTMLPictureElement |-> 925,
-   WebHTMLPictureElementPrototype |-> 926,
-   WebOwnHTMLPictureElement |-> 927,
-   WebHTMLPreElement |-> 928,
-   WebHTMLPreElementPrototype |-> 929,
-   WebOwnHTMLPreElement |-> 930,
-   WebHTMLProgressElement |-> 931,
-   WebHTMLProgressElementPrototype |-> 932,
-   WebOwnHTMLProgressElement |-> 933,
-   WebHTMLQuoteElement |-> 934,
-   WebHTMLQuoteElementPrototype |-> 935,
-   WebOwnHTMLQuoteElement |-> 936,
-   WebHTMLScriptElement |-> 937,
-   WebHTMLScriptElementPrototype |-> 938,
-   WebOwnHTMLScriptElement |-> 939,
-   WebHTMLSelectElement |-> 940,
-   WebHTMLSelectElementPrototype |-> 941,
-   WebOwnHTMLSelectElement |-> 942,
-   WebHTMLSelectedContentElement |-> 943,
-   WebHTMLSelectedContentElementPrototype |-> 944,
-   WebOwnHTMLSelectedContentElement |-> 945,
-   WebHTMLSlotElement |-> 946,
-   WebHTMLSlotElementPrototype |-> 947,
-   WebOwnHTMLSlotElement |-> 948,
-   WebHTMLSourceElement |-> 949,
-   WebHTMLSourceElementPrototype |-> 950,
-   WebOwnHTMLSourceElement |-> 951,
-   WebHTMLSpanElement |-> 952,
-   WebHTMLSpanElementPrototype |-> 953,
-   WebOwnHTMLSpanElement |-> 954,
-   WebHTMLStyleElement |-> 955,
-   WebHTMLStyleElementPrototype |-> 956,
-   WebOwnHTMLStyleElement |-> 957,
-   WebHTMLTableCaptionElement |-> 958,
-   WebHTMLTableCaptionElementPrototype |-> 959,
-   WebOwnHTMLTableCaptionElement |-> 960,
-   WebHTMLTableCellElement |-> 961,
-   WebHTMLTableCellElementPrototype |-> 962,
-   WebOwnHTMLTableCellElement |-> 963,
-   WebHTMLTableColElement |-> 964,
-   WebHTMLTableColElementPrototype |-> 965,
-   WebOwnHTMLTableColElement |-> 966,
-   WebHTMLTableElement |-> 967,
-   WebHTMLTableElementPrototype |-> 968,
-   WebOwnHTMLTableElement |-> 969,
-   WebHTMLTableRowElement |-> 970,
-   WebHTMLTableRowElementPrototype |-> 971,
-   WebOwnHTMLTableRowElement |-> 972,
-   WebHTMLTableSectionElement |-> 973,
-   WebHTMLTableSectionElementPrototype |-> 974,
-   WebOwnHTMLTableSectionElement |-> 975,
-   WebHTMLTemplateElement |-> 976,
-   WebHTMLTemplateElementPrototype |-> 977,
-   WebOwnHTMLTemplateElement |-> 978,
-   WebHTMLTextAreaElement |-> 979,
-   WebHTMLTextAreaElementPrototype |-> 980,
-   WebOwnHTMLTextAreaElement |-> 981,
-   WebHTMLTimeElement |-> 982,
-   WebHTMLTimeElementPrototype |-> 983,
-   WebOwnHTMLTimeElement |-> 984,
-   WebHTMLTitleElement |-> 985,
-   WebHTMLTitleElementPrototype |-> 986,
-   WebOwnHTMLTitleElement |-> 987,
-   WebHTMLTrackElement |-> 988,
-   WebHTMLTrackElementPrototype |-> 989,
-   WebOwnHTMLTrackElement |-> 990,
-   WebHTMLUListElement |-> 991,
-   WebHTMLUListElementPrototype |-> 992,
-   WebOwnHTMLUListElement |-> 993,
-   WebHTMLUnknownElement |-> 994,
-   WebHTMLUnknownElementPrototype |-> 995,
-   WebOwnHTMLUnknownElement |-> 996,
-   WebHTMLVideoElement |-> 997,
-   WebHTMLVideoElementPrototype |-> 998,
-   WebOwnHTMLVideoElement |-> 999,
-   WebHashChangeEvent |-> 1000,
-   WebHashChangeEventPrototype |-> 1001,
-   WebOwnHashChangeEvent |-> 1002,
-   WebHeaders |-> 1003,
-   WebHeadersPrototype |-> 1004,
-   WebOwnHeaders |-> 1005,
-   WebHighlight |-> 1006,
-   WebHighlightPrototype |-> 1007,
-   WebOwnHighlight |-> 1008,
-   WebHighlightRegistry |-> 1009,
-   WebHighlightRegistryPrototype |-> 1010,
-   WebOwnHighlightRegistry |-> 1011,
-   WebHistory |-> 1012,
-   WebHistoryPrototype |-> 1013,
-   WebOwnHistory |-> 1014,
-   WebIDBCursor |-> 1015,
-   WebIDBCursorPrototype |-> 1016,
-   WebOwnIDBCursor |-> 1017,
-   WebIDBCursorWithValue |-> 1018,
-   WebIDBCursorWithValuePrototype |-> 1019,
-   WebOwnIDBCursorWithValue |-> 1020,
-   WebIDBDatabase |-> 1021,
-   WebIDBDatabasePrototype |-> 1022,
-   WebOwnIDBDatabase |-> 1023,
-   WebIDBFactory |-> 1024,
-   WebIDBFactoryPrototype |-> 1025,
-   WebOwnIDBFactory |-> 1026,
-   WebIDBIndex |-> 1027,
-   WebIDBIndexPrototype |-> 1028,
-   WebOwnIDBIndex |-> 1029,
-   WebIDBKeyRange |-> 1030,
-   WebIDBKeyRangePrototype |-> 1031,
-   WebOwnIDBKeyRange |-> 1032,
-   WebIDBObjectStore |-> 1033,
-   WebIDBObjectStorePrototype |-> 1034,
-   WebOwnIDBObjectStore |-> 1035,
-   WebIDBRequest |-> 1036,
-   WebIDBRequestPrototype |-> 1037,
-   WebOwnIDBRequest |-> 1038,
-   WebIDBOpenDBRequest |-> 1039,
-   WebIDBOpenDBRequestPrototype |-> 1040,
-   WebOwnIDBOpenDBRequest |-> 1041,
-   WebIDBTransaction |-> 1042,
-   WebIDBTransactionPrototype |-> 1043,
-   WebOwnIDBTransaction |-> 1044,
-   WebIDBVersionChangeEvent |-> 1045,
-   WebIDBVersionChangeEventPrototype |-> 1046,
-   WebOwnIDBVersionChangeEvent |-> 1047,
-   WebIIRFilterNode |-> 1048,
-   WebIIRFilterNodePrototype |-> 1049,
-   WebOwnIIRFilterNode |-> 1050,
-   WebIdleDeadline |-> 1051,
-   WebIdleDeadlinePrototype |-> 1052,
-   WebOwnIdleDeadline |-> 1053,
-   WebImageBitmap |-> 1054,
-   WebImageBitmapPrototype |-> 1055,
-   WebOwnImageBitmap |-> 1056,
-   WebImageBitmapRenderingContext |-> 1057,
-   WebImageBitmapRenderingContextPrototype |-> 1058,
-   WebOwnImageBitmapRenderingContext |-> 1059,
-   WebImageCapture |-> 1060,
-   WebImageCapturePrototype |-> 1061,
-   WebOwnImageCapture |-> 1062,
-   WebImageData |-> 1063,
-   WebImageDataPrototype |-> 1064,
-   WebOwnImageData |-> 1065,
-   WebImageDecoder |-> 1066,
-   WebImageDecoderPrototype |-> 1067,
-   WebOwnImageDecoder |-> 1068,
-   WebImageTrack |-> 1069,
-   WebImageTrackPrototype |-> 1070,
-   WebOwnImageTrack |-> 1071,
-   WebImageTrackList |-> 1072,
-   WebImageTrackListPrototype |-> 1073,
-   WebOwnImageTrackList |-> 1074,
-   WebMediaDeviceInfo |-> 1075,
-   WebMediaDeviceInfoPrototype |-> 1076,
-   WebOwnMediaDeviceInfo |-> 1077,
-   WebInputDeviceInfo |-> 1078,
-   WebInputDeviceInfoPrototype |-> 1079,
-   WebOwnInputDeviceInfo |-> 1080,
-   WebInputEvent |-> 1081,
-   WebInputEventPrototype |-> 1082,
-   WebOwnInputEvent |-> 1083,
-   WebIntersectionObserver |-> 1084,
-   WebIntersectionObserverPrototype |-> 1085,
-   WebOwnIntersectionObserver |-> 1086,
-   WebIntersectionObserverEntry |-> 1087,
-   WebIntersectionObserverEntryPrototype |-> 1088,
-   WebOwnIntersectionObserverEntry |-> 1089,
-   WebKHR_parallel_shader_compile |-> 1090,
-   WebKHR_parallel_shader_compilePrototype |-> 1091,
-   WebOwnKHR_parallel_shader_compile |-> 1092,
-   WebKeyboardEvent |-> 1093,
-   WebKeyboardEventPrototype |-> 1094,
-   WebOwnKeyboardEvent |-> 1095,
-   WebKeyframeEffect |-> 1096,
-   WebKeyframeEffectPrototype |-> 1097,
-   WebOwnKeyframeEffect |-> 1098,
-   WebPerformanceEntry |-> 1099,
-   WebPerformanceEntryPrototype |-> 1100,
-   WebOwnPerformanceEntry |-> 1101,
-   WebLargestContentfulPaint |-> 1102,
-   WebLargestContentfulPaintPrototype |-> 1103,
-   WebOwnLargestContentfulPaint |-> 1104,
-   WebLocation |-> 1105,
-   WebLocationPrototype |-> 1106,
-   WebOwnLocation |-> 1107,
-   WebLock |-> 1108,
-   WebLockPrototype |-> 1109,
-   WebOwnLock |-> 1110,
-   WebLockManager |-> 1111,
-   WebLockManagerPrototype |-> 1112,
-   WebOwnLockManager |-> 1113,
-   WebMIDIAccess |-> 1114,
-   WebMIDIAccessPrototype |-> 1115,
-   WebOwnMIDIAccess |-> 1116,
-   WebMIDIConnectionEvent |-> 1117,
-   WebMIDIConnectionEventPrototype |-> 1118,
-   WebOwnMIDIConnectionEvent |-> 1119,
-   WebMIDIPort |-> 1120,
-   WebMIDIPortPrototype |-> 1121,
-   WebOwnMIDIPort |-> 1122,
-   WebMIDIInput |-> 1123,
-   WebMIDIInputPrototype |-> 1124,
-   WebOwnMIDIInput |-> 1125,
-   WebMIDIInputMap |-> 1126,
-   WebMIDIInputMapPrototype |-> 1127,
-   WebOwnMIDIInputMap |-> 1128,
-   WebMIDIMessageEvent |-> 1129,
-   WebMIDIMessageEventPrototype |-> 1130,
-   WebOwnMIDIMessageEvent |-> 1131,
-   WebMIDIOutput |-> 1132,
-   WebMIDIOutputPrototype |-> 1133,
-   WebOwnMIDIOutput |-> 1134,
-   WebMIDIOutputMap |-> 1135,
-   WebMIDIOutputMapPrototype |-> 1136,
-   WebOwnMIDIOutputMap |-> 1137,
-   WebMathMLElement |-> 1138,
-   WebMathMLElementPrototype |-> 1139,
-   WebOwnMathMLElement |-> 1140,
-   WebMediaCapabilities |-> 1141,
-   WebMediaCapabilitiesPrototype |-> 1142,
-   WebOwnMediaCapabilities |-> 1143,
-   WebMediaDevices |-> 1144,
-   WebMediaDevicesPrototype |-> 1145,
-   WebOwnMediaDevices |-> 1146,
-   WebMediaElementAudioSourceNode |-> 1147,
-   WebMediaElementAudioSourceNodePrototype |-> 1148,
-   WebOwnMediaElementAudioSourceNode |-> 1149,
-   WebMediaEncryptedEvent |-> 1150,
-   WebMediaEncryptedEventPrototype |-> 1151,
-   WebOwnMediaEncryptedEvent |-> 1152,
-   WebMediaError |-> 1153,
-   WebMediaErrorPrototype |-> 1154,
-   WebOwnMediaError |-> 1155,
-   WebMediaKeyMessageEvent |-> 1156,
-   WebMediaKeyMessageEventPrototype |-> 1157,
-   WebOwnMediaKeyMessageEvent |-> 1158,
-   WebMediaKeySession |-> 1159,
-   WebMediaKeySessionPrototype |-> 1160,
-   WebOwnMediaKeySession |-> 1161,
-   WebMediaKeyStatusMap |-> 1162,
-   WebMediaKeyStatusMapPrototype |-> 1163,
-   WebOwnMediaKeyStatusMap |-> 1164,
-   WebMediaKeySystemAccess |-> 1165,
-   WebMediaKeySystemAccessPrototype |-> 1166,
-   WebOwnMediaKeySystemAccess |-> 1167,
-   WebMediaKeys |-> 1168,
-   WebMediaKeysPrototype |-> 1169,
-   WebOwnMediaKeys |-> 1170,
-   WebMediaList |-> 1171,
-   WebMediaListPrototype |-> 1172,
-   WebOwnMediaList |-> 1173,
-   WebMediaMetadata |-> 1174,
-   WebMediaMetadataPrototype |-> 1175,
-   WebOwnMediaMetadata |-> 1176,
-   WebMediaQueryList |-> 1177,
-   WebMediaQueryListPrototype |-> 1178,
-   WebOwnMediaQueryList |-> 1179,
-   WebMediaQueryListEvent |-> 1180,
-   WebMediaQueryListEventPrototype |-> 1181,
-   WebOwnMediaQueryListEvent |-> 1182,
-   WebMediaRecorder |-> 1183,
-   WebMediaRecorderPrototype |-> 1184,
-   WebOwnMediaRecorder |-> 1185,
-   WebMediaSession |-> 1186,
-   WebMediaSessionPrototype |-> 1187,
-   WebOwnMediaSession |-> 1188,
-   WebMediaSource |-> 1189,
-   WebMediaSourcePrototype |-> 1190,
-   WebOwnMediaSource |-> 1191,
-   WebMediaSourceHandle |-> 1192,
-   WebMediaSourceHandlePrototype |-> 1193,
-   WebOwnMediaSourceHandle |-> 1194,
-   WebMediaStream |-> 1195,
-   WebMediaStreamPrototype |-> 1196,
-   WebOwnMediaStream |-> 1197,
-   WebMediaStreamAudioDestinationNode |-> 1198,
-   WebMediaStreamAudioDestinationNodePrototype |-> 1199,
-   WebOwnMediaStreamAudioDestinationNode |-> 1200,
-   WebMediaStreamAudioSourceNode |-> 1201,
-   WebMediaStreamAudioSourceNodePrototype |-> 1202,
-   WebOwnMediaStreamAudioSourceNode |-> 1203,
-   WebMediaStreamTrackEvent |-> 1204,
-   WebMediaStreamTrackEventPrototype |-> 1205,
-   WebOwnMediaStreamTrackEvent |-> 1206,
-   WebMessageChannel |-> 1207,
-   WebMessageChannelPrototype |-> 1208,
-   WebOwnMessageChannel |-> 1209,
-   WebMessageEvent |-> 1210,
-   WebMessageEventPrototype |-> 1211,
-   WebOwnMessageEvent |-> 1212,
-   WebMessagePort |-> 1213,
-   WebMessagePortPrototype |-> 1214,
-   WebOwnMessagePort |-> 1215,
-   WebMimeType |-> 1216,
-   WebMimeTypePrototype |-> 1217,
-   WebOwnMimeType |-> 1218,
-   WebMimeTypeArray |-> 1219,
-   WebMimeTypeArrayPrototype |-> 1220,
-   WebOwnMimeTypeArray |-> 1221,
-   WebMutationObserver |-> 1222,
-   WebMutationObserverPrototype |-> 1223,
-   WebOwnMutationObserver |-> 1224,
-   WebMutationRecord |-> 1225,
-   WebMutationRecordPrototype |-> 1226,
-   WebOwnMutationRecord |-> 1227,
-   WebNamedNodeMap |-> 1228,
-   WebNamedNodeMapPrototype |-> 1229,
-   WebOwnNamedNodeMap |-> 1230,
-   WebNavigateEvent |-> 1231,
-   WebNavigateEventPrototype |-> 1232,
-   WebOwnNavigateEvent |-> 1233,
-   WebNavigation |-> 1234,
-   WebNavigationPrototype |-> 1235,
-   WebOwnNavigation |-> 1236,
-   WebNavigationActivation |-> 1237,
-   WebNavigationActivationPrototype |-> 1238,
-   WebOwnNavigationActivation |-> 1239,
-   WebNavigationCurrentEntryChangeEvent |-> 1240,
-   WebNavigationCurrentEntryChangeEventPrototype |-> 1241,
-   WebOwnNavigationCurrentEntryChangeEvent |-> 1242,
-   WebNavigationDestination |-> 1243,
-   WebNavigationDestinationPrototype |-> 1244,
-   WebOwnNavigationDestination |-> 1245,
-   WebNavigationHistoryEntry |-> 1246,
-   WebNavigationHistoryEntryPrototype |-> 1247,
-   WebOwnNavigationHistoryEntry |-> 1248,
-   WebNavigationPrecommitController |-> 1249,
-   WebNavigationPrecommitControllerPrototype |-> 1250,
-   WebOwnNavigationPrecommitController |-> 1251,
-   WebNavigationPreloadManager |-> 1252,
-   WebNavigationPreloadManagerPrototype |-> 1253,
-   WebOwnNavigationPreloadManager |-> 1254,
-   WebNavigationTransition |-> 1255,
-   WebNavigationTransitionPrototype |-> 1256,
-   WebOwnNavigationTransition |-> 1257,
-   WebNavigator |-> 1258,
-   WebNavigatorPrototype |-> 1259,
-   WebOwnNavigator |-> 1260,
-   WebNavigatorLogin |-> 1261,
-   WebNavigatorLoginPrototype |-> 1262,
-   WebOwnNavigatorLogin |-> 1263,
-   WebNodeFilter |-> 1264,
-   WebNodeFilterPrototype |-> 1265,
-   WebOwnNodeFilter |-> 1266,
-   WebNodeIterator |-> 1267,
-   WebNodeIteratorPrototype |-> 1268,
-   WebOwnNodeIterator |-> 1269,
-   WebNodeList |-> 1270,
-   WebNodeListPrototype |-> 1271,
-   WebOwnNodeList |-> 1272,
-   WebNodeRange |-> 1273,
-   WebNodeRangePrototype |-> 1274,
-   WebOwnNodeRange |-> 1275,
-   WebNotRestoredReasonDetails |-> 1276,
-   WebNotRestoredReasonDetailsPrototype |-> 1277,
-   WebOwnNotRestoredReasonDetails |-> 1278,
-   WebNotRestoredReasons |-> 1279,
-   WebNotRestoredReasonsPrototype |-> 1280,
-   WebOwnNotRestoredReasons |-> 1281,
-   WebNotification |-> 1282,
-   WebNotificationPrototype |-> 1283,
-   WebOwnNotification |-> 1284,
-   WebOES_draw_buffers_indexed |-> 1285,
-   WebOES_draw_buffers_indexedPrototype |-> 1286,
-   WebOwnOES_draw_buffers_indexed |-> 1287,
-   WebOES_element_index_uint |-> 1288,
-   WebOES_element_index_uintPrototype |-> 1289,
-   WebOwnOES_element_index_uint |-> 1290,
-   WebOES_fbo_render_mipmap |-> 1291,
-   WebOES_fbo_render_mipmapPrototype |-> 1292,
-   WebOwnOES_fbo_render_mipmap |-> 1293,
-   WebOES_standard_derivatives |-> 1294,
-   WebOES_standard_derivativesPrototype |-> 1295,
-   WebOwnOES_standard_derivatives |-> 1296,
-   WebOES_texture_float |-> 1297,
-   WebOES_texture_floatPrototype |-> 1298,
-   WebOwnOES_texture_float |-> 1299,
-   WebOES_texture_float_linear |-> 1300,
-   WebOES_texture_float_linearPrototype |-> 1301,
-   WebOwnOES_texture_float_linear |-> 1302,
-   WebOES_texture_half_float |-> 1303,
-   WebOES_texture_half_floatPrototype |-> 1304,
-   WebOwnOES_texture_half_float |-> 1305,
-   WebOES_texture_half_float_linear |-> 1306,
-   WebOES_texture_half_float_linearPrototype |-> 1307,
-   WebOwnOES_texture_half_float_linear |-> 1308,
-   WebOES_vertex_array_object |-> 1309,
-   WebOES_vertex_array_objectPrototype |-> 1310,
-   WebOwnOES_vertex_array_object |-> 1311,
-   WebOVR_multiview2 |-> 1312,
-   WebOVR_multiview2Prototype |-> 1313,
-   WebOwnOVR_multiview2 |-> 1314,
-   WebOfflineAudioCompletionEvent |-> 1315,
-   WebOfflineAudioCompletionEventPrototype |-> 1316,
-   WebOwnOfflineAudioCompletionEvent |-> 1317,
-   WebOfflineAudioContext |-> 1318,
-   WebOfflineAudioContextPrototype |-> 1319,
-   WebOwnOfflineAudioContext |-> 1320,
-   WebOffscreenCanvas |-> 1321,
-   WebOffscreenCanvasPrototype |-> 1322,
-   WebOwnOffscreenCanvas |-> 1323,
-   WebOffscreenCanvasRenderingContext2D |-> 1324,
-   WebOffscreenCanvasRenderingContext2DPrototype |-> 1325,
-   WebOwnOffscreenCanvasRenderingContext2D |-> 1326,
-   WebOrigin |-> 1327,
-   WebOriginPrototype |-> 1328,
-   WebOwnOrigin |-> 1329,
-   WebOscillatorNode |-> 1330,
-   WebOscillatorNodePrototype |-> 1331,
-   WebOwnOscillatorNode |-> 1332,
-   WebOverconstrainedError |-> 1333,
-   WebOverconstrainedErrorPrototype |-> 1334,
-   WebOwnOverconstrainedError |-> 1335,
-   WebPageRevealEvent |-> 1336,
-   WebPageRevealEventPrototype |-> 1337,
-   WebOwnPageRevealEvent |-> 1338,
-   WebPageSwapEvent |-> 1339,
-   WebPageSwapEventPrototype |-> 1340,
-   WebOwnPageSwapEvent |-> 1341,
-   WebPageTransitionEvent |-> 1342,
-   WebPageTransitionEventPrototype |-> 1343,
-   WebOwnPageTransitionEvent |-> 1344,
-   WebPannerNode |-> 1345,
-   WebPannerNodePrototype |-> 1346,
-   WebOwnPannerNode |-> 1347,
-   WebPath2D |-> 1348,
-   WebPath2DPrototype |-> 1349,
-   WebOwnPath2D |-> 1350,
-   WebPaymentRequestUpdateEvent |-> 1351,
-   WebPaymentRequestUpdateEventPrototype |-> 1352,
-   WebOwnPaymentRequestUpdateEvent |-> 1353,
-   WebPaymentMethodChangeEvent |-> 1354,
-   WebPaymentMethodChangeEventPrototype |-> 1355,
-   WebOwnPaymentMethodChangeEvent |-> 1356,
-   WebPaymentRequest |-> 1357,
-   WebPaymentRequestPrototype |-> 1358,
-   WebOwnPaymentRequest |-> 1359,
-   WebPaymentResponse |-> 1360,
-   WebPaymentResponsePrototype |-> 1361,
-   WebOwnPaymentResponse |-> 1362,
-   WebPerformance |-> 1363,
-   WebPerformancePrototype |-> 1364,
-   WebOwnPerformance |-> 1365,
-   WebPerformanceEventTiming |-> 1366,
-   WebPerformanceEventTimingPrototype |-> 1367,
-   WebOwnPerformanceEventTiming |-> 1368,
-   WebPerformanceMark |-> 1369,
-   WebPerformanceMarkPrototype |-> 1370,
-   WebOwnPerformanceMark |-> 1371,
-   WebPerformanceMeasure |-> 1372,
-   WebPerformanceMeasurePrototype |-> 1373,
-   WebOwnPerformanceMeasure |-> 1374,
-   WebPerformanceNavigation |-> 1375,
-   WebPerformanceNavigationPrototype |-> 1376,
-   WebOwnPerformanceNavigation |-> 1377,
-   WebPerformanceResourceTiming |-> 1378,
-   WebPerformanceResourceTimingPrototype |-> 1379,
-   WebOwnPerformanceResourceTiming |-> 1380,
-   WebPerformanceNavigationTiming |-> 1381,
-   WebPerformanceNavigationTimingPrototype |-> 1382,
-   WebOwnPerformanceNavigationTiming |-> 1383,
-   WebPerformanceObserver |-> 1384,
-   WebPerformanceObserverPrototype |-> 1385,
-   WebOwnPerformanceObserver |-> 1386,
-   WebPerformanceObserverEntryList |-> 1387,
-   WebPerformanceObserverEntryListPrototype |-> 1388,
-   WebOwnPerformanceObserverEntryList |-> 1389,
-   WebPerformancePaintTiming |-> 1390,
-   WebPerformancePaintTimingPrototype |-> 1391,
-   WebOwnPerformancePaintTiming |-> 1392,
-   WebPerformanceServerTiming |-> 1393,
-   WebPerformanceServerTimingPrototype |-> 1394,
-   WebOwnPerformanceServerTiming |-> 1395,
-   WebPerformanceTiming |-> 1396,
-   WebPerformanceTimingPrototype |-> 1397,
-   WebOwnPerformanceTiming |-> 1398,
-   WebPeriodicWave |-> 1399,
-   WebPeriodicWavePrototype |-> 1400,
-   WebOwnPeriodicWave |-> 1401,
-   WebPermissionStatus |-> 1402,
-   WebPermissionStatusPrototype |-> 1403,
-   WebOwnPermissionStatus |-> 1404,
-   WebPermissions |-> 1405,
-   WebPermissionsPrototype |-> 1406,
-   WebOwnPermissions |-> 1407,
-   WebPictureInPictureEvent |-> 1408,
-   WebPictureInPictureEventPrototype |-> 1409,
-   WebOwnPictureInPictureEvent |-> 1410,
-   WebPictureInPictureWindow |-> 1411,
-   WebPictureInPictureWindowPrototype |-> 1412,
-   WebOwnPictureInPictureWindow |-> 1413,
-   WebPlugin |-> 1414,
-   WebPluginPrototype |-> 1415,
-   WebOwnPlugin |-> 1416,
-   WebPluginArray |-> 1417,
-   WebPluginArrayPrototype |-> 1418,
-   WebOwnPluginArray |-> 1419,
-   WebPointerEvent |-> 1420,
-   WebPointerEventPrototype |-> 1421,
-   WebOwnPointerEvent |-> 1422,
-   WebPopStateEvent |-> 1423,
-   WebPopStateEventPrototype |-> 1424,
-   WebOwnPopStateEvent |-> 1425,
-   WebProcessingInstruction |-> 1426,
-   WebProcessingInstructionPrototype |-> 1427,
-   WebOwnProcessingInstruction |-> 1428,
-   WebProgressEvent |-> 1429,
-   WebProgressEventPrototype |-> 1430,
-   WebOwnProgressEvent |-> 1431,
-   WebPromiseRejectionEvent |-> 1432,
-   WebPromiseRejectionEventPrototype |-> 1433,
-   WebOwnPromiseRejectionEvent |-> 1434,
-   WebPublicKeyCredential |-> 1435,
-   WebPublicKeyCredentialPrototype |-> 1436,
-   WebOwnPublicKeyCredential |-> 1437,
-   WebPushManager |-> 1438,
-   WebPushManagerPrototype |-> 1439,
-   WebOwnPushManager |-> 1440,
-   WebPushSubscription |-> 1441,
-   WebPushSubscriptionPrototype |-> 1442,
-   WebOwnPushSubscription |-> 1443,
-   WebPushSubscriptionOptions |-> 1444,
-   WebPushSubscriptionOptionsPrototype |-> 1445,
-   WebOwnPushSubscriptionOptions |-> 1446,
-   WebQuotaExceededError |-> 1447,
-   WebQuotaExceededErrorPrototype |-> 1448,
-   WebOwnQuotaExceededError |-> 1449,
-   WebRTCCertificate |-> 1450,
-   WebRTCCertificatePrototype |-> 1451,
-   WebOwnRTCCertificate |-> 1452,
-   WebRTCDTMFSender |-> 1453,
-   WebRTCDTMFSenderPrototype |-> 1454,
-   WebOwnRTCDTMFSender |-> 1455,
-   WebRTCDTMFToneChangeEvent |-> 1456,
-   WebRTCDTMFToneChangeEventPrototype |-> 1457,
-   WebOwnRTCDTMFToneChangeEvent |-> 1458,
-   WebRTCDataChannel |-> 1459,
-   WebRTCDataChannelPrototype |-> 1460,
-   WebOwnRTCDataChannel |-> 1461,
-   WebRTCDataChannelEvent |-> 1462,
-   WebRTCDataChannelEventPrototype |-> 1463,
-   WebOwnRTCDataChannelEvent |-> 1464,
-   WebRTCDtlsTransport |-> 1465,
-   WebRTCDtlsTransportPrototype |-> 1466,
-   WebOwnRTCDtlsTransport |-> 1467,
-   WebRTCEncodedAudioFrame |-> 1468,
-   WebRTCEncodedAudioFramePrototype |-> 1469,
-   WebOwnRTCEncodedAudioFrame |-> 1470,
-   WebRTCEncodedVideoFrame |-> 1471,
-   WebRTCEncodedVideoFramePrototype |-> 1472,
-   WebOwnRTCEncodedVideoFrame |-> 1473,
-   WebRTCError |-> 1474,
-   WebRTCErrorPrototype |-> 1475,
-   WebOwnRTCError |-> 1476,
-   WebRTCErrorEvent |-> 1477,
-   WebRTCErrorEventPrototype |-> 1478,
-   WebOwnRTCErrorEvent |-> 1479,
-   WebRTCIceCandidate |-> 1480,
-   WebRTCIceCandidatePrototype |-> 1481,
-   WebOwnRTCIceCandidate |-> 1482,
-   WebRTCIceCandidatePair |-> 1483,
-   WebRTCIceCandidatePairPrototype |-> 1484,
-   WebOwnRTCIceCandidatePair |-> 1485,
-   WebRTCIceTransport |-> 1486,
-   WebRTCIceTransportPrototype |-> 1487,
-   WebOwnRTCIceTransport |-> 1488,
-   WebRTCPeerConnection |-> 1489,
-   WebRTCPeerConnectionPrototype |-> 1490,
-   WebOwnRTCPeerConnection |-> 1491,
-   WebRTCPeerConnectionIceErrorEvent |-> 1492,
-   WebRTCPeerConnectionIceErrorEventPrototype |-> 1493,
-   WebOwnRTCPeerConnectionIceErrorEvent |-> 1494,
-   WebRTCPeerConnectionIceEvent |-> 1495,
-   WebRTCPeerConnectionIceEventPrototype |-> 1496,
-   WebOwnRTCPeerConnectionIceEvent |-> 1497,
-   WebRTCRtpReceiver |-> 1498,
-   WebRTCRtpReceiverPrototype |-> 1499,
-   WebOwnRTCRtpReceiver |-> 1500,
-   WebRTCRtpScriptTransform |-> 1501,
-   WebRTCRtpScriptTransformPrototype |-> 1502,
-   WebOwnRTCRtpScriptTransform |-> 1503,
-   WebRTCRtpSender |-> 1504,
-   WebRTCRtpSenderPrototype |-> 1505,
-   WebOwnRTCRtpSender |-> 1506,
-   WebRTCRtpTransceiver |-> 1507,
-   WebRTCRtpTransceiverPrototype |-> 1508,
-   WebOwnRTCRtpTransceiver |-> 1509,
-   WebRTCSctpTransport |-> 1510,
-   WebRTCSctpTransportPrototype |-> 1511,
-   WebOwnRTCSctpTransport |-> 1512,
-   WebRTCSessionDescription |-> 1513,
-   WebRTCSessionDescriptionPrototype |-> 1514,
-   WebOwnRTCSessionDescription |-> 1515,
-   WebRTCStatsReport |-> 1516,
-   WebRTCStatsReportPrototype |-> 1517,
-   WebOwnRTCStatsReport |-> 1518,
-   WebRTCTrackEvent |-> 1519,
-   WebRTCTrackEventPrototype |-> 1520,
-   WebOwnRTCTrackEvent |-> 1521,
-   WebRadioNodeList |-> 1522,
-   WebRadioNodeListPrototype |-> 1523,
-   WebOwnRadioNodeList |-> 1524,
-   WebRange |-> 1525,
-   WebRangePrototype |-> 1526,
-   WebOwnRange |-> 1527,
-   WebReadableByteStreamController |-> 1528,
-   WebReadableByteStreamControllerPrototype |-> 1529,
-   WebOwnReadableByteStreamController |-> 1530,
-   WebReadableStream |-> 1531,
-   WebReadableStreamPrototype |-> 1532,
-   WebOwnReadableStream |-> 1533,
-   WebReadableStreamBYOBReader |-> 1534,
-   WebReadableStreamBYOBReaderPrototype |-> 1535,
-   WebOwnReadableStreamBYOBReader |-> 1536,
-   WebReadableStreamBYOBRequest |-> 1537,
-   WebReadableStreamBYOBRequestPrototype |-> 1538,
-   WebOwnReadableStreamBYOBRequest |-> 1539,
-   WebReadableStreamDefaultController |-> 1540,
-   WebReadableStreamDefaultControllerPrototype |-> 1541,
-   WebOwnReadableStreamDefaultController |-> 1542,
-   WebReadableStreamDefaultReader |-> 1543,
-   WebReadableStreamDefaultReaderPrototype |-> 1544,
-   WebOwnReadableStreamDefaultReader |-> 1545,
-   WebRemotePlayback |-> 1546,
-   WebRemotePlaybackPrototype |-> 1547,
-   WebOwnRemotePlayback |-> 1548,
-   WebReportingObserver |-> 1549,
-   WebReportingObserverPrototype |-> 1550,
-   WebOwnReportingObserver |-> 1551,
-   WebRequest |-> 1552,
-   WebRequestPrototype |-> 1553,
-   WebOwnRequest |-> 1554,
-   WebResizeObserver |-> 1555,
-   WebResizeObserverPrototype |-> 1556,
-   WebOwnResizeObserver |-> 1557,
-   WebResizeObserverEntry |-> 1558,
-   WebResizeObserverEntryPrototype |-> 1559,
-   WebOwnResizeObserverEntry |-> 1560,
-   WebResizeObserverSize |-> 1561,
-   WebResizeObserverSizePrototype |-> 1562,
-   WebOwnResizeObserverSize |-> 1563,
-   WebResponse |-> 1564,
-   WebResponsePrototype |-> 1565,
-   WebOwnResponse |-> 1566,
-   WebSVGElement |-> 1567,
-   WebSVGElementPrototype |-> 1568,
-   WebOwnSVGElement |-> 1569,
-   WebSVGGraphicsElement |-> 1570,
-   WebSVGGraphicsElementPrototype |-> 1571,
-   WebOwnSVGGraphicsElement |-> 1572,
-   WebSVGAElement |-> 1573,
-   WebSVGAElementPrototype |-> 1574,
-   WebOwnSVGAElement |-> 1575,
-   WebSVGAngle |-> 1576,
-   WebSVGAnglePrototype |-> 1577,
-   WebOwnSVGAngle |-> 1578,
-   WebSVGAnimationElement |-> 1579,
-   WebSVGAnimationElementPrototype |-> 1580,
-   WebOwnSVGAnimationElement |-> 1581,
-   WebSVGAnimateElement |-> 1582,
-   WebSVGAnimateElementPrototype |-> 1583,
-   WebOwnSVGAnimateElement |-> 1584,
-   WebSVGAnimateMotionElement |-> 1585,
-   WebSVGAnimateMotionElementPrototype |-> 1586,
-   WebOwnSVGAnimateMotionElement |-> 1587,
-   WebSVGAnimateTransformElement |-> 1588,
-   WebSVGAnimateTransformElementPrototype |-> 1589,
-   WebOwnSVGAnimateTransformElement |-> 1590,
-   WebSVGAnimatedAngle |-> 1591,
-   WebSVGAnimatedAnglePrototype |-> 1592,
-   WebOwnSVGAnimatedAngle |-> 1593,
-   WebSVGAnimatedBoolean |-> 1594,
-   WebSVGAnimatedBooleanPrototype |-> 1595,
-   WebOwnSVGAnimatedBoolean |-> 1596,
-   WebSVGAnimatedEnumeration |-> 1597,
-   WebSVGAnimatedEnumerationPrototype |-> 1598,
-   WebOwnSVGAnimatedEnumeration |-> 1599,
-   WebSVGAnimatedInteger |-> 1600,
-   WebSVGAnimatedIntegerPrototype |-> 1601,
-   WebOwnSVGAnimatedInteger |-> 1602,
-   WebSVGAnimatedLength |-> 1603,
-   WebSVGAnimatedLengthPrototype |-> 1604,
-   WebOwnSVGAnimatedLength |-> 1605,
-   WebSVGAnimatedLengthList |-> 1606,
-   WebSVGAnimatedLengthListPrototype |-> 1607,
-   WebOwnSVGAnimatedLengthList |-> 1608,
-   WebSVGAnimatedNumber |-> 1609,
-   WebSVGAnimatedNumberPrototype |-> 1610,
-   WebOwnSVGAnimatedNumber |-> 1611,
-   WebSVGAnimatedNumberList |-> 1612,
-   WebSVGAnimatedNumberListPrototype |-> 1613,
-   WebOwnSVGAnimatedNumberList |-> 1614,
-   WebSVGAnimatedPreserveAspectRatio |-> 1615,
-   WebSVGAnimatedPreserveAspectRatioPrototype |-> 1616,
-   WebOwnSVGAnimatedPreserveAspectRatio |-> 1617,
-   WebSVGAnimatedRect |-> 1618,
-   WebSVGAnimatedRectPrototype |-> 1619,
-   WebOwnSVGAnimatedRect |-> 1620,
-   WebSVGAnimatedString |-> 1621,
-   WebSVGAnimatedStringPrototype |-> 1622,
-   WebOwnSVGAnimatedString |-> 1623,
-   WebSVGAnimatedTransformList |-> 1624,
-   WebSVGAnimatedTransformListPrototype |-> 1625,
-   WebOwnSVGAnimatedTransformList |-> 1626,
-   WebSVGGeometryElement |-> 1627,
-   WebSVGGeometryElementPrototype |-> 1628,
-   WebOwnSVGGeometryElement |-> 1629,
-   WebSVGCircleElement |-> 1630,
-   WebSVGCircleElementPrototype |-> 1631,
-   WebOwnSVGCircleElement |-> 1632,
-   WebSVGClipPathElement |-> 1633,
-   WebSVGClipPathElementPrototype |-> 1634,
-   WebOwnSVGClipPathElement |-> 1635,
-   WebSVGComponentTransferFunctionElement |-> 1636,
-   WebSVGComponentTransferFunctionElementPrototype |-> 1637,
-   WebOwnSVGComponentTransferFunctionElement |-> 1638,
-   WebSVGDefsElement |-> 1639,
-   WebSVGDefsElementPrototype |-> 1640,
-   WebOwnSVGDefsElement |-> 1641,
-   WebSVGDescElement |-> 1642,
-   WebSVGDescElementPrototype |-> 1643,
-   WebOwnSVGDescElement |-> 1644,
-   WebSVGEllipseElement |-> 1645,
-   WebSVGEllipseElementPrototype |-> 1646,
-   WebOwnSVGEllipseElement |-> 1647,
-   WebSVGFEBlendElement |-> 1648,
-   WebSVGFEBlendElementPrototype |-> 1649,
-   WebOwnSVGFEBlendElement |-> 1650,
-   WebSVGFEColorMatrixElement |-> 1651,
-   WebSVGFEColorMatrixElementPrototype |-> 1652,
-   WebOwnSVGFEColorMatrixElement |-> 1653,
-   WebSVGFEComponentTransferElement |-> 1654,
-   WebSVGFEComponentTransferElementPrototype |-> 1655,
-   WebOwnSVGFEComponentTransferElement |-> 1656,
-   WebSVGFECompositeElement |-> 1657,
-   WebSVGFECompositeElementPrototype |-> 1658,
-   WebOwnSVGFECompositeElement |-> 1659,
-   WebSVGFEConvolveMatrixElement |-> 1660,
-   WebSVGFEConvolveMatrixElementPrototype |-> 1661,
-   WebOwnSVGFEConvolveMatrixElement |-> 1662,
-   WebSVGFEDiffuseLightingElement |-> 1663,
-   WebSVGFEDiffuseLightingElementPrototype |-> 1664,
-   WebOwnSVGFEDiffuseLightingElement |-> 1665,
-   WebSVGFEDisplacementMapElement |-> 1666,
-   WebSVGFEDisplacementMapElementPrototype |-> 1667,
-   WebOwnSVGFEDisplacementMapElement |-> 1668,
-   WebSVGFEDistantLightElement |-> 1669,
-   WebSVGFEDistantLightElementPrototype |-> 1670,
-   WebOwnSVGFEDistantLightElement |-> 1671,
-   WebSVGFEDropShadowElement |-> 1672,
-   WebSVGFEDropShadowElementPrototype |-> 1673,
-   WebOwnSVGFEDropShadowElement |-> 1674,
-   WebSVGFEFloodElement |-> 1675,
-   WebSVGFEFloodElementPrototype |-> 1676,
-   WebOwnSVGFEFloodElement |-> 1677,
-   WebSVGFEFuncAElement |-> 1678,
-   WebSVGFEFuncAElementPrototype |-> 1679,
-   WebOwnSVGFEFuncAElement |-> 1680,
-   WebSVGFEFuncBElement |-> 1681,
-   WebSVGFEFuncBElementPrototype |-> 1682,
-   WebOwnSVGFEFuncBElement |-> 1683,
-   WebSVGFEFuncGElement |-> 1684,
-   WebSVGFEFuncGElementPrototype |-> 1685,
-   WebOwnSVGFEFuncGElement |-> 1686,
-   WebSVGFEFuncRElement |-> 1687,
-   WebSVGFEFuncRElementPrototype |-> 1688,
-   WebOwnSVGFEFuncRElement |-> 1689,
-   WebSVGFEGaussianBlurElement |-> 1690,
-   WebSVGFEGaussianBlurElementPrototype |-> 1691,
-   WebOwnSVGFEGaussianBlurElement |-> 1692,
-   WebSVGFEImageElement |-> 1693,
-   WebSVGFEImageElementPrototype |-> 1694,
-   WebOwnSVGFEImageElement |-> 1695,
-   WebSVGFEMergeElement |-> 1696,
-   WebSVGFEMergeElementPrototype |-> 1697,
-   WebOwnSVGFEMergeElement |-> 1698,
-   WebSVGFEMergeNodeElement |-> 1699,
-   WebSVGFEMergeNodeElementPrototype |-> 1700,
-   WebOwnSVGFEMergeNodeElement |-> 1701,
-   WebSVGFEMorphologyElement |-> 1702,
-   WebSVGFEMorphologyElementPrototype |-> 1703,
-   WebOwnSVGFEMorphologyElement |-> 1704,
-   WebSVGFEOffsetElement |-> 1705,
-   WebSVGFEOffsetElementPrototype |-> 1706,
-   WebOwnSVGFEOffsetElement |-> 1707,
-   WebSVGFEPointLightElement |-> 1708,
-   WebSVGFEPointLightElementPrototype |-> 1709,
-   WebOwnSVGFEPointLightElement |-> 1710,
-   WebSVGFESpecularLightingElement |-> 1711,
-   WebSVGFESpecularLightingElementPrototype |-> 1712,
-   WebOwnSVGFESpecularLightingElement |-> 1713,
-   WebSVGFESpotLightElement |-> 1714,
-   WebSVGFESpotLightElementPrototype |-> 1715,
-   WebOwnSVGFESpotLightElement |-> 1716,
-   WebSVGFETileElement |-> 1717,
-   WebSVGFETileElementPrototype |-> 1718,
-   WebOwnSVGFETileElement |-> 1719,
-   WebSVGFETurbulenceElement |-> 1720,
-   WebSVGFETurbulenceElementPrototype |-> 1721,
-   WebOwnSVGFETurbulenceElement |-> 1722,
-   WebSVGFilterElement |-> 1723,
-   WebSVGFilterElementPrototype |-> 1724,
-   WebOwnSVGFilterElement |-> 1725,
-   WebSVGForeignObjectElement |-> 1726,
-   WebSVGForeignObjectElementPrototype |-> 1727,
-   WebOwnSVGForeignObjectElement |-> 1728,
-   WebSVGGElement |-> 1729,
-   WebSVGGElementPrototype |-> 1730,
-   WebOwnSVGGElement |-> 1731,
-   WebSVGGradientElement |-> 1732,
-   WebSVGGradientElementPrototype |-> 1733,
-   WebOwnSVGGradientElement |-> 1734,
-   WebSVGImageElement |-> 1735,
-   WebSVGImageElementPrototype |-> 1736,
-   WebOwnSVGImageElement |-> 1737,
-   WebSVGLength |-> 1738,
-   WebSVGLengthPrototype |-> 1739,
-   WebOwnSVGLength |-> 1740,
-   WebSVGLengthList |-> 1741,
-   WebSVGLengthListPrototype |-> 1742,
-   WebOwnSVGLengthList |-> 1743,
-   WebSVGLineElement |-> 1744,
-   WebSVGLineElementPrototype |-> 1745,
-   WebOwnSVGLineElement |-> 1746,
-   WebSVGLinearGradientElement |-> 1747,
-   WebSVGLinearGradientElementPrototype |-> 1748,
-   WebOwnSVGLinearGradientElement |-> 1749,
-   WebSVGMPathElement |-> 1750,
-   WebSVGMPathElementPrototype |-> 1751,
-   WebOwnSVGMPathElement |-> 1752,
-   WebSVGMarkerElement |-> 1753,
-   WebSVGMarkerElementPrototype |-> 1754,
-   WebOwnSVGMarkerElement |-> 1755,
-   WebSVGMaskElement |-> 1756,
-   WebSVGMaskElementPrototype |-> 1757,
-   WebOwnSVGMaskElement |-> 1758,
-   WebSVGMetadataElement |-> 1759,
-   WebSVGMetadataElementPrototype |-> 1760,
-   WebOwnSVGMetadataElement |-> 1761,
-   WebSVGNumber |-> 1762,
-   WebSVGNumberPrototype |-> 1763,
-   WebOwnSVGNumber |-> 1764,
-   WebSVGNumberList |-> 1765,
-   WebSVGNumberListPrototype |-> 1766,
-   WebOwnSVGNumberList |-> 1767,
-   WebSVGPathElement |-> 1768,
-   WebSVGPathElementPrototype |-> 1769,
-   WebOwnSVGPathElement |-> 1770,
-   WebSVGPatternElement |-> 1771,
-   WebSVGPatternElementPrototype |-> 1772,
-   WebOwnSVGPatternElement |-> 1773,
-   WebSVGPointList |-> 1774,
-   WebSVGPointListPrototype |-> 1775,
-   WebOwnSVGPointList |-> 1776,
-   WebSVGPolygonElement |-> 1777,
-   WebSVGPolygonElementPrototype |-> 1778,
-   WebOwnSVGPolygonElement |-> 1779,
-   WebSVGPolylineElement |-> 1780,
-   WebSVGPolylineElementPrototype |-> 1781,
-   WebOwnSVGPolylineElement |-> 1782,
-   WebSVGPreserveAspectRatio |-> 1783,
-   WebSVGPreserveAspectRatioPrototype |-> 1784,
-   WebOwnSVGPreserveAspectRatio |-> 1785,
-   WebSVGRadialGradientElement |-> 1786,
-   WebSVGRadialGradientElementPrototype |-> 1787,
-   WebOwnSVGRadialGradientElement |-> 1788,
-   WebSVGRectElement |-> 1789,
-   WebSVGRectElementPrototype |-> 1790,
-   WebOwnSVGRectElement |-> 1791,
-   WebSVGSVGElement |-> 1792,
-   WebSVGSVGElementPrototype |-> 1793,
-   WebOwnSVGSVGElement |-> 1794,
-   WebSVGScriptElement |-> 1795,
-   WebSVGScriptElementPrototype |-> 1796,
-   WebOwnSVGScriptElement |-> 1797,
-   WebSVGSetElement |-> 1798,
-   WebSVGSetElementPrototype |-> 1799,
-   WebOwnSVGSetElement |-> 1800,
-   WebSVGStopElement |-> 1801,
-   WebSVGStopElementPrototype |-> 1802,
-   WebOwnSVGStopElement |-> 1803,
-   WebSVGStringList |-> 1804,
-   WebSVGStringListPrototype |-> 1805,
-   WebOwnSVGStringList |-> 1806,
-   WebSVGStyleElement |-> 1807,
-   WebSVGStyleElementPrototype |-> 1808,
-   WebOwnSVGStyleElement |-> 1809,
-   WebSVGSwitchElement |-> 1810,
-   WebSVGSwitchElementPrototype |-> 1811,
-   WebOwnSVGSwitchElement |-> 1812,
-   WebSVGSymbolElement |-> 1813,
-   WebSVGSymbolElementPrototype |-> 1814,
-   WebOwnSVGSymbolElement |-> 1815,
-   WebSVGTextContentElement |-> 1816,
-   WebSVGTextContentElementPrototype |-> 1817,
-   WebOwnSVGTextContentElement |-> 1818,
-   WebSVGTextPositioningElement |-> 1819,
-   WebSVGTextPositioningElementPrototype |-> 1820,
-   WebOwnSVGTextPositioningElement |-> 1821,
-   WebSVGTSpanElement |-> 1822,
-   WebSVGTSpanElementPrototype |-> 1823,
-   WebOwnSVGTSpanElement |-> 1824,
-   WebSVGTextElement |-> 1825,
-   WebSVGTextElementPrototype |-> 1826,
-   WebOwnSVGTextElement |-> 1827,
-   WebSVGTextPathElement |-> 1828,
-   WebSVGTextPathElementPrototype |-> 1829,
-   WebOwnSVGTextPathElement |-> 1830,
-   WebSVGTitleElement |-> 1831,
-   WebSVGTitleElementPrototype |-> 1832,
-   WebOwnSVGTitleElement |-> 1833,
-   WebSVGTransform |-> 1834,
-   WebSVGTransformPrototype |-> 1835,
-   WebOwnSVGTransform |-> 1836,
-   WebSVGTransformList |-> 1837,
-   WebSVGTransformListPrototype |-> 1838,
-   WebOwnSVGTransformList |-> 1839,
-   WebSVGUnitTypes |-> 1840,
-   WebSVGUnitTypesPrototype |-> 1841,
-   WebOwnSVGUnitTypes |-> 1842,
-   WebSVGUseElement |-> 1843,
-   WebSVGUseElementPrototype |-> 1844,
-   WebOwnSVGUseElement |-> 1845,
-   WebSVGViewElement |-> 1846,
-   WebSVGViewElementPrototype |-> 1847,
-   WebOwnSVGViewElement |-> 1848,
-   WebSanitizer |-> 1849,
-   WebSanitizerPrototype |-> 1850,
-   WebOwnSanitizer |-> 1851,
-   WebScheduler |-> 1852,
-   WebSchedulerPrototype |-> 1853,
-   WebOwnScheduler |-> 1854,
-   WebScreen |-> 1855,
-   WebScreenPrototype |-> 1856,
-   WebOwnScreen |-> 1857,
-   WebScreenOrientation |-> 1858,
-   WebScreenOrientationPrototype |-> 1859,
-   WebOwnScreenOrientation |-> 1860,
-   WebScriptProcessorNode |-> 1861,
-   WebScriptProcessorNodePrototype |-> 1862,
-   WebOwnScriptProcessorNode |-> 1863,
-   WebScrollTimeline |-> 1864,
-   WebScrollTimelinePrototype |-> 1865,
-   WebOwnScrollTimeline |-> 1866,
-   WebSecurityPolicyViolationEvent |-> 1867,
-   WebSecurityPolicyViolationEventPrototype |-> 1868,
-   WebOwnSecurityPolicyViolationEvent |-> 1869,
-   WebSelection |-> 1870,
-   WebSelectionPrototype |-> 1871,
-   WebOwnSelection |-> 1872,
-   WebServiceWorker |-> 1873,
-   WebServiceWorkerPrototype |-> 1874,
-   WebOwnServiceWorker |-> 1875,
-   WebServiceWorkerContainer |-> 1876,
-   WebServiceWorkerContainerPrototype |-> 1877,
-   WebOwnServiceWorkerContainer |-> 1878,
-   WebServiceWorkerRegistration |-> 1879,
-   WebServiceWorkerRegistrationPrototype |-> 1880,
-   WebOwnServiceWorkerRegistration |-> 1881,
-   WebShadowRoot |-> 1882,
-   WebShadowRootPrototype |-> 1883,
-   WebOwnShadowRoot |-> 1884,
-   WebSharedWorker |-> 1885,
-   WebSharedWorkerPrototype |-> 1886,
-   WebOwnSharedWorker |-> 1887,
-   WebSourceBuffer |-> 1888,
-   WebSourceBufferPrototype |-> 1889,
-   WebOwnSourceBuffer |-> 1890,
-   WebSourceBufferList |-> 1891,
-   WebSourceBufferListPrototype |-> 1892,
-   WebOwnSourceBufferList |-> 1893,
-   WebSpeechRecognitionAlternative |-> 1894,
-   WebSpeechRecognitionAlternativePrototype |-> 1895,
-   WebOwnSpeechRecognitionAlternative |-> 1896,
-   WebSpeechRecognitionErrorEvent |-> 1897,
-   WebSpeechRecognitionErrorEventPrototype |-> 1898,
-   WebOwnSpeechRecognitionErrorEvent |-> 1899,
-   WebSpeechRecognitionEvent |-> 1900,
-   WebSpeechRecognitionEventPrototype |-> 1901,
-   WebOwnSpeechRecognitionEvent |-> 1902,
-   WebSpeechRecognitionResult |-> 1903,
-   WebSpeechRecognitionResultPrototype |-> 1904,
-   WebOwnSpeechRecognitionResult |-> 1905,
-   WebSpeechRecognitionResultList |-> 1906,
-   WebSpeechRecognitionResultListPrototype |-> 1907,
-   WebOwnSpeechRecognitionResultList |-> 1908,
-   WebSpeechSynthesis |-> 1909,
-   WebSpeechSynthesisPrototype |-> 1910,
-   WebOwnSpeechSynthesis |-> 1911,
-   WebSpeechSynthesisEvent |-> 1912,
-   WebSpeechSynthesisEventPrototype |-> 1913,
-   WebOwnSpeechSynthesisEvent |-> 1914,
-   WebSpeechSynthesisErrorEvent |-> 1915,
-   WebSpeechSynthesisErrorEventPrototype |-> 1916,
-   WebOwnSpeechSynthesisErrorEvent |-> 1917,
-   WebSpeechSynthesisUtterance |-> 1918,
-   WebSpeechSynthesisUtterancePrototype |-> 1919,
-   WebOwnSpeechSynthesisUtterance |-> 1920,
-   WebSpeechSynthesisVoice |-> 1921,
-   WebSpeechSynthesisVoicePrototype |-> 1922,
-   WebOwnSpeechSynthesisVoice |-> 1923,
-   WebStaticRange |-> 1924,
-   WebStaticRangePrototype |-> 1925,
-   WebOwnStaticRange |-> 1926,
-   WebStereoPannerNode |-> 1927,
-   WebStereoPannerNodePrototype |-> 1928,
-   WebOwnStereoPannerNode |-> 1929,
-   WebStorage |-> 1930,
-   WebStoragePrototype |-> 1931,
-   WebOwnStorage |-> 1932,
-   WebStorageEvent |-> 1933,
-   WebStorageEventPrototype |-> 1934,
-   WebOwnStorageEvent |-> 1935,
-   WebStorageManager |-> 1936,
-   WebStorageManagerPrototype |-> 1937,
-   WebOwnStorageManager |-> 1938,
-   WebStylePropertyMapReadOnly |-> 1939,
-   WebStylePropertyMapReadOnlyPrototype |-> 1940,
-   WebOwnStylePropertyMapReadOnly |-> 1941,
-   WebStylePropertyMap |-> 1942,
-   WebStylePropertyMapPrototype |-> 1943,
-   WebOwnStylePropertyMap |-> 1944,
-   WebStyleSheetList |-> 1945,
-   WebStyleSheetListPrototype |-> 1946,
-   WebOwnStyleSheetList |-> 1947,
-   WebSubmitEvent |-> 1948,
-   WebSubmitEventPrototype |-> 1949,
-   WebOwnSubmitEvent |-> 1950,
-   WebSubtleCrypto |-> 1951,
-   WebSubtleCryptoPrototype |-> 1952,
-   WebOwnSubtleCrypto |-> 1953,
-   WebTaskController |-> 1954,
-   WebTaskControllerPrototype |-> 1955,
-   WebOwnTaskController |-> 1956,
-   WebTaskPriorityChangeEvent |-> 1957,
-   WebTaskPriorityChangeEventPrototype |-> 1958,
-   WebOwnTaskPriorityChangeEvent |-> 1959,
-   WebTaskSignal |-> 1960,
-   WebTaskSignalPrototype |-> 1961,
-   WebOwnTaskSignal |-> 1962,
-   WebTextDecoder |-> 1963,
-   WebTextDecoderPrototype |-> 1964,
-   WebOwnTextDecoder |-> 1965,
-   WebTextDecoderStream |-> 1966,
-   WebTextDecoderStreamPrototype |-> 1967,
-   WebOwnTextDecoderStream |-> 1968,
-   WebTextEncoder |-> 1969,
-   WebTextEncoderPrototype |-> 1970,
-   WebOwnTextEncoder |-> 1971,
-   WebTextEncoderStream |-> 1972,
-   WebTextEncoderStreamPrototype |-> 1973,
-   WebOwnTextEncoderStream |-> 1974,
-   WebTextEvent |-> 1975,
-   WebTextEventPrototype |-> 1976,
-   WebOwnTextEvent |-> 1977,
-   WebTextMetrics |-> 1978,
-   WebTextMetricsPrototype |-> 1979,
-   WebOwnTextMetrics |-> 1980,
-   WebTextTrack |-> 1981,
-   WebTextTrackPrototype |-> 1982,
-   WebOwnTextTrack |-> 1983,
-   WebTextTrackCue |-> 1984,
-   WebTextTrackCuePrototype |-> 1985,
-   WebOwnTextTrackCue |-> 1986,
-   WebTextTrackCueList |-> 1987,
-   WebTextTrackCueListPrototype |-> 1988,
-   WebOwnTextTrackCueList |-> 1989,
-   WebTextTrackList |-> 1990,
-   WebTextTrackListPrototype |-> 1991,
-   WebOwnTextTrackList |-> 1992,
-   WebTimeRanges |-> 1993,
-   WebTimeRangesPrototype |-> 1994,
-   WebOwnTimeRanges |-> 1995,
-   WebToggleEvent |-> 1996,
-   WebToggleEventPrototype |-> 1997,
-   WebOwnToggleEvent |-> 1998,
-   WebTouch |-> 1999,
-   WebTouchPrototype |-> 2000,
-   WebOwnTouch |-> 2001,
-   WebTouchEvent |-> 2002,
-   WebTouchEventPrototype |-> 2003,
-   WebOwnTouchEvent |-> 2004,
-   WebTouchList |-> 2005,
-   WebTouchListPrototype |-> 2006,
-   WebOwnTouchList |-> 2007,
-   WebTrackEvent |-> 2008,
-   WebTrackEventPrototype |-> 2009,
-   WebOwnTrackEvent |-> 2010,
-   WebTransformStream |-> 2011,
-   WebTransformStreamPrototype |-> 2012,
-   WebOwnTransformStream |-> 2013,
-   WebTransformStreamDefaultController |-> 2014,
-   WebTransformStreamDefaultControllerPrototype |-> 2015,
-   WebOwnTransformStreamDefaultController |-> 2016,
-   WebTransitionEvent |-> 2017,
-   WebTransitionEventPrototype |-> 2018,
-   WebOwnTransitionEvent |-> 2019,
-   WebTreeWalker |-> 2020,
-   WebTreeWalkerPrototype |-> 2021,
-   WebOwnTreeWalker |-> 2022,
-   WebURL |-> 2023,
-   WebURLPrototype |-> 2024,
-   WebOwnURL |-> 2025,
-   WebURLPattern |-> 2026,
-   WebURLPatternPrototype |-> 2027,
-   WebOwnURLPattern |-> 2028,
-   WebURLSearchParams |-> 2029,
-   WebURLSearchParamsPrototype |-> 2030,
-   WebOwnURLSearchParams |-> 2031,
-   WebUserActivation |-> 2032,
-   WebUserActivationPrototype |-> 2033,
-   WebOwnUserActivation |-> 2034,
-   WebVTTCue |-> 2035,
-   WebVTTCuePrototype |-> 2036,
-   WebOwnVTTCue |-> 2037,
-   WebVTTRegion |-> 2038,
-   WebVTTRegionPrototype |-> 2039,
-   WebOwnVTTRegion |-> 2040,
-   WebValidityState |-> 2041,
-   WebValidityStatePrototype |-> 2042,
-   WebOwnValidityState |-> 2043,
-   WebVideoColorSpace |-> 2044,
-   WebVideoColorSpacePrototype |-> 2045,
-   WebOwnVideoColorSpace |-> 2046,
-   WebVideoDecoder |-> 2047,
-   WebVideoDecoderPrototype |-> 2048,
-   WebOwnVideoDecoder |-> 2049,
-   WebVideoEncoder |-> 2050,
-   WebVideoEncoderPrototype |-> 2051,
-   WebOwnVideoEncoder |-> 2052,
-   WebVideoFrame |-> 2053,
-   WebVideoFramePrototype |-> 2054,
-   WebOwnVideoFrame |-> 2055,
-   WebVideoPlaybackQuality |-> 2056,
-   WebVideoPlaybackQualityPrototype |-> 2057,
-   WebOwnVideoPlaybackQuality |-> 2058,
-   WebVideoTrack |-> 2059,
-   WebVideoTrackPrototype |-> 2060,
-   WebOwnVideoTrack |-> 2061,
-   WebVideoTrackList |-> 2062,
-   WebVideoTrackListPrototype |-> 2063,
-   WebOwnVideoTrackList |-> 2064,
-   WebViewTimeline |-> 2065,
-   WebViewTimelinePrototype |-> 2066,
-   WebOwnViewTimeline |-> 2067,
-   WebViewTransition |-> 2068,
-   WebViewTransitionPrototype |-> 2069,
-   WebOwnViewTransition |-> 2070,
-   WebViewTransitionTypeSet |-> 2071,
-   WebViewTransitionTypeSetPrototype |-> 2072,
-   WebOwnViewTransitionTypeSet |-> 2073,
-   WebVisibilityStateEntry |-> 2074,
-   WebVisibilityStateEntryPrototype |-> 2075,
-   WebOwnVisibilityStateEntry |-> 2076,
-   WebVisualViewport |-> 2077,
-   WebVisualViewportPrototype |-> 2078,
-   WebOwnVisualViewport |-> 2079,
-   WebWEBGL_color_buffer_float |-> 2080,
-   WebWEBGL_color_buffer_floatPrototype |-> 2081,
-   WebOwnWEBGL_color_buffer_float |-> 2082,
-   WebWEBGL_compressed_texture_astc |-> 2083,
-   WebWEBGL_compressed_texture_astcPrototype |-> 2084,
-   WebOwnWEBGL_compressed_texture_astc |-> 2085,
-   WebWEBGL_compressed_texture_etc |-> 2086,
-   WebWEBGL_compressed_texture_etcPrototype |-> 2087,
-   WebOwnWEBGL_compressed_texture_etc |-> 2088,
-   WebWEBGL_compressed_texture_etc1 |-> 2089,
-   WebWEBGL_compressed_texture_etc1Prototype |-> 2090,
-   WebOwnWEBGL_compressed_texture_etc1 |-> 2091,
-   WebWEBGL_compressed_texture_pvrtc |-> 2092,
-   WebWEBGL_compressed_texture_pvrtcPrototype |-> 2093,
-   WebOwnWEBGL_compressed_texture_pvrtc |-> 2094,
-   WebWEBGL_compressed_texture_s3tc |-> 2095,
-   WebWEBGL_compressed_texture_s3tcPrototype |-> 2096,
-   WebOwnWEBGL_compressed_texture_s3tc |-> 2097,
-   WebWEBGL_compressed_texture_s3tc_srgb |-> 2098,
-   WebWEBGL_compressed_texture_s3tc_srgbPrototype |-> 2099,
-   WebOwnWEBGL_compressed_texture_s3tc_srgb |-> 2100,
-   WebWEBGL_debug_renderer_info |-> 2101,
-   WebWEBGL_debug_renderer_infoPrototype |-> 2102,
-   WebOwnWEBGL_debug_renderer_info |-> 2103,
-   WebWEBGL_debug_shaders |-> 2104,
-   WebWEBGL_debug_shadersPrototype |-> 2105,
-   WebOwnWEBGL_debug_shaders |-> 2106,
-   WebWEBGL_depth_texture |-> 2107,
-   WebWEBGL_depth_texturePrototype |-> 2108,
-   WebOwnWEBGL_depth_texture |-> 2109,
-   WebWEBGL_draw_buffers |-> 2110,
-   WebWEBGL_draw_buffersPrototype |-> 2111,
-   WebOwnWEBGL_draw_buffers |-> 2112,
-   WebWEBGL_lose_context |-> 2113,
-   WebWEBGL_lose_contextPrototype |-> 2114,
-   WebOwnWEBGL_lose_context |-> 2115,
-   WebWEBGL_multi_draw |-> 2116,
-   WebWEBGL_multi_drawPrototype |-> 2117,
-   WebOwnWEBGL_multi_draw |-> 2118,
-   WebWGSLLanguageFeatures |-> 2119,
-   WebWGSLLanguageFeaturesPrototype |-> 2120,
-   WebOwnWGSLLanguageFeatures |-> 2121,
-   WebWakeLock |-> 2122,
-   WebWakeLockPrototype |-> 2123,
-   WebOwnWakeLock |-> 2124,
-   WebWakeLockSentinel |-> 2125,
-   WebWakeLockSentinelPrototype |-> 2126,
-   WebOwnWakeLockSentinel |-> 2127,
-   WebWaveShaperNode |-> 2128,
-   WebWaveShaperNodePrototype |-> 2129,
-   WebOwnWaveShaperNode |-> 2130,
-   WebWebGL2RenderingContext |-> 2131,
-   WebWebGL2RenderingContextPrototype |-> 2132,
-   WebOwnWebGL2RenderingContext |-> 2133,
-   WebWebGLActiveInfo |-> 2134,
-   WebWebGLActiveInfoPrototype |-> 2135,
-   WebOwnWebGLActiveInfo |-> 2136,
-   WebWebGLObject |-> 2137,
-   WebWebGLObjectPrototype |-> 2138,
-   WebOwnWebGLObject |-> 2139,
-   WebWebGLBuffer |-> 2140,
-   WebWebGLBufferPrototype |-> 2141,
-   WebOwnWebGLBuffer |-> 2142,
-   WebWebGLContextEvent |-> 2143,
-   WebWebGLContextEventPrototype |-> 2144,
-   WebOwnWebGLContextEvent |-> 2145,
-   WebWebGLFramebuffer |-> 2146,
-   WebWebGLFramebufferPrototype |-> 2147,
-   WebOwnWebGLFramebuffer |-> 2148,
-   WebWebGLProgram |-> 2149,
-   WebWebGLProgramPrototype |-> 2150,
-   WebOwnWebGLProgram |-> 2151,
-   WebWebGLQuery |-> 2152,
-   WebWebGLQueryPrototype |-> 2153,
-   WebOwnWebGLQuery |-> 2154,
-   WebWebGLRenderbuffer |-> 2155,
-   WebWebGLRenderbufferPrototype |-> 2156,
-   WebOwnWebGLRenderbuffer |-> 2157,
-   WebWebGLRenderingContext |-> 2158,
-   WebWebGLRenderingContextPrototype |-> 2159,
-   WebOwnWebGLRenderingContext |-> 2160,
-   WebWebGLSampler |-> 2161,
-   WebWebGLSamplerPrototype |-> 2162,
-   WebOwnWebGLSampler |-> 2163,
-   WebWebGLShader |-> 2164,
-   WebWebGLShaderPrototype |-> 2165,
-   WebOwnWebGLShader |-> 2166,
-   WebWebGLShaderPrecisionFormat |-> 2167,
-   WebWebGLShaderPrecisionFormatPrototype |-> 2168,
-   WebOwnWebGLShaderPrecisionFormat |-> 2169,
-   WebWebGLSync |-> 2170,
-   WebWebGLSyncPrototype |-> 2171,
-   WebOwnWebGLSync |-> 2172,
-   WebWebGLTexture |-> 2173,
-   WebWebGLTexturePrototype |-> 2174,
-   WebOwnWebGLTexture |-> 2175,
-   WebWebGLTransformFeedback |-> 2176,
-   WebWebGLTransformFeedbackPrototype |-> 2177,
-   WebOwnWebGLTransformFeedback |-> 2178,
-   WebWebGLUniformLocation |-> 2179,
-   WebWebGLUniformLocationPrototype |-> 2180,
-   WebOwnWebGLUniformLocation |-> 2181,
-   WebWebGLVertexArrayObject |-> 2182,
-   WebWebGLVertexArrayObjectPrototype |-> 2183,
-   WebOwnWebGLVertexArrayObject |-> 2184,
-   WebWebGLVertexArrayObjectOES |-> 2185,
-   WebWebGLVertexArrayObjectOESPrototype |-> 2186,
-   WebOwnWebGLVertexArrayObjectOES |-> 2187,
-   WebWebSocket |-> 2188,
-   WebWebSocketPrototype |-> 2189,
-   WebOwnWebSocket |-> 2190,
-   WebWebTransport |-> 2191,
-   WebWebTransportPrototype |-> 2192,
-   WebOwnWebTransport |-> 2193,
-   WebWebTransportBidirectionalStream |-> 2194,
-   WebWebTransportBidirectionalStreamPrototype |-> 2195,
-   WebOwnWebTransportBidirectionalStream |-> 2196,
-   WebWebTransportDatagramDuplexStream |-> 2197,
-   WebWebTransportDatagramDuplexStreamPrototype |-> 2198,
-   WebOwnWebTransportDatagramDuplexStream |-> 2199,
-   WebWebTransportError |-> 2200,
-   WebWebTransportErrorPrototype |-> 2201,
-   WebOwnWebTransportError |-> 2202,
-   WebWheelEvent |-> 2203,
-   WebWheelEventPrototype |-> 2204,
-   WebOwnWheelEvent |-> 2205,
-   WebWindow |-> 2206,
-   WebWindowPrototype |-> 2207,
-   WebOwnWindow |-> 2208,
-   WebWorker |-> 2209,
-   WebWorkerPrototype |-> 2210,
-   WebOwnWorker |-> 2211,
-   WebWritableStreamDefaultController |-> 2212,
-   WebWritableStreamDefaultControllerPrototype |-> 2213,
-   WebOwnWritableStreamDefaultController |-> 2214,
-   WebWritableStreamDefaultWriter |-> 2215,
-   WebWritableStreamDefaultWriterPrototype |-> 2216,
-   WebOwnWritableStreamDefaultWriter |-> 2217,
-   WebXMLDocument |-> 2218,
-   WebXMLDocumentPrototype |-> 2219,
-   WebOwnXMLDocument |-> 2220,
-   WebXMLHttpRequestEventTarget |-> 2221,
-   WebXMLHttpRequestEventTargetPrototype |-> 2222,
-   WebOwnXMLHttpRequestEventTarget |-> 2223,
-   WebXMLHttpRequest |-> 2224,
-   WebXMLHttpRequestPrototype |-> 2225,
-   WebOwnXMLHttpRequest |-> 2226,
-   WebXMLHttpRequestUpload |-> 2227,
-   WebXMLHttpRequestUploadPrototype |-> 2228,
-   WebOwnXMLHttpRequestUpload |-> 2229,
-   WebXMLSerializer |-> 2230,
-   WebXMLSerializerPrototype |-> 2231,
-   WebOwnXMLSerializer |-> 2232,
-   WebXPathEvaluator |-> 2233,
-   WebXPathEvaluatorPrototype |-> 2234,
-   WebOwnXPathEvaluator |-> 2235,
-   WebXPathExpression |-> 2236,
-   WebXPathExpressionPrototype |-> 2237,
-   WebOwnXPathExpression |-> 2238,
-   WebXPathResult |-> 2239,
-   WebXPathResultPrototype |-> 2240,
-   WebOwnXPathResult |-> 2241,
-   WebXSLTProcessor |-> 2242,
-   WebXSLTProcessorPrototype |-> 2243,
-   WebOwnXSLTProcessor |-> 2244,
-   Webconsole |-> 2245,
-   WebconsolePrototype |-> 2246,
-   WebOwnconsole |-> 2247]
+   WebWindowProperties |-> 2,
+   WebANGLE_instanced_arrays |-> 3,
+   WebANGLE_instanced_arraysPrototype |-> 4,
+   WebOwnANGLE_instanced_arrays |-> 5,
+   WebAbortController |-> 6,
+   WebAbortControllerPrototype |-> 7,
+   WebOwnAbortController |-> 8,
+   WebEventTarget |-> 9,
+   WebEventTargetPrototype |-> 10,
+   WebOwnEventTarget |-> 11,
+   WebAbortSignal |-> 12,
+   WebAbortSignalPrototype |-> 13,
+   WebOwnAbortSignal |-> 14,
+   WebAbstractRange |-> 15,
+   WebAbstractRangePrototype |-> 16,
+   WebOwnAbstractRange |-> 17,
+   WebAudioNode |-> 18,
+   WebAudioNodePrototype |-> 19,
+   WebOwnAudioNode |-> 20,
+   WebAnalyserNode |-> 21,
+   WebAnalyserNodePrototype |-> 22,
+   WebOwnAnalyserNode |-> 23,
+   WebAnimation |-> 24,
+   WebAnimationPrototype |-> 25,
+   WebOwnAnimation |-> 26,
+   WebAnimationEffect |-> 27,
+   WebAnimationEffectPrototype |-> 28,
+   WebOwnAnimationEffect |-> 29,
+   WebEvent |-> 30,
+   WebEventPrototype |-> 31,
+   WebOwnEvent |-> 32,
+   WebAnimationEvent |-> 33,
+   WebAnimationEventPrototype |-> 34,
+   WebOwnAnimationEvent |-> 35,
+   WebAnimationPlaybackEvent |-> 36,
+   WebAnimationPlaybackEventPrototype |-> 37,
+   WebOwnAnimationPlaybackEvent |-> 38,
+   WebAnimationTimeline |-> 39,
+   WebAnimationTimelinePrototype |-> 40,
+   WebOwnAnimationTimeline |-> 41,
+   WebNode |-> 42,
+   WebNodePrototype |-> 43,
+   WebOwnNode |-> 44,
+   WebAttr |-> 45,
+   WebAttrPrototype |-> 46,
+   WebOwnAttr |-> 47,
+   WebAudioBuffer |-> 48,
+   WebAudioBufferPrototype |-> 49,
+   WebOwnAudioBuffer |-> 50,
+   WebAudioScheduledSourceNode |-> 51,
+   WebAudioScheduledSourceNodePrototype |-> 52,
+   WebOwnAudioScheduledSourceNode |-> 53,
+   WebAudioBufferSourceNode |-> 54,
+   WebAudioBufferSourceNodePrototype |-> 55,
+   WebOwnAudioBufferSourceNode |-> 56,
+   WebBaseAudioContext |-> 57,
+   WebBaseAudioContextPrototype |-> 58,
+   WebOwnBaseAudioContext |-> 59,
+   WebAudioContext |-> 60,
+   WebAudioContextPrototype |-> 61,
+   WebOwnAudioContext |-> 62,
+   WebAudioData |-> 63,
+   WebAudioDataPrototype |-> 64,
+   WebOwnAudioData |-> 65,
+   WebAudioDecoder |-> 66,
+   WebAudioDecoderPrototype |-> 67,
+   WebOwnAudioDecoder |-> 68,
+   WebAudioDestinationNode |-> 69,
+   WebAudioDestinationNodePrototype |-> 70,
+   WebOwnAudioDestinationNode |-> 71,
+   WebAudioEncoder |-> 72,
+   WebAudioEncoderPrototype |-> 73,
+   WebOwnAudioEncoder |-> 74,
+   WebAudioListener |-> 75,
+   WebAudioListenerPrototype |-> 76,
+   WebOwnAudioListener |-> 77,
+   WebAudioParam |-> 78,
+   WebAudioParamPrototype |-> 79,
+   WebOwnAudioParam |-> 80,
+   WebAudioParamMap |-> 81,
+   WebAudioParamMapPrototype |-> 82,
+   WebOwnAudioParamMap |-> 83,
+   WebAudioProcessingEvent |-> 84,
+   WebAudioProcessingEventPrototype |-> 85,
+   WebOwnAudioProcessingEvent |-> 86,
+   WebAudioTrack |-> 87,
+   WebAudioTrackPrototype |-> 88,
+   WebOwnAudioTrack |-> 89,
+   WebAudioTrackList |-> 90,
+   WebAudioTrackListPrototype |-> 91,
+   WebOwnAudioTrackList |-> 92,
+   WebWorklet |-> 93,
+   WebWorkletPrototype |-> 94,
+   WebOwnWorklet |-> 95,
+   WebAudioWorklet |-> 96,
+   WebAudioWorkletPrototype |-> 97,
+   WebOwnAudioWorklet |-> 98,
+   WebAudioWorkletNode |-> 99,
+   WebAudioWorkletNodePrototype |-> 100,
+   WebOwnAudioWorkletNode |-> 101,
+   WebAuthenticatorResponse |-> 102,
+   WebAuthenticatorResponsePrototype |-> 103,
+   WebOwnAuthenticatorResponse |-> 104,
+   WebAuthenticatorAssertionResponse |-> 105,
+   WebAuthenticatorAssertionResponsePrototype |-> 106,
+   WebOwnAuthenticatorAssertionResponse |-> 107,
+   WebAuthenticatorAttestationResponse |-> 108,
+   WebAuthenticatorAttestationResponsePrototype |-> 109,
+   WebOwnAuthenticatorAttestationResponse |-> 110,
+   WebBarProp |-> 111,
+   WebBarPropPrototype |-> 112,
+   WebOwnBarProp |-> 113,
+   WebBeforeUnloadEvent |-> 114,
+   WebBeforeUnloadEventPrototype |-> 115,
+   WebOwnBeforeUnloadEvent |-> 116,
+   WebBiquadFilterNode |-> 117,
+   WebBiquadFilterNodePrototype |-> 118,
+   WebOwnBiquadFilterNode |-> 119,
+   WebBlob |-> 120,
+   WebBlobPrototype |-> 121,
+   WebOwnBlob |-> 122,
+   WebBlobEvent |-> 123,
+   WebBlobEventPrototype |-> 124,
+   WebOwnBlobEvent |-> 125,
+   WebBroadcastChannel |-> 126,
+   WebBroadcastChannelPrototype |-> 127,
+   WebOwnBroadcastChannel |-> 128,
+   WebByteLengthQueuingStrategy |-> 129,
+   WebByteLengthQueuingStrategyPrototype |-> 130,
+   WebOwnByteLengthQueuingStrategy |-> 131,
+   WebCharacterData |-> 132,
+   WebCharacterDataPrototype |-> 133,
+   WebOwnCharacterData |-> 134,
+   WebText |-> 135,
+   WebTextPrototype |-> 136,
+   WebOwnText |-> 137,
+   WebCDATASection |-> 138,
+   WebCDATASectionPrototype |-> 139,
+   WebOwnCDATASection |-> 140,
+   WebCSS |-> 141,
+   WebCSSPrototype |-> 142,
+   WebOwnCSS |-> 143,
+   WebCSSAnimation |-> 144,
+   WebCSSAnimationPrototype |-> 145,
+   WebOwnCSSAnimation |-> 146,
+   WebCSSRule |-> 147,
+   WebCSSRulePrototype |-> 148,
+   WebOwnCSSRule |-> 149,
+   WebCSSGroupingRule |-> 150,
+   WebCSSGroupingRulePrototype |-> 151,
+   WebOwnCSSGroupingRule |-> 152,
+   WebCSSConditionRule |-> 153,
+   WebCSSConditionRulePrototype |-> 154,
+   WebOwnCSSConditionRule |-> 155,
+   WebCSSContainerRule |-> 156,
+   WebCSSContainerRulePrototype |-> 157,
+   WebOwnCSSContainerRule |-> 158,
+   WebCSSCounterStyleRule |-> 159,
+   WebCSSCounterStyleRulePrototype |-> 160,
+   WebOwnCSSCounterStyleRule |-> 161,
+   WebCSSFontFaceRule |-> 162,
+   WebCSSFontFaceRulePrototype |-> 163,
+   WebOwnCSSFontFaceRule |-> 164,
+   WebCSSFontFeatureValuesRule |-> 165,
+   WebCSSFontFeatureValuesRulePrototype |-> 166,
+   WebOwnCSSFontFeatureValuesRule |-> 167,
+   WebCSSFontPaletteValuesRule |-> 168,
+   WebCSSFontPaletteValuesRulePrototype |-> 169,
+   WebOwnCSSFontPaletteValuesRule |-> 170,
+   WebCSSStyleValue |-> 171,
+   WebCSSStyleValuePrototype |-> 172,
+   WebOwnCSSStyleValue |-> 173,
+   WebCSSImageValue |-> 174,
+   WebCSSImageValuePrototype |-> 175,
+   WebOwnCSSImageValue |-> 176,
+   WebCSSImportRule |-> 177,
+   WebCSSImportRulePrototype |-> 178,
+   WebOwnCSSImportRule |-> 179,
+   WebCSSKeyframeRule |-> 180,
+   WebCSSKeyframeRulePrototype |-> 181,
+   WebOwnCSSKeyframeRule |-> 182,
+   WebCSSKeyframesRule |-> 183,
+   WebCSSKeyframesRulePrototype |-> 184,
+   WebOwnCSSKeyframesRule |-> 185,
+   WebCSSKeywordValue |-> 186,
+   WebCSSKeywordValuePrototype |-> 187,
+   WebOwnCSSKeywordValue |-> 188,
+   WebCSSLayerBlockRule |-> 189,
+   WebCSSLayerBlockRulePrototype |-> 190,
+   WebOwnCSSLayerBlockRule |-> 191,
+   WebCSSLayerStatementRule |-> 192,
+   WebCSSLayerStatementRulePrototype |-> 193,
+   WebOwnCSSLayerStatementRule |-> 194,
+   WebCSSMarginRule |-> 195,
+   WebCSSMarginRulePrototype |-> 196,
+   WebOwnCSSMarginRule |-> 197,
+   WebCSSNumericValue |-> 198,
+   WebCSSNumericValuePrototype |-> 199,
+   WebOwnCSSNumericValue |-> 200,
+   WebCSSMathValue |-> 201,
+   WebCSSMathValuePrototype |-> 202,
+   WebOwnCSSMathValue |-> 203,
+   WebCSSMathClamp |-> 204,
+   WebCSSMathClampPrototype |-> 205,
+   WebOwnCSSMathClamp |-> 206,
+   WebCSSMathInvert |-> 207,
+   WebCSSMathInvertPrototype |-> 208,
+   WebOwnCSSMathInvert |-> 209,
+   WebCSSMathMax |-> 210,
+   WebCSSMathMaxPrototype |-> 211,
+   WebOwnCSSMathMax |-> 212,
+   WebCSSMathMin |-> 213,
+   WebCSSMathMinPrototype |-> 214,
+   WebOwnCSSMathMin |-> 215,
+   WebCSSMathNegate |-> 216,
+   WebCSSMathNegatePrototype |-> 217,
+   WebOwnCSSMathNegate |-> 218,
+   WebCSSMathProduct |-> 219,
+   WebCSSMathProductPrototype |-> 220,
+   WebOwnCSSMathProduct |-> 221,
+   WebCSSMathSum |-> 222,
+   WebCSSMathSumPrototype |-> 223,
+   WebOwnCSSMathSum |-> 224,
+   WebCSSTransformComponent |-> 225,
+   WebCSSTransformComponentPrototype |-> 226,
+   WebOwnCSSTransformComponent |-> 227,
+   WebCSSMatrixComponent |-> 228,
+   WebCSSMatrixComponentPrototype |-> 229,
+   WebOwnCSSMatrixComponent |-> 230,
+   WebCSSMediaRule |-> 231,
+   WebCSSMediaRulePrototype |-> 232,
+   WebOwnCSSMediaRule |-> 233,
+   WebCSSNamespaceRule |-> 234,
+   WebCSSNamespaceRulePrototype |-> 235,
+   WebOwnCSSNamespaceRule |-> 236,
+   WebCSSNestedDeclarations |-> 237,
+   WebCSSNestedDeclarationsPrototype |-> 238,
+   WebOwnCSSNestedDeclarations |-> 239,
+   WebCSSNumericArray |-> 240,
+   WebCSSNumericArrayPrototype |-> 241,
+   WebOwnCSSNumericArray |-> 242,
+   WebCSSStyleDeclaration |-> 243,
+   WebCSSStyleDeclarationPrototype |-> 244,
+   WebOwnCSSStyleDeclaration |-> 245,
+   WebCSSPageDescriptors |-> 246,
+   WebCSSPageDescriptorsPrototype |-> 247,
+   WebOwnCSSPageDescriptors |-> 248,
+   WebCSSPageRule |-> 249,
+   WebCSSPageRulePrototype |-> 250,
+   WebOwnCSSPageRule |-> 251,
+   WebCSSPerspective |-> 252,
+   WebCSSPerspectivePrototype |-> 253,
+   WebOwnCSSPerspective |-> 254,
+   WebCSSPositionTryDescriptors |-> 255,
+   WebCSSPositionTryDescriptorsPrototype |-> 256,
+   WebOwnCSSPositionTryDescriptors |-> 257,
+   WebCSSPositionTryRule |-> 258,
+   WebCSSPositionTryRulePrototype |-> 259,
+   WebOwnCSSPositionTryRule |-> 260,
+   WebCSSPropertyRule |-> 261,
+   WebCSSPropertyRulePrototype |-> 262,
+   WebOwnCSSPropertyRule |-> 263,
+   WebCSSRotate |-> 264,
+   WebCSSRotatePrototype |-> 265,
+   WebOwnCSSRotate |-> 266,
+   WebCSSRuleList |-> 267,
+   WebCSSRuleListPrototype |-> 268,
+   WebOwnCSSRuleList |-> 269,
+   WebCSSScale |-> 270,
+   WebCSSScalePrototype |-> 271,
+   WebOwnCSSScale |-> 272,
+   WebCSSScopeRule |-> 273,
+   WebCSSScopeRulePrototype |-> 274,
+   WebOwnCSSScopeRule |-> 275,
+   WebCSSSkew |-> 276,
+   WebCSSSkewPrototype |-> 277,
+   WebOwnCSSSkew |-> 278,
+   WebCSSSkewX |-> 279,
+   WebCSSSkewXPrototype |-> 280,
+   WebOwnCSSSkewX |-> 281,
+   WebCSSSkewY |-> 282,
+   WebCSSSkewYPrototype |-> 283,
+   WebOwnCSSSkewY |-> 284,
+   WebCSSStartingStyleRule |-> 285,
+   WebCSSStartingStyleRulePrototype |-> 286,
+   WebOwnCSSStartingStyleRule |-> 287,
+   WebCSSStyleProperties |-> 288,
+   WebCSSStylePropertiesPrototype |-> 289,
+   WebOwnCSSStyleProperties |-> 290,
+   WebCSSStyleRule |-> 291,
+   WebCSSStyleRulePrototype |-> 292,
+   WebOwnCSSStyleRule |-> 293,
+   WebStyleSheet |-> 294,
+   WebStyleSheetPrototype |-> 295,
+   WebOwnStyleSheet |-> 296,
+   WebCSSStyleSheet |-> 297,
+   WebCSSStyleSheetPrototype |-> 298,
+   WebOwnCSSStyleSheet |-> 299,
+   WebCSSSupportsRule |-> 300,
+   WebCSSSupportsRulePrototype |-> 301,
+   WebOwnCSSSupportsRule |-> 302,
+   WebCSSTransformValue |-> 303,
+   WebCSSTransformValuePrototype |-> 304,
+   WebOwnCSSTransformValue |-> 305,
+   WebCSSTransition |-> 306,
+   WebCSSTransitionPrototype |-> 307,
+   WebOwnCSSTransition |-> 308,
+   WebCSSTranslate |-> 309,
+   WebCSSTranslatePrototype |-> 310,
+   WebOwnCSSTranslate |-> 311,
+   WebCSSUnitValue |-> 312,
+   WebCSSUnitValuePrototype |-> 313,
+   WebOwnCSSUnitValue |-> 314,
+   WebCSSUnparsedValue |-> 315,
+   WebCSSUnparsedValuePrototype |-> 316,
+   WebOwnCSSUnparsedValue |-> 317,
+   WebCSSVariableReferenceValue |-> 318,
+   WebCSSVariableReferenceValuePrototype |-> 319,
+   WebOwnCSSVariableReferenceValue |-> 320,
+   WebCSSViewTransitionRule |-> 321,
+   WebCSSViewTransitionRulePrototype |-> 322,
+   WebOwnCSSViewTransitionRule |-> 323,
+   WebCache |-> 324,
+   WebCachePrototype |-> 325,
+   WebOwnCache |-> 326,
+   WebCacheStorage |-> 327,
+   WebCacheStoragePrototype |-> 328,
+   WebOwnCacheStorage |-> 329,
+   WebMediaStreamTrack |-> 330,
+   WebMediaStreamTrackPrototype |-> 331,
+   WebOwnMediaStreamTrack |-> 332,
+   WebCanvasCaptureMediaStreamTrack |-> 333,
+   WebCanvasCaptureMediaStreamTrackPrototype |-> 334,
+   WebOwnCanvasCaptureMediaStreamTrack |-> 335,
+   WebCanvasGradient |-> 336,
+   WebCanvasGradientPrototype |-> 337,
+   WebOwnCanvasGradient |-> 338,
+   WebCanvasPattern |-> 339,
+   WebCanvasPatternPrototype |-> 340,
+   WebOwnCanvasPattern |-> 341,
+   WebCanvasRenderingContext2D |-> 342,
+   WebCanvasRenderingContext2DPrototype |-> 343,
+   WebOwnCanvasRenderingContext2D |-> 344,
+   WebCaretPosition |-> 345,
+   WebCaretPositionPrototype |-> 346,
+   WebOwnCaretPosition |-> 347,
+   WebChannelMergerNode |-> 348,
+   WebChannelMergerNodePrototype |-> 349,
+   WebOwnChannelMergerNode |-> 350,
+   WebChannelSplitterNode |-> 351,
+   WebChannelSplitterNodePrototype |-> 352,
+   WebOwnChannelSplitterNode |-> 353,
+   WebClipboard |-> 354,
+   WebClipboardPrototype |-> 355,
+   WebOwnClipboard |-> 356,
+   WebClipboardEvent |-> 357,
+   WebClipboardEventPrototype |-> 358,
+   WebOwnClipboardEvent |-> 359,
+   WebClipboardItem |-> 360,
+   WebClipboardItemPrototype |-> 361,
+   WebOwnClipboardItem |-> 362,
+   WebCloseEvent |-> 363,
+   WebCloseEventPrototype |-> 364,
+   WebOwnCloseEvent |-> 365,
+   WebCloseWatcher |-> 366,
+   WebCloseWatcherPrototype |-> 367,
+   WebOwnCloseWatcher |-> 368,
+   WebCommandEvent |-> 369,
+   WebCommandEventPrototype |-> 370,
+   WebOwnCommandEvent |-> 371,
+   WebComment |-> 372,
+   WebCommentPrototype |-> 373,
+   WebOwnComment |-> 374,
+   WebUIEvent |-> 375,
+   WebUIEventPrototype |-> 376,
+   WebOwnUIEvent |-> 377,
+   WebCompositionEvent |-> 378,
+   WebCompositionEventPrototype |-> 379,
+   WebOwnCompositionEvent |-> 380,
+   WebCompressionStream |-> 381,
+   WebCompressionStreamPrototype |-> 382,
+   WebOwnCompressionStream |-> 383,
+   WebConstantSourceNode |-> 384,
+   WebConstantSourceNodePrototype |-> 385,
+   WebOwnConstantSourceNode |-> 386,
+   WebContentVisibilityAutoStateChangeEvent |-> 387,
+   WebContentVisibilityAutoStateChangeEventPrototype |-> 388,
+   WebOwnContentVisibilityAutoStateChangeEvent |-> 389,
+   WebConvolverNode |-> 390,
+   WebConvolverNodePrototype |-> 391,
+   WebOwnConvolverNode |-> 392,
+   WebCookieChangeEvent |-> 393,
+   WebCookieChangeEventPrototype |-> 394,
+   WebOwnCookieChangeEvent |-> 395,
+   WebCookieStore |-> 396,
+   WebCookieStorePrototype |-> 397,
+   WebOwnCookieStore |-> 398,
+   WebCookieStoreManager |-> 399,
+   WebCookieStoreManagerPrototype |-> 400,
+   WebOwnCookieStoreManager |-> 401,
+   WebCountQueuingStrategy |-> 402,
+   WebCountQueuingStrategyPrototype |-> 403,
+   WebOwnCountQueuingStrategy |-> 404,
+   WebCredential |-> 405,
+   WebCredentialPrototype |-> 406,
+   WebOwnCredential |-> 407,
+   WebCredentialsContainer |-> 408,
+   WebCredentialsContainerPrototype |-> 409,
+   WebOwnCredentialsContainer |-> 410,
+   WebCrypto |-> 411,
+   WebCryptoPrototype |-> 412,
+   WebOwnCrypto |-> 413,
+   WebCryptoKey |-> 414,
+   WebCryptoKeyPrototype |-> 415,
+   WebOwnCryptoKey |-> 416,
+   WebCustomElementRegistry |-> 417,
+   WebCustomElementRegistryPrototype |-> 418,
+   WebOwnCustomElementRegistry |-> 419,
+   WebCustomEvent |-> 420,
+   WebCustomEventPrototype |-> 421,
+   WebOwnCustomEvent |-> 422,
+   WebCustomStateSet |-> 423,
+   WebCustomStateSetPrototype |-> 424,
+   WebOwnCustomStateSet |-> 425,
+   WebDOMException |-> 426,
+   WebDOMExceptionPrototype |-> 427,
+   WebOwnDOMException |-> 428,
+   WebDOMImplementation |-> 429,
+   WebDOMImplementationPrototype |-> 430,
+   WebOwnDOMImplementation |-> 431,
+   WebDOMMatrixReadOnly |-> 432,
+   WebDOMMatrixReadOnlyPrototype |-> 433,
+   WebOwnDOMMatrixReadOnly |-> 434,
+   WebDOMMatrix |-> 435,
+   WebDOMMatrixPrototype |-> 436,
+   WebOwnDOMMatrix |-> 437,
+   WebDOMParser |-> 438,
+   WebDOMParserPrototype |-> 439,
+   WebOwnDOMParser |-> 440,
+   WebDOMPointReadOnly |-> 441,
+   WebDOMPointReadOnlyPrototype |-> 442,
+   WebOwnDOMPointReadOnly |-> 443,
+   WebDOMPoint |-> 444,
+   WebDOMPointPrototype |-> 445,
+   WebOwnDOMPoint |-> 446,
+   WebDOMQuad |-> 447,
+   WebDOMQuadPrototype |-> 448,
+   WebOwnDOMQuad |-> 449,
+   WebDOMRectReadOnly |-> 450,
+   WebDOMRectReadOnlyPrototype |-> 451,
+   WebOwnDOMRectReadOnly |-> 452,
+   WebDOMRect |-> 453,
+   WebDOMRectPrototype |-> 454,
+   WebOwnDOMRect |-> 455,
+   WebDOMRectList |-> 456,
+   WebDOMRectListPrototype |-> 457,
+   WebOwnDOMRectList |-> 458,
+   WebDOMStringList |-> 459,
+   WebDOMStringListPrototype |-> 460,
+   WebOwnDOMStringList |-> 461,
+   WebDOMStringMap |-> 462,
+   WebDOMStringMapPrototype |-> 463,
+   WebOwnDOMStringMap |-> 464,
+   WebDOMTokenList |-> 465,
+   WebDOMTokenListPrototype |-> 466,
+   WebOwnDOMTokenList |-> 467,
+   WebDataTransfer |-> 468,
+   WebDataTransferPrototype |-> 469,
+   WebOwnDataTransfer |-> 470,
+   WebDataTransferItem |-> 471,
+   WebDataTransferItemPrototype |-> 472,
+   WebOwnDataTransferItem |-> 473,
+   WebDataTransferItemList |-> 474,
+   WebDataTransferItemListPrototype |-> 475,
+   WebOwnDataTransferItemList |-> 476,
+   WebDecompressionStream |-> 477,
+   WebDecompressionStreamPrototype |-> 478,
+   WebOwnDecompressionStream |-> 479,
+   WebDelayNode |-> 480,
+   WebDelayNodePrototype |-> 481,
+   WebOwnDelayNode |-> 482,
+   WebDeviceMotionEvent |-> 483,
+   WebDeviceMotionEventPrototype |-> 484,
+   WebOwnDeviceMotionEvent |-> 485,
+   WebDeviceMotionEventAcceleration |-> 486,
+   WebDeviceMotionEventAccelerationPrototype |-> 487,
+   WebOwnDeviceMotionEventAcceleration |-> 488,
+   WebDeviceMotionEventRotationRate |-> 489,
+   WebDeviceMotionEventRotationRatePrototype |-> 490,
+   WebOwnDeviceMotionEventRotationRate |-> 491,
+   WebDeviceOrientationEvent |-> 492,
+   WebDeviceOrientationEventPrototype |-> 493,
+   WebOwnDeviceOrientationEvent |-> 494,
+   WebDigitalCredential |-> 495,
+   WebDigitalCredentialPrototype |-> 496,
+   WebOwnDigitalCredential |-> 497,
+   WebDocument |-> 498,
+   WebDocumentPrototype |-> 499,
+   WebOwnDocument |-> 500,
+   WebDocumentFragment |-> 501,
+   WebDocumentFragmentPrototype |-> 502,
+   WebOwnDocumentFragment |-> 503,
+   WebDocumentTimeline |-> 504,
+   WebDocumentTimelinePrototype |-> 505,
+   WebOwnDocumentTimeline |-> 506,
+   WebDocumentType |-> 507,
+   WebDocumentTypePrototype |-> 508,
+   WebOwnDocumentType |-> 509,
+   WebMouseEvent |-> 510,
+   WebMouseEventPrototype |-> 511,
+   WebOwnMouseEvent |-> 512,
+   WebDragEvent |-> 513,
+   WebDragEventPrototype |-> 514,
+   WebOwnDragEvent |-> 515,
+   WebDynamicsCompressorNode |-> 516,
+   WebDynamicsCompressorNodePrototype |-> 517,
+   WebOwnDynamicsCompressorNode |-> 518,
+   WebEXT_blend_minmax |-> 519,
+   WebEXT_blend_minmaxPrototype |-> 520,
+   WebOwnEXT_blend_minmax |-> 521,
+   WebEXT_color_buffer_float |-> 522,
+   WebEXT_color_buffer_floatPrototype |-> 523,
+   WebOwnEXT_color_buffer_float |-> 524,
+   WebEXT_color_buffer_half_float |-> 525,
+   WebEXT_color_buffer_half_floatPrototype |-> 526,
+   WebOwnEXT_color_buffer_half_float |-> 527,
+   WebEXT_float_blend |-> 528,
+   WebEXT_float_blendPrototype |-> 529,
+   WebOwnEXT_float_blend |-> 530,
+   WebEXT_frag_depth |-> 531,
+   WebEXT_frag_depthPrototype |-> 532,
+   WebOwnEXT_frag_depth |-> 533,
+   WebEXT_sRGB |-> 534,
+   WebEXT_sRGBPrototype |-> 535,
+   WebOwnEXT_sRGB |-> 536,
+   WebEXT_shader_texture_lod |-> 537,
+   WebEXT_shader_texture_lodPrototype |-> 538,
+   WebOwnEXT_shader_texture_lod |-> 539,
+   WebEXT_texture_compression_bptc |-> 540,
+   WebEXT_texture_compression_bptcPrototype |-> 541,
+   WebOwnEXT_texture_compression_bptc |-> 542,
+   WebEXT_texture_compression_rgtc |-> 543,
+   WebEXT_texture_compression_rgtcPrototype |-> 544,
+   WebOwnEXT_texture_compression_rgtc |-> 545,
+   WebEXT_texture_filter_anisotropic |-> 546,
+   WebEXT_texture_filter_anisotropicPrototype |-> 547,
+   WebOwnEXT_texture_filter_anisotropic |-> 548,
+   WebEXT_texture_norm16 |-> 549,
+   WebEXT_texture_norm16Prototype |-> 550,
+   WebOwnEXT_texture_norm16 |-> 551,
+   WebElement |-> 552,
+   WebElementPrototype |-> 553,
+   WebOwnElement |-> 554,
+   WebElementInternals |-> 555,
+   WebElementInternalsPrototype |-> 556,
+   WebOwnElementInternals |-> 557,
+   WebEncodedAudioChunk |-> 558,
+   WebEncodedAudioChunkPrototype |-> 559,
+   WebOwnEncodedAudioChunk |-> 560,
+   WebEncodedVideoChunk |-> 561,
+   WebEncodedVideoChunkPrototype |-> 562,
+   WebOwnEncodedVideoChunk |-> 563,
+   WebErrorEvent |-> 564,
+   WebErrorEventPrototype |-> 565,
+   WebOwnErrorEvent |-> 566,
+   WebEventCounts |-> 567,
+   WebEventCountsPrototype |-> 568,
+   WebOwnEventCounts |-> 569,
+   WebEventSource |-> 570,
+   WebEventSourcePrototype |-> 571,
+   WebOwnEventSource |-> 572,
+   WebExternal |-> 573,
+   WebExternalPrototype |-> 574,
+   WebOwnExternal |-> 575,
+   WebFetchLaterResult |-> 576,
+   WebFetchLaterResultPrototype |-> 577,
+   WebOwnFetchLaterResult |-> 578,
+   WebFile |-> 579,
+   WebFilePrototype |-> 580,
+   WebOwnFile |-> 581,
+   WebFileList |-> 582,
+   WebFileListPrototype |-> 583,
+   WebOwnFileList |-> 584,
+   WebFileReader |-> 585,
+   WebFileReaderPrototype |-> 586,
+   WebOwnFileReader |-> 587,
+   WebFileSystem |-> 588,
+   WebFileSystemPrototype |-> 589,
+   WebOwnFileSystem |-> 590,
+   WebFileSystemEntry |-> 591,
+   WebFileSystemEntryPrototype |-> 592,
+   WebOwnFileSystemEntry |-> 593,
+   WebFileSystemDirectoryEntry |-> 594,
+   WebFileSystemDirectoryEntryPrototype |-> 595,
+   WebOwnFileSystemDirectoryEntry |-> 596,
+   WebFileSystemHandle |-> 597,
+   WebFileSystemHandlePrototype |-> 598,
+   WebOwnFileSystemHandle |-> 599,
+   WebFileSystemDirectoryHandle |-> 600,
+   WebFileSystemDirectoryHandlePrototype |-> 601,
+   WebOwnFileSystemDirectoryHandle |-> 602,
+   WebFileSystemDirectoryReader |-> 603,
+   WebFileSystemDirectoryReaderPrototype |-> 604,
+   WebOwnFileSystemDirectoryReader |-> 605,
+   WebFileSystemFileEntry |-> 606,
+   WebFileSystemFileEntryPrototype |-> 607,
+   WebOwnFileSystemFileEntry |-> 608,
+   WebFileSystemFileHandle |-> 609,
+   WebFileSystemFileHandlePrototype |-> 610,
+   WebOwnFileSystemFileHandle |-> 611,
+   WebWritableStream |-> 612,
+   WebWritableStreamPrototype |-> 613,
+   WebOwnWritableStream |-> 614,
+   WebFileSystemWritableFileStream |-> 615,
+   WebFileSystemWritableFileStreamPrototype |-> 616,
+   WebOwnFileSystemWritableFileStream |-> 617,
+   WebFocusEvent |-> 618,
+   WebFocusEventPrototype |-> 619,
+   WebOwnFocusEvent |-> 620,
+   WebFontFace |-> 621,
+   WebFontFacePrototype |-> 622,
+   WebOwnFontFace |-> 623,
+   WebFontFaceSet |-> 624,
+   WebFontFaceSetPrototype |-> 625,
+   WebOwnFontFaceSet |-> 626,
+   WebFontFaceSetLoadEvent |-> 627,
+   WebFontFaceSetLoadEventPrototype |-> 628,
+   WebOwnFontFaceSetLoadEvent |-> 629,
+   WebFormData |-> 630,
+   WebFormDataPrototype |-> 631,
+   WebOwnFormData |-> 632,
+   WebFormDataEvent |-> 633,
+   WebFormDataEventPrototype |-> 634,
+   WebOwnFormDataEvent |-> 635,
+   WebFragmentDirective |-> 636,
+   WebFragmentDirectivePrototype |-> 637,
+   WebOwnFragmentDirective |-> 638,
+   WebGPU |-> 639,
+   WebGPUPrototype |-> 640,
+   WebOwnGPU |-> 641,
+   WebGPUAdapter |-> 642,
+   WebGPUAdapterPrototype |-> 643,
+   WebOwnGPUAdapter |-> 644,
+   WebGPUAdapterInfo |-> 645,
+   WebGPUAdapterInfoPrototype |-> 646,
+   WebOwnGPUAdapterInfo |-> 647,
+   WebGPUBindGroup |-> 648,
+   WebGPUBindGroupPrototype |-> 649,
+   WebOwnGPUBindGroup |-> 650,
+   WebGPUBindGroupLayout |-> 651,
+   WebGPUBindGroupLayoutPrototype |-> 652,
+   WebOwnGPUBindGroupLayout |-> 653,
+   WebGPUBuffer |-> 654,
+   WebGPUBufferPrototype |-> 655,
+   WebOwnGPUBuffer |-> 656,
+   WebGPUCanvasContext |-> 657,
+   WebGPUCanvasContextPrototype |-> 658,
+   WebOwnGPUCanvasContext |-> 659,
+   WebGPUCommandBuffer |-> 660,
+   WebGPUCommandBufferPrototype |-> 661,
+   WebOwnGPUCommandBuffer |-> 662,
+   WebGPUCommandEncoder |-> 663,
+   WebGPUCommandEncoderPrototype |-> 664,
+   WebOwnGPUCommandEncoder |-> 665,
+   WebGPUCompilationInfo |-> 666,
+   WebGPUCompilationInfoPrototype |-> 667,
+   WebOwnGPUCompilationInfo |-> 668,
+   WebGPUCompilationMessage |-> 669,
+   WebGPUCompilationMessagePrototype |-> 670,
+   WebOwnGPUCompilationMessage |-> 671,
+   WebGPUComputePassEncoder |-> 672,
+   WebGPUComputePassEncoderPrototype |-> 673,
+   WebOwnGPUComputePassEncoder |-> 674,
+   WebGPUComputePipeline |-> 675,
+   WebGPUComputePipelinePrototype |-> 676,
+   WebOwnGPUComputePipeline |-> 677,
+   WebGPUDevice |-> 678,
+   WebGPUDevicePrototype |-> 679,
+   WebOwnGPUDevice |-> 680,
+   WebGPUDeviceLostInfo |-> 681,
+   WebGPUDeviceLostInfoPrototype |-> 682,
+   WebOwnGPUDeviceLostInfo |-> 683,
+   WebGPUError |-> 684,
+   WebGPUErrorPrototype |-> 685,
+   WebOwnGPUError |-> 686,
+   WebGPUExternalTexture |-> 687,
+   WebGPUExternalTexturePrototype |-> 688,
+   WebOwnGPUExternalTexture |-> 689,
+   WebGPUInternalError |-> 690,
+   WebGPUInternalErrorPrototype |-> 691,
+   WebOwnGPUInternalError |-> 692,
+   WebGPUOutOfMemoryError |-> 693,
+   WebGPUOutOfMemoryErrorPrototype |-> 694,
+   WebOwnGPUOutOfMemoryError |-> 695,
+   WebGPUPipelineError |-> 696,
+   WebGPUPipelineErrorPrototype |-> 697,
+   WebOwnGPUPipelineError |-> 698,
+   WebGPUPipelineLayout |-> 699,
+   WebGPUPipelineLayoutPrototype |-> 700,
+   WebOwnGPUPipelineLayout |-> 701,
+   WebGPUQuerySet |-> 702,
+   WebGPUQuerySetPrototype |-> 703,
+   WebOwnGPUQuerySet |-> 704,
+   WebGPUQueue |-> 705,
+   WebGPUQueuePrototype |-> 706,
+   WebOwnGPUQueue |-> 707,
+   WebGPURenderBundle |-> 708,
+   WebGPURenderBundlePrototype |-> 709,
+   WebOwnGPURenderBundle |-> 710,
+   WebGPURenderBundleEncoder |-> 711,
+   WebGPURenderBundleEncoderPrototype |-> 712,
+   WebOwnGPURenderBundleEncoder |-> 713,
+   WebGPURenderPassEncoder |-> 714,
+   WebGPURenderPassEncoderPrototype |-> 715,
+   WebOwnGPURenderPassEncoder |-> 716,
+   WebGPURenderPipeline |-> 717,
+   WebGPURenderPipelinePrototype |-> 718,
+   WebOwnGPURenderPipeline |-> 719,
+   WebGPUSampler |-> 720,
+   WebGPUSamplerPrototype |-> 721,
+   WebOwnGPUSampler |-> 722,
+   WebGPUShaderModule |-> 723,
+   WebGPUShaderModulePrototype |-> 724,
+   WebOwnGPUShaderModule |-> 725,
+   WebGPUSupportedFeatures |-> 726,
+   WebGPUSupportedFeaturesPrototype |-> 727,
+   WebOwnGPUSupportedFeatures |-> 728,
+   WebGPUSupportedLimits |-> 729,
+   WebGPUSupportedLimitsPrototype |-> 730,
+   WebOwnGPUSupportedLimits |-> 731,
+   WebGPUTexture |-> 732,
+   WebGPUTexturePrototype |-> 733,
+   WebOwnGPUTexture |-> 734,
+   WebGPUTextureView |-> 735,
+   WebGPUTextureViewPrototype |-> 736,
+   WebOwnGPUTextureView |-> 737,
+   WebGPUUncapturedErrorEvent |-> 738,
+   WebGPUUncapturedErrorEventPrototype |-> 739,
+   WebOwnGPUUncapturedErrorEvent |-> 740,
+   WebGPUValidationError |-> 741,
+   WebGPUValidationErrorPrototype |-> 742,
+   WebOwnGPUValidationError |-> 743,
+   WebGainNode |-> 744,
+   WebGainNodePrototype |-> 745,
+   WebOwnGainNode |-> 746,
+   WebGamepad |-> 747,
+   WebGamepadPrototype |-> 748,
+   WebOwnGamepad |-> 749,
+   WebGamepadButton |-> 750,
+   WebGamepadButtonPrototype |-> 751,
+   WebOwnGamepadButton |-> 752,
+   WebGamepadEvent |-> 753,
+   WebGamepadEventPrototype |-> 754,
+   WebOwnGamepadEvent |-> 755,
+   WebGamepadHapticActuator |-> 756,
+   WebGamepadHapticActuatorPrototype |-> 757,
+   WebOwnGamepadHapticActuator |-> 758,
+   WebGeolocation |-> 759,
+   WebGeolocationPrototype |-> 760,
+   WebOwnGeolocation |-> 761,
+   WebGeolocationCoordinates |-> 762,
+   WebGeolocationCoordinatesPrototype |-> 763,
+   WebOwnGeolocationCoordinates |-> 764,
+   WebGeolocationPosition |-> 765,
+   WebGeolocationPositionPrototype |-> 766,
+   WebOwnGeolocationPosition |-> 767,
+   WebGeolocationPositionError |-> 768,
+   WebGeolocationPositionErrorPrototype |-> 769,
+   WebOwnGeolocationPositionError |-> 770,
+   WebHTMLAllCollection |-> 771,
+   WebHTMLAllCollectionPrototype |-> 772,
+   WebOwnHTMLAllCollection |-> 773,
+   WebHTMLElement |-> 774,
+   WebHTMLElementPrototype |-> 775,
+   WebOwnHTMLElement |-> 776,
+   WebHTMLAnchorElement |-> 777,
+   WebHTMLAnchorElementPrototype |-> 778,
+   WebOwnHTMLAnchorElement |-> 779,
+   WebHTMLAreaElement |-> 780,
+   WebHTMLAreaElementPrototype |-> 781,
+   WebOwnHTMLAreaElement |-> 782,
+   WebHTMLMediaElement |-> 783,
+   WebHTMLMediaElementPrototype |-> 784,
+   WebOwnHTMLMediaElement |-> 785,
+   WebHTMLAudioElement |-> 786,
+   WebHTMLAudioElementPrototype |-> 787,
+   WebOwnHTMLAudioElement |-> 788,
+   WebHTMLBRElement |-> 789,
+   WebHTMLBRElementPrototype |-> 790,
+   WebOwnHTMLBRElement |-> 791,
+   WebHTMLBaseElement |-> 792,
+   WebHTMLBaseElementPrototype |-> 793,
+   WebOwnHTMLBaseElement |-> 794,
+   WebHTMLBodyElement |-> 795,
+   WebHTMLBodyElementPrototype |-> 796,
+   WebOwnHTMLBodyElement |-> 797,
+   WebHTMLButtonElement |-> 798,
+   WebHTMLButtonElementPrototype |-> 799,
+   WebOwnHTMLButtonElement |-> 800,
+   WebHTMLCanvasElement |-> 801,
+   WebHTMLCanvasElementPrototype |-> 802,
+   WebOwnHTMLCanvasElement |-> 803,
+   WebHTMLCollection |-> 804,
+   WebHTMLCollectionPrototype |-> 805,
+   WebOwnHTMLCollection |-> 806,
+   WebHTMLDListElement |-> 807,
+   WebHTMLDListElementPrototype |-> 808,
+   WebOwnHTMLDListElement |-> 809,
+   WebHTMLDataElement |-> 810,
+   WebHTMLDataElementPrototype |-> 811,
+   WebOwnHTMLDataElement |-> 812,
+   WebHTMLDataListElement |-> 813,
+   WebHTMLDataListElementPrototype |-> 814,
+   WebOwnHTMLDataListElement |-> 815,
+   WebHTMLDetailsElement |-> 816,
+   WebHTMLDetailsElementPrototype |-> 817,
+   WebOwnHTMLDetailsElement |-> 818,
+   WebHTMLDialogElement |-> 819,
+   WebHTMLDialogElementPrototype |-> 820,
+   WebOwnHTMLDialogElement |-> 821,
+   WebHTMLDirectoryElement |-> 822,
+   WebHTMLDirectoryElementPrototype |-> 823,
+   WebOwnHTMLDirectoryElement |-> 824,
+   WebHTMLDivElement |-> 825,
+   WebHTMLDivElementPrototype |-> 826,
+   WebOwnHTMLDivElement |-> 827,
+   WebHTMLEmbedElement |-> 828,
+   WebHTMLEmbedElementPrototype |-> 829,
+   WebOwnHTMLEmbedElement |-> 830,
+   WebHTMLFieldSetElement |-> 831,
+   WebHTMLFieldSetElementPrototype |-> 832,
+   WebOwnHTMLFieldSetElement |-> 833,
+   WebHTMLFontElement |-> 834,
+   WebHTMLFontElementPrototype |-> 835,
+   WebOwnHTMLFontElement |-> 836,
+   WebHTMLFormControlsCollection |-> 837,
+   WebHTMLFormControlsCollectionPrototype |-> 838,
+   WebOwnHTMLFormControlsCollection |-> 839,
+   WebHTMLFormElement |-> 840,
+   WebHTMLFormElementPrototype |-> 841,
+   WebOwnHTMLFormElement |-> 842,
+   WebHTMLFrameElement |-> 843,
+   WebHTMLFrameElementPrototype |-> 844,
+   WebOwnHTMLFrameElement |-> 845,
+   WebHTMLFrameSetElement |-> 846,
+   WebHTMLFrameSetElementPrototype |-> 847,
+   WebOwnHTMLFrameSetElement |-> 848,
+   WebHTMLHRElement |-> 849,
+   WebHTMLHRElementPrototype |-> 850,
+   WebOwnHTMLHRElement |-> 851,
+   WebHTMLHeadElement |-> 852,
+   WebHTMLHeadElementPrototype |-> 853,
+   WebOwnHTMLHeadElement |-> 854,
+   WebHTMLHeadingElement |-> 855,
+   WebHTMLHeadingElementPrototype |-> 856,
+   WebOwnHTMLHeadingElement |-> 857,
+   WebHTMLHtmlElement |-> 858,
+   WebHTMLHtmlElementPrototype |-> 859,
+   WebOwnHTMLHtmlElement |-> 860,
+   WebHTMLIFrameElement |-> 861,
+   WebHTMLIFrameElementPrototype |-> 862,
+   WebOwnHTMLIFrameElement |-> 863,
+   WebHTMLImageElement |-> 864,
+   WebHTMLImageElementPrototype |-> 865,
+   WebOwnHTMLImageElement |-> 866,
+   WebHTMLInputElement |-> 867,
+   WebHTMLInputElementPrototype |-> 868,
+   WebOwnHTMLInputElement |-> 869,
+   WebHTMLLIElement |-> 870,
+   WebHTMLLIElementPrototype |-> 871,
+   WebOwnHTMLLIElement |-> 872,
+   WebHTMLLabelElement |-> 873,
+   WebHTMLLabelElementPrototype |-> 874,
+   WebOwnHTMLLabelElement |-> 875,
+   WebHTMLLegendElement |-> 876,
+   WebHTMLLegendElementPrototype |-> 877,
+   WebOwnHTMLLegendElement |-> 878,
+   WebHTMLLinkElement |-> 879,
+   WebHTMLLinkElementPrototype |-> 880,
+   WebOwnHTMLLinkElement |-> 881,
+   WebHTMLMapElement |-> 882,
+   WebHTMLMapElementPrototype |-> 883,
+   WebOwnHTMLMapElement |-> 884,
+   WebHTMLMarqueeElement |-> 885,
+   WebHTMLMarqueeElementPrototype |-> 886,
+   WebOwnHTMLMarqueeElement |-> 887,
+   WebHTMLMenuElement |-> 888,
+   WebHTMLMenuElementPrototype |-> 889,
+   WebOwnHTMLMenuElement |-> 890,
+   WebHTMLMetaElement |-> 891,
+   WebHTMLMetaElementPrototype |-> 892,
+   WebOwnHTMLMetaElement |-> 893,
+   WebHTMLMeterElement |-> 894,
+   WebHTMLMeterElementPrototype |-> 895,
+   WebOwnHTMLMeterElement |-> 896,
+   WebHTMLModElement |-> 897,
+   WebHTMLModElementPrototype |-> 898,
+   WebOwnHTMLModElement |-> 899,
+   WebHTMLOListElement |-> 900,
+   WebHTMLOListElementPrototype |-> 901,
+   WebOwnHTMLOListElement |-> 902,
+   WebHTMLObjectElement |-> 903,
+   WebHTMLObjectElementPrototype |-> 904,
+   WebOwnHTMLObjectElement |-> 905,
+   WebHTMLOptGroupElement |-> 906,
+   WebHTMLOptGroupElementPrototype |-> 907,
+   WebOwnHTMLOptGroupElement |-> 908,
+   WebHTMLOptionElement |-> 909,
+   WebHTMLOptionElementPrototype |-> 910,
+   WebOwnHTMLOptionElement |-> 911,
+   WebHTMLOptionsCollection |-> 912,
+   WebHTMLOptionsCollectionPrototype |-> 913,
+   WebOwnHTMLOptionsCollection |-> 914,
+   WebHTMLOutputElement |-> 915,
+   WebHTMLOutputElementPrototype |-> 916,
+   WebOwnHTMLOutputElement |-> 917,
+   WebHTMLParagraphElement |-> 918,
+   WebHTMLParagraphElementPrototype |-> 919,
+   WebOwnHTMLParagraphElement |-> 920,
+   WebHTMLParamElement |-> 921,
+   WebHTMLParamElementPrototype |-> 922,
+   WebOwnHTMLParamElement |-> 923,
+   WebHTMLPictureElement |-> 924,
+   WebHTMLPictureElementPrototype |-> 925,
+   WebOwnHTMLPictureElement |-> 926,
+   WebHTMLPreElement |-> 927,
+   WebHTMLPreElementPrototype |-> 928,
+   WebOwnHTMLPreElement |-> 929,
+   WebHTMLProgressElement |-> 930,
+   WebHTMLProgressElementPrototype |-> 931,
+   WebOwnHTMLProgressElement |-> 932,
+   WebHTMLQuoteElement |-> 933,
+   WebHTMLQuoteElementPrototype |-> 934,
+   WebOwnHTMLQuoteElement |-> 935,
+   WebHTMLScriptElement |-> 936,
+   WebHTMLScriptElementPrototype |-> 937,
+   WebOwnHTMLScriptElement |-> 938,
+   WebHTMLSelectElement |-> 939,
+   WebHTMLSelectElementPrototype |-> 940,
+   WebOwnHTMLSelectElement |-> 941,
+   WebHTMLSelectedContentElement |-> 942,
+   WebHTMLSelectedContentElementPrototype |-> 943,
+   WebOwnHTMLSelectedContentElement |-> 944,
+   WebHTMLSlotElement |-> 945,
+   WebHTMLSlotElementPrototype |-> 946,
+   WebOwnHTMLSlotElement |-> 947,
+   WebHTMLSourceElement |-> 948,
+   WebHTMLSourceElementPrototype |-> 949,
+   WebOwnHTMLSourceElement |-> 950,
+   WebHTMLSpanElement |-> 951,
+   WebHTMLSpanElementPrototype |-> 952,
+   WebOwnHTMLSpanElement |-> 953,
+   WebHTMLStyleElement |-> 954,
+   WebHTMLStyleElementPrototype |-> 955,
+   WebOwnHTMLStyleElement |-> 956,
+   WebHTMLTableCaptionElement |-> 957,
+   WebHTMLTableCaptionElementPrototype |-> 958,
+   WebOwnHTMLTableCaptionElement |-> 959,
+   WebHTMLTableCellElement |-> 960,
+   WebHTMLTableCellElementPrototype |-> 961,
+   WebOwnHTMLTableCellElement |-> 962,
+   WebHTMLTableColElement |-> 963,
+   WebHTMLTableColElementPrototype |-> 964,
+   WebOwnHTMLTableColElement |-> 965,
+   WebHTMLTableElement |-> 966,
+   WebHTMLTableElementPrototype |-> 967,
+   WebOwnHTMLTableElement |-> 968,
+   WebHTMLTableRowElement |-> 969,
+   WebHTMLTableRowElementPrototype |-> 970,
+   WebOwnHTMLTableRowElement |-> 971,
+   WebHTMLTableSectionElement |-> 972,
+   WebHTMLTableSectionElementPrototype |-> 973,
+   WebOwnHTMLTableSectionElement |-> 974,
+   WebHTMLTemplateElement |-> 975,
+   WebHTMLTemplateElementPrototype |-> 976,
+   WebOwnHTMLTemplateElement |-> 977,
+   WebHTMLTextAreaElement |-> 978,
+   WebHTMLTextAreaElementPrototype |-> 979,
+   WebOwnHTMLTextAreaElement |-> 980,
+   WebHTMLTimeElement |-> 981,
+   WebHTMLTimeElementPrototype |-> 982,
+   WebOwnHTMLTimeElement |-> 983,
+   WebHTMLTitleElement |-> 984,
+   WebHTMLTitleElementPrototype |-> 985,
+   WebOwnHTMLTitleElement |-> 986,
+   WebHTMLTrackElement |-> 987,
+   WebHTMLTrackElementPrototype |-> 988,
+   WebOwnHTMLTrackElement |-> 989,
+   WebHTMLUListElement |-> 990,
+   WebHTMLUListElementPrototype |-> 991,
+   WebOwnHTMLUListElement |-> 992,
+   WebHTMLUnknownElement |-> 993,
+   WebHTMLUnknownElementPrototype |-> 994,
+   WebOwnHTMLUnknownElement |-> 995,
+   WebHTMLVideoElement |-> 996,
+   WebHTMLVideoElementPrototype |-> 997,
+   WebOwnHTMLVideoElement |-> 998,
+   WebHashChangeEvent |-> 999,
+   WebHashChangeEventPrototype |-> 1000,
+   WebOwnHashChangeEvent |-> 1001,
+   WebHeaders |-> 1002,
+   WebHeadersPrototype |-> 1003,
+   WebOwnHeaders |-> 1004,
+   WebHighlight |-> 1005,
+   WebHighlightPrototype |-> 1006,
+   WebOwnHighlight |-> 1007,
+   WebHighlightRegistry |-> 1008,
+   WebHighlightRegistryPrototype |-> 1009,
+   WebOwnHighlightRegistry |-> 1010,
+   WebHistory |-> 1011,
+   WebHistoryPrototype |-> 1012,
+   WebOwnHistory |-> 1013,
+   WebIDBCursor |-> 1014,
+   WebIDBCursorPrototype |-> 1015,
+   WebOwnIDBCursor |-> 1016,
+   WebIDBCursorWithValue |-> 1017,
+   WebIDBCursorWithValuePrototype |-> 1018,
+   WebOwnIDBCursorWithValue |-> 1019,
+   WebIDBDatabase |-> 1020,
+   WebIDBDatabasePrototype |-> 1021,
+   WebOwnIDBDatabase |-> 1022,
+   WebIDBFactory |-> 1023,
+   WebIDBFactoryPrototype |-> 1024,
+   WebOwnIDBFactory |-> 1025,
+   WebIDBIndex |-> 1026,
+   WebIDBIndexPrototype |-> 1027,
+   WebOwnIDBIndex |-> 1028,
+   WebIDBKeyRange |-> 1029,
+   WebIDBKeyRangePrototype |-> 1030,
+   WebOwnIDBKeyRange |-> 1031,
+   WebIDBObjectStore |-> 1032,
+   WebIDBObjectStorePrototype |-> 1033,
+   WebOwnIDBObjectStore |-> 1034,
+   WebIDBRequest |-> 1035,
+   WebIDBRequestPrototype |-> 1036,
+   WebOwnIDBRequest |-> 1037,
+   WebIDBOpenDBRequest |-> 1038,
+   WebIDBOpenDBRequestPrototype |-> 1039,
+   WebOwnIDBOpenDBRequest |-> 1040,
+   WebIDBTransaction |-> 1041,
+   WebIDBTransactionPrototype |-> 1042,
+   WebOwnIDBTransaction |-> 1043,
+   WebIDBVersionChangeEvent |-> 1044,
+   WebIDBVersionChangeEventPrototype |-> 1045,
+   WebOwnIDBVersionChangeEvent |-> 1046,
+   WebIIRFilterNode |-> 1047,
+   WebIIRFilterNodePrototype |-> 1048,
+   WebOwnIIRFilterNode |-> 1049,
+   WebIdleDeadline |-> 1050,
+   WebIdleDeadlinePrototype |-> 1051,
+   WebOwnIdleDeadline |-> 1052,
+   WebImageBitmap |-> 1053,
+   WebImageBitmapPrototype |-> 1054,
+   WebOwnImageBitmap |-> 1055,
+   WebImageBitmapRenderingContext |-> 1056,
+   WebImageBitmapRenderingContextPrototype |-> 1057,
+   WebOwnImageBitmapRenderingContext |-> 1058,
+   WebImageCapture |-> 1059,
+   WebImageCapturePrototype |-> 1060,
+   WebOwnImageCapture |-> 1061,
+   WebImageData |-> 1062,
+   WebImageDataPrototype |-> 1063,
+   WebOwnImageData |-> 1064,
+   WebImageDecoder |-> 1065,
+   WebImageDecoderPrototype |-> 1066,
+   WebOwnImageDecoder |-> 1067,
+   WebImageTrack |-> 1068,
+   WebImageTrackPrototype |-> 1069,
+   WebOwnImageTrack |-> 1070,
+   WebImageTrackList |-> 1071,
+   WebImageTrackListPrototype |-> 1072,
+   WebOwnImageTrackList |-> 1073,
+   WebMediaDeviceInfo |-> 1074,
+   WebMediaDeviceInfoPrototype |-> 1075,
+   WebOwnMediaDeviceInfo |-> 1076,
+   WebInputDeviceInfo |-> 1077,
+   WebInputDeviceInfoPrototype |-> 1078,
+   WebOwnInputDeviceInfo |-> 1079,
+   WebInputEvent |-> 1080,
+   WebInputEventPrototype |-> 1081,
+   WebOwnInputEvent |-> 1082,
+   WebIntersectionObserver |-> 1083,
+   WebIntersectionObserverPrototype |-> 1084,
+   WebOwnIntersectionObserver |-> 1085,
+   WebIntersectionObserverEntry |-> 1086,
+   WebIntersectionObserverEntryPrototype |-> 1087,
+   WebOwnIntersectionObserverEntry |-> 1088,
+   WebKHR_parallel_shader_compile |-> 1089,
+   WebKHR_parallel_shader_compilePrototype |-> 1090,
+   WebOwnKHR_parallel_shader_compile |-> 1091,
+   WebKeyboardEvent |-> 1092,
+   WebKeyboardEventPrototype |-> 1093,
+   WebOwnKeyboardEvent |-> 1094,
+   WebKeyframeEffect |-> 1095,
+   WebKeyframeEffectPrototype |-> 1096,
+   WebOwnKeyframeEffect |-> 1097,
+   WebPerformanceEntry |-> 1098,
+   WebPerformanceEntryPrototype |-> 1099,
+   WebOwnPerformanceEntry |-> 1100,
+   WebLargestContentfulPaint |-> 1101,
+   WebLargestContentfulPaintPrototype |-> 1102,
+   WebOwnLargestContentfulPaint |-> 1103,
+   WebLocation |-> 1104,
+   WebLocationPrototype |-> 1105,
+   WebOwnLocation |-> 1106,
+   WebLock |-> 1107,
+   WebLockPrototype |-> 1108,
+   WebOwnLock |-> 1109,
+   WebLockManager |-> 1110,
+   WebLockManagerPrototype |-> 1111,
+   WebOwnLockManager |-> 1112,
+   WebMIDIAccess |-> 1113,
+   WebMIDIAccessPrototype |-> 1114,
+   WebOwnMIDIAccess |-> 1115,
+   WebMIDIConnectionEvent |-> 1116,
+   WebMIDIConnectionEventPrototype |-> 1117,
+   WebOwnMIDIConnectionEvent |-> 1118,
+   WebMIDIPort |-> 1119,
+   WebMIDIPortPrototype |-> 1120,
+   WebOwnMIDIPort |-> 1121,
+   WebMIDIInput |-> 1122,
+   WebMIDIInputPrototype |-> 1123,
+   WebOwnMIDIInput |-> 1124,
+   WebMIDIInputMap |-> 1125,
+   WebMIDIInputMapPrototype |-> 1126,
+   WebOwnMIDIInputMap |-> 1127,
+   WebMIDIMessageEvent |-> 1128,
+   WebMIDIMessageEventPrototype |-> 1129,
+   WebOwnMIDIMessageEvent |-> 1130,
+   WebMIDIOutput |-> 1131,
+   WebMIDIOutputPrototype |-> 1132,
+   WebOwnMIDIOutput |-> 1133,
+   WebMIDIOutputMap |-> 1134,
+   WebMIDIOutputMapPrototype |-> 1135,
+   WebOwnMIDIOutputMap |-> 1136,
+   WebMathMLElement |-> 1137,
+   WebMathMLElementPrototype |-> 1138,
+   WebOwnMathMLElement |-> 1139,
+   WebMediaCapabilities |-> 1140,
+   WebMediaCapabilitiesPrototype |-> 1141,
+   WebOwnMediaCapabilities |-> 1142,
+   WebMediaDevices |-> 1143,
+   WebMediaDevicesPrototype |-> 1144,
+   WebOwnMediaDevices |-> 1145,
+   WebMediaElementAudioSourceNode |-> 1146,
+   WebMediaElementAudioSourceNodePrototype |-> 1147,
+   WebOwnMediaElementAudioSourceNode |-> 1148,
+   WebMediaEncryptedEvent |-> 1149,
+   WebMediaEncryptedEventPrototype |-> 1150,
+   WebOwnMediaEncryptedEvent |-> 1151,
+   WebMediaError |-> 1152,
+   WebMediaErrorPrototype |-> 1153,
+   WebOwnMediaError |-> 1154,
+   WebMediaKeyMessageEvent |-> 1155,
+   WebMediaKeyMessageEventPrototype |-> 1156,
+   WebOwnMediaKeyMessageEvent |-> 1157,
+   WebMediaKeySession |-> 1158,
+   WebMediaKeySessionPrototype |-> 1159,
+   WebOwnMediaKeySession |-> 1160,
+   WebMediaKeyStatusMap |-> 1161,
+   WebMediaKeyStatusMapPrototype |-> 1162,
+   WebOwnMediaKeyStatusMap |-> 1163,
+   WebMediaKeySystemAccess |-> 1164,
+   WebMediaKeySystemAccessPrototype |-> 1165,
+   WebOwnMediaKeySystemAccess |-> 1166,
+   WebMediaKeys |-> 1167,
+   WebMediaKeysPrototype |-> 1168,
+   WebOwnMediaKeys |-> 1169,
+   WebMediaList |-> 1170,
+   WebMediaListPrototype |-> 1171,
+   WebOwnMediaList |-> 1172,
+   WebMediaMetadata |-> 1173,
+   WebMediaMetadataPrototype |-> 1174,
+   WebOwnMediaMetadata |-> 1175,
+   WebMediaQueryList |-> 1176,
+   WebMediaQueryListPrototype |-> 1177,
+   WebOwnMediaQueryList |-> 1178,
+   WebMediaQueryListEvent |-> 1179,
+   WebMediaQueryListEventPrototype |-> 1180,
+   WebOwnMediaQueryListEvent |-> 1181,
+   WebMediaRecorder |-> 1182,
+   WebMediaRecorderPrototype |-> 1183,
+   WebOwnMediaRecorder |-> 1184,
+   WebMediaSession |-> 1185,
+   WebMediaSessionPrototype |-> 1186,
+   WebOwnMediaSession |-> 1187,
+   WebMediaSource |-> 1188,
+   WebMediaSourcePrototype |-> 1189,
+   WebOwnMediaSource |-> 1190,
+   WebMediaSourceHandle |-> 1191,
+   WebMediaSourceHandlePrototype |-> 1192,
+   WebOwnMediaSourceHandle |-> 1193,
+   WebMediaStream |-> 1194,
+   WebMediaStreamPrototype |-> 1195,
+   WebOwnMediaStream |-> 1196,
+   WebMediaStreamAudioDestinationNode |-> 1197,
+   WebMediaStreamAudioDestinationNodePrototype |-> 1198,
+   WebOwnMediaStreamAudioDestinationNode |-> 1199,
+   WebMediaStreamAudioSourceNode |-> 1200,
+   WebMediaStreamAudioSourceNodePrototype |-> 1201,
+   WebOwnMediaStreamAudioSourceNode |-> 1202,
+   WebMediaStreamTrackEvent |-> 1203,
+   WebMediaStreamTrackEventPrototype |-> 1204,
+   WebOwnMediaStreamTrackEvent |-> 1205,
+   WebMessageChannel |-> 1206,
+   WebMessageChannelPrototype |-> 1207,
+   WebOwnMessageChannel |-> 1208,
+   WebMessageEvent |-> 1209,
+   WebMessageEventPrototype |-> 1210,
+   WebOwnMessageEvent |-> 1211,
+   WebMessagePort |-> 1212,
+   WebMessagePortPrototype |-> 1213,
+   WebOwnMessagePort |-> 1214,
+   WebMimeType |-> 1215,
+   WebMimeTypePrototype |-> 1216,
+   WebOwnMimeType |-> 1217,
+   WebMimeTypeArray |-> 1218,
+   WebMimeTypeArrayPrototype |-> 1219,
+   WebOwnMimeTypeArray |-> 1220,
+   WebMutationObserver |-> 1221,
+   WebMutationObserverPrototype |-> 1222,
+   WebOwnMutationObserver |-> 1223,
+   WebMutationRecord |-> 1224,
+   WebMutationRecordPrototype |-> 1225,
+   WebOwnMutationRecord |-> 1226,
+   WebNamedNodeMap |-> 1227,
+   WebNamedNodeMapPrototype |-> 1228,
+   WebOwnNamedNodeMap |-> 1229,
+   WebNavigateEvent |-> 1230,
+   WebNavigateEventPrototype |-> 1231,
+   WebOwnNavigateEvent |-> 1232,
+   WebNavigation |-> 1233,
+   WebNavigationPrototype |-> 1234,
+   WebOwnNavigation |-> 1235,
+   WebNavigationActivation |-> 1236,
+   WebNavigationActivationPrototype |-> 1237,
+   WebOwnNavigationActivation |-> 1238,
+   WebNavigationCurrentEntryChangeEvent |-> 1239,
+   WebNavigationCurrentEntryChangeEventPrototype |-> 1240,
+   WebOwnNavigationCurrentEntryChangeEvent |-> 1241,
+   WebNavigationDestination |-> 1242,
+   WebNavigationDestinationPrototype |-> 1243,
+   WebOwnNavigationDestination |-> 1244,
+   WebNavigationHistoryEntry |-> 1245,
+   WebNavigationHistoryEntryPrototype |-> 1246,
+   WebOwnNavigationHistoryEntry |-> 1247,
+   WebNavigationPrecommitController |-> 1248,
+   WebNavigationPrecommitControllerPrototype |-> 1249,
+   WebOwnNavigationPrecommitController |-> 1250,
+   WebNavigationPreloadManager |-> 1251,
+   WebNavigationPreloadManagerPrototype |-> 1252,
+   WebOwnNavigationPreloadManager |-> 1253,
+   WebNavigationTransition |-> 1254,
+   WebNavigationTransitionPrototype |-> 1255,
+   WebOwnNavigationTransition |-> 1256,
+   WebNavigator |-> 1257,
+   WebNavigatorPrototype |-> 1258,
+   WebOwnNavigator |-> 1259,
+   WebNavigatorLogin |-> 1260,
+   WebNavigatorLoginPrototype |-> 1261,
+   WebOwnNavigatorLogin |-> 1262,
+   WebNodeFilter |-> 1263,
+   WebNodeFilterPrototype |-> 1264,
+   WebOwnNodeFilter |-> 1265,
+   WebNodeIterator |-> 1266,
+   WebNodeIteratorPrototype |-> 1267,
+   WebOwnNodeIterator |-> 1268,
+   WebNodeList |-> 1269,
+   WebNodeListPrototype |-> 1270,
+   WebOwnNodeList |-> 1271,
+   WebNodeRange |-> 1272,
+   WebNodeRangePrototype |-> 1273,
+   WebOwnNodeRange |-> 1274,
+   WebNotRestoredReasonDetails |-> 1275,
+   WebNotRestoredReasonDetailsPrototype |-> 1276,
+   WebOwnNotRestoredReasonDetails |-> 1277,
+   WebNotRestoredReasons |-> 1278,
+   WebNotRestoredReasonsPrototype |-> 1279,
+   WebOwnNotRestoredReasons |-> 1280,
+   WebNotification |-> 1281,
+   WebNotificationPrototype |-> 1282,
+   WebOwnNotification |-> 1283,
+   WebOES_draw_buffers_indexed |-> 1284,
+   WebOES_draw_buffers_indexedPrototype |-> 1285,
+   WebOwnOES_draw_buffers_indexed |-> 1286,
+   WebOES_element_index_uint |-> 1287,
+   WebOES_element_index_uintPrototype |-> 1288,
+   WebOwnOES_element_index_uint |-> 1289,
+   WebOES_fbo_render_mipmap |-> 1290,
+   WebOES_fbo_render_mipmapPrototype |-> 1291,
+   WebOwnOES_fbo_render_mipmap |-> 1292,
+   WebOES_standard_derivatives |-> 1293,
+   WebOES_standard_derivativesPrototype |-> 1294,
+   WebOwnOES_standard_derivatives |-> 1295,
+   WebOES_texture_float |-> 1296,
+   WebOES_texture_floatPrototype |-> 1297,
+   WebOwnOES_texture_float |-> 1298,
+   WebOES_texture_float_linear |-> 1299,
+   WebOES_texture_float_linearPrototype |-> 1300,
+   WebOwnOES_texture_float_linear |-> 1301,
+   WebOES_texture_half_float |-> 1302,
+   WebOES_texture_half_floatPrototype |-> 1303,
+   WebOwnOES_texture_half_float |-> 1304,
+   WebOES_texture_half_float_linear |-> 1305,
+   WebOES_texture_half_float_linearPrototype |-> 1306,
+   WebOwnOES_texture_half_float_linear |-> 1307,
+   WebOES_vertex_array_object |-> 1308,
+   WebOES_vertex_array_objectPrototype |-> 1309,
+   WebOwnOES_vertex_array_object |-> 1310,
+   WebOVR_multiview2 |-> 1311,
+   WebOVR_multiview2Prototype |-> 1312,
+   WebOwnOVR_multiview2 |-> 1313,
+   WebOfflineAudioCompletionEvent |-> 1314,
+   WebOfflineAudioCompletionEventPrototype |-> 1315,
+   WebOwnOfflineAudioCompletionEvent |-> 1316,
+   WebOfflineAudioContext |-> 1317,
+   WebOfflineAudioContextPrototype |-> 1318,
+   WebOwnOfflineAudioContext |-> 1319,
+   WebOffscreenCanvas |-> 1320,
+   WebOffscreenCanvasPrototype |-> 1321,
+   WebOwnOffscreenCanvas |-> 1322,
+   WebOffscreenCanvasRenderingContext2D |-> 1323,
+   WebOffscreenCanvasRenderingContext2DPrototype |-> 1324,
+   WebOwnOffscreenCanvasRenderingContext2D |-> 1325,
+   WebOrigin |-> 1326,
+   WebOriginPrototype |-> 1327,
+   WebOwnOrigin |-> 1328,
+   WebOscillatorNode |-> 1329,
+   WebOscillatorNodePrototype |-> 1330,
+   WebOwnOscillatorNode |-> 1331,
+   WebOverconstrainedError |-> 1332,
+   WebOverconstrainedErrorPrototype |-> 1333,
+   WebOwnOverconstrainedError |-> 1334,
+   WebPageRevealEvent |-> 1335,
+   WebPageRevealEventPrototype |-> 1336,
+   WebOwnPageRevealEvent |-> 1337,
+   WebPageSwapEvent |-> 1338,
+   WebPageSwapEventPrototype |-> 1339,
+   WebOwnPageSwapEvent |-> 1340,
+   WebPageTransitionEvent |-> 1341,
+   WebPageTransitionEventPrototype |-> 1342,
+   WebOwnPageTransitionEvent |-> 1343,
+   WebPannerNode |-> 1344,
+   WebPannerNodePrototype |-> 1345,
+   WebOwnPannerNode |-> 1346,
+   WebPath2D |-> 1347,
+   WebPath2DPrototype |-> 1348,
+   WebOwnPath2D |-> 1349,
+   WebPaymentRequestUpdateEvent |-> 1350,
+   WebPaymentRequestUpdateEventPrototype |-> 1351,
+   WebOwnPaymentRequestUpdateEvent |-> 1352,
+   WebPaymentMethodChangeEvent |-> 1353,
+   WebPaymentMethodChangeEventPrototype |-> 1354,
+   WebOwnPaymentMethodChangeEvent |-> 1355,
+   WebPaymentRequest |-> 1356,
+   WebPaymentRequestPrototype |-> 1357,
+   WebOwnPaymentRequest |-> 1358,
+   WebPaymentResponse |-> 1359,
+   WebPaymentResponsePrototype |-> 1360,
+   WebOwnPaymentResponse |-> 1361,
+   WebPerformance |-> 1362,
+   WebPerformancePrototype |-> 1363,
+   WebOwnPerformance |-> 1364,
+   WebPerformanceEventTiming |-> 1365,
+   WebPerformanceEventTimingPrototype |-> 1366,
+   WebOwnPerformanceEventTiming |-> 1367,
+   WebPerformanceMark |-> 1368,
+   WebPerformanceMarkPrototype |-> 1369,
+   WebOwnPerformanceMark |-> 1370,
+   WebPerformanceMeasure |-> 1371,
+   WebPerformanceMeasurePrototype |-> 1372,
+   WebOwnPerformanceMeasure |-> 1373,
+   WebPerformanceNavigation |-> 1374,
+   WebPerformanceNavigationPrototype |-> 1375,
+   WebOwnPerformanceNavigation |-> 1376,
+   WebPerformanceResourceTiming |-> 1377,
+   WebPerformanceResourceTimingPrototype |-> 1378,
+   WebOwnPerformanceResourceTiming |-> 1379,
+   WebPerformanceNavigationTiming |-> 1380,
+   WebPerformanceNavigationTimingPrototype |-> 1381,
+   WebOwnPerformanceNavigationTiming |-> 1382,
+   WebPerformanceObserver |-> 1383,
+   WebPerformanceObserverPrototype |-> 1384,
+   WebOwnPerformanceObserver |-> 1385,
+   WebPerformanceObserverEntryList |-> 1386,
+   WebPerformanceObserverEntryListPrototype |-> 1387,
+   WebOwnPerformanceObserverEntryList |-> 1388,
+   WebPerformancePaintTiming |-> 1389,
+   WebPerformancePaintTimingPrototype |-> 1390,
+   WebOwnPerformancePaintTiming |-> 1391,
+   WebPerformanceServerTiming |-> 1392,
+   WebPerformanceServerTimingPrototype |-> 1393,
+   WebOwnPerformanceServerTiming |-> 1394,
+   WebPerformanceTiming |-> 1395,
+   WebPerformanceTimingPrototype |-> 1396,
+   WebOwnPerformanceTiming |-> 1397,
+   WebPeriodicWave |-> 1398,
+   WebPeriodicWavePrototype |-> 1399,
+   WebOwnPeriodicWave |-> 1400,
+   WebPermissionStatus |-> 1401,
+   WebPermissionStatusPrototype |-> 1402,
+   WebOwnPermissionStatus |-> 1403,
+   WebPermissions |-> 1404,
+   WebPermissionsPrototype |-> 1405,
+   WebOwnPermissions |-> 1406,
+   WebPictureInPictureEvent |-> 1407,
+   WebPictureInPictureEventPrototype |-> 1408,
+   WebOwnPictureInPictureEvent |-> 1409,
+   WebPictureInPictureWindow |-> 1410,
+   WebPictureInPictureWindowPrototype |-> 1411,
+   WebOwnPictureInPictureWindow |-> 1412,
+   WebPlugin |-> 1413,
+   WebPluginPrototype |-> 1414,
+   WebOwnPlugin |-> 1415,
+   WebPluginArray |-> 1416,
+   WebPluginArrayPrototype |-> 1417,
+   WebOwnPluginArray |-> 1418,
+   WebPointerEvent |-> 1419,
+   WebPointerEventPrototype |-> 1420,
+   WebOwnPointerEvent |-> 1421,
+   WebPopStateEvent |-> 1422,
+   WebPopStateEventPrototype |-> 1423,
+   WebOwnPopStateEvent |-> 1424,
+   WebProcessingInstruction |-> 1425,
+   WebProcessingInstructionPrototype |-> 1426,
+   WebOwnProcessingInstruction |-> 1427,
+   WebProgressEvent |-> 1428,
+   WebProgressEventPrototype |-> 1429,
+   WebOwnProgressEvent |-> 1430,
+   WebPromiseRejectionEvent |-> 1431,
+   WebPromiseRejectionEventPrototype |-> 1432,
+   WebOwnPromiseRejectionEvent |-> 1433,
+   WebPublicKeyCredential |-> 1434,
+   WebPublicKeyCredentialPrototype |-> 1435,
+   WebOwnPublicKeyCredential |-> 1436,
+   WebPushManager |-> 1437,
+   WebPushManagerPrototype |-> 1438,
+   WebOwnPushManager |-> 1439,
+   WebPushSubscription |-> 1440,
+   WebPushSubscriptionPrototype |-> 1441,
+   WebOwnPushSubscription |-> 1442,
+   WebPushSubscriptionOptions |-> 1443,
+   WebPushSubscriptionOptionsPrototype |-> 1444,
+   WebOwnPushSubscriptionOptions |-> 1445,
+   WebQuotaExceededError |-> 1446,
+   WebQuotaExceededErrorPrototype |-> 1447,
+   WebOwnQuotaExceededError |-> 1448,
+   WebRTCCertificate |-> 1449,
+   WebRTCCertificatePrototype |-> 1450,
+   WebOwnRTCCertificate |-> 1451,
+   WebRTCDTMFSender |-> 1452,
+   WebRTCDTMFSenderPrototype |-> 1453,
+   WebOwnRTCDTMFSender |-> 1454,
+   WebRTCDTMFToneChangeEvent |-> 1455,
+   WebRTCDTMFToneChangeEventPrototype |-> 1456,
+   WebOwnRTCDTMFToneChangeEvent |-> 1457,
+   WebRTCDataChannel |-> 1458,
+   WebRTCDataChannelPrototype |-> 1459,
+   WebOwnRTCDataChannel |-> 1460,
+   WebRTCDataChannelEvent |-> 1461,
+   WebRTCDataChannelEventPrototype |-> 1462,
+   WebOwnRTCDataChannelEvent |-> 1463,
+   WebRTCDtlsTransport |-> 1464,
+   WebRTCDtlsTransportPrototype |-> 1465,
+   WebOwnRTCDtlsTransport |-> 1466,
+   WebRTCEncodedAudioFrame |-> 1467,
+   WebRTCEncodedAudioFramePrototype |-> 1468,
+   WebOwnRTCEncodedAudioFrame |-> 1469,
+   WebRTCEncodedVideoFrame |-> 1470,
+   WebRTCEncodedVideoFramePrototype |-> 1471,
+   WebOwnRTCEncodedVideoFrame |-> 1472,
+   WebRTCError |-> 1473,
+   WebRTCErrorPrototype |-> 1474,
+   WebOwnRTCError |-> 1475,
+   WebRTCErrorEvent |-> 1476,
+   WebRTCErrorEventPrototype |-> 1477,
+   WebOwnRTCErrorEvent |-> 1478,
+   WebRTCIceCandidate |-> 1479,
+   WebRTCIceCandidatePrototype |-> 1480,
+   WebOwnRTCIceCandidate |-> 1481,
+   WebRTCIceCandidatePair |-> 1482,
+   WebRTCIceCandidatePairPrototype |-> 1483,
+   WebOwnRTCIceCandidatePair |-> 1484,
+   WebRTCIceTransport |-> 1485,
+   WebRTCIceTransportPrototype |-> 1486,
+   WebOwnRTCIceTransport |-> 1487,
+   WebRTCPeerConnection |-> 1488,
+   WebRTCPeerConnectionPrototype |-> 1489,
+   WebOwnRTCPeerConnection |-> 1490,
+   WebRTCPeerConnectionIceErrorEvent |-> 1491,
+   WebRTCPeerConnectionIceErrorEventPrototype |-> 1492,
+   WebOwnRTCPeerConnectionIceErrorEvent |-> 1493,
+   WebRTCPeerConnectionIceEvent |-> 1494,
+   WebRTCPeerConnectionIceEventPrototype |-> 1495,
+   WebOwnRTCPeerConnectionIceEvent |-> 1496,
+   WebRTCRtpReceiver |-> 1497,
+   WebRTCRtpReceiverPrototype |-> 1498,
+   WebOwnRTCRtpReceiver |-> 1499,
+   WebRTCRtpScriptTransform |-> 1500,
+   WebRTCRtpScriptTransformPrototype |-> 1501,
+   WebOwnRTCRtpScriptTransform |-> 1502,
+   WebRTCRtpSender |-> 1503,
+   WebRTCRtpSenderPrototype |-> 1504,
+   WebOwnRTCRtpSender |-> 1505,
+   WebRTCRtpTransceiver |-> 1506,
+   WebRTCRtpTransceiverPrototype |-> 1507,
+   WebOwnRTCRtpTransceiver |-> 1508,
+   WebRTCSctpTransport |-> 1509,
+   WebRTCSctpTransportPrototype |-> 1510,
+   WebOwnRTCSctpTransport |-> 1511,
+   WebRTCSessionDescription |-> 1512,
+   WebRTCSessionDescriptionPrototype |-> 1513,
+   WebOwnRTCSessionDescription |-> 1514,
+   WebRTCStatsReport |-> 1515,
+   WebRTCStatsReportPrototype |-> 1516,
+   WebOwnRTCStatsReport |-> 1517,
+   WebRTCTrackEvent |-> 1518,
+   WebRTCTrackEventPrototype |-> 1519,
+   WebOwnRTCTrackEvent |-> 1520,
+   WebRadioNodeList |-> 1521,
+   WebRadioNodeListPrototype |-> 1522,
+   WebOwnRadioNodeList |-> 1523,
+   WebRange |-> 1524,
+   WebRangePrototype |-> 1525,
+   WebOwnRange |-> 1526,
+   WebReadableByteStreamController |-> 1527,
+   WebReadableByteStreamControllerPrototype |-> 1528,
+   WebOwnReadableByteStreamController |-> 1529,
+   WebReadableStream |-> 1530,
+   WebReadableStreamPrototype |-> 1531,
+   WebOwnReadableStream |-> 1532,
+   WebReadableStreamBYOBReader |-> 1533,
+   WebReadableStreamBYOBReaderPrototype |-> 1534,
+   WebOwnReadableStreamBYOBReader |-> 1535,
+   WebReadableStreamBYOBRequest |-> 1536,
+   WebReadableStreamBYOBRequestPrototype |-> 1537,
+   WebOwnReadableStreamBYOBRequest |-> 1538,
+   WebReadableStreamDefaultController |-> 1539,
+   WebReadableStreamDefaultControllerPrototype |-> 1540,
+   WebOwnReadableStreamDefaultController |-> 1541,
+   WebReadableStreamDefaultReader |-> 1542,
+   WebReadableStreamDefaultReaderPrototype |-> 1543,
+   WebOwnReadableStreamDefaultReader |-> 1544,
+   WebRemotePlayback |-> 1545,
+   WebRemotePlaybackPrototype |-> 1546,
+   WebOwnRemotePlayback |-> 1547,
+   WebReportingObserver |-> 1548,
+   WebReportingObserverPrototype |-> 1549,
+   WebOwnReportingObserver |-> 1550,
+   WebRequest |-> 1551,
+   WebRequestPrototype |-> 1552,
+   WebOwnRequest |-> 1553,
+   WebResizeObserver |-> 1554,
+   WebResizeObserverPrototype |-> 1555,
+   WebOwnResizeObserver |-> 1556,
+   WebResizeObserverEntry |-> 1557,
+   WebResizeObserverEntryPrototype |-> 1558,
+   WebOwnResizeObserverEntry |-> 1559,
+   WebResizeObserverSize |-> 1560,
+   WebResizeObserverSizePrototype |-> 1561,
+   WebOwnResizeObserverSize |-> 1562,
+   WebResponse |-> 1563,
+   WebResponsePrototype |-> 1564,
+   WebOwnResponse |-> 1565,
+   WebSVGElement |-> 1566,
+   WebSVGElementPrototype |-> 1567,
+   WebOwnSVGElement |-> 1568,
+   WebSVGGraphicsElement |-> 1569,
+   WebSVGGraphicsElementPrototype |-> 1570,
+   WebOwnSVGGraphicsElement |-> 1571,
+   WebSVGAElement |-> 1572,
+   WebSVGAElementPrototype |-> 1573,
+   WebOwnSVGAElement |-> 1574,
+   WebSVGAngle |-> 1575,
+   WebSVGAnglePrototype |-> 1576,
+   WebOwnSVGAngle |-> 1577,
+   WebSVGAnimationElement |-> 1578,
+   WebSVGAnimationElementPrototype |-> 1579,
+   WebOwnSVGAnimationElement |-> 1580,
+   WebSVGAnimateElement |-> 1581,
+   WebSVGAnimateElementPrototype |-> 1582,
+   WebOwnSVGAnimateElement |-> 1583,
+   WebSVGAnimateMotionElement |-> 1584,
+   WebSVGAnimateMotionElementPrototype |-> 1585,
+   WebOwnSVGAnimateMotionElement |-> 1586,
+   WebSVGAnimateTransformElement |-> 1587,
+   WebSVGAnimateTransformElementPrototype |-> 1588,
+   WebOwnSVGAnimateTransformElement |-> 1589,
+   WebSVGAnimatedAngle |-> 1590,
+   WebSVGAnimatedAnglePrototype |-> 1591,
+   WebOwnSVGAnimatedAngle |-> 1592,
+   WebSVGAnimatedBoolean |-> 1593,
+   WebSVGAnimatedBooleanPrototype |-> 1594,
+   WebOwnSVGAnimatedBoolean |-> 1595,
+   WebSVGAnimatedEnumeration |-> 1596,
+   WebSVGAnimatedEnumerationPrototype |-> 1597,
+   WebOwnSVGAnimatedEnumeration |-> 1598,
+   WebSVGAnimatedInteger |-> 1599,
+   WebSVGAnimatedIntegerPrototype |-> 1600,
+   WebOwnSVGAnimatedInteger |-> 1601,
+   WebSVGAnimatedLength |-> 1602,
+   WebSVGAnimatedLengthPrototype |-> 1603,
+   WebOwnSVGAnimatedLength |-> 1604,
+   WebSVGAnimatedLengthList |-> 1605,
+   WebSVGAnimatedLengthListPrototype |-> 1606,
+   WebOwnSVGAnimatedLengthList |-> 1607,
+   WebSVGAnimatedNumber |-> 1608,
+   WebSVGAnimatedNumberPrototype |-> 1609,
+   WebOwnSVGAnimatedNumber |-> 1610,
+   WebSVGAnimatedNumberList |-> 1611,
+   WebSVGAnimatedNumberListPrototype |-> 1612,
+   WebOwnSVGAnimatedNumberList |-> 1613,
+   WebSVGAnimatedPreserveAspectRatio |-> 1614,
+   WebSVGAnimatedPreserveAspectRatioPrototype |-> 1615,
+   WebOwnSVGAnimatedPreserveAspectRatio |-> 1616,
+   WebSVGAnimatedRect |-> 1617,
+   WebSVGAnimatedRectPrototype |-> 1618,
+   WebOwnSVGAnimatedRect |-> 1619,
+   WebSVGAnimatedString |-> 1620,
+   WebSVGAnimatedStringPrototype |-> 1621,
+   WebOwnSVGAnimatedString |-> 1622,
+   WebSVGAnimatedTransformList |-> 1623,
+   WebSVGAnimatedTransformListPrototype |-> 1624,
+   WebOwnSVGAnimatedTransformList |-> 1625,
+   WebSVGGeometryElement |-> 1626,
+   WebSVGGeometryElementPrototype |-> 1627,
+   WebOwnSVGGeometryElement |-> 1628,
+   WebSVGCircleElement |-> 1629,
+   WebSVGCircleElementPrototype |-> 1630,
+   WebOwnSVGCircleElement |-> 1631,
+   WebSVGClipPathElement |-> 1632,
+   WebSVGClipPathElementPrototype |-> 1633,
+   WebOwnSVGClipPathElement |-> 1634,
+   WebSVGComponentTransferFunctionElement |-> 1635,
+   WebSVGComponentTransferFunctionElementPrototype |-> 1636,
+   WebOwnSVGComponentTransferFunctionElement |-> 1637,
+   WebSVGDefsElement |-> 1638,
+   WebSVGDefsElementPrototype |-> 1639,
+   WebOwnSVGDefsElement |-> 1640,
+   WebSVGDescElement |-> 1641,
+   WebSVGDescElementPrototype |-> 1642,
+   WebOwnSVGDescElement |-> 1643,
+   WebSVGEllipseElement |-> 1644,
+   WebSVGEllipseElementPrototype |-> 1645,
+   WebOwnSVGEllipseElement |-> 1646,
+   WebSVGFEBlendElement |-> 1647,
+   WebSVGFEBlendElementPrototype |-> 1648,
+   WebOwnSVGFEBlendElement |-> 1649,
+   WebSVGFEColorMatrixElement |-> 1650,
+   WebSVGFEColorMatrixElementPrototype |-> 1651,
+   WebOwnSVGFEColorMatrixElement |-> 1652,
+   WebSVGFEComponentTransferElement |-> 1653,
+   WebSVGFEComponentTransferElementPrototype |-> 1654,
+   WebOwnSVGFEComponentTransferElement |-> 1655,
+   WebSVGFECompositeElement |-> 1656,
+   WebSVGFECompositeElementPrototype |-> 1657,
+   WebOwnSVGFECompositeElement |-> 1658,
+   WebSVGFEConvolveMatrixElement |-> 1659,
+   WebSVGFEConvolveMatrixElementPrototype |-> 1660,
+   WebOwnSVGFEConvolveMatrixElement |-> 1661,
+   WebSVGFEDiffuseLightingElement |-> 1662,
+   WebSVGFEDiffuseLightingElementPrototype |-> 1663,
+   WebOwnSVGFEDiffuseLightingElement |-> 1664,
+   WebSVGFEDisplacementMapElement |-> 1665,
+   WebSVGFEDisplacementMapElementPrototype |-> 1666,
+   WebOwnSVGFEDisplacementMapElement |-> 1667,
+   WebSVGFEDistantLightElement |-> 1668,
+   WebSVGFEDistantLightElementPrototype |-> 1669,
+   WebOwnSVGFEDistantLightElement |-> 1670,
+   WebSVGFEDropShadowElement |-> 1671,
+   WebSVGFEDropShadowElementPrototype |-> 1672,
+   WebOwnSVGFEDropShadowElement |-> 1673,
+   WebSVGFEFloodElement |-> 1674,
+   WebSVGFEFloodElementPrototype |-> 1675,
+   WebOwnSVGFEFloodElement |-> 1676,
+   WebSVGFEFuncAElement |-> 1677,
+   WebSVGFEFuncAElementPrototype |-> 1678,
+   WebOwnSVGFEFuncAElement |-> 1679,
+   WebSVGFEFuncBElement |-> 1680,
+   WebSVGFEFuncBElementPrototype |-> 1681,
+   WebOwnSVGFEFuncBElement |-> 1682,
+   WebSVGFEFuncGElement |-> 1683,
+   WebSVGFEFuncGElementPrototype |-> 1684,
+   WebOwnSVGFEFuncGElement |-> 1685,
+   WebSVGFEFuncRElement |-> 1686,
+   WebSVGFEFuncRElementPrototype |-> 1687,
+   WebOwnSVGFEFuncRElement |-> 1688,
+   WebSVGFEGaussianBlurElement |-> 1689,
+   WebSVGFEGaussianBlurElementPrototype |-> 1690,
+   WebOwnSVGFEGaussianBlurElement |-> 1691,
+   WebSVGFEImageElement |-> 1692,
+   WebSVGFEImageElementPrototype |-> 1693,
+   WebOwnSVGFEImageElement |-> 1694,
+   WebSVGFEMergeElement |-> 1695,
+   WebSVGFEMergeElementPrototype |-> 1696,
+   WebOwnSVGFEMergeElement |-> 1697,
+   WebSVGFEMergeNodeElement |-> 1698,
+   WebSVGFEMergeNodeElementPrototype |-> 1699,
+   WebOwnSVGFEMergeNodeElement |-> 1700,
+   WebSVGFEMorphologyElement |-> 1701,
+   WebSVGFEMorphologyElementPrototype |-> 1702,
+   WebOwnSVGFEMorphologyElement |-> 1703,
+   WebSVGFEOffsetElement |-> 1704,
+   WebSVGFEOffsetElementPrototype |-> 1705,
+   WebOwnSVGFEOffsetElement |-> 1706,
+   WebSVGFEPointLightElement |-> 1707,
+   WebSVGFEPointLightElementPrototype |-> 1708,
+   WebOwnSVGFEPointLightElement |-> 1709,
+   WebSVGFESpecularLightingElement |-> 1710,
+   WebSVGFESpecularLightingElementPrototype |-> 1711,
+   WebOwnSVGFESpecularLightingElement |-> 1712,
+   WebSVGFESpotLightElement |-> 1713,
+   WebSVGFESpotLightElementPrototype |-> 1714,
+   WebOwnSVGFESpotLightElement |-> 1715,
+   WebSVGFETileElement |-> 1716,
+   WebSVGFETileElementPrototype |-> 1717,
+   WebOwnSVGFETileElement |-> 1718,
+   WebSVGFETurbulenceElement |-> 1719,
+   WebSVGFETurbulenceElementPrototype |-> 1720,
+   WebOwnSVGFETurbulenceElement |-> 1721,
+   WebSVGFilterElement |-> 1722,
+   WebSVGFilterElementPrototype |-> 1723,
+   WebOwnSVGFilterElement |-> 1724,
+   WebSVGForeignObjectElement |-> 1725,
+   WebSVGForeignObjectElementPrototype |-> 1726,
+   WebOwnSVGForeignObjectElement |-> 1727,
+   WebSVGGElement |-> 1728,
+   WebSVGGElementPrototype |-> 1729,
+   WebOwnSVGGElement |-> 1730,
+   WebSVGGradientElement |-> 1731,
+   WebSVGGradientElementPrototype |-> 1732,
+   WebOwnSVGGradientElement |-> 1733,
+   WebSVGImageElement |-> 1734,
+   WebSVGImageElementPrototype |-> 1735,
+   WebOwnSVGImageElement |-> 1736,
+   WebSVGLength |-> 1737,
+   WebSVGLengthPrototype |-> 1738,
+   WebOwnSVGLength |-> 1739,
+   WebSVGLengthList |-> 1740,
+   WebSVGLengthListPrototype |-> 1741,
+   WebOwnSVGLengthList |-> 1742,
+   WebSVGLineElement |-> 1743,
+   WebSVGLineElementPrototype |-> 1744,
+   WebOwnSVGLineElement |-> 1745,
+   WebSVGLinearGradientElement |-> 1746,
+   WebSVGLinearGradientElementPrototype |-> 1747,
+   WebOwnSVGLinearGradientElement |-> 1748,
+   WebSVGMPathElement |-> 1749,
+   WebSVGMPathElementPrototype |-> 1750,
+   WebOwnSVGMPathElement |-> 1751,
+   WebSVGMarkerElement |-> 1752,
+   WebSVGMarkerElementPrototype |-> 1753,
+   WebOwnSVGMarkerElement |-> 1754,
+   WebSVGMaskElement |-> 1755,
+   WebSVGMaskElementPrototype |-> 1756,
+   WebOwnSVGMaskElement |-> 1757,
+   WebSVGMetadataElement |-> 1758,
+   WebSVGMetadataElementPrototype |-> 1759,
+   WebOwnSVGMetadataElement |-> 1760,
+   WebSVGNumber |-> 1761,
+   WebSVGNumberPrototype |-> 1762,
+   WebOwnSVGNumber |-> 1763,
+   WebSVGNumberList |-> 1764,
+   WebSVGNumberListPrototype |-> 1765,
+   WebOwnSVGNumberList |-> 1766,
+   WebSVGPathElement |-> 1767,
+   WebSVGPathElementPrototype |-> 1768,
+   WebOwnSVGPathElement |-> 1769,
+   WebSVGPatternElement |-> 1770,
+   WebSVGPatternElementPrototype |-> 1771,
+   WebOwnSVGPatternElement |-> 1772,
+   WebSVGPointList |-> 1773,
+   WebSVGPointListPrototype |-> 1774,
+   WebOwnSVGPointList |-> 1775,
+   WebSVGPolygonElement |-> 1776,
+   WebSVGPolygonElementPrototype |-> 1777,
+   WebOwnSVGPolygonElement |-> 1778,
+   WebSVGPolylineElement |-> 1779,
+   WebSVGPolylineElementPrototype |-> 1780,
+   WebOwnSVGPolylineElement |-> 1781,
+   WebSVGPreserveAspectRatio |-> 1782,
+   WebSVGPreserveAspectRatioPrototype |-> 1783,
+   WebOwnSVGPreserveAspectRatio |-> 1784,
+   WebSVGRadialGradientElement |-> 1785,
+   WebSVGRadialGradientElementPrototype |-> 1786,
+   WebOwnSVGRadialGradientElement |-> 1787,
+   WebSVGRectElement |-> 1788,
+   WebSVGRectElementPrototype |-> 1789,
+   WebOwnSVGRectElement |-> 1790,
+   WebSVGSVGElement |-> 1791,
+   WebSVGSVGElementPrototype |-> 1792,
+   WebOwnSVGSVGElement |-> 1793,
+   WebSVGScriptElement |-> 1794,
+   WebSVGScriptElementPrototype |-> 1795,
+   WebOwnSVGScriptElement |-> 1796,
+   WebSVGSetElement |-> 1797,
+   WebSVGSetElementPrototype |-> 1798,
+   WebOwnSVGSetElement |-> 1799,
+   WebSVGStopElement |-> 1800,
+   WebSVGStopElementPrototype |-> 1801,
+   WebOwnSVGStopElement |-> 1802,
+   WebSVGStringList |-> 1803,
+   WebSVGStringListPrototype |-> 1804,
+   WebOwnSVGStringList |-> 1805,
+   WebSVGStyleElement |-> 1806,
+   WebSVGStyleElementPrototype |-> 1807,
+   WebOwnSVGStyleElement |-> 1808,
+   WebSVGSwitchElement |-> 1809,
+   WebSVGSwitchElementPrototype |-> 1810,
+   WebOwnSVGSwitchElement |-> 1811,
+   WebSVGSymbolElement |-> 1812,
+   WebSVGSymbolElementPrototype |-> 1813,
+   WebOwnSVGSymbolElement |-> 1814,
+   WebSVGTextContentElement |-> 1815,
+   WebSVGTextContentElementPrototype |-> 1816,
+   WebOwnSVGTextContentElement |-> 1817,
+   WebSVGTextPositioningElement |-> 1818,
+   WebSVGTextPositioningElementPrototype |-> 1819,
+   WebOwnSVGTextPositioningElement |-> 1820,
+   WebSVGTSpanElement |-> 1821,
+   WebSVGTSpanElementPrototype |-> 1822,
+   WebOwnSVGTSpanElement |-> 1823,
+   WebSVGTextElement |-> 1824,
+   WebSVGTextElementPrototype |-> 1825,
+   WebOwnSVGTextElement |-> 1826,
+   WebSVGTextPathElement |-> 1827,
+   WebSVGTextPathElementPrototype |-> 1828,
+   WebOwnSVGTextPathElement |-> 1829,
+   WebSVGTitleElement |-> 1830,
+   WebSVGTitleElementPrototype |-> 1831,
+   WebOwnSVGTitleElement |-> 1832,
+   WebSVGTransform |-> 1833,
+   WebSVGTransformPrototype |-> 1834,
+   WebOwnSVGTransform |-> 1835,
+   WebSVGTransformList |-> 1836,
+   WebSVGTransformListPrototype |-> 1837,
+   WebOwnSVGTransformList |-> 1838,
+   WebSVGUnitTypes |-> 1839,
+   WebSVGUnitTypesPrototype |-> 1840,
+   WebOwnSVGUnitTypes |-> 1841,
+   WebSVGUseElement |-> 1842,
+   WebSVGUseElementPrototype |-> 1843,
+   WebOwnSVGUseElement |-> 1844,
+   WebSVGViewElement |-> 1845,
+   WebSVGViewElementPrototype |-> 1846,
+   WebOwnSVGViewElement |-> 1847,
+   WebSanitizer |-> 1848,
+   WebSanitizerPrototype |-> 1849,
+   WebOwnSanitizer |-> 1850,
+   WebScheduler |-> 1851,
+   WebSchedulerPrototype |-> 1852,
+   WebOwnScheduler |-> 1853,
+   WebScreen |-> 1854,
+   WebScreenPrototype |-> 1855,
+   WebOwnScreen |-> 1856,
+   WebScreenOrientation |-> 1857,
+   WebScreenOrientationPrototype |-> 1858,
+   WebOwnScreenOrientation |-> 1859,
+   WebScriptProcessorNode |-> 1860,
+   WebScriptProcessorNodePrototype |-> 1861,
+   WebOwnScriptProcessorNode |-> 1862,
+   WebScrollTimeline |-> 1863,
+   WebScrollTimelinePrototype |-> 1864,
+   WebOwnScrollTimeline |-> 1865,
+   WebSecurityPolicyViolationEvent |-> 1866,
+   WebSecurityPolicyViolationEventPrototype |-> 1867,
+   WebOwnSecurityPolicyViolationEvent |-> 1868,
+   WebSelection |-> 1869,
+   WebSelectionPrototype |-> 1870,
+   WebOwnSelection |-> 1871,
+   WebServiceWorker |-> 1872,
+   WebServiceWorkerPrototype |-> 1873,
+   WebOwnServiceWorker |-> 1874,
+   WebServiceWorkerContainer |-> 1875,
+   WebServiceWorkerContainerPrototype |-> 1876,
+   WebOwnServiceWorkerContainer |-> 1877,
+   WebServiceWorkerRegistration |-> 1878,
+   WebServiceWorkerRegistrationPrototype |-> 1879,
+   WebOwnServiceWorkerRegistration |-> 1880,
+   WebShadowRoot |-> 1881,
+   WebShadowRootPrototype |-> 1882,
+   WebOwnShadowRoot |-> 1883,
+   WebSharedWorker |-> 1884,
+   WebSharedWorkerPrototype |-> 1885,
+   WebOwnSharedWorker |-> 1886,
+   WebSourceBuffer |-> 1887,
+   WebSourceBufferPrototype |-> 1888,
+   WebOwnSourceBuffer |-> 1889,
+   WebSourceBufferList |-> 1890,
+   WebSourceBufferListPrototype |-> 1891,
+   WebOwnSourceBufferList |-> 1892,
+   WebSpeechRecognitionAlternative |-> 1893,
+   WebSpeechRecognitionAlternativePrototype |-> 1894,
+   WebOwnSpeechRecognitionAlternative |-> 1895,
+   WebSpeechRecognitionErrorEvent |-> 1896,
+   WebSpeechRecognitionErrorEventPrototype |-> 1897,
+   WebOwnSpeechRecognitionErrorEvent |-> 1898,
+   WebSpeechRecognitionEvent |-> 1899,
+   WebSpeechRecognitionEventPrototype |-> 1900,
+   WebOwnSpeechRecognitionEvent |-> 1901,
+   WebSpeechRecognitionResult |-> 1902,
+   WebSpeechRecognitionResultPrototype |-> 1903,
+   WebOwnSpeechRecognitionResult |-> 1904,
+   WebSpeechRecognitionResultList |-> 1905,
+   WebSpeechRecognitionResultListPrototype |-> 1906,
+   WebOwnSpeechRecognitionResultList |-> 1907,
+   WebSpeechSynthesis |-> 1908,
+   WebSpeechSynthesisPrototype |-> 1909,
+   WebOwnSpeechSynthesis |-> 1910,
+   WebSpeechSynthesisEvent |-> 1911,
+   WebSpeechSynthesisEventPrototype |-> 1912,
+   WebOwnSpeechSynthesisEvent |-> 1913,
+   WebSpeechSynthesisErrorEvent |-> 1914,
+   WebSpeechSynthesisErrorEventPrototype |-> 1915,
+   WebOwnSpeechSynthesisErrorEvent |-> 1916,
+   WebSpeechSynthesisUtterance |-> 1917,
+   WebSpeechSynthesisUtterancePrototype |-> 1918,
+   WebOwnSpeechSynthesisUtterance |-> 1919,
+   WebSpeechSynthesisVoice |-> 1920,
+   WebSpeechSynthesisVoicePrototype |-> 1921,
+   WebOwnSpeechSynthesisVoice |-> 1922,
+   WebStaticRange |-> 1923,
+   WebStaticRangePrototype |-> 1924,
+   WebOwnStaticRange |-> 1925,
+   WebStereoPannerNode |-> 1926,
+   WebStereoPannerNodePrototype |-> 1927,
+   WebOwnStereoPannerNode |-> 1928,
+   WebStorage |-> 1929,
+   WebStoragePrototype |-> 1930,
+   WebOwnStorage |-> 1931,
+   WebStorageEvent |-> 1932,
+   WebStorageEventPrototype |-> 1933,
+   WebOwnStorageEvent |-> 1934,
+   WebStorageManager |-> 1935,
+   WebStorageManagerPrototype |-> 1936,
+   WebOwnStorageManager |-> 1937,
+   WebStylePropertyMapReadOnly |-> 1938,
+   WebStylePropertyMapReadOnlyPrototype |-> 1939,
+   WebOwnStylePropertyMapReadOnly |-> 1940,
+   WebStylePropertyMap |-> 1941,
+   WebStylePropertyMapPrototype |-> 1942,
+   WebOwnStylePropertyMap |-> 1943,
+   WebStyleSheetList |-> 1944,
+   WebStyleSheetListPrototype |-> 1945,
+   WebOwnStyleSheetList |-> 1946,
+   WebSubmitEvent |-> 1947,
+   WebSubmitEventPrototype |-> 1948,
+   WebOwnSubmitEvent |-> 1949,
+   WebSubtleCrypto |-> 1950,
+   WebSubtleCryptoPrototype |-> 1951,
+   WebOwnSubtleCrypto |-> 1952,
+   WebTaskController |-> 1953,
+   WebTaskControllerPrototype |-> 1954,
+   WebOwnTaskController |-> 1955,
+   WebTaskPriorityChangeEvent |-> 1956,
+   WebTaskPriorityChangeEventPrototype |-> 1957,
+   WebOwnTaskPriorityChangeEvent |-> 1958,
+   WebTaskSignal |-> 1959,
+   WebTaskSignalPrototype |-> 1960,
+   WebOwnTaskSignal |-> 1961,
+   WebTextDecoder |-> 1962,
+   WebTextDecoderPrototype |-> 1963,
+   WebOwnTextDecoder |-> 1964,
+   WebTextDecoderStream |-> 1965,
+   WebTextDecoderStreamPrototype |-> 1966,
+   WebOwnTextDecoderStream |-> 1967,
+   WebTextEncoder |-> 1968,
+   WebTextEncoderPrototype |-> 1969,
+   WebOwnTextEncoder |-> 1970,
+   WebTextEncoderStream |-> 1971,
+   WebTextEncoderStreamPrototype |-> 1972,
+   WebOwnTextEncoderStream |-> 1973,
+   WebTextEvent |-> 1974,
+   WebTextEventPrototype |-> 1975,
+   WebOwnTextEvent |-> 1976,
+   WebTextMetrics |-> 1977,
+   WebTextMetricsPrototype |-> 1978,
+   WebOwnTextMetrics |-> 1979,
+   WebTextTrack |-> 1980,
+   WebTextTrackPrototype |-> 1981,
+   WebOwnTextTrack |-> 1982,
+   WebTextTrackCue |-> 1983,
+   WebTextTrackCuePrototype |-> 1984,
+   WebOwnTextTrackCue |-> 1985,
+   WebTextTrackCueList |-> 1986,
+   WebTextTrackCueListPrototype |-> 1987,
+   WebOwnTextTrackCueList |-> 1988,
+   WebTextTrackList |-> 1989,
+   WebTextTrackListPrototype |-> 1990,
+   WebOwnTextTrackList |-> 1991,
+   WebTimeRanges |-> 1992,
+   WebTimeRangesPrototype |-> 1993,
+   WebOwnTimeRanges |-> 1994,
+   WebToggleEvent |-> 1995,
+   WebToggleEventPrototype |-> 1996,
+   WebOwnToggleEvent |-> 1997,
+   WebTouch |-> 1998,
+   WebTouchPrototype |-> 1999,
+   WebOwnTouch |-> 2000,
+   WebTouchEvent |-> 2001,
+   WebTouchEventPrototype |-> 2002,
+   WebOwnTouchEvent |-> 2003,
+   WebTouchList |-> 2004,
+   WebTouchListPrototype |-> 2005,
+   WebOwnTouchList |-> 2006,
+   WebTrackEvent |-> 2007,
+   WebTrackEventPrototype |-> 2008,
+   WebOwnTrackEvent |-> 2009,
+   WebTransformStream |-> 2010,
+   WebTransformStreamPrototype |-> 2011,
+   WebOwnTransformStream |-> 2012,
+   WebTransformStreamDefaultController |-> 2013,
+   WebTransformStreamDefaultControllerPrototype |-> 2014,
+   WebOwnTransformStreamDefaultController |-> 2015,
+   WebTransitionEvent |-> 2016,
+   WebTransitionEventPrototype |-> 2017,
+   WebOwnTransitionEvent |-> 2018,
+   WebTreeWalker |-> 2019,
+   WebTreeWalkerPrototype |-> 2020,
+   WebOwnTreeWalker |-> 2021,
+   WebURL |-> 2022,
+   WebURLPrototype |-> 2023,
+   WebOwnURL |-> 2024,
+   WebURLPattern |-> 2025,
+   WebURLPatternPrototype |-> 2026,
+   WebOwnURLPattern |-> 2027,
+   WebURLSearchParams |-> 2028,
+   WebURLSearchParamsPrototype |-> 2029,
+   WebOwnURLSearchParams |-> 2030,
+   WebUserActivation |-> 2031,
+   WebUserActivationPrototype |-> 2032,
+   WebOwnUserActivation |-> 2033,
+   WebVTTCue |-> 2034,
+   WebVTTCuePrototype |-> 2035,
+   WebOwnVTTCue |-> 2036,
+   WebVTTRegion |-> 2037,
+   WebVTTRegionPrototype |-> 2038,
+   WebOwnVTTRegion |-> 2039,
+   WebValidityState |-> 2040,
+   WebValidityStatePrototype |-> 2041,
+   WebOwnValidityState |-> 2042,
+   WebVideoColorSpace |-> 2043,
+   WebVideoColorSpacePrototype |-> 2044,
+   WebOwnVideoColorSpace |-> 2045,
+   WebVideoDecoder |-> 2046,
+   WebVideoDecoderPrototype |-> 2047,
+   WebOwnVideoDecoder |-> 2048,
+   WebVideoEncoder |-> 2049,
+   WebVideoEncoderPrototype |-> 2050,
+   WebOwnVideoEncoder |-> 2051,
+   WebVideoFrame |-> 2052,
+   WebVideoFramePrototype |-> 2053,
+   WebOwnVideoFrame |-> 2054,
+   WebVideoPlaybackQuality |-> 2055,
+   WebVideoPlaybackQualityPrototype |-> 2056,
+   WebOwnVideoPlaybackQuality |-> 2057,
+   WebVideoTrack |-> 2058,
+   WebVideoTrackPrototype |-> 2059,
+   WebOwnVideoTrack |-> 2060,
+   WebVideoTrackList |-> 2061,
+   WebVideoTrackListPrototype |-> 2062,
+   WebOwnVideoTrackList |-> 2063,
+   WebViewTimeline |-> 2064,
+   WebViewTimelinePrototype |-> 2065,
+   WebOwnViewTimeline |-> 2066,
+   WebViewTransition |-> 2067,
+   WebViewTransitionPrototype |-> 2068,
+   WebOwnViewTransition |-> 2069,
+   WebViewTransitionTypeSet |-> 2070,
+   WebViewTransitionTypeSetPrototype |-> 2071,
+   WebOwnViewTransitionTypeSet |-> 2072,
+   WebVisibilityStateEntry |-> 2073,
+   WebVisibilityStateEntryPrototype |-> 2074,
+   WebOwnVisibilityStateEntry |-> 2075,
+   WebVisualViewport |-> 2076,
+   WebVisualViewportPrototype |-> 2077,
+   WebOwnVisualViewport |-> 2078,
+   WebWEBGL_color_buffer_float |-> 2079,
+   WebWEBGL_color_buffer_floatPrototype |-> 2080,
+   WebOwnWEBGL_color_buffer_float |-> 2081,
+   WebWEBGL_compressed_texture_astc |-> 2082,
+   WebWEBGL_compressed_texture_astcPrototype |-> 2083,
+   WebOwnWEBGL_compressed_texture_astc |-> 2084,
+   WebWEBGL_compressed_texture_etc |-> 2085,
+   WebWEBGL_compressed_texture_etcPrototype |-> 2086,
+   WebOwnWEBGL_compressed_texture_etc |-> 2087,
+   WebWEBGL_compressed_texture_etc1 |-> 2088,
+   WebWEBGL_compressed_texture_etc1Prototype |-> 2089,
+   WebOwnWEBGL_compressed_texture_etc1 |-> 2090,
+   WebWEBGL_compressed_texture_pvrtc |-> 2091,
+   WebWEBGL_compressed_texture_pvrtcPrototype |-> 2092,
+   WebOwnWEBGL_compressed_texture_pvrtc |-> 2093,
+   WebWEBGL_compressed_texture_s3tc |-> 2094,
+   WebWEBGL_compressed_texture_s3tcPrototype |-> 2095,
+   WebOwnWEBGL_compressed_texture_s3tc |-> 2096,
+   WebWEBGL_compressed_texture_s3tc_srgb |-> 2097,
+   WebWEBGL_compressed_texture_s3tc_srgbPrototype |-> 2098,
+   WebOwnWEBGL_compressed_texture_s3tc_srgb |-> 2099,
+   WebWEBGL_debug_renderer_info |-> 2100,
+   WebWEBGL_debug_renderer_infoPrototype |-> 2101,
+   WebOwnWEBGL_debug_renderer_info |-> 2102,
+   WebWEBGL_debug_shaders |-> 2103,
+   WebWEBGL_debug_shadersPrototype |-> 2104,
+   WebOwnWEBGL_debug_shaders |-> 2105,
+   WebWEBGL_depth_texture |-> 2106,
+   WebWEBGL_depth_texturePrototype |-> 2107,
+   WebOwnWEBGL_depth_texture |-> 2108,
+   WebWEBGL_draw_buffers |-> 2109,
+   WebWEBGL_draw_buffersPrototype |-> 2110,
+   WebOwnWEBGL_draw_buffers |-> 2111,
+   WebWEBGL_lose_context |-> 2112,
+   WebWEBGL_lose_contextPrototype |-> 2113,
+   WebOwnWEBGL_lose_context |-> 2114,
+   WebWEBGL_multi_draw |-> 2115,
+   WebWEBGL_multi_drawPrototype |-> 2116,
+   WebOwnWEBGL_multi_draw |-> 2117,
+   WebWGSLLanguageFeatures |-> 2118,
+   WebWGSLLanguageFeaturesPrototype |-> 2119,
+   WebOwnWGSLLanguageFeatures |-> 2120,
+   WebWakeLock |-> 2121,
+   WebWakeLockPrototype |-> 2122,
+   WebOwnWakeLock |-> 2123,
+   WebWakeLockSentinel |-> 2124,
+   WebWakeLockSentinelPrototype |-> 2125,
+   WebOwnWakeLockSentinel |-> 2126,
+   WebWaveShaperNode |-> 2127,
+   WebWaveShaperNodePrototype |-> 2128,
+   WebOwnWaveShaperNode |-> 2129,
+   WebWebGL2RenderingContext |-> 2130,
+   WebWebGL2RenderingContextPrototype |-> 2131,
+   WebOwnWebGL2RenderingContext |-> 2132,
+   WebWebGLActiveInfo |-> 2133,
+   WebWebGLActiveInfoPrototype |-> 2134,
+   WebOwnWebGLActiveInfo |-> 2135,
+   WebWebGLObject |-> 2136,
+   WebWebGLObjectPrototype |-> 2137,
+   WebOwnWebGLObject |-> 2138,
+   WebWebGLBuffer |-> 2139,
+   WebWebGLBufferPrototype |-> 2140,
+   WebOwnWebGLBuffer |-> 2141,
+   WebWebGLContextEvent |-> 2142,
+   WebWebGLContextEventPrototype |-> 2143,
+   WebOwnWebGLContextEvent |-> 2144,
+   WebWebGLFramebuffer |-> 2145,
+   WebWebGLFramebufferPrototype |-> 2146,
+   WebOwnWebGLFramebuffer |-> 2147,
+   WebWebGLProgram |-> 2148,
+   WebWebGLProgramPrototype |-> 2149,
+   WebOwnWebGLProgram |-> 2150,
+   WebWebGLQuery |-> 2151,
+   WebWebGLQueryPrototype |-> 2152,
+   WebOwnWebGLQuery |-> 2153,
+   WebWebGLRenderbuffer |-> 2154,
+   WebWebGLRenderbufferPrototype |-> 2155,
+   WebOwnWebGLRenderbuffer |-> 2156,
+   WebWebGLRenderingContext |-> 2157,
+   WebWebGLRenderingContextPrototype |-> 2158,
+   WebOwnWebGLRenderingContext |-> 2159,
+   WebWebGLSampler |-> 2160,
+   WebWebGLSamplerPrototype |-> 2161,
+   WebOwnWebGLSampler |-> 2162,
+   WebWebGLShader |-> 2163,
+   WebWebGLShaderPrototype |-> 2164,
+   WebOwnWebGLShader |-> 2165,
+   WebWebGLShaderPrecisionFormat |-> 2166,
+   WebWebGLShaderPrecisionFormatPrototype |-> 2167,
+   WebOwnWebGLShaderPrecisionFormat |-> 2168,
+   WebWebGLSync |-> 2169,
+   WebWebGLSyncPrototype |-> 2170,
+   WebOwnWebGLSync |-> 2171,
+   WebWebGLTexture |-> 2172,
+   WebWebGLTexturePrototype |-> 2173,
+   WebOwnWebGLTexture |-> 2174,
+   WebWebGLTransformFeedback |-> 2175,
+   WebWebGLTransformFeedbackPrototype |-> 2176,
+   WebOwnWebGLTransformFeedback |-> 2177,
+   WebWebGLUniformLocation |-> 2178,
+   WebWebGLUniformLocationPrototype |-> 2179,
+   WebOwnWebGLUniformLocation |-> 2180,
+   WebWebGLVertexArrayObject |-> 2181,
+   WebWebGLVertexArrayObjectPrototype |-> 2182,
+   WebOwnWebGLVertexArrayObject |-> 2183,
+   WebWebGLVertexArrayObjectOES |-> 2184,
+   WebWebGLVertexArrayObjectOESPrototype |-> 2185,
+   WebOwnWebGLVertexArrayObjectOES |-> 2186,
+   WebWebSocket |-> 2187,
+   WebWebSocketPrototype |-> 2188,
+   WebOwnWebSocket |-> 2189,
+   WebWebTransport |-> 2190,
+   WebWebTransportPrototype |-> 2191,
+   WebOwnWebTransport |-> 2192,
+   WebWebTransportBidirectionalStream |-> 2193,
+   WebWebTransportBidirectionalStreamPrototype |-> 2194,
+   WebOwnWebTransportBidirectionalStream |-> 2195,
+   WebWebTransportDatagramDuplexStream |-> 2196,
+   WebWebTransportDatagramDuplexStreamPrototype |-> 2197,
+   WebOwnWebTransportDatagramDuplexStream |-> 2198,
+   WebWebTransportError |-> 2199,
+   WebWebTransportErrorPrototype |-> 2200,
+   WebOwnWebTransportError |-> 2201,
+   WebWheelEvent |-> 2202,
+   WebWheelEventPrototype |-> 2203,
+   WebOwnWheelEvent |-> 2204,
+   WebWindow |-> 2205,
+   WebWindowPrototype |-> 2206,
+   WebOwnWindow |-> 2207,
+   WebWorker |-> 2208,
+   WebWorkerPrototype |-> 2209,
+   WebOwnWorker |-> 2210,
+   WebWritableStreamDefaultController |-> 2211,
+   WebWritableStreamDefaultControllerPrototype |-> 2212,
+   WebOwnWritableStreamDefaultController |-> 2213,
+   WebWritableStreamDefaultWriter |-> 2214,
+   WebWritableStreamDefaultWriterPrototype |-> 2215,
+   WebOwnWritableStreamDefaultWriter |-> 2216,
+   WebXMLDocument |-> 2217,
+   WebXMLDocumentPrototype |-> 2218,
+   WebOwnXMLDocument |-> 2219,
+   WebXMLHttpRequestEventTarget |-> 2220,
+   WebXMLHttpRequestEventTargetPrototype |-> 2221,
+   WebOwnXMLHttpRequestEventTarget |-> 2222,
+   WebXMLHttpRequest |-> 2223,
+   WebXMLHttpRequestPrototype |-> 2224,
+   WebOwnXMLHttpRequest |-> 2225,
+   WebXMLHttpRequestUpload |-> 2226,
+   WebXMLHttpRequestUploadPrototype |-> 2227,
+   WebOwnXMLHttpRequestUpload |-> 2228,
+   WebXMLSerializer |-> 2229,
+   WebXMLSerializerPrototype |-> 2230,
+   WebOwnXMLSerializer |-> 2231,
+   WebXPathEvaluator |-> 2232,
+   WebXPathEvaluatorPrototype |-> 2233,
+   WebOwnXPathEvaluator |-> 2234,
+   WebXPathExpression |-> 2235,
+   WebXPathExpressionPrototype |-> 2236,
+   WebOwnXPathExpression |-> 2237,
+   WebXPathResult |-> 2238,
+   WebXPathResultPrototype |-> 2239,
+   WebOwnXPathResult |-> 2240,
+   WebXSLTProcessor |-> 2241,
+   WebXSLTProcessorPrototype |-> 2242,
+   WebOwnXSLTProcessor |-> 2243,
+   Webconsole |-> 2244,
+   WebconsolePrototype |-> 2245,
+   WebOwnconsole |-> 2246]
 WebHeirs ==
   << <<"WebOwnAnimationEvent", "WebOwnEvent">>,
      <<"WebOwnAnimationPlaybackEvent", "WebOwnEvent">>,
@@ -10713,7 +10986,7 @@ WebRealmMembers ==
      WebM("WebReadableStreamPrototype", SV("pipeTo"), "WebReadableStream", "pipeTo", 1, TRUE),
      WebM("WebReadableStreamPrototype", SV("tee"), "WebReadableStream", "tee", 0, TRUE),
      WebM("WebReadableStream", SV("from"), "WebReadableStream", "static from", 1, TRUE),
-     [t |-> "iterable", o |-> "WebReadableStreamPrototype", interface |-> "ReadableStream", kind |-> "async_iterable", isReadonly |-> FALSE],
+     [t |-> "iterable", o |-> "WebReadableStreamPrototype", interface |-> "ReadableStream", kind |-> "asyncValue", isReadonly |-> FALSE],
      WebG("WebReadableStreamBYOBReaderPrototype", SV("closed"), "WebReadableStreamBYOBReader", "get closed", "", TRUE),
      WebM("WebReadableStreamBYOBReaderPrototype", SV("read"), "WebReadableStreamBYOBReader", "read", 1, TRUE),
      WebM("WebReadableStreamBYOBReaderPrototype", SV("releaseLock"), "WebReadableStreamBYOBReader", "releaseLock", 0, TRUE),
@@ -18949,12 +19222,12 @@ WebExceptionNames ==
 WebStringKinds == {"DOMString", "USVString", "ByteString", "enum"}
 WebNumericKinds == {"integer", "float"}
 WebAgentStart ==
-  [tasks |-> <<>>, time |-> 1, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, handles |-> <<>>, nextHandle |-> 1, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
+  [hostMessage |-> Absent, tasks |-> <<>>, time |-> 1, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, handles |-> <<>>, nextHandle |-> 1, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
    isReporting |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, isFocusShown |-> TRUE, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, ports |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
    backup |-> <<>>, isBackupRunning |-> FALSE, hasObservers |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasForms |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
 WebPageStart ==
   [currentEvent |-> Undefined, document |-> Null, selected |-> Null, hasSelectionTask |-> FALSE, focused |-> Null, name |-> EmptyStr,
-   delays |-> {}, deferred |-> <<>>, currentScript |-> Null, container |-> Null, opener |-> Null, isInitial |-> TRUE, isClosed |-> FALSE]
+   delays |-> {}, deferred |-> <<>>, currentScript |-> Null, container |-> Null, opener |-> Null, isInitial |-> TRUE, isClosed |-> FALSE, iteratorPrototypes |-> <<>>]
 WebRealmState == WebRealm(InitialState)
 WebInitialState == WebStartDocument(WebRealmState)
 WebInPage(s, id, Run(_)) ==
@@ -20489,6 +20762,16 @@ WebSerializables ==
   {"DOMException", "QuotaExceededError", "Blob", "File", "FileList", "DOMPoint", "DOMPointReadOnly", "DOMRect", "DOMRectReadOnly",
    "DOMMatrix", "DOMMatrixReadOnly", "DOMQuad", "ImageData", "CryptoKey"}
 WebNestedSlots == [DOMQuad |-> <<[name |-> "points", isMany |-> TRUE]>>, FileList |-> <<[name |-> "files", isMany |-> TRUE]>>, ImageData |-> <<[name |-> "data", isMany |-> FALSE]>>]
+StreamNone == [kind |-> "none"]
+ReadableStart == [state |-> "readable", reader |-> Undefined, storedError |-> Undefined, isDisturbed |-> FALSE, controller |-> Undefined]
+ByteStart == [byobRequest |-> Null, pulls |-> <<>>, autoSize |-> 0]
+WritableStart ==
+  [state |-> "writable", storedError |-> Undefined, writer |-> Undefined, controller |-> Undefined, writing |-> Undefined, close |-> Undefined,
+   closing |-> Undefined, pending |-> Undefined, writes |-> <<>>, isPressed |-> FALSE]
+WritableSteps ==
+  {"writableStarted", "writableStartFailed", "closeDone", "closeFailed", "writeDone", "writeFailed", "abortDone", "abortFailed",
+   "transformWrite", "transformFailed", "finishDone", "finishFailed"}
+AsyncSteps == {"asyncNext", "asyncReturn", "asyncItem", "asyncFailed", "asyncReturned"}
 
 WebPairs(s, this, name) ==
   CASE name = "URLSearchParams" -> URLSearchParams_pairs(s, this)
@@ -20761,7 +21044,10 @@ WebBroadcastChannelBuiltin(s, f, m, this, args, nt) ==
     [] m = "close" -> LET r == WebOperation(s, "BroadcastChannel", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE BroadcastChannel_close(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"BroadcastChannel", m>>)
 WebByteLengthQueuingStrategyBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"ByteLengthQueuingStrategy", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "ByteLengthQueuingStrategy", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "QueuingStrategyInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ByteLengthQueuingStrategy_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get highWaterMark" -> IF ~WebIs(s, this, "ByteLengthQueuingStrategy") THEN ThrowTypeError(s) ELSE ByteLengthQueuingStrategy_get_highWaterMark(s, this)
+    [] m = "get size" -> IF ~WebIs(s, this, "ByteLengthQueuingStrategy") THEN ThrowTypeError(s) ELSE ByteLengthQueuingStrategy_get_size(s, this)
+    [] OTHER -> WebStop(<<"ByteLengthQueuingStrategy", m>>)
 WebCharacterDataBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get data" -> IF ~WebIs(s, this, "CharacterData") THEN ThrowTypeError(s) ELSE CharacterData_get_data(s, this)
@@ -21046,7 +21332,9 @@ WebCompositionEventBuiltin(s, f, m, this, args, nt) ==
     [] m = "get data" -> IF ~WebIs(s, this, "CompositionEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "data", Null)
     [] OTHER -> WebStop(<<"CompositionEvent", m>>)
 WebCompressionStreamBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"CompressionStream", m>>)
+  CASE m = "get readable" -> IF ~WebIs(s, this, "CompressionStream") THEN ThrowTypeError(s) ELSE GenericTransformStream_get_readable(s, this)
+    [] m = "get writable" -> IF ~WebIs(s, this, "CompressionStream") THEN ThrowTypeError(s) ELSE GenericTransformStream_get_writable(s, this)
+    [] OTHER -> WebStop(<<"CompressionStream", m>>)
 WebConstantSourceNodeBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"ConstantSourceNode", m>>)
 WebContentVisibilityAutoStateChangeEventBuiltin(s, f, m, this, args, nt) ==
@@ -21067,7 +21355,10 @@ WebCookieStoreManagerBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"CookieStoreManager", m>>)
 WebCountQueuingStrategyBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"CountQueuingStrategy", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "CountQueuingStrategy", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "QueuingStrategyInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CountQueuingStrategy_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get highWaterMark" -> IF ~WebIs(s, this, "CountQueuingStrategy") THEN ThrowTypeError(s) ELSE CountQueuingStrategy_get_highWaterMark(s, this)
+    [] m = "get size" -> IF ~WebIs(s, this, "CountQueuingStrategy") THEN ThrowTypeError(s) ELSE CountQueuingStrategy_get_size(s, this)
+    [] OTHER -> WebStop(<<"CountQueuingStrategy", m>>)
 WebCredentialBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"Credential", m>>)
@@ -21164,7 +21455,9 @@ WebDataTransferItemListBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"DataTransferItemList", m>>)
 WebDecompressionStreamBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"DecompressionStream", m>>)
+  CASE m = "get readable" -> IF ~WebIs(s, this, "DecompressionStream") THEN ThrowTypeError(s) ELSE GenericTransformStream_get_readable(s, this)
+    [] m = "get writable" -> IF ~WebIs(s, this, "DecompressionStream") THEN ThrowTypeError(s) ELSE GenericTransformStream_get_writable(s, this)
+    [] OTHER -> WebStop(<<"DecompressionStream", m>>)
 WebDelayNodeBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"DelayNode", m>>)
 WebDeviceMotionEventBuiltin(s, f, m, this, args, nt) ==
@@ -21795,7 +22088,12 @@ WebFileSystemFileHandleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"FileSystemFileHandle", m>>)
 WebWritableStreamBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"WritableStream", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "WritableStream", args, nt, <<<<[t |-> [k |-> "object"], opt |-> TRUE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "QueuingStrategy"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WritableStream_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get locked" -> IF ~WebIs(s, this, "WritableStream") THEN ThrowTypeError(s) ELSE WritableStream_get_locked(s, this)
+    [] m = "abort" -> WebPromise(LET r == WebOperation(s, "WritableStream", FALSE, this, args, <<<<[t |-> [k |-> "any"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WritableStream_abort(r.s, Val(r).this, Val(r).args))
+    [] m = "close" -> WebPromise(LET r == WebOperation(s, "WritableStream", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WritableStream_close(r.s, Val(r).this, Val(r).args))
+    [] m = "getWriter" -> LET r == WebOperation(s, "WritableStream", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WritableStream_getWriter(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"WritableStream", m>>)
 WebFileSystemWritableFileStreamBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"FileSystemWritableFileStream", m>>)
@@ -24436,19 +24734,50 @@ WebRangeBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"Range", m>>)
 WebReadableByteStreamControllerBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get byobRequest" -> IF ~WebIs(s, this, "ReadableByteStreamController") THEN ThrowTypeError(s) ELSE ReadableByteStreamController_get_byobRequest(s, this)
+    [] m = "get desiredSize" -> IF ~WebIs(s, this, "ReadableByteStreamController") THEN ThrowTypeError(s) ELSE ReadableByteStreamController_get_desiredSize(s, this)
+    [] m = "close" -> LET r == WebOperation(s, "ReadableByteStreamController", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE ReadableByteStreamController_close(r.s, Val(r).this, Val(r).args)
+    [] m = "enqueue" -> LET r == WebOperation(s, "ReadableByteStreamController", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ReadableByteStreamController_enqueue(r.s, Val(r).this, Val(r).args)
+    [] m = "error" -> LET r == WebOperation(s, "ReadableByteStreamController", FALSE, this, args, <<<<[t |-> [k |-> "any"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ReadableByteStreamController_error(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"ReadableByteStreamController", m>>)
 WebReadableStreamBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"ReadableStream", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "ReadableStream", args, nt, <<<<[t |-> [k |-> "object"], opt |-> TRUE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "QueuingStrategy"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE ReadableStream_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get locked" -> IF ~WebIs(s, this, "ReadableStream") THEN ThrowTypeError(s) ELSE ReadableStream_get_locked(s, this)
+    [] m = "cancel" -> WebPromise(LET r == WebOperation(s, "ReadableStream", FALSE, this, args, <<<<[t |-> [k |-> "any"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ReadableStream_cancel(r.s, Val(r).this, Val(r).args))
+    [] m = "getReader" -> LET r == WebOperation(s, "ReadableStream", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "ReadableStreamGetReaderOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE ReadableStream_getReader(r.s, Val(r).this, Val(r).args)
+    [] m = "pipeThrough" -> LET r == WebOperation(s, "ReadableStream", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "ReadableWritablePair"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "StreamPipeOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE ReadableStream_pipeThrough(r.s, Val(r).this, Val(r).args)
+    [] m = "pipeTo" -> WebPromise(LET r == WebOperation(s, "ReadableStream", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "WritableStream"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "StreamPipeOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE ReadableStream_pipeTo(r.s, Val(r).this, Val(r).args))
+    [] m = "tee" -> LET r == WebOperation(s, "ReadableStream", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE ReadableStream_tee(r.s, Val(r).this, Val(r).args)
+    [] m = "static from" -> LET r == WebOperation(s, "ReadableStream", TRUE, this, args, <<<<[t |-> [k |-> "async_sequence", t |-> [k |-> "any"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ReadableStream_from(r.s, Val(r).this, Val(r).args)
+    [] m = "values" -> LET r == WebOperation(s, "ReadableStream", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "ReadableStreamIteratorOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebAsyncIteration(r.s, Val(r).this, "ReadableStream", Val(r).args[1])
+    [] OTHER -> WebStop(<<"ReadableStream", m>>)
 WebReadableStreamBYOBReaderBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"ReadableStreamBYOBReader", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "ReadableStreamBYOBReader", args, nt, <<<<[t |-> [k |-> "interface", name |-> "ReadableStream"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ReadableStreamBYOBReader_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get closed" -> IF ~WebIs(s, this, "ReadableStreamBYOBReader") THEN ThrowTypeError(s) ELSE ReadableStreamGenericReader_get_closed(s, this)
+    [] m = "read" -> WebPromise(LET r == WebOperation(s, "ReadableStreamBYOBReader", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ReadableStreamBYOBReaderReadOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE ReadableStreamBYOBReader_read(r.s, Val(r).this, Val(r).args))
+    [] m = "releaseLock" -> LET r == WebOperation(s, "ReadableStreamBYOBReader", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE ReadableStreamBYOBReader_releaseLock(r.s, Val(r).this, Val(r).args)
+    [] m = "cancel" -> WebPromise(LET r == WebOperation(s, "ReadableStreamBYOBReader", FALSE, this, args, <<<<[t |-> [k |-> "any"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ReadableStreamGenericReader_cancel(r.s, Val(r).this, Val(r).args))
+    [] OTHER -> WebStop(<<"ReadableStreamBYOBReader", m>>)
 WebReadableStreamBYOBRequestBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get view" -> IF ~WebIs(s, this, "ReadableStreamBYOBRequest") THEN ThrowTypeError(s) ELSE ReadableStreamBYOBRequest_get_view(s, this)
+    [] m = "respond" -> LET r == WebOperation(s, "ReadableStreamBYOBRequest", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ReadableStreamBYOBRequest_respond(r.s, Val(r).this, Val(r).args)
+    [] m = "respondWithNewView" -> LET r == WebOperation(s, "ReadableStreamBYOBRequest", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ReadableStreamBYOBRequest_respondWithNewView(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"ReadableStreamBYOBRequest", m>>)
 WebReadableStreamDefaultControllerBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get desiredSize" -> IF ~WebIs(s, this, "ReadableStreamDefaultController") THEN ThrowTypeError(s) ELSE ReadableStreamDefaultController_get_desiredSize(s, this)
+    [] m = "close" -> LET r == WebOperation(s, "ReadableStreamDefaultController", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE ReadableStreamDefaultController_close(r.s, Val(r).this, Val(r).args)
+    [] m = "enqueue" -> LET r == WebOperation(s, "ReadableStreamDefaultController", FALSE, this, args, <<<<[t |-> [k |-> "any"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ReadableStreamDefaultController_enqueue(r.s, Val(r).this, Val(r).args)
+    [] m = "error" -> LET r == WebOperation(s, "ReadableStreamDefaultController", FALSE, this, args, <<<<[t |-> [k |-> "any"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ReadableStreamDefaultController_error(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"ReadableStreamDefaultController", m>>)
 WebReadableStreamDefaultReaderBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"ReadableStreamDefaultReader", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "ReadableStreamDefaultReader", args, nt, <<<<[t |-> [k |-> "interface", name |-> "ReadableStream"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ReadableStreamDefaultReader_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get closed" -> IF ~WebIs(s, this, "ReadableStreamDefaultReader") THEN ThrowTypeError(s) ELSE ReadableStreamGenericReader_get_closed(s, this)
+    [] m = "read" -> WebPromise(LET r == WebOperation(s, "ReadableStreamDefaultReader", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE ReadableStreamDefaultReader_read(r.s, Val(r).this, Val(r).args))
+    [] m = "releaseLock" -> LET r == WebOperation(s, "ReadableStreamDefaultReader", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE ReadableStreamDefaultReader_releaseLock(r.s, Val(r).this, Val(r).args)
+    [] m = "cancel" -> WebPromise(LET r == WebOperation(s, "ReadableStreamDefaultReader", FALSE, this, args, <<<<[t |-> [k |-> "any"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ReadableStreamGenericReader_cancel(r.s, Val(r).this, Val(r).args))
+    [] OTHER -> WebStop(<<"ReadableStreamDefaultReader", m>>)
 WebRemotePlaybackBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get onconnecting" -> IF ~WebIs(s, this, "RemotePlayback") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("connecting"))
@@ -25283,11 +25612,15 @@ WebTaskSignalBuiltin(s, f, m, this, args, nt) ==
 WebTextDecoderBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"TextDecoder", m>>)
 WebTextDecoderStreamBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"TextDecoderStream", m>>)
+  CASE m = "get readable" -> IF ~WebIs(s, this, "TextDecoderStream") THEN ThrowTypeError(s) ELSE GenericTransformStream_get_readable(s, this)
+    [] m = "get writable" -> IF ~WebIs(s, this, "TextDecoderStream") THEN ThrowTypeError(s) ELSE GenericTransformStream_get_writable(s, this)
+    [] OTHER -> WebStop(<<"TextDecoderStream", m>>)
 WebTextEncoderBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"TextEncoder", m>>)
 WebTextEncoderStreamBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"TextEncoderStream", m>>)
+  CASE m = "get readable" -> IF ~WebIs(s, this, "TextEncoderStream") THEN ThrowTypeError(s) ELSE GenericTransformStream_get_readable(s, this)
+    [] m = "get writable" -> IF ~WebIs(s, this, "TextEncoderStream") THEN ThrowTypeError(s) ELSE GenericTransformStream_get_writable(s, this)
+    [] OTHER -> WebStop(<<"TextEncoderStream", m>>)
 WebTextEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"TextEvent", m>>)
@@ -25343,9 +25676,16 @@ WebTrackEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "TrackEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "TrackEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"TrackEvent", m>>)
 WebTransformStreamBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"TransformStream", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "TransformStream", args, nt, <<<<[t |-> [k |-> "object"], opt |-> TRUE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "QueuingStrategy"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined], [t |-> [k |-> "dictionary", name |-> "QueuingStrategy"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE TransformStream_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get readable" -> IF ~WebIs(s, this, "TransformStream") THEN ThrowTypeError(s) ELSE TransformStream_get_readable(s, this)
+    [] m = "get writable" -> IF ~WebIs(s, this, "TransformStream") THEN ThrowTypeError(s) ELSE TransformStream_get_writable(s, this)
+    [] OTHER -> WebStop(<<"TransformStream", m>>)
 WebTransformStreamDefaultControllerBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get desiredSize" -> IF ~WebIs(s, this, "TransformStreamDefaultController") THEN ThrowTypeError(s) ELSE TransformStreamDefaultController_get_desiredSize(s, this)
+    [] m = "enqueue" -> LET r == WebOperation(s, "TransformStreamDefaultController", FALSE, this, args, <<<<[t |-> [k |-> "any"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE TransformStreamDefaultController_enqueue(r.s, Val(r).this, Val(r).args)
+    [] m = "error" -> LET r == WebOperation(s, "TransformStreamDefaultController", FALSE, this, args, <<<<[t |-> [k |-> "any"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE TransformStreamDefaultController_error(r.s, Val(r).this, Val(r).args)
+    [] m = "terminate" -> LET r == WebOperation(s, "TransformStreamDefaultController", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE TransformStreamDefaultController_terminate(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"TransformStreamDefaultController", m>>)
 WebTransitionEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "TransitionEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "TransitionEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
@@ -25950,9 +26290,19 @@ WebWorkerBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"Worker", m>>)
 WebWritableStreamDefaultControllerBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get signal" -> IF ~WebIs(s, this, "WritableStreamDefaultController") THEN ThrowTypeError(s) ELSE WritableStreamDefaultController_get_signal(s, this)
+    [] m = "error" -> LET r == WebOperation(s, "WritableStreamDefaultController", FALSE, this, args, <<<<[t |-> [k |-> "any"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WritableStreamDefaultController_error(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"WritableStreamDefaultController", m>>)
 WebWritableStreamDefaultWriterBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"WritableStreamDefaultWriter", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "WritableStreamDefaultWriter", args, nt, <<<<[t |-> [k |-> "interface", name |-> "WritableStream"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WritableStreamDefaultWriter_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get closed" -> IF ~WebIs(s, this, "WritableStreamDefaultWriter") THEN ThrowTypeError(s) ELSE WritableStreamDefaultWriter_get_closed(s, this)
+    [] m = "get desiredSize" -> IF ~WebIs(s, this, "WritableStreamDefaultWriter") THEN ThrowTypeError(s) ELSE WritableStreamDefaultWriter_get_desiredSize(s, this)
+    [] m = "get ready" -> IF ~WebIs(s, this, "WritableStreamDefaultWriter") THEN ThrowTypeError(s) ELSE WritableStreamDefaultWriter_get_ready(s, this)
+    [] m = "abort" -> WebPromise(LET r == WebOperation(s, "WritableStreamDefaultWriter", FALSE, this, args, <<<<[t |-> [k |-> "any"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WritableStreamDefaultWriter_abort(r.s, Val(r).this, Val(r).args))
+    [] m = "close" -> WebPromise(LET r == WebOperation(s, "WritableStreamDefaultWriter", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WritableStreamDefaultWriter_close(r.s, Val(r).this, Val(r).args))
+    [] m = "releaseLock" -> LET r == WebOperation(s, "WritableStreamDefaultWriter", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WritableStreamDefaultWriter_releaseLock(r.s, Val(r).this, Val(r).args)
+    [] m = "write" -> WebPromise(LET r == WebOperation(s, "WritableStreamDefaultWriter", FALSE, this, args, <<<<[t |-> [k |-> "any"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WritableStreamDefaultWriter_write(r.s, Val(r).this, Val(r).args))
+    [] OTHER -> WebStop(<<"WritableStreamDefaultWriter", m>>)
 WebXMLDocumentBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"XMLDocument", m>>)
@@ -25993,14 +26343,35 @@ WebXPathResultBuiltin(s, f, m, this, args, nt) ==
 WebXSLTProcessorBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"XSLTProcessor", m>>)
 WebconsoleBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"console", m>>)
+  CASE m = "assert" -> LET r == WebOperation(s, "console", TRUE, this, args, <<<<[t |-> [k |-> "boolean"], opt |-> TRUE, rest |-> FALSE, default |-> False], [t |-> [k |-> "any"], opt |-> FALSE, rest |-> TRUE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Console_assert(r.s, Val(r).this, Val(r).args)
+    [] m = "clear" -> LET r == WebOperation(s, "console", TRUE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Console_clear(r.s, Val(r).this, Val(r).args)
+    [] m = "debug" -> LET r == WebOperation(s, "console", TRUE, this, args, <<<<[t |-> [k |-> "any"], opt |-> FALSE, rest |-> TRUE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Console_debug(r.s, Val(r).this, Val(r).args)
+    [] m = "error" -> LET r == WebOperation(s, "console", TRUE, this, args, <<<<[t |-> [k |-> "any"], opt |-> FALSE, rest |-> TRUE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Console_error(r.s, Val(r).this, Val(r).args)
+    [] m = "info" -> LET r == WebOperation(s, "console", TRUE, this, args, <<<<[t |-> [k |-> "any"], opt |-> FALSE, rest |-> TRUE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Console_info(r.s, Val(r).this, Val(r).args)
+    [] m = "log" -> LET r == WebOperation(s, "console", TRUE, this, args, <<<<[t |-> [k |-> "any"], opt |-> FALSE, rest |-> TRUE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Console_log(r.s, Val(r).this, Val(r).args)
+    [] m = "table" -> LET r == WebOperation(s, "console", TRUE, this, args, <<<<[t |-> [k |-> "any"], opt |-> TRUE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "sequence", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Console_table(r.s, Val(r).this, Val(r).args)
+    [] m = "trace" -> LET r == WebOperation(s, "console", TRUE, this, args, <<<<[t |-> [k |-> "any"], opt |-> FALSE, rest |-> TRUE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Console_trace(r.s, Val(r).this, Val(r).args)
+    [] m = "warn" -> LET r == WebOperation(s, "console", TRUE, this, args, <<<<[t |-> [k |-> "any"], opt |-> FALSE, rest |-> TRUE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Console_warn(r.s, Val(r).this, Val(r).args)
+    [] m = "dir" -> LET r == WebOperation(s, "console", TRUE, this, args, <<<<[t |-> [k |-> "any"], opt |-> TRUE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "object"]], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Console_dir(r.s, Val(r).this, Val(r).args)
+    [] m = "dirxml" -> LET r == WebOperation(s, "console", TRUE, this, args, <<<<[t |-> [k |-> "any"], opt |-> FALSE, rest |-> TRUE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Console_dirxml(r.s, Val(r).this, Val(r).args)
+    [] m = "count" -> LET r == WebOperation(s, "console", TRUE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Str(N("default"))]>>>>) IN IF IsAbrupt(r) THEN r ELSE Console_count(r.s, Val(r).this, Val(r).args)
+    [] m = "countReset" -> LET r == WebOperation(s, "console", TRUE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Str(N("default"))]>>>>) IN IF IsAbrupt(r) THEN r ELSE Console_countReset(r.s, Val(r).this, Val(r).args)
+    [] m = "group" -> LET r == WebOperation(s, "console", TRUE, this, args, <<<<[t |-> [k |-> "any"], opt |-> FALSE, rest |-> TRUE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Console_group(r.s, Val(r).this, Val(r).args)
+    [] m = "groupCollapsed" -> LET r == WebOperation(s, "console", TRUE, this, args, <<<<[t |-> [k |-> "any"], opt |-> FALSE, rest |-> TRUE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Console_groupCollapsed(r.s, Val(r).this, Val(r).args)
+    [] m = "groupEnd" -> LET r == WebOperation(s, "console", TRUE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Console_groupEnd(r.s, Val(r).this, Val(r).args)
+    [] m = "time" -> LET r == WebOperation(s, "console", TRUE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Str(N("default"))]>>>>) IN IF IsAbrupt(r) THEN r ELSE Console_time(r.s, Val(r).this, Val(r).args)
+    [] m = "timeLog" -> LET r == WebOperation(s, "console", TRUE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Str(N("default"))], [t |-> [k |-> "any"], opt |-> FALSE, rest |-> TRUE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Console_timeLog(r.s, Val(r).this, Val(r).args)
+    [] m = "timeEnd" -> LET r == WebOperation(s, "console", TRUE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Str(N("default"))]>>>>) IN IF IsAbrupt(r) THEN r ELSE Console_timeEnd(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"console", m>>)
 WebChain(name) == IF name = "" THEN {} ELSE {name} \cup WebChain(WebParents[name])
 WebIsPlatform(s, v) == IsObject(v) /\ "iface" \in DOMAIN O(s, v).slots
 WebIs(s, v, name) == IsObject(v) /\ "iface" \in DOMAIN O(s, v).slots /\ name \in WebAncestors[O(s, v).slots.iface]
 WebGlobalThis(s, this) == IF IsNullish(this) THEN Intrinsic(s, "GlobalObject") ELSE this
 WebAllocWith(s, name, proto, class, slots) ==
   LET own == O(s, Intrinsic(s, "WebOwn" \o name))
-  IN Alloc(s, [MakeObject(proto, class, [iface |-> name] @@ slots) EXCEPT !.props = own.props, !.keys = own.keys])
+      held == IF s.realmId = 1 THEN [iface |-> name] ELSE [iface |-> name, realm |-> s.realmId]
+  IN Alloc(s, [MakeObject(proto, class, held @@ slots) EXCEPT !.props = own.props, !.keys = own.keys])
+WebHomeOf(s, v) == LET slots == O(s, v).slots IN IF "realm" \in DOMAIN slots THEN slots.realm ELSE 1
 WebClass(name) == IF name \in DOMAIN WebExotics THEN "exotic" ELSE "platform"
 WebAlloc(s, name, slots) == WebAllocWith(s, name, Intrinsic(s, "Web" \o name \o "Prototype"), WebClass(name), slots)
 WebStop(id) == Assert(FALSE, "tla-ts can't run the browser's " \o id[1] \o "." \o id[2] \o " yet")
@@ -26284,8 +26655,22 @@ WebPairIteration(s, this, name, m, args) ==
   IF ~WebIs(s, this, name) THEN ThrowTypeError(s)
   ELSE IF m = "forEach" THEN
     IF ~IsCallable(s, Arg(args, 1)) THEN ThrowTypeError(s) ELSE WebForEachPair(s, this, name, Arg(args, 1), Arg(args, 2), 1)
-  ELSE LET it == Alloc(s, MakeObject(Intrinsic(s, "WebIteratorPrototype"), "webIterator",
-                                     [target |-> this, name |-> name, kind |-> m, index |-> 1])) IN Ok(it.s, it.v)
+  ELSE LET proto == WebIteratorPrototype(s, name, "")
+           it == Alloc(proto.s, MakeObject(proto.v, "webIterator", [target |-> this, name |-> name, kind |-> m, index |-> 1])) IN Ok(it.s, it.v)
+WebIteratorPrototype(s, name, kind) ==
+  LET known == WebPage(s).iteratorPrototypes
+      key == kind \o name
+      family == "Web" \o kind \o "Iterator"
+      tag == O(s, Intrinsic(s, "Web" \o name \o "Prototype")).props[NamedBucket][SymToStringTag].value.value
+      made == Alloc(s, PutProp(MakeObject(Intrinsic(s, kind \o "IteratorPrototype"), "ordinary", [none |-> TRUE]), SymToStringTag,
+                               DataDesc(Str(tag \o (IF kind = "" THEN N(" Iterator") ELSE N(" AsyncIterator"))), FALSE, FALSE, TRUE)))
+      Put(state, k, f) == SetO(state, made.v, PutProp(O(state, made.v), k, DataDesc(f, TRUE, TRUE, TRUE)))
+      next == BuiltinForKey(made.s, <<family, "next">>, 0, SV("next"), <<>>)
+      s1 == Put(next.s, SV("next"), next.v)
+      back == BuiltinForKey(s1, <<family, "return">>, 1, SV("return"), <<>>)
+      s2 == IF kind = "" THEN s1 ELSE Put(back.s, SV("return"), back.v)
+  IN IF key \in DOMAIN known THEN [s |-> s, v |-> known[key]]
+     ELSE [s |-> SetWebPage(s2, [iteratorPrototypes |-> (key :> made.v) @@ known]), v |-> made.v]
 WebForEachPair(s, this, name, callback, thisArg, i) ==
   LET pairs == WebPairs(s, this, name) IN
   IF i > Len(pairs) THEN Ok(s, Undefined) ELSE
@@ -26315,7 +26700,9 @@ WebInterfaceObjects(s, realm, x) ==
                     EXCEPT !.slots.initialName = x.units]
       own == MakeObject(Null, "ordinary", [none |-> TRUE])
   IN IF x.kind = "namespace"
-     THEN <<PutProp(MakeObject(At("ObjectPrototype"), "ordinary", [none |-> TRUE]), SymToStringTag, DataDesc(Str(x.units), FALSE, FALSE, TRUE)), own, own>>
+     THEN <<PutProp(MakeObject(IF x.name = "console" THEN At("WebconsolePrototype") ELSE At("ObjectPrototype"), "ordinary", [none |-> TRUE]), SymToStringTag,
+                    DataDesc(Str(x.units), FALSE, FALSE, TRUE)),
+            MakeObject(At("ObjectPrototype"), "ordinary", [none |-> TRUE]), own>>
      ELSE <<PutProp(interface, SV("prototype"), DataDesc(At("Web" \o x.name \o "Prototype"), FALSE, FALSE, FALSE)),
             IF x.isGlobal THEN [prototype EXCEPT !.class = "immutableProto"] ELSE prototype, own>>
 AddWebProperty(s, p) ==
@@ -26352,6 +26739,8 @@ AddWebIterable(s, owner, p) ==
                 values == Method(WithValue(keys.s, SV("keys"), keys.v, TRUE), SV("values"), "values", 0)
                 each == Method(WithValue(values.s, SV("values"), values.v, TRUE), SV("forEach"), "forEach", 1)
             IN WithValue(each.s, SV("forEach"), each.v, TRUE)
+       [] p.kind = "asyncValue" ->
+            LET values == Method(s, SV("values"), "values", 0) IN WithValue(WithValue(values.s, SV("values"), values.v, TRUE), SymAsyncIterator, values.v, FALSE)
        [] OTHER -> s
 AddWebProperties(s, first, last) ==
   IF first = last THEN AddWebProperty(s, WebRealmMembers[first])
@@ -26373,19 +26762,14 @@ WebRealm(s) ==
   LET offset == s.objs.size
       realm == s.realm @@ [name \in DOMAIN WebIntrinsicIndex |-> offset + WebIntrinsicIndex[name]]
       agent == MakeObject(Null, "cell", WebAgentStart @@ WebPageStart)
-      iterator == PutProp(MakeObject(Intrinsic(s, "IteratorPrototype"), "ordinary", [none |-> TRUE]), SymToStringTag,
-                          DataDesc(SV("Iterator"), FALSE, FALSE, TRUE))
       named == PutProp([MakeObject(Obj(realm["WebEventTargetPrototype"]), "exotic", [isWindowProperties |-> TRUE, page |-> s.realmId]) EXCEPT !.class = "exotic"],
                        SymToStringTag, DataDesc(SV("WindowProperties"), FALSE, FALSE, TRUE))
-      objects == <<agent, iterator, named>> \o ConcatMap(WebInterfaces, LAMBDA x : WebInterfaceObjects(s, realm, x))
+      objects == <<agent, named>> \o ConcatMap(WebInterfaces, LAMBDA x : WebInterfaceObjects(s, realm, x))
       s0 == [s EXCEPT !.objs = HeapAppendFrom(@, objects, 1), !.realm = realm, !.realms[s.realmId].intrinsics = realm]
       global == Intrinsic(s0, "GlobalObject")
       s1 == SetO(s0, global, [O(s0, global) EXCEPT !.proto = Intrinsic(s0, "WebWindowPrototype"), !.class = "immutableProto",
                                                    !.slots = [iface |-> "Window", page |-> s.realmId, listeners |-> <<>>, handlers |-> <<>>] @@ @])
-      next == BuiltinForKey(s1, <<"WebIterator", "next">>, 0, SV("next"), <<>>)
-      s2 == SetO(next.s, Intrinsic(next.s, "WebIteratorPrototype"),
-                 PutProp(O(next.s, Intrinsic(next.s, "WebIteratorPrototype")), SV("next"), DataDesc(next.v, TRUE, TRUE, TRUE)))
-  IN WebInheritOwn(AddWebProperties(AddWebGlobals(s2, 1, Len(WebInterfaces)), 1, Len(WebRealmMembers)), 1)
+  IN WebInheritOwn(AddWebProperties(AddWebGlobals(s1, 1, Len(WebInterfaces)), 1, Len(WebRealmMembers)), 1)
 WebInheritOwn(s, i) ==
   IF i > Len(WebHeirs) THEN s ELSE
   LET own == Intrinsic(s, WebHeirs[i][1])
@@ -27322,7 +27706,8 @@ WebAbortEach(s, signals) ==
 WebRunAborts(s, signal, algorithms) ==
   IF algorithms = <<>> THEN s ELSE
   LET algorithm == Head(algorithms)
-  IN WebRunAborts(CASE algorithm.kind = "listener" -> WebRemoveListener(s, algorithm.target, algorithm.id), signal, Tail(algorithms))
+  IN WebRunAborts(CASE algorithm.kind = "listener" -> WebRemoveListener(s, algorithm.target, algorithm.id)
+                       [] algorithm.kind = "pipe" -> PipeAbort(s, algorithm.cell), signal, Tail(algorithms))
 AbortSignal_any(s, this, a) ==
   LET signals == a[1]
       result == WebNewSignal(s)
@@ -32276,7 +32661,7 @@ WebSerializeKeys(r, n, v, keys, i, acc) ==
      ELSE WebSerializeKeys(item, n, v, keys, i + 1, Append(acc, <<keys[i], Val(item)>>))
 WebSerializePlatform(r, v, slots) ==
   LET nested == IF slots.iface \in DOMAIN WebNestedSlots THEN WebNestedSlots[slots.iface] ELSE <<>>
-      plain == [name \in DOMAIN slots \ {nested[i].name : i \in DOMAIN nested} |-> slots[name]]
+      plain == [name \in (DOMAIN slots \ {"realm"}) \ {nested[i].name : i \in DOMAIN nested} |-> slots[name]]
   IN IF slots.iface \notin WebSerializables THEN WebCloneError(r)
      ELSE WebSerializeSlots(WebCloneAdd(r, v, [kind |-> "platform", slots |-> plain, entries |-> <<>>]), Len(r.records) + 1, slots, nested, <<>>)
 WebSerializeSlots(r, n, slots, nested, acc) ==
@@ -32338,14 +32723,14 @@ WebDeserializeSlots(r, entries) ==
   LET entry == Head(entries)
       all == WebDeserializeEach(r.d, entry.items, <<>>)
   IN WebDeserializeSlots([r EXCEPT !.d = [all.d EXCEPT !.s = SetSlots(@, r.v, (entry.name :> (IF entry.isMany THEN all.v ELSE all.v[1])))]], Tail(entries))
-WebIsTransferable(s, v) == IsBuffer(s, v, FALSE) \/ WebIs(s, v, "MessagePort")
+WebIsTransferable(s, v) == IsBuffer(s, v, FALSE) \/ WebIs(s, v, "MessagePort") \/ StreamIsTransferable(s, v)
 WebSerializeWith(s, value, transfer) ==
   LET n == Len(transfer)
       start == [WebCloneStart(s) EXCEPT !.known = [id \in {transfer[i].id : i \in 1..n} |-> CHOOSE i \in 1..n : transfer[i].id = id],
                                         !.records = [i \in 1..n |-> [kind |-> "transferred"]]]
       r == WebSerialize(start, value)
       isBad == (\E i \in 1..n : ~WebIsTransferable(s, transfer[i])) \/ Cardinality(DOMAIN start.known) # n
-      isGone == \E i \in 1..n : O(r.s, transfer[i]).slots["detached"]
+      isGone == \E i \in 1..n : ~StreamIsTransferable(s, transfer[i]) /\ O(r.s, transfer[i]).slots["detached"]
   IN IF isBad THEN WebThrow(s, "DataCloneError") ELSE IF IsAbrupt(r) THEN Abrupt(r.s, r.c) ELSE IF isGone THEN WebThrow(r.s, "DataCloneError")
      ELSE LET taken == WebTakeEach(r.s, transfer, <<>>)
           IN IF IsAbrupt(taken) THEN taken ELSE Ok(taken.s, [value |-> Val(r), records |-> r.records, holders |-> Val(taken)])
@@ -32353,13 +32738,16 @@ WebTakeEach(s, transfer, acc) ==
   IF transfer = <<>> THEN Ok(s, acc) ELSE
   LET v == Head(transfer)
       slots == O(s, v).slots
-  IN IF WebIs(s, v, "MessagePort") THEN WebTakeEach(SetSlots(s, v, [detached |-> TRUE]), Tail(transfer), Append(acc, [kind |-> "port", port |-> slots.port]))
+      sent == StreamSend(s, v)
+  IN IF StreamIsTransferable(s, v) THEN IF IsAbrupt(sent) THEN sent ELSE WebTakeEach(sent.s, Tail(transfer), Append(acc, Val(sent)))
+     ELSE IF WebIs(s, v, "MessagePort") THEN WebTakeEach(SetSlots(s, v, [detached |-> TRUE]), Tail(transfer), Append(acc, [kind |-> "port", port |-> slots.port]))
      ELSE IF slots.immutable THEN ThrowTypeError(s)
      ELSE WebTakeEach(DetachArrayBuffer(s, v), Tail(transfer), Append(acc, [kind |-> "arrayBuffer", data |-> slots.data, max |-> slots.max]))
 WebReceiveEach(s, holders, acc) ==
   IF holders = <<>> THEN [s |-> s, v |-> acc] ELSE
   LET holder == Head(holders)
       made == IF holder.kind = "port" THEN WebReceivePort(s, holder.port)
+              ELSE IF holder.kind \in {"readable", "writable", "transform"} THEN StreamReceive(s, holder)
               ELSE Alloc(s, MakeObject(Intrinsic(s, "ArrayBufferPrototype"), "arrayBuffer",
                                        [data |-> holder.data, detached |-> FALSE, immutable |-> FALSE, shared |-> FALSE, max |-> holder.max]))
   IN WebReceiveEach(made.s, Tail(holders), Append(acc, made.v))
@@ -32415,15 +32803,16 @@ WebPorts(s) == WebState(s).ports
 WebPutPort(s, id, port) == SetWebState(s, [ports |-> (id :> port) @@ WebPorts(s)])
 WebNewPort(s, id, peer) ==
   LET made == WebAlloc(s, "MessagePort", [port |-> id, detached |-> FALSE, listeners |-> <<>>, handlers |-> <<>>])
-  IN [s |-> WebPutPort(made.s, id, [peer |-> peer, object |-> made.v, page |-> s.realmId, queue |-> <<>>, isEnabled |-> FALSE]), v |-> made.v]
+  IN [s |-> WebPutPort(made.s, id, [peer |-> peer, object |-> made.v, page |-> s.realmId, queue |-> <<>>, isEnabled |-> FALSE, sink |-> Absent]), v |-> made.v]
 WebReceivePort(s, id) ==
   LET made == WebAlloc(s, "MessagePort", [port |-> id, detached |-> FALSE, listeners |-> <<>>, handlers |-> <<>>])
   IN [s |-> WebPutPort(made.s, id, [WebPorts(s)[id] EXCEPT !.object = made.v, !.page = s.realmId, !.isEnabled = FALSE]), v |-> made.v]
-MessageChannel_new(s, this, a) ==
+WebNewChannel(s) ==
   LET n == Cardinality(DOMAIN WebPorts(s))
       first == WebNewPort(s, n + 1, n + 2)
       second == WebNewPort(first.s, n + 2, n + 1)
-  IN Ok(SetSlots(second.s, this, [port1 |-> first.v, port2 |-> second.v]), this)
+  IN [s |-> second.s, port1 |-> first.v, port2 |-> second.v, id2 |-> n + 2]
+MessageChannel_new(s, this, a) == LET made == WebNewChannel(s) IN Ok(SetSlots(made.s, this, [port1 |-> made.port1, port2 |-> made.port2]), this)
 MessageChannel_get_port1(s, this) == Ok(s, O(s, this).slots.port1)
 MessageChannel_get_port2(s, this) == Ok(s, O(s, this).slots.port2)
 WebPortTasks(s, id, count) ==
@@ -32457,7 +32846,8 @@ WebRunPort(s, task) ==
   LET port == WebPorts(s)[task.port]
       s1 == WebPutPort(s, task.port, [port EXCEPT !.queue = Tail(@)])
   IN IF port.queue = <<>> \/ ~port.isEnabled THEN s
-     ELSE EnterRealm(WebFireMessage(EnterRealm(s1, port.page), port.object, Head(port.queue), <<>>), s.realmId)
+     ELSE LET s2 == EnterRealm(s1, port.page)
+          IN EnterRealm(IF port.sink = Absent THEN WebFireMessage(s2, port.object, Head(port.queue), <<>>) ELSE StreamPortMessage(s2, port.sink, Head(port.queue)), s.realmId)
 BroadcastChannel_new(s, this, a) ==
   Ok(SetWebState(SetSlots(s, this, [name |-> a[1], isClosed |-> FALSE, page |-> s.realmId, listeners |-> <<>>, handlers |-> <<>>]),
                  [channels |-> Append(WebState(s).channels, this)]), this)
@@ -32476,4 +32866,1097 @@ BroadcastChannel_postMessage(s, this, a) ==
 BroadcastChannel_close(s, this, a) ==
   Ok(SetWebState(SetSlots(s, this, [isClosed |-> TRUE]), [channels |-> Remove(WebState(s).channels, this)]), Undefined)
 WebRunBroadcast(s, task) == IF O(s, task.target).slots.isClosed THEN s ELSE WebFireMessage(s, task.target, task.message, task.fields)
+StreamNewPromise(s) ==
+  Alloc(s, MakeObject(Intrinsic(s, "PromisePrototype"), "promise",
+                      [state |-> "pending", result |-> Undefined, fulfillReactions |-> <<>>, rejectReactions |-> <<>>, isHandled |-> FALSE]))
+StreamIsPending(s, promise) == Slots(s, promise).state = "pending"
+StreamResolve(s, promise, v) == IF StreamIsPending(s, promise) THEN ResolvePromiseWith(s, promise, v).s ELSE s
+StreamReject(s, promise, e) == IF StreamIsPending(s, promise) THEN RejectPromise(s, promise, e) ELSE s
+StreamResolved(s, v) == LET p == StreamNewPromise(s) IN [s |-> StreamResolve(p.s, p.v, v), v |-> p.v]
+StreamRejected(s, e) == LET p == StreamNewPromise(s) IN [s |-> StreamReject(p.s, p.v, e), v |-> p.v]
+StreamHandled(s, promise) == SetSlots(s, promise, [isHandled |-> TRUE])
+StreamRejectedHandled(s, e) == LET p == StreamRejected(s, e) IN [s |-> StreamHandled(p.s, p.v), v |-> p.v]
+StreamTypeError(s) == LET r == ThrowTypeError(s) IN [s |-> r.s, v |-> r.c.value]
+StreamRejectType(s) == LET e == StreamTypeError(s) IN StreamRejected(e.s, e.v)
+WebStep(s, name, data) == LET f == CreateBuiltinFunction(s, <<"WebStep", name>>, 1, <<>>, data) IN [s |-> f.s, v |-> Val(f)]
+WebStepOrNone(s, name, data) == IF name = "" THEN [s |-> s, v |-> Undefined] ELSE WebStep(s, name, data)
+StreamUpon(s, promise, fulfilled, rejected, data) ==
+  LET f == WebStepOrNone(s, fulfilled, data)
+      g == WebStepOrNone(f.s, rejected, data)
+  IN AddPromiseReactions(g.s, promise, f.v, g.v, Empty).s
+StreamThen(s, promise, fulfilled, rejected, data) ==
+  LET f == WebStepOrNone(s, fulfilled, data)
+      g == WebStepOrNone(f.s, rejected, data)
+      cap == NewPromiseCapability(g.s, Intrinsic(g.s, "Promise"))
+  IN [s |-> AddPromiseReactions(cap.s, promise, f.v, g.v, Val(cap)).s, v |-> Val(cap).promise]
+StreamMicrotask(s, name, data, argument) ==
+  LET f == WebStep(s, name, data)
+  IN EnqueueJob(f.s, [kind |-> "reaction", reaction |-> [capability |-> Empty, type |-> "fulfill", handler |-> f.v], argument |-> argument])
+StreamCell(s, slots) == AllocCell(s, slots)
+StreamCallback(options, name, this, after) == IF name \in DOMAIN options THEN [kind |-> "callback", f |-> options[name], this |-> this, after |-> after] ELSE StreamNone
+StreamCall(s, f, this, args) == WebLeaveScript(Call(WebEnterScript(s), f, this, args))
+StreamRun(s, algorithm, args) ==
+  CASE algorithm.kind = "none" -> StreamResolved(s, Undefined)
+    [] algorithm.kind = "callback" ->
+         LET r == StreamCall(s, algorithm.f, algorithm.this, args \o algorithm.after) IN IF IsAbrupt(r) THEN StreamRejected(r.s, r.c.value) ELSE StreamResolved(r.s, Val(r))
+    [] algorithm.kind = "tee" -> IF algorithm.op = "pull" THEN TeePull(s, algorithm.cell, algorithm.branch) ELSE TeeCancel(s, algorithm.cell, algorithm.branch, args[1])
+    [] algorithm.kind = "transform" -> TransformRun(s, algorithm.stream, algorithm.op, args)
+    [] algorithm.kind = "iterate" -> StreamIterate(s, algorithm, args)
+    [] algorithm.kind = "port" -> StreamPortRun(s, algorithm, args)
+    [] algorithm.kind = "bytes" -> IF algorithm.op = "pull" THEN StreamGiveBytes(s, algorithm.cell) ELSE StreamResolved(s, Undefined)
+    [] algorithm.kind = "enqueue" ->
+         LET r == TransformEnqueue(s, algorithm.controller, args[1]) IN IF IsAbrupt(r) THEN StreamRejected(r.s, r.c.value) ELSE StreamResolved(r.s, Undefined)
+    [] OTHER -> StreamCodecRun(s, algorithm, args)
+StreamStart(s, algorithm) ==
+  CASE algorithm.kind = "callback" -> StreamCall(s, algorithm.f, algorithm.this, algorithm.after)
+    [] algorithm.kind = "value" -> Ok(s, algorithm.v)
+    [] OTHER -> Ok(s, Undefined)
+StreamSize(s, size, chunk) ==
+  IF size = Absent THEN Ok(s, IntV(1)) ELSE
+  LET r == StreamCall(s, size, Undefined, <<chunk>>) IN IF IsAbrupt(r) THEN r ELSE ToNumber(r.s, Val(r))
+StreamHighWater(s, strategy, default) ==
+  LET mark == strategy["highWaterMark"] IN
+  IF "highWaterMark" \notin DOMAIN strategy THEN Ok(s, NumFromInt(default))
+  ELSE IF NumIsNaN(mark.value) \/ NumLess(mark.value, PosZero) THEN ThrowError(s, "RangeError") ELSE Ok(s, mark.value)
+StreamSizeOf(strategy) == IF "size" \in DOMAIN strategy THEN strategy["size"] ELSE Absent
+StreamPut(s, c, v, size) ==
+  IF NumIsNaN(size) \/ NumLess(size, PosZero) \/ size = PosInf THEN ThrowError(s, "RangeError")
+  ELSE Ok(SetSlots(s, c, [queue |-> Append(Slots(s, c).queue, [v |-> v, size |-> size]), total |-> NumAdd(Slots(s, c).total, size)]), Undefined)
+StreamTake(s, c) ==
+  LET slots == Slots(s, c)
+      total == NumSubtract(slots.total, Head(slots.queue).size)
+  IN SetSlots(s, c, [queue |-> Tail(slots.queue), total |-> IF NumLess(total, PosZero) THEN PosZero ELSE total])
+StreamIsBytes(s, c) == WebIs(s, c, "ReadableByteStreamController")
+StreamResetQueue(s, c) == SetSlots(s, c, [queue |-> <<>>, total |-> IF StreamIsBytes(s, c) THEN 0 ELSE PosZero])
+ReadableIsLocked(s, stream) == Slots(s, stream).reader # Undefined
+ReadableRequests(s, stream) == IF ReadableIsLocked(s, stream) THEN Len(Slots(s, Slots(s, stream).reader).requests) ELSE 0
+ReadableHasReader(s, stream, name) == ReadableIsLocked(s, stream) /\ WebIs(s, Slots(s, stream).reader, name)
+ReadableAddRequest(s, stream, request) ==
+  LET reader == Slots(s, stream).reader IN SetSlots(s, reader, [requests |-> Append(Slots(s, reader).requests, request)])
+ReadableAnswer(s, stream, chunk, isDone) ==
+  LET reader == Slots(s, stream).reader
+      requests == Slots(s, reader).requests
+      s1 == SetSlots(s, reader, [requests |-> Tail(requests)])
+  IN IF isDone THEN StreamClosed(s1, Head(requests), chunk) ELSE StreamChunk(s1, Head(requests), chunk)
+StreamCloseEach(s, requests, chunk) == IF requests = <<>> THEN s ELSE StreamCloseEach(StreamClosed(s, Head(requests), chunk), Tail(requests), chunk)
+StreamFailEach(s, requests, e) == IF requests = <<>> THEN s ELSE StreamFailEach(StreamFailed(s, Head(requests), e), Tail(requests), e)
+ReadableClose(s, stream) ==
+  LET reader == Slots(s, stream).reader
+      s1 == SetSlots(s, stream, [state |-> "closed"])
+      s2 == StreamResolve(s1, Slots(s1, reader).closed, Undefined)
+  IN IF reader = Undefined THEN s1
+     ELSE IF ~WebIs(s, reader, "ReadableStreamDefaultReader") THEN s2
+     ELSE StreamCloseEach(SetSlots(s2, reader, [requests |-> <<>>]), Slots(s2, reader).requests, Undefined)
+ReadableError(s, stream, e) ==
+  LET reader == Slots(s, stream).reader
+      s1 == SetSlots(s, stream, [state |-> "errored", storedError |-> e])
+      closed == Slots(s1, reader).closed
+  IN IF reader = Undefined THEN s1 ELSE ReaderFail(StreamHandled(StreamReject(s1, closed, e), closed), reader, e)
+ReaderFail(s, reader, e) == StreamFailEach(SetSlots(s, reader, [requests |-> <<>>]), Slots(s, reader).requests, e)
+ReadableCancel(s, stream, reason) ==
+  LET slots == Slots(s, stream)
+      s0 == SetSlots(s, stream, [isDisturbed |-> TRUE])
+      s1 == ReadableClose(s0, stream)
+      requests == Slots(s1, slots.reader).requests
+      s2 == IF slots.reader # Undefined /\ WebIs(s, slots.reader, "ReadableStreamBYOBReader")
+            THEN StreamCloseEach(SetSlots(s1, slots.reader, [requests |-> <<>>]), requests, Undefined) ELSE s1
+      canceled == ControllerCancel(s2, slots.controller, reason)
+  IN CASE slots.state = "closed" -> StreamResolved(s0, Undefined)
+       [] slots.state = "errored" -> StreamRejected(s0, slots.storedError)
+       [] OTHER -> StreamThen(canceled.s, canceled.v, "nothing", "", Undefined)
+ReaderSetUp(s, reader, stream) ==
+  LET slots == Slots(s, stream)
+      closed == CASE slots.state = "readable" -> StreamNewPromise(s)
+                  [] slots.state = "closed" -> StreamResolved(s, Undefined)
+                  [] OTHER -> StreamRejectedHandled(s, slots.storedError)
+  IN IF slots.reader # Undefined THEN ThrowTypeError(s)
+     ELSE Ok(SetSlots(SetSlots(closed.s, reader, [stream |-> stream, closed |-> closed.v, requests |-> <<>>]), stream, [reader |-> reader]), reader)
+ReaderAcquire(s, stream, name) ==
+  LET reader == WebInPage(s, WebHomeOf(s, stream), LAMBDA t : WebAlloc(t, name, <<>>)) IN ReaderSetUp(reader.s, reader.v, stream)
+ReaderSetUpBytes(s, reader, stream) == IF StreamIsBytes(s, Slots(s, stream).controller) THEN ReaderSetUp(s, reader, stream) ELSE ThrowTypeError(s)
+ReaderRelease(s, reader) ==
+  LET stream == Slots(s, reader).stream
+      e == StreamTypeError(s)
+      failed == StreamRejected(e.s, e.v)
+      s1 == IF Slots(s, stream).state = "readable" THEN StreamReject(e.s, Slots(s, reader).closed, e.v) ELSE SetSlots(failed.s, reader, [closed |-> failed.v])
+      s2 == ControllerRelease(StreamHandled(s1, Slots(s1, reader).closed), Slots(s, stream).controller)
+      again == StreamTypeError(SetSlots(SetSlots(s2, stream, [reader |-> Undefined]), reader, [stream |-> Undefined]))
+  IN ReaderFail(again.s, reader, again.v)
+ReaderRead(s, reader, request) ==
+  LET stream == Slots(s, reader).stream
+      slots == Slots(s, stream)
+      s1 == SetSlots(s, stream, [isDisturbed |-> TRUE])
+  IN CASE slots.state = "closed" -> StreamClosed(s1, request, Undefined)
+       [] slots.state = "errored" -> StreamFailed(s1, request, slots.storedError)
+       [] OTHER -> ControllerPull(s1, slots.controller, request)
+StreamChunk(s, request, chunk) ==
+  CASE request.kind = "read" -> LET result == CreateIterResultObject(s, chunk, FALSE) IN StreamResolve(result.s, request.promise, Val(result))
+    [] request.kind = "next" -> FulfillPromise(s, request.promise, [item |-> chunk])
+    [] request.kind = "tee" -> StreamMicrotask(s, "teeChunk", request, chunk)
+    [] request.kind = "pipe" -> PipeChunk(s, request.cell, chunk)
+    [] request.kind = "all" -> StreamAllChunk(s, request, chunk)
+StreamClosed(s, request, chunk) ==
+  CASE request.kind = "read" -> LET result == CreateIterResultObject(s, chunk, TRUE) IN StreamResolve(result.s, request.promise, Val(result))
+    [] request.kind = "next" -> FulfillPromise(ReaderRelease(s, request.reader), request.promise, Empty)
+    [] request.kind = "tee" -> TeeClosed(s, request, chunk)
+    [] request.kind = "pipe" -> s
+    [] request.kind = "all" -> FulfillPromise(s, request.promise, Slots(s, request.cell).bytes)
+StreamFailed(s, request, e) ==
+  CASE request.kind = "read" -> StreamReject(s, request.promise, e)
+    [] request.kind = "next" -> StreamReject(ReaderRelease(s, request.reader), request.promise, e)
+    [] request.kind = "tee" -> SetSlots(s, request.cell, [isReading |-> FALSE])
+    [] request.kind = "pipe" -> s
+    [] request.kind = "all" -> StreamReject(s, request.promise, e)
+StreamReadAll(s, reader) ==
+  LET promise == StreamNewPromise(s)
+      cell == StreamCell(promise.s, [bytes |-> <<>>])
+  IN [s |-> ReaderRead(cell.s, reader, [kind |-> "all", promise |-> promise.v, cell |-> cell.v, reader |-> reader]), v |-> promise.v]
+StreamAllChunk(s, request, chunk) ==
+  LET isBytes == IF IsObject(chunk) THEN O(s, chunk).class = "typedArray" /\ O(s, chunk).slots.name = "Uint8Array" ELSE FALSE
+      view == StreamViewOf(s, chunk)
+      e == StreamTypeError(s)
+      s1 == SetSlots(s, request.cell, [bytes |-> Slots(s, request.cell).bytes \o BufferBytes(s, view.buffer, view.offset, view.length)])
+  IN IF isBytes THEN ReaderRead(s1, request.reader, request) ELSE StreamReject(e.s, request.promise, e.v)
+ControllerCanEnqueue(s, c) == ~Slots(s, c).isCloseRequested /\ Slots(s, Slots(s, c).stream).state = "readable"
+ControllerDesiredSize(s, c) ==
+  LET slots == Slots(s, c)
+      state == Slots(s, slots.stream).state
+  IN CASE state = "errored" -> Null
+       [] state = "closed" -> Num(PosZero)
+       [] OTHER -> Num(NumSubtract(slots.mark, IF StreamIsBytes(s, c) THEN NumFromInt(slots.total) ELSE slots.total))
+ControllerShouldPull(s, c) ==
+  /\ ControllerCanEnqueue(s, c)
+  /\ Slots(s, c).isStarted
+  /\ ReadableRequests(s, Slots(s, c).stream) > 0 \/ NumLess(PosZero, ControllerDesiredSize(s, c).value)
+ControllerCallPull(s, c) ==
+  LET pulled == StreamRun(SetSlots(s, c, [isPulling |-> TRUE]), Slots(s, c).pull, <<>>) IN
+  IF ~ControllerShouldPull(s, c) THEN s ELSE IF Slots(s, c).isPulling THEN SetSlots(s, c, [isPullAgain |-> TRUE])
+  ELSE StreamUpon(pulled.s, pulled.v, "pulled", "controllerFailed", c)
+ControllerPulled(s, c) ==
+  LET s1 == SetSlots(s, c, [isPulling |-> FALSE, isPullAgain |-> FALSE]) IN IF Slots(s, c).isPullAgain THEN ControllerCallPull(s1, c) ELSE s1
+ControllerClear(s, c) == SetSlots(s, c, [pull |-> StreamNone, cancel |-> StreamNone, size |-> Absent])
+ControllerFail(s, c, e) ==
+  LET stream == Slots(s, c).stream
+      s1 == IF StreamIsBytes(s, c) THEN SetSlots(ByteInvalidate(s, c), c, [pulls |-> <<>>]) ELSE s
+  IN IF Slots(s, stream).state # "readable" THEN s ELSE ReadableError(ControllerClear(StreamResetQueue(s1, c), c), stream, e)
+ControllerSetUp(s, stream, c, start, slots) ==
+  LET s1 == SetSlots(s, c, slots @@ [stream |-> stream, isStarted |-> FALSE, isCloseRequested |-> FALSE, isPullAgain |-> FALSE, isPulling |-> FALSE, size |-> Absent])
+      r == StreamStart(SetSlots(StreamResetQueue(s1, c), stream, [controller |-> c]), start)
+      started == StreamResolved(r.s, Val(r))
+  IN IF IsAbrupt(r) THEN r ELSE Ok(StreamUpon(started.s, started.v, "readableStarted", "controllerFailed", c), stream)
+ReadableCreate(s, start, pull, cancel, mark, size) ==
+  LET stream == WebAlloc(s, "ReadableStream", ReadableStart)
+      c == WebAlloc(stream.s, "ReadableStreamDefaultController", <<>>)
+  IN [s |-> ControllerSetUp(c.s, stream.v, c.v, start, [pull |-> pull, cancel |-> cancel, mark |-> mark, size |-> size]).s, v |-> stream.v]
+ReadableCreateBytes(s, pull, cancel, mark) ==
+  LET stream == WebAlloc(s, "ReadableStream", ReadableStart)
+      c == WebAlloc(stream.s, "ReadableByteStreamController", ByteStart)
+  IN [s |-> ControllerSetUp(c.s, stream.v, c.v, StreamNone, [pull |-> pull, cancel |-> cancel, mark |-> mark]).s, v |-> stream.v]
+ReadableOfBytes(s, bytes) ==
+  LET cell == StreamCell(s, [bytes |-> bytes, stream |-> Null])
+      stream == ReadableCreateBytes(cell.s, [kind |-> "bytes", op |-> "pull", cell |-> cell.v], [kind |-> "bytes", op |-> "cancel"], PosZero)
+  IN [s |-> SetSlots(stream.s, cell.v, [stream |-> stream.v]), v |-> stream.v]
+StreamGiveBytes(s, cell) ==
+  LET slots == Slots(s, cell)
+      c == Slots(s, slots.stream).controller
+      view == StreamBytes(s, slots.bytes)
+      s1 == IF slots.bytes = <<>> THEN s ELSE ByteEnqueue(SetSlots(view.s, cell, [bytes |-> <<>>]), c, view.v).s
+      closed == ByteClose(s1, c).s
+  IN StreamResolved(IF Slots(closed, c).pulls = <<>> THEN closed ELSE ByteRespond(closed, c, 0).s, Undefined)
+ControllerCancel(s, c, reason) ==
+  LET s1 == IF StreamIsBytes(s, c) THEN SetSlots(ByteInvalidate(s, c), c, [pulls |-> <<>>]) ELSE s
+      r == StreamRun(StreamResetQueue(s1, c), Slots(s, c).cancel, <<reason>>)
+  IN [s |-> ControllerClear(r.s, c), v |-> r.v]
+ControllerPull(s, c, request) ==
+  LET slots == Slots(s, c)
+      s1 == StreamTake(s, c)
+      s2 == IF slots.isCloseRequested /\ Slots(s1, c).queue = <<>> THEN ReadableClose(ControllerClear(s1, c), slots.stream) ELSE ControllerCallPull(s1, c)
+  IN IF StreamIsBytes(s, c) THEN BytePull(s, c, request)
+     ELSE IF slots.queue # <<>> THEN StreamChunk(s2, request, Head(slots.queue).v)
+     ELSE ControllerCallPull(ReadableAddRequest(s, slots.stream, request), c)
+ControllerRelease(s, c) ==
+  IF ~StreamIsBytes(s, c) THEN s ELSE IF Slots(s, c).pulls = <<>> THEN s ELSE SetSlots(s, c, [pulls |-> <<[Head(Slots(s, c).pulls) EXCEPT !.reader = "none"]>>])
+DefaultClose(s, c) ==
+  LET s1 == SetSlots(s, c, [isCloseRequested |-> TRUE]) IN
+  IF ~ControllerCanEnqueue(s, c) THEN s ELSE IF Slots(s, c).queue # <<>> THEN s1 ELSE ReadableClose(ControllerClear(s1, c), Slots(s, c).stream)
+DefaultEnqueue(s, c, chunk) ==
+  LET slots == Slots(s, c)
+      size == StreamSize(s, slots.size, chunk)
+      put == IF IsAbrupt(size) THEN size ELSE StreamPut(size.s, c, chunk, Val(size).value)
+  IN IF ~ControllerCanEnqueue(s, c) THEN Ok(s, Undefined)
+     ELSE IF ReadableRequests(s, slots.stream) > 0 THEN Ok(ControllerCallPull(ReadableAnswer(s, slots.stream, chunk, FALSE), c), Undefined)
+     ELSE IF IsAbrupt(put) THEN [put EXCEPT !.s = ControllerFail(@, c, put.c.value)]
+     ELSE Ok(ControllerCallPull(put.s, c), Undefined)
+ReadableStream_new(s, this, a) ==
+  LET source == IF a[1] = Absent THEN Null ELSE a[1]
+      dict == WebConvert(s, source, [k |-> "dictionary", name |-> "UnderlyingSource"])
+      options == Val(dict)
+      isBytes == "type" \in DOMAIN options
+      s1 == SetSlots(dict.s, this, ReadableStart)
+      mark == StreamHighWater(s1, a[2], IF isBytes THEN 0 ELSE 1)
+      c == WebAlloc(mark.s, IF isBytes THEN "ReadableByteStreamController" ELSE "ReadableStreamDefaultController", IF isBytes THEN ByteStart ELSE <<>>)
+      auto == IF "autoAllocateChunkSize" \in DOMAIN options THEN NumToSmallInt(options["autoAllocateChunkSize"].value) ELSE 0
+      slots == [pull |-> StreamCallback(options, "pull", source, <<c.v>>), cancel |-> StreamCallback(options, "cancel", source, <<>>), mark |-> Val(mark)]
+  IN IF IsAbrupt(dict) THEN dict
+     ELSE IF isBytes /\ "size" \in DOMAIN a[2] THEN ThrowError(s1, "RangeError")
+     ELSE IF IsAbrupt(mark) THEN mark
+     ELSE IF "autoAllocateChunkSize" \in DOMAIN options /\ auto = 0 THEN ThrowTypeError(mark.s)
+     ELSE ControllerSetUp(c.s, this, c.v, StreamCallback(options, "start", source, <<c.v>>),
+                          slots @@ (IF isBytes THEN [autoSize |-> auto] ELSE [size |-> StreamSizeOf(a[2])]))
+ReadableStream_get_locked(s, this) == Ok(s, Bool(ReadableIsLocked(s, this)))
+StreamAsResult(p) == Ok(p.s, p.v)
+ReadableStream_cancel(s, this, a) == StreamAsResult(IF ReadableIsLocked(s, this) THEN StreamRejectType(s) ELSE ReadableCancel(s, this, IF a[1] = Absent THEN Undefined ELSE a[1]))
+ReadableStream_getReader(s, this, a) ==
+  LET reader == WebAlloc(s, "ReadableStreamBYOBReader", <<>>)
+  IN IF "mode" \in DOMAIN a[1] THEN ReaderSetUpBytes(reader.s, reader.v, this) ELSE ReaderAcquire(s, this, "ReadableStreamDefaultReader")
+StreamSignalOf(options) == IF "signal" \in DOMAIN options THEN options["signal"] ELSE Undefined
+StreamPrevents(options) == [close |-> options["preventClose"] = True, abort |-> options["preventAbort"] = True, cancel |-> options["preventCancel"] = True]
+ReadableStream_pipeThrough(s, this, a) ==
+  LET piped == ReadablePipe(s, this, a[1]["writable"], StreamPrevents(a[2]), StreamSignalOf(a[2])) IN
+  IF ReadableIsLocked(s, this) \/ WritableIsLocked(s, a[1]["writable"]) THEN ThrowTypeError(s) ELSE Ok(StreamHandled(piped.s, piped.v), a[1]["readable"])
+ReadableStream_pipeTo(s, this, a) ==
+  StreamAsResult(IF ReadableIsLocked(s, this) \/ WritableIsLocked(s, a[1]) THEN StreamRejectType(s)
+                 ELSE ReadablePipe(s, this, a[1], StreamPrevents(a[2]), StreamSignalOf(a[2])))
+ReadableStream_tee(s, this, a) ==
+  LET branches == WebInPage(s, WebHomeOf(s, this), LAMBDA t : ReadableTee(t, this, FALSE)) IN IF IsAbrupt(branches) THEN branches ELSE CreateArrayFromList(branches.s, Val(branches))
+ReadableStream_from(s, this, a) ==
+  LET iterator == GetIterator(s, a[1], "async")
+      cell == StreamCell(iterator.s, [iterator |-> Val(iterator), stream |-> Null])
+      Run(op) == [kind |-> "iterate", op |-> op, cell |-> cell.v]
+      stream == ReadableCreate(cell.s, StreamNone, Run("pull"), Run("cancel"), PosZero, Absent)
+  IN IF IsAbrupt(iterator) THEN iterator ELSE Ok(SetSlots(stream.s, cell.v, [stream |-> stream.v]), stream.v)
+StreamIterate(s, algorithm, args) ==
+  LET iterator == Slots(s, algorithm.cell).iterator
+      next == Call(s, iterator.next, iterator.iterator, <<>>)
+      pulled == StreamResolved(next.s, Val(next))
+      method == GetMethod(s, iterator.iterator, SV("return"))
+      returned == Call(method.s, Val(method), iterator.iterator, args)
+      done == StreamResolved(returned.s, Val(returned))
+  IN IF algorithm.op = "pull" THEN IF IsAbrupt(next) THEN StreamRejected(next.s, next.c.value) ELSE StreamThen(pulled.s, pulled.v, "iterated", "", algorithm.cell)
+     ELSE IF IsAbrupt(method) THEN StreamRejected(method.s, method.c.value)
+     ELSE IF Val(method) = Undefined THEN StreamResolved(method.s, Undefined)
+     ELSE IF IsAbrupt(returned) THEN StreamRejected(returned.s, returned.c.value) ELSE StreamThen(done.s, done.v, "returned", "", Undefined)
+StreamIterated(s, cell, result) ==
+  LET done == IteratorComplete(s, result)
+      value == Get(done.s, result, SV("value"))
+      c == Slots(s, Slots(s, cell).stream).controller
+  IN IF ~IsObject(result) THEN ThrowTypeError(s) ELSE IF IsAbrupt(done) THEN done
+     ELSE IF Val(done) THEN Ok(DefaultClose(done.s, c), Undefined) ELSE IF IsAbrupt(value) THEN value ELSE DefaultEnqueue(value.s, c, Val(value))
+ReadableStreamGenericReader_get_closed(s, this) == Ok(s, Slots(s, this).closed)
+ReadableStreamGenericReader_cancel(s, this, a) ==
+  LET stream == Slots(s, this).stream
+  IN StreamAsResult(IF stream = Undefined THEN StreamRejectType(s) ELSE ReadableCancel(s, stream, IF a[1] = Absent THEN Undefined ELSE a[1]))
+ReadableStreamDefaultReader_new(s, this, a) == ReaderSetUp(s, this, a[1])
+ReadableStreamDefaultReader_read(s, this, a) ==
+  LET promise == StreamNewPromise(s) IN
+  IF Slots(s, this).stream = Undefined THEN StreamAsResult(StreamRejectType(s)) ELSE Ok(ReaderRead(promise.s, this, [kind |-> "read", promise |-> promise.v]), promise.v)
+ReadableStreamDefaultReader_releaseLock(s, this, a) == Ok(IF Slots(s, this).stream = Undefined THEN s ELSE ReaderRelease(s, this), Undefined)
+ReadableStreamBYOBReader_releaseLock(s, this, a) == ReadableStreamDefaultReader_releaseLock(s, this, a)
+ReadableStreamBYOBReader_new(s, this, a) == ReaderSetUpBytes(s, this, a[1])
+ReadableStreamDefaultController_get_desiredSize(s, this) == Ok(s, ControllerDesiredSize(s, this))
+ReadableStreamDefaultController_close(s, this, a) == IF ControllerCanEnqueue(s, this) THEN Ok(DefaultClose(s, this), Undefined) ELSE ThrowTypeError(s)
+ReadableStreamDefaultController_enqueue(s, this, a) ==
+  IF ControllerCanEnqueue(s, this) THEN DefaultEnqueue(s, this, IF a[1] = Absent THEN Undefined ELSE a[1]) ELSE ThrowTypeError(s)
+ReadableStreamDefaultController_error(s, this, a) == Ok(ControllerFail(s, this, IF a[1] = Absent THEN Undefined ELSE a[1]), Undefined)
+ReadableStream_iterate(s, stream, options) ==
+  LET reader == ReaderAcquire(s, stream, "ReadableStreamDefaultReader") IN IF IsAbrupt(reader) THEN reader ELSE Ok(reader.s, [reader |-> Val(reader), isKept |-> options["preventCancel"] = True])
+ReadableStreamNext(s, state) ==
+  LET promise == StreamNewPromise(s) IN [s |-> ReaderRead(promise.s, state.reader, [kind |-> "next", promise |-> promise.v, reader |-> state.reader]), v |-> promise.v]
+ReadableStreamReturn(s, state, v) ==
+  LET canceled == ReadableCancel(s, Slots(s, state.reader).stream, v)
+  IN IF state.isKept THEN StreamResolved(ReaderRelease(s, state.reader), Undefined) ELSE [canceled EXCEPT !.s = ReaderRelease(@, state.reader)]
+ReadableTee(s, stream, isCloned) ==
+  LET isBytes == StreamIsBytes(s, Slots(s, stream).controller)
+      reader == ReaderAcquire(s, stream, "ReadableStreamDefaultReader")
+      canceled == StreamNewPromise(reader.s)
+      cell == StreamCell(canceled.s, [stream |-> stream, reader |-> Val(reader), isReading |-> FALSE, again |-> 0, isCanceled |-> <<FALSE, FALSE>>, isCloned |-> isCloned,
+                                      isBytes |-> isBytes, reasons |-> <<Undefined, Undefined>>, branches |-> <<Undefined, Undefined>>, canceled |-> canceled.v])
+      Run(op, branch) == [kind |-> "tee", op |-> op, branch |-> branch, cell |-> cell.v]
+      Branch(state, i) == IF isBytes THEN ReadableCreateBytes(state, Run("pull", i), Run("cancel", i), PosZero)
+                          ELSE ReadableCreate(state, StreamNone, Run("pull", i), Run("cancel", i), NumFromInt(1), Absent)
+      first == Branch(cell.s, 1)
+      second == Branch(first.s, 2)
+      s1 == SetSlots(second.s, cell.v, [branches |-> <<first.v, second.v>>])
+  IN IF IsAbrupt(reader) THEN reader ELSE Ok(TeeWatch(s1, cell.v), <<first.v, second.v>>)
+TeeWatch(s, cell) == LET reader == Slots(s, cell).reader IN StreamUpon(s, Slots(s, reader).closed, "", "teeFailed", [cell |-> cell, reader |-> reader])
+TeeController(s, cell, branch) == Slots(s, Slots(s, cell).branches[branch]).controller
+TeeIsOpen(s, cell) == ~(Slots(s, cell).isCanceled[1] /\ Slots(s, cell).isCanceled[2])
+TeeSettle(s, cell) == IF TeeIsOpen(s, cell) THEN StreamResolve(s, Slots(s, cell).canceled, Undefined) ELSE s
+TeeFailed(s, cell, reader, e) ==
+  IF Slots(s, cell).reader # reader THEN s ELSE TeeSettle(ControllerFail(ControllerFail(s, TeeController(s, cell, 1), e), TeeController(s, cell, 2), e), cell)
+TeePull(s, cell, branch) ==
+  LET slots == Slots(s, cell)
+      again == IF slots.again \in {0, branch} THEN branch ELSE 3
+      s1 == SetSlots(s, cell, [isReading |-> TRUE])
+      request == ByteGetRequest(s1, TeeController(s1, cell, branch))
+      s2 == TeeReader(s1, cell, "ReadableStreamDefaultReader")
+      s3 == TeeReader(request.s, cell, "ReadableStreamDefaultReader")
+      s4 == TeeReader(request.s, cell, "ReadableStreamBYOBReader")
+      Into(state, kind) == [kind |-> "tee", cell |-> cell, branch |-> branch, isInto |-> kind]
+  IN IF slots.isReading THEN StreamResolved(SetSlots(s, cell, [again |-> again]), Undefined)
+     ELSE StreamResolved(CASE ~slots.isBytes -> ReaderRead(s2, Slots(s2, cell).reader, Into(s2, FALSE))
+                           [] request.v = Null -> ReaderRead(s3, Slots(s3, cell).reader, Into(s3, FALSE))
+                           [] OTHER -> ByteReaderRead(s4, Slots(s4, cell).reader, Slots(s4, request.v).view, 1, Into(s4, TRUE)), Undefined)
+TeeReader(s, cell, name) ==
+  LET reader == Slots(s, cell).reader
+      next == ReaderAcquire(ReaderRelease(s, reader), Slots(s, cell).stream, name)
+  IN IF WebIs(s, reader, name) THEN s ELSE TeeWatch(SetSlots(next.s, cell, [reader |-> Val(next)]), cell)
+TeeCancel(s, cell, branch, reason) ==
+  LET slots == Slots(s, cell)
+      s1 == SetSlots(s, cell, [isCanceled |-> [slots.isCanceled EXCEPT ![branch] = TRUE], reasons |-> [slots.reasons EXCEPT ![branch] = reason]])
+      both == CreateArrayFromList(s1, Slots(s1, cell).reasons)
+      canceled == ReadableCancel(both.s, slots.stream, Val(both))
+  IN [s |-> IF slots.isCanceled[3 - branch] THEN StreamResolve(canceled.s, slots.canceled, canceled.v) ELSE s1, v |-> slots.canceled]
+TeeChunk(s, request, chunk) ==
+  LET cell == request.cell
+      slots == Slots(s, cell)
+      s0 == SetSlots(s, cell, [again |-> 0])
+      other == 3 - request.branch
+      needsCopy == IF request.isInto THEN ~slots.isCanceled[other] ELSE (slots.isBytes \/ slots.isCloned) /\ ~slots.isCanceled[1] /\ ~slots.isCanceled[2]
+      copy == CASE ~needsCopy -> Ok(s0, chunk)
+                [] slots.isBytes -> ByteCopy(s0, chunk)
+                [] OTHER -> Window_structuredClone(s0, Null, <<chunk, <<>>>>)
+      Give(state, branch, v) ==
+        IF slots.isCanceled[branch] THEN state ELSE IF slots.isBytes THEN ByteEnqueue(state, TeeController(state, cell, branch), v).s ELSE DefaultEnqueue(state, TeeController(state, cell, branch), v).s
+      s1 == IF ~request.isInto THEN Give(Give(copy.s, 1, chunk), 2, Val(copy))
+            ELSE Give(IF slots.isCanceled[request.branch] THEN copy.s ELSE ByteRespondWith(copy.s, TeeController(copy.s, cell, request.branch), chunk).s, other, Val(copy))
+      again == Slots(s1, cell).again
+      s2 == SetSlots(s1, cell, [isReading |-> FALSE])
+      failed == ControllerFail(ControllerFail(copy.s, TeeController(s, cell, 1), copy.c.value), TeeController(s, cell, 2), copy.c.value)
+      canceled == ReadableCancel(failed, slots.stream, copy.c.value)
+  IN IF IsAbrupt(copy) THEN StreamResolve(canceled.s, slots.canceled, canceled.v)
+     ELSE IF again = 0 THEN s2 ELSE TeePull(s2, cell, IF again = 2 THEN 2 ELSE 1).s
+TeeClosed(s, request, chunk) ==
+  LET cell == request.cell
+      slots == Slots(s, cell)
+      Close(state, branch) ==
+        IF slots.isCanceled[branch] THEN state ELSE IF slots.isBytes THEN ByteClose(state, TeeController(state, cell, branch)).s ELSE DefaultClose(state, TeeController(state, cell, branch))
+      Drain(state, branch) ==
+        LET c == TeeController(state, cell, branch) IN IF ~slots.isBytes THEN state ELSE IF Slots(state, c).pulls = <<>> THEN state ELSE ByteRespond(state, c, 0).s
+      other == 3 - request.branch
+      s1 == Close(Close(SetSlots(s, cell, [isReading |-> FALSE]), IF request.isInto THEN request.branch ELSE 1), IF request.isInto THEN other ELSE 2)
+      s2 == IF slots.isCanceled[request.branch] THEN s1 ELSE ByteRespondWith(s1, TeeController(s1, cell, request.branch), chunk).s
+  IN TeeSettle(CASE ~request.isInto -> Drain(Drain(s1, 1), 2)
+                 [] chunk = Undefined -> s1
+                 [] OTHER -> IF slots.isCanceled[other] THEN s2 ELSE Drain(s2, other), cell)
+ReadablePipe(s, source, dest, prevents, signal) ==
+  LET reader == ReaderAcquire(s, source, "ReadableStreamDefaultReader")
+      writer == WriterAcquire(reader.s, dest)
+      written == StreamResolved(SetSlots(writer.s, source, [isDisturbed |-> TRUE]), Undefined)
+      promise == StreamNewPromise(written.s)
+      cell == StreamCell(promise.s, [source |-> source, dest |-> dest, reader |-> Val(reader), writer |-> Val(writer), prevents |-> prevents, signal |-> signal,
+                                     isShutting |-> FALSE, written |-> written.v, promise |-> promise.v, action |-> "none", hasError |-> FALSE, error |-> Undefined])
+      algorithm == [kind |-> "pipe", cell |-> cell.v]
+      s1 == IF signal = Undefined THEN cell.s ELSE WebAddAbort(cell.s, signal, algorithm)
+      s2 == PipeWatchError(s1, cell.v, source, Slots(s1, Val(reader)).closed, "source")
+      s3 == PipeWatchError(s2, cell.v, dest, Slots(s2, Val(writer)).closed, "dest")
+      s4 == IF Slots(s3, source).state = "closed" THEN PipeSourceClosed(s3, cell.v) ELSE StreamUpon(s3, Slots(s3, Val(reader)).closed, "pipeSourceClosed", "", cell.v)
+      e == StreamTypeError(s4)
+      s5 == IF WritableIsClosing(s4, dest) \/ Slots(s4, dest).state = "closed" THEN PipeShut(e.s, cell.v, IF prevents.cancel THEN "none" ELSE "cancel", TRUE, e.v) ELSE s4
+      isAborted == IF signal = Undefined THEN FALSE ELSE WebIsAborted(s, signal)
+  IN [s |-> IF isAborted THEN PipeAbort(cell.s, cell.v) ELSE PipeLoop(s5, cell.v), v |-> promise.v]
+PipeWatchError(s, cell, stream, closed, side) ==
+  IF Slots(s, stream).state = "errored" THEN PipeFailed(s, cell, side, Slots(s, stream).storedError) ELSE StreamUpon(s, closed, "", "pipeFailed", [cell |-> cell, side |-> side])
+PipeFailed(s, cell, side, e) ==
+  LET prevents == Slots(s, cell).prevents
+  IN PipeShut(s, cell, IF side = "source" THEN (IF prevents.abort THEN "none" ELSE "abort") ELSE (IF prevents.cancel THEN "none" ELSE "cancel"), TRUE, e)
+PipeSourceClosed(s, cell) == PipeShut(s, cell, IF Slots(s, cell).prevents.close THEN "none" ELSE "close", FALSE, Undefined)
+PipeAbort(s, cell) ==
+  LET slots == Slots(s, cell)
+      action == IF slots.prevents.abort THEN (IF slots.prevents.cancel THEN "settle" ELSE "cancelOpen") ELSE (IF slots.prevents.cancel THEN "abortOpen" ELSE "both")
+  IN PipeShut(s, cell, action, TRUE, Slots(s, slots.signal).reason)
+PipeLoop(s, cell) == IF Slots(s, cell).isShutting THEN s ELSE StreamUpon(s, Slots(s, Slots(s, cell).writer).ready, "pipeReady", "nothing", cell)
+PipeReady(s, cell) == IF Slots(s, cell).isShutting THEN s ELSE ReaderRead(s, Slots(s, cell).reader, [kind |-> "pipe", cell |-> cell])
+PipeChunk(s, cell, chunk) ==
+  LET now == StreamResolved(s, chunk)
+      settled == StreamThen(now.s, now.v, "pipeWrite", "", cell)
+  IN SetSlots(settled.s, cell, [written |-> settled.v])
+PipeWrite(s, cell, chunk) ==
+  LET wrote == WriterWrite(s, Slots(s, cell).writer, chunk)
+      settled == StreamThen(wrote.s, wrote.v, "nothing", "nothing", Undefined)
+  IN Ok(PipeLoop(settled.s, cell), settled.v)
+PipeShut(s, cell, action, hasError, e) ==
+  LET slots == Slots(s, cell)
+      s1 == SetSlots(s, cell, [isShutting |-> TRUE, action |-> action, hasError |-> hasError, error |-> e])
+  IN IF slots.isShutting THEN s ELSE IF Slots(s, slots.dest).state = "writable" /\ ~WritableIsClosing(s, slots.dest) THEN PipeWait(s1, cell) ELSE PipeRest(s1, cell)
+PipeWait(s, cell) == LET written == Slots(s, cell).written IN StreamUpon(s, written, "pipeWaited", "", [cell |-> cell, written |-> written])
+PipeRest(s, cell) ==
+  LET slots == Slots(s, cell)
+      aborted(state, isAlways) == IF isAlways \/ Slots(state, slots.dest).state = "writable" THEN WritableAbort(state, slots.dest, slots.error) ELSE StreamResolved(state, Undefined)
+      stopped(state, isAlways) == IF isAlways \/ Slots(state, slots.source).state = "readable" THEN ReadableCancel(state, slots.source, slots.error) ELSE StreamResolved(state, Undefined)
+      first == aborted(s, FALSE)
+      second == stopped(first.s, FALSE)
+      r == CASE slots.action = "abort" -> aborted(s, TRUE)
+             [] slots.action = "cancel" -> stopped(s, TRUE)
+             [] slots.action = "abortOpen" -> first
+             [] slots.action = "cancelOpen" -> stopped(s, FALSE)
+             [] slots.action = "both" -> StreamBoth(second.s, first.v, second.v)
+             [] slots.action = "close" -> WriterCloseOrFail(s, slots.writer)
+             [] OTHER -> StreamResolved(s, Undefined)
+  IN IF slots.action = "none" THEN PipeEnd(s, cell, slots.hasError, slots.error) ELSE StreamUpon(r.s, r.v, "pipeActed", "pipeActFailed", cell)
+StreamBoth(s, first, second) ==
+  LET promise == StreamNewPromise(s)
+      cell == StreamCell(promise.s, [promise |-> promise.v, count |-> 2])
+  IN [s |-> StreamUpon(StreamUpon(cell.s, first, "oneDone", "oneFailed", cell.v), second, "oneDone", "oneFailed", cell.v), v |-> promise.v]
+PipeEnd(s, cell, hasError, e) ==
+  LET slots == Slots(s, cell)
+      s1 == ReaderRelease(WriterRelease(s, slots.writer), slots.reader)
+      algorithms == Slots(s1, slots.signal).algorithms
+      s2 == IF slots.signal = Undefined THEN s1 ELSE SetSlots(s1, slots.signal, [algorithms |-> SelectSeq(algorithms, LAMBDA x : x # [kind |-> "pipe", cell |-> cell])])
+  IN IF hasError THEN StreamReject(s2, slots.promise, e) ELSE StreamResolve(s2, slots.promise, Undefined)
+WebStepBuiltin(s, f, m, this, args, nt) ==
+  LET data == O(s, f).slots.data
+      v == Arg(args, 1)
+      Finished(state) == Ok(state, Undefined)
+  IN CASE m = "nothing" -> Ok(s, Undefined)
+       [] m = "pulled" -> Finished(ControllerPulled(s, data))
+       [] m = "controllerFailed" -> Finished(ControllerFail(s, data, v))
+       [] m = "readableStarted" -> Finished(ControllerCallPull(SetSlots(s, data, [isStarted |-> TRUE]), data))
+       [] m = "iterated" -> StreamIterated(s, data, v)
+       [] m = "returned" -> IF IsObject(v) THEN Ok(s, Undefined) ELSE ThrowTypeError(s)
+       [] m = "teeChunk" -> Finished(TeeChunk(s, data, v))
+       [] m = "teeFailed" -> Finished(TeeFailed(s, data.cell, data.reader, v))
+       [] m = "pipeFailed" -> Finished(PipeFailed(s, data.cell, data.side, v))
+       [] m = "pipeSourceClosed" -> Finished(PipeSourceClosed(s, data))
+       [] m = "pipeWrite" -> PipeWrite(s, data, v)
+       [] m = "pipeReady" -> Finished(PipeReady(s, data))
+       [] m = "pipeWaited" -> Finished(IF Slots(s, data.cell).written = data.written THEN PipeRest(s, data.cell) ELSE PipeWait(s, data.cell))
+       [] m = "pipeActed" -> Finished(PipeEnd(s, data, Slots(s, data).hasError, Slots(s, data).error))
+       [] m = "pipeActFailed" -> Finished(PipeEnd(s, data, TRUE, v))
+       [] m = "oneDone" -> Finished(IF Slots(s, data).count = 1 THEN StreamResolve(s, Slots(s, data).promise, Undefined) ELSE SetSlots(s, data, [count |-> 1]))
+       [] m = "oneFailed" -> Finished(StreamReject(s, Slots(s, data).promise, v))
+       [] m = "byteSize" -> LET o == ToObject(s, v) IN IF IsAbrupt(o) THEN o ELSE GetV(o.s, Val(o), SV("byteLength"), v)
+       [] m = "countSize" -> Ok(s, IntV(1))
+       [] m \in WritableSteps -> WritableStep(s, m, data, v)
+       [] m \in AsyncSteps -> AsyncStep(s, m, data, v)
+       [] OTHER -> WebOtherStep(s, m, data, args)
+StreamViewOf(s, v) ==
+  LET o == O(s, v)
+      isOut == IF o.class = "typedArray" THEN IsTypedArrayOutOfBounds(s, v) ELSE IsViewOutOfBounds(s, v)
+      isTracking == o.slots.byteLength = Empty
+      length == CASE isOut -> 0
+                  [] o.class = "typedArray" -> TypedArrayByteLength(s, v)
+                  [] isTracking -> ArrayBufferByteLength(s, o.slots.buffer) - o.slots.byteOffset
+                  [] OTHER -> o.slots.byteLength
+  IN [buffer |-> o.slots.buffer, offset |-> IF isOut THEN 0 ELSE o.slots.byteOffset, length |-> length,
+      name |-> IF o.class = "typedArray" THEN o.slots.name ELSE "DataView", size |-> IF o.class = "typedArray" THEN TypedArraySize(s, v) ELSE 1]
+StreamView(s, name, buffer, offset, length, size) ==
+  Alloc(s, IF name = "DataView" THEN MakeObject(Intrinsic(s, "DataViewPrototype"), "dataView", [buffer |-> buffer, byteOffset |-> offset, byteLength |-> length])
+           ELSE MakeObject(Intrinsic(s, name \o "Prototype"), "typedArray",
+                           [buffer |-> buffer, name |-> name, byteLength |-> length, byteOffset |-> offset, arrayLength |-> length \div size]))
+StreamBuffer(s, block) ==
+  Alloc(s, MakeObject(Intrinsic(s, "ArrayBufferPrototype"), "arrayBuffer",
+                      [data |-> block, detached |-> FALSE, immutable |-> FALSE, shared |-> FALSE, max |-> Empty]))
+StreamBufferOf(s, bytes) == StreamBuffer(s, BlockStore(ZeroBlock(Len(bytes)), 0, bytes))
+StreamBytes(s, bytes) == LET buffer == StreamBufferOf(s, bytes) IN StreamView(buffer.s, "Uint8Array", buffer.v, 0, Len(bytes), 1)
+StreamCanTransfer(s, buffer) == ~O(s, buffer).slots.detached /\ ~O(s, buffer).slots.immutable /\ ~O(s, buffer).slots.shared
+StreamTransfer(s, buffer) ==
+  LET block == O(s, buffer).slots.data
+      made == StreamBuffer(DetachArrayBuffer(s, buffer), block)
+  IN IF StreamCanTransfer(s, buffer) THEN Ok(made.s, made.v) ELSE ThrowTypeError(s)
+ByteCopy(s, chunk) == LET view == StreamViewOf(s, chunk)
+                          made == StreamBytes(s, BufferBytes(s, view.buffer, view.offset, view.length)) IN Ok(made.s, made.v)
+ByteInvalidate(s, c) ==
+  LET request == Slots(s, c).byobRequest IN
+  IF request = Null THEN s ELSE SetSlots(SetSlots(s, request, [controller |-> Undefined, view |-> Null]), c, [byobRequest |-> Null])
+ByteGetRequest(s, c) ==
+  LET slots == Slots(s, c)
+      first == Head(slots.pulls)
+      view == StreamView(s, "Uint8Array", first.buffer, first.offset + first.filled, first.length - first.filled, 1)
+      request == WebAlloc(view.s, "ReadableStreamBYOBRequest", [controller |-> c, view |-> view.v])
+  IN IF ~StreamIsBytes(s, c) THEN [s |-> s, v |-> Null]
+     ELSE IF slots.byobRequest # Null \/ slots.pulls = <<>> THEN [s |-> s, v |-> slots.byobRequest]
+     ELSE [s |-> SetSlots(request.s, c, [byobRequest |-> request.v]), v |-> request.v]
+ByteClose(s, c) ==
+  LET slots == Slots(s, c)
+      first == Head(slots.pulls)
+      e == StreamTypeError(s)
+      closed == Ok(ReadableClose(ControllerClear(s, c), slots.stream), Undefined)
+  IN CASE ~ControllerCanEnqueue(s, c) -> Ok(s, Undefined)
+       [] slots.total > 0 -> Ok(SetSlots(s, c, [isCloseRequested |-> TRUE]), Undefined)
+       [] slots.pulls = <<>> -> closed
+       [] first.filled % first.size # 0 -> ThrowValue(ControllerFail(e.s, c, e.v), e.v)
+       [] OTHER -> closed
+ByteShift(s, c) == SetSlots(s, c, [pulls |-> Tail(Slots(s, c).pulls)])
+BytePut(s, c, buffer, offset, length) ==
+  SetSlots(s, c, [queue |-> Append(Slots(s, c).queue, [buffer |-> buffer, offset |-> offset, length |-> length]), total |-> Slots(s, c).total + length])
+BytePutCopy(s, c, buffer, offset, length) ==
+  LET made == StreamBufferOf(s, BufferBytes(s, buffer, offset, length)) IN BytePut(made.s, c, made.v, 0, length)
+BytePutDetached(s, c, first) == ByteShift(IF first.filled = 0 THEN s ELSE BytePutCopy(s, c, first.buffer, first.offset, first.filled), c)
+ByteCommit(s, stream, d) ==
+  LET buffer == StreamTransfer(s, d.buffer)
+      view == StreamView(buffer.s, d.name, Val(buffer), d.offset, d.filled, d.size)
+      isDone == Slots(s, stream).state = "closed"
+  IN ReadableAnswer(view.s, stream, IF isDone /\ d.reader = "default" THEN Undefined ELSE view.v, isDone)
+ByteCommitEach(s, stream, filled) == IF filled = <<>> THEN s ELSE ByteCommitEach(ByteCommit(s, stream, Head(filled)), stream, Tail(filled))
+ByteFill(s, c, d) ==
+  LET count == IntegerMin(Slots(s, c).total, d.length - d.filled)
+      most == d.filled + count
+      aligned == most - (most % d.size)
+      isReady == aligned >= d.minimum
+      r == ByteCopyQueue(s, c, d, IF isReady THEN aligned - d.filled ELSE count)
+  IN [s |-> r.s, d |-> r.d, isReady |-> isReady]
+ByteCopyQueue(s, c, d, count) ==
+  LET slots == Slots(s, c)
+      first == Head(slots.queue)
+      n == IntegerMin(count, first.length)
+      s1 == CopyBufferBytes(s, d.buffer, d.offset + d.filled, first.buffer, first.offset, n)
+      rest == IF n = first.length THEN Tail(slots.queue) ELSE [slots.queue EXCEPT ![1].offset = @ + n, ![1].length = @ - n]
+  IN IF count = 0 THEN [s |-> s, d |-> d]
+     ELSE ByteCopyQueue(SetSlots(s1, c, [queue |-> rest, total |-> slots.total - n]), c, [d EXCEPT !.filled = @ + n], count - n)
+ByteFillEach(s, c, filled) ==
+  LET slots == Slots(s, c)
+      r == ByteFill(s, c, Head(slots.pulls))
+  IN IF slots.pulls = <<>> \/ slots.total = 0 THEN [s |-> s, filled |-> filled]
+     ELSE IF r.isReady THEN ByteFillEach(ByteShift(r.s, c), c, Append(filled, r.d))
+     ELSE [s |-> SetSlots(r.s, c, [pulls |-> <<r.d>> \o Tail(slots.pulls)]), filled |-> filled]
+ByteDrain(s, c) ==
+  IF Slots(s, c).total = 0 /\ Slots(s, c).isCloseRequested THEN ReadableClose(ControllerClear(s, c), Slots(s, c).stream) ELSE ControllerCallPull(s, c)
+ByteGive(s, c, request) ==
+  LET slots == Slots(s, c)
+      first == Head(slots.queue)
+      s1 == ByteDrain(SetSlots(s, c, [queue |-> Tail(slots.queue), total |-> slots.total - first.length]), c)
+      view == StreamView(s1, "Uint8Array", first.buffer, first.offset, first.length, 1)
+  IN StreamChunk(view.s, request, view.v)
+ByteGiveEach(s, c) ==
+  LET reader == Slots(s, Slots(s, c).stream).reader
+      requests == Slots(s, reader).requests
+  IN IF requests = <<>> \/ Slots(s, c).total = 0 THEN s ELSE ByteGiveEach(ByteGive(SetSlots(s, reader, [requests |-> Tail(requests)]), c, Head(requests)), c)
+BytePull(s, c, request) ==
+  LET slots == Slots(s, c)
+      buffer == StreamBuffer(s, ZeroBlock(slots.autoSize))
+      d == [buffer |-> buffer.v, capacity |-> slots.autoSize, offset |-> 0, length |-> slots.autoSize, filled |-> 0, minimum |-> 1, size |-> 1,
+            name |-> "Uint8Array", reader |-> "default"]
+      s1 == IF slots.autoSize = 0 THEN s ELSE SetSlots(buffer.s, c, [pulls |-> Append(slots.pulls, d)])
+  IN IF slots.total > 0 THEN ByteGive(s, c, request) ELSE ControllerCallPull(ReadableAddRequest(s1, slots.stream, request), c)
+ByteEnqueue(s, c, chunk) ==
+  LET slots == Slots(s, c)
+      view == StreamViewOf(s, chunk)
+      moved == StreamTransfer(s, view.buffer)
+      first == Head(slots.pulls)
+      s1 == ByteInvalidate(moved.s, c)
+      again == StreamTransfer(s1, first.buffer)
+      d == [first EXCEPT !.buffer = Val(again)]
+      s2 == IF slots.pulls = <<>> THEN moved.s
+            ELSE LET held == SetSlots(again.s, c, [pulls |-> <<d>> \o Tail(slots.pulls)]) IN IF d.reader = "none" THEN BytePutDetached(held, c, d) ELSE held
+      s3 == ByteGiveEach(s2, c)
+      s4 == IF Slots(s3, c).pulls = <<>> THEN s3 ELSE ByteShift(s3, c)
+      whole == StreamView(s4, "Uint8Array", Val(moved), view.offset, view.length, 1)
+      put == BytePut(s2, c, Val(moved), view.offset, view.length)
+      filled == ByteFillEach(put, c, <<>>)
+      s5 == CASE ReadableHasReader(s2, slots.stream, "ReadableStreamDefaultReader") ->
+                   IF ReadableRequests(s3, slots.stream) = 0 THEN BytePut(s3, c, Val(moved), view.offset, view.length) ELSE ReadableAnswer(whole.s, slots.stream, whole.v, FALSE)
+              [] ReadableHasReader(s2, slots.stream, "ReadableStreamBYOBReader") -> ByteCommitEach(filled.s, slots.stream, filled.filled)
+              [] OTHER -> put
+  IN IF ~ControllerCanEnqueue(s, c) THEN Ok(s, Undefined) ELSE IF IsAbrupt(moved) THEN moved
+     ELSE IF slots.pulls # <<>> /\ IsAbrupt(again) THEN ThrowTypeError(moved.s)
+     ELSE Ok(ControllerCallPull(s5, c), Undefined)
+ByteReaderRead(s, reader, view, min, request) ==
+  LET stream == Slots(s, reader).stream
+      s1 == SetSlots(s, stream, [isDisturbed |-> TRUE])
+  IN IF Slots(s, stream).state = "errored" THEN StreamFailed(s1, request, Slots(s, stream).storedError)
+     ELSE BytePullInto(s1, Slots(s, stream).controller, StreamViewOf(s, view), min, request)
+BytePullInto(s, c, view, min, request) ==
+  LET slots == Slots(s, c)
+      buffer == StreamTransfer(s, view.buffer)
+      d == [buffer |-> Val(buffer), capacity |-> ArrayBufferByteLength(s, view.buffer), offset |-> view.offset, length |-> view.length, filled |-> 0,
+            minimum |-> min * view.size, size |-> view.size, name |-> view.name, reader |-> "byob"]
+      none == StreamView(buffer.s, d.name, d.buffer, d.offset, 0, d.size)
+      filled == ByteFill(buffer.s, c, d)
+      whole == StreamTransfer(filled.s, d.buffer)
+      full == StreamView(whole.s, d.name, Val(whole), d.offset, filled.d.filled, d.size)
+      e == StreamTypeError(filled.s)
+      Hold(state, held) == ReadableAddRequest(SetSlots(state, c, [pulls |-> Append(slots.pulls, held)]), slots.stream, request)
+  IN CASE IsAbrupt(buffer) -> StreamFailed(buffer.s, request, buffer.c.value)
+       [] slots.pulls # <<>> -> Hold(buffer.s, d)
+       [] Slots(s, slots.stream).state = "closed" -> StreamClosed(none.s, request, none.v)
+       [] slots.total = 0 -> ControllerCallPull(Hold(buffer.s, d), c)
+       [] filled.isReady -> StreamChunk(ByteDrain(full.s, c), request, full.v)
+       [] slots.isCloseRequested -> StreamFailed(ControllerFail(e.s, c, e.v), request, e.v)
+       [] OTHER -> ControllerCallPull(Hold(filled.s, filled.d), c)
+ByteRespond(s, c, count) ==
+  LET first == Head(Slots(s, c).pulls)
+      isClosed == Slots(s, Slots(s, c).stream).state = "closed"
+      buffer == StreamTransfer(s, first.buffer)
+  IN IF isClosed # (count = 0) THEN ThrowTypeError(s) ELSE IF first.filled + count > first.length THEN ThrowError(s, "RangeError")
+     ELSE ByteAnswer(buffer.s, c, [first EXCEPT !.buffer = Val(buffer)], count)
+ByteRespondWith(s, c, chunk) ==
+  LET first == Head(Slots(s, c).pulls)
+      view == StreamViewOf(s, chunk)
+      isClosed == Slots(s, Slots(s, c).stream).state = "closed"
+      buffer == StreamTransfer(s, view.buffer)
+  IN CASE isClosed # (view.length = 0) -> ThrowTypeError(s)
+       [] \/ first.offset + first.filled # view.offset
+          \/ first.capacity # ArrayBufferByteLength(s, view.buffer)
+          \/ first.filled + view.length > first.length -> ThrowError(s, "RangeError")
+       [] IsAbrupt(buffer) -> buffer
+       [] OTHER -> ByteAnswer(buffer.s, c, [first EXCEPT !.buffer = Val(buffer)], view.length)
+ByteAnswer(s, c, first, count) ==
+  LET stream == Slots(s, c).stream
+      d == [first EXCEPT !.filled = @ + count]
+      s1 == ByteInvalidate(SetSlots(s, c, [pulls |-> <<d>> \o Tail(Slots(s, c).pulls)]), c)
+      s2 == IF d.reader = "none" THEN ByteShift(s1, c) ELSE s1
+      pulls == Slots(s2, c).pulls
+      n == IF ReadableHasReader(s2, stream, "ReadableStreamBYOBReader") THEN ReadableRequests(s2, stream) ELSE 0
+      closed == ByteCommitEach(SetSlots(s2, c, [pulls |-> SubSeq(pulls, n + 1, Len(pulls))]), stream, SubSeq(pulls, 1, n))
+      detached == ByteFillEach(BytePutDetached(s1, c, d), c, <<>>)
+      extra == d.filled % d.size
+      s3 == ByteShift(s1, c)
+      s4 == IF extra = 0 THEN s3 ELSE BytePutCopy(s3, c, d.buffer, d.offset + d.filled - extra, extra)
+      filled == ByteFillEach(s4, c, <<>>)
+      s5 == CASE Slots(s, stream).state = "closed" -> closed
+              [] d.reader = "none" -> ByteCommitEach(detached.s, stream, detached.filled)
+              [] d.filled < d.minimum -> s1
+              [] OTHER -> ByteCommitEach(filled.s, stream, <<[d EXCEPT !.filled = @ - extra]>> \o filled.filled)
+  IN Ok(ControllerCallPull(s5, c), Undefined)
+ReadableStreamBYOBReader_read(s, this, a) ==
+  LET view == StreamViewOf(s, a[1])
+      count == IF a[2] = Absent THEN IntV(1) ELSE a[2]["min"]
+      units == view.length \div view.size
+      promise == StreamNewPromise(s)
+      e == ThrowError(s, "RangeError")
+  IN StreamAsResult(CASE view.length = 0 \/ ArrayBufferByteLength(s, view.buffer) = 0 \/ count.value = PosZero -> StreamRejectType(s)
+                      [] NumLess(NumFromInt(units), count.value) -> StreamRejected(e.s, e.c.value)
+                      [] Slots(s, this).stream = Undefined -> StreamRejectType(s)
+                      [] OTHER -> [s |-> ByteReaderRead(promise.s, this, a[1], NumToSmallInt(count.value), [kind |-> "read", promise |-> promise.v]), v |-> promise.v])
+ReadableByteStreamController_get_byobRequest(s, this) == LET request == ByteGetRequest(s, this) IN Ok(request.s, request.v)
+ReadableByteStreamController_get_desiredSize(s, this) == Ok(s, ControllerDesiredSize(s, this))
+ReadableByteStreamController_close(s, this, a) == IF ControllerCanEnqueue(s, this) THEN ByteClose(s, this) ELSE ThrowTypeError(s)
+ReadableByteStreamController_enqueue(s, this, a) ==
+  LET view == StreamViewOf(s, a[1]) IN
+  IF view.length = 0 \/ ArrayBufferByteLength(s, view.buffer) = 0 \/ ~ControllerCanEnqueue(s, this) THEN ThrowTypeError(s) ELSE ByteEnqueue(s, this, a[1])
+ReadableByteStreamController_error(s, this, a) == ReadableStreamDefaultController_error(s, this, a)
+ReadableStreamBYOBRequest_get_view(s, this) == Ok(s, Slots(s, this).view)
+ReadableStreamBYOBRequest_respond(s, this, a) ==
+  LET slots == Slots(s, this)
+      count == IF NumLess(a[1].value, NumFromInt(1073741824)) THEN NumToSmallInt(a[1].value) ELSE 1073741824
+  IN IF slots.controller = Undefined THEN ThrowTypeError(s) ELSE IF IsDetachedBuffer(s, O(s, slots.view).slots.buffer) THEN ThrowTypeError(s) ELSE ByteRespond(s, slots.controller, count)
+ReadableStreamBYOBRequest_respondWithNewView(s, this, a) ==
+  IF Slots(s, this).controller = Undefined THEN ThrowTypeError(s) ELSE IF IsDetachedBuffer(s, O(s, a[1]).slots.buffer) THEN ThrowTypeError(s)
+  ELSE ByteRespondWith(s, Slots(s, this).controller, a[1])
+WritableIsLocked(s, stream) == Slots(s, stream).writer # Undefined
+WritableIsClosing(s, stream) == Slots(s, stream).close # Undefined \/ Slots(s, stream).closing # Undefined
+WriterAcquire(s, stream) == LET writer == WebAlloc(s, "WritableStreamDefaultWriter", <<>>) IN WriterSetUp(writer.s, writer.v, stream)
+WriterSetUp(s, writer, stream) ==
+  LET slots == Slots(s, stream)
+      isErrored == slots.state \in {"erroring", "errored"}
+      ready == CASE isErrored -> StreamRejectedHandled(s, slots.storedError)
+                 [] slots.state = "writable" /\ ~WritableIsClosing(s, stream) /\ slots.isPressed -> StreamNewPromise(s)
+                 [] OTHER -> StreamResolved(s, Undefined)
+      closed == CASE slots.state = "closed" -> StreamResolved(ready.s, Undefined)
+                  [] slots.state = "errored" -> StreamRejectedHandled(ready.s, slots.storedError)
+                  [] OTHER -> StreamNewPromise(ready.s)
+  IN IF slots.writer # Undefined THEN ThrowTypeError(s)
+     ELSE Ok(SetSlots(SetSlots(closed.s, writer, [stream |-> stream, ready |-> ready.v, closed |-> closed.v]), stream, [writer |-> writer]), writer)
+WritableAbort(s, stream, reason) ==
+  LET slots == Slots(s, stream)
+      s1 == WebSignalAbort(s, Slots(s, slots.controller).signal, reason)
+      now == Slots(s1, stream)
+      isLate == now.state = "erroring"
+      promise == StreamNewPromise(s1)
+      s2 == SetSlots(promise.s, stream, [pending |-> [promise |-> promise.v, reason |-> IF isLate THEN Undefined ELSE reason, isLate |-> isLate]])
+  IN IF slots.state \in {"closed", "errored"} THEN StreamResolved(s, Undefined) ELSE IF now.state \in {"closed", "errored"} THEN StreamResolved(s1, Undefined)
+     ELSE IF now.pending # Undefined THEN [s |-> s1, v |-> now.pending.promise]
+     ELSE [s |-> IF isLate THEN s2 ELSE WritableStartErroring(s2, stream, reason), v |-> promise.v]
+WritableClose(s, stream) ==
+  LET slots == Slots(s, stream)
+      promise == StreamNewPromise(s)
+      s1 == SetSlots(promise.s, stream, [close |-> promise.v])
+      s2 == IF slots.writer # Undefined /\ slots.isPressed /\ slots.state = "writable" THEN StreamResolve(s1, Slots(s1, slots.writer).ready, Undefined) ELSE s1
+      put == StreamPut(s2, slots.controller, Absent, PosZero)
+  IN IF slots.state \in {"closed", "errored"} THEN StreamRejectType(s) ELSE [s |-> WritableAdvance(put.s, slots.controller), v |-> promise.v]
+WritableStartErroring(s, stream, reason) ==
+  LET slots == Slots(s, stream)
+      s1 == SetSlots(s, stream, [state |-> "erroring", storedError |-> reason])
+      s2 == IF slots.writer = Undefined THEN s1 ELSE WriterFail(s1, slots.writer, "ready", reason)
+  IN IF slots.writing = Undefined /\ slots.closing = Undefined /\ Slots(s2, slots.controller).isStarted THEN WritableFinishErroring(s2, stream) ELSE s2
+StreamRejectEach(s, promises, e) == IF promises = <<>> THEN s ELSE StreamRejectEach(StreamReject(s, Head(promises), e), Tail(promises), e)
+WritableFinishErroring(s, stream) ==
+  LET slots == Slots(s, stream)
+      s1 == StreamResetQueue(SetSlots(s, stream, [state |-> "errored", writes |-> <<>>, pending |-> Undefined]), slots.controller)
+      s2 == StreamRejectEach(s1, slots.writes, slots.storedError)
+      aborted == StreamRun(s2, Slots(s2, slots.controller).abort, <<slots.pending.reason>>)
+      s3 == WritableClear(aborted.s, slots.controller)
+  IN IF slots.pending = Undefined THEN WritableFailClosed(s2, stream)
+     ELSE IF slots.pending.isLate THEN WritableFailClosed(StreamReject(s2, slots.pending.promise, slots.storedError), stream)
+     ELSE StreamUpon(s3, aborted.v, "abortDone", "abortFailed", [stream |-> stream, promise |-> slots.pending.promise])
+WritableFailClosed(s, stream) ==
+  LET slots == Slots(s, stream)
+      s1 == IF slots.close = Undefined THEN s ELSE SetSlots(StreamReject(s, slots.close, slots.storedError), stream, [close |-> Undefined])
+      closed == Slots(s1, slots.writer).closed
+  IN IF slots.writer = Undefined THEN s1 ELSE StreamHandled(StreamReject(s1, closed, slots.storedError), closed)
+WritableReject(s, stream, e) == IF Slots(s, stream).state = "writable" THEN WritableStartErroring(s, stream, e) ELSE WritableFinishErroring(s, stream)
+WritablePress(s, stream, isPressed) ==
+  LET slots == Slots(s, stream)
+      ready == StreamNewPromise(s)
+      s1 == CASE slots.writer = Undefined \/ slots.isPressed = isPressed -> s
+              [] isPressed -> SetSlots(ready.s, slots.writer, [ready |-> ready.v])
+              [] OTHER -> StreamResolve(s, Slots(s, slots.writer).ready, Undefined)
+  IN SetSlots(s1, stream, [isPressed |-> isPressed])
+WriterFail(s, writer, name, e) ==
+  LET promise == Slots(s, writer)[name]
+      failed == StreamRejectedHandled(s, e)
+  IN IF StreamIsPending(s, promise) THEN StreamHandled(StreamReject(s, promise, e), promise) ELSE SetSlots(failed.s, writer, (name :> failed.v))
+WriterCloseOrFail(s, writer) ==
+  LET stream == Slots(s, writer).stream
+      state == Slots(s, stream).state
+  IN IF WritableIsClosing(s, stream) \/ state = "closed" THEN StreamResolved(s, Undefined)
+     ELSE IF state = "errored" THEN StreamRejected(s, Slots(s, stream).storedError) ELSE WritableClose(s, stream)
+WriterRelease(s, writer) ==
+  LET stream == Slots(s, writer).stream
+      e == StreamTypeError(s)
+  IN SetSlots(SetSlots(WriterFail(WriterFail(e.s, writer, "ready", e.v), writer, "closed", e.v), stream, [writer |-> Undefined]), writer, [stream |-> Undefined])
+WriterWrite(s, writer, chunk) ==
+  LET stream == Slots(s, writer).stream
+      c == Slots(s, stream).controller
+      size == StreamSize(s, Slots(s, c).size, chunk)
+      s1 == IF IsAbrupt(size) THEN WritableFail(size.s, c, size.c.value) ELSE size.s
+      slots == Slots(s1, stream)
+      promise == StreamNewPromise(s1)
+      s2 == SetSlots(promise.s, stream, [writes |-> Append(slots.writes, promise.v)])
+      put == StreamPut(s2, c, chunk, IF IsAbrupt(size) THEN NumFromInt(1) ELSE Val(size).value)
+      s3 == IF IsAbrupt(put) THEN WritableFail(put.s, c, put.c.value)
+            ELSE WritableAdvance(WritableMeasure(put.s, c), c)
+  IN CASE Slots(s1, writer).stream # stream -> StreamRejectType(s1)
+       [] slots.state = "errored" -> StreamRejected(s1, slots.storedError)
+       [] WritableIsClosing(s1, stream) \/ slots.state = "closed" -> StreamRejectType(s1)
+       [] slots.state = "erroring" -> StreamRejected(s1, slots.storedError)
+       [] OTHER -> [s |-> s3, v |-> promise.v]
+WritableSetUp(s, stream, c, start, slots) ==
+  LET signal == WebNewSignal(s)
+      s1 == SetSlots(signal.s, c, slots @@ [stream |-> stream, queue |-> <<>>, total |-> PosZero, signal |-> signal.v, isStarted |-> FALSE])
+      s2 == WritablePress(SetSlots(s1, stream, [controller |-> c]), stream, WritableIsPressed(s1, c))
+      r == StreamStart(s2, start)
+      started == StreamResolved(r.s, Val(r))
+  IN IF IsAbrupt(r) THEN r ELSE Ok(StreamUpon(started.s, started.v, "writableStarted", "writableStartFailed", c), stream)
+WritableCreate(s, start, write, close, abort, mark, size) ==
+  LET stream == WebAlloc(s, "WritableStream", WritableStart)
+      c == WebAlloc(stream.s, "WritableStreamDefaultController", <<>>)
+  IN [s |-> WritableSetUp(c.s, stream.v, c.v, start, [write |-> write, close |-> close, abort |-> abort, mark |-> mark, size |-> size]).s, v |-> stream.v]
+WritableRoom(s, c) == NumSubtract(Slots(s, c).mark, Slots(s, c).total)
+WritableIsPressed(s, c) == ~NumLess(PosZero, WritableRoom(s, c))
+WritableMeasure(s, c) ==
+  LET stream == Slots(s, c).stream IN IF WritableIsClosing(s, stream) \/ Slots(s, stream).state # "writable" THEN s ELSE WritablePress(s, stream, WritableIsPressed(s, c))
+WritableClear(s, c) == SetSlots(s, c, [write |-> StreamNone, close |-> StreamNone, abort |-> StreamNone, size |-> Absent])
+WritableFail(s, c, e) == LET stream == Slots(s, c).stream IN IF Slots(s, stream).state = "writable" THEN WritableStartErroring(WritableClear(s, c), stream, e) ELSE s
+WritableAdvance(s, c) ==
+  LET slots == Slots(s, c)
+      stream == slots.stream
+      now == Slots(s, stream)
+      s1 == StreamTake(SetSlots(s, stream, [closing |-> now.close, close |-> Undefined]), c)
+      closed == StreamRun(s1, slots.close, <<>>)
+      s2 == SetSlots(s, stream, [writing |-> Head(now.writes), writes |-> Tail(now.writes)])
+      written == StreamRun(s2, slots.write, <<Head(slots.queue).v>>)
+  IN CASE ~slots.isStarted \/ now.writing # Undefined -> s
+       [] now.state = "erroring" -> WritableFinishErroring(s, stream)
+       [] slots.queue = <<>> -> s
+       [] Head(slots.queue).v = Absent -> StreamUpon(WritableClear(closed.s, c), closed.v, "closeDone", "closeFailed", stream)
+       [] OTHER -> StreamUpon(written.s, written.v, "writeDone", "writeFailed", c)
+WritableStep(s, m, data, v) ==
+  LET Finished(state) == Ok(state, Undefined) IN
+  CASE m = "writableStarted" -> Finished(WritableAdvance(SetSlots(s, data, [isStarted |-> TRUE]), data))
+    [] m = "writableStartFailed" -> Finished(WritableReject(SetSlots(s, data, [isStarted |-> TRUE]), Slots(s, data).stream, v))
+    [] m = "closeDone" -> Finished(WritableClosed(s, data))
+    [] m = "closeFailed" ->
+         LET slots == Slots(s, data)
+             s1 == StreamReject(s, slots.closing, v)
+             s2 == IF slots.pending = Undefined THEN s1 ELSE StreamReject(s1, slots.pending.promise, v)
+         IN Finished(WritableReject(SetSlots(s2, data, [closing |-> Undefined, pending |-> Undefined]), data, v))
+    [] m = "writeDone" ->
+         LET stream == Slots(s, data).stream
+             s1 == SetSlots(StreamResolve(s, Slots(s, stream).writing, Undefined), stream, [writing |-> Undefined])
+         IN Finished(WritableAdvance(WritableMeasure(StreamTake(s1, data), data), data))
+    [] m = "writeFailed" ->
+         LET stream == Slots(s, data).stream
+             s1 == IF Slots(s, stream).state = "writable" THEN WritableClear(s, data) ELSE s
+         IN Finished(WritableReject(SetSlots(StreamReject(s1, Slots(s, stream).writing, v), stream, [writing |-> Undefined]), stream, v))
+    [] m = "abortDone" -> Finished(WritableFailClosed(StreamResolve(s, data.promise, Undefined), data.stream))
+    [] m = "abortFailed" -> Finished(WritableFailClosed(StreamReject(s, data.promise, v), data.stream))
+    [] m = "transformWrite" ->
+         LET writable == Slots(s, Slots(s, data.stream).writable)
+             r == TransformChunk(s, data.stream, data.chunk)
+         IN IF writable.state = "erroring" THEN ThrowValue(s, writable.storedError) ELSE Ok(r.s, r.v)
+    [] m = "transformFailed" -> ThrowValue(TransformFail(s, data, v), v)
+    [] m = "finishDone" -> Finished(TransformFinished(s, data))
+    [] m = "finishFailed" -> Finished(TransformFinishFailed(s, data, v))
+WritableClosed(s, stream) ==
+  LET slots == Slots(s, stream)
+      s1 == StreamResolve(s, slots.closing, Undefined)
+      isErroring == slots.state = "erroring"
+      s2 == IF isErroring /\ slots.pending # Undefined THEN StreamResolve(s1, slots.pending.promise, Undefined) ELSE s1
+      s3 == SetSlots(s2, stream, [state |-> "closed", closing |-> Undefined, storedError |-> IF isErroring THEN Undefined ELSE slots.storedError,
+                                  pending |-> IF isErroring THEN Undefined ELSE slots.pending])
+  IN IF slots.writer = Undefined THEN s3 ELSE StreamResolve(s3, Slots(s3, slots.writer).closed, Undefined)
+WritableStream_new(s, this, a) ==
+  LET sink == IF a[1] = Absent THEN Null ELSE a[1]
+      dict == WebConvert(s, sink, [k |-> "dictionary", name |-> "UnderlyingSink"])
+      options == Val(dict)
+      mark == StreamHighWater(SetSlots(dict.s, this, WritableStart), a[2], 1)
+      c == WebAlloc(mark.s, "WritableStreamDefaultController", <<>>)
+      Algorithm(name, after) == StreamCallback(options, name, sink, after)
+  IN IF IsAbrupt(dict) THEN dict ELSE IF "type" \in DOMAIN options THEN ThrowError(dict.s, "RangeError") ELSE IF IsAbrupt(mark) THEN mark
+     ELSE WritableSetUp(c.s, this, c.v, Algorithm("start", <<c.v>>),
+                        [write |-> Algorithm("write", <<c.v>>), close |-> Algorithm("close", <<>>), abort |-> Algorithm("abort", <<>>), mark |-> Val(mark), size |-> StreamSizeOf(a[2])])
+WritableStream_get_locked(s, this) == Ok(s, Bool(WritableIsLocked(s, this)))
+StreamGiven(v) == IF v = Absent THEN Undefined ELSE v
+WritableStream_abort(s, this, a) == StreamAsResult(IF WritableIsLocked(s, this) THEN StreamRejectType(s) ELSE WritableAbort(s, this, StreamGiven(a[1])))
+WritableStream_close(s, this, a) == StreamAsResult(IF WritableIsLocked(s, this) \/ WritableIsClosing(s, this) THEN StreamRejectType(s) ELSE WritableClose(s, this))
+WritableStream_getWriter(s, this, a) == WriterAcquire(s, this)
+WritableStreamDefaultWriter_new(s, this, a) == WriterSetUp(s, this, a[1])
+WritableStreamDefaultWriter_get_closed(s, this) == Ok(s, Slots(s, this).closed)
+WritableStreamDefaultWriter_get_ready(s, this) == Ok(s, Slots(s, this).ready)
+WritableStreamDefaultWriter_get_desiredSize(s, this) ==
+  LET stream == Slots(s, this).stream
+      state == Slots(s, stream).state
+  IN IF stream = Undefined THEN ThrowTypeError(s)
+     ELSE Ok(s, CASE state \in {"errored", "erroring"} -> Null [] state = "closed" -> Num(PosZero) [] OTHER -> Num(WritableRoom(s, Slots(s, stream).controller)))
+WritableStreamDefaultWriter_abort(s, this, a) ==
+  LET stream == Slots(s, this).stream IN StreamAsResult(IF stream = Undefined THEN StreamRejectType(s) ELSE WritableAbort(s, stream, StreamGiven(a[1])))
+WritableStreamDefaultWriter_close(s, this, a) ==
+  LET stream == Slots(s, this).stream
+  IN StreamAsResult(IF stream = Undefined THEN StreamRejectType(s) ELSE IF WritableIsClosing(s, stream) THEN StreamRejectType(s) ELSE WritableClose(s, stream))
+WritableStreamDefaultWriter_releaseLock(s, this, a) == Ok(IF Slots(s, this).stream = Undefined THEN s ELSE WriterRelease(s, this), Undefined)
+WritableStreamDefaultWriter_write(s, this, a) == StreamAsResult(IF Slots(s, this).stream = Undefined THEN StreamRejectType(s) ELSE WriterWrite(s, this, StreamGiven(a[1])))
+WritableStreamDefaultController_get_signal(s, this) == Ok(s, Slots(s, this).signal)
+WritableStreamDefaultController_error(s, this, a) == Ok(WritableFail(s, this, StreamGiven(a[1])), Undefined)
+TransformSetUp(s, this, start, slots, writableMark, writableSize, readableMark, readableSize) ==
+  LET Run(op) == [kind |-> "transform", stream |-> this, op |-> op]
+      from == [kind |-> "value", v |-> start]
+      changed == StreamNewPromise(s)
+      s1 == SetSlots(changed.s, this, [isPressed |-> TRUE, changed |-> changed.v])
+      writable == WritableCreate(s1, from, Run("write"), Run("close"), Run("abort"), writableMark, writableSize)
+      readable == ReadableCreate(writable.s, from, Run("pull"), Run("cancel"), readableMark, readableSize)
+      c == WebAlloc(readable.s, "TransformStreamDefaultController", slots @@ [stream |-> this, finish |-> Undefined])
+  IN [s |-> SetSlots(c.s, this, [writable |-> writable.v, readable |-> readable.v, controller |-> c.v]), v |-> c.v]
+TransformPress(s, stream, isPressed) ==
+  LET changed == StreamNewPromise(StreamResolve(s, Slots(s, stream).changed, Undefined)) IN SetSlots(changed.s, stream, [changed |-> changed.v, isPressed |-> isPressed])
+TransformUnblock(s, stream) == IF Slots(s, stream).isPressed THEN TransformPress(s, stream, FALSE) ELSE s
+TransformReadable(s, stream) == Slots(s, Slots(s, stream).readable).controller
+TransformWritable(s, stream) == Slots(s, Slots(s, stream).writable).controller
+TransformClear(s, c) == SetSlots(s, c, [transform |-> StreamNone, flush |-> StreamNone, cancel |-> StreamNone])
+TransformFailWritable(s, stream, e) == TransformUnblock(WritableFail(TransformClear(s, Slots(s, stream).controller), TransformWritable(s, stream), e), stream)
+TransformFail(s, stream, e) == TransformFailWritable(ControllerFail(s, TransformReadable(s, stream), e), stream, e)
+TransformEnqueue(s, c, chunk) ==
+  LET stream == Slots(s, c).stream
+      readable == TransformReadable(s, stream)
+      put == DefaultEnqueue(s, readable, chunk)
+      failed == TransformFailWritable(put.s, stream, put.c.value)
+      isPressed == ~ControllerShouldPull(put.s, readable)
+  IN IF ~ControllerCanEnqueue(s, readable) THEN ThrowTypeError(s)
+     ELSE IF IsAbrupt(put) THEN ThrowValue(failed, Slots(failed, Slots(failed, stream).readable).storedError)
+     ELSE Ok(IF isPressed # Slots(put.s, stream).isPressed THEN TransformPress(put.s, stream, TRUE) ELSE put.s, Undefined)
+TransformChunk(s, stream, chunk) ==
+  LET r == StreamRun(s, Slots(s, Slots(s, stream).controller).transform, <<chunk>>) IN StreamThen(r.s, r.v, "", "transformFailed", stream)
+TransformRun(s, stream, op, args) ==
+  LET slots == Slots(s, stream)
+      s1 == TransformPress(s, stream, FALSE)
+  IN CASE op = "pull" -> [s |-> s1, v |-> Slots(s1, stream).changed]
+       [] op = "write" -> IF slots.isPressed THEN StreamThen(s, slots.changed, "transformWrite", "", [stream |-> stream, chunk |-> args[1]]) ELSE TransformChunk(s, stream, args[1])
+       [] OTHER -> TransformFinish(s, stream, op, IF args = <<>> THEN Undefined ELSE args[1])
+TransformFinish(s, stream, op, reason) ==
+  LET c == Slots(s, stream).controller
+      slots == Slots(s, c)
+      finish == StreamNewPromise(s)
+      r == StreamRun(SetSlots(finish.s, c, [finish |-> finish.v]), IF op = "close" THEN slots.flush ELSE slots.cancel, IF op = "close" THEN <<>> ELSE <<reason>>)
+  IN IF slots.finish # Undefined THEN [s |-> s, v |-> slots.finish]
+     ELSE [s |-> StreamUpon(TransformClear(r.s, c), r.v, "finishDone", "finishFailed", [stream |-> stream, op |-> op, reason |-> reason]), v |-> finish.v]
+TransformFinished(s, data) ==
+  LET stream == data.stream
+      finish == Slots(s, Slots(s, stream).controller).finish
+      other == Slots(s, IF data.op = "cancel" THEN Slots(s, stream).writable ELSE Slots(s, stream).readable)
+      s1 == CASE data.op = "abort" -> ControllerFail(s, TransformReadable(s, stream), data.reason)
+              [] data.op = "close" -> DefaultClose(s, TransformReadable(s, stream))
+              [] OTHER -> TransformUnblock(WritableFail(s, TransformWritable(s, stream), data.reason), stream)
+  IN IF other.state = "errored" THEN StreamReject(s, finish, other.storedError) ELSE StreamResolve(s1, finish, Undefined)
+TransformFinishFailed(s, data, e) ==
+  LET stream == data.stream
+      s1 == IF data.op = "cancel" THEN TransformUnblock(WritableFail(s, TransformWritable(s, stream), e), stream) ELSE ControllerFail(s, TransformReadable(s, stream), e)
+  IN StreamReject(s1, Slots(s, Slots(s, stream).controller).finish, e)
+TransformStream_new(s, this, a) ==
+  LET transformer == IF a[1] = Absent THEN Null ELSE a[1]
+      dict == WebConvert(s, transformer, [k |-> "dictionary", name |-> "Transformer"])
+      options == Val(dict)
+      readableMark == StreamHighWater(dict.s, a[3], 0)
+      writableMark == StreamHighWater(readableMark.s, a[2], 1)
+      start == StreamNewPromise(writableMark.s)
+      made == TransformSetUp(start.s, this, start.v, <<>>, Val(writableMark), StreamSizeOf(a[2]), Val(readableMark), StreamSizeOf(a[3]))
+      Algorithm(name, after) == StreamCallback(options, name, transformer, after)
+      s1 == SetSlots(made.s, made.v, [flush |-> Algorithm("flush", <<made.v>>), cancel |-> Algorithm("cancel", <<>>),
+                                      transform |-> IF "transform" \in DOMAIN options THEN Algorithm("transform", <<made.v>>) ELSE [kind |-> "enqueue", controller |-> made.v]])
+      started == StreamStart(s1, Algorithm("start", <<made.v>>))
+  IN IF IsAbrupt(dict) THEN dict ELSE IF "readableType" \in DOMAIN options \/ "writableType" \in DOMAIN options THEN ThrowError(dict.s, "RangeError")
+     ELSE IF IsAbrupt(readableMark) THEN readableMark ELSE IF IsAbrupt(writableMark) THEN writableMark ELSE IF IsAbrupt(started) THEN started
+     ELSE Ok(StreamResolve(started.s, start.v, Val(started)), this)
+TransformFor(s, this, transform, flush) ==
+  LET stream == WebAlloc(s, "TransformStream", <<>>)
+      started == StreamResolved(stream.s, Undefined)
+      made == TransformSetUp(started.s, stream.v, started.v, [transform |-> transform, flush |-> flush, cancel |-> StreamNone], NumFromInt(1), Absent, PosZero, Absent)
+  IN Ok(SetSlots(made.s, this, [transform |-> stream.v]), this)
+TransformStream_get_readable(s, this) == Ok(s, Slots(s, this).readable)
+TransformStream_get_writable(s, this) == Ok(s, Slots(s, this).writable)
+GenericTransformStream_get_readable(s, this) == Ok(s, Slots(s, Slots(s, this).transform).readable)
+GenericTransformStream_get_writable(s, this) == Ok(s, Slots(s, Slots(s, this).transform).writable)
+TransformStreamDefaultController_get_desiredSize(s, this) == Ok(s, ControllerDesiredSize(s, TransformReadable(s, Slots(s, this).stream)))
+TransformStreamDefaultController_enqueue(s, this, a) == TransformEnqueue(s, this, StreamGiven(a[1]))
+TransformStreamDefaultController_error(s, this, a) == Ok(TransformFail(s, Slots(s, this).stream, StreamGiven(a[1])), Undefined)
+TransformStreamDefaultController_terminate(s, this, a) ==
+  LET stream == Slots(s, this).stream
+      e == StreamTypeError(DefaultClose(s, TransformReadable(s, stream)))
+  IN Ok(TransformFailWritable(e.s, stream, e.v), Undefined)
+StreamSizeFunction(s, name, length) ==
+  LET known == WebPage(s)
+      f == CreateBuiltinFunction(s, <<"WebStep", name>>, length, SV("size").value, Undefined)
+  IN IF name \in DOMAIN known THEN Ok(s, known[name]) ELSE Ok(SetWebPage(f.s, (name :> Val(f))), Val(f))
+ByteLengthQueuingStrategy_new(s, this, a) == Ok(SetSlots(s, this, [mark |-> a[1]["highWaterMark"]]), this)
+ByteLengthQueuingStrategy_get_highWaterMark(s, this) == Ok(s, Slots(s, this).mark)
+ByteLengthQueuingStrategy_get_size(s, this) == StreamSizeFunction(s, "byteSize", 1)
+CountQueuingStrategy_new(s, this, a) == Ok(SetSlots(s, this, [mark |-> a[1]["highWaterMark"]]), this)
+CountQueuingStrategy_get_highWaterMark(s, this) == Ok(s, Slots(s, this).mark)
+CountQueuingStrategy_get_size(s, this) == StreamSizeFunction(s, "countSize", 0)
+StreamPost(s, port, type, v) ==
+  LET o == OrdinaryObjectCreate(s, Null)
+      s1 == SetO(o.s, Val(o), WithDataProps(O(o.s, Val(o)), <<<<SV("type"), Str(type)>>, <<SV("value"), v>>>>))
+  IN MessagePort_postMessage(s1, port, <<Val(o), [transfer |-> <<>>]>>)
+StreamPostOrFail(s, port, type, v) == LET r == StreamPost(s, port, type, v) IN IF IsAbrupt(r) THEN [StreamPost(r.s, port, N("error"), r.c.value) EXCEPT !.c = r.c] ELSE r
+StreamPortEnd(s, port) == MessagePort_close(s, port, <<>>).s
+StreamSink(s, port, sink) ==
+  LET id == Slots(s, port).port IN MessagePort_start(WebPutPort(s, id, [sink |-> sink] @@ WebPorts(s)[id]), port, <<>>).s
+StreamPortReadable(s, port) ==
+  LET Run(op) == [kind |-> "port", op |-> op, port |-> port]
+      stream == ReadableCreate(s, StreamNone, Run("pull"), Run("cancel"), PosZero, Absent)
+  IN [s |-> StreamSink(stream.s, port, [kind |-> "readable", c |-> Slots(stream.s, stream.v).controller, port |-> port]), v |-> stream.v]
+StreamPortWritable(s, port) ==
+  LET waiting == StreamNewPromise(s)
+      cell == StreamCell(waiting.s, [waiting |-> waiting.v])
+      Run(op) == [kind |-> "port", op |-> op, port |-> port, cell |-> cell.v]
+      stream == WritableCreate(cell.s, StreamNone, Run("write"), Run("close"), Run("cancel"), NumFromInt(1), Absent)
+  IN [s |-> StreamSink(stream.s, port, [kind |-> "writable", c |-> Slots(stream.s, stream.v).controller, port |-> port, cell |-> cell.v]), v |-> stream.v]
+StreamPortRun(s, algorithm, args) ==
+  LET port == algorithm.port
+      failed == StreamPostOrFail(s, port, N("error"), args[1])
+      ended == StreamPortEnd(failed.s, port)
+      op == algorithm.op
+  IN CASE op = "pull" -> StreamResolved(StreamPost(s, port, N("pull"), Undefined).s, Undefined)
+       [] op = "close" -> StreamResolved(StreamPortEnd(StreamPost(s, port, N("close"), Undefined).s, port), Undefined)
+       [] op = "write" -> StreamThen(s, Slots(s, algorithm.cell).waiting, "portWrite", "", [port |-> port, cell |-> algorithm.cell, chunk |-> args[1]])
+       [] OTHER -> IF IsAbrupt(failed) THEN StreamRejected(ended, failed.c.value) ELSE StreamResolved(ended, Undefined)
+StreamPortWrite(s, data) ==
+  LET waiting == StreamNewPromise(s)
+      r == StreamPostOrFail(SetSlots(waiting.s, data.cell, [waiting |-> waiting.v]), data.port, N("chunk"), data.chunk)
+  IN IF IsAbrupt(r) THEN [r EXCEPT !.s = StreamPortEnd(@, data.port)] ELSE Ok(r.s, Undefined)
+StreamPortMessage(s, sink, message) ==
+  LET r == WebDeserializeWith(s, message)
+      Read(key) == O(r.s, Val(r).value).props[NamedBucket][key].value
+      type == Read(SV("type")).value
+      Wake(state) == StreamResolve(state, Slots(state, sink.cell).waiting, Undefined)
+  IN CASE sink.kind = "writable" -> IF type = N("pull") THEN Wake(r.s) ELSE Wake(WritableFail(r.s, sink.c, Read(SV("value"))))
+       [] type = N("chunk") -> DefaultEnqueue(r.s, sink.c, Read(SV("value"))).s
+       [] type = N("close") -> StreamPortEnd(DefaultClose(r.s, sink.c), sink.port)
+       [] OTHER -> StreamPortEnd(ControllerFail(r.s, sink.c, Read(SV("value"))), sink.port)
+StreamIsTransferable(s, v) == WebIs(s, v, "ReadableStream") \/ WebIs(s, v, "WritableStream") \/ WebIs(s, v, "TransformStream")
+StreamSendReadable(s, stream) ==
+  LET channel == WebNewChannel(s)
+      writable == StreamPortWritable(channel.s, channel.port1)
+      piped == ReadablePipe(writable.s, stream, writable.v, [close |-> FALSE, abort |-> FALSE, cancel |-> FALSE], Undefined)
+  IN [s |-> SetSlots(StreamHandled(piped.s, piped.v), channel.port2, [detached |-> TRUE]), port |-> channel.id2]
+StreamSendWritable(s, stream) ==
+  LET channel == WebNewChannel(s)
+      readable == StreamPortReadable(channel.s, channel.port1)
+      piped == ReadablePipe(readable.s, readable.v, stream, [close |-> FALSE, abort |-> FALSE, cancel |-> FALSE], Undefined)
+  IN [s |-> SetSlots(StreamHandled(piped.s, piped.v), channel.port2, [detached |-> TRUE]), port |-> channel.id2]
+StreamSend(s, v) ==
+  LET slots == Slots(s, v)
+      isTransform == WebIs(s, v, "TransformStream")
+      readable == IF isTransform THEN slots.readable ELSE v
+      writable == IF isTransform THEN slots.writable ELSE v
+      first == StreamSendReadable(s, readable)
+      second == StreamSendWritable(IF isTransform THEN first.s ELSE s, writable)
+      isLocked == IF WebIs(s, v, "WritableStream") THEN WritableIsLocked(s, v) ELSE ReadableIsLocked(s, readable) \/ (isTransform /\ WritableIsLocked(s, writable))
+  IN IF isLocked THEN WebThrow(s, "DataCloneError")
+     ELSE CASE isTransform -> Ok(second.s, [kind |-> "transform", readable |-> first.port, writable |-> second.port])
+            [] WebIs(s, v, "ReadableStream") -> Ok(first.s, [kind |-> "readable", readable |-> first.port])
+            [] OTHER -> Ok(second.s, [kind |-> "writable", writable |-> second.port])
+StreamReceive(s, holder) ==
+  LET port == WebReceivePort(s, holder.readable)
+      readable == StreamPortReadable(port.s, port.v)
+      other == WebReceivePort(IF holder.kind = "transform" THEN readable.s ELSE s, holder.writable)
+      writable == StreamPortWritable(other.s, other.v)
+  IN CASE holder.kind = "readable" -> readable
+       [] holder.kind = "writable" -> writable
+       [] OTHER -> WebAlloc(writable.s, "TransformStream", [readable |-> readable.v, writable |-> writable.v, controller |-> Undefined])
+WebAsyncIteration(s, this, name, options) ==
+  LET state == ReadableStream_iterate(s, this, options)
+      proto == WebIteratorPrototype(state.s, name, "Async")
+      it == Alloc(proto.s, MakeObject(proto.v, "webAsyncIterator", [state |-> Val(state), ongoing |-> Null, isFinished |-> FALSE]))
+  IN IF IsAbrupt(state) THEN state ELSE Ok(it.s, it.v)
+AsyncRunNext(s, it) ==
+  LET slots == Slots(s, it)
+      done == CreateIterResultObject(s, Undefined, TRUE)
+      next == ReadableStreamNext(s, slots.state)
+  IN IF slots.isFinished THEN StreamResolved(done.s, Val(done)) ELSE StreamThen(next.s, next.v, "asyncItem", "asyncFailed", it)
+AsyncRunReturn(s, it, v) ==
+  LET slots == Slots(s, it)
+      done == CreateIterResultObject(s, v, TRUE)
+  IN IF slots.isFinished THEN StreamResolved(done.s, Val(done)) ELSE ReadableStreamReturn(SetSlots(s, it, [isFinished |-> TRUE]), slots.state, v)
+WebAsyncIteratorBuiltin(s, f, m, this, args, nt) ==
+  LET v == Arg(args, 1)
+      slots == Slots(s, this)
+      isMine == IF IsObject(this) THEN O(s, this).class = "webAsyncIterator" ELSE FALSE
+      data == [it |-> this, v |-> v]
+      step == IF m = "next" THEN "asyncNext" ELSE "asyncReturn"
+      r == IF slots.ongoing # Null THEN StreamThen(s, slots.ongoing, step, step, data) ELSE IF m = "next" THEN AsyncRunNext(s, this) ELSE AsyncRunReturn(s, this, v)
+      held == SetSlots(r.s, this, [ongoing |-> r.v])
+  IN IF ~isMine THEN StreamAsResult(StreamRejectType(s)) ELSE IF m = "next" THEN Ok(held, r.v) ELSE StreamAsResult(StreamThen(held, r.v, "asyncReturned", "", data))
+AsyncStep(s, m, data, v) ==
+  LET next == AsyncRunNext(s, data.it)
+      back == AsyncRunReturn(s, data.it, data.v)
+      isEnd == v = Empty
+      s1 == SetSlots(s, data, [ongoing |-> Null, isFinished |-> isEnd])
+  IN CASE m = "asyncNext" -> Ok(next.s, next.v)
+       [] m = "asyncReturn" -> Ok(back.s, back.v)
+       [] m = "asyncItem" -> IF isEnd THEN CreateIterResultObject(s1, Undefined, TRUE) ELSE CreateIterResultObject(s1, v.item, FALSE)
+       [] m = "asyncFailed" -> ThrowValue(SetSlots(s, data, [ongoing |-> Null, isFinished |-> TRUE]), v)
+       [] m = "asyncReturned" -> CreateIterResultObject(s, data.v, TRUE)
+WebOtherStep(s, m, data, args) ==
+  CASE m = "portWrite" -> StreamPortWrite(s, data)
+StreamCodecRun(s, algorithm, args) == WebStopWhere("a codec stream")
+ConsoleFormat(s, args) ==
+  IF Len(args) < 2 \/ args[1].type # "string" THEN Ok(s, Undefined) ELSE
+  LET target == args[1].value
+      known == {115, 100, 105, 102, 111, 79, 99}
+      at == {i \in 1..(Len(target) - 1) : target[i] = 37 /\ target[i + 1] \in known}
+      i == CHOOSE i \in at : \A j \in at : i <= j
+      specifier == target[i + 1]
+      isNumber == specifier \in {100, 105, 102}
+      text == IF isNumber /\ args[2].type = "symbol" THEN Ok(s, SV("NaN"))
+              ELSE CASE specifier = 115 -> IF args[2].type = "symbol" THEN Ok(s, SymbolDescriptiveString(s, args[2])) ELSE ToStr(s, args[2])
+                     [] isNumber -> ToStr(s, args[2])
+                     [] OTHER -> Ok(s, SV(""))
+      rest == SubSeq(target, 1, i - 1) \o (IF isNumber THEN <<>> ELSE Val(text).value) \o SubSeq(target, i + 2, Len(target))
+  IN IF at = {} THEN Ok(s, Undefined) ELSE IF IsAbrupt(text) THEN text
+     ELSE ConsoleFormat(text.s, <<Str(rest)>> \o SubSeq(args, 3, Len(args)))
+Console_assert(s, this, a) ==
+  LET data == a[2]
+      message == N("Assertion failed")
+      first == IF data = <<>> THEN <<Str(message)>>
+               ELSE IF data[1].type = "string" THEN <<Str(message \o N(": ") \o data[1].value)>> \o Tail(data) ELSE <<Str(message)>> \o data
+  IN IF a[1] = True THEN Ok(s, Undefined) ELSE ConsoleFormat(s, first)
+Console_debug(s, this, a) == ConsoleFormat(s, a[1])
+Console_error(s, this, a) == ConsoleFormat(s, a[1])
+Console_info(s, this, a) == ConsoleFormat(s, a[1])
+Console_log(s, this, a) == ConsoleFormat(s, a[1])
+Console_trace(s, this, a) == ConsoleFormat(s, a[1])
+Console_warn(s, this, a) == ConsoleFormat(s, a[1])
+Console_dirxml(s, this, a) == ConsoleFormat(s, a[1])
+Console_group(s, this, a) == ConsoleFormat(s, a[1])
+Console_groupCollapsed(s, this, a) == ConsoleFormat(s, a[1])
+Console_clear(s, this, a) == Ok(s, Undefined)
+Console_groupEnd(s, this, a) == Ok(s, Undefined)
+Console_table(s, this, a) == Ok(s, Undefined)
+Console_dir(s, this, a) == Ok(s, Undefined)
+Console_count(s, this, a) == Ok(s, Undefined)
+Console_countReset(s, this, a) == Ok(s, Undefined)
+Console_time(s, this, a) == Ok(s, Undefined)
+Console_timeLog(s, this, a) == Ok(s, Undefined)
+Console_timeEnd(s, this, a) == Ok(s, Undefined)
 ====

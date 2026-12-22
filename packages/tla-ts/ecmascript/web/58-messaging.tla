@@ -48,15 +48,16 @@ WebPorts(s) == WebState(s).ports
 WebPutPort(s, id, port) == SetWebState(s, [ports |-> (id :> port) @@ WebPorts(s)])
 WebNewPort(s, id, peer) ==
   LET made == WebAlloc(s, "MessagePort", [port |-> id, detached |-> FALSE, listeners |-> <<>>, handlers |-> <<>>])
-  IN [s |-> WebPutPort(made.s, id, [peer |-> peer, object |-> made.v, page |-> s.realmId, queue |-> <<>>, isEnabled |-> FALSE]), v |-> made.v]
+  IN [s |-> WebPutPort(made.s, id, [peer |-> peer, object |-> made.v, page |-> s.realmId, queue |-> <<>>, isEnabled |-> FALSE, sink |-> Absent]), v |-> made.v]
 WebReceivePort(s, id) ==
   LET made == WebAlloc(s, "MessagePort", [port |-> id, detached |-> FALSE, listeners |-> <<>>, handlers |-> <<>>])
   IN [s |-> WebPutPort(made.s, id, [WebPorts(s)[id] EXCEPT !.object = made.v, !.page = s.realmId, !.isEnabled = FALSE]), v |-> made.v]
-MessageChannel_new(s, this, a) ==
+WebNewChannel(s) ==
   LET n == Cardinality(DOMAIN WebPorts(s))
       first == WebNewPort(s, n + 1, n + 2)
       second == WebNewPort(first.s, n + 2, n + 1)
-  IN Ok(SetSlots(second.s, this, [port1 |-> first.v, port2 |-> second.v]), this)
+  IN [s |-> second.s, port1 |-> first.v, port2 |-> second.v, id2 |-> n + 2]
+MessageChannel_new(s, this, a) == LET made == WebNewChannel(s) IN Ok(SetSlots(made.s, this, [port1 |-> made.port1, port2 |-> made.port2]), this)
 MessageChannel_get_port1(s, this) == Ok(s, O(s, this).slots.port1)
 MessageChannel_get_port2(s, this) == Ok(s, O(s, this).slots.port2)
 WebPortTasks(s, id, count) ==
@@ -90,7 +91,8 @@ WebRunPort(s, task) ==
   LET port == WebPorts(s)[task.port]
       s1 == WebPutPort(s, task.port, [port EXCEPT !.queue = Tail(@)])
   IN IF port.queue = <<>> \/ ~port.isEnabled THEN s
-     ELSE EnterRealm(WebFireMessage(EnterRealm(s1, port.page), port.object, Head(port.queue), <<>>), s.realmId)
+     ELSE LET s2 == EnterRealm(s1, port.page)
+          IN EnterRealm(IF port.sink = Absent THEN WebFireMessage(s2, port.object, Head(port.queue), <<>>) ELSE StreamPortMessage(s2, port.sink, Head(port.queue)), s.realmId)
 
 BroadcastChannel_new(s, this, a) ==
   Ok(SetWebState(SetSlots(s, this, [name |-> a[1], isClosed |-> FALSE, page |-> s.realmId, listeners |-> <<>>, handlers |-> <<>>]),
