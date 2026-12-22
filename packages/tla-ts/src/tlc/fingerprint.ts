@@ -1310,11 +1310,11 @@ interface FpSlotPlan {
   lastLow: number;
 }
 
-const areSameLocatedArr = (a: Int32Array, b: Int32Array): boolean => {
-  if (a === b) return true;
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) {
-    if (a[i] !== b[i]) return false;
+const areSameLocatedArr = (left: Int32Array, right: Int32Array): boolean => {
+  if (left === right) return true;
+  if (left.length !== right.length) return false;
+  for (let index = 0; index < left.length; index++) {
+    if (left[index] !== right[index]) return false;
   }
   return true;
 };
