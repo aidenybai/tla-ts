@@ -371,75 +371,23 @@ Shown(s, v, depth) ==
                    LET keys == SelectSeq(OwnKeysOf(o), LAMBDA k : IsString(k) /\ o.props[PropBucket(k)][k].enumerable = True)
                    IN [k \in {ShownKey(keys[i]) : i \in DOMAIN keys} |-> shown(keys[CHOOSE i \in DOMAIN keys : ShownKey(keys[i]) = k])]
     [] OTHER -> Assert(FALSE, "tla-ts can't show a symbol or a BigInt yet")
-RECURSIVE EscapedText(_)
-EscapedText(units) ==
-  IF units = <<>> THEN "" ELSE
-  LET unit == Head(units) IN
-  (IF unit \notin DOMAIN CharacterOf
-   THEN "\\u" \o UnitsToString(<<HexDigit(unit \div 4096), HexDigit((unit \div 256) % 16), HexDigit((unit \div 16) % 16), HexDigit(unit % 16)>>)
-   ELSE (IF unit \in {39, 92} THEN "\\" ELSE "") \o CharacterOf[unit]) \o EscapedText(Tail(units))
-RECURSIVE ListedText(_)
-ListedText(parts) == Head(parts) \o (IF Len(parts) = 1 THEN "" ELSE ", " \o ListedText(Tail(parts)))
-\* A value that Shown can't show, in the form that Node's util.inspect gives it, where path holds the objects around it.
-RECURSIVE InspectedText(_, _, _)
-InspectedText(s, v, path) ==
-  CASE IsRandomValue(v) ->
-         Assert(FALSE, "tla-ts can't show a value made from Math.random, which the host picks at random")
-    [] IsClock(v) -> ClockStop
-    [] v.type \in {"undefined", "null"} -> v.type
-    [] v.type = "boolean" -> IF v.value THEN "true" ELSE "false"
-    [] v.type = "number" -> IF v.value = NegZero THEN "-0" ELSE UnitsToString(NumToString(v.value))
-    [] v.type = "bigint" -> UnitsToString(BigIntToString(v.value, 10)) \o "n"
-    [] v.type = "string" -> "'" \o EscapedText(v.value) \o "'"
-    [] v.type = "symbol" -> EscapedText(SymbolDescriptiveString(s, v).value)
-    [] v.type = "object" ->
-         LET o == O(s, v)
-             inner(value) == InspectedText(s, value, path \cup {v.id})
-             data(k) == IF HasProp(o, k) THEN o.props[PropBucket(k)][k].value ELSE Undefined
-             part(k) == IF data(k) = Absent THEN "[Getter]" ELSE inner(data(k))
-             count(n) == "(" \o UnitsToString(IntUnits(n)) \o ") {"
-             listed(open, parts, close) == IF parts = <<>> THEN open \o close ELSE open \o " " \o ListedText(parts) \o " " \o close
-         IN CASE v.id \in path -> "[Circular]"
-              [] o.class = "array" ->
-                   LET length == NumToInt(data(SV("length")).value)
-                       key(i) == Str(NumToString(NumFromInt(i - 1)))
-                       isHeld(i) == HasProp(o, key(i))
-                       starts == SelectSeq([i \in 1..length |-> i], LAMBDA i : isHeld(i) \/ i = 1 \/ isHeld(i - 1))
-                       holes(i) == Cardinality({j \in i..length : \A between \in i..j : ~isHeld(between)})
-                   IN listed("[", [i \in DOMAIN starts |->
-                        IF isHeld(starts[i]) THEN part(key(starts[i]))
-                        ELSE "<" \o UnitsToString(IntUnits(holes(starts[i]))) \o " empty item" \o (IF holes(starts[i]) = 1 THEN "" ELSE "s") \o ">"], "]")
-              [] o.class = "set" ->
-                   LET elements == SelectSeq(o.slots.setData, LAMBDA e : e # Empty)
-                   IN listed("Set" \o count(Len(elements)), [i \in DOMAIN elements |-> inner(elements[i])], "}")
-              [] o.class = "map" ->
-                   LET entries == SelectSeq(o.slots.mapData, LAMBDA e : e # Empty)
-                   IN listed("Map" \o count(Len(entries)), [i \in DOMAIN entries |-> inner(entries[i].key) \o " => " \o inner(entries[i].value)], "}")
-              [] o.class \in {"function", "builtin", "bound"} ->
-                   LET name == data(SV("name"))
-                   IN IF name = Absent \/ ~IsString(name) \/ name.value = <<>> THEN "[Function (anonymous)]" ELSE "[Function: " \o EscapedText(name.value) \o "]"
-              [] "randomKeys" \in DOMAIN o ->
-                   Assert(FALSE, "tla-ts can't show an object with a key made from Math.random, which the host picks at random")
-              [] OTHER ->
-                   LET keys == SelectSeq(OwnKeysOf(o), LAMBDA k : IsString(k) /\ o.props[PropBucket(k)][k].enumerable = True)
-                   IN listed("{", [i \in DOMAIN keys |-> EscapedText(keys[i].value) \o ": " \o part(keys[i])], "}")
-ShownValue(s, v) == ShownOr(Shown(s, v, 0), InspectedText(s, v, {}))
-ShownBinding(s, name) == LET v == BindingValue(s, name) IN IF IsAbrupt(v) THEN TsUndefined ELSE ShownValue(v.s, Val(v))
-\* The field of a trace state that shows the variable name of the module of file, or none where the state holds no such variable.
-ModuleVariable(s, file, name, label) ==
-  IF <<s.realmId, file>> \notin DOMAIN s.moduleIds THEN <<>> ELSE
-  LET module == ModuleAt(s, s.moduleIds[<<s.realmId, file>>]) IN
-  IF module.kind # "source" \/ module.env = 0 \/ name \notin DOMAIN E(s, module.env).b THEN <<>> ELSE
-  LET v == GetBindingValue(s, module.env, name, TRUE) IN
-  IF IsAbrupt(v) THEN <<>>
-  ELSE label :> ShownOr(ShownValue(s, Val(v)), "tla-ts can't show this value")
+ShownBinding(s, name) == LET v == BindingValue(s, name) IN IF IsAbrupt(v) THEN TsUndefined ELSE ShownOr(Shown(v.s, Val(v), 0), InspectedText(v.s, Val(v), {}))
 \* The elements of the Set that a call returns, which a guard chooses a parameter from, where the
 \* call changes nothing, as a call that the guard leaves out would change it.
 GuardElements(s, name, args) ==
   LET r == Completed(ModelCall(StepStart(s), name, args)) IN
   IF r.s.written THEN Assert(FALSE, "tla-ts can't choose a parameter from a Set whose read changes the state")
   ELSE IF ~IsObject(Val(r)) \/ O(r.s, Val(r)).class # "set" THEN Assert(FALSE, "tla-ts can't choose a parameter from a value other than a Set")
-  ELSE [state |-> r.s, elements |-> Range(SelectSeq(O(r.s, Val(r)).slots.setData, LAMBDA e : e # Empty))]
+  ELSE [state |-> r.s, elements |-> SelectSeq(O(r.s, Val(r)).slots.setData, LAMBDA e : e # Empty)]
+\* The values that name a guard's elements: what each shows, or its position where two show the same.
+GuardValues(s, elements) ==
+  LET shown == {Shown(s, e, 0) : e \in Range(elements)} IN
+  IF Cardinality(shown) = Len(elements) THEN shown ELSE DOMAIN elements
+\* The position of the element that value names, and 0 where it names none.
+GuardPosition(s, elements, value) ==
+  LET shown == [i \in DOMAIN elements |-> Shown(s, elements[i], 0)]
+      named == IF Cardinality(Range(shown)) = Len(elements) THEN {i \in DOMAIN elements : shown[i] = value} ELSE {value} \cap DOMAIN elements
+  IN IF named = {} THEN 0 ELSE CHOOSE i \in named : TRUE
 \* The built-in methods that change the collection or array they're called on, as today's compiler
 \* reads a step's changes: a step that calls one on what existed before it changes the state, as
 \* one that writes does, even where the collection stays as it was.
@@ -2046,12 +1994,12 @@ const planModel = (
       const previous = index === 0 ? getState("a[1]") : `e${index}.s`;
       return entry.choice === undefined
         ? `e${index + 1} == ${entry.converter}(${previous}, a[${index + 2}])`
-        : `c${index + 1} == GuardElements(${previous}, ${getUnitsOf(entry.choice.name)}, <<>>)\n      e${index + 1} == [s |-> c${index + 1}.state, v |-> CHOOSE e \\in c${index + 1}.elements : Shown(c${index + 1}.state, e, 0) = a[${index + 2}]]`;
+        : `c${index + 1} == GuardElements(${previous}, ${getUnitsOf(entry.choice.name)}, <<>>)\n      e${index + 1} == [s |-> c${index + 1}.state, v |-> c${index + 1}.elements[GuardPosition(c${index + 1}.state, c${index + 1}.elements, a[${index + 2}])]]`;
     };
     const jsTla = define(
       "GuardDomain",
       (name) =>
-        `${name}(a) ==\n  LET ${read.map(getRead).join("\n      ")}${read.length === 0 ? "" : "\n     "} g == GuardElements(${read.length === 0 ? getState("a[1]") : `e${read.length}.s`}, ${getUnitsOf(guard.name)}, <<${read.map((_value, index) => `e${index + 1}.v`).join(", ")}>>)\n  IN {Shown(g.state, e, 0) : e \\in g.elements}`,
+        `${name}(a) ==\n  LET ${read.map(getRead).join("\n      ")}${read.length === 0 ? "" : "\n     "} g == GuardElements(${read.length === 0 ? getState("a[1]") : `e${read.length}.s`}, ${getUnitsOf(guard.name)}, <<${read.map((_value, index) => `e${index + 1}.v`).join(", ")}>>)\n  IN GuardValues(g.state, g.elements)`,
     );
     const nativeGuard = getNativeGuardCall(action, guard, "a[1]", (index) => {
       const parameterIndex = guard.parameters.indexOf(
@@ -2065,7 +2013,7 @@ const planModel = (
         : define(
             "NativeGuardDomain",
             (name) =>
-              `${name}(a) ==\n  LET n == ${nativeGuard} IN\n  IF n.type # "bail" /\\ ~n.w /\\ n.v.type = "lset" /\\ LPrimitives(n.v) THEN {Shown(ModelBase, e, 0) : e \\in Range(n.v.elems)} ELSE ${jsTla}(a)`,
+              `${name}(a) ==\n  LET n == ${nativeGuard} IN\n  IF n.type # "bail" /\\ ~n.w /\\ n.v.type = "lset" /\\ LPrimitives(n.v) THEN GuardValues(ModelBase, n.v.elems) ELSE ${jsTla}(a)`,
           );
     guardChoices.set(
       action,
@@ -2299,7 +2247,7 @@ const planModel = (
         const call = getNativeGuardCall(argumentsOf, guard, model, values);
         return call === undefined
           ? undefined
-          : `LET g == ${call} IN IF g.type = "bail" \\/ g.w \\/ g.v.type # "lset" \\/ ~LPrimitives(g.v) \\/ ~\\E e \\in Range(g.v.elems) : Shown(ModelBase, e, 0) = ${values(index)} THEN LBail ELSE CHOOSE e \\in Range(g.v.elems) : Shown(ModelBase, e, 0) = ${values(index)}`;
+          : `LET g == ${call} IN IF g.type = "bail" \\/ g.w \\/ g.v.type # "lset" \\/ ~LPrimitives(g.v) THEN LBail ELSE LET position == GuardPosition(ModelBase, g.v.elems, ${values(index)}) IN IF position = 0 THEN LBail ELSE g.v.elems[position]`;
       }
       return converter === undefined || opaque.has(converter)
         ? undefined
@@ -2374,7 +2322,7 @@ const planModel = (
             const converter = boundConverters.get(`${action} ${index}`);
             const previous = index === 0 ? state : `e${index}.s`;
             return choice !== undefined
-              ? `g${index + 1} == GuardElements(${previous}, ${getUnitsOf(choice.name)}, <<${choice.parameters.map((name) => `e${parameters.indexOf(name) + 1}.v`).join(", ")}>>)\n      e${index + 1} == [s |-> ${previous}, v |-> CHOOSE e \\in g${index + 1}.elements : Shown(g${index + 1}.state, e, 0) = ${values(index)}]`
+              ? `g${index + 1} == GuardElements(${previous}, ${getUnitsOf(choice.name)}, <<${choice.parameters.map((name) => `e${parameters.indexOf(name) + 1}.v`).join(", ")}>>)\n      e${index + 1} == [s |-> ${previous}, v |-> g${index + 1}.elements[GuardPosition(g${index + 1}.state, g${index + 1}.elements, ${values(index)})]]`
               : converter === undefined
                 ? (() => {
                     throw new TlaTypeScriptError(
@@ -2423,10 +2371,15 @@ const planModel = (
     const startIndex = startIndexes.get(action);
     const location = getLocation(action);
     const guarded = guardedSteps.get(action);
+    const chosen = guardChoices.get(action);
+    const shownArguments =
+      chosen === undefined
+        ? "a"
+        : `<<${["a[1]", ...bounds.map((_bound, index) => (chosen.has(index) ? `Shown(converted.s, converted.args[${index + 1}], 0)` : `a[${index + 2}]`))].join(", ")}>>`;
     const step = define(
       "Step",
       (name) =>
-        `${name}(a) ==\n  LET s == StepStart(${isMounting ? `Completed(ModelCall(${getState("a[1]")}, ${getUnitsOf(DRIVER.act)}, <<>>)).s` : getState("a[1]")})\n      converted == ${getArguments(action, "s", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n  IN ${startIndex !== undefined ? `IoSettled(IoStart(converted.s, ${startIndex}, ${getBinding(action)}, converted.args), <<IoCallText(<<${startIndex}, [i \\in DOMAIN converted.args |-> Shown(converted.s, converted.args[i], 0)]>>)>>)` : `${isStrict ? "StepOf" : "FaultActionOf"}(s, ${getBinding(action)}, converted${isStrict ? "" : `, ${getDocumented(action)}`}, a, ${JSON.stringify(`${getShownName(action)} ${today.awaited.has(action) ? "rejects" : "throws"}: `)}, ${JSON.stringify(location === undefined ? "" : `, at ${location}`)})`}`,
+        `${name}(a) ==\n  LET s == StepStart(${isMounting ? `Completed(ModelCall(${getState("a[1]")}, ${getUnitsOf(DRIVER.act)}, <<>>)).s` : getState("a[1]")})\n      converted == ${getArguments(action, "s", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n  IN ${startIndex !== undefined ? `IoSettled(IoStart(converted.s, ${startIndex}, ${getBinding(action)}, converted.args), <<IoCallText(<<${startIndex}, [i \\in DOMAIN converted.args |-> Shown(converted.s, converted.args[i], 0)]>>)>>)` : `${isStrict ? "StepOf" : "FaultActionOf"}(s, ${getBinding(action)}, converted${isStrict ? "" : `, ${getDocumented(action)}`}, ${shownArguments}, ${JSON.stringify(`${getShownName(action)} ${today.awaited.has(action) ? "rejects" : "throws"}: `)}, ${JSON.stringify(location === undefined ? "" : `, at ${location}`)})`}`,
     );
     if (startIndex !== undefined) {
       serviceActions.push(
@@ -3216,7 +3169,7 @@ const planModel = (
     const id = shownIds[index];
     return today.moduleVariables[index].names.map(
       (name) =>
-        ` @@ ModuleVariable(s, ${id}, ${getUnitsOf(name)}, ${JSON.stringify(`${label}.${name}`)})`,
+        ` @@ ModuleVariable(s, ${id}, ${getUnitsOf(name)}, ${JSON.stringify(`${label}.${name}`)}, Shown)`,
     );
   });
   const isSpelled = fields.every((field) => /^\w*[A-Za-z]\w*$/.test(field.name));

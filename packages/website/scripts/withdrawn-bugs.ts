@@ -526,6 +526,7 @@ export const WITHDRAWN_SLUGS = new Set([
   "minimatch-bracket-compile-redos",
   "minimist-prototype-flag-crash",
   "minipass",
+  "minisearch-discard-skews-scores-of-remaining-documents",
   "ml-matrix-diagonal-product",
   "ml-matrix-dot-flatten",
   "ml-matrix-empty-product",

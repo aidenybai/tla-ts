@@ -106,6 +106,7 @@ describe("evaluation errors match TLC", () => {
     ],
     ["1 \\in [a |-> 1]", "Attempted to check if element:\n1\nis in the record:\n[a |-> 1]"],
     ["1 \\in <<1>>", "Attempted to check set membership in a tuple value."],
+    ['{1, "a"} \\in <<1>>', "Attempted to check set membership in a tuple value."],
   ])("words the function in %s like TLC", async (expression, message) => {
     const result = await check({
       source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == x' = x /\\ (${expression}) = TRUE\n====`,
@@ -134,6 +135,30 @@ describe("evaluation errors match TLC", () => {
         config: "INIT Init\nNEXT Next\nINVARIANT Inv",
       });
       expect([result.status, result.distinctStates]).toEqual(["success", 1]);
+    },
+  );
+
+  it.each([
+    [undefined, "TLCGetSet"],
+    ["1.7.4" as const, "TLC"],
+  ])(
+    "reports a TLCSet key that fails to print as an error of its Java method, as TLC %s does",
+    async (version, module) => {
+      const result = await check({
+        source:
+          '---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = TLCSet({1, "a"}, 2)\nNext == UNCHANGED x\n====',
+        config: "INIT Init\nNEXT Next",
+        version,
+      });
+      expect([
+        result.failure?.message,
+        formatFingerprintLines(result) ?? [],
+        result.failure?.exitCode,
+      ]).toEqual([
+        `Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.Value tlc2.module.${module}.TLCSet(tlc2.value.impl.Value,tlc2.value.impl.Value),\nbut it produced the following error:\nAttempted to compare string "a" with non-string:\n1`,
+        [],
+        75,
+      ]);
     },
   );
 
@@ -6124,6 +6149,31 @@ describe("evaluation errors match TLC", () => {
       "omitted",
     ]);
   });
+
+  it.each(["i", "x", "0", '"a"'])(
+    "runs out of memory without evaluating the body %s at each of 2147483647 elements, as TLC's FcnLambdaValue#toFcnRcd does",
+    async (body) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == UNCHANGED x\nInv == [i \\in 1 .. 2147483647 |-> ${body}] # <<>>\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+      expect([result.failure?.code, result.failure?.message]).toEqual([
+        1002,
+        "Out Of Memory. There are probably too many initial states.",
+      ]);
+    },
+  );
+
+  it.each(["DOMAIN [i \\in 1 .. 2147483647 |-> y] # {}", "[i \\in 1 .. 2147483647 |-> y] # <<>>"])(
+    "reports the variable without a value in %s, where TLC runs out of memory",
+    async (conjunct) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == x = 0 /\\ ${conjunct} /\\ y = 0\nNext == UNCHANGED <<x, y>>\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect(result.failure?.message).toContain("the identifier y is either undefined");
+    },
+  );
 
   it("reports a successor the next-state relation leaves incomplete like TLC", async () => {
     const getResult = (next: string) =>

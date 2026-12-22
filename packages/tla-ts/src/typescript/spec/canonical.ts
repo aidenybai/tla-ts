@@ -1,5 +1,6 @@
 import { FRAME_ARG_KINDS, FRAME_ARGS, type FrameArg } from "../../js-tla-frames";
 import { CLOCK_CANONICAL } from "./clock";
+import { INSPECTED_TEXT } from "./inspected";
 
 const kind = (name: FrameArg) => FRAME_ARG_KINDS.indexOf(name);
 
@@ -492,5 +493,6 @@ RefinementStepHolds(edgePairs, from, to) ==
   \E i \in DOMAIN edgePairs : edgePairs[i][1] = from /\ to \in edgePairs[i][2]
 RefinementValue(tag, state, value) == value
 ShownOr(value, text) == value
+${INSPECTED_TEXT}
 ====
 `;
