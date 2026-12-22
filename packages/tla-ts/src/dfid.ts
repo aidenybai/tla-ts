@@ -661,10 +661,11 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     evaluatedLevel = level;
     const source = stateWriter && search.getGraphState(entry.state, entry.fingerprint, level);
     let isViolated = false;
+    let unfinished = 0;
     try {
       const isPassed = (covered?.actions ?? nextActions).every((action) => {
         if (isLiteralAction(action)) return true;
-        const successors = getReplayedSuccessors(action, entry.state, tracing);
+        const successors = getReplayedSuccessors(action, entry.state, tracing, getSetBound());
         generatedCount += successors.length;
         return successors.every((successor) =>
           search.checkReplayedSuccessor(
@@ -673,13 +674,17 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
             tracing,
             () => {
               const fingerprint = runtime.getFingerprint(successor);
-              const isNew = setStatus(fingerprint, 0) === 0;
+              const status = setStatus(fingerprint, 0);
+              const isNew = status === 0;
               if (source) {
                 stateWriter?.writeUnlabeledSuccessor(
                   source,
                   search.getGraphState(successor, fingerprint, level + 1),
                   !isNew,
                 );
+              }
+              if (!isCompleted(status) && unfinished++ === getSetBound()) {
+                throw new TlaTooManyStatesError();
               }
               return isNew;
             },

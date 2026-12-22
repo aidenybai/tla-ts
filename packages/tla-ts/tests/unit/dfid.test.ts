@@ -84,6 +84,54 @@ it("collects the initial states in a StateVec that -maxSetSize bounds, as TLC's 
 });
 
 it.each([
+  [
+    "the unfinished successors of a state",
+    "\\E k \\in 0..4 : x' = IF x = 0 THEN 0 ELSE k",
+    3,
+    [],
+    "9 states generated, 1 distinct states found.",
+  ],
+  [
+    "the successors of an action",
+    "x < 9 /\\ (x' = 1 \\/ x' = 2 \\/ x' = 3)",
+    2,
+    [
+      [9, 45],
+      [9, 13],
+      [19, 44],
+      [39, 44],
+    ],
+    "1 states generated, 1 distinct states found.",
+  ],
+])(
+  "stops the replay where -maxSetSize bounds %s, as TLC's DFIDModelChecker#doNext does",
+  (_title, next, maxSetSize, frames, summary) => {
+    const lines: string[] = [];
+    const callStacks: (number[] | undefined)[][] = [];
+    const exitCode = checkDepthFirst({
+      source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == ${next}\n====`,
+      config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      maxDepth: 3,
+      maxSetSize,
+      onOutput: (output) => {
+        if (output.kind === "message") lines.push(output.message);
+        if (output.kind === "nested-expressions") {
+          callStacks.push(
+            output.callStack
+              .filter((expression, index, stack) => expression !== stack[index - 1])
+              .map((expression) => {
+                const range = expression.location.range;
+                return range && [range.start.column, range.end.column];
+              }),
+          );
+        }
+      },
+    });
+    expect([exitCode, callStacks, lines.at(-1)]).toEqual([255, [frames], summary]);
+  },
+);
+
+it.each([
   ["each state of a deadlocked behavior", "", "<<0, 1>> <<1, 2>> <<2, 3>>"],
   [
     "each state of a behavior that violates an invariant",
