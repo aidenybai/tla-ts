@@ -351,6 +351,7 @@ export const getRecursionAxioms = (
     unfold: unfoldName,
     premise: undefined,
     enter: undefined,
+    condition: undefined,
     units: [body, unfold],
   };
   if (isConstant(condition, "FALSE")) return unentered;
@@ -375,6 +376,7 @@ export const getRecursionAxioms = (
         ...unentered,
         premise: premiseName,
         enter: enterName,
+        condition,
         units: [body, unfold, premise, enter],
       };
 };

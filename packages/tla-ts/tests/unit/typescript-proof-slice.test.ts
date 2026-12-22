@@ -117,4 +117,44 @@ describe("proof slices of replaced constants", () => {
       "Use == Slots(1, 2)",
     ]);
   });
+
+  it("calls the operator that the config gives a hook, and the program's own where it gives none", () => {
+    const source = [
+      "---- MODULE ESHooks ----",
+      "CONSTANTS CallBuiltin(_, _), HostTimeZone(_)",
+      "ModelCallBuiltin(s, f) == s",
+      "Use(s) == CallBuiltin(HostTimeZone(s), 1)",
+      "====",
+    ].join("\n");
+    const slice = getSlice(
+      [
+        { name: "ESHooks", text: source },
+        {
+          name: "ProgramCode",
+          text: "---- MODULE ProgramCode ----\nProgramHostTimeZone(s) == s\n====\n",
+        },
+      ],
+      {
+        roots: ["Use"],
+        isCut: () => false,
+        replaced: new Map([["CallBuiltin", "ModelCallBuiltin"]]),
+      },
+    );
+    expect(slice.units).toContain("Use(s) == ModelCallBuiltin(ProgramHostTimeZone(s), 1)");
+  });
+});
+
+describe("proof slices of records", () => {
+  it("writes the fields in the order that a value prints them", () => {
+    const slice = getSlice(
+      [
+        {
+          name: "Records",
+          text: "---- MODULE Records ----\nPair(x) == [second |-> x, first |-> [b |-> 1, a |-> 2]]\n====\n",
+        },
+      ],
+      { roots: ["Pair"], isCut: () => false, replaced: new Map() },
+    );
+    expect(slice.units).toEqual(["Pair(x) == [first |-> [a |-> 2, b |-> 1], second |-> x]"]);
+  });
 });

@@ -1,9 +1,9 @@
-import type { Definition, Expression, Module, OperatorParam } from "../../ast";
+import type { Definition, Expression, Module, OperatorDefinition, OperatorParam } from "../../ast";
 import { TlaTypeScriptError } from "../../errors";
 import { parse } from "../../parser";
 import { printDefinition } from "../../printer";
 import { collectDefinitionReferences, mapExpression } from "./proof-expressions";
-import { getRecursionAxioms } from "./proof-recursion";
+import { getRecursionAxioms, printOperator } from "./proof-recursion";
 import { HOOKS } from "./library";
 
 export interface SliceModule {
@@ -41,6 +41,8 @@ export interface Unfolding {
   /** The operator whose truth shows that the recursion finishes, with the axiom that says so. */
   premise: string | undefined;
   enter: string | undefined;
+  /** What the premise states. */
+  condition: Expression | undefined;
 }
 
 interface Pooled {
@@ -84,13 +86,26 @@ const getUnitTexts = (text: string, module: Module) => {
 
 const HOOK_NAMES = new RegExp(`(?<![A-Za-z0-9_])(${[...HOOKS.keys()].join("|")})(?=\\()`, "g");
 
-const renameHooks = (expression: Expression): Expression => {
-  const rename = (name: string) => (HOOKS.has(name) ? `Program${name}` : name);
-  return mapExpression(expression, (inner) =>
+const renameHooks = (expression: Expression, getHook: (name: string) => string): Expression =>
+  mapExpression(expression, (inner) =>
     inner.kind === "Apply" && HOOKS.has(inner.operator)
-      ? { ...inner, operator: rename(inner.operator) }
+      ? { ...inner, operator: getHook(inner.operator) }
       : inner,
   );
+
+const sortFields = (definition: OperatorDefinition) => {
+  let isSorted = true;
+  const body = mapExpression(definition.body, (inner) => {
+    if (inner.kind !== "Record" && inner.kind !== "RecordSet") return inner;
+    const fields = inner.fields.toSorted((left, right) => (left.name < right.name ? -1 : 1));
+    if (fields.every((field, index) => field === inner.fields[index])) return inner;
+    isSorted = false;
+    return { ...inner, fields };
+  });
+  if (isSorted) return undefined;
+  const sorted = { ...definition, body };
+  const text = printOperator(sorted);
+  return text === undefined ? undefined : { definition: sorted, text };
 };
 
 const getShape = (name: string, arity: number) =>
@@ -171,6 +186,7 @@ export const getSlice = (modules: readonly SliceModule[], options: SliceOptions)
   const constants = new Map<string, number>();
   const replacedArities = new Map<string, number>();
   const variables: string[] = [];
+  const getHook = (name: string) => options.replaced.get(name) ?? `Program${name}`;
   for (const source of modules) {
     const module = parse(source.text, "tlc");
     const texts = getUnitTexts(source.text, module);
@@ -193,11 +209,12 @@ export const getSlice = (modules: readonly SliceModule[], options: SliceOptions)
       const rendered =
         isProgram || definition.kind !== "Operator"
           ? definition
-          : { ...definition, body: renameHooks(definition.body) };
+          : { ...definition, body: renameHooks(definition.body, getHook) };
       collectDefinitionReferences(rendered, new Set(), found);
+      const sorted = rendered.kind === "Operator" ? sortFields(rendered) : undefined;
       pool.set(definition.name, {
-        definition: rendered,
-        text: isProgram ? text : text.replace(HOOK_NAMES, "Program$1"),
+        definition: sorted?.definition ?? rendered,
+        text: sorted?.text ?? (isProgram ? text : text.replace(HOOK_NAMES, getHook)),
         references: [...found],
       });
     }
@@ -312,6 +329,7 @@ export const getSlice = (modules: readonly SliceModule[], options: SliceOptions)
         unfold: axioms.unfold,
         premise: axioms.premise,
         enter: axioms.enter,
+        condition: axioms.condition,
       });
     }
   }
