@@ -102,7 +102,7 @@ it.each([
       maxDepth: 4,
       isViewPrinted: true,
       onOutput: (output) => {
-        if (output.kind === "behavior") texts.push(...output.states);
+        if (output.kind === "state") texts.push(output.text);
         if (output.kind === "message") texts.push(output.message);
       },
     });
@@ -265,7 +265,7 @@ const formatDepthFirst = (config: string) => {
     onPrint: () => {},
     onOutput: (output) => {
       if (output.kind === "message") messages.push(output.message);
-      if (output.kind === "behavior") states.push(...output.states);
+      if (output.kind === "state") states.push(output.text);
     },
   });
   return { messages, states };
@@ -486,7 +486,7 @@ const getSecondInitialLines = (next: string, config: string) => {
     maxDepth: 3,
     onOutput: (output) => {
       if (output.kind === "message") lines.push(output.message);
-      if (output.kind === "behavior") lines.push(...output.states);
+      if (output.kind === "state") lines.push(output.text);
     },
   });
   return lines;
@@ -529,7 +529,7 @@ const checkDepthFirstLines = (definitions: string, config: string, isContinued: 
     isContinued,
     onOutput: (output) => {
       if (output.kind === "message") lines.push(output.message);
-      if (output.kind === "behavior") lines.push(...output.states);
+      if (output.kind === "state") lines.push(output.text);
       if (output.kind === "nested-expressions") {
         lines.push(`${output.callStack.length} nested expressions`);
       }
@@ -569,7 +569,7 @@ it("checks an unchanged string after expanding a parent with the same fingerprin
     config: "INIT Init\nNEXT Next\nINVARIANT Inv",
     maxDepth: 5,
     onOutput: (output) => {
-      if (output.kind === "behavior") states.push(...output.states);
+      if (output.kind === "state") states.push(output.text);
     },
   });
   expect(exitCode).toBe(12);
@@ -590,7 +590,9 @@ it("checks a successor of a state that breaks an invariant under -continue, as T
     isContinued: true,
     onOutput: (output) => {
       if (output.kind === "message") messages.push(output.message);
-      if (output.kind === "behavior") messages.push(output.states.join(""));
+      if (output.kind === "state") {
+        messages.push((output.number === 1 ? "" : (messages.pop() ?? "")) + output.text);
+      }
     },
   });
   expect([exitCode, messages]).toEqual([
@@ -974,5 +976,28 @@ it("ranks the seed and fingerprint polynomial of the config record TLC creates w
     '{"5", "7", "3"}',
     '{"-7992595565342442794", "-799259551"}',
     '{"bfs", "bfx", "simulatf", "simulate", "randon", "random"}',
+  ]);
+});
+
+it("prints what a lazy value of a later state prints after the states before it, as TLC's DFIDModelChecker#printTrace formats one state at a time", () => {
+  const lines: string[] = [];
+  const exitCode = checkDepthFirst({
+    source:
+      "---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLES a, b\nInit == a = 0 /\\ b = 0\nNext == a = 0 /\\ a' = [p \\in 2 |-> 1] /\\ b' = {s \\in SUBSET {1} : PrintT(s)}\n====",
+    config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+    maxDepth: 3,
+    onPrint: (text) => lines.push(text),
+    onOutput: (output) => {
+      if (output.kind === "state") lines.push(output.text);
+    },
+  });
+  expect([exitCode, lines]).toEqual([
+    255,
+    [
+      "/\\ a = 0\n/\\ b = 0\n",
+      "{}",
+      "{1}",
+      "/\\ a = [p \\in 2 |-> <expression 1>]\n/\\ b = {{}, {1}}\n",
+    ],
   ]);
 });
