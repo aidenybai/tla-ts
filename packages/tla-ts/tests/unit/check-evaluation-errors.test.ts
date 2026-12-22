@@ -4589,6 +4589,18 @@ describe("evaluation errors match TLC", () => {
     );
   });
 
+  it("sorts the left set of \\subseteq under coverage, as TLC does", async () => {
+    const result = await check({
+      source:
+        '---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x\' = x /\\ \\E v \\in {{"b", "a"}} : v \\subseteq {"a", "b"} /\\ 3 \\in v\n====',
+      config: "INIT Init\nNEXT Next",
+      coverage: 1,
+    });
+    expect(result.failure?.message).toBe(
+      'TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: Attempted to compare integer 3 with non-integer:\n"b"',
+    );
+  });
+
   it("adds a state to the behavior graph after a violation by a successor it never stored", async () => {
     const result = await check({
       source:
