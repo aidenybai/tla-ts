@@ -586,6 +586,44 @@ const checkDepthFirstLines = (definitions: string, config: string, isContinued: 
   return [exitCode, lines];
 };
 
+it.each([
+  [
+    "invariant",
+    "INVARIANT",
+    76,
+    "Evaluating invariant Early failed.",
+    "4 states generated, 3 distinct states found.",
+  ],
+  [
+    "constraint",
+    "CONSTRAINT",
+    255,
+    "TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nThe error occurred when TLC was computing the set of next states.\nThe exception was a java.lang.RuntimeException\n: Attempted to check if the value:\n1\nis an element of the integer 3",
+    "3 states generated, 1 distinct states found.",
+  ],
+])(
+  "replays the %s that reads a successor's level at that level, as TLC's DFIDModelChecker#doNext does",
+  (_title, keyword, exitCode, failure, summary) => {
+    const definitions =
+      'LOCAL INSTANCE TLC\nInit == x = 0\nNext == \\E k \\in 1..2 : x\' = x + k\nEarly == TLCGet("level") > 1 => x \\in 3';
+    expect(
+      checkDepthFirstLines(definitions, `INIT Init\nNEXT Next\n${keyword} Early`, false),
+    ).toEqual([
+      exitCode,
+      [
+        "Finished computing initial states: 1 states generated, with 1 of them distinct.",
+        "Starting level 2: 1 states generated, 1 distinct states found.",
+        failure,
+        "The behavior up to this point is:",
+        "x = 0\n",
+        "x = 1\n",
+        "2 nested expressions",
+        summary,
+      ],
+    ]);
+  },
+);
+
 it("checks all entries when the parent shares a view with a different state", () => {
   expect(
     checkDepthFirstLines(

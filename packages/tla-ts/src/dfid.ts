@@ -667,8 +667,9 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
         if (isLiteralAction(action)) return true;
         const successors = getReplayedSuccessors(action, entry.state, tracing, getSetBound());
         generatedCount += successors.length;
-        return successors.every((successor) =>
-          search.checkReplayedSuccessor(
+        return successors.every((successor) => {
+          checkedSuccessor = successor;
+          return search.checkReplayedSuccessor(
             entry.state,
             successor,
             tracing,
@@ -692,8 +693,8 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
               isViolated = true;
               return false;
             },
-          ),
-        );
+          );
+        });
       });
       // TLC's printTrace throws a ClassCastException on the main thread, which its invariant and action-property catches swallow without -continue, so a violation ends the replay with no nested expressions.
       if (isPassed || (isViolated && !isContinued)) return;
