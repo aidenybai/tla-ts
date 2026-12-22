@@ -414,8 +414,11 @@ const squareZeroTable = (source: Int32Array): Int32Array => {
   return next;
 };
 
-const composeZeroTables = (first: Int32Array, second: Int32Array): Int32Array => {
-  const next = new Int32Array(4096);
+const composeZeroTablesInto = (
+  first: Int32Array,
+  second: Int32Array,
+  next: Int32Array,
+): Int32Array => {
   for (let pos = 0; pos < 8; pos++) {
     const base = pos << 9;
     for (let bit = 1; bit < 256; bit <<= 1) {
@@ -462,6 +465,11 @@ const composeZeroTables = (first: Int32Array, second: Int32Array): Int32Array =>
   }
   return next;
 };
+
+const composeZeroTables = (first: Int32Array, second: Int32Array): Int32Array =>
+  composeZeroTablesInto(first, second, new Int32Array(4096));
+
+const composeScratch = new Int32Array(4096);
 
 const getZeroPowerTable = (power: number): Int32Array => {
   let table = zeroPowerTables[power];
@@ -564,13 +572,24 @@ const getSmallRemTable = (rem: number): Int32Array => {
 const buildExactShiftTable = (length: number): Int32Array => {
   const rem = length & 7;
   let table: Int32Array | undefined = rem !== 0 ? getSmallRemTable(rem) : undefined;
+  let out: Int32Array | undefined;
   let blocks = length >>> 3;
   for (let group = 0; blocks !== 0; blocks >>>= 2, group += 3) {
     const digit = blocks & 3;
     if (digit !== 0) {
       const step = getZeroRadix4Table(group + digit - 1);
-      table = table === undefined ? step : composeZeroTables(table, step);
+      if (table === undefined) {
+        table = step;
+      } else {
+        const dst = table === composeScratch ? (out ??= new Int32Array(4096)) : composeScratch;
+        table = composeZeroTablesInto(table, step, dst);
+      }
     }
+  }
+  if (table === composeScratch) {
+    out ??= new Int32Array(4096);
+    out.set(composeScratch);
+    return out;
   }
   return table!;
 };
@@ -585,10 +604,12 @@ const shiftHighLowByBytes = (length: number) => {
       let tbl = hotShiftTables[slot];
       if (tbl === undefined) {
         const hits = hotShiftHits[slot] + 1;
-        hotShiftHits[slot] = hits;
-        if (hits >= 4) {
+        if (hits >= 24) {
           tbl = buildExactShiftTable(length);
           hotShiftTables[slot] = tbl;
+          hotShiftHits[slot] = 128;
+        } else {
+          hotShiftHits[slot] = hits;
         }
       } else if (hotShiftHits[slot] < 255) {
         hotShiftHits[slot]++;
@@ -614,12 +635,11 @@ const shiftHighLowByBytes = (length: number) => {
           tbl[i7 | 1];
         return;
       }
-    } else {
+    } else if (hotShiftTables[slot] === undefined) {
       const remHits = hotShiftHits[slot];
       if (remHits <= 1) {
         hotShiftLens[slot] = length;
         hotShiftHits[slot] = 1;
-        hotShiftTables[slot] = undefined;
       } else {
         hotShiftHits[slot] = remHits - 1;
       }

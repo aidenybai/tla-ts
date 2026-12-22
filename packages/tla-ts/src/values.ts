@@ -2659,7 +2659,9 @@ const createSameValueCheck = (isClassSensitive: boolean) => {
     for (let index = 0; index < length; index++) {
       const leftItem = left[index];
       const rightItem = right[index];
-      if (leftItem !== rightItem && !isSame(leftItem, rightItem)) return false;
+      if (leftItem === rightItem) continue;
+      if (typeof leftItem !== "object" || typeof rightItem !== "object") return false;
+      if (!isSame(leftItem, rightItem)) return false;
     }
     return true;
   };
@@ -9287,17 +9289,165 @@ const computeHashAndFingerprint = (value: SetValue | FunctionValue): number => {
   } else {
     for (let index = 0; index < length; index++) {
       const key = domain[index];
-      const item = range[index];
-      const keyHash = ensureValueHashAndFingerprint(key);
-      const itemHash = ensureValueHashAndFingerprint(item);
-      if (keyHash === UNFINGERPRINTABLE_HASH || itemHash === UNFINGERPRINTABLE_HASH) {
-        value.hash = UNFINGERPRINTABLE_HASH;
-        return UNFINGERPRINTABLE_HASH;
+      let keyHash: number;
+      let keyFp: number;
+      const keyType = typeof key;
+      if (keyType === "object") {
+        const obj = key as ObjectValue;
+        const objKind = obj.kind;
+        if (objKind === "Function" || objKind === "Set") {
+          if (objKind === "Set") obj.flags |= VALUE_NORMALIZED;
+          let objHash = obj.hash;
+          if (objHash === 0) {
+            if ((obj.flags & VALUE_UNSORTED) !== 0) {
+              value.hash = UNFINGERPRINTABLE_HASH;
+              return UNFINGERPRINTABLE_HASH;
+            }
+            objHash = computeHashAndFingerprint(obj);
+            if (objHash === UNFINGERPRINTABLE_HASH) {
+              value.hash = UNFINGERPRINTABLE_HASH;
+              return UNFINGERPRINTABLE_HASH;
+            }
+            keyHash = objHash;
+            keyFp = obj.fingerprint;
+          } else {
+            if (objHash === UNFINGERPRINTABLE_HASH) {
+              value.hash = UNFINGERPRINTABLE_HASH;
+              return UNFINGERPRINTABLE_HASH;
+            }
+            keyHash = objHash;
+            let objFp = obj.fingerprint;
+            if (objFp === 0) {
+              objFp = computeValueFingerprint(obj);
+              obj.fingerprint = objFp;
+            }
+            keyFp = objFp;
+          }
+        } else if (objKind === "ModelValue") {
+          keyHash = obj.hash;
+          keyFp = obj.fingerprint;
+        } else {
+          keyHash = ensureValueHashAndFingerprint(obj);
+          if (keyHash === UNFINGERPRINTABLE_HASH) {
+            value.hash = UNFINGERPRINTABLE_HASH;
+            return UNFINGERPRINTABLE_HASH;
+          }
+          keyFp = getValueFingerprint(obj);
+        }
+      } else if (keyType === "string") {
+        const str = key as string;
+        let strH = HASH_SEED;
+        let strF = 0x9747b28c;
+        for (let charIndex = 0; charIndex < str.length; charIndex++) {
+          const code = str.charCodeAt(charIndex);
+          strH = Math.imul(strH ^ code, 0x01000193);
+          strF = Math.imul(strF ^ code, 0x5bd1e995);
+        }
+        keyHash = finalizeHash(strH);
+        if (keyHash === UNFINGERPRINTABLE_HASH) {
+          value.hash = UNFINGERPRINTABLE_HASH;
+          return UNFINGERPRINTABLE_HASH;
+        }
+        keyFp = finalizeFingerprint(strF);
+      } else if (keyType === "number") {
+        const num = key as number;
+        if (num >= 0 && num < 256) {
+          keyHash = BYTE_HASHES[num];
+          keyFp = BYTE_FINGERPRINTS[num];
+        } else {
+          keyHash = finalizeHash(num ^ 0x5bd1e995);
+          if (keyHash === UNFINGERPRINTABLE_HASH) {
+            value.hash = UNFINGERPRINTABLE_HASH;
+            return UNFINGERPRINTABLE_HASH;
+          }
+          keyFp = finalizeFingerprint(num ^ 0x68e31da4);
+        }
+      } else {
+        keyHash = key ? 0x2b7e1516 : 0x28aed2a6;
+        keyFp = key ? 0x3b9aca07 : 0x1f123bb5;
       }
+
+      const item = range[index];
+      let itemHash: number;
+      let itemFp: number;
+      const itemType = typeof item;
+      if (itemType === "object") {
+        const obj = item as ObjectValue;
+        const objKind = obj.kind;
+        if (objKind === "Function" || objKind === "Set") {
+          if (objKind === "Set") obj.flags |= VALUE_NORMALIZED;
+          let objHash = obj.hash;
+          if (objHash === 0) {
+            if ((obj.flags & VALUE_UNSORTED) !== 0) {
+              value.hash = UNFINGERPRINTABLE_HASH;
+              return UNFINGERPRINTABLE_HASH;
+            }
+            objHash = computeHashAndFingerprint(obj);
+            if (objHash === UNFINGERPRINTABLE_HASH) {
+              value.hash = UNFINGERPRINTABLE_HASH;
+              return UNFINGERPRINTABLE_HASH;
+            }
+            itemHash = objHash;
+            itemFp = obj.fingerprint;
+          } else {
+            if (objHash === UNFINGERPRINTABLE_HASH) {
+              value.hash = UNFINGERPRINTABLE_HASH;
+              return UNFINGERPRINTABLE_HASH;
+            }
+            itemHash = objHash;
+            let objFp = obj.fingerprint;
+            if (objFp === 0) {
+              objFp = computeValueFingerprint(obj);
+              obj.fingerprint = objFp;
+            }
+            itemFp = objFp;
+          }
+        } else if (objKind === "ModelValue") {
+          itemHash = obj.hash;
+          itemFp = obj.fingerprint;
+        } else {
+          itemHash = ensureValueHashAndFingerprint(obj);
+          if (itemHash === UNFINGERPRINTABLE_HASH) {
+            value.hash = UNFINGERPRINTABLE_HASH;
+            return UNFINGERPRINTABLE_HASH;
+          }
+          itemFp = getValueFingerprint(obj);
+        }
+      } else if (itemType === "number") {
+        const num = item as number;
+        if (num >= 0 && num < 256) {
+          itemHash = BYTE_HASHES[num];
+          itemFp = BYTE_FINGERPRINTS[num];
+        } else {
+          itemHash = finalizeHash(num ^ 0x5bd1e995);
+          if (itemHash === UNFINGERPRINTABLE_HASH) {
+            value.hash = UNFINGERPRINTABLE_HASH;
+            return UNFINGERPRINTABLE_HASH;
+          }
+          itemFp = finalizeFingerprint(num ^ 0x68e31da4);
+        }
+      } else if (itemType === "string") {
+        const str = item as string;
+        let strH = HASH_SEED;
+        let strF = 0x9747b28c;
+        for (let charIndex = 0; charIndex < str.length; charIndex++) {
+          const code = str.charCodeAt(charIndex);
+          strH = Math.imul(strH ^ code, 0x01000193);
+          strF = Math.imul(strF ^ code, 0x5bd1e995);
+        }
+        itemHash = finalizeHash(strH);
+        if (itemHash === UNFINGERPRINTABLE_HASH) {
+          value.hash = UNFINGERPRINTABLE_HASH;
+          return UNFINGERPRINTABLE_HASH;
+        }
+        itemFp = finalizeFingerprint(strF);
+      } else {
+        itemHash = item ? 0x2b7e1516 : 0x28aed2a6;
+        itemFp = item ? 0x3b9aca07 : 0x1f123bb5;
+      }
+
       hash = (hash + getEntryContribution(keyHash, itemHash)) | 0;
-      fingerprint =
-        (fingerprint + getEntryFingerprintOf(getValueFingerprint(key), getValueFingerprint(item))) |
-        0;
+      fingerprint = (fingerprint + getEntryFingerprintOf(keyFp, itemFp)) | 0;
     }
   }
   value.hash = hash;
