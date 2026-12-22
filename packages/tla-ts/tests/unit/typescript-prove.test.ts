@@ -106,6 +106,18 @@ export const isBounded = () => items.length <= 10;
     expect(unproved[0].text).toContain("isBounded'");
   });
 
+  it("proves an action that takes an array of any length", async () => {
+    const source = `let count = 0;
+export const setAll = (amounts: number[]) => {
+  count = amounts.length;
+};
+export const isCount = () => count >= 0;
+`;
+    const result = await prove(await compile({ source, fileName: "length.ts" }));
+    expect(getUnproved(result.obligations)).toEqual([]);
+    expect(result.missingProofCount + result.omittedProofCount).toBe(0);
+  });
+
   it("proves every branch of an action that pushes and changes two counters", async () => {
     const source = `let entries: number[] = [];
 let total = 0;

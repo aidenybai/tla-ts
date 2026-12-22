@@ -59,6 +59,13 @@ import {
 } from "./proof-interpreter";
 import { getFamilyInteger } from "./proof-family";
 import { getIntervalTerm } from "./proof-symbols";
+import {
+  CONVERTED,
+  CONVERTED_DEFINITIONS,
+  getElementConverters,
+  PARAMETER_LEMMAS,
+  writeConvertedLemma,
+} from "./proof-parameters";
 import { getDomainShape, getShape, getShapeFormula, type Shape } from "./proof-shapes";
 import { getSlice, printExpression, type SliceModule } from "./proof-slice";
 
@@ -289,6 +296,11 @@ export const getSpecProof = async (
   const lowered = cited.flatMap((name) =>
     name.startsWith(LOWERED) ? [name.slice(LOWERED.length)] : [],
   );
+  const converted = cited.flatMap((name) =>
+    name.startsWith(CONVERTED) ? [name.slice(CONVERTED.length)] : [],
+  );
+  const getConverters = (name: string) =>
+    getElementConverters(code.definitions.find((definition) => definition.name === name));
   const kept = new Set([
     ...declaredActions.map((action) => action.name),
     ...invariants,
@@ -302,6 +314,8 @@ export const getSpecProof = async (
     ...(isIndexing ? ARRAY_DEFINITIONS : []),
     ...(isWriting ? ARRAY_WRITE_DEFINITIONS : []),
     ...(lowered.length === 0 ? [] : LOWERED_DEFINITIONS),
+    ...(converted.length === 0 ? [] : CONVERTED_DEFINITIONS),
+    ...converted.flatMap((name) => [name, ...getConverters(name)]),
   ]);
   const slice = getSlice(modules, {
     roots: [...kept, "ModelBase"],
@@ -490,7 +504,7 @@ export const getSpecProof = async (
       `  <1>0. ${joinConjuncts([...facts, ...(actionProofs.ranges.get(name) ?? [])])}`,
       `    <2>1. ${joinConjuncts(facts)}`,
       "      BY JsParts DEF Inv, TypeOK",
-      `    <2> QED BY <2>1 DEF JsIntRange, IntLimit`,
+      `    <2> QED BY <2>1${converted.length === 0 ? "" : ", JsNumbersTyped"} DEF JsIntRange, IntLimit`,
       ...steps,
       `  <1>2. ${joinConjuncts(proved.map((inner) => `${getHoldsName(inner)}(${variable})`))}`,
       ...proved.flatMap((inner, index) => [
@@ -547,6 +561,8 @@ export const getSpecProof = async (
     ...materialized.map(writeMaterializedLemma),
     ...(lowered.length === 0 ? [] : [LENGTH_FACTS, LOWERED_ARRAY]),
     ...lowered.map(writeLoweredLemma),
+    ...(converted.length === 0 ? [] : [PARAMETER_LEMMAS]),
+    ...converted.map((name) => writeConvertedLemma(name, getConverters(name))),
     ...(actionProofs === undefined ? [] : [...actionProofs.definitions, ...actionProofs.facts]),
     ...(isField
       ? [

@@ -19,6 +19,7 @@ import {
   type LoopSummary,
 } from "./proof-loops";
 import { createWalkSummaries, planWalk, writeWalkLemma, type WalkSummary } from "./proof-walks";
+import { getArgumentParts, summarizeConverted } from "./proof-parameters";
 import type { Slice } from "./proof-slice";
 import type { Arm } from "./proof-arms";
 import type { LiftedOperator } from "./proof-lift";
@@ -136,7 +137,7 @@ export interface ActionProofs {
   modelFacts: readonly string[];
   /** The state CHECKED as a term of its parts, then what their shapes say of them. */
   checkedFacts: readonly string[];
-  /** What each action's step knows of its integer parameters. */
+  /** What each action's step knows of its parameters. */
   ranges: Map<string, string[]>;
   /** The states that each action goes to. */
   successors: Map<string, Successor[]>;
@@ -175,8 +176,8 @@ export const getCheckName = (name: string) => `JsCheck_${name}`;
 export const getHoldsName = (name: string) => `JsHolds_${name}`;
 
 const getParameterIntervals = (step: SpecOperator, range: Interval) =>
-  step.parameters.flatMap((parameter) =>
-    parameter.shape.kind === "integer" ? [[parameter.name, range] as const] : [],
+  step.parameters.flatMap(
+    (parameter) => getArgumentParts(parameter.shape, parameter.name, range).intervals,
   );
 
 const getSuccessors = (path: TracedPath) =>
@@ -276,6 +277,7 @@ export const traceActions = (
   const tracer = createTracer(spec, (inner, operator, args, operators) => {
     if (operator === "NumFromInt") assumeRange(inner.symbols, args[0], range, "JsIntRange");
     return (
+      summarizeConverted(inner, operator, args, operators) ??
       summarizeArray(inner, operator, args, operators) ??
       summarizeArrayWrite(inner, operator, args, operators) ??
       callbacks.summarize(inner, operator, args, operators) ??
@@ -704,10 +706,8 @@ export const writeActionProofs = (
     ranges: new Map(
       traced.paths.map((entry) => [
         entry.action.name,
-        entry.action.parameters.flatMap((parameter) =>
-          parameter.shape.kind === "integer"
-            ? [`${parameter.name} \\in ${getIntervalTerm(traced.range)}`]
-            : [],
+        entry.action.parameters.flatMap(
+          (parameter) => getArgumentParts(parameter.shape, parameter.name, traced.range).facts,
         ),
       ]),
     ),

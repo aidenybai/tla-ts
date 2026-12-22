@@ -708,7 +708,8 @@ const emitComputed = (computed: Computed, cited: readonly string[], context: Ste
   }
   const functions = getReachedFunctions(part === undefined ? statement : value, terms);
   if (computed.isRead) {
-    return pushStep(context, statement, getBy([], getFunctionNames(computed.text)));
+    const lemmas = computed.text.startsWith("JsArrayProps(") ? ["JsArrayNamed"] : [];
+    return pushStep(context, statement, getBy(lemmas, getFunctionNames(computed.text)));
   }
   const elements = built === undefined ? undefined : getSequenceElements(built);
   if (part?.body.kind === "FunctionConstruction" && elements !== undefined && elements.length > 1) {

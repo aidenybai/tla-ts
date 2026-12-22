@@ -129,6 +129,20 @@ const getDefinedValue = (
 const isUpdatingFunction = (expression: Extract<Expression, { kind: "Except" }>) =>
   expression.updates.some((update) => update.path.some((step) => step.kind === "Index"));
 
+const isKeepingState = (
+  expression: Expression,
+  scope: Scope | undefined,
+  context: ComputedContext,
+) => {
+  if (expression.kind !== "Except") return false;
+  const value = getValue(expression, scope, context);
+  return (
+    isFunction(value) &&
+    isState(value, context.terms.base) &&
+    value === getValue(expression.function, scope, context)
+  );
+};
+
 const isOperatorArgument = (argument: Expression, definitions: ReadonlyMap<string, Definition>) => {
   if (argument.kind === "Lambda" || argument.kind === "OperatorReference") return true;
   if (argument.kind !== "Identifier") return false;
@@ -150,14 +164,9 @@ const addComputed = (
         ? expression.name
         : "",
   );
-  const isKept =
-    expression.kind === "Except" &&
-    isFunction(value) &&
-    isState(value, terms.base) &&
-    value === getValue(expression.function, scope, context);
   const isWritten =
     part === undefined
-      ? isKept || !hasStateOrHeap(value, terms)
+      ? isKeepingState(expression, scope, context) || !hasStateOrHeap(value, terms)
       : !isHeap(value) && !(isFunction(value) && isState(value, terms.base));
   if (!isWritten || isHeapPart(value, terms)) return;
   const read: Value[] = [value];
@@ -339,7 +348,7 @@ const collect = (expression: Expression, frame: Frame, context: ComputedContext)
           context,
         );
       }
-      if (isUpdatingFunction(expression)) {
+      if (isUpdatingFunction(expression) || isKeepingState(expression, scope, context)) {
         addComputed(expression, scope, context);
       }
       return;

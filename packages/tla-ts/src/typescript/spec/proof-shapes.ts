@@ -1,6 +1,7 @@
 import ts from "@typescript/typescript6";
 import { createRecord, type Value } from "../../values";
 import { createSymbolicNumber } from "./proof-family";
+import { createSequenceArgument } from "./proof-parameters";
 import { getRecordField } from "./proof-terms";
 import {
   createBooleanSymbol,
@@ -54,6 +55,7 @@ export const getShape = (type: ts.Type, checker: ts.TypeChecker): Shape | undefi
 /** The shape of the elements of an action's parameter domain. */
 export const getDomainShape = (domain: string): Shape | undefined => {
   if (domain === "JsIntRange") return { kind: "integer" };
+  if (domain === "Seq(JsIntRange)") return { kind: "array", element: { kind: "integer" } };
   return domain === "BOOLEAN" ? { kind: "boolean" } : undefined;
 };
 
@@ -94,8 +96,12 @@ export const createShapedValue = (symbols: Symbols, shape: Shape, term: string):
 };
 
 /** The TLA+ value of shape that an action's parameter called name holds. */
-export const createShapedArgument = (symbols: Symbols, shape: Shape, name: string) =>
-  shape.kind === "integer" ? createInteger(symbols, name) : createBooleanSymbol(symbols, name);
+export const createShapedArgument = (symbols: Symbols, shape: Shape, name: string) => {
+  if (shape.kind === "array") return createSequenceArgument(symbols, name, symbols.range);
+  return shape.kind === "integer"
+    ? createInteger(symbols, name)
+    : createBooleanSymbol(symbols, name);
+};
 
 /** What the proof of a step takes of the parts of a value: the range of each integer and the facts of the others. */
 export const getShapedParts = (shape: Shape, term: string, range: Interval): ShapedParts => {
