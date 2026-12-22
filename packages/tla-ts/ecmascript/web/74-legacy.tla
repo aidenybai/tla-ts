@@ -91,8 +91,10 @@ WebCookieDate(units) ==
 \* Whether a time is past, which a page without a time origin tells only of the years before any page.
 WebIsExpired(s, t) == IF WebState(s).timeOrigin = Absent THEN IF NumLess(t, NumMul(NumFromInt(1000000000), NumFromInt(600))) THEN TRUE ELSE FALSE ELSE ~NumLess(WebNowOf(s), t)
 WebCookies(s, url) == SelectSeq(WebState(s).cookies, LAMBDA cookie : WebCookieFits(cookie, url) /\ (IF cookie.expires = Absent THEN TRUE ELSE ~WebIsExpired(s, cookie.expires)))
-WebCookieText(s, url) ==
-  LET found == WebCookies(s, url)
+WebCookieText(s, url) == WebCookieJoined(SelectSeq(WebCookies(s, url), LAMBDA cookie : ~cookie.isHttpOnly))
+WebCookiesSent(s, url, isNear) == WebCookieJoined(SelectSeq(WebCookies(s, url), LAMBDA cookie : isNear \/ cookie.site = N("none")))
+WebCookieJoined(found) ==
+  LET
       lengths == SortDescending({Len(found[i].path) : i \in DOMAIN found})
       sorted == ConcatMap(lengths, LAMBDA length : SelectSeq(found, LAMBDA cookie : Len(cookie.path) = length))
   IN SvgJoin([i \in DOMAIN sorted |-> (IF sorted[i].name = <<>> THEN <<>> ELSE Append(sorted[i].name, 61)) \o sorted[i].value], N("; "))
@@ -102,7 +104,8 @@ WebDefaultPath(url) ==
       slashes == {i \in DOMAIN path : path[i] = 47}
       last == IF slashes = {} THEN 1 ELSE CHOOSE i \in slashes : \A j \in slashes : i >= j
   IN IF last = 1 THEN <<47>> ELSE SubSeq(path, 1, last - 1)
-WebPutCookie(s, url, text) ==
+\* Sets a cookie from a script, or from a response, which isHttp tells.
+WebPutCookie(s, url, text, isHttp) ==
   LET parts == WebSplitOn(text, 59)
       pair == WebCookiePair(parts[1])
       host == WebUrlPart(url.host)
@@ -115,7 +118,7 @@ WebPutCookie(s, url, text) ==
       until == IF Given(N("expires")) = Absent THEN Absent ELSE WebCookieDate(Given(N("expires")))
       expires == IF ~isAge THEN until ELSE IF age[1] = 45 \/ StrToNum(age) = PosZero THEN PosZero ELSE IF WebState(s).timeOrigin = Absent THEN PosInf ELSE NumAdd(WebNowOf(s), NumMul(StrToNum(age), NumFromInt(1000)))
       isSecure == Given(N("secure")) # Absent
-      cookie == [name |-> pair[1], value |-> pair[2], host |-> IF domain = <<>> THEN host ELSE domain, isHostOnly |-> domain = <<>>, isSecure |-> isSecure, expires |-> expires,
+      cookie == [name |-> pair[1], value |-> pair[2], host |-> IF domain = <<>> THEN host ELSE domain, isHostOnly |-> domain = <<>>, isSecure |-> isSecure, isHttpOnly |-> Given(N("httponly")) # Absent, site |-> LET site == Given(N("samesite")) IN IF site = Absent THEN <<>> ELSE WebLower(site), expires |-> expires,
                  path |-> IF path = Absent THEN WebDefaultPath(url) ELSE IF path = <<>> \/ (IF path = <<>> THEN TRUE ELSE path[1] # 47) THEN WebDefaultPath(url) ELSE path]
       known == WebState(s).cookies
       IsSame(one) == one.name = cookie.name /\ one.host = cookie.host /\ one.path = cookie.path /\ one.isHostOnly = cookie.isHostOnly
@@ -124,14 +127,14 @@ WebPutCookie(s, url, text) ==
       isPast == IF expires = Absent THEN FALSE ELSE IF expires = PosInf THEN FALSE ELSE WebIsExpired(s, expires)
       lower == WebLower(pair[1])
       Starts(prefix) == Len(lower) >= Len(prefix) /\ SubSeq(lower, 1, Len(prefix)) = prefix
-      isRefused == \/ (pair[1] = <<>> /\ pair[2] = <<>>) \/ Given(N("httponly")) # Absent \/ (domain # <<>> /\ ~WebHostWithin(host, domain))
+      isRefused == \/ (pair[1] = <<>> /\ pair[2] = <<>>) \/ (~isHttp /\ (Given(N("httponly")) # Absent \/ \E i \in at : known[i].isHttpOnly)) \/ (domain # <<>> /\ ~WebHostWithin(host, domain))
                    \/ (isSecure /\ url.scheme # N("https") /\ ~(host \in {N("localhost"), N("127.0.0.1")})) \/ (\E i \in DOMAIN text : text[i] \in (0..8) \cup (10..31) \cup {127})
                    \/ (Starts(N("__secure-")) /\ ~isSecure) \/ (Starts(N("__host-")) /\ ~(isSecure /\ domain = <<>> /\ path = <<47>>)) \/ Len(pair[1]) + Len(pair[2]) > 4096
   IN IF isRefused THEN s ELSE SetWebState(s, [cookies |-> IF isPast THEN kept ELSE IF at = {} THEN Append(known, cookie) ELSE [known EXCEPT ![CHOOSE i \in at : TRUE] = cookie]])
 Document_get_cookie(s, this) ==
   IF WebIsCookieless(s, this) THEN Ok(s, EmptyStr) ELSE WebInPage(s, WebPageOf(s, this), LAMBDA t : Ok(t, Str(WebCookieText(t, WebOriginUrl(t)))))
 Document_set_cookie(s, this, v) ==
-  IF WebIsCookieless(s, this) THEN Ok(s, Undefined) ELSE WebInPage(s, WebPageOf(s, this), LAMBDA t : Ok(WebPutCookie(t, WebOriginUrl(t), v.value), Undefined))
+  IF WebIsCookieless(s, this) THEN Ok(s, Undefined) ELSE WebInPage(s, WebPageOf(s, this), LAMBDA t : Ok(WebPutCookie(t, WebOriginUrl(t), v.value, FALSE), Undefined))
 
 \* The navigator (§8.9.1), whose compatibility mode is Gecko: the one that gives every member of the standard.
 Window_get_navigator(s, this) == WebSame(s, this, "navigator", "Navigator", <<>>)
@@ -243,7 +246,7 @@ WebCanRewrite(from, to) ==
 WebUpdateHistory(s, a, isReplacing) ==
   LET doc == WebPage(s).document
       message == WebSerializeWith(s, a[1], <<>>)
-      parsed == IF a[3] \in {Null, Absent} THEN [ok |-> TRUE, url |-> WebDocumentUrl(s, doc)] ELSE WebEncodingParse(message.s, doc, a[3].value)
+      parsed == IF a[3] \in {Null, Absent, EmptyStr} THEN [ok |-> TRUE, url |-> WebDocumentUrl(s, doc)] ELSE WebEncodingParse(message.s, doc, a[3].value)
       url == WebWriteUrl(parsed.url)
       s1 == WebHistoryPut(message.s, [url |-> url, state |-> Val(message), doc |-> doc], isReplacing)
   IN IF IsAbrupt(message) THEN message ELSE IF ~parsed.ok THEN WebThrow(message.s, "SecurityError") ELSE IF ~WebCanRewrite(WebDocumentUrl(s, doc), parsed.url) THEN WebThrow(message.s, "SecurityError")

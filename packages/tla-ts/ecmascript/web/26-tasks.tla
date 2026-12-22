@@ -102,6 +102,8 @@ WebRunTask(s, timer) ==
     [] task.kind = "fire" -> SetWebPage(WebFire(s, task.element, task.type).s, [delays |-> WebPage(s).delays \ {task.element}])
     [] task.kind = "hashChange" -> WebHashChange(s, task)
     [] task.kind = "fetched" -> WebFetched(s, task)
+    [] task.kind = "fetchGot" -> WebFetchGot(s, task)
+    [] task.kind = "fetchLater" -> WebRunLater(s, task)
     [] task.kind = "replaced" -> CssReplaceDone(s, task)
     [] task.kind = "timer" ->
          IF ~IsCallable(s, task.handler) THEN WebStopWhere("a timer whose handler is a string") ELSE

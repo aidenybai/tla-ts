@@ -236,6 +236,8 @@ SanitizerAllows(c, element, attr) ==
                   ELSE (own = Absent \/ SanitizerHolds(own, name)) /\ ~SanitizerHolds(c.removeAttributes, name)
       isAnimating == element.ns = SanitizerSvg /\ element.name \in {N("animate"), N("animateTransform"), N("set")} /\ attr.ns = Null /\ attr.local = N("attributeName") /\ attr.value \in {N("href"), N("xlink:href")}
   IN ~SanitizerHolds(removed, name) /\ isListed /\ (c.javascript \/ ~((SanitizerNavigates(element, attr) /\ SanitizerIsScriptUrl(attr.value)) \/ isAnimating))
+\* Drops the reactions of the elements that a configuration removes, which the parser wouldn't have made.
+SanitizerDrop(s, node) == WebFold(LAMBDA acc, x : IF WebQueueOf(acc, x) = <<>> THEN acc ELSE SetSlots(acc, x, [queue |-> <<>>]), s, WebInclusiveDescendants(s, node))
 SanitizerFilterEach(s, nodes, c) == WebFold(LAMBDA acc, node : SanitizerFilter(acc, node, c), s, nodes)
 SanitizerFilter(s, node, c) ==
   LET slots == O(s, node).slots
@@ -247,7 +249,7 @@ SanitizerFilter(s, node, c) ==
       content == IF WebIsHtml(s, node, {N("template")}) THEN WebChildren(s, slots.content) ELSE <<>>
       inner == SanitizerFilterEach(bare, WebChildren(s, node) \o content \o (IF shadow = Null THEN <<>> ELSE WebChildren(s, shadow)), c)
       lifted == WebFold(LAMBDA acc, child : WebInsert(WebRemoveQuietly(acc, child), child, parent, node), inner, WebChildren(inner, node))
-  IN CASE WebIs(s, node, "Element") -> IF SanitizerHolds(c.replaced, name) THEN WebRemoveQuietly(lifted, node) ELSE IF isKept THEN inner ELSE WebRemoveQuietly(s, node)
+  IN CASE WebIs(s, node, "Element") -> IF SanitizerHolds(c.replaced, name) THEN WebRemoveQuietly(lifted, node) ELSE IF isKept THEN inner ELSE WebRemoveQuietly(SanitizerDrop(s, node), node)
        [] WebIs(s, node, "Comment") -> IF c.comments THEN s ELSE WebRemoveQuietly(s, node)
        [] WebIs(s, node, "ProcessingInstruction") ->
             LET target == [target |-> slots.piTarget] IN IF (IF c.targets # Absent THEN SanitizerHolds(c.targets, target) ELSE ~SanitizerHolds(c.removeTargets, target)) THEN s ELSE WebRemoveQuietly(s, node)

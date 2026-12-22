@@ -41,6 +41,7 @@ WebRunAborts(s, signal, algorithms) ==
   LET algorithm == Head(algorithms)
   IN WebRunAborts(CASE algorithm.kind = "listener" -> WebRemoveListener(s, algorithm.target, algorithm.id)
                        [] algorithm.kind = "closeWatcher" -> SetSlots(s, algorithm.watcher, [isActive |-> FALSE])
+                       [] algorithm.kind = "fetch" -> FetchAborted(s, algorithm.cell, O(s, signal).slots.reason)
                        [] algorithm.kind = "pipe" -> PipeAbort(s, algorithm.cell), signal, Tail(algorithms))
 
 \* Creates a dependent abort signal.

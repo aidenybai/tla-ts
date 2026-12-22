@@ -138,6 +138,13 @@ const suitePaths = existsSync(join(root, ".git"))
     )
   : undefined;
 
+const readHeaders = (path: string) =>
+  existsSync(join(root, `${path}.headers`))
+    ? [...readSource(`${path}.headers`).matchAll(/^([^:\n]+): *(.*)$/gm)].map(
+        (match): [string, string] => [match[1], match[2].trim()],
+      )
+    : undefined;
+
 const readResource = (path: string): PageResource[] => {
   const type = MIME_TYPES.get(extname(path));
   const replaced = REPLACED_SCRIPTS.get(path);
@@ -148,13 +155,23 @@ const readResource = (path: string): PageResource[] => {
       ? []
       : [{ url, type: "text/html", source: "", status: 404 }];
   }
-  return [{ url, type, source: replaced ?? readSource(path) }];
+  return [{ url, type, source: replaced ?? readSource(path), headers: readHeaders(path) }];
 };
 
 const isPageUrl = (url: string) => URL.canParse(url) && new URL(url).origin === ORIGIN;
 
 const canNamePaths = (resource: PageResource) =>
   ["text/css", "text/html", "text/javascript"].includes(resource.type);
+
+// A bare name can follow the name of the resources folder, which its script keeps in a variable.
+const getAddresses = (name: string, url: string) => {
+  const names = /^[\w-]+\.\w+$/.test(name) ? [name, `resources/${name}`, `../resources/${name}`] : [name];
+  const addresses = names.map((address) => URL.parse(address, url)?.href ?? "");
+  const found = addresses.filter(
+    (address) => isPageUrl(address) && existsSync(join(root, new URL(address).pathname)),
+  );
+  return found.length === 0 ? addresses.slice(0, 1) : found;
+};
 
 // The files that some text of a page names, by a link in markup or as a script's string.
 const getNamedPaths = (text: string, url: string) =>
@@ -163,7 +180,7 @@ const getNamedPaths = (text: string, url: string) =>
     ...text.matchAll(/["'`]([^"'`\s<>]+\.(?:css|html?|json|txt))\b[^"'`\s<>]*["'`]/g),
     ...text.matchAll(/url\(\s*["'`]?([^"'`\s<>)]+\.css)/g),
   ]
-    .map((match) => URL.parse(match[1], url)?.href ?? "")
+    .flatMap((match) => getAddresses(match[1], url))
     .filter(isPageUrl)
     .map((href) => new URL(href).pathname.slice(1));
 
@@ -255,6 +272,21 @@ const getMarkup = (id: string) => {
     : source;
 };
 
+const SERVER_TEXT = foldNames(readFileSync(join(CONFORMANCE_DIRECTORY, "wpt-server.tla"), "utf8"));
+
+const SERVER = SERVER_TEXT.split(/^(?=\w+(?:\([^)]*\))? ==)/m).flatMap((text) => {
+  const head = /^(\w+)(?:\(([^)]*)\))? ==/.exec(text);
+  return head === null
+    ? []
+    : [
+        {
+          name: head[1],
+          arity: head[2]?.split(",").length ?? 0,
+          text: text.replaceAll(/^\\\*.*\n/gm, "").trimEnd(),
+        },
+      ];
+});
+
 const getPage = (id: string): Page => {
   const source = getMarkup(id);
   return {
@@ -262,6 +294,7 @@ const getPage = (id: string): Page => {
     source,
     resources: getResources(id, source),
     hostMessage: "an engine's message",
+    server: SERVER,
     timeOrigin: Date.UTC(2026, 0, 1),
   };
 };

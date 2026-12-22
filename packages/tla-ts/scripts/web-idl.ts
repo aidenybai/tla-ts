@@ -822,7 +822,12 @@ export const writeWebTables = (
     }
     for (const operation of [...operations.values(), ...statics.values()]) {
       const overloads = operation.overloads;
-      const operator = getOperator(overloads[0], operation.name);
+      const mixinOperator = `${idl.mixinNames.get(overloads[0])}_${operation.name}`;
+      const isStaticHomonym = !operation.isStatic && statics.has(operation.name);
+      const operator =
+        isStaticHomonym && implemented.has(mixinOperator)
+          ? mixinOperator
+          : getOperator(overloads[0], operation.name);
       const isUnforgeable = overloads.some(
         (overload) => getAttribute(overload.extAttrs, "LegacyUnforgeable") !== undefined,
       );

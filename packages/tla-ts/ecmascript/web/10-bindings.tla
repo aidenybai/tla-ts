@@ -231,7 +231,7 @@ WebConvertUnion(s, v, t) ==
                 method == IF HasKind(lists) THEN GetMethod(s, v, SymIterator) ELSE Ok(s, Undefined)
             IN IF IsAbrupt(method) THEN method
                ELSE IF Val(method) # Undefined THEN WebTagItems("sequence", WebConvertSequence(method.s, v, Val(method), Pick(lists).t))
-               ELSE IF HasKind({"record"}) THEN WebTagItems("record", Convert({"record"}))
+               ELSE IF HasKind({"record"}) THEN WebTagItems("record", WebConvert(method.s, v, Pick({"record"})))
                ELSE IF HasKind({"dictionary", "callbackInterface"})
                THEN WebConvert(method.s, v, Pick({"dictionary", "callbackInterface"}))
                ELSE WebConvertPrimitive(method.s, v, ts)

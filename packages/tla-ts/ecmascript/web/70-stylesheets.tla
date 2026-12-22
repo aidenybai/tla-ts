@@ -708,9 +708,7 @@ CSSContainerRule_get_containerName(s, this) == Ok(s, Str(CssIdentText(O(s, this)
 CSSContainerRule_get_containerQuery(s, this) == Ok(s, Str(CssRawText(O(s, this).slots.query)))
 CSSLayerBlockRule_get_name(s, this) == Ok(s, Str(CssLayerText(O(s, this).slots.name)))
 CSSLayerStatementRule_get_nameList(s, this) ==
-  LET names == O(s, this).slots.names
-      made == CreateArrayFromList(s, [i \in DOMAIN names |-> Str(CssLayerText(names[i]))])
-  IN IF "nameList" \in DOMAIN O(s, this).slots THEN Ok(s, O(s, this).slots.nameList) ELSE Ok(SetSlots(made.s, this, [nameList |-> Val(made)]), Val(made))
+  LET names == O(s, this).slots.names IN WebKeptArray(s, this, "nameList", [i \in DOMAIN names |-> Str(CssLayerText(names[i]))])
 CSSScopeRule_get_start(s, this) == LET list == O(s, this).slots.from IN Ok(s, IF list = <<>> THEN Null ELSE Str(CssSelectorText(list)))
 CSSScopeRule_get_end(s, this) == LET list == O(s, this).slots.to IN Ok(s, IF list = <<>> THEN Null ELSE Str(CssSelectorText(list)))
 CSSImportRule_get_href(s, this) == Ok(s, Str(O(s, this).slots.url))

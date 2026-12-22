@@ -408,6 +408,9 @@ AsyncStep(s, m, data, v) ==
 \* The steps and the algorithms of other modules.
 WebOtherStep(s, m, data, args) ==
   CASE m = "portWrite" -> StreamPortWrite(s, data)
+    [] m = "fetchSent" -> Ok(FetchSend(s, data, args[1].item), Undefined)
+    [] m = "fetchUnsent" -> Ok(FetchUnsent(s, data), Undefined)
+    [] m = "bodyRead" -> FetchPackage(s, data.this, data.as, args[1].item)
 StreamCodecRun(s, algorithm, args) ==
   LET chunk == IF args = <<>> THEN Undefined ELSE args[1]
       r == CASE algorithm.kind = "decode" -> CodecDecode(s, algorithm.this, algorithm.op, chunk)

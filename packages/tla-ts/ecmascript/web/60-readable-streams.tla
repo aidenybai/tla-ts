@@ -148,14 +148,14 @@ StreamClosed(s, request, chunk) ==
     [] request.kind = "next" -> FulfillPromise(ReaderRelease(s, request.reader), request.promise, Empty)
     [] request.kind = "tee" -> TeeClosed(s, request, chunk)
     [] request.kind = "pipe" -> s
-    [] request.kind = "all" -> FulfillPromise(s, request.promise, Slots(s, request.cell).bytes)
+    [] request.kind = "all" -> FulfillPromise(s, request.promise, [item |-> Slots(s, request.cell).bytes])
 StreamFailed(s, request, e) ==
   CASE request.kind = "read" -> StreamReject(s, request.promise, e)
     [] request.kind = "next" -> StreamReject(ReaderRelease(s, request.reader), request.promise, e)
     [] request.kind = "tee" -> SetSlots(s, request.cell, [isReading |-> FALSE])
     [] request.kind = "pipe" -> s
     [] request.kind = "all" -> StreamReject(s, request.promise, e)
-\* Reads all of a stream's bytes, for which the promise is fulfilled.
+\* Reads all of a stream's bytes, with which, as an item, the promise is fulfilled.
 StreamReadAll(s, reader) ==
   LET promise == StreamNewPromise(s)
       cell == StreamCell(promise.s, [bytes |-> <<>>])

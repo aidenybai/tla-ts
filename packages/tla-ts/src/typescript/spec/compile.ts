@@ -7350,6 +7350,9 @@ export const compileToJsTla = (
           "CONSTANT WebRunScript <- PageRunScript",
           "CONSTANT EvalScript <- PageEvalScript",
           "CONSTANT WebResource <- PageResource",
+          ...(model.web?.page.server === undefined
+            ? []
+            : ["CONSTANT WebAnswer <- PageAnswer"]),
           "CONSTANT BottomFrames <- WebBottomFrames",
           "CONSTANT WalkUnshown <- WebWalkUnshown",
           "CONSTANT UnknownStackName <- WebUnknownStackName",

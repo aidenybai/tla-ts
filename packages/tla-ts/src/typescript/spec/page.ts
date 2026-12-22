@@ -8,6 +8,8 @@ export interface PageResource {
   source: string;
   /** The HTTP status that the host answers with, 200 by default. */
   status?: number;
+  /** The response's headers other than its Content-Type and Content-Length. */
+  headers?: readonly (readonly [string, string])[];
 }
 
 export interface Page {
@@ -15,6 +17,8 @@ export interface Page {
   /** The page's HTML. */
   source: string;
   resources: readonly PageResource[];
+  /** The operators of the page's server, of which PageAnswer(request, store) answers a request. */
+  server?: readonly CodeDefinition[];
   /** What the messages of the engine's own errors read as, without which a page stops where it reads one. */
   hostMessage?: string;
   /** When the page opens, in ms since 1970, after which only its timers move its clock. Without it a page stops where it reads a date. */
@@ -107,9 +111,10 @@ export const getPageDefinitions = (
   });
   const resources = page.resources.map(
     (resource) =>
-      `url = ${getUnitsOf(resource.url)} -> [type |-> ${getUnitsOf(resource.type)}, status |-> ${resource.status ?? 200}, code |-> ${scripts.indexOf(resource) + 1}, text |-> ${isScript(resource) ? "Absent" : getUnitsOf(resource.source)}]`,
+      `url = ${getUnitsOf(resource.url)} -> [type |-> ${getUnitsOf(resource.type)}, status |-> ${resource.status ?? 200}, list |-> <<${(resource.headers ?? []).map((header) => `<<${header.map(getUnitsOf).join(", ")}>>`).join(", ")}>>, code |-> ${scripts.indexOf(resource) + 1}, text |-> ${isScript(resource) ? "Absent" : getUnitsOf(resource.source)}]`,
   );
   return [
+    ...(page.server ?? []),
     {
       name: "PageRunScript",
       arity: 2,

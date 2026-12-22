@@ -2681,20 +2681,111 @@ RECURSIVE CloseWatcher_destroy(_, _, _)
 RECURSIVE CloseWatcher_close(_, _, _)
 RECURSIVE CloseWatcher_requestClose(_, _, _)
 RECURSIVE WebResource(_)
+RECURSIVE WebAnswer(_, _)
 RECURSIVE WebResourceOf(_)
 RECURSIVE WebDataResource(_)
-RECURSIVE Window_fetch(_, _, _)
-RECURSIVE WebFetched(_, _)
+RECURSIVE FetchGet(_, _)
+RECURSIVE FetchHas(_, _)
+RECURSIVE FetchAdd(_, _, _)
+RECURSIVE FetchWithout(_, _)
+RECURSIVE FetchPut(_, _, _)
+RECURSIVE FetchSorted(_)
+RECURSIVE FetchSplit(_, _, _, _)
+RECURSIVE FetchMime(_)
+RECURSIVE FetchStarts(_, _)
+RECURSIVE FetchIsForbidden(_, _)
+RECURSIVE FetchHasUnsafe(_)
+RECURSIVE FetchIsRange(_)
+RECURSIVE FetchIsSafeHeader(_, _)
+RECURSIVE FetchIsSafeNoCors(_, _)
+RECURSIVE FetchNewHeaders(_, _, _)
+RECURSIVE FetchList(_, _)
+RECURSIVE FetchValidate(_, _, _, _)
+RECURSIVE FetchSetList(_, _, _)
+RECURSIVE FetchAppend(_, _, _, _)
+RECURSIVE FetchFill(_, _, _)
+RECURSIVE Headers_new(_, _, _)
+RECURSIVE Headers_append(_, _, _)
+RECURSIVE Headers_delete(_, _, _)
+RECURSIVE Headers_get(_, _, _)
+RECURSIVE Headers_getSetCookie(_, _, _)
+RECURSIVE Headers_has(_, _, _)
+RECURSIVE Headers_set(_, _, _)
+RECURSIVE Headers_pairs(_, _)
+RECURSIVE FetchEscape(_)
+RECURSIVE FetchNewlines(_, _, _)
+RECURSIVE FetchMultipart(_, _, _)
+RECURSIVE FetchOfBytes(_, _, _)
+RECURSIVE FetchExtract(_, _, _)
+RECURSIVE FetchBody(_, _)
+RECURSIVE FetchIsUnusable(_, _)
+RECURSIVE Body_get_body(_, _)
+RECURSIVE Body_get_bodyUsed(_, _)
+RECURSIVE FetchConsume(_, _, _)
+RECURSIVE FetchConsumeIn(_, _, _)
+RECURSIVE FetchPackage(_, _, _, _)
+RECURSIVE Body_arrayBuffer(_, _, _)
+RECURSIVE Body_blob(_, _, _)
+RECURSIVE Body_bytes(_, _, _)
+RECURSIVE Body_formData(_, _, _)
+RECURSIVE Body_json(_, _, _)
+RECURSIVE Body_text(_, _, _)
+RECURSIVE Body_textStream(_, _, _)
+RECURSIVE FetchFind(_, _, _)
+RECURSIVE FetchParseForm(_, _, _)
+RECURSIVE FetchParts(_, _, _, _, _)
+RECURSIVE FetchFields(_)
+RECURSIVE FetchDisposition(_, _, _)
+RECURSIVE FetchUnescape(_, _, _)
+RECURSIVE FetchCloneBody(_, _)
+RECURSIVE FetchMethod(_)
+RECURSIVE FetchReferrer(_, _)
+RECURSIVE Request_new(_, _, _)
+RECURSIVE FetchProxy(_, _)
+RECURSIVE FetchSlot(_, _, _)
+RECURSIVE Request_get_method(_, _)
+RECURSIVE Request_get_url(_, _)
+RECURSIVE Request_get_headers(_, _)
+RECURSIVE Request_get_destination(_, _)
+RECURSIVE Request_get_referrer(_, _)
+RECURSIVE Request_get_referrerPolicy(_, _)
+RECURSIVE Request_get_mode(_, _)
+RECURSIVE Request_get_credentials(_, _)
+RECURSIVE Request_get_cache(_, _)
+RECURSIVE Request_get_redirect(_, _)
+RECURSIVE Request_get_integrity(_, _)
+RECURSIVE Request_get_keepalive(_, _)
+RECURSIVE Request_get_isReloadNavigation(_, _)
+RECURSIVE Request_get_isHistoryNavigation(_, _)
+RECURSIVE Request_get_signal(_, _)
+RECURSIVE Request_get_duplex(_, _)
+RECURSIVE Request_clone(_, _, _)
+RECURSIVE FetchNewResponse(_, _, _, _)
+RECURSIVE FetchInitialize(_, _, _, _)
+RECURSIVE Response_new(_, _, _)
+RECURSIVE Response_error(_, _, _)
+RECURSIVE Response_redirect(_, _, _)
+RECURSIVE Response_json(_, _, _)
 RECURSIVE Response_get_type(_, _)
 RECURSIVE Response_get_url(_, _)
 RECURSIVE Response_get_redirected(_, _)
 RECURSIVE Response_get_status(_, _)
 RECURSIVE Response_get_ok(_, _)
 RECURSIVE Response_get_statusText(_, _)
-RECURSIVE Body_get_bodyUsed(_, _)
-RECURSIVE WebConsumeBody(_, _)
-RECURSIVE Body_text(_, _, _)
-RECURSIVE Body_json(_, _, _)
+RECURSIVE Response_get_headers(_, _)
+RECURSIVE Response_clone(_, _, _)
+RECURSIVE FetchPlan(_, _, _)
+RECURSIVE FetchStart(_, _)
+RECURSIVE Window_fetch(_, _, _)
+RECURSIVE FetchSend(_, _, _)
+RECURSIVE FetchUnsent(_, _)
+RECURSIVE FetchAborted(_, _, _)
+RECURSIVE FetchResponse(_, _)
+RECURSIVE WebFetched(_, _)
+RECURSIVE WebFetchGot(_, _)
+RECURSIVE Window_fetchLater(_, _, _)
+RECURSIVE WebRunLater(_, _)
+RECURSIVE FetchLaterResult_get_activated(_, _)
 RECURSIVE HtmlTable(_, _, _)
 RECURSIVE WebTableRows(_, _)
 RECURSIVE WebChildrenNamed(_, _, _)
@@ -3389,6 +3480,7 @@ RECURSIVE Sanitizer_get(_, _, _)
 RECURSIVE SanitizerIsScriptUrl(_)
 RECURSIVE SanitizerNavigates(_, _)
 RECURSIVE SanitizerAllows(_, _, _)
+RECURSIVE SanitizerDrop(_, _)
 RECURSIVE SanitizerFilterEach(_, _, _)
 RECURSIVE SanitizerFilter(_, _, _)
 RECURSIVE SanitizerFrom(_, _, _)
@@ -4559,9 +4651,11 @@ RECURSIVE WebCookieDate(_)
 RECURSIVE WebIsExpired(_, _)
 RECURSIVE WebCookies(_, _)
 RECURSIVE WebCookieText(_, _)
+RECURSIVE WebCookiesSent(_, _, _)
+RECURSIVE WebCookieJoined(_)
 RECURSIVE SortDescending(_)
 RECURSIVE WebDefaultPath(_)
-RECURSIVE WebPutCookie(_, _, _)
+RECURSIVE WebPutCookie(_, _, _, _)
 RECURSIVE Document_get_cookie(_, _)
 RECURSIVE Document_set_cookie(_, _, _)
 RECURSIVE Window_get_navigator(_, _)
@@ -4711,6 +4805,38 @@ RECURSIVE WebFactory(_, _, _, _)
 RECURSIVE HTMLOptionElement_factory(_, _, _)
 RECURSIVE HTMLImageElement_factory(_, _, _)
 RECURSIVE HTMLAudioElement_factory(_, _, _)
+RECURSIVE NetFail(_)
+RECURSIVE NetGive(_, _, _, _, _, _, _)
+RECURSIVE NetUrl(_)
+RECURSIVE NetIsHttp(_)
+RECURSIVE NetIsSame(_, _)
+RECURSIVE NetIsSafeOrigin(_)
+RECURSIVE NetTokens(_, _)
+RECURSIVE NetAreTokens(_)
+RECURSIVE NetPolicyIn(_, _)
+RECURSIVE NetMetaPolicy(_)
+RECURSIVE NetPagePolicy(_)
+RECURSIVE NetReferrer(_, _, _)
+RECURSIVE NetFetch(_, _)
+RECURSIVE NetFiltered(_, _)
+RECURSIVE NetMain(_, _)
+RECURSIVE NetScheme(_, _)
+RECURSIVE NetRange(_)
+RECURSIVE NetHttp(_, _, _)
+RECURSIVE NetRedirect(_, _, _)
+RECURSIVE NetOrigin(_)
+RECURSIVE NetIsShared(_, _)
+RECURSIVE NetUnsafeNames(_)
+RECURSIVE NetEntries(_, _)
+RECURSIVE NetTime(_)
+RECURSIVE NetIsKnown(_, _)
+RECURSIVE NetPreflight(_, _)
+RECURSIVE NetSend(_, _)
+RECURSIVE NetIsNear(_, _)
+RECURSIVE NetMetadata(_, _)
+RECURSIVE FetchStatusText(_)
+RECURSIVE FetchHasBadPort(_)
+RECURSIVE WebDataType(_)
 
 WebInterfaces ==
   << [name |-> "ANGLE_instanced_arrays", units |-> N("ANGLE_instanced_arrays"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
@@ -25337,7 +25463,7 @@ WebNumericKinds == {"integer", "float"}
 WebAgentStart ==
   [hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, handles |-> <<>>, nextHandle |-> 1, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
    isReporting |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, isFocusShown |-> TRUE, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
-   backup |-> <<>>, isBackupRunning |-> FALSE, hasObservers |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, cookies |-> <<>>, hasForms |-> FALSE, hasMirrors |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
+   backup |-> <<>>, isBackupRunning |-> FALSE, hasObservers |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, cookies |-> <<>>, preflights |-> <<>>, hostStore |-> <<>>, netDelay |-> 0, hasForms |-> FALSE, hasMirrors |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
 WebPageStart ==
   [currentEvent |-> Undefined, document |-> Null, selected |-> Null, hasSelectionTask |-> FALSE, focused |-> Null, name |-> EmptyStr,
    delays |-> {}, deferred |-> <<>>, currentScript |-> Null, container |-> Null, opener |-> Null, isInitial |-> TRUE, isClosed |-> FALSE, entries |-> <<>>, entry |-> 1, shownState |-> Null, iteratorPrototypes |-> <<>>]
@@ -25819,6 +25945,14 @@ WebLinkPart(s, this, Part(_)) ==
   LET parsed == WebLinkUrl(s, this) IN Ok(s, Str(IF parsed.ok THEN Part(parsed.url) ELSE <<>>))
 WebFlawNames == {"valueMissing", "typeMismatch", "patternMismatch", "tooLong", "tooShort", "rangeUnderflow", "rangeOverflow", "stepMismatch", "badInput", "customError"}
 WebCommands == {N("toggle-popover"), N("show-popover"), N("hide-popover"), N("close"), N("request-close"), N("show-modal")}
+FetchForbiddenHeaders ==
+  {N("accept-charset"), N("accept-encoding"), N("access-control-request-headers"), N("access-control-request-method"), N("connection"), N("content-length"), N("cookie"), N("cookie2"),
+   N("date"), N("dnt"), N("expect"), N("host"), N("keep-alive"), N("origin"), N("referer"), N("set-cookie"), N("te"), N("trailer"), N("transfer-encoding"), N("upgrade"), N("via")}
+FetchForbiddenMethods == {N("connect"), N("trace"), N("track")}
+FetchSafeNames == {N("accept"), N("accept-language"), N("content-language"), N("content-type")}
+FetchRequestStart ==
+  [method |-> N("GET"), referrer |-> N("about:client"), referrerPolicy |-> EmptyStr, mode |-> SV("no-cors"), credentials |-> SV("same-origin"), cache |-> SV("default"), redirect |-> SV("follow"),
+   integrity |-> EmptyStr, keepalive |-> FALSE, destination |-> EmptyStr, body |-> Null]
 HtmlEntityList ==
   <<
     <<<<65, 69, 108, 105, 103>>, <<198>>>>, <<<<65, 77, 80>>, <<38>>>>, <<<<65, 97, 99, 117, 116, 101>>, <<193>>>>,
@@ -27104,7 +27238,9 @@ WebAutoDirTypes ==
 GeometryEdge(s, this, start, size, Pick(_, _)) ==
   LET slots == Slots(s, this) IN Ok(s, Num(Pick(slots[start].value, NumAdd(slots[start].value, slots[size].value))))
 WebFold(Step(_, _), start, list) ==
-  LET result[i \in 0..Len(list)] == IF i = 0 THEN start ELSE Step(result[i - 1], list[i]) IN result[Len(list)]
+  LET result[i \in 0..Len(list)] ==
+        IF i = 0 THEN start ELSE LET before == result[i - 1] IN IF Len(<<before>>) = 1 THEN Step(before, list[i]) ELSE start
+  IN result[Len(list)]
 MatrixNames ==
   [a |-> 1, b |-> 2, c |-> 5, d |-> 6, e |-> 13, f |-> 14, m11 |-> 1, m12 |-> 2, m13 |-> 3, m14 |-> 4, m21 |-> 5, m22 |-> 6, m23 |-> 7, m24 |-> 8,
    m31 |-> 9, m32 |-> 10, m33 |-> 11, m34 |-> 12, m41 |-> 13, m42 |-> 14, m43 |-> 15, m44 |-> 16]
@@ -27349,9 +27485,13 @@ WebAutofillPlain ==
    N("cc-exp"), N("cc-exp-month"), N("cc-exp-year"), N("cc-csc"), N("cc-type"), N("transaction-currency"), N("transaction-amount"), N("language"), N("bday"), N("bday-day"), N("bday-month"),
    N("bday-year"), N("sex"), N("url"), N("photo")}
 WebAutofillContact == {N("tel"), N("tel-country-code"), N("tel-national"), N("tel-area-code"), N("tel-local"), N("tel-local-prefix"), N("tel-local-suffix"), N("tel-extension"), N("email"), N("impp")}
+NetPolicies ==
+  {N("no-referrer"), N("no-referrer-when-downgrade"), N("same-origin"), N("origin"), N("strict-origin"), N("origin-when-cross-origin"), N("strict-origin-when-cross-origin"), N("unsafe-url")}
+FetchBadPorts == {0, 1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79, 87, 95, 101, 102, 103, 104, 109, 110, 111, 113, 115, 117, 119, 123, 135, 137, 139, 143, 161, 179, 389, 427, 465, 512, 513, 514, 515, 526, 530, 531, 532, 540, 548, 554, 556, 563, 587, 601, 636, 989, 990, 993, 995, 1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080}
 
 WebPairs(s, this, name) ==
   CASE name = "FormData" -> FormData_pairs(s, this)
+    [] name = "Headers" -> Headers_pairs(s, this)
     [] name = "URLSearchParams" -> URLSearchParams_pairs(s, this)
     [] OTHER -> WebStopWhere("the pairs of " \o name)
 WebItemCount(s, this) ==
@@ -29821,6 +29961,7 @@ WebFencedFrameConfigBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"FencedFrameConfig", m>>)
 WebFetchLaterResultBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get activated" -> IF ~WebIs(s, this, "FetchLaterResult") THEN ThrowTypeError(s) ELSE FetchLaterResult_get_activated(s, this)
     [] OTHER -> WebStop(<<"FetchLaterResult", m>>)
 WebFileBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "File", args, nt, <<<<[t |-> [k |-> "sequence", t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], [k |-> "interface", name |-> "Blob"], [k |-> "USVString", isNullEmpty |-> FALSE]>>]], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "FilePropertyBag"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE File_new(r.s, Val(r).this, Val(r).args)
@@ -31795,7 +31936,15 @@ WebHashChangeEventBuiltin(s, f, m, this, args, nt) ==
     [] m = "get newURL" -> IF ~WebIs(s, this, "HashChangeEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "newURL", Null)
     [] OTHER -> WebStop(<<"HashChangeEvent", m>>)
 WebHeadersBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"Headers", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "Headers", args, nt, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "sequence", t |-> [k |-> "sequence", t |-> [k |-> "ByteString", isNullEmpty |-> FALSE]]], [k |-> "record", key |-> [k |-> "ByteString", isNullEmpty |-> FALSE], t |-> [k |-> "ByteString", isNullEmpty |-> FALSE]]>>], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Headers_new(r.s, Val(r).this, Val(r).args)
+    [] m = "append" -> LET r == WebOperation(s, "Headers", FALSE, this, args, <<<<[t |-> [k |-> "ByteString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "ByteString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Headers_append(r.s, Val(r).this, Val(r).args)
+    [] m = "delete" -> LET r == WebOperation(s, "Headers", FALSE, this, args, <<<<[t |-> [k |-> "ByteString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Headers_delete(r.s, Val(r).this, Val(r).args)
+    [] m = "get" -> LET r == WebOperation(s, "Headers", FALSE, this, args, <<<<[t |-> [k |-> "ByteString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Headers_get(r.s, Val(r).this, Val(r).args)
+    [] m = "getSetCookie" -> LET r == WebOperation(s, "Headers", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Headers_getSetCookie(r.s, Val(r).this, Val(r).args)
+    [] m = "has" -> LET r == WebOperation(s, "Headers", FALSE, this, args, <<<<[t |-> [k |-> "ByteString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Headers_has(r.s, Val(r).this, Val(r).args)
+    [] m = "set" -> LET r == WebOperation(s, "Headers", FALSE, this, args, <<<<[t |-> [k |-> "ByteString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "ByteString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Headers_set(r.s, Val(r).this, Val(r).args)
+    [] m \in {"entries", "keys", "values", "forEach"} -> WebPairIteration(s, this, "Headers", m, args)
+    [] OTHER -> WebStop(<<"Headers", m>>)
 WebHighlightBuiltin(s, f, m, this, args, nt) ==
   CASE m \in {"size", "entries", "forEach", "has", "keys", "values", "clear", "delete", "add"} -> WebLikeOperation(s, this, "Highlight", "setlike", m, args, [k |-> "interface", name |-> "AbstractRange"], [k |-> "interface", name |-> "AbstractRange"])
     [] OTHER -> WebStop(<<"Highlight", m>>)
@@ -33318,9 +33467,33 @@ WebRemotePlaybackBuiltin(s, f, m, this, args, nt) ==
 WebReportingObserverBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"ReportingObserver", m>>)
 WebRequestBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "get bodyUsed" -> IF ~WebIs(s, this, "Request") THEN ThrowTypeError(s) ELSE Body_get_bodyUsed(s, this)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "Request", args, nt, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Request"], [k |-> "USVString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "RequestInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Request_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get method" -> IF ~WebIs(s, this, "Request") THEN ThrowTypeError(s) ELSE Request_get_method(s, this)
+    [] m = "get url" -> IF ~WebIs(s, this, "Request") THEN ThrowTypeError(s) ELSE Request_get_url(s, this)
+    [] m = "get headers" -> IF ~WebIs(s, this, "Request") THEN ThrowTypeError(s) ELSE Request_get_headers(s, this)
+    [] m = "get destination" -> IF ~WebIs(s, this, "Request") THEN ThrowTypeError(s) ELSE Request_get_destination(s, this)
+    [] m = "get referrer" -> IF ~WebIs(s, this, "Request") THEN ThrowTypeError(s) ELSE Request_get_referrer(s, this)
+    [] m = "get referrerPolicy" -> IF ~WebIs(s, this, "Request") THEN ThrowTypeError(s) ELSE Request_get_referrerPolicy(s, this)
+    [] m = "get mode" -> IF ~WebIs(s, this, "Request") THEN ThrowTypeError(s) ELSE Request_get_mode(s, this)
+    [] m = "get credentials" -> IF ~WebIs(s, this, "Request") THEN ThrowTypeError(s) ELSE Request_get_credentials(s, this)
+    [] m = "get cache" -> IF ~WebIs(s, this, "Request") THEN ThrowTypeError(s) ELSE Request_get_cache(s, this)
+    [] m = "get redirect" -> IF ~WebIs(s, this, "Request") THEN ThrowTypeError(s) ELSE Request_get_redirect(s, this)
+    [] m = "get integrity" -> IF ~WebIs(s, this, "Request") THEN ThrowTypeError(s) ELSE Request_get_integrity(s, this)
+    [] m = "get keepalive" -> IF ~WebIs(s, this, "Request") THEN ThrowTypeError(s) ELSE Request_get_keepalive(s, this)
+    [] m = "get isReloadNavigation" -> IF ~WebIs(s, this, "Request") THEN ThrowTypeError(s) ELSE Request_get_isReloadNavigation(s, this)
+    [] m = "get isHistoryNavigation" -> IF ~WebIs(s, this, "Request") THEN ThrowTypeError(s) ELSE Request_get_isHistoryNavigation(s, this)
+    [] m = "get signal" -> IF ~WebIs(s, this, "Request") THEN ThrowTypeError(s) ELSE Request_get_signal(s, this)
+    [] m = "get duplex" -> IF ~WebIs(s, this, "Request") THEN ThrowTypeError(s) ELSE Request_get_duplex(s, this)
+    [] m = "get body" -> IF ~WebIs(s, this, "Request") THEN ThrowTypeError(s) ELSE Body_get_body(s, this)
+    [] m = "get bodyUsed" -> IF ~WebIs(s, this, "Request") THEN ThrowTypeError(s) ELSE Body_get_bodyUsed(s, this)
+    [] m = "clone" -> LET r == WebOperation(s, "Request", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Request_clone(r.s, Val(r).this, Val(r).args)
+    [] m = "arrayBuffer" -> WebPromise(LET r == WebOperation(s, "Request", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Body_arrayBuffer(r.s, Val(r).this, Val(r).args))
+    [] m = "blob" -> WebPromise(LET r == WebOperation(s, "Request", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Body_blob(r.s, Val(r).this, Val(r).args))
+    [] m = "bytes" -> WebPromise(LET r == WebOperation(s, "Request", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Body_bytes(r.s, Val(r).this, Val(r).args))
+    [] m = "formData" -> WebPromise(LET r == WebOperation(s, "Request", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Body_formData(r.s, Val(r).this, Val(r).args))
     [] m = "json" -> WebPromise(LET r == WebOperation(s, "Request", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Body_json(r.s, Val(r).this, Val(r).args))
     [] m = "text" -> WebPromise(LET r == WebOperation(s, "Request", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Body_text(r.s, Val(r).this, Val(r).args))
+    [] m = "textStream" -> LET r == WebOperation(s, "Request", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Body_textStream(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"Request", m>>)
 WebResizeObserverBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"ResizeObserver", m>>)
@@ -33331,15 +33504,27 @@ WebResizeObserverSizeBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"ResizeObserverSize", m>>)
 WebResponseBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "get type" -> IF ~WebIs(s, this, "Response") THEN ThrowTypeError(s) ELSE Response_get_type(s, this)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "Response", args, nt, <<<<[t |-> [k |-> "nullable", t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "ReadableStream"], [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Blob"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], [k |-> "interface", name |-> "FormData"], [k |-> "interface", name |-> "URLSearchParams"], [k |-> "USVString", isNullEmpty |-> FALSE]>>]>>]], opt |-> TRUE, rest |-> FALSE, default |-> Null], [t |-> [k |-> "dictionary", name |-> "ResponseInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Response_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get type" -> IF ~WebIs(s, this, "Response") THEN ThrowTypeError(s) ELSE Response_get_type(s, this)
     [] m = "get url" -> IF ~WebIs(s, this, "Response") THEN ThrowTypeError(s) ELSE Response_get_url(s, this)
     [] m = "get redirected" -> IF ~WebIs(s, this, "Response") THEN ThrowTypeError(s) ELSE Response_get_redirected(s, this)
     [] m = "get status" -> IF ~WebIs(s, this, "Response") THEN ThrowTypeError(s) ELSE Response_get_status(s, this)
     [] m = "get ok" -> IF ~WebIs(s, this, "Response") THEN ThrowTypeError(s) ELSE Response_get_ok(s, this)
     [] m = "get statusText" -> IF ~WebIs(s, this, "Response") THEN ThrowTypeError(s) ELSE Response_get_statusText(s, this)
+    [] m = "get headers" -> IF ~WebIs(s, this, "Response") THEN ThrowTypeError(s) ELSE Response_get_headers(s, this)
+    [] m = "get body" -> IF ~WebIs(s, this, "Response") THEN ThrowTypeError(s) ELSE Body_get_body(s, this)
     [] m = "get bodyUsed" -> IF ~WebIs(s, this, "Response") THEN ThrowTypeError(s) ELSE Body_get_bodyUsed(s, this)
+    [] m = "clone" -> LET r == WebOperation(s, "Response", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Response_clone(r.s, Val(r).this, Val(r).args)
+    [] m = "arrayBuffer" -> WebPromise(LET r == WebOperation(s, "Response", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Body_arrayBuffer(r.s, Val(r).this, Val(r).args))
+    [] m = "blob" -> WebPromise(LET r == WebOperation(s, "Response", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Body_blob(r.s, Val(r).this, Val(r).args))
+    [] m = "bytes" -> WebPromise(LET r == WebOperation(s, "Response", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Body_bytes(r.s, Val(r).this, Val(r).args))
+    [] m = "formData" -> WebPromise(LET r == WebOperation(s, "Response", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Body_formData(r.s, Val(r).this, Val(r).args))
     [] m = "json" -> WebPromise(LET r == WebOperation(s, "Response", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Body_json(r.s, Val(r).this, Val(r).args))
     [] m = "text" -> WebPromise(LET r == WebOperation(s, "Response", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Body_text(r.s, Val(r).this, Val(r).args))
+    [] m = "textStream" -> LET r == WebOperation(s, "Response", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Body_textStream(r.s, Val(r).this, Val(r).args)
+    [] m = "static error" -> LET r == WebOperation(s, "Response", TRUE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Response_error(r.s, Val(r).this, Val(r).args)
+    [] m = "static redirect" -> LET r == WebOperation(s, "Response", TRUE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(302)]>>>>) IN IF IsAbrupt(r) THEN r ELSE Response_redirect(r.s, Val(r).this, Val(r).args)
+    [] m = "static json" -> LET r == WebOperation(s, "Response", TRUE, this, args, <<<<[t |-> [k |-> "any"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ResponseInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Response_json(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"Response", m>>)
 WebRestrictionTargetBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -35646,6 +35831,7 @@ WebWindowBuiltin(s, f, m, this, args, nt) ==
     [] m = "resizeTo" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_resizeTo(r.s, Val(r).this, Val(r).args)
     [] m = "resizeBy" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_resizeBy(r.s, Val(r).this, Val(r).args)
     [] m = "getComputedStyle" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Element"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_getComputedStyle(r.s, Val(r).this, Val(r).args)
+    [] m = "fetchLater" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Request"], [k |-> "USVString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "DeferredRequestInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_fetchLater(r.s, Val(r).this, Val(r).args)
     [] m = "captureEvents" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_captureEvents(r.s, Val(r).this, Val(r).args)
     [] m = "releaseEvents" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_releaseEvents(r.s, Val(r).this, Val(r).args)
     [] m = "getSelection" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_getSelection(r.s, Val(r).this, Val(r).args)
@@ -36136,7 +36322,7 @@ WebConvertUnion(s, v, t) ==
                 method == IF HasKind(lists) THEN GetMethod(s, v, SymIterator) ELSE Ok(s, Undefined)
             IN IF IsAbrupt(method) THEN method
                ELSE IF Val(method) # Undefined THEN WebTagItems("sequence", WebConvertSequence(method.s, v, Val(method), Pick(lists).t))
-               ELSE IF HasKind({"record"}) THEN WebTagItems("record", Convert({"record"}))
+               ELSE IF HasKind({"record"}) THEN WebTagItems("record", WebConvert(method.s, v, Pick({"record"})))
                ELSE IF HasKind({"dictionary", "callbackInterface"})
                THEN WebConvert(method.s, v, Pick({"dictionary", "callbackInterface"}))
                ELSE WebConvertPrimitive(method.s, v, ts)
@@ -37388,6 +37574,7 @@ WebRunAborts(s, signal, algorithms) ==
   LET algorithm == Head(algorithms)
   IN WebRunAborts(CASE algorithm.kind = "listener" -> WebRemoveListener(s, algorithm.target, algorithm.id)
                        [] algorithm.kind = "closeWatcher" -> SetSlots(s, algorithm.watcher, [isActive |-> FALSE])
+                       [] algorithm.kind = "fetch" -> FetchAborted(s, algorithm.cell, O(s, signal).slots.reason)
                        [] algorithm.kind = "pipe" -> PipeAbort(s, algorithm.cell), signal, Tail(algorithms))
 AbortSignal_any(s, this, a) ==
   LET signals == a[1]
@@ -37500,6 +37687,8 @@ WebRunTask(s, timer) ==
     [] task.kind = "fire" -> SetWebPage(WebFire(s, task.element, task.type).s, [delays |-> WebPage(s).delays \ {task.element}])
     [] task.kind = "hashChange" -> WebHashChange(s, task)
     [] task.kind = "fetched" -> WebFetched(s, task)
+    [] task.kind = "fetchGot" -> WebFetchGot(s, task)
+    [] task.kind = "fetchLater" -> WebRunLater(s, task)
     [] task.kind = "replaced" -> CssReplaceDone(s, task)
     [] task.kind = "timer" ->
          IF ~IsCallable(s, task.handler) THEN WebStopWhere("a timer whose handler is a string") ELSE
@@ -41371,6 +41560,7 @@ CloseWatcher_requestClose(s, this, a) ==
       s1 == SetSlots(fired.s, this, [isCanceling |-> FALSE])
   IN IF ~slots.isActive \/ slots.isCanceling THEN Ok(s, Undefined) ELSE IF Val(fired) = False THEN Ok(s1, Undefined) ELSE CloseWatcher_close(s1, this, a)
 WebResource(url) == Absent
+WebAnswer(request, store) == [response |-> Absent, store |-> store]
 WebResourceOf(url) == IF url.scheme = N("data") THEN WebDataResource(WebWriteUrlWithout(url)) ELSE WebResource(WebWriteUrlWithout([url EXCEPT !.query = Empty]))
 WebDataResource(units) ==
   LET commas == {i \in DOMAIN units : units[i] = 44}
@@ -41384,33 +41574,408 @@ WebDataResource(units) ==
       mime == IF isBase64 /\ bare # <<>> THEN SubSeq(bare, 1, Len(bare) - 1) ELSE bare
   IN IF commas = {} THEN Absent ELSE IF decoded = Absent THEN Absent
      ELSE [type |-> WebLower(WebSplitOn(IF mime = <<>> \/ mime[1] = 59 THEN N("text/plain") \o mime ELSE mime, 59)[1]), status |-> 200, text |-> WebUtf8Decode(decoded), bytes |-> decoded, code |-> 0]
-Window_fetch(s, this, a) ==
-  LET cap == NewPromiseCapability(s, Intrinsic(s, "Promise"))
-      url == WebEncodingParse(s, WebPage(s).document, a[1].value)
-      task == [kind |-> "fetched", capability |-> Val(cap), url |-> url.url]
-  IN IF "type" \notin DOMAIN a[1] \/ a[1].type # "string" \/ DOMAIN a[2] # {} THEN WebStopWhere("a fetch with a Request or options")
-     ELSE IF ~url.ok \/ WebHasCredentials(url.url) THEN WebPromise(ThrowTypeError(s))
-     ELSE IF url.url.scheme \notin {N("http"), N("https")} \/ WebWriteOrigin(url.url) # WebWriteOrigin(WebOriginUrl(s)) THEN WebStopWhere("a fetch from another origin")
-     ELSE Ok(WebAddTimer(cap.s, NumFromInt(0), task).s, Val(cap).promise)
-WebFetched(s, task) ==
-  LET resource == WebResourceOf(task.url)
-      response == WebAlloc(s, "Response", [url |-> WebWriteUrlWithout(task.url), status |-> resource.status, text |-> resource.text, isUsed |-> FALSE])
-  IN IF resource = Absent THEN WebStopWhere("a fetch of a resource that the page's host doesn't have")
-     ELSE IF resource.text = Absent THEN WebStopWhere("a fetch of a script's text")
-     ELSE WebLeaveScript(Call(WebEnterScript(response.s), task.capability.resolve, Undefined, <<response.v>>)).s
-Response_get_type(s, this) == Ok(s, SV("basic"))
-Response_get_url(s, this) == Ok(s, Str(O(s, this).slots.url))
-Response_get_redirected(s, this) == Ok(s, False)
+FetchGet(list, name) ==
+  LET found == SelectSeq(list, LAMBDA x : WebLower(x[1]) = name) IN IF found = <<>> THEN Absent ELSE JoinUnits([i \in DOMAIN found |-> found[i][2]], <<44, 32>>)
+FetchHas(list, name) == \E i \in DOMAIN list : WebLower(list[i][1]) = WebLower(name)
+FetchAdd(list, name, value) ==
+  LET known == SelectSeq(list, LAMBDA x : WebLower(x[1]) = WebLower(name)) IN Append(list, <<IF known = <<>> THEN name ELSE known[1][1], value>>)
+FetchWithout(list, name) == SelectSeq(list, LAMBDA x : WebLower(x[1]) # WebLower(name))
+FetchPut(list, name, value) ==
+  LET at == {i \in DOMAIN list : WebLower(list[i][1]) = WebLower(name)}
+      first == CHOOSE i \in at : \A j \in at : i <= j
+  IN IF at = {} THEN Append(list, <<name, value>>) ELSE SubSeq(list, 1, first - 1) \o <<<<list[first][1], value>>>> \o FetchWithout(SubSeq(list, first + 1, Len(list)), name)
+FetchSorted(list) ==
+  LET names == SortCodeUnits({WebLower(list[i][1]) : i \in DOMAIN list})
+      Each(name) == LET own == SelectSeq(list, LAMBDA x : WebLower(x[1]) = name) IN [i \in DOMAIN own |-> <<name, own[i][2]>>]
+  IN ConcatMap(names, LAMBDA name : IF name = N("set-cookie") THEN Each(name) ELSE <<<<name, FetchGet(list, name)>>>>)
+FetchSplit(units, i, start, acc) ==
+  CASE i > Len(units) -> Append(acc, MimeTrim(SubSeq(units, start, Len(units))))
+    [] units[i] = 34 -> FetchSplit(units, MimeQuoted(units, i + 1, <<>>).end, start, acc)
+    [] units[i] = 44 -> FetchSplit(units, i + 1, i + 1, Append(acc, MimeTrim(SubSeq(units, start, i - 1))))
+    [] OTHER -> FetchSplit(units, i + 1, start, acc)
+FetchMime(list) ==
+  LET text == FetchGet(list, N("content-type"))
+      Step(acc, value) ==
+        LET mime == MimeParse(value)
+            charset == MimeParameter(mime, N("charset"))
+            isSame == acc.mime # Absent /\ (IF acc.mime = Absent THEN FALSE ELSE MimeEssence(acc.mime) = MimeEssence(mime))
+        IN IF mime = Absent THEN acc ELSE IF MimeEssence(mime) = N("*/*") THEN acc
+           ELSE IF ~isSame THEN [mime |-> mime, charset |-> charset]
+           ELSE IF charset = Absent /\ acc.charset # Absent THEN [acc EXCEPT !.mime = [mime EXCEPT !.parameters = Append(@, [name |-> N("charset"), value |-> acc.charset])]]
+           ELSE [acc EXCEPT !.mime = mime]
+  IN IF text = Absent THEN Absent ELSE WebFold(Step, [mime |-> Absent, charset |-> Absent], FetchSplit(text, 1, 1, <<>>)).mime
+FetchStarts(units, prefix) == Len(units) >= Len(prefix) /\ SubSeq(units, 1, Len(prefix)) = prefix
+FetchIsForbidden(name, value) ==
+  LET lower == WebLower(name) IN
+  \/ lower \in FetchForbiddenHeaders \/ FetchStarts(lower, N("proxy-")) \/ FetchStarts(lower, N("sec-"))
+  \/ lower \in {N("x-http-method"), N("x-http-method-override"), N("x-method-override")} /\ \E method \in Range(FetchSplit(value, 1, 1, <<>>)) : WebLower(method) \in FetchForbiddenMethods
+FetchHasUnsafe(value) == \E i \in DOMAIN value : (value[i] < 32 /\ value[i] # 9) \/ value[i] \in {34, 40, 41, 58, 60, 62, 63, 64, 91, 92, 93, 123, 125, 127}
+FetchIsRange(value) ==
+  LET dash == WebFirstOf(value, {45}, 7)
+      from == SubSeq(value, 7, dash - 1)
+      to == SubSeq(value, dash + 1, Len(value))
+      IsDigits(units) == \A i \in DOMAIN units : units[i] \in 48..57
+  IN FetchStarts(value, N("bytes=")) /\ dash <= Len(value) /\ from # <<>> /\ IsDigits(from) /\ IsDigits(to) /\ (to = <<>> \/ ~NumLess(StrToNum(to), StrToNum(from)))
+FetchIsSafeHeader(name, value) ==
+  LET lower == WebLower(name)
+      mime == MimeParse(value)
+      isPlain == \A i \in DOMAIN value : value[i] \in 48..57 \cup 65..90 \cup 97..122 \cup {32, 42, 44, 45, 46, 59, 61}
+  IN Len(value) <= 128
+     /\ CASE lower = N("accept") -> ~FetchHasUnsafe(value)
+          [] lower \in {N("accept-language"), N("content-language")} -> isPlain
+          [] lower = N("content-type") -> ~FetchHasUnsafe(value) /\ (IF mime = Absent THEN FALSE ELSE MimeEssence(mime) \in {N("application/x-www-form-urlencoded"), N("multipart/form-data"), N("text/plain")})
+          [] lower = N("range") -> FetchIsRange(value)
+          [] OTHER -> FALSE
+FetchIsSafeNoCors(name, value) == WebLower(name) \in FetchSafeNames /\ FetchIsSafeHeader(name, value)
+FetchNewHeaders(s, list, guard) == WebAlloc(s, "Headers", [list |-> list, guard |-> guard])
+FetchList(s, headers) == O(s, headers).slots.list
+FetchValidate(s, headers, name, value) ==
+  LET guard == O(s, headers).slots.guard
+      isValue == \A i \in DOMAIN value : value[i] \notin {0, 10, 13}
+  IN IF ~MimeIsToken(name) \/ ~isValue \/ guard = "immutable" THEN ThrowTypeError(s)
+     ELSE Ok(s, ~(guard = "request" /\ FetchIsForbidden(name, value)) /\ ~(guard = "response" /\ WebLower(name) \in {N("set-cookie"), N("set-cookie2")}))
+FetchSetList(s, headers, list) ==
+  SetSlots(s, headers, [list |-> IF O(s, headers).slots.guard = "request-no-cors" THEN FetchWithout(list, N("range")) ELSE list])
+FetchAppend(s, headers, name, given) ==
+  LET value == MimeTrim(given)
+      valid == FetchValidate(s, headers, name, value)
+      list == FetchList(s, headers)
+      known == FetchGet(list, WebLower(name))
+      isSafe == O(s, headers).slots.guard # "request-no-cors" \/ FetchIsSafeNoCors(name, IF known = Absent THEN value ELSE known \o <<44, 32>> \o value)
+  IN IF IsAbrupt(valid) THEN valid ELSE Ok(IF Val(valid) /\ isSafe THEN FetchSetList(s, headers, FetchAdd(list, name, value)) ELSE s, Undefined)
+FetchFill(s, headers, items) ==
+  LET Step(r, item) == IF IsAbrupt(r) THEN r ELSE IF Len(item) # 2 THEN ThrowTypeError(r.s) ELSE FetchAppend(r.s, headers, item[1].value, item[2].value) IN WebFold(Step, Ok(s, Undefined), items)
+Headers_new(s, this, a) ==
+  LET s1 == SetSlots(s, this, [list |-> <<>>, guard |-> "none"])
+      r == IF a[1] = Absent THEN Ok(s1, Undefined) ELSE FetchFill(s1, this, a[1].items)
+  IN IF IsAbrupt(r) THEN r ELSE Ok(r.s, this)
+Headers_append(s, this, a) == FetchAppend(s, this, a[1].value, a[2].value)
+Headers_delete(s, this, a) ==
+  LET name == a[1].value
+      valid == FetchValidate(s, this, name, <<>>)
+      isKept == O(s, this).slots.guard = "request-no-cors" /\ WebLower(name) \notin FetchSafeNames \cup {N("range")}
+  IN IF IsAbrupt(valid) THEN valid ELSE Ok(IF Val(valid) /\ ~isKept THEN FetchSetList(s, this, FetchWithout(FetchList(s, this), name)) ELSE s, Undefined)
+Headers_get(s, this, a) ==
+  LET found == FetchGet(FetchList(s, this), WebLower(a[1].value)) IN IF ~MimeIsToken(a[1].value) THEN ThrowTypeError(s) ELSE Ok(s, IF found = Absent THEN Null ELSE Str(found))
+Headers_getSetCookie(s, this, a) ==
+  LET found == SelectSeq(FetchList(s, this), LAMBDA x : WebLower(x[1]) = N("set-cookie")) IN CreateArrayFromList(s, [i \in DOMAIN found |-> Str(found[i][2])])
+Headers_has(s, this, a) == IF ~MimeIsToken(a[1].value) THEN ThrowTypeError(s) ELSE Ok(s, Bool(FetchHas(FetchList(s, this), a[1].value)))
+Headers_set(s, this, a) ==
+  LET value == MimeTrim(a[2].value)
+      valid == FetchValidate(s, this, a[1].value, value)
+      isSafe == O(s, this).slots.guard # "request-no-cors" \/ FetchIsSafeNoCors(a[1].value, value)
+  IN IF IsAbrupt(valid) THEN valid ELSE Ok(IF Val(valid) /\ isSafe THEN FetchSetList(s, this, FetchPut(FetchList(s, this), a[1].value, value)) ELSE s, Undefined)
+Headers_pairs(s, this) == LET sorted == FetchSorted(FetchList(s, this)) IN [i \in DOMAIN sorted |-> <<Str(sorted[i][1]), Str(sorted[i][2])>>]
+FetchEscape(units) == ConcatMap(units, LAMBDA c : CASE c = 10 -> N("%0A") [] c = 13 -> N("%0D") [] c = 34 -> N("%22") [] OTHER -> <<c>>)
+FetchNewlines(units, i, acc) ==
+  IF i > Len(units) THEN acc
+  ELSE IF units[i] = 13 THEN FetchNewlines(units, IF i < Len(units) /\ units[i + 1] = 10 THEN i + 2 ELSE i + 1, acc \o <<13, 10>>)
+  ELSE FetchNewlines(units, i + 1, IF units[i] = 10 THEN acc \o <<13, 10>> ELSE Append(acc, units[i]))
+FetchMultipart(s, entries, boundary) ==
+  LET Part(entry) ==
+        LET file == O(s, entry.value).slots
+            isText == entry.value.type = "string"
+            name == N("Content-Disposition: form-data; name=\"") \o WebUtf8Encode(FetchEscape(FetchNewlines(entry.name, 1, <<>>))) \o <<34>>
+        IN N("--") \o boundary \o <<13, 10>> \o name
+           \o (IF isText THEN <<13, 10, 13, 10>> \o WebUtf8Encode(FetchNewlines(entry.value.value, 1, <<>>))
+               ELSE N("; filename=\"") \o WebUtf8Encode(FetchEscape(file.name.value)) \o <<34, 13, 10>> \o N("Content-Type: ")
+                    \o (IF file.mime = <<>> THEN N("application/octet-stream") ELSE file.mime) \o <<13, 10, 13, 10>> \o file.bytes)
+           \o <<13, 10>>
+  IN ConcatMap(entries, Part) \o N("--") \o boundary \o N("--") \o <<13, 10>>
+FetchOfBytes(s, bytes, type) == LET stream == ReadableOfBytes(s, bytes) IN Ok(stream.s, [body |-> [stream |-> stream.v, source |-> bytes], type |-> type])
+FetchExtract(s, v, isKeptAlive) ==
+  LET id == WebNextId(s)
+      digits == IntUnits(id.v)
+      boundary == N("----tla-ts-form-boundary-") \o Repeat(48, 16 - Len(digits)) \o digits
+      slots == O(s, v).slots
+  IN CASE ~IsObject(v) -> FetchOfBytes(s, WebUtf8Encode(v.value), N("text/plain;charset=UTF-8"))
+       [] WebIs(s, v, "Blob") -> FetchOfBytes(s, slots.bytes, IF slots.mime = <<>> THEN Absent ELSE slots.mime)
+       [] WebIs(s, v, "FormData") -> FetchOfBytes(id.s, FetchMultipart(s, slots.entries, boundary), N("multipart/form-data; boundary=") \o boundary)
+       [] WebIs(s, v, "URLSearchParams") -> FetchOfBytes(s, WebWriteForm(slots.pairs), N("application/x-www-form-urlencoded;charset=UTF-8"))
+       [] WebIs(s, v, "ReadableStream") ->
+            IF isKeptAlive \/ slots.isDisturbed \/ ReadableIsLocked(s, v) THEN ThrowTypeError(s) ELSE Ok(s, [body |-> [stream |-> v, source |-> Absent], type |-> Absent])
+       [] OTHER -> FetchOfBytes(s, WebSourceBytes(s, v), Absent)
+FetchBody(s, this) == O(s, this).slots.body
+FetchIsUnusable(s, this) ==
+  LET body == FetchBody(s, this) IN IF body = Null THEN FALSE ELSE Slots(s, body.stream).isDisturbed \/ ReadableIsLocked(s, body.stream)
+Body_get_body(s, this) == Ok(s, IF FetchBody(s, this) = Null THEN Null ELSE FetchBody(s, this).stream)
+Body_get_bodyUsed(s, this) == Ok(s, Bool(IF FetchBody(s, this) = Null THEN FALSE ELSE Slots(s, FetchBody(s, this).stream).isDisturbed))
+FetchConsume(s, this, as) == WebInPage(s, WebHomeOf(s, this), LAMBDA t : FetchConsumeIn(t, this, as))
+FetchConsumeIn(s, this, as) ==
+  LET body == FetchBody(s, this)
+      reader == ReaderAcquire(s, body.stream, "ReadableStreamDefaultReader")
+      all == StreamReadAll(reader.s, Val(reader))
+      read == StreamThen(all.s, all.v, "bodyRead", "", [this |-> this, as |-> as])
+      empty == FetchPackage(s, this, as, <<>>)
+  IN IF FetchIsUnusable(s, this) THEN WebPromise(ThrowTypeError(s)) ELSE IF body = Null THEN IF IsAbrupt(empty) THEN WebPromise(empty) ELSE WebResolved(empty.s, Val(empty)) ELSE Ok(read.s, read.v)
+FetchPackage(s, this, as, bytes) ==
+  LET mime == FetchMime(FetchList(s, O(s, this).slots.headers))
+      Given(made) == Ok(made.s, made.v)
+      form == FetchParseForm(s, mime, bytes)
+  IN CASE as = "arrayBuffer" -> Given(BlobPackage(s, bytes, "buffer", <<>>, Absent))
+       [] as = "bytes" -> Given(BlobPackage(s, bytes, "bytes", <<>>, Absent))
+       [] as = "text" -> Given(BlobPackage(s, bytes, "utf-8", <<>>, Absent))
+       [] as = "json" -> JSONParse(s, BlobPackage(s, bytes, "utf-8", <<>>, Absent).v, Undefined)
+       [] as = "blob" -> Given(BlobMake(s, bytes, IF mime = Absent THEN <<>> ELSE MimeWrite(mime)))
+       [] OTHER -> IF form.entries = Absent THEN ThrowTypeError(s) ELSE Given(WebAlloc(form.s, "FormData", [entries |-> form.entries]))
+Body_arrayBuffer(s, this, a) == FetchConsume(s, this, "arrayBuffer")
+Body_blob(s, this, a) == FetchConsume(s, this, "blob")
+Body_bytes(s, this, a) == FetchConsume(s, this, "bytes")
+Body_formData(s, this, a) == FetchConsume(s, this, "formData")
+Body_json(s, this, a) == FetchConsume(s, this, "json")
+Body_text(s, this, a) == FetchConsume(s, this, "text")
+Body_textStream(s, this, a) ==
+  LET empty == ReadableOfBytes(s, <<>>)
+      stream == IF FetchBody(s, this) = Null THEN empty.v ELSE FetchBody(s, this).stream
+      decoder == WebAlloc(IF FetchBody(s, this) = Null THEN empty.s ELSE s, "TextDecoderStream", <<>>)
+      made == TextDecoderStream_new(decoder.s, decoder.v, <<SV("utf-8"), [fatal |-> False, ignoreBOM |-> False]>>)
+      transform == Slots(made.s, Slots(made.s, decoder.v).transform)
+      piped == ReadablePipe(made.s, stream, transform.writable, [close |-> FALSE, abort |-> FALSE, cancel |-> FALSE], Undefined)
+  IN IF FetchIsUnusable(s, this) THEN ThrowTypeError(s) ELSE Ok(StreamHandled(piped.s, piped.v), transform.readable)
+FetchFind(units, sought, i) == IF i + Len(sought) - 1 > Len(units) THEN 0 ELSE IF SubSeq(units, i, i + Len(sought) - 1) = sought THEN i ELSE FetchFind(units, sought, i + 1)
+FetchParseForm(s, mime, bytes) ==
+  LET pairs == WebParseForm(bytes)
+      boundary == MimeParameter(mime, N("boundary"))
+  IN CASE mime = Absent -> [s |-> s, entries |-> Absent]
+       [] MimeEssence(mime) = N("application/x-www-form-urlencoded") -> [s |-> s, entries |-> [i \in DOMAIN pairs |-> [name |-> pairs[i][1], value |-> Str(pairs[i][2])]]]
+       [] MimeEssence(mime) = N("multipart/form-data") /\ boundary # Absent -> FetchParts(s, bytes, N("--") \o boundary, 1, <<>>)
+       [] OTHER -> [s |-> s, entries |-> Absent]
+FetchParts(s, bytes, mark, i, acc) ==
+  LET next == i + Len(mark)
+      line == WebSkip(bytes, next, {9, 32})
+      head == FetchFind(bytes, <<13, 10, 13, 10>>, line)
+      end == FetchFind(bytes, <<13, 10>> \o mark, head + 2)
+      fields == FetchFields(WebSplitOn(SelectSeq(SubSeq(bytes, line + 2, head - 1), LAMBDA c : c # 13), 10))
+      data == SubSeq(bytes, head + 4, end - 1)
+      file == FileMake(Tick(s), data, IF fields.type = Absent THEN N("text/plain") ELSE fields.type, Str(fields.filename), Num(SystemTime(s)))
+      entry == IF fields.filename = Absent THEN Str(WebUtf8Decode(data)) ELSE file.v
+      Fail == [s |-> s, entries |-> Absent]
+  IN CASE i + Len(mark) - 1 > Len(bytes) -> Fail
+       [] SubSeq(bytes, i, next - 1) # mark -> Fail
+       [] SubSeq(bytes, next, next + 1) = <<45, 45>> -> [s |-> s, entries |-> IF SubSeq(bytes, next + 2, next + 3) \in {<<>>, <<13, 10>>} THEN acc ELSE Absent]
+       [] SubSeq(bytes, line, line + 1) # <<13, 10>> \/ head = 0 -> Fail
+       [] end = 0 \/ fields.name = Absent -> Fail
+       [] OTHER -> FetchParts(IF fields.filename = Absent THEN s ELSE file.s, bytes, mark, end + 2, Append(acc, [name |-> fields.name, value |-> entry]))
+FetchFields(lines) ==
+  LET Step(acc, line) ==
+        LET colon == WebFirstOf(line, {58}, 1)
+            name == WebLower(SubSeq(line, 1, colon - 1))
+            value == MimeTrim(SubSeq(line, colon + 1, Len(line)))
+        IN CASE name = N("content-disposition") -> FetchDisposition(value, WebFirstOf(value, {59}, 1), acc)
+             [] name = N("content-type") -> [acc EXCEPT !.type = WebLower(value)]
+             [] OTHER -> acc
+  IN WebFold(Step, [name |-> Absent, filename |-> Absent, type |-> Absent], lines)
+FetchDisposition(units, i, acc) ==
+  LET start == WebSkip(units, i + 1, {9, 32})
+      equals == WebFirstOf(units, {61}, start)
+      key == WebLower(SubSeq(units, start, equals - 1))
+      end == WebFirstOf(units, {34}, equals + 2)
+      value == FetchUnescape(WebUtf8Decode(SubSeq(units, equals + 2, end - 1)), 1, <<>>)
+  IN IF end > Len(units) THEN acc
+     ELSE IF units[equals + 1] # 34 THEN acc
+     ELSE FetchDisposition(units, WebFirstOf(units, {59}, end), IF key = N("name") THEN [acc EXCEPT !.name = value] ELSE IF key = N("filename") THEN [acc EXCEPT !.filename = value] ELSE acc)
+FetchUnescape(units, i, acc) ==
+  LET three == IF i + 2 <= Len(units) THEN SubSeq(units, i, i + 2) ELSE <<>>
+      c == CASE three = N("%0A") -> 10 [] three = N("%0D") -> 13 [] three = N("%22") -> 34 [] OTHER -> 0
+  IN IF i > Len(units) THEN acc ELSE IF c = 0 THEN FetchUnescape(units, i + 1, Append(acc, units[i])) ELSE FetchUnescape(units, i + 3, Append(acc, c))
+FetchCloneBody(s, body) ==
+  LET tee == ReadableTee(s, body.stream, TRUE) IN
+  IF body = Null THEN [s |-> s, first |-> Null, second |-> Null] ELSE [s |-> tee.s, first |-> [body EXCEPT !.stream = Val(tee)[1]], second |-> [body EXCEPT !.stream = Val(tee)[2]]]
+FetchMethod(units) == LET upper == WebUpper(units) IN IF upper \in {N("DELETE"), N("GET"), N("HEAD"), N("OPTIONS"), N("POST"), N("PUT")} THEN upper ELSE units
+FetchReferrer(s, units) ==
+  LET parsed == WebEncodingParse(s, WebPage(s).document, units) IN
+  CASE units = <<>> -> Ok(s, <<>>)
+    [] ~parsed.ok -> ThrowTypeError(s)
+    [] parsed.url.scheme = N("about") /\ WebWritePath(parsed.url) = N("client") -> Ok(s, N("about:client"))
+    [] OTHER -> Ok(s, IF WebWriteOrigin(parsed.url) = WebWriteOrigin(WebOriginUrl(s)) THEN WebWriteUrl(parsed.url) ELSE N("about:client"))
+Request_new(s, this, a) ==
+  LET input == a[1]
+      init == a[2]
+      isText == ~IsObject(input)
+      parsed == WebEncodingParse(s, WebPage(s).document, input.value)
+      from == IF isText THEN FetchRequestStart @@ [url |-> parsed.url] ELSE O(s, input).slots
+      HasInit(key) == key \in DOMAIN init
+      isInit == DOMAIN init # {}
+      Given(key, old) == IF HasInit(key) THEN init[key] ELSE old
+      referrer == IF HasInit("referrer") THEN FetchReferrer(s, init["referrer"].value) ELSE Ok(s, IF isInit THEN N("about:client") ELSE from.referrer)
+      mode == IF HasInit("mode") THEN init["mode"] ELSE IF isText THEN SV("cors") ELSE IF isInit /\ from.mode = SV("navigate") THEN SV("same-origin") ELSE from.mode
+      cache == Given("cache", from.cache)
+      method == IF HasInit("method") THEN FetchMethod(init["method"].value) ELSE from.method
+      signals == IF HasInit("signal") THEN IF init["signal"] = Null THEN <<>> ELSE <<init["signal"]>> ELSE IF isText THEN <<>> ELSE <<from.signal>>
+      signal == AbortSignal_any(s, Undefined, <<signals>>)
+      list == IF isText THEN <<>> ELSE FetchList(s, from.headers)
+      headers == FetchNewHeaders(signal.s, IF isInit THEN <<>> ELSE list, IF mode = SV("no-cors") THEN "request-no-cors" ELSE "request")
+      Again(r, pair) == IF IsAbrupt(r) THEN r ELSE FetchAppend(r.s, headers.v, pair[1], pair[2])
+      filled == IF HasInit("headers") THEN FetchFill(headers.s, headers.v, init["headers"].items) ELSE IF isInit THEN WebFold(Again, Ok(headers.s, Undefined), list) ELSE Ok(headers.s, Undefined)
+      hasBody == IF HasInit("body") THEN init["body"] # Null ELSE FALSE
+      old == IF isText THEN Null ELSE from.body
+      keepalive == IF HasInit("keepalive") THEN init["keepalive"] = True ELSE from.keepalive
+      extracted == FetchExtract(filled.s, init["body"], keepalive)
+      typed == IF Val(extracted).type = Absent \/ FetchHas(FetchList(extracted.s, headers.v), N("Content-Type")) THEN Ok(extracted.s, Undefined)
+               ELSE FetchAppend(extracted.s, headers.v, N("Content-Type"), Val(extracted).type)
+      passed == FetchProxy(filled.s, old)
+      isStream == IF hasBody THEN Val(extracted).body.source = Absent ELSE IF old = Null THEN FALSE ELSE old.source = Absent
+      slots == [url |-> from.url, method |-> method, referrer |-> Val(referrer), referrerPolicy |-> Given("referrerPolicy", IF isInit THEN EmptyStr ELSE from.referrerPolicy), mode |-> mode,
+                credentials |-> Given("credentials", from.credentials), cache |-> cache, redirect |-> Given("redirect", from.redirect), integrity |-> Given("integrity", from.integrity),
+                keepalive |-> keepalive, destination |-> from.destination, signal |-> Val(signal), headers |-> headers.v]
+      Finish(state, body) == Ok(SetSlots(state, this, slots @@ [body |-> body]), this)
+  IN CASE (IF isText THEN ~parsed.ok ELSE FALSE) -> ThrowTypeError(s)
+       [] isText /\ WebHasCredentials(from.url) -> ThrowTypeError(s)
+       [] (IF HasInit("window") THEN init["window"] # Null ELSE FALSE) -> ThrowTypeError(s)
+       [] IsAbrupt(referrer) -> referrer
+       [] mode = SV("navigate") \/ (cache = SV("only-if-cached") /\ mode # SV("same-origin")) -> ThrowTypeError(s)
+       [] ~MimeIsToken(method) \/ WebLower(method) \in FetchForbiddenMethods -> ThrowTypeError(s)
+       [] mode = SV("no-cors") /\ method \notin {N("GET"), N("HEAD"), N("POST")} -> ThrowTypeError(s)
+       [] IsAbrupt(filled) -> filled
+       [] (hasBody \/ old # Null) /\ method \in {N("GET"), N("HEAD")} -> ThrowTypeError(filled.s)
+       [] hasBody /\ (IF hasBody THEN IsAbrupt(extracted) ELSE FALSE) -> extracted
+       [] isStream /\ ((hasBody /\ ~HasInit("duplex")) \/ mode \notin {SV("same-origin"), SV("cors")}) -> ThrowTypeError(filled.s)
+       [] hasBody -> IF IsAbrupt(typed) THEN typed ELSE Finish(typed.s, Val(extracted).body)
+       [] old = Null -> Finish(filled.s, Null)
+       [] FetchIsUnusable(filled.s, input) -> ThrowTypeError(filled.s)
+       [] OTHER -> Finish(passed.s, passed.v)
+FetchProxy(s, body) ==
+  LET made == WebAlloc(s, "TransformStream", <<>>)
+      identity == TransformStream_new(made.s, made.v, <<Absent, <<>>, <<>>>>)
+      transform == Slots(identity.s, made.v)
+      piped == ReadablePipe(identity.s, body.stream, transform.writable, [close |-> FALSE, abort |-> FALSE, cancel |-> FALSE], Undefined)
+  IN [s |-> StreamHandled(piped.s, piped.v), v |-> [body EXCEPT !.stream = transform.readable]]
+FetchSlot(s, this, name) == Ok(s, O(s, this).slots[name])
+Request_get_method(s, this) == Ok(s, Str(O(s, this).slots.method))
+Request_get_url(s, this) == Ok(s, Str(WebWriteUrl(O(s, this).slots.url)))
+Request_get_headers(s, this) == FetchSlot(s, this, "headers")
+Request_get_destination(s, this) == FetchSlot(s, this, "destination")
+Request_get_referrer(s, this) == Ok(s, Str(O(s, this).slots.referrer))
+Request_get_referrerPolicy(s, this) == FetchSlot(s, this, "referrerPolicy")
+Request_get_mode(s, this) == FetchSlot(s, this, "mode")
+Request_get_credentials(s, this) == FetchSlot(s, this, "credentials")
+Request_get_cache(s, this) == FetchSlot(s, this, "cache")
+Request_get_redirect(s, this) == FetchSlot(s, this, "redirect")
+Request_get_integrity(s, this) == FetchSlot(s, this, "integrity")
+Request_get_keepalive(s, this) == Ok(s, Bool(O(s, this).slots.keepalive))
+Request_get_isReloadNavigation(s, this) == Ok(s, False)
+Request_get_isHistoryNavigation(s, this) == Ok(s, False)
+Request_get_signal(s, this) == FetchSlot(s, this, "signal")
+Request_get_duplex(s, this) == Ok(s, SV("half"))
+Request_clone(s, this, a) ==
+  LET slots == O(s, this).slots
+      body == FetchCloneBody(s, slots.body)
+      signal == AbortSignal_any(body.s, Undefined, <<<<slots.signal>>>>)
+      headers == FetchNewHeaders(signal.s, FetchList(s, slots.headers), O(s, slots.headers).slots.guard)
+      made == WebAlloc(SetSlots(headers.s, this, [body |-> body.first]), "Request", [body |-> body.second, signal |-> Val(signal), headers |-> headers.v] @@ slots)
+  IN IF FetchIsUnusable(s, this) THEN ThrowTypeError(s) ELSE Ok(made.s, made.v)
+FetchNewResponse(s, slots, list, guard) ==
+  LET headers == FetchNewHeaders(s, list, guard)
+      made == WebAlloc(headers.s, "Response", slots @@ [kind |-> SV("default"), url |-> Null, isRedirected |-> FALSE, status |-> 200, statusText |-> EmptyStr, body |-> Null, headers |-> headers.v])
+  IN Ok(made.s, made.v)
+FetchInitialize(s, response, init, body) ==
+  LET status == NumToInt(init["status"].value)
+      text == init["statusText"]
+      headers == O(s, response).slots.headers
+      s1 == SetSlots(s, response, [status |-> status, statusText |-> text])
+      filled == IF "headers" \in DOMAIN init THEN FetchFill(s1, headers, init["headers"].items) ELSE Ok(s1, Undefined)
+      s2 == SetSlots(filled.s, response, [body |-> body.body])
+      isTyped == body.type = Absent \/ FetchHas(FetchList(s2, headers), N("Content-Type"))
+  IN CASE status \notin 200..599 -> ThrowError(s, "RangeError")
+       [] \E i \in DOMAIN text.value : text.value[i] \notin {9} \cup 32..126 \cup 128..255 -> ThrowTypeError(s)
+       [] IsAbrupt(filled) -> filled
+       [] body = Null -> Ok(filled.s, response)
+       [] status \in {204, 205, 304} -> ThrowTypeError(filled.s)
+       [] OTHER -> Ok(IF isTyped THEN s2 ELSE FetchSetList(s2, headers, Append(FetchList(s2, headers), <<N("Content-Type"), body.type>>)), response)
+Response_new(s, this, a) ==
+  LET headers == FetchNewHeaders(s, <<>>, "response")
+      s1 == SetSlots(headers.s, this, [kind |-> SV("default"), url |-> Null, isRedirected |-> FALSE, status |-> 200, statusText |-> EmptyStr, body |-> Null, headers |-> headers.v])
+      body == FetchExtract(s1, a[1], FALSE)
+  IN IF a[1] = Null THEN FetchInitialize(s1, this, a[2], Null) ELSE IF IsAbrupt(body) THEN body ELSE FetchInitialize(body.s, this, a[2], Val(body))
+Response_error(s, this, a) == FetchNewResponse(s, [kind |-> SV("error"), status |-> 0], <<>>, "immutable")
+Response_redirect(s, this, a) ==
+  LET parsed == WebEncodingParse(s, WebPage(s).document, a[1].value)
+      status == NumToInt(a[2].value)
+  IN IF ~parsed.ok THEN ThrowTypeError(s) ELSE IF status \notin {301, 302, 303, 307, 308} THEN ThrowError(s, "RangeError")
+     ELSE FetchNewResponse(s, [status |-> status], <<<<N("Location"), WebWriteUrl(parsed.url)>>>>, "immutable")
+Response_json(s, this, a) ==
+  LET text == JSONStringify(s, a[1], Undefined, Undefined)
+      body == FetchOfBytes(text.s, WebUtf8Encode(ToWellFormed(Val(text).value, 0, <<>>)), N("application/json"))
+      made == FetchNewResponse(body.s, [status |-> 200], <<>>, "response")
+  IN IF IsAbrupt(text) THEN text ELSE IF Val(text) = Undefined THEN ThrowTypeError(text.s) ELSE FetchInitialize(made.s, Val(made), a[2], Val(body))
+Response_get_type(s, this) == FetchSlot(s, this, "kind")
+Response_get_url(s, this) == LET url == O(s, this).slots.url IN Ok(s, IF url = Null THEN EmptyStr ELSE Str(WebWriteUrlWithout(url)))
+Response_get_redirected(s, this) == Ok(s, Bool(O(s, this).slots.isRedirected))
 Response_get_status(s, this) == Ok(s, IntV(O(s, this).slots.status))
 Response_get_ok(s, this) == Ok(s, Bool(O(s, this).slots.status \in 200..299))
-Response_get_statusText(s, this) == Ok(s, IF O(s, this).slots.status = 404 THEN SV("Not Found") ELSE SV("OK"))
-Body_get_bodyUsed(s, this) == Ok(s, Bool(O(s, this).slots.isUsed))
-WebConsumeBody(s, this) ==
-  IF O(s, this).slots.isUsed THEN ThrowTypeError(s) ELSE Ok(SetSlots(s, this, [isUsed |-> TRUE]), Str(WebDropPrefix(O(s, this).slots.text, 65279)))
-Body_text(s, this, a) == LET text == WebConsumeBody(s, this) IN IF IsAbrupt(text) THEN text ELSE WebResolved(text.s, Val(text))
-Body_json(s, this, a) ==
-  LET text == WebConsumeBody(s, this) IN IF IsAbrupt(text) THEN text ELSE
-  LET value == JSONParse(text.s, Val(text), Undefined) IN IF IsAbrupt(value) THEN value ELSE WebResolved(value.s, Val(value))
+Response_get_statusText(s, this) == FetchSlot(s, this, "statusText")
+Response_get_headers(s, this) == FetchSlot(s, this, "headers")
+Response_clone(s, this, a) ==
+  LET slots == O(s, this).slots
+      body == FetchCloneBody(s, slots.body)
+      headers == FetchNewHeaders(SetSlots(body.s, this, [body |-> body.first]), FetchList(s, slots.headers), O(s, slots.headers).slots.guard)
+      made == WebAlloc(headers.s, "Response", [body |-> body.second, headers |-> headers.v] @@ slots)
+  IN IF FetchIsUnusable(s, this) THEN ThrowTypeError(s) ELSE Ok(made.s, made.v)
+FetchPlan(s, request, bytes) == LET slots == O(s, request).slots IN
+  [urls |-> <<slots.url>>, method |-> slots.method, list |-> LET list == FetchList(s, slots.headers) IN IF FetchHas(list, N("accept")) THEN list ELSE Append(list, <<N("Accept"), N("*/*")>>),
+   body |-> bytes, hasSource |-> IF slots.body = Null THEN TRUE ELSE slots.body.source # Absent, mode |-> slots.mode.value, credentials |-> slots.credentials.value, cache |-> slots.cache.value,
+   redirect |-> slots.redirect.value, referrer |-> slots.referrer, policy |-> slots.referrerPolicy.value, destination |-> slots.destination.value, integrity |-> slots.integrity.value,
+   keepalive |-> slots.keepalive, origin |-> WebOriginUrl(s), taint |-> "basic", isTainted |-> FALSE, isPassword |-> FALSE, count |-> 0]
+FetchStart(s, a) ==
+  LET made == WebAlloc(s, "Request", <<>>) IN Request_new(made.s, made.v, a)
+Window_fetch(s, this, a) ==
+  LET promise == StreamNewPromise(s)
+      request == FetchStart(promise.s, a)
+      signal == O(request.s, Val(request)).slots.signal
+      cell == StreamCell(request.s, [promise |-> promise.v, response |-> Null, request |-> Val(request), isDone |-> FALSE])
+      s1 == WebAddAbort(cell.s, signal, [kind |-> "fetch", cell |-> cell.v])
+      body == FetchBody(request.s, Val(request))
+      reader == ReaderAcquire(s1, body.stream, "ReadableStreamDefaultReader")
+      all == StreamReadAll(reader.s, Val(reader))
+      isStream == IF body = Null THEN FALSE ELSE body.source = Absent
+  IN IF IsAbrupt(request) THEN Ok(StreamReject(request.s, promise.v, request.c.value), promise.v)
+     ELSE IF WebIsAborted(request.s, signal) THEN Ok(FetchAborted(cell.s, cell.v, O(request.s, signal).slots.reason), promise.v)
+     ELSE IF isStream THEN Ok(StreamUpon(all.s, all.v, "fetchSent", "fetchUnsent", cell.v), promise.v)
+     ELSE Ok(FetchSend(s1, cell.v, IF body = Null THEN Absent ELSE body.source), promise.v)
+FetchSend(s, cell, bytes) == WebAddTimer(s, NumFromInt(0), [kind |-> "fetched", cell |-> cell, plan |-> FetchPlan(s, Slots(s, cell).request, bytes)]).s
+FetchUnsent(s, cell) == LET e == StreamTypeError(s) IN IF Slots(s, cell).isDone THEN s ELSE StreamReject(e.s, Slots(s, cell).promise, e.v)
+FetchAborted(s, cell, reason) ==
+  LET slots == Slots(s, cell)
+      request == FetchBody(s, slots.request)
+      response == IF slots.response = Null THEN Null ELSE FetchBody(s, slots.response)
+      IsOpen(state, body) == IF body = Null THEN FALSE ELSE Slots(state, body.stream).state = "readable"
+      s1 == StreamReject(SetSlots(s, cell, [isDone |-> TRUE]), slots.promise, reason)
+      s2 == IF IsOpen(s1, request) THEN LET canceled == ReadableCancel(s1, request.stream, reason) IN StreamHandled(canceled.s, canceled.v) ELSE s1
+  IN IF IsOpen(s2, response) THEN ControllerFail(s2, Slots(s2, response.stream).controller, reason) ELSE s2
+FetchResponse(s, r) ==
+  LET body == ReadableOfBytes(s, r.bytes)
+      kinds == [basic |-> SV("basic"), cors |-> SV("cors"), opaque |-> SV("opaque"), opaqueredirect |-> SV("opaqueredirect")]
+      slots == [kind |-> kinds[r.kind], url |-> IF r.urls = <<>> THEN Null ELSE r.urls[Len(r.urls)], isRedirected |-> Len(r.urls) > 1, status |-> r.status, statusText |-> Str(r.text),
+                body |-> IF r.bytes = Absent THEN Null ELSE [stream |-> body.v, source |-> Absent]]
+  IN FetchNewResponse(IF r.bytes = Absent THEN s ELSE body.s, slots, r.list, "immutable")
+WebFetched(s, task) ==
+  LET got == NetFetch(SetWebState(s, [netDelay |-> 0]), task.plan)
+      later == [kind |-> "fetchGot", cell |-> task.cell, r |-> got.r]
+      delay == WebState(got.s).netDelay
+  IN IF Slots(s, task.cell).isDone THEN s ELSE IF task.plan.integrity # <<>> THEN WebStopWhere("a fetch with integrity metadata")
+     ELSE IF delay = 0 THEN WebFetchGot(got.s, later) ELSE WebAddTimer(got.s, NumFromInt(delay), later).s
+WebFetchGot(s, got) ==
+  LET response == FetchResponse(s, got.r)
+      e == StreamTypeError(s)
+      promise == Slots(s, got.cell).promise
+      Settle(state) == WebLeaveScript(Ok(state, Undefined)).s
+      s1 == WebEnterScript(SetSlots(response.s, got.cell, [response |-> Val(response)]))
+  IN IF Slots(s, got.cell).isDone THEN s ELSE IF got.r.kind = "error" THEN Settle(StreamReject(WebEnterScript(e.s), promise, e.v)) ELSE Settle(StreamResolve(s1, promise, Val(response)))
+Window_fetchLater(s, this, a) ==
+  LET request == FetchStart(s, <<a[1], a[2]>>)
+      slots == O(request.s, Val(request)).slots
+      hasTime == "activateAfter" \in DOMAIN a[2]
+      made == WebAlloc(request.s, "FetchLaterResult", [isActivated |-> FALSE])
+      s1 == IF hasTime THEN WebAddTimer(made.s, NumFromInt(NumToInt(a[2]["activateAfter"].value)), [kind |-> "fetchLater", result |-> made.v, signal |-> slots.signal]).s ELSE made.s
+      isLocal == slots.url.scheme = N("https") \/ slots.url.host \in {N("localhost"), N("127.0.0.1")}
+  IN CASE IsAbrupt(request) -> request
+       [] WebIsAborted(request.s, slots.signal) -> ThrowValue(request.s, O(request.s, slots.signal).slots.reason)
+       [] slots.url.scheme \notin {N("http"), N("https")} \/ ~isLocal -> ThrowTypeError(request.s)
+       [] slots.body # Null /\ (IF slots.body = Null THEN FALSE ELSE slots.body.source = Absent) -> ThrowTypeError(request.s)
+       [] hasTime /\ (IF hasTime THEN NumLess(a[2]["activateAfter"].value, PosZero) ELSE FALSE) -> ThrowError(request.s, "RangeError")
+       [] OTHER -> Ok(s1, made.v)
+WebRunLater(s, task) == IF WebIsAborted(s, task.signal) THEN s ELSE SetSlots(s, task.result, [isActivated |-> TRUE])
+FetchLaterResult_get_activated(s, this) == Ok(s, Bool(O(s, this).slots.isActivated))
 HtmlTable(pairs, first, last) ==
   IF first = last THEN pairs[first][1] :> pairs[first][2]
   ELSE LET middle == (first + last) \div 2 IN HtmlTable(pairs, first, middle) @@ HtmlTable(pairs, middle + 1, last)
@@ -44403,6 +44968,7 @@ SanitizerAllows(c, element, attr) ==
                   ELSE (own = Absent \/ SanitizerHolds(own, name)) /\ ~SanitizerHolds(c.removeAttributes, name)
       isAnimating == element.ns = SanitizerSvg /\ element.name \in {N("animate"), N("animateTransform"), N("set")} /\ attr.ns = Null /\ attr.local = N("attributeName") /\ attr.value \in {N("href"), N("xlink:href")}
   IN ~SanitizerHolds(removed, name) /\ isListed /\ (c.javascript \/ ~((SanitizerNavigates(element, attr) /\ SanitizerIsScriptUrl(attr.value)) \/ isAnimating))
+SanitizerDrop(s, node) == WebFold(LAMBDA acc, x : IF WebQueueOf(acc, x) = <<>> THEN acc ELSE SetSlots(acc, x, [queue |-> <<>>]), s, WebInclusiveDescendants(s, node))
 SanitizerFilterEach(s, nodes, c) == WebFold(LAMBDA acc, node : SanitizerFilter(acc, node, c), s, nodes)
 SanitizerFilter(s, node, c) ==
   LET slots == O(s, node).slots
@@ -44414,7 +44980,7 @@ SanitizerFilter(s, node, c) ==
       content == IF WebIsHtml(s, node, {N("template")}) THEN WebChildren(s, slots.content) ELSE <<>>
       inner == SanitizerFilterEach(bare, WebChildren(s, node) \o content \o (IF shadow = Null THEN <<>> ELSE WebChildren(s, shadow)), c)
       lifted == WebFold(LAMBDA acc, child : WebInsert(WebRemoveQuietly(acc, child), child, parent, node), inner, WebChildren(inner, node))
-  IN CASE WebIs(s, node, "Element") -> IF SanitizerHolds(c.replaced, name) THEN WebRemoveQuietly(lifted, node) ELSE IF isKept THEN inner ELSE WebRemoveQuietly(s, node)
+  IN CASE WebIs(s, node, "Element") -> IF SanitizerHolds(c.replaced, name) THEN WebRemoveQuietly(lifted, node) ELSE IF isKept THEN inner ELSE WebRemoveQuietly(SanitizerDrop(s, node), node)
        [] WebIs(s, node, "Comment") -> IF c.comments THEN s ELSE WebRemoveQuietly(s, node)
        [] WebIs(s, node, "ProcessingInstruction") ->
             LET target == [target |-> slots.piTarget] IN IF (IF c.targets # Absent THEN SanitizerHolds(c.targets, target) ELSE ~SanitizerHolds(c.removeTargets, target)) THEN s ELSE WebRemoveQuietly(s, node)
@@ -44615,7 +45181,7 @@ StreamClosed(s, request, chunk) ==
     [] request.kind = "next" -> FulfillPromise(ReaderRelease(s, request.reader), request.promise, Empty)
     [] request.kind = "tee" -> TeeClosed(s, request, chunk)
     [] request.kind = "pipe" -> s
-    [] request.kind = "all" -> FulfillPromise(s, request.promise, Slots(s, request.cell).bytes)
+    [] request.kind = "all" -> FulfillPromise(s, request.promise, [item |-> Slots(s, request.cell).bytes])
 StreamFailed(s, request, e) ==
   CASE request.kind = "read" -> StreamReject(s, request.promise, e)
     [] request.kind = "next" -> StreamReject(ReaderRelease(s, request.reader), request.promise, e)
@@ -45534,6 +46100,9 @@ AsyncStep(s, m, data, v) ==
        [] m = "asyncReturned" -> CreateIterResultObject(s, data.v, TRUE)
 WebOtherStep(s, m, data, args) ==
   CASE m = "portWrite" -> StreamPortWrite(s, data)
+    [] m = "fetchSent" -> Ok(FetchSend(s, data, args[1].item), Undefined)
+    [] m = "fetchUnsent" -> Ok(FetchUnsent(s, data), Undefined)
+    [] m = "bodyRead" -> FetchPackage(s, data.this, data.as, args[1].item)
 StreamCodecRun(s, algorithm, args) ==
   LET chunk == IF args = <<>> THEN Undefined ELSE args[1]
       r == CASE algorithm.kind = "decode" -> CodecDecode(s, algorithm.this, algorithm.op, chunk)
@@ -47607,9 +48176,7 @@ CSSContainerRule_get_containerName(s, this) == Ok(s, Str(CssIdentText(O(s, this)
 CSSContainerRule_get_containerQuery(s, this) == Ok(s, Str(CssRawText(O(s, this).slots.query)))
 CSSLayerBlockRule_get_name(s, this) == Ok(s, Str(CssLayerText(O(s, this).slots.name)))
 CSSLayerStatementRule_get_nameList(s, this) ==
-  LET names == O(s, this).slots.names
-      made == CreateArrayFromList(s, [i \in DOMAIN names |-> Str(CssLayerText(names[i]))])
-  IN IF "nameList" \in DOMAIN O(s, this).slots THEN Ok(s, O(s, this).slots.nameList) ELSE Ok(SetSlots(made.s, this, [nameList |-> Val(made)]), Val(made))
+  LET names == O(s, this).slots.names IN WebKeptArray(s, this, "nameList", [i \in DOMAIN names |-> Str(CssLayerText(names[i]))])
 CSSScopeRule_get_start(s, this) == LET list == O(s, this).slots.from IN Ok(s, IF list = <<>> THEN Null ELSE Str(CssSelectorText(list)))
 CSSScopeRule_get_end(s, this) == LET list == O(s, this).slots.to IN Ok(s, IF list = <<>> THEN Null ELSE Str(CssSelectorText(list)))
 CSSImportRule_get_href(s, this) == Ok(s, Str(O(s, this).slots.url))
@@ -48508,8 +49075,10 @@ WebCookieDate(units) ==
      ELSE MakeDate(MakeDay(NumFromInt(found.year), NumFromInt(found.month - 1), NumFromInt(found.day)), MakeTime(NumFromInt(found.time[1]), NumFromInt(found.time[2]), NumFromInt(found.time[3]), PosZero))
 WebIsExpired(s, t) == IF WebState(s).timeOrigin = Absent THEN IF NumLess(t, NumMul(NumFromInt(1000000000), NumFromInt(600))) THEN TRUE ELSE FALSE ELSE ~NumLess(WebNowOf(s), t)
 WebCookies(s, url) == SelectSeq(WebState(s).cookies, LAMBDA cookie : WebCookieFits(cookie, url) /\ (IF cookie.expires = Absent THEN TRUE ELSE ~WebIsExpired(s, cookie.expires)))
-WebCookieText(s, url) ==
-  LET found == WebCookies(s, url)
+WebCookieText(s, url) == WebCookieJoined(SelectSeq(WebCookies(s, url), LAMBDA cookie : ~cookie.isHttpOnly))
+WebCookiesSent(s, url, isNear) == WebCookieJoined(SelectSeq(WebCookies(s, url), LAMBDA cookie : isNear \/ cookie.site = N("none")))
+WebCookieJoined(found) ==
+  LET
       lengths == SortDescending({Len(found[i].path) : i \in DOMAIN found})
       sorted == ConcatMap(lengths, LAMBDA length : SelectSeq(found, LAMBDA cookie : Len(cookie.path) = length))
   IN SvgJoin([i \in DOMAIN sorted |-> (IF sorted[i].name = <<>> THEN <<>> ELSE Append(sorted[i].name, 61)) \o sorted[i].value], N("; "))
@@ -48519,7 +49088,7 @@ WebDefaultPath(url) ==
       slashes == {i \in DOMAIN path : path[i] = 47}
       last == IF slashes = {} THEN 1 ELSE CHOOSE i \in slashes : \A j \in slashes : i >= j
   IN IF last = 1 THEN <<47>> ELSE SubSeq(path, 1, last - 1)
-WebPutCookie(s, url, text) ==
+WebPutCookie(s, url, text, isHttp) ==
   LET parts == WebSplitOn(text, 59)
       pair == WebCookiePair(parts[1])
       host == WebUrlPart(url.host)
@@ -48532,7 +49101,7 @@ WebPutCookie(s, url, text) ==
       until == IF Given(N("expires")) = Absent THEN Absent ELSE WebCookieDate(Given(N("expires")))
       expires == IF ~isAge THEN until ELSE IF age[1] = 45 \/ StrToNum(age) = PosZero THEN PosZero ELSE IF WebState(s).timeOrigin = Absent THEN PosInf ELSE NumAdd(WebNowOf(s), NumMul(StrToNum(age), NumFromInt(1000)))
       isSecure == Given(N("secure")) # Absent
-      cookie == [name |-> pair[1], value |-> pair[2], host |-> IF domain = <<>> THEN host ELSE domain, isHostOnly |-> domain = <<>>, isSecure |-> isSecure, expires |-> expires,
+      cookie == [name |-> pair[1], value |-> pair[2], host |-> IF domain = <<>> THEN host ELSE domain, isHostOnly |-> domain = <<>>, isSecure |-> isSecure, isHttpOnly |-> Given(N("httponly")) # Absent, site |-> LET site == Given(N("samesite")) IN IF site = Absent THEN <<>> ELSE WebLower(site), expires |-> expires,
                  path |-> IF path = Absent THEN WebDefaultPath(url) ELSE IF path = <<>> \/ (IF path = <<>> THEN TRUE ELSE path[1] # 47) THEN WebDefaultPath(url) ELSE path]
       known == WebState(s).cookies
       IsSame(one) == one.name = cookie.name /\ one.host = cookie.host /\ one.path = cookie.path /\ one.isHostOnly = cookie.isHostOnly
@@ -48541,14 +49110,14 @@ WebPutCookie(s, url, text) ==
       isPast == IF expires = Absent THEN FALSE ELSE IF expires = PosInf THEN FALSE ELSE WebIsExpired(s, expires)
       lower == WebLower(pair[1])
       Starts(prefix) == Len(lower) >= Len(prefix) /\ SubSeq(lower, 1, Len(prefix)) = prefix
-      isRefused == \/ (pair[1] = <<>> /\ pair[2] = <<>>) \/ Given(N("httponly")) # Absent \/ (domain # <<>> /\ ~WebHostWithin(host, domain))
+      isRefused == \/ (pair[1] = <<>> /\ pair[2] = <<>>) \/ (~isHttp /\ (Given(N("httponly")) # Absent \/ \E i \in at : known[i].isHttpOnly)) \/ (domain # <<>> /\ ~WebHostWithin(host, domain))
                    \/ (isSecure /\ url.scheme # N("https") /\ ~(host \in {N("localhost"), N("127.0.0.1")})) \/ (\E i \in DOMAIN text : text[i] \in (0..8) \cup (10..31) \cup {127})
                    \/ (Starts(N("__secure-")) /\ ~isSecure) \/ (Starts(N("__host-")) /\ ~(isSecure /\ domain = <<>> /\ path = <<47>>)) \/ Len(pair[1]) + Len(pair[2]) > 4096
   IN IF isRefused THEN s ELSE SetWebState(s, [cookies |-> IF isPast THEN kept ELSE IF at = {} THEN Append(known, cookie) ELSE [known EXCEPT ![CHOOSE i \in at : TRUE] = cookie]])
 Document_get_cookie(s, this) ==
   IF WebIsCookieless(s, this) THEN Ok(s, EmptyStr) ELSE WebInPage(s, WebPageOf(s, this), LAMBDA t : Ok(t, Str(WebCookieText(t, WebOriginUrl(t)))))
 Document_set_cookie(s, this, v) ==
-  IF WebIsCookieless(s, this) THEN Ok(s, Undefined) ELSE WebInPage(s, WebPageOf(s, this), LAMBDA t : Ok(WebPutCookie(t, WebOriginUrl(t), v.value), Undefined))
+  IF WebIsCookieless(s, this) THEN Ok(s, Undefined) ELSE WebInPage(s, WebPageOf(s, this), LAMBDA t : Ok(WebPutCookie(t, WebOriginUrl(t), v.value, FALSE), Undefined))
 Window_get_navigator(s, this) == WebSame(s, this, "navigator", "Navigator", <<>>)
 Window_get_clientInformation(s, this) == Window_get_navigator(s, this)
 NavigatorID_get_appCodeName(s, this) == Ok(s, SV("Mozilla"))
@@ -48649,7 +49218,7 @@ WebCanRewrite(from, to) ==
 WebUpdateHistory(s, a, isReplacing) ==
   LET doc == WebPage(s).document
       message == WebSerializeWith(s, a[1], <<>>)
-      parsed == IF a[3] \in {Null, Absent} THEN [ok |-> TRUE, url |-> WebDocumentUrl(s, doc)] ELSE WebEncodingParse(message.s, doc, a[3].value)
+      parsed == IF a[3] \in {Null, Absent, EmptyStr} THEN [ok |-> TRUE, url |-> WebDocumentUrl(s, doc)] ELSE WebEncodingParse(message.s, doc, a[3].value)
       url == WebWriteUrl(parsed.url)
       s1 == WebHistoryPut(message.s, [url |-> url, state |-> Val(message), doc |-> doc], isReplacing)
   IN IF IsAbrupt(message) THEN message ELSE IF ~parsed.ok THEN WebThrow(message.s, "SecurityError") ELSE IF ~WebCanRewrite(WebDocumentUrl(s, doc), parsed.url) THEN WebThrow(message.s, "SecurityError")
@@ -48833,4 +49402,228 @@ HTMLAudioElement_factory(s, nt, a) ==
   LET made == WebFactory(s, nt, "HTMLAudioElement", N("audio"))
       s1 == IF IsAbrupt(made) THEN made.s ELSE WebSetText(made.s, Val(made), N("preload"), N("auto")).s
   IN IF IsAbrupt(made) THEN made ELSE Ok(IF a[1] = Absent THEN s1 ELSE WebSetText(s1, Val(made), N("src"), a[1].value).s, Val(made))
+NetFail(s) == [s |-> s, r |-> [kind |-> "error"]]
+NetGive(s, kind, status, text, list, bytes, urls) == [s |-> s, r |-> [kind |-> kind, status |-> status, text |-> text, list |-> list, bytes |-> bytes, urls |-> urls]]
+NetUrl(q) == q.urls[Len(q.urls)]
+NetIsHttp(url) == url.scheme \in {N("http"), N("https")}
+NetIsSame(one, other) == WebWriteOrigin(one) # N("null") /\ WebWriteOrigin(one) = WebWriteOrigin(other)
+NetIsSafeOrigin(url) == url.scheme \in {N("https"), N("wss"), N("file")} \/ WebUrlPart(url.host) \in {N("localhost"), N("127.0.0.1"), N("[::1]")}
+NetTokens(list, name) ==
+  LET text == FetchGet(list, name) IN IF text = Absent THEN Absent ELSE SelectSeq(FetchSplit(text, 1, 1, <<>>), LAMBDA x : x # <<>>)
+NetAreTokens(tokens) == tokens = Absent \/ \A i \in DOMAIN tokens : MimeIsToken(tokens[i])
+NetPolicyIn(tokens, old) == LET known == SelectSeq(tokens, LAMBDA x : WebLower(x) \in NetPolicies) IN IF known = <<>> THEN old ELSE WebLower(known[Len(known)])
+NetMetaPolicy(units) ==
+  LET lower == WebLower(MimeTrim(units)) IN
+  CASE lower \in NetPolicies -> lower
+    [] lower = N("never") -> N("no-referrer") [] lower = N("default") -> N("strict-origin-when-cross-origin")
+    [] lower = N("always") -> N("unsafe-url") [] lower = N("origin-when-crossorigin") -> N("origin-when-cross-origin") [] OTHER -> <<>>
+NetPagePolicy(s) ==
+  LET IsPolicy(node) == WebIsHtml(s, node, {N("meta")}) /\ WebLower(WebAttrOf(s, node, N("name"))) = N("referrer") /\ NetMetaPolicy(WebAttrOf(s, node, N("content"))) # <<>>
+      found == SelectSeq(WebInclusiveDescendants(s, WebPage(s).document), IsPolicy)
+  IN IF found = <<>> THEN N("strict-origin-when-cross-origin") ELSE NetMetaPolicy(WebAttrOf(s, found[Len(found)], N("content")))
+NetReferrer(s, q, url) ==
+  LET from == IF q.referrer = N("about:client") THEN WebOriginUrl(s) ELSE WebParseUrl(q.referrer, Empty).url
+      bare == [from EXCEPT !.username = <<>>, !.password = <<>>, !.fragment = Empty]
+      whole == WebWriteUrl(bare)
+      origin == WebWriteOrigin(from) \o <<47>>
+      full == IF Len(whole) > 4096 THEN origin ELSE whole
+      isSame == NetIsSame(from, url)
+      isDowngrade == NetIsSafeOrigin(from) /\ ~NetIsSafeOrigin(url)
+  IN IF q.referrer = <<>> \/ q.policy = N("no-referrer") THEN <<>>
+     ELSE IF ~NetIsHttp(from) THEN <<>>
+     ELSE CASE q.policy = N("unsafe-url") -> full
+            [] q.policy = N("origin") -> origin
+            [] q.policy = N("strict-origin") -> IF isDowngrade THEN <<>> ELSE origin
+            [] q.policy = N("same-origin") -> IF isSame THEN full ELSE <<>>
+            [] q.policy = N("origin-when-cross-origin") -> IF isSame THEN full ELSE origin
+            [] q.policy = N("no-referrer-when-downgrade") -> IF isDowngrade THEN <<>> ELSE full
+            [] OTHER -> IF isSame THEN full ELSE IF isDowngrade THEN <<>> ELSE origin
+NetFetch(s, q) == LET got == NetMain(s, q) IN [got EXCEPT !.r = IF @.kind = "error" THEN @ ELSE NetFiltered(q, @)]
+NetFiltered(q, r) ==
+  LET exposed == LET tokens == NetTokens(r.list, N("access-control-expose-headers")) IN IF tokens = Absent \/ ~NetAreTokens(tokens) THEN <<>> ELSE tokens
+      isAll == q.credentials # N("include") /\ <<42>> \in Range(exposed)
+      names == {WebLower(exposed[i]) : i \in DOMAIN exposed}
+               \cup {N("cache-control"), N("content-language"), N("content-length"), N("content-type"), N("expires"), N("last-modified"), N("pragma")}
+      IsOpen(x) == WebLower(x[1]) \notin {N("set-cookie"), N("set-cookie2")} /\ (r.kind # "cors" \/ isAll \/ WebLower(x[1]) \in names)
+      isEmpty == q.method = N("HEAD") \/ r.status \in {101, 103, 204, 205, 304}
+  IN IF r.kind \in {"opaque", "opaqueredirect"} THEN [r EXCEPT !.status = 0, !.text = <<>>, !.list = <<>>, !.bytes = Absent, !.urls = IF r.kind = "opaque" THEN <<>> ELSE @]
+     ELSE [r EXCEPT !.list = SelectSeq(@, IsOpen), !.bytes = IF isEmpty THEN Absent ELSE @]
+NetMain(s, given) ==
+  LET url == NetUrl(given)
+      policed == IF given.policy = <<>> THEN [given EXCEPT !.policy = NetPagePolicy(s)] ELSE given
+      q == [policed EXCEPT !.referrer = NetReferrer(s, policed, url)]
+      isUnsafe == q.method \notin {N("GET"), N("HEAD"), N("POST")} \/ NetUnsafeNames(q.list) # <<>>
+      isMixed == NetIsHttp(url) /\ q.origin.scheme = N("https") /\ ~NetIsSafeOrigin(url)
+  IN CASE NetIsHttp(url) /\ (FetchHasBadPort(url) \/ isMixed) -> NetFail(s)
+       [] url.scheme = N("data") \/ q.mode = N("navigate") \/ (q.taint = "basic" /\ NetIsSame(url, q.origin)) -> NetScheme(s, [q EXCEPT !.taint = "basic"])
+       [] q.mode = N("same-origin") -> NetFail(s)
+       [] q.mode = N("no-cors") -> IF q.redirect # N("follow") THEN NetFail(s) ELSE NetScheme(s, [q EXCEPT !.taint = "opaque"])
+       [] ~NetIsHttp(url) -> NetFail(s)
+       [] OTHER -> NetHttp(s, [q EXCEPT !.taint = "cors"], isUnsafe)
+NetScheme(s, q) ==
+  LET url == NetUrl(q)
+      resource == WebResourceOf(url)
+      entry == BlobUrlEntry(s, url)
+      blob == O(s, entry.object).slots
+      size == Len(blob.bytes)
+      range == NetRange(FetchGet(q.list, N("range")))
+      from == IF range[1] = Absent THEN IF size > range[2] THEN size - range[2] ELSE 0 ELSE range[1]
+      to == IF range[1] = Absent \/ range[2] = Absent THEN size - 1 ELSE IF range[2] >= size THEN size - 1 ELSE range[2]
+      part == SubSeq(blob.bytes, from + 1, to + 1)
+      type == <<N("Content-Type"), blob.mime>>
+  IN CASE url.scheme = N("about") -> IF WebWritePath(url) = N("blank") THEN NetGive(s, q.taint, 200, N("OK"), <<<<N("Content-Type"), N("text/html;charset=utf-8")>>>>, <<>>, q.urls) ELSE NetFail(s)
+       [] url.scheme = N("data") ->
+            IF resource = Absent THEN NetFail(s) ELSE NetGive(s, q.taint, 200, N("OK"), <<<<N("Content-Type"), WebDataType(url)>>>>, resource.bytes, q.urls)
+       [] url.scheme = N("blob") ->
+            IF entry = Absent \/ q.method # N("GET") THEN NetFail(s)
+            ELSE IF ~WebIs(s, entry.object, "Blob") THEN NetFail(s)
+            ELSE IF ~FetchHas(q.list, N("range")) THEN NetGive(s, q.taint, 200, N("OK"), <<<<N("Content-Length"), IntUnits(size)>>, type>>, blob.bytes, q.urls)
+            ELSE IF range = Absent THEN NetFail(s)
+            ELSE IF from >= size THEN NetFail(s)
+            ELSE NetGive(s, q.taint, 206, N("Partial Content"),
+                         <<<<N("Content-Length"), IntUnits(Len(part))>>, type, <<N("Content-Range"), N("bytes ") \o IntUnits(from) \o <<45>> \o IntUnits(to) \o <<47>> \o IntUnits(size)>>>>, part, q.urls)
+       [] NetIsHttp(url) -> NetHttp(s, q, FALSE)
+       [] OTHER -> NetFail(s)
+NetRange(units) ==
+  LET equals == WebFirstOf(units, {61}, 1)
+      start == WebSkip(units, equals + 1, {9, 32})
+      dash == WebFirstOf(units, {45}, start)
+      first == MimeTrimEnd(SubSeq(units, start, dash - 1))
+      last == MimeTrim(SubSeq(units, dash + 1, Len(units)))
+      IsDigits(text) == \A i \in DOMAIN text : text[i] \in 48..57
+      Number(text) == IF text = <<>> THEN Absent ELSE NumToInt(StrToNum(text))
+      isFit == dash <= Len(units) /\ MimeTrimEnd(SubSeq(units, 1, equals - 1)) = N("bytes") /\ IsDigits(first) /\ IsDigits(last) /\ (first # <<>> \/ last # <<>>)
+  IN IF units = Absent THEN Absent ELSE IF ~isFit THEN Absent
+     ELSE IF first # <<>> /\ last # <<>> /\ NumLess(StrToNum(last), StrToNum(first)) THEN Absent ELSE <<Number(first), Number(last)>>
+NetHttp(s, q, isPreflighted) ==
+  LET preflight == NetPreflight(s, q)
+      isAsked == isPreflighted /\ ~NetIsKnown(s, q)
+      got == NetSend(IF isAsked THEN preflight.s ELSE s, q)
+      policy == FetchGet(got.r.list, N("cross-origin-resource-policy"))
+      isGuarded == q.taint = "opaque" /\ (policy = N("same-origin") \/ (policy = N("same-site") /\ ~WebSameSite(q.origin, NetUrl(q))))
+      isRedirect == got.r.status \in {301, 302, 303, 307, 308}
+      cleared == SetWebState(got.s, [preflights |-> SelectSeq(WebState(got.s).preflights, LAMBDA x : x.origin # NetOrigin(q) \/ x.url # WebWriteUrl(NetUrl(q)))])
+  IN IF isAsked /\ (IF isAsked THEN preflight.r.kind = "error" ELSE FALSE) THEN preflight
+     ELSE IF got.r.kind = "error" THEN got
+     ELSE IF q.taint = "cors" /\ ~NetIsShared(q, got.r.list) THEN NetFail(IF isPreflighted THEN cleared ELSE got.s)
+     ELSE IF isGuarded THEN NetFail(got.s)
+     ELSE IF ~isRedirect THEN got
+     ELSE CASE q.redirect = N("error") -> NetFail(got.s)
+            [] q.redirect = N("manual") -> [got EXCEPT !.r.kind = "opaqueredirect"]
+            [] OTHER -> NetRedirect(got.s, q, got)
+NetRedirect(s, q, got) ==
+  LET location == FetchGet(got.r.list, N("location"))
+      url == NetUrl(q)
+      parsed == WebParseUrl(IF location = Absent THEN <<>> ELSE WebUtf8Decode(location), url)
+      next == IF parsed.url.fragment = Empty THEN [parsed.url EXCEPT !.fragment = url.fragment] ELSE parsed.url
+      isDropped == (got.r.status \in {301, 302} /\ q.method = N("POST")) \/ (got.r.status = 303 /\ q.method \notin {N("GET"), N("HEAD")})
+      bodied == {N("content-encoding"), N("content-language"), N("content-location"), N("content-type")}
+      isAway == ~NetIsSame(url, next)
+      list == SelectSeq(q.list, LAMBDA x : ~(isDropped /\ WebLower(x[1]) \in bodied) /\ ~(isAway /\ WebLower(x[1]) = N("authorization")))
+      policy == NetTokens(got.r.list, N("referrer-policy"))
+      hasCredentials == WebHasCredentials(next)
+  IN CASE location = Absent -> got
+       [] ~parsed.ok -> NetFail(s)
+       [] ~NetIsHttp(next) \/ q.count = 20 -> NetFail(s)
+       [] hasCredentials /\ ((q.mode = N("cors") /\ ~NetIsSame(q.origin, next)) \/ q.taint = "cors") -> NetFail(s)
+       [] got.r.status # 303 /\ q.body # Absent /\ ~q.hasSource -> NetFail(s)
+       [] OTHER -> NetMain(s, [q EXCEPT !.urls = Append(@, next), !.count = @ + 1, !.method = IF isDropped THEN N("GET") ELSE @, !.body = IF isDropped THEN Absent ELSE @, !.list = list,
+                                        !.isTainted = @ \/ (isAway /\ ~NetIsSame(q.origin, url)), !.policy = IF policy = Absent THEN @ ELSE NetPolicyIn(policy, @)])
+NetOrigin(q) == IF q.isTainted THEN N("null") ELSE WebWriteOrigin(q.origin)
+NetIsShared(q, list) ==
+  LET origin == FetchGet(list, N("access-control-allow-origin"))
+      isIncluded == q.credentials = N("include")
+  IN origin # Absent /\ ((~isIncluded /\ origin = <<42>>) \/ (origin = NetOrigin(q) /\ (~isIncluded \/ FetchGet(list, N("access-control-allow-credentials")) = N("true"))))
+NetUnsafeNames(list) ==
+  LET unsafe == {i \in DOMAIN list : ~FetchIsSafeHeader(list[i][1], list[i][2])}
+      Step(size, i) == IF i \in unsafe THEN size ELSE size + Len(list[i][2])
+      size == WebFold(Step, 0, [i \in DOMAIN list |-> i])
+  IN SortCodeUnits({WebLower(list[i][1]) : i \in IF size > 1024 THEN DOMAIN list ELSE unsafe})
+NetEntries(s, q) ==
+  SelectSeq(WebState(s).preflights, LAMBDA x : x.origin = NetOrigin(q) /\ x.url = WebWriteUrl(NetUrl(q)) /\ (x.isIncluded \/ q.credentials # N("include")) /\ ~NumLess(x.until, NetTime(s)))
+NetTime(s) == NumFromInt(WebState(s).time)
+NetIsKnown(s, q) ==
+  LET entries == NetEntries(s, q)
+      unsafe == NetUnsafeNames(q.list)
+  IN /\ q.method \in {N("GET"), N("HEAD"), N("POST")} \/ \E i \in DOMAIN entries : entries[i].method \in {q.method, <<42>>}
+     /\ \A j \in DOMAIN unsafe : \E i \in DOMAIN entries : entries[i].name = unsafe[j] \/ (entries[i].name = <<42>> /\ unsafe[j] # N("authorization"))
+NetPreflight(s, q) ==
+  LET unsafe == NetUnsafeNames(q.list)
+      list == <<<<N("Accept"), N("*/*")>>, <<N("Access-Control-Request-Method"), q.method>>>>
+              \o (IF unsafe = <<>> THEN <<>> ELSE <<<<N("Access-Control-Request-Headers"), JoinUnits(unsafe, <<44>>)>>>>)
+      got == NetSend(s, [q EXCEPT !.method = N("OPTIONS"), !.list = list, !.body = Absent, !.mode = N("cors"), !.credentials = N("omit"), !.cache = N("default"), !.keepalive = FALSE])
+      Given(name) == LET tokens == NetTokens(got.r.list, name) IN IF tokens = Absent THEN <<>> ELSE tokens
+      methods == Given(N("access-control-allow-methods"))
+      names == LET tokens == Given(N("access-control-allow-headers")) IN [i \in DOMAIN tokens |-> WebLower(tokens[i])]
+      isIncluded == q.credentials = N("include")
+      Allows(tokens, x) == x \in Range(tokens) \/ (~isIncluded /\ <<42>> \in Range(tokens))
+      isMethod == q.method \in {N("GET"), N("HEAD"), N("POST")} \/ Allows(methods, q.method)
+      isNamed == \A i \in DOMAIN unsafe : IF unsafe[i] = N("authorization") THEN unsafe[i] \in Range(names) ELSE Allows(names, unsafe[i])
+      age == FetchGet(got.r.list, N("access-control-max-age"))
+      seconds == IF age = Absent THEN 5 ELSE IF WebDigitsOf(age) < 0 THEN 5 ELSE IF WebDigitsOf(age) > 7200 THEN 7200 ELSE WebDigitsOf(age)
+      entry == [origin |-> NetOrigin(q), url |-> WebWriteUrl(NetUrl(q)), isIncluded |-> isIncluded, until |-> NumAdd(NetTime(s), NumFromInt(seconds * 1000)), method |-> Absent, name |-> Absent]
+      entries == [i \in DOMAIN methods |-> [entry EXCEPT !.method = methods[i]]] \o [i \in DOMAIN names |-> [entry EXCEPT !.name = names[i]]]
+      isFit == NetIsShared(q, got.r.list) /\ got.r.status \in 200..299 /\ NetAreTokens(methods) /\ NetAreTokens(names) /\ isMethod /\ isNamed
+  IN IF got.r.kind = "error" THEN got ELSE IF ~isFit THEN NetFail(got.s) ELSE [got EXCEPT !.s = IF seconds = 0 THEN @ ELSE SetWebState(@, [preflights |-> WebState(@).preflights \o entries])]
+NetSend(s, q) ==
+  LET url == NetUrl(q)
+      isIncluded == q.credentials = N("include") \/ (q.credentials = N("same-origin") /\ q.taint = "basic")
+      isCors == q.taint = "cors" \/ q.mode = N("websocket")
+      isDowngrade == NetIsSafeOrigin(q.origin) /\ ~NetIsSafeOrigin(url)
+      isSame == NetIsSame(q.origin, url)
+      origin == CASE q.mode = N("cors") -> NetOrigin(q)
+                  [] q.policy = N("no-referrer") -> N("null")
+                  [] q.policy \in {N("no-referrer-when-downgrade"), N("strict-origin"), N("strict-origin-when-cross-origin")} -> IF isDowngrade THEN N("null") ELSE NetOrigin(q)
+                  [] q.policy = N("same-origin") -> IF isSame THEN NetOrigin(q) ELSE N("null")
+                  [] OTHER -> NetOrigin(q)
+      cookies == WebCookiesSent(s, url, NetIsNear(q, url))
+      isFresh == q.cache \in {N("no-store"), N("reload")}
+      One(isGiven, name, value) == IF isGiven THEN <<<<name, value>>>> ELSE <<>>
+      Missing(name) == ~FetchHas(q.list, name)
+      list == q.list
+              \o One(q.body # Absent \/ q.method \in {N("POST"), N("PUT")}, N("Content-Length"), IntUnits(IF q.body = Absent THEN 0 ELSE Len(q.body)))
+              \o One(q.referrer # <<>>, N("Referer"), q.referrer)
+              \o One(isCors \/ q.method \notin {N("GET"), N("HEAD")}, N("Origin"), IF isCors THEN NetOrigin(q) ELSE origin)
+              \o (IF NetIsSafeOrigin(url) THEN NetMetadata(q, url) ELSE <<>>)
+              \o One(Missing(N("user-agent")), N("User-Agent"), Val(NavigatorID_get_userAgent(s, Null)).value)
+              \o One(q.cache = N("no-cache") /\ Missing(N("cache-control")), N("Cache-Control"), N("max-age=0"))
+              \o One(isFresh /\ Missing(N("pragma")), N("Pragma"), N("no-cache")) \o One(isFresh /\ Missing(N("cache-control")), N("Cache-Control"), N("no-cache"))
+              \o One(TRUE, N("Accept-Encoding"), IF Missing(N("range")) THEN N("gzip, deflate, br") ELSE N("identity"))
+              \o One(isIncluded /\ cookies # <<>>, N("Cookie"), cookies)
+      answer == WebAnswer([method |-> q.method, url |-> url, list |-> list, body |-> IF q.body = Absent THEN <<>> ELSE q.body], WebState(s).hostStore)
+      resource == WebResourceOf(url)
+      delay == IF answer.response = Absent THEN 0 ELSE answer.response.delay
+      kept == SetWebState(s, [hostStore |-> answer.store, netDelay |-> WebState(s).netDelay + delay])
+      stored == WebFold(LAMBDA acc, x : IF WebLower(x[1]) = N("set-cookie") THEN WebPutCookie(acc, url, x[2], TRUE) ELSE acc, kept, IF isIncluded THEN answer.response.list ELSE <<>>)
+      From(state, r) == NetGive(state, q.taint, r.status, IF r.text = Absent THEN FetchStatusText(r.status) ELSE r.text, r.list, r.bytes, q.urls)
+      isAsked == answer.response # Absent /\ (IF answer.response = Absent THEN FALSE ELSE answer.response.status = 401) /\ isIncluded /\ q.taint # "cors" /\ q.isPassword /\ Missing(N("authorization"))
+  IN CASE q.keepalive /\ q.body # Absent /\ (IF q.body = Absent THEN FALSE ELSE Len(q.body) > 65536) -> NetFail(s)
+       [] q.cache = N("only-if-cached") -> NetFail(s)
+       [] isAsked -> NetSend(stored, [q EXCEPT !.list = Append(@, <<N("Authorization"), N("Basic ") \o EncodeBase64(WebPercentDecode(url.username) \o <<58>> \o WebPercentDecode(url.password), 1, Base64Digits, FALSE)>>)])
+       [] answer.response # Absent -> IF answer.response.status = 0 THEN NetFail(stored) ELSE From(stored, answer.response)
+       [] resource = Absent -> WebStopWhere("a fetch of a resource that the page's host doesn't have")
+       [] q.method \notin {N("GET"), N("HEAD")} \/ ~Missing(N("range")) -> WebStopWhere("a fetch that only a server's program can answer")
+       [] resource.text = Absent -> WebStopWhere("a fetch of a script's text")
+       [] OTHER -> LET bytes == WebUtf8Encode(resource.text) IN
+            From(s, [status |-> resource.status, text |-> Absent, bytes |-> bytes, list |-> <<<<N("Content-Type"), resource.type>>, <<N("Content-Length"), IntUnits(Len(bytes))>>>> \o resource.list])
+NetIsNear(q, url) == ~q.isTainted /\ (NetIsSame(q.origin, url) \/ (NetIsHttp(q.origin) /\ WebUrlPart(q.origin.host) = WebUrlPart(url.host)) \/ WebSameSite(q.origin, url))
+NetMetadata(q, url) ==
+  LET away == {i \in DOMAIN q.urls : ~NetIsSame(q.origin, q.urls[i])}
+      isNear == \A i \in away : WebSameSite(q.origin, q.urls[i])
+  IN <<<<N("Sec-Fetch-Dest"), IF q.destination = <<>> THEN N("empty") ELSE q.destination>>, <<N("Sec-Fetch-Mode"), q.mode>>,
+       <<N("Sec-Fetch-Site"), IF away = {} THEN N("same-origin") ELSE IF isNear THEN N("same-site") ELSE N("cross-site")>>>>
+FetchStatusText(status) ==
+  CASE status = 200 -> N("OK") [] status = 201 -> N("Created") [] status = 202 -> N("Accepted") [] status = 204 -> N("No Content") [] status = 206 -> N("Partial Content")
+    [] status = 301 -> N("Moved Permanently") [] status = 302 -> N("Found") [] status = 303 -> N("See Other") [] status = 304 -> N("Not Modified")
+    [] status = 307 -> N("Temporary Redirect") [] status = 308 -> N("Permanent Redirect") [] status = 400 -> N("Bad Request") [] status = 401 -> N("Unauthorized")
+    [] status = 403 -> N("Forbidden") [] status = 404 -> N("Not Found") [] status = 405 -> N("Method Not Allowed") [] status = 500 -> N("Internal Server Error") [] OTHER -> <<>>
+FetchHasBadPort(url) == IF url.port \in {Empty, <<>>} THEN FALSE ELSE NumToInt(StrToNum(url.port)) \in FetchBadPorts
+WebDataType(url) ==
+  LET units == WebWriteUrlWithout(url)
+      type == WebStrip(SubSeq(units, 6, WebFirstOf(units, {44}, 1) - 1))
+      isBase64 == Len(type) >= 6 /\ WebLower(WebStrip(SubSeq(type, Len(type) - 5, Len(type)))) = N("base64")
+      bare == IF isBase64 THEN MimeTrimEnd(SubSeq(type, 1, Len(type) - 6)) ELSE type
+      semicolon == IF isBase64 /\ bare # <<>> THEN IF bare[Len(bare)] = 59 THEN SubSeq(bare, 1, Len(bare) - 1) ELSE type ELSE type
+      mime == MimeParse(IF semicolon # <<>> /\ (IF semicolon = <<>> THEN FALSE ELSE semicolon[1] = 59) THEN N("text/plain") \o semicolon ELSE semicolon)
+  IN IF mime = Absent THEN N("text/plain;charset=US-ASCII") ELSE MimeWrite(mime)
 ====
