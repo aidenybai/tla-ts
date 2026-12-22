@@ -3393,7 +3393,7 @@ const traceEvaluator =
     setTrace.callStack = callStack;
     try {
       const computed = evaluator(context);
-      const traced = getTracedValue(computed, environment);
+      const traced = callStack.isSourcing ? getTracedValue(computed, environment) : computed;
       // TLC's CallStackTool#eval hands out a new value for \cap and \, so their source never lands on an operand they return whole.
       const value =
         traced === computed &&
@@ -4915,7 +4915,7 @@ export const getFunctionBuilder = (
     try {
       return construct(domain, context);
     } catch (error) {
-      headFingerprint(callStack, expression, error, depth);
+      if (callStack.isSourcing) headFingerprint(callStack, expression, error, depth);
       throw error;
     }
   };

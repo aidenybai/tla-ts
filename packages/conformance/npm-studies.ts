@@ -241938,7 +241938,7 @@ export const listsNineYears = () => !tested || (count === 9 && error === "");
     example:
       "The [base class](https://github.com/js-sdsl/js-sdsl/blob/5662fb7f8df48c7def3e979f6fc707ec98e2e534/src/container/ContainerBase/index.ts#L200-L207) says `eraseElementByPos` removes the element at the specified position. The first and last positions work because they use `popFront` and `popBack`. When at least two elements follow an interior position, the deque duplicates the next element and drops the last. [The report on erasing a deque item](https://github.com/js-sdsl/js-sdsl/issues/213) describes this behavior.",
     cause:
-      "The loop read `this._getElementIndex(pos + 1)` on every pass. After the first copy, it kept copying the same element onto itself. The patch reads `this._getElementIndex(i + 1)` so the source advances with the destination. After testing several sizes, we alternated middle erases and `pushBack` on a deque of 4,096 items. The median CPU cost rose 66% across 21 paired rounds. The slowdown disappeared when the same loop ran alone in a fresh Node process.",
+      "The loop read from `pos + 1` on every pass. After it moved `30` into the gap, it copied `30` onto itself instead of moving `40`.\n\nThe deque stores items in arrays called buckets. The patch moves the remaining items one slot to the left. At a bucket boundary it takes the first item from the next bucket, wrapping to the first bucket if needed. It stops at the logical end of the deque and calls `popBack` to remove the extra slot.",
     action: "eraseMiddle()",
     observation: "items",
     actual: "10,30,30",
@@ -241951,8 +241951,46 @@ export const listsNineYears = () => !tested || (count === 9 && error === "");
     states: 4,
     model:
       'import { Deque } from "./module.js";\n\nlet tested = false;\nlet items = "";\nlet afterLast = "";\n\nexport const eraseMiddle = () => {\n  tested = true;\n  const deque = new Deque([10, 20, 30, 40]);\n  deque.eraseElementByPos(1);\n  items = [...deque].join(",");\n};\n\nexport const eraseLast = () => {\n  const deque = new Deque([10, 20, 30, 40]);\n  deque.eraseElementByPos(3);\n  afterLast = [...deque].join(",");\n};\n\nexport const erasesOnlyThatPosition = () =>\n  (!tested || items === "10,30,40") && (afterLast === "" || afterLast === "10,20,30");\n',
-    patch:
-      "diff --git a/src/container/SequentialContainer/Deque.ts b/src/container/SequentialContainer/Deque.ts\nindex 991b7dd..1e889a4 100644\n--- a/src/container/SequentialContainer/Deque.ts\n+++ b/src/container/SequentialContainer/Deque.ts\n@@ -286,7 +286,7 @@ class Deque<T> extends SequentialContainer<T> {\n         const {\n           curNodeBucketIndex: nextBucket,\n           curNodePointerIndex: nextPointer\n-        } = this._getElementIndex(pos + 1);\n+        } = this._getElementIndex(i + 1);\n         this._map[curBucket][curPointer] = this._map[nextBucket][nextPointer];\n         curBucket = nextBucket;\n         curPointer = nextPointer;\n",
+    patch: `diff --git a/src/container/SequentialContainer/Deque.ts b/src/container/SequentialContainer/Deque.ts
+index 991b7dd..269626a 100644
+--- a/src/container/SequentialContainer/Deque.ts
++++ b/src/container/SequentialContainer/Deque.ts
+@@ -277,19 +277,25 @@ class Deque<T> extends SequentialContainer<T> {
+     if (pos === 0) this.popFront();
+     else if (pos === this._length - 1) this.popBack();
+     else {
+-      const length = this._length - 1;
+       let {
+         curNodeBucketIndex: curBucket,
+         curNodePointerIndex: curPointer
+       } = this._getElementIndex(pos);
+-      for (let i = pos; i < length; ++i) {
+-        const {
+-          curNodeBucketIndex: nextBucket,
+-          curNodePointerIndex: nextPointer
+-        } = this._getElementIndex(pos + 1);
+-        this._map[curBucket][curPointer] = this._map[nextBucket][nextPointer];
+-        curBucket = nextBucket;
+-        curPointer = nextPointer;
++      let bucket = this._map[curBucket];
++      const end = this._bucketSize - 1;
++      // The tail can wrap around to an earlier slot in the same bucket.
++      while (curBucket !== this._last || curPointer > this._curLast) {
++        for (let i = curPointer; i < end; ++i) {
++          bucket[i] = bucket[i + 1];
++        }
++        if (++curBucket === this._bucketNum) curBucket = 0;
++        const nextBucket = this._map[curBucket];
++        bucket[end] = nextBucket[0];
++        bucket = nextBucket;
++        curPointer = 0;
++      }
++      for (let i = curPointer; i < this._curLast; ++i) {
++        bucket[i] = bucket[i + 1];
+       }
+       this.popBack();
+     }
+`,
   },
   {
     name: "js-sdsl",
@@ -244059,7 +244097,7 @@ index 2c630ea..7e5e06c 100644
     example:
       'Add `"a"` with `addNode`, then add an edge from `"b"` to `"c"`. The [function documentation](https://github.com/datavis-tech/graph-data-structure/blob/bf01f127887b5fff43c48bc1fb19da5d588cd51b/src/utils/cloneGraph.ts#L3-L6) says the clone preserves node references. Since `graph.nodes` contains `"a"`, the clone should include it even though it has no edges.',
     cause:
-      "`cloneGraph` walks `graph.edges` and calls `addEdge` for each target. An isolated node is never a source or target of an edge, so the clone never adds it. The patch adds every node in `graph.nodes` before copying the edges. A Node test timed just the clone operation on a graph with one isolated node. The median slowdown across 33 paired rounds was 39%.",
+      '`cloneGraph` adds nodes as it copies edges. No edge touches `"a"`, so the clone never gets that node. The patch adds every node in `graph.nodes` before copying the edges.\n\nCopying the missing nodes takes extra time. For a graph with one isolated node, the original returned an empty graph. The patch returned a graph with one node. In 33 paired rounds in Node, cloning that graph took 39% longer at the median.',
     action: "cloneLoneNode()",
     observation: "nodeCount",
     actual: 2,
@@ -249391,7 +249429,7 @@ const STUDIES_21: NpmStudy[] = [
     example:
       "After the exception, `view.get()` returns both items. The view relies on the [add event](https://github.com/visjs/vis-data/blob/63100c3d387b54c1ad64e4d3dbd795bc0af8d8bd/src/data-set.ts#L222-L244) to update its cached length, so `view.length` stays at 1. A [maintainer review](https://github.com/visjs/vis-data/pull/24#pullrequestreview-288109364) called for failed batches to leave the data set unchanged. The earlier fix covers IDs already in the data set but misses IDs repeated within the batch.",
     cause:
-      "`add` checks each ID against the existing items, so both copies of ID 2 pass. The loop stores the first copy, then throws on the second before sending the event. The patch removes the items inserted by that batch and rethrows the error. It can still leave an automatically assigned ID on an input object. Rolling back a large batch also takes time. One test created a data set, then added 1,024 distinct items followed by a repeat of ID 2. Across 27 paired rounds in Node, the median slowdown was 63%.",
+      "`add` checks each ID against the items already in the data set. Both copies of ID 2 pass that check. The loop inserts the first item, then throws on the second before sending the event.\n\nThe patch removes the items the batch inserted and rethrows the error. It restores the data set but can leave a generated ID on an input object.\n\nA late duplicate makes that cleanup expensive. Each test started with ID `-1` in the data set. It tried to add IDs 0 through 1,023 followed by a second copy of ID 2. Across 27 paired rounds in Node, the patched operation took 63% longer at the median.",
     action: "addRepeatedId()",
     observation: "itemCount",
     actual: 2,
@@ -260958,7 +260996,7 @@ const STUDIES_37: NpmStudy[] = [
     example:
       "A teacher groups scores by parity and asks for the lowest score in each group. The reported minimum for the even group depended on the order of the scores. The [groupByObj documentation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/group-by-obj.ts#L7-L28) allows a custom reducer, which must [combine each new item with the current result](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/api.ts#L26-L38). [Issue 212](https://github.com/thi-ng/umbrella/issues/212) discusses grouped queries.",
     cause:
-      "`groupByObj` tests whether the current result is truthy to decide whether a group exists. When the minimum is zero, the next even score restarts the group at `Infinity`. The patch reads the current value once and checks for the key only when the value is `undefined`.",
+      "`groupByObj` treats a minimum of zero as a missing group. It restarts the group at `Infinity` when it reads the next even score. The patch keeps the zero and checks whether the key exists only when the stored value is `undefined`.\n\nThat extra lookup costs time when each item starts a new group. In Node 26.15.1, the patch used 12% more CPU time at the median for 32 distinct string keys. For 10,000 distinct keys, the increase was 6%. Each test compared the patch with two copies of the original across 24 rounds.",
     action: "zeroFirst()",
     observation: "result",
     actual: "2",
