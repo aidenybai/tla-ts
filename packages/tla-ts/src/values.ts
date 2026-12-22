@@ -6263,6 +6263,7 @@ const drainChargedFilter = (charges: ChargeTable, value: FilteredSetValue, isKep
   ) {
     return undefined;
   }
+  stopFirstAttempt();
   const sets = setTrace.sets;
   sets?.push(value);
   const elements = drainChargedStream(charges, {
