@@ -36,7 +36,7 @@ WebExceptionCodes ==
    NoModificationAllowedError |-> 7, NotFoundError |-> 8, NotSupportedError |-> 9, InUseAttributeError |-> 10,
    InvalidStateError |-> 11, SyntaxError |-> 12, InvalidModificationError |-> 13, NamespaceError |-> 14,
    InvalidAccessError |-> 15, TypeMismatchError |-> 17, SecurityError |-> 18, NetworkError |-> 19, AbortError |-> 20,
-   URLMismatchError |-> 21, TimeoutError |-> 23, InvalidNodeTypeError |-> 24, DataCloneError |-> 25]
+   URLMismatchError |-> 21, QuotaExceededError |-> 22, TimeoutError |-> 23, InvalidNodeTypeError |-> 24, DataCloneError |-> 25]
 WebExceptionNames ==
   [IndexSizeError |-> N("IndexSizeError"), HierarchyRequestError |-> N("HierarchyRequestError"),
    WrongDocumentError |-> N("WrongDocumentError"), InvalidCharacterError |-> N("InvalidCharacterError"),
@@ -53,7 +53,7 @@ WebExceptionNames ==
    ConstraintError |-> N("ConstraintError"), DataError |-> N("DataError"),
    UnknownError |-> N("UnknownError"), VersionError |-> N("VersionError"),
    ReadOnlyError |-> N("ReadOnlyError"), TransactionInactiveError |-> N("TransactionInactiveError"),
-   OptOutError |-> N("OptOutError")]
+   OptOutError |-> N("OptOutError"), QuotaExceededError |-> N("QuotaExceededError")]
 \* A new DOMException of a name, and one thrown.
 WebException(s, name, message) ==
   WebAlloc(s, "DOMException", [name |-> WebExceptionNames[name], message |-> message])

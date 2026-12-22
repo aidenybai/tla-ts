@@ -585,10 +585,8 @@
   },
   "beacon": {
     "members": 1,
-    "implemented": 0,
-    "missing": [
-      "Navigator.sendBeacon"
-    ]
+    "implemented": 1,
+    "missing": []
   },
   "bluetooth-scanning": {
     "members": 20,
@@ -2035,7 +2033,7 @@
   },
   "html": {
     "members": 1476,
-    "implemented": 1118,
+    "implemented": 1127,
     "missing": [
       "HTMLAllCollection.length",
       "HTMLAllCollection.getter",
@@ -2366,15 +2364,6 @@
       "WorkerLocation.search",
       "WorkerLocation.hash",
       "Worklet.addModule",
-      "Storage.length",
-      "Storage.key",
-      "Storage.getItem",
-      "Storage.setItem",
-      "Storage.removeItem",
-      "Storage.clear",
-      "WindowSessionStorage.sessionStorage",
-      "WindowLocalStorage.localStorage",
-      "StorageEvent.initStorageEvent",
       "HTMLMarqueeElement.loop",
       "HTMLMarqueeElement.start",
       "HTMLMarqueeElement.stop",
@@ -3079,13 +3068,9 @@
   },
   "permissions": {
     "members": 6,
-    "implemented": 1,
+    "implemented": 5,
     "missing": [
-      "Navigator.permissions",
-      "WorkerNavigator.permissions",
-      "Permissions.query",
-      "PermissionStatus.state",
-      "PermissionStatus.name"
+      "WorkerNavigator.permissions"
     ]
   },
   "picture-in-picture": {
@@ -3662,13 +3647,8 @@
   },
   "storage": {
     "members": 4,
-    "implemented": 0,
-    "missing": [
-      "NavigatorStorage.storage",
-      "StorageManager.persisted",
-      "StorageManager.persist",
-      "StorageManager.estimate"
-    ]
+    "implemented": 4,
+    "missing": []
   },
   "streams": {
     "members": 59,
@@ -4959,12 +4939,8 @@
   },
   "webidl": {
     "members": 32,
-    "implemented": 29,
-    "missing": [
-      "QuotaExceededError.constructor",
-      "QuotaExceededError.quota",
-      "QuotaExceededError.requested"
-    ]
+    "implemented": 32,
+    "missing": []
   },
   "webmcp": {
     "members": 21,

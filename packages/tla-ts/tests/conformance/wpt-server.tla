@@ -207,6 +207,32 @@ ServerFile(request, store, q) ==
       shown == WebAnswerFile(file)
       sized == IF file.type = <<>> THEN shown ELSE [shown EXCEPT !.list = Append(@, <<N("Content-Length"), IntUnits(Len(shown.bytes))>>)]
   IN IF file = Absent THEN [response |-> Absent, store |-> store] ELSE WebFold(Step, [response |-> sized, store |-> store], pipes)
+\* A handler that keeps some text for a token, and gives it back once: beacon's .py files.
+ServerStash(request, store, q, text) ==
+  LET id == ServerFirst(q, N("id"), <<>>)
+      header == ServerFirst(q, N("header"), Absent)
+      kept == ServerFirst(store, id, Absent)
+      isPut == ServerFirst(q, N("cmd"), <<>>) \in {N("put"), N("store")}
+      list == ServerPlain \o ServerIf(header # Absent /\ kept # Absent, N("x-request-") \o (IF header = Absent THEN <<>> ELSE header), IF kept = Absent THEN <<>> ELSE kept)
+  IN IF isPut THEN ServerReply(Append(ServerDrop(store, id), <<id, text>>), 200, ServerPlain, <<>>)
+     ELSE ServerReply(ServerDrop(store, id), 200, list, IF header # Absent \/ kept = Absent THEN <<>> ELSE kept)
+ServerBeacon(request, store, q) ==
+  LET id == ServerFirst(q, N("id"), <<>>)
+      Given(name) == ServerFirst(q, name, Absent)
+      type == ServerHeader(request, N("content-type"), N("(missing)"))
+      isForm == FetchFind(type, N("form-data"), 1) # 0
+      named == FetchFind(request.body, N("name=\"payload\""), 1)
+      from == FetchFind(request.body, <<13, 10, 13, 10>>, named) + 4
+      payload == IF ~isForm THEN request.body ELSE IF named = 0 THEN <<>> ELSE SubSeq(request.body, from, FetchFind(request.body, <<13, 10, 45, 45>>, from) - 1)
+      parts == SelectSeq(WebSplitOn(payload, 58), LAMBDA x : x # <<>>)
+      isRight == Len(parts) < 2 \/ (IF Len(parts) < 2 THEN TRUE ELSE ServerNumber(parts[1]) = Len(payload) /\ \A i \in (Len(parts[1]) + 2)..Len(payload) : payload[i] = 42)
+      list == ServerIf(Given(N("origin")) # Absent, N("Access-Control-Allow-Origin"), Given(N("origin"))) \o ServerIf(Given(N("credentials")) # Absent, N("Access-Control-Allow-Credentials"), Given(N("credentials")))
+      Kept(error) == Append(ServerDrop(store, id), <<id, N("[{\"error\": ") \o error \o N(", \"type\": \"") \o type \o N("\"}]")>>)
+      isExpected == Given(N("preflightExpected")) # Absent
+  IN CASE Given(N("cmd")) = N("stat") -> ServerReply(ServerDrop(store, id), 200, list \o ServerPlain, ServerFirst(store, id, N("[]")))
+       [] request.method = N("POST") -> ServerReply(Kept(IF isRight THEN N("null") ELSE N("\"unexpected payload\"")), 200, list, <<>>)
+       [] request.method = N("OPTIONS") /\ ~isExpected -> ServerReply(Kept(N("\"Preflight not expected.\"")), 200, list, <<>>)
+       [] OTHER -> ServerReply(store, 200, list \o <<<<N("Access-Control-Allow-Headers"), N("content-type")>>, <<N("Access-Control-Allow-Methods"), N("POST")>>>>, <<>>)
 PageAnswer(request, store) ==
   LET path == WebWritePath(request.url)
       q == ServerQuery(request)
@@ -220,6 +246,10 @@ PageAnswer(request, store) ==
        [] ~Is(N(".py")) -> ServerFile(request, store, q)
        [] IsApi(N("redirect.py")) \/ IsApi(N("redirect.h2.py")) -> ServerRedirect(request, store, q)
        [] path = N("/cookiestore/resources/cookie_helper.py") -> ServerCookieHelper(request, store, q)
+       [] path = N("/beacon/resources/beacon.py") -> ServerBeacon(request, store, q)
+       [] path = N("/beacon/resources/content-type-and-body.py") -> ServerStash(request, store, q, ServerHeader(request, N("content-type"), <<>>) \o N(": ") \o request.body)
+       [] path = N("/beacon/resources/inspect-header.py") -> ServerStash(request, store, q, ServerHeader(request, WebLower(ServerFirst(q, N("header"), <<>>)), <<>>))
+       [] path = N("/beacon/resources/url-echo.py") -> ServerStash(request, store, q, request.url.query)
        [] IsApi(N("preflight.py")) -> ServerPreflight(request, store, q)
        [] IsApi(N("inspect-headers.py")) -> ServerInspect(request, store, q)
        [] IsApi(N("method.py")) -> ServerMethod(request, store, q)

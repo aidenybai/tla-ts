@@ -5288,7 +5288,6 @@ RECURSIVE CookieStore_get(_, _, _)
 RECURSIVE CookieStore_getAll(_, _, _)
 RECURSIVE CookiePut(_, _, _)
 RECURSIVE CookieDate(_)
-RECURSIVE NumFromString(_)
 RECURSIVE CookieMembers(_)
 RECURSIVE CookieStore_set(_, _, _)
 RECURSIVE CookieStore_delete(_, _, _)
@@ -5296,6 +5295,45 @@ RECURSIVE CookieChanged(_, _, _)
 RECURSIVE CookieEventList(_, _, _, _)
 RECURSIVE CookieChangeEvent_get_changed(_, _)
 RECURSIVE CookieChangeEvent_get_deleted(_, _)
+RECURSIVE StorageList(_)
+RECURSIVE StorageTop(_, _)
+RECURSIVE StorageArea(_, _)
+RECURSIVE StorageItems(_, _)
+RECURSIVE StorageKeep(_, _, _)
+RECURSIVE StorageOpen(_, _, _)
+RECURSIVE WindowLocalStorage_get_localStorage(_, _)
+RECURSIVE WindowSessionStorage_get_sessionStorage(_, _)
+RECURSIVE StorageCopy(_, _, _)
+RECURSIVE StorageTell(_, _, _, _, _)
+RECURSIVE StorageRead(_, _, _)
+RECURSIVE Storage_get_length(_, _)
+RECURSIVE Storage_key(_, _, _)
+RECURSIVE Storage_getItem(_, _, _)
+RECURSIVE Storage_setItem(_, _, _)
+RECURSIVE Storage_removeItem(_, _, _)
+RECURSIVE Storage_clear(_, _, _)
+RECURSIVE Storage_names(_, _)
+RECURSIVE Storage_named(_, _, _)
+RECURSIVE Storage_setNamed(_, _, _, _)
+RECURSIVE Storage_deleteNamed(_, _, _)
+RECURSIVE StorageEvent_initStorageEvent(_, _, _)
+RECURSIVE WebThrowQuota(_, _, _)
+RECURSIVE QuotaExceededError_new(_, _, _)
+RECURSIVE QuotaExceededError_get_quota(_, _)
+RECURSIVE QuotaExceededError_get_requested(_, _)
+RECURSIVE NavigatorStorage_get_storage(_, _)
+RECURSIVE StorageManager_persisted(_, _, _)
+RECURSIVE StorageManager_persist(_, _, _)
+RECURSIVE StorageManager_estimate(_, _, _)
+RECURSIVE PermissionState(_, _)
+RECURSIVE Navigator_get_permissions(_, _)
+RECURSIVE Permissions_query(_, _, _)
+RECURSIVE PermissionStatus_get_state(_, _)
+RECURSIVE PermissionStatus_get_name(_, _)
+RECURSIVE NetInFlight(_)
+RECURSIVE Navigator_sendBeacon(_, _, _)
+RECURSIVE BeaconSend(_, _, _)
+RECURSIVE BeaconRun(_, _)
 
 WebInterfaces ==
   << [name |-> "ANGLE_instanced_arrays", units |-> N("ANGLE_instanced_arrays"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
@@ -25931,7 +25969,7 @@ WebExceptionCodes ==
    NoModificationAllowedError |-> 7, NotFoundError |-> 8, NotSupportedError |-> 9, InUseAttributeError |-> 10,
    InvalidStateError |-> 11, SyntaxError |-> 12, InvalidModificationError |-> 13, NamespaceError |-> 14,
    InvalidAccessError |-> 15, TypeMismatchError |-> 17, SecurityError |-> 18, NetworkError |-> 19, AbortError |-> 20,
-   URLMismatchError |-> 21, TimeoutError |-> 23, InvalidNodeTypeError |-> 24, DataCloneError |-> 25]
+   URLMismatchError |-> 21, QuotaExceededError |-> 22, TimeoutError |-> 23, InvalidNodeTypeError |-> 24, DataCloneError |-> 25]
 WebExceptionNames ==
   [IndexSizeError |-> N("IndexSizeError"), HierarchyRequestError |-> N("HierarchyRequestError"),
    WrongDocumentError |-> N("WrongDocumentError"), InvalidCharacterError |-> N("InvalidCharacterError"),
@@ -25948,11 +25986,11 @@ WebExceptionNames ==
    ConstraintError |-> N("ConstraintError"), DataError |-> N("DataError"),
    UnknownError |-> N("UnknownError"), VersionError |-> N("VersionError"),
    ReadOnlyError |-> N("ReadOnlyError"), TransactionInactiveError |-> N("TransactionInactiveError"),
-   OptOutError |-> N("OptOutError")]
+   OptOutError |-> N("OptOutError"), QuotaExceededError |-> N("QuotaExceededError")]
 WebStringKinds == {"DOMString", "USVString", "ByteString", "enum"}
 WebNumericKinds == {"integer", "float"}
 WebAgentStart ==
-  [hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, locks |-> [held |-> <<>>, queue |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, handles |-> <<>>, nextHandle |-> 1, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
+  [hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, locks |-> [held |-> <<>>, queue |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, handles |-> <<>>, nextHandle |-> 1, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
    isReporting |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, isFocusShown |-> TRUE, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, script |-> [url |-> Absent, isMuted |-> FALSE], ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
    backup |-> <<>>, isBackupRunning |-> FALSE, hasObservers |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, cookies |-> <<>>, preflights |-> <<>>, hostStore |-> <<>>, netDelay |-> 0, hasForms |-> FALSE, hasMirrors |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
 WebPageStart ==
@@ -28015,6 +28053,20 @@ PatternRegexpSet == Range(N(".+*?^${}()[]|/\\"))
 PatternTextSet == Range(N("+*?:{}()\\"))
 ObsMemory == [index |-> 0, left |-> 0, queue |-> <<>>, isBusy |-> FALSE, isOver |-> FALSE, inner |-> Null, isDone |-> FALSE, value |-> Undefined, hasValue |-> FALSE]
 CookieStart == [name |-> <<>>, value |-> <<>>, expires |-> Absent, domain |-> Absent, path |-> <<47>>, site |-> N("strict"), isPartitioned |-> FALSE, maxAge |-> Absent]
+StorageEmpty == [names |-> <<>>, values |-> <<>>, size |-> 0]
+StorageMost == 5242880
+StorageAnswer(s, this, Make(_)) ==
+  LET promise == StreamNewPromise(s)
+      made == Make(promise.s)
+      e == StreamTypeError(promise.s)
+      isOpaque == WebInPage(s, WebHomeOf(s, this), LAMBDA t : [s |-> t, v |-> WebWriteOrigin(WebOriginUrl(t))]).v = N("null")
+  IN IF isOpaque THEN Ok(StreamReject(e.s, promise.v, e.v), promise.v)
+     ELSE Ok(WebAddTimer(made.s, NumFromInt(0), [kind |-> "resolve", promise |-> promise.v, value |-> made.v]).s, promise.v)
+PermissionExtras == (N("midi") :> SV("sysex")) @@ (N("push") :> SV("userVisibleOnly")) @@ (N("camera") :> SV("panTiltZoom"))
+PermissionNames ==
+  {N("accelerometer"), N("ambient-light-sensor"), N("background-fetch"), N("background-sync"), N("bluetooth"), N("camera"), N("clipboard-read"), N("clipboard-write"), N("display-capture"),
+   N("geolocation"), N("gyroscope"), N("idle-detection"), N("local-fonts"), N("magnetometer"), N("microphone"), N("midi"), N("nfc"), N("notifications"), N("persistent-storage"),
+   N("periodic-background-sync"), N("push"), N("screen-wake-lock"), N("speaker-selection"), N("storage-access"), N("top-level-storage-access"), N("window-management"), N("xr-spatial-tracking")}
 
 WebPairs(s, this, name) ==
   CASE name = "FormData" -> FormData_pairs(s, this)
@@ -28081,6 +28133,7 @@ WebSetItemAt(s, this, i, v) ==
 WebItemNames(s, this) ==
   CASE WebIs(s, this, "HTMLFormElement") -> HTMLFormElement_names(s, this)
     [] WebIs(s, this, "Document") -> Document_names(s, this)
+    [] WebIs(s, this, "Storage") -> Storage_names(s, this)
     [] WebIs(s, this, "PluginArray") -> PluginArray_names(s, this)
     [] WebIs(s, this, "NamedNodeMap") -> NamedNodeMap_names(s, this)
     [] WebIs(s, this, "MimeTypeArray") -> MimeTypeArray_names(s, this)
@@ -28091,6 +28144,7 @@ WebItemNamed(s, this, name) ==
   CASE WebIs(s, this, "HTMLFormElement") -> HTMLFormElement_named(s, this, name)
     [] WebIs(s, this, "Document") -> Document_named(s, this, name)
     [] WebIs(s, this, "HTMLFormControlsCollection") -> HTMLFormControlsCollection_named(s, this, name)
+    [] WebIs(s, this, "Storage") -> Storage_named(s, this, name)
     [] WebIs(s, this, "PluginArray") -> PluginArray_named(s, this, name)
     [] WebIs(s, this, "NamedNodeMap") -> NamedNodeMap_named(s, this, name)
     [] WebIs(s, this, "MimeTypeArray") -> MimeTypeArray_named(s, this, name)
@@ -28098,10 +28152,12 @@ WebItemNamed(s, this, name) ==
     [] WebIs(s, this, "DOMStringMap") -> DOMStringMap_named(s, this, name)
     [] OTHER -> WebStop(<<O(s, this).slots.iface, "named">>)
 WebSetItemNamed(s, this, name, v) ==
-  CASE WebIs(s, this, "DOMStringMap") -> WebReact(DOMStringMap_setNamed(WebReactions(s), this, name, v))
+  CASE WebIs(s, this, "Storage") -> WebReact(Storage_setNamed(WebReactions(s), this, name, v))
+    [] WebIs(s, this, "DOMStringMap") -> WebReact(DOMStringMap_setNamed(WebReactions(s), this, name, v))
     [] OTHER -> WebStop(<<O(s, this).slots.iface, "setNamed">>)
 WebDeleteItemNamed(s, this, name) ==
-  CASE WebIs(s, this, "DOMStringMap") -> WebReact(DOMStringMap_deleteNamed(WebReactions(s), this, name))
+  CASE WebIs(s, this, "Storage") -> WebReact(Storage_deleteNamed(WebReactions(s), this, name))
+    [] WebIs(s, this, "DOMStringMap") -> WebReact(DOMStringMap_deleteNamed(WebReactions(s), this, name))
     [] OTHER -> WebStop(<<O(s, this).slots.iface, "deleteNamed">>)
 WebANGLE_instanced_arraysBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -28463,6 +28519,8 @@ WebBluetoothLEScanFilterBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"BluetoothLEScanFilter", m>>)
 WebPermissionStatusBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get state" -> IF ~WebIs(s, this, "PermissionStatus") THEN ThrowTypeError(s) ELSE PermissionStatus_get_state(s, this)
+    [] m = "get name" -> IF ~WebIs(s, this, "PermissionStatus") THEN ThrowTypeError(s) ELSE PermissionStatus_get_name(s, this)
     [] m = "get onchange" -> IF ~WebIs(s, this, "PermissionStatus") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("change"))
     [] m = "set onchange" -> IF ~WebIs(s, this, "PermissionStatus") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("change"), Val(r))
     [] OTHER -> WebStop(<<"PermissionStatus", m>>)
@@ -33357,6 +33415,7 @@ WebNavigationTransitionBuiltin(s, f, m, this, args, nt) ==
 WebNavigatorBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get userActivation" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_userActivation(s, this)
+    [] m = "get permissions" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_permissions(s, this)
     [] m = "get appCodeName" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorID_get_appCodeName(s, this)
     [] m = "get appName" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorID_get_appName(s, this)
     [] m = "get appVersion" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorID_get_appVersion(s, this)
@@ -33375,7 +33434,9 @@ WebNavigatorBuiltin(s, f, m, this, args, nt) ==
     [] m = "get mimeTypes" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorPlugins_get_mimeTypes(s, this)
     [] m = "get pdfViewerEnabled" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorPlugins_get_pdfViewerEnabled(s, this)
     [] m = "get hardwareConcurrency" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorConcurrentHardware_get_hardwareConcurrency(s, this)
+    [] m = "get storage" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorStorage_get_storage(s, this)
     [] m = "get locks" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorLocks_get_locks(s, this)
+    [] m = "sendBeacon" -> LET r == WebOperation(s, "Navigator", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "ReadableStream"], [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Blob"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], [k |-> "interface", name |-> "FormData"], [k |-> "interface", name |-> "URLSearchParams"], [k |-> "USVString", isNullEmpty |-> FALSE]>>]>>]], opt |-> TRUE, rest |-> FALSE, default |-> Null]>>>>) IN IF IsAbrupt(r) THEN r ELSE Navigator_sendBeacon(r.s, Val(r).this, Val(r).args)
     [] m = "taintEnabled" -> LET r == WebOperation(s, "Navigator", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE NavigatorID_taintEnabled(r.s, Val(r).this, Val(r).args)
     [] m = "registerProtocolHandler" -> LET r == WebOperation(s, "Navigator", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE NavigatorContentUtils_registerProtocolHandler(r.s, Val(r).this, Val(r).args)
     [] m = "unregisterProtocolHandler" -> LET r == WebOperation(s, "Navigator", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE NavigatorContentUtils_unregisterProtocolHandler(r.s, Val(r).this, Val(r).args)
@@ -33772,6 +33833,7 @@ WebPeriodicWaveBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"PeriodicWave", m>>)
 WebPermissionsBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "query" -> WebPromise(LET r == WebOperation(s, "Permissions", FALSE, this, args, <<<<[t |-> [k |-> "object"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Permissions_query(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"Permissions", m>>)
 WebPermissionsPolicyBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -33918,7 +33980,10 @@ WebPushSubscriptionOptionsBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"PushSubscriptionOptions", m>>)
 WebQuotaExceededErrorBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"QuotaExceededError", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "QuotaExceededError", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Str(<<>>)], [t |-> [k |-> "dictionary", name |-> "QuotaExceededErrorOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE QuotaExceededError_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get quota" -> IF ~WebIs(s, this, "QuotaExceededError") THEN ThrowTypeError(s) ELSE QuotaExceededError_get_quota(s, this)
+    [] m = "get requested" -> IF ~WebIs(s, this, "QuotaExceededError") THEN ThrowTypeError(s) ELSE QuotaExceededError_get_requested(s, this)
+    [] OTHER -> WebStop(<<"QuotaExceededError", m>>)
 WebRTCCertificateBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"RTCCertificate", m>>)
@@ -35555,6 +35620,12 @@ WebStereoPannerNodeBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"StereoPannerNode", m>>)
 WebStorageBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get length" -> IF ~WebIs(s, this, "Storage") THEN ThrowTypeError(s) ELSE Storage_get_length(s, this)
+    [] m = "key" -> LET r == WebOperation(s, "Storage", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Storage_key(r.s, Val(r).this, Val(r).args)
+    [] m = "getItem" -> LET r == WebOperation(s, "Storage", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Storage_getItem(r.s, Val(r).this, Val(r).args)
+    [] m = "setItem" -> LET r == WebOperation(s, "Storage", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Storage_setItem(r.s, Val(r).this, Val(r).args)
+    [] m = "removeItem" -> LET r == WebOperation(s, "Storage", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Storage_removeItem(r.s, Val(r).this, Val(r).args)
+    [] m = "clear" -> LET r == WebOperation(s, "Storage", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Storage_clear(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"Storage", m>>)
 WebStorageAccessHandleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -35572,9 +35643,13 @@ WebStorageEventBuiltin(s, f, m, this, args, nt) ==
     [] m = "get newValue" -> IF ~WebIs(s, this, "StorageEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "newValue", Null)
     [] m = "get url" -> IF ~WebIs(s, this, "StorageEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "url", Null)
     [] m = "get storageArea" -> IF ~WebIs(s, this, "StorageEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "storageArea", Null)
+    [] m = "initStorageEvent" -> LET r == WebOperation(s, "StorageEvent", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "boolean"], opt |-> TRUE, rest |-> FALSE, default |-> False], [t |-> [k |-> "boolean"], opt |-> TRUE, rest |-> FALSE, default |-> False], [t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], opt |-> TRUE, rest |-> FALSE, default |-> Null], [t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], opt |-> TRUE, rest |-> FALSE, default |-> Null], [t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], opt |-> TRUE, rest |-> FALSE, default |-> Null], [t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Str(<<>>)], [t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Storage"]], opt |-> TRUE, rest |-> FALSE, default |-> Null]>>>>) IN IF IsAbrupt(r) THEN r ELSE StorageEvent_initStorageEvent(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"StorageEvent", m>>)
 WebStorageManagerBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "persisted" -> WebPromise(LET r == WebOperation(s, "StorageManager", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE StorageManager_persisted(r.s, Val(r).this, Val(r).args))
+    [] m = "persist" -> WebPromise(LET r == WebOperation(s, "StorageManager", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE StorageManager_persist(r.s, Val(r).this, Val(r).args))
+    [] m = "estimate" -> WebPromise(LET r == WebOperation(s, "StorageManager", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE StorageManager_estimate(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"StorageManager", m>>)
 WebStylePropertyMapReadOnlyBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -36546,6 +36621,8 @@ WebWindowBuiltin(s, f, m, this, args, nt) ==
     [] m = "get crossOriginIsolated" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_crossOriginIsolated(s, self)
     [] m = "get scheduler" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_scheduler(s, self)
     [] m = "set scheduler" -> WebReplace(s, this, N("scheduler"), args)
+    [] m = "get sessionStorage" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WindowSessionStorage_get_sessionStorage(s, self)
+    [] m = "get localStorage" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WindowLocalStorage_get_localStorage(s, self)
     [] m = "close" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_close(r.s, Val(r).this, Val(r).args)
     [] m = "focus" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_focus(r.s, Val(r).this, Val(r).args)
     [] m = "blur" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_blur(r.s, Val(r).this, Val(r).args)
@@ -38500,6 +38577,7 @@ WebRunTask(s, timer) ==
     [] task.kind = "bodyEnd" -> WebLeaveScript(Ok(FetchBodyEnd(WebEnterScript(s), task), Undefined)).s
     [] task.kind = "xhrTimeout" -> XhrTimedOut(s, task)
     [] task.kind = "fetchGot" -> WebFetchGot(s, task)
+    [] task.kind = "beacon" -> BeaconRun(s, task)
     [] task.kind = "fetchLater" -> WebRunLater(s, task)
     [] task.kind = "replaced" -> CssReplaceDone(s, task)
     [] task.kind = "performance" -> PerfRun(s, task)
@@ -38530,7 +38608,7 @@ WebRunTasks(s) ==
   IN IF tasks = <<>> THEN s1 ELSE
      LET timer == Head(tasks)
          s2 == SetWebState(s1, [tasks |-> Tail(tasks), nesting |-> timer.nesting + 1] @@ (IF timer.at > WebState(s1).time THEN [time |-> timer.at, tenths |-> 0] ELSE [time |-> WebState(s1).time]))
-         ran == IF WebPageAt(s2, timer.page).isClosed THEN s2 ELSE EnterRealm(PerfWatch(WebRunTask(EnterRealm(s2, timer.page), timer), WebState(s2).time), s2.realmId)
+         ran == IF WebPageAt(s2, timer.page).isClosed /\ timer.task.kind # "beacon" THEN s2 ELSE EnterRealm(PerfWatch(WebRunTask(EnterRealm(s2, timer.page), timer), WebState(s2).time), s2.realmId)
      IN WebRunTasks(SetWebState(ran, [nesting |-> 0]))
 WebBottomFrames(s, t, pos, r) == IF pos = <<>> THEN r ELSE VisitFrame(s, t, [kind |-> "top", pos |-> pos], r)
 WebWalkUnshown(s, t, e, r) == WalkFrames(s, t, e.next, e.site, r)
@@ -45412,19 +45490,30 @@ WebFeatures(units) ==
 WebHasFeature(features, name) ==
   \E i \in DOMAIN features : features[i][1] = name /\ (features[i][2] \in {<<>>, N("yes"), N("true")} \/ WebDigitsOf(features[i][2]) > 0)
 Window_open(s, this, a) ==
-  LET target == a[2].value
+  LET isEmpty == a[1].value = <<>>
+      target == a[2].value
       word == WebLower(target)
+      isWord == word \in {N("_self"), N("_parent"), N("_top")}
+      isNew == target = <<>> \/ word = N("_blank")
       features == WebFeatures(WebLower(a[3].value))
       isAlone == WebHasFeature(features, N("noopener")) \/ WebHasFeature(features, N("noreferrer"))
-      alone == WebOpenPage(s, Null, Null, IF word = N("_blank") THEN EmptyStr ELSE a[2])
-      parsed == IF a[1].value = <<>> THEN WebParseUrl(N("about:blank"), Empty) ELSE WebEncodingParse(s, WebPage(s).document, a[1].value)
-      isNamed == \E id \in DOMAIN s.realms : ~WebPageAt(s, id).isClosed /\ WebPageAt(s, id).name = Str(target)
-      opened == WebOpenPage(s, Null, this, IF word = N("_blank") THEN EmptyStr ELSE a[2])
+      parsed == IF isEmpty THEN WebParseUrl(N("about:blank"), Empty) ELSE WebEncodingParse(s, WebPage(s).document, a[1].value)
       isBlank == WebWriteUrlWithout(parsed.url) = N("about:blank")
+      here == WebPageOf(s, this)
+      parent == WebPageAt(s, here).container
+      named == {id \in DOMAIN s.realms : ~WebPageAt(s, id).isClosed /\ WebPageAt(s, id).name = Str(target)}
+      found == CASE word = N("_self") -> here
+                 [] word = N("_parent") -> IF parent = Null THEN here ELSE WebPageOfNode(s, parent)
+                 [] word = N("_top") -> StorageTop(s, here)
+                 [] OTHER -> CHOOSE id \in named : \A other \in named : id <= other
+      gone == IF isEmpty THEN s ELSE WebNavigatePage(s, found, parsed.url)
+      name == IF isNew THEN EmptyStr ELSE a[2]
+      opened == IF isAlone THEN WebOpenPage(s, Null, Null, name) ELSE WebOpenPage(s, Null, this, name)
+      copied == IF isAlone THEN opened.s ELSE StorageCopy(opened.s, here, opened.v)
   IN CASE ~parsed.ok -> WebThrow(s, "SyntaxError")
-       [] isAlone -> Ok(IF isBlank THEN alone.s ELSE WebNavigatePage(alone.s, alone.v, parsed.url), Null)
-       [] word \in {N("_self"), N("_parent"), N("_top")} \/ (target # <<>> /\ word # N("_blank") /\ isNamed) -> WebStopWhere("window.open for a window that exists")
-       [] OTHER -> Ok(IF isBlank THEN opened.s ELSE WebNavigatePage(opened.s, opened.v, parsed.url), WebWindowAt(opened.s, opened.v))
+       [] isWord \/ (~isNew /\ named # {}) ->
+            Ok(IF isAlone THEN gone ELSE SetWebPageAt(gone, found, [opener |-> IF found = here THEN WebPageAt(s, here).opener ELSE this]), IF isAlone /\ ~isWord THEN Null ELSE WebWindowAt(s, found))
+       [] OTHER -> Ok(IF isBlank THEN copied ELSE WebNavigatePage(copied, opened.v, parsed.url), IF isAlone THEN Null ELSE WebWindowAt(copied, opened.v))
 WebCloneStart(s) == [s |-> s, c |-> NormalCompletion(Undefined), known |-> <<>>, records |-> <<>>]
 WebCloneAt(n) == [type |-> "clone", at |-> n]
 WebCloneWith(r, completed) == [r EXCEPT !.s = completed.s, !.c = completed.c]
@@ -52363,11 +52452,10 @@ CookiePut(s, this, given) ==
      ELSE IF isBad THEN StreamAsResult(StreamRejectType(s))
      ELSE CookieLater(WebStoreCookie(s, url, name, value, attributes, FALSE), Undefined)
 CookieDate(ms) ==
-  LET least == NumFromString(N("-11644473600000"))
-      most == NumFromString(N("253402300799999"))
+  LET least == StrToNum(N("-11644473600000"))
+      most == StrToNum(N("253402300799999"))
       f == DateFields(IF NumLess(ms, least) THEN least ELSE IF NumLess(most, ms) THEN most ELSE MathFloor(ms))
   IN N("Thu, ") \o WebTwoDigits(f.date) \o <<32>> \o WebMonthNames[f.month + 1] \o <<32>> \o WebPadded(f.year, 4) \o <<32>> \o WebTwoDigits(f.hour) \o <<58>> \o WebTwoDigits(f.minute) \o <<58>> \o WebTwoDigits(f.second) \o N(" GMT")
-NumFromString(units) == StrToNum(units)
 CookieMembers(init) ==
   LET Read(key, missing) == IF key \in DOMAIN init THEN IF init[key] = Null THEN missing ELSE init[key].value ELSE missing
       isPartitioned == IF "partitioned" \in DOMAIN init THEN init["partitioned"] = True ELSE FALSE
@@ -52394,4 +52482,120 @@ CookieEventList(s, this, name, key) ==
   IN IF key \in DOMAIN Slots(s, this) THEN Ok(s, Slots(s, this)[key]) ELSE WebKeptArray(made.s, this, key, made.v)
 CookieChangeEvent_get_changed(s, this) == CookieEventList(s, this, "changed", "changedCookies")
 CookieChangeEvent_get_deleted(s, this) == CookieEventList(s, this, "deleted", "deletedCookies")
+StorageList(set) == IF set = {} THEN <<>> ELSE LET first == CHOOSE x \in set : TRUE IN <<first>> \o StorageList(set \ {first})
+StorageTop(s, id) == LET container == WebPageAt(s, id).container IN IF container = Null THEN id ELSE StorageTop(s, WebPageOfNode(s, container))
+StorageArea(s, this) == O(s, this).slots.area
+StorageItems(s, this) == LET areas == WebState(s).areas IN IF StorageArea(s, this) \in DOMAIN areas THEN areas[StorageArea(s, this)] ELSE StorageEmpty
+StorageKeep(s, this, items) == SetWebState(s, [areas |-> (StorageArea(s, this) :> items) @@ WebState(s).areas])
+StorageOpen(s, this, isLocal) ==
+  LET id == WebPageOf(s, this)
+      origin == WebInPage(s, id, LAMBDA t : [s |-> t, v |-> WebWriteOrigin(WebOriginUrl(t))]).v
+      key == IF isLocal THEN "localStorage" ELSE "sessionStorage"
+  IN IF origin = N("null") THEN WebThrow(s, "SecurityError")
+     ELSE WebSame(s, this, key, "Storage", [area |-> [isLocal |-> isLocal, top |-> IF isLocal THEN 0 ELSE StorageTop(s, id), origin |-> origin]])
+WindowLocalStorage_get_localStorage(s, this) == StorageOpen(s, this, TRUE)
+WindowSessionStorage_get_sessionStorage(s, this) == StorageOpen(s, this, FALSE)
+StorageCopy(s, from, to) ==
+  LET areas == WebState(s).areas
+      top == StorageTop(s, from)
+      copied == {area \in DOMAIN areas : ~area.isLocal /\ area.top = top}
+      Copy(state, area) == SetWebState(state, [areas |-> ([area EXCEPT !.top = to] :> areas[area]) @@ WebState(state).areas])
+  IN WebFold(Copy, s, StorageList(copied))
+StorageTell(s, this, key, old, new) ==
+  LET url == Str(WebWriteUrl(WebInPage(s, WebHomeOf(s, this), LAMBDA t : [s |-> t, v |-> WebPageUrl(t)]).v))
+      Tell(state, id) ==
+        LET store == WebSlotOr(state, WebWindowAt(state, id), IF StorageArea(s, this).isLocal THEN "localStorage" ELSE "sessionStorage", Null)
+            task == [kind |-> "event", target |-> WebWindowAt(state, id), iface |-> "StorageEvent", type |-> N("storage"),
+                     init |-> [key |-> key, oldValue |-> old, newValue |-> new, url |-> url, storageArea |-> store]]
+        IN IF store \in {Null, this} \/ WebPageAt(state, id).isClosed THEN state
+           ELSE IF StorageArea(state, store) # StorageArea(s, this) THEN state ELSE WebInPage(state, id, LAMBDA t : WebAddTimer(t, NumFromInt(0), task)).s
+  IN WebFold(Tell, s, [id \in 1..Len(s.realms) |-> id])
+StorageRead(s, this, name) == LET items == StorageItems(s, this) IN IF name \in DOMAIN items.values THEN Str(items.values[name]) ELSE Null
+Storage_get_length(s, this) == Ok(s, IntV(Len(StorageItems(s, this).names)))
+Storage_key(s, this, a) ==
+  LET names == StorageItems(s, this).names IN
+  Ok(s, IF NumLess(a[1].value, NumFromInt(Len(names))) THEN Str(names[NumToInt(a[1].value) + 1]) ELSE Null)
+Storage_getItem(s, this, a) == Ok(s, StorageRead(s, this, a[1].value))
+Storage_setItem(s, this, a) ==
+  LET items == StorageItems(s, this)
+      name == a[1].value
+      value == a[2].value
+      old == StorageRead(s, this, name)
+      size == items.size + Len(value) + (IF old = Null THEN Len(name) ELSE 0 - Len(old.value))
+      next == [names |-> IF old = Null THEN Append(items.names, name) ELSE items.names, values |-> (name :> value) @@ items.values, size |-> size]
+  IN IF old = a[2] THEN Ok(s, Undefined) ELSE IF size > StorageMost THEN WebThrowQuota(s, Null, Null)
+     ELSE Ok(StorageTell(StorageKeep(s, this, next), this, a[1], old, a[2]), Undefined)
+Storage_removeItem(s, this, a) ==
+  LET items == StorageItems(s, this)
+      name == a[1].value
+      old == StorageRead(s, this, name)
+      next == [names |-> SelectSeq(items.names, LAMBDA x : x # name), values |-> [x \in DOMAIN items.values \ {name} |-> items.values[x]], size |-> items.size - Len(name) - Len(old.value)]
+  IN IF old = Null THEN Ok(s, Undefined) ELSE Ok(StorageTell(StorageKeep(s, this, next), this, a[1], old, Null), Undefined)
+Storage_clear(s, this, a) ==
+  Ok(IF StorageItems(s, this).names = <<>> THEN s ELSE StorageTell(StorageKeep(s, this, StorageEmpty), this, Null, Null, Null), Undefined)
+Storage_names(s, this) == StorageItems(s, this).names
+Storage_named(s, this, name) == Ok(s, StorageRead(s, this, name))
+Storage_setNamed(s, this, name, v) == Storage_setItem(s, this, <<Str(name), v>>)
+Storage_deleteNamed(s, this, name) == Storage_removeItem(s, this, <<Str(name)>>)
+StorageEvent_initStorageEvent(s, this, a) ==
+  Ok(IF O(s, this).slots.isDispatched THEN s
+     ELSE WebInitEvent(s, this, a[1].value, a[2], a[3], [key |-> a[4], oldValue |-> a[5], newValue |-> a[6], url |-> a[7], storageArea |-> a[8]]), Undefined)
+WebThrowQuota(s, quota, requested) ==
+  LET made == WebAlloc(s, "QuotaExceededError", [name |-> N("QuotaExceededError"), message |-> N("The quota has been exceeded."), quota |-> quota, requested |-> requested]) IN ThrowValue(made.s, made.v)
+QuotaExceededError_new(s, this, a) ==
+  LET Given(key) == IF key \in DOMAIN a[2] THEN a[2][key] ELSE Null
+      quota == Given("quota")
+      requested == Given("requested")
+      IsBelow(v, least) == IF v = Null \/ least = Null THEN FALSE ELSE NumLess(v.value, least.value)
+  IN IF IsBelow(quota, IntV(0)) \/ IsBelow(requested, IntV(0)) \/ IsBelow(requested, quota) THEN ThrowError(s, "RangeError")
+     ELSE Ok(SetSlots(s, this, [name |-> N("QuotaExceededError"), message |-> a[1].value, quota |-> quota, requested |-> requested]), this)
+QuotaExceededError_get_quota(s, this) == Ok(s, O(s, this).slots.quota)
+QuotaExceededError_get_requested(s, this) == Ok(s, O(s, this).slots.requested)
+NavigatorStorage_get_storage(s, this) == WebSame(s, this, "storage", "StorageManager", <<>>)
+StorageManager_persisted(s, this, a) == StorageAnswer(s, this, LAMBDA t : [s |-> t, v |-> False])
+StorageManager_persist(s, this, a) == StorageAnswer(s, this, LAMBDA t : [s |-> t, v |-> False])
+StorageManager_estimate(s, this, a) ==
+  LET origin == WebInPage(s, WebHomeOf(s, this), LAMBDA t : [s |-> t, v |-> WebWriteOrigin(WebOriginUrl(t))]).v
+      areas == WebState(s).areas
+      used == WebFold(LAMBDA acc, area : acc + 2 * areas[area].size, 0, StorageList({area \in DOMAIN areas : area.isLocal /\ area.origin = origin}))
+  IN StorageAnswer(s, this, LAMBDA t : WebRecord(t, <<<<SV("usage"), IntV(used)>>, <<SV("quota"), Num(StrToNum(N("10737418240")))>>>>))
+PermissionState(s, name) == IF WebIsSecure(s) THEN SV("prompt") ELSE SV("denied")
+Navigator_get_permissions(s, this) == WebSame(s, this, "permissions", "Permissions", <<>>)
+Permissions_query(s, this, a) ==
+  LET id == WebHomeOf(s, this)
+      Named(state) == LET v == Get(state, a[1], SV("name")) IN IF IsAbrupt(v) THEN v ELSE IF Val(v) = Undefined THEN ThrowTypeError(v.s) ELSE ToStr(v.s, Val(v))
+      root == Named(s)
+      typed == Named(root.s)
+      extra == Get(typed.s, a[1], PermissionExtras[Val(root).value])
+      read == IF IsAbrupt(root) THEN root ELSE IF Val(root).value \notin PermissionNames THEN ThrowTypeError(root.s) ELSE IF IsAbrupt(typed) THEN typed
+              ELSE IF Val(root).value \in DOMAIN PermissionExtras THEN IF IsAbrupt(extra) THEN extra ELSE Ok(extra.s, Undefined) ELSE Ok(typed.s, Undefined)
+      promise == StreamNewPromise(read.s)
+      status == WebAlloc(promise.s, "PermissionStatus", [listeners |-> <<>>, handlers |-> <<>>, name |-> Val(root), state |-> PermissionState(s, Val(root).value)])
+  IN IF WebPageAt(s, id).isClosed THEN WebPromise(WebThrow(s, "InvalidStateError")) ELSE IF IsAbrupt(read) THEN WebPromise(read)
+     ELSE Ok(WebAddTimer(status.s, NumFromInt(0), [kind |-> "resolve", promise |-> promise.v, value |-> status.v]).s, promise.v)
+PermissionStatus_get_state(s, this) == Ok(s, O(s, this).slots.state)
+PermissionStatus_get_name(s, this) == Ok(s, O(s, this).slots.name)
+NetInFlight(s) ==
+  LET Size(task) == CASE task.kind = "fetchGot" -> task.size
+                      [] task.kind \in {"beacon", "fetched"} -> IF task.plan.keepalive /\ task.plan.body # Absent THEN Len(task.plan.body) ELSE 0
+                      [] OTHER -> 0
+  IN WebFold(LAMBDA acc, x : acc + Size(x.task), 0, WebState(s).tasks)
+Navigator_sendBeacon(s, this, a) == WebInPage(s, WebHomeOf(s, this), LAMBDA t : BeaconSend(t, a[1].value, a[2]))
+BeaconSend(s, address, data) ==
+  LET url == WebParseUrl(address, WebBaseUrl(s, WebPage(s).document))
+      extracted == FetchExtract(s, data, TRUE)
+      from == IF data = Null THEN Ok(s, [body |-> [source |-> Absent], type |-> Absent]) ELSE extracted
+      type == Val(from).type
+      list == IF type = Absent THEN <<>> ELSE <<<<N("Content-Type"), type>>>>
+      isSafe == type = Absent \/ (IF type = Absent THEN TRUE ELSE FetchIsSafeHeader(N("content-type"), type))
+      plan == [urls |-> <<url.url>>, method |-> N("POST"), list |-> list, body |-> Val(from).body.source, hasSource |-> TRUE, mode |-> IF isSafe THEN N("no-cors") ELSE N("cors"), credentials |-> N("include"),
+               cache |-> N("default"), redirect |-> N("follow"), referrer |-> N("about:client"), policy |-> <<>>, destination |-> <<>>, integrity |-> <<>>, keepalive |-> TRUE, origin |-> WebOriginUrl(s),
+               taint |-> "basic", isTainted |-> FALSE, isUntimed |-> FALSE, isPassword |-> FALSE, isUpload |-> FALSE, count |-> 0, inFlight |-> 0]
+      size == IF plan.body = Absent THEN 0 ELSE Len(plan.body)
+  IN IF ~url.ok THEN ThrowTypeError(s) ELSE IF url.url.scheme \notin {N("http"), N("https")} THEN ThrowTypeError(s)
+     ELSE IF IsAbrupt(from) THEN from ELSE IF size + NetInFlight(s) > 65536 THEN Ok(from.s, False)
+     ELSE Ok(WebAddTimer(from.s, NumFromInt(0), [kind |-> "beacon", plan |-> plan, start |-> WebNowNumber(s)]).s, True)
+BeaconRun(s, task) ==
+  LET got == NetFetch(SetWebState(s, [netDelay |-> 0]), task.plan) IN
+  PerfFetch(got.s, [kind |-> "fetchGot", r |-> got.r, size |-> 0, start |-> task.start, url |-> task.plan.urls[1], initiator |-> N("beacon")])
 ====

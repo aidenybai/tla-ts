@@ -156,16 +156,27 @@ WebHasFeature(features, name) ==
   \E i \in DOMAIN features : features[i][1] = name /\ (features[i][2] \in {<<>>, N("yes"), N("true")} \/ WebDigitsOf(features[i][2]) > 0)
 \* The window open steps (§7.2.2.1).
 Window_open(s, this, a) ==
-  LET target == a[2].value
+  LET isEmpty == a[1].value = <<>>
+      target == a[2].value
       word == WebLower(target)
+      isWord == word \in {N("_self"), N("_parent"), N("_top")}
+      isNew == target = <<>> \/ word = N("_blank")
       features == WebFeatures(WebLower(a[3].value))
       isAlone == WebHasFeature(features, N("noopener")) \/ WebHasFeature(features, N("noreferrer"))
-      alone == WebOpenPage(s, Null, Null, IF word = N("_blank") THEN EmptyStr ELSE a[2])
-      parsed == IF a[1].value = <<>> THEN WebParseUrl(N("about:blank"), Empty) ELSE WebEncodingParse(s, WebPage(s).document, a[1].value)
-      isNamed == \E id \in DOMAIN s.realms : ~WebPageAt(s, id).isClosed /\ WebPageAt(s, id).name = Str(target)
-      opened == WebOpenPage(s, Null, this, IF word = N("_blank") THEN EmptyStr ELSE a[2])
+      parsed == IF isEmpty THEN WebParseUrl(N("about:blank"), Empty) ELSE WebEncodingParse(s, WebPage(s).document, a[1].value)
       isBlank == WebWriteUrlWithout(parsed.url) = N("about:blank")
+      here == WebPageOf(s, this)
+      parent == WebPageAt(s, here).container
+      named == {id \in DOMAIN s.realms : ~WebPageAt(s, id).isClosed /\ WebPageAt(s, id).name = Str(target)}
+      found == CASE word = N("_self") -> here
+                 [] word = N("_parent") -> IF parent = Null THEN here ELSE WebPageOfNode(s, parent)
+                 [] word = N("_top") -> StorageTop(s, here)
+                 [] OTHER -> CHOOSE id \in named : \A other \in named : id <= other
+      gone == IF isEmpty THEN s ELSE WebNavigatePage(s, found, parsed.url)
+      name == IF isNew THEN EmptyStr ELSE a[2]
+      opened == IF isAlone THEN WebOpenPage(s, Null, Null, name) ELSE WebOpenPage(s, Null, this, name)
+      copied == IF isAlone THEN opened.s ELSE StorageCopy(opened.s, here, opened.v)
   IN CASE ~parsed.ok -> WebThrow(s, "SyntaxError")
-       [] isAlone -> Ok(IF isBlank THEN alone.s ELSE WebNavigatePage(alone.s, alone.v, parsed.url), Null)
-       [] word \in {N("_self"), N("_parent"), N("_top")} \/ (target # <<>> /\ word # N("_blank") /\ isNamed) -> WebStopWhere("window.open for a window that exists")
-       [] OTHER -> Ok(IF isBlank THEN opened.s ELSE WebNavigatePage(opened.s, opened.v, parsed.url), WebWindowAt(opened.s, opened.v))
+       [] isWord \/ (~isNew /\ named # {}) ->
+            Ok(IF isAlone THEN gone ELSE SetWebPageAt(gone, found, [opener |-> IF found = here THEN WebPageAt(s, here).opener ELSE this]), IF isAlone /\ ~isWord THEN Null ELSE WebWindowAt(s, found))
+       [] OTHER -> Ok(IF isBlank THEN copied ELSE WebNavigatePage(copied, opened.v, parsed.url), IF isAlone THEN Null ELSE WebWindowAt(copied, opened.v))

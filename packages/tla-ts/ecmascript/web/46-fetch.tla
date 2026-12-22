@@ -452,7 +452,7 @@ FetchResponse(s, r) ==
                 body |-> IF r.bytes = Absent THEN Null ELSE [stream |-> body.v, source |-> Absent]]
   IN FetchNewResponse(IF r.bytes = Absent THEN s ELSE body.s, slots, r.list, "immutable")
 WebFetched(s, task) ==
-  LET tasks == SelectSeq(WebState(s).tasks, LAMBDA x : x.task.kind = "fetchGot")
+  LET tasks == SelectSeq(WebState(s).tasks, LAMBDA x : x.task.kind = "fetchGot" /\ x.page = s.realmId)
       inFlight == WebFold(LAMBDA acc, x : acc + x.task.size, 0, tasks)
       got == NetFetch(SetWebState(s, [netDelay |-> 0]), [task.plan EXCEPT !.inFlight = inFlight])
       size == IF task.plan.keepalive /\ task.plan.body # Absent THEN Len(task.plan.body) ELSE 0

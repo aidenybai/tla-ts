@@ -142,6 +142,7 @@ WebRunTask(s, timer) ==
     [] task.kind = "bodyEnd" -> WebLeaveScript(Ok(FetchBodyEnd(WebEnterScript(s), task), Undefined)).s
     [] task.kind = "xhrTimeout" -> XhrTimedOut(s, task)
     [] task.kind = "fetchGot" -> WebFetchGot(s, task)
+    [] task.kind = "beacon" -> BeaconRun(s, task)
     [] task.kind = "fetchLater" -> WebRunLater(s, task)
     [] task.kind = "replaced" -> CssReplaceDone(s, task)
     [] task.kind = "performance" -> PerfRun(s, task)
@@ -173,7 +174,7 @@ WebRunTasks(s) ==
   IN IF tasks = <<>> THEN s1 ELSE
      LET timer == Head(tasks)
          s2 == SetWebState(s1, [tasks |-> Tail(tasks), nesting |-> timer.nesting + 1] @@ (IF timer.at > WebState(s1).time THEN [time |-> timer.at, tenths |-> 0] ELSE [time |-> WebState(s1).time]))
-         ran == IF WebPageAt(s2, timer.page).isClosed THEN s2 ELSE EnterRealm(PerfWatch(WebRunTask(EnterRealm(s2, timer.page), timer), WebState(s2).time), s2.realmId)
+         ran == IF WebPageAt(s2, timer.page).isClosed /\ timer.task.kind # "beacon" THEN s2 ELSE EnterRealm(PerfWatch(WebRunTask(EnterRealm(s2, timer.page), timer), WebState(s2).time), s2.realmId)
      IN WebRunTasks(SetWebState(ran, [nesting |-> 0]))
 \* The frames of an error's stack, which no standard gives: V8's for the script that ran, without the
 \* page's own built-ins or the async frames below a job.
