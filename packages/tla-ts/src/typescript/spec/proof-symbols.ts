@@ -72,7 +72,27 @@ export interface SymbolicSequence {
   getElement: (term: string) => SequenceElement;
 }
 
-export type Symbolic = SymbolicInteger | SymbolicBoolean | SymbolicText | SymbolicSequence;
+/** The properties of an array object of JS.tla whose elements are a symbolic sequence. */
+export interface SymbolicProperties {
+  kind: "Properties";
+  elements: Value;
+  /** The properties whose keys aren't array indices, by key. */
+  named: Value;
+}
+
+/** The text that JS.tla gives the property key of an array index. */
+export interface SymbolicDigits {
+  kind: "Digits";
+  index: Value;
+}
+
+export type Symbolic =
+  | SymbolicInteger
+  | SymbolicBoolean
+  | SymbolicText
+  | SymbolicSequence
+  | SymbolicProperties
+  | SymbolicDigits;
 
 export interface Interval {
   low: number;
@@ -268,6 +288,11 @@ export const getVariables = (symbols: Symbols, values: readonly Value[]) => {
       for (const variable of symbolic.variables) variables.add(variable);
     }
     if (symbolic?.kind === "Text") visit(symbolic.value);
+    if (symbolic?.kind === "Digits") visit(symbolic.index);
+    if (symbolic?.kind === "Properties") {
+      visit(symbolic.elements);
+      visit(symbolic.named);
+    }
     if (symbolic?.kind === "Sequence") {
       variables.add(symbolic.size);
       for (const inner of symbolic.added) visit(inner);
@@ -312,10 +337,17 @@ const getLow = (symbols: Symbols, linear: Linear) =>
     return sum + term.coefficient * (term.coefficient > 0 ? interval.low : interval.high);
   }, linear.offset);
 
-/** Whether the path makes linear at least 0, by its variables' ranges and at most one sum that it knows. */
-export const isAtLeastZero = (symbols: Symbols, linear: Linear) =>
+/** Whether the path makes linear at least 0, by its variables' ranges and at most count of the sums that it knows. */
+export const isAtLeastZero = (symbols: Symbols, linear: Linear, count = 2): boolean =>
   getLow(symbols, linear) >= 0 ||
-  symbols.known.some((known) => getLow(symbols, addLinear(linear, known, -1)) >= 0);
+  (count > 0 &&
+    symbols.known.some((known) => isAtLeastZero(symbols, addLinear(linear, known, -1), count - 1)));
+
+/** The one value that the path leaves linear, if it does. */
+export const findSettled = (symbols: Symbols, linear: Linear) => {
+  const low = getLow(symbols, linear);
+  return isAtLeastZero(symbols, addLinear(getConstant(low), linear, -1)) ? low : undefined;
+};
 
 const getNegatedBound = (bound: Linear) => addLinear(getConstant(-1), bound, -1);
 
@@ -471,6 +503,10 @@ export const getEquality = (symbols: Symbols, left: Value, right: Value): Value 
     const kind = (leftSymbolic ?? rightSymbolic)?.kind;
     if (kind === "Text") throw new TlaTypeScriptError("tla-ts can't compare the text of a symbol");
     if (kind === "Sequence") return getSequenceEquality(symbols, left, right);
+    if (kind === "Properties" || kind === "Digits") {
+      if (isSameValue(symbols, left, right)) return true;
+      throw new TlaTypeScriptError("tla-ts can't compare the properties of a symbolic array");
+    }
     if (kind === "Integer") {
       if (typeof left !== "number" && leftSymbolic?.kind !== "Integer") return false;
       if (typeof right !== "number" && rightSymbolic?.kind !== "Integer") return false;
@@ -532,7 +568,35 @@ export const getEquality = (symbols: Symbols, left: Value, right: Value): Value 
   return conjoin(symbols, parts);
 };
 
-const ARITHMETIC = new Set(["+", "-", "<", "<=", ">", ">="]);
+const ARITHMETIC = new Set(["+", "-", "*", "\\div", "<", "<=", ">", ">="]);
+
+const multiply = (symbols: Symbols, left: Value, right: Value) => {
+  const factor = typeof left === "number" ? left : right;
+  if (typeof factor !== "number") {
+    throw new TlaTypeScriptError("tla-ts can't multiply two symbolic integers");
+  }
+  const linear = getLinear(symbols, typeof left === "number" ? right : left);
+  return createLinear(symbols, addLinear(getConstant(0), linear, factor));
+};
+
+const divide = (symbols: Symbols, left: Value, divisor: Value) => {
+  if (typeof divisor !== "number" || divisor <= 0) {
+    throw new TlaTypeScriptError("tla-ts can't divide by a symbolic integer");
+  }
+  const linear = getLinear(symbols, left);
+  const quotient = getVariableLinear(`(${wrap(getLinearText(linear))} \\div ${divisor})`);
+  const remainder = addLinear(linear, quotient, -divisor);
+  const variable = quotient.terms[0].variable;
+  if (!symbols.intervals.has(variable)) {
+    symbols.intervals.set(variable, {
+      low: Math.floor(getLow(symbols, linear) / divisor),
+      high: Math.floor(-getLow(symbols, addLinear(getConstant(0), linear, -1)) / divisor),
+    });
+    narrow(symbols, remainder);
+    narrow(symbols, addLinear(getConstant(divisor - 1), remainder, -1));
+  }
+  return createLinear(symbols, quotient);
+};
 
 const getNumber = (number: number) => (number < 0 ? `(${number})` : String(number));
 
@@ -563,6 +627,8 @@ export const applySymbolic = (symbols: Symbols, name: string, values: readonly V
   }
   if (name === "+" || name === "-")
     return add(symbols, values[0], values[1], name === "+" ? 1 : -1);
+  if (name === "*") return multiply(symbols, values[0], values[1]);
+  if (name === "\\div") return divide(symbols, values[0], values[1]);
   return compare(symbols, name, values[0], values[1]);
 };
 
@@ -608,6 +674,16 @@ export const substituteValue = (
     if (symbolic === undefined || !getVariables(symbols, [value]).includes(variable)) return value;
     if (symbolic.kind === "Text") {
       return addSymbol(symbols, { kind: "Text", value: substitute(symbolic.value) });
+    }
+    if (symbolic.kind === "Digits") {
+      return addSymbol(symbols, { kind: "Digits", index: substitute(symbolic.index) });
+    }
+    if (symbolic.kind === "Properties") {
+      return addSymbol(symbols, {
+        kind: "Properties",
+        elements: substitute(symbolic.elements),
+        named: substitute(symbolic.named),
+      });
     }
     if (symbolic.kind === "Integer") {
       return createLinear(symbols, substituteLinear(symbolic.linear, variable, replacement));
@@ -678,6 +754,15 @@ export const isSameValue = (symbols: Symbols, left: Value, right: Value): boolea
     }
     if (leftSymbolic.kind === "Text" && rightSymbolic.kind === "Text") {
       return isSameValue(symbols, leftSymbolic.value, rightSymbolic.value);
+    }
+    if (leftSymbolic.kind === "Digits" && rightSymbolic.kind === "Digits") {
+      return isSameValue(symbols, leftSymbolic.index, rightSymbolic.index);
+    }
+    if (leftSymbolic.kind === "Properties" && rightSymbolic.kind === "Properties") {
+      return (
+        isSameValue(symbols, leftSymbolic.elements, rightSymbolic.elements) &&
+        isSameValue(symbols, leftSymbolic.named, rightSymbolic.named)
+      );
     }
     if (leftSymbolic.kind === "Sequence" && rightSymbolic.kind === "Sequence") {
       const added = rightSymbolic.added;

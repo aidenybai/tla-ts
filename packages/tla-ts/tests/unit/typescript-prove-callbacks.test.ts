@@ -22,6 +22,15 @@ export const isPositive = () => !scores.some((score) => score < 0);
 export const isValid = () => scores.every((score) => score >= 0);
 `;
 
+const LEDGER = `let entries: number[] = [];
+let total = 0;
+export const record = (amount: number) => {
+  entries.push(amount);
+  if (amount > 0) total += amount;
+};
+export const isBalanced = () => entries.reduce((sum, entry) => sum + entry, 0) === total;
+`;
+
 const proveUnproved = async (source: string) => {
   const spec = await tlaTs.compile({ source, fileName: "scores.ts" });
   const result = await tlaTs.prove({ ...spec, workers: 4 });
@@ -42,7 +51,7 @@ describe("prove proves callbacks over arrays of any length", () => {
       "pushes what the callbacks reject",
       "  if (score < 0) return;\n",
       "",
-      "record(js_score)",
+      "record(score)",
       ["isPositive'", "isValid'"],
     ],
   ])(
@@ -56,4 +65,11 @@ describe("prove proves callbacks over arrays of any length", () => {
       }
     },
   );
+
+  it("fails only the step that unbalances a sum that reduce takes through JS.tla's interpreter", async () => {
+    const unproved = await proveUnproved(LEDGER);
+    expect(unproved.map((obligation) => obligation.status)).toEqual(["failed"]);
+    expect(unproved[0].text).toContain("record(amount)");
+    expect(unproved[0].text).toContain("isBalanced'");
+  });
 });

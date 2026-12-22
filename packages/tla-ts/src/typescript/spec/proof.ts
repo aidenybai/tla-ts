@@ -8,6 +8,13 @@ import { getFreshName } from "../names";
 import { createProgram, getProgramLibrary } from "../program";
 import { getProgramSystem } from "../system";
 import {
+  ARRAY_DEFINITIONS,
+  ARRAY_LEMMAS,
+  INDEX_FACTS,
+  MATERIALIZED,
+  writeMaterializedLemma,
+} from "./proof-arrays";
+import {
   CALLBACK_DEFINITIONS,
   CALLBACK_LEMMAS,
   getCallbackCites,
@@ -80,7 +87,7 @@ const SLICED_MODULES = [
 ];
 const SPEC_OPERATOR = /^(?:Native)?(?:Step|Check)\d+$/;
 const OMITTED = "PROOF OMITTED";
-const ARRAY_LEMMAS = "JsIsIntMember, JsIsBoolMember, JsAppendTyped, JsDropTyped";
+const ELEMENT_LEMMAS = "JsIsIntMember, JsIsBoolMember, JsAppendTyped, JsDropTyped";
 const VALUE_DEFINITIONS = ["IsJsInt", "JsInt", "IsJsBool", "IsJsArray", "JsIntRange", "IntLimit"];
 const TLC_FUNCTIONS = String.raw`d :> e == [x \in {d} |-> e]
 f @@ g == [x \in (DOMAIN f) \cup (DOMAIN g) |-> IF x \in DOMAIN f THEN f[x] ELSE g[x]]`;
@@ -261,6 +268,12 @@ export const getSpecProof = async (
   const operators = traced?.operators ?? new Set<string>();
   const isHeapUsed = HEAP_DEFINITIONS.some((name) => operators.has(name));
   const isCalling = traced !== undefined && traced.callbacks.length > 0;
+  const cited = [...(traced?.cited ?? [])];
+  const isIndexing = cited.some((name) => name === "JsDigits" || name.startsWith("JsArray"));
+  const isSumming = isCalling || (traced !== undefined && traced.walks.length > 0);
+  const materialized = cited.flatMap((name) =>
+    name.startsWith(MATERIALIZED) ? [name.slice(MATERIALIZED.length)] : [],
+  );
   const kept = new Set([
     ...declaredActions.map((action) => action.name),
     ...invariants,
@@ -271,6 +284,7 @@ export const getSpecProof = async (
     ...operators,
     ...(isHeapUsed ? HEAP_DEFINITIONS : []),
     ...(isCalling ? CALLBACK_DEFINITIONS : []),
+    ...(isIndexing ? ARRAY_DEFINITIONS : []),
   ]);
   const slice = getSlice(modules, {
     roots: [...kept, "ModelBase"],
@@ -285,6 +299,7 @@ export const getSpecProof = async (
   if (actionProofs !== undefined) {
     await checkFacts(spec, [
       ...(isHeapUsed ? [HEAP_SEQUENCE_PREDICATE, HEAP_PREDICATES] : []),
+      ...(isIndexing ? [INDEX_FACTS] : []),
       ...actionProofs.closed,
     ]);
   }
@@ -344,18 +359,26 @@ export const getSpecProof = async (
     const state = `${variable}${prime}`;
     const isBounded = actionProofs !== undefined && actionProofs.bounds.length > 0;
     const hasArrays = fields.some((field) => field.shape.kind === "array");
-    const typed = isBounded && guard.length === 0 ? ["JsTyped", "JsBounds"] : ["JsTyped"];
-    const cited = invariants.map((name) =>
+    const bounded = isBounded && guard.length === 0 ? successors : [];
+    const holdCites = invariants.map((name) =>
       getCallbackCites(actionProofs?.checks.get(name)?.split("\nLEMMA ")[0] ?? ""),
     );
-    const cases = successors.map((_successor, index) => `<2>${2 * index + 2}`);
+    const boundCites = getCallbackCites(actionProofs?.bounds.join(" ") ?? "");
+    const cases = [
+      ...successors.map((_successor, index) => `<2>${2 * index + 2}`),
+      ...bounded.map((_successor, index) => `<2>${2 * successors.length + index + 1}`),
+    ];
     return [
       `  <1>${first}. TypeOK${prime}`,
       ...successors.flatMap((successor, index) => [
         `    <2>${2 * index + 1}. ${successor.condition} => ${joinConditions(successor.facts)}`,
-        `      BY SMT, <1>0${hasArrays ? `, ${ARRAY_LEMMAS}` : ""} DEF JsIntRange, IntLimit`,
-        `    <2>${2 * index + 2}. ${successor.condition} => ${typed.map((name) => `${name}(${successor.state})`).join(" /\\ ")}`,
-        `      BY Zenon, JsIsInt, JsIsBool, JsIsArray, <2>${2 * index + 1} DEF ${typed.join(", ")}`,
+        `      BY SMT, <1>0${hasArrays ? `, ${ELEMENT_LEMMAS}` : ""} DEF JsIntRange, IntLimit`,
+        `    <2>${2 * index + 2}. ${successor.condition} => JsTyped(${successor.state})`,
+        `      BY Zenon, JsIsInt, JsIsBool, JsIsArray, <2>${2 * index + 1} DEF JsTyped`,
+      ]),
+      ...bounded.flatMap((successor, index) => [
+        `    <2>${2 * successors.length + index + 1}. ${successor.condition} => JsBounds(${successor.state})`,
+        `      BY ${["SMT", "<1>0", ...boundCites.lemmas].join(", ")} DEF ${["JsBounds", ...boundCites.definitions, "JsIntRange", "IntLimit"].join(", ")}`,
       ]),
       `    <2> QED BY SMT, ${[`<1>${reached}`, ...facts, ...cases].join(", ")} DEF ${["TypeOK", ...guard].join(", ")}`,
       ...invariants.flatMap((name, index) => [
@@ -366,7 +389,7 @@ export const getSpecProof = async (
               `      BY Zenon, <1>${first}, ${getCheckName(name)} DEF TypeOK, ${name}`,
               ...successors.flatMap((successor, position) => [
                 `    <2>${position + 2}. CASE ${successor.condition} /\\ ${state} = ${successor.state}`,
-                `      BY SMT, ${["<2>1", `<2>${position + 2}`, ...facts, ...cited[index].lemmas].join(", ")} DEF ${[...proved.map(getHoldsName), ...cited[index].definitions, "JsIntRange", "IntLimit"].join(", ")}`,
+                `      BY SMT, ${["<2>1", `<2>${position + 2}`, ...facts, ...holdCites[index].lemmas].join(", ")} DEF ${[...proved.map(getHoldsName), ...holdCites[index].definitions, "JsIntRange", "IntLimit"].join(", ")}`,
               ]),
               `    <2> QED BY ${[`<1>${reached}`, ...successors.map((_successor, position) => `<2>${position + 2}`)].join(", ")}`,
             ]
@@ -492,7 +515,7 @@ export const getSpecProof = async (
   };
   const source = [
     `---- MODULE ${proofModule} ----`,
-    `EXTENDS ${definitionsModule}, JsHeapSeq, ${isCalling ? "JsSums, " : ""}FiniteSetTheorems, NaturalsInduction, TLAPS`,
+    `EXTENDS ${definitionsModule}, JsHeapSeq, ${isSumming ? "JsSums, " : ""}FiniteSetTheorems, NaturalsInduction, TLAPS`,
     PROOF_HELPERS,
     SMT_METHOD,
     SHAPE_LEMMAS,
@@ -500,6 +523,8 @@ export const getSpecProof = async (
     ...(isHeapUsed ? [HEAP_PREDICATES, HEAP_LEMMAS, SAME_HEAP_LEMMA] : []),
     EMPTY_FUNCTION_LEMMAS,
     ...(slice.defined.has("ChangedRealmObjects") ? [REALM_LEMMA] : []),
+    ...(isIndexing ? [INDEX_FACTS, ARRAY_LEMMAS] : []),
+    ...materialized.map(writeMaterializedLemma),
     ...(actionProofs === undefined ? [] : [...actionProofs.definitions, ...actionProofs.facts]),
     ...(isField
       ? [
@@ -578,7 +603,7 @@ export const getSpecProof = async (
     modules: new Map([
       [definitionsModule, definitions],
       ["JsHeapSeq", HEAP_SEQUENCE_MODULE],
-      ...(isCalling ? [["JsSums", SUMS_MODULE] as const] : []),
+      ...(isSumming ? [["JsSums", SUMS_MODULE] as const] : []),
     ]),
     interpreted,
   };

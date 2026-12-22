@@ -33,6 +33,13 @@ export const SUMS_MODULE = String.raw`---- MODULE JsSums ----
 EXTENDS Integers, NaturalsInduction, TLAPS
 JsSums(ns) == CHOOSE g : g = [i \in Nat |-> IF i = 0 THEN 0 ELSE g[i - 1] + ns[i]]
 JsSum(ns, n) == JsSums(ns)[n]
+LEMMA JsNaturals == \A S : 0 \in S /\ (\A n \in Nat : n \in S => n + 1 \in S) => \A n \in Nat : n \in S
+  <1> TAKE S
+  <1> DEFINE P(n) == 0 \in S /\ (\A k \in Nat : k \in S => k + 1 \in S) => n \in S
+  <1>1. P(0) /\ \A n \in Nat : P(n) => P(n + 1) OBVIOUS
+  <1> HIDE DEF P
+  <1>2. \A n \in Nat : P(n) BY <1>1, NatInduction, Isa
+  <1> QED BY <1>2 DEF P
 LEMMA JsSumNext == \A ns : JsSum(ns, 0) = 0 /\ \A n \in Nat : JsSum(ns, n + 1) = JsSum(ns, n) + ns[n + 1]
   <1> TAKE ns
   <1>1. ASSUME NEW f, NatInductiveDefHypothesis(f, 0, LAMBDA v, k : v + ns[k])
@@ -258,6 +265,7 @@ export const createCallbackSummaries = () => {
           ["value", value],
         ]),
         callback,
+        lemma: undefined,
       };
     }
     const filtered = `JsFiltered${callback.index}(${source})`;
@@ -275,6 +283,7 @@ export const createCallbackSummaries = () => {
         ["elems", createSequence(symbols, { ...sequence, source: filtered, size })],
       ]),
       callback,
+      lemma: undefined,
     };
   };
   return { callbacks, summarize };
@@ -320,8 +329,63 @@ export const defineCallback = (callback: Callback, terms: Terms) => {
   );
 };
 
+interface ElementSum {
+  total: string;
+  term: string;
+  set: string;
+  /** The definitions that show the sum as JsSum over the terms. */
+  definitions: readonly string[];
+  /** What proves that a term is an integer. */
+  typed: string;
+}
+
+/** Lemmas of what a sum becomes where a step pushes to the sequence or pops it. */
+export const writeSumLemmas = (sum: ElementSum) => {
+  const definitions = sum.definitions.join(", ");
+  return String.raw`LEMMA ${sum.total}Next == ${sum.total}(<<>>) = 0 /\ \A s \in Seq(${sum.set}), x \in ${sum.set} :
+    ${sum.total}(s \o <<x>>) = ${sum.total}(s) + ${sum.term}(x)
+  <1>1. ${sum.total}(<<>>) = 0 BY JsSumNext DEF ${definitions}
+  <1>2. ASSUME NEW s \in Seq(${sum.set}), NEW x \in ${sum.set}
+        PROVE ${sum.total}(s \o <<x>>) = ${sum.total}(s) + ${sum.term}(x)
+    <2> DEFINE t == s \o <<x>>
+               a == [i \in 1..Len(s) |-> ${sum.term}(s[i])]
+               b == [i \in 1..Len(t) |-> ${sum.term}(t[i])]
+    <2>1. Len(s) \in Nat /\ Len(t) = Len(s) + 1 /\ t[Len(s) + 1] = x /\ \A k \in 1..Len(s) : t[k] = s[k]
+      OBVIOUS
+    <2> HIDE DEF t
+    <2>2. (\A k \in 1..Len(s) : a[k] = b[k]) /\ b[Len(s) + 1] = ${sum.term}(x) BY <2>1
+    <2> HIDE DEF a, b
+    <2>3. JsSum(a, Len(s)) = JsSum(b, Len(s)) BY <2>1, <2>2, JsSumSame
+    <2>4. JsSum(b, Len(s) + 1) = JsSum(b, Len(s)) + b[Len(s) + 1] BY <2>1, JsSumNext
+    <2>5. ${sum.total}(s) = JsSum(a, Len(s)) /\ ${sum.total}(t) = JsSum(b, Len(t)) BY DEF ${definitions}, a, b
+    <2> QED BY <2>1, <2>2, <2>3, <2>4, <2>5 DEF t
+  <1> QED BY <1>1, <1>2
+LEMMA ${sum.total}Previous == \A s \in Seq(${sum.set}) : Len(s) > 0 =>
+    ${sum.total}(SubSeq(s, 1, Len(s) - 1)) = ${sum.total}(s) - ${sum.term}(s[Len(s)])
+  <1> TAKE s \in Seq(${sum.set})
+  <1> SUFFICES ASSUME Len(s) > 0
+      PROVE ${sum.total}(SubSeq(s, 1, Len(s) - 1)) = ${sum.total}(s) - ${sum.term}(s[Len(s)])
+    OBVIOUS
+  <1> DEFINE t == SubSeq(s, 1, Len(s) - 1)
+             a == [i \in 1..Len(t) |-> ${sum.term}(t[i])]
+             b == [i \in 1..Len(s) |-> ${sum.term}(s[i])]
+  <1>1. Len(t) \in Nat /\ Len(s) = Len(t) + 1 /\ \A k \in 1..Len(t) : t[k] = s[k] OBVIOUS
+  <1> HIDE DEF t
+  <1>2. (\A k \in 1..Len(t) : a[k] = b[k]) /\ b[Len(t) + 1] = ${sum.term}(s[Len(s)]) BY <1>1
+  <1>3. (\A k \in 1..Len(s) : b[k] \in Int) /\ ${sum.term}(s[Len(s)]) \in Int BY ${sum.typed}
+  <1> HIDE DEF a, b
+  <1>4. JsSum(a, Len(t)) = JsSum(b, Len(t)) BY <1>1, <1>2, JsSumSame
+  <1>5. JsSum(b, Len(t) + 1) = JsSum(b, Len(t)) + b[Len(t) + 1] BY <1>1, JsSumNext
+  <1>6. ${sum.total}(t) = JsSum(a, Len(t)) /\ ${sum.total}(s) = JsSum(b, Len(s)) BY DEF ${definitions}, a, b
+  <1>7. JsSum(b, Len(t)) \in Int /\ ${sum.term}(s[Len(s)]) \in Int BY <1>1, <1>3, JsSumInt
+  <1> QED BY <1>1, <1>2, <1>4, <1>5, <1>6, <1>7 DEF t`;
+};
+
 /** Lemmas of what callback keeps of each element, and of the total over a sequence that a step pushes to or pops. */
-export const writeCallbackLemmas = (callback: Callback, options: Omit<StepOptions, "level">) => {
+export const writeCallbackLemmas = (
+  callback: Callback,
+  options: Omit<StepOptions, "level" | "used">,
+) => {
   const terms = options.terms;
   const index = callback.index;
   const set = callback.set;
@@ -329,10 +393,10 @@ export const writeCallbackLemmas = (callback: Callback, options: Omit<StepOption
   const intervals = callback.element.intervals.map((entry) => `${entry[0]} \\in JsIntRange`);
   const cases = callback.paths.flatMap((path, position) => {
     startScope(terms);
-    const steps = getCallSteps(path, { ...options, level: 2 });
+    const label = `<1>${position + 1}`;
+    const steps = getCallSteps(path, { ...options, level: 2, used: ["<1>0", label] });
     return [
-      `  <1>${position + 1}. CASE ${getCondition(path)}`,
-      `    <2> USE <1>0, <1>${position + 1}`,
+      `  ${label}. CASE ${getCondition(path)}`,
       ...steps.lines.map((line) => `    ${line}`),
       `    <2> QED BY JsSMT, ${steps.roots.join(", ")} DEF JsKeeps${index}`,
     ];
@@ -396,43 +460,7 @@ LEMMA JsKeptPrevious${index} == \A s \in Seq(${set}) : Len(s) > 0 =>
     OBVIOUS
   <1> HIDE DEF t
   <1> QED BY <1>1 DEF t, JsAll${index}, JsAny${index}
-LEMMA JsTotalNext${index} == JsTotal${index}(<<>>) = 0 /\ \A s \in Seq(${set}), x \in ${set} :
-    JsTotal${index}(s \o <<x>>) = JsTotal${index}(s) + JsTerm${index}(x)
-  <1>1. JsTotal${index}(<<>>) = 0 BY JsSumNext DEF JsTotal${index}
-  <1>2. ASSUME NEW s \in Seq(${set}), NEW x \in ${set}
-        PROVE JsTotal${index}(s \o <<x>>) = JsTotal${index}(s) + JsTerm${index}(x)
-    <2> DEFINE t == s \o <<x>>
-               a == [i \in 1..Len(s) |-> JsTerm${index}(s[i])]
-               b == [i \in 1..Len(t) |-> JsTerm${index}(t[i])]
-    <2>1. Len(s) \in Nat /\ Len(t) = Len(s) + 1 /\ t[Len(s) + 1] = x /\ \A k \in 1..Len(s) : t[k] = s[k]
-      OBVIOUS
-    <2> HIDE DEF t
-    <2>2. (\A k \in 1..Len(s) : a[k] = b[k]) /\ b[Len(s) + 1] = JsTerm${index}(x) BY <2>1
-    <2> HIDE DEF a, b
-    <2>3. JsSum(a, Len(s)) = JsSum(b, Len(s)) BY <2>1, <2>2, JsSumSame
-    <2>4. JsSum(b, Len(s) + 1) = JsSum(b, Len(s)) + b[Len(s) + 1] BY <2>1, JsSumNext
-    <2>5. JsTotal${index}(s) = JsSum(a, Len(s)) /\ JsTotal${index}(t) = JsSum(b, Len(t)) BY DEF JsTotal${index}, a, b
-    <2> QED BY <2>1, <2>2, <2>3, <2>4, <2>5 DEF t
-  <1> QED BY <1>1, <1>2
-LEMMA JsTotalPrevious${index} == \A s \in Seq(${set}) : Len(s) > 0 =>
-    JsTotal${index}(SubSeq(s, 1, Len(s) - 1)) = JsTotal${index}(s) - JsTerm${index}(s[Len(s)])
-  <1> TAKE s \in Seq(${set})
-  <1> SUFFICES ASSUME Len(s) > 0
-      PROVE JsTotal${index}(SubSeq(s, 1, Len(s) - 1)) = JsTotal${index}(s) - JsTerm${index}(s[Len(s)])
-    OBVIOUS
-  <1> DEFINE t == SubSeq(s, 1, Len(s) - 1)
-             a == [i \in 1..Len(t) |-> JsTerm${index}(t[i])]
-             b == [i \in 1..Len(s) |-> JsTerm${index}(s[i])]
-  <1>1. Len(t) \in Nat /\ Len(s) = Len(t) + 1 /\ \A k \in 1..Len(t) : t[k] = s[k] OBVIOUS
-  <1> HIDE DEF t
-  <1>2. (\A k \in 1..Len(t) : a[k] = b[k]) /\ b[Len(t) + 1] = JsTerm${index}(s[Len(s)]) BY <1>1
-  <1>3. \A k \in 1..Len(s) : b[k] \in Int BY DEF JsTerm${index}
-  <1> HIDE DEF a, b
-  <1>4. JsSum(a, Len(t)) = JsSum(b, Len(t)) BY <1>1, <1>2, JsSumSame
-  <1>5. JsSum(b, Len(t) + 1) = JsSum(b, Len(t)) + b[Len(t) + 1] BY <1>1, JsSumNext
-  <1>6. JsTotal${index}(t) = JsSum(a, Len(t)) /\ JsTotal${index}(s) = JsSum(b, Len(s)) BY DEF JsTotal${index}, a, b
-  <1>7. JsSum(b, Len(t)) \in Int /\ JsTerm${index}(s[Len(s)]) \in Int BY <1>1, <1>3, JsSumInt DEF JsTerm${index}
-  <1> QED BY <1>1, <1>2, <1>4, <1>5, <1>6, <1>7 DEF t`;
+${writeSumLemmas({ total: `JsTotal${index}`, term: `JsTerm${index}`, set, definitions: [`JsTotal${index}`], typed: `DEF JsTerm${index}` })}`;
 };
 
 /** The lemma that part, which runs callback on a sequence, gives what the callback's lemmas say. */
@@ -474,19 +502,24 @@ export const writeCollectedLemma = (part: OperatorDefinition, callback: Callback
 
 /** The lemmas and definitions that a step cites of the callbacks that text, a formula on states, mentions. */
 export const getCallbackCites = (text: string) => {
-  const indices = new Set(
-    [...text.matchAll(/\bJs(?:All|Any|Total)(\d+)\b/g)].map((match) => match[1]),
-  );
+  const getIndices = (pattern: RegExp) =>
+    new Set([...text.matchAll(pattern)].map((match) => match[1]));
+  const indices = getIndices(/\bJs(?:All|Any|Total)(\d+)\b/g);
+  const summed = getIndices(/\bJsSummed(\d+)\b/g);
   return {
     lemmas: [
-      ...(indices.size === 0 ? [] : ["JsIsIntMember", "JsIsBoolMember"]),
+      ...(indices.size + summed.size === 0 ? [] : ["JsIsIntMember", "JsIsBoolMember"]),
       ...[...indices].flatMap((index) => [
         `JsKeptNext${index}`,
         `JsKeptPrevious${index}`,
-        `JsTotalNext${index}`,
-        `JsTotalPrevious${index}`,
+        `JsTotal${index}Next`,
+        `JsTotal${index}Previous`,
       ]),
+      ...[...summed].flatMap((index) => [`JsSummed${index}Next`, `JsSummed${index}Previous`]),
     ],
-    definitions: [...indices].flatMap((index) => [`JsKeeps${index}`, `JsTerm${index}`]),
+    definitions: [
+      ...[...indices].flatMap((index) => [`JsKeeps${index}`, `JsTerm${index}`]),
+      ...[...summed].map((index) => `JsAddend${index}`),
+    ],
   };
 };

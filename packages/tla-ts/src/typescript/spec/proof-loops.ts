@@ -33,6 +33,8 @@ import {
 
 /** A loop whose iterations each add constants to integers, which a lemma proves ends for every start. */
 export interface LoopSummary {
+  /** The name of its lemma. */
+  name: string;
   /** The arguments of each LoopFrom call that the lemma gives the value of. */
   calls: (readonly Value[])[];
   /** The variable that counts the iterations since the call. */
@@ -136,7 +138,8 @@ const findIteration = (paths: readonly TracedPath[]) => {
   return iterations.length === 1 ? iterations[0] : undefined;
 };
 
-const findRanges = (symbols: Symbols, values: readonly Value[]) =>
+/** The range of each variable of the symbols in values. */
+export const findRanges = (symbols: Symbols, values: readonly Value[]) =>
   new Map(
     getVariables(symbols, values).map((variable): [string, Interval] => [
       variable,
@@ -144,7 +147,8 @@ const findRanges = (symbols: Symbols, values: readonly Value[]) =>
     ]),
   );
 
-const mentions = (text: string, name: string) => new RegExp(`\\b${name}\\b`).test(text);
+/** Whether text mentions name. */
+export const mentions = (text: string, name: string) => new RegExp(`\\b${name}\\b`).test(text);
 
 const summarizeLoop = (
   tracer: Tracer,
@@ -221,6 +225,7 @@ const summarizeLoop = (
   );
   const counter = `JsLoopN${index}${bound.length === 0 ? "" : `(${bound.join(", ")})`}`;
   return {
+    name: `JsLoop${index}`,
     calls: [],
     parameter,
     bound,
@@ -283,12 +288,23 @@ export const createLoopSummaries = (parameters: readonly string[]) => {
     if (summary === undefined) return undefined;
     if (known === undefined) summaries.push(summary);
     summary.calls.push(args);
-    return { result: takeSummary(symbols, summary), callback: undefined };
+    return {
+      result: takeSummary(symbols, summary),
+      callback: undefined,
+      lemma: {
+        names: [summary.name],
+        definitions: [],
+        application: undefined,
+        facts: [],
+        fact: getCounterFact(summary),
+      },
+    };
   };
   return { summaries, summarize };
 };
 
-const getRangeText = (variable: string, interval: Interval) =>
+/** The formula that variable lies in interval. */
+export const getRangeText = (variable: string, interval: Interval) =>
   [
     `${variable} \\in Int`,
     ...(interval.low === Number.NEGATIVE_INFINITY ? [] : [`${variable} >= (${interval.low})`]),
@@ -313,8 +329,7 @@ const nameInstances = (summary: LoopSummary, terms: Terms) => {
 /** A theorem that the summary's LoopFrom call finishes with its result from every start, by induction. */
 export const writeLoopLemma = (
   summary: LoopSummary,
-  name: string,
-  options: Omit<StepOptions, "level">,
+  options: Omit<StepOptions, "level" | "used">,
 ) => {
   const terms = options.terms;
   const parameter = summary.parameter;
@@ -335,8 +350,10 @@ export const writeLoopLemma = (
   const iterate = `ProgramLoopIteration(${family}, ${context}, ${loop}, ${value})`;
   const step = (argument: string) => substitute(next, `${argument} - 1`);
   const ended = (argument: string) => substitute(exit, argument);
-  const iteration = getCallSteps(summary.iteration, { ...options, level: 2 });
-  const exits = summary.exits.map((path) => getCallSteps(path, { ...options, level: 3 }));
+  const iteration = getCallSteps(summary.iteration, { ...options, level: 2, used: [] });
+  const exits = summary.exits.map((path, index) =>
+    getCallSteps(path, { ...options, level: 3, used: [`<2>${index + 1}`] }),
+  );
   const ranges = [...summary.ranges].map((entry) => getRangeText(entry[0], entry[1]));
   const unfoldRun = (label: string, argument: string, chunk: string, cited: string) => [
     `${label}1. JsPremise_LoopRun(${args(argument, chunk)})`,
@@ -354,7 +371,7 @@ export const writeLoopLemma = (
   const starts = args("0", chunk);
   const pick = (text: string) => text.replace(/^\\E/, "PICK");
   return [
-    `THEOREM ${name} ==`,
+    `THEOREM ${summary.name} ==`,
     `  ASSUME ${[...summary.bound.map((variable) => `NEW ${variable}`), ...ranges].join(", ")}`,
     `  PROVE (${substitute(getReachedText(summary), "0")}) =>`,
     `    /\\ JsDomain_LoopFrom(${starts})`,
@@ -381,7 +398,6 @@ export const writeLoopLemma = (
     "  <2> USE DEF Reached",
     ...exits.flatMap((steps, index) => [
       `  <2>${index + 1}. CASE ${stop[index]}`,
-      `    <3> USE <2>${index + 1}`,
       ...indent(indent(steps.lines)),
       `    <3> QED BY JsSMT, ${steps.roots.join(", ")}`,
     ]),

@@ -7,6 +7,7 @@ import {
 import { TlaEvaluationError } from "../../errors";
 import { bindValue, evaluate, type Scope } from "../../evaluate";
 import { getSortedFiniteElements, type Value } from "../../values";
+import { getProperties } from "./proof-arrays";
 import { getPatternNames, mapChildren, mapExpression } from "./proof-expressions";
 import { expandParts, type LiftedOperator } from "./proof-lift";
 import { printExpression } from "./proof-slice";
@@ -33,6 +34,13 @@ export interface Computed {
   part: OperatorDefinition | undefined;
   /** Whether text reads an entry of a function that a term names. */
   isRead: boolean;
+  /** The named properties of a symbolic array before and after text, where text updates one of them. */
+  named: NamedUpdate | undefined;
+}
+
+interface NamedUpdate {
+  before: Value;
+  after: Value;
 }
 
 /** What the body of a call computes on the way to its result. */
@@ -189,7 +197,16 @@ const addComputed = (
     isClosed: read.every((inner) => isClosedTerm(inner, terms)),
     part,
     isRead: expression.kind === "FunctionApplication",
+    named: expression.kind === "Except" ? getNamedUpdate(read[1], value, terms) : undefined,
   });
+};
+
+const getNamedUpdate = (before: Value, after: Value, terms: Terms) => {
+  const properties = getProperties(terms.symbols, before);
+  const updated = getProperties(terms.symbols, after);
+  return properties === undefined || updated === undefined
+    ? undefined
+    : { before: properties.named, after: updated.named };
 };
 
 const replaceAt = (expression: Expression): Expression =>

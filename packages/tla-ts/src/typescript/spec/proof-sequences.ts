@@ -1,5 +1,5 @@
 import { TlaTypeScriptError } from "../../errors";
-import { getSequenceElements, type Value } from "../../values";
+import { findSortedIndex, getSequenceElements, updateFunction, type Value } from "../../values";
 import {
   addLinear,
   addSymbol,
@@ -15,6 +15,9 @@ import {
   type SymbolicSequence,
   type Symbols,
 } from "./proof-symbols";
+
+/** The key of the bucket that holds the properties of an object whose keys aren't array indices. */
+export const NAMED_BUCKET = -1;
 
 const getSequence = (symbols: Symbols, value: Value) => {
   const symbolic = getSymbolic(symbols, value);
@@ -94,4 +97,37 @@ export const readSequence = (symbols: Symbols, value: Value, index: Value) => {
     }
   }
   throw new TlaTypeScriptError("tla-ts can't tell which element of a symbolic sequence is read");
+};
+
+/** The part of a symbolic array's properties that key names, or undefined where value isn't one. */
+export const readProperties = (symbols: Symbols, value: Value, key: Value) => {
+  const symbolic = getSymbolic(symbols, value);
+  if (symbolic?.kind !== "Properties") return undefined;
+  if (key === NAMED_BUCKET) return symbolic.named;
+  throw new TlaTypeScriptError("tla-ts can't read a bucket of a symbolic array's elements");
+};
+
+/** What EXCEPT gives where keys lead into the named properties of a symbolic array, or undefined where they don't. */
+export const updateProperties = (
+  symbols: Symbols,
+  value: Value,
+  keys: readonly Value[],
+  replace: (previous: Value) => Value,
+): Value | undefined => {
+  let inner = value;
+  for (const [index, key] of keys.entries()) {
+    const symbolic = getSymbolic(symbols, inner);
+    if (symbolic?.kind === "Properties" && key === NAMED_BUCKET) {
+      const named = updateFunction(symbolic.named, keys.slice(index + 1), 0, replace);
+      const replaced = addSymbol(symbols, { ...symbolic, named });
+      return index === 0
+        ? replaced
+        : updateFunction(value, keys.slice(0, index), 0, () => replaced);
+    }
+    if (typeof inner !== "object" || inner.kind !== "Function") return undefined;
+    const position = findSortedIndex(inner.domain, key);
+    if (position < 0) return undefined;
+    inner = inner.range[position];
+  }
+  return undefined;
 };

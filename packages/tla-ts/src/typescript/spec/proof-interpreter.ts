@@ -1,6 +1,7 @@
 import type { CompiledSource } from "../../compile";
 import { TlaEvaluationError, TlaTypeScriptError } from "../../errors";
 import { applyFunction, createRecord, createTuple, type Value } from "../../values";
+import { summarizeArray } from "./proof-arrays";
 import {
   COLLECTING_OPERATORS,
   createCallbackSummaries,
@@ -13,11 +14,12 @@ import { getExpressionReferences } from "./proof-expressions";
 import {
   createLoopSummaries,
   getCounterDefinition,
-  getCounterFact,
   writeLoopLemma,
   type LoopSummary,
 } from "./proof-loops";
+import { createWalkSummaries, planWalk, writeWalkLemma, type WalkSummary } from "./proof-walks";
 import type { Slice } from "./proof-slice";
+import type { Arm } from "./proof-arms";
 import type { LiftedOperator } from "./proof-lift";
 import { ASSUMED_FACT, getCallSteps, type CollectedPart } from "./proof-steps";
 import {
@@ -95,6 +97,7 @@ export interface TracedActions {
   tracer: Tracer;
   summaries: LoopSummary[];
   callbacks: Callback[];
+  walks: WalkSummary[];
   /** The state that each action's step applies to. */
   model: SymbolicState;
   /** The state that each invariant applies to. */
@@ -110,6 +113,8 @@ export interface TracedActions {
   checks: { check: SpecOperator; paths: TracedPath[] }[];
   /** The definitions that the traces call, which a proof slice keeps. */
   operators: Set<string>;
+  /** The lemmas and definitions that give calls their values, by name. */
+  cited: Set<string>;
 }
 
 /** A state that a path of an action goes to, and what holds where it does. */
@@ -176,10 +181,14 @@ const getParameterIntervals = (step: SpecOperator, range: Interval) =>
 const getSuccessors = (path: TracedPath) =>
   typeof path.result === "object" && path.result.kind === "Set" ? path.result.elements : [];
 
-const addOperators = (calls: readonly TracedCall[], operators: Set<string>) => {
+const addOperators = (calls: readonly TracedCall[], operators: Set<string>, cited: Set<string>) => {
   for (const call of calls) {
     operators.add(call.operator);
-    addOperators(call.calls, operators);
+    const lemma = call.lemma;
+    for (const names of [lemma?.names, lemma?.definitions, lemma?.application?.names]) {
+      for (const name of names ?? []) cited.add(name);
+    }
+    addOperators(call.calls, operators, cited);
   }
 };
 
@@ -262,10 +271,13 @@ export const traceActions = (
   );
   const loops = createLoopSummaries([FAMILY_VARIABLE, CHECKED, ...parameters]);
   const callbacks = createCallbackSummaries();
+  const walks = createWalkSummaries([FAMILY_VARIABLE, CHECKED, ...parameters]);
   const tracer = createTracer(spec, (inner, operator, args, operators) => {
     if (operator === "NumFromInt") assumeRange(inner.symbols, args[0], range, "JsIntRange");
     return (
+      summarizeArray(inner, operator, args, operators) ??
       callbacks.summarize(inner, operator, args, operators) ??
+      walks.summarize(inner, operator, args, operators) ??
       loops.summarize(inner, operator, args, operators)
     );
   });
@@ -308,20 +320,25 @@ export const traceActions = (
     return found === undefined ? [] : [{ check, paths: found }];
   });
   const operators = new Set(loops.summaries.length === 0 ? [] : LOOP_OPERATORS);
+  const cited = new Set<string>();
   for (const callback of callbacks.callbacks) {
-    for (const path of callback.paths) addOperators(path.calls, operators);
+    for (const path of callback.paths) addOperators(path.calls, operators, cited);
   }
   for (const entry of [...paths, ...checks]) {
-    for (const path of entry.paths) addOperators(path.calls, operators);
+    for (const path of entry.paths) addOperators(path.calls, operators, cited);
+  }
+  for (const summary of walks.summaries) {
+    for (const entry of summary.paths) addOperators(entry.path.calls, operators, cited);
   }
   for (const summary of loops.summaries) {
-    addOperators(summary.iteration.calls, operators);
-    for (const exit of summary.exits) addOperators(exit.calls, operators);
+    addOperators(summary.iteration.calls, operators, cited);
+    for (const exit of summary.exits) addOperators(exit.calls, operators, cited);
   }
   return {
     tracer,
     summaries: loops.summaries,
     callbacks: callbacks.callbacks,
+    walks: walks.summaries,
     model: state,
     checked,
     initial: initial.elements,
@@ -331,6 +348,7 @@ export const traceActions = (
     paths,
     checks,
     operators,
+    cited,
   };
 };
 
@@ -342,38 +360,35 @@ const getRecordFields = (value: Value | undefined) =>
 const isFunction = (value: Value): value is Extract<Value, { kind: "Function" }> =>
   typeof value === "object" && value.kind === "Function";
 
-const planLoops = (summaries: readonly LoopSummary[], terms: Terms) =>
-  new Map(
-    summaries.flatMap((summary, index) => {
-      const parameter = summary.parameter;
-      const family = summary.state;
-      const result = summary.result;
-      for (const variable of [...summary.bound, parameter]) addParameter(terms, variable);
-      terms.definitions.push(getCounterDefinition(summary));
-      const lemma = { name: `JsLoop${index + 1}`, fact: getCounterFact(summary) };
-      return summary.calls.map((call) => {
-        const state = call[0];
-        if (isFunction(state) && isFunction(family)) {
-          terms.plans.set(state, {
-            operator: `JsLoopF${index + 1}`,
-            parameter,
-            family,
-            argument: "0",
-            instances: [
-              { value: applyFunction(result, "s"), family, argument: summary.counter },
-              {
-                value: applyFunction(applyFunction(result, "c"), "value"),
-                family: summary.value,
-                argument: summary.counter,
-              },
-            ],
-          });
-        }
-        addInstance(terms, call[3], summary.value, parameter, "0");
-        return [call, lemma] as const;
-      });
-    }),
-  );
+const planLoops = (summaries: readonly LoopSummary[], terms: Terms) => {
+  for (const [index, summary] of summaries.entries()) {
+    const parameter = summary.parameter;
+    const family = summary.state;
+    const result = summary.result;
+    for (const variable of [...summary.bound, parameter]) addParameter(terms, variable);
+    terms.definitions.push(getCounterDefinition(summary));
+    for (const call of summary.calls) {
+      const state = call[0];
+      if (isFunction(state) && isFunction(family)) {
+        terms.plans.set(state, {
+          operator: `JsLoopF${index + 1}`,
+          parameter,
+          family,
+          argument: "0",
+          instances: [
+            { value: applyFunction(result, "s"), family, argument: summary.counter },
+            {
+              value: applyFunction(applyFunction(result, "c"), "value"),
+              family: summary.value,
+              argument: summary.counter,
+            },
+          ],
+        });
+      }
+      addInstance(terms, call[3], summary.value, parameter, "0");
+    }
+  }
+};
 
 const getAssumptions = (paths: readonly TracedPath[]) =>
   paths.flatMap((path) =>
@@ -456,7 +471,9 @@ export const writeActionProofs = (
   }
   const facts = new Map<string, string>();
   const lifted = new Map<string, LiftedOperator | undefined>();
-  const lemmas = planLoops(traced.summaries, terms);
+  const arms = new Map<string, Arm | undefined>();
+  planLoops(traced.summaries, terms);
+  for (const summary of traced.walks) planWalk(summary, terms);
   for (const callback of traced.callbacks) defineCallback(callback, terms);
   const collected = new Map<string, CollectedPart>();
   const options = {
@@ -471,10 +488,10 @@ export const writeActionProofs = (
     unfoldings: slice.unfoldings,
     constants,
     terms,
-    lemmas,
     modelValues,
     facts,
     lifted,
+    arms,
     collecting: new Set(
       traced.callbacks.length === 0
         ? []
@@ -519,20 +536,20 @@ export const writeActionProofs = (
     const lines: string[] = [];
     for (const [index, path] of paths.entries()) {
       startScope(terms);
-      const steps = getCallSteps(path, { ...options, level: 3 });
       const condition = getCondition(path);
       const label = `<2>${index + 1}`;
+      const assumed = path.assumed.join(" /\\ ");
+      const used = [label, "<1>0", ...(assumed === "" ? [] : ["<3>0"])];
+      const steps = getCallSteps(path, { ...options, level: 3, used });
       const goal = getGoal(path);
       const reached = `<3>${steps.count + 1}`;
-      const assumed = path.assumed.join(" /\\ ");
       lines.push(
         `${label}. CASE ${condition}`,
         ...(assumed === ""
-          ? [`  <3> USE ${label}, <1>0`]
+          ? []
           : [
               `  <3>0. ${assumed}`,
               `    BY JsSMT, ${label}${family === undefined ? "" : ", <1>0"} DEF ${guard}`,
-              `  <3> USE ${label}, <1>0, <3>0`,
             ]),
         ...steps.lines.map((line) => `  ${line}`),
         `  ${reached}. ${goal.statement}`,
@@ -633,9 +650,8 @@ export const writeActionProofs = (
       ].join("\n"),
     );
   }
-  const lemmaTexts = traced.summaries.map((summary, index) =>
-    writeLoopLemma(summary, `JsLoop${index + 1}`, options),
-  );
+  const lemmaTexts = traced.summaries.map((summary) => writeLoopLemma(summary, options));
+  const walkTexts = traced.walks.map((summary) => writeWalkLemma(summary, options));
   const callbackTexts = traced.callbacks.map((callback) => writeCallbackLemmas(callback, options));
   if (family !== undefined) {
     facts.set(
@@ -651,8 +667,10 @@ export const writeActionProofs = (
     facts.set(INITIAL_VALUES, `InitialSet = {${initial.map((start) => start.state).join(", ")}}`);
   }
   const liftedOperators = [...lifted.values()].filter((entry) => entry !== undefined);
+  const armed = [...arms.values()].filter((entry) => entry !== undefined);
   const definitions = [
     ...liftedOperators.flatMap((entry) => entry.definitions),
+    ...armed.flatMap((entry) => entry.definitions),
     ...(family === undefined ? [] : [`${HEAP_BASE} == CHOOSE jsS \\in InitialSet : TRUE`]),
     ...terms.definitions,
   ];
@@ -699,9 +717,11 @@ export const writeActionProofs = (
     facts: [...facts].map((entry) => `ASSUME ${entry[0]} == ${entry[1]}`),
     lemmas: [
       ...liftedOperators.map((entry) => entry.proof),
+      ...armed.flatMap((entry) => entry.proofs),
       ...callbackTexts,
       ...[...collected.values()].map((entry) => writeCollectedLemma(entry.part, entry.callback)),
       ...lemmaTexts,
+      ...walkTexts,
     ],
     closed: [
       ...[...named].flatMap((entry) => (needed.has(entry[0]) ? [entry[1]] : [])),

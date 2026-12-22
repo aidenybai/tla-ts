@@ -16,7 +16,7 @@ import {
 import { createCheckEnvironment } from "../../search";
 import type { Value } from "../../values";
 import { printExpression } from "./proof-slice";
-import { applySequence, readSequence } from "./proof-sequences";
+import { applySequence, readProperties, readSequence, updateProperties } from "./proof-sequences";
 import {
   applySymbolic,
   createSymbols,
@@ -38,10 +38,48 @@ export interface TracedCall {
   args: readonly Value[];
   result: Value;
   calls: TracedCall[];
-  /** Whether a lemma gives the call's value, so its body wasn't evaluated. */
-  isSummarized: boolean;
+  /** The lemma that gives the call's value, where its body wasn't evaluated. */
+  lemma: CallLemma | undefined;
   /** The callback that the call ran on each element of a symbolic sequence, where it did. */
   callback: Callback | undefined;
+}
+
+/** What a proof cites for the value of a call that it takes from lemmas. */
+export interface CallLemma {
+  names: readonly string[];
+  /** The definitions that the proof of the value unfolds. */
+  definitions: readonly string[];
+  /** How the lemmas apply to arguments that they take apart, where they do. */
+  application: LemmaApplication | undefined;
+  /** The facts about constants that the lemmas ask for. */
+  facts: readonly string[];
+  /** What the lemmas state of the terms in the value, beyond the value itself. */
+  fact: string | undefined;
+}
+
+type WriteTerm = (value: Value) => string;
+
+/** What lemmas give of a call whose arguments a proof hides behind names, so that the solver matches them as they are. */
+export interface LemmaApplication {
+  /** The hidden arguments, by name. */
+  hidden: ReadonlyMap<string, Value>;
+  /** The lemmas. */
+  names: readonly string[];
+  /** What they ask of the arguments. */
+  given: readonly LemmaPremise[];
+  /** What they state of the call. */
+  write: (writeTerm: WriteTerm) => string;
+  /** The values whose terms the call's value unfolds. */
+  unfolded: readonly Value[];
+}
+
+/** Something that a lemma asks of the arguments of a call. */
+export interface LemmaPremise {
+  write: (writeTerm: WriteTerm) => string;
+  definitions: readonly string[];
+  /** The values whose terms the premise unfolds. */
+  unfolded: readonly Value[];
+  facts: readonly string[];
 }
 
 /** A callback that a call runs on each element of a symbolic sequence, traced once on an element that stands for all of them. */
@@ -60,6 +98,7 @@ export interface Callback {
 interface Summary {
   result: Value;
   callback: Callback | undefined;
+  lemma: CallLemma | undefined;
 }
 
 /** One path of an evaluation: the conditions it decided, what it returned and the calls it made. */
@@ -100,6 +139,8 @@ const SYMBOLIC_BUILTINS = new Set([
   "#",
   "+",
   "-",
+  "*",
+  "\\div",
   "<",
   "<=",
   ">",
@@ -159,7 +200,7 @@ export const traceCall = (
     args,
     result: false,
     calls: [],
-    isSummarized: false,
+    lemma: undefined,
     callback: undefined,
   };
   stack.at(-1)?.push(call);
@@ -190,7 +231,9 @@ export const createTracer = (
         ? getSymbolicBuiltin(builtin, symbols, applySymbolic)
         : builtin;
     },
-    apply: (value, argument) => readSequence(symbols, value, argument),
+    apply: (value, argument) =>
+      readProperties(symbols, value, argument) ?? readSequence(symbols, value, argument),
+    update: (value, keys, replace) => updateProperties(symbols, value, keys, replace),
     call: (operator, args, operators, evaluateBody) => {
       const calls = stack.at(-1);
       if (calls === undefined) {
@@ -205,7 +248,7 @@ export const createTracer = (
       }
       const summary = summarize(tracer, operator, args, operators);
       if (summary === undefined) return traceCall(stack, operator, args, evaluateBody);
-      calls.push({ operator, args, calls: [], isSummarized: true, ...summary });
+      calls.push({ operator, args, calls: [], ...summary });
       return summary.result;
     },
   };
@@ -260,14 +303,30 @@ export const evaluateCall = (tracer: Tracer, operator: string, args: readonly Va
 
 /** What trace returns, which leaves the evaluation that calls it where it was. */
 export const traceApart = <Traced>(tracer: Tracer, trace: () => Traced) => {
-  const saved = { ...tracer.symbols };
+  const symbols = tracer.symbols;
+  const saved = {
+    ...symbols,
+    intervals: new Map(symbols.intervals),
+    taken: [...symbols.taken],
+    assumed: [...symbols.assumed],
+    known: [...symbols.known],
+    facts: [...symbols.facts],
+    reads: new Map(symbols.reads),
+  };
   const stack = [...tracer.stack];
   const traced = trace();
-  Object.assign(tracer.symbols, saved);
+  Object.assign(symbols, saved);
   tracer.stack.length = 0;
   tracer.stack.push(...stack);
   return traced;
 };
+
+/** The value of operator on args, whose calls the evaluation that asks for it doesn't record. */
+export const evaluateApart = (tracer: Tracer, operator: string, args: readonly Value[]) =>
+  traceApart(tracer, () => {
+    tracer.stack.push([]);
+    return evaluateCall(tracer, operator, args);
+  });
 
 /** Each path of run, over variables in the ranges intervals gives that make each sum in known at least 0. */
 export const tracePaths = (

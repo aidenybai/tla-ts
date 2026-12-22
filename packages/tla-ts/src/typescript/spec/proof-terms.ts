@@ -100,6 +100,7 @@ export interface Terms {
 
 const IDENTIFIER = /^[A-Za-z_]\w*$/;
 const LITERAL_LIMIT = 600;
+const TERM_LIMIT = 2_000;
 export const HEAP_FIELDS = ["objs", "envs"];
 
 const getSelection = (term: string, key: Value) =>
@@ -562,6 +563,11 @@ const writeTerm = (value: Value, terms: Terms, isLiteral: boolean): string => {
     const symbolic = getSymbolic(terms.symbols, value);
     if (symbolic === undefined) return value.name;
     if (symbolic.kind === "Text") return `ToString(${writeTerm(symbolic.value, terms, isLiteral)})`;
+    if (symbolic.kind === "Digits")
+      return `JsDigits(${writeTerm(symbolic.index, terms, isLiteral)})`;
+    if (symbolic.kind === "Properties") {
+      return `JsArrayProps(${writeTerm(symbolic.elements, terms, isLiteral)}, ${writeTerm(symbolic.named, terms, isLiteral)})`;
+    }
     if (symbolic.kind !== "Sequence") return `(${symbolic.text})`;
     const source =
       symbolic.dropped === 0
@@ -588,7 +594,7 @@ const writeTerm = (value: Value, terms: Terms, isLiteral: boolean): string => {
       isRecord,
       isSequence,
     );
-    if (isRecord || isSequence) return literal;
+    if ((isRecord || isSequence) && literal.length <= TERM_LIMIT) return literal;
     const known = terms.functions.get(literal);
     if (known !== undefined) return known;
     const term = getApplication(`JsV${terms.functions.size + 1}`, getParameters(literal, terms));

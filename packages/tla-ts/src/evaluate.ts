@@ -474,6 +474,12 @@ export interface SymbolicEvaluation {
   ) => Value;
   /** The value at argument of a function that a symbol stands for, or undefined where value isn't one. */
   apply: (value: Value, argument: Value) => Value | undefined;
+  /** The value that EXCEPT gives where keys lead through a symbol, or undefined where they don't. */
+  update: (
+    value: Value,
+    keys: readonly Value[],
+    replace: (previous: Value) => Value,
+  ) => Value | undefined;
 }
 
 const getDecision = (environment: Environment | undefined, value: Value) =>
@@ -5042,6 +5048,7 @@ const compileExcept = (
     return step.args[0](context);
   };
   const isCopied = environment.callStack !== undefined || environment.coverage !== undefined;
+  const symbolic = environment.symbolic;
   return (context) => {
     let current = evaluateFunction(context);
     for (const item of updates) {
@@ -5051,7 +5058,7 @@ const compileExcept = (
         keys[index] = getKey(item.path[index], context);
       }
       let isFound = false;
-      current = updateFunction(current, keys, 0, (previous) => {
+      const replace = (previous: Value) => {
         isFound = true;
         return item.value(
           withScope(
@@ -5061,7 +5068,9 @@ const compileExcept = (
               : bindExceptAt(item.at, previous, context),
           ),
         );
-      });
+      };
+      current =
+        symbolic?.update(current, keys, replace) ?? updateFunction(current, keys, 0, replace);
       if (!isFound) warnExceptMissed(expression, context);
       else if (isCopied) current = copyExceptPath(current, keys, 0);
     }
