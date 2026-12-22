@@ -55,6 +55,7 @@ import {
   type Builtin,
   type Context,
   type Environment,
+  type SymbolicEvaluation,
   type Scope,
   type StartupDefinition,
   type StartupModule,
@@ -217,6 +218,8 @@ interface EnvironmentOptions {
   systemProperties?: ReadonlyMap<string, string>;
   environmentVariables?: ReadonlyMap<string, string>;
   runtimeInvariants?: RuntimeInvariant[];
+  /** Evaluates with symbols in values, which turns off generated code and tail calls. */
+  symbolic?: SymbolicEvaluation;
 }
 
 export interface RuntimeInvariant {
@@ -383,12 +386,14 @@ export class LayeredDefinitions implements Map<string, Definition> {
       }
       return this.own.get(key);
     }
-    const found = this.own.get(key);
-    if (found !== undefined) return found;
     const layerCache = this.layerCache;
     if (layerCache.size > 0) {
       const cached = layerCache.get(key);
       if (cached !== undefined) return cached;
+    }
+    if (this.own.size > 0) {
+      const found = this.own.get(key);
+      if (found !== undefined) return found;
     }
     for (let i = 0; i < layerCount; i++) {
       const layer = layers[i];
@@ -449,8 +454,8 @@ export class LayeredDefinitions implements Map<string, Definition> {
       }
       return this.own.has(key);
     }
-    if (this.own.has(key)) return true;
     if (this.layerCache.size > 0 && this.layerCache.has(key)) return true;
+    if (this.own.size > 0 && this.own.has(key)) return true;
     for (let i = 0; i < layerCount; i++) {
       const layer = layers[i];
       if (last === layer.lastChar && keyLen > layer.suffixLen && key.endsWith(layer.suffix)) {
@@ -756,8 +761,11 @@ class LazyReplacedDefinitions implements Map<string, Definition> {
   }
 
   get(key: string): Definition | undefined {
-    const found = this.own.get(key);
-    if (found !== undefined) return found;
+    if (this.own.size > 0) {
+      const found = this.own.get(key);
+      if (found !== undefined) return found;
+    }
+    if (this.lazy.size === 0) return undefined;
     const entry = this.lazy.get(key);
     if (entry === undefined) return undefined;
     const def = entry.definitions[entry.index];
@@ -1956,6 +1964,10 @@ export const createEnvironment = (
   };
   const uncheckedModules: Module[] = [];
 
+  const shouldResolveAcceptedModules =
+    options.isSanyAccepted === true &&
+    options.onPlainModule === undefined &&
+    options.onModuleLevels === undefined;
   const acceptedModules = new Set<Module>();
   const loadModule = (name: string, importer: string) => {
     const prepared = order.getPreparedModule(name);
@@ -3503,10 +3515,7 @@ export const createEnvironment = (
       return result;
     };
     const fastResolved =
-      isPlainChecked &&
-      options.isSanyAccepted === true &&
-      options.onPlainModule === undefined &&
-      options.onModuleLevels === undefined
+      isPlainChecked && shouldResolveAcceptedModules
         ? resolveAcceptedModule(parsed, visible, (name) => getKey({ name }))
         : undefined;
     if (fastResolved !== undefined && !fastResolved.isWide) {
@@ -4360,7 +4369,7 @@ export const createEnvironment = (
     linkOrder.flatMap((linked) => linked.module.variables.map((variable) => variable.name)),
   );
   const runtimeModules = new Set(options.preparedModules?.map((prepared) => prepared.name));
-  const programCodeCacheKey = order.getPreparedModule("ProgramCode")?.layout?.cacheKey;
+  const layoutCacheKey = order.getPreparedModule("ProgramCode")?.layout?.cacheKey;
   let factsCacheKey: string | undefined;
   let loadedCachedFacts: ReturnType<typeof loadCachedFactsImage>;
   const isStandardProgramLink =
@@ -4374,9 +4383,12 @@ export const createEnvironment = (
         runtimeModules.has(linked.module.name) ||
         getStandardModule(linked.module.name) !== undefined,
     );
+  const programCodeCacheKey =
+    layoutCacheKey !== undefined && typeof options.source === "string" && isStandardProgramLink
+      ? hashString(`${layoutCacheKey}\0${shouldResolveAcceptedModules}\0${options.source}`)
+      : undefined;
   if (
     programCodeCacheKey !== undefined &&
-    isStandardProgramLink &&
     options.localFacts === undefined &&
     options.onLocalFacts === undefined &&
     areModuleUnitsEnabled()
@@ -4480,6 +4492,7 @@ export const createEnvironment = (
     substitutions,
     overriddenOperatorConstants: applied.overriddenOperatorConstants,
     reevaluatedSubstitutes: new Map(),
+    evaluatedSubstitutes: new Set(),
     instanceNames,
     standardAliasBodies,
     variables,
@@ -4527,8 +4540,9 @@ export const createEnvironment = (
     keptLazyExpressions: new WeakSet(),
     unchangedWrappers: new WeakMap(),
     enabledUnchangedWrappers: new WeakMap(),
-    isCodeGenerationAllowed: getIsCodeGenerationAllowed(),
+    isCodeGenerationAllowed: options.symbolic === undefined && getIsCodeGenerationAllowed(),
     programCodeCacheKey,
+    symbolic: options.symbolic,
   };
   if (exportChecks?.tables instanceof ExportTables) {
     environment.releaseExportInput = exportChecks.tables.createRelease(environment);
@@ -5017,6 +5031,10 @@ export const createEnvironment = (
                   getStartupDefinitions(linked, order.getDefinitionOrder(getModuleName(linked))),
         };
       });
+  const symbolic = options.symbolic;
+  if (symbolic !== undefined) {
+    for (const [name, builtin] of builtins) builtins.set(name, symbolic.getBuiltin(builtin));
+  }
   return {
     environment,
     assumptions,

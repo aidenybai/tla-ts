@@ -125,6 +125,25 @@ describe("check dumps the state graph like TLC's -dump", () => {
     expect(dump.written.get("Unaliased.dot")).toBe(readTlcDump("Unaliased.dot"));
   });
 
+  it("labels a state by the registers its alias reads as TLC writes it", async () => {
+    const dump = await dumpFixture("state-graph", "Registers", {
+      path: "Registers.dot",
+      dot: true,
+    });
+    expect(dump.written.get("Registers.dot")).toBe(readTlcDump("Registers.dot"));
+    expect(dump.written.get("Registers_liveness.dot")).toBe(readTlcDump("Registers_liveness.dot"));
+  });
+
+  it("writes the initial states that TLC finds as it reruns a failed one for a call stack", async () => {
+    const dump = await dumpFixture("state-graph", "FailedInitial", {
+      path: "FailedInitial.dot",
+      dot: true,
+    });
+    expect(dump.written.get("FailedInitial.dot")).toBe(readTlcDump("FailedInitial.dot"));
+    const nodes = dump.written.get("FailedInitial_liveness.dot")?.match(/^"-?\d+(?=\.)/gm);
+    expect(nodes).toEqual(['"-686636423115914061', '"-7115858903467826205']);
+  });
+
   it("lists the reachable states without dot", async () => {
     const dump = await dumpFixture("counter", "Counter", { path: "Counter.dump" });
     expect(dump.written.get("Counter.dump")).toBe(readTlcDump("Counter.dump"));
@@ -151,6 +170,17 @@ describe("check dumps the state graph like TLC's -dump", () => {
   it("writes the behavior graph of a liveness check with a tableau next to the state graph", async () => {
     const dump = await dumpFixture("state-graph", "LeadsTo", { path: "LeadsTo.dot", dot: true });
     expect(dump.written.get("LeadsTo_liveness.dot")).toBe(readTlcDump("LeadsTo_liveness.dot"));
+  });
+
+  it("writes an edge of the behavior graph again when TLC replays the state whose next step fails to evaluate", async () => {
+    const dump = await dumpFixture("state-graph", "FailedStep", {
+      path: "FailedStep.dot",
+      dot: true,
+    });
+    expect(dump.result.status).toBe("error");
+    expect(dump.written.get("FailedStep_liveness.dot")).toBe(
+      readTlcDump("FailedStep_liveness.dot"),
+    );
   });
 
   it("writes the behavior graph of a liveness check without a tableau as a state graph", async () => {

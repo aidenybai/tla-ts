@@ -438,6 +438,27 @@ it("warns about symmetry during liveness checking whenever the configuration dec
   ]);
 });
 
+it("evaluates a VIEW on a permuted state at the state's level", () => {
+  const outputs: DepthFirstOutput[] = [];
+  checkDepthFirst({
+    source: `---- MODULE M ----
+EXTENDS Integers, TLC
+CONSTANT Nodes
+VARIABLES step, owner
+Init == step = 0 /\\ owner \\in Nodes
+Next == step < 3 /\\ step' = step + 1 /\\ owner' \\in Nodes
+View == <<TLCGet("level"), owner>>
+Symmetry == Permutations(Nodes)
+====`,
+    config:
+      "INIT Init\nNEXT Next\nCONSTANT Nodes = {a, b, c}\nVIEW View\nSYMMETRY Symmetry\nCHECK_DEADLOCK FALSE",
+    maxDepth: 6,
+    onOutput: (output) => outputs.push(output),
+  });
+  const messages = outputs.flatMap((output) => (output.kind === "message" ? [output.message] : []));
+  expect(messages.at(-1)).toBe("30 states generated, 4 distinct states found.");
+});
+
 it("reports an initial conjunct it evaluates whole at the instance that holds it, as TLC's Tool does", () => {
   const outputs: DepthFirstOutput[] = [];
   checkDepthFirst({

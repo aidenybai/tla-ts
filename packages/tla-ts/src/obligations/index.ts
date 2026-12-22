@@ -1,5 +1,5 @@
 import { TlaProofError, TlaSyntaxError, type SyntaxFailure } from "../errors";
-import { createAnonymizer } from "./anonymize";
+import { createAnonymizer, type AnonymizerOptions } from "./anonymize";
 import {
   getAtPrefix,
   getErrorNote,
@@ -48,7 +48,7 @@ export interface ModuleObligations {
 
 export const WHOLE_MODULE: LineRange = { start: 0, end: Infinity };
 
-interface ObligationOptions {
+interface ObligationOptions extends AnonymizerOptions {
   lines?: LineRange;
   onWarning?: Warn;
   printing?: PrinterOptions;
@@ -242,6 +242,7 @@ export const getObligations = (
       () => `_a${getUnique(counter)}`,
       (scope, definition) => expandInstance(pipeline, scope, definition),
       onWarning,
+      { isRecursionOpaque: options.isRecursionOpaque },
     ),
     simplify: createSimplifier(counter),
     salts: { value: 0 },
