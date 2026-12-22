@@ -123,8 +123,8 @@ jobs:
 
   conformance:
     name: conformance ${{ matrix.shard }}/${{ strategy.job-total }}
-    needs: [plan, push-checks]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.conformance-shards != '[]' }}
+    needs: plan
+    if: needs.plan.outputs.conformance-shards != '[]'
     permissions:
       contents: read
       actions: read
