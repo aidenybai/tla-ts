@@ -676,6 +676,31 @@ const TLC_REPORTS = [
     ],
   ],
   [
+    "UnfingerprintedPrints",
+    75,
+    [
+      "Starting... (_)",
+      "Computing initial states...",
+      "{}",
+      "{1}",
+      "Error: Shouldn't call isEmpty() on value 1",
+      "While working on the initial state:",
+      "/\\ a = (1 \\X 1)",
+      "/\\ b = {{}, {1}}",
+      "",
+      "Error: TLC was unable to fingerprint.",
+      "",
+      "Fingerprint Stack Trace:",
+      "0) line 4, col 13 to line 4, col 18 of module UnfingerprintedPrints",
+      "",
+      "Reason:",
+      "Shouldn't call isEmpty() on value 1",
+      "1 states generated, 0 distinct states found, 0 states left on queue.",
+      "The depth of the complete state graph search is 1.",
+      "Finished in _ at (_)",
+    ],
+  ],
+  [
     "UnfingerprintedTupleBound",
     75,
     [
@@ -1414,6 +1439,23 @@ describe("the CLI reports results like TLC", () => {
       "",
     ]);
   });
+
+  it.each([
+    ["", []],
+    [" and coverage", ["-coverage", "1"]],
+  ])(
+    "reports its progress before it skips liveness with -lncheck off%s like TLC",
+    (_title, args) => {
+      const result = runCli("cli-output", "Lasso", ["-lncheck", "off", ...args]);
+      expect(result.status).toBe(0);
+      const lines = getSteadyLines(result.stdout);
+      const start = lines.findIndex((line) => line.startsWith("Finished computing"));
+      expect(lines.slice(start + 1, start + 3)).toEqual([
+        "Progress(2) at _: 3 states generated, 2 distinct states found, 0 states left on queue.",
+        "Model checking completed. No error has been found.",
+      ]);
+    },
+  );
 
   it("checks liveness on the complete state graph with -lncheck final", () => {
     const [, code, lines] = TLC_REPORTS.find((report) => report[0] === "Lasso") ?? [];
@@ -2322,6 +2364,38 @@ describe("the CLI checks an invariant of -inv in a module of its own like TLC", 
       "",
     ]);
   });
+
+  it.each([
+    [
+      "after an undefined invariant",
+      "MissingInvariant.cfg",
+      151,
+      [
+        "Error: The invariant Missing specified in the configuration file",
+        "is not defined in the specification.",
+      ],
+    ],
+    [
+      "before an undefined constraint",
+      "MissingConstraint.cfg",
+      150,
+      [
+        'Error: Parsing or semantic analysis failed.Parsing or semantic analysis failed.Syntax error while parsing breakpoint expression "x <"',
+      ],
+    ],
+  ])(
+    "reports an invariant that doesn't parse %s, as TLC's SpecProcessor#processConfig does",
+    (_title, config, status, failure) => {
+      const result = runInvariants("RuntimeInvariants", ["-config", config, "-inv", "x <"]);
+      expect(result.status).toBe(status);
+      expect(getSteadyLines(result.stdout)).toEqual([
+        "Starting... (_)",
+        ...failure,
+        "Finished in _ at (_)",
+        "",
+      ]);
+    },
+  );
 });
 
 describe("the CLI takes several specs and globs", () => {
@@ -2363,6 +2437,7 @@ describe("the CLI takes several specs and globs", () => {
       "Checking UnfingerprintedLazyArgument.tla with UnfingerprintedLazyArgument.cfg",
       "Checking UnfingerprintedLiveAction.tla with UnfingerprintedLiveAction.cfg",
       "Checking UnfingerprintedLiveReplay.tla with UnfingerprintedLiveReplay.cfg",
+      "Checking UnfingerprintedPrints.tla with UnfingerprintedPrints.cfg",
       "Checking UnfingerprintedProduct.tla with UnfingerprintedProduct.cfg",
       "Checking UnfingerprintedState.tla with UnfingerprintedState.cfg",
       "Checking UnfingerprintedTupleBound.tla with UnfingerprintedTupleBound.cfg",
@@ -3354,6 +3429,32 @@ describe("the CLI searches for a module where TLC's SimpleFilenameToStream does"
     ]);
     rmSync(base, { recursive: true });
     expect([result.status, result.stdout]).toEqual([0, expect.stringContaining(`\n${printed}\n`)]);
+  });
+});
+
+describe("the CLI dumps a counterexample with -dumpTrace json", () => {
+  it("writes the states of two variables as TLC does", () => {
+    const directory = mkdtempSync(join(tmpdir(), "dump-json-"));
+    writeFileSync(
+      join(directory, "M.tla"),
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == x = 0 /\\ y = 5\nNext == x < 2 /\\ x' = x + 1 /\\ UNCHANGED y\nInv == x < 1\n====",
+    );
+    writeFileSync(join(directory, "M.cfg"), "INIT Init\nNEXT Next\nINVARIANT Inv");
+    const result = cli.runCliWith(directory, [
+      "-noGenerateSpecTE",
+      "-metadir",
+      join(directory, "meta"),
+      "-dumpTrace",
+      "json",
+      "trace.json",
+      "M",
+    ]);
+    const trace = readFileSync(join(directory, "trace.json"), "utf8");
+    rmSync(directory, { recursive: true });
+    expect([result.status, trace]).toEqual([
+      12,
+      '{"counterexample":{"action":[[[1,{"x":0,"y":5}],{"name":"Next","location":{"beginLine":5,"beginColumn":9,"endLine":5,"endColumn":42,"module":"M"}},[2,{"x":1,"y":5}]]],"state":[[1,{"x":0,"y":5}],[2,{"x":1,"y":5}]]},"vars":["x","y"]}',
+    ]);
   });
 });
 

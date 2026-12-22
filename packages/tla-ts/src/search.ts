@@ -48,6 +48,7 @@ import {
   type RuntimeInvariant,
 } from "./environment";
 import {
+  createUnexpectedError,
   TlaConfigError,
   TlaEvaluationError,
   TlaModuleError,
@@ -357,6 +358,16 @@ const formatBuiltin = (builtin: Builtin) =>
     ? formatValue(builtin.evaluate([]))
     : `<Java Method: ${builtin.signature}>`;
 
+// TLC prints the value with Value#toString, which sorts a set and can't compare elements such as 1 and "s".
+const formatConfigValue = (value: Value) => {
+  try {
+    return formatValue(value);
+  } catch (error) {
+    if (!(error instanceof TlaEvaluationError)) throw error;
+    throw createUnexpectedError(error.message);
+  }
+};
+
 const getConfigDefinition = (kind: string, name: string, environment: Environment) => {
   const key = environment.rootKeys.get(name);
   if (key === undefined) throw createUndefinedNameError(kind, name);
@@ -385,7 +396,7 @@ const getConfigPredicate = (kind: string, name: string, environment: Environment
     ? getConstantValue(key, definition, environment)
     : environment.constants.get(key);
   if (value !== undefined && value !== true) {
-    throw new TlaConfigError(`The ${kind} of ${name} is equal to ${formatValue(value)}`);
+    throw new TlaConfigError(`The ${kind} of ${name} is equal to ${formatConfigValue(value)}`);
   }
   return value === undefined ? definition : undefined;
 };
@@ -711,7 +722,7 @@ const isTrueValue = (
       ? formatBuiltin(builtin)
       : value === undefined
         ? undefined
-        : formatValue(value);
+        : formatConfigValue(value);
   if (description === undefined) return false;
   const name =
     getReferenceName(reference, key, environment) ?? getKeyName(reference.writtenKey ?? key);
@@ -800,7 +811,7 @@ const getSpecification = (
       );
   if (value !== undefined) {
     throw new TlaConfigError(
-      `The value of ${config.specification} is equal to ${formatValue(value)}`,
+      `The value of ${config.specification} is equal to ${formatConfigValue(value)}`,
     );
   }
   const definition = getConfigOperator("name", config.specification, environment);
@@ -1208,12 +1219,14 @@ export interface Search {
   evaluateAlias: (alias: string, state: State, next: State | undefined) => Record<string, Value>;
   getGraphState: (state: Value[], fingerprint: bigint, level: number) => GraphState;
   spec: Specification;
-  getFingerprintState: (state: Value[], viewEnvironment?: Environment) => Value[];
-  getViewState: (state: Value[]) => Value[];
+  getFingerprintState: (state: Value[]) => Value[];
+  getViewState: (state: Value[], viewEnvironment?: Environment) => Value[];
+  toFingerprintState: (viewState: Value[]) => Value[];
   getViewFingerprint: (viewState: Value[]) => bigint;
   toTlcFingerprint: (fingerprintState: Value[]) => bigint;
   getStoredFingerprints: (states: Value[][], fingerprintStates: Value[][]) => BigInt64Array;
   getTlcOrder: () => number[];
+  getFingerprintOrder: () => number[];
   isSymmetric: boolean;
   isFingerprintedFirst: boolean;
   isViewed: boolean;
@@ -1748,6 +1761,7 @@ export const createSearch = (
   }
   const runtimeChecks = getStateChecks(
     runtimeInvariants.map((invariant) => {
+      if (invariant.failure) throw invariant.failure;
       const key = getRootKey(invariant.name, environment);
       const definition = getDefinition(key, environment);
       return {
@@ -1817,7 +1831,7 @@ export const createSearch = (
     runAtCoverageNode(covered, check.node, () =>
       evaluate(check.expression, getContext(environment, state, next, check.scope)),
     );
-  const holdsReplayed = (
+  const holdsCheck = (
     covered: CoveredCheck | undefined,
     expression: Expression,
     context: Context,
@@ -1830,7 +1844,7 @@ export const createSearch = (
     expression: Expression,
     context: Context,
   ) => {
-    const isHeld = holdsReplayed(covered, expression, context);
+    const isHeld = holdsCheck(covered, expression, context);
     if (coverage && covered) (isHeld ? coverage.secondary : coverage.primary)[covered.node]++;
     return isHeld;
   };
@@ -1858,13 +1872,10 @@ export const createSearch = (
     if (!coverage) return undefined;
     for (let index = 0; index < checks.length; index++) {
       const check = checks[index];
-      const value = evaluateCovered(coverage, check, state, next);
-      if (typeof value !== "boolean") return undefined;
-      if (!value) {
-        coverage.primary[check.node]++;
+      if (
+        !holdsConstraint(check, check.expression, getContext(environment, state, next, check.scope))
+      )
         return false;
-      }
-      coverage.secondary[check.node]++;
     }
     return true;
   };
@@ -1940,21 +1951,16 @@ export const createSearch = (
     getTlcFingerprint(
       view === undefined ? getTlcOrder().map((index) => viewState[index]) : viewState,
     );
-  const getTlcStateFingerprint = (state: Value[], viewEnvironment = environment) =>
-    getViewFingerprint(getViewState(state, viewEnvironment));
+  const getTlcStateFingerprint = (state: Value[]) => getViewFingerprint(getViewState(state));
   const findFailedInitialPredicate = (state: Value[], isCounted = true) =>
-    properties.initialPredicates.find((predicate, index) => {
-      const value =
-        isCounted && coverage
-          ? evaluateCovered(coverage, coveredInitialPredicates[index], state, undefined)
-          : undefined;
-      return typeof value === "boolean"
-        ? !value
-        : !holdsLikeTlc(
-            predicate.expression,
-            getContext(environment, state, undefined, predicate.scope),
-          );
-    });
+    properties.initialPredicates.find(
+      (predicate, index) =>
+        !holdsCheck(
+          isCounted ? coveredInitialPredicates[index] : undefined,
+          predicate.expression,
+          getContext(environment, state, undefined, predicate.scope),
+        ),
+    );
   const isViolated = (index: number, state: Value[], parent: InvariantParent) => {
     const invariant = invariants[index];
     const checkedParent = parent === "unchecked" ? undefined : parent;
@@ -1996,6 +2002,8 @@ export const createSearch = (
     }
   };
   const isFingerprintedLikeTlc = hasWideString(config, environment);
+  const toFingerprintState = (viewState: Value[]) =>
+    isFingerprintedLikeTlc ? [String(getViewFingerprint(viewState))] : viewState;
   runtime.getFingerprint = getTlcStateFingerprint;
   const findUnwitnessedPossible = () => {
     const totals = getPossibleTotals(runtime);
@@ -2242,17 +2250,16 @@ export const createSearch = (
           };
     },
     getTlcOrder,
+    getFingerprintOrder: () => (view !== undefined || isFingerprintedLikeTlc ? [0] : getTlcOrder()),
     getStoredFingerprints: (states, fingerprintStates) => {
       if (view !== undefined || isFingerprintedLikeTlc) {
         return BigInt64Array.from(states, (state) => getTlcStateFingerprint(state));
       }
       return getTlcFingerprints(fingerprintStates, getTlcOrder());
     },
-    getFingerprintState: (state, viewEnvironment) =>
-      isFingerprintedLikeTlc
-        ? [String(getTlcStateFingerprint(state, viewEnvironment))]
-        : getViewState(state, viewEnvironment),
+    getFingerprintState: (state) => toFingerprintState(getViewState(state)),
     getViewState,
+    toFingerprintState,
     getViewFingerprint,
     toTlcFingerprint: (fingerprintState) =>
       isFingerprintedLikeTlc
@@ -2274,7 +2281,7 @@ export const createSearch = (
         covered: CoveredCheck | undefined,
         expression: Expression,
         scope: Scope | undefined,
-      ) => holdsReplayed(covered, expression, getContext(tracing, state, undefined, scope));
+      ) => holdsCheck(covered, expression, getContext(tracing, state, undefined, scope));
       const isInModel = constraints.every((constraint, index) =>
         holdsConstraint(
           coveredConstraints[index],
@@ -2304,7 +2311,7 @@ export const createSearch = (
       const invariant = isUnseen
         ? invariants.find(
             (predicate, index) =>
-              !holdsReplayed(
+              !holdsCheck(
                 coveredInvariants[index],
                 predicate.expression,
                 getContext(tracing, next, undefined, predicate.scope),
@@ -2316,7 +2323,7 @@ export const createSearch = (
       }
       const property = properties.actionProperties.find(
         (candidate, index) =>
-          !holdsReplayed(
+          !holdsCheck(
             coveredActionProperties[index],
             candidate.expression,
             getContext(tracing, state, next, candidate.scope),

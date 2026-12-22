@@ -312,6 +312,7 @@ export type CheckProgress =
       statistics: SearchStatistics;
     }
   | { kind: "liveness-finished" }
+  | { kind: "liveness-skipped"; statistics: SearchStatistics }
   | { kind: "sequential-fallback"; string: string }
   | EvaluationWarning
   | ViolationProgress
@@ -870,6 +871,7 @@ const searchStates = (
   };
   const spec = search.spec;
   const getFingerprintState = search.getFingerprintState;
+  const fingerprintOrder = search.getFingerprintOrder();
   // Tool's constructor splits the next-state relation into actions before TLC checks anything.
   const nextActions = getDescription().actions;
   const covered = coverage && addActionCoverage(coverage, environment, getDescription());
@@ -964,8 +966,9 @@ const searchStates = (
     const replayed = unstoredFingerprint ? [unstoredFingerprint] : [];
     const callStack = tracing.callStack;
     const viewTracing = createViewTracingEnvironment(tracing);
-    const getViewTracedState = (state: Value[]) => getFingerprintState(state, viewTracing);
-    const getReplayedFingerprintState = (state: Value[]) => {
+    const getViewTracedState = (state: Value[]) => search.getViewState(state, viewTracing);
+    const viewOrder = search.isViewed ? [0] : search.getTlcOrder();
+    const getReplayedViewState = (state: Value[]) => {
       try {
         return getViewTracedState(state);
       } catch (error) {
@@ -986,12 +989,9 @@ const searchStates = (
       }
     };
     return (state: Value[]) => {
-      const fingerprintState = getReplayedFingerprintState(state);
-      fingerprintReplayed(
-        fingerprintState,
-        fingerprintState.length === 1 ? [0] : search.getTlcOrder(),
-        callStack,
-      );
+      const viewState = getReplayedViewState(state);
+      fingerprintReplayed(viewState, viewOrder, callStack);
+      const fingerprintState = search.toFingerprintState(viewState);
       const hash = getStateHash(fingerprintState);
       const isSeen =
         findStateIndex(seenStates, hash, fingerprintState) !== -1 ||
@@ -1698,14 +1698,14 @@ const searchStates = (
     current.candidateLevel = 1;
     const isInModel = search.satisfiesConstraints(state);
     // TLC fingerprints only a state in the model, which sorts its records in place.
-    if (isInModel && !search.isFingerprintedFirst) canonicalizeState(state);
+    if (isInModel && isCanonicalizedFirst && !search.isFingerprintedFirst) canonicalizeState(state);
     const fingerprintState = isInModel ? getFingerprintState(state) : state;
     if (isInModel && search.isFingerprintedFirst) canonicalizeState(state);
-    const hash = isInModel ? getModelStateHash(fingerprintState) : 0;
+    const hash = isInModel ? getModelStateHash(fingerprintState, fingerprintOrder) : 0;
     if (isInModel) {
       // Deviation from TLC: ModelChecker's DoInitFunctor sets every worker's _Possible counts, so with -workers N _Possible#counts counts an initial state's witness N times.
       search.trackStatePossible(state);
-      if (hash === -1) fingerprintModelState(fingerprintState);
+      if (hash === -1) fingerprintModelState(fingerprintState, fingerprintOrder);
     }
     const isSeen =
       isInModel &&
@@ -1758,6 +1758,7 @@ const searchStates = (
       hasExcludedState = true;
       return undefined;
     }
+    if (!isCanonicalizedFirst) canonicalizeState(state);
     markSeenState(seenStates, hash, states.length);
     addState(state, fingerprintState, -1, undefined);
     return undefined;
@@ -1771,10 +1772,10 @@ const searchStates = (
     }
     const fingerprintState = isInModel ? getFingerprintState(successor.state) : successor.state;
     if (isInModel && search.isFingerprintedFirst) canonicalizeState(successor.state);
-    const hash = isInModel ? getModelStateHash(fingerprintState) : 0;
+    const hash = isInModel ? getModelStateHash(fingerprintState, fingerprintOrder) : 0;
     if (isInModel) {
       search.trackActionPossible(state, successor.state);
-      if (hash === -1) fingerprintModelState(fingerprintState);
+      if (hash === -1) fingerprintModelState(fingerprintState, fingerprintOrder);
     }
     const existing = isInModel
       ? useLazyFingerprintLookup && exploredTable === undefined
@@ -2121,7 +2122,9 @@ const searchStates = (
       depth: typed.generatedStates === 0 ? 0 : Math.max(typed.depth, 1),
       initialStates: typed.initialStates,
     };
-    if (liveness && options.livenessCheck !== "off") {
+    if (liveness && options.livenessCheck === "off") {
+      options.onProgress?.({ kind: "liveness-skipped", statistics });
+    } else if (liveness) {
       options.onProgress?.({
         kind: "liveness-started",
         branches: liveness.branches,
@@ -2174,7 +2177,9 @@ const searchStates = (
       // TLC's ModelChecker#doInit prints the initial state before it replays Init, which charges a lazy set's coverage again, and a state it can't print ends the run there.
       if (state && !(error instanceof TlaModuleError)) {
         try {
-          for (const value of state) formatValue(value);
+          captureOutput(() => {
+            for (const value of state) formatValue(value);
+          });
         } catch (formatError) {
           if (!(formatError instanceof TlaEvaluationError)) throw formatError;
           return skipReplay();
@@ -3038,6 +3043,8 @@ const searchStates = (
         : getGraphStates(finalLiveness),
       statistics: createResult("success"),
     });
+  } else if (liveness) {
+    options.onProgress?.({ kind: "liveness-skipped", statistics: createResult("success") });
   }
   const getLassoIndexes = (indexes: number[]) =>
     indexes.map((index) => lassoIndexes.get(index) ?? -1);

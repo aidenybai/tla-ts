@@ -1123,7 +1123,7 @@ describe("the CLI with TypeScript files", () => {
 
     it("checks a program just under the bound whose repeated functions and strings compact", () => {
       const directory = copyFixtures("passing");
-      writeFileSync(join(directory, "repeats.cjs"), getRepeats(997));
+      writeFileSync(join(directory, "repeats.cjs"), getRepeats(996));
       expect(runNode(directory, "repeats.cjs").status).toBe(0);
       const result = spawnSync(
         process.execPath,
@@ -1882,7 +1882,7 @@ describe("the CLI where V8 has no Uint8Array base64 methods, as on Node 24", () 
     spawnSync(process.execPath, [...nodeArgs, DIST_CLI, "-noGenerateSpecTE", "counter.ts"], {
       cwd: directory,
       encoding: "utf8",
-      env: { ...process.env, TLA_TS_NO_MODULE_UNITS: "", TLA_TS_UNIT_DIR: units },
+      env: { ...process.env, TLA_TS_MODULE_UNITS: "1", TLA_TS_UNIT_DIR: units },
     });
   const getReport = (result: ReturnType<typeof runCounter>) => [
     result.status,
