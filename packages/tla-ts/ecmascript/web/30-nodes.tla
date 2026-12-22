@@ -147,10 +147,11 @@ WebRemoveQuietly(s, node) ==
       s0 == IF WebState(s).hasFrames THEN WebCloseFrames(s, WebIncludingDescendants(s, node)) ELSE s
       s1 == WebDropLink(WebFocusRemoved(WebBeforeRemove(s0, node), node), node)
       s2 == IF WebState(s).hasForms \/ WebState(s).hasParserForm THEN WebControlsRemoved(s1, node, parent) ELSE s1
-      s3 == IF WebState(s2).hasShadows THEN WebSlotsRemoved(s2, node, parent) ELSE s2
+      s3 == WebStyleChanged(IF WebState(s2).hasShadows THEN WebSlotsRemoved(s2, node, parent) ELSE s2, parent)
       s4 == IF WebState(s3).definitions = <<>> THEN s3 ELSE IF WebIsConnected(s3, parent)
             THEN WebCallbackEach(s3, WebIncludingDescendants(s3, node), "disconnectedCallback", <<>>) ELSE s3
-  IN IF WebState(s4).hasObservers THEN WebAddTransient(s4, node, parent) ELSE s4
+      s5 == IF WebState(s4).hasOverlays THEN WebOverlaysRemoved(s4, WebIncludingDescendants(s4, node)) ELSE s4
+  IN IF WebState(s5).hasObservers THEN WebAddTransient(s5, node, parent) ELSE s5
 WebRemoveEachQuietly(s, nodes) == IF nodes = <<>> THEN s ELSE WebRemoveEachQuietly(WebRemoveQuietly(s, Head(nodes)), Tail(nodes))
 WebSetDocuments(s, nodes, doc) ==
   IF nodes = <<>> THEN s
@@ -185,7 +186,9 @@ WebInsertWith(s, node, parent, child, isSuppressed) ==
       noted == IF WebState(s1).hasScoped THEN WebNoteScoped(s1, entered) ELSE s1
       s2 == WebConnect(IF WebState(s1).definitions = <<>> THEN noted ELSE WebCustomConnected(noted, entered), entered)
   IN IF nodes = <<>> THEN s ELSE IF ~WebIsConnected(s1, parent) THEN s1
-     ELSE IF WebIsHtml(s1, parent, {N("script")}) THEN WebConnectScript(s2, parent) ELSE s2
+     ELSE IF WebIsHtml(s1, parent, {N("script")}) THEN WebConnectScript(s2, parent) ELSE WebStyleChanged(s2, parent)
+\* The steps of a style element whose text or children changed (HTML §4.2.6).
+WebStyleChanged(s, node) == IF WebIsHtml(s, node, {N("style")}) /\ WebIsConnected(s, node) THEN WebLoadStyle(s, node) ELSE s
 WebInsertEach(s, nodes, parent, child, doc) ==
   IF nodes = <<>> THEN s ELSE
   LET s1 == WebPutLink(WebAdopt(s, Head(nodes), doc), Head(nodes), parent, child)
@@ -393,8 +396,10 @@ WebReplaceData(s, node, offset, count, data) ==
       end == IntegerMin(offset + count, Len(old))
       s1 == WebQueueRecord(s, "characterData", node, [WebMutation EXCEPT !.old = Str(old)])
       s2 == SetSlots(s1, node, [data |-> SubSeq(old, 1, offset) \o data \o SubSeq(old, end + 1, Len(old))])
-  IN Ok(IF WebState(s2).ranges = <<>> THEN s2
-        ELSE WebMoveRanges(s2, [kind |-> "data", node |-> node, parent |-> Absent, offset |-> offset, count |-> end - offset, length |-> Len(data)]), Undefined)
+      parent == O(s, node).slots.parent
+      s3 == IF parent = Null THEN s2 ELSE WebStyleChanged(s2, parent)
+  IN Ok(IF WebState(s2).ranges = <<>> THEN s3
+        ELSE WebMoveRanges(s3, [kind |-> "data", node |-> node, parent |-> Absent, offset |-> offset, count |-> end - offset, length |-> Len(data)]), Undefined)
 WebSetData(s, node, data) == WebReplaceData(s, node, 0, Len(O(s, node).slots.data), data).s
 \* A count of code units that is no more than those of the data.
 WebCount(s, this, v) ==

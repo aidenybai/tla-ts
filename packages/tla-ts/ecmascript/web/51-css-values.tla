@@ -80,6 +80,7 @@ CssMatchNumber(g, ts, i) ==
        [] token.t \notin {"number", "dimension", "percentage"} -> <<>>
        [] unit \notin DOMAIN CssBases -> <<>>
        [] unit = <<>> /\ "length" \in bases /\ NumIsZero(n) -> CssOnly(CssNumberOf(PosZero, N("px")), i)
+       [] g.name = "integer" /\ unit = <<>> /\ token.value # Absent /\ CssInBounds(n, g) /\ NumLess(NumFromInt(2147483647), NumAbs(n)) -> CssOnly(CssNumberOf(NumFromInt(IF NumLess(n, PosZero) THEN -2147483647 ELSE 2147483647), unit), i)
        [] CssBases[unit] \notin bases \/ ~CssInBounds(n, g) \/ (g.name = "integer" /\ ~NumIsIntegral(n)) \/ (g.name = "integer" /\ token.value = Absent) -> <<>>
        [] OTHER -> CssOnly(CssNumberOf(IF NumIsZero(n) THEN PosZero ELSE n, unit), i)
 CssMatchType(g, ts, i) ==
@@ -103,9 +104,26 @@ CssMatchType(g, ts, i) ==
        [] name = "timeline-range-name" ->
             IF token.t = "ident" /\ WebLower(token.v) \in {N("cover"), N("contain"), N("entry"), N("exit"), N("entry-crossing"), N("exit-crossing"), N("scroll")} THEN CssOnly(CssWord(WebLower(token.v)), i) ELSE <<>>
        [] name \in {"top", "right", "bottom", "left"} -> CssMatchNumber([g EXCEPT !.name = "length"], ts, i) \o (IF CssIsWord(ts, i, N("auto")) THEN CssOnly(CssWord(N("auto")), i) ELSE <<>>)
+       [] name = "unicode-range-token" -> CssMatchRange(ts, i)
        [] name \in DOMAIN CssTypes -> CssMatch(CssTypes[name], ts, i)
        [] name \in DOMAIN CssFunctions -> CssMatch(CssFunctions[name], ts, i)
        [] OTHER -> <<>>
+\* A range of characters (CSS Syntax §7), which other tokens spell.
+CssMatchRange(ts, i) ==
+  LET ends == {k \in i..Len(ts) : CssIsChar(ts, k, 44)}
+      end == IF ends = {} THEN Len(ts) + 1 ELSE CHOOSE k \in ends : \A other \in ends : k <= other
+      text == WebUpper(CssRawText(SubSeq(ts, i, end - 1)))
+      body == SubSeq(text, 3, Len(text))
+      sides == WebSplitOn(body, 45)
+      IsHex(units) == units # <<>> /\ Len(units) <= 6 /\ Range(units) \subseteq WebHexDigits
+      stars == {k \in DOMAIN body : body[k] = 63}
+      isWild == stars # {} /\ Len(body) <= 6 /\ \A k \in DOMAIN body : (k \in stars \/ body[k] \in WebHexDigits) /\ (k \in stars /\ k < Len(body) => k + 1 \in stars)
+      Of(units) == WebHexValue(units, 1, 0)
+      from == IF isWild THEN Of([k \in DOMAIN body |-> IF k \in stars THEN 48 ELSE body[k]]) ELSE Of(sides[1])
+      to == IF isWild THEN Of([k \in DOMAIN body |-> IF k \in stars THEN 70 ELSE body[k]]) ELSE Of(sides[Len(sides)])
+      Hex(n) == WebUpper(WebHexText(n))
+      isWell == Len(text) > 2 /\ text[1] = 85 /\ text[2] = 43 /\ (isWild \/ (Len(sides) <= 2 /\ \A k \in DOMAIN sides : IsHex(sides[k])))
+  IN IF ~isWell THEN <<>> ELSE IF from > to \/ to > 1114111 THEN <<>> ELSE <<[i |-> end, v |-> <<[t |-> "raw", v |-> N("U+") \o Hex(from) \o (IF from = to THEN <<>> ELSE <<45>> \o Hex(to))]>>]>>
 \* A token kept as it is.
 CssRawPart(token) ==
   LET inner == CssNoSpace(token.args) IN
@@ -315,6 +333,22 @@ CssIdentUnit(units, i) ==
 WebHexText(n) == (IF n < 16 THEN <<>> ELSE WebHexText(n \div 16)) \o <<IF n % 16 < 10 THEN 48 + (n % 16) ELSE 87 + (n % 16)>>
 CssStringText(units) ==
   <<34>> \o ConcatMap(units, LAMBDA c : CASE c = 0 -> <<65533>> [] c < 32 \/ c = 127 -> <<92>> \o WebHexText(c) \o <<32>> [] c \in {34, 92} -> <<92, c>> [] OTHER -> <<c>>) \o <<34>>
+\* A function's arguments without the ones that say what is so without them.
+CssShortArgs(name, args) ==
+  LET n == Len(args)
+      IsWordAt(i, word) == IF i \in 1..n THEN args[i] = CssWord(word) ELSE FALSE
+      IsCommaAt(i) == IF i \in 1..n THEN args[i] = CssChar(44) ELSE FALSE
+      isEllipse == IsWordAt(1, N("ellipse"))
+      shape == IF isEllipse THEN 1 ELSE 0
+      far == IF IsWordAt(shape + 1, N("farthest-corner")) THEN shape + 1 ELSE shape
+      isCircle == IsWordAt(1, N("circle"))
+      isFar == isCircle /\ IsWordAt(2, N("farthest-corner"))
+      rest == SubSeq(args, far + 1, n)
+  IN CASE name \in {N("counter"), N("counters")} /\ IsCommaAt(n - 1) /\ IsWordAt(n, N("decimal")) -> SubSeq(args, 1, n - 2)
+       [] name \in {N("linear-gradient"), N("repeating-linear-gradient")} /\ IsWordAt(1, N("to")) /\ IsWordAt(2, N("bottom")) /\ IsCommaAt(3) -> SubSeq(args, 4, n)
+       [] name \in {N("radial-gradient"), N("repeating-radial-gradient")} ->
+            IF isFar THEN <<args[1]>> \o SubSeq(args, 3, n) ELSE IF far = 0 THEN args ELSE IF rest # <<>> /\ rest[1] = CssChar(44) THEN Tail(rest) ELSE rest
+       [] OTHER -> args
 CssPartText(part) ==
   CASE part.t \in {"word", "raw"} -> part.v
     [] part.t = "name" -> IF part.v # <<>> /\ part.v[1] = 35 THEN part.v ELSE CssIdentText(part.v)
@@ -326,7 +360,7 @@ CssPartText(part) ==
     [] part.t = "math" -> CssMathText(part.tree, part.base)
     [] part.t = "block" -> <<part.v>> \o CssText(part.args) \o <<CssClosers[part.v]>>
     [] part.t = "space" -> <<>>
-    [] OTHER -> CssIdentText(part.v) \o <<40>> \o CssText(part.args) \o <<41>>
+    [] OTHER -> CssIdentText(part.v) \o <<40>> \o CssText(CssShortArgs(WebLower(part.v), part.args)) \o <<41>>
 CssText(parts) ==
   ConcatMap([i \in DOMAIN parts |-> i], LAMBDA i : (IF i = 1 \/ (parts[i].t = "char" /\ parts[i].v = 44) THEN <<>> ELSE <<32>>) \o CssPartText(parts[i]))
 CssUnitOf(base) ==

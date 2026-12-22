@@ -1,4 +1,4 @@
-import { fork } from "node:child_process";
+import { execFileSync, fork } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, extname, join, relative } from "node:path";
@@ -128,25 +128,40 @@ const MIME_TYPES = new Map([
 
 const REPLACED_SCRIPTS = new Map([["resources/testharnessreport.js", REPORT_SCRIPT]]);
 
+// A checkout can lack files that the suite has, unlike files that the suite asks for since they don't exist.
+const suitePaths = existsSync(join(root, ".git"))
+  ? new Set(
+      execFileSync("git", ["-C", root, "ls-tree", "-r", "--name-only", "HEAD"], {
+        encoding: "utf8",
+        maxBuffer: 2 ** 26,
+      }).split("\n"),
+    )
+  : undefined;
+
 const readResource = (path: string): PageResource[] => {
   const type = MIME_TYPES.get(extname(path));
   const replaced = REPLACED_SCRIPTS.get(path);
-  return type === undefined ||
-    (replaced === undefined && !existsSync(join(root, REWRITES.get(path) ?? path)))
-    ? []
-    : [{ url: `${ORIGIN}/${path}`, type, source: replaced ?? readSource(path) }];
+  if (type === undefined) return [];
+  const url = `${ORIGIN}/${path}`;
+  if (replaced === undefined && !existsSync(join(root, REWRITES.get(path) ?? path))) {
+    return suitePaths === undefined || suitePaths.has(path)
+      ? []
+      : [{ url, type: "text/html", source: "", status: 404 }];
+  }
+  return [{ url, type, source: replaced ?? readSource(path) }];
 };
 
 const isPageUrl = (url: string) => URL.canParse(url) && new URL(url).origin === ORIGIN;
 
-const isScriptOrPage = (resource: PageResource) =>
-  resource.type === "text/html" || resource.type === "text/javascript";
+const canNamePaths = (resource: PageResource) =>
+  ["text/css", "text/html", "text/javascript"].includes(resource.type);
 
 // The files that some text of a page names, by a link in markup or as a script's string.
 const getNamedPaths = (text: string, url: string) =>
   [
     ...text.matchAll(/\b(?:src|href)\s*=\s*["']?([^"'\s>]+)/g),
-    ...text.matchAll(/["'`]([^"'`\s<>]+\.(?:html?|json|txt))\b[^"'`\s<>]*["'`]/g),
+    ...text.matchAll(/["'`]([^"'`\s<>]+\.(?:css|html?|json|txt))\b[^"'`\s<>]*["'`]/g),
+    ...text.matchAll(/url\(\s*["'`]?([^"'`\s<>)]+\.css)/g),
   ]
     .map((match) => URL.parse(match[1], url)?.href ?? "")
     .filter(isPageUrl)
@@ -170,9 +185,12 @@ const getResources = (id: string, markup: string): PageResource[] => {
     for (const resource of readResource(path)) {
       resources.set(path, resource);
       // A script's strings are relative to the page that runs it.
-      if (isScriptOrPage(resource) && !path.startsWith("resources/")) {
+      if (canNamePaths(resource) && !path.startsWith("resources/")) {
         waiting.push(
-          ...getNamedPaths(resource.source, resource.type === "text/html" ? resource.url : base),
+          ...getNamedPaths(
+            resource.source,
+            resource.type === "text/javascript" ? base : resource.url,
+          ),
         );
       }
     }

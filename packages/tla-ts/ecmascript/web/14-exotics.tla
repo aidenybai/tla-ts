@@ -86,3 +86,38 @@ WebSame(s, this, key, name, slots) ==
   LET same == O(s, this).slots
       made == WebAlloc(s, name, slots)
   IN IF key \in DOMAIN same THEN Ok(s, same[key]) ELSE Ok(SetSlots(made.s, this, key :> made.v), made.v)
+
+\* Maplike and setlike objects (§3.7.11 and §3.7.12), whose entries an ECMAScript Map or Set holds in the slot
+\* backing.
+WebLikeNew(s, isMap) ==
+  IF isMap THEN Alloc(s, MakeObject(Intrinsic(s, "MapPrototype"), "map", [mapData |-> <<>>])) ELSE Alloc(s, MakeObject(Intrinsic(s, "SetPrototype"), "set", [setData |-> <<>>]))
+WebLikeBacking(s, this, isMap) ==
+  LET made == WebLikeNew(s, isMap)
+      kept == WebSlotOr(s, this, "backing", Absent)
+  IN IF kept # Absent THEN [s |-> s, v |-> kept] ELSE [s |-> SetSlots(made.s, this, [backing |-> made.v]), v |-> made.v]
+WebLikeItems(s, this) ==
+  LET kept == WebSlotOr(s, this, "backing", Absent) IN
+  IF kept = Absent THEN <<>> ELSE SelectSeq(IF O(s, kept).class = "map" THEN MapData(s, kept) ELSE SetData(s, kept), LAMBDA one : one # Empty)
+WebLikeEach(s, this, backing, isMap, callback, thisArg, i) ==
+  LET list == IF isMap THEN MapData(s, backing) ELSE SetData(s, backing)
+      r == Call(s, callback, thisArg, IF isMap THEN <<list[i].value, list[i].key, this>> ELSE <<list[i], list[i], this>>)
+  IN IF i > Len(list) THEN Ok(s, Undefined) ELSE IF list[i] = Empty THEN WebLikeEach(s, this, backing, isMap, callback, thisArg, i + 1)
+     ELSE IF IsAbrupt(r) THEN r ELSE WebLikeEach(r.s, this, backing, isMap, callback, thisArg, i + 1)
+\* An operation on such an object, which another operation can call with converted values.
+WebLikeCall(s, this, isMap, m, args) ==
+  LET kept == WebLikeBacking(s, this, isMap)
+      r == IF isMap THEN MapBuiltin(kept.s, Undefined, m, kept.v, args, Undefined) ELSE SetBuiltin(kept.s, Undefined, m, kept.v, args, Undefined)
+  IN IF m \in {"set", "add"} THEN Ok(r.s, this) ELSE r
+WebLikeOperation(s, this, name, kind, m, args, keyType, valueType) ==
+  LET isMap == kind = "maplike"
+      kept == WebLikeBacking(s, this, isMap)
+      needed == IF m = "set" THEN 2 ELSE IF m \in {"has", "get", "delete", "add", "forEach"} THEN 1 ELSE 0
+      key == WebConvert(s, Arg(args, 1), keyType)
+      value == WebConvert(key.s, Arg(args, 2), valueType)
+      Real(v) == IF IsNumber(v) THEN CanonicalizeKeyedCollectionKey(v) ELSE v
+  IN CASE ~WebIs(s, this, name) \/ Len(args) < needed -> ThrowTypeError(s)
+       [] m = "forEach" -> IF IsCallable(s, args[1]) THEN WebLikeEach(kept.s, this, kept.v, isMap, args[1], Arg(args, 2), 1) ELSE ThrowTypeError(s)
+       [] needed = 0 -> WebLikeCall(s, this, isMap, m, <<>>)
+       [] IsAbrupt(key) -> key
+       [] m = "set" -> IF IsAbrupt(value) THEN value ELSE WebLikeCall(value.s, this, isMap, m, <<Real(Val(key)), Val(value)>>)
+       [] OTHER -> WebLikeCall(key.s, this, isMap, m, <<Real(Val(key))>>)

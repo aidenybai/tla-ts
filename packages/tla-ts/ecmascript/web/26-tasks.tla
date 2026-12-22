@@ -86,6 +86,9 @@ WebRunTask(s, timer) ==
     [] task.kind = "selection" ->
          LET s1 == SetWebPage(s, [hasSelectionTask |-> FALSE]) IN WebFire(s1, WebPage(s1).document, N("selectionchange")).s
     [] task.kind = "toggle" -> WebToggled(s, task)
+    [] task.kind = "toggling" -> WebRunToggling(s, task)
+    [] task.kind = "event" -> WebFireWith(s, task.target, task.iface, task.type, task.init).s
+    [] task.kind = "selectionChanged" -> WebFireWith(SetSlots(s, task.element, [isChanging |-> FALSE]), task.element, "Event", N("selectionchange"), [bubbles |-> True]).s
     [] task.kind = "navigate" -> WebNavigate(s, task.url).s
     [] task.kind = "message" -> WebRunMessage(s, task)
     [] task.kind = "port" -> WebRunPort(s, task)

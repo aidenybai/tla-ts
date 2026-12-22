@@ -294,7 +294,7 @@ export const createTypeWriter = (idl: WebIdl) => {
       return `[k |-> ${getText(name)}]`;
     }
     const typedef = idl.typedefs.get(name);
-    if (typedef !== undefined) return write(typedef, attributes);
+    if (typedef !== undefined) return write(typedef, annotations);
     if (idl.enums.has(name)) return `[k |-> "enum", name |-> ${getText(name)}]`;
     if (idl.dictionaries.has(name)) return `[k |-> "dictionary", name |-> ${getText(name)}]`;
     if (idl.callbacks.has(name)) {
@@ -679,7 +679,8 @@ export const writeWebTables = (
         return `[name |-> ${getUnits(contentName)}, attribute |-> <<${getText(name)}, ${getText(attribute.name)}>>, mode |-> "${reflect?.name ?? ""}", t |-> ${attribute.type}, default |-> ${defaultValue}, range |-> ${limits}]`;
       };
       const canReflect =
-        contentName !== undefined && getInclusiveAncestors(idl, name).includes("Element");
+        contentName !== undefined &&
+        (name === "ElementInternals" || getInclusiveAncestors(idl, name).includes("Element"));
       const isLenient = getAttribute(attribute.attributes, "LegacyLenientThis") !== undefined;
       const wrong = isLenient ? "Ok(s, Undefined)" : "ThrowTypeError(s)";
       const guard = (body: string) =>
@@ -804,17 +805,25 @@ export const writeWebTables = (
         overloads.some((overload) => getAttribute(overload.extAttrs, "Default") !== undefined);
       const isDefaulted = isDefaultJson && implemented.has("WebDefaultToJson");
       const isImplemented = implemented.has(operator);
-      record(overloads[0], `${name}.${operation.name}()`, isImplemented || isDefaulted);
+      const isItem =
+        !isImplemented &&
+        operation.name === "item" &&
+        overloads[0].special === "getter" &&
+        overloads[0].arguments[0]?.idlType.idlType === "unsigned long" &&
+        implemented.has(`${models.get(name) ?? name}_at`);
+      record(overloads[0], `${name}.${operation.name}()`, isImplemented || isDefaulted || isItem);
       const id = operation.isStatic ? `static ${operation.name}` : operation.name;
       const hasReactions =
         implemented.has("WebReact") &&
         overloads.some((overload) => getAttribute(overload.extAttrs, "CEReactions") !== undefined);
       const isPromise = overloads.some((overload) => overload.idlType?.generic === "Promise");
       const isReceiverless = operation.isStatic || definition.kind === "namespace";
-      if (isImplemented) {
-        const call = hasReactions
-          ? `WebReact(${operator}(WebReactions(r.s), Val(r).this, Val(r).args))`
-          : `${operator}(r.s, Val(r).this, Val(r).args)`;
+      if (isImplemented || isItem) {
+        const call = isItem
+          ? "WebItemOr(r.s, Val(r).this, Val(r).args[1])"
+          : hasReactions
+            ? `WebReact(${operator}(WebReactions(r.s), Val(r).this, Val(r).args))`
+            : `${operator}(r.s, Val(r).this, Val(r).args)`;
         const body = `LET r == WebOperation(s, ${getText(name)}, ${getBoolean(isReceiverless)}, this, args, ${writeOverloads(overloads)}) IN IF IsAbrupt(r) THEN r ELSE ${call}`;
         arms.push(`m = ${getText(id)} -> ${isPromise ? `WebPromise(${body})` : body}`);
       } else if (isDefaulted) {
@@ -869,14 +878,34 @@ export const writeWebTables = (
           : member.type === "async_iterable" && types.length === 1
             ? "asyncValue"
             : member.type;
+      const isCollection = member.type === "maplike" || member.type === "setlike";
+      const isReadonly = "readonly" in member && member.readonly === true;
+      const likes = isCollection
+        ? [
+            "entries",
+            "forEach",
+            "has",
+            "keys",
+            "values",
+            ...(member.type === "maplike" ? ["get"] : []),
+            ...(isReadonly ? [] : ["clear", "delete", member.type === "maplike" ? "set" : "add"]),
+          ].filter((method) => !operations.has(method))
+        : [];
       propertyLines.push(
-        `[t |-> "iterable", o |-> "Web${name}Prototype", interface |-> ${getText(name)}, kind |-> "${kind}", isReadonly |-> ${getBoolean("readonly" in member && member.readonly === true)}]`,
+        `[t |-> "iterable", o |-> "Web${name}Prototype", interface |-> ${getText(name)}, kind |-> "${kind}", names |-> ${getTuple(likes.map(getText))}]`,
       );
+      if (isCollection) {
+        const valueType = types.at(-1);
+        arms.push(
+          `m \\in {${["size", ...likes].map(getText).join(", ")}} -> WebLikeOperation(s, this, ${getText(name)}, ${getText(member.type)}, m, args, ${writeType(types[0], [])}, ${valueType === undefined ? "Absent" : writeType(valueType, [])})`,
+        );
+      }
       const hasEntries = kind === "pair" ? implemented.has(`${name}_pairs`) : false;
       record(
         member,
         `${name}[Symbol.iterator]()`,
         kind === "value" ||
+          isCollection ||
           hasEntries ||
           (kind === "asyncValue" && implemented.has(`${name}_iterate`)),
       );
@@ -916,7 +945,7 @@ export const writeWebTables = (
     );
     if (hasIndexedGetter && iterables.length === 0) {
       propertyLines.push(
-        `[t |-> "iterable", o |-> "Web${name}Prototype", interface |-> ${getText(name)}, kind |-> "indexed", isReadonly |-> TRUE]`,
+        `[t |-> "iterable", o |-> "Web${name}Prototype", interface |-> ${getText(name)}, kind |-> "indexed", names |-> <<>>]`,
       );
     }
     builtins.push(

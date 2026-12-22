@@ -51,6 +51,7 @@ WebLoadScript(s, element, url, isParserInserted, isAsync) ==
       queued == [kind |-> "script", element |-> element, code |-> resource.code]
   IN CASE WebAttrOrAbsent(s, element, N("src")) = <<>> \/ ~url.ok -> WebQueueFire(s, element, N("error"))
        [] resource = Absent -> WebStopWhere("a script that the page's host doesn't have")
+       [] resource.status = 404 -> WebQueueFire(s1, element, N("error"))
        [] resource.code = 0 -> WebStopWhere("a script whose resource isn't JavaScript")
        [] isAsync \/ ~isParserInserted ->
             WebAddTimer(SetWebPage(s1, [delays |-> WebPage(s1).delays \cup {element}]), NumFromInt(0), queued).s
@@ -79,21 +80,39 @@ HTMLScriptElement_set_async(s, this, v) ==
       i == WebAttrAt(s, this, Null, N("async"))
   IN Ok(IF v = True THEN WebPutAttr(s1, this, Null, Null, N("async"), <<>>) ELSE IF i = 0 THEN s1 ELSE WebRemoveAttr(s1, this, i), Undefined)
 
-\* Style sheets (§4.2.4 and §4.2.6). The model has no CSS, so only a sheet's load shows.
-WebLoadStyle(s, element) == WebInPage(s, WebPageOfNode(s, element), LAMBDA t : [s |-> WebLoadStyleIn(t, element)]).s
+\* Style sheets (§4.2.4 and §4.2.6), whose rules the CSS model reads when something asks for them.
+WebLoadStyle(s, element) == WebInPage(WebPrefer(s, element), WebPageOfNode(s, element), LAMBDA t : [s |-> WebLoadStyleIn(t, element)]).s
+\* The first title of a document's sheets is its preferred set's (CSSOM §6.2.2).
+WebRels(s, element) == Range(WebSplit(WebLower(WebAttrOr(s, element, N("rel"), <<>>)), 1, 1, <<>>))
+WebPrefer(s, element) ==
+  LET doc == O(s, element).slots.doc
+      title == WebAttrOr(s, element, N("title"), <<>>)
+  IN IF title = <<>> \/ "preferred" \in DOMAIN O(s, doc).slots \/ N("alternate") \in WebRels(s, element) \/ WebHasAttr(s, element, N("disabled")) \/ WebIsShadowRoot(s, WebRoot(s, element)) THEN s
+     ELSE SetSlots(s, doc, [preferred |-> title])
+WebPreloads == {N("audio"), N("document"), N("embed"), N("fetch"), N("font"), N("image"), N("json"), N("object"), N("script"), N("style"), N("text"), N("track"), N("video"), N("worker")}
 WebLoadStyleIn(s, element) ==
-  LET rels == Range(WebSplit(WebLower(WebAttrOr(s, element, N("rel"), <<>>)), 1, 1, <<>>))
+  LET rels == WebRels(s, element)
       href == WebAttrOr(s, element, N("href"), <<>>)
       url == WebEncodingParse(s, O(s, element).slots.doc, href)
       type == WebLower(WebAttrOr(s, element, N("type"), N("text/css")))
+      resource == WebResourceOf(url.url)
+      isSheet == N("stylesheet") \in rels
+      isPreload == N("preload") \in rels /\ WebLower(WebAttrOr(s, element, N("as"), <<>>)) \in WebPreloads
+      isWanted == IF isSheet THEN type \in {<<>>, N("text/css")} /\ ~WebHasAttr(s, element, N("disabled")) /\ (N("alternate") \in rels => WebAttrOr(s, element, N("title"), <<>>) # <<>>) ELSE isPreload \/ N("prefetch") \in rels
+      Loaded == IF resource.status # 200 \/ (isSheet /\ resource.type # N("text/css")) THEN N("error") ELSE N("load")
   IN CASE WebPageOfNode(s, element) = 0 -> s
-       [] WebIsHtml(s, element, {N("style")}) -> IF type \in {<<>>, N("text/css")} THEN WebQueueFire(s, element, N("load")) ELSE s
-       [] href = <<>> \/ rels \cap {N("stylesheet"), N("preload"), N("modulepreload"), N("prefetch"), N("manifest")} = {} -> s
-       [] rels \cap {N("preload"), N("modulepreload"), N("prefetch"), N("manifest"), N("alternate")} # {} -> WebStopWhere("a link that loads a resource")
+       [] ~WebIsHtml(s, element, {N("link")}) -> IF type \in {<<>>, N("text/css")} THEN WebQueueFire(s, element, N("load")) ELSE s
+       [] href = <<>> \/ rels = {} -> s
+       [] N("modulepreload") \in rels -> WebStopWhere("a link that loads a module")
+       [] ~isWanted -> s
        [] ~url.ok -> WebQueueFire(s, element, N("error"))
-       [] WebResourceOf(url.url) = Absent -> WebStopWhere("a style sheet that the page's host doesn't have")
-       [] OTHER -> WebQueueFire(s, element, N("load"))
-
+       [] resource = Absent -> WebStopWhere("a style sheet that the page's host doesn't have")
+       [] OTHER -> WebQueueFire(s, element, Loaded)
+\* Loads an element's sheet again after a change to what it is made of.
+WebLinkAttributes == {N("rel"), N("href"), N("type"), N("disabled"), N("as"), N("crossorigin")}
+WebLinkChanged(s, element, local, value) ==
+  LET s1 == IF local = N("disabled") /\ value = Null THEN SetSlots(s, element, [isEnabled |-> TRUE]) ELSE s
+  IN IF local \notin WebLinkAttributes \/ ~WebIsConnected(s, element) THEN s1 ELSE WebLoadStyle(s1, element)
 \* The end of a page's parsing (§13.2.7).
 WebSetReadiness(s, doc, readiness) == WebFire(SetSlots(s, doc, [readiness |-> readiness]), doc, N("readystatechange")).s
 WebRunDeferred(s) ==

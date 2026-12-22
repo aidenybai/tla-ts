@@ -1,5 +1,5 @@
 \* Custom elements (HTML §4.13). The agent's definitions are those of every registry, each
-\* [registry, name, local, constructor, observed, callbacks, isShadowless, isInternalless, stack], whose
+\* [registry, name, local, constructor, observed, callbacks, isShadowless, isInternalless, isAssociated, stack], whose
 \* stack is its construction stack. An element's slot definition is its place there, or 0, state its
 \* custom element state where that isn't "undefined" or "uncustomized", queue its reactions, and is
 \* its is value. The agent's reactions is the custom element reactions stack, and backup its backup
@@ -145,7 +145,7 @@ WebUpgrade(s, element, i) ==
       s4 == WebPopConstruction(r.s, i)
   IN IF WebCustomState(s, element) # "undefined" THEN Ok(s, Undefined)
      ELSE IF IsAbrupt(r) THEN [r EXCEPT !.s = SetSlots(s4, element, [definition |-> 0, state |-> "failed", queue |-> <<>>])]
-     ELSE Ok(SetSlots(s4, element, [state |-> "custom"]), Undefined)
+     ELSE Ok(IF WebIsAssociated(s4, element) THEN WebNoteAssociated(SetSlots(s4, element, [state |-> "custom"]), element) ELSE SetSlots(s4, element, [state |-> "custom"]), Undefined)
 WebUpgradeAttrs(s, element, attrs) ==
   IF attrs = <<>> THEN s
   ELSE LET attr == Head(attrs)
@@ -210,11 +210,14 @@ WebLifecycle ==
   <<<<"connectedCallback", SV("connectedCallback")>>, <<"disconnectedCallback", SV("disconnectedCallback")>>,
     <<"connectedMoveCallback", SV("connectedMoveCallback")>>, <<"adoptedCallback", SV("adoptedCallback")>>,
     <<"attributeChangedCallback", SV("attributeChangedCallback")>>>>
-WebReadLifecycle(s, prototype, i, acc) ==
-  IF i > Len(WebLifecycle) THEN Ok(s, acc) ELSE
-  LET r == Get(s, prototype, WebLifecycle[i][2]) IN
-  IF IsAbrupt(r) THEN r ELSE IF Val(r) = Undefined THEN WebReadLifecycle(r.s, prototype, i + 1, acc)
-  ELSE IF ~IsCallable(r.s, Val(r)) THEN ThrowTypeError(r.s) ELSE WebReadLifecycle(r.s, prototype, i + 1, (WebLifecycle[i][1] :> Val(r)) @@ acc)
+WebFormLifecycle ==
+  <<<<"formAssociatedCallback", SV("formAssociatedCallback")>>, <<"formResetCallback", SV("formResetCallback")>>, <<"formDisabledCallback", SV("formDisabledCallback")>>,
+    <<"formStateRestoreCallback", SV("formStateRestoreCallback")>>>>
+WebReadLifecycle(s, prototype, names, i, acc) ==
+  IF i > Len(names) THEN Ok(s, acc) ELSE
+  LET r == Get(s, prototype, names[i][2]) IN
+  IF IsAbrupt(r) THEN r ELSE IF Val(r) = Undefined THEN WebReadLifecycle(r.s, prototype, names, i + 1, acc)
+  ELSE IF ~IsCallable(r.s, Val(r)) THEN ThrowTypeError(r.s) ELSE WebReadLifecycle(r.s, prototype, names, i + 1, (names[i][1] :> Val(r)) @@ acc)
 WebReadStrings(s, constructor, key) ==
   LET v == Get(s, constructor, key)
       r == WebConvert(v.s, Val(v), [k |-> "sequence", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]])
@@ -222,13 +225,15 @@ WebReadStrings(s, constructor, key) ==
 WebReadDefinition(s, constructor) ==
   LET prototype == Get(s, constructor, SV("prototype")) IN
   IF IsAbrupt(prototype) THEN prototype ELSE IF ~IsObject(Val(prototype)) THEN ThrowTypeError(prototype.s) ELSE
-  LET callbacks == WebReadLifecycle(prototype.s, Val(prototype), 1, <<>>) IN IF IsAbrupt(callbacks) THEN callbacks ELSE
+  LET callbacks == WebReadLifecycle(prototype.s, Val(prototype), WebLifecycle, 1, <<>>) IN IF IsAbrupt(callbacks) THEN callbacks ELSE
   LET observed == IF "attributeChangedCallback" \in DOMAIN Val(callbacks) THEN WebReadStrings(callbacks.s, constructor, SV("observedAttributes"))
                   ELSE Ok(callbacks.s, {}) IN IF IsAbrupt(observed) THEN observed ELSE
   LET disabled == WebReadStrings(observed.s, constructor, SV("disabledFeatures")) IN IF IsAbrupt(disabled) THEN disabled ELSE
   LET associated == Get(disabled.s, constructor, SV("formAssociated")) IN IF IsAbrupt(associated) THEN associated ELSE
-  IF ToBooleanValue(Val(associated)) THEN WebStopWhere("a form-associated custom element")
-  ELSE Ok(associated.s, [constructor |-> constructor, callbacks |-> Val(callbacks), observed |-> Val(observed), stack |-> <<>>,
+  LET isAssociated == ToBooleanValue(Val(associated))
+      forms == IF isAssociated THEN WebReadLifecycle(associated.s, Val(prototype), WebFormLifecycle, 1, <<>>) ELSE Ok(associated.s, <<>>)
+  IN IF IsAbrupt(forms) THEN forms
+  ELSE Ok(IF isAssociated THEN SetWebState(forms.s, [hasAssociated |-> TRUE, hasForms |-> TRUE]) ELSE forms.s, [constructor |-> constructor, isAssociated |-> isAssociated, callbacks |-> Val(callbacks) @@ Val(forms), observed |-> Val(observed), stack |-> <<>>,
                          isShadowless |-> N("shadow") \in Val(disabled), isInternalless |-> N("internals") \in Val(disabled)])
 WebDefinitionsOf(s, registry) == SelectSeq(WebState(s).definitions, LAMBDA x : x.registry = registry)
 WebUpgradeIn(s, registry, documents, i) ==

@@ -25,9 +25,11 @@ WebAttachShadow(s, element, init, registry) ==
 Element_attachShadow(s, this, a) ==
   LET doc == O(s, this).slots.doc
       registry == IF "customElementRegistry" \in DOMAIN a[1] THEN a[1]["customElementRegistry"] ELSE WebDocumentRegistry(s, doc)
-  IN IF WebIsForeignRegistry(s, registry, doc) THEN WebThrow(s, "NotSupportedError") ELSE WebAttachShadow(s, this, [mode |-> IF a[1]["mode"] = SV("open") THEN "open" ELSE "closed",
+  IN IF WebIsForeignRegistry(s, registry, doc) THEN WebThrow(s, "NotSupportedError") ELSE WebMarkInternal(this, WebAttachShadow(s, this, [mode |-> IF a[1]["mode"] = SV("open") THEN "open" ELSE "closed",
                                  assignment |-> IF a[1]["slotAssignment"] = SV("manual") THEN "manual" ELSE "named",
-                                 delegates |-> a[1]["delegatesFocus"], clonable |-> a[1]["clonable"], serializable |-> a[1]["serializable"]], registry)
+                                 delegates |-> a[1]["delegatesFocus"], clonable |-> a[1]["clonable"], serializable |-> a[1]["serializable"]], registry))
+\* A shadow root that a custom element's internals may tell of.
+WebMarkInternal(element, r) == IF IsAbrupt(r) \/ WebCustomState(r.s, element) \in {"precustomized", "custom"} THEN r ELSE Ok(SetSlots(r.s, Val(r), [isInternal |-> FALSE]), Val(r))
 Element_get_shadowRoot(s, this) ==
   LET shadow == WebShadowOf(s, this) IN Ok(s, IF shadow = Null \/ O(s, shadow).slots.mode = "closed" THEN Null ELSE shadow)
 ShadowRoot_get_mode(s, this) == Ok(s, IF O(s, this).slots.mode = "open" THEN SV("open") ELSE SV("closed"))

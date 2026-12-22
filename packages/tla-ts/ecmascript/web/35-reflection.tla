@@ -4,7 +4,8 @@
 WebSetText(s, element, local, units) == Ok(WebPutAttr(s, element, Null, Null, local, units), Undefined)
 WebDropAttr(s, element, local) ==
   LET i == WebAttrAt(s, element, Null, local) IN Ok(IF i = 0 THEN s ELSE WebRemoveAttr(s, element, i), Undefined)
-WebReflectGet(s, this, r) ==
+WebReflectGet(s, this, r) == IF WebIs(s, this, "ElementInternals") THEN WebInternalsGet(s, this, r) ELSE WebReflectAttr(s, this, r)
+WebReflectAttr(s, this, r) ==
   LET text == WebAttrOrAbsent(s, this, r.name)
       units == IF text = Absent THEN <<>> ELSE text
       default == IF r.default # Absent THEN r.default ELSE IF r.mode = "ReflectNonNegative" THEN IntV(-1) ELSE IntV(IF r.mode \in {"ReflectPositive", "ReflectPositiveWithFallback"} THEN 1 ELSE 0)
@@ -23,7 +24,8 @@ WebReflectGet(s, this, r) ==
        [] r.t.k = "interface" /\ r.t.name = "DOMTokenList" ->
             WebSame(s, this, "tokens " \o r.attribute[2], "DOMTokenList", [element |-> this, local |-> r.name])
        [] OTHER -> WebStop(r.attribute)
-WebReflectSet(s, this, r, v) ==
+WebReflectSet(s, this, r, v) == IF WebIs(s, this, "ElementInternals") THEN WebInternalsSet(s, this, r, v) ELSE WebReflectAttrSet(s, this, r, v)
+WebReflectAttrSet(s, this, r, v) ==
   LET isPositive == r.mode \in {"ReflectPositive", "ReflectPositiveWithFallback"}
       isInRange == v.value.k = "int" /\ v.value.i >= (IF isPositive THEN 1 ELSE 0)
       number == IF isInRange THEN v ELSE IF r.default # Absent THEN r.default ELSE IntV(IF isPositive THEN 1 ELSE 0)

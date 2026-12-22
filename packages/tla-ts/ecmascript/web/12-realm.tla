@@ -27,7 +27,7 @@ WebInterfaceObjects(s, realm, x) ==
 WebAgentStart ==
   [hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, handles |-> <<>>, nextHandle |-> 1, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
    isReporting |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, isFocusShown |-> TRUE, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
-   backup |-> <<>>, isBackupRunning |-> FALSE, hasObservers |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasForms |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
+   backup |-> <<>>, isBackupRunning |-> FALSE, hasObservers |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, hasForms |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
 
 \* What the agent keeps for each Window and its document: container is the element that embeds it,
 \* and opener the Window that opened it, each Null where there is none. A page is initial until it
@@ -74,7 +74,21 @@ AddWebIterable(s, owner, p) ==
             IN WithValue(each.s, SV("forEach"), each.v, TRUE)
        [] p.kind = "asyncValue" ->
             LET values == Method(s, SV("values"), "values", 0) IN WithValue(WithValue(values.s, SV("values"), values.v, TRUE), SymAsyncIterator, values.v, FALSE)
-       [] OTHER -> s
+       [] OTHER -> \* A maplike or setlike declaration (§3.7.11 and §3.7.12).
+            LET isMap == p.kind = "maplike"
+                main == IF isMap THEN "entries" ELSE "values"
+                size == BuiltinForKey(s, <<family, "size">>, 0, SV("size"), N("get"))
+                s1 == SetO(size.s, owner, PutProp(O(size.s, owner), SV("size"), AccessorDesc(size.v, Undefined, TRUE, TRUE)))
+                Arity(name) == IF name \in {"entries", "keys", "values", "clear"} THEN 0 ELSE IF name = "set" THEN 2 ELSE 1
+                Add(state, name) ==
+                  LET f == Method(state, Str(WebUnitsOf(name)), name, Arity(name))
+                      s2 == WithValue(f.s, Str(WebUnitsOf(name)), f.v, TRUE)
+                      s3 == IF name = "values" /\ ~isMap THEN WithValue(s2, SV("keys"), f.v, TRUE) ELSE s2
+                  IN IF name = main THEN WithValue(s3, SymIterator, f.v, FALSE) ELSE s3
+            IN WebFold(Add, s1, SelectSeq(p.names, LAMBDA name : isMap \/ name # "keys"))
+WebUnitsOf(name) ==
+  CASE name = "entries" -> N("entries") [] name = "forEach" -> N("forEach") [] name = "has" -> N("has") [] name = "keys" -> N("keys") [] name = "values" -> N("values")
+    [] name = "get" -> N("get") [] name = "clear" -> N("clear") [] name = "delete" -> N("delete") [] name = "set" -> N("set") [] name = "add" -> N("add")
 \* Adds the properties from first to last by halves. Reading the first half's heap before the second
 \* half starts keeps the recursion as deep as the halves nest, where arguments are lazy.
 AddWebProperties(s, first, last) ==

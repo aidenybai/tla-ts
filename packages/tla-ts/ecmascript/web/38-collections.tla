@@ -21,6 +21,7 @@ WebNodes(s, this) ==
   IN CASE filter.kind = "static" -> filter.nodes
        [] filter.kind = "children" -> WebChildren(s, slots.root)
        [] filter.kind \in {"controls", "fieldset", "formNamed", "labels", "options", "selected"} -> WebFormNodes(s, slots.root, filter)
+       [] filter.kind \in {"tableRows", "childrenNamed"} -> WebTableNodes(s, slots.root, filter)
        [] filter.kind = "elements" -> WebElementChildren(s, slots.root)
        [] OTHER -> SelectSeq(WebDescendants(s, slots.root), LAMBDA node : WebMatches(s, node, filter))
 WebCollection(s, name, root, filter) == LET made == WebAlloc(s, name, [root |-> root, filter |-> filter]) IN Ok(made.s, made.v)

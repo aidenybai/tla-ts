@@ -80,7 +80,7 @@ CssToken(in, i) ==
       block == CssTokens(in, i + 1, CssClosers[c], <<>>)
       Char == [i |-> i + 1, v |-> [t |-> "char", v |-> c]]
   IN CASE c = 47 /\ CssAt(in, i + 1) = 42 -> [i |-> CssCommentEnd(in, i + 2), v |-> Absent]
-       [] c \in {9, 10, 32} -> [i |-> CssSkipSpace(in, i), v |-> [t |-> "space"]]
+       [] c \in {9, 10, 32} -> [i |-> CssSkipSpace(in, i), v |-> [t |-> "space", raw |-> SubSeq(in, i, CssSkipSpace(in, i) - 1)]]
        [] c \in {34, 39} -> CssString(in, i + 1, c, <<>>)
        [] c = 35 /\ (CssIsName(CssAt(in, i + 1)) \/ CssIsEscape(in, i + 1)) ->
             [i |-> name.i, v |-> IF CssStartsName(in, i + 1) THEN [t |-> "hash", v |-> name.v] ELSE [t |-> "digits", v |-> name.v]]
@@ -159,31 +159,35 @@ CssCompound(ts, i, acc, ctx) ==
       isElement == CssIsChar(ts, i, 58) /\ CssIsChar(ts, i + 1, 58)
   IN CASE acc = <<>> /\ (CssIsNamePart(ts, i) \/ CssIsChar(ts, i, 124)) ->
             LET names == IF "names" \in DOMAIN ctx THEN ctx.names ELSE <<>>
-                prefix == IF type.ns = "undeclared" THEN ts[i].v ELSE <<>>
-                isNamed == type.ns \in {"undeclared", "default"} /\ prefix \in DOMAIN names
+                written == IF type.ns = "undeclared" THEN ts[i].v ELSE <<>>
+                isNamed == type.ns \in {"undeclared", "default"} /\ written \in DOMAIN names
+                isMain == isNamed /\ <<>> \in DOMAIN names /\ (IF isNamed /\ <<>> \in DOMAIN names THEN names[<<>>] = names[written] ELSE FALSE)
+                prefix == IF isMain THEN <<>> ELSE written
             IN IF type.ns = "undeclared" /\ (type.i = i \/ ~isNamed) THEN Bad
-               ELSE Add(type.i, [k |-> "type", ns |-> IF isNamed THEN "named" ELSE type.ns, name |-> type.v, lower |-> IF type.v = Absent THEN Absent ELSE WebLower(type.v),
+               ELSE Add(type.i, [k |-> "type", ns |-> IF isNamed THEN "named" ELSE IF type.ns = "any" /\ <<>> \notin DOMAIN names THEN "default" ELSE type.ns, name |-> type.v, lower |-> IF type.v = Absent THEN Absent ELSE WebLower(type.v),
                                  url |-> IF isNamed THEN names[prefix] ELSE <<>>, prefix |-> prefix])
        [] CssIsChar(ts, i, 38) -> Add(i + 1, [k |-> "nest"])
        [] CssIsType(ts, i, "hash") -> Add(i + 1, [k |-> "id", name |-> ts[i].v])
        [] CssIsChar(ts, i, 46) -> Add(i + 2, IF CssIsType(ts, i + 1, "ident") THEN [k |-> "class", names |-> <<ts[i + 1].v>>] ELSE Absent)
-       [] CssIsType(ts, i, "block") -> Add(i + 1, IF ts[i].v = 91 THEN CssAttribute(CssTrim(ts[i].args)) ELSE Absent)
+       [] CssIsType(ts, i, "block") -> Add(i + 1, IF ts[i].v = 91 THEN CssAttribute(CssTrim(ts[i].args), IF "names" \in DOMAIN ctx THEN ctx.names ELSE <<>>) ELSE Absent)
        [] isElement /\ (CssIsType(ts, i + 2, "ident") \/ CssIsType(ts, i + 2, "function")) -> Add(i + 3, IF ctx.isReal THEN Absent ELSE CssPseudoElement(ts[i + 2]))
        [] CssIsChar(ts, i, 58) /\ CssIsType(ts, i + 1, "ident") ->
             Add(i + 2, IF WebLower(ts[i + 1].v) \notin CssOldElements THEN CssPseudo(ts[i + 1]) ELSE IF ctx.isReal THEN Absent ELSE CssPseudoElement(ts[i + 1]))
        [] CssIsChar(ts, i, 58) /\ CssIsType(ts, i + 1, "function") -> Add(i + 2, CssPseudoFunction(ts[i + 1], ctx))
        [] CssIsChar(ts, i, 58) \/ CssIsType(ts, i, "other") \/ CssIsType(ts, i, "comment") \/ CssIsType(ts, i, "at") \/ CssIsType(ts, i, "url") -> Bad
        [] OTHER -> [i |-> i, v |-> acc]
-CssAttribute(ts) ==
+CssAttribute(ts, names) ==
   LET name == CssQualified(ts, 1)
+      prefix == ts[1].v
+      isNamed == name.ns = "undeclared" /\ name.i > 1 /\ prefix \in DOMAIN names
       i == CssPast(ts, name.i)
       hasMark == CssIsType(ts, i, "char") /\ ts[i].v \in {36, 42, 94, 124, 126}
       equals == IF hasMark THEN i + 1 ELSE i
       value == CssPast(ts, equals + 1)
       flag == CssPast(ts, value + 1)
       case == IF CssIsType(ts, flag, "ident") THEN WebLower(ts[flag].v) ELSE <<>>
-      simple == [k |-> "attribute", ns |-> name.ns, name |-> name.v, lower |-> WebLower(name.v), op |-> 0, value |-> <<>>, case |-> <<>>]
-  IN CASE name.ns = "undeclared" \/ name.v = Absent -> Absent
+      simple == [k |-> "attribute", prefix |-> IF isNamed THEN prefix ELSE <<>>, url |-> IF isNamed THEN names[prefix] ELSE <<>>, ns |-> IF isNamed THEN "named" ELSE name.ns, name |-> name.v, lower |-> WebLower(name.v), op |-> 0, value |-> <<>>, case |-> <<>>]
+  IN CASE (name.ns = "undeclared" /\ ~isNamed) \/ name.v = Absent -> Absent
        [] i > Len(ts) -> simple
        [] ~CssIsChar(ts, equals, 61) \/ ~(CssIsType(ts, value, "ident") \/ CssIsType(ts, value, "string")) -> Absent
        [] flag > Len(ts) \/ (case \in {<<105>>, <<115>>} /\ CssPast(ts, flag + 1) > Len(ts)) ->
@@ -194,17 +198,21 @@ CssAttribute(ts) ==
 CssOldElements == {N("before"), N("after"), N("first-line"), N("first-letter")}
 CssElements ==
   CssOldElements \cup
-  {N("backdrop"), N("cue"), N("details-content"), N("file-selector-button"), N("grammar-error"), N("marker"), N("placeholder"), N("selection"),
+  {N("backdrop"), N("cue"), N("details-content"), N("checkmark"), N("picker-icon"), N("file-selector-button"), N("grammar-error"), N("marker"), N("placeholder"), N("selection"),
    N("spelling-error"), N("target-text"), N("view-transition")}
 CssElementFunctions ==
-  {N("cue"), N("highlight"), N("part"), N("slotted"), N("view-transition-group"), N("view-transition-image-pair"), N("view-transition-new"),
+  {N("cue"), N("highlight"), N("part"), N("picker"), N("slotted"), N("view-transition-group"), N("view-transition-image-pair"), N("view-transition-new"),
    N("view-transition-old")}
 CssPseudoElement(token) ==
   LET name == WebLower(token.v)
       isKnown == IF token.t = "function" THEN name \in CssElementFunctions /\ CssTrim(token.args) # <<>>
                  ELSE name \in CssElements \/ (Len(name) > 8 /\ SubSeq(name, 1, 8) = N("-webkit-"))
       host == CssCompound(CssTrim(token.args), 1, <<>>, [isReal |-> TRUE, isInHas |-> FALSE, isRelative |-> FALSE])
-  IN IF ~isKnown \/ (token.t = "function" /\ name = N("slotted") /\ (host.v \in {Absent, <<>>} \/ host.i <= Len(CssTrim(token.args)))) THEN Absent
+      args == CssNoSpace(token.args)
+      isNameless == name = N("highlight") /\ ~(Len(args) = 1 /\ args[1].t = "ident")
+      isTransition == token.t = "function" /\ Len(name) > 15 /\ SubSeq(name, 1, 15) = N("view-transition")
+      isLoose == isTransition /\ ~((CssIsChar(args, 1, 42) \/ CssIsType(args, 1, "ident") \/ CssIsChar(args, 1, 46)) /\ \A i \in DOMAIN args : args[i].t = "ident" \/ (args[i].t = "char" /\ args[i].v \in {42, 46}))
+  IN IF ~isKnown \/ (token.t = "function" /\ (isNameless \/ isLoose)) \/ (token.t = "function" /\ name = N("slotted") /\ (host.v \in {Absent, <<>>} \/ host.i <= Len(CssTrim(token.args)))) THEN Absent
      ELSE [k |-> "element", name |-> name, args |-> IF token.t = "function" THEN CssTrim(token.args) ELSE Absent, host |-> IF token.t = "function" THEN host.v ELSE Absent]
 CssMayFollow(simple) == simple.k = "element" \/ (simple.k = "pseudo" /\ simple.name \in {"active", "focus", "focus-visible", "focus-within", "hover"})
 
@@ -339,7 +347,7 @@ CssMatchesAttribute(x, attr, isHtml) ==
       sought == IF isFolded THEN WebLower(x.value) ELSE x.value
       size == Len(sought)
       isPrefix == Len(value) >= size /\ SubSeq(value, 1, size) = sought
-  IN /\ x.ns = "any" \/ attr.ns = Null
+  IN /\ x.ns = "any" \/ attr.ns = (IF x.ns = "named" THEN Str(x.url) ELSE Null)
      /\ attr.local = (IF isHtml THEN x.lower ELSE x.name)
      /\ CASE x.op = 0 -> TRUE
           [] x.op = 61 -> value = sought
@@ -394,7 +402,8 @@ WebCanDisable == {N("button"), N("input"), N("select"), N("textarea"), N("optgro
 \* Whether an element is actually disabled (HTML §4.10.19.5 and §4.15.2).
 WebIsDisabled(s, node) ==
   LET parent == O(s, node).slots.parent IN
-  CASE ~WebIsHtml(s, node, WebCanDisable) -> FALSE
+  CASE ~WebIsHtml(s, node, WebCanDisable) /\ ~WebIsListed(s, node) -> FALSE
+    [] WebIsHtml(s, node, {N("object"), N("output")}) -> FALSE
     [] WebAttrAt(s, node, Null, N("disabled")) # 0 -> TRUE
     [] WebIsHtml(s, node, {N("option")}) -> parent # Null /\ WebIsHtml(s, parent, {N("optgroup")}) /\ WebAttrAt(s, parent, Null, N("disabled")) # 0
     [] WebIsHtml(s, node, {N("optgroup")}) -> FALSE
@@ -428,7 +437,7 @@ CssMatchesPseudo(s, name, node, scope) ==
        [] name = "last-of-type" -> Nth(TRUE, TRUE)
        [] name = "only-of-type" -> Nth(FALSE, TRUE) /\ Nth(TRUE, TRUE)
        [] name = "any-link" -> WebIsHtml(s, node, {N("a"), N("area")}) /\ WebAttrAt(s, node, Null, N("href")) # 0
-       [] name = "enabled" -> WebIsHtml(s, node, WebCanDisable) /\ ~WebIsDisabled(s, node)
+       [] name = "enabled" -> (WebIsHtml(s, node, WebCanDisable) \/ (WebIsListed(s, node) /\ ~WebIsHtml(s, node, {N("object"), N("output")}))) /\ ~WebIsDisabled(s, node)
        [] name = "disabled" -> WebIsDisabled(s, node)
        [] name = "defined" ->
             \/ slots.ns # WebHtmlNamespace \/ WebCustomState(s, node) = "custom"
@@ -445,6 +454,11 @@ CssMatchesPseudo(s, name, node, scope) ==
        [] name = "checked" ->
             \/ WebIsHtml(s, node, {N("option")}) /\ WebFlag(s, node, "isSelected")
             \/ WebIsHtml(s, node, {N("input")}) /\ WebFlag(s, node, "isChecked") /\ WebInputType(s, node) \in {N("checkbox"), N("radio")}
+       [] name \in {"valid", "invalid", "user-valid", "user-invalid", "in-range", "out-of-range", "read-write", "read-only", "placeholder-shown", "default", "indeterminate", "blank"} -> CssMatchesInput(s, name, node)
+       [] name = "popover-open" -> WebIs(s, node, "HTMLElement") /\ WebIsShowing(s, node)
+       [] name = "modal" -> WebIs(s, node, "HTMLElement") /\ WebIsModal(s, node)
+       [] name = "open" -> WebIsHtml(s, node, {N("details"), N("dialog")}) /\ WebAttrAt(s, node, Null, N("open")) # 0
+       [] name = "fullscreen" -> FALSE
        [] OTHER -> WebStopWhere("the selector :" \o name)
 
 \* Finds elements (DOM §4.2.6 and §4.9).

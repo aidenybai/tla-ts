@@ -12,7 +12,7 @@ WebFormOwner(s, node) ==
   LET slots == O(s, node).slots
       sought == WebById(s, WebRoot(s, node), WebAttrOf(s, node, N("form")))
   IN IF "parserForm" \in DOMAIN slots THEN slots.parserForm
-     ELSE IF WebIsHtml(s, node, WebListed) /\ WebAttrAt(s, node, Null, N("form")) # 0 /\ WebIsConnected(s, node)
+     ELSE IF WebAttrAt(s, node, Null, N("form")) # 0 /\ WebIsListed(s, node) /\ WebIsConnected(s, node)
      THEN IF sought # Null /\ WebIsHtml(s, sought, {N("form")}) THEN sought ELSE Null
      ELSE WebAncestor(s, node, {N("form")})
 \* Associates an element that the parser made with a form in the tree of its intended parent.
@@ -216,7 +216,7 @@ WebControlChanged(s, node, local, old, value) ==
 WebControlsInserted(s, nodes) ==
   IF nodes = <<>> THEN s ELSE
   LET node == Head(nodes)
-      s1 == CASE ~WebIsHtml(s, node, WebStateful) -> s
+      s1 == CASE ~WebIsHtml(s, node, WebStateful) -> IF WebState(s).hasAssociated THEN WebNoteEach(s, <<node>>) ELSE s
               [] WebIsHtml(s, node, {N("option")}) ->
                    IF WebFlag(s, node, "isSelected") THEN WebSetSelected(s, node, TRUE) ELSE WebResetSelectedness(s, WebSelectOf(s, node))
               [] OTHER -> WebSettleRadio(s, node)
@@ -224,8 +224,9 @@ WebControlsInserted(s, nodes) ==
 WebControlsRemoved(s, node, parent) ==
   LET nodes == WebInclusiveDescendants(s, node)
       s1 == IF WebState(s).hasParserForm THEN WebDissociate(s, nodes) ELSE s
+      s2 == IF WebState(s1).hasAssociated THEN WebNoteEach(WebNoteEach(s1, nodes), WebInclusiveDescendants(s1, WebRoot(s1, parent))) ELSE s1
       select == IF WebIsHtml(s, parent, {N("select")}) THEN parent ELSE WebAncestor(s, parent, {N("select")})
-  IN IF select = Null \/ ~\E x \in Range(nodes) : WebIsHtml(s, x, {N("option")}) THEN s1 ELSE WebResetSelectedness(s1, select)
+  IN IF select = Null \/ ~\E x \in Range(nodes) : WebIsHtml(s, x, {N("option")}) THEN s2 ELSE WebResetSelectedness(s2, select)
 \* The cloning steps of a control, which copy its state.
 WebCloneState(s, node, copy) ==
   LET slots == O(s, node).slots
@@ -243,7 +244,8 @@ WebResetEach(s, nodes) ==
                    IN WebSetChecked(s2, node, WebHasAttr(s, node, N("checked")))
               [] WebIsHtml(s, node, {N("select")}) -> WebResetSelectedness(WebResetOptions(s, options), node)
               [] WebIsHtml(s, node, {N("textarea")}) -> SetSlots(DropSlot(s, node, "value"), node, [isDirty |-> FALSE])
-              [] WebIsHtml(s, node, {N("output")}) -> WebStopWhere("the reset of an output element")
+              [] WebIsHtml(s, node, {N("output")}) -> WebOutputReset(s, node)
+              [] WebIsListed(s, node) /\ ~WebIsHtml(s, node, WebListed) -> WebEnqueueCallback(s, node, "formResetCallback", <<>>)
               [] OTHER -> s
   IN WebResetEach(s1, Tail(nodes))
 WebResetOptions(s, options) ==
@@ -258,7 +260,7 @@ HTMLFormElement_reset(s, this, a) ==
 
 \* A form's controls and named properties (§4.10.3), whose past names map is the slot past.
 WebControls(s, form, names) ==
-  SelectSeq(WebInclusiveDescendants(s, WebRoot(s, form)), LAMBDA x : WebIsHtml(s, x, names) /\ WebFormOwner(s, x) = form)
+  SelectSeq(WebInclusiveDescendants(s, WebRoot(s, form)), LAMBDA x : (WebIsHtml(s, x, names) \/ (N("fieldset") \in names /\ WebIsListed(s, x))) /\ WebFormOwner(s, x) = form)
 WebIsImageButton(s, node) == WebIsHtml(s, node, {N("input")}) /\ WebInputType(s, node) = N("image")
 WebFormElements(s, form) == SelectSeq(WebControls(s, form, WebListed), LAMBDA x : ~WebIsImageButton(s, x))
 WebHasName(s, node, name) == name # <<>> /\ (WebAttrOf(s, node, N("id")) = name \/ WebAttrOf(s, node, N("name")) = name)
@@ -286,7 +288,7 @@ WebFormNodes(s, form, filter) ==
   CASE filter.kind = "controls" -> WebFormElements(s, form)
     [] filter.kind = "formNamed" ->
          SelectSeq(IF filter.isImage THEN WebControls(s, form, {N("img")}) ELSE WebFormElements(s, form), LAMBDA x : WebHasName(s, x, filter.name))
-    [] filter.kind = "fieldset" -> SelectSeq(WebDescendants(s, form), LAMBDA x : WebIsHtml(s, x, WebListed) /\ (filter.name = <<>> \/ WebHasName(s, x, filter.name)))
+    [] filter.kind = "fieldset" -> SelectSeq(WebDescendants(s, form), LAMBDA x : WebIs(s, x, "Element") /\ WebIsListed(s, x) /\ (filter.name = <<>> \/ WebHasName(s, x, filter.name)))
     [] filter.kind = "options" -> WebOptions(s, form)
     [] filter.kind = "selected" -> WebSelected(s, form)
     [] filter.kind = "labels" -> SelectSeq(WebInclusiveDescendants(s, WebRoot(s, form)), LAMBDA x : WebIsHtml(s, x, {N("label")}) /\ WebLabeled(s, x) = form)
@@ -441,6 +443,7 @@ HTMLOptionsCollection_set_selectedIndex(s, this, v) == HTMLSelectElement_set_sel
 WebIsLabelable(s, node) ==
   \/ WebIsHtml(s, node, {N("button"), N("meter"), N("output"), N("progress"), N("select"), N("textarea")})
   \/ WebIsHtml(s, node, {N("input")}) /\ WebInputType(s, node) # N("hidden")
+  \/ WebIs(s, node, "Element") /\ WebIsListed(s, node) /\ ~WebIsHtml(s, node, WebListed)
 WebLabeled(s, label) ==
   LET sought == WebById(s, WebRoot(s, label), WebAttrOf(s, label, N("for")))
       inside == SelectSeq(WebDescendants(s, label), LAMBDA x : WebIsLabelable(s, x))
@@ -508,7 +511,7 @@ WebActivate(s, target, event) ==
        [] isInput /\ type \in {N("checkbox"), N("radio")} ->
             IF WebIsConnected(s, target) THEN WebFireWith(changed, target, "Event", N("change"), [bubbles |-> True]).s ELSE s
        [] WebIsDisabled(s, target) \/ ~isActive -> s
-       [] \E name \in {N("popovertarget"), N("commandfor"), N("command")} : WebHasAttr(s, target, name) -> WebStopWhere("a button with a command or a popover")
+       [] \E name \in {N("popovertarget"), N("commandfor"), N("command")} : WebHasAttr(s, target, name) -> WebActivateTarget(s, target)
        [] form = Null -> s
        [] type \in {N("submit"), N("image")} -> WebSubmit(s, form, target)
        [] type = N("reset") -> HTMLFormElement_reset(s, form, <<>>).s
@@ -560,10 +563,11 @@ HTMLElement_click(s, this, a) ==
 
 \* Constraint validation (§4.10.20), for the constraints that a script's own values can break.
 WebIsBarred(s, node) ==
-  \/ ~WebIsHtml(s, node, {N("button"), N("input"), N("select"), N("textarea")}) \/ WebIsDisabled(s, node)
+  \/ ~WebIsHtml(s, node, {N("button"), N("input"), N("select"), N("textarea")}) /\ (WebIsHtml(s, node, WebListed) \/ ~WebIsListed(s, node))
+  \/ WebIsDisabled(s, node)
   \/ WebIsHtml(s, node, {N("input")}) /\ WebInputType(s, node) \in {N("hidden"), N("reset"), N("button")}
   \/ WebIsHtml(s, node, {N("button")}) /\ WebButtonType(s, node) # N("submit")
-  \/ WebIsHtml(s, node, {N("input"), N("textarea")}) /\ WebHasAttr(s, node, N("readonly"))
+  \/ ~WebIsHtml(s, node, {N("button"), N("select")}) /\ WebHasAttr(s, node, N("readonly"))
   \/ WebAncestor(s, node, {N("datalist")}) # Null
 WebCustomError(s, node) == LET slots == O(s, node).slots IN IF "customError" \in DOMAIN slots THEN slots.customError ELSE <<>>
 WebIsMissing(s, node) ==
@@ -582,27 +586,18 @@ WebIsMissing(s, node) ==
        [] type = N("file") -> isRequired
        [] type \in {N("hidden"), N("range"), N("color"), N("submit"), N("image"), N("reset"), N("button")} -> FALSE
        [] OTHER -> isRequired /\ isMutable /\ WebControlValue(s, node) = <<>>
-\* Whether a control has a constraint that this model doesn't check.
-WebIsUnchecked(s, node) ==
-  WebIsHtml(s, node, {N("input")}) /\ WebControlValue(s, node) # <<>> /\
-  LET type == WebInputType(s, node) IN
-  \/ type \in {N("url"), N("email")} \/ (WebHasAttr(s, node, N("pattern")) /\ WebValueMode(type) = "value")
-  \/ type \in {N("number"), N("date"), N("month"), N("week"), N("time"), N("datetime-local")}
-WebFlaws(s, node) ==
-  IF WebIsUnchecked(s, node) THEN WebStopWhere("the constraints of an input element's value")
-  ELSE (IF WebCustomError(s, node) = <<>> THEN {} ELSE {"customError"}) \cup (IF WebIsMissing(s, node) THEN {"valueMissing"} ELSE {})
 WebValidity(s, this) == WebSame(s, this, "validity", "ValidityState", [element |-> this])
 WebHasFlaw(s, this, name) == Ok(s, Bool(name \in WebFlaws(s, O(s, this).slots.element)))
 ValidityState_get_valueMissing(s, this) == WebHasFlaw(s, this, "valueMissing")
 ValidityState_get_typeMismatch(s, this) == WebHasFlaw(s, this, "typeMismatch")
 ValidityState_get_patternMismatch(s, this) == WebHasFlaw(s, this, "patternMismatch")
-ValidityState_get_tooLong(s, this) == Ok(s, False)
-ValidityState_get_tooShort(s, this) == Ok(s, False)
+ValidityState_get_tooLong(s, this) == WebHasFlaw(s, this, "tooLong")
+ValidityState_get_tooShort(s, this) == WebHasFlaw(s, this, "tooShort")
 ValidityState_get_rangeUnderflow(s, this) == WebHasFlaw(s, this, "rangeUnderflow")
 ValidityState_get_rangeOverflow(s, this) == WebHasFlaw(s, this, "rangeOverflow")
 ValidityState_get_stepMismatch(s, this) == WebHasFlaw(s, this, "stepMismatch")
-ValidityState_get_badInput(s, this) == Ok(s, False)
-ValidityState_get_customError(s, this) == Ok(s, Bool(WebCustomError(s, O(s, this).slots.element) # <<>>))
+ValidityState_get_badInput(s, this) == WebHasFlaw(s, this, "badInput")
+ValidityState_get_customError(s, this) == WebHasFlaw(s, this, "customError")
 ValidityState_get_valid(s, this) == Ok(s, Bool(WebFlaws(s, O(s, this).slots.element) = {}))
 WebCheck(s, node) ==
   IF WebIsBarred(s, node) \/ WebFlaws(s, node) = {} THEN Ok(s, True) ELSE Ok(WebFireWith(s, node, "Event", N("invalid"), [cancelable |-> True]).s, False)
@@ -615,7 +610,7 @@ WebWillValidate(s, this) == Ok(s, Bool(~WebIsBarred(s, this)))
 WebSetCustomError(s, this, a) == Ok(SetSlots(s, this, [customError |-> HtmlInput(a[1].value)]), Undefined)
 WebMessage(s, this) ==
   IF WebIsBarred(s, this) \/ WebFlaws(s, this) = {} THEN Ok(s, EmptyStr)
-  ELSE IF WebFlaws(s, this) = {"customError"} THEN Ok(s, Str(WebCustomError(s, this))) ELSE WebStopWhere("a browser's validation message")
+  ELSE Ok(s, Str(IF "customError" \in WebFlaws(s, this) THEN WebCustomError(s, this) ELSE WebFlawText(WebFlaws(s, this))))
 HTMLButtonElement_get_willValidate(s, this) == WebWillValidate(s, this)
 HTMLButtonElement_get_validity(s, this) == WebValidity(s, this)
 HTMLButtonElement_get_validationMessage(s, this) == WebMessage(s, this)

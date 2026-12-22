@@ -209,7 +209,7 @@ FormData_pairs(s, this) == LET entries == Slots(s, this).entries IN [i \in DOMAI
 
 \* Constructs the entry list (HTML §4.10.22.4) into [s, v], where v is Null for a form that is at it already.
 FormEntries(s, form, submitter) ==
-  LET controls == WebControls(s, form, {N("button"), N("input"), N("select"), N("textarea")})
+  LET controls == WebControls(s, form, {N("button"), N("fieldset"), N("input"), N("select"), N("textarea")})
       list == FormEntriesOf(SetSlots(s, form, [isListing |-> TRUE]), controls, submitter, <<>>)
       data == WebAlloc(list.s, "FormData", [entries |-> list.v])
       fired == WebFireWith(data.s, form, "FormDataEvent", N("formdata"), [bubbles |-> True, formData |-> data.v])
@@ -229,7 +229,10 @@ FormEntriesOf(s, controls, submitter, acc) ==
       selected == WebSlotOr(s, field, "files", Null)
       files == IF selected = Null THEN <<>> ELSE Slots(s, selected).files
       empty == FileMake(s, <<>>, N("application/octet-stream"), EmptyStr, Num(PosZero))
-      found == CASE WebIsHtml(s, field, {N("select")}) -> [i \in DOMAIN options |-> Entry(name, WebOptionValue(s, options[i]))]
+      submission == WebSlotOr(s, field, "submission", [k |-> "value", v |-> Null])
+      own == IF submission.k = "entries" THEN submission.entries ELSE IF submission.v = Null \/ name = <<>> THEN <<>>
+             ELSE <<[name |-> WebScalar(name), value |-> IF submission.v.type = "string" THEN Str(WebScalar(submission.v.value)) ELSE submission.v]>>
+      found == CASE WebIsAssociated(s, field) -> own [] WebIsHtml(s, field, {N("fieldset")}) -> <<>> [] WebIsHtml(s, field, {N("select")}) -> [i \in DOMAIN options |-> Entry(name, WebOptionValue(s, options[i]))]
                  [] type \in {N("checkbox"), N("radio")} -> <<Entry(name, IF value = Absent THEN N("on") ELSE value)>>
                  [] type = N("file") -> IF files = <<>> THEN <<[name |-> WebScalar(name), value |-> empty.v]>> ELSE [i \in DOMAIN files |-> [name |-> WebScalar(name), value |-> files[i]]]
                  [] type = N("hidden") /\ WebLower(name) = N("_charset_") -> <<Entry(name, N("UTF-8"))>>

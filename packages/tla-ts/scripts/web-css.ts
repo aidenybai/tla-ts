@@ -192,6 +192,36 @@ const readColorWords = (data: CssData) =>
     .flatMap((type) => (type.syntax ?? "").toLowerCase().match(/[a-z]+/g) ?? [])
     .concat("transparent", "currentcolor");
 
+// The specifications give these initial values elsewhere, as in SVG 2 and the Compatibility Standard.
+const MISSING_INITIALS = new Map([
+  ["column-width", "auto"],
+  ["stop-color", "black"],
+  ["stop-opacity", "1"],
+  ["-webkit-box-align", "stretch"],
+  ["-webkit-box-flex", "0"],
+  ["-webkit-box-ordinal-group", "1"],
+  ["-webkit-box-orient", "horizontal"],
+  ["-webkit-box-pack", "start"],
+  ["-webkit-user-select", "auto"],
+]);
+
+// CSS Fonts 4 defines these in prose or outside the property tables.
+const FONT_TYPES: readonly [string, string][] = [
+  ["font-src-list", "<font-src>#"],
+  [
+    "font-src",
+    "<url> [ format( <font-format> ) ]? [ tech( <font-tech># ) ]? | local( <font-family-name> )",
+  ],
+  [
+    "font-format",
+    "<string> | collection | embedded-opentype | opentype | svg | truetype | woff | woff2",
+  ],
+  [
+    "font-tech",
+    "features-opentype | features-aat | features-graphite | color-colrv0 | color-colrv1 | color-svg | color-sbix | color-cbdt | variations | palettes | incremental",
+  ],
+];
+
 // The specification's prose defines these, or a number stands for all of them.
 const NATIVE_TYPE =
   /^(?:length|percentage|length-percentage|angle-percentage|calc-.*|(?:calc|min|max|clamp|round|mod|rem|sin|cos|tan|asin|acos|atan|atan2|pow|sqrt|hypot|log|exp|abs|sign|progress)\(\))$/;
@@ -242,7 +272,20 @@ export const readStyleData = (): StyleData => {
   };
   const getLonghands = (name: string): string[] =>
     getSubs(name).flatMap((sub) => (getSubs(sub).length === 0 ? [sub] : getLonghands(sub)));
-  const longhands = new Map(supported.map((property) => [property.name, getLonghands(property.name)]));
+  const longhands = new Map(
+    supported.map((property) => [property.name, getLonghands(property.name)]),
+  );
+  // The shorthand all is of every longhand but two (CSS Cascade 5 §3.2).
+  longhands.set(
+    "all",
+    supported.flatMap((property) =>
+      getSubs(property.name).length > 0 ||
+      getAlias(property) !== "" ||
+      ["all", "direction", "unicode-bidi"].includes(property.name)
+        ? []
+        : [property.name],
+    ),
+  );
   const getShorthands = (name: string) =>
     supported
       .filter(
@@ -260,7 +303,7 @@ export const readStyleData = (): StyleData => {
     name: property.name,
     attributes: property.styleDeclaration,
     syntax: property.syntax === undefined ? undefined : parseSyntax(property.syntax),
-    initial: property.initial ?? "",
+    initial: property.initial ?? MISSING_INITIALS.get(property.name) ?? "",
     isInherited: property.inherited === "yes",
     subs: getSubs(property.name),
     longhands: longhands.get(property.name) ?? [],
@@ -273,8 +316,13 @@ export const readStyleData = (): StyleData => {
     group: property.logicalPropertyGroup ?? "",
     isLogical: /(?:^|-)(?:block|inline)(?:-|$)/.test(property.name),
   }));
-  const definitions = new Map([...data.types, ...data.functions].map((type) => [type.name, type.syntax]));
-  
+  const definitions = new Map([
+    ...[...data.types, ...data.functions].map((type): [string, string | undefined] => [
+      type.name,
+      type.syntax,
+    ]),
+    ...FONT_TYPES,
+  ]);
   const types = new Map<string, Syntax>([["color-word", { kind: "words", words: readColorWords(data) }]]);
   const functions = new Map<string, Syntax>();
   // The grammars that others name, where a property that isn't supported stands for its syntax.

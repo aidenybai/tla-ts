@@ -437,7 +437,7 @@
   },
   "anchors": {
     "members": 10,
-    "implemented": 0,
+    "implemented": 1,
     "missing": [
       "XRAnchor.anchorSpace",
       "XRAnchor.requestPersistentHandle",
@@ -447,7 +447,6 @@
       "XRSession.restorePersistentAnchor",
       "XRSession.deletePersistentAnchor",
       "XRHitTestResult.createAnchor",
-      "XRAnchorSet.setlike",
       "XRFrame.trackedAnchors"
     ]
   },
@@ -480,10 +479,9 @@
   },
   "attribution": {
     "members": 5,
-    "implemented": 0,
+    "implemented": 1,
     "missing": [
       "Navigator.attribution",
-      "AttributionAggregationServices.maplike",
       "Attribution.aggregationServices",
       "Attribution.saveImpression",
       "Attribution.measureConversion"
@@ -594,16 +592,14 @@
   },
   "bluetooth-scanning": {
     "members": 20,
-    "implemented": 0,
+    "implemented": 2,
     "missing": [
       "Bluetooth.requestLEScan",
       "BluetoothDataFilter.constructor",
       "BluetoothDataFilter.dataPrefix",
       "BluetoothDataFilter.mask",
       "BluetoothManufacturerDataFilter.constructor",
-      "BluetoothManufacturerDataFilter.maplike",
       "BluetoothServiceDataFilter.constructor",
-      "BluetoothServiceDataFilter.maplike",
       "BluetoothLEScanFilter.constructor",
       "BluetoothLEScanFilter.name",
       "BluetoothLEScanFilter.namePrefix",
@@ -620,7 +616,7 @@
   },
   "bluetooth": {
     "members": 75,
-    "implemented": 17,
+    "implemented": 19,
     "missing": [
       "Bluetooth.getAvailability",
       "Bluetooth.referringDevice",
@@ -633,8 +629,6 @@
       "BluetoothDevice.forget",
       "BluetoothDevice.watchAdvertisements",
       "BluetoothDevice.watchingAdvertisements",
-      "BluetoothManufacturerDataMap.maplike",
-      "BluetoothServiceDataMap.maplike",
       "BluetoothAdvertisingEvent.uuids",
       "BluetoothRemoteGATTServer.device",
       "BluetoothRemoteGATTServer.connected",
@@ -971,7 +965,7 @@
   },
   "css-font-loading": {
     "members": 48,
-    "implemented": 6,
+    "implemented": 8,
     "missing": [
       "FontFace.constructor",
       "FontFace.family",
@@ -995,7 +989,6 @@
       "FontFaceVariationAxis.minimumValue",
       "FontFaceVariationAxis.maximumValue",
       "FontFaceVariationAxis.defaultValue",
-      "FontFaceVariations.setlike",
       "FontFacePalette.length",
       "FontFacePalette.getter",
       "FontFacePalette.usableWithLightBackground",
@@ -1006,7 +999,6 @@
       "FontFace.variations",
       "FontFace.palettes",
       "FontFaceSetLoadEvent.fontfaces",
-      "FontFaceSet.setlike",
       "FontFaceSet.add",
       "FontFaceSet.delete",
       "FontFaceSet.clear",
@@ -1024,7 +1016,7 @@
   },
   "css-fonts": {
     "members": 14,
-    "implemented": 6,
+    "implemented": 7,
     "missing": [
       "CSSFontFeatureValuesRule.annotation",
       "CSSFontFeatureValuesRule.ornaments",
@@ -1032,20 +1024,17 @@
       "CSSFontFeatureValuesRule.swash",
       "CSSFontFeatureValuesRule.characterVariant",
       "CSSFontFeatureValuesRule.styleset",
-      "CSSFontFeatureValuesMap.maplike",
       "CSSFontFeatureValuesMap.set"
     ]
   },
   "css-highlight-api": {
     "members": 7,
-    "implemented": 0,
+    "implemented": 2,
     "missing": [
       "Highlight.constructor",
-      "Highlight.setlike",
       "Highlight.priority",
       "Highlight.type",
       "CSS.highlights",
-      "HighlightRegistry.maplike",
       "HighlightRegistry.highlightsFromPoint"
     ]
   },
@@ -1205,10 +1194,9 @@
   },
   "css-regions": {
     "members": 10,
-    "implemented": 0,
+    "implemented": 1,
     "missing": [
       "Document.namedFlows",
-      "NamedFlowMap.maplike",
       "NamedFlow.name",
       "NamedFlow.overset",
       "NamedFlow.getRegions",
@@ -1451,7 +1439,7 @@
   },
   "css-view-transitions": {
     "members": 14,
-    "implemented": 0,
+    "implemented": 1,
     "missing": [
       "Document.startViewTransition",
       "Document.activeViewTransition",
@@ -1464,7 +1452,6 @@
       "ViewTransition.types",
       "ViewTransition.transitionRoot",
       "ViewTransition.waitUntil",
-      "ViewTransitionTypeSet.setlike",
       "CSSViewTransitionRule.navigation",
       "CSSViewTransitionRule.types"
     ]
@@ -1479,17 +1466,9 @@
   },
   "cssom-view": {
     "members": 96,
-    "implemented": 7,
+    "implemented": 32,
     "missing": [
-      "Window.matchMedia",
-      "Window.screen",
       "Window.visualViewport",
-      "Window.moveTo",
-      "Window.moveBy",
-      "Window.resizeTo",
-      "Window.resizeBy",
-      "Window.innerWidth",
-      "Window.innerHeight",
       "Window.scrollX",
       "Window.pageXOffset",
       "Window.scrollY",
@@ -1497,23 +1476,6 @@
       "Window.scroll",
       "Window.scrollTo",
       "Window.scrollBy",
-      "Window.screenX",
-      "Window.screenLeft",
-      "Window.screenY",
-      "Window.screenTop",
-      "Window.outerWidth",
-      "Window.outerHeight",
-      "Window.devicePixelRatio",
-      "MediaQueryList.media",
-      "MediaQueryList.matches",
-      "MediaQueryList.addListener",
-      "MediaQueryList.removeListener",
-      "Screen.availWidth",
-      "Screen.availHeight",
-      "Screen.width",
-      "Screen.height",
-      "Screen.colorDepth",
-      "Screen.pixelDepth",
       "Document.elementFromPoint",
       "Document.elementsFromPoint",
       "Document.caretPositionFromPoint",
@@ -1568,12 +1530,8 @@
   },
   "cssom": {
     "members": 83,
-    "implemented": 80,
-    "missing": [
-      "MediaList.item",
-      "StyleSheetList.item",
-      "CSSRuleList.item"
-    ]
+    "implemented": 83,
+    "missing": []
   },
   "datacue": {
     "members": 3,
@@ -1787,7 +1745,7 @@
   },
   "event-timing": {
     "members": 10,
-    "implemented": 1,
+    "implemented": 2,
     "missing": [
       "PerformanceEventTiming.processingStart",
       "PerformanceEventTiming.processingEnd",
@@ -1795,7 +1753,6 @@
       "PerformanceEventTiming.target",
       "PerformanceEventTiming.targetSelector",
       "PerformanceEventTiming.interactionId",
-      "EventCounts.maplike",
       "Performance.eventCounts",
       "Performance.interactionCount"
     ]
@@ -2129,7 +2086,7 @@
   },
   "html": {
     "members": 1476,
-    "implemented": 868,
+    "implemented": 950,
     "missing": [
       "HTMLAllCollection.length",
       "HTMLAllCollection.getter",
@@ -2166,12 +2123,7 @@
       "HTMLElement.accessKeyLabel",
       "HTMLElement.autocapitalize",
       "HTMLElement.autocorrect",
-      "HTMLElement.attachInternals",
-      "HTMLElement.showPopover",
-      "HTMLElement.hidePopover",
-      "HTMLElement.togglePopover",
       "HTMLOrSVGOrMathMLElement.nonce",
-      "HTMLStyleElement.disabled",
       "HTMLImageElement.width",
       "HTMLImageElement.height",
       "HTMLImageElement.naturalWidth",
@@ -2260,72 +2212,14 @@
       "TimeRanges.end",
       "TrackEvent.track",
       "HTMLMapElement.areas",
-      "HTMLTableElement.caption",
-      "HTMLTableElement.createCaption",
-      "HTMLTableElement.deleteCaption",
-      "HTMLTableElement.tHead",
-      "HTMLTableElement.createTHead",
-      "HTMLTableElement.deleteTHead",
-      "HTMLTableElement.tFoot",
-      "HTMLTableElement.createTFoot",
-      "HTMLTableElement.deleteTFoot",
-      "HTMLTableElement.tBodies",
-      "HTMLTableElement.createTBody",
-      "HTMLTableElement.rows",
-      "HTMLTableElement.insertRow",
-      "HTMLTableElement.deleteRow",
-      "HTMLTableSectionElement.rows",
-      "HTMLTableSectionElement.insertRow",
-      "HTMLTableSectionElement.deleteRow",
-      "HTMLTableRowElement.rowIndex",
-      "HTMLTableRowElement.sectionRowIndex",
-      "HTMLTableRowElement.cells",
-      "HTMLTableRowElement.insertCell",
-      "HTMLTableRowElement.deleteCell",
-      "HTMLTableCellElement.cellIndex",
       "HTMLFormElement.submit",
       "HTMLInputElement.autocomplete",
       "HTMLInputElement.height",
-      "HTMLInputElement.valueAsDate",
-      "HTMLInputElement.valueAsNumber",
       "HTMLInputElement.width",
-      "HTMLInputElement.stepUp",
-      "HTMLInputElement.stepDown",
-      "HTMLInputElement.select",
-      "HTMLInputElement.selectionStart",
-      "HTMLInputElement.selectionEnd",
-      "HTMLInputElement.selectionDirection",
-      "HTMLInputElement.setRangeText",
-      "HTMLInputElement.setSelectionRange",
       "HTMLInputElement.showPicker",
-      "HTMLButtonElement.command",
-      "HTMLButtonElement.type",
       "HTMLSelectElement.autocomplete",
       "HTMLSelectElement.showPicker",
       "HTMLTextAreaElement.autocomplete",
-      "HTMLTextAreaElement.select",
-      "HTMLTextAreaElement.selectionStart",
-      "HTMLTextAreaElement.selectionEnd",
-      "HTMLTextAreaElement.selectionDirection",
-      "HTMLTextAreaElement.setRangeText",
-      "HTMLTextAreaElement.setSelectionRange",
-      "HTMLOutputElement.type",
-      "HTMLOutputElement.defaultValue",
-      "HTMLOutputElement.value",
-      "HTMLProgressElement.value",
-      "HTMLProgressElement.position",
-      "HTMLMeterElement.value",
-      "HTMLMeterElement.min",
-      "HTMLMeterElement.max",
-      "HTMLMeterElement.low",
-      "HTMLMeterElement.high",
-      "HTMLMeterElement.optimum",
-      "HTMLDialogElement.returnValue",
-      "HTMLDialogElement.closedBy",
-      "HTMLDialogElement.show",
-      "HTMLDialogElement.showModal",
-      "HTMLDialogElement.close",
-      "HTMLDialogElement.requestClose",
       "HTMLScriptElement.innerText",
       "HTMLScriptElement.supports",
       "HTMLCanvasElement.width",
@@ -2432,18 +2326,6 @@
       "OffscreenCanvas.transferToImageBitmap",
       "OffscreenCanvas.convertToBlob",
       "OffscreenCanvasRenderingContext2D.canvas",
-      "ElementInternals.shadowRoot",
-      "ElementInternals.setFormValue",
-      "ElementInternals.form",
-      "ElementInternals.setValidity",
-      "ElementInternals.willValidate",
-      "ElementInternals.validity",
-      "ElementInternals.validationMessage",
-      "ElementInternals.checkValidity",
-      "ElementInternals.reportValidity",
-      "ElementInternals.labels",
-      "ElementInternals.states",
-      "CustomStateSet.setlike",
       "VisibilityStateEntry.name",
       "VisibilityStateEntry.entryType",
       "VisibilityStateEntry.startTime",
@@ -2451,11 +2333,6 @@
       "UserActivation.hasBeenActive",
       "UserActivation.isActive",
       "Navigator.userActivation",
-      "ElementContentEditable.isContentEditable",
-      "CloseWatcher.constructor",
-      "CloseWatcher.requestClose",
-      "CloseWatcher.close",
-      "CloseWatcher.destroy",
       "DataTransfer.constructor",
       "DataTransfer.dropEffect",
       "DataTransfer.effectAllowed",
@@ -2834,9 +2711,8 @@
   },
   "keyboard-map": {
     "members": 3,
-    "implemented": 1,
+    "implemented": 2,
     "missing": [
-      "KeyboardLayoutMap.maplike",
       "Keyboard.getLayoutMap"
     ]
   },
@@ -3738,14 +3614,13 @@
   },
   "real-world-meshing": {
     "members": 7,
-    "implemented": 0,
+    "implemented": 1,
     "missing": [
       "XRMesh.meshSpace",
       "XRMesh.vertices",
       "XRMesh.indices",
       "XRMesh.lastChangedTime",
       "XRMesh.semanticLabel",
-      "XRMeshSet.setlike",
       "XRFrame.detectedMeshes"
     ]
   },
@@ -3883,13 +3758,10 @@
   },
   "screen-orientation": {
     "members": 6,
-    "implemented": 1,
+    "implemented": 4,
     "missing": [
-      "Screen.orientation",
       "ScreenOrientation.lock",
-      "ScreenOrientation.unlock",
-      "ScreenOrientation.type",
-      "ScreenOrientation.angle"
+      "ScreenOrientation.unlock"
     ]
   },
   "screen-wake-lock": {
@@ -4475,60 +4347,8 @@
   },
   "wai-aria": {
     "members": 53,
-    "implemented": 0,
+    "implemented": 52,
     "missing": [
-      "ARIAMixin.role",
-      "ARIAMixin.ariaActiveDescendantElement",
-      "ARIAMixin.ariaAtomic",
-      "ARIAMixin.ariaAutoComplete",
-      "ARIAMixin.ariaBrailleLabel",
-      "ARIAMixin.ariaBrailleRoleDescription",
-      "ARIAMixin.ariaBusy",
-      "ARIAMixin.ariaChecked",
-      "ARIAMixin.ariaColCount",
-      "ARIAMixin.ariaColIndex",
-      "ARIAMixin.ariaColIndexText",
-      "ARIAMixin.ariaColSpan",
-      "ARIAMixin.ariaControlsElements",
-      "ARIAMixin.ariaCurrent",
-      "ARIAMixin.ariaDescribedByElements",
-      "ARIAMixin.ariaDescription",
-      "ARIAMixin.ariaDetailsElements",
-      "ARIAMixin.ariaDisabled",
-      "ARIAMixin.ariaErrorMessageElements",
-      "ARIAMixin.ariaExpanded",
-      "ARIAMixin.ariaFlowToElements",
-      "ARIAMixin.ariaHasPopup",
-      "ARIAMixin.ariaHidden",
-      "ARIAMixin.ariaInvalid",
-      "ARIAMixin.ariaKeyShortcuts",
-      "ARIAMixin.ariaLabel",
-      "ARIAMixin.ariaLabelledByElements",
-      "ARIAMixin.ariaLevel",
-      "ARIAMixin.ariaLive",
-      "ARIAMixin.ariaModal",
-      "ARIAMixin.ariaMultiLine",
-      "ARIAMixin.ariaMultiSelectable",
-      "ARIAMixin.ariaOrientation",
-      "ARIAMixin.ariaOwnsElements",
-      "ARIAMixin.ariaPlaceholder",
-      "ARIAMixin.ariaPosInSet",
-      "ARIAMixin.ariaPressed",
-      "ARIAMixin.ariaReadOnly",
-      "ARIAMixin.ariaRelevant",
-      "ARIAMixin.ariaRequired",
-      "ARIAMixin.ariaRoleDescription",
-      "ARIAMixin.ariaRowCount",
-      "ARIAMixin.ariaRowIndex",
-      "ARIAMixin.ariaRowIndexText",
-      "ARIAMixin.ariaRowSpan",
-      "ARIAMixin.ariaSelected",
-      "ARIAMixin.ariaSetSize",
-      "ARIAMixin.ariaSort",
-      "ARIAMixin.ariaValueMax",
-      "ARIAMixin.ariaValueMin",
-      "ARIAMixin.ariaValueNow",
-      "ARIAMixin.ariaValueText",
       "ARIANotifyMixin.ariaNotify"
     ]
   },
@@ -4732,7 +4552,7 @@
   },
   "webaudio": {
     "members": 213,
-    "implemented": 14,
+    "implemented": 15,
     "missing": [
       "BaseAudioContext.destination",
       "BaseAudioContext.sampleRate",
@@ -4912,7 +4732,6 @@
       "AudioWorkletGlobalScope.sampleRate",
       "AudioWorkletGlobalScope.renderQuantumSize",
       "AudioWorkletGlobalScope.port",
-      "AudioParamMap.maplike",
       "AudioWorkletNode.constructor",
       "AudioWorkletNode.parameters",
       "AudioWorkletNode.port",
@@ -5376,7 +5195,7 @@
   },
   "webgpu": {
     "members": 190,
-    "implemented": 29,
+    "implemented": 31,
     "missing": [
       "GPUObjectBase.label",
       "GPUSupportedLimits.maxTextureDimension1D",
@@ -5415,8 +5234,6 @@
       "GPUSupportedLimits.maxComputeWorkgroupSizeY",
       "GPUSupportedLimits.maxComputeWorkgroupSizeZ",
       "GPUSupportedLimits.maxComputeWorkgroupsPerDimension",
-      "GPUSupportedFeatures.setlike",
-      "WGSLLanguageFeatures.setlike",
       "GPUAdapterInfo.vendor",
       "GPUAdapterInfo.architecture",
       "GPUAdapterInfo.device",
@@ -5570,11 +5387,9 @@
   },
   "webmidi": {
     "members": 24,
-    "implemented": 7,
+    "implemented": 9,
     "missing": [
       "Navigator.requestMIDIAccess",
-      "MIDIInputMap.maplike",
-      "MIDIOutputMap.maplike",
       "MIDIAccess.inputs",
       "MIDIAccess.outputs",
       "MIDIAccess.sysexEnabled",
@@ -5807,7 +5622,7 @@
   },
   "webrtc": {
     "members": 170,
-    "implemented": 42,
+    "implemented": 43,
     "missing": [
       "RTCPeerConnection.constructor",
       "RTCPeerConnection.createOffer",
@@ -5922,7 +5737,6 @@
       "RTCDTMFSender.canInsertDTMF",
       "RTCDTMFSender.toneBuffer",
       "RTCPeerConnection.getStats",
-      "RTCStatsReport.maplike",
       "RTCError.constructor",
       "RTCError.errorDetail",
       "RTCError.sdpLineNumber",
@@ -6120,14 +5934,13 @@
   },
   "webxr-plane-detection": {
     "members": 8,
-    "implemented": 0,
+    "implemented": 1,
     "missing": [
       "XRPlane.planeSpace",
       "XRPlane.polygon",
       "XRPlane.orientation",
       "XRPlane.lastChangedTime",
       "XRPlane.semanticLabel",
-      "XRPlaneSet.setlike",
       "XRFrame.detectedPlanes",
       "XRSession.initiateRoomCapture"
     ]
@@ -6306,9 +6119,8 @@
   },
   "window-management": {
     "members": 20,
-    "implemented": 3,
+    "implemented": 4,
     "missing": [
-      "Screen.isExtended",
       "Window.getScreenDetails",
       "Window.minimize",
       "Window.maximize",

@@ -6,6 +6,8 @@ export interface PageResource {
   url: string;
   type: string;
   source: string;
+  /** The HTTP status that the host answers with, 200 by default. */
+  status?: number;
 }
 
 export interface Page {
@@ -67,7 +69,7 @@ export const getPageDefinitions = (
   });
   const resources = page.resources.map(
     (resource) =>
-      `url = ${getUnitsOf(resource.url)} -> [type |-> ${getUnitsOf(resource.type)}, code |-> ${scripts.indexOf(resource) + 1}, text |-> ${isScript(resource) ? "Absent" : getUnitsOf(resource.source)}]`,
+      `url = ${getUnitsOf(resource.url)} -> [type |-> ${getUnitsOf(resource.type)}, status |-> ${resource.status ?? 200}, code |-> ${scripts.indexOf(resource) + 1}, text |-> ${isScript(resource) ? "Absent" : getUnitsOf(resource.source)}]`,
   );
   return [
     {

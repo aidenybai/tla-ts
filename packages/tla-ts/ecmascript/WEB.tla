@@ -1192,6 +1192,7 @@ RECURSIVE WebG(_, _, _, _, _, _)
 RECURSIVE WebInterfaceObjects(_, _, _)
 RECURSIVE AddWebProperty(_, _)
 RECURSIVE AddWebIterable(_, _, _)
+RECURSIVE WebUnitsOf(_)
 RECURSIVE AddWebProperties(_, _, _)
 RECURSIVE AddWebGlobal(_, _)
 RECURSIVE AddWebGlobals(_, _, _)
@@ -1227,6 +1228,12 @@ RECURSIVE WebWindowOwn(_, _, _)
 RECURSIVE WebExoticBuiltin(_, _, _, _, _, _)
 RECURSIVE WebItemOr(_, _, _)
 RECURSIVE WebSame(_, _, _, _, _)
+RECURSIVE WebLikeNew(_, _)
+RECURSIVE WebLikeBacking(_, _, _)
+RECURSIVE WebLikeItems(_, _)
+RECURSIVE WebLikeEach(_, _, _, _, _, _, _)
+RECURSIVE WebLikeCall(_, _, _, _, _)
+RECURSIVE WebLikeOperation(_, _, _, _, _, _, _, _)
 RECURSIVE WebIdnaMap(_)
 RECURSIVE WebClassOf(_, _, _)
 RECURSIVE WebBidiClass(_)
@@ -1538,7 +1545,7 @@ RECURSIVE WebHtmlConstructor(_, _, _, _)
 RECURSIVE Window_get_customElements(_, _)
 RECURSIVE Element_get_customElementRegistry(_, _)
 RECURSIVE DocumentOrShadowRoot_get_customElementRegistry(_, _)
-RECURSIVE WebReadLifecycle(_, _, _, _)
+RECURSIVE WebReadLifecycle(_, _, _, _, _)
 RECURSIVE WebReadStrings(_, _, _)
 RECURSIVE WebReadDefinition(_, _)
 RECURSIVE WebDefinitionsOf(_, _)
@@ -1591,6 +1598,7 @@ RECURSIVE WebSetAttrDocuments(_, _, _)
 RECURSIVE WebAdopt(_, _, _)
 RECURSIVE WebInsert(_, _, _, _)
 RECURSIVE WebInsertWith(_, _, _, _, _)
+RECURSIVE WebStyleChanged(_, _)
 RECURSIVE WebInsertEach(_, _, _, _, _)
 RECURSIVE WebIsLoading(_, _)
 RECURSIVE WebConnect(_, _)
@@ -1680,6 +1688,7 @@ RECURSIVE WebShadowOf(_, _)
 RECURSIVE WebIncludingDescendants(_, _)
 RECURSIVE WebAttachShadow(_, _, _, _)
 RECURSIVE Element_attachShadow(_, _, _)
+RECURSIVE WebMarkInternal(_, _)
 RECURSIVE Element_get_shadowRoot(_, _)
 RECURSIVE ShadowRoot_get_mode(_, _)
 RECURSIVE ShadowRoot_get_host(_, _)
@@ -1785,7 +1794,9 @@ RECURSIVE Window_get_document(_, _)
 RECURSIVE WebSetText(_, _, _, _)
 RECURSIVE WebDropAttr(_, _, _)
 RECURSIVE WebReflectGet(_, _, _)
+RECURSIVE WebReflectAttr(_, _, _)
 RECURSIVE WebReflectSet(_, _, _, _)
+RECURSIVE WebReflectAttrSet(_, _, _, _)
 RECURSIVE WebReflectedUrl(_, _, _, _)
 RECURSIVE WebNumberStart(_, _)
 RECURSIVE WebParseInteger(_)
@@ -2137,7 +2148,7 @@ RECURSIVE CssIsNamePart(_, _)
 RECURSIVE CssNamePart(_, _)
 RECURSIVE CssQualified(_, _)
 RECURSIVE CssCompound(_, _, _, _)
-RECURSIVE CssAttribute(_)
+RECURSIVE CssAttribute(_, _)
 RECURSIVE CssPseudoElement(_)
 RECURSIVE CssMayFollow(_)
 RECURSIVE CssPseudo(_)
@@ -2365,8 +2376,6 @@ RECURSIVE HTMLElement_click(_, _, _)
 RECURSIVE WebIsBarred(_, _)
 RECURSIVE WebCustomError(_, _)
 RECURSIVE WebIsMissing(_, _)
-RECURSIVE WebIsUnchecked(_, _)
-RECURSIVE WebFlaws(_, _)
 RECURSIVE WebValidity(_, _)
 RECURSIVE WebHasFlaw(_, _, _)
 RECURSIVE ValidityState_get_valueMissing(_, _)
@@ -2468,6 +2477,43 @@ RECURSIVE Document_createAttributeNS(_, _, _)
 RECURSIVE WebNewAttr(_, _, _, _, _)
 RECURSIVE WebLegacyEvents(_)
 RECURSIVE Document_createEvent(_, _, _)
+RECURSIVE WebDayTime(_)
+RECURSIVE WebDateDay(_)
+RECURSIVE WebWeekDay(_, _)
+RECURSIVE WebValueNumber(_, _)
+RECURSIVE WebPadded(_, _)
+RECURSIVE WebYearText(_, _)
+RECURSIVE WebDateText(_)
+RECURSIVE WebTimeText(_)
+RECURSIVE WebNumberValue(_, _)
+RECURSIVE WebBound(_, _, _)
+RECURSIVE WebStepScale(_)
+RECURSIVE WebStepOf(_, _)
+RECURSIVE WebStepBase(_, _)
+RECURSIVE WebAligned(_, _, _, _)
+RECURSIVE WebTidied(_)
+RECURSIVE WebStepBy(_, _, _, _)
+RECURSIVE HTMLInputElement_stepUp(_, _, _)
+RECURSIVE HTMLInputElement_stepDown(_, _, _)
+RECURSIVE HTMLInputElement_get_valueAsNumber(_, _)
+RECURSIVE HTMLInputElement_set_valueAsNumber(_, _, _)
+RECURSIVE HTMLInputElement_get_valueAsDate(_, _)
+RECURSIVE HTMLInputElement_set_valueAsDate(_, _, _)
+RECURSIVE WebIsEmail(_)
+RECURSIVE WebEmails(_, _, _)
+RECURSIVE WebFitsPattern(_, _, _)
+RECURSIVE WebValueFlaws(_, _)
+RECURSIVE WebFlaws(_, _)
+RECURSIVE WebFlawText(_)
+RECURSIVE WebHasRange(_, _)
+RECURSIVE WebIsValidity(_, _, _)
+RECURSIVE WebIsMutable(_, _)
+RECURSIVE WebIsMutableHost(_, _)
+RECURSIVE ElementContentEditable_get_isContentEditable(_, _)
+RECURSIVE WebIsPlaceholder(_, _)
+RECURSIVE WebIsDefault(_, _)
+RECURSIVE WebIsIndeterminate(_, _)
+RECURSIVE CssMatchesInput(_, _, _)
 RECURSIVE WebDocumentUrl(_, _)
 RECURSIVE WebPageUrl(_)
 RECURSIVE WebBaseElement(_, _)
@@ -2531,8 +2577,92 @@ RECURSIVE HyperlinkElementUtils_set_hash(_, _, _)
 RECURSIVE Window_btoa(_, _, _)
 RECURSIVE Window_atob(_, _, _)
 RECURSIVE WebBase64Decode(_)
+RECURSIVE WebIsAssociated(_, _)
+RECURSIVE WebIsListed(_, _)
+RECURSIVE WebNoteAssociated(_, _)
+RECURSIVE WebNoteEach(_, _)
+RECURSIVE WebAssociatedChanged(_, _, _)
+RECURSIVE HTMLElement_attachInternals(_, _, _)
+RECURSIVE WebTargetOf(_, _)
+RECURSIVE ElementInternals_get_shadowRoot(_, _)
+RECURSIVE WebOnAssociated(_, _, _)
+RECURSIVE ElementInternals_setFormValue(_, _, _)
+RECURSIVE ElementInternals_get_form(_, _)
+RECURSIVE ElementInternals_setValidity(_, _, _)
+RECURSIVE ElementInternals_get_willValidate(_, _)
+RECURSIVE ElementInternals_get_validity(_, _)
+RECURSIVE ElementInternals_get_validationMessage(_, _)
+RECURSIVE ElementInternals_checkValidity(_, _, _)
+RECURSIVE ElementInternals_reportValidity(_, _, _)
+RECURSIVE ElementInternals_get_labels(_, _)
+RECURSIVE ElementInternals_get_states(_, _)
+RECURSIVE WebHasState(_, _, _)
+RECURSIVE WebInternalsGet(_, _, _)
+RECURSIVE WebFrozen(_, _, _, _)
+RECURSIVE WebInternalsSet(_, _, _, _)
+RECURSIVE WebTopLayer(_, _)
+RECURSIVE WebLeaveTop(_, _)
+RECURSIVE WebEnterTop(_, _)
+RECURSIVE WebQueueToggle(_, _, _, _, _)
+RECURSIVE WebRunToggling(_, _)
+RECURSIVE WebBeforeToggle(_, _, _, _)
+RECURSIVE WebPopoverState(_, _)
+RECURSIVE WebIsShowing(_, _)
+RECURSIVE WebModeOf(_, _)
+RECURSIVE WebIsModal(_, _)
+RECURSIVE WebShowingList(_, _, _)
+RECURSIVE WebPopoverFits(_, _, _, _)
+RECURSIVE WebPopoverEnd(_, _, _)
+RECURSIVE WebIsFlatWithin(_, _, _)
+RECURSIVE WebPopoverAbove(_, _, _)
+RECURSIVE WebHideEach(_, _, _, _)
+RECURSIVE WebReversed(_)
+RECURSIVE WebHideStack(_, _, _, _, _, _)
+RECURSIVE WebHideUntil(_, _, _, _, _)
+RECURSIVE WebHidePopover(_, _, _, _, _, _)
+RECURSIVE WebFocusBack(_, _)
+RECURSIVE WebShowPopover(_, _, _, _)
+RECURSIVE WebAutofocused(_, _)
+RECURSIVE WebPopoverFocus(_, _)
+RECURSIVE WebSourceOf(_)
+RECURSIVE HTMLElement_showPopover(_, _, _)
+RECURSIVE HTMLElement_hidePopover(_, _, _)
+RECURSIVE HTMLElement_togglePopover(_, _, _)
+RECURSIVE WebOverlaysRemoved(_, _)
+RECURSIVE WebPopoverChanged(_, _, _)
+RECURSIVE WebDropPopover(_, _)
+RECURSIVE WebTabIndex(_, _)
+RECURSIVE WebDialogFocus(_, _)
+RECURSIVE WebIsOpen(_, _)
+RECURSIVE WebOpenDialog(_, _, _, _)
+RECURSIVE HTMLDialogElement_show(_, _, _)
+RECURSIVE HTMLDialogElement_showModal(_, _, _)
+RECURSIVE WebCloseDialog(_, _, _, _)
+RECURSIVE WebRequestClose(_, _, _, _)
+RECURSIVE WebResultOf(_)
+RECURSIVE HTMLDialogElement_close(_, _, _)
+RECURSIVE HTMLDialogElement_requestClose(_, _, _)
+RECURSIVE HTMLDialogElement_get_returnValue(_, _)
+RECURSIVE HTMLDialogElement_set_returnValue(_, _, _)
+RECURSIVE HTMLDialogElement_get_closedBy(_, _)
+RECURSIVE HTMLDialogElement_set_closedBy(_, _, _)
+RECURSIVE WebIsBlocked(_, _)
+RECURSIVE WebCommandOf(_, _)
+RECURSIVE HTMLButtonElement_get_command(_, _)
+RECURSIVE HTMLButtonElement_set_command(_, _, _)
+RECURSIVE HTMLButtonElement_get_type(_, _)
+RECURSIVE HTMLButtonElement_set_type(_, _, _)
+RECURSIVE WebReferred(_, _, _)
+RECURSIVE WebRunCommand(_, _, _)
+RECURSIVE WebRunPopoverTarget(_, _)
+RECURSIVE WebActivateTarget(_, _)
+RECURSIVE CloseWatcher_new(_, _, _)
+RECURSIVE CloseWatcher_destroy(_, _, _)
+RECURSIVE CloseWatcher_close(_, _, _)
+RECURSIVE CloseWatcher_requestClose(_, _, _)
 RECURSIVE WebResource(_)
 RECURSIVE WebResourceOf(_)
+RECURSIVE WebDataResource(_)
 RECURSIVE Window_fetch(_, _, _)
 RECURSIVE WebFetched(_, _)
 RECURSIVE Response_get_type(_, _)
@@ -2546,6 +2676,99 @@ RECURSIVE WebConsumeBody(_, _)
 RECURSIVE Body_text(_, _, _)
 RECURSIVE Body_json(_, _, _)
 RECURSIVE HtmlTable(_, _, _)
+RECURSIVE WebTableRows(_, _)
+RECURSIVE WebChildrenNamed(_, _, _)
+RECURSIVE WebTableNodes(_, _, _)
+RECURSIVE WebNamedChildren(_, _, _, _)
+RECURSIVE HTMLTableElement_get_rows(_, _)
+RECURSIVE HTMLTableElement_get_tBodies(_, _)
+RECURSIVE HTMLTableSectionElement_get_rows(_, _)
+RECURSIVE HTMLTableRowElement_get_cells(_, _)
+RECURSIVE WebTablePart(_, _, _)
+RECURSIVE WebDropPart(_, _, _)
+RECURSIVE WebHeadPlace(_, _)
+RECURSIVE WebPlacePart(_, _, _, _)
+RECURSIVE WebCreatePart(_, _, _)
+RECURSIVE WebSetPart(_, _, _, _)
+RECURSIVE HTMLTableElement_get_caption(_, _)
+RECURSIVE HTMLTableElement_set_caption(_, _, _)
+RECURSIVE HTMLTableElement_createCaption(_, _, _)
+RECURSIVE HTMLTableElement_deleteCaption(_, _, _)
+RECURSIVE HTMLTableElement_get_tHead(_, _)
+RECURSIVE HTMLTableElement_set_tHead(_, _, _)
+RECURSIVE HTMLTableElement_createTHead(_, _, _)
+RECURSIVE HTMLTableElement_deleteTHead(_, _, _)
+RECURSIVE HTMLTableElement_get_tFoot(_, _)
+RECURSIVE HTMLTableElement_set_tFoot(_, _, _)
+RECURSIVE HTMLTableElement_createTFoot(_, _, _)
+RECURSIVE HTMLTableElement_deleteTFoot(_, _, _)
+RECURSIVE HTMLTableElement_createTBody(_, _, _)
+RECURSIVE WebInsertInto(_, _, _, _, _)
+RECURSIVE WebDeleteFrom(_, _, _)
+RECURSIVE HTMLTableElement_insertRow(_, _, _)
+RECURSIVE HTMLTableElement_deleteRow(_, _, _)
+RECURSIVE HTMLTableSectionElement_insertRow(_, _, _)
+RECURSIVE HTMLTableSectionElement_deleteRow(_, _, _)
+RECURSIVE HTMLTableRowElement_insertCell(_, _, _)
+RECURSIVE HTMLTableRowElement_deleteCell(_, _, _)
+RECURSIVE HTMLTableRowElement_get_rowIndex(_, _)
+RECURSIVE HTMLTableRowElement_get_sectionRowIndex(_, _)
+RECURSIVE HTMLTableCellElement_get_cellIndex(_, _)
+RECURSIVE WebOutputText(_, _)
+RECURSIVE WebOutputDefault(_, _)
+RECURSIVE WebOutputReset(_, _)
+RECURSIVE HTMLOutputElement_get_type(_, _)
+RECURSIVE HTMLOutputElement_get_value(_, _)
+RECURSIVE HTMLOutputElement_set_value(_, _, _)
+RECURSIVE HTMLOutputElement_get_defaultValue(_, _)
+RECURSIVE HTMLOutputElement_set_defaultValue(_, _, _)
+RECURSIVE WebDoubleOr(_, _, _, _)
+RECURSIVE WebAtLeast(_, _)
+RECURSIVE WebAtMost(_, _)
+RECURSIVE WebProgressMax(_, _)
+RECURSIVE WebProgressValue(_, _)
+RECURSIVE HTMLProgressElement_get_value(_, _)
+RECURSIVE HTMLProgressElement_get_position(_, _)
+RECURSIVE WebMeter(_, _)
+RECURSIVE HTMLMeterElement_get_value(_, _)
+RECURSIVE HTMLMeterElement_get_min(_, _)
+RECURSIVE HTMLMeterElement_get_max(_, _)
+RECURSIVE HTMLMeterElement_get_low(_, _)
+RECURSIVE HTMLMeterElement_get_high(_, _)
+RECURSIVE HTMLMeterElement_get_optimum(_, _)
+RECURSIVE WebCanSelect(_, _)
+RECURSIVE WebTextOf(_, _)
+RECURSIVE WebFewer(_, _)
+RECURSIVE WebSelectionOf(_, _)
+RECURSIVE WebSelectText(_, _, _, _, _)
+RECURSIVE WebDirectionOf(_)
+RECURSIVE WebTextOffset(_)
+RECURSIVE WebGetSelection(_, _, _)
+RECURSIVE WebSetSelection(_, _, _, _, _)
+RECURSIVE WebSetStart(_, _, _)
+RECURSIVE WebSetEnd(_, _, _)
+RECURSIVE WebSetDirection(_, _, _)
+RECURSIVE WebSetRange(_, _, _)
+RECURSIVE WebDirectionText(_)
+RECURSIVE WebReplaceRange(_, _, _)
+RECURSIVE HTMLInputElement_select(_, _, _)
+RECURSIVE HTMLInputElement_get_selectionStart(_, _)
+RECURSIVE HTMLInputElement_get_selectionEnd(_, _)
+RECURSIVE HTMLInputElement_get_selectionDirection(_, _)
+RECURSIVE HTMLInputElement_set_selectionStart(_, _, _)
+RECURSIVE HTMLInputElement_set_selectionEnd(_, _, _)
+RECURSIVE HTMLInputElement_set_selectionDirection(_, _, _)
+RECURSIVE HTMLInputElement_setSelectionRange(_, _, _)
+RECURSIVE HTMLInputElement_setRangeText(_, _, _)
+RECURSIVE HTMLTextAreaElement_select(_, _, _)
+RECURSIVE HTMLTextAreaElement_get_selectionStart(_, _)
+RECURSIVE HTMLTextAreaElement_get_selectionEnd(_, _)
+RECURSIVE HTMLTextAreaElement_get_selectionDirection(_, _)
+RECURSIVE HTMLTextAreaElement_set_selectionStart(_, _, _)
+RECURSIVE HTMLTextAreaElement_set_selectionEnd(_, _, _)
+RECURSIVE HTMLTextAreaElement_set_selectionDirection(_, _, _)
+RECURSIVE HTMLTextAreaElement_setSelectionRange(_, _, _)
+RECURSIVE HTMLTextAreaElement_setRangeText(_, _, _)
 RECURSIVE HtmlIsAlnum(_)
 RECURSIVE HtmlTo(_, _, _)
 RECURSIVE HtmlPast(_, _, _)
@@ -2735,6 +2958,7 @@ RECURSIVE CssJoinGot(_, _)
 RECURSIVE CssInBounds(_, _)
 RECURSIVE CssMatchNumber(_, _, _)
 RECURSIVE CssMatchType(_, _, _)
+RECURSIVE CssMatchRange(_, _)
 RECURSIVE CssRawPart(_)
 RECURSIVE CssNum(_, _)
 RECURSIVE CssMathOf(_, _)
@@ -2765,6 +2989,7 @@ RECURSIVE CssIdentText(_)
 RECURSIVE CssIdentUnit(_, _)
 RECURSIVE WebHexText(_)
 RECURSIVE CssStringText(_)
+RECURSIVE CssShortArgs(_, _)
 RECURSIVE CssPartText(_)
 RECURSIVE CssText(_)
 RECURSIVE CssUnitOf(_)
@@ -2802,7 +3027,10 @@ RECURSIVE Document_get_currentScript(_, _)
 RECURSIVE HTMLScriptElement_get_async(_, _)
 RECURSIVE HTMLScriptElement_set_async(_, _, _)
 RECURSIVE WebLoadStyle(_, _)
+RECURSIVE WebRels(_, _)
+RECURSIVE WebPrefer(_, _)
 RECURSIVE WebLoadStyleIn(_, _)
+RECURSIVE WebLinkChanged(_, _, _, _)
 RECURSIVE WebSetReadiness(_, _, _)
 RECURSIVE WebRunDeferred(_)
 RECURSIVE WebEndParsing(_)
@@ -2848,6 +3076,8 @@ RECURSIVE Selection_toString(_, _, _)
 RECURSIVE WebIsCustomStyle(_)
 RECURSIVE CssFacts(_)
 RECURSIVE WebHasLonghands(_)
+RECURSIVE CssIsWellVar(_)
+RECURSIVE CssAreWellVars(_)
 RECURSIVE CssHasSubstitution(_)
 RECURSIVE CssEachLonghand(_, _)
 RECURSIVE CssTokensOf(_)
@@ -2857,6 +3087,8 @@ RECURSIVE WebStyleValue(_, _)
 RECURSIVE CssIsWide(_)
 RECURSIVE CssRawText(_)
 RECURSIVE CssTokenText(_)
+RECURSIVE CssFamilyPart(_)
+RECURSIVE CssRepeats(_)
 RECURSIVE CssShortest(_, _)
 RECURSIVE CssExpand(_, _)
 RECURSIVE CssGathered(_, _)
@@ -2888,9 +3120,11 @@ RECURSIVE WebStyleParsed(_, _)
 RECURSIVE CssCustomValue(_, _, _)
 RECURSIVE CssIsBroken(_)
 RECURSIVE WebStyleEnd(_, _)
+RECURSIVE WebAtEnd(_, _)
 RECURSIVE WebStyleBlock(_)
 RECURSIVE WebStyleParse(_, _, _)
 RECURSIVE WebStyleRead(_, _, _)
+RECURSIVE CssKept(_, _)
 RECURSIVE CssDeclaration(_, _)
 RECURSIVE CssDeclared(_, _)
 RECURSIVE WebStyleAddEach(_, _, _)
@@ -2910,6 +3144,7 @@ RECURSIVE WebStyleText(_)
 RECURSIVE WebStyleTextFrom(_, _, _, _)
 RECURSIVE WebStyleIsMixed(_, _)
 RECURSIVE ElementCSSInlineStyle_get_style(_, _)
+RECURSIVE CssInlineBlock(_, _, _)
 RECURSIVE WebStyleOf(_, _)
 RECURSIVE WebStyleUpdate(_, _, _)
 RECURSIVE WebStyleValueOf(_, _, _)
@@ -3815,6 +4050,8 @@ RECURSIVE CssContent(_, _, _, _, _)
 RECURSIVE CssRulesOf(_)
 RECURSIVE CssSelectorContext(_)
 RECURSIVE CssStyleRuleOf(_, _, _, _, _)
+RECURSIVE CssIsFramed(_)
+RECURSIVE CssPrefixed(_, _)
 RECURSIVE CssFrameKeys(_)
 RECURSIVE CssIdents(_)
 RECURSIVE CssLayerName(_)
@@ -3824,6 +4061,7 @@ RECURSIVE CssAtRule(_, _, _, _, _, _)
 RECURSIVE CssImport(_, _, _)
 RECURSIVE CssScopeOf(_, _)
 RECURSIVE CssPageSelectors(_)
+RECURSIVE CssIsPaged(_)
 RECURSIVE CssPagePseudos(_, _)
 RECURSIVE CssPageContent(_, _, _, _, _)
 RECURSIVE CssDescriptorValue(_, _, _)
@@ -3893,6 +4131,8 @@ RECURSIVE StyleSheet_get_ownerNode(_, _)
 RECURSIVE StyleSheet_get_parentStyleSheet(_, _)
 RECURSIVE StyleSheet_get_title(_, _)
 RECURSIVE StyleSheet_get_media(_, _)
+RECURSIVE HTMLStyleElement_get_disabled(_, _)
+RECURSIVE HTMLStyleElement_set_disabled(_, _, _)
 RECURSIVE StyleSheet_get_disabled(_, _)
 RECURSIVE StyleSheet_set_disabled(_, _, _)
 RECURSIVE CSSStyleSheet_new(_, _, _)
@@ -3902,6 +4142,7 @@ RECURSIVE CSSStyleSheet_get_rules(_, _)
 RECURSIVE CssOneRule(_, _)
 RECURSIVE CssNamesOf(_, _)
 RECURSIVE CssInsert(_, _, _, _, _, _, _)
+RECURSIVE CssDetached(_, _)
 RECURSIVE CssDelete(_, _, _)
 RECURSIVE CSSStyleSheet_insertRule(_, _, _)
 RECURSIVE CSSStyleSheet_deleteRule(_, _, _)
@@ -3930,7 +4171,6 @@ RECURSIVE CSSRule_get_parentRule(_, _)
 RECURSIVE CSSRule_get_parentStyleSheet(_, _)
 RECURSIVE CSSRule_get_cssText(_, _)
 RECURSIVE CSSRule_set_cssText(_, _, _)
-RECURSIVE CssIndented(_)
 RECURSIVE CssBraced(_, _)
 RECURSIVE CssRuleText(_, _)
 RECURSIVE CssKeysText(_)
@@ -3944,6 +4184,7 @@ RECURSIVE CSSFontFaceRule_get_style(_, _)
 RECURSIVE CSSPositionTryRule_get_style(_, _)
 RECURSIVE CSSStyleRule_get_selectorText(_, _)
 RECURSIVE CssOuterStyle(_, _)
+RECURSIVE CssAtOf(_, _)
 RECURSIVE CSSStyleRule_set_selectorText(_, _, _)
 RECURSIVE CSSPageRule_get_selectorText(_, _)
 RECURSIVE CSSPageRule_set_selectorText(_, _, _)
@@ -4022,7 +4263,6 @@ RECURSIVE CssIndexed(_)
 RECURSIVE CssForType(_, _)
 RECURSIVE CssRootsOf(_, _, _)
 RECURSIVE CssLaidRoot(_, _, _)
-RECURSIVE CssIsPreferred(_, _, _)
 RECURSIVE CssReady(_, _)
 RECURSIVE CssViewOf(_, _)
 RECURSIVE CssPixels(_)
@@ -4060,29 +4300,35 @@ RECURSIVE CssIsRegistrable(_)
 RECURSIVE CssIsInitial(_, _)
 RECURSIVE CSS_registerProperty(_, _, _)
 RECURSIVE CssCustomOf(_, _, _, _, _)
+RECURSIVE CssCustomSettled(_, _, _, _, _)
 RECURSIVE CssTyped(_, _, _, _, _)
 RECURSIVE CssCustomText(_, _, _, _)
-RECURSIVE CssSettled(_)
+RECURSIVE CssRolledBack(_, _)
+RECURSIVE CssSettled(_, _, _, _)
+RECURSIVE CssDeclaredValue(_, _, _, _)
+RECURSIVE CssRefs(_)
+RECURSIVE CssRefsOf(_, _)
+RECURSIVE CssReach(_, _, _)
+RECURSIVE CssIsCyclic(_, _)
 RECURSIVE CssParentOf(_, _)
 RECURSIVE CssRootOf(_, _)
 RECURSIVE CssComputed(_, _, _, _)
 RECURSIVE CssSystemFont(_)
 RECURSIVE CssPartsOfText(_, _)
-RECURSIVE CssComputedText(_, _, _, _, _)
+RECURSIVE CssComputedText(_, _, _, _, _, _)
 RECURSIVE CssTreeUnits(_)
 RECURSIVE CssPartUnits(_)
 RECURSIVE CssPixelsOf(_)
 RECURSIVE CssFontSize(_, _, _)
 RECURSIVE CssLineHeight(_, _, _)
 RECURSIVE CssUnitSize(_, _, _, _, _)
-RECURSIVE CssPartsComputed(_, _, _, _, _)
+RECURSIVE CssPartsComputed(_, _, _, _, _, _)
 RECURSIVE CssIsLength(_)
 RECURSIVE CssEachComputed(_, _, _, _)
 RECURSIVE CssFunctionComputed(_)
-RECURSIVE CssIsLined(_)
+RECURSIVE CssPlaced(_)
 RECURSIVE CssAdjusted(_, _, _, _, _)
 RECURSIVE CssSpecifiedWord(_, _, _, _)
-RECURSIVE CssSubstitutedWord(_, _, _, _, _)
 RECURSIVE CssIsBlockified(_, _, _)
 RECURSIVE CssBoxParent(_, _, _)
 RECURSIVE CssBlockOf(_)
@@ -4094,9 +4340,12 @@ RECURSIVE CssResolved(_, _, _, _)
 RECURSIVE CssSortedNames(_)
 RECURSIVE CssStyledOf(_, _)
 RECURSIVE CssHasStyle(_, _)
+RECURSIVE CssIsFlat(_, _)
+RECURSIVE CssIsRenderedPage(_, _)
 RECURSIVE CssCustomNames(_, _, _)
 RECURSIVE CssComputedGet(_, _, _)
 RECURSIVE CssComputedList(_, _)
+RECURSIVE CssIsNamed(_)
 RECURSIVE Window_getComputedStyle(_, _, _)
 RECURSIVE WebLegacyColor(_)
 RECURSIVE WebDimension(_)
@@ -4108,6 +4357,37 @@ RECURSIVE CssEdges(_)
 RECURSIVE CssHtmlHints(_, _)
 RECURSIVE WebClosestHtml(_, _, _)
 RECURSIVE CssFontHint(_)
+RECURSIVE Window_matchMedia(_, _, _)
+RECURSIVE MediaQueryList_get_media(_, _)
+RECURSIVE MediaQueryList_get_matches(_, _)
+RECURSIVE MediaQueryList_addListener(_, _, _)
+RECURSIVE MediaQueryList_removeListener(_, _, _)
+RECURSIVE WebViewSide(_, _)
+RECURSIVE WebViewNumber(_)
+RECURSIVE Window_get_innerWidth(_, _)
+RECURSIVE Window_get_innerHeight(_, _)
+RECURSIVE Window_get_outerWidth(_, _)
+RECURSIVE Window_get_outerHeight(_, _)
+RECURSIVE Window_get_devicePixelRatio(_, _)
+RECURSIVE Window_get_screenX(_, _)
+RECURSIVE Window_get_screenY(_, _)
+RECURSIVE Window_get_screenLeft(_, _)
+RECURSIVE Window_get_screenTop(_, _)
+RECURSIVE Window_moveTo(_, _, _)
+RECURSIVE Window_moveBy(_, _, _)
+RECURSIVE Window_resizeTo(_, _, _)
+RECURSIVE Window_resizeBy(_, _, _)
+RECURSIVE Window_get_screen(_, _)
+RECURSIVE Screen_get_width(_, _)
+RECURSIVE Screen_get_height(_, _)
+RECURSIVE Screen_get_availWidth(_, _)
+RECURSIVE Screen_get_availHeight(_, _)
+RECURSIVE Screen_get_colorDepth(_, _)
+RECURSIVE Screen_get_pixelDepth(_, _)
+RECURSIVE Screen_get_isExtended(_, _)
+RECURSIVE Screen_get_orientation(_, _)
+RECURSIVE ScreenOrientation_get_type(_, _)
+RECURSIVE ScreenOrientation_get_angle(_, _)
 
 WebInterfaces ==
   << [name |-> "ANGLE_instanced_arrays", units |-> N("ANGLE_instanced_arrays"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
@@ -8819,7 +9099,7 @@ WebRealmMembers ==
      WebG("WebAnimationEventPrototype", SV("animation"), "WebAnimationEvent", "get animation", "", TRUE),
      WebG("WebAnimationNodeListPrototype", SV("length"), "WebAnimationNodeList", "get length", "", TRUE),
      WebM("WebAnimationNodeListPrototype", SV("item"), "WebAnimationNodeList", "item", 1, TRUE),
-     [t |-> "iterable", o |-> "WebAnimationNodeListPrototype", interface |-> "AnimationNodeList", kind |-> "indexed", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebAnimationNodeListPrototype", interface |-> "AnimationNodeList", kind |-> "indexed", names |-> <<>>],
      WebG("WebAnimationPlaybackEventPrototype", SV("currentTime"), "WebAnimationPlaybackEvent", "get currentTime", "", TRUE),
      WebG("WebAnimationPlaybackEventPrototype", SV("timelineTime"), "WebAnimationPlaybackEvent", "get timelineTime", "", TRUE),
      WebG("WebAnimationTimelinePrototype", SV("currentTime"), "WebAnimationTimeline", "get currentTime", "", TRUE),
@@ -8906,7 +9186,7 @@ WebRealmMembers ==
      WebG("WebAttributionPrototype", SV("aggregationServices"), "WebAttribution", "get aggregationServices", "", TRUE),
      WebM("WebAttributionPrototype", SV("saveImpression"), "WebAttribution", "saveImpression", 1, TRUE),
      WebM("WebAttributionPrototype", SV("measureConversion"), "WebAttribution", "measureConversion", 1, TRUE),
-     [t |-> "iterable", o |-> "WebAttributionAggregationServicesPrototype", interface |-> "AttributionAggregationServices", kind |-> "maplike", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebAttributionAggregationServicesPrototype", interface |-> "AttributionAggregationServices", kind |-> "maplike", names |-> <<"entries", "forEach", "has", "keys", "values", "get">>],
      WebG("WebAudioBufferPrototype", SV("sampleRate"), "WebAudioBuffer", "get sampleRate", "", TRUE),
      WebG("WebAudioBufferPrototype", SV("length"), "WebAudioBuffer", "get length", "", TRUE),
      WebG("WebAudioBufferPrototype", SV("duration"), "WebAudioBuffer", "get duration", "", TRUE),
@@ -9018,7 +9298,7 @@ WebRealmMembers ==
      WebM("WebAudioParamPrototype", SV("setValueCurveAtTime"), "WebAudioParam", "setValueCurveAtTime", 3, TRUE),
      WebM("WebAudioParamPrototype", SV("cancelScheduledValues"), "WebAudioParam", "cancelScheduledValues", 1, TRUE),
      WebM("WebAudioParamPrototype", SV("cancelAndHoldAtTime"), "WebAudioParam", "cancelAndHoldAtTime", 1, TRUE),
-     [t |-> "iterable", o |-> "WebAudioParamMapPrototype", interface |-> "AudioParamMap", kind |-> "maplike", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebAudioParamMapPrototype", interface |-> "AudioParamMap", kind |-> "maplike", names |-> <<"entries", "forEach", "has", "keys", "values", "get">>],
      WebG("WebAudioPlaybackStatsPrototype", SV("underrunDuration"), "WebAudioPlaybackStats", "get underrunDuration", "", TRUE),
      WebG("WebAudioPlaybackStatsPrototype", SV("underrunEvents"), "WebAudioPlaybackStats", "get underrunEvents", "", TRUE),
      WebG("WebAudioPlaybackStatsPrototype", SV("totalDuration"), "WebAudioPlaybackStats", "get totalDuration", "", TRUE),
@@ -9045,7 +9325,7 @@ WebRealmMembers ==
      WebG("WebAudioTrackListPrototype", SV("onaddtrack"), "WebAudioTrackList", "get onaddtrack", "set onaddtrack", TRUE),
      WebG("WebAudioTrackListPrototype", SV("onremovetrack"), "WebAudioTrackList", "get onremovetrack", "set onremovetrack", TRUE),
      WebM("WebAudioTrackListPrototype", SV("getTrackById"), "WebAudioTrackList", "getTrackById", 1, TRUE),
-     [t |-> "iterable", o |-> "WebAudioTrackListPrototype", interface |-> "AudioTrackList", kind |-> "indexed", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebAudioTrackListPrototype", interface |-> "AudioTrackList", kind |-> "indexed", names |-> <<>>],
      WebM("WebWorkletPrototype", SV("addModule"), "WebWorklet", "addModule", 1, TRUE),
      WebG("WebAudioWorkletPrototype", SV("port"), "WebAudioWorklet", "get port", "", TRUE),
      WebG("WebAudioWorkletNodePrototype", SV("parameters"), "WebAudioWorkletNode", "get parameters", "", TRUE),
@@ -9167,8 +9447,8 @@ WebRealmMembers ==
      WebG("WebPermissionStatusPrototype", SV("name"), "WebPermissionStatus", "get name", "", TRUE),
      WebG("WebPermissionStatusPrototype", SV("onchange"), "WebPermissionStatus", "get onchange", "set onchange", TRUE),
      WebG("WebBluetoothLEScanPermissionResultPrototype", SV("scans"), "WebBluetoothLEScanPermissionResult", "get scans", "set scans", TRUE),
-     [t |-> "iterable", o |-> "WebBluetoothManufacturerDataFilterPrototype", interface |-> "BluetoothManufacturerDataFilter", kind |-> "maplike", isReadonly |-> TRUE],
-     [t |-> "iterable", o |-> "WebBluetoothManufacturerDataMapPrototype", interface |-> "BluetoothManufacturerDataMap", kind |-> "maplike", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebBluetoothManufacturerDataFilterPrototype", interface |-> "BluetoothManufacturerDataFilter", kind |-> "maplike", names |-> <<"entries", "forEach", "has", "keys", "values", "get">>],
+     [t |-> "iterable", o |-> "WebBluetoothManufacturerDataMapPrototype", interface |-> "BluetoothManufacturerDataMap", kind |-> "maplike", names |-> <<"entries", "forEach", "has", "keys", "values", "get">>],
      WebG("WebBluetoothPermissionResultPrototype", SV("devices"), "WebBluetoothPermissionResult", "get devices", "set devices", TRUE),
      WebG("WebBluetoothRemoteGATTCharacteristicPrototype", SV("service"), "WebBluetoothRemoteGATTCharacteristic", "get service", "", TRUE),
      WebG("WebBluetoothRemoteGATTCharacteristicPrototype", SV("uuid"), "WebBluetoothRemoteGATTCharacteristic", "get uuid", "", TRUE),
@@ -9205,8 +9485,8 @@ WebRealmMembers ==
      WebM("WebBluetoothRemoteGATTServicePrototype", SV("getCharacteristics"), "WebBluetoothRemoteGATTService", "getCharacteristics", 0, TRUE),
      WebM("WebBluetoothRemoteGATTServicePrototype", SV("getIncludedService"), "WebBluetoothRemoteGATTService", "getIncludedService", 1, TRUE),
      WebM("WebBluetoothRemoteGATTServicePrototype", SV("getIncludedServices"), "WebBluetoothRemoteGATTService", "getIncludedServices", 0, TRUE),
-     [t |-> "iterable", o |-> "WebBluetoothServiceDataFilterPrototype", interface |-> "BluetoothServiceDataFilter", kind |-> "maplike", isReadonly |-> TRUE],
-     [t |-> "iterable", o |-> "WebBluetoothServiceDataMapPrototype", interface |-> "BluetoothServiceDataMap", kind |-> "maplike", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebBluetoothServiceDataFilterPrototype", interface |-> "BluetoothServiceDataFilter", kind |-> "maplike", names |-> <<"entries", "forEach", "has", "keys", "values", "get">>],
+     [t |-> "iterable", o |-> "WebBluetoothServiceDataMapPrototype", interface |-> "BluetoothServiceDataMap", kind |-> "maplike", names |-> <<"entries", "forEach", "has", "keys", "values", "get">>],
      WebM("WebBluetoothUUID", SV("getService"), "WebBluetoothUUID", "static getService", 1, TRUE),
      WebM("WebBluetoothUUID", SV("getCharacteristic"), "WebBluetoothUUID", "static getCharacteristic", 1, TRUE),
      WebM("WebBluetoothUUID", SV("getDescriptor"), "WebBluetoothUUID", "static getDescriptor", 1, TRUE),
@@ -9433,7 +9713,7 @@ WebRealmMembers ==
      WebM("WebCSSStyleDeclarationPrototype", SV("getPropertyPriority"), "WebCSSStyleDeclaration", "getPropertyPriority", 1, TRUE),
      WebM("WebCSSStyleDeclarationPrototype", SV("setProperty"), "WebCSSStyleDeclaration", "setProperty", 2, TRUE),
      WebM("WebCSSStyleDeclarationPrototype", SV("removeProperty"), "WebCSSStyleDeclaration", "removeProperty", 1, TRUE),
-     [t |-> "iterable", o |-> "WebCSSStyleDeclarationPrototype", interface |-> "CSSStyleDeclaration", kind |-> "indexed", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebCSSStyleDeclarationPrototype", interface |-> "CSSStyleDeclaration", kind |-> "indexed", names |-> <<>>],
      WebG("WebCSSFontFaceDescriptorsPrototype", SV("src"), "WebCSSFontFaceDescriptors", "get src", "set src", TRUE),
      WebG("WebCSSFontFaceDescriptorsPrototype", SV("fontFamily"), "WebCSSFontFaceDescriptors", "get fontFamily", "set fontFamily", TRUE),
      WebG("WebCSSFontFaceDescriptorsPrototype", SV("font-family"), "WebCSSFontFaceDescriptors", "get font-family", "set font-family", TRUE),
@@ -9477,7 +9757,7 @@ WebRealmMembers ==
      WebG("WebCSSFontFaceDescriptorsPrototype", SV("subscript-size-override"), "WebCSSFontFaceDescriptors", "get subscript-size-override", "set subscript-size-override", TRUE),
      WebG("WebCSSFontFaceRulePrototype", SV("style"), "WebCSSFontFaceRule", "get style", "set style", TRUE),
      WebM("WebCSSFontFeatureValuesMapPrototype", SV("set"), "WebCSSFontFeatureValuesMap", "set", 2, TRUE),
-     [t |-> "iterable", o |-> "WebCSSFontFeatureValuesMapPrototype", interface |-> "CSSFontFeatureValuesMap", kind |-> "maplike", isReadonly |-> FALSE],
+     [t |-> "iterable", o |-> "WebCSSFontFeatureValuesMapPrototype", interface |-> "CSSFontFeatureValuesMap", kind |-> "maplike", names |-> <<"entries", "forEach", "has", "keys", "values", "get", "clear", "delete">>],
      WebG("WebCSSFontFeatureValuesRulePrototype", SV("fontFamily"), "WebCSSFontFeatureValuesRule", "get fontFamily", "set fontFamily", TRUE),
      WebG("WebCSSFontFeatureValuesRulePrototype", SV("annotation"), "WebCSSFontFeatureValuesRule", "get annotation", "", TRUE),
      WebG("WebCSSFontFeatureValuesRulePrototype", SV("ornaments"), "WebCSSFontFeatureValuesRule", "get ornaments", "", TRUE),
@@ -9515,7 +9795,7 @@ WebRealmMembers ==
      WebM("WebCSSKeyframesRulePrototype", SV("appendRule"), "WebCSSKeyframesRule", "appendRule", 1, TRUE),
      WebM("WebCSSKeyframesRulePrototype", SV("deleteRule"), "WebCSSKeyframesRule", "deleteRule", 1, TRUE),
      WebM("WebCSSKeyframesRulePrototype", SV("findRule"), "WebCSSKeyframesRule", "findRule", 1, TRUE),
-     [t |-> "iterable", o |-> "WebCSSKeyframesRulePrototype", interface |-> "CSSKeyframesRule", kind |-> "indexed", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebCSSKeyframesRulePrototype", interface |-> "CSSKeyframesRule", kind |-> "indexed", names |-> <<>>],
      WebG("WebCSSKeywordValuePrototype", SV("value"), "WebCSSKeywordValue", "get value", "set value", TRUE),
      WebG("WebCSSLCHPrototype", SV("l"), "WebCSSLCH", "get l", "set l", TRUE),
      WebG("WebCSSLCHPrototype", SV("c"), "WebCSSLCH", "get c", "set c", TRUE),
@@ -9563,7 +9843,7 @@ WebRealmMembers ==
      WebG("WebCSSNamespaceRulePrototype", SV("prefix"), "WebCSSNamespaceRule", "get prefix", "", TRUE),
      WebG("WebCSSNestedDeclarationsPrototype", SV("style"), "WebCSSNestedDeclarations", "get style", "set style", TRUE),
      WebG("WebCSSNumericArrayPrototype", SV("length"), "WebCSSNumericArray", "get length", "", TRUE),
-     [t |-> "iterable", o |-> "WebCSSNumericArrayPrototype", interface |-> "CSSNumericArray", kind |-> "value", isReadonly |-> FALSE],
+     [t |-> "iterable", o |-> "WebCSSNumericArrayPrototype", interface |-> "CSSNumericArray", kind |-> "value", names |-> <<>>],
      WebG("WebCSSOKLCHPrototype", SV("l"), "WebCSSOKLCH", "get l", "set l", TRUE),
      WebG("WebCSSOKLCHPrototype", SV("c"), "WebCSSOKLCH", "get c", "set c", TRUE),
      WebG("WebCSSOKLCHPrototype", SV("h"), "WebCSSOKLCH", "get h", "set h", TRUE),
@@ -9700,7 +9980,7 @@ WebRealmMembers ==
      WebG("WebCSSRotatePrototype", SV("angle"), "WebCSSRotate", "get angle", "set angle", TRUE),
      WebG("WebCSSRuleListPrototype", SV("length"), "WebCSSRuleList", "get length", "", TRUE),
      WebM("WebCSSRuleListPrototype", SV("item"), "WebCSSRuleList", "item", 1, TRUE),
-     [t |-> "iterable", o |-> "WebCSSRuleListPrototype", interface |-> "CSSRuleList", kind |-> "indexed", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebCSSRuleListPrototype", interface |-> "CSSRuleList", kind |-> "indexed", names |-> <<>>],
      WebG("WebCSSScalePrototype", SV("x"), "WebCSSScale", "get x", "set x", TRUE),
      WebG("WebCSSScalePrototype", SV("y"), "WebCSSScale", "get y", "set y", TRUE),
      WebG("WebCSSScalePrototype", SV("z"), "WebCSSScale", "get z", "set z", TRUE),
@@ -10806,7 +11086,7 @@ WebRealmMembers ==
      WebG("WebCSSTransformValuePrototype", SV("length"), "WebCSSTransformValue", "get length", "", TRUE),
      WebG("WebCSSTransformValuePrototype", SV("is2D"), "WebCSSTransformValue", "get is2D", "", TRUE),
      WebM("WebCSSTransformValuePrototype", SV("toMatrix"), "WebCSSTransformValue", "toMatrix", 0, TRUE),
-     [t |-> "iterable", o |-> "WebCSSTransformValuePrototype", interface |-> "CSSTransformValue", kind |-> "value", isReadonly |-> FALSE],
+     [t |-> "iterable", o |-> "WebCSSTransformValuePrototype", interface |-> "CSSTransformValue", kind |-> "value", names |-> <<>>],
      WebG("WebCSSTransitionPrototype", SV("transitionProperty"), "WebCSSTransition", "get transitionProperty", "", TRUE),
      WebG("WebCSSTranslatePrototype", SV("x"), "WebCSSTranslate", "get x", "set x", TRUE),
      WebG("WebCSSTranslatePrototype", SV("y"), "WebCSSTranslate", "get y", "set y", TRUE),
@@ -10814,7 +11094,7 @@ WebRealmMembers ==
      WebG("WebCSSUnitValuePrototype", SV("value"), "WebCSSUnitValue", "get value", "set value", TRUE),
      WebG("WebCSSUnitValuePrototype", SV("unit"), "WebCSSUnitValue", "get unit", "", TRUE),
      WebG("WebCSSUnparsedValuePrototype", SV("length"), "WebCSSUnparsedValue", "get length", "", TRUE),
-     [t |-> "iterable", o |-> "WebCSSUnparsedValuePrototype", interface |-> "CSSUnparsedValue", kind |-> "value", isReadonly |-> FALSE],
+     [t |-> "iterable", o |-> "WebCSSUnparsedValuePrototype", interface |-> "CSSUnparsedValue", kind |-> "value", names |-> <<>>],
      WebG("WebCSSVariableReferenceValuePrototype", SV("variable"), "WebCSSVariableReferenceValue", "get variable", "set variable", TRUE),
      WebG("WebCSSVariableReferenceValuePrototype", SV("fallback"), "WebCSSVariableReferenceValue", "get fallback", "", TRUE),
      WebG("WebCSSViewTransitionRulePrototype", SV("navigation"), "WebCSSViewTransitionRule", "get navigation", "", TRUE),
@@ -11037,7 +11317,7 @@ WebRealmMembers ==
      WebM("WebCustomElementRegistryPrototype", SV("initialize"), "WebCustomElementRegistry", "initialize", 1, TRUE),
      WebG("WebCustomEventPrototype", SV("detail"), "WebCustomEvent", "get detail", "", TRUE),
      WebM("WebCustomEventPrototype", SV("initCustomEvent"), "WebCustomEvent", "initCustomEvent", 1, TRUE),
-     [t |-> "iterable", o |-> "WebCustomStateSetPrototype", interface |-> "CustomStateSet", kind |-> "setlike", isReadonly |-> FALSE],
+     [t |-> "iterable", o |-> "WebCustomStateSetPrototype", interface |-> "CustomStateSet", kind |-> "setlike", names |-> <<"entries", "forEach", "has", "keys", "values", "clear", "delete", "add">>],
      V("WebDOMException", SV("INDEX_SIZE_ERR"), IntV(1), FALSE, TRUE, FALSE),
      V("WebDOMExceptionPrototype", SV("INDEX_SIZE_ERR"), IntV(1), FALSE, TRUE, FALSE),
      V("WebDOMException", SV("DOMSTRING_SIZE_ERR"), IntV(2), FALSE, TRUE, FALSE),
@@ -11215,11 +11495,11 @@ WebRealmMembers ==
      WebM("WebDOMRect", SV("fromRect"), "WebDOMRect", "static fromRect", 0, TRUE),
      WebG("WebDOMRectListPrototype", SV("length"), "WebDOMRectList", "get length", "", TRUE),
      WebM("WebDOMRectListPrototype", SV("item"), "WebDOMRectList", "item", 1, TRUE),
-     [t |-> "iterable", o |-> "WebDOMRectListPrototype", interface |-> "DOMRectList", kind |-> "indexed", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebDOMRectListPrototype", interface |-> "DOMRectList", kind |-> "indexed", names |-> <<>>],
      WebG("WebDOMStringListPrototype", SV("length"), "WebDOMStringList", "get length", "", TRUE),
      WebM("WebDOMStringListPrototype", SV("item"), "WebDOMStringList", "item", 1, TRUE),
      WebM("WebDOMStringListPrototype", SV("contains"), "WebDOMStringList", "contains", 1, TRUE),
-     [t |-> "iterable", o |-> "WebDOMStringListPrototype", interface |-> "DOMStringList", kind |-> "indexed", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebDOMStringListPrototype", interface |-> "DOMStringList", kind |-> "indexed", names |-> <<>>],
      WebM("WebDOMTokenListPrototype", SV("toString"), "WebDOMTokenList", "toString", 0, TRUE),
      WebG("WebDOMTokenListPrototype", SV("length"), "WebDOMTokenList", "get length", "", TRUE),
      WebG("WebDOMTokenListPrototype", SV("value"), "WebDOMTokenList", "get value", "set value", TRUE),
@@ -11230,7 +11510,7 @@ WebRealmMembers ==
      WebM("WebDOMTokenListPrototype", SV("toggle"), "WebDOMTokenList", "toggle", 1, TRUE),
      WebM("WebDOMTokenListPrototype", SV("replace"), "WebDOMTokenList", "replace", 2, TRUE),
      WebM("WebDOMTokenListPrototype", SV("supports"), "WebDOMTokenList", "supports", 1, TRUE),
-     [t |-> "iterable", o |-> "WebDOMTokenListPrototype", interface |-> "DOMTokenList", kind |-> "value", isReadonly |-> FALSE],
+     [t |-> "iterable", o |-> "WebDOMTokenListPrototype", interface |-> "DOMTokenList", kind |-> "value", names |-> <<>>],
      WebG("WebTextTrackCuePrototype", SV("track"), "WebTextTrackCue", "get track", "", TRUE),
      WebG("WebTextTrackCuePrototype", SV("id"), "WebTextTrackCue", "get id", "set id", TRUE),
      WebG("WebTextTrackCuePrototype", SV("startTime"), "WebTextTrackCue", "get startTime", "set startTime", TRUE),
@@ -11259,7 +11539,7 @@ WebRealmMembers ==
      WebM("WebDataTransferItemListPrototype", SV("add"), "WebDataTransferItemList", "add", 1, TRUE),
      WebM("WebDataTransferItemListPrototype", SV("remove"), "WebDataTransferItemList", "remove", 1, TRUE),
      WebM("WebDataTransferItemListPrototype", SV("clear"), "WebDataTransferItemList", "clear", 0, TRUE),
-     [t |-> "iterable", o |-> "WebDataTransferItemListPrototype", interface |-> "DataTransferItemList", kind |-> "indexed", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebDataTransferItemListPrototype", interface |-> "DataTransferItemList", kind |-> "indexed", names |-> <<>>],
      WebG("WebDecompressionStreamPrototype", SV("readable"), "WebDecompressionStream", "get readable", "", TRUE),
      WebG("WebDecompressionStreamPrototype", SV("writable"), "WebDecompressionStream", "get writable", "", TRUE),
      WebG("WebDelayNodePrototype", SV("delayTime"), "WebDelayNode", "get delayTime", "", TRUE),
@@ -11975,7 +12255,7 @@ WebRealmMembers ==
      WebG("WebErrorEventPrototype", SV("lineno"), "WebErrorEvent", "get lineno", "", TRUE),
      WebG("WebErrorEventPrototype", SV("colno"), "WebErrorEvent", "get colno", "", TRUE),
      WebG("WebErrorEventPrototype", SV("error"), "WebErrorEvent", "get error", "", TRUE),
-     [t |-> "iterable", o |-> "WebEventCountsPrototype", interface |-> "EventCounts", kind |-> "maplike", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebEventCountsPrototype", interface |-> "EventCounts", kind |-> "maplike", names |-> <<"entries", "forEach", "has", "keys", "values", "get">>],
      V("WebEventSource", SV("CONNECTING"), IntV(0), FALSE, TRUE, FALSE),
      V("WebEventSourcePrototype", SV("CONNECTING"), IntV(0), FALSE, TRUE, FALSE),
      V("WebEventSource", SV("OPEN"), IntV(1), FALSE, TRUE, FALSE),
@@ -12012,7 +12292,7 @@ WebRealmMembers ==
      WebG("WebFilePrototype", SV("webkitRelativePath"), "WebFile", "get webkitRelativePath", "", TRUE),
      WebG("WebFileListPrototype", SV("length"), "WebFileList", "get length", "", TRUE),
      WebM("WebFileListPrototype", SV("item"), "WebFileList", "item", 1, TRUE),
-     [t |-> "iterable", o |-> "WebFileListPrototype", interface |-> "FileList", kind |-> "indexed", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebFileListPrototype", interface |-> "FileList", kind |-> "indexed", names |-> <<>>],
      V("WebFileReader", SV("EMPTY"), IntV(0), FALSE, TRUE, FALSE),
      V("WebFileReaderPrototype", SV("EMPTY"), IntV(0), FALSE, TRUE, FALSE),
      V("WebFileReader", SV("LOADING"), IntV(1), FALSE, TRUE, FALSE),
@@ -12053,7 +12333,7 @@ WebRealmMembers ==
      WebM("WebFileSystemDirectoryHandlePrototype", SV("getDirectoryHandle"), "WebFileSystemDirectoryHandle", "getDirectoryHandle", 1, TRUE),
      WebM("WebFileSystemDirectoryHandlePrototype", SV("removeEntry"), "WebFileSystemDirectoryHandle", "removeEntry", 1, TRUE),
      WebM("WebFileSystemDirectoryHandlePrototype", SV("resolve"), "WebFileSystemDirectoryHandle", "resolve", 1, TRUE),
-     [t |-> "iterable", o |-> "WebFileSystemDirectoryHandlePrototype", interface |-> "FileSystemDirectoryHandle", kind |-> "async_iterable", isReadonly |-> FALSE],
+     [t |-> "iterable", o |-> "WebFileSystemDirectoryHandlePrototype", interface |-> "FileSystemDirectoryHandle", kind |-> "async_iterable", names |-> <<>>],
      WebM("WebFileSystemDirectoryReaderPrototype", SV("readEntries"), "WebFileSystemDirectoryReader", "readEntries", 1, TRUE),
      WebM("WebFileSystemFileEntryPrototype", SV("file"), "WebFileSystemFileEntry", "file", 1, TRUE),
      WebM("WebFileSystemFileHandlePrototype", SV("getFile"), "WebFileSystemFileHandle", "getFile", 0, TRUE),
@@ -12095,9 +12375,9 @@ WebRealmMembers ==
      WebG("WebFontFacePalettePrototype", SV("length"), "WebFontFacePalette", "get length", "", TRUE),
      WebG("WebFontFacePalettePrototype", SV("usableWithLightBackground"), "WebFontFacePalette", "get usableWithLightBackground", "", TRUE),
      WebG("WebFontFacePalettePrototype", SV("usableWithDarkBackground"), "WebFontFacePalette", "get usableWithDarkBackground", "", TRUE),
-     [t |-> "iterable", o |-> "WebFontFacePalettePrototype", interface |-> "FontFacePalette", kind |-> "value", isReadonly |-> FALSE],
+     [t |-> "iterable", o |-> "WebFontFacePalettePrototype", interface |-> "FontFacePalette", kind |-> "value", names |-> <<>>],
      WebG("WebFontFacePalettesPrototype", SV("length"), "WebFontFacePalettes", "get length", "", TRUE),
-     [t |-> "iterable", o |-> "WebFontFacePalettesPrototype", interface |-> "FontFacePalettes", kind |-> "value", isReadonly |-> FALSE],
+     [t |-> "iterable", o |-> "WebFontFacePalettesPrototype", interface |-> "FontFacePalettes", kind |-> "value", names |-> <<>>],
      WebG("WebFontFaceSetPrototype", SV("onloading"), "WebFontFaceSet", "get onloading", "set onloading", TRUE),
      WebG("WebFontFaceSetPrototype", SV("onloadingdone"), "WebFontFaceSet", "get onloadingdone", "set onloadingdone", TRUE),
      WebG("WebFontFaceSetPrototype", SV("onloadingerror"), "WebFontFaceSet", "get onloadingerror", "set onloadingerror", TRUE),
@@ -12108,14 +12388,14 @@ WebRealmMembers ==
      WebM("WebFontFaceSetPrototype", SV("clear"), "WebFontFaceSet", "clear", 0, TRUE),
      WebM("WebFontFaceSetPrototype", SV("load"), "WebFontFaceSet", "load", 1, TRUE),
      WebM("WebFontFaceSetPrototype", SV("check"), "WebFontFaceSet", "check", 1, TRUE),
-     [t |-> "iterable", o |-> "WebFontFaceSetPrototype", interface |-> "FontFaceSet", kind |-> "setlike", isReadonly |-> FALSE],
+     [t |-> "iterable", o |-> "WebFontFaceSetPrototype", interface |-> "FontFaceSet", kind |-> "setlike", names |-> <<"entries", "forEach", "has", "keys", "values">>],
      WebG("WebFontFaceSetLoadEventPrototype", SV("fontfaces"), "WebFontFaceSetLoadEvent", "get fontfaces", "", TRUE),
      WebG("WebFontFaceVariationAxisPrototype", SV("name"), "WebFontFaceVariationAxis", "get name", "", TRUE),
      WebG("WebFontFaceVariationAxisPrototype", SV("axisTag"), "WebFontFaceVariationAxis", "get axisTag", "", TRUE),
      WebG("WebFontFaceVariationAxisPrototype", SV("minimumValue"), "WebFontFaceVariationAxis", "get minimumValue", "", TRUE),
      WebG("WebFontFaceVariationAxisPrototype", SV("maximumValue"), "WebFontFaceVariationAxis", "get maximumValue", "", TRUE),
      WebG("WebFontFaceVariationAxisPrototype", SV("defaultValue"), "WebFontFaceVariationAxis", "get defaultValue", "", TRUE),
-     [t |-> "iterable", o |-> "WebFontFaceVariationsPrototype", interface |-> "FontFaceVariations", kind |-> "setlike", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebFontFaceVariationsPrototype", interface |-> "FontFaceVariations", kind |-> "setlike", names |-> <<"entries", "forEach", "has", "keys", "values">>],
      WebG("WebFontMetricsPrototype", SV("width"), "WebFontMetrics", "get width", "", TRUE),
      WebG("WebFontMetricsPrototype", SV("advances"), "WebFontMetrics", "get advances", "", TRUE),
      WebG("WebFontMetricsPrototype", SV("boundingBoxLeft"), "WebFontMetrics", "get boundingBoxLeft", "", TRUE),
@@ -12136,7 +12416,7 @@ WebRealmMembers ==
      WebM("WebFormDataPrototype", SV("getAll"), "WebFormData", "getAll", 1, TRUE),
      WebM("WebFormDataPrototype", SV("has"), "WebFormData", "has", 1, TRUE),
      WebM("WebFormDataPrototype", SV("set"), "WebFormData", "set", 2, TRUE),
-     [t |-> "iterable", o |-> "WebFormDataPrototype", interface |-> "FormData", kind |-> "pair", isReadonly |-> FALSE],
+     [t |-> "iterable", o |-> "WebFormDataPrototype", interface |-> "FormData", kind |-> "pair", names |-> <<>>],
      WebG("WebFormDataEventPrototype", SV("formData"), "WebFormDataEvent", "get formData", "", TRUE),
      WebG("WebGPUPrototype", SV("wgslLanguageFeatures"), "WebGPU", "get wgslLanguageFeatures", "", TRUE),
      WebM("WebGPUPrototype", SV("requestAdapter"), "WebGPU", "requestAdapter", 0, TRUE),
@@ -12302,7 +12582,7 @@ WebRealmMembers ==
      V("WebGPUShaderStage", SV("VERTEX"), IntV(1), FALSE, TRUE, FALSE),
      V("WebGPUShaderStage", SV("FRAGMENT"), IntV(2), FALSE, TRUE, FALSE),
      V("WebGPUShaderStage", SV("COMPUTE"), IntV(4), FALSE, TRUE, FALSE),
-     [t |-> "iterable", o |-> "WebGPUSupportedFeaturesPrototype", interface |-> "GPUSupportedFeatures", kind |-> "setlike", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebGPUSupportedFeaturesPrototype", interface |-> "GPUSupportedFeatures", kind |-> "setlike", names |-> <<"entries", "forEach", "has", "keys", "values">>],
      WebG("WebGPUSupportedLimitsPrototype", SV("maxTextureDimension1D"), "WebGPUSupportedLimits", "get maxTextureDimension1D", "", TRUE),
      WebG("WebGPUSupportedLimitsPrototype", SV("maxTextureDimension2D"), "WebGPUSupportedLimits", "get maxTextureDimension2D", "", TRUE),
      WebG("WebGPUSupportedLimitsPrototype", SV("maxTextureDimension3D"), "WebGPUSupportedLimits", "get maxTextureDimension3D", "", TRUE),
@@ -12432,7 +12712,7 @@ WebRealmMembers ==
      WebG("WebHTMLAllCollectionPrototype", SV("length"), "WebHTMLAllCollection", "get length", "", TRUE),
      WebM("WebHTMLAllCollectionPrototype", SV("namedItem"), "WebHTMLAllCollection", "namedItem", 1, TRUE),
      WebM("WebHTMLAllCollectionPrototype", SV("item"), "WebHTMLAllCollection", "item", 0, TRUE),
-     [t |-> "iterable", o |-> "WebHTMLAllCollectionPrototype", interface |-> "HTMLAllCollection", kind |-> "indexed", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebHTMLAllCollectionPrototype", interface |-> "HTMLAllCollection", kind |-> "indexed", names |-> <<>>],
      WebG("WebHTMLElementPrototype", SV("title"), "WebHTMLElement", "get title", "set title", TRUE),
      WebG("WebHTMLElementPrototype", SV("lang"), "WebHTMLElement", "get lang", "set lang", TRUE),
      WebG("WebHTMLElementPrototype", SV("translate"), "WebHTMLElement", "get translate", "set translate", TRUE),
@@ -12773,7 +13053,7 @@ WebRealmMembers ==
      WebG("WebHTMLCollectionPrototype", SV("length"), "WebHTMLCollection", "get length", "", TRUE),
      WebM("WebHTMLCollectionPrototype", SV("item"), "WebHTMLCollection", "item", 1, TRUE),
      WebM("WebHTMLCollectionPrototype", SV("namedItem"), "WebHTMLCollection", "namedItem", 1, TRUE),
-     [t |-> "iterable", o |-> "WebHTMLCollectionPrototype", interface |-> "HTMLCollection", kind |-> "indexed", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebHTMLCollectionPrototype", interface |-> "HTMLCollection", kind |-> "indexed", names |-> <<>>],
      WebG("WebHTMLDListElementPrototype", SV("compact"), "WebHTMLDListElement", "get compact", "set compact", TRUE),
      WebG("WebHTMLDataElementPrototype", SV("value"), "WebHTMLDataElement", "get value", "set value", TRUE),
      WebG("WebHTMLDataListElementPrototype", SV("options"), "WebHTMLDataListElement", "get options", "", TRUE),
@@ -12835,7 +13115,7 @@ WebRealmMembers ==
      WebM("WebHTMLFormElementPrototype", SV("reset"), "WebHTMLFormElement", "reset", 0, TRUE),
      WebM("WebHTMLFormElementPrototype", SV("checkValidity"), "WebHTMLFormElement", "checkValidity", 0, TRUE),
      WebM("WebHTMLFormElementPrototype", SV("reportValidity"), "WebHTMLFormElement", "reportValidity", 0, TRUE),
-     [t |-> "iterable", o |-> "WebHTMLFormElementPrototype", interface |-> "HTMLFormElement", kind |-> "indexed", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebHTMLFormElementPrototype", interface |-> "HTMLFormElement", kind |-> "indexed", names |-> <<>>],
      WebG("WebHTMLFrameElementPrototype", SV("name"), "WebHTMLFrameElement", "get name", "set name", TRUE),
      WebG("WebHTMLFrameElementPrototype", SV("scrolling"), "WebHTMLFrameElement", "get scrolling", "set scrolling", TRUE),
      WebG("WebHTMLFrameElementPrototype", SV("src"), "WebHTMLFrameElement", "get src", "set src", TRUE),
@@ -13203,7 +13483,7 @@ WebRealmMembers ==
      WebM("WebHTMLSelectElementPrototype", SV("reportValidity"), "WebHTMLSelectElement", "reportValidity", 0, TRUE),
      WebM("WebHTMLSelectElementPrototype", SV("setCustomValidity"), "WebHTMLSelectElement", "setCustomValidity", 1, TRUE),
      WebM("WebHTMLSelectElementPrototype", SV("showPicker"), "WebHTMLSelectElement", "showPicker", 0, TRUE),
-     [t |-> "iterable", o |-> "WebHTMLSelectElementPrototype", interface |-> "HTMLSelectElement", kind |-> "indexed", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebHTMLSelectElementPrototype", interface |-> "HTMLSelectElement", kind |-> "indexed", names |-> <<>>],
      WebG("WebHTMLSlotElementPrototype", SV("name"), "WebHTMLSlotElement", "get name", "set name", TRUE),
      WebM("WebHTMLSlotElementPrototype", SV("assignedNodes"), "WebHTMLSlotElement", "assignedNodes", 0, TRUE),
      WebM("WebHTMLSlotElementPrototype", SV("assignedElements"), "WebHTMLSlotElement", "assignedElements", 0, TRUE),
@@ -13376,12 +13656,12 @@ WebRealmMembers ==
      WebM("WebHeadersPrototype", SV("getSetCookie"), "WebHeaders", "getSetCookie", 0, TRUE),
      WebM("WebHeadersPrototype", SV("has"), "WebHeaders", "has", 1, TRUE),
      WebM("WebHeadersPrototype", SV("set"), "WebHeaders", "set", 2, TRUE),
-     [t |-> "iterable", o |-> "WebHeadersPrototype", interface |-> "Headers", kind |-> "pair", isReadonly |-> FALSE],
+     [t |-> "iterable", o |-> "WebHeadersPrototype", interface |-> "Headers", kind |-> "pair", names |-> <<>>],
      WebG("WebHighlightPrototype", SV("priority"), "WebHighlight", "get priority", "set priority", TRUE),
      WebG("WebHighlightPrototype", SV("type"), "WebHighlight", "get type", "set type", TRUE),
-     [t |-> "iterable", o |-> "WebHighlightPrototype", interface |-> "Highlight", kind |-> "setlike", isReadonly |-> FALSE],
+     [t |-> "iterable", o |-> "WebHighlightPrototype", interface |-> "Highlight", kind |-> "setlike", names |-> <<"entries", "forEach", "has", "keys", "values", "clear", "delete", "add">>],
      WebM("WebHighlightRegistryPrototype", SV("highlightsFromPoint"), "WebHighlightRegistry", "highlightsFromPoint", 2, TRUE),
-     [t |-> "iterable", o |-> "WebHighlightRegistryPrototype", interface |-> "HighlightRegistry", kind |-> "maplike", isReadonly |-> FALSE],
+     [t |-> "iterable", o |-> "WebHighlightRegistryPrototype", interface |-> "HighlightRegistry", kind |-> "maplike", names |-> <<"entries", "forEach", "has", "keys", "values", "get", "clear", "delete", "set">>],
      WebG("WebHistoryPrototype", SV("length"), "WebHistory", "get length", "", TRUE),
      WebG("WebHistoryPrototype", SV("scrollRestoration"), "WebHistory", "get scrollRestoration", "set scrollRestoration", TRUE),
      WebG("WebHistoryPrototype", SV("state"), "WebHistory", "get state", "", TRUE),
@@ -13531,7 +13811,7 @@ WebRealmMembers ==
      WebG("WebImageTrackListPrototype", SV("length"), "WebImageTrackList", "get length", "", TRUE),
      WebG("WebImageTrackListPrototype", SV("selectedIndex"), "WebImageTrackList", "get selectedIndex", "", TRUE),
      WebG("WebImageTrackListPrototype", SV("selectedTrack"), "WebImageTrackList", "get selectedTrack", "", TRUE),
-     [t |-> "iterable", o |-> "WebImageTrackListPrototype", interface |-> "ImageTrackList", kind |-> "indexed", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebImageTrackListPrototype", interface |-> "ImageTrackList", kind |-> "indexed", names |-> <<>>],
      WebM("WebInkPrototype", SV("requestPresenter"), "WebInk", "requestPresenter", 0, TRUE),
      WebG("WebInputDeviceCapabilitiesPrototype", SV("firesTouchEvents"), "WebInputDeviceCapabilities", "get firesTouchEvents", "", TRUE),
      WebG("WebInputDeviceCapabilitiesPrototype", SV("pointerMovementScrolls"), "WebInputDeviceCapabilities", "get pointerMovementScrolls", "", TRUE),
@@ -13599,7 +13879,7 @@ WebRealmMembers ==
      WebG("WebKeyboardEventPrototype", SV("keyCode"), "WebKeyboardEvent", "get keyCode", "", TRUE),
      WebM("WebKeyboardEventPrototype", SV("getModifierState"), "WebKeyboardEvent", "getModifierState", 1, TRUE),
      WebM("WebKeyboardEventPrototype", SV("initKeyboardEvent"), "WebKeyboardEvent", "initKeyboardEvent", 1, TRUE),
-     [t |-> "iterable", o |-> "WebKeyboardLayoutMapPrototype", interface |-> "KeyboardLayoutMap", kind |-> "maplike", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebKeyboardLayoutMapPrototype", interface |-> "KeyboardLayoutMap", kind |-> "maplike", names |-> <<"entries", "forEach", "has", "keys", "values", "get">>],
      WebG("WebKeyframeEffectPrototype", SV("target"), "WebKeyframeEffect", "get target", "set target", TRUE),
      WebG("WebKeyframeEffectPrototype", SV("pseudoElement"), "WebKeyframeEffect", "get pseudoElement", "set pseudoElement", TRUE),
      WebG("WebKeyframeEffectPrototype", SV("composite"), "WebKeyframeEffect", "get composite", "set composite", TRUE),
@@ -13699,11 +13979,11 @@ WebRealmMembers ==
      WebM("WebMIDIPortPrototype", SV("open"), "WebMIDIPort", "open", 0, TRUE),
      WebM("WebMIDIPortPrototype", SV("close"), "WebMIDIPort", "close", 0, TRUE),
      WebG("WebMIDIInputPrototype", SV("onmidimessage"), "WebMIDIInput", "get onmidimessage", "set onmidimessage", TRUE),
-     [t |-> "iterable", o |-> "WebMIDIInputMapPrototype", interface |-> "MIDIInputMap", kind |-> "maplike", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebMIDIInputMapPrototype", interface |-> "MIDIInputMap", kind |-> "maplike", names |-> <<"entries", "forEach", "has", "keys", "values", "get">>],
      WebG("WebMIDIMessageEventPrototype", SV("data"), "WebMIDIMessageEvent", "get data", "", TRUE),
      WebM("WebMIDIOutputPrototype", SV("send"), "WebMIDIOutput", "send", 1, TRUE),
      WebM("WebMIDIOutputPrototype", SV("clear"), "WebMIDIOutput", "clear", 0, TRUE),
-     [t |-> "iterable", o |-> "WebMIDIOutputMapPrototype", interface |-> "MIDIOutputMap", kind |-> "maplike", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebMIDIOutputMapPrototype", interface |-> "MIDIOutputMap", kind |-> "maplike", names |-> <<"entries", "forEach", "has", "keys", "values", "get">>],
      WebM("WebMLPrototype", SV("createContext"), "WebML", "createContext", 0, TRUE),
      WebG("WebMLContextPrototype", SV("accelerated"), "WebMLContext", "get accelerated", "", TRUE),
      WebG("WebMLContextPrototype", SV("lost"), "WebMLContext", "get lost", "", TRUE),
@@ -14036,7 +14316,7 @@ WebRealmMembers ==
      WebG("WebMediaKeyStatusMapPrototype", SV("size"), "WebMediaKeyStatusMap", "get size", "", TRUE),
      WebM("WebMediaKeyStatusMapPrototype", SV("has"), "WebMediaKeyStatusMap", "has", 1, TRUE),
      WebM("WebMediaKeyStatusMapPrototype", SV("get"), "WebMediaKeyStatusMap", "get", 1, TRUE),
-     [t |-> "iterable", o |-> "WebMediaKeyStatusMapPrototype", interface |-> "MediaKeyStatusMap", kind |-> "pair", isReadonly |-> FALSE],
+     [t |-> "iterable", o |-> "WebMediaKeyStatusMapPrototype", interface |-> "MediaKeyStatusMap", kind |-> "pair", names |-> <<>>],
      WebG("WebMediaKeySystemAccessPrototype", SV("keySystem"), "WebMediaKeySystemAccess", "get keySystem", "", TRUE),
      WebM("WebMediaKeySystemAccessPrototype", SV("getConfiguration"), "WebMediaKeySystemAccess", "getConfiguration", 0, TRUE),
      WebM("WebMediaKeySystemAccessPrototype", SV("createMediaKeys"), "WebMediaKeySystemAccess", "createMediaKeys", 0, TRUE),
@@ -14049,7 +14329,7 @@ WebRealmMembers ==
      WebM("WebMediaListPrototype", SV("item"), "WebMediaList", "item", 1, TRUE),
      WebM("WebMediaListPrototype", SV("appendMedium"), "WebMediaList", "appendMedium", 1, TRUE),
      WebM("WebMediaListPrototype", SV("deleteMedium"), "WebMediaList", "deleteMedium", 1, TRUE),
-     [t |-> "iterable", o |-> "WebMediaListPrototype", interface |-> "MediaList", kind |-> "indexed", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebMediaListPrototype", interface |-> "MediaList", kind |-> "indexed", names |-> <<>>],
      WebG("WebMediaMetadataPrototype", SV("title"), "WebMediaMetadata", "get title", "set title", TRUE),
      WebG("WebMediaMetadataPrototype", SV("artist"), "WebMediaMetadata", "get artist", "set artist", TRUE),
      WebG("WebMediaMetadataPrototype", SV("album"), "WebMediaMetadata", "get album", "set album", TRUE),
@@ -14140,7 +14420,7 @@ WebRealmMembers ==
      WebG("WebMimeTypeArrayPrototype", SV("length"), "WebMimeTypeArray", "get length", "", TRUE),
      WebM("WebMimeTypeArrayPrototype", SV("item"), "WebMimeTypeArray", "item", 1, TRUE),
      WebM("WebMimeTypeArrayPrototype", SV("namedItem"), "WebMimeTypeArray", "namedItem", 1, TRUE),
-     [t |-> "iterable", o |-> "WebMimeTypeArrayPrototype", interface |-> "MimeTypeArray", kind |-> "indexed", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebMimeTypeArrayPrototype", interface |-> "MimeTypeArray", kind |-> "indexed", names |-> <<>>],
      WebG("WebModelContextPrototype", SV("ontoolchange"), "WebModelContext", "get ontoolchange", "set ontoolchange", TRUE),
      WebM("WebModelContextPrototype", SV("getTools"), "WebModelContext", "getTools", 0, TRUE),
      WebM("WebModelContextPrototype", SV("executeTool"), "WebModelContext", "executeTool", 1, TRUE),
@@ -14180,7 +14460,7 @@ WebRealmMembers ==
      WebM("WebNamedFlowPrototype", SV("getRegions"), "WebNamedFlow", "getRegions", 0, TRUE),
      WebM("WebNamedFlowPrototype", SV("getContent"), "WebNamedFlow", "getContent", 0, TRUE),
      WebM("WebNamedFlowPrototype", SV("getRegionsByContent"), "WebNamedFlow", "getRegionsByContent", 1, TRUE),
-     [t |-> "iterable", o |-> "WebNamedFlowMapPrototype", interface |-> "NamedFlowMap", kind |-> "maplike", isReadonly |-> FALSE],
+     [t |-> "iterable", o |-> "WebNamedFlowMapPrototype", interface |-> "NamedFlowMap", kind |-> "maplike", names |-> <<"entries", "forEach", "has", "keys", "values", "get", "clear", "delete", "set">>],
      WebG("WebNamedNodeMapPrototype", SV("length"), "WebNamedNodeMap", "get length", "", TRUE),
      WebM("WebNamedNodeMapPrototype", SV("item"), "WebNamedNodeMap", "item", 1, TRUE),
      WebM("WebNamedNodeMapPrototype", SV("getNamedItem"), "WebNamedNodeMap", "getNamedItem", 1, TRUE),
@@ -14189,7 +14469,7 @@ WebRealmMembers ==
      WebM("WebNamedNodeMapPrototype", SV("setNamedItemNS"), "WebNamedNodeMap", "setNamedItemNS", 1, TRUE),
      WebM("WebNamedNodeMapPrototype", SV("removeNamedItem"), "WebNamedNodeMap", "removeNamedItem", 1, TRUE),
      WebM("WebNamedNodeMapPrototype", SV("removeNamedItemNS"), "WebNamedNodeMap", "removeNamedItemNS", 2, TRUE),
-     [t |-> "iterable", o |-> "WebNamedNodeMapPrototype", interface |-> "NamedNodeMap", kind |-> "indexed", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebNamedNodeMapPrototype", interface |-> "NamedNodeMap", kind |-> "indexed", names |-> <<>>],
      WebG("WebNavigateEventPrototype", SV("navigationType"), "WebNavigateEvent", "get navigationType", "", TRUE),
      WebG("WebNavigateEventPrototype", SV("destination"), "WebNavigateEvent", "get destination", "", TRUE),
      WebG("WebNavigateEventPrototype", SV("canIntercept"), "WebNavigateEvent", "get canIntercept", "", TRUE),
@@ -14377,7 +14657,7 @@ WebRealmMembers ==
      WebM("WebNodeIteratorPrototype", SV("detach"), "WebNodeIterator", "detach", 0, TRUE),
      WebG("WebNodeListPrototype", SV("length"), "WebNodeList", "get length", "", TRUE),
      WebM("WebNodeListPrototype", SV("item"), "WebNodeList", "item", 1, TRUE),
-     [t |-> "iterable", o |-> "WebNodeListPrototype", interface |-> "NodeList", kind |-> "value", isReadonly |-> FALSE],
+     [t |-> "iterable", o |-> "WebNodeListPrototype", interface |-> "NodeList", kind |-> "value", names |-> <<>>],
      WebG("WebNodeRangePrototype", SV("startContainer"), "WebNodeRange", "get startContainer", "", TRUE),
      WebG("WebNodeRangePrototype", SV("endContainer"), "WebNodeRange", "get endContainer", "", TRUE),
      WebG("WebNotRestoredReasonDetailsPrototype", SV("reason"), "WebNotRestoredReasonDetails", "get reason", "", TRUE),
@@ -14837,12 +15117,12 @@ WebRealmMembers ==
      WebG("WebPluginPrototype", SV("length"), "WebPlugin", "get length", "", TRUE),
      WebM("WebPluginPrototype", SV("item"), "WebPlugin", "item", 1, TRUE),
      WebM("WebPluginPrototype", SV("namedItem"), "WebPlugin", "namedItem", 1, TRUE),
-     [t |-> "iterable", o |-> "WebPluginPrototype", interface |-> "Plugin", kind |-> "indexed", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebPluginPrototype", interface |-> "Plugin", kind |-> "indexed", names |-> <<>>],
      WebG("WebPluginArrayPrototype", SV("length"), "WebPluginArray", "get length", "", TRUE),
      WebM("WebPluginArrayPrototype", SV("refresh"), "WebPluginArray", "refresh", 0, TRUE),
      WebM("WebPluginArrayPrototype", SV("item"), "WebPluginArray", "item", 1, TRUE),
      WebM("WebPluginArrayPrototype", SV("namedItem"), "WebPluginArray", "namedItem", 1, TRUE),
-     [t |-> "iterable", o |-> "WebPluginArrayPrototype", interface |-> "PluginArray", kind |-> "indexed", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebPluginArrayPrototype", interface |-> "PluginArray", kind |-> "indexed", names |-> <<>>],
      WebG("WebPointerEventPrototype", SV("pointerId"), "WebPointerEvent", "get pointerId", "", TRUE),
      WebG("WebPointerEventPrototype", SV("width"), "WebPointerEvent", "get width", "", TRUE),
      WebG("WebPointerEventPrototype", SV("height"), "WebPointerEvent", "get height", "", TRUE),
@@ -15155,7 +15435,7 @@ WebRealmMembers ==
      WebG("WebRTCSessionDescriptionPrototype", SV("type"), "WebRTCSessionDescription", "get type", "", TRUE),
      WebG("WebRTCSessionDescriptionPrototype", SV("sdp"), "WebRTCSessionDescription", "get sdp", "", TRUE),
      WebM("WebRTCSessionDescriptionPrototype", SV("toJSON"), "WebRTCSessionDescription", "toJSON", 0, TRUE),
-     [t |-> "iterable", o |-> "WebRTCStatsReportPrototype", interface |-> "RTCStatsReport", kind |-> "maplike", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebRTCStatsReportPrototype", interface |-> "RTCStatsReport", kind |-> "maplike", names |-> <<"entries", "forEach", "has", "keys", "values", "get">>],
      WebG("WebRTCTrackEventPrototype", SV("receiver"), "WebRTCTrackEvent", "get receiver", "", TRUE),
      WebG("WebRTCTrackEventPrototype", SV("track"), "WebRTCTrackEvent", "get track", "", TRUE),
      WebG("WebRTCTrackEventPrototype", SV("streams"), "WebRTCTrackEvent", "get streams", "", TRUE),
@@ -15206,7 +15486,7 @@ WebRealmMembers ==
      WebM("WebReadableStreamPrototype", SV("pipeTo"), "WebReadableStream", "pipeTo", 1, TRUE),
      WebM("WebReadableStreamPrototype", SV("tee"), "WebReadableStream", "tee", 0, TRUE),
      WebM("WebReadableStream", SV("from"), "WebReadableStream", "static from", 1, TRUE),
-     [t |-> "iterable", o |-> "WebReadableStreamPrototype", interface |-> "ReadableStream", kind |-> "asyncValue", isReadonly |-> FALSE],
+     [t |-> "iterable", o |-> "WebReadableStreamPrototype", interface |-> "ReadableStream", kind |-> "asyncValue", names |-> <<>>],
      WebG("WebReadableStreamBYOBReaderPrototype", SV("closed"), "WebReadableStreamBYOBReader", "get closed", "", TRUE),
      WebM("WebReadableStreamBYOBReaderPrototype", SV("read"), "WebReadableStreamBYOBReader", "read", 1, TRUE),
      WebM("WebReadableStreamBYOBReaderPrototype", SV("releaseLock"), "WebReadableStreamBYOBReader", "releaseLock", 0, TRUE),
@@ -15885,7 +16165,7 @@ WebRealmMembers ==
      WebM("WebSVGLengthListPrototype", SV("replaceItem"), "WebSVGLengthList", "replaceItem", 2, TRUE),
      WebM("WebSVGLengthListPrototype", SV("removeItem"), "WebSVGLengthList", "removeItem", 1, TRUE),
      WebM("WebSVGLengthListPrototype", SV("appendItem"), "WebSVGLengthList", "appendItem", 1, TRUE),
-     [t |-> "iterable", o |-> "WebSVGLengthListPrototype", interface |-> "SVGLengthList", kind |-> "indexed", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebSVGLengthListPrototype", interface |-> "SVGLengthList", kind |-> "indexed", names |-> <<>>],
      WebG("WebSVGLineElementPrototype", SV("x1"), "WebSVGLineElement", "get x1", "", TRUE),
      WebG("WebSVGLineElementPrototype", SV("y1"), "WebSVGLineElement", "get y1", "", TRUE),
      WebG("WebSVGLineElementPrototype", SV("x2"), "WebSVGLineElement", "get x2", "", TRUE),
@@ -15937,7 +16217,7 @@ WebRealmMembers ==
      WebM("WebSVGNumberListPrototype", SV("replaceItem"), "WebSVGNumberList", "replaceItem", 2, TRUE),
      WebM("WebSVGNumberListPrototype", SV("removeItem"), "WebSVGNumberList", "removeItem", 1, TRUE),
      WebM("WebSVGNumberListPrototype", SV("appendItem"), "WebSVGNumberList", "appendItem", 1, TRUE),
-     [t |-> "iterable", o |-> "WebSVGNumberListPrototype", interface |-> "SVGNumberList", kind |-> "indexed", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebSVGNumberListPrototype", interface |-> "SVGNumberList", kind |-> "indexed", names |-> <<>>],
      WebG("WebSVGPathElementPrototype", SV("pathLength"), "WebSVGPathElement", "get pathLength", "", TRUE),
      WebM("WebSVGPathElementPrototype", SV("getTotalLength"), "WebSVGPathElement", "getTotalLength", 0, TRUE),
      WebM("WebSVGPathElementPrototype", SV("getPointAtLength"), "WebSVGPathElement", "getPointAtLength", 1, TRUE),
@@ -15965,7 +16245,7 @@ WebRealmMembers ==
      WebM("WebSVGPointListPrototype", SV("replaceItem"), "WebSVGPointList", "replaceItem", 2, TRUE),
      WebM("WebSVGPointListPrototype", SV("removeItem"), "WebSVGPointList", "removeItem", 1, TRUE),
      WebM("WebSVGPointListPrototype", SV("appendItem"), "WebSVGPointList", "appendItem", 1, TRUE),
-     [t |-> "iterable", o |-> "WebSVGPointListPrototype", interface |-> "SVGPointList", kind |-> "indexed", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebSVGPointListPrototype", interface |-> "SVGPointList", kind |-> "indexed", names |-> <<>>],
      WebG("WebSVGPolygonElementPrototype", SV("points"), "WebSVGPolygonElement", "get points", "", TRUE),
      WebG("WebSVGPolygonElementPrototype", SV("animatedPoints"), "WebSVGPolygonElement", "get animatedPoints", "", TRUE),
      WebG("WebSVGPolylineElementPrototype", SV("points"), "WebSVGPolylineElement", "get points", "", TRUE),
@@ -16078,7 +16358,7 @@ WebRealmMembers ==
      WebM("WebSVGStringListPrototype", SV("replaceItem"), "WebSVGStringList", "replaceItem", 2, TRUE),
      WebM("WebSVGStringListPrototype", SV("removeItem"), "WebSVGStringList", "removeItem", 1, TRUE),
      WebM("WebSVGStringListPrototype", SV("appendItem"), "WebSVGStringList", "appendItem", 1, TRUE),
-     [t |-> "iterable", o |-> "WebSVGStringListPrototype", interface |-> "SVGStringList", kind |-> "indexed", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebSVGStringListPrototype", interface |-> "SVGStringList", kind |-> "indexed", names |-> <<>>],
      WebG("WebSVGStyleElementPrototype", SV("type"), "WebSVGStyleElement", "get type", "set type", TRUE),
      WebG("WebSVGStyleElementPrototype", SV("media"), "WebSVGStyleElement", "get media", "set media", TRUE),
      WebG("WebSVGStyleElementPrototype", SV("title"), "WebSVGStyleElement", "get title", "set title", TRUE),
@@ -16165,7 +16445,7 @@ WebRealmMembers ==
      WebM("WebSVGTransformListPrototype", SV("appendItem"), "WebSVGTransformList", "appendItem", 1, TRUE),
      WebM("WebSVGTransformListPrototype", SV("createSVGTransformFromMatrix"), "WebSVGTransformList", "createSVGTransformFromMatrix", 0, TRUE),
      WebM("WebSVGTransformListPrototype", SV("consolidate"), "WebSVGTransformList", "consolidate", 0, TRUE),
-     [t |-> "iterable", o |-> "WebSVGTransformListPrototype", interface |-> "SVGTransformList", kind |-> "indexed", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebSVGTransformListPrototype", interface |-> "SVGTransformList", kind |-> "indexed", names |-> <<>>],
      V("WebSVGUnitTypes", SV("SVG_UNIT_TYPE_UNKNOWN"), IntV(0), FALSE, TRUE, FALSE),
      V("WebSVGUnitTypesPrototype", SV("SVG_UNIT_TYPE_UNKNOWN"), IntV(0), FALSE, TRUE, FALSE),
      V("WebSVGUnitTypes", SV("SVG_UNIT_TYPE_USERSPACEONUSE"), IntV(1), FALSE, TRUE, FALSE),
@@ -16347,14 +16627,14 @@ WebRealmMembers ==
      WebG("WebSourceBufferListPrototype", SV("length"), "WebSourceBufferList", "get length", "", TRUE),
      WebG("WebSourceBufferListPrototype", SV("onaddsourcebuffer"), "WebSourceBufferList", "get onaddsourcebuffer", "set onaddsourcebuffer", TRUE),
      WebG("WebSourceBufferListPrototype", SV("onremovesourcebuffer"), "WebSourceBufferList", "get onremovesourcebuffer", "set onremovesourcebuffer", TRUE),
-     [t |-> "iterable", o |-> "WebSourceBufferListPrototype", interface |-> "SourceBufferList", kind |-> "indexed", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebSourceBufferListPrototype", interface |-> "SourceBufferList", kind |-> "indexed", names |-> <<>>],
      WebG("WebSpeechGrammarPrototype", SV("src"), "WebSpeechGrammar", "get src", "set src", TRUE),
      WebG("WebSpeechGrammarPrototype", SV("weight"), "WebSpeechGrammar", "get weight", "set weight", TRUE),
      WebG("WebSpeechGrammarListPrototype", SV("length"), "WebSpeechGrammarList", "get length", "", TRUE),
      WebM("WebSpeechGrammarListPrototype", SV("item"), "WebSpeechGrammarList", "item", 1, TRUE),
      WebM("WebSpeechGrammarListPrototype", SV("addFromUri"), "WebSpeechGrammarList", "addFromUri", 1, TRUE),
      WebM("WebSpeechGrammarListPrototype", SV("addFromString"), "WebSpeechGrammarList", "addFromString", 1, TRUE),
-     [t |-> "iterable", o |-> "WebSpeechGrammarListPrototype", interface |-> "SpeechGrammarList", kind |-> "indexed", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebSpeechGrammarListPrototype", interface |-> "SpeechGrammarList", kind |-> "indexed", names |-> <<>>],
      WebG("WebSpeechRecognitionPrototype", SV("grammars"), "WebSpeechRecognition", "get grammars", "set grammars", TRUE),
      WebG("WebSpeechRecognitionPrototype", SV("lang"), "WebSpeechRecognition", "get lang", "set lang", TRUE),
      WebG("WebSpeechRecognitionPrototype", SV("continuous"), "WebSpeechRecognition", "get continuous", "set continuous", TRUE),
@@ -16392,10 +16672,10 @@ WebRealmMembers ==
      WebG("WebSpeechRecognitionResultPrototype", SV("speechStartTime"), "WebSpeechRecognitionResult", "get speechStartTime", "", TRUE),
      WebG("WebSpeechRecognitionResultPrototype", SV("speechEndTime"), "WebSpeechRecognitionResult", "get speechEndTime", "", TRUE),
      WebM("WebSpeechRecognitionResultPrototype", SV("item"), "WebSpeechRecognitionResult", "item", 1, TRUE),
-     [t |-> "iterable", o |-> "WebSpeechRecognitionResultPrototype", interface |-> "SpeechRecognitionResult", kind |-> "indexed", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebSpeechRecognitionResultPrototype", interface |-> "SpeechRecognitionResult", kind |-> "indexed", names |-> <<>>],
      WebG("WebSpeechRecognitionResultListPrototype", SV("length"), "WebSpeechRecognitionResultList", "get length", "", TRUE),
      WebM("WebSpeechRecognitionResultListPrototype", SV("item"), "WebSpeechRecognitionResultList", "item", 1, TRUE),
-     [t |-> "iterable", o |-> "WebSpeechRecognitionResultListPrototype", interface |-> "SpeechRecognitionResultList", kind |-> "indexed", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebSpeechRecognitionResultListPrototype", interface |-> "SpeechRecognitionResultList", kind |-> "indexed", names |-> <<>>],
      WebG("WebSpeechSynthesisPrototype", SV("pending"), "WebSpeechSynthesis", "get pending", "", TRUE),
      WebG("WebSpeechSynthesisPrototype", SV("speaking"), "WebSpeechSynthesis", "get speaking", "", TRUE),
      WebG("WebSpeechSynthesisPrototype", SV("paused"), "WebSpeechSynthesis", "get paused", "", TRUE),
@@ -16473,14 +16753,14 @@ WebRealmMembers ==
      WebM("WebStylePropertyMapReadOnlyPrototype", SV("get"), "WebStylePropertyMapReadOnly", "get", 1, TRUE),
      WebM("WebStylePropertyMapReadOnlyPrototype", SV("getAll"), "WebStylePropertyMapReadOnly", "getAll", 1, TRUE),
      WebM("WebStylePropertyMapReadOnlyPrototype", SV("has"), "WebStylePropertyMapReadOnly", "has", 1, TRUE),
-     [t |-> "iterable", o |-> "WebStylePropertyMapReadOnlyPrototype", interface |-> "StylePropertyMapReadOnly", kind |-> "pair", isReadonly |-> FALSE],
+     [t |-> "iterable", o |-> "WebStylePropertyMapReadOnlyPrototype", interface |-> "StylePropertyMapReadOnly", kind |-> "pair", names |-> <<>>],
      WebM("WebStylePropertyMapPrototype", SV("set"), "WebStylePropertyMap", "set", 1, TRUE),
      WebM("WebStylePropertyMapPrototype", SV("append"), "WebStylePropertyMap", "append", 1, TRUE),
      WebM("WebStylePropertyMapPrototype", SV("delete"), "WebStylePropertyMap", "delete", 1, TRUE),
      WebM("WebStylePropertyMapPrototype", SV("clear"), "WebStylePropertyMap", "clear", 0, TRUE),
      WebG("WebStyleSheetListPrototype", SV("length"), "WebStyleSheetList", "get length", "", TRUE),
      WebM("WebStyleSheetListPrototype", SV("item"), "WebStyleSheetList", "item", 1, TRUE),
-     [t |-> "iterable", o |-> "WebStyleSheetListPrototype", interface |-> "StyleSheetList", kind |-> "indexed", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebStyleSheetListPrototype", interface |-> "StyleSheetList", kind |-> "indexed", names |-> <<>>],
      WebG("WebSubmitEventPrototype", SV("submitter"), "WebSubmitEvent", "get submitter", "", TRUE),
      WebG("WebSubscriberPrototype", SV("active"), "WebSubscriber", "get active", "", TRUE),
      WebG("WebSubscriberPrototype", SV("signal"), "WebSubscriber", "get signal", "", TRUE),
@@ -16592,13 +16872,13 @@ WebRealmMembers ==
      WebM("WebTextTrackPrototype", SV("removeCue"), "WebTextTrack", "removeCue", 1, TRUE),
      WebG("WebTextTrackCueListPrototype", SV("length"), "WebTextTrackCueList", "get length", "", TRUE),
      WebM("WebTextTrackCueListPrototype", SV("getCueById"), "WebTextTrackCueList", "getCueById", 1, TRUE),
-     [t |-> "iterable", o |-> "WebTextTrackCueListPrototype", interface |-> "TextTrackCueList", kind |-> "indexed", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebTextTrackCueListPrototype", interface |-> "TextTrackCueList", kind |-> "indexed", names |-> <<>>],
      WebG("WebTextTrackListPrototype", SV("length"), "WebTextTrackList", "get length", "", TRUE),
      WebG("WebTextTrackListPrototype", SV("onchange"), "WebTextTrackList", "get onchange", "set onchange", TRUE),
      WebG("WebTextTrackListPrototype", SV("onaddtrack"), "WebTextTrackList", "get onaddtrack", "set onaddtrack", TRUE),
      WebG("WebTextTrackListPrototype", SV("onremovetrack"), "WebTextTrackList", "get onremovetrack", "set onremovetrack", TRUE),
      WebM("WebTextTrackListPrototype", SV("getTrackById"), "WebTextTrackList", "getTrackById", 1, TRUE),
-     [t |-> "iterable", o |-> "WebTextTrackListPrototype", interface |-> "TextTrackList", kind |-> "indexed", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebTextTrackListPrototype", interface |-> "TextTrackList", kind |-> "indexed", names |-> <<>>],
      WebG("WebTextUpdateEventPrototype", SV("updateRangeStart"), "WebTextUpdateEvent", "get updateRangeStart", "", TRUE),
      WebG("WebTextUpdateEventPrototype", SV("updateRangeEnd"), "WebTextUpdateEvent", "get updateRangeEnd", "", TRUE),
      WebG("WebTextUpdateEventPrototype", SV("text"), "WebTextUpdateEvent", "get text", "", TRUE),
@@ -16657,7 +16937,7 @@ WebRealmMembers ==
      WebM("WebTouchEventPrototype", SV("getModifierState"), "WebTouchEvent", "getModifierState", 1, TRUE),
      WebG("WebTouchListPrototype", SV("length"), "WebTouchList", "get length", "", TRUE),
      WebM("WebTouchListPrototype", SV("item"), "WebTouchList", "item", 1, TRUE),
-     [t |-> "iterable", o |-> "WebTouchListPrototype", interface |-> "TouchList", kind |-> "indexed", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebTouchListPrototype", interface |-> "TouchList", kind |-> "indexed", names |-> <<>>],
      WebG("WebTrackEventPrototype", SV("track"), "WebTrackEvent", "get track", "", TRUE),
      WebG("WebTransformStreamPrototype", SV("readable"), "WebTransformStream", "get readable", "", TRUE),
      WebG("WebTransformStreamPrototype", SV("writable"), "WebTransformStream", "get writable", "", TRUE),
@@ -16747,7 +17027,7 @@ WebRealmMembers ==
      WebM("WebURLSearchParamsPrototype", SV("set"), "WebURLSearchParams", "set", 2, TRUE),
      WebM("WebURLSearchParamsPrototype", SV("sort"), "WebURLSearchParams", "sort", 0, TRUE),
      WebM("WebURLSearchParamsPrototype", SV("toString"), "WebURLSearchParams", "toString", 0, TRUE),
-     [t |-> "iterable", o |-> "WebURLSearchParamsPrototype", interface |-> "URLSearchParams", kind |-> "pair", isReadonly |-> FALSE],
+     [t |-> "iterable", o |-> "WebURLSearchParamsPrototype", interface |-> "URLSearchParams", kind |-> "pair", names |-> <<>>],
      WebG("WebUSBPrototype", SV("onconnect"), "WebUSB", "get onconnect", "set onconnect", TRUE),
      WebG("WebUSBPrototype", SV("ondisconnect"), "WebUSB", "get ondisconnect", "set ondisconnect", TRUE),
      WebM("WebUSBPrototype", SV("getDevices"), "WebUSB", "getDevices", 0, TRUE),
@@ -16909,7 +17189,7 @@ WebRealmMembers ==
      WebG("WebVideoTrackListPrototype", SV("onaddtrack"), "WebVideoTrackList", "get onaddtrack", "set onaddtrack", TRUE),
      WebG("WebVideoTrackListPrototype", SV("onremovetrack"), "WebVideoTrackList", "get onremovetrack", "set onremovetrack", TRUE),
      WebM("WebVideoTrackListPrototype", SV("getTrackById"), "WebVideoTrackList", "getTrackById", 1, TRUE),
-     [t |-> "iterable", o |-> "WebVideoTrackListPrototype", interface |-> "VideoTrackList", kind |-> "indexed", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebVideoTrackListPrototype", interface |-> "VideoTrackList", kind |-> "indexed", names |-> <<>>],
      WebG("WebViewTimelinePrototype", SV("subject"), "WebViewTimeline", "get subject", "", TRUE),
      WebG("WebViewTimelinePrototype", SV("startOffset"), "WebViewTimeline", "get startOffset", "", TRUE),
      WebG("WebViewTimelinePrototype", SV("endOffset"), "WebViewTimeline", "get endOffset", "", TRUE),
@@ -16920,7 +17200,7 @@ WebRealmMembers ==
      WebG("WebViewTransitionPrototype", SV("transitionRoot"), "WebViewTransition", "get transitionRoot", "", TRUE),
      WebM("WebViewTransitionPrototype", SV("skipTransition"), "WebViewTransition", "skipTransition", 0, TRUE),
      WebM("WebViewTransitionPrototype", SV("waitUntil"), "WebViewTransition", "waitUntil", 1, TRUE),
-     [t |-> "iterable", o |-> "WebViewTransitionTypeSetPrototype", interface |-> "ViewTransitionTypeSet", kind |-> "setlike", isReadonly |-> FALSE],
+     [t |-> "iterable", o |-> "WebViewTransitionTypeSetPrototype", interface |-> "ViewTransitionTypeSet", kind |-> "setlike", names |-> <<"entries", "forEach", "has", "keys", "values", "clear", "delete", "add">>],
      WebG("WebViewportPrototype", SV("segments"), "WebViewport", "get segments", "", TRUE),
      WebG("WebVirtualKeyboardPrototype", SV("boundingRect"), "WebVirtualKeyboard", "get boundingRect", "", TRUE),
      WebG("WebVirtualKeyboardPrototype", SV("overlaysContent"), "WebVirtualKeyboard", "get overlaysContent", "set overlaysContent", TRUE),
@@ -17259,7 +17539,7 @@ WebRealmMembers ==
      V("WebWEBGL_stencil_texturingPrototype", SV("DEPTH_STENCIL_TEXTURE_MODE_WEBGL"), IntV(37098), FALSE, TRUE, FALSE),
      V("WebWEBGL_stencil_texturing", SV("STENCIL_INDEX_WEBGL"), IntV(6401), FALSE, TRUE, FALSE),
      V("WebWEBGL_stencil_texturingPrototype", SV("STENCIL_INDEX_WEBGL"), IntV(6401), FALSE, TRUE, FALSE),
-     [t |-> "iterable", o |-> "WebWGSLLanguageFeaturesPrototype", interface |-> "WGSLLanguageFeatures", kind |-> "setlike", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebWGSLLanguageFeaturesPrototype", interface |-> "WGSLLanguageFeatures", kind |-> "setlike", names |-> <<"entries", "forEach", "has", "keys", "values">>],
      WebM("WebWakeLockPrototype", SV("request"), "WebWakeLock", "request", 0, TRUE),
      WebG("WebWakeLockSentinelPrototype", SV("released"), "WebWakeLockSentinel", "get released", "", TRUE),
      WebG("WebWakeLockSentinelPrototype", SV("type"), "WebWakeLockSentinel", "get type", "", TRUE),
@@ -19801,10 +20081,10 @@ WebRealmMembers ==
      WebG("WebXRAnchorPrototype", SV("anchorSpace"), "WebXRAnchor", "get anchorSpace", "", TRUE),
      WebM("WebXRAnchorPrototype", SV("requestPersistentHandle"), "WebXRAnchor", "requestPersistentHandle", 0, TRUE),
      WebM("WebXRAnchorPrototype", SV("delete"), "WebXRAnchor", "delete", 0, TRUE),
-     [t |-> "iterable", o |-> "WebXRAnchorSetPrototype", interface |-> "XRAnchorSet", kind |-> "setlike", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebXRAnchorSetPrototype", interface |-> "XRAnchorSet", kind |-> "setlike", names |-> <<"entries", "forEach", "has", "keys", "values">>],
      WebG("WebXRBodyPrototype", SV("size"), "WebXRBody", "get size", "", TRUE),
      WebM("WebXRBodyPrototype", SV("get"), "WebXRBody", "get", 1, TRUE),
-     [t |-> "iterable", o |-> "WebXRBodyPrototype", interface |-> "XRBody", kind |-> "pair", isReadonly |-> FALSE],
+     [t |-> "iterable", o |-> "WebXRBodyPrototype", interface |-> "XRBody", kind |-> "pair", names |-> <<>>],
      WebG("WebXRBodySpacePrototype", SV("jointName"), "WebXRBodySpace", "get jointName", "", TRUE),
      WebG("WebXRReferenceSpacePrototype", SV("onreset"), "WebXRReferenceSpace", "get onreset", "set onreset", TRUE),
      WebM("WebXRReferenceSpacePrototype", SV("getOffsetReferenceSpace"), "WebXRReferenceSpace", "getOffsetReferenceSpace", 1, TRUE),
@@ -19883,7 +20163,7 @@ WebRealmMembers ==
      WebM("WebXRGPUSubImagePrototype", SV("getViewDescriptor"), "WebXRGPUSubImage", "getViewDescriptor", 0, TRUE),
      WebG("WebXRHandPrototype", SV("size"), "WebXRHand", "get size", "", TRUE),
      WebM("WebXRHandPrototype", SV("get"), "WebXRHand", "get", 1, TRUE),
-     [t |-> "iterable", o |-> "WebXRHandPrototype", interface |-> "XRHand", kind |-> "pair", isReadonly |-> FALSE],
+     [t |-> "iterable", o |-> "WebXRHandPrototype", interface |-> "XRHand", kind |-> "pair", names |-> <<>>],
      WebM("WebXRHitTestResultPrototype", SV("getPose"), "WebXRHitTestResult", "getPose", 1, TRUE),
      WebM("WebXRHitTestResultPrototype", SV("createAnchor"), "WebXRHitTestResult", "createAnchor", 0, TRUE),
      WebM("WebXRHitTestSourcePrototype", SV("cancel"), "WebXRHitTestSource", "cancel", 0, TRUE),
@@ -19896,7 +20176,7 @@ WebRealmMembers ==
      WebG("WebXRInputSourcePrototype", SV("gamepad"), "WebXRInputSource", "get gamepad", "", TRUE),
      WebG("WebXRInputSourcePrototype", SV("hand"), "WebXRInputSource", "get hand", "", TRUE),
      WebG("WebXRInputSourceArrayPrototype", SV("length"), "WebXRInputSourceArray", "get length", "", TRUE),
-     [t |-> "iterable", o |-> "WebXRInputSourceArrayPrototype", interface |-> "XRInputSourceArray", kind |-> "value", isReadonly |-> FALSE],
+     [t |-> "iterable", o |-> "WebXRInputSourceArrayPrototype", interface |-> "XRInputSourceArray", kind |-> "value", names |-> <<>>],
      WebG("WebXRInputSourceEventPrototype", SV("frame"), "WebXRInputSourceEvent", "get frame", "", TRUE),
      WebG("WebXRInputSourceEventPrototype", SV("inputSource"), "WebXRInputSourceEvent", "get inputSource", "", TRUE),
      WebG("WebXRInputSourcesChangeEventPrototype", SV("session"), "WebXRInputSourcesChangeEvent", "get session", "", TRUE),
@@ -19923,14 +20203,14 @@ WebRealmMembers ==
      WebG("WebXRMeshPrototype", SV("indices"), "WebXRMesh", "get indices", "", TRUE),
      WebG("WebXRMeshPrototype", SV("lastChangedTime"), "WebXRMesh", "get lastChangedTime", "", TRUE),
      WebG("WebXRMeshPrototype", SV("semanticLabel"), "WebXRMesh", "get semanticLabel", "", TRUE),
-     [t |-> "iterable", o |-> "WebXRMeshSetPrototype", interface |-> "XRMeshSet", kind |-> "setlike", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebXRMeshSetPrototype", interface |-> "XRMeshSet", kind |-> "setlike", names |-> <<"entries", "forEach", "has", "keys", "values">>],
      WebG("WebXRPermissionStatusPrototype", SV("granted"), "WebXRPermissionStatus", "get granted", "set granted", TRUE),
      WebG("WebXRPlanePrototype", SV("planeSpace"), "WebXRPlane", "get planeSpace", "", TRUE),
      WebG("WebXRPlanePrototype", SV("polygon"), "WebXRPlane", "get polygon", "", TRUE),
      WebG("WebXRPlanePrototype", SV("orientation"), "WebXRPlane", "get orientation", "", TRUE),
      WebG("WebXRPlanePrototype", SV("lastChangedTime"), "WebXRPlane", "get lastChangedTime", "", TRUE),
      WebG("WebXRPlanePrototype", SV("semanticLabel"), "WebXRPlane", "get semanticLabel", "", TRUE),
-     [t |-> "iterable", o |-> "WebXRPlaneSetPrototype", interface |-> "XRPlaneSet", kind |-> "setlike", isReadonly |-> TRUE],
+     [t |-> "iterable", o |-> "WebXRPlaneSetPrototype", interface |-> "XRPlaneSet", kind |-> "setlike", names |-> <<"entries", "forEach", "has", "keys", "values">>],
      WebG("WebXRProjectionLayerPrototype", SV("textureWidth"), "WebXRProjectionLayer", "get textureWidth", "", TRUE),
      WebG("WebXRProjectionLayerPrototype", SV("textureHeight"), "WebXRProjectionLayer", "get textureHeight", "", TRUE),
      WebG("WebXRProjectionLayerPrototype", SV("textureArrayLength"), "WebXRProjectionLayer", "get textureArrayLength", "", TRUE),
@@ -21614,11 +21894,11 @@ WebStyleList ==
      <<N("-webkit-border-radius"), [syntax |-> [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent], least |-> 1, most |-> 4, isComma |-> FALSE], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "char", v |-> 47], [k |-> "repeat", item |-> [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent], least |-> 1, most |-> 4, isComma |-> FALSE]>>], least |-> 0, most |-> 1, isComma |-> FALSE]>>], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<N("border-top-left-radius"), N("border-top-right-radius"), N("border-bottom-right-radius"), N("border-bottom-left-radius")>>, longhands |-> <<N("border-top-left-radius"), N("border-top-right-radius"), N("border-bottom-right-radius"), N("border-bottom-left-radius")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> N("border-radius"), group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("-webkit-border-top-left-radius"), [syntax |-> [k |-> "type", name |-> "border-radius", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> N("border-top-left-radius"), group |-> N("border-radius"), isLogical |-> FALSE]>>,
      <<N("-webkit-border-top-right-radius"), [syntax |-> [k |-> "type", name |-> "border-radius", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> N("border-top-right-radius"), group |-> N("border-radius"), isLogical |-> FALSE]>>,
-     <<N("-webkit-box-align"), [syntax |-> Absent, initial |-> <<>>, isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("-webkit-box-flex"), [syntax |-> Absent, initial |-> <<>>, isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("-webkit-box-ordinal-group"), [syntax |-> Absent, initial |-> <<>>, isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("-webkit-box-orient"), [syntax |-> Absent, initial |-> <<>>, isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("-webkit-box-pack"), [syntax |-> Absent, initial |-> <<>>, isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("-webkit-box-align"), [syntax |-> Absent, initial |-> N("stretch"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("-webkit-box-flex"), [syntax |-> Absent, initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("-webkit-box-ordinal-group"), [syntax |-> Absent, initial |-> N("1"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("-webkit-box-orient"), [syntax |-> Absent, initial |-> N("horizontal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("-webkit-box-pack"), [syntax |-> Absent, initial |-> N("start"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("-webkit-box-shadow"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "spread-shadow", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> N("box-shadow"), group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("-webkit-box-sizing"), [syntax |-> [k |-> "words", words |-> {N("content-box"), N("border-box")}], initial |-> N("content-box"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> N("box-sizing"), group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("-webkit-filter"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "filter-value-list", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> N("filter"), group |-> <<>>, isLogical |-> FALSE]>>,
@@ -21630,14 +21910,14 @@ WebStyleList ==
      <<N("-webkit-flex-shrink"), [syntax |-> [k |-> "type", name |-> "number", least |-> N("0"), most |-> Absent], initial |-> N("1"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> N("flex-shrink"), group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("-webkit-flex-wrap"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("nowrap")}], [k |-> "some", items |-> <<[k |-> "words", words |-> {N("wrap"), N("wrap-reverse")}], [k |-> "words", words |-> {N("balance")}]>>]>>], initial |-> N("nowrap"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> N("flex-wrap"), group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("-webkit-justify-content"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "type", name |-> "content-distribution", least |-> Absent, most |-> Absent], [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "type", name |-> "overflow-position", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "one", items |-> <<[k |-> "words", words |-> {N("left"), N("right")}], [k |-> "type", name |-> "content-position", least |-> Absent, most |-> Absent]>>]>>]>>], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> N("justify-content"), group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("-webkit-line-clamp"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "integer", least |-> N("1"), most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("-webkit-line-clamp"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "integer", least |-> N("1"), most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("-webkit-mask"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "mask-layer", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<N("mask-image"), N("mask-position"), N("mask-size"), N("mask-repeat"), N("mask-origin"), N("mask-clip"), N("mask-composite"), N("mask-mode")>>, longhands |-> <<N("mask-image"), N("mask-position"), N("mask-size"), N("mask-repeat"), N("mask-origin"), N("mask-clip"), N("mask-composite"), N("mask-mode")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> N("mask"), group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("-webkit-mask-box-image"), [syntax |-> [k |-> "some", items |-> <<[k |-> "type", name |-> "'mask-border-source'", least |-> Absent, most |-> Absent], [k |-> "sequence", items |-> <<[k |-> "type", name |-> "'mask-border-slice'", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "char", v |-> 47], [k |-> "repeat", item |-> [k |-> "type", name |-> "'mask-border-width'", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "char", v |-> 47], [k |-> "type", name |-> "'mask-border-outset'", least |-> Absent, most |-> Absent]>>], least |-> 0, most |-> 1, isComma |-> FALSE]>>], least |-> 0, most |-> 1, isComma |-> FALSE]>>], [k |-> "type", name |-> "'mask-border-repeat'", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "'mask-border-mode'", least |-> Absent, most |-> Absent]>>], initial |-> N("See individual properties"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("-webkit-mask-box-image-outset"), [syntax |-> [k |-> "property", name |-> N("border-image-outset")], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("-webkit-mask-box-image-repeat"), [syntax |-> [k |-> "property", name |-> N("border-image-repeat")], initial |-> N("stretch"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("-webkit-mask-box-image-slice"), [syntax |-> [k |-> "property", name |-> N("border-image-slice")], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("-webkit-mask-box-image-source"), [syntax |-> [k |-> "property", name |-> N("border-image-source")], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("-webkit-mask-box-image-width"), [syntax |-> [k |-> "property", name |-> N("border-image-width")], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("-webkit-mask-box-image"), [syntax |-> [k |-> "some", items |-> <<[k |-> "type", name |-> "'mask-border-source'", least |-> Absent, most |-> Absent], [k |-> "sequence", items |-> <<[k |-> "type", name |-> "'mask-border-slice'", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "char", v |-> 47], [k |-> "repeat", item |-> [k |-> "type", name |-> "'mask-border-width'", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "char", v |-> 47], [k |-> "type", name |-> "'mask-border-outset'", least |-> Absent, most |-> Absent]>>], least |-> 0, most |-> 1, isComma |-> FALSE]>>], least |-> 0, most |-> 1, isComma |-> FALSE]>>], [k |-> "type", name |-> "'mask-border-repeat'", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "'mask-border-mode'", least |-> Absent, most |-> Absent]>>], initial |-> N("See individual properties"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("-webkit-mask-box-image-outset"), [syntax |-> [k |-> "property", name |-> N("border-image-outset")], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("-webkit-mask-box-image-repeat"), [syntax |-> [k |-> "property", name |-> N("border-image-repeat")], initial |-> N("stretch"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("-webkit-mask-box-image-slice"), [syntax |-> [k |-> "property", name |-> N("border-image-slice")], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("-webkit-mask-box-image-source"), [syntax |-> [k |-> "property", name |-> N("border-image-source")], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("-webkit-mask-box-image-width"), [syntax |-> [k |-> "property", name |-> N("border-image-width")], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("-webkit-mask-clip"), [syntax |-> [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("no-clip")}], [k |-> "type", name |-> "coord-box", least |-> Absent, most |-> Absent]>>], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("border-box"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> N("mask-clip"), group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("-webkit-mask-composite"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "compositing-operator", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("add"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> N("mask-composite"), group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("-webkit-mask-image"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "mask-reference", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> N("mask-image"), group |-> <<>>, isLogical |-> FALSE]>>,
@@ -21648,11 +21928,11 @@ WebStyleList ==
      <<N("-webkit-order"), [syntax |-> [k |-> "type", name |-> "integer", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> N("order"), group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("-webkit-perspective"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "length", least |-> N("0"), most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> N("perspective"), group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("-webkit-perspective-origin"), [syntax |-> [k |-> "type", name |-> "position", least |-> Absent, most |-> Absent], initial |-> N("50% 50%"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> N("perspective-origin"), group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("-webkit-text-fill-color"), [syntax |-> [k |-> "type", name |-> "color", least |-> Absent, most |-> Absent], initial |-> N("currentcolor"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("-webkit-text-size-adjust"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto"), N("none")}], [k |-> "type", name |-> "percentage", least |-> N("0"), most |-> Absent]>>], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("-webkit-text-fill-color"), [syntax |-> [k |-> "type", name |-> "color", least |-> Absent, most |-> Absent], initial |-> N("currentcolor"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("-webkit-text-size-adjust"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto"), N("none")}], [k |-> "type", name |-> "percentage", least |-> N("0"), most |-> Absent]>>], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("-webkit-text-stroke"), [syntax |-> [k |-> "some", items |-> <<[k |-> "type", name |-> "line-width", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "color", least |-> Absent, most |-> Absent]>>], initial |-> N("See individual properties"), isInherited |-> TRUE, subs |-> <<N("-webkit-text-stroke-width"), N("-webkit-text-stroke-color")>>, longhands |-> <<N("-webkit-text-stroke-width"), N("-webkit-text-stroke-color")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("-webkit-text-stroke-color"), [syntax |-> [k |-> "type", name |-> "color", least |-> Absent, most |-> Absent], initial |-> N("currentcolor"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("-webkit-text-stroke")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("-webkit-text-stroke-width"), [syntax |-> [k |-> "type", name |-> "line-width", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("-webkit-text-stroke")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("-webkit-text-stroke-color"), [syntax |-> [k |-> "type", name |-> "color", least |-> Absent, most |-> Absent], initial |-> N("currentcolor"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("-webkit-text-stroke")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("-webkit-text-stroke-width"), [syntax |-> [k |-> "type", name |-> "line-width", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("-webkit-text-stroke")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("-webkit-transform"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "transform-list", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> N("transform"), group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("-webkit-transform-origin"), [syntax |-> [k |-> "one", items |-> <<[k |-> "one", items |-> <<[k |-> "words", words |-> {N("left"), N("center"), N("right"), N("top"), N("bottom")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent]>>], [k |-> "sequence", items |-> <<[k |-> "one", items |-> <<[k |-> "words", words |-> {N("left"), N("center"), N("right")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent]>>], [k |-> "one", items |-> <<[k |-> "words", words |-> {N("top"), N("center"), N("bottom")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent]>>], [k |-> "repeat", item |-> [k |-> "type", name |-> "length", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>], [k |-> "sequence", items |-> <<[k |-> "all", items |-> <<[k |-> "words", words |-> {N("center"), N("left"), N("right")}], [k |-> "words", words |-> {N("center"), N("top"), N("bottom")}]>>], [k |-> "repeat", item |-> [k |-> "type", name |-> "length", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>]>>], initial |-> N("50% 50%"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> N("transform-origin"), group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("-webkit-transform-style"), [syntax |-> [k |-> "words", words |-> {N("flat"), N("preserve-3d")}], initial |-> N("flat"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> N("transform-style"), group |-> <<>>, isLogical |-> FALSE]>>,
@@ -21661,469 +21941,469 @@ WebStyleList ==
      <<N("-webkit-transition-duration"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "time", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("0s"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> N("transition-duration"), group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("-webkit-transition-property"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "single-transition-property", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE]>>], initial |-> N("all"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> N("transition-property"), group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("-webkit-transition-timing-function"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "easing-function", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("ease"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> N("transition-timing-function"), group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("-webkit-user-select"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("text"), N("none"), N("contain"), N("all")}], initial |-> <<>>, isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("accent-color"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "color", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("align-content"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "type", name |-> "baseline-position", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "content-distribution", least |-> Absent, most |-> Absent], [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "type", name |-> "overflow-position", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "type", name |-> "content-position", least |-> Absent, most |-> Absent]>>]>>], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("place-content")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("align-items"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal"), N("stretch"), N("anchor-origin")}], [k |-> "type", name |-> "baseline-position", least |-> Absent, most |-> Absent], [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "type", name |-> "overflow-position", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "type", name |-> "self-position", least |-> Absent, most |-> Absent]>>]>>], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("place-items")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("align-self"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto"), N("stretch"), N("anchor-origin"), N("anchor-center")}], [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "type", name |-> "overflow-position", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "type", name |-> "self-position", least |-> Absent, most |-> Absent]>>]>>], [k |-> "type", name |-> "baseline-position", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("place-self")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("alignment-baseline"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("baseline")}], [k |-> "type", name |-> "baseline-metric", least |-> Absent, most |-> Absent]>>], initial |-> N("baseline"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("vertical-align")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("all"), [syntax |-> [k |-> "words", words |-> {N("initial"), N("inherit"), N("unset"), N("revert"), N("revert-layer"), N("revert-rule")}], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("anchor-name"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "anchor-name", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("anchor-scope"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none"), N("all")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "anchor-name", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("-webkit-user-select"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("text"), N("none"), N("contain"), N("all")}], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("accent-color"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "color", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("align-content"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "type", name |-> "baseline-position", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "content-distribution", least |-> Absent, most |-> Absent], [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "type", name |-> "overflow-position", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "type", name |-> "content-position", least |-> Absent, most |-> Absent]>>]>>], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("place-content")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("align-items"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal"), N("stretch"), N("anchor-origin")}], [k |-> "type", name |-> "baseline-position", least |-> Absent, most |-> Absent], [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "type", name |-> "overflow-position", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "type", name |-> "self-position", least |-> Absent, most |-> Absent]>>]>>], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("place-items")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("align-self"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto"), N("stretch"), N("anchor-origin"), N("anchor-center")}], [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "type", name |-> "overflow-position", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "type", name |-> "self-position", least |-> Absent, most |-> Absent]>>]>>], [k |-> "type", name |-> "baseline-position", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("place-self")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("alignment-baseline"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("baseline")}], [k |-> "type", name |-> "baseline-metric", least |-> Absent, most |-> Absent]>>], initial |-> N("baseline"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("vertical-align")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("all"), [syntax |-> [k |-> "words", words |-> {N("initial"), N("inherit"), N("unset"), N("revert"), N("revert-layer"), N("revert-rule")}], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<N("-webkit-box-align"), N("-webkit-box-flex"), N("-webkit-box-ordinal-group"), N("-webkit-box-orient"), N("-webkit-box-pack"), N("-webkit-line-clamp"), N("-webkit-mask-box-image"), N("-webkit-mask-box-image-outset"), N("-webkit-mask-box-image-repeat"), N("-webkit-mask-box-image-slice"), N("-webkit-mask-box-image-source"), N("-webkit-mask-box-image-width"), N("-webkit-text-fill-color"), N("-webkit-text-size-adjust"), N("-webkit-text-stroke-color"), N("-webkit-text-stroke-width"), N("-webkit-user-select"), N("accent-color"), N("align-content"), N("align-items"), N("align-self"), N("alignment-baseline"), N("anchor-name"), N("anchor-scope"), N("animation-composition"), N("animation-delay"), N("animation-direction"), N("animation-duration"), N("animation-fill-mode"), N("animation-iteration-count"), N("animation-name"), N("animation-play-state"), N("animation-range-end"), N("animation-range-start"), N("animation-timeline"), N("animation-timing-function"), N("appearance"), N("aspect-ratio"), N("backdrop-filter"), N("backface-visibility"), N("background-attachment"), N("background-blend-mode"), N("background-clip"), N("background-color"), N("background-image"), N("background-origin"), N("background-position-x"), N("background-position-y"), N("background-repeat"), N("background-size"), N("baseline-shift"), N("baseline-source"), N("block-size"), N("border-block-end-color"), N("border-block-end-style"), N("border-block-end-width"), N("border-block-start-color"), N("border-block-start-style"), N("border-block-start-width"), N("border-bottom-color"), N("border-bottom-left-radius"), N("border-bottom-right-radius"), N("border-bottom-style"), N("border-bottom-width"), N("border-collapse"), N("border-end-end-radius"), N("border-end-start-radius"), N("border-image-outset"), N("border-image-repeat"), N("border-image-slice"), N("border-image-source"), N("border-image-width"), N("border-inline-end-color"), N("border-inline-end-style"), N("border-inline-end-width"), N("border-inline-start-color"), N("border-inline-start-style"), N("border-inline-start-width"), N("border-left-color"), N("border-left-style"), N("border-left-width"), N("border-right-color"), N("border-right-style"), N("border-right-width"), N("border-spacing"), N("border-start-end-radius"), N("border-start-start-radius"), N("border-top-color"), N("border-top-left-radius"), N("border-top-right-radius"), N("border-top-style"), N("border-top-width"), N("bottom"), N("box-decoration-break"), N("box-shadow"), N("box-sizing"), N("break-after"), N("break-before"), N("break-inside"), N("caption-side"), N("caret-color"), N("clear"), N("clip"), N("clip-path"), N("clip-rule"), N("color"), N("color-interpolation"), N("color-interpolation-filters"), N("color-scheme"), N("column-count"), N("column-fill"), N("column-gap"), N("column-rule-color"), N("column-rule-style"), N("column-rule-width"), N("column-span"), N("column-width"), N("contain"), N("contain-intrinsic-block-size"), N("contain-intrinsic-height"), N("contain-intrinsic-inline-size"), N("contain-intrinsic-width"), N("container-name"), N("container-type"), N("content"), N("content-visibility"), N("counter-increment"), N("counter-reset"), N("counter-set"), N("cursor"), N("cx"), N("cy"), N("d"), N("display"), N("dominant-baseline"), N("dynamic-range-limit"), N("empty-cells"), N("field-sizing"), N("fill"), N("fill-opacity"), N("fill-rule"), N("filter"), N("flex-basis"), N("flex-direction"), N("flex-grow"), N("flex-shrink"), N("flex-wrap"), N("float"), N("flood-color"), N("flood-opacity"), N("font-family"), N("font-feature-settings"), N("font-kerning"), N("font-language-override"), N("font-optical-sizing"), N("font-palette"), N("font-size"), N("font-size-adjust"), N("font-stretch"), N("font-style"), N("font-synthesis-small-caps"), N("font-synthesis-style"), N("font-synthesis-weight"), N("font-variant-alternates"), N("font-variant-caps"), N("font-variant-east-asian"), N("font-variant-emoji"), N("font-variant-ligatures"), N("font-variant-numeric"), N("font-variant-position"), N("font-variation-settings"), N("font-weight"), N("forced-color-adjust"), N("grid-auto-columns"), N("grid-auto-flow"), N("grid-auto-rows"), N("grid-column-end"), N("grid-column-start"), N("grid-row-end"), N("grid-row-start"), N("grid-template-areas"), N("grid-template-columns"), N("grid-template-rows"), N("height"), N("hyphenate-character"), N("hyphenate-limit-chars"), N("hyphens"), N("image-orientation"), N("image-rendering"), N("inline-size"), N("inset-block-end"), N("inset-block-start"), N("inset-inline-end"), N("inset-inline-start"), N("isolation"), N("justify-content"), N("justify-items"), N("justify-self"), N("left"), N("letter-spacing"), N("lighting-color"), N("line-break"), N("line-height"), N("list-style-image"), N("list-style-position"), N("list-style-type"), N("margin-block-end"), N("margin-block-start"), N("margin-bottom"), N("margin-inline-end"), N("margin-inline-start"), N("margin-left"), N("margin-right"), N("margin-top"), N("marker-end"), N("marker-mid"), N("marker-start"), N("mask-clip"), N("mask-composite"), N("mask-image"), N("mask-mode"), N("mask-origin"), N("mask-position"), N("mask-repeat"), N("mask-size"), N("mask-type"), N("math-depth"), N("math-shift"), N("math-style"), N("max-block-size"), N("max-height"), N("max-inline-size"), N("max-width"), N("min-block-size"), N("min-height"), N("min-inline-size"), N("min-width"), N("mix-blend-mode"), N("object-fit"), N("object-position"), N("offset-anchor"), N("offset-distance"), N("offset-path"), N("offset-position"), N("offset-rotate"), N("opacity"), N("order"), N("orphans"), N("outline-color"), N("outline-offset"), N("outline-style"), N("outline-width"), N("overflow-anchor"), N("overflow-block"), N("overflow-clip-margin"), N("overflow-inline"), N("overflow-wrap"), N("overflow-x"), N("overflow-y"), N("overscroll-behavior-block"), N("overscroll-behavior-inline"), N("overscroll-behavior-x"), N("overscroll-behavior-y"), N("padding-block-end"), N("padding-block-start"), N("padding-bottom"), N("padding-inline-end"), N("padding-inline-start"), N("padding-left"), N("padding-right"), N("padding-top"), N("page"), N("page-break-after"), N("page-break-before"), N("page-break-inside"), N("paint-order"), N("perspective"), N("perspective-origin"), N("pointer-events"), N("position"), N("position-anchor"), N("position-area"), N("position-try-fallbacks"), N("position-try-order"), N("position-visibility"), N("print-color-adjust"), N("quotes"), N("r"), N("resize"), N("right"), N("rotate"), N("row-gap"), N("ruby-align"), N("ruby-position"), N("rx"), N("ry"), N("scale"), N("scroll-behavior"), N("scroll-margin-block-end"), N("scroll-margin-block-start"), N("scroll-margin-bottom"), N("scroll-margin-inline-end"), N("scroll-margin-inline-start"), N("scroll-margin-left"), N("scroll-margin-right"), N("scroll-margin-top"), N("scroll-padding-block-end"), N("scroll-padding-block-start"), N("scroll-padding-bottom"), N("scroll-padding-inline-end"), N("scroll-padding-inline-start"), N("scroll-padding-left"), N("scroll-padding-right"), N("scroll-padding-top"), N("scroll-snap-align"), N("scroll-snap-stop"), N("scroll-snap-type"), N("scroll-timeline-axis"), N("scroll-timeline-name"), N("scrollbar-color"), N("scrollbar-gutter"), N("scrollbar-width"), N("shape-image-threshold"), N("shape-margin"), N("shape-outside"), N("shape-rendering"), N("stop-color"), N("stop-opacity"), N("stroke"), N("stroke-dasharray"), N("stroke-dashoffset"), N("stroke-linecap"), N("stroke-linejoin"), N("stroke-miterlimit"), N("stroke-opacity"), N("stroke-width"), N("tab-size"), N("table-layout"), N("text-align"), N("text-align-last"), N("text-anchor"), N("text-autospace"), N("text-box"), N("text-box-edge"), N("text-box-trim"), N("text-combine-upright"), N("text-decoration-color"), N("text-decoration-line"), N("text-decoration-skip-ink"), N("text-decoration-style"), N("text-decoration-thickness"), N("text-emphasis-color"), N("text-emphasis-position"), N("text-emphasis-style"), N("text-indent"), N("text-justify"), N("text-orientation"), N("text-overflow"), N("text-rendering"), N("text-shadow"), N("text-transform"), N("text-underline-offset"), N("text-underline-position"), N("text-wrap-mode"), N("text-wrap-style"), N("timeline-scope"), N("top"), N("touch-action"), N("transform"), N("transform-box"), N("transform-origin"), N("transform-style"), N("transition-behavior"), N("transition-delay"), N("transition-duration"), N("transition-property"), N("transition-timing-function"), N("translate"), N("user-select"), N("vector-effect"), N("view-timeline-axis"), N("view-timeline-inset"), N("view-timeline-name"), N("view-transition-class"), N("view-transition-name"), N("visibility"), N("white-space-collapse"), N("widows"), N("width"), N("will-change"), N("word-break"), N("word-spacing"), N("writing-mode"), N("x"), N("y"), N("z-index"), N("zoom")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("anchor-name"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "anchor-name", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("anchor-scope"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none"), N("all")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "anchor-name", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("animation"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "single-animation", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<N("animation-name"), N("animation-duration"), N("animation-timing-function"), N("animation-delay"), N("animation-iteration-count"), N("animation-direction"), N("animation-fill-mode"), N("animation-play-state"), N("animation-timeline")>>, longhands |-> <<N("animation-name"), N("animation-duration"), N("animation-timing-function"), N("animation-delay"), N("animation-iteration-count"), N("animation-direction"), N("animation-fill-mode"), N("animation-play-state"), N("animation-timeline")>>, resets |-> <<N("animation-range")>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("animation-composition"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "single-animation-composition", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("replace"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("animation-delay"), [syntax |-> [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "type", name |-> "'animation-delay-start'", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "type", name |-> "'animation-delay-end'", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("animation")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("animation-direction"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "single-animation-direction", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("animation")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("animation-duration"), [syntax |-> [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "time", least |-> Absent, most |-> Absent]>>], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("animation")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("animation-fill-mode"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "single-animation-fill-mode", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("animation")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("animation-iteration-count"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "single-animation-iteration-count", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("1"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("animation")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("animation-name"), [syntax |-> [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "keyframes-name", least |-> Absent, most |-> Absent]>>], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("animation")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("animation-play-state"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "single-animation-play-state", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("running"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("animation")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("animation-composition"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "single-animation-composition", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("replace"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("animation-delay"), [syntax |-> [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "type", name |-> "'animation-delay-start'", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "type", name |-> "'animation-delay-end'", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("animation")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("animation-direction"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "single-animation-direction", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("animation")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("animation-duration"), [syntax |-> [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "time", least |-> Absent, most |-> Absent]>>], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("animation")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("animation-fill-mode"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "single-animation-fill-mode", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("animation")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("animation-iteration-count"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "single-animation-iteration-count", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("1"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("animation")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("animation-name"), [syntax |-> [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "keyframes-name", least |-> Absent, most |-> Absent]>>], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("animation")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("animation-play-state"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "single-animation-play-state", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("running"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("animation")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("animation-range"), [syntax |-> [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "property", name |-> N("animation-range-start")], [k |-> "repeat", item |-> [k |-> "property", name |-> N("animation-range-end")], least |-> 0, most |-> 1, isComma |-> FALSE]>>], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<N("animation-range-start"), N("animation-range-end")>>, longhands |-> <<N("animation-range-start"), N("animation-range-end")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("animation-range-end"), [syntax |-> [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], [k |-> "sequence", items |-> <<[k |-> "type", name |-> "timeline-range-name", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>]>>], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("animation-range")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("animation-range-start"), [syntax |-> [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], [k |-> "sequence", items |-> <<[k |-> "type", name |-> "timeline-range-name", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>]>>], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("animation-range")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("animation-timeline"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "single-animation-timeline", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("animation")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("animation-timing-function"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "easing-function", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("ease"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("animation")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("appearance"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none"), N("auto"), N("base"), N("base-select")}], [k |-> "type", name |-> "compat-auto", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "compat-special", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("aspect-ratio"), [syntax |-> [k |-> "some", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "ratio", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("backdrop-filter"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "filter-value-list", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("backface-visibility"), [syntax |-> [k |-> "words", words |-> {N("visible"), N("hidden")}], initial |-> N("visible"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("animation-range-end"), [syntax |-> [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], [k |-> "sequence", items |-> <<[k |-> "type", name |-> "timeline-range-name", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>]>>], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("animation-range")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("animation-range-start"), [syntax |-> [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], [k |-> "sequence", items |-> <<[k |-> "type", name |-> "timeline-range-name", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>]>>], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("animation-range")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("animation-timeline"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "single-animation-timeline", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("animation")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("animation-timing-function"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "easing-function", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("ease"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("animation")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("appearance"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none"), N("auto"), N("base"), N("base-select")}], [k |-> "type", name |-> "compat-auto", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "compat-special", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("aspect-ratio"), [syntax |-> [k |-> "some", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "ratio", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("backdrop-filter"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "filter-value-list", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("backface-visibility"), [syntax |-> [k |-> "words", words |-> {N("visible"), N("hidden")}], initial |-> N("visible"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("background"), [syntax |-> [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "bg-layer", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "char", v |-> 44], [k |-> "type", name |-> "final-bg-layer", least |-> Absent, most |-> Absent]>>], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<N("background-image"), N("background-position"), N("background-size"), N("background-repeat"), N("background-attachment"), N("background-origin"), N("background-clip"), N("background-color")>>, longhands |-> <<N("background-image"), N("background-position-x"), N("background-position-y"), N("background-size"), N("background-repeat"), N("background-attachment"), N("background-origin"), N("background-clip"), N("background-color")>>, resets |-> <<N("background-blend-mode")>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("background-attachment"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "attachment", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("scroll"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("background")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("background-blend-mode"), [syntax |-> [k |-> "repeat", item |-> [k |-> "property", name |-> N("mix-blend-mode")], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("background-clip"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "bg-clip", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("border-box"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("background")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("background-color"), [syntax |-> [k |-> "type", name |-> "color", least |-> Absent, most |-> Absent], initial |-> N("transparent"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("background")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("background-image"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "bg-image", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("background")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("background-origin"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "visual-box", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("padding-box"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("background")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("background-attachment"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "attachment", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("scroll"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("background")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("background-blend-mode"), [syntax |-> [k |-> "repeat", item |-> [k |-> "property", name |-> N("mix-blend-mode")], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("background-clip"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "bg-clip", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("border-box"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("background")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("background-color"), [syntax |-> [k |-> "type", name |-> "color", least |-> Absent, most |-> Absent], initial |-> N("transparent"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("background")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("background-image"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "bg-image", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("background")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("background-origin"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "visual-box", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("padding-box"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("background")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("background-position"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "bg-position", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("0% 0%"), isInherited |-> FALSE, subs |-> <<N("background-position-x"), N("background-position-y")>>, longhands |-> <<N("background-position-x"), N("background-position-y")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("background-position-x"), [syntax |-> [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("center")}], [k |-> "required", item |-> [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "words", words |-> {N("left"), N("right"), N("x-start"), N("x-end")}], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "repeat", item |-> [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>]]>>], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("0%"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("background"), N("background-position")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("background-position"), isLogical |-> FALSE]>>,
-     <<N("background-position-y"), [syntax |-> [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("center")}], [k |-> "required", item |-> [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "words", words |-> {N("top"), N("bottom"), N("y-start"), N("y-end")}], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "repeat", item |-> [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>]]>>], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("0%"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("background"), N("background-position")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("background-position"), isLogical |-> FALSE]>>,
-     <<N("background-repeat"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "repeat-style", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("repeat"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("background")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("background-size"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "bg-size", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("background")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("baseline-shift"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("sub"), N("super"), N("top"), N("center"), N("bottom")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent]>>], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("vertical-align")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("baseline-source"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("first"), N("last")}], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("vertical-align")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("block-size"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("size"), isLogical |-> TRUE]>>,
+     <<N("background-position-x"), [syntax |-> [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("center")}], [k |-> "required", item |-> [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "words", words |-> {N("left"), N("right"), N("x-start"), N("x-end")}], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "repeat", item |-> [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>]]>>], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("0%"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("background"), N("background-position")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("background-position"), isLogical |-> FALSE]>>,
+     <<N("background-position-y"), [syntax |-> [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("center")}], [k |-> "required", item |-> [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "words", words |-> {N("top"), N("bottom"), N("y-start"), N("y-end")}], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "repeat", item |-> [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>]]>>], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("0%"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("background"), N("background-position")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("background-position"), isLogical |-> FALSE]>>,
+     <<N("background-repeat"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "repeat-style", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("repeat"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("background")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("background-size"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "bg-size", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("background")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("baseline-shift"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("sub"), N("super"), N("top"), N("center"), N("bottom")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent]>>], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("vertical-align")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("baseline-source"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("first"), N("last")}], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("vertical-align")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("block-size"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("size"), isLogical |-> TRUE]>>,
      <<N("border"), [syntax |-> [k |-> "some", items |-> <<[k |-> "type", name |-> "line-width", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "line-style", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "color", least |-> Absent, most |-> Absent]>>], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<N("border-width"), N("border-style"), N("border-color")>>, longhands |-> <<N("border-top-width"), N("border-right-width"), N("border-bottom-width"), N("border-left-width"), N("border-top-style"), N("border-right-style"), N("border-bottom-style"), N("border-left-style"), N("border-top-color"), N("border-right-color"), N("border-bottom-color"), N("border-left-color")>>, resets |-> <<N("border-image")>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("border-block"), [syntax |-> [k |-> "property", name |-> N("border-block-start")], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<N("border-block-start"), N("border-block-end")>>, longhands |-> <<N("border-block-start-width"), N("border-block-start-style"), N("border-block-start-color"), N("border-block-end-width"), N("border-block-end-style"), N("border-block-end-color")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> TRUE]>>,
      <<N("border-block-color"), [syntax |-> [k |-> "repeat", item |-> [k |-> "property", name |-> N("border-top-color")], least |-> 1, most |-> 2, isComma |-> FALSE], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<N("border-block-start-color"), N("border-block-end-color")>>, longhands |-> <<N("border-block-start-color"), N("border-block-end-color")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> TRUE, alias |-> <<>>, group |-> <<>>, isLogical |-> TRUE]>>,
      <<N("border-block-end"), [syntax |-> [k |-> "some", items |-> <<[k |-> "type", name |-> "line-width", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "line-style", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "color", least |-> Absent, most |-> Absent]>>], initial |-> N("See individual properties"), isInherited |-> FALSE, subs |-> <<N("border-block-end-width"), N("border-block-end-style"), N("border-block-end-color")>>, longhands |-> <<N("border-block-end-width"), N("border-block-end-style"), N("border-block-end-color")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> TRUE]>>,
-     <<N("border-block-end-color"), [syntax |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "color", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "image-1D", least |-> Absent, most |-> Absent]>>], initial |-> N("currentcolor"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("border-block"), N("border-block-end"), N("border-block-color")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-color"), isLogical |-> TRUE]>>,
-     <<N("border-block-end-style"), [syntax |-> [k |-> "type", name |-> "line-style", least |-> Absent, most |-> Absent], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("border-block"), N("border-block-end"), N("border-block-style")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-style"), isLogical |-> TRUE]>>,
-     <<N("border-block-end-width"), [syntax |-> [k |-> "type", name |-> "line-width", least |-> Absent, most |-> Absent], initial |-> N("medium"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("border-block"), N("border-block-end"), N("border-block-width")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-width"), isLogical |-> TRUE]>>,
+     <<N("border-block-end-color"), [syntax |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "color", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "image-1D", least |-> Absent, most |-> Absent]>>], initial |-> N("currentcolor"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("border-block"), N("border-block-end"), N("border-block-color")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-color"), isLogical |-> TRUE]>>,
+     <<N("border-block-end-style"), [syntax |-> [k |-> "type", name |-> "line-style", least |-> Absent, most |-> Absent], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("border-block"), N("border-block-end"), N("border-block-style")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-style"), isLogical |-> TRUE]>>,
+     <<N("border-block-end-width"), [syntax |-> [k |-> "type", name |-> "line-width", least |-> Absent, most |-> Absent], initial |-> N("medium"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("border-block"), N("border-block-end"), N("border-block-width")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-width"), isLogical |-> TRUE]>>,
      <<N("border-block-start"), [syntax |-> [k |-> "some", items |-> <<[k |-> "type", name |-> "line-width", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "line-style", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "color", least |-> Absent, most |-> Absent]>>], initial |-> N("See individual properties"), isInherited |-> FALSE, subs |-> <<N("border-block-start-width"), N("border-block-start-style"), N("border-block-start-color")>>, longhands |-> <<N("border-block-start-width"), N("border-block-start-style"), N("border-block-start-color")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> TRUE]>>,
-     <<N("border-block-start-color"), [syntax |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "color", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "image-1D", least |-> Absent, most |-> Absent]>>], initial |-> N("currentcolor"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("border-block"), N("border-block-start"), N("border-block-color")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-color"), isLogical |-> TRUE]>>,
-     <<N("border-block-start-style"), [syntax |-> [k |-> "type", name |-> "line-style", least |-> Absent, most |-> Absent], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("border-block"), N("border-block-start"), N("border-block-style")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-style"), isLogical |-> TRUE]>>,
-     <<N("border-block-start-width"), [syntax |-> [k |-> "type", name |-> "line-width", least |-> Absent, most |-> Absent], initial |-> N("medium"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("border-block"), N("border-block-start"), N("border-block-width")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-width"), isLogical |-> TRUE]>>,
+     <<N("border-block-start-color"), [syntax |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "color", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "image-1D", least |-> Absent, most |-> Absent]>>], initial |-> N("currentcolor"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("border-block"), N("border-block-start"), N("border-block-color")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-color"), isLogical |-> TRUE]>>,
+     <<N("border-block-start-style"), [syntax |-> [k |-> "type", name |-> "line-style", least |-> Absent, most |-> Absent], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("border-block"), N("border-block-start"), N("border-block-style")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-style"), isLogical |-> TRUE]>>,
+     <<N("border-block-start-width"), [syntax |-> [k |-> "type", name |-> "line-width", least |-> Absent, most |-> Absent], initial |-> N("medium"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("border-block"), N("border-block-start"), N("border-block-width")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-width"), isLogical |-> TRUE]>>,
      <<N("border-block-style"), [syntax |-> [k |-> "repeat", item |-> [k |-> "property", name |-> N("border-top-style")], least |-> 1, most |-> 2, isComma |-> FALSE], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<N("border-block-start-style"), N("border-block-end-style")>>, longhands |-> <<N("border-block-start-style"), N("border-block-end-style")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> TRUE, alias |-> <<>>, group |-> <<>>, isLogical |-> TRUE]>>,
      <<N("border-block-width"), [syntax |-> [k |-> "repeat", item |-> [k |-> "property", name |-> N("border-top-width")], least |-> 1, most |-> 2, isComma |-> FALSE], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<N("border-block-start-width"), N("border-block-end-width")>>, longhands |-> <<N("border-block-start-width"), N("border-block-end-width")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> TRUE, alias |-> <<>>, group |-> <<>>, isLogical |-> TRUE]>>,
      <<N("border-bottom"), [syntax |-> [k |-> "some", items |-> <<[k |-> "type", name |-> "line-width", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "line-style", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "color", least |-> Absent, most |-> Absent]>>], initial |-> N("See individual properties"), isInherited |-> FALSE, subs |-> <<N("border-bottom-width"), N("border-bottom-style"), N("border-bottom-color")>>, longhands |-> <<N("border-bottom-width"), N("border-bottom-style"), N("border-bottom-color")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("border-bottom-color"), [syntax |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "color", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "image-1D", least |-> Absent, most |-> Absent]>>], initial |-> N("currentcolor"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("border"), N("border-color"), N("border-bottom")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-color"), isLogical |-> FALSE]>>,
-     <<N("border-bottom-left-radius"), [syntax |-> [k |-> "type", name |-> "border-radius", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("border-radius")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-radius"), isLogical |-> FALSE]>>,
-     <<N("border-bottom-right-radius"), [syntax |-> [k |-> "type", name |-> "border-radius", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("border-radius")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-radius"), isLogical |-> FALSE]>>,
-     <<N("border-bottom-style"), [syntax |-> [k |-> "type", name |-> "line-style", least |-> Absent, most |-> Absent], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("border"), N("border-style"), N("border-bottom")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-style"), isLogical |-> FALSE]>>,
-     <<N("border-bottom-width"), [syntax |-> [k |-> "type", name |-> "line-width", least |-> Absent, most |-> Absent], initial |-> N("medium"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("border"), N("border-width"), N("border-bottom")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-width"), isLogical |-> FALSE]>>,
-     <<N("border-collapse"), [syntax |-> [k |-> "words", words |-> {N("separate"), N("collapse")}], initial |-> N("separate"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("border-bottom-color"), [syntax |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "color", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "image-1D", least |-> Absent, most |-> Absent]>>], initial |-> N("currentcolor"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("border"), N("border-color"), N("border-bottom")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-color"), isLogical |-> FALSE]>>,
+     <<N("border-bottom-left-radius"), [syntax |-> [k |-> "type", name |-> "border-radius", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("border-radius")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-radius"), isLogical |-> FALSE]>>,
+     <<N("border-bottom-right-radius"), [syntax |-> [k |-> "type", name |-> "border-radius", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("border-radius")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-radius"), isLogical |-> FALSE]>>,
+     <<N("border-bottom-style"), [syntax |-> [k |-> "type", name |-> "line-style", least |-> Absent, most |-> Absent], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("border"), N("border-style"), N("border-bottom")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-style"), isLogical |-> FALSE]>>,
+     <<N("border-bottom-width"), [syntax |-> [k |-> "type", name |-> "line-width", least |-> Absent, most |-> Absent], initial |-> N("medium"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("border"), N("border-width"), N("border-bottom")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-width"), isLogical |-> FALSE]>>,
+     <<N("border-collapse"), [syntax |-> [k |-> "words", words |-> {N("separate"), N("collapse")}], initial |-> N("separate"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("border-color"), [syntax |-> [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "color", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "image-1D", least |-> Absent, most |-> Absent]>>], least |-> 1, most |-> 4, isComma |-> FALSE], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<N("border-top-color"), N("border-right-color"), N("border-bottom-color"), N("border-left-color")>>, longhands |-> <<N("border-top-color"), N("border-right-color"), N("border-bottom-color"), N("border-left-color")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> TRUE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("border-end-end-radius"), [syntax |-> [k |-> "type", name |-> "border-radius", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-radius"), isLogical |-> FALSE]>>,
-     <<N("border-end-start-radius"), [syntax |-> [k |-> "type", name |-> "border-radius", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-radius"), isLogical |-> FALSE]>>,
+     <<N("border-end-end-radius"), [syntax |-> [k |-> "type", name |-> "border-radius", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-radius"), isLogical |-> FALSE]>>,
+     <<N("border-end-start-radius"), [syntax |-> [k |-> "type", name |-> "border-radius", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-radius"), isLogical |-> FALSE]>>,
      <<N("border-image"), [syntax |-> [k |-> "some", items |-> <<[k |-> "property", name |-> N("border-image-source")], [k |-> "sequence", items |-> <<[k |-> "property", name |-> N("border-image-slice")], [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "sequence", items |-> <<[k |-> "char", v |-> 47], [k |-> "property", name |-> N("border-image-width")]>>], [k |-> "sequence", items |-> <<[k |-> "char", v |-> 47], [k |-> "repeat", item |-> [k |-> "property", name |-> N("border-image-width")], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "char", v |-> 47], [k |-> "property", name |-> N("border-image-outset")]>>]>>], least |-> 0, most |-> 1, isComma |-> FALSE]>>], [k |-> "property", name |-> N("border-image-repeat")]>>], initial |-> N("See individual properties"), isInherited |-> FALSE, subs |-> <<N("border-image-source"), N("border-image-slice"), N("border-image-width"), N("border-image-outset"), N("border-image-repeat")>>, longhands |-> <<N("border-image-source"), N("border-image-slice"), N("border-image-width"), N("border-image-outset"), N("border-image-repeat")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("border-image-outset"), [syntax |-> [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "length", least |-> N("0"), most |-> Absent], [k |-> "type", name |-> "number", least |-> N("0"), most |-> Absent]>>], least |-> 1, most |-> 4, isComma |-> FALSE], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("border-image")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("border-image-repeat"), [syntax |-> [k |-> "repeat", item |-> [k |-> "words", words |-> {N("stretch"), N("repeat"), N("round"), N("space")}], least |-> 1, most |-> 2, isComma |-> FALSE], initial |-> N("stretch"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("border-image")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("border-image-slice"), [syntax |-> [k |-> "all", items |-> <<[k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "number", least |-> N("0"), most |-> Absent], [k |-> "type", name |-> "percentage", least |-> N("0"), most |-> Absent]>>], least |-> 1, most |-> 4, isComma |-> FALSE], [k |-> "repeat", item |-> [k |-> "words", words |-> {N("fill")}], least |-> 0, most |-> 1, isComma |-> FALSE]>>], initial |-> N("100%"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("border-image")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("border-image-source"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "image", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("border-image")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("border-image-width"), [syntax |-> [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent], [k |-> "type", name |-> "number", least |-> N("0"), most |-> Absent]>>], least |-> 1, most |-> 4, isComma |-> FALSE], initial |-> N("1"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("border-image")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("border-image-outset"), [syntax |-> [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "length", least |-> N("0"), most |-> Absent], [k |-> "type", name |-> "number", least |-> N("0"), most |-> Absent]>>], least |-> 1, most |-> 4, isComma |-> FALSE], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("border-image")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("border-image-repeat"), [syntax |-> [k |-> "repeat", item |-> [k |-> "words", words |-> {N("stretch"), N("repeat"), N("round"), N("space")}], least |-> 1, most |-> 2, isComma |-> FALSE], initial |-> N("stretch"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("border-image")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("border-image-slice"), [syntax |-> [k |-> "all", items |-> <<[k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "number", least |-> N("0"), most |-> Absent], [k |-> "type", name |-> "percentage", least |-> N("0"), most |-> Absent]>>], least |-> 1, most |-> 4, isComma |-> FALSE], [k |-> "repeat", item |-> [k |-> "words", words |-> {N("fill")}], least |-> 0, most |-> 1, isComma |-> FALSE]>>], initial |-> N("100%"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("border-image")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("border-image-source"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "image", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("border-image")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("border-image-width"), [syntax |-> [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent], [k |-> "type", name |-> "number", least |-> N("0"), most |-> Absent]>>], least |-> 1, most |-> 4, isComma |-> FALSE], initial |-> N("1"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("border-image")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("border-inline"), [syntax |-> [k |-> "property", name |-> N("border-block-start")], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<N("border-inline-start"), N("border-inline-end")>>, longhands |-> <<N("border-inline-start-width"), N("border-inline-start-style"), N("border-inline-start-color"), N("border-inline-end-width"), N("border-inline-end-style"), N("border-inline-end-color")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> TRUE]>>,
      <<N("border-inline-color"), [syntax |-> [k |-> "repeat", item |-> [k |-> "property", name |-> N("border-top-color")], least |-> 1, most |-> 2, isComma |-> FALSE], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<N("border-inline-start-color"), N("border-inline-end-color")>>, longhands |-> <<N("border-inline-start-color"), N("border-inline-end-color")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> TRUE, alias |-> <<>>, group |-> <<>>, isLogical |-> TRUE]>>,
      <<N("border-inline-end"), [syntax |-> [k |-> "some", items |-> <<[k |-> "type", name |-> "line-width", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "line-style", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "color", least |-> Absent, most |-> Absent]>>], initial |-> N("See individual properties"), isInherited |-> FALSE, subs |-> <<N("border-inline-end-width"), N("border-inline-end-style"), N("border-inline-end-color")>>, longhands |-> <<N("border-inline-end-width"), N("border-inline-end-style"), N("border-inline-end-color")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> TRUE]>>,
-     <<N("border-inline-end-color"), [syntax |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "color", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "image-1D", least |-> Absent, most |-> Absent]>>], initial |-> N("currentcolor"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("border-inline"), N("border-inline-end"), N("border-inline-color")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-color"), isLogical |-> TRUE]>>,
-     <<N("border-inline-end-style"), [syntax |-> [k |-> "type", name |-> "line-style", least |-> Absent, most |-> Absent], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("border-inline"), N("border-inline-end"), N("border-inline-style")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-style"), isLogical |-> TRUE]>>,
-     <<N("border-inline-end-width"), [syntax |-> [k |-> "type", name |-> "line-width", least |-> Absent, most |-> Absent], initial |-> N("medium"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("border-inline"), N("border-inline-end"), N("border-inline-width")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-width"), isLogical |-> TRUE]>>,
+     <<N("border-inline-end-color"), [syntax |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "color", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "image-1D", least |-> Absent, most |-> Absent]>>], initial |-> N("currentcolor"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("border-inline"), N("border-inline-end"), N("border-inline-color")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-color"), isLogical |-> TRUE]>>,
+     <<N("border-inline-end-style"), [syntax |-> [k |-> "type", name |-> "line-style", least |-> Absent, most |-> Absent], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("border-inline"), N("border-inline-end"), N("border-inline-style")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-style"), isLogical |-> TRUE]>>,
+     <<N("border-inline-end-width"), [syntax |-> [k |-> "type", name |-> "line-width", least |-> Absent, most |-> Absent], initial |-> N("medium"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("border-inline"), N("border-inline-end"), N("border-inline-width")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-width"), isLogical |-> TRUE]>>,
      <<N("border-inline-start"), [syntax |-> [k |-> "some", items |-> <<[k |-> "type", name |-> "line-width", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "line-style", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "color", least |-> Absent, most |-> Absent]>>], initial |-> N("See individual properties"), isInherited |-> FALSE, subs |-> <<N("border-inline-start-width"), N("border-inline-start-style"), N("border-inline-start-color")>>, longhands |-> <<N("border-inline-start-width"), N("border-inline-start-style"), N("border-inline-start-color")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> TRUE]>>,
-     <<N("border-inline-start-color"), [syntax |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "color", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "image-1D", least |-> Absent, most |-> Absent]>>], initial |-> N("currentcolor"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("border-inline"), N("border-inline-start"), N("border-inline-color")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-color"), isLogical |-> TRUE]>>,
-     <<N("border-inline-start-style"), [syntax |-> [k |-> "type", name |-> "line-style", least |-> Absent, most |-> Absent], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("border-inline"), N("border-inline-start"), N("border-inline-style")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-style"), isLogical |-> TRUE]>>,
-     <<N("border-inline-start-width"), [syntax |-> [k |-> "type", name |-> "line-width", least |-> Absent, most |-> Absent], initial |-> N("medium"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("border-inline"), N("border-inline-start"), N("border-inline-width")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-width"), isLogical |-> TRUE]>>,
+     <<N("border-inline-start-color"), [syntax |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "color", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "image-1D", least |-> Absent, most |-> Absent]>>], initial |-> N("currentcolor"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("border-inline"), N("border-inline-start"), N("border-inline-color")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-color"), isLogical |-> TRUE]>>,
+     <<N("border-inline-start-style"), [syntax |-> [k |-> "type", name |-> "line-style", least |-> Absent, most |-> Absent], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("border-inline"), N("border-inline-start"), N("border-inline-style")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-style"), isLogical |-> TRUE]>>,
+     <<N("border-inline-start-width"), [syntax |-> [k |-> "type", name |-> "line-width", least |-> Absent, most |-> Absent], initial |-> N("medium"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("border-inline"), N("border-inline-start"), N("border-inline-width")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-width"), isLogical |-> TRUE]>>,
      <<N("border-inline-style"), [syntax |-> [k |-> "repeat", item |-> [k |-> "property", name |-> N("border-top-style")], least |-> 1, most |-> 2, isComma |-> FALSE], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<N("border-inline-start-style"), N("border-inline-end-style")>>, longhands |-> <<N("border-inline-start-style"), N("border-inline-end-style")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> TRUE, alias |-> <<>>, group |-> <<>>, isLogical |-> TRUE]>>,
      <<N("border-inline-width"), [syntax |-> [k |-> "repeat", item |-> [k |-> "property", name |-> N("border-top-width")], least |-> 1, most |-> 2, isComma |-> FALSE], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<N("border-inline-start-width"), N("border-inline-end-width")>>, longhands |-> <<N("border-inline-start-width"), N("border-inline-end-width")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> TRUE, alias |-> <<>>, group |-> <<>>, isLogical |-> TRUE]>>,
      <<N("border-left"), [syntax |-> [k |-> "some", items |-> <<[k |-> "type", name |-> "line-width", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "line-style", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "color", least |-> Absent, most |-> Absent]>>], initial |-> N("See individual properties"), isInherited |-> FALSE, subs |-> <<N("border-left-width"), N("border-left-style"), N("border-left-color")>>, longhands |-> <<N("border-left-width"), N("border-left-style"), N("border-left-color")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("border-left-color"), [syntax |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "color", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "image-1D", least |-> Absent, most |-> Absent]>>], initial |-> N("currentcolor"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("border"), N("border-color"), N("border-left")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-color"), isLogical |-> FALSE]>>,
-     <<N("border-left-style"), [syntax |-> [k |-> "type", name |-> "line-style", least |-> Absent, most |-> Absent], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("border"), N("border-style"), N("border-left")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-style"), isLogical |-> FALSE]>>,
-     <<N("border-left-width"), [syntax |-> [k |-> "type", name |-> "line-width", least |-> Absent, most |-> Absent], initial |-> N("medium"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("border"), N("border-width"), N("border-left")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-width"), isLogical |-> FALSE]>>,
+     <<N("border-left-color"), [syntax |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "color", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "image-1D", least |-> Absent, most |-> Absent]>>], initial |-> N("currentcolor"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("border"), N("border-color"), N("border-left")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-color"), isLogical |-> FALSE]>>,
+     <<N("border-left-style"), [syntax |-> [k |-> "type", name |-> "line-style", least |-> Absent, most |-> Absent], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("border"), N("border-style"), N("border-left")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-style"), isLogical |-> FALSE]>>,
+     <<N("border-left-width"), [syntax |-> [k |-> "type", name |-> "line-width", least |-> Absent, most |-> Absent], initial |-> N("medium"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("border"), N("border-width"), N("border-left")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-width"), isLogical |-> FALSE]>>,
      <<N("border-radius"), [syntax |-> [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent], least |-> 1, most |-> 4, isComma |-> FALSE], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "char", v |-> 47], [k |-> "repeat", item |-> [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent], least |-> 1, most |-> 4, isComma |-> FALSE]>>], least |-> 0, most |-> 1, isComma |-> FALSE]>>], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<N("border-top-left-radius"), N("border-top-right-radius"), N("border-bottom-right-radius"), N("border-bottom-left-radius")>>, longhands |-> <<N("border-top-left-radius"), N("border-top-right-radius"), N("border-bottom-right-radius"), N("border-bottom-left-radius")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("border-right"), [syntax |-> [k |-> "some", items |-> <<[k |-> "type", name |-> "line-width", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "line-style", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "color", least |-> Absent, most |-> Absent]>>], initial |-> N("See individual properties"), isInherited |-> FALSE, subs |-> <<N("border-right-width"), N("border-right-style"), N("border-right-color")>>, longhands |-> <<N("border-right-width"), N("border-right-style"), N("border-right-color")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("border-right-color"), [syntax |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "color", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "image-1D", least |-> Absent, most |-> Absent]>>], initial |-> N("currentcolor"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("border"), N("border-color"), N("border-right")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-color"), isLogical |-> FALSE]>>,
-     <<N("border-right-style"), [syntax |-> [k |-> "type", name |-> "line-style", least |-> Absent, most |-> Absent], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("border"), N("border-style"), N("border-right")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-style"), isLogical |-> FALSE]>>,
-     <<N("border-right-width"), [syntax |-> [k |-> "type", name |-> "line-width", least |-> Absent, most |-> Absent], initial |-> N("medium"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("border"), N("border-width"), N("border-right")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-width"), isLogical |-> FALSE]>>,
-     <<N("border-spacing"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "length", least |-> N("0"), most |-> Absent], least |-> 1, most |-> 2, isComma |-> FALSE], initial |-> N("0px 0px"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("border-start-end-radius"), [syntax |-> [k |-> "type", name |-> "border-radius", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-radius"), isLogical |-> FALSE]>>,
-     <<N("border-start-start-radius"), [syntax |-> [k |-> "type", name |-> "border-radius", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-radius"), isLogical |-> FALSE]>>,
+     <<N("border-right-color"), [syntax |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "color", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "image-1D", least |-> Absent, most |-> Absent]>>], initial |-> N("currentcolor"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("border"), N("border-color"), N("border-right")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-color"), isLogical |-> FALSE]>>,
+     <<N("border-right-style"), [syntax |-> [k |-> "type", name |-> "line-style", least |-> Absent, most |-> Absent], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("border"), N("border-style"), N("border-right")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-style"), isLogical |-> FALSE]>>,
+     <<N("border-right-width"), [syntax |-> [k |-> "type", name |-> "line-width", least |-> Absent, most |-> Absent], initial |-> N("medium"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("border"), N("border-width"), N("border-right")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-width"), isLogical |-> FALSE]>>,
+     <<N("border-spacing"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "length", least |-> N("0"), most |-> Absent], least |-> 1, most |-> 2, isComma |-> FALSE], initial |-> N("0px 0px"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("border-start-end-radius"), [syntax |-> [k |-> "type", name |-> "border-radius", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-radius"), isLogical |-> FALSE]>>,
+     <<N("border-start-start-radius"), [syntax |-> [k |-> "type", name |-> "border-radius", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-radius"), isLogical |-> FALSE]>>,
      <<N("border-style"), [syntax |-> [k |-> "repeat", item |-> [k |-> "property", name |-> N("border-top-style")], least |-> 1, most |-> 4, isComma |-> FALSE], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<N("border-top-style"), N("border-right-style"), N("border-bottom-style"), N("border-left-style")>>, longhands |-> <<N("border-top-style"), N("border-right-style"), N("border-bottom-style"), N("border-left-style")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> TRUE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("border-top"), [syntax |-> [k |-> "some", items |-> <<[k |-> "type", name |-> "line-width", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "line-style", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "color", least |-> Absent, most |-> Absent]>>], initial |-> N("See individual properties"), isInherited |-> FALSE, subs |-> <<N("border-top-width"), N("border-top-style"), N("border-top-color")>>, longhands |-> <<N("border-top-width"), N("border-top-style"), N("border-top-color")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("border-top-color"), [syntax |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "color", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "image-1D", least |-> Absent, most |-> Absent]>>], initial |-> N("currentcolor"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("border"), N("border-color"), N("border-top")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-color"), isLogical |-> FALSE]>>,
-     <<N("border-top-left-radius"), [syntax |-> [k |-> "type", name |-> "border-radius", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("border-radius")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-radius"), isLogical |-> FALSE]>>,
-     <<N("border-top-right-radius"), [syntax |-> [k |-> "type", name |-> "border-radius", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("border-radius")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-radius"), isLogical |-> FALSE]>>,
-     <<N("border-top-style"), [syntax |-> [k |-> "type", name |-> "line-style", least |-> Absent, most |-> Absent], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("border"), N("border-style"), N("border-top")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-style"), isLogical |-> FALSE]>>,
-     <<N("border-top-width"), [syntax |-> [k |-> "type", name |-> "line-width", least |-> Absent, most |-> Absent], initial |-> N("medium"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("border"), N("border-width"), N("border-top")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-width"), isLogical |-> FALSE]>>,
+     <<N("border-top-color"), [syntax |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "color", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "image-1D", least |-> Absent, most |-> Absent]>>], initial |-> N("currentcolor"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("border"), N("border-color"), N("border-top")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-color"), isLogical |-> FALSE]>>,
+     <<N("border-top-left-radius"), [syntax |-> [k |-> "type", name |-> "border-radius", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("border-radius")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-radius"), isLogical |-> FALSE]>>,
+     <<N("border-top-right-radius"), [syntax |-> [k |-> "type", name |-> "border-radius", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("border-radius")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-radius"), isLogical |-> FALSE]>>,
+     <<N("border-top-style"), [syntax |-> [k |-> "type", name |-> "line-style", least |-> Absent, most |-> Absent], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("border"), N("border-style"), N("border-top")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-style"), isLogical |-> FALSE]>>,
+     <<N("border-top-width"), [syntax |-> [k |-> "type", name |-> "line-width", least |-> Absent, most |-> Absent], initial |-> N("medium"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("border"), N("border-width"), N("border-top")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("border-width"), isLogical |-> FALSE]>>,
      <<N("border-width"), [syntax |-> [k |-> "repeat", item |-> [k |-> "property", name |-> N("border-top-width")], least |-> 1, most |-> 4, isComma |-> FALSE], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<N("border-top-width"), N("border-right-width"), N("border-bottom-width"), N("border-left-width")>>, longhands |-> <<N("border-top-width"), N("border-right-width"), N("border-bottom-width"), N("border-left-width")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> TRUE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("bottom"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor()", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("inset")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("inset"), isLogical |-> FALSE]>>,
-     <<N("box-decoration-break"), [syntax |-> [k |-> "words", words |-> {N("slice"), N("clone")}], initial |-> N("slice"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("box-shadow"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "spread-shadow", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("box-sizing"), [syntax |-> [k |-> "words", words |-> {N("content-box"), N("border-box")}], initial |-> N("content-box"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("break-after"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("avoid"), N("always"), N("all"), N("avoid-page"), N("page"), N("left"), N("right"), N("recto"), N("verso"), N("avoid-column"), N("column"), N("avoid-region"), N("region")}], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("break-before"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("avoid"), N("always"), N("all"), N("avoid-page"), N("page"), N("left"), N("right"), N("recto"), N("verso"), N("avoid-column"), N("column"), N("avoid-region"), N("region")}], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("break-inside"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("avoid"), N("avoid-page"), N("avoid-column"), N("avoid-region")}], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("caption-side"), [syntax |-> [k |-> "words", words |-> {N("top"), N("bottom")}], initial |-> N("top"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("caret-color"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "sequence", items |-> <<[k |-> "type", name |-> "color", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "color", least |-> Absent, most |-> Absent]>>], least |-> 0, most |-> 1, isComma |-> FALSE]>>]>>], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("clear"), [syntax |-> [k |-> "words", words |-> {N("inline-start"), N("inline-end"), N("block-start"), N("block-end"), N("left"), N("right"), N("top"), N("bottom"), N("both-inline"), N("both-block"), N("both"), N("none")}], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("clip"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "rect()", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("clip-path"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "clip-source", least |-> Absent, most |-> Absent], [k |-> "some", items |-> <<[k |-> "type", name |-> "basic-shape", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "geometry-box", least |-> Absent, most |-> Absent]>>]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("clip-rule"), [syntax |-> [k |-> "words", words |-> {N("nonzero"), N("evenodd")}], initial |-> N("nonzero"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("color"), [syntax |-> [k |-> "type", name |-> "color", least |-> Absent, most |-> Absent], initial |-> N("CanvasText"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("color-interpolation"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto"), N("srgb"), N("linearrgb")}], [k |-> "type", name |-> "color-interpolation-method", least |-> Absent, most |-> Absent]>>], initial |-> N("sRGB"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("color-interpolation-filters"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("srgb"), N("linearrgb")}], initial |-> N("linearRGB"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("color-scheme"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "all", items |-> <<[k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("light"), N("dark")}], [k |-> "type", name |-> "custom-ident", least |-> Absent, most |-> Absent]>>], least |-> 1, most |-> 1000, isComma |-> FALSE], [k |-> "repeat", item |-> [k |-> "words", words |-> {N("only")}], least |-> 0, most |-> 1, isComma |-> FALSE]>>]>>], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("column-count"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "integer", least |-> N("1"), most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("columns")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("column-fill"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("balance"), N("balance-all")}], initial |-> N("balance"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("column-gap"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent], [k |-> "type", name |-> "line-width", least |-> Absent, most |-> Absent]>>], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("gap")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("bottom"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor()", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("inset")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("inset"), isLogical |-> FALSE]>>,
+     <<N("box-decoration-break"), [syntax |-> [k |-> "words", words |-> {N("slice"), N("clone")}], initial |-> N("slice"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("box-shadow"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "spread-shadow", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("box-sizing"), [syntax |-> [k |-> "words", words |-> {N("content-box"), N("border-box")}], initial |-> N("content-box"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("break-after"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("avoid"), N("always"), N("all"), N("avoid-page"), N("page"), N("left"), N("right"), N("recto"), N("verso"), N("avoid-column"), N("column"), N("avoid-region"), N("region")}], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("break-before"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("avoid"), N("always"), N("all"), N("avoid-page"), N("page"), N("left"), N("right"), N("recto"), N("verso"), N("avoid-column"), N("column"), N("avoid-region"), N("region")}], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("break-inside"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("avoid"), N("avoid-page"), N("avoid-column"), N("avoid-region")}], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("caption-side"), [syntax |-> [k |-> "words", words |-> {N("top"), N("bottom")}], initial |-> N("top"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("caret-color"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "sequence", items |-> <<[k |-> "type", name |-> "color", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "color", least |-> Absent, most |-> Absent]>>], least |-> 0, most |-> 1, isComma |-> FALSE]>>]>>], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("clear"), [syntax |-> [k |-> "words", words |-> {N("inline-start"), N("inline-end"), N("block-start"), N("block-end"), N("left"), N("right"), N("top"), N("bottom"), N("both-inline"), N("both-block"), N("both"), N("none")}], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("clip"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "rect()", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("clip-path"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "clip-source", least |-> Absent, most |-> Absent], [k |-> "some", items |-> <<[k |-> "type", name |-> "basic-shape", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "geometry-box", least |-> Absent, most |-> Absent]>>]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("clip-rule"), [syntax |-> [k |-> "words", words |-> {N("nonzero"), N("evenodd")}], initial |-> N("nonzero"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("color"), [syntax |-> [k |-> "type", name |-> "color", least |-> Absent, most |-> Absent], initial |-> N("CanvasText"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("color-interpolation"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto"), N("srgb"), N("linearrgb")}], [k |-> "type", name |-> "color-interpolation-method", least |-> Absent, most |-> Absent]>>], initial |-> N("sRGB"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("color-interpolation-filters"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("srgb"), N("linearrgb")}], initial |-> N("linearRGB"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("color-scheme"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "all", items |-> <<[k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("light"), N("dark")}], [k |-> "type", name |-> "custom-ident", least |-> Absent, most |-> Absent]>>], least |-> 1, most |-> 1000, isComma |-> FALSE], [k |-> "repeat", item |-> [k |-> "words", words |-> {N("only")}], least |-> 0, most |-> 1, isComma |-> FALSE]>>]>>], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("column-count"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "integer", least |-> N("1"), most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("columns")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("column-fill"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("balance"), N("balance-all")}], initial |-> N("balance"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("column-gap"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent], [k |-> "type", name |-> "line-width", least |-> Absent, most |-> Absent]>>], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("gap")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("column-rule"), [syntax |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "gap-rule-list", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "gap-auto-rule-list", least |-> Absent, most |-> Absent]>>], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<N("column-rule-width"), N("column-rule-style"), N("column-rule-color")>>, longhands |-> <<N("column-rule-width"), N("column-rule-style"), N("column-rule-color")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("column-rule-color"), [syntax |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "line-color-list", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "auto-line-color-list", least |-> Absent, most |-> Absent]>>], initial |-> N("currentcolor"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("column-rule")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("column-rule-style"), [syntax |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "line-style-list", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "auto-line-style-list", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("column-rule")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("column-rule-width"), [syntax |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "line-width-list", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "auto-line-width-list", least |-> Absent, most |-> Absent]>>], initial |-> N("medium"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("column-rule")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("column-span"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none"), N("all"), N("auto")}], [k |-> "type", name |-> "integer", least |-> N("1"), most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("column-width"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto"), N("auto")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent]>>], initial |-> <<>>, isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("columns")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("column-rule-color"), [syntax |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "line-color-list", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "auto-line-color-list", least |-> Absent, most |-> Absent]>>], initial |-> N("currentcolor"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("column-rule")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("column-rule-style"), [syntax |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "line-style-list", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "auto-line-style-list", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("column-rule")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("column-rule-width"), [syntax |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "line-width-list", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "auto-line-width-list", least |-> Absent, most |-> Absent]>>], initial |-> N("medium"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("column-rule")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("column-span"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none"), N("all"), N("auto")}], [k |-> "type", name |-> "integer", least |-> N("1"), most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("column-width"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto"), N("auto")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("columns")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("columns"), [syntax |-> [k |-> "sequence", items |-> <<[k |-> "some", items |-> <<[k |-> "property", name |-> N("column-width")], [k |-> "property", name |-> N("column-count")]>>], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "char", v |-> 47], [k |-> "type", name |-> "'column-height'", least |-> Absent, most |-> Absent]>>], least |-> 0, most |-> 1, isComma |-> FALSE]>>], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<N("column-width"), N("column-count")>>, longhands |-> <<N("column-width"), N("column-count")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("contain"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none"), N("strict"), N("content")}], [k |-> "some", items |-> <<[k |-> "words", words |-> {N("size"), N("inline-size")}], [k |-> "words", words |-> {N("layout")}], [k |-> "words", words |-> {N("style")}], [k |-> "words", words |-> {N("paint")}]>>]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("contain-intrinsic-block-size"), [syntax |-> [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "words", words |-> {N("auto")}], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "length", least |-> N("0"), most |-> Absent]>>]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("contain-intrinsic-size"), isLogical |-> TRUE]>>,
-     <<N("contain-intrinsic-height"), [syntax |-> [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "words", words |-> {N("auto")}], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "length", least |-> N("0"), most |-> Absent]>>]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("contain-intrinsic-size")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("contain-intrinsic-size"), isLogical |-> FALSE]>>,
-     <<N("contain-intrinsic-inline-size"), [syntax |-> [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "words", words |-> {N("auto")}], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "length", least |-> N("0"), most |-> Absent]>>]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("contain-intrinsic-size"), isLogical |-> TRUE]>>,
+     <<N("contain"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none"), N("strict"), N("content")}], [k |-> "some", items |-> <<[k |-> "words", words |-> {N("size"), N("inline-size")}], [k |-> "words", words |-> {N("layout")}], [k |-> "words", words |-> {N("style")}], [k |-> "words", words |-> {N("paint")}]>>]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("contain-intrinsic-block-size"), [syntax |-> [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "words", words |-> {N("auto")}], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "length", least |-> N("0"), most |-> Absent]>>]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("contain-intrinsic-size"), isLogical |-> TRUE]>>,
+     <<N("contain-intrinsic-height"), [syntax |-> [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "words", words |-> {N("auto")}], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "length", least |-> N("0"), most |-> Absent]>>]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("contain-intrinsic-size")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("contain-intrinsic-size"), isLogical |-> FALSE]>>,
+     <<N("contain-intrinsic-inline-size"), [syntax |-> [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "words", words |-> {N("auto")}], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "length", least |-> N("0"), most |-> Absent]>>]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("contain-intrinsic-size"), isLogical |-> TRUE]>>,
      <<N("contain-intrinsic-size"), [syntax |-> [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "words", words |-> {N("auto")}], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "length", least |-> N("0"), most |-> Absent]>>]>>], least |-> 1, most |-> 2, isComma |-> FALSE], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<N("contain-intrinsic-width"), N("contain-intrinsic-height")>>, longhands |-> <<N("contain-intrinsic-width"), N("contain-intrinsic-height")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> TRUE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("contain-intrinsic-width"), [syntax |-> [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "words", words |-> {N("auto")}], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "length", least |-> N("0"), most |-> Absent]>>]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("contain-intrinsic-size")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("contain-intrinsic-size"), isLogical |-> FALSE]>>,
+     <<N("contain-intrinsic-width"), [syntax |-> [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "words", words |-> {N("auto")}], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "length", least |-> N("0"), most |-> Absent]>>]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("contain-intrinsic-size")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("contain-intrinsic-size"), isLogical |-> FALSE]>>,
      <<N("container"), [syntax |-> [k |-> "sequence", items |-> <<[k |-> "property", name |-> N("container-name")], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "char", v |-> 47], [k |-> "property", name |-> N("container-type")]>>], least |-> 0, most |-> 1, isComma |-> FALSE]>>], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<N("container-name"), N("container-type")>>, longhands |-> <<N("container-name"), N("container-type")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("container-name"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "custom-ident", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> FALSE]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("container")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("container-type"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "some", items |-> <<[k |-> "words", words |-> {N("size"), N("inline-size")}], [k |-> "words", words |-> {N("scroll-state")}]>>]>>], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("container")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("content"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal"), N("none")}], [k |-> "sequence", items |-> <<[k |-> "one", items |-> <<[k |-> "type", name |-> "content-replacement", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "content-list", least |-> Absent, most |-> Absent]>>], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "char", v |-> 47], [k |-> "type", name |-> "alt-text", least |-> Absent, most |-> Absent]>>], least |-> 0, most |-> 1, isComma |-> FALSE]>>], [k |-> "type", name |-> "element()", least |-> Absent, most |-> Absent]>>], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("content-visibility"), [syntax |-> [k |-> "words", words |-> {N("visible"), N("auto"), N("hidden")}], initial |-> N("visible"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("counter-increment"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "type", name |-> "counter-name", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "type", name |-> "integer", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>], least |-> 1, most |-> 1000, isComma |-> FALSE]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("counter-reset"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "sequence", items |-> <<[k |-> "type", name |-> "counter-name", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "type", name |-> "integer", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>], [k |-> "sequence", items |-> <<[k |-> "type", name |-> "reversed-counter-name", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "type", name |-> "integer", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>]>>], least |-> 1, most |-> 1000, isComma |-> FALSE]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("counter-set"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "type", name |-> "counter-name", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "type", name |-> "integer", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>], least |-> 1, most |-> 1000, isComma |-> FALSE]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("cursor"), [syntax |-> [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "type", name |-> "cursor-image", least |-> Absent, most |-> Absent], [k |-> "char", v |-> 44]>>], least |-> 0, most |-> 1000, isComma |-> FALSE], [k |-> "type", name |-> "cursor-predefined", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("cx"), [syntax |-> [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("cy"), [syntax |-> [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("d"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "string", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("container-name"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "custom-ident", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> FALSE]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("container")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("container-type"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "some", items |-> <<[k |-> "words", words |-> {N("size"), N("inline-size")}], [k |-> "words", words |-> {N("scroll-state")}]>>]>>], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("container")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("content"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal"), N("none")}], [k |-> "sequence", items |-> <<[k |-> "one", items |-> <<[k |-> "type", name |-> "content-replacement", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "content-list", least |-> Absent, most |-> Absent]>>], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "char", v |-> 47], [k |-> "type", name |-> "alt-text", least |-> Absent, most |-> Absent]>>], least |-> 0, most |-> 1, isComma |-> FALSE]>>], [k |-> "type", name |-> "element()", least |-> Absent, most |-> Absent]>>], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("content-visibility"), [syntax |-> [k |-> "words", words |-> {N("visible"), N("auto"), N("hidden")}], initial |-> N("visible"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("counter-increment"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "type", name |-> "counter-name", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "type", name |-> "integer", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>], least |-> 1, most |-> 1000, isComma |-> FALSE]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("counter-reset"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "sequence", items |-> <<[k |-> "type", name |-> "counter-name", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "type", name |-> "integer", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>], [k |-> "sequence", items |-> <<[k |-> "type", name |-> "reversed-counter-name", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "type", name |-> "integer", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>]>>], least |-> 1, most |-> 1000, isComma |-> FALSE]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("counter-set"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "type", name |-> "counter-name", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "type", name |-> "integer", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>], least |-> 1, most |-> 1000, isComma |-> FALSE]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("cursor"), [syntax |-> [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "type", name |-> "cursor-image", least |-> Absent, most |-> Absent], [k |-> "char", v |-> 44]>>], least |-> 0, most |-> 1000, isComma |-> FALSE], [k |-> "type", name |-> "cursor-predefined", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("cx"), [syntax |-> [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("cy"), [syntax |-> [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("d"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "string", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("direction"), [syntax |-> [k |-> "words", words |-> {N("ltr"), N("rtl")}], initial |-> N("ltr"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("display"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("grid-lanes"), N("inline-grid-lanes")}], [k |-> "some", items |-> <<[k |-> "type", name |-> "display-outside", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "display-inside", least |-> Absent, most |-> Absent]>>], [k |-> "type", name |-> "display-listitem", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "display-internal", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "display-box", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "display-legacy", least |-> Absent, most |-> Absent], [k |-> "some", items |-> <<[k |-> "type", name |-> "display-outside", least |-> Absent, most |-> Absent], [k |-> "one", items |-> <<[k |-> "words", words |-> {N("math")}], [k |-> "type", name |-> "display-inside", least |-> Absent, most |-> Absent]>>]>>]>>], initial |-> N("inline"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("dominant-baseline"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "baseline-metric", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("dynamic-range-limit"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("standard"), N("no-limit"), N("constrained")}], [k |-> "type", name |-> "dynamic-range-limit-mix()", least |-> Absent, most |-> Absent]>>], initial |-> N("no-limit"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("empty-cells"), [syntax |-> [k |-> "words", words |-> {N("show"), N("hide")}], initial |-> N("show"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("field-sizing"), [syntax |-> [k |-> "words", words |-> {N("fixed"), N("content")}], initial |-> N("fixed"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("fill"), [syntax |-> [k |-> "type", name |-> "paint", least |-> Absent, most |-> Absent], initial |-> N("black"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("fill-opacity"), [syntax |-> [k |-> "property", name |-> N("opacity")], initial |-> N("1"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("fill-rule"), [syntax |-> [k |-> "words", words |-> {N("nonzero"), N("evenodd")}], initial |-> N("nonzero"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("filter"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "filter-value-list", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("display"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("grid-lanes"), N("inline-grid-lanes")}], [k |-> "some", items |-> <<[k |-> "type", name |-> "display-outside", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "display-inside", least |-> Absent, most |-> Absent]>>], [k |-> "type", name |-> "display-listitem", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "display-internal", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "display-box", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "display-legacy", least |-> Absent, most |-> Absent], [k |-> "some", items |-> <<[k |-> "type", name |-> "display-outside", least |-> Absent, most |-> Absent], [k |-> "one", items |-> <<[k |-> "words", words |-> {N("math")}], [k |-> "type", name |-> "display-inside", least |-> Absent, most |-> Absent]>>]>>]>>], initial |-> N("inline"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("dominant-baseline"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "baseline-metric", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("dynamic-range-limit"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("standard"), N("no-limit"), N("constrained")}], [k |-> "type", name |-> "dynamic-range-limit-mix()", least |-> Absent, most |-> Absent]>>], initial |-> N("no-limit"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("empty-cells"), [syntax |-> [k |-> "words", words |-> {N("show"), N("hide")}], initial |-> N("show"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("field-sizing"), [syntax |-> [k |-> "words", words |-> {N("fixed"), N("content")}], initial |-> N("fixed"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("fill"), [syntax |-> [k |-> "type", name |-> "paint", least |-> Absent, most |-> Absent], initial |-> N("black"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("fill-opacity"), [syntax |-> [k |-> "property", name |-> N("opacity")], initial |-> N("1"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("fill-rule"), [syntax |-> [k |-> "words", words |-> {N("nonzero"), N("evenodd")}], initial |-> N("nonzero"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("filter"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "filter-value-list", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("flex"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "some", items |-> <<[k |-> "sequence", items |-> <<[k |-> "property", name |-> N("flex-grow")], [k |-> "repeat", item |-> [k |-> "property", name |-> N("flex-shrink")], least |-> 0, most |-> 1, isComma |-> FALSE]>>], [k |-> "property", name |-> N("flex-basis")]>>]>>], initial |-> N("0 1 auto"), isInherited |-> FALSE, subs |-> <<N("flex-grow"), N("flex-shrink"), N("flex-basis")>>, longhands |-> <<N("flex-grow"), N("flex-shrink"), N("flex-basis")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("flex-basis"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("content")}], [k |-> "property", name |-> N("width")]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("flex")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("flex-direction"), [syntax |-> [k |-> "words", words |-> {N("row"), N("row-reverse"), N("column"), N("column-reverse")}], initial |-> N("row"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("flex-flow")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("flex-basis"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("content")}], [k |-> "property", name |-> N("width")]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("flex")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("flex-direction"), [syntax |-> [k |-> "words", words |-> {N("row"), N("row-reverse"), N("column"), N("column-reverse")}], initial |-> N("row"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("flex-flow")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("flex-flow"), [syntax |-> [k |-> "some", items |-> <<[k |-> "property", name |-> N("flex-direction")], [k |-> "property", name |-> N("flex-wrap")]>>], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<N("flex-direction"), N("flex-wrap")>>, longhands |-> <<N("flex-direction"), N("flex-wrap")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("flex-grow"), [syntax |-> [k |-> "type", name |-> "number", least |-> N("0"), most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("flex")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("flex-shrink"), [syntax |-> [k |-> "type", name |-> "number", least |-> N("0"), most |-> Absent], initial |-> N("1"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("flex")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("flex-wrap"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("nowrap")}], [k |-> "some", items |-> <<[k |-> "words", words |-> {N("wrap"), N("wrap-reverse")}], [k |-> "words", words |-> {N("balance")}]>>]>>], initial |-> N("nowrap"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("flex-flow")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("float"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("block-start"), N("block-end"), N("inline-start"), N("inline-end"), N("snap-block"), N("snap-inline"), N("left"), N("right"), N("top"), N("bottom"), N("none"), N("footnote")}], [k |-> "type", name |-> "snap-block()", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "snap-inline()", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("flood-color"), [syntax |-> [k |-> "type", name |-> "color", least |-> Absent, most |-> Absent], initial |-> N("black"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("flood-opacity"), [syntax |-> [k |-> "property", name |-> N("opacity")], initial |-> N("1"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("flex-grow"), [syntax |-> [k |-> "type", name |-> "number", least |-> N("0"), most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("flex")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("flex-shrink"), [syntax |-> [k |-> "type", name |-> "number", least |-> N("0"), most |-> Absent], initial |-> N("1"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("flex")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("flex-wrap"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("nowrap")}], [k |-> "some", items |-> <<[k |-> "words", words |-> {N("wrap"), N("wrap-reverse")}], [k |-> "words", words |-> {N("balance")}]>>]>>], initial |-> N("nowrap"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("flex-flow")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("float"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("block-start"), N("block-end"), N("inline-start"), N("inline-end"), N("snap-block"), N("snap-inline"), N("left"), N("right"), N("top"), N("bottom"), N("none"), N("footnote")}], [k |-> "type", name |-> "snap-block()", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "snap-inline()", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("flood-color"), [syntax |-> [k |-> "type", name |-> "color", least |-> Absent, most |-> Absent], initial |-> N("black"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("flood-opacity"), [syntax |-> [k |-> "property", name |-> N("opacity")], initial |-> N("1"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("font"), [syntax |-> [k |-> "one", items |-> <<[k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "some", items |-> <<[k |-> "property", name |-> N("font-style")], [k |-> "type", name |-> "font-variant-css2", least |-> Absent, most |-> Absent], [k |-> "property", name |-> N("font-weight")], [k |-> "type", name |-> "font-width-css3", least |-> Absent, most |-> Absent]>>], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "property", name |-> N("font-size")], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "char", v |-> 47], [k |-> "property", name |-> N("line-height")]>>], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "repeat", item |-> [k |-> "property", name |-> N("font-family")], least |-> 1, most |-> 1000, isComma |-> TRUE]>>], [k |-> "type", name |-> "system-font-family-name", least |-> Absent, most |-> Absent]>>], initial |-> N("see individual properties"), isInherited |-> TRUE, subs |-> <<N("font-style"), N("font-variant"), N("font-weight"), N("font-stretch"), N("font-size"), N("line-height"), N("font-family")>>, longhands |-> <<N("font-style"), N("font-variant-ligatures"), N("font-variant-caps"), N("font-variant-alternates"), N("font-variant-numeric"), N("font-variant-east-asian"), N("font-variant-position"), N("font-variant-emoji"), N("font-weight"), N("font-stretch"), N("font-size"), N("line-height"), N("font-family")>>, resets |-> <<N("font-feature-settings"), N("font-kerning"), N("font-language-override"), N("font-optical-sizing"), N("font-size-adjust"), N("font-variation-settings")>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("font-family"), [syntax |-> [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "font-family-name", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "generic-font-family", least |-> Absent, most |-> Absent]>>], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("depends on user agent"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("font")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("font-feature-settings"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "feature-tag-value", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE]>>], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("font-kerning"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("normal"), N("none")}], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("font-language-override"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "type", name |-> "string", least |-> Absent, most |-> Absent]>>], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("font-optical-sizing"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("none")}], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("font-palette"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal"), N("light"), N("dark")}], [k |-> "type", name |-> "palette-identifier", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "palette-mix()", least |-> Absent, most |-> Absent]>>], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("font-size"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("math")}], [k |-> "type", name |-> "absolute-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "relative-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent]>>], initial |-> N("medium"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("font")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("font-size-adjust"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "words", words |-> {N("ex-height"), N("cap-height"), N("ch-width"), N("ic-width"), N("ic-height")}], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "one", items |-> <<[k |-> "words", words |-> {N("from-font")}], [k |-> "type", name |-> "number", least |-> N("0"), most |-> Absent]>>]>>]>>], initial |-> N("none"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("font-stretch"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal"), N("ultra-condensed"), N("extra-condensed"), N("condensed"), N("semi-condensed"), N("semi-expanded"), N("expanded"), N("extra-expanded"), N("ultra-expanded")}], [k |-> "type", name |-> "percentage", least |-> N("0"), most |-> Absent]>>], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("font")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("font-style"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal"), N("italic"), N("left"), N("right")}], [k |-> "sequence", items |-> <<[k |-> "words", words |-> {N("oblique")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "angle", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>]>>], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("font")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("font-family"), [syntax |-> [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "font-family-name", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "generic-font-family", least |-> Absent, most |-> Absent]>>], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("depends on user agent"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("font")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("font-feature-settings"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "feature-tag-value", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE]>>], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("font-kerning"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("normal"), N("none")}], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("font-language-override"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "type", name |-> "string", least |-> Absent, most |-> Absent]>>], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("font-optical-sizing"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("none")}], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("font-palette"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal"), N("light"), N("dark")}], [k |-> "type", name |-> "palette-identifier", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "palette-mix()", least |-> Absent, most |-> Absent]>>], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("font-size"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("math")}], [k |-> "type", name |-> "absolute-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "relative-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent]>>], initial |-> N("medium"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("font")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("font-size-adjust"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "words", words |-> {N("ex-height"), N("cap-height"), N("ch-width"), N("ic-width"), N("ic-height")}], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "one", items |-> <<[k |-> "words", words |-> {N("from-font")}], [k |-> "type", name |-> "number", least |-> N("0"), most |-> Absent]>>]>>]>>], initial |-> N("none"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("font-stretch"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal"), N("ultra-condensed"), N("extra-condensed"), N("condensed"), N("semi-condensed"), N("semi-expanded"), N("expanded"), N("extra-expanded"), N("ultra-expanded")}], [k |-> "type", name |-> "percentage", least |-> N("0"), most |-> Absent]>>], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("font")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("font-style"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal"), N("italic"), N("left"), N("right")}], [k |-> "sequence", items |-> <<[k |-> "words", words |-> {N("oblique")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "angle", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>]>>], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("font")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("font-synthesis"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "some", items |-> <<[k |-> "words", words |-> {N("weight")}], [k |-> "words", words |-> {N("style"), N("oblique-only")}], [k |-> "words", words |-> {N("small-caps")}], [k |-> "words", words |-> {N("position")}]>>]>>], initial |-> N("weight style small-caps position"), isInherited |-> TRUE, subs |-> <<N("font-synthesis-weight"), N("font-synthesis-style"), N("font-synthesis-small-caps")>>, longhands |-> <<N("font-synthesis-weight"), N("font-synthesis-style"), N("font-synthesis-small-caps")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("font-synthesis-small-caps"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("none")}], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("font-synthesis")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("font-synthesis-style"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("none"), N("oblique-only")}], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("font-synthesis")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("font-synthesis-weight"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("none")}], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("font-synthesis")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("font-synthesis-small-caps"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("none")}], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("font-synthesis")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("font-synthesis-style"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("none"), N("oblique-only")}], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("font-synthesis")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("font-synthesis-weight"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("none")}], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("font-synthesis")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("font-variant"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal"), N("none")}], [k |-> "some", items |-> <<[k |-> "some", items |-> <<[k |-> "type", name |-> "common-lig-values", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "discretionary-lig-values", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "historical-lig-values", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "contextual-alt-values", least |-> Absent, most |-> Absent]>>], [k |-> "words", words |-> {N("small-caps"), N("all-small-caps"), N("petite-caps"), N("all-petite-caps"), N("unicase"), N("titling-caps")}], [k |-> "some", items |-> <<[k |-> "function", name |-> N("stylistic"), shown |-> N("stylistic"), item |-> [k |-> "type", name |-> "font-feature-value-name", least |-> Absent, most |-> Absent]], [k |-> "words", words |-> {N("historical-forms")}], [k |-> "function", name |-> N("styleset"), shown |-> N("styleset"), item |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "font-feature-value-name", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE]], [k |-> "function", name |-> N("character-variant"), shown |-> N("character-variant"), item |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "font-feature-value-name", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE]], [k |-> "function", name |-> N("swash"), shown |-> N("swash"), item |-> [k |-> "type", name |-> "font-feature-value-name", least |-> Absent, most |-> Absent]], [k |-> "function", name |-> N("ornaments"), shown |-> N("ornaments"), item |-> [k |-> "type", name |-> "font-feature-value-name", least |-> Absent, most |-> Absent]], [k |-> "function", name |-> N("annotation"), shown |-> N("annotation"), item |-> [k |-> "type", name |-> "font-feature-value-name", least |-> Absent, most |-> Absent]]>>], [k |-> "some", items |-> <<[k |-> "type", name |-> "numeric-figure-values", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "numeric-spacing-values", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "numeric-fraction-values", least |-> Absent, most |-> Absent], [k |-> "words", words |-> {N("ordinal")}], [k |-> "words", words |-> {N("slashed-zero")}]>>], [k |-> "some", items |-> <<[k |-> "type", name |-> "east-asian-variant-values", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "east-asian-width-values", least |-> Absent, most |-> Absent], [k |-> "words", words |-> {N("ruby")}]>>], [k |-> "words", words |-> {N("sub"), N("super")}], [k |-> "words", words |-> {N("text"), N("emoji"), N("unicode")}]>>]>>], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<N("font-variant-ligatures"), N("font-variant-caps"), N("font-variant-alternates"), N("font-variant-numeric"), N("font-variant-east-asian"), N("font-variant-position"), N("font-variant-emoji")>>, longhands |-> <<N("font-variant-ligatures"), N("font-variant-caps"), N("font-variant-alternates"), N("font-variant-numeric"), N("font-variant-east-asian"), N("font-variant-position"), N("font-variant-emoji")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("font-variant-alternates"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "some", items |-> <<[k |-> "function", name |-> N("stylistic"), shown |-> N("stylistic"), item |-> [k |-> "type", name |-> "font-feature-value-name", least |-> Absent, most |-> Absent]], [k |-> "words", words |-> {N("historical-forms")}], [k |-> "function", name |-> N("styleset"), shown |-> N("styleset"), item |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "font-feature-value-name", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE]], [k |-> "function", name |-> N("character-variant"), shown |-> N("character-variant"), item |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "font-feature-value-name", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE]], [k |-> "function", name |-> N("swash"), shown |-> N("swash"), item |-> [k |-> "type", name |-> "font-feature-value-name", least |-> Absent, most |-> Absent]], [k |-> "function", name |-> N("ornaments"), shown |-> N("ornaments"), item |-> [k |-> "type", name |-> "font-feature-value-name", least |-> Absent, most |-> Absent]], [k |-> "function", name |-> N("annotation"), shown |-> N("annotation"), item |-> [k |-> "type", name |-> "font-feature-value-name", least |-> Absent, most |-> Absent]]>>]>>], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("font"), N("font-variant")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("font-variant-caps"), [syntax |-> [k |-> "words", words |-> {N("normal"), N("small-caps"), N("all-small-caps"), N("petite-caps"), N("all-petite-caps"), N("unicase"), N("titling-caps")}], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("font"), N("font-variant")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("font-variant-east-asian"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "some", items |-> <<[k |-> "type", name |-> "east-asian-variant-values", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "east-asian-width-values", least |-> Absent, most |-> Absent], [k |-> "words", words |-> {N("ruby")}]>>]>>], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("font"), N("font-variant")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("font-variant-emoji"), [syntax |-> [k |-> "words", words |-> {N("normal"), N("text"), N("emoji"), N("unicode")}], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("font"), N("font-variant")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("font-variant-ligatures"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal"), N("none")}], [k |-> "some", items |-> <<[k |-> "type", name |-> "common-lig-values", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "discretionary-lig-values", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "historical-lig-values", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "contextual-alt-values", least |-> Absent, most |-> Absent]>>]>>], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("font"), N("font-variant")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("font-variant-numeric"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "some", items |-> <<[k |-> "type", name |-> "numeric-figure-values", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "numeric-spacing-values", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "numeric-fraction-values", least |-> Absent, most |-> Absent], [k |-> "words", words |-> {N("ordinal")}], [k |-> "words", words |-> {N("slashed-zero")}]>>]>>], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("font"), N("font-variant")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("font-variant-position"), [syntax |-> [k |-> "words", words |-> {N("normal"), N("sub"), N("super")}], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("font"), N("font-variant")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("font-variation-settings"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "type", name |-> "opentype-tag", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "number", least |-> Absent, most |-> Absent]>>], least |-> 1, most |-> 1000, isComma |-> TRUE]>>], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("font-weight"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("bolder"), N("lighter")}], [k |-> "type", name |-> "font-weight-absolute", least |-> Absent, most |-> Absent]>>], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("font")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("forced-color-adjust"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("none"), N("preserve-parent-color")}], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("font-variant-alternates"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "some", items |-> <<[k |-> "function", name |-> N("stylistic"), shown |-> N("stylistic"), item |-> [k |-> "type", name |-> "font-feature-value-name", least |-> Absent, most |-> Absent]], [k |-> "words", words |-> {N("historical-forms")}], [k |-> "function", name |-> N("styleset"), shown |-> N("styleset"), item |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "font-feature-value-name", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE]], [k |-> "function", name |-> N("character-variant"), shown |-> N("character-variant"), item |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "font-feature-value-name", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE]], [k |-> "function", name |-> N("swash"), shown |-> N("swash"), item |-> [k |-> "type", name |-> "font-feature-value-name", least |-> Absent, most |-> Absent]], [k |-> "function", name |-> N("ornaments"), shown |-> N("ornaments"), item |-> [k |-> "type", name |-> "font-feature-value-name", least |-> Absent, most |-> Absent]], [k |-> "function", name |-> N("annotation"), shown |-> N("annotation"), item |-> [k |-> "type", name |-> "font-feature-value-name", least |-> Absent, most |-> Absent]]>>]>>], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("font"), N("font-variant")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("font-variant-caps"), [syntax |-> [k |-> "words", words |-> {N("normal"), N("small-caps"), N("all-small-caps"), N("petite-caps"), N("all-petite-caps"), N("unicase"), N("titling-caps")}], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("font"), N("font-variant")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("font-variant-east-asian"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "some", items |-> <<[k |-> "type", name |-> "east-asian-variant-values", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "east-asian-width-values", least |-> Absent, most |-> Absent], [k |-> "words", words |-> {N("ruby")}]>>]>>], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("font"), N("font-variant")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("font-variant-emoji"), [syntax |-> [k |-> "words", words |-> {N("normal"), N("text"), N("emoji"), N("unicode")}], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("font"), N("font-variant")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("font-variant-ligatures"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal"), N("none")}], [k |-> "some", items |-> <<[k |-> "type", name |-> "common-lig-values", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "discretionary-lig-values", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "historical-lig-values", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "contextual-alt-values", least |-> Absent, most |-> Absent]>>]>>], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("font"), N("font-variant")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("font-variant-numeric"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "some", items |-> <<[k |-> "type", name |-> "numeric-figure-values", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "numeric-spacing-values", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "numeric-fraction-values", least |-> Absent, most |-> Absent], [k |-> "words", words |-> {N("ordinal")}], [k |-> "words", words |-> {N("slashed-zero")}]>>]>>], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("font"), N("font-variant")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("font-variant-position"), [syntax |-> [k |-> "words", words |-> {N("normal"), N("sub"), N("super")}], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("font"), N("font-variant")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("font-variation-settings"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "type", name |-> "opentype-tag", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "number", least |-> Absent, most |-> Absent]>>], least |-> 1, most |-> 1000, isComma |-> TRUE]>>], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("font-weight"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("bolder"), N("lighter")}], [k |-> "type", name |-> "font-weight-absolute", least |-> Absent, most |-> Absent]>>], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("font")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("forced-color-adjust"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("none"), N("preserve-parent-color")}], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("gap"), [syntax |-> [k |-> "sequence", items |-> <<[k |-> "property", name |-> N("row-gap")], [k |-> "repeat", item |-> [k |-> "property", name |-> N("column-gap")], least |-> 0, most |-> 1, isComma |-> FALSE]>>], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<N("row-gap"), N("column-gap")>>, longhands |-> <<N("row-gap"), N("column-gap")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("grid"), [syntax |-> [k |-> "one", items |-> <<[k |-> "property", name |-> N("grid-template")], [k |-> "sequence", items |-> <<[k |-> "property", name |-> N("grid-template-rows")], [k |-> "char", v |-> 47], [k |-> "all", items |-> <<[k |-> "words", words |-> {N("auto-flow")}], [k |-> "repeat", item |-> [k |-> "words", words |-> {N("dense")}], least |-> 0, most |-> 1, isComma |-> FALSE]>>], [k |-> "repeat", item |-> [k |-> "property", name |-> N("grid-auto-columns")], least |-> 0, most |-> 1, isComma |-> FALSE]>>], [k |-> "sequence", items |-> <<[k |-> "all", items |-> <<[k |-> "words", words |-> {N("auto-flow")}], [k |-> "repeat", item |-> [k |-> "words", words |-> {N("dense")}], least |-> 0, most |-> 1, isComma |-> FALSE]>>], [k |-> "repeat", item |-> [k |-> "property", name |-> N("grid-auto-rows")], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "char", v |-> 47], [k |-> "property", name |-> N("grid-template-columns")]>>]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<N("grid-template-rows"), N("grid-template-columns"), N("grid-template-areas"), N("grid-auto-rows"), N("grid-auto-columns"), N("grid-auto-flow")>>, longhands |-> <<N("grid-template-rows"), N("grid-template-columns"), N("grid-template-areas"), N("grid-auto-rows"), N("grid-auto-columns"), N("grid-auto-flow")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("grid-area"), [syntax |-> [k |-> "sequence", items |-> <<[k |-> "type", name |-> "grid-line", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "char", v |-> 47], [k |-> "type", name |-> "grid-line", least |-> Absent, most |-> Absent]>>], least |-> 0, most |-> 3, isComma |-> FALSE]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<N("grid-row-start"), N("grid-column-start"), N("grid-row-end"), N("grid-column-end")>>, longhands |-> <<N("grid-row-start"), N("grid-column-start"), N("grid-row-end"), N("grid-column-end")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("grid-auto-columns"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "track-size", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> FALSE], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("grid")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("grid-auto-flow"), [syntax |-> [k |-> "some", items |-> <<[k |-> "words", words |-> {N("row"), N("column")}], [k |-> "words", words |-> {N("dense")}]>>], initial |-> N("row"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("grid")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("grid-auto-rows"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "track-size", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> FALSE], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("grid")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("grid-auto-columns"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "track-size", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> FALSE], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("grid")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("grid-auto-flow"), [syntax |-> [k |-> "some", items |-> <<[k |-> "words", words |-> {N("row"), N("column")}], [k |-> "words", words |-> {N("dense")}]>>], initial |-> N("row"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("grid")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("grid-auto-rows"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "track-size", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> FALSE], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("grid")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("grid-column"), [syntax |-> [k |-> "sequence", items |-> <<[k |-> "type", name |-> "grid-line", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "char", v |-> 47], [k |-> "type", name |-> "grid-line", least |-> Absent, most |-> Absent]>>], least |-> 0, most |-> 1, isComma |-> FALSE]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<N("grid-column-start"), N("grid-column-end")>>, longhands |-> <<N("grid-column-start"), N("grid-column-end")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("grid-column-end"), [syntax |-> [k |-> "type", name |-> "grid-line", least |-> Absent, most |-> Absent], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("grid-area"), N("grid-column")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("grid-column-end"), [syntax |-> [k |-> "type", name |-> "grid-line", least |-> Absent, most |-> Absent], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("grid-area"), N("grid-column")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("grid-column-gap"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent], [k |-> "type", name |-> "line-width", least |-> Absent, most |-> Absent]>>], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> N("column-gap"), group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("grid-column-start"), [syntax |-> [k |-> "type", name |-> "grid-line", least |-> Absent, most |-> Absent], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("grid-area"), N("grid-column")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("grid-column-start"), [syntax |-> [k |-> "type", name |-> "grid-line", least |-> Absent, most |-> Absent], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("grid-area"), N("grid-column")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("grid-gap"), [syntax |-> [k |-> "sequence", items |-> <<[k |-> "property", name |-> N("row-gap")], [k |-> "repeat", item |-> [k |-> "property", name |-> N("column-gap")], least |-> 0, most |-> 1, isComma |-> FALSE]>>], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<N("row-gap"), N("column-gap")>>, longhands |-> <<N("row-gap"), N("column-gap")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> N("gap"), group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("grid-row"), [syntax |-> [k |-> "sequence", items |-> <<[k |-> "type", name |-> "grid-line", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "char", v |-> 47], [k |-> "type", name |-> "grid-line", least |-> Absent, most |-> Absent]>>], least |-> 0, most |-> 1, isComma |-> FALSE]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<N("grid-row-start"), N("grid-row-end")>>, longhands |-> <<N("grid-row-start"), N("grid-row-end")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("grid-row-end"), [syntax |-> [k |-> "type", name |-> "grid-line", least |-> Absent, most |-> Absent], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("grid-area"), N("grid-row")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("grid-row-end"), [syntax |-> [k |-> "type", name |-> "grid-line", least |-> Absent, most |-> Absent], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("grid-area"), N("grid-row")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("grid-row-gap"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent], [k |-> "type", name |-> "line-width", least |-> Absent, most |-> Absent]>>], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> N("row-gap"), group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("grid-row-start"), [syntax |-> [k |-> "type", name |-> "grid-line", least |-> Absent, most |-> Absent], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("grid-area"), N("grid-row")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("grid-row-start"), [syntax |-> [k |-> "type", name |-> "grid-line", least |-> Absent, most |-> Absent], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("grid-area"), N("grid-row")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("grid-template"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "sequence", items |-> <<[k |-> "property", name |-> N("grid-template-rows")], [k |-> "char", v |-> 47], [k |-> "property", name |-> N("grid-template-columns")]>>], [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "type", name |-> "line-names", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "type", name |-> "string", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "type", name |-> "track-size", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "repeat", item |-> [k |-> "type", name |-> "line-names", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>], least |-> 1, most |-> 1000, isComma |-> FALSE], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "char", v |-> 47], [k |-> "type", name |-> "explicit-track-list", least |-> Absent, most |-> Absent]>>], least |-> 0, most |-> 1, isComma |-> FALSE]>>]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<N("grid-template-rows"), N("grid-template-columns"), N("grid-template-areas")>>, longhands |-> <<N("grid-template-rows"), N("grid-template-columns"), N("grid-template-areas")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("grid-template-areas"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "string", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> FALSE]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("grid"), N("grid-template")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("grid-template-columns"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "track-list", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "auto-track-list", least |-> Absent, most |-> Absent], [k |-> "sequence", items |-> <<[k |-> "words", words |-> {N("subgrid")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "line-name-list", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("grid"), N("grid-template")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("grid-template-rows"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "track-list", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "auto-track-list", least |-> Absent, most |-> Absent], [k |-> "sequence", items |-> <<[k |-> "words", words |-> {N("subgrid")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "line-name-list", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("grid"), N("grid-template")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("height"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("size"), isLogical |-> FALSE]>>,
-     <<N("hyphenate-character"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "string", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("hyphenate-limit-chars"), [syntax |-> [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "integer", least |-> N("0"), most |-> Absent]>>], least |-> 1, most |-> 3, isComma |-> FALSE], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("hyphens"), [syntax |-> [k |-> "words", words |-> {N("none"), N("manual"), N("auto")}], initial |-> N("manual"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("image-orientation"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("from-image"), N("none")}], [k |-> "some", items |-> <<[k |-> "type", name |-> "angle", least |-> Absent, most |-> Absent], [k |-> "words", words |-> {N("flip")}]>>]>>], initial |-> N("from-image"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("image-rendering"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("smooth"), N("high-quality"), N("pixelated"), N("crisp-edges")}], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("inline-size"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("size"), isLogical |-> TRUE]>>,
+     <<N("grid-template-areas"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "string", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> FALSE]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("grid"), N("grid-template")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("grid-template-columns"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "track-list", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "auto-track-list", least |-> Absent, most |-> Absent], [k |-> "sequence", items |-> <<[k |-> "words", words |-> {N("subgrid")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "line-name-list", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("grid"), N("grid-template")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("grid-template-rows"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "track-list", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "auto-track-list", least |-> Absent, most |-> Absent], [k |-> "sequence", items |-> <<[k |-> "words", words |-> {N("subgrid")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "line-name-list", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("grid"), N("grid-template")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("height"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("size"), isLogical |-> FALSE]>>,
+     <<N("hyphenate-character"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "string", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("hyphenate-limit-chars"), [syntax |-> [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "integer", least |-> N("0"), most |-> Absent]>>], least |-> 1, most |-> 3, isComma |-> FALSE], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("hyphens"), [syntax |-> [k |-> "words", words |-> {N("none"), N("manual"), N("auto")}], initial |-> N("manual"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("image-orientation"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("from-image"), N("none")}], [k |-> "some", items |-> <<[k |-> "type", name |-> "angle", least |-> Absent, most |-> Absent], [k |-> "words", words |-> {N("flip")}]>>]>>], initial |-> N("from-image"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("image-rendering"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("smooth"), N("high-quality"), N("pixelated"), N("crisp-edges")}], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("inline-size"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("size"), isLogical |-> TRUE]>>,
      <<N("inset"), [syntax |-> [k |-> "one", items |-> <<[k |-> "repeat", item |-> [k |-> "property", name |-> N("top")], least |-> 1, most |-> 4, isComma |-> FALSE], [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "property", name |-> N("top")], least |-> 1, most |-> 4, isComma |-> FALSE], [k |-> "char", v |-> 47], [k |-> "type", name |-> "'inset-back'", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "type", name |-> "'inset-front'", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<N("top"), N("right"), N("bottom"), N("left")>>, longhands |-> <<N("top"), N("right"), N("bottom"), N("left")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("inset-block"), [syntax |-> [k |-> "repeat", item |-> [k |-> "property", name |-> N("top")], least |-> 1, most |-> 2, isComma |-> FALSE], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<N("inset-block-start"), N("inset-block-end")>>, longhands |-> <<N("inset-block-start"), N("inset-block-end")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> TRUE, alias |-> <<>>, group |-> <<>>, isLogical |-> TRUE]>>,
-     <<N("inset-block-end"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("inset-block")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("inset"), isLogical |-> TRUE]>>,
-     <<N("inset-block-start"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("inset-block")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("inset"), isLogical |-> TRUE]>>,
+     <<N("inset-block-end"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("inset-block")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("inset"), isLogical |-> TRUE]>>,
+     <<N("inset-block-start"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("inset-block")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("inset"), isLogical |-> TRUE]>>,
      <<N("inset-inline"), [syntax |-> [k |-> "repeat", item |-> [k |-> "property", name |-> N("top")], least |-> 1, most |-> 2, isComma |-> FALSE], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<N("inset-inline-start"), N("inset-inline-end")>>, longhands |-> <<N("inset-inline-start"), N("inset-inline-end")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> TRUE, alias |-> <<>>, group |-> <<>>, isLogical |-> TRUE]>>,
-     <<N("inset-inline-end"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("inset-inline")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("inset"), isLogical |-> TRUE]>>,
-     <<N("inset-inline-start"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("inset-inline")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("inset"), isLogical |-> TRUE]>>,
-     <<N("isolation"), [syntax |-> [k |-> "type", name |-> "isolation-mode", least |-> Absent, most |-> Absent], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("justify-content"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "type", name |-> "content-distribution", least |-> Absent, most |-> Absent], [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "type", name |-> "overflow-position", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "one", items |-> <<[k |-> "words", words |-> {N("left"), N("right")}], [k |-> "type", name |-> "content-position", least |-> Absent, most |-> Absent]>>]>>]>>], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("place-content")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("justify-items"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal"), N("stretch"), N("legacy"), N("anchor-origin")}], [k |-> "type", name |-> "baseline-position", least |-> Absent, most |-> Absent], [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "type", name |-> "overflow-position", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "one", items |-> <<[k |-> "words", words |-> {N("left"), N("right")}], [k |-> "type", name |-> "self-position", least |-> Absent, most |-> Absent]>>]>>], [k |-> "all", items |-> <<[k |-> "words", words |-> {N("legacy")}], [k |-> "words", words |-> {N("left"), N("right"), N("center")}]>>]>>], initial |-> N("legacy"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("place-items")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("justify-self"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto"), N("stretch"), N("anchor-origin"), N("anchor-center")}], [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "type", name |-> "overflow-position", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal"), N("left"), N("right")}], [k |-> "type", name |-> "self-position", least |-> Absent, most |-> Absent]>>]>>], [k |-> "type", name |-> "baseline-position", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("place-self")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("left"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor()", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("inset")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("inset"), isLogical |-> FALSE]>>,
-     <<N("letter-spacing"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent]>>], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("lighting-color"), [syntax |-> [k |-> "type", name |-> "color", least |-> Absent, most |-> Absent], initial |-> N("white"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("line-break"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("loose"), N("normal"), N("strict"), N("anywhere")}], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("line-height"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "type", name |-> "number", least |-> N("0"), most |-> Absent], [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent]>>], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("font")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("inset-inline-end"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("inset-inline")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("inset"), isLogical |-> TRUE]>>,
+     <<N("inset-inline-start"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("inset-inline")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("inset"), isLogical |-> TRUE]>>,
+     <<N("isolation"), [syntax |-> [k |-> "type", name |-> "isolation-mode", least |-> Absent, most |-> Absent], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("justify-content"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "type", name |-> "content-distribution", least |-> Absent, most |-> Absent], [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "type", name |-> "overflow-position", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "one", items |-> <<[k |-> "words", words |-> {N("left"), N("right")}], [k |-> "type", name |-> "content-position", least |-> Absent, most |-> Absent]>>]>>]>>], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("place-content")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("justify-items"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal"), N("stretch"), N("legacy"), N("anchor-origin")}], [k |-> "type", name |-> "baseline-position", least |-> Absent, most |-> Absent], [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "type", name |-> "overflow-position", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "one", items |-> <<[k |-> "words", words |-> {N("left"), N("right")}], [k |-> "type", name |-> "self-position", least |-> Absent, most |-> Absent]>>]>>], [k |-> "all", items |-> <<[k |-> "words", words |-> {N("legacy")}], [k |-> "words", words |-> {N("left"), N("right"), N("center")}]>>]>>], initial |-> N("legacy"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("place-items")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("justify-self"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto"), N("stretch"), N("anchor-origin"), N("anchor-center")}], [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "type", name |-> "overflow-position", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal"), N("left"), N("right")}], [k |-> "type", name |-> "self-position", least |-> Absent, most |-> Absent]>>]>>], [k |-> "type", name |-> "baseline-position", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("place-self")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("left"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor()", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("inset")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("inset"), isLogical |-> FALSE]>>,
+     <<N("letter-spacing"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent]>>], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("lighting-color"), [syntax |-> [k |-> "type", name |-> "color", least |-> Absent, most |-> Absent], initial |-> N("white"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("line-break"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("loose"), N("normal"), N("strict"), N("anywhere")}], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("line-height"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "type", name |-> "number", least |-> N("0"), most |-> Absent], [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent]>>], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("font")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("list-style"), [syntax |-> [k |-> "some", items |-> <<[k |-> "property", name |-> N("list-style-position")], [k |-> "property", name |-> N("list-style-image")], [k |-> "property", name |-> N("list-style-type")]>>], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<N("list-style-type"), N("list-style-position"), N("list-style-image")>>, longhands |-> <<N("list-style-type"), N("list-style-position"), N("list-style-image")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("list-style-image"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "image", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("list-style")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("list-style-position"), [syntax |-> [k |-> "words", words |-> {N("inside"), N("outside")}], initial |-> N("outside"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("list-style")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("list-style-type"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "counter-style", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "string", least |-> Absent, most |-> Absent]>>], initial |-> N("disc"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("list-style")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("list-style-image"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "image", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("list-style")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("list-style-position"), [syntax |-> [k |-> "words", words |-> {N("inside"), N("outside")}], initial |-> N("outside"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("list-style")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("list-style-type"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "counter-style", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "string", least |-> Absent, most |-> Absent]>>], initial |-> N("disc"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("list-style")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("margin"), [syntax |-> [k |-> "repeat", item |-> [k |-> "property", name |-> N("margin-top")], least |-> 1, most |-> 4, isComma |-> FALSE], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<N("margin-top"), N("margin-right"), N("margin-bottom"), N("margin-left")>>, longhands |-> <<N("margin-top"), N("margin-right"), N("margin-bottom"), N("margin-left")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> TRUE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("margin-block"), [syntax |-> [k |-> "repeat", item |-> [k |-> "property", name |-> N("margin-top")], least |-> 1, most |-> 2, isComma |-> FALSE], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<N("margin-block-start"), N("margin-block-end")>>, longhands |-> <<N("margin-block-start"), N("margin-block-end")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> TRUE, alias |-> <<>>, group |-> <<>>, isLogical |-> TRUE]>>,
-     <<N("margin-block-end"), [syntax |-> [k |-> "property", name |-> N("margin-top")], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("margin-block")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("margin"), isLogical |-> TRUE]>>,
-     <<N("margin-block-start"), [syntax |-> [k |-> "property", name |-> N("margin-top")], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("margin-block")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("margin"), isLogical |-> TRUE]>>,
-     <<N("margin-bottom"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("margin")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("margin"), isLogical |-> FALSE]>>,
+     <<N("margin-block-end"), [syntax |-> [k |-> "property", name |-> N("margin-top")], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("margin-block")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("margin"), isLogical |-> TRUE]>>,
+     <<N("margin-block-start"), [syntax |-> [k |-> "property", name |-> N("margin-top")], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("margin-block")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("margin"), isLogical |-> TRUE]>>,
+     <<N("margin-bottom"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("margin")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("margin"), isLogical |-> FALSE]>>,
      <<N("margin-inline"), [syntax |-> [k |-> "repeat", item |-> [k |-> "property", name |-> N("margin-top")], least |-> 1, most |-> 2, isComma |-> FALSE], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<N("margin-inline-start"), N("margin-inline-end")>>, longhands |-> <<N("margin-inline-start"), N("margin-inline-end")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> TRUE, alias |-> <<>>, group |-> <<>>, isLogical |-> TRUE]>>,
-     <<N("margin-inline-end"), [syntax |-> [k |-> "property", name |-> N("margin-top")], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("margin-inline")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("margin"), isLogical |-> TRUE]>>,
-     <<N("margin-inline-start"), [syntax |-> [k |-> "property", name |-> N("margin-top")], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("margin-inline")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("margin"), isLogical |-> TRUE]>>,
-     <<N("margin-left"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("margin")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("margin"), isLogical |-> FALSE]>>,
-     <<N("margin-right"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("margin")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("margin"), isLogical |-> FALSE]>>,
-     <<N("margin-top"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("margin")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("margin"), isLogical |-> FALSE]>>,
+     <<N("margin-inline-end"), [syntax |-> [k |-> "property", name |-> N("margin-top")], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("margin-inline")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("margin"), isLogical |-> TRUE]>>,
+     <<N("margin-inline-start"), [syntax |-> [k |-> "property", name |-> N("margin-top")], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("margin-inline")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("margin"), isLogical |-> TRUE]>>,
+     <<N("margin-left"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("margin")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("margin"), isLogical |-> FALSE]>>,
+     <<N("margin-right"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("margin")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("margin"), isLogical |-> FALSE]>>,
+     <<N("margin-top"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("margin")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("margin"), isLogical |-> FALSE]>>,
      <<N("marker"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "marker-ref", least |-> Absent, most |-> Absent]>>], initial |-> N("not defined for shorthand properties"), isInherited |-> TRUE, subs |-> <<N("marker-start"), N("marker-mid"), N("marker-end")>>, longhands |-> <<N("marker-start"), N("marker-mid"), N("marker-end")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("marker-end"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "marker-ref", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("marker")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("marker-mid"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "marker-ref", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("marker")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("marker-start"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "marker-ref", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("marker")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("marker-end"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "marker-ref", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("marker")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("marker-mid"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "marker-ref", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("marker")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("marker-start"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "marker-ref", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("marker")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("mask"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "mask-layer", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<N("mask-image"), N("mask-position"), N("mask-size"), N("mask-repeat"), N("mask-origin"), N("mask-clip"), N("mask-composite"), N("mask-mode")>>, longhands |-> <<N("mask-image"), N("mask-position"), N("mask-size"), N("mask-repeat"), N("mask-origin"), N("mask-clip"), N("mask-composite"), N("mask-mode")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("mask-clip"), [syntax |-> [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("no-clip")}], [k |-> "type", name |-> "coord-box", least |-> Absent, most |-> Absent]>>], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("border-box"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("mask")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("mask-composite"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "compositing-operator", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("add"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("mask")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("mask-image"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "mask-reference", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("mask")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("mask-mode"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "masking-mode", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("match-source"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("mask")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("mask-origin"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "coord-box", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("border-box"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("mask")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("mask-position"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "position", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("0% 0%"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("mask")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("mask-repeat"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "repeat-style", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("repeat"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("mask")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("mask-size"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "bg-size", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("mask")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("mask-type"), [syntax |-> [k |-> "words", words |-> {N("luminance"), N("alpha")}], initial |-> N("luminance"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("math-depth"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto-add")}], [k |-> "function", name |-> N("add"), shown |-> N("add"), item |-> [k |-> "type", name |-> "integer", least |-> Absent, most |-> Absent]], [k |-> "type", name |-> "integer", least |-> Absent, most |-> Absent]>>], initial |-> N("0"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("math-shift"), [syntax |-> [k |-> "words", words |-> {N("normal"), N("compact")}], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("math-style"), [syntax |-> [k |-> "words", words |-> {N("normal"), N("compact")}], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("max-block-size"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("max-size"), isLogical |-> TRUE]>>,
-     <<N("max-height"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("max-size"), isLogical |-> FALSE]>>,
-     <<N("max-inline-size"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("max-size"), isLogical |-> TRUE]>>,
-     <<N("max-width"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("max-size"), isLogical |-> FALSE]>>,
-     <<N("min-block-size"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("min-size"), isLogical |-> TRUE]>>,
-     <<N("min-height"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("min-size"), isLogical |-> FALSE]>>,
-     <<N("min-inline-size"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("min-size"), isLogical |-> TRUE]>>,
-     <<N("min-width"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("min-size"), isLogical |-> FALSE]>>,
-     <<N("mix-blend-mode"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("plus-lighter")}], [k |-> "type", name |-> "blend-mode", least |-> Absent, most |-> Absent]>>], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("object-fit"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("fill"), N("none")}], [k |-> "some", items |-> <<[k |-> "words", words |-> {N("contain"), N("cover")}], [k |-> "words", words |-> {N("scale-down")}]>>]>>], initial |-> N("fill"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("object-position"), [syntax |-> [k |-> "type", name |-> "position", least |-> Absent, most |-> Absent], initial |-> N("50% 50%"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("mask-clip"), [syntax |-> [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("no-clip")}], [k |-> "type", name |-> "coord-box", least |-> Absent, most |-> Absent]>>], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("border-box"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("mask")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("mask-composite"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "compositing-operator", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("add"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("mask")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("mask-image"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "mask-reference", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("mask")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("mask-mode"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "masking-mode", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("match-source"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("mask")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("mask-origin"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "coord-box", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("border-box"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("mask")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("mask-position"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "position", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("0% 0%"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("mask")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("mask-repeat"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "repeat-style", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("repeat"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("mask")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("mask-size"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "bg-size", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("mask")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("mask-type"), [syntax |-> [k |-> "words", words |-> {N("luminance"), N("alpha")}], initial |-> N("luminance"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("math-depth"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto-add")}], [k |-> "function", name |-> N("add"), shown |-> N("add"), item |-> [k |-> "type", name |-> "integer", least |-> Absent, most |-> Absent]], [k |-> "type", name |-> "integer", least |-> Absent, most |-> Absent]>>], initial |-> N("0"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("math-shift"), [syntax |-> [k |-> "words", words |-> {N("normal"), N("compact")}], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("math-style"), [syntax |-> [k |-> "words", words |-> {N("normal"), N("compact")}], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("max-block-size"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("max-size"), isLogical |-> TRUE]>>,
+     <<N("max-height"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("max-size"), isLogical |-> FALSE]>>,
+     <<N("max-inline-size"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("max-size"), isLogical |-> TRUE]>>,
+     <<N("max-width"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("max-size"), isLogical |-> FALSE]>>,
+     <<N("min-block-size"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("min-size"), isLogical |-> TRUE]>>,
+     <<N("min-height"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("min-size"), isLogical |-> FALSE]>>,
+     <<N("min-inline-size"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("min-size"), isLogical |-> TRUE]>>,
+     <<N("min-width"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("min-size"), isLogical |-> FALSE]>>,
+     <<N("mix-blend-mode"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("plus-lighter")}], [k |-> "type", name |-> "blend-mode", least |-> Absent, most |-> Absent]>>], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("object-fit"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("fill"), N("none")}], [k |-> "some", items |-> <<[k |-> "words", words |-> {N("contain"), N("cover")}], [k |-> "words", words |-> {N("scale-down")}]>>]>>], initial |-> N("fill"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("object-position"), [syntax |-> [k |-> "type", name |-> "position", least |-> Absent, most |-> Absent], initial |-> N("50% 50%"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("offset"), [syntax |-> [k |-> "sequence", items |-> <<[k |-> "required", item |-> [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "property", name |-> N("offset-position")], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "property", name |-> N("offset-path")], [k |-> "repeat", item |-> [k |-> "some", items |-> <<[k |-> "property", name |-> N("offset-distance")], [k |-> "property", name |-> N("offset-rotate")]>>], least |-> 0, most |-> 1, isComma |-> FALSE]>>], least |-> 0, most |-> 1, isComma |-> FALSE]>>]], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "char", v |-> 47], [k |-> "property", name |-> N("offset-anchor")]>>], least |-> 0, most |-> 1, isComma |-> FALSE]>>], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<N("offset-path"), N("offset-distance"), N("offset-rotate"), N("offset-anchor"), N("offset-position")>>, longhands |-> <<N("offset-path"), N("offset-distance"), N("offset-rotate"), N("offset-anchor"), N("offset-position")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("offset-anchor"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "position", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("offset")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("offset-distance"), [syntax |-> [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("offset")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("offset-path"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "some", items |-> <<[k |-> "type", name |-> "offset-path", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "coord-box", least |-> Absent, most |-> Absent]>>]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("offset")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("offset-position"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal"), N("auto")}], [k |-> "type", name |-> "position", least |-> Absent, most |-> Absent]>>], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("offset")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("offset-rotate"), [syntax |-> [k |-> "some", items |-> <<[k |-> "words", words |-> {N("auto"), N("reverse")}], [k |-> "type", name |-> "angle", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("offset")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("opacity"), [syntax |-> [k |-> "type", name |-> "opacity-value", least |-> Absent, most |-> Absent], initial |-> N("1"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("order"), [syntax |-> [k |-> "type", name |-> "integer", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("orphans"), [syntax |-> [k |-> "type", name |-> "integer", least |-> N("1"), most |-> Absent], initial |-> N("2"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("offset-anchor"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "position", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("offset")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("offset-distance"), [syntax |-> [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("offset")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("offset-path"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "some", items |-> <<[k |-> "type", name |-> "offset-path", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "coord-box", least |-> Absent, most |-> Absent]>>]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("offset")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("offset-position"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal"), N("auto")}], [k |-> "type", name |-> "position", least |-> Absent, most |-> Absent]>>], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("offset")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("offset-rotate"), [syntax |-> [k |-> "some", items |-> <<[k |-> "words", words |-> {N("auto"), N("reverse")}], [k |-> "type", name |-> "angle", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("offset")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("opacity"), [syntax |-> [k |-> "type", name |-> "opacity-value", least |-> Absent, most |-> Absent], initial |-> N("1"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("order"), [syntax |-> [k |-> "type", name |-> "integer", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("orphans"), [syntax |-> [k |-> "type", name |-> "integer", least |-> N("1"), most |-> Absent], initial |-> N("2"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("outline"), [syntax |-> [k |-> "some", items |-> <<[k |-> "property", name |-> N("outline-width")], [k |-> "property", name |-> N("outline-style")], [k |-> "property", name |-> N("outline-color")]>>], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<N("outline-width"), N("outline-style"), N("outline-color")>>, longhands |-> <<N("outline-width"), N("outline-style"), N("outline-color")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("outline-color"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "property", name |-> N("border-top-color")]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("outline")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("outline-offset"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("inset")}], [k |-> "type", name |-> "length", least |-> Absent, most |-> Absent]>>], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("outline-style"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "outline-line-style", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("outline")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("outline-width"), [syntax |-> [k |-> "type", name |-> "line-width", least |-> Absent, most |-> Absent], initial |-> N("medium"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("outline")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("outline-color"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "property", name |-> N("border-top-color")]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("outline")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("outline-offset"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("inset")}], [k |-> "type", name |-> "length", least |-> Absent, most |-> Absent]>>], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("outline-style"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "outline-line-style", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("outline")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("outline-width"), [syntax |-> [k |-> "type", name |-> "line-width", least |-> Absent, most |-> Absent], initial |-> N("medium"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("outline")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("overflow"), [syntax |-> [k |-> "repeat", item |-> [k |-> "property", name |-> N("overflow-block")], least |-> 1, most |-> 2, isComma |-> FALSE], initial |-> N("visible"), isInherited |-> FALSE, subs |-> <<N("overflow-x"), N("overflow-y")>>, longhands |-> <<N("overflow-x"), N("overflow-y")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> TRUE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("overflow-anchor"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("none")}], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("overflow-block"), [syntax |-> [k |-> "words", words |-> {N("visible"), N("hidden"), N("clip"), N("scroll"), N("auto")}], initial |-> N("visible"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("overflow"), isLogical |-> TRUE]>>,
-     <<N("overflow-clip-margin"), [syntax |-> [k |-> "some", items |-> <<[k |-> "type", name |-> "visual-box", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "length", least |-> Absent, most |-> Absent]>>], initial |-> N("0px"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("overflow-inline"), [syntax |-> [k |-> "words", words |-> {N("visible"), N("hidden"), N("clip"), N("scroll"), N("auto")}], initial |-> N("visible"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("overflow"), isLogical |-> TRUE]>>,
-     <<N("overflow-wrap"), [syntax |-> [k |-> "words", words |-> {N("normal"), N("break-word"), N("anywhere")}], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("overflow-x"), [syntax |-> [k |-> "words", words |-> {N("visible"), N("hidden"), N("clip"), N("scroll"), N("auto")}], initial |-> N("visible"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("overflow")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("overflow"), isLogical |-> FALSE]>>,
-     <<N("overflow-y"), [syntax |-> [k |-> "words", words |-> {N("visible"), N("hidden"), N("clip"), N("scroll"), N("auto")}], initial |-> N("visible"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("overflow")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("overflow"), isLogical |-> FALSE]>>,
+     <<N("overflow-anchor"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("none")}], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("overflow-block"), [syntax |-> [k |-> "words", words |-> {N("visible"), N("hidden"), N("clip"), N("scroll"), N("auto")}], initial |-> N("visible"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("overflow"), isLogical |-> TRUE]>>,
+     <<N("overflow-clip-margin"), [syntax |-> [k |-> "some", items |-> <<[k |-> "type", name |-> "visual-box", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "length", least |-> Absent, most |-> Absent]>>], initial |-> N("0px"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("overflow-inline"), [syntax |-> [k |-> "words", words |-> {N("visible"), N("hidden"), N("clip"), N("scroll"), N("auto")}], initial |-> N("visible"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("overflow"), isLogical |-> TRUE]>>,
+     <<N("overflow-wrap"), [syntax |-> [k |-> "words", words |-> {N("normal"), N("break-word"), N("anywhere")}], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("overflow-x"), [syntax |-> [k |-> "words", words |-> {N("visible"), N("hidden"), N("clip"), N("scroll"), N("auto")}], initial |-> N("visible"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("overflow")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("overflow"), isLogical |-> FALSE]>>,
+     <<N("overflow-y"), [syntax |-> [k |-> "words", words |-> {N("visible"), N("hidden"), N("clip"), N("scroll"), N("auto")}], initial |-> N("visible"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("overflow")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("overflow"), isLogical |-> FALSE]>>,
      <<N("overscroll-behavior"), [syntax |-> [k |-> "repeat", item |-> [k |-> "words", words |-> {N("contain"), N("none"), N("auto"), N("chain")}], least |-> 1, most |-> 2, isComma |-> FALSE], initial |-> N("auto auto"), isInherited |-> FALSE, subs |-> <<N("overscroll-behavior-x"), N("overscroll-behavior-y")>>, longhands |-> <<N("overscroll-behavior-x"), N("overscroll-behavior-y")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> TRUE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("overscroll-behavior-block"), [syntax |-> [k |-> "words", words |-> {N("contain"), N("none"), N("auto"), N("chain")}], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("overscroll-behavior"), isLogical |-> TRUE]>>,
-     <<N("overscroll-behavior-inline"), [syntax |-> [k |-> "words", words |-> {N("contain"), N("none"), N("auto"), N("chain")}], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("overscroll-behavior"), isLogical |-> TRUE]>>,
-     <<N("overscroll-behavior-x"), [syntax |-> [k |-> "words", words |-> {N("contain"), N("none"), N("auto"), N("chain")}], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("overscroll-behavior")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("overscroll-behavior"), isLogical |-> FALSE]>>,
-     <<N("overscroll-behavior-y"), [syntax |-> [k |-> "words", words |-> {N("contain"), N("none"), N("auto"), N("chain")}], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("overscroll-behavior")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("overscroll-behavior"), isLogical |-> FALSE]>>,
+     <<N("overscroll-behavior-block"), [syntax |-> [k |-> "words", words |-> {N("contain"), N("none"), N("auto"), N("chain")}], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("overscroll-behavior"), isLogical |-> TRUE]>>,
+     <<N("overscroll-behavior-inline"), [syntax |-> [k |-> "words", words |-> {N("contain"), N("none"), N("auto"), N("chain")}], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("overscroll-behavior"), isLogical |-> TRUE]>>,
+     <<N("overscroll-behavior-x"), [syntax |-> [k |-> "words", words |-> {N("contain"), N("none"), N("auto"), N("chain")}], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("overscroll-behavior")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("overscroll-behavior"), isLogical |-> FALSE]>>,
+     <<N("overscroll-behavior-y"), [syntax |-> [k |-> "words", words |-> {N("contain"), N("none"), N("auto"), N("chain")}], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("overscroll-behavior")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("overscroll-behavior"), isLogical |-> FALSE]>>,
      <<N("padding"), [syntax |-> [k |-> "repeat", item |-> [k |-> "property", name |-> N("padding-top")], least |-> 1, most |-> 4, isComma |-> FALSE], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<N("padding-top"), N("padding-right"), N("padding-bottom"), N("padding-left")>>, longhands |-> <<N("padding-top"), N("padding-right"), N("padding-bottom"), N("padding-left")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> TRUE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("padding-block"), [syntax |-> [k |-> "repeat", item |-> [k |-> "property", name |-> N("padding-top")], least |-> 1, most |-> 2, isComma |-> FALSE], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<N("padding-block-start"), N("padding-block-end")>>, longhands |-> <<N("padding-block-start"), N("padding-block-end")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> TRUE, alias |-> <<>>, group |-> <<>>, isLogical |-> TRUE]>>,
-     <<N("padding-block-end"), [syntax |-> [k |-> "property", name |-> N("padding-top")], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("padding-block")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("padding"), isLogical |-> TRUE]>>,
-     <<N("padding-block-start"), [syntax |-> [k |-> "property", name |-> N("padding-top")], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("padding-block")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("padding"), isLogical |-> TRUE]>>,
-     <<N("padding-bottom"), [syntax |-> [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("padding")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("padding"), isLogical |-> FALSE]>>,
+     <<N("padding-block-end"), [syntax |-> [k |-> "property", name |-> N("padding-top")], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("padding-block")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("padding"), isLogical |-> TRUE]>>,
+     <<N("padding-block-start"), [syntax |-> [k |-> "property", name |-> N("padding-top")], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("padding-block")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("padding"), isLogical |-> TRUE]>>,
+     <<N("padding-bottom"), [syntax |-> [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("padding")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("padding"), isLogical |-> FALSE]>>,
      <<N("padding-inline"), [syntax |-> [k |-> "repeat", item |-> [k |-> "property", name |-> N("padding-top")], least |-> 1, most |-> 2, isComma |-> FALSE], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<N("padding-inline-start"), N("padding-inline-end")>>, longhands |-> <<N("padding-inline-start"), N("padding-inline-end")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> TRUE, alias |-> <<>>, group |-> <<>>, isLogical |-> TRUE]>>,
-     <<N("padding-inline-end"), [syntax |-> [k |-> "property", name |-> N("padding-top")], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("padding-inline")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("padding"), isLogical |-> TRUE]>>,
-     <<N("padding-inline-start"), [syntax |-> [k |-> "property", name |-> N("padding-top")], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("padding-inline")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("padding"), isLogical |-> TRUE]>>,
-     <<N("padding-left"), [syntax |-> [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("padding")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("padding"), isLogical |-> FALSE]>>,
-     <<N("padding-right"), [syntax |-> [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("padding")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("padding"), isLogical |-> FALSE]>>,
-     <<N("padding-top"), [syntax |-> [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("padding")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("padding"), isLogical |-> FALSE]>>,
-     <<N("page"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "custom-ident", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("page-break-after"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("always"), N("avoid"), N("left"), N("right"), N("inherit")}], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("page-break-before"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("always"), N("avoid"), N("left"), N("right"), N("inherit")}], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("page-break-inside"), [syntax |-> [k |-> "words", words |-> {N("avoid"), N("auto"), N("inherit")}], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("paint-order"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "some", items |-> <<[k |-> "words", words |-> {N("fill")}], [k |-> "words", words |-> {N("stroke")}], [k |-> "words", words |-> {N("markers")}]>>]>>], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("perspective"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "length", least |-> N("0"), most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("perspective-origin"), [syntax |-> [k |-> "type", name |-> "position", least |-> Absent, most |-> Absent], initial |-> N("50% 50%"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("padding-inline-end"), [syntax |-> [k |-> "property", name |-> N("padding-top")], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("padding-inline")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("padding"), isLogical |-> TRUE]>>,
+     <<N("padding-inline-start"), [syntax |-> [k |-> "property", name |-> N("padding-top")], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("padding-inline")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("padding"), isLogical |-> TRUE]>>,
+     <<N("padding-left"), [syntax |-> [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("padding")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("padding"), isLogical |-> FALSE]>>,
+     <<N("padding-right"), [syntax |-> [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("padding")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("padding"), isLogical |-> FALSE]>>,
+     <<N("padding-top"), [syntax |-> [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("padding")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("padding"), isLogical |-> FALSE]>>,
+     <<N("page"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "custom-ident", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("page-break-after"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("always"), N("avoid"), N("left"), N("right"), N("inherit")}], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("page-break-before"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("always"), N("avoid"), N("left"), N("right"), N("inherit")}], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("page-break-inside"), [syntax |-> [k |-> "words", words |-> {N("avoid"), N("auto"), N("inherit")}], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("paint-order"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "some", items |-> <<[k |-> "words", words |-> {N("fill")}], [k |-> "words", words |-> {N("stroke")}], [k |-> "words", words |-> {N("markers")}]>>]>>], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("perspective"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "length", least |-> N("0"), most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("perspective-origin"), [syntax |-> [k |-> "type", name |-> "position", least |-> Absent, most |-> Absent], initial |-> N("50% 50%"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("place-content"), [syntax |-> [k |-> "sequence", items |-> <<[k |-> "property", name |-> N("align-content")], [k |-> "repeat", item |-> [k |-> "property", name |-> N("justify-content")], least |-> 0, most |-> 1, isComma |-> FALSE]>>], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<N("align-content"), N("justify-content")>>, longhands |-> <<N("align-content"), N("justify-content")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("place-items"), [syntax |-> [k |-> "one", items |-> <<[k |-> "sequence", items |-> <<[k |-> "property", name |-> N("align-items")], [k |-> "repeat", item |-> [k |-> "property", name |-> N("justify-items")], least |-> 0, most |-> 1, isComma |-> FALSE]>>], [k |-> "sequence", items |-> <<[k |-> "property", name |-> N("align-items")], [k |-> "repeat", item |-> [k |-> "property", name |-> N("justify-items")], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "char", v |-> 47], [k |-> "type", name |-> "'z-align-items'", least |-> Absent, most |-> Absent]>>]>>], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<N("align-items"), N("justify-items")>>, longhands |-> <<N("align-items"), N("justify-items")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("place-self"), [syntax |-> [k |-> "one", items |-> <<[k |-> "sequence", items |-> <<[k |-> "property", name |-> N("align-self")], [k |-> "repeat", item |-> [k |-> "property", name |-> N("justify-self")], least |-> 0, most |-> 1, isComma |-> FALSE]>>], [k |-> "sequence", items |-> <<[k |-> "property", name |-> N("align-self")], [k |-> "repeat", item |-> [k |-> "property", name |-> N("justify-self")], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "char", v |-> 47], [k |-> "type", name |-> "'z-align-self'", least |-> Absent, most |-> Absent]>>]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<N("align-self"), N("justify-self")>>, longhands |-> <<N("align-self"), N("justify-self")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("pointer-events"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("bounding-box"), N("visiblepainted"), N("visiblefill"), N("visiblestroke"), N("visible"), N("painted"), N("fill"), N("stroke"), N("all"), N("none")}], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("position"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("static"), N("relative"), N("absolute"), N("sticky"), N("fixed"), N("spatial-absolute")}], [k |-> "type", name |-> "running()", least |-> Absent, most |-> Absent]>>], initial |-> N("static"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("position-anchor"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal"), N("none"), N("auto"), N("match-parent")}], [k |-> "type", name |-> "anchor-name", least |-> Absent, most |-> Absent]>>], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("position-area"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none"), N("origin")}], [k |-> "type", name |-> "position-area", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "words", words |-> {N("front"), N("center"), N("back"), N("span-front"), N("span-back"), N("span-all")}], least |-> 0, most |-> 1, isComma |-> FALSE]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("pointer-events"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("bounding-box"), N("visiblepainted"), N("visiblefill"), N("visiblestroke"), N("visible"), N("painted"), N("fill"), N("stroke"), N("all"), N("none")}], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("position"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("static"), N("relative"), N("absolute"), N("sticky"), N("fixed"), N("spatial-absolute")}], [k |-> "type", name |-> "running()", least |-> Absent, most |-> Absent]>>], initial |-> N("static"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("position-anchor"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal"), N("none"), N("auto"), N("match-parent")}], [k |-> "type", name |-> "anchor-name", least |-> Absent, most |-> Absent]>>], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("position-area"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none"), N("origin")}], [k |-> "type", name |-> "position-area", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "words", words |-> {N("front"), N("center"), N("back"), N("span-front"), N("span-back"), N("span-all")}], least |-> 0, most |-> 1, isComma |-> FALSE]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("position-try"), [syntax |-> [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "property", name |-> N("position-try-order")], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "property", name |-> N("position-try-fallbacks")]>>], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<N("position-try-order"), N("position-try-fallbacks")>>, longhands |-> <<N("position-try-order"), N("position-try-fallbacks")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("position-try-fallbacks"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "some", items |-> <<[k |-> "type", name |-> "dashed-ident", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "try-tactic", least |-> Absent, most |-> Absent]>>], [k |-> "type", name |-> "position-area", least |-> Absent, most |-> Absent]>>], least |-> 1, most |-> 1000, isComma |-> TRUE]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("position-try")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("position-try-order"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "type", name |-> "try-size", least |-> Absent, most |-> Absent]>>], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("position-try")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("position-visibility"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("always")}], [k |-> "some", items |-> <<[k |-> "words", words |-> {N("anchor-valid")}], [k |-> "words", words |-> {N("anchor-visible")}], [k |-> "words", words |-> {N("no-overflow")}]>>]>>], initial |-> N("anchor-visible"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("print-color-adjust"), [syntax |-> [k |-> "words", words |-> {N("economy"), N("exact")}], initial |-> N("economy"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("quotes"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto"), N("none")}], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "type", name |-> "string", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "string", least |-> Absent, most |-> Absent]>>], least |-> 1, most |-> 1000, isComma |-> FALSE]>>], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("r"), [syntax |-> [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("resize"), [syntax |-> [k |-> "words", words |-> {N("none"), N("both"), N("horizontal"), N("vertical"), N("block"), N("inline")}], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("right"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor()", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("inset")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("inset"), isLogical |-> FALSE]>>,
-     <<N("rotate"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "angle", least |-> Absent, most |-> Absent], [k |-> "all", items |-> <<[k |-> "one", items |-> <<[k |-> "words", words |-> {N("x"), N("y"), N("z")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "number", least |-> Absent, most |-> Absent], least |-> 3, most |-> 3, isComma |-> FALSE]>>], [k |-> "type", name |-> "angle", least |-> Absent, most |-> Absent]>>]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("row-gap"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent], [k |-> "type", name |-> "line-width", least |-> Absent, most |-> Absent]>>], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("gap")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("ruby-align"), [syntax |-> [k |-> "words", words |-> {N("start"), N("center"), N("space-between"), N("space-around")}], initial |-> N("space-around"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("ruby-position"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("inter-character")}], [k |-> "some", items |-> <<[k |-> "words", words |-> {N("alternate")}], [k |-> "words", words |-> {N("over"), N("under")}]>>]>>], initial |-> N("alternate"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("rx"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("ry"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("scale"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "number", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "percentage", least |-> Absent, most |-> Absent]>>], least |-> 1, most |-> 3, isComma |-> FALSE]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("scroll-behavior"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("smooth")}], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("position-try-fallbacks"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "some", items |-> <<[k |-> "type", name |-> "dashed-ident", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "try-tactic", least |-> Absent, most |-> Absent]>>], [k |-> "type", name |-> "position-area", least |-> Absent, most |-> Absent]>>], least |-> 1, most |-> 1000, isComma |-> TRUE]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("position-try")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("position-try-order"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "type", name |-> "try-size", least |-> Absent, most |-> Absent]>>], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("position-try")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("position-visibility"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("always")}], [k |-> "some", items |-> <<[k |-> "words", words |-> {N("anchor-valid")}], [k |-> "words", words |-> {N("anchor-visible")}], [k |-> "words", words |-> {N("no-overflow")}]>>]>>], initial |-> N("anchor-visible"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("print-color-adjust"), [syntax |-> [k |-> "words", words |-> {N("economy"), N("exact")}], initial |-> N("economy"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("quotes"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto"), N("none")}], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "type", name |-> "string", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "string", least |-> Absent, most |-> Absent]>>], least |-> 1, most |-> 1000, isComma |-> FALSE]>>], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("r"), [syntax |-> [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("resize"), [syntax |-> [k |-> "words", words |-> {N("none"), N("both"), N("horizontal"), N("vertical"), N("block"), N("inline")}], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("right"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor()", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("inset")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("inset"), isLogical |-> FALSE]>>,
+     <<N("rotate"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "angle", least |-> Absent, most |-> Absent], [k |-> "all", items |-> <<[k |-> "one", items |-> <<[k |-> "words", words |-> {N("x"), N("y"), N("z")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "number", least |-> Absent, most |-> Absent], least |-> 3, most |-> 3, isComma |-> FALSE]>>], [k |-> "type", name |-> "angle", least |-> Absent, most |-> Absent]>>]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("row-gap"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent], [k |-> "type", name |-> "line-width", least |-> Absent, most |-> Absent]>>], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("gap")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("ruby-align"), [syntax |-> [k |-> "words", words |-> {N("start"), N("center"), N("space-between"), N("space-around")}], initial |-> N("space-around"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("ruby-position"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("inter-character")}], [k |-> "some", items |-> <<[k |-> "words", words |-> {N("alternate")}], [k |-> "words", words |-> {N("over"), N("under")}]>>]>>], initial |-> N("alternate"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("rx"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("ry"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("scale"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "number", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "percentage", least |-> Absent, most |-> Absent]>>], least |-> 1, most |-> 3, isComma |-> FALSE]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("scroll-behavior"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("smooth")}], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("scroll-margin"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "length", least |-> Absent, most |-> Absent], least |-> 1, most |-> 4, isComma |-> FALSE], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<N("scroll-margin-top"), N("scroll-margin-right"), N("scroll-margin-bottom"), N("scroll-margin-left")>>, longhands |-> <<N("scroll-margin-top"), N("scroll-margin-right"), N("scroll-margin-bottom"), N("scroll-margin-left")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> TRUE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("scroll-margin-block"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "length", least |-> Absent, most |-> Absent], least |-> 1, most |-> 2, isComma |-> FALSE], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<N("scroll-margin-block-start"), N("scroll-margin-block-end")>>, longhands |-> <<N("scroll-margin-block-start"), N("scroll-margin-block-end")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> TRUE, alias |-> <<>>, group |-> <<>>, isLogical |-> TRUE]>>,
-     <<N("scroll-margin-block-end"), [syntax |-> [k |-> "type", name |-> "length", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("scroll-margin-block")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("scroll-margin"), isLogical |-> TRUE]>>,
-     <<N("scroll-margin-block-start"), [syntax |-> [k |-> "type", name |-> "length", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("scroll-margin-block")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("scroll-margin"), isLogical |-> TRUE]>>,
-     <<N("scroll-margin-bottom"), [syntax |-> [k |-> "type", name |-> "length", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("scroll-margin")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("scroll-margin"), isLogical |-> FALSE]>>,
+     <<N("scroll-margin-block-end"), [syntax |-> [k |-> "type", name |-> "length", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("scroll-margin-block")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("scroll-margin"), isLogical |-> TRUE]>>,
+     <<N("scroll-margin-block-start"), [syntax |-> [k |-> "type", name |-> "length", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("scroll-margin-block")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("scroll-margin"), isLogical |-> TRUE]>>,
+     <<N("scroll-margin-bottom"), [syntax |-> [k |-> "type", name |-> "length", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("scroll-margin")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("scroll-margin"), isLogical |-> FALSE]>>,
      <<N("scroll-margin-inline"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "length", least |-> Absent, most |-> Absent], least |-> 1, most |-> 2, isComma |-> FALSE], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<N("scroll-margin-inline-start"), N("scroll-margin-inline-end")>>, longhands |-> <<N("scroll-margin-inline-start"), N("scroll-margin-inline-end")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> TRUE, alias |-> <<>>, group |-> <<>>, isLogical |-> TRUE]>>,
-     <<N("scroll-margin-inline-end"), [syntax |-> [k |-> "type", name |-> "length", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("scroll-margin-inline")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("scroll-margin"), isLogical |-> TRUE]>>,
-     <<N("scroll-margin-inline-start"), [syntax |-> [k |-> "type", name |-> "length", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("scroll-margin-inline")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("scroll-margin"), isLogical |-> TRUE]>>,
-     <<N("scroll-margin-left"), [syntax |-> [k |-> "type", name |-> "length", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("scroll-margin")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("scroll-margin"), isLogical |-> FALSE]>>,
-     <<N("scroll-margin-right"), [syntax |-> [k |-> "type", name |-> "length", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("scroll-margin")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("scroll-margin"), isLogical |-> FALSE]>>,
-     <<N("scroll-margin-top"), [syntax |-> [k |-> "type", name |-> "length", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("scroll-margin")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("scroll-margin"), isLogical |-> FALSE]>>,
+     <<N("scroll-margin-inline-end"), [syntax |-> [k |-> "type", name |-> "length", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("scroll-margin-inline")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("scroll-margin"), isLogical |-> TRUE]>>,
+     <<N("scroll-margin-inline-start"), [syntax |-> [k |-> "type", name |-> "length", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("scroll-margin-inline")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("scroll-margin"), isLogical |-> TRUE]>>,
+     <<N("scroll-margin-left"), [syntax |-> [k |-> "type", name |-> "length", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("scroll-margin")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("scroll-margin"), isLogical |-> FALSE]>>,
+     <<N("scroll-margin-right"), [syntax |-> [k |-> "type", name |-> "length", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("scroll-margin")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("scroll-margin"), isLogical |-> FALSE]>>,
+     <<N("scroll-margin-top"), [syntax |-> [k |-> "type", name |-> "length", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("scroll-margin")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("scroll-margin"), isLogical |-> FALSE]>>,
      <<N("scroll-padding"), [syntax |-> [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent]>>], least |-> 1, most |-> 4, isComma |-> FALSE], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<N("scroll-padding-top"), N("scroll-padding-right"), N("scroll-padding-bottom"), N("scroll-padding-left")>>, longhands |-> <<N("scroll-padding-top"), N("scroll-padding-right"), N("scroll-padding-bottom"), N("scroll-padding-left")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> TRUE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("scroll-padding-block"), [syntax |-> [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent]>>], least |-> 1, most |-> 2, isComma |-> FALSE], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<N("scroll-padding-block-start"), N("scroll-padding-block-end")>>, longhands |-> <<N("scroll-padding-block-start"), N("scroll-padding-block-end")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> TRUE, alias |-> <<>>, group |-> <<>>, isLogical |-> TRUE]>>,
-     <<N("scroll-padding-block-end"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("scroll-padding-block")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("scroll-padding"), isLogical |-> TRUE]>>,
-     <<N("scroll-padding-block-start"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("scroll-padding-block")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("scroll-padding"), isLogical |-> TRUE]>>,
-     <<N("scroll-padding-bottom"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("scroll-padding")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("scroll-padding"), isLogical |-> FALSE]>>,
+     <<N("scroll-padding-block-end"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("scroll-padding-block")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("scroll-padding"), isLogical |-> TRUE]>>,
+     <<N("scroll-padding-block-start"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("scroll-padding-block")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("scroll-padding"), isLogical |-> TRUE]>>,
+     <<N("scroll-padding-bottom"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("scroll-padding")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("scroll-padding"), isLogical |-> FALSE]>>,
      <<N("scroll-padding-inline"), [syntax |-> [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent]>>], least |-> 1, most |-> 2, isComma |-> FALSE], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<N("scroll-padding-inline-start"), N("scroll-padding-inline-end")>>, longhands |-> <<N("scroll-padding-inline-start"), N("scroll-padding-inline-end")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> TRUE, alias |-> <<>>, group |-> <<>>, isLogical |-> TRUE]>>,
-     <<N("scroll-padding-inline-end"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("scroll-padding-inline")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("scroll-padding"), isLogical |-> TRUE]>>,
-     <<N("scroll-padding-inline-start"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("scroll-padding-inline")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("scroll-padding"), isLogical |-> TRUE]>>,
-     <<N("scroll-padding-left"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("scroll-padding")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("scroll-padding"), isLogical |-> FALSE]>>,
-     <<N("scroll-padding-right"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("scroll-padding")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("scroll-padding"), isLogical |-> FALSE]>>,
-     <<N("scroll-padding-top"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("scroll-padding")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("scroll-padding"), isLogical |-> FALSE]>>,
-     <<N("scroll-snap-align"), [syntax |-> [k |-> "repeat", item |-> [k |-> "words", words |-> {N("none"), N("start"), N("end"), N("center")}], least |-> 1, most |-> 2, isComma |-> FALSE], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("scroll-snap-stop"), [syntax |-> [k |-> "words", words |-> {N("normal"), N("always")}], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("scroll-snap-type"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "sequence", items |-> <<[k |-> "words", words |-> {N("x"), N("y"), N("block"), N("inline"), N("both"), N("pair")}], [k |-> "repeat", item |-> [k |-> "words", words |-> {N("mandatory"), N("proximity")}], least |-> 0, most |-> 1, isComma |-> FALSE]>>]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("scroll-padding-inline-end"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("scroll-padding-inline")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("scroll-padding"), isLogical |-> TRUE]>>,
+     <<N("scroll-padding-inline-start"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("scroll-padding-inline")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("scroll-padding"), isLogical |-> TRUE]>>,
+     <<N("scroll-padding-left"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("scroll-padding")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("scroll-padding"), isLogical |-> FALSE]>>,
+     <<N("scroll-padding-right"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("scroll-padding")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("scroll-padding"), isLogical |-> FALSE]>>,
+     <<N("scroll-padding-top"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("scroll-padding")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("scroll-padding"), isLogical |-> FALSE]>>,
+     <<N("scroll-snap-align"), [syntax |-> [k |-> "repeat", item |-> [k |-> "words", words |-> {N("none"), N("start"), N("end"), N("center")}], least |-> 1, most |-> 2, isComma |-> FALSE], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("scroll-snap-stop"), [syntax |-> [k |-> "words", words |-> {N("normal"), N("always")}], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("scroll-snap-type"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "sequence", items |-> <<[k |-> "words", words |-> {N("x"), N("y"), N("block"), N("inline"), N("both"), N("pair")}], [k |-> "repeat", item |-> [k |-> "words", words |-> {N("mandatory"), N("proximity")}], least |-> 0, most |-> 1, isComma |-> FALSE]>>]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("scroll-timeline"), [syntax |-> [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "property", name |-> N("scroll-timeline-name")], [k |-> "repeat", item |-> [k |-> "property", name |-> N("scroll-timeline-axis")], least |-> 0, most |-> 1, isComma |-> FALSE]>>], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<N("scroll-timeline-name"), N("scroll-timeline-axis")>>, longhands |-> <<N("scroll-timeline-name"), N("scroll-timeline-axis")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("scroll-timeline-axis"), [syntax |-> [k |-> "repeat", item |-> [k |-> "words", words |-> {N("block"), N("inline"), N("x"), N("y")}], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("block"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("scroll-timeline")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("scroll-timeline-name"), [syntax |-> [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "dashed-ident", least |-> Absent, most |-> Absent]>>], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("scroll-timeline")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("scrollbar-color"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "color", least |-> Absent, most |-> Absent], least |-> 2, most |-> 2, isComma |-> FALSE]>>], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("scrollbar-gutter"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "all", items |-> <<[k |-> "words", words |-> {N("stable")}], [k |-> "repeat", item |-> [k |-> "words", words |-> {N("both-edges")}], least |-> 0, most |-> 1, isComma |-> FALSE]>>]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("scrollbar-width"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("thin"), N("none")}], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("shape-image-threshold"), [syntax |-> [k |-> "type", name |-> "opacity-value", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("shape-margin"), [syntax |-> [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("shape-outside"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "some", items |-> <<[k |-> "type", name |-> "basic-shape", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "shape-box", least |-> Absent, most |-> Absent]>>], [k |-> "type", name |-> "image", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("shape-rendering"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("optimizespeed"), N("crispedges"), N("geometricprecision")}], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("stop-color"), [syntax |-> [k |-> "property", name |-> N("color")], initial |-> <<>>, isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("stop-opacity"), [syntax |-> [k |-> "property", name |-> N("opacity")], initial |-> <<>>, isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("stroke"), [syntax |-> [k |-> "type", name |-> "paint", least |-> Absent, most |-> Absent], initial |-> N("none"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("stroke-dasharray"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "repeat", item |-> [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "number", least |-> Absent, most |-> Absent]>>], least |-> 1, most |-> 1000, isComma |-> FALSE], least |-> 1, most |-> 1000, isComma |-> TRUE]>>], initial |-> N("none"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("stroke-dashoffset"), [syntax |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "number", least |-> Absent, most |-> Absent]>>], initial |-> N("0"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("stroke-linecap"), [syntax |-> [k |-> "words", words |-> {N("butt"), N("round"), N("square")}], initial |-> N("butt"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("stroke-linejoin"), [syntax |-> [k |-> "some", items |-> <<[k |-> "words", words |-> {N("crop"), N("arcs"), N("miter")}], [k |-> "words", words |-> {N("bevel"), N("round"), N("fallback")}]>>], initial |-> N("miter"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("stroke-miterlimit"), [syntax |-> [k |-> "type", name |-> "number", least |-> Absent, most |-> Absent], initial |-> N("4"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("stroke-opacity"), [syntax |-> [k |-> "property", name |-> N("opacity")], initial |-> N("1"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("stroke-width"), [syntax |-> [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "line-width", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "number", least |-> Absent, most |-> Absent]>>], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("1px"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("tab-size"), [syntax |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "number", least |-> N("0"), most |-> Absent], [k |-> "type", name |-> "length", least |-> N("0"), most |-> Absent]>>], initial |-> N("8"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("table-layout"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("fixed")}], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("text-align"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("start"), N("end"), N("left"), N("right"), N("center"), N("justify"), N("match-parent"), N("justify-all")}], [k |-> "type", name |-> "string", least |-> Absent, most |-> Absent]>>], initial |-> N("start"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("text-align-last"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("start"), N("end"), N("left"), N("right"), N("center"), N("justify"), N("match-parent")}], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("text-anchor"), [syntax |-> [k |-> "words", words |-> {N("start"), N("middle"), N("end")}], initial |-> N("start"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("text-autospace"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal"), N("auto")}], [k |-> "type", name |-> "autospace", least |-> Absent, most |-> Absent]>>], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("text-box"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "some", items |-> <<[k |-> "property", name |-> N("text-box-trim")], [k |-> "property", name |-> N("text-box-edge")]>>]>>], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("text-box-edge"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "text-edge", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("text-box-trim"), [syntax |-> [k |-> "words", words |-> {N("none"), N("trim-start"), N("trim-end"), N("trim-both")}], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("text-combine-upright"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none"), N("all")}], [k |-> "sequence", items |-> <<[k |-> "words", words |-> {N("digits")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "integer", least |-> N("2"), most |-> N("4")], least |-> 0, most |-> 1, isComma |-> FALSE]>>]>>], initial |-> N("none"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("scroll-timeline-axis"), [syntax |-> [k |-> "repeat", item |-> [k |-> "words", words |-> {N("block"), N("inline"), N("x"), N("y")}], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("block"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("scroll-timeline")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("scroll-timeline-name"), [syntax |-> [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "dashed-ident", least |-> Absent, most |-> Absent]>>], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("scroll-timeline")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("scrollbar-color"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "color", least |-> Absent, most |-> Absent], least |-> 2, most |-> 2, isComma |-> FALSE]>>], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("scrollbar-gutter"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "all", items |-> <<[k |-> "words", words |-> {N("stable")}], [k |-> "repeat", item |-> [k |-> "words", words |-> {N("both-edges")}], least |-> 0, most |-> 1, isComma |-> FALSE]>>]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("scrollbar-width"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("thin"), N("none")}], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("shape-image-threshold"), [syntax |-> [k |-> "type", name |-> "opacity-value", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("shape-margin"), [syntax |-> [k |-> "type", name |-> "length-percentage", least |-> N("0"), most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("shape-outside"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "some", items |-> <<[k |-> "type", name |-> "basic-shape", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "shape-box", least |-> Absent, most |-> Absent]>>], [k |-> "type", name |-> "image", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("shape-rendering"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("optimizespeed"), N("crispedges"), N("geometricprecision")}], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("stop-color"), [syntax |-> [k |-> "property", name |-> N("color")], initial |-> N("black"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("stop-opacity"), [syntax |-> [k |-> "property", name |-> N("opacity")], initial |-> N("1"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("stroke"), [syntax |-> [k |-> "type", name |-> "paint", least |-> Absent, most |-> Absent], initial |-> N("none"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("stroke-dasharray"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "repeat", item |-> [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "number", least |-> Absent, most |-> Absent]>>], least |-> 1, most |-> 1000, isComma |-> FALSE], least |-> 1, most |-> 1000, isComma |-> TRUE]>>], initial |-> N("none"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("stroke-dashoffset"), [syntax |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "number", least |-> Absent, most |-> Absent]>>], initial |-> N("0"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("stroke-linecap"), [syntax |-> [k |-> "words", words |-> {N("butt"), N("round"), N("square")}], initial |-> N("butt"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("stroke-linejoin"), [syntax |-> [k |-> "some", items |-> <<[k |-> "words", words |-> {N("crop"), N("arcs"), N("miter")}], [k |-> "words", words |-> {N("bevel"), N("round"), N("fallback")}]>>], initial |-> N("miter"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("stroke-miterlimit"), [syntax |-> [k |-> "type", name |-> "number", least |-> Absent, most |-> Absent], initial |-> N("4"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("stroke-opacity"), [syntax |-> [k |-> "property", name |-> N("opacity")], initial |-> N("1"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("stroke-width"), [syntax |-> [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "line-width", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "number", least |-> Absent, most |-> Absent]>>], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("1px"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("tab-size"), [syntax |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "number", least |-> N("0"), most |-> Absent], [k |-> "type", name |-> "length", least |-> N("0"), most |-> Absent]>>], initial |-> N("8"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("table-layout"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("fixed")}], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("text-align"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("start"), N("end"), N("left"), N("right"), N("center"), N("justify"), N("match-parent"), N("justify-all")}], [k |-> "type", name |-> "string", least |-> Absent, most |-> Absent]>>], initial |-> N("start"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("text-align-last"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("start"), N("end"), N("left"), N("right"), N("center"), N("justify"), N("match-parent")}], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("text-anchor"), [syntax |-> [k |-> "words", words |-> {N("start"), N("middle"), N("end")}], initial |-> N("start"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("text-autospace"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal"), N("auto")}], [k |-> "type", name |-> "autospace", least |-> Absent, most |-> Absent]>>], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("text-box"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "some", items |-> <<[k |-> "property", name |-> N("text-box-trim")], [k |-> "property", name |-> N("text-box-edge")]>>]>>], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("text-box-edge"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "text-edge", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("text-box-trim"), [syntax |-> [k |-> "words", words |-> {N("none"), N("trim-start"), N("trim-end"), N("trim-both")}], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("text-combine-upright"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none"), N("all")}], [k |-> "sequence", items |-> <<[k |-> "words", words |-> {N("digits")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "integer", least |-> N("2"), most |-> N("4")], least |-> 0, most |-> 1, isComma |-> FALSE]>>]>>], initial |-> N("none"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("text-decoration"), [syntax |-> [k |-> "some", items |-> <<[k |-> "property", name |-> N("text-decoration-line")], [k |-> "property", name |-> N("text-decoration-thickness")], [k |-> "property", name |-> N("text-decoration-style")], [k |-> "property", name |-> N("text-decoration-color")]>>], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<N("text-decoration-line"), N("text-decoration-thickness"), N("text-decoration-style"), N("text-decoration-color")>>, longhands |-> <<N("text-decoration-line"), N("text-decoration-thickness"), N("text-decoration-style"), N("text-decoration-color")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("text-decoration-color"), [syntax |-> [k |-> "type", name |-> "color", least |-> Absent, most |-> Absent], initial |-> N("currentcolor"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("text-decoration")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("text-decoration-line"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none"), N("spelling-error"), N("grammar-error")}], [k |-> "some", items |-> <<[k |-> "words", words |-> {N("underline")}], [k |-> "words", words |-> {N("overline")}], [k |-> "words", words |-> {N("line-through")}], [k |-> "words", words |-> {N("blink")}]>>]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("text-decoration")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("text-decoration-skip-ink"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("none"), N("all")}], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("text-decoration-style"), [syntax |-> [k |-> "words", words |-> {N("solid"), N("double"), N("dotted"), N("dashed"), N("wavy")}], initial |-> N("solid"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("text-decoration")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("text-decoration-thickness"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto"), N("from-font")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "line-width", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("text-decoration")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("text-decoration-color"), [syntax |-> [k |-> "type", name |-> "color", least |-> Absent, most |-> Absent], initial |-> N("currentcolor"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("text-decoration")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("text-decoration-line"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none"), N("spelling-error"), N("grammar-error")}], [k |-> "some", items |-> <<[k |-> "words", words |-> {N("underline")}], [k |-> "words", words |-> {N("overline")}], [k |-> "words", words |-> {N("line-through")}], [k |-> "words", words |-> {N("blink")}]>>]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("text-decoration")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("text-decoration-skip-ink"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("none"), N("all")}], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("text-decoration-style"), [syntax |-> [k |-> "words", words |-> {N("solid"), N("double"), N("dotted"), N("dashed"), N("wavy")}], initial |-> N("solid"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("text-decoration")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("text-decoration-thickness"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto"), N("from-font")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "line-width", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("text-decoration")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("text-emphasis"), [syntax |-> [k |-> "some", items |-> <<[k |-> "property", name |-> N("text-emphasis-style")], [k |-> "property", name |-> N("text-emphasis-color")]>>], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<N("text-emphasis-style"), N("text-emphasis-color")>>, longhands |-> <<N("text-emphasis-style"), N("text-emphasis-color")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("text-emphasis-color"), [syntax |-> [k |-> "type", name |-> "color", least |-> Absent, most |-> Absent], initial |-> N("currentcolor"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("text-emphasis")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("text-emphasis-position"), [syntax |-> [k |-> "all", items |-> <<[k |-> "words", words |-> {N("over"), N("under")}], [k |-> "repeat", item |-> [k |-> "words", words |-> {N("right"), N("left")}], least |-> 0, most |-> 1, isComma |-> FALSE]>>], initial |-> N("over right"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("text-emphasis-style"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "some", items |-> <<[k |-> "words", words |-> {N("filled"), N("open")}], [k |-> "words", words |-> {N("dot"), N("circle"), N("double-circle"), N("triangle"), N("sesame")}]>>], [k |-> "type", name |-> "string", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("text-emphasis")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("text-indent"), [syntax |-> [k |-> "all", items |-> <<[k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "words", words |-> {N("hanging")}], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "repeat", item |-> [k |-> "words", words |-> {N("each-line")}], least |-> 0, most |-> 1, isComma |-> FALSE]>>], initial |-> N("0"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("text-justify"), [syntax |-> [k |-> "some", items |-> <<[k |-> "words", words |-> {N("auto"), N("none"), N("inter-word"), N("inter-character"), N("ruby")}], [k |-> "words", words |-> {N("no-compress")}]>>], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("text-orientation"), [syntax |-> [k |-> "words", words |-> {N("mixed"), N("upright"), N("sideways")}], initial |-> N("mixed"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("text-overflow"), [syntax |-> [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("clip"), N("ellipsis"), N("fade")}], [k |-> "type", name |-> "string", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "fade()", least |-> Absent, most |-> Absent]>>], least |-> 1, most |-> 2, isComma |-> FALSE], initial |-> N("clip"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("text-rendering"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("optimizespeed"), N("optimizelegibility"), N("geometricprecision")}], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("text-shadow"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "shadow", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE]>>], initial |-> N("none"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("text-transform"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none"), N("math-auto")}], [k |-> "some", items |-> <<[k |-> "words", words |-> {N("capitalize"), N("uppercase"), N("lowercase")}], [k |-> "words", words |-> {N("full-width")}], [k |-> "words", words |-> {N("full-size-kana")}]>>]>>], initial |-> N("none"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("text-underline-offset"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("text-underline-position"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "some", items |-> <<[k |-> "words", words |-> {N("from-font"), N("under")}], [k |-> "words", words |-> {N("left"), N("right")}]>>]>>], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("text-emphasis-color"), [syntax |-> [k |-> "type", name |-> "color", least |-> Absent, most |-> Absent], initial |-> N("currentcolor"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("text-emphasis")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("text-emphasis-position"), [syntax |-> [k |-> "all", items |-> <<[k |-> "words", words |-> {N("over"), N("under")}], [k |-> "repeat", item |-> [k |-> "words", words |-> {N("right"), N("left")}], least |-> 0, most |-> 1, isComma |-> FALSE]>>], initial |-> N("over right"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("text-emphasis-style"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "some", items |-> <<[k |-> "words", words |-> {N("filled"), N("open")}], [k |-> "words", words |-> {N("dot"), N("circle"), N("double-circle"), N("triangle"), N("sesame")}]>>], [k |-> "type", name |-> "string", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("text-emphasis")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("text-indent"), [syntax |-> [k |-> "all", items |-> <<[k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "words", words |-> {N("hanging")}], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "repeat", item |-> [k |-> "words", words |-> {N("each-line")}], least |-> 0, most |-> 1, isComma |-> FALSE]>>], initial |-> N("0"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("text-justify"), [syntax |-> [k |-> "some", items |-> <<[k |-> "words", words |-> {N("auto"), N("none"), N("inter-word"), N("inter-character"), N("ruby")}], [k |-> "words", words |-> {N("no-compress")}]>>], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("text-orientation"), [syntax |-> [k |-> "words", words |-> {N("mixed"), N("upright"), N("sideways")}], initial |-> N("mixed"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("text-overflow"), [syntax |-> [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("clip"), N("ellipsis"), N("fade")}], [k |-> "type", name |-> "string", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "fade()", least |-> Absent, most |-> Absent]>>], least |-> 1, most |-> 2, isComma |-> FALSE], initial |-> N("clip"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("text-rendering"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("optimizespeed"), N("optimizelegibility"), N("geometricprecision")}], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("text-shadow"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "shadow", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE]>>], initial |-> N("none"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("text-transform"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none"), N("math-auto")}], [k |-> "some", items |-> <<[k |-> "words", words |-> {N("capitalize"), N("uppercase"), N("lowercase")}], [k |-> "words", words |-> {N("full-width")}], [k |-> "words", words |-> {N("full-size-kana")}]>>]>>], initial |-> N("none"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("text-underline-offset"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("text-underline-position"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "some", items |-> <<[k |-> "words", words |-> {N("from-font"), N("under")}], [k |-> "words", words |-> {N("left"), N("right")}]>>]>>], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("text-wrap"), [syntax |-> [k |-> "some", items |-> <<[k |-> "property", name |-> N("text-wrap-mode")], [k |-> "property", name |-> N("text-wrap-style")]>>], initial |-> N("wrap"), isInherited |-> FALSE, subs |-> <<N("text-wrap-mode"), N("text-wrap-style")>>, longhands |-> <<N("text-wrap-mode"), N("text-wrap-style")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("text-wrap-mode"), [syntax |-> [k |-> "words", words |-> {N("wrap"), N("nowrap")}], initial |-> N("wrap"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("text-wrap"), N("white-space")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("text-wrap-style"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("balance"), N("stable"), N("pretty"), N("avoid-short-last-line")}], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("text-wrap")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("timeline-scope"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none"), N("all")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "dashed-ident", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("top"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor()", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("inset")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("inset"), isLogical |-> FALSE]>>,
-     <<N("touch-action"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto"), N("none"), N("manipulation")}], [k |-> "some", items |-> <<[k |-> "words", words |-> {N("pan-x"), N("pan-left"), N("pan-right")}], [k |-> "words", words |-> {N("pan-y"), N("pan-up"), N("pan-down")}], [k |-> "words", words |-> {N("pinch-zoom")}]>>]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("transform"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "transform-list", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("transform-box"), [syntax |-> [k |-> "words", words |-> {N("content-box"), N("border-box"), N("fill-box"), N("stroke-box"), N("view-box")}], initial |-> N("view-box"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("transform-origin"), [syntax |-> [k |-> "one", items |-> <<[k |-> "one", items |-> <<[k |-> "words", words |-> {N("left"), N("center"), N("right"), N("top"), N("bottom")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent]>>], [k |-> "sequence", items |-> <<[k |-> "one", items |-> <<[k |-> "words", words |-> {N("left"), N("center"), N("right")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent]>>], [k |-> "one", items |-> <<[k |-> "words", words |-> {N("top"), N("center"), N("bottom")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent]>>], [k |-> "repeat", item |-> [k |-> "type", name |-> "length", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>], [k |-> "sequence", items |-> <<[k |-> "all", items |-> <<[k |-> "words", words |-> {N("center"), N("left"), N("right")}], [k |-> "words", words |-> {N("center"), N("top"), N("bottom")}]>>], [k |-> "repeat", item |-> [k |-> "type", name |-> "length", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>]>>], initial |-> N("50% 50%"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("transform-style"), [syntax |-> [k |-> "words", words |-> {N("flat"), N("preserve-3d")}], initial |-> N("flat"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("text-wrap-mode"), [syntax |-> [k |-> "words", words |-> {N("wrap"), N("nowrap")}], initial |-> N("wrap"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("text-wrap"), N("white-space")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("text-wrap-style"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("balance"), N("stable"), N("pretty"), N("avoid-short-last-line")}], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("text-wrap")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("timeline-scope"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none"), N("all")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "dashed-ident", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("top"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor()", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("inset")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("inset"), isLogical |-> FALSE]>>,
+     <<N("touch-action"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto"), N("none"), N("manipulation")}], [k |-> "some", items |-> <<[k |-> "words", words |-> {N("pan-x"), N("pan-left"), N("pan-right")}], [k |-> "words", words |-> {N("pan-y"), N("pan-up"), N("pan-down")}], [k |-> "words", words |-> {N("pinch-zoom")}]>>]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("transform"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "transform-list", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("transform-box"), [syntax |-> [k |-> "words", words |-> {N("content-box"), N("border-box"), N("fill-box"), N("stroke-box"), N("view-box")}], initial |-> N("view-box"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("transform-origin"), [syntax |-> [k |-> "one", items |-> <<[k |-> "one", items |-> <<[k |-> "words", words |-> {N("left"), N("center"), N("right"), N("top"), N("bottom")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent]>>], [k |-> "sequence", items |-> <<[k |-> "one", items |-> <<[k |-> "words", words |-> {N("left"), N("center"), N("right")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent]>>], [k |-> "one", items |-> <<[k |-> "words", words |-> {N("top"), N("center"), N("bottom")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent]>>], [k |-> "repeat", item |-> [k |-> "type", name |-> "length", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>], [k |-> "sequence", items |-> <<[k |-> "all", items |-> <<[k |-> "words", words |-> {N("center"), N("left"), N("right")}], [k |-> "words", words |-> {N("center"), N("top"), N("bottom")}]>>], [k |-> "repeat", item |-> [k |-> "type", name |-> "length", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>]>>], initial |-> N("50% 50%"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("transform-style"), [syntax |-> [k |-> "words", words |-> {N("flat"), N("preserve-3d")}], initial |-> N("flat"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("transition"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "single-transition", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<N("transition-property"), N("transition-duration"), N("transition-timing-function"), N("transition-delay"), N("transition-behavior")>>, longhands |-> <<N("transition-property"), N("transition-duration"), N("transition-timing-function"), N("transition-delay"), N("transition-behavior")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("transition-behavior"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "transition-behavior-value", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("transition")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("transition-delay"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "time", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("0s"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("transition")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("transition-duration"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "time", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("0s"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("transition")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("transition-property"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "single-transition-property", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE]>>], initial |-> N("all"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("transition")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("transition-timing-function"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "easing-function", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("ease"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("transition")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("translate"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "sequence", items |-> <<[k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "type", name |-> "length", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>], least |-> 0, most |-> 1, isComma |-> FALSE]>>]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("transition-behavior"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "transition-behavior-value", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("transition")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("transition-delay"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "time", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("0s"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("transition")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("transition-duration"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "time", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("0s"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("transition")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("transition-property"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "single-transition-property", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE]>>], initial |-> N("all"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("transition")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("transition-timing-function"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "easing-function", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("ease"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("transition")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("translate"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "sequence", items |-> <<[k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "type", name |-> "length", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>], least |-> 0, most |-> 1, isComma |-> FALSE]>>]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("unicode-bidi"), [syntax |-> [k |-> "words", words |-> {N("normal"), N("embed"), N("isolate"), N("bidi-override"), N("isolate-override"), N("plaintext")}], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("user-select"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("text"), N("none"), N("contain"), N("all")}], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("vector-effect"), [syntax |-> [k |-> "words", words |-> {N("none"), N("non-scaling-stroke"), N("non-scaling-size"), N("non-rotation"), N("fixed-position")}], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("user-select"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("text"), N("none"), N("contain"), N("all")}], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("vector-effect"), [syntax |-> [k |-> "words", words |-> {N("none"), N("non-scaling-stroke"), N("non-scaling-size"), N("non-rotation"), N("fixed-position")}], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("vertical-align"), [syntax |-> [k |-> "some", items |-> <<[k |-> "words", words |-> {N("first"), N("last")}], [k |-> "property", name |-> N("alignment-baseline")], [k |-> "property", name |-> N("baseline-shift")]>>], initial |-> N("baseline"), isInherited |-> FALSE, subs |-> <<N("alignment-baseline"), N("baseline-shift"), N("baseline-source")>>, longhands |-> <<N("alignment-baseline"), N("baseline-shift"), N("baseline-source")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("view-timeline"), [syntax |-> [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "property", name |-> N("view-timeline-name")], [k |-> "repeat", item |-> [k |-> "some", items |-> <<[k |-> "property", name |-> N("view-timeline-axis")], [k |-> "property", name |-> N("view-timeline-inset")]>>], least |-> 0, most |-> 1, isComma |-> FALSE]>>], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<N("view-timeline-name"), N("view-timeline-axis")>>, longhands |-> <<N("view-timeline-name"), N("view-timeline-axis")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("view-timeline-axis"), [syntax |-> [k |-> "repeat", item |-> [k |-> "words", words |-> {N("block"), N("inline"), N("x"), N("y")}], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("block"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("view-timeline")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("view-timeline-inset"), [syntax |-> [k |-> "repeat", item |-> [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent]>>], least |-> 1, most |-> 2, isComma |-> FALSE], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("view-timeline-name"), [syntax |-> [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "dashed-ident", least |-> Absent, most |-> Absent]>>], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("view-timeline")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("view-transition-class"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "custom-ident", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> FALSE]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("view-transition-name"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "custom-ident", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("visibility"), [syntax |-> [k |-> "words", words |-> {N("visible"), N("hidden"), N("force-hidden"), N("collapse")}], initial |-> N("visible"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("view-timeline-axis"), [syntax |-> [k |-> "repeat", item |-> [k |-> "words", words |-> {N("block"), N("inline"), N("x"), N("y")}], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("block"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("view-timeline")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("view-timeline-inset"), [syntax |-> [k |-> "repeat", item |-> [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent]>>], least |-> 1, most |-> 2, isComma |-> FALSE], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("view-timeline-name"), [syntax |-> [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "dashed-ident", least |-> Absent, most |-> Absent]>>], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("view-timeline")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("view-transition-class"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "custom-ident", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> FALSE]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("view-transition-name"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "type", name |-> "custom-ident", least |-> Absent, most |-> Absent]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("visibility"), [syntax |-> [k |-> "words", words |-> {N("visible"), N("hidden"), N("force-hidden"), N("collapse")}], initial |-> N("visible"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("white-space"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal"), N("pre"), N("pre-wrap"), N("pre-line")}], [k |-> "some", items |-> <<[k |-> "property", name |-> N("white-space-collapse")], [k |-> "property", name |-> N("text-wrap-mode")], [k |-> "type", name |-> "'white-space-trim'", least |-> Absent, most |-> Absent]>>]>>], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<N("white-space-collapse"), N("text-wrap-mode")>>, longhands |-> <<N("white-space-collapse"), N("text-wrap-mode")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("white-space-collapse"), [syntax |-> [k |-> "words", words |-> {N("collapse"), N("discard"), N("preserve"), N("preserve-breaks"), N("preserve-spaces"), N("break-spaces")}], initial |-> N("collapse"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("white-space")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("widows"), [syntax |-> [k |-> "type", name |-> "integer", least |-> N("1"), most |-> Absent], initial |-> N("2"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("width"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("size"), isLogical |-> FALSE]>>,
-     <<N("will-change"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "animateable-feature", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("word-break"), [syntax |-> [k |-> "words", words |-> {N("normal"), N("break-all"), N("keep-all"), N("keep-hangul"), N("manual"), N("auto-phrase"), N("break-word")}], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("word-spacing"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent]>>], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("white-space-collapse"), [syntax |-> [k |-> "words", words |-> {N("collapse"), N("discard"), N("preserve"), N("preserve-breaks"), N("preserve-spaces"), N("break-spaces")}], initial |-> N("collapse"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("white-space")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("widows"), [syntax |-> [k |-> "type", name |-> "integer", least |-> N("1"), most |-> Absent], initial |-> N("2"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("width"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "box-size", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "anchor-size()", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("size"), isLogical |-> FALSE]>>,
+     <<N("will-change"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "animateable-feature", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("word-break"), [syntax |-> [k |-> "words", words |-> {N("normal"), N("break-all"), N("keep-all"), N("keep-hangul"), N("manual"), N("auto-phrase"), N("break-word")}], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("word-spacing"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent]>>], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("word-wrap"), [syntax |-> [k |-> "words", words |-> {N("normal"), N("break-word"), N("anywhere")}], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> N("overflow-wrap"), group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("writing-mode"), [syntax |-> [k |-> "words", words |-> {N("horizontal-tb"), N("vertical-rl"), N("vertical-lr"), N("sideways-rl"), N("sideways-lr")}], initial |-> N("horizontal-tb"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("x"), [syntax |-> [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("y"), [syntax |-> [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("z-index"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto"), N("inherit")}], [k |-> "type", name |-> "integer", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("zoom"), [syntax |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "number", least |-> N("0"), most |-> Absent], [k |-> "type", name |-> "percentage", least |-> N("0"), most |-> Absent]>>], initial |-> N("1"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>> >>
+     <<N("writing-mode"), [syntax |-> [k |-> "words", words |-> {N("horizontal-tb"), N("vertical-rl"), N("vertical-lr"), N("sideways-rl"), N("sideways-lr")}], initial |-> N("horizontal-tb"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("x"), [syntax |-> [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("y"), [syntax |-> [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], initial |-> N("0"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("z-index"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto"), N("inherit")}], [k |-> "type", name |-> "integer", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("zoom"), [syntax |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "number", least |-> N("0"), most |-> Absent], [k |-> "type", name |-> "percentage", least |-> N("0"), most |-> Absent]>>], initial |-> N("1"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>> >>
 WebStyleGetterList ==
   << <<"get -webkit-align-content", N("-webkit-align-content")>>,
      <<"get WebkitAlignContent", N("-webkit-align-content")>>,
@@ -24544,6 +24824,10 @@ CssTypeList ==
      <<"animateable-feature", [k |-> "one", items |-> <<[k |-> "words", words |-> {N("scroll-position"), N("contents")}], [k |-> "type", name |-> "custom-ident", least |-> Absent, most |-> Absent]>>]>>,
      <<"symbol", [k |-> "one", items |-> <<[k |-> "type", name |-> "string", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "image", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "custom-ident", least |-> Absent, most |-> Absent]>>]>>,
      <<"'font-width'", [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal"), N("ultra-condensed"), N("extra-condensed"), N("condensed"), N("semi-condensed"), N("semi-expanded"), N("expanded"), N("extra-expanded"), N("ultra-expanded")}], [k |-> "type", name |-> "percentage", least |-> N("0"), most |-> Absent]>>]>>,
+     <<"font-src-list", [k |-> "repeat", item |-> [k |-> "type", name |-> "font-src", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE]>>,
+     <<"font-src", [k |-> "one", items |-> <<[k |-> "sequence", items |-> <<[k |-> "type", name |-> "url", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "function", name |-> N("format"), shown |-> N("format"), item |-> [k |-> "type", name |-> "font-format", least |-> Absent, most |-> Absent]], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "repeat", item |-> [k |-> "function", name |-> N("tech"), shown |-> N("tech"), item |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "font-tech", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE]], least |-> 0, most |-> 1, isComma |-> FALSE]>>], [k |-> "function", name |-> N("local"), shown |-> N("local"), item |-> [k |-> "type", name |-> "font-family-name", least |-> Absent, most |-> Absent]]>>]>>,
+     <<"font-format", [k |-> "one", items |-> <<[k |-> "words", words |-> {N("collection"), N("embedded-opentype"), N("opentype"), N("svg"), N("truetype"), N("woff"), N("woff2")}], [k |-> "type", name |-> "string", least |-> Absent, most |-> Absent]>>]>>,
+     <<"font-tech", [k |-> "words", words |-> {N("features-opentype"), N("features-aat"), N("features-graphite"), N("color-colrv0"), N("color-colrv1"), N("color-svg"), N("color-sbix"), N("color-cbdt"), N("variations"), N("palettes"), N("incremental")}]>>,
      <<"page-size", [k |-> "words", words |-> {N("a5"), N("a4"), N("a3"), N("b5"), N("b4"), N("jis-b5"), N("jis-b4"), N("letter"), N("legal"), N("ledger")}]>>,
      <<"view-transition-type", [k |-> "type", name |-> "custom-ident", least |-> Absent, most |-> Absent]>> >>
 CssDescriptorList ==
@@ -24725,7 +25009,7 @@ WebNumericKinds == {"integer", "float"}
 WebAgentStart ==
   [hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, handles |-> <<>>, nextHandle |-> 1, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
    isReporting |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, isFocusShown |-> TRUE, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
-   backup |-> <<>>, isBackupRunning |-> FALSE, hasObservers |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasForms |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
+   backup |-> <<>>, isBackupRunning |-> FALSE, hasObservers |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, hasForms |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
 WebPageStart ==
   [currentEvent |-> Undefined, document |-> Null, selected |-> Null, hasSelectionTask |-> FALSE, focused |-> Null, name |-> EmptyStr,
    delays |-> {}, deferred |-> <<>>, currentScript |-> Null, container |-> Null, opener |-> Null, isInitial |-> TRUE, isClosed |-> FALSE, iteratorPrototypes |-> <<>>]
@@ -25101,6 +25385,9 @@ WebLifecycle ==
   <<<<"connectedCallback", SV("connectedCallback")>>, <<"disconnectedCallback", SV("disconnectedCallback")>>,
     <<"connectedMoveCallback", SV("connectedMoveCallback")>>, <<"adoptedCallback", SV("adoptedCallback")>>,
     <<"attributeChangedCallback", SV("attributeChangedCallback")>>>>
+WebFormLifecycle ==
+  <<<<"formAssociatedCallback", SV("formAssociatedCallback")>>, <<"formResetCallback", SV("formResetCallback")>>, <<"formDisabledCallback", SV("formDisabledCallback")>>,
+    <<"formStateRestoreCallback", SV("formStateRestoreCallback")>>>>
 WebXmlNamespace == SV("http://www.w3.org/XML/1998/namespace")
 WebXmlnsNamespace == SV("http://www.w3.org/2000/xmlns/")
 WebSpaces == {9, 10, 12, 13, 32}
@@ -25164,10 +25451,10 @@ CssCombinators == {43, 62, 126}
 CssOldElements == {N("before"), N("after"), N("first-line"), N("first-letter")}
 CssElements ==
   CssOldElements \cup
-  {N("backdrop"), N("cue"), N("details-content"), N("file-selector-button"), N("grammar-error"), N("marker"), N("placeholder"), N("selection"),
+  {N("backdrop"), N("cue"), N("details-content"), N("checkmark"), N("picker-icon"), N("file-selector-button"), N("grammar-error"), N("marker"), N("placeholder"), N("selection"),
    N("spelling-error"), N("target-text"), N("view-transition")}
 CssElementFunctions ==
-  {N("cue"), N("highlight"), N("part"), N("slotted"), N("view-transition-group"), N("view-transition-image-pair"), N("view-transition-new"),
+  {N("cue"), N("highlight"), N("part"), N("picker"), N("slotted"), N("view-transition-group"), N("view-transition-image-pair"), N("view-transition-new"),
    N("view-transition-old")}
 CssPseudos == HtmlTable(<<
   <<N("active"), "active">>, <<N("any-link"), "any-link">>, <<N("checked"), "checked">>, <<N("defined"), "defined">>, <<N("disabled"), "disabled">>,
@@ -25197,8 +25484,13 @@ WebNameStarts ==
   <<<<58, 58>>, <<65, 90>>, <<95, 95>>, <<97, 122>>, <<192, 214>>, <<216, 246>>, <<248, 767>>, <<880, 893>>, <<895, 8191>>, <<8204, 8205>>,
     <<8304, 8591>>, <<11264, 12271>>, <<12289, 55295>>, <<63744, 64975>>, <<65008, 65533>>>>
 WebNameRest == <<<<45, 46>>, <<48, 57>>, <<183, 183>>, <<768, 879>>, <<8255, 8256>>>>
+WebNumberTypes == {N("date"), N("month"), N("week"), N("time"), N("datetime-local"), N("number"), N("range")}
+WebDateTypes == {N("date"), N("month"), N("week"), N("time")}
+WebEmailUnits == WebAsciiDigits \cup 65..90 \cup 97..122 \cup {33, 35, 36, 37, 38, 39, 42, 43, 45, 46, 47, 61, 63, 94, 95, 96, 123, 124, 125, 126}
 WebLinkPart(s, this, Part(_)) ==
   LET parsed == WebLinkUrl(s, this) IN Ok(s, Str(IF parsed.ok THEN Part(parsed.url) ELSE <<>>))
+WebFlawNames == {"valueMissing", "typeMismatch", "patternMismatch", "tooLong", "tooShort", "rangeUnderflow", "rangeOverflow", "stepMismatch", "badInput", "customError"}
+WebCommands == {N("toggle-popover"), N("show-popover"), N("hide-popover"), N("close"), N("request-close"), N("show-modal")}
 HtmlEntityList ==
   <<
     <<<<65, 69, 108, 105, 103>>, <<198>>>>, <<<<65, 77, 80>>, <<38>>>>, <<<<65, 97, 99, 117, 116, 101>>, <<193>>>>,
@@ -26117,6 +26409,7 @@ HtmlLegacyList ==
 HtmlLongestLegacy == 6
 HtmlEntities == HtmlTable(HtmlEntityList, 1, Len(HtmlEntityList))
 HtmlLegacyEntities == HtmlTable(HtmlLegacyList, 1, Len(HtmlLegacyList))
+WebSections == {N("tbody"), N("tfoot"), N("thead")}
 HtmlSpaces == {9, 10, 12, 13, 32}
 HtmlWindows1252 ==
   (128 :> 8364) @@ (130 :> 8218) @@ (131 :> 402) @@ (132 :> 8222) @@ (133 :> 8230) @@ (134 :> 8224) @@ (135 :> 8225) @@ (136 :> 710)
@@ -26277,12 +26570,16 @@ WebScriptTypes ==
   {N("application/ecmascript"), N("application/javascript"), N("application/x-ecmascript"), N("application/x-javascript"), N("text/ecmascript"),
    N("text/javascript"), N("text/javascript1.0"), N("text/javascript1.1"), N("text/javascript1.2"), N("text/javascript1.3"),
    N("text/javascript1.4"), N("text/javascript1.5"), N("text/jscript"), N("text/livescript"), N("text/x-ecmascript"), N("text/x-javascript")}
+WebPreloads == {N("audio"), N("document"), N("embed"), N("fetch"), N("font"), N("image"), N("json"), N("object"), N("script"), N("style"), N("text"), N("track"), N("video"), N("worker")}
+WebLinkAttributes == {N("rel"), N("href"), N("type"), N("disabled"), N("as"), N("crossorigin")}
 WebStyles == HtmlTable(WebStyleList, 1, Len(WebStyleList))
 WebStyleGetters == HtmlTable(WebStyleGetterList, 1, Len(WebStyleGetterList))
 WebStyleSetters == HtmlTable(WebStyleSetterList, 1, Len(WebStyleSetterList))
-WebStyleWide == {N("inherit"), N("initial"), N("unset"), N("revert"), N("revert-layer")}
+WebStyleWide == {N("inherit"), N("initial"), N("unset"), N("revert"), N("revert-layer"), N("revert-rule")}
 CssNoFacts == [shorthands |-> <<>>, longhands |-> <<>>, resets |-> <<>>, group |-> <<>>, isLogical |-> FALSE]
-CssSubstitutions == {N("var"), N("env"), N("attr"), N("if"), N("inherit"), N("random-item")}
+CssSubstitutions == {N("var"), N("env"), N("attr"), N("if"), N("inherit"), N("random-item"), N("ident")}
+CssGenericFamilies ==
+  {N("serif"), N("sans-serif"), N("cursive"), N("fantasy"), N("monospace"), N("system-ui"), N("math"), N("emoji"), N("fangsong"), N("ui-serif"), N("ui-sans-serif"), N("ui-monospace"), N("ui-rounded"), N("default")}
 CssPairs ==
   (N("gap") :> TRUE) @@ (N("pause") :> TRUE) @@ (N("place-content") :> TRUE) @@ (N("place-items") :> TRUE) @@ (N("place-self") :> TRUE)
 WebErrorNames ==
@@ -26507,9 +26804,10 @@ PathQuadrature ==
   LET Node(text, weight, sign) == [t |-> NumMul(NumAdd(OneNum, NumMul(StrToNum(text), NumFromInt(sign))), PathHalf), w |-> NumMul(StrToNum(weight), PathHalf)] IN
   <<Node(N("0"), N("0.5688888888888889"), 1), Node(N("0.5384693101056831"), N("0.47862867049936647"), 1), Node(N("0.5384693101056831"), N("0.47862867049936647"), -1),
     Node(N("0.906179845938664"), N("0.23692688505618908"), 1), Node(N("0.906179845938664"), N("0.23692688505618908"), -1)>>
-CssContext == [names |-> <<>>, isBody |-> FALSE, isNested |-> FALSE, isMain |-> FALSE, at |-> <<>>]
+CssContext == [names |-> <<>>, isTop |-> TRUE, isBody |-> FALSE, isNested |-> FALSE, isMain |-> FALSE, at |-> <<>>]
 CssEmptyState == [main |-> <<>>, run |-> <<>>, rules |-> <<>>]
 CssConditional == {N("media"), N("supports"), N("container"), N("layer"), N("scope"), N("starting-style")}
+CssPagedKinds == {N("background"), N("border"), N("counter"), N("color"), N("direction"), N("font"), N("height"), N("letter"), N("line"), N("margin"), N("max"), N("min"), N("outline"), N("overflow"), N("padding"), N("quotes"), N("text"), N("unicode"), N("vertical"), N("visibility"), N("white"), N("width"), N("word"), N("writing"), N("page"), N("size"), N("marks"), N("bleed")}
 CssMargins ==
   {N("top-left-corner"), N("top-left"), N("top-center"), N("top-right"), N("top-right-corner"), N("bottom-left-corner"), N("bottom-left"), N("bottom-center"), N("bottom-right"),
    N("bottom-right-corner"), N("left-top"), N("left-middle"), N("left-bottom"), N("right-top"), N("right-middle"), N("right-bottom")}
@@ -26572,16 +26870,18 @@ CssInterfaces ==
 CssTypeNumbers ==
   [style |-> 1, import |-> 3, media |-> 4, page |-> 6, keyframes |-> 7, keyframe |-> 8, margin |-> 9, namespace |-> 10, supports |-> 12] @@ ("font-face" :> 5) @@ ("counter-style" :> 11) @@ ("font-feature-values" :> 14)
 CssEmptyLaid == [entries |-> <<>>, layers |-> <<>>, order |-> 0, facts |-> <<>>]
-CssOuterContext == [outer |-> Absent, layer |-> <<>>, scopes |-> <<>>, queries |-> <<>>, isScoped |-> FALSE, view |-> CssViewport]
+CssOuterContext == [outer |-> Absent, layer |-> <<>>, base |-> Absent, scopes |-> <<>>, queries |-> <<>>, isScoped |-> FALSE, view |-> CssViewport]
 CssHtmlEntries == CssIndexed(CssHtmlSheet)
 CssQuirksEntries == CssIndexed(CssQuirksSheet)
 CssHintEntries == CssIndexed(CssHintSheet)
 CssSvgEntries == CssIndexed(CssSvgSheet)
 CssLogicalNames == {name \in DOMAIN WebStyles : WebStyles[name].isLogical /\ WebStyles[name].group # <<>> /\ WebStyles[name].longhands = <<>>}
+CssLongest == 4096
 CssSyntaxNames ==
   (N("length") :> "length") @@ (N("number") :> "number") @@ (N("percentage") :> "percentage") @@ (N("length-percentage") :> "length-percentage") @@ (N("string") :> "string") @@ (N("color") :> "color")
   @@ (N("image") :> "image") @@ (N("url") :> "url") @@ (N("integer") :> "integer") @@ (N("angle") :> "angle") @@ (N("time") :> "time") @@ (N("resolution") :> "resolution")
   @@ (N("transform-function") :> "transform-function") @@ (N("custom-ident") :> "custom-ident") @@ (N("transform-list") :> "transform-list")
+CssRollbacks == {N("revert"), N("revert-layer"), N("revert-rule")}
 CssRelativeUnits == WebLengthUnits \ {N("px"), N("cm"), N("mm"), N("q"), N("in"), N("pt"), N("pc")}
 CssBorderSides == {N("border-top-width"), N("border-right-width"), N("border-bottom-width"), N("border-left-width")}
 CssThickness == (N("thin") :> 1) @@ (N("medium") :> 3) @@ (N("thick") :> 5)
@@ -26889,6 +27189,7 @@ WebAttributionBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"Attribution", m>>)
 WebAttributionAggregationServicesBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m \in {"size", "entries", "forEach", "has", "keys", "values", "get"} -> WebLikeOperation(s, this, "AttributionAggregationServices", "maplike", m, args, [k |-> "USVString", isNullEmpty |-> FALSE], [k |-> "dictionary", name |-> "AttributionAggregationService"])
     [] OTHER -> WebStop(<<"AttributionAggregationServices", m>>)
 WebAudioBufferBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"AudioBuffer", m>>)
@@ -26931,6 +27232,7 @@ WebAudioParamBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"AudioParam", m>>)
 WebAudioParamMapBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m \in {"size", "entries", "forEach", "has", "keys", "values", "get"} -> WebLikeOperation(s, this, "AudioParamMap", "maplike", m, args, [k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "interface", name |-> "AudioParam"])
     [] OTHER -> WebStop(<<"AudioParamMap", m>>)
 WebAudioPlaybackStatsBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -27099,9 +27401,11 @@ WebBluetoothLEScanPermissionResultBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"BluetoothLEScanPermissionResult", m>>)
 WebBluetoothManufacturerDataFilterBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"BluetoothManufacturerDataFilter", m>>)
+  CASE m \in {"size", "entries", "forEach", "has", "keys", "values", "get"} -> WebLikeOperation(s, this, "BluetoothManufacturerDataFilter", "maplike", m, args, [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "wrap"], [k |-> "interface", name |-> "BluetoothDataFilter"])
+    [] OTHER -> WebStop(<<"BluetoothManufacturerDataFilter", m>>)
 WebBluetoothManufacturerDataMapBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m \in {"size", "entries", "forEach", "has", "keys", "values", "get"} -> WebLikeOperation(s, this, "BluetoothManufacturerDataMap", "maplike", m, args, [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "wrap"], [k |-> "buffer", name |-> "DataView"])
     [] OTHER -> WebStop(<<"BluetoothManufacturerDataMap", m>>)
 WebBluetoothPermissionResultBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -27129,9 +27433,11 @@ WebBluetoothRemoteGATTServiceBuiltin(s, f, m, this, args, nt) ==
     [] m = "set onserviceremoved" -> IF ~WebIs(s, this, "BluetoothRemoteGATTService") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("serviceremoved"), Val(r))
     [] OTHER -> WebStop(<<"BluetoothRemoteGATTService", m>>)
 WebBluetoothServiceDataFilterBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"BluetoothServiceDataFilter", m>>)
+  CASE m \in {"size", "entries", "forEach", "has", "keys", "values", "get"} -> WebLikeOperation(s, this, "BluetoothServiceDataFilter", "maplike", m, args, [k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "interface", name |-> "BluetoothDataFilter"])
+    [] OTHER -> WebStop(<<"BluetoothServiceDataFilter", m>>)
 WebBluetoothServiceDataMapBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m \in {"size", "entries", "forEach", "has", "keys", "values", "get"} -> WebLikeOperation(s, this, "BluetoothServiceDataMap", "maplike", m, args, [k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "buffer", name |-> "DataView"])
     [] OTHER -> WebStop(<<"BluetoothServiceDataMap", m>>)
 WebBluetoothUUIDBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -27291,93 +27597,93 @@ WebCSSStyleDeclarationBuiltin(s, f, m, this, args, nt) ==
     [] m = "item" -> LET r == WebOperation(s, "CSSStyleDeclaration", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CSSStyleDeclaration_item(r.s, Val(r).this, Val(r).args)
     [] m = "getPropertyValue" -> LET r == WebOperation(s, "CSSStyleDeclaration", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CSSStyleDeclaration_getPropertyValue(r.s, Val(r).this, Val(r).args)
     [] m = "getPropertyPriority" -> LET r == WebOperation(s, "CSSStyleDeclaration", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CSSStyleDeclaration_getPropertyPriority(r.s, Val(r).this, Val(r).args)
-    [] m = "setProperty" -> LET r == WebOperation(s, "CSSStyleDeclaration", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Str(<<>>)]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebReact(CSSStyleDeclaration_setProperty(WebReactions(r.s), Val(r).this, Val(r).args))
+    [] m = "setProperty" -> LET r == WebOperation(s, "CSSStyleDeclaration", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], opt |-> TRUE, rest |-> FALSE, default |-> Str(<<>>)]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebReact(CSSStyleDeclaration_setProperty(WebReactions(r.s), Val(r).this, Val(r).args))
     [] m = "removeProperty" -> LET r == WebOperation(s, "CSSStyleDeclaration", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebReact(CSSStyleDeclaration_removeProperty(WebReactions(r.s), Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"CSSStyleDeclaration", m>>)
 WebCSSFontFaceDescriptorsBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get src" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("src"))
-    [] m = "set src" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("src"), Val(r))
+    [] m = "set src" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("src"), Val(r))
     [] m = "get fontFamily" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("font-family"))
-    [] m = "set fontFamily" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-family"), Val(r))
+    [] m = "set fontFamily" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-family"), Val(r))
     [] m = "get font-family" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("font-family"))
-    [] m = "set font-family" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-family"), Val(r))
+    [] m = "set font-family" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-family"), Val(r))
     [] m = "get fontStyle" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("font-style"))
-    [] m = "set fontStyle" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-style"), Val(r))
+    [] m = "set fontStyle" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-style"), Val(r))
     [] m = "get font-style" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("font-style"))
-    [] m = "set font-style" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-style"), Val(r))
+    [] m = "set font-style" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-style"), Val(r))
     [] m = "get fontWeight" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("font-weight"))
-    [] m = "set fontWeight" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-weight"), Val(r))
+    [] m = "set fontWeight" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-weight"), Val(r))
     [] m = "get font-weight" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("font-weight"))
-    [] m = "set font-weight" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-weight"), Val(r))
+    [] m = "set font-weight" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-weight"), Val(r))
     [] m = "get fontStretch" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("font-stretch"))
-    [] m = "set fontStretch" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-stretch"), Val(r))
+    [] m = "set fontStretch" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-stretch"), Val(r))
     [] m = "get font-stretch" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("font-stretch"))
-    [] m = "set font-stretch" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-stretch"), Val(r))
+    [] m = "set font-stretch" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-stretch"), Val(r))
     [] m = "get fontWidth" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("font-width"))
-    [] m = "set fontWidth" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-width"), Val(r))
+    [] m = "set fontWidth" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-width"), Val(r))
     [] m = "get font-width" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("font-width"))
-    [] m = "set font-width" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-width"), Val(r))
+    [] m = "set font-width" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-width"), Val(r))
     [] m = "get fontSize" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("font-size"))
-    [] m = "set fontSize" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-size"), Val(r))
+    [] m = "set fontSize" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-size"), Val(r))
     [] m = "get font-size" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("font-size"))
-    [] m = "set font-size" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-size"), Val(r))
+    [] m = "set font-size" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-size"), Val(r))
     [] m = "get sizeAdjust" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("size-adjust"))
-    [] m = "set sizeAdjust" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("size-adjust"), Val(r))
+    [] m = "set sizeAdjust" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("size-adjust"), Val(r))
     [] m = "get size-adjust" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("size-adjust"))
-    [] m = "set size-adjust" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("size-adjust"), Val(r))
+    [] m = "set size-adjust" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("size-adjust"), Val(r))
     [] m = "get unicodeRange" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("unicode-range"))
-    [] m = "set unicodeRange" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("unicode-range"), Val(r))
+    [] m = "set unicodeRange" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("unicode-range"), Val(r))
     [] m = "get unicode-range" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("unicode-range"))
-    [] m = "set unicode-range" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("unicode-range"), Val(r))
+    [] m = "set unicode-range" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("unicode-range"), Val(r))
     [] m = "get fontFeatureSettings" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("font-feature-settings"))
-    [] m = "set fontFeatureSettings" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-feature-settings"), Val(r))
+    [] m = "set fontFeatureSettings" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-feature-settings"), Val(r))
     [] m = "get font-feature-settings" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("font-feature-settings"))
-    [] m = "set font-feature-settings" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-feature-settings"), Val(r))
+    [] m = "set font-feature-settings" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-feature-settings"), Val(r))
     [] m = "get fontVariationSettings" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("font-variation-settings"))
-    [] m = "set fontVariationSettings" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-variation-settings"), Val(r))
+    [] m = "set fontVariationSettings" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-variation-settings"), Val(r))
     [] m = "get font-variation-settings" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("font-variation-settings"))
-    [] m = "set font-variation-settings" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-variation-settings"), Val(r))
+    [] m = "set font-variation-settings" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-variation-settings"), Val(r))
     [] m = "get fontNamedInstance" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("font-named-instance"))
-    [] m = "set fontNamedInstance" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-named-instance"), Val(r))
+    [] m = "set fontNamedInstance" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-named-instance"), Val(r))
     [] m = "get font-named-instance" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("font-named-instance"))
-    [] m = "set font-named-instance" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-named-instance"), Val(r))
+    [] m = "set font-named-instance" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-named-instance"), Val(r))
     [] m = "get fontDisplay" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("font-display"))
-    [] m = "set fontDisplay" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-display"), Val(r))
+    [] m = "set fontDisplay" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-display"), Val(r))
     [] m = "get font-display" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("font-display"))
-    [] m = "set font-display" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-display"), Val(r))
+    [] m = "set font-display" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-display"), Val(r))
     [] m = "get fontLanguageOverride" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("font-language-override"))
-    [] m = "set fontLanguageOverride" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-language-override"), Val(r))
+    [] m = "set fontLanguageOverride" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-language-override"), Val(r))
     [] m = "get font-language-override" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("font-language-override"))
-    [] m = "set font-language-override" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-language-override"), Val(r))
+    [] m = "set font-language-override" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-language-override"), Val(r))
     [] m = "get ascentOverride" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("ascent-override"))
-    [] m = "set ascentOverride" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("ascent-override"), Val(r))
+    [] m = "set ascentOverride" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("ascent-override"), Val(r))
     [] m = "get ascent-override" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("ascent-override"))
-    [] m = "set ascent-override" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("ascent-override"), Val(r))
+    [] m = "set ascent-override" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("ascent-override"), Val(r))
     [] m = "get descentOverride" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("descent-override"))
-    [] m = "set descentOverride" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("descent-override"), Val(r))
+    [] m = "set descentOverride" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("descent-override"), Val(r))
     [] m = "get descent-override" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("descent-override"))
-    [] m = "set descent-override" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("descent-override"), Val(r))
+    [] m = "set descent-override" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("descent-override"), Val(r))
     [] m = "get lineGapOverride" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("line-gap-override"))
-    [] m = "set lineGapOverride" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("line-gap-override"), Val(r))
+    [] m = "set lineGapOverride" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("line-gap-override"), Val(r))
     [] m = "get line-gap-override" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("line-gap-override"))
-    [] m = "set line-gap-override" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("line-gap-override"), Val(r))
+    [] m = "set line-gap-override" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("line-gap-override"), Val(r))
     [] m = "get superscriptPositionOverride" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("superscript-position-override"))
-    [] m = "set superscriptPositionOverride" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("superscript-position-override"), Val(r))
+    [] m = "set superscriptPositionOverride" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("superscript-position-override"), Val(r))
     [] m = "get superscript-position-override" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("superscript-position-override"))
-    [] m = "set superscript-position-override" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("superscript-position-override"), Val(r))
+    [] m = "set superscript-position-override" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("superscript-position-override"), Val(r))
     [] m = "get subscriptPositionOverride" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("subscript-position-override"))
-    [] m = "set subscriptPositionOverride" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("subscript-position-override"), Val(r))
+    [] m = "set subscriptPositionOverride" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("subscript-position-override"), Val(r))
     [] m = "get subscript-position-override" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("subscript-position-override"))
-    [] m = "set subscript-position-override" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("subscript-position-override"), Val(r))
+    [] m = "set subscript-position-override" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("subscript-position-override"), Val(r))
     [] m = "get superscriptSizeOverride" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("superscript-size-override"))
-    [] m = "set superscriptSizeOverride" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("superscript-size-override"), Val(r))
+    [] m = "set superscriptSizeOverride" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("superscript-size-override"), Val(r))
     [] m = "get superscript-size-override" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("superscript-size-override"))
-    [] m = "set superscript-size-override" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("superscript-size-override"), Val(r))
+    [] m = "set superscript-size-override" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("superscript-size-override"), Val(r))
     [] m = "get subscriptSizeOverride" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("subscript-size-override"))
-    [] m = "set subscriptSizeOverride" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("subscript-size-override"), Val(r))
+    [] m = "set subscriptSizeOverride" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("subscript-size-override"), Val(r))
     [] m = "get subscript-size-override" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("subscript-size-override"))
-    [] m = "set subscript-size-override" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("subscript-size-override"), Val(r))
+    [] m = "set subscript-size-override" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("subscript-size-override"), Val(r))
     [] OTHER -> WebStop(<<"CSSFontFaceDescriptors", m>>)
 WebCSSFontFaceRuleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -27386,6 +27692,7 @@ WebCSSFontFaceRuleBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"CSSFontFaceRule", m>>)
 WebCSSFontFeatureValuesMapBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m \in {"size", "entries", "forEach", "has", "keys", "values", "get", "clear", "delete"} -> WebLikeOperation(s, this, "CSSFontFeatureValuesMap", "maplike", m, args, [k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "sequence", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]])
     [] OTHER -> WebStop(<<"CSSFontFeatureValuesMap", m>>)
 WebCSSFontFeatureValuesRuleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -27516,33 +27823,33 @@ WebCSSOKLabBuiltin(s, f, m, this, args, nt) ==
 WebCSSPageDescriptorsBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get margin" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE CSSPageDescriptors_read(s, this, N("margin"))
-    [] m = "set margin" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPageDescriptors_write(r.s, this, N("margin"), Val(r))
+    [] m = "set margin" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPageDescriptors_write(r.s, this, N("margin"), Val(r))
     [] m = "get marginTop" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE CSSPageDescriptors_read(s, this, N("margin-top"))
-    [] m = "set marginTop" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPageDescriptors_write(r.s, this, N("margin-top"), Val(r))
+    [] m = "set marginTop" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPageDescriptors_write(r.s, this, N("margin-top"), Val(r))
     [] m = "get marginRight" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE CSSPageDescriptors_read(s, this, N("margin-right"))
-    [] m = "set marginRight" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPageDescriptors_write(r.s, this, N("margin-right"), Val(r))
+    [] m = "set marginRight" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPageDescriptors_write(r.s, this, N("margin-right"), Val(r))
     [] m = "get marginBottom" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE CSSPageDescriptors_read(s, this, N("margin-bottom"))
-    [] m = "set marginBottom" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPageDescriptors_write(r.s, this, N("margin-bottom"), Val(r))
+    [] m = "set marginBottom" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPageDescriptors_write(r.s, this, N("margin-bottom"), Val(r))
     [] m = "get marginLeft" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE CSSPageDescriptors_read(s, this, N("margin-left"))
-    [] m = "set marginLeft" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPageDescriptors_write(r.s, this, N("margin-left"), Val(r))
+    [] m = "set marginLeft" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPageDescriptors_write(r.s, this, N("margin-left"), Val(r))
     [] m = "get margin-top" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE CSSPageDescriptors_read(s, this, N("margin-top"))
-    [] m = "set margin-top" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPageDescriptors_write(r.s, this, N("margin-top"), Val(r))
+    [] m = "set margin-top" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPageDescriptors_write(r.s, this, N("margin-top"), Val(r))
     [] m = "get margin-right" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE CSSPageDescriptors_read(s, this, N("margin-right"))
-    [] m = "set margin-right" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPageDescriptors_write(r.s, this, N("margin-right"), Val(r))
+    [] m = "set margin-right" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPageDescriptors_write(r.s, this, N("margin-right"), Val(r))
     [] m = "get margin-bottom" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE CSSPageDescriptors_read(s, this, N("margin-bottom"))
-    [] m = "set margin-bottom" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPageDescriptors_write(r.s, this, N("margin-bottom"), Val(r))
+    [] m = "set margin-bottom" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPageDescriptors_write(r.s, this, N("margin-bottom"), Val(r))
     [] m = "get margin-left" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE CSSPageDescriptors_read(s, this, N("margin-left"))
-    [] m = "set margin-left" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPageDescriptors_write(r.s, this, N("margin-left"), Val(r))
+    [] m = "set margin-left" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPageDescriptors_write(r.s, this, N("margin-left"), Val(r))
     [] m = "get size" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE CSSPageDescriptors_read(s, this, N("size"))
-    [] m = "set size" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPageDescriptors_write(r.s, this, N("size"), Val(r))
+    [] m = "set size" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPageDescriptors_write(r.s, this, N("size"), Val(r))
     [] m = "get pageOrientation" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE CSSPageDescriptors_read(s, this, N("page-orientation"))
-    [] m = "set pageOrientation" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPageDescriptors_write(r.s, this, N("page-orientation"), Val(r))
+    [] m = "set pageOrientation" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPageDescriptors_write(r.s, this, N("page-orientation"), Val(r))
     [] m = "get page-orientation" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE CSSPageDescriptors_read(s, this, N("page-orientation"))
-    [] m = "set page-orientation" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPageDescriptors_write(r.s, this, N("page-orientation"), Val(r))
+    [] m = "set page-orientation" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPageDescriptors_write(r.s, this, N("page-orientation"), Val(r))
     [] m = "get marks" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE CSSPageDescriptors_read(s, this, N("marks"))
-    [] m = "set marks" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPageDescriptors_write(r.s, this, N("marks"), Val(r))
+    [] m = "set marks" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPageDescriptors_write(r.s, this, N("marks"), Val(r))
     [] m = "get bleed" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE CSSPageDescriptors_read(s, this, N("bleed"))
-    [] m = "set bleed" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPageDescriptors_write(r.s, this, N("bleed"), Val(r))
+    [] m = "set bleed" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPageDescriptors_write(r.s, this, N("bleed"), Val(r))
     [] OTHER -> WebStop(<<"CSSPageDescriptors", m>>)
 WebCSSPageRuleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -27735,6 +28042,7 @@ WebCSSRotateBuiltin(s, f, m, this, args, nt) ==
 WebCSSRuleListBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get length" -> IF ~WebIs(s, this, "CSSRuleList") THEN ThrowTypeError(s) ELSE CSSRuleList_get_length(s, this)
+    [] m = "item" -> LET r == WebOperation(s, "CSSRuleList", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebItemOr(r.s, Val(r).this, Val(r).args[1])
     [] OTHER -> WebStop(<<"CSSRuleList", m>>)
 WebCSSScaleBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"CSSScale", m>>)
@@ -27755,7 +28063,7 @@ WebCSSStartingStyleRuleBuiltin(s, f, m, this, args, nt) ==
 WebCSSStylePropertiesBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get cssFloat" -> IF ~WebIs(s, this, "CSSStyleProperties") THEN ThrowTypeError(s) ELSE CSSStyleProperties_get_cssFloat(s, this)
-    [] m = "set cssFloat" -> IF ~WebIs(s, this, "CSSStyleProperties") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(CSSStyleProperties_set_cssFloat(WebReactions(r.s), this, Val(r)))
+    [] m = "set cssFloat" -> IF ~WebIs(s, this, "CSSStyleProperties") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(CSSStyleProperties_set_cssFloat(WebReactions(r.s), this, Val(r)))
     [] m \in DOMAIN WebStyleGetters -> IF ~WebIs(s, this, "CSSStyleProperties") THEN ThrowTypeError(s) ELSE WebStyleGet(s, this, WebStyleGetters[m])
     [] m \in DOMAIN WebStyleSetters -> IF ~WebIs(s, this, "CSSStyleProperties") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN r ELSE WebReact(WebStyleSet(WebReactions(r.s), this, WebStyleSetters[m], Val(r)))
     [] OTHER -> WebStop(<<"CSSStyleProperties", m>>)
@@ -27880,10 +28188,14 @@ WebCloseEventBuiltin(s, f, m, this, args, nt) ==
     [] m = "get reason" -> IF ~WebIs(s, this, "CloseEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "reason", Null)
     [] OTHER -> WebStop(<<"CloseEvent", m>>)
 WebCloseWatcherBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "get oncancel" -> IF ~WebIs(s, this, "CloseWatcher") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("cancel"))
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "CloseWatcher", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "CloseWatcherOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE CloseWatcher_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get oncancel" -> IF ~WebIs(s, this, "CloseWatcher") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("cancel"))
     [] m = "set oncancel" -> IF ~WebIs(s, this, "CloseWatcher") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("cancel"), Val(r))
     [] m = "get onclose" -> IF ~WebIs(s, this, "CloseWatcher") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("close"))
     [] m = "set onclose" -> IF ~WebIs(s, this, "CloseWatcher") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("close"), Val(r))
+    [] m = "requestClose" -> LET r == WebOperation(s, "CloseWatcher", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE CloseWatcher_requestClose(r.s, Val(r).this, Val(r).args)
+    [] m = "close" -> LET r == WebOperation(s, "CloseWatcher", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE CloseWatcher_close(r.s, Val(r).this, Val(r).args)
+    [] m = "destroy" -> LET r == WebOperation(s, "CloseWatcher", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE CloseWatcher_destroy(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"CloseWatcher", m>>)
 WebCommandEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "CommandEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "CommandEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
@@ -27995,6 +28307,7 @@ WebCustomEventBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"CustomEvent", m>>)
 WebCustomStateSetBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m \in {"size", "entries", "forEach", "has", "keys", "values", "clear", "delete", "add"} -> WebLikeOperation(s, this, "CustomStateSet", "setlike", m, args, [k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "DOMString", isNullEmpty |-> FALSE])
     [] OTHER -> WebStop(<<"CustomStateSet", m>>)
 WebDOMExceptionBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "DOMException", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Str(<<>>)], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Str(N("Error"))]>>>>) IN IF IsAbrupt(r) THEN r ELSE DOMException_new(r.s, Val(r).this, Val(r).args)
@@ -28872,6 +29185,121 @@ WebElementBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"Element", m>>)
 WebElementInternalsBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get shadowRoot" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE ElementInternals_get_shadowRoot(s, this)
+    [] m = "get form" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE ElementInternals_get_form(s, this)
+    [] m = "get willValidate" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE ElementInternals_get_willValidate(s, this)
+    [] m = "get validity" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE ElementInternals_get_validity(s, this)
+    [] m = "get validationMessage" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE ElementInternals_get_validationMessage(s, this)
+    [] m = "get labels" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE ElementInternals_get_labels(s, this)
+    [] m = "get states" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE ElementInternals_get_states(s, this)
+    [] m = "get role" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("role"), attribute |-> <<"ElementInternals", "role">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set role" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("role"), attribute |-> <<"ElementInternals", "role">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaActiveDescendantElement" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-activedescendant"), attribute |-> <<"ElementInternals", "ariaActiveDescendantElement">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Element"]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaActiveDescendantElement" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "interface", name |-> "Element"]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-activedescendant"), attribute |-> <<"ElementInternals", "ariaActiveDescendantElement">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Element"]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaAtomic" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-atomic"), attribute |-> <<"ElementInternals", "ariaAtomic">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaAtomic" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-atomic"), attribute |-> <<"ElementInternals", "ariaAtomic">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaAutoComplete" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-autocomplete"), attribute |-> <<"ElementInternals", "ariaAutoComplete">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaAutoComplete" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-autocomplete"), attribute |-> <<"ElementInternals", "ariaAutoComplete">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaBrailleLabel" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-braillelabel"), attribute |-> <<"ElementInternals", "ariaBrailleLabel">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaBrailleLabel" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-braillelabel"), attribute |-> <<"ElementInternals", "ariaBrailleLabel">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaBrailleRoleDescription" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-brailleroledescription"), attribute |-> <<"ElementInternals", "ariaBrailleRoleDescription">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaBrailleRoleDescription" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-brailleroledescription"), attribute |-> <<"ElementInternals", "ariaBrailleRoleDescription">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaBusy" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-busy"), attribute |-> <<"ElementInternals", "ariaBusy">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaBusy" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-busy"), attribute |-> <<"ElementInternals", "ariaBusy">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaChecked" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-checked"), attribute |-> <<"ElementInternals", "ariaChecked">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaChecked" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-checked"), attribute |-> <<"ElementInternals", "ariaChecked">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaColCount" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-colcount"), attribute |-> <<"ElementInternals", "ariaColCount">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaColCount" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-colcount"), attribute |-> <<"ElementInternals", "ariaColCount">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaColIndex" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-colindex"), attribute |-> <<"ElementInternals", "ariaColIndex">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaColIndex" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-colindex"), attribute |-> <<"ElementInternals", "ariaColIndex">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaColIndexText" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-colindextext"), attribute |-> <<"ElementInternals", "ariaColIndexText">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaColIndexText" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-colindextext"), attribute |-> <<"ElementInternals", "ariaColIndexText">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaColSpan" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-colspan"), attribute |-> <<"ElementInternals", "ariaColSpan">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaColSpan" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-colspan"), attribute |-> <<"ElementInternals", "ariaColSpan">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaControlsElements" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-controls"), attribute |-> <<"ElementInternals", "ariaControlsElements">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "FrozenArray", t |-> [k |-> "interface", name |-> "Element"]]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaControlsElements" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "FrozenArray", t |-> [k |-> "interface", name |-> "Element"]]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-controls"), attribute |-> <<"ElementInternals", "ariaControlsElements">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "FrozenArray", t |-> [k |-> "interface", name |-> "Element"]]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaCurrent" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-current"), attribute |-> <<"ElementInternals", "ariaCurrent">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaCurrent" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-current"), attribute |-> <<"ElementInternals", "ariaCurrent">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaDescribedByElements" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-describedby"), attribute |-> <<"ElementInternals", "ariaDescribedByElements">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "FrozenArray", t |-> [k |-> "interface", name |-> "Element"]]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaDescribedByElements" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "FrozenArray", t |-> [k |-> "interface", name |-> "Element"]]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-describedby"), attribute |-> <<"ElementInternals", "ariaDescribedByElements">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "FrozenArray", t |-> [k |-> "interface", name |-> "Element"]]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaDescription" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-description"), attribute |-> <<"ElementInternals", "ariaDescription">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaDescription" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-description"), attribute |-> <<"ElementInternals", "ariaDescription">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaDetailsElements" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-details"), attribute |-> <<"ElementInternals", "ariaDetailsElements">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "FrozenArray", t |-> [k |-> "interface", name |-> "Element"]]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaDetailsElements" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "FrozenArray", t |-> [k |-> "interface", name |-> "Element"]]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-details"), attribute |-> <<"ElementInternals", "ariaDetailsElements">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "FrozenArray", t |-> [k |-> "interface", name |-> "Element"]]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaDisabled" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-disabled"), attribute |-> <<"ElementInternals", "ariaDisabled">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaDisabled" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-disabled"), attribute |-> <<"ElementInternals", "ariaDisabled">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaErrorMessageElements" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-errormessage"), attribute |-> <<"ElementInternals", "ariaErrorMessageElements">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "FrozenArray", t |-> [k |-> "interface", name |-> "Element"]]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaErrorMessageElements" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "FrozenArray", t |-> [k |-> "interface", name |-> "Element"]]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-errormessage"), attribute |-> <<"ElementInternals", "ariaErrorMessageElements">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "FrozenArray", t |-> [k |-> "interface", name |-> "Element"]]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaExpanded" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-expanded"), attribute |-> <<"ElementInternals", "ariaExpanded">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaExpanded" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-expanded"), attribute |-> <<"ElementInternals", "ariaExpanded">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaFlowToElements" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-flowto"), attribute |-> <<"ElementInternals", "ariaFlowToElements">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "FrozenArray", t |-> [k |-> "interface", name |-> "Element"]]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaFlowToElements" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "FrozenArray", t |-> [k |-> "interface", name |-> "Element"]]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-flowto"), attribute |-> <<"ElementInternals", "ariaFlowToElements">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "FrozenArray", t |-> [k |-> "interface", name |-> "Element"]]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaHasPopup" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-haspopup"), attribute |-> <<"ElementInternals", "ariaHasPopup">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaHasPopup" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-haspopup"), attribute |-> <<"ElementInternals", "ariaHasPopup">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaHidden" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-hidden"), attribute |-> <<"ElementInternals", "ariaHidden">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaHidden" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-hidden"), attribute |-> <<"ElementInternals", "ariaHidden">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaInvalid" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-invalid"), attribute |-> <<"ElementInternals", "ariaInvalid">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaInvalid" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-invalid"), attribute |-> <<"ElementInternals", "ariaInvalid">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaKeyShortcuts" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-keyshortcuts"), attribute |-> <<"ElementInternals", "ariaKeyShortcuts">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaKeyShortcuts" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-keyshortcuts"), attribute |-> <<"ElementInternals", "ariaKeyShortcuts">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaLabel" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-label"), attribute |-> <<"ElementInternals", "ariaLabel">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaLabel" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-label"), attribute |-> <<"ElementInternals", "ariaLabel">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaLabelledByElements" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-labelledby"), attribute |-> <<"ElementInternals", "ariaLabelledByElements">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "FrozenArray", t |-> [k |-> "interface", name |-> "Element"]]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaLabelledByElements" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "FrozenArray", t |-> [k |-> "interface", name |-> "Element"]]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-labelledby"), attribute |-> <<"ElementInternals", "ariaLabelledByElements">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "FrozenArray", t |-> [k |-> "interface", name |-> "Element"]]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaLevel" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-level"), attribute |-> <<"ElementInternals", "ariaLevel">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaLevel" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-level"), attribute |-> <<"ElementInternals", "ariaLevel">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaLive" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-live"), attribute |-> <<"ElementInternals", "ariaLive">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaLive" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-live"), attribute |-> <<"ElementInternals", "ariaLive">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaModal" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-modal"), attribute |-> <<"ElementInternals", "ariaModal">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaModal" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-modal"), attribute |-> <<"ElementInternals", "ariaModal">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaMultiLine" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-multiline"), attribute |-> <<"ElementInternals", "ariaMultiLine">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaMultiLine" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-multiline"), attribute |-> <<"ElementInternals", "ariaMultiLine">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaMultiSelectable" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-multiselectable"), attribute |-> <<"ElementInternals", "ariaMultiSelectable">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaMultiSelectable" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-multiselectable"), attribute |-> <<"ElementInternals", "ariaMultiSelectable">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaOrientation" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-orientation"), attribute |-> <<"ElementInternals", "ariaOrientation">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaOrientation" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-orientation"), attribute |-> <<"ElementInternals", "ariaOrientation">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaOwnsElements" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-owns"), attribute |-> <<"ElementInternals", "ariaOwnsElements">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "FrozenArray", t |-> [k |-> "interface", name |-> "Element"]]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaOwnsElements" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "FrozenArray", t |-> [k |-> "interface", name |-> "Element"]]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-owns"), attribute |-> <<"ElementInternals", "ariaOwnsElements">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "FrozenArray", t |-> [k |-> "interface", name |-> "Element"]]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaPlaceholder" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-placeholder"), attribute |-> <<"ElementInternals", "ariaPlaceholder">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaPlaceholder" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-placeholder"), attribute |-> <<"ElementInternals", "ariaPlaceholder">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaPosInSet" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-posinset"), attribute |-> <<"ElementInternals", "ariaPosInSet">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaPosInSet" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-posinset"), attribute |-> <<"ElementInternals", "ariaPosInSet">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaPressed" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-pressed"), attribute |-> <<"ElementInternals", "ariaPressed">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaPressed" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-pressed"), attribute |-> <<"ElementInternals", "ariaPressed">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaReadOnly" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-readonly"), attribute |-> <<"ElementInternals", "ariaReadOnly">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaReadOnly" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-readonly"), attribute |-> <<"ElementInternals", "ariaReadOnly">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaRelevant" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-relevant"), attribute |-> <<"ElementInternals", "ariaRelevant">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaRelevant" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-relevant"), attribute |-> <<"ElementInternals", "ariaRelevant">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaRequired" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-required"), attribute |-> <<"ElementInternals", "ariaRequired">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaRequired" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-required"), attribute |-> <<"ElementInternals", "ariaRequired">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaRoleDescription" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-roledescription"), attribute |-> <<"ElementInternals", "ariaRoleDescription">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaRoleDescription" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-roledescription"), attribute |-> <<"ElementInternals", "ariaRoleDescription">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaRowCount" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-rowcount"), attribute |-> <<"ElementInternals", "ariaRowCount">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaRowCount" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-rowcount"), attribute |-> <<"ElementInternals", "ariaRowCount">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaRowIndex" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-rowindex"), attribute |-> <<"ElementInternals", "ariaRowIndex">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaRowIndex" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-rowindex"), attribute |-> <<"ElementInternals", "ariaRowIndex">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaRowIndexText" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-rowindextext"), attribute |-> <<"ElementInternals", "ariaRowIndexText">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaRowIndexText" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-rowindextext"), attribute |-> <<"ElementInternals", "ariaRowIndexText">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaRowSpan" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-rowspan"), attribute |-> <<"ElementInternals", "ariaRowSpan">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaRowSpan" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-rowspan"), attribute |-> <<"ElementInternals", "ariaRowSpan">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaSelected" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-selected"), attribute |-> <<"ElementInternals", "ariaSelected">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaSelected" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-selected"), attribute |-> <<"ElementInternals", "ariaSelected">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaSetSize" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-setsize"), attribute |-> <<"ElementInternals", "ariaSetSize">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaSetSize" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-setsize"), attribute |-> <<"ElementInternals", "ariaSetSize">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaSort" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-sort"), attribute |-> <<"ElementInternals", "ariaSort">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaSort" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-sort"), attribute |-> <<"ElementInternals", "ariaSort">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaValueMax" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-valuemax"), attribute |-> <<"ElementInternals", "ariaValueMax">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaValueMax" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-valuemax"), attribute |-> <<"ElementInternals", "ariaValueMax">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaValueMin" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-valuemin"), attribute |-> <<"ElementInternals", "ariaValueMin">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaValueMin" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-valuemin"), attribute |-> <<"ElementInternals", "ariaValueMin">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaValueNow" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-valuenow"), attribute |-> <<"ElementInternals", "ariaValueNow">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaValueNow" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-valuenow"), attribute |-> <<"ElementInternals", "ariaValueNow">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get ariaValueText" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-valuetext"), attribute |-> <<"ElementInternals", "ariaValueText">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaValueText" -> IF ~WebIs(s, this, "ElementInternals") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("aria-valuetext"), attribute |-> <<"ElementInternals", "ariaValueText">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "setFormValue" -> LET r == WebOperation(s, "ElementInternals", FALSE, this, args, <<<<[t |-> [k |-> "nullable", t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "File"], [k |-> "USVString", isNullEmpty |-> FALSE], [k |-> "interface", name |-> "FormData"]>>]], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "File"], [k |-> "USVString", isNullEmpty |-> FALSE], [k |-> "interface", name |-> "FormData"]>>]], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ElementInternals_setFormValue(r.s, Val(r).this, Val(r).args)
+    [] m = "setValidity" -> LET r == WebOperation(s, "ElementInternals", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "ValidityStateFlags"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "HTMLElement"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ElementInternals_setValidity(r.s, Val(r).this, Val(r).args)
+    [] m = "checkValidity" -> LET r == WebOperation(s, "ElementInternals", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE ElementInternals_checkValidity(r.s, Val(r).this, Val(r).args)
+    [] m = "reportValidity" -> LET r == WebOperation(s, "ElementInternals", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE ElementInternals_reportValidity(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"ElementInternals", m>>)
 WebEncodedAudioChunkBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"EncodedAudioChunk", m>>)
@@ -28887,6 +29315,7 @@ WebErrorEventBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"ErrorEvent", m>>)
 WebEventCountsBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m \in {"size", "entries", "forEach", "has", "keys", "values", "get"} -> WebLikeOperation(s, this, "EventCounts", "maplike", m, args, [k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "wrap"])
     [] OTHER -> WebStop(<<"EventCounts", m>>)
 WebEventSourceBuiltin(s, f, m, this, args, nt) ==
   CASE m = "get onopen" -> IF ~WebIs(s, this, "EventSource") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("open"))
@@ -29011,6 +29440,7 @@ WebFontFaceSetBuiltin(s, f, m, this, args, nt) ==
     [] m = "set onloadingdone" -> IF ~WebIs(s, this, "FontFaceSet") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("loadingdone"), Val(r))
     [] m = "get onloadingerror" -> IF ~WebIs(s, this, "FontFaceSet") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("loadingerror"))
     [] m = "set onloadingerror" -> IF ~WebIs(s, this, "FontFaceSet") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("loadingerror"), Val(r))
+    [] m \in {"size", "entries", "forEach", "has", "keys", "values"} -> WebLikeOperation(s, this, "FontFaceSet", "setlike", m, args, [k |-> "interface", name |-> "FontFace"], [k |-> "interface", name |-> "FontFace"])
     [] OTHER -> WebStop(<<"FontFaceSet", m>>)
 WebFontFaceSetLoadEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "FontFaceSetLoadEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "FontFaceSetLoadEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
@@ -29020,6 +29450,7 @@ WebFontFaceVariationAxisBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"FontFaceVariationAxis", m>>)
 WebFontFaceVariationsBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m \in {"size", "entries", "forEach", "has", "keys", "values"} -> WebLikeOperation(s, this, "FontFaceVariations", "setlike", m, args, [k |-> "interface", name |-> "FontFaceVariationAxis"], [k |-> "interface", name |-> "FontFaceVariationAxis"])
     [] OTHER -> WebStop(<<"FontFaceVariations", m>>)
 WebFontMetricsBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -29137,6 +29568,7 @@ WebGPUShaderStageBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"GPUShaderStage", m>>)
 WebGPUSupportedFeaturesBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m \in {"size", "entries", "forEach", "has", "keys", "values"} -> WebLikeOperation(s, this, "GPUSupportedFeatures", "setlike", m, args, [k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "DOMString", isNullEmpty |-> FALSE])
     [] OTHER -> WebStop(<<"GPUSupportedFeatures", m>>)
 WebGPUSupportedLimitsBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -29486,6 +29918,7 @@ WebHTMLElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set contentEditable" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(ElementContentEditable_set_contentEditable(WebReactions(r.s), this, Val(r)))
     [] m = "get enterKeyHint" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE ElementContentEditable_get_enterKeyHint(s, this)
     [] m = "set enterKeyHint" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(ElementContentEditable_set_enterKeyHint(WebReactions(r.s), this, Val(r)))
+    [] m = "get isContentEditable" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE ElementContentEditable_get_isContentEditable(s, this)
     [] m = "get inputMode" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE ElementContentEditable_get_inputMode(s, this)
     [] m = "set inputMode" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(ElementContentEditable_set_inputMode(WebReactions(r.s), this, Val(r)))
     [] m = "get dataset" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE HTMLOrSVGOrMathMLElement_get_dataset(s, this)
@@ -29494,6 +29927,10 @@ WebHTMLElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "get tabIndex" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE HTMLOrSVGOrMathMLElement_get_tabIndex(s, this)
     [] m = "set tabIndex" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("tabindex"), attribute |-> <<"HTMLElement", "tabIndex">>, mode |-> "ReflectSetter", t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], default |-> Absent, range |-> <<>>], Val(r)))
     [] m = "click" -> LET r == WebOperation(s, "HTMLElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLElement_click(r.s, Val(r).this, Val(r).args)
+    [] m = "attachInternals" -> LET r == WebOperation(s, "HTMLElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLElement_attachInternals(r.s, Val(r).this, Val(r).args)
+    [] m = "showPopover" -> LET r == WebOperation(s, "HTMLElement", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "ShowPopoverOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLElement_showPopover(r.s, Val(r).this, Val(r).args)
+    [] m = "hidePopover" -> LET r == WebOperation(s, "HTMLElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLElement_hidePopover(r.s, Val(r).this, Val(r).args)
+    [] m = "togglePopover" -> LET r == WebOperation(s, "HTMLElement", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "dictionary", name |-> "TogglePopoverOptions"], [k |-> "boolean"]>>], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLElement_togglePopover(r.s, Val(r).this, Val(r).args)
     [] m = "focus" -> LET r == WebOperation(s, "HTMLElement", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "FocusOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLOrSVGOrMathMLElement_focus(r.s, Val(r).this, Val(r).args)
     [] m = "blur" -> LET r == WebOperation(s, "HTMLElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLOrSVGOrMathMLElement_blur(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"HTMLElement", m>>)
@@ -29696,7 +30133,8 @@ WebHTMLBodyElementBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"HTMLBodyElement", m>>)
 WebHTMLButtonElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> WebHtmlConstructor(s, f, "HTMLButtonElement", nt)
-    [] m = "set command" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("command"), attribute |-> <<"HTMLButtonElement", "command">>, mode |-> "ReflectSetter", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get command" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE HTMLButtonElement_get_command(s, this)
+    [] m = "set command" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(HTMLButtonElement_set_command(WebReactions(r.s), this, Val(r)))
     [] m = "get commandForElement" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("commandfor"), attribute |-> <<"HTMLButtonElement", "commandForElement">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Element"]], default |-> Absent, range |-> <<>>])
     [] m = "set commandForElement" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "interface", name |-> "Element"]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("commandfor"), attribute |-> <<"HTMLButtonElement", "commandForElement">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Element"]], default |-> Absent, range |-> <<>>], Val(r)))
     [] m = "get disabled" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("disabled"), attribute |-> <<"HTMLButtonElement", "disabled">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
@@ -29714,7 +30152,8 @@ WebHTMLButtonElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set formTarget" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("formtarget"), attribute |-> <<"HTMLButtonElement", "formTarget">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r)))
     [] m = "get name" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("name"), attribute |-> <<"HTMLButtonElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
     [] m = "set name" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("name"), attribute |-> <<"HTMLButtonElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r)))
-    [] m = "set type" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("type"), attribute |-> <<"HTMLButtonElement", "type">>, mode |-> "ReflectSetter", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get type" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE HTMLButtonElement_get_type(s, this)
+    [] m = "set type" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(HTMLButtonElement_set_type(WebReactions(r.s), this, Val(r)))
     [] m = "get value" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("value"), attribute |-> <<"HTMLButtonElement", "value">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
     [] m = "set value" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("value"), attribute |-> <<"HTMLButtonElement", "value">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r)))
     [] m = "get willValidate" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE HTMLButtonElement_get_willValidate(s, this)
@@ -29772,7 +30211,14 @@ WebHTMLDialogElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> WebHtmlConstructor(s, f, "HTMLDialogElement", nt)
     [] m = "get open" -> IF ~WebIs(s, this, "HTMLDialogElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("open"), attribute |-> <<"HTMLDialogElement", "open">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
     [] m = "set open" -> IF ~WebIs(s, this, "HTMLDialogElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("open"), attribute |-> <<"HTMLDialogElement", "open">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r)))
-    [] m = "set closedBy" -> IF ~WebIs(s, this, "HTMLDialogElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("closedby"), attribute |-> <<"HTMLDialogElement", "closedBy">>, mode |-> "ReflectSetter", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get returnValue" -> IF ~WebIs(s, this, "HTMLDialogElement") THEN ThrowTypeError(s) ELSE HTMLDialogElement_get_returnValue(s, this)
+    [] m = "set returnValue" -> IF ~WebIs(s, this, "HTMLDialogElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLDialogElement_set_returnValue(r.s, this, Val(r))
+    [] m = "get closedBy" -> IF ~WebIs(s, this, "HTMLDialogElement") THEN ThrowTypeError(s) ELSE HTMLDialogElement_get_closedBy(s, this)
+    [] m = "set closedBy" -> IF ~WebIs(s, this, "HTMLDialogElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(HTMLDialogElement_set_closedBy(WebReactions(r.s), this, Val(r)))
+    [] m = "show" -> LET r == WebOperation(s, "HTMLDialogElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebReact(HTMLDialogElement_show(WebReactions(r.s), Val(r).this, Val(r).args))
+    [] m = "showModal" -> LET r == WebOperation(s, "HTMLDialogElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebReact(HTMLDialogElement_showModal(WebReactions(r.s), Val(r).this, Val(r).args))
+    [] m = "close" -> LET r == WebOperation(s, "HTMLDialogElement", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebReact(HTMLDialogElement_close(WebReactions(r.s), Val(r).this, Val(r).args))
+    [] m = "requestClose" -> LET r == WebOperation(s, "HTMLDialogElement", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebReact(HTMLDialogElement_requestClose(WebReactions(r.s), Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"HTMLDialogElement", m>>)
 WebHTMLDirectoryElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> WebHtmlConstructor(s, f, "HTMLDirectoryElement", nt)
@@ -30129,11 +30575,21 @@ WebHTMLInputElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set defaultValue" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("value"), attribute |-> <<"HTMLInputElement", "defaultValue">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r)))
     [] m = "get value" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE HTMLInputElement_get_value(s, this)
     [] m = "set value" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(HTMLInputElement_set_value(WebReactions(r.s), this, Val(r)))
+    [] m = "get valueAsDate" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE HTMLInputElement_get_valueAsDate(s, this)
+    [] m = "set valueAsDate" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "object"]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLInputElement_set_valueAsDate(r.s, this, Val(r))
+    [] m = "get valueAsNumber" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE HTMLInputElement_get_valueAsNumber(s, this)
+    [] m = "set valueAsNumber" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLInputElement_set_valueAsNumber(r.s, this, Val(r))
     [] m = "set width" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("width"), attribute |-> <<"HTMLInputElement", "width">>, mode |-> "ReflectSetter", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<>>], Val(r)))
     [] m = "get willValidate" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE HTMLInputElement_get_willValidate(s, this)
     [] m = "get validity" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE HTMLInputElement_get_validity(s, this)
     [] m = "get validationMessage" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE HTMLInputElement_get_validationMessage(s, this)
     [] m = "get labels" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE HTMLInputElement_get_labels(s, this)
+    [] m = "get selectionStart" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE HTMLInputElement_get_selectionStart(s, this)
+    [] m = "set selectionStart" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLInputElement_set_selectionStart(r.s, this, Val(r))
+    [] m = "get selectionEnd" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE HTMLInputElement_get_selectionEnd(s, this)
+    [] m = "set selectionEnd" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLInputElement_set_selectionEnd(r.s, this, Val(r))
+    [] m = "get selectionDirection" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE HTMLInputElement_get_selectionDirection(s, this)
+    [] m = "set selectionDirection" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLInputElement_set_selectionDirection(r.s, this, Val(r))
     [] m = "get align" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("align"), attribute |-> <<"HTMLInputElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
     [] m = "set align" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("align"), attribute |-> <<"HTMLInputElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r)))
     [] m = "get useMap" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("usemap"), attribute |-> <<"HTMLInputElement", "useMap">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
@@ -30146,9 +30602,14 @@ WebHTMLInputElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set popoverTargetElement" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "interface", name |-> "Element"]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("popovertarget"), attribute |-> <<"HTMLInputElement", "popoverTargetElement">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Element"]], default |-> Absent, range |-> <<>>], Val(r)))
     [] m = "get popoverTargetAction" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE PopoverTargetAttributes_get_popoverTargetAction(s, this)
     [] m = "set popoverTargetAction" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(PopoverTargetAttributes_set_popoverTargetAction(WebReactions(r.s), this, Val(r)))
+    [] m = "stepUp" -> LET r == WebOperation(s, "HTMLInputElement", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(1)]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLInputElement_stepUp(r.s, Val(r).this, Val(r).args)
+    [] m = "stepDown" -> LET r == WebOperation(s, "HTMLInputElement", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(1)]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLInputElement_stepDown(r.s, Val(r).this, Val(r).args)
     [] m = "checkValidity" -> LET r == WebOperation(s, "HTMLInputElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLInputElement_checkValidity(r.s, Val(r).this, Val(r).args)
     [] m = "reportValidity" -> LET r == WebOperation(s, "HTMLInputElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLInputElement_reportValidity(r.s, Val(r).this, Val(r).args)
     [] m = "setCustomValidity" -> LET r == WebOperation(s, "HTMLInputElement", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLInputElement_setCustomValidity(r.s, Val(r).this, Val(r).args)
+    [] m = "select" -> LET r == WebOperation(s, "HTMLInputElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLInputElement_select(r.s, Val(r).this, Val(r).args)
+    [] m = "setRangeText" -> LET r == WebOperation(s, "HTMLInputElement", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "enum", name |-> "SelectionMode"], opt |-> TRUE, rest |-> FALSE, default |-> Str(N("preserve"))]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLInputElement_setRangeText(r.s, Val(r).this, Val(r).args)
+    [] m = "setSelectionRange" -> LET r == WebOperation(s, "HTMLInputElement", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLInputElement_setSelectionRange(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"HTMLInputElement", m>>)
 WebHTMLInstallElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> WebHtmlConstructor(s, f, "HTMLInstallElement", nt)
@@ -30269,11 +30730,17 @@ WebHTMLMetaElementBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"HTMLMetaElement", m>>)
 WebHTMLMeterElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> WebHtmlConstructor(s, f, "HTMLMeterElement", nt)
+    [] m = "get value" -> IF ~WebIs(s, this, "HTMLMeterElement") THEN ThrowTypeError(s) ELSE HTMLMeterElement_get_value(s, this)
     [] m = "set value" -> IF ~WebIs(s, this, "HTMLMeterElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("value"), attribute |-> <<"HTMLMeterElement", "value">>, mode |-> "ReflectSetter", t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get min" -> IF ~WebIs(s, this, "HTMLMeterElement") THEN ThrowTypeError(s) ELSE HTMLMeterElement_get_min(s, this)
     [] m = "set min" -> IF ~WebIs(s, this, "HTMLMeterElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("min"), attribute |-> <<"HTMLMeterElement", "min">>, mode |-> "ReflectSetter", t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get max" -> IF ~WebIs(s, this, "HTMLMeterElement") THEN ThrowTypeError(s) ELSE HTMLMeterElement_get_max(s, this)
     [] m = "set max" -> IF ~WebIs(s, this, "HTMLMeterElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("max"), attribute |-> <<"HTMLMeterElement", "max">>, mode |-> "ReflectSetter", t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get low" -> IF ~WebIs(s, this, "HTMLMeterElement") THEN ThrowTypeError(s) ELSE HTMLMeterElement_get_low(s, this)
     [] m = "set low" -> IF ~WebIs(s, this, "HTMLMeterElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("low"), attribute |-> <<"HTMLMeterElement", "low">>, mode |-> "ReflectSetter", t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get high" -> IF ~WebIs(s, this, "HTMLMeterElement") THEN ThrowTypeError(s) ELSE HTMLMeterElement_get_high(s, this)
     [] m = "set high" -> IF ~WebIs(s, this, "HTMLMeterElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("high"), attribute |-> <<"HTMLMeterElement", "high">>, mode |-> "ReflectSetter", t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get optimum" -> IF ~WebIs(s, this, "HTMLMeterElement") THEN ThrowTypeError(s) ELSE HTMLMeterElement_get_optimum(s, this)
     [] m = "set optimum" -> IF ~WebIs(s, this, "HTMLMeterElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("optimum"), attribute |-> <<"HTMLMeterElement", "optimum">>, mode |-> "ReflectSetter", t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], default |-> Absent, range |-> <<>>], Val(r)))
     [] m = "get labels" -> IF ~WebIs(s, this, "HTMLMeterElement") THEN ThrowTypeError(s) ELSE HTMLMeterElement_get_labels(s, this)
     [] OTHER -> WebStop(<<"HTMLMeterElement", m>>)
@@ -30403,6 +30870,11 @@ WebHTMLOutputElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "get form" -> IF ~WebIs(s, this, "HTMLOutputElement") THEN ThrowTypeError(s) ELSE HTMLOutputElement_get_form(s, this)
     [] m = "get name" -> IF ~WebIs(s, this, "HTMLOutputElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("name"), attribute |-> <<"HTMLOutputElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
     [] m = "set name" -> IF ~WebIs(s, this, "HTMLOutputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("name"), attribute |-> <<"HTMLOutputElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get type" -> IF ~WebIs(s, this, "HTMLOutputElement") THEN ThrowTypeError(s) ELSE HTMLOutputElement_get_type(s, this)
+    [] m = "get defaultValue" -> IF ~WebIs(s, this, "HTMLOutputElement") THEN ThrowTypeError(s) ELSE HTMLOutputElement_get_defaultValue(s, this)
+    [] m = "set defaultValue" -> IF ~WebIs(s, this, "HTMLOutputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(HTMLOutputElement_set_defaultValue(WebReactions(r.s), this, Val(r)))
+    [] m = "get value" -> IF ~WebIs(s, this, "HTMLOutputElement") THEN ThrowTypeError(s) ELSE HTMLOutputElement_get_value(s, this)
+    [] m = "set value" -> IF ~WebIs(s, this, "HTMLOutputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(HTMLOutputElement_set_value(WebReactions(r.s), this, Val(r)))
     [] m = "get willValidate" -> IF ~WebIs(s, this, "HTMLOutputElement") THEN ThrowTypeError(s) ELSE HTMLOutputElement_get_willValidate(s, this)
     [] m = "get validity" -> IF ~WebIs(s, this, "HTMLOutputElement") THEN ThrowTypeError(s) ELSE HTMLOutputElement_get_validity(s, this)
     [] m = "get validationMessage" -> IF ~WebIs(s, this, "HTMLOutputElement") THEN ThrowTypeError(s) ELSE HTMLOutputElement_get_validationMessage(s, this)
@@ -30444,9 +30916,11 @@ WebHTMLPreElementBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"HTMLPreElement", m>>)
 WebHTMLProgressElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> WebHtmlConstructor(s, f, "HTMLProgressElement", nt)
+    [] m = "get value" -> IF ~WebIs(s, this, "HTMLProgressElement") THEN ThrowTypeError(s) ELSE HTMLProgressElement_get_value(s, this)
     [] m = "set value" -> IF ~WebIs(s, this, "HTMLProgressElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("value"), attribute |-> <<"HTMLProgressElement", "value">>, mode |-> "ReflectSetter", t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], default |-> Absent, range |-> <<>>], Val(r)))
     [] m = "get max" -> IF ~WebIs(s, this, "HTMLProgressElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("max"), attribute |-> <<"HTMLProgressElement", "max">>, mode |-> "ReflectPositive", t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], default |-> IntV(1), range |-> <<>>])
     [] m = "set max" -> IF ~WebIs(s, this, "HTMLProgressElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("max"), attribute |-> <<"HTMLProgressElement", "max">>, mode |-> "ReflectPositive", t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], default |-> IntV(1), range |-> <<>>], Val(r)))
+    [] m = "get position" -> IF ~WebIs(s, this, "HTMLProgressElement") THEN ThrowTypeError(s) ELSE HTMLProgressElement_get_position(s, this)
     [] m = "get labels" -> IF ~WebIs(s, this, "HTMLProgressElement") THEN ThrowTypeError(s) ELSE HTMLProgressElement_get_labels(s, this)
     [] OTHER -> WebStop(<<"HTMLProgressElement", m>>)
 WebHTMLQuoteElementBuiltin(s, f, m, this, args, nt) ==
@@ -30555,6 +31029,8 @@ WebHTMLSpanElementBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"HTMLSpanElement", m>>)
 WebHTMLStyleElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> WebHtmlConstructor(s, f, "HTMLStyleElement", nt)
+    [] m = "get disabled" -> IF ~WebIs(s, this, "HTMLStyleElement") THEN ThrowTypeError(s) ELSE HTMLStyleElement_get_disabled(s, this)
+    [] m = "set disabled" -> IF ~WebIs(s, this, "HTMLStyleElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLStyleElement_set_disabled(r.s, this, Val(r))
     [] m = "get media" -> IF ~WebIs(s, this, "HTMLStyleElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("media"), attribute |-> <<"HTMLStyleElement", "media">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
     [] m = "set media" -> IF ~WebIs(s, this, "HTMLStyleElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("media"), attribute |-> <<"HTMLStyleElement", "media">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r)))
     [] m = "get blocking" -> IF ~WebIs(s, this, "HTMLStyleElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("blocking"), attribute |-> <<"HTMLStyleElement", "blocking">>, mode |-> "Reflect", t |-> [k |-> "interface", name |-> "DOMTokenList"], default |-> Absent, range |-> <<>>])
@@ -30576,6 +31052,7 @@ WebHTMLTableCellElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set rowSpan" -> IF ~WebIs(s, this, "HTMLTableCellElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("rowspan"), attribute |-> <<"HTMLTableCellElement", "rowSpan">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> IntV(1), range |-> <<0, 65534>>], Val(r)))
     [] m = "get headers" -> IF ~WebIs(s, this, "HTMLTableCellElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("headers"), attribute |-> <<"HTMLTableCellElement", "headers">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
     [] m = "set headers" -> IF ~WebIs(s, this, "HTMLTableCellElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("headers"), attribute |-> <<"HTMLTableCellElement", "headers">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get cellIndex" -> IF ~WebIs(s, this, "HTMLTableCellElement") THEN ThrowTypeError(s) ELSE HTMLTableCellElement_get_cellIndex(s, this)
     [] m = "get scope" -> IF ~WebIs(s, this, "HTMLTableCellElement") THEN ThrowTypeError(s) ELSE HTMLTableCellElement_get_scope(s, this)
     [] m = "set scope" -> IF ~WebIs(s, this, "HTMLTableCellElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(HTMLTableCellElement_set_scope(WebReactions(r.s), this, Val(r)))
     [] m = "get abbr" -> IF ~WebIs(s, this, "HTMLTableCellElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("abbr"), attribute |-> <<"HTMLTableCellElement", "abbr">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
@@ -30616,6 +31093,14 @@ WebHTMLTableColElementBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"HTMLTableColElement", m>>)
 WebHTMLTableElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> WebHtmlConstructor(s, f, "HTMLTableElement", nt)
+    [] m = "get caption" -> IF ~WebIs(s, this, "HTMLTableElement") THEN ThrowTypeError(s) ELSE HTMLTableElement_get_caption(s, this)
+    [] m = "set caption" -> IF ~WebIs(s, this, "HTMLTableElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "interface", name |-> "HTMLTableCaptionElement"]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(HTMLTableElement_set_caption(WebReactions(r.s), this, Val(r)))
+    [] m = "get tHead" -> IF ~WebIs(s, this, "HTMLTableElement") THEN ThrowTypeError(s) ELSE HTMLTableElement_get_tHead(s, this)
+    [] m = "set tHead" -> IF ~WebIs(s, this, "HTMLTableElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "interface", name |-> "HTMLTableSectionElement"]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(HTMLTableElement_set_tHead(WebReactions(r.s), this, Val(r)))
+    [] m = "get tFoot" -> IF ~WebIs(s, this, "HTMLTableElement") THEN ThrowTypeError(s) ELSE HTMLTableElement_get_tFoot(s, this)
+    [] m = "set tFoot" -> IF ~WebIs(s, this, "HTMLTableElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "interface", name |-> "HTMLTableSectionElement"]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(HTMLTableElement_set_tFoot(WebReactions(r.s), this, Val(r)))
+    [] m = "get tBodies" -> IF ~WebIs(s, this, "HTMLTableElement") THEN ThrowTypeError(s) ELSE HTMLTableElement_get_tBodies(s, this)
+    [] m = "get rows" -> IF ~WebIs(s, this, "HTMLTableElement") THEN ThrowTypeError(s) ELSE HTMLTableElement_get_rows(s, this)
     [] m = "get align" -> IF ~WebIs(s, this, "HTMLTableElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("align"), attribute |-> <<"HTMLTableElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
     [] m = "set align" -> IF ~WebIs(s, this, "HTMLTableElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("align"), attribute |-> <<"HTMLTableElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r)))
     [] m = "get border" -> IF ~WebIs(s, this, "HTMLTableElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("border"), attribute |-> <<"HTMLTableElement", "border">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
@@ -30634,9 +31119,21 @@ WebHTMLTableElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set cellPadding" -> IF ~WebIs(s, this, "HTMLTableElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("cellpadding"), attribute |-> <<"HTMLTableElement", "cellPadding">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>], Val(r)))
     [] m = "get cellSpacing" -> IF ~WebIs(s, this, "HTMLTableElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("cellspacing"), attribute |-> <<"HTMLTableElement", "cellSpacing">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>])
     [] m = "set cellSpacing" -> IF ~WebIs(s, this, "HTMLTableElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("cellspacing"), attribute |-> <<"HTMLTableElement", "cellSpacing">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "createCaption" -> LET r == WebOperation(s, "HTMLTableElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLTableElement_createCaption(r.s, Val(r).this, Val(r).args)
+    [] m = "deleteCaption" -> LET r == WebOperation(s, "HTMLTableElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebReact(HTMLTableElement_deleteCaption(WebReactions(r.s), Val(r).this, Val(r).args))
+    [] m = "createTHead" -> LET r == WebOperation(s, "HTMLTableElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLTableElement_createTHead(r.s, Val(r).this, Val(r).args)
+    [] m = "deleteTHead" -> LET r == WebOperation(s, "HTMLTableElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebReact(HTMLTableElement_deleteTHead(WebReactions(r.s), Val(r).this, Val(r).args))
+    [] m = "createTFoot" -> LET r == WebOperation(s, "HTMLTableElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLTableElement_createTFoot(r.s, Val(r).this, Val(r).args)
+    [] m = "deleteTFoot" -> LET r == WebOperation(s, "HTMLTableElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebReact(HTMLTableElement_deleteTFoot(WebReactions(r.s), Val(r).this, Val(r).args))
+    [] m = "createTBody" -> LET r == WebOperation(s, "HTMLTableElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLTableElement_createTBody(r.s, Val(r).this, Val(r).args)
+    [] m = "insertRow" -> LET r == WebOperation(s, "HTMLTableElement", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(-1)]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLTableElement_insertRow(r.s, Val(r).this, Val(r).args)
+    [] m = "deleteRow" -> LET r == WebOperation(s, "HTMLTableElement", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebReact(HTMLTableElement_deleteRow(WebReactions(r.s), Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"HTMLTableElement", m>>)
 WebHTMLTableRowElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> WebHtmlConstructor(s, f, "HTMLTableRowElement", nt)
+    [] m = "get rowIndex" -> IF ~WebIs(s, this, "HTMLTableRowElement") THEN ThrowTypeError(s) ELSE HTMLTableRowElement_get_rowIndex(s, this)
+    [] m = "get sectionRowIndex" -> IF ~WebIs(s, this, "HTMLTableRowElement") THEN ThrowTypeError(s) ELSE HTMLTableRowElement_get_sectionRowIndex(s, this)
+    [] m = "get cells" -> IF ~WebIs(s, this, "HTMLTableRowElement") THEN ThrowTypeError(s) ELSE HTMLTableRowElement_get_cells(s, this)
     [] m = "get align" -> IF ~WebIs(s, this, "HTMLTableRowElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("align"), attribute |-> <<"HTMLTableRowElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
     [] m = "set align" -> IF ~WebIs(s, this, "HTMLTableRowElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("align"), attribute |-> <<"HTMLTableRowElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r)))
     [] m = "get ch" -> IF ~WebIs(s, this, "HTMLTableRowElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("char"), attribute |-> <<"HTMLTableRowElement", "ch">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
@@ -30647,9 +31144,12 @@ WebHTMLTableRowElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set vAlign" -> IF ~WebIs(s, this, "HTMLTableRowElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("valign"), attribute |-> <<"HTMLTableRowElement", "vAlign">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r)))
     [] m = "get bgColor" -> IF ~WebIs(s, this, "HTMLTableRowElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("bgcolor"), attribute |-> <<"HTMLTableRowElement", "bgColor">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>])
     [] m = "set bgColor" -> IF ~WebIs(s, this, "HTMLTableRowElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("bgcolor"), attribute |-> <<"HTMLTableRowElement", "bgColor">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "insertCell" -> LET r == WebOperation(s, "HTMLTableRowElement", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(-1)]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLTableRowElement_insertCell(r.s, Val(r).this, Val(r).args)
+    [] m = "deleteCell" -> LET r == WebOperation(s, "HTMLTableRowElement", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebReact(HTMLTableRowElement_deleteCell(WebReactions(r.s), Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"HTMLTableRowElement", m>>)
 WebHTMLTableSectionElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> WebHtmlConstructor(s, f, "HTMLTableSectionElement", nt)
+    [] m = "get rows" -> IF ~WebIs(s, this, "HTMLTableSectionElement") THEN ThrowTypeError(s) ELSE HTMLTableSectionElement_get_rows(s, this)
     [] m = "get align" -> IF ~WebIs(s, this, "HTMLTableSectionElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("align"), attribute |-> <<"HTMLTableSectionElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
     [] m = "set align" -> IF ~WebIs(s, this, "HTMLTableSectionElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("align"), attribute |-> <<"HTMLTableSectionElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r)))
     [] m = "get ch" -> IF ~WebIs(s, this, "HTMLTableSectionElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("char"), attribute |-> <<"HTMLTableSectionElement", "ch">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
@@ -30658,6 +31158,8 @@ WebHTMLTableSectionElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set chOff" -> IF ~WebIs(s, this, "HTMLTableSectionElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("charoff"), attribute |-> <<"HTMLTableSectionElement", "chOff">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r)))
     [] m = "get vAlign" -> IF ~WebIs(s, this, "HTMLTableSectionElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("valign"), attribute |-> <<"HTMLTableSectionElement", "vAlign">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
     [] m = "set vAlign" -> IF ~WebIs(s, this, "HTMLTableSectionElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("valign"), attribute |-> <<"HTMLTableSectionElement", "vAlign">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "insertRow" -> LET r == WebOperation(s, "HTMLTableSectionElement", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(-1)]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLTableSectionElement_insertRow(r.s, Val(r).this, Val(r).args)
+    [] m = "deleteRow" -> LET r == WebOperation(s, "HTMLTableSectionElement", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebReact(HTMLTableSectionElement_deleteRow(WebReactions(r.s), Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"HTMLTableSectionElement", m>>)
 WebHTMLTemplateElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> WebHtmlConstructor(s, f, "HTMLTemplateElement", nt)
@@ -30713,9 +31215,18 @@ WebHTMLTextAreaElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "get validity" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE HTMLTextAreaElement_get_validity(s, this)
     [] m = "get validationMessage" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE HTMLTextAreaElement_get_validationMessage(s, this)
     [] m = "get labels" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE HTMLTextAreaElement_get_labels(s, this)
+    [] m = "get selectionStart" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE HTMLTextAreaElement_get_selectionStart(s, this)
+    [] m = "set selectionStart" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLTextAreaElement_set_selectionStart(r.s, this, Val(r))
+    [] m = "get selectionEnd" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE HTMLTextAreaElement_get_selectionEnd(s, this)
+    [] m = "set selectionEnd" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLTextAreaElement_set_selectionEnd(r.s, this, Val(r))
+    [] m = "get selectionDirection" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE HTMLTextAreaElement_get_selectionDirection(s, this)
+    [] m = "set selectionDirection" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLTextAreaElement_set_selectionDirection(r.s, this, Val(r))
     [] m = "checkValidity" -> LET r == WebOperation(s, "HTMLTextAreaElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLTextAreaElement_checkValidity(r.s, Val(r).this, Val(r).args)
     [] m = "reportValidity" -> LET r == WebOperation(s, "HTMLTextAreaElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLTextAreaElement_reportValidity(r.s, Val(r).this, Val(r).args)
     [] m = "setCustomValidity" -> LET r == WebOperation(s, "HTMLTextAreaElement", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLTextAreaElement_setCustomValidity(r.s, Val(r).this, Val(r).args)
+    [] m = "select" -> LET r == WebOperation(s, "HTMLTextAreaElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLTextAreaElement_select(r.s, Val(r).this, Val(r).args)
+    [] m = "setRangeText" -> LET r == WebOperation(s, "HTMLTextAreaElement", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "enum", name |-> "SelectionMode"], opt |-> TRUE, rest |-> FALSE, default |-> Str(N("preserve"))]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLTextAreaElement_setRangeText(r.s, Val(r).this, Val(r).args)
+    [] m = "setSelectionRange" -> LET r == WebOperation(s, "HTMLTextAreaElement", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLTextAreaElement_setSelectionRange(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"HTMLTextAreaElement", m>>)
 WebHTMLTimeElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> WebHtmlConstructor(s, f, "HTMLTimeElement", nt)
@@ -30790,9 +31301,11 @@ WebHashChangeEventBuiltin(s, f, m, this, args, nt) ==
 WebHeadersBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"Headers", m>>)
 WebHighlightBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"Highlight", m>>)
+  CASE m \in {"size", "entries", "forEach", "has", "keys", "values", "clear", "delete", "add"} -> WebLikeOperation(s, this, "Highlight", "setlike", m, args, [k |-> "interface", name |-> "AbstractRange"], [k |-> "interface", name |-> "AbstractRange"])
+    [] OTHER -> WebStop(<<"Highlight", m>>)
 WebHighlightRegistryBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m \in {"size", "entries", "forEach", "has", "keys", "values", "get", "clear", "delete", "set"} -> WebLikeOperation(s, this, "HighlightRegistry", "maplike", m, args, [k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "interface", name |-> "Highlight"])
     [] OTHER -> WebStop(<<"HighlightRegistry", m>>)
 WebHistoryBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -30949,6 +31462,7 @@ WebKeyboardEventBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"KeyboardEvent", m>>)
 WebKeyboardLayoutMapBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m \in {"size", "entries", "forEach", "has", "keys", "values", "get"} -> WebLikeOperation(s, this, "KeyboardLayoutMap", "maplike", m, args, [k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "DOMString", isNullEmpty |-> FALSE])
     [] OTHER -> WebStop(<<"KeyboardLayoutMap", m>>)
 WebKeyframeEffectBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"KeyframeEffect", m>>)
@@ -31040,6 +31554,7 @@ WebMIDIInputBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"MIDIInput", m>>)
 WebMIDIInputMapBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m \in {"size", "entries", "forEach", "has", "keys", "values", "get"} -> WebLikeOperation(s, this, "MIDIInputMap", "maplike", m, args, [k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "interface", name |-> "MIDIInput"])
     [] OTHER -> WebStop(<<"MIDIInputMap", m>>)
 WebMIDIMessageEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "MIDIMessageEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "MIDIMessageEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
@@ -31050,6 +31565,7 @@ WebMIDIOutputBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"MIDIOutput", m>>)
 WebMIDIOutputMapBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m \in {"size", "entries", "forEach", "has", "keys", "values", "get"} -> WebLikeOperation(s, this, "MIDIOutputMap", "maplike", m, args, [k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "interface", name |-> "MIDIOutput"])
     [] OTHER -> WebStop(<<"MIDIOutputMap", m>>)
 WebMLBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -31408,8 +31924,9 @@ WebMediaListBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "toString" -> IF ~WebIs(s, this, "MediaList") THEN ThrowTypeError(s) ELSE MediaList_get_mediaText(s, this)
     [] m = "get mediaText" -> IF ~WebIs(s, this, "MediaList") THEN ThrowTypeError(s) ELSE MediaList_get_mediaText(s, this)
-    [] m = "set mediaText" -> IF ~WebIs(s, this, "MediaList") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE MediaList_set_mediaText(r.s, this, Val(r))
+    [] m = "set mediaText" -> IF ~WebIs(s, this, "MediaList") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE MediaList_set_mediaText(r.s, this, Val(r))
     [] m = "get length" -> IF ~WebIs(s, this, "MediaList") THEN ThrowTypeError(s) ELSE MediaList_get_length(s, this)
+    [] m = "item" -> LET r == WebOperation(s, "MediaList", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebItemOr(r.s, Val(r).this, Val(r).args[1])
     [] m = "appendMedium" -> LET r == WebOperation(s, "MediaList", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaList_appendMedium(r.s, Val(r).this, Val(r).args)
     [] m = "deleteMedium" -> LET r == WebOperation(s, "MediaList", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaList_deleteMedium(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"MediaList", m>>)
@@ -31417,8 +31934,12 @@ WebMediaMetadataBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"MediaMetadata", m>>)
 WebMediaQueryListBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get media" -> IF ~WebIs(s, this, "MediaQueryList") THEN ThrowTypeError(s) ELSE MediaQueryList_get_media(s, this)
+    [] m = "get matches" -> IF ~WebIs(s, this, "MediaQueryList") THEN ThrowTypeError(s) ELSE MediaQueryList_get_matches(s, this)
     [] m = "get onchange" -> IF ~WebIs(s, this, "MediaQueryList") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("change"))
     [] m = "set onchange" -> IF ~WebIs(s, this, "MediaQueryList") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("change"), Val(r))
+    [] m = "addListener" -> LET r == WebOperation(s, "MediaQueryList", FALSE, this, args, <<<<[t |-> [k |-> "nullable", t |-> [k |-> "callbackInterface", name |-> "EventListener"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaQueryList_addListener(r.s, Val(r).this, Val(r).args)
+    [] m = "removeListener" -> LET r == WebOperation(s, "MediaQueryList", FALSE, this, args, <<<<[t |-> [k |-> "nullable", t |-> [k |-> "callbackInterface", name |-> "EventListener"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaQueryList_removeListener(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"MediaQueryList", m>>)
 WebMediaQueryListEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "MediaQueryListEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "MediaQueryListEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
@@ -31550,6 +32071,7 @@ WebNamedFlowBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"NamedFlow", m>>)
 WebNamedFlowMapBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m \in {"size", "entries", "forEach", "has", "keys", "values", "get", "clear", "delete", "set"} -> WebLikeOperation(s, this, "NamedFlowMap", "maplike", m, args, [k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "interface", name |-> "NamedFlow"])
     [] OTHER -> WebStop(<<"NamedFlowMap", m>>)
 WebNamedNodeMapBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -32153,6 +32675,7 @@ WebRTCSessionDescriptionBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"RTCSessionDescription", m>>)
 WebRTCStatsReportBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m \in {"size", "entries", "forEach", "has", "keys", "values", "get"} -> WebLikeOperation(s, this, "RTCStatsReport", "maplike", m, args, [k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "object"])
     [] OTHER -> WebStop(<<"RTCStatsReport", m>>)
 WebRTCTrackEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "RTCTrackEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "RTCTrackEventInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
@@ -33340,6 +33863,14 @@ WebSchedulingBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"Scheduling", m>>)
 WebScreenBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get availWidth" -> IF ~WebIs(s, this, "Screen") THEN ThrowTypeError(s) ELSE Screen_get_availWidth(s, this)
+    [] m = "get availHeight" -> IF ~WebIs(s, this, "Screen") THEN ThrowTypeError(s) ELSE Screen_get_availHeight(s, this)
+    [] m = "get width" -> IF ~WebIs(s, this, "Screen") THEN ThrowTypeError(s) ELSE Screen_get_width(s, this)
+    [] m = "get height" -> IF ~WebIs(s, this, "Screen") THEN ThrowTypeError(s) ELSE Screen_get_height(s, this)
+    [] m = "get colorDepth" -> IF ~WebIs(s, this, "Screen") THEN ThrowTypeError(s) ELSE Screen_get_colorDepth(s, this)
+    [] m = "get pixelDepth" -> IF ~WebIs(s, this, "Screen") THEN ThrowTypeError(s) ELSE Screen_get_pixelDepth(s, this)
+    [] m = "get orientation" -> IF ~WebIs(s, this, "Screen") THEN ThrowTypeError(s) ELSE Screen_get_orientation(s, this)
+    [] m = "get isExtended" -> IF ~WebIs(s, this, "Screen") THEN ThrowTypeError(s) ELSE Screen_get_isExtended(s, this)
     [] m = "get onchange" -> IF ~WebIs(s, this, "Screen") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("change"))
     [] m = "set onchange" -> IF ~WebIs(s, this, "Screen") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("change"), Val(r))
     [] OTHER -> WebStop(<<"Screen", m>>)
@@ -33355,6 +33886,8 @@ WebScreenDetailsBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"ScreenDetails", m>>)
 WebScreenOrientationBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get type" -> IF ~WebIs(s, this, "ScreenOrientation") THEN ThrowTypeError(s) ELSE ScreenOrientation_get_type(s, this)
+    [] m = "get angle" -> IF ~WebIs(s, this, "ScreenOrientation") THEN ThrowTypeError(s) ELSE ScreenOrientation_get_angle(s, this)
     [] m = "get onchange" -> IF ~WebIs(s, this, "ScreenOrientation") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("change"))
     [] m = "set onchange" -> IF ~WebIs(s, this, "ScreenOrientation") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("change"), Val(r))
     [] OTHER -> WebStop(<<"ScreenOrientation", m>>)
@@ -33607,6 +34140,7 @@ WebStylePropertyMapBuiltin(s, f, m, this, args, nt) ==
 WebStyleSheetListBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get length" -> IF ~WebIs(s, this, "StyleSheetList") THEN ThrowTypeError(s) ELSE StyleSheetList_get_length(s, this)
+    [] m = "item" -> LET r == WebOperation(s, "StyleSheetList", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebItemOr(r.s, Val(r).this, Val(r).args[1])
     [] OTHER -> WebStop(<<"StyleSheetList", m>>)
 WebSubmitEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "SubmitEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "SubmitEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
@@ -33955,6 +34489,7 @@ WebViewTransitionBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"ViewTransition", m>>)
 WebViewTransitionTypeSetBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m \in {"size", "entries", "forEach", "has", "keys", "values", "clear", "delete", "add"} -> WebLikeOperation(s, this, "ViewTransitionTypeSet", "setlike", m, args, [k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "DOMString", isNullEmpty |-> FALSE])
     [] OTHER -> WebStop(<<"ViewTransitionTypeSet", m>>)
 WebViewportBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -34047,6 +34582,7 @@ WebWEBGL_stencil_texturingBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"WEBGL_stencil_texturing", m>>)
 WebWGSLLanguageFeaturesBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m \in {"size", "entries", "forEach", "has", "keys", "values"} -> WebLikeOperation(s, this, "WGSLLanguageFeatures", "setlike", m, args, [k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "DOMString", isNullEmpty |-> FALSE])
     [] OTHER -> WebStop(<<"WGSLLanguageFeatures", m>>)
 WebWakeLockBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -34207,20 +34743,30 @@ WebWindowBuiltin(s, f, m, this, args, nt) ==
     [] m = "get onorientationchange" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("orientationchange"))
     [] m = "set onorientationchange" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("orientationchange"), Val(r))
     [] m = "set viewport" -> WebReplace(s, this, N("viewport"), args)
+    [] m = "get screen" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_screen(s, self)
     [] m = "set screen" -> WebReplace(s, this, N("screen"), args)
     [] m = "set visualViewport" -> WebReplace(s, this, N("visualViewport"), args)
+    [] m = "get innerWidth" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_innerWidth(s, self)
     [] m = "set innerWidth" -> WebReplace(s, this, N("innerWidth"), args)
+    [] m = "get innerHeight" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_innerHeight(s, self)
     [] m = "set innerHeight" -> WebReplace(s, this, N("innerHeight"), args)
     [] m = "set scrollX" -> WebReplace(s, this, N("scrollX"), args)
     [] m = "set pageXOffset" -> WebReplace(s, this, N("pageXOffset"), args)
     [] m = "set scrollY" -> WebReplace(s, this, N("scrollY"), args)
     [] m = "set pageYOffset" -> WebReplace(s, this, N("pageYOffset"), args)
+    [] m = "get screenX" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_screenX(s, self)
     [] m = "set screenX" -> WebReplace(s, this, N("screenX"), args)
+    [] m = "get screenLeft" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_screenLeft(s, self)
     [] m = "set screenLeft" -> WebReplace(s, this, N("screenLeft"), args)
+    [] m = "get screenY" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_screenY(s, self)
     [] m = "set screenY" -> WebReplace(s, this, N("screenY"), args)
+    [] m = "get screenTop" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_screenTop(s, self)
     [] m = "set screenTop" -> WebReplace(s, this, N("screenTop"), args)
+    [] m = "get outerWidth" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_outerWidth(s, self)
     [] m = "set outerWidth" -> WebReplace(s, this, N("outerWidth"), args)
+    [] m = "get outerHeight" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_outerHeight(s, self)
     [] m = "set outerHeight" -> WebReplace(s, this, N("outerHeight"), args)
+    [] m = "get devicePixelRatio" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_devicePixelRatio(s, self)
     [] m = "set devicePixelRatio" -> WebReplace(s, this, N("devicePixelRatio"), args)
     [] m = "get event" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_event(s, self)
     [] m = "set event" -> WebReplace(s, this, N("event"), args)
@@ -34509,6 +35055,11 @@ WebWindowBuiltin(s, f, m, this, args, nt) ==
     [] m = "blur" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_blur(r.s, Val(r).this, Val(r).args)
     [] m = "open" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Str(<<>>)], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Str(N("_blank"))], [t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], opt |-> TRUE, rest |-> FALSE, default |-> Str(<<>>)]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_open(r.s, Val(r).this, Val(r).args)
     [] m = "postMessage" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "any"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "sequence", t |-> [k |-> "object"]], opt |-> TRUE, rest |-> FALSE, default |-> WebEmptySequence]>>, <<[t |-> [k |-> "any"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "WindowPostMessageOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_postMessage(r.s, Val(r).this, Val(r).args)
+    [] m = "matchMedia" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_matchMedia(r.s, Val(r).this, Val(r).args)
+    [] m = "moveTo" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_moveTo(r.s, Val(r).this, Val(r).args)
+    [] m = "moveBy" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_moveBy(r.s, Val(r).this, Val(r).args)
+    [] m = "resizeTo" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_resizeTo(r.s, Val(r).this, Val(r).args)
+    [] m = "resizeBy" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_resizeBy(r.s, Val(r).this, Val(r).args)
     [] m = "getComputedStyle" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Element"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_getComputedStyle(r.s, Val(r).this, Val(r).args)
     [] m = "getSelection" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_getSelection(r.s, Val(r).this, Val(r).args)
     [] m = "fetch" -> WebPromise(LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Request"], [k |-> "USVString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "RequestInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_fetch(r.s, Val(r).this, Val(r).args))
@@ -34594,6 +35145,7 @@ WebXRAnchorBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"XRAnchor", m>>)
 WebXRAnchorSetBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m \in {"size", "entries", "forEach", "has", "keys", "values"} -> WebLikeOperation(s, this, "XRAnchorSet", "setlike", m, args, [k |-> "interface", name |-> "XRAnchor"], [k |-> "interface", name |-> "XRAnchor"])
     [] OTHER -> WebStop(<<"XRAnchorSet", m>>)
 WebXRBodyBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -34713,6 +35265,7 @@ WebXRMeshBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"XRMesh", m>>)
 WebXRMeshSetBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m \in {"size", "entries", "forEach", "has", "keys", "values"} -> WebLikeOperation(s, this, "XRMeshSet", "setlike", m, args, [k |-> "interface", name |-> "XRMesh"], [k |-> "interface", name |-> "XRMesh"])
     [] OTHER -> WebStop(<<"XRMeshSet", m>>)
 WebXRPermissionStatusBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -34722,6 +35275,7 @@ WebXRPlaneBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"XRPlane", m>>)
 WebXRPlaneSetBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m \in {"size", "entries", "forEach", "has", "keys", "values"} -> WebLikeOperation(s, this, "XRPlaneSet", "setlike", m, args, [k |-> "interface", name |-> "XRPlane"], [k |-> "interface", name |-> "XRPlane"])
     [] OTHER -> WebStop(<<"XRPlaneSet", m>>)
 WebXRProjectionLayerBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -35209,7 +35763,21 @@ AddWebIterable(s, owner, p) ==
             IN WithValue(each.s, SV("forEach"), each.v, TRUE)
        [] p.kind = "asyncValue" ->
             LET values == Method(s, SV("values"), "values", 0) IN WithValue(WithValue(values.s, SV("values"), values.v, TRUE), SymAsyncIterator, values.v, FALSE)
-       [] OTHER -> s
+       [] OTHER -> \* A maplike or setlike declaration (§3.7.11 and §3.7.12).
+            LET isMap == p.kind = "maplike"
+                main == IF isMap THEN "entries" ELSE "values"
+                size == BuiltinForKey(s, <<family, "size">>, 0, SV("size"), N("get"))
+                s1 == SetO(size.s, owner, PutProp(O(size.s, owner), SV("size"), AccessorDesc(size.v, Undefined, TRUE, TRUE)))
+                Arity(name) == IF name \in {"entries", "keys", "values", "clear"} THEN 0 ELSE IF name = "set" THEN 2 ELSE 1
+                Add(state, name) ==
+                  LET f == Method(state, Str(WebUnitsOf(name)), name, Arity(name))
+                      s2 == WithValue(f.s, Str(WebUnitsOf(name)), f.v, TRUE)
+                      s3 == IF name = "values" /\ ~isMap THEN WithValue(s2, SV("keys"), f.v, TRUE) ELSE s2
+                  IN IF name = main THEN WithValue(s3, SymIterator, f.v, FALSE) ELSE s3
+            IN WebFold(Add, s1, SelectSeq(p.names, LAMBDA name : isMap \/ name # "keys"))
+WebUnitsOf(name) ==
+  CASE name = "entries" -> N("entries") [] name = "forEach" -> N("forEach") [] name = "has" -> N("has") [] name = "keys" -> N("keys") [] name = "values" -> N("values")
+    [] name = "get" -> N("get") [] name = "clear" -> N("clear") [] name = "delete" -> N("delete") [] name = "set" -> N("set") [] name = "add" -> N("add")
 AddWebProperties(s, first, last) ==
   IF first = last THEN AddWebProperty(s, WebRealmMembers[first])
   ELSE LET middle == (first + last) \div 2
@@ -35335,6 +35903,37 @@ WebSame(s, this, key, name, slots) ==
   LET same == O(s, this).slots
       made == WebAlloc(s, name, slots)
   IN IF key \in DOMAIN same THEN Ok(s, same[key]) ELSE Ok(SetSlots(made.s, this, key :> made.v), made.v)
+WebLikeNew(s, isMap) ==
+  IF isMap THEN Alloc(s, MakeObject(Intrinsic(s, "MapPrototype"), "map", [mapData |-> <<>>])) ELSE Alloc(s, MakeObject(Intrinsic(s, "SetPrototype"), "set", [setData |-> <<>>]))
+WebLikeBacking(s, this, isMap) ==
+  LET made == WebLikeNew(s, isMap)
+      kept == WebSlotOr(s, this, "backing", Absent)
+  IN IF kept # Absent THEN [s |-> s, v |-> kept] ELSE [s |-> SetSlots(made.s, this, [backing |-> made.v]), v |-> made.v]
+WebLikeItems(s, this) ==
+  LET kept == WebSlotOr(s, this, "backing", Absent) IN
+  IF kept = Absent THEN <<>> ELSE SelectSeq(IF O(s, kept).class = "map" THEN MapData(s, kept) ELSE SetData(s, kept), LAMBDA one : one # Empty)
+WebLikeEach(s, this, backing, isMap, callback, thisArg, i) ==
+  LET list == IF isMap THEN MapData(s, backing) ELSE SetData(s, backing)
+      r == Call(s, callback, thisArg, IF isMap THEN <<list[i].value, list[i].key, this>> ELSE <<list[i], list[i], this>>)
+  IN IF i > Len(list) THEN Ok(s, Undefined) ELSE IF list[i] = Empty THEN WebLikeEach(s, this, backing, isMap, callback, thisArg, i + 1)
+     ELSE IF IsAbrupt(r) THEN r ELSE WebLikeEach(r.s, this, backing, isMap, callback, thisArg, i + 1)
+WebLikeCall(s, this, isMap, m, args) ==
+  LET kept == WebLikeBacking(s, this, isMap)
+      r == IF isMap THEN MapBuiltin(kept.s, Undefined, m, kept.v, args, Undefined) ELSE SetBuiltin(kept.s, Undefined, m, kept.v, args, Undefined)
+  IN IF m \in {"set", "add"} THEN Ok(r.s, this) ELSE r
+WebLikeOperation(s, this, name, kind, m, args, keyType, valueType) ==
+  LET isMap == kind = "maplike"
+      kept == WebLikeBacking(s, this, isMap)
+      needed == IF m = "set" THEN 2 ELSE IF m \in {"has", "get", "delete", "add", "forEach"} THEN 1 ELSE 0
+      key == WebConvert(s, Arg(args, 1), keyType)
+      value == WebConvert(key.s, Arg(args, 2), valueType)
+      Real(v) == IF IsNumber(v) THEN CanonicalizeKeyedCollectionKey(v) ELSE v
+  IN CASE ~WebIs(s, this, name) \/ Len(args) < needed -> ThrowTypeError(s)
+       [] m = "forEach" -> IF IsCallable(s, args[1]) THEN WebLikeEach(kept.s, this, kept.v, isMap, args[1], Arg(args, 2), 1) ELSE ThrowTypeError(s)
+       [] needed = 0 -> WebLikeCall(s, this, isMap, m, <<>>)
+       [] IsAbrupt(key) -> key
+       [] m = "set" -> IF IsAbrupt(value) THEN value ELSE WebLikeCall(value.s, this, isMap, m, <<Real(Val(key)), Val(value)>>)
+       [] OTHER -> WebLikeCall(key.s, this, isMap, m, <<Real(Val(key))>>)
 WebIdnaMap(cp) ==
   LET mapped == UnicodeMapping(WebIdnaRuns, WebIdnaSpecial, cp) IN
   CASE cp < 128 -> <<IF cp \in 65..90 THEN cp + 32 ELSE cp>>
@@ -36175,6 +36774,7 @@ WebRunAborts(s, signal, algorithms) ==
   IF algorithms = <<>> THEN s ELSE
   LET algorithm == Head(algorithms)
   IN WebRunAborts(CASE algorithm.kind = "listener" -> WebRemoveListener(s, algorithm.target, algorithm.id)
+                       [] algorithm.kind = "closeWatcher" -> SetSlots(s, algorithm.watcher, [isActive |-> FALSE])
                        [] algorithm.kind = "pipe" -> PipeAbort(s, algorithm.cell), signal, Tail(algorithms))
 AbortSignal_any(s, this, a) ==
   LET signals == a[1]
@@ -36271,6 +36871,9 @@ WebRunTask(s, timer) ==
     [] task.kind = "selection" ->
          LET s1 == SetWebPage(s, [hasSelectionTask |-> FALSE]) IN WebFire(s1, WebPage(s1).document, N("selectionchange")).s
     [] task.kind = "toggle" -> WebToggled(s, task)
+    [] task.kind = "toggling" -> WebRunToggling(s, task)
+    [] task.kind = "event" -> WebFireWith(s, task.target, task.iface, task.type, task.init).s
+    [] task.kind = "selectionChanged" -> WebFireWith(SetSlots(s, task.element, [isChanging |-> FALSE]), task.element, "Event", N("selectionchange"), [bubbles |-> True]).s
     [] task.kind = "navigate" -> WebNavigate(s, task.url).s
     [] task.kind = "message" -> WebRunMessage(s, task)
     [] task.kind = "port" -> WebRunPort(s, task)
@@ -36430,7 +37033,7 @@ WebUpgrade(s, element, i) ==
       s4 == WebPopConstruction(r.s, i)
   IN IF WebCustomState(s, element) # "undefined" THEN Ok(s, Undefined)
      ELSE IF IsAbrupt(r) THEN [r EXCEPT !.s = SetSlots(s4, element, [definition |-> 0, state |-> "failed", queue |-> <<>>])]
-     ELSE Ok(SetSlots(s4, element, [state |-> "custom"]), Undefined)
+     ELSE Ok(IF WebIsAssociated(s4, element) THEN WebNoteAssociated(SetSlots(s4, element, [state |-> "custom"]), element) ELSE SetSlots(s4, element, [state |-> "custom"]), Undefined)
 WebUpgradeAttrs(s, element, attrs) ==
   IF attrs = <<>> THEN s
   ELSE LET attr == Head(attrs)
@@ -36485,11 +37088,11 @@ WebHtmlConstructor(s, f, name, nt) ==
 Window_get_customElements(s, this) == Ok(s, WebDocumentRegistry(s, WebPage(s).document))
 Element_get_customElementRegistry(s, this) == Ok(s, WebRegistryOf(s, this))
 DocumentOrShadowRoot_get_customElementRegistry(s, this) == Ok(s, WebRegistryOf(s, this))
-WebReadLifecycle(s, prototype, i, acc) ==
-  IF i > Len(WebLifecycle) THEN Ok(s, acc) ELSE
-  LET r == Get(s, prototype, WebLifecycle[i][2]) IN
-  IF IsAbrupt(r) THEN r ELSE IF Val(r) = Undefined THEN WebReadLifecycle(r.s, prototype, i + 1, acc)
-  ELSE IF ~IsCallable(r.s, Val(r)) THEN ThrowTypeError(r.s) ELSE WebReadLifecycle(r.s, prototype, i + 1, (WebLifecycle[i][1] :> Val(r)) @@ acc)
+WebReadLifecycle(s, prototype, names, i, acc) ==
+  IF i > Len(names) THEN Ok(s, acc) ELSE
+  LET r == Get(s, prototype, names[i][2]) IN
+  IF IsAbrupt(r) THEN r ELSE IF Val(r) = Undefined THEN WebReadLifecycle(r.s, prototype, names, i + 1, acc)
+  ELSE IF ~IsCallable(r.s, Val(r)) THEN ThrowTypeError(r.s) ELSE WebReadLifecycle(r.s, prototype, names, i + 1, (names[i][1] :> Val(r)) @@ acc)
 WebReadStrings(s, constructor, key) ==
   LET v == Get(s, constructor, key)
       r == WebConvert(v.s, Val(v), [k |-> "sequence", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]])
@@ -36497,13 +37100,15 @@ WebReadStrings(s, constructor, key) ==
 WebReadDefinition(s, constructor) ==
   LET prototype == Get(s, constructor, SV("prototype")) IN
   IF IsAbrupt(prototype) THEN prototype ELSE IF ~IsObject(Val(prototype)) THEN ThrowTypeError(prototype.s) ELSE
-  LET callbacks == WebReadLifecycle(prototype.s, Val(prototype), 1, <<>>) IN IF IsAbrupt(callbacks) THEN callbacks ELSE
+  LET callbacks == WebReadLifecycle(prototype.s, Val(prototype), WebLifecycle, 1, <<>>) IN IF IsAbrupt(callbacks) THEN callbacks ELSE
   LET observed == IF "attributeChangedCallback" \in DOMAIN Val(callbacks) THEN WebReadStrings(callbacks.s, constructor, SV("observedAttributes"))
                   ELSE Ok(callbacks.s, {}) IN IF IsAbrupt(observed) THEN observed ELSE
   LET disabled == WebReadStrings(observed.s, constructor, SV("disabledFeatures")) IN IF IsAbrupt(disabled) THEN disabled ELSE
   LET associated == Get(disabled.s, constructor, SV("formAssociated")) IN IF IsAbrupt(associated) THEN associated ELSE
-  IF ToBooleanValue(Val(associated)) THEN WebStopWhere("a form-associated custom element")
-  ELSE Ok(associated.s, [constructor |-> constructor, callbacks |-> Val(callbacks), observed |-> Val(observed), stack |-> <<>>,
+  LET isAssociated == ToBooleanValue(Val(associated))
+      forms == IF isAssociated THEN WebReadLifecycle(associated.s, Val(prototype), WebFormLifecycle, 1, <<>>) ELSE Ok(associated.s, <<>>)
+  IN IF IsAbrupt(forms) THEN forms
+  ELSE Ok(IF isAssociated THEN SetWebState(forms.s, [hasAssociated |-> TRUE, hasForms |-> TRUE]) ELSE forms.s, [constructor |-> constructor, isAssociated |-> isAssociated, callbacks |-> Val(callbacks) @@ Val(forms), observed |-> Val(observed), stack |-> <<>>,
                          isShadowless |-> N("shadow") \in Val(disabled), isInternalless |-> N("internals") \in Val(disabled)])
 WebDefinitionsOf(s, registry) == SelectSeq(WebState(s).definitions, LAMBDA x : x.registry = registry)
 WebUpgradeIn(s, registry, documents, i) ==
@@ -36678,10 +37283,11 @@ WebRemoveQuietly(s, node) ==
       s0 == IF WebState(s).hasFrames THEN WebCloseFrames(s, WebIncludingDescendants(s, node)) ELSE s
       s1 == WebDropLink(WebFocusRemoved(WebBeforeRemove(s0, node), node), node)
       s2 == IF WebState(s).hasForms \/ WebState(s).hasParserForm THEN WebControlsRemoved(s1, node, parent) ELSE s1
-      s3 == IF WebState(s2).hasShadows THEN WebSlotsRemoved(s2, node, parent) ELSE s2
+      s3 == WebStyleChanged(IF WebState(s2).hasShadows THEN WebSlotsRemoved(s2, node, parent) ELSE s2, parent)
       s4 == IF WebState(s3).definitions = <<>> THEN s3 ELSE IF WebIsConnected(s3, parent)
             THEN WebCallbackEach(s3, WebIncludingDescendants(s3, node), "disconnectedCallback", <<>>) ELSE s3
-  IN IF WebState(s4).hasObservers THEN WebAddTransient(s4, node, parent) ELSE s4
+      s5 == IF WebState(s4).hasOverlays THEN WebOverlaysRemoved(s4, WebIncludingDescendants(s4, node)) ELSE s4
+  IN IF WebState(s5).hasObservers THEN WebAddTransient(s5, node, parent) ELSE s5
 WebRemoveEachQuietly(s, nodes) == IF nodes = <<>> THEN s ELSE WebRemoveEachQuietly(WebRemoveQuietly(s, Head(nodes)), Tail(nodes))
 WebSetDocuments(s, nodes, doc) ==
   IF nodes = <<>> THEN s
@@ -36715,7 +37321,8 @@ WebInsertWith(s, node, parent, child, isSuppressed) ==
       noted == IF WebState(s1).hasScoped THEN WebNoteScoped(s1, entered) ELSE s1
       s2 == WebConnect(IF WebState(s1).definitions = <<>> THEN noted ELSE WebCustomConnected(noted, entered), entered)
   IN IF nodes = <<>> THEN s ELSE IF ~WebIsConnected(s1, parent) THEN s1
-     ELSE IF WebIsHtml(s1, parent, {N("script")}) THEN WebConnectScript(s2, parent) ELSE s2
+     ELSE IF WebIsHtml(s1, parent, {N("script")}) THEN WebConnectScript(s2, parent) ELSE WebStyleChanged(s2, parent)
+WebStyleChanged(s, node) == IF WebIsHtml(s, node, {N("style")}) /\ WebIsConnected(s, node) THEN WebLoadStyle(s, node) ELSE s
 WebInsertEach(s, nodes, parent, child, doc) ==
   IF nodes = <<>> THEN s ELSE
   LET s1 == WebPutLink(WebAdopt(s, Head(nodes), doc), Head(nodes), parent, child)
@@ -36902,8 +37509,10 @@ WebReplaceData(s, node, offset, count, data) ==
       end == IntegerMin(offset + count, Len(old))
       s1 == WebQueueRecord(s, "characterData", node, [WebMutation EXCEPT !.old = Str(old)])
       s2 == SetSlots(s1, node, [data |-> SubSeq(old, 1, offset) \o data \o SubSeq(old, end + 1, Len(old))])
-  IN Ok(IF WebState(s2).ranges = <<>> THEN s2
-        ELSE WebMoveRanges(s2, [kind |-> "data", node |-> node, parent |-> Absent, offset |-> offset, count |-> end - offset, length |-> Len(data)]), Undefined)
+      parent == O(s, node).slots.parent
+      s3 == IF parent = Null THEN s2 ELSE WebStyleChanged(s2, parent)
+  IN Ok(IF WebState(s2).ranges = <<>> THEN s3
+        ELSE WebMoveRanges(s3, [kind |-> "data", node |-> node, parent |-> Absent, offset |-> offset, count |-> end - offset, length |-> Len(data)]), Undefined)
 WebSetData(s, node, data) == WebReplaceData(s, node, 0, Len(O(s, node).slots.data), data).s
 WebCount(s, this, v) ==
   LET length == Len(O(s, this).slots.data) IN IF v.value.k = "int" /\ v.value.i <= length THEN v.value.i ELSE length
@@ -37125,9 +37734,10 @@ WebAttachShadow(s, element, init, registry) ==
 Element_attachShadow(s, this, a) ==
   LET doc == O(s, this).slots.doc
       registry == IF "customElementRegistry" \in DOMAIN a[1] THEN a[1]["customElementRegistry"] ELSE WebDocumentRegistry(s, doc)
-  IN IF WebIsForeignRegistry(s, registry, doc) THEN WebThrow(s, "NotSupportedError") ELSE WebAttachShadow(s, this, [mode |-> IF a[1]["mode"] = SV("open") THEN "open" ELSE "closed",
+  IN IF WebIsForeignRegistry(s, registry, doc) THEN WebThrow(s, "NotSupportedError") ELSE WebMarkInternal(this, WebAttachShadow(s, this, [mode |-> IF a[1]["mode"] = SV("open") THEN "open" ELSE "closed",
                                  assignment |-> IF a[1]["slotAssignment"] = SV("manual") THEN "manual" ELSE "named",
-                                 delegates |-> a[1]["delegatesFocus"], clonable |-> a[1]["clonable"], serializable |-> a[1]["serializable"]], registry)
+                                 delegates |-> a[1]["delegatesFocus"], clonable |-> a[1]["clonable"], serializable |-> a[1]["serializable"]], registry))
+WebMarkInternal(element, r) == IF IsAbrupt(r) \/ WebCustomState(r.s, element) \in {"precustomized", "custom"} THEN r ELSE Ok(SetSlots(r.s, Val(r), [isInternal |-> FALSE]), Val(r))
 Element_get_shadowRoot(s, this) ==
   LET shadow == WebShadowOf(s, this) IN Ok(s, IF shadow = Null \/ O(s, shadow).slots.mode = "closed" THEN Null ELSE shadow)
 ShadowRoot_get_mode(s, this) == Ok(s, IF O(s, this).slots.mode = "open" THEN SV("open") ELSE SV("closed"))
@@ -37243,9 +37853,12 @@ WebAttrChanged(changed, element, attr, old, value) ==
       controlled == IF attr.ns = Null THEN WebControlChanged(WebUnlink(s, element, attr.local), element, attr.local, old, IF value = Null THEN Absent ELSE value.value) ELSE s
       reacted == IF WebState(s).definitions = <<>> THEN controlled
                  ELSE WebEnqueueCallback(controlled, element, "attributeChangedCallback", <<Str(attr.local), IF old = Absent THEN Null ELSE Str(old), value, attr.ns>>)
-      s1 == IF WebState(s).hasShadows /\ attr.ns = Null THEN WebSlotAttrChanged(reacted, element, attr.local) ELSE reacted IN
+      noted == IF WebState(s).hasAssociated /\ attr.ns = Null THEN WebAssociatedChanged(reacted, element, attr.local) ELSE reacted
+      shown == IF WebState(s).hasOverlays /\ attr.ns = Null /\ attr.local = N("popover") THEN WebPopoverChanged(noted, element, old) ELSE noted
+      s1 == IF WebState(s).hasShadows /\ attr.ns = Null THEN WebSlotAttrChanged(shown, element, attr.local) ELSE shown IN
   IF attr.ns = Null /\ Len(attr.local) > 2 /\ SubSeq(attr.local, 1, 2) = N("on") /\ O(s, element).slots.ns = WebHtmlNamespace
   THEN WebHandlerSet(s1, element, SubSeq(attr.local, 3, Len(attr.local)), IF value = Null THEN Null ELSE [type |-> "raw", value |-> value.value]).s
+  ELSE IF attr.ns = Null /\ WebIsHtml(s, element, {N("link")}) THEN WebLinkChanged(s1, element, attr.local, value)
   ELSE IF WebIsHtml(s, element, WebFramers) /\ attr.ns = Null THEN WebFrameChanged(s1, element, attr.local)
   ELSE IF WebIsHtml(s, element, WebLoaders \cup {N("script")}) /\ attr.ns = Null /\ attr.local \in WebLoadAttributes
           /\ WebPageOfNode(s, element) # 0
@@ -37388,7 +38001,8 @@ Window_get_document(s, this) == Ok(s, WebPage(s).document)
 WebSetText(s, element, local, units) == Ok(WebPutAttr(s, element, Null, Null, local, units), Undefined)
 WebDropAttr(s, element, local) ==
   LET i == WebAttrAt(s, element, Null, local) IN Ok(IF i = 0 THEN s ELSE WebRemoveAttr(s, element, i), Undefined)
-WebReflectGet(s, this, r) ==
+WebReflectGet(s, this, r) == IF WebIs(s, this, "ElementInternals") THEN WebInternalsGet(s, this, r) ELSE WebReflectAttr(s, this, r)
+WebReflectAttr(s, this, r) ==
   LET text == WebAttrOrAbsent(s, this, r.name)
       units == IF text = Absent THEN <<>> ELSE text
       default == IF r.default # Absent THEN r.default ELSE IF r.mode = "ReflectNonNegative" THEN IntV(-1) ELSE IntV(IF r.mode \in {"ReflectPositive", "ReflectPositiveWithFallback"} THEN 1 ELSE 0)
@@ -37407,7 +38021,8 @@ WebReflectGet(s, this, r) ==
        [] r.t.k = "interface" /\ r.t.name = "DOMTokenList" ->
             WebSame(s, this, "tokens " \o r.attribute[2], "DOMTokenList", [element |-> this, local |-> r.name])
        [] OTHER -> WebStop(r.attribute)
-WebReflectSet(s, this, r, v) ==
+WebReflectSet(s, this, r, v) == IF WebIs(s, this, "ElementInternals") THEN WebInternalsSet(s, this, r, v) ELSE WebReflectAttrSet(s, this, r, v)
+WebReflectAttrSet(s, this, r, v) ==
   LET isPositive == r.mode \in {"ReflectPositive", "ReflectPositiveWithFallback"}
       isInRange == v.value.k = "int" /\ v.value.i >= (IF isPositive THEN 1 ELSE 0)
       number == IF isInRange THEN v ELSE IF r.default # Absent THEN r.default ELSE IntV(IF isPositive THEN 1 ELSE 0)
@@ -38092,6 +38707,7 @@ WebNodes(s, this) ==
   IN CASE filter.kind = "static" -> filter.nodes
        [] filter.kind = "children" -> WebChildren(s, slots.root)
        [] filter.kind \in {"controls", "fieldset", "formNamed", "labels", "options", "selected"} -> WebFormNodes(s, slots.root, filter)
+       [] filter.kind \in {"tableRows", "childrenNamed"} -> WebTableNodes(s, slots.root, filter)
        [] filter.kind = "elements" -> WebElementChildren(s, slots.root)
        [] OTHER -> SelectSeq(WebDescendants(s, slots.root), LAMBDA node : WebMatches(s, node, filter))
 WebCollection(s, name, root, filter) == LET made == WebAlloc(s, name, [root |-> root, filter |-> filter]) IN Ok(made.s, made.v)
@@ -38283,7 +38899,7 @@ CssToken(in, i) ==
       block == CssTokens(in, i + 1, CssClosers[c], <<>>)
       Char == [i |-> i + 1, v |-> [t |-> "char", v |-> c]]
   IN CASE c = 47 /\ CssAt(in, i + 1) = 42 -> [i |-> CssCommentEnd(in, i + 2), v |-> Absent]
-       [] c \in {9, 10, 32} -> [i |-> CssSkipSpace(in, i), v |-> [t |-> "space"]]
+       [] c \in {9, 10, 32} -> [i |-> CssSkipSpace(in, i), v |-> [t |-> "space", raw |-> SubSeq(in, i, CssSkipSpace(in, i) - 1)]]
        [] c \in {34, 39} -> CssString(in, i + 1, c, <<>>)
        [] c = 35 /\ (CssIsName(CssAt(in, i + 1)) \/ CssIsEscape(in, i + 1)) ->
             [i |-> name.i, v |-> IF CssStartsName(in, i + 1) THEN [t |-> "hash", v |-> name.v] ELSE [t |-> "digits", v |-> name.v]]
@@ -38353,31 +38969,35 @@ CssCompound(ts, i, acc, ctx) ==
       isElement == CssIsChar(ts, i, 58) /\ CssIsChar(ts, i + 1, 58)
   IN CASE acc = <<>> /\ (CssIsNamePart(ts, i) \/ CssIsChar(ts, i, 124)) ->
             LET names == IF "names" \in DOMAIN ctx THEN ctx.names ELSE <<>>
-                prefix == IF type.ns = "undeclared" THEN ts[i].v ELSE <<>>
-                isNamed == type.ns \in {"undeclared", "default"} /\ prefix \in DOMAIN names
+                written == IF type.ns = "undeclared" THEN ts[i].v ELSE <<>>
+                isNamed == type.ns \in {"undeclared", "default"} /\ written \in DOMAIN names
+                isMain == isNamed /\ <<>> \in DOMAIN names /\ (IF isNamed /\ <<>> \in DOMAIN names THEN names[<<>>] = names[written] ELSE FALSE)
+                prefix == IF isMain THEN <<>> ELSE written
             IN IF type.ns = "undeclared" /\ (type.i = i \/ ~isNamed) THEN Bad
-               ELSE Add(type.i, [k |-> "type", ns |-> IF isNamed THEN "named" ELSE type.ns, name |-> type.v, lower |-> IF type.v = Absent THEN Absent ELSE WebLower(type.v),
+               ELSE Add(type.i, [k |-> "type", ns |-> IF isNamed THEN "named" ELSE IF type.ns = "any" /\ <<>> \notin DOMAIN names THEN "default" ELSE type.ns, name |-> type.v, lower |-> IF type.v = Absent THEN Absent ELSE WebLower(type.v),
                                  url |-> IF isNamed THEN names[prefix] ELSE <<>>, prefix |-> prefix])
        [] CssIsChar(ts, i, 38) -> Add(i + 1, [k |-> "nest"])
        [] CssIsType(ts, i, "hash") -> Add(i + 1, [k |-> "id", name |-> ts[i].v])
        [] CssIsChar(ts, i, 46) -> Add(i + 2, IF CssIsType(ts, i + 1, "ident") THEN [k |-> "class", names |-> <<ts[i + 1].v>>] ELSE Absent)
-       [] CssIsType(ts, i, "block") -> Add(i + 1, IF ts[i].v = 91 THEN CssAttribute(CssTrim(ts[i].args)) ELSE Absent)
+       [] CssIsType(ts, i, "block") -> Add(i + 1, IF ts[i].v = 91 THEN CssAttribute(CssTrim(ts[i].args), IF "names" \in DOMAIN ctx THEN ctx.names ELSE <<>>) ELSE Absent)
        [] isElement /\ (CssIsType(ts, i + 2, "ident") \/ CssIsType(ts, i + 2, "function")) -> Add(i + 3, IF ctx.isReal THEN Absent ELSE CssPseudoElement(ts[i + 2]))
        [] CssIsChar(ts, i, 58) /\ CssIsType(ts, i + 1, "ident") ->
             Add(i + 2, IF WebLower(ts[i + 1].v) \notin CssOldElements THEN CssPseudo(ts[i + 1]) ELSE IF ctx.isReal THEN Absent ELSE CssPseudoElement(ts[i + 1]))
        [] CssIsChar(ts, i, 58) /\ CssIsType(ts, i + 1, "function") -> Add(i + 2, CssPseudoFunction(ts[i + 1], ctx))
        [] CssIsChar(ts, i, 58) \/ CssIsType(ts, i, "other") \/ CssIsType(ts, i, "comment") \/ CssIsType(ts, i, "at") \/ CssIsType(ts, i, "url") -> Bad
        [] OTHER -> [i |-> i, v |-> acc]
-CssAttribute(ts) ==
+CssAttribute(ts, names) ==
   LET name == CssQualified(ts, 1)
+      prefix == ts[1].v
+      isNamed == name.ns = "undeclared" /\ name.i > 1 /\ prefix \in DOMAIN names
       i == CssPast(ts, name.i)
       hasMark == CssIsType(ts, i, "char") /\ ts[i].v \in {36, 42, 94, 124, 126}
       equals == IF hasMark THEN i + 1 ELSE i
       value == CssPast(ts, equals + 1)
       flag == CssPast(ts, value + 1)
       case == IF CssIsType(ts, flag, "ident") THEN WebLower(ts[flag].v) ELSE <<>>
-      simple == [k |-> "attribute", ns |-> name.ns, name |-> name.v, lower |-> WebLower(name.v), op |-> 0, value |-> <<>>, case |-> <<>>]
-  IN CASE name.ns = "undeclared" \/ name.v = Absent -> Absent
+      simple == [k |-> "attribute", prefix |-> IF isNamed THEN prefix ELSE <<>>, url |-> IF isNamed THEN names[prefix] ELSE <<>>, ns |-> IF isNamed THEN "named" ELSE name.ns, name |-> name.v, lower |-> WebLower(name.v), op |-> 0, value |-> <<>>, case |-> <<>>]
+  IN CASE (name.ns = "undeclared" /\ ~isNamed) \/ name.v = Absent -> Absent
        [] i > Len(ts) -> simple
        [] ~CssIsChar(ts, equals, 61) \/ ~(CssIsType(ts, value, "ident") \/ CssIsType(ts, value, "string")) -> Absent
        [] flag > Len(ts) \/ (case \in {<<105>>, <<115>>} /\ CssPast(ts, flag + 1) > Len(ts)) ->
@@ -38388,7 +39008,11 @@ CssPseudoElement(token) ==
       isKnown == IF token.t = "function" THEN name \in CssElementFunctions /\ CssTrim(token.args) # <<>>
                  ELSE name \in CssElements \/ (Len(name) > 8 /\ SubSeq(name, 1, 8) = N("-webkit-"))
       host == CssCompound(CssTrim(token.args), 1, <<>>, [isReal |-> TRUE, isInHas |-> FALSE, isRelative |-> FALSE])
-  IN IF ~isKnown \/ (token.t = "function" /\ name = N("slotted") /\ (host.v \in {Absent, <<>>} \/ host.i <= Len(CssTrim(token.args)))) THEN Absent
+      args == CssNoSpace(token.args)
+      isNameless == name = N("highlight") /\ ~(Len(args) = 1 /\ args[1].t = "ident")
+      isTransition == token.t = "function" /\ Len(name) > 15 /\ SubSeq(name, 1, 15) = N("view-transition")
+      isLoose == isTransition /\ ~((CssIsChar(args, 1, 42) \/ CssIsType(args, 1, "ident") \/ CssIsChar(args, 1, 46)) /\ \A i \in DOMAIN args : args[i].t = "ident" \/ (args[i].t = "char" /\ args[i].v \in {42, 46}))
+  IN IF ~isKnown \/ (token.t = "function" /\ (isNameless \/ isLoose)) \/ (token.t = "function" /\ name = N("slotted") /\ (host.v \in {Absent, <<>>} \/ host.i <= Len(CssTrim(token.args)))) THEN Absent
      ELSE [k |-> "element", name |-> name, args |-> IF token.t = "function" THEN CssTrim(token.args) ELSE Absent, host |-> IF token.t = "function" THEN host.v ELSE Absent]
 CssMayFollow(simple) == simple.k = "element" \/ (simple.k = "pseudo" /\ simple.name \in {"active", "focus", "focus-visible", "focus-within", "hover"})
 CssPseudo(token) == LET name == WebLower(token.v) IN IF name \in DOMAIN CssPseudos THEN [k |-> "pseudo", name |-> CssPseudos[name], word |-> name, args |-> Absent] ELSE Absent
@@ -38496,7 +39120,7 @@ CssMatchesAttribute(x, attr, isHtml) ==
       sought == IF isFolded THEN WebLower(x.value) ELSE x.value
       size == Len(sought)
       isPrefix == Len(value) >= size /\ SubSeq(value, 1, size) = sought
-  IN /\ x.ns = "any" \/ attr.ns = Null
+  IN /\ x.ns = "any" \/ attr.ns = (IF x.ns = "named" THEN Str(x.url) ELSE Null)
      /\ attr.local = (IF isHtml THEN x.lower ELSE x.name)
      /\ CASE x.op = 0 -> TRUE
           [] x.op = 61 -> value = sought
@@ -38546,7 +39170,8 @@ CssIsInRange(range, tag, i, j) ==
     [] OTHER -> Len(tag[j]) # 1 /\ CssIsInRange(range, tag, i, j + 1)
 WebIsDisabled(s, node) ==
   LET parent == O(s, node).slots.parent IN
-  CASE ~WebIsHtml(s, node, WebCanDisable) -> FALSE
+  CASE ~WebIsHtml(s, node, WebCanDisable) /\ ~WebIsListed(s, node) -> FALSE
+    [] WebIsHtml(s, node, {N("object"), N("output")}) -> FALSE
     [] WebAttrAt(s, node, Null, N("disabled")) # 0 -> TRUE
     [] WebIsHtml(s, node, {N("option")}) -> parent # Null /\ WebIsHtml(s, parent, {N("optgroup")}) /\ WebAttrAt(s, parent, Null, N("disabled")) # 0
     [] WebIsHtml(s, node, {N("optgroup")}) -> FALSE
@@ -38579,7 +39204,7 @@ CssMatchesPseudo(s, name, node, scope) ==
        [] name = "last-of-type" -> Nth(TRUE, TRUE)
        [] name = "only-of-type" -> Nth(FALSE, TRUE) /\ Nth(TRUE, TRUE)
        [] name = "any-link" -> WebIsHtml(s, node, {N("a"), N("area")}) /\ WebAttrAt(s, node, Null, N("href")) # 0
-       [] name = "enabled" -> WebIsHtml(s, node, WebCanDisable) /\ ~WebIsDisabled(s, node)
+       [] name = "enabled" -> (WebIsHtml(s, node, WebCanDisable) \/ (WebIsListed(s, node) /\ ~WebIsHtml(s, node, {N("object"), N("output")}))) /\ ~WebIsDisabled(s, node)
        [] name = "disabled" -> WebIsDisabled(s, node)
        [] name = "defined" ->
             \/ slots.ns # WebHtmlNamespace \/ WebCustomState(s, node) = "custom"
@@ -38596,6 +39221,11 @@ CssMatchesPseudo(s, name, node, scope) ==
        [] name = "checked" ->
             \/ WebIsHtml(s, node, {N("option")}) /\ WebFlag(s, node, "isSelected")
             \/ WebIsHtml(s, node, {N("input")}) /\ WebFlag(s, node, "isChecked") /\ WebInputType(s, node) \in {N("checkbox"), N("radio")}
+       [] name \in {"valid", "invalid", "user-valid", "user-invalid", "in-range", "out-of-range", "read-write", "read-only", "placeholder-shown", "default", "indeterminate", "blank"} -> CssMatchesInput(s, name, node)
+       [] name = "popover-open" -> WebIs(s, node, "HTMLElement") /\ WebIsShowing(s, node)
+       [] name = "modal" -> WebIs(s, node, "HTMLElement") /\ WebIsModal(s, node)
+       [] name = "open" -> WebIsHtml(s, node, {N("details"), N("dialog")}) /\ WebAttrAt(s, node, Null, N("open")) # 0
+       [] name = "fullscreen" -> FALSE
        [] OTHER -> WebStopWhere("the selector :" \o name)
 CssScope(s, node) == IF WebIs(s, node, "Document") THEN WebDocumentElement(s, node) ELSE node
 CssFirst(s, list, node, root, scope) ==
@@ -38672,7 +39302,7 @@ WebFormOwner(s, node) ==
   LET slots == O(s, node).slots
       sought == WebById(s, WebRoot(s, node), WebAttrOf(s, node, N("form")))
   IN IF "parserForm" \in DOMAIN slots THEN slots.parserForm
-     ELSE IF WebIsHtml(s, node, WebListed) /\ WebAttrAt(s, node, Null, N("form")) # 0 /\ WebIsConnected(s, node)
+     ELSE IF WebAttrAt(s, node, Null, N("form")) # 0 /\ WebIsListed(s, node) /\ WebIsConnected(s, node)
      THEN IF sought # Null /\ WebIsHtml(s, sought, {N("form")}) THEN sought ELSE Null
      ELSE WebAncestor(s, node, {N("form")})
 WebAssociate(s, node, form, parent) ==
@@ -38863,7 +39493,7 @@ WebControlChanged(s, node, local, old, value) ==
 WebControlsInserted(s, nodes) ==
   IF nodes = <<>> THEN s ELSE
   LET node == Head(nodes)
-      s1 == CASE ~WebIsHtml(s, node, WebStateful) -> s
+      s1 == CASE ~WebIsHtml(s, node, WebStateful) -> IF WebState(s).hasAssociated THEN WebNoteEach(s, <<node>>) ELSE s
               [] WebIsHtml(s, node, {N("option")}) ->
                    IF WebFlag(s, node, "isSelected") THEN WebSetSelected(s, node, TRUE) ELSE WebResetSelectedness(s, WebSelectOf(s, node))
               [] OTHER -> WebSettleRadio(s, node)
@@ -38871,8 +39501,9 @@ WebControlsInserted(s, nodes) ==
 WebControlsRemoved(s, node, parent) ==
   LET nodes == WebInclusiveDescendants(s, node)
       s1 == IF WebState(s).hasParserForm THEN WebDissociate(s, nodes) ELSE s
+      s2 == IF WebState(s1).hasAssociated THEN WebNoteEach(WebNoteEach(s1, nodes), WebInclusiveDescendants(s1, WebRoot(s1, parent))) ELSE s1
       select == IF WebIsHtml(s, parent, {N("select")}) THEN parent ELSE WebAncestor(s, parent, {N("select")})
-  IN IF select = Null \/ ~\E x \in Range(nodes) : WebIsHtml(s, x, {N("option")}) THEN s1 ELSE WebResetSelectedness(s1, select)
+  IN IF select = Null \/ ~\E x \in Range(nodes) : WebIsHtml(s, x, {N("option")}) THEN s2 ELSE WebResetSelectedness(s2, select)
 WebCloneState(s, node, copy) ==
   LET slots == O(s, node).slots
       kept == DOMAIN slots \cap {"value", "isDirty", "isChecked", "isCheckedDirty", "isIndeterminate", "isStarted"}
@@ -38887,7 +39518,8 @@ WebResetEach(s, nodes) ==
                    IN WebSetChecked(s2, node, WebHasAttr(s, node, N("checked")))
               [] WebIsHtml(s, node, {N("select")}) -> WebResetSelectedness(WebResetOptions(s, options), node)
               [] WebIsHtml(s, node, {N("textarea")}) -> SetSlots(DropSlot(s, node, "value"), node, [isDirty |-> FALSE])
-              [] WebIsHtml(s, node, {N("output")}) -> WebStopWhere("the reset of an output element")
+              [] WebIsHtml(s, node, {N("output")}) -> WebOutputReset(s, node)
+              [] WebIsListed(s, node) /\ ~WebIsHtml(s, node, WebListed) -> WebEnqueueCallback(s, node, "formResetCallback", <<>>)
               [] OTHER -> s
   IN WebResetEach(s1, Tail(nodes))
 WebResetOptions(s, options) ==
@@ -38900,7 +39532,7 @@ HTMLFormElement_reset(s, this, a) ==
   IF WebFlag(s, this, "isResetting") THEN Ok(s, Undefined)
   ELSE Ok(SetSlots(WebResetForm(SetSlots(s, this, [isResetting |-> TRUE]), this), this, [isResetting |-> FALSE]), Undefined)
 WebControls(s, form, names) ==
-  SelectSeq(WebInclusiveDescendants(s, WebRoot(s, form)), LAMBDA x : WebIsHtml(s, x, names) /\ WebFormOwner(s, x) = form)
+  SelectSeq(WebInclusiveDescendants(s, WebRoot(s, form)), LAMBDA x : (WebIsHtml(s, x, names) \/ (N("fieldset") \in names /\ WebIsListed(s, x))) /\ WebFormOwner(s, x) = form)
 WebIsImageButton(s, node) == WebIsHtml(s, node, {N("input")}) /\ WebInputType(s, node) = N("image")
 WebFormElements(s, form) == SelectSeq(WebControls(s, form, WebListed), LAMBDA x : ~WebIsImageButton(s, x))
 WebHasName(s, node, name) == name # <<>> /\ (WebAttrOf(s, node, N("id")) = name \/ WebAttrOf(s, node, N("name")) = name)
@@ -38928,7 +39560,7 @@ WebFormNodes(s, form, filter) ==
   CASE filter.kind = "controls" -> WebFormElements(s, form)
     [] filter.kind = "formNamed" ->
          SelectSeq(IF filter.isImage THEN WebControls(s, form, {N("img")}) ELSE WebFormElements(s, form), LAMBDA x : WebHasName(s, x, filter.name))
-    [] filter.kind = "fieldset" -> SelectSeq(WebDescendants(s, form), LAMBDA x : WebIsHtml(s, x, WebListed) /\ (filter.name = <<>> \/ WebHasName(s, x, filter.name)))
+    [] filter.kind = "fieldset" -> SelectSeq(WebDescendants(s, form), LAMBDA x : WebIs(s, x, "Element") /\ WebIsListed(s, x) /\ (filter.name = <<>> \/ WebHasName(s, x, filter.name)))
     [] filter.kind = "options" -> WebOptions(s, form)
     [] filter.kind = "selected" -> WebSelected(s, form)
     [] filter.kind = "labels" -> SelectSeq(WebInclusiveDescendants(s, WebRoot(s, form)), LAMBDA x : WebIsHtml(s, x, {N("label")}) /\ WebLabeled(s, x) = form)
@@ -39072,6 +39704,7 @@ HTMLOptionsCollection_set_selectedIndex(s, this, v) == HTMLSelectElement_set_sel
 WebIsLabelable(s, node) ==
   \/ WebIsHtml(s, node, {N("button"), N("meter"), N("output"), N("progress"), N("select"), N("textarea")})
   \/ WebIsHtml(s, node, {N("input")}) /\ WebInputType(s, node) # N("hidden")
+  \/ WebIs(s, node, "Element") /\ WebIsListed(s, node) /\ ~WebIsHtml(s, node, WebListed)
 WebLabeled(s, label) ==
   LET sought == WebById(s, WebRoot(s, label), WebAttrOf(s, label, N("for")))
       inside == SelectSeq(WebDescendants(s, label), LAMBDA x : WebIsLabelable(s, x))
@@ -39134,7 +39767,7 @@ WebActivate(s, target, event) ==
        [] isInput /\ type \in {N("checkbox"), N("radio")} ->
             IF WebIsConnected(s, target) THEN WebFireWith(changed, target, "Event", N("change"), [bubbles |-> True]).s ELSE s
        [] WebIsDisabled(s, target) \/ ~isActive -> s
-       [] \E name \in {N("popovertarget"), N("commandfor"), N("command")} : WebHasAttr(s, target, name) -> WebStopWhere("a button with a command or a popover")
+       [] \E name \in {N("popovertarget"), N("commandfor"), N("command")} : WebHasAttr(s, target, name) -> WebActivateTarget(s, target)
        [] form = Null -> s
        [] type \in {N("submit"), N("image")} -> WebSubmit(s, form, target)
        [] type = N("reset") -> HTMLFormElement_reset(s, form, <<>>).s
@@ -39180,10 +39813,11 @@ WebClick(s, element) ==
 HTMLElement_click(s, this, a) ==
   Ok(IF WebIsHtml(s, this, WebCanDisable \ {N("optgroup"), N("option")}) /\ WebIsDisabled(s, this) THEN s ELSE WebClick(s, this), Undefined)
 WebIsBarred(s, node) ==
-  \/ ~WebIsHtml(s, node, {N("button"), N("input"), N("select"), N("textarea")}) \/ WebIsDisabled(s, node)
+  \/ ~WebIsHtml(s, node, {N("button"), N("input"), N("select"), N("textarea")}) /\ (WebIsHtml(s, node, WebListed) \/ ~WebIsListed(s, node))
+  \/ WebIsDisabled(s, node)
   \/ WebIsHtml(s, node, {N("input")}) /\ WebInputType(s, node) \in {N("hidden"), N("reset"), N("button")}
   \/ WebIsHtml(s, node, {N("button")}) /\ WebButtonType(s, node) # N("submit")
-  \/ WebIsHtml(s, node, {N("input"), N("textarea")}) /\ WebHasAttr(s, node, N("readonly"))
+  \/ ~WebIsHtml(s, node, {N("button"), N("select")}) /\ WebHasAttr(s, node, N("readonly"))
   \/ WebAncestor(s, node, {N("datalist")}) # Null
 WebCustomError(s, node) == LET slots == O(s, node).slots IN IF "customError" \in DOMAIN slots THEN slots.customError ELSE <<>>
 WebIsMissing(s, node) ==
@@ -39202,26 +39836,18 @@ WebIsMissing(s, node) ==
        [] type = N("file") -> isRequired
        [] type \in {N("hidden"), N("range"), N("color"), N("submit"), N("image"), N("reset"), N("button")} -> FALSE
        [] OTHER -> isRequired /\ isMutable /\ WebControlValue(s, node) = <<>>
-WebIsUnchecked(s, node) ==
-  WebIsHtml(s, node, {N("input")}) /\ WebControlValue(s, node) # <<>> /\
-  LET type == WebInputType(s, node) IN
-  \/ type \in {N("url"), N("email")} \/ (WebHasAttr(s, node, N("pattern")) /\ WebValueMode(type) = "value")
-  \/ type \in {N("number"), N("date"), N("month"), N("week"), N("time"), N("datetime-local")}
-WebFlaws(s, node) ==
-  IF WebIsUnchecked(s, node) THEN WebStopWhere("the constraints of an input element's value")
-  ELSE (IF WebCustomError(s, node) = <<>> THEN {} ELSE {"customError"}) \cup (IF WebIsMissing(s, node) THEN {"valueMissing"} ELSE {})
 WebValidity(s, this) == WebSame(s, this, "validity", "ValidityState", [element |-> this])
 WebHasFlaw(s, this, name) == Ok(s, Bool(name \in WebFlaws(s, O(s, this).slots.element)))
 ValidityState_get_valueMissing(s, this) == WebHasFlaw(s, this, "valueMissing")
 ValidityState_get_typeMismatch(s, this) == WebHasFlaw(s, this, "typeMismatch")
 ValidityState_get_patternMismatch(s, this) == WebHasFlaw(s, this, "patternMismatch")
-ValidityState_get_tooLong(s, this) == Ok(s, False)
-ValidityState_get_tooShort(s, this) == Ok(s, False)
+ValidityState_get_tooLong(s, this) == WebHasFlaw(s, this, "tooLong")
+ValidityState_get_tooShort(s, this) == WebHasFlaw(s, this, "tooShort")
 ValidityState_get_rangeUnderflow(s, this) == WebHasFlaw(s, this, "rangeUnderflow")
 ValidityState_get_rangeOverflow(s, this) == WebHasFlaw(s, this, "rangeOverflow")
 ValidityState_get_stepMismatch(s, this) == WebHasFlaw(s, this, "stepMismatch")
-ValidityState_get_badInput(s, this) == Ok(s, False)
-ValidityState_get_customError(s, this) == Ok(s, Bool(WebCustomError(s, O(s, this).slots.element) # <<>>))
+ValidityState_get_badInput(s, this) == WebHasFlaw(s, this, "badInput")
+ValidityState_get_customError(s, this) == WebHasFlaw(s, this, "customError")
 ValidityState_get_valid(s, this) == Ok(s, Bool(WebFlaws(s, O(s, this).slots.element) = {}))
 WebCheck(s, node) ==
   IF WebIsBarred(s, node) \/ WebFlaws(s, node) = {} THEN Ok(s, True) ELSE Ok(WebFireWith(s, node, "Event", N("invalid"), [cancelable |-> True]).s, False)
@@ -39234,7 +39860,7 @@ WebWillValidate(s, this) == Ok(s, Bool(~WebIsBarred(s, this)))
 WebSetCustomError(s, this, a) == Ok(SetSlots(s, this, [customError |-> HtmlInput(a[1].value)]), Undefined)
 WebMessage(s, this) ==
   IF WebIsBarred(s, this) \/ WebFlaws(s, this) = {} THEN Ok(s, EmptyStr)
-  ELSE IF WebFlaws(s, this) = {"customError"} THEN Ok(s, Str(WebCustomError(s, this))) ELSE WebStopWhere("a browser's validation message")
+  ELSE Ok(s, Str(IF "customError" \in WebFlaws(s, this) THEN WebCustomError(s, this) ELSE WebFlawText(WebFlaws(s, this))))
 HTMLButtonElement_get_willValidate(s, this) == WebWillValidate(s, this)
 HTMLButtonElement_get_validity(s, this) == WebValidity(s, this)
 HTMLButtonElement_get_validationMessage(s, this) == WebMessage(s, this)
@@ -39395,6 +40021,210 @@ Document_createEvent(s, this, a) ==
   IN CASE interface = "" -> WebThrow(s, "NotSupportedError")
        [] interface \notin DOMAIN WebEventInits -> WebStopWhere("createEvent of an event without a constructor")
        [] OTHER -> Ok(SetSlots(event.s, event.v, [isTrusted |-> FALSE, isInitialized |-> FALSE]), event.v)
+WebDayTime(units) ==
+  LET fraction == Len(units) > 8 IN
+  MakeTime(NumFromInt(WebNumberAt(units, 1, 2)), NumFromInt(WebNumberAt(units, 4, 2)), NumFromInt(IF Len(units) > 5 THEN WebNumberAt(units, 7, 2) ELSE 0),
+           NumFromInt(IF fraction THEN WebNumberAt(SubSeq(units, 10, Len(units)) \o <<48, 48, 48>>, 1, 3) ELSE 0))
+WebDateDay(units) ==
+  LET n == WebYearSize(units) IN MakeDay(NumFromInt(WebNumberAt(units, 1, n)), NumFromInt(WebNumberAt(units, n + 2, 2) - 1), NumFromInt(WebNumberAt(units, n + 5, 2)))
+WebWeekDay(year, week) ==
+  LET fourth == NumToInt(MakeDay(NumFromInt(year), PosZero, NumFromInt(4))) IN fourth - ((fourth + 3) % 7) + 7 * (week - 1)
+WebValueNumber(type, units) ==
+  LET n == WebYearSize(units)
+      local == WebLocalTime(units)
+      split == CHOOSE i \in DOMAIN local : local[i] = 84
+  IN CASE type \in {N("number"), N("range")} -> IF WebIsFloat(units) THEN StrToNum(units) ELSE Absent
+       [] type = N("date") -> IF WebIsDate(units) THEN MakeDate(WebDateDay(units), PosZero) ELSE Absent
+       [] type = N("month") -> IF WebIsMonth(units) THEN NumFromInt((WebNumberAt(units, 1, n) - 1970) * 12 + WebNumberAt(units, n + 2, 2) - 1) ELSE Absent
+       [] type = N("week") -> IF WebIsWeek(units) THEN MakeDate(NumFromInt(WebWeekDay(WebNumberAt(units, 1, n), WebNumberAt(units, n + 3, 2))), PosZero) ELSE Absent
+       [] type = N("time") -> IF WebIsTime(units) THEN WebDayTime(units) ELSE Absent
+       [] type = N("datetime-local") -> IF local = <<>> THEN Absent ELSE MakeDate(WebDateDay(SubSeq(local, 1, split - 1)), WebDayTime(SubSeq(local, split + 1, Len(local))))
+       [] OTHER -> Absent
+WebPadded(n, size) == LET text == NumToString(NumFromInt(n)) IN [i \in 1..(IF Len(text) < size THEN size - Len(text) ELSE 0) |-> 48] \o text
+WebYearText(year, month) == WebPadded(year, 4) \o <<45>> \o WebPadded(month + 1, 2)
+WebDateText(fields) == WebYearText(fields.year, fields.month) \o <<45>> \o WebPadded(fields.date, 2)
+WebTimeText(fields) ==
+  WebPadded(fields.hour, 2) \o <<58>> \o WebPadded(fields.minute, 2)
+  \o (IF fields.second = 0 /\ fields.ms = 0 THEN <<>> ELSE <<58>> \o WebPadded(fields.second, 2)) \o (IF fields.ms = 0 THEN <<>> ELSE <<46>> \o WebPadded(fields.ms, 3))
+WebNumberValue(type, n) ==
+  LET fields == DateFields(n)
+      day == Day(n)
+      thursday == DateFields(NumMultiply(NumFromInt(day - ((day + 3) % 7) + 3), NumFromInt(MsPerDay)))
+      months == NumToInt(n)
+      isYear == NumIsFinite(n) /\ (type = N("time") \/ (type = N("month") /\ NumLess(NumAbs(n), NumFromInt(3285488))) \/ (type # N("month") /\ NumLess(NumAbs(n), StrToNum(N("8640000000000001")))))
+  IN CASE type \in {N("number"), N("range")} -> NumToString(n)
+       [] ~isYear -> <<>>
+       [] type = N("month") -> IF 1970 + (months \div 12) < 1 THEN <<>> ELSE WebYearText(1970 + (months \div 12), months % 12)
+       [] type = N("time") -> WebTimeText(DateFields(NumFromInt(NumModInt(n, MsPerDay))))
+       [] fields.year < 1 -> <<>>
+       [] type = N("date") -> WebDateText(fields)
+       [] type = N("week") -> WebPadded(thursday.year, 4) \o <<45, 87>> \o WebPadded((Day(NumMultiply(NumFromInt(day - ((day + 3) % 7) + 3), NumFromInt(MsPerDay))) - DayFromYear(thursday.year)) \div 7 + 1, 2)
+       [] OTHER -> WebDateText(fields) \o <<84>> \o WebTimeText(fields)
+WebBound(s, node, name) ==
+  LET type == WebInputType(s, node)
+      n == WebValueNumber(type, WebAttrOf(s, node, name))
+  IN IF n = Absent /\ type = N("range") THEN NumFromInt(IF name = N("min") THEN 0 ELSE 100) ELSE n
+WebStepScale(type) ==
+  CASE type = N("date") -> 86400000 [] type = N("week") -> 604800000 [] type \in {N("time"), N("datetime-local")} -> 1000 [] OTHER -> 1
+WebStepOf(s, node) ==
+  LET type == WebInputType(s, node)
+      text == WebAttrOrAbsent(s, node, N("step"))
+      n == IF text = Absent THEN Absent ELSE WebParseFloat(text)
+      default == IF type \in {N("time"), N("datetime-local")} THEN 60 ELSE 1
+      isWhole == type \notin {N("number"), N("range")}
+      used == IF n = Absent THEN NumFromInt(default) ELSE IF ~NumLess(PosZero, n) THEN NumFromInt(default) ELSE n
+      scaled == NumMultiply(used, NumFromInt(WebStepScale(type)))
+      rounded == MathFloor(NumAdd(scaled, NumDivide(NumFromInt(1), NumFromInt(2))))
+      \* A time's step counts whole milliseconds, a date's whole days.
+      unit == IF type \in {N("date"), N("month"), N("week")} THEN NumFromInt(WebStepScale(type)) ELSE NumFromInt(1)
+      whole == NumMultiply(MathFloor(NumAdd(NumDivide(scaled, unit), NumDivide(NumFromInt(1), NumFromInt(2)))), unit)
+  IN IF text # Absent /\ WebLower(IF text = Absent THEN <<>> ELSE text) = N("any") THEN Absent ELSE IF ~isWhole THEN scaled ELSE IF NumLess(whole, unit) THEN unit ELSE whole
+WebStepBase(s, node) ==
+  LET type == WebInputType(s, node)
+      low == WebValueNumber(type, WebAttrOf(s, node, N("min")))
+      value == WebValueNumber(type, WebAttrOf(s, node, N("value")))
+  IN IF low # Absent THEN low ELSE IF value # Absent THEN value ELSE IF type = N("week") THEN NumFromInt(-259200000) ELSE PosZero
+WebAligned(n, base, step, side) ==
+  LET steps == NumDivide(NumSubtract(n, base), step)
+      near == MathFloor(NumAdd(steps, NumDivide(NumFromInt(1), NumFromInt(2))))
+      isNear == NumLess(NumAbs(NumSubtract(steps, near)), StrToNum(N("5.9604644775390625e-8")))
+      count == IF isNear THEN near ELSE IF side = "below" THEN MathFloor(steps) ELSE NumAdd(MathFloor(steps), NumFromInt(1))
+  IN [isIt |-> isNear, v |-> IF isNear THEN n ELSE NumAdd(base, NumMultiply(count, step))]
+WebTidied(n) == IF NumIsIntegral(n) THEN n ELSE StrToNum(NumToPrecision(n, 15))
+WebStepBy(s, this, count, isUp) ==
+  LET type == WebInputType(s, this)
+      step == WebStepOf(s, this)
+      base == WebStepBase(s, this)
+      low == WebBound(s, this, N("min"))
+      high == WebBound(s, this, N("max"))
+      lowest == IF low = Absent THEN Absent ELSE WebAligned(low, base, step, "above").v
+      highest == IF high = Absent THEN Absent ELSE WebAligned(high, base, step, "below").v
+      isBarren == low # Absent /\ high # Absent /\ (NumLess(high, low) \/ NumLess(high, lowest))
+      given == WebValueNumber(type, WebControlValue(s, this))
+      start == IF given = Absent THEN PosZero ELSE given
+      aligned == WebAligned(start, base, step, IF isUp THEN "above" ELSE "below")
+      delta == NumMultiply(count.value, step)
+      moved == IF ~aligned.isIt THEN aligned.v ELSE IF isUp THEN NumAdd(start, delta) ELSE NumSubtract(start, delta)
+      above == IF low # Absent THEN IF NumLess(moved, low) THEN lowest ELSE moved ELSE moved
+      clamped == IF high # Absent THEN IF NumLess(high, above) THEN highest ELSE above ELSE above
+      isBack == IF isUp THEN NumLess(clamped, start) ELSE NumLess(start, clamped)
+  IN IF type \notin WebNumberTypes \/ step = Absent THEN WebThrow(s, "InvalidStateError")
+     ELSE IF isBarren \/ isBack THEN Ok(s, Undefined)
+     ELSE Ok(WebSetControlValue(SetSlots(s, this, [isDirty |-> TRUE]), this, WebNumberValue(type, WebTidied(clamped))), Undefined)
+HTMLInputElement_stepUp(s, this, a) == WebStepBy(s, this, a[1], TRUE)
+HTMLInputElement_stepDown(s, this, a) == WebStepBy(s, this, a[1], FALSE)
+HTMLInputElement_get_valueAsNumber(s, this) ==
+  LET n == WebValueNumber(WebInputType(s, this), WebControlValue(s, this)) IN Ok(s, Num(IF WebInputType(s, this) \notin WebNumberTypes THEN NaN ELSE IF n = Absent THEN NaN ELSE n))
+HTMLInputElement_set_valueAsNumber(s, this, v) ==
+  LET type == WebInputType(s, this)
+      n == v.value
+      text == IF NumIsNaN(n) THEN <<>> ELSE WebNumberValue(type, n)
+  IN IF ~NumIsNaN(n) /\ ~NumIsFinite(n) THEN ThrowTypeError(s) ELSE IF type \notin WebNumberTypes THEN WebThrow(s, "InvalidStateError")
+     ELSE Ok(WebSetControlValue(SetSlots(s, this, [isDirty |-> TRUE]), this, text), Undefined)
+HTMLInputElement_get_valueAsDate(s, this) ==
+  LET type == WebInputType(s, this)
+      n == WebValueNumber(type, WebControlValue(s, this))
+      time == IF type = N("month") THEN MakeDate(MakeDay(NumFromInt(1970), n, NumFromInt(1)), PosZero) ELSE n
+      made == Alloc(s, MakeObject(Intrinsic(s, "DatePrototype"), "date", [data |-> time]))
+  IN IF type \notin WebDateTypes \/ n = Absent THEN Ok(s, Null) ELSE Ok(made.s, made.v)
+HTMLInputElement_set_valueAsDate(s, this, v) ==
+  LET type == WebInputType(s, this)
+      isDate == IsObject(v) /\ HasClass(s, v, "date")
+      time == O(s, v).slots.data
+      fields == DateFields(time)
+      n == IF type = N("month") THEN NumFromInt((fields.year - 1970) * 12 + fields.month) ELSE time
+      text == IF v = Null THEN <<>> ELSE IF NumIsNaN(time) THEN <<>> ELSE WebNumberValue(type, n)
+  IN IF type \notin WebDateTypes THEN WebThrow(s, "InvalidStateError") ELSE IF v # Null /\ ~isDate THEN ThrowTypeError(s)
+     ELSE Ok(WebSetControlValue(SetSlots(s, this, [isDirty |-> TRUE]), this, text), Undefined)
+WebIsEmail(units) ==
+  LET ats == {i \in DOMAIN units : units[i] = 64}
+      at == CHOOSE i \in ats : TRUE
+      labels == WebSplitOn(SubSeq(units, at + 1, Len(units)), 46)
+      Alphanumeric == WebAsciiDigits \cup 65..90 \cup 97..122
+      IsLabel(label) == Len(label) \in 1..63 /\ Range(label) \subseteq Alphanumeric \cup {45} /\ label[1] # 45 /\ label[Len(label)] # 45
+  IN Cardinality(ats) = 1 /\ (IF ats = {} THEN FALSE ELSE at > 1 /\ Range(SubSeq(units, 1, at - 1)) \subseteq WebEmailUnits /\ \A i \in DOMAIN labels : IsLabel(labels[i]))
+WebEmails(s, node, value) ==
+  IF WebInputType(s, node) = N("email") /\ WebHasAttr(s, node, N("multiple")) THEN LET list == WebSplitOn(value, 44) IN [i \in DOMAIN list |-> WebStrip(list[i])] ELSE <<value>>
+WebFitsPattern(s, pattern, values) ==
+  LET bare == RegExpCreate(s, Str(pattern), SV("v"))
+      made == RegExpCreate(s, Str(N("^(?:") \o pattern \o N(")$")), SV("v"))
+      Fits(value) == LET r == RegExpBuiltinExec(made.s, Val(made), Str(value)) IN Val(r) # Null
+  IN IF IsAbrupt(bare) \/ IsAbrupt(made) THEN TRUE ELSE \A i \in DOMAIN values : Fits(values[i])
+WebValueFlaws(s, node) ==
+  LET type == WebInputType(s, node)
+      value == WebControlValue(s, node)
+      values == WebEmails(s, node, value)
+      pattern == WebAttrOrAbsent(s, node, N("pattern"))
+      n == WebValueNumber(type, value)
+      low == WebBound(s, node, N("min"))
+      high == WebBound(s, node, N("max"))
+      step == WebStepOf(s, node)
+      isReversed == type = N("time") /\ low # Absent /\ high # Absent /\ (IF low = Absent \/ high = Absent THEN FALSE ELSE NumLess(high, low))
+      isUnder == IF low = Absent THEN FALSE ELSE NumLess(n, low)
+      isOver == IF high = Absent THEN FALSE ELSE NumLess(high, n)
+      isWrongType == (type = N("url") /\ ~WebParseUrl(value, Absent).ok) \/ (type = N("email") /\ \E i \in DOMAIN values : ~WebIsEmail(values[i]))
+      hasPattern == type \in {N("text"), N("search"), N("url"), N("tel"), N("email"), N("password")} /\ pattern # Absent
+      numeric == IF type \notin WebNumberTypes \/ n = Absent THEN {}
+                 ELSE (IF (IF isReversed THEN isUnder /\ isOver ELSE isUnder) THEN {"rangeUnderflow"} ELSE {}) \cup (IF (IF isReversed THEN isUnder /\ isOver ELSE isOver) THEN {"rangeOverflow"} ELSE {})
+                      \cup (IF (IF step = Absent THEN TRUE ELSE WebAligned(n, WebStepBase(s, node), step, "below").isIt) THEN {} ELSE {"stepMismatch"})
+  IN IF ~WebIsHtml(s, node, {N("input")}) \/ WebValueMode(type) # "value" \/ value = <<>> THEN {}
+     ELSE (IF isWrongType THEN {"typeMismatch"} ELSE {}) \cup (IF hasPattern /\ (IF hasPattern THEN ~WebFitsPattern(s, pattern, values) ELSE FALSE) THEN {"patternMismatch"} ELSE {}) \cup numeric
+WebFlaws(s, node) ==
+  IF WebIsAssociated(s, node) THEN WebSlotOr(s, node, "flaws", {})
+  ELSE (IF WebCustomError(s, node) = <<>> THEN {} ELSE {"customError"}) \cup (IF WebIsMissing(s, node) THEN {"valueMissing"} ELSE {}) \cup WebValueFlaws(s, node)
+WebFlawText(flaws) ==
+  CASE "valueMissing" \in flaws -> N("Please fill out this field.") [] "typeMismatch" \in flaws -> N("Please enter a value of the right type.")
+    [] "patternMismatch" \in flaws -> N("Please match the requested format.") [] "rangeUnderflow" \in flaws -> N("Value is too low.") [] "rangeOverflow" \in flaws -> N("Value is too high.")
+    [] OTHER -> N("Please enter a valid value.")
+WebHasRange(s, node) ==
+  LET type == WebInputType(s, node) IN
+  WebIsHtml(s, node, {N("input")}) /\ (IF WebIsHtml(s, node, {N("input")}) THEN type \in WebNumberTypes /\ ~WebIsBarred(s, node) /\ (WebBound(s, node, N("min")) # Absent \/ WebBound(s, node, N("max")) # Absent) ELSE FALSE)
+WebIsValidity(s, node, isValid) ==
+  LET controls == WebDescendants(s, node)
+      IsBad(x) == IF ~(WebIs(s, x, "Element") /\ (WebIsHtml(s, x, WebListed) \/ WebIsAssociated(s, x))) THEN FALSE ELSE ~WebIsBarred(s, x) /\ WebFlaws(s, x) # {}
+  IN CASE WebIsHtml(s, node, {N("form")}) -> (\A x \in Range(WebControls(s, node, WebListed)) : ~IsBad(x)) = isValid
+       [] WebIsHtml(s, node, {N("fieldset")}) -> (\A x \in Range(controls) : ~IsBad(x)) = isValid
+       [] ~(WebIsHtml(s, node, WebListed) \/ WebIsAssociated(s, node)) \/ WebIsBarred(s, node) -> FALSE
+       [] OTHER -> (WebFlaws(s, node) = {}) = isValid
+WebIsMutable(s, node) ==
+  LET isText == WebIsHtml(s, node, {N("input")}) /\ (IF WebIsHtml(s, node, {N("input")}) THEN WebInputType(s, node) \in (WebNumberTypes \ {N("range")}) \cup {N("text"), N("search"), N("url"), N("tel"), N("email"), N("password")} ELSE FALSE)
+      isEditable == WebAttrAt(s, node, Null, N("contenteditable")) # 0 /\ WebLower(WebAttrOf(s, node, N("contenteditable"))) \in {<<>>, N("true"), N("plaintext-only")}
+      above == O(s, node).slots.parent
+      isEditing == WebAttrAt(s, node, Null, N("contenteditable")) = 0 /\ above # Null /\ (IF above = Null THEN FALSE ELSE WebIs(s, above, "HTMLElement") /\ WebIsMutableHost(s, above))
+  IN IF isText \/ WebIsHtml(s, node, {N("textarea")}) THEN ~WebIsDisabled(s, node) /\ ~WebHasAttr(s, node, N("readonly")) ELSE O(s, node).slots.ns = WebHtmlNamespace /\ (isEditable \/ isEditing)
+WebIsMutableHost(s, node) ==
+  LET text == WebAttrOrAbsent(s, node, N("contenteditable"))
+      parent == O(s, node).slots.parent
+  IN IF text # Absent THEN WebLower(text) \in {<<>>, N("true"), N("plaintext-only")} ELSE parent # Null /\ (IF parent = Null THEN FALSE ELSE WebIs(s, parent, "HTMLElement") /\ WebIsMutableHost(s, parent))
+ElementContentEditable_get_isContentEditable(s, this) == Ok(s, Bool(WebIsMutableHost(s, this)))
+WebIsPlaceholder(s, node) ==
+  \/ WebIsHtml(s, node, {N("textarea")}) /\ WebHasAttr(s, node, N("placeholder")) /\ WebRawValue(s, node) = <<>>
+  \/ WebIsHtml(s, node, {N("input")}) /\ WebHasAttr(s, node, N("placeholder")) /\ (IF WebIsHtml(s, node, {N("input")}) THEN WebInputType(s, node) \in {N("text"), N("search"), N("url"), N("tel"), N("email"), N("password"), N("number")} /\ WebControlValue(s, node) = <<>> ELSE FALSE)
+WebIsDefault(s, node) ==
+  LET form == WebFormOwner(s, node)
+      IsSubmit(x) == (WebIsHtml(s, x, {N("button")}) /\ WebButtonType(s, x) = N("submit")) \/ (WebIsHtml(s, x, {N("input")}) /\ WebInputType(s, x) \in {N("submit"), N("image")})
+      buttons == SelectSeq(WebControls(s, form, {N("button"), N("input")}), IsSubmit)
+  IN CASE WebIsHtml(s, node, {N("option")}) -> WebHasAttr(s, node, N("selected"))
+       [] ~WebIsHtml(s, node, {N("button"), N("input")}) -> FALSE
+       [] IsSubmit(node) -> form # Null /\ (IF form = Null THEN FALSE ELSE buttons[1] = node)
+       [] OTHER -> WebIsHtml(s, node, {N("input")}) /\ WebInputType(s, node) \in {N("checkbox"), N("radio")} /\ WebHasAttr(s, node, N("checked"))
+WebIsIndeterminate(s, node) ==
+  CASE WebIsHtml(s, node, {N("progress")}) -> ~WebHasAttr(s, node, N("value"))
+    [] ~WebIsHtml(s, node, {N("input")}) -> FALSE
+    [] WebInputType(s, node) = N("checkbox") -> WebFlag(s, node, "isIndeterminate")
+    [] WebInputType(s, node) = N("radio") -> WebAttrOf(s, node, N("name")) # <<>> /\ ~WebFlag(s, node, "isChecked") /\ \A x \in Range(WebRadioGroup(s, node)) : ~WebFlag(s, x, "isChecked")
+    [] OTHER -> FALSE
+CssMatchesInput(s, name, node) ==
+  CASE name \in {"valid", "invalid"} -> WebIsValidity(s, node, name = "valid")
+    [] name \in {"user-valid", "user-invalid"} -> FALSE
+    [] name = "in-range" -> WebHasRange(s, node) /\ (IF WebHasRange(s, node) THEN WebFlaws(s, node) \cap {"rangeUnderflow", "rangeOverflow"} = {} ELSE FALSE)
+    [] name = "out-of-range" -> WebHasRange(s, node) /\ (IF WebHasRange(s, node) THEN WebFlaws(s, node) \cap {"rangeUnderflow", "rangeOverflow"} # {} ELSE FALSE)
+    [] name = "read-write" -> WebIsMutable(s, node)
+    [] name = "read-only" -> ~WebIsMutable(s, node)
+    [] name = "placeholder-shown" -> WebIsPlaceholder(s, node)
+    [] name = "default" -> WebIsDefault(s, node)
+    [] name = "indeterminate" -> WebIsIndeterminate(s, node)
+    [] name = "blank" -> FALSE
 WebDocumentUrl(s, doc) == WebParseUrl(O(s, doc).slots.url, Empty).url
 WebPageUrl(s) == WebDocumentUrl(s, WebPage(s).document)
 WebBaseElement(s, doc) ==
@@ -39510,8 +40340,337 @@ WebBase64Decode(units) ==
                   IN SubSeq(<<n \div 65536, (n \div 256) % 256, n % 256>>, 1, IF i + 3 <= size THEN 3 ELSE size - i)
   IN IF size % 4 = 1 \/ \E i \in DOMAIN digits : digits[i] < 0 THEN Absent
      ELSE FoldLeftSeq([k \in 1..((size + 3) \div 4) |-> Group(4 * k - 3)])
+WebIsAssociated(s, node) ==
+  LET slots == O(s, node).slots
+      i == IF "definition" \in DOMAIN slots THEN slots.definition ELSE 0
+  IN i # 0 /\ (IF i = 0 THEN FALSE ELSE WebState(s).definitions[i].isAssociated)
+WebIsListed(s, node) == WebIsHtml(s, node, WebListed) \/ (WebState(s).hasAssociated /\ WebIs(s, node, "HTMLElement") /\ (IF WebIs(s, node, "HTMLElement") THEN WebIsAssociated(s, node) ELSE FALSE))
+WebNoteAssociated(s, node) ==
+  LET form == WebFormOwner(s, node)
+      isDisabled == WebIsDisabled(s, node)
+      s1 == IF form = WebSlotOr(s, node, "lastForm", Null) THEN s ELSE WebEnqueueCallback(SetSlots(s, node, [lastForm |-> form]), node, "formAssociatedCallback", <<form>>)
+  IN IF isDisabled = WebSlotOr(s, node, "lastDisabled", FALSE) THEN s1 ELSE WebEnqueueCallback(SetSlots(s1, node, [lastDisabled |-> isDisabled]), node, "formDisabledCallback", <<Bool(isDisabled)>>)
+WebNoteEach(s, nodes) ==
+  WebFold(LAMBDA acc, node : IF WebIs(acc, node, "HTMLElement") /\ (IF WebIs(acc, node, "HTMLElement") THEN WebIsAssociated(acc, node) ELSE FALSE) THEN WebNoteAssociated(acc, node) ELSE acc, s, nodes)
+WebAssociatedChanged(s, element, local) ==
+  IF local \notin {N("id"), N("form"), N("disabled")} THEN s ELSE WebNoteEach(s, WebInclusiveDescendants(s, IF local = N("disabled") THEN element ELSE WebRoot(s, element)))
+HTMLElement_attachInternals(s, this, a) ==
+  LET slots == O(s, this).slots
+      i == IF "definition" \in DOMAIN slots THEN slots.definition ELSE 0
+      made == WebAlloc(s, "ElementInternals", [target |-> this, strings |-> <<>>, elements |-> <<>>])
+      known == WebDefinitionAt(s, WebRegistryOf(s, this), slots.local, Absent)
+  IN CASE WebIsValue(s, this) # Absent \/ slots.ns # WebHtmlNamespace \/ (i = 0 /\ known = 0) -> WebThrow(s, "NotSupportedError")
+       [] WebState(s).definitions[IF i = 0 THEN known ELSE i].isInternalless \/ "internals" \in DOMAIN slots -> WebThrow(s, "NotSupportedError")
+       [] WebCustomState(s, this) \notin {"precustomized", "custom"} -> WebThrow(s, "NotSupportedError")
+       [] OTHER -> Ok(SetSlots(made.s, this, [internals |-> made.v]), made.v)
+WebTargetOf(s, this) == O(s, this).slots.target
+ElementInternals_get_shadowRoot(s, this) ==
+  LET shadow == WebShadowOf(s, WebTargetOf(s, this)) IN Ok(s, IF shadow = Null THEN Null ELSE IF WebSlotOr(s, shadow, "isInternal", TRUE) THEN shadow ELSE Null)
+WebOnAssociated(s, this, r) == IF WebIsAssociated(s, WebTargetOf(s, this)) THEN r ELSE WebThrow(s, "NotSupportedError")
+ElementInternals_setFormValue(s, this, a) ==
+  LET IsData(v) == IF IsObject(v) THEN WebIs(s, v, "FormData") ELSE FALSE
+      Kept(v) == IF IsData(v) THEN [k |-> "entries", entries |-> O(s, v).slots.entries] ELSE [k |-> "value", v |-> v]
+  IN WebOnAssociated(s, this, Ok(SetSlots(s, WebTargetOf(s, this), [submission |-> Kept(a[1]), formState |-> Kept(IF a[2] = Absent THEN a[1] ELSE a[2])]), Undefined))
+ElementInternals_get_form(s, this) == WebOnAssociated(s, this, Ok(s, WebFormOwner(s, WebTargetOf(s, this))))
+ElementInternals_setValidity(s, this, a) ==
+  LET target == WebTargetOf(s, this)
+      flaws == {name \in WebFlawNames : a[1][name] = True}
+      message == IF a[2] = Absent THEN <<>> ELSE a[2].value
+      isInside == a[3] = Absent \/ (IF a[3] = Absent THEN TRUE ELSE a[3] # target /\ WebIsIncludingAncestor(s, target, a[3]))
+  IN WebOnAssociated(s, this,
+       IF flaws # {} /\ message = <<>> THEN ThrowTypeError(s) ELSE IF ~isInside THEN WebThrow(s, "NotFoundError")
+       ELSE Ok(SetSlots(s, target, [flaws |-> flaws, flawText |-> IF flaws = {} THEN <<>> ELSE message]), Undefined))
+ElementInternals_get_willValidate(s, this) == WebOnAssociated(s, this, WebWillValidate(s, WebTargetOf(s, this)))
+ElementInternals_get_validity(s, this) == WebOnAssociated(s, this, WebValidity(s, WebTargetOf(s, this)))
+ElementInternals_get_validationMessage(s, this) == WebOnAssociated(s, this, Ok(s, Str(WebSlotOr(s, WebTargetOf(s, this), "flawText", <<>>))))
+ElementInternals_checkValidity(s, this, a) == WebOnAssociated(s, this, WebCheck(s, WebTargetOf(s, this)))
+ElementInternals_reportValidity(s, this, a) == ElementInternals_checkValidity(s, this, a)
+ElementInternals_get_labels(s, this) == WebOnAssociated(s, this, WebLabels(s, WebTargetOf(s, this)))
+ElementInternals_get_states(s, this) == WebSame(s, this, "states", "CustomStateSet", <<>>)
+WebHasState(s, node, name) ==
+  LET internals == WebSlotOr(s, node, "internals", Absent)
+      states == IF internals = Absent THEN Absent ELSE WebSlotOr(s, internals, "states", Absent)
+  IN IF states = Absent THEN FALSE ELSE Str(name) \in Range(WebLikeItems(s, states))
+WebInternalsGet(s, this, r) ==
+  LET slots == O(s, this).slots
+      Live(list) == SelectSeq(list, LAMBDA one : WebIsInScope(s, slots.target, one))
+      array == CreateArrayFromList(s, slots.elements[r.name])
+  IN IF r.t.t.k = "DOMString" THEN Ok(s, IF r.name \in DOMAIN slots.strings THEN slots.strings[r.name] ELSE Null)
+     ELSE IF r.name \notin DOMAIN slots.elements THEN Ok(s, Null)
+     ELSE IF r.t.t.k = "interface" THEN LET live == Live(slots.elements[r.name]) IN Ok(s, IF live = <<>> THEN Null ELSE live[1])
+     ELSE IF Live(slots.elements[r.name]) = slots.elements[r.name] THEN WebFrozen(s, this, r.name, slots.elements[r.name]) ELSE WebFrozen(s, this, r.name, Live(slots.elements[r.name]))
+WebFrozen(s, this, name, list) ==
+  LET kept == WebSlotOr(s, this, "arrays", <<>>)
+      made == CreateArrayFromList(s, list)
+      frozen == SetIntegrityLevel(made.s, Val(made), "frozen")
+  IN IF name \in DOMAIN kept /\ (IF name \in DOMAIN kept THEN kept[name].list = list ELSE FALSE) THEN Ok(s, kept[name].array)
+     ELSE Ok(SetSlots(frozen.s, this, [arrays |-> (name :> [list |-> list, array |-> Val(made)]) @@ kept]), Val(made))
+WebInternalsSet(s, this, r, v) ==
+  LET slots == O(s, this).slots
+      Without(held) == [name \in DOMAIN held \ {r.name} |-> held[name]]
+      isText == r.t.t.k = "DOMString"
+      list == IF r.t.t.k = "interface" THEN <<v>> ELSE v
+  IN IF isText THEN Ok(SetSlots(s, this, [strings |-> IF v = Null THEN Without(slots.strings) ELSE (r.name :> v) @@ slots.strings]), Undefined)
+     ELSE Ok(SetSlots(s, this, [elements |-> IF v = Null THEN Without(slots.elements) ELSE (r.name :> list) @@ slots.elements]), Undefined)
+WebTopLayer(s, doc) == WebSlotOr(s, doc, "topLayer", <<>>)
+WebLeaveTop(s, element) ==
+  LET doc == O(s, element).slots.doc IN SetSlots(s, doc, [topLayer |-> SelectSeq(WebTopLayer(s, doc), LAMBDA one : one # element)])
+WebEnterTop(s, element) ==
+  LET s1 == WebLeaveTop(s, element)
+      doc == O(s, element).slots.doc
+  IN SetWebState(SetSlots(s1, doc, [topLayer |-> Append(WebTopLayer(s1, doc), element)]), [hasOverlays |-> TRUE])
+WebQueueToggle(s, element, old, new, source) ==
+  LET waiting == WebSlotOr(s, element, "toggling", Absent)
+      from == IF waiting = Absent THEN old ELSE waiting.old
+      id == IF waiting = Absent THEN 1 ELSE waiting.id + 1
+  IN WebAddTimer(SetSlots(s, element, [toggling |-> [id |-> id, old |-> from]]), NumFromInt(0),
+                 [kind |-> "toggling", element |-> element, id |-> id, old |-> from, new |-> new, source |-> source]).s
+WebRunToggling(s, task) ==
+  LET waiting == WebSlotOr(s, task.element, "toggling", Absent) IN
+  IF (IF waiting = Absent THEN TRUE ELSE waiting.id # task.id) THEN s
+  ELSE WebFireWith(SetSlots(s, task.element, [toggling |-> Absent]), task.element, "ToggleEvent", N("toggle"), [oldState |-> Str(task.old), newState |-> Str(task.new), source |-> task.source]).s
+WebBeforeToggle(s, element, isOpening, source) ==
+  WebFireWith(s, element, "ToggleEvent", N("beforetoggle"), [cancelable |-> Bool(isOpening), oldState |-> IF isOpening THEN SV("closed") ELSE SV("open"),
+                                                              newState |-> IF isOpening THEN SV("open") ELSE SV("closed"), source |-> source])
+WebPopoverState(s, element) ==
+  LET text == WebAttrOrAbsent(s, element, N("popover"))
+      word == WebLower(text)
+  IN IF text = Absent THEN "none" ELSE IF word \in {<<>>, N("auto")} THEN "auto" ELSE IF word = N("hint") THEN "hint" ELSE "manual"
+WebIsShowing(s, element) == WebSlotOr(s, element, "isShowing", FALSE)
+WebModeOf(s, element) == WebSlotOr(s, element, "popoverMode", "none")
+WebIsModal(s, element) == WebSlotOr(s, element, "isModal", FALSE)
+WebShowingList(s, doc, mode) == SelectSeq(WebTopLayer(s, doc), LAMBDA one : WebModeOf(s, one) = mode /\ WebIsShowing(s, one))
+WebPopoverFits(s, element, isShown, doc) ==
+  CASE WebPopoverState(s, element) = "none" -> "NotSupportedError"
+    [] WebIsShowing(s, element) # isShown -> "no"
+    [] (~isShown /\ (~WebIsConnected(s, element) \/ ~WebIsActive(s, O(s, element).slots.doc))) \/ (doc # Null /\ O(s, element).slots.doc # doc)
+       \/ (WebIsHtml(s, element, {N("dialog")}) /\ WebIsModal(s, element)) \/ WebSlotOr(s, element, "isFullscreen", FALSE) -> "InvalidStateError"
+    [] OTHER -> "yes"
+WebPopoverEnd(s, fits, throws) == IF throws /\ fits \notin {"yes", "no"} THEN WebThrow(s, fits) ELSE Ok(s, Undefined)
+WebIsFlatWithin(s, node, above) == IF node = Null THEN FALSE ELSE node = above \/ WebIsFlatWithin(s, WebFlatParent(s, node), above)
+WebPopoverAbove(s, element, source) ==
+  LET doc == O(s, element).slots.doc
+      list == WebShowingList(s, doc, "auto") \o WebShowingList(s, doc, "hint")
+      at == {i \in DOMAIN list : (list[i] # element /\ WebIsFlatWithin(s, element, list[i])) \/ (source # Null /\ WebIsFlatWithin(s, source, list[i]))}
+  IN IF at = {} THEN Null ELSE list[CHOOSE i \in at : \A j \in at : i >= j]
+WebHideEach(s, popovers, refocuses, fires) == WebFold(LAMBDA acc, one : WebHidePopover(acc, one, refocuses, fires, FALSE, Null).s, s, popovers)
+WebReversed(list) == [i \in DOMAIN list |-> list[Len(list) + 1 - i]]
+WebHideStack(s, doc, endpoint, mode, refocuses, fires) ==
+  LET list == WebShowingList(s, doc, mode)
+      last == WebIndexIn(list, endpoint)
+      remaining == SubSeq(list, 1, last)
+      s1 == WebHideEach(s, WebReversed(SubSeq(list, last + 1, Len(list))), refocuses, fires)
+      left == SelectSeq(WebReversed(WebShowingList(s1, doc, mode)), LAMBDA one : one \notin Range(remaining))
+  IN IF list = <<>> THEN s ELSE WebHideEach(s1, left, refocuses, FALSE)
+WebHideUntil(s, doc, endpoint, refocuses, fires) ==
+  LET isHint == endpoint \in Range(WebShowingList(s, doc, "hint"))
+      s1 == WebHideStack(s, doc, endpoint, "hint", refocuses, fires)
+  IN WebHideStack(s1, doc, IF isHint THEN WebSlotOr(s, doc, "hintParent", Null) ELSE endpoint, "auto", refocuses, fires)
+WebHidePopover(s, element, refocuses, wantsEvents, throws, source) ==
+  LET fits == WebPopoverFits(s, element, TRUE, Null)
+      doc == O(s, element).slots.doc
+      isNested == WebSlotOr(s, element, "isHiding", FALSE)
+      fires == wantsEvents /\ ~isNested
+      Count(state, by) == SetSlots(state, doc, [hidingCount |-> WebSlotOr(state, doc, "hidingCount", 0) + by])
+      s1 == Count(SetSlots(s, element, [isHiding |-> TRUE]), 1)
+      Clean(state) == Count(IF isNested THEN state ELSE SetSlots(state, element, [isHiding |-> FALSE]), -1)
+      isAuto == element \in Range(WebShowingList(s, doc, "auto"))
+      isHint == element \in Range(WebShowingList(s, doc, "hint"))
+      hasMode == WebModeOf(s, element) \in {"auto", "hint"}
+      s2 == IF hasMode /\ isHint THEN WebHideStack(s1, doc, element, "hint", refocuses, fires) ELSE s1
+      s3 == IF hasMode /\ element = WebSlotOr(s2, doc, "hintParent", Null) THEN WebHideStack(s2, doc, Null, "hint", refocuses, fires) ELSE s2
+      s4 == IF hasMode /\ isAuto THEN WebHideStack(s3, doc, element, "auto", refocuses, fires) ELSE s3
+      fits2 == WebPopoverFits(s4, element, TRUE, doc)
+      s5 == IF fires THEN WebBeforeToggle(s4, element, FALSE, source).s ELSE s4
+      fits3 == IF fires THEN WebPopoverFits(s5, element, TRUE, doc) ELSE "yes"
+      s6 == SetSlots(WebLeaveTop(s5, element), element, [trigger |-> Null, popoverMode |-> "none", isShowing |-> FALSE])
+      s7 == IF element = WebSlotOr(s6, doc, "hintParent", Null) \/ WebShowingList(s6, doc, "hint") = <<>> THEN SetSlots(s6, doc, [hintParent |-> Null]) ELSE s6
+      s8 == IF fires THEN WebQueueToggle(s7, element, N("open"), N("closed"), source) ELSE s7
+      previous == WebSlotOr(s8, element, "lastFocus", Null)
+      focused == WebFocusedOf(s8, element)
+      isInside == focused # Null /\ WebIsIncludingAncestor(s8, element, focused)
+      s9 == IF previous = Null THEN s8 ELSE IF refocuses /\ isInside THEN WebFocusBack(SetSlots(s8, element, [lastFocus |-> Null]), previous) ELSE SetSlots(s8, element, [lastFocus |-> Null])
+  IN CASE fits # "yes" -> WebPopoverEnd(s, fits, throws)
+       [] fits2 # "yes" -> WebPopoverEnd(Clean(s4), fits2, throws)
+       [] fits3 # "yes" -> WebPopoverEnd(Clean(s5), fits3, throws)
+       [] OTHER -> Ok(Clean(s9), Undefined)
+WebFocusBack(s, element) == WebInPage(s, WebPageOfNode(s, element), LAMBDA t : WebFocusOn(t, element, <<<<>>>>)).s
+WebShowPopover(s, element, throws, source) ==
+  LET doc == O(s, element).slots.doc
+      fits == WebPopoverFits(s, element, FALSE, Null)
+      isBusy == WebSlotOr(s, doc, "isShowingPopover", FALSE) \/ WebSlotOr(s, doc, "hidingCount", 0) # 0
+      Clean(state) == SetSlots(state, doc, [isShowingPopover |-> FALSE])
+      fired == WebBeforeToggle(SetSlots(s, doc, [isShowingPopover |-> TRUE]), element, TRUE, source)
+      s1 == fired.s
+      fits1 == WebPopoverFits(s1, element, FALSE, doc)
+      type == WebPopoverState(s1, element)
+      isListed == type \in {"auto", "hint"}
+      above == IF isListed THEN WebPopoverAbove(s1, element, source) ELSE Null
+      mode == IF type = "auto" /\ above # Null /\ (IF above = Null THEN FALSE ELSE WebModeOf(s1, above) = "hint") THEN "hint" ELSE type
+      s2 == IF ~isListed THEN s1 ELSE LET hinted == WebHideStack(s1, doc, above, "hint", FALSE, TRUE) IN IF mode = "auto" THEN WebHideStack(hinted, doc, above, "auto", FALSE, TRUE) ELSE hinted
+      fits2 == IF ~isListed THEN "yes" ELSE IF WebPopoverState(s2, element) # type THEN "InvalidStateError" ELSE WebPopoverFits(s2, element, FALSE, doc)
+      restores == isListed /\ WebShowingList(s2, doc, "auto") \o WebShowingList(s2, doc, "hint") = <<>>
+      before == WebFocusedOf(s2, element)
+      s3 == WebEnterTop(SetSlots(s2, element, [lastFocus |-> Null, popoverMode |-> mode, trigger |-> source, isShowing |-> TRUE]), element)
+      s4 == IF mode = "hint" /\ above # Null /\ (IF above = Null THEN FALSE ELSE WebModeOf(s3, above) = "auto") THEN SetSlots(s3, doc, [hintParent |-> above]) ELSE s3
+      s5 == WebPopoverFocus(s4, element)
+      s6 == IF restores /\ WebPopoverState(s5, element) # "none" THEN SetSlots(s5, element, [lastFocus |-> before]) ELSE s5
+  IN CASE isBusy -> WebPopoverEnd(s, "InvalidStateError", throws)
+       [] fits # "yes" -> WebPopoverEnd(s, fits, throws)
+       [] Val(fired) = False -> Ok(Clean(s1), Undefined)
+       [] fits1 # "yes" -> WebPopoverEnd(Clean(s1), fits1, throws)
+       [] fits2 # "yes" -> WebPopoverEnd(Clean(s2), fits2, throws)
+       [] OTHER -> Ok(WebQueueToggle(Clean(s6), element, N("closed"), N("open"), source), Undefined)
+WebAutofocused(s, element) ==
+  LET inside == IF WebShadowOf(s, element) = Null THEN element ELSE WebShadowOf(s, element)
+      found == SelectSeq(WebDescendants(s, inside), LAMBDA x : WebIs(s, x, "Element") /\ WebAttrAt(s, x, Null, N("autofocus")) # 0 /\ WebFocusArea(s, x) # Null)
+  IN IF found = <<>> THEN Null ELSE WebFocusArea(s, found[1])
+WebPopoverFocus(s, element) ==
+  LET control == IF WebHasAttr(s, element, N("autofocus")) THEN element ELSE WebAutofocused(s, element) IN
+  IF WebIsHtml(s, element, {N("dialog")}) THEN WebDialogFocus(s, element) ELSE IF control = Null THEN s ELSE WebFocusBack(s, control)
+WebSourceOf(options) == IF "source" \in DOMAIN options THEN options["source"] ELSE Null
+HTMLElement_showPopover(s, this, a) == WebShowPopover(s, this, TRUE, WebSourceOf(a[1]))
+HTMLElement_hidePopover(s, this, a) == WebHidePopover(s, this, TRUE, TRUE, TRUE, Null)
+HTMLElement_togglePopover(s, this, a) ==
+  LET isFlag == a[1] \in {True, False}
+      force == IF isFlag THEN a[1] ELSE IF "force" \in DOMAIN a[1] THEN a[1]["force"] ELSE Null
+      source == IF isFlag THEN Null ELSE WebSourceOf(a[1])
+      isShown == WebIsShowing(s, this)
+      r == IF isShown /\ force \in {Null, False} THEN WebHidePopover(s, this, TRUE, TRUE, TRUE, Null) ELSE IF force \in {Null, True} THEN WebShowPopover(s, this, TRUE, source)
+           ELSE WebPopoverEnd(s, WebPopoverFits(s, this, isShown, Null), TRUE)
+  IN IF IsAbrupt(r) THEN r ELSE Ok(r.s, Bool(WebIsShowing(r.s, this)))
+WebOverlaysRemoved(s, nodes) ==
+  WebFold(LAMBDA acc, node : IF ~WebIs(acc, node, "HTMLElement") THEN acc
+                             ELSE LET hidden == IF WebIsShowing(acc, node) THEN WebHidePopover(acc, node, FALSE, FALSE, FALSE, Null).s ELSE acc
+                                  IN IF WebIsModal(hidden, node) THEN SetSlots(WebLeaveTop(hidden, node), node, [isModal |-> FALSE]) ELSE hidden, s, nodes)
+WebPopoverChanged(s, element, old) ==
+  LET State(text) == IF text = Absent THEN "none" ELSE IF WebLower(text) \in {<<>>, N("auto")} THEN "auto" ELSE IF WebLower(text) = N("hint") THEN "hint" ELSE "manual"
+      now == WebPopoverState(s, element)
+      type == IF old = Absent THEN Absent ELSE State(old)
+  IN IF ~WebIsShowing(s, element) \/ type = now THEN s ELSE IF now # "none" THEN WebHidePopover(s, element, TRUE, TRUE, FALSE, Null).s ELSE WebDropPopover(s, element)
+WebDropPopover(s, element) ==
+  LET doc == O(s, element).slots.doc
+      s1 == WebBeforeToggle(s, element, FALSE, Null).s
+      s2 == SetSlots(WebLeaveTop(s1, element), element, [trigger |-> Null, popoverMode |-> "none", isShowing |-> FALSE, lastFocus |-> Null])
+  IN WebQueueToggle(IF WebShowingList(s2, doc, "hint") = <<>> THEN SetSlots(s2, doc, [hintParent |-> Null]) ELSE s2, element, N("open"), N("closed"), Null)
+WebTabIndex(s, element) == LET n == WebAttrOrAbsent(s, element, N("tabindex")) IN IF n = Absent THEN PosZero ELSE LET v == WebParseInteger(n) IN IF v = Absent THEN PosZero ELSE v
+WebDialogFocus(s, dialog) ==
+  LET inside == IF WebShadowOf(s, dialog) = Null THEN dialog ELSE WebShadowOf(s, dialog)
+      areas == SelectSeq(WebDescendants(s, inside), LAMBDA x : WebIs(s, x, "Element") /\ WebFocusArea(s, x) # Null /\ ~NumLess(WebTabIndex(s, x), PosZero))
+      marked == WebAutofocused(s, dialog)
+      control == IF WebHasAttr(s, dialog, N("autofocus")) THEN dialog ELSE IF marked # Null THEN marked ELSE IF areas # <<>> THEN WebFocusArea(s, areas[1]) ELSE dialog
+  IN IF control = dialog THEN WebInPage(s, WebPageOfNode(s, dialog), LAMBDA t : [s |-> WebMoveFocus(t, dialog)]).s ELSE WebFocusBack(s, control)
+WebIsOpen(s, element) == WebHasAttr(s, element, N("open"))
+WebOpenDialog(s, dialog, isModal, source) ==
+  LET doc == O(s, dialog).slots.doc
+      isUnfit == ~WebIsActive(s, doc) \/ ~WebIsConnected(s, dialog) \/ WebIsShowing(s, dialog)
+      fired == WebBeforeToggle(s, dialog, TRUE, source)
+      s1 == fired.s
+      isStopped == Val(fired) = False \/ WebIsOpen(s1, dialog) \/ (isModal /\ (~WebIsConnected(s1, dialog) \/ WebIsShowing(s1, dialog)))
+      s2 == WebSetText(WebQueueToggle(s1, dialog, N("closed"), N("open"), source), dialog, N("open"), <<>>).s
+      s3 == IF isModal THEN WebEnterTop(SetSlots(s2, dialog, [isModal |-> TRUE]), dialog) ELSE s2
+      s4 == SetSlots(s3, dialog, [lastFocus |-> WebFocusedOf(s3, dialog)])
+      s5 == WebHideUntil(s4, doc, WebPopoverAbove(s4, dialog, Null), FALSE, TRUE)
+  IN CASE WebIsOpen(s, dialog) -> IF WebIsModal(s, dialog) = isModal THEN Ok(s, Undefined) ELSE WebThrow(s, "InvalidStateError")
+       [] isModal /\ isUnfit -> WebThrow(s, "InvalidStateError")
+       [] isStopped -> Ok(s1, Undefined)
+       [] OTHER -> Ok(IF WebIsActive(s5, doc) THEN WebDialogFocus(s5, dialog) ELSE s5, Undefined)
+HTMLDialogElement_show(s, this, a) == WebOpenDialog(s, this, FALSE, Null)
+HTMLDialogElement_showModal(s, this, a) == WebOpenDialog(s, this, TRUE, Null)
+WebCloseDialog(s, dialog, result, source) ==
+  LET s1 == WebBeforeToggle(s, dialog, FALSE, source).s
+      s2 == WebDropAttr(WebQueueToggle(s1, dialog, N("open"), N("closed"), source), dialog, N("open")).s
+      wasModal == WebIsModal(s2, dialog)
+      s3 == SetSlots(IF wasModal THEN WebLeaveTop(s2, dialog) ELSE s2, dialog, [isModal |-> FALSE, lastFocus |-> Null] @@ (IF result = Null THEN <<>> ELSE [returnValue |-> result]))
+      previous == WebSlotOr(s2, dialog, "lastFocus", Null)
+      focused == WebFocusedOf(s3, dialog)
+      isBack == previous # Null /\ (wasModal \/ (focused # Null /\ WebIsIncludingAncestor(s3, dialog, focused)))
+      s4 == IF isBack THEN WebFocusBack(s3, previous) ELSE s3
+  IN IF ~WebIsOpen(s, dialog) THEN s ELSE IF ~WebIsOpen(s1, dialog) THEN s1 ELSE WebAddTimer(s4, NumFromInt(0), [kind |-> "event", target |-> dialog, iface |-> "Event", type |-> N("close"), init |-> <<>>]).s
+WebRequestClose(s, dialog, result, source) ==
+  LET fired == WebFireWith(SetSlots(s, dialog, [isCanceling |-> TRUE]), dialog, "Event", N("cancel"), [cancelable |-> True])
+      s1 == SetSlots(fired.s, dialog, [isCanceling |-> FALSE])
+  IN IF ~WebIsOpen(s, dialog) \/ ~WebIsConnected(s, dialog) \/ ~WebIsActive(s, O(s, dialog).slots.doc) \/ WebFlag(s, dialog, "isCanceling") THEN s
+     ELSE IF Val(fired) = False THEN s1 ELSE WebCloseDialog(s1, dialog, result, source)
+WebResultOf(a) == IF a[1] = Absent THEN Null ELSE a[1]
+HTMLDialogElement_close(s, this, a) == Ok(WebCloseDialog(s, this, WebResultOf(a), Null), Undefined)
+HTMLDialogElement_requestClose(s, this, a) == Ok(WebRequestClose(s, this, WebResultOf(a), Null), Undefined)
+HTMLDialogElement_get_returnValue(s, this) == Ok(s, WebSlotOr(s, this, "returnValue", EmptyStr))
+HTMLDialogElement_set_returnValue(s, this, v) == Ok(SetSlots(s, this, [returnValue |-> v]), Undefined)
+HTMLDialogElement_get_closedBy(s, this) ==
+  LET word == WebLower(WebAttrOf(s, this, N("closedby"))) IN
+  Ok(s, IF word \in {N("any"), N("closerequest"), N("none")} THEN Str(word) ELSE IF WebIsModal(s, this) THEN SV("closerequest") ELSE SV("none"))
+HTMLDialogElement_set_closedBy(s, this, v) == WebSetText(s, this, N("closedby"), v.value)
+WebIsBlocked(s, node) ==
+  LET doc == O(s, node).slots.doc
+      modals == SelectSeq(WebTopLayer(s, doc), LAMBDA one : WebIsModal(s, one))
+  IN WebState(s).hasOverlays /\ modals # <<>> /\ ~WebIsFlatWithin(s, node, modals[Len(modals)])
+WebCommandOf(s, button) ==
+  LET text == WebAttrOr(s, button, N("command"), <<>>) IN IF Len(text) >= 2 /\ SubSeq(text, 1, 2) = <<45, 45>> THEN text ELSE IF WebLower(text) \in WebCommands THEN WebLower(text) ELSE <<>>
+HTMLButtonElement_get_command(s, this) == Ok(s, Str(WebCommandOf(s, this)))
+HTMLButtonElement_set_command(s, this, v) == WebSetText(s, this, N("command"), v.value)
+HTMLButtonElement_get_type(s, this) == Ok(s, Str(WebButtonType(s, this)))
+HTMLButtonElement_set_type(s, this, v) == WebSetText(s, this, N("type"), v.value)
+WebReferred(s, element, name) ==
+  LET linked == WebLinked(s, element, [name |-> name, t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Element"]]], "Element") IN
+  IF linked = Absent THEN Null ELSE IF linked = <<>> THEN Null ELSE linked[1]
+WebRunCommand(s, button, target) ==
+  LET command == WebCommandOf(s, button)
+      isCustom == Len(command) >= 2 /\ command[1] = 45
+      isPopover == WebPopoverState(s, target) # "none"
+      isDialog == WebIsHtml(s, target, {N("dialog")})
+      isDialogCommand == command \in {N("close"), N("request-close"), N("show-modal")}
+      fired == WebFireWith(s, target, "CommandEvent", N("command"), [cancelable |-> True, command |-> Str(command), source |-> button])
+      value == LET text == WebAttrOrAbsent(s, button, N("value")) IN IF text = Absent THEN Null ELSE Str(text)
+      isShown == WebIsShowing(fired.s, target)
+  IN CASE command = <<>> \/ (~isCustom /\ ~isPopover /\ ~(isDialog /\ isDialogCommand)) -> s
+       [] Val(fired) = False \/ ~WebIsConnected(fired.s, target) \/ isCustom -> fired.s
+       [] command = N("hide-popover") -> IF isShown THEN WebHidePopover(fired.s, target, TRUE, TRUE, FALSE, button).s ELSE fired.s
+       [] command = N("show-popover") -> IF isShown THEN fired.s ELSE WebShowPopover(fired.s, target, FALSE, button).s
+       [] command = N("toggle-popover") -> IF isShown THEN WebHidePopover(fired.s, target, TRUE, TRUE, FALSE, button).s ELSE WebShowPopover(fired.s, target, FALSE, button).s
+       [] ~isDialog \/ isShown -> fired.s
+       [] command = N("close") -> WebCloseDialog(fired.s, target, value, button)
+       [] command = N("request-close") -> WebRequestClose(fired.s, target, value, button)
+       [] OTHER -> IF WebIsOpen(fired.s, target) THEN fired.s ELSE WebOpenDialog(fired.s, target, TRUE, button).s
+WebRunPopoverTarget(s, button) ==
+  LET target == WebReferred(s, button, N("popovertarget"))
+      action == WebLower(WebAttrOf(s, button, N("popovertargetaction")))
+      isShown == WebIsShowing(s, target)
+  IN CASE target = Null -> s
+       [] ~WebIs(s, target, "HTMLElement") \/ WebPopoverState(s, target) = "none" -> s
+       [] isShown /\ action # N("show") -> WebHidePopover(s, target, TRUE, TRUE, FALSE, button).s
+       [] ~isShown /\ action # N("hide") -> WebShowPopover(s, target, FALSE, button).s
+       [] OTHER -> s
+WebActivateTarget(s, button) ==
+  LET target == IF WebIsHtml(s, button, {N("button")}) THEN WebReferred(s, button, N("commandfor")) ELSE Null IN
+  IF target = Null THEN WebRunPopoverTarget(s, button) ELSE IF WebIs(s, target, "HTMLElement") THEN WebRunCommand(s, button, target) ELSE s
+CloseWatcher_new(s, this, a) ==
+  LET signal == IF "signal" \in DOMAIN a[1] THEN a[1]["signal"] ELSE Null
+      isAborted == signal # Null /\ (IF signal = Null THEN FALSE ELSE WebIsAborted(s, signal))
+      s1 == SetSlots(s, this, [isActive |-> ~isAborted, isCanceling |-> FALSE])
+  IN IF ~WebIsActive(s, WebPage(s).document) THEN WebThrow(s, "InvalidStateError") ELSE Ok(IF signal = Null \/ isAborted THEN s1 ELSE WebAddAbort(s1, signal, [kind |-> "closeWatcher", watcher |-> this]), this)
+CloseWatcher_destroy(s, this, a) == Ok(SetSlots(s, this, [isActive |-> FALSE]), Undefined)
+CloseWatcher_close(s, this, a) ==
+  IF ~O(s, this).slots.isActive THEN Ok(s, Undefined) ELSE Ok(WebFire(SetSlots(s, this, [isActive |-> FALSE]), this, N("close")).s, Undefined)
+CloseWatcher_requestClose(s, this, a) ==
+  LET slots == O(s, this).slots
+      fired == WebFireWith(SetSlots(s, this, [isCanceling |-> TRUE]), this, "Event", N("cancel"), [cancelable |-> True])
+      s1 == SetSlots(fired.s, this, [isCanceling |-> FALSE])
+  IN IF ~slots.isActive \/ slots.isCanceling THEN Ok(s, Undefined) ELSE IF Val(fired) = False THEN Ok(s1, Undefined) ELSE CloseWatcher_close(s1, this, a)
 WebResource(url) == Absent
-WebResourceOf(url) == WebResource(WebWriteUrlWithout([url EXCEPT !.query = Empty]))
+WebResourceOf(url) == IF url.scheme = N("data") THEN WebDataResource(WebWriteUrlWithout(url)) ELSE WebResource(WebWriteUrlWithout([url EXCEPT !.query = Empty]))
+WebDataResource(units) ==
+  LET commas == {i \in DOMAIN units : units[i] = 44}
+      comma == CHOOSE i \in commas : \A j \in commas : i <= j
+      type == WebStrip(SubSeq(units, 6, comma - 1))
+      ending == WebLower(WebStrip(SubSeq(type, Len(type) - 5, Len(type))))
+      isBase64 == Len(type) >= 6 /\ ending = N("base64")
+      bytes == WebPercentDecode(SubSeq(units, comma + 1, Len(units)))
+      decoded == IF isBase64 THEN WebBase64Decode(bytes) ELSE bytes
+      bare == IF isBase64 THEN WebStrip(SubSeq(type, 1, Len(type) - 6)) ELSE type
+      mime == IF isBase64 /\ bare # <<>> THEN SubSeq(bare, 1, Len(bare) - 1) ELSE bare
+  IN IF commas = {} THEN Absent ELSE IF decoded = Absent THEN Absent
+     ELSE [type |-> WebLower(WebSplitOn(IF mime = <<>> \/ mime[1] = 59 THEN N("text/plain") \o mime ELSE mime, 59)[1]), status |-> 200, text |-> WebUtf8Decode(decoded), bytes |-> decoded, code |-> 0]
 Window_fetch(s, this, a) ==
   LET cap == NewPromiseCapability(s, Intrinsic(s, "Promise"))
       url == WebEncodingParse(s, WebPage(s).document, a[1].value)
@@ -39522,16 +40681,16 @@ Window_fetch(s, this, a) ==
      ELSE Ok(WebAddTimer(cap.s, NumFromInt(0), task).s, Val(cap).promise)
 WebFetched(s, task) ==
   LET resource == WebResourceOf(task.url)
-      response == WebAlloc(s, "Response", [url |-> WebWriteUrlWithout(task.url), text |-> resource.text, isUsed |-> FALSE])
+      response == WebAlloc(s, "Response", [url |-> WebWriteUrlWithout(task.url), status |-> resource.status, text |-> resource.text, isUsed |-> FALSE])
   IN IF resource = Absent THEN WebStopWhere("a fetch of a resource that the page's host doesn't have")
      ELSE IF resource.text = Absent THEN WebStopWhere("a fetch of a script's text")
      ELSE WebLeaveScript(Call(WebEnterScript(response.s), task.capability.resolve, Undefined, <<response.v>>)).s
 Response_get_type(s, this) == Ok(s, SV("basic"))
 Response_get_url(s, this) == Ok(s, Str(O(s, this).slots.url))
 Response_get_redirected(s, this) == Ok(s, False)
-Response_get_status(s, this) == Ok(s, IntV(200))
-Response_get_ok(s, this) == Ok(s, True)
-Response_get_statusText(s, this) == Ok(s, SV("OK"))
+Response_get_status(s, this) == Ok(s, IntV(O(s, this).slots.status))
+Response_get_ok(s, this) == Ok(s, Bool(O(s, this).slots.status \in 200..299))
+Response_get_statusText(s, this) == Ok(s, IF O(s, this).slots.status = 404 THEN SV("Not Found") ELSE SV("OK"))
 Body_get_bodyUsed(s, this) == Ok(s, Bool(O(s, this).slots.isUsed))
 WebConsumeBody(s, this) ==
   IF O(s, this).slots.isUsed THEN ThrowTypeError(s) ELSE Ok(SetSlots(s, this, [isUsed |-> TRUE]), Str(WebDropPrefix(O(s, this).slots.text, 65279)))
@@ -39542,6 +40701,182 @@ Body_json(s, this, a) ==
 HtmlTable(pairs, first, last) ==
   IF first = last THEN pairs[first][1] :> pairs[first][2]
   ELSE LET middle == (first + last) \div 2 IN HtmlTable(pairs, first, middle) @@ HtmlTable(pairs, middle + 1, last)
+WebTableRows(s, table) ==
+  LET children == WebChildren(s, table)
+      Under(names) == ConcatMap(children, LAMBDA x : IF WebIsHtml(s, x, names) THEN WebChildrenNamed(s, x, {N("tr")}) ELSE <<>>)
+      body == ConcatMap(children, LAMBDA x : IF WebIsHtml(s, x, {N("tr")}) THEN <<x>> ELSE IF WebIsHtml(s, x, {N("tbody")}) THEN WebChildrenNamed(s, x, {N("tr")}) ELSE <<>>)
+  IN Under({N("thead")}) \o body \o Under({N("tfoot")})
+WebChildrenNamed(s, node, names) == SelectSeq(WebChildren(s, node), LAMBDA x : WebIsHtml(s, x, names))
+WebTableNodes(s, root, filter) == IF filter.kind = "tableRows" THEN WebTableRows(s, root) ELSE WebChildrenNamed(s, root, filter.names)
+WebNamedChildren(s, this, key, names) == WebSame(s, this, key, "HTMLCollection", [root |-> this, filter |-> [kind |-> "childrenNamed", names |-> names]])
+HTMLTableElement_get_rows(s, this) == WebSame(s, this, "rows", "HTMLCollection", [root |-> this, filter |-> [kind |-> "tableRows"]])
+HTMLTableElement_get_tBodies(s, this) == WebNamedChildren(s, this, "tBodies", {N("tbody")})
+HTMLTableSectionElement_get_rows(s, this) == WebNamedChildren(s, this, "rows", {N("tr")})
+HTMLTableRowElement_get_cells(s, this) == WebNamedChildren(s, this, "cells", {N("td"), N("th")})
+WebTablePart(s, table, local) == LET found == WebChildrenNamed(s, table, {local}) IN IF found = <<>> THEN Null ELSE found[1]
+WebDropPart(s, table, local) == LET part == WebTablePart(s, table, local) IN IF part = Null THEN s ELSE WebRemove(s, part)
+WebHeadPlace(s, table) ==
+  LET after == SelectSeq(WebElementChildren(s, table), LAMBDA x : ~WebIsHtml(s, x, {N("caption"), N("colgroup")})) IN IF after = <<>> THEN Null ELSE after[1]
+WebPlacePart(s, table, local, part) ==
+  WebPreInsert(s, part, table, IF local = N("caption") THEN O(s, table).slots.first ELSE IF local = N("thead") THEN WebHeadPlace(s, table) ELSE Null)
+WebCreatePart(s, table, local) ==
+  LET part == WebTablePart(s, table, local)
+      made == WebNewHtml(s, O(s, table).slots.doc, local)
+  IN IF part # Null THEN Ok(s, part) ELSE Ok(WebPlacePart(made.s, table, local, made.v).s, made.v)
+WebSetPart(s, table, local, part) ==
+  LET dropped == WebDropPart(s, table, local)
+      r == WebPlacePart(dropped, table, local, part)
+  IN IF part = Null THEN Ok(dropped, Undefined) ELSE IF ~WebIsHtml(s, part, {local}) THEN WebThrow(s, "HierarchyRequestError") ELSE IF IsAbrupt(r) THEN r ELSE Ok(r.s, Undefined)
+HTMLTableElement_get_caption(s, this) == Ok(s, WebTablePart(s, this, N("caption")))
+HTMLTableElement_set_caption(s, this, v) == WebSetPart(s, this, N("caption"), v)
+HTMLTableElement_createCaption(s, this, a) == WebCreatePart(s, this, N("caption"))
+HTMLTableElement_deleteCaption(s, this, a) == Ok(WebDropPart(s, this, N("caption")), Undefined)
+HTMLTableElement_get_tHead(s, this) == Ok(s, WebTablePart(s, this, N("thead")))
+HTMLTableElement_set_tHead(s, this, v) == WebSetPart(s, this, N("thead"), v)
+HTMLTableElement_createTHead(s, this, a) == WebCreatePart(s, this, N("thead"))
+HTMLTableElement_deleteTHead(s, this, a) == Ok(WebDropPart(s, this, N("thead")), Undefined)
+HTMLTableElement_get_tFoot(s, this) == Ok(s, WebTablePart(s, this, N("tfoot")))
+HTMLTableElement_set_tFoot(s, this, v) == WebSetPart(s, this, N("tfoot"), v)
+HTMLTableElement_createTFoot(s, this, a) == WebCreatePart(s, this, N("tfoot"))
+HTMLTableElement_deleteTFoot(s, this, a) == Ok(WebDropPart(s, this, N("tfoot")), Undefined)
+HTMLTableElement_createTBody(s, this, a) ==
+  LET bodies == WebChildrenNamed(s, this, {N("tbody")})
+      made == WebNewHtml(s, O(s, this).slots.doc, N("tbody"))
+  IN Ok(WebInsert(made.s, made.v, this, IF bodies = <<>> THEN Null ELSE O(s, bodies[Len(bodies)]).slots.next), made.v)
+WebInsertInto(s, parent, list, local, index) ==
+  LET made == WebNewHtml(s, O(s, parent).slots.doc, local)
+      at == NumToInt(index)
+  IN IF at < -1 \/ at > Len(list) THEN WebThrow(s, "IndexSizeError") ELSE Ok(WebInsert(made.s, made.v, parent, IF at \in {-1, Len(list)} THEN Null ELSE list[at + 1]), made.v)
+WebDeleteFrom(s, list, index) ==
+  LET at == NumToInt(index) IN
+  IF at < -1 \/ at >= Len(list) THEN WebThrow(s, "IndexSizeError") ELSE IF list = <<>> THEN Ok(s, Undefined) ELSE Ok(WebRemove(s, list[IF at = -1 THEN Len(list) ELSE at + 1]), Undefined)
+HTMLTableElement_insertRow(s, this, a) ==
+  LET rows == WebTableRows(s, this)
+      at == NumToInt(a[1].value)
+      doc == O(s, this).slots.doc
+      bodies == WebChildrenNamed(s, this, {N("tbody")})
+      row == WebNewHtml(s, doc, N("tr"))
+      made == WebNewHtml(row.s, doc, N("tbody"))
+      body == IF bodies = <<>> THEN made.v ELSE bodies[Len(bodies)]
+      s1 == WebInsert(IF bodies = <<>> THEN made.s ELSE row.s, row.v, body, Null)
+  IN CASE at < -1 \/ at > Len(rows) -> WebThrow(s, "IndexSizeError")
+       [] rows = <<>> -> Ok(IF bodies = <<>> THEN WebInsert(s1, body, this, Null) ELSE s1, row.v)
+       [] at \in {-1, Len(rows)} -> Ok(WebInsert(row.s, row.v, O(s, rows[Len(rows)]).slots.parent, Null), row.v)
+       [] OTHER -> Ok(WebInsert(row.s, row.v, O(s, rows[at + 1]).slots.parent, rows[at + 1]), row.v)
+HTMLTableElement_deleteRow(s, this, a) == WebDeleteFrom(s, WebTableRows(s, this), a[1].value)
+HTMLTableSectionElement_insertRow(s, this, a) == WebInsertInto(s, this, WebChildrenNamed(s, this, {N("tr")}), N("tr"), a[1].value)
+HTMLTableSectionElement_deleteRow(s, this, a) == WebDeleteFrom(s, WebChildrenNamed(s, this, {N("tr")}), a[1].value)
+HTMLTableRowElement_insertCell(s, this, a) == WebInsertInto(s, this, WebChildrenNamed(s, this, {N("td"), N("th")}), N("td"), a[1].value)
+HTMLTableRowElement_deleteCell(s, this, a) == WebDeleteFrom(s, WebChildrenNamed(s, this, {N("td"), N("th")}), a[1].value)
+HTMLTableRowElement_get_rowIndex(s, this) ==
+  LET parent == O(s, this).slots.parent
+      table == IF WebIsHtml(s, parent, WebSections) THEN O(s, parent).slots.parent ELSE parent
+  IN Ok(s, IntV(IF WebIsHtml(s, table, {N("table")}) THEN WebIndexIn(WebTableRows(s, table), this) - 1 ELSE -1))
+HTMLTableRowElement_get_sectionRowIndex(s, this) ==
+  LET parent == O(s, this).slots.parent IN
+  Ok(s, IntV(IF WebIsHtml(s, parent, {N("table")}) THEN WebIndexIn(WebTableRows(s, parent), this) - 1
+             ELSE IF WebIsHtml(s, parent, WebSections) THEN WebIndexIn(WebChildrenNamed(s, parent, {N("tr")}), this) - 1 ELSE -1))
+HTMLTableCellElement_get_cellIndex(s, this) ==
+  LET parent == O(s, this).slots.parent IN Ok(s, IntV(IF WebIsHtml(s, parent, {N("tr")}) THEN WebIndexIn(WebChildrenNamed(s, parent, {N("td"), N("th")}), this) - 1 ELSE -1))
+WebOutputText(s, output) == Val(Node_get_textContent(s, output))
+WebOutputDefault(s, output) == LET fallback == WebSlotOr(s, output, "fallback", Absent) IN IF fallback = Absent THEN WebOutputText(s, output) ELSE fallback
+WebOutputReset(s, output) == SetSlots(Node_set_textContent(s, output, WebOutputDefault(s, output)).s, output, [fallback |-> Absent])
+HTMLOutputElement_get_type(s, this) == Ok(s, SV("output"))
+HTMLOutputElement_get_value(s, this) == Ok(s, WebOutputText(s, this))
+HTMLOutputElement_set_value(s, this, v) == Node_set_textContent(SetSlots(s, this, [fallback |-> WebOutputDefault(s, this)]), this, v)
+HTMLOutputElement_get_defaultValue(s, this) == Ok(s, WebOutputDefault(s, this))
+HTMLOutputElement_set_defaultValue(s, this, v) ==
+  IF WebSlotOr(s, this, "fallback", Absent) = Absent THEN Node_set_textContent(s, this, v) ELSE Ok(SetSlots(s, this, [fallback |-> v]), Undefined)
+WebDoubleOr(s, element, name, default) ==
+  LET text == WebAttrOrAbsent(s, element, name)
+      number == IF text = Absent THEN Absent ELSE WebParseFloat(text)
+  IN IF number = Absent THEN default ELSE number
+WebAtLeast(number, least) == IF NumLess(number, least) THEN least ELSE number
+WebAtMost(number, most) == IF NumLess(most, number) THEN most ELSE number
+WebProgressMax(s, bar) == LET max == WebDoubleOr(s, bar, N("max"), OneNum) IN IF NumLess(PosZero, max) THEN max ELSE OneNum
+WebProgressValue(s, bar) == WebAtMost(WebAtLeast(WebDoubleOr(s, bar, N("value"), PosZero), PosZero), WebProgressMax(s, bar))
+HTMLProgressElement_get_value(s, this) == Ok(s, Num(WebProgressValue(s, this)))
+HTMLProgressElement_get_position(s, this) ==
+  Ok(s, IF WebHasAttr(s, this, N("value")) THEN Num(NumDivide(WebProgressValue(s, this), WebProgressMax(s, this))) ELSE IntV(-1))
+WebMeter(s, meter) ==
+  LET min == WebDoubleOr(s, meter, N("min"), PosZero)
+      max == WebAtLeast(WebDoubleOr(s, meter, N("max"), OneNum), min)
+      Within(number, least) == WebAtMost(WebAtLeast(number, least), max)
+      low == Within(WebDoubleOr(s, meter, N("low"), min), min)
+      middle == NumDivide(NumAdd(min, max), NumFromInt(2))
+  IN [min |-> min, max |-> max, low |-> low, value |-> Within(WebDoubleOr(s, meter, N("value"), PosZero), min),
+      high |-> Within(WebDoubleOr(s, meter, N("high"), max), low), optimum |-> Within(WebDoubleOr(s, meter, N("optimum"), middle), min)]
+HTMLMeterElement_get_value(s, this) == Ok(s, Num(WebMeter(s, this).value))
+HTMLMeterElement_get_min(s, this) == Ok(s, Num(WebMeter(s, this).min))
+HTMLMeterElement_get_max(s, this) == Ok(s, Num(WebMeter(s, this).max))
+HTMLMeterElement_get_low(s, this) == Ok(s, Num(WebMeter(s, this).low))
+HTMLMeterElement_get_high(s, this) == Ok(s, Num(WebMeter(s, this).high))
+HTMLMeterElement_get_optimum(s, this) == Ok(s, Num(WebMeter(s, this).optimum))
+WebCanSelect(s, node) == ~WebIsHtml(s, node, {N("input")}) \/ WebInputType(s, node) \in {N("text"), N("search"), N("tel"), N("url"), N("password")}
+WebTextOf(s, node) == Val(IF WebIsHtml(s, node, {N("input")}) THEN HTMLInputElement_get_value(s, node) ELSE HTMLTextAreaElement_get_value(s, node)).value
+WebFewer(x, y) == IF x < y THEN x ELSE y
+WebSelectionOf(s, node) ==
+  LET kept == WebSlotOr(s, node, "selection", [start |-> 0, end |-> 0, direction |-> "none"])
+      size == Len(WebTextOf(s, node))
+  IN [kept EXCEPT !.start = WebFewer(kept.start, size), !.end = WebFewer(kept.end, size)]
+WebSelectText(s, node, from, to, direction) ==
+  LET size == Len(WebTextOf(s, node))
+      last == WebFewer(to, size)
+      next == [start |-> WebFewer(from, last), end |-> last, direction |-> direction]
+      s1 == SetSlots(s, node, [selection |-> next])
+      s2 == WebAddTimer(s1, NumFromInt(0), [kind |-> "event", target |-> node, iface |-> "Event", type |-> N("select"), init |-> [bubbles |-> True]]).s
+      s3 == WebAddTimer(SetSlots(s2, node, [isChanging |-> TRUE]), NumFromInt(0), [kind |-> "selectionChanged", element |-> node]).s
+  IN IF next = WebSelectionOf(s, node) THEN s1 ELSE IF WebFlag(s, node, "isChanging") THEN s2 ELSE s3
+WebDirectionOf(units) == IF units = N("backward") THEN "backward" ELSE IF units = N("forward") THEN "forward" ELSE "none"
+WebTextOffset(v) == IF v \in {Null, Absent} THEN 0 ELSE NumToInt(v.value)
+WebGetSelection(s, node, v) == Ok(s, IF WebCanSelect(s, node) THEN v ELSE Null)
+WebSetSelection(s, node, from, to, direction) == IF WebCanSelect(s, node) THEN Ok(WebSelectText(s, node, from, to, direction), Undefined) ELSE WebThrow(s, "InvalidStateError")
+WebSetStart(s, node, v) ==
+  LET now == WebSelectionOf(s, node)
+      start == WebTextOffset(v)
+  IN WebSetSelection(s, node, start, IF now.end < start THEN start ELSE now.end, now.direction)
+WebSetEnd(s, node, v) == LET now == WebSelectionOf(s, node) IN WebSetSelection(s, node, now.start, WebTextOffset(v), now.direction)
+WebSetDirection(s, node, v) == LET now == WebSelectionOf(s, node) IN WebSetSelection(s, node, now.start, now.end, IF v = Null THEN "none" ELSE WebDirectionOf(v.value))
+WebSetRange(s, node, a) == WebSetSelection(s, node, WebTextOffset(a[1]), WebTextOffset(a[2]), IF a[3] \in {Null, Absent} THEN "none" ELSE WebDirectionOf(a[3].value))
+WebDirectionText(now) == CASE now.direction = "none" -> SV("none") [] now.direction = "forward" -> SV("forward") [] OTHER -> SV("backward")
+WebReplaceRange(s, node, a) ==
+  LET now == WebSelectionOf(s, node)
+      units == WebTextOf(s, node)
+      isWhole == Len(a) = 1 \/ (IF Len(a) = 1 THEN TRUE ELSE a[2] = Absent)
+      from == IF isWhole THEN now.start ELSE WebTextOffset(a[2])
+      to == IF isWhole THEN now.end ELSE WebTextOffset(a[3])
+      start == WebFewer(from, Len(units))
+      end == WebFewer(to, Len(units))
+      text == a[1].value
+      last == start + Len(text)
+      mode == IF isWhole THEN SV("preserve") ELSE a[4]
+      Moved(at, inside) == IF at > end THEN at + last - end ELSE IF at > start THEN inside ELSE at
+      s1 == SetSlots(s, node, [value |-> SubSeq(units, 1, start) \o text \o SubSeq(units, end + 1, Len(units)), isDirty |-> TRUE])
+  IN CASE ~WebCanSelect(s, node) -> WebThrow(s, "InvalidStateError")
+       [] from > to -> WebThrow(s, "IndexSizeError")
+       [] mode = SV("select") -> Ok(WebSelectText(s1, node, start, last, "none"), Undefined)
+       [] mode = SV("start") -> Ok(WebSelectText(s1, node, start, start, "none"), Undefined)
+       [] mode = SV("end") -> Ok(WebSelectText(s1, node, last, last, "none"), Undefined)
+       [] OTHER -> Ok(WebSelectText(s1, node, Moved(now.start, start), Moved(now.end, last), "none"), Undefined)
+HTMLInputElement_select(s, this, a) ==
+  IF WebCanSelect(s, this) \/ WebInputType(s, this) \in {N("email"), N("number")} THEN Ok(WebSelectText(s, this, 0, Len(WebTextOf(s, this)), "none"), Undefined) ELSE Ok(s, Undefined)
+HTMLInputElement_get_selectionStart(s, this) == WebGetSelection(s, this, IntV(WebSelectionOf(s, this).start))
+HTMLInputElement_get_selectionEnd(s, this) == WebGetSelection(s, this, IntV(WebSelectionOf(s, this).end))
+HTMLInputElement_get_selectionDirection(s, this) == WebGetSelection(s, this, WebDirectionText(WebSelectionOf(s, this)))
+HTMLInputElement_set_selectionStart(s, this, v) == WebSetStart(s, this, v)
+HTMLInputElement_set_selectionEnd(s, this, v) == WebSetEnd(s, this, v)
+HTMLInputElement_set_selectionDirection(s, this, v) == WebSetDirection(s, this, v)
+HTMLInputElement_setSelectionRange(s, this, a) == WebSetRange(s, this, a)
+HTMLInputElement_setRangeText(s, this, a) == WebReplaceRange(s, this, a)
+HTMLTextAreaElement_select(s, this, a) == Ok(WebSelectText(s, this, 0, Len(WebTextOf(s, this)), "none"), Undefined)
+HTMLTextAreaElement_get_selectionStart(s, this) == HTMLInputElement_get_selectionStart(s, this)
+HTMLTextAreaElement_get_selectionEnd(s, this) == HTMLInputElement_get_selectionEnd(s, this)
+HTMLTextAreaElement_get_selectionDirection(s, this) == HTMLInputElement_get_selectionDirection(s, this)
+HTMLTextAreaElement_set_selectionStart(s, this, v) == WebSetStart(s, this, v)
+HTMLTextAreaElement_set_selectionEnd(s, this, v) == WebSetEnd(s, this, v)
+HTMLTextAreaElement_set_selectionDirection(s, this, v) == WebSetDirection(s, this, v)
+HTMLTextAreaElement_setSelectionRange(s, this, a) == WebSetRange(s, this, a)
+HTMLTextAreaElement_setRangeText(s, this, a) == WebReplaceRange(s, this, a)
 HtmlIsAlnum(c) == WebIsAlpha(c) \/ (c >= 48 /\ c <= 57)
 HtmlTo(in, i, stops) == IF i > Len(in) \/ in[i] \in stops THEN i ELSE HtmlTo(in, i + 1, stops)
 HtmlPast(in, i, skipped) == IF i <= Len(in) /\ in[i] \in skipped THEN HtmlPast(in, i + 1, skipped) ELSE i
@@ -40491,6 +41826,7 @@ CssMatchNumber(g, ts, i) ==
        [] token.t \notin {"number", "dimension", "percentage"} -> <<>>
        [] unit \notin DOMAIN CssBases -> <<>>
        [] unit = <<>> /\ "length" \in bases /\ NumIsZero(n) -> CssOnly(CssNumberOf(PosZero, N("px")), i)
+       [] g.name = "integer" /\ unit = <<>> /\ token.value # Absent /\ CssInBounds(n, g) /\ NumLess(NumFromInt(2147483647), NumAbs(n)) -> CssOnly(CssNumberOf(NumFromInt(IF NumLess(n, PosZero) THEN -2147483647 ELSE 2147483647), unit), i)
        [] CssBases[unit] \notin bases \/ ~CssInBounds(n, g) \/ (g.name = "integer" /\ ~NumIsIntegral(n)) \/ (g.name = "integer" /\ token.value = Absent) -> <<>>
        [] OTHER -> CssOnly(CssNumberOf(IF NumIsZero(n) THEN PosZero ELSE n, unit), i)
 CssMatchType(g, ts, i) ==
@@ -40514,9 +41850,25 @@ CssMatchType(g, ts, i) ==
        [] name = "timeline-range-name" ->
             IF token.t = "ident" /\ WebLower(token.v) \in {N("cover"), N("contain"), N("entry"), N("exit"), N("entry-crossing"), N("exit-crossing"), N("scroll")} THEN CssOnly(CssWord(WebLower(token.v)), i) ELSE <<>>
        [] name \in {"top", "right", "bottom", "left"} -> CssMatchNumber([g EXCEPT !.name = "length"], ts, i) \o (IF CssIsWord(ts, i, N("auto")) THEN CssOnly(CssWord(N("auto")), i) ELSE <<>>)
+       [] name = "unicode-range-token" -> CssMatchRange(ts, i)
        [] name \in DOMAIN CssTypes -> CssMatch(CssTypes[name], ts, i)
        [] name \in DOMAIN CssFunctions -> CssMatch(CssFunctions[name], ts, i)
        [] OTHER -> <<>>
+CssMatchRange(ts, i) ==
+  LET ends == {k \in i..Len(ts) : CssIsChar(ts, k, 44)}
+      end == IF ends = {} THEN Len(ts) + 1 ELSE CHOOSE k \in ends : \A other \in ends : k <= other
+      text == WebUpper(CssRawText(SubSeq(ts, i, end - 1)))
+      body == SubSeq(text, 3, Len(text))
+      sides == WebSplitOn(body, 45)
+      IsHex(units) == units # <<>> /\ Len(units) <= 6 /\ Range(units) \subseteq WebHexDigits
+      stars == {k \in DOMAIN body : body[k] = 63}
+      isWild == stars # {} /\ Len(body) <= 6 /\ \A k \in DOMAIN body : (k \in stars \/ body[k] \in WebHexDigits) /\ (k \in stars /\ k < Len(body) => k + 1 \in stars)
+      Of(units) == WebHexValue(units, 1, 0)
+      from == IF isWild THEN Of([k \in DOMAIN body |-> IF k \in stars THEN 48 ELSE body[k]]) ELSE Of(sides[1])
+      to == IF isWild THEN Of([k \in DOMAIN body |-> IF k \in stars THEN 70 ELSE body[k]]) ELSE Of(sides[Len(sides)])
+      Hex(n) == WebUpper(WebHexText(n))
+      isWell == Len(text) > 2 /\ text[1] = 85 /\ text[2] = 43 /\ (isWild \/ (Len(sides) <= 2 /\ \A k \in DOMAIN sides : IsHex(sides[k])))
+  IN IF ~isWell THEN <<>> ELSE IF from > to \/ to > 1114111 THEN <<>> ELSE <<[i |-> end, v |-> <<[t |-> "raw", v |-> N("U+") \o Hex(from) \o (IF from = to THEN <<>> ELSE <<45>> \o Hex(to))]>>]>>
 CssRawPart(token) ==
   LET inner == CssNoSpace(token.args) IN
   CASE token.t = "ident" -> [t |-> "name", v |-> token.v]
@@ -40708,6 +42060,21 @@ CssIdentUnit(units, i) ==
 WebHexText(n) == (IF n < 16 THEN <<>> ELSE WebHexText(n \div 16)) \o <<IF n % 16 < 10 THEN 48 + (n % 16) ELSE 87 + (n % 16)>>
 CssStringText(units) ==
   <<34>> \o ConcatMap(units, LAMBDA c : CASE c = 0 -> <<65533>> [] c < 32 \/ c = 127 -> <<92>> \o WebHexText(c) \o <<32>> [] c \in {34, 92} -> <<92, c>> [] OTHER -> <<c>>) \o <<34>>
+CssShortArgs(name, args) ==
+  LET n == Len(args)
+      IsWordAt(i, word) == IF i \in 1..n THEN args[i] = CssWord(word) ELSE FALSE
+      IsCommaAt(i) == IF i \in 1..n THEN args[i] = CssChar(44) ELSE FALSE
+      isEllipse == IsWordAt(1, N("ellipse"))
+      shape == IF isEllipse THEN 1 ELSE 0
+      far == IF IsWordAt(shape + 1, N("farthest-corner")) THEN shape + 1 ELSE shape
+      isCircle == IsWordAt(1, N("circle"))
+      isFar == isCircle /\ IsWordAt(2, N("farthest-corner"))
+      rest == SubSeq(args, far + 1, n)
+  IN CASE name \in {N("counter"), N("counters")} /\ IsCommaAt(n - 1) /\ IsWordAt(n, N("decimal")) -> SubSeq(args, 1, n - 2)
+       [] name \in {N("linear-gradient"), N("repeating-linear-gradient")} /\ IsWordAt(1, N("to")) /\ IsWordAt(2, N("bottom")) /\ IsCommaAt(3) -> SubSeq(args, 4, n)
+       [] name \in {N("radial-gradient"), N("repeating-radial-gradient")} ->
+            IF isFar THEN <<args[1]>> \o SubSeq(args, 3, n) ELSE IF far = 0 THEN args ELSE IF rest # <<>> /\ rest[1] = CssChar(44) THEN Tail(rest) ELSE rest
+       [] OTHER -> args
 CssPartText(part) ==
   CASE part.t \in {"word", "raw"} -> part.v
     [] part.t = "name" -> IF part.v # <<>> /\ part.v[1] = 35 THEN part.v ELSE CssIdentText(part.v)
@@ -40719,7 +42086,7 @@ CssPartText(part) ==
     [] part.t = "math" -> CssMathText(part.tree, part.base)
     [] part.t = "block" -> <<part.v>> \o CssText(part.args) \o <<CssClosers[part.v]>>
     [] part.t = "space" -> <<>>
-    [] OTHER -> CssIdentText(part.v) \o <<40>> \o CssText(part.args) \o <<41>>
+    [] OTHER -> CssIdentText(part.v) \o <<40>> \o CssText(CssShortArgs(WebLower(part.v), part.args)) \o <<41>>
 CssText(parts) ==
   ConcatMap([i \in DOMAIN parts |-> i], LAMBDA i : (IF i = 1 \/ (parts[i].t = "char" /\ parts[i].v = 44) THEN <<>> ELSE <<32>>) \o CssPartText(parts[i]))
 CssUnitOf(base) ==
@@ -40878,6 +42245,7 @@ WebLoadScript(s, element, url, isParserInserted, isAsync) ==
       queued == [kind |-> "script", element |-> element, code |-> resource.code]
   IN CASE WebAttrOrAbsent(s, element, N("src")) = <<>> \/ ~url.ok -> WebQueueFire(s, element, N("error"))
        [] resource = Absent -> WebStopWhere("a script that the page's host doesn't have")
+       [] resource.status = 404 -> WebQueueFire(s1, element, N("error"))
        [] resource.code = 0 -> WebStopWhere("a script whose resource isn't JavaScript")
        [] isAsync \/ ~isParserInserted ->
             WebAddTimer(SetWebPage(s1, [delays |-> WebPage(s1).delays \cup {element}]), NumFromInt(0), queued).s
@@ -40903,19 +42271,34 @@ HTMLScriptElement_set_async(s, this, v) ==
   LET s1 == SetSlots(s, this, [isForcedAsync |-> FALSE])
       i == WebAttrAt(s, this, Null, N("async"))
   IN Ok(IF v = True THEN WebPutAttr(s1, this, Null, Null, N("async"), <<>>) ELSE IF i = 0 THEN s1 ELSE WebRemoveAttr(s1, this, i), Undefined)
-WebLoadStyle(s, element) == WebInPage(s, WebPageOfNode(s, element), LAMBDA t : [s |-> WebLoadStyleIn(t, element)]).s
+WebLoadStyle(s, element) == WebInPage(WebPrefer(s, element), WebPageOfNode(s, element), LAMBDA t : [s |-> WebLoadStyleIn(t, element)]).s
+WebRels(s, element) == Range(WebSplit(WebLower(WebAttrOr(s, element, N("rel"), <<>>)), 1, 1, <<>>))
+WebPrefer(s, element) ==
+  LET doc == O(s, element).slots.doc
+      title == WebAttrOr(s, element, N("title"), <<>>)
+  IN IF title = <<>> \/ "preferred" \in DOMAIN O(s, doc).slots \/ N("alternate") \in WebRels(s, element) \/ WebHasAttr(s, element, N("disabled")) \/ WebIsShadowRoot(s, WebRoot(s, element)) THEN s
+     ELSE SetSlots(s, doc, [preferred |-> title])
 WebLoadStyleIn(s, element) ==
-  LET rels == Range(WebSplit(WebLower(WebAttrOr(s, element, N("rel"), <<>>)), 1, 1, <<>>))
+  LET rels == WebRels(s, element)
       href == WebAttrOr(s, element, N("href"), <<>>)
       url == WebEncodingParse(s, O(s, element).slots.doc, href)
       type == WebLower(WebAttrOr(s, element, N("type"), N("text/css")))
+      resource == WebResourceOf(url.url)
+      isSheet == N("stylesheet") \in rels
+      isPreload == N("preload") \in rels /\ WebLower(WebAttrOr(s, element, N("as"), <<>>)) \in WebPreloads
+      isWanted == IF isSheet THEN type \in {<<>>, N("text/css")} /\ ~WebHasAttr(s, element, N("disabled")) /\ (N("alternate") \in rels => WebAttrOr(s, element, N("title"), <<>>) # <<>>) ELSE isPreload \/ N("prefetch") \in rels
+      Loaded == IF resource.status # 200 \/ (isSheet /\ resource.type # N("text/css")) THEN N("error") ELSE N("load")
   IN CASE WebPageOfNode(s, element) = 0 -> s
-       [] WebIsHtml(s, element, {N("style")}) -> IF type \in {<<>>, N("text/css")} THEN WebQueueFire(s, element, N("load")) ELSE s
-       [] href = <<>> \/ rels \cap {N("stylesheet"), N("preload"), N("modulepreload"), N("prefetch"), N("manifest")} = {} -> s
-       [] rels \cap {N("preload"), N("modulepreload"), N("prefetch"), N("manifest"), N("alternate")} # {} -> WebStopWhere("a link that loads a resource")
+       [] ~WebIsHtml(s, element, {N("link")}) -> IF type \in {<<>>, N("text/css")} THEN WebQueueFire(s, element, N("load")) ELSE s
+       [] href = <<>> \/ rels = {} -> s
+       [] N("modulepreload") \in rels -> WebStopWhere("a link that loads a module")
+       [] ~isWanted -> s
        [] ~url.ok -> WebQueueFire(s, element, N("error"))
-       [] WebResourceOf(url.url) = Absent -> WebStopWhere("a style sheet that the page's host doesn't have")
-       [] OTHER -> WebQueueFire(s, element, N("load"))
+       [] resource = Absent -> WebStopWhere("a style sheet that the page's host doesn't have")
+       [] OTHER -> WebQueueFire(s, element, Loaded)
+WebLinkChanged(s, element, local, value) ==
+  LET s1 == IF local = N("disabled") /\ value = Null THEN SetSlots(s, element, [isEnabled |-> TRUE]) ELSE s
+  IN IF local \notin WebLinkAttributes \/ ~WebIsConnected(s, element) THEN s1 ELSE WebLoadStyle(s1, element)
 WebSetReadiness(s, doc, readiness) == WebFire(SetSlots(s, doc, [readiness |-> readiness]), doc, N("readystatechange")).s
 WebRunDeferred(s) ==
   LET deferred == WebPage(s).deferred IN
@@ -41032,6 +42415,14 @@ Selection_toString(s, this, a) ==
 WebIsCustomStyle(name) == Len(name) > 2 /\ name[1] = 45 /\ name[2] = 45
 CssFacts(name) == IF name \in DOMAIN WebStyles THEN WebStyles[name] ELSE CssNoFacts
 WebHasLonghands(name) == name \in DOMAIN WebStyles /\ WebStyles[name].longhands # <<>>
+CssIsWellVar(token) ==
+  LET args == CssTrim(token.args)
+      name == CssPast(args, 2)
+      isNamed == CssIsType(args, 1, "ident") /\ WebIsCustomStyle(args[1].v)
+      rest == CssTrim(SubSeq(args, name + 1, Len(args)))
+      isBraced == \E i \in DOMAIN rest : rest[i].t = "block" /\ rest[i].v = 123
+  IN args # <<>> /\ (CssHasSubstitution(SubSeq(args, 1, 1)) \/ (isNamed /\ (name > Len(args) \/ CssIsChar(args, name, 44)) /\ (isBraced => Len(rest) = 1)))
+CssAreWellVars(ts) == \A i \in DOMAIN ts : ts[i].t \in {"function", "block"} => (ts[i].t = "function" /\ WebLower(ts[i].v) = N("var") => CssIsWellVar(ts[i])) /\ CssAreWellVars(ts[i].args)
 CssHasSubstitution(ts) == \E i \in DOMAIN ts : ts[i].t \in {"function", "block"} /\ ((ts[i].t = "function" /\ WebLower(ts[i].v) \in CssSubstitutions) \/ CssHasSubstitution(ts[i].args))
 CssEachLonghand(name, value) == LET style == WebStyles[name] IN IF style.longhands = <<>> THEN <<[name |-> name, value |-> value]>> ELSE [i \in DOMAIN style.longhands |-> [name |-> style.longhands[i], value |-> value]]
 CssTokensOf(units) == CssTokens(CssPrepared(units), 1, 0, <<>>).v
@@ -41051,7 +42442,8 @@ WebStyleValue(name, tokens) ==
       resets == ConcatMap(style.resets, CssInitially)
   IN CASE ts = <<>> -> Absent
        [] isWide -> CssEachLonghand(name, WebLower(ts[1].v)) \o ConcatMap(style.resets, LAMBDA reset : CssEachLonghand(reset, WebLower(ts[1].v)))
-       [] isSubstituted -> IF style.longhands = <<>> THEN <<[name |-> name, value |-> text]>> ELSE [i \in DOMAIN style.longhands |-> [name |-> style.longhands[i], value |-> <<>>, from |-> from]]
+       [] isSubstituted /\ ~CssAreWellVars(ts) -> Absent
+       [] isSubstituted -> IF style.longhands = <<>> THEN <<[name |-> name, value |-> text]>> ELSE [i \in DOMAIN style.longhands |-> [name |-> style.longhands[i], value |-> <<>>, from |-> from]] \o ConcatMap(style.resets, LAMBDA reset : LET each == CssInitially(reset) IN [i \in DOMAIN each |-> [name |-> each[i].name, value |-> <<>>, from |-> from]])
        [] sides = 0 -> IF parts = Absent THEN Absent ELSE <<[name |-> name, value |-> CssText(CssShortest(name, parts))]>>
        [] style.isBox \/ name = N("inset") -> IF Len(ts) > sides \/ \E i \in 1..sides : (box[i] = Absent \/ (Len(ts) > 1 /\ CssIsWide(ts[1]))) THEN Absent ELSE ConcatMap(box, LAMBDA one : one)
        [] name = N("font") /\ Len(ts) = 1 /\ ts[1].t = "ident" ->
@@ -41061,13 +42453,27 @@ WebStyleValue(name, tokens) ==
 CssIsWide(token) == token.t = "ident" /\ WebLower(token.v) \in WebStyleWide
 CssRawText(tokens) == ConcatMap(tokens, CssTokenText)
 CssTokenText(token) ==
-  CASE token.t = "space" -> <<32>> [] token.t = "ident" -> CssIdentText(token.v) [] token.t = "function" -> CssIdentText(token.v) \o <<40>> \o CssRawText(token.args) \o <<41>>
+  CASE token.t = "space" -> token.raw [] token.t = "ident" -> CssIdentText(token.v) [] token.t = "function" -> CssIdentText(token.v) \o <<40>> \o CssRawText(token.args) \o <<41>>
     [] token.t = "block" -> <<token.v>> \o CssRawText(token.args) \o <<CssClosers[token.v]>> [] token.t = "string" -> CssStringText(token.v) [] token.t = "url" -> N("url(") \o token.v \o <<41>>
     [] token.t \in {"hash", "digits"} -> <<35>> \o token.v [] token.t = "char" -> <<token.v>> [] token.t = "percentage" -> token.raw \o <<37>> [] token.t = "dimension" -> token.raw \o token.v
     [] token.t = "number" -> token.raw [] token.t = "at" -> <<64>> \o token.v [] OTHER -> <<>>
+CssFamilyPart(part) ==
+  LET words == WebSplitOn(part.v, 32)
+      IsPlain(word) == word # <<>> /\ CssIdentText(word) = word
+  IN IF part.t # "string" THEN part ELSE IF WebLower(part.v) \in CssGenericFamilies \cup WebStyleWide \/ \E i \in DOMAIN words : ~IsPlain(words[i]) THEN part ELSE [t |-> "raw", v |-> part.v]
+CssRepeats(parts) ==
+  LET commas == {i \in DOMAIN parts : parts[i] = CssChar(44)}
+      end == IF commas = {} THEN Len(parts) + 1 ELSE CHOOSE i \in commas : \A j \in commas : i <= j
+      layer == SubSeq(parts, 1, end - 1)
+      short == CASE Len(layer) # 2 -> layer [] layer[1] = layer[2] -> <<layer[1]>>
+                 [] layer = <<CssWord(N("repeat")), CssWord(N("no-repeat"))>> -> <<CssWord(N("repeat-x"))>>
+                 [] layer = <<CssWord(N("no-repeat")), CssWord(N("repeat"))>> -> <<CssWord(N("repeat-y"))>> [] OTHER -> layer
+  IN IF commas = {} THEN short ELSE short \o <<parts[end]>> \o CssRepeats(SubSeq(parts, end + 1, Len(parts)))
 CssShortest(name, parts) ==
-  LET isPair == Len(parts) = 2 /\ parts[1] = parts[2] /\ parts[1].t \in {"number", "word", "math"} IN
-  IF isPair /\ name \in {N("border-top-left-radius"), N("border-top-right-radius"), N("border-bottom-right-radius"), N("border-bottom-left-radius"), N("border-image-repeat"), N("border-spacing"), N("background-repeat"), N("mask-repeat")}
+  IF name = N("font-family") THEN [i \in DOMAIN parts |-> CssFamilyPart(parts[i])] ELSE
+  LET isRepeat == name \in {N("background-repeat"), N("mask-repeat")}
+      isPair == Len(parts) = 2 /\ parts[1] = parts[2] /\ parts[1].t \in {"number", "word", "math"} IN
+  IF isRepeat THEN CssRepeats(parts) ELSE IF isPair /\ name \in {N("border-top-left-radius"), N("border-top-right-radius"), N("border-bottom-right-radius"), N("border-bottom-left-radius"), N("border-image-repeat"), N("border-spacing")}
   THEN <<parts[1]>> ELSE parts
 CssExpand(name, texts) ==
   LET subs == WebStyles[name].subs
@@ -41167,7 +42573,7 @@ CssFlex(name, ts) ==
       got == CssGathered(<<numbers, WebStyles[N("flex-basis")].syntax>>, ts)
       Of(grow, shrink, basis) == <<[name |-> N("flex-grow"), value |-> grow], [name |-> N("flex-shrink"), value |-> shrink], [name |-> N("flex-basis"), value |-> basis]>>
   IN IF isNone THEN Of(<<48>>, <<48>>, N("auto")) ELSE IF got = Absent THEN Absent
-     ELSE Of(IF got[1] = Absent THEN <<49>> ELSE CssText(<<got[1][1]>>), IF got[1] = Absent THEN <<49>> ELSE IF Len(got[1]) = 2 THEN CssText(<<got[1][2]>>) ELSE <<49>>, IF got[2] = Absent THEN N("0%") ELSE CssText(got[2]))
+     ELSE Of(IF got[1] = Absent THEN <<49>> ELSE CssText(<<got[1][1]>>), IF got[1] = Absent THEN <<49>> ELSE IF Len(got[1]) = 2 THEN CssText(<<got[1][2]>>) ELSE <<49>>, IF got[2] = Absent THEN N("0px") ELSE CssText(got[2]))
 CssBorderImage(name, ts) ==
   LET subs == WebStyles[name].subs
       got == CssGathered(WebStyles[name].syntax.items, ts)
@@ -41283,19 +42689,22 @@ WebStyleName(name) == LET lower == WebLower(name) IN
 WebStyleParsed(name, units) ==
   IF WebIsCustomStyle(name) THEN CssCustomValue(name, CssTokensOf(units), units) ELSE WebStyleValue(name, CssTokensOf(units))
 CssCustomValue(name, tokens, units) ==
-  LET ts == CssTrim(tokens) IN IF CssIsBroken(ts) THEN Absent ELSE <<[name |-> name, value |-> IF Len(ts) = 1 /\ CssIsWide(ts[1]) THEN WebLower(ts[1].v) ELSE WebStrip(units)]>>
+  LET ts == CssTrim(tokens) IN IF CssIsBroken(ts) \/ ~CssAreWellVars(ts) THEN Absent ELSE <<[name |-> name, value |-> IF Len(ts) = 1 /\ CssIsWide(ts[1]) THEN WebLower(ts[1].v) ELSE WebStrip(units)]>>
 CssIsBroken(ts) == \E i \in DOMAIN ts : ts[i].t = "other" \/ (ts[i].t = "char" /\ ts[i].v \in {41, 93, 125, 33, 59}) \/ (ts[i].t \in {"function", "block"} /\ CssIsBroken(ts[i].args))
 WebStyleEnd(in, i) == IF i > Len(in) THEN i ELSE IF in[i] = 59 THEN i ELSE WebStyleEnd(in, CssToken(in, i).i)
+WebAtEnd(in, i) == IF i > Len(in) THEN i ELSE IF in[i] = 59 THEN i ELSE IF in[i] = 123 THEN CssToken(in, i).i - 1 ELSE WebAtEnd(in, CssToken(in, i).i)
 WebStyleBlock(units) == WebStyleParse(CssPrepared(units), 1, <<>>)
 WebStyleParse(in, i, acc) ==
-  IF i > Len(in) THEN acc ELSE
-  LET end == WebStyleEnd(in, i) IN WebStyleParse(in, end + 1, WebStyleRead(CssTokens(SubSeq(in, i, end - 1), 1, 0, <<>>).v, SubSeq(in, i, end - 1), acc))
+  LET start == IF i > Len(in) THEN i ELSE CssSkipSpace(in, i)
+      end == IF in[start] = 64 THEN WebAtEnd(in, start) ELSE WebStyleEnd(in, start)
+  IN IF start > Len(in) THEN acc ELSE WebStyleParse(in, end + 1, WebStyleRead(CssTokens(SubSeq(in, i, end - 1), 1, 0, <<>>).v, SubSeq(in, i, end - 1), acc))
 WebStyleRead(tokens, text, acc) ==
   LET one == CssDeclaration(tokens, text)
       name == WebStyleName(one.name)
       found == IF WebIsCustomStyle(name) THEN CssCustomValue(name, one.value, one.text) ELSE WebStyleValue(name, one.value)
   IN IF one = Absent THEN acc ELSE IF name \notin DOMAIN WebStyles /\ ~WebIsCustomStyle(name) THEN acc
-     ELSE IF found = Absent THEN acc ELSE WebStyleAddEach(acc, found, one.isImportant)
+     ELSE IF found = Absent THEN acc ELSE WebStyleAddEach(acc, IF CssHasSubstitution(one.value) THEN CssKept(found, one.text) ELSE found, one.isImportant)
+CssKept(found, text) == [i \in DOMAIN found |-> IF found[i].value = <<>> /\ "from" \in DOMAIN found[i] THEN [found[i] EXCEPT !.from.value = text] ELSE [found[i] EXCEPT !.value = text]]
 CssDeclaration(tokens, text) ==
   LET first == CssPast(tokens, 1)
       colon == CssPast(tokens, first + 1)
@@ -41331,11 +42740,14 @@ WebStyleShort(block, name) ==
       resets == ConcatMap(style.resets, LAMBDA reset : [i \in DOMAIN CssInitially(reset) |-> CssInitially(reset)[i]])
       wide == {i \in DOMAIN parts : parts[i].value \in WebStyleWide}
       from == parts[1].from
-      IsReset(one) == LET now == WebStyleFind(block, one.name) IN now = Absent \/ now.value = one.value
-  IN CASE \E i \in DOMAIN parts : parts[i] = Absent -> <<>>
+      IsReset(one) == LET now == WebStyleFind(block, one.name) IN now # Absent /\ (IF now = Absent THEN FALSE ELSE now.value = one.value)
+  IN CASE Len(block) < Len(style.longhands) -> <<>>
+       [] \E i \in DOMAIN parts : parts[i] = Absent -> <<>>
        [] \E i \in DOMAIN parts : parts[i].important # parts[1].important -> <<>>
        [] \E i \in DOMAIN parts : parts[i].from # Absent -> IF (\A i \in DOMAIN parts : parts[i].from = from) /\ from.name = name THEN from.value ELSE <<>>
+       [] wide = {} /\ name = N("all") -> <<>>
        [] wide # {} -> IF \A i \in DOMAIN parts : parts[i].value = parts[1].value THEN parts[1].value ELSE <<>>
+       [] name = N("border") /\ \E sub \in Range(style.subs) : LET sides == WebStyles[sub].longhands IN \E i \in DOMAIN sides : WebStyleFind(block, sides[i]).value # WebStyleFind(block, sides[1]).value -> <<>>
        [] \E i \in DOMAIN parts : CssHasSubstitution(CssTokensOf(parts[i].value)) -> <<>>
        [] \E i \in DOMAIN resets : ~IsReset(resets[i]) -> <<>>
        [] OTHER -> CssShortText(name, [sub \in Range(style.subs) |-> IF WebHasLonghands(sub) THEN WebStyleShort(block, sub) ELSE WebStyleFind(block, sub).value])
@@ -41455,7 +42867,7 @@ WebStyleTextFrom(block, i, done, acc) ==
       isShort == fitting # <<>>
       name == IF isShort THEN fitting[1] ELSE one.name
       value == IF isShort THEN WebStyleShort(block, name) ELSE one.value
-      text == CssIdentText(name) \o (IF value = <<>> THEN N(":") ELSE N(": ")) \o value \o (IF one.important THEN N(" !important;") ELSE N(";"))
+      text == CssIdentText(name) \o (N(": ")) \o value \o (IF one.important THEN N(" !important;") ELSE N(";"))
       covered == Range(CssFacts(name).longhands) \cup UNION {Range(CssFacts(reset).longhands) \cup {reset} : reset \in Range(CssFacts(name).resets)}
   IN IF one.name \in done THEN WebStyleTextFrom(block, i + 1, done, acc)
      ELSE WebStyleTextFrom(block, i + 1, done \cup (IF isShort THEN covered ELSE {one.name}), IF acc = <<>> THEN text ELSE Append(acc, 32) \o text)
@@ -41468,16 +42880,23 @@ WebStyleIsMixed(block, name) ==
                              /\ (\E j \in places : j < i) /\ (\E j \in places : j > i)
                              /\ \E longhand \in longhands : MapsUnlike(block[i].name, longhand)
 ElementCSSInlineStyle_get_style(s, this) == WebSame(s, this, "style", "CSSStyleProperties", [element |-> this])
+CssInlineBlock(s, element, text) ==
+  LET kept == WebSlotOr(s, element, "styleKept", Absent) IN IF kept = Absent THEN WebStyleBlock(text) ELSE IF kept.text = text THEN kept.block ELSE WebStyleBlock(text)
 WebStyleOf(s, this) ==
   LET slots == O(s, this).slots
       text == WebAttrOrAbsent(s, slots.element, N("style"))
-  IN IF "rule" \in DOMAIN slots THEN O(s, slots.rule).slots.block ELSE IF text = Absent THEN <<>> ELSE WebStyleBlock(text)
+  IN IF "rule" \in DOMAIN slots THEN O(s, slots.rule).slots.block ELSE IF text = Absent THEN <<>> ELSE CssInlineBlock(s, slots.element, text)
 WebStyleUpdate(s, this, block) ==
-  IF "rule" \in DOMAIN O(s, this).slots THEN Ok(SetSlots(s, O(s, this).slots.rule, [block |-> block]), Undefined) ELSE Ok(WebPutAttr(s, O(s, this).slots.element, Null, Null, N("style"), WebStyleText(block)), Undefined)
+  LET slots == O(s, this).slots
+      kind == O(s, slots.rule).slots.k
+      kept == IF kind = "page" THEN SelectSeq(block, LAMBDA one : CssIsPaged(one.name)) ELSE IF kind = "keyframe" THEN SelectSeq(block, LAMBDA one : CssIsFramed(one.name)) ELSE block
+      text == WebStyleText(block)
+  IN IF "rule" \in DOMAIN slots THEN Ok(SetSlots(s, slots.rule, [block |-> kept]), Undefined)
+     ELSE Ok(WebPutAttr(SetSlots(s, slots.element, [styleKept |-> [text |-> text, block |-> block]]), slots.element, Null, Null, N("style"), text), Undefined)
 WebStyleValueOf(s, this, name) ==
   LET block == WebStyleOf(s, this)
       one == WebStyleFind(block, name)
-  IN IF WebHasLonghands(name) THEN WebStyleShort(block, name) ELSE IF one = Absent THEN <<>> ELSE one.value
+  IN IF WebHasLonghands(name) THEN WebStyleShort(block, name) ELSE IF one = Absent THEN <<>> ELSE IF one.value = <<>> /\ WebIsCustomStyle(name) THEN <<32>> ELSE one.value
 WebIsComputed(s, this) == "computed" \in DOMAIN O(s, this).slots
 WebStyleGet(s, this, name) == IF WebIsComputed(s, this) THEN CssComputedGet(s, this, WebStyleName(name)) ELSE Ok(s, Str(WebStyleValueOf(s, this, WebStyleName(name))))
 WebStyleSet(s, this, name, v) == CSSStyleDeclaration_setProperty(s, this, <<Str(name), v, EmptyStr>>)
@@ -41511,7 +42930,8 @@ CSSStyleDeclaration_getPropertyPriority(s, this, a) ==
 CSSStyleDeclaration_setProperty(s, this, a) ==
   LET name == WebStyleName(a[1].value)
       isImportant == WebLower(a[3].value) = N("important")
-      found == WebStyleParsed(name, a[2].value)
+      parsed == WebStyleParsed(name, a[2].value)
+      found == IF parsed # Absent /\ CssHasSubstitution(CssTokensOf(a[2].value)) THEN CssKept(parsed, WebStrip(a[2].value)) ELSE parsed
       block == WebStyleOf(s, this)
       next == WebStylePutEach(block, found, isImportant)
   IN CASE WebIsComputed(s, this) -> WebThrow(s, "NoModificationAllowedError")
@@ -41557,7 +42977,7 @@ WebIsFocusable(s, element) ==
                     [] WebIsHtml(s, element, {N("button"), N("select"), N("textarea"), N("iframe")}) -> TRUE
                     [] WebIsHtml(s, element, {N("summary")}) -> Val(HTMLOrSVGOrMathMLElement_get_tabIndex(s, element)) = IntV(0)
                     [] OTHER -> WebIsEditingHost(s, element)
-  IN (isIndexed \/ isNative) /\ ~WebIsDisabled(s, element) /\ WebIsRendered(s, element) /\ ~WebIsInert(s, element)
+  IN (isIndexed \/ isNative) /\ ~WebIsBlocked(s, element) /\ ~WebIsDisabled(s, element) /\ WebIsRendered(s, element) /\ ~WebIsInert(s, element)
 WebDelegates(s, element) == LET shadow == WebShadowOf(s, element) IN shadow # Null /\ O(s, shadow).slots.delegates = True
 WebFocusArea(s, element) ==
   LET shadow == WebShadowOf(s, element) IN
@@ -43577,7 +44997,7 @@ FormData_getAll(s, this, a) == LET found == FormDataFound(s, this, a) IN CreateA
 FormData_has(s, this, a) == Ok(s, Bool(FormDataFound(s, this, a) # <<>>))
 FormData_pairs(s, this) == LET entries == Slots(s, this).entries IN [i \in DOMAIN entries |-> <<Str(entries[i].name), entries[i].value>>]
 FormEntries(s, form, submitter) ==
-  LET controls == WebControls(s, form, {N("button"), N("input"), N("select"), N("textarea")})
+  LET controls == WebControls(s, form, {N("button"), N("fieldset"), N("input"), N("select"), N("textarea")})
       list == FormEntriesOf(SetSlots(s, form, [isListing |-> TRUE]), controls, submitter, <<>>)
       data == WebAlloc(list.s, "FormData", [entries |-> list.v])
       fired == WebFireWith(data.s, form, "FormDataEvent", N("formdata"), [bubbles |-> True, formData |-> data.v])
@@ -43597,7 +45017,10 @@ FormEntriesOf(s, controls, submitter, acc) ==
       selected == WebSlotOr(s, field, "files", Null)
       files == IF selected = Null THEN <<>> ELSE Slots(s, selected).files
       empty == FileMake(s, <<>>, N("application/octet-stream"), EmptyStr, Num(PosZero))
-      found == CASE WebIsHtml(s, field, {N("select")}) -> [i \in DOMAIN options |-> Entry(name, WebOptionValue(s, options[i]))]
+      submission == WebSlotOr(s, field, "submission", [k |-> "value", v |-> Null])
+      own == IF submission.k = "entries" THEN submission.entries ELSE IF submission.v = Null \/ name = <<>> THEN <<>>
+             ELSE <<[name |-> WebScalar(name), value |-> IF submission.v.type = "string" THEN Str(WebScalar(submission.v.value)) ELSE submission.v]>>
+      found == CASE WebIsAssociated(s, field) -> own [] WebIsHtml(s, field, {N("fieldset")}) -> <<>> [] WebIsHtml(s, field, {N("select")}) -> [i \in DOMAIN options |-> Entry(name, WebOptionValue(s, options[i]))]
                  [] type \in {N("checkbox"), N("radio")} -> <<Entry(name, IF value = Absent THEN N("on") ELSE value)>>
                  [] type = N("file") -> IF files = <<>> THEN <<[name |-> WebScalar(name), value |-> empty.v]>> ELSE [i \in DOMAIN files |-> [name |-> WebScalar(name), value |-> files[i]]]
                  [] type = N("hidden") /\ WebLower(name) = N("_charset_") -> <<Entry(name, N("UTF-8"))>>
@@ -44620,12 +46043,20 @@ CssContent(in, start, end, ctx, st) ==
 CssRulesOf(units) == LET in == CssPrepared(units) IN CssContent(in, 1, Len(in), CssContext, CssEmptyState).rules
 CssSelectorContext(ctx) == [isReal |-> FALSE, isInHas |-> FALSE, isRelative |-> ctx.isNested, names |-> ctx.names]
 CssStyleRuleOf(in, prelude, from, to, ctx) ==
-  LET list == CssList(prelude, CssSelectorContext(ctx))
+  LET parsed == CssList(prelude, CssSelectorContext(ctx))
+      list == IF parsed = Absent THEN Absent ELSE CssPrefixed(parsed, ctx)
       content == CssContent(in, from, to, [ctx EXCEPT !.isBody = TRUE, !.isNested = TRUE, !.isMain = TRUE, !.at = N("style")], CssEmptyState)
       frame == CssFrameKeys(prelude)
       inner == CssContent(in, from, to, [ctx EXCEPT !.isBody = TRUE, !.isMain = TRUE], CssEmptyState)
-  IN IF ctx.at = N("keyframes") THEN IF frame = Absent THEN Absent ELSE CssRuleOf("keyframe", [keys |-> frame, block |-> SelectSeq(inner.main, LAMBDA d : ~d.important)])
+  IN IF ctx.at = N("keyframes") THEN IF frame = Absent THEN Absent ELSE CssRuleOf("keyframe", [keys |-> frame, block |-> SelectSeq(inner.main, LAMBDA d : ~d.important /\ CssIsFramed(d.name))])
      ELSE IF list = Absent THEN Absent ELSE CssRuleOf("style", [selector |-> list, block |-> content.main, rules |-> content.rules])
+CssIsFramed(name) == name \in {N("animation-timing-function"), N("animation-composition")} \/ Len(name) < 9 \/ SubSeq(name, 1, 9) # N("animation")
+CssPrefixed(list, ctx) ==
+  LET isNamed == <<>> \in DOMAIN ctx.names
+      Implied == [k |-> "type", ns |-> "named", name |-> Absent, lower |-> Absent, url |-> ctx.names[<<>>], prefix |-> <<>>]
+      IsFree(simple) == simple = <<>> \/ simple[1].k \in {"type", "nest"} \/ \E i \in DOMAIN simple : simple[i].k = "pseudo" /\ simple[i].name \in {"host", "host()", "host-context()"}
+      Typed(parts) == IF ~isNamed THEN parts ELSE [i \in DOMAIN parts |-> IF IsFree(parts[i].simple) THEN parts[i] ELSE [parts[i] EXCEPT !.simple = <<Implied>> \o @]]
+      Each(given) == LET parts == Typed(given) IN IF ctx.at = N("style") /\ ctx.isNested /\ (parts[1].comb # 32 \/ ~CssHasNest(<<parts>>)) THEN <<[comb |-> 32, simple |-> <<[k |-> "nest"]>>]>> \o parts ELSE parts IN [i \in DOMAIN list |-> Each(list[i])]
 CssFrameKeys(prelude) ==
   LET parts == CssCommas(prelude)
       Key(ts) ==
@@ -44647,7 +46078,7 @@ CssAtRule(in, name, prelude, text, body, ctx) ==
   LET isBlock == body # Absent
       ts == CssNoSpace(prelude)
       Inner(more) == CssContent(in, body[1], body[2], more, CssEmptyState)
-      grouped == Inner([ctx EXCEPT !.isBody = ctx.isNested, !.isMain = FALSE, !.at = IF ctx.at = <<>> THEN name ELSE @])
+      grouped == Inner([ctx EXCEPT !.isTop = FALSE, !.isBody = ctx.isNested, !.isMain = FALSE, !.at = IF ctx.at = <<>> THEN name ELSE @])
       Descriptors(kind) == CssDescriptors(kind, in, body[1], body[2], <<>>)
       layers == LET parts == CssCommas(prelude) IN [i \in DOMAIN parts |-> CssLayerName(parts[i])]
       url == CssUrlOf(ts[1])
@@ -44668,7 +46099,7 @@ CssAtRule(in, name, prelude, text, body, ctx) ==
        [] name = N("scope") -> IF ~isBlock \/ scope = Absent THEN Absent
             ELSE CssRuleOf("scope", scope @@ [rules |-> Inner([ctx EXCEPT !.isBody = TRUE, !.isNested = TRUE, !.isMain = FALSE, !.at = name]).rules])
        [] name = N("starting-style") -> IF ~isBlock \/ prelude # <<>> THEN Absent ELSE CssRuleOf("starting", [rules |-> grouped.rules])
-       [] ctx.isNested -> Absent
+       [] ctx.isNested \/ (~ctx.isTop /\ name \in {N("import"), N("namespace")}) -> Absent
        [] name = N("import") -> IF isBlock \/ ts = <<>> THEN Absent ELSE IF url = Absent THEN Absent ELSE CssImport(url, CssTrim(Tail(prelude)), ctx)
        [] name = N("namespace") ->
             IF isBlock \/ Len(ts) \notin {1, 2} \/ (Len(ts) = 2 /\ ts[1].t # "ident") THEN Absent
@@ -44678,7 +46109,7 @@ CssAtRule(in, name, prelude, text, body, ctx) ==
        [] name \in {N("keyframes"), N("-webkit-keyframes")} ->
             IF Len(ts) # 1 THEN Absent ELSE IF ts[1].t \notin {"ident", "string"} \/ (ts[1].t = "ident" /\ WebLower(ts[1].v) \in WebStyleWide \cup {N("none"), N("default")}) THEN Absent
             ELSE CssRuleOf("keyframes", [name |-> ts[1].v, rules |-> Inner([ctx EXCEPT !.at = N("keyframes")]).rules])
-       [] name = N("page") -> IF page = Absent THEN Absent ELSE LET content == CssPageContent(in, body[1], body[2], <<>>, <<>>) IN CssRuleOf("page", [selector |-> page, block |-> content[1], rules |-> content[2]])
+       [] name = N("page") -> IF page = Absent THEN Absent ELSE LET content == CssPageContent(in, body[1], body[2], <<>>, <<>>) IN CssRuleOf("page", [selector |-> page, block |-> SelectSeq(content[1], LAMBDA d : CssIsPaged(d.name)), rules |-> content[2]])
        [] name = N("counter-style") -> IF isNamed THEN CssRuleOf("counter-style", [name |-> ts[1].v, block |-> Descriptors("@counter-style")]) ELSE Absent
        [] name = N("property") -> IF isDashed THEN CssPropertyRuleOf(ts[1].v, Descriptors("@property")) ELSE Absent
        [] name = N("position-try") -> IF isDashed THEN CssRuleOf("position-try", [name |-> ts[1].v, block |-> SelectSeq(Inner([ctx EXCEPT !.isBody = TRUE, !.isMain = TRUE]).main, LAMBDA d : ~d.important)]) ELSE Absent
@@ -44691,12 +46122,13 @@ CssImport(url, rest, ctx) ==
   LET isLayered == rest # <<>> /\ (CssIsWord(rest, 1, N("layer")) \/ (rest[1].t = "function" /\ WebLower(rest[1].v) = N("layer")))
       layer == IF ~isLayered THEN Absent ELSE IF rest[1].t = "ident" THEN <<>> ELSE CssLayerName(CssNoSpace(rest[1].args))
       after == IF isLayered THEN CssTrim(Tail(rest)) ELSE rest
-      isTested == after # <<>> /\ after[1].t = "function" /\ WebLower(after[1].v) = N("supports")
+      isBroken == isLayered /\ layer = Absent
+      isTested == ~isBroken /\ after # <<>> /\ after[1].t = "function" /\ WebLower(after[1].v) = N("supports")
       args == CssTrim(after[1].args)
       declared == CssDeclaration(args, CssRawText(args))
       query == IF declared # Absent THEN <<[t |-> "block", v |-> 40, args |-> args]>> ELSE args
       media == IF isTested THEN CssTrim(Tail(after)) ELSE after
-  IN CssRuleOf("import", [url |-> url, layer |-> IF isLayered /\ layer = Absent THEN Absent ELSE layer, media |-> CssMediaQueries(IF isLayered /\ layer = Absent THEN rest ELSE media),
+  IN CssRuleOf("import", [url |-> url, layer |-> layer, media |-> CssMediaQueries(IF isBroken THEN rest ELSE media),
                           supports |-> IF isTested THEN CssRawText(args) ELSE Absent, isMet |-> IF isTested THEN CssSupports(query, ctx) = TRUE ELSE TRUE])
 CssScopeOf(ts, ctx) ==
   LET list(block, isRelative) == CssList(CssTrim(block.args), [isReal |-> TRUE, isInHas |-> FALSE, isRelative |-> isRelative, names |-> ctx.names])
@@ -44711,6 +46143,7 @@ CssPageSelectors(prelude) ==
       IsWell(ts) == ts # <<>> /\ Pseudos(ts, IF ts[1].t = "ident" THEN 2 ELSE 1)
       Text(ts) == ConcatMap([i \in DOMAIN ts |-> i], LAMBDA i : IF i > 1 /\ CssIsChar(ts, i - 1, 58) THEN WebLower(ts[i].v) ELSE CssTokenText(ts[i]))
   IN IF prelude = <<>> THEN <<>> ELSE IF \E i \in DOMAIN parts : ~IsWell(parts[i]) THEN Absent ELSE SvgJoin([i \in DOMAIN parts |-> Text(parts[i])], N(", "))
+CssIsPaged(name) == WebIsCustomStyle(name) \/ WebSplitOn(name, 45)[1] \in CssPagedKinds
 CssPagePseudos(ts, i) == i > Len(ts) \/ (CssIsChar(ts, i, 58) /\ CssIsType(ts, i + 1, "ident") /\ WebLower(ts[i + 1].v) \in {N("left"), N("right"), N("first"), N("blank")} /\ CssPagePseudos(ts, i + 2))
 CssPageContent(in, i, end, block, rules) ==
   LET token == CssToken(in, i)
@@ -44886,7 +46319,7 @@ CssAnBText(a, b) ==
 CssSelectorText(list) == SvgJoin([i \in DOMAIN list |-> CssComplexText(list[i])], N(", "))
 CssComplexText(parts) ==
   LET Comb(c) == IF c = 32 THEN <<32>> ELSE <<32, c, 32>>
-      Simple(simple) == ConcatMap([i \in DOMAIN simple |-> i], LAMBDA i : IF Len(simple) > 1 /\ simple[i].k = "type" /\ simple[i].name = Absent /\ simple[i].ns \in {"default", "any"} /\ simple[2].k # "element" THEN <<>> ELSE CssSimpleText(simple[i]))
+      Simple(simple) == ConcatMap([i \in DOMAIN simple |-> i], LAMBDA i : IF Len(simple) > 1 /\ simple[i].k = "type" /\ simple[i].name = Absent /\ (simple[i].ns = "default" \/ (simple[i].ns = "named" /\ simple[i].prefix = <<>>)) THEN <<>> ELSE CssSimpleText(simple[i]))
   IN ConcatMap([i \in DOMAIN parts |-> i], LAMBDA i : (IF i > 1 THEN Comb(parts[i].comb) ELSE IF parts[1].comb = 32 THEN <<>> ELSE <<parts[1].comb, 32>>) \o Simple(parts[i].simple))
 CssSimpleText(x) ==
   LET Prefix == CASE x.ns = "none" -> <<124>> [] x.ns = "any" -> <<42, 124>> [] x.ns = "named" /\ x.prefix # <<>> -> CssIdentText(x.prefix) \o <<124>> [] OTHER -> <<>>
@@ -44897,7 +46330,7 @@ CssSimpleText(x) ==
        [] x.k = "nest" -> <<38>>
        [] x.k = "id" -> <<35>> \o CssIdentText(x.name)
        [] x.k = "class" -> <<46>> \o CssIdentText(x.names[1])
-       [] x.k = "attribute" -> <<91>> \o (IF x.ns = "any" THEN <<42, 124>> ELSE <<>>) \o CssIdentText(x.name) \o (IF x.op = 0 THEN <<>> ELSE mark \o CssStringText(x.value)) \o (IF x.case = <<>> THEN <<>> ELSE <<32>> \o x.case) \o <<93>>
+       [] x.k = "attribute" -> <<91>> \o (IF x.ns = "none" THEN <<>> ELSE Prefix) \o CssIdentText(x.name) \o (IF x.op = 0 THEN <<>> ELSE mark \o CssStringText(x.value)) \o (IF x.case = <<>> THEN <<>> ELSE <<32>> \o x.case) \o <<93>>
        [] x.k = "element" -> <<58, 58>> \o CssIdentText(x.name) \o (IF x.args = Absent THEN <<>> ELSE <<40>> \o (IF x.name = N("slotted") THEN CssComplexText(<<[comb |-> 32, simple |-> x.host]>>) ELSE CssRawText(x.args)) \o <<41>>)
        [] x.k \in {"is", "not", "has"} -> Called(x.word, CssSelectorText(x.list))
        [] x.k = "nth" -> Called(nth, CssAnBText(x.a, x.b) \o (IF x.hasList THEN N(" of ") \o CssSelectorText(x.list) ELSE <<>>))
@@ -44935,9 +46368,10 @@ CssMakeAll(s, sheet, parent, rules, acc) ==
 CssBaseOf(s, sheet) == LET slots == O(s, sheet).slots IN slots.base
 CssImported(s, sheet, v, rule) ==
   LET url == WebParseUrl(rule.url, CssBaseOf(s, sheet))
-      resource == IF url.ok THEN WebResourceOf(url.url) ELSE Absent
+      found == IF url.ok THEN WebResourceOf(url.url) ELSE Absent
+      resource == IF found = Absent THEN IF url.ok THEN WebStopWhere("an imported style sheet that the page's host doesn't have") ELSE Absent ELSE IF found.status = 200 /\ found.type = N("text/css") THEN found ELSE Absent
       made == CssNewSheet(s, IF resource = Absent THEN <<>> ELSE resource.text, [ownerRule |-> v, parentSheet |-> sheet, base |-> IF url.ok THEN url.url ELSE CssBaseOf(s, sheet), href |-> IF url.ok THEN Str(WebWriteUrl(url.url)) ELSE Null, queries |-> rule.media])
-  IN IF CssImportDepth(s, sheet) > 8 THEN s ELSE SetSlots(made.s, v, [imported |-> made.v])
+  IN IF CssImportDepth(s, sheet) > 8 \/ ~rule.isMet THEN s ELSE SetSlots(made.s, v, [imported |-> made.v])
 CssImportDepth(s, sheet) == LET parent == O(s, sheet).slots.parentSheet IN IF parent = Null THEN 0 ELSE 1 + CssImportDepth(s, parent)
 CssOrdered(rules) ==
   LET IsLead(rule, kinds) == rule.k \in kinds
@@ -44955,17 +46389,19 @@ CssSource(s, element) ==
       url == WebEncodingParse(s, O(s, element).slots.doc, href)
       resource == WebResourceOf(url.url)
       isInline == ~WebIsHtml(s, element, {N("link")})
-      Text(text, base, link) == [text |-> text, base |-> base, href |-> link, media |-> WebAttrOr(s, element, N("media"), <<>>)]
+      Text(text, base, link) == [nodes |-> WebChildren(s, element), text |-> text, base |-> base, href |-> link, media |-> WebAttrOr(s, element, N("media"), <<>>)]
   IN CASE ~WebIsConnected(s, element) \/ type \notin {<<>>, N("text/css")} -> Absent
        [] isInline -> Text(WebChildText(s, element), WebBaseUrl(s, O(s, element).slots.doc), Null)
-       [] N("stylesheet") \notin rels \/ href = <<>> \/ ~url.ok \/ WebHasAttr(s, element, N("disabled")) -> Absent
+       [] N("stylesheet") \notin rels \/ href = <<>> \/ ~url.ok \/ WebHasAttr(s, element, N("disabled")) \/ (N("alternate") \in rels /\ WebAttrOr(s, element, N("title"), <<>>) = <<>>) -> Absent
        [] resource = Absent -> Absent
+       [] resource.status # 200 \/ resource.type # N("text/css") -> Absent
        [] OTHER -> Text(resource.text, url.url, Str(WebWriteUrl(url.url)))
 CssSheetOf(s, element) ==
   LET source == CssSource(s, element)
       old == WebSlotOr(s, element, "sheetSource", Absent)
       title == WebAttrOr(s, element, N("title"), <<>>)
-      made == CssNewSheet(s, source.text, [owner |-> element, base |-> source.base, href |-> source.href, title |-> IF title = <<>> \/ WebIsShadowRoot(s, WebRoot(s, element)) THEN Null ELSE Str(title), queries |-> CssMediaQueries(CssTokensOf(source.media))])
+      isEnabled == title = <<>> \/ WebIsShadowRoot(s, WebRoot(s, element)) \/ WebFlag(s, element, "isEnabled") \/ WebSlotOr(s, O(s, element).slots.doc, "preferred", <<>>) = title
+      made == CssNewSheet(s, source.text, [isDisabled |-> ~isEnabled, owner |-> element, base |-> source.base, href |-> source.href, title |-> IF title = <<>> \/ WebIsShadowRoot(s, WebRoot(s, element)) THEN Null ELSE Str(title), queries |-> CssMediaQueries(CssTokensOf(source.media))])
       dropped == IF old = Absent THEN s ELSE SetSlots(s, O(s, element).slots.sheet, [owner |-> Null])
   IN IF source = Absent THEN [s |-> IF old = Absent THEN s ELSE SetSlots(dropped, element, [sheet |-> Null, sheetSource |-> Absent]), v |-> Null]
      ELSE IF old = source THEN [s |-> s, v |-> O(s, element).slots.sheet]
@@ -44991,10 +46427,13 @@ CssAdopted(s, root) ==
   IN IF array = Absent THEN <<>> ELSE Val(list)
 StyleSheet_get_type(s, this) == Ok(s, SV("text/css"))
 StyleSheet_get_href(s, this) == Ok(s, O(s, this).slots.href)
-StyleSheet_get_ownerNode(s, this) == Ok(s, O(s, this).slots.owner)
+StyleSheet_get_ownerNode(s, this) ==
+  LET owner == O(s, this).slots.owner IN Ok(s, IF owner = Null THEN Null ELSE IF CssSource(s, owner) = WebSlotOr(s, owner, "sheetSource", Absent) THEN owner ELSE Null)
 StyleSheet_get_parentStyleSheet(s, this) == Ok(s, O(s, this).slots.parentSheet)
 StyleSheet_get_title(s, this) == Ok(s, O(s, this).slots.title)
 StyleSheet_get_media(s, this) == WebSame(s, this, "media", "MediaList", [of |-> this])
+HTMLStyleElement_get_disabled(s, this) == LET one == CssSheetOf(s, this) IN Ok(one.s, IF one.v = Null THEN False ELSE Bool(O(one.s, one.v).slots.isDisabled))
+HTMLStyleElement_set_disabled(s, this, v) == LET one == CssSheetOf(s, this) IN Ok(IF one.v = Null THEN one.s ELSE SetSlots(one.s, one.v, [isDisabled |-> v = True]), Undefined)
 StyleSheet_get_disabled(s, this) == Ok(s, Bool(O(s, this).slots.isDisabled))
 StyleSheet_set_disabled(s, this, v) == Ok(SetSlots(s, this, [isDisabled |-> v = True]), Undefined)
 CSSStyleSheet_new(s, this, a) ==
@@ -45032,18 +46471,24 @@ CssInsert(s, this, sheet, parent, units, index, ctx) ==
                 [] rule.k = "layers" -> TRUE [] OTHER -> After({"import", "namespace"})
       made == CssMake(s, sheet, parent, rule)
       at == index.value.i
+      loose == CssOneRule(units, CssContext)
   IN CASE index.value.k # "int" \/ index.value.i > Len(rules) -> WebThrow(s, "IndexSizeError")
-       [] rule = Absent -> WebThrow(s, "SyntaxError")
+       [] rule = Absent -> WebThrow(s, IF parent = Null \/ loose = Absent THEN "SyntaxError" ELSE IF loose.k = "style" THEN "SyntaxError" ELSE "HierarchyRequestError")
        [] ~fits -> WebThrow(s, "HierarchyRequestError")
        [] rule.k = "namespace" /\ (\E i \in DOMAIN kinds : kinds[i] \notin {"import", "namespace"}) -> WebThrow(s, "InvalidStateError")
        [] OTHER -> Ok(SetSlots(made.s, this, [rules |-> SubSeq(rules, 1, at) \o <<made.v>> \o WebFrom(rules, at + 1)]), index)
+CssDetached(s, rule) ==
+  LET slots == O(s, rule).slots
+      s1 == SetSlots(s, rule, [sheet |-> Null])
+      s2 == IF slots.imported = Null THEN s1 ELSE SetSlots(s1, slots.imported, [parentSheet |-> Null, ownerRule |-> Null])
+  IN WebFold(CssDetached, s2, slots.rules)
 CssDelete(s, this, index) ==
   LET rules == O(s, this).slots.rules
       i == index.value.i + 1
       isNamespace == O(s, rules[i]).slots.k = "namespace" /\ \E k \in DOMAIN rules : O(s, rules[k]).slots.k \notin {"import", "namespace"}
   IN IF index.value.k # "int" \/ index.value.i >= Len(rules) THEN WebThrow(s, "IndexSizeError")
      ELSE IF isNamespace THEN WebThrow(s, "InvalidStateError")
-     ELSE Ok(SetSlots(SetSlots(s, rules[i], [parentRule |-> Null, sheet |-> Null]), this, [rules |-> SubSeq(rules, 1, i - 1) \o WebFrom(rules, i + 1)]), Undefined)
+     ELSE Ok(SetSlots(CssDetached(SetSlots(s, rules[i], [parentRule |-> Null]), rules[i]), this, [rules |-> SubSeq(rules, 1, i - 1) \o WebFrom(rules, i + 1)]), Undefined)
 CSSStyleSheet_insertRule(s, this, a) ==
   LET slots == O(s, this).slots
       isImport == LET rule == CssOneRule(a[1].value, CssContext) IN IF rule = Absent THEN FALSE ELSE rule.k = "import"
@@ -45056,7 +46501,9 @@ CSSStyleSheet_addRule(s, this, a) ==
   IN IF IsAbrupt(r) THEN r ELSE Ok(r.s, IntV(-1))
 CSSStyleSheet_removeRule(s, this, a) == CSSStyleSheet_deleteRule(s, this, a)
 CssReplaced(s, this, text) ==
-  LET rules == CssMakeAll(s, this, Null, SelectSeq(CssOrdered(CssRulesOf(text)), LAMBDA rule : rule.k # "import"), <<>>) IN SetSlots(rules.s, this, [rules |-> rules.v])
+  LET old == O(s, this).slots.rules
+      bare == WebFold(LAMBDA acc, rule : CssDetached(SetSlots(acc, rule, [parentRule |-> Null]), rule), s, old)
+      rules == CssMakeAll(bare, this, Null, SelectSeq(CssOrdered(CssRulesOf(text)), LAMBDA rule : rule.k # "import"), <<>>) IN SetSlots(rules.s, this, [rules |-> rules.v])
 CssIsReplaceable(s, this) == LET slots == O(s, this).slots IN slots.isConstructed /\ ~slots.isLocked
 CSSStyleSheet_replaceSync(s, this, a) == IF CssIsReplaceable(s, this) THEN Ok(CssReplaced(s, this, a[1].value), Undefined) ELSE WebThrow(s, "NotAllowedError")
 CSSStyleSheet_replace(s, this, a) ==
@@ -45090,9 +46537,8 @@ CSSRule_get_parentRule(s, this) == Ok(s, O(s, this).slots.parentRule)
 CSSRule_get_parentStyleSheet(s, this) == Ok(s, O(s, this).slots.sheet)
 CSSRule_get_cssText(s, this) == Ok(s, Str(CssRuleText(s, this)))
 CSSRule_set_cssText(s, this, v) == Ok(s, Undefined)
-CssIndented(text) == ConcatMap(text, LAMBDA c : IF c = 10 THEN <<10, 32, 32>> ELSE <<c>>)
 CssBraced(head, texts) ==
-  LET kept == SelectSeq(texts, LAMBDA text : text # <<>>) IN head \o N(" {") \o ConcatMap(kept, LAMBDA text : <<10, 32, 32>> \o CssIndented(text)) \o <<10, 125>>
+  LET kept == SelectSeq(texts, LAMBDA text : text # <<>>) IN head \o N(" {") \o ConcatMap(kept, LAMBDA text : <<10, 32, 32>> \o text) \o <<10, 125>>
 CssRuleText(s, rule) ==
   LET slots == O(s, rule).slots
       texts == [i \in DOMAIN slots.rules |-> CssRuleText(s, slots.rules[i])]
@@ -45104,7 +46550,7 @@ CssRuleText(s, rule) ==
       media == CssMediaText(slots.queries)
   IN CASE slots.k = "style" -> IF texts = <<>> THEN Simple(CssSelectorText(slots.selector)) ELSE CssBraced(CssSelectorText(slots.selector), <<block>> \o texts)
        [] slots.k = "nested" -> block
-       [] slots.k = "media" -> CssBraced(IF media = <<>> THEN N("@media") ELSE N("@media ") \o media, texts)
+       [] slots.k = "media" -> CssBraced(N("@media ") \o media, texts)
        [] slots.k = "supports" -> CssBraced(N("@supports ") \o slots.text, texts)
        [] slots.k = "container" -> CssBraced(N("@container ") \o slots.text, texts)
        [] slots.k = "layer" -> CssBraced(IF name = <<>> THEN N("@layer") ELSE N("@layer ") \o CssLayerText(name), texts)
@@ -45136,11 +46582,14 @@ CSSFontFaceRule_get_style(s, this) == CssRuleStyle(s, this, "CSSFontFaceDescript
 CSSPositionTryRule_get_style(s, this) == CssRuleStyle(s, this, "CSSPositionTryDescriptors")
 CSSStyleRule_get_selectorText(s, this) == Ok(s, Str(CssSelectorText(O(s, this).slots.selector)))
 CssOuterStyle(s, rule) == LET outer == O(s, rule).slots.parentRule IN IF outer = Null THEN FALSE ELSE O(s, outer).slots.k \in {"style", "scope"} \/ CssOuterStyle(s, outer)
+CssAtOf(s, rule) ==
+  LET outer == O(s, rule).slots.parentRule IN IF outer = Null THEN <<>> ELSE IF O(s, outer).slots.k = "style" THEN N("style") ELSE IF O(s, outer).slots.k = "scope" THEN N("scope") ELSE CssAtOf(s, outer)
 CSSStyleRule_set_selectorText(s, this, v) ==
   LET sheet == O(s, this).slots.sheet
       names == IF sheet = Null THEN <<>> ELSE CssNamesOf(s, sheet)
       list == CssList(CssTokensOf(v.value), CssSelectorContext([names |-> names, isNested |-> CssOuterStyle(s, this)]))
-  IN Ok(IF list = Absent THEN s ELSE SetSlots(s, this, [selector |-> list]), Undefined)
+      outer == [names |-> names, isNested |-> CssOuterStyle(s, this), at |-> CssAtOf(s, this)]
+  IN Ok(IF list = Absent THEN s ELSE SetSlots(s, this, [selector |-> CssPrefixed(list, outer)]), Undefined)
 CSSPageRule_get_selectorText(s, this) == Ok(s, Str(O(s, this).slots.selector))
 CSSPageRule_set_selectorText(s, this, v) == LET text == CssPageSelectors(CssTrim(CssTokensOf(v.value))) IN Ok(IF text = Absent THEN s ELSE SetSlots(s, this, [selector |-> text]), Undefined)
 CSSMarginRule_get_name(s, this) == Ok(s, Str(O(s, this).slots.name))
@@ -45150,7 +46599,7 @@ CSSGroupingRule_insertRule(s, this, a) ==
   LET sheet == O(s, this).slots.sheet
       names == IF sheet = Null THEN <<>> ELSE CssNamesOf(s, sheet)
       isNested == CssIsInStyle(s, this)
-  IN CssInsert(s, this, sheet, this, a[1].value, a[2], [CssContext EXCEPT !.names = names, !.isNested = isNested, !.isBody = isNested, !.at = N("rule")])
+  IN CssInsert(s, this, sheet, this, a[1].value, a[2], [CssContext EXCEPT !.names = names, !.isTop = FALSE, !.isNested = isNested, !.isBody = isNested, !.at = CASE O(s, this).slots.k = "style" -> N("style") [] O(s, this).slots.k = "scope" -> N("scope") [] isNested -> CssAtOf(s, this) [] OTHER -> N("rule")])
 CSSGroupingRule_deleteRule(s, this, a) == CssDelete(s, this, a[1])
 CSSStyleRule_get_cssRules(s, this) == CSSGroupingRule_get_cssRules(s, this)
 CSSStyleRule_insertRule(s, this, a) == CSSGroupingRule_insertRule(s, this, a)
@@ -45232,7 +46681,7 @@ CssTreeOf(s, v) ==
   LET slots == O(s, v).slots
       inner == O(s, slots.imported).slots
   IN IF slots.k # "import" THEN IF slots.rules = <<>> THEN slots ELSE [slots EXCEPT !.rules = CssTreesOf(s, slots.rules)]
-     ELSE IF slots.imported = Null THEN slots ELSE [slots EXCEPT !.rules = CssTreesOf(s, inner.rules)] @@ [queries |-> inner.queries]
+     ELSE IF slots.imported = Null THEN slots ELSE [slots EXCEPT !.rules = CssTreesOf(s, inner.rules)] @@ [queries |-> inner.queries, base |-> inner.base]
 CssTreesOf(s, rules) == [i \in DOMAIN rules |-> CssTreeOf(s, rules[i])]
 CssRegister(layers, path) ==
   WebFold(LAMBDA acc, i : LET part == SubSeq(path, 1, i) IN IF part \in Range(acc) THEN acc ELSE Append(acc, part), layers, [i \in DOMAIN path |-> i])
@@ -45241,7 +46690,7 @@ CssEntry(parts, block, ctx, order) ==
       marks == SelectSeq(last.simple, LAMBDA x : x.k = "element")
       bare == [parts EXCEPT ![Len(parts)].simple = SelectSeq(@, LAMBDA x : x.k # "element")]
   IN [parts |-> IF marks = <<>> THEN parts ELSE bare, pseudo |-> ConcatMap(marks, CssSimpleText), element |-> IF marks = <<>> THEN Absent ELSE marks[1], spec |-> CssSpecificity(parts), block |-> block,
-      layer |-> ctx.layer, scopes |-> ctx.scopes, queries |-> ctx.queries, order |-> order]
+      layer |-> ctx.layer, base |-> ctx.base, scopes |-> ctx.scopes, queries |-> ctx.queries, order |-> order]
 CssLed(list) == [i \in DOMAIN list |-> IF list[i][1].comb = 32 THEN list[i] ELSE <<[comb |-> 32, simple |-> <<[k |-> "nest"]>>]>> \o list[i]]
 CssLaidEach(st, rules, ctx) == WebFold(LAMBDA acc, rule : CssLaid(acc, rule, ctx), st, rules)
 CssLaid(st, rule, ctx) ==
@@ -45265,7 +46714,7 @@ CssLaid(st, rule, ctx) ==
        [] rule.k = "layers" -> [next EXCEPT !.layers = WebFold(LAMBDA acc, name : CssRegister(acc, ctx.layer \o name), @, rule.names)]
        [] rule.k = "scope" -> CssLaidEach(next, rule.rules, scoped)
        [] rule.k = "import" -> IF ~rule.isMet \/ ~CssMediaMetIn(rule.queries, ctx.view) THEN next
-            ELSE CssLaidEach([next EXCEPT !.layers = CssRegister(@, under)], rule.rules, [ctx EXCEPT !.layer = under])
+            ELSE CssLaidEach([next EXCEPT !.layers = CssRegister(@, under)], rule.rules, [ctx EXCEPT !.layer = under, !.base = rule.base])
        [] rule.k \in {"property", "keyframes", "font-face", "counter-style", "position-try"} -> Fact
        [] OTHER -> next
 CssTypeIn(entry) ==
@@ -45283,13 +46732,8 @@ CssRootsOf(s, node, acc) ==
       here == acc \cup {WebRoot(s, node)} \cup (IF shadow = Null THEN {} ELSE {shadow})
   IN CssRootsOf(s, WebFlatParent(s, node), here)
 CssLaidRoot(s, root, view) ==
-  LET sheets == SelectSeq(CssSheets(s, root).v \o CssAdopted(s, root), LAMBDA sheet : ~O(s, sheet).slots.isDisabled /\ CssMediaMetIn(O(s, sheet).slots.queries, view)
-                                                                                      /\ CssIsPreferred(s, root, sheet))
-  IN WebFold(LAMBDA acc, sheet : CssLaidEach(acc, CssTreesOf(s, O(s, sheet).slots.rules), [CssOuterContext EXCEPT !.view = view]), CssEmptyLaid, sheets)
-CssIsPreferred(s, root, sheet) ==
-  LET slots == O(s, sheet).slots
-      titles == SelectSeq([i \in DOMAIN CssOwners(s, root) |-> WebAttrOr(s, CssOwners(s, root)[i], N("title"), <<>>)], LAMBDA title : title # <<>>)
-  IN slots.owner = Null \/ slots.title = Null \/ slots.title.value = titles[1]
+  LET sheets == SelectSeq(CssSheets(s, root).v \o CssAdopted(s, root), LAMBDA sheet : ~O(s, sheet).slots.isDisabled /\ CssMediaMetIn(O(s, sheet).slots.queries, view))
+  IN WebFold(LAMBDA acc, sheet : CssLaidEach(acc, CssTreesOf(s, O(s, sheet).slots.rules), [CssOuterContext EXCEPT !.view = view, !.base = O(s, sheet).slots.base]), CssEmptyLaid, sheets)
 CssReady(s, node) ==
   LET roots == CssRootsOf(s, node, {})
       made == WebFold(LAMBDA acc, root : CssSheets(acc, root).s, s, SetToSeqFrom(roots, <<>>))
@@ -45307,7 +46751,7 @@ CssViewOf(s, doc) ==
         IN IF given # Absent THEN given ELSE IF n # Absent /\ n.k = "int" THEN NumFromInt(n.i) ELSE NumFromInt(default)
   IN IF container = Null THEN CssViewport ELSE <<Side(N("width"), 300), Side(N("height"), 150)>>
 CssPixels(text) == LET ts == CssTokensOf(text) IN IF Len(ts) = 1 /\ ts[1].t = "dimension" /\ WebLower(ts[1].v) = N("px") THEN StrToNum(ts[1].raw) ELSE Absent
-CssInlineOf(s, node) == LET text == WebAttrOrAbsent(s, node, N("style")) IN IF text = Absent THEN <<>> ELSE WebStyleBlock(text)
+CssInlineOf(s, node) == LET text == WebAttrOrAbsent(s, node, N("style")) IN IF text = Absent THEN <<>> ELSE CssInlineBlock(s, node, text)
 CssNamesHost(simple) == \E i \in DOMAIN simple : (simple[i].k = "pseudo" /\ simple[i].name \in {"host", "host()", "host-context()"}) \/ (simple[i].k \in {"is", "not", "has"} /\ \E j \in DOMAIN simple[i].list : CssNamesHost(simple[i].list[j][Len(simple[i].list[j])].simple))
 CssDepth(s, node) == LET root == WebRoot(s, node) IN IF WebIsShadowRoot(s, root) THEN 1 + CssDepth(s, O(s, root).slots.host) ELSE 0
 CssAncestors(s, node) == IF node = Null THEN <<>> ELSE <<node>> \o CssAncestors(s, O(s, node).slots.parent)
@@ -45328,7 +46772,7 @@ CssApplies(s, entries, node, pseudo, base) ==
         LET near == IF entry.scopes = <<>> THEN Absent ELSE CssScopeNear(s, entry, node, root)
             isMatch == entry.pseudo = pseudo /\ (IF entry.scopes = <<>> THEN CssMatchesFrom(s, entry.parts, Len(entry.parts), node, top) ELSE near # Absent)
         IN IF ~isMatch THEN <<>> ELSE IF entry.queries # <<>> /\ ~CssContained(s, entry.queries, node) THEN <<>>
-           ELSE <<base @@ [spec |-> entry.spec, near |-> IF near = Absent THEN -100000 ELSE 0 - near.near, order |-> entry.order, block |-> entry.block, layer |-> entry.layer, inline |-> 0]>>
+           ELSE <<base @@ [spec |-> entry.spec, near |-> IF near = Absent THEN -100000 ELSE 0 - near.near, order |-> entry.order, block |-> entry.block, layer |-> entry.layer, inline |-> 0, base |-> entry.base]>>
   IN ConcatMap(entries, Each)
 CssContained(s, queries, node) == \A i \in DOMAIN queries : CssContainerMet(s, queries[i], WebFlatParent(s, node))
 CssBase(origin, depth, laid) == [origin |-> origin, depth |-> depth, layers |-> laid.layers]
@@ -45346,7 +46790,7 @@ CssMatchesOf(s, cx, target) ==
       hosted == SelectSeq(cx.laid[shadow].entries, LAMBDA entry : CssNamesHost(entry.parts[Len(entry.parts)].simple))
       hints == IF target.pseudo # <<>> THEN <<>> ELSE CssHints(s, node)
       inline == IF target.pseudo # <<>> THEN <<>> ELSE CssInlineOf(s, node)
-      whole == [spec |-> <<0, 0, 0>>, near |-> 0, order |-> 0, layer |-> <<>>]
+      whole == [base |-> Absent, spec |-> <<0, 0, 0>>, near |-> 0, order |-> 0, layer |-> <<>>]
   IN ConcatMap(tables, LAMBDA table : CssApplies(s, CssForType(table, slots.local), node, target.pseudo, CssBase(0, 0, none)))
      \o (IF isHtml THEN CssApplies(s, CssForType(CssHintEntries, slots.local), node, target.pseudo, CssBase(1, 0, none)) ELSE <<>>)
      \o (IF hints = <<>> THEN <<>> ELSE <<CssBase(1, 0, none) @@ [block |-> hints, inline |-> 0] @@ whole>>)
@@ -45377,7 +46821,7 @@ CssKeyOf(match, isImportant) ==
   IN <<rank, Flip(0 - match.depth), match.inline>> \o [i \in DOMAIN match.layer |-> Flip(At(i))] \o <<Flip(1000000)>> \o match.spec \o <<match.near, match.order>>
 CssCandidates(matches, names) ==
   LET found == ConcatMap(matches, LAMBDA match : [one \in DOMAIN SelectSeq(match.block, LAMBDA d : d.name \in names) |->
-                 LET d == SelectSeq(match.block, LAMBDA d : d.name \in names)[one] IN [d |-> d, key |-> CssKeyOf(match, d.important) \o <<one>>, origin |-> IF match.origin = 0 THEN 0 ELSE 2, layer |-> <<match.origin, match.depth, match.inline, match.layer>>]])
+                 LET d == SelectSeq(match.block, LAMBDA d : d.name \in names)[one] IN [d |-> d, base |-> match.base, order |-> match.order, key |-> CssKeyOf(match, d.important) \o <<one>>, origin |-> IF match.origin = 0 THEN 0 ELSE 2, layer |-> <<match.origin, match.depth, match.inline, match.layer>>]])
       Insert(acc, one) ==
         LET after == {i \in DOMAIN acc : LexLess(acc[i].key, one.key)}
             at == IF after = {} THEN Len(acc) + 1 ELSE CHOOSE i \in after : \A j \in after : i <= j
@@ -45419,22 +46863,28 @@ CssSameNames(s, cx, target, name) ==
 CssFine(ts) == [ok |-> TRUE, ts |-> ts, loop |-> Absent]
 CssUnfit(loop) == [ok |-> FALSE, ts |-> <<>>, loop |-> loop]
 CssSubstituted(s, cx, target, ts, seen) ==
-  WebFold(LAMBDA acc, token : IF ~acc.ok THEN acc ELSE LET one == CssSubstitute(s, cx, target, token, seen) IN IF one.ok THEN CssFine(acc.ts \o one.ts) ELSE one, CssFine(<<>>), ts)
+  WebFold(LAMBDA acc, token : IF ~acc.ok THEN acc ELSE LET one == CssSubstitute(s, cx, target, token, seen) IN IF ~one.ok THEN one ELSE IF Len(acc.ts) + Len(one.ts) > CssLongest THEN CssUnfit(Absent) ELSE CssFine(acc.ts \o one.ts), CssFine(<<>>), ts)
 CssSubstitute(s, cx, target, token, seen) ==
   LET name == WebLower(token.v)
       args == token.args
       commas == {i \in DOMAIN args : CssIsChar(args, i, 44)}
       comma == CHOOSE i \in commas : \A j \in commas : i <= j
-      lead == CssNoSpace(IF commas = {} THEN args ELSE SubSeq(args, 1, comma - 1))
-      fallback == IF commas = {} THEN CssUnfit(Absent) ELSE CssSubstituted(s, cx, target, CssTrim(SubSeq(args, comma + 1, Len(args))), seen)
+      first == CssNoSpace(IF commas = {} THEN args ELSE SubSeq(args, 1, comma - 1))
+      lead == IF CssHasSubstitution(first) THEN CssSubstituted(s, cx, target, first, seen).ts ELSE first
+      rest == CssTrim(SubSeq(args, comma + 1, Len(args)))
+      isBraced == Len(rest) = 1 /\ rest[1].t = "block" /\ rest[1].v = 123
+      fallback == IF commas = {} THEN CssUnfit(Absent) ELSE CssSubstituted(s, cx, target, IF isBraced THEN CssTrim(rest[1].args) ELSE rest, seen)
       inner == CssSubstituted(s, cx, target, args, seen)
       isVar == Len(lead) = 1 /\ lead[1].t = "ident" /\ WebIsCustomStyle(lead[1].v)
       value == CssCustomOf(s, cx, target, lead[1].v, seen)
       parent == CssParentOf(s, target)
       Or(got) == IF got.ok THEN got ELSE IF got.loop # Absent THEN got ELSE fallback
       attr == WebAttrOrAbsent(s, target.node, IF WebIsHtml(s, target.node, {O(s, target.node).slots.local}) THEN WebLower(lead[1].v) ELSE lead[1].v)
+      braces == IF commas = {} THEN <<>> ELSE CssNoSpace(SubSeq(args, comma + 1, Len(args)))
+      Joined == ConcatMap(CssNoSpace(inner.ts), LAMBDA one : IF one.t \in {"ident", "string"} THEN one.v ELSE IF one.t = "number" THEN one.raw ELSE <<>>)
   IN CASE token.t \notin {"function", "block"} -> CssFine(<<token>>)
        [] token.t = "function" /\ name = N("var") -> IF ~isVar THEN CssUnfit(Absent) ELSE Or(value)
+       [] token.t = "function" /\ name = N("ident") -> IF inner.ok THEN CssFine(<<[t |-> "ident", v |-> Joined]>>) ELSE inner
        [] token.t = "function" /\ name = N("env") -> IF Len(lead) >= 1 /\ lead[1].v \in {N("safe-area-inset-top"), N("safe-area-inset-right"), N("safe-area-inset-bottom"), N("safe-area-inset-left")} THEN CssFine(CssTokensOf(N("0px"))) ELSE fallback
        [] token.t = "function" /\ name = N("inherit") -> IF ~isVar THEN CssUnfit(Absent) ELSE IF parent = Absent THEN fallback ELSE Or(CssCustomOf(s, cx, parent, lead[1].v, {}))
        [] token.t = "function" /\ name = N("attr") -> CssAttrValue(s, cx, target, lead, attr, fallback, commas # {})
@@ -45525,34 +46975,57 @@ CSS_registerProperty(s, this, a) ==
        [] OTHER -> Ok(SetSlots(s, doc, [registered |-> Append(known, [name |-> name, syntax |-> syntax, inherits |-> rule["inherits"] = True, initial |-> initial])]), Undefined)
 CssCustomOf(s, cx, target, name, seen) ==
   LET known == CssRegistration(cx, name)
-      candidates == CssCandidates(CssMatchesOf(s, cx, target), {name})
+      matches == CssMatchesOf(s, cx, target)
       parent == CssParentOf(s, target)
       node == IF known = Absent THEN Empty ELSE CssSyntaxOf(known.syntax)
       Initial == IF known = Absent THEN CssUnfit(Absent) ELSE IF known.initial = Absent THEN CssUnfit(Absent) ELSE CssTyped(s, cx, target, node, CssTokensOf(known.initial))
       Inherited == IF parent = Absent THEN Initial ELSE CssCustomOf(s, cx, parent, name, {})
-      isInherited == known = Absent \/ (IF known = Absent THEN TRUE ELSE known.inherits)
+      isInherited == IF known = Absent THEN TRUE ELSE known.inherits
       Unset == IF isInherited THEN Inherited ELSE Initial
-      won == CssSettled(candidates)
-      got == CssSubstituted(s, cx, target, CssTokensOf(won.value), seen \cup {name})
-      word == IF got.ok /\ Len(CssTrim(got.ts)) = 1 /\ CssIsWide(CssTrim(got.ts)[1]) THEN WebLower(CssTrim(got.ts)[1].v) ELSE <<>>
-      typed == CssTyped(s, cx, target, node, got.ts)
+      won == CssCustomSettled(s, cx, target, CssCandidates(matches, {name}), seen \cup {name})
+      typed == CssTyped(s, cx, target, node, won.ts)
   IN CASE name \in seen -> CssUnfit(name)
+       [] CssIsCyclic(matches, name) -> IF known = Absent THEN CssUnfit(Absent) ELSE Unset
        [] won = Absent -> Unset
-       [] ~got.ok /\ got.loop # Absent /\ got.loop # name -> got
-       [] ~got.ok -> IF known = Absent THEN CssUnfit(Absent) ELSE Unset
-       [] word = N("initial") -> Initial [] word = N("inherit") -> Inherited [] word # <<>> -> Unset
+       [] ~won.ok /\ won.loop # Absent /\ won.loop # name -> [ok |-> FALSE, ts |-> <<>>, loop |-> won.loop]
+       [] ~won.ok -> IF known = Absent THEN CssUnfit(Absent) ELSE Unset
+       [] won.word = N("initial") -> Initial [] won.word = N("inherit") -> Inherited [] won.word # <<>> -> Unset
        [] ~typed.ok -> Unset
        [] OTHER -> typed
+CssCustomSettled(s, cx, target, candidates, seen) ==
+  LET got == CssSubstituted(s, cx, target, CssTokensOf(Head(candidates).d.value), seen)
+      bare == CssTrim(got.ts)
+      word == IF got.ok /\ Len(bare) = 1 THEN IF CssIsWide(bare[1]) THEN WebLower(bare[1].v) ELSE <<>> ELSE <<>>
+  IN IF candidates = <<>> THEN Absent ELSE IF word \in CssRollbacks THEN CssCustomSettled(s, cx, target, CssRolledBack(candidates, word), seen) ELSE got @@ [word |-> word]
 CssTyped(s, cx, target, node, ts) ==
   LET parts == CssAll(node, CssNoSpace(ts)) IN
-  IF node = Empty THEN CssFine(CssTrim(ts)) ELSE IF parts = Absent THEN CssUnfit(Absent) ELSE CssFine(CssTokensOf(CssText(CssPartsComputed(s, cx, target, <<>>, parts))))
+  IF node = Empty THEN CssFine(CssTrim(ts)) ELSE IF parts = Absent THEN CssUnfit(Absent) ELSE CssFine(CssTokensOf(CssText(CssPartsComputed(s, cx, target, <<>>, parts, WebBaseUrl(s, cx.doc)))))
 CssCustomText(s, cx, target, name) == LET got == CssCustomOf(s, cx, target, name, {}) IN IF got.ok THEN CssRawText(got.ts) ELSE Absent
-CssSettled(candidates) ==
+CssRolledBack(candidates, word) ==
   LET first == Head(candidates) IN
-  CASE candidates = <<>> -> Absent
-    [] first.d.value = N("revert") -> IF first.origin = 0 THEN Absent ELSE CssSettled(SelectSeq(candidates, LAMBDA one : one.origin < first.origin))
-    [] first.d.value = N("revert-layer") -> CssSettled(SelectSeq(candidates, LAMBDA one : one.layer # first.layer))
-    [] OTHER -> first.d
+  CASE word = N("revert") -> SelectSeq(candidates, LAMBDA one : one.origin < first.origin)
+    [] word = N("revert-layer") -> SelectSeq(candidates, LAMBDA one : one.layer # first.layer)
+    [] OTHER -> SelectSeq(candidates, LAMBDA one : one.layer # first.layer \/ one.order # first.order)
+CssSettled(s, cx, target, candidates) ==
+  LET first == Head(candidates)
+      value == CssDeclaredValue(s, cx, target, first.d)
+  IN IF candidates = <<>> THEN Absent ELSE IF value \in CssRollbacks THEN CssSettled(s, cx, target, CssRolledBack(candidates, value)) ELSE [name |-> first.d.name, value |-> value, base |-> first.base]
+CssDeclaredValue(s, cx, target, d) ==
+  LET hasFrom == d.from # Absent
+      ts == CssTokensOf(IF hasFrom THEN d.from.value ELSE d.value)
+      isPlain == ~CssHasSubstitution(ts)
+      got == CssSubstituted(s, cx, target, ts, {})
+      whole == WebStyleValue(IF hasFrom THEN d.from.name ELSE d.name, got.ts)
+      one == IF whole = Absent THEN Absent ELSE WebStyleFind(whole, d.name)
+  IN IF isPlain THEN IF hasFrom THEN CssSystemFont(d.name) ELSE d.value ELSE IF ~got.ok THEN N("unset") ELSE IF one = Absent THEN N("unset") ELSE one.value
+CssRefs(ts) ==
+  UNION {LET token == ts[i]
+             args == CssNoSpace(token.args)
+         IN IF token.t = "function" /\ WebLower(token.v) = N("var") THEN IF CssIsType(args, 1, "ident") THEN {args[1].v} ELSE {}
+            ELSE IF token.t \in {"function", "block"} THEN CssRefs(token.args) ELSE {} : i \in DOMAIN ts}
+CssRefsOf(matches, name) == LET candidates == CssCandidates(matches, {name}) IN IF candidates = <<>> THEN {} ELSE CssRefs(CssTokensOf(candidates[1].d.value))
+CssReach(matches, names, done) == IF names \subseteq done THEN done ELSE CssReach(matches, UNION {CssRefsOf(matches, name) : name \in names \ done}, done \cup names)
+CssIsCyclic(matches, name) == LET refs == CssRefsOf(matches, name) IN refs # {} /\ name \in CssReach(matches, refs, {})
 CssParentOf(s, target) ==
   LET up == WebFlatParent(s, target.node)
       parent == IF up # Null /\ WebIsShadowRoot(s, up) THEN O(s, up).slots.host ELSE up
@@ -45560,27 +47033,22 @@ CssParentOf(s, target) ==
 CssRootOf(cx, s) == [node |-> WebDocumentElement(s, cx.doc), pseudo |-> <<>>]
 CssComputed(s, cx, target, given) ==
   LET name == CssPhysicalName(s, cx, target, given)
-      won == CssSettled(CssCandidates(CssMatchesOf(s, cx, target), IF name \in {N("writing-mode"), N("direction")} THEN {name} ELSE CssSameNames(s, cx, target, name)))
+      won == CssSettled(s, cx, target, CssCandidates(CssMatchesOf(s, cx, target), IF name \in {N("writing-mode"), N("direction")} THEN {name} ELSE CssSameNames(s, cx, target, name)))
       parent == CssParentOf(s, target)
-      Initial == CssComputedText(s, cx, target, name, CssInitialOf(name))
+      base == WebBaseUrl(s, cx.doc)
+      Initial == CssComputedText(s, cx, target, name, CssInitialOf(name), base)
       Inherited == IF parent = Absent THEN Initial ELSE CssComputed(s, cx, parent, name)
       Unset == IF WebStyles[name].isInherited THEN Inherited ELSE Initial
-      text == IF won.from = Absent THEN won.value ELSE won.from.value
-      got == CssSubstituted(s, cx, target, CssTokensOf(text), {})
-      whole == WebStyleValue(IF won.from = Absent THEN won.name ELSE won.from.name, got.ts)
-      one == IF whole = Absent THEN Absent ELSE WebStyleFind(whole, won.name)
-      value == IF won.from = Absent /\ ~CssHasSubstitution(CssTokensOf(text)) THEN won.value ELSE IF ~got.ok THEN N("unset") ELSE IF one = Absent THEN N("unset") ELSE one.value
   IN CASE won = Absent -> Unset
-       [] won.from # Absent /\ (IF won.from = Absent THEN FALSE ELSE ~CssHasSubstitution(CssTokensOf(won.from.value))) -> CssComputedText(s, cx, target, name, CssSystemFont(name))
-       [] value = N("initial") -> Initial
-       [] value = N("inherit") -> Inherited
-       [] value \in {N("unset"), N("revert"), N("revert-layer")} -> Unset
-       [] OTHER -> CssComputedText(s, cx, target, name, value)
+       [] won.value = N("initial") -> Initial
+       [] won.value = N("inherit") -> Inherited
+       [] won.value \in WebStyleWide -> Unset
+       [] OTHER -> CssComputedText(s, cx, target, name, won.value, IF won.base = Absent THEN base ELSE won.base)
 CssSystemFont(name) == IF name = N("font-size") THEN N("13px") ELSE IF name = N("font-family") THEN N("system-ui") ELSE CssInitialOf(name)
 CssPartsOfText(name, text) == LET parts == CssAll(WebStyles[name].syntax, CssNoSpace(CssTokensOf(text))) IN IF WebStyles[name].syntax = Absent THEN Absent ELSE parts
-CssComputedText(s, cx, target, name, text) ==
+CssComputedText(s, cx, target, name, text, base) ==
   LET parts == CssPartsOfText(name, text)
-      computed == CssPartsComputed(s, cx, target, name, parts)
+      computed == CssPartsComputed(s, cx, target, name, parts, base)
   IN IF parts = Absent THEN text ELSE CssText(CssShortest(name, CssAdjusted(s, cx, target, name, computed)))
 CssTreeUnits(node) == CASE node.k = "num" -> IF node.unit = Absent THEN {} ELSE {node.unit} [] node.k \in {"negate", "invert"} -> CssTreeUnits(node.item) [] OTHER -> UNION {CssTreeUnits(node.items[i]) : i \in DOMAIN node.items}
 CssPartUnits(parts) ==
@@ -45609,10 +47077,9 @@ CssUnitSize(s, cx, target, name, unit) ==
        [] tail \in {N("vw"), <<119>>} -> Share(cx.view[1]) [] tail \in {N("vh"), <<104>>} -> Share(cx.view[2])
        [] tail \in {N("vi"), <<105>>} -> Share(cx.view[IF isTall THEN 2 ELSE 1]) [] tail \in {N("vb"), <<98>>} -> Share(cx.view[IF isTall THEN 1 ELSE 2])
        [] tail \in {N("vmin"), N("min")} -> Share(MathMin2(cx.view[1], cx.view[2])) [] OTHER -> Share(MathMax2(cx.view[1], cx.view[2]))
-CssPartsComputed(s, cx, target, name, parts) ==
+CssPartsComputed(s, cx, target, name, parts, base) ==
   LET used == CssPartUnits(parts) \cap CssRelativeUnits
       units == [unit \in used |-> <<CssUnitSize(s, cx, target, name, unit), N("px")>>] @@ CssAbsolute
-      base == WebBaseUrl(s, cx.doc)
   IN CssEachComputed(parts, units, base, name \in {N("appearance"), N("-webkit-appearance")})
 CssIsLength(unit) == unit \in WebLengthUnits
 CssEachComputed(parts, units, base, isPlain) ==
@@ -45634,7 +47101,17 @@ CssEachComputed(parts, units, base, isPlain) ==
 CssFunctionComputed(part) ==
   LET comma == CHOOSE i \in DOMAIN part.args : part.args[i].t = "char" /\ part.args[i].v = 44 IN
   IF part.t = "function" /\ part.v = N("light-dark") THEN part.args[1] ELSE part
-CssIsLined(style) == style \notin {N("none"), N("hidden")}
+CssPlaced(parts) ==
+  LET commas == {i \in DOMAIN parts : parts[i].t = "char" /\ parts[i].v = 44}
+      IsSide(i) == i \in DOMAIN parts /\ parts[i].t = "word" /\ parts[i].v \in DOMAIN CssPlaceWords
+      Percent(i) == CssNum(NumFromInt(CssPlaceWords[parts[i].v]), <<37>>)
+      hasOffset(i) == i + 1 \in DOMAIN parts /\ i + 1 \notin commas
+      Node(part) == IF part.t = "math" THEN part.tree ELSE CssNum(part.n, part.unit)
+      Offset(i) ==
+        LET tree == CssSimplified([k |-> "sum", items |-> <<Percent(i), CssNegated(Node(parts[i + 1]))>>], CssAbsolute) IN
+        IF CssPlaceWords[parts[i].v] = 0 THEN parts[i + 1] ELSE IF tree.k = "num" THEN CssNumberOf(tree.n, tree.unit) ELSE [t |-> "math", tree |-> tree, base |-> "length", isWhole |-> FALSE, least |-> Absent, most |-> Absent]
+      Each(i) == CASE IsSide(i - 1) -> <<>> [] ~IsSide(i) -> <<parts[i]>> [] hasOffset(i) -> <<Offset(i)>> [] OTHER -> <<CssNumberOf(Percent(i).n, <<37>>)>>
+  IN ConcatMap([i \in DOMAIN parts |-> i], LAMBDA i : IF IsSide(i - 1) /\ parts[i].t = "char" THEN <<parts[i]>> ELSE Each(i))
 CssAdjusted(s, cx, target, name, parts) ==
   LET first == parts[1]
       Px(n) == <<CssNumberOf(n, N("px"))>>
@@ -45669,6 +47146,7 @@ CssAdjusted(s, cx, target, name, parts) ==
        [] isWidth /\ first.t = "number" -> Px(snapped)
        [] name \in {N("word-spacing"), N("letter-spacing")} /\ isWord -> IF name = N("word-spacing") THEN Px(PosZero) ELSE parts
        [] name = N("display") -> IF isWord /\ CssIsBlockified(s, cx, target) THEN Word(CssBlockOf(first.v)) ELSE parts
+       [] name \in {N("background-position-x"), N("background-position-y"), N("mask-position-x"), N("mask-position-y")} -> CssPlaced(parts)
        [] name = N("float") -> IF Specified(N("position")) \in {N("absolute"), N("fixed")} THEN Word(N("none")) ELSE parts
        [] name \in {N("overflow-x"), N("overflow-y")} /\ isWord ->
             LET across == Specified(IF name = N("overflow-x") THEN N("overflow-y") ELSE N("overflow-x")) IN
@@ -45679,15 +47157,10 @@ CssAdjusted(s, cx, target, name, parts) ==
             IN Word(IF up \in {N("start"), N("end")} THEN IF (up = N("start")) # isRight THEN N("left") ELSE N("right") ELSE up)
        [] OTHER -> parts
 CssSpecifiedWord(s, cx, target, name) ==
-  LET won == CssSettled(CssCandidates(CssMatchesOf(s, cx, target), CssSameNames(s, cx, target, name)))
+  LET won == CssSettled(s, cx, target, CssCandidates(CssMatchesOf(s, cx, target), CssSameNames(s, cx, target, name)))
       parent == CssParentOf(s, target)
-  IN IF won = Absent THEN CssInitialOf(name) ELSE IF won.value \in WebStyleWide THEN IF won.value = N("inherit") /\ parent # Absent THEN CssComputed(s, cx, parent, name) ELSE CssInitialOf(name)
-     ELSE IF won.value = <<>> \/ CssHasSubstitution(CssTokensOf(won.value)) THEN CssSubstitutedWord(s, cx, target, name, won) ELSE won.value
-CssSubstitutedWord(s, cx, target, name, won) ==
-  LET got == CssSubstituted(s, cx, target, CssTokensOf(IF won.from = Absent THEN won.value ELSE won.from.value), {})
-      whole == IF got.ok THEN WebStyleValue(IF won.from = Absent THEN won.name ELSE won.from.name, got.ts) ELSE Absent
-      one == IF whole = Absent THEN Absent ELSE WebStyleFind(whole, won.name)
-  IN IF one = Absent THEN CssInitialOf(name) ELSE one.value
+  IN IF won = Absent THEN CssInitialOf(name) ELSE IF won.value \notin WebStyleWide THEN won.value
+     ELSE IF won.value = N("inherit") /\ parent # Absent THEN CssComputed(s, cx, parent, name) ELSE CssInitialOf(name)
 CssIsBlockified(s, cx, target) ==
   LET parent == CssParentOf(s, target)
       up == IF parent = Absent THEN <<>> ELSE CssComputed(s, cx, CssBoxParent(s, cx, parent), N("display"))
@@ -45723,7 +47196,11 @@ CssResolved(s, cx, target, given) ==
       isInset == name \in {N("top"), N("right"), N("bottom"), N("left")}
       isSize == name \in {N("width"), N("height")}
       isPlain == isFixed \/ (isInset /\ position = N("static")) \/ (isSize /\ display = N("inline"))
-  IN CASE name \in CssColorProperties /\ text = N("currentcolor") -> CssComputed(s, cx, target, N("color"))
+      parent == CssParentOf(s, target)
+      isItem == parent # Absent /\ (IF parent = Absent THEN FALSE ELSE CssComputed(s, cx, CssBoxParent(s, cx, parent), N("display")) \in {N("flex"), N("inline-flex"), N("grid"), N("inline-grid")})
+      isKeptAuto == CssHasBox(s, cx, target) /\ display # N("contents") /\ (isItem \/ CssComputed(s, cx, target, N("aspect-ratio")) # N("auto"))
+  IN CASE name \in {N("min-width"), N("min-height")} /\ text = N("auto") -> IF isKeptAuto THEN text ELSE N("0px")
+       [] name \in CssColorProperties /\ text = N("currentcolor") -> CssComputed(s, cx, target, N("color"))
        [] name = N("caret-color") /\ text = N("auto") -> CssComputed(s, cx, target, N("color"))
        [] name = N("line-height") /\ text # N("normal") -> CssNumberText(CssLineHeight(s, cx, target)) \o N("px")
        [] name \in CssLaidOut /\ ~isPlain -> IF CssHasBox(s, cx, target) THEN WebStopWhere("a size that a page's layout gives") ELSE text
@@ -45733,7 +47210,17 @@ CssSortedNames(names) ==
       isPrefixed(name) == name[1] = 45
   IN SelectSeq(sorted, LAMBDA name : ~isPrefixed(name)) \o SelectSeq(sorted, isPrefixed)
 CssStyledOf(s, this) == O(s, this).slots.computed
-CssHasStyle(s, target) == target # Absent /\ (IF target = Absent THEN FALSE ELSE WebIsConnected(s, target.node) /\ WebIsActive(s, O(s, target.node).slots.doc))
+CssHasStyle(s, target) ==
+  target # Absent /\ (IF target = Absent THEN FALSE ELSE WebIsConnected(s, target.node) /\ WebIsActive(s, O(s, target.node).slots.doc) /\ CssIsFlat(s, target.node) /\ CssIsRenderedPage(s, O(s, target.node).slots.doc))
+CssIsFlat(s, node) ==
+  LET parent == O(s, node).slots.parent IN
+  IF WebIsShadowRoot(s, node) THEN CssIsFlat(s, O(s, node).slots.host) ELSE
+  IF parent = Null THEN TRUE ELSE
+  ((IF WebIs(s, parent, "Element") THEN WebShadowOf(s, parent) = Null ELSE TRUE) \/ WebLink(s, node, "assigned") # Null) /\ CssIsFlat(s, WebFlatParent(s, node))
+CssIsRenderedPage(s, doc) ==
+  LET container == WebPageAt(s, WebPageOf(s, doc)).container
+      ready == CssReady(s, container)
+  IN container = Null \/ (CssHasStyle(s, [node |-> container, pseudo |-> <<>>]) /\ CssIsShown(ready.s, ready.cx, [node |-> container, pseudo |-> <<>>]))
 CssCustomNames(s, cx, target) ==
   LET matches == CssMatchesOf(s, cx, target)
       own == UNION {{matches[i].block[k].name : k \in DOMAIN matches[i].block} : i \in DOMAIN matches}
@@ -45747,7 +47234,7 @@ CssComputedGet(s, this, name) ==
       block == [i \in DOMAIN longhands |-> [name |-> longhands[i], value |-> CssResolved(ready.s, ready.cx, target, longhands[i]), important |-> FALSE, from |-> Absent]]
       custom == CssCustomText(ready.s, ready.cx, target, name)
   IN CASE ~CssHasStyle(s, target) -> Ok(s, EmptyStr)
-       [] WebIsCustomStyle(name) -> Ok(ready.s, Str(IF custom = Absent THEN <<>> ELSE custom))
+       [] WebIsCustomStyle(name) -> Ok(ready.s, Str(IF custom = Absent THEN <<>> ELSE IF custom = <<>> THEN <<32>> ELSE custom))
        [] name \notin DOMAIN WebStyles -> Ok(s, EmptyStr)
        [] longhands # <<>> -> Ok(ready.s, Str(WebStyleShort(block, name)))
        [] OTHER -> Ok(ready.s, Str(CssResolved(ready.s, ready.cx, target, name)))
@@ -45756,12 +47243,15 @@ CssComputedList(s, this) ==
       ready == CssReady(s, target.node)
       custom == SelectSeq(CssSortedNames(CssCustomNames(ready.s, ready.cx, target)), LAMBDA name : CssCustomText(ready.s, ready.cx, target, name) # Absent)
   IN IF CssHasStyle(s, target) THEN CssComputedNames \o custom ELSE <<>>
+CssIsNamed(x) ==
+  LET args == CssNoSpace(x.args) IN
+  IF x.args = Absent THEN TRUE ELSE Len(args) = 1 /\ args[1].t = "ident" /\ (x.name = N("picker") => WebLower(args[1].v) = N("select"))
 Window_getComputedStyle(s, this, a) ==
   LET text == IF Len(a) < 2 THEN <<>> ELSE IF a[2] \in {Absent, Null} THEN <<>> ELSE a[2].value
       list == CssParse(text)
       isAsked == text # <<>> /\ text[1] = 58
       last == IF list = Absent THEN Absent ELSE list[1][Len(list[1])].simple
-      isWell == list # Absent /\ (IF last = Absent THEN FALSE ELSE Len(list) = 1 /\ Len(list[1]) = 1 /\ last[1].k = "element" /\ last[1].name \notin {N("slotted"), N("part")})
+      isWell == list # Absent /\ (IF last = Absent THEN FALSE ELSE Len(list) = 1 /\ Len(list[1]) = 1 /\ last[1].k = "element" /\ last[1].name \notin {N("slotted"), N("part")} /\ CssIsNamed(last[1]))
       target == IF ~isAsked THEN [node |-> a[1], pseudo |-> <<>>] ELSE IF isWell THEN [node |-> a[1], pseudo |-> ConcatMap(last, CssSimpleText)] ELSE Absent
   IN GeometryMake(s, "CSSStyleProperties", [computed |-> target])
 WebLegacyColor(units) ==
@@ -45898,4 +47388,36 @@ CssFontHint(text) ==
       bounded == IF value > 7 THEN 7 ELSE IF value < 1 THEN 1 ELSE value
       words == <<N("x-small"), N("small"), N("medium"), N("large"), N("x-large"), N("xx-large"), N("xxx-large")>>
   IN IF text = Absent THEN <<>> ELSE IF end = from THEN <<>> ELSE <<[name |-> N("font-size"), value |-> words[bounded]]>>
+Window_matchMedia(s, this, a) ==
+  LET queries == CssMediaQueries(CssTokensOf(a[1].value)) IN GeometryMake(s, "MediaQueryList", [queries |-> queries, doc |-> WebPage(s).document])
+MediaQueryList_get_media(s, this) == Ok(s, Str(CssMediaText(O(s, this).slots.queries)))
+MediaQueryList_get_matches(s, this) == Ok(s, Bool(CssMediaMetIn(O(s, this).slots.queries, CssViewOf(s, O(s, this).slots.doc))))
+MediaQueryList_addListener(s, this, a) == IF a[1] = Null THEN Ok(s, Undefined) ELSE Ok(WebAddListener(s, this, WebListener(N("change"), a[1], Absent)).s, Undefined)
+MediaQueryList_removeListener(s, this, a) == IF a[1] = Null THEN Ok(s, Undefined) ELSE EventTarget_removeEventListener(s, this, <<SV("change"), a[1], Absent>>)
+WebViewSide(s, i) == CssViewOf(s, WebPage(s).document)[i]
+WebViewNumber(n) == IntV(NumToInt(MathFloor(n)))
+Window_get_innerWidth(s, this) == Ok(s, WebViewNumber(WebViewSide(s, 1)))
+Window_get_innerHeight(s, this) == Ok(s, WebViewNumber(WebViewSide(s, 2)))
+Window_get_outerWidth(s, this) == Ok(s, WebViewNumber(CssViewport[1]))
+Window_get_outerHeight(s, this) == Ok(s, WebViewNumber(CssViewport[2]))
+Window_get_devicePixelRatio(s, this) == Ok(s, IntV(1))
+Window_get_screenX(s, this) == Ok(s, IntV(0))
+Window_get_screenY(s, this) == Ok(s, IntV(0))
+Window_get_screenLeft(s, this) == Ok(s, IntV(0))
+Window_get_screenTop(s, this) == Ok(s, IntV(0))
+Window_moveTo(s, this, a) == Ok(s, Undefined)
+Window_moveBy(s, this, a) == Ok(s, Undefined)
+Window_resizeTo(s, this, a) == Ok(s, Undefined)
+Window_resizeBy(s, this, a) == Ok(s, Undefined)
+Window_get_screen(s, this) == WebSame(s, WebPage(s).document, "screen", "Screen", <<>>)
+Screen_get_width(s, this) == Ok(s, WebViewNumber(CssViewport[1]))
+Screen_get_height(s, this) == Ok(s, WebViewNumber(CssViewport[2]))
+Screen_get_availWidth(s, this) == Screen_get_width(s, this)
+Screen_get_availHeight(s, this) == Screen_get_height(s, this)
+Screen_get_colorDepth(s, this) == Ok(s, IntV(24))
+Screen_get_pixelDepth(s, this) == Ok(s, IntV(24))
+Screen_get_isExtended(s, this) == Ok(s, False)
+Screen_get_orientation(s, this) == WebSame(s, this, "orientation", "ScreenOrientation", <<>>)
+ScreenOrientation_get_type(s, this) == Ok(s, SV("landscape-primary"))
+ScreenOrientation_get_angle(s, this) == Ok(s, IntV(0))
 ====
