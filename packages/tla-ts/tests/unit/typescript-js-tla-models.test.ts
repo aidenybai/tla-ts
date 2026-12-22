@@ -1575,6 +1575,42 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
       ],
       ["a symbol", "[] as unknown[]", 'value.push(Symbol("key"))', true],
       [
+        "keys that aren't identifiers beside a BigInt",
+        "{} as Record<string, unknown>",
+        String.raw`Object.assign(value, { a_1: 1n, "a-b": 1, "a: 1, b": 2, "": 3, "01": 4, 7: 5, "it's": 6, $a: 7, "a\nb": 8 })`,
+        false,
+      ],
+      [
+        "a key named __proto__ beside a BigInt",
+        "{} as Record<string, unknown>",
+        'Object.defineProperty(value, "__proto__", { value: 1n, enumerable: true })',
+        true,
+      ],
+      [
+        "a symbol key and accessors beside a BigInt",
+        "{} as Record<string, unknown>",
+        String.raw`Object.assign(value, { a: 1n, [Symbol("it's\n")]: 1 }); Object.defineProperties(value, { read: { enumerable: true, get: () => 1 }, write: { enumerable: true, set: () => {} }, both: { enumerable: true, get: () => 1, set: () => {} } })`,
+        true,
+      ],
+      [
+        "strings with quotes beside a BigInt",
+        "[] as unknown[]",
+        `value.push(1n, "it's", 'say "a"', "it's \\"a\\"", "it's \\"a\\" \`b\`", "it's \\"a\\" $" + "{b}")`,
+        false,
+      ],
+      [
+        "a string with control characters beside a BigInt",
+        "[] as unknown[]",
+        String.raw`value.push(1n, "a\n\t\b\v\f\r\0\x1b\x7f\x9f\\")`,
+        false,
+      ],
+      [
+        "a symbol and a function with a quote and a newline in their names",
+        "[] as unknown[]",
+        String.raw`value.push(Symbol("it's\n\\"), Object.defineProperty(() => {}, "name", { value: "it's\n\\" }))`,
+        true,
+      ],
+      [
         "a function beside a BigInt",
         "[] as unknown[]",
         "value.push(1n, function named() {}, () => {})",
