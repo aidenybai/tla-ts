@@ -12414,7 +12414,7 @@ export const run = (n: number) => {
     workload:
       "Select position `n − 1` in an array of `n` sevens. Count comparator calls and check the selected value as well as the partitioned list.",
     calculation:
-      "A pass over `i` equal values makes `i` comparisons and removes one candidate. The passes make `n(n + 1)/2 − 1` comparisons in total. A three-way partition finds the entire equal range in one pass.",
+      "A pass over `i` equal values makes `i` comparisons and removes one candidate. The passes make `n(n + 1)/2 − 1` comparisons in total. Checking for identical values during partitioning lets the first pass finish the selection in `n` comparisons.",
     unit: "pivot comparisons",
     example: `import math from "./package/src/defaultInstance.js";
 
@@ -12423,10 +12423,7 @@ export const run = (n: number) => {
   return [math.partitionSelect(data, n - 1), data];
 };`,
     controls: `export const controls = () => [math.partitionSelect([4, 1, 7, 1, 3], 2), math.partitionSelect([3, 1, 6], 0, 'desc'), math.partitionSelect([5], 0)];`,
-    probes: [
-      ["compare(arr[r], pivot)", "tallyWork(compare(arr[r], pivot))"],
-      ["compare(arr[index], pivot)", "tallyWork(compare(arr[index], pivot))"],
-    ],
+    probes: [["compare(arr[r], pivot)", "tallyWork(compare(arr[r], pivot))"]],
     action: "PartitionEqualValues",
     setup: ["0", "0"],
     step: ["IF i = 1 THEN 0 ELSE i", "1"],
@@ -12448,63 +12445,40 @@ export const run = (n: number) => {
       [1175, 48],
       [2079, 64],
     ],
-    fix: "Partition into smaller, equal and larger groups. Return when the requested rank falls inside the equal group. Otherwise continue on the side containing the requested rank.",
+    fix: "Track whether every value in the current range matches the pivot under both the comparator and `Object.is`. If all match, return the value at the requested position. Otherwise continue Quickselect as before. Two values can each compare equal to the pivot under the default tolerance and still compare unequal to each other.",
     patch: `diff --git a/src/function/matrix/partitionSelect.js b/src/function/matrix/partitionSelect.js
 --- a/src/function/matrix/partitionSelect.js
 +++ b/src/function/matrix/partitionSelect.js
-@@ -109,34 +109,27 @@ export const createPartitionSelect = /* #__PURE__ */ factory(name, dependencies,
-\x20
-     // if from == to we reached the kth element
-     while (from < to) {
--      let r = from
--      let w = to
+@@ -113,10 +113,12 @@
+       let w = to
        const pivot = arr[Math.floor(Math.random() * (to - from + 1)) + from]
--
+\x20
 -      // stop if the reader and writer meets
--      while (r < w) {
++      // Approximate ties with the pivot need not be ties with each other.
++      let allIdentical = true
+       while (r < w) {
 -        // arr[r] >= pivot
 -        if (compare(arr[r], pivot) >= 0) { // put the large values at the end
--          const tmp = arr[w]
--          arr[w] = arr[r]
--          arr[r] = tmp
--          --w
--        } else { // the value is smaller than the pivot, skip
--          ++r
-+      let low = from
-+      let high = to
-+      let index = from
-+      while (index <= high) {
-+        const order = compare(arr[index], pivot)
-+        if (order < 0) {
-+          const value = arr[index]
-+          arr[index++] = arr[low]
-+          arr[low++] = value
-+        } else if (order > 0) {
-+          const value = arr[index]
-+          arr[index] = arr[high]
-+          arr[high--] = value
-+        } else {
-+          index++
++        const order = compare(arr[r], pivot)
++        allIdentical = allIdentical && order === 0 && Object.is(arr[r], pivot)
++        if (order >= 0) { // put the large values at the end
+           const tmp = arr[w]
+           arr[w] = arr[r]
+           arr[r] = tmp
+@@ -126,8 +128,11 @@
          }
        }
--
+\x20
 -      // if we stepped up (r++) we need to step one down (arr[r] > pivot)
 -      if (compare(arr[r], pivot) > 0) {
--        --r
--      }
--
--      // the r pointer is on the end of the first k elements
--      if (k <= r) {
--        to = r
--      } else {
--        from = r + 1
--      }
-+      if (k < low) to = low - 1
-+      else if (k > high) from = high + 1
-+      else return arr[k]
-     }
++      const order = compare(arr[r], pivot)
++      if (allIdentical && order === 0 && Object.is(arr[r], pivot)) {
++        return arr[k]
++      }
++      if (order > 0) {
+         --r
+       }
 \x20
-     return arr[k]
 `,
   },
   {
