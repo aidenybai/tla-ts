@@ -6138,6 +6138,320 @@ RECURSIVE CompressionStream_new(_, _, _)
 RECURSIVE DecompressionStream_new(_, _, _)
 RECURSIVE CodecCompress(_, _, _, _)
 RECURSIVE CodecDecompress(_, _, _, _)
+RECURSIVE CipherDouble(_)
+RECURSIVE CipherPowersFrom(_)
+RECURSIVE CipherTurn(_, _)
+RECURSIVE CipherAffine(_)
+RECURSIVE CipherGrow(_, _, _, _)
+RECURSIVE CipherKeys(_)
+RECURSIVE CipherMixColumns(_)
+RECURSIVE CipherUnmixColumns(_)
+RECURSIVE CipherRound(_, _, _)
+RECURSIVE CipherUnround(_, _, _)
+RECURSIVE CipherBlock(_, _)
+RECURSIVE CipherUnblock(_, _)
+RECURSIVE CipherParts(_)
+RECURSIVE CipherJoined(_)
+RECURSIVE CipherChain(_, _, _)
+RECURSIVE CipherUnchain(_, _, _)
+RECURSIVE CipherCount(_, _, _, _)
+RECURSIVE CipherCounter(_, _, _, _)
+RECURSIVE GaloisShift(_, _)
+RECURSIVE GaloisHalf(_)
+RECURSIVE GaloisTable(_)
+RECURSIVE GaloisTimes(_, _)
+RECURSIVE GaloisSize(_)
+RECURSIVE GaloisHash(_, _, _)
+RECURSIVE GaloisOctets(_)
+RECURSIVE GaloisStart(_, _)
+RECURSIVE GaloisCover(_, _)
+RECURSIVE GaloisTag(_, _, _, _)
+RECURSIVE WrapSteps(_, _)
+RECURSIVE WrapCount(_, _)
+RECURSIVE WrapKey(_, _)
+RECURSIVE UnwrapKey(_, _)
+RECURSIVE MacPad(_, _)
+RECURSIVE MacWith(_, _, _)
+RECURSIVE MacOf(_, _, _)
+RECURSIVE ExpandFrom(_, _, _, _, _, _, _)
+RECURSIVE ExpandKey(_, _, _, _, _)
+RECURSIVE StretchFrom(_, _, _, _, _)
+RECURSIVE StretchKey(_, _, _, _, _)
+RECURSIVE CryptoUsesIn(_)
+RECURSIVE CryptoPublicUses(_)
+RECURSIVE CryptoPrivateUses(_)
+RECURSIVE CryptoSecretUses(_)
+RECURSIVE CryptoHas(_, _)
+RECURSIVE CryptoFits(_, _)
+RECURSIVE CryptoTypes(_)
+RECURSIVE CryptoNamed(_, _)
+RECURSIVE CryptoNorm(_, _, _)
+RECURSIVE CryptoNormEither(_, _, _, _)
+RECURSIVE CryptoBad(_, _)
+RECURSIVE CryptoGood(_, _)
+RECURSIVE CryptoOctets(_, _)
+RECURSIVE CryptoFlag(_, _)
+RECURSIVE CryptoKeyOf(_, _, _, _)
+RECURSIVE CryptoSettle(_)
+RECURSIVE CryptoValue(_, _)
+RECURSIVE CryptoRunTask(_, _)
+RECURSIVE CryptoOctetsFrom(_, _, _)
+RECURSIVE CryptoRandom(_, _)
+RECURSIVE CryptoRandomBelow(_, _)
+RECURSIVE DerSize(_)
+RECURSIVE DerItem(_, _)
+RECURSIVE DerNumber(_)
+RECURSIVE DerItemsFrom(_, _, _)
+RECURSIVE DerItems(_)
+RECURSIVE DerHas(_, _)
+RECURSIVE DerSequence(_)
+RECURSIVE DerIsNatural(_)
+RECURSIVE DerNaturals(_, _)
+RECURSIVE DerAlgorithm(_, _)
+RECURSIVE DerPublic(_)
+RECURSIVE DerPrivate(_)
+RECURSIVE DerPublicOf(_, _, _)
+RECURSIVE DerPrivateOf(_, _, _)
+RECURSIVE CryptoUrl(_)
+RECURSIVE CryptoUnurl(_, _)
+RECURSIVE CryptoUnurlNumber(_, _)
+RECURSIVE CryptoUrlNumber(_)
+RECURSIVE CryptoJwkIs(_, _, _)
+RECURSIVE CryptoJwkMay(_, _, _)
+RECURSIVE CryptoJwkFits(_, _, _, _)
+RECURSIVE CryptoJwkText(_, _)
+RECURSIVE CryptoJwkOf(_, _, _)
+RECURSIVE CryptoJwkObject(_, _, _, _)
+RECURSIVE CryptoJwkJson(_)
+RECURSIVE CryptoHashRank(_)
+RECURSIVE CryptoRsaTag(_, _)
+RECURSIVE CryptoRsaAlgorithm(_, _)
+RECURSIVE CryptoImportRsa(_, _, _, _, _, _)
+RECURSIVE CryptoCurveSecret(_, _, _, _)
+RECURSIVE CryptoImportCurve(_, _, _, _, _, _)
+RECURSIVE CryptoPairSize(_)
+RECURSIVE CryptoPairPublic(_, _)
+RECURSIVE CryptoImportPair(_, _, _, _, _, _)
+RECURSIVE CryptoAesTag(_, _)
+RECURSIVE CryptoImportSecret(_, _, _, _, _, _)
+RECURSIVE CryptoSeedSize(_)
+RECURSIVE CryptoPublicSize(_)
+RECURSIVE CryptoSeedKeys(_, _)
+RECURSIVE CryptoImportSeeded(_, _, _, _, _, _)
+RECURSIVE CryptoPlainFormat(_, _)
+RECURSIVE CryptoImportOf(_, _, _, _, _, _)
+RECURSIVE CryptoImport(_, _, _, _, _, _)
+RECURSIVE CryptoExport(_, _, _)
+RECURSIVE CryptoIsRsaBad(_)
+RECURSIVE CryptoGenerate(_, _, _, _)
+RECURSIVE CryptoCipher(_, _, _, _, _)
+RECURSIVE CryptoSign(_, _, _, _)
+RECURSIVE CryptoVerify(_, _, _, _, _)
+RECURSIVE CryptoCut(_, _, _)
+RECURSIVE CryptoDerive(_, _, _, _)
+RECURSIVE CryptoLength(_)
+RECURSIVE CryptoDigest(_, _, _)
+RECURSIVE CryptoWrap(_, _)
+RECURSIVE CryptoUnwrap(_, _, _)
+RECURSIVE CryptoAccepts(_, _, _)
+RECURSIVE CryptoMay(_, _, _, _)
+RECURSIVE SubtleCrypto_encrypt(_, _, _)
+RECURSIVE SubtleCrypto_decrypt(_, _, _)
+RECURSIVE SubtleCrypto_sign(_, _, _)
+RECURSIVE SubtleCrypto_verify(_, _, _)
+RECURSIVE SubtleCrypto_digest(_, _, _)
+RECURSIVE SubtleCrypto_generateKey(_, _, _)
+RECURSIVE SubtleCrypto_deriveBits(_, _, _)
+RECURSIVE SubtleCrypto_deriveKey(_, _, _)
+RECURSIVE CryptoFormat(_)
+RECURSIVE SubtleCrypto_importKey(_, _, _)
+RECURSIVE CryptoExported(_, _, _)
+RECURSIVE SubtleCrypto_exportKey(_, _, _)
+RECURSIVE SubtleCrypto_wrapKey(_, _, _)
+RECURSIVE SubtleCrypto_unwrapKey(_, _, _)
+RECURSIVE SubtleCrypto_encapsulateBits(_, _, _)
+RECURSIVE SubtleCrypto_encapsulateKey(_, _, _)
+RECURSIVE SubtleCrypto_decapsulateBits(_, _, _)
+RECURSIVE SubtleCrypto_decapsulateKey(_, _, _)
+RECURSIVE SubtleCrypto_getPublicKey(_, _, _)
+RECURSIVE CryptoIsKnown(_, _, _)
+RECURSIVE CryptoIsPeer(_, _, _)
+RECURSIVE CryptoSupports(_, _, _, _)
+RECURSIVE SubtleCrypto_supports(_, _, _)
+RECURSIVE CryptoKey_get_type(_, _)
+RECURSIVE CryptoKey_get_extractable(_, _)
+RECURSIVE CryptoKey_get_usages(_, _)
+RECURSIVE CryptoKey_get_algorithm(_, _)
+RECURSIVE WindowOrWorkerGlobalScope_get_crypto(_, _)
+RECURSIVE Crypto_get_subtle(_, _)
+RECURSIVE Crypto_getRandomValues(_, _, _)
+RECURSIVE Crypto_randomUUID(_, _, _)
+RECURSIVE BigFromLow(_)
+RECURSIVE BigToLow(_, _)
+RECURSIVE BigFrom(_)
+RECURSIVE BigTo(_, _)
+RECURSIVE BigSize(_)
+RECURSIVE BigLess(_, _)
+RECURSIVE BigRest(_, _)
+RECURSIVE BigRing(_)
+RECURSIVE BigLower(_, _)
+RECURSIVE BigReduce(_, _)
+RECURSIVE BigTimes(_, _, _)
+RECURSIVE BigPlus(_, _, _)
+RECURSIVE BigMinus(_, _, _)
+RECURSIVE BigPowerFrom(_, _, _, _, _)
+RECURSIVE BigPower(_, _, _)
+RECURSIVE BigInverseFrom(_, _, _, _, _)
+RECURSIVE BigInverse(_, _)
+RECURSIVE BigOver(_, _)
+RECURSIVE BigHex(_)
+RECURSIVE CurveMade(_, _, _, _, _, _)
+RECURSIVE CurveOf(_)
+RECURSIVE CurveDouble(_, _)
+RECURSIVE CurveAdd(_, _, _)
+RECURSIVE BigDigit(_, _)
+RECURSIVE CurveTimesFrom(_, _, _, _, _)
+RECURSIVE CurveTimes(_, _, _)
+RECURSIVE CurvePlain(_, _)
+RECURSIVE CurveRight(_, _)
+RECURSIVE CurveHas(_, _, _)
+RECURSIVE CurveRead(_, _)
+RECURSIVE CurveWrite(_, _)
+RECURSIVE CurveDigest(_, _)
+RECURSIVE CurveSign(_, _, _, _)
+RECURSIVE CurveVerify(_, _, _, _)
+RECURSIVE LadderOf(_)
+RECURSIVE LadderSecret(_, _)
+RECURSIVE LadderFrom(_, _, _, _, _, _)
+RECURSIVE LadderTimes(_, _, _)
+RECURSIVE LadderPublic(_, _)
+RECURSIVE EdwardsMade(_, _, _, _, _, _)
+RECURSIVE EdwardsOf(_)
+RECURSIVE EdwardsAdd(_, _, _)
+RECURSIVE EdwardsTimesFrom(_, _, _, _, _)
+RECURSIVE EdwardsTimes(_, _, _)
+RECURSIVE EdwardsIsSame(_, _, _)
+RECURSIVE EdwardsWrite(_, _)
+RECURSIVE EdwardsRead(_, _)
+RECURSIVE EdwardsIsSmall(_, _)
+RECURSIVE EdwardsSecret(_, _)
+RECURSIVE EdwardsPublic(_, _)
+RECURSIVE EdwardsHash(_, _, _)
+RECURSIVE EdwardsSign(_, _, _, _, _)
+RECURSIVE EdwardsVerify(_, _, _, _, _)
+RECURSIVE RsaPublic(_, _)
+RECURSIVE RsaPrivate(_, _)
+RECURSIVE RsaSquares(_, _, _)
+RECURSIVE RsaIsPrime(_, _)
+RECURSIVE RsaPrimeFrom(_, _, _, _)
+RECURSIVE RsaPrime(_, _, _)
+RECURSIVE RsaMade(_, _, _)
+RECURSIVE RsaMask(_, _, _)
+RECURSIVE DigestHexOctets(_)
+RECURSIVE RsaSigned(_, _, _)
+RECURSIVE RsaSalted(_, _, _, _)
+RECURSIVE RsaIsSalted(_, _, _, _, _)
+RECURSIVE RsaHidden(_, _, _, _, _)
+RECURSIVE RsaShown(_, _, _)
+RECURSIVE LatticeShift(_, _, _, _)
+RECURSIVE LatticeTimes(_, _, _)
+RECURSIVE LatticeTurned(_, _)
+RECURSIVE LatticePowers(_, _, _)
+RECURSIVE LatticeRoots(_)
+RECURSIVE LatticeInto(_, _)
+RECURSIVE LatticeBack(_, _)
+RECURSIVE LatticePlus(_, _, _)
+RECURSIVE LatticeMinus(_, _, _)
+RECURSIVE LatticeJoin(_, _, _)
+RECURSIVE LatticeDot(_, _, _)
+RECURSIVE LatticeMinusEach(_, _, _)
+RECURSIVE LatticePlusEach(_, _, _)
+RECURSIVE LatticePack(_, _)
+RECURSIVE LatticeUnpack(_, _)
+RECURSIVE LatticeSlices(_, _)
+RECURSIVE LatticeSample(_, _, _, _)
+RECURSIVE KemSizes(_)
+RECURSIVE KemMatrix(_, _, _)
+RECURSIVE KemNoise(_, _, _)
+RECURSIVE KemNoises(_, _, _, _)
+RECURSIVE KemShrink(_, _)
+RECURSIVE KemGrow(_, _)
+RECURSIVE KemJoined(_)
+RECURSIVE KemKeys(_, _)
+RECURSIVE KemPublicSize(_)
+RECURSIVE KemCipherSize(_)
+RECURSIVE KemIsPublic(_, _)
+RECURSIVE KemHide(_, _, _, _)
+RECURSIVE KemWrap(_, _, _)
+RECURSIVE KemUnwrap(_, _, _)
+RECURSIVE DsaSizes(_)
+RECURSIVE DsaMatrix(_, _)
+RECURSIVE DsaNoise(_, _, _, _)
+RECURSIVE DsaLow(_, _)
+RECURSIVE DsaParts(_, _)
+RECURSIVE DsaSigned(_)
+RECURSIVE DsaIsUnder(_, _)
+RECURSIVE DsaKeys(_, _)
+RECURSIVE DsaPublicSize(_)
+RECURSIVE DsaMessage(_, _, _)
+RECURSIVE DsaNext(_, _, _)
+RECURSIVE DsaBall(_, _, _)
+RECURSIVE DsaHighPack(_, _)
+RECURSIVE DsaHintPack(_, _)
+RECURSIVE DsaHintUnpack(_, _)
+RECURSIVE DsaTry(_, _, _, _, _)
+RECURSIVE DsaSign(_, _, _, _, _)
+RECURSIVE DsaVerify(_, _, _, _, _)
+RECURSIVE DuoSizes(_)
+RECURSIVE DuoScalar(_, _)
+RECURSIVE DuoElement(_, _)
+RECURSIVE DuoShared(_, _, _)
+RECURSIVE DuoKeys(_, _)
+RECURSIVE DuoPublicSize(_)
+RECURSIVE DuoCipherSize(_)
+RECURSIVE DuoJoin(_, _, _, _, _)
+RECURSIVE DuoWrap(_, _, _)
+RECURSIVE DuoUnwrap(_, _, _)
+RECURSIVE OctetsOf(_)
+RECURSIVE SpongeSize(_, _)
+RECURSIVE SpongeText(_, _)
+RECURSIVE SpongeFill(_, _)
+RECURSIVE SpongeRate(_)
+RECURSIVE SpongeCut(_, _)
+RECURSIVE SpongeNamed(_, _, _, _, _)
+RECURSIVE SpongeMac(_, _, _, _, _, _)
+RECURSIVE SpongeTree(_, _, _, _)
+RECURSIVE ChaWord(_, _)
+RECURSIVE ChaOctets(_)
+RECURSIVE ChaTurn(_, _)
+RECURSIVE ChaBlock(_, _, _)
+RECURSIVE ChaCover(_, _, _)
+RECURSIVE PolyTag(_, _)
+RECURSIVE ChaTag(_, _, _, _)
+RECURSIVE OcbDouble(_)
+RECURSIVE OcbZeros(_)
+RECURSIVE OcbOffsets(_, _, _)
+RECURSIVE OcbFilled(_)
+RECURSIVE OcbHash(_, _)
+RECURSIVE OcbStart(_, _, _)
+RECURSIVE OcbRun(_, _, _, _, _, _)
+RECURSIVE BlakeMix(_, _, _, _)
+RECURSIVE BlakeOf(_, _)
+RECURSIVE ArgonLow(_)
+RECURSIVE ArgonSum(_, _, _)
+RECURSIVE ArgonMix(_, _)
+RECURSIVE ArgonHash(_, _)
+RECURSIVE ArgonChoices(_, _, _, _, _, _, _)
+RECURSIVE ArgonFill(_, _, _, _, _)
+RECURSIVE ArgonOf(_, _, _, _, _, _, _, _, _)
+RECURSIVE WebWhole(_)
+RECURSIVE SpongeRound(_, _)
+RECURSIVE SpongeMix(_, _)
+RECURSIVE SpongeLane(_, _)
+RECURSIVE SpongeLanes(_, _)
+RECURSIVE SpongeSqueeze(_, _, _, _, _)
+RECURSIVE SpongeRun(_, _, _, _, _)
+RECURSIVE SpongeOf(_, _, _)
 
 DomInterfaces ==
   << [name |-> "ANGLE_instanced_arrays", units |-> N("ANGLE_instanced_arrays"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
@@ -29156,6 +29470,125 @@ BrotliFlatHead ==
     <<1, 2>>, <<0, 1>>, <<3, 2>>, <<0, 1>>, <<2, 2>>, <<0, 1>>, <<2, 2>>, <<0, 1>>, <<0, 2>>,
     <<3, 2>>, <<0, 1>>, <<0, 2>>, <<0, 1>>, <<0, 2>>, <<0, 1>>, <<2, 2>>, <<0, 1>>, <<2, 2>>, <<0, 1>>, <<0, 2>>,
     <<0, 2>>, <<0, 14>>, <<7, 4>>, <<7, 4>>, <<0, 1>>, <<1, 1>>, <<2, 2>>, <<1, 1>>, <<2, 2>>, <<1, 1>>, <<0, 2>>>>
+CipherPowers == CipherPowersFrom(<<1>>)
+CipherBox ==
+  LET powers == CipherPowers
+      places == SortNumbers({powers[i] * 256 + CipherAffine(powers[IF i = 1 THEN 1 ELSE 257 - i]) : i \in 1..255})
+  IN <<99>> \o [i \in 1..255 |-> places[i] % 256]
+CipherUnbox ==
+  LET places == SortNumbers({CipherBox[i] * 256 + i - 1 : i \in 1..256}) IN [i \in 1..256 |-> places[i] % 256]
+CipherDoubles == [i \in 1..256 |-> CipherDouble(i - 1)]
+CipherPlaces == [i \in 1..16 |-> ((i - 1 + 4 * ((i - 1) % 4)) % 16) + 1]
+CipherUnplaces == [i \in 1..16 |-> ((i - 1 + 12 * ((i - 1) % 4)) % 16) + 1]
+GaloisRests == [i \in 1..16 |-> WebFold(LAMBDA sum, j : IF ((i - 1) \div 2 ^ j) % 2 = 1 THEN BitwiseInt("xor", sum, 57600 \div 2 ^ (3 - j)) ELSE sum, 0, <<0, 1, 2, 3>>)]
+GaloisHalves(block) == WebWhole([i \in 1..8 |-> LET At(j) == IF j > Len(block) THEN 0 ELSE block[j] IN At(2 * i - 1) * 256 + At(2 * i)])
+WrapStart == Repeat(166, 8)
+DigestSizes == [x \in {"SHA-1", "SHA-256", "SHA-384", "SHA-512"} |-> CASE x = "SHA-1" -> <<64, 20>> [] x = "SHA-256" -> <<64, 32>> [] x = "SHA-384" -> <<128, 48>> [] OTHER -> <<128, 64>>]
+CryptoText ==
+  ("RSASSA-PKCS1-v1_5" :> N("RSASSA-PKCS1-v1_5")) @@ ("RSA-PSS" :> N("RSA-PSS")) @@ ("RSA-OAEP" :> N("RSA-OAEP")) @@ ("ECDSA" :> N("ECDSA")) @@ ("ECDH" :> N("ECDH"))
+  @@ ("Ed25519" :> N("Ed25519")) @@ ("X25519" :> N("X25519")) @@ ("Ed448" :> N("Ed448")) @@ ("X448" :> N("X448")) @@ ("AES-CTR" :> N("AES-CTR")) @@ ("AES-CBC" :> N("AES-CBC"))
+  @@ ("AES-GCM" :> N("AES-GCM")) @@ ("AES-KW" :> N("AES-KW")) @@ ("HMAC" :> N("HMAC")) @@ ("SHA-1" :> N("SHA-1")) @@ ("SHA-256" :> N("SHA-256")) @@ ("SHA-384" :> N("SHA-384"))
+  @@ ("SHA-512" :> N("SHA-512")) @@ ("HKDF" :> N("HKDF")) @@ ("PBKDF2" :> N("PBKDF2")) @@ ("P-256" :> N("P-256")) @@ ("P-384" :> N("P-384")) @@ ("P-521" :> N("P-521"))
+  @@ ("encrypt" :> N("encrypt")) @@ ("decrypt" :> N("decrypt")) @@ ("sign" :> N("sign")) @@ ("verify" :> N("verify")) @@ ("deriveKey" :> N("deriveKey"))
+  @@ ("deriveBits" :> N("deriveBits")) @@ ("wrapKey" :> N("wrapKey")) @@ ("unwrapKey" :> N("unwrapKey")) @@ ("encapsulateKey" :> N("encapsulateKey"))
+  @@ ("encapsulateBits" :> N("encapsulateBits")) @@ ("decapsulateKey" :> N("decapsulateKey")) @@ ("decapsulateBits" :> N("decapsulateBits")) @@ ("public" :> N("public")) @@ ("private" :> N("private")) @@ ("secret" :> N("secret"))
+  @@ ("SHA3-256" :> N("SHA3-256")) @@ ("SHA3-384" :> N("SHA3-384")) @@ ("SHA3-512" :> N("SHA3-512")) @@ ("cSHAKE128" :> N("cSHAKE128")) @@ ("cSHAKE256" :> N("cSHAKE256")) @@ ("TurboSHAKE128" :> N("TurboSHAKE128")) @@ ("TurboSHAKE256" :> N("TurboSHAKE256")) @@ ("KT128" :> N("KT128")) @@ ("KT256" :> N("KT256")) @@ ("KMAC128" :> N("KMAC128")) @@ ("KMAC256" :> N("KMAC256")) @@ ("AES-OCB" :> N("AES-OCB")) @@ ("ChaCha20-Poly1305" :> N("ChaCha20-Poly1305")) @@ ("Argon2d" :> N("Argon2d")) @@ ("Argon2i" :> N("Argon2i")) @@ ("Argon2id" :> N("Argon2id")) @@ ("ML-KEM-512" :> N("ML-KEM-512")) @@ ("ML-KEM-768" :> N("ML-KEM-768")) @@ ("ML-KEM-1024" :> N("ML-KEM-1024")) @@ ("ML-DSA-44" :> N("ML-DSA-44")) @@ ("ML-DSA-65" :> N("ML-DSA-65")) @@ ("ML-DSA-87" :> N("ML-DSA-87")) @@ ("MLKEM768-P256" :> N("MLKEM768-P256")) @@ ("MLKEM768-X25519" :> N("MLKEM768-X25519")) @@ ("MLKEM1024-P384" :> N("MLKEM1024-P384"))
+CryptoUses == <<"encrypt", "decrypt", "sign", "verify", "deriveKey", "deriveBits", "wrapKey", "unwrapKey", "encapsulateKey", "encapsulateBits", "decapsulateKey", "decapsulateBits">>
+CryptoDigests == {"SHA-1", "SHA-256", "SHA-384", "SHA-512"}
+CryptoRsa == {"RSASSA-PKCS1-v1_5", "RSA-PSS", "RSA-OAEP"}
+CryptoCurves == {"ECDSA", "ECDH"}
+CryptoEdwards == {"Ed25519", "Ed448"}
+CryptoLadders == {"X25519", "X448"}
+CryptoAes == {"AES-CTR", "AES-CBC", "AES-GCM", "AES-KW", "AES-OCB"}
+CryptoArgons == {"Argon2d", "Argon2i", "Argon2id"}
+CryptoDerivers == {"HKDF", "PBKDF2"} \cup CryptoArgons
+CryptoMacs == {"KMAC128", "KMAC256"}
+CryptoKems == {"ML-KEM-512", "ML-KEM-768", "ML-KEM-1024"}
+CryptoDuos == {"MLKEM768-P256", "MLKEM768-X25519", "MLKEM1024-P384"}
+CryptoDsas == {"ML-DSA-44", "ML-DSA-65", "ML-DSA-87"}
+CryptoSeeded == CryptoKems \cup CryptoDuos \cup CryptoDsas
+CryptoSponges == {"SHA3-256", "SHA3-384", "SHA3-512"}
+CryptoPaired == CryptoRsa \cup CryptoCurves \cup CryptoEdwards \cup CryptoLadders \cup CryptoSeeded
+CryptoNumbers == {"modulusLength", "saltLength", "length", "tagLength", "iterations", "outputLength", "domainSeparation", "parallelism", "memory", "passes", "version"}
+DerNull == <<5, 0>>
+CryptoOids ==
+  ("RSA" :> DigestHexOctets(N("2a864886f70d010101"))) @@ ("EC" :> DigestHexOctets(N("2a8648ce3d0201"))) @@ ("P-256" :> DigestHexOctets(N("2a8648ce3d030107")))
+  @@ ("P-384" :> DigestHexOctets(N("2b81040022"))) @@ ("P-521" :> DigestHexOctets(N("2b81040023"))) @@ ("X25519" :> DigestHexOctets(N("2b656e"))) @@ ("X448" :> DigestHexOctets(N("2b656f")))
+  @@ ("Ed25519" :> DigestHexOctets(N("2b6570"))) @@ ("Ed448" :> DigestHexOctets(N("2b6571")))
+  @@ ("ML-KEM-512" :> DigestHexOctets(N("608648016503040401"))) @@ ("ML-KEM-768" :> DigestHexOctets(N("608648016503040402"))) @@ ("ML-KEM-1024" :> DigestHexOctets(N("608648016503040403")))
+  @@ ("ML-DSA-44" :> DigestHexOctets(N("608648016503040311"))) @@ ("ML-DSA-65" :> DigestHexOctets(N("608648016503040312"))) @@ ("ML-DSA-87" :> DigestHexOctets(N("608648016503040313")))
+CryptoRsaHashes == [RS |-> <<N("RS1"), N("RS256"), N("RS384"), N("RS512")>>, PS |-> <<N("PS1"), N("PS256"), N("PS384"), N("PS512")>>,
+                    OAEP |-> <<N("RSA-OAEP"), N("RSA-OAEP-256"), N("RSA-OAEP-384"), N("RSA-OAEP-512")>>, HS |-> <<N("HS1"), N("HS256"), N("HS384"), N("HS512")>>]
+CryptoCurveTags == ("P-256" :> N("ES256")) @@ ("P-384" :> N("ES384")) @@ ("P-521" :> N("ES512"))
+CryptoWith(alg, key, use, Act(_, _)) ==
+  IF IsAbrupt(alg) THEN alg ELSE CryptoSettle(IF CryptoMay(alg.s, key, Val(alg).name, use) THEN Act(alg.s, Val(alg)) ELSE CryptoBad(alg.s, "InvalidAccessError"))
+CryptoEncapsulate(s, a, use, Finish(_, _)) ==
+  LET Wrapped(t, alg) == LET made == CryptoWrap(t, Slots(t, a[2])) IN IF made.e # "none" THEN made ELSE Finish(made.s, made.v) IN CryptoWith(CryptoNorm(s, a[1], "encapsulate"), a[2], use, Wrapped)
+CryptoOperations ==
+  CryptoUses \o <<"digest", "generateKey", "importKey", "exportKey", "getPublicKey">>
+CryptoOperationText == [x \in {"digest", "generateKey", "importKey", "exportKey", "getPublicKey"} |->
+  CASE x = "digest" -> N("digest") [] x = "generateKey" -> N("generateKey") [] x = "importKey" -> N("importKey") [] x = "exportKey" -> N("exportKey") [] OTHER -> N("getPublicKey")] @@ CryptoText
+CurveNames == {"P-256", "P-384", "P-521"}
+CurveOf256 == CurveMade(32,
+  N("ffffffff00000001000000000000000000000000ffffffffffffffffffffffff"),
+  N("5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604b"),
+  N("6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296"),
+  N("4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5"),
+  N("ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551"))
+CurveOf384 == CurveMade(48,
+  N("fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeffffffff0000000000000000ffffffff"),
+  N("b3312fa7e23ee7e4988e056be3f82d19181d9c6efe8141120314088f5013875ac656398d8a2ed19d2a85c8edd3ec2aef"),
+  N("aa87ca22be8b05378eb1c71ef320ad746e1d3b628ba79b9859f741e082542a385502f25dbf55296c3a545e3872760ab7"),
+  N("3617de4a96262c6f5d9e98bf9292dc29f8f41dbd289a147ce9da3113b5f0b8c00a60b1ce1d7e819d7a431d7c90ea0e5f"),
+  N("ffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf581a0db248b0a77aecec196accc52973"))
+CurveOf521 == CurveMade(66,
+  N("01ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff") \o N("ffff"),
+  N("0051953eb9618e1c9a1f929a21a0b68540eea2da725b99b315f3b8b489918ef109e156193951ec7e937b1652c0bd3bb1bf073573df883d2c34f1ef451fd46b50") \o N("3f00"),
+  N("00c6858e06b70404e9cd9e3ecb662395b4429c648139053fb521f828af606b4d3dbaa14b5e77efe75928fe1dc127a2ffa8de3348b3c1856a429bf97e7e31c2e5") \o N("bd66"),
+  N("011839296a789a3bc0045c8a5fb42c7d1bd998f54449579b446817afbd17273e662c97ee72995ef42640c550b9013fad0761353c7086a272c24088be94769fd1") \o N("6650"),
+  N("01fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa51868783bf2f966b7fcc0148f709a5d03bb5c9b8899c47aebb6fb71e9138") \o N("6409"))
+CurveNone == [x |-> <<1>>, y |-> <<1>>, z |-> <<>>]
+EdwardsOf25519 == EdwardsMade(32, BNSub(BNPow2(255), <<19>>), BigHex(N("1000000000000000000000000000000014def9dea2f79cd65812631a5cf5d3ed")),
+  BigHex(N("52036cee2b6ffe738cc740797779e89800700a4d4141d8ab75eb4dca135978a3")),
+  N("216936d3cd6e53fec0a4e231fdd6dc5c692cc7609525a7b2c9562d608f25d51a"),
+  N("6666666666666666666666666666666666666666666666666666666666666658"))
+EdwardsOf448 == EdwardsMade(57, BNSub(BNSub(BNPow2(448), BNPow2(224)), <<1>>), BigHex(N("3fffffffffffffffffffffffffffffffffffffffffffffffffffffff7cca23e9c44edb49aed63690216cc2728dc58f552378c292ab5844f3")),
+  BNSub(BNSub(BNSub(BNPow2(448), BNPow2(224)), <<1>>), BNFromInt(39081)),
+  N("4f1970c66bed0ded221d15a622bf36da9e146570470f1767ea6de324a3d3a46412ae1af72ab66511433b80e18b00938e2626a82bc70cc05e"),
+  N("693f46716eb6bc248876203756c9c7624bea73736ca3984087789c1e05a0c2d73ad3ff1ce67c39c4fdbd132c4ed7c8ad9808795bf230fa14"))
+EdwardsNone == [x |-> <<>>, y |-> <<1>>, z |-> <<1>>, t |-> <<>>]
+RsaSmall == LET IsSole(n) == \A i \in 2..44 : n = i \/ n % i # 0 IN SetToSeqFrom({n \in 3..1999 : n % 2 = 1 /\ IsSole(n)}, <<>>)
+RsaPrefixes ==
+  [x \in DOMAIN DigestSizes |->
+     LET Of(tail) == DigestHexOctets(tail) IN
+     CASE x = "SHA-1" -> Of(N("3021300906052b0e03021a05000414")) [] x = "SHA-256" -> Of(N("3031300d060960864801650304020105000420"))
+       [] x = "SHA-384" -> Of(N("3041300d060960864801650304020205000430")) [] OTHER -> Of(N("3051300d060960864801650304020305000440"))]
+KemPrime == 3329
+DsaPrime == 8380417
+KemRoots == LET powers == LatticePowers(17, 128, KemPrime) IN WebWhole([i \in 1..128 |-> powers[LatticeTurned(i - 1, 7) + 1]])
+KemTwists == LET powers == LatticePowers(17, 256, KemPrime) IN WebWhole([i \in 1..128 |-> powers[2 * LatticeTurned(i - 1, 7) + 2]])
+DsaRoots == LET powers == LatticePowers(1753, 256, DsaPrime) IN WebWhole([i \in 1..256 |-> powers[LatticeTurned(i - 1, 8) + 1]])
+LatticeZero == Repeat(0, 256)
+LatticeEach(list, Change(_)) == WebWhole([i \in DOMAIN list |-> Change(list[i])])
+ChaPlaces == <<<<1, 5, 9, 13>>, <<2, 6, 10, 14>>, <<3, 7, 11, 15>>, <<4, 8, 12, 16>>, <<1, 6, 11, 16>>, <<2, 7, 12, 13>>, <<3, 8, 9, 14>>, <<4, 5, 10, 15>>>>
+PolyRing == BigRing(BNSub(BNPow2(130), <<5>>))
+BlakeOrders == <<<<1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16>>, <<15, 11, 5, 9, 10, 16, 14, 7, 2, 13, 1, 3, 12, 8, 6, 4>>, <<12, 9, 13, 1, 6, 3, 16, 14, 11, 15, 4, 7, 8, 2, 10, 5>>,
+                 <<8, 10, 4, 2, 14, 13, 12, 15, 3, 7, 6, 11, 5, 1, 16, 9>>, <<10, 1, 6, 8, 3, 5, 11, 16, 15, 2, 12, 13, 7, 9, 4, 14>>, <<3, 13, 7, 11, 1, 12, 9, 4, 5, 14, 8, 6, 16, 15, 2, 10>>,
+                 <<13, 6, 2, 16, 15, 14, 5, 11, 1, 8, 7, 4, 10, 3, 9, 12>>, <<14, 12, 8, 15, 13, 2, 4, 10, 6, 1, 16, 5, 9, 7, 3, 11>>, <<7, 16, 15, 10, 12, 4, 1, 9, 13, 3, 14, 8, 2, 5, 11, 6>>,
+                 <<11, 3, 9, 5, 8, 7, 2, 6, 16, 12, 10, 15, 4, 13, 14, 1>>>>
+BlakeTurn(state, places, Sum(_, _, _), first, second) ==
+  LET Turned(word, other, count) == WebWhole(DigestShift(DigestXor(word, other), count, TRUE))
+      a == Sum(state[places[1]], state[places[2]], first)
+      d == Turned(state[places[4]], a, 32)
+      c == Sum(state[places[3]], d, Repeat(0, 4))
+      b == Turned(state[places[2]], c, 24)
+      nextA == Sum(a, b, second)
+      nextD == Turned(d, nextA, 16)
+      nextC == Sum(c, nextD, Repeat(0, 4))
+      nextB == Turned(b, nextC, 63)
+  IN WebWhole([state EXCEPT ![places[1]] = nextA, ![places[2]] = nextB, ![places[3]] = nextC, ![places[4]] = nextD])
+SpongeRounds == DigestWords(DigestHex(N("00000000000000010000000000008082800000000000808a8000000080008000000000000000808b000000008000000180000000800080818000000000008009") \o N("000000000000008a00000000000000880000000080008009000000008000000a000000008000808b800000000000008b80000000000080898000000000008003") \o N("80000000000080028000000000000080000000000000800a800000008000000a8000000080008081800000000000808000000000800000018000000080008008")), 4, 1, 4)
+SpongeTurns == <<0, 1, 62, 28, 27, 36, 44, 6, 55, 20, 3, 10, 43, 25, 39, 41, 45, 15, 21, 8, 18, 2, 61, 56, 14>>
 
 WebPairs(s, this, name) ==
   CASE name = "FormData" -> FormData_pairs(s, this)
@@ -30532,9 +30965,16 @@ WebCrossOriginStorageManagerBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"CrossOriginStorageManager", m>>)
 WebCryptoBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get subtle" -> IF ~WebIs(s, this, "Crypto") THEN ThrowTypeError(s) ELSE Crypto_get_subtle(s, this)
+    [] m = "getRandomValues" -> LET r == WebOperation(s, "Crypto", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Crypto_getRandomValues(r.s, Val(r).this, Val(r).args)
+    [] m = "randomUUID" -> LET r == WebOperation(s, "Crypto", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Crypto_randomUUID(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"Crypto", m>>)
 WebCryptoKeyBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get type" -> IF ~WebIs(s, this, "CryptoKey") THEN ThrowTypeError(s) ELSE CryptoKey_get_type(s, this)
+    [] m = "get extractable" -> IF ~WebIs(s, this, "CryptoKey") THEN ThrowTypeError(s) ELSE CryptoKey_get_extractable(s, this)
+    [] m = "get algorithm" -> IF ~WebIs(s, this, "CryptoKey") THEN ThrowTypeError(s) ELSE CryptoKey_get_algorithm(s, this)
+    [] m = "get usages" -> IF ~WebIs(s, this, "CryptoKey") THEN ThrowTypeError(s) ELSE CryptoKey_get_usages(s, this)
     [] OTHER -> WebStop(<<"CryptoKey", m>>)
 WebCustomElementRegistryBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "CustomElementRegistry", args, nt, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE CustomElementRegistry_new(r.s, Val(r).this, Val(r).args)
@@ -36939,6 +37379,24 @@ WebSubscriberBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"Subscriber", m>>)
 WebSubtleCryptoBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "encrypt" -> WebPromise(LET r == WebOperation(s, "SubtleCrypto", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "CryptoKey"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SubtleCrypto_encrypt(r.s, Val(r).this, Val(r).args))
+    [] m = "decrypt" -> WebPromise(LET r == WebOperation(s, "SubtleCrypto", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "CryptoKey"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SubtleCrypto_decrypt(r.s, Val(r).this, Val(r).args))
+    [] m = "sign" -> WebPromise(LET r == WebOperation(s, "SubtleCrypto", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "CryptoKey"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SubtleCrypto_sign(r.s, Val(r).this, Val(r).args))
+    [] m = "verify" -> WebPromise(LET r == WebOperation(s, "SubtleCrypto", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "CryptoKey"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SubtleCrypto_verify(r.s, Val(r).this, Val(r).args))
+    [] m = "digest" -> WebPromise(LET r == WebOperation(s, "SubtleCrypto", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SubtleCrypto_digest(r.s, Val(r).this, Val(r).args))
+    [] m = "generateKey" -> WebPromise(LET r == WebOperation(s, "SubtleCrypto", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "boolean"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "sequence", t |-> [k |-> "enum", name |-> "KeyUsage"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SubtleCrypto_generateKey(r.s, Val(r).this, Val(r).args))
+    [] m = "deriveKey" -> WebPromise(LET r == WebOperation(s, "SubtleCrypto", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "CryptoKey"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "boolean"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "sequence", t |-> [k |-> "enum", name |-> "KeyUsage"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SubtleCrypto_deriveKey(r.s, Val(r).this, Val(r).args))
+    [] m = "deriveBits" -> WebPromise(LET r == WebOperation(s, "SubtleCrypto", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "CryptoKey"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"]], opt |-> TRUE, rest |-> FALSE, default |-> Null]>>>>) IN IF IsAbrupt(r) THEN r ELSE SubtleCrypto_deriveBits(r.s, Val(r).this, Val(r).args))
+    [] m = "importKey" -> WebPromise(LET r == WebOperation(s, "SubtleCrypto", FALSE, this, args, <<<<[t |-> [k |-> "enum", name |-> "KeyFormat"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], [k |-> "dictionary", name |-> "JsonWebKey"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "boolean"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "sequence", t |-> [k |-> "enum", name |-> "KeyUsage"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SubtleCrypto_importKey(r.s, Val(r).this, Val(r).args))
+    [] m = "exportKey" -> WebPromise(LET r == WebOperation(s, "SubtleCrypto", FALSE, this, args, <<<<[t |-> [k |-> "enum", name |-> "KeyFormat"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "CryptoKey"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SubtleCrypto_exportKey(r.s, Val(r).this, Val(r).args))
+    [] m = "wrapKey" -> WebPromise(LET r == WebOperation(s, "SubtleCrypto", FALSE, this, args, <<<<[t |-> [k |-> "enum", name |-> "KeyFormat"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "CryptoKey"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "CryptoKey"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SubtleCrypto_wrapKey(r.s, Val(r).this, Val(r).args))
+    [] m = "unwrapKey" -> WebPromise(LET r == WebOperation(s, "SubtleCrypto", FALSE, this, args, <<<<[t |-> [k |-> "enum", name |-> "KeyFormat"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "CryptoKey"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "boolean"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "sequence", t |-> [k |-> "enum", name |-> "KeyUsage"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SubtleCrypto_unwrapKey(r.s, Val(r).this, Val(r).args))
+    [] m = "encapsulateKey" -> WebPromise(LET r == WebOperation(s, "SubtleCrypto", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "CryptoKey"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "boolean"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "sequence", t |-> [k |-> "enum", name |-> "KeyUsage"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SubtleCrypto_encapsulateKey(r.s, Val(r).this, Val(r).args))
+    [] m = "encapsulateBits" -> WebPromise(LET r == WebOperation(s, "SubtleCrypto", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "CryptoKey"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SubtleCrypto_encapsulateBits(r.s, Val(r).this, Val(r).args))
+    [] m = "decapsulateKey" -> WebPromise(LET r == WebOperation(s, "SubtleCrypto", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "CryptoKey"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "boolean"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "sequence", t |-> [k |-> "enum", name |-> "KeyUsage"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SubtleCrypto_decapsulateKey(r.s, Val(r).this, Val(r).args))
+    [] m = "decapsulateBits" -> WebPromise(LET r == WebOperation(s, "SubtleCrypto", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "CryptoKey"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SubtleCrypto_decapsulateBits(r.s, Val(r).this, Val(r).args))
+    [] m = "getPublicKey" -> WebPromise(LET r == WebOperation(s, "SubtleCrypto", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "CryptoKey"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "sequence", t |-> [k |-> "enum", name |-> "KeyUsage"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SubtleCrypto_getPublicKey(r.s, Val(r).this, Val(r).args))
+    [] m = "static supports" -> LET r == WebOperation(s, "SubtleCrypto", TRUE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"]], opt |-> TRUE, rest |-> FALSE, default |-> Null]>>, <<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SubtleCrypto_supports(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"SubtleCrypto", m>>)
 WebSummarizerBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -37916,6 +38374,7 @@ WebWindowBuiltin(s, f, m, this, args, nt) ==
     [] m = "get scheduler" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_scheduler(s, self)
     [] m = "set scheduler" -> WebReplace(s, this, N("scheduler"), args)
     [] m = "get trustedTypes" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WindowOrWorkerGlobalScope_get_trustedTypes(s, self)
+    [] m = "get crypto" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WindowOrWorkerGlobalScope_get_crypto(s, self)
     [] m = "get sessionStorage" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WindowSessionStorage_get_sessionStorage(s, self)
     [] m = "get localStorage" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WindowLocalStorage_get_localStorage(s, self)
     [] m = "close" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_close(r.s, Val(r).this, Val(r).args)
@@ -39965,6 +40424,7 @@ WebRunTask(s, timer) ==
     [] task.kind = "postLater" -> IF PostIsAborted(s, task.post) THEN s ELSE PostAdd(s, task.post)
     [] task.kind = "source" -> SourceRun(s, task)
     [] task.kind = "idb" -> IdbRun(s, task)
+    [] task.kind = "crypto" -> CryptoRunTask(s, task)
     [] task.kind = "lockGranted" -> LockGranted(s, task.request)
     [] task.kind = "resolve" -> StreamResolve(s, task.promise, task.value)
     [] task.kind = "timer" ->
@@ -47176,7 +47636,7 @@ WebSerializeKeys(r, n, v, keys, i, acc) ==
      ELSE WebSerializeKeys(item, n, v, keys, i + 1, Append(acc, <<keys[i], Val(item)>>))
 WebSerializePlatform(r, v, slots) ==
   LET nested == IF slots.iface \in DOMAIN WebNestedSlots THEN WebNestedSlots[slots.iface] ELSE <<>>
-      plain == [name \in (DOMAIN slots \ {"realm"}) \ {nested[i].name : i \in DOMAIN nested} |-> slots[name]]
+      plain == [name \in (DOMAIN slots \ {"realm", "algorithmObject", "usagesObject"}) \ {nested[i].name : i \in DOMAIN nested} |-> slots[name]]
   IN IF slots.iface \notin WebSerializables THEN WebCloneError(r)
      ELSE WebSerializeSlots(WebCloneAdd(r, v, [kind |-> "platform", slots |-> plain, entries |-> <<>>]), Len(r.records) + 1, slots, nested, <<>>)
 WebSerializeSlots(r, n, slots, nested, acc) ==
@@ -57828,4 +58288,1540 @@ CodecDecompress(s, this, op, chunk) ==
        [] ran.mode = "bad" \/ IsAbrupt(put) -> IF IsAbrupt(put) THEN put ELSE ThrowTypeError(put.s)
        [] ran.mode = "done" /\ used < Len(input) -> ThrowTypeError(put.s)
        [] OTHER -> put
+CipherDouble(x) == IF x < 128 THEN 2 * x ELSE BitwiseInt("xor", 2 * x - 256, 27)
+CipherPowersFrom(powers) ==
+  LET last == powers[Len(powers)] IN
+  IF Len(powers) = 255 THEN powers ELSE CipherPowersFrom(Append(powers, BitwiseInt("xor", last, CipherDouble(last))))
+CipherTurn(x, count) == ((x * 2 ^ count) % 256) + (x \div 2 ^ (8 - count))
+CipherAffine(x) == WebFold(LAMBDA sum, count : BitwiseInt("xor", sum, CipherTurn(x, count)), 99, <<0, 1, 2, 3, 4>>)
+CipherGrow(words, size, total, power) ==
+  LET i == Len(words)
+      last == words[i]
+      Boxed(word) == [j \in 1..4 |-> CipherBox[word[j] + 1]]
+      turned == Boxed(<<last[2], last[3], last[4], last[1]>>)
+      mixed == CASE i % size = 0 -> <<BitwiseInt("xor", turned[1], power), turned[2], turned[3], turned[4]>>
+                 [] size = 8 /\ i % 8 = 4 -> Boxed(last)
+                 [] OTHER -> last
+  IN IF i >= total THEN words
+     ELSE CipherGrow(Append(words, DigestXor(words[i - size + 1], mixed)), size, total, IF i % size = 0 THEN CipherDouble(power) ELSE power)
+CipherKeys(key) ==
+  LET size == Len(key) \div 4
+      words == CipherGrow([i \in 1..size |-> SubSeq(key, 4 * i - 3, 4 * i)], size, 4 * (size + 7), 1)
+  IN WebWhole([i \in 1..(size + 7) |-> words[4 * i - 3] \o words[4 * i - 2] \o words[4 * i - 1] \o words[4 * i]])
+CipherMixColumns(state) ==
+  LET sums == WebWhole([c \in 1..4 |-> BitwiseInt("xor", BitwiseInt("xor", state[4 * c - 3], state[4 * c - 2]), BitwiseInt("xor", state[4 * c - 1], state[4 * c]))])
+      Next(i) == IF i % 4 = 0 THEN i - 3 ELSE i + 1
+  IN [i \in 1..16 |-> BitwiseInt("xor", BitwiseInt("xor", state[i], sums[(i + 3) \div 4]), CipherDoubles[BitwiseInt("xor", state[i], state[Next(i)]) + 1])]
+CipherUnmixColumns(state) ==
+  LET Far(x) == CipherDoubles[CipherDoubles[x + 1] + 1]
+      halves == WebWhole([i \in 1..8 |-> LET at == 4 * ((i - 1) \div 2) + ((i - 1) % 2) + 1 IN Far(BitwiseInt("xor", state[at], state[at + 2]))])
+  IN CipherMixColumns(WebWhole([i \in 1..16 |-> BitwiseInt("xor", state[i], halves[2 * ((i - 1) \div 4) + ((i - 1) % 2) + 1])]))
+CipherRound(state, keys, i) ==
+  LET boxed == WebWhole([j \in 1..16 |-> CipherBox[state[CipherPlaces[j]] + 1]]) IN
+  IF i = Len(keys) THEN WebWhole(DigestXor(boxed, keys[i])) ELSE CipherRound(WebWhole(DigestXor(CipherMixColumns(boxed), keys[i])), keys, i + 1)
+CipherUnround(state, keys, i) ==
+  LET opened == WebWhole(DigestXor([j \in 1..16 |-> CipherUnbox[state[CipherUnplaces[j]] + 1]], keys[i])) IN
+  IF i = 1 THEN opened ELSE CipherUnround(WebWhole(CipherUnmixColumns(opened)), keys, i - 1)
+CipherBlock(keys, block) == CipherRound(DigestXor(block, keys[1]), keys, 2)
+CipherUnblock(keys, block) == CipherUnround(DigestXor(block, keys[Len(keys)]), keys, Len(keys) - 1)
+CipherParts(bytes) == [i \in 1..((Len(bytes) + 15) \div 16) |-> FetchAt(bytes, 16 * i - 15, 16)]
+CipherJoined(parts) == ConcatMap(parts, LAMBDA part : part)
+CipherChain(keys, iv, bytes) ==
+  LET Step(acc, part) == LET block == CipherBlock(keys, DigestXor(part, acc.last)) IN [last |-> block, out |-> ChunkAppend(acc.out, block)]
+  IN CipherJoined(ChunkValues(WebFold(Step, [last |-> iv, out |-> NoChunks], CipherParts(bytes)).out))
+CipherUnchain(keys, iv, bytes) ==
+  LET parts == CipherParts(bytes) IN CipherJoined([i \in DOMAIN parts |-> DigestXor(CipherUnblock(keys, parts[i]), IF i = 1 THEN iv ELSE parts[i - 1])])
+CipherCount(block, i, bits, count) ==
+  LET span == IF bits >= 8 THEN 256 ELSE 2 ^ bits
+      sum == (block[i] % span) + (count % 256)
+      next == [block EXCEPT ![i] = @ - (@ % span) + (sum % span)]
+  IN IF bits <= 0 \/ i = 0 \/ count = 0 THEN block ELSE CipherCount(next, i - 1, bits - 8, (count \div 256) + (sum \div 256))
+CipherCounter(keys, first, bits, bytes) ==
+  LET parts == CipherParts(bytes)
+      Covered(i) == LET mask == CipherBlock(keys, CipherCount(first, 16, bits, i - 1)) IN [j \in DOMAIN parts[i] |-> BitwiseInt("xor", parts[i][j], mask[j])]
+  IN CipherJoined([i \in DOMAIN parts |-> Covered(i)])
+GaloisShift(x, count) == WebWhole([i \in 1..8 |-> (x[i] \div 2 ^ count) + (IF i = 1 THEN 0 ELSE (x[i - 1] % 2 ^ count) * 2 ^ (16 - count))])
+GaloisHalf(x) == LET moved == GaloisShift(x, 1) IN IF x[8] % 2 = 0 THEN moved ELSE [moved EXCEPT ![1] = BitwiseInt("xor", @, 57600)]
+GaloisTable(key) ==
+  LET first == GaloisHalf(key)
+      second == GaloisHalf(first)
+      third == GaloisHalf(second)
+      Part(i, bit, one) == IF (i \div bit) % 2 = 1 THEN one ELSE [j \in 1..8 |-> 0]
+  IN WebWhole([i \in 1..16 |-> WebWhole(DigestXor(DigestXor(Part(i - 1, 8, key), Part(i - 1, 4, first)), DigestXor(Part(i - 1, 2, second), Part(i - 1, 1, third))))])
+GaloisTimes(x, table) ==
+  LET Step(acc, i) ==
+        LET digit == (x[(i + 3) \div 4] \div 16 ^ ((4 - (i % 4)) % 4)) % 16
+            moved == GaloisShift(acc, 4)
+        IN WebWhole(DigestXor([moved EXCEPT ![1] = BitwiseInt("xor", @, GaloisRests[(acc[8] % 16) + 1])], table[digit + 1]))
+  IN WebFold(Step, [i \in 1..8 |-> 0], [i \in 1..32 |-> 33 - i])
+GaloisSize(bytes) == LET bits == Len(bytes) * 8 IN <<0, 0, bits \div 65536, bits % 65536>>
+GaloisHash(table, extra, bytes) ==
+  LET blocks == [i \in 1..((Len(extra) + 15) \div 16) |-> GaloisHalves(FetchAt(extra, 16 * i - 15, 16))]
+                \o [i \in 1..((Len(bytes) + 15) \div 16) |-> GaloisHalves(FetchAt(bytes, 16 * i - 15, 16))] \o <<GaloisSize(extra) \o GaloisSize(bytes)>>
+  IN WebFold(LAMBDA sum, block : GaloisTimes(DigestXor(sum, block), table), [i \in 1..8 |-> 0], blocks)
+GaloisOctets(x) == [i \in 1..16 |-> IF i % 2 = 1 THEN x[(i + 1) \div 2] \div 256 ELSE x[i \div 2] % 256]
+GaloisStart(key, iv) ==
+  LET keys == CipherKeys(key)
+      table == GaloisTable(GaloisHalves(CipherBlock(keys, Repeat(0, 16))))
+  IN [keys |-> keys, table |-> table, first |-> IF Len(iv) = 12 THEN iv \o <<0, 0, 0, 1>> ELSE GaloisOctets(GaloisHash(table, <<>>, iv))]
+GaloisCover(start, bytes) == CipherCounter(start.keys, CipherCount(start.first, 16, 32, 1), 32, bytes)
+GaloisTag(start, extra, bytes, size) == SubSeq(DigestXor(CipherBlock(start.keys, start.first), GaloisOctets(GaloisHash(start.table, extra, bytes))), 1, size)
+WrapSteps(bytes, isBack) == LET size == Len(bytes) \div 8 IN [i \in 1..(6 * size) |-> IF isBack THEN 6 * size + 1 - i ELSE i]
+WrapCount(head, step) == [i \in 1..8 |-> CASE i = 8 -> BitwiseInt("xor", head[8], step % 256) [] i = 7 -> BitwiseInt("xor", head[7], (step \div 256) % 256) [] OTHER -> head[i]]
+WrapKey(key, bytes) ==
+  LET keys == CipherKeys(key)
+      size == Len(bytes) \div 8
+      Step(acc, step) ==
+        LET i == ((step - 1) % size) + 1
+            block == CipherBlock(keys, acc.head \o acc.parts[i])
+        IN [head |-> WrapCount(SubSeq(block, 1, 8), step), parts |-> [acc.parts EXCEPT ![i] = SubSeq(block, 9, 16)]]
+      done == WebFold(Step, [head |-> WrapStart, parts |-> [i \in 1..size |-> SubSeq(bytes, 8 * i - 7, 8 * i)]], WrapSteps(bytes, FALSE))
+  IN done.head \o CipherJoined(done.parts)
+UnwrapKey(key, wrapped) ==
+  LET keys == CipherKeys(key)
+      bytes == SubSeq(wrapped, 9, Len(wrapped))
+      size == Len(bytes) \div 8
+      Step(acc, step) ==
+        LET i == ((step - 1) % size) + 1
+            block == CipherUnblock(keys, WrapCount(acc.head, step) \o acc.parts[i])
+        IN [head |-> SubSeq(block, 1, 8), parts |-> [acc.parts EXCEPT ![i] = SubSeq(block, 9, 16)]]
+      done == WebFold(Step, [head |-> SubSeq(wrapped, 1, 8), parts |-> [i \in 1..size |-> SubSeq(bytes, 8 * i - 7, 8 * i)]], WrapSteps(bytes, TRUE))
+  IN IF Len(wrapped) < 24 \/ Len(wrapped) % 8 # 0 THEN Empty ELSE IF done.head # WrapStart THEN Empty ELSE CipherJoined(done.parts)
+MacPad(name, key) == LET size == DigestSizes[name][1]
+                         short == IF Len(key) > size THEN DigestOf(name, key) ELSE key
+                     IN short \o Repeat(0, size - Len(short))
+MacWith(name, padded, bytes) ==
+  LET Masked(mask) == [i \in DOMAIN padded |-> BitwiseInt("xor", padded[i], mask)] IN DigestOf(name, Masked(92) \o DigestOf(name, Masked(54) \o bytes))
+MacOf(name, key, bytes) == MacWith(name, MacPad(name, key), bytes)
+ExpandFrom(name, padded, info, last, i, size, acc) ==
+  LET next == MacWith(name, padded, last \o info \o <<i>>) IN
+  IF Len(acc) >= size THEN SubSeq(acc, 1, size) ELSE ExpandFrom(name, padded, info, next, i + 1, size, acc \o next)
+ExpandKey(name, secret, salt, info, size) ==
+  LET key == MacOf(name, IF salt = <<>> THEN Repeat(0, DigestSizes[name][2]) ELSE salt, secret) IN ExpandFrom(name, MacPad(name, key), info, <<>>, 1, size, <<>>)
+StretchFrom(name, padded, last, sum, count) ==
+  LET next == MacWith(name, padded, last) IN IF count = 0 THEN sum ELSE StretchFrom(name, padded, next, DigestXor(sum, next), count - 1)
+StretchKey(name, password, salt, rounds, size) ==
+  LET padded == MacPad(name, password)
+      Part(i) == LET first == MacWith(name, padded, salt \o <<0, (i \div 65536) % 256, (i \div 256) % 256, i % 256>>) IN StretchFrom(name, padded, first, first, rounds - 1)
+      octets == DigestSizes[name][2]
+  IN SubSeq(CipherJoined([i \in 1..((size + octets - 1) \div octets) |-> Part(i)]), 1, size)
+CryptoUsesIn(items) == SelectSeq(CryptoUses, LAMBDA use : \E i \in DOMAIN items : items[i].value = CryptoText[use])
+CryptoPublicUses(name) == CASE name = "RSA-OAEP" -> <<"encrypt", "wrapKey">> [] name = "ECDH" \/ name \in CryptoLadders -> <<>>
+                            [] name \in CryptoKems \cup CryptoDuos -> <<"encapsulateKey", "encapsulateBits">> [] OTHER -> <<"verify">>
+CryptoPrivateUses(name) == CASE name = "RSA-OAEP" -> <<"decrypt", "unwrapKey">> [] name = "ECDH" \/ name \in CryptoLadders -> <<"deriveKey", "deriveBits">>
+                             [] name \in CryptoKems \cup CryptoDuos -> <<"decapsulateKey", "decapsulateBits">> [] OTHER -> <<"sign">>
+CryptoSecretUses(name) ==
+  CASE name = "AES-KW" -> <<"wrapKey", "unwrapKey">> [] name \in CryptoAes \cup {"ChaCha20-Poly1305"} -> <<"encrypt", "decrypt", "wrapKey", "unwrapKey">>
+    [] name \in CryptoDerivers -> <<"deriveKey", "deriveBits">> [] OTHER -> <<"sign", "verify">>
+CryptoHas(items, item) == \E i \in DOMAIN items : items[i] = item
+CryptoFits(uses, allowed) == \A i \in DOMAIN uses : CryptoHas(allowed, uses[i])
+CryptoTypes(op) ==
+  LET Each(names, type) == [name \in names |-> type]
+      signers == {"RSASSA-PKCS1-v1_5", "Ed25519", "HMAC"}
+      sealed == Each({"AES-OCB", "ChaCha20-Poly1305"}, "AeadParams")
+      plain == CryptoEdwards \cup CryptoLadders \cup CryptoSeeded \cup {"ChaCha20-Poly1305"}
+  IN CASE op \in {"encrypt", "decrypt"} -> ("RSA-OAEP" :> "RsaOaepParams") @@ ("AES-CTR" :> "AesCtrParams") @@ ("AES-CBC" :> "AesCbcParams") @@ ("AES-GCM" :> "AesGcmParams") @@ sealed
+       [] op \in {"sign", "verify"} -> Each(signers, "Algorithm") @@ ("RSA-PSS" :> "RsaPssParams") @@ ("ECDSA" :> "EcdsaParams") @@ ("Ed448" :> "Ed448Params") @@ Each(CryptoDsas, "ContextParams") @@ Each(CryptoMacs, "KmacParams")
+       [] op = "digest" -> Each(CryptoDigests \cup CryptoSponges, "Algorithm") @@ Each({"cSHAKE128", "cSHAKE256"}, "CShakeParams") @@ Each({"TurboSHAKE128", "TurboSHAKE256"}, "TurboShakeParams") @@ Each({"KT128", "KT256"}, "KangarooTwelveParams")
+       [] op = "hash" -> Each(CryptoDigests, "Algorithm")
+       [] op = "deriveBits" -> Each({"ECDH"} \cup CryptoLadders, "EcdhKeyDeriveParams") @@ ("HKDF" :> "HkdfParams") @@ ("PBKDF2" :> "Pbkdf2Params") @@ Each(CryptoArgons, "Argon2Params")
+       [] op \in {"wrapKey", "unwrapKey"} -> ("AES-KW" :> "Algorithm")
+       [] op \in {"encapsulate", "decapsulate"} -> Each(CryptoKems \cup CryptoDuos, "Algorithm")
+       [] op = "getPublicKey" -> Each(CryptoPaired, "Algorithm")
+       [] op = "exportKey" -> Each(CryptoPaired \cup CryptoAes \cup CryptoMacs \cup {"HMAC", "ChaCha20-Poly1305"}, "Algorithm")
+       [] op = "generateKey" -> Each(CryptoRsa, "RsaHashedKeyGenParams") @@ Each(CryptoCurves, "EcKeyGenParams") @@ Each(plain, "Algorithm") @@ Each(CryptoAes, "AesKeyGenParams") @@ ("HMAC" :> "HmacKeyGenParams") @@ Each(CryptoMacs, "KmacKeyGenParams")
+       [] op = "importKey" -> Each(CryptoRsa, "RsaHashedImportParams") @@ Each(CryptoCurves, "EcKeyImportParams") @@ Each(plain \cup CryptoAes \cup CryptoDerivers, "Algorithm") @@ ("HMAC" :> "HmacImportParams") @@ Each(CryptoMacs, "KmacImportParams")
+       [] OTHER -> Each(CryptoAes, "AesDerivedKeyParams") @@ ("HMAC" :> "HmacImportParams") @@ Each(CryptoMacs, "KmacImportParams") @@ Each(CryptoDerivers \cup {"ChaCha20-Poly1305"}, "Algorithm")
+CryptoNamed(units, names) == LET upper == WebUpper(units) IN {name \in names : WebUpper(CryptoText[name]) = upper}
+CryptoNorm(s, v, op) ==
+  LET bare == OrdinaryObjectCreate(s, Null)
+      isText == v.type = "string"
+      object == IF isText THEN Val(bare) ELSE v
+      first == WebConvert(IF isText THEN CreateDataProperty(bare.s, object, SV("name"), v).s ELSE s, object, [k |-> "dictionary", name |-> "Algorithm"])
+      types == CryptoTypes(op)
+      names == CryptoNamed(Val(first).name.value, DOMAIN types)
+      name == CHOOSE x \in names : TRUE
+      whole == WebConvert(first.s, object, [k |-> "dictionary", name |-> types[name]])
+      d == Val(whole)
+      Read(key) ==
+        CASE key = "name" -> name
+          [] key \in CryptoNumbers -> NumToInt(d[key].value)
+          [] key = "namedCurve" -> (LET curves == {curve \in CurveNames : CryptoText[curve] = d[key].value} IN IF curves = {} THEN "none" ELSE CHOOSE curve \in curves : TRUE)
+          [] key \in {"public", "hash"} -> d[key]
+          [] OTHER -> WebSourceBytes(whole.s, d[key])
+      plain == [key \in DOMAIN d |-> Read(key)]
+      hash == CryptoNorm(whole.s, d.hash, "hash")
+  IN IF IsAbrupt(first) THEN first ELSE IF names = {} THEN WebThrow(first.s, "NotSupportedError") ELSE IF IsAbrupt(whole) THEN whole
+     ELSE IF "hash" \notin DOMAIN d THEN Ok(whole.s, plain) ELSE IF IsAbrupt(hash) THEN hash ELSE Ok(hash.s, [plain EXCEPT !.hash = Val(hash).name])
+CryptoNormEither(s, v, op, other) == LET one == CryptoNorm(s, v, op) IN IF IsAbrupt(one) THEN CryptoNorm(one.s, v, other) ELSE one
+CryptoBad(s, e) == [s |-> s, e |-> e, v |-> Absent]
+CryptoGood(s, v) == [s |-> s, e |-> "none", v |-> v]
+CryptoOctets(s, octets) == IF octets = Empty THEN CryptoBad(s, "OperationError") ELSE CryptoGood(s, [kind |-> "octets", octets |-> octets])
+CryptoFlag(s, isTrue) == CryptoGood(s, [kind |-> "flag", isTrue |-> isTrue])
+CryptoKeyOf(s, type, algorithm, handle) ==
+  CryptoGood(s, [kind |-> "key", key |-> [type |-> type, extractable |-> True, algorithm |-> algorithm, usages |-> <<>>, handle |-> handle]])
+CryptoSettle(r) ==
+  LET promise == StreamNewPromise(r.s) IN Ok(WebAddTimer(promise.s, NumFromInt(0), [kind |-> "crypto", promise |-> promise.v, e |-> r.e, v |-> r.v]).s, promise.v)
+CryptoValue(s, v) ==
+  LET public == WebAlloc(s, "CryptoKey", v.public)
+      private == WebAlloc(public.s, "CryptoKey", v.private)
+      inner == IF v.shared.kind = "key" THEN WebAlloc(s, "CryptoKey", v.shared.key) ELSE StreamBufferOf(s, v.shared.octets)
+  IN CASE v.kind = "octets" -> StreamBufferOf(s, v.octets)
+       [] v.kind = "flag" -> [s |-> s, v |-> Bool(v.isTrue)]
+       [] v.kind = "key" -> WebAlloc(s, "CryptoKey", v.key)
+       [] v.kind = "pair" -> WebRecord(private.s, <<<<SV("privateKey"), private.v>>, <<SV("publicKey"), public.v>>>>)
+       [] v.kind = "wrapped" -> WebRecord(StreamBufferOf(inner.s, v.cipher).s, <<<<SV("sharedKey"), inner.v>>, <<SV("ciphertext"), StreamBufferOf(inner.s, v.cipher).v>>>>)
+       [] v.kind = "jwk" -> CryptoJwkObject(s, v.entries, 1, <<>>)
+CryptoRunTask(s, task) ==
+  LET error == IF task.e = "TypeError" THEN LET thrown == ThrowTypeError(s) IN [s |-> thrown.s, v |-> thrown.c.value] ELSE WebException(s, task.e, WebExceptionNames[task.e])
+      value == CryptoValue(s, task.v)
+  IN IF task.e = "none" THEN StreamResolve(value.s, task.promise, value.v) ELSE StreamReject(error.s, task.promise, error.v)
+CryptoOctetsFrom(s, count, acc) ==
+  LET next == NumRem(NumMul(WebState(s).random, NumFromInt(16807)), NumFromInt(2147483647))
+      number == NumToInt(next)
+  IN IF Len(acc) >= count THEN [s |-> s, v |-> SubSeq(acc, 1, count)]
+     ELSE CryptoOctetsFrom(SetWebState(s, [random |-> next]), count, acc \o <<(number \div 4096) % 256, (number \div 1048576) % 256>>)
+CryptoRandom(s, count) == CryptoOctetsFrom(s, count, <<>>)
+CryptoRandomBelow(s, limit) ==
+  LET got == CryptoRandom(s, BigSize(limit) + 8) IN [s |-> got.s, v |-> BNAdd(BigRest(BigFrom(got.v), BNSub(limit, <<1>>)), <<1>>)]
+DerSize(size) == CASE size < 128 -> <<size>> [] size < 256 -> <<129, size>> [] OTHER -> <<130, size \div 256, size % 256>>
+DerItem(tag, body) == <<tag>> \o DerSize(Len(body)) \o body
+DerNumber(number) == LET octets == BigTo(number, IF number = <<>> THEN 1 ELSE BigSize(number)) IN DerItem(2, IF octets[1] >= 128 THEN <<0>> \o octets ELSE octets)
+DerItemsFrom(octets, at, acc) ==
+  LET mark == octets[at + 1]
+      more == IF mark < 128 THEN 0 ELSE mark - 128
+      size == IF more = 0 THEN mark ELSE WebFold(LAMBDA sum, octet : 256 * sum + octet, 0, FetchAt(octets, at + 2, more))
+      start == at + 2 + more
+      isWhole == IF at + 1 > Len(octets) THEN FALSE ELSE IF mark = 128 \/ more > 3 \/ start > Len(octets) + 1 THEN FALSE
+                 ELSE (more = 0 \/ (size >= 128 /\ octets[at + 2] # 0)) /\ start + size - 1 <= Len(octets)
+  IN IF at > Len(octets) THEN acc ELSE IF ~isWhole THEN Empty ELSE DerItemsFrom(octets, start + size, Append(acc, [tag |-> octets[at], body |-> SubSeq(octets, start, start + size - 1)]))
+DerItems(octets) == DerItemsFrom(octets, 1, <<>>)
+DerHas(items, tags) == IF items = Empty THEN FALSE ELSE Len(items) >= Len(tags) /\ \A i \in DOMAIN tags : items[i].tag = tags[i]
+DerSequence(octets) == LET items == DerItems(octets) IN IF ~DerHas(items, <<48>>) THEN Empty ELSE IF Len(items) # 1 THEN Empty ELSE DerItems(items[1].body)
+DerIsNatural(item) ==
+  LET body == item.body IN IF item.tag # 2 \/ body = <<>> THEN FALSE ELSE body[1] < 128 /\ (Len(body) = 1 \/ body[1] # 0 \/ body[2] >= 128)
+DerNaturals(octets, count) ==
+  LET items == DerSequence(octets) IN
+  IF items = Empty THEN Empty ELSE IF Len(items) # count \/ \E i \in DOMAIN items : ~DerIsNatural(items[i]) THEN Empty ELSE [i \in DOMAIN items |-> BigFrom(items[i].body)]
+DerAlgorithm(body, key) ==
+  LET items == DerItems(body) IN
+  IF ~DerHas(items, <<6>>) THEN Empty ELSE IF Len(items) > 2 THEN Empty ELSE [oid |-> items[1].body, params |-> IF Len(items) = 2 THEN items[2] ELSE Absent, key |-> key]
+DerPublic(octets) ==
+  LET items == DerSequence(octets) IN
+  IF ~DerHas(items, <<48, 3>>) THEN Empty ELSE IF Len(items) # 2 \/ items[2].body = <<>> THEN Empty ELSE IF items[2].body[1] # 0 THEN Empty
+  ELSE DerAlgorithm(items[1].body, Tail(items[2].body))
+DerPrivate(octets) ==
+  LET items == DerSequence(octets) IN
+  IF ~DerHas(items, <<2, 48, 4>>) THEN Empty ELSE IF items[1].body # <<0>> \/ Len(items) > 4 THEN Empty ELSE IF Len(items) = 4 /\ items[Len(items)].tag # 160 THEN Empty
+  ELSE DerAlgorithm(items[2].body, items[3].body)
+DerPublicOf(oid, params, key) == DerItem(48, DerItem(48, DerItem(6, oid) \o params) \o DerItem(3, <<0>> \o key))
+DerPrivateOf(oid, params, key) == DerItem(48, <<2, 1, 0>> \o DerItem(48, DerItem(6, oid) \o params) \o DerItem(4, key))
+CryptoUrl(octets) == EncodeBase64(octets, 1, Base64UrlDigits, TRUE)
+CryptoUnurl(jwk, key) ==
+  LET units == jwk[key].value
+      decoded == FromBase64(units, "base64url", "loose", Len(units) + 1)
+      isPlain == \A i \in DOMAIN units : units[i] \in (48..57) \cup (65..90) \cup (97..122) \cup {45, 95}
+  IN IF key \notin DOMAIN jwk THEN Empty ELSE IF ~isPlain \/ Len(units) % 4 = 1 THEN Empty ELSE decoded.bytes
+CryptoUnurlNumber(jwk, key) == LET octets == CryptoUnurl(jwk, key) IN IF octets = Empty THEN Empty ELSE BigFrom(octets)
+CryptoUrlNumber(number) == CryptoUrl(BigTo(number, BigSize(number)))
+CryptoJwkIs(jwk, key, units) == IF key \in DOMAIN jwk THEN jwk[key].value = units ELSE FALSE
+CryptoJwkMay(jwk, key, units) == key \notin DOMAIN jwk \/ CryptoJwkIs(jwk, key, units)
+CryptoJwkFits(jwk, use, extractable, uses) ==
+  LET ops == [i \in DOMAIN jwk.key_ops |-> jwk.key_ops[i].value]
+      opsFit == IF "key_ops" \notin DOMAIN jwk THEN TRUE
+                ELSE (\A i, j \in DOMAIN ops : i = j \/ ops[i] # ops[j]) /\ (\A i \in DOMAIN uses : \E j \in DOMAIN ops : ops[j] = CryptoText[uses[i]])
+  IN (uses = <<>> \/ CryptoJwkMay(jwk, "use", use)) /\ opsFit /\ ~(IF "ext" \in DOMAIN jwk THEN jwk.ext = False /\ extractable = True ELSE FALSE)
+CryptoJwkText(name, units) == <<name, "text", units>>
+CryptoJwkOf(slots, before, after) ==
+  before \o <<<<N("ext"), "flag", slots.extractable>>>> \o SelectSeq(after, LAMBDA entry : LexLess(entry[1], N("key_ops")))
+  \o <<<<N("key_ops"), "list", [i \in DOMAIN slots.usages |-> CryptoText[slots.usages[i]]]>>>> \o SelectSeq(after, LAMBDA entry : ~LexLess(entry[1], N("key_ops")))
+CryptoJwkObject(s, entries, i, acc) ==
+  LET entry == entries[i]
+      list == CreateArrayFromList(s, [j \in DOMAIN entry[3] |-> Str(entry[3][j])])
+      isList == entry[2] = "list"
+      value == CASE isList -> Val(list) [] entry[2] = "flag" -> entry[3] [] OTHER -> Str(entry[3])
+  IN IF i > Len(entries) THEN WebRecord(s, acc) ELSE CryptoJwkObject(IF isList THEN list.s ELSE s, entries, i + 1, Append(acc, <<Str(entry[1]), value>>))
+CryptoJwkJson(entries) ==
+  LET Value(entry) == CASE entry[2] = "text" -> QuoteJSONString(entry[3]) [] entry[2] = "flag" -> (IF entry[3] = True THEN N("true") ELSE N("false"))
+                        [] OTHER -> <<91>> \o JoinUnits([i \in DOMAIN entry[3] |-> QuoteJSONString(entry[3][i])], <<44>>) \o <<93>>
+  IN WebUtf8Encode(<<123>> \o JoinUnits([i \in DOMAIN entries |-> QuoteJSONString(entries[i][1]) \o <<58>> \o Value(entries[i])], <<44>>) \o <<125>>)
+CryptoHashRank(hash) == CASE hash = "SHA-1" -> 1 [] hash = "SHA-256" -> 2 [] hash = "SHA-384" -> 3 [] OTHER -> 4
+CryptoRsaTag(name, hash) == CryptoRsaHashes[CASE name = "RSA-PSS" -> "PS" [] name = "RSA-OAEP" -> "OAEP" [] OTHER -> "RS"][CryptoHashRank(hash)]
+CryptoRsaAlgorithm(alg, key) ==
+  [name |-> alg.name, modulusLength |-> BNBitLength(key.n), publicExponent |-> BigTo(key.e, IF key.e = <<>> THEN 1 ELSE BigSize(key.e)), hash |-> alg.hash]
+CryptoImportRsa(s, format, data, alg, extractable, uses) ==
+  LET name == alg.name
+      Make(key, type) == IF key = Empty THEN CryptoBad(s, "DataError") ELSE CryptoKeyOf(s, type, CryptoRsaAlgorithm(alg, key), key)
+      Public(n, e) == IF n = Empty \/ e = Empty THEN Empty ELSE IF ~BNIsOdd(n) \/ ~BNIsOdd(e) \/ e = <<1>> \/ ~BigLess(e, n) THEN Empty ELSE [n |-> n, e |-> e]
+      Private(parts) ==
+        IF \E i \in DOMAIN parts : parts[i] = Empty THEN Empty
+        ELSE IF Public(parts[1], parts[2]) = Empty THEN Empty ELSE IF BNMul(parts[4], parts[5]) # parts[1] THEN Empty
+        ELSE [n |-> parts[1], e |-> parts[2], d |-> parts[3], p |-> parts[4], q |-> parts[5], dp |-> parts[6], dq |-> parts[7], qi |-> parts[8]]
+      outer == IF format = "spki" THEN DerPublic(data) ELSE DerPrivate(data)
+      isRsa == IF outer = Empty THEN FALSE ELSE outer.oid = CryptoOids["RSA"]
+      numbers == DerNaturals(outer.key, IF format = "spki" THEN 2 ELSE 9)
+      hasSecret == "d" \in DOMAIN data
+      Field(key) == CryptoUnurlNumber(data, key)
+  IN CASE format = "spki" -> (IF ~CryptoFits(uses, CryptoPublicUses(name)) THEN CryptoBad(s, "SyntaxError") ELSE IF ~isRsa THEN CryptoBad(s, "DataError") ELSE IF numbers = Empty THEN CryptoBad(s, "DataError")
+                              ELSE Make(Public(numbers[1], numbers[2]), "public"))
+       [] format = "pkcs8" -> (IF ~CryptoFits(uses, CryptoPrivateUses(name)) THEN CryptoBad(s, "SyntaxError") ELSE IF ~isRsa THEN CryptoBad(s, "DataError") ELSE IF numbers = Empty THEN CryptoBad(s, "DataError")
+                               ELSE IF numbers[1] # <<>> THEN CryptoBad(s, "DataError") ELSE Make(Private(Tail(numbers)), "private"))
+       [] format = "jwk" ->
+            (IF ~CryptoFits(uses, IF hasSecret THEN CryptoPrivateUses(name) ELSE CryptoPublicUses(name)) THEN CryptoBad(s, "SyntaxError")
+             ELSE IF ~CryptoJwkIs(data, "kty", N("RSA")) \/ ~CryptoJwkFits(data, IF name = "RSA-OAEP" THEN N("enc") ELSE N("sig"), extractable, uses)
+                     \/ ~CryptoJwkMay(data, "alg", CryptoRsaTag(name, alg.hash)) \/ "oth" \in DOMAIN data THEN CryptoBad(s, "DataError")
+             ELSE IF hasSecret THEN Make(Private(<<Field("n"), Field("e"), Field("d"), Field("p"), Field("q"), Field("dp"), Field("dq"), Field("qi")>>), "private")
+             ELSE Make(Public(Field("n"), Field("e")), "public"))
+       [] OTHER -> CryptoBad(s, "NotSupportedError")
+CryptoCurveSecret(curve, octets, x, y) ==
+  LET number == BigFrom(octets)
+      point == CurvePlain(curve, CurveTimes(curve, number, curve.start))
+  IN IF octets = Empty THEN Empty ELSE IF Len(octets) # curve.size \/ number = <<>> \/ ~BigLess(number, curve.order.modulus) THEN Empty
+     ELSE IF x # Absent THEN (IF point.x = x /\ point.y = y THEN [d |-> number, x |-> x, y |-> y] ELSE Empty) ELSE [d |-> number, x |-> point.x, y |-> point.y]
+CryptoImportCurve(s, format, data, alg, extractable, uses) ==
+  LET name == alg.name
+      curve == CurveOf(alg.namedCurve)
+      Make(key, type) == IF key = Empty THEN CryptoBad(s, "DataError") ELSE CryptoKeyOf(s, type, [name |-> name, namedCurve |-> alg.namedCurve], key)
+      Public(octets) == IF octets = <<>> THEN Empty ELSE LET point == CurveRead(curve, octets) IN IF point = Empty THEN Empty ELSE [x |-> point.x, y |-> point.y]
+      params == [tag |-> 6, body |-> CryptoOids[alg.namedCurve]]
+      outer == IF format = "spki" THEN DerPublic(data) ELSE DerPrivate(data)
+      isCurve == IF outer = Empty THEN FALSE ELSE IF outer.params = Absent THEN FALSE ELSE outer.oid = CryptoOids["EC"] /\ outer.params = params
+      items == DerSequence(outer.key)
+      extras == SubSeq(items, 3, Len(items))
+      Extra(tag) == LET found == SelectSeq(extras, LAMBDA item : item.tag = tag) IN IF found = <<>> THEN Absent ELSE DerItems(found[1].body)
+      given == Extra(161)
+      point == IF given = Absent THEN Absent ELSE IF ~DerHas(given, <<3>>) THEN Empty ELSE IF given[1].body = <<>> THEN Empty ELSE Public(Tail(given[1].body))
+      Secret ==
+        IF ~DerHas(items, <<2, 4>>) THEN Empty ELSE IF items[1].body # <<1>> \/ \E i \in DOMAIN extras : extras[i].tag \notin {160, 161} THEN Empty
+        ELSE IF Extra(160) # Absent /\ Extra(160) # <<params>> THEN Empty ELSE IF point = Empty THEN Empty
+        ELSE CryptoCurveSecret(curve, items[2].body, IF point = Absent THEN Absent ELSE point.x, IF point = Absent THEN Absent ELSE point.y)
+      hasSecret == "d" \in DOMAIN data
+      x == CryptoUnurl(data, "x")
+      y == CryptoUnurl(data, "y")
+      isWhole == IF x = Empty \/ y = Empty THEN FALSE ELSE Len(x) = curve.size /\ Len(y) = curve.size
+      whole == IF isWhole THEN Public(<<4>> \o x \o y) ELSE Empty
+      tag == IF "alg" \notin DOMAIN data \/ name = "ECDH" THEN TRUE ELSE data["alg"].value = CryptoCurveTags[alg.namedCurve]
+  IN CASE alg.namedCurve = "none" -> CryptoBad(s, "NotSupportedError")
+       [] format = "spki" -> (IF ~CryptoFits(uses, CryptoPublicUses(name)) THEN CryptoBad(s, "SyntaxError") ELSE IF ~isCurve THEN CryptoBad(s, "DataError") ELSE Make(Public(outer.key), "public"))
+       [] format = "pkcs8" -> (IF ~CryptoFits(uses, CryptoPrivateUses(name)) THEN CryptoBad(s, "SyntaxError") ELSE IF ~isCurve THEN CryptoBad(s, "DataError") ELSE Make(Secret, "private"))
+       [] format = "raw" -> (IF ~CryptoFits(uses, CryptoPublicUses(name)) THEN CryptoBad(s, "SyntaxError") ELSE Make(Public(data), "public"))
+       [] format = "jwk" ->
+            (IF ~CryptoFits(uses, IF hasSecret THEN CryptoPrivateUses(name) ELSE CryptoPublicUses(name)) THEN CryptoBad(s, "SyntaxError")
+             ELSE IF ~CryptoJwkIs(data, "kty", N("EC")) \/ ~CryptoJwkFits(data, IF name = "ECDH" THEN N("enc") ELSE N("sig"), extractable, uses)
+                     \/ ~CryptoJwkIs(data, "crv", CryptoText[alg.namedCurve]) \/ ~tag \/ whole = Empty THEN CryptoBad(s, "DataError")
+             ELSE IF hasSecret THEN Make(CryptoCurveSecret(curve, CryptoUnurl(data, "d"), whole.x, whole.y), "private") ELSE Make(whole, "public"))
+       [] OTHER -> CryptoBad(s, "NotSupportedError")
+CryptoPairSize(name) == CASE name = "Ed448" -> 57 [] name = "X448" -> 56 [] OTHER -> 32
+CryptoPairPublic(name, secret) == IF name \in CryptoEdwards THEN EdwardsPublic(name, secret) ELSE LadderPublic(name, secret)
+CryptoImportPair(s, format, data, alg, extractable, uses) ==
+  LET name == alg.name
+      size == CryptoPairSize(name)
+      IsWhole(octets) == IF octets = Empty THEN FALSE ELSE Len(octets) = size
+      Make(key, type) == IF key = Empty THEN CryptoBad(s, "DataError") ELSE CryptoKeyOf(s, type, [name |-> name], key)
+      Public(octets) == IF IsWhole(octets) THEN [public |-> octets] ELSE Empty
+      Private(octets) == IF IsWhole(octets) THEN [secret |-> octets, public |-> CryptoPairPublic(name, octets)] ELSE Empty
+      outer == IF format = "spki" THEN DerPublic(data) ELSE DerPrivate(data)
+      isPair == IF outer = Empty THEN FALSE ELSE outer.oid = CryptoOids[name] /\ outer.params = Absent
+      items == DerItems(outer.key)
+      hasSecret == "d" \in DOMAIN data
+      x == CryptoUnurl(data, "x")
+      secret == Private(CryptoUnurl(data, "d"))
+      isEdwards == name \in CryptoEdwards
+      tag == IF ~isEdwards \/ "alg" \notin DOMAIN data THEN TRUE ELSE data["alg"].value \in {CryptoText[name], N("EdDSA")}
+  IN CASE format = "spki" -> (IF ~CryptoFits(uses, CryptoPublicUses(name)) THEN CryptoBad(s, "SyntaxError") ELSE IF ~isPair THEN CryptoBad(s, "DataError") ELSE Make(Public(outer.key), "public"))
+       [] format = "pkcs8" -> (IF ~CryptoFits(uses, CryptoPrivateUses(name)) THEN CryptoBad(s, "SyntaxError") ELSE IF ~isPair THEN CryptoBad(s, "DataError")
+                               ELSE IF ~DerHas(items, <<4>>) THEN CryptoBad(s, "DataError") ELSE IF Len(items) # 1 THEN CryptoBad(s, "DataError") ELSE Make(Private(items[1].body), "private"))
+       [] format = "raw" -> (IF ~CryptoFits(uses, CryptoPublicUses(name)) THEN CryptoBad(s, "SyntaxError") ELSE Make(Public(data), "public"))
+       [] format = "jwk" ->
+            (IF ~CryptoFits(uses, IF hasSecret THEN CryptoPrivateUses(name) ELSE CryptoPublicUses(name)) THEN CryptoBad(s, "SyntaxError")
+             ELSE IF ~CryptoJwkIs(data, "kty", N("OKP")) \/ ~CryptoJwkIs(data, "crv", CryptoText[name]) \/ ~tag
+                     \/ ~CryptoJwkFits(data, IF isEdwards THEN N("sig") ELSE N("enc"), extractable, uses) \/ ~IsWhole(x) THEN CryptoBad(s, "DataError")
+             ELSE IF ~hasSecret THEN Make(Public(x), "public") ELSE IF secret = Empty THEN CryptoBad(s, "DataError") ELSE IF secret.public # x THEN CryptoBad(s, "DataError") ELSE Make(secret, "private"))
+       [] OTHER -> CryptoBad(s, "NotSupportedError")
+CryptoAesTag(name, bits) ==
+  (CASE bits = 128 -> N("A128") [] bits = 192 -> N("A192") [] OTHER -> N("A256")) \o (CASE name = "AES-CTR" -> N("CTR") [] name = "AES-CBC" -> N("CBC") [] name = "AES-GCM" -> N("GCM") [] name = "AES-OCB" -> N("OCB") [] OTHER -> N("KW"))
+CryptoImportSecret(s, format, data, alg, extractable, uses) ==
+  LET name == alg.name
+      isAes == name \in CryptoAes
+      isCipher == isAes \/ name = "ChaCha20-Poly1305"
+      octets == IF format = "jwk" THEN CryptoUnurl(data, "k") ELSE data
+      bits == 8 * Len(octets)
+      isGood == format = "raw" \/ (CryptoJwkIs(data, "kty", N("oct")) /\ octets # Empty /\ CryptoJwkFits(data, IF isCipher THEN N("enc") ELSE N("sig"), extractable, uses))
+      IsTagged(tag) == format = "raw" \/ CryptoJwkMay(data, "alg", tag)
+      length == IF "length" \in DOMAIN alg THEN alg.length ELSE bits
+      kept == [octets EXCEPT ![Len(octets)] = @ - (@ % 2 ^ (bits - length))]
+      maced == IF bits = 0 THEN octets ELSE SpongeCut(octets, length)
+  IN CASE name = "HMAC" /\ length = 0 /\ "length" \in DOMAIN alg -> CryptoBad(s, "DataError")
+       [] name \in CryptoDerivers /\ format # "raw" -> CryptoBad(s, "NotSupportedError")
+       [] ~CryptoFits(uses, CryptoSecretUses(name)) -> CryptoBad(s, "SyntaxError")
+       [] name \in CryptoDerivers -> (IF extractable = True THEN CryptoBad(s, "SyntaxError") ELSE CryptoKeyOf(s, "secret", [name |-> name], data))
+       [] format \notin {"raw", "jwk"} -> CryptoBad(s, "NotSupportedError")
+       [] ~isGood -> CryptoBad(s, "DataError")
+       [] isAes -> (IF bits \notin {128, 192, 256} THEN CryptoBad(s, "DataError") ELSE IF ~IsTagged(CryptoAesTag(name, bits)) THEN CryptoBad(s, "DataError")
+                    ELSE CryptoKeyOf(s, "secret", [name |-> name, length |-> bits], octets))
+       [] isCipher -> (IF bits # 256 \/ ~IsTagged(N("C20P")) THEN CryptoBad(s, "DataError") ELSE CryptoKeyOf(s, "secret", [name |-> name], octets))
+       [] name \in CryptoMacs -> (IF length > bits \/ length <= bits - 8 \/ ~IsTagged(IF name = "KMAC128" THEN N("K128") ELSE N("K256")) THEN CryptoBad(s, "DataError")
+                                  ELSE CryptoKeyOf(s, "secret", [name |-> name, length |-> length], maced))
+       [] OTHER -> (IF bits = 0 \/ length > bits \/ length <= bits - 8 \/ ~IsTagged(CryptoRsaHashes.HS[CryptoHashRank(alg.hash)]) THEN CryptoBad(s, "DataError")
+                    ELSE CryptoKeyOf(s, "secret", [name |-> name, hash |-> alg.hash, length |-> length], kept))
+CryptoSeedSize(name) == IF name \in CryptoKems THEN 64 ELSE 32
+CryptoPublicSize(name) == CASE name \in CryptoKems -> KemPublicSize(name) [] name \in CryptoDuos -> DuoPublicSize(name) [] OTHER -> DsaPublicSize(name)
+CryptoSeedKeys(name, seed) == CASE name \in CryptoKems -> KemKeys(name, seed) [] name \in CryptoDuos -> DuoKeys(name, seed) [] OTHER -> DsaKeys(name, seed)
+CryptoImportSeeded(s, format, data, alg, extractable, uses) ==
+  LET name == alg.name
+      hasSecret == "priv" \in DOMAIN data
+      Public(octets) ==
+        IF octets = Empty THEN CryptoBad(s, "DataError") ELSE IF Len(octets) # CryptoPublicSize(name) THEN CryptoBad(s, "DataError") ELSE CryptoKeyOf(s, "public", [name |-> name], [public |-> octets])
+      Private(seed, pub) ==
+        LET key == CryptoSeedKeys(name, seed) IN
+        IF seed = Empty THEN CryptoBad(s, "DataError") ELSE IF Len(seed) # CryptoSeedSize(name) THEN CryptoBad(s, "DataError") ELSE IF key = Empty THEN CryptoBad(s, "OperationError")
+        ELSE IF pub # Absent /\ pub # key.public THEN CryptoBad(s, "DataError") ELSE CryptoKeyOf(s, "private", [name |-> name], key)
+      outer == IF format = "spki" THEN DerPublic(data) ELSE DerPrivate(data)
+      isKnown == IF outer = Empty THEN FALSE ELSE outer.oid = CryptoOids[name] /\ outer.params = Absent
+      items == DerItems(outer.key)
+      isJoined == name \in CryptoDuos
+      isSealing == name \notin CryptoDsas
+  IN CASE format = "raw-public" -> (IF ~CryptoFits(uses, CryptoPublicUses(name)) THEN CryptoBad(s, "SyntaxError") ELSE Public(data))
+       [] format = "raw-seed" -> (IF ~CryptoFits(uses, CryptoPrivateUses(name)) THEN CryptoBad(s, "SyntaxError") ELSE Private(data, Absent))
+       [] format = "spki" /\ ~isJoined -> (IF ~CryptoFits(uses, CryptoPublicUses(name)) THEN CryptoBad(s, "SyntaxError") ELSE IF ~isKnown THEN CryptoBad(s, "DataError") ELSE Public(outer.key))
+       [] format = "pkcs8" /\ ~isJoined ->
+            (IF ~CryptoFits(uses, CryptoPrivateUses(name)) THEN CryptoBad(s, "SyntaxError") ELSE IF ~isKnown THEN CryptoBad(s, "DataError")
+             ELSE IF items = Empty THEN CryptoBad(s, "DataError") ELSE IF Len(items) # 1 THEN CryptoBad(s, "DataError") ELSE IF items[1].tag \in {4, 48} THEN CryptoBad(s, "NotSupportedError")
+             ELSE IF items[1].tag # 128 THEN CryptoBad(s, "DataError") ELSE Private(items[1].body, Absent))
+       [] format = "jwk" ->
+            (IF ~CryptoFits(uses, IF hasSecret THEN CryptoPrivateUses(name) ELSE CryptoPublicUses(name)) THEN CryptoBad(s, "SyntaxError")
+             ELSE IF ~CryptoJwkIs(data, "kty", N("AKP")) \/ ~CryptoJwkIs(data, "alg", CryptoText[name]) \/ ~CryptoJwkFits(data, IF isSealing THEN N("enc") ELSE N("sig"), extractable, uses) THEN CryptoBad(s, "DataError")
+             ELSE IF hasSecret THEN Private(CryptoUnurl(data, "priv"), CryptoUnurl(data, "pub")) ELSE Public(CryptoUnurl(data, "pub")))
+       [] OTHER -> CryptoBad(s, "NotSupportedError")
+CryptoPlainFormat(name, format) ==
+  LET isOld == name \notin {"AES-OCB", "ChaCha20-Poly1305"} \cup CryptoMacs \cup CryptoArgons \cup CryptoSeeded IN
+  IF format = "raw" THEN (IF isOld THEN "raw" ELSE "other")
+  ELSE IF format = "raw-secret" /\ name \notin CryptoPaired THEN "raw" ELSE IF format = "raw-public" /\ isOld /\ name \in CryptoPaired THEN "raw" ELSE format
+CryptoImportOf(s, format, data, alg, extractable, uses) ==
+  LET name == alg.name
+      plain == CryptoPlainFormat(name, format)
+  IN CASE name \in CryptoRsa -> CryptoImportRsa(s, plain, data, alg, extractable, uses)
+       [] name \in CryptoCurves -> CryptoImportCurve(s, plain, data, alg, extractable, uses)
+       [] name \in CryptoEdwards \cup CryptoLadders -> CryptoImportPair(s, plain, data, alg, extractable, uses)
+       [] name \in CryptoSeeded -> CryptoImportSeeded(s, plain, data, alg, extractable, uses)
+       [] OTHER -> CryptoImportSecret(s, plain, data, alg, extractable, uses)
+CryptoImport(s, format, data, alg, extractable, uses) ==
+  LET r == CryptoImportOf(s, format, data, alg, extractable, uses) IN
+  IF r.e # "none" THEN r ELSE IF uses = <<>> /\ r.v.key.type # "public" THEN CryptoBad(r.s, "SyntaxError")
+  ELSE CryptoGood(r.s, [r.v EXCEPT !.key.extractable = extractable, !.key.usages = uses])
+CryptoExport(s, given, slots) ==
+  LET name == slots.algorithm.name
+      format == CryptoPlainFormat(name, given)
+      key == slots.handle
+      type == slots.type
+      isPrivate == type = "private"
+      Text(units, value) == CryptoJwkText(units, value)
+      Number(units, value) == CryptoJwkText(units, CryptoUrlNumber(value))
+      Jwk(before, after) == CryptoGood(s, [kind |-> "jwk", entries |-> CryptoJwkOf(slots, before, after)])
+      If(condition, items) == IF condition THEN items ELSE <<>>
+      curve == CurveOf(slots.algorithm.namedCurve)
+      curveName == CryptoText[slots.algorithm.namedCurve]
+      params == DerItem(6, CryptoOids[slots.algorithm.namedCurve])
+      needed == IF format \in {"pkcs8", "raw-seed"} THEN "private" ELSE "public"
+      isPair == name \in CryptoEdwards \cup CryptoLadders
+      formats == CASE name \in CryptoDuos -> {"raw-public", "raw-seed", "jwk"} [] name \in CryptoSeeded -> {"spki", "pkcs8", "jwk", "raw-public", "raw-seed"} [] name \in CryptoRsa -> {"spki", "pkcs8", "jwk"} [] name \in CryptoCurves \/ isPair -> {"spki", "pkcs8", "jwk", "raw"} [] OTHER -> {"raw", "jwk"}
+  IN CASE format \notin formats -> CryptoBad(s, "NotSupportedError")
+       [] type # "secret" /\ format # "jwk" /\ type # needed -> CryptoBad(s, "InvalidAccessError")
+       [] name \in CryptoSeeded ->
+            (CASE format = "raw-public" -> CryptoOctets(s, key.public)
+               [] format = "raw-seed" -> CryptoOctets(s, key.seed)
+               [] format = "spki" -> CryptoOctets(s, DerPublicOf(CryptoOids[name], <<>>, key.public))
+               [] format = "pkcs8" -> CryptoOctets(s, DerPrivateOf(CryptoOids[name], <<>>, DerItem(128, key.seed)))
+               [] OTHER -> Jwk(<<Text(N("alg"), CryptoText[name])>>, <<Text(N("kty"), N("AKP"))>> \o If(isPrivate, <<Text(N("priv"), CryptoUrl(key.seed))>>) \o <<Text(N("pub"), CryptoUrl(key.public))>>))
+       [] name \in CryptoRsa ->
+            (CASE format = "spki" -> CryptoOctets(s, DerPublicOf(CryptoOids["RSA"], DerNull, DerItem(48, DerNumber(key.n) \o DerNumber(key.e))))
+               [] format = "pkcs8" -> CryptoOctets(s, DerPrivateOf(CryptoOids["RSA"], DerNull, DerItem(48, <<2, 1, 0>> \o CipherJoined([i \in 1..8 |-> DerNumber(<<key.n, key.e, key.d, key.p, key.q, key.dp, key.dq, key.qi>>[i])]))))
+               [] OTHER -> Jwk(<<Text(N("alg"), CryptoRsaTag(name, slots.algorithm.hash))>> \o If(isPrivate, <<Number(N("d"), key.d), Number(N("dp"), key.dp), Number(N("dq"), key.dq)>>) \o <<Number(N("e"), key.e)>>,
+                               <<Text(N("kty"), N("RSA")), Number(N("n"), key.n)>> \o If(isPrivate, <<Number(N("p"), key.p), Number(N("q"), key.q), Number(N("qi"), key.qi)>>)))
+       [] name \in CryptoCurves ->
+            (CASE format = "raw" -> CryptoOctets(s, CurveWrite(curve, key))
+               [] format = "spki" -> CryptoOctets(s, DerPublicOf(CryptoOids["EC"], params, CurveWrite(curve, key)))
+               [] format = "pkcs8" -> CryptoOctets(s, DerPrivateOf(CryptoOids["EC"], params, DerItem(48, <<2, 1, 1>> \o DerItem(4, BigTo(key.d, curve.size)) \o DerItem(161, DerItem(3, <<0>> \o CurveWrite(curve, key))))))
+               [] OTHER -> Jwk(<<Text(N("crv"), curveName)>> \o If(isPrivate, <<Text(N("d"), CryptoUrl(BigTo(key.d, curve.size)))>>),
+                               <<Text(N("kty"), N("EC")), Text(N("x"), CryptoUrl(BigTo(key.x, curve.size))), Text(N("y"), CryptoUrl(BigTo(key.y, curve.size)))>>))
+       [] isPair ->
+            (CASE format = "raw" -> CryptoOctets(s, key.public)
+               [] format = "spki" -> CryptoOctets(s, DerPublicOf(CryptoOids[name], <<>>, key.public))
+               [] format = "pkcs8" -> CryptoOctets(s, DerPrivateOf(CryptoOids[name], <<>>, DerItem(4, key.secret)))
+               [] OTHER -> Jwk(If(name \in CryptoEdwards, <<Text(N("alg"), CryptoText[name])>>) \o <<Text(N("crv"), CryptoText[name])>> \o If(isPrivate, <<Text(N("d"), CryptoUrl(key.secret))>>),
+                               <<Text(N("kty"), N("OKP")), Text(N("x"), CryptoUrl(key.public))>>))
+       [] format = "raw" -> CryptoOctets(s, key)
+       [] OTHER -> Jwk(<<Text(N("alg"), CASE name = "HMAC" -> CryptoRsaHashes.HS[CryptoHashRank(slots.algorithm.hash)] [] name = "ChaCha20-Poly1305" -> N("C20P") [] name = "KMAC128" -> N("K128") [] name = "KMAC256" -> N("K256")
+                                      [] OTHER -> CryptoAesTag(name, slots.algorithm.length))>>,
+                       <<Text(N("k"), CryptoUrl(key)), Text(N("kty"), N("oct"))>>)
+CryptoIsRsaBad(alg) ==
+  LET e == BigFrom(alg.publicExponent) IN alg.modulusLength < 256 \/ ~BNIsOdd(e) \/ BNBitLength(e) < 2 \/ BNBitLength(e) >= alg.modulusLength
+CryptoGenerate(s, alg, extractable, uses) ==
+  LET name == alg.name
+      isSecret == name \in CryptoAes \cup CryptoMacs \cup {"HMAC", "ChaCha20-Poly1305"}
+      allowed == IF isSecret THEN CryptoSecretUses(name) ELSE CryptoPublicUses(name) \o CryptoPrivateUses(name)
+      Keep(list) == SelectSeq(uses, LAMBDA use : CryptoHas(list, use))
+      Key(type, algorithm, handle) ==
+        [type |-> type, extractable |-> IF type = "public" THEN True ELSE extractable, algorithm |-> algorithm, handle |-> handle,
+         usages |-> CASE type = "public" -> Keep(CryptoPublicUses(name)) [] type = "private" -> Keep(CryptoPrivateUses(name)) [] OTHER -> uses]
+      Pair(t, algorithm, public, private) == CryptoGood(t, [kind |-> "pair", public |-> Key("public", algorithm, public), private |-> Key("private", algorithm, private)])
+      length == CASE "length" \in DOMAIN alg -> alg.length [] name = "KMAC128" -> 128 [] name \in {"KMAC256", "ChaCha20-Poly1305"} -> 256 [] OTHER -> 8 * DigestSizes[alg.hash][1]
+      size == (length + 7) \div 8
+      octets == CryptoRandom(s, size)
+      cut == IF size = 0 THEN <<>> ELSE IF name \in CryptoMacs THEN SpongeCut(octets.v, length) ELSE [octets.v EXCEPT ![size] = @ - (@ % 2 ^ (8 * size - length))]
+      seed == CryptoRandom(s, CryptoSeedSize(name))
+      seeded == CryptoSeedKeys(name, seed.v)
+      bits == alg.modulusLength
+      e == BigFrom(alg.publicExponent)
+      first == CryptoRandom(s, bits \div 16 + 2)
+      second == CryptoRandom(first.s, bits \div 16 + 2)
+      rsa == RsaMade(e, RsaPrime(first.v, (bits + 1) \div 2, e), RsaPrime(second.v, bits \div 2, e))
+      curve == CurveOf(alg.namedCurve)
+      number == CryptoRandomBelow(s, curve.order.modulus)
+      point == CurvePlain(curve, CurveTimes(curve, number.v, curve.start))
+      secret == CryptoRandom(s, CryptoPairSize(name))
+      public == CryptoPairPublic(name, secret.v)
+      isIdle == (IF isSecret THEN uses ELSE Keep(CryptoPrivateUses(name))) = <<>>
+  IN CASE ~CryptoFits(uses, allowed) -> CryptoBad(s, "SyntaxError")
+       [] name \in CryptoAes /\ alg.length \notin {128, 192, 256} -> CryptoBad(s, "OperationError")
+       [] name = "HMAC" /\ length = 0 -> CryptoBad(s, "OperationError")
+       [] name \in CryptoRsa /\ CryptoIsRsaBad(alg) -> CryptoBad(s, "OperationError")
+       [] name \in CryptoCurves /\ alg.namedCurve = "none" -> CryptoBad(s, "NotSupportedError")
+       [] isIdle -> CryptoBad(s, "SyntaxError")
+       [] isSecret -> CryptoGood(octets.s, [kind |-> "key", key |-> Key("secret", CASE name = "HMAC" -> [name |-> name, hash |-> alg.hash, length |-> length] [] name = "ChaCha20-Poly1305" -> [name |-> name] [] OTHER -> [name |-> name, length |-> length], cut)])
+       [] name \in CryptoRsa -> Pair(second.s, CryptoRsaAlgorithm(alg, rsa), [n |-> rsa.n, e |-> rsa.e], rsa)
+       [] name \in CryptoCurves -> Pair(number.s, [name |-> name, namedCurve |-> alg.namedCurve], [x |-> point.x, y |-> point.y], [d |-> number.v, x |-> point.x, y |-> point.y])
+       [] name \in CryptoSeeded -> (IF seeded = Empty THEN CryptoBad(seed.s, "OperationError") ELSE Pair(seed.s, [name |-> name], [public |-> seeded.public], seeded))
+       [] OTHER -> Pair(secret.s, [name |-> name], [public |-> public], [secret |-> secret.v, public |-> public])
+CryptoCipher(s, alg, slots, octets, isBack) ==
+  LET name == alg.name
+      keys == CipherKeys(slots.handle)
+      size == Len(octets)
+      pad == 16 - (size % 16)
+      opened == CipherUnchain(keys, alg.iv, octets)
+      last == opened[size]
+      tagBits == IF "tagLength" \in DOMAIN alg THEN alg.tagLength ELSE 128
+      tagSize == tagBits \div 8
+      start == GaloisStart(slots.handle, alg.iv)
+      extra == WebFieldOr(alg, "additionalData", <<>>)
+      covered == GaloisCover(start, octets)
+      body == SubSeq(octets, 1, size - tagSize)
+      hash == slots.algorithm.hash
+      label == WebFieldOr(alg, "label", <<>>)
+      width == BigSize(slots.handle.n)
+      seed == CryptoRandom(s, DigestSizes[hash][2])
+      hidden == RsaHidden(hash, octets, label, seed.v, width)
+      number == BigFrom(octets)
+      wrapped == slots.handle
+      sealed == ChaCover(wrapped, alg.iv, octets)
+      made == OcbRun(wrapped, alg.iv, extra, octets, tagBits, FALSE)
+      shown == OcbRun(wrapped, alg.iv, extra, body, tagBits, TRUE)
+      tail == SubSeq(octets, size - tagSize + 1, size)
+  IN CASE name = "ChaCha20-Poly1305" -> (IF Len(alg.iv) # 12 \/ tagBits # 128 \/ (isBack /\ size < 16) THEN CryptoBad(s, "OperationError") ELSE IF ~isBack THEN CryptoOctets(s, sealed \o ChaTag(wrapped, alg.iv, extra, sealed))
+                                         ELSE IF ChaTag(wrapped, alg.iv, extra, body) # tail THEN CryptoBad(s, "OperationError") ELSE CryptoOctets(s, ChaCover(wrapped, alg.iv, body)))
+       [] name = "AES-OCB" -> (IF Len(alg.iv) > 15 \/ tagBits \notin {64, 96, 128} \/ (isBack /\ size < tagSize) THEN CryptoBad(s, "OperationError") ELSE IF ~isBack THEN CryptoOctets(s, made.octets \o made.tag)
+                               ELSE IF shown.tag # tail THEN CryptoBad(s, "OperationError") ELSE CryptoOctets(s, shown.octets))
+       [] name = "AES-CTR" -> (IF Len(alg.counter) # 16 \/ alg.length = 0 \/ alg.length > 128 THEN CryptoBad(s, "OperationError") ELSE CryptoOctets(s, CipherCounter(keys, alg.counter, alg.length, octets)))
+       [] name = "AES-CBC" /\ Len(alg.iv) # 16 -> CryptoBad(s, "OperationError")
+       [] name = "AES-CBC" /\ ~isBack -> CryptoOctets(s, CipherChain(keys, alg.iv, octets \o Repeat(pad, pad)))
+       [] name = "AES-CBC" -> (IF size = 0 \/ size % 16 # 0 THEN CryptoBad(s, "OperationError") ELSE IF last \notin 1..16 THEN CryptoBad(s, "OperationError")
+                               ELSE IF \E i \in (size - last + 1)..size : opened[i] # last THEN CryptoBad(s, "OperationError") ELSE CryptoOctets(s, SubSeq(opened, 1, size - last)))
+       [] name = "AES-GCM" /\ tagBits \notin {32, 64, 96, 104, 112, 120, 128} -> CryptoBad(s, "OperationError")
+       [] name = "AES-GCM" /\ ~isBack -> CryptoOctets(s, covered \o GaloisTag(start, extra, covered, tagSize))
+       [] name = "AES-GCM" -> (IF size < tagSize THEN CryptoBad(s, "OperationError") ELSE IF GaloisTag(start, extra, body, tagSize) # SubSeq(octets, size - tagSize + 1, size) THEN CryptoBad(s, "OperationError")
+                               ELSE CryptoOctets(s, GaloisCover(start, body)))
+       [] name = "AES-KW" /\ ~isBack -> (IF size % 8 # 0 \/ size < 16 THEN CryptoBad(s, "OperationError") ELSE CryptoOctets(s, WrapKey(wrapped, octets)))
+       [] name = "AES-KW" -> CryptoOctets(s, UnwrapKey(wrapped, octets))
+       [] slots.type # (IF isBack THEN "private" ELSE "public") -> CryptoBad(s, "InvalidAccessError")
+       [] ~isBack -> (IF hidden = Empty THEN CryptoBad(s, "OperationError") ELSE CryptoOctets(seed.s, BigTo(RsaPublic(slots.handle, BigFrom(hidden)), width)))
+       [] OTHER -> (IF size # width \/ ~BigLess(number, slots.handle.n) THEN CryptoBad(s, "OperationError") ELSE CryptoOctets(s, RsaShown(hash, BigTo(RsaPrivate(slots.handle, number), width), label)))
+CryptoSign(s, alg, slots, octets) ==
+  LET name == alg.name
+      key == slots.handle
+      hash == slots.algorithm.hash
+      bits == BNBitLength(key.n)
+      size == (bits + 7) \div 8
+      salt == CryptoRandom(s, alg.saltLength)
+      encoded == IF name = "RSA-PSS" THEN RsaSalted(hash, octets, salt.v, bits - 1) ELSE RsaSigned(hash, octets, size)
+      curve == CurveOf(slots.algorithm.namedCurve)
+      once == CryptoRandomBelow(s, curve.order.modulus)
+      signed == CurveSign(curve, key.d, DigestOf(alg.hash, octets), once.v)
+      random == CryptoRandom(s, 32)
+      context == WebFieldOr(alg, "context", <<>>)
+  IN CASE name = "HMAC" -> CryptoOctets(s, MacOf(hash, key, octets))
+       [] name \in CryptoMacs -> CryptoOctets(s, SpongeMac(name, key, slots.algorithm.length, octets, WebFieldOr(alg, "customization", <<>>), alg.outputLength))
+       [] name \in CryptoDsas /\ Len(context) > 255 -> CryptoBad(s, "OperationError")
+       [] slots.type # "private" -> CryptoBad(s, "InvalidAccessError")
+       [] name = "RSA-PSS" /\ alg.saltLength > size -> CryptoBad(s, "OperationError")
+       [] name \in CryptoRsa -> (IF encoded = Empty THEN CryptoBad(s, "OperationError") ELSE CryptoOctets(IF name = "RSA-PSS" THEN salt.s ELSE s, BigTo(RsaPrivate(key, BigFrom(encoded)), size)))
+       [] name = "ECDSA" -> (IF signed = Empty THEN CryptoSign(once.s, alg, slots, octets) ELSE CryptoOctets(once.s, signed))
+       [] name \in CryptoDsas -> CryptoOctets(random.s, DsaSign(name, key, context, octets, random.v))
+       [] Len(context) > 255 -> CryptoBad(s, "OperationError")
+       [] OTHER -> CryptoOctets(s, EdwardsSign(name, key.secret, key.public, context, octets))
+CryptoVerify(s, alg, slots, signature, octets) ==
+  LET name == alg.name
+      key == slots.handle
+      hash == slots.algorithm.hash
+      bits == BNBitLength(key.n)
+      size == (bits + 7) \div 8
+      number == BigFrom(signature)
+      shown == BigTo(RsaPublic(key, number), size)
+      isRsa == IF Len(signature) # size \/ ~BigLess(number, key.n) THEN FALSE ELSE IF name = "RSA-PSS" THEN RsaIsSalted(hash, octets, IF bits % 8 = 1 THEN Tail(shown) ELSE shown, alg.saltLength, bits - 1)
+               ELSE shown = RsaSigned(hash, octets, size)
+      curve == CurveOf(slots.algorithm.namedCurve)
+      context == WebFieldOr(alg, "context", <<>>)
+  IN CASE name = "HMAC" -> CryptoFlag(s, MacOf(hash, key, octets) = signature)
+       [] name \in CryptoMacs -> CryptoFlag(s, SpongeMac(name, key, slots.algorithm.length, octets, WebFieldOr(alg, "customization", <<>>), alg.outputLength) = signature)
+       [] name \in CryptoDsas /\ Len(context) > 255 -> CryptoBad(s, "OperationError")
+       [] slots.type # "public" -> CryptoBad(s, "InvalidAccessError")
+       [] name \in CryptoRsa -> CryptoFlag(s, isRsa)
+       [] name = "ECDSA" -> CryptoFlag(s, CurveVerify(curve, [x |-> key.x, y |-> key.y, z |-> <<1>>], DigestOf(alg.hash, octets), signature))
+       [] name \in CryptoDsas -> CryptoFlag(s, DsaVerify(name, key.public, context, octets, signature))
+       [] Len(context) > 255 -> CryptoBad(s, "OperationError")
+       [] OTHER -> CryptoFlag(s, EdwardsVerify(name, key.public, context, octets, signature))
+CryptoCut(s, secret, length) ==
+  LET size == (length + 7) \div 8
+      cut == SubSeq(secret, 1, size)
+  IN IF length = Absent THEN CryptoOctets(s, secret) ELSE IF length > 8 * Len(secret) THEN CryptoBad(s, "OperationError") ELSE IF length = 0 THEN CryptoOctets(s, <<>>)
+     ELSE CryptoOctets(s, [cut EXCEPT ![size] = @ - (@ % 2 ^ (8 * size - length))])
+CryptoDerive(s, alg, slots, length) ==
+  LET name == alg.name
+      peer == Slots(s, alg.public)
+      algorithm == slots.algorithm
+      curve == CurveOf(algorithm.namedCurve)
+      limit == IF name = "ECDH" THEN 8 * CurveOf(peer.algorithm.namedCurve).size ELSE 8 * CryptoPairSize(name)
+      shared == CurvePlain(curve, CurveTimes(curve, slots.handle.d, [x |-> peer.handle.x, y |-> peer.handle.y, z |-> <<1>>])).x
+      secret == LadderTimes(name, slots.handle.secret, peer.handle.public)
+      size == length \div 8
+      type == CASE name = "Argon2d" -> 0 [] name = "Argon2i" -> 1 [] OTHER -> 2
+  IN CASE name \in CryptoArgons ->
+            (IF ~CryptoAccepts("deriveBits", alg, length) THEN CryptoBad(s, "OperationError")
+             ELSE CryptoOctets(s, ArgonOf(type, slots.handle, alg.nonce, alg.parallelism, alg.memory, alg.passes, WebFieldOr(alg, "secretValue", <<>>), WebFieldOr(alg, "associatedData", <<>>), size)))
+       [] name \in CryptoDerivers ->
+            (IF length = Absent THEN CryptoBad(s, "OperationError") ELSE IF length % 8 # 0 THEN CryptoBad(s, "OperationError")
+             ELSE IF name = "HKDF" THEN (IF size > 255 * DigestSizes[alg.hash][2] THEN CryptoBad(s, "OperationError") ELSE CryptoOctets(s, ExpandKey(alg.hash, slots.handle, alg.salt, alg.info, size)))
+             ELSE IF alg.iterations = 0 THEN CryptoBad(s, "OperationError") ELSE CryptoOctets(s, StretchKey(alg.hash, slots.handle, alg.salt, alg.iterations, size)))
+       [] peer.type # "public" \/ peer.algorithm.name # name -> CryptoBad(s, "InvalidAccessError")
+       [] (IF length = Absent THEN FALSE ELSE length > limit) -> CryptoBad(s, "OperationError")
+       [] slots.type # "private" -> CryptoBad(s, "InvalidAccessError")
+       [] name = "ECDH" -> (IF peer.algorithm.namedCurve # algorithm.namedCurve THEN CryptoBad(s, "InvalidAccessError") ELSE CryptoCut(s, BigTo(shared, curve.size), length))
+       [] OTHER -> (IF \A i \in DOMAIN secret : secret[i] = 0 THEN CryptoBad(s, "OperationError") ELSE CryptoCut(s, secret, length))
+CryptoLength(alg) ==
+  LET hasLength == "length" \in DOMAIN alg IN
+  IF alg.name \in CryptoMacs THEN [e |-> "none", length |-> IF hasLength THEN alg.length ELSE IF alg.name = "KMAC128" THEN 128 ELSE 256] ELSE IF alg.name = "ChaCha20-Poly1305" THEN [e |-> "none", length |-> 256] ELSE
+  CASE alg.name \in CryptoDerivers -> [e |-> "none", length |-> Absent]
+    [] alg.name \in CryptoAes -> [e |-> IF alg.length \in {128, 192, 256} THEN "none" ELSE "OperationError", length |-> alg.length]
+    [] ~hasLength -> [e |-> "none", length |-> 8 * DigestSizes[alg.hash][1]]
+    [] OTHER -> [e |-> IF alg.length = 0 THEN "TypeError" ELSE "none", length |-> alg.length]
+CryptoDigest(s, alg, octets) ==
+  LET name == alg.name
+      rate == SpongeRate(name)
+      custom == WebFieldOr(alg, "customization", <<>>)
+      isTurbo == name \in {"TurboSHAKE128", "TurboSHAKE256"}
+  IN CASE name \in CryptoDigests -> CryptoOctets(s, DigestOf(name, octets))
+       [] name \in CryptoSponges -> CryptoOctets(s, SpongeOf(name, octets, 0))
+       [] name \in {"cSHAKE128", "cSHAKE256"} -> CryptoOctets(s, SpongeNamed(octets, rate, WebFieldOr(alg, "functionName", <<>>), custom, alg.outputLength))
+       [] ~CryptoAccepts("digest", alg, Absent) -> CryptoBad(s, "OperationError")
+       [] isTurbo -> CryptoOctets(s, SpongeRun(octets, rate, WebFieldOr(alg, "domainSeparation", 31), 12, alg.outputLength \div 8))
+       [] OTHER -> CryptoOctets(s, SpongeTree(octets, rate, custom, alg.outputLength \div 8))
+CryptoWrap(s, slots) ==
+  LET name == slots.algorithm.name
+      random == CryptoRandom(s, 32 + DuoSizes(name).seed)
+      plain == CryptoRandom(s, 32)
+      isJoined == name \in CryptoDuos
+      made == IF isJoined THEN DuoWrap(name, slots.handle.public, random.v) ELSE IF ~KemIsPublic(name, slots.handle.public) THEN Empty ELSE KemWrap(name, slots.handle.public, plain.v)
+  IN IF slots.type # "public" THEN CryptoBad(s, "InvalidAccessError") ELSE IF made = Empty THEN CryptoBad(s, "OperationError") ELSE CryptoGood(IF isJoined THEN random.s ELSE plain.s, made)
+CryptoUnwrap(s, slots, cipher) ==
+  LET name == slots.algorithm.name
+      isJoined == name \in CryptoDuos
+      size == IF isJoined THEN DuoCipherSize(name) ELSE KemCipherSize(name)
+  IN IF slots.type # "private" THEN CryptoBad(s, "InvalidAccessError") ELSE IF Len(cipher) # size THEN CryptoBad(s, "OperationError")
+     ELSE CryptoOctets(s, IF isJoined THEN DuoUnwrap(name, slots.handle, cipher) ELSE KemUnwrap(name, slots.handle, cipher))
+CryptoAccepts(op, alg, length) ==
+  LET name == alg.name
+      tagBits == WebFieldOr(alg, "tagLength", 128)
+      isWhole == IF length = Absent THEN FALSE ELSE length % 8 = 0
+      isCurve == IF name \in CryptoCurves THEN alg.namedCurve # "none" ELSE TRUE
+  IN CASE op \in {"encrypt", "decrypt"} ->
+            (CASE name = "AES-CTR" -> Len(alg.counter) = 16 /\ alg.length \in 1..128
+               [] name = "AES-CBC" -> Len(alg.iv) = 16
+               [] name = "AES-GCM" -> tagBits \in {32, 64, 96, 104, 112, 120, 128}
+               [] name = "AES-OCB" -> Len(alg.iv) <= 15 /\ tagBits \in {64, 96, 128}
+               [] name = "ChaCha20-Poly1305" -> Len(alg.iv) = 12 /\ tagBits = 128
+               [] OTHER -> TRUE)
+       [] op \in {"sign", "verify"} -> Len(WebFieldOr(alg, "context", <<>>)) <= 255
+       [] op = "digest" -> name \notin {"TurboSHAKE128", "TurboSHAKE256", "KT128", "KT256"} \/ (alg.outputLength > 0 /\ alg.outputLength % 8 = 0 /\ WebFieldOr(alg, "domainSeparation", 31) \in 1..127)
+       [] op = "generateKey" -> (IF name \in CryptoAes THEN alg.length \in {128, 192, 256} ELSE IF name = "HMAC" THEN WebFieldOr(alg, "length", 1) # 0 ELSE IF name \in CryptoRsa THEN ~CryptoIsRsaBad(alg) ELSE isCurve)
+       [] op = "importKey" -> isCurve /\ (name # "HMAC" \/ WebFieldOr(alg, "length", 1) # 0)
+       [] op = "get key length" -> CryptoLength(alg).e = "none"
+       [] op = "deriveBits" /\ name \in CryptoArgons ->
+            (IF ~isWhole THEN FALSE ELSE length >= 32 /\ WebFieldOr(alg, "version", 19) = 19 /\ alg.parallelism \in 1..16777215 /\ alg.memory \div 8 >= alg.parallelism /\ alg.passes > 0)
+       [] op = "deriveBits" /\ name \in CryptoDerivers -> (IF ~isWhole THEN FALSE ELSE IF name = "PBKDF2" THEN alg.iterations > 0 ELSE length \div 8 <= 255 * DigestSizes[alg.hash][2])
+       [] OTHER -> TRUE
+CryptoMay(s, key, name, use) == LET slots == Slots(s, key) IN slots.algorithm.name = name /\ CryptoHas(slots.usages, use)
+SubtleCrypto_encrypt(s, this, a) == CryptoWith(CryptoNorm(s, a[1], "encrypt"), a[2], "encrypt", LAMBDA t, alg : CryptoCipher(t, alg, Slots(t, a[2]), WebSourceBytes(t, a[3]), FALSE))
+SubtleCrypto_decrypt(s, this, a) == CryptoWith(CryptoNorm(s, a[1], "decrypt"), a[2], "decrypt", LAMBDA t, alg : CryptoCipher(t, alg, Slots(t, a[2]), WebSourceBytes(t, a[3]), TRUE))
+SubtleCrypto_sign(s, this, a) == CryptoWith(CryptoNorm(s, a[1], "sign"), a[2], "sign", LAMBDA t, alg : CryptoSign(t, alg, Slots(t, a[2]), WebSourceBytes(t, a[3])))
+SubtleCrypto_verify(s, this, a) == CryptoWith(CryptoNorm(s, a[1], "verify"), a[2], "verify", LAMBDA t, alg : CryptoVerify(t, alg, Slots(t, a[2]), WebSourceBytes(t, a[3]), WebSourceBytes(t, a[4])))
+SubtleCrypto_digest(s, this, a) ==
+  LET alg == CryptoNorm(s, a[1], "digest") IN IF IsAbrupt(alg) THEN alg ELSE CryptoSettle(CryptoDigest(alg.s, Val(alg), WebSourceBytes(alg.s, a[2])))
+SubtleCrypto_generateKey(s, this, a) ==
+  LET alg == CryptoNorm(s, a[1], "generateKey") IN IF IsAbrupt(alg) THEN alg ELSE CryptoSettle(CryptoGenerate(alg.s, Val(alg), a[2], CryptoUsesIn(a[3])))
+SubtleCrypto_deriveBits(s, this, a) ==
+  CryptoWith(CryptoNorm(s, a[1], "deriveBits"), a[2], "deriveBits", LAMBDA t, alg : CryptoDerive(t, alg, Slots(t, a[2]), IF a[3] = Null THEN Absent ELSE NumToInt(a[3].value)))
+SubtleCrypto_deriveKey(s, this, a) ==
+  LET alg == CryptoNorm(s, a[1], "deriveBits")
+      into == CryptoNorm(alg.s, a[3], "importKey")
+      sized == CryptoNorm(into.s, a[3], "get key length")
+      Derived(t, given) ==
+        LET length == CryptoLength(Val(sized))
+            secret == CryptoDerive(t, given, Slots(t, a[2]), length.length)
+        IN IF length.e # "none" THEN CryptoBad(t, length.e) ELSE IF secret.e # "none" THEN secret ELSE CryptoImport(secret.s, "raw-secret", secret.v.octets, Val(into), a[4], CryptoUsesIn(a[5]))
+  IN IF IsAbrupt(alg) THEN alg ELSE IF IsAbrupt(into) THEN into ELSE IF IsAbrupt(sized) THEN sized ELSE CryptoWith(Ok(sized.s, Val(alg)), a[2], "deriveKey", Derived)
+CryptoFormat(v) == CASE v.value = N("raw") -> "raw" [] v.value = N("spki") -> "spki" [] v.value = N("pkcs8") -> "pkcs8" [] v.value = N("jwk") -> "jwk" [] v.value = N("raw-public") -> "raw-public"
+                     [] v.value = N("raw-seed") -> "raw-seed" [] v.value = N("raw-secret") -> "raw-secret" [] OTHER -> "other"
+SubtleCrypto_importKey(s, this, a) ==
+  LET alg == CryptoNorm(s, a[3], "importKey")
+      format == CryptoFormat(a[1])
+      isJwk == "type" \notin DOMAIN a[2]
+  IN IF IsAbrupt(alg) THEN alg ELSE IF isJwk # (format = "jwk") THEN ThrowTypeError(alg.s)
+     ELSE CryptoSettle(CryptoImport(alg.s, format, IF isJwk THEN a[2] ELSE WebSourceBytes(alg.s, a[2]), Val(alg), a[4], CryptoUsesIn(a[5])))
+CryptoExported(s, format, key) ==
+  LET slots == Slots(s, key) IN
+  IF slots.algorithm.name \in CryptoDerivers THEN CryptoBad(s, "NotSupportedError") ELSE IF slots.extractable = False THEN CryptoBad(s, "InvalidAccessError") ELSE CryptoExport(s, format, slots)
+SubtleCrypto_exportKey(s, this, a) == CryptoSettle(CryptoExported(s, CryptoFormat(a[1]), a[2]))
+SubtleCrypto_wrapKey(s, this, a) ==
+  LET Wrapped(t, alg) ==
+        LET exported == CryptoExported(t, CryptoFormat(a[1]), a[2])
+            octets == IF exported.v.kind = "jwk" THEN CryptoJwkJson(exported.v.entries) ELSE exported.v.octets
+            pad == IF exported.v.kind = "jwk" /\ alg.name = "AES-KW" THEN (8 - (Len(octets) % 8)) % 8 ELSE 0
+        IN IF exported.e # "none" THEN exported ELSE CryptoCipher(t, alg, Slots(t, a[3]), octets \o Repeat(32, pad), FALSE)
+  IN CryptoWith(CryptoNormEither(s, a[4], "wrapKey", "encrypt"), a[3], "wrapKey", Wrapped)
+SubtleCrypto_unwrapKey(s, this, a) ==
+  LET alg == CryptoNormEither(s, a[4], "unwrapKey", "decrypt")
+      into == CryptoNorm(alg.s, a[5], "importKey")
+      format == CryptoFormat(a[1])
+      Unwrapped(t, given) ==
+        LET opened == CryptoCipher(t, given, Slots(t, a[3]), WebSourceBytes(t, a[2]), TRUE)
+            json == JSONParse(opened.s, Str(WebUtf8Decode(opened.v.octets)), Undefined)
+            jwk == WebConvert(json.s, Val(json), [k |-> "dictionary", name |-> "JsonWebKey"])
+            Import(state, data) == CryptoImport(state, format, data, Val(into), a[6], CryptoUsesIn(a[7]))
+        IN IF opened.e # "none" THEN opened ELSE IF format # "jwk" THEN Import(opened.s, opened.v.octets)
+           ELSE IF IsAbrupt(json) THEN CryptoBad(json.s, "DataError") ELSE IF IsAbrupt(jwk) THEN CryptoBad(jwk.s, "DataError")
+           ELSE IF "kty" \notin DOMAIN Val(jwk) THEN CryptoBad(jwk.s, "DataError") ELSE Import(jwk.s, Val(jwk))
+  IN IF IsAbrupt(alg) THEN alg ELSE IF IsAbrupt(into) THEN into ELSE CryptoWith(Ok(into.s, Val(alg)), a[3], "unwrapKey", Unwrapped)
+SubtleCrypto_encapsulateBits(s, this, a) ==
+  CryptoEncapsulate(s, a, "encapsulateBits", LAMBDA t, made : CryptoGood(t, [kind |-> "wrapped", shared |-> [kind |-> "octets", octets |-> made.secret], cipher |-> made.cipher]))
+SubtleCrypto_encapsulateKey(s, this, a) ==
+  LET first == CryptoNorm(s, a[1], "encapsulate")
+      into == CryptoNorm(first.s, a[3], "importKey")
+      Finish(t, made) ==
+        LET key == CryptoImport(t, "raw-secret", made.secret, Val(into), a[4], CryptoUsesIn(a[5])) IN
+        IF key.e # "none" THEN key ELSE IF a[5] = <<>> THEN CryptoBad(key.s, "SyntaxError") ELSE CryptoGood(key.s, [kind |-> "wrapped", shared |-> key.v, cipher |-> made.cipher])
+  IN IF IsAbrupt(first) THEN first ELSE IF IsAbrupt(into) THEN into ELSE CryptoEncapsulate(into.s, a, "encapsulateKey", Finish)
+SubtleCrypto_decapsulateBits(s, this, a) == CryptoWith(CryptoNorm(s, a[1], "decapsulate"), a[2], "decapsulateBits", LAMBDA t, alg : CryptoUnwrap(t, Slots(t, a[2]), WebSourceBytes(t, a[3])))
+SubtleCrypto_decapsulateKey(s, this, a) ==
+  LET alg == CryptoNorm(s, a[1], "decapsulate")
+      into == CryptoNorm(alg.s, a[4], "importKey")
+      Unwrapped(t, given) ==
+        LET secret == CryptoUnwrap(t, Slots(t, a[2]), WebSourceBytes(t, a[3])) IN IF secret.e # "none" THEN secret ELSE CryptoImport(secret.s, "raw-secret", secret.v.octets, Val(into), a[5], CryptoUsesIn(a[6]))
+  IN IF IsAbrupt(alg) THEN alg ELSE IF IsAbrupt(into) THEN into ELSE CryptoWith(Ok(into.s, Val(alg)), a[2], "decapsulateKey", Unwrapped)
+SubtleCrypto_getPublicKey(s, this, a) ==
+  LET slots == Slots(s, a[1])
+      name == slots.algorithm.name
+      key == slots.handle
+      uses == CryptoUsesIn(a[2])
+      public == CASE name \in CryptoRsa -> [n |-> key.n, e |-> key.e] [] name \in CryptoCurves -> [x |-> key.x, y |-> key.y] [] OTHER -> [public |-> key.public]
+  IN IF name \notin CryptoPaired THEN WebThrow(s, "NotSupportedError")
+     ELSE CryptoSettle(IF slots.type # "private" THEN CryptoBad(s, "InvalidAccessError") ELSE IF ~CryptoFits(uses, CryptoPublicUses(name)) THEN CryptoBad(s, "SyntaxError")
+                       ELSE CryptoGood(s, [kind |-> "key", key |-> [type |-> "public", extractable |-> True, algorithm |-> slots.algorithm, usages |-> uses, handle |-> public]]))
+CryptoIsKnown(s, v, type) ==
+  LET keys == OwnPropertyKeys(s, v)
+      fields == WebDictionaries[type]
+      Known(key) == \E i \in DOMAIN fields : fields[i].key = key
+      IsPlain(i) == fields[i].name # "hash" \/ LET inner == Get(s, v, fields[i].key) IN IF IsAbrupt(inner) THEN FALSE ELSE CryptoIsKnown(inner.s, Val(inner), "Algorithm")
+  IN IF ~IsObject(v) THEN TRUE ELSE IF IsAbrupt(keys) THEN FALSE ELSE (\A i \in DOMAIN Val(keys) : IsSymbol(Val(keys)[i]) \/ Known(Val(keys)[i])) /\ \A i \in DOMAIN fields : IsPlain(i)
+CryptoIsPeer(s, alg, length) ==
+  LET peer == Slots(s, alg.public)
+      limit == IF alg.name = "ECDH" THEN 8 * CurveOf(peer.algorithm.namedCurve).size ELSE 8 * CryptoPairSize(alg.name)
+  IN IF alg.name \in CryptoDerivers THEN TRUE ELSE IF peer.type # "public" \/ peer.algorithm.name # alg.name THEN FALSE ELSE IF length = Absent THEN TRUE ELSE length <= limit
+CryptoSupports(s, op, v, length) ==
+  LET alg == CryptoNorm(s, v, op) IN
+  IF IsAbrupt(alg) THEN (CASE op = "wrapKey" -> CryptoSupports(s, "encrypt", v, length) [] op = "unwrapKey" -> CryptoSupports(s, "decrypt", v, length) [] OTHER -> FALSE)
+  ELSE CryptoIsKnown(alg.s, v, CryptoTypes(op)[Val(alg).name]) /\ CryptoAccepts(op, Val(alg), length) /\ (op # "deriveBits" \/ CryptoIsPeer(alg.s, Val(alg), length))
+SubtleCrypto_supports(s, this, a) ==
+  LET found == SelectSeq(CryptoOperations, LAMBDA operation : a[1].value = CryptoOperationText[operation])
+      op == found[1]
+      third == IF Len(a) < 3 THEN Null ELSE a[3]
+      isMore == third.type \in {"string", "object"}
+      length == IF third.type = "number" THEN NumToInt(third.value) ELSE Absent
+      plain == CASE op \in {"encapsulateKey", "encapsulateBits"} -> "encapsulate" [] op \in {"decapsulateKey", "decapsulateBits"} -> "decapsulate" [] op = "deriveKey" -> "deriveBits" [] OTHER -> op
+      into == CryptoNorm(s, third, "importKey")
+      isImported == IF IsAbrupt(into) THEN FALSE ELSE CryptoAccepts("importKey", Val(into), Absent)
+      isShared == isImported /\ CryptoIsKnown(into.s, third, CryptoTypes("importKey")[Val(into).name]) /\ CryptoImportOf(into.s, "raw-secret", Repeat(1, 32), Val(into), False, <<>>).e = "none"
+      sized == CryptoNorm(s, third, "get key length")
+      Is(ignored) ==
+        CASE isMore /\ op = "deriveKey" -> isImported /\ CryptoSupports(s, "get key length", third, Absent) /\ CryptoSupports(s, "deriveBits", a[2], CryptoLength(Val(sized)).length)
+          [] isMore /\ op = "unwrapKey" -> CryptoSupports(s, "importKey", third, Absent) /\ CryptoSupports(s, op, a[2], Absent)
+          [] isMore /\ op = "wrapKey" -> CryptoSupports(s, "exportKey", third, Absent) /\ CryptoSupports(s, op, a[2], Absent)
+          [] isMore /\ op \in {"encapsulateKey", "decapsulateKey"} -> isShared /\ CryptoSupports(s, plain, a[2], Absent)
+          [] OTHER -> CryptoSupports(s, plain, a[2], length)
+  IN Ok(s, Bool(IF found = <<>> THEN FALSE ELSE Is(op)))
+CryptoKey_get_type(s, this) == Ok(s, Str(CryptoText[Slots(s, this).type]))
+CryptoKey_get_extractable(s, this) == Ok(s, Slots(s, this).extractable)
+CryptoKey_get_usages(s, this) ==
+  LET slots == Slots(s, this)
+      made == CreateArrayFromList(s, [i \in DOMAIN slots.usages |-> Str(CryptoText[slots.usages[i]])])
+  IN IF "usagesObject" \in DOMAIN slots THEN Ok(s, slots.usagesObject) ELSE Ok(SetSlots(made.s, this, [usagesObject |-> Val(made)]), Val(made))
+CryptoKey_get_algorithm(s, this) ==
+  LET slots == Slots(s, this)
+      algorithm == slots.algorithm
+      Holds(key) == key \in DOMAIN algorithm
+      hash == WebRecord(s, <<<<SV("name"), Str(CryptoText[algorithm.hash])>>>>)
+      s1 == IF Holds("hash") THEN hash.s ELSE s
+      exponent == StreamBytes(s1, algorithm.publicExponent)
+      s2 == IF Holds("publicExponent") THEN exponent.s ELSE s1
+      Entry(key, name, value) == IF Holds(key) THEN <<<<name, value>>>> ELSE <<>>
+      made == WebRecord(s2, <<<<SV("name"), Str(CryptoText[algorithm.name])>>>> \o Entry("modulusLength", SV("modulusLength"), IntV(algorithm.modulusLength)) \o Entry("publicExponent", SV("publicExponent"), exponent.v)
+                            \o Entry("hash", SV("hash"), hash.v) \o Entry("length", SV("length"), IntV(algorithm.length)) \o Entry("namedCurve", SV("namedCurve"), Str(CryptoText[algorithm.namedCurve])))
+  IN IF "algorithmObject" \in DOMAIN slots THEN Ok(s, slots.algorithmObject) ELSE Ok(SetSlots(made.s, this, [algorithmObject |-> made.v]), made.v)
+WindowOrWorkerGlobalScope_get_crypto(s, this) == WebSame(s, this, "crypto", "Crypto", [none |-> TRUE])
+Crypto_get_subtle(s, this) == WebSame(s, this, "subtle", "SubtleCrypto", [none |-> TRUE])
+Crypto_getRandomValues(s, this, a) ==
+  LET o == O(s, a[1])
+      view == StreamViewOf(s, a[1])
+      size == IF o.class = "typedArray" THEN view.length ELSE 0
+      quota == WebThrowQuota(s, Null, Null)
+      octets == CryptoRandom(s, size)
+  IN IF o.class # "typedArray" THEN WebThrow(s, "TypeMismatchError") ELSE IF o.slots.name \in {"Float16Array", "Float32Array", "Float64Array"} THEN WebThrow(s, "TypeMismatchError")
+     ELSE IF size > 65536 THEN quota ELSE IF size = 0 THEN Ok(s, a[1]) ELSE Ok(SetBufferBytes(octets.s, view.buffer, view.offset, octets.v), a[1])
+Crypto_randomUUID(s, this, a) ==
+  LET octets == CryptoRandom(s, 16)
+      marked == [octets.v EXCEPT ![7] = 64 + (@ % 16), ![9] = 128 + (@ % 64)]
+      Digit(x) == IF x < 10 THEN 48 + x ELSE 87 + x
+      Hex(from, to) == ConcatMap(SubSeq(marked, from, to), LAMBDA octet : <<Digit(octet \div 16), Digit(octet % 16)>>)
+  IN Ok(octets.s, Str(Hex(1, 4) \o <<45>> \o Hex(5, 6) \o <<45>> \o Hex(7, 8) \o <<45>> \o Hex(9, 10) \o <<45>> \o Hex(11, 16)))
+BigFromLow(octets) ==
+  LET At(i) == IF i > Len(octets) THEN 0 ELSE octets[i]
+      Limb(i) == LET at == 15 * (i - 1) IN ((At(at \div 8 + 1) + 256 * At(at \div 8 + 2) + 65536 * At(at \div 8 + 3)) \div 2 ^ (at % 8)) % 32768
+  IN BNNorm([i \in 1..((8 * Len(octets) + 14) \div 15) |-> Limb(i)])
+BigToLow(number, size) ==
+  LET Octet(i) == LET at == 8 * (i - 1) IN ((BNLimb(number, at \div 15 + 1) + 32768 * BNLimb(number, at \div 15 + 2)) \div 2 ^ (at % 15)) % 256
+  IN [i \in 1..size |-> Octet(i)]
+BigFrom(octets) == BigFromLow(Reverse(octets))
+BigTo(number, size) == Reverse(BigToLow(number, size))
+BigSize(number) == (BNBitLength(number) + 7) \div 8
+BigLess(a, b) == BNCompare(a, b) < 0
+BigRest(a, b) == IF BigLess(a, b) THEN a ELSE BNDivMod(a, b)[2]
+BigRing(modulus) == LET bits == BNBitLength(modulus) IN [modulus |-> modulus, bits |-> bits, ratio |-> BNDivMod(BNPow2(2 * bits), modulus)[1]]
+BigLower(ring, x) == IF BigLess(x, ring.modulus) THEN x ELSE BigLower(ring, BNSub(x, ring.modulus))
+BigReduce(ring, x) == BigLower(ring, BNSub(x, BNMul(BNShiftRight(BNMul(BNShiftRight(x, ring.bits - 1), ring.ratio), ring.bits + 1), ring.modulus)))
+BigTimes(ring, a, b) == BigReduce(ring, BNMul(a, b))
+BigPlus(ring, a, b) == BigLower(ring, BNAdd(a, b))
+BigMinus(ring, a, b) == IF BigLess(a, b) THEN BNSub(BNAdd(a, ring.modulus), b) ELSE BNSub(a, b)
+BigPowerFrom(ring, base, exponent, i, acc) ==
+  LET square == BigTimes(ring, acc, acc) IN
+  IF i < 0 THEN acc ELSE BigPowerFrom(ring, base, exponent, i - 1, IF BNTestBit(exponent, i) THEN BigTimes(ring, square, base) ELSE square)
+BigPower(base, exponent, modulus) == BigPowerFrom(BigRing(modulus), BigRest(base, modulus), exponent, BNBitLength(exponent) - 1, <<1>>)
+BigInverseFrom(modulus, high, low, before, after) ==
+  LET step == BNDivMod(high, low)
+      next == BigIntSub(before, BigIntMul(BigIntOf(FALSE, step[1]), after))
+      last == BigRest(after.mag, modulus)
+  IN IF low = <<1>> THEN (IF after.neg THEN BNSub(modulus, last) ELSE last) ELSE IF low = <<>> THEN <<>> ELSE BigInverseFrom(modulus, low, step[2], after, next)
+BigInverse(a, modulus) == BigInverseFrom(modulus, modulus, BigRest(a, modulus), BigIntOf(FALSE, <<>>), BigIntOf(FALSE, <<1>>))
+BigOver(ring, a) == BigPower(a, BNSub(ring.modulus, <<2>>), ring.modulus)
+BigHex(units) == BigFrom([i \in 1..(Len(units) \div 2) |-> ParseHexOctet(units, 2 * i - 1)])
+CurveMade(size, prime, b, x, y, order) == [size |-> size, ring |-> BigRing(BigHex(prime)), b |-> BigHex(b), start |-> [x |-> BigHex(x), y |-> BigHex(y), z |-> <<1>>], order |-> BigRing(BigHex(order))]
+CurveOf(name) == CASE name = "P-256" -> CurveOf256 [] name = "P-384" -> CurveOf384 [] name = "P-521" -> CurveOf521
+CurveDouble(ring, one) ==
+  LET Times(a, b) == BigTimes(ring, a, b)
+      Plus(a, b) == BigPlus(ring, a, b)
+      Minus(a, b) == BigMinus(ring, a, b)
+      delta == Times(one.z, one.z)
+      gamma == Times(one.y, one.y)
+      beta == Times(one.x, gamma)
+      slope == Times(Minus(one.x, delta), Plus(one.x, delta))
+      alpha == Plus(Plus(slope, slope), slope)
+      twice == Plus(beta, beta)
+      four == Plus(twice, twice)
+      x == Minus(Times(alpha, alpha), Plus(four, four))
+      sum == Plus(one.y, one.z)
+      square == Times(gamma, gamma)
+      double == Plus(square, square)
+      fourth == Plus(double, double)
+  IN IF one.z = <<>> THEN one
+     ELSE [x |-> x, y |-> Minus(Times(alpha, Minus(four, x)), Plus(fourth, fourth)), z |-> Minus(Minus(Times(sum, sum), gamma), delta)]
+CurveAdd(ring, one, other) ==
+  LET Times(a, b) == BigTimes(ring, a, b)
+      Minus(a, b) == BigMinus(ring, a, b)
+      oneSquare == Times(one.z, one.z)
+      otherSquare == Times(other.z, other.z)
+      oneX == Times(one.x, otherSquare)
+      oneY == Times(one.y, Times(other.z, otherSquare))
+      run == Minus(Times(other.x, oneSquare), oneX)
+      rise == Minus(Times(other.y, Times(one.z, oneSquare)), oneY)
+      runSquare == Times(run, run)
+      runCube == Times(run, runSquare)
+      mid == Times(oneX, runSquare)
+      x == Minus(Minus(Times(rise, rise), runCube), BigPlus(ring, mid, mid))
+  IN CASE one.z = <<>> -> other
+       [] other.z = <<>> -> one
+       [] run = <<>> -> (IF rise = <<>> THEN CurveDouble(ring, one) ELSE CurveNone)
+       [] OTHER -> [x |-> x, y |-> Minus(Times(rise, Minus(mid, x)), Times(oneY, runCube)), z |-> Times(Times(one.z, other.z), run)]
+BigDigit(number, i) == LET at == 4 * i IN ((BNLimb(number, at \div 15 + 1) + 32768 * BNLimb(number, at \div 15 + 2)) \div 2 ^ (at % 15)) % 16
+CurveTimesFrom(ring, table, number, i, acc) ==
+  LET moved == CurveDouble(ring, CurveDouble(ring, CurveDouble(ring, CurveDouble(ring, acc))))
+      digit == BigDigit(number, i)
+  IN IF i < 0 THEN acc ELSE CurveTimesFrom(ring, table, number, i - 1, IF digit = 0 THEN moved ELSE CurveAdd(ring, moved, table[digit]))
+CurveTimes(curve, number, point) ==
+  LET table == WebFold(LAMBDA acc, i : Append(acc, CurveAdd(curve.ring, acc[i - 1], point)), <<point>>, [i \in 1..14 |-> i + 1])
+  IN CurveTimesFrom(curve.ring, table, number, (BNBitLength(number) + 3) \div 4 - 1, CurveNone)
+CurvePlain(curve, point) ==
+  LET inverse == BigOver(curve.ring, point.z)
+      square == BigTimes(curve.ring, inverse, inverse)
+  IN [x |-> BigTimes(curve.ring, point.x, square), y |-> BigTimes(curve.ring, point.y, BigTimes(curve.ring, inverse, square)), z |-> <<1>>]
+CurveRight(curve, x) ==
+  LET ring == curve.ring IN BigPlus(ring, BigTimes(ring, x, BigMinus(ring, BigTimes(ring, x, x), <<3>>)), curve.b)
+CurveHas(curve, x, y) == BigLess(x, curve.ring.modulus) /\ BigLess(y, curve.ring.modulus) /\ BigTimes(curve.ring, y, y) = CurveRight(curve, x)
+CurveRead(curve, octets) ==
+  LET size == curve.size
+      x == BigFrom(FetchAt(octets, 2, size))
+      y == BigFrom(FetchAt(octets, size + 2, size))
+      root == BigPower(CurveRight(curve, x), BNShiftRight(BNAdd(curve.ring.modulus, <<1>>), 2), curve.ring.modulus)
+      signed == IF BNIsOdd(root) = (octets[1] = 3) THEN root ELSE BigMinus(curve.ring, <<>>, root)
+      Whole(at) == IF CurveHas(curve, x, at) THEN [x |-> x, y |-> at, z |-> <<1>>] ELSE Empty
+  IN CASE Len(octets) = 2 * size + 1 /\ octets[1] = 4 -> Whole(y)
+       [] Len(octets) = size + 1 -> (IF octets[1] \in {2, 3} THEN Whole(signed) ELSE Empty)
+       [] OTHER -> Empty
+CurveWrite(curve, point) == <<4>> \o BigTo(point.x, curve.size) \o BigTo(point.y, curve.size)
+CurveDigest(curve, digest) ==
+  LET bits == curve.order.bits
+      number == BigFrom(digest)
+  IN BigRest(IF 8 * Len(digest) > bits THEN BNShiftRight(number, 8 * Len(digest) - bits) ELSE number, curve.order.modulus)
+CurveSign(curve, secret, digest, once) ==
+  LET ring == curve.order
+      first == BigRest(CurvePlain(curve, CurveTimes(curve, once, curve.start)).x, ring.modulus)
+      second == BigTimes(ring, BigOver(ring, once), BigPlus(ring, CurveDigest(curve, digest), BigTimes(ring, first, secret)))
+  IN IF first = <<>> \/ second = <<>> THEN Empty ELSE BigTo(first, curve.size) \o BigTo(second, curve.size)
+CurveVerify(curve, point, digest, signature) ==
+  LET ring == curve.order
+      first == BigFrom(FetchAt(signature, 1, curve.size))
+      second == BigFrom(FetchAt(signature, curve.size + 1, curve.size))
+      IsIn(x) == x # <<>> /\ BigLess(x, ring.modulus)
+      inverse == BigOver(ring, second)
+      sum == CurveAdd(curve.ring, CurveTimes(curve, BigTimes(ring, CurveDigest(curve, digest), inverse), curve.start), CurveTimes(curve, BigTimes(ring, first, inverse), point))
+  IN IF Len(signature) # 2 * curve.size THEN FALSE ELSE IF ~IsIn(first) \/ ~IsIn(second) THEN FALSE ELSE IF sum.z = <<>> THEN FALSE
+     ELSE BigRest(CurvePlain(curve, sum).x, ring.modulus) = first
+LadderOf(name) ==
+  IF name = "X25519" THEN [size |-> 32, bits |-> 255, ring |-> BigRing(BNSub(BNPow2(255), <<19>>)), factor |-> BNFromInt(121665), start |-> <<9>> \o Repeat(0, 31)]
+  ELSE [size |-> 56, bits |-> 448, ring |-> BigRing(BNSub(BNSub(BNPow2(448), BNPow2(224)), <<1>>)), factor |-> BNFromInt(39081), start |-> <<5>> \o Repeat(0, 55)]
+LadderSecret(name, octets) ==
+  IF name = "X25519" THEN [octets EXCEPT ![1] = @ - (@ % 8), ![32] = (@ % 64) + 64] ELSE [octets EXCEPT ![1] = @ - (@ % 4), ![56] = (@ % 128) + 128]
+LadderFrom(ladder, number, x, i, one, other) ==
+  LET ring == ladder.ring
+      Times(a, b) == BigTimes(ring, a, b)
+      isSwapped == BNTestBit(number, i)
+      near == IF isSwapped THEN other ELSE one
+      far == IF isSwapped THEN one ELSE other
+      sum == BigPlus(ring, near.x, near.z)
+      gap == BigMinus(ring, near.x, near.z)
+      sumSquare == Times(sum, sum)
+      gapSquare == Times(gap, gap)
+      span == BigMinus(ring, sumSquare, gapSquare)
+      left == Times(BigMinus(ring, far.x, far.z), sum)
+      right == Times(BigPlus(ring, far.x, far.z), gap)
+      added == BigPlus(ring, left, right)
+      apart == BigMinus(ring, left, right)
+      nextFar == [x |-> Times(added, added), z |-> Times(x, Times(apart, apart))]
+      nextNear == [x |-> Times(sumSquare, gapSquare), z |-> Times(span, BigPlus(ring, sumSquare, Times(ladder.factor, span)))]
+  IN IF i < 0 THEN one ELSE LadderFrom(ladder, number, x, i - 1, IF isSwapped THEN nextFar ELSE nextNear, IF isSwapped THEN nextNear ELSE nextFar)
+LadderTimes(name, secret, octets) ==
+  LET ladder == LadderOf(name)
+      number == BigFromLow(LadderSecret(name, secret))
+      x == BigRest(BigFromLow(IF name = "X25519" THEN [octets EXCEPT ![32] = @ % 128] ELSE octets), ladder.ring.modulus)
+      end == LadderFrom(ladder, number, x, ladder.bits - 1, [x |-> <<1>>, z |-> <<>>], [x |-> x, z |-> <<1>>])
+  IN BigToLow(BigTimes(ladder.ring, end.x, BigOver(ladder.ring, end.z)), ladder.size)
+LadderPublic(name, secret) == LadderTimes(name, secret, LadderOf(name).start)
+EdwardsMade(size, prime, order, d, x, y) ==
+  LET ring == BigRing(prime)
+      px == BigHex(x)
+      py == BigHex(y)
+  IN [size |-> size, ring |-> ring, order |-> BigRing(order), d |-> d, start |-> [x |-> px, y |-> py, z |-> <<1>>, t |-> BigTimes(ring, px, py)]]
+EdwardsOf(name) == IF name = "Ed25519" THEN EdwardsOf25519 ELSE EdwardsOf448
+EdwardsAdd(curve, one, other) ==
+  LET ring == curve.ring
+      Times(a, b) == BigTimes(ring, a, b)
+      a == Times(one.x, other.x)
+      b == Times(one.y, other.y)
+      c == Times(curve.d, Times(one.t, other.t))
+      d == Times(one.z, other.z)
+      e == BigMinus(ring, BigMinus(ring, Times(BigPlus(ring, one.x, one.y), BigPlus(ring, other.x, other.y)), a), b)
+      f == BigMinus(ring, d, c)
+      g == BigPlus(ring, d, c)
+      h == IF curve.size = 32 THEN BigPlus(ring, b, a) ELSE BigMinus(ring, b, a)
+  IN [x |-> Times(e, f), y |-> Times(g, h), z |-> Times(f, g), t |-> Times(e, h)]
+EdwardsTimesFrom(curve, table, number, i, acc) ==
+  LET Double(one) == EdwardsAdd(curve, one, one)
+      moved == Double(Double(Double(Double(acc))))
+      digit == BigDigit(number, i)
+  IN IF i < 0 THEN acc ELSE EdwardsTimesFrom(curve, table, number, i - 1, IF digit = 0 THEN moved ELSE EdwardsAdd(curve, moved, table[digit]))
+EdwardsTimes(curve, number, point) ==
+  LET table == WebFold(LAMBDA acc, i : Append(acc, EdwardsAdd(curve, acc[i - 1], point)), <<point>>, [i \in 1..14 |-> i + 1])
+  IN EdwardsTimesFrom(curve, table, number, (BNBitLength(number) + 3) \div 4 - 1, EdwardsNone)
+EdwardsIsSame(curve, one, other) ==
+  BigTimes(curve.ring, one.x, other.z) = BigTimes(curve.ring, other.x, one.z) /\ BigTimes(curve.ring, one.y, other.z) = BigTimes(curve.ring, other.y, one.z)
+EdwardsWrite(curve, point) ==
+  LET inverse == BigOver(curve.ring, point.z)
+      octets == BigToLow(BigTimes(curve.ring, point.y, inverse), curve.size)
+  IN [octets EXCEPT ![curve.size] = @ + (IF BNIsOdd(BigTimes(curve.ring, point.x, inverse)) THEN 128 ELSE 0)]
+EdwardsRead(curve, octets) ==
+  LET ring == curve.ring
+      Times(a, b) == BigTimes(ring, a, b)
+      isOdd == octets[curve.size] >= 128
+      y == BigFromLow([octets EXCEPT ![curve.size] = @ % 128])
+      square == Times(y, y)
+      over == IF curve.size = 32 THEN BigPlus(ring, Times(curve.d, square), <<1>>) ELSE BigMinus(ring, Times(curve.d, square), <<1>>)
+      ratio == Times(BigMinus(ring, square, <<1>>), BigOver(ring, over))
+      first == BigPower(ratio, IF curve.size = 32 THEN BNShiftRight(BNAdd(ring.modulus, <<3>>), 3) ELSE BNShiftRight(BNAdd(ring.modulus, <<1>>), 2), ring.modulus)
+      root == IF curve.size = 32 /\ Times(first, first) # ratio THEN Times(first, BigPower(<<2>>, BNShiftRight(ring.modulus, 2), ring.modulus)) ELSE first
+      x == IF BNIsOdd(root) = isOdd THEN root ELSE BigMinus(ring, <<>>, root)
+  IN IF ~BigLess(y, ring.modulus) THEN Empty ELSE IF Times(root, root) # ratio \/ (root = <<>> /\ isOdd) THEN Empty
+     ELSE [x |-> x, y |-> y, z |-> <<1>>, t |-> Times(x, y)]
+EdwardsIsSmall(curve, point) == EdwardsIsSame(curve, EdwardsTimes(curve, <<8>>, point), EdwardsNone)
+EdwardsSecret(name, octets) ==
+  IF name = "Ed25519"
+  THEN LET whole == DigestOf("SHA-512", octets) IN [number |-> BigFromLow(LadderSecret("X25519", SubSeq(whole, 1, 32))), prefix |-> SubSeq(whole, 33, 64)]
+  ELSE LET whole == SpongeOf("SHAKE256", octets, 114) IN [number |-> BigFromLow(LadderSecret("X448", SubSeq(whole, 1, 56))), prefix |-> SubSeq(whole, 58, 114)]
+EdwardsPublic(name, octets) == LET curve == EdwardsOf(name) IN EdwardsWrite(curve, EdwardsTimes(curve, EdwardsSecret(name, octets).number, curve.start))
+EdwardsHash(name, context, bytes) ==
+  BigFromLow(IF name = "Ed25519" THEN DigestOf("SHA-512", bytes) ELSE SpongeOf("SHAKE256", N("SigEd448") \o <<0, Len(context)>> \o context \o bytes, 114))
+EdwardsSign(name, secret, public, context, bytes) ==
+  LET curve == EdwardsOf(name)
+      ring == curve.order
+      parts == EdwardsSecret(name, secret)
+      once == BigRest(EdwardsHash(name, context, parts.prefix \o bytes), ring.modulus)
+      point == EdwardsWrite(curve, EdwardsTimes(curve, once, curve.start))
+      factor == BigRest(EdwardsHash(name, context, point \o public \o bytes), ring.modulus)
+      sum == BigPlus(ring, once, BigTimes(ring, factor, BigRest(parts.number, ring.modulus)))
+  IN point \o BigToLow(sum, curve.size)
+EdwardsVerify(name, public, context, bytes, signature) ==
+  LET curve == EdwardsOf(name)
+      size == curve.size
+      head == SubSeq(signature, 1, size)
+      key == EdwardsRead(curve, public)
+      point == EdwardsRead(curve, head)
+      sum == BigFromLow(FetchAt(signature, size + 1, size))
+      factor == BigRest(EdwardsHash(name, context, head \o public \o bytes), curve.order.modulus)
+  IN IF Len(signature) # 2 * size THEN FALSE ELSE IF key = Empty \/ point = Empty THEN FALSE
+     ELSE IF EdwardsIsSmall(curve, key) \/ EdwardsIsSmall(curve, point) \/ ~BigLess(sum, curve.order.modulus) THEN FALSE
+     ELSE EdwardsIsSame(curve, EdwardsTimes(curve, sum, curve.start), EdwardsAdd(curve, point, EdwardsTimes(curve, factor, key)))
+RsaPublic(key, number) == BigPower(number, key.e, key.n)
+RsaPrivate(key, number) ==
+  LET ring == BigRing(key.p)
+      first == BigPower(number, key.dp, key.p)
+      second == BigPower(number, key.dq, key.q)
+      gap == BigTimes(ring, BigMinus(ring, first, BigRest(second, key.p)), key.qi)
+  IN BNAdd(second, BNMul(gap, key.q))
+RsaSquares(ring, x, count) ==
+  IF x = BNSub(ring.modulus, <<1>>) THEN TRUE ELSE IF count <= 1 THEN FALSE ELSE RsaSquares(ring, BigTimes(ring, x, x), count - 1)
+RsaIsPrime(number, bases) ==
+  LET less == BNSub(number, <<1>>)
+      twos == BNTrailingZeros(less)
+      odd == BNShiftRight(less, twos)
+      Passes(base) == LET x == BigPower(<<base>>, odd, number) IN IF x = <<1>> THEN TRUE ELSE RsaSquares(BigRing(number), x, twos)
+  IN \A i \in DOMAIN bases : Passes(bases[i])
+RsaPrimeFrom(start, rests, e, i) ==
+  LET number == BNAdd(start, BNFromInt(2 * i))
+      isRough == \A j \in DOMAIN RsaSmall : (rests[j] + 2 * i) % RsaSmall[j] # 0
+  IN IF ~isRough THEN RsaPrimeFrom(start, rests, e, i + 1)
+     ELSE IF RsaIsPrime(number, <<2>>) /\ RsaIsPrime(number, <<3, 5, 7, 11, 13>>) /\ BigInverse(e, BNSub(number, <<1>>)) # <<>> THEN number
+     ELSE RsaPrimeFrom(start, rests, e, i + 1)
+RsaPrime(octets, bits, e) ==
+  LET low == BNLowBits(BigFrom(octets), bits - 2)
+      start == BNAdd(BNAdd(BNPow2(bits - 1), BNPow2(bits - 2)), IF BNIsOdd(low) THEN low ELSE BNAdd(low, <<1>>))
+  IN RsaPrimeFrom(start, [j \in DOMAIN RsaSmall |-> BNToInt(BigRest(start, BNFromInt(RsaSmall[j])))], e, 0)
+RsaMade(e, p, q) ==
+  LET lessP == BNSub(p, <<1>>)
+      lessQ == BNSub(q, <<1>>)
+      d == BigInverse(e, BNMul(lessP, lessQ))
+  IN [n |-> BNMul(p, q), e |-> e, d |-> d, p |-> p, q |-> q, dp |-> BigRest(d, lessP), dq |-> BigRest(d, lessQ), qi |-> BigInverse(q, p)]
+RsaMask(name, seed, size) ==
+  LET octets == DigestSizes[name][2]
+      Part(i) == DigestOf(name, seed \o <<0, (i \div 65536) % 256, (i \div 256) % 256, i % 256>>)
+  IN SubSeq(CipherJoined([i \in 1..((size + octets - 1) \div octets) |-> Part(i - 1)]), 1, size)
+DigestHexOctets(units) == [i \in 1..(Len(units) \div 2) |-> ParseHexOctet(units, 2 * i - 1)]
+RsaSigned(name, bytes, size) ==
+  LET tail == RsaPrefixes[name] \o DigestOf(name, bytes) IN IF size < Len(tail) + 11 THEN Empty ELSE <<0, 1>> \o Repeat(255, size - Len(tail) - 3) \o <<0>> \o tail
+RsaSalted(name, bytes, salt, bits) ==
+  LET size == (bits + 7) \div 8
+      count == DigestSizes[name][2]
+      hash == DigestOf(name, Repeat(0, 8) \o DigestOf(name, bytes) \o salt)
+      block == Repeat(0, size - Len(salt) - count - 2) \o <<1>> \o salt
+      masked == DigestXor(block, RsaMask(name, hash, size - count - 1))
+  IN IF size < count + Len(salt) + 2 THEN Empty ELSE [masked EXCEPT ![1] = @ % 2 ^ (8 - (8 * size - bits))] \o hash \o <<188>>
+RsaIsSalted(name, bytes, encoded, saltSize, bits) ==
+  LET size == Len(encoded)
+      count == DigestSizes[name][2]
+      rest == size - count - 1
+      hash == SubSeq(encoded, rest + 1, size - 1)
+      top == 2 ^ (8 - (8 * size - bits))
+      block == [DigestXor(SubSeq(encoded, 1, rest), RsaMask(name, hash, rest)) EXCEPT ![1] = @ % top]
+      zeros == rest - saltSize - 1
+  IN IF size < count + saltSize + 2 THEN FALSE ELSE IF encoded[size] # 188 \/ encoded[1] >= top THEN FALSE
+     ELSE IF (\E i \in 1..zeros : block[i] # 0) \/ block[zeros + 1] # 1 THEN FALSE
+     ELSE hash = DigestOf(name, Repeat(0, 8) \o DigestOf(name, bytes) \o SubSeq(block, zeros + 2, rest))
+RsaHidden(name, bytes, label, seed, size) ==
+  LET count == DigestSizes[name][2]
+      block == DigestOf(name, label) \o Repeat(0, size - Len(bytes) - 2 * count - 2) \o <<1>> \o bytes
+      masked == DigestXor(block, RsaMask(name, seed, size - count - 1))
+  IN IF Len(bytes) > size - 2 * count - 2 THEN Empty ELSE <<0>> \o DigestXor(seed, RsaMask(name, masked, count)) \o masked
+RsaShown(name, encoded, label) ==
+  LET count == DigestSizes[name][2]
+      size == Len(encoded)
+      masked == SubSeq(encoded, count + 2, size)
+      seed == DigestXor(SubSeq(encoded, 2, count + 1), RsaMask(name, masked, count))
+      block == DigestXor(masked, RsaMask(name, seed, size - count - 1))
+      mark == WebFirstOf(block, 1..255, count + 1)
+  IN IF size < 2 * count + 2 THEN Empty ELSE IF encoded[1] # 0 \/ SubSeq(block, 1, count) # DigestOf(name, label) \/ mark > Len(block) THEN Empty
+     ELSE IF block[mark] # 1 THEN Empty ELSE SubSeq(block, mark + 1, Len(block))
+LatticeShift(high, a, octet, prime) == (((high * 256) % prime) + ((a * octet) % prime)) % prime
+LatticeTimes(a, b, prime) ==
+  IF prime = KemPrime THEN (a * b) % prime
+  ELSE LatticeShift(LatticeShift((a * (b \div 65536)) % prime, a, (b \div 256) % 256, prime), a, b % 256, prime)
+LatticeTurned(number, bits) == WebFold(LAMBDA sum, i : 2 * sum + ((number \div 2 ^ i) % 2), 0, [i \in 1..bits |-> i - 1])
+LatticePowers(base, count, prime) == WebFold(LAMBDA list, i : Append(list, LatticeTimes(list[Len(list)], base, prime)), <<1>>, [i \in 1..(count - 1) |-> i])
+LatticeRoots(prime) == IF prime = KemPrime THEN KemRoots ELSE DsaRoots
+LatticeInto(poly, prime) ==
+  LET roots == LatticeRoots(prime)
+      Layer(w, span) ==
+        WebWhole([i \in 1..256 |->
+          LET root == roots[128 \div span + (i - 1) \div (2 * span) + 1] IN
+          IF ((i - 1) \div span) % 2 = 0 THEN (w[i] + LatticeTimes(w[i + span], root, prime)) % prime
+          ELSE (w[i - span] + prime - LatticeTimes(w[i], root, prime)) % prime])
+  IN WebFold(Layer, poly, <<128, 64, 32, 16, 8, 4, 2>> \o (IF prime = KemPrime THEN <<>> ELSE <<1>>))
+LatticeBack(poly, prime) ==
+  LET roots == LatticeRoots(prime)
+      Layer(w, span) ==
+        WebWhole([i \in 1..256 |->
+          LET root == roots[256 \div span - (i - 1) \div (2 * span)] IN
+          IF ((i - 1) \div span) % 2 = 0 THEN (w[i] + w[i + span]) % prime ELSE LatticeTimes((w[i] + prime - w[i - span]) % prime, root, prime)])
+      scale == IF prime = KemPrime THEN 3303 ELSE 8347681
+      done == WebFold(Layer, poly, (IF prime = KemPrime THEN <<>> ELSE <<1>>) \o <<2, 4, 8, 16, 32, 64, 128>>)
+  IN WebWhole([i \in 1..256 |-> LatticeTimes(done[i], scale, prime)])
+LatticePlus(one, other, prime) == WebWhole([i \in 1..256 |-> (one[i] + other[i]) % prime])
+LatticeMinus(one, other, prime) == WebWhole([i \in 1..256 |-> (one[i] + prime - other[i]) % prime])
+LatticeJoin(one, other, prime) ==
+  IF prime # KemPrime THEN WebWhole([i \in 1..256 |-> LatticeTimes(one[i], other[i], prime)])
+  ELSE WebWhole([i \in 1..256 |-> IF i % 2 = 1 THEN (one[i] * other[i] + ((one[i + 1] * other[i + 1]) % KemPrime) * KemTwists[(i + 1) \div 2]) % KemPrime
+                                  ELSE (one[i - 1] * other[i] + one[i] * other[i - 1]) % KemPrime])
+LatticeDot(row, column, prime) == WebFold(LAMBDA sum, i : LatticePlus(sum, LatticeJoin(row[i], column[i], prime), prime), LatticeZero, [i \in DOMAIN row |-> i])
+LatticeMinusEach(ones, others, prime) == WebWhole([i \in DOMAIN ones |-> LatticeMinus(ones[i], others[i], prime)])
+LatticePlusEach(ones, others, prime) == WebWhole([i \in DOMAIN ones |-> LatticePlus(ones[i], others[i], prime)])
+LatticePack(values, bits) ==
+  WebWhole([k \in 1..((Len(values) * bits) \div 8) |->
+    LET first == (8 * k - 8) \div bits + 1
+        offset == (8 * k - 8) % bits
+        Part(sum, j) ==
+          LET shift == j * bits - offset IN
+          IF shift >= 8 \/ first + j > Len(values) THEN sum ELSE sum + (IF shift < 0 THEN (values[first + j] \div 2 ^ (-shift)) % 256 ELSE (values[first + j] % 2 ^ (8 - shift)) * 2 ^ shift)
+    IN WebFold(Part, 0, [j \in 1..(8 \div bits + 2) |-> j - 1]) % 256])
+LatticeUnpack(octets, bits) ==
+  WebWhole([n \in 1..((8 * Len(octets)) \div bits) |->
+    LET first == ((n - 1) * bits) \div 8 + 1
+        offset == ((n - 1) * bits) % 8
+        Part(sum, j) ==
+          LET shift == 8 * j - offset IN
+          IF shift >= bits THEN sum ELSE sum + (IF shift < 0 THEN octets[first] \div 2 ^ offset ELSE (octets[first + j] % 2 ^ (IF bits - shift < 8 THEN bits - shift ELSE 8)) * 2 ^ shift)
+    IN WebFold(Part, 0, [j \in 1..((bits + 14) \div 8) |-> j - 1]) % 2 ^ bits])
+LatticeSlices(octets, size) == WebWhole([i \in 1..(Len(octets) \div size) |-> SubSeq(octets, (i - 1) * size + 1, i * size)])
+LatticeSample(name, seed, size, prime) ==
+  LET octets == SpongeOf(name, seed, size)
+      Three(at) == IF prime = KemPrime THEN <<octets[at] + 256 * (octets[at + 1] % 16), octets[at + 1] \div 16 + 16 * octets[at + 2]>>
+                   ELSE <<octets[at] + 256 * octets[at + 1] + 65536 * (octets[at + 2] % 128)>>
+      found == SelectSeq(ConcatMap([i \in 1..(size \div 3) |-> 3 * i - 2], Three), LAMBDA number : number < prime)
+  IN IF Len(found) >= 256 THEN SubSeq(found, 1, 256) ELSE LatticeSample(name, seed, size + 168, prime)
+KemSizes(name) ==
+  CASE name = "ML-KEM-512" -> [rank |-> 2, first |-> 3, wide |-> 10, narrow |-> 4]
+    [] name = "ML-KEM-768" -> [rank |-> 3, first |-> 2, wide |-> 10, narrow |-> 4]
+    [] OTHER -> [rank |-> 4, first |-> 2, wide |-> 11, narrow |-> 5]
+KemMatrix(seed, rank, isTurned) ==
+  WebWhole([i \in 1..rank |-> WebWhole([j \in 1..rank |-> LatticeSample("SHAKE128", seed \o (IF isTurned THEN <<i - 1, j - 1>> ELSE <<j - 1, i - 1>>), 504, KemPrime)])])
+KemNoise(seed, at, spread) ==
+  LET octets == SpongeOf("SHAKE256", Append(seed, at), 64 * spread)
+      Bit(n) == (octets[n \div 8 + 1] \div 2 ^ (n % 8)) % 2
+      Count(from) == IF spread = 2 THEN Bit(from) + Bit(from + 1) ELSE Bit(from) + Bit(from + 1) + Bit(from + 2)
+  IN WebWhole([i \in 1..256 |-> LET from == 2 * spread * (i - 1) IN (Count(from) + KemPrime - Count(from + spread)) % KemPrime])
+KemNoises(seed, from, count, spread) == WebWhole([i \in 1..count |-> KemNoise(seed, from + i - 1, spread)])
+KemShrink(poly, bits) == LatticePack([i \in 1..256 |-> ((poly[i] * 2 ^ bits + 1664) \div KemPrime) % 2 ^ bits], bits)
+KemGrow(octets, bits) == LET values == LatticeUnpack(octets, bits) IN WebWhole([i \in 1..256 |-> (values[i] * KemPrime + 2 ^ (bits - 1)) \div 2 ^ bits])
+KemJoined(parts) == ConcatMap(parts, LAMBDA part : part)
+KemKeys(name, seed) ==
+  LET rank == KemSizes(name).rank
+      spread == KemSizes(name).first
+      both == SpongeOf("SHA3-512", SubSeq(seed, 1, 32) \o <<rank>>, 64)
+      noise == SubSeq(both, 33, 64)
+      secret == LatticeEach(KemNoises(noise, 0, rank, spread), LAMBDA poly : LatticeInto(poly, KemPrime))
+      error == LatticeEach(KemNoises(noise, rank, rank, spread), LAMBDA poly : LatticeInto(poly, KemPrime))
+      matrix == KemMatrix(SubSeq(both, 1, 32), rank, FALSE)
+      sums == [i \in 1..rank |-> LatticePlus(LatticeDot(matrix[i], secret, KemPrime), error[i], KemPrime)]
+  IN [seed |-> seed, secret |-> secret, public |-> KemJoined([i \in 1..rank |-> LatticePack(sums[i], 12)]) \o SubSeq(both, 1, 32)]
+KemPublicSize(name) == 384 * KemSizes(name).rank + 32
+KemCipherSize(name) == LET sizes == KemSizes(name) IN 32 * (sizes.rank * sizes.wide + sizes.narrow)
+KemIsPublic(name, public) ==
+  IF Len(public) # KemPublicSize(name) THEN FALSE
+  ELSE LET values == LatticeUnpack(SubSeq(public, 1, Len(public) - 32), 12) IN \A i \in DOMAIN values : values[i] < KemPrime
+KemHide(name, public, message, coins) ==
+  LET sizes == KemSizes(name)
+      rank == sizes.rank
+      sums == LatticeEach(LatticeSlices(SubSeq(public, 1, 384 * rank), 384), LAMBDA octets : LatticeUnpack(octets, 12))
+      matrix == KemMatrix(SubSeq(public, 384 * rank + 1, 384 * rank + 32), rank, TRUE)
+      once == LatticeEach(KemNoises(coins, 0, rank, sizes.first), LAMBDA poly : LatticeInto(poly, KemPrime))
+      errors == KemNoises(coins, rank, rank, 2)
+      heads == [i \in 1..rank |-> LatticePlus(LatticeBack(LatticeDot(matrix[i], once, KemPrime), KemPrime), errors[i], KemPrime)]
+      tail == LatticePlus(LatticePlus(LatticeBack(LatticeDot(sums, once, KemPrime), KemPrime), KemNoise(coins, 2 * rank, 2), KemPrime), KemGrow(message, 1), KemPrime)
+  IN KemJoined([i \in 1..rank |-> KemShrink(heads[i], sizes.wide)]) \o KemShrink(tail, sizes.narrow)
+KemWrap(name, public, message) ==
+  LET both == SpongeOf("SHA3-512", message \o SpongeOf("SHA3-256", public, 32), 64) IN
+  [secret |-> SubSeq(both, 1, 32), cipher |-> KemHide(name, public, message, SubSeq(both, 33, 64))]
+KemUnwrap(name, key, cipher) ==
+  LET sizes == KemSizes(name)
+      head == 32 * sizes.wide
+      heads == LatticeEach(LatticeSlices(SubSeq(cipher, 1, head * sizes.rank), head), LAMBDA octets : LatticeInto(KemGrow(octets, sizes.wide), KemPrime))
+      tail == KemGrow(SubSeq(cipher, head * sizes.rank + 1, Len(cipher)), sizes.narrow)
+      message == KemShrink(LatticeMinus(tail, LatticeBack(LatticeDot(key.secret, heads, KemPrime), KemPrime), KemPrime), 1)
+      made == KemWrap(name, key.public, message)
+  IN IF made.cipher = cipher THEN made.secret ELSE SpongeOf("SHAKE256", SubSeq(key.seed, 33, 64) \o cipher, 32)
+DsaSizes(name) ==
+  CASE name = "ML-DSA-44" -> [rows |-> 4, columns |-> 4, spread |-> 2, ones |-> 39, tag |-> 32, wide |-> 17, low |-> 95232, hints |-> 80]
+    [] name = "ML-DSA-65" -> [rows |-> 6, columns |-> 5, spread |-> 4, ones |-> 49, tag |-> 48, wide |-> 19, low |-> 261888, hints |-> 55]
+    [] OTHER -> [rows |-> 8, columns |-> 7, spread |-> 2, ones |-> 60, tag |-> 64, wide |-> 19, low |-> 261888, hints |-> 75]
+DsaMatrix(seed, sizes) == WebWhole([i \in 1..sizes.rows |-> WebWhole([j \in 1..sizes.columns |-> LatticeSample("SHAKE128", seed \o <<j - 1, i - 1>>, 840, DsaPrime)])])
+DsaNoise(seed, at, spread, size) ==
+  LET octets == SpongeOf("SHAKE256", seed \o <<at, 0>>, size)
+      halves == [i \in 1..(2 * size) |-> LET octet == octets[(i + 1) \div 2] IN IF i % 2 = 1 THEN octet % 16 ELSE octet \div 16]
+      found == SelectSeq(halves, LAMBDA half : half < (IF spread = 2 THEN 15 ELSE 9))
+  IN IF Len(found) < 256 THEN DsaNoise(seed, at, spread, size + 136)
+     ELSE WebWhole([i \in 1..256 |-> (DsaPrime + spread - (IF spread = 2 THEN found[i] % 5 ELSE found[i])) % DsaPrime])
+DsaLow(number, half) == LET rest == number % (2 * half) IN IF rest > half THEN rest - 2 * half ELSE rest
+DsaParts(number, low) ==
+  LET rest == DsaLow(number, low) IN IF number - rest = DsaPrime - 1 THEN <<0, rest - 1>> ELSE <<(number - rest) \div (2 * low), rest>>
+DsaSigned(number) == IF number > DsaPrime \div 2 THEN number - DsaPrime ELSE number
+DsaIsUnder(polys, limit) == \A i \in DOMAIN polys : \A j \in 1..256 : DsaSigned(polys[i][j]) \in (1 - limit)..(limit - 1)
+DsaKeys(name, seed) ==
+  LET sizes == DsaSizes(name)
+      all == SpongeOf("SHAKE256", seed \o <<sizes.rows, sizes.columns>>, 128)
+      noise == SubSeq(all, 33, 96)
+      Noises(from, count) == WebWhole([i \in 1..count |-> DsaNoise(noise, from + i - 1, sizes.spread, 272)])
+      first == Noises(0, sizes.columns)
+      second == Noises(sizes.columns, sizes.rows)
+      firstInto == LatticeEach(first, LAMBDA poly : LatticeInto(poly, DsaPrime))
+      matrix == DsaMatrix(SubSeq(all, 1, 32), sizes)
+      sums == WebWhole([i \in 1..sizes.rows |-> LatticePlus(LatticeBack(LatticeDot(matrix[i], firstInto, DsaPrime), DsaPrime), second[i], DsaPrime)])
+      High(number) == (number - DsaLow(number, 4096)) \div 8192
+      public == SubSeq(all, 1, 32) \o KemJoined([i \in 1..sizes.rows |-> LatticePack([j \in 1..256 |-> High(sums[i][j])], 10)])
+      lows == [i \in 1..sizes.rows |-> LatticeInto([j \in 1..256 |-> (DsaLow(sums[i][j], 4096) + DsaPrime) % DsaPrime], DsaPrime)]
+  IN [seed |-> seed, public |-> public, secret |-> SubSeq(all, 97, 128), matrix |-> matrix, first |-> firstInto,
+      second |-> LatticeEach(second, LAMBDA poly : LatticeInto(poly, DsaPrime)), low |-> WebWhole(lows), digest |-> SpongeOf("SHAKE256", public, 64)]
+DsaPublicSize(name) == 32 + 320 * DsaSizes(name).rows
+DsaMessage(digest, context, octets) == SpongeOf("SHAKE256", digest \o <<0, Len(context)>> \o context \o octets, 64)
+DsaNext(octets, at, top) == IF at > Len(octets) THEN at ELSE IF octets[at] <= top THEN at ELSE DsaNext(octets, at + 1, top)
+DsaBall(seed, ones, size) ==
+  LET octets == SpongeOf("SHAKE256", seed, size)
+      Sign(i) == IF (octets[i \div 8 + 1] \div 2 ^ (i % 8)) % 2 = 1 THEN DsaPrime - 1 ELSE 1
+      Step(acc, i) ==
+        LET top == 256 - ones + i - 1
+            at == DsaNext(octets, acc.at, top)
+            place == octets[at] + 1
+        IN IF at > size THEN [acc EXCEPT !.at = at] ELSE [at |-> at + 1, poly |-> WebWhole([acc.poly EXCEPT ![top + 1] = acc.poly[place], ![place] = Sign(i - 1)])]
+      done == WebFold(Step, [at |-> 9, poly |-> LatticeZero], [i \in 1..ones |-> i])
+  IN IF done.at > size + 1 THEN DsaBall(seed, ones, size + 136) ELSE done.poly
+DsaHighPack(polys, sizes) == KemJoined([i \in DOMAIN polys |-> LatticePack(polys[i], IF sizes.low = 95232 THEN 6 ELSE 4)])
+DsaHintPack(hints, sizes) ==
+  LET places == [i \in DOMAIN hints |-> SelectSeq([j \in 1..256 |-> j - 1], LAMBDA j : hints[i][j + 1])]
+      all == KemJoined(places)
+      counts == WebFold(LAMBDA list, i : Append(list, (IF list = <<>> THEN 0 ELSE list[Len(list)]) + Len(places[i])), <<>>, [i \in DOMAIN places |-> i])
+  IN all \o Repeat(0, sizes.hints - Len(all)) \o counts
+DsaHintUnpack(octets, sizes) ==
+  LET counts == [i \in 0..sizes.rows |-> IF i = 0 THEN 0 ELSE octets[sizes.hints + i]]
+      isWhole == IF \E i \in 1..sizes.rows : counts[i] < counts[i - 1] \/ counts[i] > sizes.hints THEN FALSE
+                 ELSE (\A i \in 1..sizes.rows : \A j \in (counts[i - 1] + 2)..counts[i] : octets[j - 1] < octets[j]) /\ \A j \in (counts[sizes.rows] + 1)..sizes.hints : octets[j] = 0
+      Places(i) == {octets[j] : j \in (counts[i - 1] + 1)..counts[i]}
+  IN IF ~isWhole THEN Empty ELSE WebWhole([i \in 1..sizes.rows |-> LET places == Places(i) IN WebWhole([j \in 1..256 |-> (j - 1) \in places])])
+DsaTry(sizes, key, message, seed, count) ==
+  LET bits == sizes.wide + 1
+      top == 2 ^ sizes.wide
+      Mask(i) == LET at == count + i - 1
+                     values == LatticeUnpack(SpongeOf("SHAKE256", seed \o <<at % 256, at \div 256>>, 32 * bits), bits)
+                 IN WebWhole([j \in 1..256 |-> (top - values[j] + DsaPrime) % DsaPrime])
+      masks == WebWhole([i \in 1..sizes.columns |-> Mask(i)])
+      masksInto == LatticeEach(masks, LAMBDA poly : LatticeInto(poly, DsaPrime))
+      sums == WebWhole([i \in 1..sizes.rows |-> LatticeBack(LatticeDot(key.matrix[i], masksInto, DsaPrime), DsaPrime)])
+      High(poly) == WebWhole([j \in 1..256 |-> DsaParts(poly[j], sizes.low)[1]])
+      Low(poly) == WebWhole([j \in 1..256 |-> (DsaParts(poly[j], sizes.low)[2] + DsaPrime) % DsaPrime])
+      tag == SpongeOf("SHAKE256", message \o DsaHighPack(LatticeEach(sums, High), sizes), sizes.tag)
+      ball == LatticeInto(DsaBall(tag, sizes.ones, 136), DsaPrime)
+      Under(polys) == LatticeEach(polys, LAMBDA poly : LatticeBack(LatticeJoin(ball, poly, DsaPrime), DsaPrime))
+      answer == LatticePlusEach(masks, Under(key.first), DsaPrime)
+      rests == LatticeMinusEach(sums, Under(key.second), DsaPrime)
+      lows == Under(key.low)
+      highs == LatticeEach(rests, High)
+      moved == LatticeEach(LatticePlusEach(rests, lows, DsaPrime), High)
+      hints == WebWhole([i \in 1..sizes.rows |-> WebWhole([j \in 1..256 |-> highs[i][j] # moved[i][j]])])
+      total == WebFold(LAMBDA sum, i : sum + Cardinality({j \in 1..256 : hints[i][j]}), 0, [i \in 1..sizes.rows |-> i])
+      slack == sizes.ones * sizes.spread
+      isGood == IF ~DsaIsUnder(answer, top - slack) THEN FALSE ELSE IF ~DsaIsUnder(LatticeEach(rests, Low), sizes.low - slack) THEN FALSE
+                ELSE IF ~DsaIsUnder(lows, sizes.low) THEN FALSE ELSE total <= sizes.hints
+  IN IF ~isGood THEN DsaTry(sizes, key, message, seed, count + sizes.columns)
+     ELSE tag \o KemJoined([i \in 1..sizes.columns |-> LatticePack([j \in 1..256 |-> top - DsaSigned(answer[i][j])], bits)]) \o DsaHintPack(hints, sizes)
+DsaSign(name, key, context, octets, random) ==
+  LET message == DsaMessage(key.digest, context, octets) IN DsaTry(DsaSizes(name), key, message, SpongeOf("SHAKE256", key.secret \o random \o message, 64), 0)
+DsaVerify(name, public, context, octets, signature) ==
+  LET sizes == DsaSizes(name)
+      bits == sizes.wide + 1
+      top == 2 ^ sizes.wide
+      answerSize == 32 * bits * sizes.columns
+      isSized == Len(signature) = sizes.tag + answerSize + sizes.hints + sizes.rows
+      tag == SubSeq(signature, 1, sizes.tag)
+      answer == LatticeEach(LatticeSlices(SubSeq(signature, sizes.tag + 1, sizes.tag + answerSize), 32 * bits),
+                            LAMBDA slice : LET values == LatticeUnpack(slice, bits) IN WebWhole([j \in 1..256 |-> (top - values[j] + DsaPrime) % DsaPrime]))
+      hints == DsaHintUnpack(SubSeq(signature, sizes.tag + answerSize + 1, Len(signature)), sizes)
+      matrix == DsaMatrix(SubSeq(public, 1, 32), sizes)
+      highs == LatticeEach(LatticeSlices(SubSeq(public, 33, Len(public)), 320),
+                           LAMBDA slice : LET values == LatticeUnpack(slice, 10) IN LatticeInto(WebWhole([j \in 1..256 |-> values[j] * 8192]), DsaPrime))
+      message == DsaMessage(SpongeOf("SHAKE256", public, 64), context, octets)
+      ball == LatticeInto(DsaBall(tag, sizes.ones, 136), DsaPrime)
+      answerInto == LatticeEach(answer, LAMBDA poly : LatticeInto(poly, DsaPrime))
+      count == (DsaPrime - 1) \div (2 * sizes.low)
+      Hinted(number, isMoved) ==
+        LET parts == DsaParts(number, sizes.low) IN IF ~isMoved THEN parts[1] ELSE IF parts[2] > 0 THEN (parts[1] + 1) % count ELSE (parts[1] + count - 1) % count
+      Row(i) == LET sum == LatticeBack(LatticeMinus(LatticeDot(matrix[i], answerInto, DsaPrime), LatticeJoin(ball, highs[i], DsaPrime), DsaPrime), DsaPrime)
+                IN WebWhole([j \in 1..256 |-> Hinted(sum[j], hints[i][j])])
+  IN IF ~isSized THEN FALSE ELSE IF hints = Empty THEN FALSE ELSE IF ~DsaIsUnder(answer, top - sizes.ones * sizes.spread) THEN FALSE
+     ELSE SpongeOf("SHAKE256", message \o DsaHighPack(WebWhole([i \in 1..sizes.rows |-> Row(i)]), sizes), sizes.tag) = tag
+DuoSizes(name) ==
+  CASE name = "MLKEM768-P256" -> [kem |-> "ML-KEM-768", group |-> "P-256", seed |-> 128, point |-> 65, label |-> N("MLKEM768-P256")]
+    [] name = "MLKEM768-X25519" -> [kem |-> "ML-KEM-768", group |-> "X25519", seed |-> 32, point |-> 32, label |-> <<92, 46, 47, 47, 94, 92>>]
+    [] OTHER -> [kem |-> "ML-KEM-1024", group |-> "P-384", seed |-> 48, point |-> 97, label |-> N("MLKEM1024-P384")]
+DuoScalar(group, seed) ==
+  LET curve == CurveOf(group)
+      number == BigFrom(SubSeq(seed, 1, curve.size))
+  IN IF group = "X25519" THEN seed ELSE IF Len(seed) < curve.size THEN Empty
+     ELSE IF number = <<>> \/ ~BigLess(number, curve.order.modulus) THEN DuoScalar(group, SubSeq(seed, curve.size + 1, Len(seed))) ELSE number
+DuoElement(group, scalar) ==
+  LET curve == CurveOf(group) IN IF group = "X25519" THEN LadderPublic(group, scalar) ELSE CurveWrite(curve, CurvePlain(curve, CurveTimes(curve, scalar, curve.start)))
+DuoShared(group, scalar, element) ==
+  LET curve == CurveOf(group)
+      point == CurveRead(curve, element)
+  IN IF group = "X25519" THEN LadderTimes(group, scalar, element) ELSE IF point = Empty THEN Empty ELSE BigTo(CurvePlain(curve, CurveTimes(curve, scalar, point)).x, curve.size)
+DuoKeys(name, seed) ==
+  LET sizes == DuoSizes(name)
+      all == SpongeOf("SHAKE256", seed, 64 + sizes.seed)
+      key == KemKeys(sizes.kem, SubSeq(all, 1, 64))
+      scalar == DuoScalar(sizes.group, SubSeq(all, 65, 64 + sizes.seed))
+  IN IF scalar = Empty THEN Empty ELSE LET element == DuoElement(sizes.group, scalar) IN [seed |-> seed, kem |-> key, scalar |-> scalar, element |-> element, public |-> key.public \o element]
+DuoPublicSize(name) == LET sizes == DuoSizes(name) IN KemPublicSize(sizes.kem) + sizes.point
+DuoCipherSize(name) == LET sizes == DuoSizes(name) IN KemCipherSize(sizes.kem) + sizes.point
+DuoJoin(sizes, secret, shared, cipher, element) == SpongeOf("SHA3-256", secret \o shared \o cipher \o element \o sizes.label, 32)
+DuoWrap(name, public, random) ==
+  LET sizes == DuoSizes(name)
+      size == KemPublicSize(sizes.kem)
+      head == SubSeq(public, 1, size)
+      element == SubSeq(public, size + 1, Len(public))
+      scalar == DuoScalar(sizes.group, SubSeq(random, 33, 32 + sizes.seed))
+      shared == DuoShared(sizes.group, scalar, element)
+      cipher == DuoElement(sizes.group, scalar)
+      made == KemWrap(sizes.kem, head, SubSeq(random, 1, 32))
+  IN IF ~KemIsPublic(sizes.kem, head) \/ scalar = Empty THEN Empty ELSE IF shared = Empty THEN Empty
+     ELSE [secret |-> DuoJoin(sizes, made.secret, shared, cipher, element), cipher |-> made.cipher \o cipher]
+DuoUnwrap(name, key, cipher) ==
+  LET sizes == DuoSizes(name)
+      size == KemCipherSize(sizes.kem)
+      element == SubSeq(cipher, size + 1, Len(cipher))
+      shared == DuoShared(sizes.group, key.scalar, element)
+  IN IF shared = Empty THEN Empty ELSE DuoJoin(sizes, KemUnwrap(sizes.kem, key.kem, SubSeq(cipher, 1, size)), shared, element, key.element)
+OctetsOf(number) == IF number = 0 THEN <<>> ELSE OctetsOf(number \div 256) \o <<number % 256>>
+SpongeSize(number, isLeft) ==
+  LET octets == IF number = 0 THEN <<0>> ELSE OctetsOf(number) IN IF isLeft THEN <<Len(octets)>> \o octets ELSE Append(octets, Len(octets))
+SpongeText(octets, bits) == SpongeSize(bits, TRUE) \o octets
+SpongeFill(octets, rate) == LET all == SpongeSize(rate, TRUE) \o octets IN all \o Repeat(0, (rate - (Len(all) % rate)) % rate)
+SpongeRate(name) == IF name \in {"cSHAKE128", "TurboSHAKE128", "KT128", "KMAC128"} THEN 168 ELSE 136
+SpongeCut(octets, bits) == IF bits % 8 = 0 THEN octets ELSE [octets EXCEPT ![Len(octets)] = @ % 2 ^ (bits % 8)]
+SpongeNamed(octets, rate, function, custom, bits) ==
+  LET size == (bits + 7) \div 8
+      head == SpongeFill(SpongeText(function, 8 * Len(function)) \o SpongeText(custom, 8 * Len(custom)), rate)
+  IN IF bits = 0 THEN <<>> ELSE SpongeCut(IF function = <<>> /\ custom = <<>> THEN SpongeRun(octets, rate, 31, 24, size) ELSE SpongeRun(head \o octets, rate, 4, 24, size), bits)
+SpongeMac(name, key, keyBits, octets, custom, bits) ==
+  LET rate == SpongeRate(name) IN SpongeNamed(SpongeFill(SpongeText(key, keyBits), rate) \o octets \o SpongeSize(bits, FALSE), rate, N("KMAC"), custom, bits)
+SpongeTree(octets, rate, custom, size) ==
+  LET all == octets \o custom \o Append(OctetsOf(Len(custom)), Len(OctetsOf(Len(custom))))
+      count == (Len(all) + 8191) \div 8192
+      Leaf(i) == SpongeRun(FetchAt(all, 8192 * i + 1, 8192), rate, 11, 12, IF rate = 168 THEN 32 ELSE 64)
+      node == SubSeq(all, 1, 8192) \o <<3, 0, 0, 0, 0, 0, 0, 0>> \o ConcatMap([i \in 1..(count - 1) |-> i], Leaf) \o Append(OctetsOf(count - 1), Len(OctetsOf(count - 1))) \o <<255, 255>>
+  IN IF count = 1 THEN SpongeRun(all, rate, 7, 12, size) ELSE SpongeRun(node, rate, 6, 12, size)
+ChaWord(octets, at) == <<octets[at + 3] * 256 + octets[at + 2], octets[at + 1] * 256 + octets[at]>>
+ChaOctets(word) == <<word[2] % 256, word[2] \div 256, word[1] % 256, word[1] \div 256>>
+ChaTurn(state, places) ==
+  LET a == DigestSum(<<state[places[1]], state[places[2]]>>)
+      d == WebWhole(DigestShift(DigestXor(state[places[4]], a), 16, TRUE))
+      c == DigestSum(<<state[places[3]], d>>)
+      b == WebWhole(DigestShift(DigestXor(state[places[2]], c), 20, TRUE))
+      nextA == DigestSum(<<a, b>>)
+      nextD == WebWhole(DigestShift(DigestXor(d, nextA), 24, TRUE))
+      nextC == DigestSum(<<c, nextD>>)
+      nextB == WebWhole(DigestShift(DigestXor(b, nextC), 25, TRUE))
+  IN WebWhole([state EXCEPT ![places[1]] = nextA, ![places[2]] = nextB, ![places[3]] = nextC, ![places[4]] = nextD])
+ChaBlock(key, iv, count) ==
+  LET start == <<<<24944, 30821>>, <<13088, 25710>>, <<31074, 11570>>, <<27424, 25972>>>> \o [i \in 1..8 |-> ChaWord(key, 4 * i - 3)]
+               \o <<<<count \div 65536, count % 65536>>>> \o [i \in 1..3 |-> ChaWord(iv, 4 * i - 3)]
+      done == WebFold(LAMBDA state, i : ChaTurn(state, ChaPlaces[((i - 1) % 8) + 1]), start, [i \in 1..80 |-> i])
+  IN ConcatMap([i \in 1..16 |-> DigestSum(<<start[i], done[i]>>)], ChaOctets)
+ChaCover(key, iv, octets) ==
+  LET Part(i) == LET part == FetchAt(octets, 64 * i - 63, 64) IN DigestXor(part, ChaBlock(key, iv, i)) IN ConcatMap([i \in 1..((Len(octets) + 63) \div 64) |-> i], Part)
+PolyTag(key, octets) ==
+  LET factor == BigFromLow([i \in 1..16 |-> CASE i \in {4, 8, 12, 16} -> key[i] % 16 [] i \in {5, 9, 13} -> key[i] - (key[i] % 4) [] OTHER -> key[i]])
+      Step(sum, i) == BigTimes(PolyRing, BNAdd(sum, BigFromLow(Append(FetchAt(octets, 16 * i - 15, 16), 1))), factor)
+      sum == WebFold(Step, <<>>, [i \in 1..((Len(octets) + 15) \div 16) |-> i])
+  IN BigToLow(BNLowBits(BNAdd(sum, BigFromLow(SubSeq(key, 17, 32))), 128), 16)
+ChaTag(key, iv, extra, covered) ==
+  LET Filled(octets) == octets \o Repeat(0, (16 - (Len(octets) % 16)) % 16)
+      Size(octets) == BigToLow(BNFromInt(Len(octets)), 8)
+  IN PolyTag(ChaBlock(key, iv, 0), Filled(extra) \o Filled(covered) \o Size(extra) \o Size(covered))
+OcbDouble(block) == [i \in 1..16 |-> LET twice == ((block[i] * 2) % 256) + (IF i = 16 THEN 0 ELSE block[i + 1] \div 128) IN IF i = 16 /\ block[1] >= 128 THEN BitwiseInt("xor", twice, 135) ELSE twice]
+OcbZeros(i) == IF i % 2 = 1 THEN 0 ELSE 1 + OcbZeros(i \div 2)
+OcbOffsets(keys, first, count) ==
+  LET dollar == WebWhole(OcbDouble(CipherBlock(keys, Repeat(0, 16))))
+      lows == WebFold(LAMBDA list, i : Append(list, WebWhole(OcbDouble(list[Len(list)]))), <<WebWhole(OcbDouble(dollar))>>, [i \in 1..24 |-> i])
+  IN WebFold(LAMBDA list, i : Append(list, WebWhole(DigestXor(list[i], lows[OcbZeros(i) + 1]))), <<first>>, [i \in 1..count |-> i])
+OcbFilled(part) == Append(part, 128) \o Repeat(0, 15 - Len(part))
+OcbHash(keys, extra) ==
+  LET count == Len(extra) \div 16
+      star == CipherBlock(keys, Repeat(0, 16))
+      offsets == OcbOffsets(keys, Repeat(0, 16), count)
+      sum == WebFold(LAMBDA total, i : WebWhole(DigestXor(total, CipherBlock(keys, DigestXor(SubSeq(extra, 16 * i - 15, 16 * i), offsets[i + 1])))), Repeat(0, 16), [i \in 1..count |-> i])
+      rest == SubSeq(extra, 16 * count + 1, Len(extra))
+  IN IF rest = <<>> THEN sum ELSE WebWhole(DigestXor(sum, CipherBlock(keys, DigestXor(OcbFilled(rest), DigestXor(offsets[count + 1], star)))))
+OcbStart(keys, iv, tagBits) ==
+  LET nonce == Repeat(0, 15 - Len(iv)) \o <<1>> \o iv
+      whole == [nonce EXCEPT ![1] = @ + 2 * (tagBits % 128)]
+      bottom == whole[16] % 64
+      top == CipherBlock(keys, [whole EXCEPT ![16] = @ - bottom])
+      stretch == top \o [i \in 1..8 |-> BitwiseInt("xor", top[i], top[i + 1])]
+      by == bottom % 8
+  IN WebWhole([i \in 1..16 |-> LET at == i + bottom \div 8 IN ((stretch[at] * 2 ^ by) % 256) + (stretch[at + 1] \div 2 ^ (8 - by))])
+OcbRun(key, iv, extra, octets, tagBits, isBack) ==
+  LET keys == CipherKeys(key)
+      count == Len(octets) \div 16
+      star == CipherBlock(keys, Repeat(0, 16))
+      offsets == OcbOffsets(keys, OcbStart(keys, iv, tagBits), count)
+      Block(i) == LET mixed == DigestXor(SubSeq(octets, 16 * i - 15, 16 * i), offsets[i + 1])
+                  IN WebWhole(DigestXor(offsets[i + 1], IF isBack THEN CipherUnblock(keys, mixed) ELSE CipherBlock(keys, mixed)))
+      rest == SubSeq(octets, 16 * count + 1, Len(octets))
+      last == WebWhole(DigestXor(offsets[count + 1], star))
+      final == IF rest = <<>> THEN offsets[count + 1] ELSE last
+      made == KemJoined([i \in 1..count |-> Block(i)]) \o DigestXor(rest, CipherBlock(keys, last))
+      plain == IF isBack THEN made ELSE octets
+      sum == WebFold(LAMBDA total, i : WebWhole(DigestXor(total, SubSeq(plain, 16 * i - 15, 16 * i))), Repeat(0, 16), [i \in 1..count |-> i])
+      checked == IF rest = <<>> THEN sum ELSE DigestXor(sum, OcbFilled(SubSeq(plain, 16 * count + 1, Len(plain))))
+      tag == DigestXor(CipherBlock(keys, DigestXor(DigestXor(checked, final), OcbDouble(star))), OcbHash(keys, extra))
+  IN [octets |-> made, tag |-> SubSeq(tag, 1, tagBits \div 8)]
+BlakeMix(sums, words, count, isLast) ==
+  LET mixed == DigestWords(DigestStart, 4, 1, 4)
+      Low(word) == DigestXor(word, <<0, 0, count \div 65536, count % 65536>>)
+      start == sums \o [i \in 1..8 |-> CASE i = 5 -> WebWhole(Low(mixed[i])) [] i = 7 /\ isLast -> WebWhole(DigestNot(mixed[i])) [] OTHER -> mixed[i]]
+      Step(state, i) ==
+        LET order == BlakeOrders[(((i - 1) \div 8) % 10) + 1]
+            at == (i - 1) % 8
+        IN BlakeTurn(state, ChaPlaces[at + 1], LAMBDA x, y, z : DigestSum(<<x, y, z>>), words[order[2 * at + 1]], words[order[2 * at + 2]])
+      done == WebFold(Step, start, [i \in 1..96 |-> i])
+  IN WebWhole([i \in 1..8 |-> WebWhole(DigestXor(DigestXor(sums[i], done[i]), done[i + 8]))])
+BlakeOf(octets, size) ==
+  LET mixed == DigestWords(DigestStart, 4, 1, 4)
+      count == IF octets = <<>> THEN 1 ELSE (Len(octets) + 127) \div 128
+      filled == octets \o Repeat(0, 128 * count - Len(octets))
+      start == [mixed EXCEPT ![1] = WebWhole(DigestXor(@, <<0, 0, 257, size>>))]
+      Step(sums, i) == BlakeMix(sums, [j \in 1..16 |-> SpongeLane(filled, 128 * (i - 1) + 8 * j - 7)], IF i = count THEN Len(octets) ELSE 128 * i, i = count)
+  IN SubSeq(SpongeLanes(WebFold(Step, start, [i \in 1..count |-> i]), 64), 1, size)
+ArgonLow(number) == BigToLow(number, 4)
+ArgonSum(one, other, none) ==
+  LET Low(word) == BigFrom(<<word[3] \div 256, word[3] % 256, word[4] \div 256, word[4] % 256>>)
+      product == BigToLow(BNLowBits(BNMulSmall(BNMul(Low(one), Low(other)), 2), 64), 8)
+  IN DigestSum(<<one, other, SpongeLane(product, 1)>>)
+ArgonMix(one, other) ==
+  LET joined == WebWhole([i \in 1..128 |-> WebWhole(DigestXor(one[i], other[i]))])
+      Round(state, places) == WebFold(LAMBDA words, turn : BlakeTurn(words, [i \in 1..4 |-> places[turn[i]]], ArgonSum, <<>>, <<>>), state, ChaPlaces)
+      rows == WebFold(LAMBDA state, i : Round(state, [j \in 1..16 |-> 16 * (i - 1) + j]), joined, [i \in 1..8 |-> i])
+      done == WebFold(LAMBDA state, i : Round(state, [j \in 1..16 |-> 16 * ((j - 1) \div 2) + 2 * (i - 1) + ((j - 1) % 2) + 1]), rows, [i \in 1..8 |-> i])
+  IN WebWhole([i \in 1..128 |-> WebWhole(DigestXor(joined[i], done[i]))])
+ArgonHash(octets, size) ==
+  LET count == (size + 31) \div 32 - 2
+      parts == WebFold(LAMBDA list, i : Append(list, BlakeOf(list[i], 64)), <<BlakeOf(ArgonLow(BNFromInt(size)) \o octets, 64)>>, [i \in 1..(count - 1) |-> i])
+  IN IF size <= 64 THEN BlakeOf(ArgonLow(BNFromInt(size)) \o octets, size)
+     ELSE ConcatMap([i \in 1..count |-> SubSeq(parts[i], 1, 32)], LAMBDA part : part) \o BlakeOf(parts[count], size - 32 * count)
+ArgonChoices(pass, lane, slice, size, passes, type, span) ==
+  LET Word(number) == <<0, 0, number \div 65536, number % 65536>>
+      none == Repeat(Repeat(0, 4), 128)
+      Block(i) == ArgonMix(none, ArgonMix(none, <<Word(pass), Word(lane), Word(slice), Word(size), Word(passes), Word(type), Word(i)>> \o Repeat(Repeat(0, 4), 121)))
+  IN ConcatMap([i \in 1..((span + 127) \div 128) |-> i], Block)
+ArgonFill(starts, lanes, columns, passes, type) ==
+  LET span == columns \div 4
+      Segment(memory, i) ==
+        LET lane == (i - 1) % lanes
+            slice == ((i - 1) \div lanes) % 4
+            pass == (i - 1) \div (4 * lanes)
+            isBlind == type = 1 \/ (type = 2 /\ pass = 0 /\ slice < 2)
+            choices == IF isBlind THEN ArgonChoices(pass, lane, slice, lanes * columns, passes, type, span) ELSE <<>>
+            Step(state, index) ==
+              LET column == slice * span + index
+                  before == state[lane * columns + ((column + columns - 1) % columns) + 1]
+                  word == IF isBlind THEN choices[index + 1] ELSE before[1]
+                  Whole(high, low) == BigFrom(<<high \div 256, high % 256, low \div 256, low % 256>>)
+                  chosen == IF pass = 0 /\ slice = 0 THEN lane ELSE BNToInt(BigRest(Whole(word[1], word[2]), BNFromInt(lanes)))
+                  known == (IF pass = 0 THEN slice * span ELSE columns - span) + (IF chosen = lane THEN index - 1 ELSE IF index = 0 THEN -1 ELSE 0)
+                  random == Whole(word[3], word[4])
+                  back == BNToInt(BNShiftRight(BNMul(BNFromInt(known), BNShiftRight(BNMul(random, random), 32)), 32))
+                  place == ((IF pass = 0 \/ slice = 3 THEN 0 ELSE (slice + 1) * span) + known - 1 - back) % columns
+                  made == ArgonMix(before, state[chosen * columns + place + 1])
+                  at == lane * columns + column + 1
+              IN [state EXCEPT ![at] = IF pass = 0 THEN made ELSE WebWhole([j \in 1..128 |-> WebWhole(DigestXor(made[j], state[at][j]))])]
+        IN WebFold(Step, memory, IF pass = 0 /\ slice = 0 THEN [index \in 1..(span - 2) |-> index + 1] ELSE [index \in 1..span |-> index - 1])
+      memory == WebFold(Segment, starts, [i \in 1..(4 * lanes * passes) |-> i])
+  IN WebFold(LAMBDA sum, lane : WebWhole([j \in 1..128 |-> WebWhole(DigestXor(sum[j], memory[lane * columns][j]))]), memory[columns], [i \in 1..(lanes - 1) |-> i + 1])
+ArgonOf(type, password, nonce, lanes, memory, passes, secret, extra, size) ==
+  LET Low(number) == ArgonLow(BNFromInt(number))
+      Text(octets) == Low(Len(octets)) \o octets
+      seed == BlakeOf(Low(lanes) \o Low(size) \o Low(memory) \o Low(passes) \o Low(19) \o Low(type) \o Text(password) \o Text(nonce) \o Text(secret) \o Text(extra), 64)
+      columns == 4 * (memory \div (4 * lanes))
+      Start(lane, column) == LET octets == ArgonHash(seed \o Low(column) \o Low(lane), 1024) IN WebWhole([i \in 1..128 |-> SpongeLane(octets, 8 * i - 7)])
+      starts == WebWhole([i \in 1..(lanes * columns) |-> LET column == (i - 1) % columns IN IF column < 2 THEN Start((i - 1) \div columns, column) ELSE Repeat(Repeat(0, 4), 128)])
+  IN ArgonHash(SpongeLanes(ArgonFill(starts, lanes, columns, passes, type), 1024), size)
+WebWhole(items) == items \o <<>>
+SpongeRound(state, i) ==
+  LET sums == WebWhole([x \in 1..5 |-> DigestXor(DigestXor(DigestXor(state[x], state[x + 5]), DigestXor(state[x + 10], state[x + 15])), state[x + 20])])
+      spread == WebWhole([x \in 1..5 |-> DigestXor(sums[((x + 3) % 5) + 1], DigestShift(sums[(x % 5) + 1], 63, TRUE))])
+      turned == WebWhole([at \in 1..25 |-> LET x == (at - 1) % 5 IN DigestShift(DigestXor(state[at], spread[x + 1]), (64 - SpongeTurns[at]) % 64, TRUE)])
+      moved == WebWhole([at \in 1..25 |-> LET x == (at - 1) % 5
+                                     y == (at - 1) \div 5
+                                 IN turned[((x + 3 * y) % 5) + 5 * x + 1]])
+      mixed == WebWhole([at \in 1..25 |-> LET x == (at - 1) % 5
+                                     row == at - 1 - x
+                                 IN DigestXor(moved[at], DigestAnd(DigestNot(moved[row + ((x + 1) % 5) + 1]), moved[row + ((x + 2) % 5) + 1]))])
+  IN [mixed EXCEPT ![1] = DigestXor(@, SpongeRounds[i])]
+SpongeMix(state, rounds) == WebFold(SpongeRound, state, [i \in 1..rounds |-> 24 - rounds + i])
+SpongeLane(octets, at) == [j \in 1..4 |-> octets[at + 9 - 2 * j] * 256 + octets[at + 8 - 2 * j]]
+SpongeLanes(state, rate) ==
+  ConcatMap(SubSeq(state, 1, rate \div 8), LAMBDA lane : <<lane[4] % 256, lane[4] \div 256, lane[3] % 256, lane[3] \div 256, lane[2] % 256, lane[2] \div 256, lane[1] % 256, lane[1] \div 256>>)
+SpongeSqueeze(state, rate, rounds, size, acc) ==
+  LET next == acc \o SpongeLanes(state, rate) IN IF Len(next) >= size THEN SubSeq(next, 1, size) ELSE SpongeSqueeze(SpongeMix(state, rounds), rate, rounds, size, next)
+SpongeRun(octets, rate, suffix, rounds, size) ==
+  LET rest == rate - 1 - (Len(octets) % rate)
+      padded == octets \o (IF rest = 0 THEN <<suffix + 128>> ELSE <<suffix>> \o Repeat(0, rest - 1) \o <<128>>)
+      Step(state, i) ==
+        SpongeMix([at \in 1..25 |-> IF 8 * at > rate THEN state[at] ELSE DigestXor(state[at], SpongeLane(padded, (i - 1) * rate + 8 * at - 7))], rounds)
+  IN SpongeSqueeze(WebFold(Step, [at \in 1..25 |-> <<0, 0, 0, 0>>], [i \in 1..(Len(padded) \div rate) |-> i]), rate, rounds, size, <<>>)
+SpongeOf(name, octets, size) ==
+  CASE name = "SHAKE128" -> SpongeRun(octets, 168, 31, 24, size)
+    [] name = "SHAKE256" -> SpongeRun(octets, 136, 31, 24, size)
+    [] name = "SHA3-256" -> SpongeRun(octets, 136, 6, 24, 32)
+    [] name = "SHA3-384" -> SpongeRun(octets, 104, 6, 24, 48)
+    [] name = "SHA3-512" -> SpongeRun(octets, 72, 6, 24, 64)
 ====

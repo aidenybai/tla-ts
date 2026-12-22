@@ -62,6 +62,10 @@ import {
   valuesEqual,
 } from "./values";
 
+import { ARGON_HALVES, fillArgon, getBlake } from "./web-argon";
+import { getDigest, stretchDigest } from "./web-digests";
+import { runSponge } from "./web-sponge";
+
 type CallReplaced = (name: string, args: Value[], context: Context | undefined) => Value;
 
 const getType = (value: Value | undefined) => {
@@ -2779,6 +2783,153 @@ export interface HostLearner {
   keys: Value[];
 }
 
+const getOctets = (value: Value | undefined) => {
+  const items = getTuple(value);
+  if (items === undefined) return undefined;
+  const octets = new Uint8Array(items.length);
+  for (let index = 0; index < items.length; index++) {
+    const item = items[index];
+    if (typeof item !== "number") return undefined;
+    octets[index] = item;
+    if (octets[index] !== item) return undefined;
+  }
+  return octets;
+};
+
+const getNatural = (value: Value | undefined) => {
+  const limbs = getLimbs(value);
+  if (limbs === undefined) return undefined;
+  let natural = 0n;
+  for (let index = limbs.length - 1; index >= 0; index--) {
+    natural = (natural << 15n) | BigInt(limbs[index]);
+  }
+  return natural;
+};
+
+const raisePower = (base: bigint, exponent: bigint, modulus: bigint) => {
+  let power = 1n;
+  let square = base % modulus;
+  for (let rest = exponent; rest > 0n; rest >>= 1n) {
+    if (rest & 1n) power = (power * square) % modulus;
+    square = (square * square) % modulus;
+  }
+  return power;
+};
+
+const createNatural = (natural: bigint) => {
+  const limbs: number[] = [];
+  for (let rest = natural; rest > 0n; rest >>= 15n) limbs.push(Number(rest & 32767n));
+  return createTuple(limbs);
+};
+
+const readBlock = (value: Value, memory: Uint32Array, start: number) => {
+  const words = getTuple(value);
+  if (words === undefined || words.length * 2 !== ARGON_HALVES) return false;
+  for (let index = 0; index < words.length; index++) {
+    const parts = getTuple(words[index]);
+    if (parts === undefined || parts.length !== 4) return false;
+    const top = parts[0];
+    const high = parts[1];
+    const middle = parts[2];
+    const low = parts[3];
+    if (
+      typeof top !== "number" ||
+      typeof high !== "number" ||
+      typeof middle !== "number" ||
+      typeof low !== "number"
+    ) {
+      return false;
+    }
+    memory[start + 2 * index] = middle * 65536 + low;
+    memory[start + 2 * index + 1] = top * 65536 + high;
+  }
+  return true;
+};
+
+const createBlock = (halves: Uint32Array) =>
+  createTuple(
+    Array.from({ length: halves.length / 2 }, (_value, index) => {
+      const low = halves[2 * index];
+      const high = halves[2 * index + 1];
+      return createTuple([high >>> 16, high & 0xffff, low >>> 16, low & 0xffff]);
+    }),
+  );
+
+const createWebOperators = (callReplaced: CallReplaced): Builtin[] => {
+  const define = createDefine(callReplaced);
+  return [
+    define("DigestOf", 2, (args) => {
+      const name = getValue(args[0]);
+      const octets = getOctets(getValue(args[1]));
+      const digest =
+        typeof name === "string" && octets !== undefined ? getDigest(name, octets) : undefined;
+      return digest && createTuple([...digest]);
+    }),
+    define("StretchFrom", 5, (args) => {
+      const name = getValue(args[0]);
+      const padded = getOctets(getValue(args[1]));
+      const last = getOctets(getValue(args[2]));
+      const sum = getOctets(getValue(args[3]));
+      const count = getValue(args[4]);
+      if (typeof name !== "string" || typeof count !== "number") return undefined;
+      if (padded === undefined || last === undefined || sum === undefined) return undefined;
+      const stretched = stretchDigest(name, padded, last, sum, count);
+      return stretched && createTuple([...stretched]);
+    }),
+    define("SpongeRun", 5, (args) => {
+      const octets = getOctets(getValue(args[0]));
+      const rate = getValue(args[1]);
+      const suffix = getValue(args[2]);
+      const rounds = getValue(args[3]);
+      const size = getValue(args[4]);
+      return octets === undefined ||
+        typeof rate !== "number" ||
+        typeof suffix !== "number" ||
+        typeof rounds !== "number" ||
+        typeof size !== "number"
+        ? undefined
+        : createTuple([...runSponge(octets, rate, suffix, rounds, size)]);
+    }),
+    define("BlakeOf", 2, (args) => {
+      const octets = getOctets(getValue(args[0]));
+      const size = getValue(args[1]);
+      return octets === undefined || typeof size !== "number"
+        ? undefined
+        : createTuple([...getBlake(octets, size)]);
+    }),
+    define("ArgonFill", 5, (args) => {
+      const starts = getTuple(getValue(args[0]));
+      const lanes = getValue(args[1]);
+      const columns = getValue(args[2]);
+      const passes = getValue(args[3]);
+      const type = getValue(args[4]);
+      if (
+        starts === undefined ||
+        typeof lanes !== "number" ||
+        typeof columns !== "number" ||
+        typeof passes !== "number" ||
+        typeof type !== "number"
+      ) {
+        return undefined;
+      }
+      const memory = new Uint32Array(starts.length * ARGON_HALVES);
+      for (let block = 0; block < starts.length; block++) {
+        if (block % columns < 2 && !readBlock(starts[block], memory, block * ARGON_HALVES)) {
+          return undefined;
+        }
+      }
+      return createBlock(fillArgon(memory, { lanes, columns, passes, type }));
+    }),
+    define("BigPower", 3, (args) => {
+      const base = getNatural(getValue(args[0]));
+      const exponent = getNatural(getValue(args[1]));
+      const modulus = getNatural(getValue(args[2]));
+      if (base === undefined || exponent === undefined || !modulus) return undefined;
+      return createNatural(raisePower(base, exponent, modulus));
+    }),
+  ];
+};
+
 export interface Natives {
   getOverrides: (
     name: string,
@@ -2796,6 +2947,7 @@ export const natives: Natives = {
     if (name === "ESBigNat") return createEsBigNatOperators(callReplaced);
     if (name === "ESNumber") return createEsNumberOperators(callReplaced);
     if (name === "ESRuntime") return createEsRuntimeOperators(callReplaced);
+    if (name === "ESDom") return createWebOperators(callReplaced);
     if (name === "ProgramCode") {
       return createJsTlaProgramOperators(callReplaced, definitionNames, learner);
     }

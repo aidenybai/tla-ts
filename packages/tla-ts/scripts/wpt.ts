@@ -460,7 +460,7 @@ const isDocument = (id: string) => /\.(?:html?|svg|xhtml|xml)$/.test(id);
 const getPageCharset = (id: string) =>
   isDocument(id) ? getCharset(id, readHeaders(id) ?? []) : "utf-8";
 
-const getMarkup = (id: string) => {
+const getMarkup = (id: string, query: string) => {
   const file = getTestFile(id);
   const source = readSource(file, getPageCharset(file));
   const globals = `<script>${getGlobalScript(true)}</script>`;
@@ -476,7 +476,7 @@ const getMarkup = (id: string) => {
       source,
       "",
       [],
-      `<script>fetch_tests_from_worker(new ${constructorName}("/${address}"${options}));</script>`,
+      `<script>fetch_tests_from_worker(new ${constructorName}("/${address}${query}"${options}));</script>`,
     );
   }
   return getWrapper(
@@ -512,11 +512,13 @@ const SERVER = SERVER_TEXT.split(/^(?=\w+(?:\([^)]*\))? ==)/m).flatMap((text) =>
       ];
 });
 
-const getPage = (id: string, learned: readonly PageResource[]): Page => {
-  const source = getMarkup(id);
+const getPage = (address: string, learned: readonly PageResource[]): Page => {
+  const id = address.replace(/[?#].*$/, "");
+  const query = address.slice(id.length);
+  const source = getMarkup(id, query);
   const origin = getOrigin(id);
   const file = getTestFile(id);
-  const url = `${origin}/${id.replace(/\.(?:js|dat)$/, ".html")}`;
+  const url = `${origin}/${id.replace(/\.(?:js|dat)$/, ".html")}${query}`;
   const headers = readHeaders(file);
   return {
     url,
@@ -675,18 +677,31 @@ const isTest = (id: string) =>
     !/[-.](?:manual|ref)\.|(?:^|\/)(?:resources|support)\//.test(id) &&
     readSource(id).includes("/resources/testharness.js"));
 
-const getTestIds = (file: string) => {
+const META_VARIANT_RE = /<meta\s+name=["']?variant["']?\s+content=["']([^"']*)["']/gi;
+
+const getQueries = (text: string, isScript: boolean) => {
+  const queries = isScript
+    ? getMetadata(text, "variant")
+    : [...text.matchAll(META_VARIANT_RE)].map((match) => match[1]);
+  return queries.length === 0 ? [""] : queries;
+};
+
+const getScopedIds = (file: string, text: string) => {
   if (file.endsWith(".worker.js")) return [file.replace(/js$/, "html")];
   if (!file.endsWith(".any.js")) return [file];
-  const scopes = (
-    getMetadata(readFileSync(join(root, file), "utf8"), "global")[0] ?? "window,dedicatedworker"
-  )
+  const scopes = (getMetadata(text, "global")[0] ?? "window,dedicatedworker")
     .split(",")
     .map((scope) => scope.trim())
     .flatMap((scope) => (scope === "worker" ? ["dedicatedworker", "sharedworker"] : [scope]));
   return VARIANTS.filter((variant) => scopes.includes(variant.scope)).map((variant) =>
     file.replace(/\.any\.js$/, variant.suffix),
   );
+};
+
+const getTestIds = (file: string) => {
+  const text = readFileSync(join(root, file), "utf8");
+  const queries = getQueries(text, extname(file) === ".js");
+  return getScopedIds(file, text).flatMap((id) => queries.map((query) => `${id}${query}`));
 };
 
 const report = (run: WptRun, record: WptRecord) => {

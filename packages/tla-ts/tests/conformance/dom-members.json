@@ -4069,41 +4069,13 @@
   },
   "webcrypto-modern-algos": {
     "members": 7,
-    "implemented": 0,
-    "missing": [
-      "SubtleCrypto.encapsulateKey",
-      "SubtleCrypto.encapsulateBits",
-      "SubtleCrypto.decapsulateKey",
-      "SubtleCrypto.decapsulateBits",
-      "SubtleCrypto.getPublicKey",
-      "SubtleCrypto.supports"
-    ]
+    "implemented": 7,
+    "missing": []
   },
   "webcrypto": {
     "members": 20,
-    "implemented": 0,
-    "missing": [
-      "WindowOrWorkerGlobalScope.crypto",
-      "Crypto.subtle",
-      "Crypto.getRandomValues",
-      "Crypto.randomUUID",
-      "CryptoKey.type",
-      "CryptoKey.extractable",
-      "CryptoKey.algorithm",
-      "CryptoKey.usages",
-      "SubtleCrypto.encrypt",
-      "SubtleCrypto.decrypt",
-      "SubtleCrypto.sign",
-      "SubtleCrypto.verify",
-      "SubtleCrypto.digest",
-      "SubtleCrypto.generateKey",
-      "SubtleCrypto.deriveKey",
-      "SubtleCrypto.deriveBits",
-      "SubtleCrypto.importKey",
-      "SubtleCrypto.exportKey",
-      "SubtleCrypto.wrapKey",
-      "SubtleCrypto.unwrapKey"
-    ]
+    "implemented": 20,
+    "missing": []
   },
   "webdriver": {
     "members": 1,

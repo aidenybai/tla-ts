@@ -214,6 +214,7 @@ WebRunTask(s, timer) ==
     [] task.kind = "postLater" -> IF PostIsAborted(s, task.post) THEN s ELSE PostAdd(s, task.post)
     [] task.kind = "source" -> SourceRun(s, task)
     [] task.kind = "idb" -> IdbRun(s, task)
+    [] task.kind = "crypto" -> CryptoRunTask(s, task)
     [] task.kind = "lockGranted" -> LockGranted(s, task.request)
     [] task.kind = "resolve" -> StreamResolve(s, task.promise, task.value)
     [] task.kind = "timer" ->
