@@ -153,6 +153,7 @@ export const getSymmetryGroup = (
   }
   const body = definition.body;
   // Deviation from TLC: Tool#getSymmetryPerms casts the definition's body to an OpApplNode, so a LET body throws a ClassCastException.
+  // Deviation from TLC: Tool#getSymmetryPerms takes every argument of the body for a permuted set, so an IF, a CASE or a selection turns the symmetry off with a wrong warning.
   const permutedSets =
     body.kind === "Apply" ? body.args : body.kind === "SetEnumeration" ? body.elements : [];
   const configNames = new Map(
