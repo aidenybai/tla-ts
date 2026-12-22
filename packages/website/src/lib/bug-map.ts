@@ -17,6 +17,7 @@ export interface BugMarker {
 const RADIUS = Math.max(...bugPoints.map((point) => Math.hypot(point[0], point[1], point[2])));
 const ROLL = Math.PI / 6;
 const LABEL_RISE_PX = 52;
+const MAX_LABELS = 4;
 const GLOW_SCALE = 1 / 8;
 const positions = bugPoints.map((point) => {
   const horizontal = (point[2] * Math.cos(ROLL) - point[1] * Math.sin(ROLL)) / RADIUS;
@@ -66,11 +67,11 @@ const projectBugs = (scene: Scene, width: number, height: number) => {
     point.top = top;
     point.depth = depth;
   }
-  const scale = Math.min((width * 0.62) / span, (height * 0.7) / rise);
+  const scale = Math.min((width * 0.45) / span, (height * 0.46) / rise);
   const focus = scene.selected && scene.plot.markers.get(scene.selected);
   const shift = Math.max(0, scene.zoom - 1) * scale;
   const centerX = width / 2 - (focus?.left ?? 0) * shift;
-  const centerY = height * 0.56 - (focus?.top ?? 0) * shift;
+  const centerY = height * 0.48 - (focus?.top ?? 0) * shift;
   for (const point of points) {
     point.left = centerX + point.left * scale * scene.zoom;
     point.top = centerY + point.top * scale * scene.zoom;
@@ -88,15 +89,14 @@ interface FadeStop {
 
 const FADE_DOWN: FadeStop[] = [
   { offset: 0, opacity: 0 },
-  { offset: 0.24, opacity: 0.3 },
-  { offset: 0.44, opacity: 1 },
-  { offset: 0.72, opacity: 1 },
+  { offset: 0.1, opacity: 1 },
+  { offset: 0.82, opacity: 1 },
   { offset: 0.96, opacity: 0 },
 ];
 const FADE_ACROSS: FadeStop[] = [
   { offset: 0, opacity: 0 },
-  { offset: 0.18, opacity: 1 },
-  { offset: 0.82, opacity: 1 },
+  { offset: 0.08, opacity: 1 },
+  { offset: 0.92, opacity: 1 },
   { offset: 1, opacity: 0 },
 ];
 
@@ -148,7 +148,7 @@ export const drawBugMap = (scene: Scene): BugMarker[] => {
   context.lineWidth = 1;
   for (const [point, other] of scene.plot.edges) {
     const length = Math.hypot(point.left - other.left, point.top - other.top);
-    context.globalAlpha = (active ? 0.08 : 0.3) / (1 + length / 160);
+    context.globalAlpha = (active ? 0.06 : 0.2) / (1 + length / 160);
     context.beginPath();
     context.moveTo(point.left, point.top);
     context.lineTo(other.left, other.top);
@@ -185,8 +185,9 @@ export const drawBugMap = (scene: Scene): BugMarker[] => {
     const isHidden =
       point.left < 0 ||
       point.left > width ||
-      top < height * 0.26 ||
+      top < 24 ||
       point.top > height * 0.84 ||
+      placed.length === MAX_LABELS ||
       placed.some((other) => Math.abs(other.top - top) < 96 && Math.abs(other.left - left) < 190);
     if (label.hidden !== isHidden) label.hidden = isHidden;
     if (isHidden) continue;

@@ -47,17 +47,15 @@ const Page = (props: PageProps) => {
           </>
         ) : (
           <>
-            <div className="relative z-10">
-              <Docs.Title>
-                {bugsHead.title}{" "}
-                <span className="text-faint tabular-nums">
-                  {listings.length.toLocaleString("en-US")}
-                </span>
-              </Docs.Title>
-              <Docs.Summary>
-                <p>{bugsHead.summary}</p>
-              </Docs.Summary>
-            </div>
+            <Docs.Title>
+              {bugsHead.title}{" "}
+              <span className="text-faint tabular-nums">
+                {listings.length.toLocaleString("en-US")}
+              </span>
+            </Docs.Title>
+            <Docs.Summary>
+              <p>{bugsHead.summary}</p>
+            </Docs.Summary>
             <Docs.Body>
               <BugIndex.Root bugs={listings}>
                 <BugIndex.Map />

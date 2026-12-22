@@ -1,4 +1,4 @@
-import { IconBug, IconFullscreen, IconMinus, IconPlus, IconX } from "@pierre/icons";
+import { IconFullscreen, IconMinus, IconPlus, IconX } from "@pierre/icons";
 import {
   type PointerEvent,
   useCallback,
@@ -72,13 +72,14 @@ const BugMapStatus = (props: BugMapStatusProps) => {
       </span>
     );
   return (
-    <span className="flex h-10 items-center gap-4 text-xs text-faint tabular-nums">
-      <span className="flex items-center gap-1.5">
-        <IconBug className="size-3.5" />
+    <span className="flex min-h-10 flex-wrap items-center gap-x-4 gap-y-1 text-xs text-faint tabular-nums max-sm:justify-center">
+      <span className="flex items-center gap-2">
+        <span aria-hidden className="size-2 bg-foreground" />
         {props.count.toLocaleString("en-US")} {props.count === 1 ? "bug" : "bugs"}
       </span>
-      <span className="-rotate-3 font-hand text-xl whitespace-nowrap text-muted-foreground">
-        Drag to rotate
+      <span className="flex items-center gap-2">
+        <span aria-hidden className="w-4 border-t border-faint" />
+        Similar descriptions
       </span>
     </span>
   );
@@ -288,7 +289,7 @@ export const BugMap = (props: BugMapProps) => {
           </button>
         ))}
       </div>
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 mx-auto flex max-w-[644px] items-end justify-between gap-4 px-[24px] max-sm:flex-col max-sm:items-center max-sm:gap-2">
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-4 p-4 max-sm:flex-col max-sm:items-center max-sm:gap-2">
         <BugMapStatus
           count={plot.shown.length}
           selected={selected}
