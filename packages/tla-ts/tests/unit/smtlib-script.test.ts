@@ -2354,6 +2354,147 @@ describe("runSmtlibScript prints what Z3 prints", () => {
     ]);
   });
 
+  it("completes seq.nth past the end with a value and lists seq.nth_u in the model", () => {
+    expect(
+      run([
+        "(declare-sort U 0)",
+        "(declare-const u U)",
+        "(declare-const v U)",
+        "(declare-const x Int)",
+        "(assert (distinct u v))",
+        "(assert (< x 0))",
+        "(check-sat)",
+        "(get-value ((seq.nth (seq.unit u) x) (seq.nth (seq.unit true) x) (seq.nth (seq.unit 1.5) x) (seq.nth (seq.unit #x0f) x)))",
+        "(get-model)",
+      ]),
+    ).toEqual([
+      "sat",
+      [
+        "(((seq.nth (seq.unit u) x) U!val!1)",
+        " ((seq.nth (seq.unit true) x) false)",
+        " ((seq.nth (seq.unit 1.5) x) 0.0)",
+        " ((seq.nth (seq.unit #x0f) x) #x00))",
+      ].join("\n"),
+      [
+        "(",
+        "  ;; universe for U:",
+        "  ;;   U!val!1 U!val!0 ",
+        "  ;; -----------",
+        "  ;; definitions for universe elements:",
+        "  (declare-fun U!val!1 () U)",
+        "  (declare-fun U!val!0 () U)",
+        "  ;; cardinality constraint:",
+        "  (forall ((x U)) (or (= x U!val!1) (= x U!val!0)))",
+        "  ;; -----------",
+        "  (define-fun u () U",
+        "    U!val!0)",
+        "  (define-fun v () U",
+        "    U!val!1)",
+        "  (define-fun x () Int",
+        "    (- 1))",
+        "  (define-fun seq.nth_u ((x!0 (Seq U)) (x!1 Int)) U",
+        "    U!val!1)",
+        "  (define-fun seq.nth_u ((x!0 (Seq Bool)) (x!1 Int)) Bool",
+        "    false)",
+        "  (define-fun seq.nth_u ((x!0 (Seq Real)) (x!1 Int)) Real",
+        "    0.0)",
+        "  (define-fun seq.nth_u ((x!0 (Seq (_ BitVec 8))) (x!1 Int)) (_ BitVec 8)",
+        "    #x00)",
+        ")",
+      ].join("\n"),
+    ]);
+  });
+
+  it("gives a constant equal to seq.nth past the end a value", () => {
+    expect(
+      run([
+        "(declare-const x Int)",
+        "(declare-const y Int)",
+        "(assert (> x 5))",
+        "(assert (= y (seq.nth (seq.unit 2) x)))",
+        "(check-sat)",
+        "(get-value (y))",
+        "(get-model)",
+      ]),
+    ).toEqual([
+      "sat",
+      "((y 0))",
+      [
+        "(",
+        "  (define-fun x () Int",
+        "    6)",
+        "  (define-fun y () Int",
+        "    0)",
+        "  (define-fun seq.nth_u ((x!0 (Seq Int)) (x!1 Int)) Int",
+        "    0)",
+        ")",
+      ].join("\n"),
+    ]);
+  });
+
+  it("completes the bit-vector divisions by zero", () => {
+    expect(
+      run([
+        "(set-option :rewriter.hi_div0 false)",
+        "(declare-const x (_ BitVec 8))",
+        "(assert (= x #x00))",
+        "(check-sat)",
+        "(get-value ((bvudiv #x07 x) (bvurem #x07 x) (bvsdiv #x07 x) (bvsrem #x07 x) (bvsmod #x07 x)))",
+        "(get-model)",
+      ]),
+    ).toEqual([
+      "sat",
+      [
+        "(((bvudiv #x07 x) #x00)",
+        " ((bvurem #x07 x) #x00)",
+        " ((bvsdiv #x07 x) #x00)",
+        " ((bvsrem #x07 x) #x00)",
+        " ((bvsmod #x07 x) (bvsmod0 #x07)))",
+      ].join("\n"),
+      [
+        "(",
+        "  (define-fun x () (_ BitVec 8)",
+        "    #x00)",
+        "  (define-fun bvudiv0 ((x!0 (_ BitVec 8))) (_ BitVec 8)",
+        "    #x00)",
+        "  (define-fun bvurem0 ((x!0 (_ BitVec 8))) (_ BitVec 8)",
+        "    #x00)",
+        "  (define-fun bvsdiv0 ((x!0 (_ BitVec 8))) (_ BitVec 8)",
+        "    #x00)",
+        "  (define-fun bvsrem0 ((x!0 (_ BitVec 8))) (_ BitVec 8)",
+        "    #x00)",
+        ")",
+      ].join("\n"),
+    ]);
+  });
+
+  it("leaves seq.nth past the end unevaluated until completion", () => {
+    expect(
+      run([
+        "(declare-const x Int)",
+        "(assert (> x 5))",
+        "(check-sat)",
+        "(eval (seq.nth (seq.unit 2) x))",
+        "(get-value ((seq.nth (seq.unit 2) x)))",
+        "(eval (seq.nth (seq.unit 2) x))",
+        "(get-model)",
+      ]),
+    ).toEqual([
+      "sat",
+      "(seq.nth_u (seq.unit 2) 6)",
+      "(((seq.nth (seq.unit 2) x) 0))",
+      "0",
+      [
+        "(",
+        "  (define-fun x () Int",
+        "    6)",
+        "  (define-fun seq.nth_u ((x!0 (Seq Int)) (x!1 Int)) Int",
+        "    0)",
+        ")",
+      ].join("\n"),
+    ]);
+  });
+
   it("throws at a theory it does not implement", () => {
     expect(() =>
       run(["(declare-const b (_ BitVec 8))", '(assert (= (str.from_ubv b) "12"))', "(check-sat)"]),

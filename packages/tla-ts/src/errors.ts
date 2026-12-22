@@ -188,6 +188,9 @@ export class TlaStackOverflowError extends TlaEvaluationError {
 export const createStackOverflowError = () =>
   setExitCode(new TlaStackOverflowError(), EXIT_STATUS.error);
 
+export const createUnexpectedError = (message: string) =>
+  setExitCode(new TlaEvaluationError(`${UNEXPECTED_EXCEPTION}${message}`), EXIT_STATUS.error);
+
 export class TlaStackLimitError extends TlaError {
   constructor(stack: number | string, depth?: number) {
     super(

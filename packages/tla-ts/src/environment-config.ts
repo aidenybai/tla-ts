@@ -8,11 +8,11 @@ import {
 } from "./ast";
 import type { ConfigValue, ModelConfig } from "./config";
 import {
+  createUnexpectedError,
   TlaConfigError,
   TlaEvaluationError,
   TlaFeatureUnsupportedError,
   TlaModuleError,
-  UNEXPECTED_EXCEPTION,
 } from "./errors";
 import { EXIT_STATUS, setExitCode } from "./exit-codes";
 import type { LinkedModule } from "./environment";
@@ -82,6 +82,7 @@ interface AppliedConfig {
   bodyValues: WeakMap<Expression, Value>;
   substitutions: Map<string, string>;
   overriddenOperatorConstants: Map<string, Declaration>;
+  configuredDefinitions: Map<string, Definition>;
 }
 
 const toValue = (value: ConfigValue): Value => {
@@ -115,10 +116,7 @@ const toConstantValue = (value: ConfigValue) => {
     ) {
       throw error;
     }
-    throw setExitCode(
-      new TlaEvaluationError(`${UNEXPECTED_EXCEPTION}${error.message}`),
-      EXIT_STATUS.error,
-    );
+    throw createUnexpectedError(error.message);
   }
 };
 
@@ -487,7 +485,10 @@ export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): A
   }
   const constants = new Map<string, Value>();
   const bodyValues = new WeakMap(linked.javaValues);
+  const configuredDefinitions = new Map<string, Definition>();
   const setOperator = (key: string, operator: Builtin) => {
+    const definition = linked.definitions.get(key);
+    if (definition) configuredDefinitions.set(key, definition);
     linked.builtins.set(key, operator);
     linked.definitions.delete(key);
     constants.delete(key);
@@ -716,5 +717,11 @@ export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): A
     }
   }
   for (const [name, value] of linked.operatorConstants) constants.set(name, value);
-  return { constants, bodyValues, substitutions, overriddenOperatorConstants };
+  return {
+    constants,
+    bodyValues,
+    substitutions,
+    overriddenOperatorConstants,
+    configuredDefinitions,
+  };
 };

@@ -183,6 +183,11 @@ const SINGLE_STATE_SOURCE =
 
 const SINGLE_STATE_CONFIG = "INIT Init\nNEXT Next";
 
+const getIntervalFunctions = (trace: Uint8Array) =>
+  gunzipSync(trace)
+    .toString("hex")
+    .match(/09000[03]00(00000003|00000000)0000000[12]/g);
+
 describe("-loadTrace tlc matches TLC", () => {
   it("loads TLC's trace of MCDieHarder", async () => {
     expect(getOutcome(await loadDieHarder(DIE_HARDER_TRACE))).toEqual({
@@ -205,6 +210,23 @@ describe("-loadTrace tlc matches TLC", () => {
       generated: 63,
       distinct: 12,
     });
+  });
+
+  it("loads and dumps functions on intervals, one of them empty, as TLC does", async () => {
+    const source = readText("load-trace/Intervals.tla");
+    const config = readText("load-trace/Intervals.cfg");
+    const tlcTrace = readFixture("load-trace/Intervals.bin");
+    expect(getOutcome(await loadTrace(source, config, tlcTrace))).toEqual({
+      status: "invariant-violation",
+      violation: "Inv",
+      generated: 3,
+      distinct: 3,
+    });
+    const trace = await dumpTrace(source, config);
+    if (trace === undefined) throw new Error("expected a trace");
+    const functions = getIntervalFunctions(tlcTrace);
+    expect(functions).toHaveLength(3);
+    expect(getIntervalFunctions(trace)).toEqual(functions);
   });
 
   it("loads a trace that tla-ts dumps", async () => {

@@ -30,7 +30,7 @@ import { describeRange } from "../describe-expression";
 import { getChildren, isLocallyResolved, type Definition, type Expression } from "../ast";
 import { ACTION_LEVEL, CONSTANT_LEVEL, VARIABLE_LEVEL } from "../levels";
 import {
-  EMPTY_STATE,
+  isBeforeChecker,
   getNamedRegisters,
   getPossibleCounts,
   getPossibleTotals,
@@ -134,10 +134,9 @@ export const setTlcValue = (
   state: (Value | undefined)[] | undefined,
 ) => {
   // TLC splits Next, evaluates constant definitions and builds the liveness tableau before its checker exists.
-  const isBeforeChecker = state === EMPTY_STATE;
   if (typeof key === "number" && key >= 0) {
     // Deviation from TLC: TLCGetSet#TLCSet throws a NullPointerException on a numbered register before any checker exists.
-    if (isBeforeChecker) throw createBeforeCheckerError(key);
+    if (isBeforeChecker(state)) throw createBeforeCheckerError(key);
     if (runtime.setEveryWorkerRegister) runtime.setEveryWorkerRegister(key, value);
     else runtime.registers.set(key, value);
     return;
@@ -145,19 +144,19 @@ export const setTlcValue = (
   // Deviation from TLC: TLCGetSet#TLCSet drops the exit, the pause and a named register's write before any checker exists, so each fails here as a numbered register's does.
   if (key === "exit") {
     if (value !== true) return;
-    if (isBeforeChecker) throw createBeforeCheckerError(key);
+    if (isBeforeChecker(state)) throw createBeforeCheckerError(key);
     runtime.isStopped = true;
     return;
   }
   if (key === "pause") {
     if (value !== true || !runtime.pause) return;
-    if (isBeforeChecker) throw createBeforeCheckerError(key);
+    if (isBeforeChecker(state)) throw createBeforeCheckerError(key);
     runtime.printPrompt("Press enter to resume model checking.");
     runtime.pause();
     return;
   }
   if (typeof key === "string" && key.startsWith(NAMED_REGISTER_PREFIX)) {
-    if (isBeforeChecker) throw createBeforeCheckerError(key);
+    if (isBeforeChecker(state)) throw createBeforeCheckerError(key);
     if (runtime.setEveryWorkerRegister) runtime.setEveryWorkerRegister(key, value);
     else runtime.namedRegisters.set(key, value);
     return;

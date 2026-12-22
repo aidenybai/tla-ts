@@ -76,7 +76,6 @@ export interface DefinitionFacts {
   ids: ReadonlyMap<Definition, number>;
   definitions: readonly Definition[];
   getLazyIdAtPos?: (group: LazyBodies, pos: number) => number;
-  isLazyStoredId?: (id: number) => boolean;
   rows: Uint32Array;
   words: number;
   hasTlcEval: boolean;
@@ -1924,10 +1923,6 @@ export const createDefinitionFacts = (
   const lazyGroupRef = ids.getLazyGroup();
   const lazyBaseRef = ids.getLazyBase();
   const lazyEndRef = lazyBaseRef >= 0 ? lazyBaseRef + ids.getLazyLen() : -1;
-  const isLazyStoredId =
-    lazyGroupRef !== undefined && lazyGroupRef.moduleName === "ProgramCode"
-      ? (id: number) => id >= lazyBaseRef && id < lazyEndRef
-      : undefined;
   const words = 1 + ((environment.variables.length + 31) >>> 5);
   if (
     cachedFacts !== undefined &&
@@ -1985,7 +1980,6 @@ export const createDefinitionFacts = (
       ids,
       definitions,
       getLazyIdAtPos,
-      isLazyStoredId,
       rows: cachedRows,
       words,
       hasTlcEval: cachedFacts.hasTlcEval,
@@ -2307,7 +2301,10 @@ export const createDefinitionFacts = (
     let lastStored: LazyStoredCode | undefined;
     let lastTable: StoredTextTable | undefined;
     let localTextIds = new Int32Array(256);
-    const getStoredTextTable = (stored: LazyStoredCode): StoredTextTable => {
+    const getStoredTextTable = (
+      stored: LazyStoredCode,
+      skipEagerPreFill = false,
+    ): StoredTextTable => {
       if (stored === lastStored && lastTable !== undefined) return lastTable;
       storedTables ??= new Map();
       const existing = storedTables.get(stored);
@@ -2469,8 +2466,8 @@ export const createDefinitionFacts = (
       const hasTextIdsMap = textIds !== undefined && textIds.size > 0;
       const keySuffix = accepted === undefined ? "" : accepted.getKey("");
       const isSimpleSuffix = accepted === undefined || accepted.getKey("x") === `x${keySuffix}`;
-      const hasPreMarkedVars = hasTextIdsMap && isSimpleSuffix;
-      if (isSimpleSuffix) {
+      const hasPreMarkedVars = hasTextIdsMap && isSimpleSuffix && !skipEagerPreFill;
+      if (isSimpleSuffix && !skipEagerPreFill) {
         const suffixLength = keySuffix.length;
         if (hasTextIdsMap) {
           const special = new Uint8Array(textCount);
@@ -3456,18 +3453,23 @@ export const createDefinitionFacts = (
         }
       }
     }
+    const useFpSkipInCollect =
+      fastFixedPointActive &&
+      activeFactsSnap !== undefined &&
+      directLazyStored !== undefined &&
+      onCachedFacts === undefined &&
+      fastFixedPointRanges.length > 0;
     const directLazyTable =
-      directLazyStored !== undefined ? getStoredTextTable(directLazyStored) : undefined;
+      directLazyStored !== undefined
+        ? getStoredTextTable(
+            directLazyStored,
+            useFpSkipInCollect && prefixTreeCount > ids.getLazyLen() >>> 1,
+          )
+        : undefined;
     const usePackSkipInCollect =
       packFastFpActive && !forceFullReplay && packClusterSnap !== undefined;
     const packRangeCountInCollect = usePackSkipInCollect ? packClusterRanges.length : 0;
     let packRangeCursorInCollect = 0;
-    const useFpSkipInCollect =
-      fastFixedPointActive &&
-      activeFactsSnap !== undefined &&
-      directLazyTable !== undefined &&
-      onCachedFacts === undefined &&
-      fastFixedPointRanges.length > 0;
     const fpRangeCountInCollect = useFpSkipInCollect ? fastFixedPointRanges.length : 0;
     let fpRangeCursorInCollect = 0;
     for (let id = 0; id < definitions.length; id++) {
@@ -6855,7 +6857,6 @@ export const createDefinitionFacts = (
     ids,
     definitions,
     getLazyIdAtPos,
-    isLazyStoredId,
     rows,
     words,
     hasTlcEval,

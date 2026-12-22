@@ -2103,10 +2103,8 @@ const planModel = (
       : [],
   );
   const isStateless = module.variables.length === 0 && actions.length === 0 && !isMounting;
-  const isAsync = /\b(?:async|Promise|then|setTimeout)\b/.test(text);
   const isRenamed = today.variables.some((stateVariable) => bindings.has(stateVariable.name));
   const lowered =
-    isAsync ||
     isModule ||
     isCommonJs ||
     options.isLowerable === false ||

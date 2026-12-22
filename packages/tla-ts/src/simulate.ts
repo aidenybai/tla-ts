@@ -551,6 +551,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     return true;
   };
   const initialStates: TraceNode[] = [];
+  // Deviation from TLC: Simulator#simulate reads the aril after the initial states, so its summary of one that fails says "aril 0" under any -aril.
   const reportInitialException = (error: unknown, state: Value[] | undefined) => {
     const failure = toEvaluationError(error);
     // Simulator#simulate catches only Exception around the initial states, so TLC#process reports a StackOverflowError alone.

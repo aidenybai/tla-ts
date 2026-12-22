@@ -88,7 +88,7 @@ try {
 }
 }`,
     });
-    const cli = spawnSync(process.execPath, [DIST_CLI, join(directory, file)], {
+    const cli = spawnSync(process.execPath, [DIST_CLI, "-workers", "1", join(directory, file)], {
       encoding: "utf8",
       env:
         stepEngine === undefined ? environment : { ...environment, TLA_TS_STEP_ENGINE: stepEngine },

@@ -3829,6 +3829,13 @@ export const small = () => count < 2;
       "const doublers = [(value: number) => value * 2, (value: number) => value * 4];",
       "doublers[1](1)",
     ],
+    ["model", "// Only then does an async step use a Promise or setTimeout.", "4"],
+    ["model", 'const mode = "async";', "mode.length - 1"],
+    ["model", "const typedError = 4;", "typedError"],
+    ["heap", "const later = async () => 1;", "later.length + 4"],
+    ["heap", "const wait = () => setTimeout(() => {}, 0);", "wait.length + 4"],
+    ["heap", "const chain = (value: any) => value.then();", "chain.length + 3"],
+    ["heap", "const fail = () => new RangeError();", "fail.length + 4"],
   ])(
     "keeps the state in its %s variable where a binding is %s",
     async (variable, binding, value) => {
@@ -3839,6 +3846,32 @@ export const small = () => count < 2;
       expect(result.code).toMatch(new RegExp(`^VARIABLE ${variable}$`, "m"));
     },
   );
+
+  describe("lowers a model whose names end in Error and whose comments and strings say async", () => {
+    const getSource = (expected: string) => `
+      // The watcher fails, and only then is its mode async.
+      let mode: "sync" | "async" = "sync";
+      let typedError = false;
+      export const watcherError = () => {
+        if (typedError) return;
+        typedError = true;
+        mode = "async";
+      };
+      export const isKept = () => typedError === (mode === "${expected}");
+    `;
+
+    it("counts the states that JS.tla's heap does", async () => {
+      const counts = ["deadlock", 2, 2];
+      const lowered = await checkModel(getSource("async"), "spec.ts", "lowered");
+      expect(lowered.code).toMatch(/^VARIABLE model$/m);
+      expectCounts(lowered).toEqual(counts);
+      expectCounts(await checkModel(getSource("async"), "spec.ts", "compared")).toEqual(counts);
+    });
+
+    it("rejects another mode", async () => {
+      expect((await checkModel(getSource("sync"))).status).toBe("invariant-violation");
+    });
+  });
 
   describe("lowers the values an initial state chooses without making them on the heap", () => {
     const symmetric = `
