@@ -388,10 +388,10 @@ Response_clone(s, this, a) ==
 
 \* The request that the network gets, which later changes to the object don't reach.
 FetchPlan(s, request, bytes) == LET slots == O(s, request).slots IN
-  [urls |-> <<slots.url>>, method |-> slots.method, list |-> LET list == FetchList(s, slots.headers) IN list \o (IF FetchHas(list, N("accept")) THEN <<>> ELSE <<<<N("Accept"), N("*/*")>>>>) \o (IF FetchHas(list, N("accept-language")) THEN <<>> ELSE <<<<N("Accept-Language"), N("en-US,en;q=0.5")>>>>),
+  [urls |-> <<slots.url>>, method |-> slots.method, list |-> LET list == FetchList(s, slots.headers) IN list,
    body |-> bytes, hasSource |-> IF slots.body = Null THEN TRUE ELSE slots.body.source # Absent, mode |-> slots.mode.value, credentials |-> slots.credentials.value, cache |-> slots.cache.value,
    redirect |-> slots.redirect.value, referrer |-> slots.referrer, policy |-> slots.referrerPolicy.value, destination |-> slots.destination.value, integrity |-> slots.integrity.value,
-   keepalive |-> slots.keepalive, origin |-> WebOriginUrl(s), taint |-> "basic", isTainted |-> FALSE, isPassword |-> FALSE, isUpload |-> FALSE, count |-> 0, inFlight |-> 0]
+   keepalive |-> slots.keepalive, origin |-> WebOriginUrl(s), taint |-> "basic", isTainted |-> FALSE, isUntimed |-> FALSE, isPassword |-> FALSE, isUpload |-> FALSE, count |-> 0, inFlight |-> 0]
 FetchStart(s, a) ==
   LET made == WebAlloc(s, "Request", <<>>) IN Request_new(made.s, made.v, a)
 \* A fetch's cell is [promise, response, request, isDone].
@@ -452,7 +452,7 @@ WebFetched(s, task) ==
       inFlight == WebFold(LAMBDA acc, x : acc + x.task.size, 0, tasks)
       got == NetFetch(SetWebState(s, [netDelay |-> 0]), [task.plan EXCEPT !.inFlight = inFlight])
       size == IF task.plan.keepalive /\ task.plan.body # Absent THEN Len(task.plan.body) ELSE 0
-      later == [kind |-> "fetchGot", cell |-> task.cell, r |-> got.r, size |-> size]
+      later == [kind |-> "fetchGot", cell |-> task.cell, r |-> got.r, size |-> size, start |-> WebNowNumber(s), url |-> task.plan.urls[1], initiator |-> N("fetch")]
       delay == WebState(got.s).netDelay
   IN IF Slots(s, task.cell).isDone THEN s ELSE IF task.plan.integrity # <<>> THEN WebStopWhere("a fetch with integrity metadata")
      ELSE IF delay = 0 THEN WebFetchGot(got.s, later) ELSE WebAddTimer(got.s, NumFromInt(delay), later).s
@@ -461,8 +461,8 @@ WebFetchGot(s, got) ==
       e == StreamTypeError(s)
       promise == Slots(s, got.cell).promise
       Settle(state) == WebLeaveScript(Ok(state, Undefined)).s
-      s1 == WebEnterScript(SetSlots(response.s, got.cell, [response |-> Val(response)]))
-  IN IF Slots(s, got.cell).isDone THEN s ELSE IF got.r.kind = "error" THEN Settle(StreamReject(WebEnterScript(e.s), promise, e.v)) ELSE Settle(StreamResolve(s1, promise, Val(response)))
+      s1 == WebEnterScript(PerfFetch(SetSlots(response.s, got.cell, [response |-> Val(response)]), got))
+  IN IF Slots(s, got.cell).isDone THEN s ELSE IF got.r.kind = "error" THEN Settle(StreamReject(WebEnterScript(PerfFetch(e.s, got)), promise, e.v)) ELSE Settle(StreamResolve(s1, promise, Val(response)))
 \* A deferred fetch (§4.12), which starts after activateAfter or when its page goes away.
 Window_fetchLater(s, this, a) ==
   LET request == FetchStart(s, <<a[1], a[2]>>)

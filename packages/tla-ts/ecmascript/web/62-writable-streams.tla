@@ -408,6 +408,7 @@ AsyncStep(s, m, data, v) ==
 \* The steps and the algorithms of other modules.
 WebOtherStep(s, m, data, args) ==
   CASE m = "portWrite" -> StreamPortWrite(s, data)
+    [] m = "lockDone" -> Ok(LockDone(s, data), Undefined)
     [] m = "fetchSent" -> Ok(FetchSend(s, data, args[1].item), Undefined)
     [] m = "fetchUnsent" -> Ok(FetchUnsent(s, data), Undefined)
     [] m = "bodyRead" -> FetchPackage(s, data.this, data.as, args[1].item)

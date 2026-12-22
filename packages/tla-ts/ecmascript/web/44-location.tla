@@ -36,8 +36,9 @@ Window_set_location(s, this, v) == WebLocationTo(s, v)
 Document_get_location(s, this) == IF WebIsActive(s, this) THEN WebInPage(s, WebPageOf(s, this), LAMBDA t : Window_get_location(t, this)) ELSE Ok(s, Null)
 Document_set_location(s, this, v) == IF WebIsActive(s, this) THEN WebInPage(s, WebPageOf(s, this), LAMBDA t : WebLocationTo(t, v)) ELSE Ok(s, Undefined)
 Window_get_origin(s, this) == Ok(s, Str(WebWriteOrigin(WebOriginUrl(s))))
-Window_get_isSecureContext(s, this) ==
-  LET url == WebOriginUrl(s) IN Ok(s, Bool(url.scheme \in {N("https"), N("wss"), N("file")} \/ url.host \in {N("localhost"), N("127.0.0.1"), N("[::1]")}))
+Window_get_isSecureContext(s, this) == Ok(s, Bool(WebIsSecure(s)))
+WebIsSecure(s) ==
+  LET url == WebOriginUrl(s) IN (url.scheme \in {N("https"), N("wss"), N("file")} \/ url.host \in {N("localhost"), N("127.0.0.1"), N("[::1]")})
 Window_get_crossOriginIsolated(s, this) == Ok(s, False)
 
 WebNavigate(s, url) == WebNavigateWith(s, url, FALSE)

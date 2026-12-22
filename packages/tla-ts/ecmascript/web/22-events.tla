@@ -14,12 +14,12 @@ WebEventSlots(type, init, isTrusted, time) ==
    isTrusted |-> isTrusted, time |-> time, bubbles |-> Flag("bubbles"), cancelable |-> Flag("cancelable"), init |-> init]
 \* The constructor steps of Event and of the interfaces that inherit from it.
 WebEventNew(s, this, a) ==
-  Ok(SetSlots(s, this, WebEventSlots(a[1].value, a[2], FALSE, WebState(s).time)), this)
+  Ok(SetSlots(s, this, WebEventSlots(a[1].value, a[2], FALSE, WebNowNumber(s))), this)
 \* Creates an event with some attributes initialized, and returns the new state and the event.
 WebCreateEvent(s, interface, type, fields) ==
   LET d == WebConvertDictionary(s, Undefined, WebDictionaries[WebEventInits[interface]], 1, <<>>)
       init == fields @@ (IF IsAbrupt(d) THEN <<>> ELSE Val(d))
-      time == WebState(s).time
+      time == WebNowNumber(s)
   IN WebAlloc(d.s, interface, WebEventSlots(type, init, TRUE, time))
 \* Fires an event at a target (§2.10). The value is False where the event was canceled.
 WebFireWith(s, target, interface, type, fields) ==
@@ -41,7 +41,7 @@ Event_get_bubbles(s, this) == Ok(s, Bool(O(s, this).slots.bubbles))
 Event_get_cancelable(s, this) == Ok(s, Bool(O(s, this).slots.cancelable))
 Event_get_composed(s, this) == Ok(s, Bool(O(s, this).slots.isComposed))
 Event_get_isTrusted(s, this) == Ok(s, Bool(O(s, this).slots.isTrusted))
-Event_get_timeStamp(s, this) == Ok(s, IntV(O(s, this).slots.time))
+Event_get_timeStamp(s, this) == Ok(s, Num(O(s, this).slots.time))
 Event_get_defaultPrevented(s, this) == Ok(s, Bool(O(s, this).slots.isCanceled))
 Event_get_returnValue(s, this) == Ok(s, Bool(~O(s, this).slots.isCanceled))
 Event_get_cancelBubble(s, this) == Ok(s, Bool(O(s, this).slots.isStopped))

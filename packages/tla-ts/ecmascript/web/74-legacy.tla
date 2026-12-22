@@ -68,7 +68,10 @@ WebCookieTrim(units) == LET words == {i \in DOMAIN units : units[i] \notin {9, 3
 WebCookiePair(units) ==
   LET at == WebFirstOf(units, {61}, 1) IN
   IF at > Len(units) THEN <<<<>>, WebCookieTrim(units)>> ELSE <<WebCookieTrim(SubSeq(units, 1, at - 1)), WebCookieTrim(SubSeq(units, at + 1, Len(units)))>>
-WebDigitsOf(units) == IF units # <<>> /\ \A i \in DOMAIN units : units[i] \in 48..57 THEN NumToInt(StrToNum(units)) ELSE -1
+\* The number of some digits, of which one above 2^31 is 2^31 - 1, and -1 for other text.
+WebDigitsOf(units) ==
+  IF units = <<>> \/ \E i \in DOMAIN units : units[i] \notin 48..57 THEN -1
+  ELSE LET n == StrToNum(units) IN IF NumLess(NumFromInt(2147483646), n) THEN 2147483647 ELSE NumToInt(n)
 WebMonthNames == <<N("jan"), N("feb"), N("mar"), N("apr"), N("may"), N("jun"), N("jul"), N("aug"), N("sep"), N("oct"), N("nov"), N("dec")>>
 \* A cookie's date (§5.1.1), or Absent.
 WebCookieDate(units) ==
@@ -92,7 +95,7 @@ WebCookieDate(units) ==
 WebIsExpired(s, t) == IF WebState(s).timeOrigin = Absent THEN IF NumLess(t, NumMul(NumFromInt(1000000000), NumFromInt(600))) THEN TRUE ELSE FALSE ELSE ~NumLess(WebNowOf(s), t)
 WebCookies(s, url) == SelectSeq(WebState(s).cookies, LAMBDA cookie : WebCookieFits(cookie, url) /\ (IF cookie.expires = Absent THEN TRUE ELSE ~WebIsExpired(s, cookie.expires)))
 WebCookieText(s, url) == WebCookieJoined(SelectSeq(WebCookies(s, url), LAMBDA cookie : ~cookie.isHttpOnly))
-WebCookiesSent(s, url, isNear) == WebCookieJoined(SelectSeq(WebCookies(s, url), LAMBDA cookie : isNear \/ cookie.site = N("none")))
+WebCookiesSent(s, url, isNear) == WebCookieJoined(SelectSeq(WebCookies(s, url), LAMBDA cookie : isNear \/ cookie.site \notin {N("lax"), N("strict")}))
 WebCookieJoined(found) ==
   LET
       lengths == SortDescending({Len(found[i].path) : i \in DOMAIN found})

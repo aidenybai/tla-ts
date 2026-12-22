@@ -38,7 +38,8 @@ interface WptReport {
 
 type WptRun = WptReport | { kind: "stopped"; id: string; reason: string };
 
-const ORIGIN = "http://web-platform.test:8000";
+const getOrigin = (id: string) =>
+  /\.https\./.test(id) ? "https://web-platform.test:8443" : "http://web-platform.test:8000";
 const ECMASCRIPT_DIRECTORY = join(import.meta.dirname, "../ecmascript");
 const STATUS_NAMES = ["PASS", "FAIL", "TIMEOUT", "NOTRUN", "PRECONDITION_FAILED"];
 
@@ -58,6 +59,7 @@ Math.random = (function(state) {
   };
 })(1);
 setup({ output: 0, timeout_multiplier: 1, explicit_timeout: false, debug: false, message_events: ["completion"] });
+const closePage = window.close.bind(window);
 add_completion_callback(function(tests, status) {
   window.__wptrunner_report = JSON.stringify({
     status: status.status,
@@ -66,12 +68,18 @@ add_completion_callback(function(tests, status) {
       return { name: test.name, status: test.status, message: test.message };
     }),
   });
+  closePage();
 });
 `;
 const REPORT_STEPS = foldNames(
   getScriptSteps(
     `PrintT([report |-> ApplyTo(LAMBDA t : Val(Get(t.s, Intrinsic(t.s, "GlobalObject"), SV("__wptrunner_report"))), r)])`,
-  ).replaceAll("InitialState", "WebInitialState"),
+  )
+    .replaceAll("InitialState", "WebInitialState")
+    .replace(
+      'IF r.c.type = "throw" THEN',
+      'IF r.c.type = "throw" /\\ Val(Get(r.s, Intrinsic(r.s, "GlobalObject"), SV("__wptrunner_report"))) = Undefined THEN',
+    ),
 );
 
 const EXPECTED_PATH = join(CONFORMANCE_DIRECTORY, "wpt.json");
@@ -177,13 +185,13 @@ const getCharset = (path: string, headers: readonly (readonly [string, string])[
 };
 
 // A file that holds a response's status line, headers and body.
-const readWholeResponse = (path: string): PageResource => {
+const readWholeResponse = (path: string, origin: string): PageResource => {
   const text = readBytes(path).toString("latin1");
   const [head, ...rest] = text.split(/\r?\n\r?\n/);
   const [line, ...lines] = head.replace(/\r?\n$/, "").split(/\r?\n/);
   const [, status, statusText] = /^\S+ +(\d+) *(.*)$/.exec(line) ?? [];
   return {
-    url: `${ORIGIN}/${path}`,
+    url: `${origin}/${path}`,
     type: "",
     source: Buffer.from(rest.join("\n\n"), "latin1"),
     status: Number(status),
@@ -202,14 +210,14 @@ const readHeaders = (path: string) =>
       )
     : undefined;
 
-const readResource = (path: string): PageResource[] => {
+const readResource = (path: string, origin: string): PageResource[] => {
   const extension = extname(path);
   const binary = BINARY_TYPES.get(extension);
   const type = binary ?? MIME_TYPES.get(extension);
   const replaced = REPLACED_SCRIPTS.get(path);
-  if (extension === ".asis" && existsSync(join(root, path))) return [readWholeResponse(path)];
+  if (extension === ".asis" && existsSync(join(root, path))) return [readWholeResponse(path, origin)];
   if (type === undefined) return [];
-  const url = `${ORIGIN}/${path}`;
+  const url = `${origin}/${path}`;
   if (replaced === undefined && !existsSync(join(root, REWRITES.get(path) ?? path))) {
     return suitePaths === undefined || suitePaths.has(path)
       ? []
@@ -222,7 +230,8 @@ const readResource = (path: string): PageResource[] => {
   return [{ url, type, source: readSource(path, charset), charset, headers }];
 };
 
-const isPageUrl = (url: string) => URL.canParse(url) && new URL(url).origin === ORIGIN;
+const isPageUrl = (url: string, page: string) =>
+  URL.canParse(url) && new URL(url).origin === new URL(page).origin;
 
 const canNamePaths = (resource: PageResource) =>
   /^text\/(?:css|html|javascript)$|xml$/.test(resource.type);
@@ -232,7 +241,7 @@ const getAddresses = (name: string, url: string) => {
   const names = /^[\w-]+\.\w+$/.test(name) ? [name, `resources/${name}`, `../resources/${name}`] : [name];
   const addresses = names.map((address) => URL.parse(address, url)?.href ?? "");
   const found = addresses.filter(
-    (address) => isPageUrl(address) && existsSync(join(root, new URL(address).pathname)),
+    (address) => isPageUrl(address, url) && existsSync(join(root, new URL(address).pathname)),
   );
   return found.length === 0 ? addresses.slice(0, 1) : found;
 };
@@ -245,11 +254,12 @@ const getNamedPaths = (text: string, url: string) =>
     ...text.matchAll(/url\(\s*["'`]?([^"'`\s<>)]+\.css)/g),
   ]
     .flatMap((match) => getAddresses(match[1], url))
-    .filter(isPageUrl)
+    .filter((href) => isPageUrl(href, url))
     .map((href) => new URL(href).pathname.slice(1));
 
 const getResources = (id: string, markup: string): PageResource[] => {
-  const base = `${ORIGIN}/${id}`;
+  const origin = getOrigin(id);
+  const base = `${origin}/${id}`;
   const resources = new Map<string, PageResource>();
   const waiting = getNamedPaths(markup, base);
   // idlharness.js makes these addresses from the names of the standards in the test.
@@ -263,7 +273,7 @@ const getResources = (id: string, markup: string): PageResource[] => {
   while (waiting.length > 0) {
     const path = waiting.pop() ?? "";
     if (resources.has(path)) continue;
-    for (const resource of readResource(path)) {
+    for (const resource of readResource(path, origin)) {
       resources.set(path, resource);
       // A script's strings are relative to the page that runs it.
       if (typeof resource.source === "string" && canNamePaths(resource) && !path.startsWith("resources/")) {
@@ -359,17 +369,21 @@ const SERVER = SERVER_TEXT.split(/^(?=\w+(?:\([^)]*\))? ==)/m).flatMap((text) =>
 
 const getPage = (id: string): Page => {
   const source = getMarkup(id);
+  const origin = getOrigin(id);
   return {
-    url: `${ORIGIN}/${id.replace(/\.(?:js|dat)$/, ".html")}`,
+    url: `${origin}/${id.replace(/\.(?:js|dat)$/, ".html")}`,
     type: isDocument(id) ? MIME_TYPES.get(extname(id)) : undefined,
     source,
     charset: getPageCharset(id),
     resources: [
       ...getResources(id, source),
-      ...(existsSync(join(root, `${id}.headers`)) ? readResource(id) : []),
+      ...(existsSync(join(root, `${id}.headers`)) ? readResource(id, origin) : []),
     ],
     hostMessage: "an engine's message",
-    server: SERVER,
+    server: [
+      ...SERVER,
+      { name: "ServerOrigin", arity: 0, text: foldNames(`ServerOrigin == N(${JSON.stringify(origin)})`) },
+    ],
     timeOrigin: Date.UTC(2026, 0, 1),
   };
 };

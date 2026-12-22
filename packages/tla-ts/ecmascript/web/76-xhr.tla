@@ -74,8 +74,8 @@ XMLHttpRequest_send(s, this, a) ==
       fetch == WebNextId(IF body = Null THEN s ELSE extracted.s)
       s1 == SetSlots(fetch.s, this, [isHeard |-> isHeard, isUploaded |-> body = Null, isSent |-> TRUE, fetch |-> fetch.v, started |-> WebState(s).time])
       plan == [urls |-> <<slots.url>>, method |-> slots.method, body |-> bytes, hasSource |-> TRUE, mode |-> N("cors"), credentials |-> IF slots.isShared THEN N("include") ELSE N("same-origin"), cache |-> N("default"),
-               list |-> list \o (IF FetchHas(list, N("accept")) THEN <<>> ELSE <<<<N("Accept"), N("*/*")>>>>) \o (IF FetchHas(list, N("accept-language")) THEN <<>> ELSE <<<<N("Accept-Language"), N("en-US,en;q=0.5")>>>>),
-               redirect |-> N("follow"), referrer |-> N("about:client"), policy |-> <<>>, destination |-> <<>>, integrity |-> <<>>, keepalive |-> FALSE, origin |-> WebOriginUrl(s), taint |-> "basic", isTainted |-> FALSE,
+               list |-> list,
+               redirect |-> N("follow"), referrer |-> N("about:client"), policy |-> <<>>, destination |-> <<>>, integrity |-> <<>>, keepalive |-> FALSE, origin |-> WebOriginUrl(s), taint |-> "basic", isTainted |-> FALSE, isUntimed |-> FALSE,
                isPassword |-> WebHasCredentials(slots.url), isUpload |-> isHeard, count |-> 0, inFlight |-> 0]
       s2 == WebFireProgress(s1, this, N("loadstart"), 0, 0)
       IsOn(state) == Xhr(state, this).fetch = fetch.v
@@ -95,16 +95,19 @@ XhrWait(s, this, plan) ==
 XhrRun(s, task) ==
   LET this == task.xhr
       got == NetFetch(SetWebState(s, [netDelay |-> 0]), task.plan)
-      later == [kind |-> "xhrGot", xhr |-> this, fetch |-> task.fetch, r |-> got.r]
-      sent == Len(task.plan.body)
-      s1 == IF got.r.kind = "error" \/ task.plan.body = Absent THEN got.s ELSE SetSlots(got.s, this, [isUploaded |-> TRUE])
-      upload == Xhr(s, this).upload
-      Tell(state, type) == IF Xhr(state, this).fetch # task.fetch THEN state ELSE WebFireProgress(state, upload, type, sent, sent)
-      s2 == IF s1 = got.s \/ ~Xhr(s, this).isHeard THEN s1 ELSE Tell(Tell(Tell(s1, N("progress")), N("load")), N("loadend"))
+      later == [kind |-> "xhrGot", xhr |-> this, fetch |-> task.fetch, r |-> got.r, sent |-> IF got.r.kind = "error" \/ task.plan.body = Absent THEN Absent ELSE Len(task.plan.body),
+                start |-> WebNowNumber(s), url |-> task.plan.urls[1], initiator |-> N("xmlhttprequest")]
       delay == WebState(got.s).netDelay
-  IN IF Xhr(s, this).fetch # task.fetch THEN s ELSE IF delay = 0 THEN XhrGot(s2, later) ELSE WebAddTimer(s2, NumFromInt(delay), later).s
+  IN IF Xhr(s, this).fetch # task.fetch THEN s ELSE IF delay = 0 THEN XhrGot(got.s, later) ELSE WebAddTimer(got.s, NumFromInt(delay), later).s
 XhrLength(r) == LET length == FetchGet(r.list, N("content-length")) IN IF length = Absent THEN 0 ELSE IF WebDigitsOf(length) < 0 THEN 0 ELSE WebDigitsOf(length)
-XhrGot(s, got) ==
+\* The body counts as sent when the answer comes.
+XhrSent(s, got) ==
+  LET upload == Xhr(s, got.xhr).upload
+      Tell(state, type) == IF Xhr(state, got.xhr).fetch # got.fetch THEN state ELSE WebFireProgress(state, upload, type, got.sent, got.sent)
+      s1 == SetSlots(s, got.xhr, [isUploaded |-> TRUE])
+  IN IF got.sent = Absent THEN s ELSE IF ~Xhr(s, got.xhr).isHeard THEN s1 ELSE Tell(Tell(Tell(s1, N("progress")), N("load")), N("loadend"))
+XhrGot(s0, got) == IF Xhr(s0, got.xhr).fetch # got.fetch THEN s0 ELSE XhrAnswered(XhrSent(PerfFetch(s0, got), got), got)
+XhrAnswered(s, got) ==
   LET this == got.xhr
       r == got.r
       s1 == XhrChanged(SetSlots(s, this, [response |-> r, state |-> 2, told |-> -1]), this)

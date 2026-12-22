@@ -48,7 +48,7 @@ WebQueueFire(s, element, type) ==
   WebAddTimer(SetWebPage(s, [delays |-> WebPage(s).delays \cup {element}]), NumFromInt(0), [kind |-> "fire", element |-> element, type |-> type]).s
 WebLoadScript(s, element, url, isParserInserted, isAsync) ==
   LET resource == WebResourceOf(url.url)
-      s1 == SetSlots(s, element, [isExternal |-> TRUE])
+      s1 == SetSlots(PerfFile(s, url.url, resource, N("script")), element, [isExternal |-> TRUE])
       queued == [kind |-> "script", element |-> element, code |-> resource.code]
   IN CASE WebAttrOrAbsent(s, element, N("src")) = <<>> \/ ~url.ok -> WebQueueFire(s, element, N("error"))
        [] resource = Absent -> WebStopWhere("a script that the page's host doesn't have")
@@ -108,7 +108,7 @@ WebLoadStyleIn(s, element) ==
        [] ~isWanted -> s
        [] ~url.ok -> WebQueueFire(s, element, N("error"))
        [] resource = Absent -> WebStopWhere("a style sheet that the page's host doesn't have")
-       [] OTHER -> WebQueueFire(s, element, Loaded)
+       [] OTHER -> WebQueueFire(PerfFile(s, url.url, resource, N("link")), element, Loaded)
 \* Loads an element's sheet again after a change to what it is made of.
 WebLinkAttributes == {N("rel"), N("href"), N("type"), N("disabled"), N("as"), N("crossorigin")}
 WebLinkChanged(s, element, local, value) ==
@@ -121,14 +121,14 @@ WebRunDeferred(s) ==
   IF deferred = <<>> THEN s
   ELSE WebRunDeferred(WebExecuteScript(SetWebPage(s, [deferred |-> Tail(deferred)]), Head(deferred).element, Head(deferred).code))
 WebEndParsing(s) ==
-  LET s1 == WebRunDeferred(WebSetReadiness(s, WebPage(s).document, "interactive"))
+  LET s1 == WebRunDeferred(WebSetReadiness(PerfStep(s, "interactive"), WebPage(s).document, "interactive"))
       s2 == WebAddTimer(s1, NumFromInt(0), [kind |-> "contentLoaded"]).s
   IN WebAddTimer(s2, NumFromInt(0), [kind |-> "load"]).s
-WebContentLoaded(s) == WebFireWith(s, WebPage(s).document, "Event", N("DOMContentLoaded"), [bubbles |-> True]).s
+WebContentLoaded(s) == PerfStep(WebFireWith(PerfStep(s, "contentStart"), WebPage(s).document, "Event", N("DOMContentLoaded"), [bubbles |-> True]).s, "contentEnd")
 WebLoad(s) ==
-  LET s1 == WebSetReadiness(s, WebPage(s).document, "complete")
+  LET s1 == PerfStep(WebSetReadiness(PerfStep(s, "complete"), WebPage(s).document, "complete"), "loadStart")
       event == WebCreateEvent(s1, "Event", N("load"), <<>>)
-      loaded == WebDispatch(event.s, event.v, Intrinsic(event.s, "GlobalObject"), TRUE).s
+      loaded == PerfLoaded(WebDispatch(event.s, event.v, Intrinsic(event.s, "GlobalObject"), TRUE).s)
       container == WebPage(loaded).container
   IN IF container = Null THEN loaded ELSE WebFrameLoaded(loaded, container)
 \* Parses a page from a source of its type, charset and text.
@@ -142,6 +142,6 @@ WebParsePage(s, doc, source) ==
 WebRunPage(s, url, markup) ==
   LET doc == WebPage(s).document
       s1 == SetWebPage(SetSlots(s, doc, [url |-> url]), [isInitial |-> FALSE])
-      s2 == WebRunTasks(WebParsePage(s1, doc, markup))
+      s2 == WebRunTasks(WebParsePage(IF WebIsSecure(s1) THEN s1 ELSE WebHideSecure(s1), doc, markup))
       errors == WebState(s2).errors
   IN IF errors = <<>> THEN Ok(s2, Undefined) ELSE ThrowValue(s2, errors[1])

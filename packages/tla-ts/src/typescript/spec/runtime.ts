@@ -211,6 +211,10 @@ const DEFINITIONS = [
   `IsIntegralNumber(v) == v.type = "number" /\\ ~IsClock(v) /\\ NumIsFinite(v.value) /\\ NumIsIntegral(v.value)`,
   `BeforeInitialization(name) == N("Cannot access '") \\o name \\o N("' before initialization")`,
   `PageAgent(s) == IF "WebAgent" \\in DOMAIN s.realm THEN O(s, Obj(s.realms[1].intrinsics["WebAgent"])).slots ELSE [hostMessage |-> Absent, timeOrigin |-> Absent]`,
+  `PageTick(s) == IF PageAgent(s).timeOrigin = Absent THEN s ELSE
+  LET agent == Obj(s.realms[1].intrinsics["WebAgent"])
+      page == O(s, agent).slots
+  IN SetSlots(s, agent, IF page.tenths = 9 THEN [time |-> page.time + 1, tenths |-> 0] ELSE [tenths |-> page.tenths + 1])`,
   `InstallStack(s, o) ==
   LET fns == O(s, Intrinsic(s, "ErrorPrototype")).slots
   IN SetO(s, o, PutProp(O(s, o), SV("stack"), AccessorDesc(fns.stackGet, fns.stackSet, FALSE, TRUE)))`,
@@ -1938,7 +1942,7 @@ const HOST_PATCHES = [
     to: `IF nt = Undefined THEN IF PageAgent(s).timeOrigin # Absent THEN Ok(s, Str(ToDateString(SystemTime(s)))) ELSE ${CLOCK_STOP}
   ELSE
     LET tv ==
-          CASE Len(args) = 0 -> IF PageAgent(s).timeOrigin # Absent THEN Ok(s, Num(SystemTime(s))) ELSE ClockRead(s, "date")
+          CASE Len(args) = 0 -> IF PageAgent(s).timeOrigin # Absent THEN Ok(PageTick(s), Num(SystemTime(PageTick(s)))) ELSE ClockRead(s, "date")
             [] Len(args) = 1 /\\ ClockIn(args) -> ClockDate(s, args[1])`,
   },
   {
@@ -1949,7 +1953,7 @@ const HOST_PATCHES = [
   {
     name: "DateBuiltin",
     from: `[] m = "now" -> Ok(Tick(s), Num(SystemTime(s)))`,
-    to: `[] m = "now" -> IF PageAgent(s).timeOrigin # Absent THEN Ok(s, Num(SystemTime(s))) ELSE ClockRead(s, "date")`,
+    to: `[] m = "now" -> IF PageAgent(s).timeOrigin # Absent THEN Ok(PageTick(s), Num(SystemTime(PageTick(s)))) ELSE ClockRead(s, "date")`,
   },
   {
     name: "SystemTime",

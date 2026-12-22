@@ -1,7 +1,7 @@
 \* The event loop (HTML §8.1.7) and timers (§8.7). WebAgent's slot tasks holds the timers, each
 \* [at, order, nesting, task], in the order that they run, and time the page's clock in whole
-\* milliseconds since the time origin, which comes before any script runs. It only moves on to the
-\* time of the next task.
+\* milliseconds since the time origin, which comes before any script runs. It moves on to the time of
+\* the next task, and by a tenth of a millisecond when a script reads it.
 WebEnterScript(s) == SetWebState(s, [depth |-> WebState(s).depth + 1])
 \* Cleans up after running script, whose result is r: a microtask checkpoint where no script runs.
 WebLeaveScript(r) ==
@@ -18,8 +18,11 @@ WebRunJobs(s) ==
              [] job.kind = "reactions" -> Ok(WebRunBackup(s1), Undefined)
              [] job.kind = "observers" -> Ok(WebNotifyObservers(s1), Undefined)
              [] job.kind = "mirrors" -> Ok(WebPerformMirrors(s1, job.select), Undefined)
-             [] OTHER -> RunJob(s1, job)
+             [] OTHER -> LET ran == RunJob(WebContinue(s1, IF job.kind = "reaction" THEN job.reaction ELSE job), job) IN [ran EXCEPT !.s = WebContinue(@, s1)]
   IN WebRunJobs(IF r.c.type = "throw" THEN WebReportFor(r.s, IF job.kind = "microtask" THEN job.callback ELSE Null, r.c.value) ELSE r.s)
+\* The continuation state (§8.1.6.4.2), which a promise's jobs take from the script that asked for them. The compiled
+\* runtime keeps it as contextFrame, and without that every job starts with none.
+WebContinue(s, from) == IF "contextFrame" \in DOMAIN s /\ "contextFrame" \in DOMAIN from THEN [s EXCEPT !.contextFrame = from.contextFrame] ELSE s
 Window_queueMicrotask(s, this, a) == Ok(EnqueueJob(s, [kind |-> "microtask", callback |-> a[1]]), Undefined)
 
 \* Adds a task after a delay, a Number, and returns the new state and the task's order. Tasks due
@@ -28,7 +31,7 @@ WebAddTimer(s, delay, task) ==
   LET id == WebNextId(s)
       state == WebState(id.s)
       wait == IF delay.k = "int" /\ delay.i > 0 THEN delay.i ELSE 0
-      timer == [at |-> state.time + wait, order |-> id.v, nesting |-> state.nesting, task |-> task, page |-> s.realmId]
+      timer == [at |-> state.time + wait + (IF wait > 0 /\ state.tenths > 0 THEN 1 ELSE 0), order |-> id.v, nesting |-> state.nesting, task |-> task, page |-> s.realmId]
       earlier == Len(SelectSeq(state.tasks, LAMBDA other : other.at <= timer.at))
       later == SubSeq(state.tasks, earlier + 1, Len(state.tasks))
   IN IF delay.k # "int" THEN WebStopWhere("a timer of 2^31 milliseconds or more")
@@ -65,18 +68,15 @@ AnimationFrameProvider_requestAnimationFrame(s, this, a) ==
   IN Ok(SetWebState(s1, [frames |-> Append(state.frames, [handle |-> state.nextFrame, callback |-> a[1]]), nextFrame |-> state.nextFrame + 1]), IntV(state.nextFrame))
 AnimationFrameProvider_cancelAnimationFrame(s, this, a) ==
   Ok(SetWebState(s, [frames |-> SelectSeq(WebState(s).frames, LAMBDA frame : IntV(frame.handle) # a[1])]), Undefined)
-WebRunFrames(s, last, now) ==
+WebRunFrames(s, last) ==
   LET frames == WebState(s).frames IN
   IF frames = <<>> \/ frames[1].handle >= last THEN s ELSE
-  LET r == WebLeaveScript(Call(WebEnterScript(SetWebState(s, [frames |-> Tail(frames)])), frames[1].callback, Undefined, <<IntV(now)>>))
-  IN WebRunFrames(IF r.c.type = "throw" THEN WebReportFor(r.s, frames[1].callback, r.c.value) ELSE r.s, last, now)
+  LET r == WebLeaveScript(Call(WebEnterScript(SetWebState(s, [frames |-> Tail(frames)])), frames[1].callback, Undefined, <<Num(WebInPage(s, WebPageOfCallback(s, frames[1].callback), LAMBDA t : [s |-> t, v |-> WebNowNumber(t)]).v)>>))
+  IN WebRunFrames(IF r.c.type = "throw" THEN WebReportFor(r.s, frames[1].callback, r.c.value) ELSE r.s, last)
 WebRunFrameTask(s) ==
   LET last == WebState(s).nextFrame
-      s1 == WebRunFrames(s, last, WebState(s).time)
+      s1 == WebRunFrames(s, last)
   IN IF WebState(s1).frames = <<>> THEN s1 ELSE WebAddTimer(s1, NumFromInt(16), [kind |-> "frame"]).s
-Window_get_performance(s, this) == WebSame(s, this, "performance", "Performance", [listeners |-> <<>>, handlers |-> <<>>])
-WindowOrWorkerGlobalScope_get_performance(s, this) == Window_get_performance(s, this)
-Performance_now(s, this, a) == Ok(s, IntV(WebState(s).time))
 
 WebRunTask(s, timer) ==
   LET task == timer.task IN
@@ -112,10 +112,20 @@ WebRunTask(s, timer) ==
     [] task.kind = "fetchGot" -> WebFetchGot(s, task)
     [] task.kind = "fetchLater" -> WebRunLater(s, task)
     [] task.kind = "replaced" -> CssReplaceDone(s, task)
+    [] task.kind = "performance" -> PerfRun(s, task)
+    [] task.kind = "resourcesFull" -> PerfFull(s, task.here)
+    [] task.kind = "resource" -> PerfResource(s, task.resource)
+    [] task.kind = "paint" -> PerfPaint(s, task.here)
+    [] task.kind = "idle" -> IdleRun(s)
+    [] task.kind = "idleTimeout" -> IdleTimedOut(s, task)
+    [] task.kind = "post" -> PostRun(s)
+    [] task.kind = "postLater" -> IF PostIsAborted(s, task.post) THEN s ELSE PostAdd(s, task.post)
+    [] task.kind = "lockGranted" -> LockGranted(s, task.request)
+    [] task.kind = "resolve" -> StreamResolve(s, task.promise, task.value)
     [] task.kind = "timer" ->
-         IF ~IsCallable(s, task.handler) THEN WebStopWhere("a timer whose handler is a string") ELSE
-         LET r == WebLeaveScript(Call(WebEnterScript(s), task.handler, Intrinsic(s, "GlobalObject"), task.args))
-             s1 == IF r.c.type = "throw" THEN WebReportFor(r.s, task.handler, r.c.value) ELSE r.s
+         LET isText == ~IsCallable(s, task.handler)
+             r == WebLeaveScript(IF isText THEN EvalScript(WebEnterScript(s), task.handler) ELSE Call(WebEnterScript(s), task.handler, Intrinsic(s, "GlobalObject"), task.args))
+             s1 == IF r.c.type # "throw" THEN r.s ELSE IF isText THEN WebReport(r.s, r.c.value) ELSE WebReportFor(r.s, task.handler, r.c.value)
              handles == WebState(s1).handles
          IN CASE task.handle \notin DOMAIN handles \/ handles[task.handle] # timer.order -> s1
               [] task.isRepeating -> WebSetTimer(s1, task.handler, task.delay, task.args, TRUE, task.handle).s
@@ -126,8 +136,8 @@ WebRunTasks(s) ==
       tasks == WebState(s1).tasks
   IN IF tasks = <<>> THEN s1 ELSE
      LET timer == Head(tasks)
-         s2 == SetWebState(s1, [tasks |-> Tail(tasks), time |-> timer.at, nesting |-> timer.nesting + 1])
-         ran == IF WebPageAt(s2, timer.page).isClosed THEN s2 ELSE EnterRealm(WebRunTask(EnterRealm(s2, timer.page), timer), s2.realmId)
+         s2 == SetWebState(s1, [tasks |-> Tail(tasks), nesting |-> timer.nesting + 1] @@ (IF timer.at > WebState(s1).time THEN [time |-> timer.at, tenths |-> 0] ELSE [time |-> WebState(s1).time]))
+         ran == IF WebPageAt(s2, timer.page).isClosed THEN s2 ELSE EnterRealm(PerfWatch(WebRunTask(EnterRealm(s2, timer.page), timer), WebState(s2).time), s2.realmId)
      IN WebRunTasks(SetWebState(ran, [nesting |-> 0]))
 \* The frames of an error's stack, which no standard gives: V8's for the script that ran, without the
 \* page's own built-ins or the async frames below a job.

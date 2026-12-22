@@ -51,6 +51,8 @@ export interface WebIdl {
   callbacks: Set<string>;
   callbackInterfaces: Set<string>;
   mixinNames: Map<Member, string>;
+  /** The members that only a secure context gets, by their own attribute or their declaration's. */
+  secureMembers: Set<Member>;
   /** The interfaces that legacy names, such as SVGPoint, stand for. */
   aliases: Map<string, string>;
   /** Every member that the files declare, even one that a window doesn't get. */
@@ -99,6 +101,7 @@ const getMemberKey = (owner: string, member: Member) =>
 export const readWebIdl = (directory: string) => {
   const idl: WebIdl = {
     mixinNames: new Map(),
+    secureMembers: new Set(),
     declared: [],
     aliases: new Map(),
     interfaces: new Map(),
@@ -147,7 +150,14 @@ export const readWebIdl = (directory: string) => {
       const members: Member[] = [];
       for (const member of definition.members) {
         idl.declared.push({ spec, key: getMemberKey(definition.name, member) });
-        if (isIncluded(member.extAttrs) && isIncluded(attributes)) members.push(member);
+        if (!isIncluded(member.extAttrs) || !isIncluded(attributes)) continue;
+        members.push(member);
+        const isWholeSecure =
+          getAttribute(attributes, "SecureContext") !== undefined &&
+          (definition.type === "interface mixin" || definition.partial);
+        if (isWholeSecure || getAttribute(member.extAttrs, "SecureContext") !== undefined) {
+          idl.secureMembers.add(member);
+        }
       }
       if (definition.type === "interface mixin") {
         for (const member of members) idl.mixinNames.set(member, definition.name);
@@ -464,6 +474,9 @@ export const writeWebTables = (
   const interfaceLines: string[] = [];
   const heirLines: string[] = [];
   const propertyLines: string[] = [];
+  const secureNames = new Map<string, Set<string>>();
+  const addSecureName = (owner: string, name: string) =>
+    secureNames.set(owner, (secureNames.get(owner) ?? new Set()).add(name));
   const builtins: string[] = [];
   const pairArms: string[] = [];
   const eventInits: string[] = [];
@@ -598,6 +611,13 @@ export const writeWebTables = (
       : definition.kind === "namespace"
         ? `Web${name}`
         : `Web${name}Prototype`;
+    if (getAttribute(definition.attributes, "SecureContext") !== undefined && hasInterfaceObject) {
+      addSecureName("GlobalObject", name);
+    }
+    for (const member of definition.members) {
+      if (!idl.secureMembers.has(member) || !("name" in member) || member.name === null) continue;
+      addSecureName("special" in member && member.special === "static" ? `Web${name}` : holder, member.name);
+    }
     const unscopables: string[] = [];
     for (const member of definition.members) {
       if (member.type === "const") {
@@ -1003,6 +1023,7 @@ export const writeWebTables = (
       `WebIntrinsicIndex ==\n  [${intrinsicNames.map((name, index) => `${name} |-> ${index + 1}`).join(",\n   ")}]`,
       `WebHeirs ==\n  << ${heirLines.join(",\n     ")} >>`,
       `WebRealmMembers ==\n  << ${propertyLines.join(",\n     ")} >>`,
+      `WebSecureNames ==\n  << ${[...secureNames].map(([owner, names]) => `<<${getText(owner)}, {${[...names].map((secureName) => `SV(${getText(secureName)})`).join(", ")}}>>`).join(",\n     ")} >>`,
       `WebDictionaries ==\n  [${dictionaryLines.join(",\n   ")}]`,
       `WebEventInits ==\n  [${eventInits.join(",\n   ")}]`,
       `WebHandlerNames ==\n  {${getHandlerNames(idl).map(getUnits).join(", ")}}`,

@@ -1745,16 +1745,14 @@
   },
   "event-timing": {
     "members": 10,
-    "implemented": 2,
+    "implemented": 4,
     "missing": [
       "PerformanceEventTiming.processingStart",
       "PerformanceEventTiming.processingEnd",
       "PerformanceEventTiming.cancelable",
       "PerformanceEventTiming.target",
       "PerformanceEventTiming.targetSelector",
-      "PerformanceEventTiming.interactionId",
-      "Performance.eventCounts",
-      "Performance.interactionCount"
+      "PerformanceEventTiming.interactionId"
     ]
   },
   "eyedropper-api": {
@@ -2029,9 +2027,8 @@
   },
   "hr-time": {
     "members": 6,
-    "implemented": 3,
+    "implemented": 4,
     "missing": [
-      "Performance.timeOrigin",
       "WorkletPerformance.now",
       "AudioWorkletGlobalScope.performance"
     ]
@@ -2045,7 +2042,7 @@
   },
   "html": {
     "members": 1476,
-    "implemented": 1114,
+    "implemented": 1118,
     "missing": [
       "HTMLAllCollection.length",
       "HTMLAllCollection.getter",
@@ -2255,10 +2252,6 @@
       "OffscreenCanvas.transferToImageBitmap",
       "OffscreenCanvas.convertToBlob",
       "OffscreenCanvasRenderingContext2D.canvas",
-      "VisibilityStateEntry.name",
-      "VisibilityStateEntry.entryType",
-      "VisibilityStateEntry.startTime",
-      "VisibilityStateEntry.duration",
       "Window.navigation",
       "Window.stop",
       "Window.getter",
@@ -2601,22 +2594,8 @@
   },
   "longtasks": {
     "members": 15,
-    "implemented": 2,
-    "missing": [
-      "PerformanceLongTaskTiming.startTime",
-      "PerformanceLongTaskTiming.duration",
-      "PerformanceLongTaskTiming.name",
-      "PerformanceLongTaskTiming.entryType",
-      "PerformanceLongTaskTiming.attribution",
-      "TaskAttributionTiming.startTime",
-      "TaskAttributionTiming.duration",
-      "TaskAttributionTiming.name",
-      "TaskAttributionTiming.entryType",
-      "TaskAttributionTiming.containerType",
-      "TaskAttributionTiming.containerSrc",
-      "TaskAttributionTiming.containerId",
-      "TaskAttributionTiming.containerName"
-    ]
+    "implemented": 15,
+    "missing": []
   },
   "magnetometer": {
     "members": 11,
@@ -2936,50 +2915,8 @@
   },
   "navigation-timing": {
     "members": 48,
-    "implemented": 7,
-    "missing": [
-      "PerformanceNavigationTiming.unloadEventStart",
-      "PerformanceNavigationTiming.unloadEventEnd",
-      "PerformanceNavigationTiming.domInteractive",
-      "PerformanceNavigationTiming.domContentLoadedEventStart",
-      "PerformanceNavigationTiming.domContentLoadedEventEnd",
-      "PerformanceNavigationTiming.domComplete",
-      "PerformanceNavigationTiming.loadEventStart",
-      "PerformanceNavigationTiming.loadEventEnd",
-      "PerformanceNavigationTiming.type",
-      "PerformanceNavigationTiming.redirectCount",
-      "PerformanceNavigationTiming.criticalCHRestart",
-      "PerformanceNavigationTiming.notRestoredReasons",
-      "PerformanceNavigationTiming.confidence",
-      "PerformanceTimingConfidence.randomizedTriggerRate",
-      "PerformanceTimingConfidence.value",
-      "PerformanceTimingConfidence.toJSON",
-      "PerformanceTiming.navigationStart",
-      "PerformanceTiming.unloadEventStart",
-      "PerformanceTiming.unloadEventEnd",
-      "PerformanceTiming.redirectStart",
-      "PerformanceTiming.redirectEnd",
-      "PerformanceTiming.fetchStart",
-      "PerformanceTiming.domainLookupStart",
-      "PerformanceTiming.domainLookupEnd",
-      "PerformanceTiming.connectStart",
-      "PerformanceTiming.connectEnd",
-      "PerformanceTiming.secureConnectionStart",
-      "PerformanceTiming.requestStart",
-      "PerformanceTiming.responseStart",
-      "PerformanceTiming.responseEnd",
-      "PerformanceTiming.domLoading",
-      "PerformanceTiming.domInteractive",
-      "PerformanceTiming.domContentLoadedEventStart",
-      "PerformanceTiming.domContentLoadedEventEnd",
-      "PerformanceTiming.domComplete",
-      "PerformanceTiming.loadEventStart",
-      "PerformanceTiming.loadEventEnd",
-      "PerformanceNavigation.type",
-      "PerformanceNavigation.redirectCount",
-      "Performance.timing",
-      "Performance.navigation"
-    ]
+    "implemented": 48,
+    "missing": []
   },
   "netinfo": {
     "members": 7,
@@ -3097,12 +3034,8 @@
   },
   "paint-timing": {
     "members": 4,
-    "implemented": 1,
-    "missing": [
-      "PaintTimingMixin.paintTime",
-      "PaintTimingMixin.presentationTime",
-      "PaintTimingMixin.renderTime"
-    ]
+    "implemented": 4,
+    "missing": []
   },
   "payment-request": {
     "members": 28,
@@ -3138,25 +3071,8 @@
   },
   "performance-timeline": {
     "members": 17,
-    "implemented": 1,
-    "missing": [
-      "Performance.getEntries",
-      "Performance.getEntriesByType",
-      "Performance.getEntriesByName",
-      "PerformanceEntry.name",
-      "PerformanceEntry.entryType",
-      "PerformanceEntry.startTime",
-      "PerformanceEntry.duration",
-      "PerformanceEntry.navigationId",
-      "PerformanceObserver.constructor",
-      "PerformanceObserver.observe",
-      "PerformanceObserver.disconnect",
-      "PerformanceObserver.takeRecords",
-      "PerformanceObserver.supportedEntryTypes",
-      "PerformanceObserverEntryList.getEntries",
-      "PerformanceObserverEntryList.getEntriesByType",
-      "PerformanceObserverEntryList.getEntriesByName"
-    ]
+    "implemented": 17,
+    "missing": []
   },
   "periodic-background-sync": {
     "members": 7,
@@ -3445,13 +3361,8 @@
   },
   "requestidlecallback": {
     "members": 4,
-    "implemented": 0,
-    "missing": [
-      "Window.requestIdleCallback",
-      "Window.cancelIdleCallback",
-      "IdleDeadline.timeRemaining",
-      "IdleDeadline.didTimeout"
-    ]
+    "implemented": 4,
+    "missing": []
   },
   "resize-observer": {
     "members": 11,
@@ -3472,39 +3383,8 @@
   },
   "resource-timing": {
     "members": 32,
-    "implemented": 2,
-    "missing": [
-      "PerformanceResourceTiming.initiatorType",
-      "PerformanceResourceTiming.deliveryType",
-      "PerformanceResourceTiming.nextHopProtocol",
-      "PerformanceResourceTiming.workerStart",
-      "PerformanceResourceTiming.redirectStart",
-      "PerformanceResourceTiming.redirectEnd",
-      "PerformanceResourceTiming.fetchStart",
-      "PerformanceResourceTiming.domainLookupStart",
-      "PerformanceResourceTiming.domainLookupEnd",
-      "PerformanceResourceTiming.connectStart",
-      "PerformanceResourceTiming.connectEnd",
-      "PerformanceResourceTiming.secureConnectionStart",
-      "PerformanceResourceTiming.requestStart",
-      "PerformanceResourceTiming.finalResponseHeadersStart",
-      "PerformanceResourceTiming.firstInterimResponseStart",
-      "PerformanceResourceTiming.responseStart",
-      "PerformanceResourceTiming.responseEnd",
-      "PerformanceResourceTiming.workerRouterEvaluationStart",
-      "PerformanceResourceTiming.workerCacheLookupStart",
-      "PerformanceResourceTiming.workerMatchedSourceType",
-      "PerformanceResourceTiming.workerFinalSourceType",
-      "PerformanceResourceTiming.transferSize",
-      "PerformanceResourceTiming.encodedBodySize",
-      "PerformanceResourceTiming.decodedBodySize",
-      "PerformanceResourceTiming.responseStatus",
-      "PerformanceResourceTiming.renderBlockingStatus",
-      "PerformanceResourceTiming.contentType",
-      "PerformanceResourceTiming.contentEncoding",
-      "Performance.clearResourceTimings",
-      "Performance.setResourceTimingBufferSize"
-    ]
+    "implemented": 32,
+    "missing": []
   },
   "saa-non-cookie-storage": {
     "members": 12,
@@ -3533,16 +3413,8 @@
   },
   "scheduling-apis": {
     "members": 10,
-    "implemented": 3,
-    "missing": [
-      "Scheduler.postTask",
-      "Scheduler.yield",
-      "TaskController.constructor",
-      "TaskController.setPriority",
-      "TaskSignal.any",
-      "TaskSignal.priority",
-      "WindowOrWorkerGlobalScope.scheduler"
-    ]
+    "implemented": 10,
+    "missing": []
   },
   "screen-capture": {
     "members": 3,
@@ -3629,13 +3501,8 @@
   },
   "server-timing": {
     "members": 5,
-    "implemented": 1,
-    "missing": [
-      "PerformanceServerTiming.name",
-      "PerformanceServerTiming.duration",
-      "PerformanceServerTiming.description",
-      "PerformanceResourceTiming.serverTiming"
-    ]
+    "implemented": 5,
+    "missing": []
   },
   "service-workers": {
     "members": 84,
@@ -4104,16 +3971,8 @@
   },
   "user-timing": {
     "members": 7,
-    "implemented": 0,
-    "missing": [
-      "Performance.mark",
-      "Performance.clearMarks",
-      "Performance.measure",
-      "Performance.clearMeasures",
-      "PerformanceMark.constructor",
-      "PerformanceMark.detail",
-      "PerformanceMeasure.detail"
-    ]
+    "implemented": 7,
+    "missing": []
   },
   "vibration": {
     "members": 1,
@@ -4302,14 +4161,8 @@
   },
   "web-locks": {
     "members": 6,
-    "implemented": 0,
-    "missing": [
-      "NavigatorLocks.locks",
-      "LockManager.request",
-      "LockManager.query",
-      "Lock.name",
-      "Lock.mode"
-    ]
+    "implemented": 6,
+    "missing": []
   },
   "web-nfc": {
     "members": 19,

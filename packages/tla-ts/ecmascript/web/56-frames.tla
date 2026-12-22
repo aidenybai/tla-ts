@@ -30,12 +30,12 @@ WebOpenPage(s, container, opener, name) ==
   LET s1 == WebNewRealm(s)
       id == Len(s1.realms)
       cell == WebPageCell(s1, id)
-      s2 == SetO(s1, cell, [O(s1, cell) EXCEPT !.slots = [container |-> container, opener |-> opener, name |-> name] @@ WebPageStart])
+      s2 == SetO(s1, cell, [O(s1, cell) EXCEPT !.slots = [container |-> container, opener |-> opener, name |-> name, born |-> WebState(s).time] @@ WebPageStart])
       doc == WebNewPageDocument(EnterRealm(s2, id), N("about:blank"))
       html == WebUnder(SetSlots(doc.s, doc.v, [mode |-> "quirks"]), doc.v, doc.v, N("html"))
       head == WebUnder(html.s, doc.v, html.v, N("head"))
       body == WebUnder(head.s, doc.v, html.v, N("body"))
-  IN [s |-> SetWebState(EnterRealm(body.s, s.realmId), [hasFrames |-> TRUE]), v |-> id]
+  IN [s |-> SetWebState(EnterRealm(IF WebIsSecure(s) THEN body.s ELSE WebHideSecure(body.s), s.realmId), [hasFrames |-> TRUE]), v |-> id]
 WebFrameOf(s, element) == LET slots == O(s, element).slots IN IF "frame" \in DOMAIN slots THEN slots.frame ELSE 0
 \* The pages of the frames in a document's tree, in tree order.
 WebFrames(s, doc) ==
@@ -66,7 +66,7 @@ WebNavigatePage(s, id, url) ==
        [] OTHER -> WebNavigateTo(s, id, WebWriteUrl(url), [type |-> resource.type, charset |-> resource.charset, text |-> resource.text])
 WebRunNavigation(s, task) ==
   LET doc == WebNewPageDocument(s, task.url)
-      s1 == SetWebPage(SetSlots(doc.s, doc.v, [readiness |-> "loading", isSrcdoc |-> task.url = N("about:srcdoc")]), [isInitial |-> FALSE])
+      s1 == SetWebPage(SetSlots(doc.s, doc.v, [readiness |-> "loading", isSrcdoc |-> task.url = N("about:srcdoc")]), [isInitial |-> FALSE, born |-> WebState(s).time])
   IN IF WebPage(s).navigation # task.navigation THEN s ELSE IF ~WebPage(s).isInitial THEN WebStopWhere("a page's second document")
      ELSE WebParsePage(s1, doc.v, task.markup)
 
@@ -111,7 +111,7 @@ WebCloseFrames(s, nodes) ==
   IN WebCloseFrames(IF id = 0 \/ parent = 0 THEN s1 ELSE SetWebPageAt(s1, parent, [delays |-> WebPageAt(s1, parent).delays \ {element}]), Tail(nodes))
 WebClosePage(s, id) ==
   LET doc == WebPageAt(s, id).document
-      s1 == WebCloseFrames(s, WebIncludingDescendants(s, doc))
+      s1 == LockClose(WebCloseFrames(s, WebIncludingDescendants(s, doc)), id)
   IN SetSlots(SetWebPageAt(s1, id, [isClosed |-> TRUE, container |-> Null]), doc, [page |-> 0])
 WebFrameDocument(s, this) == LET id == WebFrameOf(s, this) IN Ok(s, IF id = 0 THEN Null ELSE WebPageAt(s, id).document)
 WebFrameWindow(s, this) == LET id == WebFrameOf(s, this) IN Ok(s, IF id = 0 THEN Null ELSE WebWindowAt(s, id))
@@ -140,17 +140,32 @@ Window_get_opener(s, this) == Ok(s, WebPage(s).opener)
 Window_set_opener(s, this, v) ==
   IF v = Null THEN Ok(SetWebPage(s, [opener |-> Null]), Undefined) ELSE WebDone(DefinePropertyOrThrow(s, this, SV("opener"), DataDesc(v, TRUE, TRUE, TRUE)))
 Window_close(s, this, a) ==
-  LET page == WebPage(s) IN Ok(IF page.isClosed \/ page.container # Null \/ page.opener = Null THEN s ELSE WebClosePage(s, s.realmId), Undefined)
+  LET page == WebPage(s) IN Ok(IF page.isClosed \/ page.container # Null \/ (page.opener = Null /\ Len(page.entries) > 1) THEN s ELSE WebClosePage(s, s.realmId), Undefined)
+\* The features of a window, each <<name, value>>, and whether one is on (§7.2.2.1).
+WebFeatures(units) ==
+  LET isMark(c) == c \in {9, 10, 12, 13, 32, 44, 61}
+      Words(text) == SelectSeq(WebSplitOn([i \in DOMAIN text |-> IF isMark(text[i]) THEN 32 ELSE text[i]], 32), LAMBDA x : x # <<>>)
+      parts == SelectSeq(WebSplitOn(units, 44), LAMBDA x : Words(x) # <<>>)
+      Named(part) ==
+        LET at == WebFirstOf(part, {61}, 1)
+            before == Words(SubSeq(part, 1, at - 1))
+            after == Words(SubSeq(part, at + 1, Len(part)))
+        IN [i \in 1..(IF before = <<>> THEN 0 ELSE Len(before) - 1) |-> <<before[i], <<>>>>] \o (IF before = <<>> THEN <<>> ELSE <<<<before[Len(before)], IF after = <<>> THEN <<>> ELSE after[1]>>>>)
+  IN ConcatMap(parts, Named)
+WebHasFeature(features, name) ==
+  \E i \in DOMAIN features : features[i][1] = name /\ (features[i][2] \in {<<>>, N("yes"), N("true")} \/ WebDigitsOf(features[i][2]) > 0)
 \* The window open steps (§7.2.2.1).
 Window_open(s, this, a) ==
   LET target == a[2].value
       word == WebLower(target)
-      features == WebLower(a[3].value)
+      features == WebFeatures(WebLower(a[3].value))
+      isAlone == WebHasFeature(features, N("noopener")) \/ WebHasFeature(features, N("noreferrer"))
+      alone == WebOpenPage(s, Null, Null, IF word = N("_blank") THEN EmptyStr ELSE a[2])
       parsed == IF a[1].value = <<>> THEN WebParseUrl(N("about:blank"), Empty) ELSE WebEncodingParse(s, WebPage(s).document, a[1].value)
       isNamed == \E id \in DOMAIN s.realms : ~WebPageAt(s, id).isClosed /\ WebPageAt(s, id).name = Str(target)
       opened == WebOpenPage(s, Null, this, IF word = N("_blank") THEN EmptyStr ELSE a[2])
       isBlank == WebWriteUrlWithout(parsed.url) = N("about:blank")
   IN CASE ~parsed.ok -> WebThrow(s, "SyntaxError")
-       [] features # <<>> /\ \E i \in DOMAIN features : i + 1 <= Len(features) /\ features[i] = 110 /\ features[i + 1] = 111 -> WebStopWhere("a window without an opener")
+       [] isAlone -> Ok(IF isBlank THEN alone.s ELSE WebNavigatePage(alone.s, alone.v, parsed.url), Null)
        [] word \in {N("_self"), N("_parent"), N("_top")} \/ (target # <<>> /\ word # N("_blank") /\ isNamed) -> WebStopWhere("window.open for a window that exists")
        [] OTHER -> Ok(IF isBlank THEN opened.s ELSE WebNavigatePage(opened.s, opened.v, parsed.url), WebWindowAt(opened.s, opened.v))

@@ -161,6 +161,26 @@ ServerSlow(store, q) ==
 ServerCache(request, store) ==
   LET tag == N("\"123abc\"") IN
   IF ServerHeader(request, N("if-none-match"), Absent) = tag THEN ServerReply(store, 304, <<<<N("X-HTTP-STATUS"), N("304")>>>>, <<>>) ELSE ServerReply(store, 200, <<<<N("ETag"), tag>>>> \o ServerPlain, N("lorem ipsum dolor sit amet"))
+\* A cacheable answer, whose server keeps the conditions of each request that it gets, as JSON.
+ServerCacheState(request, store, q) ==
+  LET token == ServerFirst(q, N("token"), <<>>)
+      Of(name) == ServerFirst(q, name, Absent)
+      known == ServerFirst(store, token, Absent)
+      tag == IF Of(N("tag")) = Absent THEN Absent ELSE <<34>> \o Of(N("tag")) \o <<34>>
+      match == ServerHeader(request, N("if-none-match"), Absent)
+      since == ServerHeader(request, N("if-modified-since"), Absent)
+      Quote(units) == <<34>> \o ConcatMap(units, LAMBDA c : IF c \in {34, 92} THEN <<92, c>> ELSE <<c>>) \o <<34>>
+      Field(name) == LET value == ServerHeader(request, WebLower(name), Absent) IN IF value = Absent \/ Of(N("ignore")) # Absent THEN <<>> ELSE <<Quote(name) \o N(": ") \o Quote(value)>>
+      state == <<123>> \o JoinUnits(Field(N("If-None-Match")) \o Field(N("If-Modified-Since")) \o Field(N("Pragma")) \o Field(N("Cache-Control")), N(", ")) \o <<125>>
+      kept == Append(ServerDrop(store, token), <<token, IF known = Absent THEN state ELSE known \o N(", ") \o state>>)
+      list == ServerIf(tag # Absent, N("ETag"), tag) \o ServerIf(tag = Absent /\ Of(N("date")) # Absent, N("Last-Modified"), Of(N("date"))) \o ServerIf(Of(N("expires")) # Absent, N("Expires"), Of(N("expires")))
+              \o ServerIf(Of(N("vary")) # Absent, N("Vary"), Of(N("vary"))) \o ServerIf(Of(N("cache_control")) # Absent, N("Cache-Control"), Of(N("cache_control")))
+              \o <<<<N("Access-Control-Allow-Origin"), <<42>>>>>>
+      isSame == (match # Absent /\ match = tag) \/ (since # Absent /\ since = Of(N("date")))
+  IN CASE Of(N("querystate")) # Absent -> ServerReply(ServerDrop(store, token), 200, ServerPlain, IF known = Absent THEN N("null") ELSE <<91>> \o known \o <<93>>)
+       [] Of(N("redirect")) # Absent -> ServerReply(kept, 302, list \o <<<<N("Location"), Of(N("redirect"))>>>>, <<>>)
+       [] isSame -> ServerReply(kept, 304, list, <<>>)
+       [] OTHER -> ServerReply(kept, 200, list \o ServerPlain, Of(N("content")))
 \* A query's pipes, each <<name, arguments>>.
 ServerPipes(units, i, name, args, acc) ==
   LET last == Len(args)
@@ -174,7 +194,7 @@ ServerPipes(units, i, name, args, acc) ==
        [] OTHER -> ServerPipes(units, i + 1, Append(name, units[i]), <<<<>>>>, acc)
 \* A file of the suite, with the changes that the query's pipe makes (header and status).
 ServerFile(request, store, q) ==
-  LET file == WebResource(N("http://web-platform.test:8000") \o WebWritePath(request.url))
+  LET file == WebResource(ServerOrigin \o WebWritePath(request.url))
       pipes == ServerPipes(ServerFirst(q, N("pipe"), <<>>), 1, <<>>, <<<<>>>>, <<>>)
       Step(answer, pipe) ==
         LET name == pipe[1]
@@ -207,7 +227,8 @@ PageAnswer(request, store) ==
        [] IsApi(N("authentication.py")) -> ServerLogin(request, store, q)
        [] IsApi(N("trickle.py")) -> ServerTrickle(request, store, q)
        [] IsApi(N("infinite-slow-response.py")) -> ServerSlow(store, q)
-       [] IsApi(N("cache.py")) \/ path = N("/fetch/api/request/resources/cache.py") -> ServerCache(request, store)
+       [] IsApi(N("cache.py")) -> ServerCache(request, store)
+       [] path = N("/fetch/api/request/resources/cache.py") -> ServerCacheState(request, store, q)
        [] IsApi(N("huge-response.py")) -> ServerParts(ServerTell(store, 200, ServerPlain \o <<<<N("Content-Length"), N("8589934592")>>>>, Repeat(0, 1024)), <<>>, 1, "never")
        [] IsApi(N("script-with-header.py")) ->
             ServerReply(store, 200, <<<<N("Content-Type"), ServerFirst(q, N("mime"), <<>>)>>>>, IF ServerFirst(q, N("content"), <<>>) = N("empty") THEN <<>> ELSE N("console.log('Script loaded')"))

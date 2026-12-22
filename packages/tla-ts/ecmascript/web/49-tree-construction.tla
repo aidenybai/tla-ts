@@ -577,7 +577,7 @@ HtmlTextMode(h, t) ==
       popped == HtmlAs(HtmlPop(h), h.return)
   IN
   CASE t.type = "chars" -> HtmlAddText(h, t.data)
-    [] t.type = "eof" -> HtmlDispatch(IF node.tag = "script" THEN [popped EXCEPT !.s = SetSlots(@, node.el, [isStarted |-> TRUE])] ELSE popped, t)
+    [] t.type = "eof" -> HtmlDispatch(IF node.tag = "script" THEN [popped EXCEPT !.s = SetSlots(@, node.el, [isStarted |-> TRUE, isUnclosed |-> TRUE])] ELSE popped, t)
     [] node.tag = "script" /\ h.context # Absent -> [popped EXCEPT !.s = SetSlots(@, node.el, [isStarted |-> TRUE])]
     [] node.tag = "script" -> [popped EXCEPT !.s = WebPrepareScript(WebCheckpoint(@), node.el)]
     [] OTHER -> HtmlAs(HtmlPop(h), h.return)

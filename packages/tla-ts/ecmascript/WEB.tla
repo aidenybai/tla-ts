@@ -1196,6 +1196,7 @@ RECURSIVE WebUnitsOf(_)
 RECURSIVE AddWebProperties(_, _, _)
 RECURSIVE AddWebGlobal(_, _)
 RECURSIVE AddWebGlobals(_, _, _)
+RECURSIVE WebHideSecure(_)
 RECURSIVE WebRealm(_)
 RECURSIVE WebInheritOwn(_, _)
 RECURSIVE WebPutProps(_, _, _, _)
@@ -1464,6 +1465,7 @@ RECURSIVE Window_reportError(_, _, _)
 RECURSIVE WebNewSignal(_)
 RECURSIVE WebIsAborted(_, _)
 RECURSIVE WebAddAbort(_, _, _)
+RECURSIVE WebDropAbort(_, _, _)
 RECURSIVE WebReason(_, _)
 RECURSIVE AbortController_new(_, _, _)
 RECURSIVE AbortController_get_signal(_, _)
@@ -1478,12 +1480,14 @@ RECURSIVE WebSetReasons(_, _, _)
 RECURSIVE WebAbortEach(_, _)
 RECURSIVE WebRunAborts(_, _, _)
 RECURSIVE AbortSignal_any(_, _, _)
+RECURSIVE WebAnySignal(_, _, _)
 RECURSIVE WebDepend(_, _, _)
 RECURSIVE WebDependOn(_, _, _)
 RECURSIVE WebEnterScript(_)
 RECURSIVE WebLeaveScript(_)
 RECURSIVE WebCheckpoint(_)
 RECURSIVE WebRunJobs(_)
+RECURSIVE WebContinue(_, _)
 RECURSIVE Window_queueMicrotask(_, _, _)
 RECURSIVE WebAddTimer(_, _, _)
 RECURSIVE WebSetTimer(_, _, _, _, _, _)
@@ -1495,11 +1499,8 @@ RECURSIVE Window_clearTimeout(_, _, _)
 RECURSIVE Window_clearInterval(_, _, _)
 RECURSIVE AnimationFrameProvider_requestAnimationFrame(_, _, _)
 RECURSIVE AnimationFrameProvider_cancelAnimationFrame(_, _, _)
-RECURSIVE WebRunFrames(_, _, _)
+RECURSIVE WebRunFrames(_, _)
 RECURSIVE WebRunFrameTask(_)
-RECURSIVE Window_get_performance(_, _)
-RECURSIVE WindowOrWorkerGlobalScope_get_performance(_, _)
-RECURSIVE Performance_now(_, _, _)
 RECURSIVE WebRunTask(_, _)
 RECURSIVE WebRunTasks(_)
 RECURSIVE WebBottomFrames(_, _, _, _)
@@ -2547,6 +2548,7 @@ RECURSIVE Document_get_location(_, _)
 RECURSIVE Document_set_location(_, _, _)
 RECURSIVE Window_get_origin(_, _)
 RECURSIVE Window_get_isSecureContext(_, _)
+RECURSIVE WebIsSecure(_)
 RECURSIVE Window_get_crossOriginIsolated(_, _)
 RECURSIVE WebNavigate(_, _)
 RECURSIVE WebNavigateWith(_, _, _)
@@ -3062,6 +3064,7 @@ RECURSIVE HTMLTemplateElement_get_content(_, _)
 RECURSIVE DOMParser_new(_, _, _)
 RECURSIVE DOMParser_parseFromString(_, _, _)
 RECURSIVE Range_createContextualFragment(_, _, _)
+RECURSIVE HtmlUnwrap(_, _)
 RECURSIVE HtmlUnstart(_, _)
 RECURSIVE CssNoSpace(_)
 RECURSIVE CssWord(_)
@@ -3371,6 +3374,8 @@ RECURSIVE Window_set_name(_, _, _)
 RECURSIVE Window_get_opener(_, _)
 RECURSIVE Window_set_opener(_, _, _)
 RECURSIVE Window_close(_, _, _)
+RECURSIVE WebFeatures(_)
+RECURSIVE WebHasFeature(_, _)
 RECURSIVE Window_open(_, _, _)
 RECURSIVE WebCloneStart(_)
 RECURSIVE WebCloneAt(_)
@@ -4843,6 +4848,12 @@ RECURSIVE NetTime(_)
 RECURSIVE NetIsKnown(_, _)
 RECURSIVE NetPreflight(_, _)
 RECURSIVE NetSend(_, _)
+RECURSIVE NetCacheUrl(_)
+RECURSIVE NetStored(_, _)
+RECURSIVE NetDirectives(_)
+RECURSIVE NetAge(_)
+RECURSIVE NetIsFresh(_, _)
+RECURSIVE NetStore(_, _, _, _)
 RECURSIVE WebAnswerFile(_)
 RECURSIVE NetIsNear(_, _)
 RECURSIVE NetMetadata(_, _)
@@ -4867,7 +4878,9 @@ RECURSIVE XMLHttpRequest_send(_, _, _)
 RECURSIVE XhrWait(_, _, _)
 RECURSIVE XhrRun(_, _)
 RECURSIVE XhrLength(_)
+RECURSIVE XhrSent(_, _)
 RECURSIVE XhrGot(_, _)
+RECURSIVE XhrAnswered(_, _)
 RECURSIVE XhrPart(_, _)
 RECURSIVE XhrEnd(_, _)
 RECURSIVE XhrFinish(_, _)
@@ -4940,6 +4953,221 @@ RECURSIVE XmlOneOf(_, _)
 RECURSIVE XmlSerialize(_, _)
 RECURSIVE XMLSerializer_new(_, _, _)
 RECURSIVE XMLSerializer_serializeToString(_, _, _)
+RECURSIVE WebClockTick(_)
+RECURSIVE WebClockNumber(_)
+RECURSIVE WebNowNumber(_)
+RECURSIVE Performance_now(_, _, _)
+RECURSIVE WebOriginNumber(_)
+RECURSIVE Performance_get_timeOrigin(_, _)
+RECURSIVE Window_get_performance(_, _)
+RECURSIVE WindowOrWorkerGlobalScope_get_performance(_, _)
+RECURSIVE PerfHere(_)
+RECURSIVE PerfNavigated(_)
+RECURSIVE PerfTenths(_)
+RECURSIVE WebPageUrlUnits(_)
+RECURSIVE PerfEntry(_, _, _, _, _, _, _)
+RECURSIVE PerfNamed(_, _)
+RECURSIVE PerfKind(_, _)
+RECURSIVE PerfMore(_, _)
+RECURSIVE PerformanceEntry_get_name(_, _)
+RECURSIVE PerformanceEntry_get_entryType(_, _)
+RECURSIVE PerformanceEntry_get_startTime(_, _)
+RECURSIVE PerformanceEntry_get_duration(_, _)
+RECURSIVE VisibilityStateEntry_get_name(_, _)
+RECURSIVE VisibilityStateEntry_get_entryType(_, _)
+RECURSIVE VisibilityStateEntry_get_startTime(_, _)
+RECURSIVE VisibilityStateEntry_get_duration(_, _)
+RECURSIVE PerformanceEntry_get_navigationId(_, _)
+RECURSIVE PerfFilter(_, _, _, _)
+RECURSIVE PerfTimeline(_, _, _, _)
+RECURSIVE Performance_getEntries(_, _, _)
+RECURSIVE Performance_getEntriesByType(_, _, _)
+RECURSIVE Performance_getEntriesByName(_, _, _)
+RECURSIVE PerformanceObserverEntryList_getEntries(_, _, _)
+RECURSIVE PerformanceObserverEntryList_getEntriesByType(_, _, _)
+RECURSIVE PerformanceObserverEntryList_getEntriesByName(_, _, _)
+RECURSIVE PerformanceObserver_new(_, _, _)
+RECURSIVE PerformanceObserver_get_supportedEntryTypes(_, _)
+RECURSIVE PerfWants(_, _)
+RECURSIVE PerformanceObserver_observe(_, _, _)
+RECURSIVE PerformanceObserver_disconnect(_, _, _)
+RECURSIVE PerformanceObserver_takeRecords(_, _, _)
+RECURSIVE PerfNotify(_, _)
+RECURSIVE PerfRun(_, _)
+RECURSIVE PerfTell(_, _, _)
+RECURSIVE PerfQueue(_, _, _)
+RECURSIVE PerfCopy(_, _)
+RECURSIVE PerformanceMark_new(_, _, _)
+RECURSIVE PerformanceMark_get_detail(_, _)
+RECURSIVE PerformanceMeasure_get_detail(_, _)
+RECURSIVE Performance_mark(_, _, _)
+RECURSIVE PerfClear(_, _, _, _)
+RECURSIVE Performance_clearMarks(_, _, _)
+RECURSIVE Performance_clearMeasures(_, _, _)
+RECURSIVE PerfMarkTime(_, _, _)
+RECURSIVE Performance_measure(_, _, _)
+RECURSIVE PerfStep(_, _)
+RECURSIVE PerfLoadTime(_, _)
+RECURSIVE PerfLoaded(_)
+RECURSIVE PerfTimingOf(_, _)
+RECURSIVE Performance_get_timing(_, _)
+RECURSIVE Performance_get_navigation(_, _)
+RECURSIVE PerformanceNavigation_get_type(_, _)
+RECURSIVE PerformanceNavigation_get_redirectCount(_, _)
+RECURSIVE PerfEpoch(_, _)
+RECURSIVE PerformanceTiming_get_navigationStart(_, _)
+RECURSIVE PerformanceTiming_get_unloadEventStart(_, _)
+RECURSIVE PerformanceTiming_get_unloadEventEnd(_, _)
+RECURSIVE PerformanceTiming_get_redirectStart(_, _)
+RECURSIVE PerformanceTiming_get_redirectEnd(_, _)
+RECURSIVE PerformanceTiming_get_fetchStart(_, _)
+RECURSIVE PerformanceTiming_get_domainLookupStart(_, _)
+RECURSIVE PerformanceTiming_get_domainLookupEnd(_, _)
+RECURSIVE PerformanceTiming_get_connectStart(_, _)
+RECURSIVE PerformanceTiming_get_connectEnd(_, _)
+RECURSIVE PerformanceTiming_get_secureConnectionStart(_, _)
+RECURSIVE PerformanceTiming_get_requestStart(_, _)
+RECURSIVE PerformanceTiming_get_responseStart(_, _)
+RECURSIVE PerformanceTiming_get_responseEnd(_, _)
+RECURSIVE PerformanceTiming_get_domLoading(_, _)
+RECURSIVE PerformanceTiming_get_domInteractive(_, _)
+RECURSIVE PerformanceTiming_get_domContentLoadedEventStart(_, _)
+RECURSIVE PerformanceTiming_get_domContentLoadedEventEnd(_, _)
+RECURSIVE PerformanceTiming_get_domComplete(_, _)
+RECURSIVE PerformanceTiming_get_loadEventStart(_, _)
+RECURSIVE PerformanceTiming_get_loadEventEnd(_, _)
+RECURSIVE PerfLoad(_, _)
+RECURSIVE PerformanceNavigationTiming_get_unloadEventStart(_, _)
+RECURSIVE PerformanceNavigationTiming_get_unloadEventEnd(_, _)
+RECURSIVE PerformanceNavigationTiming_get_domInteractive(_, _)
+RECURSIVE PerformanceNavigationTiming_get_domContentLoadedEventStart(_, _)
+RECURSIVE PerformanceNavigationTiming_get_domContentLoadedEventEnd(_, _)
+RECURSIVE PerformanceNavigationTiming_get_domComplete(_, _)
+RECURSIVE PerformanceNavigationTiming_get_loadEventStart(_, _)
+RECURSIVE PerformanceNavigationTiming_get_loadEventEnd(_, _)
+RECURSIVE PerformanceNavigationTiming_get_type(_, _)
+RECURSIVE PerformanceNavigationTiming_get_redirectCount(_, _)
+RECURSIVE PerformanceNavigationTiming_get_criticalCHRestart(_, _)
+RECURSIVE PerformanceNavigationTiming_get_notRestoredReasons(_, _)
+RECURSIVE PerformanceNavigationTiming_get_confidence(_, _)
+RECURSIVE PerformanceTimingConfidence_get_randomizedTriggerRate(_, _)
+RECURSIVE PerformanceTimingConfidence_get_value(_, _)
+RECURSIVE PerformanceTimingConfidence_toJSON(_, _, _)
+RECURSIVE PerfFetch(_, _)
+RECURSIVE PerfFile(_, _, _, _)
+RECURSIVE PerfResource(_, _)
+RECURSIVE PerfResources(_, _)
+RECURSIVE PerfHasRoom(_, _)
+RECURSIVE PerfAddResource(_, _, _)
+RECURSIVE PerfMoveSecond(_, _)
+RECURSIVE PerfFull(_, _)
+RECURSIVE Performance_clearResourceTimings(_, _, _)
+RECURSIVE Performance_setResourceTimingBufferSize(_, _, _)
+RECURSIVE PerfAt(_, _, _)
+RECURSIVE PerformanceResourceTiming_get_initiatorType(_, _)
+RECURSIVE PerformanceResourceTiming_get_deliveryType(_, _)
+RECURSIVE PerformanceResourceTiming_get_nextHopProtocol(_, _)
+RECURSIVE PerformanceResourceTiming_get_workerStart(_, _)
+RECURSIVE PerformanceResourceTiming_get_redirectStart(_, _)
+RECURSIVE PerformanceResourceTiming_get_redirectEnd(_, _)
+RECURSIVE PerformanceResourceTiming_get_fetchStart(_, _)
+RECURSIVE PerformanceResourceTiming_get_domainLookupStart(_, _)
+RECURSIVE PerformanceResourceTiming_get_domainLookupEnd(_, _)
+RECURSIVE PerformanceResourceTiming_get_connectStart(_, _)
+RECURSIVE PerformanceResourceTiming_get_connectEnd(_, _)
+RECURSIVE PerformanceResourceTiming_get_secureConnectionStart(_, _)
+RECURSIVE PerformanceResourceTiming_get_requestStart(_, _)
+RECURSIVE PerformanceResourceTiming_get_finalResponseHeadersStart(_, _)
+RECURSIVE PerformanceResourceTiming_get_firstInterimResponseStart(_, _)
+RECURSIVE PerformanceResourceTiming_get_responseStart(_, _)
+RECURSIVE PerformanceResourceTiming_get_responseEnd(_, _)
+RECURSIVE PerformanceResourceTiming_get_workerRouterEvaluationStart(_, _)
+RECURSIVE PerformanceResourceTiming_get_workerCacheLookupStart(_, _)
+RECURSIVE PerformanceResourceTiming_get_workerMatchedSourceType(_, _)
+RECURSIVE PerformanceResourceTiming_get_workerFinalSourceType(_, _)
+RECURSIVE PerfSize(_, _)
+RECURSIVE PerformanceResourceTiming_get_transferSize(_, _)
+RECURSIVE PerformanceResourceTiming_get_encodedBodySize(_, _)
+RECURSIVE PerformanceResourceTiming_get_decodedBodySize(_, _)
+RECURSIVE PerformanceResourceTiming_get_responseStatus(_, _)
+RECURSIVE PerformanceResourceTiming_get_renderBlockingStatus(_, _)
+RECURSIVE PerformanceResourceTiming_get_contentType(_, _)
+RECURSIVE PerformanceResourceTiming_get_contentEncoding(_, _)
+RECURSIVE ServerTokenEnd(_, _)
+RECURSIVE ServerQuoted(_, _, _)
+RECURSIVE ServerMetrics(_, _, _, _)
+RECURSIVE PerformanceResourceTiming_get_serverTiming(_, _)
+RECURSIVE PerformanceServerTiming_get_name(_, _)
+RECURSIVE PerformanceServerTiming_get_duration(_, _)
+RECURSIVE PerformanceServerTiming_get_description(_, _)
+RECURSIVE PerfHasContent(_)
+RECURSIVE PerfPaint(_, _)
+RECURSIVE PaintTimingMixin_get_paintTime(_, _)
+RECURSIVE PaintTimingMixin_get_presentationTime(_, _)
+RECURSIVE PaintTimingMixin_get_renderTime(_, _)
+RECURSIVE PerfWatch(_, _)
+RECURSIVE PerfLong(_, _, _, _)
+RECURSIVE WebIsPageWithin(_, _, _)
+RECURSIVE PerformanceLongTaskTiming_get_attribution(_, _)
+RECURSIVE TaskAttributionTiming_get_containerType(_, _)
+RECURSIVE TaskAttributionTiming_get_containerSrc(_, _)
+RECURSIVE TaskAttributionTiming_get_containerId(_, _)
+RECURSIVE TaskAttributionTiming_get_containerName(_, _)
+RECURSIVE PerformanceLongTaskTiming_get_name(_, _)
+RECURSIVE PerformanceLongTaskTiming_get_entryType(_, _)
+RECURSIVE PerformanceLongTaskTiming_get_startTime(_, _)
+RECURSIVE PerformanceLongTaskTiming_get_duration(_, _)
+RECURSIVE TaskAttributionTiming_get_name(_, _)
+RECURSIVE TaskAttributionTiming_get_entryType(_, _)
+RECURSIVE TaskAttributionTiming_get_startTime(_, _)
+RECURSIVE TaskAttributionTiming_get_duration(_, _)
+RECURSIVE Performance_get_interactionCount(_, _)
+RECURSIVE Performance_get_eventCounts(_, _)
+RECURSIVE Window_requestIdleCallback(_, _, _)
+RECURSIVE Window_cancelIdleCallback(_, _, _)
+RECURSIVE IdleCall(_, _, _, _)
+RECURSIVE IdleRun(_)
+RECURSIVE IdleEach(_, _, _)
+RECURSIVE IdleTimedOut(_, _)
+RECURSIVE IdleDeadline_timeRemaining(_, _, _)
+RECURSIVE IdleDeadline_get_didTimeout(_, _)
+RECURSIVE TaskStart(_)
+RECURSIVE TaskPriorityOf(_)
+RECURSIVE TaskController_new(_, _, _)
+RECURSIVE TaskController_setPriority(_, _, _)
+RECURSIVE TaskChange(_, _, _)
+RECURSIVE TaskSignal_get_priority(_, _)
+RECURSIVE TaskSignal_any(_, _, _)
+RECURSIVE Window_get_scheduler(_, _)
+RECURSIVE WindowOrWorkerGlobalScope_get_scheduler(_, _)
+RECURSIVE PostIsAborted(_, _)
+RECURSIVE PostAdd(_, _)
+RECURSIVE PostMake(_, _, _, _)
+RECURSIVE Scheduler_postTask(_, _, _)
+RECURSIVE PostState(_)
+RECURSIVE Scheduler_yield(_, _, _)
+RECURSIVE PostRank(_, _)
+RECURSIVE PostRun(_)
+RECURSIVE PostCall(_, _)
+RECURSIVE PostAborted(_, _, _)
+RECURSIVE NavigatorLocks_get_locks(_, _)
+RECURSIVE LockRefused(_, _)
+RECURSIVE LockOrigin(_, _)
+RECURSIVE LockManager_request(_, _, _)
+RECURSIVE LockPut(_, _)
+RECURSIVE LockIsSame(_, _)
+RECURSIVE LockIsFree(_, _)
+RECURSIVE LockSteal(_, _)
+RECURSIVE LockProcess(_, _)
+RECURSIVE LockRelease(_, _)
+RECURSIVE LockGranted(_, _)
+RECURSIVE LockDone(_, _)
+RECURSIVE LockAborted(_, _, _)
+RECURSIVE LockClose(_, _)
+RECURSIVE LockClient(_)
+RECURSIVE LockManager_query(_, _, _)
+RECURSIVE Lock_get_name(_, _)
+RECURSIVE Lock_get_mode(_, _)
 
 WebInterfaces ==
   << [name |-> "ANGLE_instanced_arrays", units |-> N("ANGLE_instanced_arrays"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
@@ -20918,6 +21146,38 @@ WebRealmMembers ==
      WebM("Webconsole", SV("time"), "Webconsole", "time", 0, TRUE),
      WebM("Webconsole", SV("timeLog"), "Webconsole", "timeLog", 0, TRUE),
      WebM("Webconsole", SV("timeEnd"), "Webconsole", "timeEnd", 0, TRUE) >>
+WebSecureNames ==
+  << <<"GlobalObject", {SV("Sensor"), SV("OrientationSensor"), SV("AbsoluteOrientationSensor"), SV("Accelerometer"), SV("AmbientLightSensor"), SV("Attribution"), SV("AttributionAggregationServices"), SV("AudioDecoder"), SV("AudioEncoder"), SV("AudioPlaybackStats"), SV("Worklet"), SV("AudioWorklet"), SV("AudioWorkletNode"), SV("AuthenticatorResponse"), SV("AuthenticatorAssertionResponse"), SV("AuthenticatorAttestationResponse"), SV("BarcodeDetector"), SV("BatteryManager"), SV("Bluetooth"), SV("BluetoothAdvertisingEvent"), SV("BluetoothCharacteristicProperties"), SV("BluetoothDataFilter"), SV("BluetoothDevice"), SV("BluetoothLEScan"), SV("BluetoothLEScanFilter"), SV("BluetoothLEScanPermissionResult"), SV("BluetoothManufacturerDataFilter"), SV("BluetoothManufacturerDataMap"), SV("BluetoothRemoteGATTCharacteristic"), SV("BluetoothRemoteGATTDescriptor"), SV("BluetoothRemoteGATTServer"), SV("BluetoothRemoteGATTService"), SV("BluetoothServiceDataFilter"), SV("BluetoothServiceDataMap"), SV("Cache"), SV("CacheStorage"), SV("CaptureController"), SV("Clipboard"), SV("ClipboardItem"), SV("ContactsManager"), SV("CookieChangeEvent"), SV("CookieStore"), SV("CookieStoreManager"), SV("CreateMonitor"), SV("Credential"), SV("CredentialsContainer"), SV("CrossOriginStorageManager"), SV("CryptoKey"), SV("DeviceMotionEvent"), SV("DeviceMotionEventAcceleration"), SV("DeviceMotionEventRotationRate"), SV("DeviceOrientationEvent"), SV("DevicePosture"), SV("DigitalCredential"), SV("DigitalGoodsService"), SV("DocumentPictureInPicture"), SV("DocumentPictureInPictureEvent"), SV("EyeDropper"), SV("FaceDetector"), SV("FederatedCredential"), SV("FileSystemHandle"), SV("FileSystemDirectoryHandle"), SV("FileSystemFileHandle"), SV("FileSystemWritableFileStream"), SV("GPU"), SV("GPUAdapter"), SV("GPUAdapterInfo"), SV("GPUBindGroup"), SV("GPUBindGroupLayout"), SV("GPUBuffer"), SV("GPUBufferUsage"), SV("GPUCanvasContext"), SV("GPUColorWrite"), SV("GPUCommandBuffer"), SV("GPUCommandEncoder"), SV("GPUCompilationInfo"), SV("GPUCompilationMessage"), SV("GPUComputePassEncoder"), SV("GPUComputePipeline"), SV("GPUDevice"), SV("GPUDeviceLostInfo"), SV("GPUError"), SV("GPUExternalTexture"), SV("GPUInternalError"), SV("GPUMapMode"), SV("GPUOutOfMemoryError"), SV("GPUPipelineError"), SV("GPUPipelineLayout"), SV("GPUQuerySet"), SV("GPUQueue"), SV("GPURenderBundle"), SV("GPURenderBundleEncoder"), SV("GPURenderPassEncoder"), SV("GPURenderPipeline"), SV("GPUSampler"), SV("GPUShaderModule"), SV("GPUShaderStage"), SV("GPUSupportedFeatures"), SV("GPUSupportedLimits"), SV("GPUTexture"), SV("GPUTextureUsage"), SV("GPUTextureView"), SV("GPUUncapturedErrorEvent"), SV("GPUValidationError"), SV("GeolocationCoordinates"), SV("GeolocationPosition"), SV("GravitySensor"), SV("Gyroscope"), SV("HID"), SV("HIDConnectionEvent"), SV("HIDDevice"), SV("HIDInputReportEvent"), SV("HTMLModelElement"), SV("HandwritingDrawing"), SV("HandwritingRecognizer"), SV("HandwritingStroke"), SV("IdentityCredential"), SV("IdentityCredentialError"), SV("IdentityProvider"), SV("IdleDetector"), SV("ImageCapture"), SV("ImageDecoder"), SV("ImageTrack"), SV("ImageTrackList"), SV("MediaDeviceInfo"), SV("InputDeviceInfo"), SV("Keyboard"), SV("LanguageDetector"), SV("LanguageModel"), SV("LanguageModelParams"), SV("LanguageModelToolCall"), SV("LanguageModelToolError"), SV("LanguageModelToolSuccess"), SV("LinearAccelerationSensor"), SV("Lock"), SV("LockManager"), SV("MIDIAccess"), SV("MIDIConnectionEvent"), SV("MIDIPort"), SV("MIDIInput"), SV("MIDIInputMap"), SV("MIDIMessageEvent"), SV("MIDIOutput"), SV("MIDIOutputMap"), SV("ML"), SV("MLContext"), SV("MLGraph"), SV("MLGraphBuilder"), SV("MLOperand"), SV("MLTensor"), SV("Magnetometer"), SV("MediaDevices"), SV("MediaKeyMessageEvent"), SV("MediaKeySession"), SV("MediaKeyStatusMap"), SV("MediaKeySystemAccess"), SV("MediaKeys"), SV("ModelContext"), SV("NDEFMessage"), SV("NDEFReader"), SV("NDEFReadingEvent"), SV("NDEFRecord"), SV("NavigationPreloadManager"), SV("NavigatorLogin"), SV("NavigatorManagedData"), SV("OTPCredential"), SV("PasswordCredential"), SV("PaymentManager"), SV("PaymentRequestUpdateEvent"), SV("PaymentMethodChangeEvent"), SV("PaymentRequest"), SV("PaymentResponse"), SV("PreferenceManager"), SV("PreferenceObject"), SV("Presentation"), SV("PresentationAvailability"), SV("PresentationConnection"), SV("PresentationConnectionAvailableEvent"), SV("PresentationConnectionCloseEvent"), SV("PresentationConnectionList"), SV("PresentationReceiver"), SV("PresentationRequest"), SV("PressureObserver"), SV("PressureRecord"), SV("Proofreader"), SV("ProximitySensor"), SV("PublicKeyCredential"), SV("PushManager"), SV("PushSubscription"), SV("PushSubscriptionOptions"), SV("RelativeOrientationSensor"), SV("Rewriter"), SV("ScreenDetailed"), SV("ScreenDetails"), SV("SensorErrorEvent"), SV("Serial"), SV("SerialPort"), SV("ServiceWorker"), SV("ServiceWorkerContainer"), SV("ServiceWorkerRegistration"), SV("SpeechRecognition"), SV("SpeechRecognitionAlternative"), SV("SpeechRecognitionErrorEvent"), SV("SpeechRecognitionEvent"), SV("SpeechRecognitionPhrase"), SV("SpeechRecognitionResult"), SV("SpeechRecognitionResultList"), SV("StorageBucket"), SV("StorageBucketManager"), SV("StorageManager"), SV("SubtleCrypto"), SV("Summarizer"), SV("TextDetector"), SV("Tool"), SV("ToolActivatedEvent"), SV("ToolCancelEvent"), SV("ToolManager"), SV("Translator"), SV("USB"), SV("USBAlternateInterface"), SV("USBConfiguration"), SV("USBConnectionEvent"), SV("USBDevice"), SV("USBEndpoint"), SV("USBInTransferResult"), SV("USBInterface"), SV("USBIsochronousInTransferPacket"), SV("USBIsochronousInTransferResult"), SV("USBIsochronousOutTransferPacket"), SV("USBIsochronousOutTransferResult"), SV("USBOutTransferResult"), SV("UncalibratedMagnetometer"), SV("ValueEvent"), SV("VideoDecoder"), SV("VideoEncoder"), SV("VirtualKeyboard"), SV("WGSLLanguageFeatures"), SV("WakeLock"), SV("WakeLockSentinel"), SV("WebTransport"), SV("WebTransportBidirectionalStream"), SV("WebTransportDatagramDuplexStream"), SV("WebTransportDatagramsWritable"), SV("WebTransportError"), SV("WebTransportReceiveStream"), SV("WebTransportSendGroup"), SV("WebTransportSendStream"), SV("WebTransportWriter"), SV("cookieStore"), SV("getDigitalGoodsService"), SV("documentPictureInPicture"), SV("fetchLater"), SV("showOpenFilePicker"), SV("showSaveFilePicker"), SV("showDirectoryPicker"), SV("queryLocalFonts"), SV("ondeviceorientation"), SV("ondeviceorientationabsolute"), SV("ondevicemotion"), SV("toolManager"), SV("getScreenDetails"), SV("minimize"), SV("maximize"), SV("restore"), SV("setResizable"), SV("onpointerrawupdate"), SV("caches"), SV("pushManager"), SV("Writer"), SV("XRAnchor"), SV("XRSpace"), SV("XRReferenceSpace"), SV("XRBoundedReferenceSpace"), SV("XRDepthInformation"), SV("XRCamera"), SV("XRLayer"), SV("XRFrame"), SV("XRGPUBinding"), SV("XRGPUSubImage"), SV("XRHitTestResult"), SV("XRHitTestSource"), SV("XRInputSource"), SV("XRInputSourceArray"), SV("XRInputSourceEvent"), SV("XRInputSourcesChangeEvent"), SV("XRPose"), SV("XRLayerEvent"), SV("XRLightEstimate"), SV("XRLightProbe"), SV("XRRay"), SV("XRReferenceSpaceEvent"), SV("XRRenderState"), SV("XRRigidTransform"), SV("XRSession"), SV("XRSessionEvent"), SV("XRSystem"), SV("XRTransientInputHitTestResult"), SV("XRTransientInputHitTestSource"), SV("XRView"), SV("XRViewerPose"), SV("XRViewport"), SV("XRVisibilityMaskChangeEvent"), SV("XRWebGLLayer")}>>,
+     <<"WebAttributionPrototype", {SV("saveImpression"), SV("measureConversion")}>>,
+     <<"WebBaseAudioContextPrototype", {SV("audioWorklet")}>>,
+     <<"WebAudioContextPrototype", {SV("sinkId"), SV("setSinkId")}>>,
+     <<"WebBluetoothPrototype", {SV("requestLEScan"), SV("onadvertisementreceived"), SV("ongattserverdisconnected"), SV("oncharacteristicvaluechanged"), SV("onserviceadded"), SV("onservicechanged"), SV("onserviceremoved")}>>,
+     <<"WebBluetoothDevicePrototype", {SV("onadvertisementreceived"), SV("ongattserverdisconnected"), SV("oncharacteristicvaluechanged"), SV("onserviceadded"), SV("onservicechanged"), SV("onserviceremoved")}>>,
+     <<"WebBluetoothRemoteGATTCharacteristicPrototype", {SV("oncharacteristicvaluechanged")}>>,
+     <<"WebBluetoothRemoteGATTServicePrototype", {SV("oncharacteristicvaluechanged"), SV("onserviceadded"), SV("onservicechanged"), SV("onserviceremoved")}>>,
+     <<"WebCropTarget", {SV("fromElement")}>>,
+     <<"WebCryptoPrototype", {SV("subtle"), SV("randomUUID")}>>,
+     <<"WebDocumentPrototype", {SV("modelContext"), SV("onpointerrawupdate")}>>,
+     <<"WebFederatedCredentialPrototype", {SV("name"), SV("iconURL")}>>,
+     <<"WebFileSystemHandlePrototype", {SV("queryPermission"), SV("requestPermission")}>>,
+     <<"WebHTMLElementPrototype", {SV("onpointerrawupdate")}>>,
+     <<"WebHTMLMediaElementPrototype", {SV("sinkId"), SV("setSinkId"), SV("mediaKeys"), SV("setMediaKeys")}>>,
+     <<"WebHTMLIFrameElementPrototype", {SV("privateToken")}>>,
+     <<"WebMathMLElementPrototype", {SV("onpointerrawupdate")}>>,
+     <<"WebNavigatorPrototype", {SV("attribution"), SV("getBattery"), SV("bluetooth"), SV("clipboard"), SV("contacts"), SV("cpuPerformance"), SV("credentials"), SV("devicePosture"), SV("requestMediaKeySystemAccess"), SV("getInstalledRelatedApps"), SV("queryHandwritingRecognizer"), SV("createHandwritingRecognizer"), SV("hid"), SV("install"), SV("keyboard"), SV("login"), SV("managed"), SV("mediaDevices"), SV("preferences"), SV("presentation"), SV("wakeLock"), SV("serial"), SV("serviceWorker"), SV("usb"), SV("virtualKeyboard"), SV("share"), SV("canShare"), SV("requestMIDIAccess"), SV("xr"), SV("windowControlsOverlay"), SV("setAppBadge"), SV("clearAppBadge"), SV("crossOriginStorage"), SV("deviceMemory"), SV("registerProtocolHandler"), SV("unregisterProtocolHandler"), SV("storageBuckets"), SV("storage"), SV("userAgentData"), SV("locks"), SV("gpu"), SV("ml")}>>,
+     <<"WebPasswordCredentialPrototype", {SV("name"), SV("iconURL")}>>,
+     <<"WebPointerEventPrototype", {SV("getCoalescedEvents")}>>,
+     <<"WebRestrictionTarget", {SV("fromElement")}>>,
+     <<"WebSVGElementPrototype", {SV("onpointerrawupdate")}>>,
+     <<"WebScreenPrototype", {SV("isExtended"), SV("onchange")}>>,
+     <<"WebServiceWorkerRegistrationPrototype", {SV("pushManager")}>>,
+     <<"WebStorageManagerPrototype", {SV("getDirectory")}>>,
+     <<"WebSubtleCryptoPrototype", {SV("encapsulateKey"), SV("encapsulateBits"), SV("decapsulateKey"), SV("decapsulateBits"), SV("getPublicKey")}>>,
+     <<"WebSubtleCrypto", {SV("supports")}>>,
+     <<"WebXRDepthInformationPrototype", {SV("projectionMatrix"), SV("transform")}>>,
+     <<"WebXRRenderStatePrototype", {SV("layers")}>>,
+     <<"WebXRSessionPrototype", {SV("maxRenderLayers")}>>,
+     <<"WebXRViewPrototype", {SV("projectionMatrix"), SV("transform")}>> >>
 WebEmptySequence == [type |-> "emptySequence"]
 WebDictionaries ==
   [CSPViolationReportBody |-> <<[name |-> "blockedURL", key |-> SV("blockedURL"), t |-> [k |-> "nullable", t |-> [k |-> "USVString", isNullEmpty |-> FALSE]], required |-> FALSE, default |-> Absent], [name |-> "columnNumber", key |-> SV("columnNumber"), t |-> [k |-> "nullable", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]], required |-> FALSE, default |-> Absent], [name |-> "disposition", key |-> SV("disposition"), t |-> [k |-> "enum", name |-> "SecurityPolicyViolationEventDisposition"], required |-> FALSE, default |-> Absent], [name |-> "documentURL", key |-> SV("documentURL"), t |-> [k |-> "USVString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "effectiveDirective", key |-> SV("effectiveDirective"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "lineNumber", key |-> SV("lineNumber"), t |-> [k |-> "nullable", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]], required |-> FALSE, default |-> Absent], [name |-> "originalPolicy", key |-> SV("originalPolicy"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "referrer", key |-> SV("referrer"), t |-> [k |-> "nullable", t |-> [k |-> "USVString", isNullEmpty |-> FALSE]], required |-> FALSE, default |-> Absent], [name |-> "sample", key |-> SV("sample"), t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], required |-> FALSE, default |-> Absent], [name |-> "sourceFile", key |-> SV("sourceFile"), t |-> [k |-> "nullable", t |-> [k |-> "USVString", isNullEmpty |-> FALSE]], required |-> FALSE, default |-> Absent], [name |-> "statusCode", key |-> SV("statusCode"), t |-> [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> Absent]>>,
@@ -25564,12 +25824,12 @@ WebExceptionNames ==
 WebStringKinds == {"DOMString", "USVString", "ByteString", "enum"}
 WebNumericKinds == {"integer", "float"}
 WebAgentStart ==
-  [hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, handles |-> <<>>, nextHandle |-> 1, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
+  [hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, locks |-> [held |-> <<>>, queue |-> <<>>], cached |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, handles |-> <<>>, nextHandle |-> 1, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
    isReporting |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, isFocusShown |-> TRUE, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
    backup |-> <<>>, isBackupRunning |-> FALSE, hasObservers |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, cookies |-> <<>>, preflights |-> <<>>, hostStore |-> <<>>, netDelay |-> 0, hasForms |-> FALSE, hasMirrors |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
 WebPageStart ==
   [currentEvent |-> Undefined, document |-> Null, selected |-> Null, hasSelectionTask |-> FALSE, focused |-> Null, name |-> EmptyStr,
-   delays |-> {}, deferred |-> <<>>, currentScript |-> Null, container |-> Null, opener |-> Null, isInitial |-> TRUE, isClosed |-> FALSE, entries |-> <<>>, entry |-> 1, shownState |-> Null, iteratorPrototypes |-> <<>>]
+   delays |-> {}, deferred |-> <<>>, currentScript |-> Null, container |-> Null, opener |-> Null, isInitial |-> TRUE, isClosed |-> FALSE, entries |-> <<>>, entry |-> 1, shownState |-> Null, iteratorPrototypes |-> <<>>, born |-> 0, steps |-> [start |-> PosZero], resources |-> <<>>, idle |-> <<>>, nextIdle |-> 1]
 WebRealmState == WebRealm(InitialState)
 WebInitialState == WebStartDocument(WebRealmState)
 WebInPage(s, id, Run(_)) ==
@@ -27603,6 +27863,17 @@ XmlErrorEvents ==
   <<[k |-> "open", element |-> [name |-> N("parsererror"), prefix |-> <<>>, local |-> N("parsererror"), ns |-> N("http://www.mozilla.org/newlayout/xml/parsererror.xml")], attributes |-> <<>>],
     [k |-> "text", text |-> N("The document isn't well-formed XML.")], [k |-> "close"]>>
 XmlFirstMap == <<<<WebXmlNamespace, N("xml")>>>>
+PerfTypes == <<SV("longtask"), SV("mark"), SV("measure"), SV("navigation"), SV("paint"), SV("resource"), SV("visibility-state")>>
+PerfTimingNames ==
+  {N("navigationStart"), N("unloadEventStart"), N("unloadEventEnd"), N("redirectStart"), N("redirectEnd"), N("fetchStart"), N("domainLookupStart"), N("domainLookupEnd"), N("connectStart"), N("connectEnd"),
+   N("secureConnectionStart"), N("requestStart"), N("responseStart"), N("responseEnd"), N("domLoading"), N("domInteractive"), N("domContentLoadedEventStart"), N("domContentLoadedEventEnd"), N("domComplete"),
+   N("loadEventStart"), N("loadEventEnd")}
+PerfFetched == {N("fetchStart"), N("domainLookupStart"), N("domainLookupEnd"), N("connectStart"), N("connectEnd"), N("requestStart"), N("responseStart"), N("responseEnd"), N("domLoading")}
+PerfEventTypes ==
+  <<SV("auxclick"), SV("click"), SV("contextmenu"), SV("dblclick"), SV("mousedown"), SV("mouseenter"), SV("mouseleave"), SV("mouseout"), SV("mouseover"), SV("mouseup"), SV("pointerover"),
+    SV("pointerenter"), SV("pointerdown"), SV("pointerup"), SV("pointercancel"), SV("pointerout"), SV("pointerleave"), SV("gotpointercapture"), SV("lostpointercapture"), SV("touchstart"),
+    SV("touchend"), SV("touchcancel"), SV("keydown"), SV("keypress"), SV("keyup"), SV("beforeinput"), SV("input"), SV("compositionstart"), SV("compositionupdate"), SV("compositionend"),
+    SV("dragstart"), SV("dragend"), SV("dragenter"), SV("dragleave"), SV("dragover"), SV("drop")>>
 
 WebPairs(s, this, name) ==
   CASE name = "FormData" -> FormData_pairs(s, this)
@@ -28903,10 +29174,18 @@ WebContentVisibilityAutoStateChangeEventBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"ContentVisibilityAutoStateChangeEvent", m>>)
 WebPerformanceEntryBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get name" -> IF ~WebIs(s, this, "PerformanceEntry") THEN ThrowTypeError(s) ELSE PerformanceEntry_get_name(s, this)
+    [] m = "get entryType" -> IF ~WebIs(s, this, "PerformanceEntry") THEN ThrowTypeError(s) ELSE PerformanceEntry_get_entryType(s, this)
+    [] m = "get startTime" -> IF ~WebIs(s, this, "PerformanceEntry") THEN ThrowTypeError(s) ELSE PerformanceEntry_get_startTime(s, this)
+    [] m = "get duration" -> IF ~WebIs(s, this, "PerformanceEntry") THEN ThrowTypeError(s) ELSE PerformanceEntry_get_duration(s, this)
+    [] m = "get navigationId" -> IF ~WebIs(s, this, "PerformanceEntry") THEN ThrowTypeError(s) ELSE PerformanceEntry_get_navigationId(s, this)
     [] m = "toJSON" -> IF ~WebIs(s, this, "PerformanceEntry") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("name"), SV("entryType"), SV("startTime"), SV("duration"), SV("navigationId")>>)
     [] OTHER -> WebStop(<<"PerformanceEntry", m>>)
 WebContentfulPaintBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get paintTime" -> IF ~WebIs(s, this, "ContentfulPaint") THEN ThrowTypeError(s) ELSE PaintTimingMixin_get_paintTime(s, this)
+    [] m = "get presentationTime" -> IF ~WebIs(s, this, "ContentfulPaint") THEN ThrowTypeError(s) ELSE PaintTimingMixin_get_presentationTime(s, this)
+    [] m = "get renderTime" -> IF ~WebIs(s, this, "ContentfulPaint") THEN ThrowTypeError(s) ELSE PaintTimingMixin_get_renderTime(s, this)
     [] m = "toJSON" -> IF ~WebIs(s, this, "ContentfulPaint") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("name"), SV("entryType"), SV("startTime"), SV("duration"), SV("navigationId"), SV("loadTime"), SV("size"), SV("naturalWidth"), SV("naturalHeight"), SV("id"), SV("element"), SV("url"), SV("paintTime"), SV("presentationTime"), SV("renderTime")>>)
     [] OTHER -> WebStop(<<"ContentfulPaint", m>>)
 WebConvolverNodeBuiltin(s, f, m, this, args, nt) ==
@@ -32151,6 +32430,8 @@ WebIdentityProviderBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"IdentityProvider", m>>)
 WebIdleDeadlineBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get didTimeout" -> IF ~WebIs(s, this, "IdleDeadline") THEN ThrowTypeError(s) ELSE IdleDeadline_get_didTimeout(s, this)
+    [] m = "timeRemaining" -> LET r == WebOperation(s, "IdleDeadline", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE IdleDeadline_timeRemaining(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"IdleDeadline", m>>)
 WebIdleDetectorBuiltin(s, f, m, this, args, nt) ==
   CASE m = "get onchange" -> IF ~WebIs(s, this, "IdleDetector") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("change"))
@@ -32201,6 +32482,9 @@ WebInstanceBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"Instance", m>>)
 WebInteractionContentfulPaintBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get paintTime" -> IF ~WebIs(s, this, "InteractionContentfulPaint") THEN ThrowTypeError(s) ELSE PaintTimingMixin_get_paintTime(s, this)
+    [] m = "get presentationTime" -> IF ~WebIs(s, this, "InteractionContentfulPaint") THEN ThrowTypeError(s) ELSE PaintTimingMixin_get_presentationTime(s, this)
+    [] m = "get renderTime" -> IF ~WebIs(s, this, "InteractionContentfulPaint") THEN ThrowTypeError(s) ELSE PaintTimingMixin_get_renderTime(s, this)
     [] m = "toJSON" -> IF ~WebIs(s, this, "InteractionContentfulPaint") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("name"), SV("entryType"), SV("startTime"), SV("duration"), SV("navigationId"), SV("largestContentfulPaint"), SV("interactionId"), SV("paintTime"), SV("presentationTime"), SV("renderTime")>>)
     [] OTHER -> WebStop(<<"InteractionContentfulPaint", m>>)
 WebIntersectionObserverBuiltin(s, f, m, this, args, nt) ==
@@ -32256,6 +32540,9 @@ WebLanguageModelToolSuccessBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"LanguageModelToolSuccess", m>>)
 WebLargestContentfulPaintBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get paintTime" -> IF ~WebIs(s, this, "LargestContentfulPaint") THEN ThrowTypeError(s) ELSE PaintTimingMixin_get_paintTime(s, this)
+    [] m = "get presentationTime" -> IF ~WebIs(s, this, "LargestContentfulPaint") THEN ThrowTypeError(s) ELSE PaintTimingMixin_get_presentationTime(s, this)
+    [] m = "get renderTime" -> IF ~WebIs(s, this, "LargestContentfulPaint") THEN ThrowTypeError(s) ELSE PaintTimingMixin_get_renderTime(s, this)
     [] m = "toJSON" -> IF ~WebIs(s, this, "LargestContentfulPaint") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("name"), SV("entryType"), SV("startTime"), SV("duration"), SV("navigationId"), SV("loadTime"), SV("size"), SV("id"), SV("url"), SV("element"), SV("paintTime"), SV("presentationTime"), SV("renderTime")>>)
     [] OTHER -> WebStop(<<"LargestContentfulPaint", m>>)
 WebLaunchParamsBuiltin(s, f, m, this, args, nt) ==
@@ -32300,9 +32587,13 @@ WebLocationBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"Location", m>>)
 WebLockBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get name" -> IF ~WebIs(s, this, "Lock") THEN ThrowTypeError(s) ELSE Lock_get_name(s, this)
+    [] m = "get mode" -> IF ~WebIs(s, this, "Lock") THEN ThrowTypeError(s) ELSE Lock_get_mode(s, this)
     [] OTHER -> WebStop(<<"Lock", m>>)
 WebLockManagerBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "request" -> WebPromise(LET r == WebOperation(s, "LockManager", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "LockOptions"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE LockManager_request(r.s, Val(r).this, Val(r).args))
+    [] m = "query" -> WebPromise(LET r == WebOperation(s, "LockManager", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE LockManager_query(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"LockManager", m>>)
 WebMIDIAccessBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -32936,6 +33227,7 @@ WebNavigatorBuiltin(s, f, m, this, args, nt) ==
     [] m = "get mimeTypes" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorPlugins_get_mimeTypes(s, this)
     [] m = "get pdfViewerEnabled" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorPlugins_get_pdfViewerEnabled(s, this)
     [] m = "get hardwareConcurrency" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorConcurrentHardware_get_hardwareConcurrency(s, this)
+    [] m = "get locks" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorLocks_get_locks(s, this)
     [] m = "taintEnabled" -> LET r == WebOperation(s, "Navigator", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE NavigatorID_taintEnabled(r.s, Val(r).this, Val(r).args)
     [] m = "registerProtocolHandler" -> LET r == WebOperation(s, "Navigator", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE NavigatorContentUtils_registerProtocolHandler(r.s, Val(r).this, Val(r).args)
     [] m = "unregisterProtocolHandler" -> LET r == WebOperation(s, "Navigator", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE NavigatorContentUtils_unregisterProtocolHandler(r.s, Val(r).this, Val(r).args)
@@ -33118,17 +33410,37 @@ WebPaymentResponseBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"PaymentResponse", m>>)
 WebPerformanceBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get timeOrigin" -> IF ~WebIs(s, this, "Performance") THEN ThrowTypeError(s) ELSE Performance_get_timeOrigin(s, this)
+    [] m = "get eventCounts" -> IF ~WebIs(s, this, "Performance") THEN ThrowTypeError(s) ELSE Performance_get_eventCounts(s, this)
+    [] m = "get interactionCount" -> IF ~WebIs(s, this, "Performance") THEN ThrowTypeError(s) ELSE Performance_get_interactionCount(s, this)
+    [] m = "get timing" -> IF ~WebIs(s, this, "Performance") THEN ThrowTypeError(s) ELSE Performance_get_timing(s, this)
+    [] m = "get navigation" -> IF ~WebIs(s, this, "Performance") THEN ThrowTypeError(s) ELSE Performance_get_navigation(s, this)
     [] m = "get onresourcetimingbufferfull" -> IF ~WebIs(s, this, "Performance") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("resourcetimingbufferfull"))
     [] m = "set onresourcetimingbufferfull" -> IF ~WebIs(s, this, "Performance") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("resourcetimingbufferfull"), Val(r))
     [] m = "now" -> LET r == WebOperation(s, "Performance", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Performance_now(r.s, Val(r).this, Val(r).args)
     [] m = "toJSON" -> IF ~WebIs(s, this, "Performance") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("timeOrigin"), SV("eventCounts"), SV("interactionCount"), SV("timing"), SV("navigation"), SV("onresourcetimingbufferfull")>>)
+    [] m = "getEntries" -> LET r == WebOperation(s, "Performance", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Performance_getEntries(r.s, Val(r).this, Val(r).args)
+    [] m = "getEntriesByType" -> LET r == WebOperation(s, "Performance", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Performance_getEntriesByType(r.s, Val(r).this, Val(r).args)
+    [] m = "getEntriesByName" -> LET r == WebOperation(s, "Performance", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Performance_getEntriesByName(r.s, Val(r).this, Val(r).args)
+    [] m = "clearResourceTimings" -> LET r == WebOperation(s, "Performance", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Performance_clearResourceTimings(r.s, Val(r).this, Val(r).args)
+    [] m = "setResourceTimingBufferSize" -> LET r == WebOperation(s, "Performance", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Performance_setResourceTimingBufferSize(r.s, Val(r).this, Val(r).args)
+    [] m = "mark" -> LET r == WebOperation(s, "Performance", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "PerformanceMarkOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Performance_mark(r.s, Val(r).this, Val(r).args)
+    [] m = "clearMarks" -> LET r == WebOperation(s, "Performance", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Performance_clearMarks(r.s, Val(r).this, Val(r).args)
+    [] m = "measure" -> LET r == WebOperation(s, "Performance", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "dictionary", name |-> "PerformanceMeasureOptions"]>>], opt |-> TRUE, rest |-> FALSE, default |-> Undefined], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Performance_measure(r.s, Val(r).this, Val(r).args)
+    [] m = "clearMeasures" -> LET r == WebOperation(s, "Performance", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Performance_clearMeasures(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"Performance", m>>)
 WebPerformanceContainerTimingBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get paintTime" -> IF ~WebIs(s, this, "PerformanceContainerTiming") THEN ThrowTypeError(s) ELSE PaintTimingMixin_get_paintTime(s, this)
+    [] m = "get presentationTime" -> IF ~WebIs(s, this, "PerformanceContainerTiming") THEN ThrowTypeError(s) ELSE PaintTimingMixin_get_presentationTime(s, this)
+    [] m = "get renderTime" -> IF ~WebIs(s, this, "PerformanceContainerTiming") THEN ThrowTypeError(s) ELSE PaintTimingMixin_get_renderTime(s, this)
     [] m = "toJSON" -> IF ~WebIs(s, this, "PerformanceContainerTiming") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("name"), SV("entryType"), SV("startTime"), SV("duration"), SV("navigationId"), SV("identifier"), SV("rootElement"), SV("size"), SV("largestNewElementPaint"), SV("largestContentfulPaint"), SV("firstContentfulPaint"), SV("paintTime"), SV("presentationTime"), SV("renderTime")>>)
     [] OTHER -> WebStop(<<"PerformanceContainerTiming", m>>)
 WebPerformanceElementTimingBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get paintTime" -> IF ~WebIs(s, this, "PerformanceElementTiming") THEN ThrowTypeError(s) ELSE PaintTimingMixin_get_paintTime(s, this)
+    [] m = "get presentationTime" -> IF ~WebIs(s, this, "PerformanceElementTiming") THEN ThrowTypeError(s) ELSE PaintTimingMixin_get_presentationTime(s, this)
+    [] m = "get renderTime" -> IF ~WebIs(s, this, "PerformanceElementTiming") THEN ThrowTypeError(s) ELSE PaintTimingMixin_get_renderTime(s, this)
     [] m = "toJSON" -> IF ~WebIs(s, this, "PerformanceElementTiming") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("name"), SV("entryType"), SV("startTime"), SV("duration"), SV("navigationId"), SV("loadTime"), SV("intersectionRect"), SV("identifier"), SV("naturalWidth"), SV("naturalHeight"), SV("id"), SV("element"), SV("url"), SV("paintTime"), SV("presentationTime"), SV("renderTime")>>)
     [] OTHER -> WebStop(<<"PerformanceElementTiming", m>>)
 WebPerformanceEventTimingBuiltin(s, f, m, this, args, nt) ==
@@ -33137,36 +33449,102 @@ WebPerformanceEventTimingBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"PerformanceEventTiming", m>>)
 WebPerformanceLongAnimationFrameTimingBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get paintTime" -> IF ~WebIs(s, this, "PerformanceLongAnimationFrameTiming") THEN ThrowTypeError(s) ELSE PaintTimingMixin_get_paintTime(s, this)
+    [] m = "get presentationTime" -> IF ~WebIs(s, this, "PerformanceLongAnimationFrameTiming") THEN ThrowTypeError(s) ELSE PaintTimingMixin_get_presentationTime(s, this)
+    [] m = "get renderTime" -> IF ~WebIs(s, this, "PerformanceLongAnimationFrameTiming") THEN ThrowTypeError(s) ELSE PaintTimingMixin_get_renderTime(s, this)
     [] m = "toJSON" -> IF ~WebIs(s, this, "PerformanceLongAnimationFrameTiming") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("name"), SV("entryType"), SV("startTime"), SV("duration"), SV("navigationId"), SV("startTime"), SV("duration"), SV("name"), SV("entryType"), SV("renderStart"), SV("styleAndLayoutStart"), SV("styleDuration"), SV("layoutDuration"), SV("blockingDuration"), SV("firstUIEventTimestamp"), SV("scripts"), SV("paintTime"), SV("presentationTime"), SV("renderTime")>>)
     [] OTHER -> WebStop(<<"PerformanceLongAnimationFrameTiming", m>>)
 WebPerformanceLongTaskTimingBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get startTime" -> IF ~WebIs(s, this, "PerformanceLongTaskTiming") THEN ThrowTypeError(s) ELSE PerformanceLongTaskTiming_get_startTime(s, this)
+    [] m = "get duration" -> IF ~WebIs(s, this, "PerformanceLongTaskTiming") THEN ThrowTypeError(s) ELSE PerformanceLongTaskTiming_get_duration(s, this)
+    [] m = "get name" -> IF ~WebIs(s, this, "PerformanceLongTaskTiming") THEN ThrowTypeError(s) ELSE PerformanceLongTaskTiming_get_name(s, this)
+    [] m = "get entryType" -> IF ~WebIs(s, this, "PerformanceLongTaskTiming") THEN ThrowTypeError(s) ELSE PerformanceLongTaskTiming_get_entryType(s, this)
+    [] m = "get attribution" -> IF ~WebIs(s, this, "PerformanceLongTaskTiming") THEN ThrowTypeError(s) ELSE PerformanceLongTaskTiming_get_attribution(s, this)
     [] m = "toJSON" -> IF ~WebIs(s, this, "PerformanceLongTaskTiming") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("name"), SV("entryType"), SV("startTime"), SV("duration"), SV("navigationId"), SV("startTime"), SV("duration"), SV("name"), SV("entryType"), SV("attribution")>>)
     [] OTHER -> WebStop(<<"PerformanceLongTaskTiming", m>>)
 WebPerformanceMarkBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"PerformanceMark", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "PerformanceMark", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "PerformanceMarkOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE PerformanceMark_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get detail" -> IF ~WebIs(s, this, "PerformanceMark") THEN ThrowTypeError(s) ELSE PerformanceMark_get_detail(s, this)
+    [] OTHER -> WebStop(<<"PerformanceMark", m>>)
 WebPerformanceMeasureBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get detail" -> IF ~WebIs(s, this, "PerformanceMeasure") THEN ThrowTypeError(s) ELSE PerformanceMeasure_get_detail(s, this)
     [] OTHER -> WebStop(<<"PerformanceMeasure", m>>)
 WebPerformanceNavigationBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get type" -> IF ~WebIs(s, this, "PerformanceNavigation") THEN ThrowTypeError(s) ELSE PerformanceNavigation_get_type(s, this)
+    [] m = "get redirectCount" -> IF ~WebIs(s, this, "PerformanceNavigation") THEN ThrowTypeError(s) ELSE PerformanceNavigation_get_redirectCount(s, this)
     [] m = "toJSON" -> IF ~WebIs(s, this, "PerformanceNavigation") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("type"), SV("redirectCount")>>)
     [] OTHER -> WebStop(<<"PerformanceNavigation", m>>)
 WebPerformanceResourceTimingBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get initiatorType" -> IF ~WebIs(s, this, "PerformanceResourceTiming") THEN ThrowTypeError(s) ELSE PerformanceResourceTiming_get_initiatorType(s, this)
+    [] m = "get deliveryType" -> IF ~WebIs(s, this, "PerformanceResourceTiming") THEN ThrowTypeError(s) ELSE PerformanceResourceTiming_get_deliveryType(s, this)
+    [] m = "get nextHopProtocol" -> IF ~WebIs(s, this, "PerformanceResourceTiming") THEN ThrowTypeError(s) ELSE PerformanceResourceTiming_get_nextHopProtocol(s, this)
+    [] m = "get workerStart" -> IF ~WebIs(s, this, "PerformanceResourceTiming") THEN ThrowTypeError(s) ELSE PerformanceResourceTiming_get_workerStart(s, this)
+    [] m = "get redirectStart" -> IF ~WebIs(s, this, "PerformanceResourceTiming") THEN ThrowTypeError(s) ELSE PerformanceResourceTiming_get_redirectStart(s, this)
+    [] m = "get redirectEnd" -> IF ~WebIs(s, this, "PerformanceResourceTiming") THEN ThrowTypeError(s) ELSE PerformanceResourceTiming_get_redirectEnd(s, this)
+    [] m = "get fetchStart" -> IF ~WebIs(s, this, "PerformanceResourceTiming") THEN ThrowTypeError(s) ELSE PerformanceResourceTiming_get_fetchStart(s, this)
+    [] m = "get domainLookupStart" -> IF ~WebIs(s, this, "PerformanceResourceTiming") THEN ThrowTypeError(s) ELSE PerformanceResourceTiming_get_domainLookupStart(s, this)
+    [] m = "get domainLookupEnd" -> IF ~WebIs(s, this, "PerformanceResourceTiming") THEN ThrowTypeError(s) ELSE PerformanceResourceTiming_get_domainLookupEnd(s, this)
+    [] m = "get connectStart" -> IF ~WebIs(s, this, "PerformanceResourceTiming") THEN ThrowTypeError(s) ELSE PerformanceResourceTiming_get_connectStart(s, this)
+    [] m = "get connectEnd" -> IF ~WebIs(s, this, "PerformanceResourceTiming") THEN ThrowTypeError(s) ELSE PerformanceResourceTiming_get_connectEnd(s, this)
+    [] m = "get secureConnectionStart" -> IF ~WebIs(s, this, "PerformanceResourceTiming") THEN ThrowTypeError(s) ELSE PerformanceResourceTiming_get_secureConnectionStart(s, this)
+    [] m = "get requestStart" -> IF ~WebIs(s, this, "PerformanceResourceTiming") THEN ThrowTypeError(s) ELSE PerformanceResourceTiming_get_requestStart(s, this)
+    [] m = "get finalResponseHeadersStart" -> IF ~WebIs(s, this, "PerformanceResourceTiming") THEN ThrowTypeError(s) ELSE PerformanceResourceTiming_get_finalResponseHeadersStart(s, this)
+    [] m = "get firstInterimResponseStart" -> IF ~WebIs(s, this, "PerformanceResourceTiming") THEN ThrowTypeError(s) ELSE PerformanceResourceTiming_get_firstInterimResponseStart(s, this)
+    [] m = "get responseStart" -> IF ~WebIs(s, this, "PerformanceResourceTiming") THEN ThrowTypeError(s) ELSE PerformanceResourceTiming_get_responseStart(s, this)
+    [] m = "get responseEnd" -> IF ~WebIs(s, this, "PerformanceResourceTiming") THEN ThrowTypeError(s) ELSE PerformanceResourceTiming_get_responseEnd(s, this)
+    [] m = "get workerRouterEvaluationStart" -> IF ~WebIs(s, this, "PerformanceResourceTiming") THEN ThrowTypeError(s) ELSE PerformanceResourceTiming_get_workerRouterEvaluationStart(s, this)
+    [] m = "get workerCacheLookupStart" -> IF ~WebIs(s, this, "PerformanceResourceTiming") THEN ThrowTypeError(s) ELSE PerformanceResourceTiming_get_workerCacheLookupStart(s, this)
+    [] m = "get workerMatchedSourceType" -> IF ~WebIs(s, this, "PerformanceResourceTiming") THEN ThrowTypeError(s) ELSE PerformanceResourceTiming_get_workerMatchedSourceType(s, this)
+    [] m = "get workerFinalSourceType" -> IF ~WebIs(s, this, "PerformanceResourceTiming") THEN ThrowTypeError(s) ELSE PerformanceResourceTiming_get_workerFinalSourceType(s, this)
+    [] m = "get transferSize" -> IF ~WebIs(s, this, "PerformanceResourceTiming") THEN ThrowTypeError(s) ELSE PerformanceResourceTiming_get_transferSize(s, this)
+    [] m = "get encodedBodySize" -> IF ~WebIs(s, this, "PerformanceResourceTiming") THEN ThrowTypeError(s) ELSE PerformanceResourceTiming_get_encodedBodySize(s, this)
+    [] m = "get decodedBodySize" -> IF ~WebIs(s, this, "PerformanceResourceTiming") THEN ThrowTypeError(s) ELSE PerformanceResourceTiming_get_decodedBodySize(s, this)
+    [] m = "get responseStatus" -> IF ~WebIs(s, this, "PerformanceResourceTiming") THEN ThrowTypeError(s) ELSE PerformanceResourceTiming_get_responseStatus(s, this)
+    [] m = "get renderBlockingStatus" -> IF ~WebIs(s, this, "PerformanceResourceTiming") THEN ThrowTypeError(s) ELSE PerformanceResourceTiming_get_renderBlockingStatus(s, this)
+    [] m = "get contentType" -> IF ~WebIs(s, this, "PerformanceResourceTiming") THEN ThrowTypeError(s) ELSE PerformanceResourceTiming_get_contentType(s, this)
+    [] m = "get contentEncoding" -> IF ~WebIs(s, this, "PerformanceResourceTiming") THEN ThrowTypeError(s) ELSE PerformanceResourceTiming_get_contentEncoding(s, this)
+    [] m = "get serverTiming" -> IF ~WebIs(s, this, "PerformanceResourceTiming") THEN ThrowTypeError(s) ELSE PerformanceResourceTiming_get_serverTiming(s, this)
     [] m = "toJSON" -> IF ~WebIs(s, this, "PerformanceResourceTiming") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("name"), SV("entryType"), SV("startTime"), SV("duration"), SV("navigationId"), SV("initiatorType"), SV("deliveryType"), SV("nextHopProtocol"), SV("workerStart"), SV("redirectStart"), SV("redirectEnd"), SV("fetchStart"), SV("domainLookupStart"), SV("domainLookupEnd"), SV("connectStart"), SV("connectEnd"), SV("secureConnectionStart"), SV("requestStart"), SV("finalResponseHeadersStart"), SV("firstInterimResponseStart"), SV("responseStart"), SV("responseEnd"), SV("workerRouterEvaluationStart"), SV("workerCacheLookupStart"), SV("workerMatchedSourceType"), SV("workerFinalSourceType"), SV("transferSize"), SV("encodedBodySize"), SV("decodedBodySize"), SV("responseStatus"), SV("renderBlockingStatus"), SV("contentType"), SV("contentEncoding"), SV("serverTiming")>>)
     [] OTHER -> WebStop(<<"PerformanceResourceTiming", m>>)
 WebPerformanceNavigationTimingBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get unloadEventStart" -> IF ~WebIs(s, this, "PerformanceNavigationTiming") THEN ThrowTypeError(s) ELSE PerformanceNavigationTiming_get_unloadEventStart(s, this)
+    [] m = "get unloadEventEnd" -> IF ~WebIs(s, this, "PerformanceNavigationTiming") THEN ThrowTypeError(s) ELSE PerformanceNavigationTiming_get_unloadEventEnd(s, this)
+    [] m = "get domInteractive" -> IF ~WebIs(s, this, "PerformanceNavigationTiming") THEN ThrowTypeError(s) ELSE PerformanceNavigationTiming_get_domInteractive(s, this)
+    [] m = "get domContentLoadedEventStart" -> IF ~WebIs(s, this, "PerformanceNavigationTiming") THEN ThrowTypeError(s) ELSE PerformanceNavigationTiming_get_domContentLoadedEventStart(s, this)
+    [] m = "get domContentLoadedEventEnd" -> IF ~WebIs(s, this, "PerformanceNavigationTiming") THEN ThrowTypeError(s) ELSE PerformanceNavigationTiming_get_domContentLoadedEventEnd(s, this)
+    [] m = "get domComplete" -> IF ~WebIs(s, this, "PerformanceNavigationTiming") THEN ThrowTypeError(s) ELSE PerformanceNavigationTiming_get_domComplete(s, this)
+    [] m = "get loadEventStart" -> IF ~WebIs(s, this, "PerformanceNavigationTiming") THEN ThrowTypeError(s) ELSE PerformanceNavigationTiming_get_loadEventStart(s, this)
+    [] m = "get loadEventEnd" -> IF ~WebIs(s, this, "PerformanceNavigationTiming") THEN ThrowTypeError(s) ELSE PerformanceNavigationTiming_get_loadEventEnd(s, this)
+    [] m = "get type" -> IF ~WebIs(s, this, "PerformanceNavigationTiming") THEN ThrowTypeError(s) ELSE PerformanceNavigationTiming_get_type(s, this)
+    [] m = "get redirectCount" -> IF ~WebIs(s, this, "PerformanceNavigationTiming") THEN ThrowTypeError(s) ELSE PerformanceNavigationTiming_get_redirectCount(s, this)
+    [] m = "get criticalCHRestart" -> IF ~WebIs(s, this, "PerformanceNavigationTiming") THEN ThrowTypeError(s) ELSE PerformanceNavigationTiming_get_criticalCHRestart(s, this)
+    [] m = "get notRestoredReasons" -> IF ~WebIs(s, this, "PerformanceNavigationTiming") THEN ThrowTypeError(s) ELSE PerformanceNavigationTiming_get_notRestoredReasons(s, this)
+    [] m = "get confidence" -> IF ~WebIs(s, this, "PerformanceNavigationTiming") THEN ThrowTypeError(s) ELSE PerformanceNavigationTiming_get_confidence(s, this)
     [] m = "toJSON" -> IF ~WebIs(s, this, "PerformanceNavigationTiming") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("name"), SV("entryType"), SV("startTime"), SV("duration"), SV("navigationId"), SV("initiatorType"), SV("deliveryType"), SV("nextHopProtocol"), SV("workerStart"), SV("redirectStart"), SV("redirectEnd"), SV("fetchStart"), SV("domainLookupStart"), SV("domainLookupEnd"), SV("connectStart"), SV("connectEnd"), SV("secureConnectionStart"), SV("requestStart"), SV("finalResponseHeadersStart"), SV("firstInterimResponseStart"), SV("responseStart"), SV("responseEnd"), SV("workerRouterEvaluationStart"), SV("workerCacheLookupStart"), SV("workerMatchedSourceType"), SV("workerFinalSourceType"), SV("transferSize"), SV("encodedBodySize"), SV("decodedBodySize"), SV("responseStatus"), SV("renderBlockingStatus"), SV("contentType"), SV("contentEncoding"), SV("serverTiming"), SV("unloadEventStart"), SV("unloadEventEnd"), SV("domInteractive"), SV("domContentLoadedEventStart"), SV("domContentLoadedEventEnd"), SV("domComplete"), SV("loadEventStart"), SV("loadEventEnd"), SV("type"), SV("redirectCount"), SV("criticalCHRestart"), SV("notRestoredReasons"), SV("confidence"), SV("activationStart")>>)
     [] OTHER -> WebStop(<<"PerformanceNavigationTiming", m>>)
 WebPerformanceObserverBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"PerformanceObserver", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "PerformanceObserver", args, nt, <<<<[t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE PerformanceObserver_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get supportedEntryTypes" -> PerformanceObserver_get_supportedEntryTypes(s, this)
+    [] m = "observe" -> LET r == WebOperation(s, "PerformanceObserver", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "PerformanceObserverInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE PerformanceObserver_observe(r.s, Val(r).this, Val(r).args)
+    [] m = "disconnect" -> LET r == WebOperation(s, "PerformanceObserver", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE PerformanceObserver_disconnect(r.s, Val(r).this, Val(r).args)
+    [] m = "takeRecords" -> LET r == WebOperation(s, "PerformanceObserver", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE PerformanceObserver_takeRecords(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"PerformanceObserver", m>>)
 WebPerformanceObserverEntryListBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "getEntries" -> LET r == WebOperation(s, "PerformanceObserverEntryList", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE PerformanceObserverEntryList_getEntries(r.s, Val(r).this, Val(r).args)
+    [] m = "getEntriesByType" -> LET r == WebOperation(s, "PerformanceObserverEntryList", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE PerformanceObserverEntryList_getEntriesByType(r.s, Val(r).this, Val(r).args)
+    [] m = "getEntriesByName" -> LET r == WebOperation(s, "PerformanceObserverEntryList", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE PerformanceObserverEntryList_getEntriesByName(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"PerformanceObserverEntryList", m>>)
 WebPerformancePaintTimingBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get paintTime" -> IF ~WebIs(s, this, "PerformancePaintTiming") THEN ThrowTypeError(s) ELSE PaintTimingMixin_get_paintTime(s, this)
+    [] m = "get presentationTime" -> IF ~WebIs(s, this, "PerformancePaintTiming") THEN ThrowTypeError(s) ELSE PaintTimingMixin_get_presentationTime(s, this)
+    [] m = "get renderTime" -> IF ~WebIs(s, this, "PerformancePaintTiming") THEN ThrowTypeError(s) ELSE PaintTimingMixin_get_renderTime(s, this)
     [] m = "toJSON" -> IF ~WebIs(s, this, "PerformancePaintTiming") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("name"), SV("entryType"), SV("startTime"), SV("duration"), SV("navigationId"), SV("paintTime"), SV("presentationTime"), SV("renderTime")>>)
     [] OTHER -> WebStop(<<"PerformancePaintTiming", m>>)
 WebPerformanceScriptTimingBuiltin(s, f, m, this, args, nt) ==
@@ -33175,18 +33553,48 @@ WebPerformanceScriptTimingBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"PerformanceScriptTiming", m>>)
 WebPerformanceServerTimingBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get name" -> IF ~WebIs(s, this, "PerformanceServerTiming") THEN ThrowTypeError(s) ELSE PerformanceServerTiming_get_name(s, this)
+    [] m = "get duration" -> IF ~WebIs(s, this, "PerformanceServerTiming") THEN ThrowTypeError(s) ELSE PerformanceServerTiming_get_duration(s, this)
+    [] m = "get description" -> IF ~WebIs(s, this, "PerformanceServerTiming") THEN ThrowTypeError(s) ELSE PerformanceServerTiming_get_description(s, this)
     [] m = "toJSON" -> IF ~WebIs(s, this, "PerformanceServerTiming") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("name"), SV("duration"), SV("description")>>)
     [] OTHER -> WebStop(<<"PerformanceServerTiming", m>>)
 WebPerformanceSoftNavigationBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get paintTime" -> IF ~WebIs(s, this, "PerformanceSoftNavigation") THEN ThrowTypeError(s) ELSE PaintTimingMixin_get_paintTime(s, this)
+    [] m = "get presentationTime" -> IF ~WebIs(s, this, "PerformanceSoftNavigation") THEN ThrowTypeError(s) ELSE PaintTimingMixin_get_presentationTime(s, this)
+    [] m = "get renderTime" -> IF ~WebIs(s, this, "PerformanceSoftNavigation") THEN ThrowTypeError(s) ELSE PaintTimingMixin_get_renderTime(s, this)
     [] m = "toJSON" -> IF ~WebIs(s, this, "PerformanceSoftNavigation") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("name"), SV("entryType"), SV("startTime"), SV("duration"), SV("navigationId"), SV("navigationType"), SV("interactionId"), SV("paintTime"), SV("presentationTime"), SV("renderTime")>>)
     [] OTHER -> WebStop(<<"PerformanceSoftNavigation", m>>)
 WebPerformanceTimingBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get navigationStart" -> IF ~WebIs(s, this, "PerformanceTiming") THEN ThrowTypeError(s) ELSE PerformanceTiming_get_navigationStart(s, this)
+    [] m = "get unloadEventStart" -> IF ~WebIs(s, this, "PerformanceTiming") THEN ThrowTypeError(s) ELSE PerformanceTiming_get_unloadEventStart(s, this)
+    [] m = "get unloadEventEnd" -> IF ~WebIs(s, this, "PerformanceTiming") THEN ThrowTypeError(s) ELSE PerformanceTiming_get_unloadEventEnd(s, this)
+    [] m = "get redirectStart" -> IF ~WebIs(s, this, "PerformanceTiming") THEN ThrowTypeError(s) ELSE PerformanceTiming_get_redirectStart(s, this)
+    [] m = "get redirectEnd" -> IF ~WebIs(s, this, "PerformanceTiming") THEN ThrowTypeError(s) ELSE PerformanceTiming_get_redirectEnd(s, this)
+    [] m = "get fetchStart" -> IF ~WebIs(s, this, "PerformanceTiming") THEN ThrowTypeError(s) ELSE PerformanceTiming_get_fetchStart(s, this)
+    [] m = "get domainLookupStart" -> IF ~WebIs(s, this, "PerformanceTiming") THEN ThrowTypeError(s) ELSE PerformanceTiming_get_domainLookupStart(s, this)
+    [] m = "get domainLookupEnd" -> IF ~WebIs(s, this, "PerformanceTiming") THEN ThrowTypeError(s) ELSE PerformanceTiming_get_domainLookupEnd(s, this)
+    [] m = "get connectStart" -> IF ~WebIs(s, this, "PerformanceTiming") THEN ThrowTypeError(s) ELSE PerformanceTiming_get_connectStart(s, this)
+    [] m = "get connectEnd" -> IF ~WebIs(s, this, "PerformanceTiming") THEN ThrowTypeError(s) ELSE PerformanceTiming_get_connectEnd(s, this)
+    [] m = "get secureConnectionStart" -> IF ~WebIs(s, this, "PerformanceTiming") THEN ThrowTypeError(s) ELSE PerformanceTiming_get_secureConnectionStart(s, this)
+    [] m = "get requestStart" -> IF ~WebIs(s, this, "PerformanceTiming") THEN ThrowTypeError(s) ELSE PerformanceTiming_get_requestStart(s, this)
+    [] m = "get responseStart" -> IF ~WebIs(s, this, "PerformanceTiming") THEN ThrowTypeError(s) ELSE PerformanceTiming_get_responseStart(s, this)
+    [] m = "get responseEnd" -> IF ~WebIs(s, this, "PerformanceTiming") THEN ThrowTypeError(s) ELSE PerformanceTiming_get_responseEnd(s, this)
+    [] m = "get domLoading" -> IF ~WebIs(s, this, "PerformanceTiming") THEN ThrowTypeError(s) ELSE PerformanceTiming_get_domLoading(s, this)
+    [] m = "get domInteractive" -> IF ~WebIs(s, this, "PerformanceTiming") THEN ThrowTypeError(s) ELSE PerformanceTiming_get_domInteractive(s, this)
+    [] m = "get domContentLoadedEventStart" -> IF ~WebIs(s, this, "PerformanceTiming") THEN ThrowTypeError(s) ELSE PerformanceTiming_get_domContentLoadedEventStart(s, this)
+    [] m = "get domContentLoadedEventEnd" -> IF ~WebIs(s, this, "PerformanceTiming") THEN ThrowTypeError(s) ELSE PerformanceTiming_get_domContentLoadedEventEnd(s, this)
+    [] m = "get domComplete" -> IF ~WebIs(s, this, "PerformanceTiming") THEN ThrowTypeError(s) ELSE PerformanceTiming_get_domComplete(s, this)
+    [] m = "get loadEventStart" -> IF ~WebIs(s, this, "PerformanceTiming") THEN ThrowTypeError(s) ELSE PerformanceTiming_get_loadEventStart(s, this)
+    [] m = "get loadEventEnd" -> IF ~WebIs(s, this, "PerformanceTiming") THEN ThrowTypeError(s) ELSE PerformanceTiming_get_loadEventEnd(s, this)
     [] m = "toJSON" -> IF ~WebIs(s, this, "PerformanceTiming") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("navigationStart"), SV("unloadEventStart"), SV("unloadEventEnd"), SV("redirectStart"), SV("redirectEnd"), SV("fetchStart"), SV("domainLookupStart"), SV("domainLookupEnd"), SV("connectStart"), SV("connectEnd"), SV("secureConnectionStart"), SV("requestStart"), SV("responseStart"), SV("responseEnd"), SV("domLoading"), SV("domInteractive"), SV("domContentLoadedEventStart"), SV("domContentLoadedEventEnd"), SV("domComplete"), SV("loadEventStart"), SV("loadEventEnd")>>)
     [] OTHER -> WebStop(<<"PerformanceTiming", m>>)
 WebPerformanceTimingConfidenceBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get randomizedTriggerRate" -> IF ~WebIs(s, this, "PerformanceTimingConfidence") THEN ThrowTypeError(s) ELSE PerformanceTimingConfidence_get_randomizedTriggerRate(s, this)
+    [] m = "get value" -> IF ~WebIs(s, this, "PerformanceTimingConfidence") THEN ThrowTypeError(s) ELSE PerformanceTimingConfidence_get_value(s, this)
+    [] m = "toJSON" -> LET r == WebOperation(s, "PerformanceTimingConfidence", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE PerformanceTimingConfidence_toJSON(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"PerformanceTimingConfidence", m>>)
 WebPeriodicSyncManagerBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -34716,6 +35124,8 @@ WebSanitizerBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"Sanitizer", m>>)
 WebSchedulerBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "postTask" -> WebPromise(LET r == WebOperation(s, "Scheduler", FALSE, this, args, <<<<[t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "SchedulerPostTaskOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Scheduler_postTask(r.s, Val(r).this, Val(r).args))
+    [] m = "yield" -> WebPromise(LET r == WebOperation(s, "Scheduler", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Scheduler_yield(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"Scheduler", m>>)
 WebSchedulingBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -35030,18 +35440,30 @@ WebTagBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"Tag", m>>)
 WebTaskAttributionTimingBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get startTime" -> IF ~WebIs(s, this, "TaskAttributionTiming") THEN ThrowTypeError(s) ELSE TaskAttributionTiming_get_startTime(s, this)
+    [] m = "get duration" -> IF ~WebIs(s, this, "TaskAttributionTiming") THEN ThrowTypeError(s) ELSE TaskAttributionTiming_get_duration(s, this)
+    [] m = "get name" -> IF ~WebIs(s, this, "TaskAttributionTiming") THEN ThrowTypeError(s) ELSE TaskAttributionTiming_get_name(s, this)
+    [] m = "get entryType" -> IF ~WebIs(s, this, "TaskAttributionTiming") THEN ThrowTypeError(s) ELSE TaskAttributionTiming_get_entryType(s, this)
+    [] m = "get containerType" -> IF ~WebIs(s, this, "TaskAttributionTiming") THEN ThrowTypeError(s) ELSE TaskAttributionTiming_get_containerType(s, this)
+    [] m = "get containerSrc" -> IF ~WebIs(s, this, "TaskAttributionTiming") THEN ThrowTypeError(s) ELSE TaskAttributionTiming_get_containerSrc(s, this)
+    [] m = "get containerId" -> IF ~WebIs(s, this, "TaskAttributionTiming") THEN ThrowTypeError(s) ELSE TaskAttributionTiming_get_containerId(s, this)
+    [] m = "get containerName" -> IF ~WebIs(s, this, "TaskAttributionTiming") THEN ThrowTypeError(s) ELSE TaskAttributionTiming_get_containerName(s, this)
     [] m = "toJSON" -> IF ~WebIs(s, this, "TaskAttributionTiming") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("name"), SV("entryType"), SV("startTime"), SV("duration"), SV("navigationId"), SV("startTime"), SV("duration"), SV("name"), SV("entryType"), SV("containerType"), SV("containerSrc"), SV("containerId"), SV("containerName")>>)
     [] OTHER -> WebStop(<<"TaskAttributionTiming", m>>)
 WebTaskControllerBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"TaskController", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "TaskController", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "TaskControllerInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE TaskController_new(r.s, Val(r).this, Val(r).args)
+    [] m = "setPriority" -> LET r == WebOperation(s, "TaskController", FALSE, this, args, <<<<[t |-> [k |-> "enum", name |-> "TaskPriority"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE TaskController_setPriority(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"TaskController", m>>)
 WebTaskPriorityChangeEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "TaskPriorityChangeEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "TaskPriorityChangeEventInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] m = "get previousPriority" -> IF ~WebIs(s, this, "TaskPriorityChangeEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "previousPriority", Null)
     [] OTHER -> WebStop(<<"TaskPriorityChangeEvent", m>>)
 WebTaskSignalBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get priority" -> IF ~WebIs(s, this, "TaskSignal") THEN ThrowTypeError(s) ELSE TaskSignal_get_priority(s, this)
     [] m = "get onprioritychange" -> IF ~WebIs(s, this, "TaskSignal") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("prioritychange"))
     [] m = "set onprioritychange" -> IF ~WebIs(s, this, "TaskSignal") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("prioritychange"), Val(r))
+    [] m = "static any" -> LET r == WebOperation(s, "TaskSignal", TRUE, this, args, <<<<[t |-> [k |-> "sequence", t |-> [k |-> "interface", name |-> "AbortSignal"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "TaskSignalAnyInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE TaskSignal_any(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"TaskSignal", m>>)
 WebTextDecoderBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "TextDecoder", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Str(N("utf-8"))], [t |-> [k |-> "dictionary", name |-> "TextDecoderOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE TextDecoder_new(r.s, Val(r).this, Val(r).args)
@@ -35369,6 +35791,10 @@ WebVirtualKeyboardBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"VirtualKeyboard", m>>)
 WebVisibilityStateEntryBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get name" -> IF ~WebIs(s, this, "VisibilityStateEntry") THEN ThrowTypeError(s) ELSE VisibilityStateEntry_get_name(s, this)
+    [] m = "get entryType" -> IF ~WebIs(s, this, "VisibilityStateEntry") THEN ThrowTypeError(s) ELSE VisibilityStateEntry_get_entryType(s, this)
+    [] m = "get startTime" -> IF ~WebIs(s, this, "VisibilityStateEntry") THEN ThrowTypeError(s) ELSE VisibilityStateEntry_get_startTime(s, this)
+    [] m = "get duration" -> IF ~WebIs(s, this, "VisibilityStateEntry") THEN ThrowTypeError(s) ELSE VisibilityStateEntry_get_duration(s, this)
     [] OTHER -> WebStop(<<"VisibilityStateEntry", m>>)
 WebVisualViewportBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -35930,6 +36356,7 @@ WebWindowBuiltin(s, f, m, this, args, nt) ==
     [] m = "set origin" -> WebReplace(s, this, N("origin"), args)
     [] m = "get isSecureContext" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_isSecureContext(s, self)
     [] m = "get crossOriginIsolated" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_crossOriginIsolated(s, self)
+    [] m = "get scheduler" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_scheduler(s, self)
     [] m = "set scheduler" -> WebReplace(s, this, N("scheduler"), args)
     [] m = "close" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_close(r.s, Val(r).this, Val(r).args)
     [] m = "focus" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_focus(r.s, Val(r).this, Val(r).args)
@@ -35949,6 +36376,8 @@ WebWindowBuiltin(s, f, m, this, args, nt) ==
     [] m = "fetchLater" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Request"], [k |-> "USVString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "DeferredRequestInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_fetchLater(r.s, Val(r).this, Val(r).args)
     [] m = "captureEvents" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_captureEvents(r.s, Val(r).this, Val(r).args)
     [] m = "releaseEvents" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_releaseEvents(r.s, Val(r).this, Val(r).args)
+    [] m = "requestIdleCallback" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "IdleRequestOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_requestIdleCallback(r.s, Val(r).this, Val(r).args)
+    [] m = "cancelIdleCallback" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_cancelIdleCallback(r.s, Val(r).this, Val(r).args)
     [] m = "getSelection" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_getSelection(r.s, Val(r).this, Val(r).args)
     [] m = "fetch" -> WebPromise(LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Request"], [k |-> "USVString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "RequestInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_fetch(r.s, Val(r).this, Val(r).args))
     [] m = "reportError" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "any"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_reportError(r.s, Val(r).this, Val(r).args)
@@ -36711,6 +37140,13 @@ AddWebGlobals(s, first, last) ==
   ELSE LET middle == (first + last) \div 2
            half == AddWebGlobals(s, first, middle)
        IN IF half.objs.size = 0 THEN half ELSE AddWebGlobals(half, middle + 1, last)
+WebHideSecure(s) ==
+  LET Hide(state, entry) ==
+        LET owner == Intrinsic(state, entry[1])
+            o == O(state, owner)
+            named == o.props[NamedBucket]
+        IN SetO(state, owner, [o EXCEPT !.props[NamedBucket] = [name \in DOMAIN named \ entry[2] |-> named[name]], !.keys = SelectSeq(@, LAMBDA k : k \notin entry[2])])
+  IN WebFold(Hide, s, WebSecureNames)
 WebRealm(s) ==
   LET offset == s.objs.size
       realm == s.realm @@ [name \in DOMAIN WebIntrinsicIndex |-> offset + WebIntrinsicIndex[name]]
@@ -37406,11 +37842,11 @@ WebEventSlots(type, init, isTrusted, time) ==
    isPassive |-> FALSE, isComposed |-> Flag("composed"), isInitialized |-> TRUE, isDispatched |-> FALSE,
    isTrusted |-> isTrusted, time |-> time, bubbles |-> Flag("bubbles"), cancelable |-> Flag("cancelable"), init |-> init]
 WebEventNew(s, this, a) ==
-  Ok(SetSlots(s, this, WebEventSlots(a[1].value, a[2], FALSE, WebState(s).time)), this)
+  Ok(SetSlots(s, this, WebEventSlots(a[1].value, a[2], FALSE, WebNowNumber(s))), this)
 WebCreateEvent(s, interface, type, fields) ==
   LET d == WebConvertDictionary(s, Undefined, WebDictionaries[WebEventInits[interface]], 1, <<>>)
       init == fields @@ (IF IsAbrupt(d) THEN <<>> ELSE Val(d))
-      time == WebState(s).time
+      time == WebNowNumber(s)
   IN WebAlloc(d.s, interface, WebEventSlots(type, init, TRUE, time))
 WebFireWith(s, target, interface, type, fields) ==
   WebInPage(s, IF WebIsNode(s, target) THEN WebPageOfNode(s, target) ELSE WebPageOf(s, target), LAMBDA t :
@@ -37429,7 +37865,7 @@ Event_get_bubbles(s, this) == Ok(s, Bool(O(s, this).slots.bubbles))
 Event_get_cancelable(s, this) == Ok(s, Bool(O(s, this).slots.cancelable))
 Event_get_composed(s, this) == Ok(s, Bool(O(s, this).slots.isComposed))
 Event_get_isTrusted(s, this) == Ok(s, Bool(O(s, this).slots.isTrusted))
-Event_get_timeStamp(s, this) == Ok(s, IntV(O(s, this).slots.time))
+Event_get_timeStamp(s, this) == Ok(s, Num(O(s, this).slots.time))
 Event_get_defaultPrevented(s, this) == Ok(s, Bool(O(s, this).slots.isCanceled))
 Event_get_returnValue(s, this) == Ok(s, Bool(~O(s, this).slots.isCanceled))
 Event_get_cancelBubble(s, this) == Ok(s, Bool(O(s, this).slots.isStopped))
@@ -37680,6 +38116,7 @@ WebNewSignal(s) == WebAlloc(s, "AbortSignal", WebSignalStart)
 WebIsAborted(s, signal) == O(s, signal).slots.reason # Undefined
 WebAddAbort(s, signal, algorithm) ==
   IF WebIsAborted(s, signal) THEN s ELSE SetSlots(s, signal, [algorithms |-> Append(O(s, signal).slots.algorithms, algorithm)])
+WebDropAbort(s, signal, id) == SetSlots(s, signal, [algorithms |-> SelectSeq(O(s, signal).slots.algorithms, LAMBDA x : x.kind \notin {"post", "lock"} \/ x.id # id)])
 WebReason(s, reason) ==
   IF reason \in {Absent, Undefined} THEN WebException(s, "AbortError", N("signal is aborted without reason")) ELSE [s |-> s, v |-> reason]
 AbortController_new(s, this, a) == LET signal == WebNewSignal(s) IN Ok(SetSlots(signal.s, this, [signal |-> signal.v]), this)
@@ -37714,10 +38151,12 @@ WebRunAborts(s, signal, algorithms) ==
   IN WebRunAborts(CASE algorithm.kind = "listener" -> WebRemoveListener(s, algorithm.target, algorithm.id)
                        [] algorithm.kind = "closeWatcher" -> SetSlots(s, algorithm.watcher, [isActive |-> FALSE])
                        [] algorithm.kind = "fetch" -> FetchAborted(s, algorithm.cell, O(s, signal).slots.reason)
+                       [] algorithm.kind = "post" -> PostAborted(s, algorithm, O(s, signal).slots.reason)
+                       [] algorithm.kind = "lock" -> LockAborted(s, algorithm, O(s, signal).slots.reason)
                        [] algorithm.kind = "pipe" -> PipeAbort(s, algorithm.cell), signal, Tail(algorithms))
-AbortSignal_any(s, this, a) ==
-  LET signals == a[1]
-      result == WebNewSignal(s)
+AbortSignal_any(s, this, a) == LET result == WebNewSignal(s) IN WebAnySignal(result.s, result.v, a[1])
+WebAnySignal(s, made, signals) ==
+  LET result == [s |-> s, v |-> made]
       aborted == SelectSeq(signals, LAMBDA signal : WebIsAborted(s, signal))
   IN IF aborted # <<>> THEN LET reason == O(result.s, aborted[1]).slots.reason IN Ok(SetSlots(result.s, result.v, [reason |-> reason]), result.v)
      ELSE Ok(WebDepend(SetSlots(result.s, result.v, [isDependent |-> TRUE]), result.v, signals), result.v)
@@ -37749,14 +38188,15 @@ WebRunJobs(s) ==
              [] job.kind = "reactions" -> Ok(WebRunBackup(s1), Undefined)
              [] job.kind = "observers" -> Ok(WebNotifyObservers(s1), Undefined)
              [] job.kind = "mirrors" -> Ok(WebPerformMirrors(s1, job.select), Undefined)
-             [] OTHER -> RunJob(s1, job)
+             [] OTHER -> LET ran == RunJob(WebContinue(s1, IF job.kind = "reaction" THEN job.reaction ELSE job), job) IN [ran EXCEPT !.s = WebContinue(@, s1)]
   IN WebRunJobs(IF r.c.type = "throw" THEN WebReportFor(r.s, IF job.kind = "microtask" THEN job.callback ELSE Null, r.c.value) ELSE r.s)
+WebContinue(s, from) == IF "contextFrame" \in DOMAIN s /\ "contextFrame" \in DOMAIN from THEN [s EXCEPT !.contextFrame = from.contextFrame] ELSE s
 Window_queueMicrotask(s, this, a) == Ok(EnqueueJob(s, [kind |-> "microtask", callback |-> a[1]]), Undefined)
 WebAddTimer(s, delay, task) ==
   LET id == WebNextId(s)
       state == WebState(id.s)
       wait == IF delay.k = "int" /\ delay.i > 0 THEN delay.i ELSE 0
-      timer == [at |-> state.time + wait, order |-> id.v, nesting |-> state.nesting, task |-> task, page |-> s.realmId]
+      timer == [at |-> state.time + wait + (IF wait > 0 /\ state.tenths > 0 THEN 1 ELSE 0), order |-> id.v, nesting |-> state.nesting, task |-> task, page |-> s.realmId]
       earlier == Len(SelectSeq(state.tasks, LAMBDA other : other.at <= timer.at))
       later == SubSeq(state.tasks, earlier + 1, Len(state.tasks))
   IN IF delay.k # "int" THEN WebStopWhere("a timer of 2^31 milliseconds or more")
@@ -37790,18 +38230,15 @@ AnimationFrameProvider_requestAnimationFrame(s, this, a) ==
   IN Ok(SetWebState(s1, [frames |-> Append(state.frames, [handle |-> state.nextFrame, callback |-> a[1]]), nextFrame |-> state.nextFrame + 1]), IntV(state.nextFrame))
 AnimationFrameProvider_cancelAnimationFrame(s, this, a) ==
   Ok(SetWebState(s, [frames |-> SelectSeq(WebState(s).frames, LAMBDA frame : IntV(frame.handle) # a[1])]), Undefined)
-WebRunFrames(s, last, now) ==
+WebRunFrames(s, last) ==
   LET frames == WebState(s).frames IN
   IF frames = <<>> \/ frames[1].handle >= last THEN s ELSE
-  LET r == WebLeaveScript(Call(WebEnterScript(SetWebState(s, [frames |-> Tail(frames)])), frames[1].callback, Undefined, <<IntV(now)>>))
-  IN WebRunFrames(IF r.c.type = "throw" THEN WebReportFor(r.s, frames[1].callback, r.c.value) ELSE r.s, last, now)
+  LET r == WebLeaveScript(Call(WebEnterScript(SetWebState(s, [frames |-> Tail(frames)])), frames[1].callback, Undefined, <<Num(WebInPage(s, WebPageOfCallback(s, frames[1].callback), LAMBDA t : [s |-> t, v |-> WebNowNumber(t)]).v)>>))
+  IN WebRunFrames(IF r.c.type = "throw" THEN WebReportFor(r.s, frames[1].callback, r.c.value) ELSE r.s, last)
 WebRunFrameTask(s) ==
   LET last == WebState(s).nextFrame
-      s1 == WebRunFrames(s, last, WebState(s).time)
+      s1 == WebRunFrames(s, last)
   IN IF WebState(s1).frames = <<>> THEN s1 ELSE WebAddTimer(s1, NumFromInt(16), [kind |-> "frame"]).s
-Window_get_performance(s, this) == WebSame(s, this, "performance", "Performance", [listeners |-> <<>>, handlers |-> <<>>])
-WindowOrWorkerGlobalScope_get_performance(s, this) == Window_get_performance(s, this)
-Performance_now(s, this, a) == Ok(s, IntV(WebState(s).time))
 WebRunTask(s, timer) ==
   LET task == timer.task IN
   CASE task.kind = "abort" -> LET e == WebException(s, "TimeoutError", N("signal timed out")) IN WebSignalAbort(e.s, task.signal, e.v)
@@ -37836,10 +38273,20 @@ WebRunTask(s, timer) ==
     [] task.kind = "fetchGot" -> WebFetchGot(s, task)
     [] task.kind = "fetchLater" -> WebRunLater(s, task)
     [] task.kind = "replaced" -> CssReplaceDone(s, task)
+    [] task.kind = "performance" -> PerfRun(s, task)
+    [] task.kind = "resourcesFull" -> PerfFull(s, task.here)
+    [] task.kind = "resource" -> PerfResource(s, task.resource)
+    [] task.kind = "paint" -> PerfPaint(s, task.here)
+    [] task.kind = "idle" -> IdleRun(s)
+    [] task.kind = "idleTimeout" -> IdleTimedOut(s, task)
+    [] task.kind = "post" -> PostRun(s)
+    [] task.kind = "postLater" -> IF PostIsAborted(s, task.post) THEN s ELSE PostAdd(s, task.post)
+    [] task.kind = "lockGranted" -> LockGranted(s, task.request)
+    [] task.kind = "resolve" -> StreamResolve(s, task.promise, task.value)
     [] task.kind = "timer" ->
-         IF ~IsCallable(s, task.handler) THEN WebStopWhere("a timer whose handler is a string") ELSE
-         LET r == WebLeaveScript(Call(WebEnterScript(s), task.handler, Intrinsic(s, "GlobalObject"), task.args))
-             s1 == IF r.c.type = "throw" THEN WebReportFor(r.s, task.handler, r.c.value) ELSE r.s
+         LET isText == ~IsCallable(s, task.handler)
+             r == WebLeaveScript(IF isText THEN EvalScript(WebEnterScript(s), task.handler) ELSE Call(WebEnterScript(s), task.handler, Intrinsic(s, "GlobalObject"), task.args))
+             s1 == IF r.c.type # "throw" THEN r.s ELSE IF isText THEN WebReport(r.s, r.c.value) ELSE WebReportFor(r.s, task.handler, r.c.value)
              handles == WebState(s1).handles
          IN CASE task.handle \notin DOMAIN handles \/ handles[task.handle] # timer.order -> s1
               [] task.isRepeating -> WebSetTimer(s1, task.handler, task.delay, task.args, TRUE, task.handle).s
@@ -37849,8 +38296,8 @@ WebRunTasks(s) ==
       tasks == WebState(s1).tasks
   IN IF tasks = <<>> THEN s1 ELSE
      LET timer == Head(tasks)
-         s2 == SetWebState(s1, [tasks |-> Tail(tasks), time |-> timer.at, nesting |-> timer.nesting + 1])
-         ran == IF WebPageAt(s2, timer.page).isClosed THEN s2 ELSE EnterRealm(WebRunTask(EnterRealm(s2, timer.page), timer), s2.realmId)
+         s2 == SetWebState(s1, [tasks |-> Tail(tasks), nesting |-> timer.nesting + 1] @@ (IF timer.at > WebState(s1).time THEN [time |-> timer.at, tenths |-> 0] ELSE [time |-> WebState(s1).time]))
+         ran == IF WebPageAt(s2, timer.page).isClosed THEN s2 ELSE EnterRealm(PerfWatch(WebRunTask(EnterRealm(s2, timer.page), timer), WebState(s2).time), s2.realmId)
      IN WebRunTasks(SetWebState(ran, [nesting |-> 0]))
 WebBottomFrames(s, t, pos, r) == IF pos = <<>> THEN r ELSE VisitFrame(s, t, [kind |-> "top", pos |-> pos], r)
 WebWalkUnshown(s, t, e, r) == WalkFrames(s, t, e.next, e.site, r)
@@ -41310,8 +41757,9 @@ Window_set_location(s, this, v) == WebLocationTo(s, v)
 Document_get_location(s, this) == IF WebIsActive(s, this) THEN WebInPage(s, WebPageOf(s, this), LAMBDA t : Window_get_location(t, this)) ELSE Ok(s, Null)
 Document_set_location(s, this, v) == IF WebIsActive(s, this) THEN WebInPage(s, WebPageOf(s, this), LAMBDA t : WebLocationTo(t, v)) ELSE Ok(s, Undefined)
 Window_get_origin(s, this) == Ok(s, Str(WebWriteOrigin(WebOriginUrl(s))))
-Window_get_isSecureContext(s, this) ==
-  LET url == WebOriginUrl(s) IN Ok(s, Bool(url.scheme \in {N("https"), N("wss"), N("file")} \/ url.host \in {N("localhost"), N("127.0.0.1"), N("[::1]")}))
+Window_get_isSecureContext(s, this) == Ok(s, Bool(WebIsSecure(s)))
+WebIsSecure(s) ==
+  LET url == WebOriginUrl(s) IN (url.scheme \in {N("https"), N("wss"), N("file")} \/ url.host \in {N("localhost"), N("127.0.0.1"), N("[::1]")})
 Window_get_crossOriginIsolated(s, this) == Ok(s, False)
 WebNavigate(s, url) == WebNavigateWith(s, url, FALSE)
 WebNavigateWith(s, url, isReplacing) ==
@@ -42074,10 +42522,10 @@ Response_clone(s, this, a) ==
       made == WebAlloc(headers.s, "Response", [body |-> body.second, headers |-> headers.v] @@ slots)
   IN IF FetchIsUnusable(s, this) THEN ThrowTypeError(s) ELSE Ok(made.s, made.v)
 FetchPlan(s, request, bytes) == LET slots == O(s, request).slots IN
-  [urls |-> <<slots.url>>, method |-> slots.method, list |-> LET list == FetchList(s, slots.headers) IN list \o (IF FetchHas(list, N("accept")) THEN <<>> ELSE <<<<N("Accept"), N("*/*")>>>>) \o (IF FetchHas(list, N("accept-language")) THEN <<>> ELSE <<<<N("Accept-Language"), N("en-US,en;q=0.5")>>>>),
+  [urls |-> <<slots.url>>, method |-> slots.method, list |-> LET list == FetchList(s, slots.headers) IN list,
    body |-> bytes, hasSource |-> IF slots.body = Null THEN TRUE ELSE slots.body.source # Absent, mode |-> slots.mode.value, credentials |-> slots.credentials.value, cache |-> slots.cache.value,
    redirect |-> slots.redirect.value, referrer |-> slots.referrer, policy |-> slots.referrerPolicy.value, destination |-> slots.destination.value, integrity |-> slots.integrity.value,
-   keepalive |-> slots.keepalive, origin |-> WebOriginUrl(s), taint |-> "basic", isTainted |-> FALSE, isPassword |-> FALSE, isUpload |-> FALSE, count |-> 0, inFlight |-> 0]
+   keepalive |-> slots.keepalive, origin |-> WebOriginUrl(s), taint |-> "basic", isTainted |-> FALSE, isUntimed |-> FALSE, isPassword |-> FALSE, isUpload |-> FALSE, count |-> 0, inFlight |-> 0]
 FetchStart(s, a) ==
   LET made == WebAlloc(s, "Request", <<>>) IN Request_new(made.s, made.v, a)
 Window_fetch(s, this, a) ==
@@ -42136,7 +42584,7 @@ WebFetched(s, task) ==
       inFlight == WebFold(LAMBDA acc, x : acc + x.task.size, 0, tasks)
       got == NetFetch(SetWebState(s, [netDelay |-> 0]), [task.plan EXCEPT !.inFlight = inFlight])
       size == IF task.plan.keepalive /\ task.plan.body # Absent THEN Len(task.plan.body) ELSE 0
-      later == [kind |-> "fetchGot", cell |-> task.cell, r |-> got.r, size |-> size]
+      later == [kind |-> "fetchGot", cell |-> task.cell, r |-> got.r, size |-> size, start |-> WebNowNumber(s), url |-> task.plan.urls[1], initiator |-> N("fetch")]
       delay == WebState(got.s).netDelay
   IN IF Slots(s, task.cell).isDone THEN s ELSE IF task.plan.integrity # <<>> THEN WebStopWhere("a fetch with integrity metadata")
      ELSE IF delay = 0 THEN WebFetchGot(got.s, later) ELSE WebAddTimer(got.s, NumFromInt(delay), later).s
@@ -42145,8 +42593,8 @@ WebFetchGot(s, got) ==
       e == StreamTypeError(s)
       promise == Slots(s, got.cell).promise
       Settle(state) == WebLeaveScript(Ok(state, Undefined)).s
-      s1 == WebEnterScript(SetSlots(response.s, got.cell, [response |-> Val(response)]))
-  IN IF Slots(s, got.cell).isDone THEN s ELSE IF got.r.kind = "error" THEN Settle(StreamReject(WebEnterScript(e.s), promise, e.v)) ELSE Settle(StreamResolve(s1, promise, Val(response)))
+      s1 == WebEnterScript(PerfFetch(SetSlots(response.s, got.cell, [response |-> Val(response)]), got))
+  IN IF Slots(s, got.cell).isDone THEN s ELSE IF got.r.kind = "error" THEN Settle(StreamReject(WebEnterScript(PerfFetch(e.s, got)), promise, e.v)) ELSE Settle(StreamResolve(s1, promise, Val(response)))
 Window_fetchLater(s, this, a) ==
   LET request == FetchStart(s, <<a[1], a[2]>>)
       slots == O(request.s, Val(request)).slots
@@ -42946,7 +43394,7 @@ HtmlTextMode(h, t) ==
       popped == HtmlAs(HtmlPop(h), h.return)
   IN
   CASE t.type = "chars" -> HtmlAddText(h, t.data)
-    [] t.type = "eof" -> HtmlDispatch(IF node.tag = "script" THEN [popped EXCEPT !.s = SetSlots(@, node.el, [isStarted |-> TRUE])] ELSE popped, t)
+    [] t.type = "eof" -> HtmlDispatch(IF node.tag = "script" THEN [popped EXCEPT !.s = SetSlots(@, node.el, [isStarted |-> TRUE, isUnclosed |-> TRUE])] ELSE popped, t)
     [] node.tag = "script" /\ h.context # Absent -> [popped EXCEPT !.s = SetSlots(@, node.el, [isStarted |-> TRUE])]
     [] node.tag = "script" -> [popped EXCEPT !.s = WebPrepareScript(WebCheckpoint(@), node.el)]
     [] OTHER -> HtmlAs(HtmlPop(h), h.return)
@@ -43253,11 +43701,16 @@ Range_createContextualFragment(s, this, a) ==
                    [] OTHER -> Null
       needsBody == element = Null \/ (WebIsHtml(s, element, {N("html")}) /\ WebIsHtmlDocument(s, O(s, element).slots.doc))
       body == HtmlBodyFor(s, node)
-      fragment == IF needsBody THEN HtmlFragment(body.s, body.v, a[1]) ELSE HtmlFragment(s, element, a[1])
+      parsed == IF needsBody THEN HtmlFragment(body.s, body.v, a[1]) ELSE HtmlFragment(s, element, a[1])
+      fragment == IF IsAbrupt(parsed) \/ WebIsHtmlDocument(s, O(s, node).slots.doc) THEN parsed ELSE Ok(HtmlUnwrap(parsed.s, Val(parsed)), Val(parsed))
   IN IF IsAbrupt(fragment) THEN fragment
      ELSE Ok(HtmlUnstart(fragment.s, SelectSeq(WebInclusiveDescendants(fragment.s, Val(fragment)), LAMBDA x : WebIsHtml(fragment.s, x, {N("script")}))), Val(fragment))
+HtmlUnwrap(s, node) ==
+  LET wraps == SelectSeq(WebChildren(s, node), LAMBDA x : WebIsHtml(s, x, {N("html"), N("head"), N("body")}))
+      s1 == WebFold(LAMBDA state, child : WebInsert(WebRemove(state, child), child, node, wraps[1]), s, WebChildren(s, wraps[1]))
+  IN IF wraps = <<>> THEN s ELSE HtmlUnwrap(WebRemove(s1, wraps[1]), node)
 HtmlUnstart(s, scripts) ==
-  IF scripts = <<>> THEN s ELSE HtmlUnstart(SetSlots(s, Head(scripts), [isStarted |-> FALSE, isParserInserted |-> FALSE]), Tail(scripts))
+  IF scripts = <<>> THEN s ELSE HtmlUnstart(IF WebFlag(s, Head(scripts), "isUnclosed") THEN s ELSE SetSlots(s, Head(scripts), [isStarted |-> FALSE, isParserInserted |-> FALSE]), Tail(scripts))
 CssNoSpace(ts) == SelectSeq(ts, LAMBDA token : token.t # "space")
 CssWord(units) == [t |-> "word", v |-> units]
 CssChar(code) == [t |-> "char", v |-> code]
@@ -43733,7 +44186,7 @@ WebQueueFire(s, element, type) ==
   WebAddTimer(SetWebPage(s, [delays |-> WebPage(s).delays \cup {element}]), NumFromInt(0), [kind |-> "fire", element |-> element, type |-> type]).s
 WebLoadScript(s, element, url, isParserInserted, isAsync) ==
   LET resource == WebResourceOf(url.url)
-      s1 == SetSlots(s, element, [isExternal |-> TRUE])
+      s1 == SetSlots(PerfFile(s, url.url, resource, N("script")), element, [isExternal |-> TRUE])
       queued == [kind |-> "script", element |-> element, code |-> resource.code]
   IN CASE WebAttrOrAbsent(s, element, N("src")) = <<>> \/ ~url.ok -> WebQueueFire(s, element, N("error"))
        [] resource = Absent -> WebStopWhere("a script that the page's host doesn't have")
@@ -43787,7 +44240,7 @@ WebLoadStyleIn(s, element) ==
        [] ~isWanted -> s
        [] ~url.ok -> WebQueueFire(s, element, N("error"))
        [] resource = Absent -> WebStopWhere("a style sheet that the page's host doesn't have")
-       [] OTHER -> WebQueueFire(s, element, Loaded)
+       [] OTHER -> WebQueueFire(PerfFile(s, url.url, resource, N("link")), element, Loaded)
 WebLinkChanged(s, element, local, value) ==
   LET s1 == IF local = N("disabled") /\ value = Null THEN SetSlots(s, element, [isEnabled |-> TRUE]) ELSE s
   IN IF local \notin WebLinkAttributes \/ ~WebIsConnected(s, element) THEN s1 ELSE WebLoadStyle(s1, element)
@@ -43797,14 +44250,14 @@ WebRunDeferred(s) ==
   IF deferred = <<>> THEN s
   ELSE WebRunDeferred(WebExecuteScript(SetWebPage(s, [deferred |-> Tail(deferred)]), Head(deferred).element, Head(deferred).code))
 WebEndParsing(s) ==
-  LET s1 == WebRunDeferred(WebSetReadiness(s, WebPage(s).document, "interactive"))
+  LET s1 == WebRunDeferred(WebSetReadiness(PerfStep(s, "interactive"), WebPage(s).document, "interactive"))
       s2 == WebAddTimer(s1, NumFromInt(0), [kind |-> "contentLoaded"]).s
   IN WebAddTimer(s2, NumFromInt(0), [kind |-> "load"]).s
-WebContentLoaded(s) == WebFireWith(s, WebPage(s).document, "Event", N("DOMContentLoaded"), [bubbles |-> True]).s
+WebContentLoaded(s) == PerfStep(WebFireWith(PerfStep(s, "contentStart"), WebPage(s).document, "Event", N("DOMContentLoaded"), [bubbles |-> True]).s, "contentEnd")
 WebLoad(s) ==
-  LET s1 == WebSetReadiness(s, WebPage(s).document, "complete")
+  LET s1 == PerfStep(WebSetReadiness(PerfStep(s, "complete"), WebPage(s).document, "complete"), "loadStart")
       event == WebCreateEvent(s1, "Event", N("load"), <<>>)
-      loaded == WebDispatch(event.s, event.v, Intrinsic(event.s, "GlobalObject"), TRUE).s
+      loaded == PerfLoaded(WebDispatch(event.s, event.v, Intrinsic(event.s, "GlobalObject"), TRUE).s)
       container == WebPage(loaded).container
   IN IF container = Null THEN loaded ELSE WebFrameLoaded(loaded, container)
 WebParsePage(s, doc, source) ==
@@ -43815,7 +44268,7 @@ WebParsePage(s, doc, source) ==
 WebRunPage(s, url, markup) ==
   LET doc == WebPage(s).document
       s1 == SetWebPage(SetSlots(s, doc, [url |-> url]), [isInitial |-> FALSE])
-      s2 == WebRunTasks(WebParsePage(s1, doc, markup))
+      s2 == WebRunTasks(WebParsePage(IF WebIsSecure(s1) THEN s1 ELSE WebHideSecure(s1), doc, markup))
       errors == WebState(s2).errors
   IN IF errors = <<>> THEN Ok(s2, Undefined) ELSE ThrowValue(s2, errors[1])
 WebSelection(s) == WebSame(s, WebPage(s).document, "selection", "Selection", [isBackward |-> FALSE, isDirected |-> FALSE])
@@ -44605,12 +45058,12 @@ WebOpenPage(s, container, opener, name) ==
   LET s1 == WebNewRealm(s)
       id == Len(s1.realms)
       cell == WebPageCell(s1, id)
-      s2 == SetO(s1, cell, [O(s1, cell) EXCEPT !.slots = [container |-> container, opener |-> opener, name |-> name] @@ WebPageStart])
+      s2 == SetO(s1, cell, [O(s1, cell) EXCEPT !.slots = [container |-> container, opener |-> opener, name |-> name, born |-> WebState(s).time] @@ WebPageStart])
       doc == WebNewPageDocument(EnterRealm(s2, id), N("about:blank"))
       html == WebUnder(SetSlots(doc.s, doc.v, [mode |-> "quirks"]), doc.v, doc.v, N("html"))
       head == WebUnder(html.s, doc.v, html.v, N("head"))
       body == WebUnder(head.s, doc.v, html.v, N("body"))
-  IN [s |-> SetWebState(EnterRealm(body.s, s.realmId), [hasFrames |-> TRUE]), v |-> id]
+  IN [s |-> SetWebState(EnterRealm(IF WebIsSecure(s) THEN body.s ELSE WebHideSecure(body.s), s.realmId), [hasFrames |-> TRUE]), v |-> id]
 WebFrameOf(s, element) == LET slots == O(s, element).slots IN IF "frame" \in DOMAIN slots THEN slots.frame ELSE 0
 WebFrames(s, doc) ==
   IF ~WebState(s).hasFrames THEN <<>>
@@ -44636,7 +45089,7 @@ WebNavigatePage(s, id, url) ==
        [] OTHER -> WebNavigateTo(s, id, WebWriteUrl(url), [type |-> resource.type, charset |-> resource.charset, text |-> resource.text])
 WebRunNavigation(s, task) ==
   LET doc == WebNewPageDocument(s, task.url)
-      s1 == SetWebPage(SetSlots(doc.s, doc.v, [readiness |-> "loading", isSrcdoc |-> task.url = N("about:srcdoc")]), [isInitial |-> FALSE])
+      s1 == SetWebPage(SetSlots(doc.s, doc.v, [readiness |-> "loading", isSrcdoc |-> task.url = N("about:srcdoc")]), [isInitial |-> FALSE, born |-> WebState(s).time])
   IN IF WebPage(s).navigation # task.navigation THEN s ELSE IF ~WebPage(s).isInitial THEN WebStopWhere("a page's second document")
      ELSE WebParsePage(s1, doc.v, task.markup)
 WebConnectFrame(s, element) == WebInPage(s, WebPageOfNode(s, element), LAMBDA t : [s |-> WebConnectFrameIn(t, element)]).s
@@ -44677,7 +45130,7 @@ WebCloseFrames(s, nodes) ==
   IN WebCloseFrames(IF id = 0 \/ parent = 0 THEN s1 ELSE SetWebPageAt(s1, parent, [delays |-> WebPageAt(s1, parent).delays \ {element}]), Tail(nodes))
 WebClosePage(s, id) ==
   LET doc == WebPageAt(s, id).document
-      s1 == WebCloseFrames(s, WebIncludingDescendants(s, doc))
+      s1 == LockClose(WebCloseFrames(s, WebIncludingDescendants(s, doc)), id)
   IN SetSlots(SetWebPageAt(s1, id, [isClosed |-> TRUE, container |-> Null]), doc, [page |-> 0])
 WebFrameDocument(s, this) == LET id == WebFrameOf(s, this) IN Ok(s, IF id = 0 THEN Null ELSE WebPageAt(s, id).document)
 WebFrameWindow(s, this) == LET id == WebFrameOf(s, this) IN Ok(s, IF id = 0 THEN Null ELSE WebWindowAt(s, id))
@@ -44704,17 +45157,31 @@ Window_get_opener(s, this) == Ok(s, WebPage(s).opener)
 Window_set_opener(s, this, v) ==
   IF v = Null THEN Ok(SetWebPage(s, [opener |-> Null]), Undefined) ELSE WebDone(DefinePropertyOrThrow(s, this, SV("opener"), DataDesc(v, TRUE, TRUE, TRUE)))
 Window_close(s, this, a) ==
-  LET page == WebPage(s) IN Ok(IF page.isClosed \/ page.container # Null \/ page.opener = Null THEN s ELSE WebClosePage(s, s.realmId), Undefined)
+  LET page == WebPage(s) IN Ok(IF page.isClosed \/ page.container # Null \/ (page.opener = Null /\ Len(page.entries) > 1) THEN s ELSE WebClosePage(s, s.realmId), Undefined)
+WebFeatures(units) ==
+  LET isMark(c) == c \in {9, 10, 12, 13, 32, 44, 61}
+      Words(text) == SelectSeq(WebSplitOn([i \in DOMAIN text |-> IF isMark(text[i]) THEN 32 ELSE text[i]], 32), LAMBDA x : x # <<>>)
+      parts == SelectSeq(WebSplitOn(units, 44), LAMBDA x : Words(x) # <<>>)
+      Named(part) ==
+        LET at == WebFirstOf(part, {61}, 1)
+            before == Words(SubSeq(part, 1, at - 1))
+            after == Words(SubSeq(part, at + 1, Len(part)))
+        IN [i \in 1..(IF before = <<>> THEN 0 ELSE Len(before) - 1) |-> <<before[i], <<>>>>] \o (IF before = <<>> THEN <<>> ELSE <<<<before[Len(before)], IF after = <<>> THEN <<>> ELSE after[1]>>>>)
+  IN ConcatMap(parts, Named)
+WebHasFeature(features, name) ==
+  \E i \in DOMAIN features : features[i][1] = name /\ (features[i][2] \in {<<>>, N("yes"), N("true")} \/ WebDigitsOf(features[i][2]) > 0)
 Window_open(s, this, a) ==
   LET target == a[2].value
       word == WebLower(target)
-      features == WebLower(a[3].value)
+      features == WebFeatures(WebLower(a[3].value))
+      isAlone == WebHasFeature(features, N("noopener")) \/ WebHasFeature(features, N("noreferrer"))
+      alone == WebOpenPage(s, Null, Null, IF word = N("_blank") THEN EmptyStr ELSE a[2])
       parsed == IF a[1].value = <<>> THEN WebParseUrl(N("about:blank"), Empty) ELSE WebEncodingParse(s, WebPage(s).document, a[1].value)
       isNamed == \E id \in DOMAIN s.realms : ~WebPageAt(s, id).isClosed /\ WebPageAt(s, id).name = Str(target)
       opened == WebOpenPage(s, Null, this, IF word = N("_blank") THEN EmptyStr ELSE a[2])
       isBlank == WebWriteUrlWithout(parsed.url) = N("about:blank")
   IN CASE ~parsed.ok -> WebThrow(s, "SyntaxError")
-       [] features # <<>> /\ \E i \in DOMAIN features : i + 1 <= Len(features) /\ features[i] = 110 /\ features[i + 1] = 111 -> WebStopWhere("a window without an opener")
+       [] isAlone -> Ok(IF isBlank THEN alone.s ELSE WebNavigatePage(alone.s, alone.v, parsed.url), Null)
        [] word \in {N("_self"), N("_parent"), N("_top")} \/ (target # <<>> /\ word # N("_blank") /\ isNamed) -> WebStopWhere("window.open for a window that exists")
        [] OTHER -> Ok(IF isBlank THEN opened.s ELSE WebNavigatePage(opened.s, opened.v, parsed.url), WebWindowAt(opened.s, opened.v))
 WebCloneStart(s) == [s |-> s, c |-> NormalCompletion(Undefined), known |-> <<>>, records |-> <<>>]
@@ -46301,6 +46768,7 @@ AsyncStep(s, m, data, v) ==
        [] m = "asyncReturned" -> CreateIterResultObject(s, data.v, TRUE)
 WebOtherStep(s, m, data, args) ==
   CASE m = "portWrite" -> StreamPortWrite(s, data)
+    [] m = "lockDone" -> Ok(LockDone(s, data), Undefined)
     [] m = "fetchSent" -> Ok(FetchSend(s, data, args[1].item), Undefined)
     [] m = "fetchUnsent" -> Ok(FetchUnsent(s, data), Undefined)
     [] m = "bodyRead" -> FetchPackage(s, data.this, data.as, args[1].item)
@@ -49256,7 +49724,9 @@ WebCookieTrim(units) == LET words == {i \in DOMAIN units : units[i] \notin {9, 3
 WebCookiePair(units) ==
   LET at == WebFirstOf(units, {61}, 1) IN
   IF at > Len(units) THEN <<<<>>, WebCookieTrim(units)>> ELSE <<WebCookieTrim(SubSeq(units, 1, at - 1)), WebCookieTrim(SubSeq(units, at + 1, Len(units)))>>
-WebDigitsOf(units) == IF units # <<>> /\ \A i \in DOMAIN units : units[i] \in 48..57 THEN NumToInt(StrToNum(units)) ELSE -1
+WebDigitsOf(units) ==
+  IF units = <<>> \/ \E i \in DOMAIN units : units[i] \notin 48..57 THEN -1
+  ELSE LET n == StrToNum(units) IN IF NumLess(NumFromInt(2147483646), n) THEN 2147483647 ELSE NumToInt(n)
 WebCookieDate(units) ==
   LET isMark(c) == c = 9 \/ c \in 32..47 \/ c \in 59..64 \/ c \in 91..96 \/ c \in 123..126
       words == WebSplitOn([i \in DOMAIN units |-> IF isMark(units[i]) THEN 32 ELSE units[i]], 32)
@@ -49277,7 +49747,7 @@ WebCookieDate(units) ==
 WebIsExpired(s, t) == IF WebState(s).timeOrigin = Absent THEN IF NumLess(t, NumMul(NumFromInt(1000000000), NumFromInt(600))) THEN TRUE ELSE FALSE ELSE ~NumLess(WebNowOf(s), t)
 WebCookies(s, url) == SelectSeq(WebState(s).cookies, LAMBDA cookie : WebCookieFits(cookie, url) /\ (IF cookie.expires = Absent THEN TRUE ELSE ~WebIsExpired(s, cookie.expires)))
 WebCookieText(s, url) == WebCookieJoined(SelectSeq(WebCookies(s, url), LAMBDA cookie : ~cookie.isHttpOnly))
-WebCookiesSent(s, url, isNear) == WebCookieJoined(SelectSeq(WebCookies(s, url), LAMBDA cookie : isNear \/ cookie.site = N("none")))
+WebCookiesSent(s, url, isNear) == WebCookieJoined(SelectSeq(WebCookies(s, url), LAMBDA cookie : isNear \/ cookie.site \notin {N("lax"), N("strict")}))
 WebCookieJoined(found) ==
   LET
       lengths == SortDescending({Len(found[i].path) : i \in DOMAIN found})
@@ -49605,7 +50075,7 @@ HTMLAudioElement_factory(s, nt, a) ==
       s1 == IF IsAbrupt(made) THEN made.s ELSE WebSetText(made.s, Val(made), N("preload"), N("auto")).s
   IN IF IsAbrupt(made) THEN made ELSE Ok(IF a[1] = Absent THEN s1 ELSE WebSetText(s1, Val(made), N("src"), a[1].value).s, Val(made))
 NetFail(s) == [s |-> s, r |-> [kind |-> "error"]]
-NetGive(s, kind, status, text, list, bytes, urls) == [s |-> s, r |-> [kind |-> kind, status |-> status, text |-> text, list |-> list, bytes |-> bytes, urls |-> urls, rest |-> Absent]]
+NetGive(s, kind, status, text, list, bytes, urls) == [s |-> s, r |-> [kind |-> kind, status |-> status, text |-> text, list |-> list, bytes |-> bytes, urls |-> urls, rest |-> Absent, isUntimed |-> FALSE]]
 NetGone(s, rest) ==
   IF rest = Absent THEN s
   ELSE LET tokens == {rest.gone[i][1] : i \in DOMAIN rest.gone} IN IF tokens = {} THEN s ELSE SetWebState(s, [hostStore |-> SelectSeq(WebState(s).hostStore, LAMBDA x : x[1] \notin tokens) \o rest.gone])
@@ -49646,7 +50116,11 @@ NetReferrer(s, q, url) ==
             [] q.policy = N("origin-when-cross-origin") -> IF isSame THEN full ELSE origin
             [] q.policy = N("no-referrer-when-downgrade") -> IF isDowngrade THEN <<>> ELSE full
             [] OTHER -> IF isSame THEN full ELSE IF isDowngrade THEN <<>> ELSE origin
-NetFetch(s, q) == LET got == NetMain(s, q) IN [got EXCEPT !.r = IF @.kind = "error" THEN @ ELSE NetFiltered(q, @)]
+NetFetch(s, q) ==
+  LET got == NetMain(s, q)
+      mime == FetchMime(got.r.list)
+      timing == [isShared |-> ~got.r.isUntimed, status |-> got.r.status, size |-> Len(got.r.bytes), content |-> IF mime = Absent THEN <<>> ELSE MimeEssence(mime), server |-> FetchGet(got.r.list, N("server-timing"))]
+  IN [got EXCEPT !.r = IF @.kind = "error" THEN @ ELSE [timing |-> timing] @@ NetFiltered(q, @)]
 NetFiltered(q, r) ==
   LET exposed == LET tokens == NetTokens(r.list, N("access-control-expose-headers")) IN IF tokens = Absent \/ ~NetAreTokens(tokens) THEN <<>> ELSE tokens
       isAll == q.credentials # N("include") /\ <<42>> \in Range(exposed)
@@ -49710,15 +50184,17 @@ NetHttp(s, q, isPreflighted) ==
       policy == FetchGet(got.r.list, N("cross-origin-resource-policy"))
       isGuarded == q.taint = "opaque" /\ (policy = N("same-origin") \/ (policy = N("same-site") /\ ~WebSameSite(q.origin, NetUrl(q))))
       isRedirect == got.r.status \in {301, 302, 303, 307, 308}
+      timed == NetTokens(got.r.list, N("timing-allow-origin"))
+      isUntimed == q.isUntimed \/ (q.taint # "basic" /\ (IF timed = Absent THEN TRUE ELSE Range(timed) \cap {<<42>>, NetOrigin(q)} = {}))
       cleared == SetWebState(got.s, [preflights |-> SelectSeq(WebState(got.s).preflights, LAMBDA x : x.origin # NetOrigin(q) \/ x.url # WebWriteUrl(NetUrl(q)))])
   IN IF isAsked /\ (IF isAsked THEN preflight.r.kind = "error" ELSE FALSE) THEN preflight
      ELSE IF got.r.kind = "error" THEN got
      ELSE IF q.taint = "cors" /\ ~NetIsShared(q, got.r.list) THEN NetFail(IF isPreflighted THEN cleared ELSE got.s)
      ELSE IF isGuarded THEN NetFail(got.s)
-     ELSE IF ~isRedirect THEN got
+     ELSE IF ~isRedirect THEN [got EXCEPT !.r.isUntimed = isUntimed]
      ELSE CASE q.redirect = N("error") -> NetFail(got.s)
             [] q.redirect = N("manual") -> [got EXCEPT !.r.kind = "opaqueredirect"]
-            [] OTHER -> NetRedirect(got.s, q, got)
+            [] OTHER -> NetRedirect(got.s, [q EXCEPT !.isUntimed = isUntimed], got)
 NetRedirect(s, q, got) ==
   LET location == FetchGet(got.r.list, N("location"))
       url == NetUrl(q)
@@ -49785,17 +50261,24 @@ NetSend(s, q) ==
                   [] q.policy = N("same-origin") -> IF isSame THEN NetOrigin(q) ELSE N("null")
                   [] OTHER -> NetOrigin(q)
       cookies == WebCookiesSent(s, url, NetIsNear(q, url))
-      isFresh == q.cache \in {N("no-store"), N("reload")}
-      One(isGiven, name, value) == IF isGiven THEN <<<<name, value>>>> ELSE <<>>
       Missing(name) == ~FetchHas(q.list, name)
+      conditions == {N("if-modified-since"), N("if-none-match"), N("if-unmodified-since"), N("if-match"), N("if-range")}
+      cache == IF q.cache = N("default") /\ (\E i \in DOMAIN q.list : WebLower(q.list[i][1]) \in conditions) THEN N("no-store") ELSE q.cache
+      isFresh == cache \in {N("no-store"), N("reload")}
+      stored == IF isFresh \/ q.method # N("GET") \/ ~Missing(N("range")) THEN Absent ELSE NetStored(s, q)
+      isStored == stored # Absent /\ (cache \in {N("force-cache"), N("only-if-cached")} \/ (cache = N("default") /\ (IF stored = Absent THEN FALSE ELSE NetIsFresh(s, stored))))
+      Validator(name) == IF stored = Absent THEN Absent ELSE FetchGet(stored.response.list, name)
+      One(isGiven, name, value) == IF isGiven THEN <<<<name, value>>>> ELSE <<>>
       list == q.list
               \o One(q.body # Absent \/ q.method \in {N("POST"), N("PUT")}, N("Content-Length"), IntUnits(IF q.body = Absent THEN 0 ELSE Len(q.body)))
               \o One(q.referrer # <<>>, N("Referer"), q.referrer)
               \o One(isCors \/ q.method \notin {N("GET"), N("HEAD")}, N("Origin"), IF isCors THEN NetOrigin(q) ELSE origin)
               \o (IF NetIsSafeOrigin(url) THEN NetMetadata(q, url) ELSE <<>>)
               \o One(Missing(N("user-agent")), N("User-Agent"), Val(NavigatorID_get_userAgent(s, Null)).value)
-              \o One(q.cache = N("no-cache") /\ Missing(N("cache-control")), N("Cache-Control"), N("max-age=0"))
+              \o One(cache = N("no-cache") /\ Missing(N("cache-control")), N("Cache-Control"), N("max-age=0"))
               \o One(isFresh /\ Missing(N("pragma")), N("Pragma"), N("no-cache")) \o One(isFresh /\ Missing(N("cache-control")), N("Cache-Control"), N("no-cache"))
+              \o One(Validator(N("etag")) # Absent, N("If-None-Match"), Validator(N("etag"))) \o One(Validator(N("last-modified")) # Absent, N("If-Modified-Since"), Validator(N("last-modified")))
+              \o One(Missing(N("accept")), N("Accept"), N("*/*")) \o One(Missing(N("accept-language")), N("Accept-Language"), N("en-US,en;q=0.5"))
               \o One(TRUE, N("Accept-Encoding"), IF Missing(N("range")) THEN N("gzip, deflate, br") ELSE N("identity"))
               \o One(isIncluded /\ cookies # <<>>, N("Cookie"), cookies)
       sent == [i \in DOMAIN list |-> <<list[i][1], FetchGet(list, WebLower(list[i][1]))>>]
@@ -49805,16 +50288,47 @@ NetSend(s, q) ==
       resource == WebResourceOf(url)
       delay == IF answer.response = Absent THEN 0 ELSE answer.response.delay
       kept == SetWebState(s, [hostStore |-> answer.store, netDelay |-> WebState(s).netDelay + delay])
-      stored == WebFold(LAMBDA acc, x : IF WebLower(x[1]) = N("set-cookie") THEN WebPutCookie(acc, url, x[2], TRUE) ELSE acc, kept, IF isIncluded THEN answer.response.list ELSE <<>>)
+      cookied == WebFold(LAMBDA acc, x : IF WebLower(x[1]) = N("set-cookie") THEN WebPutCookie(acc, url, x[2], TRUE) ELSE acc, kept, IF isIncluded THEN answer.response.list ELSE <<>>)
       From(state, r) == LET given == NetGive(state, q.taint, r.status, IF r.text = Absent THEN FetchStatusText(r.status) ELSE r.text, r.list, r.bytes, q.urls) IN [given EXCEPT !.r.rest = r.rest]
+      isValidated == stored # Absent /\ (IF answer.response = Absent THEN FALSE ELSE answer.response.status = 304)
+      freshened == [stored.response EXCEPT !.list = WebFold(LAMBDA acc, x : FetchPut(acc, x[1], x[2]), @, answer.response.list)]
+      cached == NetStore(cookied, q, cache, IF isValidated THEN freshened ELSE answer.response)
       isAsked == answer.response # Absent /\ (IF answer.response = Absent THEN FALSE ELSE answer.response.status = 401) /\ isIncluded /\ q.taint # "cors" /\ q.isPassword /\ Missing(N("authorization"))
   IN CASE q.keepalive /\ q.body # Absent /\ (IF q.body = Absent THEN FALSE ELSE Len(q.body) + q.inFlight > 65536) -> NetFail(s)
-       [] q.cache = N("only-if-cached") -> NetFail(s)
-       [] isAsked -> NetSend(stored, [q EXCEPT !.list = Append(@, <<N("Authorization"), N("Basic ") \o EncodeBase64(WebPercentDecode(url.username) \o <<58>> \o WebPercentDecode(url.password), 1, Base64Digits, FALSE)>>)])
-       [] answer.response # Absent -> IF answer.response.status = 0 \/ (\E i \in DOMAIN answer.response.list : \E j \in DOMAIN answer.response.list[i][2] : answer.response.list[i][2][j] \in {0, 10, 13}) THEN NetFail(stored) ELSE From(stored, answer.response)
+       [] isStored -> From(s, stored.response)
+       [] cache = N("only-if-cached") -> NetFail(s)
+       [] isAsked -> NetSend(cookied, [q EXCEPT !.list = Append(@, <<N("Authorization"), N("Basic ") \o EncodeBase64(WebPercentDecode(url.username) \o <<58>> \o WebPercentDecode(url.password), 1, Base64Digits, FALSE)>>)])
+       [] answer.response # Absent -> IF answer.response.status = 0 \/ (\E i \in DOMAIN answer.response.list : \E j \in DOMAIN answer.response.list[i][2] : answer.response.list[i][2][j] \in {0, 10, 13}) THEN NetFail(cookied) ELSE From(cached, IF isValidated THEN freshened ELSE answer.response)
        [] resource = Absent -> WebStopWhere("a fetch of a resource that the page's host doesn't have")
        [] q.method \notin {N("GET"), N("HEAD")} \/ ~Missing(N("range")) -> WebStopWhere("a fetch that only a server's program can answer")
        [] OTHER -> LET file == WebAnswerFile(resource) IN From(s, [file EXCEPT !.list = IF resource.type = <<>> THEN @ ELSE Append(@, <<N("Content-Length"), IntUnits(Len(file.bytes))>>)])
+NetCacheUrl(q) == [NetUrl(q) EXCEPT !.fragment = Empty]
+NetStored(s, q) ==
+  LET found == SelectSeq(WebState(s).cached, LAMBDA x : x.site = NetOrigin(q) /\ x.url = NetCacheUrl(q) /\ \A i \in DOMAIN x.names : FetchGet(q.list, x.names[i][1]) = x.names[i][2])
+  IN IF found = <<>> THEN Absent ELSE found[Len(found)]
+NetDirectives(list) == LET tokens == NetTokens(list, N("cache-control")) IN IF tokens = Absent THEN <<>> ELSE [i \in DOMAIN tokens |-> WebLower(tokens[i])]
+NetAge(list) ==
+  LET found == SelectSeq(NetDirectives(list), LAMBDA x : FetchStarts(x, N("max-age="))) IN
+  IF found = <<>> THEN Absent ELSE WebDigitsOf(SubSeq(found[1], 9, Len(found[1])))
+NetIsFresh(s, entry) ==
+  LET list == entry.response.list
+      age == NetAge(list)
+      expires == FetchGet(list, N("expires"))
+      date == IF expires = Absent THEN Absent ELSE WebCookieDate(expires)
+  IN CASE N("no-cache") \in Range(NetDirectives(list)) -> FALSE
+       [] age # Absent -> (WebState(s).time - entry.at) \div 1000 < age
+       [] date = Absent -> FALSE
+       [] OTHER -> ~WebIsExpired(s, date)
+NetStore(s, q, mode, response) ==
+  LET vary == LET tokens == NetTokens(response.list, N("vary")) IN IF tokens = Absent THEN <<>> ELSE [i \in DOMAIN tokens |-> WebLower(tokens[i])]
+      entry == [site |-> NetOrigin(q), url |-> NetCacheUrl(q), names |-> [i \in DOMAIN vary |-> <<vary[i], FetchGet(q.list, vary[i])>>], response |-> [response EXCEPT !.delay = 0], at |-> WebState(s).time]
+      others == SelectSeq(WebState(s).cached, LAMBDA x : x.site # entry.site \/ x.url # entry.url \/ x.names # entry.names)
+      isKept == /\ q.method = N("GET") /\ ~FetchHas(q.list, N("range")) /\ mode # N("no-store") /\ response.rest = Absent /\ <<42>> \notin Range(vary)
+                /\ N("no-store") \notin Range(NetDirectives(response.list))
+                /\ response.status \in {200, 203, 204, 300, 301, 308, 404, 405, 410, 414, 501} \/ NetAge(response.list) # Absent \/ FetchHas(response.list, N("expires"))
+      isChange == q.method \notin {N("GET"), N("HEAD"), N("OPTIONS")} /\ response.status \in 200..399
+  IN IF isKept THEN SetWebState(s, [cached |-> Append(others, entry)])
+     ELSE IF isChange THEN SetWebState(s, [cached |-> SelectSeq(WebState(s).cached, LAMBDA x : x.url # entry.url)]) ELSE s
 WebAnswerFile(resource) ==
   LET bytes == CASE resource.bytes # Absent -> resource.bytes
                  [] resource.text = Absent -> WebStopWhere("a fetch of a long script's text")
@@ -49910,8 +50424,8 @@ XMLHttpRequest_send(s, this, a) ==
       fetch == WebNextId(IF body = Null THEN s ELSE extracted.s)
       s1 == SetSlots(fetch.s, this, [isHeard |-> isHeard, isUploaded |-> body = Null, isSent |-> TRUE, fetch |-> fetch.v, started |-> WebState(s).time])
       plan == [urls |-> <<slots.url>>, method |-> slots.method, body |-> bytes, hasSource |-> TRUE, mode |-> N("cors"), credentials |-> IF slots.isShared THEN N("include") ELSE N("same-origin"), cache |-> N("default"),
-               list |-> list \o (IF FetchHas(list, N("accept")) THEN <<>> ELSE <<<<N("Accept"), N("*/*")>>>>) \o (IF FetchHas(list, N("accept-language")) THEN <<>> ELSE <<<<N("Accept-Language"), N("en-US,en;q=0.5")>>>>),
-               redirect |-> N("follow"), referrer |-> N("about:client"), policy |-> <<>>, destination |-> <<>>, integrity |-> <<>>, keepalive |-> FALSE, origin |-> WebOriginUrl(s), taint |-> "basic", isTainted |-> FALSE,
+               list |-> list,
+               redirect |-> N("follow"), referrer |-> N("about:client"), policy |-> <<>>, destination |-> <<>>, integrity |-> <<>>, keepalive |-> FALSE, origin |-> WebOriginUrl(s), taint |-> "basic", isTainted |-> FALSE, isUntimed |-> FALSE,
                isPassword |-> WebHasCredentials(slots.url), isUpload |-> isHeard, count |-> 0, inFlight |-> 0]
       s2 == WebFireProgress(s1, this, N("loadstart"), 0, 0)
       IsOn(state) == Xhr(state, this).fetch = fetch.v
@@ -49931,16 +50445,18 @@ XhrWait(s, this, plan) ==
 XhrRun(s, task) ==
   LET this == task.xhr
       got == NetFetch(SetWebState(s, [netDelay |-> 0]), task.plan)
-      later == [kind |-> "xhrGot", xhr |-> this, fetch |-> task.fetch, r |-> got.r]
-      sent == Len(task.plan.body)
-      s1 == IF got.r.kind = "error" \/ task.plan.body = Absent THEN got.s ELSE SetSlots(got.s, this, [isUploaded |-> TRUE])
-      upload == Xhr(s, this).upload
-      Tell(state, type) == IF Xhr(state, this).fetch # task.fetch THEN state ELSE WebFireProgress(state, upload, type, sent, sent)
-      s2 == IF s1 = got.s \/ ~Xhr(s, this).isHeard THEN s1 ELSE Tell(Tell(Tell(s1, N("progress")), N("load")), N("loadend"))
+      later == [kind |-> "xhrGot", xhr |-> this, fetch |-> task.fetch, r |-> got.r, sent |-> IF got.r.kind = "error" \/ task.plan.body = Absent THEN Absent ELSE Len(task.plan.body),
+                start |-> WebNowNumber(s), url |-> task.plan.urls[1], initiator |-> N("xmlhttprequest")]
       delay == WebState(got.s).netDelay
-  IN IF Xhr(s, this).fetch # task.fetch THEN s ELSE IF delay = 0 THEN XhrGot(s2, later) ELSE WebAddTimer(s2, NumFromInt(delay), later).s
+  IN IF Xhr(s, this).fetch # task.fetch THEN s ELSE IF delay = 0 THEN XhrGot(got.s, later) ELSE WebAddTimer(got.s, NumFromInt(delay), later).s
 XhrLength(r) == LET length == FetchGet(r.list, N("content-length")) IN IF length = Absent THEN 0 ELSE IF WebDigitsOf(length) < 0 THEN 0 ELSE WebDigitsOf(length)
-XhrGot(s, got) ==
+XhrSent(s, got) ==
+  LET upload == Xhr(s, got.xhr).upload
+      Tell(state, type) == IF Xhr(state, got.xhr).fetch # got.fetch THEN state ELSE WebFireProgress(state, upload, type, got.sent, got.sent)
+      s1 == SetSlots(s, got.xhr, [isUploaded |-> TRUE])
+  IN IF got.sent = Absent THEN s ELSE IF ~Xhr(s, got.xhr).isHeard THEN s1 ELSE Tell(Tell(Tell(s1, N("progress")), N("load")), N("loadend"))
+XhrGot(s0, got) == IF Xhr(s0, got.xhr).fetch # got.fetch THEN s0 ELSE XhrAnswered(XhrSent(PerfFetch(s0, got), got), got)
+XhrAnswered(s, got) ==
   LET this == got.xhr
       r == got.r
       s1 == XhrChanged(SetSlots(s, this, [response |-> r, state |-> 2, told |-> -1]), this)
@@ -50341,4 +50857,558 @@ XmlOneOf(s, node) == XmlOut(s, node, Null, XmlFirstMap, 1)
 XmlSerialize(s, node) == XmlOneOf(s, node).t
 XMLSerializer_new(s, this, a) == Ok(s, this)
 XMLSerializer_serializeToString(s, this, a) == Ok(s, Str(XmlSerialize(s, a[1])))
+WebClockTick(s) == LET state == WebState(s) IN SetWebState(s, IF state.tenths = 9 THEN [time |-> state.time + 1, tenths |-> 0] ELSE [tenths |-> state.tenths + 1])
+WebClockNumber(s) == LET state == WebState(s) IN IF state.tenths = 0 THEN NumFromInt(state.time) ELSE NumDivide(NumFromInt(state.time * 10 + state.tenths), NumFromInt(10))
+WebNowNumber(s) == LET born == WebPage(s).born IN IF born = 0 THEN WebClockNumber(s) ELSE LET state == WebState(s) IN NumDivide(NumFromInt((state.time - born) * 10 + state.tenths), NumFromInt(10))
+Performance_now(s, this, a) == LET s1 == WebClockTick(s) IN Ok(s1, Num(WebNowNumber(s1)))
+WebOriginNumber(s) ==
+  LET origin == WebState(s).timeOrigin IN
+  IF origin = Absent THEN WebStopWhere("a date without the page's time origin") ELSE NumAdd(NumMul(NumFromInt(origin[1]), NumFromInt(1000000)), NumFromInt(origin[2] + WebPage(s).born))
+Performance_get_timeOrigin(s, this) == Ok(s, Num(WebOriginNumber(s)))
+Window_get_performance(s, this) ==
+  WebSame(s, this, "performance", "Performance", [listeners |-> <<>>, handlers |-> <<>>, buffer |-> <<>>, second |-> <<>>, observers |-> <<>>, isQueued |-> FALSE, limit |-> 250, isFull |-> FALSE, dropped |-> 0, isNavigated |-> FALSE])
+WindowOrWorkerGlobalScope_get_performance(s, this) == Window_get_performance(s, this)
+PerfHere(s) == LET made == PerfNavigated(Window_get_performance(s, Intrinsic(s, "GlobalObject"))) IN [s |-> made.s, v |-> Val(made)]
+PerfNavigated(r) ==
+  LET v == Val(r)
+      kinds == [handlers |-> <<>>]
+      page == WebResourceOf(WebPageUrl(r.s))
+      entry == PerfEntry(r.s, "PerformanceNavigationTiming", WebPageUrlUnits(r.s), N("navigation"), PosZero, PosZero,
+                         [initiator |-> N("navigation"), times |-> [fetch |-> PerfTenths(1), response |-> PerfTenths(5), end |-> PerfTenths(8)], size |-> IF page = Absent THEN 0 ELSE -1, status |-> 200, content |-> N("text/html"), isShared |-> TRUE, server |-> IF page = Absent THEN Absent ELSE FetchGet(page.list, N("server-timing"))])
+      seen == PerfEntry(entry.s, "VisibilityStateEntry", N("visible"), N("visibility-state"), PosZero, PosZero, <<>>)
+      s1 == SetSlots(seen.s, v, [isNavigated |-> TRUE, buffer |-> <<entry.v, seen.v>>])
+  IN IF Slots(r.s, v).isNavigated THEN r ELSE Ok(PerfPaint(WebFold(PerfResource, SetWebPage(s1, [resources |-> <<>>]), WebPage(s1).resources), v), v)
+PerfTenths(n) == NumDivide(NumFromInt(n), NumFromInt(10))
+WebPageUrlUnits(s) == WebWriteUrlWithout(WebPageUrl(s))
+PerfEntry(s, iface, name, kind, start, duration, more) == WebAlloc(s, iface, [name |-> name, kind |-> kind, start |-> start, duration |-> duration, more |-> more])
+PerfNamed(s, v) == Slots(s, v).name
+PerfKind(s, v) == Slots(s, v).kind
+PerfMore(s, v) == Slots(s, v).more
+PerformanceEntry_get_name(s, this) == Ok(s, Str(PerfNamed(s, this)))
+PerformanceEntry_get_entryType(s, this) == Ok(s, Str(PerfKind(s, this)))
+PerformanceEntry_get_startTime(s, this) == Ok(s, Num(Slots(s, this).start))
+PerformanceEntry_get_duration(s, this) == Ok(s, Num(IF PerfKind(s, this) = N("navigation") THEN PerfLoadTime(s, "loadEnd") ELSE Slots(s, this).duration))
+VisibilityStateEntry_get_name(s, this) == PerformanceEntry_get_name(s, this)
+VisibilityStateEntry_get_entryType(s, this) == PerformanceEntry_get_entryType(s, this)
+VisibilityStateEntry_get_startTime(s, this) == PerformanceEntry_get_startTime(s, this)
+VisibilityStateEntry_get_duration(s, this) == PerformanceEntry_get_duration(s, this)
+PerformanceEntry_get_navigationId(s, this) == Ok(s, IntV(100))
+PerfFilter(s, list, name, kind) ==
+  LET kept == SelectSeq(list, LAMBDA v : (IF name = Absent THEN TRUE ELSE PerfNamed(s, v) = name.value) /\ (IF kind = Absent THEN TRUE ELSE PerfKind(s, v) = kind.value))
+      Put(acc, v) ==
+        LET later == SelectSeq([i \in DOMAIN acc |-> i], LAMBDA i : NumLess(Slots(s, v).start, Slots(s, acc[i]).start))
+            at == IF later = <<>> THEN Len(acc) + 1 ELSE later[1]
+        IN SubSeq(acc, 1, at - 1) \o <<v>> \o SubSeq(acc, at, Len(acc))
+  IN WebFold(Put, <<>>, kept)
+PerfTimeline(s, this, name, kind) == LET page == PerfNavigated(Ok(s, this)) IN CreateArrayFromList(page.s, SelectSeq(PerfFilter(page.s, Slots(page.s, this).buffer, name, kind), LAMBDA v : PerfKind(page.s, v) # N("longtask")))
+Performance_getEntries(s, this, a) == PerfTimeline(s, this, Absent, Absent)
+Performance_getEntriesByType(s, this, a) == PerfTimeline(s, this, Absent, a[1])
+Performance_getEntriesByName(s, this, a) == PerfTimeline(s, this, a[1], a[2])
+PerformanceObserverEntryList_getEntries(s, this, a) == CreateArrayFromList(s, PerfFilter(s, Slots(s, this).list, Absent, Absent))
+PerformanceObserverEntryList_getEntriesByType(s, this, a) == CreateArrayFromList(s, PerfFilter(s, Slots(s, this).list, Absent, a[1]))
+PerformanceObserverEntryList_getEntriesByName(s, this, a) == CreateArrayFromList(s, PerfFilter(s, Slots(s, this).list, a[1], a[2]))
+PerformanceObserver_new(s, this, a) == Ok(SetSlots(s, this, [callback |-> a[1], list |-> <<>>, mode |-> "undefined", wantsDropped |-> FALSE]), this)
+PerformanceObserver_get_supportedEntryTypes(s, this) == LET here == PerfHere(s) IN WebKeptArray(here.s, here.v, "supported", PerfTypes)
+PerfWants(options, kind) == Str(kind) \in (IF "type" \in DOMAIN options THEN {options["type"]} ELSE Range(options["entryTypes"]))
+PerformanceObserver_observe(s, this, a) ==
+  LET options == a[1]
+      hasMany == "entryTypes" \in DOMAIN options
+      hasOne == "type" \in DOMAIN options
+      mode == Slots(s, this).mode
+      s1 == SetSlots(s, this, [mode |-> IF hasMany THEN "multiple" ELSE "single", wantsDropped |-> TRUE])
+      kinds == IF hasMany THEN SelectSeq(options["entryTypes"], LAMBDA x : x \in Range(PerfTypes)) ELSE IF options["type"] \in Range(PerfTypes) THEN <<options["type"]>> ELSE <<>>
+      here == PerfHere(s1)
+      observers == Slots(here.s, here.v).observers
+      known == SelectSeq([i \in DOMAIN observers |-> i], LAMBDA i : observers[i].observer = this)
+      list == IF known = <<>> \/ hasMany THEN <<options>> ELSE Append(SelectSeq(observers[known[1]].options, LAMBDA x : x["type"] # options["type"]), options)
+      registered == [observer |-> this, options |-> list]
+      s2 == SetSlots(here.s, here.v, [observers |-> IF known = <<>> THEN Append(observers, registered) ELSE [observers EXCEPT ![known[1]] = registered]])
+      isBuffered == hasOne /\ WebHasOption(options, "buffered")
+      found == PerfFilter(s2, Slots(s2, here.v).buffer, Absent, options["type"])
+      s3 == PerfNotify(SetSlots(s2, this, [list |-> Slots(s2, this).list \o found]), here.v)
+  IN CASE ~hasMany /\ ~hasOne -> ThrowTypeError(s)
+       [] hasMany /\ (hasOne \/ "buffered" \in DOMAIN options) -> ThrowTypeError(s)
+       [] (mode = "single" /\ hasMany) \/ (mode = "multiple" /\ hasOne) -> WebThrow(s, "InvalidModificationError")
+       [] kinds = <<>> -> Ok(s1, Undefined)
+       [] OTHER -> Ok(IF isBuffered THEN s3 ELSE s2, Undefined)
+PerformanceObserver_disconnect(s, this, a) ==
+  LET here == PerfHere(s) IN
+  Ok(SetSlots(SetSlots(here.s, here.v, [observers |-> SelectSeq(Slots(here.s, here.v).observers, LAMBDA x : x.observer # this)]), this, [list |-> <<>>]), Undefined)
+PerformanceObserver_takeRecords(s, this, a) == CreateArrayFromList(SetSlots(s, this, [list |-> <<>>]), Slots(s, this).list)
+PerfNotify(s, here) == IF Slots(s, here).isQueued THEN s ELSE WebAddTimer(SetSlots(s, here, [isQueued |-> TRUE]), NumFromInt(0), [kind |-> "performance", here |-> here]).s
+PerfRun(s, task) ==
+  LET Step(state, one) ==
+        LET slots == Slots(state, one.observer)
+            list == WebAlloc(SetSlots(state, one.observer, [list |-> <<>>, wantsDropped |-> FALSE]), "PerformanceObserverEntryList", [list |-> slots.list])
+            init == OrdinaryObjectCreate(list.s, Intrinsic(list.s, "ObjectPrototype"))
+            dropped == IF \E i \in DOMAIN one.options : PerfWants(one.options[i], N("resource")) THEN Slots(state, task.here).dropped ELSE 0
+            s1 == IF slots.wantsDropped THEN CreateDataProperty(init.s, Val(init), SV("droppedEntriesCount"), IntV(dropped)).s ELSE init.s
+            r == WebLeaveScript(Call(WebEnterScript(s1), slots.callback, one.observer, <<list.v, one.observer, Val(init)>>))
+        IN IF slots.list = <<>> THEN state ELSE IF r.c.type = "throw" THEN WebReportFor(r.s, slots.callback, r.c.value) ELSE r.s
+      s0 == SetSlots(s, task.here, [isQueued |-> FALSE])
+  IN WebFold(Step, s0, Slots(s0, task.here).observers)
+PerfTell(s, here, entry) ==
+  LET kind == PerfKind(s, entry)
+      Step(state, one) == IF \E i \in DOMAIN one.options : PerfWants(one.options[i], kind) THEN SetSlots(state, one.observer, [list |-> Append(Slots(state, one.observer).list, entry)]) ELSE state
+      observers == Slots(s, here).observers
+  IN IF observers = <<>> THEN s ELSE PerfNotify(WebFold(Step, s, observers), here)
+PerfQueue(s, here, entry) ==
+  LET s1 == PerfTell(s, here, entry) IN
+  IF PerfKind(s, entry) = N("resource") THEN PerfAddResource(s1, here, entry) ELSE SetSlots(s1, here, [buffer |-> Append(Slots(s1, here).buffer, entry)])
+PerfCopy(s, options) == IF "detail" \in DOMAIN options THEN Window_structuredClone(s, Null, <<options["detail"], <<>>>>) ELSE Ok(s, Null)
+PerformanceMark_new(s, this, a) ==
+  LET options == a[2]
+      hasStart == "startTime" \in DOMAIN options
+      start == IF hasStart THEN options["startTime"].value ELSE WebNowNumber(s)
+      copy == PerfCopy(s, options)
+  IN CASE a[1].value \in PerfTimingNames -> WebThrow(s, "SyntaxError")
+       [] hasStart /\ NumLess(start, PosZero) -> ThrowTypeError(s)
+       [] IsAbrupt(copy) -> copy
+       [] OTHER -> Ok(SetSlots(copy.s, this, [name |-> a[1].value, kind |-> N("mark"), start |-> start, duration |-> PosZero, more |-> <<>>, detail |-> Val(copy)]), this)
+PerformanceMark_get_detail(s, this) == Ok(s, Slots(s, this).detail)
+PerformanceMeasure_get_detail(s, this) == Ok(s, Slots(s, this).detail)
+Performance_mark(s, this, a) ==
+  LET mark == WebAlloc(WebClockTick(s), "PerformanceMark", <<>>)
+      made == PerformanceMark_new(mark.s, mark.v, a)
+      page == PerfNavigated(Ok(made.s, this))
+  IN IF IsAbrupt(made) THEN made ELSE Ok(PerfQueue(page.s, this, mark.v), mark.v)
+PerfClear(s, this, kind, name) ==
+  LET IsGone(v) == PerfKind(s, v) = kind /\ (IF name = Absent THEN TRUE ELSE PerfNamed(s, v) = name.value) IN
+  Ok(SetSlots(s, this, [buffer |-> SelectSeq(Slots(s, this).buffer, LAMBDA v : ~IsGone(v))]), Undefined)
+Performance_clearMarks(s, this, a) == PerfClear(s, this, N("mark"), a[1])
+Performance_clearMeasures(s, this, a) == PerfClear(s, this, N("measure"), a[1])
+PerfMarkTime(s, this, v) ==
+  LET marks == SelectSeq(Slots(s, this).buffer, LAMBDA entry : PerfKind(s, entry) = N("mark") /\ PerfNamed(s, entry) = v.value)
+      timing == PerfTimingOf(s, v.value)
+  IN CASE v.type = "number" -> IF NumLess(v.value, PosZero) THEN ThrowTypeError(s) ELSE Ok(s, v)
+       [] v.value = N("navigationStart") -> Ok(s, Num(PosZero))
+       [] v.value \in PerfTimingNames -> IF timing = Absent THEN WebThrow(s, "InvalidAccessError") ELSE Ok(s, Num(timing))
+       [] marks = <<>> -> WebThrow(s, "SyntaxError")
+       [] OTHER -> Ok(s, Num(Slots(s, marks[Len(marks)]).start))
+Performance_measure(s0, this, a) ==
+  LET s == PerfNavigated(Ok(WebClockTick(s0), this)).s
+      isRecord == "type" \notin DOMAIN a[2]
+      options == IF isRecord THEN a[2] ELSE <<>>
+      Gives(name) == name \in DOMAIN options
+      isGiven == Gives("start") \/ Gives("end") \/ Gives("duration") \/ Gives("detail")
+      At(v) == PerfMarkTime(s, this, v)
+      Given(name) == At(options[name])
+      start == CASE Gives("start") -> Given("start") [] Gives("duration") /\ Gives("end") -> Given("duration") [] ~isRecord -> At(a[2]) [] OTHER -> Ok(s, Num(PosZero))
+      end == CASE a[3] # Absent -> At(a[3]) [] Gives("end") -> Given("end") [] Gives("start") /\ Gives("duration") -> Given("duration") [] OTHER -> Ok(s, Num(WebNowNumber(s)))
+      isFromEnd == ~Gives("start") /\ Gives("duration") /\ Gives("end")
+      isFromStart == a[3] = Absent /\ ~Gives("end") /\ Gives("start") /\ Gives("duration")
+      startTime == IF isFromEnd THEN NumSubtract(Val(end).value, Val(start).value) ELSE Val(start).value
+      endTime == IF isFromStart THEN NumAdd(Val(start).value, Val(end).value) ELSE Val(end).value
+      copy == PerfCopy(s, options)
+      entry == WebAlloc(copy.s, "PerformanceMeasure",
+                        [name |-> a[1].value, kind |-> N("measure"), start |-> startTime, duration |-> NumSubtract(endTime, startTime), more |-> <<>>, detail |-> Val(copy)])
+  IN CASE isGiven /\ (a[3] # Absent \/ (~Gives("start") /\ ~Gives("end")) \/ (Gives("start") /\ Gives("end") /\ Gives("duration"))) -> ThrowTypeError(s)
+       [] IsAbrupt(end) -> end
+       [] IsAbrupt(start) -> start
+       [] IsAbrupt(copy) -> copy
+       [] OTHER -> Ok(PerfQueue(entry.s, this, entry.v), entry.v)
+PerfStep(s, name) == SetWebPage(s, [steps |-> name :> WebNowNumber(s) @@ WebPage(s).steps])
+PerfLoadTime(s, name) == LET steps == WebPage(s).steps IN IF name \in DOMAIN steps THEN steps[name] ELSE PosZero
+PerfLoaded(s) ==
+  LET s1 == PerfStep(s, "loadEnd")
+      here == Window_get_performance(s1, Intrinsic(s1, "GlobalObject"))
+      slots == Slots(s1, Val(here))
+  IN IF "performance" \notin DOMAIN O(s1, Intrinsic(s1, "GlobalObject")).slots THEN s1 ELSE IF ~slots.isNavigated THEN s1 ELSE PerfTell(s1, Val(here), slots.buffer[1])
+PerfTimingOf(s, name) ==
+  LET Step(key) == IF key \in DOMAIN WebPage(s).steps THEN WebPage(s).steps[key] ELSE Absent IN
+  CASE name \in PerfFetched -> PosZero
+    [] name = N("domInteractive") -> Step("interactive")
+    [] name = N("domContentLoadedEventStart") -> Step("contentStart")
+    [] name = N("domContentLoadedEventEnd") -> Step("contentEnd")
+    [] name = N("domComplete") -> Step("complete")
+    [] name = N("loadEventStart") -> Step("loadStart")
+    [] name = N("loadEventEnd") -> Step("loadEnd")
+    [] OTHER -> Absent
+Performance_get_timing(s, this) == WebSame(s, this, "timing", "PerformanceTiming", <<>>)
+Performance_get_navigation(s, this) == WebSame(s, this, "navigation", "PerformanceNavigation", <<>>)
+PerformanceNavigation_get_type(s, this) == Ok(s, IntV(0))
+PerformanceNavigation_get_redirectCount(s, this) == Ok(s, IntV(0))
+PerfEpoch(s, name) == LET at == PerfTimingOf(s, name) IN Ok(s, Num(IF at = Absent THEN PosZero ELSE NumAdd(WebOriginNumber(s), MathFloor(at))))
+PerformanceTiming_get_navigationStart(s, this) == Ok(s, Num(WebOriginNumber(s)))
+PerformanceTiming_get_unloadEventStart(s, this) == Ok(s, IntV(0))
+PerformanceTiming_get_unloadEventEnd(s, this) == Ok(s, IntV(0))
+PerformanceTiming_get_redirectStart(s, this) == Ok(s, IntV(0))
+PerformanceTiming_get_redirectEnd(s, this) == Ok(s, IntV(0))
+PerformanceTiming_get_fetchStart(s, this) == PerfEpoch(s, N("fetchStart"))
+PerformanceTiming_get_domainLookupStart(s, this) == PerfEpoch(s, N("domainLookupStart"))
+PerformanceTiming_get_domainLookupEnd(s, this) == PerfEpoch(s, N("domainLookupEnd"))
+PerformanceTiming_get_connectStart(s, this) == PerfEpoch(s, N("connectStart"))
+PerformanceTiming_get_connectEnd(s, this) == PerfEpoch(s, N("connectEnd"))
+PerformanceTiming_get_secureConnectionStart(s, this) == IF WebPageUrl(s).scheme = N("https") THEN PerfEpoch(s, N("connectStart")) ELSE Ok(s, IntV(0))
+PerformanceTiming_get_requestStart(s, this) == PerfEpoch(s, N("requestStart"))
+PerformanceTiming_get_responseStart(s, this) == PerfEpoch(s, N("responseStart"))
+PerformanceTiming_get_responseEnd(s, this) == PerfEpoch(s, N("responseEnd"))
+PerformanceTiming_get_domLoading(s, this) == PerfEpoch(s, N("domLoading"))
+PerformanceTiming_get_domInteractive(s, this) == PerfEpoch(s, N("domInteractive"))
+PerformanceTiming_get_domContentLoadedEventStart(s, this) == PerfEpoch(s, N("domContentLoadedEventStart"))
+PerformanceTiming_get_domContentLoadedEventEnd(s, this) == PerfEpoch(s, N("domContentLoadedEventEnd"))
+PerformanceTiming_get_domComplete(s, this) == PerfEpoch(s, N("domComplete"))
+PerformanceTiming_get_loadEventStart(s, this) == PerfEpoch(s, N("loadEventStart"))
+PerformanceTiming_get_loadEventEnd(s, this) == PerfEpoch(s, N("loadEventEnd"))
+PerfLoad(s, name) == Ok(s, Num(PerfLoadTime(s, name)))
+PerformanceNavigationTiming_get_unloadEventStart(s, this) == Ok(s, IntV(0))
+PerformanceNavigationTiming_get_unloadEventEnd(s, this) == Ok(s, IntV(0))
+PerformanceNavigationTiming_get_domInteractive(s, this) == PerfLoad(s, "interactive")
+PerformanceNavigationTiming_get_domContentLoadedEventStart(s, this) == PerfLoad(s, "contentStart")
+PerformanceNavigationTiming_get_domContentLoadedEventEnd(s, this) == PerfLoad(s, "contentEnd")
+PerformanceNavigationTiming_get_domComplete(s, this) == PerfLoad(s, "complete")
+PerformanceNavigationTiming_get_loadEventStart(s, this) == PerfLoad(s, "loadStart")
+PerformanceNavigationTiming_get_loadEventEnd(s, this) == PerfLoad(s, "loadEnd")
+PerformanceNavigationTiming_get_type(s, this) == Ok(s, SV("navigate"))
+PerformanceNavigationTiming_get_redirectCount(s, this) == Ok(s, IntV(0))
+PerformanceNavigationTiming_get_criticalCHRestart(s, this) == Ok(s, IntV(0))
+PerformanceNavigationTiming_get_notRestoredReasons(s, this) == Ok(s, Null)
+PerformanceNavigationTiming_get_confidence(s, this) == IF PerfLoadTime(s, "loadEnd") = PosZero THEN Ok(s, Null) ELSE WebSame(s, this, "confidence", "PerformanceTimingConfidence", <<>>)
+PerformanceTimingConfidence_get_randomizedTriggerRate(s, this) == Ok(s, IntV(0))
+PerformanceTimingConfidence_get_value(s, this) == Ok(s, SV("high"))
+PerformanceTimingConfidence_toJSON(s, this, a) ==
+  LET o == OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype")) IN Ok(CreateDataProperty(CreateDataProperty(o.s, Val(o), SV("randomizedTriggerRate"), IntV(0)).s, Val(o), SV("value"), SV("high")).s, Val(o))
+PerfFetch(s, got) ==
+  LET now == WebNowNumber(s)
+      timing == IF got.r.kind = "error" THEN [isShared |-> FALSE, status |-> 0, size |-> 0, content |-> <<>>, server |-> Absent] ELSE got.r.timing
+      resource == [url |-> WebWriteUrlWithout(got.url), initiator |-> got.initiator, start |-> got.start, response |-> now, timing |-> timing]
+      rest == IF got.r.kind = "error" THEN Absent ELSE got.r.rest
+  IN IF ~NetIsHttp(got.url) THEN s ELSE IF rest = Absent THEN PerfResource(s, resource)
+     ELSE IF rest.end.kind = "never" THEN s ELSE WebAddTimer(s, NumFromInt(rest.end.at), [kind |-> "resource", resource |-> resource]).s
+PerfFile(s, url, file, initiator) ==
+  LET allowed == NetTokens(file.list, N("timing-allow-origin"))
+      origin == WebOriginUrl(s)
+      isShared == NetIsSame(origin, url) \/ (IF allowed = Absent THEN FALSE ELSE Range(allowed) \cap {<<42>>, WebWriteOrigin(origin)} # {})
+      now == WebNowNumber(s)
+  IN IF file = Absent \/ ~NetIsHttp(url) THEN s
+     ELSE PerfResource(s, [url |-> WebWriteUrlWithout(url), initiator |-> initiator, start |-> now, response |-> now, timing |-> [isShared |-> isShared, status |-> file.status, size |-> -1, content |-> file.type, server |-> FetchGet(file.list, N("server-timing"))]])
+PerfResource(s, resource) ==
+  LET window == Intrinsic(s, "GlobalObject")
+      isAsked == IF "performance" \in DOMAIN O(s, window).slots THEN Slots(s, O(s, window).slots.performance).isNavigated ELSE FALSE
+      here == O(s, window).slots.performance
+      now == WebNowNumber(s)
+      end == IF "end" \in DOMAIN resource THEN resource.end ELSE now
+      entry == PerfEntry(s, "PerformanceResourceTiming", resource.url, N("resource"), resource.start, NumSubtract(end, resource.start),
+                         [initiator |-> resource.initiator, times |-> [fetch |-> resource.start, response |-> resource.response, end |-> end]] @@ resource.timing)
+  IN IF isAsked THEN PerfQueue(entry.s, here, entry.v) ELSE SetWebPage(s, [resources |-> Append(WebPage(s).resources, [end |-> now] @@ resource)])
+PerfResources(s, here) == Len(SelectSeq(Slots(s, here).buffer, LAMBDA v : PerfKind(s, v) = N("resource")))
+PerfHasRoom(s, here) == PerfResources(s, here) < Slots(s, here).limit
+PerfAddResource(s, here, entry) ==
+  LET slots == Slots(s, here)
+      s1 == IF slots.isFull THEN s ELSE WebAddTimer(SetSlots(s, here, [isFull |-> TRUE]), NumFromInt(0), [kind |-> "resourcesFull", here |-> here]).s
+  IN IF PerfHasRoom(s, here) /\ ~slots.isFull THEN SetSlots(s, here, [buffer |-> Append(slots.buffer, entry)]) ELSE SetSlots(s1, here, [second |-> Append(slots.second, entry)])
+PerfMoveSecond(s, here) ==
+  LET slots == Slots(s, here) IN
+  IF slots.second = <<>> \/ ~PerfHasRoom(s, here) THEN s ELSE PerfMoveSecond(SetSlots(s, here, [buffer |-> Append(slots.buffer, Head(slots.second)), second |-> Tail(slots.second)]), here)
+PerfFull(s, here) ==
+  LET before == Len(Slots(s, here).second)
+      s1 == PerfMoveSecond(IF PerfHasRoom(s, here) THEN s ELSE WebFire(s, here, N("resourcetimingbufferfull")).s, here)
+      after == Len(Slots(s1, here).second)
+  IN CASE before = 0 -> SetSlots(s, here, [isFull |-> FALSE])
+       [] before <= after -> SetSlots(s1, here, [second |-> <<>>, isFull |-> FALSE, dropped |-> Slots(s1, here).dropped + after])
+       [] OTHER -> PerfFull(s1, here)
+Performance_clearResourceTimings(s, this, a) == PerfClear(PerfNavigated(Ok(s, this)).s, this, N("resource"), Absent)
+Performance_setResourceTimingBufferSize(s, this, a) == Ok(SetSlots(PerfNavigated(Ok(s, this)).s, this, [limit |-> IF NumLess(NumFromInt(1000000), a[1].value) THEN 1000000 ELSE NumToInt(a[1].value)]), Undefined)
+PerfAt(s, this, name) == LET more == PerfMore(s, this) IN Ok(s, Num(IF more.isShared THEN more.times[name] ELSE PosZero))
+PerformanceResourceTiming_get_initiatorType(s, this) == Ok(s, Str(PerfMore(s, this).initiator))
+PerformanceResourceTiming_get_deliveryType(s, this) == Ok(s, EmptyStr)
+PerformanceResourceTiming_get_nextHopProtocol(s, this) == Ok(s, IF PerfMore(s, this).isShared THEN SV("http/1.1") ELSE EmptyStr)
+PerformanceResourceTiming_get_workerStart(s, this) == Ok(s, IntV(0))
+PerformanceResourceTiming_get_redirectStart(s, this) == Ok(s, IntV(0))
+PerformanceResourceTiming_get_redirectEnd(s, this) == Ok(s, IntV(0))
+PerformanceResourceTiming_get_fetchStart(s, this) == Ok(s, Num(PerfMore(s, this).times.fetch))
+PerformanceResourceTiming_get_domainLookupStart(s, this) == PerfAt(s, this, "fetch")
+PerformanceResourceTiming_get_domainLookupEnd(s, this) == PerfAt(s, this, "fetch")
+PerformanceResourceTiming_get_connectStart(s, this) == PerfAt(s, this, "fetch")
+PerformanceResourceTiming_get_connectEnd(s, this) == PerfAt(s, this, "fetch")
+PerformanceResourceTiming_get_secureConnectionStart(s, this) == IF FetchStarts(PerfNamed(s, this), N("https:")) THEN PerfAt(s, this, "fetch") ELSE Ok(s, IntV(0))
+PerformanceResourceTiming_get_requestStart(s, this) == PerfAt(s, this, "fetch")
+PerformanceResourceTiming_get_finalResponseHeadersStart(s, this) == PerfAt(s, this, "response")
+PerformanceResourceTiming_get_firstInterimResponseStart(s, this) == Ok(s, IntV(0))
+PerformanceResourceTiming_get_responseStart(s, this) == PerfAt(s, this, "response")
+PerformanceResourceTiming_get_responseEnd(s, this) == Ok(s, Num(PerfMore(s, this).times.end))
+PerformanceResourceTiming_get_workerRouterEvaluationStart(s, this) == Ok(s, IntV(0))
+PerformanceResourceTiming_get_workerCacheLookupStart(s, this) == Ok(s, IntV(0))
+PerformanceResourceTiming_get_workerMatchedSourceType(s, this) == Ok(s, EmptyStr)
+PerformanceResourceTiming_get_workerFinalSourceType(s, this) == Ok(s, EmptyStr)
+PerfSize(s, this) == LET size == PerfMore(s, this).size IN IF size >= 0 THEN size ELSE Len(WebAnswerFile(WebResourceOf(WebParseUrl(PerfNamed(s, this), Empty).url)).bytes)
+PerformanceResourceTiming_get_transferSize(s, this) == Ok(s, IntV(IF PerfMore(s, this).isShared THEN PerfSize(s, this) + 300 ELSE 0))
+PerformanceResourceTiming_get_encodedBodySize(s, this) == Ok(s, IntV(IF PerfMore(s, this).isShared THEN PerfSize(s, this) ELSE 0))
+PerformanceResourceTiming_get_decodedBodySize(s, this) == PerformanceResourceTiming_get_encodedBodySize(s, this)
+PerformanceResourceTiming_get_responseStatus(s, this) == LET more == PerfMore(s, this) IN Ok(s, IntV(IF more.isShared THEN more.status ELSE 0))
+PerformanceResourceTiming_get_renderBlockingStatus(s, this) == Ok(s, IF PerfMore(s, this).initiator \in {N("css"), N("script"), N("link")} THEN SV("blocking") ELSE SV("non-blocking"))
+PerformanceResourceTiming_get_contentType(s, this) == LET more == PerfMore(s, this) IN Ok(s, IF more.isShared THEN Str(more.content) ELSE EmptyStr)
+PerformanceResourceTiming_get_contentEncoding(s, this) == Ok(s, EmptyStr)
+ServerTokenEnd(units, i) == WebSkip(units, i, {33} \cup (35..39) \cup {42, 43, 45, 46} \cup (48..57) \cup (65..90) \cup (94..122) \cup {124, 126})
+ServerQuoted(units, i, acc) ==
+  CASE i > Len(units) -> <<Absent, i>>
+    [] units[i] = 34 -> <<acc, i + 1>>
+    [] units[i] = 92 -> IF i = Len(units) THEN <<Absent, i + 1>> ELSE ServerQuoted(units, i + 2, Append(acc, units[i + 1]))
+    [] OTHER -> ServerQuoted(units, i + 1, Append(acc, units[i]))
+ServerMetrics(units, i, metric, acc) ==
+  LET at == WebSkip(units, i, {9, 32})
+      ended == IF metric = Absent THEN acc ELSE Append(acc, metric)
+      stop == ServerTokenEnd(units, at)
+      comma == WebFirstOf(units, {44}, at)
+      nameStart == WebSkip(units, at + 1, {9, 32})
+      nameStop == ServerTokenEnd(units, nameStart)
+      name == WebLower(SubSeq(units, nameStart, nameStop - 1))
+      equals == WebSkip(units, nameStop, {9, 32})
+      hasValue == IF equals > Len(units) THEN FALSE ELSE units[equals] = 61
+      from == WebSkip(units, equals + 1, {9, 32})
+      isQuoted == IF from > Len(units) THEN FALSE ELSE units[from] = 34
+      quoted == ServerQuoted(units, from + 1, <<>>)
+      wordStop == ServerTokenEnd(units, from)
+      value == IF ~hasValue THEN <<>> ELSE IF isQuoted THEN (IF quoted[1] = Absent THEN <<>> ELSE quoted[1]) ELSE SubSeq(units, from, wordStop - 1)
+      next == WebFirstOf(units, {44, 59}, IF ~hasValue THEN nameStop ELSE IF isQuoted THEN quoted[2] ELSE wordStop)
+      number == StrToNum(value)
+      known == [metric EXCEPT !.given = @ \cup {name}, !.duration = IF name = N("dur") THEN (IF value = <<>> \/ NumIsNaN(number) THEN PosZero ELSE number) ELSE @,
+                              !.description = IF name = N("desc") THEN value ELSE @]
+  IN CASE at > Len(units) -> ended
+       [] units[at] = 44 -> ServerMetrics(units, at + 1, Absent, ended)
+       [] metric # Absent /\ units[at] = 59 -> ServerMetrics(units, next, IF name = <<>> \/ name \in metric.given THEN metric ELSE known, acc)
+       [] metric = Absent /\ stop > at -> ServerMetrics(units, stop, [name |-> SubSeq(units, at, stop - 1), duration |-> PosZero, description |-> <<>>, given |-> {}], acc)
+       [] OTHER -> ServerMetrics(units, comma, metric, acc)
+PerformanceResourceTiming_get_serverTiming(s, this) ==
+  LET more == PerfMore(s, this)
+      metrics == IF more.server = Absent \/ ~more.isShared THEN <<>> ELSE ServerMetrics(more.server, 1, Absent, <<>>)
+      made == WebFold(LAMBDA acc, one : LET v == WebAlloc(acc.s, "PerformanceServerTiming", one) IN [s |-> v.s, v |-> Append(acc.v, v.v)], [s |-> s, v |-> <<>>], metrics)
+  IN IF WebSlotOr(s, this, "serverTiming", Null) # Null THEN Ok(s, O(s, this).slots.serverTiming) ELSE WebKeptArray(made.s, this, "serverTiming", made.v)
+PerformanceServerTiming_get_name(s, this) == Ok(s, Str(PerfNamed(s, this)))
+PerformanceServerTiming_get_duration(s, this) == Ok(s, Num(Slots(s, this).duration))
+PerformanceServerTiming_get_description(s, this) == Ok(s, Str(Slots(s, this).description))
+PerfHasContent(s) ==
+  LET nodes == WebInclusiveDescendants(s, WebPage(s).document)
+      IsContent(node) == \/ WebIs(s, node, "Text") /\ WebStripSpaces(O(s, node).slots.data) # <<>> /\ ~WebIsHtml(s, O(s, node).slots.parent, {N("script"), N("style"), N("title"), N("template")})
+                         \/ WebIsHtml(s, node, {N("img"), N("canvas"), N("video"), N("input"), N("button")}) \/ WebIs(s, node, "SVGSVGElement")
+  IN \E i \in DOMAIN nodes : IsContent(nodes[i])
+PerfPaint(s, here) ==
+  LET state == WebState(s)
+      wait == (16 - ((state.time - WebPage(s).born) % 16)) % 16
+      others == SelectSeq(state.tasks, LAMBDA x : x.task.kind \notin {"paint", "idle"})
+      now == WebNowNumber(s)
+      Painted(from, name) == LET entry == PerfEntry(from, "PerformancePaintTiming", name, N("paint"), now, PosZero, <<>>) IN PerfQueue(entry.s, here, entry.v)
+  IN IF wait # 0 \/ state.time = WebPage(s).born THEN WebAddTimer(s, NumFromInt(IF wait = 0 THEN 16 ELSE wait), [kind |-> "paint", here |-> here]).s
+     ELSE IF PerfHasContent(s) THEN Painted(Painted(s, N("first-paint")), N("first-contentful-paint"))
+     ELSE IF others = <<>> THEN s ELSE WebAddTimer(s, NumFromInt(16), [kind |-> "paint", here |-> here]).s
+PaintTimingMixin_get_paintTime(s, this) == PerformanceEntry_get_startTime(s, this)
+PaintTimingMixin_get_presentationTime(s, this) == PerformanceEntry_get_startTime(s, this)
+PaintTimingMixin_get_renderTime(s, this) == PerformanceEntry_get_startTime(s, this)
+PerfWatch(s, start) == IF WebState(s).time - start < 50 THEN s ELSE PerfLong(s, start, WebState(s).time - start, 1)
+PerfLong(s, start, duration, id) ==
+  LET page == WebPageAt(s, id)
+      culprit == WebPageAt(s, s.realmId)
+      isSelf == id = s.realmId
+      name == IF isSelf THEN N("self") ELSE IF WebIsPageWithin(s, s.realmId, id) THEN N("same-origin-descendant") ELSE IF WebIsPageWithin(s, id, s.realmId) THEN N("same-origin-ancestor") ELSE N("same-origin")
+      Of(local) == IF culprit.container = Null THEN <<>> ELSE WebAttrOr(s, culprit.container, local, <<>>)
+      told == WebInPage(s, id, LAMBDA t :
+                LET here == PerfHere(t)
+                    cause == PerfEntry(here.s, "TaskAttributionTiming", N("unknown"), N("taskattribution"), PosZero, PosZero,
+                                       [type |-> IF culprit.container = Null THEN N("window") ELSE O(s, culprit.container).slots.local, src |-> Of(N("src")), id |-> Of(N("id")), name |-> Of(N("name"))])
+                    entry == PerfEntry(cause.s, "PerformanceLongTaskTiming", name, N("longtask"), NumFromInt(start - page.born), NumFromInt(duration), [cause |-> cause.v])
+                IN [s |-> PerfQueue(entry.s, here.v, entry.v)]).s
+  IN IF id > Len(s.realms) THEN s ELSE PerfLong(IF page.isClosed THEN s ELSE told, start, duration, id + 1)
+WebIsPageWithin(s, id, ancestor) ==
+  LET container == WebPageAt(s, id).container IN IF container = Null THEN FALSE ELSE LET parent == WebPageOfNode(s, container) IN parent = ancestor \/ (parent # 0 /\ WebIsPageWithin(s, parent, ancestor))
+PerformanceLongTaskTiming_get_attribution(s, this) == WebKeptArray(s, this, "attribution", <<PerfMore(s, this).cause>>)
+TaskAttributionTiming_get_containerType(s, this) == Ok(s, Str(PerfMore(s, this).type))
+TaskAttributionTiming_get_containerSrc(s, this) == Ok(s, Str(PerfMore(s, this).src))
+TaskAttributionTiming_get_containerId(s, this) == Ok(s, Str(PerfMore(s, this).id))
+TaskAttributionTiming_get_containerName(s, this) == Ok(s, Str(PerfMore(s, this).name))
+PerformanceLongTaskTiming_get_name(s, this) == PerformanceEntry_get_name(s, this)
+PerformanceLongTaskTiming_get_entryType(s, this) == PerformanceEntry_get_entryType(s, this)
+PerformanceLongTaskTiming_get_startTime(s, this) == PerformanceEntry_get_startTime(s, this)
+PerformanceLongTaskTiming_get_duration(s, this) == PerformanceEntry_get_duration(s, this)
+TaskAttributionTiming_get_name(s, this) == PerformanceEntry_get_name(s, this)
+TaskAttributionTiming_get_entryType(s, this) == PerformanceEntry_get_entryType(s, this)
+TaskAttributionTiming_get_startTime(s, this) == PerformanceEntry_get_startTime(s, this)
+TaskAttributionTiming_get_duration(s, this) == PerformanceEntry_get_duration(s, this)
+Performance_get_interactionCount(s, this) == Ok(s, IntV(0))
+Performance_get_eventCounts(s, this) ==
+  LET made == WebSame(s, this, "eventCounts", "EventCounts", <<>>)
+      Step(state, type) == WebLikeCall(state, Val(made), TRUE, "set", <<type, IntV(0)>>).s
+  IN IF WebSlotOr(s, this, "eventCounts", Null) # Null THEN made ELSE Ok(WebFold(Step, made.s, PerfEventTypes), Val(made))
+Window_requestIdleCallback(s, this, a) ==
+  LET page == WebPage(s)
+      handle == page.nextIdle
+      s1 == SetWebPage(s, [idle |-> Append(page.idle, [handle |-> handle, callback |-> a[1]]), nextIdle |-> handle + 1])
+      s2 == IF page.idle = <<>> THEN WebAddTimer(s1, NumFromInt(0), [kind |-> "idle"]).s ELSE s1
+      timeout == IF "timeout" \in DOMAIN a[2] THEN a[2]["timeout"].value ELSE PosZero
+  IN Ok(IF NumLess(PosZero, timeout) THEN WebAddTimer(s2, timeout, [kind |-> "idleTimeout", handle |-> handle]).s ELSE s2, IntV(handle))
+Window_cancelIdleCallback(s, this, a) == Ok(SetWebPage(s, [idle |-> SelectSeq(WebPage(s).idle, LAMBDA x : IntV(x.handle) # a[1])]), Undefined)
+IdleCall(s, one, deadline, didTimeout) ==
+  LET made == WebAlloc(SetWebPage(s, [idle |-> SelectSeq(WebPage(s).idle, LAMBDA x : x.handle # one.handle)]), "IdleDeadline", [deadline |-> deadline, didTimeout |-> didTimeout])
+      r == WebLeaveScript(Call(WebEnterScript(made.s), one.callback, Undefined, <<made.v>>))
+  IN IF r.c.type = "throw" THEN WebReportFor(r.s, one.callback, r.c.value) ELSE r.s
+IdleRun(s) ==
+  LET state == WebState(s)
+      others == SelectSeq(state.tasks, LAMBDA x : x.task.kind # "idle")
+      next == IF others = <<>> THEN state.time + 50 ELSE others[1].at
+      deadline == IF next < state.time + 50 THEN next ELSE state.time + 50
+      s1 == IdleEach(s, WebPage(s).nextIdle, deadline)
+  IN IF next <= state.time THEN WebAddTimer(s, NumFromInt(0), [kind |-> "idle"]).s
+     ELSE IF WebPage(s1).idle = <<>> THEN s1 ELSE WebAddTimer(s1, NumFromInt(1), [kind |-> "idle"]).s
+IdleEach(s, last, deadline) ==
+  LET idle == WebPage(s).idle IN
+  IF idle = <<>> \/ WebState(s).time >= deadline THEN s ELSE IF idle[1].handle >= last THEN s ELSE IdleEach(IdleCall(s, idle[1], deadline, FALSE), last, deadline)
+IdleTimedOut(s, task) == WebFold(LAMBDA state, one : IdleCall(state, one, WebState(state).time, TRUE), s, SelectSeq(WebPage(s).idle, LAMBDA x : x.handle = task.handle))
+IdleDeadline_timeRemaining(s, this, a) ==
+  LET s1 == WebClockTick(s)
+      others == SelectSeq(WebState(s).tasks, LAMBDA x : x.task.kind # "idle")
+      deadline == O(s, this).slots.deadline
+      left == NumSubtract(NumFromInt(IF others = <<>> THEN deadline ELSE IF others[1].at < deadline THEN others[1].at ELSE deadline), WebClockNumber(s1))
+  IN Ok(s1, Num(IF NumLess(PosZero, left) THEN left ELSE PosZero))
+IdleDeadline_get_didTimeout(s, this) == Ok(s, Bool(O(s, this).slots.didTimeout))
+TaskStart(priority) == [priority |-> priority, isFixed |-> FALSE, source |-> Null, followers |-> <<>>, isChangingPriority |-> FALSE] @@ WebSignalStart
+TaskPriorityOf(options) == IF "priority" \in DOMAIN options THEN options["priority"] ELSE SV("user-visible")
+TaskController_new(s, this, a) == LET signal == WebAlloc(s, "TaskSignal", TaskStart(TaskPriorityOf(a[1]))) IN Ok(SetSlots(signal.s, this, [signal |-> signal.v]), this)
+TaskController_setPriority(s, this, a) == TaskChange(s, O(s, this).slots.signal, a[1])
+TaskChange(s, signal, priority) ==
+  LET slots == O(s, signal).slots
+      s1 == SetSlots(s, signal, [priority |-> priority, isChangingPriority |-> TRUE])
+      s2 == WebFireWith(s1, signal, "TaskPriorityChangeEvent", N("prioritychange"), [previousPriority |-> slots.priority]).s
+      s3 == WebFold(LAMBDA state, one : TaskChange(state, one, priority).s, s2, slots.followers)
+  IN IF slots.isChangingPriority THEN WebThrow(s, "NotAllowedError") ELSE IF slots.priority = priority THEN Ok(s, Undefined)
+     ELSE Ok(SetSlots(s3, signal, [isChangingPriority |-> FALSE]), Undefined)
+TaskSignal_get_priority(s, this) == Ok(s, O(s, this).slots.priority)
+TaskSignal_any(s, this, a) ==
+  LET given == IF "priority" \in DOMAIN a[2] THEN a[2]["priority"] ELSE SV("user-visible")
+      from == O(s, given).slots
+      hasSource == IF IsObject(given) THEN ~from.isFixed ELSE FALSE
+      source == IF from.source = Null THEN given ELSE from.source
+      start == [TaskStart(IF IsObject(given) THEN from.priority ELSE given) EXCEPT !.isFixed = ~hasSource, !.source = IF hasSource THEN source ELSE Null]
+      made == WebAlloc(s, "TaskSignal", start)
+      s1 == IF hasSource THEN SetSlots(made.s, source, [followers |-> Append(O(made.s, source).slots.followers, made.v)]) ELSE made.s
+  IN WebAnySignal(s1, made.v, a[1])
+Window_get_scheduler(s, this) == WebSame(s, this, "scheduler", "Scheduler", <<>>)
+WindowOrWorkerGlobalScope_get_scheduler(s, this) == Window_get_scheduler(s, this)
+PostIsAborted(s, post) == LET signal == Slots(s, post.state).abort IN IF signal = Null THEN FALSE ELSE WebIsAborted(s, signal)
+PostAdd(s, post) == WebAddTimer(SetWebState(s, [posts |-> Append(WebState(s).posts, post)]), NumFromInt(0), [kind |-> "post"]).s
+PostMake(s, state, isContinuation, callback) ==
+  LET promise == StreamNewPromise(s)
+      id == WebNextId(promise.s)
+      signal == Slots(id.s, state).abort
+      s1 == IF signal = Null THEN id.s ELSE WebAddAbort(id.s, signal, [kind |-> "post", id |-> id.v, promise |-> promise.v])
+  IN [s |-> s1, v |-> [id |-> id.v, page |-> s.realmId, state |-> state, isContinuation |-> isContinuation, promise |-> promise.v, callback |-> callback]]
+Scheduler_postTask(s, this, a) ==
+  LET options == a[2]
+      signal == IF "signal" \in DOMAIN options THEN options["signal"] ELSE Null
+      isTask == IF signal = Null THEN FALSE ELSE WebIs(s, signal, "TaskSignal")
+      cell == StreamCell(s, [abort |-> signal, priority |-> IF "priority" \in DOMAIN options THEN options["priority"] ELSE IF isTask THEN signal ELSE SV("user-visible")])
+      post == PostMake(cell.s, cell.v, FALSE, a[1])
+      delay == IF "delay" \in DOMAIN options THEN options["delay"].value ELSE PosZero
+      refused == StreamRejected(s, O(s, signal).slots.reason)
+  IN IF (IF signal = Null THEN FALSE ELSE WebIsAborted(s, signal)) THEN Ok(refused.s, refused.v)
+     ELSE Ok(IF NumLess(PosZero, delay) THEN WebAddTimer(post.s, delay, [kind |-> "postLater", post |-> post.v]).s ELSE PostAdd(post.s, post.v), post.v.promise)
+PostState(s) == IF "contextFrame" \in DOMAIN s THEN s.contextFrame ELSE Undefined
+Scheduler_yield(s, this, a) ==
+  LET known == PostState(s)
+      cell == StreamCell(s, [abort |-> Null, priority |-> SV("user-visible")])
+      post == IF IsObject(known) THEN PostMake(s, known, TRUE, Absent) ELSE PostMake(cell.s, cell.v, TRUE, Absent)
+      refused == StreamRejected(s, O(s, Slots(s, known).abort).slots.reason)
+  IN IF (IF IsObject(known) THEN PostIsAborted(s, [state |-> known]) ELSE FALSE) THEN Ok(refused.s, refused.v) ELSE Ok(PostAdd(post.s, post.v), post.v.promise)
+PostRank(s, post) ==
+  LET given == Slots(s, post.state).priority
+      priority == IF IsObject(given) THEN O(s, given).slots.priority ELSE given
+  IN (CASE priority = SV("background") -> 0 [] priority = SV("user-visible") -> 2 [] OTHER -> 4) + (IF post.isContinuation THEN 1 ELSE 0)
+PostRun(s) ==
+  LET open == SelectSeq(WebState(s).posts, LAMBDA x : ~WebPageAt(s, x.page).isClosed)
+      ranks == {PostRank(s, open[i]) : i \in DOMAIN open}
+      post == SelectSeq(open, LAMBDA x : \A rank \in ranks : rank <= PostRank(s, x))[1]
+      s1 == SetWebState(s, [posts |-> SelectSeq(WebState(s).posts, LAMBDA x : x.id # post.id)])
+      ran == EnterRealm(PostCall(EnterRealm(s1, post.page), post), s.realmId)
+  IN IF open = <<>> THEN s ELSE ran
+PostCall(s, post) ==
+  LET signal == Slots(s, post.state).abort
+      Dropped(state) == IF signal = Null THEN state ELSE WebDropAbort(state, signal, post.id)
+      r == WebLeaveScript(Call(WebContinue(WebEnterScript(s), [contextFrame |-> post.state]), post.callback, Undefined, <<>>))
+      settled == WebContinue(IF r.c.type = "throw" THEN StreamReject(r.s, post.promise, r.c.value) ELSE StreamResolve(r.s, post.promise, Val(r)), [contextFrame |-> PostState(s)])
+  IN Dropped(IF post.isContinuation THEN StreamResolve(s, post.promise, Undefined) ELSE settled)
+PostAborted(s, algorithm, reason) == StreamReject(SetWebState(s, [posts |-> SelectSeq(WebState(s).posts, LAMBDA x : x.id # algorithm.id)]), algorithm.promise, reason)
+NavigatorLocks_get_locks(s, this) == WebSame(s, this, "locks", "LockManager", <<>>)
+LockRefused(s, name) == LET e == WebException(s, name, WebExceptionNames[name]) IN LET p == StreamRejected(e.s, e.v) IN Ok(p.s, p.v)
+LockOrigin(s, this) == WebInPage(s, WebHomeOf(s, this), LAMBDA t : [s |-> t, v |-> WebUrlOrigin(WebOriginUrl(t))]).v
+LockManager_request(s, this, a) ==
+  LET options == IF Len(a) = 3 THEN a[2] ELSE <<>>
+      name == a[1].value
+      mode == IF "mode" \in DOMAIN options THEN options["mode"] ELSE SV("exclusive")
+      isAvailable == WebHasOption(options, "ifAvailable")
+      isSteal == WebHasOption(options, "steal")
+      signal == IF "signal" \in DOMAIN options THEN options["signal"] ELSE Null
+      isAborted == IF signal = Null THEN FALSE ELSE WebIsAborted(s, signal)
+      refused == StreamRejected(s, O(s, signal).slots.reason)
+      promise == StreamNewPromise(s)
+      id == WebNextId(promise.s)
+      request == [id |-> id.v, page |-> WebHomeOf(s, this), origin |-> LockOrigin(s, this), name |-> name, mode |-> mode, callback |-> a[Len(a)], promise |-> promise.v, signal |-> signal, isGranted |-> TRUE]
+      s1 == IF signal = Null THEN id.s ELSE WebAddAbort(id.s, signal, [kind |-> "lock", id |-> id.v, promise |-> promise.v])
+      locks == WebState(s1).locks
+      isTaken == \E i \in DOMAIN locks.queue : LockIsSame(locks.queue[i], request)
+      s2 == CASE isSteal -> LockSteal(s1, request)
+              [] isAvailable /\ (isTaken \/ ~LockIsFree(locks.held, request)) -> WebAddTimer(s1, NumFromInt(0), [kind |-> "lockGranted", request |-> [request EXCEPT !.isGranted = FALSE]]).s
+              [] OTHER -> LockProcess(LockPut(s1, [locks EXCEPT !.queue = Append(@, request)]), request)
+  IN CASE WebPageAt(s, WebHomeOf(s, this)).isClosed -> LockRefused(s, "InvalidStateError")
+       [] LockOrigin(s, this) = <<>> -> LockRefused(s, "SecurityError")
+       [] IF name = <<>> THEN FALSE ELSE name[1] = 45 -> LockRefused(s, "NotSupportedError")
+       [] (isSteal /\ isAvailable) \/ (isSteal /\ mode # SV("exclusive")) \/ (signal # Null /\ (isSteal \/ isAvailable)) -> LockRefused(s, "NotSupportedError")
+       [] isAborted -> Ok(refused.s, refused.v)
+       [] OTHER -> Ok(s2, promise.v)
+LockPut(s, locks) == SetWebState(s, [locks |-> locks])
+LockIsSame(x, y) == x.origin = y.origin /\ x.name = y.name
+LockIsFree(held, request) == \A i \in DOMAIN held : ~LockIsSame(held[i], request) \/ (held[i].mode = SV("shared") /\ request.mode = SV("shared"))
+LockSteal(s, request) ==
+  LET locks == WebState(s).locks
+      taken == SelectSeq(locks.held, LAMBDA x : LockIsSame(x, request))
+      Step(state, one) == LET e == WebException(state, "AbortError", N("Lock broken by another request with the 'steal' option.")) IN StreamReject(e.s, one.promise, e.v)
+  IN LockProcess(WebFold(Step, LockPut(s, [held |-> SelectSeq(locks.held, LAMBDA x : ~LockIsSame(x, request)), queue |-> <<request>> \o locks.queue]), taken), request)
+LockProcess(s, like) ==
+  LET locks == WebState(s).locks
+      queue == SelectSeq(locks.queue, LAMBDA x : LockIsSame(x, like))
+      first == queue[1]
+      s1 == LockPut(s, [held |-> Append(locks.held, first), queue |-> SelectSeq(locks.queue, LAMBDA x : x.id # first.id)])
+      granted == WebInPage(s1, first.page, LAMBDA t : WebAddTimer(t, NumFromInt(0), [kind |-> "lockGranted", request |-> first])).s
+  IN IF queue = <<>> THEN s ELSE IF ~LockIsFree(locks.held, first) THEN s ELSE LockProcess(granted, like)
+LockRelease(s, request) ==
+  LET locks == WebState(s).locks IN
+  IF \A i \in DOMAIN locks.held : locks.held[i].id # request.id THEN s ELSE LockProcess(LockPut(s, [locks EXCEPT !.held = SelectSeq(@, LAMBDA x : x.id # request.id)]), request)
+LockGranted(s, request) ==
+  LET signal == request.signal
+      isAborted == IF signal = Null THEN FALSE ELSE WebIsAborted(s, signal)
+      s1 == IF signal = Null THEN s ELSE WebDropAbort(s, signal, request.id)
+      lock == WebAlloc(s1, "Lock", [name |-> request.name, mode |-> request.mode])
+      r == WebLeaveScript(WebPromise(Call(WebEnterScript(IF request.isGranted THEN lock.s ELSE s1), request.callback, Undefined, <<IF request.isGranted THEN lock.v ELSE Null>>)))
+      waiting == StreamResolved(r.s, Val(r))
+  IN IF isAborted THEN LockRelease(s, request)
+     ELSE IF ~request.isGranted THEN StreamResolve(r.s, request.promise, Val(r))
+     ELSE StreamUpon(waiting.s, waiting.v, "lockDone", "lockDone", [request |-> request, waiting |-> waiting.v])
+LockDone(s, data) == StreamResolve(LockRelease(s, data.request), data.request.promise, data.waiting)
+LockAborted(s, algorithm, reason) ==
+  LET locks == WebState(s).locks
+      gone == SelectSeq(locks.queue, LAMBDA x : x.id = algorithm.id)
+      s1 == IF gone = <<>> THEN s ELSE LockProcess(LockPut(s, [locks EXCEPT !.queue = SelectSeq(@, LAMBDA x : x.id # algorithm.id)]), gone[1])
+  IN StreamReject(s1, algorithm.promise, reason)
+LockClose(s, page) ==
+  LET locks == WebState(s).locks
+      gone == SelectSeq(locks.held, LAMBDA x : x.page = page)
+      s1 == LockPut(s, [held |-> SelectSeq(locks.held, LAMBDA x : x.page # page), queue |-> SelectSeq(locks.queue, LAMBDA x : x.page # page)])
+  IN WebFold(LockProcess, s1, gone \o SelectSeq(locks.queue, LAMBDA x : x.page = page))
+LockClient(page) == N("00000000-0000-4000-8000-") \o WebPadded(page, 12)
+LockManager_query(s, this, a) ==
+  LET locks == WebState(s).locks
+      origin == LockOrigin(s, this)
+      Info(state, one) ==
+        LET o == OrdinaryObjectCreate(state, Intrinsic(state, "ObjectPrototype")) IN
+        Ok(SetO(o.s, Val(o), WithDataProps(O(o.s, Val(o)), <<<<SV("clientId"), Str(LockClient(one.page))>>, <<SV("mode"), one.mode>>, <<SV("name"), Str(one.name)>>>>)), Val(o))
+      Infos(state, list) ==
+        LET made == WebFold(LAMBDA acc, one : LET info == Info(acc.s, one) IN [s |-> info.s, v |-> Append(acc.v, Val(info))], [s |-> state, v |-> <<>>], SelectSeq(list, LAMBDA x : x.origin = origin))
+        IN CreateArrayFromList(made.s, made.v)
+      held == Infos(s, locks.held)
+      pending == Infos(held.s, locks.queue)
+      o == OrdinaryObjectCreate(pending.s, Intrinsic(pending.s, "ObjectPrototype"))
+      s1 == SetO(o.s, Val(o), WithDataProps(O(o.s, Val(o)), <<<<SV("held"), Val(held)>>, <<SV("pending"), Val(pending)>>>>))
+      promise == StreamNewPromise(s1)
+  IN CASE WebPageAt(s, WebHomeOf(s, this)).isClosed -> LockRefused(s, "InvalidStateError")
+       [] origin = <<>> -> LockRefused(s, "SecurityError")
+       [] OTHER -> Ok(WebAddTimer(promise.s, NumFromInt(0), [kind |-> "resolve", promise |-> promise.v, value |-> Val(o)]).s, promise.v)
+Lock_get_name(s, this) == Ok(s, Str(O(s, this).slots.name))
+Lock_get_mode(s, this) == Ok(s, O(s, this).slots.mode)
 ====

@@ -5,6 +5,7 @@ WebNewSignal(s) == WebAlloc(s, "AbortSignal", WebSignalStart)
 WebIsAborted(s, signal) == O(s, signal).slots.reason # Undefined
 WebAddAbort(s, signal, algorithm) ==
   IF WebIsAborted(s, signal) THEN s ELSE SetSlots(s, signal, [algorithms |-> Append(O(s, signal).slots.algorithms, algorithm)])
+WebDropAbort(s, signal, id) == SetSlots(s, signal, [algorithms |-> SelectSeq(O(s, signal).slots.algorithms, LAMBDA x : x.kind \notin {"post", "lock"} \/ x.id # id)])
 \* The abort reason that is given, or a new AbortError, and the new state.
 WebReason(s, reason) ==
   IF reason \in {Absent, Undefined} THEN WebException(s, "AbortError", N("signal is aborted without reason")) ELSE [s |-> s, v |-> reason]
@@ -42,12 +43,15 @@ WebRunAborts(s, signal, algorithms) ==
   IN WebRunAborts(CASE algorithm.kind = "listener" -> WebRemoveListener(s, algorithm.target, algorithm.id)
                        [] algorithm.kind = "closeWatcher" -> SetSlots(s, algorithm.watcher, [isActive |-> FALSE])
                        [] algorithm.kind = "fetch" -> FetchAborted(s, algorithm.cell, O(s, signal).slots.reason)
+                       [] algorithm.kind = "post" -> PostAborted(s, algorithm, O(s, signal).slots.reason)
+                       [] algorithm.kind = "lock" -> LockAborted(s, algorithm, O(s, signal).slots.reason)
                        [] algorithm.kind = "pipe" -> PipeAbort(s, algorithm.cell), signal, Tail(algorithms))
 
 \* Creates a dependent abort signal.
-AbortSignal_any(s, this, a) ==
-  LET signals == a[1]
-      result == WebNewSignal(s)
+AbortSignal_any(s, this, a) == LET result == WebNewSignal(s) IN WebAnySignal(result.s, result.v, a[1])
+\* Makes a new signal depend on others (§3.2.1).
+WebAnySignal(s, made, signals) ==
+  LET result == [s |-> s, v |-> made]
       aborted == SelectSeq(signals, LAMBDA signal : WebIsAborted(s, signal))
   IN IF aborted # <<>> THEN LET reason == O(result.s, aborted[1]).slots.reason IN Ok(SetSlots(result.s, result.v, [reason |-> reason]), result.v)
      ELSE Ok(WebDepend(SetSlots(result.s, result.v, [isDependent |-> TRUE]), result.v, signals), result.v)
