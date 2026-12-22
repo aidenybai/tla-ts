@@ -104,10 +104,15 @@ const getSubstitution = (expression: string) => {
   return `${keys[1] ?? ""}.${domain}`.replace(/^\./, "");
 };
 
-const readSource = (path: string) => {
-  const source = readFileSync(join(root, REWRITES.get(path) ?? path), "utf8");
+const readBytes = (path: string) => readFileSync(join(root, REWRITES.get(path) ?? path));
+
+const readSource = (path: string, charset = "utf-8") => {
+  const source = new TextDecoder(charset).decode(readBytes(path));
   return /\.sub\./.test(path)
-    ? source.replaceAll(/\{\{([^}]+)\}\}/g, (text, expression: string) => getSubstitution(expression) ?? text)
+    ? source.replaceAll(
+        /\{\{([^}]+)\}\}/g,
+        (text, expression: string) => getSubstitution(expression) ?? text,
+      )
     : source;
 };
 
@@ -123,7 +128,21 @@ const MIME_TYPES = new Map([
   [".idl", "text/plain"],
   [".js", "text/javascript"],
   [".json", "application/json"],
+  [".svg", "image/svg+xml"],
   [".txt", "text/plain"],
+  [".xhtml", "application/xhtml+xml"],
+  [".xml", "text/xml"],
+]);
+
+const BINARY_TYPES = new Map([
+  [".avif", "image/avif"],
+  [".bin", "application/octet-stream"],
+  [".bmp", "image/bmp"],
+  [".gif", "image/gif"],
+  [".ico", "image/x-icon"],
+  [".jpg", "image/jpeg"],
+  [".png", "image/png"],
+  [".webp", "image/webp"],
 ]);
 
 const REPLACED_SCRIPTS = new Map([["resources/testharnessreport.js", REPORT_SCRIPT]]);
@@ -138,6 +157,44 @@ const suitePaths = existsSync(join(root, ".git"))
     )
   : undefined;
 
+// The encoding that a document's bytes are in, by HTML's sniffing algorithm.
+const getCharset = (path: string, headers: readonly (readonly [string, string])[]) => {
+  const bytes = readBytes(path);
+  const start = bytes.toString("latin1", 0, 1024);
+  const type = headers.find((header) => header[0].toLowerCase() === "content-type")?.[1];
+  const mark = [
+    ["\xEF\xBB\xBF", "utf-8"],
+    ["\xFE\xFF", "utf-16be"],
+    ["\xFF\xFE", "utf-16le"],
+  ].find((pair) => start.startsWith(pair[0]))?.[1];
+  const isMarkup = /\.html?$/.test(path);
+  const declared = isMarkup
+    ? /<meta\b[^>]*\bcharset\s*=\s*["']?\s*([^\s"'/>;]+)/i.exec(start.replaceAll(/<!--[^]*?-->/g, ""))?.[1]
+    : /^<\?xml\b[^>]*\bencoding\s*=\s*["']([^"']+)/.exec(start)?.[1];
+  const label = mark ?? /charset="?([^\s";]+)/i.exec(type ?? "")?.[1] ?? declared;
+  const name = label === undefined ? (isMarkup ? "windows-1252" : "utf-8") : label.toLowerCase();
+  return /^utf-?16/.test(name) && mark === undefined ? "utf-8" : name;
+};
+
+// A file that holds a response's status line, headers and body.
+const readWholeResponse = (path: string): PageResource => {
+  const text = readBytes(path).toString("latin1");
+  const [head, ...rest] = text.split(/\r?\n\r?\n/);
+  const [line, ...lines] = head.replace(/\r?\n$/, "").split(/\r?\n/);
+  const [, status, statusText] = /^\S+ +(\d+) *(.*)$/.exec(line) ?? [];
+  return {
+    url: `${ORIGIN}/${path}`,
+    type: "",
+    source: Buffer.from(rest.join("\n\n"), "latin1"),
+    status: Number(status),
+    statusText,
+    headers: lines
+      .map((header) => /^([^:]*):(.*)$/.exec(header))
+      .filter((match) => match !== null)
+      .map((match): [string, string] => [match[1], match[2].replaceAll(/^[ \t]+|[ \t]+$/g, "")]),
+  };
+};
+
 const readHeaders = (path: string) =>
   existsSync(join(root, `${path}.headers`))
     ? [...readSource(`${path}.headers`).matchAll(/^([^:\n]+): *(.*)$/gm)].map(
@@ -146,8 +203,11 @@ const readHeaders = (path: string) =>
     : undefined;
 
 const readResource = (path: string): PageResource[] => {
-  const type = MIME_TYPES.get(extname(path));
+  const extension = extname(path);
+  const binary = BINARY_TYPES.get(extension);
+  const type = binary ?? MIME_TYPES.get(extension);
   const replaced = REPLACED_SCRIPTS.get(path);
+  if (extension === ".asis" && existsSync(join(root, path))) return [readWholeResponse(path)];
   if (type === undefined) return [];
   const url = `${ORIGIN}/${path}`;
   if (replaced === undefined && !existsSync(join(root, REWRITES.get(path) ?? path))) {
@@ -155,13 +215,17 @@ const readResource = (path: string): PageResource[] => {
       ? []
       : [{ url, type: "text/html", source: "", status: 404 }];
   }
-  return [{ url, type, source: replaced ?? readSource(path), headers: readHeaders(path) }];
+  const headers = readHeaders(path);
+  if (binary !== undefined) return [{ url, type, source: readBytes(path), headers }];
+  if (replaced !== undefined) return [{ url, type, source: replaced }];
+  const charset = /\.(?:html?|svg|xhtml|xml)$/.test(path) ? getCharset(path, headers ?? []) : "utf-8";
+  return [{ url, type, source: readSource(path, charset), charset, headers }];
 };
 
 const isPageUrl = (url: string) => URL.canParse(url) && new URL(url).origin === ORIGIN;
 
 const canNamePaths = (resource: PageResource) =>
-  ["text/css", "text/html", "text/javascript"].includes(resource.type);
+  /^text\/(?:css|html|javascript)$|xml$/.test(resource.type);
 
 // A bare name can follow the name of the resources folder, which its script keeps in a variable.
 const getAddresses = (name: string, url: string) => {
@@ -177,7 +241,7 @@ const getAddresses = (name: string, url: string) => {
 const getNamedPaths = (text: string, url: string) =>
   [
     ...text.matchAll(/\b(?:src|href)\s*=\s*["']?([^"'\s>]+)/g),
-    ...text.matchAll(/["'`]([^"'`\s<>]+\.(?:css|html?|json|txt))\b[^"'`\s<>]*["'`]/g),
+    ...text.matchAll(/["'`]([^"'`\s<>]+\.(?:asis|avif|bin|bmp|css|gif|html?|ico|jpg|json|png|svg|txt|webp|xhtml|xml))\b[^"'`\s<>]*["'`]/g),
     ...text.matchAll(/url\(\s*["'`]?([^"'`\s<>)]+\.css)/g),
   ]
     .flatMap((match) => getAddresses(match[1], url))
@@ -202,7 +266,7 @@ const getResources = (id: string, markup: string): PageResource[] => {
     for (const resource of readResource(path)) {
       resources.set(path, resource);
       // A script's strings are relative to the page that runs it.
-      if (canNamePaths(resource) && !path.startsWith("resources/")) {
+      if (typeof resource.source === "string" && canNamePaths(resource) && !path.startsWith("resources/")) {
         waiting.push(
           ...getNamedPaths(
             resource.source,
@@ -264,15 +328,21 @@ ${scripts.map((script) => `<script src="${script}"></script>`).join("\n")}
 ${end}
 `;
 
+const isDocument = (id: string) => /\.(?:html?|svg|xhtml|xml)$/.test(id);
+
+const getPageCharset = (id: string) => (isDocument(id) ? getCharset(id, readHeaders(id) ?? []) : "utf-8");
+
 const getMarkup = (id: string) => {
-  const source = readSource(id);
+  const source = readSource(id, getPageCharset(id));
   if (isTreeTest(id)) return getWrapper("", [], `<script>${getTreeScript(id)}</script>`);
   return extname(id) === ".js"
     ? getWrapper(source, getMetadata(source, "script"), `<script src="/${id}"></script>`)
     : source;
 };
 
-const SERVER_TEXT = foldNames(readFileSync(join(CONFORMANCE_DIRECTORY, "wpt-server.tla"), "utf8"));
+const SERVER_TEXT = ["wpt-server.tla", "wpt-server-xhr.tla"]
+  .map((name) => foldNames(readFileSync(join(CONFORMANCE_DIRECTORY, name), "utf8")))
+  .join("\n");
 
 const SERVER = SERVER_TEXT.split(/^(?=\w+(?:\([^)]*\))? ==)/m).flatMap((text) => {
   const head = /^(\w+)(?:\(([^)]*)\))? ==/.exec(text);
@@ -291,8 +361,13 @@ const getPage = (id: string): Page => {
   const source = getMarkup(id);
   return {
     url: `${ORIGIN}/${id.replace(/\.(?:js|dat)$/, ".html")}`,
+    type: isDocument(id) ? MIME_TYPES.get(extname(id)) : undefined,
     source,
-    resources: getResources(id, source),
+    charset: getPageCharset(id),
+    resources: [
+      ...getResources(id, source),
+      ...(existsSync(join(root, `${id}.headers`)) ? readResource(id) : []),
+    ],
     hostMessage: "an engine's message",
     server: SERVER,
     timeOrigin: Date.UTC(2026, 0, 1),
@@ -383,7 +458,7 @@ const getStopReason = (reason: string) =>
 const isTest = (id: string) =>
   /\.(?:any|window)\.js$/.test(id) ||
   isTreeTest(id) ||
-  (/\.html?$/.test(id) &&
+  (isDocument(id) &&
     !/[-.](?:manual|ref)\.|(?:^|\/)(?:resources|support)\//.test(id) &&
     readSource(id).includes("/resources/testharness.js"));
 

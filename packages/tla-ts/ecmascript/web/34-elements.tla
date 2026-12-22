@@ -178,5 +178,11 @@ WebNewPageDocument(s, url) ==
       s1 == IF old = Null THEN s ELSE SetSlots(s, old, [page |-> 0])
       doc == WebNewDocument(s1, "Document", "html", N("text/html"), url)
       registry == WebNewRegistry(doc.s, FALSE)
-  IN [s |-> SetWebPage(SetSlots(registry.s, doc.v, [page |-> s.realmId, registry |-> registry.v]), [document |-> doc.v]), v |-> doc.v]
+      page == WebPage(s)
+      from == CASE url \notin {N("about:blank"), N("about:srcdoc")} -> Null
+                [] page.container # Null -> O(s, page.container).slots.doc
+                [] page.opener # Null -> WebPageAt(s, WebPageOf(s, page.opener)).document
+                [] OTHER -> Null
+      based == IF from = Null THEN registry.s ELSE SetSlots(registry.s, doc.v, [aboutBase |-> WebBaseUrl(s, from)])
+  IN [s |-> SetWebPage(SetSlots(based, doc.v, [page |-> s.realmId, registry |-> registry.v, charset |-> "UTF-8"]), [document |-> doc.v]), v |-> doc.v]
 Window_get_document(s, this) == Ok(s, WebPage(s).document)

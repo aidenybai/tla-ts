@@ -2,14 +2,22 @@
 \* handler's token to what it keeps, as a list of <<token, value>>.
 ServerNames == {N("web-platform.test"), N("www.web-platform.test"), N("www1.web-platform.test"), N("www2.web-platform.test"), N("not-web-platform.test"), N("www1.not-web-platform.test")}
 ServerFirst(pairs, name, default) == LET found == SelectSeq(pairs, LAMBDA x : x[1] = name) IN IF found = <<>> THEN default ELSE found[1][2]
-ServerQuery(request) == IF request.url.query = Empty THEN <<>> ELSE WebParseForm(request.url.query)
+\* A query's pairs, whose values are octets.
+ServerQuery(request) ==
+  LET parts == SelectSeq(IF request.url.query = Empty THEN <<>> ELSE WebSplitOn(request.url.query, 38), LAMBDA x : x # <<>>)
+      FormText(units) == WebPercentDecode([i \in DOMAIN units |-> IF units[i] = 43 THEN 32 ELSE units[i]])
+      Pair(part) == LET at == WebFirstOf(part, {61}, 1) IN <<FormText(SubSeq(part, 1, at - 1)), FormText(SubSeq(part, at + 1, Len(part)))>>
+  IN [i \in DOMAIN parts |-> Pair(parts[i])]
 ServerHeader(request, name, default) == LET found == FetchGet(request.list, name) IN IF found = Absent THEN default ELSE found
 ServerNumber(units) == NumToInt(StrToNum(units))
+ServerKnown(store, token, default) == LET kept == ServerFirst(store, token, Absent) IN IF kept = Absent THEN default ELSE kept @@ default
 ServerDrop(store, token) == SelectSeq(store, LAMBDA x : x[1] # token)
 ServerReply(store, status, list, bytes) ==
-  [response |-> [status |-> status, text |-> Absent, bytes |-> bytes, delay |-> 0, list |-> IF FetchHas(list, N("content-length")) THEN list ELSE Append(list, <<N("Content-Length"), IntUnits(Len(bytes))>>)], store |-> store]
+  [response |-> [status |-> status, text |-> Absent, bytes |-> bytes, delay |-> 0, rest |-> Absent, list |-> IF FetchHas(list, N("content-length")) THEN list ELSE Append(list, <<N("Content-Length"), IntUnits(Len(bytes))>>)], store |-> store]
 ServerSay(answer, text) == [answer EXCEPT !.response.text = text]
 ServerWait(answer, ms) == [answer EXCEPT !.response.delay = ms]
+\* A body in parts, one each some milliseconds. The end's kind is "close", "error" or "never".
+ServerParts(answer, parts, ms, end) == [answer EXCEPT !.response.rest = [parts |-> [i \in DOMAIN parts |-> [at |-> i * ms, bytes |-> parts[i]]], end |-> [at |-> Len(parts) * ms, kind |-> end], gone |-> <<>>]]
 ServerPlain == <<<<N("Content-Type"), N("text/plain")>>>>
 ServerShared(request) ==
   LET origin == ServerHeader(request, N("origin"), Absent) IN
@@ -18,7 +26,7 @@ ServerIf(isGiven, name, value) == IF isGiven THEN <<<<name, value>>>> ELSE <<>>
 ServerRedirect(request, store, q) ==
   LET Given(name) == ServerFirst(q, name, Absent)
       token == Given(N("token"))
-      known == ServerFirst(store, token, [count |-> 0, preflight |-> N("0")])
+      known == ServerKnown(store, token, [count |-> 0, preflight |-> N("0")])
       list == <<<<N("Content-Type"), N("text/plain")>>, <<N("Cache-Control"), N("no-cache")>>, <<N("Pragma"), N("no-cache")>>>> \o ServerShared(request)
       isOptions == request.method = N("OPTIONS")
       asked == IF isOptions THEN [known EXCEPT !.preflight = N("1")] ELSE known
@@ -42,7 +50,7 @@ ServerPreflight(request, store, q) ==
   LET Given(name) == ServerFirst(q, name, Absent)
       Is(name) == Given(name) # Absent
       token == Given(N("token"))
-      known == ServerFirst(store, token, [names |-> <<>>, preflight |-> N("0"), referrer |-> <<>>, agent |-> <<>>, count |-> 0, isFailing |-> FALSE])
+      known == ServerKnown(store, token, [names |-> <<>>, preflight |-> N("0"), referrer |-> <<>>, agent |-> <<>>, count |-> 0, isFailing |-> FALSE])
       isOptions == request.method = N("OPTIONS")
       isFailing == ~isOptions /\ known.isFailing
       settled == IF isFailing THEN [known EXCEPT !.isFailing = FALSE] ELSE known
@@ -143,25 +151,42 @@ ServerPut(request, store, q) ==
      ELSE IF ServerFirst(q, N("disallow_cross_origin"), Absent) = Absent THEN ServerReply(kept, 200, open, N("done"))
      ELSE IF isSame THEN ServerReply(kept, 200, <<open[1]>>, N("done")) ELSE ServerReply(store, 200, <<open[1]>>, N("not stashing for cors request"))
 ServerTrickle(request, store, q) ==
-  LET count == ServerNumber(ServerFirst(q, N("count"), N("50"))) IN
-  ServerWait(ServerReply(store, 200, IF ServerFirst(q, N("notype"), Absent) = Absent THEN ServerPlain ELSE <<>>, ConcatMap([i \in 1..count |-> i], LAMBDA i : N("TEST_TRICKLE\n"))), ServerNumber(ServerFirst(q, N("ms"), N("500"))))
+  LET count == ServerNumber(ServerFirst(q, N("count"), N("50")))
+      ms == ServerNumber(ServerFirst(q, N("ms"), N("500")))
+  IN ServerWait(ServerParts(ServerTell(store, 200, IF ServerFirst(q, N("notype"), Absent) = Absent THEN ServerPlain ELSE <<>>, <<>>), [i \in 1..count |-> N("TEST_TRICKLE\n")], ms, "close"), ms)
+ServerSlow(store, q) ==
+  LET key == ServerFirst(q, N("stateKey"), <<>>)
+      answer == ServerParts(ServerTell(IF key = <<>> THEN store ELSE Append(ServerDrop(store, key), <<key, N("open")>>), 200, ServerPlain, Repeat(46, 2048)), <<>>, 1, "never")
+  IN IF key = <<>> THEN answer ELSE [answer EXCEPT !.response.rest.gone = <<<<key, N("closed")>>>>]
+ServerCache(request, store) ==
+  LET tag == N("\"123abc\"") IN
+  IF ServerHeader(request, N("if-none-match"), Absent) = tag THEN ServerReply(store, 304, <<<<N("X-HTTP-STATUS"), N("304")>>>>, <<>>) ELSE ServerReply(store, 200, <<<<N("ETag"), tag>>>> \o ServerPlain, N("lorem ipsum dolor sit amet"))
+\* A query's pipes, each <<name, arguments>>.
+ServerPipes(units, i, name, args, acc) ==
+  LET last == Len(args)
+  IN CASE i > Len(units) -> IF name = <<>> THEN acc ELSE Append(acc, <<name, <<<<>>>>>>)
+       [] name # <<>> /\ name[Len(name)] = 40 ->
+            CASE units[i] = 41 -> ServerPipes(units, i + 1, <<>>, <<<<>>>>, Append(acc, <<SubSeq(name, 1, Len(name) - 1), [k \in DOMAIN args |-> MimeTrim(args[k])]>>))
+              [] units[i] = 44 -> ServerPipes(units, i + 1, name, Append(args, <<>>), acc)
+              [] units[i] = 92 /\ i < Len(units) -> ServerPipes(units, i + 2, name, [args EXCEPT ![last] = Append(@, units[i + 1])], acc)
+              [] OTHER -> ServerPipes(units, i + 1, name, [args EXCEPT ![last] = Append(@, units[i])], acc)
+       [] units[i] \in {32, 124} -> ServerPipes(units, i + 1, <<>>, <<<<>>>>, IF name = <<>> THEN acc ELSE Append(acc, <<name, <<<<>>>>>>))
+       [] OTHER -> ServerPipes(units, i + 1, Append(name, units[i]), <<<<>>>>, acc)
 \* A file of the suite, with the changes that the query's pipe makes (header and status).
 ServerFile(request, store, q) ==
   LET file == WebResource(N("http://web-platform.test:8000") \o WebWritePath(request.url))
-      pipes == WebSplitOn(ServerFirst(q, N("pipe"), <<>>), 124)
+      pipes == ServerPipes(ServerFirst(q, N("pipe"), <<>>), 1, <<>>, <<<<>>>>, <<>>)
       Step(answer, pipe) ==
-        LET open == WebFirstOf(pipe, {40}, 1)
-            name == SubSeq(pipe, 1, open - 1)
-            args == WebSplitOn(SubSeq(pipe, open + 1, Len(pipe) - 1), 44)
-        IN CASE pipe = <<>> -> answer
-             [] name = N("header") -> [answer EXCEPT !.response.list = IF Len(args) = 3 THEN Append(@, <<args[1], args[2]>>) ELSE FetchPut(@, args[1], JoinUnits(SubSeq(args, 2, Len(args)), <<44>>))]
+        LET name == pipe[1]
+            args == pipe[2]
+        IN CASE name = N("header") -> [answer EXCEPT !.response.list = IF Len(args) = 3 THEN Append(@, <<args[1], args[2]>>) ELSE FetchPut(@, args[1], args[2])]
              [] name = N("status") -> [answer EXCEPT !.response.status = ServerNumber(args[1])]
              [] name = N("trickle") /\ args[1] # <<>> /\ args[1][1] = 100 -> ServerWait(answer, ServerNumber(SubSeq(args[1], 2, Len(args[1]))) * 1000)
              [] name = N("sub") -> answer
              [] OTHER -> Assert(FALSE, "tla-ts can't run a pipe of the web platform tests' server")
-      IsShown == IF file = Absent THEN FALSE ELSE file.text # Absent
-  IN IF ~IsShown THEN [response |-> Absent, store |-> store]
-     ELSE WebFold(Step, ServerReply(store, file.status, <<<<N("Content-Type"), file.type>>>> \o file.list, WebUtf8Encode(file.text)), pipes)
+      shown == WebAnswerFile(file)
+      sized == IF file.type = <<>> THEN shown ELSE [shown EXCEPT !.list = Append(@, <<N("Content-Length"), IntUnits(Len(shown.bytes))>>)]
+  IN IF file = Absent THEN [response |-> Absent, store |-> store] ELSE WebFold(Step, [response |-> sized, store |-> store], pipes)
 PageAnswer(request, store) ==
   LET path == WebWritePath(request.url)
       q == ServerQuery(request)
@@ -181,6 +206,16 @@ PageAnswer(request, store) ==
        [] IsApi(N("dump-authorization-header.py")) -> ServerAuthorization(request, store, q)
        [] IsApi(N("authentication.py")) -> ServerLogin(request, store, q)
        [] IsApi(N("trickle.py")) -> ServerTrickle(request, store, q)
+       [] IsApi(N("infinite-slow-response.py")) -> ServerSlow(store, q)
+       [] IsApi(N("cache.py")) \/ path = N("/fetch/api/request/resources/cache.py") -> ServerCache(request, store)
+       [] IsApi(N("huge-response.py")) -> ServerParts(ServerTell(store, 200, ServerPlain \o <<<<N("Content-Length"), N("8589934592")>>>>, Repeat(0, 1024)), <<>>, 1, "never")
+       [] IsApi(N("script-with-header.py")) ->
+            ServerReply(store, 200, <<<<N("Content-Type"), ServerFirst(q, N("mime"), <<>>)>>>>, IF ServerFirst(q, N("content"), <<>>) = N("empty") THEN <<>> ELSE N("console.log('Script loaded')"))
+       [] IsApi(N("stashed-chunk.py")) ->
+            ServerParts(ServerTell(store, 200, ServerFresh \o <<<<N("Content-Type"), N("application/octet-stream")>>>>, Repeat(65, 4096)), <<Repeat(66, 4096), Repeat(67, 4096)>>, 100, "never")
+       [] IsApi(N("bad-chunk-encoding.py")) ->
+            LET ms == ServerNumber(ServerFirst(q, N("ms"), N("1000"))) IN
+            ServerWait(ServerParts(ServerTell(store, 200, <<<<N("Transfer-Encoding"), N("chunked")>>>>, <<>>), [i \in 1..ServerNumber(ServerFirst(q, N("count"), N("50"))) |-> N("TEST_CHUNK")], ms, "error"), ms)
        [] IsApi(N("clean-stash.py")) -> ServerReply(ServerDrop(store, token), 200, open, IF ServerFirst(store, token, Absent) = Absent THEN N("0") ELSE N("1"))
        [] IsApi(N("stash-take.py")) -> ServerTake(request, store, q)
        [] IsApi(N("stash-put.py")) -> ServerPut(request, store, q)
@@ -203,4 +238,5 @@ PageAnswer(request, store) ==
                                                      <<N("X-Custom-Header-Comma"), N("1")>>, <<N("X-Custom-Header-Comma"), N("2")>>, <<N("X-Custom-Header-Bytes"), <<226, 128, 166>>>>>>, N("TEST"))
        [] IsXhr(N("parse-headers.py")) -> LET value == ServerFirst(q, N("my-custom-header"), Absent) IN ServerReply(store, 200, open \o ServerIf(value # Absent, N("My-Custom-Header"), value), <<>>)
        [] Is(N("/auth.py")) \/ IsXhr(N("authentication.py")) -> ServerXhrLogin(request, store)
+       [] FetchStarts(path, N("/xhr/resources/")) -> ServerXhr(request, store, q, SubSeq(path, 16, Len(path)))
        [] OTHER -> [response |-> Absent, store |-> store]

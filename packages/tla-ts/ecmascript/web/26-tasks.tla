@@ -102,6 +102,13 @@ WebRunTask(s, timer) ==
     [] task.kind = "fire" -> SetWebPage(WebFire(s, task.element, task.type).s, [delays |-> WebPage(s).delays \ {task.element}])
     [] task.kind = "hashChange" -> WebHashChange(s, task)
     [] task.kind = "fetched" -> WebFetched(s, task)
+    [] task.kind = "xhr" -> XhrRun(s, task)
+    [] task.kind = "xhrGot" -> XhrGot(s, task)
+    [] task.kind = "xhrPart" -> XhrPart(s, task)
+    [] task.kind = "xhrEnd" -> XhrEnd(s, task)
+    [] task.kind = "bodyPart" -> WebLeaveScript(Ok(FetchPart(WebEnterScript(s), task), Undefined)).s
+    [] task.kind = "bodyEnd" -> WebLeaveScript(Ok(FetchBodyEnd(WebEnterScript(s), task), Undefined)).s
+    [] task.kind = "xhrTimeout" -> XhrTimedOut(s, task)
     [] task.kind = "fetchGot" -> WebFetchGot(s, task)
     [] task.kind = "fetchLater" -> WebRunLater(s, task)
     [] task.kind = "replaced" -> CssReplaceDone(s, task)

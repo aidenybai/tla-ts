@@ -52,15 +52,18 @@ WebNavigateTo(s, id, url, markup) ==
       s2 == IF container = Null THEN s1 ELSE SetWebPageAt(s1, parent, [delays |-> WebPageAt(s1, parent).delays \cup {container}])
       task == [kind |-> "page", url |-> url, markup |-> markup, navigation |-> order.v]
   IN EnterRealm(WebAddTimer(EnterRealm(s2, id), NumFromInt(0), task).s, s.realmId)
+WebHtmlSource(text) == [type |-> N("text/html"), charset |-> N("utf-8"), text |-> text]
+WebNoSource == WebHtmlSource(<<>>)
+WebHasXmlType(type) == LET mime == MimeParse(type) IN IF mime = Absent THEN FALSE ELSE MimeIsXml(mime) \/ MimeEssence(mime) = N("image/svg+xml")
 WebNavigatePage(s, id, url) ==
   LET resource == WebResourceOf(url)
       isLocal == url.scheme \in {N("http"), N("https")} /\ WebWriteOrigin(url) = WebWriteOrigin(WebOriginUrl(s))
-  IN CASE url.scheme = N("about") /\ WebWriteUrlWithout(url) = N("about:blank") -> WebNavigateTo(s, id, WebWriteUrl(url), <<>>)
+  IN CASE url.scheme = N("about") /\ WebWriteUrlWithout(url) = N("about:blank") -> WebNavigateTo(s, id, WebWriteUrl(url), WebNoSource)
        [] url.scheme = N("javascript") -> WebStopWhere("a javascript: URL")
        [] ~isLocal -> WebStopWhere("a page from another origin")
        [] resource = Absent -> WebStopWhere("a page that the page's host doesn't have")
-       [] resource.type # N("text/html") -> WebStopWhere("a page that isn't HTML")
-       [] OTHER -> WebNavigateTo(s, id, WebWriteUrl(url), resource.text)
+       [] resource.text = Absent \/ ~(resource.type = N("text/html") \/ WebHasXmlType(resource.type)) -> WebStopWhere("a page that isn't HTML or XML")
+       [] OTHER -> WebNavigateTo(s, id, WebWriteUrl(url), [type |-> resource.type, charset |-> resource.charset, text |-> resource.text])
 WebRunNavigation(s, task) ==
   LET doc == WebNewPageDocument(s, task.url)
       s1 == SetWebPage(SetSlots(doc.s, doc.v, [readiness |-> "loading", isSrcdoc |-> task.url = N("about:srcdoc")]), [isInitial |-> FALSE])
@@ -82,7 +85,7 @@ WebProcessFrame(s, element, isFirst) ==
       parsed == IF src = <<>> THEN WebParseUrl(N("about:blank"), Empty) ELSE WebEncodingParse(s, O(s, element).slots.doc, src)
       url == IF parsed.ok THEN parsed.url ELSE WebParseUrl(N("about:blank"), Empty).url
       isBlank == WebWriteUrlWithout(url) = N("about:blank")
-  IN IF srcdoc # Absent THEN WebNavigateTo(s, id, N("about:srcdoc"), srcdoc)
+  IN IF srcdoc # Absent THEN WebNavigateTo(s, id, N("about:srcdoc"), WebHtmlSource(srcdoc))
      ELSE IF isBlank /\ isFirst THEN WebFire(s, element, N("load")).s
      ELSE IF isInline /\ WebLower(WebAttrOr(s, element, N("loading"), <<>>)) = N("lazy") THEN WebStopWhere("a frame that loads lazily")
      ELSE WebNavigatePage(s, id, url)

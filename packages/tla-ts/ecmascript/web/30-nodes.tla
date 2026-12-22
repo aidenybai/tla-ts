@@ -340,7 +340,8 @@ Node_compareDocumentPosition(s, this, a) ==
 \* Clones a node. A document's clone is its own node document.
 WebCloneOne(s, node, doc, fallback) ==
   LET slots == O(s, node).slots
-      copied == WebNewDocument(s, slots.iface, slots.type, slots.contentType, slots.url)
+      made == WebNewDocument(s, slots.iface, slots.type, slots.contentType, slots.url)
+      copied == IF "aboutBase" \in DOMAIN slots THEN [made EXCEPT !.s = SetSlots(@, made.v, [aboutBase |-> slots.aboutBase])] ELSE made
   IN
   IF WebIs(s, node, "Document")
   THEN IF WebIsScoped(s, WebDocumentRegistry(s, node)) THEN [copied EXCEPT !.s = SetSlots(@, copied.v, [registry |-> slots.registry])] ELSE copied

@@ -2462,6 +2462,7 @@ RECURSIVE Document_get_defaultView(_, _)
 RECURSIVE Document_get_URL(_, _)
 RECURSIVE Document_get_documentURI(_, _)
 RECURSIVE Document_get_compatMode(_, _)
+RECURSIVE WebCharset(_, _)
 RECURSIVE Document_get_characterSet(_, _)
 RECURSIVE Document_get_charset(_, _)
 RECURSIVE Document_get_inputEncoding(_, _)
@@ -2733,7 +2734,9 @@ RECURSIVE Body_text(_, _, _)
 RECURSIVE Body_textStream(_, _, _)
 RECURSIVE FetchFind(_, _, _)
 RECURSIVE FetchParseForm(_, _, _)
-RECURSIVE FetchParts(_, _, _, _, _)
+RECURSIVE FetchAt(_, _, _)
+RECURSIVE FetchParts(_, _, _, _)
+RECURSIVE FetchEntries(_, _)
 RECURSIVE FetchFields(_)
 RECURSIVE FetchDisposition(_, _, _)
 RECURSIVE FetchUnescape(_, _, _)
@@ -2780,6 +2783,9 @@ RECURSIVE Window_fetch(_, _, _)
 RECURSIVE FetchSend(_, _, _)
 RECURSIVE FetchUnsent(_, _)
 RECURSIVE FetchAborted(_, _, _)
+RECURSIVE FetchBodyInParts(_, _, _)
+RECURSIVE FetchPart(_, _)
+RECURSIVE FetchBodyEnd(_, _)
 RECURSIVE FetchResponse(_, _)
 RECURSIVE WebFetched(_, _)
 RECURSIVE WebFetchGot(_, _)
@@ -3046,6 +3052,7 @@ RECURSIVE HtmlSerialized(_, _, _)
 RECURSIVE Element_get_innerHTML(_, _)
 RECURSIVE ShadowRoot_get_innerHTML(_, _)
 RECURSIVE Element_get_outerHTML(_, _)
+RECURSIVE HtmlReplaceWith(_, _)
 RECURSIVE Element_set_innerHTML(_, _, _)
 RECURSIVE ShadowRoot_set_innerHTML(_, _, _)
 RECURSIVE HtmlBodyFor(_, _)
@@ -3126,6 +3133,7 @@ RECURSIVE WebAlphaText(_)
 RECURSIVE CssColorText(_)
 RECURSIVE WebHasAttr(_, _, _)
 RECURSIVE WebStripSpaces(_)
+RECURSIVE WebIsScript(_, _)
 RECURSIVE WebScriptType(_, _)
 RECURSIVE WebIsForWindow(_, _)
 RECURSIVE WebFlag(_, _, _)
@@ -3328,6 +3336,8 @@ RECURSIVE WebOpenPage(_, _, _, _)
 RECURSIVE WebFrameOf(_, _)
 RECURSIVE WebFrames(_, _)
 RECURSIVE WebNavigateTo(_, _, _, _)
+RECURSIVE WebHtmlSource(_)
+RECURSIVE WebHasXmlType(_)
 RECURSIVE WebNavigatePage(_, _, _)
 RECURSIVE WebRunNavigation(_, _)
 RECURSIVE WebConnectFrame(_, _)
@@ -4807,6 +4817,7 @@ RECURSIVE HTMLImageElement_factory(_, _, _)
 RECURSIVE HTMLAudioElement_factory(_, _, _)
 RECURSIVE NetFail(_)
 RECURSIVE NetGive(_, _, _, _, _, _, _)
+RECURSIVE NetGone(_, _)
 RECURSIVE NetUrl(_)
 RECURSIVE NetIsHttp(_)
 RECURSIVE NetIsSame(_, _)
@@ -4832,11 +4843,103 @@ RECURSIVE NetTime(_)
 RECURSIVE NetIsKnown(_, _)
 RECURSIVE NetPreflight(_, _)
 RECURSIVE NetSend(_, _)
+RECURSIVE WebAnswerFile(_)
 RECURSIVE NetIsNear(_, _)
 RECURSIVE NetMetadata(_, _)
 RECURSIVE FetchStatusText(_)
 RECURSIVE FetchHasBadPort(_)
 RECURSIVE WebDataType(_)
+RECURSIVE XMLHttpRequest_new(_, _, _)
+RECURSIVE Xhr(_, _)
+RECURSIVE XMLHttpRequest_get_readyState(_, _)
+RECURSIVE XMLHttpRequest_get_upload(_, _)
+RECURSIVE XhrChanged(_, _)
+RECURSIVE XMLHttpRequest_open(_, _, _)
+RECURSIVE XMLHttpRequest_setRequestHeader(_, _, _)
+RECURSIVE XMLHttpRequest_get_timeout(_, _)
+RECURSIVE XMLHttpRequest_set_timeout(_, _, _)
+RECURSIVE XhrTimer(_, _)
+RECURSIVE XhrTimedOut(_, _)
+RECURSIVE XMLHttpRequest_get_withCredentials(_, _)
+RECURSIVE XMLHttpRequest_set_withCredentials(_, _, _)
+RECURSIVE XhrUtf8(_)
+RECURSIVE XMLHttpRequest_send(_, _, _)
+RECURSIVE XhrWait(_, _, _)
+RECURSIVE XhrRun(_, _)
+RECURSIVE XhrLength(_)
+RECURSIVE XhrGot(_, _)
+RECURSIVE XhrPart(_, _)
+RECURSIVE XhrEnd(_, _)
+RECURSIVE XhrFinish(_, _)
+RECURSIVE XhrFail(_, _, _)
+RECURSIVE XMLHttpRequest_abort(_, _, _)
+RECURSIVE XMLHttpRequest_get_responseURL(_, _)
+RECURSIVE XMLHttpRequest_get_status(_, _)
+RECURSIVE XMLHttpRequest_get_statusText(_, _)
+RECURSIVE XMLHttpRequest_getResponseHeader(_, _, _)
+RECURSIVE XMLHttpRequest_getAllResponseHeaders(_, _, _)
+RECURSIVE XMLHttpRequest_overrideMimeType(_, _, _)
+RECURSIVE XMLHttpRequest_get_responseType(_, _)
+RECURSIVE XMLHttpRequest_set_responseType(_, _, _)
+RECURSIVE XhrOwnMime(_)
+RECURSIVE XhrMime(_)
+RECURSIVE XhrEncoding(_)
+RECURSIVE MimeIsXml(_)
+RECURSIVE XhrDeclared(_, _)
+RECURSIVE XhrText(_, _)
+RECURSIVE XhrIsText(_)
+RECURSIVE XMLHttpRequest_get_responseText(_, _)
+RECURSIVE XhrDocument(_, _)
+RECURSIVE XMLHttpRequest_get_responseXML(_, _)
+RECURSIVE XMLHttpRequest_get_response(_, _)
+RECURSIVE XmlIsChar(_)
+RECURSIVE XmlNewlines(_)
+RECURSIVE XmlStart(_, _)
+RECURSIVE XmlBad(_)
+RECURSIVE XmlEvent(_, _, _)
+RECURSIVE XmlIs(_, _)
+RECURSIVE XmlFind(_, _, _)
+RECURSIVE XmlRun(_)
+RECURSIVE XmlEvents(_, _)
+RECURSIVE XmlStep(_)
+RECURSIVE XmlNameEnd(_, _)
+RECURSIVE XmlInstruction(_)
+RECURSIVE XmlType(_)
+RECURSIVE XmlLiteral(_, _)
+RECURSIVE XmlSubset(_, _, _)
+RECURSIVE XmlMarkupEnd(_, _)
+RECURSIVE XmlExpand(_, _, _)
+RECURSIVE XmlExpandFrom(_, _, _, _, _, _)
+RECURSIVE XmlCode(_)
+RECURSIVE XmlClose(_)
+RECURSIVE XmlAttributes(_, _, _)
+RECURSIVE XmlName(_)
+RECURSIVE XmlIsQualified(_)
+RECURSIVE XmlSpaceOf(_, _)
+RECURSIVE XmlOpen(_)
+RECURSIVE XmlOrNull(_)
+RECURSIVE XmlBuild(_, _, _)
+RECURSIVE XmlBuildPage(_, _, _)
+RECURSIVE XmlBuildWith(_, _, _, _)
+RECURSIVE XmlParseDocument(_, _, _, _)
+RECURSIVE XmlDocument(_, _, _, _)
+RECURSIVE XmlScope(_, _)
+RECURSIVE XmlFragment(_, _, _)
+RECURSIVE XmlEscape(_, _)
+RECURSIVE XmlPrefix(_, _, _)
+RECURSIVE XmlHolds(_, _, _)
+RECURSIVE XmlAreChars(_)
+RECURSIVE XmlGiven(_, _)
+RECURSIVE XmlUnitsOf(_)
+RECURSIVE XmlOneText(_, _, _)
+RECURSIVE XmlOut(_, _, _, _, _)
+RECURSIVE XmlOutEach(_, _, _, _, _)
+RECURSIVE XmlOutElement(_, _, _, _, _)
+RECURSIVE XmlOutAttribute(_, _, _)
+RECURSIVE XmlOneOf(_, _)
+RECURSIVE XmlSerialize(_, _)
+RECURSIVE XMLSerializer_new(_, _, _)
+RECURSIVE XMLSerializer_serializeToString(_, _, _)
 
 WebInterfaces ==
   << [name |-> "ANGLE_instanced_arrays", units |-> N("ANGLE_instanced_arrays"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
@@ -27044,6 +27147,7 @@ CssGenericFamilies ==
   {N("serif"), N("sans-serif"), N("cursive"), N("fantasy"), N("monospace"), N("system-ui"), N("math"), N("emoji"), N("fangsong"), N("ui-serif"), N("ui-sans-serif"), N("ui-monospace"), N("ui-rounded"), N("default")}
 CssPairs ==
   (N("gap") :> TRUE) @@ (N("pause") :> TRUE) @@ (N("place-content") :> TRUE) @@ (N("place-items") :> TRUE) @@ (N("place-self") :> TRUE)
+WebNoSource == WebHtmlSource(<<>>)
 WebErrorNames ==
   [Error |-> SV("Error"), EvalError |-> SV("EvalError"), RangeError |-> SV("RangeError"), ReferenceError |-> SV("ReferenceError"),
    SyntaxError |-> SV("SyntaxError"), TypeError |-> SV("TypeError"), URIError |-> SV("URIError")]
@@ -27488,6 +27592,17 @@ WebAutofillContact == {N("tel"), N("tel-country-code"), N("tel-national"), N("te
 NetPolicies ==
   {N("no-referrer"), N("no-referrer-when-downgrade"), N("same-origin"), N("origin"), N("strict-origin"), N("origin-when-cross-origin"), N("strict-origin-when-cross-origin"), N("unsafe-url")}
 FetchBadPorts == {0, 1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79, 87, 95, 101, 102, 103, 104, 109, 110, 111, 113, 115, 117, 119, 123, 135, 137, 139, 143, 161, 179, 389, 427, 465, 512, 513, 514, 515, 526, 530, 531, 532, 540, 548, 554, 556, 563, 587, 601, 636, 989, 990, 993, 995, 1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080}
+XhrNoResponse == [kind |-> "error", status |-> 0, text |-> <<>>, list |-> <<>>, bytes |-> Absent, urls |-> <<>>, rest |-> Absent]
+XhrStates == [unsent |-> 0, opened |-> 1, headers |-> 2, loading |-> 3, done |-> 4]
+XmlSpace == {9, 10, 13, 32}
+XmlKnownTypes ==
+  {N("-//W3C//DTD XHTML 1.0 Transitional//EN"), N("-//W3C//DTD XHTML 1.1//EN"), N("-//W3C//DTD XHTML 1.0 Strict//EN"), N("-//W3C//DTD XHTML 1.0 Frameset//EN"), N("-//W3C//DTD XHTML Basic 1.0//EN"),
+   N("-//W3C//DTD XHTML 1.1 plus MathML 2.0//EN"), N("-//W3C//DTD XHTML 1.1 plus MathML 2.0 plus SVG 1.1//EN"), N("-//W3C//DTD MathML 2.0//EN"), N("-//WAPFORUM//DTD XHTML Mobile 1.0//EN")}
+XmlTypes == {N("text/xml"), N("application/xml"), N("application/xhtml+xml"), N("image/svg+xml")}
+XmlErrorEvents ==
+  <<[k |-> "open", element |-> [name |-> N("parsererror"), prefix |-> <<>>, local |-> N("parsererror"), ns |-> N("http://www.mozilla.org/newlayout/xml/parsererror.xml")], attributes |-> <<>>],
+    [k |-> "text", text |-> N("The document isn't well-formed XML.")], [k |-> "close"]>>
+XmlFirstMap == <<<<WebXmlNamespace, N("xml")>>>>
 
 WebPairs(s, this, name) ==
   CASE name = "FormData" -> FormData_pairs(s, this)
@@ -35897,14 +36012,38 @@ WebXMLHttpRequestEventTargetBuiltin(s, f, m, this, args, nt) ==
     [] m = "set onloadend" -> IF ~WebIs(s, this, "XMLHttpRequestEventTarget") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("loadend"), Val(r))
     [] OTHER -> WebStop(<<"XMLHttpRequestEventTarget", m>>)
 WebXMLHttpRequestBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "get onreadystatechange" -> IF ~WebIs(s, this, "XMLHttpRequest") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("readystatechange"))
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "XMLHttpRequest", args, nt, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE XMLHttpRequest_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get onreadystatechange" -> IF ~WebIs(s, this, "XMLHttpRequest") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("readystatechange"))
     [] m = "set onreadystatechange" -> IF ~WebIs(s, this, "XMLHttpRequest") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("readystatechange"), Val(r))
+    [] m = "get readyState" -> IF ~WebIs(s, this, "XMLHttpRequest") THEN ThrowTypeError(s) ELSE XMLHttpRequest_get_readyState(s, this)
+    [] m = "get timeout" -> IF ~WebIs(s, this, "XMLHttpRequest") THEN ThrowTypeError(s) ELSE XMLHttpRequest_get_timeout(s, this)
+    [] m = "set timeout" -> IF ~WebIs(s, this, "XMLHttpRequest") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE XMLHttpRequest_set_timeout(r.s, this, Val(r))
+    [] m = "get withCredentials" -> IF ~WebIs(s, this, "XMLHttpRequest") THEN ThrowTypeError(s) ELSE XMLHttpRequest_get_withCredentials(s, this)
+    [] m = "set withCredentials" -> IF ~WebIs(s, this, "XMLHttpRequest") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE XMLHttpRequest_set_withCredentials(r.s, this, Val(r))
+    [] m = "get upload" -> IF ~WebIs(s, this, "XMLHttpRequest") THEN ThrowTypeError(s) ELSE XMLHttpRequest_get_upload(s, this)
+    [] m = "get responseURL" -> IF ~WebIs(s, this, "XMLHttpRequest") THEN ThrowTypeError(s) ELSE XMLHttpRequest_get_responseURL(s, this)
+    [] m = "get status" -> IF ~WebIs(s, this, "XMLHttpRequest") THEN ThrowTypeError(s) ELSE XMLHttpRequest_get_status(s, this)
+    [] m = "get statusText" -> IF ~WebIs(s, this, "XMLHttpRequest") THEN ThrowTypeError(s) ELSE XMLHttpRequest_get_statusText(s, this)
+    [] m = "get responseType" -> IF ~WebIs(s, this, "XMLHttpRequest") THEN ThrowTypeError(s) ELSE XMLHttpRequest_get_responseType(s, this)
+    [] m = "set responseType" -> IF ~WebIs(s, this, "XMLHttpRequest") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "enum", name |-> "XMLHttpRequestResponseType"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE XMLHttpRequest_set_responseType(r.s, this, Val(r))
+    [] m = "get response" -> IF ~WebIs(s, this, "XMLHttpRequest") THEN ThrowTypeError(s) ELSE XMLHttpRequest_get_response(s, this)
+    [] m = "get responseText" -> IF ~WebIs(s, this, "XMLHttpRequest") THEN ThrowTypeError(s) ELSE XMLHttpRequest_get_responseText(s, this)
+    [] m = "get responseXML" -> IF ~WebIs(s, this, "XMLHttpRequest") THEN ThrowTypeError(s) ELSE XMLHttpRequest_get_responseXML(s, this)
+    [] m = "open" -> LET r == WebOperation(s, "XMLHttpRequest", FALSE, this, args, <<<<[t |-> [k |-> "ByteString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "ByteString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "boolean"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "USVString", isNullEmpty |-> FALSE]], opt |-> TRUE, rest |-> FALSE, default |-> Null], [t |-> [k |-> "nullable", t |-> [k |-> "USVString", isNullEmpty |-> FALSE]], opt |-> TRUE, rest |-> FALSE, default |-> Null]>>>>) IN IF IsAbrupt(r) THEN r ELSE XMLHttpRequest_open(r.s, Val(r).this, Val(r).args)
+    [] m = "setRequestHeader" -> LET r == WebOperation(s, "XMLHttpRequest", FALSE, this, args, <<<<[t |-> [k |-> "ByteString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "ByteString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE XMLHttpRequest_setRequestHeader(r.s, Val(r).this, Val(r).args)
+    [] m = "send" -> LET r == WebOperation(s, "XMLHttpRequest", FALSE, this, args, <<<<[t |-> [k |-> "nullable", t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Document"], [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Blob"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], [k |-> "interface", name |-> "FormData"], [k |-> "interface", name |-> "URLSearchParams"], [k |-> "USVString", isNullEmpty |-> FALSE]>>]>>]], opt |-> TRUE, rest |-> FALSE, default |-> Null]>>>>) IN IF IsAbrupt(r) THEN r ELSE XMLHttpRequest_send(r.s, Val(r).this, Val(r).args)
+    [] m = "abort" -> LET r == WebOperation(s, "XMLHttpRequest", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE XMLHttpRequest_abort(r.s, Val(r).this, Val(r).args)
+    [] m = "getResponseHeader" -> LET r == WebOperation(s, "XMLHttpRequest", FALSE, this, args, <<<<[t |-> [k |-> "ByteString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE XMLHttpRequest_getResponseHeader(r.s, Val(r).this, Val(r).args)
+    [] m = "getAllResponseHeaders" -> LET r == WebOperation(s, "XMLHttpRequest", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE XMLHttpRequest_getAllResponseHeaders(r.s, Val(r).this, Val(r).args)
+    [] m = "overrideMimeType" -> LET r == WebOperation(s, "XMLHttpRequest", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE XMLHttpRequest_overrideMimeType(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"XMLHttpRequest", m>>)
 WebXMLHttpRequestUploadBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"XMLHttpRequestUpload", m>>)
 WebXMLSerializerBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"XMLSerializer", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "XMLSerializer", args, nt, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE XMLSerializer_new(r.s, Val(r).this, Val(r).args)
+    [] m = "serializeToString" -> LET r == WebOperation(s, "XMLSerializer", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE XMLSerializer_serializeToString(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"XMLSerializer", m>>)
 WebXPathEvaluatorBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"XPathEvaluator", m>>)
 WebXPathExpressionBuiltin(s, f, m, this, args, nt) ==
@@ -37687,6 +37826,13 @@ WebRunTask(s, timer) ==
     [] task.kind = "fire" -> SetWebPage(WebFire(s, task.element, task.type).s, [delays |-> WebPage(s).delays \ {task.element}])
     [] task.kind = "hashChange" -> WebHashChange(s, task)
     [] task.kind = "fetched" -> WebFetched(s, task)
+    [] task.kind = "xhr" -> XhrRun(s, task)
+    [] task.kind = "xhrGot" -> XhrGot(s, task)
+    [] task.kind = "xhrPart" -> XhrPart(s, task)
+    [] task.kind = "xhrEnd" -> XhrEnd(s, task)
+    [] task.kind = "bodyPart" -> WebLeaveScript(Ok(FetchPart(WebEnterScript(s), task), Undefined)).s
+    [] task.kind = "bodyEnd" -> WebLeaveScript(Ok(FetchBodyEnd(WebEnterScript(s), task), Undefined)).s
+    [] task.kind = "xhrTimeout" -> XhrTimedOut(s, task)
     [] task.kind = "fetchGot" -> WebFetchGot(s, task)
     [] task.kind = "fetchLater" -> WebRunLater(s, task)
     [] task.kind = "replaced" -> CssReplaceDone(s, task)
@@ -38263,7 +38409,8 @@ Node_compareDocumentPosition(s, this, a) ==
                   [] OTHER -> 4))
 WebCloneOne(s, node, doc, fallback) ==
   LET slots == O(s, node).slots
-      copied == WebNewDocument(s, slots.iface, slots.type, slots.contentType, slots.url)
+      made == WebNewDocument(s, slots.iface, slots.type, slots.contentType, slots.url)
+      copied == IF "aboutBase" \in DOMAIN slots THEN [made EXCEPT !.s = SetSlots(@, made.v, [aboutBase |-> slots.aboutBase])] ELSE made
   IN
   IF WebIs(s, node, "Document")
   THEN IF WebIsScoped(s, WebDocumentRegistry(s, node)) THEN [copied EXCEPT !.s = SetSlots(@, copied.v, [registry |-> slots.registry])] ELSE copied
@@ -38803,7 +38950,13 @@ WebNewPageDocument(s, url) ==
       s1 == IF old = Null THEN s ELSE SetSlots(s, old, [page |-> 0])
       doc == WebNewDocument(s1, "Document", "html", N("text/html"), url)
       registry == WebNewRegistry(doc.s, FALSE)
-  IN [s |-> SetWebPage(SetSlots(registry.s, doc.v, [page |-> s.realmId, registry |-> registry.v]), [document |-> doc.v]), v |-> doc.v]
+      page == WebPage(s)
+      from == CASE url \notin {N("about:blank"), N("about:srcdoc")} -> Null
+                [] page.container # Null -> O(s, page.container).slots.doc
+                [] page.opener # Null -> WebPageAt(s, WebPageOf(s, page.opener)).document
+                [] OTHER -> Null
+      based == IF from = Null THEN registry.s ELSE SetSlots(registry.s, doc.v, [aboutBase |-> WebBaseUrl(s, from)])
+  IN [s |-> SetWebPage(SetSlots(based, doc.v, [page |-> s.realmId, registry |-> registry.v, charset |-> "UTF-8"]), [document |-> doc.v]), v |-> doc.v]
 Window_get_document(s, this) == Ok(s, WebPage(s).document)
 WebSetText(s, element, local, units) == Ok(WebPutAttr(s, element, Null, Null, local, units), Undefined)
 WebDropAttr(s, element, local) ==
@@ -40809,9 +40962,10 @@ Document_get_defaultView(s, this) == Ok(s, IF WebIsActive(s, this) THEN WebWindo
 Document_get_URL(s, this) == Ok(s, Str(O(s, this).slots.url))
 Document_get_documentURI(s, this) == Ok(s, Str(O(s, this).slots.url))
 Document_get_compatMode(s, this) == Ok(s, IF WebMode(s, this) = "quirks" THEN SV("BackCompat") ELSE SV("CSS1Compat"))
-Document_get_characterSet(s, this) == Ok(s, SV("UTF-8"))
-Document_get_charset(s, this) == Ok(s, SV("UTF-8"))
-Document_get_inputEncoding(s, this) == Ok(s, SV("UTF-8"))
+WebCharset(s, doc) == WebSlotOr(s, doc, "charset", "UTF-8")
+Document_get_characterSet(s, this) == Ok(s, Str(EncodingNamed[WebCharset(s, this)].units))
+Document_get_charset(s, this) == Document_get_characterSet(s, this)
+Document_get_inputEncoding(s, this) == Document_get_characterSet(s, this)
 Document_get_contentType(s, this) == Ok(s, Str(O(s, this).slots.contentType))
 Document_get_doctype(s, this) ==
   LET found == SelectSeq(WebChildren(s, this), LAMBDA child : WebIs(s, child, "DocumentType")) IN Ok(s, IF found = <<>> THEN Null ELSE found[1])
@@ -41129,14 +41283,7 @@ WebPageUrl(s) == WebDocumentUrl(s, WebPage(s).document)
 WebBaseElement(s, doc) ==
   IF ~WebState(s).hasBase THEN <<>>
   ELSE SelectSeq(WebDescendants(s, doc), LAMBDA node : WebIsHtml(s, node, {N("base")}) /\ WebAttrOrAbsent(s, node, N("href")) # Absent)
-WebFallbackBaseUrl(s, doc) ==
-  LET page == WebPageAt(s, IF WebIsActive(s, doc) THEN WebPageOf(s, doc) ELSE s.realmId)
-      from == CASE O(s, doc).slots.url \notin {N("about:blank"), N("about:srcdoc")} -> doc
-                [] ~WebIsActive(s, doc) -> page.document
-                [] page.container # Null -> O(s, page.container).slots.doc
-                [] page.opener # Null -> WebPageAt(s, WebPageOf(s, page.opener)).document
-                [] OTHER -> doc
-  IN IF from = doc THEN WebDocumentUrl(s, doc) ELSE WebBaseUrl(s, from)
+WebFallbackBaseUrl(s, doc) == LET slots == O(s, doc).slots IN IF "aboutBase" \in DOMAIN slots THEN slots.aboutBase ELSE WebDocumentUrl(s, doc)
 WebOriginUrl(s) == IF WebPageUrl(s).scheme = N("about") THEN WebFallbackBaseUrl(s, WebPage(s).document) ELSE WebPageUrl(s)
 WebBaseUrl(s, doc) ==
   LET bases == WebBaseElement(s, doc)
@@ -41144,7 +41291,18 @@ WebBaseUrl(s, doc) ==
       parsed == WebParseUrl(WebAttrOrAbsent(s, bases[1], N("href")), fallback)
   IN IF bases = <<>> THEN fallback
      ELSE IF ~parsed.ok \/ parsed.url.scheme \in {N("data"), N("javascript")} THEN fallback ELSE parsed.url
-WebEncodingParse(s, doc, units) == WebParseUrl(units, WebBaseUrl(s, doc))
+WebEncodingParse(s, doc, units) ==
+  LET charset == WebCharset(s, doc)
+      base == WebBaseUrl(s, doc)
+      hash == WebFirstOf(units, {35}, 1)
+      mark == WebFirstOf(units, {63}, 1)
+      Miss(point) == N("%26%23") \o IntUnits(point) \o N("%3B")
+      Octet(c) == IF c < 128 THEN <<c>> ELSE <<37, HexDigit(c \div 16), HexDigit(c % 16)>>
+      query == ConcatMap(EncodingEncode(charset, WebScalars(SubSeq(units, mark, hash - 1)), Miss), Octet)
+      plain == WebParseUrl(units, base)
+      isPlain == charset = "UTF-8" \/ mark >= hash \/ (\A i \in DOMAIN units : units[i] < 128)
+  IN IF isPlain THEN plain ELSE IF ~plain.ok \/ plain.url.scheme \notin {N("http"), N("https"), N("file"), N("ftp")} THEN plain
+     ELSE WebParseUrl(SubSeq(units, 1, mark - 1) \o query \o SubSeq(units, hash, Len(units)), base)
 Node_get_baseURI(s, this) ==
   Ok(s, Str(WebWriteUrl(WebBaseUrl(s, O(s, this).slots.doc))))
 Window_get_location(s, this) == WebSame(s, WebPage(s).document, "location", "Location", <<>>)
@@ -41573,7 +41731,7 @@ WebDataResource(units) ==
       bare == IF isBase64 THEN WebStrip(SubSeq(type, 1, Len(type) - 6)) ELSE type
       mime == IF isBase64 /\ bare # <<>> THEN SubSeq(bare, 1, Len(bare) - 1) ELSE bare
   IN IF commas = {} THEN Absent ELSE IF decoded = Absent THEN Absent
-     ELSE [type |-> WebLower(WebSplitOn(IF mime = <<>> \/ mime[1] = 59 THEN N("text/plain") \o mime ELSE mime, 59)[1]), status |-> 200, text |-> WebUtf8Decode(decoded), bytes |-> decoded, code |-> 0]
+     ELSE [type |-> WebLower(WebSplitOn(IF mime = <<>> \/ mime[1] = 59 THEN N("text/plain") \o mime ELSE mime, 59)[1]), status |-> 200, statusText |-> Absent, list |-> <<>>, charset |-> N("utf-8"), text |-> WebUtf8Decode(decoded), bytes |-> decoded, code |-> 0]
 FetchGet(list, name) ==
   LET found == SelectSeq(list, LAMBDA x : WebLower(x[1]) = name) IN IF found = <<>> THEN Absent ELSE JoinUnits([i \in DOMAIN found |-> found[i][2]], <<44, 32>>)
 FetchHas(list, name) == \E i \in DOMAIN list : WebLower(list[i][1]) = WebLower(name)
@@ -41738,24 +41896,28 @@ FetchParseForm(s, mime, bytes) ==
       boundary == MimeParameter(mime, N("boundary"))
   IN CASE mime = Absent -> [s |-> s, entries |-> Absent]
        [] MimeEssence(mime) = N("application/x-www-form-urlencoded") -> [s |-> s, entries |-> [i \in DOMAIN pairs |-> [name |-> pairs[i][1], value |-> Str(pairs[i][2])]]]
-       [] MimeEssence(mime) = N("multipart/form-data") /\ boundary # Absent -> FetchParts(s, bytes, N("--") \o boundary, 1, <<>>)
+       [] MimeEssence(mime) = N("multipart/form-data") /\ boundary # Absent -> FetchEntries(s, FetchParts(bytes, N("--") \o boundary, 1, <<>>))
        [] OTHER -> [s |-> s, entries |-> Absent]
-FetchParts(s, bytes, mark, i, acc) ==
+FetchAt(units, i, count) == SubSeq(units, i, IF i + count - 1 > Len(units) THEN Len(units) ELSE i + count - 1)
+FetchParts(bytes, mark, i, acc) ==
   LET next == i + Len(mark)
       line == WebSkip(bytes, next, {9, 32})
       head == FetchFind(bytes, <<13, 10, 13, 10>>, line)
-      end == FetchFind(bytes, <<13, 10>> \o mark, head + 2)
+      end == IF head = 0 THEN 0 ELSE FetchFind(bytes, <<13, 10>> \o mark, head + 2)
       fields == FetchFields(WebSplitOn(SelectSeq(SubSeq(bytes, line + 2, head - 1), LAMBDA c : c # 13), 10))
-      data == SubSeq(bytes, head + 4, end - 1)
-      file == FileMake(Tick(s), data, IF fields.type = Absent THEN N("text/plain") ELSE fields.type, Str(fields.filename), Num(SystemTime(s)))
-      entry == IF fields.filename = Absent THEN Str(WebUtf8Decode(data)) ELSE file.v
-      Fail == [s |-> s, entries |-> Absent]
-  IN CASE i + Len(mark) - 1 > Len(bytes) -> Fail
-       [] SubSeq(bytes, i, next - 1) # mark -> Fail
-       [] SubSeq(bytes, next, next + 1) = <<45, 45>> -> [s |-> s, entries |-> IF SubSeq(bytes, next + 2, next + 3) \in {<<>>, <<13, 10>>} THEN acc ELSE Absent]
-       [] SubSeq(bytes, line, line + 1) # <<13, 10>> \/ head = 0 -> Fail
-       [] end = 0 \/ fields.name = Absent -> Fail
-       [] OTHER -> FetchParts(IF fields.filename = Absent THEN s ELSE file.s, bytes, mark, end + 2, Append(acc, [name |-> fields.name, value |-> entry]))
+      part == [name |-> fields.name, filename |-> fields.filename, type |-> fields.type, bytes |-> SubSeq(bytes, head + 4, end - 1)]
+  IN CASE i + Len(mark) - 1 > Len(bytes) -> Absent
+       [] FetchAt(bytes, i, Len(mark)) # mark -> Absent
+       [] FetchAt(bytes, next, 2) = <<45, 45>> -> IF FetchAt(bytes, next + 2, 2) \in {<<>>, <<13, 10>>} THEN acc ELSE Absent
+       [] FetchAt(bytes, line, 2) # <<13, 10>> \/ head = 0 -> Absent
+       [] end = 0 \/ fields.name = Absent -> Absent
+       [] OTHER -> FetchParts(bytes, mark, end + 2, Append(acc, part))
+FetchEntries(s, parts) ==
+  LET Step(acc, part) ==
+        LET file == FileMake(Tick(acc.s), part.bytes, IF part.type = Absent THEN N("text/plain") ELSE part.type, Str(part.filename), Num(SystemTime(acc.s)))
+            isText == part.filename = Absent
+        IN [s |-> IF isText THEN acc.s ELSE file.s, entries |-> Append(acc.entries, [name |-> part.name, value |-> IF isText THEN Str(WebUtf8Decode(part.bytes)) ELSE file.v])]
+  IN IF parts = Absent THEN [s |-> s, entries |-> Absent] ELSE WebFold(Step, [s |-> s, entries |-> <<>>], parts)
 FetchFields(lines) ==
   LET Step(acc, line) ==
         LET colon == WebFirstOf(line, {58}, 1)
@@ -41912,10 +42074,10 @@ Response_clone(s, this, a) ==
       made == WebAlloc(headers.s, "Response", [body |-> body.second, headers |-> headers.v] @@ slots)
   IN IF FetchIsUnusable(s, this) THEN ThrowTypeError(s) ELSE Ok(made.s, made.v)
 FetchPlan(s, request, bytes) == LET slots == O(s, request).slots IN
-  [urls |-> <<slots.url>>, method |-> slots.method, list |-> LET list == FetchList(s, slots.headers) IN IF FetchHas(list, N("accept")) THEN list ELSE Append(list, <<N("Accept"), N("*/*")>>),
+  [urls |-> <<slots.url>>, method |-> slots.method, list |-> LET list == FetchList(s, slots.headers) IN list \o (IF FetchHas(list, N("accept")) THEN <<>> ELSE <<<<N("Accept"), N("*/*")>>>>) \o (IF FetchHas(list, N("accept-language")) THEN <<>> ELSE <<<<N("Accept-Language"), N("en-US,en;q=0.5")>>>>),
    body |-> bytes, hasSource |-> IF slots.body = Null THEN TRUE ELSE slots.body.source # Absent, mode |-> slots.mode.value, credentials |-> slots.credentials.value, cache |-> slots.cache.value,
    redirect |-> slots.redirect.value, referrer |-> slots.referrer, policy |-> slots.referrerPolicy.value, destination |-> slots.destination.value, integrity |-> slots.integrity.value,
-   keepalive |-> slots.keepalive, origin |-> WebOriginUrl(s), taint |-> "basic", isTainted |-> FALSE, isPassword |-> FALSE, count |-> 0]
+   keepalive |-> slots.keepalive, origin |-> WebOriginUrl(s), taint |-> "basic", isTainted |-> FALSE, isPassword |-> FALSE, isUpload |-> FALSE, count |-> 0, inFlight |-> 0]
 FetchStart(s, a) ==
   LET made == WebAlloc(s, "Request", <<>>) IN Request_new(made.s, made.v, a)
 Window_fetch(s, this, a) ==
@@ -41941,16 +42103,40 @@ FetchAborted(s, cell, reason) ==
       IsOpen(state, body) == IF body = Null THEN FALSE ELSE Slots(state, body.stream).state = "readable"
       s1 == StreamReject(SetSlots(s, cell, [isDone |-> TRUE]), slots.promise, reason)
       s2 == IF IsOpen(s1, request) THEN LET canceled == ReadableCancel(s1, request.stream, reason) IN StreamHandled(canceled.s, canceled.v) ELSE s1
-  IN IF IsOpen(s2, response) THEN ControllerFail(s2, Slots(s2, response.stream).controller, reason) ELSE s2
+      controller == Slots(s2, response.stream).controller
+      cancel == Slots(s2, controller).cancel
+      s3 == IF cancel.kind = "parts" THEN NetGone(s2, Slots(s2, cancel.cell).rest) ELSE s2
+  IN IF IsOpen(s2, response) THEN ControllerFail(s3, controller, reason) ELSE s2
+FetchBodyInParts(s, bytes, rest) ==
+  LET cell == StreamCell(s, [stream |-> Null, rest |-> rest])
+      Run(op) == [kind |-> "parts", op |-> op, cell |-> cell.v]
+      made == ReadableCreateBytes(cell.s, Run("pull"), Run("cancel"), PosZero)
+      s1 == SetSlots(made.s, cell.v, [stream |-> made.v])
+      s2 == IF bytes = <<>> THEN s1 ELSE FetchPart(s1, [cell |-> cell.v, bytes |-> bytes])
+      s3 == WebFold(LAMBDA state, part : WebAddTimer(state, NumFromInt(part.at), [kind |-> "bodyPart", cell |-> cell.v, bytes |-> part.bytes]).s, s2, rest.parts)
+  IN [s |-> IF rest.end.kind = "never" THEN s3 ELSE WebAddTimer(s3, NumFromInt(rest.end.at), [kind |-> "bodyEnd", cell |-> cell.v, isError |-> rest.end.kind = "error"]).s, v |-> made.v]
+FetchPart(s, task) ==
+  LET stream == Slots(s, Slots(s, task.cell).stream)
+      view == StreamBytes(s, task.bytes)
+  IN IF stream.state # "readable" THEN s ELSE ByteEnqueue(view.s, stream.controller, view.v).s
+FetchBodyEnd(s, task) ==
+  LET stream == Slots(s, Slots(s, task.cell).stream)
+      c == stream.controller
+      e == StreamTypeError(s)
+      closed == ByteClose(s, c).s
+  IN IF stream.state # "readable" THEN s ELSE IF task.isError THEN ControllerFail(e.s, c, e.v) ELSE IF Slots(closed, c).pulls = <<>> THEN closed ELSE ByteRespond(closed, c, 0).s
 FetchResponse(s, r) ==
-  LET body == ReadableOfBytes(s, r.bytes)
+  LET body == IF r.rest = Absent THEN ReadableOfBytes(s, r.bytes) ELSE FetchBodyInParts(s, r.bytes, r.rest)
       kinds == [basic |-> SV("basic"), cors |-> SV("cors"), opaque |-> SV("opaque"), opaqueredirect |-> SV("opaqueredirect")]
       slots == [kind |-> kinds[r.kind], url |-> IF r.urls = <<>> THEN Null ELSE r.urls[Len(r.urls)], isRedirected |-> Len(r.urls) > 1, status |-> r.status, statusText |-> Str(r.text),
                 body |-> IF r.bytes = Absent THEN Null ELSE [stream |-> body.v, source |-> Absent]]
   IN FetchNewResponse(IF r.bytes = Absent THEN s ELSE body.s, slots, r.list, "immutable")
 WebFetched(s, task) ==
-  LET got == NetFetch(SetWebState(s, [netDelay |-> 0]), task.plan)
-      later == [kind |-> "fetchGot", cell |-> task.cell, r |-> got.r]
+  LET tasks == SelectSeq(WebState(s).tasks, LAMBDA x : x.task.kind = "fetchGot")
+      inFlight == WebFold(LAMBDA acc, x : acc + x.task.size, 0, tasks)
+      got == NetFetch(SetWebState(s, [netDelay |-> 0]), [task.plan EXCEPT !.inFlight = inFlight])
+      size == IF task.plan.keepalive /\ task.plan.body # Absent THEN Len(task.plan.body) ELSE 0
+      later == [kind |-> "fetchGot", cell |-> task.cell, r |-> got.r, size |-> size]
       delay == WebState(got.s).netDelay
   IN IF Slots(s, task.cell).isDone THEN s ELSE IF task.plan.integrity # <<>> THEN WebStopWhere("a fetch with integrity metadata")
      ELSE IF delay = 0 THEN WebFetchGot(got.s, later) ELSE WebAddTimer(got.s, NumFromInt(delay), later).s
@@ -42960,7 +43146,8 @@ HtmlParseFragment(s, target, markup, hasShadows) ==
   IN [s |-> parsed.s, v |-> fragment.v]
 HtmlMarkup(v) == IF IsObject(v) THEN WebStopWhere("a trusted type") ELSE WebUnits(v)
 HtmlFragment(s, target, v) ==
-  IF ~WebIsHtmlDocument(s, O(s, target).slots.doc) THEN WebStopWhere("an XML fragment") ELSE HtmlParseFragment(s, target, HtmlMarkup(v), FALSE)
+  LET parsed == HtmlParseFragment(s, target, HtmlMarkup(v), FALSE) IN
+  IF WebIsHtmlDocument(s, O(s, target).slots.doc) THEN Ok(parsed.s, parsed.v) ELSE XmlFragment(s, target, HtmlMarkup(v))
 HtmlEscape(units, isAttribute) ==
   LET escaped == {38, 60, 62, 160} \cup (IF isAttribute THEN {34} ELSE {}) IN
   IF \A i \in DOMAIN units : units[i] \notin escaped THEN units
@@ -43014,15 +43201,17 @@ HtmlSerialize(s, node) == HtmlSerializeWith(s, node, [isSerializable |-> FALSE, 
 HtmlSerializeWith(s, node, options) ==
   IF HtmlIsVoid(s, node) THEN <<>>
   ELSE HtmlSerializeShadow(s, node, options) \o ConcatMap(WebChildren(s, IF WebIsHtml(s, node, {N("template")}) THEN O(s, node).slots.content ELSE node), LAMBDA child : HtmlSerializeOneWith(s, child, options))
-HtmlSerialized(s, this, units) == IF WebIsHtmlDocument(s, O(s, this).slots.doc) THEN Ok(s, Str(units)) ELSE WebStopWhere("a node's XML")
-Element_get_innerHTML(s, this) == HtmlSerialized(s, this, HtmlSerialize(s, this))
-ShadowRoot_get_innerHTML(s, this) == HtmlSerialized(s, this, HtmlSerialize(s, this))
-Element_get_outerHTML(s, this) == HtmlSerialized(s, this, HtmlSerializeOne(s, this))
+HtmlSerialized(s, this, isOuter) ==
+  LET xml == IF isOuter THEN XmlOneOf(s, this) ELSE XmlOutEach(s, WebChildren(s, IF WebIsHtml(s, this, {N("template")}) THEN O(s, this).slots.content ELSE this), Null, XmlFirstMap, 1) IN
+  IF WebIsHtmlDocument(s, O(s, this).slots.doc) THEN Ok(s, Str(IF isOuter THEN HtmlSerializeOne(s, this) ELSE HtmlSerialize(s, this)))
+  ELSE IF xml.ok THEN Ok(s, Str(xml.t)) ELSE WebThrow(s, "InvalidStateError")
+Element_get_innerHTML(s, this) == HtmlSerialized(s, this, FALSE)
+ShadowRoot_get_innerHTML(s, this) == HtmlSerialized(s, this, FALSE)
+Element_get_outerHTML(s, this) == HtmlSerialized(s, this, TRUE)
+HtmlReplaceWith(fragment, target) == IF IsAbrupt(fragment) THEN fragment ELSE Ok(WebReplaceAll(fragment.s, Val(fragment), target), Undefined)
 Element_set_innerHTML(s, this, v) ==
-  LET target == IF WebIsHtml(s, this, {N("template")}) THEN O(s, this).slots.content ELSE this
-      fragment == HtmlFragment(s, target, v)
-  IN Ok(WebReplaceAll(fragment.s, fragment.v, target), Undefined)
-ShadowRoot_set_innerHTML(s, this, v) == LET fragment == HtmlFragment(s, this, v) IN Ok(WebReplaceAll(fragment.s, fragment.v, this), Undefined)
+  LET target == IF WebIsHtml(s, this, {N("template")}) THEN O(s, this).slots.content ELSE this IN HtmlReplaceWith(HtmlFragment(s, target, v), target)
+ShadowRoot_set_innerHTML(s, this, v) == HtmlReplaceWith(HtmlFragment(s, this, v), this)
 HtmlBodyFor(s, node) == WebNewElement(s, O(s, node).slots.doc, WebHtmlNamespace, Null, N("body"))
 Element_set_outerHTML(s, this, v) ==
   LET parent == WebLink(s, this, "parent")
@@ -43031,7 +43220,8 @@ Element_set_outerHTML(s, this, v) ==
       fragment == IF isFragment THEN HtmlFragment(body.s, body.v, v) ELSE HtmlFragment(s, parent, v)
   IN CASE parent = Null -> Ok(s, Undefined)
        [] WebIs(s, parent, "Document") -> WebThrow(s, "NoModificationAllowedError")
-       [] OTHER -> WebDone(Node_replaceChild(fragment.s, parent, <<fragment.v, this>>))
+       [] IsAbrupt(fragment) -> fragment
+       [] OTHER -> WebDone(Node_replaceChild(fragment.s, parent, <<Val(fragment), this>>))
 Element_insertAdjacentHTML(s, this, a) ==
   LET where == WebLower(a[1].value)
       isOutside == where \in {N("beforebegin"), N("afterend")}
@@ -43045,13 +43235,16 @@ Element_insertAdjacentHTML(s, this, a) ==
                  [] OTHER -> WebLink(fragment.s, this, "next")
   IN CASE where \notin {N("beforebegin"), N("afterbegin"), N("beforeend"), N("afterend")} -> WebThrow(s, "SyntaxError")
        [] isOutside /\ (context = Null \/ WebIs(s, context, "Document")) -> WebThrow(s, "NoModificationAllowedError")
-       [] OTHER -> WebDone(WebPreInsert(fragment.s, fragment.v, context, child))
+       [] IsAbrupt(fragment) -> fragment
+       [] OTHER -> WebDone(WebPreInsert(fragment.s, Val(fragment), context, child))
 HTMLTemplateElement_get_content(s, this) == Ok(s, O(s, this).slots.content)
 DOMParser_new(s, this, a) == Ok(s, this)
 DOMParser_parseFromString(s, this, a) ==
-  LET doc == WebNewDocument(s, "Document", "html", N("text/html"), O(s, WebPage(s).document).slots.url)
+  LET url == WebInPage(s, WebHomeOf(s, this), LAMBDA t : [s |-> t, v |-> O(t, WebPage(t).document).slots.url]).v
+      doc == WebNewDocument(s, "Document", "html", N("text/html"), url)
       parsed == HtmlParse(HtmlNewParser(doc.s, doc.v, HtmlMarkup(a[1])))
-  IN IF a[2].value # N("text/html") THEN WebStopWhere("a parser of XML") ELSE Ok(parsed.s, doc.v)
+      xml == XmlParseDocument(s, HtmlMarkup(a[1]), a[2].value, url)
+  IN IF a[2].value # N("text/html") THEN Ok(xml.s, xml.v) ELSE Ok(parsed.s, doc.v)
 Range_createContextualFragment(s, this, a) ==
   LET node == O(s, this).slots.start.node
       parent == WebLink(s, node, "parent")
@@ -43061,7 +43254,8 @@ Range_createContextualFragment(s, this, a) ==
       needsBody == element = Null \/ (WebIsHtml(s, element, {N("html")}) /\ WebIsHtmlDocument(s, O(s, element).slots.doc))
       body == HtmlBodyFor(s, node)
       fragment == IF needsBody THEN HtmlFragment(body.s, body.v, a[1]) ELSE HtmlFragment(s, element, a[1])
-  IN Ok(HtmlUnstart(fragment.s, SelectSeq(WebInclusiveDescendants(fragment.s, fragment.v), LAMBDA x : WebIsHtml(fragment.s, x, {N("script")}))), fragment.v)
+  IN IF IsAbrupt(fragment) THEN fragment
+     ELSE Ok(HtmlUnstart(fragment.s, SelectSeq(WebInclusiveDescendants(fragment.s, Val(fragment)), LAMBDA x : WebIsHtml(fragment.s, x, {N("script")}))), Val(fragment))
 HtmlUnstart(s, scripts) ==
   IF scripts = <<>> THEN s ELSE HtmlUnstart(SetSlots(s, Head(scripts), [isStarted |-> FALSE, isParserInserted |-> FALSE]), Tail(scripts))
 CssNoSpace(ts) == SelectSeq(ts, LAMBDA token : token.t # "space")
@@ -43499,6 +43693,7 @@ CssColorText(color) ==
        [] OTHER -> N("color(") \o color.space \o <<32>> \o plain \o <<41>>
 WebHasAttr(s, element, local) == WebAttrAt(s, element, Null, local) # 0
 WebStripSpaces(units) == LET words == WebSplit(units, 1, 1, <<>>) IN WebJoined(words)
+WebIsScript(s, node) == WebIs(s, node, "HTMLScriptElement") \/ WebIs(s, node, "SVGScriptElement")
 WebScriptType(s, element) ==
   LET type == WebAttrOrAbsent(s, element, N("type"))
       language == WebAttrOrAbsent(s, element, N("language"))
@@ -43612,8 +43807,11 @@ WebLoad(s) ==
       loaded == WebDispatch(event.s, event.v, Intrinsic(event.s, "GlobalObject"), TRUE).s
       container == WebPage(loaded).container
   IN IF container = Null THEN loaded ELSE WebFrameLoaded(loaded, container)
-WebParsePage(s, doc, markup) ==
-  WebEndParsing(HtmlParse([HtmlNewParser(SetWebPage(s, [delays |-> {}, deferred |-> <<>>]), doc, markup) EXCEPT !.isScripted = TRUE, !.hasShadows = TRUE]).s)
+WebParsePage(s, doc, source) ==
+  LET isXml == source.type # N("text/html")
+      s1 == SetSlots(SetWebPage(s, [delays |-> {}, deferred |-> <<>>]), doc, [charset |-> EncodingGet(source.charset)] @@ (IF isXml THEN [type |-> "xml", contentType |-> source.type, mode |-> "no-quirks"] ELSE [type |-> "html"]))
+      read == XmlEvents(source.text, <<>>)
+  IN WebEndParsing(IF isXml THEN XmlBuildPage(s1, doc, IF read.ok THEN read.events ELSE XmlErrorEvents) ELSE HtmlParse([HtmlNewParser(s1, doc, source.text) EXCEPT !.isScripted = TRUE, !.hasShadows = TRUE]).s)
 WebRunPage(s, url, markup) ==
   LET doc == WebPage(s).document
       s1 == SetWebPage(SetSlots(s, doc, [url |-> url]), [isInitial |-> FALSE])
@@ -44425,15 +44623,17 @@ WebNavigateTo(s, id, url, markup) ==
       s2 == IF container = Null THEN s1 ELSE SetWebPageAt(s1, parent, [delays |-> WebPageAt(s1, parent).delays \cup {container}])
       task == [kind |-> "page", url |-> url, markup |-> markup, navigation |-> order.v]
   IN EnterRealm(WebAddTimer(EnterRealm(s2, id), NumFromInt(0), task).s, s.realmId)
+WebHtmlSource(text) == [type |-> N("text/html"), charset |-> N("utf-8"), text |-> text]
+WebHasXmlType(type) == LET mime == MimeParse(type) IN IF mime = Absent THEN FALSE ELSE MimeIsXml(mime) \/ MimeEssence(mime) = N("image/svg+xml")
 WebNavigatePage(s, id, url) ==
   LET resource == WebResourceOf(url)
       isLocal == url.scheme \in {N("http"), N("https")} /\ WebWriteOrigin(url) = WebWriteOrigin(WebOriginUrl(s))
-  IN CASE url.scheme = N("about") /\ WebWriteUrlWithout(url) = N("about:blank") -> WebNavigateTo(s, id, WebWriteUrl(url), <<>>)
+  IN CASE url.scheme = N("about") /\ WebWriteUrlWithout(url) = N("about:blank") -> WebNavigateTo(s, id, WebWriteUrl(url), WebNoSource)
        [] url.scheme = N("javascript") -> WebStopWhere("a javascript: URL")
        [] ~isLocal -> WebStopWhere("a page from another origin")
        [] resource = Absent -> WebStopWhere("a page that the page's host doesn't have")
-       [] resource.type # N("text/html") -> WebStopWhere("a page that isn't HTML")
-       [] OTHER -> WebNavigateTo(s, id, WebWriteUrl(url), resource.text)
+       [] resource.text = Absent \/ ~(resource.type = N("text/html") \/ WebHasXmlType(resource.type)) -> WebStopWhere("a page that isn't HTML or XML")
+       [] OTHER -> WebNavigateTo(s, id, WebWriteUrl(url), [type |-> resource.type, charset |-> resource.charset, text |-> resource.text])
 WebRunNavigation(s, task) ==
   LET doc == WebNewPageDocument(s, task.url)
       s1 == SetWebPage(SetSlots(doc.s, doc.v, [readiness |-> "loading", isSrcdoc |-> task.url = N("about:srcdoc")]), [isInitial |-> FALSE])
@@ -44453,7 +44653,7 @@ WebProcessFrame(s, element, isFirst) ==
       parsed == IF src = <<>> THEN WebParseUrl(N("about:blank"), Empty) ELSE WebEncodingParse(s, O(s, element).slots.doc, src)
       url == IF parsed.ok THEN parsed.url ELSE WebParseUrl(N("about:blank"), Empty).url
       isBlank == WebWriteUrlWithout(url) = N("about:blank")
-  IN IF srcdoc # Absent THEN WebNavigateTo(s, id, N("about:srcdoc"), srcdoc)
+  IN IF srcdoc # Absent THEN WebNavigateTo(s, id, N("about:srcdoc"), WebHtmlSource(srcdoc))
      ELSE IF isBlank /\ isFirst THEN WebFire(s, element, N("load")).s
      ELSE IF isInline /\ WebLower(WebAttrOr(s, element, N("loading"), <<>>)) = N("lazy") THEN WebStopWhere("a frame that loads lazily")
      ELSE WebNavigatePage(s, id, url)
@@ -45084,6 +45284,7 @@ StreamRun(s, algorithm, args) ==
     [] algorithm.kind = "transform" -> TransformRun(s, algorithm.stream, algorithm.op, args)
     [] algorithm.kind = "iterate" -> StreamIterate(s, algorithm, args)
     [] algorithm.kind = "port" -> StreamPortRun(s, algorithm, args)
+    [] algorithm.kind = "parts" -> StreamResolved(IF algorithm.op = "cancel" THEN NetGone(s, Slots(s, algorithm.cell).rest) ELSE s, Undefined)
     [] algorithm.kind = "bytes" -> IF algorithm.op = "pull" THEN StreamGiveBytes(s, algorithm.cell) ELSE StreamResolved(s, Undefined)
     [] algorithm.kind = "enqueue" ->
          LET r == TransformEnqueue(s, algorithm.controller, args[1]) IN IF IsAbrupt(r) THEN StreamRejected(r.s, r.c.value) ELSE StreamResolved(r.s, Undefined)
@@ -49031,7 +49232,7 @@ Document_get_referrer(s, this) ==
       url == IF from = Null THEN Empty ELSE WebBaseUrl(s, from)
   IN Ok(s, IF ~WebIsActive(s, this) THEN EmptyStr ELSE IF from = Null THEN EmptyStr ELSE IF url.scheme \in {N("http"), N("https")} THEN Str(WebWriteUrlWithout(url)) ELSE EmptyStr)
 Document_get_domain(s, this) ==
-  LET url == WebInPage(s, WebPageOf(s, this), LAMBDA t : [s |-> t, v |-> WebOriginUrl(t)]).v IN Ok(s, IF ~WebIsActive(s, this) THEN EmptyStr ELSE Str(WebUrlPart(url.host)))
+  LET url == WebInPage(s, WebPageOf(s, this), LAMBDA t : [s |-> t, v |-> WebOriginUrl(t)]).v IN Ok(s, Str(WebUrlPart(url.host)))
 Document_set_domain(s, this, v) ==
   LET host == Val(Document_get_domain(s, this)).value
       given == v.value
@@ -49324,7 +49525,8 @@ WebSameSite(first, second) ==
   LET one == WebSplitOn(WebUrlPart(first.host), 46)
       two == WebSplitOn(WebUrlPart(second.host), 46)
       Ends(labels) == SubSeq(labels, IF Len(labels) < 2 THEN 1 ELSE Len(labels) - 1, Len(labels))
-  IN IF first.scheme # second.scheme THEN FALSE ELSE IF first.host = second.host THEN TRUE ELSE IF Ends(one) # Ends(two) THEN FALSE ELSE WebStopWhere("whether two hosts share a registrable domain")
+  IN IF first.scheme # second.scheme THEN FALSE ELSE IF first.host = second.host THEN TRUE ELSE IF Ends(one) # Ends(two) \/ Len(one) = 1 \/ Len(two) = 1 THEN FALSE
+     ELSE IF Len(one[Len(one)]) > 2 THEN TRUE ELSE WebStopWhere("whether two hosts share a registrable domain")
 Origin_isSameOrigin(s, this, a) ==
   LET first == O(s, this).slots.origin
       second == O(s, a[1]).slots.origin
@@ -49403,7 +49605,10 @@ HTMLAudioElement_factory(s, nt, a) ==
       s1 == IF IsAbrupt(made) THEN made.s ELSE WebSetText(made.s, Val(made), N("preload"), N("auto")).s
   IN IF IsAbrupt(made) THEN made ELSE Ok(IF a[1] = Absent THEN s1 ELSE WebSetText(s1, Val(made), N("src"), a[1].value).s, Val(made))
 NetFail(s) == [s |-> s, r |-> [kind |-> "error"]]
-NetGive(s, kind, status, text, list, bytes, urls) == [s |-> s, r |-> [kind |-> kind, status |-> status, text |-> text, list |-> list, bytes |-> bytes, urls |-> urls]]
+NetGive(s, kind, status, text, list, bytes, urls) == [s |-> s, r |-> [kind |-> kind, status |-> status, text |-> text, list |-> list, bytes |-> bytes, urls |-> urls, rest |-> Absent]]
+NetGone(s, rest) ==
+  IF rest = Absent THEN s
+  ELSE LET tokens == {rest.gone[i][1] : i \in DOMAIN rest.gone} IN IF tokens = {} THEN s ELSE SetWebState(s, [hostStore |-> SelectSeq(WebState(s).hostStore, LAMBDA x : x[1] \notin tokens) \o rest.gone])
 NetUrl(q) == q.urls[Len(q.urls)]
 NetIsHttp(url) == url.scheme \in {N("http"), N("https")}
 NetIsSame(one, other) == WebWriteOrigin(one) # N("null") /\ WebWriteOrigin(one) = WebWriteOrigin(other)
@@ -49420,7 +49625,10 @@ NetMetaPolicy(units) ==
 NetPagePolicy(s) ==
   LET IsPolicy(node) == WebIsHtml(s, node, {N("meta")}) /\ WebLower(WebAttrOf(s, node, N("name"))) = N("referrer") /\ NetMetaPolicy(WebAttrOf(s, node, N("content"))) # <<>>
       found == SelectSeq(WebInclusiveDescendants(s, WebPage(s).document), IsPolicy)
-  IN IF found = <<>> THEN N("strict-origin-when-cross-origin") ELSE NetMetaPolicy(WebAttrOf(s, found[Len(found)], N("content")))
+      page == WebResourceOf(WebPageUrl(s))
+      sent == NetTokens(IF page = Absent THEN <<>> ELSE page.list, N("referrer-policy"))
+      policy == IF sent = Absent THEN N("strict-origin-when-cross-origin") ELSE NetPolicyIn(sent, N("strict-origin-when-cross-origin"))
+  IN IF found = <<>> THEN policy ELSE NetMetaPolicy(WebAttrOf(s, found[Len(found)], N("content")))
 NetReferrer(s, q, url) ==
   LET from == IF q.referrer = N("about:client") THEN WebOriginUrl(s) ELSE WebParseUrl(q.referrer, Empty).url
       bare == [from EXCEPT !.username = <<>>, !.password = <<>>, !.fragment = Empty]
@@ -49452,7 +49660,7 @@ NetMain(s, given) ==
   LET url == NetUrl(given)
       policed == IF given.policy = <<>> THEN [given EXCEPT !.policy = NetPagePolicy(s)] ELSE given
       q == [policed EXCEPT !.referrer = NetReferrer(s, policed, url)]
-      isUnsafe == q.method \notin {N("GET"), N("HEAD"), N("POST")} \/ NetUnsafeNames(q.list) # <<>>
+      isUnsafe == q.isUpload \/ q.method \notin {N("GET"), N("HEAD"), N("POST")} \/ NetUnsafeNames(q.list) # <<>>
       isMixed == NetIsHttp(url) /\ q.origin.scheme = N("https") /\ ~NetIsSafeOrigin(url)
   IN CASE NetIsHttp(url) /\ (FetchHasBadPort(url) \/ isMixed) -> NetFail(s)
        [] url.scheme = N("data") \/ q.mode = N("navigate") \/ (q.taint = "basic" /\ NetIsSame(url, q.origin)) -> NetScheme(s, [q EXCEPT !.taint = "basic"])
@@ -49545,7 +49753,7 @@ NetTime(s) == NumFromInt(WebState(s).time)
 NetIsKnown(s, q) ==
   LET entries == NetEntries(s, q)
       unsafe == NetUnsafeNames(q.list)
-  IN /\ q.method \in {N("GET"), N("HEAD"), N("POST")} \/ \E i \in DOMAIN entries : entries[i].method \in {q.method, <<42>>}
+  IN /\ (~q.isUpload /\ q.method \in {N("GET"), N("HEAD"), N("POST")}) \/ \E i \in DOMAIN entries : entries[i].method \in {q.method, <<42>>}
      /\ \A j \in DOMAIN unsafe : \E i \in DOMAIN entries : entries[i].name = unsafe[j] \/ (entries[i].name = <<42>> /\ unsafe[j] # N("authorization"))
 NetPreflight(s, q) ==
   LET unsafe == NetUnsafeNames(q.list)
@@ -49553,7 +49761,7 @@ NetPreflight(s, q) ==
               \o (IF unsafe = <<>> THEN <<>> ELSE <<<<N("Access-Control-Request-Headers"), JoinUnits(unsafe, <<44>>)>>>>)
       got == NetSend(s, [q EXCEPT !.method = N("OPTIONS"), !.list = list, !.body = Absent, !.mode = N("cors"), !.credentials = N("omit"), !.cache = N("default"), !.keepalive = FALSE])
       Given(name) == LET tokens == NetTokens(got.r.list, name) IN IF tokens = Absent THEN <<>> ELSE tokens
-      methods == Given(N("access-control-allow-methods"))
+      methods == IF q.isUpload /\ ~FetchHas(got.r.list, N("access-control-allow-methods")) THEN <<q.method>> ELSE Given(N("access-control-allow-methods"))
       names == LET tokens == Given(N("access-control-allow-headers")) IN [i \in DOMAIN tokens |-> WebLower(tokens[i])]
       isIncluded == q.credentials = N("include")
       Allows(tokens, x) == x \in Range(tokens) \/ (~isIncluded /\ <<42>> \in Range(tokens))
@@ -49590,22 +49798,29 @@ NetSend(s, q) ==
               \o One(isFresh /\ Missing(N("pragma")), N("Pragma"), N("no-cache")) \o One(isFresh /\ Missing(N("cache-control")), N("Cache-Control"), N("no-cache"))
               \o One(TRUE, N("Accept-Encoding"), IF Missing(N("range")) THEN N("gzip, deflate, br") ELSE N("identity"))
               \o One(isIncluded /\ cookies # <<>>, N("Cookie"), cookies)
-      answer == WebAnswer([method |-> q.method, url |-> url, list |-> list, body |-> IF q.body = Absent THEN <<>> ELSE q.body], WebState(s).hostStore)
+      sent == [i \in DOMAIN list |-> <<list[i][1], FetchGet(list, WebLower(list[i][1]))>>]
+      IsFirst(i) == \A j \in 1..(i - 1) : WebLower(list[j][1]) # WebLower(list[i][1])
+      firsts == SelectSeq([i \in DOMAIN list |-> i], IsFirst)
+      answer == WebAnswer([method |-> q.method, url |-> url, list |-> [i \in DOMAIN firsts |-> sent[firsts[i]]], body |-> IF q.body = Absent THEN <<>> ELSE q.body], WebState(s).hostStore)
       resource == WebResourceOf(url)
       delay == IF answer.response = Absent THEN 0 ELSE answer.response.delay
       kept == SetWebState(s, [hostStore |-> answer.store, netDelay |-> WebState(s).netDelay + delay])
       stored == WebFold(LAMBDA acc, x : IF WebLower(x[1]) = N("set-cookie") THEN WebPutCookie(acc, url, x[2], TRUE) ELSE acc, kept, IF isIncluded THEN answer.response.list ELSE <<>>)
-      From(state, r) == NetGive(state, q.taint, r.status, IF r.text = Absent THEN FetchStatusText(r.status) ELSE r.text, r.list, r.bytes, q.urls)
+      From(state, r) == LET given == NetGive(state, q.taint, r.status, IF r.text = Absent THEN FetchStatusText(r.status) ELSE r.text, r.list, r.bytes, q.urls) IN [given EXCEPT !.r.rest = r.rest]
       isAsked == answer.response # Absent /\ (IF answer.response = Absent THEN FALSE ELSE answer.response.status = 401) /\ isIncluded /\ q.taint # "cors" /\ q.isPassword /\ Missing(N("authorization"))
-  IN CASE q.keepalive /\ q.body # Absent /\ (IF q.body = Absent THEN FALSE ELSE Len(q.body) > 65536) -> NetFail(s)
+  IN CASE q.keepalive /\ q.body # Absent /\ (IF q.body = Absent THEN FALSE ELSE Len(q.body) + q.inFlight > 65536) -> NetFail(s)
        [] q.cache = N("only-if-cached") -> NetFail(s)
        [] isAsked -> NetSend(stored, [q EXCEPT !.list = Append(@, <<N("Authorization"), N("Basic ") \o EncodeBase64(WebPercentDecode(url.username) \o <<58>> \o WebPercentDecode(url.password), 1, Base64Digits, FALSE)>>)])
-       [] answer.response # Absent -> IF answer.response.status = 0 THEN NetFail(stored) ELSE From(stored, answer.response)
+       [] answer.response # Absent -> IF answer.response.status = 0 \/ (\E i \in DOMAIN answer.response.list : \E j \in DOMAIN answer.response.list[i][2] : answer.response.list[i][2][j] \in {0, 10, 13}) THEN NetFail(stored) ELSE From(stored, answer.response)
        [] resource = Absent -> WebStopWhere("a fetch of a resource that the page's host doesn't have")
        [] q.method \notin {N("GET"), N("HEAD")} \/ ~Missing(N("range")) -> WebStopWhere("a fetch that only a server's program can answer")
-       [] resource.text = Absent -> WebStopWhere("a fetch of a script's text")
-       [] OTHER -> LET bytes == WebUtf8Encode(resource.text) IN
-            From(s, [status |-> resource.status, text |-> Absent, bytes |-> bytes, list |-> <<<<N("Content-Type"), resource.type>>, <<N("Content-Length"), IntUnits(Len(bytes))>>>> \o resource.list])
+       [] OTHER -> LET file == WebAnswerFile(resource) IN From(s, [file EXCEPT !.list = IF resource.type = <<>> THEN @ ELSE Append(@, <<N("Content-Length"), IntUnits(Len(file.bytes))>>)])
+WebAnswerFile(resource) ==
+  LET bytes == CASE resource.bytes # Absent -> resource.bytes
+                 [] resource.text = Absent -> WebStopWhere("a fetch of a long script's text")
+                 [] OTHER -> EncodingEncode(EncodingGet(resource.charset), resource.text, LAMBDA point : <<63>>)
+      type == IF resource.type = <<>> \/ FetchHas(resource.list, N("content-type")) THEN <<>> ELSE <<<<N("Content-Type"), resource.type>>>>
+  IN [status |-> resource.status, text |-> resource.statusText, bytes |-> bytes, delay |-> 0, rest |-> Absent, list |-> type \o resource.list]
 NetIsNear(q, url) == ~q.isTainted /\ (NetIsSame(q.origin, url) \/ (NetIsHttp(q.origin) /\ WebUrlPart(q.origin.host) = WebUrlPart(url.host)) \/ WebSameSite(q.origin, url))
 NetMetadata(q, url) ==
   LET away == {i \in DOMAIN q.urls : ~NetIsSame(q.origin, q.urls[i])}
@@ -49626,4 +49841,504 @@ WebDataType(url) ==
       semicolon == IF isBase64 /\ bare # <<>> THEN IF bare[Len(bare)] = 59 THEN SubSeq(bare, 1, Len(bare) - 1) ELSE type ELSE type
       mime == MimeParse(IF semicolon # <<>> /\ (IF semicolon = <<>> THEN FALSE ELSE semicolon[1] = 59) THEN N("text/plain") \o semicolon ELSE semicolon)
   IN IF mime = Absent THEN N("text/plain;charset=US-ASCII") ELSE MimeWrite(mime)
+XMLHttpRequest_new(s, this, a) ==
+  LET upload == WebAlloc(s, "XMLHttpRequestUpload", <<>>) IN
+  Ok(SetSlots(upload.s, this, [upload |-> upload.v, state |-> 0, isSent |-> FALSE, timeout |-> 0, started |-> 0, isShared |-> FALSE, method |-> <<>>, url |-> Null, list |-> <<>>, isSync |-> FALSE,
+                               isHeard |-> FALSE, isUploaded |-> TRUE, response |-> XhrNoResponse, bytes |-> <<>>, object |-> Null, told |-> -1, mime |-> Absent, type |-> EmptyStr, fetch |-> 0]), this)
+Xhr(s, this) == O(s, this).slots
+XMLHttpRequest_get_readyState(s, this) == Ok(s, IntV(Xhr(s, this).state))
+XMLHttpRequest_get_upload(s, this) == Ok(s, Xhr(s, this).upload)
+XhrChanged(s, this) == WebFire(s, this, N("readystatechange")).s
+XMLHttpRequest_open(s, this, a) ==
+  LET method == FetchMethod(a[1].value)
+      parsed == WebEncodingParse(s, WebPage(s).document, a[2].value)
+      Given(url, part, v) == IF v \in {Absent, Null} THEN url ELSE WebSetUrlPart(url, part, v.value)
+      url == IF parsed.url.host = Empty THEN parsed.url ELSE IF Len(a) = 2 THEN parsed.url ELSE Given(Given(parsed.url, "username", a[4]), "password", a[5])
+      slots == Xhr(s, this)
+      isSync == Len(a) > 2 /\ a[3] = False
+      s1 == SetSlots(s, this, [isSent |-> FALSE, method |-> method, url |-> url, list |-> <<>>, isSync |-> isSync, isHeard |-> FALSE, response |-> XhrNoResponse, bytes |-> <<>>, object |-> Null, fetch |-> 0, state |-> 1])
+  IN CASE ~WebIsActive(s, WebPage(s).document) -> WebThrow(s, "InvalidStateError")
+       [] ~MimeIsToken(a[1].value) -> WebThrow(s, "SyntaxError")
+       [] WebLower(method) \in FetchForbiddenMethods -> WebThrow(s, "SecurityError")
+       [] ~parsed.ok -> WebThrow(s, "SyntaxError")
+       [] isSync /\ (slots.timeout # 0 \/ slots.type # EmptyStr) -> WebThrow(s, "InvalidAccessError")
+       [] OTHER -> Ok(IF slots.state = 1 THEN s1 ELSE XhrChanged(s1, this), Undefined)
+XMLHttpRequest_setRequestHeader(s, this, a) ==
+  LET slots == Xhr(s, this)
+      name == a[1].value
+      value == MimeTrim(a[2].value)
+      known == FetchGet(slots.list, WebLower(name))
+      list == IF known = Absent THEN Append(slots.list, <<name, value>>) ELSE FetchPut(slots.list, name, known \o <<44, 32>> \o value)
+  IN CASE slots.state # 1 \/ slots.isSent -> WebThrow(s, "InvalidStateError")
+       [] ~MimeIsToken(name) \/ (\E i \in DOMAIN value : value[i] \in {0, 10, 13}) -> WebThrow(s, "SyntaxError")
+       [] FetchIsForbidden(name, value) -> Ok(s, Undefined)
+       [] OTHER -> Ok(SetSlots(s, this, [list |-> list]), Undefined)
+XMLHttpRequest_get_timeout(s, this) == Ok(s, IntV(Xhr(s, this).timeout))
+XMLHttpRequest_set_timeout(s, this, v) ==
+  LET ms == NumToInt(v.value)
+      slots == Xhr(s, this)
+      s1 == SetSlots(s, this, [timeout |-> ms])
+  IN IF slots.isSync THEN WebThrow(s, "InvalidAccessError") ELSE Ok(IF slots.fetch = 0 THEN s1 ELSE XhrTimer(s1, this), Undefined)
+XhrTimer(s, this) ==
+  LET slots == Xhr(s, this)
+      left == slots.started + slots.timeout - WebState(s).time
+  IN IF slots.timeout = 0 THEN s ELSE WebAddTimer(s, NumFromInt(IF left < 0 THEN 0 ELSE left), [kind |-> "xhrTimeout", xhr |-> this, fetch |-> slots.fetch, timeout |-> slots.timeout]).s
+XhrTimedOut(s, task) ==
+  LET slots == Xhr(s, task.xhr) IN IF slots.fetch # task.fetch \/ slots.timeout # task.timeout THEN s ELSE XhrFail(s, task.xhr, N("timeout"))
+XMLHttpRequest_get_withCredentials(s, this) == Ok(s, Bool(Xhr(s, this).isShared))
+XMLHttpRequest_set_withCredentials(s, this, v) ==
+  LET slots == Xhr(s, this) IN IF slots.state > 1 \/ slots.isSent THEN WebThrow(s, "InvalidStateError") ELSE Ok(SetSlots(s, this, [isShared |-> v = True]), Undefined)
+XhrUtf8(units) ==
+  LET mime == MimeParse(units)
+      charset == MimeParameter(mime, N("charset"))
+      isFine == IF mime = Absent \/ charset = Absent THEN TRUE ELSE WebLower(charset) = N("utf-8")
+  IN IF isFine THEN units ELSE MimeWrite([mime EXCEPT !.parameters = [i \in DOMAIN @ |-> IF @[i].name = N("charset") THEN [@[i] EXCEPT !.value = N("UTF-8")] ELSE @[i]]])
+XMLHttpRequest_send(s, this, a) ==
+  LET slots == Xhr(s, this)
+      body == IF slots.method \in {N("GET"), N("HEAD")} \/ a[1] = Absent THEN Null ELSE a[1]
+      isDocument == IF body = Null THEN FALSE ELSE IF IsObject(body) THEN WebIs(s, body, "Document") ELSE FALSE
+      isHtml == WebIsHtmlDocument(s, body)
+      markup == IF isHtml THEN HtmlSerialize(s, body) ELSE XmlSerialize(s, body)
+      extracted == IF isDocument THEN Ok(s, [body |-> [source |-> WebUtf8Encode(WebScalars(markup))], type |-> IF isHtml THEN N("text/html;charset=UTF-8") ELSE N("application/xml;charset=UTF-8")])
+                   ELSE FetchExtract(s, body, FALSE)
+      isText == IF body = Null THEN FALSE ELSE IF IsObject(body) THEN isDocument \/ WebIs(s, body, "URLSearchParams") ELSE TRUE
+      own == FetchGet(slots.list, N("content-type"))
+      list == IF body = Null THEN slots.list ELSE IF own # Absent THEN IF isText THEN FetchPut(slots.list, N("Content-Type"), XhrUtf8(own)) ELSE slots.list
+              ELSE IF Val(extracted).type = Absent THEN slots.list ELSE Append(slots.list, <<N("Content-Type"), Val(extracted).type>>)
+      bytes == IF body = Null THEN Absent ELSE Val(extracted).body.source
+      isHeard == ~slots.isSync /\ body # Null /\ WebListeners(s, slots.upload) # <<>>
+      fetch == WebNextId(IF body = Null THEN s ELSE extracted.s)
+      s1 == SetSlots(fetch.s, this, [isHeard |-> isHeard, isUploaded |-> body = Null, isSent |-> TRUE, fetch |-> fetch.v, started |-> WebState(s).time])
+      plan == [urls |-> <<slots.url>>, method |-> slots.method, body |-> bytes, hasSource |-> TRUE, mode |-> N("cors"), credentials |-> IF slots.isShared THEN N("include") ELSE N("same-origin"), cache |-> N("default"),
+               list |-> list \o (IF FetchHas(list, N("accept")) THEN <<>> ELSE <<<<N("Accept"), N("*/*")>>>>) \o (IF FetchHas(list, N("accept-language")) THEN <<>> ELSE <<<<N("Accept-Language"), N("en-US,en;q=0.5")>>>>),
+               redirect |-> N("follow"), referrer |-> N("about:client"), policy |-> <<>>, destination |-> <<>>, integrity |-> <<>>, keepalive |-> FALSE, origin |-> WebOriginUrl(s), taint |-> "basic", isTainted |-> FALSE,
+               isPassword |-> WebHasCredentials(slots.url), isUpload |-> isHeard, count |-> 0, inFlight |-> 0]
+      s2 == WebFireProgress(s1, this, N("loadstart"), 0, 0)
+      IsOn(state) == Xhr(state, this).fetch = fetch.v
+      s3 == IF isHeard /\ IsOn(s2) /\ ~Xhr(s2, this).isUploaded THEN WebFireProgress(s2, slots.upload, N("loadstart"), 0, Len(bytes)) ELSE s2
+  IN IF slots.state # 1 \/ slots.isSent THEN WebThrow(s, "InvalidStateError")
+     ELSE IF slots.isSync THEN XhrWait(s1, this, plan)
+     ELSE IF ~IsOn(s3) THEN Ok(s3, Undefined)
+     ELSE Ok(XhrTimer(WebAddTimer(s3, NumFromInt(0), [kind |-> "xhr", xhr |-> this, fetch |-> fetch.v, plan |-> plan]).s, this), Undefined)
+XhrWait(s, this, plan) ==
+  LET got == NetFetch(SetWebState(s, [netDelay |-> 0]), plan)
+      s1 == SetWebState(got.s, [time |-> WebState(got.s).time + WebState(got.s).netDelay + (IF got.r.kind = "error" THEN 0 ELSE IF got.r.rest = Absent THEN 0 ELSE got.r.rest.end.at)])
+      failed == SetSlots(s1, this, [state |-> 4, isSent |-> FALSE, response |-> XhrNoResponse, fetch |-> 0])
+      rest == IF got.r.kind = "error" THEN Absent ELSE got.r.rest
+      isBroken == rest # Absent /\ (IF rest = Absent THEN FALSE ELSE rest.end.kind = "error")
+      bytes == (IF got.r.bytes = Absent THEN <<>> ELSE got.r.bytes) \o (IF rest = Absent THEN <<>> ELSE ConcatMap(rest.parts, LAMBDA part : part.bytes))
+  IN IF got.r.kind = "error" \/ isBroken THEN WebThrow(failed, "NetworkError") ELSE Ok(XhrFinish(SetSlots(s1, this, [response |-> got.r, bytes |-> bytes]), this), Undefined)
+XhrRun(s, task) ==
+  LET this == task.xhr
+      got == NetFetch(SetWebState(s, [netDelay |-> 0]), task.plan)
+      later == [kind |-> "xhrGot", xhr |-> this, fetch |-> task.fetch, r |-> got.r]
+      sent == Len(task.plan.body)
+      s1 == IF got.r.kind = "error" \/ task.plan.body = Absent THEN got.s ELSE SetSlots(got.s, this, [isUploaded |-> TRUE])
+      upload == Xhr(s, this).upload
+      Tell(state, type) == IF Xhr(state, this).fetch # task.fetch THEN state ELSE WebFireProgress(state, upload, type, sent, sent)
+      s2 == IF s1 = got.s \/ ~Xhr(s, this).isHeard THEN s1 ELSE Tell(Tell(Tell(s1, N("progress")), N("load")), N("loadend"))
+      delay == WebState(got.s).netDelay
+  IN IF Xhr(s, this).fetch # task.fetch THEN s ELSE IF delay = 0 THEN XhrGot(s2, later) ELSE WebAddTimer(s2, NumFromInt(delay), later).s
+XhrLength(r) == LET length == FetchGet(r.list, N("content-length")) IN IF length = Absent THEN 0 ELSE IF WebDigitsOf(length) < 0 THEN 0 ELSE WebDigitsOf(length)
+XhrGot(s, got) ==
+  LET this == got.xhr
+      r == got.r
+      s1 == XhrChanged(SetSlots(s, this, [response |-> r, state |-> 2, told |-> -1]), this)
+      s2 == IF r.bytes \in {Absent, <<>>} THEN s1 ELSE XhrPart(s1, [xhr |-> this, fetch |-> got.fetch, bytes |-> r.bytes])
+      parts == WebFold(LAMBDA state, part : WebAddTimer(state, NumFromInt(part.at), [kind |-> "xhrPart", xhr |-> this, fetch |-> got.fetch, bytes |-> part.bytes]).s, s2, r.rest.parts)
+      ended == WebAddTimer(parts, NumFromInt(r.rest.end.at), [kind |-> "xhrEnd", xhr |-> this, fetch |-> got.fetch, isError |-> r.rest.end.kind = "error"]).s
+  IN IF Xhr(s, this).fetch # got.fetch THEN s ELSE IF r.kind = "error" THEN XhrFail(s, this, N("error")) ELSE IF Xhr(s2, this).fetch # got.fetch THEN s2
+     ELSE IF r.rest = Absent THEN XhrFinish(s2, this) ELSE IF r.rest.end.kind = "never" THEN parts ELSE ended
+XhrPart(s, part) ==
+  LET this == part.xhr
+      slots == Xhr(s, this)
+      now == WebState(s).time
+      bytes == slots.bytes \o part.bytes
+      s1 == XhrChanged(SetSlots(s, this, [bytes |-> bytes, state |-> 3, told |-> now]), this)
+  IN IF slots.fetch # part.fetch THEN s ELSE IF slots.told >= 0 /\ now - slots.told < 50 THEN SetSlots(s, this, [bytes |-> bytes])
+     ELSE IF Xhr(s1, this).fetch # part.fetch THEN s1 ELSE WebFireProgress(s1, this, N("progress"), Len(bytes), XhrLength(slots.response))
+XhrEnd(s, task) == IF Xhr(s, task.xhr).fetch # task.fetch THEN s ELSE IF task.isError THEN XhrFail(s, task.xhr, N("error")) ELSE XhrFinish(s, task.xhr)
+XhrFinish(s, this) ==
+  LET slots == Xhr(s, this)
+      sent == Len(slots.bytes)
+      total == XhrLength(slots.response)
+      IsOn(state) == Xhr(state, this).response = slots.response
+      s1 == IF slots.isSync THEN s ELSE WebFireProgress(s, this, N("progress"), sent, total)
+      s2 == XhrChanged(SetSlots(s1, this, [state |-> 4, isSent |-> FALSE, fetch |-> 0]), this)
+      s3 == IF Xhr(s2, this).state = 4 THEN WebFireProgress(s2, this, N("load"), sent, total) ELSE s2
+  IN IF ~IsOn(s1) \/ Xhr(s1, this).fetch # slots.fetch THEN s1 ELSE IF Xhr(s3, this).state = 4 THEN WebFireProgress(s3, this, N("loadend"), sent, total) ELSE s3
+XhrFail(s, this, type) ==
+  LET slots == Xhr(s, this)
+      s1 == XhrChanged(SetSlots(s, this, [state |-> 4, isSent |-> FALSE, response |-> XhrNoResponse, bytes |-> <<>>, fetch |-> 0]), this)
+      s2 == SetSlots(s1, this, [isUploaded |-> TRUE])
+      s3 == IF slots.isUploaded \/ ~slots.isHeard THEN s2 ELSE WebFireProgress(WebFireProgress(s2, slots.upload, type, 0, 0), slots.upload, N("loadend"), 0, 0)
+  IN WebFireProgress(WebFireProgress(s3, this, type, 0, 0), this, N("loadend"), 0, 0)
+XMLHttpRequest_abort(s, this, a) ==
+  LET slots == Xhr(s, this)
+      s0 == IF slots.fetch = 0 THEN s ELSE NetGone(s, slots.response.rest)
+      s1 == IF (slots.state = 1 /\ slots.isSent) \/ slots.state \in {2, 3} THEN XhrFail(s0, this, N("abort")) ELSE SetSlots(s, this, [fetch |-> 0])
+  IN Ok(IF Xhr(s1, this).state = 4 THEN SetSlots(s1, this, [state |-> 0, response |-> XhrNoResponse]) ELSE s1, Undefined)
+XMLHttpRequest_get_responseURL(s, this) ==
+  LET urls == Xhr(s, this).response.urls IN Ok(s, IF urls = <<>> THEN EmptyStr ELSE Str(WebWriteUrlWithout(urls[Len(urls)])))
+XMLHttpRequest_get_status(s, this) == Ok(s, IntV(Xhr(s, this).response.status))
+XMLHttpRequest_get_statusText(s, this) == Ok(s, Str(Xhr(s, this).response.text))
+XMLHttpRequest_getResponseHeader(s, this, a) == LET value == FetchGet(Xhr(s, this).response.list, WebLower(a[1].value)) IN Ok(s, IF value = Absent THEN Null ELSE Str(value))
+XMLHttpRequest_getAllResponseHeaders(s, this, a) ==
+  LET list == Xhr(s, this).response.list
+      names == SortCodeUnits({WebUpper(list[i][1]) : i \in DOMAIN list})
+  IN Ok(s, Str(ConcatMap(names, LAMBDA name : WebLower(name) \o <<58, 32>> \o FetchGet(list, WebLower(name)) \o <<13, 10>>)))
+XMLHttpRequest_overrideMimeType(s, this, a) ==
+  LET mime == MimeParse(a[1].value) IN
+  IF Xhr(s, this).state \in {3, 4} THEN WebThrow(s, "InvalidStateError") ELSE Ok(SetSlots(s, this, [mime |-> IF mime = Absent THEN MimeParse(N("application/octet-stream")) ELSE mime]), Undefined)
+XMLHttpRequest_get_responseType(s, this) == Ok(s, Xhr(s, this).type)
+XMLHttpRequest_set_responseType(s, this, v) ==
+  LET slots == Xhr(s, this) IN
+  IF slots.state \in {3, 4} THEN WebThrow(s, "InvalidStateError") ELSE IF slots.isSync THEN WebThrow(s, "InvalidAccessError") ELSE Ok(SetSlots(s, this, [type |-> v]), Undefined)
+XhrOwnMime(slots) == LET mime == FetchMime(slots.response.list) IN IF mime = Absent THEN MimeParse(N("text/xml")) ELSE mime
+XhrMime(slots) == IF slots.mime = Absent THEN XhrOwnMime(slots) ELSE slots.mime
+XhrEncoding(slots) ==
+  LET own == MimeParameter(XhrOwnMime(slots), N("charset"))
+      label == IF slots.mime = Absent THEN own ELSE LET given == MimeParameter(slots.mime, N("charset")) IN IF given = Absent THEN own ELSE given
+  IN IF label = Absent THEN Absent ELSE EncodingGet(label)
+MimeIsXml(mime) == MimeEssence(mime) \in {N("text/xml"), N("application/xml")} \/ (Len(mime.subtype) > 4 /\ SubSeq(mime.subtype, Len(mime.subtype) - 3, Len(mime.subtype)) = N("+xml"))
+XhrDeclared(bytes, name) ==
+  LET start == IF Len(bytes) > 1024 THEN SubSeq(bytes, 1, 1024) ELSE bytes
+      at == FetchFind(WebLower(start), name, 1)
+      equals == WebSkip(start, at + Len(name), MimeSpaces \cup {61})
+      from == IF equals <= Len(start) THEN IF start[equals] \in {34, 39} THEN equals + 1 ELSE equals ELSE equals
+      end == WebFirstOf(start, {34, 39, 59, 62, 32}, from)
+  IN IF at = 0 THEN Absent ELSE EncodingGet(SubSeq(start, from, end - 1))
+XhrText(s, this) ==
+  LET slots == Xhr(s, this)
+      isXml == slots.type = EmptyStr /\ MimeIsXml(XhrMime(slots)) /\ FetchStarts(slots.bytes, N("<?xml"))
+      given == XhrEncoding(slots)
+      charset == IF given = Absent /\ isXml THEN XhrDeclared(slots.bytes, N("encoding")) ELSE given
+  IN IF slots.response.bytes = Absent THEN EmptyStr ELSE Str(EncodingText(slots.bytes, IF charset = Absent THEN "UTF-8" ELSE charset))
+XhrIsText(slots) == slots.type \in {EmptyStr, SV("text")}
+XMLHttpRequest_get_responseText(s, this) ==
+  LET slots == Xhr(s, this) IN IF ~XhrIsText(slots) THEN WebThrow(s, "InvalidStateError") ELSE Ok(s, IF slots.state \notin {3, 4} THEN EmptyStr ELSE XhrText(s, this))
+XhrDocument(s, this) ==
+  LET slots == Xhr(s, this)
+      mime == XhrMime(slots)
+      isHtml == MimeEssence(mime) = N("text/html")
+      given == XhrEncoding(slots)
+      declared == IF given = Absent THEN XhrDeclared(slots.bytes, IF isHtml THEN N("charset") ELSE N("encoding")) ELSE given
+      text == EncodingText(slots.bytes, IF declared = Absent THEN "UTF-8" ELSE declared)
+      url == WebWriteUrl(slots.response.urls[Len(slots.response.urls)])
+      doc == WebNewDocument(s, "Document", "html", N("text/html"), url)
+      parsed == IF isHtml THEN [s |-> HtmlParse(HtmlNewParser(doc.s, doc.v, HtmlMarkup(Str(text)))).s, v |-> doc.v] ELSE XmlDocument(s, text, MimeEssence(mime), url)
+  IN IF slots.response.bytes = Absent \/ ~(isHtml \/ MimeIsXml(mime)) \/ (isHtml /\ slots.type = EmptyStr) THEN Ok(s, Null)
+     ELSE Ok(SetSlots(parsed.s, this, [object |-> parsed.v]), parsed.v)
+XMLHttpRequest_get_responseXML(s, this) ==
+  LET slots == Xhr(s, this) IN
+  IF slots.type \notin {EmptyStr, SV("document")} THEN WebThrow(s, "InvalidStateError") ELSE IF slots.state # 4 THEN Ok(s, Null) ELSE IF slots.object # Null THEN Ok(s, slots.object) ELSE XhrDocument(s, this)
+XMLHttpRequest_get_response(s, this) ==
+  LET slots == Xhr(s, this)
+      parsed == JSONParse(s, BlobPackage(s, slots.bytes, "utf-8", <<>>, Absent).v, Undefined)
+      made == CASE slots.type = SV("arraybuffer") -> BlobPackage(s, slots.bytes, "buffer", <<>>, Absent)
+                [] slots.type = SV("blob") -> BlobMake(s, slots.bytes, MimeWrite(XhrMime(slots)))
+                [] OTHER -> [s |-> parsed.s, v |-> IF IsAbrupt(parsed) THEN Null ELSE Val(parsed)]
+  IN CASE XhrIsText(slots) -> Ok(s, IF slots.state \notin {3, 4} THEN EmptyStr ELSE XhrText(s, this))
+       [] slots.state # 4 -> Ok(s, Null)
+       [] slots.object # Null -> Ok(s, slots.object)
+       [] slots.response.kind = "error" -> Ok(s, Null)
+       [] slots.type = SV("document") -> XhrDocument(s, this)
+       [] slots.type = SV("json") /\ slots.response.bytes = Absent -> Ok(s, Null)
+       [] OTHER -> Ok(SetSlots(made.s, this, [object |-> made.v]), made.v)
+XmlIsChar(c) == c \in {9, 10, 13} \/ (c >= 32 /\ c # 65534 /\ c # 65535)
+XmlNewlines(units) ==
+  IF \A i \in DOMAIN units : units[i] # 13 THEN units
+  ELSE LET kept == SelectSeq([i \in DOMAIN units |-> <<i, units[i]>>], LAMBDA x : ~(x[2] = 10 /\ x[1] > 1 /\ (IF x[1] > 1 THEN units[x[1] - 1] = 13 ELSE FALSE)))
+       IN [i \in DOMAIN kept |-> IF kept[i][2] = 13 THEN 10 ELSE kept[i][2]]
+XmlStart(units, open) ==
+  [u |-> XmlNewlines(WebScalars(units)), i |-> 1, open |-> open, base |-> Len(open), events |-> <<>>, entities |-> <<>>, isHtml |-> FALSE, hasRoot |-> FALSE, hasType |-> FALSE, ok |-> TRUE]
+XmlBad(x) == [x EXCEPT !.ok = FALSE]
+XmlEvent(x, i, event) == [x EXCEPT !.i = i, !.events = Append(@, event)]
+XmlIs(x, text) == FetchAt(x.u, x.i, Len(text)) = text
+XmlFind(units, sought, i) ==
+  LET at == WebFirstOf(units, {sought[1]}, i) IN IF at > Len(units) THEN 0 ELSE IF FetchAt(units, at, Len(sought)) = sought THEN at ELSE XmlFind(units, sought, at + 1)
+XmlRun(x) == IF ~x.ok \/ x.i > Len(x.u) THEN x ELSE XmlRun(XmlStep(x))
+XmlEvents(units, open) ==
+  LET start == XmlStart(units, open)
+      x == XmlRun(start)
+  IN IF \E i \in DOMAIN start.u : ~XmlIsChar(start.u[i]) THEN XmlBad(start) ELSE [x EXCEPT !.ok = @ /\ Len(x.open) = x.base /\ (x.base > 0 \/ x.hasRoot)]
+XmlStep(x) ==
+  LET isOutside == x.open = <<>>
+      Until(end, from) == XmlFind(x.u, end, from)
+      comment == Until(N("--"), x.i + 4)
+      section == Until(N("]]>"), x.i + 9)
+      next == WebFirstOf(x.u, {60}, x.i)
+      raw == SubSeq(x.u, x.i, next - 1)
+      text == XmlExpand(x, raw, FALSE)
+  IN CASE x.u[x.i] # 60 ->
+            IF isOutside THEN IF \A i \in DOMAIN raw : raw[i] \in XmlSpace THEN [x EXCEPT !.i = next] ELSE XmlBad(x)
+            ELSE IF text = Absent \/ XmlFind(raw, N("]]>"), 1) # 0 THEN XmlBad(x) ELSE XmlEvent(x, next, [k |-> "text", text |-> text])
+       [] XmlIs(x, N("<!--")) ->
+            IF comment = 0 THEN XmlBad(x) ELSE IF FetchAt(x.u, comment + 2, 1) # <<62>> THEN XmlBad(x) ELSE XmlEvent(x, comment + 3, [k |-> "comment", text |-> SubSeq(x.u, x.i + 4, comment - 1)])
+       [] XmlIs(x, N("<![CDATA[")) -> IF isOutside \/ section = 0 THEN XmlBad(x) ELSE XmlEvent(x, section + 3, [k |-> "section", text |-> SubSeq(x.u, x.i + 9, section - 1)])
+       [] XmlIs(x, N("<?")) -> XmlInstruction(x)
+       [] XmlIs(x, N("<!DOCTYPE")) -> IF ~isOutside \/ x.hasRoot \/ x.hasType THEN XmlBad(x) ELSE XmlType(x)
+       [] XmlIs(x, N("</")) -> XmlClose(x)
+       [] OTHER -> IF isOutside /\ x.hasRoot THEN XmlBad(x) ELSE XmlOpen(x)
+XmlNameEnd(units, i) == WebFirstOf(units, XmlSpace \cup {33, 34, 38, 39, 47, 60, 61, 62, 63, 91}, i)
+XmlInstruction(x) ==
+  LET nameEnd == XmlNameEnd(x.u, x.i + 2)
+      name == SubSeq(x.u, x.i + 2, nameEnd - 1)
+      end == XmlFind(x.u, N("?>"), nameEnd)
+      isSpaced == nameEnd <= Len(x.u) /\ x.u[nameEnd] \in XmlSpace
+      data == SubSeq(x.u, WebSkip(x.u, nameEnd, XmlSpace), end - 1)
+      isDeclaration == x.i = 1 /\ name = N("xml")
+      isVersioned == \E quote \in {34, 39} : FetchStarts(data, N("version=") \o <<quote>> \o N("1."))
+  IN IF ~WebIsXmlName(name) \/ end = 0 THEN XmlBad(x)
+     ELSE IF end # nameEnd /\ ~isSpaced THEN XmlBad(x)
+     ELSE IF isDeclaration THEN IF isVersioned THEN [x EXCEPT !.i = end + 2] ELSE XmlBad(x)
+     ELSE IF WebLower(name) = N("xml") THEN XmlBad(x) ELSE XmlEvent(x, end + 2, [k |-> "instruction", name |-> name, text |-> data])
+XmlType(x) ==
+  LET start == WebSkip(x.u, x.i + 9, XmlSpace)
+      nameEnd == XmlNameEnd(x.u, start)
+      name == SubSeq(x.u, start, nameEnd - 1)
+      at == WebSkip(x.u, nameEnd, XmlSpace)
+      isPublic == FetchAt(x.u, at, 6) = N("PUBLIC")
+      isSystem == FetchAt(x.u, at, 6) = N("SYSTEM")
+      first == XmlLiteral(x.u, WebSkip(x.u, at + 6, XmlSpace))
+      second == XmlLiteral(x.u, WebSkip(x.u, first.end, XmlSpace))
+      after == WebSkip(x.u, IF isPublic THEN second.end ELSE IF isSystem THEN first.end ELSE at, XmlSpace)
+      hasSubset == FetchAt(x.u, after, 1) = <<91>>
+      subset == XmlSubset(x.u, after + 1, <<>>)
+      end == IF hasSubset THEN WebSkip(x.u, subset.end, XmlSpace) ELSE after
+      publicId == IF isPublic THEN first.text ELSE <<>>
+      event == [k |-> "type", name |-> name, publicId |-> publicId, systemId |-> IF isPublic THEN second.text ELSE IF isSystem THEN first.text ELSE <<>>]
+      isFine == /\ WebIsXmlName(name) /\ start > x.i + 9 /\ ((isPublic \/ isSystem) => first.ok) /\ (isPublic => second.ok) /\ (hasSubset => subset.ok)
+                /\ FetchAt(x.u, end, 1) = <<62>>
+  IN IF ~isFine THEN XmlBad(x) ELSE [XmlEvent(x, end + 1, event) EXCEPT !.hasType = TRUE, !.isHtml = publicId \in XmlKnownTypes, !.entities = IF hasSubset THEN subset.entities ELSE <<>>]
+XmlLiteral(units, i) ==
+  LET quote == FetchAt(units, i, 1)
+      end == WebFirstOf(units, Range(quote), i + 1)
+      isFine == quote \in {<<34>>, <<39>>} /\ end <= Len(units)
+  IN [ok |-> isFine, text |-> IF isFine THEN SubSeq(units, i + 1, end - 1) ELSE <<>>, end |-> IF isFine THEN end + 1 ELSE i]
+XmlSubset(units, i, entities) ==
+  LET at == WebSkip(units, i, XmlSpace)
+      Is(text) == FetchAt(units, at, Len(text)) = text
+      comment == XmlFind(units, N("-->"), at + 4)
+      instruction == XmlFind(units, N("?>"), at + 2)
+      start == WebSkip(units, at + 8, XmlSpace)
+      nameEnd == XmlNameEnd(units, start)
+      name == SubSeq(units, start, nameEnd - 1)
+      value == XmlLiteral(units, WebSkip(units, nameEnd, XmlSpace))
+      end == XmlMarkupEnd(units, at)
+      isKnown == \E k \in DOMAIN entities : entities[k][1] = name
+      Bad == [ok |-> FALSE, end |-> at, entities |-> entities]
+  IN CASE at > Len(units) -> Bad
+       [] units[at] = 93 -> [ok |-> TRUE, end |-> at + 1, entities |-> entities]
+       [] Is(N("<!--")) -> IF comment = 0 THEN Bad ELSE XmlSubset(units, comment + 3, entities)
+       [] Is(N("<?")) -> IF instruction = 0 THEN Bad ELSE XmlSubset(units, instruction + 2, entities)
+       [] Is(N("<!ENTITY")) /\ value.ok -> XmlSubset(units, WebFirstOf(units, {62}, value.end) + 1, IF isKnown THEN entities ELSE Append(entities, <<name, value.text>>))
+       [] Is(N("<!")) -> IF end = 0 THEN Bad ELSE XmlSubset(units, end + 1, entities)
+       [] units[at] = 37 -> LET semicolon == WebFirstOf(units, {59}, at) IN IF semicolon > Len(units) THEN Bad ELSE XmlSubset(units, semicolon + 1, entities)
+       [] OTHER -> Bad
+XmlMarkupEnd(units, i) ==
+  LET at == WebFirstOf(units, {34, 39, 62}, i)
+      quoted == XmlLiteral(units, at)
+  IN IF at > Len(units) THEN 0 ELSE IF units[at] = 62 THEN at ELSE IF ~quoted.ok THEN 0 ELSE XmlMarkupEnd(units, quoted.end)
+XmlExpand(x, units, isAttribute) ==
+  IF ~isAttribute /\ \A i \in DOMAIN units : units[i] # 38 THEN units ELSE XmlExpandFrom(x, units, 1, isAttribute, <<>>, 0)
+XmlExpandFrom(x, units, i, isAttribute, acc, depth) ==
+  LET next == WebFirstOf(units, {38} \cup (IF isAttribute THEN {9, 10} ELSE {}), i)
+      so == acc \o SubSeq(units, i, next - 1)
+      end == WebFirstOf(units, {59}, next)
+      name == SubSeq(units, next + 1, end - 1)
+      isCharacter == FetchAt(name, 1, 1) = <<35>>
+      code == XmlCode(name)
+      basic == [k \in 1..5 |-> <<<<N("lt"), <<60>>>>, <<N("gt"), <<62>>>>, <<N("amp"), <<38>>>>, <<N("quot"), <<34>>>>, <<N("apos"), <<39>>>>>>[k]]
+      known == SelectSeq(basic, LAMBDA pair : pair[1] = name)
+      own == SelectSeq(x.entities, LAMBDA pair : pair[1] = name)
+      inner == IF depth > 40 THEN Absent ELSE XmlExpandFrom(x, own[1][2], 1, isAttribute, <<>>, depth + 1)
+      Then(text) == XmlExpandFrom(x, units, end + 1, isAttribute, so \o text, depth)
+  IN CASE next > Len(units) -> so
+       [] units[next] # 38 -> XmlExpandFrom(x, units, next + 1, isAttribute, Append(so, 32), depth)
+       [] end > Len(units) -> Absent
+       [] isCharacter -> IF code = Absent THEN Absent ELSE Then(code)
+       [] known # <<>> -> Then(known[1][2])
+       [] own # <<>> ->
+            IF inner = Absent THEN Absent ELSE IF \E k \in DOMAIN own[1][2] : own[1][2][k] = 60 THEN IF isAttribute THEN Absent ELSE WebStopWhere("an XML entity that holds markup") ELSE Then(inner)
+       [] x.isHtml /\ name \in DOMAIN HtmlEntities -> Then(HtmlEntities[name])
+       [] OTHER -> Absent
+XmlCode(name) ==
+  LET isHex == FetchAt(name, 2, 1) = <<120>>
+      digits == SubSeq(name, IF isHex THEN 3 ELSE 2, Len(name))
+      Digit(c) == CASE c \in 48..57 -> c - 48 [] isHex /\ c \in 97..102 -> c - 87 [] isHex /\ c \in 65..70 -> c - 55 [] OTHER -> -1
+      value == WebFold(LAMBDA acc, c : IF acc < 0 \/ acc > 1114111 \/ Digit(c) < 0 THEN -1 ELSE acc * (IF isHex THEN 16 ELSE 10) + Digit(c), 0, digits)
+  IN IF digits = <<>> \/ value < 0 \/ value > 1114111 \/ value \in 55296..57343 THEN Absent ELSE IF ~XmlIsChar(value) THEN Absent ELSE CodePointsToUnits(<<value>>)
+XmlClose(x) ==
+  LET nameEnd == XmlNameEnd(x.u, x.i + 2)
+      end == WebSkip(x.u, nameEnd, XmlSpace)
+  IN IF Len(x.open) = x.base \/ FetchAt(x.u, end, 1) # <<62>> THEN XmlBad(x)
+     ELSE IF x.open[Len(x.open)].name # SubSeq(x.u, x.i + 2, nameEnd - 1) THEN XmlBad(x)
+     ELSE [XmlEvent(x, end + 1, [k |-> "close"]) EXCEPT !.open = SubSeq(@, 1, Len(@) - 1)]
+XmlAttributes(x, i, list) ==
+  LET start == WebSkip(x.u, i, XmlSpace)
+      nameEnd == XmlNameEnd(x.u, start)
+      name == SubSeq(x.u, start, nameEnd - 1)
+      equals == WebSkip(x.u, nameEnd, XmlSpace)
+      value == XmlLiteral(x.u, WebSkip(x.u, equals + 1, XmlSpace))
+      text == XmlExpand(x, value.text, TRUE)
+      isFine == /\ start > i /\ WebIsXmlName(name) /\ FetchAt(x.u, equals, 1) = <<61>> /\ value.ok /\ (\A k \in DOMAIN list : list[k][1] # name) /\ \A k \in DOMAIN value.text : value.text[k] # 60
+  IN CASE start > Len(x.u) -> [ok |-> FALSE, i |-> i, list |-> list]
+       [] x.u[start] \in {47, 62} -> [ok |-> TRUE, i |-> start, list |-> list]
+       [] ~isFine -> [ok |-> FALSE, i |-> i, list |-> list]
+       [] text = Absent -> [ok |-> FALSE, i |-> i, list |-> list]
+       [] OTHER -> XmlAttributes(x, value.end, Append(list, <<name, text>>))
+XmlName(name) == LET colon == WebFirstOf(name, {58}, 1) IN IF colon > Len(name) THEN [prefix |-> <<>>, local |-> name] ELSE [prefix |-> SubSeq(name, 1, colon - 1), local |-> SubSeq(name, colon + 1, Len(name))]
+XmlIsQualified(name) ==
+  LET colon == WebFirstOf(name, {58}, 1) IN colon > Len(name) \/ (colon > 1 /\ WebIsXmlName(SubSeq(name, colon + 1, Len(name))) /\ WebFirstOf(name, {58}, colon + 1) > Len(name))
+XmlSpaceOf(spaces, prefix) ==
+  LET found == SelectSeq(spaces, LAMBDA pair : pair[1] = prefix) IN
+  IF prefix = N("xml") THEN WebXmlNamespace.value ELSE IF found # <<>> THEN found[Len(found)][2] ELSE IF prefix = <<>> THEN <<>> ELSE Absent
+XmlOpen(x) ==
+  LET nameEnd == XmlNameEnd(x.u, x.i + 1)
+      name == SubSeq(x.u, x.i + 1, nameEnd - 1)
+      read == XmlAttributes(x, nameEnd, <<>>)
+      isEmpty == FetchAt(x.u, read.i, 2) = <<47, 62>>
+      isEnded == isEmpty \/ FetchAt(x.u, read.i, 1) = <<62>>
+      IsDeclaration(pair) == pair[1] = N("xmlns") \/ XmlName(pair[1]).prefix = N("xmlns")
+      declared == SelectSeq(read.list, IsDeclaration)
+      own == [k \in DOMAIN declared |-> <<IF declared[k][1] = N("xmlns") THEN <<>> ELSE XmlName(declared[k][1]).local, declared[k][2]>>]
+      spaces == (IF x.open = <<>> THEN <<>> ELSE x.open[Len(x.open)].spaces) \o own
+      Named(raw, isElement) ==
+        LET q == XmlName(raw) IN
+        [name |-> raw, prefix |-> q.prefix, local |-> q.local, ns |-> CASE raw = N("xmlns") \/ q.prefix = N("xmlns") -> WebXmlnsNamespace.value [] q.prefix = <<>> /\ ~isElement -> <<>> [] OTHER -> XmlSpaceOf(spaces, q.prefix)]
+      attributes == [k \in DOMAIN read.list |-> Named(read.list[k][1], FALSE) @@ [value |-> read.list[k][2]]]
+      element == Named(name, TRUE)
+      isDeclaredWell == \A k \in DOMAIN own :
+        /\ own[k][1] # N("xmlns") /\ own[k][2] # WebXmlnsNamespace.value /\ (own[k][1] = N("xml")) = (own[k][2] = WebXmlNamespace.value) /\ (own[k][1] = <<>> \/ own[k][2] # <<>>)
+      isFine == /\ element.ns # Absent /\ XmlIsQualified(name) /\ element.prefix # N("xmlns") /\ isDeclaredWell
+                /\ \A k \in DOMAIN attributes : attributes[k].ns # Absent /\ XmlIsQualified(attributes[k].name)
+                                                 /\ \A j \in 1..(k - 1) : attributes[j].ns # attributes[k].ns \/ attributes[j].local # attributes[k].local
+      event == [k |-> "open", element |-> element, attributes |-> attributes]
+      opened == XmlEvent(x, read.i + (IF isEmpty THEN 2 ELSE 1), event)
+  IN IF ~WebIsXmlName(name) \/ ~read.ok THEN XmlBad(x) ELSE IF ~isEnded \/ ~isFine THEN XmlBad(x)
+     ELSE IF isEmpty THEN [opened EXCEPT !.events = Append(@, [k |-> "close"]), !.hasRoot = TRUE] ELSE [opened EXCEPT !.open = Append(@, [name |-> name, spaces |-> spaces]), !.hasRoot = TRUE]
+XmlOrNull(units) == IF units = <<>> THEN Null ELSE Str(units)
+XmlBuild(s, parent, events) == XmlBuildWith(s, parent, events, FALSE)
+XmlBuildPage(s, doc, events) == XmlBuildWith(s, doc, events, TRUE)
+XmlBuildWith(s, parent, events, isPage) ==
+  LET doc == O(s, parent).slots.doc
+      Home(state, node) == IF WebIsHtml(state, node, {N("template")}) THEN O(state, node).slots.content ELSE node
+      Step(acc, event) ==
+        LET top == acc.stack[Len(acc.stack)]
+            given == SelectSeq(event.attributes, LAMBDA attr : attr.name = N("is"))
+            element == WebCreateElement(acc.s, O(acc.s, top).slots.doc, XmlOrNull(event.element.ns), XmlOrNull(event.element.prefix), event.element.local, IF given = <<>> THEN Absent ELSE given[1].value, FALSE, Absent)
+            OwnScript(state, node) == isPage /\ WebIsScript(state, node)
+            marked == IF OwnScript(element.s, element.v) THEN SetSlots(element.s, element.v, [isParserInserted |-> TRUE]) ELSE element.s
+            named == WebFold(LAMBDA state, attr : WebAppendAttr(state, element.v, WebAttr(XmlOrNull(attr.ns), XmlOrNull(attr.prefix), attr.local, attr.value)), marked, event.attributes)
+            node == CASE event.k = "text" -> WebNewText(acc.s, doc, event.text)
+                      [] event.k = "comment" -> WebNewNode(acc.s, "Comment", doc, [data |-> event.text])
+                      [] event.k = "section" -> WebNewNode(acc.s, "CDATASection", doc, [data |-> event.text])
+                      [] event.k = "instruction" -> WebNewNode(acc.s, "ProcessingInstruction", doc, [piTarget |-> event.name, data |-> event.text])
+                      [] event.k = "type" -> WebNewDoctype(acc.s, doc, event.name, event.publicId, event.systemId)
+        IN CASE event.k = "close" -> [s |-> IF OwnScript(acc.s, top) THEN WebPrepareScript(WebCheckpoint(acc.s), top) ELSE acc.s, stack |-> SubSeq(acc.stack, 1, Len(acc.stack) - 1)]
+             [] event.k = "open" -> [s |-> WebInsert(named, element.v, top, Null), stack |-> Append(acc.stack, Home(named, element.v))]
+             [] OTHER -> [acc EXCEPT !.s = WebInsert(node.s, node.v, top, Null)]
+  IN WebFold(Step, [s |-> s, stack |-> <<parent>>], events).s
+XmlParseDocument(s, text, type, url) ==
+  LET read == XmlEvents(text, <<>>)
+      doc == WebNewDocument(s, "Document", "xml", type, url)
+  IN [s |-> XmlBuild(doc.s, doc.v, IF read.ok THEN read.events ELSE XmlErrorEvents), v |-> doc.v, ok |-> read.ok]
+XmlDocument(s, text, type, url) == LET made == XmlParseDocument(s, text, type, url) IN IF made.ok THEN made ELSE [s |-> s, v |-> Null]
+XmlScope(s, element) ==
+  LET slots == O(s, element).slots
+      above == IF slots.parent = Null THEN <<>> ELSE IF WebIs(s, slots.parent, "Element") THEN XmlScope(s, slots.parent) ELSE <<>>
+      own == <<<<IF slots.prefix = Null THEN <<>> ELSE slots.prefix.value, IF slots.ns = Null THEN <<>> ELSE slots.ns.value>>>>
+      declared == SelectSeq(slots.attrs, LAMBDA attr : attr.ns = WebXmlnsNamespace)
+  IN above \o [i \in DOMAIN declared |-> <<IF declared[i].prefix = Null THEN <<>> ELSE declared[i].local, declared[i].value>>] \o own
+XmlFragment(s, target, text) ==
+  LET context == IF WebIs(s, target, "Element") THEN target ELSE WebLink(s, target, "host")
+      doc == O(s, target).slots.doc
+      read == XmlEvents(text, <<[name |-> <<>>, spaces |-> IF context = Null THEN <<<<<<>>, WebHtmlNamespace.value>>>> ELSE XmlScope(s, context)]>>)
+      fragment == WebNewNode(s, "DocumentFragment", doc, <<>>)
+  IN IF ~read.ok \/ (\E i \in DOMAIN read.events : read.events[i].k = "type") THEN WebThrow(s, "SyntaxError") ELSE Ok(XmlBuild(fragment.s, fragment.v, read.events), fragment.v)
+XmlEscape(units, isAttribute) ==
+  ConcatMap(units, LAMBDA c : CASE c = 38 -> N("&amp;") [] c = 60 -> N("&lt;") [] c = 62 -> N("&gt;") [] c = 34 /\ isAttribute -> N("&quot;")
+                                [] c = 9 /\ isAttribute -> N("&#9;") [] c = 10 /\ isAttribute -> N("&#xA;") [] c = 13 /\ isAttribute -> N("&#xD;") [] OTHER -> <<c>>)
+XmlPrefix(map, ns, wanted) ==
+  LET found == SelectSeq(map, LAMBDA pair : pair[1] = ns) IN IF found = <<>> THEN Absent ELSE IF \E i \in DOMAIN found : Str(found[i][2]) = wanted THEN wanted.value ELSE found[Len(found)][2]
+XmlHolds(map, ns, prefix) == \E i \in DOMAIN map : map[i][1] = ns /\ map[i][2] = prefix
+XmlAreChars(units) == \A i \in DOMAIN units : XmlIsChar(units[i])
+XmlGiven(prefix, value) == N(" xmlns:") \o prefix \o <<61, 34>> \o XmlEscape(value, TRUE) \o <<34>>
+XmlUnitsOf(ns) == IF ns = Null THEN <<>> ELSE ns.value
+XmlOneText(t, n, ok) == [t |-> t, n |-> n, ok |-> ok]
+XmlOut(s, node, ns, map, n) ==
+  LET slots == O(s, node).slots
+      data == slots.data
+  IN CASE WebIs(s, node, "Element") -> XmlOutElement(s, node, ns, map, n)
+       [] WebIs(s, node, "Document") \/ WebIs(s, node, "DocumentFragment") ->
+            LET inner == XmlOutEach(s, WebChildren(s, node), ns, map, n) IN [inner EXCEPT !.ok = @ /\ (WebIs(s, node, "DocumentFragment") \/ WebDocumentElement(s, node) # Null)]
+       [] WebIs(s, node, "Comment") -> XmlOneText(N("<!--") \o data \o N("-->"), n, XmlAreChars(data) /\ ~WebHasUnits(data, N("--")) /\ (IF data = <<>> THEN TRUE ELSE data[Len(data)] # 45))
+       [] WebIs(s, node, "CDATASection") -> XmlOneText(N("<![CDATA[") \o data \o N("]]>"), n, TRUE)
+       [] WebIs(s, node, "Text") -> XmlOneText(XmlEscape(data, FALSE), n, XmlAreChars(data))
+       [] WebIs(s, node, "ProcessingInstruction") ->
+            XmlOneText(N("<?") \o slots.piTarget \o <<32>> \o data \o N("?>"), n, XmlAreChars(data) /\ ~WebHasUnits(data, N("?>")) /\ WebFirstOf(slots.piTarget, {58}, 1) > Len(slots.piTarget) /\ WebLower(slots.piTarget) # N("xml"))
+       [] WebIs(s, node, "DocumentType") ->
+            XmlOneText(N("<!DOCTYPE ") \o slots.name \o (IF slots.publicId # <<>> THEN N(" PUBLIC \"") \o slots.publicId \o <<34>> ELSE <<>>) \o (IF slots.systemId # <<>> /\ slots.publicId = <<>> THEN N(" SYSTEM") ELSE <<>>)
+                       \o (IF slots.systemId # <<>> THEN N(" \"") \o slots.systemId \o <<34>> ELSE <<>>) \o <<62>>, n,
+                       (\A i \in DOMAIN slots.publicId : slots.publicId[i] \in ({10, 13} \cup 32..122) \ {34, 38, 60, 62}) /\ XmlAreChars(slots.systemId) /\ ~({34, 39} \subseteq Range(slots.systemId)))
+       [] OTHER -> XmlOneText(<<>>, n, TRUE)
+XmlOutEach(s, nodes, ns, map, n) ==
+  WebFold(LAMBDA acc, node : LET one == XmlOut(s, node, ns, map, acc.n) IN [t |-> acc.t \o one.t, n |-> one.n, ok |-> acc.ok /\ one.ok], XmlOneText(<<>>, n, TRUE), nodes)
+XmlOutElement(s, node, inherited, given, n) ==
+  LET slots == O(s, node).slots
+      ns == slots.ns
+      xmlns == WebXmlnsNamespace
+      declared == SelectSeq(slots.attrs, LAMBDA attr : attr.ns = xmlns)
+      defaults == SelectSeq(declared, LAMBDA attr : attr.prefix = Null)
+      default == IF defaults = <<>> THEN Absent ELSE defaults[Len(defaults)].value
+      Record(acc, attr) ==
+        LET at == XmlOrNull(attr.value) IN
+        IF attr.prefix = Null \/ attr.value = WebXmlNamespace.value THEN acc ELSE IF XmlHolds(acc.map, at, attr.local) THEN acc ELSE [map |-> Append(acc.map, <<at, attr.local>>), own |-> Append(acc.own, <<attr.local, attr.value>>)]
+      recorded == WebFold(Record, [map |-> given, own |-> <<>>], declared)
+      candidate == IF slots.prefix = SV("xmlns") THEN N("xmlns") ELSE XmlPrefix(recorded.map, ns, slots.prefix)
+      isTaken == \E i \in DOMAIN recorded.own : Str(recorded.own[i][1]) = slots.prefix
+      prefix == IF isTaken THEN N("ns") \o IntUnits(n) ELSE slots.prefix.value
+      passed == IF default = Absent THEN inherited ELSE XmlOrNull(default)
+      isSame == inherited = ns
+      isDefault == IF default = Absent THEN FALSE ELSE XmlOrNull(default) = ns
+      kind == CASE isSame -> "same" [] candidate # Absent /\ ~(slots.prefix = Null /\ isDefault) -> "known" [] slots.prefix # Null -> "made" [] ~isDefault -> "default" [] OTHER -> "own"
+      name == CASE kind = "same" /\ ns = WebXmlNamespace -> N("xml:") \o slots.local
+                [] kind = "known" -> candidate \o <<58>> \o slots.local
+                [] kind = "made" -> prefix \o <<58>> \o slots.local
+                [] OTHER -> slots.local
+      added == CASE kind = "made" -> XmlGiven(prefix, XmlUnitsOf(ns)) [] kind = "default" -> N(" xmlns=\"") \o XmlEscape(XmlUnitsOf(ns), TRUE) \o <<34>> [] OTHER -> <<>>
+      start == [map |-> IF kind = "made" THEN Append(recorded.map, <<ns, prefix>>) ELSE recorded.map, own |-> IF kind = "made" THEN Append(recorded.own, <<prefix, XmlUnitsOf(ns)>>) ELSE recorded.own,
+                n |-> IF kind = "made" /\ isTaken THEN n + 1 ELSE n, t |-> <<>>, ok |-> TRUE]
+      isIgnored == (kind = "same" /\ default # Absent) \/ kind = "default"
+      out == WebFold(LAMBDA acc, attr : XmlOutAttribute(acc, attr, isIgnored), start, slots.attrs)
+      registry == WebRegistryOf(s, node)
+      isApart == ns = WebHtmlNamespace /\ WebAttrAt(s, node, Null, N("customelementregistry")) = 0 /\ registry # WebInheritedRegistry(s, node) /\ (registry = Null \/ WebIsScoped(s, registry))
+      children == WebChildren(s, IF WebIsHtml(s, node, {N("template")}) THEN slots.content ELSE node)
+      isVoid == children = <<>> /\ (ns # WebHtmlNamespace \/ slots.local \in HtmlVoid \cup {N("menuitem")})
+      inner == XmlOutEach(s, children, IF kind \in {"default", "own"} THEN ns ELSE IF kind = "same" THEN inherited ELSE passed, out.map, out.n)
+      head == <<60>> \o name \o added \o (IF isApart THEN N(" customelementregistry=\"\"") ELSE <<>>) \o out.t
+      isFine == out.ok /\ WebIsXmlName(slots.local) /\ WebFirstOf(slots.local, {58}, 1) > Len(slots.local) /\ slots.prefix # SV("xmlns") /\ \A i \in DOMAIN slots.attrs : \A j \in 1..(i - 1) :
+                  slots.attrs[i].ns # slots.attrs[j].ns \/ slots.attrs[i].local # slots.attrs[j].local
+  IN IF isVoid THEN XmlOneText(head \o (IF ns = WebHtmlNamespace THEN N(" />") ELSE N("/>")), out.n, isFine)
+     ELSE XmlOneText(head \o <<62>> \o inner.t \o <<60, 47>> \o name \o <<62>>, inner.n, isFine /\ inner.ok)
+XmlOutAttribute(acc, attr, isIgnored) ==
+  LET known == XmlPrefix(acc.map, attr.ns, attr.prefix)
+      Own(prefix) == LET found == SelectSeq(acc.own, LAMBDA pair : pair[1] = prefix) IN IF found = <<>> THEN Absent ELSE found[Len(found)][2]
+      isDeclaration == attr.ns = WebXmlnsNamespace
+      own == Own(attr.local)
+      isSkipped == isDeclaration /\ (attr.value = WebXmlNamespace.value \/ (attr.prefix = Null /\ isIgnored) \/ (attr.prefix # Null /\ (own = Absent \/ (own # attr.value /\ XmlHolds(acc.map, XmlOrNull(attr.value), attr.local)))))
+      isOwnFree == IF attr.prefix = Null THEN FALSE ELSE Own(attr.prefix.value) = Absent
+      made == IF isOwnFree THEN attr.prefix.value ELSE N("ns") \o IntUnits(acc.n)
+      isMade == attr.ns # Null /\ ~isDeclaration /\ known = Absent
+      prefix == CASE attr.ns = Null -> Absent [] isDeclaration -> IF attr.prefix = SV("xmlns") THEN N("xmlns") ELSE Absent [] isMade -> made [] OTHER -> known
+      text == (IF isMade THEN XmlGiven(made, attr.ns.value) ELSE <<>>) \o <<32>> \o (IF prefix = Absent THEN <<>> ELSE Append(prefix, 58)) \o attr.local \o <<61, 34>> \o XmlEscape(attr.value, TRUE) \o <<34>>
+      isFine == /\ XmlAreChars(attr.value) /\ WebIsXmlName(attr.local) /\ WebFirstOf(attr.local, {58}, 1) > Len(attr.local) /\ (attr.local # N("xmlns") \/ attr.ns # Null)
+                /\ (isDeclaration => attr.value # WebXmlnsNamespace.value /\ attr.value # <<>>)
+  IN IF isSkipped THEN acc
+     ELSE [acc EXCEPT !.t = @ \o text, !.ok = @ /\ isFine, !.map = IF isMade THEN Append(@, <<attr.ns, made>>) ELSE @, !.own = IF isMade THEN Append(@, <<made, attr.ns.value>>) ELSE @, !.n = IF isMade /\ ~isOwnFree THEN @ + 1 ELSE @]
+XmlOneOf(s, node) == XmlOut(s, node, Null, XmlFirstMap, 1)
+XmlSerialize(s, node) == XmlOneOf(s, node).t
+XMLSerializer_new(s, this, a) == Ok(s, this)
+XMLSerializer_serializeToString(s, this, a) == Ok(s, Str(XmlSerialize(s, a[1])))
 ====

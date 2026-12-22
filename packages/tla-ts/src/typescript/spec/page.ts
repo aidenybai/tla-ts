@@ -4,18 +4,26 @@ import { getUnitsOf } from "./units";
 
 export interface PageResource {
   url: string;
+  /** The media type, or an empty string where `headers` has all of the response's headers. */
   type: string;
-  source: string;
+  /** The text, or the octets of a resource that isn't text. */
+  source: string | Uint8Array;
+  /** A label of the encoding that the text was in, UTF-8 by default. */
+  charset?: string;
   /** The HTTP status that the host answers with, 200 by default. */
   status?: number;
+  statusText?: string;
   /** The response's headers other than its Content-Type and Content-Length. */
   headers?: readonly (readonly [string, string])[];
 }
 
 export interface Page {
   url: string;
-  /** The page's HTML. */
+  /** The page's media type, text/html by default. */
+  type?: string;
   source: string;
+  /** A label of the encoding that the source was in, UTF-8 by default. */
+  charset?: string;
   resources: readonly PageResource[];
   /** The operators of the page's server, of which PageAnswer(request, store) answers a request. */
   server?: readonly CodeDefinition[];
@@ -30,16 +38,27 @@ export interface PageScript {
   source: string;
 }
 
-const isScript = (resource: PageResource) => resource.type === "text/javascript";
+interface TextResource extends PageResource {
+  source: string;
+}
+
+const isText = (resource: PageResource): resource is TextResource =>
+  typeof resource.source === "string";
+
+const isScript = (resource: PageResource): resource is TextResource =>
+  isText(resource) && resource.type === "text/javascript";
+
+const isMarkup = (resource: PageResource): resource is TextResource =>
+  isText(resource) && (resource.type === "text/html" || /[/+]xml$/.test(resource.type));
 
 const getMarkupScripts = (markup: string) =>
   [...markup.replaceAll(/\r\n?/g, "\n").matchAll(/<script\b[^>]*>([^]*?)<\/script/gi)]
-    .map((match) => match[1])
+    .map((match) => match[1].replaceAll(/<!\[CDATA\[|\]\]>/g, ""))
     .filter((source) => source.trim() !== "");
 
 const getInlineScripts = (page: Page) =>
-  [page, ...page.resources.filter((resource) => resource.type === "text/html")].flatMap(
-    (document) => getMarkupScripts(document.source),
+  [page, ...page.resources.filter(isMarkup)].flatMap((document) =>
+    getMarkupScripts(document.source),
   );
 
 /** The scripts that a page may run, which are more than those that its parser finds. */
@@ -82,8 +101,8 @@ const getMarkupHandlers = (markup: string): LearnedSource[] => {
 
 /** The event handler attributes of a page's markup, compiled ahead so that none restarts the check. */
 export const getPageHandlers = (page: Page) =>
-  [page, ...page.resources.filter((resource) => resource.type === "text/html")].flatMap(
-    (document) => getMarkupHandlers(document.source),
+  [page, ...page.resources.filter(isMarkup)].flatMap((document) =>
+    getMarkupHandlers(document.source),
   );
 
 /** The scripts that a page runs by their text and not by their URL. */
@@ -109,10 +128,26 @@ export const getPageDefinitions = (
           : `Assert(FALSE, "tla-ts can't parse a script of this page")`
     }`;
   });
-  const resources = page.resources.map(
-    (resource) =>
-      `url = ${getUnitsOf(resource.url)} -> [type |-> ${getUnitsOf(resource.type)}, status |-> ${resource.status ?? 200}, list |-> <<${(resource.headers ?? []).map((header) => `<<${header.map(getUnitsOf).join(", ")}>>`).join(", ")}>>, code |-> ${scripts.indexOf(resource) + 1}, text |-> ${isScript(resource) ? "Absent" : getUnitsOf(resource.source)}]`,
+  const codes = new Map<PageResource, number>(
+    scripts.map((script, index) => [script, index + 1]),
   );
+  const resources = page.resources.map((resource) => {
+    const headers = (resource.headers ?? []).map(
+      (header) => `<<${header.map(getUnitsOf).join(", ")}>>`,
+    );
+    const isShown = isText(resource) && !(isScript(resource) && resource.source.length > 20_000);
+    const fields = [
+      `type |-> ${getUnitsOf(resource.type)}`,
+      `status |-> ${resource.status ?? 200}`,
+      `statusText |-> ${resource.statusText === undefined ? "Absent" : getUnitsOf(resource.statusText)}`,
+      `list |-> <<${headers.join(", ")}>>`,
+      `code |-> ${codes.get(resource) ?? 0}`,
+      `charset |-> ${getUnitsOf(resource.charset ?? "utf-8")}`,
+      `text |-> ${isShown ? getUnitsOf(resource.source) : "Absent"}`,
+      `bytes |-> ${typeof resource.source === "string" ? "Absent" : `<<${resource.source.join(", ")}>>`}`,
+    ];
+    return `url = ${getUnitsOf(resource.url)} -> [${fields.join(", ")}]`;
+  });
   return [
     ...(page.server ?? []),
     {
@@ -131,9 +166,9 @@ export const getPageDefinitions = (
       text: `PageResource(url) ==\n  ${resources.length === 0 ? "Absent" : `CASE ${resources.join("\n    [] ")}\n    [] OTHER -> Absent`}`,
     },
     {
-      name: "PageMarkup",
+      name: "PageDocument",
       arity: 0,
-      text: `PageMarkup == ${getUnitsOf(page.source)}`,
+      text: `PageDocument == [type |-> ${getUnitsOf(page.type ?? "text/html")}, charset |-> ${getUnitsOf(page.charset ?? "utf-8")}, text |-> ${getUnitsOf(page.source)}]`,
     },
     {
       name: "PageHostMessage",

@@ -30,7 +30,8 @@ HtmlParseFragment(s, target, markup, hasShadows) ==
   IN [s |-> parsed.s, v |-> fragment.v]
 HtmlMarkup(v) == IF IsObject(v) THEN WebStopWhere("a trusted type") ELSE WebUnits(v)
 HtmlFragment(s, target, v) ==
-  IF ~WebIsHtmlDocument(s, O(s, target).slots.doc) THEN WebStopWhere("an XML fragment") ELSE HtmlParseFragment(s, target, HtmlMarkup(v), FALSE)
+  LET parsed == HtmlParseFragment(s, target, HtmlMarkup(v), FALSE) IN
+  IF WebIsHtmlDocument(s, O(s, target).slots.doc) THEN Ok(parsed.s, parsed.v) ELSE XmlFragment(s, target, HtmlMarkup(v))
 
 \* Serializes a node's children (§13.3).
 HtmlVoid ==
@@ -91,16 +92,17 @@ HtmlSerialize(s, node) == HtmlSerializeWith(s, node, [isSerializable |-> FALSE, 
 HtmlSerializeWith(s, node, options) ==
   IF HtmlIsVoid(s, node) THEN <<>>
   ELSE HtmlSerializeShadow(s, node, options) \o ConcatMap(WebChildren(s, IF WebIsHtml(s, node, {N("template")}) THEN O(s, node).slots.content ELSE node), LAMBDA child : HtmlSerializeOneWith(s, child, options))
-HtmlSerialized(s, this, units) == IF WebIsHtmlDocument(s, O(s, this).slots.doc) THEN Ok(s, Str(units)) ELSE WebStopWhere("a node's XML")
-
-Element_get_innerHTML(s, this) == HtmlSerialized(s, this, HtmlSerialize(s, this))
-ShadowRoot_get_innerHTML(s, this) == HtmlSerialized(s, this, HtmlSerialize(s, this))
-Element_get_outerHTML(s, this) == HtmlSerialized(s, this, HtmlSerializeOne(s, this))
+HtmlSerialized(s, this, isOuter) ==
+  LET xml == IF isOuter THEN XmlOneOf(s, this) ELSE XmlOutEach(s, WebChildren(s, IF WebIsHtml(s, this, {N("template")}) THEN O(s, this).slots.content ELSE this), Null, XmlFirstMap, 1) IN
+  IF WebIsHtmlDocument(s, O(s, this).slots.doc) THEN Ok(s, Str(IF isOuter THEN HtmlSerializeOne(s, this) ELSE HtmlSerialize(s, this)))
+  ELSE IF xml.ok THEN Ok(s, Str(xml.t)) ELSE WebThrow(s, "InvalidStateError")
+Element_get_innerHTML(s, this) == HtmlSerialized(s, this, FALSE)
+ShadowRoot_get_innerHTML(s, this) == HtmlSerialized(s, this, FALSE)
+Element_get_outerHTML(s, this) == HtmlSerialized(s, this, TRUE)
+HtmlReplaceWith(fragment, target) == IF IsAbrupt(fragment) THEN fragment ELSE Ok(WebReplaceAll(fragment.s, Val(fragment), target), Undefined)
 Element_set_innerHTML(s, this, v) ==
-  LET target == IF WebIsHtml(s, this, {N("template")}) THEN O(s, this).slots.content ELSE this
-      fragment == HtmlFragment(s, target, v)
-  IN Ok(WebReplaceAll(fragment.s, fragment.v, target), Undefined)
-ShadowRoot_set_innerHTML(s, this, v) == LET fragment == HtmlFragment(s, this, v) IN Ok(WebReplaceAll(fragment.s, fragment.v, this), Undefined)
+  LET target == IF WebIsHtml(s, this, {N("template")}) THEN O(s, this).slots.content ELSE this IN HtmlReplaceWith(HtmlFragment(s, target, v), target)
+ShadowRoot_set_innerHTML(s, this, v) == HtmlReplaceWith(HtmlFragment(s, this, v), this)
 HtmlBodyFor(s, node) == WebNewElement(s, O(s, node).slots.doc, WebHtmlNamespace, Null, N("body"))
 Element_set_outerHTML(s, this, v) ==
   LET parent == WebLink(s, this, "parent")
@@ -109,7 +111,8 @@ Element_set_outerHTML(s, this, v) ==
       fragment == IF isFragment THEN HtmlFragment(body.s, body.v, v) ELSE HtmlFragment(s, parent, v)
   IN CASE parent = Null -> Ok(s, Undefined)
        [] WebIs(s, parent, "Document") -> WebThrow(s, "NoModificationAllowedError")
-       [] OTHER -> WebDone(Node_replaceChild(fragment.s, parent, <<fragment.v, this>>))
+       [] IsAbrupt(fragment) -> fragment
+       [] OTHER -> WebDone(Node_replaceChild(fragment.s, parent, <<Val(fragment), this>>))
 Element_insertAdjacentHTML(s, this, a) ==
   LET where == WebLower(a[1].value)
       isOutside == where \in {N("beforebegin"), N("afterend")}
@@ -123,14 +126,17 @@ Element_insertAdjacentHTML(s, this, a) ==
                  [] OTHER -> WebLink(fragment.s, this, "next")
   IN CASE where \notin {N("beforebegin"), N("afterbegin"), N("beforeend"), N("afterend")} -> WebThrow(s, "SyntaxError")
        [] isOutside /\ (context = Null \/ WebIs(s, context, "Document")) -> WebThrow(s, "NoModificationAllowedError")
-       [] OTHER -> WebDone(WebPreInsert(fragment.s, fragment.v, context, child))
+       [] IsAbrupt(fragment) -> fragment
+       [] OTHER -> WebDone(WebPreInsert(fragment.s, Val(fragment), context, child))
 HTMLTemplateElement_get_content(s, this) == Ok(s, O(s, this).slots.content)
 
 DOMParser_new(s, this, a) == Ok(s, this)
 DOMParser_parseFromString(s, this, a) ==
-  LET doc == WebNewDocument(s, "Document", "html", N("text/html"), O(s, WebPage(s).document).slots.url)
+  LET url == WebInPage(s, WebHomeOf(s, this), LAMBDA t : [s |-> t, v |-> O(t, WebPage(t).document).slots.url]).v
+      doc == WebNewDocument(s, "Document", "html", N("text/html"), url)
       parsed == HtmlParse(HtmlNewParser(doc.s, doc.v, HtmlMarkup(a[1])))
-  IN IF a[2].value # N("text/html") THEN WebStopWhere("a parser of XML") ELSE Ok(parsed.s, doc.v)
+      xml == XmlParseDocument(s, HtmlMarkup(a[1]), a[2].value, url)
+  IN IF a[2].value # N("text/html") THEN Ok(xml.s, xml.v) ELSE Ok(parsed.s, doc.v)
 
 \* A fragment whose scripts can run (HTML §8.5.7).
 Range_createContextualFragment(s, this, a) ==
@@ -142,6 +148,7 @@ Range_createContextualFragment(s, this, a) ==
       needsBody == element = Null \/ (WebIsHtml(s, element, {N("html")}) /\ WebIsHtmlDocument(s, O(s, element).slots.doc))
       body == HtmlBodyFor(s, node)
       fragment == IF needsBody THEN HtmlFragment(body.s, body.v, a[1]) ELSE HtmlFragment(s, element, a[1])
-  IN Ok(HtmlUnstart(fragment.s, SelectSeq(WebInclusiveDescendants(fragment.s, fragment.v), LAMBDA x : WebIsHtml(fragment.s, x, {N("script")}))), fragment.v)
+  IN IF IsAbrupt(fragment) THEN fragment
+     ELSE Ok(HtmlUnstart(fragment.s, SelectSeq(WebInclusiveDescendants(fragment.s, Val(fragment)), LAMBDA x : WebIsHtml(fragment.s, x, {N("script")}))), Val(fragment))
 HtmlUnstart(s, scripts) ==
   IF scripts = <<>> THEN s ELSE HtmlUnstart(SetSlots(s, Head(scripts), [isStarted |-> FALSE, isParserInserted |-> FALSE]), Tail(scripts))

@@ -6,9 +6,10 @@ Document_get_defaultView(s, this) == Ok(s, IF WebIsActive(s, this) THEN WebWindo
 Document_get_URL(s, this) == Ok(s, Str(O(s, this).slots.url))
 Document_get_documentURI(s, this) == Ok(s, Str(O(s, this).slots.url))
 Document_get_compatMode(s, this) == Ok(s, IF WebMode(s, this) = "quirks" THEN SV("BackCompat") ELSE SV("CSS1Compat"))
-Document_get_characterSet(s, this) == Ok(s, SV("UTF-8"))
-Document_get_charset(s, this) == Ok(s, SV("UTF-8"))
-Document_get_inputEncoding(s, this) == Ok(s, SV("UTF-8"))
+WebCharset(s, doc) == WebSlotOr(s, doc, "charset", "UTF-8")
+Document_get_characterSet(s, this) == Ok(s, Str(EncodingNamed[WebCharset(s, this)].units))
+Document_get_charset(s, this) == Document_get_characterSet(s, this)
+Document_get_inputEncoding(s, this) == Document_get_characterSet(s, this)
 Document_get_contentType(s, this) == Ok(s, Str(O(s, this).slots.contentType))
 Document_get_doctype(s, this) ==
   LET found == SelectSeq(WebChildren(s, this), LAMBDA child : WebIs(s, child, "DocumentType")) IN Ok(s, IF found = <<>> THEN Null ELSE found[1])

@@ -1,0 +1,9 @@
+[
+  { "test": "domparsing/XMLSerializer-serializeToString.html", "subtest": "Drop inconsistent xmlns=\"...\" by matching on local name", "reason": "DOM Parsing §5.2.1.1.3 keeps an attribute without a namespace whose local name is xmlns" },
+  { "test": "domparsing/XMLSerializer-serializeToString.html", "subtest": "Check if the prefix of an attribute is NOT preserved in a case where neither its prefix nor its namespace URI is not already used.", "reason": "DOM Parsing §5.2.1.1.3 declares the attribute's own prefix where the element doesn't" },
+  { "test": "domparsing/XMLSerializer-serializeToString.html", "subtest": "Check if attribute serialization takes into account of the same prefix declared in an ancestor element", "reason": "DOM Parsing §5.2.1.1.3 declares the attribute's own prefix where the element doesn't" },
+  { "test": "fetch/api/redirect/redirect-origin.any.js", "subtest": "[POST] Redirect 307 Same origin to same origin", "reason": "Fetch's append a request `Origin` header sends it for a POST" },
+  { "test": "fetch/api/redirect/redirect-origin.any.js", "subtest": "[POST] Redirect 308 Same origin to same origin", "reason": "Fetch's append a request `Origin` header sends it for a POST" },
+  { "test": "fetch/api/request/request-consume-empty.any.js", "subtest": "Consume empty FormData request body as text", "reason": "The multipart/form-data encoding algorithm ends an empty list with its closing boundary" },
+  { "test": "fetch/api/response/response-consume-empty.any.js", "subtest": "Consume empty FormData response body as text", "reason": "The multipart/form-data encoding algorithm ends an empty list with its closing boundary" }
+]

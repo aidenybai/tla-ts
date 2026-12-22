@@ -6,15 +6,8 @@ WebPageUrl(s) == WebDocumentUrl(s, WebPage(s).document)
 WebBaseElement(s, doc) ==
   IF ~WebState(s).hasBase THEN <<>>
   ELSE SelectSeq(WebDescendants(s, doc), LAMBDA node : WebIsHtml(s, node, {N("base")}) /\ WebAttrOrAbsent(s, node, N("href")) # Absent)
-\* An about: document has the base URL of what embeds or opened it.
-WebFallbackBaseUrl(s, doc) ==
-  LET page == WebPageAt(s, IF WebIsActive(s, doc) THEN WebPageOf(s, doc) ELSE s.realmId)
-      from == CASE O(s, doc).slots.url \notin {N("about:blank"), N("about:srcdoc")} -> doc
-                [] ~WebIsActive(s, doc) -> page.document
-                [] page.container # Null -> O(s, page.container).slots.doc
-                [] page.opener # Null -> WebPageAt(s, WebPageOf(s, page.opener)).document
-                [] OTHER -> doc
-  IN IF from = doc THEN WebDocumentUrl(s, doc) ELSE WebBaseUrl(s, from)
+\* A page's about: document keeps the base URL of what embedded or opened it.
+WebFallbackBaseUrl(s, doc) == LET slots == O(s, doc).slots IN IF "aboutBase" \in DOMAIN slots THEN slots.aboutBase ELSE WebDocumentUrl(s, doc)
 WebOriginUrl(s) == IF WebPageUrl(s).scheme = N("about") THEN WebFallbackBaseUrl(s, WebPage(s).document) ELSE WebPageUrl(s)
 WebBaseUrl(s, doc) ==
   LET bases == WebBaseElement(s, doc)
@@ -22,7 +15,19 @@ WebBaseUrl(s, doc) ==
       parsed == WebParseUrl(WebAttrOrAbsent(s, bases[1], N("href")), fallback)
   IN IF bases = <<>> THEN fallback
      ELSE IF ~parsed.ok \/ parsed.url.scheme \in {N("data"), N("javascript")} THEN fallback ELSE parsed.url
-WebEncodingParse(s, doc, units) == WebParseUrl(units, WebBaseUrl(s, doc))
+\* Parses a URL whose query is in the encoding of a document (HTML §2.4.2).
+WebEncodingParse(s, doc, units) ==
+  LET charset == WebCharset(s, doc)
+      base == WebBaseUrl(s, doc)
+      hash == WebFirstOf(units, {35}, 1)
+      mark == WebFirstOf(units, {63}, 1)
+      Miss(point) == N("%26%23") \o IntUnits(point) \o N("%3B")
+      Octet(c) == IF c < 128 THEN <<c>> ELSE <<37, HexDigit(c \div 16), HexDigit(c % 16)>>
+      query == ConcatMap(EncodingEncode(charset, WebScalars(SubSeq(units, mark, hash - 1)), Miss), Octet)
+      plain == WebParseUrl(units, base)
+      isPlain == charset = "UTF-8" \/ mark >= hash \/ (\A i \in DOMAIN units : units[i] < 128)
+  IN IF isPlain THEN plain ELSE IF ~plain.ok \/ plain.url.scheme \notin {N("http"), N("https"), N("file"), N("ftp")} THEN plain
+     ELSE WebParseUrl(SubSeq(units, 1, mark - 1) \o query \o SubSeq(units, hash, Len(units)), base)
 Node_get_baseURI(s, this) ==
   Ok(s, Str(WebWriteUrl(WebBaseUrl(s, O(s, this).slots.doc))))
 

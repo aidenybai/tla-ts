@@ -41,7 +41,7 @@ Document_get_referrer(s, this) ==
       url == IF from = Null THEN Empty ELSE WebBaseUrl(s, from)
   IN Ok(s, IF ~WebIsActive(s, this) THEN EmptyStr ELSE IF from = Null THEN EmptyStr ELSE IF url.scheme \in {N("http"), N("https")} THEN Str(WebWriteUrlWithout(url)) ELSE EmptyStr)
 Document_get_domain(s, this) ==
-  LET url == WebInPage(s, WebPageOf(s, this), LAMBDA t : [s |-> t, v |-> WebOriginUrl(t)]).v IN Ok(s, IF ~WebIsActive(s, this) THEN EmptyStr ELSE Str(WebUrlPart(url.host)))
+  LET url == WebInPage(s, WebPageOf(s, this), LAMBDA t : [s |-> t, v |-> WebOriginUrl(t)]).v IN Ok(s, Str(WebUrlPart(url.host)))
 Document_set_domain(s, this, v) ==
   LET host == Val(Document_get_domain(s, this)).value
       given == v.value
@@ -357,7 +357,8 @@ WebSameSite(first, second) ==
   LET one == WebSplitOn(WebUrlPart(first.host), 46)
       two == WebSplitOn(WebUrlPart(second.host), 46)
       Ends(labels) == SubSeq(labels, IF Len(labels) < 2 THEN 1 ELSE Len(labels) - 1, Len(labels))
-  IN IF first.scheme # second.scheme THEN FALSE ELSE IF first.host = second.host THEN TRUE ELSE IF Ends(one) # Ends(two) THEN FALSE ELSE WebStopWhere("whether two hosts share a registrable domain")
+  IN IF first.scheme # second.scheme THEN FALSE ELSE IF first.host = second.host THEN TRUE ELSE IF Ends(one) # Ends(two) \/ Len(one) = 1 \/ Len(two) = 1 THEN FALSE
+     ELSE IF Len(one[Len(one)]) > 2 THEN TRUE ELSE WebStopWhere("whether two hosts share a registrable domain")
 Origin_isSameOrigin(s, this, a) ==
   LET first == O(s, this).slots.origin
       second == O(s, a[1]).slots.origin

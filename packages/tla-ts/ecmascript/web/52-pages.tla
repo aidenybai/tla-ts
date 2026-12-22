@@ -7,6 +7,7 @@ WebScriptTypes ==
    N("text/javascript1.4"), N("text/javascript1.5"), N("text/jscript"), N("text/livescript"), N("text/x-ecmascript"), N("text/x-javascript")}
 WebHasAttr(s, element, local) == WebAttrAt(s, element, Null, local) # 0
 WebStripSpaces(units) == LET words == WebSplit(units, 1, 1, <<>>) IN WebJoined(words)
+WebIsScript(s, node) == WebIs(s, node, "HTMLScriptElement") \/ WebIs(s, node, "SVGScriptElement")
 WebScriptType(s, element) ==
   LET type == WebAttrOrAbsent(s, element, N("type"))
       language == WebAttrOrAbsent(s, element, N("language"))
@@ -130,9 +131,13 @@ WebLoad(s) ==
       loaded == WebDispatch(event.s, event.v, Intrinsic(event.s, "GlobalObject"), TRUE).s
       container == WebPage(loaded).container
   IN IF container = Null THEN loaded ELSE WebFrameLoaded(loaded, container)
-WebParsePage(s, doc, markup) ==
-  WebEndParsing(HtmlParse([HtmlNewParser(SetWebPage(s, [delays |-> {}, deferred |-> <<>>]), doc, markup) EXCEPT !.isScripted = TRUE, !.hasShadows = TRUE]).s)
-\* Loads a page, its URL and markup, and then runs its tasks. The page fails where nothing handled
+\* Parses a page from a source of its type, charset and text.
+WebParsePage(s, doc, source) ==
+  LET isXml == source.type # N("text/html")
+      s1 == SetSlots(SetWebPage(s, [delays |-> {}, deferred |-> <<>>]), doc, [charset |-> EncodingGet(source.charset)] @@ (IF isXml THEN [type |-> "xml", contentType |-> source.type, mode |-> "no-quirks"] ELSE [type |-> "html"]))
+      read == XmlEvents(source.text, <<>>)
+  IN WebEndParsing(IF isXml THEN XmlBuildPage(s1, doc, IF read.ok THEN read.events ELSE XmlErrorEvents) ELSE HtmlParse([HtmlNewParser(s1, doc, source.text) EXCEPT !.isScripted = TRUE, !.hasShadows = TRUE]).s)
+\* Loads a page, its URL and source, and then runs its tasks. The page fails where nothing handled
 \* an exception.
 WebRunPage(s, url, markup) ==
   LET doc == WebPage(s).document

@@ -17,7 +17,7 @@ WebDataResource(units) ==
       bare == IF isBase64 THEN WebStrip(SubSeq(type, 1, Len(type) - 6)) ELSE type
       mime == IF isBase64 /\ bare # <<>> THEN SubSeq(bare, 1, Len(bare) - 1) ELSE bare
   IN IF commas = {} THEN Absent ELSE IF decoded = Absent THEN Absent
-     ELSE [type |-> WebLower(WebSplitOn(IF mime = <<>> \/ mime[1] = 59 THEN N("text/plain") \o mime ELSE mime, 59)[1]), status |-> 200, text |-> WebUtf8Decode(decoded), bytes |-> decoded, code |-> 0]
+     ELSE [type |-> WebLower(WebSplitOn(IF mime = <<>> \/ mime[1] = 59 THEN N("text/plain") \o mime ELSE mime, 59)[1]), status |-> 200, statusText |-> Absent, list |-> <<>>, charset |-> N("utf-8"), text |-> WebUtf8Decode(decoded), bytes |-> decoded, code |-> 0]
 
 \* Header lists (Fetch §2.2.2), each a list of <<name, value>>.
 FetchGet(list, name) ==
@@ -197,24 +197,30 @@ FetchParseForm(s, mime, bytes) ==
       boundary == MimeParameter(mime, N("boundary"))
   IN CASE mime = Absent -> [s |-> s, entries |-> Absent]
        [] MimeEssence(mime) = N("application/x-www-form-urlencoded") -> [s |-> s, entries |-> [i \in DOMAIN pairs |-> [name |-> pairs[i][1], value |-> Str(pairs[i][2])]]]
-       [] MimeEssence(mime) = N("multipart/form-data") /\ boundary # Absent -> FetchParts(s, bytes, N("--") \o boundary, 1, <<>>)
+       [] MimeEssence(mime) = N("multipart/form-data") /\ boundary # Absent -> FetchEntries(s, FetchParts(bytes, N("--") \o boundary, 1, <<>>))
        [] OTHER -> [s |-> s, entries |-> Absent]
-FetchParts(s, bytes, mark, i, acc) ==
+\* The units of a text at i, up to a count of them.
+FetchAt(units, i, count) == SubSeq(units, i, IF i + count - 1 > Len(units) THEN Len(units) ELSE i + count - 1)
+\* The parts of a multipart body from i, each [name, filename, type, bytes], or Absent.
+FetchParts(bytes, mark, i, acc) ==
   LET next == i + Len(mark)
       line == WebSkip(bytes, next, {9, 32})
       head == FetchFind(bytes, <<13, 10, 13, 10>>, line)
-      end == FetchFind(bytes, <<13, 10>> \o mark, head + 2)
+      end == IF head = 0 THEN 0 ELSE FetchFind(bytes, <<13, 10>> \o mark, head + 2)
       fields == FetchFields(WebSplitOn(SelectSeq(SubSeq(bytes, line + 2, head - 1), LAMBDA c : c # 13), 10))
-      data == SubSeq(bytes, head + 4, end - 1)
-      file == FileMake(Tick(s), data, IF fields.type = Absent THEN N("text/plain") ELSE fields.type, Str(fields.filename), Num(SystemTime(s)))
-      entry == IF fields.filename = Absent THEN Str(WebUtf8Decode(data)) ELSE file.v
-      Fail == [s |-> s, entries |-> Absent]
-  IN CASE i + Len(mark) - 1 > Len(bytes) -> Fail
-       [] SubSeq(bytes, i, next - 1) # mark -> Fail
-       [] SubSeq(bytes, next, next + 1) = <<45, 45>> -> [s |-> s, entries |-> IF SubSeq(bytes, next + 2, next + 3) \in {<<>>, <<13, 10>>} THEN acc ELSE Absent]
-       [] SubSeq(bytes, line, line + 1) # <<13, 10>> \/ head = 0 -> Fail
-       [] end = 0 \/ fields.name = Absent -> Fail
-       [] OTHER -> FetchParts(IF fields.filename = Absent THEN s ELSE file.s, bytes, mark, end + 2, Append(acc, [name |-> fields.name, value |-> entry]))
+      part == [name |-> fields.name, filename |-> fields.filename, type |-> fields.type, bytes |-> SubSeq(bytes, head + 4, end - 1)]
+  IN CASE i + Len(mark) - 1 > Len(bytes) -> Absent
+       [] FetchAt(bytes, i, Len(mark)) # mark -> Absent
+       [] FetchAt(bytes, next, 2) = <<45, 45>> -> IF FetchAt(bytes, next + 2, 2) \in {<<>>, <<13, 10>>} THEN acc ELSE Absent
+       [] FetchAt(bytes, line, 2) # <<13, 10>> \/ head = 0 -> Absent
+       [] end = 0 \/ fields.name = Absent -> Absent
+       [] OTHER -> FetchParts(bytes, mark, end + 2, Append(acc, part))
+FetchEntries(s, parts) ==
+  LET Step(acc, part) ==
+        LET file == FileMake(Tick(acc.s), part.bytes, IF part.type = Absent THEN N("text/plain") ELSE part.type, Str(part.filename), Num(SystemTime(acc.s)))
+            isText == part.filename = Absent
+        IN [s |-> IF isText THEN acc.s ELSE file.s, entries |-> Append(acc.entries, [name |-> part.name, value |-> IF isText THEN Str(WebUtf8Decode(part.bytes)) ELSE file.v])]
+  IN IF parts = Absent THEN [s |-> s, entries |-> Absent] ELSE WebFold(Step, [s |-> s, entries |-> <<>>], parts)
 FetchFields(lines) ==
   LET Step(acc, line) ==
         LET colon == WebFirstOf(line, {58}, 1)
@@ -382,10 +388,10 @@ Response_clone(s, this, a) ==
 
 \* The request that the network gets, which later changes to the object don't reach.
 FetchPlan(s, request, bytes) == LET slots == O(s, request).slots IN
-  [urls |-> <<slots.url>>, method |-> slots.method, list |-> LET list == FetchList(s, slots.headers) IN IF FetchHas(list, N("accept")) THEN list ELSE Append(list, <<N("Accept"), N("*/*")>>),
+  [urls |-> <<slots.url>>, method |-> slots.method, list |-> LET list == FetchList(s, slots.headers) IN list \o (IF FetchHas(list, N("accept")) THEN <<>> ELSE <<<<N("Accept"), N("*/*")>>>>) \o (IF FetchHas(list, N("accept-language")) THEN <<>> ELSE <<<<N("Accept-Language"), N("en-US,en;q=0.5")>>>>),
    body |-> bytes, hasSource |-> IF slots.body = Null THEN TRUE ELSE slots.body.source # Absent, mode |-> slots.mode.value, credentials |-> slots.credentials.value, cache |-> slots.cache.value,
    redirect |-> slots.redirect.value, referrer |-> slots.referrer, policy |-> slots.referrerPolicy.value, destination |-> slots.destination.value, integrity |-> slots.integrity.value,
-   keepalive |-> slots.keepalive, origin |-> WebOriginUrl(s), taint |-> "basic", isTainted |-> FALSE, isPassword |-> FALSE, count |-> 0]
+   keepalive |-> slots.keepalive, origin |-> WebOriginUrl(s), taint |-> "basic", isTainted |-> FALSE, isPassword |-> FALSE, isUpload |-> FALSE, count |-> 0, inFlight |-> 0]
 FetchStart(s, a) ==
   LET made == WebAlloc(s, "Request", <<>>) IN Request_new(made.s, made.v, a)
 \* A fetch's cell is [promise, response, request, isDone].
@@ -412,16 +418,41 @@ FetchAborted(s, cell, reason) ==
       IsOpen(state, body) == IF body = Null THEN FALSE ELSE Slots(state, body.stream).state = "readable"
       s1 == StreamReject(SetSlots(s, cell, [isDone |-> TRUE]), slots.promise, reason)
       s2 == IF IsOpen(s1, request) THEN LET canceled == ReadableCancel(s1, request.stream, reason) IN StreamHandled(canceled.s, canceled.v) ELSE s1
-  IN IF IsOpen(s2, response) THEN ControllerFail(s2, Slots(s2, response.stream).controller, reason) ELSE s2
+      controller == Slots(s2, response.stream).controller
+      cancel == Slots(s2, controller).cancel
+      s3 == IF cancel.kind = "parts" THEN NetGone(s2, Slots(s2, cancel.cell).rest) ELSE s2
+  IN IF IsOpen(s2, response) THEN ControllerFail(s3, controller, reason) ELSE s2
+\* A body whose octets come in parts, as [s, v].
+FetchBodyInParts(s, bytes, rest) ==
+  LET cell == StreamCell(s, [stream |-> Null, rest |-> rest])
+      Run(op) == [kind |-> "parts", op |-> op, cell |-> cell.v]
+      made == ReadableCreateBytes(cell.s, Run("pull"), Run("cancel"), PosZero)
+      s1 == SetSlots(made.s, cell.v, [stream |-> made.v])
+      s2 == IF bytes = <<>> THEN s1 ELSE FetchPart(s1, [cell |-> cell.v, bytes |-> bytes])
+      s3 == WebFold(LAMBDA state, part : WebAddTimer(state, NumFromInt(part.at), [kind |-> "bodyPart", cell |-> cell.v, bytes |-> part.bytes]).s, s2, rest.parts)
+  IN [s |-> IF rest.end.kind = "never" THEN s3 ELSE WebAddTimer(s3, NumFromInt(rest.end.at), [kind |-> "bodyEnd", cell |-> cell.v, isError |-> rest.end.kind = "error"]).s, v |-> made.v]
+FetchPart(s, task) ==
+  LET stream == Slots(s, Slots(s, task.cell).stream)
+      view == StreamBytes(s, task.bytes)
+  IN IF stream.state # "readable" THEN s ELSE ByteEnqueue(view.s, stream.controller, view.v).s
+FetchBodyEnd(s, task) ==
+  LET stream == Slots(s, Slots(s, task.cell).stream)
+      c == stream.controller
+      e == StreamTypeError(s)
+      closed == ByteClose(s, c).s
+  IN IF stream.state # "readable" THEN s ELSE IF task.isError THEN ControllerFail(e.s, c, e.v) ELSE IF Slots(closed, c).pulls = <<>> THEN closed ELSE ByteRespond(closed, c, 0).s
 FetchResponse(s, r) ==
-  LET body == ReadableOfBytes(s, r.bytes)
+  LET body == IF r.rest = Absent THEN ReadableOfBytes(s, r.bytes) ELSE FetchBodyInParts(s, r.bytes, r.rest)
       kinds == [basic |-> SV("basic"), cors |-> SV("cors"), opaque |-> SV("opaque"), opaqueredirect |-> SV("opaqueredirect")]
       slots == [kind |-> kinds[r.kind], url |-> IF r.urls = <<>> THEN Null ELSE r.urls[Len(r.urls)], isRedirected |-> Len(r.urls) > 1, status |-> r.status, statusText |-> Str(r.text),
                 body |-> IF r.bytes = Absent THEN Null ELSE [stream |-> body.v, source |-> Absent]]
   IN FetchNewResponse(IF r.bytes = Absent THEN s ELSE body.s, slots, r.list, "immutable")
 WebFetched(s, task) ==
-  LET got == NetFetch(SetWebState(s, [netDelay |-> 0]), task.plan)
-      later == [kind |-> "fetchGot", cell |-> task.cell, r |-> got.r]
+  LET tasks == SelectSeq(WebState(s).tasks, LAMBDA x : x.task.kind = "fetchGot")
+      inFlight == WebFold(LAMBDA acc, x : acc + x.task.size, 0, tasks)
+      got == NetFetch(SetWebState(s, [netDelay |-> 0]), [task.plan EXCEPT !.inFlight = inFlight])
+      size == IF task.plan.keepalive /\ task.plan.body # Absent THEN Len(task.plan.body) ELSE 0
+      later == [kind |-> "fetchGot", cell |-> task.cell, r |-> got.r, size |-> size]
       delay == WebState(got.s).netDelay
   IN IF Slots(s, task.cell).isDone THEN s ELSE IF task.plan.integrity # <<>> THEN WebStopWhere("a fetch with integrity metadata")
      ELSE IF delay = 0 THEN WebFetchGot(got.s, later) ELSE WebAddTimer(got.s, NumFromInt(delay), later).s

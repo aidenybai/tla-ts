@@ -2045,7 +2045,7 @@
   },
   "html": {
     "members": 1476,
-    "implemented": 1112,
+    "implemented": 1114,
     "missing": [
       "HTMLAllCollection.length",
       "HTMLAllCollection.getter",
@@ -2325,8 +2325,6 @@
       "NonDocumentTypeChildNode.streamBeforeHTMLUnsafe",
       "NonDocumentTypeChildNode.streamAfterHTMLUnsafe",
       "NonDocumentTypeChildNode.streamReplaceWithHTMLUnsafe",
-      "XMLSerializer.constructor",
-      "XMLSerializer.serializeToString",
       "Plugin.name",
       "Plugin.description",
       "Plugin.filename",
@@ -5987,27 +5985,7 @@
   },
   "xhr": {
     "members": 47,
-    "implemented": 27,
-    "missing": [
-      "XMLHttpRequest.constructor",
-      "XMLHttpRequest.readyState",
-      "XMLHttpRequest.open",
-      "XMLHttpRequest.setRequestHeader",
-      "XMLHttpRequest.timeout",
-      "XMLHttpRequest.withCredentials",
-      "XMLHttpRequest.upload",
-      "XMLHttpRequest.send",
-      "XMLHttpRequest.abort",
-      "XMLHttpRequest.responseURL",
-      "XMLHttpRequest.status",
-      "XMLHttpRequest.statusText",
-      "XMLHttpRequest.getResponseHeader",
-      "XMLHttpRequest.getAllResponseHeaders",
-      "XMLHttpRequest.overrideMimeType",
-      "XMLHttpRequest.responseType",
-      "XMLHttpRequest.response",
-      "XMLHttpRequest.responseText",
-      "XMLHttpRequest.responseXML"
-    ]
+    "implemented": 47,
+    "missing": []
   }
 }
