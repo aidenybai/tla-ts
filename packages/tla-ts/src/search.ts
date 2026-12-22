@@ -1816,7 +1816,7 @@ export const createSearch = (
     runAtCoverageNode(covered, check.node, () =>
       evaluate(check.expression, getContext(environment, state, next, check.scope)),
     );
-  const holdsReplayed = (
+  const holdsCheck = (
     covered: CoveredCheck | undefined,
     expression: Expression,
     context: Context,
@@ -1829,7 +1829,7 @@ export const createSearch = (
     expression: Expression,
     context: Context,
   ) => {
-    const isHeld = holdsReplayed(covered, expression, context);
+    const isHeld = holdsCheck(covered, expression, context);
     if (coverage && covered) (isHeld ? coverage.secondary : coverage.primary)[covered.node]++;
     return isHeld;
   };
@@ -1857,13 +1857,10 @@ export const createSearch = (
     if (!coverage) return undefined;
     for (let index = 0; index < checks.length; index++) {
       const check = checks[index];
-      const value = evaluateCovered(coverage, check, state, next);
-      if (typeof value !== "boolean") return undefined;
-      if (!value) {
-        coverage.primary[check.node]++;
+      if (
+        !holdsConstraint(check, check.expression, getContext(environment, state, next, check.scope))
+      )
         return false;
-      }
-      coverage.secondary[check.node]++;
     }
     return true;
   };
@@ -1942,18 +1939,14 @@ export const createSearch = (
   const getTlcStateFingerprint = (state: Value[], viewEnvironment = environment) =>
     getViewFingerprint(getViewState(state, viewEnvironment));
   const findFailedInitialPredicate = (state: Value[], isCounted = true) =>
-    properties.initialPredicates.find((predicate, index) => {
-      const value =
-        isCounted && coverage
-          ? evaluateCovered(coverage, coveredInitialPredicates[index], state, undefined)
-          : undefined;
-      return typeof value === "boolean"
-        ? !value
-        : !holdsLikeTlc(
-            predicate.expression,
-            getContext(environment, state, undefined, predicate.scope),
-          );
-    });
+    properties.initialPredicates.find(
+      (predicate, index) =>
+        !holdsCheck(
+          isCounted ? coveredInitialPredicates[index] : undefined,
+          predicate.expression,
+          getContext(environment, state, undefined, predicate.scope),
+        ),
+    );
   const isViolated = (index: number, state: Value[], parent: InvariantParent) => {
     const invariant = invariants[index];
     const checkedParent = parent === "unchecked" ? undefined : parent;
@@ -2273,7 +2266,7 @@ export const createSearch = (
         covered: CoveredCheck | undefined,
         expression: Expression,
         scope: Scope | undefined,
-      ) => holdsReplayed(covered, expression, getContext(tracing, state, undefined, scope));
+      ) => holdsCheck(covered, expression, getContext(tracing, state, undefined, scope));
       const isInModel = constraints.every((constraint, index) =>
         holdsConstraint(
           coveredConstraints[index],
@@ -2303,7 +2296,7 @@ export const createSearch = (
       const invariant = isUnseen
         ? invariants.find(
             (predicate, index) =>
-              !holdsReplayed(
+              !holdsCheck(
                 coveredInvariants[index],
                 predicate.expression,
                 getContext(tracing, next, undefined, predicate.scope),
@@ -2315,7 +2308,7 @@ export const createSearch = (
       }
       const property = properties.actionProperties.find(
         (candidate, index) =>
-          !holdsReplayed(
+          !holdsCheck(
             coveredActionProperties[index],
             candidate.expression,
             getContext(tracing, state, next, candidate.scope),

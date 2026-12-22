@@ -67,6 +67,28 @@ describe("evaluation errors match TLC", () => {
   );
 
   it.each([
+    ["PROPERTY State", "<<0>>"],
+    ["CONSTRAINT State", "<<0>>"],
+    ["ACTION_CONSTRAINT Step", "<<1>>"],
+  ])(
+    "evaluates the value of %s that isn't a boolean once under coverage, as TLC does",
+    async (use, line) => {
+      const printed: string[] = [];
+      const result = await check({
+        source:
+          "---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == x < 2 /\\ x' = x + 1\nSpec == Init /\\ [][Next]_x\nState == [a |-> PrintT(<<x>>)]\nStep == [a |-> PrintT(<<x'>>)]\n====",
+        config: `SPECIFICATION Spec\n${use}`,
+        coverage: 1,
+        onPrint: (text) => printed.push(text),
+      });
+      expect(result.failure?.message).toContain(
+        "TLC expected a boolean value, but did not find one.",
+      );
+      expect([printed, result.failure?.trailingOutput]).toEqual([[line], [line]]);
+    },
+  );
+
+  it.each([
     ['IF "a" :> 1 THEN 1 ELSE 2', "(a function  of the form (d1 :> e1 @@ ... @@ dN :> eN))"],
     [
       "IF [k \\in 1..2 |-> k] THEN 1 ELSE 2",
