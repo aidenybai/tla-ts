@@ -337,11 +337,12 @@ const runTlc = async (
     command: [
       command[0],
       ...(isJava ? [`-Djava.io.tmpdir=${javaDirectory}`] : []),
-      ...command.slice(1).map((argument) => {
+      ...command.slice(1).flatMap((argument) => {
         if (argument === "-Xss2m" && test.metadata.stack) return `-Xss${test.metadata.stack}`;
-        if (argument === JAVA_STARTUP_TIER && range?.shouldOptimizeJava && command === TLC)
-          return "-XX:TieredStopAtLevel=4";
-        return argument;
+        if (argument !== JAVA_STARTUP_TIER || command !== TLC) return argument;
+        return range?.shouldOptimizeJava
+          ? "-XX:TieredStopAtLevel=4"
+          : [argument, "-XX:CICompilerCount=1", "-XX:CompileThresholdScaling=2"];
       }),
       ...(isExitOnly ? [] : ["-tool"]),
       ...DETERMINISTIC_ARGUMENTS,

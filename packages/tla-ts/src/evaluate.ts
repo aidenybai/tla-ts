@@ -4335,6 +4335,18 @@ const isTlcContextEmpty = (scope: Scope | undefined) => {
 const isSetOperator = (operator: string): operator is SetOperationValue["operator"] =>
   operator === "\\cup" || operator === "\\cap" || operator === "\\";
 
+const chargeJavaCall = <Result>(builtin: Builtin, charge: () => Result): Result => {
+  const depth = setTrace.sets?.length ?? 0;
+  try {
+    return charge();
+  } catch (error) {
+    // TLC's UnionValue#isFinite charges each set it draws, also the one that fails inside MethodValue.
+    throw builtin.signature === undefined
+      ? error
+      : getJavaFailure(builtin, builtin.signature, error, depth);
+  }
+};
+
 const compileCoveredBuiltin = (
   builtin: Builtin,
   expression: Expression & { kind: "Apply" },
@@ -4369,29 +4381,21 @@ const compileCoveredBuiltin = (
     const set = getEvaluator(args[2], environment);
     return (context) => {
       const values = [picks(context), size(context), set(context)];
-      chargeRandomSetOfSubsets(coverage, values[0], values[1], values[2]);
+      chargeJavaCall(builtin, () =>
+        chargeRandomSetOfSubsets(coverage, values[0], values[1], values[2]),
+      );
       return builtin.evaluate(values, context);
     };
   }
   if (
     builtin.name === "IsFiniteSet" &&
-    builtin.evaluateUnary &&
     args.length === 1 &&
     isValueArgument(args[0], environment)
   ) {
     const set = getEvaluator(args[0], environment);
-    const isFinite = builtin.evaluateUnary;
-    const signature = builtin.signature;
     return (context) => {
       const value = set(context);
-      const depth = setTrace.sets?.length ?? 0;
-      try {
-        chargeIsFinite(coverage, value);
-      } catch (error) {
-        // TLC's UnionValue#isFinite charges each set it draws, also the one that fails inside MethodValue.
-        throw signature === undefined ? error : getJavaFailure(builtin, signature, error, depth);
-      }
-      return isFinite(value);
+      return chargeJavaCall(builtin, () => chargeIsFinite(coverage, value));
     };
   }
   if (
@@ -5122,6 +5126,7 @@ export const getLazyFilter = (
         return runAtCoverageNode(coverage, isMember ? -1 : node, () => test(element, isMember));
       },
       isPassObserved: true,
+      charges: coverage,
       startPass: (isMaterialized) => {
         stopFirstAttempt();
         const draws = createFilterBaseEnumerator(coverage, base);

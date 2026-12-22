@@ -2,12 +2,15 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   cpSync,
+  existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
   rmSync,
   statSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -536,6 +539,38 @@ for (const size of [1, 2]) {
       expect([second.status, second.stderr]).toEqual([0, ""]);
       expect(second.stdout).toContain("No error has been found.");
       expect(getUnitKinds()).toEqual([...firstKinds, ...firstKinds].toSorted());
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("removes the two oldest builds beyond eight when a new build first writes its units", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-unit-limit-"));
+    const units = join(directory, "units");
+    const getBuildDir = (index: number) =>
+      join(units, `v${1 + (index % 3)}`, String(index).padStart(64, "0"));
+    const isKept = (index: number) => existsSync(join(getBuildDir(index), "unit.tlu"));
+    const run = () =>
+      spawnSync(process.execPath, [join(PACKAGE, "dist/cli.js"), "main.mjs"], {
+        cwd: directory,
+        encoding: "utf8",
+        env: { ...process.env, TLA_TS_NO_MODULE_UNITS: undefined, TLA_TS_UNIT_DIR: units },
+      });
+    try {
+      writeFileSync(join(directory, "package.json"), JSON.stringify({ type: "module" }));
+      writeFileSync(join(directory, "main.mjs"), "export const value = 1;\n");
+      const indices = Array.from({ length: 11 }, (_value, index) => index);
+      for (const index of indices) {
+        mkdirSync(getBuildDir(index), { recursive: true });
+        writeFileSync(join(getBuildDir(index), "unit.tlu"), "");
+        utimesSync(getBuildDir(index), 1000 + index, 1000 + index);
+      }
+      mkdirSync(join(units, "v1", "notes"));
+      expect(run().stderr).toBe("");
+      expect(indices.filter(isKept)).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10]);
+      expect(existsSync(join(units, "v1", "notes"))).toBe(true);
+      expect(run().stderr).toBe("");
+      expect(indices.filter(isKept)).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10]);
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }
