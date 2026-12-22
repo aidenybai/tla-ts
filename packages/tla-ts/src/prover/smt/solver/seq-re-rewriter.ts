@@ -35,6 +35,7 @@ import {
   OP_STRING_LE,
   SORT_BOOL,
 } from "./ast";
+import { assign } from "./expr-ref";
 import { L_FALSE, L_TRUE } from "./lbool";
 import { RefVector } from "./ref-vector";
 import type { Rewriter } from "./rewriter";
@@ -210,6 +211,10 @@ export class ReRewriter {
     return result === undefined ? this.mkRe(op, args) : getResultExpr(result);
   }
 
+  private leaveResult(outer: number, result: Result, op: number, args: number[]) {
+    return this.manager.leaveTemporaries(outer, this.getResult(result, op, args));
+  }
+
   private getUnary(expr: number, op: number) {
     return isReUnary(this.manager, expr, op) ? this.manager.getArg(expr, 0) : -1;
   }
@@ -242,75 +247,96 @@ export class ReRewriter {
   }
 
   mkUnion(first: number, second: number) {
-    return this.getResult(this.mkReUnion(first, second), OP_RE_UNION, [first, second]);
+    const outer = this.manager.beginTemporaries();
+    return this.leaveResult(outer, this.mkReUnion(first, second), OP_RE_UNION, [first, second]);
   }
 
   mkInter(first: number, second: number) {
-    return this.getResult(this.mkReInter(first, second), OP_RE_INTERSECT, [first, second]);
+    const outer = this.manager.beginTemporaries();
+    return this.leaveResult(outer, this.mkReInter(first, second), OP_RE_INTERSECT, [first, second]);
   }
 
   mkComplement(regex: number) {
-    return this.getResult(this.mkReComplement(regex), OP_RE_COMPLEMENT, [regex]);
+    const outer = this.manager.beginTemporaries();
+    return this.leaveResult(outer, this.mkReComplement(regex), OP_RE_COMPLEMENT, [regex]);
   }
 
   mkToRe(seq: number) {
-    return this.getResult(this.mkStrToRegexp(seq), OP_SEQ_TO_RE, [seq]);
+    const outer = this.manager.beginTemporaries();
+    return this.leaveResult(outer, this.mkStrToRegexp(seq), OP_SEQ_TO_RE, [seq]);
   }
 
   mkStar(regex: number) {
-    return this.getResult(this.mkReStar(regex), OP_RE_STAR, [regex]);
+    const outer = this.manager.beginTemporaries();
+    return this.leaveResult(outer, this.mkReStar(regex), OP_RE_STAR, [regex]);
   }
 
   mkPlus(regex: number) {
-    return this.getResult(this.mkRePlus(regex), OP_RE_PLUS, [regex]);
+    const outer = this.manager.beginTemporaries();
+    return this.leaveResult(outer, this.mkRePlus(regex), OP_RE_PLUS, [regex]);
   }
 
   mkOpt(regex: number) {
-    return this.getResult(this.mkReOpt(regex), OP_RE_OPTION, [regex]);
+    const outer = this.manager.beginTemporaries();
+    return this.leaveResult(outer, this.mkReOpt(regex), OP_RE_OPTION, [regex]);
   }
 
   mkDiff(first: number, second: number) {
-    return this.getResult(this.mkReDiff(first, second), OP_RE_DIFF, [first, second]);
+    const outer = this.manager.beginTemporaries();
+    return this.leaveResult(outer, this.mkReDiff(first, second), OP_RE_DIFF, [first, second]);
   }
 
   mkReverse(regex: number) {
-    return this.getResult(this.mkReReverse(regex), OP_RE_REVERSE, [regex]);
+    const outer = this.manager.beginTemporaries();
+    return this.leaveResult(outer, this.mkReReverse(regex), OP_RE_REVERSE, [regex]);
   }
 
   mkReAppend(first: number, second: number) {
-    return this.getResult(this.mkReConcat(first, second), OP_RE_CONCAT, [first, second]);
+    const outer = this.manager.beginTemporaries();
+    return this.leaveResult(outer, this.mkReConcat(first, second), OP_RE_CONCAT, [first, second]);
   }
 
   mkXor0(first: number, second: number) {
-    return this.getResult(this.mkReXor0(first, second), OP_RE_XOR, [first, second]);
+    const outer = this.manager.beginTemporaries();
+    return this.leaveResult(outer, this.mkReXor0(first, second), OP_RE_XOR, [first, second]);
   }
 
   mkReXorSimplified(first: number, second: number) {
-    return this.getResult(this.mkReXor(first, second), OP_RE_XOR, [first, second]);
+    const outer = this.manager.beginTemporaries();
+    return this.leaveResult(outer, this.mkReXor(first, second), OP_RE_XOR, [first, second]);
   }
 
   mkLoop(regex: number, lo: number, hi?: number) {
-    return this.mkApp(this.manager.decls[mkReLoop(this.manager, regex, lo, hi)], [regex]);
+    const manager = this.manager;
+    const outer = manager.beginTemporaries();
+    const loop = mkReLoop(manager, regex, lo, hi);
+    return manager.leaveTemporaries(outer, this.mkApp(manager.decls[loop], [regex]));
   }
 
   mkApp(decl: number, args: number[]) {
     const manager = this.manager;
     const funcDecl = manager.funcDecls[decl];
+    const outer = manager.beginTemporaries();
     const result = funcDecl.family === FAMILY_SEQ ? this.seq.mkAppCore(decl, args) : undefined;
-    return result === undefined ? manager.mkApp(decl, args, funcDecl.range) : getResultExpr(result);
+    return manager.leaveTemporaries(
+      outer,
+      result === undefined ? manager.mkApp(decl, args, funcDecl.range) : getResultExpr(result),
+    );
   }
 
   mkSeqConcat(first: number, second: number) {
-    const result = this.seq.mkSeqConcat(first, second);
-    return result === undefined
-      ? mkSeqApp(this.manager, OP_SEQ_CONCAT, [first, second])
-      : getResultExpr(result);
+    const outer = this.manager.beginTemporaries();
+    return this.leaveResult(outer, this.seq.mkSeqConcat(first, second), OP_SEQ_CONCAT, [
+      first,
+      second,
+    ]);
   }
 
   isNullable(regex: number) {
     const cached = this.nullableCache.get(regex);
     if (cached !== undefined) return cached;
-    const result = this.getDerive().isNullable(regex);
+    const outer = this.manager.beginTemporaries();
+    const result = this.manager.leaveTemporaries(outer, this.getDerive().isNullable(regex));
     if (this.nullableCache.size >= MAX_OP_CACHE_SIZE) {
       this.opCacheTrail.reset();
       this.nullableCache.clear();
@@ -322,11 +348,19 @@ export class ReRewriter {
   }
 
   mkDerivative(element: number, regex: number) {
-    return this.getDerive().derive(DERIVATIVE_ANTIMIROV, element, regex);
+    const outer = this.manager.beginTemporaries();
+    return this.manager.leaveTemporaries(
+      outer,
+      this.getDerive().derive(DERIVATIVE_ANTIMIROV, element, regex),
+    );
   }
 
   mkSymbolicDerivative(regex: number) {
-    return this.getDerive().deriveSymbolic(DERIVATIVE_ANTIMIROV, regex);
+    const outer = this.manager.beginTemporaries();
+    return this.manager.leaveTemporaries(
+      outer,
+      this.getDerive().deriveSymbolic(DERIVATIVE_ANTIMIROV, regex),
+    );
   }
 
   isSubset(first: number, second: number) {
@@ -421,7 +455,7 @@ export class ReRewriter {
         Math.min(firstRange[0], secondRange[0]),
         Math.max(firstRange[1], secondRange[1]),
       );
-    return this.mergeRegexSets(first, second, this.mkFullSeqOf(first), OP_RE_UNION, (left, right) =>
+    return this.mergeRegexSets(first, second, OP_RE_UNION, (left, right) =>
       this.isSubset(left, right)
         ? right
         : this.isSubset(right, left)
@@ -447,7 +481,7 @@ export class ReRewriter {
       const nullable = this.info.getInfo(second).nullable;
       if (nullable === L_TRUE) return first;
       if (nullable === L_FALSE) return this.mkEmptyOf(first);
-      return this.mergeRegexSets(first, second, this.mkEmptyOf(first), OP_RE_INTERSECT, compose);
+      return this.mergeRegexSets(first, second, OP_RE_INTERSECT, compose);
     }
     if (isDotPlus(manager, first) && this.info.getInfo(second).lo > 0) return second;
     if (isDotPlus(manager, second) && this.info.getInfo(first).lo > 0) return first;
@@ -460,10 +494,26 @@ export class ReRewriter {
         Math.max(firstRange[0], secondRange[0]),
         Math.min(firstRange[1], secondRange[1]),
       );
-    return this.mergeRegexSets(first, second, this.mkEmptyOf(first), OP_RE_INTERSECT, compose);
+    return this.mergeRegexSets(first, second, OP_RE_INTERSECT, compose);
   }
 
   private mergeRegexSets(
+    first: number,
+    second: number,
+    op: number,
+    compose: (left: number, right: number) => number,
+  ) {
+    const manager = this.manager;
+    const outer = manager.beginScope();
+    const unit = op === OP_RE_UNION ? this.mkFullSeqOf(first) : this.mkEmptyOf(first);
+    manager.incRef(unit);
+    const result = this.mergeOwned(first, second, unit, op, compose);
+    manager.endTemporaries(outer);
+    manager.releaseLater(result);
+    return result;
+  }
+
+  private mergeOwned(
     first: number,
     second: number,
     unit: number,
@@ -479,9 +529,9 @@ export class ReRewriter {
     const compare = (left: number, right: number) =>
       left === right ? 0 : getId(left) < getId(right) ? -1 : 1;
     const composeResult = (suffix: number) => {
-      let result = suffix;
+      let result = assign(manager, unit, suffix);
       for (let regex = prefix.pop(); regex !== undefined; regex = prefix.pop())
-        result = compose(regex, result);
+        result = assign(manager, result, compose(regex, result));
       return result;
     };
     let left = first;
@@ -563,8 +613,8 @@ export class ReRewriter {
       range !== undefined &&
       (!this.isConcreteChar(range.head) || !this.isConcreteChar(range.tail))
     ) {
-      const one = manager.mkNumeral(1n);
-      const mkLengthIsOne = (expr: number) => manager.mkEq(this.mkRe(OP_SEQ_LENGTH, [expr]), one);
+      const mkLengthIsOne = (expr: number) =>
+        manager.mkEq(this.mkRe(OP_SEQ_LENGTH, [expr]), manager.mkNumeral(1n));
       const conjuncts = [
         mkLengthIsOne(range.head),
         mkLengthIsOne(range.tail),

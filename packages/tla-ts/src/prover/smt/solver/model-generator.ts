@@ -3,13 +3,20 @@ import type { Context } from "./context";
 import { Enode } from "./enode";
 import type { ObjMap } from "./hashtable";
 import { ProtoModel } from "./proto-model";
+import { RefVector } from "./ref-vector";
 import { FuncInterp } from "./func-interp";
 import type { DependentValue, ExtraFreshValue } from "./theory";
 
 export interface GeneratedModel {
   model: ProtoModel;
   root2value: ObjMap<number>;
+  asts: RefVector;
 }
+
+export const releaseGeneratedModel = (generated: GeneratedModel) => {
+  generated.asts.reset();
+  generated.model.decRef();
+};
 
 const isIncludedFuncInterp = (context: Context, decl: number) => {
   const family = context.manager.funcDecls[decl].family;
@@ -103,27 +110,34 @@ export const mkModel = (context: Context): GeneratedModel => {
   for (const root of roots) processSource(root);
   const root2value = context.root2value;
   root2value.clear();
+  const asts = new RefVector(manager);
+  const dependencyValues = new RefVector(manager);
   for (const source of sortedSources) {
     if (!(source instanceof Enode)) {
       source.value = model.getFreshValue(source.sort) ?? undefined;
+      if (source.value !== undefined) asts.push(source.value);
       continue;
     }
     const expr = source.owner;
     const sort = manager.sorts[expr];
     const proc = procs.get(source) ?? model.getFreshValue(sort) ?? model.getSomeValue(sort);
-    const value = manager.isValue(expr)
-      ? expr
-      : typeof proc === "number"
-        ? proc
-        : proc.mkValue(
-            proc.dependencies.map((dependency) =>
-              dependency instanceof Enode
-                ? (root2value.get(dependency.root.owner) ??
+    let value = expr;
+    if (!manager.isValue(expr)) {
+      dependencyValues.reset();
+      if (typeof proc === "number") value = proc;
+      else {
+        for (const dependency of proc.dependencies)
+          dependencyValues.push(
+            dependency instanceof Enode
+              ? (root2value.get(dependency.root.owner) ??
                   model.getSomeValue(manager.sorts[dependency.owner]))
-                : (dependency.value ?? model.getSomeValue(dependency.sort)),
-            ),
+              : (dependency.value ?? model.getSomeValue(dependency.sort)),
           );
+        value = proc.mkValue(dependencyValues.items);
+      }
+    }
     model.registerValue(value);
+    asts.push(value);
     root2value.set(expr, value);
   }
   const getValue = (node: Enode) =>
@@ -131,6 +145,7 @@ export const mkModel = (context: Context): GeneratedModel => {
   for (const node of context.enodes)
     if (manager.isUninterpretedConst(node.owner) && context.isRelevant(node.owner))
       model.registerConst(manager.decls[node.owner], getValue(node));
+  dependencyValues.reset();
   for (const node of context.enodes) {
     const expr = node.owner;
     if (!context.isRelevant(expr) || !isIncludedFuncInterp(context, node.decl)) continue;
@@ -151,5 +166,5 @@ export const mkModel = (context: Context): GeneratedModel => {
   }
   for (const theory of context.theories) theory.finalizeModel();
   context.macros?.registerInterpretations(model);
-  return { model, root2value };
+  return { model, root2value, asts };
 };

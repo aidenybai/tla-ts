@@ -1095,13 +1095,37 @@ export class AstManager {
     return outer;
   }
 
+  beginScope() {
+    const outer = this.temporariesMark;
+    this.temporariesMark = -2 - this.temporaries.length;
+    return outer;
+  }
+
   endTemporaries(outer: number) {
     const temporaries = this.temporaries;
-    const mark = this.temporariesMark;
+    const mark = this.temporariesMark < 0 ? -2 - this.temporariesMark : this.temporariesMark;
     this.temporariesMark = outer;
     for (let index = temporaries.length - 1; index >= mark; index--)
       this.decRef(temporaries[index]);
     shrink(temporaries, mark);
+  }
+
+  closeScope<T>(outer: number, result: T) {
+    this.endTemporaries(outer);
+    return result;
+  }
+
+  hold(expr: number) {
+    this.incRef(expr);
+    this.releaseLater(expr);
+    return expr;
+  }
+
+  leaveTemporaries(outer: number, result: number) {
+    this.incRef(result);
+    this.endTemporaries(outer);
+    this.releaseLater(result);
+    return result;
   }
 
   suspendTemporaries() {
@@ -1190,7 +1214,7 @@ export class AstManager {
       for (const noPattern of data.noPatterns) this.incRef(this.revive(noPattern));
     }
     if (this.kinds[expr] === KIND_APP) this.holdDecl(expr);
-    if (this.temporariesMark === -1) return;
+    if (this.temporariesMark < 0) return;
     this.incRef(expr);
     this.temporaries.push(expr);
   }
