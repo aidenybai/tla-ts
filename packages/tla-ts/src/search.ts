@@ -1748,6 +1748,7 @@ export const createSearch = (
   }
   const runtimeChecks = getStateChecks(
     runtimeInvariants.map((invariant) => {
+      if (invariant.failure) throw invariant.failure;
       const key = getRootKey(invariant.name, environment);
       const definition = getDefinition(key, environment);
       return {
