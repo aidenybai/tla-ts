@@ -4745,6 +4745,14 @@ export const small = () => count < 2;
         last = typeof value;
       };
     `;
+    const stored = `
+      const keys = new Set<number | string>([1.5, "1.5"]);
+      let used: number | string = 0;
+      export const use = (key: number | string) => {
+        if (!keys.has(key)) return;
+        used = key;
+      };
+    `;
     const nested = `
       interface Group { members: Set<string>; count: number }
       const first: Group = { members: new Set(["a", "b"]), count: 0 };
@@ -4765,6 +4773,7 @@ export const small = () => count < 2;
       ["the second of two equal objects", objects, "right.count === 0"],
       ["a number whose text is also in the Set", mixed, 'last !== "number"'],
       ["a string whose number is also in the Set", mixed, 'last !== "string"'],
+      ["a stored number whose text is also in the Set", stored, "used !== 1.5"],
       ["a member of the first of two equal groups", nested, 'first.count === 0 || last !== "b"'],
       ["a member of the second of two equal groups", nested, 'second.count === 0 || last !== "b"'],
     ])("finds the violation of %s", async (_label, source, held) => {

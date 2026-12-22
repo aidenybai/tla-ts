@@ -358,7 +358,7 @@ GuardElements(s, name, args) ==
   ELSE [state |-> r.s, elements |-> SelectSeq(O(r.s, Val(r)).slots.setData, LAMBDA e : e # Empty)]
 \* The values that name a guard's elements: what each shows, or its position where two show the same.
 GuardValues(s, elements) ==
-  LET shown == {Shown(s, elements[i], 0) : i \in DOMAIN elements} IN
+  LET shown == {Shown(s, e, 0) : e \in Range(elements)} IN
   IF Cardinality(shown) = Len(elements) THEN shown ELSE DOMAIN elements
 \* The position of the element that value names, and 0 where it names none.
 GuardPosition(s, elements, value) ==
