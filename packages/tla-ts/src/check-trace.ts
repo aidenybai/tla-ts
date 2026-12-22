@@ -1,6 +1,7 @@
 import type { CheckOptions, OutputLine, TraceFailure, TraceStep } from "./check";
 import { getTraceFailure } from "./check-failure";
 import type { ModelConfig } from "./config";
+import { getCounts, setCounts } from "./coverage";
 import { TlaEvaluationError } from "./errors";
 import { isImpureDefinition } from "./dependencies";
 import { getDefinitionNameTable } from "./lazy-body";
@@ -119,10 +120,12 @@ export const createTraceBuilder = (context: TraceContext) => {
   const options = context.options;
   const environment = context.environment;
   const runtime = environment.runtime;
+  const coverage = environment.coverage;
   const search = context.search;
   const current = context.current;
   const states = context.states;
   const captureOutput = context.captureOutput;
+  const printOutput = context.printOutput;
   const is174 = runtime.version === "1.7.4";
   const isReducing = config.view !== undefined || config.symmetry !== undefined;
   const aliasDefinition =
@@ -267,10 +270,15 @@ export const createTraceBuilder = (context: TraceContext) => {
   const isEqualState = (state: Value[], successor: Value[]) =>
     search.getTlcOrder().every((position) => {
       const value = state[position];
-      const error = getFingerprintError(value);
+      const counts = coverage && getCounts(coverage);
+      const probe = captureOutput(() => getFingerprintError(value));
+      const error = probe.result;
+      if (error === undefined) printOutput(probe.lines);
+      else if (coverage && counts) setCounts(coverage, counts);
+      const isEqual = isEqualOnRebuild(value, successor[position]);
       // TLC converts a lazy value as it compares it, so a conversion that throws an EvalException fails the comparison with the fingerprint's error.
       if (error && isEvalException(error) && hasLazyPart(value)) throw error;
-      return isEqualOnRebuild(value, successor[position]);
+      return isEqual;
     });
   const runWhileExpanding = <Result>(index: number, run: () => Result) => {
     const expanding = { ...current };
@@ -961,7 +969,7 @@ export const createTraceBuilder = (context: TraceContext) => {
   const getPathSteps = (path: number[]) => {
     const lines: OutputLine[] = [];
     const steps = getPathStates(path, lines);
-    if (steps.length < path.length) context.printOutput(lines);
+    if (steps.length < path.length) printOutput(lines);
     if (steps.length === 0) throw new TlaEvaluationError(INITIAL_RECOVERY_FAILURE);
     if (steps.length < path.length) throw new TlaEvaluationError(NEXT_RECOVERY_FAILURE);
     return steps;

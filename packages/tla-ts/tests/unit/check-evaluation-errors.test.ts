@@ -6237,6 +6237,69 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each([
+    [
+      "x' = {r \\in SUBSET (1 .. 4) : PrintT(r)}",
+      [
+        "{}",
+        "{1}",
+        "{2}",
+        "{3}",
+        "{4}",
+        "{1, 2}",
+        "{1, 3}",
+        "{1, 4}",
+        "{2, 3}",
+        "{2, 4}",
+        "{3, 4}",
+      ],
+    ],
+    [
+      "x' = {r \\in SUBSET (1 .. 4) : PrintT(r)} \\cup {{9}}",
+      ["{}", "{1}", "{2}", "{3}", "{4}", "{1, 2}", "{1, 3}", "{1, 4}", "{2, 3}", "{2, 4}"],
+    ],
+  ])(
+    "prints a filter's output once as the trace looks for the step to a state past -maxSetSize, as TLC does: %s",
+    async (next, printed) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nInit == x = {}\nNext == ${next}\n====`,
+        config: "INIT Init\nNEXT Next",
+        maxSetSize: 10,
+        onPrint: () => undefined,
+      });
+      expect(result.failure?.traceFailure?.output).toEqual(printed);
+    },
+  );
+
+  it.each([
+    [
+      "x' = {r \\in SUBSET {1, 2} : PrintT(r) /\\ (r # {2} \\/ 1 \\div 0 = 1)} \\X {7}",
+      ["{}", "{}", "{}", "{1}", "{2}"],
+    ],
+    [
+      "x' = {7} \\X {r \\in SUBSET {1, 2} : PrintT(r) /\\ (r # {2} \\/ 1 \\div 0 = 1)}",
+      ["{}", "{}", "{}", "{1}", "{2}"],
+    ],
+    [
+      "x' = [a : {r \\in SUBSET {1, 2} : PrintT(r) /\\ (r # {2} \\/ 1 \\div 0 = 1)}]",
+      ["{}", "{}", "{}", "{1}", "{2}"],
+    ],
+    [
+      "x' = [a : {7}, b : {r \\in SUBSET {1, 2} : PrintT(r) /\\ (r # {2} \\/ 1 \\div 0 = 1)}]",
+      ["{}", "{}", "{}", "{1}", "{2}"],
+    ],
+  ])(
+    "compares a product part by part as the trace looks for the step to a state it can't fingerprint, as TLC does: %s",
+    async (next, printed) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nInit == x = 0\nNext == ${next}\n====`,
+        config: "INIT Init\nNEXT Next",
+        onPrint: () => undefined,
+      });
+      expect(result.failure?.traceFailure?.output).toEqual(printed);
+    },
+  );
+
   it("stops rebuilding the step at the first successor whose comparison passes -maxSetSize, as TLC's Tool#getState lets the WrongInvocationException through", async () => {
     const prints: string[] = [];
     const result = await check({
@@ -7793,6 +7856,39 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each([
+    [
+      "x' = [((SUBSET (1 .. 4)) \\cup {{9}}) -> {1}]",
+      ["line 5, col 14 to line 5, col 52 of module M"],
+    ],
+    [
+      "x' = [{1} -> ((SUBSET (1 .. 4)) \\cup {{9}})]",
+      ["line 5, col 14 to line 5, col 52 of module M"],
+    ],
+    [
+      "x' = [a : ((SUBSET (1 .. 4)) \\cap SUBSET (1 .. 5))]",
+      ["line 5, col 14 to line 5, col 59 of module M"],
+    ],
+    ["x' = ((SUBSET (1 .. 4)) \\ {{9}}) \\X {1}", ["line 5, col 14 to line 5, col 47 of module M"]],
+    [
+      "x' = [((SUBSET (1 .. 4)) \\cup {{9}}) -> {1}] \\cup {1}",
+      [
+        "line 5, col 14 to line 5, col 61 of module M",
+        "line 5, col 14 to line 5, col 52 of module M",
+      ],
+    ],
+    ["x' = {r.b : r \\in [a : ((SUBSET (1 .. 4)) \\cup {{9}}), b : {1}]}", undefined],
+  ])(
+    "adds no frame for a set operation inside a product that passes -maxSetSize, as TLC's toSetEnum doesn't catch the failure: %s",
+    async (next, sources) => {
+      const result = await checkSetBound(next, "TRUE");
+      expect(result.failure?.message).toContain(
+        "Attempted to construct a set with too many elements (>10).",
+      );
+      expect(formatFingerprintLines(result)).toEqual(sources);
+    },
+  );
+
   const COMBINE_BOUND_FAILURE = `${UNEXPECTED_EXCEPTION}Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.Value tlc2.module.TLC.CombineFcn(tlc2.value.impl.Value,tlc2.value.impl.Value),\nbut it produced the following error:\nAttempted to construct a set with too many elements (>10).`;
 
   it.each([
@@ -8236,6 +8332,94 @@ describe("evaluation errors match TLC", () => {
       expect(result.failure?.message).toBe(getRuntimeException(reason));
       expect(formatCallStackLines(result)).toEqual(callStack);
       expect(result.failure?.fingerprint?.reason).toBe(reason);
+    },
+  );
+
+  it.each([
+    [
+      "x' = {r \\in SUBSET {1, 2} : PrintT(r) /\\ (r # {2} \\/ 1 \\div 0 = 1)} \\cup {{9}}",
+      ["{}", "{1}", "{2}"],
+      [
+        "Line 5, column 37 to line 5, column 74 in M",
+        "Line 5, column 51 to line 5, column 73 in M",
+        "Line 5, column 62 to line 5, column 73 in M",
+        "Line 5, column 62 to line 5, column 69 in M",
+      ],
+    ],
+    [
+      "x' = {r \\in SUBSET {1, 2} : PrintT(r) /\\ (r # {2} \\/ 1 \\div 0 = 1)} \\cap SUBSET (1 .. 5)",
+      ["{}", "{1}", "{2}"],
+      [
+        "Line 5, column 37 to line 5, column 74 in M",
+        "Line 5, column 51 to line 5, column 73 in M",
+        "Line 5, column 62 to line 5, column 73 in M",
+        "Line 5, column 62 to line 5, column 69 in M",
+      ],
+    ],
+    [
+      "x' = Cardinality({r \\in SUBSET {1, 2} : PrintT(r) /\\ (r # {2} \\/ 1 \\div 0 = 1)} \\ {{9}})",
+      ["{}", "{1}", "{2}"],
+      [
+        "Line 5, column 9 to line 5, column 96 in M",
+        "Line 5, column 14 to line 5, column 96 in M",
+        "Line 5, column 49 to line 5, column 86 in M",
+        "Line 5, column 63 to line 5, column 85 in M",
+        "Line 5, column 74 to line 5, column 85 in M",
+        "Line 5, column 74 to line 5, column 81 in M",
+      ],
+    ],
+    [
+      "x' = UNION {{r \\in SUBSET {1, 2} : PrintT(r) /\\ (r # {2} \\/ 1 \\div 0 = 1)}, {{9}}}",
+      ["{}", "{1}", "{2}"],
+      [
+        "Line 5, column 44 to line 5, column 81 in M",
+        "Line 5, column 58 to line 5, column 80 in M",
+        "Line 5, column 69 to line 5, column 80 in M",
+        "Line 5, column 69 to line 5, column 76 in M",
+      ],
+    ],
+    [
+      "x' = UNION {{{9}} \\cup {r \\in SUBSET {1, 2} : PrintT(r) /\\ (r # {2} \\/ 1 \\div 0 = 1)}, {{8}}}",
+      ["{}", "{1}", "{2}"],
+      [
+        "Line 5, column 55 to line 5, column 92 in M",
+        "Line 5, column 69 to line 5, column 91 in M",
+        "Line 5, column 80 to line 5, column 91 in M",
+        "Line 5, column 80 to line 5, column 87 in M",
+      ],
+    ],
+    [
+      "x' = (UNION {{r \\in SUBSET {1, 2} : PrintT(r) /\\ (r # {2} \\/ 1 \\div 0 = 1)}, {{9}}}) \\cup {{8}}",
+      ["{}", "{1}", "{2}"],
+      [
+        "Line 5, column 45 to line 5, column 82 in M",
+        "Line 5, column 59 to line 5, column 81 in M",
+        "Line 5, column 70 to line 5, column 81 in M",
+        "Line 5, column 70 to line 5, column 77 in M",
+      ],
+    ],
+    [
+      "x' = UNION {UNION {{r \\in SUBSET {1, 2} : PrintT(r) /\\ (r # {2} \\/ 1 \\div 0 = 1)}, {{9}}}, {{8}}}",
+      ["{}", "{1}", "{2}"],
+      [
+        "Line 5, column 51 to line 5, column 88 in M",
+        "Line 5, column 65 to line 5, column 87 in M",
+        "Line 5, column 76 to line 5, column 87 in M",
+        "Line 5, column 76 to line 5, column 83 in M",
+      ],
+    ],
+  ])(
+    "evaluates a filter that fails inside a set operation once per conversion under coverage, as TLC does: %s",
+    async (next, printed, callStack) => {
+      const prints: string[] = [];
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == ${next}\n====`,
+        config: "INIT Init\nNEXT Next",
+        coverage: 1,
+        onPrint: (text) => prints.push(text),
+      });
+      expect(prints).toEqual(printed);
+      expect(formatCallStackLines(result)).toEqual(callStack);
     },
   );
 

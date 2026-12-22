@@ -2816,11 +2816,14 @@ const canonicalStateOf = (
   const walkNode = (node: number, number: number) => {
     const walk = node > 0 ? objectWalk : environmentWalk;
     const absNode = node > 0 ? node : -node;
+    const slot = (absNode - 1) & (PAGE_SIZE - 1);
     const rawPage = (node > 0 ? objectCanonicalPages : environmentCanonicalPages)[
       (absNode - 1) >> PAGE_BITS
     ];
+    const rawWritten = rawPage === undefined ? undefined : rawPage.writtenSlots;
     const page =
-      rawPage === undefined || isWrittenSlot(rawPage, (absNode - 1) & (PAGE_SIZE - 1))
+      rawPage === undefined ||
+      (rawWritten !== undefined && ((rawWritten[slot >>> 5] >>> (slot & 31)) & 1) !== 0)
         ? undefined
         : rawPage;
     let isWeakMap = false;
@@ -2915,7 +2918,6 @@ const canonicalStateOf = (
           (realm.foundClock ? HAS_CLOCK : 0);
       }
     } else {
-      const slot = getSlot(node);
       const edgeStart = EDGE_STARTS + slot;
       flags =
         reachEdges(walk, number, page.edges, page.edges[edgeStart], page.edges[edgeStart + 1]) |
@@ -2924,7 +2926,7 @@ const canonicalStateOf = (
       isWeak = node > 0 && hasSlotBit(page.edges, WEAK_CLASS_BITS, slot);
     }
     if (isWeak && isMainWalk) weakNodes.push(number);
-    const isInPlace = (flags & EDGES_UNMOVED) !== 0 && (node > 0 ? node : -node) === number;
+    const isInPlace = (flags & EDGES_UNMOVED) !== 0 && absNode === number;
     walk.flags[number] = flags | (isInPlace ? IN_PLACE : 0);
     return isWeakMap;
   };
@@ -4045,20 +4047,32 @@ const canonicalStateOf = (
       const fromPage = fromPages === undefined ? undefined : fromPages[page];
       const keptPage = fromPage !== undefined && isCanonicalPage(fromPage) ? fromPage : undefined;
       const selfCanon = canonicalPages[page];
+      const selfCanonWritten = selfCanon === undefined ? undefined : selfCanon.writtenSlots;
       for (let slot = 0; slot < count; slot++) {
         const number = first + slot + 1;
         const walkedNode = walkNodes[number];
         const isWalked = walkedNode !== 0;
         const node = isWalked ? walkedNode : isObjectWalk ? number : -number;
+        const absNode = node > 0 ? node : -node;
+        const nodeSlot = (absNode - 1) & (PAGE_SIZE - 1);
         let nodePage: CanonicalPage | undefined;
         if (isWalked) {
-          const absNode = walkedNode > 0 ? walkedNode : -walkedNode;
           const cp = canonicalPages[(absNode - 1) >> PAGE_BITS];
-          nodePage =
-            cp === undefined || isWrittenSlot(cp, (absNode - 1) & (PAGE_SIZE - 1)) ? undefined : cp;
-        } else {
-          nodePage =
-            selfCanon === undefined || isWrittenSlot(selfCanon, slot) ? undefined : selfCanon;
+          if (cp !== undefined) {
+            const cpWritten = cp.writtenSlots;
+            if (
+              cpWritten === undefined ||
+              ((cpWritten[nodeSlot >>> 5] >>> (nodeSlot & 31)) & 1) === 0
+            ) {
+              nodePage = cp;
+            }
+          }
+        } else if (
+          selfCanon !== undefined &&
+          (selfCanonWritten === undefined ||
+            ((selfCanonWritten[slot >>> 5] >>> (slot & 31)) & 1) === 0)
+        ) {
+          nodePage = selfCanon;
         }
         const isKeptPage = !isWalked && keptPage !== undefined;
         if (isKeptPage && !hasSlotBit(keptPage.edges, WEAK_CLASS_BITS, slot)) {
@@ -4068,7 +4082,9 @@ const canonicalStateOf = (
             end < count &&
             walkNodes[first + end + 1] === 0 &&
             !hasSlotBit(keptPage.edges, WEAK_CLASS_BITS, end) &&
-            (selfCanon !== undefined && !isWrittenSlot(selfCanon, end)) === wantSelfCanon
+            (selfCanon !== undefined &&
+              (selfCanonWritten === undefined ||
+                ((selfCanonWritten[end >>> 5] >>> (end & 31)) & 1) === 0)) === wantSelfCanon
           ) {
             end++;
           }
@@ -4103,7 +4119,6 @@ const canonicalStateOf = (
         reserveScratch(edgeEnd - edgeStart);
         pageScratch[EDGE_STARTS + slot] = pageAt;
         if (isKeptPage) {
-          const nodeSlot = getSlot(node);
           const keptFirst = keptPage.edges[EDGE_STARTS + nodeSlot];
           const keptEnd = keptPage.edges[EDGE_STARTS + nodeSlot + 1];
           reserveScratch(keptEnd - keptFirst);
@@ -4122,33 +4137,33 @@ const canonicalStateOf = (
             (flags & EDGES_UNMOVED) !== 0 &&
             (!isObjectWalk ||
               !nodePage.hasClassBits ||
-              !hasSlotBit(nodePage.edges, WEAK_CLASS_BITS, getSlot(node)))
+              !hasSlotBit(nodePage.edges, WEAK_CLASS_BITS, nodeSlot))
           ) {
-            const ns = getSlot(node);
             const sc = slots.count++;
-            slots.records[sc] = nodePage.records[ns];
-            slots.sources[sc] = nodePage.sources[ns];
-            slots.plans[sc] = nodePage.plans[ns];
-            slots.hashes[sc] = nodePage.hashes[ns];
-            slots.fingerprints[sc] = nodePage.fingerprints[ns];
-            slots.isInPlace[sc] = (node > 0 ? node : -node) === number ? 1 : 0;
+            slots.records[sc] = nodePage.records[nodeSlot];
+            slots.sources[sc] = nodePage.sources[nodeSlot];
+            slots.plans[sc] = nodePage.plans[nodeSlot];
+            slots.hashes[sc] = nodePage.hashes[nodeSlot];
+            slots.fingerprints[sc] = nodePage.fingerprints[nodeSlot];
+            slots.isInPlace[sc] = absNode === number ? 1 : 0;
           } else {
             rename(node, number, flags, nodePage, renameRecord, slots);
           }
         }
-        locations[slot] = getLocated(
-          node,
-          (flags & BY_RECORD) !== 0,
-          isKeptPage ? keptPage : nodePage,
-        );
+        locations[slot] =
+          (flags & BY_RECORD) !== 0
+            ? node > 0
+              ? walkedObjLocations[node]
+              : walkedEnvLocations[absNode]
+            : (isKeptPage ? keptPage : nodePage)?.locations[nodeSlot];
         if (isWalked) {
           if ((flags & HAS_CLOCK) !== 0) setSlotBit(pageScratch, CLOCK_BITS, slot);
         } else if (isKeptPage) {
-          if (keptPage.hasClock && hasSlotBit(keptPage.edges, CLOCK_BITS, getSlot(node))) {
+          if (keptPage.hasClock && hasSlotBit(keptPage.edges, CLOCK_BITS, nodeSlot)) {
             setSlotBit(pageScratch, CLOCK_BITS, slot);
           }
         } else if (nodePage !== undefined) {
-          if (nodePage.hasClock && hasSlotBit(nodePage.edges, CLOCK_BITS, getSlot(node))) {
+          if (nodePage.hasClock && hasSlotBit(nodePage.edges, CLOCK_BITS, nodeSlot)) {
             setSlotBit(pageScratch, CLOCK_BITS, slot);
           }
         } else if (!isObjectWalk && hasClockInEnvironment(slots.sources[slot])) {
@@ -4160,7 +4175,6 @@ const canonicalStateOf = (
           continue;
         }
         if (!nodePage.hasClassBits) continue;
-        const nodeSlot = getSlot(node);
         const nodeWord = nodeSlot >> 5;
         const nodeMask = 1 << (nodeSlot & 31);
         const nodeEdges = nodePage.edges;

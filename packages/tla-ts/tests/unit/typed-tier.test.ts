@@ -512,6 +512,16 @@ describe("typed tier matches TLC", () => {
     });
   });
 
+  it("hashes every variable of a state of three packed functions into both halves of its key, so two such states stay distinct as in TLC", async () => {
+    expect(
+      await checkOnTier({
+        source:
+          "---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y, z\nF(s) == [i \\in 1..7 |-> s[i]]\nInit == x = F(<<0, 1, 1, 0, 0, 2, 1>>) /\\ y = F(<<0, 0, 0, 0, 0, 0, 0>>) /\\ z = F(<<2, 2, 1, 0, 0, 0, 0>>)\nNext == x = F(<<0, 1, 1, 0, 0, 2, 1>>) /\\ x' = F(<<0, 1, 1, 0, 0, 1, 0>>) /\\ z' = F(<<0, 0, 0, 1, 0, 0, 0>>) /\\ UNCHANGED y\n====",
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      }),
+    ).toEqual({ isTierDeclined: false, counts: [2, 2, 2] });
+  });
+
   it.each([
     [
       "{Ka2, Ku1}",
@@ -551,6 +561,16 @@ describe("typed tier matches TLC", () => {
       counts: [4, 4, 2],
       message: `${UNEXPECTED_EXCEPTION}Attempted to apply function:\n<<0, 0, 0>>\nto argument 2147483647, which is not in the domain of the function.`,
     });
+  });
+
+  it("compiles membership of a set of records it keeps as a bit mask in SUBSET of a record set, as PaxosCommit's PCTypeOK tests it", async () => {
+    expect(
+      await checkOnTier({
+        source:
+          '---- MODULE M ----\nEXTENDS Naturals\nVARIABLE msgs\nMessage == [kind : {"ask", "tell"}, n : 0..2]\nInit == msgs = {}\nNext == \\E m \\in Message : msgs\' = msgs \\cup {m}\nTypeOK == msgs \\in SUBSET Message\n====',
+        config: "INIT Init\nNEXT Next\nINVARIANT TypeOK",
+      }),
+    ).toEqual({ isTierDeclined: false, counts: [385, 64, 7] });
   });
 
   it.each([

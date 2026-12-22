@@ -54,6 +54,19 @@ describe("npm CI plans", () => {
     expect(plan.get("conformance-filters")).toBe("");
   };
 
+  const expectNpmChecks = (plan: Map<string, string>) => {
+    expect(JSON.parse(plan.get("test-jobs") ?? "")).toEqual([
+      {
+        task: "test",
+        command:
+          "TLA_TS_TEST_BUILD=runtime pnpm --filter tla exec vp test run --maxWorkers=4 tests/unit/website-properties.test.ts tests/unit/npm-conformance.test.ts && pnpm --filter @tla-ts/conformance test",
+      },
+    ]);
+    expect(plan.get("conformance-shards")).toBe("[]");
+    expect(plan.get("tlc-shards")).toBe("[]");
+    expect(plan.get("tlapm-shards")).toBe("[]");
+  };
+
   it.each([
     "packages/conformance/npm-repositories.json",
     "packages/conformance/npm-notes.json",
@@ -62,12 +75,63 @@ describe("npm CI plans", () => {
     "packages/conformance/scripts/npm-options.ts",
     "packages/conformance/scripts/npm-report.ts",
     "packages/conformance/scripts/fetch-npm.ts",
+    "packages/conformance/scripts/check-npm-studies.ts",
+    "packages/conformance/scripts/generate-bug-models.ts",
+    "packages/conformance/scripts/npm-study.ts",
+    "packages/conformance/tests/bug-models.test.ts",
+    "packages/conformance/tests/npm-corpus.test.ts",
+    "packages/conformance/tests/npm-report.test.ts",
+    "packages/conformance/npm-entries/entry-basic-ftp.mjs",
+    "packages/conformance/featured-studies/effect.json",
   ])("checks %s without rechecking unrelated TLA recordings", (path) => {
-    const plan = getPlan([path]);
-    expect(plan.get("test-jobs")).toContain("pnpm --filter @tla-ts/conformance test");
+    expectNpmChecks(getPlan([path]));
+  });
+
+  it("checks the npm tools and their generated models once in a study update", () => {
+    expectNpmChecks(
+      getPlan([
+        "packages/conformance/npm-extra-repositories.json",
+        "packages/conformance/npm-studies.ts",
+        "packages/conformance/scripts/generate-bug-models.ts",
+        "packages/conformance/tests/bug-models.test.ts",
+        "packages/website/bug-models/cytoscape-circle-layout-ignores-sort.json",
+      ]),
+    );
+  });
+
+  it.each([
+    ["packages/conformance/scripts/check-measurements.ts"],
+    [
+      "packages/conformance/measurements/performance.ts",
+      "packages/conformance/scripts/npm-corpus.ts",
+    ],
+  ])("keeps the measurement proofs when %s changes", (...paths) => {
+    const plan = getPlan(paths);
+    expect(JSON.parse(plan.get("test-jobs") ?? "")).toEqual([
+      {
+        task: "test",
+        command:
+          "TLA_TS_TEST_BUILD=runtime pnpm --filter tla exec vp test run --maxWorkers=4 tests/unit/website-properties.test.ts tests/unit/npm-measurements.test.ts tests/unit/npm-conformance.test.ts && pnpm --filter @tla-ts/conformance test",
+      },
+    ]);
     expect(plan.get("conformance-shards")).toBe("[]");
     expect(plan.get("tlc-shards")).toBe("[]");
     expect(plan.get("tlapm-shards")).toBe("[]");
+  });
+
+  it("checks the published source locations when only a bug model changes", () => {
+    const plan = getPlan(["packages/website/bug-models/cytoscape-circle-layout-ignores-sort.json"]);
+    expect(JSON.parse(plan.get("test-jobs") ?? "")).toEqual([
+      { task: "test", command: "pnpm --filter @tla-ts/conformance test tests/bug-models.test.ts" },
+    ]);
+  });
+
+  it("skips tests for documentation in the npm inputs and outputs", () => {
+    const plan = getPlan([
+      "packages/conformance/npm-entries/README.md",
+      "packages/website/bug-models/README.md",
+    ]);
+    expect(plan.get("test-jobs")).toBe("[]");
   });
 
   it("checks the website once when a study adds a repository and a bug model", () => {
@@ -81,7 +145,7 @@ describe("npm CI plans", () => {
       {
         task: "test",
         command:
-          "TLA_TS_TEST_BUILD=none pnpm --filter tla exec vp test run --maxWorkers=4 tests/unit/website-properties.test.ts",
+          "TLA_TS_TEST_BUILD=none pnpm --filter tla exec vp test run --maxWorkers=4 tests/unit/website-properties.test.ts && pnpm --filter @tla-ts/conformance test tests/bug-models.test.ts",
       },
     ]);
     expect(plan.get("conformance-shards")).toBe("[]");
@@ -112,6 +176,17 @@ describe("npm CI plans", () => {
     expect(plan.get("test-jobs")).toContain("TLA_TS_TEST_BUILD=none");
     expect(plan.get("test-jobs")).not.toContain("TLA_TS_TEST_BUILD=runtime");
     expect(plan.get("test-jobs")).not.toContain("tests/unit/typescript-js-tla-corpus.test.ts");
+  });
+
+  it("runs the whole corpus in one job when an engine change requires the full suite", () => {
+    const plan = getPlan(["packages/tla-ts/src/evaluate.ts"]);
+    const jobs = JSON.parse(plan.get("test-jobs") ?? "");
+    expect(jobs).toHaveLength(6);
+    expect(jobs).toContainEqual({
+      task: "test corpus 1/1",
+      command:
+        "JS_TLA_WORKERS=4 CORPUS_SHARD=0/1 TLA_TS_TEST_BUILD=none pnpm --filter tla exec vp test run --maxWorkers=4 tests/unit/typescript-js-tla-corpus.test.ts tests/unit/js-tla-native.test.ts tests/unit/typescript-js-tla-modules.test.ts tests/unit/js-tla-native-bindings.test.ts tests/unit/js-tla-native-errors.test.ts",
+    });
   });
 
   it("runs both halves of a changed corpus from source and builds the CLI for its own tests", () => {
@@ -188,6 +263,7 @@ describe("npm CI plans", () => {
     "keeps every reference shard when %s changes alongside npm setup",
     (path) => {
       const plan = getPlan(["packages/conformance/scripts/fetch-npm.ts", path]);
+      expect(plan.get("test-jobs")).toContain("--shard=2/2");
       expectFullConformance(plan);
       expect(plan.get("tlc-shards")).toBe("[0,1,2,3,4,5,6,7]");
       expect(plan.get("tlapm-shards")).toBe("[0,1]");
