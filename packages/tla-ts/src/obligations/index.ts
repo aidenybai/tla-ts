@@ -19,7 +19,6 @@ import { expandInstance, normalize, type Pipeline } from "./normalize";
 import { formatObligation, type PrinterOptions } from "./printer";
 import { getUnique, type Counter, type Obligation, type ObligationKind } from "./proof";
 import { createPragmas, type OldMethod } from "./pragma";
-import { pruneSequent } from "./prune";
 import { createSimplifier } from "./simplify";
 import { createModuleConverter } from "./source";
 import { tokenize, MODULE_HEADER } from "../lexer";
@@ -255,7 +254,12 @@ export const getObligations = (
   const order = schedule(modules, dependencies).map((module) =>
     module.isStandard ? module : flatten(modules, module, new Set()),
   );
-  const generateModule = createGenerator(inputFiles, lines, onWarning);
+  const generateModule = createGenerator(
+    inputFiles,
+    lines,
+    onWarning,
+    options.isContextPruned ?? false,
+  );
   const normalized = new Map(order.map((module) => [module.name, module]));
   return order.flatMap((module): ModuleObligations[] => {
     if (module.isStandard) return [];
@@ -269,17 +273,14 @@ export const getObligations = (
       if (obligation === "Skipped") continue;
       let text = obligation.kind.kind === "Error" ? obligation.kind.message : undefined;
       const printing = options.printing;
-      const sequent = options.isContextPruned
-        ? pruneSequent(obligation.sequent)
-        : obligation.sequent;
       obligations.push({
         id: index + 1,
         locus: obligation.location,
         get text() {
-          return (text ??= `${formatObligation(sequent, printing)}\n`);
+          return (text ??= `${formatObligation(obligation.sequent, printing)}\n`);
         },
         kind: obligation.kind,
-        sequent,
+        sequent: obligation.sequent,
         method: obligation.method,
         isEnabledAxiomsSound: obligation.isEnabledAxiomsSound,
       });

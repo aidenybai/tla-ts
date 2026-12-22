@@ -32,6 +32,7 @@ import {
   type UseDef,
   type Usable,
 } from "./proof";
+import { pruneSequent } from "./prune";
 import { shiftExpr } from "./substitution";
 import { getScopeTime } from "./temporal";
 
@@ -206,7 +207,12 @@ interface GeneratedStep {
   time: Time;
 }
 
-export const createGenerator = (inputFiles: Set<string>, lines: LineRange, onWarning: Warn) => {
+export const createGenerator = (
+  inputFiles: Set<string>,
+  lines: LineRange,
+  onWarning: Warn,
+  isContextPruned: boolean,
+) => {
   const obligate = (
     sequent: Sequent,
     from: { location?: Locus; method?: OldMethod; isEnabledAxiomsSound?: boolean },
@@ -227,7 +233,7 @@ export const createGenerator = (inputFiles: Set<string>, lines: LineRange, onWar
     )
       return "Skipped";
     return {
-      sequent,
+      sequent: isContextPruned ? pruneSequent(sequent) : sequent,
       location,
       kind,
       method: from.method,
