@@ -83,6 +83,9 @@ export const IO_STEPS = foldNames(String.raw`IoStart(s, index, name, args) ==
   LET r == Call(g.s, Val(g), Undefined, <<IntV(index), Val(f)>> \o args) IN
   IF IsAbrupt(r) THEN r ELSE ModelSettle(r)
 IoValueText(v) == CASE v = TsUndefined -> "undefined" [] v = TsNull -> "null" [] OTHER -> ToString(v)
+IoResultText(s, v) ==
+  IF v.type # "number" \/ IsClock(v) \/ IsRandomValue(v) THEN IoValueText(Shown(s, v, 0))
+  ELSE IF v.value = NegZero THEN "-0" ELSE UnitsToString(NumToString(v.value))
 RECURSIVE IoJoined(_)
 IoJoined(values) ==
   IF values = <<>> THEN "" ELSE IoValueText(Head(values)) \o (IF Len(values) = 1 THEN "" ELSE ", " \o IoJoined(Tail(values)))
@@ -99,7 +102,7 @@ IoReturns(s, returns) ==
      THEN IF IoStops(e) THEN [fault |-> OutcomeText(e)]
           ELSE IoReturns(v.s, Append(returns, [call |-> IoCallText(call), slot |-> slot, result |-> "throws " \o OutcomeText(e)]))
      ELSE IF IsObject(Val(v)) THEN Assert(FALSE, "tla-ts can't compare what " \o IoCallText(call) \o " returns: it returns an object")
-     ELSE IoReturns(v.s, Append(returns, [call |-> IoCallText(call), slot |-> slot, result |-> "returns " \o IoValueText(Shown(v.s, Val(v), 0))]))
+     ELSE IoReturns(v.s, Append(returns, [call |-> IoCallText(call), slot |-> slot, result |-> "returns " \o IoResultText(v.s, Val(v))]))
 IoSettled(r, started) ==
   IF IsExiting(r.s) THEN Assert(FALSE, "tla-ts can't check a service that calls process.exit")
   ELSE IF r.c.type = "throw" THEN Assert(FALSE, OutcomeText(r))

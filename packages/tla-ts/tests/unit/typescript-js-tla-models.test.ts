@@ -873,6 +873,48 @@ console.log(JSON.stringify({ seen, results, status: await read, holds }));`;
       }
     });
 
+    const getSharedRead = (shared: string, alone: string) => `import { request } from "tla-ts:io";
+let running = 0;
+export const read = async () => {
+  running += 1;
+  await request("read", () => {});
+  const isShared = running > 1;
+  running -= 1;
+  return isShared ? ${shared} : ${alone};
+};
+`;
+
+    it.each([
+      ['"1.5"', "1.5", '"1.5"'],
+      ["1.5", '"1.5"', "1.5"],
+      ['"NaN"', "NaN", '"NaN"'],
+      ["-0", "0", "-0"],
+      ['"1.6"', "1.5", '"1.6"'],
+    ])(
+      "reports overlapping calls that return %s where one alone returns %s",
+      async (shared, alone, shown) => {
+        const result = await checkRuns(getSharedRead(shared, alone));
+        expect([result.status, result.name]).toEqual(["invariant-violation", "Linearizable"]);
+        expect(result.trace?.at(-1)?.returned).toBe(
+          `<<${JSON.stringify(`runs.read() returns ${shown}`)}>>`,
+        );
+        expect(
+          runScript(`const { read } = await import(${JSON.stringify(runsUrl)});
+const overlapping = [read(), read()];
+io.complete(0);
+io.complete(0);
+const [first, last] = await Promise.all(overlapping);
+const alone = read();
+io.complete(0);
+console.log(JSON.stringify([Object.is(first, ${shared}), Object.is(last, ${alone}), Object.is(await alone, ${alone})]));`),
+        ).toEqual([true, true, true]);
+      },
+    );
+
+    it.each(["1.5", "NaN", "2 ** 40"])("passes where every call returns %s", async (value) => {
+      expect((await checkRuns(getSharedRead(value, value))).status).toBe("success");
+    });
+
     it("reports a result that no order of the calls gives while a call still runs", async () => {
       const result = await checkRuns(`import { request } from "tla-ts:io";
 let isBusy = false;
