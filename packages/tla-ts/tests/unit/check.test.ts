@@ -25893,6 +25893,26 @@ describe("initial predicate and next-state relation match TLC", () => {
     },
   );
 
+  it("reads level 0 in the set a property quantifies over, as TLC's SpecProcessor does", async () => {
+    const result = await checkBody(
+      'EXTENDS TLC\nVARIABLE x\nSpec == x = 0 /\\ [][x\' = x]_x\nProperty == \\A n \\in {TLCGet("level")} : x # n',
+      "SPECIFICATION Spec\nPROPERTY Property",
+    );
+    expect(result.violation?.name).toBe("line 5, col 42 to line 5, col 46 of module M");
+  });
+
+  it("reads level 1 and no checker statistics in a symmetry set, as TLC's Tool#getSymmetryPerms does", async () => {
+    const checkSymmetry = (condition: string) =>
+      checkBody(
+        `EXTENDS TLC, Naturals\nCONSTANT a, b\nVARIABLE x\nInit == x \\in {a, b}\nNext == UNCHANGED x\nSym == {p \\in Permutations({a, b}) : ${condition}}`,
+        "INIT Init\nNEXT Next\nCONSTANTS a = a b = b\nSYMMETRY Sym",
+      );
+    expect((await checkSymmetry('TLCGet("level") = 1')).distinctStates).toBe(1);
+    await expect(checkSymmetry('TLCGet("distinct") = 0')).rejects.toThrow(
+      "TLCGet(distinct) was undefined.",
+    );
+  });
+
   it("rejects a property that quantifies over no elements as a tautology", async () => {
     await expect(
       checkBody(
