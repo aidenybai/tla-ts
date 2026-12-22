@@ -1277,7 +1277,7 @@ describe("a check on several workers", () => {
 
   it.each([
     ["starts several workers on a model without a note", "grid.ts", 2, false],
-    ["notes that a service has one worker", "../cli/service/src", 1, true],
+    ["notes that a service has one worker", "service", 0, true],
   ])("%s", (_title, file, threads, isNoted) => {
     const stderr = checkWorkers(file, ["-workers", "4"], { NODE_DEBUG: "worker" }).stderr;
     expect([
