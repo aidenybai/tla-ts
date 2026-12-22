@@ -870,7 +870,7 @@ const searchStates = (
   };
   const spec = search.spec;
   const getFingerprintState = search.getFingerprintState;
-  const fingerprintOrder = search.isViewed ? [0] : search.getTlcOrder();
+  const fingerprintOrder = search.getFingerprintOrder();
   // Tool's constructor splits the next-state relation into actions before TLC checks anything.
   const nextActions = getDescription().actions;
   const covered = coverage && addActionCoverage(coverage, environment, getDescription());

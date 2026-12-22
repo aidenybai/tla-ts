@@ -3415,6 +3415,32 @@ describe("the CLI searches for a module where TLC's SimpleFilenameToStream does"
   });
 });
 
+describe("the CLI dumps a counterexample with -dumpTrace json", () => {
+  it("writes the states of two variables as TLC does", () => {
+    const directory = mkdtempSync(join(tmpdir(), "dump-json-"));
+    writeFileSync(
+      join(directory, "M.tla"),
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == x = 0 /\\ y = 5\nNext == x < 2 /\\ x' = x + 1 /\\ UNCHANGED y\nInv == x < 1\n====",
+    );
+    writeFileSync(join(directory, "M.cfg"), "INIT Init\nNEXT Next\nINVARIANT Inv");
+    const result = cli.runCliWith(directory, [
+      "-noGenerateSpecTE",
+      "-metadir",
+      join(directory, "meta"),
+      "-dumpTrace",
+      "json",
+      "trace.json",
+      "M",
+    ]);
+    const trace = readFileSync(join(directory, "trace.json"), "utf8");
+    rmSync(directory, { recursive: true });
+    expect([result.status, trace]).toEqual([
+      12,
+      '{"counterexample":{"action":[[[1,{"x":0,"y":5}],{"name":"Next","location":{"beginLine":5,"beginColumn":9,"endLine":5,"endColumn":42,"module":"M"}},[2,{"x":1,"y":5}]]],"state":[[1,{"x":0,"y":5}],[2,{"x":1,"y":5}]]},"vars":["x","y"]}',
+    ]);
+  });
+});
+
 describe("the CLI requires the CommunityModules module of a -dumpTrace format before it starts, as TLC 40a7882 does", () => {
   const runDumpTrace = (args: string[], isIoUtilsPresent: boolean) => {
     const directory = mkdtempSync(join(tmpdir(), "dump-trace-"));
