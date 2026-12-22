@@ -2,7 +2,13 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 
 const SUITE_DIRECTORY = "packages/conformance/test/";
-const IGNORED_PREFIXES = ["docs/", ".changeset/", "packages/website/", "packages/lint-plugin/"];
+const IGNORED_PREFIXES = [
+  "docs/",
+  "paper/",
+  ".changeset/",
+  "packages/website/",
+  "packages/lint-plugin/",
+];
 const IGNORED_PATHS = new Set([
   ".gitignore",
   "LICENSE",
