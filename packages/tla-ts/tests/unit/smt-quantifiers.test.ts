@@ -125,6 +125,20 @@ describe("a quantifier keeps what Z3 5.3.2 keeps", () => {
 });
 
 describe("the model finder, as Z3 5.3.2 cleans up its instantiation sets", () => {
+  it("finds the argument sets of a function declared after two thousand others", () => {
+    expect(
+      run([
+        ...Array.from({ length: 2100 }, (_value, index) => `(declare-fun pad${index} (Int) Int)`),
+        "(declare-fun g (Int Int) Int)",
+        "(declare-fun h (Int) Int)",
+        "(assert (forall ((x Int) (y Int)) (>= (g x y) (h (g y x)))))",
+        "(assert (= (g 1 2) 5))",
+        "(assert (= (h 7) 3))",
+        "(check-sat)",
+      ]),
+    ).toEqual(["sat"]);
+  });
+
   it("keeps a term whose value is a string", () => {
     expect(
       run([

@@ -54,6 +54,14 @@ describe("the CLI checks a spec like TLC 1.7.4 when its jar is on the class path
     expect(result.stdout).toContain("2: Stuttering\n");
   });
 
+  it("checks liveness with -lncheck off, a strategy TLC 1.7.4 doesn't have", () => {
+    const run = (args: string[]) =>
+      cli.runCliWith("tlc-174", ["-cp", JAR_174, ...tlcArgs, ...args, "Cycle.tla"]);
+    const result = run(["-lncheck", "off"]);
+    expect(result.status).toBe(13);
+    expect(getToolSequence(result.stdout)).toEqual(getToolSequence(run([]).stdout));
+  });
+
   it("ends a trace outside a constraint without reporting a deadlock", () => {
     const result = simulate174("tlc-174", "Bounded", "6");
     expect(result.status).toBe(0);
