@@ -138,6 +138,10 @@ export interface FilteredSetValue extends LazySet {
   enumerateCompiled?: () => SetValue | undefined;
 }
 
+// TLC's SetPredValue#convertAndCache replaces inVal, which toString prints and CallStackTool copies, with the filtered elements.
+export const getFilterInput = (value: FilteredSetValue) =>
+  value.isCached && value.enumerated ? value.enumerated : value.base;
+
 interface FilterPass {
   test: (element: Value) => boolean;
   end: () => void;
@@ -9764,13 +9768,7 @@ const writeLazySet = (writer: ValueWriter, value: LazySetValue, isStrict: boolea
       return writeParenthesized(writer, value.right, isStrict, isParenthesizedOperand(value.right));
     case "FilteredSet":
       writeText(writer, value.source ? `{${value.source.names} \\in ` : "{x \\in ");
-      // TLC's SetPredValue#convertAndCache replaces inVal, which toString prints, with the filtered elements.
-      writeInner(
-        writer,
-        value.isCached && value.enumerated ? value.enumerated : value.base,
-        isStrict,
-        false,
-      );
+      writeInner(writer, getFilterInput(value), isStrict, false);
       return writeText(
         writer,
         value.source ? ` : <expression ${value.source.predicate}> }` : " : ...}",

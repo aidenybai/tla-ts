@@ -113,6 +113,7 @@ import {
   addBoundedElement,
   createNonIntegerKeyError,
   forEachElement,
+  getFilterInput,
   isBeyondSetBound,
   MAXIMUM_ARRAY_LENGTH,
   createRecord,
@@ -3271,7 +3272,7 @@ export const hasRepeatedEffects = (environment: Environment) =>
   );
 
 interface RebindableFilteredSet extends FilteredSetValue {
-  rebind: (environment: Environment) => Value;
+  rebind: (environment: Environment, input: Value) => Value;
 }
 
 interface RebindableLazyFunction extends LazyFunctionValue {
@@ -3297,7 +3298,11 @@ const isRebindable = (value: Value): value is RebindableFilteredSet | Rebindable
 
 // TLC's CallStackTool#eval hands out each FcnLambdaValue as a copy.
 const getTracedValue = (computed: Value, tracing: Environment): Value => {
-  if (isRebindable(computed)) return computed.rebind(tracing);
+  if (isRebindable(computed)) {
+    return computed.kind === "FilteredSet"
+      ? computed.rebind(tracing, getFilterInput(computed))
+      : computed.rebind(tracing);
+  }
   if (typeof computed !== "object" || computed.kind !== "LazyFunction") return computed;
   return (
     rebaseLazyFunction(computed, (base) => rebindLazyConstruction(base, tracing)) ??
@@ -5106,9 +5111,12 @@ export const getLazyFilter = (
       }
       return value;
     };
-    const rebind = (tracing: Environment) => {
+    const rebind = (tracing: Environment, input: Value) => {
       const traced = getEvaluator(expression.predicate, tracing);
-      return createFiltered(base, { ...context, environment: tracing }, traced, node);
+      if (coverage && node >= 0 && input !== base && typeof input === "object") {
+        coverage.values.set(input, node);
+      }
+      return createFiltered(input, { ...context, environment: tracing }, traced, node);
     };
     if (!coverage || node < 0) {
       if (isTestObserved) {
@@ -5139,7 +5147,7 @@ export const getLazyFilter = (
       charges: coverage,
       startPass: (isMaterialized) => {
         stopFirstAttempt();
-        const draws = createFilterBaseEnumerator(coverage, base);
+        const draws = createFilterBaseEnumerator(coverage, base, node);
         let kept = 0;
         return {
           test: (element) => {
