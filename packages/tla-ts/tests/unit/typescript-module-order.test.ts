@@ -483,7 +483,8 @@ describe("reuse immutable per-module compilation units soundly", () => {
       fresh = compileScript("cart.js", changed).loadModule("ProgramCode");
     });
     await withIsolatedUnitDir(async () => {
-      compileScript("cart.js", importTotal);
+      const first = await check({ ...compileScript("cart.js", importTotal), workers: 1 });
+      expect(first.status).toBe("success");
       const compiled = compileScript("cart.js", changed);
       expect(compiled.loadModule("ProgramCode")).toBe(fresh);
       const result = await check({ ...compiled, workers: 1 });
