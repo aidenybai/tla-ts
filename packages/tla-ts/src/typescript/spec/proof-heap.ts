@@ -134,7 +134,7 @@ LEMMA A3 == \A n \in Nat : n % 256 # 0 => JsPages(n) = n \div 256 + 1 /\ JsPageO
              r == n % 256
   <1>1. n = 256 * k + r /\ r \in 1..255 /\ k \in Nat BY A0
   <1>2. JsPages(n) = k + 1
-    <2>1. n + 255 = 256 * (k + 1) + (r - 1) /\ r - 1 \in 0..255 BY <1>1
+    <2>1. n + 255 = 256 * (k + 1) + (r - 1) /\ r - 1 \in 0..255 BY <1>1, JsSMT
     <2> QED BY <2>1, D0 DEF JsPages
   <1>3. JsPageOf(n + 1) = k + 1 BY <1>1, JsSMT DEF JsPageOf
   <1>4. JsSlotOf(n + 1) = r + 1 BY <1>1, JsSMT DEF JsSlotOf
