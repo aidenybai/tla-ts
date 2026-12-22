@@ -1764,7 +1764,7 @@ const planModel = (
       ts.forEachChild(node, visit);
     };
     visit(guard.set);
-    guard.exits.forEach(visit);
+    for (const exit of guard.exits) visit(exit);
     const parameters = definition.parameters.filter((name) => read.has(name));
     const name = `$tlaTsGuard${appended.length}`;
     const isExited = guard.exits.map((exit) => `(${getStrippedText(exit)})`).join(" || ");

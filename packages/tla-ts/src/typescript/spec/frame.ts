@@ -64,7 +64,6 @@ const {
   isFunctionTypeNode,
   isGetAccessorDeclaration,
   isIdentifier,
-  isIfStatement,
   isImportDeclaration,
   isInterfaceDeclaration,
   isLiteralExpression,
@@ -3702,7 +3701,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         candidate.symbol !== undefined && candidate.symbol === getSymbol(found.parameter),
     );
     const used = findUsed(found.set);
-    const names = parameters.map((candidate) => candidate.name);
+    const parameterNames = parameters.map((candidate) => candidate.name);
     return parameter === undefined ||
       !used.every((candidate) => chosen.has(candidate)) ||
       !isSetType(checker.getTypeAtLocation(found.set)) ||
@@ -3716,15 +3715,16 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       : {
           parameter,
           guard: {
-            isDependent: used.length > 0 || found.exits.some((exit) => hasIdentifier(exit, names)),
+            isDependent:
+              used.length > 0 || found.exits.some((exit) => hasIdentifier(exit, parameterNames)),
             set: found.set,
           },
         };
   };
   const readGuards = (definition: Exported, parameters: Parameter[]) => {
     const chosen = new Map<Parameter, Guard>();
-    const names = parameters.map((parameter) => parameter.name);
-    for (const step of readStepGuards(definition.body, names)) {
+    const parameterNames = parameters.map((parameter) => parameter.name);
+    for (const step of readStepGuards(definition.body, parameterNames)) {
       const found = getGuard(step, parameters, chosen);
       if (found === undefined) break;
       chosen.set(found.parameter, found.guard);
