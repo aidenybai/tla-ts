@@ -25,8 +25,8 @@ WebInterfaceObjects(s, realm, x) ==
             IF x.isGlobal THEN [prototype EXCEPT !.class = "immutableProto"] ELSE prototype, own>>
 
 WebAgentStart ==
-  [hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, locks |-> [held |-> <<>>, queue |-> <<>>], cached |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, handles |-> <<>>, nextHandle |-> 1, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
-   isReporting |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, isFocusShown |-> TRUE, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
+  [hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, locks |-> [held |-> <<>>, queue |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, handles |-> <<>>, nextHandle |-> 1, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
+   isReporting |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, isFocusShown |-> TRUE, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, script |-> [url |-> Absent, isMuted |-> FALSE], ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
    backup |-> <<>>, isBackupRunning |-> FALSE, hasObservers |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, cookies |-> <<>>, preflights |-> <<>>, hostStore |-> <<>>, netDelay |-> 0, hasForms |-> FALSE, hasMirrors |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
 
 \* What the agent keeps for each Window and its document: container is the element that embeds it,
@@ -34,7 +34,7 @@ WebAgentStart ==
 \* leaves its first about:blank.
 WebPageStart ==
   [currentEvent |-> Undefined, document |-> Null, selected |-> Null, hasSelectionTask |-> FALSE, focused |-> Null, name |-> EmptyStr,
-   delays |-> {}, deferred |-> <<>>, currentScript |-> Null, container |-> Null, opener |-> Null, isInitial |-> TRUE, isClosed |-> FALSE, entries |-> <<>>, entry |-> 1, shownState |-> Null, iteratorPrototypes |-> <<>>, born |-> 0, steps |-> [start |-> PosZero], resources |-> <<>>, idle |-> <<>>, nextIdle |-> 1]
+   delays |-> {}, deferred |-> <<>>, currentScript |-> Null, container |-> Null, opener |-> Null, isInitial |-> TRUE, isClosed |-> FALSE, entries |-> <<>>, entry |-> 1, shownState |-> Null, iteratorPrototypes |-> <<>>, born |-> 0, steps |-> [start |-> PosZero], resources |-> <<>>, idle |-> <<>>, nextIdle |-> 1, created |-> Absent, rejected |-> <<>>, outstanding |-> <<>>]
 
 AddWebProperty(s, p) ==
   LET owner == Intrinsic(s, p.o) IN
@@ -167,5 +167,9 @@ WebInPage(s, id, Run(_)) ==
   IF id \in {0, s.realmId} THEN Run(s) ELSE LET r == Run(EnterRealm(s, id)) IN [r EXCEPT !.s = EnterRealm(@, s.realmId)]
 WebPageOfNode(s, node) == WebPageOf(s, O(s, node).slots.doc)
 \* The page of the realm that a callback is of.
+\* The page whose realm made an ordinary object, which its prototype tells.
+WebPageOfPlain(s, v) ==
+  LET made == {id \in 1..Len(s.realms) : Intrinsic(EnterRealm(s, id), "ObjectPrototype") = O(s, v).proto} IN
+  IF ~IsObject(v) THEN s.realmId ELSE IF s.realmId \in made \/ made = {} THEN s.realmId ELSE CHOOSE id \in made : TRUE
 WebPageOfCallback(s, callback) ==
-  IF ~IsCallable(s, callback) THEN s.realmId ELSE LET realm == GetFunctionRealm(s, callback) IN IF IsAbrupt(realm) THEN s.realmId ELSE Val(realm)
+  IF ~IsCallable(s, callback) THEN WebPageOfPlain(s, callback) ELSE LET realm == GetFunctionRealm(s, callback) IN IF IsAbrupt(realm) THEN s.realmId ELSE Val(realm)

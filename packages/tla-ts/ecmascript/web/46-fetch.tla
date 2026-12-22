@@ -1,10 +1,14 @@
 \* Fetch, https://fetch.spec.whatwg.org, of the resources that the page's host has. Each is [type,
 \* text, code], where a script has a number as its code and no text. WebResource gives Absent for a URL without one. A compiled page overrides it.
 WebResource(url) == Absent
+\* The page's origin, and the others whose server has the same files, which a compiled page overrides too.
+WebServed == [origin |-> <<>>, others |-> {}]
 \* What the page's server answers a request, as [response, store], with Absent for no response where it serves files alone.
 WebAnswer(request, store) == [response |-> Absent, store |-> store]
 \* The host serves files, so a URL's query makes no difference.
-WebResourceOf(url) == IF url.scheme = N("data") THEN WebDataResource(WebWriteUrlWithout(url)) ELSE WebResource(WebWriteUrlWithout([url EXCEPT !.query = Empty]))
+WebResourceOf(url) == IF url.scheme = N("data") THEN WebDataResource(WebWriteUrlWithout(url)) 
+  ELSE LET own == WebResource(WebWriteUrlWithout([url EXCEPT !.query = Empty])) IN
+       IF own = Absent /\ WebWriteOrigin(url) \in WebServed.others THEN WebResource(WebServed.origin \o WebWritePath(url)) ELSE own
 \* A data: URL's resource (Fetch §6), whose code is 0 since the host didn't compile it.
 WebDataResource(units) ==
   LET commas == {i \in DOMAIN units : units[i] = 44}

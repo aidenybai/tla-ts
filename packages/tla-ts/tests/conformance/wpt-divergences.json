@@ -5,5 +5,9 @@
   { "test": "fetch/api/redirect/redirect-origin.any.js", "subtest": "[POST] Redirect 307 Same origin to same origin", "reason": "Fetch's append a request `Origin` header sends it for a POST" },
   { "test": "fetch/api/redirect/redirect-origin.any.js", "subtest": "[POST] Redirect 308 Same origin to same origin", "reason": "Fetch's append a request `Origin` header sends it for a POST" },
   { "test": "fetch/api/request/request-consume-empty.any.js", "subtest": "Consume empty FormData request body as text", "reason": "The multipart/form-data encoding algorithm ends an empty list with its closing boundary" },
-  { "test": "fetch/api/response/response-consume-empty.any.js", "subtest": "Consume empty FormData response body as text", "reason": "The multipart/form-data encoding algorithm ends an empty list with its closing boundary" }
+  { "test": "fetch/api/response/response-consume-empty.any.js", "subtest": "Consume empty FormData response body as text", "reason": "The multipart/form-data encoding algorithm ends an empty list with its closing boundary" },
+  { "test": "dom/observable/tentative/observable-constructor.any.js", "subtest": "Subscriber#error() value is stored as Subscriber's AbortSignal's reason", "reason": "Observable's close a subscription signals abort without a reason" },
+  { "test": "dom/observable/tentative/observable-filter.any.js", "subtest": "filter(): Errors thrown in filter predicate are emitted to Observer error() handler", "reason": "Observable's close a subscription signals abort without a reason" },
+  { "test": "dom/observable/tentative/observable-from.any.js", "subtest": "from(): Errors thrown in async iterator's next() GETTER are propagated in a microtask", "reason": "ECMA-262's GetIteratorFromMethod reads next synchronously" },
+  { "test": "dom/observable/tentative/observable-from.any.js", "subtest": "from(): Aborting async iterable midway through iteration both stops iteration and invokes `IteratorRecord#return()", "reason": "ECMA-262's AsyncIteratorClose passes no argument to return" }
 ]

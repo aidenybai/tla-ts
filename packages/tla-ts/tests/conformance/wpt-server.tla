@@ -219,6 +219,7 @@ PageAnswer(request, store) ==
   IN CASE WebUrlPart(request.url.host) \notin ServerNames -> ServerReply(store, 0, <<>>, <<>>)
        [] ~Is(N(".py")) -> ServerFile(request, store, q)
        [] IsApi(N("redirect.py")) \/ IsApi(N("redirect.h2.py")) -> ServerRedirect(request, store, q)
+       [] path = N("/cookiestore/resources/cookie_helper.py") -> ServerCookieHelper(request, store, q)
        [] IsApi(N("preflight.py")) -> ServerPreflight(request, store, q)
        [] IsApi(N("inspect-headers.py")) -> ServerInspect(request, store, q)
        [] IsApi(N("method.py")) -> ServerMethod(request, store, q)

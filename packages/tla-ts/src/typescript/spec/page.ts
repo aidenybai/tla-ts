@@ -25,6 +25,8 @@ export interface Page {
   /** A label of the encoding that the source was in, UTF-8 by default. */
   charset?: string;
   resources: readonly PageResource[];
+  /** The other origins whose server has the same resources. */
+  origins?: readonly string[];
   /** The operators of the page's server, of which PageAnswer(request, store) answers a request. */
   server?: readonly CodeDefinition[];
   /** What the messages of the engine's own errors read as, without which a page stops where it reads one. */
@@ -164,6 +166,11 @@ export const getPageDefinitions = (
       name: "PageResource",
       arity: 1,
       text: `PageResource(url) ==\n  ${resources.length === 0 ? "Absent" : `CASE ${resources.join("\n    [] ")}\n    [] OTHER -> Absent`}`,
+    },
+    {
+      name: "PageServed",
+      arity: 0,
+      text: `PageServed == [origin |-> ${getUnitsOf(new URL(page.url).origin)}, others |-> {${(page.origins ?? []).map(getUnitsOf).join(", ")}}]`,
     },
     {
       name: "PageDocument",

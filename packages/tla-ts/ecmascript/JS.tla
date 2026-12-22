@@ -1453,6 +1453,7 @@ RECURSIVE EnqueueJob(_, _)
 RECURSIVE SettlePromise(_, _, _, _)
 RECURSIVE FulfillPromise(_, _, _)
 RECURSIVE RejectPromise(_, _, _)
+RECURSIVE HostTrackRejection(_, _)
 RECURSIVE NewPromiseCapability(_, _)
 RECURSIVE PromiseResolve(_, _, _)
 RECURSIVE AddPromiseReactions(_, _, _, _, _)
@@ -16729,7 +16730,11 @@ SettlePromise(s, promise, state, value) ==
       s1 == SetSlots(s, promise, [state |-> state, result |-> value, fulfillReactions |-> <<>>, rejectReactions |-> <<>>])
   IN [s1 EXCEPT !.jobs = @ \o [i \in DOMAIN reactions |-> [kind |-> "reaction", reaction |-> reactions[i], argument |-> value]]]
 FulfillPromise(s, promise, value) == SettlePromise(s, promise, "fulfilled", value)
-RejectPromise(s, promise, reason) == SettlePromise(s, promise, "rejected", reason)
+RejectPromise(s, promise, reason) ==
+  LET r == SettlePromise(s, promise, "rejected", reason) IN IF Slots(s, promise).isHandled THEN r ELSE HostTrackRejection(r, promise)
+\* HostPromiseRejectionTracker (§27.2.1.9) for a page, whose checkpoint tells its global of the promises that are still unhandled.
+HostTrackRejection(s, promise) ==
+  IF "WebAgent" \in DOMAIN s.realms[1].intrinsics THEN EnqueueJob(s, [kind |-> "rejection", promise |-> promise, page |-> s.realmId]) ELSE s
 \* NewPromiseCapability (§27.2.1.5).
 NewPromiseCapability(s, c) ==
   IF ~IsConstructor(s, c) THEN ThrowTypeError(s) ELSE

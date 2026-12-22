@@ -49,15 +49,20 @@ WebQueueFire(s, element, type) ==
 WebLoadScript(s, element, url, isParserInserted, isAsync) ==
   LET resource == WebResourceOf(url.url)
       s1 == SetSlots(PerfFile(s, url.url, resource, N("script")), element, [isExternal |-> TRUE])
-      queued == [kind |-> "script", element |-> element, code |-> resource.code]
+      isFar == WebWriteOrigin(url.url) # WebWriteOrigin(WebOriginUrl(s)) /\ url.url.scheme # N("data")
+      isShared == WebHasAttr(s, element, N("crossorigin"))
+      allowed == FetchGet(resource.list, N("access-control-allow-origin"))
+      isRefused == isFar /\ isShared /\ (IF allowed = Absent THEN TRUE ELSE allowed # <<42>> /\ allowed # WebWriteOrigin(WebOriginUrl(s)))
+      code == [at |-> resource.code, text |-> resource.text, url |-> WebWriteUrl(url.url), isMuted |-> isFar /\ ~isShared]
+      queued == [kind |-> "script", element |-> element, code |-> code]
   IN CASE WebAttrOrAbsent(s, element, N("src")) = <<>> \/ ~url.ok -> WebQueueFire(s, element, N("error"))
        [] resource = Absent -> WebStopWhere("a script that the page's host doesn't have")
-       [] resource.status = 404 -> WebQueueFire(s1, element, N("error"))
-       [] resource.code = 0 -> WebStopWhere("a script whose resource isn't JavaScript")
+       [] resource.status = 404 \/ isRefused -> WebQueueFire(s1, element, N("error"))
+       [] resource.code = 0 /\ url.url.scheme # N("data") -> WebStopWhere("a script whose resource isn't JavaScript")
        [] isAsync \/ ~isParserInserted ->
             WebAddTimer(SetWebPage(s1, [delays |-> WebPage(s1).delays \cup {element}]), NumFromInt(0), queued).s
        [] WebHasAttr(s, element, N("defer")) -> SetWebPage(s1, [deferred |-> Append(WebPage(s1).deferred, queued)])
-       [] OTHER -> WebExecuteScript(s1, element, resource.code)
+       [] OTHER -> WebExecuteScript(s1, element, code)
 WebRunQueuedScript(s, task) ==
   LET s1 == WebExecuteScript(s, task.element, task.code) IN SetWebPage(s1, [delays |-> WebPage(s1).delays \ {task.element}])
 \* Runs one of the page's external scripts by its number, which a compiled page overrides.
@@ -67,10 +72,11 @@ WebExecuteScript(s, element, code) ==
   LET doc == O(s, element).slots.doc
       old == WebPage(s).currentScript
       page == WebState(s).scriptPage
-      s1 == WebEnterScript(SetWebPage(SetWebState(s, [scriptPage |-> s.realmId]), [currentScript |-> IF WebIsShadowRoot(s, WebRoot(s, element)) THEN Null ELSE element]))
-      r == IF code = Absent THEN EvalScript(s1, Str(WebChildText(s1, element))) ELSE WebRunScript(s1, code)
+      script == IF code = Absent THEN [url |-> Absent, isMuted |-> FALSE] ELSE [url |-> code.url, isMuted |-> code.isMuted]
+      s1 == WebEnterScript(SetWebPage(SetWebState(s, [scriptPage |-> s.realmId, script |-> script]), [currentScript |-> IF WebIsShadowRoot(s, WebRoot(s, element)) THEN Null ELSE element]))
+      r == IF code = Absent THEN EvalScript(s1, Str(WebChildText(s1, element))) ELSE IF code.at = 0 THEN EvalScript(s1, Str(code.text)) ELSE WebRunScript(s1, code.at)
       left == WebLeaveScript([r EXCEPT !.s = IF r.c.type = "throw" THEN WebReport(r.s, r.c.value) ELSE r.s])
-      s2 == SetWebPage(SetWebState(left.s, [scriptPage |-> page]), [currentScript |-> old])
+      s2 == SetWebPage(SetWebState(left.s, [scriptPage |-> page, script |-> WebState(s).script]), [currentScript |-> old])
   IN IF ~WebIsActive(s, doc) THEN s ELSE IF code = Absent THEN s2 ELSE WebFire(s2, element, N("load")).s
 Document_get_currentScript(s, this) == Ok(s, IF WebIsActive(s, this) THEN WebPageAt(s, WebPageOf(s, this)).currentScript ELSE Null)
 HTMLScriptElement_get_async(s, this) ==
@@ -141,7 +147,7 @@ WebParsePage(s, doc, source) ==
 \* an exception.
 WebRunPage(s, url, markup) ==
   LET doc == WebPage(s).document
-      s1 == SetWebPage(SetSlots(s, doc, [url |-> url]), [isInitial |-> FALSE])
+      s1 == SetWebPage(SetSlots(s, doc, [url |-> url]), [isInitial |-> FALSE, created |-> url])
       s2 == WebRunTasks(WebParsePage(IF WebIsSecure(s1) THEN s1 ELSE WebHideSecure(s1), doc, markup))
       errors == WebState(s2).errors
   IN IF errors = <<>> THEN Ok(s2, Undefined) ELSE ThrowValue(s2, errors[1])

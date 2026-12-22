@@ -228,3 +228,14 @@ ServerXhr(request, store, q, name) ==
             ServerTell(store, 200, <<<<N("Transfer-Encoding"), N("chunked")>>, <<N("Trailer"), N("X-Test-Me")>>>> \o ServerPlain, N("First chunk\r\nSecond chunk\r\nYet another (third) chunk\r\nYet another (fourth) chunk\r\n"))
        [] OTHER -> [response |-> Absent, store |-> store]
 ServerAll(pairs, name) == LET found == SelectSeq(pairs, LAMBDA pair : pair[1] = name) IN [i \in DOMAIN found |-> found[i][2]]
+\* cookiestore/resources/cookie_helper.py, which echoes the cookies that it gets and sets.
+ServerCookieHelper(request, store, q) ==
+  LET kept == WebAsciiDigits \cup WebAsciiAlpha \cup Range(N("_.-~"))
+      Quoted(bytes) == ConcatMap(bytes, LAMBDA byte : IF byte \in kept THEN <<byte>> ELSE <<37, HexDigit(byte \div 16), HexDigit(byte % 16)>>)
+      isPost == request.method = N("POST")
+      posted == ServerQuery([url |-> [query |-> request.body]])
+      set == ServerAll(q \o (IF isPost THEN posted ELSE <<>>), N("set-cookie"))
+      cookie == ServerHeader(request, N("cookie"), Absent)
+      body == IF isPost THEN JoinUnits([i \in DOMAIN set |-> N("set-cookie=") \o Quoted(set[i])], <<13, 10>>) ELSE IF cookie = Absent THEN <<>> ELSE N("cookie=") \o Quoted(cookie)
+      list == <<<<N("content-type"), N("text/plain; charset=") \o ServerFirst(q, N("charset"), N("utf-8"))>>>> \o (IF isPost THEN [i \in DOMAIN set |-> <<N("set-cookie"), set[i]>>] ELSE <<>>)
+  IN ServerReply(store, 200, list, body)

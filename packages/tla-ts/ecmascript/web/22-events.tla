@@ -239,6 +239,7 @@ WebInvokeEach(s, event, listeners, i, isCapturing, item, isFound) ==
         ELSE WebInvokeEach(s5, event, listeners, i + 1, isCapturing, item, TRUE)
 WebCallListener(s, callback, event, target) ==
   IF callback.type = "handler" THEN WebRunHandler(s, target, callback.name, event)
+  ELSE IF callback.type = "observable" THEN Ok(ObsNext(s, callback.subscriber, event), Undefined)
   ELSE WebLeaveScript(WebCallInterface(WebEnterScript(s), callback, SV("handleEvent"), target, <<event>>))
 Window_get_event(s, this) == Ok(s, WebPage(s).currentEvent)
 
@@ -264,12 +265,14 @@ WebHandlerValue(s, target, name) ==
 WebCompileHandler(s, target, name, body) ==
   LET isElement == WebIsNode(s, target)
       doc == IF isElement THEN O(s, target).slots.doc ELSE Null
-      form == IF isElement /\ WebIsListed(s, target) THEN WebFormOwner(s, target) ELSE Null
+      page == IF isElement THEN WebPageOfNode(s, target) ELSE WebPageOf(s, target)
+      form == IF isElement /\ (IF isElement THEN WebIsListed(s, target) \/ WebIsHtml(s, target, {N("img")}) ELSE FALSE) THEN WebFormOwner(s, target) ELSE Null
       scopes == IF ~isElement THEN <<>> ELSE IF form = Null THEN <<doc, target>> ELSE <<doc, form, target>>
       params == IF ~isElement /\ name = N("error") THEN N("(event, source, lineno, colno, error) {") ELSE N("(event) {")
       function == params \o <<10>> \o body \o <<10, 125>>
       withs == ConcatMap([i \in DOMAIN scopes |-> i], LAMBDA i : N("with (arguments[") \o <<47 + i>> \o N("]) "))
-      Make(text) == CreateDynamicFunction(s, Intrinsic(s, "Function"), Undefined, "normal", <<Str(text)>>)
+      Make(text) == WebInPage(s, page, LAMBDA t : CreateDynamicFunction(t, Intrinsic(t, "Function"), Undefined, "normal", <<Str(text)>>))
+      Report(state, v) == WebInPage(state, page, LAMBDA t : [s |-> WebReport(t, v)]).s
       made == Make(withs \o N("return {on") \o name \o N(": function ") \o function \o N("}.on") \o name)
       \* A body that ends the function's braces itself isn't one, though the text around it may parse.
       checked == IF WebClosesEarly(body, 1, 0) THEN Make(body) ELSE made
@@ -277,8 +280,8 @@ WebCompileHandler(s, target, name, body) ==
       s1 == SetSlots(kept.s, Val(kept), [sourceText |-> N("function on") \o name \o function])
       Settled(state, v) == Ok(SetSlots(state, target, [handlers |-> [WebHandlers(state, target) EXCEPT ![name].value = v]]), v)
   IN IF isElement /\ WebPageOfNode(s, target) = 0 THEN Ok(s, Null)
-     ELSE IF IsAbrupt(checked) THEN Settled(WebReport(Settled(checked.s, Null).s, checked.c.value), Null)
-     ELSE IF IsAbrupt(made) THEN Settled(WebReport(Settled(made.s, Null).s, made.c.value), Null) ELSE Settled(s1, Val(kept))
+     ELSE IF IsAbrupt(checked) THEN Settled(Report(Settled(checked.s, Null).s, checked.c.value), Null)
+     ELSE IF IsAbrupt(made) THEN Settled(Report(Settled(made.s, Null).s, made.c.value), Null) ELSE Settled(s1, Val(kept))
 WebClosesEarly(units, i, depth) ==
   IF i > Len(units) THEN FALSE ELSE IF units[i] = 125 /\ depth = 0 THEN TRUE
   ELSE WebClosesEarly(units, i + 1, IF units[i] = 123 THEN depth + 1 ELSE IF units[i] = 125 THEN depth - 1 ELSE depth)
@@ -309,15 +312,19 @@ WebRunHandler(s, target, name, event) ==
      ELSE IF WebIs(r.s, event, "BeforeUnloadEvent") /\ slots.type = N("beforeunload") THEN WebStopWhere("a beforeunload handler")
      ELSE Ok(IF Val(r) = Bool(isError) THEN WebCancel(r.s, event) ELSE r.s, Undefined)
 
-\* Reports an exception (HTML §8.1.4.6). Its message is the one that Chrome gives.
+\* Reports an exception (HTML §8.1.4.6). Its message is the one that Chrome gives. Its position, which the host defines, is the start of the
+\* script that runs, or of the page, and nowhere for a value that isn't an error where no script runs.
 WebReport(s, v) ==
-  LET isHostError == IsObject(v) /\ "hostMessage" \in DOMAIN O(s, v).slots
+  LET script == WebState(s).script
+      isHostError == IsObject(v) /\ "hostMessage" \in DOMAIN O(s, v).slots
       message == N("Uncaught ") \o (IF isHostError THEN ThrownNameUnits(ThrownName(s, v)) ELSE DescribeThrown(s, v).message)
+      line == IntV(IF WebState(s).depth > 0 \/ IsObject(v) THEN 1 ELSE 0)
       Keep(state) == SetWebState(state, [errors |-> Append(WebState(state).errors, v)])
+      fields == IF script.isMuted THEN [message |-> SV("Script error."), filename |-> EmptyStr, lineno |-> IntV(0), colno |-> IntV(0), error |-> Null]
+                ELSE [message |-> Str(message), filename |-> Str(IF script.url = Absent THEN WebWriteUrl(WebPageUrl(s)) ELSE script.url), lineno |-> line, colno |-> line, error |-> v]
   IN IF WebState(s).isReporting THEN Keep(s) ELSE
-     LET fired == WebFireWith(SetWebState(s, [isReporting |-> TRUE]), Intrinsic(s, "GlobalObject"), "ErrorEvent", N("error"),
-                              [cancelable |-> True, message |-> Str(message), error |-> v])
+     LET fired == WebFireWith(SetWebState(s, [isReporting |-> TRUE]), Intrinsic(s, "GlobalObject"), "ErrorEvent", N("error"), [cancelable |-> True] @@ fields)
          s1 == SetWebState(fired.s, [isReporting |-> FALSE])
      IN IF Val(fired) = True THEN Keep(s1) ELSE s1
 WebReportFor(s, callback, v) == WebInPage(s, WebPageOfCallback(s, callback), LAMBDA t : [s |-> WebReport(t, v)]).s
-Window_reportError(s, this, a) == Ok(WebReport(s, a[1]), Undefined)
+Window_reportError(s, this, a) == Ok(WebInPage(s, WebPageOf(s, this), LAMBDA t : [s |-> WebReport(t, a[1])]).s, Undefined)

@@ -1212,6 +1212,7 @@ RECURSIVE WebPageOf(_, _)
 RECURSIVE WebIsActive(_, _)
 RECURSIVE WebWindowAt(_, _)
 RECURSIVE WebPageOfNode(_, _)
+RECURSIVE WebPageOfPlain(_, _)
 RECURSIVE WebPageOfCallback(_, _)
 RECURSIVE WebExoticOf(_, _)
 RECURSIVE WebHasItem(_, _, _)
@@ -1486,6 +1487,10 @@ RECURSIVE WebDependOn(_, _, _)
 RECURSIVE WebEnterScript(_)
 RECURSIVE WebLeaveScript(_)
 RECURSIVE WebCheckpoint(_)
+RECURSIVE WebNotifyRejected(_)
+RECURSIVE WebRejecting(_, _)
+RECURSIVE WebRunRejected(_, _)
+RECURSIVE WebRunHandled(_, _)
 RECURSIVE WebRunJobs(_)
 RECURSIVE WebContinue(_, _)
 RECURSIVE Window_queueMicrotask(_, _, _)
@@ -4667,10 +4672,12 @@ RECURSIVE WebIsExpired(_, _)
 RECURSIVE WebCookies(_, _)
 RECURSIVE WebCookieText(_, _)
 RECURSIVE WebCookiesSent(_, _, _)
+RECURSIVE WebCookiesSorted(_)
 RECURSIVE WebCookieJoined(_)
 RECURSIVE SortDescending(_)
 RECURSIVE WebDefaultPath(_)
 RECURSIVE WebPutCookie(_, _, _, _)
+RECURSIVE WebStoreCookie(_, _, _, _, _, _)
 RECURSIVE Document_get_cookie(_, _)
 RECURSIVE Document_set_cookie(_, _, _)
 RECURSIVE Window_get_navigator(_, _)
@@ -5168,6 +5175,127 @@ RECURSIVE LockClient(_)
 RECURSIVE LockManager_query(_, _, _)
 RECURSIVE Lock_get_name(_, _)
 RECURSIVE Lock_get_mode(_, _)
+RECURSIVE PatternPoint(_, _)
+RECURSIVE PatternNameEnd(_, _, _)
+RECURSIVE PatternGroupEnd(_, _, _, _)
+RECURSIVE PatternToken(_, _)
+RECURSIVE PatternTokens(_, _, _)
+RECURSIVE PatternEncode(_, _)
+RECURSIVE PatternEncodePort(_, _)
+RECURSIVE PatternEscape(_, _)
+RECURSIVE PatternSegment(_)
+RECURSIVE PatternIsAt(_, _)
+RECURSIVE PatternPass(_, _)
+RECURSIVE PatternAddText(_, _, _)
+RECURSIVE PatternFlush(_)
+RECURSIVE PatternAdd(_, _, _, _, _, _)
+RECURSIVE PatternTextEnd(_, _)
+RECURSIVE PatternStep(_, _)
+RECURSIVE PatternParse(_, _, _)
+RECURSIVE PatternRun(_, _)
+RECURSIVE PatternRegexp(_, _)
+RECURSIVE PatternWrite(_, _)
+RECURSIVE PatternCompile(_, _, _, _)
+RECURSIVE PatternFits(_, _, _)
+RECURSIVE PatternIsSpecial(_, _)
+RECURSIVE PatternReadStep(_)
+RECURSIVE PatternReadRun(_)
+RECURSIVE PatternRead(_, _)
+RECURSIVE PatternProcess(_, _, _, _)
+RECURSIVE PatternInit(_)
+RECURSIVE PatternCreate(_, _, _, _)
+RECURSIVE URLPattern_new(_, _, _)
+RECURSIVE PatternMatch(_, _, _)
+RECURSIVE URLPattern_test(_, _, _)
+RECURSIVE WebRecord(_, _)
+RECURSIVE URLPattern_exec(_, _, _)
+RECURSIVE PatternPartOf(_, _, _)
+RECURSIVE URLPattern_get_protocol(_, _)
+RECURSIVE URLPattern_get_username(_, _)
+RECURSIVE URLPattern_get_password(_, _)
+RECURSIVE URLPattern_get_hostname(_, _)
+RECURSIVE URLPattern_get_port(_, _)
+RECURSIVE URLPattern_get_pathname(_, _)
+RECURSIVE URLPattern_get_search(_, _)
+RECURSIVE URLPattern_get_hash(_, _)
+RECURSIVE URLPattern_get_hasRegExpGroups(_, _)
+RECURSIVE ObsMake(_, _)
+RECURSIVE ObsKeep(_, _, _)
+RECURSIVE ObsCall(_, _, _)
+RECURSIVE ObsNotify(_, _, _)
+RECURSIVE ObsIsLive(_, _)
+RECURSIVE Observable_new(_, _, _)
+RECURSIVE Subscriber_get_active(_, _)
+RECURSIVE Subscriber_get_signal(_, _)
+RECURSIVE Subscriber_next(_, _, _)
+RECURSIVE Subscriber_error(_, _, _)
+RECURSIVE Subscriber_complete(_, _, _)
+RECURSIVE Subscriber_addTeardown(_, _, _)
+RECURSIVE ObsNext(_, _, _)
+RECURSIVE ObsError(_, _, _)
+RECURSIVE ObsComplete(_, _)
+RECURSIVE ObsClose(_, _, _)
+RECURSIVE Observable_subscribe(_, _, _)
+RECURSIVE ObsSignal(_)
+RECURSIVE ObsSubscribe(_, _, _, _)
+RECURSIVE ObsForget(_, _, _)
+RECURSIVE ObsAborted(_, _, _)
+RECURSIVE ObsCloseAsync(_, _)
+RECURSIVE ObsCallOn(_, _, _)
+RECURSIVE ObsFrom(_, _)
+RECURSIVE Observable_from(_, _, _)
+RECURSIVE ObsStart(_, _, _)
+RECURSIVE ObsDrain(_, _, _)
+RECURSIVE ObsPull(_, _, _)
+RECURSIVE ObsPulled(_, _, _, _)
+RECURSIVE ObsStep(_, _, _, _)
+RECURSIVE ObsNextFor(_, _, _)
+RECURSIVE ObsErrorFor(_, _, _)
+RECURSIVE ObsCompleteFor(_, _)
+RECURSIVE ObsUnwatch(_, _)
+RECURSIVE ObsInner(_, _, _, _)
+RECURSIVE ObsDerive(_, _, _, _)
+RECURSIVE Observable_map(_, _, _)
+RECURSIVE Observable_filter(_, _, _)
+RECURSIVE Observable_flatMap(_, _, _)
+RECURSIVE Observable_switchMap(_, _, _)
+RECURSIVE Observable_catch(_, _, _)
+RECURSIVE Observable_finally(_, _, _)
+RECURSIVE ObsAmount(_, _, _, _)
+RECURSIVE Observable_take(_, _, _)
+RECURSIVE Observable_drop(_, _, _)
+RECURSIVE Observable_takeUntil(_, _, _)
+RECURSIVE Observable_inspect(_, _, _)
+RECURSIVE EventTarget_when(_, _, _)
+RECURSIVE ObsPromise(_, _, _, _, _, _)
+RECURSIVE Observable_toArray(_, _, _)
+RECURSIVE Observable_forEach(_, _, _)
+RECURSIVE Observable_every(_, _, _)
+RECURSIVE Observable_first(_, _, _)
+RECURSIVE Observable_last(_, _, _)
+RECURSIVE Observable_find(_, _, _)
+RECURSIVE Observable_some(_, _, _)
+RECURSIVE Observable_reduce(_, _, _)
+RECURSIVE Window_get_cookieStore(_, _)
+RECURSIVE CookieUrl(_, _)
+RECURSIVE CookieFind(_, _, _)
+RECURSIVE CookieObjects(_, _)
+RECURSIVE CookieLater(_, _)
+RECURSIVE CookieRefuse(_, _)
+RECURSIVE CookieIsOpaque(_, _)
+RECURSIVE CookieGet(_, _, _, _)
+RECURSIVE CookieStore_get(_, _, _)
+RECURSIVE CookieStore_getAll(_, _, _)
+RECURSIVE CookiePut(_, _, _)
+RECURSIVE CookieDate(_)
+RECURSIVE NumFromString(_)
+RECURSIVE CookieMembers(_)
+RECURSIVE CookieStore_set(_, _, _)
+RECURSIVE CookieStore_delete(_, _, _)
+RECURSIVE CookieChanged(_, _, _)
+RECURSIVE CookieEventList(_, _, _, _)
+RECURSIVE CookieChangeEvent_get_changed(_, _)
+RECURSIVE CookieChangeEvent_get_deleted(_, _)
 
 WebInterfaces ==
   << [name |-> "ANGLE_instanced_arrays", units |-> N("ANGLE_instanced_arrays"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
@@ -25824,12 +25952,12 @@ WebExceptionNames ==
 WebStringKinds == {"DOMString", "USVString", "ByteString", "enum"}
 WebNumericKinds == {"integer", "float"}
 WebAgentStart ==
-  [hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, locks |-> [held |-> <<>>, queue |-> <<>>], cached |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, handles |-> <<>>, nextHandle |-> 1, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
-   isReporting |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, isFocusShown |-> TRUE, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
+  [hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, locks |-> [held |-> <<>>, queue |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, handles |-> <<>>, nextHandle |-> 1, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
+   isReporting |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, isFocusShown |-> TRUE, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, script |-> [url |-> Absent, isMuted |-> FALSE], ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
    backup |-> <<>>, isBackupRunning |-> FALSE, hasObservers |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, cookies |-> <<>>, preflights |-> <<>>, hostStore |-> <<>>, netDelay |-> 0, hasForms |-> FALSE, hasMirrors |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
 WebPageStart ==
   [currentEvent |-> Undefined, document |-> Null, selected |-> Null, hasSelectionTask |-> FALSE, focused |-> Null, name |-> EmptyStr,
-   delays |-> {}, deferred |-> <<>>, currentScript |-> Null, container |-> Null, opener |-> Null, isInitial |-> TRUE, isClosed |-> FALSE, entries |-> <<>>, entry |-> 1, shownState |-> Null, iteratorPrototypes |-> <<>>, born |-> 0, steps |-> [start |-> PosZero], resources |-> <<>>, idle |-> <<>>, nextIdle |-> 1]
+   delays |-> {}, deferred |-> <<>>, currentScript |-> Null, container |-> Null, opener |-> Null, isInitial |-> TRUE, isClosed |-> FALSE, entries |-> <<>>, entry |-> 1, shownState |-> Null, iteratorPrototypes |-> <<>>, born |-> 0, steps |-> [start |-> PosZero], resources |-> <<>>, idle |-> <<>>, nextIdle |-> 1, created |-> Absent, rejected |-> <<>>, outstanding |-> <<>>]
 WebRealmState == WebRealm(InitialState)
 WebInitialState == WebStartDocument(WebRealmState)
 WebInPage(s, id, Run(_)) ==
@@ -26308,6 +26436,7 @@ WebLinkPart(s, this, Part(_)) ==
   LET parsed == WebLinkUrl(s, this) IN Ok(s, Str(IF parsed.ok THEN Part(parsed.url) ELSE <<>>))
 WebFlawNames == {"valueMissing", "typeMismatch", "patternMismatch", "tooLong", "tooShort", "rangeUnderflow", "rangeOverflow", "stepMismatch", "badInput", "customError"}
 WebCommands == {N("toggle-popover"), N("show-popover"), N("hide-popover"), N("close"), N("request-close"), N("show-modal")}
+WebServed == [origin |-> <<>>, others |-> {}]
 FetchForbiddenHeaders ==
   {N("accept-charset"), N("accept-encoding"), N("access-control-request-headers"), N("access-control-request-method"), N("connection"), N("content-length"), N("cookie"), N("cookie2"),
    N("date"), N("dnt"), N("expect"), N("host"), N("keep-alive"), N("origin"), N("referer"), N("set-cookie"), N("te"), N("trailer"), N("transfer-encoding"), N("upgrade"), N("via")}
@@ -27874,6 +28003,18 @@ PerfEventTypes ==
     SV("pointerenter"), SV("pointerdown"), SV("pointerup"), SV("pointercancel"), SV("pointerout"), SV("pointerleave"), SV("gotpointercapture"), SV("lostpointercapture"), SV("touchstart"),
     SV("touchend"), SV("touchcancel"), SV("keydown"), SV("keypress"), SV("keyup"), SV("beforeinput"), SV("input"), SV("compositionstart"), SV("compositionupdate"), SV("compositionend"),
     SV("dragstart"), SV("dragend"), SV("dragenter"), SV("dragleave"), SV("dragover"), SV("drop")>>
+PatternParts == <<"protocol", "username", "password", "hostname", "port", "pathname", "search", "hash">>
+PatternNothing == [protocol |-> Empty, username |-> Empty, password |-> Empty, hostname |-> Empty, port |-> Empty, pathname |-> Empty, search |-> Empty, hash |-> Empty]
+PatternBlank == [name \in DOMAIN PatternNothing |-> <<>>]
+PatternPlain == [delimiter |-> <<>>, prefix |-> <<>>, isFolded |-> FALSE]
+PatternHostOptions == [PatternPlain EXCEPT !.delimiter = <<46>>]
+PatternPathOptions == [PatternPlain EXCEPT !.delimiter = <<47>>, !.prefix = <<47>>]
+PatternDummy == WebParseUrl(N("https://dummy.invalid/"), Empty).url
+PatternHexSet == WebAsciiDigits \cup (65..70) \cup (97..102)
+PatternRegexpSet == Range(N(".+*?^${}()[]|/\\"))
+PatternTextSet == Range(N("+*?:{}()\\"))
+ObsMemory == [index |-> 0, left |-> 0, queue |-> <<>>, isBusy |-> FALSE, isOver |-> FALSE, inner |-> Null, isDone |-> FALSE, value |-> Undefined, hasValue |-> FALSE]
+CookieStart == [name |-> <<>>, value |-> <<>>, expires |-> Absent, domain |-> Absent, path |-> <<47>>, site |-> N("strict"), isPartitioned |-> FALSE, maxAge |-> Absent]
 
 WebPairs(s, this, name) ==
   CASE name = "FormData" -> FormData_pairs(s, this)
@@ -27975,6 +28116,7 @@ WebEventTargetBuiltin(s, f, m, this, args, nt) ==
     [] m = "addEventListener" -> LET r == WebOperation(s, "EventTarget", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "callbackInterface", name |-> "EventListener"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "dictionary", name |-> "AddEventListenerOptions"], [k |-> "boolean"]>>], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE EventTarget_addEventListener(r.s, Val(r).this, Val(r).args)
     [] m = "removeEventListener" -> LET r == WebOperation(s, "EventTarget", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "callbackInterface", name |-> "EventListener"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "dictionary", name |-> "EventListenerOptions"], [k |-> "boolean"]>>], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE EventTarget_removeEventListener(r.s, Val(r).this, Val(r).args)
     [] m = "dispatchEvent" -> LET r == WebOperation(s, "EventTarget", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Event"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE EventTarget_dispatchEvent(r.s, Val(r).this, Val(r).args)
+    [] m = "when" -> LET r == WebOperation(s, "EventTarget", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ObservableEventListenerOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE EventTarget_when(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"EventTarget", m>>)
 WebAbortSignalBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -29192,11 +29334,17 @@ WebConvolverNodeBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"ConvolverNode", m>>)
 WebCookieChangeEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "CookieChangeEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "CookieChangeEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
+    [] m = "get changed" -> IF ~WebIs(s, this, "CookieChangeEvent") THEN ThrowTypeError(s) ELSE CookieChangeEvent_get_changed(s, this)
+    [] m = "get deleted" -> IF ~WebIs(s, this, "CookieChangeEvent") THEN ThrowTypeError(s) ELSE CookieChangeEvent_get_deleted(s, this)
     [] OTHER -> WebStop(<<"CookieChangeEvent", m>>)
 WebCookieStoreBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get onchange" -> IF ~WebIs(s, this, "CookieStore") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("change"))
     [] m = "set onchange" -> IF ~WebIs(s, this, "CookieStore") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("change"), Val(r))
+    [] m = "get" -> WebPromise(LET r == WebOperation(s, "CookieStore", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "dictionary", name |-> "CookieStoreGetOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE CookieStore_get(r.s, Val(r).this, Val(r).args))
+    [] m = "getAll" -> WebPromise(LET r == WebOperation(s, "CookieStore", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "dictionary", name |-> "CookieStoreGetOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE CookieStore_getAll(r.s, Val(r).this, Val(r).args))
+    [] m = "set" -> WebPromise(LET r == WebOperation(s, "CookieStore", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "dictionary", name |-> "CookieInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CookieStore_set(r.s, Val(r).this, Val(r).args))
+    [] m = "delete" -> WebPromise(LET r == WebOperation(s, "CookieStore", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "dictionary", name |-> "CookieStoreDeleteOptions"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CookieStore_delete(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"CookieStore", m>>)
 WebCookieStoreManagerBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -33330,7 +33478,28 @@ WebOVR_multiview2Builtin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"OVR_multiview2", m>>)
 WebObservableBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"Observable", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "Observable", args, nt, <<<<[t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Observable_new(r.s, Val(r).this, Val(r).args)
+    [] m = "subscribe" -> LET r == WebOperation(s, "Observable", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "callback", isObjectAllowed |-> FALSE], [k |-> "dictionary", name |-> "SubscriptionObserver"]>>], opt |-> TRUE, rest |-> FALSE, default |-> Undefined], [t |-> [k |-> "dictionary", name |-> "SubscribeOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Observable_subscribe(r.s, Val(r).this, Val(r).args)
+    [] m = "takeUntil" -> LET r == WebOperation(s, "Observable", FALSE, this, args, <<<<[t |-> [k |-> "any"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Observable_takeUntil(r.s, Val(r).this, Val(r).args)
+    [] m = "map" -> LET r == WebOperation(s, "Observable", FALSE, this, args, <<<<[t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Observable_map(r.s, Val(r).this, Val(r).args)
+    [] m = "filter" -> LET r == WebOperation(s, "Observable", FALSE, this, args, <<<<[t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Observable_filter(r.s, Val(r).this, Val(r).args)
+    [] m = "take" -> LET r == WebOperation(s, "Observable", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Observable_take(r.s, Val(r).this, Val(r).args)
+    [] m = "drop" -> LET r == WebOperation(s, "Observable", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Observable_drop(r.s, Val(r).this, Val(r).args)
+    [] m = "flatMap" -> LET r == WebOperation(s, "Observable", FALSE, this, args, <<<<[t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Observable_flatMap(r.s, Val(r).this, Val(r).args)
+    [] m = "switchMap" -> LET r == WebOperation(s, "Observable", FALSE, this, args, <<<<[t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Observable_switchMap(r.s, Val(r).this, Val(r).args)
+    [] m = "inspect" -> LET r == WebOperation(s, "Observable", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "callback", isObjectAllowed |-> FALSE], [k |-> "dictionary", name |-> "ObservableInspector"]>>], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Observable_inspect(r.s, Val(r).this, Val(r).args)
+    [] m = "catch" -> LET r == WebOperation(s, "Observable", FALSE, this, args, <<<<[t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Observable_catch(r.s, Val(r).this, Val(r).args)
+    [] m = "finally" -> LET r == WebOperation(s, "Observable", FALSE, this, args, <<<<[t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Observable_finally(r.s, Val(r).this, Val(r).args)
+    [] m = "toArray" -> WebPromise(LET r == WebOperation(s, "Observable", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "SubscribeOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Observable_toArray(r.s, Val(r).this, Val(r).args))
+    [] m = "forEach" -> WebPromise(LET r == WebOperation(s, "Observable", FALSE, this, args, <<<<[t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "SubscribeOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Observable_forEach(r.s, Val(r).this, Val(r).args))
+    [] m = "every" -> WebPromise(LET r == WebOperation(s, "Observable", FALSE, this, args, <<<<[t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "SubscribeOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Observable_every(r.s, Val(r).this, Val(r).args))
+    [] m = "first" -> WebPromise(LET r == WebOperation(s, "Observable", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "SubscribeOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Observable_first(r.s, Val(r).this, Val(r).args))
+    [] m = "last" -> WebPromise(LET r == WebOperation(s, "Observable", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "SubscribeOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Observable_last(r.s, Val(r).this, Val(r).args))
+    [] m = "find" -> WebPromise(LET r == WebOperation(s, "Observable", FALSE, this, args, <<<<[t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "SubscribeOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Observable_find(r.s, Val(r).this, Val(r).args))
+    [] m = "some" -> WebPromise(LET r == WebOperation(s, "Observable", FALSE, this, args, <<<<[t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "SubscribeOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Observable_some(r.s, Val(r).this, Val(r).args))
+    [] m = "reduce" -> WebPromise(LET r == WebOperation(s, "Observable", FALSE, this, args, <<<<[t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "any"], opt |-> TRUE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "SubscribeOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Observable_reduce(r.s, Val(r).this, Val(r).args))
+    [] m = "static from" -> LET r == WebOperation(s, "Observable", TRUE, this, args, <<<<[t |-> [k |-> "any"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Observable_from(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"Observable", m>>)
 WebOfflineAudioCompletionEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "OfflineAudioCompletionEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "OfflineAudioCompletionEventInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] m = "get renderedBuffer" -> IF ~WebIs(s, this, "OfflineAudioCompletionEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "renderedBuffer", Null)
@@ -35424,6 +35593,12 @@ WebSubmitEventBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"SubmitEvent", m>>)
 WebSubscriberBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get active" -> IF ~WebIs(s, this, "Subscriber") THEN ThrowTypeError(s) ELSE Subscriber_get_active(s, this)
+    [] m = "get signal" -> IF ~WebIs(s, this, "Subscriber") THEN ThrowTypeError(s) ELSE Subscriber_get_signal(s, this)
+    [] m = "next" -> LET r == WebOperation(s, "Subscriber", FALSE, this, args, <<<<[t |-> [k |-> "any"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Subscriber_next(r.s, Val(r).this, Val(r).args)
+    [] m = "error" -> LET r == WebOperation(s, "Subscriber", FALSE, this, args, <<<<[t |-> [k |-> "any"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Subscriber_error(r.s, Val(r).this, Val(r).args)
+    [] m = "complete" -> LET r == WebOperation(s, "Subscriber", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Subscriber_complete(r.s, Val(r).this, Val(r).args)
+    [] m = "addTeardown" -> LET r == WebOperation(s, "Subscriber", FALSE, this, args, <<<<[t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Subscriber_addTeardown(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"Subscriber", m>>)
 WebSubtleCryptoBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -35664,7 +35839,19 @@ WebURLBuiltin(s, f, m, this, args, nt) ==
     [] m = "static revokeObjectURL" -> LET r == WebOperation(s, "URL", TRUE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE URL_revokeObjectURL(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"URL", m>>)
 WebURLPatternBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"URLPattern", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "URLPattern", args, nt, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "USVString", isNullEmpty |-> FALSE], [k |-> "dictionary", name |-> "URLPatternInit"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "URLPatternOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>, <<[t |-> [k |-> "union", ts |-> <<[k |-> "USVString", isNullEmpty |-> FALSE], [k |-> "dictionary", name |-> "URLPatternInit"]>>], opt |-> TRUE, rest |-> FALSE, default |-> Undefined], [t |-> [k |-> "dictionary", name |-> "URLPatternOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE URLPattern_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get protocol" -> IF ~WebIs(s, this, "URLPattern") THEN ThrowTypeError(s) ELSE URLPattern_get_protocol(s, this)
+    [] m = "get username" -> IF ~WebIs(s, this, "URLPattern") THEN ThrowTypeError(s) ELSE URLPattern_get_username(s, this)
+    [] m = "get password" -> IF ~WebIs(s, this, "URLPattern") THEN ThrowTypeError(s) ELSE URLPattern_get_password(s, this)
+    [] m = "get hostname" -> IF ~WebIs(s, this, "URLPattern") THEN ThrowTypeError(s) ELSE URLPattern_get_hostname(s, this)
+    [] m = "get port" -> IF ~WebIs(s, this, "URLPattern") THEN ThrowTypeError(s) ELSE URLPattern_get_port(s, this)
+    [] m = "get pathname" -> IF ~WebIs(s, this, "URLPattern") THEN ThrowTypeError(s) ELSE URLPattern_get_pathname(s, this)
+    [] m = "get search" -> IF ~WebIs(s, this, "URLPattern") THEN ThrowTypeError(s) ELSE URLPattern_get_search(s, this)
+    [] m = "get hash" -> IF ~WebIs(s, this, "URLPattern") THEN ThrowTypeError(s) ELSE URLPattern_get_hash(s, this)
+    [] m = "get hasRegExpGroups" -> IF ~WebIs(s, this, "URLPattern") THEN ThrowTypeError(s) ELSE URLPattern_get_hasRegExpGroups(s, this)
+    [] m = "test" -> LET r == WebOperation(s, "URLPattern", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "USVString", isNullEmpty |-> FALSE], [k |-> "dictionary", name |-> "URLPatternInit"]>>], opt |-> TRUE, rest |-> FALSE, default |-> Undefined], [t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE URLPattern_test(r.s, Val(r).this, Val(r).args)
+    [] m = "exec" -> LET r == WebOperation(s, "URLPattern", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "USVString", isNullEmpty |-> FALSE], [k |-> "dictionary", name |-> "URLPatternInit"]>>], opt |-> TRUE, rest |-> FALSE, default |-> Undefined], [t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE URLPattern_exec(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"URLPattern", m>>)
 WebURLSearchParamsBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "URLSearchParams", args, nt, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "sequence", t |-> [k |-> "sequence", t |-> [k |-> "USVString", isNullEmpty |-> FALSE]]], [k |-> "record", key |-> [k |-> "USVString", isNullEmpty |-> FALSE], t |-> [k |-> "USVString", isNullEmpty |-> FALSE]], [k |-> "USVString", isNullEmpty |-> FALSE]>>], opt |-> TRUE, rest |-> FALSE, default |-> Str(<<>>)]>>>>) IN IF IsAbrupt(r) THEN r ELSE URLSearchParams_new(r.s, Val(r).this, Val(r).args)
     [] m = "get size" -> IF ~WebIs(s, this, "URLSearchParams") THEN ThrowTypeError(s) ELSE URLSearchParams_get_size(s, this)
@@ -36048,6 +36235,7 @@ WebWindowBuiltin(s, f, m, this, args, nt) ==
     [] m = "get originAgentCluster" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_originAgentCluster(s, self)
     [] m = "get onorientationchange" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("orientationchange"))
     [] m = "set onorientationchange" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("orientationchange"), Val(r))
+    [] m = "get cookieStore" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_cookieStore(s, self)
     [] m = "set viewport" -> WebReplace(s, this, N("viewport"), args)
     [] m = "get screen" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_screen(s, self)
     [] m = "set screen" -> WebReplace(s, this, N("screen"), args)
@@ -37177,8 +37365,11 @@ WebPageOf(s, v) == LET slots == O(s, v).slots IN IF "page" \in DOMAIN slots THEN
 WebIsActive(s, v) == WebPageOf(s, v) # 0
 WebWindowAt(s, id) == Obj(s.realms[id].intrinsics["GlobalObject"])
 WebPageOfNode(s, node) == WebPageOf(s, O(s, node).slots.doc)
+WebPageOfPlain(s, v) ==
+  LET made == {id \in 1..Len(s.realms) : Intrinsic(EnterRealm(s, id), "ObjectPrototype") = O(s, v).proto} IN
+  IF ~IsObject(v) THEN s.realmId ELSE IF s.realmId \in made \/ made = {} THEN s.realmId ELSE CHOOSE id \in made : TRUE
 WebPageOfCallback(s, callback) ==
-  IF ~IsCallable(s, callback) THEN s.realmId ELSE LET realm == GetFunctionRealm(s, callback) IN IF IsAbrupt(realm) THEN s.realmId ELSE Val(realm)
+  IF ~IsCallable(s, callback) THEN WebPageOfPlain(s, callback) ELSE LET realm == GetFunctionRealm(s, callback) IN IF IsAbrupt(realm) THEN s.realmId ELSE Val(realm)
 WebExoticOf(s, v) == WebExotics[O(s, v).slots.iface]
 WebHasItem(s, v, k) == LET index == StrToNum(k.value) IN index.k = "int" /\ index.i < WebItemCount(s, v)
 WebIsOnChain(s, p, k) == IF p = Null THEN FALSE ELSE HasProp(O(s, p), k) \/ WebIsOnChain(s, O(s, p).proto, k)
@@ -38045,6 +38236,7 @@ WebInvokeEach(s, event, listeners, i, isCapturing, item, isFound) ==
         ELSE WebInvokeEach(s5, event, listeners, i + 1, isCapturing, item, TRUE)
 WebCallListener(s, callback, event, target) ==
   IF callback.type = "handler" THEN WebRunHandler(s, target, callback.name, event)
+  ELSE IF callback.type = "observable" THEN Ok(ObsNext(s, callback.subscriber, event), Undefined)
   ELSE WebLeaveScript(WebCallInterface(WebEnterScript(s), callback, SV("handleEvent"), target, <<event>>))
 Window_get_event(s, this) == Ok(s, WebPage(s).currentEvent)
 WebHandlerType(name) == IF name \in DOMAIN WebHandlerTypes THEN WebHandlerTypes[name] ELSE name
@@ -38058,12 +38250,14 @@ WebHandlerValue(s, target, name) ==
 WebCompileHandler(s, target, name, body) ==
   LET isElement == WebIsNode(s, target)
       doc == IF isElement THEN O(s, target).slots.doc ELSE Null
-      form == IF isElement /\ WebIsListed(s, target) THEN WebFormOwner(s, target) ELSE Null
+      page == IF isElement THEN WebPageOfNode(s, target) ELSE WebPageOf(s, target)
+      form == IF isElement /\ (IF isElement THEN WebIsListed(s, target) \/ WebIsHtml(s, target, {N("img")}) ELSE FALSE) THEN WebFormOwner(s, target) ELSE Null
       scopes == IF ~isElement THEN <<>> ELSE IF form = Null THEN <<doc, target>> ELSE <<doc, form, target>>
       params == IF ~isElement /\ name = N("error") THEN N("(event, source, lineno, colno, error) {") ELSE N("(event) {")
       function == params \o <<10>> \o body \o <<10, 125>>
       withs == ConcatMap([i \in DOMAIN scopes |-> i], LAMBDA i : N("with (arguments[") \o <<47 + i>> \o N("]) "))
-      Make(text) == CreateDynamicFunction(s, Intrinsic(s, "Function"), Undefined, "normal", <<Str(text)>>)
+      Make(text) == WebInPage(s, page, LAMBDA t : CreateDynamicFunction(t, Intrinsic(t, "Function"), Undefined, "normal", <<Str(text)>>))
+      Report(state, v) == WebInPage(state, page, LAMBDA t : [s |-> WebReport(t, v)]).s
       made == Make(withs \o N("return {on") \o name \o N(": function ") \o function \o N("}.on") \o name)
       \* A body that ends the function's braces itself isn't one, though the text around it may parse.
       checked == IF WebClosesEarly(body, 1, 0) THEN Make(body) ELSE made
@@ -38071,8 +38265,8 @@ WebCompileHandler(s, target, name, body) ==
       s1 == SetSlots(kept.s, Val(kept), [sourceText |-> N("function on") \o name \o function])
       Settled(state, v) == Ok(SetSlots(state, target, [handlers |-> [WebHandlers(state, target) EXCEPT ![name].value = v]]), v)
   IN IF isElement /\ WebPageOfNode(s, target) = 0 THEN Ok(s, Null)
-     ELSE IF IsAbrupt(checked) THEN Settled(WebReport(Settled(checked.s, Null).s, checked.c.value), Null)
-     ELSE IF IsAbrupt(made) THEN Settled(WebReport(Settled(made.s, Null).s, made.c.value), Null) ELSE Settled(s1, Val(kept))
+     ELSE IF IsAbrupt(checked) THEN Settled(Report(Settled(checked.s, Null).s, checked.c.value), Null)
+     ELSE IF IsAbrupt(made) THEN Settled(Report(Settled(made.s, Null).s, made.c.value), Null) ELSE Settled(s1, Val(kept))
 WebClosesEarly(units, i, depth) ==
   IF i > Len(units) THEN FALSE ELSE IF units[i] = 125 /\ depth = 0 THEN TRUE
   ELSE WebClosesEarly(units, i + 1, IF units[i] = 123 THEN depth + 1 ELSE IF units[i] = 125 THEN depth - 1 ELSE depth)
@@ -38102,16 +38296,19 @@ WebRunHandler(s, target, name, event) ==
      ELSE IF WebIs(r.s, event, "BeforeUnloadEvent") /\ slots.type = N("beforeunload") THEN WebStopWhere("a beforeunload handler")
      ELSE Ok(IF Val(r) = Bool(isError) THEN WebCancel(r.s, event) ELSE r.s, Undefined)
 WebReport(s, v) ==
-  LET isHostError == IsObject(v) /\ "hostMessage" \in DOMAIN O(s, v).slots
+  LET script == WebState(s).script
+      isHostError == IsObject(v) /\ "hostMessage" \in DOMAIN O(s, v).slots
       message == N("Uncaught ") \o (IF isHostError THEN ThrownNameUnits(ThrownName(s, v)) ELSE DescribeThrown(s, v).message)
+      line == IntV(IF WebState(s).depth > 0 \/ IsObject(v) THEN 1 ELSE 0)
       Keep(state) == SetWebState(state, [errors |-> Append(WebState(state).errors, v)])
+      fields == IF script.isMuted THEN [message |-> SV("Script error."), filename |-> EmptyStr, lineno |-> IntV(0), colno |-> IntV(0), error |-> Null]
+                ELSE [message |-> Str(message), filename |-> Str(IF script.url = Absent THEN WebWriteUrl(WebPageUrl(s)) ELSE script.url), lineno |-> line, colno |-> line, error |-> v]
   IN IF WebState(s).isReporting THEN Keep(s) ELSE
-     LET fired == WebFireWith(SetWebState(s, [isReporting |-> TRUE]), Intrinsic(s, "GlobalObject"), "ErrorEvent", N("error"),
-                              [cancelable |-> True, message |-> Str(message), error |-> v])
+     LET fired == WebFireWith(SetWebState(s, [isReporting |-> TRUE]), Intrinsic(s, "GlobalObject"), "ErrorEvent", N("error"), [cancelable |-> True] @@ fields)
          s1 == SetWebState(fired.s, [isReporting |-> FALSE])
      IN IF Val(fired) = True THEN Keep(s1) ELSE s1
 WebReportFor(s, callback, v) == WebInPage(s, WebPageOfCallback(s, callback), LAMBDA t : [s |-> WebReport(t, v)]).s
-Window_reportError(s, this, a) == Ok(WebReport(s, a[1]), Undefined)
+Window_reportError(s, this, a) == Ok(WebInPage(s, WebPageOf(s, this), LAMBDA t : [s |-> WebReport(t, a[1])]).s, Undefined)
 WebNewSignal(s) == WebAlloc(s, "AbortSignal", WebSignalStart)
 WebIsAborted(s, signal) == O(s, signal).slots.reason # Undefined
 WebAddAbort(s, signal, algorithm) ==
@@ -38153,7 +38350,8 @@ WebRunAborts(s, signal, algorithms) ==
                        [] algorithm.kind = "fetch" -> FetchAborted(s, algorithm.cell, O(s, signal).slots.reason)
                        [] algorithm.kind = "post" -> PostAborted(s, algorithm, O(s, signal).slots.reason)
                        [] algorithm.kind = "lock" -> LockAborted(s, algorithm, O(s, signal).slots.reason)
-                       [] algorithm.kind = "pipe" -> PipeAbort(s, algorithm.cell), signal, Tail(algorithms))
+                       [] algorithm.kind = "pipe" -> PipeAbort(s, algorithm.cell)
+                       [] OTHER -> ObsAborted(s, signal, algorithm), signal, Tail(algorithms))
 AbortSignal_any(s, this, a) == LET result == WebNewSignal(s) IN WebAnySignal(result.s, result.v, a[1])
 WebAnySignal(s, made, signals) ==
   LET result == [s |-> s, v |-> made]
@@ -38179,13 +38377,44 @@ WebLeaveScript(r) ==
   IN [r EXCEPT !.s = WebCheckpoint(s)]
 WebCheckpoint(s) ==
   IF WebState(s).depth > 0 \/ WebState(s).isCheckpoint THEN s
-  ELSE SetWebState(WebRunJobs(SetWebState(s, [isCheckpoint |-> TRUE])), [isCheckpoint |-> FALSE])
+  ELSE WebNotifyRejected(SetWebState(WebRunJobs(SetWebState(s, [isCheckpoint |-> TRUE])), [isCheckpoint |-> FALSE]))
+WebNotifyRejected(s) ==
+  LET pages == WebState(s).rejecting
+      Of(state, id) ==
+        LET page == WebPageAt(state, id)
+            fresh == SelectSeq(page.rejected, LAMBDA promise : ~Slots(state, promise).isHandled)
+            handled == SelectSeq(page.outstanding, LAMBDA promise : Slots(state, promise).isHandled)
+            Queue(t, name, promises) ==
+              IF promises = <<>> THEN t
+              ELSE WebInPage(t, id, LAMBDA inner : WebAddTimer(inner, NumFromInt(0), [kind |-> name, promises |-> promises])).s
+            left == SelectSeq(page.outstanding, LAMBDA promise : ~Slots(state, promise).isHandled)
+            s1 == SetWebPageAt(state, id, [rejected |-> <<>>, outstanding |-> left])
+        IN [s |-> Queue(Queue(s1, "rejectionHandled", handled), "rejected", fresh), isLeft |-> left # <<>>]
+      Step(acc, id) == LET one == Of(acc.s, id) IN [s |-> one.s, pages |-> IF one.isLeft THEN Append(acc.pages, id) ELSE acc.pages]
+      done == WebFold(Step, [s |-> s, pages |-> <<>>], pages)
+  IN IF pages = <<>> THEN s ELSE SetWebState(done.s, [rejecting |-> done.pages])
+WebRejecting(s, id) == IF id \in Range(WebState(s).rejecting) THEN s ELSE SetWebState(s, [rejecting |-> Append(WebState(s).rejecting, id)])
+WebRunRejected(s, promises) ==
+  LET Step(state, promise) ==
+        LET slots == Slots(state, promise)
+            fired == WebFireWith(state, Intrinsic(state, "GlobalObject"), "PromiseRejectionEvent", N("unhandledrejection"), [cancelable |-> True, promise |-> promise, reason |-> slots.result])
+            s1 == IF Val(fired) = True THEN SetWebState(fired.s, [errors |-> Append(WebState(fired.s).errors, slots.result)]) ELSE fired.s
+        IN IF slots.isHandled THEN state
+           ELSE IF Slots(s1, promise).isHandled THEN s1
+           ELSE WebRejecting(SetWebPage(s1, [outstanding |-> Append(WebPage(s1).outstanding, promise)]), s1.realmId)
+  IN WebFold(Step, s, promises)
+WebRunHandled(s, promises) ==
+  WebFold(LAMBDA state, promise : WebFireWith(state, Intrinsic(state, "GlobalObject"), "PromiseRejectionEvent", N("rejectionhandled"),
+                                              [promise |-> promise, reason |-> Slots(state, promise).result]).s, s, promises)
 WebRunJobs(s) ==
   IF s.jobs = <<>> THEN s ELSE
   LET job == Head(s.jobs)
       s1 == [s EXCEPT !.jobs = Tail(@)]
       r == CASE job.kind = "microtask" -> Call(s1, job.callback, Undefined, <<>>)
              [] job.kind = "reactions" -> Ok(WebRunBackup(s1), Undefined)
+             [] job.kind = "rejection" ->
+                  Ok(IF WebState(s1).script.isMuted THEN s1
+                     ELSE WebRejecting(SetWebPageAt(s1, job.page, [rejected |-> Append(WebPageAt(s1, job.page).rejected, job.promise)]), job.page), Undefined)
              [] job.kind = "observers" -> Ok(WebNotifyObservers(s1), Undefined)
              [] job.kind = "mirrors" -> Ok(WebPerformMirrors(s1, job.select), Undefined)
              [] OTHER -> LET ran == RunJob(WebContinue(s1, IF job.kind = "reaction" THEN job.reaction ELSE job), job) IN [ran EXCEPT !.s = WebContinue(@, s1)]
@@ -38206,7 +38435,7 @@ WebSetTimer(s, handler, delay, args, isRepeating, previous) ==
       handle == IF previous = Absent THEN state.nextHandle ELSE previous
       floor == IF delay.k = "int" /\ delay.i < 0 THEN 0 ELSE delay.i
       wait == IF state.nesting > 5 /\ floor < 4 THEN 4 ELSE floor
-      task == [kind |-> "timer", handle |-> handle, handler |-> handler, args |-> args, delay |-> delay, isRepeating |-> isRepeating]
+      task == [kind |-> "timer", handle |-> handle, handler |-> handler, args |-> args, delay |-> delay, isRepeating |-> isRepeating, script |-> state.script]
       added == WebAddTimer(s, NumFromInt(wait), task)
       s1 == SetWebState(added.s, [handles |-> (handle :> added.v) @@ state.handles,
                                   nextHandle |-> IF previous = Absent THEN handle + 1 ELSE state.nextHandle])
@@ -38280,13 +38509,17 @@ WebRunTask(s, timer) ==
     [] task.kind = "idle" -> IdleRun(s)
     [] task.kind = "idleTimeout" -> IdleTimedOut(s, task)
     [] task.kind = "post" -> PostRun(s)
+    [] task.kind = "rejected" -> WebRunRejected(s, task.promises)
+    [] task.kind = "rejectionHandled" -> WebRunHandled(s, task.promises)
     [] task.kind = "postLater" -> IF PostIsAborted(s, task.post) THEN s ELSE PostAdd(s, task.post)
     [] task.kind = "lockGranted" -> LockGranted(s, task.request)
     [] task.kind = "resolve" -> StreamResolve(s, task.promise, task.value)
     [] task.kind = "timer" ->
          LET isText == ~IsCallable(s, task.handler)
-             r == WebLeaveScript(IF isText THEN EvalScript(WebEnterScript(s), task.handler) ELSE Call(WebEnterScript(s), task.handler, Intrinsic(s, "GlobalObject"), task.args))
-             s1 == IF r.c.type # "throw" THEN r.s ELSE IF isText THEN WebReport(r.s, r.c.value) ELSE WebReportFor(r.s, task.handler, r.c.value)
+             begun == WebEnterScript(SetWebState(s, [script |-> task.script]))
+             r == WebLeaveScript(IF isText THEN EvalScript(begun, task.handler) ELSE Call(begun, task.handler, Intrinsic(s, "GlobalObject"), task.args))
+             ended == IF r.c.type # "throw" THEN r.s ELSE IF isText THEN WebReport(r.s, r.c.value) ELSE WebReportFor(r.s, task.handler, r.c.value)
+             s1 == SetWebState(ended, [script |-> WebState(s).script])
              handles == WebState(s1).handles
          IN CASE task.handle \notin DOMAIN handles \/ handles[task.handle] # timer.order -> s1
               [] task.isRepeating -> WebSetTimer(s1, task.handler, task.delay, task.args, TRUE, task.handle).s
@@ -42167,7 +42400,9 @@ CloseWatcher_requestClose(s, this, a) ==
   IN IF ~slots.isActive \/ slots.isCanceling THEN Ok(s, Undefined) ELSE IF Val(fired) = False THEN Ok(s1, Undefined) ELSE CloseWatcher_close(s1, this, a)
 WebResource(url) == Absent
 WebAnswer(request, store) == [response |-> Absent, store |-> store]
-WebResourceOf(url) == IF url.scheme = N("data") THEN WebDataResource(WebWriteUrlWithout(url)) ELSE WebResource(WebWriteUrlWithout([url EXCEPT !.query = Empty]))
+WebResourceOf(url) == IF url.scheme = N("data") THEN WebDataResource(WebWriteUrlWithout(url)) 
+  ELSE LET own == WebResource(WebWriteUrlWithout([url EXCEPT !.query = Empty])) IN
+       IF own = Absent /\ WebWriteOrigin(url) \in WebServed.others THEN WebResource(WebServed.origin \o WebWritePath(url)) ELSE own
 WebDataResource(units) ==
   LET commas == {i \in DOMAIN units : units[i] = 44}
       comma == CHOOSE i \in commas : \A j \in commas : i <= j
@@ -44187,15 +44422,20 @@ WebQueueFire(s, element, type) ==
 WebLoadScript(s, element, url, isParserInserted, isAsync) ==
   LET resource == WebResourceOf(url.url)
       s1 == SetSlots(PerfFile(s, url.url, resource, N("script")), element, [isExternal |-> TRUE])
-      queued == [kind |-> "script", element |-> element, code |-> resource.code]
+      isFar == WebWriteOrigin(url.url) # WebWriteOrigin(WebOriginUrl(s)) /\ url.url.scheme # N("data")
+      isShared == WebHasAttr(s, element, N("crossorigin"))
+      allowed == FetchGet(resource.list, N("access-control-allow-origin"))
+      isRefused == isFar /\ isShared /\ (IF allowed = Absent THEN TRUE ELSE allowed # <<42>> /\ allowed # WebWriteOrigin(WebOriginUrl(s)))
+      code == [at |-> resource.code, text |-> resource.text, url |-> WebWriteUrl(url.url), isMuted |-> isFar /\ ~isShared]
+      queued == [kind |-> "script", element |-> element, code |-> code]
   IN CASE WebAttrOrAbsent(s, element, N("src")) = <<>> \/ ~url.ok -> WebQueueFire(s, element, N("error"))
        [] resource = Absent -> WebStopWhere("a script that the page's host doesn't have")
-       [] resource.status = 404 -> WebQueueFire(s1, element, N("error"))
-       [] resource.code = 0 -> WebStopWhere("a script whose resource isn't JavaScript")
+       [] resource.status = 404 \/ isRefused -> WebQueueFire(s1, element, N("error"))
+       [] resource.code = 0 /\ url.url.scheme # N("data") -> WebStopWhere("a script whose resource isn't JavaScript")
        [] isAsync \/ ~isParserInserted ->
             WebAddTimer(SetWebPage(s1, [delays |-> WebPage(s1).delays \cup {element}]), NumFromInt(0), queued).s
        [] WebHasAttr(s, element, N("defer")) -> SetWebPage(s1, [deferred |-> Append(WebPage(s1).deferred, queued)])
-       [] OTHER -> WebExecuteScript(s1, element, resource.code)
+       [] OTHER -> WebExecuteScript(s1, element, code)
 WebRunQueuedScript(s, task) ==
   LET s1 == WebExecuteScript(s, task.element, task.code) IN SetWebPage(s1, [delays |-> WebPage(s1).delays \ {task.element}])
 WebRunScript(s, code) == Assert(FALSE, "tla-ts can't run a page's script without the page")
@@ -44203,10 +44443,11 @@ WebExecuteScript(s, element, code) ==
   LET doc == O(s, element).slots.doc
       old == WebPage(s).currentScript
       page == WebState(s).scriptPage
-      s1 == WebEnterScript(SetWebPage(SetWebState(s, [scriptPage |-> s.realmId]), [currentScript |-> IF WebIsShadowRoot(s, WebRoot(s, element)) THEN Null ELSE element]))
-      r == IF code = Absent THEN EvalScript(s1, Str(WebChildText(s1, element))) ELSE WebRunScript(s1, code)
+      script == IF code = Absent THEN [url |-> Absent, isMuted |-> FALSE] ELSE [url |-> code.url, isMuted |-> code.isMuted]
+      s1 == WebEnterScript(SetWebPage(SetWebState(s, [scriptPage |-> s.realmId, script |-> script]), [currentScript |-> IF WebIsShadowRoot(s, WebRoot(s, element)) THEN Null ELSE element]))
+      r == IF code = Absent THEN EvalScript(s1, Str(WebChildText(s1, element))) ELSE IF code.at = 0 THEN EvalScript(s1, Str(code.text)) ELSE WebRunScript(s1, code.at)
       left == WebLeaveScript([r EXCEPT !.s = IF r.c.type = "throw" THEN WebReport(r.s, r.c.value) ELSE r.s])
-      s2 == SetWebPage(SetWebState(left.s, [scriptPage |-> page]), [currentScript |-> old])
+      s2 == SetWebPage(SetWebState(left.s, [scriptPage |-> page, script |-> WebState(s).script]), [currentScript |-> old])
   IN IF ~WebIsActive(s, doc) THEN s ELSE IF code = Absent THEN s2 ELSE WebFire(s2, element, N("load")).s
 Document_get_currentScript(s, this) == Ok(s, IF WebIsActive(s, this) THEN WebPageAt(s, WebPageOf(s, this)).currentScript ELSE Null)
 HTMLScriptElement_get_async(s, this) ==
@@ -44267,7 +44508,7 @@ WebParsePage(s, doc, source) ==
   IN WebEndParsing(IF isXml THEN XmlBuildPage(s1, doc, IF read.ok THEN read.events ELSE XmlErrorEvents) ELSE HtmlParse([HtmlNewParser(s1, doc, source.text) EXCEPT !.isScripted = TRUE, !.hasShadows = TRUE]).s)
 WebRunPage(s, url, markup) ==
   LET doc == WebPage(s).document
-      s1 == SetWebPage(SetSlots(s, doc, [url |-> url]), [isInitial |-> FALSE])
+      s1 == SetWebPage(SetSlots(s, doc, [url |-> url]), [isInitial |-> FALSE, created |-> url])
       s2 == WebRunTasks(WebParsePage(IF WebIsSecure(s1) THEN s1 ELSE WebHideSecure(s1), doc, markup))
       errors == WebState(s2).errors
   IN IF errors = <<>> THEN Ok(s2, Undefined) ELSE ThrowValue(s2, errors[1])
@@ -45089,7 +45330,7 @@ WebNavigatePage(s, id, url) ==
        [] OTHER -> WebNavigateTo(s, id, WebWriteUrl(url), [type |-> resource.type, charset |-> resource.charset, text |-> resource.text])
 WebRunNavigation(s, task) ==
   LET doc == WebNewPageDocument(s, task.url)
-      s1 == SetWebPage(SetSlots(doc.s, doc.v, [readiness |-> "loading", isSrcdoc |-> task.url = N("about:srcdoc")]), [isInitial |-> FALSE, born |-> WebState(s).time])
+      s1 == SetWebPage(SetSlots(doc.s, doc.v, [readiness |-> "loading", isSrcdoc |-> task.url = N("about:srcdoc")]), [isInitial |-> FALSE, born |-> WebState(s).time, created |-> IF task.url[1] = 97 THEN Absent ELSE task.url])
   IN IF WebPage(s).navigation # task.navigation THEN s ELSE IF ~WebPage(s).isInitial THEN WebStopWhere("a page's second document")
      ELSE WebParsePage(s1, doc.v, task.markup)
 WebConnectFrame(s, element) == WebInPage(s, WebPageOfNode(s, element), LAMBDA t : [s |-> WebConnectFrameIn(t, element)]).s
@@ -46769,6 +47010,7 @@ AsyncStep(s, m, data, v) ==
 WebOtherStep(s, m, data, args) ==
   CASE m = "portWrite" -> StreamPortWrite(s, data)
     [] m = "lockDone" -> Ok(LockDone(s, data), Undefined)
+    [] m \in {"obsKept", "obsFailed", "obsPulled", "obsReturned"} -> ObsStep(s, m, data, args)
     [] m = "fetchSent" -> Ok(FetchSend(s, data, args[1].item), Undefined)
     [] m = "fetchUnsent" -> Ok(FetchUnsent(s, data), Undefined)
     [] m = "bodyRead" -> FetchPackage(s, data.this, data.as, args[1].item)
@@ -49748,23 +49990,26 @@ WebIsExpired(s, t) == IF WebState(s).timeOrigin = Absent THEN IF NumLess(t, NumM
 WebCookies(s, url) == SelectSeq(WebState(s).cookies, LAMBDA cookie : WebCookieFits(cookie, url) /\ (IF cookie.expires = Absent THEN TRUE ELSE ~WebIsExpired(s, cookie.expires)))
 WebCookieText(s, url) == WebCookieJoined(SelectSeq(WebCookies(s, url), LAMBDA cookie : ~cookie.isHttpOnly))
 WebCookiesSent(s, url, isNear) == WebCookieJoined(SelectSeq(WebCookies(s, url), LAMBDA cookie : isNear \/ cookie.site \notin {N("lax"), N("strict")}))
+WebCookiesSorted(found) ==
+  ConcatMap(SortDescending({Len(found[i].path) : i \in DOMAIN found}), LAMBDA length : SelectSeq(found, LAMBDA cookie : Len(cookie.path) = length))
 WebCookieJoined(found) ==
-  LET
-      lengths == SortDescending({Len(found[i].path) : i \in DOMAIN found})
-      sorted == ConcatMap(lengths, LAMBDA length : SelectSeq(found, LAMBDA cookie : Len(cookie.path) = length))
-  IN SvgJoin([i \in DOMAIN sorted |-> (IF sorted[i].name = <<>> THEN <<>> ELSE Append(sorted[i].name, 61)) \o sorted[i].value], N("; "))
+  LET sorted == WebCookiesSorted(found) IN
+  SvgJoin([i \in DOMAIN sorted |-> (IF sorted[i].name = <<>> THEN <<>> ELSE Append(sorted[i].name, 61)) \o sorted[i].value], N("; "))
 SortDescending(numbers) == IF numbers = {} THEN <<>> ELSE LET most == CHOOSE n \in numbers : \A m \in numbers : n >= m IN <<most>> \o SortDescending(numbers \ {most})
 WebDefaultPath(url) ==
   LET path == WebWritePath(url)
       slashes == {i \in DOMAIN path : path[i] = 47}
       last == IF slashes = {} THEN 1 ELSE CHOOSE i \in slashes : \A j \in slashes : i >= j
   IN IF last = 1 THEN <<47>> ELSE SubSeq(path, 1, last - 1)
-WebPutCookie(s, url, text, isHttp) ==
-  LET parts == WebSplitOn(text, 59)
+WebPutCookie(s, url, bytes, isHttp) ==
+  LET parts == WebSplitOn(bytes, 59)
       pair == WebCookiePair(parts[1])
-      host == WebUrlPart(url.host)
       attributes == [i \in 1..(Len(parts) - 1) |-> LET one == WebCookiePair(parts[i + 1]) IN IF one[1] = <<>> THEN <<WebLower(one[2]), <<>>>> ELSE <<WebLower(one[1]), one[2]>>]
-      Given(name) == LET found == SelectSeq(attributes, LAMBDA one : one[1] = name) IN IF found = <<>> THEN Absent ELSE found[Len(found)][2]
+  IN IF \E i \in DOMAIN bytes : bytes[i] \in (0..8) \cup (10..31) \cup {127} THEN s
+     ELSE WebStoreCookie(s, url, pair[1], pair[2], SelectSeq(attributes, LAMBDA one : Len(one[2]) <= 1024), isHttp)
+WebStoreCookie(s, url, name, value, attributes, isHttp) ==
+  LET host == WebUrlPart(url.host)
+      Given(key) == LET found == SelectSeq(attributes, LAMBDA one : one[1] = key) IN IF found = <<>> THEN Absent ELSE found[Len(found)][2]
       domain == LET given == Given(N("domain")) IN IF given = Absent THEN <<>> ELSE WebLower(IF given # <<>> /\ given[1] = 46 THEN Tail(given) ELSE given)
       path == Given(N("path"))
       age == Given(N("max-age"))
@@ -49772,23 +50017,37 @@ WebPutCookie(s, url, text, isHttp) ==
       until == IF Given(N("expires")) = Absent THEN Absent ELSE WebCookieDate(Given(N("expires")))
       expires == IF ~isAge THEN until ELSE IF age[1] = 45 \/ StrToNum(age) = PosZero THEN PosZero ELSE IF WebState(s).timeOrigin = Absent THEN PosInf ELSE NumAdd(WebNowOf(s), NumMul(StrToNum(age), NumFromInt(1000)))
       isSecure == Given(N("secure")) # Absent
-      cookie == [name |-> pair[1], value |-> pair[2], host |-> IF domain = <<>> THEN host ELSE domain, isHostOnly |-> domain = <<>>, isSecure |-> isSecure, isHttpOnly |-> Given(N("httponly")) # Absent, site |-> LET site == Given(N("samesite")) IN IF site = Absent THEN <<>> ELSE WebLower(site), expires |-> expires,
-                 path |-> IF path = Absent THEN WebDefaultPath(url) ELSE IF path = <<>> \/ (IF path = <<>> THEN TRUE ELSE path[1] # 47) THEN WebDefaultPath(url) ELSE path]
+      isTrusted == url.scheme = N("https") \/ host \in {N("localhost"), N("127.0.0.1")}
+      isHttpOnly == Given(N("httponly")) # Absent
+      isDefault == IF path = Absent THEN TRUE ELSE IF path = <<>> THEN TRUE ELSE path[1] # 47
+      cookie == [name |-> name, value |-> value, host |-> IF domain = <<>> THEN host ELSE domain, isHostOnly |-> domain = <<>>, isSecure |-> isSecure, isHttpOnly |-> isHttpOnly,
+                 site |-> LET site == Given(N("samesite")) IN IF site = Absent THEN <<>> ELSE WebLower(site), expires |-> expires,
+                 isPartitioned |-> Given(N("partitioned")) # Absent, path |-> IF isDefault THEN WebDefaultPath(url) ELSE path]
       known == WebState(s).cookies
-      IsSame(one) == one.name = cookie.name /\ one.host = cookie.host /\ one.path = cookie.path /\ one.isHostOnly = cookie.isHostOnly
+      IsSame(one) == one.name = name /\ one.host = cookie.host /\ one.path = cookie.path /\ one.isHostOnly = cookie.isHostOnly /\ one.isPartitioned = cookie.isPartitioned
       kept == SelectSeq(known, LAMBDA one : ~IsSame(one))
       at == {i \in DOMAIN known : IsSame(known[i])}
       isPast == IF expires = Absent THEN FALSE ELSE IF expires = PosInf THEN FALSE ELSE WebIsExpired(s, expires)
-      lower == WebLower(pair[1])
-      Starts(prefix) == Len(lower) >= Len(prefix) /\ SubSeq(lower, 1, Len(prefix)) = prefix
-      isRefused == \/ (pair[1] = <<>> /\ pair[2] = <<>>) \/ (~isHttp /\ (Given(N("httponly")) # Absent \/ \E i \in at : known[i].isHttpOnly)) \/ (domain # <<>> /\ ~WebHostWithin(host, domain))
-                   \/ (isSecure /\ url.scheme # N("https") /\ ~(host \in {N("localhost"), N("127.0.0.1")})) \/ (\E i \in DOMAIN text : text[i] \in (0..8) \cup (10..31) \cup {127})
-                   \/ (Starts(N("__secure-")) /\ ~isSecure) \/ (Starts(N("__host-")) /\ ~(isSecure /\ domain = <<>> /\ path = <<47>>)) \/ Len(pair[1]) + Len(pair[2]) > 4096
-  IN IF isRefused THEN s ELSE SetWebState(s, [cookies |-> IF isPast THEN kept ELSE IF at = {} THEN Append(known, cookie) ELSE [known EXCEPT ![CHOOSE i \in at : TRUE] = cookie]])
+      Starts(units, prefix) == LET lower == WebLower(units) IN Len(lower) >= Len(prefix) /\ SubSeq(lower, 1, Len(prefix)) = prefix
+      isBare == name = <<>> /\ (value = <<>> \/ \E prefix \in {N("__secure-"), N("__host-"), N("__http-"), N("__host-http-")} : Starts(value, prefix))
+      isRooted == isSecure /\ domain = <<>> /\ (IF path = Absent THEN FALSE ELSE path = <<47>>)
+      \* A cookie without Secure doesn't hide a Secure one that a trustworthy page set.
+      isHiding == ~isSecure /\ ~isTrusted /\ \E i \in DOMAIN known :
+                    LET one == known[i] IN one.isSecure /\ one.name = name /\ (WebHostWithin(one.host, cookie.host) \/ WebHostWithin(cookie.host, one.host)) /\ WebPathWithin(cookie.path, one.path)
+      isRefused == \/ isBare \/ Len(name) + Len(value) > 4096
+                   \/ (domain # <<>> /\ (~WebHostWithin(host, domain) \/ (domain # host /\ 46 \notin Range(domain))))
+                   \/ (~isHttp /\ (isHttpOnly \/ \E i \in at : known[i].isHttpOnly)) \/ (isSecure /\ ~isTrusted) \/ isHiding
+                   \/ (~isSecure /\ (cookie.site = N("none") \/ cookie.isPartitioned \/ Starts(name, N("__secure-")) \/ Starts(name, N("__http-"))))
+                   \/ (Starts(name, N("__host-")) /\ ~isRooted) \/ ((Starts(name, N("__http-")) \/ Starts(name, N("__host-http-"))) /\ ~(isHttp /\ isHttpOnly))
+      stored == SetWebState(s, [cookies |-> IF isPast THEN kept ELSE IF at = {} THEN Append(known, cookie) ELSE [known EXCEPT ![CHOOSE i \in at : TRUE] = cookie]])
+  IN CASE isRefused -> s
+       [] isPast -> IF at = {} THEN s ELSE CookieChanged(stored, known[CHOOSE i \in at : TRUE], TRUE)
+       [] at # {} /\ (\A i \in at : known[i] = cookie) -> s
+       [] OTHER -> CookieChanged(stored, cookie, FALSE)
 Document_get_cookie(s, this) ==
-  IF WebIsCookieless(s, this) THEN Ok(s, EmptyStr) ELSE WebInPage(s, WebPageOf(s, this), LAMBDA t : Ok(t, Str(WebCookieText(t, WebOriginUrl(t)))))
+  IF WebIsCookieless(s, this) THEN Ok(s, EmptyStr) ELSE WebInPage(s, WebPageOf(s, this), LAMBDA t : Ok(t, Str(WebUtf8Decode(WebCookieText(t, WebOriginUrl(t))))))
 Document_set_cookie(s, this, v) ==
-  IF WebIsCookieless(s, this) THEN Ok(s, Undefined) ELSE WebInPage(s, WebPageOf(s, this), LAMBDA t : Ok(WebPutCookie(t, WebOriginUrl(t), v.value, FALSE), Undefined))
+  IF WebIsCookieless(s, this) THEN Ok(s, Undefined) ELSE WebInPage(s, WebPageOf(s, this), LAMBDA t : Ok(WebPutCookie(t, WebOriginUrl(t), WebUtf8Encode(v.value), FALSE), Undefined))
 Window_get_navigator(s, this) == WebSame(s, this, "navigator", "Navigator", <<>>)
 Window_get_clientInformation(s, this) == Window_get_navigator(s, this)
 NavigatorID_get_appCodeName(s, this) == Ok(s, SV("Mozilla"))
@@ -51411,4 +51670,728 @@ LockManager_query(s, this, a) ==
        [] OTHER -> Ok(WebAddTimer(promise.s, NumFromInt(0), [kind |-> "resolve", promise |-> promise.v, value |-> Val(o)]).s, promise.v)
 Lock_get_name(s, this) == Ok(s, Str(O(s, this).slots.name))
 Lock_get_mode(s, this) == Ok(s, O(s, this).slots.mode)
+PatternPoint(units, i) ==
+  IF i < Len(units) /\ RxIsLead(units[i]) /\ RxIsTrail(units[i + 1])
+  THEN [point |-> UTF16SurrogatePairToCodePoint(units[i], units[i + 1]), next |-> i + 2] ELSE [point |-> units[i], next |-> i + 1]
+PatternNameEnd(units, i, isStart) ==
+  IF i > Len(units) THEN i
+  ELSE LET at == PatternPoint(units, i) IN IF RxIsIdentifierChar(at.point, isStart) THEN PatternNameEnd(units, at.next, FALSE) ELSE i
+PatternGroupEnd(units, i, start, depth) ==
+  IF i > Len(units) THEN 0
+  ELSE LET unit == units[i] IN
+       CASE unit > 127 \/ (i = start /\ unit = 63) -> 0
+         [] unit = 92 -> IF i = Len(units) THEN 0 ELSE IF units[i + 1] > 127 THEN 0 ELSE PatternGroupEnd(units, i + 2, start, depth)
+         [] unit = 41 -> IF depth = 1 THEN i + 1 ELSE PatternGroupEnd(units, i + 1, start, depth - 1)
+         [] unit = 40 -> IF i = Len(units) THEN 0 ELSE IF units[i + 1] # 63 THEN 0 ELSE PatternGroupEnd(units, i + 1, start, depth + 1)
+         [] OTHER -> PatternGroupEnd(units, i + 1, start, depth)
+PatternToken(units, i) ==
+  LET unit == units[i]
+      after == PatternPoint(units, i).next
+      Token(kind, first, last, next) == [kind |-> kind, at |-> i, value |-> SubSeq(units, first, last), next |-> next]
+      Whole(kind) == Token(kind, i, after - 1, after)
+  IN CASE unit = 42 -> Whole("asterisk")
+       [] unit \in {43, 63} -> Whole("modifier")
+       [] unit = 123 -> Whole("open")
+       [] unit = 125 -> Whole("close")
+       [] unit = 92 ->
+            IF i = Len(units) THEN Whole("invalid")
+            ELSE LET next == PatternPoint(units, i + 1).next IN Token("escaped", i + 1, next - 1, next)
+       [] unit = 58 -> LET end == PatternNameEnd(units, i + 1, TRUE) IN IF end = i + 1 THEN Whole("invalid") ELSE Token("name", i + 1, end - 1, end)
+       [] unit = 40 ->
+            LET end == PatternGroupEnd(units, i + 1, i + 1, 1) IN
+            IF end \in {0, i + 2} THEN Whole("invalid") ELSE Token("regexp", i + 1, end - 2, end)
+       [] OTHER -> Whole("char")
+PatternTokens(units, i, found) ==
+  IF i > Len(units) THEN Append(found, [kind |-> "end", at |-> i, value |-> <<>>, next |-> i])
+  ELSE LET token == PatternToken(units, i) IN PatternTokens(units, token.next, Append(found, token))
+PatternEncode(kind, units) ==
+  LET Encoded(value) == [ok |-> TRUE, units |-> value]
+      Of(parsed, value) == [ok |-> parsed.ok, units |-> IF parsed.ok THEN value ELSE <<>>]
+      isRooted == units # <<>> /\ units[1] = 47
+  IN CASE units = <<>> -> Encoded(<<>>)
+       [] kind = "protocol" -> LET parsed == WebParseUrl(units \o N("://dummy.invalid/"), Empty) IN Of(parsed, parsed.url.scheme)
+       [] kind \in {"username", "password"} -> Encoded(WebPercentEncode(units, WebUserinfoSet))
+       [] kind = "hostname" -> LET parsed == WebReparseUrl(units, PatternDummy, "hostname") IN Of(parsed, WebUrlPart(parsed.url.host))
+       [] kind = "address" -> [ok |-> Range(units) \subseteq PatternHexSet \cup {91, 93, 58}, units |-> WebLower(units)]
+       [] kind = "port" -> PatternEncodePort(units, <<>>)
+       [] kind = "pathname" ->
+            LET url == WebReparseUrl(IF isRooted THEN units ELSE N("/-") \o units, [PatternDummy EXCEPT !.path = <<>>], "path").url
+                path == WebWritePath(url)
+            IN Encoded(IF isRooted THEN path ELSE WebFrom(path, 3))
+       [] kind = "opaque" ->
+            LET parsed == WebOpaqueState([units |-> WebUrlStrip(units), base |-> Empty, override |-> "opaque"], [PatternDummy EXCEPT !.path = <<>>, !.isOpaque = TRUE], 1)
+            IN Of(parsed, WebWritePath(parsed.url))
+       [] kind = "search" -> Encoded(WebReparseUrl(units, [PatternDummy EXCEPT !.query = <<>>], "query").url.query)
+       [] kind = "hash" -> Encoded(WebReparseUrl(units, [PatternDummy EXCEPT !.fragment = <<>>], "fragment").url.fragment)
+PatternEncodePort(units, scheme) ==
+  IF units = <<>> THEN [ok |-> TRUE, units |-> <<>>]
+  ELSE LET parsed == WebReparseUrl(units, [PatternDummy EXCEPT !.scheme = scheme], "port") IN
+       [ok |-> parsed.ok, units |-> IF parsed.ok THEN WebUrlPart(parsed.url.port) ELSE <<>>]
+PatternEscape(units, escaped) == ConcatMap(units, LAMBDA unit : IF unit \in escaped THEN <<92, unit>> ELSE <<unit>>)
+PatternSegment(options) == N("[^") \o PatternEscape(options.delimiter, PatternRegexpSet) \o N("]+?")
+PatternIsAt(p, kind) == p.tokens[p.i].kind = kind
+PatternPass(p, isPassed) == IF isPassed THEN [p EXCEPT !.i = @ + 1] ELSE p
+PatternAddText(p, units, modifier) ==
+  LET encoded == PatternEncode(p.encoder, units)
+      part == [kind |-> "text", value |-> encoded.units, modifier |-> modifier, name |-> <<>>, prefix |-> <<>>, suffix |-> <<>>]
+  IN IF units = <<>> THEN p ELSE [p EXCEPT !.ok = @ /\ encoded.ok, !.parts = Append(@, part)]
+PatternFlush(p) == [PatternAddText(p, p.pending, <<>>) EXCEPT !.pending = <<>>]
+PatternAdd(p, prefix, name, group, suffix, modifier) ==
+  LET q == PatternFlush(p)
+      value == CASE group = Absent -> p.segment [] group.kind = "asterisk" -> N(".*") [] OTHER -> group.value
+      kind == IF value = p.segment THEN "segment" ELSE IF value = N(".*") THEN "full" ELSE "regexp"
+      label == IF name # Absent THEN name.value ELSE IntUnits(p.number)
+      before == PatternEncode(p.encoder, prefix)
+      behind == PatternEncode(p.encoder, suffix)
+      part == [kind |-> kind, value |-> IF kind = "regexp" THEN value ELSE <<>>, modifier |-> modifier, name |-> label, prefix |-> before.units, suffix |-> behind.units]
+  IN IF name = Absent /\ group = Absent THEN IF modifier = <<>> THEN [p EXCEPT !.pending = @ \o prefix] ELSE PatternAddText(q, prefix, modifier)
+     ELSE [q EXCEPT !.ok = @ /\ before.ok /\ behind.ok /\ \A i \in DOMAIN q.parts : q.parts[i].name # label,
+                    !.parts = Append(@, part), !.number = IF name = Absent THEN @ + 1 ELSE @]
+PatternTextEnd(tokens, i) == IF tokens[i].kind \in {"char", "escaped"} THEN PatternTextEnd(tokens, i + 1) ELSE i
+PatternStep(p, options) ==
+  LET token == p.tokens[p.i]
+      Names(q) == IF PatternIsAt(q, "name") THEN q.tokens[q.i] ELSE Absent
+      Groups(q, name) == IF PatternIsAt(q, "regexp") \/ (name = Absent /\ PatternIsAt(q, "asterisk")) THEN q.tokens[q.i] ELSE Absent
+      \* A name, a group and the text after them where isWrapped, from p on.
+      Joined(q, prefix, isWrapped) ==
+        LET name == Names(q)
+            q1 == PatternPass(q, name # Absent)
+            group == Groups(q1, name)
+            q2 == PatternPass(q1, group # Absent)
+            end == IF isWrapped THEN PatternTextEnd(q2.tokens, q2.i) ELSE q2.i
+            suffix == ConcatMap(SubSeq(q2.tokens, q2.i, end - 1), LAMBDA one : one.value)
+            isClosed == ~isWrapped \/ q2.tokens[end].kind = "close"
+            q3 == [q2 EXCEPT !.i = IF isWrapped /\ isClosed THEN end + 1 ELSE end]
+            isModified == PatternIsAt(q3, "modifier") \/ PatternIsAt(q3, "asterisk")
+            modifier == IF isModified THEN q3.tokens[q3.i].value ELSE <<>>
+        IN IF ~isClosed THEN [p EXCEPT !.ok = FALSE] ELSE PatternAdd(PatternPass(q3, isModified), prefix, name, group, suffix, modifier)
+      isChar == token.kind = "char"
+      next == PatternPass(p, isChar)
+      hasGroup == Names(next) # Absent \/ Groups(next, Absent) # Absent
+      isPrefix == isChar /\ token.value = options.prefix
+      end == PatternTextEnd(p.tokens, p.i + 1)
+  IN CASE hasGroup ->
+            Joined(IF isPrefix \/ ~isChar THEN next ELSE [next EXCEPT !.pending = @ \o token.value], IF isPrefix THEN token.value ELSE <<>>, FALSE)
+       [] token.kind \in {"char", "escaped"} -> [p EXCEPT !.i = @ + 1, !.pending = @ \o token.value]
+       [] token.kind = "open" -> Joined([p EXCEPT !.i = end], ConcatMap(SubSeq(p.tokens, p.i + 1, end - 1), LAMBDA one : one.value), TRUE)
+       [] OTHER -> [PatternFlush(p) EXCEPT !.ok = @ /\ token.kind = "end", !.isDone = TRUE]
+PatternParse(units, options, encoder) ==
+  LET tokens == PatternTokens(units, 1, <<>>)
+      start == [tokens |-> tokens, i |-> 1, parts |-> <<>>, pending |-> <<>>, number |-> 0, encoder |-> encoder, segment |-> PatternSegment(options),
+                ok |-> \A i \in DOMAIN tokens : tokens[i].kind # "invalid", isDone |-> FALSE]
+  IN PatternRun(start, options)
+PatternRun(p, options) == IF ~p.ok \/ p.isDone THEN p ELSE PatternRun(PatternStep(p, options), options)
+PatternRegexp(parts, options) ==
+  LET Part(part) ==
+        LET value == CASE part.kind = "segment" -> PatternSegment(options) [] part.kind = "full" -> N(".*") [] OTHER -> part.value
+            before == PatternEscape(part.prefix, PatternRegexpSet)
+            behind == PatternEscape(part.suffix, PatternRegexpSet)
+            isRepeated == part.modifier \in {<<42>>, <<43>>}
+        IN CASE part.kind = "text" ->
+                  LET text == PatternEscape(part.value, PatternRegexpSet) IN IF part.modifier = <<>> THEN text ELSE N("(?:") \o text \o N(")") \o part.modifier
+             [] part.prefix = <<>> /\ part.suffix = <<>> ->
+                  IF isRepeated THEN N("((?:") \o value \o N(")") \o part.modifier \o N(")") ELSE N("(") \o value \o N(")") \o part.modifier
+             [] ~isRepeated -> N("(?:") \o before \o N("(") \o value \o N(")") \o behind \o N(")") \o part.modifier
+             [] OTHER ->
+                  N("(?:") \o before \o N("((?:") \o value \o N(")(?:") \o behind \o before \o N("(?:") \o value \o N("))*)") \o behind \o N(")")
+                  \o (IF part.modifier = <<42>> THEN <<63>> ELSE <<>>)
+  IN <<94>> \o ConcatMap(parts, Part) \o <<36>>
+PatternWrite(parts, options) ==
+  LET Starts(units) == units # <<>> /\ (IF units = <<>> THEN FALSE ELSE RxIsIdentifierChar(PatternPoint(units, 1).point, FALSE))
+      Text(units) == PatternEscape(units, PatternTextSet)
+      Part(i) ==
+        LET part == parts[i]
+            isNamed == part.name[1] \notin WebAsciiDigits
+            next == IF i < Len(parts) THEN parts[i + 1] ELSE Absent
+            before == IF i > 1 THEN parts[i - 1] ELSE Absent
+            isBare == isNamed /\ part.kind = "segment" /\ part.modifier = <<>> /\ next # Absent
+            isMerged == IF ~isBare THEN FALSE
+                        ELSE IF next.prefix # <<>> \/ next.suffix # <<>> THEN FALSE
+                        ELSE IF next.kind = "text" THEN Starts(next.value) ELSE next.name[1] \in WebAsciiDigits
+            isAfterPrefix == IF part.prefix # <<>> \/ before = Absent THEN FALSE
+                             ELSE IF before.kind # "text" \/ before.value = <<>> THEN FALSE ELSE <<before.value[Len(before.value)]>> = options.prefix
+            isGrouped == part.suffix # <<>> \/ (part.prefix # <<>> /\ part.prefix # options.prefix) \/ isMerged \/ isAfterPrefix
+            isStar == ~isNamed /\ (IF before = Absent \/ isGrouped \/ part.prefix # <<>> THEN TRUE ELSE before.kind = "text" \/ before.modifier # <<>>)
+            group == CASE part.kind = "regexp" -> <<40>> \o part.value \o <<41>>
+                       [] part.kind = "segment" -> IF isNamed THEN <<>> ELSE <<40>> \o PatternSegment(options) \o <<41>>
+                       [] OTHER -> IF isStar THEN <<42>> ELSE N("(.*)")
+        IN IF part.kind = "text" THEN IF part.modifier = <<>> THEN Text(part.value) ELSE <<123>> \o Text(part.value) \o <<125>> \o part.modifier
+           ELSE (IF isGrouped THEN <<123>> ELSE <<>>) \o Text(part.prefix) \o (IF isNamed THEN <<58>> \o part.name ELSE <<>>) \o group
+                \o (IF part.kind = "segment" /\ isNamed /\ Starts(part.suffix) THEN <<92>> ELSE <<>>) \o Text(part.suffix)
+                \o (IF isGrouped THEN <<125>> ELSE <<>>) \o part.modifier
+  IN FoldLeftSeq([i \in DOMAIN parts |-> Part(i)])
+PatternCompile(s, units, encoder, options) ==
+  LET parsed == PatternParse(units, options, encoder)
+      groups == SelectSeq(parsed.parts, LAMBDA part : part.kind # "text")
+      made == RegExpCreate(s, Str(PatternRegexp(parsed.parts, options)), Str(IF options.isFolded THEN N("vi") ELSE N("v")))
+  IN IF ~parsed.ok THEN [s |-> s, ok |-> FALSE, v |-> Null]
+     ELSE IF IsAbrupt(made) THEN [s |-> s, ok |-> FALSE, v |-> Null]
+     ELSE [s |-> made.s, ok |-> TRUE, v |-> [text |-> PatternWrite(parsed.parts, options), regexp |-> Val(made), names |-> [i \in DOMAIN groups |-> groups[i].name],
+                                            hasGroups |-> \E i \in DOMAIN groups : groups[i].kind = "regexp"]]
+PatternFits(s, regexp, units) == Val(RegExpBuiltinExec(s, regexp, Str(units))) # Null
+PatternIsSpecial(s, component) == \E scheme \in WebSpecialSchemes : PatternFits(s, component.regexp, scheme)
+PatternReadStep(q) ==
+  LET token == q.tokens[q.i]
+      At(i) == q.tokens[IF i > Len(q.tokens) THEN Len(q.tokens) ELSE i]
+      IsPlain(i, unit) == At(i).value = <<unit>> /\ At(i).kind \in {"char", "escaped", "invalid"}
+      IsSearch(i) ==
+        \/ IsPlain(i, 63)
+        \/ At(i).value = <<63>> /\ (IF i = 1 THEN TRUE ELSE At(i - 1).kind \notin {"name", "regexp", "close", "asterisk"})
+      Text(end) == SubSeq(q.units, At(q.start).at, At(end).at - 1)
+      \* Changes the state at the token i, where one that ends there keeps its text.
+      Change(r, i, state, skip) ==
+        LET read == IF r.state \in {"init", "authority", "done"} THEN r.parts ELSE [r.parts EXCEPT ![r.state] = Text(i)]
+            early == {"protocol", "authority", "username", "password"}
+            isLater == r.state # "init" /\ state # "done"
+            hosted == IF isLater /\ r.state \in early /\ state \in {"port", "pathname", "search", "hash"} /\ read.hostname = Empty
+                      THEN [read EXCEPT !.hostname = <<>>] ELSE read
+            pathed == IF isLater /\ r.state \in early \cup {"hostname", "port"} /\ state \in {"search", "hash"} /\ hosted.pathname = Empty
+                      THEN [hosted EXCEPT !.pathname = IF r.isSpecial THEN <<47>> ELSE <<>>] ELSE hosted
+            searched == IF isLater /\ r.state \in early \cup {"hostname", "port", "pathname"} /\ state = "hash" /\ pathed.search = Empty
+                        THEN [pathed EXCEPT !.search = <<>>] ELSE pathed
+        IN [r EXCEPT !.parts = searched, !.state = state, !.i = i + skip, !.start = i + skip]
+      Rewound(state) == [q EXCEPT !.i = q.start, !.state = state]
+      Next == [q EXCEPT !.i = @ + 1]
+      \* The states after the host, which each end at the start of a later one.
+      Later(isPath, isSearch) ==
+        CASE isPath /\ IsPlain(q.i, 47) -> Change(q, q.i, "pathname", 0)
+          [] isSearch /\ IsSearch(q.i) -> Change(q, q.i, "search", 1)
+          [] IsPlain(q.i, 35) -> Change(q, q.i, "hash", 1)
+          [] OTHER -> Next
+      compiled == PatternCompile(q.s, Text(q.i), "protocol", PatternPlain)
+      isSpecial == PatternIsSpecial(compiled.s, compiled.v)
+      hasSlashes == IsPlain(q.i + 1, 47) /\ IsPlain(q.i + 2, 47)
+  IN CASE token.kind = "end" ->
+            CASE q.state = "init" ->
+                   (CASE IsPlain(q.start, 35) -> Change(q, q.start, "hash", 1)
+                      [] IsSearch(q.start) -> Change(q, q.start, "search", 1)
+                      [] OTHER -> Change(q, q.start, "pathname", 0))
+              [] q.state = "authority" -> Rewound("hostname")
+              [] OTHER -> Change(q, q.i, "done", 0)
+       [] token.kind = "open" -> [Next EXCEPT !.depth = @ + 1]
+       [] q.depth > 0 /\ token.kind # "close" -> Next
+       [] q.depth > 0 -> [Next EXCEPT !.depth = @ - 1]
+       [] q.state = "init" -> IF IsPlain(q.i, 58) THEN Rewound("protocol") ELSE Next
+       [] q.state = "protocol" ->
+            IF ~IsPlain(q.i, 58) THEN Next
+            ELSE IF ~compiled.ok THEN [q EXCEPT !.ok = FALSE]
+            ELSE Change([q EXCEPT !.isSpecial = isSpecial], q.i, IF hasSlashes \/ isSpecial THEN "authority" ELSE "pathname", IF hasSlashes THEN 3 ELSE 1)
+       [] q.state = "authority" ->
+            (CASE IsPlain(q.i, 64) -> Rewound("username")
+               [] IsPlain(q.i, 47) \/ IsSearch(q.i) \/ IsPlain(q.i, 35) -> Rewound("hostname")
+               [] OTHER -> Next)
+       [] q.state = "username" ->
+            (CASE IsPlain(q.i, 58) -> Change(q, q.i, "password", 1) [] IsPlain(q.i, 64) -> Change(q, q.i, "hostname", 1) [] OTHER -> Next)
+       [] q.state = "password" -> IF IsPlain(q.i, 64) THEN Change(q, q.i, "hostname", 1) ELSE Next
+       [] q.state = "hostname" ->
+            (CASE IsPlain(q.i, 91) -> [Next EXCEPT !.brackets = @ + 1]
+               [] IsPlain(q.i, 93) -> [Next EXCEPT !.brackets = @ - 1]
+               [] IsPlain(q.i, 58) /\ q.brackets = 0 -> Change(q, q.i, "port", 1)
+               [] OTHER -> Later(TRUE, TRUE))
+       [] q.state = "port" -> Later(TRUE, TRUE)
+       [] q.state = "pathname" -> Later(FALSE, TRUE)
+       [] q.state = "search" -> Later(FALSE, FALSE)
+       [] OTHER -> Next
+PatternReadRun(q) == IF ~q.ok \/ q.state = "done" THEN q ELSE PatternReadRun(PatternReadStep(q))
+PatternRead(s, units) ==
+  LET q == PatternReadRun([s |-> s, ok |-> TRUE, units |-> units, tokens |-> PatternTokens(units, 1, <<>>), i |-> 1, start |-> 1, depth |-> 0, brackets |-> 0,
+                           isSpecial |-> FALSE, state |-> "init", parts |-> PatternNothing])
+  IN [ok |-> q.ok, parts |-> IF q.parts.hostname # Empty /\ q.parts.port = Empty THEN [q.parts EXCEPT !.port = <<>>] ELSE q.parts]
+PatternProcess(init, base, isPattern, start) ==
+  LET Given(names) == \E name \in names : init[name] # Empty
+      Part(units) == LET known == WebUrlPart(units) IN IF isPattern THEN PatternEscape(known, PatternTextSet) ELSE known
+      Inherit(parts, name, before, units) == IF Given(before) THEN parts ELSE [parts EXCEPT ![name] = units]
+      parsed == IF base = Empty THEN [ok |-> TRUE, url |-> PatternDummy] ELSE WebParseUrl(base, Empty)
+      url == parsed.url
+      p1 == Inherit(start, "protocol", {"protocol"}, Part(url.scheme))
+      p2 == IF isPattern THEN p1 ELSE Inherit(p1, "username", {"protocol", "hostname", "port", "username"}, url.username)
+      p3 == IF isPattern THEN p2 ELSE Inherit(p2, "password", {"protocol", "hostname", "port", "username", "password"}, url.password)
+      p4 == Inherit(p3, "hostname", {"protocol", "hostname"}, Part(url.host))
+      p5 == Inherit(p4, "port", {"protocol", "hostname", "port"}, WebUrlPart(url.port))
+      p6 == Inherit(p5, "pathname", {"protocol", "hostname", "port", "pathname"}, Part(WebWritePath(url)))
+      p7 == Inherit(p6, "search", {"protocol", "hostname", "port", "pathname", "search"}, Part(url.query))
+      p8 == Inherit(p7, "hash", {"protocol", "hostname", "port", "pathname", "search", "hash"}, Part(url.fragment))
+      parts == IF base = Empty THEN start ELSE p8
+      Stripped(name) ==
+        LET units == init[name] IN
+        CASE name = "protocol" /\ units # <<>> -> IF units[Len(units)] = 58 THEN SubSeq(units, 1, Len(units) - 1) ELSE units
+          [] name = "search" -> WebDropPrefix(units, 63)
+          [] name = "hash" -> WebDropPrefix(units, 35)
+          [] OTHER -> units
+      Encoded(name) ==
+        IF isPattern THEN [ok |-> TRUE, units |-> Stripped(name)] ELSE PatternEncode(name, Stripped(name))
+      scheme == IF init.protocol = Empty THEN [ok |-> TRUE, units |-> WebUrlPart(parts.protocol)] ELSE Encoded("protocol")
+      path == init.pathname
+      isAbsolute == CASE path = <<>> -> FALSE [] path[1] = 47 -> TRUE [] ~isPattern \/ Len(path) < 2 -> FALSE [] OTHER -> path[1] \in {92, 123} /\ path[2] = 47
+      from == Part(WebWritePath(url))
+      slashes == {i \in DOMAIN from : from[i] = 47}
+      whole == IF base = Empty \/ url.isOpaque \/ isAbsolute \/ slashes = {} THEN path
+               ELSE SubSeq(from, 1, CHOOSE i \in slashes : \A j \in slashes : i >= j) \o path
+      Of(name) ==
+        CASE init[name] = Empty -> [ok |-> TRUE, units |-> parts[name]]
+          [] name = "protocol" -> scheme
+          [] name = "port" /\ ~isPattern -> PatternEncodePort(init.port, scheme.units)
+          [] name = "pathname" ->
+               IF isPattern THEN [ok |-> TRUE, units |-> whole]
+               ELSE PatternEncode(IF scheme.units = <<>> \/ scheme.units \in WebSpecialSchemes THEN "pathname" ELSE "opaque", whole)
+          [] OTHER -> Encoded(name)
+      made == [name \in DOMAIN PatternNothing |-> Of(name)]
+  IN IF ~parsed.ok THEN [ok |-> FALSE, parts |-> start]
+     ELSE [ok |-> \A name \in DOMAIN made : made[name].ok, parts |-> [name \in DOMAIN made |-> made[name].units]]
+PatternInit(given) ==
+  LET Of(name) == IF name \in DOMAIN given THEN given[name].value ELSE Empty IN
+  [base |-> Of("baseURL"), parts |-> [name \in DOMAIN PatternNothing |-> Of(name)]]
+PatternCreate(s, input, base, isFolded) ==
+  LET isText == "type" \in DOMAIN input
+      read == PatternRead(s, input.value)
+      init == IF isText THEN [base |-> base, parts |-> read.parts] ELSE PatternInit(input)
+      isBad == IF isText THEN ~read.ok \/ (base = Empty /\ read.parts.protocol = Empty) ELSE base # Empty
+      processed == PatternProcess(init.parts, init.base, TRUE, PatternNothing)
+      starred == [name \in DOMAIN PatternNothing |-> IF processed.parts[name] = Empty THEN <<42>> ELSE processed.parts[name]]
+      parts == IF starred.protocol \in WebSpecialSchemes /\ starred.port = WebDefaultPort(starred.protocol) THEN [starred EXCEPT !.port = <<>>] ELSE starred
+      host == parts.hostname
+      isAddress == IF Len(host) < 2 THEN FALSE ELSE host[1] = 91 \/ (host[1] \in {123, 92} /\ host[2] = 91)
+      Component(acc, name) ==
+        LET isPath == name = "pathname" /\ PatternIsSpecial(acc.s, acc.v.protocol)
+            encoder == CASE name = "hostname" /\ isAddress -> "address" [] name = "pathname" /\ ~isPath -> "opaque" [] OTHER -> name
+            options == CASE name = "hostname" -> PatternHostOptions
+                         [] name \in {"pathname", "search", "hash"} -> [(IF isPath THEN PatternPathOptions ELSE PatternPlain) EXCEPT !.isFolded = isFolded]
+                         [] OTHER -> PatternPlain
+            compiled == PatternCompile(acc.s, parts[name], encoder, options)
+        IN IF ~acc.ok THEN acc ELSE [s |-> compiled.s, ok |-> compiled.ok, v |-> [acc.v EXCEPT ![name] = compiled.v]]
+  IN IF isBad THEN [s |-> s, ok |-> FALSE, v |-> Null]
+     ELSE IF ~processed.ok THEN [s |-> s, ok |-> FALSE, v |-> Null]
+     ELSE WebFold(Component, [s |-> s, ok |-> TRUE, v |-> PatternNothing], PatternParts)
+URLPattern_new(s, this, a) ==
+  LET hasBase == IF Len(a) < 2 \/ a[2] = Absent THEN FALSE ELSE "type" \in DOMAIN a[2]
+      options == IF hasBase THEN IF Len(a) < 3 THEN Absent ELSE a[3] ELSE IF Len(a) < 2 THEN Absent ELSE a[2]
+      isFolded == IF options = Absent THEN FALSE ELSE WebHasOption(options, "ignoreCase")
+      made == PatternCreate(s, IF a = <<>> THEN <<>> ELSE IF a[1] = Absent THEN <<>> ELSE a[1], IF hasBase THEN a[2].value ELSE Empty, isFolded)
+  IN IF ~made.ok THEN ThrowTypeError(s) ELSE Ok(SetSlots(made.s, this, [components |-> made.v]), this)
+PatternMatch(s, this, a) ==
+  LET input == IF a = <<>> THEN <<>> ELSE IF a[1] = Absent THEN <<>> ELSE a[1]
+      isText == "type" \in DOMAIN input
+      hasBase == IF Len(a) < 2 THEN FALSE ELSE a[2] # Absent
+      base == IF hasBase THEN WebParseUrl(a[2].value, Empty) ELSE [ok |-> TRUE, url |-> Empty]
+      parsed == IF base.ok THEN WebParseUrl(input.value, base.url) ELSE base
+      url == parsed.url
+      init == PatternInit(input)
+      processed == IF isText THEN [ok |-> parsed.ok, parts |-> <<>>] ELSE PatternProcess(init.parts, init.base, FALSE, PatternBlank)
+      parts == IF ~isText THEN processed.parts
+               ELSE [protocol |-> url.scheme, username |-> url.username, password |-> url.password, hostname |-> WebUrlPart(url.host), port |-> WebUrlPart(url.port),
+                     pathname |-> WebWritePath(url), search |-> WebUrlPart(url.query), hash |-> WebUrlPart(url.fragment)]
+      components == O(s, this).slots.components
+  IN IF ~isText /\ hasBase THEN [ok |-> FALSE, parts |-> Absent]
+     ELSE IF ~processed.ok THEN [ok |-> TRUE, parts |-> Absent]
+     ELSE [ok |-> TRUE, parts |-> IF \A name \in DOMAIN components : PatternFits(s, components[name].regexp, parts[name]) THEN parts ELSE Absent]
+URLPattern_test(s, this, a) == LET found == PatternMatch(s, this, a) IN IF ~found.ok THEN ThrowTypeError(s) ELSE Ok(s, Bool(found.parts # Absent))
+WebRecord(s, props) == LET o == OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype")) IN [s |-> SetO(o.s, Val(o), WithDataProps(O(o.s, Val(o)), props)), v |-> Val(o)]
+URLPattern_exec(s, this, a) ==
+  LET found == PatternMatch(s, this, a)
+      components == O(s, this).slots.components
+      Component(t, name) ==
+        LET component == components[name]
+            result == RegExpBuiltinExec(t, component.regexp, Str(found.parts[name]))
+            groups == WebRecord(result.s, [i \in DOMAIN component.names |-> <<Str(component.names[i]), Val(Get(result.s, Val(result), Str(IntUnits(i))))>>])
+        IN WebRecord(groups.s, <<<<SV("groups"), groups.v>>, <<SV("input"), Str(found.parts[name])>>>>)
+      Input(t, one) ==
+        IF "type" \in DOMAIN one THEN [s |-> t, v |-> one]
+        ELSE LET keys == SelectSeq(<<<<"baseURL", SV("baseURL")>>, <<"hash", SV("hash")>>, <<"hostname", SV("hostname")>>, <<"password", SV("password")>>, <<"pathname", SV("pathname")>>,
+                                     <<"port", SV("port")>>, <<"protocol", SV("protocol")>>, <<"search", SV("search")>>, <<"username", SV("username")>>>>, LAMBDA key : key[1] \in DOMAIN one)
+             IN WebRecord(t, [i \in DOMAIN keys |-> <<keys[i][2], one[keys[i][1]]>>])
+      first == Input(s, IF a = <<>> THEN <<>> ELSE IF a[1] = Absent THEN <<>> ELSE a[1])
+      hasBase == IF Len(a) < 2 THEN FALSE ELSE a[2] # Absent
+      inputs == CreateArrayFromList(first.s, IF hasBase THEN <<first.v, a[2]>> ELSE <<first.v>>)
+      Step(acc, one) == LET made == Component(acc.s, one[1]) IN [s |-> made.s, props |-> Append(acc.props, <<one[2], made.v>>)]
+      hosts == WebFold(Step, [s |-> inputs.s, props |-> <<>>], <<<<"hash", SV("hash")>>, <<"hostname", SV("hostname")>>>>)
+      rest == WebFold(Step, [s |-> hosts.s, props |-> Append(hosts.props, <<SV("inputs"), Val(inputs)>>)],
+                      <<<<"password", SV("password")>>, <<"pathname", SV("pathname")>>, <<"port", SV("port")>>, <<"protocol", SV("protocol")>>, <<"search", SV("search")>>, <<"username", SV("username")>>>>)
+      result == WebRecord(rest.s, rest.props)
+  IN IF ~found.ok THEN ThrowTypeError(s) ELSE IF found.parts = Absent THEN Ok(s, Null) ELSE Ok(result.s, result.v)
+PatternPartOf(s, this, name) == Ok(s, Str(O(s, this).slots.components[name].text))
+URLPattern_get_protocol(s, this) == PatternPartOf(s, this, "protocol")
+URLPattern_get_username(s, this) == PatternPartOf(s, this, "username")
+URLPattern_get_password(s, this) == PatternPartOf(s, this, "password")
+URLPattern_get_hostname(s, this) == PatternPartOf(s, this, "hostname")
+URLPattern_get_port(s, this) == PatternPartOf(s, this, "port")
+URLPattern_get_pathname(s, this) == PatternPartOf(s, this, "pathname")
+URLPattern_get_search(s, this) == PatternPartOf(s, this, "search")
+URLPattern_get_hash(s, this) == PatternPartOf(s, this, "hash")
+URLPattern_get_hasRegExpGroups(s, this) == LET components == O(s, this).slots.components IN Ok(s, Bool(\E name \in DOMAIN components : components[name].hasGroups))
+ObsMake(s, source) == WebAlloc(s, "Observable", [source |-> source, subscriber |-> Null])
+ObsKeep(s, holder, changed) == SetSlots(s, holder, [memory |-> changed @@ Slots(s, holder).memory])
+ObsCall(s, callback, args) == WebLeaveScript(Call(WebEnterScript(s), callback, Undefined, args))
+ObsNotify(s, callback, args) ==
+  LET r == ObsCall(s, callback, args) IN IF callback = Absent THEN s ELSE IF IsAbrupt(r) THEN WebReportFor(r.s, callback, r.c.value) ELSE r.s
+ObsIsLive(s, v) == LET page == WebPageAt(s, WebHomeOf(s, v)) IN ~page.isClosed
+Observable_new(s, this, a) == Ok(SetSlots(s, this, [source |-> [kind |-> "script", callback |-> a[1]], subscriber |-> Null]), this)
+Subscriber_get_active(s, this) == Ok(s, Bool(Slots(s, this).isActive))
+Subscriber_get_signal(s, this) == Ok(s, Slots(s, this).signal)
+Subscriber_next(s, this, a) == Ok(ObsNext(s, this, a[1]), Undefined)
+Subscriber_error(s, this, a) == Ok(ObsError(s, this, a[1]), Undefined)
+Subscriber_complete(s, this, a) == Ok(ObsComplete(s, this), Undefined)
+Subscriber_addTeardown(s, this, a) ==
+  Ok(CASE ~ObsIsLive(s, this) -> s
+       [] Slots(s, this).isActive -> SetSlots(s, this, [teardowns |-> Append(Slots(s, this).teardowns, a[1])])
+       [] OTHER -> ObsNotify(s, a[1], <<>>), Undefined)
+ObsNext(s, subscriber, v) ==
+  LET slots == Slots(s, subscriber) IN
+  IF ~slots.isActive \/ ~ObsIsLive(s, subscriber) THEN s ELSE WebFold(LAMBDA state, observer : ObsNextFor(state, observer, v), s, slots.observers)
+ObsError(s, subscriber, v) ==
+  LET closed == ObsClose(s, subscriber, Absent) IN
+  CASE ~Slots(s, subscriber).isActive -> WebInPage(s, WebHomeOf(s, subscriber), LAMBDA t : [s |-> WebReport(t, v)]).s
+    [] ~ObsIsLive(s, subscriber) -> s
+    [] OTHER -> WebFold(LAMBDA state, observer : ObsErrorFor(state, observer, v), closed, Slots(closed, subscriber).observers)
+ObsComplete(s, subscriber) ==
+  LET closed == ObsClose(s, subscriber, Absent) IN
+  IF ~Slots(s, subscriber).isActive \/ ~ObsIsLive(s, subscriber) THEN s ELSE WebFold(ObsCompleteFor, closed, Slots(closed, subscriber).observers)
+ObsClose(s, subscriber, reason) ==
+  LET s1 == WebSignalAbort(SetSlots(s, subscriber, [isActive |-> FALSE]), Slots(s, subscriber).signal, reason)
+      teardowns == Slots(s1, subscriber).teardowns
+      Step(state, teardown) == IF ObsIsLive(state, subscriber) THEN ObsNotify(state, teardown, <<>>) ELSE state
+  IN IF ~Slots(s, subscriber).isActive THEN s ELSE WebFold(Step, s1, [i \in DOMAIN teardowns |-> teardowns[Len(teardowns) + 1 - i]])
+Observable_subscribe(s, this, a) ==
+  LET given == a[1]
+      isPlain == given = Absent \/ (IF given = Absent THEN TRUE ELSE "type" \notin DOMAIN given)
+      Read(name) == IF given = Absent THEN Absent ELSE IF ~isPlain THEN IF name = "next" THEN given ELSE Absent ELSE IF name \in DOMAIN given THEN given[name] ELSE Absent
+  IN Ok(ObsSubscribe(s, this, [kind |-> "script", next |-> Read("next"), error |-> Read("error"), complete |-> Read("complete")], ObsSignal(a[2])), Undefined)
+ObsSignal(options) == IF options = Absent THEN Absent ELSE IF "signal" \in DOMAIN options THEN options.signal ELSE Absent
+ObsSubscribe(s, observable, observer, signal) ==
+  LET known == Slots(s, observable).subscriber
+      isShared == IF known = Null THEN FALSE ELSE Slots(s, known).isActive
+      id == WebNextId(s)
+      added == observer @@ [id |-> id.v]
+      controller == WebNewSignal(id.s)
+      made == WebAlloc(controller.s, "Subscriber", [observers |-> <<added>>, teardowns |-> <<>>, signal |-> controller.v, isActive |-> TRUE, memory |-> ObsMemory])
+      subscriber == IF isShared THEN known ELSE made.v
+      s1 == IF isShared THEN SetSlots(id.s, known, [observers |-> Append(Slots(id.s, known).observers, added)]) ELSE SetSlots(made.s, observable, [subscriber |-> made.v])
+      isAborted == IF signal = Absent THEN FALSE ELSE WebIsAborted(s1, signal)
+      s2 == CASE signal = Absent -> s1
+              [] ~isAborted -> WebAddAbort(s1, signal, [kind |-> "subscription", subscriber |-> subscriber, id |-> id.v])
+              [] isShared -> ObsForget(s1, subscriber, id.v)
+              [] OTHER -> ObsClose(s1, subscriber, Slots(s1, signal).reason)
+  IN IF ~ObsIsLive(s, observable) THEN s ELSE IF isShared THEN s2 ELSE ObsStart(s2, subscriber, Slots(s2, observable).source)
+ObsForget(s, subscriber, id) == SetSlots(s, subscriber, [observers |-> SelectSeq(Slots(s, subscriber).observers, LAMBDA observer : observer.id # id)])
+ObsAborted(s, signal, algorithm) ==
+  LET reason == Slots(s, signal).reason
+      left == ObsForget(s, algorithm.subscriber, algorithm.id)
+      closed == IteratorClose(s, algorithm.iterator, NormalCompletion(Undefined))
+  IN CASE algorithm.kind = "subscription" ->
+            IF ~Slots(s, algorithm.subscriber).isActive THEN s
+            ELSE IF Slots(left, algorithm.subscriber).observers = <<>> THEN ObsClose(left, algorithm.subscriber, reason) ELSE left
+       [] algorithm.kind = "observed" -> StreamReject(s, algorithm.promise, reason)
+       [] algorithm.kind = "inspect" -> ObsNotify(s, algorithm.callback, <<reason>>)
+       [] Slots(s, algorithm.subscriber).memory.isDone -> s
+       [] algorithm.kind = "iterator" -> IF IsAbrupt(closed) THEN ObsError(closed.s, algorithm.subscriber, closed.c.value) ELSE closed.s
+       [] algorithm.kind = "asyncIterator" -> ObsCloseAsync(s, algorithm.iterator)
+ObsCloseAsync(s, iterator) ==
+  LET method == GetMethod(s, iterator.iterator, SV("return"))
+      called == ObsCallOn(method.s, Val(method), iterator.iterator)
+      result == StreamResolved(called.s, Val(called))
+  IN IF IsAbrupt(method) THEN StreamRejected(method.s, method.c.value).s
+     ELSE IF Val(method) = Undefined THEN method.s
+     ELSE IF IsAbrupt(called) THEN StreamRejected(called.s, called.c.value).s
+     ELSE StreamThen(result.s, result.v, "obsReturned", "", Undefined).s
+ObsCallOn(s, method, this) == WebLeaveScript(Call(WebEnterScript(s), method, this, <<>>))
+ObsFrom(s, v) ==
+  LET async == GetMethod(s, v, SymAsyncIterator)
+      sync == GetMethod(async.s, v, SymIterator)
+      Of(state, kind) == LET made == ObsMake(state, [kind |-> kind, value |-> v]) IN Ok(made.s, made.v)
+  IN CASE ~IsObject(v) -> ThrowTypeError(s)
+       [] WebIs(s, v, "Observable") -> Ok(s, v)
+       [] IsAbrupt(async) -> async
+       [] Val(async) # Undefined -> Of(async.s, "async")
+       [] IsAbrupt(sync) -> sync
+       [] Val(sync) # Undefined -> Of(sync.s, "iterable")
+       [] IsPromise(sync.s, v) -> Of(sync.s, "promise")
+       [] OTHER -> ThrowTypeError(sync.s)
+Observable_from(s, this, a) == ObsFrom(s, a[1])
+ObsStart(s, subscriber, source) ==
+  LET signal == Slots(s, subscriber).signal
+      isAborted == WebIsAborted(s, signal)
+      called == ObsCall(s, source.callback, <<subscriber>>)
+      iterator == GetIterator(s, source.value, IF source.kind = "async" THEN "async" ELSE "sync")
+      Aborts(state, algorithm) == WebAddAbort(state, signal, algorithm)
+      held == Aborts(iterator.s, [kind |-> IF source.kind = "async" THEN "asyncIterator" ELSE "iterator", subscriber |-> subscriber, iterator |-> Val(iterator), id |-> 0])
+      listener == [type |-> source.type, callback |-> [type |-> "observable", subscriber |-> subscriber], capture |-> source.capture, passive |-> source.passive, once |-> FALSE, signal |-> signal]
+      notified == ObsSubscribe(s, source.notifier, [kind |-> "stop", to |-> subscriber], signal)
+      ready == ObsKeep(s, subscriber, [left |-> source.amount])
+      begun == IF source.begin = Absent THEN Ok(s, Undefined) ELSE ObsCall(s, source.begin, <<>>)
+      watched == IF source.abort = Absent THEN begun.s ELSE Aborts(begun.s, [kind |-> "inspect", callback |-> source.abort, id |-> 0])
+      Mirror(state, observer) == ObsSubscribe(state, source.from, observer @@ [to |-> subscriber], signal)
+  IN CASE source.kind = "script" -> IF IsAbrupt(called) THEN ObsError(called.s, subscriber, called.c.value) ELSE called.s
+       [] source.kind = "events" -> IF isAborted THEN s ELSE WebAddListener(s, source.target, listener).s
+       [] source.kind = "promise" -> StreamUpon(s, source.value, "obsKept", "obsFailed", [subscriber |-> subscriber, iterator |-> Undefined])
+       [] source.kind \in {"async", "iterable"} ->
+            IF isAborted THEN s
+            ELSE IF IsAbrupt(iterator) THEN ObsError(iterator.s, subscriber, iterator.c.value)
+            ELSE IF WebIsAborted(iterator.s, signal) THEN iterator.s
+            ELSE IF source.kind = "async" THEN ObsPull(held, subscriber, Val(iterator)) ELSE ObsDrain(held, subscriber, Val(iterator))
+       [] source.kind = "until" -> IF Slots(notified, subscriber).isActive THEN Mirror(notified, [kind |-> "pass"]) ELSE notified
+       [] source.kind = "take" /\ source.amount = 0 -> ObsComplete(s, subscriber)
+       [] source.kind \in {"take", "drop"} -> Mirror(ready, [kind |-> source.kind])
+       [] source.kind = "inspect" ->
+            IF IsAbrupt(begun) THEN ObsError(begun.s, subscriber, begun.c.value)
+            ELSE Mirror(watched, [kind |-> "inspect", next |-> source.next, error |-> source.error, complete |-> source.complete])
+       [] source.kind = "finally" -> Mirror(Subscriber_addTeardown(s, subscriber, <<source.callback>>).s, [kind |-> "pass"])
+       [] OTHER -> Mirror(s, [kind |-> source.kind, callback |-> source.callback])
+ObsDrain(s, subscriber, iterator) ==
+  LET next == IteratorStepValue(s, iterator)
+      ended == ObsKeep(next.s, subscriber, [isDone |-> TRUE])
+      s1 == ObsNext(next.s, subscriber, Val(next).value)
+  IN IF IsAbrupt(next) THEN ObsError(ended, subscriber, next.c.value)
+     ELSE IF Val(next).done THEN ObsComplete(ended, subscriber)
+     ELSE IF WebIsAborted(s1, Slots(s1, subscriber).signal) THEN s1 ELSE ObsDrain(s1, subscriber, Val(next).iterator)
+ObsPull(s, subscriber, iterator) ==
+  LET next == IteratorNext(s, iterator, <<>>)
+      promise == IF IsAbrupt(next) THEN StreamRejected(ObsKeep(next.s, subscriber, [isDone |-> TRUE]), next.c.value) ELSE StreamResolved(next.s, Val(next))
+  IN IF WebIsAborted(s, Slots(s, subscriber).signal) THEN s ELSE StreamUpon(promise.s, promise.v, "obsPulled", "obsFailed", [subscriber |-> subscriber, iterator |-> iterator])
+ObsPulled(s, subscriber, iterator, result) ==
+  LET done == IteratorComplete(s, result)
+      value == Get(done.s, result, SV("value"))
+      Ended(state) == ObsKeep(state, subscriber, [isDone |-> TRUE])
+      bad == StreamTypeError(s)
+  IN IF ~IsObject(result) THEN ObsError(Ended(bad.s), subscriber, bad.v)
+     ELSE IF IsAbrupt(done) THEN ObsError(Ended(done.s), subscriber, done.c.value)
+     ELSE IF Val(done) THEN ObsComplete(Ended(done.s), subscriber)
+     ELSE IF IsAbrupt(value) THEN ObsError(Ended(value.s), subscriber, value.c.value)
+     ELSE ObsPull(ObsNext(value.s, subscriber, Val(value)), subscriber, iterator)
+ObsStep(s, name, data, args) ==
+  LET v == Arg(args, 1) IN
+  CASE name = "obsKept" -> Ok(ObsComplete(ObsNext(s, data.subscriber, v), data.subscriber), Undefined)
+    [] name = "obsFailed" -> Ok(ObsError(s, data.subscriber, v), Undefined)
+    [] name = "obsPulled" -> Ok(ObsPulled(s, data.subscriber, data.iterator, v), Undefined)
+    [] name = "obsReturned" -> IF IsObject(v) THEN Ok(s, Undefined) ELSE ThrowTypeError(s)
+ObsNextFor(s, observer, v) ==
+  LET to == observer.to
+      memory == Slots(s, to).memory
+      cell == observer.cell
+      kept == Slots(s, cell).memory
+      index == IntV(IF "cell" \in DOMAIN observer THEN kept.index ELSE memory.index)
+      r == ObsCall(s, observer.callback, <<v, index>>)
+      failed == IsAbrupt(r)
+      \* The state after a callback for the subscriber to, and for a cell.
+      moved == ObsKeep(r.s, to, [index |-> memory.index + 1])
+      counted == ObsKeep(r.s, cell, [index |-> kept.index + 1])
+      isTrue == ToBooleanValue(Val(r))
+      Settle(state, value) == WebSignalAbort(StreamResolve(state, observer.promise, value), observer.controller, Absent)
+      Refuse(state, value) == WebSignalAbort(StreamReject(state, observer.promise, value), observer.controller, value)
+      dropped == ObsKeep(s, to, [left |-> memory.left - 1])
+      taken == ObsNext(s, to, v)
+      left == Slots(taken, to).memory.left - 1
+      s1 == ObsKeep(taken, to, [left |-> left])
+      folded == ObsCall(s, observer.callback, <<kept.value, v, index>>)
+      seen == IF observer.next = Absent THEN Ok(s, Undefined) ELSE ObsCall(s, observer.next, <<v>>)
+      inner == WebNewSignal(IF memory.inner = Null THEN s ELSE WebSignalAbort(s, memory.inner, Absent))
+  IN CASE observer.kind = "script" -> ObsNotify(s, observer.next, <<v>>)
+       [] observer.kind \in {"pass", "catch", "switchInner", "flatInner"} -> ObsNext(s, to, v)
+       [] observer.kind = "stop" -> ObsComplete(s, to)
+       [] observer.kind = "map" -> IF failed THEN ObsError(r.s, to, r.c.value) ELSE ObsNext(moved, to, Val(r))
+       [] observer.kind = "filter" -> IF failed THEN ObsError(r.s, to, r.c.value) ELSE IF isTrue THEN ObsNext(moved, to, v) ELSE moved
+       [] observer.kind = "take" -> IF left = 0 THEN ObsComplete(s1, to) ELSE s1
+       [] observer.kind = "drop" -> IF memory.left > 0 THEN dropped ELSE taken
+       [] observer.kind = "flatMap" ->
+            IF memory.isBusy THEN ObsKeep(s, to, [queue |-> Append(memory.queue, v)]) ELSE ObsInner(ObsKeep(s, to, [isBusy |-> TRUE]), observer, v, <<>>)
+       [] observer.kind = "switchMap" -> ObsInner(ObsKeep(inner.s, to, [inner |-> inner.v]), observer, v, <<inner.v>>)
+       [] observer.kind = "inspect" -> IF IsAbrupt(seen) THEN ObsError(ObsUnwatch(seen.s, to), to, seen.c.value) ELSE ObsNext(seen.s, to, v)
+       [] observer.kind = "toArray" -> ObsKeep(s, cell, [queue |-> Append(kept.queue, v)])
+       [] observer.kind = "last" -> ObsKeep(s, cell, [value |-> v, hasValue |-> TRUE])
+       [] observer.kind = "first" -> Settle(s, v)
+       [] observer.kind = "reduce" ->
+            IF ~kept.hasValue THEN ObsKeep(s, cell, [value |-> v, hasValue |-> TRUE, index |-> kept.index + 1])
+            ELSE IF IsAbrupt(folded) THEN Refuse(folded.s, folded.c.value) ELSE ObsKeep(folded.s, cell, [value |-> Val(folded), index |-> kept.index + 1])
+       [] failed -> Refuse(r.s, r.c.value)
+       [] observer.kind = "every" /\ ~isTrue -> Settle(counted, False)
+       [] observer.kind = "some" /\ isTrue -> Settle(counted, True)
+       [] observer.kind = "find" /\ isTrue -> Settle(counted, v)
+       [] OTHER -> counted
+ObsErrorFor(s, observer, v) ==
+  LET to == observer.to
+      s1 == ObsUnwatch(s, to)
+      seen == IF observer.error = Absent THEN Ok(s1, Undefined) ELSE ObsCall(s1, observer.error, <<v>>)
+  IN CASE observer.kind = "script" -> IF observer.error = Absent THEN WebReport(s, v) ELSE ObsNotify(s, observer.error, <<v>>)
+       [] "promise" \in DOMAIN observer -> StreamReject(s, observer.promise, v)
+       [] observer.kind = "stop" -> ObsComplete(s, to)
+       [] observer.kind = "inspect" -> ObsError(seen.s, to, IF IsAbrupt(seen) THEN seen.c.value ELSE v)
+       [] observer.kind = "catch" -> ObsInner(s, observer, v, <<>>)
+       [] OTHER -> ObsError(s, to, v)
+ObsCompleteFor(s, observer) ==
+  LET to == observer.to
+      memory == Slots(s, to).memory
+      kept == Slots(s, observer.cell).memory
+      ended == ObsKeep(s, to, [isOver |-> TRUE])
+      s1 == ObsUnwatch(s, to)
+      seen == IF observer.complete = Absent THEN Ok(s1, Undefined) ELSE ObsCall(s1, observer.complete, <<>>)
+      array == CreateArrayFromList(s, kept.queue)
+      Settle(state, value) == StreamResolve(state, observer.promise, value)
+      Refuse(error) == StreamReject(error.s, observer.promise, error.c.value)
+  IN CASE observer.kind = "script" -> ObsNotify(s, observer.complete, <<>>)
+       [] observer.kind = "stop" -> s
+       [] observer.kind = "flatMap" -> IF ~memory.isBusy /\ memory.queue = <<>> THEN ObsComplete(ended, to) ELSE ended
+       [] observer.kind = "switchMap" -> IF memory.inner = Null THEN ObsComplete(ended, to) ELSE ended
+       [] observer.kind = "flatInner" ->
+            IF memory.queue # <<>> THEN ObsInner(ObsKeep(s, to, [queue |-> Tail(memory.queue)]), [observer EXCEPT !.kind = "flatMap"], Head(memory.queue), <<>>)
+            ELSE LET idle == ObsKeep(s, to, [isBusy |-> FALSE]) IN IF memory.isOver THEN ObsComplete(idle, to) ELSE idle
+       [] observer.kind = "switchInner" -> IF memory.isOver THEN ObsComplete(s, to) ELSE ObsKeep(s, to, [inner |-> Null])
+       [] observer.kind = "inspect" -> IF IsAbrupt(seen) THEN ObsError(seen.s, to, seen.c.value) ELSE ObsComplete(seen.s, to)
+       [] observer.kind = "toArray" -> Settle(array.s, Val(array))
+       [] observer.kind = "last" -> IF kept.hasValue THEN Settle(s, kept.value) ELSE Refuse(ThrowError(s, "RangeError"))
+       [] observer.kind = "first" -> Refuse(ThrowError(s, "RangeError"))
+       [] observer.kind = "reduce" -> IF kept.hasValue THEN Settle(s, kept.value) ELSE Refuse(ThrowTypeError(s))
+       [] observer.kind = "every" -> Settle(s, True)
+       [] observer.kind = "some" -> Settle(s, False)
+       [] observer.kind \in {"find", "forEach"} -> Settle(s, Undefined)
+       [] OTHER -> ObsComplete(s, to)
+ObsUnwatch(s, subscriber) ==
+  LET signal == Slots(s, subscriber).signal IN SetSlots(s, signal, [algorithms |-> SelectSeq(Slots(s, signal).algorithms, LAMBDA algorithm : algorithm.kind # "inspect")])
+ObsInner(s, observer, v, signals) ==
+  LET to == observer.to
+      isCatch == observer.kind = "catch"
+      memory == Slots(s, to).memory
+      r == ObsCall(s, observer.callback, IF isCatch THEN <<v>> ELSE <<v, IntV(memory.index)>>)
+      from == ObsFrom(ObsKeep(r.s, to, [index |-> memory.index + 1]), Val(r))
+      made == WebNewSignal(from.s)
+      own == Slots(from.s, to).signal
+      joined == WebAnySignal(made.s, made.v, Append(signals, own))
+      inner == [kind |-> CASE isCatch -> "pass" [] observer.kind = "flatMap" -> "flatInner" [] OTHER -> "switchInner", to |-> to, callback |-> observer.callback]
+  IN IF IsAbrupt(r) THEN ObsError(r.s, to, r.c.value)
+     ELSE IF IsAbrupt(from) THEN ObsError(from.s, to, from.c.value)
+     ELSE IF signals = <<>> THEN ObsSubscribe(from.s, Val(from), inner, own) ELSE ObsSubscribe(joined.s, Val(from), inner, Val(joined))
+ObsDerive(s, this, kind, callback) == LET made == ObsMake(s, [kind |-> kind, from |-> this, callback |-> callback]) IN Ok(made.s, made.v)
+Observable_map(s, this, a) == ObsDerive(s, this, "map", a[1])
+Observable_filter(s, this, a) == ObsDerive(s, this, "filter", a[1])
+Observable_flatMap(s, this, a) == ObsDerive(s, this, "flatMap", a[1])
+Observable_switchMap(s, this, a) == ObsDerive(s, this, "switchMap", a[1])
+Observable_catch(s, this, a) == ObsDerive(s, this, "catch", a[1])
+Observable_finally(s, this, a) == ObsDerive(s, this, "finally", a[1])
+ObsAmount(s, this, kind, v) ==
+  LET amount == IF NumLess(NumFromInt(2147483646), v.value) THEN 2147483647 ELSE NumToInt(v.value)
+      made == ObsMake(s, [kind |-> kind, from |-> this, amount |-> amount])
+  IN Ok(made.s, made.v)
+Observable_take(s, this, a) == ObsAmount(s, this, "take", a[1])
+Observable_drop(s, this, a) == ObsAmount(s, this, "drop", a[1])
+Observable_takeUntil(s, this, a) ==
+  LET notifier == ObsFrom(s, a[1])
+      made == ObsMake(notifier.s, [kind |-> "until", from |-> this, notifier |-> Val(notifier)])
+  IN IF IsAbrupt(notifier) THEN notifier ELSE Ok(made.s, made.v)
+Observable_inspect(s, this, a) ==
+  LET given == a[1]
+      isCallback == IF given = Absent THEN FALSE ELSE "type" \in DOMAIN given
+      Read(name) == IF given = Absent THEN Absent ELSE IF isCallback THEN IF name = "next" THEN given ELSE Absent ELSE IF name \in DOMAIN given THEN given[name] ELSE Absent
+      made == ObsMake(s, [kind |-> "inspect", from |-> this, next |-> Read("next"), error |-> Read("error"), complete |-> Read("complete"), begin |-> Read("subscribe"), abort |-> Read("abort")])
+  IN Ok(made.s, made.v)
+EventTarget_when(s, this, a) ==
+  LET options == a[2]
+      Read(name, missing) == IF options = Absent THEN missing ELSE IF name \in DOMAIN options THEN options[name] ELSE missing
+      made == ObsMake(s, [kind |-> "events", target |-> this, type |-> a[1].value, capture |-> Read("capture", False) = True, passive |-> Read("passive", Null)])
+  IN IF ObsIsLive(s, this) THEN Ok(made.s, made.v) ELSE Ok(s, Undefined)
+ObsPromise(s, this, kind, callback, memory, options) ==
+  LET promise == StreamNewPromise(s)
+      given == ObsSignal(options)
+      isStopping == kind \notin {"toArray", "last"}
+      controller == WebNewSignal(promise.s)
+      made == WebNewSignal(controller.s)
+      joined == WebAnySignal(made.s, made.v, IF given = Absent THEN <<controller.v>> ELSE <<controller.v, given>>)
+      signal == IF isStopping THEN Val(joined) ELSE given
+      s1 == IF isStopping THEN joined.s ELSE promise.s
+      cell == Alloc(IF signal = Absent THEN s1 ELSE WebAddAbort(s1, signal, [kind |-> "observed", promise |-> promise.v, id |-> 0]), MakeObject(Null, "cell", [memory |-> memory]))
+      observer == [kind |-> kind, promise |-> promise.v, cell |-> cell.v, controller |-> controller.v, callback |-> callback]
+      isAborted == IF signal = Absent THEN FALSE ELSE WebIsAborted(s1, signal)
+  IN IF isAborted THEN Ok(StreamReject(s1, promise.v, Slots(s1, signal).reason), promise.v) ELSE Ok(ObsSubscribe(cell.s, this, observer, signal), promise.v)
+Observable_toArray(s, this, a) == ObsPromise(s, this, "toArray", Absent, ObsMemory, a[1])
+Observable_forEach(s, this, a) == ObsPromise(s, this, "forEach", a[1], ObsMemory, a[2])
+Observable_every(s, this, a) == ObsPromise(s, this, "every", a[1], ObsMemory, a[2])
+Observable_first(s, this, a) == ObsPromise(s, this, "first", Absent, ObsMemory, a[1])
+Observable_last(s, this, a) == ObsPromise(s, this, "last", Absent, ObsMemory, a[1])
+Observable_find(s, this, a) == ObsPromise(s, this, "find", a[1], ObsMemory, a[2])
+Observable_some(s, this, a) == ObsPromise(s, this, "some", a[1], ObsMemory, a[2])
+Observable_reduce(s, this, a) ==
+  ObsPromise(s, this, "reduce", a[1], IF a[2] = Absent THEN ObsMemory ELSE [ObsMemory EXCEPT !.value = a[2], !.hasValue = TRUE], a[3])
+Window_get_cookieStore(s, this) == LET r == WebSame(s, this, "cookieStore", "CookieStore", [listeners |-> <<>>, handlers |-> <<>>]) IN [r EXCEPT !.s = SetWebState(r.s, [hasCookieStore |-> TRUE])]
+CookieUrl(s, id) ==
+  WebInPage(s, id, LAMBDA t : [s |-> t, v |-> LET made == WebPageAt(t, id).created IN IF made = Absent THEN WebOriginUrl(t) ELSE WebParseUrl(made, Empty).url]).v
+CookieFind(s, url, name) ==
+  LET found == WebCookiesSorted(SelectSeq(WebCookies(s, url), LAMBDA cookie : ~cookie.isHttpOnly /\ (name = Absent \/ WebUtf8Decode(cookie.name) = WebCookieTrim(name))))
+  IN [i \in DOMAIN found |-> [name |-> Str(WebUtf8Decode(found[i].name)), value |-> Str(WebUtf8Decode(found[i].value))]]
+CookieObjects(s, items) ==
+  WebFold(LAMBDA acc, item : LET made == WebRecord(acc.s, (IF "name" \in DOMAIN item THEN <<<<SV("name"), item.name>>>> ELSE <<>>)
+                                                           \o <<<<SV("value"), IF "value" \in DOMAIN item THEN item.value ELSE Undefined>>>>) IN [s |-> made.s, v |-> Append(acc.v, made.v)],
+          [s |-> s, v |-> <<>>], items)
+CookieLater(s, value) ==
+  LET promise == StreamNewPromise(s) IN Ok(WebAddTimer(promise.s, NumFromInt(0), [kind |-> "resolve", promise |-> promise.v, value |-> value]).s, promise.v)
+CookieRefuse(s, name) == LET e == WebException(s, name, N("The operation is insecure.")) IN StreamAsResult(StreamRejected(e.s, e.v))
+CookieIsOpaque(s, this) == LET id == WebHomeOf(s, this) IN WebPageAt(s, id).isClosed \/ CookieUrl(s, id).scheme \notin {N("http"), N("https")}
+CookieGet(s, this, given, isAll) ==
+  LET id == WebHomeOf(s, this)
+      isName == IF given = Absent THEN FALSE ELSE "type" \in DOMAIN given
+      Read(key) == IF given = Absent \/ isName THEN Absent ELSE IF key \in DOMAIN given THEN given[key].value ELSE Absent
+      name == IF isName THEN given.value ELSE Read("name")
+      own == CookieUrl(s, id)
+      parsed == WebInPage(s, id, LAMBDA t : [s |-> t, v |-> WebParseUrl(Read("url"), WebBaseUrl(t, WebPage(t).document))]).v
+      isBad == IF Read("url") = Absent THEN FALSE ELSE IF ~parsed.ok THEN TRUE ELSE WebWriteUrlWithout(parsed.url) # WebWriteUrlWithout(own)
+      items == CookieFind(s, own, name)
+      made == CookieObjects(s, IF isAll \/ Len(items) < 2 THEN items ELSE <<items[1]>>)
+      array == CreateArrayFromList(made.s, made.v)
+  IN CASE CookieIsOpaque(s, this) -> CookieRefuse(s, "SecurityError")
+       [] isBad \/ (~isAll /\ ~isName /\ name = Absent /\ Read("url") = Absent) -> StreamAsResult(StreamRejectType(s))
+       [] isAll -> CookieLater(array.s, Val(array))
+       [] OTHER -> CookieLater(made.s, IF made.v = <<>> THEN Null ELSE made.v[1])
+CookieStore_get(s, this, a) == CookieGet(s, this, IF a = <<>> THEN Absent ELSE a[1], FALSE)
+CookieStore_getAll(s, this, a) == CookieGet(s, this, IF a = <<>> THEN Absent ELSE a[1], TRUE)
+CookiePut(s, this, given) ==
+  LET url == CookieUrl(s, WebHomeOf(s, this))
+      name == WebUtf8Encode(WebCookieTrim(given.name))
+      value == WebUtf8Encode(WebCookieTrim(given.value))
+      host == WebUrlPart(url.host)
+      Bad(units) == \E i \in DOMAIN units : units[i] = 59 \/ (units[i] < 32 /\ units[i] # 9) \/ units[i] = 127
+      Starts(units, prefix) == LET lower == WebLower(units) IN Len(lower) >= Len(prefix) /\ SubSeq(lower, 1, Len(prefix)) = prefix
+      isBare == name = <<>> /\ (61 \in Range(value) \/ value = <<>> \/ \E prefix \in {N("__host-"), N("__http-"), N("__secure-")} : Starts(value, prefix))
+      isHost == Starts(name, N("__host-"))
+      domain == IF given.domain = Absent THEN <<>> ELSE WebParseHost(given.domain, FALSE)
+      isBadDomain == IF given.domain = Absent THEN FALSE
+                     ELSE IF given.domain = <<>> \/ isHost \/ domain = Absent THEN TRUE
+                     ELSE given.domain[1] = 46 \/ ~WebHostWithin(host, domain) \/ (domain # host /\ 46 \notin Range(domain)) \/ Len(domain) > 1024
+      path == IF given.path = <<>> THEN WebDefaultPath(url) ELSE given.path
+      isBadPath == path[1] # 47 \/ (path # <<47>> /\ isHost) \/ Len(WebUtf8Encode(path)) > 1024
+      isBad == \/ Bad(name) \/ Bad(value) \/ 61 \in Range(name) \/ isBare \/ Starts(name, N("__host-http-")) \/ Starts(name, N("__http-"))
+               \/ Len(name) + Len(value) > 4096 \/ isBadDomain \/ (given.expires # Absent /\ given.maxAge # Absent) \/ isBadPath
+      attributes == (IF given.domain = Absent THEN <<>> ELSE <<<<N("domain"), domain>>>>)
+                    \o (IF given.expires = Absent THEN <<>> ELSE <<<<N("expires"), CookieDate(given.expires)>>>>)
+                    \o (IF given.maxAge = Absent THEN <<>> ELSE <<<<N("max-age"), NumToString(given.maxAge)>>>>)
+                    \o <<<<N("path"), WebUtf8Encode(path)>>, <<N("secure"), <<>>>>, <<N("samesite"), given.site>>>> \o (IF given.isPartitioned THEN <<<<N("partitioned"), <<>>>>>> ELSE <<>>)
+  IN IF CookieIsOpaque(s, this) THEN CookieRefuse(s, "SecurityError")
+     ELSE IF isBad THEN StreamAsResult(StreamRejectType(s))
+     ELSE CookieLater(WebStoreCookie(s, url, name, value, attributes, FALSE), Undefined)
+CookieDate(ms) ==
+  LET least == NumFromString(N("-11644473600000"))
+      most == NumFromString(N("253402300799999"))
+      f == DateFields(IF NumLess(ms, least) THEN least ELSE IF NumLess(most, ms) THEN most ELSE MathFloor(ms))
+  IN N("Thu, ") \o WebTwoDigits(f.date) \o <<32>> \o WebMonthNames[f.month + 1] \o <<32>> \o WebPadded(f.year, 4) \o <<32>> \o WebTwoDigits(f.hour) \o <<58>> \o WebTwoDigits(f.minute) \o <<58>> \o WebTwoDigits(f.second) \o N(" GMT")
+NumFromString(units) == StrToNum(units)
+CookieMembers(init) ==
+  LET Read(key, missing) == IF key \in DOMAIN init THEN IF init[key] = Null THEN missing ELSE init[key].value ELSE missing
+      isPartitioned == IF "partitioned" \in DOMAIN init THEN init["partitioned"] = True ELSE FALSE
+  IN [name |-> Read("name", <<>>), value |-> Read("value", <<>>), expires |-> Read("expires", Absent), domain |-> Read("domain", Absent), path |-> Read("path", <<47>>),
+      site |-> Read("sameSite", N("strict")), isPartitioned |-> isPartitioned, maxAge |-> Read("maxAge", Absent)]
+CookieStore_set(s, this, a) ==
+  CookiePut(s, this, IF "type" \in DOMAIN a[1] THEN [CookieStart EXCEPT !.name = a[1].value, !.value = a[2].value] ELSE CookieMembers(a[1]))
+CookieStore_delete(s, this, a) ==
+  LET given == IF "type" \in DOMAIN a[1] THEN [CookieStart EXCEPT !.name = a[1].value] ELSE CookieMembers(a[1])
+  IN CookiePut(s, this, [given EXCEPT !.value = IF WebCookieTrim(given.name) = <<>> THEN N("deleted") ELSE <<>>, !.maxAge = PosZero])
+CookieChanged(s, cookie, isGone) ==
+  LET item == IF isGone THEN [name |-> Str(WebUtf8Decode(cookie.name))] ELSE [name |-> Str(WebUtf8Decode(cookie.name)), value |-> Str(WebUtf8Decode(cookie.value))]
+      Tell(state, id) ==
+        LET page == WebPageAt(state, id)
+            store == WebSlotOr(state, WebWindowAt(state, id), "cookieStore", Null)
+        IN IF page.isClosed \/ store = Null THEN state
+           ELSE IF ~WebCookieFits(cookie, CookieUrl(state, id)) THEN state
+           ELSE WebInPage(state, id, LAMBDA t : WebAddTimer(t, NumFromInt(0), [kind |-> "event", target |-> store, iface |-> "CookieChangeEvent", type |-> N("change"),
+                                                                               init |-> [changed |-> IF isGone THEN <<>> ELSE <<item>>, deleted |-> IF isGone THEN <<item>> ELSE <<>>]])).s
+  IN IF cookie.isHttpOnly \/ ~WebState(s).hasCookieStore THEN s ELSE WebFold(Tell, s, [id \in 1..Len(s.realms) |-> id])
+CookieEventList(s, this, name, key) ==
+  LET init == Slots(s, this).init
+      made == CookieObjects(s, IF name \in DOMAIN init THEN init[name] ELSE <<>>)
+  IN IF key \in DOMAIN Slots(s, this) THEN Ok(s, Slots(s, this)[key]) ELSE WebKeptArray(made.s, this, key, made.v)
+CookieChangeEvent_get_changed(s, this) == CookieEventList(s, this, "changed", "changedCookies")
+CookieChangeEvent_get_deleted(s, this) == CookieEventList(s, this, "deleted", "deletedCookies")
 ====

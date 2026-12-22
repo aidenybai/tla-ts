@@ -66,7 +66,7 @@ WebNavigatePage(s, id, url) ==
        [] OTHER -> WebNavigateTo(s, id, WebWriteUrl(url), [type |-> resource.type, charset |-> resource.charset, text |-> resource.text])
 WebRunNavigation(s, task) ==
   LET doc == WebNewPageDocument(s, task.url)
-      s1 == SetWebPage(SetSlots(doc.s, doc.v, [readiness |-> "loading", isSrcdoc |-> task.url = N("about:srcdoc")]), [isInitial |-> FALSE, born |-> WebState(s).time])
+      s1 == SetWebPage(SetSlots(doc.s, doc.v, [readiness |-> "loading", isSrcdoc |-> task.url = N("about:srcdoc")]), [isInitial |-> FALSE, born |-> WebState(s).time, created |-> IF task.url[1] = 97 THEN Absent ELSE task.url])
   IN IF WebPage(s).navigation # task.navigation THEN s ELSE IF ~WebPage(s).isInitial THEN WebStopWhere("a page's second document")
      ELSE WebParsePage(s1, doc.v, task.markup)
 

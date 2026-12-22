@@ -9,13 +9,45 @@ WebLeaveScript(r) ==
   IN [r EXCEPT !.s = WebCheckpoint(s)]
 WebCheckpoint(s) ==
   IF WebState(s).depth > 0 \/ WebState(s).isCheckpoint THEN s
-  ELSE SetWebState(WebRunJobs(SetWebState(s, [isCheckpoint |-> TRUE])), [isCheckpoint |-> FALSE])
+  ELSE WebNotifyRejected(SetWebState(WebRunJobs(SetWebState(s, [isCheckpoint |-> TRUE])), [isCheckpoint |-> FALSE]))
+\* Notifies about rejected promises (HTML §8.1.4.7), where the agent's rejecting are the pages that have some.
+WebNotifyRejected(s) ==
+  LET pages == WebState(s).rejecting
+      Of(state, id) ==
+        LET page == WebPageAt(state, id)
+            fresh == SelectSeq(page.rejected, LAMBDA promise : ~Slots(state, promise).isHandled)
+            handled == SelectSeq(page.outstanding, LAMBDA promise : Slots(state, promise).isHandled)
+            Queue(t, name, promises) ==
+              IF promises = <<>> THEN t
+              ELSE WebInPage(t, id, LAMBDA inner : WebAddTimer(inner, NumFromInt(0), [kind |-> name, promises |-> promises])).s
+            left == SelectSeq(page.outstanding, LAMBDA promise : ~Slots(state, promise).isHandled)
+            s1 == SetWebPageAt(state, id, [rejected |-> <<>>, outstanding |-> left])
+        IN [s |-> Queue(Queue(s1, "rejectionHandled", handled), "rejected", fresh), isLeft |-> left # <<>>]
+      Step(acc, id) == LET one == Of(acc.s, id) IN [s |-> one.s, pages |-> IF one.isLeft THEN Append(acc.pages, id) ELSE acc.pages]
+      done == WebFold(Step, [s |-> s, pages |-> <<>>], pages)
+  IN IF pages = <<>> THEN s ELSE SetWebState(done.s, [rejecting |-> done.pages])
+WebRejecting(s, id) == IF id \in Range(WebState(s).rejecting) THEN s ELSE SetWebState(s, [rejecting |-> Append(WebState(s).rejecting, id)])
+WebRunRejected(s, promises) ==
+  LET Step(state, promise) ==
+        LET slots == Slots(state, promise)
+            fired == WebFireWith(state, Intrinsic(state, "GlobalObject"), "PromiseRejectionEvent", N("unhandledrejection"), [cancelable |-> True, promise |-> promise, reason |-> slots.result])
+            s1 == IF Val(fired) = True THEN SetWebState(fired.s, [errors |-> Append(WebState(fired.s).errors, slots.result)]) ELSE fired.s
+        IN IF slots.isHandled THEN state
+           ELSE IF Slots(s1, promise).isHandled THEN s1
+           ELSE WebRejecting(SetWebPage(s1, [outstanding |-> Append(WebPage(s1).outstanding, promise)]), s1.realmId)
+  IN WebFold(Step, s, promises)
+WebRunHandled(s, promises) ==
+  WebFold(LAMBDA state, promise : WebFireWith(state, Intrinsic(state, "GlobalObject"), "PromiseRejectionEvent", N("rejectionhandled"),
+                                              [promise |-> promise, reason |-> Slots(state, promise).result]).s, s, promises)
 WebRunJobs(s) ==
   IF s.jobs = <<>> THEN s ELSE
   LET job == Head(s.jobs)
       s1 == [s EXCEPT !.jobs = Tail(@)]
       r == CASE job.kind = "microtask" -> Call(s1, job.callback, Undefined, <<>>)
              [] job.kind = "reactions" -> Ok(WebRunBackup(s1), Undefined)
+             [] job.kind = "rejection" ->
+                  Ok(IF WebState(s1).script.isMuted THEN s1
+                     ELSE WebRejecting(SetWebPageAt(s1, job.page, [rejected |-> Append(WebPageAt(s1, job.page).rejected, job.promise)]), job.page), Undefined)
              [] job.kind = "observers" -> Ok(WebNotifyObservers(s1), Undefined)
              [] job.kind = "mirrors" -> Ok(WebPerformMirrors(s1, job.select), Undefined)
              [] OTHER -> LET ran == RunJob(WebContinue(s1, IF job.kind = "reaction" THEN job.reaction ELSE job), job) IN [ran EXCEPT !.s = WebContinue(@, s1)]
@@ -42,7 +74,7 @@ WebSetTimer(s, handler, delay, args, isRepeating, previous) ==
       handle == IF previous = Absent THEN state.nextHandle ELSE previous
       floor == IF delay.k = "int" /\ delay.i < 0 THEN 0 ELSE delay.i
       wait == IF state.nesting > 5 /\ floor < 4 THEN 4 ELSE floor
-      task == [kind |-> "timer", handle |-> handle, handler |-> handler, args |-> args, delay |-> delay, isRepeating |-> isRepeating]
+      task == [kind |-> "timer", handle |-> handle, handler |-> handler, args |-> args, delay |-> delay, isRepeating |-> isRepeating, script |-> state.script]
       added == WebAddTimer(s, NumFromInt(wait), task)
       s1 == SetWebState(added.s, [handles |-> (handle :> added.v) @@ state.handles,
                                   nextHandle |-> IF previous = Absent THEN handle + 1 ELSE state.nextHandle])
@@ -119,13 +151,17 @@ WebRunTask(s, timer) ==
     [] task.kind = "idle" -> IdleRun(s)
     [] task.kind = "idleTimeout" -> IdleTimedOut(s, task)
     [] task.kind = "post" -> PostRun(s)
+    [] task.kind = "rejected" -> WebRunRejected(s, task.promises)
+    [] task.kind = "rejectionHandled" -> WebRunHandled(s, task.promises)
     [] task.kind = "postLater" -> IF PostIsAborted(s, task.post) THEN s ELSE PostAdd(s, task.post)
     [] task.kind = "lockGranted" -> LockGranted(s, task.request)
     [] task.kind = "resolve" -> StreamResolve(s, task.promise, task.value)
     [] task.kind = "timer" ->
          LET isText == ~IsCallable(s, task.handler)
-             r == WebLeaveScript(IF isText THEN EvalScript(WebEnterScript(s), task.handler) ELSE Call(WebEnterScript(s), task.handler, Intrinsic(s, "GlobalObject"), task.args))
-             s1 == IF r.c.type # "throw" THEN r.s ELSE IF isText THEN WebReport(r.s, r.c.value) ELSE WebReportFor(r.s, task.handler, r.c.value)
+             begun == WebEnterScript(SetWebState(s, [script |-> task.script]))
+             r == WebLeaveScript(IF isText THEN EvalScript(begun, task.handler) ELSE Call(begun, task.handler, Intrinsic(s, "GlobalObject"), task.args))
+             ended == IF r.c.type # "throw" THEN r.s ELSE IF isText THEN WebReport(r.s, r.c.value) ELSE WebReportFor(r.s, task.handler, r.c.value)
+             s1 == SetWebState(ended, [script |-> WebState(s).script])
              handles == WebState(s1).handles
          IN CASE task.handle \notin DOMAIN handles \/ handles[task.handle] # timer.order -> s1
               [] task.isRepeating -> WebSetTimer(s1, task.handler, task.delay, task.args, TRUE, task.handle).s

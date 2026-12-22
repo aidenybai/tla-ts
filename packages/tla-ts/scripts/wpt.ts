@@ -165,6 +165,14 @@ const suitePaths = existsSync(join(root, ".git"))
     )
   : undefined;
 
+const isEncodingLabel = (label: string) => {
+  try {
+    return new TextDecoder(label).encoding !== "";
+  } catch {
+    return false;
+  }
+};
+
 // The encoding that a document's bytes are in, by HTML's sniffing algorithm.
 const getCharset = (path: string, headers: readonly (readonly [string, string])[]) => {
   const bytes = readBytes(path);
@@ -180,7 +188,8 @@ const getCharset = (path: string, headers: readonly (readonly [string, string])[
     ? /<meta\b[^>]*\bcharset\s*=\s*["']?\s*([^\s"'/>;]+)/i.exec(start.replaceAll(/<!--[^]*?-->/g, ""))?.[1]
     : /^<\?xml\b[^>]*\bencoding\s*=\s*["']([^"']+)/.exec(start)?.[1];
   const label = mark ?? /charset="?([^\s";]+)/i.exec(type ?? "")?.[1] ?? declared;
-  const name = label === undefined ? (isMarkup ? "windows-1252" : "utf-8") : label.toLowerCase();
+  const isKnown = label !== undefined && isEncodingLabel(label);
+  const name = isKnown ? label.toLowerCase() : isMarkup ? "windows-1252" : "utf-8";
   return /^utf-?16/.test(name) && mark === undefined ? "utf-8" : name;
 };
 
@@ -230,6 +239,20 @@ const readResource = (path: string, origin: string): PageResource[] => {
   return [{ url, type, source: readSource(path, charset), charset, headers }];
 };
 
+const SUBDOMAINS = ["", "www.", "www1.", "www2."];
+
+const getOtherOrigins = (origin: string) =>
+  [...PORTS]
+    .filter(([scheme]) => scheme.startsWith("http"))
+    .flatMap(([scheme, ports]) =>
+      SUBDOMAINS.flatMap((name) =>
+        [HOST, `not-${HOST}`].flatMap((host) =>
+          ports.map((port) => `${scheme}://${name}${host}:${port}`),
+        ),
+      ),
+    )
+    .filter((other) => other !== origin);
+
 const isPageUrl = (url: string, page: string) =>
   URL.canParse(url) && new URL(url).origin === new URL(page).origin;
 
@@ -250,7 +273,7 @@ const getAddresses = (name: string, url: string) => {
 const getNamedPaths = (text: string, url: string) =>
   [
     ...text.matchAll(/\b(?:src|href)\s*=\s*["']?([^"'\s>]+)/g),
-    ...text.matchAll(/["'`]([^"'`\s<>]+\.(?:asis|avif|bin|bmp|css|gif|html?|ico|jpg|json|png|svg|txt|webp|xhtml|xml))\b[^"'`\s<>]*["'`]/g),
+    ...text.matchAll(/["'`]([^"'`\s<>]+\.(?:asis|avif|bin|bmp|css|gif|html?|ico|idl|jpg|json|png|svg|txt|webp|xhtml|xml))\b[^"'`\s<>]*["'`]/g),
     ...text.matchAll(/url\(\s*["'`]?([^"'`\s<>)]+\.css)/g),
   ]
     .flatMap((match) => getAddresses(match[1], url))
@@ -265,7 +288,7 @@ const getResources = (id: string, markup: string): PageResource[] => {
   // idlharness.js makes these addresses from the names of the standards in the test.
   if (waiting.includes("resources/idlharness.js")) {
     waiting.push(
-      ...[...readSource(id).matchAll(/["']([\w-]+)["']/g)].map(
+      ...[...readSource(id).matchAll(/["']([\w.-]+)["']/g)].map(
         (match) => `interfaces/${match[1]}.idl`,
       ),
     );
@@ -379,6 +402,7 @@ const getPage = (id: string): Page => {
       ...getResources(id, source),
       ...(existsSync(join(root, `${id}.headers`)) ? readResource(id, origin) : []),
     ],
+    origins: getOtherOrigins(origin),
     hostMessage: "an engine's message",
     server: [
       ...SERVER,
@@ -544,6 +568,8 @@ const runFiles = async (ids: readonly string[], jobs: number) => {
   return sortById(records);
 };
 
+const isTentative = (id: string) => /[./]tentative([./]|$)/.test(id);
+
 if (process.argv.includes("--worker")) {
   const runTest = createRunner();
   process.on("message", (id: string) => {
@@ -559,8 +585,11 @@ if (process.argv.includes("--worker")) {
     .filter(
       (id) =>
         isTest(id) &&
-        !/[./]tentative[./]/.test(id) &&
-        (prefixes.length === 0 || prefixes.some((prefix) => id.startsWith(prefix))) &&
+        (prefixes.length === 0
+          ? !isTentative(id)
+          : prefixes.some(
+              (prefix) => id.startsWith(prefix) && (!isTentative(id) || isTentative(prefix)),
+            )) &&
         isInWindow(id),
     );
   const records = await runFiles(ids, Number(getOption("--jobs") ?? 4));

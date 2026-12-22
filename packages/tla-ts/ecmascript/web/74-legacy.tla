@@ -55,8 +55,8 @@ Document_get_lastModified(s, this) ==
   LET f == DateFields(WebNowOf(s)) IN
   Ok(s, Str(WebTwoDigits(f.month + 1) \o <<47>> \o WebTwoDigits(f.date) \o <<47>> \o WebPadded(f.year, 4) \o <<32>> \o WebTwoDigits(f.hour) \o <<58>> \o WebTwoDigits(f.minute) \o <<58>> \o WebTwoDigits(f.second)))
 
-\* Cookies (RFC 6265 §5). The agent's cookies holds [name, value, host, isHostOnly, path, expires, isSecure] in the order
-\* that they were made, where expires is Absent for the session.
+\* Cookies (RFC 6265bis §5). The agent's cookies holds [name, value, host, isHostOnly, path, expires, isSecure, isHttpOnly, site,
+\* isPartitioned] in the order that they were made, where name and value are octets and expires is Absent for the session.
 WebIsCookieless(s, doc) == ~WebIsActive(s, doc) \/ WebInPage(s, WebPageOf(s, doc), LAMBDA t : [s |-> t, v |-> WebOriginUrl(t).scheme \notin {N("http"), N("https")}]).v
 WebHostWithin(host, domain) == host = domain \/ (Len(host) > Len(domain) /\ SubSeq(host, Len(host) - Len(domain), Len(host)) = <<46>> \o domain)
 WebPathWithin(path, scope) ==
@@ -96,24 +96,28 @@ WebIsExpired(s, t) == IF WebState(s).timeOrigin = Absent THEN IF NumLess(t, NumM
 WebCookies(s, url) == SelectSeq(WebState(s).cookies, LAMBDA cookie : WebCookieFits(cookie, url) /\ (IF cookie.expires = Absent THEN TRUE ELSE ~WebIsExpired(s, cookie.expires)))
 WebCookieText(s, url) == WebCookieJoined(SelectSeq(WebCookies(s, url), LAMBDA cookie : ~cookie.isHttpOnly))
 WebCookiesSent(s, url, isNear) == WebCookieJoined(SelectSeq(WebCookies(s, url), LAMBDA cookie : isNear \/ cookie.site \notin {N("lax"), N("strict")}))
+WebCookiesSorted(found) ==
+  ConcatMap(SortDescending({Len(found[i].path) : i \in DOMAIN found}), LAMBDA length : SelectSeq(found, LAMBDA cookie : Len(cookie.path) = length))
 WebCookieJoined(found) ==
-  LET
-      lengths == SortDescending({Len(found[i].path) : i \in DOMAIN found})
-      sorted == ConcatMap(lengths, LAMBDA length : SelectSeq(found, LAMBDA cookie : Len(cookie.path) = length))
-  IN SvgJoin([i \in DOMAIN sorted |-> (IF sorted[i].name = <<>> THEN <<>> ELSE Append(sorted[i].name, 61)) \o sorted[i].value], N("; "))
+  LET sorted == WebCookiesSorted(found) IN
+  SvgJoin([i \in DOMAIN sorted |-> (IF sorted[i].name = <<>> THEN <<>> ELSE Append(sorted[i].name, 61)) \o sorted[i].value], N("; "))
 SortDescending(numbers) == IF numbers = {} THEN <<>> ELSE LET most == CHOOSE n \in numbers : \A m \in numbers : n >= m IN <<most>> \o SortDescending(numbers \ {most})
 WebDefaultPath(url) ==
   LET path == WebWritePath(url)
       slashes == {i \in DOMAIN path : path[i] = 47}
       last == IF slashes = {} THEN 1 ELSE CHOOSE i \in slashes : \A j \in slashes : i >= j
   IN IF last = 1 THEN <<47>> ELSE SubSeq(path, 1, last - 1)
-\* Sets a cookie from a script, or from a response, which isHttp tells.
-WebPutCookie(s, url, text, isHttp) ==
-  LET parts == WebSplitOn(text, 59)
+\* Sets a cookie from the octets that a script gives, or a response, which isHttp tells.
+WebPutCookie(s, url, bytes, isHttp) ==
+  LET parts == WebSplitOn(bytes, 59)
       pair == WebCookiePair(parts[1])
-      host == WebUrlPart(url.host)
       attributes == [i \in 1..(Len(parts) - 1) |-> LET one == WebCookiePair(parts[i + 1]) IN IF one[1] = <<>> THEN <<WebLower(one[2]), <<>>>> ELSE <<WebLower(one[1]), one[2]>>]
-      Given(name) == LET found == SelectSeq(attributes, LAMBDA one : one[1] = name) IN IF found = <<>> THEN Absent ELSE found[Len(found)][2]
+  IN IF \E i \in DOMAIN bytes : bytes[i] \in (0..8) \cup (10..31) \cup {127} THEN s
+     ELSE WebStoreCookie(s, url, pair[1], pair[2], SelectSeq(attributes, LAMBDA one : Len(one[2]) <= 1024), isHttp)
+\* The storage model (§5.7), given a list of attributes, each <<name, value>>.
+WebStoreCookie(s, url, name, value, attributes, isHttp) ==
+  LET host == WebUrlPart(url.host)
+      Given(key) == LET found == SelectSeq(attributes, LAMBDA one : one[1] = key) IN IF found = <<>> THEN Absent ELSE found[Len(found)][2]
       domain == LET given == Given(N("domain")) IN IF given = Absent THEN <<>> ELSE WebLower(IF given # <<>> /\ given[1] = 46 THEN Tail(given) ELSE given)
       path == Given(N("path"))
       age == Given(N("max-age"))
@@ -121,23 +125,37 @@ WebPutCookie(s, url, text, isHttp) ==
       until == IF Given(N("expires")) = Absent THEN Absent ELSE WebCookieDate(Given(N("expires")))
       expires == IF ~isAge THEN until ELSE IF age[1] = 45 \/ StrToNum(age) = PosZero THEN PosZero ELSE IF WebState(s).timeOrigin = Absent THEN PosInf ELSE NumAdd(WebNowOf(s), NumMul(StrToNum(age), NumFromInt(1000)))
       isSecure == Given(N("secure")) # Absent
-      cookie == [name |-> pair[1], value |-> pair[2], host |-> IF domain = <<>> THEN host ELSE domain, isHostOnly |-> domain = <<>>, isSecure |-> isSecure, isHttpOnly |-> Given(N("httponly")) # Absent, site |-> LET site == Given(N("samesite")) IN IF site = Absent THEN <<>> ELSE WebLower(site), expires |-> expires,
-                 path |-> IF path = Absent THEN WebDefaultPath(url) ELSE IF path = <<>> \/ (IF path = <<>> THEN TRUE ELSE path[1] # 47) THEN WebDefaultPath(url) ELSE path]
+      isTrusted == url.scheme = N("https") \/ host \in {N("localhost"), N("127.0.0.1")}
+      isHttpOnly == Given(N("httponly")) # Absent
+      isDefault == IF path = Absent THEN TRUE ELSE IF path = <<>> THEN TRUE ELSE path[1] # 47
+      cookie == [name |-> name, value |-> value, host |-> IF domain = <<>> THEN host ELSE domain, isHostOnly |-> domain = <<>>, isSecure |-> isSecure, isHttpOnly |-> isHttpOnly,
+                 site |-> LET site == Given(N("samesite")) IN IF site = Absent THEN <<>> ELSE WebLower(site), expires |-> expires,
+                 isPartitioned |-> Given(N("partitioned")) # Absent, path |-> IF isDefault THEN WebDefaultPath(url) ELSE path]
       known == WebState(s).cookies
-      IsSame(one) == one.name = cookie.name /\ one.host = cookie.host /\ one.path = cookie.path /\ one.isHostOnly = cookie.isHostOnly
+      IsSame(one) == one.name = name /\ one.host = cookie.host /\ one.path = cookie.path /\ one.isHostOnly = cookie.isHostOnly /\ one.isPartitioned = cookie.isPartitioned
       kept == SelectSeq(known, LAMBDA one : ~IsSame(one))
       at == {i \in DOMAIN known : IsSame(known[i])}
       isPast == IF expires = Absent THEN FALSE ELSE IF expires = PosInf THEN FALSE ELSE WebIsExpired(s, expires)
-      lower == WebLower(pair[1])
-      Starts(prefix) == Len(lower) >= Len(prefix) /\ SubSeq(lower, 1, Len(prefix)) = prefix
-      isRefused == \/ (pair[1] = <<>> /\ pair[2] = <<>>) \/ (~isHttp /\ (Given(N("httponly")) # Absent \/ \E i \in at : known[i].isHttpOnly)) \/ (domain # <<>> /\ ~WebHostWithin(host, domain))
-                   \/ (isSecure /\ url.scheme # N("https") /\ ~(host \in {N("localhost"), N("127.0.0.1")})) \/ (\E i \in DOMAIN text : text[i] \in (0..8) \cup (10..31) \cup {127})
-                   \/ (Starts(N("__secure-")) /\ ~isSecure) \/ (Starts(N("__host-")) /\ ~(isSecure /\ domain = <<>> /\ path = <<47>>)) \/ Len(pair[1]) + Len(pair[2]) > 4096
-  IN IF isRefused THEN s ELSE SetWebState(s, [cookies |-> IF isPast THEN kept ELSE IF at = {} THEN Append(known, cookie) ELSE [known EXCEPT ![CHOOSE i \in at : TRUE] = cookie]])
+      Starts(units, prefix) == LET lower == WebLower(units) IN Len(lower) >= Len(prefix) /\ SubSeq(lower, 1, Len(prefix)) = prefix
+      isBare == name = <<>> /\ (value = <<>> \/ \E prefix \in {N("__secure-"), N("__host-"), N("__http-"), N("__host-http-")} : Starts(value, prefix))
+      isRooted == isSecure /\ domain = <<>> /\ (IF path = Absent THEN FALSE ELSE path = <<47>>)
+      \* A cookie without Secure doesn't hide a Secure one that a trustworthy page set.
+      isHiding == ~isSecure /\ ~isTrusted /\ \E i \in DOMAIN known :
+                    LET one == known[i] IN one.isSecure /\ one.name = name /\ (WebHostWithin(one.host, cookie.host) \/ WebHostWithin(cookie.host, one.host)) /\ WebPathWithin(cookie.path, one.path)
+      isRefused == \/ isBare \/ Len(name) + Len(value) > 4096
+                   \/ (domain # <<>> /\ (~WebHostWithin(host, domain) \/ (domain # host /\ 46 \notin Range(domain))))
+                   \/ (~isHttp /\ (isHttpOnly \/ \E i \in at : known[i].isHttpOnly)) \/ (isSecure /\ ~isTrusted) \/ isHiding
+                   \/ (~isSecure /\ (cookie.site = N("none") \/ cookie.isPartitioned \/ Starts(name, N("__secure-")) \/ Starts(name, N("__http-"))))
+                   \/ (Starts(name, N("__host-")) /\ ~isRooted) \/ ((Starts(name, N("__http-")) \/ Starts(name, N("__host-http-"))) /\ ~(isHttp /\ isHttpOnly))
+      stored == SetWebState(s, [cookies |-> IF isPast THEN kept ELSE IF at = {} THEN Append(known, cookie) ELSE [known EXCEPT ![CHOOSE i \in at : TRUE] = cookie]])
+  IN CASE isRefused -> s
+       [] isPast -> IF at = {} THEN s ELSE CookieChanged(stored, known[CHOOSE i \in at : TRUE], TRUE)
+       [] at # {} /\ (\A i \in at : known[i] = cookie) -> s
+       [] OTHER -> CookieChanged(stored, cookie, FALSE)
 Document_get_cookie(s, this) ==
-  IF WebIsCookieless(s, this) THEN Ok(s, EmptyStr) ELSE WebInPage(s, WebPageOf(s, this), LAMBDA t : Ok(t, Str(WebCookieText(t, WebOriginUrl(t)))))
+  IF WebIsCookieless(s, this) THEN Ok(s, EmptyStr) ELSE WebInPage(s, WebPageOf(s, this), LAMBDA t : Ok(t, Str(WebUtf8Decode(WebCookieText(t, WebOriginUrl(t))))))
 Document_set_cookie(s, this, v) ==
-  IF WebIsCookieless(s, this) THEN Ok(s, Undefined) ELSE WebInPage(s, WebPageOf(s, this), LAMBDA t : Ok(WebPutCookie(t, WebOriginUrl(t), v.value, FALSE), Undefined))
+  IF WebIsCookieless(s, this) THEN Ok(s, Undefined) ELSE WebInPage(s, WebPageOf(s, this), LAMBDA t : Ok(WebPutCookie(t, WebOriginUrl(t), WebUtf8Encode(v.value), FALSE), Undefined))
 
 \* The navigator (§8.9.1), whose compatibility mode is Gecko: the one that gives every member of the standard.
 Window_get_navigator(s, this) == WebSame(s, this, "navigator", "Navigator", <<>>)

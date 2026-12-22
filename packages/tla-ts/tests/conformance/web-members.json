@@ -813,22 +813,15 @@
   },
   "cookiestore": {
     "members": 22,
-    "implemented": 2,
+    "implemented": 13,
     "missing": [
-      "CookieStore.get",
-      "CookieStore.getAll",
-      "CookieStore.set",
-      "CookieStore.delete",
       "CookieStoreManager.subscribe",
       "CookieStoreManager.getSubscriptions",
       "CookieStoreManager.unsubscribe",
       "ServiceWorkerRegistration.cookies",
-      "CookieChangeEvent.changed",
-      "CookieChangeEvent.deleted",
       "ExtendableCookieChangeEvent.constructor",
       "ExtendableCookieChangeEvent.changed",
       "ExtendableCookieChangeEvent.deleted",
-      "Window.cookieStore",
       "ServiceWorkerGlobalScope.cookieStore",
       "ServiceWorkerGlobalScope.oncookiechange"
     ]
@@ -2965,37 +2958,8 @@
   },
   "observable": {
     "members": 28,
-    "implemented": 0,
-    "missing": [
-      "Subscriber.next",
-      "Subscriber.error",
-      "Subscriber.complete",
-      "Subscriber.addTeardown",
-      "Subscriber.active",
-      "Subscriber.signal",
-      "Observable.constructor",
-      "Observable.subscribe",
-      "Observable.from",
-      "Observable.takeUntil",
-      "Observable.map",
-      "Observable.filter",
-      "Observable.take",
-      "Observable.drop",
-      "Observable.flatMap",
-      "Observable.switchMap",
-      "Observable.inspect",
-      "Observable.catch",
-      "Observable.finally",
-      "Observable.toArray",
-      "Observable.forEach",
-      "Observable.every",
-      "Observable.first",
-      "Observable.last",
-      "Observable.find",
-      "Observable.some",
-      "Observable.reduce",
-      "EventTarget.when"
-    ]
+    "implemented": 28,
+    "missing": []
   },
   "orientation-event": {
     "members": 21,
@@ -3872,21 +3836,8 @@
   },
   "urlpattern": {
     "members": 13,
-    "implemented": 0,
-    "missing": [
-      "URLPattern.constructor",
-      "URLPattern.test",
-      "URLPattern.exec",
-      "URLPattern.protocol",
-      "URLPattern.username",
-      "URLPattern.password",
-      "URLPattern.hostname",
-      "URLPattern.port",
-      "URLPattern.pathname",
-      "URLPattern.search",
-      "URLPattern.hash",
-      "URLPattern.hasRegExpGroups"
-    ]
+    "implemented": 13,
+    "missing": []
   },
   "usb": {
     "members": 79,

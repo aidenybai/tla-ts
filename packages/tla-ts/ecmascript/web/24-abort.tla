@@ -45,7 +45,8 @@ WebRunAborts(s, signal, algorithms) ==
                        [] algorithm.kind = "fetch" -> FetchAborted(s, algorithm.cell, O(s, signal).slots.reason)
                        [] algorithm.kind = "post" -> PostAborted(s, algorithm, O(s, signal).slots.reason)
                        [] algorithm.kind = "lock" -> LockAborted(s, algorithm, O(s, signal).slots.reason)
-                       [] algorithm.kind = "pipe" -> PipeAbort(s, algorithm.cell), signal, Tail(algorithms))
+                       [] algorithm.kind = "pipe" -> PipeAbort(s, algorithm.cell)
+                       [] OTHER -> ObsAborted(s, signal, algorithm), signal, Tail(algorithms))
 
 \* Creates a dependent abort signal.
 AbortSignal_any(s, this, a) == LET result == WebNewSignal(s) IN WebAnySignal(result.s, result.v, a[1])

@@ -409,6 +409,7 @@ AsyncStep(s, m, data, v) ==
 WebOtherStep(s, m, data, args) ==
   CASE m = "portWrite" -> StreamPortWrite(s, data)
     [] m = "lockDone" -> Ok(LockDone(s, data), Undefined)
+    [] m \in {"obsKept", "obsFailed", "obsPulled", "obsReturned"} -> ObsStep(s, m, data, args)
     [] m = "fetchSent" -> Ok(FetchSend(s, data, args[1].item), Undefined)
     [] m = "fetchUnsent" -> Ok(FetchUnsent(s, data), Undefined)
     [] m = "bodyRead" -> FetchPackage(s, data.this, data.as, args[1].item)
