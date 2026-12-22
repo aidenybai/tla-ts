@@ -37,6 +37,8 @@ export interface FileSystem {
   makeDirectory: ((path: string) => void) | undefined;
 }
 
+export type EvaluateReplaced = (name: string, args: Value[], context: Context | undefined) => Value;
+
 const OPEN_OPTIONS = new Set([
   "READ",
   "WRITE",
@@ -348,7 +350,7 @@ export const createJsonOperators = (files: FileSystem): Builtin[] => [
 
 export const createIoUtilsOperators = (
   files: FileSystem,
-  evaluateReplaced: (name: string, args: Value[], context: Context | undefined) => Value,
+  evaluateReplaced: EvaluateReplaced,
 ): Builtin[] => [
   overrideWithJava(
     {

@@ -12,11 +12,16 @@ import {
   overrideWithJava,
 } from "./builtins";
 import { createCborOperators } from "./cbor";
+import {
+  createSequencesOperators,
+  FINITE_SETS_OPERATORS,
+  FUNCTIONS_OPERATORS,
+} from "./community-sequences";
 import { TlaEvaluationError, TlaModuleError } from "./errors";
 import type { Builtin } from "./evaluate";
 import { getHashMapOrder, getLongHash } from "./java-hash";
 import { parseJavaInt } from "./java-string";
-import type { FileSystem } from "./json";
+import type { EvaluateReplaced, FileSystem } from "./json";
 import { prettyPrint } from "./pretty-print";
 import { getTlcFingerprint } from "./tlc/fingerprint";
 import {
@@ -398,11 +403,15 @@ const VECTOR_CLOCKS_OPERATORS: Builtin[] = [
 export const getCommunityOverrides = (
   name: string,
   files: FileSystem,
+  evaluateReplaced: EvaluateReplaced,
   environmentVariables: ReadonlyMap<string, string>,
 ) => {
   if (name === "Bitwise") return BITWISE_OPERATORS;
   if (name === "CBOR") return createCborOperators(files);
+  if (name === "FiniteSetsExt") return FINITE_SETS_OPERATORS;
+  if (name === "Functions") return FUNCTIONS_OPERATORS;
   if (name === "IOUtils") return createIoUtilsOperators(environmentVariables);
+  if (name === "SequencesExt") return createSequencesOperators(evaluateReplaced);
   if (name === "VectorClocks") return VECTOR_CLOCKS_OPERATORS;
   return name === "UndirectedGraphs" ? UNDIRECTED_GRAPHS_OPERATORS : undefined;
 };

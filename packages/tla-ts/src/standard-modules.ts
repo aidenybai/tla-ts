@@ -20,11 +20,16 @@ import {
   isOutOfRange,
   overrideWithJava,
 } from "./builtins";
-import type { Builtin, Context } from "./evaluate";
+import type { Builtin } from "./evaluate";
 import { prettyPrint } from "./pretty-print";
 import type { CheckerRuntime } from "./runtime";
 import { BAGS_OPERATORS } from "./bags";
-import { createIoUtilsOperators, createJsonOperators, type FileSystem } from "./json";
+import {
+  createIoUtilsOperators,
+  createJsonOperators,
+  type EvaluateReplaced,
+  type FileSystem,
+} from "./json";
 import { createTlcTraceOperators } from "./tlc/value-stream";
 import { createRandomizationOperators, createRandomSubsetSet } from "./randomization";
 import {
@@ -607,7 +612,7 @@ export const getJavaOverrides = (
   print: (text: string) => void,
   runtime: CheckerRuntime,
   files: FileSystem,
-  evaluateReplaced: (name: string, args: Value[], context: Context | undefined) => Value,
+  evaluateReplaced: EvaluateReplaced,
   getVariableNames: () => string[],
   overriddenModules: ReadonlySet<string> | undefined,
   environmentVariables: ReadonlyMap<string, string>,
@@ -615,7 +620,7 @@ export const getJavaOverrides = (
   natives: Natives | undefined,
 ) => {
   const community = overriddenModules?.has(name)
-    ? getCommunityOverrides(name, files, environmentVariables)
+    ? getCommunityOverrides(name, files, evaluateReplaced, environmentVariables)
     : undefined;
   if (name === "IOUtils") {
     return [...createIoUtilsOperators(files, evaluateReplaced), ...(community ?? [])];
