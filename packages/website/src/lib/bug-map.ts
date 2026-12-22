@@ -18,7 +18,7 @@ const RADIUS = Math.max(...bugPoints.map((point) => Math.hypot(point[0], point[1
 const ROLL = Math.PI / 6;
 const MAX_FEATURED = 7;
 const MIN_SPACING = 0.35;
-const DEPTH_BANDS = 6;
+const DEPTH_BANDS = 10;
 const MAX_LINK = 0.28;
 const PULSE_EVERY = 9;
 const PULSE_LENGTH = 0.3;
@@ -110,6 +110,11 @@ const projectBugs = (scene: Scene, width: number, height: number) => {
   }
 };
 
+const createBands = () => Array.from({ length: DEPTH_BANDS }, () => new Path2D());
+
+const getBand = (bands: Path2D[], depth: number) =>
+  bands[Math.min(DEPTH_BANDS - 1, Math.floor(((depth + 1) / 2) * DEPTH_BANDS))];
+
 const traceEdge = (path: Path2D, edge: [BugMarker, BugMarker], start: number, end: number) => {
   const across = edge[1].left - edge[0].left;
   const down = edge[1].top - edge[0].top;
@@ -117,8 +122,8 @@ const traceEdge = (path: Path2D, edge: [BugMarker, BugMarker], start: number, en
   path.lineTo(edge[0].left + across * end, edge[0].top + down * end);
 };
 
-const drawMarker = (context: CanvasRenderingContext2D, point: BugMarker, size: number) => {
-  context.fillRect(Math.round(point.left - size / 2), Math.round(point.top - size / 2), size, size);
+const drawMarker = (path: Path2D, point: BugMarker, size: number) => {
+  path.rect(Math.round(point.left - size / 2), Math.round(point.top - size / 2), size, size);
 };
 
 interface FadeStop {
@@ -185,13 +190,11 @@ export const drawBugMap = (scene: Scene): BugMarker[] => {
   const focus = active && scene.plot.markers.get(active);
   context.lineWidth = 1;
 
-  const bands = Array.from({ length: DEPTH_BANDS }, () => new Path2D());
+  const bands = createBands();
   const pulses = new Path2D();
   const links = new Path2D();
   for (const [index, edge] of scene.plot.edges.entries()) {
-    const depth = (edge[0].depth + edge[1].depth) / 2;
-    const band = Math.min(DEPTH_BANDS - 1, Math.floor(((depth + 1) / 2) * DEPTH_BANDS));
-    traceEdge(bands[band], edge, 0, 1);
+    traceEdge(getBand(bands, (edge[0].depth + edge[1].depth) / 2), edge, 0, 1);
     if (focus && edge.includes(focus)) traceEdge(links, edge, 0, 1);
     if (index % PULSE_EVERY > 0) continue;
     const turn = scene.rotation.yaw * 1.4 + index * 0.618;
@@ -213,14 +216,20 @@ export const drawBugMap = (scene: Scene): BugMarker[] => {
   const scale = clamp(width / 900, 0.7, 1.3) * Math.sqrt(scene.zoom);
   context.fillStyle = ink;
   if (shown.length < scene.plot.points.length) {
-    context.globalAlpha = 0.12;
+    const ghosts = new Path2D();
     for (const point of scene.plot.points)
       if (!scene.plot.markers.has(point.bug))
-        drawMarker(context, point, (2.4 + point.depth) * scale);
+        drawMarker(ghosts, point, (2.4 + point.depth) * scale);
+    context.globalAlpha = 0.12;
+    context.fill(ghosts);
   }
-  for (const point of shown) {
-    context.globalAlpha = (active ? 0.5 : 1) * clamp(0.5 + point.depth * 0.6, 0.12, 1);
-    drawMarker(context, point, (2.4 + point.depth) * scale);
+  const squares = createBands();
+  for (const point of shown)
+    drawMarker(getBand(squares, point.depth), point, (2.4 + point.depth) * scale);
+  for (const [band, path] of squares.entries()) {
+    const depth = (2 * band + 1) / DEPTH_BANDS - 1;
+    context.globalAlpha = (active ? 0.5 : 1) * clamp(0.5 + depth * 0.6, 0.12, 1);
+    context.fill(path);
   }
 
   const placed: { left: number; top: number }[] = [];
@@ -252,11 +261,15 @@ export const drawBugMap = (scene: Scene): BugMarker[] => {
     label.style.opacity = isVisible ? (isActive ? "1" : `${0.825 + point.depth * 0.175}`) : "0";
     label.style.pointerEvents = isVisible ? "auto" : "none";
     context.globalAlpha = isActive ? 1 : (active ? 0.4 : 1) * (0.7 + point.depth * 0.3);
+    const border = new Path2D();
+    drawMarker(border, point, 11);
     context.fillStyle = paper;
-    drawMarker(context, point, 11);
+    context.fill(border);
+    const square = new Path2D();
+    drawMarker(square, point, 7);
     context.fillStyle = isActive ? accent : strong;
-    drawMarker(context, point, 7);
+    context.fill(square);
   }
-  fadeEdges(context, width, height);
+  if (scene.zoom > 1) fadeEdges(context, width, height);
   return shown;
 };
