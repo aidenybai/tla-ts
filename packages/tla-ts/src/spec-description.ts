@@ -231,6 +231,7 @@ const isConstantValue = (definition: Definition | undefined, environment: Enviro
   definition.body.kind !== "Number" &&
   definition.body.kind !== "String" &&
   definition.params.length === 0 &&
+  !environment.evaluatedSubstitutes.has(definition) &&
   hasStartupValue(definition, environment);
 
 const getCalledDefinition = (

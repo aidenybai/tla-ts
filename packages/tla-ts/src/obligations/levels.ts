@@ -139,6 +139,10 @@ const getHypLevel = (scope: Scope): LevelInfo => {
       break;
     case "Defn": {
       const definition = hyp.definition;
+      if (definition.kind === "Recursive") {
+        info = getInfo(LEVEL_NUMBERS.Constant, definition.shape);
+        break;
+      }
       if (definition.kind !== "Operator" && definition.kind !== "Bpragma") {
         throw new TlapmBugError();
       }

@@ -2,16 +2,20 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   cpSync,
+  existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
   rmSync,
   statSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { TlaTypeScriptError } from "../../src/errors";
 import { check } from "../../src/parallel";
@@ -447,6 +451,81 @@ describe("reuse immutable per-module compilation units soundly", () => {
     });
   });
 
+  it("evaluates a spec again when its root or a module it extends changes", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-startup-cache-"));
+    try {
+      writeFileSync(
+        join(directory, "check.mjs"),
+        `import { check, compile } from ${JSON.stringify(pathToFileURL(join(PACKAGE, "dist/index.js")).href)};
+const spec = await compile({
+  source: "let count = 0;\\nexport const add = () => { count = 1; };",
+  fileName: "main.ts",
+});
+const getFacts = (size) => "Size == Cardinality(1.." + size + ")\\nASSUME Size = " + size;
+for (const size of [1, 2]) {
+  const root = await check({
+    ...spec,
+    source: spec.source.replace(/\\n=+\\s*$/, "\\n" + getFacts(size) + "\\n====\\n"),
+  });
+  const extended = await check({
+    ...spec,
+    source: spec.source.replace("ProgramCode\\n", "ProgramCode, Facts\\n"),
+    loadModule: (name) =>
+      name === "Facts"
+        ? "---- MODULE Facts ----\\nEXTENDS FiniteSets, Naturals\\n" + getFacts(size) + "\\n====\\n"
+        : spec.loadModule(name),
+  });
+  console.log(size, root.status, extended.status);
+}
+`,
+      );
+      const result = spawnSync(process.execPath, [join(directory, "check.mjs")], {
+        cwd: directory,
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          TLA_TS_NO_MODULE_UNITS: undefined,
+          TLA_TS_UNIT_DIR: join(directory, "units"),
+        },
+      });
+      expect(result.stderr).toBe("");
+      expect(result.stdout).toBe("1 success success\n2 success success\n");
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("checks HourClock with one worker after two workers cached its startup values", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-startup-cache-"));
+    try {
+      const clock = readFileSync(
+        join(PACKAGE, "tests/fixtures/typescript/examples/hour-clock/hour-clock.ts"),
+        "utf8",
+      );
+      const names = Array.from({ length: 4096 }, (_value, index) => `void "word${index}";\n`);
+      writeFileSync(join(directory, "hour-clock.ts"), names.join("") + clock);
+      for (const workers of ["2", "1"]) {
+        const result = spawnSync(
+          process.execPath,
+          [join(PACKAGE, "dist/cli.js"), "-workers", workers, "hour-clock.ts"],
+          {
+            cwd: directory,
+            encoding: "utf8",
+            env: {
+              ...process.env,
+              TLA_TS_NO_MODULE_UNITS: undefined,
+              TLA_TS_UNIT_DIR: join(directory, "units"),
+            },
+          },
+        );
+        expect([result.status, result.stderr]).toEqual([0, ""]);
+        expect(result.stdout).toContain("24 states generated, 12 distinct states found");
+      }
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
   it("keeps each build's units from every other build", () => {
     const buildId = getBuildId();
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-unit-builds-"));
@@ -491,6 +570,38 @@ describe("reuse immutable per-module compilation units soundly", () => {
       expect([second.status, second.stderr]).toEqual([0, ""]);
       expect(second.stdout).toContain("No error has been found.");
       expect(getUnitKinds()).toEqual([...firstKinds, ...firstKinds].toSorted());
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("removes the two oldest builds beyond eight when a new build first writes its units", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-unit-limit-"));
+    const units = join(directory, "units");
+    const getBuildDir = (index: number) =>
+      join(units, `v${1 + (index % 3)}`, String(index).padStart(64, "0"));
+    const isKept = (index: number) => existsSync(join(getBuildDir(index), "unit.tlu"));
+    const run = () =>
+      spawnSync(process.execPath, [join(PACKAGE, "dist/cli.js"), "main.mjs"], {
+        cwd: directory,
+        encoding: "utf8",
+        env: { ...process.env, TLA_TS_NO_MODULE_UNITS: undefined, TLA_TS_UNIT_DIR: units },
+      });
+    try {
+      writeFileSync(join(directory, "package.json"), JSON.stringify({ type: "module" }));
+      writeFileSync(join(directory, "main.mjs"), "export const value = 1;\n");
+      const indices = Array.from({ length: 11 }, (_value, index) => index);
+      for (const index of indices) {
+        mkdirSync(getBuildDir(index), { recursive: true });
+        writeFileSync(join(getBuildDir(index), "unit.tlu"), "");
+        utimesSync(getBuildDir(index), 1000 + index, 1000 + index);
+      }
+      mkdirSync(join(units, "v1", "notes"));
+      expect(run().stderr).toBe("");
+      expect(indices.filter(isKept)).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10]);
+      expect(existsSync(join(units, "v1", "notes"))).toBe(true);
+      expect(run().stderr).toBe("");
+      expect(indices.filter(isKept)).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10]);
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }

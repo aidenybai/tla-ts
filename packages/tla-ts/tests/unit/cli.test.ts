@@ -2868,6 +2868,21 @@ describe("the CLI reports where an EXCEPT warning that -messagesAsErrors names f
   });
 });
 
+describe("the CLI repeats an EXCEPT warning on a successor that leaves the variables a predicate reads unchanged, as TLC does", () => {
+  it.each(["WarnedInvariant", "WarnedConstraint"])("reports %s", (name) => {
+    const result = runCli("reused-warnings", name, [
+      "-workers",
+      "1",
+      "-deadlock",
+      "-noGenerateSpecTE",
+    ]);
+    expect(result.status).toBe(0);
+    expect(getSteadyLines(result.stdout)).toEqual(
+      readFileSync(join(cli.fixtures, "reused-warnings", `${name}.out`), "utf8").split("\n"),
+    );
+  });
+});
+
 describe("the CLI reports an ACTION_CONSTRAINT that is not a boolean like TLC", () => {
   const getError = (args: string[]) => {
     const lines = cli

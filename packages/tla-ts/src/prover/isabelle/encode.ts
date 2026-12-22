@@ -1,7 +1,13 @@
 import { TlapmBugError, TlaProverError, TlaUnsupportedError } from "../../errors";
 import { createContext, getBoundName, popNames, pushName } from "../../obligations/printer";
 import type { Bound, Builtin, Expr, Sequent } from "../../obligations/expression";
-import { getUnprintableError, pickle, printFact, splitFirstBound } from "../first-order";
+import {
+  getSuccessorCount,
+  getUnprintableError,
+  pickle,
+  printFact,
+  splitFirstBound,
+} from "../first-order";
 
 const cook = (name: string) => `is${pickle(name)}`;
 
@@ -97,7 +103,7 @@ const HEADER = [
 ].join("\n");
 
 const getSuccessors = (integer: string) => {
-  const count = Number.parseInt(integer, 10);
+  const count = getSuccessorCount(integer);
   return `${"succ[".repeat(count)}0${"]".repeat(count)}`;
 };
 
