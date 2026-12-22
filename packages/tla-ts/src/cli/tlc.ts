@@ -80,8 +80,8 @@ import {
   printMissingFile,
   printMissingFile174,
   reportErrors,
-  isProgramArgument,
-  isProgramPath,
+  isProgram,
+  isService,
   reportMissingModules174,
   resolveModulePath,
   toLibraryPath,
@@ -92,7 +92,6 @@ import type { CompiledInput } from "./typescript";
 import {
   clearHeldOutput,
   getHeldExports,
-  getHeldOutput,
   type HeldOutput,
   markCheckedExport,
   releaseHeldOutput,
@@ -845,7 +844,11 @@ const formatSanyErrors = (error: TlaSyntaxError, specName: string) => {
   return `${parseError}\nFatal errors while parsing TLA+ spec in file ${specName}\n\n${report}\n*** Errors: 1\n\n${report}\n\n\n`;
 };
 
-export const checkSpecs = async (args: string[], java: JavaProperties) => {
+export const checkSpecs = async (
+  args: string[],
+  java: JavaProperties,
+  held: HeldOutput | undefined,
+) => {
   const version = java.tlcVersion ?? "master";
   const parsed = parseTlcArguments(args);
   if (parsed === "usage") {
@@ -885,13 +888,6 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
       `Error: more than one input files: ${parsed.specs[0].replace(/\.tla$/, "")} and ${parsed.specs[1]}`,
     );
   }
-  const isService = (path: string) =>
-    !isProgramPath(path) &&
-    !path.endsWith(".tla") &&
-    !fileSystem.existsSync(`${path}.tla`) &&
-    fileSystem.existsSync(path) &&
-    fileSystem.statSync(path).isDirectory();
-  const isProgram = (path: string) => isProgramPath(path) || isService(path);
   const inputs = getInputPaths(parsed.specs);
   const specPaths = inputs
     .map((input) => ({
@@ -924,7 +920,6 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
           .map((directory) => resolveModulePath(directory, path))
           .find(fileSystem.existsSync) ?? path);
   const paths = [...new Set(specPaths.map(findSpec))];
-  const held = process.argv.slice(2).some(isProgramArgument) ? getHeldOutput() : undefined;
   // Most of a TypeScript check's code runs a few times, which V8 runs without feedback.
   if (paths.some(isProgram)) setFlagsFromString("--no-lazy-feedback-allocation");
   const exitCodes: number[] = [];
