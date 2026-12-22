@@ -1021,7 +1021,10 @@ console.log(JSON.stringify(results));`),
       ]);
     });
 
-    const getBooking = (sequential: string, concurrent: string) => `import { request } from "tla-ts:io";
+    const getBooking = (
+      sequential: string,
+      concurrent: string,
+    ) => `import { request } from "tla-ts:io";
 class HttpError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -1078,10 +1081,30 @@ console.log(JSON.stringify([await first, concurrent.message === sequential.messa
     });
 
     it.each([
-      ["a fraction", "code", "Object.assign(new Error('taken'), { code: 1.5 })", "Object.assign(new Error('taken'), { code: '1.5' })"],
-      ["a zero's sign", "code", "Object.assign(new Error('taken'), { code: -0 })", "Object.assign(new Error('taken'), { code: 0 })"],
-      ["an array", "seats", "Object.assign(new Error('taken'), { seats: [1] })", "Object.assign(new Error('taken'), { seats: new Set([1]) })"],
-      ["the cause", "cause", "new Error('taken', { cause: 'sold' })", "new Error('taken', { cause: 'held' })"],
+      [
+        "a fraction",
+        "code",
+        "Object.assign(new Error('taken'), { code: 1.5 })",
+        "Object.assign(new Error('taken'), { code: '1.5' })",
+      ],
+      [
+        "a zero's sign",
+        "code",
+        "Object.assign(new Error('taken'), { code: -0 })",
+        "Object.assign(new Error('taken'), { code: 0 })",
+      ],
+      [
+        "an array",
+        "seats",
+        "Object.assign(new Error('taken'), { seats: [1] })",
+        "Object.assign(new Error('taken'), { seats: new Set([1]) })",
+      ],
+      [
+        "the cause",
+        "cause",
+        "new Error('taken', { cause: 'sold' })",
+        "new Error('taken', { cause: 'held' })",
+      ],
     ])(
       "stops where the errors that calls reject with differ in %s, which it doesn't compare",
       async (_what, property, sequential, concurrent) => {
