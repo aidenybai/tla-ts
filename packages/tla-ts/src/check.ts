@@ -966,8 +966,9 @@ const searchStates = (
     const replayed = unstoredFingerprint ? [unstoredFingerprint] : [];
     const callStack = tracing.callStack;
     const viewTracing = createViewTracingEnvironment(tracing);
-    const getViewTracedState = (state: Value[]) => getFingerprintState(state, viewTracing);
-    const getReplayedFingerprintState = (state: Value[]) => {
+    const getViewTracedState = (state: Value[]) => search.getViewState(state, viewTracing);
+    const viewOrder = search.isViewed ? [0] : search.getTlcOrder();
+    const getReplayedViewState = (state: Value[]) => {
       try {
         return getViewTracedState(state);
       } catch (error) {
@@ -988,8 +989,9 @@ const searchStates = (
       }
     };
     return (state: Value[]) => {
-      const fingerprintState = getReplayedFingerprintState(state);
-      fingerprintReplayed(fingerprintState, fingerprintOrder, callStack);
+      const viewState = getReplayedViewState(state);
+      fingerprintReplayed(viewState, viewOrder, callStack);
+      const fingerprintState = search.toFingerprintState(viewState);
       const hash = getStateHash(fingerprintState);
       const isSeen =
         findStateIndex(seenStates, hash, fingerprintState) !== -1 ||
