@@ -149,7 +149,6 @@ import {
   hasSetCost,
   isIntervalSubset,
   isCostedSet,
-  isEnumeratedSet,
   hasLazyPart,
   normalizeShallowly,
   getFunctionClass,
@@ -4356,12 +4355,7 @@ const compileCoveredBuiltin = (
         return set;
       }
       // TLC's SetEnumValue#cup builds its result without a cost model, but the sets inside keep theirs.
-      const isCharged =
-        hasSetCost(coverage, union.base) ||
-        (isEnumeratedSet(union.base) && hasSetCosts(coverage, union.base.elements));
-      return isCharged
-        ? markStreamedSet(createUnion(union.base, { node, charges: coverage }))
-        : union;
+      return markStreamedSet(createUnion(union.base, { node, charges: coverage }));
     };
   }
   if (isSetOperator(builtin.name) && args.length === 2) {
