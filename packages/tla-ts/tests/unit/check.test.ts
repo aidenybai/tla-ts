@@ -8383,6 +8383,42 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     },
   );
 
+  it.each([
+    [
+      "x' = x /\\ y' = [a |-> (\\E t \\in {1, 2} : TRUE), b |-> (x + 1)]",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 4",
+        "line 5, col 19 to line 5, col 70 of module M: 4",
+        "|line 5, col 24 to line 5, col 70 of module M: 4",
+        "||line 5, col 32 to line 5, col 53 of module M: 4",
+        "|||line 5, col 50 to line 5, col 53 of module M: 4",
+        "|||line 5, col 41 to line 5, col 46 of module M: 4:8",
+        "||line 5, col 57 to line 5, col 69 of module M: 4",
+      ],
+    ],
+    [
+      "x' = x /\\ y' \\in [a : ({1} \\cup {2}), b : ({1})]",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 6",
+        "line 5, col 19 to line 5, col 56 of module M: 12",
+        "|line 5, col 26 to line 5, col 56 of module M: 6:24",
+        "||line 5, col 32 to line 5, col 43 of module M: 6",
+        "|||line 5, col 32 to line 5, col 34 of module M: 6",
+        "|||line 5, col 41 to line 5, col 43 of module M: 6:12",
+        "||line 5, col 47 to line 5, col 55 of module M: 6:30",
+      ],
+    ],
+  ])(
+    "locates each field of Next == %s from its name to the end of its value, parentheses included, as SANY locates a record's $Pair",
+    async (next, lines) => {
+      const coverage = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == x \\in 0..1 /\\ y = 0\nNext == ${next}\n====`,
+        "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      );
+      expect(coverage?.[1]).toEqual(lines);
+    },
+  );
+
   it("counts a CASE guard under ENABLED at the CASE without TLC's warnings that its lookups failed", async () => {
     const warnings: CheckProgress[] = [];
     const result = await check({

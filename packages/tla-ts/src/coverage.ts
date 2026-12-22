@@ -4,7 +4,6 @@ import {
   isLocallyResolved,
   type Definition,
   type Expression,
-  type SourceLocation,
   type SourceRange,
 } from "./ast";
 import { formatRange, TlaSetBoundError } from "./errors";
@@ -400,13 +399,6 @@ export const getCoverageLabel = (
 
 const getRangeKey = (range: SourceRange) =>
   `${range.module}:${range.start.line}:${range.start.column}:${range.end.line}:${range.end.column}`;
-
-const getStartRange = (location: SourceLocation, last: SourceRange | undefined) =>
-  last && {
-    module: last.module,
-    start: location.range?.start ?? { line: location.line, column: location.column },
-    end: last.end,
-  };
 
 const bindNames = (
   names: string[],
@@ -853,12 +845,7 @@ export const buildCoverage = (
       case "RecordSet":
         enter(expression, range, () => {
           for (const field of expression.fields)
-            enter(
-              undefined,
-              getStartRange(field.location, field.value.location.range),
-              () => walk(field.value, locals),
-              true,
-            );
+            enter(undefined, field.location.range, () => walk(field.value, locals), true);
         });
         return;
       case "FunctionApplication":
