@@ -1,4 +1,4 @@
-import { SmtParseError, TlaProverError } from "../errors";
+import { isStackOverflow, SmtParseError, TlaProverError } from "../errors";
 import type { Sequent } from "../obligations/expression";
 import type { Backend, DecideOptions, Decision } from "./verdict";
 
@@ -54,6 +54,18 @@ const loadDecider = async (prover: Backend): Promise<SyncDecider> => {
   }
 };
 
+// Deviation from Zenon and Isabelle: a numeral of thousands of successors overflows V8's stack, not OCaml's.
+const answerUnlessNested = <Answer>(
+  answer: () => Answer,
+): Answer | Omit<Decision, "timeUsedMs"> => {
+  try {
+    return answer();
+  } catch (error) {
+    if (isStackOverflow(error)) return { verdict: "unknown" };
+    throw error;
+  }
+};
+
 export const decide = async (
   prover: Backend,
   text: string,
@@ -61,7 +73,7 @@ export const decide = async (
 ): Promise<Decision> => {
   const fn = await loadDecider(prover);
   const start = performance.now();
-  return { ...fn(text, options), timeUsedMs: performance.now() - start };
+  return { ...answerUnlessNested(() => fn(text, options)), timeUsedMs: performance.now() - start };
 };
 
 export const decideZenonDirect = async (
@@ -70,6 +82,6 @@ export const decideZenonDirect = async (
 ): Promise<Decision | undefined> => {
   const { decideZenonSequent } = await loadZenon();
   const start = performance.now();
-  const result = decideZenonSequent(sequent, options);
+  const result = answerUnlessNested(() => decideZenonSequent(sequent, options));
   return result === undefined ? undefined : { ...result, timeUsedMs: performance.now() - start };
 };
