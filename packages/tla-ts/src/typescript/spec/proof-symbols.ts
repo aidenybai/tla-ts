@@ -56,6 +56,8 @@ export interface SequenceRead {
   value: Value;
   facts: readonly string[];
   lemmas: readonly string[];
+  /** The definitions that the proof of both unfolds. */
+  definitions: readonly string[];
 }
 
 /** A symbolic sequence: the elements of the sequence that source names but its last ones, then others. */
@@ -86,13 +88,22 @@ export interface SymbolicDigits {
   index: Value;
 }
 
+/** A value that nothing reads the parts of. */
+export interface SymbolicOpaque {
+  kind: "Opaque";
+  text: string;
+  /** Whether it is JS.tla's Empty, or undefined where nothing tells. */
+  isEmpty: Value | undefined;
+}
+
 export type Symbolic =
   | SymbolicInteger
   | SymbolicBoolean
   | SymbolicText
   | SymbolicSequence
   | SymbolicProperties
-  | SymbolicDigits;
+  | SymbolicDigits
+  | SymbolicOpaque;
 
 export interface Interval {
   low: number;
@@ -183,17 +194,34 @@ const isSameLinear = (left: Linear, right: Linear) => {
   return difference.terms.length === 0 && difference.offset === 0;
 };
 
-/** linear with replacement in place of variable. */
-export const substituteLinear = (linear: Linear, variable: string, replacement: Linear) => {
-  const coefficient = linear.terms.find((term) => term.variable === variable)?.coefficient;
-  return coefficient === undefined
-    ? linear
-    : addLinear(
-        addLinear(linear, getVariableLinear(variable), -coefficient),
-        replacement,
-        coefficient,
-      );
-};
+/** Whether text mentions name. */
+export const mentions = (text: string, name: string) => new RegExp(`\\b${name}\\b`).test(text);
+
+/** text with argument in place of parameter. */
+export const substituteText = (text: string, parameter: string, argument: string) =>
+  text.replace(new RegExp(`\\b${parameter}\\b`, "g"), `(${argument})`);
+
+/** linear with replacement in place of variable, and what integers gives in place of each other variable. */
+export const substituteLinear = (
+  linear: Linear,
+  variable: string,
+  replacement: Linear,
+  integers: ReadonlyMap<string, Linear> = new Map(),
+) =>
+  linear.terms.reduce(
+    (sum, term) =>
+      addLinear(
+        sum,
+        term.variable === variable
+          ? replacement
+          : (integers.get(term.variable) ??
+              getVariableLinear(
+                substituteText(term.variable, variable, getLinearText(replacement)),
+              )),
+        term.coefficient,
+      ),
+    getConstant(linear.offset),
+  );
 
 export const createSymbols = (): Symbols => ({
   table: new Map(),
@@ -275,38 +303,41 @@ export const hasSymbols = (symbols: Symbols, value: Value): boolean => {
   );
 };
 
-/** The variables of the symbols in values. */
-export const getVariables = (symbols: Symbols, values: readonly Value[]) => {
-  const variables = new Set<string>();
+/** Each symbol that values hold, with those in its parts. */
+export const getSymbolics = (symbols: Symbols, values: readonly Value[]) => {
+  const found: Symbolic[] = [];
   const seen = new Set<Value>();
   const visit = (value: Value) => {
     if (typeof value !== "object" || seen.has(value)) return;
     seen.add(value);
     const symbolic = getSymbolic(symbols, value);
-    if (symbolic?.kind === "Integer") {
-      for (const term of symbolic.linear.terms) variables.add(term.variable);
-    }
-    if (symbolic?.kind === "Boolean") {
-      for (const variable of symbolic.variables) variables.add(variable);
-    }
+    if (symbolic !== undefined) found.push(symbolic);
     if (symbolic?.kind === "Text") visit(symbolic.value);
     if (symbolic?.kind === "Digits") visit(symbolic.index);
     if (symbolic?.kind === "Properties") {
       visit(symbolic.elements);
       visit(symbolic.named);
     }
-    if (symbolic?.kind === "Sequence") {
-      variables.add(symbolic.size);
-      for (const inner of symbolic.added) visit(inner);
-    }
+    if (symbolic?.kind === "Sequence") for (const inner of symbolic.added) visit(inner);
     if (value.kind === "Set") for (const element of value.elements) visit(element);
     if (value.kind !== "Function") return;
     for (const key of value.domain) visit(key);
     for (const inner of value.range) visit(inner);
   };
   for (const value of values) visit(value);
-  return [...variables];
+  return found;
 };
+
+/** The variables of the symbols in values. */
+export const getVariables = (symbols: Symbols, values: readonly Value[]) => [
+  ...new Set(
+    getSymbolics(symbols, values).flatMap((symbolic) => {
+      if (symbolic.kind === "Integer") return symbolic.linear.terms.map((term) => term.variable);
+      if (symbolic.kind === "Boolean") return symbolic.variables;
+      return symbolic.kind === "Sequence" ? [symbolic.size] : [];
+    }),
+  ),
+];
 
 /** The sum that value is, where it is an integer. */
 export const findLinear = (symbols: Symbols, value: Value): Linear | undefined => {
@@ -377,6 +408,32 @@ export const narrow = (symbols: Symbols, bound: Linear) => {
   );
 };
 
+const findTruth = (symbols: Symbols, symbolic: SymbolicBoolean) =>
+  getBoundsTruth(symbols, symbolic.bounds) ??
+  symbols.taken.find((decision) => decision.text === symbolic.text)?.value;
+
+/** Value with each boolean that family gives by a condition as that condition, where the evaluation's path settles it as value has it. */
+export const restoreConditions = (symbols: Symbols, value: Value, family: Value): Value => {
+  if (value === family) return value;
+  if (typeof value === "boolean") {
+    const symbolic = getSymbolic(symbols, family);
+    return symbolic?.kind === "Boolean" && findTruth(symbols, symbolic) === value ? family : value;
+  }
+  const isRecord =
+    typeof value === "object" &&
+    typeof family === "object" &&
+    value.kind === "Function" &&
+    family.kind === "Function" &&
+    value.domain.length === family.domain.length;
+  return isRecord
+    ? replaceEntries(
+        value,
+        value.domain,
+        value.range.map((inner, index) => restoreConditions(symbols, inner, family.range[index])),
+      )
+    : value;
+};
+
 /** Whether value holds on the evaluation's path, deciding a condition it can't settle from the path's decisions. */
 export const getTruth = (symbols: Symbols, value: Value, where: string): boolean => {
   if (typeof value === "boolean") return value;
@@ -385,9 +442,7 @@ export const getTruth = (symbols: Symbols, value: Value, where: string): boolean
     throw new TlaTypeScriptError(`tla-ts can't read ${where} as a boolean`);
   }
   if (symbolic.opposite !== undefined) return !getTruth(symbols, symbolic.opposite, where);
-  const known =
-    getBoundsTruth(symbols, symbolic.bounds) ??
-    symbols.taken.find((decision) => decision.text === symbolic.text)?.value;
+  const known = findTruth(symbols, symbolic);
   if (known !== undefined) return known;
   if (symbols.taken.length >= DECISION_LIMIT) {
     throw new TlaTypeScriptError(
@@ -508,6 +563,7 @@ const separateDigits = (symbols: Symbols, index: Value) => {
     value: addSymbol(symbols, { kind: "Digits", index }),
     facts: [`${text} # <<${LENGTH_UNITS.join(", ")}>>`],
     lemmas: ["JsArrayKeyUnnamed"],
+    definitions: [],
   });
 };
 
@@ -519,6 +575,13 @@ export const getEquality = (symbols: Symbols, left: Value, right: Value): Value 
   if (leftSymbolic !== undefined || rightSymbolic !== undefined) {
     const kind = (leftSymbolic ?? rightSymbolic)?.kind;
     if (kind === "Text") throw new TlaTypeScriptError("tla-ts can't compare the text of a symbol");
+    if (leftSymbolic?.kind === "Opaque" || rightSymbolic?.kind === "Opaque") {
+      if (isSameValue(symbols, left, right)) return true;
+      const opaque = leftSymbolic?.kind === "Opaque" ? leftSymbolic : rightSymbolic;
+      const isEmpty = opaque?.kind === "Opaque" ? opaque.isEmpty : undefined;
+      if (isEmpty !== undefined && (isEmptyValue(left) || isEmptyValue(right))) return isEmpty;
+      throw new TlaTypeScriptError("tla-ts can't compare a value that a loop's iterations change");
+    }
     if (kind === "Sequence") return getSequenceEquality(symbols, left, right);
     if (kind === "Properties" || kind === "Digits") {
       if (isSameValue(symbols, left, right)) return true;
@@ -655,6 +718,10 @@ export const applySymbolic = (symbols: Symbols, name: string, values: readonly V
   return compare(symbols, name, values[0], values[1]);
 };
 
+/** Whether value is JS.tla's Empty, a completion with no value. */
+export const isEmptyValue = (value: Value) =>
+  typeof value === "object" && value.kind === "ModelValue" && value.name === "Empty";
+
 /** The TLA+ formula that linear is at least 0. */
 export const getBoundText = (linear: Linear) => {
   const negative = {
@@ -683,62 +750,106 @@ const getBoundsText = (bounds: readonly Linear[]) => {
   return `${wrap(getLinearText(getSide(1)))} = ${wrap(getLinearText(getSide(-1)))}`;
 };
 
-/** value with replacement in place of variable in each symbol. */
+/** The boolean that says each of bounds is at least 0. */
+export const createBound = (symbols: Symbols, bounds: readonly Linear[]) =>
+  createBoolean(
+    symbols,
+    getBoundsText(bounds),
+    bounds,
+    bounds.flatMap((bound) => bound.terms.map((term) => term.variable)),
+  );
+
+const getReplacedIntegers = (symbols: Symbols, replaced: ReadonlyMap<string, Value>) =>
+  new Map(
+    [...replaced].flatMap((entry): [string, Linear][] => {
+      const linear = findLinear(symbols, entry[1]);
+      if (linear !== undefined) return [[entry[0], linear]];
+      const symbolic = getSymbolic(symbols, entry[1]);
+      return symbolic?.kind === "Sequence"
+        ? [[`Len(${entry[0]})`, getSequenceLength(symbolic)]]
+        : [];
+    }),
+  );
+
+/** value with replacement in place of variable in each symbol, and replaced giving the value in place of each symbol whose text is its key. */
 export const substituteValue = (
   symbols: Symbols,
   value: Value,
   variable: string,
   replacement: Linear,
+  replaced: ReadonlyMap<string, Value> = new Map(),
 ): Value => {
-  if (typeof value !== "object") return value;
-  const substitute = (inner: Value) => substituteValue(symbols, inner, variable, replacement);
-  if (value.kind === "ModelValue") {
-    const symbolic = getSymbolic(symbols, value);
-    if (symbolic === undefined || !getVariables(symbols, [value]).includes(variable)) return value;
-    if (symbolic.kind === "Text") {
-      return addSymbol(symbols, { kind: "Text", value: substitute(symbolic.value) });
-    }
-    if (symbolic.kind === "Digits") {
-      return addSymbol(symbols, { kind: "Digits", index: substitute(symbolic.index) });
-    }
-    if (symbolic.kind === "Properties") {
-      return addSymbol(symbols, {
-        kind: "Properties",
-        elements: substitute(symbolic.elements),
-        named: substitute(symbolic.named),
-      });
-    }
-    if (symbolic.kind === "Integer") {
-      return createLinear(symbols, substituteLinear(symbolic.linear, variable, replacement));
-    }
-    if (symbolic.kind === "Sequence") {
-      return addSymbol(symbols, { ...symbolic, added: symbolic.added.map(substitute) });
-    }
+  const integers = getReplacedIntegers(symbols, replaced);
+  const replacementText = getLinearText(replacement);
+  const rename = (text: string) => substituteText(text, variable, replacementText);
+  const replaceLinear = (linear: Linear) =>
+    substituteLinear(linear, variable, replacement, integers);
+  const replaceBoolean = (symbol: Value, symbolic: SymbolicBoolean): Value => {
     if (symbolic.opposite !== undefined) return negate(symbols, substitute(symbolic.opposite));
     if (symbolic.bounds.length === 0) {
-      throw new TlaTypeScriptError(
-        `tla-ts can't replace ${variable} in ${symbolic.text}, since it isn't a bound`,
-      );
+      const text = rename(symbolic.text);
+      const variables = symbolic.variables.map(rename);
+      return text === symbolic.text ? symbol : addSymbol(symbols, { ...symbolic, text, variables });
     }
-    const bounds = symbolic.bounds.map((bound) => substituteLinear(bound, variable, replacement));
-    return bounds.every((bound) => bound.terms.length === 0)
-      ? bounds.every((bound) => bound.offset >= 0)
-      : createBoolean(
-          symbols,
-          getBoundsText(bounds),
-          bounds,
-          bounds.flatMap((bound) => bound.terms.map((term) => term.variable)),
-        );
-  }
-  if (value.kind === "Set") {
-    const elements = value.elements.map(substitute);
-    return elements.every((element, index) => element === value.elements[index])
-      ? value
-      : createSet(elements);
-  }
-  return value.kind === "Function"
-    ? replaceEntries(value, value.domain.map(substitute), value.range.map(substitute))
-    : value;
+    const bounds = symbolic.bounds.map(replaceLinear);
+    if (bounds.every((bound, index) => isSameLinear(bound, symbolic.bounds[index]))) return symbol;
+    if (bounds.every((bound) => bound.terms.length === 0)) {
+      return bounds.every((bound) => bound.offset >= 0);
+    }
+    return [...integers.keys()].some((text) => symbolic.text.includes(text))
+      ? createBound(symbols, bounds)
+      : createBoolean(symbols, rename(symbolic.text), bounds, symbolic.variables.map(rename));
+  };
+  const replaceSequence = (symbol: Value, symbolic: SymbolicSequence) => {
+    const source = rename(symbolic.source);
+    const added = symbolic.added.map(substitute);
+    return source === symbolic.source &&
+      added.every((inner, index) => inner === symbolic.added[index])
+      ? symbol
+      : addSymbol(symbols, { ...symbolic, source, size: rename(symbolic.size), added });
+  };
+  const replaceSymbol = (symbol: Value, symbolic: Symbolic): Value => {
+    if (symbolic.kind === "Text") {
+      const inner = substitute(symbolic.value);
+      return inner === symbolic.value ? symbol : addSymbol(symbols, { kind: "Text", value: inner });
+    }
+    if (symbolic.kind === "Digits") {
+      const index = substitute(symbolic.index);
+      return index === symbolic.index ? symbol : addSymbol(symbols, { kind: "Digits", index });
+    }
+    if (symbolic.kind === "Properties") {
+      const elements = substitute(symbolic.elements);
+      const named = substitute(symbolic.named);
+      return elements === symbolic.elements && named === symbolic.named
+        ? symbol
+        : addSymbol(symbols, { kind: "Properties", elements, named });
+    }
+    if (symbolic.kind === "Integer") {
+      const linear = replaceLinear(symbolic.linear);
+      return isSameLinear(linear, symbolic.linear) ? symbol : createLinear(symbols, linear);
+    }
+    const known = replaced.get(symbolic.kind === "Sequence" ? symbolic.source : symbolic.text);
+    if (known !== undefined) return known;
+    if (symbolic.kind === "Boolean") return replaceBoolean(symbol, symbolic);
+    if (symbolic.kind === "Sequence") return replaceSequence(symbol, symbolic);
+    const text = rename(symbolic.text);
+    return text === symbolic.text ? symbol : addSymbol(symbols, { ...symbolic, text });
+  };
+  const substitute = (inner: Value): Value => {
+    if (typeof inner !== "object") return inner;
+    const symbolic = getSymbolic(symbols, inner);
+    if (symbolic !== undefined) return replaceSymbol(inner, symbolic);
+    if (inner.kind === "Set") {
+      const elements = inner.elements.map(substitute);
+      return elements.every((element, index) => element === inner.elements[index])
+        ? inner
+        : createSet(elements);
+    }
+    return inner.kind === "Function"
+      ? replaceEntries(inner, inner.domain.map(substitute), inner.range.map(substitute))
+      : inner;
+  };
+  return substitute(value);
 };
 
 /** value with the keys domain and the entries range, or value itself where they are its own. */
@@ -774,6 +885,9 @@ export const isSameValue = (symbols: Symbols, left: Value, right: Value): boolea
       return leftSymbolic.bounds.length > 0 && leftSymbolic.bounds.length === rightBounds.length
         ? leftSymbolic.bounds.every((bound, index) => isSameLinear(bound, rightBounds[index]))
         : leftSymbolic.text === rightSymbolic.text;
+    }
+    if (leftSymbolic.kind === "Opaque" && rightSymbolic.kind === "Opaque") {
+      return leftSymbolic.text === rightSymbolic.text;
     }
     if (leftSymbolic.kind === "Text" && rightSymbolic.kind === "Text") {
       return isSameValue(symbols, leftSymbolic.value, rightSymbolic.value);

@@ -30,6 +30,7 @@ import {
   getCallbackCites,
   SUMS_MODULE,
 } from "./proof-callbacks";
+import { writeHeldStep } from "./proof-held";
 import { ELEMENT_LEMMAS, PROOF_HELPERS, SHAPE_LEMMAS, SMT_METHOD } from "./proof-lemmas";
 import { getExpressionReferences } from "./proof-expressions";
 import {
@@ -66,6 +67,7 @@ import {
   PARAMETER_LEMMAS,
   writeConvertedLemma,
 } from "./proof-parameters";
+import { isRunning } from "./proof-places";
 import { getDomainShape, getShape, getShapeFormula, type Shape } from "./proof-shapes";
 import { getSlice, printExpression, type SliceModule } from "./proof-slice";
 
@@ -289,7 +291,10 @@ export const getSpecProof = async (
   const isWriting = cited.some(
     (name) => name.startsWith("JsArrayKey") || name === "JsArrayAppended",
   );
-  const isSumming = isCalling || (traced !== undefined && traced.walks.length > 0);
+  const isSumming =
+    isCalling ||
+    (traced !== undefined &&
+      (traced.walks.length > 0 || traced.summaries.some((summary) => isRunning(summary.places))));
   const materialized = cited.flatMap((name) =>
     name.startsWith(MATERIALIZED) ? [name.slice(MATERIALIZED.length)] : [],
   );
@@ -381,6 +386,9 @@ export const getSpecProof = async (
     ]),
     `  <1>${first + 1 + invariants.length}. QED BY ${getRange(first, invariants.length + 1).join(", ")} DEF Inv`,
   ];
+  const firstHeld = invariants.length + 5;
+  const getHoldsCites = (name: string) =>
+    getCallbackCites(actionProofs?.checks.get(name)?.split("\nLEMMA ")[0] ?? "");
   const getFieldSteps = (
     first: number,
     prime: string,
@@ -393,9 +401,7 @@ export const getSpecProof = async (
     const isBounded = actionProofs !== undefined && actionProofs.bounds.length > 0;
     const hasArrays = fields.some((field) => field.shape.kind === "array");
     const bounded = isBounded && guard.length === 0 ? successors : [];
-    const holdCites = invariants.map((name) =>
-      getCallbackCites(actionProofs?.checks.get(name)?.split("\nLEMMA ")[0] ?? ""),
-    );
+    const holdCites = invariants.map(getHoldsCites);
     const boundCites = getCallbackCites(actionProofs?.bounds.join(" ") ?? "");
     const cases = [
       ...successors.flatMap((_successor, index) => [`<2>${2 * index + 1}`, `<2>${2 * index + 2}`]),
@@ -499,6 +505,26 @@ export const getSpecProof = async (
       ].join("\n");
     }
     const facts = [`${variable} = ${actionProofs.model}`, ...actionProofs.modelFacts];
+    const formulas = proved.map((inner) => ({
+      operator: getHoldsName(inner),
+      ...getHoldsCites(inner),
+    }));
+    const held = successors.flatMap((successor, index) => {
+      const loop = actionProofs.loops.find((other) => successor.state.includes(other.counter));
+      if (loop === undefined || formulas.length === 0) return [];
+      const label = `<1>${firstHeld + 2 * index}`;
+      const reached = `<1>${firstHeld + 2 * index + 1}`;
+      return [
+        {
+          label: reached,
+          lines: [
+            ...writeHeldStep(loop, label, successor.state, formulas),
+            `  ${reached}. ${successor.condition} => ${formulas.map((formula) => `${formula.operator}(${successor.state})`).join(" /\\ ")}`,
+            `    BY SMT, <1>0, ${label} DEF JsIntRange, IntLimit`,
+          ],
+        },
+      ];
+    });
     return [
       ...head,
       `  <1>0. ${joinConjuncts([...facts, ...(actionProofs.ranges.get(name) ?? [])])}`,
@@ -512,7 +538,15 @@ export const getSpecProof = async (
         `      BY Zenon, ${getCheckName(inner)} DEF Inv, TypeOK, ${inner}`,
       ]),
       `    <2> QED ${proved.length === 0 ? "OBVIOUS" : `BY ${[...proved.keys()].map((index) => `<2>${index + 1}`).join(", ")}`}`,
-      ...getFieldSteps(3, "'", successors, 1, ["<1>0", "<1>2"], [`JsGuard_${name}`]),
+      ...held.flatMap((step) => step.lines),
+      ...getFieldSteps(
+        3,
+        "'",
+        successors,
+        1,
+        ["<1>0", "<1>2", ...held.map((step) => step.label)],
+        [`JsGuard_${name}`],
+      ),
     ].join("\n");
   });
   const proofNext = guarded.map((entry) => {

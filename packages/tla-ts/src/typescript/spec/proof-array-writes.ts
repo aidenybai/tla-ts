@@ -280,6 +280,27 @@ export const LOWERED_ARRAY = String.raw`LEMMA JsLengthNamed == \A n \in 0..65536
     <2> HIDE DEF d, f
     <2> QED BY JsSMT, <1>6, <1>7
   <1> QED BY <1>8
+LEMMA JsLengthRecord == \A n \in 0..65536 :
+    (${LENGTH_KEY} :> [DataDesc(IntV(0), TRUE, FALSE, FALSE) EXCEPT !.value = IntV(n)]) =
+    [jsKey \in {[type |-> "string", value |-> <<108, 101, 110, 103, 116, 104>>]} |->
+      [configurable |-> [type |-> "boolean", value |-> FALSE], enumerable |-> [type |-> "boolean", value |-> FALSE], get |-> Absent, set |-> Absent,
+       value |-> [type |-> "number", value |-> [e |-> 0, i |-> n, k |-> "int", m |-> <<>>, neg |-> FALSE]], writable |-> [type |-> "boolean", value |-> TRUE]]]
+  <1> TAKE n \in 0..65536
+  <1> DEFINE d == [DataDesc(IntV(0), TRUE, FALSE, FALSE) EXCEPT !.value = IntV(n)]
+             x == [type |-> "number", value |-> [e |-> 0, i |-> n, k |-> "int", m |-> <<>>, neg |-> FALSE]]
+             r == [configurable |-> [type |-> "boolean", value |-> FALSE], enumerable |-> [type |-> "boolean", value |-> FALSE], get |-> Absent, set |-> Absent, value |-> x, writable |-> [type |-> "boolean", value |-> TRUE]]
+  <1>1. IntV(n) = x
+    BY JsSMT, JsLengthNumbers DEF IntV, Num
+  <1>2. d = r
+    <2> HIDE DEF x
+    <2> QED BY JsSMT, <1>1 DEF DataDesc, Bool, True, False
+  <1>3. (${LENGTH_KEY} :> d) = [jsKey \in {[type |-> "string", value |-> <<108, 101, 110, 103, 116, 104>>]} |-> d]
+    <2> HIDE DEF d
+    <2> QED BY JsSMT DEF Str, :>
+  <1>4. (${LENGTH_KEY} :> d) = [jsKey \in {[type |-> "string", value |-> <<108, 101, 110, 103, 116, 104>>]} |-> r]
+    <2> HIDE DEF d, r
+    <2> QED BY JsSMT, <1>2, <1>3
+  <1> QED BY <1>4
 JsArrayObject(e, p) ==
   [proto |-> p, ext |-> TRUE, props |-> JsArrayProps(e, (${LENGTH_KEY} :> [DataDesc(IntV(0), TRUE, FALSE, FALSE) EXCEPT !.value = IntV(Len(e))])),
    keys |-> <<${LENGTH_KEY}>>, class |-> "array", slots |-> [none |-> TRUE], privs |-> <<>>]`;
@@ -645,7 +666,7 @@ const summarizeLowered = (tracer: Tracer, args: readonly Value[]) => {
           createPremise(
             (writeTerm) =>
               `(${LENGTH_KEY} :> [DataDesc(IntV(0), TRUE, FALSE, FALSE) EXCEPT !.value = IntV(Len(${writeTerm(properties.elements)}))]) = ${writeTerm(properties.named)}`,
-            { lemmas: ["JsLengthNamed"], unfolded: [properties.named] },
+            { lemmas: ["JsLengthNamed", "JsLengthRecord"], unfolded: [properties.named] },
           ),
           createPremise(
             (writeTerm) =>

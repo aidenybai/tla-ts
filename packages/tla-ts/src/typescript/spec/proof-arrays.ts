@@ -73,6 +73,17 @@ export const ARRAY_LEMMAS = String.raw`JsBucket(e, b) ==
 JsBuckets(e) == IF Len(e) = 0 THEN {} ELSE 0..((Len(e) - 1) \div 100)
 JsArrayProps(e, n) == [b \in {-1} \cup JsBuckets(e) |-> IF b = -1 THEN n ELSE JsBucket(e, b)]
 JsLength(e) == Len(e) \in 0..65536
+LEMMA JsLengthDescriptor == \A v :
+    [jsKey \in {"value", "writable", "get", "set", "enumerable", "configurable"} |->
+      IF jsKey = "value" THEN v
+      ELSE IF jsKey = "writable" THEN [type |-> "boolean", value |-> TRUE]
+      ELSE IF jsKey = "get" THEN Absent
+      ELSE IF jsKey = "set" THEN Absent
+      ELSE IF jsKey = "enumerable" THEN [type |-> "boolean", value |-> FALSE]
+      ELSE [type |-> "boolean", value |-> FALSE]] =
+    [configurable |-> [type |-> "boolean", value |-> FALSE], enumerable |-> [type |-> "boolean", value |-> FALSE], get |-> Absent, set |-> Absent,
+     value |-> v, writable |-> [type |-> "boolean", value |-> TRUE]]
+  BY JsSMT
 LEMMA JsArrayNamed == \A e, n, x :
     /\ -1 \in DOMAIN JsArrayProps(e, n)
     /\ JsArrayProps(e, n)[-1] = n

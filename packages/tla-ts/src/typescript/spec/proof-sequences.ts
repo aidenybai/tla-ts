@@ -84,6 +84,7 @@ export const readSequence = (symbols: Symbols, value: Value, index: Value) => {
       symbols.reads.set(term, {
         value: element.value,
         lemmas: [`${sequence.set}Element`],
+        definitions: [],
         facts: [
           ...facts,
           ...element.intervals.map((entry) => `${entry[0]} \\in ${getIntervalTerm(entry[1])}`),

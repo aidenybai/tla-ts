@@ -50,6 +50,8 @@ export interface NamedState {
   previous: NamedState | undefined;
   /** Whether the state and those before it mention no symbol, so that check() can evaluate it. */
   isClosed: boolean;
+  /** The heaps that the body gives by a term of their family where another names the value, by field. */
+  heaps: ReadonlyMap<string, NamedHeap>;
 }
 
 /** A family of states that a lemma states, which the terms name where they first write an instance of it. */
@@ -99,6 +101,7 @@ export interface Terms {
 }
 
 const IDENTIFIER = /^[A-Za-z_]\w*$/;
+const PLACE = /\bJs(?:At|Seen)\d/;
 const LITERAL_LIMIT = 600;
 const TERM_LIMIT = 2_000;
 export const HEAP_FIELDS = ["objs", "envs"];
@@ -361,6 +364,7 @@ const nameState = (value: FunctionValue, terms: Terms): NamedState => {
     value,
     previous,
     isClosed: isOverClosed(previous) && !hasSymbols(terms.symbols, value),
+    heaps: new Map(),
   };
   terms.byValue.set(value, state);
   state.body = writeStateBody(state, terms);
@@ -379,6 +383,14 @@ const applyPlan = (value: FunctionValue, terms: Terms) => {
   }
   addInstance(terms, value, plan.family, plan.parameter, plan.argument);
   for (const instance of plan.instances) {
+    if (
+      isFunction(instance.family) &&
+      isState(instance.family, terms.base) &&
+      !terms.byValue.has(instance.family)
+    ) {
+      const before = terms.byValue.get(plan.family)?.previous;
+      nameFamily(terms, instance.family, before, `${plan.operator}End`, plan.parameter);
+    }
     addInstance(terms, instance.value, instance.family, plan.parameter, instance.argument);
   }
   return terms.byValue.get(value);
@@ -414,6 +426,7 @@ export const nameFamily = (
     value,
     previous,
     isClosed: isOverClosed(previous) && !hasSymbols(terms.symbols, value),
+    heaps: new Map(),
   };
   terms.byValue.set(value, state);
   state.body = writeStateBody(state, terms);
@@ -455,8 +468,10 @@ export const addInstance = (
     }
     const familyState = terms.byValue.get(familyInner);
     if (familyState === undefined || !isFunction(inner)) {
-      terms.instances.set(inner, substitute(writeTerm(familyInner, terms, false)));
+      const term = substitute(writeTerm(familyInner, terms, false));
+      if (!PLACE.test(term)) terms.instances.set(inner, term);
     } else {
+      const heaps = new Map<string, NamedHeap>();
       const state: NamedState = {
         term: substitute(familyState.term),
         operator: familyState.operator,
@@ -464,6 +479,7 @@ export const addInstance = (
         value: inner,
         previous: familyState.previous,
         isClosed: isOverClosed(familyState.previous) && !hasSymbols(terms.symbols, inner),
+        heaps,
       };
       terms.byValue.set(inner, state);
       terms.states.push(state);
@@ -471,9 +487,15 @@ export const addInstance = (
         const heap = applyFunction(inner, field);
         const familyHeap = applyFunction(familyInner, field);
         const named = terms.heaps.get(familyHeap);
-        if (heap === familyHeap || named === undefined) continue;
-        const known = terms.heaps.get(heap);
+        if (named === undefined) continue;
         const instantiated = instantiateHeap(named, substitute, terms);
+        if (heap === familyHeap) {
+          if (instantiated.term !== named.term && substitute(parameter) !== `(${parameter})`) {
+            heaps.set(field, instantiated);
+          }
+          continue;
+        }
+        const known = terms.heaps.get(heap);
         if (known !== undefined && known.term !== instantiated.term) {
           terms.renamedHeaps.set(heap, known);
         }
@@ -568,6 +590,7 @@ const writeTerm = (value: Value, terms: Terms, isLiteral: boolean): string => {
     if (symbolic.kind === "Properties") {
       return `JsArrayProps(${writeTerm(symbolic.elements, terms, isLiteral)}, ${writeTerm(symbolic.named, terms, isLiteral)})`;
     }
+    if (symbolic.kind === "Opaque") return symbolic.text;
     if (symbolic.kind !== "Sequence") return `(${symbolic.text})`;
     const source =
       symbolic.dropped === 0

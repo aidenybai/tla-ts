@@ -66,6 +66,25 @@ LEMMA JsSumInt == \A ns : \A n \in Nat : (\A k \in 1..n : ns[k] \in Int) => JsSu
   <1> HIDE DEF P
   <1>3. \A n \in Nat : P(n) BY <1>1, <1>2, NatInduction, Isa
   <1> QED BY <1>3 DEF P
+JsRun(next, start) == CHOOSE f : f = [i \in Nat |-> IF i = 0 THEN start ELSE next[<<i - 1, f[i - 1]>>]]
+LEMMA JsRunNext == \A next, start : JsRun(next, start)[0] = start /\ \A n \in Nat : JsRun(next, start)[n + 1] = next[<<n, JsRun(next, start)[n]>>]
+  <1> TAKE next, start
+  <1>1. ASSUME NEW f, NatInductiveDefHypothesis(f, start, LAMBDA v, k : next[<<k - 1, v>>])
+        PROVE NatInductiveDefConclusion(f, start, LAMBDA v, k : next[<<k - 1, v>>])
+    BY <1>1, NatInductiveDef, Isa
+  <1> DEFINE D(v, k) == next[<<k - 1, v>>]
+  <1>2. NatInductiveDefHypothesis(JsRun(next, start), start, D) BY DEF NatInductiveDefHypothesis, JsRun
+  <1>3. \A k \in Nat : JsRun(next, start)[k] = IF k = 0 THEN start ELSE next[<<k - 1, JsRun(next, start)[k - 1]>>]
+    BY <1>1, <1>2 DEF NatInductiveDefConclusion
+  <1> QED BY <1>3
+LEMMA JsRunTyped == \A next, start, S : start \in S /\ (\A n \in Nat, r \in S : next[<<n, r>>] \in S) => \A n \in Nat : JsRun(next, start)[n] \in S
+  <1> SUFFICES ASSUME NEW next, NEW start, NEW S, start \in S, \A n \in Nat, r \in S : next[<<n, r>>] \in S PROVE \A n \in Nat : JsRun(next, start)[n] \in S
+    OBVIOUS
+  <1> DEFINE T == {n \in Nat : JsRun(next, start)[n] \in S}
+  <1>1. 0 \in T /\ \A n \in Nat : n \in T => n + 1 \in T BY JsRunNext
+  <1> HIDE DEF T
+  <1>2. \A n \in Nat : n \in T BY <1>1, JsNaturals
+  <1> QED BY <1>2 DEF T
 ====
 `;
 
@@ -258,6 +277,7 @@ export const createCallbackSummaries = () => {
         value,
         facts: [`${term} \\in BOOLEAN`],
         lemmas: [`JsKept${callback.index}`],
+        definitions: [],
       });
       return {
         result: createRecord([
@@ -277,6 +297,7 @@ export const createCallbackSummaries = () => {
       value: createInteger(symbols, size),
       facts: [`${filtered} \\in Seq(${sequence.set})`, `${size} \\in 0..Len(${source})`],
       lemmas: [`JsFiltering${callback.index}`],
+      definitions: [],
     });
     return {
       result: createRecord([
@@ -518,6 +539,7 @@ export const getCallbackCites = (text: string) => {
         `JsTotal${index}Previous`,
       ]),
       ...[...summed].flatMap((index) => [`JsSummed${index}Next`, `JsSummed${index}Previous`]),
+      ...[...getIndices(/\bJsPartial(\d+)\b/g)].map((index) => `JsPartialNext${index}`),
     ],
     definitions: [
       ...[...indices].flatMap((index) => [`JsKeeps${index}`, `JsTerm${index}`]),

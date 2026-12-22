@@ -7,6 +7,7 @@ IsJsInt(v) == v.value.i \in JsIntRange /\ v = JsInt(v.value.i)
 IsJsBool(v) == v.value \in BOOLEAN /\ v = [type |-> "boolean", value |-> v.value]
 JsInts == {JsInt(i) : i \in JsIntRange}
 JsBools == {[type |-> "boolean", value |-> b] : b \in BOOLEAN}
+JsLists(S) == {s \in Seq(S) : Len(s) < IntLimit}
 IsJsArray(v, S) == v.elems \in Seq(S) /\ Len(v.elems) < IntLimit /\ v = [type |-> "larray", elems |-> v.elems]`;
 
 /** Lemmas that the literals of the values that a trace names have their shapes. */

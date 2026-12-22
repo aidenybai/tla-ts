@@ -14,10 +14,12 @@ import {
 import { getExpressionReferences } from "./proof-expressions";
 import {
   createLoopSummaries,
-  getCounterDefinition,
+  defineLoop,
+  getExitState,
   writeLoopLemma,
   type LoopSummary,
 } from "./proof-loops";
+import { getHeldLoop, type HeldLoop } from "./proof-held";
 import { createWalkSummaries, planWalk, writeWalkLemma, type WalkSummary } from "./proof-walks";
 import { getArgumentParts, summarizeConverted } from "./proof-parameters";
 import type { Slice } from "./proof-slice";
@@ -145,6 +147,8 @@ export interface ActionProofs {
   proofs: Map<string, string[]>;
   /** The invariants that each action that leaves the family can break. */
   broken: Map<string, Set<string>>;
+  /** The loops whose iterations change several parts of a model. */
+  loops: readonly HeldLoop[];
   /** The conjuncts of each action's guard: that each path's integers stay in JsIntRange. */
   guards: Map<string, string[]>;
   /** The conjuncts of the bounds that the invariants' integers stay in, over the state CHECKED. */
@@ -335,7 +339,9 @@ export const traceActions = (
     for (const entry of summary.paths) addOperators(entry.path.calls, operators, cited);
   }
   for (const summary of loops.summaries) {
-    addOperators(summary.iteration.calls, operators, cited);
+    for (const iteration of summary.iterations) {
+      addOperators(iteration.path.calls, operators, cited);
+    }
     for (const exit of summary.exits) addOperators(exit.calls, operators, cited);
   }
   return {
@@ -370,7 +376,8 @@ const planLoops = (summaries: readonly LoopSummary[], terms: Terms) => {
     const family = summary.state;
     const result = summary.result;
     for (const variable of [...summary.bound, parameter]) addParameter(terms, variable);
-    terms.definitions.push(getCounterDefinition(summary));
+    defineLoop(summary, terms);
+    const ending = getExitState(terms.symbols, summary);
     for (const call of summary.calls) {
       const state = call[0];
       if (isFunction(state) && isFunction(family)) {
@@ -380,7 +387,7 @@ const planLoops = (summaries: readonly LoopSummary[], terms: Terms) => {
           family,
           argument: "0",
           instances: [
-            { value: applyFunction(result, "s"), family, argument: summary.counter },
+            { value: applyFunction(result, "s"), family: ending, argument: summary.counter },
             {
               value: applyFunction(applyFunction(result, "c"), "value"),
               family: summary.value,
@@ -479,6 +486,7 @@ export const writeActionProofs = (
   for (const entry of traced.paths) {
     for (const parameter of entry.action.parameters) addParameter(terms, parameter.name);
   }
+  if (family === undefined) addParameter(terms, CHECKED);
   planLoops(traced.summaries, terms);
   for (const summary of traced.walks) planWalk(summary, terms);
   for (const callback of traced.callbacks) defineCallback(callback, terms);
@@ -714,6 +722,7 @@ export const writeActionProofs = (
     successors,
     proofs,
     broken,
+    loops: traced.summaries.flatMap((summary) => getHeldLoop(summary, terms) ?? []),
     guards,
     bounds:
       family === undefined ? traced.checks.flatMap((entry) => getAssumptions(entry.paths)) : [],

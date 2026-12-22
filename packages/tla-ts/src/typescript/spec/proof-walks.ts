@@ -3,17 +3,19 @@ import { updateFunction, type Value } from "../../values";
 import { getProperties } from "./proof-arrays";
 import { writeSumLemmas } from "./proof-callbacks";
 import { createJsInteger, getInteger } from "./proof-family";
-import { findRanges, getRangeText, mentions } from "./proof-loops";
+import { findRanges, getRangeText, isWithinRanges } from "./proof-loops";
 import {
   addLinear,
   createInteger,
   createLinear,
   findLinear,
+  findSettled,
   getLinearText,
   getSequenceLength,
   getSymbolic,
   getVariableLinear,
   isSameValue,
+  mentions,
   narrow,
   type Interval,
   type Linear,
@@ -258,9 +260,12 @@ const getSummedFact = (walk: WalkStart) =>
 export const createWalkSummaries = (parameters: readonly string[]) => {
   const summaries: WalkSummary[] = [];
   let visiting: Visit | undefined;
-  const summarizeWalk = (tracer: Tracer, args: readonly Value[]): WalkSummary => {
+  const summarizeWalk = (
+    tracer: Tracer,
+    args: readonly Value[],
+    ranges: ReadonlyMap<string, Interval>,
+  ): WalkSummary => {
     const symbols = tracer.symbols;
-    const ranges = findRanges(symbols, args);
     return traceApart(tracer, () => {
       symbols.intervals = new Map([
         ...symbols.intervals,
@@ -299,11 +304,19 @@ export const createWalkSummaries = (parameters: readonly string[]) => {
     if (visiting !== undefined) return takeHypothesis(tracer, visiting, args);
     const isSymbolic =
       getProperties(symbols, evaluateApart(tracer, "O", [args[0], args[1]])) !== undefined;
-    if (!isSymbolic || isSameValue(symbols, args[2], args[3])) return undefined;
-    const known = summaries.find((summary) =>
-      summary.calls[0].every((value, index) => isSameValue(symbols, value, args[index])),
+    const [low, high] = [findIndex(symbols, args[2]), findIndex(symbols, args[3])];
+    const isEmpty =
+      low !== undefined &&
+      high !== undefined &&
+      findSettled(symbols, addLinear(high, low, -1)) === 0;
+    if (!isSymbolic || isEmpty) return undefined;
+    const ranges = findRanges(symbols, args);
+    const known = summaries.find(
+      (summary) =>
+        summary.calls[0].every((value, index) => isSameValue(symbols, value, args[index])) &&
+        isWithinRanges(ranges, summary.ranges),
     );
-    const summary = known ?? summarizeWalk(tracer, args);
+    const summary = known ?? summarizeWalk(tracer, args, ranges);
     if (known === undefined) summaries.push(summary);
     summary.calls.push(args);
     symbols.assumed.push(getBoundedText(summary));
