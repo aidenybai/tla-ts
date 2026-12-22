@@ -5,6 +5,7 @@ import { MESSAGE_CODE, withProcessException } from "./tlc/messages";
 import { evaluate, getBuiltin, getConfigNameDefinition, type Environment } from "./evaluate";
 import { parenthesizedRanges } from "./parser";
 import { getKeyName } from "./resolve";
+import { EMPTY_STATE } from "./runtime";
 import {
   convertAndCacheSet,
   compareReceiver,
@@ -141,7 +142,7 @@ export const getSymmetryGroup = (
     );
   }
   const evaluateConstant = (expression: Expression) =>
-    evaluate(expression, { environment, scope: undefined, state: undefined, next: undefined });
+    evaluate(expression, { environment, scope: undefined, state: EMPTY_STATE, next: undefined });
   const value = withProcessException(() => evaluateConstant(definition.body));
   if (!isEnumeratedSet(value)) {
     throw createUnexpectedError("The symmetry operator must specify a set of functions.");
