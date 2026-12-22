@@ -32,7 +32,6 @@ import {
   type UseDef,
   type Usable,
 } from "./proof";
-import { pruneSequent } from "./prune";
 import { shiftExpr } from "./substitution";
 import { getScopeTime } from "./temporal";
 
@@ -211,7 +210,7 @@ export const createGenerator = (
   inputFiles: Set<string>,
   lines: LineRange,
   onWarning: Warn,
-  isContextPruned: boolean,
+  keepSequent: (sequent: Sequent) => Sequent,
 ) => {
   const obligate = (
     sequent: Sequent,
@@ -233,7 +232,7 @@ export const createGenerator = (
     )
       return "Skipped";
     return {
-      sequent: isContextPruned ? pruneSequent(sequent) : sequent,
+      sequent: keepSequent(sequent),
       location,
       kind,
       method: from.method,
