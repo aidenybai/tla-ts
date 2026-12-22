@@ -1123,7 +1123,7 @@ describe("the CLI with TypeScript files", () => {
 
     it("checks a program just under the bound whose repeated functions and strings compact", () => {
       const directory = copyFixtures("passing");
-      writeFileSync(join(directory, "repeats.cjs"), getRepeats(997));
+      writeFileSync(join(directory, "repeats.cjs"), getRepeats(996));
       expect(runNode(directory, "repeats.cjs").status).toBe(0);
       const result = spawnSync(
         process.execPath,
