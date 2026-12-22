@@ -2085,6 +2085,118 @@ describe("runSmtlibScript prints what Z3 prints", () => {
     ]);
   });
 
+  it("evaluates zero to the power zero as zero when the model leaves it open", () => {
+    expect(
+      run([
+        "(declare-const x Real)",
+        "(assert (= x 0.0))",
+        "(check-sat)",
+        "(eval (^ x x))",
+        "(get-value ((^ x x)))",
+        "(get-model)",
+      ]),
+    ).toEqual([
+      "sat",
+      "0.0",
+      "(((^ x x) 0.0))",
+      ["(", "  (define-fun x () Real\n    0.0)", ")"].join("\n"),
+    ]);
+  });
+
+  it("evaluates zero to the power zero as the model's value", () => {
+    expect(
+      run([
+        "(declare-const x Real)",
+        "(assert (= x 0.0))",
+        "(assert (= (^ x x) 5.0))",
+        "(check-sat)",
+        "(eval (^ x x))",
+        "(eval (^ 0.0 0.0))",
+        "(get-model)",
+      ]),
+    ).toEqual([
+      "sat",
+      "5.0",
+      "5.0",
+      [
+        "(",
+        "  (define-fun x () Real\n    0.0)",
+        "  (define-fun ^0 ((x!0 Real) (x!1 Real)) Real\n    5.0)",
+        ")",
+      ].join("\n"),
+    ]);
+  });
+
+  it("evaluates an equation with zero to the power zero", () => {
+    expect(
+      run([
+        "(assert (not (= (^ 0.0 0.0) 0.0)))",
+        "(check-sat)",
+        "(eval (^ 0.0 0.0))",
+        "(eval (= (^ 0.0 0.0) 0.0))",
+        "(get-model)",
+      ]),
+    ).toEqual([
+      "sat",
+      "1.0",
+      "false",
+      ["(", "  (define-fun ^0 ((x!0 Real) (x!1 Real)) Real\n    1.0)", ")"].join("\n"),
+    ]);
+  });
+
+  it("declares zero to the power zero over integers for an integer base", () => {
+    expect(
+      run([
+        "(declare-const n Int)",
+        "(assert (= n 0))",
+        "(assert (= (^ n n) 3.0))",
+        "(check-sat)",
+        "(eval (^ n n))",
+        "(get-model)",
+      ]),
+    ).toEqual([
+      "sat",
+      "3.0",
+      [
+        "(",
+        "  (define-fun n () Int\n    0)",
+        "  (define-fun ^0 ((x!0 Int) (x!1 Int)) Real\n    3.0)",
+        ")",
+      ].join("\n"),
+    ]);
+  });
+
+  it("purifies zero to the power zero over integers and reals", () => {
+    expect(
+      run([
+        "(declare-const n Int)",
+        "(declare-const x Real)",
+        "(assert (= n 0))",
+        "(assert (= x 0.0))",
+        "(assert (= (^ n 0) 3.0))",
+        "(assert (= (^ x 0.0) 5.0))",
+        "(check-sat-using (then purify-arith smt))",
+        "(eval (^ n n))",
+        "(eval (^ x x))",
+        "(get-model)",
+        "(get-info :rlimit)",
+      ]),
+    ).toEqual([
+      "sat",
+      "3.0",
+      "5.0",
+      [
+        "(",
+        "  (define-fun x () Real\n    0.0)",
+        "  (define-fun n () Int\n    0)",
+        "  (define-fun ^0 ((x!0 Real) (x!1 Real)) Real\n    5.0)",
+        "  (define-fun ^0 ((x!0 Int) (x!1 Int)) Real\n    3.0)",
+        ")",
+      ].join("\n"),
+      "(:rlimit 323)",
+    ]);
+  });
+
   it("orders div0 and mod0 in a model by the hashes of their declarations", () => {
     expect(
       run([
