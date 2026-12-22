@@ -10,6 +10,7 @@ import {
   formatRange,
   TlaBoundValueError,
   TlaEvaluationError,
+  TlaTooManyStatesError,
   TlaUnassignedError,
   TlaUncodedError,
 } from "../errors";
@@ -1568,10 +1569,14 @@ export const getReplayedSuccessors = (
   action: ReplayAction,
   state: Value[],
   environment: Environment,
+  bound = Infinity,
 ): Value[][] => {
   const successors: Value[][] = [];
   const node = action.node ?? -1;
-  walkSuccessors(action, node, state, environment, (next) => successors.push(next));
+  walkSuccessors(action, node, state, environment, (next) => {
+    if (successors.length === bound) throw new TlaTooManyStatesError();
+    successors.push(next);
+  });
   const coverage = environment.coverage;
   if (coverage && node !== -1) coverage.primary[node] += successors.length;
   return successors;
