@@ -4499,8 +4499,13 @@ const hasEnumerableElements = (value: Value): boolean => {
       if (value.operator !== "\\cup") return hasEnumerableElements(getDrawnSet(value));
       return hasEnumerableElements(value.left) && hasEnumerableElements(value.right);
     case "Union":
+      if (isEnumeratedSet(value.base)) {
+        return getWrittenElements(value.base).every(hasEnumerableElements);
+      }
       return (
-        isEnumeratedSet(value.base) && getWrittenElements(value.base).every(hasEnumerableElements)
+        typeof value.base === "object" &&
+        value.base.kind === "Subset" &&
+        hasEnumerableElements(value.base.base)
       );
     default:
       return false;
@@ -5897,8 +5902,23 @@ const isChargedOperation = (charges: ChargeTable, value: SetOperationValue): boo
   );
 };
 
+const isPredicatedSubset = (value: Value): boolean =>
+  typeof value === "object" &&
+  value.kind === "Subset" &&
+  value.enumerated === undefined &&
+  (isPredicated(value.base) || isPredicatedSubset(value.base));
+
+const isPredicatedUnion = (value: UnionValue): boolean =>
+  isPredicated(value) ||
+  isPredicatedSubset(value.base) ||
+  (isEnumeratedSet(value.base)
+    ? value.base.elements.some(isPredicatedSubset)
+    : typeof value.base === "object" &&
+      value.base.kind === "Union" &&
+      isPredicatedUnion(value.base));
+
 const isChargedUnion = (charges: ChargeTable, value: UnionValue): boolean => {
-  if (value.enumerated !== undefined || !isPredicated(value)) return false;
+  if (value.enumerated !== undefined || !isPredicatedUnion(value)) return false;
   if (getValueNode(charges, value) === undefined || !isTlcEnumerable(value.base)) return false;
   if (!isEnumeratedSet(value.base)) return isChargedPart(charges, value.base);
   const sets = value.base.elements;
