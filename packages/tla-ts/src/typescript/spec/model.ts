@@ -2075,7 +2075,8 @@ const planModel = (
     options.isLowerable === false ||
     options.isService === true ||
     isRenamed ||
-    isDriven
+    isDriven ||
+    today.prevConstBindings.length > 0
       ? undefined
       : getLoweredBindings(file, new Set(choices.map((choice) => choice.name)));
   const starts = (lowered === undefined ? [] : file.statements).flatMap((statement, index) => {
@@ -2819,10 +2820,7 @@ const planModel = (
             `${operatorName} ==\n  LET ts == <<${exportTables.reports.map((report) => report.outcome).join(", ")}>>\n      IsFailed(i) == ts[i] # <<>> /\\ ts[i][2]\n  IN IF \\A i \\in DOMAIN ts : ~IsFailed(i) THEN TRUE\n  ELSE Assert(FALSE, ts[CHOOSE i \\in DOMAIN ts : IsFailed(i) /\\ \\A j \\in 1..(i - 1) : ~IsFailed(j)][1])`,
         );
   const shownNames = today.variables.map((innerVariable) => innerVariable.name);
-  const beforeNames =
-    lowered === undefined && today.prevConstBindings.length > 0
-      ? [...shownNames, ...today.prevConstBindings]
-      : shownNames;
+  const beforeNames = [...shownNames, ...today.prevConstBindings];
   const defineStepCheck = (name: string) => {
     entries.add(name);
     defined.add(name);
