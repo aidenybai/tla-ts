@@ -1,4 +1,4 @@
-import { formatName } from "./format";
+import { formatName, getTlaName, NATIVE_OPERATORS, replaceTokens } from "./format";
 
 interface LetScope {
   depth: number;
@@ -95,6 +95,7 @@ export const createPrinter = (declared: Map<string, Identifier>) => {
   const exitBases: string[] = [];
   const exitPrevSalts: (number | undefined)[] = [];
   const exitStacks: string[][] = [];
+  const printed = new Map(NATIVE_OPERATORS);
 
   return (line: string) => {
     if (line.startsWith("(declare-fun ")) {
@@ -103,18 +104,22 @@ export const createPrinter = (declared: Map<string, Identifier>) => {
       while (end < len && !isWhitespaceCode(line.charCodeAt(end))) end++;
       if (end > 13) {
         const declaration = line.slice(13, end);
-        const identifier = declared.get(declaration);
-        if (identifier) {
-          salts.set(identifier.base, identifier.salt);
-          names.add(identifier.name);
-        } else {
+        const name = getTlaName(declaration);
+        const identifier =
+          name === undefined ? declared.get(declaration) : context.adjoin(`TLA__${name}`);
+        if (identifier === undefined) {
           names.add(declaration);
+          return line;
         }
-        return line;
+        salts.set(identifier.base, identifier.salt);
+        names.add(identifier.name);
+        if (identifier.name === declaration) return line;
+        printed.set(declaration, identifier.name);
+        return `(declare-fun ${identifier.name}${line.slice(end)}`;
       }
     }
     if (!line.includes("forall") && !line.includes("exists") && !line.includes("let")) {
-      return line;
+      return replaceTokens(line, printed);
     }
     tokTexts.length = 0;
     tokStarts.length = 0;
@@ -256,11 +261,11 @@ export const createPrinter = (declared: Map<string, Identifier>) => {
       }
       position++;
     }
-    if (replacements.size === 0) return line;
+    if (replacements.size === 0) return replaceTokens(line, printed);
     let out = "";
     let lastEnd = 0;
     for (let idx = 0; idx < tokCount; idx++) {
-      const rep = replacements.get(idx);
+      const rep = replacements.get(idx) ?? printed.get(tokTexts[idx]);
       if (rep !== undefined) {
         out += line.slice(lastEnd, tokStarts[idx]) + rep;
         lastEnd = tokEnds[idx];
