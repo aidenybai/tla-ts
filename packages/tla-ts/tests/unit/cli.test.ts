@@ -2347,6 +2347,38 @@ describe("the CLI checks an invariant of -inv in a module of its own like TLC", 
       "",
     ]);
   });
+
+  it.each([
+    [
+      "after an undefined invariant",
+      "MissingInvariant.cfg",
+      151,
+      [
+        "Error: The invariant Missing specified in the configuration file",
+        "is not defined in the specification.",
+      ],
+    ],
+    [
+      "before an undefined constraint",
+      "MissingConstraint.cfg",
+      150,
+      [
+        'Error: Parsing or semantic analysis failed.Parsing or semantic analysis failed.Syntax error while parsing breakpoint expression "x <"',
+      ],
+    ],
+  ])(
+    "reports an invariant that doesn't parse %s, as TLC's SpecProcessor#processConfig does",
+    (_title, config, status, failure) => {
+      const result = runInvariants("RuntimeInvariants", ["-config", config, "-inv", "x <"]);
+      expect(result.status).toBe(status);
+      expect(getSteadyLines(result.stdout)).toEqual([
+        "Starting... (_)",
+        ...failure,
+        "Finished in _ at (_)",
+        "",
+      ]);
+    },
+  );
 });
 
 describe("the CLI takes several specs and globs", () => {
