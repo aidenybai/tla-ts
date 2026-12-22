@@ -19493,6 +19493,40 @@ Next == /\\ x = 0
 
   it.each([
     [
+      "[v \\in 1..2 |-> v - 2] # [<<1, 2>> EXCEPT ![x] = 2]",
+      [
+        "line 6, col 8 to line 6, col 58 of module M: 4",
+        "|line 6, col 8 to line 6, col 29 of module M: 4:8",
+        "||line 6, col 24 to line 6, col 28 of module M: 8",
+        "||line 6, col 15 to line 6, col 18 of module M: 4",
+        "|line 6, col 33 to line 6, col 58 of module M: 4",
+        "||line 6, col 34 to line 6, col 41 of module M: 4:4",
+        "||line 6, col 50 to line 6, col 57 of module M: 4",
+      ],
+    ],
+    [
+      "[v \\in 1..2 |-> v - 2] # [<<1, 2>> EXCEPT ![2] = x]",
+      [
+        "line 6, col 8 to line 6, col 58 of module M: 4",
+        "|line 6, col 8 to line 6, col 29 of module M: 4:8",
+        "||line 6, col 24 to line 6, col 28 of module M: 8",
+        "||line 6, col 15 to line 6, col 18 of module M: 4",
+        "|line 6, col 33 to line 6, col 58 of module M: 4",
+      ],
+    ],
+  ])(
+    "charges the function in %s only when EXCEPT finds no key under coverage, as TLC does",
+    async (invariant, lines) => {
+      const coverage = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x < 3 /\\ x' = x + 1\nInv == ${invariant}\n====`,
+        "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE",
+      );
+      expect(coverage?.at(-1)).toEqual(lines);
+    },
+  );
+
+  it.each([
+    [
       "UNION UNION {{r \\in SUBSET {{1}, {2}} : r # {{2}}}}",
       [
         "line 5, col 9 to line 5, col 64 of module M: 2",

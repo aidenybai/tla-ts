@@ -4919,7 +4919,7 @@ const compileExcept = (
     if (step.kind === "Field") return step.name;
     return step.args[0](context);
   };
-  const isTraced = environment.callStack !== undefined;
+  const isCopied = environment.callStack !== undefined || environment.coverage !== undefined;
   return (context) => {
     let current = evaluateFunction(context);
     for (const item of updates) {
@@ -4941,7 +4941,7 @@ const compileExcept = (
         );
       });
       if (!isFound) warnExceptMissed(expression, context);
-      else if (isTraced) current = copyExceptPath(current, keys, 0);
+      else if (isCopied) current = copyExceptPath(current, keys, 0);
     }
     return current;
   };
