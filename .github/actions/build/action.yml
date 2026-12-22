@@ -1,8 +1,8 @@
 name: Build tla-ts
 description: Reuse the production build when its inputs match.
 inputs:
-  save:
-    description: Save the production build for other jobs.
+  conformance:
+    description: Build only the JavaScript modules for conformance on a cache miss.
     default: "false"
 runs:
   using: composite
@@ -21,10 +21,14 @@ runs:
       with:
         path: packages/tla-ts/dist
         key: ${{ steps.build.outputs.key }}
-    - if: steps.dist.outputs.cache-hit != 'true'
+    - if: steps.dist.outputs.cache-hit != 'true' && inputs.conformance == 'true'
+      shell: bash
+      run: NODE_ENV=production pnpm --filter tla exec vp pack --no-dts --format esm
+    - id: package
+      if: steps.dist.outputs.cache-hit != 'true' && inputs.conformance != 'true'
       shell: bash
       run: pnpm run build
-    - if: inputs.save == 'true' && steps.dist.outputs.cache-hit != 'true'
+    - if: steps.package.outcome == 'success'
       uses: actions/cache/save@v4
       with:
         path: packages/tla-ts/dist
