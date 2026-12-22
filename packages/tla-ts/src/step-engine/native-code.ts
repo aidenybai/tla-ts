@@ -5788,7 +5788,34 @@ const storedHasLocalOrExceptAt = (
   return false;
 };
 
-const storedReferencesOperator = (sc: StoredCompilerState, root: number, key: string): boolean => {
+const isStoredProgramValue = (sc: StoredCompilerState, root: number): boolean => {
+  const code = sc.code;
+  const stack: number[] = [root];
+  while (stack.length > 0) {
+    const node = stack.pop()!;
+    const kind = code.kinds[node];
+    if (kind === CODE_KINDS.Identifier || kind === CODE_KINDS.Apply) {
+      const id = code.names[node];
+      const tree = id < sc.defIndexByTextId.length ? sc.defIndexByTextId[id] : -1;
+      if (tree >= 0) {
+        if (kind === CODE_KINDS.Apply) return true;
+        const pureInfo = computePureConstInfo(sc, tree);
+        if (pureInfo === null || pureInfo[3].length > 0) return true;
+      }
+      if (isStoredBaseNumber(sc, id)) return true;
+    }
+    const first = code.firsts[node];
+    const count = code.counts[node];
+    for (let i = 0; i < count; i++) stack.push(code.operands[first + i]);
+  }
+  return false;
+};
+
+const storedReferencesAny = (
+  sc: StoredCompilerState,
+  root: number,
+  keys: ReadonlySet<string>,
+): boolean => {
   const code = sc.code;
   const kinds = code.kinds;
   const names = code.names;
@@ -5800,7 +5827,7 @@ const storedReferencesOperator = (sc: StoredCompilerState, root: number, key: st
     const node = stack.pop()!;
     const kind = kinds[node];
     if (kind === CODE_KINDS.Apply || kind === CODE_KINDS.Identifier) {
-      if (resolveStoredKey(sc, names[node]) === key) return true;
+      if (keys.has(resolveStoredKey(sc, names[node]))) return true;
     }
     if (
       kind === CODE_KINDS.Number ||
@@ -8781,6 +8808,12 @@ const compileStoredExpression = (sc: StoredCompilerState, unit: Unit, node: numb
               };
             }
           }
+          if (
+            (refBodyKind === CODE_KINDS.Tuple || refBodyKind === CODE_KINDS.SetEnumeration) &&
+            isStoredProgramValue(sc, sc.stored.bodyNodes[defIdx])
+          ) {
+            unit.hasUnsymbolicBase = true;
+          }
         } else if (defIdx < 0 && isStoredBaseNumber(sc, id)) {
           return {
             rep: "raw",
@@ -8912,24 +8945,7 @@ const compileStoredExpression = (sc: StoredCompilerState, unit: Unit, node: numb
           }
           return raw(unit, createRecord(entries));
         }
-        if (symFields !== undefined) {
-          unit.hasUnsymbolicBase = true;
-        } else {
-          const stack = [node];
-          while (stack.length > 0) {
-            const cur = stack.pop()!;
-            const ck = kinds[cur];
-            if (ck === CODE_KINDS.Identifier && isStoredBaseNumber(sc, names[cur])) {
-              unit.hasUnsymbolicBase = true;
-              break;
-            }
-            const cc = nodeCounts[cur];
-            if (cc > 0) {
-              const cf = firsts[cur];
-              for (let j = 0; j < cc; j++) stack.push(operands[cf + j]);
-            }
-          }
-        }
+        if (isStoredProgramValue(sc, node)) unit.hasUnsymbolicBase = true;
         const builder = getFastBodyState(sc.natives, sc.stored, sc.accepted);
         const built = buildFastNode(builder, node);
         return raw(unit, evaluate(built, { ...unit.natives.program.context, scope: undefined }));
@@ -9020,7 +9036,6 @@ const compileStoredExpression = (sc: StoredCompilerState, unit: Unit, node: numb
       for (let i = 0; i < count; i++) {
         const compiled = compileStoredExpression(sc, unit, operands[first + i]);
         if (compiled.constant === undefined) {
-          if (compiled.sym !== undefined) unit.hasUnsymbolicBase = true;
           allConstant = false;
           break;
         }
@@ -9028,6 +9043,7 @@ const compileStoredExpression = (sc: StoredCompilerState, unit: Unit, node: numb
       }
       rollbackRefs(unit, savedRefs);
       if (allConstant) return raw(unit, createEnumeratedSet(elements));
+      if (isStoredProgramValue(sc, node)) unit.hasUnsymbolicBase = true;
       const builder = getFastBodyState(sc.natives, sc.stored, sc.accepted);
       const built = buildFastNode(builder, node);
       return raw(unit, evaluate(built, { ...unit.natives.program.context, scope: undefined }));
@@ -11312,10 +11328,10 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
       if (
         compiled !== null &&
         compiled.rep !== rep &&
-        storedReferencesOperator(
+        storedReferencesAny(
           getStoredCompiler(natives, lazyStored, lazyStored.accepted),
           lazyStored.bodyNodes[lazyTree],
-          key,
+          new Set([key]),
         )
       ) {
         compiled = null;
@@ -11444,6 +11460,11 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
           canSaveContent = false;
         } else {
           const seenKeys = new Set<string>();
+          const sharedKeys = new Set([
+            key,
+            ...(posKeyToIdx?.keys() ?? []),
+            ...(posSymKeyToIdx?.keys() ?? []),
+          ]);
           const deps: {
             readonly key: string;
             readonly shortName?: string;
@@ -11455,7 +11476,10 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
             if (seenKeys.has(dep.key)) continue;
             seenKeys.add(dep.key);
             const depKeyHash = getMemoizedHelperContentKey(contentSc, dep.key, dep.tree);
-            if (depKeyHash === null) {
+            if (
+              depKeyHash === null ||
+              storedReferencesAny(contentSc, contentSc.stored.bodyNodes[dep.tree], sharedKeys)
+            ) {
               canSaveContent = false;
               break;
             }

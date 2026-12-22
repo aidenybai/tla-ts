@@ -1197,6 +1197,23 @@ export const correct = () => value === 0 || value === 3;`;
   });
 });
 
+it("calls each side's own comparison from code that both sides of a condition share", () => {
+  const source = `let done = 0;
+let log = "";
+const pick = (first: boolean, second: boolean, count: number) =>
+  first ? (second && count > 1) || count > 1 : (second && count > 1) || count > 5;
+export const go = () => {
+  if (done === 0) {
+    done = 1;
+    log = \`\${pick(true, true, 3)} \${pick(false, true, 3)} \${pick(false, false, 3)}\`;
+  }
+};
+export const isRight = () => done === 0 || log === "true true false";`;
+  const [native, off] = runScript(source, ["on", "off"], "spec.ts");
+  expect(off.status).toBe(0);
+  expect(native).toEqual(off);
+});
+
 describe("updates a script's global bindings", () => {
   const checkScript = async (source: string) => {
     expect(() =>
