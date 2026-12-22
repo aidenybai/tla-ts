@@ -410,6 +410,7 @@ export interface Environment {
   bodyValues: WeakMap<Expression, Value>;
   substitutions: Map<string, string>;
   overriddenOperatorConstants: Map<string, Declaration>;
+  configuredDefinitions: Map<string, Definition>;
   reevaluatedSubstitutes: Map<string, Definition>;
   evaluatedSubstitutes: Set<Definition>;
   instanceNames: Map<string, string>;
