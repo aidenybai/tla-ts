@@ -80,10 +80,10 @@ JsSlotOf(i) == ((i - 1) % 256) + 1`;
 export const HEAP_LEMMAS = String.raw`LEMMA JsSlots == \A n \in Nat, j \in Int : j \in 1..n =>
                    /\ JsPageOf(j) \in 1..JsPages(n)
                    /\ JsSlotOf(j) \in 1..JsPageLen(n, JsPageOf(j))
-  BY SMT DEF JsPageOf, JsSlotOf, JsPages, JsPageLen
+  BY JsSMT DEF JsPageOf, JsSlotOf, JsPages, JsPageLen
 
 LEMMA JsSameSlot == \A i, j \in Nat \ {0} : i = j <=> (JsPageOf(i) = JsPageOf(j) /\ JsSlotOf(i) = JsSlotOf(j))
-  BY SMT DEF JsPageOf, JsSlotOf
+  BY JsSMT DEF JsPageOf, JsSlotOf
 
 LEMMA JsHeapGet == \A h, j : HeapGet(h, j) = h.pages[JsPageOf(j)][JsSlotOf(j)]
   BY DEF HeapGet, HeapPageSize, JsPageOf, JsSlotOf
@@ -107,26 +107,26 @@ LEMMA JsHeapSet == \A h, i, j, x : JsHeap(h) /\ i \in 1..h.size /\ j \in 1..h.si
     BY DEF HeapSet, HeapPageSize, JsPageOf, JsSlotOf
   <1>5. HeapSet(h, i, x).size = h.size
         /\ HeapSet(h, i, x).pages[JsPageOf(j)][JsSlotOf(j)] = IF i = j THEN x ELSE h.pages[JsPageOf(j)][JsSlotOf(j)]
-    BY SMT, <1>1, <1>2, <1>3, <1>4 DEF JsHeap, JsSeq
+    BY JsSMT, <1>1, <1>2, <1>3, <1>4 DEF JsHeap, JsSeq
   <1>6. JsHeap(HeapSet(h, i, x))
-    BY SMT, <1>1, <1>4 DEF JsHeap, JsSeq
+    BY JsSMT, <1>1, <1>4 DEF JsHeap, JsSeq
   <1> QED BY <1>5, <1>6, JsHeapGet
 
 LEMMA A0 == \A n \in Nat : n = 256 * (n \div 256) + (n % 256) /\ n % 256 \in 0..255
-  BY SMT
+  BY JsSMT
 LEMMA D0 == \A m, q \in Int, t \in 0..255 : m = 256 * q + t => m \div 256 = q
-  BY SMT
+  BY JsSMT
 LEMMA A1 == \A n \in Nat : n % 256 = 0 => JsPages(n) = n \div 256
   <1> SUFFICES ASSUME NEW n \in Nat, n % 256 = 0 PROVE JsPages(n) = n \div 256 OBVIOUS
   <1>1. n = 256 * (n \div 256) BY A0
-  <1> QED BY <1>1, SMT DEF JsPages
+  <1> QED BY <1>1, JsSMT DEF JsPages
 LEMMA A2 == \A n \in Nat : n % 256 = 0 => JsPageOf(n + 1) = n \div 256 + 1 /\ JsSlotOf(n + 1) = 1 /\ JsPages(n + 1) = n \div 256 + 1
   <1> SUFFICES ASSUME NEW n \in Nat, n % 256 = 0 PROVE JsPageOf(n + 1) = n \div 256 + 1 /\ JsSlotOf(n + 1) = 1 /\ JsPages(n + 1) = n \div 256 + 1 OBVIOUS
   <1> DEFINE k == n \div 256
   <1>1. n = 256 * k /\ k \in Nat BY A0
-  <1>2. JsPageOf(n + 1) = k + 1 BY <1>1, SMT DEF JsPageOf
-  <1>3. JsSlotOf(n + 1) = 1 BY <1>1, SMT DEF JsSlotOf
-  <1>4. JsPages(n + 1) = k + 1 BY <1>1, SMT DEF JsPages
+  <1>2. JsPageOf(n + 1) = k + 1 BY <1>1, JsSMT DEF JsPageOf
+  <1>3. JsSlotOf(n + 1) = 1 BY <1>1, JsSMT DEF JsSlotOf
+  <1>4. JsPages(n + 1) = k + 1 BY <1>1, JsSMT DEF JsPages
   <1> QED BY <1>2, <1>3, <1>4
 LEMMA A3 == \A n \in Nat : n % 256 # 0 => JsPages(n) = n \div 256 + 1 /\ JsPageOf(n + 1) = n \div 256 + 1 /\ JsSlotOf(n + 1) = n % 256 + 1 /\ JsPages(n + 1) = JsPages(n)
   <1> SUFFICES ASSUME NEW n \in Nat, n % 256 # 0 PROVE JsPages(n) = n \div 256 + 1 /\ JsPageOf(n + 1) = n \div 256 + 1 /\ JsSlotOf(n + 1) = n % 256 + 1 /\ JsPages(n + 1) = JsPages(n) OBVIOUS
@@ -136,19 +136,19 @@ LEMMA A3 == \A n \in Nat : n % 256 # 0 => JsPages(n) = n \div 256 + 1 /\ JsPageO
   <1>2. JsPages(n) = k + 1
     <2>1. n + 255 = 256 * (k + 1) + (r - 1) /\ r - 1 \in 0..255 BY <1>1
     <2> QED BY <2>1, D0 DEF JsPages
-  <1>3. JsPageOf(n + 1) = k + 1 BY <1>1, SMT DEF JsPageOf
-  <1>4. JsSlotOf(n + 1) = r + 1 BY <1>1, SMT DEF JsSlotOf
-  <1>5. JsPages(n + 1) = k + 1 BY <1>1, SMT DEF JsPages
+  <1>3. JsPageOf(n + 1) = k + 1 BY <1>1, JsSMT DEF JsPageOf
+  <1>4. JsSlotOf(n + 1) = r + 1 BY <1>1, JsSMT DEF JsSlotOf
+  <1>5. JsPages(n + 1) = k + 1 BY <1>1, JsSMT DEF JsPages
   <1> QED BY <1>2, <1>3, <1>4, <1>5
 LEMMA A4 == \A n \in Nat : n % 256 # 0 => JsPageLen(n, JsPages(n)) = n % 256 /\ JsPageLen(n + 1, JsPages(n)) = n % 256 + 1 /\ \A p \in 1..(JsPages(n) - 1) : JsPageLen(n + 1, p) = 256 /\ JsPageLen(n, p) = 256
   <1> SUFFICES ASSUME NEW n \in Nat, n % 256 # 0 PROVE JsPageLen(n, JsPages(n)) = n % 256 /\ JsPageLen(n + 1, JsPages(n)) = n % 256 + 1 /\ \A p \in 1..(JsPages(n) - 1) : JsPageLen(n + 1, p) = 256 /\ JsPageLen(n, p) = 256 OBVIOUS
   <1>1. n = 256 * (n \div 256) + (n % 256) /\ n % 256 \in 1..255 BY A0
   <1>2. JsPages(n) = n \div 256 + 1 BY A3
-  <1> QED BY <1>1, <1>2, SMT DEF JsPageLen
+  <1> QED BY <1>1, <1>2, JsSMT DEF JsPageLen
 LEMMA A5 == \A n \in Nat : n % 256 = 0 => JsPageLen(n + 1, n \div 256 + 1) = 1 /\ \A p \in 1..(n \div 256) : JsPageLen(n + 1, p) = 256 /\ JsPageLen(n, p) = 256
   <1> SUFFICES ASSUME NEW n \in Nat, n % 256 = 0 PROVE JsPageLen(n + 1, n \div 256 + 1) = 1 /\ \A p \in 1..(n \div 256) : JsPageLen(n + 1, p) = 256 /\ JsPageLen(n, p) = 256 OBVIOUS
   <1>1. n = 256 * (n \div 256) BY A0
-  <1> QED BY <1>1, SMT DEF JsPageLen
+  <1> QED BY <1>1, JsSMT DEF JsPageLen
 
 LEMMA JsHeapSetShape == \A h, i, x : JsHeap(h) /\ i \in 1..h.size => JsHeap(HeapSet(h, i, x)) /\ HeapSet(h, i, x).size = h.size
   <1> SUFFICES ASSUME NEW h, NEW i, NEW x, JsHeap(h), i \in 1..h.size
@@ -237,12 +237,12 @@ LEMMA JsHeapAppend == \A h, x : JsHeap(h) =>
   <1> QED BY <1>2, <1>3
 
 LEMMA T1 == \A n, N \in Nat : n <= N => JsPages(n) <= JsPages(N) /\ JsPages(n) \in Nat
-  BY SMT DEF JsPages
+  BY JsSMT DEF JsPages
 LEMMA T2 == \A n, N \in Nat : n <= N /\ n % 256 = 0 => \A p \in 1..JsPages(n) : JsPageLen(n, p) = 256 /\ JsPageLen(N, p) = 256
   <1> SUFFICES ASSUME NEW n \in Nat, NEW N \in Nat, n <= N, n % 256 = 0, NEW p \in 1..JsPages(n)
                PROVE JsPageLen(n, p) = 256 /\ JsPageLen(N, p) = 256 OBVIOUS
   <1>1. n = 256 * (n \div 256) /\ JsPages(n) = n \div 256 BY A0, A1
-  <1> QED BY <1>1, SMT DEF JsPageLen
+  <1> QED BY <1>1, JsSMT DEF JsPageLen
 LEMMA T3 == \A n, N \in Nat : n <= N /\ n % 256 # 0 =>
               /\ JsPageLen(n, JsPages(n)) = n % 256
               /\ JsPageLen(N, JsPages(n)) >= n % 256
@@ -254,9 +254,9 @@ LEMMA T3 == \A n, N \in Nat : n <= N /\ n % 256 # 0 =>
   <1> DEFINE k == n \div 256
              r == n % 256
   <1>1. n = 256 * k + r /\ r \in 1..255 /\ k \in Nat /\ JsPages(n) = k + 1 BY A0, A3
-  <1>2. JsPageLen(n, k + 1) = r BY <1>1, SMT DEF JsPageLen
-  <1>3. JsPageLen(N, k + 1) >= r BY <1>1, SMT DEF JsPageLen
-  <1>4. \A p \in 1..k : JsPageLen(n, p) = 256 /\ JsPageLen(N, p) = 256 BY <1>1, SMT DEF JsPageLen
+  <1>2. JsPageLen(n, k + 1) = r BY <1>1, JsSMT DEF JsPageLen
+  <1>3. JsPageLen(N, k + 1) >= r BY <1>1, JsSMT DEF JsPageLen
+  <1>4. \A p \in 1..k : JsPageLen(n, p) = 256 /\ JsPageLen(N, p) = 256 BY <1>1, JsSMT DEF JsPageLen
   <1> QED BY <1>1, <1>2, <1>3, <1>4
 
 LEMMA JsHeapTruncate == \A h, n : JsHeap(h) /\ n \in 0..h.size =>
@@ -274,7 +274,7 @@ LEMMA JsHeapTruncate == \A h, n : JsHeap(h) /\ n \in 0..h.size =>
              t == HeapTruncate(h, n)
   <1>0. N \in Nat /\ n \in Nat /\ JsSeq(h.pages, JsPages(N)) /\ \A p \in 1..JsPages(N) : JsSeq(h.pages[p], JsPageLen(N, p))
     BY DEF JsHeap
-  <1>8. JsPages(N) \in Nat BY <1>0, SMT DEF JsPages
+  <1>8. JsPages(N) \in Nat BY <1>0, JsSMT DEF JsPages
   <1>1. c \in Nat /\ c <= JsPages(N) /\ JsPages(N) \in Nat BY <1>0, <1>8, T1
   <1>2. /\ JsSeq(pages, c)
         /\ \A p \in 1..c : pages[p] = h.pages[p]
@@ -352,12 +352,12 @@ LEMMA JsHeapTruncate == \A h, n : JsHeap(h) /\ n \in 0..h.size =>
 export const EMPTY_FUNCTION_LEMMAS = String.raw`LEMMA JsEmptyBody == \A f : [i \in {} |-> f[i]] = <<>>
   BY Isa
 LEMMA JsEmptyFunction == \A f : f = [i \in DOMAIN f |-> f[i]] /\ DOMAIN f = {} => f = <<>>
-  BY SMT, JsEmptyBody
+  BY JsSMT, JsEmptyBody
 LEMMA JsEmptySubSeq == \A s, m, n : m \in Int /\ n \in Int /\ m = n + 1 => SubSeq(s, m, n) = <<>>
   <1> SUFFICES ASSUME NEW s, NEW m \in Int, NEW n \in Int, m = n + 1 PROVE SubSeq(s, m, n) = <<>> OBVIOUS
-  <1>1. JsSeq(<<>>, 0) BY SMT DEF JsSeq
-  <1>2. JsSeq(SubSeq(s, m, n), 0) BY SMT, JsSubSeq
-  <1> QED BY SMT, <1>1, <1>2 DEF JsSeq`;
+  <1>1. JsSeq(<<>>, 0) BY JsSMT DEF JsSeq
+  <1>2. JsSeq(SubSeq(s, m, n), 0) BY JsSMT, JsSubSeq
+  <1> QED BY JsSMT, <1>1, <1>2 DEF JsSeq`;
 
 export const SAME_HEAP_LEMMA = String.raw`LEMMA JsHeapSame == \A g, h :
     JsHeap(g) /\ JsHeap(h) /\ g.size = h.size /\ (\A i \in 1..h.size : HeapGet(g, i) = HeapGet(h, i)) => g = h
@@ -412,7 +412,7 @@ export const REALM_LEMMA = String.raw`LEMMA JsRealmKept == \A s, initial, count 
     <2>2. JsIds(p) \in Seq(JsSame) BY <1>1, <2>1, IsASeq
     <2>3. JsKept \in Seq(JsSame) /\ \A i \in DOMAIN JsKept : JsDiffers(JsKept[i])
       <3> HIDE DEF JsIds, JsDiffers, JsSame
-      <3> QED BY SMT, <2>2
+      <3> QED BY JsSMT, <2>2
     <2>4. JsKept = <<>>
       <3>1. SUFFICES ASSUME JsKept # <<>> PROVE FALSE OBVIOUS
       <3> HIDE DEF JsKept

@@ -222,7 +222,7 @@ export const liftOperator = (
   const quantifier = params.length === 0 ? "" : `\\A ${params.join(", ")} : `;
   const unfolded = printExpression(built);
   const isSame = unfolded === printExpression(body);
-  const getBy = (names: readonly string[]) => `BY SMT, IsaM("fast") DEF ${names.join(", ")}`;
+  const getBy = (names: readonly string[]) => `BY JsSMT, IsaM("fast") DEF ${names.join(", ")}`;
   const defined = [operator, ...context.parts.keys(), ...inlined];
   return {
     name,
@@ -237,7 +237,7 @@ export const liftOperator = (
         : [
             `  <1>1. ${quantifier}${operator}${args} = ${unfolded}`,
             `    ${getBy(defined)}`,
-            `  <1> QED BY SMT, IsaM("fast"), <1>1 DEF ${name}`,
+            `  <1> QED BY JsSMT, IsaM("fast"), <1>1 DEF ${name}`,
           ]),
     ].join("\n"),
   };

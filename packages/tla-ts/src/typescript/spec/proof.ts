@@ -10,7 +10,7 @@ import { isTypeReference } from "../context";
 import { getFreshName } from "../names";
 import { createProgram, getProgramLibrary } from "../program";
 import { getProgramSystem } from "../system";
-import { HELPER_USES, PROOF_HELPERS, VALUE_LEMMAS } from "./proof-lemmas";
+import { HELPER_USES, PROOF_HELPERS, SMT_METHOD, VALUE_LEMMAS } from "./proof-lemmas";
 import { getExpressionReferences, mapExpression, substituteIdentifiers } from "./proof-expressions";
 import {
   HEAP_DEFINITIONS,
@@ -149,7 +149,7 @@ const getReplacedConstants = (config: string) =>
   );
 
 const JS_INT_SORTED = String.raw`LEMMA JsIntSorted == \A i : JsInt(i) = [type |-> "number", value |-> [e |-> 0, i |-> i, k |-> "int", m |-> <<>>, neg |-> i < 0]]
-  BY SMT DEF JsInt`;
+  BY JsSMT DEF JsInt`;
 
 const getModelValues = (config: string) =>
   new Set(
@@ -401,7 +401,7 @@ const checkFacts = async (spec: CompiledSource, lines: readonly string[]) => {
   if (checked.result.status === "success") return;
   const line = /^line (\d+)/u.exec(checked.result.violation?.name ?? "")?.[1];
   throw new TlaTypeScriptError(
-    `tla-ts wrote a fact about the spec that TLC doesn't find true: ${line === undefined ? checked.result.failure?.message : checked.text.split("\n")[Number(line) - 1]}`,
+    `tla-ts wrote a fact about the spec that check() doesn't find true: ${line === undefined ? checked.result.failure?.message : checked.text.split("\n")[Number(line) - 1]}`,
   );
 };
 
@@ -652,7 +652,7 @@ export const getSpecProof = async (
     const first = facts.next;
     const actionGroups = action === undefined ? [] : [action];
     const prove = (statement: string, cited: readonly string[], expanded: readonly string[]) =>
-      `${statement}\n    BY SMT, ${[...given, ...cited].join(", ")} DEF ${expand(expanded)}`;
+      `${statement}\n    BY JsSMT, ${[...given, ...cited].join(", ")} DEF ${expand(expanded)}`;
     const typed = typing.length === 0 ? [] : [`<1>${first}`];
     const conjuncts = getTyping(`${variable}${prime}`);
     return [
@@ -704,11 +704,11 @@ export const getSpecProof = async (
     broken: ReadonlySet<string> | undefined,
   ) => [
     `  <1>${first}. TypeOK${prime}`,
-    `    BY SMT, ${given.join(", ")} DEF ${["TypeOK", ...defs].join(", ")}`,
+    `    BY JsSMT, ${given.join(", ")} DEF ${["TypeOK", ...defs].join(", ")}`,
     ...invariants.flatMap((name, index) => [
       `  <1>${first + 1 + index}. ${name}${prime}`,
       actionProofs?.checks.has(name) === true
-        ? `    BY SMT, ${[
+        ? `    BY JsSMT, ${[
             ...given,
             ...(broken === undefined || broken.has(name) ? [] : [`<1>${first}`]),
             getCheckName(name),
@@ -807,7 +807,7 @@ export const getSpecProof = async (
         `    <2>1. ${variable} = ${actionProofs.model}`,
         "      BY Zenon DEF Inv, TypeOK, IsJsInt, JsInt",
         `    <2>2. ${joinConjuncts(actionProofs.ranges)}`,
-        "      BY SMT DEF Inv, TypeOK, IsJsInt, JsIntRange, IntLimit",
+        "      BY JsSMT DEF Inv, TypeOK, IsJsInt, JsIntRange, IntLimit",
         "    <2> QED BY <2>1, <2>2",
         `  <1>1. ${actionProofs.successors.get(entry.action.name) ?? "FALSE"}`,
         ...proof.map((line) => `    ${line}`),
@@ -845,6 +845,7 @@ export const getSpecProof = async (
     actionProofs === undefined
       ? `EXTENDS ${definitionsModule}, TLAPS`
       : `EXTENDS ${definitionsModule}, JsHeapSeq, FiniteSetTheorems, NaturalsInduction, TLAPS`,
+    SMT_METHOD,
     PROOF_HELPERS,
     ...(actionProofs === undefined
       ? []

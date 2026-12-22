@@ -179,7 +179,7 @@ const getConstantFacts = (operator: string, context: StepContext) => {
 };
 
 const getBy = (cited: readonly string[], expanded: readonly string[]) =>
-  `BY ${["SMT", ...new Set(cited)].join(", ")}${expanded.length === 0 ? "" : ` DEF ${[...new Set(expanded)].join(", ")}`}`;
+  `BY ${["JsSMT", ...new Set(cited)].join(", ")}${expanded.length === 0 ? "" : ` DEF ${[...new Set(expanded)].join(", ")}`}`;
 
 export const getFunctionNames = (text: string) => [...new Set(text.match(FUNCTION_NAME) ?? [])];
 
@@ -616,7 +616,7 @@ const emitComputed = (computed: Computed, cited: readonly string[], context: Ste
     `    ${getBy(cites, [...operators, ...functions])}`,
     `  ${label}3. (${computed.text}) = [jsKey \\in DOMAIN (${computed.text}) |-> (${computed.text})[jsKey]]`,
     `    ${getBy([], operators)}`,
-    `  ${label} QED BY SMT, ${label}1, ${label}2, ${label}3${functions.length === 0 ? "" : ` DEF ${functions.join(", ")}`}`,
+    `  ${label} QED BY JsSMT, ${label}1, ${label}2, ${label}3${functions.length === 0 ? "" : ` DEF ${functions.join(", ")}`}`,
   ]);
 };
 

@@ -362,17 +362,17 @@ export const writeActionProofs = (
           ? [`  <3> USE ${label}, <1>0`]
           : [
               `  <3>0. ${assumed}`,
-              `    BY SMT, ${label}, <1>0 DEF ${guard}`,
+              `    BY JsSMT, ${label}, <1>0 DEF ${guard}`,
               `  <3> USE ${label}, <1>0, <3>0`,
             ]),
         ...steps.lines.map((line) => `  ${line}`),
         `  ${reached}. ${goal.statement}`,
-        `    BY SMT, ${[...steps.roots, "<1>0"].join(", ")} ${goal.by}`,
-        `  <3> QED BY SMT, ${reached}, ${label}`,
+        `    BY JsSMT, ${[...steps.roots, "<1>0"].join(", ")} ${goal.by}`,
+        `  <3> QED BY JsSMT, ${reached}, ${label}`,
       );
     }
     lines.push(
-      `<2> QED BY SMT, ${paths.map((_path, index) => `<2>${index + 1}`).join(", ")}, <1>0`,
+      `<2> QED BY JsSMT, ${paths.map((_path, index) => `<2>${index + 1}`).join(", ")}, <1>0`,
     );
     return lines;
   };

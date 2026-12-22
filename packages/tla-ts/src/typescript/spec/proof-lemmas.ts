@@ -1,3 +1,6 @@
+/** SMT with a budget of solver steps, so that a proof's outcome doesn't depend on the machine's speed. */
+export const SMT_METHOD = `JsSMT == TRUE (*{ by (prover:"smt3"; timeout:"r5") }*)`;
+
 export interface ValueLemma {
   name: string;
   /** The JS.tla definitions that the lemma's statement and proof name. */
