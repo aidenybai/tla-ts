@@ -149,7 +149,7 @@ const getReplacedConstants = (config: string) =>
   );
 
 const JS_INT_SORTED = String.raw`LEMMA JsIntSorted == \A i : JsInt(i) = [type |-> "number", value |-> [e |-> 0, i |-> i, k |-> "int", m |-> <<>>, neg |-> i < 0]]
-  BY JsSMT DEF JsInt`;
+  BY SMT DEF JsInt`;
 
 const getModelValues = (config: string) =>
   new Set(
@@ -652,7 +652,7 @@ export const getSpecProof = async (
     const first = facts.next;
     const actionGroups = action === undefined ? [] : [action];
     const prove = (statement: string, cited: readonly string[], expanded: readonly string[]) =>
-      `${statement}\n    BY JsSMT, ${[...given, ...cited].join(", ")} DEF ${expand(expanded)}`;
+      `${statement}\n    BY SMT, ${[...given, ...cited].join(", ")} DEF ${expand(expanded)}`;
     const typed = typing.length === 0 ? [] : [`<1>${first}`];
     const conjuncts = getTyping(`${variable}${prime}`);
     return [
@@ -704,11 +704,11 @@ export const getSpecProof = async (
     broken: ReadonlySet<string> | undefined,
   ) => [
     `  <1>${first}. TypeOK${prime}`,
-    `    BY JsSMT, ${given.join(", ")} DEF ${["TypeOK", ...defs].join(", ")}`,
+    `    BY SMT, ${given.join(", ")} DEF ${["TypeOK", ...defs].join(", ")}`,
     ...invariants.flatMap((name, index) => [
       `  <1>${first + 1 + index}. ${name}${prime}`,
       actionProofs?.checks.has(name) === true
-        ? `    BY JsSMT, ${[
+        ? `    BY SMT, ${[
             ...given,
             ...(broken === undefined || broken.has(name) ? [] : [`<1>${first}`]),
             getCheckName(name),
@@ -807,7 +807,7 @@ export const getSpecProof = async (
         `    <2>1. ${variable} = ${actionProofs.model}`,
         "      BY Zenon DEF Inv, TypeOK, IsJsInt, JsInt",
         `    <2>2. ${joinConjuncts(actionProofs.ranges)}`,
-        "      BY JsSMT DEF Inv, TypeOK, IsJsInt, JsIntRange, IntLimit",
+        "      BY SMT DEF Inv, TypeOK, IsJsInt, JsIntRange, IntLimit",
         "    <2> QED BY <2>1, <2>2",
         `  <1>1. ${actionProofs.successors.get(entry.action.name) ?? "FALSE"}`,
         ...proof.map((line) => `    ${line}`),
@@ -845,11 +845,11 @@ export const getSpecProof = async (
     actionProofs === undefined
       ? `EXTENDS ${definitionsModule}, TLAPS`
       : `EXTENDS ${definitionsModule}, JsHeapSeq, FiniteSetTheorems, NaturalsInduction, TLAPS`,
-    SMT_METHOD,
     PROOF_HELPERS,
     ...(actionProofs === undefined
       ? []
       : [
+          SMT_METHOD,
           HEAP_PREDICATES,
           HEAP_LEMMAS,
           EMPTY_FUNCTION_LEMMAS,
