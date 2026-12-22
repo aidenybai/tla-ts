@@ -1,9 +1,11 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
+import type { OutputRow } from "@/lib/output-rows";
 import type { BugModelBlock, ContentBlock, ContentSection } from "@/lib/site-data";
 import { Code, type ModelView } from "./code";
 import { Diff } from "./diff";
 import { Section } from "./section";
 import { cn } from "cn";
+import { getInlineParts } from "@/lib/inline-parts";
 import { InlineCode } from "@/components/ui/inline-code";
 import { Link } from "@/components/ui/link";
 import { Spinner } from "@/components/ui/spinner";
@@ -15,41 +17,51 @@ interface TextProps {
   text: string;
 }
 
-const LINK = /\[([^\]]+)\]\(([^)]+)\)/;
-
 const Text = (props: TextProps) =>
-  props.text
-    .split("`")
-    .map((part, index) => ({ part, isCode: index % 2 === 1, offset: index }))
-    .map((piece) =>
-      piece.isCode ? (
-        <InlineCode key={piece.offset}>{piece.part}</InlineCode>
-      ) : (
-        piece.part
-          .split(LINK)
-          .map((part, index) => ({ part, order: index }))
-          .map((linked, _index, parts) =>
-            linked.order % 3 === 1 ? (
-              <Link key={`${piece.offset} ${linked.order}`} href={parts[linked.order + 1].part}>
-                {linked.part}
-              </Link>
-            ) : linked.order % 3 === 2 ? null : (
-              linked.part.replaceAll("'", "’").replaceAll(/(?<!\S)-(?=\d)/g, "−")
-            ),
-          )
-      ),
-    );
+  getInlineParts(props.text).map((part) => {
+    if (part.href !== undefined)
+      return (
+        <Link key={part.offset} href={part.href}>
+          <Text text={part.text} />
+        </Link>
+      );
+    if (part.code) return <InlineCode key={part.offset}>{part.text}</InlineCode>;
+    return part.text.replaceAll("'", "’").replaceAll(/(?<!\S)-(?=\d)/g, "−");
+  });
 
 const BugModel = (props: BugModelBlock) => {
   const [view, setView] = useState<ModelView>("typescript");
-  const columns = props.trace.length > 2 ? 2 : 1;
+  const rows = useMemo(() => {
+    const lines = props.tla.lines.map((tokens, index): OutputRow => ({
+      kind: "line",
+      number: index + 1,
+      tokens,
+    }));
+    return props.hiddenLines === 0
+      ? lines
+      : lines.concat({
+          kind: "comment",
+          text: `\\* ${props.hiddenLines.toLocaleString("en-US")} more lines for the package and runtime`,
+        });
+  }, [props.tla, props.hiddenLines]);
+  const shownCount = props.search.listedStates.length;
+  const columns = shownCount > 2 ? 2 : 1;
   return (
-    <Code.Root source={view === "tla" ? props.tla : props.typescript}>
+    <Code.Root
+      source={view === "tla" ? props.tla : props.typescript}
+      rows={view === "tla" ? rows : undefined}
+    >
       <Code.Header>
         <div className="flex-1 max-sm:contents">
           <Code.Views view={view} setView={setView} />
         </div>
         {view !== "statechart" && <Code.Copy key={view} />}
+        {view === "statechart" && shownCount < props.stateCount && (
+          <span className="text-faint tabular-nums">
+            {shownCount.toLocaleString("en-US")} of {props.stateCount.toLocaleString("en-US")}{" "}
+            states
+          </span>
+        )}
       </Code.Header>
       {view === "statechart" ? (
         <div
@@ -59,7 +71,7 @@ const BugModel = (props: BugModelBlock) => {
           )}
         >
           <Suspense fallback={<Spinner className="size-5 text-muted-foreground" />}>
-            <BugChart trace={props.trace} columns={columns} />
+            <BugChart search={props.search} columns={columns} />
           </Suspense>
         </div>
       ) : (

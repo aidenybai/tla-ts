@@ -1,0 +1,60 @@
+import {
+  type DefinitionPatch,
+  type GeneratedDefinition,
+  getGeneratedDefinition,
+  getPatchedDefinitions,
+  type Library,
+} from "./library";
+
+const DEFINITIONS = String.raw`UnwrittenByte == -1
+UnwrittenByteStop == Assert(FALSE, "tla-ts can't read a byte of uninitialized Buffer memory, which holds what the host left there")
+HasUnwrittenByte(bytes) == \E i \in DOMAIN bytes : bytes[i] = UnwrittenByte
+UnwrittenBytes(s, bytes) == IF HasUnwrittenByte(bytes) THEN UnwrittenByteStop ELSE Ok(s, bytes)
+UnwrittenBlock(size) ==
+  LET zero == ZeroBlock(size) IN [zero EXCEPT !.pages = [p \in DOMAIN @ |-> Repeat(UnwrittenByte, Len(@[p]))]]
+UnsafeArrayBuffer(s, size) ==
+  LET a == AllocateBuffer(s, Intrinsic(s, "ArrayBuffer"), size, Empty, FALSE) IN
+  IF IsAbrupt(a) THEN a ELSE Ok(SetBufferBlock(a.s, Val(a), UnwrittenBlock(NumToSmallInt(size))), Val(a))
+AlignedOffset(s, b, alignment) ==
+  IF alignment <= 8 THEN Ok(s, IntV(0))
+  ELSE Ok(SetO(s, b, [O(s, b) EXCEPT !.slots = @ @@ [isAligned |-> TRUE]]), IntV(0))
+IsAlignedBuffer(s, b) == "isAligned" \in DOMAIN O(s, b).slots
+AlignedBufferStop == Assert(FALSE, "tla-ts can't tell where a Buffer from Node's pool or an aligned allocation starts in its ArrayBuffer, which depends on what the host allocated before it")
+LibViewGet(s, v, key, kind) ==
+  IF ~IsObject(v) \/ O(s, v).class \notin {"typedArray", "dataView"}
+     \/ (kind # Undefined /\ kind # (IF O(s, v).class = "typedArray" THEN SV("typedArray") ELSE SV("dataView")))
+  THEN ThrowTypeError(s)
+  ELSE IF key = SV("buffer") THEN Ok(s, O(s, v).slots.buffer)
+  ELSE IF IF O(s, v).class = "typedArray" THEN IsTypedArrayOutOfBounds(s, v) ELSE IsViewOutOfBounds(s, v) THEN Ok(s, IntV(0))
+  ELSE Ok(s, IntV(O(s, v).slots.byteOffset))`;
+
+const PATCHES: DefinitionPatch[] = [
+  {
+    name: "RawBytesToNumeric",
+    from: "  LET bytes == IF isLittleEndian THEN raw ELSE Reverse(raw)",
+    to: "  IF HasUnwrittenByte(raw) THEN UnwrittenByteStop ELSE\n  LET bytes == IF isLittleEndian THEN raw ELSE Reverse(raw)",
+  },
+  {
+    name: "GetUint8ArrayBytes",
+    from: "  ELSE Ok(len.s, BufferBytes(",
+    to: "  ELSE UnwrittenBytes(len.s, BufferBytes(",
+  },
+  {
+    name: "TypedArrayBuiltin",
+    from: "         IF ~IsTypedArray(s, this) THEN ThrowTypeError(s)\n         ELSE Ok(s, CASE",
+    to: '         IF ~IsTypedArray(s, this) THEN ThrowTypeError(s)\n         ELSE IF m \\in {"buffer", "byteOffset"} /\\ IsAlignedBuffer(s, O(s, this).slots.buffer) THEN AlignedBufferStop\n         ELSE Ok(s, CASE',
+  },
+  {
+    name: "DataViewBuiltin",
+    from: "    [] ~IsDataView(s, this) -> ThrowTypeError(s)\n",
+    to: '    [] ~IsDataView(s, this) -> ThrowTypeError(s)\n    [] m \\in {"buffer", "byteOffset"} /\\ IsAlignedBuffer(s, O(s, this).slots.buffer) -> AlignedBufferStop\n',
+  },
+];
+
+export const getBufferMemoryDefinitions = (
+  library: Library,
+  overrides: readonly GeneratedDefinition[],
+): GeneratedDefinition[] => [
+  ...DEFINITIONS.split(/\n(?=[A-Z])/).map(getGeneratedDefinition),
+  ...getPatchedDefinitions(library, overrides, PATCHES),
+];

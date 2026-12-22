@@ -187,6 +187,7 @@ beforeAll(() =>
   Promise.all([
     getOutcome("", "empty.ts"),
     getOutcome("", "empty.ts", true),
+    getCliStackOutcome("", "empty.ts"),
     getBrowserOutcome("", "empty.ts", true),
   ]),
 );
@@ -259,6 +260,25 @@ describe("compile and check a script as Node runs it", () => {
       expect(
         getFailure(await getBrowserOutcome(getSource("node:async_hook"), "hooks.ts", true)),
       ).toContain('"no AsyncResource in node:async_hook"');
+    });
+  });
+
+  describe("stop at Buffer on a browser's worker, which has no source for Node's buffer module", () => {
+    const named = 'if (typeof Buffer !== "function") throw new Error(typeof Buffer);\n';
+    const used = 'if (Buffer.from("ab").length !== 2) throw new Error("length");\n';
+
+    it("names Buffer as Node does", async () => {
+      expect(runNode({ "named.ts": named }, "named.ts").status).toBe(0);
+      expect(await getBrowserOutcome(named, "named.ts", true)).toMatchObject({
+        status: "success",
+      });
+    });
+
+    it("stops at a call that Node runs", async () => {
+      expect(runNode({ "used.ts": used }, "used.ts").status).toBe(0);
+      expect(getFailure(await getBrowserOutcome(used, "used.ts", true))).toContain(
+        "tla-ts can't run Node's buffer, which it doesn't model yet",
+      );
     });
   });
 
@@ -408,6 +428,34 @@ describe("compile and check a model whose actions Node runs", () => {
   it("rejects another result on a browser's worker", async () => {
     expect(await getBrowserOutcome(getSource(2), "counter.ts", true)).toMatchObject({
       status: "success",
+    });
+  });
+});
+
+describe("run a step's chain of timers within the CLI's stack", () => {
+  const getSource = (count: number) =>
+    `let done = 0;\n\nexport async function run() {\n  await new Promise<void>((resolve) => {\n    let left = ${count};\n    const tick = () => {\n      left--;\n      if (left === 0) resolve();\n      else setTimeout(tick, 0);\n    };\n    setTimeout(tick, 0);\n  });\n  done++;\n}\n\nexport const isFirst = () => done < 1;\n`;
+
+  it("agrees with Node", async () => {
+    expect(
+      runNode(
+        {
+          "chain.ts": getSource(3),
+          "run.mts": `import * as model from "./chain.ts";\nawait model.run();\nconsole.log(model.isFirst());\n`,
+        },
+        "run.mts",
+      ).stdout,
+    ).toBe("false\n");
+    expect(await getCliStackOutcome(getSource(3), "chain.ts")).toMatchObject({
+      status: "invariant-violation",
+      name: "isFirst",
+    });
+  });
+
+  it("runs 9,600 timers in one step", async () => {
+    expect(await getCliStackOutcome(getSource(9600), "chain.ts")).toMatchObject({
+      status: "invariant-violation",
+      name: "isFirst",
     });
   });
 });

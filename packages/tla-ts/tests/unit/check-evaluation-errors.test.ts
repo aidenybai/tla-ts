@@ -67,6 +67,28 @@ describe("evaluation errors match TLC", () => {
   );
 
   it.each([
+    ["PROPERTY State", "<<0>>"],
+    ["CONSTRAINT State", "<<0>>"],
+    ["ACTION_CONSTRAINT Step", "<<1>>"],
+  ])(
+    "evaluates the value of %s that isn't a boolean once under coverage, as TLC does",
+    async (use, line) => {
+      const printed: string[] = [];
+      const result = await check({
+        source:
+          "---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == x < 2 /\\ x' = x + 1\nSpec == Init /\\ [][Next]_x\nState == [a |-> PrintT(<<x>>)]\nStep == [a |-> PrintT(<<x'>>)]\n====",
+        config: `SPECIFICATION Spec\n${use}`,
+        coverage: 1,
+        onPrint: (text) => printed.push(text),
+      });
+      expect(result.failure?.message).toContain(
+        "TLC expected a boolean value, but did not find one.",
+      );
+      expect([printed, result.failure?.trailingOutput]).toEqual([[line], [line]]);
+    },
+  );
+
+  it.each([
     ['IF "a" :> 1 THEN 1 ELSE 2', "(a function  of the form (d1 :> e1 @@ ... @@ dN :> eN))"],
     [
       "IF [k \\in 1..2 |-> k] THEN 1 ELSE 2",
@@ -180,6 +202,34 @@ describe("evaluation errors match TLC", () => {
     expect(result.violation?.message).toBe(message);
   });
 
+  const recordWithTuple =
+    "Attempted to check equality of record:\n[a |-> 1, b |-> 2, c |-> 3]\nwith non-record\n<<0, 0>>";
+  it.each([
+    ["[f EXCEPT ![J] = 9][J] = 9", "{J, K}", true, recordWithTuple],
+    ["[f EXCEPT ![[a |-> 1, b |-> 2, c |-> 3]] = 9][J] = 9", "{J, K}", true, recordWithTuple],
+    ["[<<f>> EXCEPT ![1][J] = 9][1][J] = 9", "{J, K}", true, recordWithTuple],
+    ["[f EXCEPT ![<<J>>] = 9][<<J>>] = 9", "{<<J>>, <<K>>}", true, recordWithTuple],
+    [
+      '[f EXCEPT ![J] = Assert(FALSE, "new value")][J] = 9',
+      "{J, K}",
+      true,
+      'The first argument of Assert evaluated to FALSE; the second argument was:\n"new value"',
+    ],
+    ["[f EXCEPT ![K] = 9][K] = 9", "{J, K}", true, undefined],
+    ["[f EXCEPT ![J] = 9][J] = 9", "{J, K}", false, undefined],
+  ])(
+    "compares the key of %s over the domain %s, sorted first: %s, with each key before it, as TLC's FcnRcdValue#takeExcept does",
+    async (expression, domain, isSorted, message) => {
+      const result = await checkModule(
+        `ASSUME LET J == [a |-> 1, b |-> 2, c |-> 3] K == <<0, 0>> f == [k \\in ${domain} |-> 0] IN ${isSorted ? "DOMAIN f # {} /\\ " : ""}${expression}`,
+      );
+      expect([result.status, result.violation?.message]).toEqual([
+        message === undefined ? "success" : "assumption-violation",
+        message,
+      ]);
+    },
+  );
+
   it.each([
     ["=>", "40, 2", "P => Q when P"],
     ["/\\", "TRUE, 40", "P /\\ Q when Q"],
@@ -219,6 +269,27 @@ describe("evaluation errors match TLC", () => {
       });
       expect(result.violation?.message).toBe(
         `Attempted to evaluate an expression of form ${form}\n${range} of module I`,
+      );
+    },
+  );
+
+  it.each([
+    ["=>", "P => Q when P was\nan integer."],
+    ["/\\", "P /\\ Q when P was\nan integer."],
+    ["\\/", "P \\/ Q when P was\nan integer."],
+    ["<=>", "P <=> Q when P or Q was not a boolean."],
+  ])(
+    "reports %s that a LET's INSTANCE substitutes at its application when another LET definition reaches it, like TLC",
+    async (operator, form) => {
+      const inner =
+        "---- MODULE I ----\nEXTENDS Integers\nCONSTANT Op(_, _)\nApplied == Op(2, 3)\n====";
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nASSUME LET Sum == INSTANCE I WITH Op <- ${operator}\n           Reached == Sum!Applied\n       IN  Reached\n====`,
+        config: "",
+        loadModule: (name) => (name === "I" ? inner : undefined),
+      });
+      expect(result.violation?.message).toBe(
+        `Attempted to evaluate an expression of form ${form}\nline 4, col 12 to line 4, col 19 of module I`,
       );
     },
   );
@@ -573,6 +644,76 @@ describe("evaluation errors match TLC", () => {
         frames,
         reason,
       ]);
+    },
+  );
+
+  it.each(["1..36", "1..2147483647"])(
+    "fails to fingerprint SUBSET UNION (%s) at its first element that is no set, as for any interval",
+    async (interval) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = SUBSET UNION (${interval})\nNext == x' = x\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect([result.failure?.exitCode, result.failure?.fingerprint?.reason]).toEqual([
+        75,
+        "Attempted to enumerate UNION(s), but some element of s is nonenumerable.",
+      ]);
+    },
+  );
+
+  it.each([
+    ["\\E g \\in UNION (1..4) : x' = g"],
+    ["x' = CHOOSE g \\in UNION (1..4) : TRUE"],
+    ["x' = 1 /\\ \\A g \\in UNION (1..4) : TRUE"],
+  ])(
+    "fingerprints a UNION over an interval whose first element is no set in %s, as TLC's UnionValue#elements does",
+    async (next) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == ${next}\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect([
+        result.failure?.exitCode,
+        result.failure?.fingerprint?.reason,
+        result.failure?.fingerprint?.sources.map((source) => source.kind),
+      ]).toEqual([
+        75,
+        "Attempted to enumerate UNION(s), but some element of s is nonenumerable.",
+        ["Apply"],
+      ]);
+    },
+  );
+
+  it.each(["1..4", "1..2147483647"])(
+    "checks membership in UNION (%s) at the interval's first element, as TLC's UnionValue#member does",
+    async (interval) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0 /\\ 3 \\notin UNION (${interval})\nNext == x' = x\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect(result.failure?.message).toBe(
+        "Attempted to check if the value:\n3\nis an element of the integer 1",
+      );
+    },
+  );
+
+  it.each([
+    ["Next == x < 3 /\\ x' = x + 1 /\\ A'", ""],
+    ["Next == x < 3 /\\ x' = x + 1\nC == A'", "ACTION_CONSTRAINT C"],
+    ["Next == x < 3 /\\ x' = x + 1\nProp == [][A']_x", "PROPERTY Prop"],
+  ])(
+    "reports the variable a prime reads inside a primed PrintT that SANY levels constant in %s, where TLC throws a NullPointerException",
+    async (definitions, config) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nA == PrintT(x')\nInit == x = 0\n${definitions}\n====`,
+        config: `INIT Init\nNEXT Next\n${config}`,
+      });
+      expect([
+        result.failure?.message.endsWith(
+          "In evaluation, the identifier x is either undefined or not an operator.\nline 4, col 13 to line 4, col 13 of module M",
+        ),
+        result.failure?.exitCode,
+      ]).toEqual([true, 75]);
     },
   );
 
@@ -1017,6 +1158,27 @@ describe("evaluation errors match TLC", () => {
   );
 
   it.each([
+    ["a \\cap {1, 2}", 26, 31],
+    ["a \\ {3}", 20, 25],
+  ])(
+    "leaves the source of %s off the set it keeps whole, as TLC's \\cap and \\ return a new value",
+    async (operation, end, start) => {
+      const result = await check({
+        source: `---- MODULE M ----\nVARIABLES a, b\nInit == a = {1, 2} /\\ b = {}\nNext == a' = ${operation} /\\ b' = a \\ {[k |-> 1]}\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect(formatCallStackLines(result)).toEqual([
+        `Line 4, column 9 to line 4, column ${start + 19} in M`,
+        `Line 4, column 9 to line 4, column ${end} in M`,
+        `Line 4, column ${start} to line 4, column ${start + 19} in M`,
+        `Line 4, column ${start + 5} to line 4, column ${start + 19} in M`,
+        `Line 4, column ${start + 9} to line 4, column ${start + 19} in M`,
+        `Line 4, column ${start + 10} to line 4, column ${start + 18} in M`,
+      ]);
+    },
+  );
+
+  it.each([
     [
       "<<>>",
       "57",
@@ -1161,6 +1323,199 @@ describe("evaluation errors match TLC", () => {
         formatCallStackLines(result),
         result.failure?.exitCode,
       ]).toEqual([message, sources, callStack, 75]);
+    },
+  );
+
+  it.each([
+    [
+      "Next == x' = x /\\ F",
+      "INIT Init\nNEXT Next",
+      "line 5, col 1 to line 5, col 22",
+      [
+        "Line 6, column 9 to line 6, column 19 in M",
+        "Line 6, column 9 to line 6, column 14 in M",
+        "Line 6, column 19 to line 6, column 19 in M",
+        "Line 5, column 1 to line 5, column 22 in M",
+      ],
+    ],
+    [
+      "Spec == Init /\\ [][F]_x",
+      "SPECIFICATION Spec",
+      "line 5, col 1 to line 5, col 22",
+      ["Line 5, column 1 to line 5, column 22 in M"],
+    ],
+    [
+      "Next == x' = x",
+      "INIT Init\nNEXT F",
+      "line 5, col 1 to line 5, col 22",
+      ["Line 5, column 1 to line 5, column 22 in M"],
+    ],
+    [
+      "Next == LET G[n \\in 1..2] == x = n IN G",
+      "INIT Init\nNEXT Next",
+      "line 6, col 13 to line 6, col 34",
+      ["Line 6, column 13 to line 6, column 34 in M"],
+    ],
+  ])(
+    "blames the definition of a function an action names in %s with %j, as TLC's getNextStates enters it",
+    async (definition, config, location, callStack) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nF[n \\in 1..2] == x = n\n${definition}\n====`,
+        config,
+        isWarningEnabled: false,
+      });
+      expect([
+        result.failure?.message,
+        formatCallStackLines(result),
+        result.failure?.exitCode,
+      ]).toEqual([
+        `${UNEXPECTED_EXCEPTION}In computing next states, TLC expected a boolean expression,\nbut instead found <<FALSE, FALSE>>.\n${location} of module M`,
+        callStack,
+        75,
+      ]);
+    },
+  );
+
+  it.each([undefined, 1])(
+    "names an action with parameters that the configuration replaces with a value, with coverage %s",
+    async (coverage) => {
+      const result = await check({
+        source:
+          "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nAdd == x < 2 /\\ x' = x + 1\nSet(n) ==\n  /\\ n < 9\n  /\\ UNCHANGED x\nNext == Add \\/ \\E n \\in {1} : Set(n)\n====",
+        config: "INIT Init\nNEXT Next\nCONSTANT Set = TRUE",
+        coverage,
+      });
+      expect([result.failure?.message, result.failure?.trace?.at(-1)?.action]).toEqual([
+        "Successor state is not completely specified by action Set of the next-state relation. The following variable is not defined: x.\n",
+        "Set",
+      ]);
+      expect(result.coverage?.relations.map((relation) => relation.label)).toEqual(
+        coverage && [
+          "Init line 4, col 1 to line 4, col 4 of module M",
+          "Add line 5, col 1 to line 5, col 3 of module M",
+          "Set line 6, col 1 to line 6, col 6 of module M (9 31 9 36)",
+        ],
+      );
+    },
+  );
+
+  it.each(["Set(1)", "One"])(
+    "rejects an invariant that names the action %s, which the configuration replaces with a value, as SANY's level counts the action",
+    async (action) => {
+      await expect(
+        check({
+          source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x < 2 /\\ x' = x + 1\nSet(n) == x' = n\nOne == x' = 1\nInv == x < 9 \\/ ${action}\n====`,
+          config:
+            "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\nCONSTANTS Set = TRUE\nOne = TRUE",
+        }),
+      ).rejects.toThrow(
+        "The invariant Inv is not a state predicate (one with no primes or temporal operators).",
+      );
+    },
+  );
+
+  it("blames the name of an action the configuration replaces with a model value", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nAdd == x < 2 /\\ x' = x + 1\nSkip == UNCHANGED x\nNext == Add \\/ Skip\n====",
+      config: "INIT Init\nNEXT Next\nCONSTANT Skip = a",
+    });
+    expect([
+      result.failure?.message,
+      formatCallStackLines(result),
+      result.failure?.exitCode,
+    ]).toEqual([
+      `${UNEXPECTED_EXCEPTION}In computing next states, TLC expected a boolean expression,\nbut instead found a.\nline 7, col 16 to line 7, col 19 of module M`,
+      ["Line 7, column 16 to line 7, column 19 in M"],
+      75,
+    ]);
+  });
+
+  const createSubstituteModel = (constants: string, use: string) => ({
+    source:
+      "---- MODULE M ----\nEXTENDS Naturals\nCONSTANT C\nVARIABLE x\nInit == x = C\nNext == UNCHANGED x\nK == 7\nD == 1 + 1\n====",
+    config: `${constants}\n${use}`,
+  });
+
+  it.each([
+    [
+      "SPECIFICATION D",
+      "In computing initial states, TLC expected a boolean expression,\nbut instead found 2.\nline 8, col 6 to line 8, col 10 of module M",
+    ],
+    [
+      "INIT D\nNEXT Next",
+      "In computing initial states, TLC expected a boolean expression,\nbut instead found 2.\nline 8, col 6 to line 8, col 10 of module M",
+    ],
+    [
+      "INIT Init\nNEXT D",
+      `${UNEXPECTED_EXCEPTION}In computing next states, TLC expected a boolean expression,\nbut instead found 2.\nline 8, col 6 to line 8, col 10 of module M`,
+    ],
+    [
+      "INIT Init\nNEXT Next\nINVARIANT D",
+      "TLC expected a boolean value, but did not find one. line 8, col 6 to line 8, col 10 of module M",
+    ],
+  ])(
+    "evaluates a definition that substitutes a constant when the configuration names it in %j, as TLC keeps its OpDefNode",
+    async (use, message) => {
+      const result = await check(createSubstituteModel("CONSTANT C <- D", use));
+      expect([result.failure?.message, result.failure?.exitCode]).toEqual([message, 75]);
+    },
+  );
+
+  it.each([
+    ["SPECIFICATION D", "The value of D is equal to 2"],
+    ["INIT D\nNEXT Next", "The initial predicate D cannot be a constant."],
+    ["INIT Init\nNEXT D", "The next state action D cannot be a constant."],
+    ["INIT Init\nNEXT Next\nINVARIANT D", "The invariant of D is equal to 2"],
+  ])(
+    "rejects a definition that substitutes a constant and another definition in %j, as TLC keeps its value",
+    async (use, message) => {
+      await expect(check(createSubstituteModel("CONSTANTS C <- D\nK <- D", use))).rejects.toThrow(
+        message,
+      );
+    },
+  );
+
+  it.each([
+    ["3", "SPECIFICATION D", "The value of D is equal to 3"],
+    ["3", "INIT D\nNEXT Next", "The initial predicate D cannot be a constant."],
+    ["3", "INIT Init\nNEXT D", "The next state action D cannot be a constant."],
+    ['"s"', "INIT Init\nNEXT Next\nINVARIANT D", 'The invariant of D is equal to "s"'],
+  ])(
+    "rejects the literal %s that substitutes a definition in %j, as TLC keeps its value",
+    async (literal, use, message) => {
+      await expect(
+        check({
+          source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == UNCHANGED x\nK == 7\nD == ${literal}\n====`,
+          config: `CONSTANT K <- D\n${use}`,
+        }),
+      ).rejects.toThrow(message);
+    },
+  );
+
+  it.each([
+    ["Next == x' = x", "INIT F\nNEXT Next"],
+    ["Spec == F /\\ [][x' = x]_x", "SPECIFICATION Spec"],
+  ])(
+    "fails to fingerprint the definition of a function an initial predicate names in %s with %j, as TLC's getInitStates enters it",
+    async (definition, config) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nF[n \\in 1..2] == x = n\n${definition}\n====`,
+        config,
+      });
+      expect([
+        result.failure?.message,
+        formatFingerprintLines(result),
+        formatCallStackLines(result),
+      ]).toEqual([
+        "In evaluation, the identifier x is either undefined or not an operator.\nline 5, col 18 to line 5, col 18 of module M",
+        ["line 5, col 1 to line 5, col 22 of module M"],
+        [
+          "Line 5, column 1 to line 5, column 22 in M",
+          "Line 5, column 18 to line 5, column 22 in M",
+          "Line 5, column 18 to line 5, column 18 in M",
+        ],
+      ]);
     },
   );
 
@@ -1926,6 +2281,61 @@ describe("evaluation errors match TLC", () => {
     ]);
   });
 
+  it.each([
+    ["K", "x' = 1", []],
+    ["1..2", "x' = 1", []],
+    ["<<K>>", "x' = 1", []],
+    ["x + 0", "x' = 0", ["Line 5, column 6 to line 5, column 10 in M"]],
+  ])(
+    "leaves the body of N == %s off the call stack under UNCHANGED N only for a constant, whose value TLC's Tool#processUnchangedImpl0Arity finds precomputed",
+    async (body, step, bodyFrames) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nCONSTANT K\nVARIABLES x, y\nN == ${body}\nInit == x = 0 /\\ y = 0\nNext == ${step} /\\ UNCHANGED N /\\ y'[1] = 0\n====`,
+        config: "INIT Init\nNEXT Next\nCONSTANT K = 3",
+      });
+      expect(formatCallStackLines(result)).toEqual([
+        "Line 7, column 9 to line 7, column 42 in M",
+        "Line 7, column 9 to line 7, column 29 in M",
+        "Line 7, column 9 to line 7, column 14 in M",
+        "Line 7, column 19 to line 7, column 29 in M",
+        "Line 7, column 29 to line 7, column 29 in M",
+        ...bodyFrames,
+        "Line 7, column 34 to line 7, column 42 in M",
+        "Line 7, column 34 to line 7, column 38 in M",
+        "Line 7, column 34 to line 7, column 35 in M",
+        "Line 7, column 34 to line 7, column 34 in M",
+      ]);
+    },
+  );
+
+  it.each([
+    [
+      "Init ==\n    /\\ a \\in 1..2147483647\n    /\\ b \\in TRUE\nNext == UNCHANGED <<a, b>>",
+      [
+        "Line 5, column 5 to line 6, column 17 in M",
+        "Line 5, column 8 to line 5, column 26 in M",
+        "Line 6, column 8 to line 6, column 17 in M",
+      ],
+    ],
+    [
+      "Init == a = 0 /\\ b = 0\nNext == a' \\in 1..2147483647 /\\ b' \\in TRUE",
+      [
+        "Line 5, column 9 to line 5, column 43 in M",
+        "Line 5, column 9 to line 5, column 28 in M",
+        "Line 5, column 33 to line 5, column 43 in M",
+      ],
+    ],
+  ])(
+    "keeps the call stack of a step that draws from an interval past V8's array length, which TLC's IntervalValue#elements streams: %s",
+    async (definitions, frames) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES a, b\n${definitions}\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect(formatCallStackLines(result)).toEqual(frames);
+    },
+  );
+
   it("warns about a changed variable that a definition names under UNCHANGED at the name written there, as TLC's Tool#processUnchanged does", async () => {
     const warnings: string[] = [];
     await check({
@@ -2674,6 +3084,39 @@ describe("evaluation errors match TLC", () => {
   );
 
   it.each([
+    [
+      'ASSUME [<<a>> \\in {"x"} |-> 1]["x"] = 1',
+      '[<<a>> \\in {"x"} |-> <expression 1>],\nthe first argument is:\n"x"',
+    ],
+    [
+      "ASSUME (LET f[<<a>> \\in {1}] == a IN f[1]) = 1",
+      "[<<a>> \\in {1} |-> <expression line 6, col 33 to line 6, col 33 of module M>],\nthe first argument is:\n1",
+    ],
+  ])("rejects a first argument that doesn't match its tuple pattern in %s", async (body, shown) => {
+    const result = await checkModule(body);
+    expect(result.violation?.message).toBe(
+      `In applying the function\n${shown}\nwhich does not match its formal parameter.\n`,
+    );
+  });
+
+  it("rejects a first argument that doesn't match its tuple pattern in an action", async () => {
+    const result = await checkSteps(
+      "Step == x' = [<<a>> \\in {1} |-> a][1]",
+      "INIT Init\nNEXT Step",
+    );
+    expect(result.failure?.message).toBe(
+      `${UNEXPECTED_EXCEPTION}In applying the function\n[<<a>> \\in {1} |-> <expression line 6, col 33 to line 6, col 33 of module M>],\nthe first argument is:\n1\nwhich does not match its formal parameter.\n`,
+    );
+  });
+
+  it("rejects a first argument shorter than its tuple pattern, where TLC dereferences the null FcnLambdaValue#apply returns", async () => {
+    const result = await checkModule("ASSUME [<<a, b>> \\in {<<1>>} |-> a][<<1>>] = 1");
+    expect(result.violation?.message).toBe(
+      "In applying the function\n[<<a, b>> \\in {<<1>>} |-> <expression line 6, col 34 to line 6, col 34 of module M>],\nthe first argument is:\n<<1>>\nwhich does not match its formal parameter.\n",
+    );
+  });
+
+  it.each([
     "\\E <<a, b>> \\in {[i \\in {1, 2} |-> i]} : a = 1",
     "\\A <<a, b>> \\in {[i \\in {1, 2} |-> i]} : a = 1",
     "\\E <<a, b>> \\in [1..2 -> {3}] : a = 3",
@@ -2684,6 +3127,23 @@ describe("evaluation errors match TLC", () => {
     const result = await checkModule(`ASSUME ${assumption}`);
     expect([result.status, result.violation?.message]).toEqual(["success", undefined]);
   });
+
+  it.each([
+    ["[<<a>> \\in {TRUE} |-> 1]", "line 6, col 18 to line 6, col 18 of module M"],
+    ["{<<a>> \\in {TRUE} : TRUE}", "line 6, col 18 to line 6, col 18 of module M"],
+    ["[<<a>> \\in {<<1, 2>>} |-> a]", "line 6, col 18 to line 6, col 18 of module M"],
+    ["[<<a, b>> \\in {<<1>>} |-> a]", "line 6, col 18 to line 6, col 18 of module M"],
+    ["{<<a>> \\in {<<1, 2>>} : a = 1}", "line 6, col 18 to line 6, col 18 of module M"],
+    ["[<<>> \\in {<<1>>} |-> 1]", ""],
+  ])(
+    "rejects an element that doesn't match the tuple pattern of %s, where TLC casts it to TupleValue without checking its length",
+    async (expression, location) => {
+      const result = await checkModule(`ASSUME PrintT(${expression})`);
+      expect(result.violation?.message).toBe(
+        `Argument mismatch in operator application.${location}`,
+      );
+    },
+  );
 
   it.each([
     "\\E <<a, b>> \\in {[i \\in {1, 2} |-> i]} : x' = a + b",
@@ -2991,6 +3451,74 @@ describe("evaluation errors match TLC", () => {
       );
     },
   );
+
+  it.each([
+    ["/\\", "K", "conjunction"],
+    ["/\\", "3", "conjunction"],
+    ["\\/", "K", "disjunction"],
+    ["\\/", "3", "disjunction"],
+  ])(
+    "reports a non-boolean %s junct that an INSTANCE substitutes with %s where the instanced module writes it",
+    async (junction, substitute, form) => {
+      const result = await check({
+        source: `---- MODULE M ----\nCONSTANT K\nVARIABLE x\n---- MODULE I ----\nCONSTANT L\nVARIABLE y\nBad == ${junction} L\n       ${junction} y = 0\n====\nT == INSTANCE I WITH y <- x, L <- ${substitute}\nInit == x = 0\nNext == UNCHANGED x\nInv == T!Bad\n====`,
+        config: "CONSTANT K = 3\nINIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+      expect(result.failure?.message).toBe(
+        `A non-boolean expression (an integer) was used as a formula in a ${form}.\nline 7, col 11 to line 7, col 11 of module M`,
+      );
+    },
+  );
+
+  it.each([
+    [
+      "a defined record",
+      "h == [a |-> 3, b |-> 2, c |-> 1]\nASSUME",
+      'Attempted to enumerate S \\cup T when S:\n"c"\nand T:\n"d"\nare not both enumerable',
+    ],
+    [
+      "a LET record",
+      "ASSUME LET h == [a |-> 3, b |-> 2, c |-> 1] IN",
+      'Attempted to check equality of string "a" with non-string:\n"c" \\cup "d"',
+    ],
+  ])(
+    "searches the DOMAIN of %s as TLC's SetEnumValue#member does",
+    async (_name, prefix, message) => {
+      const result = await check({
+        source: `---- MODULE M ----\n${prefix} ("c" \\cup "d") \\in DOMAIN h\n====`,
+        config: "",
+      });
+      expect(result.violation?.message).toBe(message);
+    },
+  );
+
+  it.each([
+    ["h = h", "DOMAIN h"],
+    ["h \\in {h}", "DOMAIN h"],
+    ["h = h", "DOMAIN [h EXCEPT !.a = 0]"],
+  ])(
+    "searches the DOMAIN of a record after %s as a sorted set in %s, as TLC's RecordValue#equals sorts it",
+    async (comparison, domain) => {
+      const result = await check({
+        source: `---- MODULE M ----\nASSUME LET h == [a |-> 3, b |-> 2, c |-> 1] IN (${comparison}) /\\ (("c" \\cup "d") \\in ${domain})\n====`,
+        config: "",
+      });
+      expect(result.violation?.message).toBe(
+        'Attempted to enumerate S \\cup T when S:\n"c"\nand T:\n"d"\nare not both enumerable',
+      );
+    },
+  );
+
+  it("searches the DOMAIN of a record that TLC fingerprinted in a state as a sorted set", async () => {
+    const result = await check({
+      source:
+        '---- MODULE M ----\nVARIABLE h\nInit == h = [c |-> 3, a |-> 1, b |-> 2]\nNext == UNCHANGED h\nInv == ("c" \\cup "d") \\in DOMAIN h\n====',
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+    });
+    expect(result.failure?.message).toContain(
+      'Attempted to enumerate S \\cup T when S:\n"c"\nand T:\n"d"\nare not both enumerable',
+    );
+  });
 
   it.each([
     ["x /\\ TRUE", 255],
@@ -3367,6 +3895,10 @@ describe("evaluation errors match TLC", () => {
         "SelectSeq(<<1>>, LAMBDA e: 1) = <<>>",
         "The second argument of SelectSeq should be a boolean-valued operator, but instead it is:\n<Operator LAMBDA>",
       ],
+      [
+        "SelectSeq(<<<<1>>>>, Tail) = <<>>",
+        "The second argument of SelectSeq should be a boolean-valued operator, but instead it is:\n<Java Method: public static tlc2.value.impl.Value tlc2.module.Sequences.Tail(tlc2.value.impl.Value)>",
+      ],
       ["Cardinality(Nat) = 0", "Attempted to compute cardinality of the value\nNat"],
       ...[
         ['"a" + 1 = 0', "Plus", "StringValue"],
@@ -3390,6 +3922,10 @@ describe("evaluation errors match TLC", () => {
       [
         '-"a" = 0',
         "Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.IntValue tlc2.module.Integers.Neg(tlc2.value.impl.IntValue),\nbut it produced the following error:\nCannot cast tlc2.value.impl.StringValue to tlc2.value.impl.IntValue",
+      ],
+      [
+        "IsFiniteSet(UNION UNION {{3}, {r \\in SUBSET {{1}, {2}} : TRUE}})",
+        "Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.IBoolValue tlc2.module.FiniteSets.IsFiniteSet(tlc2.value.impl.Value),\nbut it produced the following error:\nAttempted to check if the integer 3 is a finite set.",
       ],
       [
         'IsFiniteSet("a")',
@@ -4450,6 +4986,32 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each([
+    ["([k |-> x + 2] :> 1) @@ ([k |-> x + 1] :> 1)", "([k |-> 1] :> 1 @@ [k |-> 2] :> 1)"],
+    ["[b |-> x, a |-> 1]", "[b |-> 0, a |-> 1]"],
+  ])("prints the SUBSET base %s as FcnRcdValue#size leaves it", async (base, printed) => {
+    const result = await checkSteps(
+      `F == ${base}\nInv == \\E T \\in SUBSET F : TRUE`,
+      "INIT Init\nNEXT Next\nINVARIANT Inv",
+    );
+    expect(result.failure?.message).toBe(
+      `Attempted to compute the value of an expression of form\nSUBSET S, but S is a non-enumerable value:\n${printed}`,
+    );
+  });
+
+  it.each(["\\E a \\in {1} :", "LET a == 1 IN"])(
+    "prints a record an EXCEPT stores in written order under %s, as TLC's takeExcept leaves it",
+    async (binder) => {
+      const result = await check({
+        source: `---- MODULE M ----\nCONSTANT T\nVARIABLE r\nInit == r = [t \\in T |-> <<>>]\nNext == \\E t \\in T : ${binder} r' \\subseteq [r EXCEPT ![t] = [b |-> 1, a |-> 2]]\n====`,
+        config: "CONSTANT T = {t1, t2}\nINIT Init\nNEXT Next",
+      });
+      expect(result.failure?.message).toBe(
+        `${UNEXPECTED_EXCEPTION}Attempted to compute the value of an expression of form\nSUBSET S, but S is a non-enumerable value:\n(t1 :> [b |-> 1, a |-> 2] @@ t2 :> <<>>)`,
+      );
+    },
+  );
+
   it("reports an overflowing cardinality without enumerating the set", async () => {
     const result = await checkModule("ASSUME Cardinality(SUBSET (1..31)) > 0");
     expect(result.violation?.message).toBe(
@@ -5008,6 +5570,27 @@ describe("evaluation errors match TLC", () => {
     expect([result.status, result.violation?.message]).toEqual(["assumption-violation", message]);
   });
 
+  it.each([
+    ["(TRUE \\X {1}) # m", "assumption-violation", "Shouldn't call isEmpty() on value TRUE"],
+    [
+      "({1} \\cup TRUE) = m",
+      "assumption-violation",
+      "Attempted to enumerate S \\cup T when S:\n{1}\nand T:\nTRUE\nare not both enumerable",
+    ],
+    [
+      "SUBSET (1..40) # m",
+      "assumption-violation",
+      "Overflow when computing the number of elements in:\nSUBSET (1..40)",
+    ],
+    ["({1} \\X {2}) # m", "success", undefined],
+  ])(
+    "enumerates the set in %s before it compares it with a model value, as TLC's convertAndCache does",
+    async (assumption, status, message) => {
+      const result = await checkModule(`CONSTANT m\nASSUME ${assumption}`, "CONSTANT m = m");
+      expect([result.status, result.violation?.message]).toEqual([status, message]);
+    },
+  );
+
   it("compares a function of a set of integers with model value keys like TLC", async () => {
     const result = await checkModule(
       "CONSTANTS C, D\nASSUME [i \\in {1, 2} |-> i] # (C :> 1) @@ (D :> 2)",
@@ -5182,6 +5765,37 @@ describe("evaluation errors match TLC", () => {
     expect(result.failure?.message).toBe(STACK_OVERFLOW_MESSAGE);
     expect(result.failure?.trace.map((step) => step.state.x)).toEqual([0]);
   });
+
+  it.each([
+    ["Next == Step(R(0))", 3],
+    ["Next == Step(R(0)) \\/ Step(1)", 5],
+    ["Next == LET Move(n) == Step(n) IN Move(R(0))", 3],
+  ])(
+    "takes a call whose unread argument overflows the stack as one action, like TLC's getActionsAppl (%s)",
+    async (next, generatedStates) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nRECURSIVE R(_)\nR(n) == R(n + 1)\nStep(n) == x < 2 /\\ x' = (IF x > 5 THEN n ELSE x + 1)\nInit == x = 0\n${next}\n====`,
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      });
+      expect([result.status, result.generatedStates]).toEqual(["success", generatedStates]);
+    },
+  );
+
+  // Deviation from TLC: Tool#getActionsAppl hangs on these, as it catches the overflow at every level.
+  it.each([
+    "RECURSIVE Next\nNext == Next \\/ x' = x \\/ Next",
+    "RECURSIVE N(_)\nN(n) == \\E i \\in {1, 2} : N(n + i)\nNext == N(0)",
+  ])(
+    "reports the stack overflow of a next-state relation that calls itself twice (%s)",
+    async (next) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\n${next}\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect(result.failure?.message).toBe(STACK_OVERFLOW_MESSAGE);
+      expect(result.failure?.trace.map((step) => step.state.x)).toEqual([0]);
+    },
+  );
 
   it("evaluates a deep recursion whose calls, or LET operators that make them, end its body", async () => {
     const getResult = (definitions: string, value: string) =>
@@ -5374,6 +5988,19 @@ describe("evaluation errors match TLC", () => {
       ]);
     },
   );
+
+  it("fails at -maxSetSize to fingerprint UNION SUBSET (1..40) as TLC's UnionValue#toSetEnum collects its first elements", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = UNION SUBSET (1..40)\nNext == x' = x\n====",
+      config: "INIT Init\nNEXT Next",
+      maxSetSize: 10,
+    });
+    expect([result.failure?.message, getFailureSummary(result)]).toEqual([
+      "Attempted to construct a set with too many elements (>10).",
+      ["error", [], [1, 0, 0, 1], 75],
+    ]);
+  });
 
   it.each([
     ["\\E f \\in [1 .. 40 -> 1 .. 3] : f[1] = x", { x: 0 }, [3, 1, 1, 1]],
@@ -5784,6 +6411,69 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each([
+    [
+      "x' = {r \\in SUBSET (1 .. 4) : PrintT(r)}",
+      [
+        "{}",
+        "{1}",
+        "{2}",
+        "{3}",
+        "{4}",
+        "{1, 2}",
+        "{1, 3}",
+        "{1, 4}",
+        "{2, 3}",
+        "{2, 4}",
+        "{3, 4}",
+      ],
+    ],
+    [
+      "x' = {r \\in SUBSET (1 .. 4) : PrintT(r)} \\cup {{9}}",
+      ["{}", "{1}", "{2}", "{3}", "{4}", "{1, 2}", "{1, 3}", "{1, 4}", "{2, 3}", "{2, 4}"],
+    ],
+  ])(
+    "prints a filter's output once as the trace looks for the step to a state past -maxSetSize, as TLC does: %s",
+    async (next, printed) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nInit == x = {}\nNext == ${next}\n====`,
+        config: "INIT Init\nNEXT Next",
+        maxSetSize: 10,
+        onPrint: () => undefined,
+      });
+      expect(result.failure?.traceFailure?.output).toEqual(printed);
+    },
+  );
+
+  it.each([
+    [
+      "x' = {r \\in SUBSET {1, 2} : PrintT(r) /\\ (r # {2} \\/ 1 \\div 0 = 1)} \\X {7}",
+      ["{}", "{}", "{}", "{1}", "{2}"],
+    ],
+    [
+      "x' = {7} \\X {r \\in SUBSET {1, 2} : PrintT(r) /\\ (r # {2} \\/ 1 \\div 0 = 1)}",
+      ["{}", "{}", "{}", "{1}", "{2}"],
+    ],
+    [
+      "x' = [a : {r \\in SUBSET {1, 2} : PrintT(r) /\\ (r # {2} \\/ 1 \\div 0 = 1)}]",
+      ["{}", "{}", "{}", "{1}", "{2}"],
+    ],
+    [
+      "x' = [a : {7}, b : {r \\in SUBSET {1, 2} : PrintT(r) /\\ (r # {2} \\/ 1 \\div 0 = 1)}]",
+      ["{}", "{}", "{}", "{1}", "{2}"],
+    ],
+  ])(
+    "compares a product part by part as the trace looks for the step to a state it can't fingerprint, as TLC does: %s",
+    async (next, printed) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nInit == x = 0\nNext == ${next}\n====`,
+        config: "INIT Init\nNEXT Next",
+        onPrint: () => undefined,
+      });
+      expect(result.failure?.traceFailure?.output).toEqual(printed);
+    },
+  );
+
   it("stops rebuilding the step at the first successor whose comparison passes -maxSetSize, as TLC's Tool#getState lets the WrongInvocationException through", async () => {
     const prints: string[] = [];
     const result = await check({
@@ -5805,6 +6495,25 @@ describe("evaluation errors match TLC", () => {
       "TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a util.WrongInvocationException\n: Attempted to construct a set with too many elements (>20).",
     ]);
   });
+
+  it.each([
+    "<<1, 1>> = [p \\in (0..4) \\X (0..4) |-> 0]",
+    "<<1>> = [p \\in [a : 1..25] |-> 0]",
+    "x[[p \\in (0..4) \\X (0..4) |-> 0]] = 0",
+  ])(
+    "fails at -maxSetSize in %s as TLC's TupleValue converts the function with toTuple, which collects a domain other than an interval",
+    async (expression) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = [q \\in {<<1, 1>>, <<1, 2>>} |-> 0]\nNext == x' = x /\\ PrintT(${expression})\n====`,
+        config: "INIT Init\nNEXT Next",
+        maxSetSize: 10,
+      });
+      expect([result.failure?.message, getFailureSummary(result)]).toEqual([
+        "TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a util.WrongInvocationException\n: Attempted to construct a set with too many elements (>10).",
+        ["error", ["(<<1, 1>> :> 0 @@ <<1, 2>> :> 0)"], [1, 1, 0, 1], 75],
+      ]);
+    },
+  );
 
   it.each([
     [
@@ -6642,6 +7351,35 @@ describe("evaluation errors match TLC", () => {
 
   it.each([
     [
+      "Bad",
+      `${UNEXPECTED_EXCEPTION}In computing next states, TLC expected a boolean expression,\nbut instead found 0..3.\nline 5, col 8 to line 5, col 11 of module M`,
+      [undefined],
+      ["Line 5, column 8 to line 5, column 11 in M"],
+    ],
+    [
+      "T",
+      "Successor state is not completely specified by action TRUE of the next-state relation. The following variable is not defined: x.\n",
+      [undefined, "TRUE line 6, col 6 to line 6, col 9 of module M"],
+      undefined,
+    ],
+  ])(
+    "enters the body of %s for an action the configuration substitutes it for, as TLC's lookup gives Tool#getNextStatesAppl its OpDefNode",
+    async (substitute, message, labels, callStack) => {
+      const result = await check({
+        source:
+          "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nBad == 0..3\nT == TRUE\nFoo == x' = 7\nNext == x' = 1 \\/ Foo\n====",
+        config: `INIT Init\nNEXT Next\nCONSTANT Foo <- ${substitute}`,
+      });
+      expect([
+        result.failure?.message,
+        result.failure?.trace.map((step) => step.label),
+        formatCallStackLines(result),
+      ]).toEqual([message, labels, callStack]);
+    },
+  );
+
+  it.each([
+    [
       "x = 0",
       "x + 2 /\\ x' = 1",
       `${UNEXPECTED_EXCEPTION}In computing next states, TLC expected a boolean expression,\nbut instead found 2.\nline 5, col 9 to line 5, col 13 of module M`,
@@ -6757,6 +7495,24 @@ describe("evaluation errors match TLC", () => {
     ]);
   });
 
+  it.each([
+    ["[a : 1..11, b : 1..10]", "[a: 1..11, b: 1..10]"],
+    ["(1..8) \\X (1..5)", "(1..8 \\X 1..5)"],
+    ["[1..2 -> 1..7]", "[1..2 -> 1..7]"],
+  ])(
+    "reports the overflow of SUBSET %s before its base passes -maxSetSize, as SubsetValue#toSetEnum takes size() first",
+    async (base, printed) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = SUBSET (${base})\nNext == x' = x\n====`,
+        config: "INIT Init\nNEXT Next",
+        maxSetSize: 20,
+      });
+      expect(result.failure?.message).toBe(
+        `Overflow when computing the number of elements in:\nSUBSET ${printed}`,
+      );
+    },
+  );
+
   it("reports a variable read before the initial predicate assigns it like TLC", async () => {
     const result = await check({
       source:
@@ -6782,6 +7538,22 @@ describe("evaluation errors match TLC", () => {
       });
       expect([result.failure?.message, result.failure?.exitCode]).toEqual([
         `In computing initial states, TLC expected a boolean expression,\nbut instead found line 2, col 10 to line 2, col 10 of module M.\n${range} of module M`,
+        75,
+      ]);
+    },
+  );
+
+  it.each([undefined, 1])(
+    "reports a variable unassigned in the state that a primed ENABLED reads as the declaration TLC finds (coverage %s)",
+    async (coverage) => {
+      const result = await check({
+        source:
+          "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nC == ENABLED x\nInit == x = 0\nNext == x < 2 /\\ C' /\\ x' = x + 1\n====",
+        config: "INIT Init\nNEXT Next",
+        coverage,
+      });
+      expect([result.failure?.message, result.failure?.exitCode]).toEqual([
+        "TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: In computing ENABLED, TLC expected a boolean expression,\nbut instead found line 3, col 10 to line 3, col 10 of module M.\nline 4, col 14 to line 4, col 14 of module M",
         75,
       ]);
     },
@@ -7258,6 +8030,39 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each([
+    [
+      "x' = [((SUBSET (1 .. 4)) \\cup {{9}}) -> {1}]",
+      ["line 5, col 14 to line 5, col 52 of module M"],
+    ],
+    [
+      "x' = [{1} -> ((SUBSET (1 .. 4)) \\cup {{9}})]",
+      ["line 5, col 14 to line 5, col 52 of module M"],
+    ],
+    [
+      "x' = [a : ((SUBSET (1 .. 4)) \\cap SUBSET (1 .. 5))]",
+      ["line 5, col 14 to line 5, col 59 of module M"],
+    ],
+    ["x' = ((SUBSET (1 .. 4)) \\ {{9}}) \\X {1}", ["line 5, col 14 to line 5, col 47 of module M"]],
+    [
+      "x' = [((SUBSET (1 .. 4)) \\cup {{9}}) -> {1}] \\cup {1}",
+      [
+        "line 5, col 14 to line 5, col 61 of module M",
+        "line 5, col 14 to line 5, col 52 of module M",
+      ],
+    ],
+    ["x' = {r.b : r \\in [a : ((SUBSET (1 .. 4)) \\cup {{9}}), b : {1}]}", undefined],
+  ])(
+    "adds no frame for a set operation inside a product that passes -maxSetSize, as TLC's toSetEnum doesn't catch the failure: %s",
+    async (next, sources) => {
+      const result = await checkSetBound(next, "TRUE");
+      expect(result.failure?.message).toContain(
+        "Attempted to construct a set with too many elements (>10).",
+      );
+      expect(formatFingerprintLines(result)).toEqual(sources);
+    },
+  );
+
   const COMBINE_BOUND_FAILURE = `${UNEXPECTED_EXCEPTION}Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.Value tlc2.module.TLC.CombineFcn(tlc2.value.impl.Value,tlc2.value.impl.Value),\nbut it produced the following error:\nAttempted to construct a set with too many elements (>10).`;
 
   it.each([
@@ -7701,6 +8506,94 @@ describe("evaluation errors match TLC", () => {
       expect(result.failure?.message).toBe(getRuntimeException(reason));
       expect(formatCallStackLines(result)).toEqual(callStack);
       expect(result.failure?.fingerprint?.reason).toBe(reason);
+    },
+  );
+
+  it.each([
+    [
+      "x' = {r \\in SUBSET {1, 2} : PrintT(r) /\\ (r # {2} \\/ 1 \\div 0 = 1)} \\cup {{9}}",
+      ["{}", "{1}", "{2}"],
+      [
+        "Line 5, column 37 to line 5, column 74 in M",
+        "Line 5, column 51 to line 5, column 73 in M",
+        "Line 5, column 62 to line 5, column 73 in M",
+        "Line 5, column 62 to line 5, column 69 in M",
+      ],
+    ],
+    [
+      "x' = {r \\in SUBSET {1, 2} : PrintT(r) /\\ (r # {2} \\/ 1 \\div 0 = 1)} \\cap SUBSET (1 .. 5)",
+      ["{}", "{1}", "{2}"],
+      [
+        "Line 5, column 37 to line 5, column 74 in M",
+        "Line 5, column 51 to line 5, column 73 in M",
+        "Line 5, column 62 to line 5, column 73 in M",
+        "Line 5, column 62 to line 5, column 69 in M",
+      ],
+    ],
+    [
+      "x' = Cardinality({r \\in SUBSET {1, 2} : PrintT(r) /\\ (r # {2} \\/ 1 \\div 0 = 1)} \\ {{9}})",
+      ["{}", "{1}", "{2}"],
+      [
+        "Line 5, column 9 to line 5, column 96 in M",
+        "Line 5, column 14 to line 5, column 96 in M",
+        "Line 5, column 49 to line 5, column 86 in M",
+        "Line 5, column 63 to line 5, column 85 in M",
+        "Line 5, column 74 to line 5, column 85 in M",
+        "Line 5, column 74 to line 5, column 81 in M",
+      ],
+    ],
+    [
+      "x' = UNION {{r \\in SUBSET {1, 2} : PrintT(r) /\\ (r # {2} \\/ 1 \\div 0 = 1)}, {{9}}}",
+      ["{}", "{1}", "{2}"],
+      [
+        "Line 5, column 44 to line 5, column 81 in M",
+        "Line 5, column 58 to line 5, column 80 in M",
+        "Line 5, column 69 to line 5, column 80 in M",
+        "Line 5, column 69 to line 5, column 76 in M",
+      ],
+    ],
+    [
+      "x' = UNION {{{9}} \\cup {r \\in SUBSET {1, 2} : PrintT(r) /\\ (r # {2} \\/ 1 \\div 0 = 1)}, {{8}}}",
+      ["{}", "{1}", "{2}"],
+      [
+        "Line 5, column 55 to line 5, column 92 in M",
+        "Line 5, column 69 to line 5, column 91 in M",
+        "Line 5, column 80 to line 5, column 91 in M",
+        "Line 5, column 80 to line 5, column 87 in M",
+      ],
+    ],
+    [
+      "x' = (UNION {{r \\in SUBSET {1, 2} : PrintT(r) /\\ (r # {2} \\/ 1 \\div 0 = 1)}, {{9}}}) \\cup {{8}}",
+      ["{}", "{1}", "{2}"],
+      [
+        "Line 5, column 45 to line 5, column 82 in M",
+        "Line 5, column 59 to line 5, column 81 in M",
+        "Line 5, column 70 to line 5, column 81 in M",
+        "Line 5, column 70 to line 5, column 77 in M",
+      ],
+    ],
+    [
+      "x' = UNION {UNION {{r \\in SUBSET {1, 2} : PrintT(r) /\\ (r # {2} \\/ 1 \\div 0 = 1)}, {{9}}}, {{8}}}",
+      ["{}", "{1}", "{2}"],
+      [
+        "Line 5, column 51 to line 5, column 88 in M",
+        "Line 5, column 65 to line 5, column 87 in M",
+        "Line 5, column 76 to line 5, column 87 in M",
+        "Line 5, column 76 to line 5, column 83 in M",
+      ],
+    ],
+  ])(
+    "evaluates a filter that fails inside a set operation once per conversion under coverage, as TLC does: %s",
+    async (next, printed, callStack) => {
+      const prints: string[] = [];
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == ${next}\n====`,
+        config: "INIT Init\nNEXT Next",
+        coverage: 1,
+        onPrint: (text) => prints.push(text),
+      });
+      expect(prints).toEqual(printed);
+      expect(formatCallStackLines(result)).toEqual(callStack);
     },
   );
 

@@ -92,7 +92,7 @@ EvaluateDisposing(s, ctx, list) ==
   IF HasUsing(list) THEN DisposeThen(ctx.lex, EvaluateStatementList(s, ctx, list)) ELSE EvaluateStatementList(s, ctx, list)
 
 \* Disposes the resources of environment e once its code completes with r.
-DisposeThen(e, r) == DisposeResources(EnvDisposables(r.s, e), r)
+DisposeThen(e, r) == DisposeResources(EnvDisposables(r.s, e), [r EXCEPT !.s.disposables = [k \in DOMAIN @ \ {e} |-> @[k]]])
 
 \* DisposeResources (§9.1.4.6): disposes the resources of stack, last first, into the completion of
 \* r. A sync-dispose resource after an async-dispose one with no method awaits first, once.
@@ -192,7 +192,8 @@ AsyncDisposableBuiltin(s, f, m, this, args, nt) ==
                CASE ~isStack -> Call(error.s, Val(cap).reject, Undefined, <<error.c.value>>)
                  [] O(cap.s, this).slots.state = "disposed" -> Call(cap.s, Val(cap).resolve, Undefined, <<Undefined>>)
                  [] OTHER ->
-                      AsyncFunctionStep(Val(cap), DisposeResources(O(cap.s, this).slots.stack,
-                                                    Ok(SetO(cap.s, this, [O(cap.s, this) EXCEPT !.slots.state = "disposed"]), Undefined)))
+                      AsyncFunctionStep([kind |-> "async", capability |-> Val(cap), f |-> Empty, this |-> Empty],
+                                        DisposeResources(O(cap.s, this).slots.stack,
+                                                         Ok(SetO(cap.s, this, [O(cap.s, this) EXCEPT !.slots.state = "disposed"]), Undefined)))
          IN Ok(settled.s, Val(cap).promise)
     [] OTHER -> StackMethod(s, m, "AsyncDisposableStack", "asyncDisposableStack", "async-dispose", this, args)

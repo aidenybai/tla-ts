@@ -99,7 +99,7 @@ TLA-ts recognizes this counting pattern. A model whose state grows another way c
 TLA-ts prints a line for each exported function it skips, and it still checks the rest. These are three of the reasons, each from a real run:
 
 ```text
-tla-ts calls no save: it is async
+tla-ts calls no steps: it is a generator
 tla-ts calls no record: its parameter payload is any, whose values tla-ts can't list
 tla-ts calls no takeThree: its parameters make 64,000,000 argument lists, more than the 1,000,000 it lists
 ```
@@ -107,7 +107,7 @@ tla-ts calls no takeThree: its parameters make 64,000,000 argument lists, more t
 When at least one function is still checked, the run ends with a count and exits with status 0:
 
 ```text
-tla-ts checks 2 of the 3 functions that async.ts exports: the lines above say why it calls none of the others
+tla-ts checks 2 of the 3 functions that steps.ts exports: the lines above say why it calls none of the others
 ```
 
 When no function is left, the run says so and exits with status 75:

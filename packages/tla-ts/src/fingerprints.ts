@@ -1,5 +1,4 @@
 import {
-  combineHash,
   getFingerprintError,
   getValueFingerprint,
   getValueHash,
@@ -83,26 +82,30 @@ export const createStateTable = (states: Value[][]): StateTable => ({
   states,
 });
 
+const getVariableHash = (index: number, valueHash: number) =>
+  Math.imul(valueHash, Math.imul(2 * index + 1, 0x5bd1e995));
+
 export const getStateHash = (state: Value[]) => {
-  let hash = 0x811c9dc5;
+  let hash = 0;
   for (let index = 0; index < state.length; index++)
-    hash = combineHash(hash, getValueHash(state[index]));
+    hash = (hash + getVariableHash(index, getValueHash(state[index]))) | 0;
   return hash & 0x3fffffff;
 };
 
-export const getModelStateHash = (state: Value[]) => {
-  let hash = 0x811c9dc5;
-  for (let index = 0; index < state.length; index++) {
+export const getModelStateHash = (state: Value[], order: readonly number[]) => {
+  let hash = 0;
+  for (let position = 0; position < order.length; position++) {
+    const index = order[position];
     const valueHash = getValueHash(state[index]);
     if (isUnfingerprintableHash(valueHash)) return -1;
-    hash = combineHash(hash, valueHash);
+    hash = (hash + getVariableHash(index, valueHash)) | 0;
   }
   return hash & 0x3fffffff;
 };
 
-export const fingerprintModelState = (state: Value[]) => {
-  for (const value of state) {
-    const error = getFingerprintError(value);
+export const fingerprintModelState = (state: Value[], order: readonly number[]) => {
+  for (const index of order) {
+    const error = getFingerprintError(state[index]);
     if (error) throw error;
   }
 };
@@ -145,6 +148,32 @@ export const findFingerprintIndex = (
       fingerprints[2 * entry - 1] === second
     ) {
       return entry - 1;
+    }
+  }
+};
+
+export const findLazyFingerprintIndex = (
+  table: StateTable,
+  hash: number,
+  state: Value[],
+  ensureFingerprint: (position: number) => Int32Array,
+  scratch: Int32Array,
+) => {
+  const mask = table.slots.length - 1;
+  let hasCandidate = false;
+  for (let slot = getSlot(table, hash); ; slot = (slot + 2) & mask) {
+    const entry = table.slots[slot + 1];
+    if (entry === 0) return -1;
+    if (table.slots[slot] === hash) {
+      if (!hasCandidate) {
+        writeStateFingerprint(state, scratch);
+        hasCandidate = true;
+      }
+      const pos = entry - 1;
+      const fps = ensureFingerprint(pos);
+      if (fps[2 * pos] === scratch[0] && fps[2 * pos + 1] === scratch[1]) {
+        return pos;
+      }
     }
   }
 };

@@ -79,11 +79,11 @@ export class NRef {
 }
 
 export class NCtx {
-  readonly lex: number;
-  readonly var: number;
-  readonly priv: Value;
-  readonly func: NativeValue;
-  readonly gen: NativeValue;
+  lex: number;
+  var: number;
+  priv: Value;
+  func: NativeValue;
+  gen: NativeValue;
 
   constructor(lex: number, varEnv: number, priv: Value, func: NativeValue, gen: NativeValue) {
     this.lex = lex;
@@ -91,6 +91,21 @@ export class NCtx {
     this.priv = priv;
     this.func = func;
     this.gen = gen;
+  }
+
+  reset(lex: number, varEnv: number, priv: Value, func: NativeValue, gen: NativeValue): this {
+    this.lex = lex;
+    this.var = varEnv;
+    this.priv = priv;
+    this.func = func;
+    this.gen = gen;
+    return this;
+  }
+
+  clear(): void {
+    this.priv = 0;
+    this.func = undefined;
+    this.gen = undefined;
   }
 }
 
@@ -202,6 +217,10 @@ export const hasNoLimbs = (number: number) =>
   Object.is(number, -0) ||
   (Number.isInteger(number) && Math.abs(number) < INT_LIMIT);
 
+const RAW_TRUE = new Raw(true);
+const RAW_FALSE = new Raw(false);
+const RAW_SMALL_INTS: Raw[] = Array.from({ length: 256 }, (_unused, index) => new Raw(index));
+
 export const numberToTla = (number: number): Value => {
   const constants = registers.constants;
   const emptyTuple = constants.emptyTuple;
@@ -312,6 +331,26 @@ export const keyToTla = (key: NKey): Value => {
 };
 
 export const keyFromTla = (value: Value): NKey => {
+  if (typeof value === "object" && value.kind === "Function") {
+    const constants = registers.constants;
+    const shape = value.shape;
+    if (shape === constants.makeTyped.shape) {
+      const range = value.range;
+      if (range[constants.typedSlotType] === "string") {
+        const inner = range[constants.typedSlotValue];
+        const text = inner instanceof TextUnits ? inner.text : unitsToString(inner);
+        const keys = constants.keys;
+        if (!keys.has(text)) keys.set(text, value);
+        return text;
+      }
+    } else if (shape === constants.makeObjectRef.shape) {
+      const range = value.range;
+      if (range[constants.refSlotType] === "symbol") {
+        const id = range[constants.refSlotId];
+        return registers.nativeHeap.getSymbol(typeof id === "number" ? id : getNumber(id));
+      }
+    }
+  }
   const key = getPropertyKey(fromTla(value));
   if (typeof key === "string" && !registers.constants.keys.has(key)) {
     registers.constants.keys.set(key, value);
@@ -328,8 +367,14 @@ export const toTla = (value: NativeValue): Value => {
       return value ? constants.trueValue : constants.falseValue;
     case "number":
       return numberToTla(value);
-    case "string":
-      return constants.makeTyped(["string", stringToUnits(value)]);
+    case "string": {
+      const keys = constants.keys;
+      const cached = keys.get(value);
+      if (cached !== undefined) return cached;
+      const made = constants.makeTyped(["string", stringToUnits(value)]);
+      if (value.length <= 16 && keys.size < 4096) keys.set(value, made);
+      return made;
+    }
     case "symbol":
       return value === EMPTY
         ? constants.empty
@@ -384,53 +429,92 @@ export const isEmptyModel = (value: Value) =>
   isModelValue(value) && value.name === registers.constants.empty.name;
 
 export const fromTla = (value: Value): NativeValue => {
-  if (typeof value !== "object") return new Raw(value);
+  if (typeof value !== "object") {
+    if (typeof value === "boolean") return value ? RAW_TRUE : RAW_FALSE;
+    if (typeof value === "number" && (value | 0) === value && value >= 0 && value < 256) {
+      return RAW_SMALL_INTS[value];
+    }
+    return new Raw(value);
+  }
   const constants = registers.constants;
   if (value === constants.undefinedValue) return undefined;
   if (value === constants.nullValue) return null;
   if (value === constants.trueValue) return true;
   if (value === constants.falseValue) return false;
-  if (value === constants.absent) return ABSENT;
-  if (value === constants.empty) return EMPTY;
-  if (isModelValue(value)) {
-    if (value.name === constants.empty.name) return EMPTY;
-    if (value.name === constants.absent.name) return ABSENT;
+  if (value.kind !== "Function") {
+    if (value === constants.absent) return ABSENT;
+    if (value === constants.empty) return EMPTY;
+    if (value.kind === "ModelValue") {
+      if (value.name === constants.empty.name) return EMPTY;
+      if (value.name === constants.absent.name) return ABSENT;
+    }
     return value;
   }
-  if (value.kind !== "Function") return value;
   const shape = value.shape;
   if (shape > 0) {
+    if (shape === constants.makeObjectRef.shape) {
+      const range = value.range;
+      const refKind = range[constants.refSlotType];
+      if (refKind === "object") {
+        const id = range[constants.refSlotId];
+        return registers.nativeHeap.getRef(typeof id === "number" ? id : getNumber(id));
+      }
+      if (refKind === "symbol") {
+        const id = range[constants.refSlotId];
+        return registers.nativeHeap.getSymbol(typeof id === "number" ? id : getNumber(id));
+      }
+      return value;
+    }
     if (shape === constants.makeTyped.shape) {
       const range = value.range;
       const typedKind = range[constants.typedSlotType];
-      if (typedKind === "number") return numberFromTla(range[constants.typedSlotValue]);
-      if (typedKind === "string") return unitsToString(range[constants.typedSlotValue]);
+      if (typedKind === "string") {
+        const units = range[constants.typedSlotValue];
+        return units instanceof TextUnits ? units.text : unitsToString(units);
+      }
+      if (typedKind === "number") {
+        const numRec = range[constants.typedSlotValue];
+        if (
+          typeof numRec === "object" &&
+          numRec.kind === "Function" &&
+          numRec.shape === constants.makeNumber.shape
+        ) {
+          const numRange = numRec.range;
+          if (numRange[constants.numberSlotK] === "int") {
+            const integer = numRange[constants.numberSlotI];
+            if (typeof integer === "number") return integer;
+          }
+        }
+        return numberFromTla(numRec);
+      }
       if (typedKind === "boolean") return range[constants.typedSlotValue] === true;
       if (typedKind === "undefined") return undefined;
       if (typedKind === "null") return null;
       return value;
     }
-    if (shape === constants.makeObjectRef.shape) {
-      const range = value.range;
-      const refKind = range[constants.refSlotType];
-      if (refKind === "object") {
-        return registers.nativeHeap.getRef(getNumber(range[constants.refSlotId]));
-      }
-      if (refKind === "symbol") {
-        return registers.nativeHeap.getSymbol(getNumber(range[constants.refSlotId]));
-      }
+    if (shape === constants.makeType.shape) {
+      if (value === constants.undefinedValue) return undefined;
+      if (value === constants.nullValue) return null;
+      const type = value.range[0];
+      if (type === "undefined") return undefined;
+      if (type === "null") return null;
+      if (type === "unresolvable") return UNRESOLVABLE;
       return value;
     }
     if (shape === constants.makeContext.shape) {
       const range = value.range;
+      const lex = range[constants.contextSlotLex];
+      const varEnv = range[constants.contextSlotVar];
       return new NCtx(
-        getNumber(range[constants.contextSlotLex]),
-        getNumber(range[constants.contextSlotVar]),
+        typeof lex === "number" ? lex : getNumber(lex),
+        typeof varEnv === "number" ? varEnv : getNumber(varEnv),
         range[constants.contextSlotPriv],
         fromTla(range[constants.contextSlotFn]),
         fromTla(range[constants.contextSlotGen]),
       );
     }
+  } else if (value.functionClass === "tuple") {
+    return value;
   }
   const type = getField(value, FIELDS.type);
   if (type === undefined) {
@@ -489,13 +573,14 @@ export const fromTla = (value: Value): NativeValue => {
 };
 
 export const descriptorFromTla = (record: Value): NDesc => {
+  const isFn = typeof record === "object" && record.kind === "Function";
+  if (isFn) {
+    const cached = registers.nativeHeap.descriptorCache.get(record);
+    if (cached !== undefined) return cached;
+  }
   const constants = registers.constants;
   let descriptor: NDesc;
-  if (
-    typeof record === "object" &&
-    record.kind === "Function" &&
-    record.shape === constants.makeDescriptor.shape
-  ) {
+  if (isFn && record.shape === constants.makeDescriptor.shape) {
     const range = record.range;
     const rawVal = range[constants.descriptorSlotValue];
     const rawWritable = range[constants.descriptorSlotWritable];
@@ -506,31 +591,58 @@ export const descriptorFromTla = (record: Value): NDesc => {
     const absent = constants.absent;
     const trueVal = constants.trueValue;
     const falseVal = constants.falseValue;
+    const typedShape = constants.makeTyped.shape;
+    const typedSlotType = constants.typedSlotType;
+    const typedSlotValue = constants.typedSlotValue;
+    let writable: NativeValue;
+    if (rawWritable === trueVal) writable = true;
+    else if (rawWritable === falseVal) writable = false;
+    else if (rawWritable === absent) writable = ABSENT;
+    else if (
+      typeof rawWritable === "object" &&
+      rawWritable.kind === "Function" &&
+      rawWritable.shape === typedShape &&
+      rawWritable.range[typedSlotType] === "boolean"
+    ) {
+      writable = rawWritable.range[typedSlotValue] === true;
+    } else {
+      writable = fromTla(rawWritable);
+    }
+    let enumerable: NativeValue;
+    if (rawEnumerable === trueVal) enumerable = true;
+    else if (rawEnumerable === falseVal) enumerable = false;
+    else if (rawEnumerable === absent) enumerable = ABSENT;
+    else if (
+      typeof rawEnumerable === "object" &&
+      rawEnumerable.kind === "Function" &&
+      rawEnumerable.shape === typedShape &&
+      rawEnumerable.range[typedSlotType] === "boolean"
+    ) {
+      enumerable = rawEnumerable.range[typedSlotValue] === true;
+    } else {
+      enumerable = fromTla(rawEnumerable);
+    }
+    let configurable: NativeValue;
+    if (rawConfigurable === trueVal) configurable = true;
+    else if (rawConfigurable === falseVal) configurable = false;
+    else if (rawConfigurable === absent) configurable = ABSENT;
+    else if (
+      typeof rawConfigurable === "object" &&
+      rawConfigurable.kind === "Function" &&
+      rawConfigurable.shape === typedShape &&
+      rawConfigurable.range[typedSlotType] === "boolean"
+    ) {
+      configurable = rawConfigurable.range[typedSlotValue] === true;
+    } else {
+      configurable = fromTla(rawConfigurable);
+    }
     descriptor = new NDesc(
       rawVal === absent ? ABSENT : fromTla(rawVal),
-      rawWritable === trueVal
-        ? true
-        : rawWritable === falseVal
-          ? false
-          : rawWritable === absent
-            ? ABSENT
-            : fromTla(rawWritable),
+      writable,
       rawGet === absent ? ABSENT : fromTla(rawGet),
       rawSet === absent ? ABSENT : fromTla(rawSet),
-      rawEnumerable === trueVal
-        ? true
-        : rawEnumerable === falseVal
-          ? false
-          : rawEnumerable === absent
-            ? ABSENT
-            : fromTla(rawEnumerable),
-      rawConfigurable === trueVal
-        ? true
-        : rawConfigurable === falseVal
-          ? false
-          : rawConfigurable === absent
-            ? ABSENT
-            : fromTla(rawConfigurable),
+      enumerable,
+      configurable,
     );
   } else if (typeof record === "object" && record.kind === "LazyFunction") {
     descriptor = new NDesc(
@@ -552,6 +664,7 @@ export const descriptorFromTla = (record: Value): NDesc => {
     );
   }
   descriptor.tla = record;
+  if (isFn) registers.nativeHeap.descriptorCache.set(record, descriptor);
   return descriptor;
 };
 
@@ -561,7 +674,20 @@ export const toRaw = (value: NativeValue): Value =>
 export const toList = (value: NativeValue): NativeValue[] => {
   if (Array.isArray(value)) return value;
   if (typeof value === "object" && value !== null && "kind" in value) {
-    return getList(value).map(fromTla);
+    if (value.kind === "Function" && value.functionClass === "tuple") {
+      const range = value.range;
+      const len = range.length;
+      if (len === 0) return [];
+      const out: NativeValue[] = Array.from({ length: len });
+      for (let i = 0; i < len; i++) out[i] = fromTla(range[i]);
+      return out;
+    }
+    const list = getList(value);
+    const len = list.length;
+    if (len === 0) return [];
+    const out: NativeValue[] = Array.from({ length: len });
+    for (let i = 0; i < len; i++) out[i] = fromTla(list[i]);
+    return out;
   }
   throw new TlaStepEngineFallback("a list that isn't a tuple");
 };

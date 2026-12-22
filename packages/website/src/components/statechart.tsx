@@ -18,11 +18,10 @@ import {
   useStatechartState,
   type ChartCard,
   type StatechartOptions,
-  ZOOM_STEP,
 } from "@/hooks/use-statechart-state";
 import type { ChartRole } from "@/lib/search-chart";
 import { getCallName, type SearchState } from "@/lib/search";
-import { createPartsContext } from "@/lib/utils";
+import { createPartsContext, ZOOM_STEP } from "@/lib/utils";
 import { Spinner } from "@/components/ui/spinner";
 
 const MINIMAP_WIDTH_PX = 160;
@@ -228,7 +227,7 @@ const ChartBase = memo((props: BaseProps) => (
       Math.max(link.fromIndex, link.toIndex) < props.shownCount &&
       isTouching(props.linkBoxes[index], props.shownArea) ? (
         <ChartLink
-          key={`${link.fromIndex} ${link.toIndex}`}
+          key={`${link.fromIndex} ${link.toIndex} ${link.isUp}`}
           link={link}
           index={index}
           color={undefined}
@@ -239,7 +238,7 @@ const ChartBase = memo((props: BaseProps) => (
       Math.max(link.fromIndex, link.toIndex) < props.shownCount &&
       isTouching(props.linkBoxes[index], props.shownArea) ? (
         <ChartLabel
-          key={`${link.fromIndex} ${link.toIndex}`}
+          key={`${link.fromIndex} ${link.toIndex} ${link.isUp}`}
           link={link}
           index={index}
           color={undefined}

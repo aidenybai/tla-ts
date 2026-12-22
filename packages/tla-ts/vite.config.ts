@@ -1,5 +1,6 @@
 import { defineConfig } from "vite-plus";
 import type { PackUserConfig } from "vite-plus/pack";
+import { getBuildId } from "./scripts/build-id";
 
 const TYPESCRIPT = "@typescript/typescript6";
 const TYPESCRIPT_LOADER = "typescript6.js";
@@ -15,8 +16,15 @@ const licenseBanner = `/**
 
 const TYPESCRIPT_MODULE = "\0typescript";
 
+const BUILD_ID_NAME = "__TLA_TS_BUILD_ID__";
+
+const stampBuildId = (code: string) =>
+  code.includes(BUILD_ID_NAME)
+    ? code.replaceAll(BUILD_ID_NAME, JSON.stringify(getBuildId()))
+    : null;
+
 const SLOW_TESTS =
-  "tests/unit/{compile,ecmascript-number,ecmascript-sort,js-tla-evaluator,js-tla-native,js-tla-native-bindings,js-tla-native-errors,npm-measurements,shared-base,step-engine,successor-workers,typescript-cli,typescript-clock,typescript-cli-models,typescript-cli-modules,typescript-cli-node,typescript-code-store,typescript-compile-parses,typescript-examples,typescript-intl-times,typescript-js-tla,typescript-js-tla-api,typescript-js-tla-corpus,typescript-js-tla-models,typescript-js-tla-modules,typescript-js-tla-prepared,typescript-js-tla-realm,typescript-module-order,typescript-projects,typescript-react,typescript-react-components,typescript-react-events,typescript-react-hooks,typescript-react-trees}.test.ts";
+  "tests/unit/{compile,ecmascript-number,ecmascript-sort,js-tla-evaluator,js-tla-native,js-tla-native-bindings,js-tla-native-errors,npm-measurements,shared-base,step-engine,step-engine-strings,successor-workers,typescript-cli,typescript-clock,typescript-cli-models,typescript-cli-modules,typescript-cli-node,typescript-code-store,typescript-compile-parses,typescript-examples,typescript-intl-times,typescript-js-tla,typescript-js-tla-api,typescript-js-tla-corpus,typescript-js-tla-models,typescript-js-tla-modules,typescript-js-tla-prepared,typescript-js-tla-realm,typescript-module-order,typescript-projects,typescript-proof-slice,typescript-proof-trace,typescript-prove,typescript-react,typescript-react-components,typescript-react-dom,typescript-react-events,typescript-react-hooks,typescript-react-props,typescript-react-trees}.test.ts";
 
 export default defineConfig({
   pack: {
@@ -32,6 +40,7 @@ export default defineConfig({
       "successor-worker": "./src/successor-worker.ts",
       "typed-tier-worker": "./src/typed-tier-worker.ts",
       "host-intl-data": "./src/typescript/spec/host-intl-data.ts",
+      "sany-standard-data": "./src/sany/standard-data.ts",
     },
     format: ["esm", "cjs"],
     hash: false,
@@ -60,6 +69,7 @@ export default defineConfig({
     outDir: "./dist",
     platform: "neutral",
     plugins: [
+      { name: "stamp-build-id", renderChunk: stampBuildId },
       // Node lexes a CommonJS module's whole source to build the namespace an import gets, about 45 ms for TypeScript.
       {
         name: "require-typescript",
@@ -77,6 +87,7 @@ export default defineConfig({
     treeshake: true,
     tsconfig: "./tsconfig.build.json",
   } satisfies PackUserConfig,
+  plugins: [{ name: "stamp-build-id", transform: stampBuildId }],
   test: {
     globalSetup: ["./tests/setup/build.ts"],
     passWithNoTests: true,

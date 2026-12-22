@@ -42,7 +42,7 @@ import {
 } from "../prover/tlapm/cache";
 import { formatTlcDate } from "../tlc/messages";
 import { TLAPM_COMMAND, USAGE, type ParsedArgs } from "./options";
-import { getInputPaths } from "./shared";
+import { getInputPaths, isProgramPath } from "./shared";
 
 interface TlapmArgument {
   name: string;
@@ -239,7 +239,32 @@ const readSource = (path: string, file = path) =>
     ? { file, path, source: fileSystem.readFileSync(path, "utf8") }
     : undefined;
 
-const createModuleReader = (files: string[], parsed: ParsedArgs) => {
+interface ModuleSource {
+  file: string;
+  path: string | undefined;
+  source: string;
+}
+
+const compilePrograms = async (files: readonly string[]) => {
+  const programs = new Map<string, ModuleSource>();
+  const paths = files.filter((file) => isProgramPath(file) && fileSystem.existsSync(file));
+  if (paths.length === 0) return programs;
+  const proof = await import("../typescript/proof");
+  for (const path of paths) {
+    const spec = proof.compileProofSpec({
+      source: fileSystem.readFileSync(path, "utf8"),
+      fileName: path,
+    });
+    programs.set(path, { file: `${spec.name}.tla`, path, source: spec.source });
+  }
+  return programs;
+};
+
+const createModuleReader = (
+  files: string[],
+  parsed: ParsedArgs,
+  programs: ReadonlyMap<string, ModuleSource>,
+) => {
   const prefixes = [
     ".",
     ...parsed.options.flatMap((option) => (option.name === "-I" ? option.values : [])),
@@ -251,7 +276,9 @@ const createModuleReader = (files: string[], parsed: ParsedArgs) => {
   const parents = [...new Set(files.map((file) => dirname(file)))]
     .reverse()
     .map(getDirectoryPrefix);
-  return (input: string) => {
+  return (input: string): ModuleSource | undefined => {
+    const program = programs.get(input);
+    if (program !== undefined) return program;
     const path = input.endsWith(".tla") ? input : `${input}.tla`;
     // Deviation from tlapm: A missing ./Test.tla must not silently prove a different file on the search path.
     if (!isImplicit(path)) return readSource(path);
@@ -609,7 +636,7 @@ export const runTlapm = async (args: string[]) => {
     if (option.name === "--line") return start === 0 ? WHOLE_MODULE : { start, end: start };
     return range;
   }, WHOLE_MODULE);
-  const readModule = createModuleReader(files, parsed);
+  const readModule = createModuleReader(files, parsed, await compilePrograms(files));
   const inputPaths = new Map<string, string>();
   const sourceFiles = new Set<string>();
   const errorSettings: ObligationWarning[] = [];

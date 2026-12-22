@@ -512,6 +512,16 @@ describe("typed tier matches TLC", () => {
     });
   });
 
+  it("hashes every variable of a state of three packed functions into both halves of its key, so two such states stay distinct as in TLC", async () => {
+    expect(
+      await checkOnTier({
+        source:
+          "---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y, z\nF(s) == [i \\in 1..7 |-> s[i]]\nInit == x = F(<<0, 1, 1, 0, 0, 2, 1>>) /\\ y = F(<<0, 0, 0, 0, 0, 0, 0>>) /\\ z = F(<<2, 2, 1, 0, 0, 0, 0>>)\nNext == x = F(<<0, 1, 1, 0, 0, 2, 1>>) /\\ x' = F(<<0, 1, 1, 0, 0, 1, 0>>) /\\ z' = F(<<0, 0, 0, 1, 0, 0, 0>>) /\\ UNCHANGED y\n====",
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      }),
+    ).toEqual({ isTierDeclined: false, counts: [2, 2, 2] });
+  });
+
   it.each([
     [
       "{Ka2, Ku1}",
@@ -553,10 +563,91 @@ describe("typed tier matches TLC", () => {
     });
   });
 
+  it("compiles membership of a set of records it keeps as a bit mask in SUBSET of a record set, as PaxosCommit's PCTypeOK tests it", async () => {
+    expect(
+      await checkOnTier({
+        source:
+          '---- MODULE M ----\nEXTENDS Naturals\nVARIABLE msgs\nMessage == [kind : {"ask", "tell"}, n : 0..2]\nInit == msgs = {}\nNext == \\E m \\in Message : msgs\' = msgs \\cup {m}\nTypeOK == msgs \\in SUBSET Message\n====',
+        config: "INIT Init\nNEXT Next\nINVARIANT TypeOK",
+      }),
+    ).toEqual({ isTierDeclined: false, counts: [385, 64, 7] });
+  });
+
+  it.each([
+    [
+      "a constant record to a key it reads from the state",
+      'VARIABLES k, n\nRec == [a |-> 1, b |-> 2, c |-> 3]\nInit == k = "a" /\\ n = 0\nNext == \\E f \\in {"a", "b", "c"} : k\' = f /\\ n\' = (n + Rec[k]) % 7',
+      { isTierDeclined: false, counts: [64, 21, 4] },
+    ],
+    [
+      "records of two shapes to a bound key, and EXCEPT to the same key",
+      'VARIABLES r, k\nInit == r = [a |-> 0, b |-> 0] /\\ k = "a"\nNext == \\E f \\in {"a", "b", "c"} :\n  /\\ f \\in DOMAIN r\n  /\\ k\' = f\n  /\\ r\' = IF r[f] < 2 THEN [r EXCEPT ![f] = @ + 1] ELSE [c |-> r[f], a |-> 1]',
+      { isTierDeclined: false, counts: [35, 17, 5] },
+    ],
+    [
+      "EXCEPT to a key the record lacks, which TLC leaves unchanged on the interpreter",
+      'VARIABLES r, k\nInit == r = [a |-> 0, b |-> 0] /\\ k = "a"\nNext == \\E f \\in {"a", "b", "c"} : k\' = f /\\ r\' = [r EXCEPT ![k] = (@ + 1) % 3]',
+      { isTierDeclined: true, counts: [82, 27, 6] },
+    ],
+    [
+      "a record to a key it lacks",
+      'VARIABLES k, n\nRec == [a |-> 1, b |-> 2]\nInit == k = "a" /\\ n = 0\nNext == /\\ n < 3 /\\ n\' = n + 1 /\\ \\E f \\in {"a", "b", "c"} : k\' = f /\\ Rec[k] > 0',
+      {
+        isTierDeclined: true,
+        counts: [10, 7, 3],
+        message: `${UNEXPECTED_EXCEPTION}Attempted to access nonexistent field 'c' of record\n[a |-> 1, b |-> 2]`,
+      },
+    ],
+    [
+      "a record to an integer",
+      "VARIABLES k, n\nRec == [a |-> 1, b |-> 2]\nInit == k = 1 /\\ n = 0\nNext == n < 3 /\\ n' = n + 1 /\\ k' = k /\\ Rec[k] > 0",
+      {
+        isTierDeclined: true,
+        counts: [1, 1, 1],
+        message: `${UNEXPECTED_EXCEPTION}Attempted to access record by a non-string argument: 1`,
+      },
+    ],
+    [
+      "a record whose fields differ in type",
+      'VARIABLES k, n\nRec == [a |-> 1, b |-> "x"]\nInit == k = "a" /\\ n = 0\nNext == /\\ n < 3 /\\ n\' = n + 1 /\\ \\E f \\in {"a", "b"} : k\' = f /\\ Rec[k] = 1',
+      {
+        isTierDeclined: true,
+        counts: [5, 5, 3],
+        message: `${UNEXPECTED_EXCEPTION}Attempted to check equality of string "x" with non-string:\n1`,
+      },
+    ],
+  ])("applies %s as TLC does", async (_title, body, expected) => {
+    expect(
+      await checkOnTier({
+        source: `---- MODULE M ----\nEXTENDS Naturals\n${body}\n====`,
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      }),
+    ).toEqual(expected);
+  });
+
   it("checks a spec under -continue on the typed tier when nothing fails, with TLC's counts", async () => {
     expect(
       await checkOnTier({ ...readFixture(FIXTURES, "MixedKeyMaps"), isContinued: true }),
     ).toEqual({ isTierDeclined: false, counts: [16, 16, 4] });
+  });
+
+  it("checks nine integer variables on the typed tier with TLC's counts", async () => {
+    expect(
+      await checkOnTier({
+        source: `---- MODULE Nine ----
+EXTENDS Naturals
+VARIABLES a, b, c, d, e, f, g, h, i
+Init ==
+  /\\ a = 0 /\\ b = 0 /\\ c = 0
+  /\\ d = 0 /\\ e = 0 /\\ f = 0
+  /\\ g = 0 /\\ h = 0 /\\ i = 0
+Next ==
+  /\\ a' = 1 - a
+  /\\ UNCHANGED <<b, c, d, e, f, g, h, i>>
+====`,
+        config: "INIT Init\nNEXT Next\n",
+      }),
+    ).toEqual({ isTierDeclined: false, counts: [3, 2, 2], message: undefined });
   });
 
   it.each([
@@ -825,6 +916,37 @@ describe("typed tier matches TLC", () => {
       expect(typed.fingerprintDistance).toBeDefined();
       expect(typed.fingerprintDistance).toBe(interpreted.fingerprintDistance);
       expect(getActualProbability(typed.fingerprintDistance ?? 0n)).toBe(probability);
+    },
+  );
+
+  it.each([false, true])(
+    "finds TLC's trace after the state table grows, with isFingerprintDistanceSkipped %s",
+    async (isFingerprintDistanceSkipped) => {
+      const result = await check({
+        source: String.raw`---- MODULE Diagonal ----
+EXTENDS Naturals
+VARIABLES x, y
+Init == x = 0 /\ y = 0
+Next == (x' = x + 1 /\ y' = y) \/ (y' = y + 1 /\ x' = x)
+Inv == x + y < 500 \/ y # 3
+====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+        isFingerprintDistanceSkipped,
+      });
+      expect([result.generatedStates, result.distinctStates, result.depth]).toEqual([
+        249507, 125254, 501,
+      ]);
+      expect(
+        result.violation?.trace.map((step) => [
+          formatValue(step.state.x),
+          formatValue(step.state.y),
+        ]),
+      ).toEqual([
+        ...Array.from({ length: 498 }, (_value, index) => [String(index), "0"]),
+        ["497", "1"],
+        ["497", "2"],
+        ["497", "3"],
+      ]);
     },
   );
 

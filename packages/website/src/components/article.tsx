@@ -27,7 +27,7 @@ interface PartProps {
 }
 
 const ArticleRoot = (props: PartProps) => (
-  <main className="mx-auto max-w-[644px] px-6 py-16 text-prose sm:py-28">
+  <main className="mx-auto max-w-[644px] px-[24px] py-16 wrap-anywhere text-prose sm:py-28">
     <ScrollFade />
     {props.children}
   </main>
@@ -36,7 +36,7 @@ const ArticleRoot = (props: PartProps) => (
 const ArticleNavigation = (props: PartProps) => (
   <aside
     aria-label="Page navigation"
-    className="flex flex-col gap-20 max-lg:mb-8 max-lg:flex-row max-lg:flex-wrap max-lg:items-center max-lg:justify-between max-lg:gap-x-4 max-lg:gap-y-2 lg:fixed lg:top-28 lg:left-[calc(50%-498px)] lg:w-40"
+    className="z-10 flex flex-col gap-20 max-lg:relative max-lg:mb-8 max-lg:flex-row max-lg:flex-wrap max-lg:items-center max-lg:justify-between max-lg:gap-x-4 max-lg:gap-y-2 lg:fixed lg:top-28 lg:left-[calc(50%-498px)] lg:w-40"
   >
     {props.children}
   </aside>

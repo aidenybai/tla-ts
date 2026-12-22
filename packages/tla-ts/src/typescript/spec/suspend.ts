@@ -278,23 +278,76 @@ const collectStoredReferencedNames = (
   }
 };
 
+export interface SuspendPrefixHint {
+  readonly key: string;
+  readonly defCount: number;
+}
+
+interface SuspendPrefixSnapshot {
+  readonly defCount: number;
+  readonly resumable: ReadonlySet<string>;
+  readonly prefixSuspending: ReadonlySet<string>;
+  readonly transformedPrefix: readonly CodeDefinition[];
+  readonly transformedNameIds: readonly (readonly [string, number])[];
+  readonly prefixSteps: readonly { name: string; captures: Capture[] }[];
+  readonly prefixResumptionDefs: readonly CodeDefinition[];
+}
+
+const MAX_SUSPEND_PREFIX_CACHE = 16;
+const suspendPrefixCache = new Map<string, SuspendPrefixSnapshot>();
+
+const getSuspendPrefixSnapshot = (key: string): SuspendPrefixSnapshot | undefined => {
+  const hit = suspendPrefixCache.get(key);
+  if (hit !== undefined) {
+    suspendPrefixCache.delete(key);
+    suspendPrefixCache.set(key, hit);
+  }
+  return hit;
+};
+
+const saveSuspendPrefixSnapshot = (key: string, snapshot: SuspendPrefixSnapshot) => {
+  if (suspendPrefixCache.size >= MAX_SUSPEND_PREFIX_CACHE) {
+    const oldest = suspendPrefixCache.keys().next().value;
+    if (oldest !== undefined) suspendPrefixCache.delete(oldest);
+  }
+  suspendPrefixCache.set(key, snapshot);
+};
+
 export const suspendDefinitions = (
   definitions: readonly CodeDefinition[],
   resumable: ReadonlySet<string>,
   loopNames: readonly string[],
   suspendingCalls: ReadonlyMap<string, string>,
+  prefixHint?: SuspendPrefixHint,
 ) => {
+  const usePrefix =
+    prefixHint !== undefined &&
+    suspendingCalls.size === 0 &&
+    prefixHint.defCount > 100 &&
+    prefixHint.defCount <= definitions.length;
+  const cachedPrefix = usePrefix ? getSuspendPrefixSnapshot(prefixHint.key) : undefined;
+  const isPrefixHit =
+    cachedPrefix !== undefined &&
+    cachedPrefix.defCount === prefixHint!.defCount &&
+    cachedPrefix.resumable === resumable;
+  const scanStart = isPrefixHit ? prefixHint!.defCount : 0;
   const suspending = new Set([
     ...SUSPENDING,
     ...suspendingCalls.keys(),
     ...suspendingCalls.values(),
   ]);
+  if (isPrefixHit && cachedPrefix !== undefined) {
+    for (const name of cachedPrefix.prefixSuspending) suspending.add(name);
+  }
   const store = getCodeStore();
-  let hasStoredSuspendingSeed = false;
-  for (const name of SUSPENDING) {
-    if (store.textIds.has(name)) {
-      hasStoredSuspendingSeed = true;
-      break;
+  if (!isPrefixHit) store.materializeDeferredPrefix();
+  let hasStoredSuspendingSeed = isPrefixHit && cachedPrefix!.prefixSuspending.size > 0;
+  if (!hasStoredSuspendingSeed) {
+    for (const name of SUSPENDING) {
+      if (store.textIds.has(name)) {
+        hasStoredSuspendingSeed = true;
+        break;
+      }
     }
   }
   if (!hasStoredSuspendingSeed) {
@@ -322,7 +375,7 @@ export const suspendDefinitions = (
   }
   const hasUnregisteredSuspendingCalls = suspendingCalls.size > 0;
   const readers = new Map<string, string[]>();
-  for (let index = 0; index < definitions.length; index++) {
+  for (let index = scanStart; index < definitions.length; index++) {
     const definition = definitions[index];
     if (definition.code !== undefined) {
       const id = store.names[definition.code];
@@ -336,6 +389,7 @@ export const suspendDefinitions = (
     }
     if (suspending.has(definition.name)) hasDirectlySuspendingDefinition = true;
     if (CODE_NAME.test(definition.name)) continue;
+    if (/^Intl(?:Table|Shared|Learned)\d+$/.test(definition.name)) continue;
     for (const name of getReferencedNames(definition, loopNames)) {
       if (suspending.has(name)) hasNonCodeSeed = true;
       const names = readers.get(name);
@@ -354,9 +408,11 @@ export const suspendDefinitions = (
         },
       ],
       codeArgs: undefined,
+      prefixDefCount: usePrefix ? prefixHint!.defCount : 0,
     };
   }
-  for (let index = 0; index < definitions.length; index++) {
+  store.materializeDeferredPrefix();
+  for (let index = scanStart; index < definitions.length; index++) {
     const definition = definitions[index];
     if (definition.code !== undefined && !store.textIds.has(definition.name)) {
       store.textIds.set(definition.name, store.names[definition.code]);
@@ -382,7 +438,7 @@ export const suspendDefinitions = (
     const seenTextIds = new Int32Array(textCount);
     const stack: number[] = [];
     let stamp = 0;
-    for (let index = 0; index < definitions.length; index++) {
+    for (let index = scanStart; index < definitions.length; index++) {
       const definition = definitions[index];
       if (definition.code === undefined || CODE_NAME.test(definition.name)) continue;
       stamp++;
@@ -402,6 +458,9 @@ export const suspendDefinitions = (
     }
   }
   const pending = [...SUSPENDING, ...suspendingCalls.keys()];
+  if (isPrefixHit && cachedPrefix !== undefined) {
+    for (const name of cachedPrefix.prefixSuspending) pending.push(name);
+  }
   while (pending.length > 0) {
     for (const name of readers.get(pending.pop() ?? "") ?? []) {
       if (suspending.has(name)) continue;
@@ -575,7 +634,7 @@ export const suspendDefinitions = (
     }
     return waitOn(waited, name, rest, scope);
   };
-  const transformed = definitions.map((definition) => {
+  const transformOne = (definition: CodeDefinition): CodeDefinition => {
     if (!suspending.has(definition.name)) return definition;
     const parsed =
       definition.tree ??
@@ -597,7 +656,87 @@ export const suspendDefinitions = (
         ),
       }),
     };
-  });
+  };
+  if (usePrefix && prefixHint !== undefined) {
+    let transformedPrefix: readonly CodeDefinition[];
+    let prefixResumptionDefs: readonly CodeDefinition[];
+    if (isPrefixHit && cachedPrefix !== undefined) {
+      transformedPrefix = cachedPrefix.transformedPrefix;
+      prefixResumptionDefs = cachedPrefix.prefixResumptionDefs;
+      for (let i = 0; i < cachedPrefix.transformedNameIds.length; i++) {
+        const [name, id] = cachedPrefix.transformedNameIds[i];
+        if (!store.textIds.has(name)) store.textIds.set(name, id);
+      }
+      for (let i = 0; i < cachedPrefix.prefixSteps.length; i++) {
+        steps.push(cachedPrefix.prefixSteps[i]);
+      }
+    } else {
+      const pCount = prefixHint.defCount;
+      const pTransformed: CodeDefinition[] = Array.from({ length: pCount });
+      const pTransformedNameIds: (readonly [string, number])[] = [];
+      const pSuspending = new Set<string>();
+      for (let i = 0; i < pCount; i++) {
+        const def = definitions[i];
+        if (suspending.has(def.name)) pSuspending.add(def.name);
+        const nextDef = transformOne(def);
+        pTransformed[i] = nextDef;
+        if (def.code !== undefined && nextDef.code === undefined) {
+          pTransformedNameIds.push([def.name, store.names[def.code]]);
+        }
+      }
+      const pResumptionDefs: CodeDefinition[] = resumptions.map((resumption) => ({
+        name: resumption.name,
+        arity: resumption.params.length,
+        text: printDefinition(resumption),
+      }));
+      const pSteps = steps.slice();
+      resumptions.length = 0;
+      saveSuspendPrefixSnapshot(prefixHint.key, {
+        defCount: pCount,
+        resumable,
+        prefixSuspending: pSuspending,
+        transformedPrefix: pTransformed,
+        transformedNameIds: pTransformedNameIds,
+        prefixSteps: pSteps,
+        prefixResumptionDefs: pResumptionDefs,
+      });
+      transformedPrefix = pTransformed;
+      prefixResumptionDefs = pResumptionDefs;
+    }
+    const tailTransformed: CodeDefinition[] = [];
+    for (let i = prefixHint.defCount; i < definitions.length; i++) {
+      tailTransformed.push(transformOne(definitions[i]));
+    }
+    const tailResumptionDefs = resumptions.map((resumption) => ({
+      name: resumption.name,
+      arity: resumption.params.length,
+      text: printDefinition(resumption),
+    }));
+    return {
+      definitions: [
+        ...transformedPrefix,
+        ...prefixResumptionDefs,
+        ...tailTransformed,
+        ...tailResumptionDefs,
+        {
+          name: "ResumeCode",
+          arity: 2,
+          text: [
+            "ResumeCode(args, r) ==",
+            steps.length === 0
+              ? `  Assert(FALSE, "tla-ts can't resume a program without a step")`
+              : `  ${getDispatch(steps.length, (id) => `${steps[id - 1].name}(${[...steps[id - 1].captures.map((_value, index) => `args[${index + 2}]`), "r"].join(", ")})`)}`,
+          ].join("\n"),
+        },
+      ],
+      codeArgs:
+        steps.length === 0
+          ? undefined
+          : `ProgramCodeArgs == <<${steps.map((step) => `<<${step.captures.map((capture) => FRAME_ARG_KINDS.indexOf(capture.kind)).join(", ")}>>`).join(", ")}>>`,
+      prefixDefCount: transformedPrefix.length + prefixResumptionDefs.length,
+    };
+  }
+  const transformed = definitions.map(transformOne);
   return {
     definitions: [
       ...transformed,
@@ -621,6 +760,7 @@ export const suspendDefinitions = (
       steps.length === 0
         ? undefined
         : `ProgramCodeArgs == <<${steps.map((step) => `<<${step.captures.map((capture) => FRAME_ARG_KINDS.indexOf(capture.kind)).join(", ")}>>`).join(", ")}>>`,
+    prefixDefCount: 0,
   };
 };
 

@@ -13,6 +13,7 @@ import {
   hashInsertedEntry,
   insertSortedEntry,
   isElementOf,
+  TextUnits,
   type FunctionValue,
   type Value,
 } from "../values";
@@ -26,17 +27,106 @@ export const createShape = (written: string[]) => {
   const shape = getRecordShape(names);
   const writtenKeys = names.some((name, index) => name !== written[index]) ? written : undefined;
   const length = order.length;
-  const make =
-    writtenKeys === undefined
-      ? (values: Value[]) => createSortedRecord(names, values.slice(), shape)
-      : (values: Value[]) => {
-          const range: Value[] = [];
-          range.length = length;
-          for (let index = 0; index < length; index++) range[index] = values[order[index]];
-          const record = createSortedRecord(names, range, shape);
-          record.writtenKeys = writtenKeys;
-          return record;
-        };
+  let make: (values: Value[]) => FunctionValue;
+  if (writtenKeys === undefined) {
+    if (length === 1) {
+      make = (values) => createSortedRecord(names, [values[0]], shape);
+    } else if (length === 2) {
+      make = (values) => createSortedRecord(names, [values[0], values[1]], shape);
+    } else if (length === 3) {
+      make = (values) => createSortedRecord(names, [values[0], values[1], values[2]], shape);
+    } else {
+      make = (values) => createSortedRecord(names, values.slice(), shape);
+    }
+  } else if (length === 2) {
+    const o0 = order[0];
+    const o1 = order[1];
+    make = (values) => {
+      const record = createSortedRecord(names, [values[o0], values[o1]], shape);
+      record.writtenKeys = writtenKeys;
+      return record;
+    };
+  } else if (length === 3) {
+    const o0 = order[0];
+    const o1 = order[1];
+    const o2 = order[2];
+    make = (values) => {
+      const record = createSortedRecord(names, [values[o0], values[o1], values[o2]], shape);
+      record.writtenKeys = writtenKeys;
+      return record;
+    };
+  } else if (length === 4) {
+    const o0 = order[0];
+    const o1 = order[1];
+    const o2 = order[2];
+    const o3 = order[3];
+    make = (values) => {
+      const record = createSortedRecord(
+        names,
+        [values[o0], values[o1], values[o2], values[o3]],
+        shape,
+      );
+      record.writtenKeys = writtenKeys;
+      return record;
+    };
+  } else if (length === 5) {
+    const o0 = order[0];
+    const o1 = order[1];
+    const o2 = order[2];
+    const o3 = order[3];
+    const o4 = order[4];
+    make = (values) => {
+      const record = createSortedRecord(
+        names,
+        [values[o0], values[o1], values[o2], values[o3], values[o4]],
+        shape,
+      );
+      record.writtenKeys = writtenKeys;
+      return record;
+    };
+  } else if (length === 6) {
+    const o0 = order[0];
+    const o1 = order[1];
+    const o2 = order[2];
+    const o3 = order[3];
+    const o4 = order[4];
+    const o5 = order[5];
+    make = (values) => {
+      const record = createSortedRecord(
+        names,
+        [values[o0], values[o1], values[o2], values[o3], values[o4], values[o5]],
+        shape,
+      );
+      record.writtenKeys = writtenKeys;
+      return record;
+    };
+  } else if (length === 7) {
+    const o0 = order[0];
+    const o1 = order[1];
+    const o2 = order[2];
+    const o3 = order[3];
+    const o4 = order[4];
+    const o5 = order[5];
+    const o6 = order[6];
+    make = (values) => {
+      const record = createSortedRecord(
+        names,
+        [values[o0], values[o1], values[o2], values[o3], values[o4], values[o5], values[o6]],
+        shape,
+      );
+      record.writtenKeys = writtenKeys;
+      return record;
+    };
+  } else {
+    make = (values) => {
+      const range: Value[] = [];
+      range.length = length;
+      for (let index = 0; index < length; index++) range[index] = values[order[index]];
+      const record = createSortedRecord(names, range, shape);
+      record.writtenKeys = writtenKeys;
+      return record;
+    };
+  }
   return Object.assign(make, { names, shape, writtenKeys });
 };
 
@@ -302,31 +392,41 @@ export const FIELDS = {
 
 export const getField = (record: Value | undefined, field: Field): Value | undefined => {
   if (typeof record !== "object") return undefined;
-  if (record.kind === "LazyFunction" && !record.isApplicationObserved) {
-    return isElementOf(field.name, record.domain) ? applyFunction(record, field.name) : undefined;
-  }
-  if (record.kind !== "Function") return undefined;
-  let shape = record.shape;
-  if (shape > 0) {
-    const slot = field.slots[shape];
-    return slot >= 0 ? record.range[slot] : undefined;
-  }
-  if (record.functionClass === "tuple") return undefined;
-  if (record.functionClass === "record") {
-    shape = getShape(record);
+  if (record.kind === "Function") {
+    let shape = record.shape;
     if (shape > 0) {
       const slot = field.slots[shape];
       return slot >= 0 ? record.range[slot] : undefined;
     }
+    if (record.functionClass === "tuple") return undefined;
+    if (record.functionClass === "record") {
+      shape = getShape(record);
+      if (shape > 0) {
+        const slot = field.slots[shape];
+        return slot >= 0 ? record.range[slot] : undefined;
+      }
+    }
+    const domain = record.domain;
+    for (let index = 0; index < domain.length; index++) {
+      if (domain[index] === field.name) return record.range[index];
+    }
+    return undefined;
   }
-  const domain = record.domain;
-  for (let index = 0; index < domain.length; index++) {
-    if (domain[index] === field.name) return record.range[index];
+  if (record.kind === "LazyFunction" && !record.isApplicationObserved) {
+    return isElementOf(field.name, record.domain) ? applyFunction(record, field.name) : undefined;
   }
   return undefined;
 };
 
 export const getFieldOf = (record: Value | undefined, field: Field): Value => {
+  if (typeof record === "object" && record.kind === "Function") {
+    const shape = record.shape;
+    if (shape > 0) {
+      const slot = field.slots[shape];
+      if (slot >= 0) return record.range[slot];
+      throw new TlaStepEngineFallback(`a record without ${field.name}`);
+    }
+  }
   const value = getField(record, field);
   if (value === undefined) throw new TlaStepEngineFallback(`a record without ${field.name}`);
   return value;
@@ -464,6 +564,12 @@ export const insertRecordKey = (holder: Value, map: FunctionValue, key: Value, v
 };
 
 const compareUnits = (units: Value, text: string) => {
+  if (units instanceof TextUnits) {
+    const unitText = units.text;
+    const lenDiff = unitText.length - text.length;
+    if (lenDiff !== 0) return lenDiff;
+    return unitText === text ? 0 : unitText < text ? -1 : 1;
+  }
   if (
     !isFunctionValue(units) ||
     units.functionClass !== "tuple" ||
@@ -482,7 +588,13 @@ const compareUnits = (units: Value, text: string) => {
   return 0;
 };
 
-export const findUnitsPosition = (map: Value, text: string, typedShape: number) => {
+export const findUnitsPosition = (
+  map: Value,
+  text: string,
+  typedShape: number,
+  typeSlot = 0,
+  valueSlot = 1,
+) => {
   if (!isFunctionValue(map)) return Number.NaN;
   const domain = map.domain;
   let low = 0;
@@ -494,12 +606,12 @@ export const findUnitsPosition = (map: Value, text: string, typedShape: number) 
       if (
         !isFunctionValue(key) ||
         key.writtenKeys !== undefined ||
-        getShape(key) !== typedShape ||
-        key.range[0] !== "string"
+        (key.shape > 0 ? key.shape : getShape(key)) !== typedShape ||
+        key.range[typeSlot] !== "string"
       ) {
         return Number.NaN;
       }
-      key = key.range[1];
+      key = key.range[valueSlot];
     }
     const comparison = compareUnits(key, text);
     if (comparison === undefined) return Number.NaN;

@@ -1,6 +1,7 @@
 declare module "virtual:site-data" {
   export const bugsHead: Pick<import("@/lib/site-data").Chapter, "title" | "summary">;
   export const featuredBugs: import("@/lib/site-data").BugListing[];
+  export const npmHighlights: import("@/lib/site-data").BugListing[];
   export const npmBugCount: number;
   export const examples: import("@/lib/site-data").CompiledExample[];
   export const benchmarks: import("@/lib/site-data").Benchmark[];
@@ -14,8 +15,13 @@ declare module "virtual:docs" {
   export const chapters: Record<string, import("@/lib/site-data").Chapter>;
 }
 
+declare module "virtual:bug-map" {
+  export const previews: import("@/lib/site-data").BugPreview[];
+  export const bugPoints: import("../scripts/bug-embeddings").BugPoint[];
+}
+
 declare module "virtual:bugs" {
-  export const npmBugs: import("@/lib/site-data").BugListing[];
+  export const listings: import("@/lib/site-data").BugListing[];
 }
 
 declare module "virtual:initial-compilation" {

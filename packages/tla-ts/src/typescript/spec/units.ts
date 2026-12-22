@@ -32,7 +32,18 @@ export const CHARACTERS = new Map([
   ),
 ]);
 
-export const isTlaString = (text: string) => !/[^\t\n\f\r\x20-\x7e]/.test(text);
+export const isTlaString = (text: string): boolean => {
+  const length = text.length;
+  for (let index = 0; index < length; index++) {
+    const code = text.charCodeAt(index);
+    if (code < 0x20) {
+      if (code !== 9 && code !== 10 && code !== 12 && code !== 13) return false;
+    } else if (code > 0x7e) {
+      return false;
+    }
+  }
+  return true;
+};
 
 const getUnitRuns = (text: string) => {
   const starts: number[] = [];
@@ -134,5 +145,23 @@ export const getSourceUnits = (text: string) => {
   return getPatchedUnits(text);
 };
 
-export const getUnitsOf = (text: string) =>
-  `<<${Array.from({ length: text.length }, (_value, index) => text.charCodeAt(index)).join(", ")}>>`;
+const MAX_UNITS_OF_CACHE = 4096;
+const unitsOfCache = new Map<string, string>();
+
+export const getUnitsOf = (text: string) => {
+  const len = text.length;
+  if (len === 0) return "<<>>";
+  if (len <= 64) {
+    const cached = unitsOfCache.get(text);
+    if (cached !== undefined) return cached;
+  }
+  let out = `<<${text.charCodeAt(0)}`;
+  for (let index = 1; index < len; index++) {
+    out += `, ${text.charCodeAt(index)}`;
+  }
+  out += ">>";
+  if (len <= 64 && unitsOfCache.size < MAX_UNITS_OF_CACHE) {
+    unitsOfCache.set(text, out);
+  }
+  return out;
+};

@@ -52,7 +52,10 @@ export interface Constants {
   makeLegacyRegExp: Shape;
   makeTypedArraySlots: Shape;
   makeArrayBufferSlots: Shape;
+  makeDataViewSlots: Shape;
   makeDataBlock: Shape;
+  makeElementRecord: Shape;
+  makePrivateElement: Shape;
   makeSlots: Shape;
   numberSlotE: number;
   numberSlotI: number;
@@ -81,6 +84,7 @@ export interface Constants {
   descriptorSlotConfigurable: number;
   declarativeEnvironment: EnvironmentLayout;
   functionEnvironment: EnvironmentLayout;
+  moduleEnvironment: EnvironmentLayout;
   symbols: NSym[];
   keys: Map<string, Value>;
 }
@@ -197,7 +201,21 @@ export const createConstants = (environment: Environment, getValue: (name: strin
     ]),
     makeTypedArraySlots: createShape(["buffer", "name", "byteLength", "byteOffset", "arrayLength"]),
     makeArrayBufferSlots: createShape(["data", "detached", "immutable", "shared", "max"]),
+    makeDataViewSlots: createShape(["buffer", "byteOffset", "byteLength"]),
     makeDataBlock: createShape(["size", "pages"]),
+    makeElementRecord: createShape([
+      "kind",
+      "key",
+      "value",
+      "get",
+      "set",
+      "storage",
+      "init",
+      "initializers",
+      "extra",
+      "decorators",
+    ]),
+    makePrivateElement: createShape(["key", "kind", "value", "get", "set"]),
     makeSlots: createShape([
       "realm",
       "kind",
@@ -226,6 +244,7 @@ export const createConstants = (environment: Environment, getValue: (name: strin
       "fn",
       "newTarget",
     ]),
+    moduleEnvironment: createEnvironmentLayout(["kind", "outer", "module"]),
     symbols: [],
     keys: new Map(),
   } satisfies Constants;

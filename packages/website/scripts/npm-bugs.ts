@@ -68,7 +68,7 @@ The \`LessWork\` proof covers the two formulas for every integer \`n >= ${study.
 
 ${study.workload}
 
-The table compares ${study.unit} in [${study.file} at ${commit.slice(0, 7)}](${source}) and in the proposed patch.
+The table compares ${study.unit} before and after the proposed change to [${study.file} at ${commit.slice(0, 7)}](${source}).
 
 | n | Original | Proposed |
 | --- | --- | --- |
@@ -94,7 +94,7 @@ ${study.failure.trace}
 
 ${proof}
 
-Run the comparison and proof from the tla-ts repository. The command applies the patch to a temporary copy.
+Run the comparison and proof from the [TLA-ts repository](https://github.com/aidenybai/tla-ts). The command applies the patch to a temporary copy.
 
 \`\`\`sh
 pnpm --filter @tla-ts/conformance check:${study.kind} ${study.slug}
@@ -122,17 +122,20 @@ const getStudyBody = (study: (typeof studies)[number], revision: string, commit:
   const source = `${revision}/${study.file}#L${study.line}`;
   if ("failure" in study) return getMeasuredBody(study, source, commit);
   const entry = study.entry ?? study.file;
+  const bundle = study.compile
+    ? `\`${entry}\`, compiled from [${study.file}](${source})`
+    : `[${entry}](${revision}/${entry})`;
   const packageName = PACKAGES[study.name] ?? study.name;
   const release = `https://www.npmjs.com/package/${packageName}/v/${study.version}`;
-  const reproduction = `Running [${packageName}@${study.version}](${release}) in Node gave the same result.`;
+  const releaseLink = `See [${packageName}@${study.version}](${release}) on npm.`;
   return `
 ## The bug
 
-${study.example.includes("\n") && !study.example.includes("\`\`\`") ? `\`\`\`text\n${study.example}\n\`\`\`\n\n${reproduction}` : `${capitalize(study.example)} ${reproduction}`}
+${study.example.includes("\n") && !study.example.includes("```") ? `\`\`\`text\n${study.example}\n\`\`\`\n\n${releaseLink}` : `${capitalize(study.example)} ${releaseLink}`}
 
 ## The model
 
-${capitalize(study.property)}${study.bundle ? ` The check uses a ${study.bundle === "node" ? "Node" : "browser"} bundle of [${entry}](${revision}/${entry}).` : ""}
+${capitalize(study.property)}${study.bundle ? ` The check uses a ${study.bundle === "node" ? "Node" : "browser"} bundle of ${bundle}.` : ""}
 ${
   study.record
     ? `
@@ -151,7 +154,7 @@ ${study.model}
 
 ## What TLA-ts found
 
-TLA-ts reported this trace at [${commit.slice(0, 7)}](${source}). The excerpt omits generated line numbers.
+TLA-ts found this violation in [${study.file} at ${commit.slice(0, 7)}](${source}). The trace omits generated line numbers.
 
 \`\`\`text
 Error: Invariant ${study.invariant} is violated.
@@ -159,7 +162,7 @@ Error: Invariant ${study.invariant} is violated.
 ${study.trace}
 \`\`\`
 
-After the fix, the same model checks ${study.states === 1 ? "one distinct state" : `all ${study.states} distinct states`} and finds no violation.
+With the proposed patch, TLA-ts checked ${study.states === 1 ? "one distinct state" : `all ${study.states} distinct states`} and found no violation.
 
 ## The fix
 

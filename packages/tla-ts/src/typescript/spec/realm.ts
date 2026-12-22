@@ -81,10 +81,12 @@ const MODELED_GLOBALS = new Set([
   "queueMicrotask",
   "setImmediate",
   "clearImmediate",
+  "clearTimeout",
   "MessageChannel",
   "atob",
   "btoa",
-  "Buffer",
+  "Headers",
+  "Response",
 ]);
 
 const QUIET_CONSTRUCTORS = new Set([
@@ -199,18 +201,37 @@ export const getRealmQuery = (library: Library): RealmQuery => ({
   ],
 });
 
+const rejectedZoneCache = new WeakMap<object, Map<string, boolean>>();
+const MAX_REJECTED_ZONE_CACHE = 4096;
+
+export const hasHostTemporalZonedDateTime = (scriptGlobal: object): boolean => {
+  const temporal: unknown = Reflect.get(scriptGlobal, "Temporal");
+  if (typeof temporal !== "object" || temporal === null) return false;
+  return typeof Reflect.get(temporal, "ZonedDateTime") === "function";
+};
+
 export const isRejectedZone = (scriptGlobal: object, name: string) => {
+  let cache = rejectedZoneCache.get(scriptGlobal);
+  const cached = cache?.get(name);
+  if (cached !== undefined) return cached;
   const temporal: unknown = Reflect.get(scriptGlobal, "Temporal");
   if (typeof temporal !== "object" || temporal === null) return false;
   const zoned: unknown = Reflect.get(temporal, "ZonedDateTime");
   if (typeof zoned !== "function") return false;
+  let result: boolean;
   try {
     Reflect.construct(zoned, [0n, name]);
-    return false;
+    result = false;
   } catch (error) {
     if (Reflect.get(Object(error), "name") !== "RangeError") throw error;
-    return true;
+    result = true;
   }
+  if (cache === undefined) {
+    cache = new Map();
+    rejectedZoneCache.set(scriptGlobal, cache);
+  }
+  if (cache.size < MAX_REJECTED_ZONE_CACHE) cache.set(name, result);
+  return result;
 };
 
 export const recordHostRealm = (query: RealmQuery): HostRealm => {
@@ -255,7 +276,10 @@ export const recordHostRealm = (query: RealmQuery): HostRealm => {
   );
   const known = new Set(query.keys);
   const symbols = query.symbols;
+  const localeCache = new Map<string, HostLocale | undefined>();
+  const MAX_LOCALE_CACHE = 4096;
   const getLocale = (tag: string): HostLocale | undefined => {
+    if (localeCache.has(tag)) return localeCache.get(tag);
     const canonical = (() => {
       try {
         return Intl.getCanonicalLocales(tag)[0];
@@ -264,7 +288,10 @@ export const recordHostRealm = (query: RealmQuery): HostRealm => {
         return undefined;
       }
     })();
-    if (canonical === undefined) return undefined;
+    if (canonical === undefined) {
+      if (localeCache.size < MAX_LOCALE_CACHE) localeCache.set(tag, undefined);
+      return undefined;
+    }
     const getSupported = (localeMatcher: string) =>
       LOCALE_SERVICES.filter((service) => {
         const supported: unknown = Reflect.apply(
@@ -276,7 +303,7 @@ export const recordHostRealm = (query: RealmQuery): HostRealm => {
       });
     const lookup = getSupported("lookup");
     const bestFit = getSupported("best fit");
-    return {
+    const result: HostLocale = {
       canonical,
       lookup,
       bestFit,
@@ -284,21 +311,33 @@ export const recordHostRealm = (query: RealmQuery): HostRealm => {
         (service) => lookup.includes(service) !== bestFit.includes(service),
       ),
     };
+    if (localeCache.size < MAX_LOCALE_CACHE) localeCache.set(tag, result);
+    return result;
   };
-  const defaults = new Intl.DateTimeFormat().resolvedOptions();
+  let cachedDefaults: Intl.ResolvedDateTimeFormatOptions | undefined;
+  const getDefaults = () => (cachedDefaults ??= new Intl.DateTimeFormat().resolvedOptions());
+  let cachedScriptGlobals: HostRealm["scriptGlobals"] | undefined;
+  let cachedBuiltInProperties: HostRealm["builtInProperties"] | undefined;
+  let cachedZoneName: string | undefined;
+  let cachedBuiltinModules: string[] | undefined;
   let recordedLocales: HostRealm["recordedLocales"] | undefined;
   return {
-    scriptGlobals: getHostOnlyGlobals(Object.getOwnPropertyNames(scriptGlobal)).map((name) => ({
-      name,
-      get record() {
-        return getHostProperty(
-          "GlobalObject",
+    get scriptGlobals() {
+      cachedScriptGlobals ??= getHostOnlyGlobals(Object.getOwnPropertyNames(scriptGlobal)).map(
+        (name) => ({
           name,
-          Object.getOwnPropertyDescriptor(scriptGlobal, name),
-          undefined,
-        );
-      },
-    })),
+          get record() {
+            return getHostProperty(
+              "GlobalObject",
+              name,
+              Object.getOwnPropertyDescriptor(scriptGlobal, name),
+              undefined,
+            );
+          },
+        }),
+      );
+      return cachedScriptGlobals;
+    },
     moduleGlobals: getHostOnlyGlobals(
       Array.isArray(mainGlobals) ? mainGlobals : Object.getOwnPropertyNames(globalThis),
     ).map((name) => ({
@@ -314,8 +353,10 @@ export const recordHostRealm = (query: RealmQuery): HostRealm => {
         );
       },
     })),
-    builtInProperties: [...new Set(query.properties.map((property) => property.owner))].flatMap(
-      (owner) => {
+    get builtInProperties() {
+      cachedBuiltInProperties ??= [
+        ...new Set(query.properties.map((property) => property.owner)),
+      ].flatMap((owner) => {
         const object = owner === "GlobalObject" ? undefined : getHostObject(owner);
         return object === undefined
           ? []
@@ -331,8 +372,9 @@ export const recordHostRealm = (query: RealmQuery): HostRealm => {
                   undefined,
                 ),
               }));
-      },
-    ),
+      });
+      return cachedBuiltInProperties;
+    },
     missingProperties: query.properties
       .filter((property) => {
         const object = getHostObject(property.owner);
@@ -354,17 +396,29 @@ export const recordHostRealm = (query: RealmQuery): HostRealm => {
             },
           ];
     }),
-    locale: defaults.locale,
-    timeZone: defaults.timeZone,
-    zoneName: / \(.*\)$/.exec(new Date(0).toString())?.[0] ?? "",
+    get locale() {
+      return getDefaults().locale;
+    },
+    get timeZone() {
+      return getDefaults().timeZone;
+    },
+    get zoneName() {
+      cachedZoneName ??= / \(.*\)$/.exec(new Date(0).toString())?.[0] ?? "";
+      return cachedZoneName;
+    },
     parseDate: (text) => Date.parse(text),
-    isRejectedZone: (name) => isRejectedZone(scriptGlobal, name),
+    isRejectedZone: hasHostTemporalZonedDateTime(scriptGlobal)
+      ? (name) => isRejectedZone(scriptGlobal, name)
+      : undefined,
     getLocale,
     get recordedLocales() {
       recordedLocales ??= RECORDED_LOCALE_TAGS.map((tag) => ({ tag, locale: getLocale(tag) }));
       return recordedLocales;
     },
-    builtinModules: [...process.getBuiltinModule("node:module").builtinModules],
+    get builtinModules() {
+      cachedBuiltinModules ??= [...process.getBuiltinModule("node:module").builtinModules];
+      return cachedBuiltinModules;
+    },
   };
 };
 

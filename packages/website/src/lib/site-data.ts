@@ -1,4 +1,4 @@
-import type { TraceStep } from "./search";
+import type { Search } from "./search";
 
 export interface Token {
   content: string;
@@ -50,7 +50,19 @@ export interface BugModelBlock {
   kind: "model";
   typescript: Source;
   tla: Source;
-  trace: TraceStep[];
+  /** Lines of the compiled module that the page leaves out. */
+  hiddenLines: number;
+  search: Search;
+  /** States the checker reached, which can be more than the chart draws. */
+  stateCount: number;
+}
+
+export interface BugModelData {
+  tla: string;
+  hiddenLines: number;
+  graph: string;
+  states: number;
+  failingState: string;
 }
 
 interface TableBlock {
@@ -105,22 +117,22 @@ export interface Chapter {
   sections: ContentSection[];
 }
 
-export type BugCategory = "correctness" | "security" | "performance";
-
 export interface Logo {
   viewBox: string;
   path: string;
 }
 
-export interface BugListing {
+export interface BugPreview {
   slug: string;
   project: string;
-  category: BugCategory;
-  downloads: number;
   stars: number;
   title: string;
+  logo?: Logo;
+}
+
+export interface BugListing extends BugPreview {
+  downloads: number;
   summary: string;
   additions: number;
   deletions: number;
-  logo?: Logo;
 }

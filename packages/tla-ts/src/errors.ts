@@ -188,6 +188,9 @@ export class TlaStackOverflowError extends TlaEvaluationError {
 export const createStackOverflowError = () =>
   setExitCode(new TlaStackOverflowError(), EXIT_STATUS.error);
 
+export const createUnexpectedError = (message: string) =>
+  setExitCode(new TlaEvaluationError(`${UNEXPECTED_EXCEPTION}${message}`), EXIT_STATUS.error);
+
 export class TlaStackLimitError extends TlaError {
   constructor(stack: number | string, depth?: number) {
     super(
@@ -220,6 +223,13 @@ export class TlaHeapBudgetError extends TlaError {
   constructor(budget: number) {
     super(`tla-ts can't check this program within ${budget} heap objects and environments`);
     this.name = "TlaHeapBudgetError";
+  }
+}
+
+export class TlaSequenceLimitError extends TlaError {
+  constructor(length: number, most: number) {
+    super(`tla-ts can't hold a sequence of ${length} elements, which holds at most ${most}`);
+    this.name = "TlaSequenceLimitError";
   }
 }
 
@@ -365,9 +375,15 @@ export class TlaMissingCheckpointError extends TlaEvaluationError {
 
 export class TlaAliasFormatError extends TlaEvaluationError {}
 
+export const isTraceStateFailure = (error: unknown): error is TlaEvaluationError =>
+  error instanceof TlaEvaluationError && !(error instanceof TlaAliasFormatError);
+
 export const getTracePrintFailure = (error: unknown) => {
   // Deviation from TLC: it reports an overflow while it prints a trace as "TLC threw an unexpected exception" with a Java stack trace.
   if (isStackOverflow(error)) return STACK_OVERFLOW_MESSAGE;
+  if (error instanceof RangeError && error.message === "Invalid string length") {
+    return "tla-ts can't print the rest of the trace: the text of its next state passes V8's maximum string length of 2^29 - 24 characters";
+  }
   if (!(error instanceof TlaAliasFormatError)) throw error;
   return error.message;
 };

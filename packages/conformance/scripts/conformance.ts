@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import {
   CRASH_EXIT,
   createProgress,
+  createWorkers,
   getHost,
   getSuiteCommand,
   HOSTS,
@@ -57,7 +58,11 @@ const hostName = getOption("--host") ?? "tla-ts";
 const shard = getOption("--shard");
 const timeLimit = getOption("--time-limit");
 const memoryLimit = getOption("--memory-limit");
-const limits = {
+const options = {
+  workers:
+    hasFlag("--reuse-workers") || hasFlag("--reuse-expressions")
+      ? createWorkers(import.meta.dirname)
+      : undefined,
   ...(timeLimit ? { milliseconds: Number(timeLimit) * 1000 } : {}),
   ...(memoryLimit ? { memoryBytes: Number(memoryLimit) * 1024 * 1024 } : {}),
 };
@@ -98,21 +103,25 @@ const tests = getShard(
 const results: ResultEntry[] = [];
 const isProgressDue = createProgress(500);
 
-await runPool(tests, WORKERS, async (test) => {
-  for (const context of getContexts(test)) {
-    const actual = await runTest(host, test, context, limits);
-    const expected =
-      (hostName === test.suite ? undefined : getCorrection(test, context.name)) ??
-      getRecording(test, context.name);
-    results.push({
-      id: context.name === "model" ? test.id : `${test.id}#${context.name}`,
-      verdict: getVerdict(test, expected, actual),
-      expected,
-      actual,
-    });
-  }
-  if (isProgressDue(results.length)) console.log(`${results.length} runs`);
-});
+try {
+  await runPool(tests, WORKERS, async (test) => {
+    for (const context of getContexts(test)) {
+      const actual = await runTest(host, test, context, options);
+      const expected =
+        (hostName === test.suite ? undefined : getCorrection(test, context.name)) ??
+        getRecording(test, context.name);
+      results.push({
+        id: context.name === "model" ? test.id : `${test.id}#${context.name}`,
+        verdict: getVerdict(test, expected, actual),
+        expected,
+        actual,
+      });
+    }
+    if (isProgressDue(results.length)) console.log(`${results.length} runs`);
+  });
+} finally {
+  await options.workers?.close();
+}
 results.sort((left, right) => (left.id < right.id ? -1 : 1));
 
 const resultsPath = join(import.meta.dirname, "../.results", `${hostLabel}.json`);

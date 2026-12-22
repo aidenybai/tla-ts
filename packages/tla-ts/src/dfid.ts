@@ -5,6 +5,7 @@ import {
   getErrorExitCode,
   getUnexpectedException,
   isStackOverflow,
+  isTraceStateFailure,
   isVirtualMachineError,
   TlaEvaluationError,
   TlaHeadedError,
@@ -67,7 +68,7 @@ interface DepthFirstOptions extends CheckOptions {
 
 export type DepthFirstOutput =
   | { kind: "message"; code: number; isError: boolean; message: string; toolMessage: string }
-  | { kind: "behavior"; states: string[]; isInvariant: boolean }
+  | { kind: "state"; number: number; text: string; isInvariant: boolean }
   | { kind: "nested-expressions"; callStack: Expression[] }
   | CoverageOutput
   | TraceSpecOutput
@@ -261,7 +262,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     checker.stopCode = "error";
     return true;
   };
-  const toRecord = search.getTraceRecord;
+  const toRecord = search.toRecord;
   const printSummary = () => {
     const report = nextActions.length > 0 ? prepared.getCoverage() : undefined;
     if (report) output({ kind: "coverage", coverage: report });
@@ -302,15 +303,13 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
 
   const initialEntries: StateEntry[] = [];
   let errorState: Value[] | undefined;
+  let incompleteState: (Value | undefined)[] | undefined;
   const computeInitialStates = (): number => {
     const generated = collectInitialStates(search.spec, environment, covered?.inits);
     generatedCount = generated.length;
     for (const state of generated) {
       if (!isComplete(state)) {
-        message(
-          MESSAGE_CODE.initialStateIncomplete,
-          `State is not completely specified by the initial predicate:\n${formatInitialState(toRecord(state))}`,
-        );
+        incompleteState = state;
         return MESSAGE_CODE.initialStateIncomplete;
       }
       errorState = state;
@@ -459,20 +458,27 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     const records = states.map(toRecord);
     const isInvariant =
       options.version !== "1.7.4" && code === MESSAGE_CODE.invariantViolatedBehavior;
-    output({
-      kind: "behavior",
-      states: records.map((record, index) =>
-        isInvariant
-          ? formatFingerprintedState(
-              record,
-              options.isDiffTrace ? records[index - 1] : undefined,
-              Object.values(record),
-              index + 1,
-            )
-          : formatState(record, undefined, index + 1),
-      ),
-      isInvariant,
-    });
+    try {
+      for (let index = 0; index < records.length; index++) {
+        const record = records[index];
+        output({
+          kind: "state",
+          number: index + 1,
+          text: isInvariant
+            ? formatFingerprintedState(
+                record,
+                options.isDiffTrace ? records[index - 1] : undefined,
+                Object.values(record),
+                index + 1,
+              )
+            : formatState(record, undefined, index + 1),
+          isInvariant,
+        });
+      }
+    } catch (error) {
+      // TLC's DFIDWorker drops an exception it raises printing a trace, since its error state is already set.
+      if (!isTraceStateFailure(error)) throw error;
+    }
     const traceSpec = isInvariant
       ? prepared.getTraceSpec?.(records.map(formatTraceSpecState), undefined)
       : undefined;
@@ -655,19 +661,22 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     evaluatedLevel = level;
     const source = stateWriter && search.getGraphState(entry.state, entry.fingerprint, level);
     let isViolated = false;
+    let unfinished = 0;
     try {
       const isPassed = (covered?.actions ?? nextActions).every((action) => {
         if (isLiteralAction(action)) return true;
-        const successors = getReplayedSuccessors(action, entry.state, tracing);
+        const successors = getReplayedSuccessors(action, entry.state, tracing, getSetBound());
         generatedCount += successors.length;
-        return successors.every((successor) =>
-          search.checkReplayedSuccessor(
+        return successors.every((successor) => {
+          checkedSuccessor = successor;
+          return search.checkReplayedSuccessor(
             entry.state,
             successor,
             tracing,
             () => {
               const fingerprint = runtime.getFingerprint(successor);
-              const isNew = setStatus(fingerprint, 0) === 0;
+              const status = setStatus(fingerprint, 0);
+              const isNew = status === 0;
               if (source) {
                 stateWriter?.writeUnlabeledSuccessor(
                   source,
@@ -675,14 +684,17 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
                   !isNew,
                 );
               }
+              if (!isCompleted(status) && unfinished++ === getSetBound()) {
+                throw new TlaTooManyStatesError();
+              }
               return isNew;
             },
             () => {
               isViolated = true;
               return false;
             },
-          ),
-        );
+          );
+        });
       });
       // TLC's printTrace throws a ClassCastException on the main thread, which its invariant and action-property catches swallow without -continue, so a violation ends the replay with no nested expressions.
       if (isPassed || (isViolated && !isContinued)) return;
@@ -745,6 +757,12 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     return closeDump(isReplayFailed ? EXIT_STATUS.specEvaluationFailure : getErrorExitCode(inner));
   }
   if (initialFailure.code !== NO_ERROR) {
+    if (incompleteState) {
+      message(
+        MESSAGE_CODE.initialStateIncomplete,
+        `State is not completely specified by the initial predicate:\n${formatErrorState(toRecord(incompleteState))}`,
+      );
+    }
     return closeDump(getMessageExitStatus(initialFailure.code));
   }
   message(

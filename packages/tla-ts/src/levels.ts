@@ -1,4 +1,11 @@
-import { getBuiltBody } from "./lazy-body";
+import {
+  getBuiltBody,
+  getDefinitionNameTable,
+  getLazyDefinitionList,
+  type LazyDefinitionList,
+  type StoredCodeView,
+} from "./lazy-body";
+import { CODE_KINDS } from "./typescript/spec/code-store";
 import {
   hasSameSetAsPrevious,
   isRecursiveConstruction,
@@ -654,11 +661,39 @@ const createPlaceholder = (definition: Definition, maxLevel: number, weight: num
   };
 };
 
+let letScanStack = new Int32Array(256);
+
+const storedTreeHasLet = (code: StoredCodeView, root: number): boolean => {
+  const kinds = code.kinds;
+  const firsts = code.firsts;
+  const counts = code.counts;
+  const operands = code.operands;
+  let sp = 1;
+  letScanStack[0] = root;
+  while (sp > 0) {
+    const node = letScanStack[--sp];
+    if (kinds[node] === CODE_KINDS.Let) return true;
+    const count = counts[node];
+    if (count > 0) {
+      if (sp + count > letScanStack.length) {
+        const grown = new Int32Array(Math.max(letScanStack.length * 2, sp + count));
+        grown.set(letScanStack);
+        letScanStack = grown;
+      }
+      const first = firsts[node];
+      for (let i = 0; i < count; i++) letScanStack[sp++] = operands[first + i];
+    }
+  }
+  return false;
+};
+
 const getRecursiveSections = (
   base: Scope,
   root: ModuleUnit[] | LetExpression,
   hasRecursiveLet = true,
   getInstanceSymbols = (_instance: Instance): Definition[] => [],
+  lazyMeta?: LazyDefinitionList,
+  moduleDefs?: readonly Definition[],
 ) => {
   const sections: RecursiveSection[] = [];
   const pending: Set<string>[] = [];
@@ -721,13 +756,15 @@ const getRecursiveSections = (
     scopes.pop();
   };
 
-  const walkDefinition = (definition: Definition) => {
-    if (definition.kind === "Function") {
-      for (let index = 0; index < definition.bounds.length; index++) {
-        walkExpression(definition.bounds[index].set);
+  const walkDefinition = (definition: Definition, skipBody = false) => {
+    if (!skipBody) {
+      if (definition.kind === "Function") {
+        for (let index = 0; index < definition.bounds.length; index++) {
+          walkExpression(definition.bounds[index].set);
+        }
       }
+      walkInFrame(definition, definition.body);
     }
-    walkInFrame(definition, definition.body);
     if (pendingCount === 0) return;
     const names = (pending[depth] ??= new Set());
     if (definition.isRecursive && names.delete(definition.name)) {
@@ -752,8 +789,93 @@ const getRecursiveSections = (
   const walkUnits = (
     units: ModuleUnit[],
     getInnerInstanceSymbols: (instance: Instance) => Definition[],
+    lazyMeta?: LazyDefinitionList,
+    moduleDefs?: readonly Definition[],
   ) => {
     const recursiveDefinitions = new Map<string, Definition[]>();
+    if (lazyMeta !== undefined && moduleDefs !== undefined && !hasRecursiveLet) {
+      const recursiveNames = new Set<string>();
+      for (let i = 0; i < lazyMeta.extraUnits.length; i++) {
+        const u = lazyMeta.extraUnits[i];
+        if (u.kind === "Recursive") {
+          for (let j = 0; j < u.declarations.length; j++) {
+            recursiveNames.add(u.declarations[j].name);
+          }
+        }
+      }
+      if (recursiveNames.size === 0) return;
+      const table = getDefinitionNameTable(moduleDefs);
+      if (table.uniqueCount === moduleDefs.length) {
+        for (const name of recursiveNames) {
+          const idx = table.getIndex(name);
+          if (idx !== -1) {
+            const def = moduleDefs[idx];
+            if (def.isRecursive) {
+              const named = recursiveDefinitions.get(def.name);
+              if (named) named.push(def);
+              else recursiveDefinitions.set(def.name, [def]);
+            }
+          }
+        }
+      } else {
+        const getNameAt = lazyMeta.getNameAt;
+        for (let i = 0; i < moduleDefs.length; i++) {
+          if (recursiveNames.has(getNameAt(i))) {
+            const def = moduleDefs[i];
+            if (def.isRecursive) {
+              const named = recursiveDefinitions.get(def.name);
+              if (named) named.push(def);
+              else recursiveDefinitions.set(def.name, [def]);
+            }
+          }
+        }
+      }
+      const unitMap = lazyMeta.unitMap;
+      const extraUnits = lazyMeta.extraUnits;
+      for (let i = 0; i < unitMap.length; i++) {
+        const m = unitMap[i];
+        if (pendingCount === 0) {
+          if (m >= 0) continue;
+          const extra = extraUnits[-m - 1];
+          if (extra.kind !== "Recursive") continue;
+          declareRecursive(
+            extra.declarations.flatMap(
+              (declaration) => recursiveDefinitions.get(declaration.name) ?? [],
+            ),
+            extra.location,
+          );
+          continue;
+        }
+        if (m >= 0) {
+          const def = lazyMeta.stored.definitions[m];
+          const skipBody =
+            def.kind === "Operator" &&
+            !storedTreeHasLet(lazyMeta.stored.code, lazyMeta.stored.bodyNodes[m]);
+          walkDefinition(def, skipBody);
+          continue;
+        }
+        const unit = extraUnits[-m - 1];
+        if (unit.kind === "Recursive") {
+          declareRecursive(
+            unit.declarations.flatMap(
+              (declaration) => recursiveDefinitions.get(declaration.name) ?? [],
+            ),
+            unit.location,
+          );
+          continue;
+        }
+        if (unit.kind === "Instance") {
+          const isRechecked = (pending[depth] ??= new Set()).size > 0;
+          for (const definition of getInnerInstanceSymbols(unit.instance))
+            sections.at(-1)?.members.push({ definition, scope: getScope(), isRechecked });
+        }
+        if (unit.kind === "Assumption") walkExpression(unit.assumption.expression);
+        else if (unit.kind === "Theorem" && unit.theorem.statement.kind !== "AssumeProve") {
+          walkExpression(unit.theorem.statement);
+        } else if (unit.kind === "Definition") walkDefinition(unit.definition);
+      }
+      return;
+    }
     for (const unit of units) {
       if (unit.kind !== "Definition" || !unit.definition.isRecursive) continue;
       const named = recursiveDefinitions.get(unit.definition.name);
@@ -784,7 +906,7 @@ const getRecursiveSections = (
     }
   };
 
-  if (Array.isArray(root)) walkUnits(root, getInstanceSymbols);
+  if (Array.isArray(root)) walkUnits(root, getInstanceSymbols, lazyMeta, moduleDefs);
   else walkExpression(root);
   return sections;
 };
@@ -3241,11 +3363,14 @@ export const addRecursiveSections = (
   recursiveSections: WeakMap<Definition, SectionMember[]>,
   getInstanceSymbols: (instance: Instance) => Definition[],
 ) => {
+  const lazyMeta = getLazyDefinitionList(module.definitions);
   const sections = getRecursiveSections(
     new Map(),
     module.units,
     module.hasRecursiveLet,
     getInstanceSymbols,
+    lazyMeta,
+    module.definitions,
   );
   for (const section of sections)
     for (const member of section.members) recursiveSections.set(member.definition, section.members);

@@ -1,13 +1,17 @@
 import { IconDownload, IconStar } from "@pierre/icons";
+import type { ReactNode, Ref } from "react";
 import { cn } from "cn";
-import { featuredBugs, npmBugCount } from "virtual:site-data";
+import { featuredBugs, npmBugCount, npmHighlights } from "virtual:site-data";
 import { ContentBlocks } from "@/components/content";
 import { BugsLink } from "@/components/project-links";
-import { type BugListing, getDiffSummary } from "@/lib/site-data";
+import { type BugListing, type BugPreview, getDiffSummary } from "@/lib/site-data";
 import { BUGS_ROUTE, getBugPatchRoute } from "@/router";
 
-interface LogoProps {
-  bug: BugListing;
+interface BugNameProps {
+  bug: BugPreview;
+}
+
+interface LogoProps extends BugNameProps {
   className: string;
 }
 
@@ -87,7 +91,7 @@ export const BugSource = (props: BugProps) => (
   </p>
 );
 
-export const BugName = (props: BugProps) => (
+export const BugName = (props: BugNameProps) => (
   <span className="flex min-w-0 items-center gap-2 text-foreground">
     <ProjectLogo bug={props.bug} className="h-3.5 w-5" />
     <a
@@ -104,7 +108,7 @@ interface BugCardsProps {
   bugs: BugListing[];
 }
 
-export const BugCards = (props: BugCardsProps) => (
+const BugCards = (props: BugCardsProps) => (
   <ul className="overflow-hidden rounded-[0.875rem] border font-sans text-sm">
     {props.bugs.map((bug) => (
       <li
@@ -123,11 +127,7 @@ export const BugCards = (props: BugCardsProps) => (
   </ul>
 );
 
-const blogBugs = featuredBugs.slice(0, 5);
-const TOP_BUG_SLUGS = ["t3code", "vite-css-import-fs-bypass", "typescript"];
-export const topBugs = TOP_BUG_SLUGS.flatMap((slug) =>
-  featuredBugs.filter((bug) => bug.slug === slug),
-);
+const blogBugs = [...featuredBugs, ...npmHighlights].slice(0, 5);
 
 export const FoundBugs = () => (
   <>
@@ -136,9 +136,16 @@ export const FoundBugs = () => (
   </>
 );
 
-export const TopBugs = () => (
-  <>
-    <BugCards bugs={topBugs} />
-    <BugsLink count={featuredBugs.length + npmBugCount - topBugs.length} />
-  </>
+interface BugMapFrameProps {
+  ref?: Ref<HTMLElement>;
+  children: ReactNode;
+}
+
+export const BugMapFrame = (props: BugMapFrameProps) => (
+  <figure
+    ref={props.ref}
+    className="relative ml-[calc(50%-min(50vw,430px))] flex h-[min(100vw+7rem,clamp(28rem,68svh,42rem))] w-[min(100vw,860px)] flex-col font-sans text-sm"
+  >
+    {props.children}
+  </figure>
 );

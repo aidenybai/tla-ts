@@ -1,19 +1,47 @@
+import { lazy, Suspense, useRef, useState } from "react";
 import { BenchmarkChart } from "@/components/benchmark-chart";
 import { Example } from "@/components/example";
 import { Hero } from "@/components/hero";
 import { Install } from "@/components/install";
 import { ScrollFade } from "@/components/scroll-fade";
 import { Section } from "@/components/section";
-import { BlogLink, DocsLink, ExamplesLink, ProjectLinks } from "@/components/project-links";
+import {
+  BlogLink,
+  BugsLink,
+  DocsLink,
+  ExamplesLink,
+  ProjectLinks,
+} from "@/components/project-links";
 import { Content } from "@/components/content";
 import { DocsIndex } from "@/components/docs-index";
 import { Footer } from "@/components/footer";
-import { TopBugs } from "@/components/found-bugs";
+import { BugMapFrame } from "@/components/found-bugs";
+import { Spinner } from "@/components/ui/spinner";
+import { useInView } from "@/hooks/use-in-view";
 import { Test262Chart } from "@/components/test262-chart";
 import { InlineCode } from "@/components/ui/inline-code";
 import { Link } from "@/components/ui/link";
-import { bugsHead, featuredBugs, npmBugCount, reference } from "virtual:site-data";
+import { bugsHead, reference } from "virtual:site-data";
 import { getTest262Percent, TEST262_RUNS } from "@/lib/test262";
+
+const BugMap = lazy(() =>
+  import("@/components/bug-map").then((loaded) => ({ default: loaded.BugMap })),
+);
+
+const HomeBugMap = () => {
+  const frame = useRef<HTMLElement>(null);
+  const shouldLoad = useInView(frame, { amount: 0, isOnce: true });
+  const [isRotating, setIsRotating] = useState(true);
+  return (
+    <BugMapFrame ref={frame}>
+      {shouldLoad && (
+        <Suspense fallback={<Spinner className="m-auto size-5 text-faint" />}>
+          <BugMap isRotating={isRotating} setIsRotating={setIsRotating} />
+        </Suspense>
+      )}
+    </BugMapFrame>
+  );
+};
 
 const Page = () => (
   <div className="mx-auto max-w-[644px] px-6 py-16 text-prose sm:py-28">
@@ -51,9 +79,10 @@ const Page = () => (
         </Section.Root>
         <Install />
         <Section.Root>
-          <Section.Title count={featuredBugs.length + npmBugCount}>{bugsHead.title}</Section.Title>
+          <Section.Title>{bugsHead.title}</Section.Title>
           <p className="text-pretty">{bugsHead.summary}</p>
-          <TopBugs />
+          <BugsLink />
+          <HomeBugMap />
         </Section.Root>
         <Content sections={reference} />
         <Section.Root>

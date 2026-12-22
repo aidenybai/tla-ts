@@ -32,11 +32,11 @@ import { checkSharedGroups, getSharedGroup } from "./shared-groups";
 import type { CliSettings } from "../search";
 import { getDotHeader, type StateDump } from "../state-graph";
 import {
-  getSanyStandardModules,
-  SANY_174_STANDARD_MODULES,
-  SANY_STANDARD_MODULES,
-} from "../sany/modules";
-import { getSanyReport, type SanyModuleOrigin } from "../sany/report";
+  getSanyStandardModuleText,
+  SANY_174_STANDARD_MODULE_NAMES,
+  SANY_STANDARD_MODULE_NAMES,
+} from "../sany/standard-loader";
+import type { SanyModuleOrigin } from "../sany/report";
 import { getTlcFingerprint } from "../tlc/fingerprint";
 import type { TlcVersion } from "../tlc/version";
 import {
@@ -68,7 +68,6 @@ import {
   printWelcome,
   type Timing,
 } from "./tlc-output";
-import { getTlcUsage } from "./tlc-usage";
 import {
   createModuleLoader,
   findModuleFile,
@@ -391,7 +390,7 @@ const checkSpec = async (
       : {
           counts: compiled.exportCounts,
           name: basename(compiled.path),
-          frame: await import("../typescript/spec/frame"),
+          frame: await import("../typescript/spec/export-lines"),
         };
   let skippedExports = 0;
   const getExportLinesOfRun = () =>
@@ -472,10 +471,10 @@ const checkSpec = async (
   const reportMissingFile =
     version === "1.7.4" ? createMissingFilePrinter174(specPath, java) : undefined;
   if (reportMissingFile) {
-    if (!isSpecFound && !SANY_174_STANDARD_MODULES.has(fileName)) {
+    if (!isSpecFound && !SANY_174_STANDARD_MODULE_NAMES.has(fileName)) {
       reportMissingFile(`${fileName}.tla`);
     }
-  } else if (!isSpecFound && !SANY_STANDARD_MODULES.has(fileName)) {
+  } else if (!isSpecFound && !SANY_STANDARD_MODULE_NAMES.has(fileName)) {
     printMissingFile(
       userDirectory,
       isAbsoluteSpec ? `${fileName}.tla` : `./${specName}.tla`,
@@ -489,7 +488,7 @@ const checkSpec = async (
   const sany =
     compiled !== undefined
       ? undefined
-      : getSanyReport(
+      : (await import("../sany/report")).getSanyReport(
           specPath,
           reportMissingFile ? reportMissingModules174(loadModule, reportMissingFile) : loadModule,
           {
@@ -528,27 +527,35 @@ const checkSpec = async (
     let isSanyPrinted = deferredSany === undefined;
     try {
       const source = rootSource ?? fileSystem.readFileSync(specPath, "utf8");
-      const moduleName = compiled && parseModule(compiled.source).name;
+      const compiledHeader =
+        compiled === undefined
+          ? null
+          : /^-{4,} MODULE ([A-Za-z0-9_]+) -{4,}\r?\n/.exec(compiled.source);
+      const moduleName =
+        compiled &&
+        (compiledHeader !== null ? compiledHeader[1] : parseModule(compiled.source).name);
       if (moduleName !== undefined && moduleName !== fileName) {
         throw new TlaSanyFatalError(
           `File name '${fileName}' does not match the name '${moduleName}' of the top level module it contains.`,
           undefined,
         );
       }
-      const standardModules = getSanyStandardModules(version);
       const runtimeInvariants =
         specification === undefined
           ? args.invariants.map((invariant) => ({
               name: invariant.expression,
               module: undefined,
               source: undefined,
+              failure: undefined,
             }))
           : (await import("./runtime-invariants")).getRuntimeInvariants(
               source,
               specification.root,
               args.invariants,
               (name) =>
-                loadModule(name) ?? standardModules.get(name) ?? extractModule(source, name),
+                loadModule(name) ??
+                getSanyStandardModuleText(name, version) ??
+                extractModule(source, name),
               version,
             );
       const getRuntimeInvariantSource = (name: string) =>
@@ -568,14 +575,14 @@ const checkSpec = async (
             getRuntimeInvariantSource(name) ?? input.loadModule(name) ?? loadFile(name),
           preparedModules: input.preparedModules,
           getWorkerProgram: workerPrograms?.encodeWorkerModules(input.preparedModules),
-          learnKeys: learnInput && ((keys) => getLearnedSpec(learnInput(keys))),
+          learnKeys: learnInput && (async (keys) => getLearnedSpec(await learnInput(keys))),
           answerHost: input.answerHost,
         };
       };
       const learnCompiled = compiled?.learnKeys;
       const natives = compiled && (await import("../js-tla-native")).natives;
       const options: CheckOptions & CliSettings = {
-        learnKeys: learnCompiled && ((keys) => getLearnedSpec(learnCompiled(keys))),
+        learnKeys: learnCompiled && (async (keys) => getLearnedSpec(await learnCompiled(keys))),
         answerHost: compiled?.answerHost,
         workers: args.workers,
         getWorkerProgram: compiled && workerPrograms?.encodeWorkerModules(compiled.preparedModules),
@@ -598,8 +605,7 @@ const checkSpec = async (
           report !== undefined ||
           (compiled !== undefined &&
             args.invariants.length === 0 &&
-            args.moduleOperators.length === 0 &&
-            traceSpec === undefined),
+            args.moduleOperators.length === 0),
         parsedSources: sany?.shareModules(),
         onFrontEnd:
           deferredSany &&
@@ -651,6 +657,7 @@ const checkSpec = async (
         runtimeInvariants: runtimeInvariants.map((invariant) => ({
           name: invariant.name,
           module: invariant.module,
+          failure: invariant.failure,
         })),
         loadModule: (name) => getRuntimeInvariantSource(name) ?? loadModule(name),
         overriddenModules: java.overriddenModules,
@@ -736,7 +743,7 @@ const checkSpec = async (
           : status;
       }
       // V8's TurboFan compiles the checker's generated functions at a cost that a short search never repays.
-      setFlagsFromString("--turbo-filter=-*");
+      if (isMaglevBuilt(process.config.variables)) setFlagsFromString("--turbo-filter=-*");
       // V8's Sparkplug repays its cost on workers, which each warm up their own copy of the generated functions.
       if (args.workers > 1) setFlagsFromString("--sparkplug");
       const callGraph =
@@ -807,6 +814,10 @@ const checkSpec = async (
 
 const optimizeEverywhere = () => setFlagsFromString("--sparkplug --turbo-filter=*");
 
+// Node 22 builds V8 without Maglev, which leaves TurboFan its only optimizing tier.
+export const isMaglevBuilt = (variables: object) =>
+  Reflect.get(variables, "v8_enable_maglev") === 1;
+
 const readStandardInputLine = () => {
   const bytes: number[] = [];
   const byte = Buffer.alloc(1);
@@ -836,7 +847,7 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
   const version = java.tlcVersion ?? "master";
   const parsed = parseTlcArguments(args);
   if (parsed === "usage") {
-    console.log(getTlcUsage());
+    console.log((await import("./tlc-usage")).getTlcUsage());
     return 1;
   }
   if ("error" in parsed) {

@@ -8,11 +8,11 @@ import {
 } from "./ast";
 import type { ConfigValue, ModelConfig } from "./config";
 import {
+  createUnexpectedError,
   TlaConfigError,
   TlaEvaluationError,
   TlaFeatureUnsupportedError,
   TlaModuleError,
-  UNEXPECTED_EXCEPTION,
 } from "./errors";
 import { EXIT_STATUS, setExitCode } from "./exit-codes";
 import type { LinkedModule } from "./environment";
@@ -71,6 +71,10 @@ interface LinkedSpecification {
   operatorConstants: Map<string, Value>;
   javaValues: Map<Expression, Value>;
   order: TlcOrder;
+  getDefinitionArity?: (key: string) => number | undefined;
+  getMaterializedDefinition?: (key: string) => Definition | undefined;
+  isRootTheorem?: (name: string) => boolean;
+  getRootDefinitionArity?: (name: string) => number | undefined;
 }
 
 interface AppliedConfig {
@@ -78,6 +82,7 @@ interface AppliedConfig {
   bodyValues: WeakMap<Expression, Value>;
   substitutions: Map<string, string>;
   overriddenOperatorConstants: Map<string, Declaration>;
+  configuredDefinitions: Map<string, Definition>;
 }
 
 const toValue = (value: ConfigValue): Value => {
@@ -111,10 +116,7 @@ const toConstantValue = (value: ConfigValue) => {
     ) {
       throw error;
     }
-    throw setExitCode(
-      new TlaEvaluationError(`${UNEXPECTED_EXCEPTION}${error.message}`),
-      EXIT_STATUS.error,
-    );
+    throw createUnexpectedError(error.message);
   }
 };
 
@@ -247,7 +249,11 @@ export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): A
       : [symbol.key, getCopyKey(symbol.key)];
   };
   const isJavaOverridden = (key: string) => {
-    const definition = linked.definitions.get(key);
+    if (linked.javaValues.size === 0) return false;
+    const definition =
+      linked.getMaterializedDefinition !== undefined
+        ? linked.getMaterializedDefinition(key)
+        : linked.definitions.get(key);
     return definition?.kind === "Operator" && linked.javaValues.has(definition.body);
   };
   const getScopedKeys = (item: ConfigName) => {
@@ -256,6 +262,15 @@ export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): A
     return getSubstitutedKeys(item).filter((key) => !isJavaOverridden(key));
   };
   const getKeyArity = (key: string) => {
+    if (linked.getDefinitionArity !== undefined) {
+      const arity = linked.getDefinitionArity(key);
+      if (arity !== undefined) return arity;
+      return (
+        linked.root.constants.find((constant) => constant.key === key)?.arity ??
+        linked.builtins.get(key)?.arity ??
+        0
+      );
+    }
     const definition = linked.definitions.get(key);
     return definition?.kind === "Operator"
       ? definition.params.length
@@ -314,13 +329,22 @@ export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): A
   ];
   // Defns holds the value of a definition the configuration assigns one, so TLC checks no arity against it.
   const getTargetArity = (target: string) => {
-    const definition = linked.definitions.get(getRootKey(target));
     const isAssigned = config.constants.some(
       (assignment) => assignment.module === undefined && assignment.name === target,
     );
-    if (definition === undefined || isAssigned) return undefined;
+    if (isAssigned) return undefined;
+    const targetKey = getRootKey(target);
+    if (linked.getDefinitionArity !== undefined) {
+      return linked.getDefinitionArity(targetKey);
+    }
+    const definition = linked.definitions.get(targetKey);
+    if (definition === undefined) return undefined;
     return definition.kind === "Operator" ? definition.params.length : 0;
   };
+  const isRootTheorem = (name: string) =>
+    linked.isRootTheorem !== undefined
+      ? linked.isRootTheorem(name)
+      : linked.root.visible.get(name)?.kind === "Theorem";
   const checkTarget = (
     name: string,
     target: string,
@@ -353,8 +377,18 @@ export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): A
     let hasRootOverrideIssue = false;
     for (const [name, target] of overrides) {
       const isDeclaredConstant = declaredConstants.has(name);
-      const visibleSymbol = linked.root.visible.get(name);
-      const isVisibleDefinition = visibleSymbol?.kind === "Definition";
+      let visibleDefArity: number | undefined;
+      let isVisibleDefinition = false;
+      if (!isDeclaredConstant) {
+        if (linked.getRootDefinitionArity !== undefined) {
+          visibleDefArity = linked.getRootDefinitionArity(name);
+          isVisibleDefinition = visibleDefArity !== undefined;
+        } else {
+          const visibleSymbol = linked.root.visible.get(name);
+          isVisibleDefinition = visibleSymbol?.kind === "Definition";
+          visibleDefArity = visibleSymbol?.arity;
+        }
+      }
       if (!isDeclaredConstant && !isVisibleDefinition) {
         hasRootOverrideIssue = true;
         break;
@@ -362,13 +396,13 @@ export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): A
       if (
         overrides.has(target) ||
         !isDefined(target) ||
-        (linked.root.visible.get(target)?.kind === "Theorem" && !linked.builtins.has(target))
+        (isRootTheorem(target) && !linked.builtins.has(target))
       ) {
         hasRootOverrideIssue = true;
         break;
       }
       const targetArity = getTargetArity(target);
-      const arity = isDeclaredConstant ? undefined : visibleSymbol?.arity;
+      const arity = isDeclaredConstant ? undefined : visibleDefArity;
       if (arity !== undefined && targetArity !== undefined && targetArity !== arity) {
         hasRootOverrideIssue = true;
         break;
@@ -451,7 +485,10 @@ export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): A
   }
   const constants = new Map<string, Value>();
   const bodyValues = new WeakMap(linked.javaValues);
+  const configuredDefinitions = new Map<string, Definition>();
   const setOperator = (key: string, operator: Builtin) => {
+    const definition = linked.definitions.get(key);
+    if (definition) configuredDefinitions.set(key, definition);
     linked.builtins.set(key, operator);
     linked.definitions.delete(key);
     constants.delete(key);
@@ -474,15 +511,15 @@ export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): A
     if (isNormalized) markNormalized(value);
     for (const key of keys) {
       const arity = getKeyArity(key);
-      const definition = linked.definitions.get(key);
-      // Deviation from TLC: TLC applies a [Mod] value to a <- or a config name only when the body is a literal.
-      if (
-        item.module === linked.root.module.name &&
-        definition?.kind === "Operator" &&
-        arity === 0
-      ) {
-        bodyValues.set(definition.body, value);
-      } else if (arity === 0) constants.set(key, value);
+      if (item.module === linked.root.module.name && arity === 0) {
+        const definition = linked.definitions.get(key);
+        // Deviation from TLC: TLC applies a [Mod] value to a <- or a config name only when the body is a literal.
+        if (definition?.kind === "Operator") {
+          bodyValues.set(definition.body, value);
+          continue;
+        }
+      }
+      if (arity === 0) constants.set(key, value);
       else
         setOperator(key, {
           kind: "Builtin",
@@ -680,5 +717,11 @@ export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): A
     }
   }
   for (const [name, value] of linked.operatorConstants) constants.set(name, value);
-  return { constants, bodyValues, substitutions, overriddenOperatorConstants };
+  return {
+    constants,
+    bodyValues,
+    substitutions,
+    overriddenOperatorConstants,
+    configuredDefinitions,
+  };
 };

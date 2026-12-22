@@ -40,6 +40,7 @@ import {
   ANY_SET,
   createUnsortedCopy,
   isCanonicalPage,
+  MAXIMUM_ARRAY_LENGTH,
   stringToUnits,
   TextUnits,
   truncatePage,
@@ -72,6 +73,7 @@ import {
   isEqualLikeTlc,
   createEnumeratedSet,
   createUnion,
+  createProductSet,
   EMPTY_SET,
   hasTypedModelValues,
   isEnumeratedSet,
@@ -83,7 +85,7 @@ import {
   rankString,
 } from "./values";
 import type { TlcVersion } from "./tlc/version";
-import { getSanyStandardModules } from "./sany/modules";
+import { hasSanyStandardModule } from "./sany/standard-loader";
 import { getCommunityOverrides } from "./community-modules";
 
 const BOOLEAN_SET = createSet([false, true]);
@@ -152,9 +154,17 @@ export const CORE_OPERATORS: Builtin[] = [
   }),
   ...SET_OPERATORS.map((operator) =>
     defineOperator(operator, 2, (args) =>
-      combineSets(operator, getValue(args, 0, operator), getValue(args, 1, operator), undefined),
+      combineSets(
+        operator,
+        getValue(args, 0, operator),
+        getValue(args, 1, operator),
+        isElementOf,
+        undefined,
+      ),
     ),
   ),
+  // Deviation from TLC: a LET INSTANCE can substitute SANY's built-in \X, which has no definition for TLC to evaluate, so TLC throws a NullPointerException.
+  defineBinary("\\X", (left, right) => createProductSet([left, right], undefined)),
   defineOperator("SUBSET", 1, (args) => ({
     kind: "Subset",
     base: getValue(args, 0, "SUBSET"),
@@ -451,6 +461,13 @@ const createSequencesOperators = (version: TlcVersion) => {
       return createTuple(next);
     }),
     defineOperator("Head", 1, (args) => {
+      const first = args[0];
+      if (first instanceof TextUnits && first.length <= MAXIMUM_ARRAY_LENGTH) {
+        if (first.length === 0) {
+          throw new TlaModuleError("Attempted to apply Head to the empty sequence.");
+        }
+        return first.text.charCodeAt(0);
+      }
       const elements = getSequenceArgument(args, 0, HEAD_MESSAGE);
       if (elements.length === 0)
         throw new TlaModuleError("Attempted to apply Head to the empty sequence.");
@@ -502,7 +519,7 @@ const createSequencesOperators = (version: TlcVersion) => {
             const result = test.call([element]);
             if (typeof result !== "boolean") {
               throw new TlaModuleError(
-                `The second argument of SelectSeq should be a boolean-valued operator, but instead it is:\n<Operator ${test.name}>`,
+                `The second argument of SelectSeq should be a boolean-valued operator, but instead it is:\n${prettyPrint(formatValue(test))}`,
               );
             }
             return result;
@@ -619,7 +636,7 @@ export const getJavaOverrides = (
     return [...createTlcTraceOperators(files, getVariableNames), createTraceStateOperator(runtime)];
   }
   if (name === "_JsonTrace") return [createTraceStateOperator(runtime)];
-  if (!getSanyStandardModules(runtime.version).has(name)) return undefined;
+  if (!hasSanyStandardModule(name, runtime.version)) return undefined;
   const operators = getStandardOperators(name, print, runtime, files);
   return name === "Randomization" && operators
     ? [...operators, createRandomSubsetSet(runtime)]

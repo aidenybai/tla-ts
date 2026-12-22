@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { DIST_CLI } from "./cli-harness";
@@ -27,6 +27,341 @@ const writeFacts = (file: string, getText: (check: string) => string, isWrong: b
 };
 
 describe("the CLI with TypeScript files", () => {
+  describe("reports the syntax that Node's stripping rejects as Node does", () => {
+    const getRun = (files: Record<string, string>) => {
+      const directory = copyFixtures("passing");
+      for (const entry of Object.entries(files)) writeFileSync(join(directory, entry[0]), entry[1]);
+      return [getExit(runNode(directory, "a.ts")), getExit(runCli(directory, ["a.ts"]))];
+    };
+
+    it.each([
+      [
+        "a parameter property",
+        "export class Counter {\n  constructor(private readonly start: number) {}\n}\nnew Counter(1);\n",
+      ],
+      ["an exported enum", "export enum Color { Red, Green }\nexport const red = Color.Red;\n"],
+      ["an angle-bracket type assertion", "const a = <number>1;\nconsole.log(a);\n"],
+      ["an exported const enum", "export const enum Color { Red }\n"],
+      ["a namespace", "export namespace N { export const a = 1; }\n"],
+      ["a module keyword", "module M { export type T = 1; }\nconsole.log(1);\n"],
+      ["an import equals declaration", 'import fs = require("fs");\nfs.existsSync(".");\n'],
+      ["an export assignment", "const a = 1;\nexport = a;\n"],
+      ["a regrouping assertion", "declare const a: number;\nexport const b = a + 1 as any * 2;\n"],
+      [
+        "a parameter property outside a constructor implementation",
+        "class C { constructor(public a: number); constructor(a: number) {} }\n",
+      ],
+      [
+        "a parameter property outside a constructor before an enum",
+        "enum E { A }\nfunction f(public a: number) {}\n",
+      ],
+      ["an enum over lines", "export {};\nenum E {\n  A,\n}\nconst x = 1;\n"],
+      ["an enum after tabs", "x\t;\n\tenum E { A }\n\t\ty;\n"],
+      ["a with statement after an enum", "enum E { A }\nwith (Math) {}\n"],
+      ["a function as a loop body", "while (Math.random() > 2) function f() {}\n"],
+      [
+        "a parameter property before a with statement",
+        "class K { m(public a: number) {} }\nwith (Math) {}\n",
+      ],
+      [
+        "a parameter property in a declared class",
+        "declare class C { constructor(public a: number); }\n",
+      ],
+      [
+        "a parameter property in a declared namespace",
+        "declare namespace N { class C { constructor(public a: number); } }\n",
+      ],
+      [
+        "a parameter property in a declared module",
+        'declare module "m" { class C { constructor(private a: number); } }\n',
+      ],
+      [
+        "a parameter property in a global declaration",
+        "export {};\ndeclare global { class C { constructor(public a: number); } }\n",
+      ],
+      [
+        "a parameter property in a function overload",
+        "function f(public a: number): void;\nfunction f(a: number) {}\n",
+      ],
+      [
+        "a parameter property in a method overload",
+        "class C {\n  m(public a: number): void;\n  m(a: number) {}\n}\n",
+      ],
+      [
+        "a parameter property in a declared function",
+        "declare function f(public a: number): void;\n",
+      ],
+      [
+        "a parameter property in an abstract method",
+        "abstract class C { abstract m(public a: number): void; }\n",
+      ],
+      ["a parameter property in a function type", "let x: (public a: number) => void;\n"],
+      [
+        "a parameter property in a constructor type",
+        "type F = new (public a: number) => object;\n",
+      ],
+      ["a parameter property in an interface", "interface I { m(public a: number): void; }\n"],
+      ["a parameter property in a type literal", "type T = { m(public a: number): void };\n"],
+      [
+        "a parameter property in an exported default interface",
+        "export default interface I { m(public a: number): void }\n",
+      ],
+      [
+        "a parameter property in an exported declared function",
+        "export declare function f(public a: number): void;\n",
+      ],
+      [
+        "an enum before a parameter property that Node's parser ignores",
+        "enum E { A }\nexport const f = <T,>(public a: T) => a;\n",
+      ],
+      [
+        "a with statement after one that Node's parser ignores",
+        "export const f = <T,>(a: T) => { with (Math) {} };\nwith (Math) {}\n",
+      ],
+      [
+        "a parameter property in the parameters of an arrow with a return type",
+        "export const f = (a: (public b: number) => void): number => 1;\n",
+      ],
+      [
+        "a with statement in the body of an arrow with a return type",
+        "export const f = (a: number): number => {\n  with (Math) {}\n  return a;\n};\n",
+      ],
+      [
+        "an enum before a with statement that Node's parser ignores in a conditional expression",
+        "enum E { A }\nexport const x = Math.random() > 2 ? (a: number): number => {\n  with (Math) {}\n  return a;\n} : 0;\n",
+      ],
+      [
+        "a with statement in a conditional expression's condition after an enum",
+        "enum E { A }\nexport const x = ((a: number): number => {\n  with (Math) {}\n  return a;\n}) ? 1 : 0;\n",
+      ],
+    ])("reports %s", (_title, source) => {
+      const [node, cli] = getRun({ "a.ts": source });
+      expect(node[0]).toBe(1);
+      expect(cli).toEqual(node);
+    });
+
+    it("reports an enum in an ES module", () => {
+      const [node, cli] = getRun({
+        "package.json": '{ "type": "module" }\n',
+        "a.ts": "export enum Color { Red }\n",
+      });
+      expect(node[1]).not.toContain("triggerUncaughtException");
+      expect(cli).toEqual(node);
+    });
+
+    it.each([
+      ["a declared enum", "declare enum E { A }\nconsole.log(1);\n"],
+      ["a namespace of types", "namespace N { export type T = 1; }\nconsole.log(1);\n"],
+      [
+        "a type-only import equals declaration",
+        'import type fs = require("fs");\nconsole.log(1);\n',
+      ],
+      [
+        "a file with CRLF line endings",
+        "const a: number = 1;\r\nexport const b = (): number => a;\r\n",
+      ],
+      [
+        "a file with a wide character",
+        'const a: string = "中";\nexport const b = (): string => a;\n',
+      ],
+      [
+        "readonly and accessibility modifiers outside parameters",
+        'type T = { readonly a: string; readonly b: readonly number[] };\nclass C {\n  private readonly x = 1;\n  public get y(): number { return this.x; }\n}\nexport const t: T = { a: "", b: [] };\nexport const getY = (): number => new C().y;\n',
+      ],
+      [
+        "generic arrows",
+        'export const id = <T,>(a: T): T => a;\nexport const pair = <A, B>(a: A, b: B): [A, B] => [a, b];\nid(pair(1, "x"));\n',
+      ],
+      [
+        "a parameter property in an arrow's return type",
+        "export const f = (a: number): ((public b: number) => void) => () => {};\n",
+      ],
+      [
+        "a parameter property in a call's type arguments",
+        "const f = <T,>(a?: T) => a;\nf<(public a: number) => void>();\n",
+      ],
+      [
+        "a parameter property in a new expression's type arguments",
+        "class C<T> {}\nnew C<(public a: number) => void>();\n",
+      ],
+      [
+        "a parameter property in a tagged template's type arguments",
+        "const t = (s: TemplateStringsArray) => s;\nt<(public a: number) => void>`x`;\n",
+      ],
+      [
+        "a parameter property in an instantiation expression",
+        "const f = <T,>(a?: T) => a;\nconst g = f<(public a: number) => void>;\nexport const run = () => g();\n",
+      ],
+      [
+        "a parameter property in an extends clause's type arguments",
+        "class B<T> {}\nclass C extends B<(public a: number) => void> {}\n",
+      ],
+      [
+        "a parameter property in an implements clause's type arguments",
+        "interface I<T> {}\nclass C implements I<(public a: number) => void> {}\n",
+      ],
+      [
+        "a parameter property in an infer constraint",
+        "type T<X> = X extends [infer U extends (public a: number) => void] ? U : 1;\n",
+      ],
+      [
+        "a parameter property in an exported interface",
+        "export interface I { m(public a: number): void }\nexport const run = (): number => 1;\n",
+      ],
+      [
+        "a parameter property in an exported type",
+        "export type F = (public a: number) => void;\nexport const run = (): number => 1;\n",
+      ],
+      [
+        "a parameter property in an exported abstract class's abstract method",
+        "export abstract class C { abstract m(public a: number): void; }\nexport const run = (): number => 1;\n",
+      ],
+      [
+        "a parameter property in a type in a conditional expression's arrow",
+        "const g = [].length > 0 ? (a: number): number => {\n  let f: (public b: number) => void;\n  return a;\n} : 0;\nexport const run = (): number => 1;\n",
+      ],
+    ])("runs %s, which Node strips", (_title, source) => {
+      const [node, cli] = getRun({ "a.ts": source });
+      expect(node).toEqual([0, ""]);
+      expect(cli).toEqual(node);
+    });
+
+    it("checks an entry whose exports and typed exit condition it rewrites", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "a.ts"),
+        "export const stop = () => process.exit();\nlet count!: 0 | 1 | 2;\nif ((count as number) === 2) process.exit();\nexport const bump = (by: 0 | 1): number => {\n  if (count >= 2) return (undefined as unknown as { n: number }).n;\n  count = (count + by) as 0 | 1 | 2;\n  return count satisfies number;\n};\n",
+      );
+      const result = runCli(directory, ["a.ts"]);
+      expect(result.status).toBe(14);
+      expect(result.stdout).toContain(
+        "\"bump throws: TypeError: Cannot read properties of undefined (reading 'n') (arguments <<0>>, at a.ts:4)\"\nError: The behavior up to this point is:\nState 1: <Initial predicate>\ncount = 1\n\nState 2: <bump(1) ",
+      );
+    });
+
+    it.each([
+      [
+        "a wide character on the line before the span",
+        'const a = "中";\nenum E { A }\n',
+        'const a = "中";\nenum E { A }\n^^^^^^^^^^^^',
+      ],
+      [
+        "a wide character on the line after the span",
+        'enum E { A }\nconst a = "中";\n',
+        'enum E { A }\n^^^^^^^^^^^^\nconst a = "中";',
+      ],
+      [
+        "a wide character after the span on its line",
+        'enum E { A }; const a = "中";\n',
+        'enum E { A }; const a = "中";\n^^^^^^^^^^^^',
+      ],
+      [
+        "wide characters on the lines of a span over lines",
+        'const a = "中"; enum E {\n  A = "中".length,\n  B }\n',
+        '  > const a = "中"; enum E {\n      A = "中".length,\n  >   B }',
+      ],
+      ["CRLF line endings", "x;\r\nenum E { A }\r\ny;\r\n", "x;\nenum E { A }\n^^^^^^^^^^^^\ny;\r"],
+      [
+        "CRLF line endings and a span over lines",
+        "x;\r\nenum E {\r\n  A }\r\ny;\r\n",
+        "    x;\n  > enum E {\n  >   A }\n    y;\r",
+      ],
+    ])("prints Node's frame for an error in a file with %s", (_title, source, frame) => {
+      const [node, cli] = getRun({ "a.ts": source });
+      expect(node[1]).toContain(`\n${frame}\n\nSyntaxError`);
+      expect(cli).toEqual(node);
+    });
+
+    it.each([
+      ["a wide character before the span on its line", 'const a = "中"; enum E { A }\n'],
+      ["a lone CR before the span's line", "x;\ry;\nenum E { A }\n"],
+      ["a line separator before the span's line", "x;\u2028y;\nenum E { A }\n"],
+    ])("says it can't print Node's frame for an error in a file with %s", (_title, source) => {
+      const [node, cli] = getRun({ "a.ts": source });
+      expect(node[0]).toBe(1);
+      expect(cli[1]).toContain("tla-ts can't print Node's code frame");
+    });
+
+    it.each([
+      ["a parameter property", "a generic arrow", "export const f = <T,>(public a: T) => a;\n"],
+      [
+        "a `with` statement",
+        "a generic arrow",
+        "export const f = <T,>(a: T) => { with (Math) {} };\n",
+      ],
+      [
+        "a declaration as a statement body",
+        "a generic arrow",
+        "export const f = <T,>(a: T) => { if (a) function g() {} };\n",
+      ],
+      [
+        "a `with` statement",
+        "a generic arrow",
+        "export const f = async <T,>(a: T) => { with (Math) {} };\n",
+      ],
+      [
+        "a parameter property",
+        "an exported TypeScript declaration",
+        "export abstract class C { m(public a: number) {} }\n",
+      ],
+      [
+        "a `with` statement",
+        "an arrow with a return type in a conditional expression",
+        "export const x = Math.random() > 2 ? (a: number): number => {\n  with (Math) {}\n  return a;\n} : 0;\n",
+      ],
+    ])("says it can't tell how Node treats %s inside %s", (syntax, region, source) => {
+      const [node, cli] = getRun({ "a.ts": source });
+      expect(node[1]).not.toContain("ERR_INVALID_TYPESCRIPT_SYNTAX");
+      expect(cli[1]).toContain(`tla-ts can't tell how Node treats ${syntax} inside ${region}`);
+    });
+  });
+
+  describe("reports a stripping error that Node prints in another format without crashing", () => {
+    const write = (entry: string, imported: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "a.ts"), entry);
+      writeFileSync(join(directory, "b.ts"), imported);
+      return directory;
+    };
+    const entry = `import { Color } from "./b.ts"; // ${"x".repeat(62)}\nexport const getColor = () => Color.Red;\n`;
+    const message = "TypeScript enum is not supported in strip-only mode";
+
+    it("reports an imported file's error as Node does", () => {
+      const directory = write(
+        entry,
+        `// ${"padding ".repeat(9)}\nexport enum Color { Red, Green }\n`,
+      );
+      const node = runNode(directory, "a.ts");
+      expect(node.status).toBe(1);
+      expect(node.stderr).toContain(message);
+      const result = runCli(directory, ["a.ts"]);
+      expect(result.status).not.toBe(0);
+      expect(result.stderr).toContain(message);
+      expect(result.stderr).not.toContain("RangeError");
+    });
+
+    it("agrees with Node where the imported file strips", () => {
+      const directory = write(
+        entry,
+        `// ${"padding ".repeat(9)}\nexport const Color = { Red: 0 };\n`,
+      );
+      const node = getExit(runNode(directory, "a.ts"));
+      expect(node).toEqual([0, ""]);
+      expect(getExit(runCli(directory, ["a.ts"]))).toEqual(node);
+    });
+
+    it("reports an entry's error that spans lines as Node does", () => {
+      const directory = write("const pad = 1;\nif (pad) {\n        enum Color {\nRed }\n}\n", "");
+      const node = runNode(directory, "a.ts");
+      expect(node.status).toBe(1);
+      expect(node.stderr).toContain(message);
+      const result = runCli(directory, ["a.ts"]);
+      expect(result.status).not.toBe(0);
+      expect(result.stderr).toContain(message);
+      expect(result.stderr).not.toContain("RangeError");
+    });
+  });
+
   describe("parses a file of a long chain of JSDoc types as Node does", () => {
     const getScript = (expected: number) =>
       `${Array.from({ length: 3000 }, (_value, index) => `/** @typedef {Kind${index + 1} | ${index}} Kind${index} */`).join("\n")}\n/** @typedef {3000} Kind3000 */\n/** @type {Kind0} */\nconst kind = [0].length - 1;\nif (kind !== ${expected}) throw new RangeError("kind " + kind);\n`;
@@ -48,19 +383,51 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
-  it("stops under Bun, whose globals aren't Node's", () => {
-    const directory = copyFixtures("passing");
-    writeFileSync(
-      join(directory, "global.mjs"),
-      'if (typeof Object.getOwnPropertyDescriptor(globalThis, "process").get !== "function") throw new Error("data");\n',
-    );
-    expect(runNode(directory, "global.mjs").status).toBe(0);
-    const result = spawnSync("bun", [SOURCE_CLI, "global.mjs"], {
-      cwd: directory,
-      encoding: "utf8",
+  describe("checks under Bun the realm that the build recorded on Node", () => {
+    const writeGlobal = (comparison: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "global.mjs"),
+        `if (typeof Object.getOwnPropertyDescriptor(globalThis, "process").get ${comparison} "function") throw new Error("data");\n`,
+      );
+      return directory;
+    };
+    const runBun = (directory: string, args: string[]) =>
+      spawnSync("bun", args, { cwd: directory, encoding: "utf8" });
+
+    it("agrees with Node where Bun's own globals differ", () => {
+      const directory = writeGlobal("!==");
+      expect(runNode(directory, "global.mjs").status).toBe(0);
+      expect(runBun(directory, ["global.mjs"]).status).toBe(1);
+      const result = runBun(directory, [DIST_CLI, "global.mjs"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
     });
-    expect(result.status).not.toBe(1);
-    expect(result.stderr).toMatch(/tla-ts can't record the host on Bun \d/);
+
+    it("rejects another result", () => {
+      const directory = writeGlobal("===");
+      const result = runBun(directory, [DIST_CLI, "global.mjs"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "global.mjs")));
+      expect(result.status).toBe(1);
+    });
+
+    it("finds a violated invariant", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "counter.ts"),
+        "let count = 0;\nexport const increment = () => { count = Math.min(3, count + 1); };\nexport const small = () => count < 3;\n",
+      );
+      const result = runBun(directory, [DIST_CLI, "counter.ts"]);
+      expect(result.status).toBe(12);
+      expect(result.stdout).toContain("Invariant small is violated");
+      expect(result.stdout).toContain("4 distinct states found");
+    });
+
+    it("stops where no build recorded a realm", () => {
+      const result = runBun(writeGlobal("!=="), [SOURCE_CLI, "global.mjs"]);
+      expect(result.status).not.toBe(1);
+      expect(result.stderr).toMatch(/tla-ts can't record the host on Bun \d/);
+    });
   });
 
   describe.each([
@@ -866,6 +1233,90 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("renders Solid's renderToStringAsync, whose timeout timer Node fires only once nothing else is left", () => {
+    const getScript = (fetch: string, expected: string, timeout: number) =>
+      `import { createResource, Suspense } from "solid-js";
+import { createComponent, escape, renderToStringAsync, ssr } from "solid-js/web";
+
+const getUser = async (id) => {
+  ${fetch};
+  return \`user \${id}\`;
+};
+const User = (props) => {
+  const [user] = createResource(() => props.id, getUser);
+  return ssr(["<li>", "</li>"], escape(user()));
+};
+const html = await renderToStringAsync(
+  () =>
+    ssr(["<ul>", "</ul>"], escape(createComponent(Suspense, {
+      get fallback() {
+        return ssr("<li>loading</li>");
+      },
+      get children() {
+        return [createComponent(User, { id: 1 }), createComponent(User, { id: 2 })];
+      },
+    }))),
+  { timeoutMs: ${timeout} },
+).catch(String);
+const seen = html.split("<script>")[0];
+if (seen !== "${expected}") throw new Error(seen);
+`;
+    const getDirectory = () => {
+      const directory = copyFixtures("passing");
+      mkdirSync(join(directory, "node_modules"));
+      symlinkSync(
+        join(import.meta.dirname, "../../node_modules/solid-js"),
+        join(directory, "node_modules/solid-js"),
+      );
+      return directory;
+    };
+
+    it("agrees with Node where the resources settle through promises, before the timer is due", () => {
+      const directory = getDirectory();
+      const fetch = "await Promise.resolve()";
+      writeFileSync(
+        join(directory, "main.mjs"),
+        getScript(fetch, "<ul><li>user 1</li><li>user 2</li></ul>", 30_000),
+      );
+      expect(getExit(runNode(directory, "main.mjs"))).toEqual([0, ""]);
+      expect(getExit(runCli(directory, ["main.mjs"]))).toEqual([0, ""]);
+      writeFileSync(
+        join(directory, "main.mjs"),
+        getScript(fetch, "<ul><li>user 1</li><li>user 1</li></ul>", 30_000),
+      );
+      const wrong = runCli(directory, ["main.mjs"]);
+      expect(getExit(wrong)).toEqual(getExit(runNode(directory, "main.mjs")));
+      expect(wrong.status).toBe(1);
+    });
+
+    it("agrees with Node where a resource never settles and the timer fires", () => {
+      const directory = getDirectory();
+      const fetch = "await new Promise(() => {})";
+      writeFileSync(join(directory, "main.mjs"), getScript(fetch, "renderToString timed out", 50));
+      expect(getExit(runNode(directory, "main.mjs"))).toEqual([0, ""]);
+      expect(getExit(runCli(directory, ["main.mjs"]))).toEqual([0, ""]);
+      writeFileSync(join(directory, "main.mjs"), getScript(fetch, "<ul><li>loading</li></ul>", 50));
+      const wrong = runCli(directory, ["main.mjs"]);
+      expect(getExit(wrong)).toEqual(getExit(runNode(directory, "main.mjs")));
+      expect(wrong.status).toBe(1);
+    });
+
+    it("stops where a resource waits on a timer of its own, which races the timeout on Node's clock", () => {
+      const directory = getDirectory();
+      writeFileSync(
+        join(directory, "main.mjs"),
+        getScript(
+          "await new Promise((resolve) => setTimeout(resolve, 10))",
+          "<ul><li>user 1</li><li>user 2</li></ul>",
+          30_000,
+        ),
+      );
+      expect(runCli(directory, ["main.mjs"]).stdout).toContain(
+        "tla-ts can't tell when Node fires a timer of a delay among other tasks, which its clock decides",
+      );
+    });
+  });
+
   describe("takes each way of a loop that waits on the host's clock", () => {
     const getScript = (most: number) =>
       `const start = performance.now();\nlet spins = 0;\nwhile (spins < ${most} && performance.now() - start < 1000) spins += 1;\nif (spins > 3) throw new Error("spins");\n`;
@@ -1279,6 +1730,127 @@ registerHooks({
     expect(getExit(run)).toEqual([0, ""]);
   });
 
+  describe("converts each substitution of a template with ToString, as Node does", () => {
+    const getText = (check: string) =>
+      `const o = { valueOf() { return 1; }, toString() { return "two"; } };\nlet symbol;\ntry {\n  \`\${Symbol("s")}\`;\n} catch (error) {\n  symbol = [error instanceof TypeError, error.message].join(":");\n}\nconst facts = [\`a\${o}b\`, "a" + o + "b", \`\${o}\${o}\`, \`\${10n ** 20n}\`, \`\${-0}|\${[1, [2, 3]]}|\${null}\${undefined}\`, symbol].join("|");\n${check}\n`;
+
+    it("agrees with Node", () => {
+      const directory = writeFacts("template.mjs", getText, false);
+      expect(runNode(directory, "template.mjs").status).toBe(0);
+      expect(getExit(runCli(directory, ["template.mjs"]))).toEqual([0, ""]);
+    });
+
+    it("rejects another result", () => {
+      const directory = writeFacts("template.mjs", getText, true);
+      const result = runCli(directory, ["template.mjs"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "template.mjs")));
+      expect(result.status).toBe(1);
+    });
+  });
+
+  describe("throws the program's RangeError for a string past V8's maximum length", () => {
+    describe.each([
+      ["+", "s = s + s"],
+      ["+=", "s += s"],
+      ["a template", "s = `${s}${s}`"],
+      ["a template, before its next substitution", 's = `${s}${s}${(i -= 0.25, "")}`'],
+      ["join", 's = [s, s].join("")'],
+      ["join with its default separator", "s = [s, s].join()"],
+      ["concat", "s = s.concat(s)"],
+      ["repeat", "s = s.repeat(2)"],
+      ["padStart", "s = s.padStart(s.length * 2, s)"],
+      ["padEnd", "s = s.padEnd(s.length * 2, s)"],
+    ])("built by %s", (_name, step) => {
+      const getText = (check: string) =>
+        `let s = "x";\nlet i = 0;\nlet facts;\ntry {\n  for (; i < 40; i++) ${step};\n} catch (error) {\n  facts = [i, s.length, error instanceof RangeError, error.message].join("|");\n}\n${check}\n`;
+
+      it("agrees with Node", () => {
+        const directory = writeFacts("long.mjs", getText, false);
+        expect(runNode(directory, "long.mjs").status).toBe(0);
+        expect(getExit(runCli(directory, ["long.mjs"]))).toEqual([0, ""]);
+      });
+
+      it("rejects another result", () => {
+        const directory = writeFacts("long.mjs", getText, true);
+        const result = runCli(directory, ["long.mjs"]);
+        expect(getExit(result)).toEqual(getExit(runNode(directory, "long.mjs")));
+        expect(result.status).toBe(1);
+      });
+    });
+
+    describe("pads, repeats and joins as Node does at and past the maximum length", () => {
+      const getText = (check: string) =>
+        `const get = (make) => {\n  try {\n    const made = make();\n    return made.length > 64 ? \`\${made.length}\` : made;\n  } catch (error) {\n    return \`\${error.constructor.name}:\${error.message}\`;\n  }\n};\nconst facts = [\n  get(() => "x".padEnd(2 ** 30, "")),\n  get(() => "x".padStart(Infinity, "")),\n  get(() => "ab".padStart(5)),\n  get(() => "ab".padEnd(5, "xy")),\n  get(() => "ab".padEnd(NaN, "xy")),\n  get(() => "x".padEnd(2 ** 29 - 24)),\n  get(() => "x".padEnd(2 ** 30)),\n  get(() => "x".padStart(Infinity)),\n  get(() => "ab".repeat(0)),\n  get(() => "".repeat(2 ** 40)),\n  get(() => "ab".repeat(2.7)),\n  get(() => "ab".repeat(NaN)),\n  get(() => "ab".repeat(-0.5)),\n  get(() => "x".repeat(2 ** 29 - 24)),\n  get(() => "x".repeat(2 ** 29)),\n  get(() => "x".repeat(-1)),\n  get(() => "x".repeat(Infinity)),\n  get(() => [1, null, undefined, true, "a", , -0, 2.5, NaN].join("-")),\n  get(() => [].join()),\n  get(() => [{ toString: () => "o" }, "p"].join("")),\n  get(() => {\n    const array = ["a", "b"];\n    Object.defineProperty(array, 1, { get: () => "g" });\n    return array.join("+");\n  }),\n  get(() => ["x".repeat(2 ** 28), "x".repeat(2 ** 28)].join("")),\n].join("|");\n${check}\n`;
+
+      it("agrees with Node", () => {
+        const directory = writeFacts("edges.mjs", getText, false);
+        expect(runNode(directory, "edges.mjs").status).toBe(0);
+        expect(getExit(runCli(directory, ["edges.mjs"]))).toEqual([0, ""]);
+      });
+
+      it("rejects another result", () => {
+        const directory = writeFacts("edges.mjs", getText, true);
+        const result = runCli(directory, ["edges.mjs"]);
+        expect(getExit(result)).toEqual(getExit(runNode(directory, "edges.mjs")));
+        expect(result.status).toBe(1);
+      });
+    });
+
+    it("stops where Node prints the uncaught error at its operator", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "long.mjs"),
+        'let s = "x";\nfor (let i = 0; i < 40; i++) s = s + s;\nconsole.log(s.length);\n',
+      );
+      const result = runCli(directory, ["long.mjs"]);
+      expect([0, 1]).not.toContain(result.status);
+      expect(result.stdout).toContain(
+        "tla-ts can't print what Node prints for this uncaught exception",
+      );
+    });
+  });
+
+  it.each([
+    ["localeCompare", 's.localeCompare("x")', 134217729],
+    ['split("")', 's.split("")', 134217729],
+    ['split("x")', 's.split("x")', 134217730],
+  ])(
+    "stops where %s makes a sequence longer than V8's array limit",
+    (_name, expression, length) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "long.mjs"),
+        `const s = "x".repeat(2 ** 27 + 1);\ntry {\n  ${expression};\n} catch {}\n`,
+      );
+      const result = runCli(directory, ["long.mjs"]);
+      expect([0, 1]).not.toContain(result.status);
+      expect(result.stderr).toContain(
+        `tla-ts can't hold a sequence of ${length} elements, which holds at most 134217728`,
+      );
+    },
+  );
+
+  describe.each([
+    ["with a limit", 's.split("x", 3).length, s.split("", 2).join("+"), s.split("x", 0).length'],
+    ["on a separator it doesn't hold", 's.split("y").length'],
+  ])("splits a string past V8's array limit as Node does %s", (_name, expressions) => {
+    const getText = (check: string) =>
+      `const s = "x".repeat(2 ** 27 + 1);\nconst facts = [${expressions}].join("|");\n${check}\n`;
+
+    it("agrees with Node", () => {
+      const directory = writeFacts("long.mjs", getText, false);
+      expect(runNode(directory, "long.mjs").status).toBe(0);
+      expect(getExit(runCli(directory, ["long.mjs"]))).toEqual([0, ""]);
+    });
+
+    it("rejects another result", () => {
+      const directory = writeFacts("long.mjs", getText, true);
+      const result = runCli(directory, ["long.mjs"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "long.mjs")));
+      expect(result.status).toBe(1);
+    });
+  });
+
   describe.each(["cjs", "mjs"])(
     "runs a .%s file of thousands of function declarations as Node does",
     (extension) => {
@@ -1301,4 +1873,36 @@ registerHooks({
       });
     },
   );
+});
+
+describe("the CLI where V8 has no Uint8Array base64 methods, as on Node 24", () => {
+  const COUNTER =
+    "let count = 0;\n\nexport const increment = () => {\n  count += 1;\n};\n\nexport const small = () => count < 3;\n";
+  const runCounter = (directory: string, units: string, nodeArgs: string[]) =>
+    spawnSync(process.execPath, [...nodeArgs, DIST_CLI, "-noGenerateSpecTE", "counter.ts"], {
+      cwd: directory,
+      encoding: "utf8",
+      env: { ...process.env, TLA_TS_NO_MODULE_UNITS: "", TLA_TS_UNIT_DIR: units },
+    });
+  const getReport = (result: ReturnType<typeof runCounter>) => [
+    result.status,
+    result.stdout.replace(/^(Starting|Finished|Running).*$/gm, ""),
+  ];
+  const directory = copyFixtures("passing");
+  writeFileSync(join(directory, "counter.ts"), COUNTER);
+  const units = join(directory, "units");
+  mkdirSync(units);
+  const withoutBase64 = runCounter(directory, units, ["--no-js-base-64"]);
+
+  it("finds the violated invariant that it finds with them", () => {
+    expect(withoutBase64.status, withoutBase64.stderr).toBe(12);
+    expect(withoutBase64.stdout).toContain("Invariant small is violated");
+    expect(getReport(withoutBase64)).toEqual(
+      getReport(runCounter(directory, join(directory, "fresh-units"), [])),
+    );
+  });
+
+  it("writes module units that a run with them reads back", () => {
+    expect(getReport(runCounter(directory, units, []))).toEqual(getReport(withoutBase64));
+  });
 });

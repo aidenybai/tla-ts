@@ -8,6 +8,7 @@ import {
   type OperatorDefinition,
   type SourceLocation,
 } from "./ast";
+import { getKindString } from "./builtins";
 import type { PlainRecord } from "./plain-module";
 import { getKeyName } from "./resolve";
 import type {
@@ -42,10 +43,12 @@ import {
 } from "./dependencies";
 import {
   createEnvironment,
+  LayeredDefinitions,
   type ResolvedModuleOperator,
   type RuntimeInvariant,
 } from "./environment";
 import {
+  createUnexpectedError,
   TlaConfigError,
   TlaEvaluationError,
   TlaModuleError,
@@ -78,6 +81,7 @@ import {
   type Scope,
   type StartupModule,
   type State,
+  type SymbolicEvaluation,
 } from "./evaluate";
 import { getRootKey } from "./root-key";
 import { describeNode, describeRange } from "./describe-expression";
@@ -135,6 +139,15 @@ import {
 } from "./tlc/messages";
 import { createTlcOrder } from "./tlc/order";
 import type { WorkerProgram } from "./typescript/spec/worker-program";
+import {
+  computeStartupCacheKey,
+  isDiskUnitCacheEnabled,
+  loadStartupValuesImage,
+  saveStartupValuesImage,
+} from "./typescript/spec/module-unit";
+import { STEP_ENGINE_MODE } from "./step-engine/mode";
+import { createStateDecoder, createStateEncoder } from "./transfer";
+import { getBodyModule } from "./lazy-body";
 import type { Natives } from "./js-tla-native";
 import type { SuccessorWorkerLauncher } from "./successor-workers";
 import type { ParsedSource } from "./sany/parse";
@@ -149,13 +162,20 @@ import {
   formatValue,
   freezeStringOrder,
   getModelValues,
+  getRankedCount,
+  getRankedStrings,
   getSetBound,
+  getValueFlags,
   getWrittenPairs,
   hasTypedModelValues,
   isEqualLikeTlc,
   isFunctionValue,
+  isLazyValueExpanded,
   isUpdatedElementOf,
+  markNormalized,
   normalizeDeeply,
+  raiseValueFlags,
+  rankString,
   setAliasedState,
   setAliasName,
   resetStringOrder,
@@ -223,6 +243,8 @@ interface EnvironmentSettings
   localFacts?: LocalFacts;
   onLocalFacts?: (local: LocalFacts) => void;
   isStringOrderFrozen?: boolean;
+  /** Evaluates with symbols in values, for the proof of a compiled spec. */
+  symbolic?: SymbolicEvaluation;
 }
 
 interface NamedExpression {
@@ -320,7 +342,10 @@ const hasBodyValue = (definition: Definition, environment: Environment) =>
 // TLC's defns holds the definition a configuration file substitutes for a name, not the value processConstantDefns stored for it.
 const getConstantValue = (key: string, definition: Definition, environment: Environment) => {
   if (environment.constants.has(key)) return environment.constants.get(key);
-  return hasBodyValue(definition, environment) || environment.substitutions.has(key)
+  if (environment.substitutions.has(key)) return undefined;
+  if (environment.evaluatedOverrides.has(definition))
+    return getLookupValue(definition, environment);
+  return hasBodyValue(definition, environment) || environment.evaluatedSubstitutes.has(definition)
     ? undefined
     : getStartupValue(definition, environment);
 };
@@ -332,6 +357,16 @@ const formatBuiltin = (builtin: Builtin) =>
   builtin.signature === undefined
     ? formatValue(builtin.evaluate([]))
     : `<Java Method: ${builtin.signature}>`;
+
+// TLC prints the value with Value#toString, which sorts a set and can't compare elements such as 1 and "s".
+const formatConfigValue = (value: Value) => {
+  try {
+    return formatValue(value);
+  } catch (error) {
+    if (!(error instanceof TlaEvaluationError)) throw error;
+    throw createUnexpectedError(error.message);
+  }
+};
 
 const getConfigDefinition = (kind: string, name: string, environment: Environment) => {
   const key = environment.rootKeys.get(name);
@@ -361,7 +396,7 @@ const getConfigPredicate = (kind: string, name: string, environment: Environment
     ? getConstantValue(key, definition, environment)
     : environment.constants.get(key);
   if (value !== undefined && value !== true) {
-    throw new TlaConfigError(`The ${kind} of ${name} is equal to ${formatValue(value)}`);
+    throw new TlaConfigError(`The ${kind} of ${name} is equal to ${formatConfigValue(value)}`);
   }
   return value === undefined ? definition : undefined;
 };
@@ -381,24 +416,257 @@ interface StartupSpecification {
   javaOverrides: JavaOverride[];
 }
 
+export interface StartupCacheSession {
+  readonly cachedInitialStates: Value[][] | undefined;
+  readonly canSaveInitialStates: boolean;
+  readonly save: (initialStates?: readonly Value[][]) => void;
+}
+
 export const reportStartup = (
   specification: StartupSpecification,
   config: ModelConfig,
   onProgress: CheckOptions["onProgress"],
   enumerateCompiled?: StartupEnumerator,
-) => {
+  useStartupCache = true,
+  deferSave = false,
+): StartupCacheSession | undefined => {
   const environment = specification.environment;
-  environment.runtime.warn = (code, text) => onProgress?.({ kind: "warning", code, text });
+  let startupWarnings = 0;
+  environment.runtime.warn = (code, text) => {
+    startupWarnings++;
+    onProgress?.({ kind: "warning", code, text });
+  };
   onProgress?.({ kind: "parsed" });
   for (const override of specification.javaOverrides)
     onProgress?.({ kind: "java-override", ...override });
-  evaluateStartupDefinitions(specification.startupModules, environment, { enumerateCompiled });
+
+  const cacheKey =
+    useStartupCache &&
+    isDiskUnitCacheEnabled() &&
+    environment.programCodeCacheKey !== undefined &&
+    environment.coverage === undefined &&
+    environment.callStack === undefined &&
+    STEP_ENGINE_MODE !== "differential"
+      ? computeStartupCacheKey(
+          environment.programCodeCacheKey,
+          JSON.stringify([
+            config,
+            environment.runtime.version,
+            getSetBound(),
+            isLazyValueExpanded(),
+            getRankedCount(),
+            environment.facts.definitions.length,
+            environment.isCodeGenerationAllowed,
+            environment.variables,
+          ]),
+        )
+      : undefined;
+
+  let loadedFromCache = false;
+  let cachedInitialStates: Value[][] | undefined;
+  if (cacheKey !== undefined) {
+    const image = loadStartupValuesImage(cacheKey);
+    if (image !== undefined) {
+      const factDefs = environment.facts.definitions;
+      let valid = true;
+      for (let i = 0; i < image.entries.length; i++) {
+        const [defId, name, mod] = image.entries[i];
+        const def = factDefs[defId];
+        if (def === undefined || def.name !== name || (getBodyModule(def) ?? "") !== mod) {
+          valid = false;
+          break;
+        }
+      }
+      const hasValidInitShape =
+        image.initialStateCount === 0 ||
+        (image.initialStateCount > 0 && image.initialStateWidth === environment.variables.length);
+      if (valid && hasValidInitShape) {
+        try {
+          const totalWidth =
+            image.entries.length + image.initialStateCount * image.initialStateWidth;
+          const decoded =
+            createStateDecoder(
+              totalWidth,
+              true,
+            )({
+              words: image.words,
+              strings: image.strings,
+              count: image.count,
+            })[0] ?? [];
+          if (decoded.length === totalWidth) {
+            for (let i = 0; i < image.addedStrings.length; i++) {
+              rankString(image.addedStrings[i]);
+            }
+            if (image.valueFlags !== 0) raiseValueFlags(image.valueFlags);
+            for (let i = 0; i < image.entries.length; i++) {
+              const defId = image.entries[i][0];
+              const value = decoded[i];
+              markNormalized(value);
+              environment.startupValues[defId] = value;
+              environment.preparedStartup[defId] = undefined;
+              if (environment.releaseExportInput !== undefined) {
+                environment.releaseExportInput(factDefs[defId]);
+              }
+            }
+            if (image.initialStateCount > 0 && image.initialStateWidth > 0) {
+              const width = image.initialStateWidth;
+              const states: Value[][] = [];
+              let offset = image.entries.length;
+              for (let s = 0; s < image.initialStateCount; s++) {
+                // eslint-disable-next-line unicorn/no-new-array
+                const state = new Array<Value>(width);
+                for (let v = 0; v < width; v++) {
+                  const item = decoded[offset++];
+                  markNormalized(item);
+                  state[v] = item;
+                }
+                states.push(state);
+              }
+              cachedInitialStates = states;
+            }
+            loadedFromCache = true;
+          }
+        } catch {
+          // Corrupt or incompatible startup snapshot; fall back to normal evaluation.
+        }
+      }
+    }
+  }
+
+  const beforePrinted = environment.runtime.printed;
+  const beforeRankedCount = getRankedCount();
+  const beforeWarnings = startupWarnings;
+  environment.runtime.usedStartupRandom = false;
+  const evaluatedIds = cacheKey !== undefined && !loadedFromCache ? [] : undefined;
+  environment.recordedStartupIds = evaluatedIds;
+  try {
+    evaluateStartupDefinitions(specification.startupModules, environment, {
+      enumerateCompiled,
+    });
+  } finally {
+    environment.recordedStartupIds = undefined;
+  }
+
+  const isStartupClean = () =>
+    cacheKey !== undefined &&
+    evaluatedIds !== undefined &&
+    evaluatedIds.length > 0 &&
+    environment.runtime.printed === beforePrinted &&
+    !environment.runtime.usedStartupRandom &&
+    startupWarnings === beforeWarnings &&
+    environment.startupErrors.every((err) => err === undefined) &&
+    environment.runtime.registers.size === 0 &&
+    environment.runtime.namedRegisters.size === 0 &&
+    environment.runtime.properties.size === 0 &&
+    environment.runtime.possibleCounts.size === 0;
+
+  let saved = false;
+  const saveSnapshot = (initialStates?: readonly Value[][]) => {
+    if (saved || !isStartupClean()) return;
+    saved = true;
+    const factDefs = environment.facts.definitions;
+    const candidateEntries: [number, string, string][] = [];
+    const candidateValues: Value[] = [];
+    const seen = new Set<number>();
+    for (let i = 0; i < evaluatedIds!.length; i++) {
+      const defId = evaluatedIds![i];
+      if (seen.has(defId)) continue;
+      seen.add(defId);
+      const val = environment.startupValues[defId];
+      if (val === undefined) continue;
+      if (
+        typeof val === "object" &&
+        val.kind === "FilteredSet" &&
+        val.enumerateCompiled !== undefined
+      ) {
+        continue;
+      }
+      const def = factDefs[defId];
+      if (def === undefined) continue;
+      candidateEntries.push([defId, def.name, getBodyModule(def) ?? ""]);
+      candidateValues.push(val);
+    }
+    const width = environment.variables.length;
+    const canIncludeInit =
+      initialStates !== undefined &&
+      initialStates.length > 0 &&
+      initialStates.length <= 256 &&
+      width > 0;
+    const startupCount = candidateValues.length;
+    if (canIncludeInit) {
+      for (let s = 0; s < initialStates.length; s++) {
+        const state = initialStates[s];
+        for (let v = 0; v < width; v++) candidateValues.push(state[v]);
+      }
+    }
+    if (candidateValues.length > 0) {
+      for (let i = 0; i < candidateValues.length; i++) markNormalized(candidateValues[i]);
+      const encoder = createStateEncoder({ allowObservedEnumerated: true });
+      const kept = encoder.encodeEach(candidateValues);
+      if (kept.length > 0) {
+        const keptStartup: [number, string, string][] = [];
+        let keptInitValues = 0;
+        for (let i = 0; i < kept.length; i++) {
+          const idx = kept[i];
+          if (idx < startupCount) keptStartup.push(candidateEntries[idx]);
+          else keptInitValues++;
+        }
+        const expectedInitValues = canIncludeInit ? initialStates.length * width : 0;
+        if (canIncludeInit && keptInitValues === expectedInitValues) {
+          const encoded = encoder.finish();
+          saveStartupValuesImage(cacheKey!, {
+            entries: keptStartup,
+            words: encoded.words,
+            strings: encoded.strings,
+            count: encoded.count,
+            addedStrings: getRankedStrings(beforeRankedCount),
+            valueFlags: getValueFlags(),
+            initialStateCount: initialStates.length,
+            initialStateWidth: width,
+          });
+          return;
+        }
+        if (canIncludeInit && keptInitValues > 0) {
+          // Some initial state value was unencodable; re-encode startup values only.
+          const startupOnly = createStateEncoder({ allowObservedEnumerated: true });
+          const keptOnly = startupOnly.encodeEach(candidateValues.slice(0, startupCount));
+          if (keptOnly.length > 0) {
+            const encodedOnly = startupOnly.finish();
+            saveStartupValuesImage(cacheKey!, {
+              entries: keptOnly.map((idx) => candidateEntries[idx]),
+              words: encodedOnly.words,
+              strings: encodedOnly.strings,
+              count: encodedOnly.count,
+              addedStrings: getRankedStrings(beforeRankedCount),
+              valueFlags: getValueFlags(),
+              initialStateCount: 0,
+              initialStateWidth: 0,
+            });
+          }
+          return;
+        }
+        const encoded = encoder.finish();
+        saveStartupValuesImage(cacheKey!, {
+          entries: keptStartup,
+          words: encoded.words,
+          strings: encoded.strings,
+          count: encoded.count,
+          addedStrings: getRankedStrings(beforeRankedCount),
+          valueFlags: getValueFlags(),
+          initialStateCount: 0,
+          initialStateWidth: 0,
+        });
+      }
+    }
+  };
+
   for (const name of config.invariants) {
     const definition = getConfigPredicate("invariant", name, environment);
     if (!definition) {
       onProgress?.({ kind: "constant-level-invariant", name });
       continue;
     }
+    if (loadedFromCache) continue;
     const levels = environment.sanyLevels.analyzeDefinition(definition, new Map());
     if (levels.level >= ACTION_LEVEL) {
       const note =
@@ -414,6 +682,14 @@ export const reportStartup = (
       );
     }
   }
+  if (!deferSave) saveSnapshot();
+  return cacheKey !== undefined
+    ? {
+        cachedInitialStates,
+        canSaveInitialStates: deferSave && !loadedFromCache && isStartupClean(),
+        save: saveSnapshot,
+      }
+    : undefined;
 };
 
 const getConjuncts = (expression: Expression, environment: Environment): Expression[] => {
@@ -446,7 +722,7 @@ const isTrueValue = (
       ? formatBuiltin(builtin)
       : value === undefined
         ? undefined
-        : formatValue(value);
+        : formatConfigValue(value);
   if (description === undefined) return false;
   const name =
     getReferenceName(reference, key, environment) ?? getKeyName(reference.writtenKey ?? key);
@@ -535,7 +811,7 @@ const getSpecification = (
       );
   if (value !== undefined) {
     throw new TlaConfigError(
-      `The value of ${config.specification} is equal to ${formatValue(value)}`,
+      `The value of ${config.specification} is equal to ${formatConfigValue(value)}`,
     );
   }
   const definition = getConfigOperator("name", config.specification, environment);
@@ -918,6 +1194,18 @@ const hasWideString = (config: ModelConfig, environment: Environment) => {
   for (const constant of config.constants) {
     if (isWideConfigValue(constant.value) || constant.args?.some(isWideConfigValue)) return true;
   }
+  const hasNarrowModule = environment.narrowDefinitions.hasModule;
+  if (
+    !resolveName &&
+    hasNarrowModule !== undefined &&
+    environment.definitions instanceof LayeredDefinitions
+  ) {
+    for (const definition of environment.definitions.valuesExcludingModules(hasNarrowModule)) {
+      if (environment.narrowDefinitions.has(definition)) continue;
+      if (isWideDefinition(definition, checked, resolveName)) return true;
+    }
+    return false;
+  }
   for (const definition of environment.definitions.values()) {
     if (!resolveName && environment.narrowDefinitions.has(definition)) continue;
     if (isWideDefinition(definition, checked, resolveName)) return true;
@@ -927,8 +1215,7 @@ const hasWideString = (config: ModelConfig, environment: Environment) => {
 
 export interface Search {
   properties: Properties;
-  toRecord: (state: Value[]) => Record<string, Value>;
-  getTraceRecord: (state: State) => Record<string, Value>;
+  toRecord: (state: State) => Record<string, Value>;
   evaluateAlias: (alias: string, state: State, next: State | undefined) => Record<string, Value>;
   getGraphState: (state: Value[], fingerprint: bigint, level: number) => GraphState;
   spec: Specification;
@@ -945,7 +1232,9 @@ export interface Search {
   isLookupPure: boolean;
   isNextReplayed: boolean;
   isTraceRebuildShown: boolean;
+  isTraceEffectFree: boolean;
   isViewTraced: boolean;
+  isViewPure: boolean;
   isImpure: () => boolean;
   getTypedChecks: (liveness: Solution[] | undefined) =>
     | {
@@ -1057,7 +1346,13 @@ const ignorePossible = () => {};
 const trackPossible = (items: NamedExpression[], runtime: CheckerRuntime, context: Context) => {
   for (const item of items) {
     const count = runtime.possibleCounts.get(item.name) ?? 0;
-    const isWitnessed = holds(item.expression, context, `_POSSIBLE ${item.name}`);
+    const isWitnessed = evaluate(item.expression, context);
+    // TLC's _Track tests each _POSSIBLE as the condition of an IF in the _Possible module.
+    if (typeof isWitnessed !== "boolean") {
+      throw new TlaEvaluationError(
+        `A non-boolean expression (${getKindString(isWitnessed)}) was used as the condition of an IF.\nline 12, col 9 to line 17, col 31 of module _Possible`,
+      );
+    }
     runtime.possibleCounts.set(item.name, isWitnessed ? count + 1 : count);
   }
 };
@@ -1160,6 +1455,7 @@ export const createCheckEnvironment = (
     systemProperties: options.systemProperties,
     environmentVariables: options.environmentVariables,
     runtimeInvariants: options.runtimeInvariants,
+    symbolic: options.symbolic,
   });
   return { order, specification };
 };
@@ -1175,6 +1471,7 @@ export const createOutputCapture = (onPrint: (text: string) => void) => {
       const warn = runtime.warn;
       const printPrompt = runtime.printPrompt;
       runtime.warn = (code, text) => {
+        runtime.hasWarned = true;
         // TLC's MP#printWarning fails on a warning -messagesAsErrors lists, even one whose output tla-ts holds back.
         if (errorCodes.includes(code)) throw new TlaWarningAsError(code, text);
         if (capturedLines) capturedLines.push({ kind: "warning", code, text });
@@ -1462,6 +1759,7 @@ export const createSearch = (
   }
   const runtimeChecks = getStateChecks(
     runtimeInvariants.map((invariant) => {
+      if (invariant.failure) throw invariant.failure;
       const key = getRootKey(invariant.name, environment);
       const definition = getDefinition(key, environment);
       return {
@@ -1473,7 +1771,7 @@ export const createSearch = (
     environment,
   );
   const invariants = [...checkedInvariants, ...runtimeChecks];
-  // Deviation from TLC: a constraint whose literal body has a [Mod] value, or that a substituted name reaches, throws a ClassCastException.
+  // Deviation from TLC: SpecProcessor#processConstraints and #processActionConstraints make a constraint's body hold its OpDefNode, so a literal body, one a [Mod] value gives or one a substituted name reaches, throws a ClassCastException.
   const namedConstraints = getNamedExpressions(
     "constraint",
     [...config.constraints, ...getModuleOperators("constraint").map((operator) => operator.name)],
@@ -1531,7 +1829,7 @@ export const createSearch = (
     runAtCoverageNode(covered, check.node, () =>
       evaluate(check.expression, getContext(environment, state, next, check.scope)),
     );
-  const holdsReplayed = (
+  const holdsCheck = (
     covered: CoveredCheck | undefined,
     expression: Expression,
     context: Context,
@@ -1544,7 +1842,7 @@ export const createSearch = (
     expression: Expression,
     context: Context,
   ) => {
-    const isHeld = holdsReplayed(covered, expression, context);
+    const isHeld = holdsCheck(covered, expression, context);
     if (coverage && covered) (isHeld ? coverage.secondary : coverage.primary)[covered.node]++;
     return isHeld;
   };
@@ -1572,13 +1870,10 @@ export const createSearch = (
     if (!coverage) return undefined;
     for (let index = 0; index < checks.length; index++) {
       const check = checks[index];
-      const value = evaluateCovered(coverage, check, state, next);
-      if (typeof value !== "boolean") return undefined;
-      if (!value) {
-        coverage.primary[check.node]++;
+      if (
+        !holdsConstraint(check, check.expression, getContext(environment, state, next, check.scope))
+      )
         return false;
-      }
-      coverage.secondary[check.node]++;
     }
     return true;
   };
@@ -1618,7 +1913,7 @@ export const createSearch = (
       .sort((left, right) => getTlcPosition(left) - getTlcPosition(right));
     return tlcOrder;
   };
-  const getViewValue = (expression: Expression, state: Value[], viewEnvironment = environment) =>
+  const getViewValue = (expression: Expression, state: State, viewEnvironment = environment) =>
     evaluate(expression, getContext(viewEnvironment, state, undefined));
   const getRepresentativeState = (state: Value[]) => {
     const representative =
@@ -1628,11 +1923,27 @@ export const createSearch = (
       for (let index = 0; index < state.length; index++) normalizeDeeply(state[index]);
     return representative;
   };
+  const getViewValueAtLevel = (
+    expression: Expression,
+    state: State,
+    level: number,
+    viewEnvironment = environment,
+  ) => {
+    const searchLevel = runtime.getLevel;
+    runtime.getLevel = () => level;
+    try {
+      return getViewValue(expression, state, viewEnvironment);
+    } finally {
+      runtime.getLevel = searchLevel;
+    }
+  };
   const getViewState = (state: Value[], viewEnvironment = environment) => {
     const representative = getRepresentativeState(state);
-    return view === undefined
-      ? representative
-      : [getViewValue(view.expression, representative, viewEnvironment)];
+    if (view === undefined) return representative;
+    if (representative === state) return [getViewValue(view.expression, state, viewEnvironment)];
+    // Deviation from TLC: TLCStateMut#fingerPrint evaluates the view on a new state at level 1, so TLCGet("level") tells a permuted state from the state it equals, and TLC counts both or reports a false liveness violation.
+    const level = runtime.getLevel(state);
+    return [getViewValueAtLevel(view.expression, representative, level, viewEnvironment)];
   };
   const getViewFingerprint = (viewState: Value[]) =>
     getTlcFingerprint(
@@ -1641,18 +1952,14 @@ export const createSearch = (
   const getTlcStateFingerprint = (state: Value[], viewEnvironment = environment) =>
     getViewFingerprint(getViewState(state, viewEnvironment));
   const findFailedInitialPredicate = (state: Value[], isCounted = true) =>
-    properties.initialPredicates.find((predicate, index) => {
-      const value =
-        isCounted && coverage
-          ? evaluateCovered(coverage, coveredInitialPredicates[index], state, undefined)
-          : undefined;
-      return typeof value === "boolean"
-        ? !value
-        : !holdsLikeTlc(
-            predicate.expression,
-            getContext(environment, state, undefined, predicate.scope),
-          );
-    });
+    properties.initialPredicates.find(
+      (predicate, index) =>
+        !holdsCheck(
+          isCounted ? coveredInitialPredicates[index] : undefined,
+          predicate.expression,
+          getContext(environment, state, undefined, predicate.scope),
+        ),
+    );
   const isViolated = (index: number, state: Value[], parent: InvariantParent) => {
     const invariant = invariants[index];
     const checkedParent = parent === "unchecked" ? undefined : parent;
@@ -1670,7 +1977,7 @@ export const createSearch = (
       }
       for (let position = 0; position < invariant.conjuncts.length; position++) {
         const conjunct = invariant.conjuncts[position];
-        if (isUnchangedFor(conjunct, state, checkedParent)) continue;
+        if (!runtime.hasWarned && isUnchangedFor(conjunct, state, checkedParent)) continue;
         const context = getContext(environment, state, undefined, invariant.scope);
         const membership = conjunct.membership;
         const isHeld =
@@ -1722,40 +2029,36 @@ export const createSearch = (
     viewDefinition?.body.kind === "Tuple" &&
     viewNames.length === viewElements.length &&
     new Set(viewNames).size === viewNames.length;
-  const getPrintedViewValue = (
-    expression: Expression,
-    state: Value[],
-    level: number | undefined,
-  ) => {
-    if (level === undefined) return getViewValue(expression, state);
-    const searchLevel = runtime.getLevel;
-    runtime.getLevel = () => level;
-    try {
-      return getViewValue(expression, state);
-    } finally {
-      runtime.getLevel = searchLevel;
-    }
-  };
-  const getViewText = (expression: Expression, state: Value[], level: number | undefined) =>
-    isStateView
-      ? getTlcOrder()
-          .filter((index) => viewNames.includes(environment.variables[index]))
+  const getPrintedViewValue = (expression: Expression, state: State, level: number | undefined) =>
+    level === undefined
+      ? getViewValue(expression, state)
+      : getViewValueAtLevel(expression, state, level);
+  const getViewText = (expression: Expression, state: State, level: number | undefined) => {
+    const indexes = getTlcOrder().filter((index) =>
+      viewNames.includes(environment.variables[index]),
+    );
+    const values = indexes.map((index) => state[index]);
+    return isStateView && values.every((value) => value !== undefined)
+      ? values
           .map(
-            (index) =>
-              `/\\ ${environment.variables[index]} = ${prettyPrint(formatValue(state[index]))}\n`,
+            (value, position) =>
+              `/\\ ${environment.variables[indexes[position]]} = ${prettyPrint(formatValue(value))}\n`,
           )
           .join("")
       : prettyPrint(formatValue(getPrintedViewValue(expression, state, level)));
-  const toRecord = (state: Value[]): Record<string, Value> => {
+  };
+  const toRecord = (state: State): Record<string, Value> => {
     const record = Object.fromEntries(
-      getTlcOrder().map((index) => [environment.variables[index], state[index]]),
+      getTlcOrder().map((index) => [
+        environment.variables[index],
+        state[index] ?? createModelValue("null"),
+      ]),
     );
     return view === undefined
       ? record
       : setViewText(record, (level) => getViewText(view.expression, state, level));
   };
   runtime.toRecord = toRecord;
-  const getTraceRecord = (state: State) => toRecord(getTraceState(state));
   const getAliasRecord = (
     alias: string,
     state: State,
@@ -1772,14 +2075,14 @@ export const createSearch = (
     } catch (error) {
       if (!(error instanceof TlaConfigError || error instanceof TlaEvaluationError)) throw error;
       return {
-        ...getTraceRecord(state),
+        ...toRecord(state),
         [ALIAS_EVAL_ERROR]: formatNestedMessage(error.message, runtime.isTool),
       };
     }
   };
   const evaluateAlias: Search["evaluateAlias"] = (alias, state, next) => {
     const record = getAliasRecord(alias, state, next);
-    return record ? setAliasedState(record, () => getTraceRecord(state)) : getTraceRecord(state);
+    return record ? setAliasedState(record, () => toRecord(state)) : toRecord(state);
   };
   const scopeExpressions = getScopeExpressions(spec.scope);
   const isStartupValueReplayed = hasReplayedStartupValue(environment);
@@ -1787,7 +2090,6 @@ export const createSearch = (
     properties,
     spec,
     toRecord,
-    getTraceRecord,
     evaluateAlias,
     getGraphState: (state, fingerprint, level) => ({
       fingerprint: BigInt.asIntN(64, fingerprint),
@@ -1795,6 +2097,7 @@ export const createSearch = (
       getRecord: () => toRecord(state),
       getAlias: () =>
         config.alias === undefined ? undefined : getAliasRecord(config.alias, state, undefined),
+      getView: () => (view === undefined ? undefined : getViewValue(view.expression, state)),
     }),
     isSymmetric: symmetryGroup !== undefined,
     // TLC's TLCStateMut#fingerPrint permutes a state before it sorts it, and typed model values make the order show in which comparison throws.
@@ -1826,8 +2129,21 @@ export const createSearch = (
         environment,
         "replayed",
       ),
+    isTraceEffectFree:
+      scopeExpressions !== undefined &&
+      !isExpressionImpure(
+        [
+          ...(spec.init ? [spec.init] : []),
+          ...(spec.next ? [spec.next] : []),
+          ...(view ? [view.expression] : []),
+          ...scopeExpressions,
+        ],
+        environment,
+        "nonPrintEffect",
+      ),
     isViewTraced:
       view !== undefined && isExpressionImpure([view.expression], environment, "traced"),
+    isViewPure: view === undefined || !isExpressionImpure([view.expression], environment, "any"),
     isImpure: () => {
       const checkScopes = [
         ...invariants,
@@ -1963,7 +2279,7 @@ export const createSearch = (
         covered: CoveredCheck | undefined,
         expression: Expression,
         scope: Scope | undefined,
-      ) => holdsReplayed(covered, expression, getContext(tracing, state, undefined, scope));
+      ) => holdsCheck(covered, expression, getContext(tracing, state, undefined, scope));
       const isInModel = constraints.every((constraint, index) =>
         holdsConstraint(
           coveredConstraints[index],
@@ -1993,7 +2309,7 @@ export const createSearch = (
       const invariant = isUnseen
         ? invariants.find(
             (predicate, index) =>
-              !holdsReplayed(
+              !holdsCheck(
                 coveredInvariants[index],
                 predicate.expression,
                 getContext(tracing, next, undefined, predicate.scope),
@@ -2005,7 +2321,7 @@ export const createSearch = (
       }
       const property = properties.actionProperties.find(
         (candidate, index) =>
-          !holdsReplayed(
+          !holdsCheck(
             coveredActionProperties[index],
             candidate.expression,
             getContext(tracing, state, next, candidate.scope),
@@ -2020,7 +2336,7 @@ export const createSearch = (
         const constraint = constraints[index];
         for (let position = 0; position < constraint.conjuncts.length; position++) {
           const conjunct = constraint.conjuncts[position];
-          if (isUnchangedFor(conjunct, state, parent)) continue;
+          if (!runtime.hasWarned && isUnchangedFor(conjunct, state, parent)) continue;
           if (
             !holdsLikeTlc(
               conjunct.expression,

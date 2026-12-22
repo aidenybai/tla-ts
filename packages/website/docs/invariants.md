@@ -74,6 +74,10 @@ Finished in 04s at (2026-12-11 18:26:19)
 
 A check is an exported function that returns any value other than a boolean. TLA-ts calls it in every state. The run fails in a state where the call throws.
 
+An async function returns a promise, so it is a check. If one with no parameters resolves to `false`, the run stops, because TLA-ts can't tell whether you meant it as an invariant.
+
+A function that returns a boolean but takes parameters is a check too, so a call that returns `false` doesn't fail the run. In a model with state, TLA-ts prints a note that says so.
+
 This model keeps a list of accounts. `aliceBalance` returns a number, so it is a check:
 
 ```ts
@@ -109,7 +113,7 @@ Change the last line to `accounts.find((account) => account.owner === "alice")?.
 
 ## Errors you throw yourself
 
-By default, a check fails on a `TypeError`, a `RangeError` or a `ReferenceError` that the JavaScript engine raises. An error your own code throws doesn't fail the run.
+By default, a check fails on a `TypeError`, a `RangeError` or a `ReferenceError` that the JavaScript engine raises. An error your own code throws doesn't fail the run. An action that changes the state and then throws its own error still makes a step, and the changes stay, as they do in Node.
 
 This version of `aliceBalance` throws its own error. It passes by default:
 

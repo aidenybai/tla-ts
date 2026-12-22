@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { globSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, globSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type FileDiffMetadata, parsePatchFiles } from "@pierre/diffs";
@@ -19,15 +19,19 @@ import { createHighlighter } from "./src/lib/highlighter";
 import { LOGO_PATH } from "./src/lib/logo";
 import { fillRoot } from "./src/lib/page-html";
 import { DOCS_GROUPS, DOCS_ROUTE, DOCS_SLUGS, getDocsRoute, getDocsSlug } from "./src/lib/docs";
-import { getBugReplay } from "./scripts/bug-replay";
+import { getSearch, getTraceSearch } from "./src/lib/search";
+import { getBugPoints } from "./scripts/bug-embeddings";
+import { getBugTrace } from "./scripts/bug-trace";
 import { BUG_CATEGORIES } from "./scripts/bug-categories";
 import { NPM_BUGS, POPULARITY } from "./scripts/npm-bugs";
+import { WITHDRAWN_SLUGS } from "./scripts/withdrawn-bugs";
 import { PROJECT_LOGOS } from "./scripts/project-logos";
 import { NPM_FUZZ_STUDIES } from "../conformance/fuzz-studies";
 import { BUGS_ROUTE, getPageFile, getShellRoute, NOT_FOUND_ROUTE } from "./src/router";
 import type {
   Benchmark,
   BugListing,
+  BugModelData,
   Chapter,
   CompiledExample,
   ContentBlock,
@@ -285,50 +289,16 @@ const DOCS_URL = new URL("./docs/", import.meta.url);
 const CHAPTER = /^# (?<title>.+)\n\n(?<summary>.+)\n(?<body>[\s\S]*)$/;
 
 const BUGS_MODULE = "virtual:bugs";
+const BUG_MAP_MODULE = "virtual:bug-map";
 const BUGS_URL = new URL("./bugs/", import.meta.url);
+const BUG_MODELS_URL = new URL("./bug-models/", import.meta.url);
 const FEATURED_BUGS = [
-  { slug: "t3code", project: "t3code", name: "t3code" },
-  { slug: "effect", project: "Effect", name: "effect" },
-  { slug: "solid", project: "SolidJS", name: "solid-js" },
-  { slug: "ink", project: "Ink", name: "ink" },
   {
     slug: "typescript",
     project: "TypeScript",
     name: "typescript",
     file: "packages/typescript/src/api/path.ts",
   },
-  { slug: "node-dual-framing", project: "Node.js", name: "node" },
-  { slug: "react-flight-order", project: "React", name: "react" },
-  { slug: "react-deep-argument", project: "React", name: "react" },
-  { slug: "vite-css-import-fs-bypass", project: "Vite", name: "vite" },
-  { slug: "superagent-duplicate-domain-cookie", project: "superagent", name: "superagent" },
-  { slug: "cookiejar-domain-boundary", project: "cookiejar", name: "cookiejar" },
-  { slug: "url-parse-host", project: "url-parse", name: "url-parse" },
-  { slug: "node-fetch-redirect-port", project: "node-fetch", name: "node-fetch" },
-  { slug: "formidable-upload-prefix", project: "formidable", name: "formidable" },
-  { slug: "netmask-malformed-cidr", project: "netmask", name: "netmask" },
-  { slug: "superagent-public-suffix", project: "superagent", name: "superagent" },
-  { slug: "jsrsasign-jwt-temporal-types", project: "jsrsasign", name: "jsrsasign" },
-  { slug: "jsrsasign-jwt-audience-string", project: "jsrsasign", name: "jsrsasign" },
-  { slug: "jsrsasign-jwt-audience-type", project: "jsrsasign", name: "jsrsasign" },
-  { slug: "ldapjs-dn-backslash-collision", project: "@ldapjs/dn", name: "@ldapjs/dn" },
-  { slug: "ldapjs-dn-trim-escaped-space", project: "@ldapjs/dn", name: "@ldapjs/dn" },
-  { slug: "ldapjs-filter-four-byte-utf8", project: "@ldapjs/filter", name: "@ldapjs/filter" },
-  { slug: "sax-duplicate-attribute", project: "sax", name: "sax" },
-  { slug: "xss-single-quoted-attribute", project: "js-xss", name: "js-xss" },
-  { slug: "jmespath-merge-prototype", project: "jmespath", name: "jmespath" },
-  { slug: "jsonpath-plus-safe-regex", project: "jsonpath-plus", name: "jsonpath-plus" },
-  { slug: "micromark-emphasis-quadratic", project: "micromark", name: "micromark" },
-  { slug: "micromark-list-quadratic", project: "micromark", name: "micromark" },
-  { slug: "cheerio-many-attributes", project: "cheerio", name: "cheerio" },
-  { slug: "vite-symlink-fs-escape", project: "Vite", name: "vite" },
-  { slug: "vite-preview-dotfiles", project: "Vite", name: "vite" },
-  { slug: "t3code-terminal-tabs", project: "t3code", name: "t3code" },
-  { slug: "t3code-terminal-graphemes", project: "t3code", name: "t3code" },
-  { slug: "t3code-terminal-cost", project: "t3code", name: "t3code" },
-  { slug: "t3code-terminal-csi", project: "t3code", name: "t3code" },
-  { slug: "t3code-asset-dotdot", project: "t3code", name: "t3code" },
-  { slug: "t3code-browser-session-origin", project: "t3code", name: "t3code" },
 ];
 const FEATURED_FILES = new Set(
   FEATURED_BUGS.flatMap((bug) => ("file" in bug ? [`${bug.project}:${bug.file}`] : [])),
@@ -341,16 +311,21 @@ const LISTED_NPM_BUGS = [
         ? entry[0]
         : `${entry[1].project}:${entry[1].file}`,
   ),
-].flatMap((group) => (FEATURED_FILES.has(group[0]) ? [] : [group[1][0]]));
+].flatMap((group) =>
+  FEATURED_FILES.has(group[0]) || WITHDRAWN_SLUGS.has(group[1][0][0]) ? [] : [group[1][0]],
+);
+const HIGHLIGHT_SLUGS = ["color-convert", "jotai", "d3-format", "semver-minimum"];
 const BUG_PATHS = FEATURED_BUGS.map((bug) => fileURLToPath(new URL(`${bug.slug}.md`, BUGS_URL)));
-const BUG_SLUGS = [...FEATURED_BUGS.map((bug) => bug.slug), ...NPM_BUGS.keys()];
+const BUG_SLUGS = [...FEATURED_BUGS.map((bug) => bug.slug), ...NPM_BUGS.keys()].filter(
+  (slug) => !WITHDRAWN_SLUGS.has(slug),
+);
 
 const readChapter = (slug: string, directory: URL) => {
   const study = directory === BUGS_URL ? NPM_BUGS.get(slug) : undefined;
   if (study) return study;
   const groups = CHAPTER.exec(readFileSync(new URL(`${slug}.md`, directory), "utf8"))?.groups;
   if (!groups) throw new Error(`${slug}.md needs a title and a summary`);
-  return groups;
+  return { title: groups.title, summary: groups.summary, body: groups.body };
 };
 
 const getBugListing = (
@@ -364,7 +339,6 @@ const getBugListing = (
   const hunks = getPatchFiles(patch).flatMap((file) => file.hunks);
   return {
     ...bug,
-    category: NPM_BUGS.get(bug.slug)?.category ?? BUG_CATEGORIES.get(bug.slug) ?? "correctness",
     downloads: bug.downloads ?? 0,
     stars: bug.stars ?? 0,
     title: chapter.title,
@@ -432,35 +406,83 @@ const getBugSections = (slug: string, highlight: Awaited<ReturnType<typeof creat
     .find((section) => section.title === "What TLA-ts found")
     ?.blocks.find((block) => block.kind === "code");
   if (!blocks || !model || !log) throw new TlaConfigError(`${slug} needs a model and a trace`);
-  const replay = getBugReplay(slug, log.source.code, NPM_BUGS.get(slug)?.proof);
-  blocks[blocks.indexOf(model)] = {
-    kind: "model",
-    typescript: model.source,
-    tla: highlight(replay.tla, "tlaplus"),
-    trace: replay.trace,
-  };
+  const proof = NPM_BUGS.get(slug)?.proof;
+  const path = fileURLToPath(new URL(`${slug}.json`, BUG_MODELS_URL));
+  if (proof !== undefined) {
+    const search = getTraceSearch(getBugTrace(slug, log.source.code), () => undefined);
+    blocks[blocks.indexOf(model)] = {
+      kind: "model",
+      typescript: model.source,
+      tla: highlight(proof, "tlaplus"),
+      hiddenLines: 0,
+      search,
+      stateCount: search.checkedStates.length,
+    };
+  } else if (existsSync(path)) {
+    const data: BugModelData = JSON.parse(readFileSync(path, "utf8"));
+    const search = getSearch(data.graph, data.failingState, () => undefined);
+    blocks[blocks.indexOf(model)] = {
+      kind: "model",
+      typescript: model.source,
+      tla: highlight(data.tla, "tlaplus"),
+      hiddenLines: data.hiddenLines,
+      search: { ...search, listedStates: search.checkedStates },
+      stateCount: data.states,
+    };
+  }
   return chapter.sections;
 };
 
 const BUG_SECTIONS_URL = /^\/bugs\/(?<slug>[^/?#]+)\.json(?:[?#].*)?$/;
 
+const FEATURED_SOURCES = FEATURED_BUGS.map((bug) => ({
+  slug: bug.slug,
+  project: bug.project,
+  ...POPULARITY[bug.name],
+}));
+const NPM_SOURCES = LISTED_NPM_BUGS.map((entry) => ({
+  slug: entry[0],
+  project: entry[1].project,
+  downloads: entry[1].downloads,
+  stars: entry[1].stars,
+}));
+const BUG_SOURCES = [...FEATURED_SOURCES, ...NPM_SOURCES];
+
 const bugs = (): Plugin => ({
   name: "bugs",
-  resolveId: (id) => (id === BUGS_MODULE ? `\0${BUGS_MODULE}` : undefined),
-  load(id) {
-    if (id !== `\0${BUGS_MODULE}`) return undefined;
-    const listings = LISTED_NPM_BUGS.map((entry) =>
-      getBugListing({
-        slug: entry[0],
-        project: entry[1].project,
-        downloads: entry[1].downloads,
-        stars: entry[1].stars,
-      }),
-    );
-    const logos = Object.fromEntries(
-      [...PROJECT_LOGOS].filter((logo) => listings.some((bug) => bug.project === logo[0])),
-    );
-    return `const logos = ${JSON.stringify(logos)};\nexport const npmBugs = ${JSON.stringify(listings)}.map((bug) => ({ ...bug, logo: logos[bug.project] }));`;
+  resolveId: (id) => (id === BUGS_MODULE || id === BUG_MAP_MODULE ? `\0${id}` : undefined),
+  load(id, options) {
+    if (id !== `\0${BUGS_MODULE}` && id !== `\0${BUG_MAP_MODULE}`) return undefined;
+    for (const path of BUG_PATHS) this.addWatchFile(path);
+    if (id === `\0${BUGS_MODULE}`) {
+      const details = BUG_SOURCES.map((source) => {
+        const listing = getBugListing(source);
+        return {
+          downloads: listing.downloads,
+          summary: listing.summary,
+          additions: listing.additions,
+          deletions: listing.deletions,
+        };
+      });
+      return [
+        `import { previews } from "${BUG_MAP_MODULE}";`,
+        `export const listings = ${JSON.stringify(details)}.map((detail, index) => ({ ...previews[index], ...detail }));`,
+      ].join("\n");
+    }
+    const chapters = BUG_SOURCES.map((bug) => readChapter(bug.slug, BUGS_URL));
+    const previews = BUG_SOURCES.map((bug, index) => ({
+      slug: bug.slug,
+      project: bug.project,
+      stars: bug.stars ?? 0,
+      title: chapters[index].title,
+    }));
+    const projects = new Set(BUG_SOURCES.map((bug) => bug.project));
+    const logos = Object.fromEntries([...PROJECT_LOGOS].filter((entry) => projects.has(entry[0])));
+    return [
+      `const logos = ${JSON.stringify(logos)};`,
+      `export const previews = ${JSON.stringify(previews)}.map((bug) => ({ ...bug, logo: logos[bug.project] }));`,
+      `export const bugPoints = ${JSON.stringify(options?.ssr ? [] : getBugPoints(chapters))};`,
+    ].join("\n");
   },
   configureServer(server) {
     const highlighter = createHighlighter();
@@ -481,10 +503,16 @@ const siteData = (): Plugin => ({
     const paths = EXAMPLE_PATHS.map((path) => fileURLToPath(new URL(path, import.meta.url)));
     for (const path of [...paths, fileURLToPath(README_URL), ...BUG_PATHS]) this.addWatchFile(path);
     const highlight = await createHighlighter();
+    const npmHighlights = HIGHLIGHT_SLUGS.flatMap((slug) => {
+      const entry = NPM_SOURCES.find((item) => item.slug === slug);
+      if (!entry) return [];
+      return [{ ...getBugListing(entry), logo: PROJECT_LOGOS.get(entry.project) }];
+    });
     return [
       `export const examples = ${JSON.stringify(paths.map((path) => getExample(path, highlight)))};`,
       `export const bugsHead = ${JSON.stringify(BUGS_HEAD)};`,
-      `export const featuredBugs = ${JSON.stringify(FEATURED_BUGS.map((bug) => ({ ...getBugListing({ slug: bug.slug, project: bug.project, ...POPULARITY[bug.name] }), logo: PROJECT_LOGOS.get(bug.project) })))};`,
+      `export const featuredBugs = ${JSON.stringify(FEATURED_SOURCES.map((bug) => ({ ...getBugListing(bug), logo: PROJECT_LOGOS.get(bug.project) })))};`,
+      `export const npmHighlights = ${JSON.stringify(npmHighlights)};`,
       `export const npmBugCount = ${LISTED_NPM_BUGS.length};`,
       `export const benchmarks = ${JSON.stringify(getBenchmarks())};`,
       `export const prompt = ${JSON.stringify(PROMPT.exec(readFileSync(README_URL, "utf8"))?.groups?.prompt)};`,
@@ -720,7 +748,7 @@ const logoFiles = (): Plugin => ({
 });
 
 const SHELL_ROUTES = [DOCS_ROUTE, BUGS_ROUTE];
-const ROUTES = ["/playground", "/blog", ...SHELL_ROUTES];
+const ROUTES = ["/playground", "/blog", "/blog/cyber", ...SHELL_ROUTES];
 const CHAPTER_ROUTES = [
   ...DOCS_SLUGS.slice(1).map(getDocsRoute),
   ...BUG_SLUGS.map((slug) => `${BUGS_ROUTE}/${slug}`),
@@ -761,7 +789,10 @@ const loadPrerender = async () => {
 };
 const STYLESHEET = /<link rel="stylesheet"[^>]*href="\/([^"]+\.css)"[^>]*>/;
 const PRELOADED_FONTS = ["schola.woff2", "inter.woff2", "open-mono.woff2"];
-const PRELOADED_ROUTE_FONTS = new Map([["/blog", ["schola-italic.woff2"]]]);
+const PRELOADED_ROUTE_FONTS = new Map([
+  ["/blog", ["schola-italic.woff2"]],
+  ["/blog/cyber", ["schola-italic.woff2"]],
+]);
 
 const VERSION_FILE = "version.txt";
 

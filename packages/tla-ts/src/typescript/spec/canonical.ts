@@ -73,7 +73,9 @@ HelperRefs(h, r) ==
   CASE h.kind = "concat" ->
          ConcatMap(h.items, LAMBDA x : ObjectRef(x.method, r) \o ObjectRef(x.iterable, r)) \o IteratorRefs(h.inner, r)
     [] OTHER -> IteratorRefs(h.iterated, r) \o MaybeRef(h.fn, r) \o IteratorRefs(h.inner, r) \o ValueRefs(h.buffer, r)
-OwnerRefs(owner, r) == IF owner.kind = "async" THEN CapabilityRefs(owner.capability, r) ELSE ObjectRef(owner.generator, r)
+OwnerRefs(owner, r) ==
+  IF owner.kind = "async" THEN CapabilityRefs(owner.capability, r) \o MaybeRef(owner.f, r) \o MaybeRef(owner.this, r)
+  ELSE ObjectRef(owner.generator, r)
 \* The classes whose slots hold no object or environment, but an ordinary object's initializers. A
 \* RegExp's hold its source, its flags, and its compiled pattern, and an ArrayBuffer's its bytes.
 PlainClasses == {"ordinary", "array", "error", "boolean", "number", "string", "date", "bigint", "symbol", "namespace", "regexp", "arrayBuffer"}
@@ -103,7 +105,6 @@ ObjectDataBuiltins ==
    <<"AsyncGenerator", "returnFulfilled">>, <<"AsyncGenerator", "returnRejected">>, <<"Module", "messageEventGet">>,
    <<"Module", "createTask">>, <<"Module", "hostGlobal">>,
    <<"Module", "hrtimeGet">>, <<"Module", "textEncoderGet">>, <<"Module", "performanceNow">>,
-   <<"Module", "bufferGet">>, <<"Module", "bufferFrom">>, <<"Module", "bufferInstanceGet">>,
    <<"Module", "replaceableGet">>, <<"Module", "replaceableSet">>,
    <<"Module", "messageChannelConstruct">>, <<"Module", "messagePortGet">>,
    <<"Intl", "DateTimeFormat.boundFormat">>, <<"Intl", "NumberFormat.boundFormat">>, <<"Intl", "Collator.boundCompare">>, <<"Module", "getBuiltinModule">>}
@@ -409,7 +410,9 @@ RenameSlots(o, number, r) ==
            [] o.slots.id \in AsyncResourceBuiltins ->
                 [o.slots EXCEPT !.data.run = RenameValue(@, number, r), !.data.destroy = RenameValue(@, number, r)]
            [] o.slots.id \in AwaitBuiltins ->
-                [o.slots EXCEPT !.data.owner = IF @.kind = "async" THEN [@ EXCEPT !.capability = RenameCapability(@, number, r)]
+                [o.slots EXCEPT !.data.owner = IF @.kind = "async"
+                                               THEN [@ EXCEPT !.capability = RenameCapability(@, number, r), !.f = RenameMaybe(@, number, r),
+                                                              !.this = RenameMaybe(@, number, r)]
                                                ELSE [@ EXCEPT !.generator = RenameValue(@, number, r)],
                                 !.data.frames = RenameFrames(@, number, r)]
            [] o.slots.id \in CombinatorElementBuiltins ->
@@ -483,5 +486,10 @@ CanonicalStateOf(s, initial, files) ==
         !.hoisted = {<<RenameEnvironment(pair[1], number, r), pair[2]>> : pair \in {p \in @ : p[1] <= r.environments \/ -p[1] \in DOMAIN number}},
         !.out = <<>>]
 ${CLOCK_CANONICAL}
+CanonicalSymmetry(v, sets) == v
+CanonicalSymHeap(s, initial, sets) == s
+RefinementStepHolds(edgePairs, from, to) ==
+  \E i \in DOMAIN edgePairs : edgePairs[i][1] = from /\ to \in edgePairs[i][2]
+RefinementValue(tag, state, value) == value
 ====
 `;

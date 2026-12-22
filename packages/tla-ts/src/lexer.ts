@@ -1,7 +1,6 @@
 import { TlaSyntaxError } from "./errors";
 import { getEndOfFile, getTabStop } from "./sany/lexer";
-import { SANY_STANDARD_MODULES } from "./sany/modules";
-import { STANDARD_TOKENS } from "./sany/standard-tokens";
+import { getStoredStandardTokens } from "./sany/standard-loader";
 
 type TokenKind =
   | "Identifier"
@@ -741,10 +740,6 @@ export const scanTokens = (input: string, isTlapm: boolean): Token[] => {
   return tokens;
 };
 
-const STORED_TOKENS = new Map(
-  [...SANY_STANDARD_MODULES].map((entry) => [entry[1], STANDARD_TOKENS[entry[0]]]),
-);
-
 const readStoredTokens = (stored: string): Token[] => {
   const data: [[TokenKind, string, string?][], number[]] = JSON.parse(stored);
   const entries = data[0];
@@ -768,6 +763,6 @@ const readStoredTokens = (stored: string): Token[] => {
 };
 
 export const tokenize = (source: string, isTlapm = false): Token[] => {
-  const stored = isTlapm ? undefined : STORED_TOKENS.get(source);
+  const stored = isTlapm ? undefined : getStoredStandardTokens(source);
   return stored === undefined ? scanTokens(source, isTlapm) : readStoredTokens(stored);
 };

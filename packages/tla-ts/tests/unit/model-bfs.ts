@@ -264,6 +264,7 @@ const encode = (value: unknown, seen = new Map<object, number>()): string => {
 
 export const exploreModel = async (source: string, fileName: string): Promise<Explored> => {
   const frame = frameModel(source, fileName);
+  if (frame.kind === "unbuilt") throw new Error("The search can't frame a class it can't build");
   const config = parseConfig(frame.config);
   if (config.actionConstraints.length > 0 || config.view !== undefined) {
     throw new Error("The search can't follow an action constraint or a view");

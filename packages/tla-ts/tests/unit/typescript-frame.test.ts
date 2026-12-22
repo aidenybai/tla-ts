@@ -32,6 +32,7 @@ export const open = (box: Box) => box.size;
 
   it("reaches no type checker from a model that constructs a class", () => {
     const frame = frameModel(source, "/project/box.ts");
+    if (frame.kind === "unbuilt") throw new Error("The test can't frame a class it can't build");
     expect(frame.constructors.size).toBe(1);
     expect(reachesTypeChecker(frame)).toBe(false);
   });
@@ -49,6 +50,7 @@ export const readBitAgain = (box: Box<0 | 1>) => box.value;
 
   it("reuses the numbered field whose domains match, past a lower field with other domains", () => {
     const frame = frameModel(source, "/project/box.ts");
+    if (frame.kind === "unbuilt") throw new Error("The test can't frame a class it can't build");
     const fields = frame.text
       .split("\n")
       .flatMap((line) => /^(\w+) == .*\[constructed \|-> \[(\w+) \|->/.exec(line)?.slice(1) ?? []);
@@ -63,5 +65,27 @@ export const readBitAgain = (box: Box<0 | 1>) => box.value;
       "readBitAgain",
       "new_Box_1",
     ]);
+  });
+});
+
+describe("call no function that tells a missing optional argument from undefined", () => {
+  const getSource = (parameter: string) => `let missed = false;
+export function submit(${parameter}) {
+  if (arguments.length === 0) missed = true;
+}
+export const safe = () => !missed;
+`;
+
+  it.each(["value?: boolean", "value = false"])(
+    "notes a function that reads arguments and takes %s",
+    (parameter) => {
+      expect(frameModel(getSource(parameter), "/project/optional.ts").notes).toContain(
+        "tla-ts calls no submit: it reads arguments, and tla-ts can't leave value out of a call, which arguments tells from a call that passes undefined",
+      );
+    },
+  );
+
+  it("calls a function that reads arguments and takes no optional parameter", () => {
+    expect(frameModel(getSource("value: boolean"), "/project/optional.ts").notes).toEqual([]);
   });
 });

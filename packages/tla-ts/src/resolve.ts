@@ -1,4 +1,4 @@
-import { getBuiltBody } from "./lazy-body";
+import { getBuiltBody, getDefinitionNameTable, getLazyDefinitionList } from "./lazy-body";
 import {
   forEachChild,
   getChildren,
@@ -2107,7 +2107,7 @@ const resolveExpression = (
         const field = expression.fields[index];
         if (expression.fields.findIndex((earlier) => earlier.name === field.name) < index) {
           unit.errors.push({
-            location: formatRange(field.location.range ?? getNameRange(field.location, field.name)),
+            location: formatRange(getNameRange(field.location, field.name)),
             message: "Non-unique fields in constructor.",
           });
         }
@@ -2966,13 +2966,27 @@ export interface ModuleUnit {
 
 export const MODULE_START: SourceLocation = { line: 0, column: 0 };
 
-export const isTheoremDefinition = (module: Module, definition: Definition) =>
-  [...module.theorems, ...module.assumptions].some(
-    (item) =>
-      item.name === definition.name &&
-      item.location.line === definition.location.line &&
-      item.location.column === definition.location.column,
-  );
+export const isTheoremDefinition = (module: Module, definition: Definition) => {
+  const theorems = module.theorems;
+  const assumptions = module.assumptions;
+  if (theorems.length === 0 && assumptions.length === 0) return false;
+  const name = definition.name;
+  const line = definition.location.line;
+  const column = definition.location.column;
+  for (let i = 0; i < theorems.length; i++) {
+    const item = theorems[i];
+    if (item.name === name && item.location.line === line && item.location.column === column) {
+      return true;
+    }
+  }
+  for (let i = 0; i < assumptions.length; i++) {
+    const item = assumptions[i];
+    if (item.name === name && item.location.line === line && item.location.column === column) {
+      return true;
+    }
+  }
+  return false;
+};
 
 interface RecursiveDeclaration {
   declaration: Declaration;
@@ -3011,13 +3025,61 @@ export const getRecursiveDefinitions = (
   declarations: Declaration[],
   definitions: Definition[],
 ) => {
-  const names = new Set(declarations.map((declaration) => declaration.name));
-  return Map.groupBy(
-    [...definitions, ...getProofDefinitions(module)].filter(
-      (definition) => names.has(definition.name) && !isTheoremDefinition(module, definition),
-    ),
-    (definition) => definition.name,
-  );
+  if (declarations.length === 0) return new Map<string, Definition[]>();
+  const names = new Set<string>();
+  for (let i = 0; i < declarations.length; i++) names.add(declarations[i].name);
+  const hasTheoremsOrAssumptions = module.theorems.length > 0 || module.assumptions.length > 0;
+  const result = new Map<string, Definition[]>();
+  const addDef = (definition: Definition) => {
+    const list = result.get(definition.name);
+    if (list === undefined) result.set(definition.name, [definition]);
+    else list.push(definition);
+  };
+  const meta = getLazyDefinitionList(definitions);
+  if (meta !== undefined) {
+    const table = getDefinitionNameTable(definitions);
+    if (table.uniqueCount === definitions.length) {
+      for (const name of names) {
+        const index = table.getIndex(name);
+        if (index !== -1) {
+          const definition = definitions[index];
+          if (!hasTheoremsOrAssumptions || !isTheoremDefinition(module, definition)) {
+            addDef(definition);
+          }
+        }
+      }
+    } else {
+      const getNameAt = meta.getNameAt;
+      for (let index = 0; index < definitions.length; index++) {
+        if (names.has(getNameAt(index))) {
+          const definition = definitions[index];
+          if (!hasTheoremsOrAssumptions || !isTheoremDefinition(module, definition)) {
+            addDef(definition);
+          }
+        }
+      }
+    }
+  } else {
+    for (let index = 0; index < definitions.length; index++) {
+      const definition = definitions[index];
+      if (
+        names.has(definition.name) &&
+        (!hasTheoremsOrAssumptions || !isTheoremDefinition(module, definition))
+      ) {
+        addDef(definition);
+      }
+    }
+  }
+  if (module.theorems.length > 0) {
+    const proofDefs = getProofDefinitions(module);
+    for (let index = 0; index < proofDefs.length; index++) {
+      const definition = proofDefs[index];
+      if (names.has(definition.name) && !isTheoremDefinition(module, definition)) {
+        addDef(definition);
+      }
+    }
+  }
+  return result;
 };
 
 // SANY counts a RECURSIVE declaration whose name is taken, and nothing defines it.
