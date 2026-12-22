@@ -179,6 +179,32 @@ THEOREM x \in Nat => (CASE x = 0 -> 1 [] x # 0 -> x) >= 0
   });
 });
 
+describe("Isabelle strings keep different values apart", () => {
+  const getStatus = async (theorem: string) =>
+    (
+      await prove({
+        source: `---- MODULE Strings ----\nEXTENDS TLAPS\nTHEOREM ${theorem} BY Isa\n====\n`,
+      })
+    ).obligations[0].status;
+
+  it.each([`"a" = "''))|((''''=''"`, String.raw`"\\n" = "\n"`])(
+    "does not prove %s",
+    async (theorem) => {
+      expect(await getStatus(theorem)).toBe("failed");
+    },
+  );
+
+  it.each([
+    `"a" # "''b"`,
+    String.raw`"\\n" # "\n"`,
+    String.raw`"\\" # "\\'"`,
+    `"a'b" # "ab"`,
+    `"a'" # "a"`,
+  ])("proves %s", async (theorem) => {
+    expect(await getStatus(theorem)).toBe("proved");
+  });
+});
+
 describe("SMT-LIB encoding matches tlapm", () => {
   it("encodes an action with an IF and a primed variable", () => {
     expect(getCommands(encodeFixture("HourClock_proof", 6))).toBe(

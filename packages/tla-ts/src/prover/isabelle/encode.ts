@@ -6,6 +6,7 @@ import {
   getUnprintableError,
   pickle,
   printFact,
+  printIsabelleString,
   splitFirstBound,
 } from "../first-order";
 
@@ -335,7 +336,7 @@ const printLemma = (sequent: Sequent) => {
           : `Case(<<${conditions}>>,<<${bodies}>>)`;
       }
       case "String":
-        return `''${expression.value}''`;
+        return printIsabelleString(expression.value);
       case "Num":
         if (expression.fraction !== "") throw new TlaUnsupportedError("real constants");
         return `(${getSuccessors(expression.integer)})`;
