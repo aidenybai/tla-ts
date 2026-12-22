@@ -18,6 +18,7 @@ const RADIUS = Math.max(...bugPoints.map((point) => Math.hypot(point[0], point[1
 const ROLL = Math.PI / 6;
 const LABEL_RISE_PX = 28;
 const MAX_LABELS = 4;
+const EDGE_LENGTHS_PX = [0, 40, 80, 160, 320];
 const positions = bugPoints.map((point) => {
   const horizontal = (point[2] * Math.cos(ROLL) - point[1] * Math.sin(ROLL)) / RADIUS;
   const vertical = (point[1] * Math.cos(ROLL) + point[2] * Math.sin(ROLL)) / RADIUS;
@@ -142,13 +143,16 @@ export const drawBugMap = (scene: Scene): BugMarker[] => {
   const focus = active && scene.plot.markers.get(active);
   context.strokeStyle = ink;
   context.lineWidth = 1;
+  const lines = EDGE_LENGTHS_PX.map(() => new Path2D());
   for (const [point, other] of scene.plot.edges) {
     const length = Math.hypot(point.left - other.left, point.top - other.top);
-    context.globalAlpha = (active ? 0.06 : 0.2) / (1 + length / 160);
-    context.beginPath();
-    context.moveTo(point.left, point.top);
-    context.lineTo(other.left, other.top);
-    context.stroke();
+    const line = lines[EDGE_LENGTHS_PX.findLastIndex((shortest) => length >= shortest)];
+    line.moveTo(point.left, point.top);
+    line.lineTo(other.left, other.top);
+  }
+  for (const [index, line] of lines.entries()) {
+    context.globalAlpha = (active ? 0.06 : 0.2) / (1 + EDGE_LENGTHS_PX[index] / 160);
+    context.stroke(line);
   }
   context.fillStyle = ink;
   const scale = clamp(width / 900, 0.7, 1.3) * Math.sqrt(scene.zoom);

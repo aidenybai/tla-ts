@@ -23,15 +23,20 @@ import { createBugScene, drawBugMap, type BugMarker, type Rotation } from "@/lib
 import type { BugPreview } from "@/lib/site-data";
 import { BUGS_ROUTE } from "@/router";
 
+const DRAG_PX = 4;
+
 interface BugMapProps {
   matches?: BugPreview[];
   isRotating: boolean;
   setIsRotating: (isRotating: boolean) => void;
 }
 
-interface Drag extends Rotation {
+interface Press {
   left: number;
   top: number;
+}
+
+interface Drag extends Rotation, Press {
   didMove: boolean;
 }
 
@@ -39,6 +44,7 @@ export const BugMap = (props: BugMapProps) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const labels = useRef(new Map<BugPreview, HTMLAnchorElement>());
   const drag = useRef<Drag | null>(null);
+  const press = useRef<Press | null>(null);
   const rotation = useRef<Rotation>({ yaw: 0, pitch: 0 });
   const visible = useRef<BugMarker[]>([]);
   const [hovered, setHovered] = useState<BugPreview>();
@@ -134,7 +140,7 @@ export const BugMap = (props: BugMapProps) => {
     }
     const across = event.clientX - start.left;
     const down = event.clientY - start.top;
-    if (!start.didMove && Math.hypot(across, down) < 4) return;
+    if (!start.didMove && Math.hypot(across, down) < DRAG_PX) return;
     if (!start.didMove) setHovered(undefined);
     start.didMove = true;
     rotation.current.yaw = start.yaw + across / 180;
@@ -208,7 +214,20 @@ export const BugMap = (props: BugMapProps) => {
               else labels.current.delete(bug);
             }}
             aria-label={`${bug.project}. ${bug.title.replaceAll("`", "")}`}
-            onFocus={() => props.setIsRotating(false)}
+            onPointerDown={(event) => {
+              press.current = { left: event.clientX, top: event.clientY };
+            }}
+            onClick={(event) => {
+              const start = press.current;
+              if (event.detail === 0 || !start) return;
+              if (Math.hypot(event.clientX - start.left, event.clientY - start.top) >= DRAG_PX)
+                event.preventDefault();
+            }}
+            onFocus={(event) => {
+              props.setIsRotating(false);
+              if (event.currentTarget.matches(":focus-visible")) setHovered(bug);
+            }}
+            onBlur={() => setHovered(undefined)}
             onPointerEnter={(event) => {
               if (event.pointerType === "mouse") setHovered(bug);
             }}
@@ -221,8 +240,7 @@ export const BugMap = (props: BugMapProps) => {
             <span
               className={cn(
                 "flex max-w-[128px] flex-col gap-0.5 rounded-md border bg-card/90 px-[8px] py-[4px] font-mono text-xs whitespace-nowrap text-foreground hover:border-faint in-focus-visible:border-foreground",
-                hovered === bug && "w-max max-w-[260px]",
-                hovered === bug && "border-faint bg-popover",
+                hovered === bug && "w-max max-w-[260px] border-faint bg-popover",
               )}
             >
               <span className="flex items-center gap-1.5">
@@ -238,12 +256,8 @@ export const BugMap = (props: BugMapProps) => {
           </a>
         ))}
       </div>
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 mx-auto flex max-w-[644px] items-end justify-between gap-4 px-[24px] max-sm:flex-col max-sm:items-center max-sm:gap-2">
-        <ToolbarRoot
-          label="Map controls"
-          orientation="horizontal"
-          className="pointer-events-auto ml-auto shrink-0 max-sm:mr-auto"
-        >
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 mx-auto flex max-w-[644px] justify-end px-[24px] max-sm:justify-center">
+        <ToolbarRoot label="Map controls" orientation="horizontal" className="pointer-events-auto">
           {!isReduced && (
             <ToolbarButton
               className="motion-reduce:hidden"
