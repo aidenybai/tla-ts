@@ -137,6 +137,30 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each([
+    [undefined, "TLCGetSet"],
+    ["1.7.4" as const, "TLC"],
+  ])(
+    "reports a TLCSet key that fails to print as an error of its Java method, as TLC %s does",
+    async (version, module) => {
+      const result = await check({
+        source:
+          '---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = TLCSet({1, "a"}, 2)\nNext == UNCHANGED x\n====',
+        config: "INIT Init\nNEXT Next",
+        version,
+      });
+      expect([
+        result.failure?.message,
+        formatFingerprintLines(result) ?? [],
+        result.failure?.exitCode,
+      ]).toEqual([
+        `Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.Value tlc2.module.${module}.TLCSet(tlc2.value.impl.Value,tlc2.value.impl.Value),\nbut it produced the following error:\nAttempted to compare string "a" with non-string:\n1`,
+        [],
+        75,
+      ]);
+    },
+  );
+
   it("reports a CASE with no true guard like TLC", async () => {
     const result = await check({
       source:
