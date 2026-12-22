@@ -5,6 +5,7 @@ import {
   FAMILY_BASIC,
   FAMILY_BV,
   FAMILY_DATATYPE,
+  FAMILY_SEQ,
   KIND_APP,
   KIND_QUANTIFIER,
   OP_ADD,
@@ -30,6 +31,7 @@ import {
   OP_NOT,
   OP_OR,
   OP_SELECT,
+  OP_SEQ_CONCAT,
   OP_SLEQ,
   OP_STORE,
   OP_SUB,
@@ -52,6 +54,7 @@ import { getManagerSomeValue } from "./some-value";
 import { getMultInverse, Rational } from "./rational";
 import { RefVector } from "./ref-vector";
 import { RewriterTpl } from "./rewriter-tpl";
+import { mkEmptySeq, mkSeqApp } from "./seq-decl-plugin";
 
 export const collectUnconstrained = (manager: AstManager, goal: Goal) => {
   const visited = new Set<number>();
@@ -494,6 +497,35 @@ class UncnstrRewriter extends RewriterTpl {
     return found.fresh;
   }
 
+  private processSeq(decl: number, args: number[], sort: number) {
+    const manager = this.manager;
+    if (manager.funcDecls[decl].op !== OP_SEQ_CONCAT) return -1;
+    const rest = args[1];
+    if (
+      this.isUncnstr(args[0]) &&
+      args.length === 2 &&
+      manager.getRefCount(rest) === 1 &&
+      manager.getOp(rest) === OP_SEQ_CONCAT &&
+      manager.getNumArgs(rest) === 2 &&
+      this.isUncnstr(manager.getArg(rest, 0))
+    ) {
+      const found = this.mkFreshFor(decl, args, sort);
+      if (found.isNew && this.isProducingModels) {
+        this.addDef(args[0], found.fresh);
+        this.addDef(manager.getArg(rest, 0), mkEmptySeq(manager, sort));
+      }
+      return mkSeqApp(manager, OP_SEQ_CONCAT, [found.fresh, manager.getArg(rest, 1)]);
+    }
+    if (!args.every((arg) => this.isUncnstr(arg))) return -1;
+    const found = this.mkFreshFor(decl, args, sort);
+    if (!found.isNew) return found.fresh;
+    const empty = mkEmptySeq(manager, sort);
+    manager.incRef(empty);
+    this.addDefs(args, found.fresh, empty);
+    manager.decRef(empty);
+    return found.fresh;
+  }
+
   reduceApp(decl: number, args: number[], sort: number) {
     const manager = this.manager;
     if (args.length === 0 || !args.every((arg) => manager.isGroundApp(arg))) return -1;
@@ -509,7 +541,9 @@ class UncnstrRewriter extends RewriterTpl {
               ? this.processArray(decl, args, sort)
               : info.family === FAMILY_DATATYPE
                 ? this.processDatatype(decl, args, sort)
-                : -1;
+                : info.family === FAMILY_SEQ
+                  ? this.processSeq(decl, args, sort)
+                  : -1;
     if (result !== -1) manager.incRef(result);
     return result;
   }
