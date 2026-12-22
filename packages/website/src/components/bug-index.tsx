@@ -57,7 +57,7 @@ const BugIndexTabs = () => {
     <ToggleGroup.Root
       label="Bug category"
       variant="pill"
-      className="grid grid-cols-[4.75rem_7.5rem_4.75rem_7rem] @max-[35rem]:w-full @max-[35rem]:grid-cols-[0.68fr_1.15fr_0.87fr_1.3fr] @max-[35rem]:[&>button]:px-0 @max-[17rem]:grid-cols-2 @max-[11rem]:grid-cols-1 @max-[17rem]:rounded-xl @max-[17rem]:gap-y-2 @max-[17rem]:[&>button]:h-auto @max-[17rem]:[&>button]:min-h-[44px] @max-[17rem]:[&>button]:wrap-anywhere"
+      className="grid grid-cols-[repeat(4,max-content)] [&>button]:px-3 [&>button]:whitespace-nowrap @max-[35rem]:w-full @max-[35rem]:grid-cols-[0.68fr_1.15fr_0.87fr_1.3fr] @max-[35rem]:[&>button]:px-0 @max-[17rem]:grid-cols-2 @max-[11rem]:grid-cols-1 @max-[17rem]:rounded-xl @max-[17rem]:gap-y-2 @max-[17rem]:[&>button]:h-auto @max-[17rem]:[&>button]:min-h-[44px] @max-[17rem]:[&>button]:wrap-anywhere"
       value={index.tab}
       onValueChange={(value) =>
         index.setTab(BUG_TABS.find((tab) => tab.value === value)?.value ?? "all")
