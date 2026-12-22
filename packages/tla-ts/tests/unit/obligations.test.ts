@@ -481,6 +481,34 @@ THEOREM [TRUE]_"FALSE" OBVIOUS`),
   });
 });
 
+describe("pruned obligations", () => {
+  const getPruned = (body: string) =>
+    getObligations(
+      [{ file: "M.tla", source: `---- MODULE M ----\n${body}\n====\n` }],
+      () => undefined,
+      { isContextPruned: true },
+    )[0].obligations.map((obligation) => obligation.sequent);
+
+  it("keeps only the definitions and constants that the goal and its facts reach", () => {
+    const [sequent] = getPruned(
+      "CONSTANTS a, b\nA == a\nB == b\nC == A\nTHEOREM C = a BY DEF C, A",
+    );
+    expect(
+      sequent.context.map((hyp) => (hyp.kind === "Defn" ? hyp.definition.name : hyp.kind)),
+    ).toEqual(["Fresh", "A", "C"]);
+  });
+
+  it("states a goal that a fact states as TRUE", () => {
+    const [sequent] = getPruned("CONSTANT a\nTHEOREM ASSUME a = 1 PROVE a = 1 OBVIOUS");
+    expect(sequent.context).toEqual([]);
+  });
+
+  it("keeps a goal that a fact doesn't state", () => {
+    const [sequent] = getPruned("CONSTANT a\nTHEOREM ASSUME a = 2 PROVE a = 1 OBVIOUS");
+    expect(sequent.context.length).toBeGreaterThan(0);
+  });
+});
+
 describe("context maps", () => {
   const getMap = (names: string[]) =>
     createContextMap(0, (depth, hyp: Hyp): [number, Hyp] => {
