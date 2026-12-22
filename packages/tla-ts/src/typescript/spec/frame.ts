@@ -989,7 +989,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     ts.forEachChild(node, findChanged);
   };
   findChanged(sourceFile);
-  serviceFiles.forEach(findChanged);
+  for (const serviceFile of serviceFiles) findChanged(serviceFile);
   const isLet = (declared: Declared) => {
     const declaration = declared.declaration;
     const symbol = getSymbol(declared.identifier);
