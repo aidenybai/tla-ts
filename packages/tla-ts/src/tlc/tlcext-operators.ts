@@ -155,15 +155,17 @@ export const setTlcValue = (
     runtime.pause();
     return;
   }
-  if (typeof key === "string" && key.startsWith(NAMED_REGISTER_PREFIX)) {
-    if (isBeforeChecker(state)) throw createBeforeCheckerError(key);
-    if (runtime.setEveryWorkerRegister) runtime.setEveryWorkerRegister(key, value);
-    else runtime.namedRegisters.set(key, value);
-    return;
-  }
-  if (typeof key === "string" && key.startsWith("-D")) {
-    runtime.properties.set(key.slice(2), formatValue(value));
-    return;
+  if (typeof key === "string" && runtime.version !== "1.7.4") {
+    if (key.startsWith(NAMED_REGISTER_PREFIX)) {
+      if (isBeforeChecker(state)) throw createBeforeCheckerError(key);
+      if (runtime.setEveryWorkerRegister) runtime.setEveryWorkerRegister(key, value);
+      else runtime.namedRegisters.set(key, value);
+      return;
+    }
+    if (key.startsWith("-D")) {
+      runtime.properties.set(key.slice(2), formatValue(value));
+      return;
+    }
   }
   throw new TlaModuleError(
     `The first argument of TLCSet should be a nonnegative integer, but instead it is:\n${prettyPrint(formatValue(key))}`,
