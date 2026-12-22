@@ -4496,6 +4496,10 @@ const hasEnumerableElements = (value: Value): boolean => {
     case "SetOperation":
       if (value.operator !== "\\cup") return hasEnumerableElements(getDrawnSet(value));
       return hasEnumerableElements(value.left) && hasEnumerableElements(value.right);
+    case "Union":
+      return (
+        isEnumeratedSet(value.base) && getWrittenElements(value.base).every(hasEnumerableElements)
+      );
     default:
       return false;
   }
