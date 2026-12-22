@@ -1,7 +1,7 @@
 import { gen, property } from "@anomaly/tear/pbt";
 import { describe, expect, it } from "vite-plus/test";
 import { getBugTrace } from "../../../website/scripts/bug-trace";
-import { NPM_BUGS } from "../../../website/scripts/npm-bugs";
+import { ARCHIVED_NPM_BUGS, NPM_BUGS } from "../../../website/scripts/npm-bugs";
 import { getGraphRows } from "../../../website/src/lib/graph-rows";
 import { getInlineParts } from "../../../website/src/lib/inline-parts";
 import { getLineMarks } from "../../../website/src/lib/line-marks";
@@ -63,6 +63,14 @@ const search = gen
 it("gives npm studies and featured bugs distinct URLs", () => {
   const featured = fileSystem.readdirSync(new URL("../../../website/bugs/", import.meta.url));
   expect([...NPM_BUGS.keys()].filter((slug) => featured.includes(`${slug}.md`))).toEqual([]);
+});
+
+it("keeps the Sorani release report readable outside the active catalog", () => {
+  const slug = "primelocale-sorani-saturday-sunday";
+  const report = ARCHIVED_NPM_BUGS.get(slug);
+  expect(report?.isFixed).toBe(true);
+  expect(report?.body).toContain("https://github.com/primefaces/primelocale/pull/288");
+  expect(ARCHIVED_NPM_BUGS.has("primelocale-bangla-literal-date")).toBe(false);
 });
 
 it("links the npm release without assuming a direct Node import", () => {
