@@ -1827,20 +1827,25 @@ export const createLiveGraph = <State>(
         }
         if (!tableau) {
           if (behavior.writer) {
-            for (const successor of set) {
-              const isSeen = isWritten(behavior, successor.index);
-              writeSuccessor(
-                behavior,
-                index,
-                state,
-                -1,
-                successor,
-                -1,
-                actionResults,
-                0,
-                isSeen,
-                false,
-              );
+            setSource(source);
+            try {
+              for (const successor of set) {
+                const isSeen = isWritten(behavior, successor.index);
+                writeSuccessor(
+                  behavior,
+                  index,
+                  state,
+                  -1,
+                  successor,
+                  -1,
+                  actionResults,
+                  0,
+                  isSeen,
+                  false,
+                );
+              }
+            } finally {
+              setSource(undefined);
             }
           }
           addPlainState(behavior, set, actionResults, index);

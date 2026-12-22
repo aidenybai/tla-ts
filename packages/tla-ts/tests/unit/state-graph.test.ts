@@ -125,6 +125,15 @@ describe("check dumps the state graph like TLC's -dump", () => {
     expect(dump.written.get("Unaliased.dot")).toBe(readTlcDump("Unaliased.dot"));
   });
 
+  it("labels a state by the registers its alias reads as TLC writes it", async () => {
+    const dump = await dumpFixture("state-graph", "Registers", {
+      path: "Registers.dot",
+      dot: true,
+    });
+    expect(dump.written.get("Registers.dot")).toBe(readTlcDump("Registers.dot"));
+    expect(dump.written.get("Registers_liveness.dot")).toBe(readTlcDump("Registers_liveness.dot"));
+  });
+
   it("lists the reachable states without dot", async () => {
     const dump = await dumpFixture("counter", "Counter", { path: "Counter.dump" });
     expect(dump.written.get("Counter.dump")).toBe(readTlcDump("Counter.dump"));
