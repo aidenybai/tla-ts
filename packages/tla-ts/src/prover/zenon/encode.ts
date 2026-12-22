@@ -2,7 +2,14 @@ import { TlapmBugError, TlaProverError, TlaUnsupportedError } from "../../errors
 import { createContext, getBoundName, popNames, pushName } from "../../obligations/printer";
 import type { Bound, Builtin, Expr, Hyp, Sequent } from "../../obligations/expression";
 import { format, formatDelimited, renderDoc, text, type Doc } from "../../obligations/format";
-import { getUnprintableError, pickle, printFact, splitFirstBound } from "../first-order";
+import {
+  getSuccessorCount,
+  getUnprintableError,
+  MAX_SUCCESSORS,
+  pickle,
+  printFact,
+  splitFirstBound,
+} from "../first-order";
 import {
   FALSE,
   FAPPLY_ID,
@@ -81,7 +88,7 @@ const OPERATORS: Partial<Record<Builtin, [string, number]>> = {
 };
 
 const getSuccessors = (integer: string) => {
-  const count = Number.parseInt(integer, 10);
+  const count = getSuccessorCount(integer);
   return `${"(TLA.fapply TLA.Succ ".repeat(count)}0${")".repeat(count)}`;
 };
 
@@ -776,7 +783,9 @@ export const encodeZenonPhrases = (exprs: Expressions, sequent: Sequent): Phrase
       case "Num": {
         if (expression.fraction !== "") throw new TlaUnsupportedError("Real number constants");
         const count = Number.parseInt(expression.integer, 10);
-        if (!Number.isSafeInteger(count) || count < 0) throw new FallbackZenonEncode();
+        if (!Number.isSafeInteger(count) || count < 0 || count > MAX_SUCCESSORS) {
+          throw new FallbackZenonEncode();
+        }
         let current: ZenonExpr = exprs.evar("0");
         if (count > 0) {
           const succ = exprs.evar("TLA.Succ");

@@ -80,6 +80,7 @@ import {
   type Scope,
   type StartupModule,
   type State,
+  type SymbolicEvaluation,
 } from "./evaluate";
 import { getRootKey } from "./root-key";
 import { describeNode, describeRange } from "./describe-expression";
@@ -241,6 +242,8 @@ interface EnvironmentSettings
   localFacts?: LocalFacts;
   onLocalFacts?: (local: LocalFacts) => void;
   isStringOrderFrozen?: boolean;
+  /** Evaluates with symbols in values, for the proof of a compiled spec. */
+  symbolic?: SymbolicEvaluation;
 }
 
 interface NamedExpression {
@@ -1438,6 +1441,7 @@ export const createCheckEnvironment = (
     systemProperties: options.systemProperties,
     environmentVariables: options.environmentVariables,
     runtimeInvariants: options.runtimeInvariants,
+    symbolic: options.symbolic,
   });
   return { order, specification };
 };
