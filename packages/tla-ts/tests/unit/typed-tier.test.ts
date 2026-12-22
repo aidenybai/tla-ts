@@ -919,6 +919,37 @@ Next ==
     },
   );
 
+  it.each([false, true])(
+    "finds TLC's trace after the state table grows, with isFingerprintDistanceSkipped %s",
+    async (isFingerprintDistanceSkipped) => {
+      const result = await check({
+        source: String.raw`---- MODULE Diagonal ----
+EXTENDS Naturals
+VARIABLES x, y
+Init == x = 0 /\ y = 0
+Next == (x' = x + 1 /\ y' = y) \/ (y' = y + 1 /\ x' = x)
+Inv == x + y < 500 \/ y # 3
+====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+        isFingerprintDistanceSkipped,
+      });
+      expect([result.generatedStates, result.distinctStates, result.depth]).toEqual([
+        249507, 125254, 501,
+      ]);
+      expect(
+        result.violation?.trace.map((step) => [
+          formatValue(step.state.x),
+          formatValue(step.state.y),
+        ]),
+      ).toEqual([
+        ...Array.from({ length: 498 }, (_value, index) => [String(index), "0"]),
+        ["497", "1"],
+        ["497", "2"],
+        ["497", "3"],
+      ]);
+    },
+  );
+
   it("matches TLC's fingerprints for strings and records across the lookup table limits", async () => {
     const result = await check({
       source: String.raw`---- MODULE Runs ----

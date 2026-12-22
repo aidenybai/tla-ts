@@ -1,5 +1,5 @@
 import { use } from "react";
-import { listings } from "virtual:bugs";
+import { archived, listings } from "virtual:bugs";
 import { bugsHead } from "virtual:site-data";
 import NotFound from "@/app/404/page";
 import { Article } from "@/components/article";
@@ -15,14 +15,17 @@ import { TitleText } from "@/components/ui/title-text";
 
 const route = import.meta.env.SSR ? undefined : getCurrentRoute();
 const getSlug = (bugRoute: string) => bugRoute.slice(BUGS_ROUTE.length + 1);
+const getReport = (slug: string) =>
+  listings.find((listing) => listing.slug === slug) ??
+  archived.find((listing) => listing.slug === slug);
 const fetchedSections =
-  route !== undefined && listings.some((bug) => bug.slug === getSlug(route))
+  route !== undefined && getReport(getSlug(route))
     ? await fetch(`${route}.json`).then((response): Promise<ContentSection[]> => response.json())
     : undefined;
 
 const Page = (props: PageProps) => {
   const slug = getSlug(props.route);
-  const bug = listings.find((listing) => listing.slug === slug);
+  const bug = getReport(slug);
   const sections = use(bugSectionsContext) ?? fetchedSections;
   const study = bug && sections ? { ...bug, sections } : undefined;
   if (slug !== "" && !study) return <NotFound />;
@@ -59,8 +62,7 @@ const Page = (props: PageProps) => {
             <Docs.Body>
               <BugIndex.Root bugs={listings}>
                 <BugIndex.Map />
-                <div className="@container grid grid-cols-1 gap-3">
-                  <BugIndex.Tabs />
+                <div className="@container">
                   <BugIndex.Search />
                 </div>
                 <BugIndex.List />

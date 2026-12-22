@@ -54,7 +54,7 @@ import {
   withBoundFrames,
 } from "./instances";
 import { getArity, getKeyName, untracedExpressions } from "./resolve";
-import { EMPTY_STATE } from "./runtime";
+import { EMPTY_STATE, UNROLL_STATE } from "./runtime";
 import {
   ACTION_LEVEL,
   CONSTANT_LEVEL,
@@ -698,11 +698,10 @@ export const expandTemporal = (
     }
   }
   const isUnrolled =
-    isProperty &&
-    environment.runtime.version !== "1.7.4" &&
-    expression.kind === "Forall" &&
-    expression.bounds.every((bound) => getLevel(bound.set, scope, environment) === CONSTANT_LEVEL);
-  const sets = isUnrolled ? getUnrolledElements(expression.bounds, context) : undefined;
+    isProperty && environment.runtime.version !== "1.7.4" && expression.kind === "Forall";
+  const sets = isUnrolled
+    ? getUnrolledElements(expression.bounds, { ...context, state: UNROLL_STATE })
+    : undefined;
   if (isUnrolled && sets) {
     const expanded: ExpandedExpression[] = [];
     forEachBoundElement(expression.bounds, sets, scope, (boundScope) => {

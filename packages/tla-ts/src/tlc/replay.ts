@@ -10,6 +10,7 @@ import {
   formatRange,
   TlaBoundValueError,
   TlaEvaluationError,
+  TlaTooManyStatesError,
   TlaUnassignedError,
   TlaUncodedError,
 } from "../errors";
@@ -107,7 +108,7 @@ import { getKeyName, untracedExpressions } from "../resolve";
 import { CORE_OPERATORS } from "../standard-modules";
 import type { SuccessorGenerator } from "../successors";
 import { MESSAGE_CODE } from "./messages";
-import { createRandomInterval, getRandomSubset, nextPrime } from "./random";
+import { createRandomInterval, getRandomSubset, getSizedElements, nextPrime } from "./random";
 import { withRangeEnd } from "../source-location";
 
 interface ReplayAction {
@@ -275,6 +276,9 @@ const bindLetDefinitions = (
     next: undefined,
   });
 
+const resolveEnteredOperator = (name: string, environment: Environment) =>
+  environment.constants.has(name) ? undefined : resolveGlobalOperator(name, environment);
+
 const getVariable = (
   environment: Environment,
   expression: Expression,
@@ -321,7 +325,7 @@ const getVariable = (
   if (binding?.kind === "Value") return undefined;
   const index = binding ? undefined : environment.variableIndex.get(name);
   if (index !== undefined) return index;
-  const operator = binding ? binding.operator : resolveGlobalOperator(name, environment);
+  const operator = binding ? binding.operator : resolveEnteredOperator(name, environment);
   return operator?.kind === "Closure" && operator.params.length === 0
     ? getVariable(environment, operator.body, operator.scope, frames)
     : undefined;
@@ -354,7 +358,7 @@ const getPrimedVariable = (
     return getPrimedVariable(environment, binding.expression, binding.scope, frames);
   }
   if (binding?.kind === "Value") return undefined;
-  const operator = binding ? binding.operator : resolveGlobalOperator(name, environment);
+  const operator = binding ? binding.operator : resolveEnteredOperator(name, environment);
   return operator?.kind === "Closure" && operator.params.length === 0
     ? getPrimedVariable(environment, operator.body, operator.scope, frames)
     : undefined;
@@ -814,10 +818,13 @@ const visitDefined = (
     ) {
       return visit(replay, binding.operator.body, items, binding.operator.scope, partial, node);
     }
-    const definition = binding ? undefined : replay.environment.definitions.get(expression.name);
+    const definition =
+      binding || replay.environment.constants.has(expression.name)
+        ? undefined
+        : replay.environment.definitions.get(expression.name);
     const operator = binding
       ? undefined
-      : resolveGlobalOperator(expression.name, replay.environment);
+      : resolveEnteredOperator(expression.name, replay.environment);
     if (
       operator?.kind === "Closure" &&
       operator.params.length === 0 &&
@@ -839,10 +846,15 @@ const visitDefined = (
     ) {
       throw createUnassignedConjunctError(replay, expression, variableIndex);
     }
+    // TLC's Tool#lookup returns a variable's own value, which CallStackTool#eval doesn't copy.
+    const lookupValue =
+      variableIndex === undefined
+        ? undefined
+        : (replay.isInit ? partial : replay.current)?.[variableIndex];
     return visitValue(
       replay,
       expression,
-      evaluateOperatorAt(replay, node, expression, context),
+      lookupValue ?? evaluateOperatorAt(replay, node, expression, context),
       items,
       partial,
       node,
@@ -950,12 +962,13 @@ const visitAssignment = (
     someStreamedElement(set, proceedWith);
     return isProduced;
   }
+  const getElements = generator ? getSizedElements : getStreamedElements;
   const elements =
     typeof set === "object" && set.kind === "Interval"
       ? set
       : coverage
-        ? getChargedElements(coverage, set, () => getStreamedElements(set))
-        : getStreamedElements(set);
+        ? getChargedElements(coverage, set, () => getElements(set))
+        : getElements(set);
   if (generator && !Array.isArray(elements)) {
     const runtime = replay.environment.runtime;
     let isKeptProduced = false;
@@ -1419,7 +1432,7 @@ const visitUnchanged = (
         ? binding.kind === "Operator"
           ? binding.operator
           : undefined
-        : resolveGlobalOperator(expression.name, replay.environment);
+        : resolveEnteredOperator(expression.name, replay.environment);
       const definition = binding
         ? undefined
         : getZeroArityBody(expression.name, replay.environment);
@@ -1557,10 +1570,14 @@ export const getReplayedSuccessors = (
   action: ReplayAction,
   state: Value[],
   environment: Environment,
+  bound = Infinity,
 ): Value[][] => {
   const successors: Value[][] = [];
   const node = action.node ?? -1;
-  walkSuccessors(action, node, state, environment, (next) => successors.push(next));
+  walkSuccessors(action, node, state, environment, (next) => {
+    if (successors.length === bound) throw new TlaTooManyStatesError();
+    successors.push(next);
+  });
   const coverage = environment.coverage;
   if (coverage && node !== -1) coverage.primary[node] += successors.length;
   return successors;
@@ -1613,7 +1630,7 @@ export const getPrimedRanges = (actions: ReplayAction[], environment: Environmen
     }
     if (expression.kind !== "Identifier") return;
     const binding = lookupScope(scope, expression.name);
-    const operator = binding ? undefined : resolveGlobalOperator(expression.name, environment);
+    const operator = binding ? undefined : resolveEnteredOperator(expression.name, environment);
     if (
       operator?.kind === "Closure" &&
       operator.params.length === 0 &&
@@ -1707,7 +1724,7 @@ export const getPrimedRanges = (actions: ReplayAction[], environment: Environmen
               ? binding.operator
               : binding
                 ? undefined
-                : resolveGlobalOperator(name, environment);
+                : resolveEnteredOperator(name, environment);
         if (operator?.kind !== "Closure" || visited.has(operator.body)) return;
         const definition = environment.definitions.get(name);
         if (definition?.isRecursive) return;

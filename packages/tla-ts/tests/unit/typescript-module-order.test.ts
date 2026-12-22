@@ -15,6 +15,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { TlaTypeScriptError } from "../../src/errors";
 import { check } from "../../src/parallel";
@@ -201,16 +202,16 @@ describe("reuse immutable per-module compilation units soundly", () => {
   const withIsolatedUnitDir = (run: (dir: string) => void | Promise<void>) => {
     const dir = mkdtempSync(join(tmpdir(), "tla-ts-unit-test-"));
     const prevDir = process.env.TLA_TS_UNIT_DIR;
-    const prevDisabled = process.env.TLA_TS_NO_MODULE_UNITS;
+    const prevEnabled = process.env.TLA_TS_MODULE_UNITS;
     process.env.TLA_TS_UNIT_DIR = dir;
-    delete process.env.TLA_TS_NO_MODULE_UNITS;
+    process.env.TLA_TS_MODULE_UNITS = "1";
     clearMemoryModuleUnits();
     const cleanup = () => {
       clearMemoryModuleUnits();
       if (prevDir === undefined) delete process.env.TLA_TS_UNIT_DIR;
       else process.env.TLA_TS_UNIT_DIR = prevDir;
-      if (prevDisabled === undefined) delete process.env.TLA_TS_NO_MODULE_UNITS;
-      else process.env.TLA_TS_NO_MODULE_UNITS = prevDisabled;
+      if (prevEnabled === undefined) delete process.env.TLA_TS_MODULE_UNITS;
+      else process.env.TLA_TS_MODULE_UNITS = prevEnabled;
       rmSync(dir, { recursive: true, force: true });
     };
     try {
@@ -319,14 +320,14 @@ describe("reuse immutable per-module compilation units soundly", () => {
       const makeSystem = () =>
         createMemorySystem(moduleFiles, { fileName: "main.mjs", source: entry });
 
-      process.env.TLA_TS_NO_MODULE_UNITS = "1";
+      delete process.env.TLA_TS_MODULE_UNITS;
       const cold = compileToJsTla(entry, "main.mjs", runtime, {
         isModule: true,
         system: makeSystem(),
       });
       const coldCode = cold.loadModule("ProgramCode") ?? "";
 
-      delete process.env.TLA_TS_NO_MODULE_UNITS;
+      process.env.TLA_TS_MODULE_UNITS = "1";
       const populated = compileToJsTla(entry, "main.mjs", runtime, {
         isModule: true,
         system: makeSystem(),
@@ -372,11 +373,11 @@ describe("reuse immutable per-module compilation units soundly", () => {
         return { code: program.loadModule("ProgramCode"), status: result.status };
       };
 
-      process.env.TLA_TS_NO_MODULE_UNITS = "1";
+      delete process.env.TLA_TS_MODULE_UNITS;
       const cold = await getOutcome("    at Foo.a.b (");
       expect(cold.status).toBe("success");
 
-      delete process.env.TLA_TS_NO_MODULE_UNITS;
+      process.env.TLA_TS_MODULE_UNITS = "1";
       expect(await getOutcome("    at Foo.a.b (")).toEqual(cold);
       clearMemoryModuleUnits();
       expect(await getOutcome("    at Foo.a.b (")).toEqual(cold);
@@ -419,12 +420,12 @@ describe("reuse immutable per-module compilation units soundly", () => {
         isModule: true,
         system: makeSys(entry1, "no"),
       });
-      process.env.TLA_TS_NO_MODULE_UNITS = "1";
+      delete process.env.TLA_TS_MODULE_UNITS;
       const compiledNoCold = compileToJsTla(entry1, "main.mjs", runtime, {
         isModule: true,
         system: makeSys(entry1, "no"),
       });
-      delete process.env.TLA_TS_NO_MODULE_UNITS;
+      process.env.TLA_TS_MODULE_UNITS = "1";
       expect(compiledNoWarm.loadModule("ProgramCode")).toBe(
         compiledNoCold.loadModule("ProgramCode"),
       );
@@ -440,14 +441,89 @@ describe("reuse immutable per-module compilation units soundly", () => {
         isModule: true,
         system: makeSys(entry2, "yes"),
       });
-      process.env.TLA_TS_NO_MODULE_UNITS = "1";
+      delete process.env.TLA_TS_MODULE_UNITS;
       const coldEntry2 = compileToJsTla(entry2, "main.mjs", runtime, {
         isModule: true,
         system: makeSys(entry2, "yes"),
       });
-      delete process.env.TLA_TS_NO_MODULE_UNITS;
+      process.env.TLA_TS_MODULE_UNITS = "1";
       expect(warmEntry2.loadModule("ProgramCode")).toBe(coldEntry2.loadModule("ProgramCode"));
     });
+  });
+
+  it("evaluates a spec again when its root or a module it extends changes", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-startup-cache-"));
+    try {
+      writeFileSync(
+        join(directory, "check.mjs"),
+        `import { check, compile } from ${JSON.stringify(pathToFileURL(join(PACKAGE, "dist/index.js")).href)};
+const spec = await compile({
+  source: "let count = 0;\\nexport const add = () => { count = 1; };",
+  fileName: "main.ts",
+});
+const getFacts = (size) => "Size == Cardinality(1.." + size + ")\\nASSUME Size = " + size;
+for (const size of [1, 2]) {
+  const root = await check({
+    ...spec,
+    source: spec.source.replace(/\\n=+\\s*$/, "\\n" + getFacts(size) + "\\n====\\n"),
+  });
+  const extended = await check({
+    ...spec,
+    source: spec.source.replace("ProgramCode\\n", "ProgramCode, Facts\\n"),
+    loadModule: (name) =>
+      name === "Facts"
+        ? "---- MODULE Facts ----\\nEXTENDS FiniteSets, Naturals\\n" + getFacts(size) + "\\n====\\n"
+        : spec.loadModule(name),
+  });
+  console.log(size, root.status, extended.status);
+}
+`,
+      );
+      const result = spawnSync(process.execPath, [join(directory, "check.mjs")], {
+        cwd: directory,
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          TLA_TS_MODULE_UNITS: "1",
+          TLA_TS_UNIT_DIR: join(directory, "units"),
+        },
+      });
+      expect(result.stderr).toBe("");
+      expect(result.stdout).toBe("1 success success\n2 success success\n");
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("checks HourClock with one worker after two workers cached its startup values", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-startup-cache-"));
+    try {
+      const clock = readFileSync(
+        join(PACKAGE, "tests/fixtures/typescript/examples/hour-clock/hour-clock.ts"),
+        "utf8",
+      );
+      const names = Array.from({ length: 4096 }, (_value, index) => `void "word${index}";\n`);
+      writeFileSync(join(directory, "hour-clock.ts"), names.join("") + clock);
+      for (const workers of ["2", "1"]) {
+        const result = spawnSync(
+          process.execPath,
+          [join(PACKAGE, "dist/cli.js"), "-workers", workers, "hour-clock.ts"],
+          {
+            cwd: directory,
+            encoding: "utf8",
+            env: {
+              ...process.env,
+              TLA_TS_MODULE_UNITS: "1",
+              TLA_TS_UNIT_DIR: join(directory, "units"),
+            },
+          },
+        );
+        expect([result.status, result.stderr]).toEqual([0, ""]);
+        expect(result.stdout).toContain("24 states generated, 12 distinct states found");
+      }
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 
   it("keeps each build's units from every other build", () => {
@@ -471,7 +547,7 @@ describe("reuse immutable per-module compilation units soundly", () => {
       spawnSync(process.execPath, [join(build, "dist/cli.js"), "main.mjs"], {
         cwd: directory,
         encoding: "utf8",
-        env: { ...process.env, TLA_TS_NO_MODULE_UNITS: undefined, TLA_TS_UNIT_DIR: units },
+        env: { ...process.env, TLA_TS_MODULE_UNITS: "1", TLA_TS_UNIT_DIR: units },
       });
     const getUnitKinds = () =>
       readdirSync(units, { recursive: true, withFileTypes: true })
@@ -509,7 +585,7 @@ describe("reuse immutable per-module compilation units soundly", () => {
       spawnSync(process.execPath, [join(PACKAGE, "dist/cli.js"), "main.mjs"], {
         cwd: directory,
         encoding: "utf8",
-        env: { ...process.env, TLA_TS_NO_MODULE_UNITS: undefined, TLA_TS_UNIT_DIR: units },
+        env: { ...process.env, TLA_TS_MODULE_UNITS: "1", TLA_TS_UNIT_DIR: units },
       });
     try {
       writeFileSync(join(directory, "package.json"), JSON.stringify({ type: "module" }));
@@ -543,7 +619,7 @@ describe("reuse immutable per-module compilation units soundly", () => {
           encoding: "utf8",
           env: {
             ...process.env,
-            TLA_TS_NO_MODULE_UNITS: undefined,
+            TLA_TS_MODULE_UNITS: "1",
             TLA_TS_UNIT_DIR: units,
             ...extraEnv,
           },
@@ -600,7 +676,7 @@ describe("reuse immutable per-module compilation units soundly", () => {
           env: {
             ...process.env,
             NODE_ENV: nodeEnv,
-            TLA_TS_NO_MODULE_UNITS: undefined,
+            TLA_TS_MODULE_UNITS: "1",
             TLA_TS_UNIT_DIR: units,
           },
         },
@@ -640,7 +716,7 @@ describe("reuse immutable per-module compilation units soundly", () => {
         env: {
           ...process.env,
           NODE_ENV: "production",
-          TLA_TS_NO_MODULE_UNITS: undefined,
+          TLA_TS_MODULE_UNITS: "1",
           TLA_TS_UNIT_DIR: units,
         },
       });
@@ -687,7 +763,7 @@ describe("reuse immutable per-module compilation units soundly", () => {
         {
           cwd: directory,
           encoding: "utf8",
-          env: { ...process.env, TLA_TS_NO_MODULE_UNITS: undefined, TLA_TS_UNIT_DIR: units },
+          env: { ...process.env, TLA_TS_MODULE_UNITS: "1", TLA_TS_UNIT_DIR: units },
         },
       );
     const getTljPaths = () =>
@@ -725,7 +801,7 @@ describe("reuse immutable per-module compilation units soundly", () => {
     }
   });
 
-  it("caches .tls startup snapshots, invalidates on file edits, and bypasses when disabled", () => {
+  it("caches .tls startup snapshots only with TLA_TS_MODULE_UNITS=1, and invalidates them on file edits", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-startup-cache-"));
     const units = join(directory, "units");
     const run = (extraEnv: Record<string, string | undefined> = {}) =>
@@ -737,7 +813,7 @@ describe("reuse immutable per-module compilation units soundly", () => {
           encoding: "utf8",
           env: {
             ...process.env,
-            TLA_TS_NO_MODULE_UNITS: undefined,
+            TLA_TS_MODULE_UNITS: "1",
             TLA_TS_UNIT_DIR: units,
             ...extraEnv,
           },
@@ -754,9 +830,10 @@ describe("reuse immutable per-module compilation units soundly", () => {
         join(directory, "model.ts"),
         'import { limit } from "./dep.ts";\nlet x = 0;\nexport const step = () => { if (x < limit) x += 1; };\nexport const inv = () => x <= limit;\n',
       );
-      const disabled = run({ TLA_TS_NO_MODULE_UNITS: "1" });
+      const disabled = run({ TLA_TS_MODULE_UNITS: undefined });
       expect([disabled.status, disabled.stderr]).toEqual([0, ""]);
       expect(disabled.stdout).toContain("3 distinct states found");
+      expect(existsSync(units)).toBe(false);
 
       const first = run();
       expect([first.status, first.stderr]).toEqual([0, ""]);

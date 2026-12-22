@@ -1132,9 +1132,9 @@ export const parse = (
             : fieldStart !== first || token.kind === "Identifier";
           const name = isIdentifierRequired ? expectIdentifier() : advance().text;
           openModules[openModules.length - 1].recordFields.push(name);
-          fieldLocation.setRange(fieldStart, cursor - 1);
           expect(isRecord ? "|->" : ":");
           const value = isRecord ? commit(parseExpression) : parseExpression();
+          fieldLocation.setRange(fieldStart, cursor - 1);
           return { name, value, location: fieldLocation };
         });
         expect("]");
