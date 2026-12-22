@@ -1,1327 +1,278 @@
 [
-  {
-    "test": "domparsing/XMLSerializer-serializeToString.html",
-    "subtest": "Drop inconsistent xmlns=\"...\" by matching on local name",
-    "reason": "DOM Parsing §5.2.1.1.3 keeps an attribute without a namespace whose local name is xmlns"
-  },
-  {
-    "test": "domparsing/XMLSerializer-serializeToString.html",
-    "subtest": "Check if the prefix of an attribute is NOT preserved in a case where neither its prefix nor its namespace URI is not already used.",
-    "reason": "DOM Parsing §5.2.1.1.3 declares the attribute's own prefix where the element doesn't"
-  },
-  {
-    "test": "domparsing/XMLSerializer-serializeToString.html",
-    "subtest": "Check if attribute serialization takes into account of the same prefix declared in an ancestor element",
-    "reason": "DOM Parsing §5.2.1.1.3 declares the attribute's own prefix where the element doesn't"
-  },
-  {
-    "test": "fetch/api/redirect/redirect-origin.any.js",
-    "subtest": "[POST] Redirect 307 Same origin to same origin",
-    "reason": "Fetch's append a request `Origin` header sends it for a POST"
-  },
-  {
-    "test": "fetch/api/redirect/redirect-origin.any.js",
-    "subtest": "[POST] Redirect 308 Same origin to same origin",
-    "reason": "Fetch's append a request `Origin` header sends it for a POST"
-  },
-  {
-    "test": "fetch/api/request/request-consume-empty.any.js",
-    "subtest": "Consume empty FormData request body as text",
-    "reason": "The multipart/form-data encoding algorithm ends an empty list with its closing boundary"
-  },
-  {
-    "test": "fetch/api/response/response-consume-empty.any.js",
-    "subtest": "Consume empty FormData response body as text",
-    "reason": "The multipart/form-data encoding algorithm ends an empty list with its closing boundary"
-  },
-  {
-    "test": "dom/observable/tentative/observable-constructor.any.js",
-    "subtest": "Subscriber#error() value is stored as Subscriber's AbortSignal's reason",
-    "reason": "Observable's close a subscription signals abort without a reason"
-  },
-  {
-    "test": "dom/observable/tentative/observable-filter.any.js",
-    "subtest": "filter(): Errors thrown in filter predicate are emitted to Observer error() handler",
-    "reason": "Observable's close a subscription signals abort without a reason"
-  },
-  {
-    "test": "dom/observable/tentative/observable-from.any.js",
-    "subtest": "from(): Errors thrown in async iterator's next() GETTER are propagated in a microtask",
-    "reason": "ECMA-262's GetIteratorFromMethod reads next synchronously"
-  },
-  {
-    "test": "dom/observable/tentative/observable-from.any.js",
-    "subtest": "from(): Aborting async iterable midway through iteration both stops iteration and invokes `IteratorRecord#return()",
-    "reason": "ECMA-262's AsyncIteratorClose passes no argument to return"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-shadowrootmode-not-attached.html",
-    "subtest": "Host that can't have a shadow root: patches",
-    "reason": "HTML §13.2.6.4.4 inserts a template with shadowrootmode as a plain template where it attaches no shadow root"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-shadowrootmode-not-attached.html",
-    "subtest": "Host that already has a shadow root: patches",
-    "reason": "HTML §13.2.6.4.4 inserts a template with shadowrootmode as a plain template where it attaches no shadow root"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-shadowrootmode-not-attached.html",
-    "subtest": "innerHTML (declarative shadow roots disallowed): patches",
-    "reason": "HTML §13.2.6.4.4 inserts a template with shadowrootmode as a plain template where it attaches no shadow root"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-shadowrootmode-not-attached.html",
-    "subtest": "DOMParser (declarative shadow roots disallowed): patches",
-    "reason": "HTML §13.2.6.4.4 inserts a template with shadowrootmode as a plain template where it attaches no shadow root"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-shadowrootmode-not-attached.html",
-    "subtest": "setHTMLUnsafe with the root as host: patches",
-    "reason": "HTML §13.2.6.4.4 inserts a template with shadowrootmode as a plain template where it attaches no shadow root"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-shadowrootmode-not-attached.html",
-    "subtest": "setHTMLUnsafe with a host that can't have a shadow root: patches",
-    "reason": "HTML §13.2.6.4.4 inserts a template with shadowrootmode as a plain template where it attaches no shadow root"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-shadowrootmode-not-attached.html",
-    "subtest": "setHTMLUnsafe with a host replaced with its children: patches",
-    "reason": "HTML §13.2.6.4.4 inserts a template with shadowrootmode as a plain template where it attaches no shadow root"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-move-cross-document.html",
-    "subtest": "Moving the target to another document while appending redirects parser output there",
-    "reason": "HTML leaves the script element between the text and the span that follows it"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-multiple-cases.html",
-    "subtest": "Unclosed element in template content with only start - innerHTML ",
-    "reason": "The test's old content is \"Old content\", so nothing is left after the marker's range"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-multiple-cases.html",
-    "subtest": "Unclosed element in template content with only start - innerHTML with 2 chunks",
-    "reason": "The test's old content is \"Old content\", so nothing is left after the marker's range"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-multiple-cases.html",
-    "subtest": "Unclosed element in template content with only start - innerHTML with 4 chunks",
-    "reason": "The test's old content is \"Old content\", so nothing is left after the marker's range"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-multiple-cases.html",
-    "subtest": "Unclosed element in template content with only start - iframe ",
-    "reason": "The test's old content is \"Old content\", so nothing is left after the marker's range"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-multiple-cases.html",
-    "subtest": "Unclosed element in template content with only start - iframe with 2 chunks",
-    "reason": "The test's old content is \"Old content\", so nothing is left after the marker's range"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-multiple-cases.html",
-    "subtest": "Unclosed element in template content with only start - iframe with 4 chunks",
-    "reason": "The test's old content is \"Old content\", so nothing is left after the marker's range"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-multiple-cases.html",
-    "subtest": "Unclosed element in template content with only start - template ",
-    "reason": "The test's old content is \"Old content\", so nothing is left after the marker's range"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-multiple-cases.html",
-    "subtest": "Unclosed element in template content with only start - template with 2 chunks",
-    "reason": "The test's old content is \"Old content\", so nothing is left after the marker's range"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-multiple-cases.html",
-    "subtest": "Unclosed element in template content with only start - template with 4 chunks",
-    "reason": "The test's old content is \"Old content\", so nothing is left after the marker's range"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-multiple-cases.html",
-    "subtest": "Unclosed element in template content with only start - parse ",
-    "reason": "The test's old content is \"Old content\", so nothing is left after the marker's range"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-multiple-cases.html",
-    "subtest": "Unclosed element in template content with only start - parse with 2 chunks",
-    "reason": "The test's old content is \"Old content\", so nothing is left after the marker's range"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-multiple-cases.html",
-    "subtest": "Unclosed element in template content with only start - parse with 4 chunks",
-    "reason": "The test's old content is \"Old content\", so nothing is left after the marker's range"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-multiple-cases.html",
-    "subtest": "Unclosed element in template content with only start - contextualFragment ",
-    "reason": "The test's old content is \"Old content\", so nothing is left after the marker's range"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-multiple-cases.html",
-    "subtest": "Unclosed element in template content with only start - contextualFragment with 2 chunks",
-    "reason": "The test's old content is \"Old content\", so nothing is left after the marker's range"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-multiple-cases.html",
-    "subtest": "Unclosed element in template content with only start - contextualFragment with 4 chunks",
-    "reason": "The test's old content is \"Old content\", so nothing is left after the marker's range"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-multiple-cases.html",
-    "subtest": "Unclosed element in template content with only start - stream ",
-    "reason": "The test's old content is \"Old content\", so nothing is left after the marker's range"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-multiple-cases.html",
-    "subtest": "Unclosed element in template content with only start - stream with 2 chunks",
-    "reason": "The test's old content is \"Old content\", so nothing is left after the marker's range"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-multiple-cases.html",
-    "subtest": "Unclosed element in template content with only start - stream with 4 chunks",
-    "reason": "The test's old content is \"Old content\", so nothing is left after the marker's range"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-pagehide-dynamic-markup-insertion.html",
-    "subtest": "document.open() in pagehide throws InvalidStateError during prepare content patching (via streamAppendHTMLUnsafe)",
-    "reason": "HTML's destroy a child navigable fires no pagehide event"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-pagehide-dynamic-markup-insertion.html",
-    "subtest": "document.open() in pagehide throws InvalidStateError during prepare content patching (via document.write)",
-    "reason": "HTML's destroy a child navigable fires no pagehide event"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-pagehide-dynamic-markup-insertion.html",
-    "subtest": "document.write() in pagehide throws InvalidStateError during prepare content patching (via streamAppendHTMLUnsafe)",
-    "reason": "HTML's destroy a child navigable fires no pagehide event"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-pagehide-dynamic-markup-insertion.html",
-    "subtest": "document.write() in pagehide throws InvalidStateError during prepare content patching (via document.write)",
-    "reason": "HTML's destroy a child navigable fires no pagehide event"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-pagehide-dynamic-markup-insertion.html",
-    "subtest": "document.writeln() in pagehide throws InvalidStateError during prepare content patching (via streamAppendHTMLUnsafe)",
-    "reason": "HTML's destroy a child navigable fires no pagehide event"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-pagehide-dynamic-markup-insertion.html",
-    "subtest": "document.writeln() in pagehide throws InvalidStateError during prepare content patching (via document.write)",
-    "reason": "HTML's destroy a child navigable fires no pagehide event"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-pagehide-dynamic-markup-insertion.html",
-    "subtest": "document.close() in pagehide throws InvalidStateError during prepare content patching (via streamAppendHTMLUnsafe)",
-    "reason": "HTML's destroy a child navigable fires no pagehide event"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-pagehide-dynamic-markup-insertion.html",
-    "subtest": "document.close() in pagehide throws InvalidStateError during prepare content patching (via document.write)",
-    "reason": "HTML's destroy a child navigable fires no pagehide event"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-invokes-pagehide-with-end.html",
-    "subtest": "Patching only removes elements that were present when patching is prepared (with <?end>)",
-    "reason": "HTML's destroy a child navigable fires no pagehide event"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-invokes-pagehide-without-end.html",
-    "subtest": "Patching only removes elements that were present when patching is prepared",
-    "reason": "HTML's destroy a child navigable fires no pagehide event"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-cross-document-pagehide-parser-document.html",
-    "subtest": "document.open() on parser's Document throws InvalidStateError in pagehide when patch target moved to another document",
-    "reason": "HTML's destroy a child navigable fires no pagehide event"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-cross-document-pagehide-parser-document.html",
-    "subtest": "document.write() on parser's Document throws InvalidStateError in pagehide when patch target moved to another document",
-    "reason": "HTML's destroy a child navigable fires no pagehide event"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-cross-document-pagehide-parser-document.html",
-    "subtest": "document.writeln() on parser's Document throws InvalidStateError in pagehide when patch target moved to another document",
-    "reason": "HTML's destroy a child navigable fires no pagehide event"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-cross-document-pagehide-parser-document.html",
-    "subtest": "document.close() on parser's Document throws InvalidStateError in pagehide when patch target moved to another document",
-    "reason": "HTML's destroy a child navigable fires no pagehide event"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-cross-document-pagehide-parser-document.html",
-    "subtest": "Moving scope to a third document during the removal loop keeps guarding the parser's Document and scope's original node document",
-    "reason": "HTML's destroy a child navigable fires no pagehide event"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-cross-document-dynamic-markup-insertion.html",
-    "subtest": "document.open() on scope's node document throws InvalidStateError in pagehide when patch target moved to another document",
-    "reason": "HTML's destroy a child navigable fires no pagehide event"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-cross-document-dynamic-markup-insertion.html",
-    "subtest": "document.open() throws InvalidStateError on scope's node document (and not the initial document) during streamAppendHTMLUnsafe() after cross-document move",
-    "reason": "HTML's destroy a child navigable fires no pagehide event"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-cross-document-dynamic-markup-insertion.html",
-    "subtest": "document.write() on scope's node document throws InvalidStateError in pagehide when patch target moved to another document",
-    "reason": "HTML's destroy a child navigable fires no pagehide event"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-cross-document-dynamic-markup-insertion.html",
-    "subtest": "document.write() throws InvalidStateError on scope's node document (and not the initial document) during streamAppendHTMLUnsafe() after cross-document move",
-    "reason": "HTML's destroy a child navigable fires no pagehide event"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-cross-document-dynamic-markup-insertion.html",
-    "subtest": "document.writeln() on scope's node document throws InvalidStateError in pagehide when patch target moved to another document",
-    "reason": "HTML's destroy a child navigable fires no pagehide event"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-cross-document-dynamic-markup-insertion.html",
-    "subtest": "document.writeln() throws InvalidStateError on scope's node document (and not the initial document) during streamAppendHTMLUnsafe() after cross-document move",
-    "reason": "HTML's destroy a child navigable fires no pagehide event"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-cross-document-dynamic-markup-insertion.html",
-    "subtest": "document.close() on scope's node document throws InvalidStateError in pagehide when patch target moved to another document",
-    "reason": "HTML's destroy a child navigable fires no pagehide event"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-cross-document-dynamic-markup-insertion.html",
-    "subtest": "document.close() throws InvalidStateError on scope's node document (and not the initial document) during streamAppendHTMLUnsafe() after cross-document move",
-    "reason": "HTML's destroy a child navigable fires no pagehide event"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-cross-document-dynamic-markup-insertion.html",
-    "subtest": "Moving scope to a third document during the removal loop keeps guarding scope's original node document",
-    "reason": "HTML's destroy a child navigable fires no pagehide event"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-cross-document-dynamic-markup-insertion.html",
-    "subtest": "document.open() throws InvalidStateError on both parser and target Documents in constructor inside cross-document <template for>",
-    "reason": "HTML's destroy a child navigable fires no pagehide event"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-cross-document-dynamic-markup-insertion.html",
-    "subtest": "document.write() throws InvalidStateError on both parser and target Documents in constructor inside cross-document <template for>",
-    "reason": "HTML's destroy a child navigable fires no pagehide event"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-cross-document-dynamic-markup-insertion.html",
-    "subtest": "document.writeln() throws InvalidStateError on both parser and target Documents in constructor inside cross-document <template for>",
-    "reason": "HTML's destroy a child navigable fires no pagehide event"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-cross-document-dynamic-markup-insertion.html",
-    "subtest": "document.close() throws InvalidStateError on both parser and target Documents in constructor inside cross-document <template for>",
-    "reason": "HTML's destroy a child navigable fires no pagehide event"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-cross-document-dynamic-markup-insertion.html",
-    "subtest": "document.open() throws InvalidStateError on both parser and target Documents in attributeChangedCallback inside cross-document <template for>",
-    "reason": "HTML's destroy a child navigable fires no pagehide event"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-cross-document-dynamic-markup-insertion.html",
-    "subtest": "document.write() throws InvalidStateError on both parser and target Documents in attributeChangedCallback inside cross-document <template for>",
-    "reason": "HTML's destroy a child navigable fires no pagehide event"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-cross-document-dynamic-markup-insertion.html",
-    "subtest": "document.writeln() throws InvalidStateError on both parser and target Documents in attributeChangedCallback inside cross-document <template for>",
-    "reason": "HTML's destroy a child navigable fires no pagehide event"
-  },
-  {
-    "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-cross-document-dynamic-markup-insertion.html",
-    "subtest": "document.close() throws InvalidStateError on both parser and target Documents in attributeChangedCallback inside cross-document <template for>",
-    "reason": "HTML's destroy a child navigable fires no pagehide event"
-  },
-  {
-    "test": "domparsing/stream-html-defer-async-script.html",
-    "subtest": "Removing iframe while defer script is pending errors the stream with InvalidStateError and does not execute defer scripts",
-    "reason": "Streams' WritableStreamClose rejects with a TypeError once the stream is errored"
-  },
-  {
-    "test": "domparsing/stream-html-parser-blocking-script.html",
-    "subtest": "Removing iframe while stream is blocked on external script errors the stream with InvalidStateError and does not execute scripts",
-    "reason": "Streams' WritableStreamClose rejects with a TypeError once the stream is errored"
-  },
-  {
-    "test": "domparsing/stream-html-parser-blocking-script.html",
-    "subtest": "Removing iframe while stream is idle errors the stream with InvalidStateError",
-    "reason": "Streams' WritableStreamClose rejects with a TypeError once the stream is errored"
-  },
-  {
-    "test": "domparsing/stream-html-parser-blocking-script.html",
-    "subtest": "Removing iframe while ShadowRoot.streamHTML() is open errors the stream with InvalidStateError",
-    "reason": "Streams' WritableStreamClose rejects with a TypeError once the stream is errored"
-  },
-  {
-    "test": "sanitizer-api/sethtml-xml-document.html",
-    "subtest": "Testcase #0, shadow inside xmlDoc, shadowroot.setHTML(\"Hello!\")",
-    "reason": "DOM's createElement gives a null namespace in an application/xml document, and attachShadow throws for it"
-  },
-  {
-    "test": "sanitizer-api/sethtml-xml-document.html",
-    "subtest": "Testcase #1, shadow inside xmlDoc, shadowroot.setHTML(\"<br>\")",
-    "reason": "DOM's createElement gives a null namespace in an application/xml document, and attachShadow throws for it"
-  },
-  {
-    "test": "sanitizer-api/sethtml-xml-document.html",
-    "subtest": "Testcase #2, shadow inside xmlDoc, shadowroot.setHTML(\"<p>Hi</p>\")",
-    "reason": "DOM's createElement gives a null namespace in an application/xml document, and attachShadow throws for it"
-  },
-  {
-    "test": "sanitizer-api/sethtml-xml-document.html",
-    "subtest": "Testcase #3, shadow inside xmlDoc, shadowroot.setHTML(\"<iframe></iframe><p>text</p>\")",
-    "reason": "DOM's createElement gives a null namespace in an application/xml document, and attachShadow throws for it"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"\\0\" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"a\\0b\" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"\\b\" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"\\v\" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"\\f\" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"\\x0e\" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"\\x1f\" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"U+d800\" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"U+dfff\" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"aU+d800b\" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"U+dc00U+d800\" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"\\ufffe\" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"\\uffff\" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"a\\ufffeb\" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"$\" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"$foo\" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"a$b\" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"a\\\"b\" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"a'b\" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"a<b\" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"a&b\" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"a?b\" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"-\" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"-foo\" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \".\" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \".foo\" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"0\" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"0foo\" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"·\" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"·a\" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"̀a\" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"‿a\" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"ª\" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"aª\" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"º\" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"aº\" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"×\" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"a×\" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"÷\" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"a÷\" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \";\" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \" \" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"U+d800\" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"\\ufffe\" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"\\uffff\" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"󰀀\" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"􏿿\" (source: html-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"\\0\" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"a\\0b\" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"\\b\" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"\\v\" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"\\f\" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"\\x0e\" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"\\x1f\" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"U+d800\" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"U+dfff\" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"aU+d800b\" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"U+dc00U+d800\" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"\\ufffe\" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"\\uffff\" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"a\\ufffeb\" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"$\" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"$foo\" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"a$b\" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"a\\\"b\" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"a'b\" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"a<b\" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"a&b\" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"a?b\" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"-\" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"-foo\" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \".\" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \".foo\" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"0\" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"0foo\" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"·\" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"·a\" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"̀a\" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"‿a\" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"ª\" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"aª\" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"º\" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"aº\" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"×\" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"a×\" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"÷\" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"a÷\" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \";\" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \" \" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"U+d800\" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"\\ufffe\" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"\\uffff\" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"󰀀\" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"􏿿\" (source: html-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"\\0\" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"a\\0b\" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"\\b\" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"\\v\" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"\\f\" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"\\x0e\" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"\\x1f\" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"U+d800\" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"U+dfff\" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"aU+d800b\" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"U+dc00U+d800\" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"\\ufffe\" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"\\uffff\" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"a\\ufffeb\" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"$\" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"$foo\" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"a$b\" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"a\\\"b\" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"a'b\" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"a<b\" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"a&b\" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"a?b\" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"-\" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"-foo\" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \".\" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \".foo\" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"0\" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"0foo\" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"·\" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"·a\" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"̀a\" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"‿a\" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"ª\" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"aª\" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"º\" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"aº\" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"×\" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"a×\" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"÷\" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"a÷\" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \";\" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \" \" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"U+d800\" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"\\ufffe\" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"\\uffff\" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"󰀀\" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"􏿿\" (source: xml-dom)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"\\0\" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"a\\0b\" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"\\b\" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"\\v\" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"\\f\" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"\\x0e\" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"\\x1f\" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"U+d800\" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"U+dfff\" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"aU+d800b\" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"U+dc00U+d800\" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"\\ufffe\" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"\\uffff\" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute value: \"a\\ufffeb\" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"$\" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"$foo\" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"a$b\" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"a\\\"b\" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"a'b\" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"a<b\" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"a&b\" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"a?b\" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"-\" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"-foo\" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \".\" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \".foo\" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"0\" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"0foo\" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"·\" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"·a\" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"̀a\" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"‿a\" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"ª\" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"aª\" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"º\" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"aº\" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"×\" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"a×\" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"÷\" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"a÷\" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \";\" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \" \" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"U+d800\" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"\\ufffe\" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"\\uffff\" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"󰀀\" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  },
-  {
-    "test": "dom/nodes/processing-instruction-attributes.html",
-    "subtest": "Invalid attribute name: \"􏿿\" (source: xml-parser)",
-    "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name"
-  }
+  { "test": "domparsing/XMLSerializer-serializeToString.html", "subtest": "Drop inconsistent xmlns=\"...\" by matching on local name", "reason": "DOM Parsing §5.2.1.1.3 keeps an attribute without a namespace whose local name is xmlns" },
+  { "test": "domparsing/XMLSerializer-serializeToString.html", "subtest": "Check if the prefix of an attribute is NOT preserved in a case where neither its prefix nor its namespace URI is not already used.", "reason": "DOM Parsing §5.2.1.1.3 declares the attribute's own prefix where the element doesn't" },
+  { "test": "domparsing/XMLSerializer-serializeToString.html", "subtest": "Check if attribute serialization takes into account of the same prefix declared in an ancestor element", "reason": "DOM Parsing §5.2.1.1.3 declares the attribute's own prefix where the element doesn't" },
+  { "test": "fetch/api/redirect/redirect-origin.any.js", "subtest": "[POST] Redirect 307 Same origin to same origin", "reason": "Fetch's append a request `Origin` header sends it for a POST" },
+  { "test": "fetch/api/redirect/redirect-origin.any.js", "subtest": "[POST] Redirect 308 Same origin to same origin", "reason": "Fetch's append a request `Origin` header sends it for a POST" },
+  { "test": "fetch/api/request/request-consume-empty.any.js", "subtest": "Consume empty FormData request body as text", "reason": "The multipart/form-data encoding algorithm ends an empty list with its closing boundary" },
+  { "test": "fetch/api/response/response-consume-empty.any.js", "subtest": "Consume empty FormData response body as text", "reason": "The multipart/form-data encoding algorithm ends an empty list with its closing boundary" },
+  { "test": "dom/observable/tentative/observable-constructor.any.js", "subtest": "Subscriber#error() value is stored as Subscriber's AbortSignal's reason", "reason": "Observable's close a subscription signals abort without a reason" },
+  { "test": "dom/observable/tentative/observable-filter.any.js", "subtest": "filter(): Errors thrown in filter predicate are emitted to Observer error() handler", "reason": "Observable's close a subscription signals abort without a reason" },
+  { "test": "dom/observable/tentative/observable-from.any.js", "subtest": "from(): Errors thrown in async iterator's next() GETTER are propagated in a microtask", "reason": "ECMA-262's GetIteratorFromMethod reads next synchronously" },
+  { "test": "dom/observable/tentative/observable-from.any.js", "subtest": "from(): Aborting async iterable midway through iteration both stops iteration and invokes `IteratorRecord#return()", "reason": "ECMA-262's AsyncIteratorClose passes no argument to return" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-shadowrootmode-not-attached.html", "subtest": "Host that can't have a shadow root: patches", "reason": "HTML §13.2.6.4.4 inserts a template with shadowrootmode as a plain template where it attaches no shadow root" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-shadowrootmode-not-attached.html", "subtest": "Host that already has a shadow root: patches", "reason": "HTML §13.2.6.4.4 inserts a template with shadowrootmode as a plain template where it attaches no shadow root" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-shadowrootmode-not-attached.html", "subtest": "innerHTML (declarative shadow roots disallowed): patches", "reason": "HTML §13.2.6.4.4 inserts a template with shadowrootmode as a plain template where it attaches no shadow root" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-shadowrootmode-not-attached.html", "subtest": "DOMParser (declarative shadow roots disallowed): patches", "reason": "HTML §13.2.6.4.4 inserts a template with shadowrootmode as a plain template where it attaches no shadow root" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-shadowrootmode-not-attached.html", "subtest": "setHTMLUnsafe with the root as host: patches", "reason": "HTML §13.2.6.4.4 inserts a template with shadowrootmode as a plain template where it attaches no shadow root" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-shadowrootmode-not-attached.html", "subtest": "setHTMLUnsafe with a host that can't have a shadow root: patches", "reason": "HTML §13.2.6.4.4 inserts a template with shadowrootmode as a plain template where it attaches no shadow root" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-shadowrootmode-not-attached.html", "subtest": "setHTMLUnsafe with a host replaced with its children: patches", "reason": "HTML §13.2.6.4.4 inserts a template with shadowrootmode as a plain template where it attaches no shadow root" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-move-cross-document.html", "subtest": "Moving the target to another document while appending redirects parser output there", "reason": "HTML leaves the script element between the text and the span that follows it" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-multiple-cases.html", "subtest": "Unclosed element in template content with only start - innerHTML ", "reason": "The test's old content is \"Old content\", so nothing is left after the marker's range" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-multiple-cases.html", "subtest": "Unclosed element in template content with only start - innerHTML with 2 chunks", "reason": "The test's old content is \"Old content\", so nothing is left after the marker's range" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-multiple-cases.html", "subtest": "Unclosed element in template content with only start - innerHTML with 4 chunks", "reason": "The test's old content is \"Old content\", so nothing is left after the marker's range" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-multiple-cases.html", "subtest": "Unclosed element in template content with only start - iframe ", "reason": "The test's old content is \"Old content\", so nothing is left after the marker's range" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-multiple-cases.html", "subtest": "Unclosed element in template content with only start - iframe with 2 chunks", "reason": "The test's old content is \"Old content\", so nothing is left after the marker's range" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-multiple-cases.html", "subtest": "Unclosed element in template content with only start - iframe with 4 chunks", "reason": "The test's old content is \"Old content\", so nothing is left after the marker's range" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-multiple-cases.html", "subtest": "Unclosed element in template content with only start - template ", "reason": "The test's old content is \"Old content\", so nothing is left after the marker's range" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-multiple-cases.html", "subtest": "Unclosed element in template content with only start - template with 2 chunks", "reason": "The test's old content is \"Old content\", so nothing is left after the marker's range" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-multiple-cases.html", "subtest": "Unclosed element in template content with only start - template with 4 chunks", "reason": "The test's old content is \"Old content\", so nothing is left after the marker's range" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-multiple-cases.html", "subtest": "Unclosed element in template content with only start - parse ", "reason": "The test's old content is \"Old content\", so nothing is left after the marker's range" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-multiple-cases.html", "subtest": "Unclosed element in template content with only start - parse with 2 chunks", "reason": "The test's old content is \"Old content\", so nothing is left after the marker's range" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-multiple-cases.html", "subtest": "Unclosed element in template content with only start - parse with 4 chunks", "reason": "The test's old content is \"Old content\", so nothing is left after the marker's range" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-multiple-cases.html", "subtest": "Unclosed element in template content with only start - contextualFragment ", "reason": "The test's old content is \"Old content\", so nothing is left after the marker's range" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-multiple-cases.html", "subtest": "Unclosed element in template content with only start - contextualFragment with 2 chunks", "reason": "The test's old content is \"Old content\", so nothing is left after the marker's range" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-multiple-cases.html", "subtest": "Unclosed element in template content with only start - contextualFragment with 4 chunks", "reason": "The test's old content is \"Old content\", so nothing is left after the marker's range" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-multiple-cases.html", "subtest": "Unclosed element in template content with only start - stream ", "reason": "The test's old content is \"Old content\", so nothing is left after the marker's range" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-multiple-cases.html", "subtest": "Unclosed element in template content with only start - stream with 2 chunks", "reason": "The test's old content is \"Old content\", so nothing is left after the marker's range" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-multiple-cases.html", "subtest": "Unclosed element in template content with only start - stream with 4 chunks", "reason": "The test's old content is \"Old content\", so nothing is left after the marker's range" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-pagehide-dynamic-markup-insertion.html", "subtest": "document.open() in pagehide throws InvalidStateError during prepare content patching (via streamAppendHTMLUnsafe)", "reason": "HTML's destroy a child navigable fires no pagehide event" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-pagehide-dynamic-markup-insertion.html", "subtest": "document.open() in pagehide throws InvalidStateError during prepare content patching (via document.write)", "reason": "HTML's destroy a child navigable fires no pagehide event" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-pagehide-dynamic-markup-insertion.html", "subtest": "document.write() in pagehide throws InvalidStateError during prepare content patching (via streamAppendHTMLUnsafe)", "reason": "HTML's destroy a child navigable fires no pagehide event" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-pagehide-dynamic-markup-insertion.html", "subtest": "document.write() in pagehide throws InvalidStateError during prepare content patching (via document.write)", "reason": "HTML's destroy a child navigable fires no pagehide event" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-pagehide-dynamic-markup-insertion.html", "subtest": "document.writeln() in pagehide throws InvalidStateError during prepare content patching (via streamAppendHTMLUnsafe)", "reason": "HTML's destroy a child navigable fires no pagehide event" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-pagehide-dynamic-markup-insertion.html", "subtest": "document.writeln() in pagehide throws InvalidStateError during prepare content patching (via document.write)", "reason": "HTML's destroy a child navigable fires no pagehide event" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-pagehide-dynamic-markup-insertion.html", "subtest": "document.close() in pagehide throws InvalidStateError during prepare content patching (via streamAppendHTMLUnsafe)", "reason": "HTML's destroy a child navigable fires no pagehide event" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-pagehide-dynamic-markup-insertion.html", "subtest": "document.close() in pagehide throws InvalidStateError during prepare content patching (via document.write)", "reason": "HTML's destroy a child navigable fires no pagehide event" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-invokes-pagehide-with-end.html", "subtest": "Patching only removes elements that were present when patching is prepared (with <?end>)", "reason": "HTML's destroy a child navigable fires no pagehide event" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-invokes-pagehide-without-end.html", "subtest": "Patching only removes elements that were present when patching is prepared", "reason": "HTML's destroy a child navigable fires no pagehide event" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-cross-document-pagehide-parser-document.html", "subtest": "document.open() on parser's Document throws InvalidStateError in pagehide when patch target moved to another document", "reason": "HTML's destroy a child navigable fires no pagehide event" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-cross-document-pagehide-parser-document.html", "subtest": "document.write() on parser's Document throws InvalidStateError in pagehide when patch target moved to another document", "reason": "HTML's destroy a child navigable fires no pagehide event" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-cross-document-pagehide-parser-document.html", "subtest": "document.writeln() on parser's Document throws InvalidStateError in pagehide when patch target moved to another document", "reason": "HTML's destroy a child navigable fires no pagehide event" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-cross-document-pagehide-parser-document.html", "subtest": "document.close() on parser's Document throws InvalidStateError in pagehide when patch target moved to another document", "reason": "HTML's destroy a child navigable fires no pagehide event" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-cross-document-pagehide-parser-document.html", "subtest": "Moving scope to a third document during the removal loop keeps guarding the parser's Document and scope's original node document", "reason": "HTML's destroy a child navigable fires no pagehide event" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-cross-document-dynamic-markup-insertion.html", "subtest": "document.open() on scope's node document throws InvalidStateError in pagehide when patch target moved to another document", "reason": "HTML's destroy a child navigable fires no pagehide event" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-cross-document-dynamic-markup-insertion.html", "subtest": "document.open() throws InvalidStateError on scope's node document (and not the initial document) during streamAppendHTMLUnsafe() after cross-document move", "reason": "HTML's destroy a child navigable fires no pagehide event" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-cross-document-dynamic-markup-insertion.html", "subtest": "document.write() on scope's node document throws InvalidStateError in pagehide when patch target moved to another document", "reason": "HTML's destroy a child navigable fires no pagehide event" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-cross-document-dynamic-markup-insertion.html", "subtest": "document.write() throws InvalidStateError on scope's node document (and not the initial document) during streamAppendHTMLUnsafe() after cross-document move", "reason": "HTML's destroy a child navigable fires no pagehide event" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-cross-document-dynamic-markup-insertion.html", "subtest": "document.writeln() on scope's node document throws InvalidStateError in pagehide when patch target moved to another document", "reason": "HTML's destroy a child navigable fires no pagehide event" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-cross-document-dynamic-markup-insertion.html", "subtest": "document.writeln() throws InvalidStateError on scope's node document (and not the initial document) during streamAppendHTMLUnsafe() after cross-document move", "reason": "HTML's destroy a child navigable fires no pagehide event" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-cross-document-dynamic-markup-insertion.html", "subtest": "document.close() on scope's node document throws InvalidStateError in pagehide when patch target moved to another document", "reason": "HTML's destroy a child navigable fires no pagehide event" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-cross-document-dynamic-markup-insertion.html", "subtest": "document.close() throws InvalidStateError on scope's node document (and not the initial document) during streamAppendHTMLUnsafe() after cross-document move", "reason": "HTML's destroy a child navigable fires no pagehide event" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-cross-document-dynamic-markup-insertion.html", "subtest": "Moving scope to a third document during the removal loop keeps guarding scope's original node document", "reason": "HTML's destroy a child navigable fires no pagehide event" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-cross-document-dynamic-markup-insertion.html", "subtest": "document.open() throws InvalidStateError on both parser and target Documents in constructor inside cross-document <template for>", "reason": "HTML's destroy a child navigable fires no pagehide event" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-cross-document-dynamic-markup-insertion.html", "subtest": "document.write() throws InvalidStateError on both parser and target Documents in constructor inside cross-document <template for>", "reason": "HTML's destroy a child navigable fires no pagehide event" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-cross-document-dynamic-markup-insertion.html", "subtest": "document.writeln() throws InvalidStateError on both parser and target Documents in constructor inside cross-document <template for>", "reason": "HTML's destroy a child navigable fires no pagehide event" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-cross-document-dynamic-markup-insertion.html", "subtest": "document.close() throws InvalidStateError on both parser and target Documents in constructor inside cross-document <template for>", "reason": "HTML's destroy a child navigable fires no pagehide event" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-cross-document-dynamic-markup-insertion.html", "subtest": "document.open() throws InvalidStateError on both parser and target Documents in attributeChangedCallback inside cross-document <template for>", "reason": "HTML's destroy a child navigable fires no pagehide event" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-cross-document-dynamic-markup-insertion.html", "subtest": "document.write() throws InvalidStateError on both parser and target Documents in attributeChangedCallback inside cross-document <template for>", "reason": "HTML's destroy a child navigable fires no pagehide event" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-cross-document-dynamic-markup-insertion.html", "subtest": "document.writeln() throws InvalidStateError on both parser and target Documents in attributeChangedCallback inside cross-document <template for>", "reason": "HTML's destroy a child navigable fires no pagehide event" },
+  { "test": "html/semantics/scripting-1/the-template-element/template-for/template-for-cross-document-dynamic-markup-insertion.html", "subtest": "document.close() throws InvalidStateError on both parser and target Documents in attributeChangedCallback inside cross-document <template for>", "reason": "HTML's destroy a child navigable fires no pagehide event" },
+  { "test": "domparsing/stream-html-defer-async-script.html", "subtest": "Removing iframe while defer script is pending errors the stream with InvalidStateError and does not execute defer scripts", "reason": "Streams' WritableStreamClose rejects with a TypeError once the stream is errored" },
+  { "test": "domparsing/stream-html-parser-blocking-script.html", "subtest": "Removing iframe while stream is blocked on external script errors the stream with InvalidStateError and does not execute scripts", "reason": "Streams' WritableStreamClose rejects with a TypeError once the stream is errored" },
+  { "test": "domparsing/stream-html-parser-blocking-script.html", "subtest": "Removing iframe while stream is idle errors the stream with InvalidStateError", "reason": "Streams' WritableStreamClose rejects with a TypeError once the stream is errored" },
+  { "test": "domparsing/stream-html-parser-blocking-script.html", "subtest": "Removing iframe while ShadowRoot.streamHTML() is open errors the stream with InvalidStateError", "reason": "Streams' WritableStreamClose rejects with a TypeError once the stream is errored" },
+  { "test": "sanitizer-api/sethtml-xml-document.html", "subtest": "Testcase #0, shadow inside xmlDoc, shadowroot.setHTML(\"Hello!\")", "reason": "DOM's createElement gives a null namespace in an application/xml document, and attachShadow throws for it" },
+  { "test": "sanitizer-api/sethtml-xml-document.html", "subtest": "Testcase #1, shadow inside xmlDoc, shadowroot.setHTML(\"<br>\")", "reason": "DOM's createElement gives a null namespace in an application/xml document, and attachShadow throws for it" },
+  { "test": "sanitizer-api/sethtml-xml-document.html", "subtest": "Testcase #2, shadow inside xmlDoc, shadowroot.setHTML(\"<p>Hi</p>\")", "reason": "DOM's createElement gives a null namespace in an application/xml document, and attachShadow throws for it" },
+  { "test": "sanitizer-api/sethtml-xml-document.html", "subtest": "Testcase #3, shadow inside xmlDoc, shadowroot.setHTML(\"<iframe></iframe><p>text</p>\")", "reason": "DOM's createElement gives a null namespace in an application/xml document, and attachShadow throws for it" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"\\0\" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"a\\0b\" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"\\b\" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"\\v\" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"\\f\" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"\\x0e\" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"\\x1f\" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"U+d800\" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"U+dfff\" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"aU+d800b\" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"U+dc00U+d800\" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"\\ufffe\" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"\\uffff\" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"a\\ufffeb\" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"$\" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"$foo\" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"a$b\" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"a\\\"b\" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"a'b\" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"a<b\" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"a&b\" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"a?b\" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"-\" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"-foo\" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \".\" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \".foo\" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"0\" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"0foo\" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"·\" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"·a\" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"̀a\" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"‿a\" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"ª\" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"aª\" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"º\" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"aº\" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"×\" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"a×\" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"÷\" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"a÷\" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \";\" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \" \" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"U+d800\" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"\\ufffe\" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"\\uffff\" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"󰀀\" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"􏿿\" (source: html-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"\\0\" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"a\\0b\" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"\\b\" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"\\v\" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"\\f\" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"\\x0e\" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"\\x1f\" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"U+d800\" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"U+dfff\" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"aU+d800b\" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"U+dc00U+d800\" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"\\ufffe\" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"\\uffff\" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"a\\ufffeb\" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"$\" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"$foo\" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"a$b\" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"a\\\"b\" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"a'b\" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"a<b\" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"a&b\" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"a?b\" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"-\" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"-foo\" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \".\" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \".foo\" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"0\" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"0foo\" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"·\" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"·a\" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"̀a\" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"‿a\" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"ª\" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"aª\" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"º\" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"aº\" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"×\" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"a×\" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"÷\" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"a÷\" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \";\" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \" \" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"U+d800\" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"\\ufffe\" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"\\uffff\" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"󰀀\" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"􏿿\" (source: html-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"\\0\" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"a\\0b\" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"\\b\" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"\\v\" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"\\f\" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"\\x0e\" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"\\x1f\" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"U+d800\" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"U+dfff\" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"aU+d800b\" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"U+dc00U+d800\" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"\\ufffe\" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"\\uffff\" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"a\\ufffeb\" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"$\" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"$foo\" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"a$b\" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"a\\\"b\" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"a'b\" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"a<b\" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"a&b\" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"a?b\" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"-\" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"-foo\" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \".\" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \".foo\" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"0\" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"0foo\" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"·\" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"·a\" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"̀a\" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"‿a\" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"ª\" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"aª\" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"º\" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"aº\" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"×\" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"a×\" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"÷\" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"a÷\" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \";\" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \" \" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"U+d800\" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"\\ufffe\" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"\\uffff\" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"󰀀\" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"􏿿\" (source: xml-dom)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"\\0\" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"a\\0b\" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"\\b\" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"\\v\" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"\\f\" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"\\x0e\" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"\\x1f\" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"U+d800\" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"U+dfff\" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"aU+d800b\" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"U+dc00U+d800\" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"\\ufffe\" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"\\uffff\" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute value: \"a\\ufffeb\" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"$\" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"$foo\" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"a$b\" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"a\\\"b\" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"a'b\" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"a<b\" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"a&b\" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"a?b\" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"-\" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"-foo\" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \".\" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \".foo\" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"0\" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"0foo\" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"·\" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"·a\" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"̀a\" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"‿a\" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"ª\" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"aª\" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"º\" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"aº\" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"×\" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"a×\" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"÷\" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"a÷\" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \";\" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \" \" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"U+d800\" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"\\ufffe\" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"\\uffff\" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"󰀀\" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "dom/nodes/processing-instruction-attributes.html", "subtest": "Invalid attribute name: \"􏿿\" (source: xml-parser)", "reason": "DOM's ProcessingInstruction setAttribute checks only for a valid attribute local name" },
+  { "test": "websockets/Create-protocols-repeated-case-insensitive.any.js", "subtest": "Create WebSocket - Pass a valid URL and an array of protocol strings with repeated values but different case - SYNTAX_ERR is thrown", "reason": "The WebSockets standard compares protocols by their code units, so protocols that differ in case are two protocols." },
+  { "test": "websockets/Create-blocked-port.any.js", "subtest": "Basic check", "reason": "The test needs a proxy configuration file, which the modelled host doesn't read." },
+  { "test": "websockets/constructor/option-bag.any.js", "subtest": "Empty option bag should be accepted", "reason": "The WebSockets standard has no option bag." },
+  { "test": "websockets/constructor/option-bag.any.js", "subtest": "Option bag with protocols array should be accepted", "reason": "The WebSockets standard has no option bag." },
+  { "test": "websockets/constructor/target-address-space.any.js", "subtest": "WebSocket constructor with matching targetAddressSpace 'loopback' succeeds", "reason": "The WebSockets standard has no option bag." },
+  { "test": "websockets/constructor/target-address-space.any.js", "subtest": "WebSocket constructor with targetAddressSpace 'private' throws TypeError as it is an unsupported legacy alias", "reason": "The WebSockets standard has no option bag." },
+  { "test": "websockets/constructor/target-address-space.any.js", "subtest": "WebSocket constructor with mismatched targetAddressSpace 'local' fails connection", "reason": "The WebSockets standard has no option bag." },
+  { "test": "websockets/constructor/target-address-space.any.js", "subtest": "WebSocket constructor with mismatched targetAddressSpace 'public' fails connection", "reason": "The WebSockets standard has no option bag." },
+  { "test": "websockets/constructor/target-address-space.any.js", "subtest": "WebSocket constructor with targetAddressSpace 'unknown' throws TypeError", "reason": "The WebSockets standard has no option bag." },
+  { "test": "websockets/constructor/target-address-space.any.js", "subtest": "WebSocket constructor with invalid targetAddressSpace throws TypeError", "reason": "The WebSockets standard has no option bag." },
+  { "test": "websockets/cookies/cross-origin-cookie-set.html", "subtest": "Cookie should be set", "reason": "The cookies standard keeps a cookie without SameSite from cross-site requests." }
 ]

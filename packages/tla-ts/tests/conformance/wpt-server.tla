@@ -1,6 +1,6 @@
 \* The handlers of the web platform tests' server (their .py files) that a page's requests reach. The store maps a
 \* handler's token to what it keeps, as a list of <<token, value>>.
-ServerNames == {N("web-platform.test"), N("www.web-platform.test"), N("www1.web-platform.test"), N("www2.web-platform.test"), N("not-web-platform.test"), N("www1.not-web-platform.test")}
+ServerNames == {N("web-platform.test"), N("www.web-platform.test"), N("www1.web-platform.test"), N("www2.web-platform.test"), N("xn--n8j6ds53lwwkrqhv28a.web-platform.test"), N("xn--lve-6lad.web-platform.test"), N("www.not-web-platform.test"), N("not-web-platform.test"), N("www1.not-web-platform.test")}
 ServerFirst(pairs, name, default) == LET found == SelectSeq(pairs, LAMBDA x : x[1] = name) IN IF found = <<>> THEN default ELSE found[1][2]
 \* A query's pairs, whose values are octets.
 ServerQuery(request) ==

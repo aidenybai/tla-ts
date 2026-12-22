@@ -140,6 +140,8 @@ ServerPages(request, store, q, path) ==
       header == ServerIf(ServerFirst(q, N("header"), Absent) # Absent, N("Origin-Agent-Cluster"), Given(N("header")))
       oac == N("/html/browsers/origin/origin-keyed-agent-clusters/resources/send-oac-header.py?") \o JoinUnits((IF header = <<>> THEN <<>> ELSE <<N("header=") \o Given(N("header"))>>) \o (IF ServerFirst(q, N("send-loaded-message"), Absent) = Absent THEN <<>> ELSE <<N("send-loaded-message")>>), <<38>>)
   IN CASE path = N("/common/dispatcher/dispatcher.py") -> ServerQueue(request, store, q)
+       [] path = N("/websockets/cookies/support/set-cookie.py") -> ServerReply(store, 200, <<<<N("Set-Cookie"), WebPercentDecode(IF request.url.query = Empty THEN <<>> ELSE request.url.query)>>>> \o ServerPlain, <<>>)
+       [] Is(N("/opening-handshake/resources/redirect_response.py")) -> ServerSay(ServerReply(store, 301, <<<<N("Location"), N("/echo")>>>>, <<>>), N("moved"))
        [] Is(N("/404-response-with-actual-image-data.py")) -> ServerReply(store, 404, ServerImage, ServerSharedImage)
        [] Is(N("/image-alternate-no-store.py")) -> ServerAlternate(store, path)
        [] Is(N("/the-img-element/resources/image-and-stash.py")) -> ServerCountedImage(store, q, path)

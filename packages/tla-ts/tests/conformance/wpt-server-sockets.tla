@@ -29,9 +29,16 @@ ServerSocket(request, store, q) ==
        [] name = N("basic_auth") /\ ServerHeader(request, N("authorization"), <<>>) # N("Basic Zm9vOmJhcg==") -> ServerReply(store, 401, <<<<N("WWW-Authenticate"), N("Basic realm=\"camelot\"")>>>>, <<>>)
        [] OTHER -> ServerWait(ServerReply(store, 101, list, <<>>), IF name = N("handshake_sleep_2") THEN 2000 ELSE IF name = N("sleep_10_v13") THEN 10000 ELSE 0)
 SocketNames ==
-  {N("echo"), N("echo_close_data"), N("echo_exit"), N("echo-cookie"), N("echo-query"), N("echo-query_v13"), N("empty-message"), N("handshake_no_extensions"), N("handshake_no_protocol"), N("handshake_protocol"),
+  {N("echo"), N("echo_raw"), N("echo_close_data"), N("echo_exit"), N("echo-cookie"), N("echo-query"), N("echo-query_v13"), N("empty-message"), N("handshake_no_extensions"), N("handshake_no_protocol"), N("handshake_protocol"),
    N("handshake_sleep_2"), N("invalid"), N("origin"), N("passive-close-abort"), N("protocol_array"), N("protocol"), N("receive-many-with-backpressure"), N("receive-backpressure"), N("referrer"), N("remote-close"),
    N("set-cookie_http"), N("set-cookie"), N("set-cookie-secure"), N("set-cookies-samesite"), N("simple_handshake"), N("sleep_10_v13"), N("wrong_accept_key"), N("basic_auth"), N("delayed-passive-close"), N("stash_responder")}
+\* The frames that some bytes without extended lengths or a mask are, with "bad" for a reserved opcode.
+SocketFrames(bytes) ==
+  IF Len(bytes) < 2 THEN <<>> ELSE
+  LET length == bytes[2] % 128
+      opcode == bytes[1] % 16
+      kind == CASE opcode = 1 -> "text" [] opcode = 2 -> "binary" [] OTHER -> "bad"
+  IN <<SocketFrame(kind, SubSeq(bytes, 3, 2 + length), Absent)>> \o SocketFrames(SubSeq(bytes, 3 + length, Len(bytes)))
 \* What a handler sends for a frame. One that returns closes the connection.
 ServerFrame(request, store, q) ==
   LET name == SocketName(request)
@@ -55,6 +62,7 @@ ServerFrame(request, store, q) ==
             CASE name = N("passive-close-abort") -> SocketReply(store, <<SocketFrame("abort", <<>>, Absent)>>)
               [] name = N("delayed-passive-close") -> SocketReply(store, <<[SocketFrame("close", body, request.frame.code) EXCEPT !.delay = 1000]>>)
               [] name = N("echo") -> SocketReply(store, <<SocketFrame("close", body, request.frame.code)>>)
+              [] name = N("simple_handshake") -> SocketReply(store, <<SocketFrame("close", N("PASS"), 1001)>>)
               [] OTHER -> SocketReply(store, <<SocketEnd>>)
        [] kind = "open" ->
             CASE name = N("echo-cookie") -> Closing(IF cookie = <<>> THEN N("(none)") ELSE cookie)
@@ -75,6 +83,7 @@ ServerFrame(request, store, q) ==
               [] action = N("purge") -> Stashed(dropped, Told(N("success"), kept))
               [] action = N("check-scheme") -> Stashed(IF request.url.scheme = N("https") THEN Append(dropped, <<key, N("upgraded")>>) ELSE dropped, Told(N("success"), key))
               [] OTHER -> Stashed(dropped, Told(IF kept = Absent THEN N("allowed") ELSE N("blocked"), kept))
+       [] name = N("echo_raw") -> SocketReply(store, IF body = N("exit") THEN <<SocketEnd>> ELSE SocketFrames(body))
        [] name = N("empty-message") -> Closing(IF body = <<>> THEN N("pass") ELSE N("fail"))
        [] name \in {N("echo"), N("echo_close_data"), N("echo_exit"), N("sleep_10_v13")} ->
             SocketReply(store, (IF isEcho THEN <<SocketFrame(kind, body, Absent)>> ELSE <<>>) \o (IF kind = "text" /\ body = N("Goodbye") THEN <<SocketEnd>> ELSE <<>>))

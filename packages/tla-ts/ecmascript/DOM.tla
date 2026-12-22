@@ -26533,7 +26533,7 @@ WebStringKinds == {"DOMString", "USVString", "ByteString", "enum"}
 WebNumericKinds == {"integer", "float"}
 ScriptPlain == [url |-> Absent, base |-> Absent, isMuted |-> FALSE, credentials |-> N("same-origin"), policy |-> <<>>]
 WebAgentStart ==
-  [isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, locks |-> [held |-> <<>>, queue |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, handles |-> <<>>, nextHandle |-> 1, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
+  [isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, handshakes |-> <<>>, locks |-> [held |-> <<>>, queue |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, handles |-> <<>>, nextHandle |-> 1, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
    isReporting |-> FALSE, leaving |-> 0, hasForeign |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, isFocusShown |-> TRUE, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, script |-> ScriptPlain, scripts |-> <<>>, parsed |-> <<>>, evalFile |-> 0, loadError |-> <<>>, loadEnd |-> 0, random |-> Absent, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
    backup |-> <<>>, isBackupRunning |-> FALSE, hasObservers |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, cookies |-> <<>>, preflights |-> <<>>, hostStore |-> <<>>, netDelay |-> 0, isHeld |-> FALSE, hasForms |-> FALSE, hasMirrors |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
 CspNone == [list |-> <<>>, self |-> Absent]
@@ -51082,7 +51082,7 @@ WebCookieDate(units) ==
 WebIsExpired(s, t) == IF WebState(s).timeOrigin = Absent THEN IF NumLess(t, NumMul(NumFromInt(1000000000), NumFromInt(600))) THEN TRUE ELSE FALSE ELSE ~NumLess(WebNowOf(s), t)
 WebCookies(s, url) == SelectSeq(WebState(s).cookies, LAMBDA cookie : WebCookieFits(cookie, url) /\ (IF cookie.expires = Absent THEN TRUE ELSE ~WebIsExpired(s, cookie.expires)))
 WebCookieText(s, url) == WebCookieJoined(SelectSeq(WebCookies(s, url), LAMBDA cookie : ~cookie.isHttpOnly))
-WebCookiesSent(s, url, isNear) == WebCookieJoined(SelectSeq(WebCookies(s, url), LAMBDA cookie : isNear \/ cookie.site \notin {N("lax"), N("strict")}))
+WebCookiesSent(s, url, isNear) == WebCookieJoined(SelectSeq(WebCookies(s, url), LAMBDA cookie : isNear \/ cookie.site = N("none")))
 WebCookiesSorted(found) ==
   ConcatMap(SortDescending({Len(found[i].path) : i \in DOMAIN found}), LAMBDA length : SelectSeq(found, LAMBDA cookie : Len(cookie.path) = length))
 WebCookieJoined(found) ==
@@ -55821,7 +55821,7 @@ WebSocket_new(s, this, a) ==
       isFit == Cardinality(Range(protocols)) = Len(protocols) /\ \A i \in DOMAIN protocols : MimeIsToken(protocols[i])
       made == SetSlots(s, this, [url |-> url, readyState |-> 0, binaryType |-> SV("blob"), buffered |-> 0, extensions |-> <<>>, protocol |-> <<>>, request |-> Absent, isStarted |-> FALSE, isFailed |-> FALSE, busy |-> 0])
   IN IF ~parsed.ok THEN WebThrow(s, "SyntaxError") ELSE IF url.scheme \notin {N("ws"), N("wss")} \/ url.fragment # Empty \/ ~isFit THEN WebThrow(s, "SyntaxError")
-     ELSE Ok(SocketConnect(made, this, protocols), this)
+     ELSE Ok(WebAddTimer(made, NumFromInt(0), [kind |-> "socket", socket |-> this, step |-> "connect", protocols |-> protocols]).s, this)
 SocketUnder(url) == [url EXCEPT !.scheme = IF @ = N("ws") THEN N("http") ELSE N("https")]
 SocketConnect(s, this, protocols) ==
   LET url == SocketUnder(O(s, this).slots.url)
@@ -55831,7 +55831,7 @@ SocketConnect(s, this, protocols) ==
               \o (IF protocols = <<>> THEN <<>> ELSE <<<<N("Sec-WebSocket-Protocol"), JoinUnits(protocols, N(", "))>>>>)
               \o <<<<N("Sec-WebSocket-Extensions"), N("permessage-deflate; client_max_window_bits")>>>>
       asked == [ScriptQuery(id.s, url, [mode |-> N("websocket"), credentials |-> N("include"), destination |-> <<>>, policy |-> N("no-referrer"), referrer |-> N("no-referrer"), integrity |-> <<>>])
-                EXCEPT !.list = list, !.cache = N("no-store"), !.redirect = N("error")]
+                EXCEPT !.list = list, !.cache = N("no-store"), !.redirect = N("error"), !.isPassword = TRUE]
       checked == CspRequest(SetWebState(id.s, [netDelay |-> 0]), asked)
       q == CspUpgraded(checked.s, asked)
       target == NetUrl(q)
@@ -55842,7 +55842,12 @@ SocketConnect(s, this, protocols) ==
       protocol == FetchGet(got.r.list, N("sec-websocket-protocol"))
       task == [kind |-> "socket", socket |-> this, step |-> IF isMet THEN "open" ELSE "fail", request |-> [url |-> target, list |-> list \o (IF isMet THEN <<<<N("Origin"), NetOrigin(q)>>, <<N("Cookie"), WebCookiesSent(s, target, NetIsNear(q, target))>>>> ELSE <<>>)],
                extensions |-> IF isMet THEN IF extensions = Absent THEN <<>> ELSE extensions ELSE <<>>, protocol |-> IF isMet THEN IF protocol = Absent THEN <<>> ELSE protocol ELSE <<>>]
-  IN WebAddTimer(SetWebState(got.s, [netDelay |-> WebState(s).netDelay]), NumFromInt(WebState(got.s).netDelay + 1), task).s
+      place == WebWriteOrigin(target)
+      now == WebState(s).time
+      waits == WebState(s).handshakes
+      start == IF place \in DOMAIN waits THEN IF waits[place] > now THEN waits[place] - now ELSE 0 ELSE 0
+      delay == start + WebState(got.s).netDelay + 1
+  IN WebAddTimer(SetWebState(got.s, [netDelay |-> WebState(s).netDelay, handshakes |-> (place :> now + delay) @@ waits]), NumFromInt(delay), task).s
 SocketIsMet(r, key, protocols) ==
   LET Given(name) == LET value == FetchGet(r.list, name) IN IF value = Absent THEN <<>> ELSE value
       connection == NetTokens(r.list, N("connection"))
@@ -55884,6 +55889,7 @@ SocketRun(s, task) ==
       ended == WebAddTimer(SetSlots(s, this, [isStarted |-> TRUE, readyState |-> 2]), NumFromInt(0), [kind |-> "socket", socket |-> this, step |-> "closed", frame |-> frame]).s
       Fail(t) == SocketClosed(SetSlots(t, this, [isFailed |-> TRUE]), this, Absent)
   IN CASE slots.readyState = 3 -> s
+       [] task.step = "connect" -> IF slots.readyState = 0 THEN SocketConnect(s, this, task.protocols) ELSE s
        [] task.step = "fail" -> Fail(s)
        [] task.step = "closed" -> SocketClosed(s, this, frame)
        [] task.step = "sent" -> SetSlots(s, this, [buffered |-> slots.buffered - task.size])

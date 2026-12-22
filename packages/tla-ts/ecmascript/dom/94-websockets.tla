@@ -12,7 +12,7 @@ WebSocket_new(s, this, a) ==
       isFit == Cardinality(Range(protocols)) = Len(protocols) /\ \A i \in DOMAIN protocols : MimeIsToken(protocols[i])
       made == SetSlots(s, this, [url |-> url, readyState |-> 0, binaryType |-> SV("blob"), buffered |-> 0, extensions |-> <<>>, protocol |-> <<>>, request |-> Absent, isStarted |-> FALSE, isFailed |-> FALSE, busy |-> 0])
   IN IF ~parsed.ok THEN WebThrow(s, "SyntaxError") ELSE IF url.scheme \notin {N("ws"), N("wss")} \/ url.fragment # Empty \/ ~isFit THEN WebThrow(s, "SyntaxError")
-     ELSE Ok(SocketConnect(made, this, protocols), this)
+     ELSE Ok(WebAddTimer(made, NumFromInt(0), [kind |-> "socket", socket |-> this, step |-> "connect", protocols |-> protocols]).s, this)
 SocketUnder(url) == [url EXCEPT !.scheme = IF @ = N("ws") THEN N("http") ELSE N("https")]
 \* Establishes a connection (§2.2), whose answer comes in a task.
 SocketConnect(s, this, protocols) ==
@@ -23,7 +23,7 @@ SocketConnect(s, this, protocols) ==
               \o (IF protocols = <<>> THEN <<>> ELSE <<<<N("Sec-WebSocket-Protocol"), JoinUnits(protocols, N(", "))>>>>)
               \o <<<<N("Sec-WebSocket-Extensions"), N("permessage-deflate; client_max_window_bits")>>>>
       asked == [ScriptQuery(id.s, url, [mode |-> N("websocket"), credentials |-> N("include"), destination |-> <<>>, policy |-> N("no-referrer"), referrer |-> N("no-referrer"), integrity |-> <<>>])
-                EXCEPT !.list = list, !.cache = N("no-store"), !.redirect = N("error")]
+                EXCEPT !.list = list, !.cache = N("no-store"), !.redirect = N("error"), !.isPassword = TRUE]
       checked == CspRequest(SetWebState(id.s, [netDelay |-> 0]), asked)
       q == CspUpgraded(checked.s, asked)
       target == NetUrl(q)
@@ -34,7 +34,12 @@ SocketConnect(s, this, protocols) ==
       protocol == FetchGet(got.r.list, N("sec-websocket-protocol"))
       task == [kind |-> "socket", socket |-> this, step |-> IF isMet THEN "open" ELSE "fail", request |-> [url |-> target, list |-> list \o (IF isMet THEN <<<<N("Origin"), NetOrigin(q)>>, <<N("Cookie"), WebCookiesSent(s, target, NetIsNear(q, target))>>>> ELSE <<>>)],
                extensions |-> IF isMet THEN IF extensions = Absent THEN <<>> ELSE extensions ELSE <<>>, protocol |-> IF isMet THEN IF protocol = Absent THEN <<>> ELSE protocol ELSE <<>>]
-  IN WebAddTimer(SetWebState(got.s, [netDelay |-> WebState(s).netDelay]), NumFromInt(WebState(got.s).netDelay + 1), task).s
+      place == WebWriteOrigin(target)
+      now == WebState(s).time
+      waits == WebState(s).handshakes
+      start == IF place \in DOMAIN waits THEN IF waits[place] > now THEN waits[place] - now ELSE 0 ELSE 0
+      delay == start + WebState(got.s).netDelay + 1
+  IN WebAddTimer(SetWebState(got.s, [netDelay |-> WebState(s).netDelay, handshakes |-> (place :> now + delay) @@ waits]), NumFromInt(delay), task).s
 \* Whether a response completes the opening handshake (RFC 6455 §4.1).
 SocketIsMet(r, key, protocols) ==
   LET Given(name) == LET value == FetchGet(r.list, name) IN IF value = Absent THEN <<>> ELSE value
@@ -80,6 +85,7 @@ SocketRun(s, task) ==
       ended == WebAddTimer(SetSlots(s, this, [isStarted |-> TRUE, readyState |-> 2]), NumFromInt(0), [kind |-> "socket", socket |-> this, step |-> "closed", frame |-> frame]).s
       Fail(t) == SocketClosed(SetSlots(t, this, [isFailed |-> TRUE]), this, Absent)
   IN CASE slots.readyState = 3 -> s
+       [] task.step = "connect" -> IF slots.readyState = 0 THEN SocketConnect(s, this, task.protocols) ELSE s
        [] task.step = "fail" -> Fail(s)
        [] task.step = "closed" -> SocketClosed(s, this, frame)
        [] task.step = "sent" -> SetSlots(s, this, [buffered |-> slots.buffered - task.size])
