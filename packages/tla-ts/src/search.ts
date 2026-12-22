@@ -48,6 +48,7 @@ import {
   type RuntimeInvariant,
 } from "./environment";
 import {
+  createUnexpectedError,
   TlaConfigError,
   TlaEvaluationError,
   TlaModuleError,
@@ -357,6 +358,16 @@ const formatBuiltin = (builtin: Builtin) =>
     ? formatValue(builtin.evaluate([]))
     : `<Java Method: ${builtin.signature}>`;
 
+// TLC prints the value with Value#toString, which sorts a set and can't compare elements such as 1 and "s".
+const formatConfigValue = (value: Value) => {
+  try {
+    return formatValue(value);
+  } catch (error) {
+    if (!(error instanceof TlaEvaluationError)) throw error;
+    throw createUnexpectedError(error.message);
+  }
+};
+
 const getConfigDefinition = (kind: string, name: string, environment: Environment) => {
   const key = environment.rootKeys.get(name);
   if (key === undefined) throw createUndefinedNameError(kind, name);
@@ -385,7 +396,7 @@ const getConfigPredicate = (kind: string, name: string, environment: Environment
     ? getConstantValue(key, definition, environment)
     : environment.constants.get(key);
   if (value !== undefined && value !== true) {
-    throw new TlaConfigError(`The ${kind} of ${name} is equal to ${formatValue(value)}`);
+    throw new TlaConfigError(`The ${kind} of ${name} is equal to ${formatConfigValue(value)}`);
   }
   return value === undefined ? definition : undefined;
 };
@@ -711,7 +722,7 @@ const isTrueValue = (
       ? formatBuiltin(builtin)
       : value === undefined
         ? undefined
-        : formatValue(value);
+        : formatConfigValue(value);
   if (description === undefined) return false;
   const name =
     getReferenceName(reference, key, environment) ?? getKeyName(reference.writtenKey ?? key);
@@ -800,7 +811,7 @@ const getSpecification = (
       );
   if (value !== undefined) {
     throw new TlaConfigError(
-      `The value of ${config.specification} is equal to ${formatValue(value)}`,
+      `The value of ${config.specification} is equal to ${formatConfigValue(value)}`,
     );
   }
   const definition = getConfigOperator("name", config.specification, environment);

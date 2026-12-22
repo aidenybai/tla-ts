@@ -1,7 +1,6 @@
 import type { BoundPattern, Expression } from "./ast";
 import type { Substitution } from "./config";
-import { TlaConfigError, TlaEvaluationError, UNEXPECTED_EXCEPTION } from "./errors";
-import { EXIT_STATUS, setExitCode } from "./exit-codes";
+import { createUnexpectedError, TlaConfigError, TlaEvaluationError } from "./errors";
 import { MESSAGE_CODE, withProcessException } from "./tlc/messages";
 import { evaluate, getBuiltin, getConfigNameDefinition, type Environment } from "./evaluate";
 import { parenthesizedRanges } from "./parser";
@@ -59,9 +58,6 @@ const composePermutations = (first: Images, second: Images) => {
   }
   return composed;
 };
-
-const createSymmetryError = (message: string) =>
-  setExitCode(new TlaEvaluationError(`${UNEXPECTED_EXCEPTION}${message}`), EXIT_STATUS.error);
 
 const toImages = (value: Value) => {
   const functionValue = toFiniteFunction(value);
@@ -140,18 +136,20 @@ export const getSymmetryGroup = (
     );
   }
   if (environment.constants.has(key) || definition?.kind !== "Operator") {
-    throw createSymmetryError(`The symmetry function ${name} must specify a set of permutations.`);
+    throw createUnexpectedError(
+      `The symmetry function ${name} must specify a set of permutations.`,
+    );
   }
   const evaluateConstant = (expression: Expression) =>
     evaluate(expression, { environment, scope: undefined, state: undefined, next: undefined });
   const value = withProcessException(() => evaluateConstant(definition.body));
   if (!isEnumeratedSet(value)) {
-    throw createSymmetryError("The symmetry operator must specify a set of functions.");
+    throw createUnexpectedError("The symmetry operator must specify a set of functions.");
   }
   const elements = withProcessException(() => toFiniteSet(value).elements);
   // Deviation from TLC: Tool#getSymmetryPerms asks for each value to be a FcnRcdValue, so it rejects a tuple, a record and a function it keeps lazy.
   if (!elements.every(isFunctionValue)) {
-    throw createSymmetryError("The symmetry values must be function records.");
+    throw createUnexpectedError("The symmetry values must be function records.");
   }
   const body = definition.body;
   // Deviation from TLC: Tool#getSymmetryPerms casts the definition's body to an OpApplNode, so a LET body throws a ClassCastException.
