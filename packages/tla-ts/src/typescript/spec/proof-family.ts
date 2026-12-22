@@ -11,10 +11,10 @@ import {
 import {
   applySymbolic,
   createInteger,
-  getSymbolic,
-  instantiateValue,
+  findLinear,
+  getLinearText,
   isSameValue,
-  shiftValue,
+  substituteValue,
   type Interval,
   type Symbols,
 } from "./proof-symbols";
@@ -35,34 +35,37 @@ const PATH_LIMIT = 40;
 const isFunction = (value: Value): value is Extract<Value, { kind: "Function" }> =>
   typeof value === "object" && value.kind === "Function";
 
-const getInteger = (value: Value) => {
+/** The integer of value, where value is a JS.tla number that holds one. */
+export const getInteger = (value: Value) => {
   if (getRecordField(value, "type") !== "number") return undefined;
   const number = getRecordField(value, "value");
-  if (number === undefined || getRecordField(number, "k") !== "int") return undefined;
-  const integer = getRecordField(number, "i");
-  return typeof integer === "number" ? integer : undefined;
+  return number === undefined || getRecordField(number, "k") !== "int"
+    ? undefined
+    : getRecordField(number, "i");
 };
 
 const getAt = (value: Value, path: readonly Value[]) =>
   path.reduce((inner, key) => applyFunction(inner, key), value);
 
-/** A JS.tla number whose integer is the symbol variable. */
-export const createSymbolicNumber = (symbols: Symbols, variable: string) => {
-  const integer = createInteger(symbols, variable);
-  return createRecord([
+/** A JS.tla number whose integer is integer. */
+export const createJsInteger = (symbols: Symbols, integer: Value) =>
+  createRecord([
     ["type", "number"],
     [
       "value",
       createRecord([
         ["k", "int"],
-        ["neg", applySymbolic(symbols, "<", [integer, 0]) ?? false],
+        ["neg", applySymbolic(symbols, "<", [integer, 0]) ?? Number(integer) < 0],
         ["i", integer],
         ["m", createTuple([])],
         ["e", 0],
       ]),
     ],
   ]);
-};
+
+/** A JS.tla number whose integer is the symbol variable. */
+export const createSymbolicNumber = (symbols: Symbols, variable: string) =>
+  createJsInteger(symbols, createInteger(symbols, variable));
 
 const addPositions = (
   base: Value,
@@ -72,7 +75,7 @@ const addPositions = (
 ): void => {
   if (base === state) return;
   if (isFunction(base) && isFunction(state)) {
-    if (getInteger(base) !== undefined && getInteger(state) !== undefined) {
+    if (typeof getInteger(base) === "number" && typeof getInteger(state) === "number") {
       positions.set(formatValue(createTuple(path)), path);
       return;
     }
@@ -147,7 +150,7 @@ export const findHeapFamily = (
   }
   const positions = [...found.values()];
   const getColumn = (path: readonly Value[]) =>
-    states.map((state) => getInteger(getAt(state, path)) ?? Number.NaN);
+    states.map((state) => getInteger(getAt(state, path)));
   const first = positions[0];
   if (first === undefined) {
     throw new TlaTypeScriptError(
@@ -165,13 +168,13 @@ export const findHeapFamily = (
   return {
     base,
     positions,
-    range: { low: column.every((value) => value >= 0) ? 0 : 1 - limit, high: limit - 1 },
+    range: { low: column.every((value) => Number(value) >= 0) ? 0 : 1 - limit, high: limit - 1 },
   };
 };
 
 /** The integer that family's variable has in state. */
 export const getFamilyInteger = (family: HeapFamily, state: Value) =>
-  getRecordField(getRecordField(getAt(state, family.positions[0] ?? []), "value") ?? false, "i");
+  getInteger(getAt(state, family.positions[0] ?? []));
 
 /** The argument at which start, the state of family over variable, is state, where one is. */
 export const getInstanceArgument = (
@@ -182,16 +185,12 @@ export const getInstanceArgument = (
   state: Value,
 ) => {
   const integer = getFamilyInteger(family, state);
-  if (typeof integer === "number") {
-    return isSameValue(symbols, state, instantiateValue(symbols, start, variable, integer))
-      ? String(integer)
-      : undefined;
-  }
-  const symbolic = integer === undefined ? undefined : getSymbolic(symbols, integer);
-  const affine = symbolic?.kind === "Integer" ? symbolic.affine : undefined;
-  if (symbolic === undefined || affine?.variable !== variable) return undefined;
-  const shifted = shiftValue(symbols, start, variable, variable, -affine.offset);
-  return isSameValue(symbols, state, shifted) ? symbolic.text : undefined;
+  const linear = integer === undefined ? undefined : findLinear(symbols, integer);
+  return linear !== undefined &&
+    linear.terms.every((term) => term.variable === variable) &&
+    isSameValue(symbols, state, substituteValue(symbols, start, variable, linear))
+    ? getLinearText(linear)
+    : undefined;
 };
 
 /** The state of family whose integers are the symbol variable. */

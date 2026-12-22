@@ -7,7 +7,7 @@ import {
   valuesEqual,
   type Value,
 } from "../../values";
-import { getSymbolic, type Symbols } from "./proof-symbols";
+import { getSymbolic, hasSymbols, type Symbols } from "./proof-symbols";
 
 type FunctionValue = Extract<Value, { kind: "Function" }>;
 
@@ -74,6 +74,8 @@ export interface Terms {
   byValue: Map<object, NamedState>;
   /** The name of each heap, by identity. */
   heaps: Map<Value, NamedHeap>;
+  /** The first name of each heap that a family's instance names again, by identity. */
+  renamedHeaps: Map<Value, NamedHeap>;
   /** Each heap that a definition writes, by the definition's body. */
   heapsByBody: Map<string, NamedHeap>;
   /** The heaps that only earlier theorems name heaps over. */
@@ -143,6 +145,7 @@ export const createTerms = (symbols: Symbols, base: Value, baseTerm: string): Te
     states: [],
     byValue: new Map(),
     heaps,
+    renamedHeaps: new Map(),
     heapsByBody: new Map(),
     hiddenHeaps: new Set(),
     facts: new Set(),
@@ -245,7 +248,7 @@ const changeHeap = (before: NamedHeap, change: HeapChange, terms: Terms): NamedH
 const nameHeap = (heap: Value, terms: Terms): NamedHeap => {
   const known = terms.heaps.get(heap);
   if (known !== undefined) return known;
-  const isClosed = !isSymbolic(heap, terms);
+  const isClosed = !hasSymbols(terms.symbols, heap);
   const size = getHeapSize(heap);
   let best = applyFunction(terms.base, "objs");
   let bestCount = Infinity;
@@ -332,21 +335,10 @@ const writeStateBody = (state: NamedState, terms: Terms) => {
   return updates.length === 0 ? beforeTerm : `[${beforeTerm} EXCEPT ${updates.join(", ")}]`;
 };
 
-const isSymbolic = (value: Value, terms: Terms): boolean => {
-  if (typeof value !== "object") return false;
-  if (value.kind === "ModelValue") return getSymbolic(terms.symbols, value) !== undefined;
-  if (value.kind === "Set") return value.elements.some((element) => isSymbolic(element, terms));
-  return (
-    value.kind === "Function" &&
-    (value.domain.some((key) => isSymbolic(key, terms)) ||
-      value.range.some((inner) => isSymbolic(inner, terms)))
-  );
-};
-
 const isOverClosed = (previous: NamedState | undefined) => previous?.isClosed ?? true;
 
 const getPrevious = (value: FunctionValue, terms: Terms) => {
-  const isClosed = !isSymbolic(value, terms);
+  const isClosed = !hasSymbols(terms.symbols, value);
   return [...terms.families, ...terms.states.slice(terms.scope)]
     .filter((state) => !isClosed || getParameters(state.term, terms).length === 0)
     .reduce<NamedState | undefined>(
@@ -367,7 +359,7 @@ const nameState = (value: FunctionValue, terms: Terms): NamedState => {
     body: "",
     value,
     previous,
-    isClosed: isOverClosed(previous) && !isSymbolic(value, terms),
+    isClosed: isOverClosed(previous) && !hasSymbols(terms.symbols, value),
   };
   terms.byValue.set(value, state);
   state.body = writeStateBody(state, terms);
@@ -381,7 +373,9 @@ const applyPlan = (value: FunctionValue, terms: Terms) => {
   const plan = terms.plans.get(value);
   if (plan === undefined) return terms.byValue.get(value);
   terms.plans.delete(value);
-  nameFamily(terms, plan.family, getPrevious(value, terms), plan.operator, plan.parameter);
+  if (!terms.byValue.has(plan.family)) {
+    nameFamily(terms, plan.family, getPrevious(value, terms), plan.operator, plan.parameter);
+  }
   addInstance(terms, value, plan.family, plan.parameter, plan.argument);
   for (const instance of plan.instances) {
     addInstance(terms, instance.value, instance.family, plan.parameter, instance.argument);
@@ -413,15 +407,16 @@ export const nameFamily = (
 ) => {
   addParameter(terms, parameter);
   const state: NamedState = {
-    term: `${operator}(${parameter})`,
+    term: operator,
     operator,
     body: "",
     value,
     previous,
-    isClosed: isOverClosed(previous) && !isSymbolic(value, terms),
+    isClosed: isOverClosed(previous) && !hasSymbols(terms.symbols, value),
   };
   terms.byValue.set(value, state);
   state.body = writeStateBody(state, terms);
+  state.term = getApplication(operator, getParameters(state.body, terms));
   terms.definitions.push(`${state.term} == ${state.body}`);
   terms.states.push(state);
   terms.families.push(state);
@@ -467,7 +462,7 @@ export const addInstance = (
         body: substitute(familyState.body),
         value: inner,
         previous: familyState.previous,
-        isClosed: isOverClosed(familyState.previous) && !isSymbolic(inner, terms),
+        isClosed: isOverClosed(familyState.previous) && !hasSymbols(terms.symbols, inner),
       };
       terms.byValue.set(inner, state);
       terms.states.push(state);
@@ -476,7 +471,12 @@ export const addInstance = (
         const familyHeap = applyFunction(familyInner, field);
         const named = terms.heaps.get(familyHeap);
         if (heap === familyHeap || named === undefined) continue;
-        terms.heaps.set(heap, instantiateHeap(named, substitute, terms));
+        const known = terms.heaps.get(heap);
+        const instantiated = instantiateHeap(named, substitute, terms);
+        if (known !== undefined && known.term !== instantiated.term) {
+          terms.renamedHeaps.set(heap, known);
+        }
+        terms.heaps.set(heap, instantiated);
         for (const index of getDifferingEntries(heap, familyHeap, named.size)) {
           visit(getHeapEntry(heap, index), getHeapEntry(familyHeap, index));
         }
@@ -560,7 +560,10 @@ const writeTerm = (value: Value, terms: Terms, isLiteral: boolean): string => {
   }
   if (value.kind === "ModelValue") {
     const symbolic = getSymbolic(terms.symbols, value);
-    return symbolic === undefined ? value.name : `(${symbolic.text})`;
+    if (symbolic === undefined) return value.name;
+    return symbolic.kind === "Text"
+      ? `ToString(${writeTerm(symbolic.value, terms, isLiteral)})`
+      : `(${symbolic.text})`;
   }
   if (value.kind === "Function") {
     if (!isLiteral && isState(value, terms.base)) {
@@ -597,7 +600,7 @@ const writeTerm = (value: Value, terms: Terms, isLiteral: boolean): string => {
 /** Whether the term of value mentions no symbol, directly or through the states it names. */
 export const isClosedTerm = (value: Value, terms: Terms): boolean => {
   if (typeof value !== "object" || value === terms.base) return true;
-  if (value.kind === "ModelValue") return !isSymbolic(value, terms);
+  if (value.kind === "ModelValue") return !hasSymbols(terms.symbols, value);
   if (value.kind === "Set") return value.elements.every((element) => isClosedTerm(element, terms));
   if (!isFunction(value)) return true;
   if (isHeap(value)) return terms.heaps.get(value)?.isClosed ?? false;
@@ -607,6 +610,6 @@ export const isClosedTerm = (value: Value, terms: Terms): boolean => {
   if (terms.plans.has(value)) return false;
   return (
     terms.byValue.get(value)?.isClosed ??
-    (isOverClosed(getPrevious(value, terms)) && !isSymbolic(value, terms))
+    (isOverClosed(getPrevious(value, terms)) && !hasSymbols(terms.symbols, value))
   );
 };

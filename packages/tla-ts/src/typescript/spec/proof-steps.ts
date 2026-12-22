@@ -51,6 +51,13 @@ interface BaseFrame {
   differing: ReadonlySet<string>;
 }
 
+/** A lemma that gives the value of a call. */
+export interface CallLemma {
+  name: string;
+  /** What the lemma states of the terms in the value. */
+  fact: string;
+}
+
 /** What the steps of a traced evaluation read: the slice, its values and the terms that write them. */
 export interface StepOptions {
   tracer: Tracer;
@@ -61,7 +68,7 @@ export interface StepOptions {
   /** The level of the steps, such as 1 for <1>. */
   level: number;
   /** The lemma that gives the value of each call that the trace summarized, by the call's arguments. */
-  lemmas: ReadonlyMap<readonly Value[], string>;
+  lemmas: ReadonlyMap<readonly Value[], CallLemma>;
   /** The model values of the spec, which equal no other value. */
   modelValues: ReadonlySet<string>;
   /** Each fact that a step cites, by name, shared by every theorem of a module. */
@@ -258,6 +265,14 @@ const emitSameHeap = (
   ]);
   context.aliases.set(statement, label);
   return [label];
+};
+
+const getRenamedFacts = (heap: Value, context: StepContext) => {
+  const named = context.terms.heaps.get(heap);
+  const renamed = context.terms.renamedHeaps.get(heap);
+  return named === undefined || renamed === undefined
+    ? []
+    : emitSameHeap(renamed, named, heap, context);
 };
 
 const getCopyFact = (state: NamedState, context: StepContext) => {
@@ -580,6 +595,9 @@ const emitComputed = (computed: Computed, cited: readonly string[], context: Ste
   if (built?.domain.length === 0 && computed.text.startsWith("SubSeq(")) {
     return pushStep(context, statement, getBy(["JsEmptySubSeq"], []));
   }
+  if (computed.text.startsWith("SubSeq(")) {
+    return pushStep(context, statement, getBy(["JsSubSeq"], ["JsSeq"]));
+  }
   const functions = getReachedFunctions(part === undefined ? statement : value, terms);
   if (computed.isRead) {
     return pushStep(context, statement, getBy([], getFunctionNames(computed.text)));
@@ -684,7 +702,15 @@ const emitUpdates = (
   made.flatMap((state) => {
     const previous = state.previous;
     if (previous !== undefined && known.includes(previous)) {
-      return state.body === previous.term ? [getCopyFact(previous, context)] : [];
+      const renamed = HEAP_FIELDS.flatMap((field) => {
+        const heap = applyFunction(state.value, field);
+        const facts =
+          heap === applyFunction(previous.value, field) ? getRenamedFacts(heap, context) : [];
+        return facts.length === 0 ? [] : [...getFieldFacts(previous, field, context), ...facts];
+      });
+      return state.body === previous.term || renamed.length > 0
+        ? [getCopyFact(previous, context), ...renamed]
+        : [];
     }
     const frame = getBaseFrame(state, context);
     return known.map((other) => {
@@ -801,7 +827,7 @@ const emitCall = (call: TracedCall, context: StepContext): string[] => {
     (state) =>
       (isIn(state, result) || isIn(state, childHeads)) &&
       !isIn(state, args.join(" ")) &&
-      !isIn(state, childResults),
+      !childCalls.some((stated) => isIn(state, stated.result) && !isIn(state, stated.head)),
   );
   const shapeFacts = fields.has("size")
     ? [...call.args, call.result].filter(isHeap).flatMap((heap) => getHeapFacts(heap, context))
@@ -831,7 +857,10 @@ const emitCall = (call: TracedCall, context: StepContext): string[] => {
     ...libraryLemmas,
     ...emitUpdates(
       introduced.filter((state) => isIn(state, result)),
-      mentioned.filter((state) => isIn(state, args.join(" ")) || isIn(state, childResults)),
+      mentioned.filter(
+        (state) =>
+          !introduced.includes(state) && (isIn(state, args.join(" ")) || isIn(state, childResults)),
+      ),
       context,
     ),
   ];
@@ -843,8 +872,10 @@ const emitCall = (call: TracedCall, context: StepContext): string[] => {
     const domain =
       unfolding === undefined
         ? []
-        : [pushStep(context, applied(unfolding.domain), getBy([lemma, ...facts], []))];
-    const value = pushStep(context, statement, getBy([lemma, ...facts], []));
+        : [pushStep(context, applied(unfolding.domain), getBy([lemma.name, ...facts], []))];
+    const value = pushStep(context, statement, getBy([lemma.name, ...facts], []));
+    const stated = pushStep(context, lemma.fact, getBy([lemma.name, ...facts], []));
+    context.steps.lines.push(`<${context.level}> USE ${stated}`);
     context.calls.set(value, { head, result });
     return [...domain, value];
   }

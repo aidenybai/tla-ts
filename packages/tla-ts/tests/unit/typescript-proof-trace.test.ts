@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
 import { compile } from "../../src";
-import { applySymbolic, createInteger, getSymbolic } from "../../src/typescript/spec/proof-symbols";
+import {
+  applySymbolic,
+  createInteger,
+  createSymbols,
+  getSymbolic,
+} from "../../src/typescript/spec/proof-symbols";
 import { createTracer, tracePaths, type Tracer } from "../../src/typescript/spec/proof-trace";
 import {
   applyFunction,
@@ -40,7 +45,8 @@ const getModel = (tracer: Tracer) => {
 const getCountText = (tracer: Tracer, result: Value) =>
   getFunctionDomain(result).map((model) => {
     const count = applyFunction(applyFunction(applyFunction(model, "count"), "value"), "i");
-    return getSymbolic(tracer.symbols, count)?.text ?? String(count);
+    const symbolic = getSymbolic(tracer.symbols, count);
+    return symbolic?.kind === "Integer" ? symbolic.text : String(count);
   });
 
 describe("proof traces of compiled specs", () => {
@@ -70,5 +76,16 @@ describe("proof traces of compiled specs", () => {
     );
     expect(paths.map((path) => getCountText(tracer, path.result))).toEqual([[]]);
     expect(paths[0].calls.map((call) => call.operator)).toEqual(["Step1"]);
+  });
+
+  it("keeps a negated integer and the text of a symbol as terms", () => {
+    const symbols = createSymbols();
+    const count = createInteger(symbols, "c", 1);
+    const negated = applySymbolic(symbols, "-.", [count]) ?? false;
+    expect(getSymbolic(symbols, negated)).toMatchObject({ kind: "Integer", text: "-1 - c" });
+    const list = createTuple([count]);
+    const text = applySymbolic(symbols, "ToString", [list]) ?? false;
+    expect(getSymbolic(symbols, text)).toEqual({ kind: "Text", value: list });
+    expect(applySymbolic(symbols, "ToString", [createTuple([1])])).toBeUndefined();
   });
 });

@@ -116,6 +116,11 @@ const getDomain = (set: Expression): string => {
 const getDisjuncts = (expression: Expression): Expression[] =>
   expression.kind === "Or" ? expression.operands.flatMap(getDisjuncts) : [expression];
 
+const getInterpretedParameter = (parameter: Parameter) => ({
+  ...parameter,
+  name: `js_${parameter.name}`,
+});
+
 const getActions = (next: Expression): Action[] => {
   const disjuncts = getDisjuncts(next);
   return disjuncts.map((disjunct) => {
@@ -473,11 +478,11 @@ export const getSpecProof = async (
       "tla-ts can't prove a compiled spec without a state and a next step",
     );
   }
-  const actions = getActions(next.body);
+  const declaredActions = getActions(next.body);
   const invariants = getConfigNames(spec.config, /^INVARIANTS?\s+(.+)$/gm);
   const programNames = new Set(code.definitions.map((definition) => definition.name));
   const sliceRoots = [
-    ...actions.map((action) => action.name),
+    ...declaredActions.map((action) => action.name),
     ...invariants,
     "Init",
     "vars",
@@ -501,6 +506,11 @@ export const getSpecProof = async (
   };
   const isInterpreted = (name: string) =>
     ![...getExpressionReferences(getBody(name))].some((reference) => SPECIALIZED.test(reference));
+  const actions = declaredActions.map((action) =>
+    isInterpreted(action.name)
+      ? { ...action, parameters: action.parameters.map(getInterpretedParameter) }
+      : action,
+  );
   const initial = (await getInitialValues(spec, variable)).map(parseValue);
   const initialState = initial[0];
   const fields =
@@ -531,10 +541,16 @@ export const getSpecProof = async (
     const operator = [...getExpressionReferences(getBody(name))].find((reference) =>
       INTERPRETED.test(reference),
     );
-    return operator === undefined ? [] : [{ name, operator }];
+    return operator === undefined ? [] : [{ name, operator, parameters: [] }];
   };
   const interpretedActions = actions.flatMap((action) =>
-    action.parameters.length > 0 || !isInterpreted(action.name) ? [] : getInterpreted(action.name),
+    isInterpreted(action.name) &&
+    action.parameters.every((parameter) => parameter.domain === "JsIntRange")
+      ? getInterpreted(action.name).map((interpreted) => ({
+          ...interpreted,
+          parameters: action.parameters.map((parameter) => parameter.name),
+        }))
+      : [],
   );
   const isHeap = fields !== undefined && fields.includes("objs") && fields.includes("envs");
   const traced =
@@ -645,6 +661,7 @@ export const getSpecProof = async (
   const getInvariantSteps = (
     facts: ReturnType<typeof getFacts>,
     given: readonly string[],
+    typeLemmas: readonly string[],
     action: string | undefined,
     defs: readonly string[],
     prime: string,
@@ -664,7 +681,7 @@ export const getSpecProof = async (
               ...conjuncts.map((conjunct, index) =>
                 prove(
                   `    <2>${index + 1}. ${conjunct}`,
-                  ["JsIntFacts", ...facts.getCited(actionGroups)],
+                  [...typeLemmas, "JsIntFacts", ...facts.getCited(actionGroups)],
                   [...defs, "ApplyTo", "TypeOK"],
                 ).replace(/\n {4}BY/, "\n      BY"),
               ),
@@ -760,7 +777,7 @@ export const getSpecProof = async (
     "",
   ].join("\n");
   const initialFacts = getFacts(getInvariantGroups(false));
-  const initialSteps = getInvariantSteps(initialFacts, ["<1>0"], undefined, [], "");
+  const initialSteps = getInvariantSteps(initialFacts, ["<1>0"], [], undefined, [], "");
   const stepTheorems = guarded.map((entry) => {
     const parameters = entry.action.parameters;
     const declared = parameters.map(
@@ -793,20 +810,22 @@ export const getSpecProof = async (
           ),
         ].join("\n");
       }
+      const ranges = actionProofs.ranges.get(entry.action.name) ?? [];
       const facts = getFacts(getInvariantGroups(true), 2);
       const steps = getInvariantSteps(
         facts,
-        ["<1>1", "JsIntSorted"],
+        ["<1>1"],
+        ["JsIntSorted"],
         undefined,
         ["Inv", guardName],
         "'",
       );
       return [
         ...head,
-        `  <1>0. ${joinConjuncts([`${variable} = ${actionProofs.model}`, ...actionProofs.ranges])}`,
+        `  <1>0. ${joinConjuncts([`${variable} = ${actionProofs.model}`, ...ranges])}`,
         `    <2>1. ${variable} = ${actionProofs.model}`,
         "      BY Zenon DEF Inv, TypeOK, IsJsInt, JsInt",
-        `    <2>2. ${joinConjuncts(actionProofs.ranges)}`,
+        `    <2>2. ${joinConjuncts(ranges)}`,
         "      BY SMT DEF Inv, TypeOK, IsJsInt, JsIntRange, IntLimit",
         "    <2> QED BY <2>1, <2>2",
         `  <1>1. ${actionProofs.successors.get(entry.action.name) ?? "FALSE"}`,
@@ -821,6 +840,7 @@ export const getSpecProof = async (
     );
     const steps = getInvariantSteps(
       facts,
+      [],
       [],
       entry.action.name,
       [entry.action.name, "Inv", guardName],

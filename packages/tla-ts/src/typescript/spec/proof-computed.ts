@@ -405,7 +405,7 @@ export const replayCall = (
     computed: new Map(),
     compared: new Set(),
   };
-  startPath(tracer.symbols, [], options.path.intervals);
+  startPath(tracer.symbols, [], options.path.intervals, options.path.known);
   tracer.symbols.taken = [...options.path.decisions];
   tracer.replayed.length = 0;
   tracer.replayed.push(...calls);

@@ -21,6 +21,7 @@ import {
   startPath,
   type Decision,
   type Interval,
+  type Linear,
   type Symbols,
 } from "./proof-symbols";
 
@@ -41,6 +42,10 @@ export interface TracedPath {
   assumed: string[];
   /** The ranges of the variables once the path's decisions narrowed them. */
   intervals: ReadonlyMap<string, Interval>;
+  /** The sums of two or more variables that the path makes at least 0. */
+  known: readonly Linear[];
+  /** What the lemmas that the path takes values from state of the terms in them. */
+  facts: string[];
   result: Value;
   calls: TracedCall[];
 }
@@ -72,6 +77,7 @@ const SYMBOLIC_BUILTINS = new Set([
   "\\in",
   "\\notin",
   "-.",
+  "ToString",
 ]);
 const LOCATION = { line: 0, column: 0 };
 
@@ -149,6 +155,14 @@ export const createTracer = (
   return tracer;
 };
 
+/** The decisions of path, as a formula. */
+export const getCondition = (path: TracedPath) =>
+  path.decisions.length === 0
+    ? "TRUE"
+    : path.decisions
+        .map((decision) => (decision.value ? `(${decision.text})` : `~(${decision.text})`))
+        .join(" /\\ ");
+
 /** The value of the zero-arity definition name in the tracer's environment. */
 export const evaluateName = (tracer: Tracer, name: string) =>
   evaluate(
@@ -156,13 +170,14 @@ export const evaluateName = (tracer: Tracer, name: string) =>
     { environment: tracer.environment, scope: undefined, state: undefined, next: undefined },
   );
 
-/** Each path of operator on the arguments getArgs makes, over variables in the ranges intervals gives. */
+/** Each path of operator on the arguments getArgs makes, over variables in the ranges intervals gives that make each sum in known at least 0. */
 export const tracePaths = (
   tracer: Tracer,
   operator: string,
   getArgs: () => Value[],
   intervals: ReadonlyMap<string, { low: number; high: number }>,
   limit: number,
+  known: readonly Linear[] = [],
 ): TracedPath[] => {
   const key = tracer.environment.rootKeys.get(operator) ?? operator;
   const pending: boolean[][] = [[]];
@@ -174,7 +189,7 @@ export const tracePaths = (
       );
     }
     const path = pending.pop() ?? [];
-    startPath(tracer.symbols, path, intervals);
+    startPath(tracer.symbols, path, intervals, known);
     const args = getArgs();
     let scope: Scope | undefined;
     const names = args.map((value, index) => {
@@ -207,6 +222,8 @@ export const tracePaths = (
       decisions,
       assumed: tracer.symbols.assumed,
       intervals: new Map(tracer.symbols.intervals),
+      known: tracer.symbols.known,
+      facts: tracer.symbols.facts,
       result,
       calls,
     });

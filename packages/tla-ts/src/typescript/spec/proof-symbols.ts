@@ -9,35 +9,39 @@ import {
   type Value,
 } from "../../values";
 
-interface Affine {
+interface LinearTerm {
   variable: string;
+  coefficient: number;
+}
+
+/** A sum of integer variables, each times a constant other than 0, and a constant, with its variables in order. */
+export interface Linear {
+  terms: readonly LinearTerm[];
   offset: number;
 }
 
-interface Bound {
-  variable: string;
-  /** Whether the bound is a floor, variable >= value, rather than a ceiling, variable <= value. */
-  isLow: boolean;
-  value: number;
-}
-
-/** A symbolic integer, affine in one variable where that is known. */
+/** A symbolic integer. */
 export interface SymbolicInteger {
   kind: "Integer";
   text: string;
-  affine: Affine | undefined;
-  variables: readonly string[];
+  linear: Linear;
 }
 
-/** A symbolic boolean, a bound on one variable where that is known. */
+/** A symbolic boolean, with the sum that it says is at least 0 where that is known. */
 export interface SymbolicBoolean {
   kind: "Boolean";
   text: string;
-  bound: Bound | undefined;
+  bound: Linear | undefined;
   variables: readonly string[];
 }
 
-export type Symbolic = SymbolicInteger | SymbolicBoolean;
+/** The text that ToString gives of a value that holds symbols. */
+export interface SymbolicText {
+  kind: "Text";
+  value: Value;
+}
+
+export type Symbolic = SymbolicInteger | SymbolicBoolean | SymbolicText;
 
 export interface Interval {
   low: number;
@@ -48,6 +52,8 @@ export interface Interval {
 export interface Decision {
   text: string;
   value: boolean;
+  /** The sum that the decision makes at least 0, where it is a bound. */
+  bound: Linear | undefined;
 }
 
 /** The symbolic values of an evaluation, the ranges of its variables and the path it takes. */
@@ -59,12 +65,76 @@ export interface Symbols {
   taken: Decision[];
   /** The ranges the path assumes its integers stay in, which a guard on the step states. */
   assumed: string[];
+  /** The sums of two or more variables that the path makes at least 0. */
+  known: Linear[];
+  /** What the lemmas that the path takes values from state of the terms in them. */
+  facts: string[];
 }
 
-const getAffineText = (affine: Affine) =>
-  affine.offset === 0
-    ? affine.variable
-    : `${affine.variable} ${affine.offset > 0 ? "+" : "-"} ${Math.abs(affine.offset)}`;
+/** The range of an integer that nothing bounds. */
+export const EVERY_INTEGER: Interval = {
+  low: Number.NEGATIVE_INFINITY,
+  high: Number.POSITIVE_INFINITY,
+};
+
+const getTermText = (term: LinearTerm) => {
+  const size = Math.abs(term.coefficient);
+  return size === 1 ? term.variable : `${size} * ${term.variable}`;
+};
+
+/** The TLA+ term of linear. */
+export const getLinearText = (linear: Linear) => {
+  const positive = linear.terms.filter((term) => term.coefficient > 0);
+  const negative = linear.terms.filter((term) => term.coefficient < 0);
+  const start = positive.length === 0 ? [String(linear.offset)] : positive.map(getTermText);
+  const sum = [start.join(" + "), ...negative.map(getTermText)].join(" - ");
+  return positive.length === 0 || linear.offset === 0
+    ? sum
+    : `${sum} ${linear.offset > 0 ? "+" : "-"} ${Math.abs(linear.offset)}`;
+};
+
+/** left plus scale times right. */
+export const addLinear = (left: Linear, right: Linear, scale: number): Linear => {
+  const coefficients = new Map(left.terms.map((term) => [term.variable, term.coefficient]));
+  for (const term of right.terms) {
+    coefficients.set(
+      term.variable,
+      (coefficients.get(term.variable) ?? 0) + scale * term.coefficient,
+    );
+  }
+  return {
+    terms: [...coefficients]
+      .filter((entry) => entry[1] !== 0)
+      .toSorted((first, second) => (first[0] < second[0] ? -1 : 1))
+      .map((entry) => ({ variable: entry[0], coefficient: entry[1] })),
+    offset: left.offset + scale * right.offset,
+  };
+};
+
+const getConstant = (offset: number): Linear => ({ terms: [], offset });
+
+/** variable plus offset. */
+export const getVariableLinear = (variable: string, offset = 0): Linear => ({
+  terms: [{ variable, coefficient: 1 }],
+  offset,
+});
+
+const isSameLinear = (left: Linear, right: Linear) => {
+  const difference = addLinear(left, right, -1);
+  return difference.terms.length === 0 && difference.offset === 0;
+};
+
+/** linear with replacement in place of variable. */
+export const substituteLinear = (linear: Linear, variable: string, replacement: Linear) => {
+  const coefficient = linear.terms.find((term) => term.variable === variable)?.coefficient;
+  return coefficient === undefined
+    ? linear
+    : addLinear(
+        addLinear(linear, getVariableLinear(variable), -coefficient),
+        replacement,
+        coefficient,
+      );
+};
 
 export const createSymbols = (): Symbols => ({
   table: new Map(),
@@ -72,17 +142,22 @@ export const createSymbols = (): Symbols => ({
   path: [],
   taken: [],
   assumed: [],
+  known: [],
+  facts: [],
 });
 
-/** Starts an evaluation of one path: the decisions to take and the ranges its variables start in. */
+/** Starts an evaluation of one path: the decisions to take and what it knows of its variables. */
 export const startPath = (
   symbols: Symbols,
   path: readonly boolean[],
   intervals: ReadonlyMap<string, Interval>,
+  known: readonly Linear[] = [],
 ) => {
   symbols.path = path;
   symbols.taken = [];
   symbols.assumed = [];
+  symbols.known = [...known];
+  symbols.facts = [];
   symbols.intervals = new Map(intervals);
 };
 
@@ -97,32 +172,63 @@ export const getSymbolic = (symbols: Symbols, value: Value) =>
     ? symbols.table.get(value.name)
     : undefined;
 
-export const createInteger = (symbols: Symbols, variable: string, offset = 0) => {
-  const affine = { variable, offset };
-  return addSymbol(symbols, {
-    kind: "Integer",
-    text: getAffineText(affine),
-    affine,
-    variables: [variable],
-  });
+/** The integer linear, as a number where it has no variables. */
+export const createLinear = (symbols: Symbols, linear: Linear): Value =>
+  linear.terms.length === 0
+    ? linear.offset
+    : addSymbol(symbols, { kind: "Integer", text: getLinearText(linear), linear });
+
+export const createInteger = (symbols: Symbols, variable: string, offset = 0) =>
+  createLinear(symbols, getVariableLinear(variable, offset));
+
+/** Whether value is a symbol or holds one. */
+export const hasSymbols = (symbols: Symbols, value: Value): boolean => {
+  if (typeof value !== "object") return false;
+  if (value.kind === "ModelValue") return getSymbolic(symbols, value) !== undefined;
+  if (value.kind === "Set") return value.elements.some((element) => hasSymbols(symbols, element));
+  return (
+    value.kind === "Function" &&
+    (value.domain.some((key) => hasSymbols(symbols, key)) ||
+      value.range.some((inner) => hasSymbols(symbols, inner)))
+  );
 };
 
-const getVariables = (symbols: Symbols, values: readonly Value[]) => [
-  ...new Set(values.flatMap((value) => getSymbolic(symbols, value)?.variables ?? [])),
-];
+/** The variables of the symbols in values. */
+export const getVariables = (symbols: Symbols, values: readonly Value[]) => {
+  const variables = new Set<string>();
+  const seen = new Set<Value>();
+  const visit = (value: Value) => {
+    if (typeof value !== "object" || seen.has(value)) return;
+    seen.add(value);
+    const symbolic = getSymbolic(symbols, value);
+    if (symbolic?.kind === "Integer") {
+      for (const term of symbolic.linear.terms) variables.add(term.variable);
+    }
+    if (symbolic?.kind === "Boolean") {
+      for (const variable of symbolic.variables) variables.add(variable);
+    }
+    if (symbolic?.kind === "Text") visit(symbolic.value);
+    if (value.kind === "Set") for (const element of value.elements) visit(element);
+    if (value.kind !== "Function") return;
+    for (const key of value.domain) visit(key);
+    for (const inner of value.range) visit(inner);
+  };
+  for (const value of values) visit(value);
+  return [...variables];
+};
 
-const getIntegerText = (symbols: Symbols, value: Value) => {
-  if (typeof value === "number") return String(value);
+/** The sum that value is, where it is an integer. */
+export const findLinear = (symbols: Symbols, value: Value): Linear | undefined => {
+  if (typeof value === "number") return getConstant(value);
   const symbolic = getSymbolic(symbols, value);
-  if (symbolic?.kind !== "Integer")
+  return symbolic?.kind === "Integer" ? symbolic.linear : undefined;
+};
+
+const getLinear = (symbols: Symbols, value: Value) => {
+  const linear = findLinear(symbols, value);
+  if (linear === undefined)
     throw new TlaTypeScriptError("tla-ts can't read a symbolic value as an integer");
-  return symbolic.text;
-};
-
-const getAffine = (symbols: Symbols, value: Value): Affine | number | undefined => {
-  if (typeof value === "number") return value;
-  const symbolic = getSymbolic(symbols, value);
-  return symbolic?.kind === "Integer" ? symbolic.affine : undefined;
+  return linear;
 };
 
 const wrap = (text: string) => (/^[\w.]+$/.test(text) ? text : `(${text})`);
@@ -130,45 +236,46 @@ const wrap = (text: string) => (/^[\w.]+$/.test(text) ? text : `(${text})`);
 const createBoolean = (
   symbols: Symbols,
   text: string,
-  bound: Bound | undefined,
+  bound: Linear | undefined,
   variables: readonly string[],
 ): Value => {
-  if (bound !== undefined) {
-    const decided = getBoundTruth(symbols, bound);
-    if (decided !== undefined) return decided;
-  }
-  return addSymbol(symbols, { kind: "Boolean", text, bound, variables });
+  const decided = bound === undefined ? undefined : getBoundTruth(symbols, bound);
+  return decided ?? addSymbol(symbols, { kind: "Boolean", text, bound, variables });
 };
 
-const getBoundTruth = (symbols: Symbols, bound: Bound) => {
-  const interval = symbols.intervals.get(bound.variable);
-  if (interval === undefined) return undefined;
-  if (bound.isLow) {
-    if (interval.low >= bound.value) return true;
-    if (interval.high < bound.value) return false;
-    return undefined;
-  }
-  if (interval.high <= bound.value) return true;
-  if (interval.low > bound.value) return false;
-  return undefined;
+const getLow = (symbols: Symbols, linear: Linear) =>
+  linear.terms.reduce((sum, term) => {
+    const interval = symbols.intervals.get(term.variable) ?? EVERY_INTEGER;
+    return sum + term.coefficient * (term.coefficient > 0 ? interval.low : interval.high);
+  }, linear.offset);
+
+/** Whether the path makes linear at least 0, by its variables' ranges and at most one sum that it knows. */
+export const isAtLeastZero = (symbols: Symbols, linear: Linear) =>
+  getLow(symbols, linear) >= 0 ||
+  symbols.known.some((known) => getLow(symbols, addLinear(linear, known, -1)) >= 0);
+
+const getNegatedBound = (bound: Linear) => addLinear(getConstant(-1), bound, -1);
+
+const getBoundTruth = (symbols: Symbols, bound: Linear) => {
+  if (isAtLeastZero(symbols, bound)) return true;
+  return isAtLeastZero(symbols, getNegatedBound(bound)) ? false : undefined;
 };
 
-const getNegatedBound = (bound: Bound): Bound => ({
-  variable: bound.variable,
-  isLow: !bound.isLow,
-  value: bound.isLow ? bound.value - 1 : bound.value + 1,
-});
-
-const narrow = (symbols: Symbols, bound: Bound) => {
-  const interval = symbols.intervals.get(bound.variable) ?? {
-    low: Number.NEGATIVE_INFINITY,
-    high: Number.POSITIVE_INFINITY,
-  };
+/** Makes the path know that bound is at least 0. */
+export const narrow = (symbols: Symbols, bound: Linear) => {
+  const term = bound.terms[0];
+  if (bound.terms.length > 1) {
+    symbols.known.push(bound);
+    return;
+  }
+  if (term === undefined) return;
+  const interval = symbols.intervals.get(term.variable) ?? EVERY_INTEGER;
+  const limit = -bound.offset / term.coefficient;
   symbols.intervals.set(
-    bound.variable,
-    bound.isLow
-      ? { low: Math.max(interval.low, bound.value), high: interval.high }
-      : { low: interval.low, high: Math.min(interval.high, bound.value) },
+    term.variable,
+    term.coefficient > 0
+      ? { low: Math.max(interval.low, Math.ceil(limit)), high: interval.high }
+      : { low: interval.low, high: Math.min(interval.high, Math.floor(limit)) },
   );
 };
 
@@ -185,108 +292,50 @@ export const getTruth = (symbols: Symbols, value: Value, where: string): boolean
     symbols.taken.find((decision) => decision.text === symbolic.text)?.value;
   if (known !== undefined) return known;
   const decided = symbols.path[symbols.taken.length] ?? true;
-  symbols.taken.push({ text: symbolic.text, value: decided });
-  if (bound !== undefined) narrow(symbols, decided ? bound : getNegatedBound(bound));
+  const made = bound === undefined || decided ? bound : getNegatedBound(bound);
+  symbols.taken.push({ text: symbolic.text, value: decided, bound: made });
+  if (made !== undefined) narrow(symbols, made);
   return decided;
 };
 
-/** Assumes that value, where it is symbolic, lies in range, whose term is rangeText, narrowing its variable to match. */
+/** Assumes that value, where it is symbolic, lies in range, whose term is rangeText. */
 export const assumeRange = (symbols: Symbols, value: Value, range: Interval, rangeText: string) => {
-  const symbolic = getSymbolic(symbols, value);
-  if (symbolic === undefined) return;
-  if (symbolic.kind !== "Integer" || symbolic.affine === undefined) {
-    throw new TlaTypeScriptError(`tla-ts can't bound ${symbolic.text}, since it isn't affine`);
+  if (getSymbolic(symbols, value) === undefined) return;
+  const linear = getLinear(symbols, value);
+  const text = getLinearText(linear);
+  const bounds = [
+    addLinear(linear, getConstant(range.low), -1),
+    addLinear(getConstant(range.high), linear, -1),
+  ].filter((bound) => !isAtLeastZero(symbols, bound));
+  if (bounds.length === 0) return;
+  if (bounds.some((bound) => isAtLeastZero(symbols, getNegatedBound(bound)))) {
+    throw new TlaTypeScriptError(`tla-ts can't prove a path where ${text} leaves ${rangeText}`);
   }
-  const affine = symbolic.affine;
-  const interval = symbols.intervals.get(affine.variable) ?? {
-    low: Number.NEGATIVE_INFINITY,
-    high: Number.POSITIVE_INFINITY,
-  };
-  const low = Math.max(interval.low, range.low - affine.offset);
-  const high = Math.min(interval.high, range.high - affine.offset);
-  if (low === interval.low && high === interval.high) return;
-  if (low > high) {
-    throw new TlaTypeScriptError(
-      `tla-ts can't prove a path where ${symbolic.text} leaves ${rangeText}`,
-    );
-  }
-  symbols.intervals.set(affine.variable, { low, high });
-  symbols.assumed.push(`${wrap(symbolic.text)} \\in ${rangeText}`);
+  for (const bound of bounds) narrow(symbols, bound);
+  symbols.assumed.push(`${wrap(text)} \\in ${rangeText}`);
 };
 
 const compare = (symbols: Symbols, operator: string, left: Value, right: Value): Value => {
-  const leftAffine = getAffine(symbols, left);
-  const rightAffine = getAffine(symbols, right);
-  const text = `${wrap(getIntegerText(symbols, left))} ${operator} ${wrap(getIntegerText(symbols, right))}`;
-  const isStrict = operator === "<" || operator === ">";
+  const leftLinear = getLinear(symbols, left);
+  const rightLinear = getLinear(symbols, right);
   const isLeftSmaller = operator === "<" || operator === "<=";
-  if (typeof leftAffine === "object" && typeof rightAffine === "number") {
-    const limit = rightAffine - leftAffine.offset;
-    return createBoolean(
-      symbols,
-      text,
-      {
-        variable: leftAffine.variable,
-        isLow: !isLeftSmaller,
-        value: isStrict ? (isLeftSmaller ? limit - 1 : limit + 1) : limit,
-      },
-      [leftAffine.variable],
-    );
-  }
-  if (typeof leftAffine === "number" && typeof rightAffine === "object") {
-    const limit = leftAffine - rightAffine.offset;
-    return createBoolean(
-      symbols,
-      text,
-      {
-        variable: rightAffine.variable,
-        isLow: isLeftSmaller,
-        value: isStrict ? (isLeftSmaller ? limit + 1 : limit - 1) : limit,
-      },
-      [rightAffine.variable],
-    );
-  }
-  if (
-    typeof leftAffine === "object" &&
-    typeof rightAffine === "object" &&
-    leftAffine.variable === rightAffine.variable
-  ) {
-    const difference = leftAffine.offset - rightAffine.offset;
-    return isLeftSmaller
-      ? isStrict
-        ? difference < 0
-        : difference <= 0
-      : isStrict
-        ? difference > 0
-        : difference >= 0;
-  }
-  return createBoolean(symbols, text, undefined, getVariables(symbols, [left, right]));
+  const difference = isLeftSmaller
+    ? addLinear(rightLinear, leftLinear, -1)
+    : addLinear(leftLinear, rightLinear, -1);
+  const isStrict = operator === "<" || operator === ">";
+  const bound = isStrict ? addLinear(difference, getConstant(1), -1) : difference;
+  return bound.terms.length === 0
+    ? bound.offset >= 0
+    : createBoolean(
+        symbols,
+        `${wrap(getLinearText(leftLinear))} ${operator} ${wrap(getLinearText(rightLinear))}`,
+        bound,
+        getVariables(symbols, [left, right]),
+      );
 };
 
-const add = (symbols: Symbols, left: Value, right: Value, sign: number): Value => {
-  const leftAffine = getAffine(symbols, left);
-  const rightAffine = getAffine(symbols, right);
-  if (typeof leftAffine === "object" && typeof rightAffine === "number") {
-    return createInteger(symbols, leftAffine.variable, leftAffine.offset + sign * rightAffine);
-  }
-  if (typeof leftAffine === "number" && typeof rightAffine === "object" && sign > 0) {
-    return add(symbols, right, left, 1);
-  }
-  if (
-    typeof leftAffine === "object" &&
-    typeof rightAffine === "object" &&
-    leftAffine.variable === rightAffine.variable &&
-    sign < 0
-  ) {
-    return leftAffine.offset - rightAffine.offset;
-  }
-  return addSymbol(symbols, {
-    kind: "Integer",
-    text: `${wrap(getIntegerText(symbols, left))} ${sign > 0 ? "+" : "-"} ${wrap(getIntegerText(symbols, right))}`,
-    affine: undefined,
-    variables: getVariables(symbols, [left, right]),
-  });
-};
+const add = (symbols: Symbols, left: Value, right: Value, sign: number) =>
+  createLinear(symbols, addLinear(getLinear(symbols, left), getLinear(symbols, right), sign));
 
 const getBooleanText = (symbols: Symbols, value: Value) => {
   if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
@@ -329,6 +378,7 @@ export const getEquality = (symbols: Symbols, left: Value, right: Value): Value 
   const rightSymbolic = getSymbolic(symbols, right);
   if (leftSymbolic !== undefined || rightSymbolic !== undefined) {
     const kind = (leftSymbolic ?? rightSymbolic)?.kind;
+    if (kind === "Text") throw new TlaTypeScriptError("tla-ts can't compare the text of a symbol");
     if (kind === "Integer") {
       if (typeof left !== "number" && leftSymbolic?.kind !== "Integer") return false;
       if (typeof right !== "number" && rightSymbolic?.kind !== "Integer") return false;
@@ -372,10 +422,18 @@ export const applySymbolic = (symbols: Symbols, name: string, values: readonly V
     const equality = getEquality(symbols, values[0], values[1]);
     return name === "=" ? equality : negate(symbols, equality);
   }
+  if (name === "ToString") {
+    return hasSymbols(symbols, values[0])
+      ? addSymbol(symbols, { kind: "Text", value: values[0] })
+      : undefined;
+  }
   const symbolic = values.map((value) => getSymbolic(symbols, value));
   if (symbolic.every((entry) => entry === undefined)) return undefined;
   if (name === "~") return negate(symbols, values[0]);
   if ((name === "\\in" || name === "\\notin") && symbolic[0] === undefined) return undefined;
+  if (name === "-.") {
+    return createLinear(symbols, addLinear(getConstant(0), getLinear(symbols, values[0]), -1));
+  }
   if (!ARITHMETIC.has(name) || values.length !== 2) {
     throw new TlaTypeScriptError(`tla-ts can't apply ${name} to a symbolic value`);
   }
@@ -384,111 +442,80 @@ export const applySymbolic = (symbols: Symbols, name: string, values: readonly V
   return compare(symbols, name, values[0], values[1]);
 };
 
-const getBoundText = (bound: Bound) =>
-  `${bound.variable} ${bound.isLow ? ">=" : "<="} ${bound.value < 0 ? `(${bound.value})` : bound.value}`;
-
-/** value with each symbol in variable from moved to variable target, where target is from + delta. */
-export const shiftValue = (
-  symbols: Symbols,
-  value: Value,
-  from: string,
-  target: string,
-  delta: number,
-): Value => {
-  if (typeof value !== "object") return value;
-  if (value.kind === "ModelValue") {
-    const symbolic = getSymbolic(symbols, value);
-    if (symbolic === undefined || !symbolic.variables.includes(from)) return value;
-    if (symbolic.kind === "Integer" && symbolic.affine !== undefined) {
-      return createInteger(symbols, target, symbolic.affine.offset - delta);
-    }
-    if (symbolic.kind === "Boolean" && symbolic.bound !== undefined) {
-      const bound = {
-        variable: target,
-        isLow: symbolic.bound.isLow,
-        value: symbolic.bound.value + delta,
-      };
-      return createBoolean(symbols, getBoundText(bound), bound, [target]);
-    }
-    throw new TlaTypeScriptError(
-      `tla-ts can't write ${symbolic.text} over ${target}, since it isn't affine in ${from}`,
-    );
-  }
-  if (value.kind === "Set") {
-    const elements = value.elements.map((element) =>
-      shiftValue(symbols, element, from, target, delta),
-    );
-    return elements.every((element, index) => element === value.elements[index])
-      ? value
-      : createSet(elements);
-  }
-  if (value.kind !== "Function") return value;
-  const domain = value.domain.map((key) => shiftValue(symbols, key, from, target, delta));
-  const range = value.range.map((inner) => shiftValue(symbols, inner, from, target, delta));
-  if (
-    domain.every((key, index) => key === value.domain[index]) &&
-    range.every((inner, index) => inner === value.range[index])
-  ) {
-    return value;
-  }
-  const isDomainKept = domain.every((key, index) => key === value.domain[index]);
-  const shifted = setFunctionClass(
-    isDomainKept
-      ? createSortedFunction(domain, range)
-      : createFunction(domain.map((key, index) => [key, range[index]])),
-    value.functionClass,
-  );
-  shifted.shape = value.shape;
-  return shifted;
+/** The TLA+ formula that linear is at least 0. */
+export const getBoundText = (linear: Linear) => {
+  const negative = {
+    terms: linear.terms
+      .filter((term) => term.coefficient < 0)
+      .map((term) => ({ variable: term.variable, coefficient: -term.coefficient })),
+    offset: 0,
+  };
+  const positive = linear.terms.filter((term) => term.coefficient > 0);
+  return positive.length === 0
+    ? `${getLinearText(negative)} <= ${wrap(String(linear.offset))}`
+    : `${getLinearText({ terms: positive, offset: 0 })} >= ${wrap(getLinearText({ ...negative, offset: -linear.offset }))}`;
 };
 
-/** value with each symbol in variable replaced by its value where variable is number. */
-export const instantiateValue = (
+/** value with replacement in place of variable in each symbol. */
+export const substituteValue = (
   symbols: Symbols,
   value: Value,
   variable: string,
-  number: number,
+  replacement: Linear,
 ): Value => {
   if (typeof value !== "object") return value;
+  const substitute = (inner: Value) => substituteValue(symbols, inner, variable, replacement);
   if (value.kind === "ModelValue") {
     const symbolic = getSymbolic(symbols, value);
-    if (symbolic === undefined || !symbolic.variables.includes(variable)) return value;
-    if (symbolic.kind === "Integer" && symbolic.affine !== undefined) {
-      return number + symbolic.affine.offset;
+    if (symbolic === undefined || !getVariables(symbols, [value]).includes(variable)) return value;
+    if (symbolic.kind === "Text") {
+      return addSymbol(symbols, { kind: "Text", value: substitute(symbolic.value) });
     }
-    if (symbolic.kind === "Boolean" && symbolic.bound !== undefined) {
-      return symbolic.bound.isLow ? number >= symbolic.bound.value : number <= symbolic.bound.value;
+    if (symbolic.kind === "Integer") {
+      return createLinear(symbols, substituteLinear(symbolic.linear, variable, replacement));
     }
-    throw new TlaTypeScriptError(
-      `tla-ts can't evaluate ${symbolic.text}, since it isn't affine in ${variable}`,
-    );
+    if (symbolic.bound === undefined) {
+      throw new TlaTypeScriptError(
+        `tla-ts can't replace ${variable} in ${symbolic.text}, since it isn't a bound`,
+      );
+    }
+    const bound = substituteLinear(symbolic.bound, variable, replacement);
+    return bound.terms.length === 0
+      ? bound.offset >= 0
+      : createBoolean(
+          symbols,
+          getBoundText(bound),
+          bound,
+          bound.terms.map((term) => term.variable),
+        );
   }
   if (value.kind === "Set") {
-    const elements = value.elements.map((element) =>
-      instantiateValue(symbols, element, variable, number),
-    );
+    const elements = value.elements.map(substitute);
     return elements.every((element, index) => element === value.elements[index])
       ? value
       : createSet(elements);
   }
-  if (value.kind !== "Function") return value;
-  const domain = value.domain.map((key) => instantiateValue(symbols, key, variable, number));
-  const range = value.range.map((inner) => instantiateValue(symbols, inner, variable, number));
-  if (
-    domain.every((key, index) => key === value.domain[index]) &&
-    range.every((inner, index) => inner === value.range[index])
-  ) {
-    return value;
-  }
+  return value.kind === "Function"
+    ? replaceEntries(value, value.domain.map(substitute), value.range.map(substitute))
+    : value;
+};
+
+/** value with the keys domain and the entries range, or value itself where they are its own. */
+export const replaceEntries = (
+  value: Extract<Value, { kind: "Function" }>,
+  domain: Value[],
+  range: Value[],
+) => {
   const isDomainKept = domain.every((key, index) => key === value.domain[index]);
-  const instantiated = setFunctionClass(
+  if (isDomainKept && range.every((inner, index) => inner === value.range[index])) return value;
+  const replaced = setFunctionClass(
     isDomainKept
       ? createSortedFunction(domain, range)
       : createFunction(domain.map((key, index) => [key, range[index]])),
     value.functionClass,
   );
-  instantiated.shape = value.shape;
-  return instantiated;
+  replaced.shape = value.shape;
+  return replaced;
 };
 
 /** Whether two values are the same, reading symbols by what they mean rather than their text. */
@@ -499,17 +526,15 @@ export const isSameValue = (symbols: Symbols, left: Value, right: Value): boolea
   if (leftSymbolic !== undefined || rightSymbolic !== undefined) {
     if (leftSymbolic === undefined || rightSymbolic === undefined) return false;
     if (leftSymbolic.kind === "Integer" && rightSymbolic.kind === "Integer") {
-      return leftSymbolic.affine !== undefined && rightSymbolic.affine !== undefined
-        ? leftSymbolic.affine.variable === rightSymbolic.affine.variable &&
-            leftSymbolic.affine.offset === rightSymbolic.affine.offset
-        : leftSymbolic.text === rightSymbolic.text;
+      return isSameLinear(leftSymbolic.linear, rightSymbolic.linear);
     }
     if (leftSymbolic.kind === "Boolean" && rightSymbolic.kind === "Boolean") {
       return leftSymbolic.bound !== undefined && rightSymbolic.bound !== undefined
-        ? leftSymbolic.bound.variable === rightSymbolic.bound.variable &&
-            leftSymbolic.bound.isLow === rightSymbolic.bound.isLow &&
-            leftSymbolic.bound.value === rightSymbolic.bound.value
+        ? isSameLinear(leftSymbolic.bound, rightSymbolic.bound)
         : leftSymbolic.text === rightSymbolic.text;
+    }
+    if (leftSymbolic.kind === "Text" && rightSymbolic.kind === "Text") {
+      return isSameValue(symbols, leftSymbolic.value, rightSymbolic.value);
     }
     return false;
   }

@@ -2,7 +2,13 @@ import type { CompiledSource } from "../../compile";
 import { TlaEvaluationError, TlaTypeScriptError } from "../../errors";
 import { applyFunction, createRecord, createTuple, type Value } from "../../values";
 import { getExpressionReferences } from "./proof-expressions";
-import { createLoopSummaries, writeLoopLemma, type LoopSummary } from "./proof-loops";
+import {
+  createLoopSummaries,
+  getCounterDefinition,
+  getCounterFact,
+  writeLoopLemma,
+  type LoopSummary,
+} from "./proof-loops";
 import type { Slice } from "./proof-slice";
 import type { LiftedOperator } from "./proof-lift";
 import { ASSUMED_FACT, getCallSteps } from "./proof-steps";
@@ -15,7 +21,7 @@ import {
   getInstanceArgument,
   type HeapFamily,
 } from "./proof-family";
-import { assumeRange, startPath, type Interval } from "./proof-symbols";
+import { assumeRange, createInteger, startPath, type Interval } from "./proof-symbols";
 import {
   addInstance,
   addParameter,
@@ -28,6 +34,7 @@ import {
 import {
   createTracer,
   evaluateName,
+  getCondition,
   tracePaths,
   type TracedCall,
   type TracedPath,
@@ -38,6 +45,8 @@ import {
 export interface InterpretedAction {
   name: string;
   operator: string;
+  /** The parameters that range over JsIntRange, which the operator's tuple holds after the state. */
+  parameters: readonly string[];
 }
 
 interface FieldModel {
@@ -58,8 +67,8 @@ export type TracedModel = FieldModel | HeapModel;
 export interface TracedActions {
   tracer: Tracer;
   summaries: LoopSummary[];
-  /** The range of each of the model's integers, by its term. */
-  intervals: ReadonlyMap<string, { low: number; high: number }>;
+  /** The range of each integer that each action's step starts from, by its term. */
+  intervals: ReadonlyMap<string, ReadonlyMap<string, Interval>>;
   /** The model that each action's step applies to. */
   model: Value;
   family: HeapFamily | undefined;
@@ -74,8 +83,8 @@ export interface TracedActions {
 export interface ActionProofs {
   /** The model that the action's step applies to, as a term. */
   model: string;
-  /** The range of each of the model's integers, which the paths' conditions split. */
-  ranges: string[];
+  /** The range of each integer that each action's step starts from, which the paths' conditions split. */
+  ranges: Map<string, string[]>;
   /** Each action's successors: the conditions of its paths and the states each goes to. */
   successors: Map<string, string>;
   /** The steps that prove each action's successors, at level 2, citing the model's step. */
@@ -124,13 +133,22 @@ const addOperators = (calls: readonly TracedCall[], operators: Set<string>) => {
 const getPaths = (
   tracer: Tracer,
   steps: readonly InterpretedAction[],
-  getArgs: () => Value[],
-  intervals: ReadonlyMap<string, Interval>,
+  getState: () => Value,
+  getIntervals: (step: InterpretedAction) => ReadonlyMap<string, Interval>,
 ) => {
   const paths = new Map<string, TracedPath[]>();
   for (const step of steps) {
     try {
-      paths.set(step.name, tracePaths(tracer, step.operator, getArgs, intervals, PATH_LIMIT));
+      const getArgs = () => [
+        createTuple([
+          getState(),
+          ...step.parameters.map((parameter) => createInteger(tracer.symbols, parameter)),
+        ]),
+      ];
+      paths.set(
+        step.name,
+        tracePaths(tracer, step.operator, getArgs, getIntervals(step), PATH_LIMIT),
+      );
     } catch (error) {
       if (!(error instanceof TlaTypeScriptError)) throw error;
     }
@@ -162,7 +180,8 @@ export const traceActions = (
   variable: string,
   model: TracedModel,
 ): TracedActions => {
-  const loops = createLoopSummaries();
+  const parameters = new Set(actions.flatMap((action) => action.parameters));
+  const loops = createLoopSummaries([FAMILY_VARIABLE, ...parameters]);
   const tracer = createTracer(spec, (inner, operator, args) => {
     if (operator === "NumFromInt") assumeRange(inner.symbols, args[0], range, "JsIntRange");
     return loops.summarize(inner, operator, args);
@@ -181,7 +200,7 @@ export const traceActions = (
   const start =
     family === undefined ? undefined : getFamilyState(tracer.symbols, family, FAMILY_VARIABLE);
   let traced: Value = false;
-  const getArgs = () => {
+  const getState = () => {
     traced =
       start ??
       createRecord(
@@ -190,16 +209,18 @@ export const traceActions = (
           createSymbolicNumber(tracer.symbols, `${variable}.${field}.value.i`),
         ]),
       );
-    return [createTuple([traced])];
+    return traced;
   };
+  const getIntervals = (step: InterpretedAction) =>
+    new Map([...intervals, ...step.parameters.map((parameter) => [parameter, range] as const)]);
   const paths =
     model.kind === "heap" && family === undefined
       ? new Map<string, TracedPath[]>()
-      : getPaths(tracer, actions, getArgs, intervals);
+      : getPaths(tracer, actions, getState, getIntervals);
   const checks =
     model.kind === "heap" && family !== undefined
       ? model.checks.flatMap((check) => {
-          const found = getPaths(tracer, [check], getArgs, intervals).get(check.name);
+          const found = getPaths(tracer, [check], getState, getIntervals).get(check.name);
           return found === undefined ? [] : [{ check, paths: found }];
         })
       : [];
@@ -209,12 +230,12 @@ export const traceActions = (
   }
   for (const summary of loops.summaries) {
     addOperators(summary.iteration.calls, operators);
-    addOperators(summary.exit.calls, operators);
+    for (const exit of summary.exits) addOperators(exit.calls, operators);
   }
   return {
     tracer,
     summaries: loops.summaries,
-    intervals,
+    intervals: new Map(actions.map((action) => [action.name, getIntervals(action)])),
     model: traced,
     family,
     paths,
@@ -223,45 +244,39 @@ export const traceActions = (
   };
 };
 
-const getCondition = (path: TracedPath) =>
-  path.decisions.length === 0
-    ? "TRUE"
-    : path.decisions
-        .map((decision) => (decision.value ? `(${decision.text})` : `~(${decision.text})`))
-        .join(" /\\ ");
-
 const isFunction = (value: Value): value is Extract<Value, { kind: "Function" }> =>
   typeof value === "object" && value.kind === "Function";
 
 const planLoops = (summaries: readonly LoopSummary[], terms: Terms) =>
   new Map(
-    summaries.map((summary, index) => {
-      addParameter(terms, summary.parameter);
-      const state = summary.call[0];
+    summaries.flatMap((summary, index) => {
+      const parameter = summary.parameter;
       const family = summary.state;
       const result = summary.result;
-      if (isFunction(state) && isFunction(family)) {
-        terms.plans.set(state, {
-          operator: `JsLoopF${index + 1}`,
-          parameter: summary.parameter,
-          family,
-          argument: summary.argument,
-          instances: [
-            {
-              value: applyFunction(result, "s"),
-              family: summary.state,
-              argument: String(summary.bound),
-            },
-            {
-              value: applyFunction(applyFunction(result, "c"), "value"),
-              family: summary.value,
-              argument: String(summary.bound),
-            },
-          ],
-        });
-      }
-      addInstance(terms, summary.call[3], summary.value, summary.parameter, summary.argument);
-      return [summary.call, `JsLoop${index + 1}`] as const;
+      for (const variable of [...summary.bound, parameter]) addParameter(terms, variable);
+      terms.definitions.push(getCounterDefinition(summary));
+      const lemma = { name: `JsLoop${index + 1}`, fact: getCounterFact(summary) };
+      return summary.calls.map((call) => {
+        const state = call[0];
+        if (isFunction(state) && isFunction(family)) {
+          terms.plans.set(state, {
+            operator: `JsLoopF${index + 1}`,
+            parameter,
+            family,
+            argument: "0",
+            instances: [
+              { value: applyFunction(result, "s"), family, argument: summary.counter },
+              {
+                value: applyFunction(applyFunction(result, "c"), "value"),
+                family: summary.value,
+                argument: summary.counter,
+              },
+            ],
+          });
+        }
+        addInstance(terms, call[3], summary.value, parameter, "0");
+        return [call, lemma] as const;
+      });
     }),
   );
 
@@ -383,7 +398,7 @@ export const writeActionProofs = (
     const disjuncts: string[] = [];
     const lines = writeCases(paths, `JsGuard_${name}`, (path) => {
       const states = getSuccessors(path).map((state) => getTerm(state, terms));
-      const condition = getCondition(path);
+      const condition = [getCondition(path), ...path.facts].join(" /\\ ");
       for (const state of states) disjuncts.push(`(${condition} /\\ ${variable}' = ${state})`);
       return {
         statement: `${variable}' \\in {${states.join(", ")}}`,
@@ -455,7 +470,12 @@ export const writeActionProofs = (
   }
   return {
     model,
-    ranges: [...traced.intervals].map((entry) => `${entry[0]} \\in ${getIntervalTerm(entry[1])}`),
+    ranges: new Map(
+      [...traced.intervals].map((action) => [
+        action[0],
+        [...action[1]].map((entry) => `${entry[0]} \\in ${getIntervalTerm(entry[1])}`),
+      ]),
+    ),
     successors,
     proofs,
     broken,
