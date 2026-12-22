@@ -695,7 +695,9 @@ export const createWrittenRecord = (
 
 // TLC's SetOfRcdsValue#member, SetOfFcnsValue#member and FcnRcdValue#toRcd normalize the record or function they check in place, and compareTo and equals normalize both sides once they convert the other.
 const forgetOwnWrittenOrder = (value: Value) => {
-  if (typeof value === "object" && value.kind === "Function") forgetWrittenOrder(value);
+  if (typeof value !== "object" || value.kind !== "Function") return;
+  forgetWrittenOrder(value);
+  if (value.functionClass === "record") value.flags |= VALUE_NORMALIZED;
 };
 
 const isRecordDomain = (domain: Value[]) => {
@@ -736,10 +738,8 @@ const compareFunctions = (
   right: FunctionValue,
   isEquality: boolean,
 ): number => {
-  if (left.functionClass === "record" && right.functionClass === "record") {
-    left.flags |= VALUE_NORMALIZED;
-    right.flags |= VALUE_NORMALIZED;
-  }
+  if (left.functionClass === "record") left.flags |= VALUE_NORMALIZED;
+  if (right.functionClass === "record") right.flags |= VALUE_NORMALIZED;
   const sharedFlags = left.flags & right.flags;
   if ((sharedFlags & VALUE_TEXT_UNITS) !== 0) {
     const leftText = (left as TextUnits).text;
@@ -1714,7 +1714,21 @@ const markSorted = (set: SetValue) => {
   if ((set.flags & VALUE_NORMALIZED) !== 0) return;
   set.flags |= VALUE_NORMALIZED;
   if (attempt === "stopping") attemptSortedSets[attemptSortedCount++] = set;
-  if (hasTypedModelValues() && set.elements.length > 1) sortComparedElements(set);
+  if (set.elements.length > 1 && (hasTypedModelValues() || hasUnsortedSet(set.elements))) {
+    sortComparedElements(set);
+  }
+};
+
+const hasUnsortedSet = (elements: Value[]): boolean => {
+  for (let index = 0; index < elements.length; index++) {
+    const element = elements[index];
+    if (typeof element !== "object" || (element.kind !== "Set" && element.kind !== "Function")) {
+      continue;
+    }
+    if ((element.flags & VALUE_NORMALIZED) !== 0) continue;
+    if (element.kind === "Set" || hasUnsortedSet(element.range)) return true;
+  }
+  return false;
 };
 
 // TLC's ValueVec#sort compares the elements it sorts, and a comparison sorts each set it reaches in place, which decides the order a symmetry permutes a set in.
@@ -4453,6 +4467,12 @@ export const createSortedRecord = (names: Value[], range: Value[], shape = 0) =>
   return record;
 };
 
+const createNormalizedRecord = (names: Value[], range: Value[]) => {
+  const record = createSortedRecord(names, range);
+  record.flags |= VALUE_NORMALIZED;
+  return record;
+};
+
 export const setCostModel = (value: FunctionValue, costModel: ValueCostModel | undefined) => {
   if (costModel !== undefined) value.costModel = costModel;
   return value;
@@ -4702,7 +4722,7 @@ export const getLazySubsetAt = (subsets: LazySubsets, index: number): SetValue =
     }
     subsets.cursor++;
   }
-  const subset = createSortedSet(subsets.indices.map((baseIndex) => subsets.base[baseIndex]));
+  const subset = createNormalizedSet(subsets.indices.map((baseIndex) => subsets.base[baseIndex]));
   return subsets.costNode === undefined ? subset : { ...subset, costNode: subsets.costNode };
 };
 
@@ -4720,7 +4740,7 @@ export const someSubset = (
       const elements = new Array<Value>(size);
       for (let position = 0; position < size; position++)
         elements[position] = base[indices[position]];
-      const subset = createSortedSet(elements);
+      const subset = createNormalizedSet(elements);
       if (visit(costNode === undefined ? subset : { ...subset, costNode })) return true;
     } while (advanceCombination(indices, base.length));
   }
@@ -5126,7 +5146,7 @@ const enumerateSet = (
       const fields = getComponentElements(value, getElements, isBounded);
       return setCostModels(
         getCartesianProduct(fields, isBounded, (combination) =>
-          createSortedRecord(value.names, combination),
+          createNormalizedRecord(value.names, combination),
         ),
         value.cost,
       );
@@ -5735,7 +5755,7 @@ const getNextElement = (stream: ElementStream): Value | undefined => {
         set.kind === "FunctionSet"
           ? createSortedFunction(stream.domain, elements)
           : set.kind === "RecordSet"
-            ? createSortedRecord(set.names, elements)
+            ? createNormalizedRecord(set.names, elements)
             : createTuple(elements),
         stream.costModel,
       );
@@ -6184,7 +6204,7 @@ const getNextChargedElement = (charges: ChargeTable, stream: ChargedStream): Val
         set.kind === "FunctionSet"
           ? createSortedFunction(stream.domain, elements)
           : set.kind === "RecordSet"
-            ? createSortedRecord(set.names, elements)
+            ? createNormalizedRecord(set.names, elements)
             : createTuple(elements),
         stream.costModel,
       );

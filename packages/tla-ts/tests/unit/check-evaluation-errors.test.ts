@@ -1669,6 +1669,29 @@ describe("evaluation errors match TLC", () => {
     expect(result.failure?.fingerprint?.reason).toBe(reason);
   });
 
+  it.each([
+    ['3 \\in UNION SUBSET {"a"}', '"a"'],
+    ['\\E s \\in SUBSET {"a"} : 3 \\in s', '"a"'],
+    ["\\E s \\in SUBSET {<<n>> : n \\in 1..25}, t \\in {1} : 3 \\in s", "<<1>>"],
+    ["\\E r \\in [a : {1}] : 3 \\in DOMAIN r", '"a"'],
+    ["3 \\in DOMAIN CHOOSE r \\in [a : {1}] : TRUE", '"a"'],
+    ["\\E r \\in UNION {[a : {1}]} : 3 \\in DOMAIN r", '"a"'],
+    ['\\E v \\in {{"b", "a"}, {"c"}} : 3 \\in v', '"c"'],
+    ['\\E v \\in {{"d", "c"}, {"b", "a"}} : 3 \\in v', '"b"'],
+    ['\\E v \\in {<<{"c"}>>, <<{"b", "a"}>>} : 3 \\in v[1]', '"c"'],
+    ["\\E v \\in {[b |-> 1, a |-> 2]} : v \\in [b : {1}, a : {2}] /\\ 3 \\in DOMAIN v", '"a"'],
+    ['\\E v \\in {[b |-> 1, a |-> 2]} : v # [i \\in {"b", "a"} |-> 1] /\\ 3 \\in DOMAIN v', '"a"'],
+    ['\\E v \\in {[b |-> 1, a |-> 2]} : [i \\in {"b", "a"} |-> 1] # v /\\ 3 \\in DOMAIN v', '"a"'],
+  ])("searches the sorted set in %s from the element, as TLC does", async (condition, member) => {
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = x /\\ (${condition})\n====`,
+      config: "INIT Init\nNEXT Next",
+    });
+    expect(result.failure?.message).toBe(
+      `TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: Attempted to compare integer 3 with non-integer:\n${member}`,
+    );
+  });
+
   it("applies the function CHOOSE binds to a tuple pattern as that function", async () => {
     const result = await check({
       source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = x /\\ (CHOOSE <<a, b>> \\in {[i \\in {1, 2} |-> i]} : TRUE).z = 1\n====`,
@@ -4566,6 +4589,18 @@ describe("evaluation errors match TLC", () => {
     });
     expect(result.failure?.message).toBe(
       "In applying the function\n(0 :> 0 @@ 1 :> 1 @@ 2 :> 1 @@ 3 :> 2),\nthe first argument is:\n7\nwhich is not in its domain.\n",
+    );
+  });
+
+  it("sorts the left set of \\subseteq under coverage, as TLC does", async () => {
+    const result = await check({
+      source:
+        '---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x\' = x /\\ \\E v \\in {{"b", "a"}} : v \\subseteq {"a", "b"} /\\ 3 \\in v\n====',
+      config: "INIT Init\nNEXT Next",
+      coverage: 1,
+    });
+    expect(result.failure?.message).toBe(
+      'TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: Attempted to compare integer 3 with non-integer:\n"b"',
     );
   });
 

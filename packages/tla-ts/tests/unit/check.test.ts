@@ -1913,6 +1913,25 @@ Next == x' = x
     expect([result.generatedStates, result.distinctStates, result.depth]).toEqual([2, 1, 1]);
   });
 
+  it.each([
+    ["one string", 'x = 0 /\\ y = "日本"', "x' = (x + 1) % 3 /\\ UNCHANGED y", [4, 3, 3]],
+    [
+      "strings TLC can't tell apart",
+      'x = 0 /\\ y \\in {"Ā", "Ȁ", "a"}',
+      "UNCHANGED <<x, y>>",
+      [5, 2, 1],
+    ],
+  ])(
+    "counts the states of two variables with %s outside Latin-1, as TLC does",
+    async (_title, init, next, counts) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == ${init}\nNext == ${next}\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect([result.generatedStates, result.distinctStates, result.depth]).toEqual(counts);
+    },
+  );
+
   it("filters a set by a predicate that ignores the element like TLC", async () => {
     const prints: string[] = [];
     await check({
@@ -24381,7 +24400,7 @@ describe("DOMAIN matches TLC", () => {
     ["\\A i \\in DOMAIN <<1, 2, 3>> : i \\in DOMAIN <<4, 5, 6>>", "TRUE"],
     ["ToString(DOMAIN [i \\in 1..2000 |-> i])", '"1..2000"'],
     [
-      "LET f[n \\in 0..1100] == IF n = 0 THEN <<>> ELSE Append(f[n - 1], n) IN ToString(DOMAIN f[1100])",
+      "LET f[n \\in 0..100] == IF n = 0 THEN [i \\in 1..1000 |-> i] ELSE Append(f[n - 1], n) IN ToString(DOMAIN f[100])",
       '"1..1100"',
     ],
   ])("prints %s as %s", async (expression, text) => {

@@ -312,6 +312,7 @@ export type CheckProgress =
       statistics: SearchStatistics;
     }
   | { kind: "liveness-finished" }
+  | { kind: "liveness-skipped"; statistics: SearchStatistics }
   | { kind: "sequential-fallback"; string: string }
   | EvaluationWarning
   | ViolationProgress
@@ -870,7 +871,7 @@ const searchStates = (
   };
   const spec = search.spec;
   const getFingerprintState = search.getFingerprintState;
-  const fingerprintOrder = search.isViewed ? [0] : search.getTlcOrder();
+  const fingerprintOrder = search.getFingerprintOrder();
   // Tool's constructor splits the next-state relation into actions before TLC checks anything.
   const nextActions = getDescription().actions;
   const covered = coverage && addActionCoverage(coverage, environment, getDescription());
@@ -2119,7 +2120,9 @@ const searchStates = (
       depth: typed.generatedStates === 0 ? 0 : Math.max(typed.depth, 1),
       initialStates: typed.initialStates,
     };
-    if (liveness && options.livenessCheck !== "off") {
+    if (liveness && options.livenessCheck === "off") {
+      options.onProgress?.({ kind: "liveness-skipped", statistics });
+    } else if (liveness) {
       options.onProgress?.({
         kind: "liveness-started",
         branches: liveness.branches,
@@ -3038,6 +3041,8 @@ const searchStates = (
         : getGraphStates(finalLiveness),
       statistics: createResult("success"),
     });
+  } else if (liveness) {
+    options.onProgress?.({ kind: "liveness-skipped", statistics: createResult("success") });
   }
   const getLassoIndexes = (indexes: number[]) =>
     indexes.map((index) => lassoIndexes.get(index) ?? -1);

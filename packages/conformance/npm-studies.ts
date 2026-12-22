@@ -6240,7 +6240,7 @@ index bd00d42..79eaeb1 100644
     example:
       "A lookup for `red` returns `blue` in the first map. The second map has no `red` key. Changing the insertion order should preserve equality, but swapping a key and its value should change the result.",
     cause:
-      "Lodash compares maps as lists of key and value pairs. It ignored the order of the pairs and then ignored the order inside each pair. The patch limits the unordered comparison to the list of entries. It also preserves the order of arrays inside sets.",
+      "Lodash compares maps as lists of key and value pairs. It ignored the order of the pairs and then ignored the order inside each pair. The patch limits the unordered comparison to the list of entries. It also preserves the order of arrays inside sets.\n\n[Lodash issue 3428](https://github.com/lodash/lodash/issues/3428) reports the same key and value swap. The patch below targets `4f0b76e`. In the [map comparison at 2b5e6f7](https://github.com/lodash/lodash/blob/2b5e6f7399a7b48005140b5d5c6bc6c0e62919a8/lodash.js#L5832-L5842), change only `lodash.js`. The separate `_equalByTag.js` file is absent.",
     action: "compare(true, false)",
     observation: "isEqualMap",
     actual: true,
@@ -7580,9 +7580,9 @@ index 5d99a8b..00bf439 100644
     summary:
       "`strictDeepEqual` missed a setter. Both scores read as 18, but only one object let the caller change the score.",
     example:
-      "Two scorecards use the same getter, but only one has a setter. Assigning a new score works on that card alone. The strict comparison promises to check property descriptors, so it should distinguish the cards.",
+      "Two scorecards use the same getter, but only one has a setter. Assigning a new score works on that card alone. The strict comparison promises to check [property descriptors](https://github.com/planttheidea/fast-equals/blob/710db83558e59e51b1bccdb6cbb1218bf4ae3395/README.md#L244-L250), so it should distinguish the cards.",
     cause:
-      "The comparator checked the value and the `configurable`, `enumerable` and `writable` flags. Neither accessor property has a `writable` flag. The patch also compares the presence of getters and setters.",
+      "The comparator checked the value and the `configurable`, `enumerable` and `writable` flags. Neither accessor property has a `writable` flag. The patch also compares the presence of getters and setters.\n\nThe patch below targets `710db83`. In the [descriptor comparison at 7017a87](https://github.com/planttheidea/fast-equals/blob/7017a87449ad9a27f57943c8906a8b1c0ba25b45/src/utils.ts#L78-L88), check for accessors alongside the descriptor flags. The patch does not compare getter or setter identity.",
     action: "compare(false, false)",
     observation: "equal",
     actual: true,
@@ -8023,7 +8023,7 @@ index 2ea7f1a..ec38837 100644
     example:
       "The first playlist has one track that links to itself. The second plays an intro, then repeats its second track. Comparing the second playlist with the first gave `true`. Swapping the arguments gave `false`.",
     cause:
-      "Underscore checked whether it had visited a track on the left. It missed the first repeated track on the right. The patch checks both paths and accepts a repeat only when the same pair of tracks appeared together earlier.",
+      "Underscore checked whether it had visited a track on the left. It missed the first repeated track on the right. The patch checks both paths and accepts a repeat only when the same pair of tracks appeared together earlier.\n\nThe patch below targets `4a4019e`. It scans both arrays. Comparing equal objects nested 128 levels deep took 30% longer with the patch in two Node 26.15.1 runs. The tests alternated the original and patched versions across 19 paired batches in one run and 11 in the other. Other processes ran during both tests.\n\nThe [cycle tracker at 6b47c22](https://github.com/jashkenas/underscore/blob/6b47c22d0271cc166391de342a71b024a609a48c/modules/isEqual.js#L27-L75) uses a `Map` with an array fallback. I tested a second map for reverse lookups on that revision. In 15 paired batches of 60,000 comparisons between two `{ x: 2, y: 3 }` objects, the median slowdown was 31%. The patch below does not apply to that revision.",
     action: "compare(true, false)",
     observation: "forward",
     actual: true,
@@ -241646,7 +241646,7 @@ const STUDIES_13: NpmStudy[] = [
     example:
       "The [README](https://github.com/kelektiv/node-cron/blob/041447f1645dab0e57a25943a122ec271f86db85/README.md?plain=1#L231) says `nextDates(count)` returns upcoming dates for `onTick`. On a job scheduled for 1 January each year, `job.nextDates(9)` threw a `CronError`. So did `nextDates(3)` on the leap day schedule `0 0 29 2 *`, even though consecutive dates are at most eight years apart. [Issue 1114](https://github.com/kelektiv/node-cron/issues/1114) reports the error and [pull request 1115](https://github.com/kelektiv/node-cron/pull/1115) proposes the same fix.",
     cause:
-      "`getNextDateFrom` measured its eight-year search limit from the current time for every date in the list. In June 2025, the limit fell in June 2033, before the ninth match in January 2034. The patch measures eight years from the start of each search. Impossible dates such as 30 February still trigger an error.",
+      "`getNextDateFrom` measured its eight-year search limit from the current time for every date in the list. In June 2025, the limit fell in June 2033, before the ninth match in January 2034. The patch measures eight years from the start of each search. Impossible dates such as 30 February still trigger an error.\n\nThe patch below targets `041447f`. The [search limit at 8c7ae06](https://github.com/kelektiv/node-cron/blob/8c7ae0611e44f7711ebba246e4d43c66bea86866/src/time.ts#L298-L308) still starts at `DateTime.now()`. The loop no longer has the lint comment shown below.",
     action: "checkYearlyDates()",
     observation: "count",
     actual: 0,
@@ -241938,7 +241938,7 @@ export const listsNineYears = () => !tested || (count === 9 && error === "");
     example:
       "The [base class](https://github.com/js-sdsl/js-sdsl/blob/5662fb7f8df48c7def3e979f6fc707ec98e2e534/src/container/ContainerBase/index.ts#L200-L207) says `eraseElementByPos` removes the element at the specified position. The first and last positions work because they use `popFront` and `popBack`. When at least two elements follow an interior position, the deque duplicates the next element and drops the last. [The report on erasing a deque item](https://github.com/js-sdsl/js-sdsl/issues/213) describes this behavior.",
     cause:
-      "The loop read `this._getElementIndex(pos + 1)` on every pass. After the first copy, it kept copying the same element onto itself. The patch reads `this._getElementIndex(i + 1)` so the source advances with the destination. After testing several sizes, we alternated middle erases and `pushBack` on a deque of 4,096 items. The median CPU cost rose 66% across 21 paired rounds. The slowdown disappeared when the same loop ran alone in a fresh Node process.",
+      "The loop read from `pos + 1` on every pass. After it moved `30` into the gap, it copied `30` onto itself instead of moving `40`.\n\nThe deque stores items in arrays called buckets. The patch moves the remaining items one slot to the left. At a bucket boundary it takes the first item from the next bucket, wrapping to the first bucket if needed. It stops at the logical end of the deque and calls `popBack` to remove the extra slot.",
     action: "eraseMiddle()",
     observation: "items",
     actual: "10,30,30",
@@ -241951,8 +241951,46 @@ export const listsNineYears = () => !tested || (count === 9 && error === "");
     states: 4,
     model:
       'import { Deque } from "./module.js";\n\nlet tested = false;\nlet items = "";\nlet afterLast = "";\n\nexport const eraseMiddle = () => {\n  tested = true;\n  const deque = new Deque([10, 20, 30, 40]);\n  deque.eraseElementByPos(1);\n  items = [...deque].join(",");\n};\n\nexport const eraseLast = () => {\n  const deque = new Deque([10, 20, 30, 40]);\n  deque.eraseElementByPos(3);\n  afterLast = [...deque].join(",");\n};\n\nexport const erasesOnlyThatPosition = () =>\n  (!tested || items === "10,30,40") && (afterLast === "" || afterLast === "10,20,30");\n',
-    patch:
-      "diff --git a/src/container/SequentialContainer/Deque.ts b/src/container/SequentialContainer/Deque.ts\nindex 991b7dd..1e889a4 100644\n--- a/src/container/SequentialContainer/Deque.ts\n+++ b/src/container/SequentialContainer/Deque.ts\n@@ -286,7 +286,7 @@ class Deque<T> extends SequentialContainer<T> {\n         const {\n           curNodeBucketIndex: nextBucket,\n           curNodePointerIndex: nextPointer\n-        } = this._getElementIndex(pos + 1);\n+        } = this._getElementIndex(i + 1);\n         this._map[curBucket][curPointer] = this._map[nextBucket][nextPointer];\n         curBucket = nextBucket;\n         curPointer = nextPointer;\n",
+    patch: `diff --git a/src/container/SequentialContainer/Deque.ts b/src/container/SequentialContainer/Deque.ts
+index 991b7dd..269626a 100644
+--- a/src/container/SequentialContainer/Deque.ts
++++ b/src/container/SequentialContainer/Deque.ts
+@@ -277,19 +277,25 @@ class Deque<T> extends SequentialContainer<T> {
+     if (pos === 0) this.popFront();
+     else if (pos === this._length - 1) this.popBack();
+     else {
+-      const length = this._length - 1;
+       let {
+         curNodeBucketIndex: curBucket,
+         curNodePointerIndex: curPointer
+       } = this._getElementIndex(pos);
+-      for (let i = pos; i < length; ++i) {
+-        const {
+-          curNodeBucketIndex: nextBucket,
+-          curNodePointerIndex: nextPointer
+-        } = this._getElementIndex(pos + 1);
+-        this._map[curBucket][curPointer] = this._map[nextBucket][nextPointer];
+-        curBucket = nextBucket;
+-        curPointer = nextPointer;
++      let bucket = this._map[curBucket];
++      const end = this._bucketSize - 1;
++      // The tail can wrap around to an earlier slot in the same bucket.
++      while (curBucket !== this._last || curPointer > this._curLast) {
++        for (let i = curPointer; i < end; ++i) {
++          bucket[i] = bucket[i + 1];
++        }
++        if (++curBucket === this._bucketNum) curBucket = 0;
++        const nextBucket = this._map[curBucket];
++        bucket[end] = nextBucket[0];
++        bucket = nextBucket;
++        curPointer = 0;
++      }
++      for (let i = curPointer; i < this._curLast; ++i) {
++        bucket[i] = bucket[i + 1];
+       }
+       this.popBack();
+     }
+`,
   },
   {
     name: "js-sdsl",
@@ -244059,7 +244097,7 @@ index 2c630ea..7e5e06c 100644
     example:
       'Add `"a"` with `addNode`, then add an edge from `"b"` to `"c"`. The [function documentation](https://github.com/datavis-tech/graph-data-structure/blob/bf01f127887b5fff43c48bc1fb19da5d588cd51b/src/utils/cloneGraph.ts#L3-L6) says the clone preserves node references. Since `graph.nodes` contains `"a"`, the clone should include it even though it has no edges.',
     cause:
-      "`cloneGraph` walks `graph.edges` and calls `addEdge` for each target. An isolated node is never a source or target of an edge, so the clone never adds it. The patch adds every node in `graph.nodes` before copying the edges. A Node test timed just the clone operation on a graph with one isolated node. The median slowdown across 33 paired rounds was 39%.",
+      '`cloneGraph` adds nodes as it copies edges. No edge touches `"a"`, so the clone never gets that node. The patch adds every node in `graph.nodes` before copying the edges.\n\nCopying the missing nodes takes extra time. For a graph with one isolated node, the original returned an empty graph. The patch returned a graph with one node. In 33 paired rounds in Node, cloning that graph took 39% longer at the median.',
     action: "cloneLoneNode()",
     observation: "nodeCount",
     actual: 2,
@@ -246595,7 +246633,7 @@ const STUDIES_18: NpmStudy[] = [
     example:
       "A CSS minifier can shorten `rgba(255, 0, 0, 0.5)` to `rgba(255, 0, 0, .5)` without changing the color. The parser returns the correct alpha for `0.5` but loses the transparency with `.5`. The same problem affects `hsla(120, 100%, 50%, .3)`. The [README](https://github.com/WickyNilliams/pure-color/blob/22add01e19613a9a2297757cdb6882785338412f/README.md?plain=1#L5) lists support for both formats. [Issue #11](https://github.com/WickyNilliams/pure-color/issues/11) listed this case first in 2020, and [PR #12](https://github.com/WickyNilliams/pure-color/pull/12) proposed matching numbers that start with a decimal point.",
     cause:
-      'The regular expression requires a digit before the decimal point, so it matches only `5` in `.5`. The parser then clamps the alpha to `1`. The patch follows PR #12 for numbers that start with a decimal point. It also treats `.5` as `0` in an RGB channel, matching the result for `0.5`, since `parseInt(".5", 10)` returns `NaN`.',
+      'The regular expression requires a digit before the decimal point, so it matches only `5` in `.5`. The parser then clamps the alpha to `1`. The patch follows PR #12 for numbers that start with a decimal point. It also treats `.5` as `0` in an RGB channel, matching the result for `0.5`, since `parseInt(".5", 10)` returns `NaN`.\n\nThe patch below targets `22add01`. In the [RGB channel parser at 5d55b88](https://github.com/WickyNilliams/pure-color/blob/5d55b887e28ca8c4293e960489d7d81a51ef420c/parse/rgb.js#L9-L19), apply the fallback to the three color channels. Keep `parseFloat` for alpha.',
     action: "parseAlphaWithoutLeadingZero()",
     observation: "alphaPercent",
     actual: 100,
@@ -247010,7 +247048,7 @@ const STUDIES_19: NpmStudy[] = [
     example:
       'The [documentation](https://github.com/microsoft/node-jsonc-parser/blob/3c9b4203d663061d87d4d34dd0004690aef94db5/src/main.ts#L136-L141) says `stripComments` replaces each comment character except line breaks. Each comment after the start of the text adds one extra character. When a comment starts on a new line, the extra character is a line break. `stripComments("{\\n// c\\n}", " ")` turns three lines into four. [Pull request 148](https://github.com/microsoft/node-jsonc-parser/pull/148) proposes a fix.',
     cause:
-      "The scanner set `start = pos - 1` when `pos` already pointed to the first slash. In `{} // end`, the token has offset `3` and length `6`, but `getTokenValue()` includes the preceding space. `stripComments` replaces all seven characters in that value. The patch sets `start = pos`.",
+      "The scanner set `start = pos - 1` when `pos` already pointed to the first slash. In `{} // end`, the token has offset `3` and length `6`, but `getTokenValue()` includes the preceding space. `stripComments` replaces all seven characters in that value. The patch sets `start = pos`.\n\nThe patch below targets `3c9b420`. The [slash case at edc18ef](https://github.com/microsoft/node-jsonc-parser/blob/edc18ef86cf20f7190f41c15e92d57a7ff8acb4c/src/impl/scanner.ts#L247-L257) now has its own braces. Keep them when correcting the start offset.",
     action: "checkCommentAfterBraces()",
     observation: "text",
     actual: "{} *******",
@@ -249391,7 +249429,7 @@ const STUDIES_21: NpmStudy[] = [
     example:
       "After the exception, `view.get()` returns both items. The view relies on the [add event](https://github.com/visjs/vis-data/blob/63100c3d387b54c1ad64e4d3dbd795bc0af8d8bd/src/data-set.ts#L222-L244) to update its cached length, so `view.length` stays at 1. A [maintainer review](https://github.com/visjs/vis-data/pull/24#pullrequestreview-288109364) called for failed batches to leave the data set unchanged. The earlier fix covers IDs already in the data set but misses IDs repeated within the batch.",
     cause:
-      "`add` checks each ID against the existing items, so both copies of ID 2 pass. The loop stores the first copy, then throws on the second before sending the event. The patch removes the items inserted by that batch and rethrows the error. It can still leave an automatically assigned ID on an input object. Rolling back a large batch also takes time. One test created a data set, then added 1,024 distinct items followed by a repeat of ID 2. Across 27 paired rounds in Node, the median slowdown was 63%.",
+      "`add` checks each ID against the items already in the data set. Both copies of ID 2 pass that check. The loop inserts the first item, then throws on the second before sending the event.\n\nThe patch removes the items the batch inserted and rethrows the error. It restores the data set but can leave a generated ID on an input object.\n\nA late duplicate makes that cleanup expensive. Each test started with ID `-1` in the data set. It tried to add IDs 0 through 1,023 followed by a second copy of ID 2. Across 27 paired rounds in Node, the patched operation took 63% longer at the median.",
     action: "addRepeatedId()",
     observation: "itemCount",
     actual: 2,
@@ -251992,7 +252030,7 @@ const STUDIES_24: NpmStudy[] = [
     example:
       "A snap tool checks for an exact match after a 180° rotation. The [point test](https://github.com/fabricjs/fabric.js/blob/ce64f450bad811750cb5a75aa749fc1502c644be/src/Point.spec.ts#L560-L565) requires exactly `(-5, -1)` for a positive half-turn. The [sine helper](https://github.com/fabricjs/fabric.js/blob/ce64f450bad811750cb5a75aa749fc1502c644be/src/util/misc/sin.ts#L4-L25) aims to return exact values for known angles. Rotating in the opposite direction misses the same snap point, and rounding down to a pixel gives row `-2` instead of `-1`.",
     cause:
-      "The sine helper compared a signed count of quarter-turns with positive case labels. A negative half-turn gave `-2`, so the helper called `Math.sin` instead of returning zero. The patch matches cases using the absolute angle and keeps the original sign for signed results.",
+      "The sine helper compared a signed count of quarter-turns with positive case labels. A negative half-turn gave `-2`, so the helper called `Math.sin` instead of returning zero. The patch matches cases using the absolute angle and keeps the original sign for signed results.\n\nThe patch below targets `ce64f45`. Fabric moved the [sine helper at ee8036b](https://github.com/fabricjs/fabric.js/blob/ee8036ba37249291576fe880a1c37f70b7d9f3a4/packages/core/src/util/misc/sin.ts#L12-L22) to `packages/core/src/util/misc/sin.ts`.",
     action: "negativeTurn()",
     observation: "result",
     actual: "false",
@@ -252022,7 +252060,7 @@ const STUDIES_24: NpmStudy[] = [
     example:
       "A drawing tool uses unit vectors to mark the edges of a 270° sector. Move the cursor along the starting ray to the right of the center. The [angle test](https://github.com/fabricjs/fabric.js/blob/ce64f450bad811750cb5a75aa749fc1502c644be/src/util/misc/vectors.ts#L85-L99) accepts the cursor at one unit and rejects it at two. The [upstream tests](https://github.com/fabricjs/fabric.js/blob/ce64f450bad811750cb5a75aa749fc1502c644be/src/util/misc/vectors.spec.ts#L19-L64) cover both endpoints and vectors of different lengths.",
     cause:
-      "The equality check accepts a vector on a boundary ray only if its length matches the boundary vector's length. For angles over 180°, the cross product test then excludes the smaller sector and both boundary rays. The patch includes both rays by accepting vectors in either closed half-plane.",
+      "The equality check accepts a vector on a boundary ray only if its length matches the boundary vector's length. For angles over 180°, the cross product test then excludes the smaller sector and both boundary rays. The patch includes nonzero vectors on either ray. It keeps the zero vector outside a reflex angle.\n\nThe patch below targets `ce64f45`. Fabric moved the [angle test at ee8036b](https://github.com/fabricjs/fabric.js/blob/ee8036ba37249291576fe880a1c37f70b7d9f3a4/packages/core/src/util/misc/vectors.ts#L96-L100) to `packages/core/src/util/misc/vectors.ts`.",
     action: "longerVector()",
     observation: "result",
     actual: "false",
@@ -252035,8 +252073,19 @@ const STUDIES_24: NpmStudy[] = [
     states: 2,
     model:
       'import { createVector, isBetweenVectors } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nconst check = (length: number) => {\n  const origin = { x: 0, y: 0 };\n  const t = createVector(origin, { x: length, y: 0 });\n  const a = createVector(origin, { x: 1, y: 0 });\n  const b = createVector(origin, { x: 0, y: -1 });\n  tested = true;\n  result = String(isBetweenVectors(t, a, b));\n  expected = "true";\n};\n\nexport const longerVector = () => check(2);\nexport const unitVector = () => check(1);\nexport const includesStartingRay = () => !tested || result === expected;\n',
-    patch:
-      "diff --git a/src/util/misc/vectors.ts b/src/util/misc/vectors.ts\nindex b0ed47e..cd4ed42 100644\n--- a/src/util/misc/vectors.ts\n+++ b/src/util/misc/vectors.ts\n@@ -96,5 +96,5 @@ export const isBetweenVectors = (t: Point, a: Point, b: Point): boolean => {\n   const AxB = crossProduct(a, b),\n     AxT = crossProduct(a, t),\n     BxT = crossProduct(b, t);\n-  return AxB >= 0 ? AxT >= 0 && BxT <= 0 : !(AxT <= 0 && BxT >= 0);\n+  return AxB >= 0 ? AxT >= 0 && BxT <= 0 : AxT >= 0 || BxT <= 0;\n };\n",
+    patch: `diff --git a/src/util/misc/vectors.ts b/src/util/misc/vectors.ts
+index b0ed47e..d85d239 100644
+--- a/src/util/misc/vectors.ts
++++ b/src/util/misc/vectors.ts
+@@ -96,5 +96,6 @@ export const isBetweenVectors = (t: Point, a: Point, b: Point): boolean => {
+   const AxB = crossProduct(a, b),
+     AxT = crossProduct(a, t),
+     BxT = crossProduct(b, t);
+-  return AxB >= 0 ? AxT >= 0 && BxT <= 0 : !(AxT <= 0 && BxT >= 0);
++  if (AxB >= 0) return AxT >= 0 && BxT <= 0;
++  return (t.x !== 0 || t.y !== 0) && (AxT >= 0 || BxT <= 0);
+ };
+`,
   },
   {
     name: "@flatten-js/core",
@@ -252449,7 +252498,7 @@ const STUDIES_24: NpmStudy[] = [
     example:
       "After a tenth of a second, a logo scaling up on a spring reaches 34% of its final size at 30 fps. At 10 fps, it reaches 16%. The [spring parameters](https://github.com/remotion-dev/remotion/blob/cb0fd4d3c3211ac016b6214925e7e93a422cde5e/packages/docs/docs/spring.mdx#L37-L43) specify the frame number and frame rate. One frame at 10 fps and three at 30 fps represent the same elapsed time.",
     cause:
-      "The solver advances its timestamp by the full frame interval but uses at most 64 ms to calculate the spring's motion. At 10 fps, that discards 36 ms per frame. The patch uses the full interval in the closed-form solution.",
+      "The solver advances its timestamp by the full frame interval but uses at most 64 ms to calculate the spring's motion. At 10 fps, that discards 36 ms per frame. The patch uses the full interval in the closed-form solution.\n\nThe patch below targets `cb0fd4d`. The [spring calculation at 777b161](https://github.com/remotion-dev/remotion/blob/777b161e6c879258c331ae5a08816c1614fde424/packages/core/src/spring/spring-utils.ts#L46-L56) now caches coefficients by elapsed time. Use the full interval for the cache key too.",
     action: "tenFps()",
     observation: "result",
     actual: "16",
@@ -256824,11 +256873,11 @@ const STUDIES_30: NpmStudy[] = [
     project: "PrimeLocale",
     title: "PrimeLocale labeled Saturday as Sunday in Central Kurdish",
     summary:
-      "The Central Kurdish locale exported `ckb.dayNames[6]` as `یەکشەممە` (Sunday). Saturday is `شەممە`. The short weekday names also swapped Saturday and Sunday.",
+      "PrimeLocale fixed the Sorani weekday names on its main branch after releasing 2.9.1. The Central Kurdish locale exported `ckb.dayNames[6]` as `یەکشەممە` (Sunday). Saturday is `شەممە`. The short weekday names also swapped Saturday and Sunday.",
     example:
       "A calendar labels both Saturday, June 1, 2024, and the following day as Sunday. The [locale API](https://github.com/primefaces/primelocale/blob/9ec64592ed4fa2064d9c6354d6f191e67da680d1/README.md#L7-L12) lists [weekday names in Sunday through Saturday order](https://github.com/primefaces/primelocale/blob/9ec64592ed4fa2064d9c6354d6f191e67da680d1/README.md#L79-L81). [Unicode CLDR for Central Kurdish](https://github.com/unicode-org/cldr/blob/release-48/common/main/ckb.xml#L1129-L1146) distinguishes Sunday from Saturday. The [minimal names](https://github.com/primefaces/primelocale/blob/9ec64592ed4fa2064d9c6354d6f191e67da680d1/ckb.json#L30-L38) already put the two in the right order.",
     cause:
-      "`dayNames[6]` repeats `dayNames[0]`. In `dayNamesShort`, Saturday comes first and Sunday comes last. The patch restores Saturday at index `6` in `dayNames` and swaps the two short names.",
+      "`dayNames[6]` repeats `dayNames[0]`. In `dayNamesShort`, Saturday comes first and Sunday comes last. The patch restores Saturday at index `6` in `dayNames` and swaps the two short names.\n\nPrimeLocale corrected the [Sorani weekday names](https://github.com/primefaces/primelocale/blob/43f8958124d6f17f238b24461855b10accbb4a06/ckb.json#L20-L46) in [pull request 288](https://github.com/primefaces/primelocale/pull/288). The example still fails in [primelocale 2.9.1](https://www.npmjs.com/package/primelocale/v/2.9.1). All four weekday checks pass on the merged revision without the patch below.",
     action: "saturday()",
     observation: "result",
     actual: "1740-1749-1705-1588-1749-1605-1605-1749",
@@ -259110,7 +259159,7 @@ const STUDIES_33: NpmStudy[] = [
     example:
       "A designer lowers the threshold for a black and white filter from 1 to 0. The [threshold comparison](https://github.com/fabricjs/fabric.js/blob/ce64f450bad811750cb5a75aa749fc1502c644be/src/color/Color.ts#L157-L167) turns any shade at or above the cutoff white. The [red swatch test](https://github.com/fabricjs/fabric.js/blob/ce64f450bad811750cb5a75aa749fc1502c644be/src/color/color.test.ts#L155-L167) expects white at 1, so the output should stay white at 0. [Pull request 11296](https://github.com/fabricjs/fabric.js/pull/11296) reports the same reversal for dark gray.",
     cause:
-      "The expression `threshold || 127` replaced zero with 127, putting red below the cutoff. The patch uses `??` to keep zero and retain the fallback for a missing threshold.",
+      "The expression `threshold || 127` replaced zero with 127, putting red below the cutoff. The patch uses `??` to keep zero and retain the fallback for a missing threshold.\n\nThe patch below targets `ce64f45`. Fabric moved the [threshold comparison at ee8036b](https://github.com/fabricjs/fabric.js/blob/ee8036ba37249291576fe880a1c37f70b7d9f3a4/packages/core/src/color/Color.ts#L161-L171) to `packages/core/src/color/Color.ts`.",
     action: "zeroThreshold()",
     observation: "result",
     actual: "[0,0,0,1]",
@@ -259638,7 +259687,7 @@ const STUDIES_34: NpmStudy[] = [
     example:
       "A matrix holds a single measurement, `12`. [Removing all size-one dimensions](https://github.com/stdlib-js/ndarray-base-remove-singleton-dimensions/blob/00396f08f2d64b482f49830c3f39c0622ba577fb/README.md#L76-L106) should produce a scalar view `y`. The [base ndarray constructor](https://github.com/stdlib-js/ndarray-base-ctor/blob/8e39281fe3e7e956e84c43660aa9d70a801702c7/README.md#L104-L117) specifies shape `[]` and strides `[0]` for that view. Reading `y` still gave `12`, but the first element of `prependSingletonDimensions(y, 1, false)` was `undefined`.",
     cause:
-      "The loop kept a stride only when it kept the corresponding axis. Removing every axis left both the shape and stride arrays empty. When the new shape is empty, the patch adds the required zero stride before constructing the view.",
+      "The loop kept a stride only when it kept the corresponding axis. Removing every axis left both the shape and stride arrays empty. When the new shape is empty, the patch adds the required zero stride before constructing the view.\n\nThe patch below targets `00396f0`. The [removeSingletonDimensions at 8c4a4b8](https://github.com/stdlib-js/ndarray-base-remove-singleton-dimensions/blob/8c4a4b8bc2235c4978c10ccaa6cff823a125ee7b/lib/main.js#L55-L79) function now requires a `writable` argument. Keep the read-only option when adding the zero stride.",
     action: "singleCell()",
     observation: "result",
     actual: "[]",
@@ -260821,7 +260870,7 @@ const STUDIES_37: NpmStudy[] = [
     example:
       "A rotation can eliminate a matrix entry without changing the length of the column. Version 0.2.3 exposes `drotg.assign`. The [drotg interface](https://github.com/stdlib-js/blas-base-drotg/blob/def229173f590645254e6fbe7884a4766d55cc96/README.md#L80-L104) follows the [BLAS rotation equations](https://netlib.org/lapack/explore-html/d7/dc5/group__rotg_gaafa91c51f75df6c3f2182032a221c2db.html). The entries are three and four times `3e307`, so the column length is `5 × 3e307`. That fits in a double.",
     cause:
-      "The sum of the magnitudes overflowed. Dividing both inputs by infinity gave two zeros, and multiplying their length by infinity produced `NaN`. When the sum of two finite magnitudes overflows, the patch divides both inputs by `2^1023`. It computes the rotation coefficients at that scale before multiplying the signed radius by `2^1023`.",
+      "The sum of the magnitudes overflowed. Dividing both inputs by infinity gave two zeros, and multiplying their length by infinity produced `NaN`. When the sum of two finite magnitudes overflows, the patch divides both inputs by `2^1023`. It computes the rotation coefficients at that scale before multiplying the signed radius by `2^1023`.\n\nThe patch below targets `def2291`. The [array implementation at 843bc5d](https://github.com/stdlib-js/blas-base-drotg/blob/843bc5d08909e7b9e926d550f66ebe7f07441482/lib/ndarray.js#L83-L98) takes four arrays and computes the rotation in `lib/ndarray.js`. The checks cover inputs whose true radius fits in a finite double. For larger radii near the overflow boundary, the patch can round to the wrong side of that boundary.",
     action: "largeColumn()",
     observation: "result",
     actual: "NaN",
@@ -260947,7 +260996,7 @@ const STUDIES_37: NpmStudy[] = [
     example:
       "A teacher groups scores by parity and asks for the lowest score in each group. The reported minimum for the even group depended on the order of the scores. The [groupByObj documentation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/group-by-obj.ts#L7-L28) allows a custom reducer, which must [combine each new item with the current result](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/api.ts#L26-L38). [Issue 212](https://github.com/thi-ng/umbrella/issues/212) discusses grouped queries.",
     cause:
-      "`groupByObj` tests whether the current result is truthy to decide whether a group exists. When the minimum is zero, the next even score restarts the group at `Infinity`. The patch reads the current value once and checks for the key only when the value is `undefined`.",
+      "`groupByObj` treats a minimum of zero as a missing group. It restarts the group at `Infinity` when it reads the next even score. The patch keeps the zero and checks whether the key exists only when the stored value is `undefined`.\n\nThat extra lookup costs time when each item starts a new group. In Node 26.15.1, the patch used 12% more CPU time at the median for 32 distinct string keys. For 10,000 distinct keys, the increase was 6%. Each test compared the patch with two copies of the original across 24 rounds.",
     action: "zeroFirst()",
     observation: "result",
     actual: "2",
@@ -264295,7 +264344,7 @@ const STUDIES_44: NpmStudy[] = [
     example:
       "A file list uses a custom metric table to show exact byte counts in one column. The summary uses the [default metric display](https://github.com/75lb/byte-size/blob/2e391037902390845aa75c2a6fd43d9011c6e38b/README.md#L37-L44). The [options documentation](https://github.com/75lb/byte-size/blob/2e391037902390845aa75c2a6fd43d9011c6e38b/README.md#L87-L109) reserves `byteSize.defaultOptions()` for changes that last for the entire process. A custom table passed to one call should leave the [1,000-byte example](https://github.com/75lb/byte-size/blob/2e391037902390845aa75c2a6fd43d9011c6e38b/test.js#L12-L16) unchanged.",
     cause:
-      "Each call merges `customUnits` into the shared `referenceTables` object. A custom table named `metric` replaces the default until another assignment overwrites it or the module reloads. The patch looks for the requested table in the merged options for that call first and leaves the built-in tables intact.",
+      "Each call merges `customUnits` into the shared `referenceTables` object. A custom table named `metric` replaces the default until another assignment overwrites it or the module reloads. The patch looks for the requested table in the merged options for that call first and leaves the built-in tables intact.\n\nThe patch below targets `2e39103`. After changing the [unit lookup at ae5d2a2](https://github.com/75lb/byte-size/blob/ae5d2a2d0408a1e81f12ac5c4c48a9168246ad40/index.js#L77-L87), install `@75lb/nature` and run `npm run dist` to rebuild `dist/index.cjs` for CommonJS.",
     action: "afterCustom()",
     observation: "result",
     actual: "1,000 B",
@@ -266786,7 +266835,7 @@ const STUDIES_48: NpmStudy[] = [
     example:
       "Two samples contain zero and 2⁶⁵ particles. Both counts lie exactly 2⁶⁴ particles from their mean. The [population standard deviation](https://github.com/stdlib-js/stats-strided-sstdevpn/blob/0aa3e0e97cce32b31d722e12f151253f871b13e7/README.md#L40-L55) therefore equals 2⁶⁴. The [population test](https://github.com/stdlib-js/stats-strided-sstdevpn/blob/0aa3e0e97cce32b31d722e12f151253f871b13e7/test/test.ndarray.js#L46-L59) takes the square root before rounding the result to single precision.",
     cause:
-      "The JavaScript implementation takes the square root after rounding the variance to single precision. Here the variance is 2¹²⁸, beyond the float32 range. If the variance calculation returns positive infinity or `NaN` with a valid divisor, the patch repeats both passes in double precision. It rounds the result to single precision after taking the square root.",
+      "The JavaScript implementation takes the square root after rounding the variance to single precision. Here the variance is 2¹²⁸, beyond the float32 range. If the variance calculation returns positive infinity or `NaN` with a valid divisor, the patch repeats both passes in double precision. It rounds the result to single precision after taking the square root.\n\nThe patch below targets `0aa3e0e`. In the updated [dependency list at 4fe0e72](https://github.com/stdlib-js/stats-strided-sstdevpn/blob/4fe0e72ed3bd9dfd386e5d00d7a150c138d1eb00/package.json#L59-L72), move the float32 conversion helper from development dependencies to runtime dependencies. The patch covers the JavaScript implementation only.",
     action: "highCount()",
     observation: "result",
     actual: "Infinity",
@@ -274279,7 +274328,7 @@ const STUDIES_58: NpmStudy[] = [
     example:
       'A document editor uses the heading "Appendices" for several attachments. When only one remains, the [singularize API](https://github.com/trananhtung/inflectkit/blob/cded74cdab763da498fcf26c11c462b08a60bf15/src/index.ts#L16-L19) should give "Appendix". The [plural rule](https://github.com/trananhtung/inflectkit/blob/cded74cdab763da498fcf26c11c462b08a60bf15/src/rules.ts#L18-L20) already converts "appendix" to "appendices". The editor instead displays "Appendice".',
     cause:
-      'The rule that changes "ices" back to "ix" recognizes only the stem "matr". For "appendices", the fallback removes the final "s". The patch adds "append" to the same rule.',
+      'The rule that changes "ices" back to "ix" recognizes only the stem "matr". For "appendices", the fallback removes the final "s". The patch adds "append" to the same rule.\n\nThe patch below applies to `cded74c` and the newer [singular rules at 3f6793c](https://github.com/trananhtung/inflectkit/blob/3f6793c68a9aac84509f8f4f082a3f41a483ab47/src/rules.ts#L54-L64). Both revisions use a lowercase `ix` suffix. The change fixes `appendices` and `Appendices`, but `APPENDICES` becomes `APPENDix`.',
     action: "oneAppendix()",
     observation: "result",
     actual: "appendice",
@@ -274292,8 +274341,17 @@ const STUDIES_58: NpmStudy[] = [
     states: 3,
     model:
       'import { singularize } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const oneAppendix = () => {\n  tested = true;\n  result = singularize("appendices");\n  expected = "appendix";\n};\n\nexport const oneMatrix = () => {\n  tested = true;\n  result = singularize("matrices");\n  expected = "matrix";\n};\n\nexport const singularMatchesNoun = () => !tested || result === expected;\n',
-    patch:
-      'diff --git a/src/rules.ts b/src/rules.ts\nindex c36847d..a82b2c5 100644\n--- a/src/rules.ts\n+++ b/src/rules.ts\n@@ -46,7 +46,7 @@ export const DEFAULT_SINGULAR: Rule[] = [\n   { regex: /(alias|status)es$/i,            replacement: "$1" },\n   { regex: /^(ox)en/i,                      replacement: "$1" },\n   { regex: /(vert|ind)ices$/i,              replacement: "$1ex" },\n-  { regex: /(matr)ices$/i,                  replacement: "$1ix" },\n+  { regex: /(matr|append)ices$/i,           replacement: "$1ix" },\n   { regex: /(quiz)zes$/i,                   replacement: "$1" },\n   { regex: /(database)s$/i,                 replacement: "$1" },\n ];\n',
+    patch: `diff --git a/src/rules.ts b/src/rules.ts
+--- a/src/rules.ts
++++ b/src/rules.ts
+@@ -47,5 +47,5 @@ export const DEFAULT_SINGULAR: Rule[] = [
+   { regex: /^(ox)en/i,                      replacement: "$1" },
+   { regex: /(vert|ind)ices$/i,              replacement: "$1ex" },
+-  { regex: /(matr)ices$/i,                  replacement: "$1ix" },
++  { regex: /(matr|append)ices$/i,           replacement: "$1ix" },
+   { regex: /(quiz)zes$/i,                   replacement: "$1" },
+   { regex: /(database)s$/i,                 replacement: "$1" },
+`,
   },
   {
     name: "@joint/core",
@@ -275778,7 +275836,7 @@ const STUDIES_60: NpmStudy[] = [
     example:
       "A chart compares byte offsets. The first offset is the last byte of a 512 TiB volume, counting from zero. The [rangeLog contract](https://github.com/leeoniya/uPlot/blob/e995b061e9fc5476a6d862cd2fb2ebc7452ca012/dist/uPlot.d.ts#L135-L136) calls for outward rounding. On a [base 2 axis with full magnitudes](https://github.com/leeoniya/uPlot/blob/e995b061e9fc5476a6d862cd2fb2ebc7452ca012/demos/log-scales2.html#L91-L115), the first bound must be 256 TiB to include that offset. A [related discussion of log scale limits](https://github.com/leeoniya/uPlot/issues/1052#issuecomment-2802048496) explains why the axis should extend to a tick beyond the data.",
     cause:
-      "`Math.log2(562949953421311)` rounds to exactly `49`. Taking the floor leaves 49, so the lower bound becomes 2 to the power of 49. The patch compares each signed binary bound to its input and moves it one power outward if it excludes the endpoint.",
+      "`Math.log2(562949953421311)` rounds to exactly `49`. Taking the floor leaves 49, so the lower bound becomes 2 to the power of 49. The patch compares each signed binary bound to its input and moves it one power outward if it excludes the endpoint.\n\nThe patch below targets `e995b06`. In the [logBound function at 1d5dd39](https://github.com/leeoniya/uPlot/blob/1d5dd39b5aefa7f90e4811c05e055999cf2b4392/src/utils.js#L94-L109), correct each binary bound before `rangeLog` checks whether the rounded endpoints coincide.",
     action: "belowPower()",
     observation: "result",
     actual: "562949953421312,1125899906842624",
@@ -275968,7 +276026,7 @@ const STUDIES_61: NpmStudy[] = [
     example:
       "A chart needs two distinct series colors. The [palette options](https://github.com/gilbarbara/colorizr/blob/12655288859f75bc8608617ebd82d017356d1150/src/palette.ts#L18-L42) apply saturation and lightness to the base color before generating a [hue-rotated palette](https://github.com/gilbarbara/colorizr/blob/12655288859f75bc8608617ebd82d017356d1150/docs/src/content/docs/generators/palette.mdx#L1-L20). Adjusting gray gives red as the first swatch. The second swatch should sit 180 degrees away, as it does when you start with red. Starting with gray gave two red swatches.",
     cause:
-      "`palette` rotates the original gray before applying saturation. The intermediate hex color stays gray, so converting it back to HSL resets the hue to zero. When that intermediate color has zero saturation, the patch uses the base hue plus the rotation angle.",
+      "`palette` rotates the original gray before applying saturation. The intermediate hex color stays gray, so converting it back to HSL resets the hue to zero. When that intermediate color has zero saturation, the patch uses the base hue plus the rotation angle.\n\nThe patch below targets `1265528`. The [palette imports at f076f73](https://github.com/gilbarbara/colorizr/blob/f076f730f3da8174b13b69b0a578fca8c5094e6f/src/palette.ts#L3-L13) now include `isNumberInRange`. Keep that import when adding the hue calculation.",
     action: "grayBase()",
     observation: "result",
     actual: "#ff0000,#ff0000",

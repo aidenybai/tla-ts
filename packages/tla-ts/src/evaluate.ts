@@ -701,6 +701,7 @@ const getCoveredSubset = (
     return subset(leftValue, rightValue);
   }
   if (leftValue.kind !== "Set") return isChargedSubset(coverage, leftValue, rightValue);
+  markSortedSet(leftValue);
   const elements = leftValue.elements;
   let drawn = 0;
   // TLC's SetEnumValue enumerator charges each element it draws, also one whose membership test fails.

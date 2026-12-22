@@ -384,6 +384,9 @@ export const printCheckProgress = (
     case "liveness-finished":
       printLivenessEnd(printer, timing);
       return;
+    case "liveness-skipped":
+      printProgress(printer, progress.statistics);
+      return;
     case "sequential-fallback":
       process.stderr.write(
         `Warning: the search ordered the string ${JSON.stringify(progress.string)} against another string it created, so tla-ts checks the model again with one worker. Workers don't agree on the order of strings the search creates.\n`,
