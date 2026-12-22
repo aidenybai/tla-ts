@@ -586,7 +586,9 @@ const checkSpec = async (
         answerHost: compiled?.answerHost,
         workers: args.workers,
         getWorkerProgram: compiled && workerPrograms?.encodeWorkerModules(compiled.preparedModules),
-        livenessCheck: args.livenessCheck,
+        // TLC 1.7.4 has no strategy named off, so it checks liveness as by default.
+        livenessCheck:
+          version === "1.7.4" && args.livenessCheck === "off" ? "default" : args.livenessCheck,
         seed: args.seed,
         fingerprintPolynomial: args.fingerprintIndex,
         maxSetSize: args.maxSetSize,
