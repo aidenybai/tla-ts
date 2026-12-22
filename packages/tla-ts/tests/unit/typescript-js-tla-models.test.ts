@@ -984,9 +984,9 @@ console.log(JSON.stringify(holds));`);
         "export const getSmall = (): unknown => reads > 0;",
         "tla-ts can't tell whether runs.getSmall is an invariant: it returns false",
       ],
-    ])("names the export in a stop on %s", async (_value, check, message) => {
+    ])("names the export in a stop on %s", async (_value, written, message) => {
       const result = await checkRuns(
-        `import { request } from "tla-ts:io";\nlet reads = 0;\nexport const read = () => request("read", () => reads);\n${check}\n`,
+        `import { request } from "tla-ts:io";\nlet reads = 0;\nexport const read = () => request("read", () => reads);\n${written}\n`,
       );
       expect(result.message).toContain(message);
     });
