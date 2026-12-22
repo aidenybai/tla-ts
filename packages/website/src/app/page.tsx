@@ -79,8 +79,10 @@ const Page = () => (
         </Section.Root>
         <Install />
         <Section.Root>
-          <Section.Title>{bugsHead.title}</Section.Title>
-          <p className="text-pretty">{bugsHead.summary}</p>
+          <div className="relative z-10 flex flex-col gap-4">
+            <Section.Title>{bugsHead.title}</Section.Title>
+            <p className="text-pretty">{bugsHead.summary}</p>
+          </div>
           <HomeBugMap />
           <BugsLink />
         </Section.Root>
