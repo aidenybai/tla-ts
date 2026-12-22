@@ -1440,6 +1440,23 @@ describe("the CLI reports results like TLC", () => {
     ]);
   });
 
+  it.each([
+    ["", []],
+    [" and coverage", ["-coverage", "1"]],
+  ])(
+    "reports its progress before it skips liveness with -lncheck off%s like TLC",
+    (_title, args) => {
+      const result = runCli("cli-output", "Lasso", ["-lncheck", "off", ...args]);
+      expect(result.status).toBe(0);
+      const lines = getSteadyLines(result.stdout);
+      const start = lines.findIndex((line) => line.startsWith("Finished computing"));
+      expect(lines.slice(start + 1, start + 3)).toEqual([
+        "Progress(2) at _: 3 states generated, 2 distinct states found, 0 states left on queue.",
+        "Model checking completed. No error has been found.",
+      ]);
+    },
+  );
+
   it("checks liveness on the complete state graph with -lncheck final", () => {
     const [, code, lines] = TLC_REPORTS.find((report) => report[0] === "Lasso") ?? [];
     const result = runCli("cli-output", "Lasso", ["-lncheck", "final"]);
