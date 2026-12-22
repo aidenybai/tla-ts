@@ -21,9 +21,10 @@ jobs:
       actions: read
       pull-requests: read
     outputs:
-      test-jobs: ${{ steps.plan.outputs.test-jobs }}
+      test-jobs: ${{ steps.studies.outputs.test-jobs || steps.plan.outputs.test-jobs }}
       test-run: ${{ steps.reuse.outputs.run }}
-      conformance-run: ${{ steps.reuse.outputs.reports }}
+      package-run: ${{ steps.reuse.outputs.packages }}
+      conformance-run: ${{ steps.studies.outputs.reports || steps.reuse.outputs.reports }}
       conformance-shards: ${{ steps.plan.outputs.conformance-shards }}
       conformance-filters: ${{ steps.plan.outputs.conformance-filters }}
     steps:
@@ -52,19 +53,27 @@ jobs:
           BASE: ${{ steps.base.outputs.commit }}
         run: node scripts/plan-ci.ts "$BASE"
       - id: reuse
-        if: github.event_name == 'push' && github.run_attempt == '1' && github.event.before == steps.base.outputs.commit && steps.plan.outputs.test-jobs != '[]'
+        if: github.event_name == 'push' && github.run_attempt == '1' && steps.base.outputs.commit != ''
         env:
           GH_TOKEN: ${{ github.token }}
           BASE: ${{ steps.base.outputs.commit }}
+          BEFORE: ${{ github.event.before }}
           TEST_JOBS: ${{ steps.plan.outputs.test-jobs }}
           CONFORMANCE_SHARDS: ${{ steps.plan.outputs.conformance-filters == '' && steps.plan.outputs.conformance-shards || '[]' }}
         run: node scripts/reuse-tests.ts
+      - id: studies
+        if: steps.reuse.outputs.study-base != ''
+        env:
+          BASE: ${{ steps.reuse.outputs.study-base }}
+          STUDY_RUN: ${{ steps.reuse.outputs.study-run }}
+        run: node scripts/plan-ci.ts "$BASE"
 
   checks:
     name: build, typecheck and lint
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    steps:
+    steps: &package-checks
       - uses: actions/checkout@v4
         with:
           sparse-checkout-cone-mode: false
@@ -81,13 +90,22 @@ jobs:
         run: pnpm install --frozen-lockfile
       - id: build
         uses: ./.github/actions/build
-        with:
-          save: "true"
       - run: pnpm run publint
       - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: pnpm run typecheck:packages
       - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm run check
+      - name: JS.tla matches its parts
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: bun packages/tla-ts/scripts/build-ecmascript.ts && git diff --exit-code -- packages/tla-ts/ecmascript
+
+  push-checks:
+    name: build, typecheck and lint on main
+    needs: plan
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.plan.outputs.package-run == '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps: *package-checks
 
   tests:
     name: ${{ matrix.task }}
@@ -153,6 +171,8 @@ jobs:
         run: pnpm install --frozen-lockfile
       - if: *run-conformance
         uses: ./.github/actions/build
+        with:
+          conformance: "true"
       - if: *run-conformance
         name: ${{ needs.plan.outputs.conformance-filters == '' && 'Run full conformance' || 'Run filtered conformance' }}
         run: pnpm --filter @tla-ts/conformance conformance --reuse-workers --time-limit 300 --memory-limit 3072 --shard ${{ matrix.shard }}/${{ strategy.job-total }} $CONFORMANCE_FILTERS

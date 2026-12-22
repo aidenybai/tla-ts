@@ -328,6 +328,22 @@ export const OP_NUM_ROUNDS = RECFUN_OP_BASE + 2;
 export const SORT_SIZE_INFINITE = -1n;
 export const SORT_SIZE_VERY_BIG = -2n;
 
+const CONSIDERED_UNINTERPRETED_OPS: ReadonlySet<number> = new Set([
+  OP_NEG_ROOT,
+  OP_U_ASIN,
+  OP_U_ACOS,
+  OP_DIV0,
+  OP_IDIV0,
+  OP_MOD0,
+  OP_POWER0,
+  OP_BSDIV0,
+  OP_BUDIV0,
+  OP_BSREM0,
+  OP_BUREM0,
+  OP_BSMOD0,
+  OP_SEQ_NTH_U,
+]);
+
 const UNCACHED_BV_OPS: ReadonlySet<number> = new Set([
   OP_CONCAT,
   OP_SIGN_EXT,
@@ -2822,6 +2838,11 @@ export class AstManager {
 
   isUninterpreted(expr: number) {
     return this.getFamily(expr) === FAMILY_USER;
+  }
+
+  isConsideredUninterpreted(decl: number) {
+    const info = this.funcDecls[decl];
+    return info.family === FAMILY_USER || CONSIDERED_UNINTERPRETED_OPS.has(info.op);
   }
 
   getTimesMinusOneArg(expr: number) {

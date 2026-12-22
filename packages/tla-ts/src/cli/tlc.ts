@@ -546,6 +546,7 @@ const checkSpec = async (
               name: invariant.expression,
               module: undefined,
               source: undefined,
+              failure: undefined,
             }))
           : (await import("./runtime-invariants")).getRuntimeInvariants(
               source,
@@ -585,7 +586,9 @@ const checkSpec = async (
         answerHost: compiled?.answerHost,
         workers: args.workers,
         getWorkerProgram: compiled && workerPrograms?.encodeWorkerModules(compiled.preparedModules),
-        livenessCheck: args.livenessCheck,
+        // TLC 1.7.4 has no strategy named off, so it checks liveness as by default.
+        livenessCheck:
+          version === "1.7.4" && args.livenessCheck === "off" ? "default" : args.livenessCheck,
         seed: args.seed,
         fingerprintPolynomial: args.fingerprintIndex,
         maxSetSize: args.maxSetSize,
@@ -656,6 +659,7 @@ const checkSpec = async (
         runtimeInvariants: runtimeInvariants.map((invariant) => ({
           name: invariant.name,
           module: invariant.module,
+          failure: invariant.failure,
         })),
         loadModule: (name) => getRuntimeInvariantSource(name) ?? loadModule(name),
         overriddenModules: java.overriddenModules,

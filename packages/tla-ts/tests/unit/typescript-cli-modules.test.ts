@@ -1,6 +1,14 @@
 import ts from "@typescript/typescript6";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { build } from "vite-plus";
 import { describe, expect, it } from "vite-plus/test";
@@ -265,13 +273,6 @@ describe("the CLI with TypeScript files", () => {
         1,
         "tla-ts can't load the module ./missing.mjs",
       ],
-      [
-        "an import of a file whose name's case differs from the file's",
-        "main.mjs",
-        'import { two } from "./Other.js";\nif (two !== 2) throw new Error("two");\n',
-        1,
-        "tla-ts can't load the module ./Other.js",
-      ],
     ])("stops at %s", (_value, file, source, nodeStatus, stop) => {
       const directory = write(file, source);
       const name = basename(file);
@@ -279,6 +280,20 @@ describe("the CLI with TypeScript files", () => {
       const result = runCli(directory, [name]);
       expect([0, 1]).not.toContain(result.status);
       expect(result.stdout + result.stderr).toContain(stop);
+    });
+
+    it("loads an import whose name's case differs from the file's only where the file system finds it", () => {
+      const directory = write(
+        "main.mjs",
+        'import { two } from "./Other.js";\nif (two !== 2) throw new Error("two");\n',
+      );
+      const isFound = existsSync(join(directory, "Other.js"));
+      const result = runCli(directory, ["main.mjs"]);
+      expect([
+        runNode(directory, "main.mjs").status,
+        result.status,
+        (result.stdout + result.stderr).includes("tla-ts can't load the module ./Other.js"),
+      ]).toEqual(isFound ? [0, 0, false] : [1, 255, true]);
     });
 
     describe.each([

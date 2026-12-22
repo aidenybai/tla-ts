@@ -48,6 +48,7 @@ import {
   type RuntimeInvariant,
 } from "./environment";
 import {
+  createUnexpectedError,
   TlaConfigError,
   TlaEvaluationError,
   TlaModuleError,
@@ -80,6 +81,7 @@ import {
   type Scope,
   type StartupModule,
   type State,
+  type SymbolicEvaluation,
 } from "./evaluate";
 import { getRootKey } from "./root-key";
 import { describeNode, describeRange } from "./describe-expression";
@@ -241,6 +243,8 @@ interface EnvironmentSettings
   localFacts?: LocalFacts;
   onLocalFacts?: (local: LocalFacts) => void;
   isStringOrderFrozen?: boolean;
+  /** Evaluates with symbols in values, for the proof of a compiled spec. */
+  symbolic?: SymbolicEvaluation;
 }
 
 interface NamedExpression {
@@ -338,7 +342,10 @@ const hasBodyValue = (definition: Definition, environment: Environment) =>
 // TLC's defns holds the definition a configuration file substitutes for a name, not the value processConstantDefns stored for it.
 const getConstantValue = (key: string, definition: Definition, environment: Environment) => {
   if (environment.constants.has(key)) return environment.constants.get(key);
-  return hasBodyValue(definition, environment) || environment.substitutions.has(key)
+  if (environment.substitutions.has(key)) return undefined;
+  if (environment.evaluatedOverrides.has(definition))
+    return getLookupValue(definition, environment);
+  return hasBodyValue(definition, environment) || environment.evaluatedSubstitutes.has(definition)
     ? undefined
     : getStartupValue(definition, environment);
 };
@@ -350,6 +357,16 @@ const formatBuiltin = (builtin: Builtin) =>
   builtin.signature === undefined
     ? formatValue(builtin.evaluate([]))
     : `<Java Method: ${builtin.signature}>`;
+
+// TLC prints the value with Value#toString, which sorts a set and can't compare elements such as 1 and "s".
+const formatConfigValue = (value: Value) => {
+  try {
+    return formatValue(value);
+  } catch (error) {
+    if (!(error instanceof TlaEvaluationError)) throw error;
+    throw createUnexpectedError(error.message);
+  }
+};
 
 const getConfigDefinition = (kind: string, name: string, environment: Environment) => {
   const key = environment.rootKeys.get(name);
@@ -379,7 +396,7 @@ const getConfigPredicate = (kind: string, name: string, environment: Environment
     ? getConstantValue(key, definition, environment)
     : environment.constants.get(key);
   if (value !== undefined && value !== true) {
-    throw new TlaConfigError(`The ${kind} of ${name} is equal to ${formatValue(value)}`);
+    throw new TlaConfigError(`The ${kind} of ${name} is equal to ${formatConfigValue(value)}`);
   }
   return value === undefined ? definition : undefined;
 };
@@ -451,11 +468,9 @@ export const reportStartup = (
     const image = loadStartupValuesImage(cacheKey);
     if (image !== undefined) {
       const factDefs = environment.facts.definitions;
-      const isLazyProgramCode = environment.facts.isLazyStoredId;
       let valid = true;
       for (let i = 0; i < image.entries.length; i++) {
         const [defId, name, mod] = image.entries[i];
-        if (mod === "ProgramCode" && isLazyProgramCode?.(defId) === true) continue;
         const def = factDefs[defId];
         if (def === undefined || def.name !== name || (getBodyModule(def) ?? "") !== mod) {
           valid = false;
@@ -707,7 +722,7 @@ const isTrueValue = (
       ? formatBuiltin(builtin)
       : value === undefined
         ? undefined
-        : formatValue(value);
+        : formatConfigValue(value);
   if (description === undefined) return false;
   const name =
     getReferenceName(reference, key, environment) ?? getKeyName(reference.writtenKey ?? key);
@@ -796,7 +811,7 @@ const getSpecification = (
       );
   if (value !== undefined) {
     throw new TlaConfigError(
-      `The value of ${config.specification} is equal to ${formatValue(value)}`,
+      `The value of ${config.specification} is equal to ${formatConfigValue(value)}`,
     );
   }
   const definition = getConfigOperator("name", config.specification, environment);
@@ -1204,12 +1219,14 @@ export interface Search {
   evaluateAlias: (alias: string, state: State, next: State | undefined) => Record<string, Value>;
   getGraphState: (state: Value[], fingerprint: bigint, level: number) => GraphState;
   spec: Specification;
-  getFingerprintState: (state: Value[], viewEnvironment?: Environment) => Value[];
-  getViewState: (state: Value[]) => Value[];
+  getFingerprintState: (state: Value[]) => Value[];
+  getViewState: (state: Value[], viewEnvironment?: Environment) => Value[];
+  toFingerprintState: (viewState: Value[]) => Value[];
   getViewFingerprint: (viewState: Value[]) => bigint;
   toTlcFingerprint: (fingerprintState: Value[]) => bigint;
   getStoredFingerprints: (states: Value[][], fingerprintStates: Value[][]) => BigInt64Array;
   getTlcOrder: () => number[];
+  getFingerprintOrder: () => number[];
   isSymmetric: boolean;
   isFingerprintedFirst: boolean;
   isViewed: boolean;
@@ -1440,6 +1457,7 @@ export const createCheckEnvironment = (
     systemProperties: options.systemProperties,
     environmentVariables: options.environmentVariables,
     runtimeInvariants: options.runtimeInvariants,
+    symbolic: options.symbolic,
   });
   return { order, specification };
 };
@@ -1743,6 +1761,7 @@ export const createSearch = (
   }
   const runtimeChecks = getStateChecks(
     runtimeInvariants.map((invariant) => {
+      if (invariant.failure) throw invariant.failure;
       const key = getRootKey(invariant.name, environment);
       const definition = getDefinition(key, environment);
       return {
@@ -1812,7 +1831,7 @@ export const createSearch = (
     runAtCoverageNode(covered, check.node, () =>
       evaluate(check.expression, getContext(environment, state, next, check.scope)),
     );
-  const holdsReplayed = (
+  const holdsCheck = (
     covered: CoveredCheck | undefined,
     expression: Expression,
     context: Context,
@@ -1825,7 +1844,7 @@ export const createSearch = (
     expression: Expression,
     context: Context,
   ) => {
-    const isHeld = holdsReplayed(covered, expression, context);
+    const isHeld = holdsCheck(covered, expression, context);
     if (coverage && covered) (isHeld ? coverage.secondary : coverage.primary)[covered.node]++;
     return isHeld;
   };
@@ -1853,13 +1872,10 @@ export const createSearch = (
     if (!coverage) return undefined;
     for (let index = 0; index < checks.length; index++) {
       const check = checks[index];
-      const value = evaluateCovered(coverage, check, state, next);
-      if (typeof value !== "boolean") return undefined;
-      if (!value) {
-        coverage.primary[check.node]++;
+      if (
+        !holdsConstraint(check, check.expression, getContext(environment, state, next, check.scope))
+      )
         return false;
-      }
-      coverage.secondary[check.node]++;
     }
     return true;
   };
@@ -1909,31 +1925,42 @@ export const createSearch = (
       for (let index = 0; index < state.length; index++) normalizeDeeply(state[index]);
     return representative;
   };
+  const getViewValueAtLevel = (
+    expression: Expression,
+    state: State,
+    level: number,
+    viewEnvironment = environment,
+  ) => {
+    const searchLevel = runtime.getLevel;
+    runtime.getLevel = () => level;
+    try {
+      return getViewValue(expression, state, viewEnvironment);
+    } finally {
+      runtime.getLevel = searchLevel;
+    }
+  };
   const getViewState = (state: Value[], viewEnvironment = environment) => {
     const representative = getRepresentativeState(state);
-    return view === undefined
-      ? representative
-      : [getViewValue(view.expression, representative, viewEnvironment)];
+    if (view === undefined) return representative;
+    if (representative === state) return [getViewValue(view.expression, state, viewEnvironment)];
+    // Deviation from TLC: TLCStateMut#fingerPrint evaluates the view on a new state at level 1, so TLCGet("level") tells a permuted state from the state it equals, and TLC counts both or reports a false liveness violation.
+    const level = runtime.getLevel(state);
+    return [getViewValueAtLevel(view.expression, representative, level, viewEnvironment)];
   };
   const getViewFingerprint = (viewState: Value[]) =>
     getTlcFingerprint(
       view === undefined ? getTlcOrder().map((index) => viewState[index]) : viewState,
     );
-  const getTlcStateFingerprint = (state: Value[], viewEnvironment = environment) =>
-    getViewFingerprint(getViewState(state, viewEnvironment));
+  const getTlcStateFingerprint = (state: Value[]) => getViewFingerprint(getViewState(state));
   const findFailedInitialPredicate = (state: Value[], isCounted = true) =>
-    properties.initialPredicates.find((predicate, index) => {
-      const value =
-        isCounted && coverage
-          ? evaluateCovered(coverage, coveredInitialPredicates[index], state, undefined)
-          : undefined;
-      return typeof value === "boolean"
-        ? !value
-        : !holdsLikeTlc(
-            predicate.expression,
-            getContext(environment, state, undefined, predicate.scope),
-          );
-    });
+    properties.initialPredicates.find(
+      (predicate, index) =>
+        !holdsCheck(
+          isCounted ? coveredInitialPredicates[index] : undefined,
+          predicate.expression,
+          getContext(environment, state, undefined, predicate.scope),
+        ),
+    );
   const isViolated = (index: number, state: Value[], parent: InvariantParent) => {
     const invariant = invariants[index];
     const checkedParent = parent === "unchecked" ? undefined : parent;
@@ -1951,7 +1978,7 @@ export const createSearch = (
       }
       for (let position = 0; position < invariant.conjuncts.length; position++) {
         const conjunct = invariant.conjuncts[position];
-        if (isUnchangedFor(conjunct, state, checkedParent)) continue;
+        if (!runtime.hasWarned && isUnchangedFor(conjunct, state, checkedParent)) continue;
         const context = getContext(environment, state, undefined, invariant.scope);
         const membership = conjunct.membership;
         const isHeld =
@@ -1975,6 +2002,8 @@ export const createSearch = (
     }
   };
   const isFingerprintedLikeTlc = hasWideString(config, environment);
+  const toFingerprintState = (viewState: Value[]) =>
+    isFingerprintedLikeTlc ? [String(getViewFingerprint(viewState))] : viewState;
   runtime.getFingerprint = getTlcStateFingerprint;
   const findUnwitnessedPossible = () => {
     const totals = getPossibleTotals(runtime);
@@ -2003,16 +2032,10 @@ export const createSearch = (
     viewDefinition?.body.kind === "Tuple" &&
     viewNames.length === viewElements.length &&
     new Set(viewNames).size === viewNames.length;
-  const getPrintedViewValue = (expression: Expression, state: State, level: number | undefined) => {
-    if (level === undefined) return getViewValue(expression, state);
-    const searchLevel = runtime.getLevel;
-    runtime.getLevel = () => level;
-    try {
-      return getViewValue(expression, state);
-    } finally {
-      runtime.getLevel = searchLevel;
-    }
-  };
+  const getPrintedViewValue = (expression: Expression, state: State, level: number | undefined) =>
+    level === undefined
+      ? getViewValue(expression, state)
+      : getViewValueAtLevel(expression, state, level);
   const getViewText = (expression: Expression, state: State, level: number | undefined) => {
     const indexes = getTlcOrder().filter((index) =>
       viewNames.includes(environment.variables[index]),
@@ -2227,17 +2250,16 @@ export const createSearch = (
           };
     },
     getTlcOrder,
+    getFingerprintOrder: () => (view !== undefined || isFingerprintedLikeTlc ? [0] : getTlcOrder()),
     getStoredFingerprints: (states, fingerprintStates) => {
       if (view !== undefined || isFingerprintedLikeTlc) {
         return BigInt64Array.from(states, (state) => getTlcStateFingerprint(state));
       }
       return getTlcFingerprints(fingerprintStates, getTlcOrder());
     },
-    getFingerprintState: (state, viewEnvironment) =>
-      isFingerprintedLikeTlc
-        ? [String(getTlcStateFingerprint(state, viewEnvironment))]
-        : getViewState(state, viewEnvironment),
+    getFingerprintState: (state) => toFingerprintState(getViewState(state)),
     getViewState,
+    toFingerprintState,
     getViewFingerprint,
     toTlcFingerprint: (fingerprintState) =>
       isFingerprintedLikeTlc
@@ -2259,7 +2281,7 @@ export const createSearch = (
         covered: CoveredCheck | undefined,
         expression: Expression,
         scope: Scope | undefined,
-      ) => holdsReplayed(covered, expression, getContext(tracing, state, undefined, scope));
+      ) => holdsCheck(covered, expression, getContext(tracing, state, undefined, scope));
       const isInModel = constraints.every((constraint, index) =>
         holdsConstraint(
           coveredConstraints[index],
@@ -2289,7 +2311,7 @@ export const createSearch = (
       const invariant = isUnseen
         ? invariants.find(
             (predicate, index) =>
-              !holdsReplayed(
+              !holdsCheck(
                 coveredInvariants[index],
                 predicate.expression,
                 getContext(tracing, next, undefined, predicate.scope),
@@ -2301,7 +2323,7 @@ export const createSearch = (
       }
       const property = properties.actionProperties.find(
         (candidate, index) =>
-          !holdsReplayed(
+          !holdsCheck(
             coveredActionProperties[index],
             candidate.expression,
             getContext(tracing, state, next, candidate.scope),
@@ -2316,7 +2338,7 @@ export const createSearch = (
         const constraint = constraints[index];
         for (let position = 0; position < constraint.conjuncts.length; position++) {
           const conjunct = constraint.conjuncts[position];
-          if (isUnchangedFor(conjunct, state, parent)) continue;
+          if (!runtime.hasWarned && isUnchangedFor(conjunct, state, parent)) continue;
           if (
             !holdsLikeTlc(
               conjunct.expression,

@@ -434,6 +434,7 @@ const coalesceModal: Rewrite = (scope, expression) => {
       coalesceOperator(scope, hyp.definition.name, substitutive, operator, args),
     );
   }
+  if (hyp.kind === "Defn" && hyp.definition.kind === "Recursive") return applyCoalesced(operator);
   if (hyp.kind === "Flex") return mapScoped(scope, expression, coalesceModal, adjoin);
   if (hyp.kind === "Fresh") {
     if (hyp.level === "Constant") return applyCoalesced(operator);
