@@ -698,10 +698,7 @@ export const expandTemporal = (
     }
   }
   const isUnrolled =
-    isProperty &&
-    environment.runtime.version !== "1.7.4" &&
-    expression.kind === "Forall" &&
-    expression.bounds.every((bound) => getLevel(bound.set, scope, environment) === CONSTANT_LEVEL);
+    isProperty && environment.runtime.version !== "1.7.4" && expression.kind === "Forall";
   const sets = isUnrolled ? getUnrolledElements(expression.bounds, context) : undefined;
   if (isUnrolled && sets) {
     const expanded: ExpandedExpression[] = [];
