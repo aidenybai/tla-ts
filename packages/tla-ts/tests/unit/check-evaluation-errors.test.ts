@@ -1371,6 +1371,51 @@ describe("evaluation errors match TLC", () => {
     ]);
   });
 
+  const createSubstituteModel = (constants: string, use: string) => ({
+    source:
+      "---- MODULE M ----\nEXTENDS Naturals\nCONSTANT C\nVARIABLE x\nInit == x = C\nNext == UNCHANGED x\nK == 7\nD == 1 + 1\n====",
+    config: `${constants}\n${use}`,
+  });
+
+  it.each([
+    [
+      "SPECIFICATION D",
+      "In computing initial states, TLC expected a boolean expression,\nbut instead found 2.\nline 8, col 6 to line 8, col 10 of module M",
+    ],
+    [
+      "INIT D\nNEXT Next",
+      "In computing initial states, TLC expected a boolean expression,\nbut instead found 2.\nline 8, col 6 to line 8, col 10 of module M",
+    ],
+    [
+      "INIT Init\nNEXT D",
+      `${UNEXPECTED_EXCEPTION}In computing next states, TLC expected a boolean expression,\nbut instead found 2.\nline 8, col 6 to line 8, col 10 of module M`,
+    ],
+    [
+      "INIT Init\nNEXT Next\nINVARIANT D",
+      "TLC expected a boolean value, but did not find one. line 8, col 6 to line 8, col 10 of module M",
+    ],
+  ])(
+    "evaluates a definition that substitutes a constant when the configuration names it in %j, as TLC keeps its OpDefNode",
+    async (use, message) => {
+      const result = await check(createSubstituteModel("CONSTANT C <- D", use));
+      expect([result.failure?.message, result.failure?.exitCode]).toEqual([message, 75]);
+    },
+  );
+
+  it.each([
+    ["SPECIFICATION D", "The value of D is equal to 2"],
+    ["INIT D\nNEXT Next", "The initial predicate D cannot be a constant."],
+    ["INIT Init\nNEXT D", "The next state action D cannot be a constant."],
+    ["INIT Init\nNEXT Next\nINVARIANT D", "The invariant of D is equal to 2"],
+  ])(
+    "rejects a definition that substitutes a constant and another definition in %j, as TLC keeps its value",
+    async (use, message) => {
+      await expect(check(createSubstituteModel("CONSTANTS C <- D\nK <- D", use))).rejects.toThrow(
+        message,
+      );
+    },
+  );
+
   it.each([
     ["Next == x' = x", "INIT F\nNEXT Next"],
     ["Spec == F /\\ [][x' = x]_x", "SPECIFICATION Spec"],

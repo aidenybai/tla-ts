@@ -411,6 +411,7 @@ export interface Environment {
   substitutions: Map<string, string>;
   overriddenOperatorConstants: Map<string, Declaration>;
   reevaluatedSubstitutes: Map<string, Definition>;
+  evaluatedSubstitutes: Set<Definition>;
   instanceNames: Map<string, string>;
   standardAliasBodies: Set<Expression>;
   variables: string[];
@@ -2076,6 +2077,7 @@ export const evaluateStartupDefinitions = (
       const definition = substitute.definition;
       try {
         evaluateAtStartup(definition, definitionId, environment);
+        environment.evaluatedSubstitutes.add(definition);
       } catch (error) {
         if (!(error instanceof TlaEvaluationError)) throw error;
         if (isEvaluatedAtStartup(definition, environment)) continue;
@@ -2110,6 +2112,7 @@ export const evaluateStartupDefinitions = (
         : module.definitions;
     const deferredStates = environment.deferredStartup.states;
     for (const entry of entries) {
+      if (entry.isOverride) environment.evaluatedSubstitutes.delete(entry.definition);
       const definitionId = getPendingDefinition(entry, environment);
       if (definitionId === undefined) continue;
       const definition = entry.definition;
