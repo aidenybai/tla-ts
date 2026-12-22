@@ -3229,19 +3229,30 @@ export const run = (n: number) => {
       [48, 41],
       [55, 47],
     ],
-    fix: "Keep the input length before case folding and accent removal. For an exact match, use the entire original range. Partial matches still need their own mapping from normalized offsets.",
+    fix: "For an exact match in the default search, save the text length before lowercasing and removing diacritics. Use the original length to set the inclusive end of the highlight. Check both lengths against [the minimum match length](https://github.com/krisk/Fuse/blob/457fe762c6418357896d78311f7def8c937a64f8/docs/fuzzy-search.md#L96-L100). A minimum of seven now excludes `Straße` even though `strasse` has seven letters. Partial matches and extended search still need a separate mapping from normalized offsets.",
     patch: `diff --git a/src/search/bitap/index.ts b/src/search/bitap/index.ts
 --- a/src/search/bitap/index.ts
 +++ b/src/search/bitap/index.ts
-@@ -96,6 +96,7 @@ export default class BitapSearch {
-\x20
+@@ -97,14 +97,15 @@
    searchIn(text: string): SearchResult {
      const { isCaseSensitive, ignoreDiacritics, includeMatches } = this.options
-+    const originalLength = text.length
 \x20
++    const originalLength = text.length
      text = isCaseSensitive ? text : text.toLowerCase()
      text = ignoreDiacritics ? stripDiacritics(text) : text
-@@ -114,7 +115,7 @@ export default class BitapSearch {
+\x20
+     // Exact match
+     if (this.pattern === text) {
+-      // The whole string is the match, so enforce minMatchCharLength here too,
+-      // mirroring convertMaskToIndices on the fuzzy path.
+-      if (text.length < this.options.minMatchCharLength) {
++      // Check the minimum before and after normalization.
++      const { minMatchCharLength } = this.options
++      if (Math.min(text.length, originalLength) < minMatchCharLength) {
+         return { isMatch: false, score: 1 }
+       }
+\x20
+@@ -114,7 +115,7 @@
        }
 \x20
        if (includeMatches) {
