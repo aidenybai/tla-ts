@@ -1,13 +1,14 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { getDomDeclarationText } from "../src/typescript/program";
 import { SpecificationError } from "./errors";
 import { readStyleProperties } from "./web-css";
-import { readShippedMembers, readWebIdl, writeWebTables } from "./web-idl";
+import { readWebIdl, writeWebTables } from "./web-idl";
 
 const ECMASCRIPT_DIRECTORY = join(import.meta.dirname, "../ecmascript");
 const WEB_DIRECTORY = join(ECMASCRIPT_DIRECTORY, "web");
 const OPERATOR_PATTERN = /^([A-Z][A-Za-z0-9_]*)(?:\((.*)\))?\s*==/gm;
+
+const SLOTS_PATTERN = /^WebSlots_(\w+) ==\s*\{([^}]*)\}/gm;
 
 const interfacesDirectory = process.argv[2];
 if (interfacesDirectory === undefined) {
@@ -21,18 +22,15 @@ const parts = readdirSync(WEB_DIRECTORY)
 const implemented = new Set(
   parts.flatMap((text) => [...text.matchAll(OPERATOR_PATTERN)].map((match) => match[1])),
 );
-const shipped = readShippedMembers(getDomDeclarationText());
-const tables = writeWebTables(
-  readWebIdl(interfacesDirectory, shipped),
-  implemented,
-  readStyleProperties(
-    new Set(
-      ["CSSStyleDeclaration", "CSSStyleProperties"].flatMap((name) => [...(shipped.get(name) ?? [])]),
-    ),
-  ),
+const idl = readWebIdl(interfacesDirectory);
+const slots = new Map(
+  parts
+    .flatMap((text) => [...text.matchAll(SLOTS_PATTERN)])
+    .map((match) => [match[1], new Set([...match[2].matchAll(/"(\w+)"/g)].map((name) => name[1]))]),
 );
+const tables = writeWebTables(idl, implemented, slots, readStyleProperties());
 
-const texts = [tables.text, ...parts];
+const texts = [tables.text, ...parts.map((text) => text.replaceAll(SLOTS_PATTERN, ""))];
 const operators = texts.flatMap((text) =>
   [...text.matchAll(OPERATOR_PATTERN)].map((match) => ({
     name: match[1],
@@ -98,7 +96,30 @@ writeFileSync(
   ].join("\n"),
 );
 
-const done = tables.members.filter((member) => member.isImplemented).length;
+interface SpecCoverage {
+  members: number;
+  implemented: number;
+  missing: string[];
+}
+
+const missing = new Set(
+  tables.members.filter((member) => !member.isImplemented).map((member) => member.key),
+);
+const known = new Set(tables.members.map((member) => member.key));
+const coverage = new Map<string, SpecCoverage>();
+for (const member of idl.declared) {
+  const spec = coverage.get(member.spec) ?? { members: 0, implemented: 0, missing: [] };
+  coverage.set(member.spec, spec);
+  spec.members += 1;
+  if (known.has(member.key) && !missing.has(member.key)) spec.implemented += 1;
+  else if (!spec.missing.includes(member.key)) spec.missing.push(member.key);
+}
+writeFileSync(
+  join(import.meta.dirname, "../tests/conformance/web-members.json"),
+  `${JSON.stringify(Object.fromEntries(coverage), null, 2)}\n`,
+);
+const getTotal = (read: (spec: SpecCoverage) => number) =>
+  [...coverage.values()].reduce((total, spec) => total + read(spec), 0);
 console.log(
-  `${parts.length} parts, ${operators.length} operators, ${done} of ${tables.members.length} members`,
+  `${parts.length} parts, ${operators.length} operators, ${getTotal((spec) => spec.implemented)} of ${getTotal((spec) => spec.members)} members`,
 );

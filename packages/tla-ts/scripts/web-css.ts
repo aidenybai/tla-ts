@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { getDomDeclarationText } from "../src/typescript/program";
 import { SpecificationError } from "./errors";
 
 interface CssProperty {
@@ -149,9 +150,20 @@ export const readColorWords = () =>
 const getPrefixRank = (name: string) =>
   name.startsWith("-webkit-") ? 1 : name.startsWith("-") ? 2 : 0;
 
-export const readStyleProperties = (shipped: ReadonlySet<string>): StyleProperty[] => {
+const INTERFACE_PATTERN =
+  /^interface CSSStyle(?:Declaration|Properties)(?: extends [^{]+?)? \{\n([\s\S]*?)^\}/gm;
+
+// Drafts have properties that no browser has, whose shorthands would change what others serialize to.
+const readShippedAttributes = () =>
+  new Set(
+    [...getDomDeclarationText().matchAll(INTERFACE_PATTERN)].flatMap((found) =>
+      [...found[1].matchAll(/^ {4}"?([\w-]+)"?: /gm)].map((member) => member[1]),
+    ),
+  );
+
+export const readStyleProperties = (): StyleProperty[] => {
   const data = readCssData();
-  // Drafts have properties that no browser has, whose shorthands would change what others serialize to.
+  const shipped = readShippedAttributes();
   const supported = data.properties.filter((property) =>
     property.styleDeclaration.some((attribute) => shipped.has(attribute)),
   );
