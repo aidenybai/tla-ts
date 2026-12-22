@@ -30,6 +30,15 @@ THEOREM TRUE
     ]);
   });
 
+  it("reads a proof of 5,000 sibling steps", () => {
+    const steps = Array.from({ length: 5_000 }, (_value, index) => `<1>${index + 1}. TRUE OBVIOUS`);
+    const source = `---- MODULE Test ----\nTHEOREM TRUE\n${steps.join("\n")}\n<1> QED OBVIOUS\n====\n`;
+    const [result] = getObligations([{ file: "Test.tla", source }], () => undefined, {
+      lines: { start: 5_003, end: 5_003 },
+    });
+    expect(result.obligations.map((obligation) => obligation.locus?.startLine)).toEqual([5_003]);
+  });
+
   it("keeps the original function binding inside an imported LET", () => {
     const source =
       "---- MODULE Test ----\nI == INSTANCE Inner\nTHEOREM I!C = FALSE BY DEF I!C, I!A, I!B\n====\n";
