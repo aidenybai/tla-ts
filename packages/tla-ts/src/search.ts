@@ -1225,6 +1225,7 @@ export interface Search {
   toTlcFingerprint: (fingerprintState: Value[]) => bigint;
   getStoredFingerprints: (states: Value[][], fingerprintStates: Value[][]) => BigInt64Array;
   getTlcOrder: () => number[];
+  getFingerprintOrder: () => number[];
   isSymmetric: boolean;
   isFingerprintedFirst: boolean;
   isViewed: boolean;
@@ -2247,6 +2248,7 @@ export const createSearch = (
           };
     },
     getTlcOrder,
+    getFingerprintOrder: () => (view !== undefined || isFingerprintedLikeTlc ? [0] : getTlcOrder()),
     getStoredFingerprints: (states, fingerprintStates) => {
       if (view !== undefined || isFingerprintedLikeTlc) {
         return BigInt64Array.from(states, (state) => getTlcStateFingerprint(state));
