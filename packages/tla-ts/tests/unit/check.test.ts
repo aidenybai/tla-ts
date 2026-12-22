@@ -18581,6 +18581,57 @@ Next == /\\ x = 0
     },
   );
 
+  it.each([
+    [
+      "IsFiniteSet(UNION UNION {{r \\in SUBSET {1, 2} : r # {2}}})",
+      [
+        "line 5, col 9 to line 5, col 71 of module M: 2",
+        "|line 5, col 14 to line 5, col 71 of module M: 2",
+        "||line 5, col 26 to line 5, col 70 of module M: 2",
+        "|||line 5, col 32 to line 5, col 70 of module M: 2",
+        "||||line 5, col 38 to line 5, col 70 of module M: 2:10",
+        "|||||line 5, col 39 to line 5, col 69 of module M: 2:8",
+        "||||||line 5, col 62 to line 5, col 68 of module M: 8",
+        "||||||line 5, col 46 to line 5, col 58 of module M: 2",
+      ],
+    ],
+    [
+      "IsFiniteSet(UNION {r \\in SUBSET {1, 2} : r # {2}})",
+      [
+        "line 5, col 9 to line 5, col 63 of module M: 2",
+        "|line 5, col 14 to line 5, col 63 of module M: 2",
+        "||line 5, col 26 to line 5, col 62 of module M: 2",
+        "|||line 5, col 32 to line 5, col 62 of module M: 2:8",
+        "||||line 5, col 55 to line 5, col 61 of module M: 8",
+        "||||line 5, col 39 to line 5, col 51 of module M: 2",
+      ],
+    ],
+    [
+      "IsFiniteSet(UNION UNION {{r \\in SUBSET {{1}, {2}} : r # {}}, {{3}}})",
+      [
+        "line 5, col 9 to line 5, col 81 of module M: 2",
+        "|line 5, col 14 to line 5, col 81 of module M: 2",
+        "||line 5, col 26 to line 5, col 80 of module M: 2",
+        "|||line 5, col 32 to line 5, col 80 of module M: 2",
+        "||||line 5, col 38 to line 5, col 80 of module M: 2:16",
+        "|||||line 5, col 39 to line 5, col 72 of module M: 2:22",
+        "||||||line 5, col 66 to line 5, col 71 of module M: 16",
+        "||||||line 5, col 46 to line 5, col 62 of module M: 2",
+        "|||||line 5, col 75 to line 5, col 79 of module M: 2:4",
+        "||||||line 5, col 76 to line 5, col 78 of module M: 2",
+      ],
+    ],
+  ])(
+    "charges the elements IsFiniteSet draws from a UNION once under coverage, as TLC does for %s",
+    async (value, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers, FiniteSets\nVARIABLE x\nInit == x = 0\nNext == x' = ${value}\n====`,
+        "INIT Init\nNEXT Next",
+      );
+      expect(lines?.at(-1)).toEqual(expected);
+    },
+  );
+
   it("charges the element IsFiniteSet(UNION {1, 2}) draws before it fails, as TLC's UnionValue#isFinite does", async () => {
     const lines = await getCoverageLines(
       "---- MODULE M ----\nEXTENDS Integers, FiniteSets\nVARIABLE x\nS == {1, 2, 3}\nT == 1..2\nInit == x = IsFiniteSet(UNION {1, 2})\nNext == UNCHANGED x\n====",
