@@ -95,6 +95,9 @@ jobs:
         run: pnpm run typecheck:packages
       - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm run check
+      - name: JS.tla matches its parts
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: bun packages/tla-ts/scripts/build-ecmascript.ts && git diff --exit-code -- packages/tla-ts/ecmascript
 
   push-checks:
     name: build, typecheck and lint on main
