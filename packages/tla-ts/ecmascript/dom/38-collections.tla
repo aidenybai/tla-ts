@@ -89,9 +89,13 @@ NamedNodeMap_removeNamedItemNS(s, this, a) ==
   LET element == WebMapped(s, this) IN WebTakeAttr(s, element, WebAttrAt(s, element, WebNamespace(a[1]), a[2].value))
 \* Sets an attribute, and returns the one it replaces or Null.
 WebSetAttrNode(s, element, node) ==
+  LET attr == O(s, node).slots
+      got == TrustValue(s, element, attr.ns, attr.local, Str(WebAttrValue(s, node)))
+  IN IF IsAbrupt(got) THEN got ELSE WebPlaceAttrNode(got.s, element, node, Val(got).value)
+WebPlaceAttrNode(s, element, node, value) ==
   LET slots == O(s, node).slots
       i == WebAttrAt(s, element, slots.ns, slots.local)
-      attr == [ns |-> slots.ns, prefix |-> slots.prefix, local |-> slots.local, name |-> slots.name, value |-> WebAttrValue(s, node), node |-> node]
+      attr == [ns |-> slots.ns, prefix |-> slots.prefix, local |-> slots.local, name |-> slots.name, value |-> value, node |-> node]
       Own(state) == SetSlots(state, node, [element |-> element, doc |-> O(state, element).slots.doc])
   IN CASE slots.element \notin {Null, element} -> WebThrow(s, "InUseAttributeError")
        [] slots.element = element -> Ok(s, node)

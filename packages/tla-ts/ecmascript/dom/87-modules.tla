@@ -7,7 +7,7 @@ WebParseModule(s, source) == Assert(FALSE, "tla-ts can't parse a module script w
 ScriptPlain == [url |-> Absent, base |-> Absent, isMuted |-> FALSE, credentials |-> N("same-origin"), policy |-> <<>>]
 ScriptHostOf(s, script) ==
   [base |-> IF script.isMuted THEN WebParseUrl(N("about:blank"), Empty).url ELSE IF script.base # Absent THEN script.base ELSE IF script.url = Absent THEN WebBaseUrl(s, WebPage(s).document) ELSE WebParseUrl(script.url, Empty).url,
-   credentials |-> script.credentials, policy |-> script.policy]
+   credentials |-> script.credentials, policy |-> script.policy] @@ CspTrust(script)
 \* Keeps the host fields of the classic script in a file as it starts to run.
 WebKnowScript(s, file) ==
   LET key == <<s.realmId, file>>
@@ -123,11 +123,11 @@ ScriptMergeMap(s, new) ==
       others == SelectSeq(old.scopes, LAMBDA x : \A y \in Range(scopes) : y[1] # x[1])
   IN SetWebPage(s, [importMap |-> [imports |-> Merge(imports, old.imports), scopes |-> ScriptOrder(scopes \o others), integrity |-> Merge(new.integrity, old.integrity)]])
 ScriptRegisterMap(s, element) ==
-  LET r == ScriptParseMap(s, WebChildText(s, element), WebBaseUrl(s, O(s, element).slots.doc)) IN
+  LET r == ScriptParseMap(s, TrustScriptText(s, element), WebBaseUrl(s, O(s, element).slots.doc)) IN
   IF IsAbrupt(r) THEN WebReport(r.s, r.c.value) ELSE ScriptMergeMap(r.s, Val(r))
 \* Speculation rules, which this host reads but never acts on.
 ScriptRegisterRules(s, element) ==
-  LET parsed == JSONParse(s, Str(WebChildText(s, element)), Undefined)
+  LET parsed == JSONParse(s, Str(TrustScriptText(s, element)), Undefined)
       bad == ThrowTypeError(parsed.s)
   IN IF IsAbrupt(parsed) THEN WebReport(parsed.s, parsed.c.value) ELSE IF ~ScriptIsMap(parsed.s, Val(parsed)) THEN WebReport(bad.s, bad.c.value) ELSE parsed.s
 
@@ -147,7 +147,7 @@ ScriptAccept(destination) ==
 ScriptQuery(s, url, options) ==
   [urls |-> <<url>>, method |-> N("GET"), list |-> <<<<N("Accept"), ScriptAccept(options.destination)>>>>, body |-> Absent, hasSource |-> TRUE, mode |-> options.mode, credentials |-> options.credentials, cache |-> N("default"),
    redirect |-> N("follow"), referrer |-> options.referrer, policy |-> IF options.policy = <<>> THEN NetPagePolicy(s) ELSE options.policy, destination |-> options.destination, integrity |-> options.integrity,
-   keepalive |-> FALSE, origin |-> WebOriginUrl(s), taint |-> "basic", isTainted |-> FALSE, isUntimed |-> FALSE, isPassword |-> FALSE, isUpload |-> FALSE, count |-> 0, inFlight |-> 0]
+   keepalive |-> FALSE, origin |-> WebOriginUrl(s), taint |-> "basic", isTainted |-> FALSE, isUntimed |-> FALSE, isPassword |-> FALSE, isUpload |-> FALSE, count |-> 0, inFlight |-> 0] @@ CspTrust(options)
 \* Fetches a file at a time, as [s, r, ready], with all of its bytes.
 ScriptGet(s, url, options, start) ==
   LET got == NetFetch(SetWebState(s, [netDelay |-> 0]), ScriptQuery(s, url, options))
@@ -168,7 +168,7 @@ ScriptFetch(s, url, type, options, start) ==
       isRight == CASE type = <<>> -> essence \in WebScriptTypes [] type = N("json") -> ScriptIsJson(essence) [] type = N("css") -> essence = N("text/css") [] OTHER -> TRUE
       tokens == NetTokens(got.r.list, N("referrer-policy"))
       policy == IF tokens = Absent THEN options.policy ELSE NetPolicyIn(tokens, options.policy)
-      host == [base |-> got.r.urls[Len(got.r.urls)], credentials |-> options.credentials, policy |-> policy]
+      host == [base |-> got.r.urls[Len(got.r.urls)], credentials |-> options.credentials, policy |-> policy] @@ CspTrust(options)
       made == ScriptCreate(got.s, type, WebUtf8Decode(got.r.bytes), host, got.ready)
       \* A fetch that others join before it fails.
       Fail(end) == LET ready == IF end = start THEN end + 1 ELSE end IN [s |-> SetWebPage(got.s, [modules |-> (key :> [m |-> 0, error |-> Absent, ready |-> ready]) @@ known]), entry |-> Absent, ready |-> ready]
@@ -191,7 +191,7 @@ ScriptCheck(s, base, requests) ==
   ELSE IF IsAbrupt(url) THEN url ELSE IF ~ScriptAllows(Head(requests)) THEN ThrowTypeError(url.s) ELSE ScriptCheck(url.s, base, Tail(requests))
 ScriptOptions(s, host, url, type) ==
   [credentials |-> host.credentials, policy |-> host.policy, referrer |-> WebWriteUrl(host.base), integrity |-> ScriptIntegrity(s, url),
-   destination |-> CASE type = N("css") -> N("style") [] type = N("json") -> N("json") [] type = N("text") -> N("text") [] OTHER -> N("script")]
+   destination |-> CASE type = N("css") -> N("style") [] type = N("json") -> N("json") [] type = N("text") -> N("text") [] OTHER -> N("script")] @@ CspTrust(host)
 WebLoadImported(s, m, request) ==
   LET record == ModuleAt(s, m)
       checked == IF request = record.requests[1] THEN ScriptCheck(s, record.host.base, record.requests) ELSE Ok(s, Empty)
@@ -218,7 +218,7 @@ ScriptElementOptions(s, element) ==
   LET shared == WebAttrOrAbsent(s, element, N("crossorigin"))
       policy == WebLower(WebAttrOr(s, element, N("referrerpolicy"), <<>>))
   IN [credentials |-> IF shared # Absent /\ (IF shared = Absent THEN FALSE ELSE WebLower(shared) = N("use-credentials")) THEN N("include") ELSE N("same-origin"),
-      policy |-> IF policy \in NetPolicies THEN policy ELSE <<>>, integrity |-> WebAttrOr(s, element, N("integrity"), <<>>), referrer |-> N("about:client"), destination |-> N("script")]
+      policy |-> IF policy \in NetPolicies THEN policy ELSE <<>>, integrity |-> WebAttrOr(s, element, N("integrity"), <<>>), referrer |-> N("about:client"), destination |-> N("script")] @@ CspTrustOf(s, element)
 ScriptLoadModule(s, element, url) ==
   LET options == ScriptElementOptions(s, element)
       now == WebState(s).time
@@ -227,8 +227,8 @@ ScriptLoadModule(s, element, url) ==
   IN IF got.entry = Absent THEN [s |-> got.s, result |-> Absent, ready |-> got.ready] ELSE graph
 ScriptInlineModule(s, element) ==
   LET options == ScriptElementOptions(s, element)
-      host == [base |-> WebBaseUrl(s, O(s, element).slots.doc), credentials |-> options.credentials, policy |-> options.policy]
-      made == ScriptCreate(s, <<>>, WebChildText(s, element), host, WebState(s).time)
+      host == [base |-> WebBaseUrl(s, O(s, element).slots.doc), credentials |-> options.credentials, policy |-> options.policy] @@ CspTrust(options)
+      made == ScriptCreate(s, <<>>, TrustScriptText(s, element), host, WebState(s).time)
   IN ScriptGraph(made.s, made.entry)
 ScriptPrepareModule(s, element, isParserInserted, isAsync) ==
   LET src == WebAttrOrAbsent(s, element, N("src"))
@@ -253,7 +253,7 @@ ScriptRunOrdered(s) ==
 \* Runs a module script (§8.1.4.4), reporting what its promise rejects with.
 ScriptRunModule(s, result) ==
   LET host == ModuleAt(s, result.m).host
-      begun == SetWebState(s, [script |-> [url |-> WebWriteUrl(host.base), base |-> host.base, isMuted |-> FALSE, credentials |-> host.credentials, policy |-> host.policy]])
+      begun == SetWebState(s, [script |-> [url |-> WebWriteUrl(host.base), base |-> host.base, isMuted |-> FALSE, credentials |-> host.credentials, policy |-> host.policy] @@ CspTrust(host)])
       r == IF result.error # Empty THEN LET p == StreamRejected(s, result.error) IN Ok(p.s, p.v) ELSE ModuleEvaluate(begun, result.m)
   IN Ok(StreamUpon(r.s, Val(r), "nothing", "moduleFailed", Empty), Undefined)
 

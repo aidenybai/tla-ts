@@ -458,11 +458,11 @@ FetchResponse(s, r) ==
 WebFetched(s, task) ==
   LET tasks == SelectSeq(WebState(s).tasks, LAMBDA x : x.task.kind = "fetchGot" /\ x.page = s.realmId)
       inFlight == WebFold(LAMBDA acc, x : acc + x.task.size, 0, tasks)
-      got == NetFetch(SetWebState(s, [netDelay |-> 0]), [task.plan EXCEPT !.inFlight = inFlight])
+      got == NetFetch(SetWebState(s, [netDelay |-> 0, isHeld |-> FALSE]), [task.plan EXCEPT !.inFlight = inFlight])
       size == IF task.plan.keepalive /\ task.plan.body # Absent THEN Len(task.plan.body) ELSE 0
       later == [kind |-> "fetchGot", cell |-> task.cell, r |-> got.r, size |-> size, start |-> WebNowNumber(s), url |-> task.plan.urls[1], initiator |-> N("fetch")]
       delay == WebState(got.s).netDelay
-  IN IF Slots(s, task.cell).isDone THEN s ELSE IF delay = 0 THEN WebFetchGot(got.s, later) ELSE WebAddTimer(got.s, NumFromInt(delay), later).s
+  IN IF Slots(s, task.cell).isDone THEN s ELSE IF WebState(got.s).isHeld THEN NetHold(s, task) ELSE IF delay = 0 THEN WebFetchGot(got.s, later) ELSE WebAddTimer(got.s, NumFromInt(delay), later).s
 WebFetchGot(s, got) ==
   LET response == FetchResponse(s, got.r)
       e == StreamTypeError(s)

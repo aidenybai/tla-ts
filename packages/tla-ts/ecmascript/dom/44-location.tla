@@ -13,7 +13,7 @@ WebBaseUrl(s, doc) ==
   LET bases == WebBaseElement(s, doc)
       fallback == WebFallbackBaseUrl(s, doc)
       parsed == WebParseUrl(WebAttrOrAbsent(s, bases[1], N("href")), fallback)
-  IN IF bases = <<>> THEN fallback
+  IN IF bases = <<>> THEN fallback ELSE IF WebFlag(s, bases[1], "isRefused") THEN fallback
      ELSE IF ~parsed.ok \/ parsed.url.scheme \in {N("data"), N("javascript")} THEN fallback ELSE parsed.url
 \* Parses a URL whose query is in the encoding of a document (HTML §2.4.2).
 WebEncodingParse(s, doc, units) ==
@@ -31,7 +31,9 @@ WebEncodingParse(s, doc, units) ==
 Node_get_baseURI(s, this) ==
   Ok(s, Str(WebWriteUrl(WebBaseUrl(s, O(s, this).slots.doc))))
 
-Window_get_location(s, this) == WebSame(s, Intrinsic(s, "GlobalObject"), "location", "Location", <<>>)
+Window_get_location(s, this) ==
+  LET made == WebSame(s, Intrinsic(s, "GlobalObject"), "location", "Location", <<>>) IN
+  IF WebState(s).hasForeign /\ O(made.s, Val(made)).class # "exotic" THEN Ok(NavLook(made.s), Val(made)) ELSE made
 Window_set_location(s, this, v) == WebLocationTo(s, v)
 Document_get_location(s, this) == IF WebIsActive(s, this) THEN WebInPage(s, WebPageOf(s, this), LAMBDA t : Window_get_location(t, this)) ELSE Ok(s, Null)
 Document_set_location(s, this, v) == IF WebIsActive(s, this) THEN WebInPage(s, WebPageOf(s, this), LAMBDA t : WebLocationTo(t, v)) ELSE Ok(s, Undefined)

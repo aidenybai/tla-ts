@@ -3230,13 +3230,8 @@
   },
   "reporting": {
     "members": 4,
-    "implemented": 0,
-    "missing": [
-      "ReportingObserver.constructor",
-      "ReportingObserver.observe",
-      "ReportingObserver.disconnect",
-      "ReportingObserver.takeRecords"
-    ]
+    "implemented": 4,
+    "missing": []
   },
   "requestidlecallback": {
     "members": 4,
@@ -3690,30 +3685,8 @@
   },
   "trusted-types": {
     "members": 21,
-    "implemented": 0,
-    "missing": [
-      "TrustedHTML.stringifier",
-      "TrustedHTML.toJSON",
-      "TrustedScript.stringifier",
-      "TrustedScript.toJSON",
-      "TrustedScriptURL.stringifier",
-      "TrustedScriptURL.toJSON",
-      "TrustedTypePolicyFactory.createPolicy",
-      "TrustedTypePolicyFactory.isHTML",
-      "TrustedTypePolicyFactory.isScript",
-      "TrustedTypePolicyFactory.isScriptURL",
-      "TrustedTypePolicyFactory.emptyHTML",
-      "TrustedTypePolicyFactory.emptyScript",
-      "TrustedTypePolicyFactory.getAttributeType",
-      "TrustedTypePolicyFactory.getPropertyType",
-      "TrustedTypePolicyFactory.defaultPolicy",
-      "TrustedTypePolicy.name",
-      "TrustedTypePolicy.createHTML",
-      "TrustedTypePolicy.createScript",
-      "TrustedTypePolicy.createScriptURL",
-      "TrustedTypePolicy.createParserOptions",
-      "WindowOrWorkerGlobalScope.trustedTypes"
-    ]
+    "implemented": 21,
+    "missing": []
   },
   "ua-client-hints": {
     "members": 6,

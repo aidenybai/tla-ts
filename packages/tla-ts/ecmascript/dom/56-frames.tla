@@ -30,7 +30,7 @@ WebOpenPage(s, container, opener, name) ==
       id == Len(s1.realms)
       cell == WebPageCell(s1, id)
       flags == NavContainerFlags(s, container)
-      s2 == SetO(s1, cell, [O(s1, cell) EXCEPT !.slots = [container |-> container, opener |-> opener, name |-> name, born |-> WebState(s).time, was |-> container, flags |-> flags, isOpened |-> container = Null,
+      s2 == SetO(s1, cell, [O(s1, cell) EXCEPT !.slots = [container |-> container, opener |-> opener, name |-> name, born |-> WebState(s).time, was |-> container, flags |-> flags, csp |-> WebPage(s).csp, isOpened |-> container = Null,
                                                     isSecure |-> WebIsSecure(s), first |-> IF container = Null THEN 0 ELSE SelectSeq(WebHistoryOf(s), LAMBDA x : x.doc = WebPage(s).document)[1].step,
                                                     origin |-> IF "origin" \in flags THEN NavOpaque(id) ELSE WebPage(s).origin, domain |-> IF "origin" \in flags THEN Absent ELSE WebPage(s).domain] @@ WebPageStart])
       doc == WebNewPageDocument(EnterRealm(s2, id), N("about:blank"))
@@ -105,7 +105,7 @@ HTMLIFrameElement_getSVGDocument(s, this, a) == Ok(s, Null)
 HTMLFrameElement_get_contentDocument(s, this) == WebFrameDocument(s, this)
 HTMLFrameElement_get_contentWindow(s, this) == WebFrameWindow(s, this)
 HTMLIFrameElement_get_srcdoc(s, this) == Ok(s, Str(WebAttrOr(s, this, N("srcdoc"), <<>>)))
-HTMLIFrameElement_set_srcdoc(s, this, v) == WebSetText(s, this, N("srcdoc"), HtmlMarkup(v))
+HTMLIFrameElement_set_srcdoc(s, this, v) == TrustThen(s, WebHomeOf(s, this), "TrustedHTML", v, N("HTMLIFrameElement srcdoc"), LAMBDA t, text : WebSetText(t, this, N("srcdoc"), text.value))
 
 \* A Window's relations to others (§7.2.2).
 WebParentPage(s, id) == LET container == WebPageAt(s, id).container IN IF container = Null THEN id ELSE WebPageOfNode(s, container)

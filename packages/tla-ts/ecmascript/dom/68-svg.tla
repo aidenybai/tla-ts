@@ -224,9 +224,12 @@ SVGAnimatedString_get(s, this, name) ==
       i == IF slots.name = "href" THEN SvgHref(s, slots.element) ELSE 0
   IN Ok(s, Str(IF i = 0 THEN WebAttrOf(s, slots.element, slots.local) ELSE O(s, slots.element).slots.attrs[i].value))
 SVGAnimatedString_set(s, this, name, v) ==
+  LET slots == O(s, this).slots IN
+  IF slots.name = "href" /\ WebIs(s, slots.element, "SVGScriptElement") THEN TrustThen(s, WebHomeOf(s, this), "TrustedScriptURL", v, N("SVGScriptElement href"), LAMBDA t, text : SvgSetText(t, this, text.value))
+  ELSE SvgSetText(s, this, TrustUnits(s, v))
+SvgSetText(s, this, text) ==
   LET slots == O(s, this).slots
       i == IF slots.name = "href" THEN SvgHref(s, slots.element) ELSE 0
-      text == IF "value" \in DOMAIN v THEN v.value ELSE WebStopWhere("a TrustedScriptURL in SVG")
   IN Ok(IF i = 0 THEN WebPutAttr(s, slots.element, Null, Null, slots.local, text) ELSE WebChangeAttr(s, slots.element, i, text), Undefined)
 WebSlots_SVGAnimatedString == {"baseVal", "animVal"}
 WebSlots_SVGAnimatedBoolean == {"baseVal", "animVal"}

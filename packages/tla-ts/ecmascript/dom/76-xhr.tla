@@ -85,7 +85,7 @@ XMLHttpRequest_send(s, this, a) ==
      ELSE IF ~IsOn(s3) THEN Ok(s3, Undefined)
      ELSE Ok(XhrTimer(WebAddTimer(s3, NumFromInt(0), [kind |-> "xhr", xhr |-> this, fetch |-> fetch.v, plan |-> plan]).s, this), Undefined)
 XhrWait(s, this, plan) ==
-  LET got == NetFetch(SetWebState(s, [netDelay |-> 0]), plan)
+  LET got == NetFetch(SetWebState(s, [netDelay |-> 0]), [waited |-> 1000000] @@ plan)
       s1 == SetWebState(got.s, [time |-> WebState(got.s).time + WebState(got.s).netDelay + (IF got.r.kind = "error" THEN 0 ELSE IF got.r.rest = Absent THEN 0 ELSE got.r.rest.end.at)])
       failed == SetSlots(s1, this, [state |-> 4, isSent |-> FALSE, response |-> XhrNoResponse, fetch |-> 0])
       rest == IF got.r.kind = "error" THEN Absent ELSE got.r.rest
@@ -94,11 +94,11 @@ XhrWait(s, this, plan) ==
   IN IF got.r.kind = "error" \/ isBroken THEN WebThrow(failed, "NetworkError") ELSE Ok(XhrFinish(SetSlots(s1, this, [response |-> got.r, bytes |-> bytes]), this), Undefined)
 XhrRun(s, task) ==
   LET this == task.xhr
-      got == NetFetch(SetWebState(s, [netDelay |-> 0]), task.plan)
+      got == NetFetch(SetWebState(s, [netDelay |-> 0, isHeld |-> FALSE]), task.plan)
       later == [kind |-> "xhrGot", xhr |-> this, fetch |-> task.fetch, r |-> got.r, sent |-> IF got.r.kind = "error" \/ task.plan.body = Absent THEN Absent ELSE Len(task.plan.body),
                 start |-> WebNowNumber(s), url |-> task.plan.urls[1], initiator |-> N("xmlhttprequest")]
       delay == WebState(got.s).netDelay
-  IN IF Xhr(s, this).fetch # task.fetch THEN s ELSE IF delay = 0 THEN XhrGot(got.s, later) ELSE WebAddTimer(got.s, NumFromInt(delay), later).s
+  IN IF Xhr(s, this).fetch # task.fetch THEN s ELSE IF WebState(got.s).isHeld THEN NetHold(s, task) ELSE IF delay = 0 THEN XhrGot(got.s, later) ELSE WebAddTimer(got.s, NumFromInt(delay), later).s
 XhrLength(r) == LET length == FetchGet(r.list, N("content-length")) IN IF length = Absent THEN 0 ELSE IF WebDigitsOf(length) < 0 THEN 0 ELSE WebDigitsOf(length)
 \* The body counts as sent when the answer comes.
 XhrSent(s, got) ==
@@ -200,7 +200,7 @@ XhrDocument(s, this) ==
       text == EncodingText(slots.bytes, IF declared = Absent THEN "UTF-8" ELSE declared)
       url == WebWriteUrl(slots.response.urls[Len(slots.response.urls)])
       doc == WebNewDocument(s, "Document", "html", N("text/html"), url)
-      parsed == IF isHtml THEN [s |-> HtmlParse(HtmlNewParser(doc.s, doc.v, HtmlMarkup(Str(text)))).s, v |-> doc.v] ELSE XmlDocument(s, text, MimeEssence(mime), url)
+      parsed == IF isHtml THEN [s |-> HtmlParse(HtmlNewParser(doc.s, doc.v, text)).s, v |-> doc.v] ELSE XmlDocument(s, text, MimeEssence(mime), url)
   IN IF slots.response.bytes = Absent \/ ~(isHtml \/ MimeIsXml(mime)) \/ (isHtml /\ slots.type = EmptyStr) THEN Ok(s, Null)
      ELSE Ok(SetSlots(parsed.s, this, [object |-> parsed.v]), parsed.v)
 XMLHttpRequest_get_responseXML(s, this) ==

@@ -131,9 +131,12 @@ MarkupWrite(s, this, units) ==
        [] isIgnored -> Ok(s, Undefined)
        [] IsAbrupt(opened) -> opened
        [] OTHER -> Ok(MarkupFeed(opened.s, this, units), Undefined)
-MarkupText(list) == ConcatMap(list, LAMBDA v : v.value)
-Document_write(s, this, a) == MarkupWrite(s, this, MarkupText(a[1]))
-Document_writeln(s, this, a) == MarkupWrite(s, this, Append(MarkupText(a[1]), 10))
+MarkupWriteAll(s, this, list, sink, end) ==
+  LET text == Str(ConcatMap(list, LAMBDA v : TrustUnits(s, v)))
+      got == IF \A i \in DOMAIN list : IsObject(list[i]) THEN Ok(s, text) ELSE TrustString(s, WebHomeOf(s, this), "TrustedHTML", text, sink)
+  IN IF IsAbrupt(got) THEN got ELSE MarkupWrite(got.s, this, Val(got).value \o end)
+Document_write(s, this, a) == MarkupWriteAll(s, this, a[1], N("Document write"), <<>>)
+Document_writeln(s, this, a) == MarkupWriteAll(s, this, a[1], N("Document writeln"), <<10>>)
 \* Stops a document's parser, whose document is then as complete as it gets.
 MarkupAbort(s, doc) ==
   LET p == MarkupParser(s, doc) IN

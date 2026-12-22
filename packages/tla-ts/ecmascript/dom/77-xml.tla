@@ -207,7 +207,7 @@ XmlBuildWith(s, parent, events, isPage) ==
                       [] event.k = "section" -> WebNewNode(acc.s, "CDATASection", doc, [data |-> event.text])
                       [] event.k = "instruction" -> WebNewNode(acc.s, "ProcessingInstruction", doc, [piTarget |-> event.name, data |-> event.text])
                       [] event.k = "type" -> WebNewDoctype(acc.s, doc, event.name, event.publicId, event.systemId)
-        IN CASE event.k = "close" -> [s |-> IF OwnScript(acc.s, top) THEN WebPrepareScript(WebCheckpoint(acc.s), top) ELSE acc.s, stack |-> SubSeq(acc.stack, 1, Len(acc.stack) - 1)]
+        IN CASE event.k = "close" -> [s |-> IF OwnScript(acc.s, top) THEN WebPrepareScript(WebCheckpoint(TrustParsed(acc.s, top)), top) ELSE TrustParsed(acc.s, top), stack |-> SubSeq(acc.stack, 1, Len(acc.stack) - 1)]
              [] event.k = "open" -> [s |-> WebInsert(named, element.v, top, Null), stack |-> Append(acc.stack, Home(named, element.v))]
              [] OTHER -> [acc EXCEPT !.s = WebInsert(node.s, node.v, top, Null)]
   IN WebFold(Step, [s |-> s, stack |-> <<parent>>], events).s

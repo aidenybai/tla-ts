@@ -189,6 +189,6 @@ ServerPages(request, store, q, path) ==
        [] Is(N("/text-module/referrer-checker.py")) -> ServerReply(store, 200, ServerPlain \o star, referrer)
        [] Is(N("/serve-js-then-text.py")) ->
             ServerTwice(store, Given(N("key")), LAMBDA kept : ServerReply(kept, 200, <<<<N("Content-Type"), N("application/javascript")>>>>, N("export default 'world';")), LAMBDA kept : ServerReply(kept, 200, ServerPlain, N("hello")))
-       [] path = N("/common/security-features/subresource/script.py") ->
-            ServerReply(store, 200, <<<<N("Content-Type"), N("application/javascript")>>, <<N("Cache-Control"), N("no-cache; must-revalidate")>>>> \o star, N("postMessage({\n  \"headers\": ") \o ServerHeadersJson(request) \o N("\n}, \"*\");\n"))
+       [] path = N("/common/security-features/scope/document.py") -> SecurityScope(request, store, q)
+       [] FetchStarts(path, N("/common/security-features/subresource/")) -> SecurityAnswer(request, store, q, WebFrom(path, 39))
        [] OTHER -> [response |-> Absent, store |-> store]

@@ -683,8 +683,8 @@ HtmlTextMode(h, t) ==
   IN
   CASE t.type = "chars" -> HtmlAddText(h, t.data)
     [] t.type = "eof" -> HtmlDispatch(IF node.tag = "script" THEN [popped EXCEPT !.s = SetSlots(@, node.el, [isStarted |-> TRUE, isUnclosed |-> TRUE])] ELSE popped, t)
-    [] node.tag = "script" /\ h.context # Absent /\ h.runs = Null -> [popped EXCEPT !.s = SetSlots(@, node.el, [isStarted |-> TRUE])]
-    [] node.tag = "script" -> HtmlRunScript([popped EXCEPT !.s = WebCheckpoint(@)], node.el)
+    [] node.tag = "script" /\ h.context # Absent /\ h.runs = Null -> [popped EXCEPT !.s = SetSlots(TrustParsed(@, node.el), node.el, [isStarted |-> TRUE])]
+    [] node.tag = "script" -> HtmlRunScript([popped EXCEPT !.s = WebCheckpoint(TrustParsed(@, node.el))], node.el)
     [] OTHER -> HtmlAs(HtmlPop(h), h.return)
 
 \* Tables (§13.2.6.4.9 to §13.2.6.4.15).
@@ -835,7 +835,8 @@ HtmlForeignEnd(h, t, i) ==
     [] OTHER -> HtmlForeignEnd(h, t, i - 1)
 HtmlForeignScript(h) ==
   LET element == HtmlCurrent(h).el
-      popped == HtmlPop(HtmlFlush(h))
+      closed == HtmlPop(HtmlFlush(h))
+      popped == [closed EXCEPT !.s = TrustParsed(@, element)]
   IN IF h.context # Absent /\ h.runs = Null THEN [popped EXCEPT !.s = SetSlots(@, element, [isStarted |-> TRUE])] ELSE HtmlRunScript([popped EXCEPT !.s = WebCheckpoint(@)], element)
 HtmlForeign(h, t) ==
   CASE t.type = "chars" ->

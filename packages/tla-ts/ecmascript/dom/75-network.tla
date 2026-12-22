@@ -57,6 +57,8 @@ NetReferrer(s, q, url) ==
 
 \* Main fetch (§4.1), of which NetFetch is the steps for a request's first URL.
 \* The response's timing is what Resource Timing shows of it.
+\* Asks for a task's plan again later, where the server holds its answer back.
+NetHold(s, task) == LET waited == WebFieldOr(task.plan, "waited", 0) + 500 IN WebAddTimer(s, NumFromInt(500), [task EXCEPT !.plan = [waited |-> waited] @@ @]).s
 NetFetch(s, q) ==
   LET got == NetVerified(NetMain(s, q), q)
       mime == FetchMime(got.r.list)
@@ -80,13 +82,16 @@ NetFiltered(q, r) ==
       isEmpty == q.method = N("HEAD") \/ r.status \in {101, 103, 204, 205, 304}
   IN IF r.kind \in {"opaque", "opaqueredirect"} THEN [r EXCEPT !.status = 0, !.text = <<>>, !.list = <<>>, !.bytes = Absent, !.urls = IF r.kind = "opaque" THEN <<>> ELSE @]
      ELSE [r EXCEPT !.list = SelectSeq(@, IsOpen), !.bytes = IF isEmpty THEN Absent ELSE @]
-NetMain(s, given) ==
-  LET url == NetUrl(given)
+NetMain(state, asked) ==
+  LET checked == CspRequest(state, asked)
+      s == checked.s
+      given == CspUpgraded(state, asked)
+      url == NetUrl(given)
       policed == IF given.policy = <<>> THEN [given EXCEPT !.policy = NetPagePolicy(s)] ELSE given
       q == [policed EXCEPT !.referrer = NetReferrer(s, policed, url)]
       isUnsafe == q.isUpload \/ q.method \notin {N("GET"), N("HEAD"), N("POST")} \/ NetUnsafeNames(q.list) # <<>>
       isMixed == NetIsHttp(url) /\ q.origin.scheme = N("https") /\ ~NetIsSafeOrigin(url)
-  IN CASE NetIsHttp(url) /\ (FetchHasBadPort(url) \/ isMixed) -> NetFail(s)
+  IN CASE checked.isBlocked \/ (NetIsHttp(url) /\ (FetchHasBadPort(url) \/ isMixed)) -> NetFail(s)
        [] url.scheme = N("data") \/ q.mode = N("navigate") \/ (q.taint = "basic" /\ NetIsSame(url, q.origin)) -> NetScheme(s, [q EXCEPT !.taint = "basic"])
        [] q.mode = N("same-origin") -> NetFail(s)
        [] q.mode = N("no-cors") -> IF q.redirect # N("follow") THEN NetFail(s) ELSE NetScheme(s, [q EXCEPT !.taint = "opaque"])
@@ -244,10 +249,11 @@ NetSend(s, q) ==
       sent == [i \in DOMAIN list |-> <<list[i][1], FetchGet(list, WebLower(list[i][1]))>>]
       IsFirst(i) == \A j \in 1..(i - 1) : WebLower(list[j][1]) # WebLower(list[i][1])
       firsts == SelectSeq([i \in DOMAIN list |-> i], IsFirst)
-      answer == WebAnswer([method |-> q.method, url |-> url, list |-> [i \in DOMAIN firsts |-> sent[firsts[i]]], body |-> IF q.body = Absent THEN <<>> ELSE q.body], WebState(s).hostStore)
+      answer == WebAnswer([method |-> q.method, url |-> url, list |-> [i \in DOMAIN firsts |-> sent[firsts[i]]], body |-> IF q.body = Absent THEN <<>> ELSE q.body, waited |-> WebFieldOr(q, "waited", 0)], WebState(s).hostStore)
       resource == WebResourceOf(url)
       delay == IF answer.response = Absent THEN 0 ELSE answer.response.delay
-      kept == SetWebState(s, [hostStore |-> answer.store, netDelay |-> WebState(s).netDelay + delay])
+      isHeld == IF answer.response = Absent THEN FALSE ELSE WebFieldOr(answer.response, "isHeld", FALSE)
+      kept == SetWebState(s, [hostStore |-> answer.store, netDelay |-> WebState(s).netDelay + delay, isHeld |-> isHeld])
       cookied == WebFold(LAMBDA acc, x : IF WebLower(x[1]) = N("set-cookie") THEN WebPutCookie(acc, url, x[2], TRUE) ELSE acc, kept, IF isIncluded THEN answer.response.list ELSE <<>>)
       From(state, r) == LET given == NetGive(state, q.taint, r.status, IF r.text = Absent THEN FetchStatusText(r.status) ELSE r.text, r.list, r.bytes, q.urls) IN [given EXCEPT !.r.rest = r.rest]
       isValidated == stored # Absent /\ (IF answer.response = Absent THEN FALSE ELSE answer.response.status = 304)

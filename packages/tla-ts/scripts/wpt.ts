@@ -1,4 +1,5 @@
 import { execFileSync, fork } from "node:child_process";
+import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { isUtf8 } from "node:buffer";
 import { existsSync, readFileSync, statSync } from "node:fs";
@@ -96,8 +97,24 @@ const PORTS = new Map([
 ]);
 
 // The substitutions that the tests' server makes in a file whose name has .sub.
-const getSubstitution = (expression: string) => {
+const getSubstitution = (expression: string, url: URL | undefined, path: string) => {
+  const variable = /^(?:\$(\w+)|(?:\$(\w+):)?uuid\(\))$/.exec(expression);
+  if (variable !== null) {
+    const digest = createHash("sha256").update(`${path} ${variable[1] ?? variable[2] ?? ""}`).digest("hex");
+    return digest.replace(/^(.{8})(.{4}).(.{3}).(.{3})(.{12}).*$/, "$1-$2-4$3-8$4-$5");
+  }
   const [name, ...keys] = expression.split(/[[\]]+/).filter((part) => part !== "");
+  if (name === "location" && url !== undefined) {
+    return new Map([
+      ["scheme", url.protocol.slice(0, -1)],
+      ["host", url.host],
+      ["hostname", url.hostname],
+      ["port", url.port],
+      ["server", url.origin],
+      ["path", url.pathname],
+      ["pathname", url.pathname],
+    ]).get(keys[0]);
+  }
   if (name === "host") return HOST;
   if (name === "ports") return PORTS.get(keys[0])?.[Number(keys[1])];
   if (name === "domains") return `${keys[0] ?? ""}.${HOST}`.replace(/^\./, "");
@@ -108,12 +125,12 @@ const getSubstitution = (expression: string) => {
 
 const readBytes = (path: string) => readFileSync(join(root, REWRITES.get(path) ?? path));
 
-const readSource = (path: string, charset = "utf-8") => {
+const readSource = (path: string, charset = "utf-8", url?: URL) => {
   const source = new TextDecoder(charset).decode(readBytes(path));
   return /\.sub\./.test(path)
     ? source.replaceAll(
         /\{\{([^}]+)\}\}/g,
-        (text, expression: string) => getSubstitution(expression) ?? text,
+        (text, expression: string) => getSubstitution(expression, url, path) ?? text,
       )
     : source;
 };
@@ -207,12 +224,14 @@ const readWholeResponse = (path: string, origin: string): PageResource => {
   };
 };
 
-const readHeaders = (path: string) =>
-  existsSync(join(root, `${path}.headers`))
-    ? [...readSource(`${path}.headers`).matchAll(/^([^:\n]+): *(.*)$/gm)].map(
+const readHeaders = (path: string) => {
+  const file = [`${path}.headers`, `${path}.sub.headers`].find((name) => existsSync(join(root, name)));
+  return file === undefined
+    ? undefined
+    : [...readSource(file, "utf-8", new URL(`http://${HOST}:8000/${path}`)).matchAll(/^([^:\n]+): *(.*)$/gm)].map(
         (match): [string, string] => [match[1], match[2].trim()],
-      )
-    : undefined;
+      );
+};
 
 const readResource = (path: string, origin: string): PageResource[] => {
   const extension = extname(path);
@@ -233,7 +252,9 @@ const readResource = (path: string, origin: string): PageResource[] => {
   const isMarkup = /\.(?:html?|svg|xhtml|xml)$/.test(path);
   if (!isMarkup && !isUtf8(readBytes(path))) return [{ url, type, source: readBytes(path), headers }];
   const charset = isMarkup ? getCharset(path, headers ?? []) : "utf-8";
-  return [{ url, type, source: readSource(path, charset), charset, headers }];
+  // The model's server answers for markup, whose location depends on the origin that asks.
+  const source = readSource(path, charset, isMarkup ? undefined : new URL(url));
+  return [{ url, type, source, charset, headers }];
 };
 
 const SUBDOMAINS = ["", "www.", "www1.", "www2."];
@@ -370,7 +391,12 @@ const getMarkup = (id: string) => {
     : source;
 };
 
-const SERVER_TEXT = ["wpt-server.tla", "wpt-server-xhr.tla", "wpt-server-pages.tla"]
+const SERVER_TEXT = [
+  "wpt-server.tla",
+  "wpt-server-xhr.tla",
+  "wpt-server-pages.tla",
+  "wpt-server-security.tla",
+]
   .map((name) => foldNames(readFileSync(join(CONFORMANCE_DIRECTORY, name), "utf8")))
   .join("\n");
 
@@ -398,7 +424,7 @@ const getPage = (id: string, learned: readonly PageResource[]): Page => {
     resources: [
       ...learned,
       ...getResources(id, source),
-      ...(existsSync(join(root, `${id}.headers`)) ? readResource(id, origin) : []),
+      ...(readHeaders(id) === undefined ? [] : readResource(id, origin)),
     ],
     origins: getOtherOrigins(origin),
     hostMessage: "an engine's message",

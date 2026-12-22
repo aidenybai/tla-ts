@@ -35,20 +35,24 @@ WebConnectScript(s, element) == WebInPage(s, WebPageOfNode(s, element), LAMBDA t
 WebConnectScriptIn(s, element) ==
   IF ~WebIsConnected(s, element) \/ WebFlag(s, element, "isParserInserted") THEN s ELSE WebPrepareScript(s, element)
 WebPrepareScript(s, element) ==
+  LET source == TrustScript(s, element) IN IF WebFlag(s, element, "isStarted") THEN s ELSE IF IsAbrupt(source) THEN source.s ELSE WebPrepareText(source.s, element, Val(source).value)
+WebPrepareText(s, element, source) ==
   LET slots == O(s, element).slots
       isParserInserted == WebFlag(s, element, "isParserInserted")
       isAsync == WebHasAttr(s, element, N("async"))
-      source == WebChildText(s, element)
       src == WebScriptSource(s, element)
       type == WebScriptType(s, element)
       s1 == IF isParserInserted THEN SetSlots(s, element, [isParserInserted |-> FALSE, isForcedAsync |-> ~isAsync]) ELSE s
       now == WebState(s).time
       isAway == WebSlotOr(s, element, "parserDoc", slots.doc) # slots.doc
-      s2 == SetSlots(s1, element, [isStarted |-> TRUE, preparedIn |-> slots.doc] @@ (IF isParserInserted THEN [isParserInserted |-> TRUE, isForcedAsync |-> FALSE] ELSE <<>>))
+      begun == SetSlots(s1, element, [isStarted |-> TRUE, preparedIn |-> slots.doc] @@ (IF isParserInserted THEN [isParserInserted |-> TRUE, isForcedAsync |-> FALSE] ELSE <<>>))
+      checked == IF src = Absent THEN CspInline(begun, "script", element, source) ELSE [s |-> begun, isBlocked |-> FALSE]
+      s2 == checked.s
   IN CASE WebFlag(s, element, "isStarted") -> s
        [] (src = Absent /\ source = <<>>) \/ ~WebIsConnected(s, element) \/ type = "none" -> s1
        [] \/ isAway \/ ~WebIsActive(s, slots.doc) \/ ~NavCanScript(s)
-          \/ type = "classic" /\ (WebHasAttr(s, element, N("nomodule")) \/ ~WebIsForWindow(s, element)) -> s2
+          \/ type = "classic" /\ (WebHasAttr(s, element, N("nomodule")) \/ ~WebIsForWindow(s, element)) -> begun
+       [] checked.isBlocked -> s2
        [] type = "module" -> ScriptPrepareModule(s2, element, isParserInserted, isAsync)
        [] type # "classic" /\ src # Absent -> WebQueueFire(s2, element, N("error"))
        [] type = "importmap" -> ScriptRegisterMap(s2, element)
@@ -66,17 +70,21 @@ WebLoadScript(s, element, url, isParserInserted, isAsync) ==
       known == WebResourceOf(url.url)
       isPlain == EncodingGet(WebAttrOr(s, element, N("charset"), <<>>)) \in {Absent, "UTF-8"}
       file == WebResourceAt(url.url)
-      resource == IF ~isPlain \/ file = Absent THEN Absent ELSE IF file.code = 0 /\ url.url.scheme # N("data") THEN Absent ELSE file
-      s1 == SetSlots(PerfFile(s, url.url, resource, N("script")), element, [isExternal |-> TRUE])
       isFar == WebWriteOrigin(url.url) # WebWriteOrigin(WebOriginUrl(s)) /\ url.url.scheme # N("data")
       isShared == WebHasAttr(s, element, N("crossorigin"))
+      options == ScriptElementOptions(s, element)
+      asked == [mode |-> IF isShared THEN N("cors") ELSE N("no-cors")] @@ (IF isShared THEN options ELSE [options EXCEPT !.credentials = N("include")])
+      query == ScriptQuery(s, url.url, asked)
+      isMoved == CspIsGated(s) /\ CspUpgraded(s, query) # query
+      resource == IF ~isPlain \/ file = Absent \/ isMoved THEN Absent ELSE IF file.code = 0 /\ (CspIsGated(s) \/ url.url.scheme # N("data")) THEN Absent ELSE file
+      policed == IF CspIsGated(s) THEN CspRequest(s, query) ELSE [s |-> s, isBlocked |-> FALSE]
+      s1 == SetSlots(IF policed.isBlocked THEN policed.s ELSE PerfFile(policed.s, url.url, resource, N("script")), element, [isExternal |-> TRUE])
       allowed == FetchGet(resource.list, N("access-control-allow-origin"))
       isRefused == isFar /\ isShared /\ (IF allowed = Absent THEN TRUE ELSE allowed # <<42>> /\ allowed # WebWriteOrigin(WebOriginUrl(s)))
-      options == ScriptElementOptions(s, element)
-      script == [url |-> WebWriteUrl(url.url), base |-> Absent, isMuted |-> isFar /\ ~isShared, credentials |-> options.credentials, policy |-> options.policy]
+      script == [url |-> WebWriteUrl(url.url), base |-> Absent, isMuted |-> isFar /\ ~isShared, credentials |-> options.credentials, policy |-> options.policy] @@ CspTrust(options)
       code == [kind |-> "classic", at |-> resource.code, text |-> resource.text, script |-> script]
       now == WebState(s).time
-      got == ScriptGet(s, url.url, [mode |-> IF isShared THEN N("cors") ELSE N("no-cors")] @@ (IF isShared THEN options ELSE [options EXCEPT !.credentials = N("include")]), now)
+      got == ScriptGet(s, url.url, asked, now)
       s2 == SetSlots(got.s, element, [isExternal |-> TRUE])
       mime == FetchMime(got.r.list)
       sentLabel == IF mime = Absent THEN Absent ELSE MimeParameter(mime, N("charset"))
@@ -88,7 +96,7 @@ WebLoadScript(s, element, url, isParserInserted, isAsync) ==
       sent == [kind |-> "classic", at |-> IF known = Absent THEN 0 ELSE IF known.text = text THEN known.code ELSE 0, text |-> text, script |-> [script EXCEPT !.url = IF isNear THEN WebWriteUrl(got.r.urls[Len(got.r.urls)]) ELSE @, !.isMuted = ~isNear]]
       failed == [kind |-> "failed"]
       isSent == resource = Absent
-      isBad == IF isSent THEN got.r = Absent \/ (IF got.r = Absent THEN TRUE ELSE got.r.status \notin 200..299) ELSE resource.status = 404 \/ isRefused
+      isBad == IF isSent THEN got.r = Absent \/ (IF got.r = Absent THEN TRUE ELSE got.r.status \notin 200..299) ELSE resource.status = 404 \/ isRefused \/ policed.isBlocked
       isInTurn == isParserInserted /\ ~isAsync
       ready == LET own == IF isSent THEN got.ready ELSE now IN IF isInTurn /\ doc = O(s, element).slots.doc THEN SheetsWait(s, doc, own) ELSE own
       state == IF isSent THEN s2 ELSE s1
@@ -108,10 +116,10 @@ WebExecuteScript(s, element, code) ==
       page == WebState(s).scriptPage
       isModule == code # Absent /\ (IF code = Absent THEN FALSE ELSE code.kind = "module")
       isFailed == code # Absent /\ (IF code = Absent THEN FALSE ELSE code.kind = "failed" \/ (isModule /\ (IF isModule THEN code.result = Absent ELSE FALSE)))
-      script == IF code = Absent THEN [ScriptPlain EXCEPT !.base = WebBaseUrl(s, doc)] ELSE IF isModule THEN ScriptPlain ELSE code.script
+      script == IF code = Absent THEN CspTrustOf(s, element) @@ [ScriptPlain EXCEPT !.base = WebBaseUrl(s, doc)] ELSE IF isModule THEN ScriptPlain ELSE code.script
       Ignore(t, n) == IF code = Absent THEN t ELSE SetSlots(t, doc, [ignoring |-> WebSlotOr(t, doc, "ignoring", 0) + n])
       s1 == WebEnterScript(SetWebPage(SetWebState(Ignore(s, 1), [scriptPage |-> s.realmId, script |-> script]), [currentScript |-> IF isModule THEN Null ELSE IF WebIsShadowRoot(s, WebRoot(s, element)) THEN Null ELSE element]))
-      r == IF isModule THEN ScriptRunModule(s1, code.result) ELSE IF code = Absent THEN EvalScript(s1, Str(WebChildText(s1, element))) ELSE IF code.at = 0 THEN EvalScript(s1, Str(code.text)) ELSE WebRunScript(s1, code.at)
+      r == IF isModule THEN ScriptRunModule(s1, code.result) ELSE IF code = Absent THEN EvalScript(s1, Str(TrustScriptText(s1, element))) ELSE IF code.at = 0 THEN EvalScript(s1, Str(code.text)) ELSE WebRunScript(s1, code.at)
       left == WebLeaveScript([r EXCEPT !.s = IF r.c.type = "throw" THEN WebReport(r.s, r.c.value) ELSE r.s])
       s2 == SetWebPage(SetWebState(Ignore(left.s, -1), [scriptPage |-> page, script |-> WebState(s).script]), [currentScript |-> old])
       isExternal == code # Absent /\ WebFlag(s, element, "isExternal")
@@ -142,12 +150,15 @@ WebLoadStyleIn(s, element) ==
       url == WebEncodingParse(s, O(s, element).slots.doc, href)
       type == WebLower(WebAttrOr(s, element, N("type"), N("text/css")))
       isSheet == N("stylesheet") \in rels
-      resource == IF isSheet THEN WebTextAt(url.url) ELSE WebResourceAt(url.url)
+      resource == IF CspIsGated(s) THEN Absent ELSE IF isSheet THEN WebTextAt(url.url) ELSE WebResourceAt(url.url)
       isPreload == N("preload") \in rels /\ WebLower(WebAttrOr(s, element, N("as"), <<>>)) \in WebPreloads
       isWanted == IF isSheet THEN type \in {<<>>, N("text/css")} /\ ~WebHasAttr(s, element, N("disabled")) /\ (N("alternate") \in rels => WebAttrOr(s, element, N("title"), <<>>) # <<>>) ELSE isPreload \/ N("prefetch") \in rels
       Loaded == IF resource.status # 200 \/ (isSheet /\ resource.type # N("text/css")) THEN N("error") ELSE N("load")
   IN CASE WebPageOfNode(s, element) = 0 -> s
-       [] ~WebIsHtml(s, element, {N("link")}) -> IF type \in {<<>>, N("text/css")} THEN WebQueueFire(s, element, N("load")) ELSE s
+       [] ~WebIsHtml(s, element, {N("link")}) ->
+            LET checked == CspInline(s, "style", element, WebChildText(s, element))
+                s1 == IF checked.isBlocked = WebFlag(s, element, "isRefused") THEN checked.s ELSE SetSlots(checked.s, element, [isRefused |-> checked.isBlocked])
+            IN IF type \in {<<>>, N("text/css")} THEN IF checked.isBlocked THEN s1 ELSE WebQueueFire(s1, element, N("load")) ELSE s
        [] href = <<>> \/ rels = {} -> s
        [] N("modulepreload") \in rels -> IF url.ok THEN ScriptPreload(s, element, url.url) ELSE WebQueueFire(s, element, N("error"))
        [] ~isWanted -> s
@@ -196,7 +207,12 @@ WebParsePage(s, doc, source) ==
 \* an exception.
 WebRunPage(s, url, markup) ==
   LET doc == WebPage(s).document
-      s1 == SetWebPage(SetSlots(s, doc, [url |-> url]), [isInitial |-> FALSE, created |-> url, isSecure |-> NetIsSafeOrigin(WebParseUrl(url, Empty).url)])
+      address == WebParseUrl(url, Empty).url
+      resource == WebResourceOf(address)
+      list == IF resource = Absent THEN <<>> ELSE resource.list
+      csp == CspSent(list, address)
+      flags == CspFlags(csp)
+      s1 == SetWebPage(SetSlots(s, doc, [url |-> url]), [csp |-> csp, endpoints |-> ReportEndpoints(list, address), flags |-> flags, origin |-> IF "origin" \in flags THEN NavOpaque(0) ELSE Absent, isInitial |-> FALSE, created |-> url, isSecure |-> NetIsSafeOrigin(address)])
       s2 == WebRunTasks(WebParsePage(IF WebIsSecure(s1) THEN s1 ELSE WebHideSecure(s1), doc, markup))
       errors == WebState(s2).errors
   IN IF errors = <<>> THEN Ok(s2, Undefined) ELSE ThrowValue(s2, errors[1])

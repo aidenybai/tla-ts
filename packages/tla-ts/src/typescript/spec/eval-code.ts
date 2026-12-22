@@ -824,6 +824,14 @@ export const getEvalDefinitions = (
   isPage: boolean,
 ): CodeDefinition[] => {
   const known = isPage ? "(IF direct THEN WebKnowDirect(s, ctx) ELSE WebKnowCode(s))" : "s";
+  const state = isPage ? "given" : "s";
+  const getCheck = (check: string) =>
+    isPage
+      ? `
+  LET checked == ${check}
+      s == checked.s
+  IN IF IsAbrupt(checked) THEN checked ELSE`
+      : "";
   const knownFunction = isPage ? "WebKnowCode(proto.s)" : "proto.s";
   const compiled = entries.flatMap((entry) => (entry.kind === "compiled" ? [entry] : []));
   const compiledFunctions = functions.flatMap((entry) =>
@@ -865,8 +873,8 @@ export const getEvalDefinitions = (
     {
       name: "EvalPerform",
       arity: 5,
-      text: `EvalPerform(s, ctx, x, strictCaller, direct) ==
-  IF ~IsString(x) THEN Ok(s, x) ELSE
+      text: `EvalPerform(${state}, ctx, ${isPage ? "passed" : "x"}, strictCaller, direct) ==${isPage ? "\n  LET x == TrustCode(given, passed) IN" : ""}
+  IF ~IsString(x) THEN Ok(${state}, x) ELSE${getCheck("WebMayCompile(given, x, passed)")}
   LET thisEnv == IF direct THEN E(s, GetThisEnvironment(s, ctx.lex)) ELSE E(s, s.globalEnv)
       inFunction == thisEnv.kind = "function"
       fn == IF inFunction THEN O(s, thisEnv.fn).slots ELSE Empty
@@ -915,8 +923,14 @@ export const getEvalDefinitions = (
       params == IF args = <<>> THEN <<>> ELSE SubSeq(args, 1, Len(args) - 1)
       strings == ToStrings(s, params, <<>>)
   IN IF IsAbrupt(strings) THEN strings ELSE
-  LET body == ToStr(strings.s, IF args = <<>> THEN EmptyStr ELSE args[Len(args)]) IN
-  IF IsAbrupt(body) THEN body ELSE
+  LET ${isPage ? "text" : "body"} == ToStr(strings.s, IF args = <<>> THEN EmptyStr ELSE args[Len(args)]) IN
+  IF IsAbrupt(${isPage ? "text" : "body"}) THEN ${isPage ? "text" : "body"} ELSE${
+    isPage
+      ? `
+  LET checked == WebMayCompileFunction(text.s, kind, Val(strings), Val(text).value, args) IN IF IsAbrupt(checked) THEN checked ELSE
+  LET body == [text EXCEPT !.s = checked.s] IN`
+      : ""
+  }
   LET key == [goal |-> kind, params |-> JoinWithCommas(Val(strings)), body |-> Val(body).value] IN
   IF key \\notin DOMAIN FunctionParses THEN ${getMiss(
     "key",

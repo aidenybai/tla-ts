@@ -82,8 +82,13 @@ WebSetTimer(s, handler, delay, args, isRepeating, previous) ==
       s1 == SetWebState(added.s, [handles |-> (handle :> added.v) @@ state.handles,
                                   nextHandle |-> IF previous = Absent THEN handle + 1 ELSE state.nextHandle])
   IN Ok(s1, IntV(handle))
-Window_setTimeout(s, this, a) == WebSetTimer(s, a[1], WebDelay(a[2]), a[3], FALSE, Absent)
-Window_setInterval(s, this, a) == WebSetTimer(s, a[1], WebDelay(a[2]), a[3], TRUE, Absent)
+Window_setTimeout(s, this, a) == WebStartTimer(s, a, N("Window setTimeout"), FALSE)
+Window_setInterval(s, this, a) == WebStartTimer(s, a, N("Window setInterval"), TRUE)
+WebStartTimer(s, a, sink, isRepeating) ==
+  LET code == TrustString(s, s.realmId, "TrustedScript", a[1], sink)
+      may == CspCompile(code.s, Val(code).value)
+  IN IF IsCallable(s, a[1]) THEN WebSetTimer(s, a[1], WebDelay(a[2]), a[3], isRepeating, Absent) ELSE IF IsAbrupt(code) THEN code
+     ELSE IF IsAbrupt(may) THEN Ok(may.s, IntV(0)) ELSE WebSetTimer(may.s, Val(code), WebDelay(a[2]), a[3], isRepeating, Absent)
 WebDelay(v) == IF v = Absent THEN NumFromInt(0) ELSE v.value
 WebClearTimer(s, v) ==
   LET handles == WebState(s).handles
@@ -132,6 +137,10 @@ WebRunTask(s, timer) ==
     [] task.kind = "resume" -> NavTraverseTo(s, task.step, FALSE)
     [] task.kind = "toggling" -> WebRunToggling(s, task)
     [] task.kind = "event" -> WebFireWith(s, task.target, task.iface, task.type, task.init).s
+    [] task.kind = "violation" -> CspRun(s, task.violation)
+    [] task.kind = "deliver" -> ReportDeliver(s)
+    [] task.kind = "reported" -> ReportTell(s, task.observers)
+    [] task.kind = "observe" -> ReportTo(s, task.observer, task.report)
     [] task.kind = "selectionChanged" -> WebFireWith(SetSlots(s, task.element, [isChanging |-> FALSE]), task.element, "Event", N("selectionchange"), [bubbles |-> True]).s
     [] task.kind = "navigate" -> NavRunFollow(s, task, timer.order)
     [] task.kind = "pageGot" -> NavGot(s, task)

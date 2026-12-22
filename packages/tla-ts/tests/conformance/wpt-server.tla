@@ -232,8 +232,48 @@ ServerFile(request, store, q) ==
       isSub == FetchFind(path, N(".sub."), 1) # 0
       given == WebAnswerFile(file)
       shown == IF isSub THEN [given EXCEPT !.bytes = ServerSub(request, q, @, ServerIsMarkup(path))] ELSE given
-      sized == IF file.type = <<>> THEN shown ELSE [shown EXCEPT !.list = Append(@, <<N("Content-Length"), IntUnits(Len(shown.bytes))>>)]
+      subbed == [shown EXCEPT !.list = [i \in DOMAIN @ |-> <<@[i][1], ServerSub(request, q, @[i][2], FALSE)>>]]
+      sized == IF file.type = <<>> THEN subbed ELSE [subbed EXCEPT !.list = Append(@, <<N("Content-Length"), IntUnits(Len(shown.bytes))>>)]
   IN IF file = Absent THEN [response |-> Absent, store |-> store] ELSE WebFold(Step, [response |-> sized, store |-> store], pipes)
+\* The objects of a JSON list, or the one object that the text is.
+ServerObjects(units) == ServerObjectsFrom(units, WebFirstOf(units, {34, 123, 125}, 1), 0, 0, <<>>)
+\* The end of a string of JSON, whose text starts at a place.
+ServerStringEnd(units, i) == LET at == WebFirstOf(units, {34, 92}, i) IN IF at > Len(units) THEN at ELSE IF units[at] = 92 THEN ServerStringEnd(units, at + 2) ELSE at
+ServerObjectsFrom(units, i, depth, start, found) ==
+  LET Next(at) == WebFirstOf(units, {34, 123, 125}, at) IN
+  CASE i > Len(units) -> found
+    [] units[i] = 34 -> ServerObjectsFrom(units, Next(ServerStringEnd(units, i + 1) + 1), depth, start, found)
+    [] units[i] = 123 -> ServerObjectsFrom(units, Next(i + 1), depth + 1, IF depth = 0 THEN i ELSE start, found)
+    [] OTHER -> ServerObjectsFrom(units, Next(i + 1), depth - 1, start, IF depth = 1 THEN Append(found, SubSeq(units, start, i)) ELSE found)
+\* /reporting/resources/report.py. A request for reports waits only for as long as it may, though none can come meanwhile.
+ServerReport(request, store, q) ==
+  LET Given(name, default) == ServerFirst(q, name, default)
+      id == Given(N("reportID"), Given(N("endpoint"), <<>>))
+      Key(name) == <<name, id>>
+      op == Given(N("op"), <<>>)
+      kept == ServerFirst(store, Key("reports"), <<>>)
+      count == ServerFirst(store, Key("count"), 0)
+      cookies == ServerFirst(store, Key("cookies"), Absent)
+      cookie == ServerHeader(request, N("cookie"), Absent)
+      referrer == ServerHeader(request, N("referer"), Absent)
+      metadata == N(",\"metadata\":{\"content_type\":\"") \o ServerHeader(request, N("content-type"), <<>>) \o N("\",\"referer\":") \o (IF referrer = Absent THEN N("null") ELSE QuoteJSONString(referrer)) \o N("}}")
+      sent == ServerObjects(request.body)
+      added == [i \in DOMAIN sent |-> SubSeq(sent[i], 1, Len(sent[i]) - 1) \o metadata]
+      pairs == IF cookie = Absent THEN <<>> ELSE WebSplitOn(cookie, 59)
+      Pair(text) == LET at == WebFirstOf(text, {61}, 1) IN QuoteJSONString(MimeTrim(SubSeq(text, 1, at - 1))) \o <<58>> \o QuoteJSONString(N("['") \o WebFrom(text, at + 1) \o N("']"))
+      told == IF cookie = Absent THEN store ELSE Append(ServerDrop(store, Key("cookies")), <<Key("cookies"), <<123>> \o JoinUnits([i \in DOMAIN pairs |-> Pair(pairs[i])], <<44>>) \o <<125>>>>)
+      isRejecting == FetchFind(ServerHeader(request, N("origin"), <<>>), N("www2"), 1) # 0
+      isEnough == kept # <<>> /\ Len(kept) >= ServerNumber(Given(N("min_count"), <<49>>))
+      wait == ServerMs(Given(N("timeout"), N("0.5")))
+      Json(state, isThere, text) == LET answer == ServerReply(state, 200, <<<<N("Content-Type"), N("application/json")>>>>, text) IN IF request.waited >= 500 /\ (isThere \/ request.waited >= wait) THEN answer ELSE [store |-> store, response |-> [isHeld |-> TRUE] @@ answer.response]
+      Without(name) == IF Given(N("retain"), Absent) # Absent THEN store ELSE ServerDrop(store, Key(name))
+  IN CASE request.method = N("OPTIONS") -> IF isRejecting THEN ServerReply(store, 400, <<>>, N("CORS preflight rejected for www2"))
+                                           ELSE ServerReply(store, 200, ServerPlain \o <<<<N("Access-Control-Allow-Origin"), <<42>>>>, <<N("Access-Control-Allow-Methods"), N("post")>>, <<N("Access-Control-Allow-Headers"), N("Content-Type")>>>>, N("CORS allowed"))
+       [] request.method = N("GET") /\ op \in {<<>>, N("retrieve_report")} -> IF isEnough THEN Json(Without("reports"), TRUE, <<91>> \o JoinUnits(kept, <<44>>) \o <<93>>) ELSE Json(store, FALSE, N("[]"))
+       [] request.method = N("GET") /\ op = N("retrieve_cookies") -> Json(ServerDrop(store, Key("cookies")), cookies # Absent, N("{ \"reportCookies\" : ") \o (IF cookies = Absent THEN N("\"None\"") ELSE cookies) \o <<125>>)
+       [] request.method = N("GET") -> Json(ServerDrop(store, Key("count")), count # 0, N("{ \"report_count\": ") \o IntUnits(count) \o <<125>>)
+       [] OTHER -> ServerReply(Append(Append(ServerDrop(ServerDrop(told, Key("reports")), Key("count")), <<Key("reports"), kept \o added>>), <<Key("count"), count + 1>>), 200,
+                               ServerPlain \o ServerIf(~isRejecting, N("Access-Control-Allow-Origin"), <<42>>), N("Recorded report ") \o request.body)
 \* A handler that keeps some text for a token, and gives it back once: beacon's .py files.
 ServerStash(request, store, q, text) ==
   LET id == ServerFirst(q, N("id"), <<>>)
@@ -273,6 +313,7 @@ PageAnswer(request, store) ==
        [] ~Is(N(".py")) -> ServerFile(request, store, q)
        [] IsApi(N("redirect.py")) \/ IsApi(N("redirect.h2.py")) -> ServerRedirect(request, store, q)
        [] path = N("/cookiestore/resources/cookie_helper.py") -> ServerCookieHelper(request, store, q)
+       [] path = N("/reporting/resources/report.py") -> ServerReport(request, store, q)
        [] path = N("/beacon/resources/beacon.py") -> ServerBeacon(request, store, q)
        [] path = N("/beacon/resources/content-type-and-body.py") -> ServerStash(request, store, q, ServerHeader(request, N("content-type"), <<>>) \o N(": ") \o request.body)
        [] path = N("/beacon/resources/inspect-header.py") -> ServerStash(request, store, q, ServerHeader(request, WebLower(ServerFirst(q, N("header"), <<>>)), <<>>))

@@ -6,7 +6,7 @@ InsertionStart(s, target, child, options, isSafe) ==
       slots == O(s, context).slots
       home == WebPageOf(s, slots.doc)
       config == SanitizerFrom(s, options, isSafe)
-      runs == IF "runScripts" \in DOMAIN options THEN options["runScripts"] = True ELSE FALSE
+      runs == SanitizerRuns(s, options)
       at == [parent |-> target, child |-> child]
       h == [HtmlFragmentParser(config.s, target, at, TRUE, Val(config)) EXCEPT !.isLive = TRUE, !.runs = IF runs THEN slots.doc ELSE Null]
       Run(op) == [kind |-> "markup", op |-> op, doc |-> h.doc]
@@ -88,12 +88,12 @@ ShadowRoot_streamPrependHTML(s, this, a) == InsertionInto(s, this, SanitizerFirs
 NonDocumentTypeChildNode_streamBeforeHTML(s, this, a) == InsertionBeside(s, this, this, a, TRUE)
 NonDocumentTypeChildNode_streamAfterHTML(s, this, a) == InsertionBeside(s, this, O(s, this).slots.next, a, TRUE)
 NonDocumentTypeChildNode_streamReplaceWithHTML(s, this, a) == InsertionInstead(s, this, a, TRUE)
-Element_streamHTMLUnsafe(s, this, a) == InsertionSet(s, SanitizerHome(s, this), a, FALSE)
-Element_streamAppendHTMLUnsafe(s, this, a) == InsertionInto(s, SanitizerHome(s, this), Null, a, FALSE)
-Element_streamPrependHTMLUnsafe(s, this, a) == InsertionInto(s, SanitizerHome(s, this), SanitizerFirst(s, SanitizerHome(s, this)), a, FALSE)
-ShadowRoot_streamHTMLUnsafe(s, this, a) == InsertionSet(s, this, a, FALSE)
-ShadowRoot_streamAppendHTMLUnsafe(s, this, a) == InsertionInto(s, this, Null, a, FALSE)
-ShadowRoot_streamPrependHTMLUnsafe(s, this, a) == InsertionInto(s, this, SanitizerFirst(s, this), a, FALSE)
-NonDocumentTypeChildNode_streamBeforeHTMLUnsafe(s, this, a) == InsertionBeside(s, this, this, a, FALSE)
-NonDocumentTypeChildNode_streamAfterHTMLUnsafe(s, this, a) == InsertionBeside(s, this, O(s, this).slots.next, a, FALSE)
-NonDocumentTypeChildNode_streamReplaceWithHTMLUnsafe(s, this, a) == InsertionInstead(s, this, a, FALSE)
+Element_streamHTMLUnsafe(s, this, a) == TrustStream(s, this, a, N("Element streamHTMLUnsafe"), LAMBDA t, given : InsertionSet(t, SanitizerHome(t, this), given, FALSE))
+Element_streamAppendHTMLUnsafe(s, this, a) == TrustStream(s, this, a, N("Element streamAppendHTMLUnsafe"), LAMBDA t, given : InsertionInto(t, SanitizerHome(t, this), Null, given, FALSE))
+Element_streamPrependHTMLUnsafe(s, this, a) == TrustStream(s, this, a, N("Element streamPrependHTMLUnsafe"), LAMBDA t, given : InsertionInto(t, SanitizerHome(t, this), SanitizerFirst(t, SanitizerHome(t, this)), given, FALSE))
+ShadowRoot_streamHTMLUnsafe(s, this, a) == TrustStream(s, this, a, N("ShadowRoot streamHTMLUnsafe"), LAMBDA t, given : InsertionSet(t, this, given, FALSE))
+ShadowRoot_streamAppendHTMLUnsafe(s, this, a) == TrustStream(s, this, a, N("ShadowRoot streamAppendHTMLUnsafe"), LAMBDA t, given : InsertionInto(t, this, Null, given, FALSE))
+ShadowRoot_streamPrependHTMLUnsafe(s, this, a) == TrustStream(s, this, a, N("ShadowRoot streamPrependHTMLUnsafe"), LAMBDA t, given : InsertionInto(t, this, SanitizerFirst(t, this), given, FALSE))
+NonDocumentTypeChildNode_streamBeforeHTMLUnsafe(s, this, a) == TrustStream(s, this, a, N("Node streamBeforeHTMLUnsafe"), LAMBDA t, given : InsertionBeside(t, this, this, given, FALSE))
+NonDocumentTypeChildNode_streamAfterHTMLUnsafe(s, this, a) == TrustStream(s, this, a, N("Node streamAfterHTMLUnsafe"), LAMBDA t, given : InsertionBeside(t, this, O(t, this).slots.next, given, FALSE))
+NonDocumentTypeChildNode_streamReplaceWithHTMLUnsafe(s, this, a) == TrustStream(s, this, a, N("Node streamReplaceWithHTMLUnsafe"), LAMBDA t, given : InsertionInstead(t, this, given, FALSE))

@@ -271,18 +271,18 @@ WebCompileHandler(s, target, name, body) ==
       params == IF ~isElement /\ name = N("error") THEN N("(event, source, lineno, colno, error) {") ELSE N("(event) {")
       function == params \o <<10>> \o body \o <<10, 125>>
       withs == ConcatMap([i \in DOMAIN scopes |-> i], LAMBDA i : N("with (arguments[") \o <<47 + i>> \o N("]) "))
-      Make(text) == WebInPage(s, page, LAMBDA t : CreateDynamicFunction(t, Intrinsic(t, "Function"), Undefined, "normal", <<Str(text)>>))
+      Make(text) == WebInPage(s, page, LAMBDA t : LET made == CreateDynamicFunction(SetWebState(t, [isCompiling |-> TRUE]), Intrinsic(t, "Function"), Undefined, "normal", <<Str(text)>>) IN [made EXCEPT !.s = SetWebState(@, [isCompiling |-> FALSE])])
       Report(state, v) == WebInPage(state, page, LAMBDA t : [s |-> WebReport(t, v)]).s
-      made == Make(withs \o N("return {on") \o name \o N(": function ") \o function \o N("}.on") \o name)
+      compiled == Make(withs \o N("return {on") \o name \o N(": function ") \o function \o N("}.on") \o name)
       \* A body that ends the function's braces itself isn't one, though the text around it may parse.
-      checked == IF WebClosesEarly(body, 1, 0) THEN Make(body) ELSE made
-      plain == SetWebState(made.s, [parsed |-> [WebState(made.s).parsed EXCEPT ![made.s.evalCount] = ScriptHostOf(EnterRealm(made.s, page), ScriptPlain)]])
-      kept == Call(plain, Val(made), Undefined, scopes)
+      checked == IF WebClosesEarly(body, 1, 0) THEN Make(body) ELSE compiled
+      plain == SetWebState(compiled.s, [parsed |-> [WebState(compiled.s).parsed EXCEPT ![compiled.s.evalCount] = ScriptHostOf(EnterRealm(compiled.s, page), ScriptPlain)]])
+      kept == Call(plain, Val(compiled), Undefined, scopes)
       s1 == SetSlots(kept.s, Val(kept), [sourceText |-> N("function on") \o name \o function])
       Settled(state, v) == Ok(SetSlots(state, target, [handlers |-> [WebHandlers(state, target) EXCEPT ![name].value = v]]), v)
   IN IF isElement /\ WebPageOfNode(s, target) = 0 THEN Ok(s, Null)
      ELSE IF IsAbrupt(checked) THEN Settled(Report(Settled(checked.s, Null).s, checked.c.value), Null)
-     ELSE IF IsAbrupt(made) THEN Settled(Report(Settled(made.s, Null).s, made.c.value), Null) ELSE Settled(s1, Val(kept))
+     ELSE IF IsAbrupt(compiled) THEN Settled(Report(Settled(compiled.s, Null).s, compiled.c.value), Null) ELSE Settled(s1, Val(kept))
 WebClosesEarly(units, i, depth) ==
   IF i > Len(units) THEN FALSE ELSE IF units[i] = 125 /\ depth = 0 THEN TRUE
   ELSE WebClosesEarly(units, i + 1, IF units[i] = 123 THEN depth + 1 ELSE IF units[i] = 125 THEN depth - 1 ELSE depth)

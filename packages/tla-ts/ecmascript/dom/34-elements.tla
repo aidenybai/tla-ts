@@ -19,8 +19,9 @@ WebAttr(ns, prefix, local, value) ==
    value |-> value, node |-> Null]
 \* Handles an attribute's change, whose new value is Null where it was removed. An event handler
 \* content attribute sets the handler that its name gives (HTML §8.1.8.1).
-WebAttrChanged(changed, element, attr, old, value) ==
-  LET s == WebQueueRecord(IF attr.ns = Null THEN SvgAttrChanged(changed, element, attr.local) ELSE changed, "attributes", element,
+WebAttrChanged(given, element, attr, old, value) ==
+  LET changed == IF attr.ns = Null /\ attr.local = N("style") /\ value # Null THEN CspStyle(given, element, value.value) ELSE given
+      s == WebQueueRecord(IF attr.ns = Null THEN SvgAttrChanged(changed, element, attr.local) ELSE changed, "attributes", element,
                           [WebMutation EXCEPT !.name = Str(attr.local), !.ns = attr.ns, !.old = IF old = Absent THEN Null ELSE Str(old)])
       controlled == IF attr.ns = Null THEN WebControlChanged(WebUnlink(s, element, attr.local), element, attr.local, old, IF value = Null THEN Absent ELSE value.value) ELSE s
       reacted == IF WebState(s).definitions = <<>> THEN controlled
@@ -30,7 +31,9 @@ WebAttrChanged(changed, element, attr, old, value) ==
       fresh == IF attr.ns = Null /\ attr.local = N("nonce") THEN DropSlot(shown, element, "nonce") ELSE shown
       s1 == IF WebState(s).hasShadows /\ attr.ns = Null THEN WebSlotAttrChanged(fresh, element, attr.local) ELSE fresh IN
   IF attr.ns = Null /\ Len(attr.local) > 2 /\ SubSeq(attr.local, 1, 2) = N("on") /\ SubSeq(attr.local, 3, Len(attr.local)) \in WebHandlerNames /\ O(s, element).slots.ns = WebHtmlNamespace
-  THEN WebHandlerSet(s1, element, SubSeq(attr.local, 3, Len(attr.local)), IF value = Null THEN Null ELSE [type |-> "raw", value |-> value.value]).s
+  THEN LET checked == IF value = Null THEN [s |-> s1, isBlocked |-> FALSE] ELSE CspInline(s1, "script attribute", element, value.value) IN
+       IF checked.isBlocked THEN checked.s ELSE WebHandlerSet(checked.s, element, SubSeq(attr.local, 3, Len(attr.local)), IF value = Null THEN Null ELSE [type |-> "raw", value |-> value.value]).s
+  ELSE IF attr.ns = Null /\ attr.local = N("href") /\ WebIsHtml(s, element, {N("base")}) /\ WebIsConnected(s, element) THEN CspBaseSeen(s1, element)
   ELSE IF attr.ns = Null /\ WebIsHtml(s, element, {N("link")}) THEN WebLinkChanged(s1, element, attr.local, value)
   ELSE IF attr.local = N("href") /\ value # Null /\ WebIs(s, element, "SVGScriptElement") THEN WebConnectScript(s1, element)
   ELSE IF WebIsHtml(s, element, WebFramers) /\ attr.ns = Null THEN WebFrameChanged(s1, element, attr.local)
@@ -68,15 +71,17 @@ WebAttrNode(s, element, i) ==
 WebAttrPlace(s, node) == LET slots == O(s, node).slots IN WebAttrAt(s, slots.element, slots.ns, slots.local)
 WebAttrValue(s, node) ==
   LET slots == O(s, node).slots IN IF slots.element = Null THEN slots.value ELSE O(s, slots.element).slots.attrs[WebAttrPlace(s, node)].value
-WebSetAttrValue(s, node, value) ==
-  LET element == O(s, node).slots.element IN
-  IF element = Null THEN SetSlots(s, node, [value |-> value]) ELSE WebChangeAttr(s, element, WebAttrPlace(s, node), value)
+WebSetAttrValue(s, node, v) ==
+  LET slots == O(s, node).slots
+      got == TrustValue(s, slots.element, slots.ns, slots.local, v)
+      Put(t, value) == LET element == O(t, node).slots.element IN IF element = Null THEN SetSlots(t, node, [value |-> value]) ELSE WebChangeAttr(t, element, WebAttrPlace(t, node), value)
+  IN IF slots.element = Null THEN Ok(Put(s, WebUnits(v)), Undefined) ELSE IF IsAbrupt(got) THEN got ELSE Ok(Put(got.s, Val(got).value), Undefined)
 Attr_get_namespaceURI(s, this) == Ok(s, O(s, this).slots.ns)
 Attr_get_prefix(s, this) == Ok(s, O(s, this).slots.prefix)
 Attr_get_localName(s, this) == Ok(s, Str(O(s, this).slots.local))
 Attr_get_name(s, this) == Ok(s, Str(O(s, this).slots.name))
 Attr_get_value(s, this) == Ok(s, Str(WebAttrValue(s, this)))
-Attr_set_value(s, this, v) == Ok(WebSetAttrValue(s, this, v.value), Undefined)
+Attr_set_value(s, this, v) == WebSetAttrValue(s, this, v)
 Attr_get_ownerElement(s, this) == Ok(s, O(s, this).slots.element)
 Attr_get_specified(s, this) == Ok(s, True)
 
@@ -103,14 +108,18 @@ Element_getAttributeNS(s, this, a) == WebValueAt(s, this, WebAttrAt(s, this, Web
 Element_hasAttribute(s, this, a) == Ok(s, Bool(WebAttrNamed(s, this, a[1].value) # 0))
 Element_hasAttributeNS(s, this, a) == Ok(s, Bool(WebAttrAt(s, this, WebNamespace(a[1]), a[2].value) # 0))
 Element_setAttribute(s, this, a) ==
-  LET i == WebAttrNamed(s, this, a[1].value)
-      value == WebAttrText(a[2])
-  IN IF ~WebIsAttributeName(a[1].value) THEN WebThrow(s, "InvalidCharacterError")
-     ELSE Ok(IF i = 0 THEN WebAppendAttr(s, this, WebAttr(Null, Null, WebAttrName(s, this, a[1].value), value)) ELSE WebChangeAttr(s, this, i, value), Undefined)
-WebAttrText(v) == IF IsObject(v) THEN WebStopWhere("a trusted type") ELSE v.value
+  LET old == WebAttrNamed(s, this, a[1].value)
+      attr == O(s, this).slots.attrs[old]
+      name == WebAttrName(s, this, a[1].value)
+      got == IF old = 0 THEN TrustValue(s, this, Null, name, a[2]) ELSE TrustValue(s, this, attr.ns, attr.local, a[2])
+      value == Val(got).value
+      i == WebAttrNamed(got.s, this, a[1].value)
+  IN IF ~WebIsAttributeName(a[1].value) THEN WebThrow(s, "InvalidCharacterError") ELSE IF IsAbrupt(got) THEN got
+     ELSE Ok(IF i = 0 THEN WebAppendAttr(got.s, this, WebAttr(Null, Null, name, value)) ELSE WebChangeAttr(got.s, this, i, value), Undefined)
 Element_setAttributeNS(s, this, a) ==
-  LET name == WebExtract(s, a[1], a[2].value, "attribute") IN
-  IF IsAbrupt(name) THEN name ELSE Ok(WebPutAttr(s, this, Val(name).ns, Val(name).prefix, Val(name).local, WebAttrText(a[3])), Undefined)
+  LET name == WebExtract(s, a[1], a[2].value, "attribute")
+      got == TrustValue(s, this, Val(name).ns, Val(name).local, a[3])
+  IN IF IsAbrupt(name) THEN name ELSE IF IsAbrupt(got) THEN got ELSE Ok(WebPutAttr(got.s, this, Val(name).ns, Val(name).prefix, Val(name).local, Val(got).value), Undefined)
 Element_removeAttribute(s, this, a) ==
   LET i == WebAttrNamed(s, this, a[1].value) IN Ok(IF i = 0 THEN s ELSE WebRemoveAttr(s, this, i), Undefined)
 Element_removeAttributeNS(s, this, a) ==

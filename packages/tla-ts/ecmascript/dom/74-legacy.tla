@@ -379,7 +379,7 @@ HTMLOrSVGOrMathMLElement_get_nonce(s, this) == Ok(s, WebSlotOr(s, this, "nonce",
 HTMLOrSVGOrMathMLElement_set_nonce(s, this, v) == Ok(SetSlots(s, this, [nonce |-> v]), Undefined)
 HTMLScriptElement_supports(s, this, a) == Ok(s, Bool(a[1] \in {SV("classic"), SV("module"), SV("importmap"), SV("speculationrules")}))
 HTMLScriptElement_get_innerText(s, this) == HTMLElement_get_innerText(s, this)
-HTMLScriptElement_set_innerText(s, this, v) == HTMLElement_set_innerText(s, this, v)
+HTMLScriptElement_set_innerText(s, this, v) == TrustSetText(s, this, v, N("HTMLScriptElement innerText"), LAMBDA t, text : HTMLElement_set_innerText(t, this, text))
 
 \* The autocomplete attribute (§4.10.19.7), whose getter gives its autofill detail tokens.
 WebAutofillPlain ==

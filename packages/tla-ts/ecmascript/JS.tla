@@ -6089,8 +6089,9 @@ OrdinaryGet(s, v, k, receiver) ==
     ELSE IF Val(p) = Null THEN Ok(p.s, Undefined)
     ELSE GetV(p.s, Val(p), k, receiver)
   ELSE IF IsDataDescriptor(d) THEN Ok(r.s, d.value)
-  ELSE IF d.get = Undefined THEN Ok(r.s, Undefined)
-  ELSE Call(r.s, d.get, receiver, <<>>)
+  ELSE IF d.get # Undefined THEN Call(r.s, d.get, receiver, <<>>)
+  ELSE IF O(s, v).class = "exotic" THEN CallBuiltin(r.s, v, <<"WebExotic", "unreadable">>, v, <<>>, Undefined)
+  ELSE Ok(r.s, Undefined)
 SetV(s, v, k, value, receiver) ==
   LET o == O(s, v) IN
   CASE o.class = "proxy" -> ProxySet(s, v, k, value, receiver)

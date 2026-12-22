@@ -34,10 +34,15 @@ HtmlParseFragment(s, target, markup, hasShadows, sanitizer) ==
       parsed == HtmlParse([h EXCEPT !.in = HtmlInput(markup)])
       fragment == h.redirects[h.stack[1].el].parent
   IN [s |-> IF sanitizer = Absent THEN parsed.s ELSE WebAdopt(parsed.s, fragment, O(s, target).slots.doc), v |-> fragment]
-HtmlMarkup(v) == IF IsObject(v) THEN WebStopWhere("a trusted type") ELSE WebUnits(v)
-HtmlFragment(s, target, v) ==
-  LET parsed == HtmlParseFragment(s, target, HtmlMarkup(v), FALSE, Absent) IN
-  IF WebIsHtmlDocument(s, O(s, target).slots.doc) THEN Ok(parsed.s, parsed.v) ELSE XmlFragment(s, target, HtmlMarkup(v))
+\* Parses some markup with the options that Trusted Types gave for it, [text, options].
+HtmlFragment(s, target, given) ==
+  LET config == SanitizerFrom(s, given.options, FALSE)
+      parsed == HtmlParseFragment(config.s, target, given.text, FALSE, Val(config))
+  IN IF ~WebIsHtmlDocument(s, O(s, target).slots.doc) THEN XmlFragment(s, target, given.text) ELSE IF IsAbrupt(config) THEN config ELSE Ok(parsed.s, parsed.v)
+\* Lets the scripts of a fragment run where its options say so.
+HtmlFreed(fragment, options) ==
+  IF IsAbrupt(fragment) THEN fragment ELSE IF ~SanitizerRuns(fragment.s, options) THEN fragment
+  ELSE Ok(HtmlUnstart(fragment.s, SelectSeq(WebInclusiveDescendants(fragment.s, Val(fragment)), LAMBDA x : WebIsScript(fragment.s, x))), Val(fragment))
 
 \* Serializes a node's children (§13.3).
 HtmlVoid ==
@@ -105,27 +110,28 @@ HtmlSerialized(s, this, isOuter) ==
 Element_get_innerHTML(s, this) == HtmlSerialized(s, this, FALSE)
 ShadowRoot_get_innerHTML(s, this) == HtmlSerialized(s, this, FALSE)
 Element_get_outerHTML(s, this) == HtmlSerialized(s, this, TRUE)
-HtmlReplaceWith(fragment, target) == IF IsAbrupt(fragment) THEN fragment ELSE Ok(WebReplaceAll(fragment.s, Val(fragment), target), Undefined)
-Element_set_innerHTML(s, this, v) ==
-  LET target == IF WebIsHtml(s, this, {N("template")}) THEN O(s, this).slots.content ELSE this IN HtmlReplaceWith(HtmlFragment(s, target, v), target)
-ShadowRoot_set_innerHTML(s, this, v) == HtmlReplaceWith(HtmlFragment(s, this, v), this)
+HtmlReplaceWith(parsed, given, target) == LET fragment == HtmlFreed(parsed, given.options) IN IF IsAbrupt(fragment) THEN fragment ELSE Ok(WebReplaceAll(fragment.s, Val(fragment), target), Undefined)
+Element_set_innerHTML(s, this, v) == TrustMarkup(s, this, v, N("Element innerHTML"), LAMBDA t, given : LET target == SanitizerHome(t, this) IN HtmlReplaceWith(HtmlFragment(t, target, given), given, target))
+ShadowRoot_set_innerHTML(s, this, v) == TrustMarkup(s, this, v, N("ShadowRoot innerHTML"), LAMBDA t, given : HtmlReplaceWith(HtmlFragment(t, this, given), given, this))
 HtmlBodyFor(s, node) == WebNewElement(s, O(s, node).slots.doc, WebHtmlNamespace, Null, N("body"))
-Element_set_outerHTML(s, this, v) ==
+Element_set_outerHTML(s, this, v) == TrustMarkup(s, this, v, N("Element outerHTML"), LAMBDA t, given : HtmlSetOuter(t, this, given))
+HtmlSetOuter(s, this, given) ==
   LET parent == WebLink(s, this, "parent")
       isFragment == WebIs(s, parent, "DocumentFragment")
       body == HtmlBodyFor(s, this)
-      fragment == IF isFragment THEN HtmlFragment(body.s, body.v, v) ELSE HtmlFragment(s, parent, v)
+      fragment == HtmlFreed(IF isFragment THEN HtmlFragment(body.s, body.v, given) ELSE HtmlFragment(s, parent, given), given.options)
   IN CASE parent = Null -> Ok(s, Undefined)
        [] WebIs(s, parent, "Document") -> WebThrow(s, "NoModificationAllowedError")
        [] IsAbrupt(fragment) -> fragment
        [] OTHER -> WebDone(Node_replaceChild(fragment.s, parent, <<Val(fragment), this>>))
-Element_insertAdjacentHTML(s, this, a) ==
-  LET where == WebLower(a[1].value)
+Element_insertAdjacentHTML(s, this, a) == TrustMarkup(s, this, a[2], N("Element insertAdjacentHTML"), LAMBDA t, given : HtmlInsertBeside(t, this, WebLower(a[1].value), given))
+HtmlInsertBeside(s, this, where, given) ==
+  LET
       isOutside == where \in {N("beforebegin"), N("afterend")}
       context == IF isOutside THEN WebLink(s, this, "parent") ELSE this
       needsBody == ~WebIs(s, context, "Element") \/ (WebIsHtmlDocument(s, O(s, context).slots.doc) /\ WebIsHtml(s, context, {N("html")}))
       body == HtmlBodyFor(s, this)
-      fragment == IF needsBody THEN HtmlFragment(body.s, body.v, a[2]) ELSE HtmlFragment(s, context, a[2])
+      fragment == HtmlFreed(IF needsBody THEN HtmlFragment(body.s, body.v, given) ELSE HtmlFragment(s, context, given), given.options)
       child == CASE where = N("beforebegin") -> this
                  [] where = N("afterbegin") -> WebLink(fragment.s, this, "first")
                  [] where = N("beforeend") -> Null
@@ -137,26 +143,31 @@ Element_insertAdjacentHTML(s, this, a) ==
 HTMLTemplateElement_get_content(s, this) == Ok(s, O(s, this).slots.content)
 
 DOMParser_new(s, this, a) == Ok(s, this)
-DOMParser_parseFromString(s, this, a) ==
-  LET url == WebInPage(s, WebHomeOf(s, this), LAMBDA t : [s |-> t, v |-> O(t, WebPage(t).document).slots.url]).v
+DOMParser_parseFromString(from, this, a) ==
+  LET got == TrustString(from, WebHomeOf(from, this), "TrustedHTML", a[1], N("DOMParser parseFromString"))
+      s == got.s
+      text == Val(got).value
+      url == WebInPage(s, WebHomeOf(s, this), LAMBDA t : [s |-> t, v |-> O(t, WebPage(t).document).slots.url]).v
       doc == WebNewDocument(s, "Document", "html", N("text/html"), url)
-      parsed == HtmlParse(HtmlNewParser(doc.s, doc.v, HtmlMarkup(a[1])))
-      xml == XmlParseDocument(s, HtmlMarkup(a[1]), a[2].value, url)
-  IN IF a[2].value # N("text/html") THEN Ok(xml.s, xml.v) ELSE Ok(parsed.s, doc.v)
+      parsed == HtmlParse(HtmlNewParser(doc.s, doc.v, text))
+      xml == XmlParseDocument(s, text, a[2].value, url)
+  IN IF IsAbrupt(got) THEN got ELSE IF a[2].value # N("text/html") THEN Ok(xml.s, xml.v) ELSE Ok(parsed.s, doc.v)
 
 \* A fragment whose scripts can run (HTML §8.5.7).
 Range_createContextualFragment(s, this, a) ==
   LET node == O(s, this).slots.start.node
-      parent == WebLink(s, node, "parent")
+      got == TrustInput(s, WebHomeOf(s, this), a[1], [runScripts |-> True], N("Range createContextualFragment"), FALSE, WebIsHtmlDocument(s, O(s, node).slots.doc))
+  IN IF IsAbrupt(got) THEN got ELSE HtmlContextual(got.s, node, Val(got))
+HtmlContextual(s, node, given) ==
+  LET parent == WebLink(s, node, "parent")
       element == CASE WebIs(s, node, "Element") -> node
                    [] (WebIs(s, node, "Text") \/ WebIs(s, node, "Comment")) /\ WebIs(s, parent, "Element") -> parent
                    [] OTHER -> Null
       needsBody == element = Null \/ (WebIsHtml(s, element, {N("html")}) /\ WebIsHtmlDocument(s, O(s, element).slots.doc))
       body == HtmlBodyFor(s, node)
-      parsed == IF needsBody THEN HtmlFragment(body.s, body.v, a[1]) ELSE HtmlFragment(s, element, a[1])
+      parsed == IF needsBody THEN HtmlFragment(body.s, body.v, given) ELSE HtmlFragment(s, element, given)
       fragment == IF IsAbrupt(parsed) \/ WebIsHtmlDocument(s, O(s, node).slots.doc) THEN parsed ELSE Ok(HtmlUnwrap(parsed.s, Val(parsed)), Val(parsed))
-  IN IF IsAbrupt(fragment) THEN fragment
-     ELSE Ok(HtmlUnstart(fragment.s, SelectSeq(WebInclusiveDescendants(fragment.s, Val(fragment)), LAMBDA x : WebIsScript(fragment.s, x))), Val(fragment))
+  IN HtmlFreed(fragment, given.options)
 \* Puts the children of the html, head and body elements of an XML document's fragment in their place.
 HtmlUnwrap(s, node) ==
   LET wraps == SelectSeq(WebChildren(s, node), LAMBDA x : WebIsHtml(s, x, {N("html"), N("head"), N("body")}))

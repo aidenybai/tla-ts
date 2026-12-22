@@ -1,0 +1,83 @@
+\* /common/security-features/subresource/*.py and scope/document.py, whose answers a query can turn into a redirect or a look at the stash.
+SecurityUrl(request, q, redirection) ==
+  LET url == request.url
+      host == WebUrlPart(url.host)
+      swapped == IF FetchStarts(host, N("www1.")) THEN WebFrom(host, 6) ELSE N("www1.") \o host
+      isUp == url.scheme = N("https")
+      scheme == CASE redirection = N("swap-scheme") -> IF isUp THEN N("http") ELSE N("https") [] redirection = N("downgrade") -> N("http") [] OTHER -> url.scheme
+  IN WebWriteUrl([url EXCEPT !.scheme = scheme, !.host = IF redirection = N("swap-origin") THEN swapped ELSE host, !.port = IF redirection \in {N("swap-scheme"), N("downgrade")} THEN N("8443") ELSE @,
+                             !.query = WebWriteForm(SelectSeq(q, LAMBDA pair : pair[1] \notin {N("redirection"), N("import-rule")}))])
+\* The text of a member of an object in JSON whose members are strings.
+SecurityMember(object, name) ==
+  LET start == FetchFind(object, <<34>> \o name \o N("\":\""), 1) + Len(name) + 4 IN SubSeq(object, start, WebFirstOf(object, {34}, start) - 1)
+\* A BMP file whose pixels hold the bits of some bytes.
+SecurityImage(bytes) ==
+  LET count == 3 * Len(bytes)
+      side == CHOOSE n \in 1..200 : n * n >= count /\ (n - 1) * (n - 1) < count
+      Bit(byte, power) == ((byte \div power) % 2) * 255
+      Pixel(i) ==
+        LET byte == bytes[(i \div 3) + 1] IN
+        CASE i >= count -> <<0, 0, 0>> [] i % 3 = 0 -> <<Bit(byte, 32), Bit(byte, 64), Bit(byte, 128)>>
+          [] i % 3 = 1 -> <<Bit(byte, 4), Bit(byte, 8), Bit(byte, 16)>> [] OTHER -> <<0, Bit(byte, 1), Bit(byte, 2)>>
+      Row(y) == ConcatMap([x \in 1..side |-> x - 1], LAMBDA x : Pixel(y * side + x)) \o Repeat(0, side % 4)
+      Four(n) == <<n % 256, (n \div 256) % 256, (n \div 65536) % 256, 0>>
+  IN N("BM") \o Four(54 + 3 * side * side) \o <<0, 0, 0, 0, 54, 0, 0, 0, 40, 0, 0, 0>> \o Four(side) \o Four(side) \o <<1, 0, 24>> \o Repeat(0, 25)
+     \o ConcatMap([y \in 1..side |-> side - y], Row)
+SecurityDocument(headers) ==
+  N("<!DOCTYPE html>\n<html>\n  <head>\n    <title>This page reports back it's request details to the parent frame</title>\n  </head>\n  <body>\n    <script>\n      var result = {\n        location: document.location.toString(),\n        referrer: document.referrer.length > 0 ? document.referrer : undefined,\n        headers: ")
+  \o headers \o N("\n      };\n      parent.postMessage(result, \"*\");\n    </script>\n  </body>\n</html>\n")
+SecurityScope(request, store, q) ==
+  LET deliveries == ServerObjects(ServerFirst(q, N("policyDeliveries"), <<>>))
+      IsSent(object, type) == SecurityMember(object, N("deliveryType")) = type
+      metas == SelectSeq(deliveries, LAMBDA object : IsSent(object, N("meta")))
+      sent == SelectSeq(deliveries, LAMBDA object : IsSent(object, N("http-rp")))
+      Policy(object) == SecurityMember(object, N("value"))
+      origin == WebWriteOrigin(request.url)
+      Script(path) == N("    <script src=\"") \o origin \o path \o N("\"></script>\n")
+  IN ServerReply(store, 200, <<<<N("access-control-allow-origin"), <<42>>>>, <<N("content-type"), N("text/html")>>, <<N("cache-control"), N("no-cache; must-revalidate")>>>>
+                             \o [i \in DOMAIN sent |-> <<N("Referrer-Policy"), Policy(sent[i])>>],
+       N("<!DOCTYPE html>\n<html>\n  <head>\n") \o ConcatMap(metas, LAMBDA object : N("<meta name=\"referrer\" content=\"") \o Policy(object) \o N("\">"))
+       \o Script(N("/common/security-features/resources/common.sub.js")) \o Script(N("/resources/testharness.js")) \o Script(N("/resources/testharnessreport.js"))
+       \o N("    <script>\n    function onMessageFromParent(event) {\n      window.removeEventListener('message', onMessageFromParent);\n      invokeRequest(event.data.subresource, event.data.sourceContextList)\n        .then(result => parent.postMessage(result, \"*\"))\n        .catch(e => {\n            const message = (e.error && e.error.stack) || e.message || \"Error\";\n            parent.postMessage({error: message}, \"*\");\n          });\n    }\n    window.addEventListener('message', onMessageFromParent);\n    </script>\n  </head>\n</html>\n"))
+SecurityAnswer(request, store, q, name) ==
+  LET Given(key) == ServerFirst(q, key, Absent)
+      Asks(key) == Given(key) # Absent
+      redirection == ServerFirst(q, N("redirection"), N("no-redirect"))
+      action == ServerFirst(q, N("action"), <<>>)
+      Kept(state, key, value) == Append(ServerDrop(state, key), <<key, value>>)
+      stash == <<IF Asks(N("path")) THEN Given(N("path")) ELSE WebWriteUrl([request.url EXCEPT !.query = Empty]), Given(N("key"))>>
+      held == ServerFirst(store, stash, Absent)
+      status == IF held = Absent THEN N("allowed") ELSE IF held = N("upgraded") THEN held ELSE N("blocked")
+      Told(state, text) == ServerReply(state, 200, <<<<N("content-type"), N("text/javascript")>>, <<N("cache-control"), N("no-cache; must-revalidate")>>>>, text)
+      noted == CASE action = N("purge") -> ServerDrop(store, stash) [] action = N("check-scheme") -> IF request.url.scheme = N("https") THEN Kept(store, stash, N("upgraded")) ELSE ServerDrop(store, stash) [] OTHER -> store
+      headers == ServerHeadersJson(request)
+      data == N("{\"headers\": ") \o headers \o <<125>>
+      isReport == Asks(N("report-headers"))
+      id == Given(N("id"))
+      isCounted == name \in {N("image.py"), N("stylesheet.py"), N("svg.py")} /\ ~Asks(N("import-rule")) /\ ~Asks(N("embedded-svg"))
+      state == IF isReport THEN ServerDrop(noted, id) ELSE IF isCounted /\ Asks(N("id")) THEN Kept(noted, id, data) ELSE noted
+      Answer(type, text) ==
+        ServerReply(state, 200, <<<<N("access-control-allow-origin"), <<42>>>>, <<N("content-type"), type>>, <<N("cache-control"), IF name = N("xhr.py") THEN N("no-store") ELSE N("no-cache; must-revalidate")>>>>
+                                \o ServerIf(name = N("stylesheet.py"), N("Referrer-Policy"), ServerFirst(q, N("referrer-policy"), N("unsafe-url"))), text)
+      script == N("application/javascript")
+      type == ServerFirst(q, N("type"), N("image"))
+      sheet == CASE type = N("image") -> N("div.styled::before {\n  content:url(/common/security-features/subresource/image.py?id=") \o id \o N(")\n}\n")
+                 [] type = N("svg") -> N("path {\n  ") \o Given(N("property")) \o N(": url(/common/security-features/subresource/svg.py?id=") \o id \o N("#invalidFragment);\n}\n")
+                 [] type = N("font") -> N("@font-face {\n  font-family: 'wpt';\n  font-style: normal;\n  font-weight: normal;\n  src: url(/common/security-features/subresource/font.py?id=") \o id
+                                        \o N(") format('truetype');\n}\nbody {\n  font-family: 'wpt';\n}\n")
+                 [] OTHER -> <<>>
+  IN CASE name = N("referrer.py") -> ServerReply(store, 200, <<<<N("Content-Type"), N("text/javascript")>>>>, N("window.referrer = '") \o ServerHeader(request, N("referer"), <<>>) \o <<39>>)
+       [] redirection # N("no-redirect") -> ServerReply(store, 301, <<<<N("access-control-allow-origin"), <<42>>>>, <<N("location"), SecurityUrl(request, q, redirection)>>>>, <<>>)
+       [] action = N("put") -> Told(Kept(store, stash, Given(N("value"))), N("{\"status\": \"success\", \"result\": ") \o ServerQuote(Given(N("key"))) \o <<125>>)
+       [] action = N("take") -> Told(ServerDrop(store, stash), N("{\"status\": ") \o ServerQuote(status) \o N(", \"result\": ") \o (IF held = Absent THEN N("null") ELSE ServerQuote(held)) \o <<125>>)
+       [] isReport -> Answer(N("application/json"), ServerFirst(noted, id, N("null")))
+       [] name = N("xhr.py") -> Answer(N("application/json"), data)
+       [] name = N("empty.py") -> Answer(N("text/plain"), <<>>)
+       [] name = N("document.py") -> Answer(N("text/html"), SecurityDocument(headers))
+       [] name = N("script.py") -> Answer(script, N("postMessage({\n  \"headers\": ") \o headers \o N("\n}, \"*\");\n"))
+       [] name = N("worker.py") -> Answer(script, N("postMessage({\n  \"headers\": ") \o headers \o N("\n});\n"))
+       [] name = N("shared-worker.py") -> Answer(script, N("onconnect = function(e) {\n  e.ports[0].postMessage({\n    \"headers\": ") \o headers \o N("\n  });\n};\n"))
+       [] name = N("image.py") -> Answer(N("image/bmp"), SecurityImage(data))
+       [] name = N("svg.py") /\ ~Asks(N("embedded-svg")) -> Answer(N("image/svg+xml"), N("<svg xmlns='http://www.w3.org/2000/svg'></svg>"))
+       [] name = N("stylesheet.py") -> Answer(N("text/css"), IF Asks(N("import-rule")) THEN N("@import url('") \o SecurityUrl(request, q, N("swap-origin")) \o N("');") ELSE sheet)
+       [] OTHER -> [response |-> Absent, store |-> store]

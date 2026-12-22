@@ -80,6 +80,7 @@ WebExoticBuiltin(s, f, m, this, args, nt) ==
            [] m = "set" ->
                 LET own == WebWindowGetOwn(s, this, args[1]) IN OrdinarySetWithOwnDescriptor(own.s, this, args[1], args[2], args[3], Val(own))
            [] OTHER -> Ok(s, False)
+    [] m = "unreadable" -> IF O(s, this).slots.iface \notin {"Window", "Location"} THEN Ok(s, Undefined) ELSE NavUnreadable(s, this)
     [] m = "proto" /\ O(s, this).slots.iface \notin {"Window", "Location"} -> Ok(s, O(s, this).proto)
     [] O(s, this).slots.iface \in {"Window", "Location"} -> NavForeign(s, m, this, args)
     [] m = "getOwn" -> WebExoticGetOwn(s, this, args[1], FALSE)

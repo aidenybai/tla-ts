@@ -208,6 +208,9 @@ WebConnect(s, nodes) ==
   IF nodes = <<>> THEN s
   ELSE IF WebIsLoading(s, Head(nodes)) THEN WebStopWhere("a resource element that enters a document")
   ELSE IF ~WebIs(s, Head(nodes), "Element") THEN WebConnect(s, Tail(nodes))
+  ELSE IF CspIsHiding(s, Head(nodes)) THEN WebConnect(CspHide(s, Head(nodes)), nodes)
+  ELSE IF WebIsHtml(s, Head(nodes), {N("meta")}) THEN WebConnect(CspMeta(s, Head(nodes)), Tail(nodes))
+  ELSE IF WebIsHtml(s, Head(nodes), {N("base")}) THEN WebConnect(CspBaseSeen(s, Head(nodes)), Tail(nodes))
   ELSE IF WebIsHtml(s, Head(nodes), WebFramers) THEN WebConnect(WebConnectFrame(s, Head(nodes)), Tail(nodes))
   ELSE IF WebIsScript(s, Head(nodes)) THEN WebConnect(WebConnectScript(s, Head(nodes)), Tail(nodes))
   ELSE IF WebState(s).hasMirrors /\ WebIsHtml(s, Head(nodes), {N("option"), N("selectedcontent")}) THEN WebConnect(WebMirrorsConnected(s, Head(nodes)), Tail(nodes))
@@ -287,9 +290,9 @@ Node_get_textContent(s, this) ==
   ELSE Node_get_nodeValue(s, this)
 WebUnits(v) == IF v = Null THEN <<>> ELSE v.value
 Node_set_nodeValue(s, this, v) ==
-  Ok(CASE WebIs(s, this, "Attr") -> WebSetAttrValue(s, this, WebUnits(v))
-       [] WebIs(s, this, "CharacterData") -> WebSetData(s, this, WebUnits(v))
-       [] OTHER -> s, Undefined)
+  CASE WebIs(s, this, "Attr") -> WebSetAttrValue(s, this, v)
+    [] WebIs(s, this, "CharacterData") -> Ok(WebSetData(s, this, WebUnits(v)), Undefined)
+    [] OTHER -> Ok(s, Undefined)
 Node_set_textContent(s, this, v) ==
   IF ~WebIs(s, this, "Element") /\ ~WebIs(s, this, "DocumentFragment") THEN Node_set_nodeValue(s, this, v)
   ELSE IF WebUnits(v) = <<>> THEN Ok(WebReplaceAll(s, Null, this), Undefined)

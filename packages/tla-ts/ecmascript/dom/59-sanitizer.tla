@@ -239,8 +239,10 @@ SanitizerAction(c, name) ==
   CASE SanitizerHolds(c.replaced, name) -> "replace" [] c.elements # Absent -> IF SanitizerElementAt(c, name) = 0 THEN "remove" ELSE "keep" [] OTHER -> IF SanitizerHolds(c.removeElements, name) THEN "remove" ELSE "keep"
 SanitizerAllowsTarget(c, piTarget) ==
   LET target == [target |-> piTarget] IN IF c.targets # Absent THEN SanitizerHolds(c.targets, target) ELSE ~SanitizerHolds(c.removeTargets, target)
+SanitizerRuns(s, options) == IF ~SanitizerIsRecord(options) THEN O(s, options).slots.runs ELSE IF "runScripts" \in DOMAIN options THEN options["runScripts"] = True ELSE FALSE
 \* The configuration that options give, or Absent for none, as a completion.
-SanitizerFrom(s, options, isSafe) ==
+SanitizerFrom(s, options, isSafe) == IF SanitizerIsRecord(options) THEN SanitizerRead(s, options, isSafe) ELSE Ok(s, O(s, options).slots.config)
+SanitizerRead(s, options, isSafe) ==
   LET given == IF "sanitizer" \in DOMAIN options THEN options["sanitizer"] ELSE Absent
       config == IF given = Absent THEN SanitizerDefault ELSE IF SanitizerIsRecord(given) THEN SanitizerCanonical(given, ~isSafe) ELSE IF IsObject(given) THEN SanitizerOf(s, given) ELSE SanitizerDefault
   IN IF given = Absent /\ ~isSafe THEN Ok(s, Absent) ELSE IF ~SanitizerIsValid(config) THEN ThrowTypeError(s) ELSE Ok(s, IF isSafe THEN SanitizerRemoveUnsafe(config).c ELSE config)
@@ -250,12 +252,10 @@ SanitizerParse(s, target, html, options, isSafe) ==
   LET context == IF WebIs(s, target, "Element") THEN target ELSE WebLink(s, target, "host")
       slots == O(s, context).slots
       config == SanitizerFrom(s, options, isSafe)
-      parsed == HtmlParseFragment(config.s, target, HtmlMarkup(html), TRUE, Val(config))
-      runs == IF "runScripts" \in DOMAIN options THEN options["runScripts"] = True ELSE FALSE
-      scripts == SelectSeq(WebInclusiveDescendants(parsed.s, parsed.v), LAMBDA x : WebIsScript(parsed.s, x))
+      parsed == HtmlParseFragment(config.s, target, WebUnits(html), TRUE, Val(config))
   IN CASE isSafe /\ slots.local = N("script") /\ slots.ns \in {WebHtmlNamespace, SanitizerSvg} -> Ok(s, Null)
        [] IsAbrupt(config) -> config
-       [] OTHER -> Ok(IF runs THEN HtmlUnstart(parsed.s, scripts) ELSE parsed.s, parsed.v)
+       [] OTHER -> HtmlFreed(Ok(parsed.s, parsed.v), options)
 SanitizerHome(s, node) == IF WebIsHtml(s, node, {N("template")}) THEN O(s, node).slots.content ELSE node
 SanitizerSet(s, target, a, isSafe) ==
   LET fragment == SanitizerParse(s, target, a[1], a[2], isSafe) IN
@@ -278,28 +278,29 @@ SanitizerFirst(s, target) == O(s, target).slots.first
 Element_setHTML(s, this, a) == SanitizerSet(s, SanitizerHome(s, this), a, TRUE)
 Element_appendHTML(s, this, a) == SanitizerPlace(s, SanitizerHome(s, this), Null, a, TRUE)
 Element_prependHTML(s, this, a) == SanitizerPlace(s, SanitizerHome(s, this), SanitizerFirst(s, SanitizerHome(s, this)), a, TRUE)
-Element_setHTMLUnsafe(s, this, a) == SanitizerSet(s, SanitizerHome(s, this), a, FALSE)
-Element_appendHTMLUnsafe(s, this, a) == SanitizerPlace(s, SanitizerHome(s, this), Null, a, FALSE)
-Element_prependHTMLUnsafe(s, this, a) == SanitizerPlace(s, SanitizerHome(s, this), SanitizerFirst(s, SanitizerHome(s, this)), a, FALSE)
+Element_setHTMLUnsafe(s, this, a) == TrustUnsafe(s, this, a, N("Element setHTMLUnsafe"), LAMBDA t, given : SanitizerSet(t, SanitizerHome(t, this), given, FALSE))
+Element_appendHTMLUnsafe(s, this, a) == TrustUnsafe(s, this, a, N("Element appendHTMLUnsafe"), LAMBDA t, given : SanitizerPlace(t, SanitizerHome(t, this), Null, given, FALSE))
+Element_prependHTMLUnsafe(s, this, a) == TrustUnsafe(s, this, a, N("Element prependHTMLUnsafe"), LAMBDA t, given : SanitizerPlace(t, SanitizerHome(t, this), SanitizerFirst(t, SanitizerHome(t, this)), given, FALSE))
 ShadowRoot_setHTML(s, this, a) == SanitizerSet(s, this, a, TRUE)
 ShadowRoot_appendHTML(s, this, a) == SanitizerPlace(s, this, Null, a, TRUE)
 ShadowRoot_prependHTML(s, this, a) == SanitizerPlace(s, this, SanitizerFirst(s, this), a, TRUE)
-ShadowRoot_setHTMLUnsafe(s, this, a) == SanitizerSet(s, this, a, FALSE)
-ShadowRoot_appendHTMLUnsafe(s, this, a) == SanitizerPlace(s, this, Null, a, FALSE)
-ShadowRoot_prependHTMLUnsafe(s, this, a) == SanitizerPlace(s, this, SanitizerFirst(s, this), a, FALSE)
+ShadowRoot_setHTMLUnsafe(s, this, a) == TrustUnsafe(s, this, a, N("ShadowRoot setHTMLUnsafe"), LAMBDA t, given : SanitizerSet(t, this, given, FALSE))
+ShadowRoot_appendHTMLUnsafe(s, this, a) == TrustUnsafe(s, this, a, N("ShadowRoot appendHTMLUnsafe"), LAMBDA t, given : SanitizerPlace(t, this, Null, given, FALSE))
+ShadowRoot_prependHTMLUnsafe(s, this, a) == TrustUnsafe(s, this, a, N("ShadowRoot prependHTMLUnsafe"), LAMBDA t, given : SanitizerPlace(t, this, SanitizerFirst(t, this), given, FALSE))
 NonDocumentTypeChildNode_beforeHTML(s, this, a) == SanitizerBeside(s, this, SanitizerPlace(s, O(s, this).slots.parent, this, a, TRUE))
 NonDocumentTypeChildNode_afterHTML(s, this, a) == SanitizerBeside(s, this, SanitizerPlace(s, O(s, this).slots.parent, O(s, this).slots.next, a, TRUE))
 NonDocumentTypeChildNode_replaceWithHTML(s, this, a) == SanitizerBeside(s, this, SanitizerReplace(s, this, a, TRUE))
-NonDocumentTypeChildNode_beforeHTMLUnsafe(s, this, a) == SanitizerBeside(s, this, SanitizerPlace(s, O(s, this).slots.parent, this, a, FALSE))
-NonDocumentTypeChildNode_afterHTMLUnsafe(s, this, a) == SanitizerBeside(s, this, SanitizerPlace(s, O(s, this).slots.parent, O(s, this).slots.next, a, FALSE))
-NonDocumentTypeChildNode_replaceWithHTMLUnsafe(s, this, a) == SanitizerBeside(s, this, SanitizerReplace(s, this, a, FALSE))
+NonDocumentTypeChildNode_beforeHTMLUnsafe(s, this, a) == TrustUnsafe(s, this, a, N("Node beforeHTMLUnsafe"), LAMBDA t, given : SanitizerBeside(t, this, SanitizerPlace(t, O(t, this).slots.parent, this, given, FALSE)))
+NonDocumentTypeChildNode_afterHTMLUnsafe(s, this, a) == TrustUnsafe(s, this, a, N("Node afterHTMLUnsafe"), LAMBDA t, given : SanitizerBeside(t, this, SanitizerPlace(t, O(t, this).slots.parent, O(t, this).slots.next, given, FALSE)))
+NonDocumentTypeChildNode_replaceWithHTMLUnsafe(s, this, a) == TrustUnsafe(s, this, a, N("Node replaceWithHTMLUnsafe"), LAMBDA t, given : SanitizerBeside(t, this, SanitizerReplace(t, this, given, FALSE)))
 SanitizerDocument(s, a, isSafe) ==
   LET doc == WebNewDocument(s, "Document", "html", N("text/html"), N("about:blank"))
       config == SanitizerFrom(s, a[2], isSafe)
-      parsed == HtmlParse([HtmlNewParser(doc.s, doc.v, HtmlMarkup(a[1])) EXCEPT !.hasShadows = TRUE, !.sanitizer = Val(config)])
+      parsed == HtmlParse([HtmlNewParser(doc.s, doc.v, WebUnits(a[1])) EXCEPT !.hasShadows = TRUE, !.sanitizer = Val(config)])
   IN IF IsAbrupt(config) THEN config ELSE Ok(parsed.s, doc.v)
 Document_parseHTML(s, this, a) == SanitizerDocument(s, a, TRUE)
-Document_parseHTMLUnsafe(s, this, a) == SanitizerDocument(s, a, FALSE)
+Document_parseHTMLUnsafe(s, this, a) ==
+  LET got == TrustInput(s, s.realmId, a[1], a[2], N("Document parseHTMLUnsafe"), TRUE, TRUE) IN IF IsAbrupt(got) THEN got ELSE SanitizerDocument(got.s, <<Str(Val(got).text), Val(got).options>>, FALSE)
 SanitizerHtml(s, this, a) ==
   Ok(s, Str(HtmlSerializeWith(s, this, [isSerializable |-> a[1]["serializableShadowRoots"] = True, roots |-> IF "shadowRoots" \in DOMAIN a[1] THEN Range(a[1]["shadowRoots"]) ELSE {}])))
 Element_getHTML(s, this, a) == SanitizerHtml(s, this, a)
