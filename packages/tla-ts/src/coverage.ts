@@ -56,6 +56,7 @@ import {
   isElementOf,
   isElementOfWith,
   isCartesianProduct,
+  MAXIMUM_ENUMERATED_SUBSET_BASE,
   isEmptySet,
   MAXIMUM_INTEGER,
   createInfiniteCheckError,
@@ -1774,7 +1775,9 @@ const convertCharged = (
   if (set.kind === "Subset") {
     // TLC's SubsetValue#toSetEnum sizes SUBSET S before its elements() sizes S again.
     chargeSize(coverage, set);
-    chargeSubsetElements(coverage, set);
+    if ((getKnownSize(set.base) ?? 0) <= MAXIMUM_ENUMERATED_SUBSET_BASE) {
+      chargeSubsetElements(coverage, set);
+    }
     const converted = convert(set, isSortedRead);
     const node = set.cost?.node;
     if (node !== undefined) coverage.secondary[node] += converted.elements.length;
