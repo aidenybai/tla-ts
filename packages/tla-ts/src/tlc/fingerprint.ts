@@ -8,13 +8,13 @@ import {
   getStringOrderEpoch,
   getStringRank,
   isCanonicalPage,
-  isFunctionValue,
   isModelValue,
   isNormalizedSet,
   isSameFingerprintValue,
   setNormalized,
   TextUnits,
   toFiniteFunction,
+  VALUE_PAGE,
   VALUE_TEXT_UNITS,
   VALUE_UNSORTED,
   type FunctionValue,
@@ -251,6 +251,20 @@ const HOT_SHIFT_SLOTS = 256;
 const hotShiftLens = new Int32Array(HOT_SHIFT_SLOTS);
 const hotShiftHits = new Uint8Array(HOT_SHIFT_SLOTS);
 const hotShiftTables: (Int32Array | undefined)[] = Array.from({ length: HOT_SHIFT_SLOTS });
+const smallKeyShiftTables: (Int32Array | undefined)[] = Array.from({ length: 33 });
+
+interface ShapeFpPlan {
+  readonly headerLen: number;
+  readonly headerHi: number;
+  readonly headerLo: number;
+  readonly headerTable: Int32Array | undefined;
+  readonly keyLens: Int32Array;
+  readonly keyHis: Int32Array;
+  readonly keyLos: Int32Array;
+  readonly keyTables: (Int32Array | undefined)[];
+}
+
+const shapeFpPlans: (ShapeFpPlan | undefined)[] = [];
 
 const MIN_CACHED_BYTES = 80;
 const MIN_CACHED_RECORD_BYTES = 24;
@@ -414,8 +428,11 @@ const squareZeroTable = (source: Int32Array): Int32Array => {
   return next;
 };
 
-const composeZeroTables = (first: Int32Array, second: Int32Array): Int32Array => {
-  const next = new Int32Array(4096);
+const composeZeroTablesInto = (
+  first: Int32Array,
+  second: Int32Array,
+  next: Int32Array,
+): Int32Array => {
   for (let pos = 0; pos < 8; pos++) {
     const base = pos << 9;
     for (let bit = 1; bit < 256; bit <<= 1) {
@@ -462,6 +479,11 @@ const composeZeroTables = (first: Int32Array, second: Int32Array): Int32Array =>
   }
   return next;
 };
+
+const composeZeroTables = (first: Int32Array, second: Int32Array): Int32Array =>
+  composeZeroTablesInto(first, second, new Int32Array(4096));
+
+const composeScratch = new Int32Array(4096);
 
 const getZeroPowerTable = (power: number): Int32Array => {
   let table = zeroPowerTables[power];
@@ -564,13 +586,24 @@ const getSmallRemTable = (rem: number): Int32Array => {
 const buildExactShiftTable = (length: number): Int32Array => {
   const rem = length & 7;
   let table: Int32Array | undefined = rem !== 0 ? getSmallRemTable(rem) : undefined;
+  let out: Int32Array | undefined;
   let blocks = length >>> 3;
   for (let group = 0; blocks !== 0; blocks >>>= 2, group += 3) {
     const digit = blocks & 3;
     if (digit !== 0) {
       const step = getZeroRadix4Table(group + digit - 1);
-      table = table === undefined ? step : composeZeroTables(table, step);
+      if (table === undefined) {
+        table = step;
+      } else {
+        const dst = table === composeScratch ? (out ??= new Int32Array(4096)) : composeScratch;
+        table = composeZeroTablesInto(table, step, dst);
+      }
     }
+  }
+  if (table === composeScratch) {
+    out ??= new Int32Array(4096);
+    out.set(composeScratch);
+    return out;
   }
   return table!;
 };
@@ -585,10 +618,12 @@ const shiftHighLowByBytes = (length: number) => {
       let tbl = hotShiftTables[slot];
       if (tbl === undefined) {
         const hits = hotShiftHits[slot] + 1;
-        hotShiftHits[slot] = hits;
-        if (hits >= 4) {
+        if (hits >= 24) {
           tbl = buildExactShiftTable(length);
           hotShiftTables[slot] = tbl;
+          hotShiftHits[slot] = 128;
+        } else {
+          hotShiftHits[slot] = hits;
         }
       } else if (hotShiftHits[slot] < 255) {
         hotShiftHits[slot]++;
@@ -614,12 +649,11 @@ const shiftHighLowByBytes = (length: number) => {
           tbl[i7 | 1];
         return;
       }
-    } else {
+    } else if (hotShiftTables[slot] === undefined) {
       const remHits = hotShiftHits[slot];
       if (remHits <= 1) {
         hotShiftLens[slot] = length;
         hotShiftHits[slot] = 1;
-        hotShiftTables[slot] = undefined;
       } else {
         hotShiftHits[slot] = remHits - 1;
       }
@@ -733,6 +767,8 @@ export const setFingerprintPolynomial = (index: number) => {
   hotShiftLens.fill(0);
   hotShiftHits.fill(0);
   hotShiftTables.fill(undefined);
+  smallKeyShiftTables.fill(undefined);
+  shapeFpPlans.length = 0;
   lastPolynomialIndex = -1;
   const polynomial = POLYNOMIALS[index];
   const powers: bigint[] = [];
@@ -1519,13 +1555,59 @@ const buildFpSlotPlan = (
   };
 };
 
-const extendFunctionAlwaysCached = (functionValue: FunctionValue): number => {
-  const domain = functionValue.domain;
-  const count = domain.length;
-  if (count === 0) {
-    extendFunction(0);
-    return 5;
+const getSmallKeyShiftTable = (len: number): Int32Array => {
+  if (len < 8) return getSmallRemTable(len);
+  let tbl = smallKeyShiftTables[len];
+  if (tbl === undefined) {
+    tbl = buildExactShiftTable(len);
+    smallKeyShiftTables[len] = tbl;
   }
+  return tbl;
+};
+
+const getShapeFpPlan = (shape: number, domain: Value[]): ShapeFpPlan => {
+  const existing = shapeFpPlans[shape];
+  if (existing !== undefined) return existing;
+  const savedH = high;
+  const savedL = low;
+  const count = domain.length;
+  high = 0;
+  low = 0;
+  extendFunction(count);
+  const headerLen = 5 + extendStringScalar(domain[0] as string);
+  const headerHi = high;
+  const headerLo = low;
+  const headerTable = headerLen <= 32 ? getSmallKeyShiftTable(headerLen) : undefined;
+  const keyLens = new Int32Array(count);
+  const keyHis = new Int32Array(count);
+  const keyLos = new Int32Array(count);
+  const keyTables: (Int32Array | undefined)[] = Array.from({ length: count });
+  for (let i = 1; i < count; i++) {
+    high = 0;
+    low = 0;
+    const kLen = extendStringScalar(domain[i] as string);
+    keyLens[i] = kLen;
+    keyHis[i] = high;
+    keyLos[i] = low;
+    keyTables[i] = kLen <= 32 ? getSmallKeyShiftTable(kLen) : undefined;
+  }
+  high = savedH;
+  low = savedL;
+  const plan: ShapeFpPlan = {
+    headerLen,
+    headerHi,
+    headerLo,
+    headerTable,
+    keyLens,
+    keyHis,
+    keyLos,
+    keyTables,
+  };
+  shapeFpPlans[shape] = plan;
+  return plan;
+};
+
+const extendFunctionAlwaysCached = (functionValue: FunctionValue): number => {
   const cached = functionValue.fpCache;
   if (cached > 0) {
     const ep = cacheSlab[cached];
@@ -1538,23 +1620,48 @@ const extendFunctionAlwaysCached = (functionValue: FunctionValue): number => {
       return byteLen;
     }
   }
+  const domain = functionValue.domain;
+  const count = domain.length;
+  if (count === 0) {
+    extendFunction(0);
+    return 5;
+  }
   const outerHigh = high;
   const outerLow = low;
   const outerHasModel = hasModelValue;
-  high = 0;
-  low = 0;
-  hasModelValue = false;
   const range = functionValue.range;
-  extendFunction(count);
-  let byteLen = 5;
-  if (functionValue.shape > 0) {
-    for (let index = 0; index < count; index++) {
-      byteLen += extendStringScalar(domain[index] as string);
+  const shape = functionValue.shape;
+  let byteLen: number;
+  if (shape > 0) {
+    const plan = shapeFpPlans[shape] ?? getShapeFpPlan(shape, domain);
+    high = plan.headerHi;
+    low = plan.headerLo;
+    hasModelValue = false;
+    byteLen = plan.headerLen;
+    const rv0 = range[0];
+    byteLen +=
+      typeof rv0 !== "object" || rv0.kind === "ModelValue" ? extendScalar(rv0) : extendValue(rv0);
+    const keyLens = plan.keyLens;
+    const keyHis = plan.keyHis;
+    const keyLos = plan.keyLos;
+    const keyTables = plan.keyTables;
+    for (let index = 1; index < count; index++) {
+      const kt = keyTables[index];
+      if (kt !== undefined) shiftByInterleavedTable(kt);
+      else shiftHighLowByBytes(keyLens[index]);
+      high ^= keyHis[index];
+      low ^= keyLos[index];
+      byteLen += keyLens[index];
       const rv = range[index];
       byteLen +=
         typeof rv !== "object" || rv.kind === "ModelValue" ? extendScalar(rv) : extendValue(rv);
     }
   } else {
+    high = 0;
+    low = 0;
+    hasModelValue = false;
+    extendFunction(count);
+    byteLen = 5;
     for (let index = 0; index < count; index++) {
       const dk = domain[index];
       byteLen +=
@@ -1948,71 +2055,129 @@ const extendCanonicalPage = (functionValue: CanonicalPage): number => {
                 }
                 const dist = data[base + 3];
                 if (dist > 0) {
-                  let rem = dist & 7;
-                  if (rem >= 4) {
-                    const b0 = dl & 0xff;
-                    const b1 = (dl >>> 8) & 0xff;
-                    const b2 = (dl >>> 16) & 0xff;
-                    const b3 = dl >>> 24;
-                    dl = dh ^ SLICE_LOW_3[b0] ^ SLICE_LOW_2[b1] ^ SLICE_LOW_1[b2] ^ SLICE_LOW_0[b3];
-                    dh = SLICE_HIGH_3[b0] ^ SLICE_HIGH_2[b1] ^ SLICE_HIGH_1[b2] ^ SLICE_HIGH_0[b3];
-                    rem -= 4;
+                  let distTbl: Int32Array | undefined;
+                  if (dist >= 8) {
+                    const hSlot = Math.imul(dist, 2654435761) >>> 24;
+                    if (hotShiftLens[hSlot] === dist) {
+                      distTbl = hotShiftTables[hSlot];
+                      if (distTbl === undefined) {
+                        const hits = hotShiftHits[hSlot] + 1;
+                        if (hits >= 24) {
+                          distTbl = buildExactShiftTable(dist);
+                          hotShiftTables[hSlot] = distTbl;
+                          hotShiftHits[hSlot] = 128;
+                        } else {
+                          hotShiftHits[hSlot] = hits;
+                        }
+                      }
+                    } else if (hotShiftTables[hSlot] === undefined) {
+                      const remHits = hotShiftHits[hSlot];
+                      if (remHits <= 1) {
+                        hotShiftLens[hSlot] = dist;
+                        hotShiftHits[hSlot] = 1;
+                      } else {
+                        hotShiftHits[hSlot] = remHits - 1;
+                      }
+                    }
                   }
-                  if (rem === 1) {
-                    const b0 = dl & 0xff;
-                    dl = ((dl >>> 8) | (dh << 24)) ^ SLICE_LOW_0[b0];
-                    dh = (dh >>> 8) ^ SLICE_HIGH_0[b0];
-                  } else if (rem === 2) {
-                    const b0 = dl & 0xff;
-                    const b1 = (dl >>> 8) & 0xff;
-                    dl = ((dl >>> 16) | (dh << 16)) ^ SLICE_LOW_1[b0] ^ SLICE_LOW_0[b1];
-                    dh = (dh >>> 16) ^ SLICE_HIGH_1[b0] ^ SLICE_HIGH_0[b1];
-                  } else if (rem === 3) {
-                    const b0 = dl & 0xff;
-                    const b1 = (dl >>> 8) & 0xff;
-                    const b2 = (dl >>> 16) & 0xff;
+                  if (distTbl !== undefined) {
+                    const m = dl;
+                    const g = dh;
+                    const i0 = (m & 255) << 1;
+                    const i1 = 512 | (((m >>> 8) & 255) << 1);
+                    const i2 = 1024 | (((m >>> 16) & 255) << 1);
+                    const i3 = 1536 | ((m >>> 24) << 1);
+                    const i4 = 2048 | ((g & 255) << 1);
+                    const i5 = 2560 | (((g >>> 8) & 255) << 1);
+                    const i6 = 3072 | (((g >>> 16) & 255) << 1);
+                    const i7 = 3584 | ((g >>> 24) << 1);
                     dl =
-                      ((dl >>> 24) | (dh << 8)) ^
-                      SLICE_LOW_2[b0] ^
-                      SLICE_LOW_1[b1] ^
-                      SLICE_LOW_0[b2];
-                    dh = (dh >>> 24) ^ SLICE_HIGH_2[b0] ^ SLICE_HIGH_1[b1] ^ SLICE_HIGH_0[b2];
-                  }
-                  let blocks = dist >>> 3;
-                  for (let group = 0; blocks !== 0; blocks >>>= 2, group += 3) {
-                    const digit = blocks & 3;
-                    if (digit !== 0) {
-                      const slot = group + digit - 1;
-                      let table = zeroRadix4Tables[slot];
-                      if (table === undefined) table = getZeroRadix4Table(slot);
-                      const m = dl;
-                      const g = dh;
-                      const i0 = (m & 255) << 1;
-                      const i1 = 512 | (((m >>> 8) & 255) << 1);
-                      const i2 = 1024 | (((m >>> 16) & 255) << 1);
-                      const i3 = 1536 | ((m >>> 24) << 1);
-                      const i4 = 2048 | ((g & 255) << 1);
-                      const i5 = 2560 | (((g >>> 8) & 255) << 1);
-                      const i6 = 3072 | (((g >>> 16) & 255) << 1);
-                      const i7 = 3584 | ((g >>> 24) << 1);
+                      distTbl[i0] ^
+                      distTbl[i1] ^
+                      distTbl[i2] ^
+                      distTbl[i3] ^
+                      distTbl[i4] ^
+                      distTbl[i5] ^
+                      distTbl[i6] ^
+                      distTbl[i7];
+                    dh =
+                      distTbl[i0 | 1] ^
+                      distTbl[i1 | 1] ^
+                      distTbl[i2 | 1] ^
+                      distTbl[i3 | 1] ^
+                      distTbl[i4 | 1] ^
+                      distTbl[i5 | 1] ^
+                      distTbl[i6 | 1] ^
+                      distTbl[i7 | 1];
+                  } else {
+                    let rem = dist & 7;
+                    if (rem >= 4) {
+                      const b0 = dl & 0xff;
+                      const b1 = (dl >>> 8) & 0xff;
+                      const b2 = (dl >>> 16) & 0xff;
+                      const b3 = dl >>> 24;
                       dl =
-                        table[i0] ^
-                        table[i1] ^
-                        table[i2] ^
-                        table[i3] ^
-                        table[i4] ^
-                        table[i5] ^
-                        table[i6] ^
-                        table[i7];
+                        dh ^ SLICE_LOW_3[b0] ^ SLICE_LOW_2[b1] ^ SLICE_LOW_1[b2] ^ SLICE_LOW_0[b3];
                       dh =
-                        table[i0 | 1] ^
-                        table[i1 | 1] ^
-                        table[i2 | 1] ^
-                        table[i3 | 1] ^
-                        table[i4 | 1] ^
-                        table[i5 | 1] ^
-                        table[i6 | 1] ^
-                        table[i7 | 1];
+                        SLICE_HIGH_3[b0] ^ SLICE_HIGH_2[b1] ^ SLICE_HIGH_1[b2] ^ SLICE_HIGH_0[b3];
+                      rem -= 4;
+                    }
+                    if (rem === 1) {
+                      const b0 = dl & 0xff;
+                      dl = ((dl >>> 8) | (dh << 24)) ^ SLICE_LOW_0[b0];
+                      dh = (dh >>> 8) ^ SLICE_HIGH_0[b0];
+                    } else if (rem === 2) {
+                      const b0 = dl & 0xff;
+                      const b1 = (dl >>> 8) & 0xff;
+                      dl = ((dl >>> 16) | (dh << 16)) ^ SLICE_LOW_1[b0] ^ SLICE_LOW_0[b1];
+                      dh = (dh >>> 16) ^ SLICE_HIGH_1[b0] ^ SLICE_HIGH_0[b1];
+                    } else if (rem === 3) {
+                      const b0 = dl & 0xff;
+                      const b1 = (dl >>> 8) & 0xff;
+                      const b2 = (dl >>> 16) & 0xff;
+                      dl =
+                        ((dl >>> 24) | (dh << 8)) ^
+                        SLICE_LOW_2[b0] ^
+                        SLICE_LOW_1[b1] ^
+                        SLICE_LOW_0[b2];
+                      dh = (dh >>> 24) ^ SLICE_HIGH_2[b0] ^ SLICE_HIGH_1[b1] ^ SLICE_HIGH_0[b2];
+                    }
+                    let blocks = dist >>> 3;
+                    for (let group = 0; blocks !== 0; blocks >>>= 2, group += 3) {
+                      const digit = blocks & 3;
+                      if (digit !== 0) {
+                        const slot = group + digit - 1;
+                        let table = zeroRadix4Tables[slot];
+                        if (table === undefined) table = getZeroRadix4Table(slot);
+                        const m = dl;
+                        const g = dh;
+                        const i0 = (m & 255) << 1;
+                        const i1 = 512 | (((m >>> 8) & 255) << 1);
+                        const i2 = 1024 | (((m >>> 16) & 255) << 1);
+                        const i3 = 1536 | ((m >>> 24) << 1);
+                        const i4 = 2048 | ((g & 255) << 1);
+                        const i5 = 2560 | (((g >>> 8) & 255) << 1);
+                        const i6 = 3072 | (((g >>> 16) & 255) << 1);
+                        const i7 = 3584 | ((g >>> 24) << 1);
+                        dl =
+                          table[i0] ^
+                          table[i1] ^
+                          table[i2] ^
+                          table[i3] ^
+                          table[i4] ^
+                          table[i5] ^
+                          table[i6] ^
+                          table[i7];
+                        dh =
+                          table[i0 | 1] ^
+                          table[i1 | 1] ^
+                          table[i2 | 1] ^
+                          table[i3 | 1] ^
+                          table[i4 | 1] ^
+                          table[i5 | 1] ^
+                          table[i6 | 1] ^
+                          table[i7 | 1];
+                      }
                     }
                   }
                 }
@@ -2125,22 +2290,17 @@ const extendCanonicalPage = (functionValue: CanonicalPage): number => {
 
 // TLC's Value#fingerPrint normalizes the value in place, which sorts the fields of its records.
 const extendValue = (value: Value): number => {
-  if (typeof value !== "object" || isModelValue(value)) return extendScalar(value);
-  if (isFunctionValue(value)) {
-    const functionValue = toFiniteFunction(value);
+  if (typeof value !== "object" || value.kind === "ModelValue") return extendScalar(value);
+  if (value.kind === "Function" || value.kind === "LazyFunction") {
+    const functionValue = value.kind === "Function" ? value : toFiniteFunction(value);
     if (functionValue.writtenKeys !== undefined) functionValue.writtenKeys = undefined;
-    if ((functionValue.flags & VALUE_UNSORTED) === 0) {
-      if ((functionValue.flags & VALUE_TEXT_UNITS) !== 0 && functionValue instanceof TextUnits) {
-        return extendTextUnits(functionValue);
+    const flags = functionValue.flags;
+    if ((flags & VALUE_UNSORTED) === 0) {
+      if ((flags & VALUE_TEXT_UNITS) !== 0) {
+        return extendTextUnits(functionValue as TextUnits);
       }
-      if (isCanonicalPage(functionValue)) {
-        return extendCanonicalPage(functionValue);
-      }
-      const domain = functionValue.domain;
-      const count = domain.length;
-      if (count === 0) {
-        extendFunction(0);
-        return 5;
+      if ((flags & VALUE_PAGE) !== 0) {
+        return extendCanonicalPage(functionValue as CanonicalPage);
       }
       const cached = functionValue.fpCache;
       if (cached > 0) {
@@ -2153,6 +2313,12 @@ const extendValue = (value: Value): number => {
           low ^= cacheSlab[cached + 3];
           return byteLen;
         }
+      }
+      const domain = functionValue.domain;
+      const count = domain.length;
+      if (count === 0) {
+        extendFunction(0);
+        return 5;
       }
       const range = functionValue.range;
       const shape = functionValue.shape;
@@ -2559,14 +2725,33 @@ const extendValue = (value: Value): number => {
           }
         }
         if (!hasComplex) {
+          if (isRecordShape) {
+            const plan = shapeFpPlans[shape] ?? getShapeFpPlan(shape, domain);
+            if (plan.headerTable !== undefined) shiftByInterleavedTable(plan.headerTable);
+            else shiftHighLowByBytes(plan.headerLen);
+            high ^= plan.headerHi;
+            low ^= plan.headerLo;
+            let byteLen =
+              plan.headerLen + extendScalar(range[0] as boolean | number | string | ModelValue);
+            const keyLens = plan.keyLens;
+            const keyHis = plan.keyHis;
+            const keyLos = plan.keyLos;
+            const keyTables = plan.keyTables;
+            for (let index = 1; index < count; index++) {
+              const kt = keyTables[index];
+              if (kt !== undefined) shiftByInterleavedTable(kt);
+              else shiftHighLowByBytes(keyLens[index]);
+              high ^= keyHis[index];
+              low ^= keyLos[index];
+              byteLen +=
+                keyLens[index] +
+                extendScalar(range[index] as boolean | number | string | ModelValue);
+            }
+            return byteLen;
+          }
           extendFunction(count);
           let byteLen = 5;
-          if (isRecordShape) {
-            for (let index = 0; index < count; index++) {
-              byteLen += extendStringScalar(domain[index] as string);
-              byteLen += extendScalar(range[index] as boolean | number | string | ModelValue);
-            }
-          } else if (isTupleClass) {
+          if (isTupleClass) {
             for (let index = 0; index < count; index++) {
               byteLen += extendIntScalar(index + 1);
               byteLen += extendScalar(range[index] as boolean | number | string | ModelValue);
@@ -2583,19 +2768,39 @@ const extendValue = (value: Value): number => {
       const outerHigh = high;
       const outerLow = low;
       const outerHasModel = hasModelValue;
-      high = 0;
-      low = 0;
-      hasModelValue = false;
-      extendFunction(count);
-      let byteLen = 5;
+      let byteLen: number;
       if (isRecordShape) {
-        for (let index = 0; index < count; index++) {
-          byteLen += extendStringScalar(domain[index] as string);
+        const plan = shapeFpPlans[shape] ?? getShapeFpPlan(shape, domain);
+        high = plan.headerHi;
+        low = plan.headerLo;
+        hasModelValue = false;
+        byteLen = plan.headerLen;
+        const rv0 = range[0];
+        byteLen +=
+          typeof rv0 !== "object" || rv0.kind === "ModelValue"
+            ? extendScalar(rv0)
+            : extendValue(rv0);
+        const keyLens = plan.keyLens;
+        const keyHis = plan.keyHis;
+        const keyLos = plan.keyLos;
+        const keyTables = plan.keyTables;
+        for (let index = 1; index < count; index++) {
+          const kt = keyTables[index];
+          if (kt !== undefined) shiftByInterleavedTable(kt);
+          else shiftHighLowByBytes(keyLens[index]);
+          high ^= keyHis[index];
+          low ^= keyLos[index];
+          byteLen += keyLens[index];
           const rv = range[index];
           byteLen +=
             typeof rv !== "object" || rv.kind === "ModelValue" ? extendScalar(rv) : extendValue(rv);
         }
       } else if (isTupleClass) {
+        high = 0;
+        low = 0;
+        hasModelValue = false;
+        extendFunction(count);
+        byteLen = 5;
         for (let index = 0; index < count; index++) {
           byteLen += extendIntScalar(index + 1);
           const rv = range[index];
@@ -2603,6 +2808,11 @@ const extendValue = (value: Value): number => {
             typeof rv !== "object" || rv.kind === "ModelValue" ? extendScalar(rv) : extendValue(rv);
         }
       } else {
+        high = 0;
+        low = 0;
+        hasModelValue = false;
+        extendFunction(count);
+        byteLen = 5;
         for (let index = 0; index < count; index++) {
           const dk = domain[index];
           byteLen +=

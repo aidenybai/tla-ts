@@ -55,9 +55,15 @@ import {
   isChargedMember,
   isElementOf,
   isElementOfWith,
+  getSubsetBaseSize,
   isCartesianProduct,
+  isChargedProductEmpty,
+  MAXIMUM_ENUMERATED_SUBSET_BASE,
   isEmptySet,
   MAXIMUM_INTEGER,
+  createInfiniteCheckError,
+  createInfiniteFilterError,
+  everyChargedElement,
   isFiniteSet,
   isCostedSet,
   isElementOfSetLikeTlc,
@@ -1695,12 +1701,7 @@ const getSetEnumerator = (coverage: ChargeTable, set: Value): ChargedEnumerator 
 };
 
 const chargeSetEnumeration = (coverage: ChargeTable, set: CostedSetValue) => {
-  if (
-    (set.kind === "SetOperation" || set.kind === "Union") &&
-    drainChargedSet(coverage, set, true) !== undefined
-  ) {
-    return true;
-  }
+  if (drainChargedSet(coverage, set, true) !== undefined) return true;
   const productSize = isCartesianProduct(set) ? getStreamedSize(set) : undefined;
   const enumerator =
     productSize === undefined
@@ -1770,8 +1771,10 @@ const convertCharged = (
 ) => {
   if (set.kind === "Subset") {
     // TLC's SubsetValue#toSetEnum sizes SUBSET S before its elements() sizes S again.
-    chargeSize(coverage, set);
-    chargeSubsetElements(coverage, set);
+    const isBaseEmpty = chargeSize(coverage, set.base);
+    if (isBaseEmpty || getSubsetBaseSize(set) <= MAXIMUM_ENUMERATED_SUBSET_BASE) {
+      chargeSubsetElements(coverage, set);
+    }
     const converted = convert(set, isSortedRead);
     const node = set.cost?.node;
     if (node !== undefined) coverage.secondary[node] += converted.elements.length;
@@ -1848,6 +1851,10 @@ export const chargeIsFinite = (coverage: Coverage, set: Value): boolean => {
   switch (set.kind) {
     case "Union": {
       if (!isTlcEnumerable(set.base)) return isFiniteSet(set);
+      const isEveryFinite = everyChargedElement(coverage, set.base, (element) =>
+        chargeIsFinite(coverage, element),
+      );
+      if (isEveryFinite !== undefined) return isEveryFinite;
       const elements = toFiniteSet(set.base).elements;
       const enumerator = createEnumerator(coverage, set.base, elements.length, false);
       for (let index = 0; index < elements.length; index++) {
@@ -1862,10 +1869,13 @@ export const chargeIsFinite = (coverage: Coverage, set: Value): boolean => {
         return chargeIsFinite(coverage, set.left) && chargeIsFinite(coverage, set.right);
       }
       if (chargeIsFinite(coverage, set.left)) return true;
-      return chargeIsFinite(coverage, set.right) && set.operator === "\\cap";
+      if (!chargeIsFinite(coverage, set.right)) throw createInfiniteCheckError(set);
+      return set.operator === "\\cap";
     case "Subset":
-    case "FilteredSet":
       return chargeIsFinite(coverage, set.base);
+    case "FilteredSet":
+      if (!chargeIsFinite(coverage, set.base)) throw createInfiniteFilterError(set);
+      return true;
     case "SequenceSet":
       return chargeIsFinite(coverage, set.base) && isChargedEmpty(coverage, set.base);
     case "FunctionSet": {
@@ -1953,36 +1963,55 @@ export const chargeRandomSubset = (
   if (node !== undefined) coverage.values.set(subset, node);
 };
 
-const chargeSize = (coverage: ChargeTable, set: Value): void => {
-  if (typeof set !== "object") return;
+const chargeSize = (coverage: ChargeTable, set: Value): boolean => {
+  if (typeof set !== "object") return false;
   switch (set.kind) {
     case "SetOperation":
     case "Union": {
-      if (set.cost?.charges === undefined) return;
+      if (set.cost?.charges === undefined) return false;
       const isKnown = chargeSetEnumeration(coverage, set);
       set.cost.charges = undefined;
       if (isKnown) getCardinality(set);
-      return;
+      return false;
     }
     case "RecordSet":
     case "ProductSet": {
-      if (chargeIsEmpty(coverage, set) !== false) return;
       const components = set.kind === "RecordSet" ? set.sets : set.factors;
+      if (components.some((component) => getKnownSize(component) === 0)) {
+        chargeIsEmpty(coverage, set);
+        return true;
+      }
+      const isEmpty = isChargedProductEmpty(coverage, set) ?? chargeIsEmpty(coverage, set);
+      if (isEmpty !== false) return isEmpty === true;
       for (let index = 0; index < components.length; index++) {
         chargeSize(coverage, components[index]);
       }
-      return;
+      return false;
     }
-    case "FunctionSet":
-      if (chargeIsEmpty(coverage, set.domain) !== false) return;
-      if (chargeIsEmpty(coverage, set.range) !== false) return;
+    case "FunctionSet": {
+      const isEmpty = isChargedProductEmpty(coverage, set);
+      if (isEmpty !== undefined) {
+        if (isEmpty) return true;
+      } else if (
+        chargeIsEmpty(coverage, set.domain) !== false ||
+        chargeIsEmpty(coverage, set.range) !== false
+      ) {
+        return false;
+      }
       chargeSize(coverage, set.range);
-      if (getCardinality(set.range) === 1) return;
+      if (getCardinality(set.range) === 1) return false;
       chargeSize(coverage, set.domain);
       chargeSize(coverage, set.range);
-      return;
+      return false;
+    }
+    case "FilteredSet":
+      if (set.charges) getCardinality(set);
+      return false;
     case "Subset":
       chargeSize(coverage, set.base);
+      return false;
+    default:
+      return false;
   }
 };
 
@@ -2016,7 +2045,7 @@ export const chargeRandomSetOfSubsets = (
 };
 
 const chargeSubsetElements = (coverage: ChargeTable, set: SubsetValue) => {
-  chargeSize(coverage, set.base);
+  if (chargeSize(coverage, set.base)) return;
   const base = getChargedSet(set.base);
   if (base !== undefined && getKnownSize(base) !== 0) chargeSetEnumeration(coverage, base);
 };

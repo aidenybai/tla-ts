@@ -3026,5 +3026,109 @@
   "@qtsurfer/indicators": {
     "downloads": 2081,
     "stars": 0
+  },
+  "asciichart": {
+    "downloads": 310617,
+    "stars": 2114
+  },
+  "color-normalize": {
+    "downloads": 4468902,
+    "stars": 11
+  },
+  "@mlightcad/geometry-engine": {
+    "downloads": 228320,
+    "stars": 41
+  },
+  "@subrotosaha/datekit": {
+    "downloads": 326,
+    "stars": 1
+  },
+  "humanr": {
+    "downloads": 826,
+    "stars": 0
+  },
+  "color2k": {
+    "downloads": 16612087,
+    "stars": 634
+  },
+  "shifty": {
+    "downloads": 597218,
+    "stars": 1912
+  },
+  "gridjs": {
+    "downloads": 338443,
+    "stars": 4690
+  },
+  "kenat": {
+    "downloads": 5544,
+    "stars": 62
+  },
+  "num-arabic-words": {
+    "downloads": 879,
+    "stars": 6
+  },
+  "week-identifier": {
+    "downloads": 824,
+    "stars": 6
+  },
+  "@maptiler/client": {
+    "downloads": 498603,
+    "stars": 25
+  },
+  "@uiw/color-convert": {
+    "downloads": 2345822,
+    "stars": 582
+  },
+  "@musodojo/music-theory-data": {
+    "downloads": 908,
+    "stars": 4
+  },
+  "tinylazyseq": {
+    "downloads": 247,
+    "stars": 5
+  },
+  "@webilix/jalali-date-time": {
+    "downloads": 797,
+    "stars": 10
+  },
+  "chessops": {
+    "downloads": 88809,
+    "stars": 181
+  },
+  "itertools": {
+    "downloads": 314105,
+    "stars": 164
+  },
+  "@bcd00/sequences": {
+    "downloads": 71,
+    "stars": 0
+  },
+  "@peter-present/format-number": {
+    "downloads": 78,
+    "stars": 1
+  },
+  "uplot": {
+    "downloads": 5060947,
+    "stars": 10739
+  },
+  "@eng-tools/ts-units": {
+    "downloads": 113,
+    "stars": 4
+  },
+  "approximate-number": {
+    "downloads": 90984,
+    "stars": 39
+  },
+  "@antv/util": {
+    "downloads": 6219297,
+    "stars": 72
+  },
+  "numberstring": {
+    "downloads": 156,
+    "stars": 2
+  },
+  "@xlscalc/formula-engine": {
+    "downloads": 898,
+    "stars": 0
   }
 }
