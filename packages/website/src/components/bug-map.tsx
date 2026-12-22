@@ -34,57 +34,6 @@ interface Drag extends Rotation {
   didMove: boolean;
 }
 
-interface BugMapStatusProps {
-  count: number;
-  selected: BugPreview | undefined;
-  hovered: BugPreview | undefined;
-  onClear: () => void;
-}
-
-const BugMapStatus = (props: BugMapStatusProps) => {
-  if (props.selected)
-    return (
-      <figcaption className="pointer-events-auto flex min-w-0 items-start gap-2 rounded-xl border bg-card/80 py-2.5 pr-2 pl-3 wrap-anywhere backdrop-blur-md">
-        <span className="relative flex min-w-0 flex-1 flex-col gap-1">
-          <BugName bug={props.selected} />
-          <span className="line-clamp-2">
-            <TitleText text={props.selected.title} />
-          </span>
-        </span>
-        <button
-          type="button"
-          aria-label="Clear selection"
-          onClick={props.onClear}
-          className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-faint hover:text-foreground pointer-coarse:size-11"
-        >
-          <IconX className="size-3.5" />
-        </button>
-      </figcaption>
-    );
-  if (props.hovered)
-    return (
-      <span className="flex h-10 min-w-0 items-center gap-2 text-xs text-foreground">
-        <ProjectLogo bug={props.hovered} className="size-3.5" />
-        <span className="shrink-0 font-medium">{props.hovered.project}</span>
-        <span className="min-w-0 truncate text-prose">
-          <TitleText text={props.hovered.title} />
-        </span>
-      </span>
-    );
-  return (
-    <span className="flex min-h-10 flex-wrap items-center gap-x-4 gap-y-1 text-xs text-faint tabular-nums max-sm:justify-center">
-      <span className="flex items-center gap-2">
-        <span aria-hidden className="size-2 bg-foreground" />
-        {props.count.toLocaleString("en-US")} {props.count === 1 ? "bug" : "bugs"}
-      </span>
-      <span className="flex items-center gap-2">
-        <span aria-hidden className="w-4 border-t border-faint" />
-        Similar descriptions
-      </span>
-    </span>
-  );
-};
-
 export const BugMap = (props: BugMapProps) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const glowRef = useRef<HTMLCanvasElement>(null);
@@ -111,7 +60,11 @@ export const BugMap = (props: BugMapProps) => {
         .sort((first, second) => second.stars - first.stars),
     [plot],
   );
-  const markers = selected ? [selected] : projects;
+  const markers = selected
+    ? [selected]
+    : hovered && !projects.includes(hovered)
+      ? [...projects, hovered]
+      : projects;
 
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
@@ -273,33 +226,56 @@ export const BugMap = (props: BugMapProps) => {
               if (!selected && event.pointerType === "mouse") setHovered(bug);
             }}
             onPointerLeave={() => setHovered(undefined)}
-            className="absolute top-0 left-0 flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center outline-none select-none focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-faint"
+            className={cn(
+              "absolute top-0 left-0 flex min-h-[44px] min-w-[44px] cursor-pointer items-end justify-center outline-none select-none focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-faint",
+              hovered === bug && "z-10",
+            )}
           >
             <span
               className={cn(
-                "flex max-w-[128px] items-center gap-1.5 rounded-md border bg-card/90 px-[8px] py-[4px] font-mono text-xs whitespace-nowrap text-foreground hover:border-faint in-focus-visible:border-foreground",
+                "flex max-w-[128px] flex-col gap-0.5 rounded-md border bg-card/90 px-[8px] py-[4px] font-mono text-xs whitespace-nowrap text-foreground hover:border-faint in-focus-visible:border-foreground",
                 selected && "max-w-[176px]",
+                hovered === bug && "w-max max-w-[260px]",
                 (selected === bug || hovered === bug) &&
                   "border-destructive bg-[color-mix(in_oklab,var(--destructive)_10%,var(--card))] text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))]",
               )}
             >
-              <ProjectLogo bug={bug} className="size-[14px]" />
-              <span className="truncate">{bug.project}</span>
+              <span className="flex items-center gap-1.5">
+                <ProjectLogo bug={bug} className="size-[14px]" />
+                <span className="truncate">{bug.project}</span>
+              </span>
+              {hovered === bug && (
+                <span className="text-left font-sans whitespace-normal text-prose">
+                  <TitleText text={bug.title} />
+                </span>
+              )}
             </span>
           </button>
         ))}
       </div>
       <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-4 p-4 max-sm:flex-col max-sm:items-center max-sm:gap-2">
-        <BugMapStatus
-          count={plot.shown.length}
-          selected={selected}
-          hovered={hovered}
-          onClear={() => select(undefined)}
-        />
+        {selected && (
+          <figcaption className="pointer-events-auto flex min-w-0 items-start gap-2 rounded-xl border bg-card/80 py-2.5 pr-2 pl-3 wrap-anywhere backdrop-blur-md">
+            <span className="relative flex min-w-0 flex-1 flex-col gap-1">
+              <BugName bug={selected} />
+              <span className="line-clamp-2">
+                <TitleText text={selected.title} />
+              </span>
+            </span>
+            <button
+              type="button"
+              aria-label="Clear selection"
+              onClick={() => select(undefined)}
+              className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-faint hover:text-foreground pointer-coarse:size-11"
+            >
+              <IconX className="size-3.5" />
+            </button>
+          </figcaption>
+        )}
         <ToolbarRoot
           label="Map controls"
           orientation="horizontal"
-          className="pointer-events-auto shrink-0"
+          className="pointer-events-auto ml-auto shrink-0 max-sm:mr-auto"
         >
           {!isReduced && (
             <ToolbarButton

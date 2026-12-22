@@ -16,7 +16,7 @@ export interface BugMarker {
 
 const RADIUS = Math.max(...bugPoints.map((point) => Math.hypot(point[0], point[1], point[2])));
 const ROLL = Math.PI / 6;
-const LABEL_RISE_PX = 52;
+const LABEL_RISE_PX = 28;
 const MAX_LABELS = 4;
 const GLOW_SCALE = 1 / 8;
 const positions = bugPoints.map((point) => {
@@ -175,25 +175,31 @@ export const drawBugMap = (scene: Scene): BugMarker[] => {
     drawMarker(context, focus, 8);
   }
 
-  const placed: { left: number; top: number }[] = [];
+  const placed = focus ? [{ left: focus.left, top: focus.top - LABEL_RISE_PX }] : [];
   for (const [bug, label] of scene.labels) {
     const point = scene.plot.markers.get(bug);
     if (!point) continue;
-    const inset = scene.selected ? 96 : 70;
+    const isActive = active === bug;
+    const inset = scene.selected ? 96 : isActive ? 138 : 70;
     const left = clamp(point.left, inset, width - inset);
     const top = point.top - LABEL_RISE_PX;
     const isHidden =
       point.left < 0 ||
       point.left > width ||
-      top < 24 ||
-      point.top > height * 0.84 ||
-      placed.length === MAX_LABELS ||
-      placed.some((other) => Math.abs(other.top - top) < 96 && Math.abs(other.left - left) < 190);
+      point.top < 0 ||
+      point.top > height ||
+      (!isActive &&
+        (top < 48 ||
+          point.top > height * 0.84 ||
+          placed.length === MAX_LABELS ||
+          placed.some(
+            (other) => Math.abs(other.top - top) < 96 && Math.abs(other.left - left) < 190,
+          )));
     if (label.hidden !== isHidden) label.hidden = isHidden;
     if (isHidden) continue;
-    placed.push({ left, top });
-    label.style.transform = `translate(${left}px, ${top}px) translate(-50%, -50%)`;
-    const isDimmed = active && active !== bug;
+    if (!isActive) placed.push({ left, top });
+    label.style.transform = `translate(${left}px, ${top}px) translate(-50%, -100%)`;
+    const isDimmed = active && !isActive;
     label.style.opacity = isDimmed ? "0.8" : "1";
     context.strokeStyle = active && !isDimmed ? accent : ink;
     context.globalAlpha = isDimmed ? 0.15 : 0.55;
