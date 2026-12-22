@@ -4531,6 +4531,7 @@ export const createNativePorts = (program: Program): NativePorts => {
   const isProgramCallBuiltin =
     isModelCallBuiltin || callBuiltinKey.startsWith("ProgramCallBuiltin@");
   const hasClockRead = program.context.environment.definitions.has("ClockRead@ESRuntime");
+  const isPage = program.context.environment.definitions.has("WebState@ESWeb");
   const hasRandomCall = program.context.environment.definitions.has("RandomCall@ESRuntime");
   const hasFormatStack = program.context.environment.definitions.has("FormatStack@ESRuntime");
   const hostFileLocationKey =
@@ -6000,6 +6001,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     args: NativeValue[],
   ): Result | typeof NONE => {
     if (method === "now") {
+      if (isPage) return NONE;
       if (hasClockRead) return clockRead("date");
       const clock = getNumber(heap().getField(FIELD_CLOCK));
       heap().setField("clock", clock + 1);

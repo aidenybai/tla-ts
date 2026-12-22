@@ -89,6 +89,8 @@ WebRunTask(s, timer) ==
     [] task.kind = "navigate" -> WebNavigate(s, task.url).s
     [] task.kind = "message" -> WebRunMessage(s, task)
     [] task.kind = "port" -> WebRunPort(s, task)
+    [] task.kind = "blob" -> WebRunBlob(s, task)
+    [] task.kind = "read" -> WebRunRead(s, task)
     [] task.kind = "broadcast" -> WebRunBroadcast(s, task)
     [] task.kind = "page" -> WebRunNavigation(s, task)
     [] task.kind = "script" -> WebRunQueuedScript(s, task)

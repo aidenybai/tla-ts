@@ -210,7 +210,7 @@ const DEFINITIONS = [
   ELSE GetIteratorFromMethod(f.s, v, Val(f))`,
   `IsIntegralNumber(v) == v.type = "number" /\\ ~IsClock(v) /\\ NumIsFinite(v.value) /\\ NumIsIntegral(v.value)`,
   `BeforeInitialization(name) == N("Cannot access '") \\o name \\o N("' before initialization")`,
-  `HasPageMessage(s) == IF "WebAgent" \\in DOMAIN s.realm THEN O(s, Obj(s.realm["WebAgent"])).slots.hostMessage # Absent ELSE FALSE`,
+  `PageAgent(s) == IF "WebAgent" \\in DOMAIN s.realm THEN O(s, Obj(s.realms[1].intrinsics["WebAgent"])).slots ELSE [hostMessage |-> Absent, timeOrigin |-> Absent]`,
   `InstallStack(s, o) ==
   LET fns == O(s, Intrinsic(s, "ErrorPrototype")).slots
   IN SetO(s, o, PutProp(O(s, o), SV("stack"), AccessorDesc(fns.stackGet, fns.stackSet, FALSE, TRUE)))`,
@@ -1935,10 +1935,10 @@ const HOST_PATCHES = [
   ELSE
     LET tv ==
           CASE Len(args) = 0 -> Ok(Tick(s), Num(SystemTime(s)))`,
-    to: `IF nt = Undefined THEN ${CLOCK_STOP}
+    to: `IF nt = Undefined THEN IF PageAgent(s).timeOrigin # Absent THEN Ok(s, Str(ToDateString(SystemTime(s)))) ELSE ${CLOCK_STOP}
   ELSE
     LET tv ==
-          CASE Len(args) = 0 -> ClockRead(s, "date")
+          CASE Len(args) = 0 -> IF PageAgent(s).timeOrigin # Absent THEN Ok(s, Num(SystemTime(s))) ELSE ClockRead(s, "date")
             [] Len(args) = 1 /\\ ClockIn(args) -> ClockDate(s, args[1])`,
   },
   {
@@ -1949,12 +1949,21 @@ const HOST_PATCHES = [
   {
     name: "DateBuiltin",
     from: `[] m = "now" -> Ok(Tick(s), Num(SystemTime(s)))`,
-    to: `[] m = "now" -> ClockRead(s, "date")`,
+    to: `[] m = "now" -> IF PageAgent(s).timeOrigin # Absent THEN Ok(s, Num(SystemTime(s))) ELSE ClockRead(s, "date")`,
+  },
+  {
+    name: "SystemTime",
+    from: "NumFromInt(s.clock)",
+    to: `LET page == PageAgent(s) IN
+  IF page.timeOrigin = Absent THEN ${CLOCK_STOP}
+  ELSE NumAdd(NumMul(NumFromInt(page.timeOrigin[1]), NumFromInt(1000000)), NumFromInt(page.timeOrigin[2] + page.time))`,
   },
   {
     name: "SystemUTCEpochNanoseconds",
     from: "TIMul(TI(s.clock), TI(1000000))",
-    to: CLOCK_STOP,
+    to: `LET page == PageAgent(s) IN
+  IF page.timeOrigin = Absent THEN ${CLOCK_STOP}
+  ELSE TIMul(TIAdd(TIMul(TI(page.timeOrigin[1]), TI(1000000)), TI(page.timeOrigin[2] + page.time)), TI(1000000))`,
   },
   {
     name: "SerializeJSONProperty",
@@ -2105,7 +2114,7 @@ const HOST_PATCHES = [
     to: `    [] m = "getStack" ->
          IF ~IsObject(this) \\/ O(s, this).class # "error" THEN Ok(s, Undefined)
          ELSE IF "stack" \\in DOMAIN O(s, this).slots THEN Ok(s, O(s, this).slots.stack)
-         ELSE IF "trace" \\notin DOMAIN O(s, this).slots THEN IF HasPageMessage(s) THEN Ok(s, Str(O(s, Obj(s.realm["WebAgent"])).slots.hostMessage)) ELSE Assert(FALSE, "tla-ts can't read an error's stack as Node writes it")
+         ELSE IF "trace" \\notin DOMAIN O(s, this).slots THEN IF PageAgent(s).hostMessage # Absent THEN Ok(s, Str(PageAgent(s).hostMessage)) ELSE Assert(FALSE, "tla-ts can't read an error's stack as Node writes it")
          ELSE IF "dropped" \\in DOMAIN O(s, this).slots.trace THEN Assert(FALSE, "tla-ts can't read the stack of an error that a model's earlier step made")
          ELSE IF O(s, this).slots.trace.limit < 0 THEN Ok(s, Undefined)
          ELSE LET text == FormatStack(s, this, O(s, this).slots.trace) IN
@@ -2221,7 +2230,7 @@ const HOST_PATCHES = [
     name: "GetOwnProperty",
     from: `    [] OTHER -> Ok(s, OrdinaryGetOwnProperty(o, k))`,
     to: `    [] o.class = "error" /\\ k = SV("message") /\\ "hostMessage" \\in DOMAIN o.slots ->
-         IF HasPageMessage(s) THEN Ok(s, DataDesc(Str(O(s, Obj(s.realm["WebAgent"])).slots.hostMessage), TRUE, FALSE, TRUE))
+         IF PageAgent(s).hostMessage # Absent THEN Ok(s, DataDesc(Str(PageAgent(s).hostMessage), TRUE, FALSE, TRUE))
          ELSE Assert(FALSE, "tla-ts can't read the message that Node writes for an error it throws")
     [] OTHER -> Ok(s, OrdinaryGetOwnProperty(o, k))`,
   },
@@ -2229,7 +2238,7 @@ const HOST_PATCHES = [
     name: "OwnPropertyKeys",
     from: `    [] OTHER -> Ok(s, OwnKeysOf(o))`,
     to: `    [] o.class = "error" /\\ "hostMessage" \\in DOMAIN o.slots ->
-         IF HasPageMessage(s) THEN Ok(s, OwnKeysOf(PutProp(o, SV("message"), DataDesc(SV(""), TRUE, FALSE, TRUE))))
+         IF PageAgent(s).hostMessage # Absent THEN Ok(s, OwnKeysOf(PutProp(o, SV("message"), DataDesc(SV(""), TRUE, FALSE, TRUE))))
          ELSE Assert(FALSE, "tla-ts can't read the message that Node writes for an error it throws")
     [] OTHER -> Ok(s, OwnKeysOf(o))`,
   },

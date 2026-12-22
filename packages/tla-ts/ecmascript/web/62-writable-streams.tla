@@ -408,4 +408,8 @@ AsyncStep(s, m, data, v) ==
 \* The steps and the algorithms of other modules.
 WebOtherStep(s, m, data, args) ==
   CASE m = "portWrite" -> StreamPortWrite(s, data)
-StreamCodecRun(s, algorithm, args) == WebStopWhere("a codec stream")
+StreamCodecRun(s, algorithm, args) ==
+  LET chunk == IF args = <<>> THEN Undefined ELSE args[1]
+      r == CASE algorithm.kind = "decode" -> CodecDecode(s, algorithm.this, algorithm.op, chunk)
+             [] algorithm.kind = "encode" -> CodecEncode(s, algorithm.this, algorithm.op, chunk)
+  IN IF IsAbrupt(r) THEN StreamRejected(r.s, r.c.value) ELSE StreamResolved(r.s, Undefined)

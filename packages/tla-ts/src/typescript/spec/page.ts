@@ -15,6 +15,8 @@ export interface Page {
   resources: readonly PageResource[];
   /** What the messages of the engine's own errors read as, without which a page stops where it reads one. */
   hostMessage?: string;
+  /** When the page opens, in ms since 1970, after which only its timers move its clock. Without it a page stops where it reads a date. */
+  timeOrigin?: number;
 }
 
 export interface PageScript {
@@ -92,6 +94,11 @@ export const getPageDefinitions = (
       name: "PageHostMessage",
       arity: 0,
       text: `PageHostMessage == ${page.hostMessage === undefined ? "Absent" : getUnitsOf(page.hostMessage)}`,
+    },
+    {
+      name: "PageTimeOrigin",
+      arity: 0,
+      text: `PageTimeOrigin == ${page.timeOrigin === undefined ? "Absent" : `<<${Math.floor(page.timeOrigin / 1_000_000)}, ${page.timeOrigin % 1_000_000}>>`}`,
     },
   ];
 };
