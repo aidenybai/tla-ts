@@ -7,6 +7,7 @@ import type { Slice } from "./proof-slice";
 import type { LiftedOperator } from "./proof-lift";
 import { ASSUMED_FACT, getCallSteps } from "./proof-steps";
 import {
+  canBeFalse,
   createSymbolicNumber,
   findHeapFamily,
   getFamilyState,
@@ -79,6 +80,8 @@ export interface ActionProofs {
   successors: Map<string, string>;
   /** The steps that prove each action's successors, at level 2, citing the model's step. */
   proofs: Map<string, string[]>;
+  /** The invariants that each action that leaves the family can break. */
+  broken: Map<string, Set<string>>;
   /** The conjuncts of each action's guard: that each path's integers stay in JsIntRange. */
   guards: Map<string, string[]>;
   /** The lemma that proves each interpreted invariant of every state of the family. */
@@ -135,11 +138,16 @@ const getPaths = (
   return paths;
 };
 
-const findFamily = (tracer: Tracer, actions: readonly InterpretedAction[]) => {
+const findFamily = (
+  tracer: Tracer,
+  actions: readonly InterpretedAction[],
+  checks: readonly InterpretedAction[],
+) => {
   try {
     return findHeapFamily(
       tracer,
       actions.map((action) => action.operator),
+      checks.map((check) => check.operator),
     );
   } catch (error) {
     if (!(error instanceof TlaTypeScriptError)) throw error;
@@ -162,7 +170,7 @@ export const traceActions = (
   const limit = evaluateName(tracer, "IntLimit");
   if (typeof limit !== "number") throw new TlaTypeScriptError("tla-ts can't read IntLimit");
   const range = { low: 1 - limit, high: limit - 1 };
-  const family = model.kind === "heap" ? findFamily(tracer, actions) : undefined;
+  const family = model.kind === "heap" ? findFamily(tracer, actions, model.checks) : undefined;
   const fields = model.kind === "fields" ? model.fields : [];
   const intervals = new Map(
     family === undefined
@@ -308,10 +316,11 @@ export const writeActionProofs = (
     lifted,
   };
   const model = getTerm(traced.model, terms);
-  const isInFamily = (paths: readonly TracedPath[]) =>
-    family === undefined ||
-    paths.every((path) =>
-      getSuccessors(path).every((state) => {
+  const broken = new Map<string, Set<string>>();
+  for (const [name, paths] of traced.paths) {
+    if (family === undefined) break;
+    for (const path of paths) {
+      for (const state of getSuccessors(path)) {
         const argument = getInstanceArgument(
           tracer.symbols,
           family,
@@ -319,11 +328,20 @@ export const writeActionProofs = (
           FAMILY_VARIABLE,
           state,
         );
-        if (argument !== undefined) addInstance(terms, state, traced.model, FAMILY_VARIABLE, argument);
-        return argument !== undefined;
-      }),
-    );
-  const provable = [...traced.paths].filter((entry) => isInFamily(entry[1]));
+        if (argument !== undefined) {
+          addInstance(terms, state, traced.model, FAMILY_VARIABLE, argument);
+          continue;
+        }
+        const names = broken.get(name) ?? new Set();
+        broken.set(name, names);
+        for (const entry of traced.checks) {
+          if (canBeFalse(tracer, entry.check.operator, state, path.intervals)) {
+            names.add(entry.check.name);
+          }
+        }
+      }
+    }
+  }
   const writeCases = (
     paths: readonly TracedPath[],
     guard: string,
@@ -361,7 +379,7 @@ export const writeActionProofs = (
   const successors = new Map<string, string>();
   const proofs = new Map<string, string[]>();
   const guards = new Map<string, string[]>();
-  for (const [name, paths] of provable) {
+  for (const [name, paths] of traced.paths) {
     const disjuncts: string[] = [];
     const lines = writeCases(paths, `JsGuard_${name}`, (path) => {
       const states = getSuccessors(path).map((state) => getTerm(state, terms));
@@ -436,6 +454,7 @@ export const writeActionProofs = (
     ranges: [...traced.intervals].map((entry) => `${entry[0]} \\in ${getIntervalTerm(entry[1])}`),
     successors,
     proofs,
+    broken,
     guards,
     checks,
     definitions,

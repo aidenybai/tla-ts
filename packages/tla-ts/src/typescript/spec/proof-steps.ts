@@ -697,7 +697,10 @@ const emitUpdates = (
   context: StepContext,
 ) =>
   made.flatMap((state) => {
-    if (state.previous !== undefined && known.includes(state.previous)) return [];
+    const previous = state.previous;
+    if (previous !== undefined && known.includes(previous)) {
+      return state.body === previous.term ? [getCopyFact(previous, context)] : [];
+    }
     const frame = getBaseFrame(state, context);
     return known.map((other) => {
       const otherFrame = getBaseFrame(other, context);

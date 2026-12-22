@@ -8,10 +8,11 @@ import {
   renameBound,
 } from "./proof-expressions";
 import { printOperator } from "./proof-recursion";
+import { printExpression } from "./proof-slice";
 
 /**
  * An operator with each function, set and CHOOSE that its body builds as an operator of its own.
- * SMT encodes each of those as a symbol by its text, so two are equal only where their text is.
+ * SMT encodes each occurrence of one as its own symbol, so a proof can name what two steps build only through an operator.
  */
 export interface LiftedOperator {
   name: string;
@@ -112,6 +113,36 @@ const isReadingAt = (expression: Expression): boolean => {
   return isFound;
 };
 
+/** Writes the @ of value, an update of an EXCEPT, as previous. */
+const replaceAt = (value: Expression, previous: Expression, name: string): Expression =>
+  value.kind === "ExceptAt"
+    ? previous
+    : mapScoped(value, (inner, names, isUpdate) =>
+        isUpdate || names.includes(name) ? inner : replaceAt(inner, previous, name),
+      );
+
+/** Writes each @ in an EXCEPT of different fields as the field, since SMT writes @ as the EXCEPT up to it, which doubles at each update that reads it twice. */
+const writeFieldReads = (body: Expression): Expression => {
+  const expression = mapScoped(body, writeFieldReads);
+  if (expression.kind !== "Except" || expression.function.kind !== "Identifier") return expression;
+  const state = expression.function;
+  const fields = expression.updates.flatMap((update) =>
+    update.path.length === 1 && update.path[0].kind === "Field" ? [update.path[0].name] : [],
+  );
+  if (new Set(fields).size < expression.updates.length) return expression;
+  return {
+    ...expression,
+    updates: expression.updates.map((update, index) => ({
+      ...update,
+      value: replaceAt(
+        update.value,
+        { kind: "FieldAccess", record: state, field: fields[index], location: expression.location },
+        state.name,
+      ),
+    })),
+  };
+};
+
 const isBuilding = (expression: Expression) =>
   (expression.kind === "FunctionConstruction" && expression.isRecursive !== true) ||
   expression.kind === "SetFilter" ||
@@ -181,8 +212,9 @@ export const liftOperator = (
   const params = definition.params.map((param) => param.name);
   const context: LiftContext = { name: definition.name, parts: new Map(), known: new Map() };
   const inlined = new Set<string>();
-  const body = lift(inline(definition.body, definitions, inlined), new Set(params), context);
+  const built = lift(inline(definition.body, definitions, inlined), new Set(params), context);
   if (context.parts.size === 0) return undefined;
+  const body = writeFieldReads(built);
   const name = `JsLift_${definition.name}`;
   const lemma = `JsLifted_${definition.name}`;
   const printed = [...context.parts.values(), createDefinition(name, params, body)].map(printOperator);
@@ -190,6 +222,10 @@ export const liftOperator = (
   if (texts.length < printed.length) return undefined;
   const args = params.length === 0 ? "" : `(${params.join(", ")})`;
   const quantifier = params.length === 0 ? "" : `\\A ${params.join(", ")} : `;
+  const unfolded = printExpression(built);
+  const isSame = unfolded === printExpression(body);
+  const by = (names: readonly string[]) => `BY SMT, IsaM("fast") DEF ${names.join(", ")}`;
+  const defined = [operator, ...context.parts.keys(), ...inlined];
   return {
     name,
     body,
@@ -198,7 +234,13 @@ export const liftOperator = (
     definitions: texts,
     proof: [
       `LEMMA ${lemma} == ${quantifier}${operator}${args} = ${name}${args}`,
-      `  BY SMT, IsaM("fast") DEF ${[operator, name, ...context.parts.keys(), ...inlined].join(", ")}`,
+      ...(isSame
+        ? [`  ${by([name, ...defined])}`]
+        : [
+            `  <1>1. ${quantifier}${operator}${args} = ${unfolded}`,
+            `    ${by(defined)}`,
+            `  <1> QED BY SMT, IsaM("fast"), <1>1 DEF ${name}`,
+          ]),
     ].join("\n"),
   };
 };

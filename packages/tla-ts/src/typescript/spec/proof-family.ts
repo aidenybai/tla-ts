@@ -30,6 +30,7 @@ export interface HeapFamily {
 }
 
 const STATE_LIMIT = 8;
+const PATH_LIMIT = 40;
 
 const isFunction = (value: Value): value is Extract<Value, { kind: "Function" }> =>
   typeof value === "object" && value.kind === "Function";
@@ -91,26 +92,53 @@ const addPositions = (
   );
 };
 
-/** The family of the states that operators, each a step on a tuple of the state, reach from the spec's initial state. */
-export const findHeapFamily = (tracer: Tracer, operators: readonly string[]): HeapFamily => {
+/** Whether check, a condition on a tuple of the state, can be false of state, whose symbols are in the ranges intervals gives. */
+export const canBeFalse = (
+  tracer: Tracer,
+  check: string,
+  state: Value,
+  intervals: ReadonlyMap<string, Interval>,
+) => {
+  try {
+    return tracePaths(tracer, check, () => [createTuple([state])], intervals, PATH_LIMIT).some(
+      (path) => path.result !== true,
+    );
+  } catch (error) {
+    if (!(error instanceof TlaTypeScriptError)) throw error;
+    return true;
+  }
+};
+
+/** The family of the states where checks hold that operators, each a step on a tuple of the state, reach from the spec's initial state. */
+export const findHeapFamily = (
+  tracer: Tracer,
+  operators: readonly string[],
+  checks: readonly string[],
+): HeapFamily => {
   const initial = evaluateName(tracer, "InitialSet");
   if (typeof initial !== "object" || initial.kind !== "Set" || initial.elements.length !== 1) {
     throw new TlaTypeScriptError("tla-ts can't prove a spec that starts in more than one state");
   }
   const base = initial.elements[0];
   const states = [base];
+  const rejected: Value[] = [];
   for (let index = 0; index < states.length && states.length < STATE_LIMIT; index++) {
     for (const operator of operators) {
       const paths = tracePaths(tracer, operator, () => [createTuple([states[index]])], new Map(), 1);
       const successors = paths[0]?.result;
       if (typeof successors !== "object" || successors.kind !== "Set") continue;
       for (const successor of successors.elements) {
-        if (!states.some((state) => valuesEqual(state, successor))) states.push(successor);
+        if ([...states, ...rejected].some((state) => valuesEqual(state, successor))) continue;
+        const isRejected = checks.some((check) => canBeFalse(tracer, check, successor, new Map()));
+        (isRejected ? rejected : states).push(successor);
       }
     }
   }
   const found = new Map<string, Value[]>();
   for (const state of states) addPositions(base, state, [], found);
+  if (found.size === 0) {
+    for (const state of rejected) addPositions(base, state, [], found);
+  }
   const positions = [...found.values()];
   const getColumn = (path: readonly Value[]) =>
     states.map((state) => getInteger(getAt(state, path)) ?? Number.NaN);

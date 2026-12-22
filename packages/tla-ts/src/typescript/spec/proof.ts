@@ -696,13 +696,23 @@ export const getSpecProof = async (
       : [
           `\\A ${FAMILY_VARIABLE} \\in ${familyRange} : ${variable} = ${FAMILY}(${FAMILY_VARIABLE}) => (${conjuncts.map((conjunct) => `(${conjunct})`).join(" /\\ ")})`,
         ];
-  const getFamilySteps = (first: number, prime: string, given: readonly string[], defs: readonly string[]) => [
+  const getFamilySteps = (
+    first: number,
+    prime: string,
+    given: readonly string[],
+    defs: readonly string[],
+    broken: ReadonlySet<string> | undefined,
+  ) => [
     `  <1>${first}. TypeOK${prime}`,
     `    BY SMT, ${given.join(", ")} DEF ${["TypeOK", ...defs].join(", ")}`,
     ...invariants.flatMap((name, index) => [
       `  <1>${first + 1 + index}. ${name}${prime}`,
       actionProofs?.checks.has(name) === true
-        ? `    BY SMT, ${[...given, getCheckName(name)].join(", ")} DEF ${[name, "ApplyTo", ...defs].join(", ")}`
+        ? `    BY SMT, ${[
+            ...given,
+            ...(broken === undefined || broken.has(name) ? [] : [`<1>${first}`]),
+            getCheckName(name),
+          ].join(", ")} DEF ${[name, "TypeOK", "ApplyTo", ...defs].join(", ")}`
         : `    ${OMITTED}`,
     ]),
     `  <1>${first + 1 + invariants.length}. QED BY ${getRange(first, invariants.length + 1).join(", ")} DEF Inv`,
@@ -774,7 +784,7 @@ export const getSpecProof = async (
           "    BY DEF Inv, TypeOK",
           `  <1>1. ${actionProofs.successors.get(entry.action.name) ?? "FALSE"}`,
           ...proof.map((line) => `    ${line}`),
-          ...getFamilySteps(2, "'", ["<1>0", "<1>1"], [guardName, "JsIntRange", "IntLimit"]),
+          ...getFamilySteps(2, "'", ["<1>0", "<1>1"], [guardName, "JsIntRange", "IntLimit"], actionProofs.broken.get(entry.action.name)),
         ].join("\n");
       }
       const facts = getFacts(getInvariantGroups(true), 2);
@@ -865,7 +875,7 @@ export const getSpecProof = async (
       : [
           `  <1>0. ${variable} = ${FAMILY}(${String(getFamilyInteger(family, family.base))})`,
           `    BY ${INITIAL_FAMILY} DEF Init`,
-          ...getFamilySteps(1, "", ["<1>0"], []),
+          ...getFamilySteps(1, "", ["<1>0"], [], undefined),
         ]),
     ...stepTheorems,
     "THEOREM JsInvariance == Init /\\ [][JsNext]_vars => []Inv",
