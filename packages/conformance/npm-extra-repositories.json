@@ -4588,5 +4588,135 @@
     "name": "vue-hotel-datepicker",
     "repository": "https://github.com/ZestfulNation/vue-hotel-datepicker.git",
     "commit": "824a6999bb2d5374bc80dd19da4a8a716e323a5e"
+  },
+  {
+    "name": "@antv/util",
+    "repository": "https://github.com/antvis/util.git",
+    "commit": "2697972caaa0b896878b1a61876da0e5aea889a9"
+  },
+  {
+    "name": "approximate-number",
+    "repository": "https://github.com/nfriedly/approximate-number.git",
+    "commit": "311ecd28b88a26dd02a869d3f9c6f80466b6c1d1"
+  },
+  {
+    "name": "asciichart",
+    "repository": "https://github.com/kroitor/asciichart.git",
+    "commit": "ad7b63349480693392bb251c601dbf3117688b74"
+  },
+  {
+    "name": "@bcd00/sequences",
+    "repository": "https://github.com/bcd00/sequences.git",
+    "commit": "fa82a96dbe83cc4e5c0ab6985e7d681990e403e4"
+  },
+  {
+    "name": "chessops",
+    "repository": "https://github.com/niklasf/chessops.git",
+    "commit": "6e569db89d19c1a6d4cbd151d2c9c6e88f5174f4"
+  },
+  {
+    "name": "color-normalize",
+    "repository": "https://github.com/colorjs/color-normalize.git",
+    "commit": "a2d4a31df98bf35f56bf17e3ad24d62f0e3a3d7d"
+  },
+  {
+    "name": "color2k",
+    "repository": "https://github.com/ricokahler/color2k.git",
+    "commit": "21c29de18b63510bc1d040449f33b503ee1ec820"
+  },
+  {
+    "name": "@subrotosaha/datekit",
+    "repository": "https://github.com/isubroto/datekit.git",
+    "commit": "cc7903007fec92cbcb18896db844ea2ab3109a1b"
+  },
+  {
+    "name": "gridjs",
+    "repository": "https://github.com/grid-js/gridjs.git",
+    "commit": "9a6a53eacdc019c01decfdfa8e77cb800922de3d"
+  },
+  {
+    "name": "humanr",
+    "repository": "https://github.com/ckgiri/humanr.git",
+    "commit": "41c9f89ee412cb20707a38597439d16849ca556b"
+  },
+  {
+    "name": "itertools",
+    "repository": "https://github.com/nvie/itertools.git",
+    "commit": "d101fe663e9f9d63bc37cd72e5b10d71c62b0234"
+  },
+  {
+    "name": "kenat",
+    "repository": "https://github.com/MelakuDemeke/kenat.git",
+    "commit": "b1bf8a890dae80ee8462437182e1d65c09158607"
+  },
+  {
+    "name": "@maptiler/client",
+    "repository": "https://github.com/maptiler/maptiler-client-js.git",
+    "commit": "35495baec6af5c939749a268282415ccc5a951b8"
+  },
+  {
+    "name": "@mlightcad/geometry-engine",
+    "repository": "https://github.com/mlightcad/realdwg-web.git",
+    "commit": "45bd0a2b4b51e41f13a9c31ee8209bb26e0b9f38"
+  },
+  {
+    "name": "@musodojo/music-theory-data",
+    "repository": "https://github.com/conor-dowdall/music-theory-data.git",
+    "commit": "a23083c49664c46105ed5126b3f0fa462e308a79"
+  },
+  {
+    "name": "num-arabic-words",
+    "repository": "https://github.com/Tayeb-Ali/num-arabic-words.git",
+    "commit": "0cc087bbdf520ef978e38ef86b09869455e95221"
+  },
+  {
+    "name": "numberstring",
+    "repository": "https://github.com/brianfunk/numberstring.git",
+    "commit": "4d616881da95c400c4e42c68963234906f624c03"
+  },
+  {
+    "name": "@peter-present/format-number",
+    "repository": "https://github.com/peterpresentpham/format-number.git",
+    "commit": "bfd7122923469f15677f07821d9732882d8ae667"
+  },
+  {
+    "name": "shifty",
+    "repository": "https://github.com/jeremyckahn/shifty.git",
+    "commit": "35d8bc5fb831f6447e6728e28b07db33ed34c99b"
+  },
+  {
+    "name": "tinylazyseq",
+    "repository": "https://github.com/maruseron/tinylazyseq.git",
+    "commit": "4b550101050f51d24c1b7d241cfda7d084d45317"
+  },
+  {
+    "name": "@eng-tools/ts-units",
+    "repository": "https://github.com/EngineersTools/ts-units.git",
+    "commit": "7d06c436e9687bbf27c15ad45edf91bff1a07fd0"
+  },
+  {
+    "name": "@uiw/color-convert",
+    "repository": "https://github.com/uiwjs/react-color.git",
+    "commit": "4ab0160c0e0ef7d0dfb508f8543917eaad59cc10"
+  },
+  {
+    "name": "uplot",
+    "repository": "https://github.com/leeoniya/uPlot.git",
+    "commit": "e995b061e9fc5476a6d862cd2fb2ebc7452ca012"
+  },
+  {
+    "name": "@webilix/jalali-date-time",
+    "repository": "https://github.com/webilix/jalali-date-time.git",
+    "commit": "7cbe658529d08824b6c63865b4eda8953d076658"
+  },
+  {
+    "name": "week-identifier",
+    "repository": "https://github.com/meltenc/week-identifier.git",
+    "commit": "d7fd7664bf5f37e909809f847b0195c107d7e84a"
+  },
+  {
+    "name": "@xlscalc/formula-engine",
+    "repository": "https://github.com/Victor-EU/xls-renderer-calc.git",
+    "commit": "6812a4f5c82f57d19a4bf038121fce94e46b648c"
   }
 ]
