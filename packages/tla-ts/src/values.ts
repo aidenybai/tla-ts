@@ -613,7 +613,7 @@ export const normalizeUnsortedFunction = (functionValue: FunctionValue) => {
   functionValue.flags &= ~VALUE_UNSORTED;
 };
 
-const forgetWrittenOrder = (functionValue: FunctionValue) => {
+export const forgetWrittenOrder = (functionValue: FunctionValue) => {
   normalizeUnsortedFunction(functionValue);
   functionValue.writtenKeys = undefined;
 };
