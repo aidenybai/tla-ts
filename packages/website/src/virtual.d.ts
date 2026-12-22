@@ -21,6 +21,7 @@ declare module "virtual:bug-map" {
 }
 
 declare module "virtual:bugs" {
+  export const archived: import("@/lib/site-data").BugListing[];
   export const listings: import("@/lib/site-data").BugListing[];
 }
 

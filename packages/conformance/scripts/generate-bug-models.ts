@@ -231,9 +231,8 @@ for (const model of models) {
   try {
     checkOutStudy(study, model.repository, directory);
     buildStudy(study, directory);
-    const compiled = getShownLines(
-      getJsTlaCompilation(study.model, join(directory, "model.ts"), runtime, undefined),
-    );
+    const fileName = join(directory, "model.ts");
+    const compiled = getShownLines(getJsTlaCompilation(study.model, fileName, runtime, undefined));
     const dump = join(directory, "states.dot");
     const run = spawnSync(
       process.execPath,
@@ -248,7 +247,12 @@ for (const model of models) {
       )
     )
       throw new TlaConfigError(`${study.name} has no state ${failingState} in its graph`);
-    const data: BugModelData = { ...compiled, ...graph, failingState };
+    const data: BugModelData = {
+      ...compiled,
+      tla: compiled.tla.replaceAll(JSON.stringify(fileName).slice(1, -1), "model.ts"),
+      ...graph,
+      failingState,
+    };
     fileSystem.writeFileSync(
       join(BUG_MODELS, `${getSlug(study)}.json`),
       `${JSON.stringify(data, undefined, 2)}\n`,
