@@ -1455,6 +1455,23 @@ describe("evaluation errors match TLC", () => {
   );
 
   it.each([
+    ["3", "SPECIFICATION D", "The value of D is equal to 3"],
+    ["3", "INIT D\nNEXT Next", "The initial predicate D cannot be a constant."],
+    ["3", "INIT Init\nNEXT D", "The next state action D cannot be a constant."],
+    ['"s"', "INIT Init\nNEXT Next\nINVARIANT D", 'The invariant of D is equal to "s"'],
+  ])(
+    "rejects the literal %s that substitutes a definition in %j, as TLC keeps its value",
+    async (literal, use, message) => {
+      await expect(
+        check({
+          source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == UNCHANGED x\nK == 7\nD == ${literal}\n====`,
+          config: `CONSTANT K <- D\n${use}`,
+        }),
+      ).rejects.toThrow(message);
+    },
+  );
+
+  it.each([
     ["Next == x' = x", "INIT F\nNEXT Next"],
     ["Spec == F /\\ [][x' = x]_x", "SPECIFICATION Spec"],
   ])(
