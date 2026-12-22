@@ -2025,7 +2025,7 @@
   },
   "html": {
     "members": 1476,
-    "implemented": 1190,
+    "implemented": 1197,
     "missing": [
       "HTMLAllCollection.length",
       "HTMLAllCollection.getter",
@@ -2037,13 +2037,6 @@
       "Document.queryCommandState",
       "Document.queryCommandSupported",
       "Document.queryCommandValue",
-      "HTMLImageElement.width",
-      "HTMLImageElement.height",
-      "HTMLImageElement.naturalWidth",
-      "HTMLImageElement.naturalHeight",
-      "HTMLImageElement.complete",
-      "HTMLImageElement.currentSrc",
-      "HTMLImageElement.decode",
       "HTMLEmbedElement.getSVGDocument",
       "HTMLObjectElement.contentDocument",
       "HTMLObjectElement.contentWindow",
@@ -5227,18 +5220,8 @@
   },
   "websockets": {
     "members": 21,
-    "implemented": 12,
-    "missing": [
-      "WebSocket.constructor",
-      "WebSocket.url",
-      "WebSocket.readyState",
-      "WebSocket.bufferedAmount",
-      "WebSocket.extensions",
-      "WebSocket.protocol",
-      "WebSocket.close",
-      "WebSocket.binaryType",
-      "WebSocket.send"
-    ]
+    "implemented": 21,
+    "missing": []
   },
   "webtransport": {
     "members": 42,

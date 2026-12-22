@@ -36,10 +36,11 @@ WebAttrChanged(given, element, attr, old, value) ==
   ELSE IF attr.ns = Null /\ attr.local = N("href") /\ WebIsHtml(s, element, {N("base")}) /\ WebIsConnected(s, element) THEN CspBaseSeen(s1, element)
   ELSE IF attr.ns = Null /\ WebIsHtml(s, element, {N("link")}) THEN WebLinkChanged(s1, element, attr.local, value)
   ELSE IF attr.local = N("href") /\ value # Null /\ WebIs(s, element, "SVGScriptElement") THEN WebConnectScript(s1, element)
+  ELSE IF attr.ns = Null /\ WebIsHtml(s, element, {N("img"), N("source")}) /\ (ImageIs(s, element) \/ ImageInPicture(s, element)) THEN ImageAttrChanged(s1, element, attr.local, old, value)
   ELSE IF WebIsHtml(s, element, WebFramers) /\ attr.ns = Null THEN WebFrameChanged(s1, element, attr.local)
   ELSE IF WebIsHtml(s, element, WebLoaders \cup {N("script")}) /\ attr.ns = Null /\ attr.local \in WebLoadAttributes
           /\ WebPageOfNode(s, element) # 0
-          /\ (WebIsConnected(s, element) \/ WebIsHtml(s, element, {N("img"), N("video"), N("audio")}))
+          /\ (WebIsConnected(s, element) \/ WebIsHtml(s, element, {N("video"), N("audio")}))
   THEN IF WebIsHtml(s, element, {N("script")}) THEN IF attr.local = N("src") /\ value # Null THEN WebConnectScript(s1, element) ELSE s1
        ELSE WebStopWhere("an attribute that loads a resource")
   ELSE IF WebIsHtml(s, element, {N("script")}) /\ attr.ns = Null /\ attr.local = N("async") /\ value # Null

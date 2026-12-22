@@ -310,6 +310,8 @@ PageAnswer(request, store) ==
       open == <<<<N("Content-Type"), N("text/html")>>>>
       token == ServerFirst(q, N("token"), <<>>)
   IN CASE WebUrlPart(request.url.host) \notin ServerNames -> ServerReply(store, 0, <<>>, <<>>)
+       [] "frame" \in DOMAIN request -> ServerFrame(request, store, q)
+       [] request.url.port \in {N("8666"), N("8667")} -> ServerSocket(request, store, q)
        [] ~Is(N(".py")) -> ServerFile(request, store, q)
        [] IsApi(N("redirect.py")) \/ IsApi(N("redirect.h2.py")) -> ServerRedirect(request, store, q)
        [] path = N("/cookiestore/resources/cookie_helper.py") -> ServerCookieHelper(request, store, q)

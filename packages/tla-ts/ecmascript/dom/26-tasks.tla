@@ -52,6 +52,8 @@ WebRunJobs(s) ==
                   Ok(IF WebState(s1).script.isMuted THEN s1
                      ELSE WebRejecting(SetWebPageAt(s1, job.page, [rejected |-> Append(WebPageAt(s1, job.page).rejected, job.promise)]), job.page), Undefined)
              [] job.kind = "observers" -> Ok(WebNotifyObservers(s1), Undefined)
+             [] job.kind = "image" -> Ok(ImageRun(s1, job), Undefined)
+             [] job.kind = "imageDecode" -> Ok(ImageDecodeRun(s1, job), Undefined)
              [] job.kind = "mirrors" -> Ok(WebPerformMirrors(s1, job.select), Undefined)
              [] OTHER -> LET ran == RunJob(WebContinue(s1, IF job.kind = "reaction" THEN job.reaction ELSE job), job) IN [ran EXCEPT !.s = WebContinue(@, s1)]
   IN WebRunJobs(IF r.c.type = "throw" THEN WebReportFor(r.s, IF job.kind = "microtask" THEN job.callback ELSE Null, r.c.value) ELSE r.s)
@@ -160,6 +162,8 @@ WebRunTask(s, timer) ==
     [] task.kind = "imported" -> WebLeaveScript(Ok(ScriptImported(WebEnterScript(s), task), Undefined)).s
     [] task.kind = "importedAll" -> WebLeaveScript(Ok(ContinueDynamicImport(Ok(WebEnterScript(s), task.entry.m), task.capability, task.phase).s, Undefined)).s
     [] task.kind = "fire" -> SetWebPage(WebFire(s, task.element, task.type).s, [delays |-> WebPage(s).delays \ {task.element}])
+    [] task.kind = "image" -> ImageRunTask(s, task)
+    [] task.kind = "socket" -> SocketRun(s, task)
     [] task.kind = "hashChange" -> WebHashChange(s, task)
     [] task.kind = "fetched" -> WebFetched(s, task)
     [] task.kind = "xhr" -> XhrRun(s, task)

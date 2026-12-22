@@ -70,11 +70,13 @@ ServerRecordFetch(store, q) ==
       count == ServerKnown(store, key, [count |-> 0]).count
   IN IF ServerFirst(q, N("action"), <<>>) = N("getCount") THEN ServerReply(ServerDrop(store, key), 200, <<<<N("Content-Type"), N("text/json")>>>>, N("{\"count\": ") \o IntUnits(count) \o N(" }"))
      ELSE ServerReply(Append(ServerDrop(store, key), <<key, [count |-> count + 1]>>), 200, <<<<N("Content-Type"), N("text/css")>>>>, N("#test { background-color: #FF0000; }"))
-ServerServed(store, path, q) ==
+ServerServed(store, path, q) == ServerBeside(store, path, ServerFirst(q, N("fn"), <<>>), <<<<N("Content-Type"), ServerFirst(q, N("ct"), <<>>)>>>>)
+\* A file of a script's own folder.
+ServerBeside(store, path, name, list) ==
   LET slashes == {i \in DOMAIN path : path[i] = 47}
-      address == ServerOrigin \o SubSeq(path, 1, CHOOSE i \in slashes : \A j \in slashes : j <= i) \o ServerFirst(q, N("fn"), <<>>)
+      address == ServerOrigin \o SubSeq(path, 1, CHOOSE i \in slashes : \A j \in slashes : j <= i) \o name
       file == WebResource(address)
-  IN IF file = Absent THEN Assert(FALSE, "tla-ts can't run a fetch of " \o WebText(address) \o ", which the page's host doesn't have yet") ELSE ServerReply(store, 200, <<<<N("Content-Type"), ServerFirst(q, N("ct"), <<>>)>>>>, WebAnswerFile(file).bytes)
+  IN IF file = Absent THEN Assert(FALSE, "tla-ts can't run a fetch of " \o WebText(address) \o ", which the page's host doesn't have yet") ELSE ServerReply(store, 200, list, WebAnswerFile(file).bytes)
 \* moving-between-documents-iframe.py: a page in two parts, a second apart.
 ServerMoving(store, q) ==
   LET kind == ServerFirst(q, N("inlineOrExternal"), N("null"))
@@ -99,6 +101,27 @@ ServerFlagSetter(store, q) ==
     [] result = N("fetch-error") -> ServerWait(ServerReply(store, 404, ServerPlain, N("window.didExecute = \"fetch error\";")), 2000)
     [] result = N("parse-error") -> ServerWait(ServerReply(store, 200, ServerScript, N("1=2 parse error;")), 2000)
     [] OTHER -> ServerWait(ServerReply(store, 200, ServerScript, N("if (!window.readyToEvaluate) { window.didExecute = \"executed too early\"; } else { window.didExecute = \"executed\"; }")), 2000)
+ServerImage == <<<<N("Content-Type"), N("image/png")>>>>
+ServerSharedImage == <<137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 16, 0, 0, 0, 16, 8, 6, 0, 0, 0, 31, 243, 255, 97, 0, 0, 0, 1, 115, 82, 71, 66, 0, 174, 206, 28, 233, 0, 0, 0, 4, 103, 65, 77, 65, 0, 0, 177, 143, 11, 252, 97, 5, 0, 0, 0, 9, 112, 72, 89, 115, 0, 0, 14, 196, 0, 0, 14, 196, 1, 149, 43, 14, 27, 0, 0, 0, 33, 73, 68, 65, 84, 56, 79, 99, 124, 43, 163, 242, 159, 129, 2, 192, 4, 165, 201, 6, 163, 6, 140, 26, 0, 2, 163, 6, 12, 188, 1, 12, 12, 0, 18, 202, 2, 76, 85, 174, 158, 100, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130>>
+ServerPixel == <<137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 0, 0, 0, 0, 58, 126, 155, 85, 0, 0, 0, 10, 73, 68, 65, 84, 120, 156, 99, 98, 0, 0, 0, 6, 0, 3, 54, 55, 124, 168, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130>>
+ServerCountedImage(store, q, path) ==
+  LET read == ServerFirst(q, N("read"), Absent)
+      key == IF read = Absent THEN ServerFirst(q, N("increment"), <<>>) ELSE read
+      count == ServerKnown(store, key, [count |-> 0]).count
+      kept == Append(ServerDrop(store, key), <<key, [count |-> count + 1]>>)
+      isBroken == ServerFirst(q, N("broken"), Absent) # Absent
+      delay == ServerFirst(q, N("delay"), Absent)
+      answer == IF isBroken THEN ServerReply(kept, 404, <<>>, N("Not found")) ELSE ServerBeside(kept, path, N("image.png"), ServerImage)
+  IN IF read # Absent THEN ServerReply(store, 200, <<>>, IntUnits(count)) ELSE IF delay = Absent THEN answer ELSE ServerWait(answer, ServerMs(delay))
+ServerAlternate(store, path) ==
+  LET key == N("alternate image") IN
+  IF ServerFirst(store, key, Absent) = Absent THEN ServerBeside(Append(store, <<key, [count |-> 1]>>), path, N("green.png"), ServerImage \o <<ServerFresher[1]>>)
+  ELSE ServerBeside(ServerDrop(store, key), path, N("blue-10.png"), ServerImage \o <<ServerFresher[1]>>)
+ServerUnembeddable(store, q) ==
+  LET frame == ServerFirst(q, N("xFrameOptions"), Absent)
+      name == IF ServerFirst(q, N("reportOnly"), <<>>) = N("true") THEN N("Content-Security-Policy-Report-Only") ELSE N("Content-Security-Policy")
+      policy == N("frame-ancestors 'none'; report-uri ") \o ServerFirst(q, N("reportUriBase"), <<>>) \o N("/reporting/resources/report.py?op=put&reportID=") \o ServerFirst(q, N("reportID"), <<>>)
+  IN ServerReply(store, 200, ServerIf(frame # Absent, N("X-Frame-Options"), frame) \o <<<<name, policy>>>>, N("{}"))
 \* The headers of a request, as JSON.
 ServerHeadersJson(request) == <<123>> \o JoinUnits([i \in DOMAIN request.list |-> ServerQuote(WebLower(request.list[i][1])) \o N(": ") \o ServerQuote(request.list[i][2])], N(", ")) \o <<125>>
 ServerPages(request, store, q, path) ==
@@ -117,6 +140,20 @@ ServerPages(request, store, q, path) ==
       header == ServerIf(ServerFirst(q, N("header"), Absent) # Absent, N("Origin-Agent-Cluster"), Given(N("header")))
       oac == N("/html/browsers/origin/origin-keyed-agent-clusters/resources/send-oac-header.py?") \o JoinUnits((IF header = <<>> THEN <<>> ELSE <<N("header=") \o Given(N("header"))>>) \o (IF ServerFirst(q, N("send-loaded-message"), Absent) = Absent THEN <<>> ELSE <<N("send-loaded-message")>>), <<38>>)
   IN CASE path = N("/common/dispatcher/dispatcher.py") -> ServerQueue(request, store, q)
+       [] Is(N("/404-response-with-actual-image-data.py")) -> ServerReply(store, 404, ServerImage, ServerSharedImage)
+       [] Is(N("/image-alternate-no-store.py")) -> ServerAlternate(store, path)
+       [] Is(N("/the-img-element/resources/image-and-stash.py")) -> ServerCountedImage(store, q, path)
+       [] Is(N("/slow-png.py")) -> ServerWait(ServerReply(store, 200, <<>>, ServerPixel), 2000)
+       [] Is(N("/content-security-policy/support/resource.py")) -> ServerReply(store, 200, star \o ServerHtml, N("{ \"result\": \"success\" }"))
+       [] Is(N("/not-embeddable-frame.py")) -> ServerUnembeddable(store, q)
+       [] Is(N("/redirect-throw-function.sub.py")) -> ServerReply(store, 302, <<<<N("Location"), ServerOrigin \o SubSeq(path, 1, Len(path) - Len(N("redirect-throw-function.sub.py"))) \o N("throw-function.js?secret=1234#ref")>>>>, <<>>)
+       [] Is(N("/preload/resources/echo-referrer.py")) -> ServerReply(store, 200, star \o ServerScript, N("\n    window.referrers[\"") \o Given(N("uid")) \o N("\"] = \"") \o referrer \o N("\";\n    "))
+       [] Is(N("/reload_post_1-1.py")) ->
+            ServerReply(store, 200, ServerHtml, N("\n        <script>\n            onload = function() {opener.next()}\n            document.write(Math.random());\n        </script>\n        <form method=\"POST\" action=\"\">\n            <input type=hidden name=test value=test>\n            <input type=submit>\n        </form>\n        <button onclick=\"location.reload()\">Reload</button>\n    "))
+       [] Is(N("/active-parser-frame.py")) ->
+            ServerReply(store, 200, <<<<N("Content-Type"), N("text/html; charset=utf-8")>>, ServerFresher[1]>>,
+                        N("<!DOCTYPE html>\n<div id=\"before-open\">initial</div>\n<script>setTimeout(() => window.parent.onFrameActiveParserReady(), 0);</script>\n<script src=\"slow-js.py?token=") \o ServerFirst(q, N("token"), <<48>>)
+                        \o N("\"></script>\n<div id=\"after-blocked-script\">unreachable</div>\n"))
        [] Is(N("/executor-window.py")) -> ServerExecutor(request, store, q)
        [] path = N("/common/slow.py") -> ServerWait(ServerReply(store, 200, <<>>, <<>>), Seconds(N("delay"), 2000))
        [] path = N("/common/echo.py") -> ServerReply(store, 200, <<<<N("X-XSS-Protection"), <<48>>>>>> \o ServerHtml, Given(N("content")))

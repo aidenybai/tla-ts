@@ -1,0 +1,364 @@
+\* Images (HTML §4.8.4). An img element's slot image is [current, pending, run, source, waiting, resume]: its image requests, the number of
+\* its last update, its last selected source, the promises of decode, and the request whose loading waits for a lazy image, or Absent. A
+\* request is [id, url, state, density, data], whose data is a decoded image's [width, height, ratio, isShared], each side Absent for none.
+ImageRequest == [id |-> 0, url |-> <<>>, state |-> "unavailable", density |-> OneNum, data |-> Absent]
+ImageOf(s, element) == WebSlotOr(s, element, "image", [current |-> ImageRequest, pending |-> Absent, run |-> 0, source |-> Absent, waiting |-> <<>>, resume |-> Absent])
+ImageIs(s, node) == WebIsHtml(s, node, {N("img")})
+ImageInPicture(s, node) == WebIsHtml(s, O(s, node).slots.parent, {N("picture")})
+ImageUsesSet(s, element) == WebHasAttr(s, element, N("srcset")) \/ ImageInPicture(s, element)
+ImageIsLazy(s, element) == WebLower(WebAttrOr(s, element, N("loading"), <<>>)) = N("lazy")
+\* Changes an element's image, and settles the promises that waited for that.
+ImagePut(s, element, fields) ==
+  LET image == fields @@ ImageOf(s, element)
+      IsWaiting(entry) == entry.id = image.current.id /\ image.current.state = "unavailable"
+      Settle(t, entry) == ImageTask(t, element, [step |-> "settle", promise |-> entry.promise, isOk |-> entry.id = image.current.id /\ image.current.state = "complete"])
+      settled == SelectSeq(image.waiting, LAMBDA entry : ~IsWaiting(entry))
+      s1 == SetSlots(s, element, [image |-> [image EXCEPT !.waiting = SelectSeq(@, IsWaiting)]])
+  IN IF image.waiting = <<>> THEN s1 ELSE WebFold(Settle, s1, settled)
+ImageTask(s, element, task) == WebAddTimer(s, NumFromInt(0), [kind |-> "image", element |-> element] @@ task).s
+ImageFire(s, element, type, isWanted) == IF isWanted THEN WebFire(s, element, type).s ELSE s
+
+\* Updating the image data (§4.8.4.3.5), which runs its second half as a microtask.
+ImageUpdate(s, element, isQuiet) ==
+  LET page == WebPageOfNode(s, element) IN IF page = 0 THEN s ELSE WebInPage(s, page, LAMBDA t : [s |-> ImageStart(t, element, isQuiet)]).s
+ImageKey(s, element, url) ==
+  LET shared == WebAttrOrAbsent(s, element, N("crossorigin")) IN
+  [url |-> url, mode |-> CASE shared = Absent -> "none" [] shared # Absent /\ WebLower(shared) = N("use-credentials") -> "include" [] OTHER -> "anonymous"]
+ImageKnown(s, element, url) ==
+  LET key == ImageKey(s, element, url)
+      found == SelectSeq(WebSlotOr(s, O(s, element).slots.doc, "images", <<>>), LAMBDA entry : entry.key = key)
+  IN IF found = <<>> THEN Absent ELSE found[1].data
+ImageStart(s, element, isQuiet) ==
+  LET run == WebNextId(s)
+      image == ImageOf(s, element)
+      src == WebAttrOr(s, element, N("src"), <<>>)
+      isPlain == ~ImageUsesSet(s, element) /\ src # <<>>
+      url == WebEncodingParse(s, O(s, element).slots.doc, src)
+      text == WebWriteUrl(url.url)
+      known == IF isPlain THEN IF url.ok THEN ImageKnown(s, element, text) ELSE Absent ELSE Absent
+      s1 == ImagePut(run.s, element, [run |-> run.v, resume |-> Absent] @@ (IF isPlain THEN [source |-> src] ELSE <<>>))
+      shown == ImagePut(s1, element, [current |-> [ImageRequest EXCEPT !.id = run.v, !.url = image.current.url, !.state = "complete", !.data = known], pending |-> Absent])
+  IN IF known = Absent THEN EnqueueJob(s1, [kind |-> "image", element |-> element, run |-> run.v, previous |-> image.current.url, isQuiet |-> isQuiet])
+     ELSE ImageTask(shown, element, [step |-> "known", id |-> run.v, url |-> text, isWanted |-> ~isQuiet \/ image.current.url # text])
+ImageRun(s, job) ==
+  LET page == WebPageOfNode(s, job.element) IN
+  IF page = 0 \/ ImageOf(s, job.element).run # job.run THEN s ELSE WebInPage(s, page, LAMBDA t : [s |-> ImageSelected(t, job)]).s
+ImageSelected(s, job) ==
+  LET element == job.element
+      image == ImageOf(s, element)
+      selected == ImageSelect(s, element)
+      url == WebEncodingParse(s, O(s, element).slots.doc, selected.url)
+      text == WebWriteUrl(url.url)
+      Broken(density, shown, source, isWanted) ==
+        ImageTask(ImagePut(s, element, [current |-> [image.current EXCEPT !.state = "broken", !.density = density, !.data = Absent], pending |-> Absent, source |-> source]),
+                  element, [step |-> "gone", id |-> image.current.id, url |-> shown, isWanted |-> isWanted /\ (~job.isQuiet \/ job.previous # shown)])
+      request == [ImageRequest EXCEPT !.id = job.run, !.url = text, !.density = selected.density]
+      isFirst == image.current.state \in {"unavailable", "broken"}
+      placed == ImagePut(s, element, [source |-> selected.url] @@ (IF isFirst THEN [current |-> request, pending |-> Absent] ELSE [pending |-> request]))
+      isLazy == ImageIsLazy(s, element) /\ NavCanScript(s)
+  IN CASE selected = Absent -> Broken(OneNum, <<>>, Absent, WebHasAttr(s, element, N("src")) \/ ImageUsesSet(s, element))
+       [] ~url.ok -> Broken(selected.density, selected.url, selected.url, TRUE)
+       [] (IF image.pending = Absent THEN FALSE ELSE image.pending.url = text) -> ImagePut(s, element, [pending |-> [image.pending EXCEPT !.density = selected.density], source |-> selected.url])
+       [] isLazy -> LET waiting == ImagePut(placed, element, [resume |-> [url |-> url.url, job |-> job]]) IN IF WebIsConnected(s, element) THEN ImageTask(waiting, element, [step |-> "seen", id |-> job.run]) ELSE waiting
+       [] OTHER -> ImageFetch(placed, element, url.url, job, TRUE)
+\* Loads a lazy image that nears the viewport, as each one in a document does since this host lays nothing out.
+ImageResume(s, element) ==
+  LET resume == ImageOf(s, element).resume IN
+  IF resume = Absent THEN s ELSE ImageFetch(ImagePut(s, element, [resume |-> Absent]), element, resume.url, resume.job, FALSE)
+ImageFetch(s, element, url, job, isDelaying) ==
+  LET key == ImageKey(s, element, WebWriteUrl(url))
+      options == ScriptElementOptions(s, element)
+      asked == [mode |-> IF key.mode = "none" THEN N("no-cors") ELSE N("cors")]
+               @@ [options EXCEPT !.credentials = IF key.mode = "none" THEN N("include") ELSE @, !.destination = N("image"), !.integrity = <<>>]
+      now == WebState(s).time
+      got == ScriptGet(s, url, asked, now)
+      decoded == IF got.r = Absent THEN Absent ELSE ImageDecode(got.s, got.r.bytes, got.r.list)
+      data == IF decoded = Absent THEN Absent ELSE [isShared |-> got.r.kind # "opaque"] @@ decoded
+      delay == [element |-> element, image |-> job.run]
+      s1 == IF isDelaying THEN SetWebPage(got.s, [delays |-> WebPage(got.s).delays \cup {delay}]) ELSE got.s
+      entry == IF got.r = Absent \/ ~NetIsHttp(url) THEN Absent
+               ELSE [url |-> WebWriteUrlWithout(url), initiator |-> N("img"), start |-> WebNowNumber(s), response |-> WebNowNumber(s), timing |-> got.r.timing]
+  IN WebAddTimer(s1, NumFromInt(got.ready - now), [kind |-> "image", element |-> element, step |-> "loaded", id |-> job.run, key |-> key, data |-> data, delay |-> delay, entry |-> entry,
+                                                   isWanted |-> ~job.isQuiet \/ job.previous # key.url]).s
+ImageLoaded(s, task) ==
+  LET element == task.element
+      image == ImageOf(s, element)
+      isCurrent == image.current.id = task.id
+      isPending == IF image.pending = Absent THEN FALSE ELSE image.pending.id = task.id
+      request == IF isPending THEN image.pending ELSE image.current
+      doc == O(s, element).slots.doc
+      timed == IF task.entry = Absent THEN s ELSE PerfResource(s, task.entry)
+      state == IF task.data = Absent THEN "broken" ELSE "complete"
+      s1 == ImagePut(timed, element, [current |-> [request EXCEPT !.state = state, !.data = task.data], pending |-> Absent])
+      s2 == IF task.data = Absent THEN s1 ELSE SetSlots(s1, doc, [images |-> Append(SelectSeq(WebSlotOr(s1, doc, "images", <<>>), LAMBDA entry : entry.key # task.key), [key |-> task.key, data |-> task.data])])
+      done == IF isCurrent \/ isPending THEN ImageFire(s2, element, IF task.data = Absent THEN N("error") ELSE N("load"), task.isWanted) ELSE s
+  IN SetWebPage(done, [delays |-> WebPage(done).delays \ {task.delay}])
+ImageRunTask(s, task) ==
+  LET image == ImageOf(s, task.element)
+      error == WebException(s, "EncodingError", <<>>)
+      named == ImagePut(s, task.element, [current |-> [image.current EXCEPT !.url = task.url]])
+  IN CASE task.step = "loaded" -> ImageLoaded(s, task)
+       [] task.step = "settle" -> IF task.isOk THEN StreamResolve(s, task.promise, Undefined) ELSE StreamReject(error.s, task.promise, error.v)
+       [] task.step = "seen" -> IF image.run = task.id /\ WebIsConnected(s, task.element) THEN ImageResume(s, task.element) ELSE s
+       [] image.current.id # task.id -> s
+       [] task.step = "gone" -> ImageFire(named, task.element, N("error"), task.isWanted)
+       [] OTHER -> ImageFire(named, task.element, N("load"), task.isWanted)
+
+\* Relevant mutations (§4.8.4.3.2).
+ImageFollowing(s, node) == IF node = Null THEN <<>> ELSE (IF ImageIs(s, node) THEN <<node>> ELSE <<>>) \o ImageFollowing(s, O(s, node).slots.next)
+ImageUpdateEach(s, images) == WebFold(LAMBDA t, x : ImageUpdate(t, x, FALSE), s, images)
+ImageStateOf(value, local) ==
+  LET text == IF value = Null THEN Absent ELSE IF value = Absent THEN Absent ELSE WebLower(value) IN
+  CASE local = N("crossorigin") -> IF text = Absent THEN "none" ELSE IF text = N("use-credentials") THEN "include" ELSE "anonymous"
+    [] OTHER -> IF text = Absent THEN <<>> ELSE IF text \in NetPolicies THEN text ELSE <<>>
+ImageAttrChanged(s, element, local, old, value) ==
+  LET now == IF value = Null THEN Absent ELSE value.value
+      isChange == local \in {N("src"), N("srcset"), N("sizes")} \/ (local \in {N("crossorigin"), N("referrerpolicy")} /\ ImageStateOf(old, local) # ImageStateOf(now, local))
+      page == WebPageOfNode(s, element)
+  IN CASE ~ImageIs(s, element) -> IF local \in {N("srcset"), N("sizes"), N("media"), N("type")} /\ ImageInPicture(s, element) THEN ImageUpdateEach(s, ImageFollowing(s, element)) ELSE s
+       [] isChange -> ImageUpdate(s, element, FALSE)
+       [] local = N("loading") /\ page # 0 /\ ~ImageIsLazy(s, element) -> WebInPage(s, page, LAMBDA t : [s |-> ImageResume(t, element)]).s
+       [] OTHER -> s
+\* A node that a picture element gains or loses, with the node after it.
+ImagePlaced(s, node, next) == IF ImageIs(s, node) THEN ImageUpdate(s, node, FALSE) ELSE IF WebIsHtml(s, node, {N("source")}) THEN ImageUpdateEach(s, ImageFollowing(s, next)) ELSE s
+ImageConnected(s, element) ==
+  LET image == ImageOf(s, element)
+      isNew == image.run = 0 /\ (WebHasAttr(s, element, N("src")) \/ ImageUsesSet(s, element))
+      page == WebPageOfNode(s, element)
+  IN IF isNew THEN ImageUpdate(s, element, FALSE) ELSE IF image.resume = Absent \/ page = 0 THEN s
+     ELSE WebInPage(s, page, LAMBDA t : [s |-> ImageTask(t, element, [step |-> "seen", id |-> image.run])]).s
+
+\* Source sets (§4.8.4.3.7 to §4.8.4.3.12). An image source is [url, width, density], with Absent for a descriptor that it doesn't have.
+ImageSelect(s, element) ==
+  LET set == ImageSources(s, element)
+      IsBetter(i, j) ==
+        LET x == set[i].density
+            y == set[j].density
+            isEnough == ~NumLess(x, OneNum)
+        IN IF isEnough # ~NumLess(y, OneNum) THEN isEnough ELSE IF x = y THEN i < j ELSE NumLess(x, y) = isEnough
+  IN IF set = <<>> THEN Absent ELSE set[CHOOSE i \in DOMAIN set : \A j \in DOMAIN set \ {i} : IsBetter(i, j)]
+ImageSources(s, element) ==
+  LET sizes == WebAttrOrAbsent(s, element, N("sizes"))
+      src == WebAttrOr(s, element, N("src"), <<>>)
+      view == CssViewOf(s, O(s, element).slots.doc)
+      Sourced(list, text) ==
+        LET size == ImageSize(s, element, text, view)
+            Dense(source) == [source EXCEPT !.density = CASE @ # Absent -> @ [] source.width # Absent -> NumDivide(source.width, size) [] OTHER -> OneNum]
+        IN [i \in DOMAIN list |-> Dense(list[i])]
+      Of(node) == ImageSrcset(WebAttrOr(s, node, N("srcset"), <<>>), 1, <<>>)
+      own == Of(element)
+      isPlain == src # <<>> /\ \A i \in DOMAIN own : own[i].width = Absent /\ own[i].density \notin {Absent, OneNum}
+      IsUsed(node) ==
+        LET media == WebAttrOrAbsent(s, node, N("media"))
+            type == WebAttrOr(s, node, N("type"), <<>>)
+            mime == MimeParse(type)
+        IN /\ WebIsHtml(s, node, {N("source")}) /\ Of(node) # <<>>
+           /\ (IF media = Absent THEN TRUE ELSE CssMediaMet(CssMediaQueriesIn(CssTokensOf(media), view)))
+           /\ (IF type = <<>> THEN TRUE ELSE IF mime = Absent THEN FALSE ELSE MimeEssence(mime) \in ImageTypes)
+      earlier == IF ImageInPicture(s, element) THEN SelectSeq(ImageBefore(s, O(s, element).slots.prev), IsUsed) ELSE <<>>
+  IN IF earlier = <<>> THEN Sourced(IF isPlain THEN Append(own, [url |-> src, width |-> Absent, density |-> OneNum]) ELSE own, sizes)
+     ELSE Sourced(Of(earlier[1]), LET given == WebAttrOrAbsent(s, earlier[1], N("sizes")) IN IF given = Absent THEN sizes ELSE given)
+ImageBefore(s, node) == IF node = Null THEN <<>> ELSE ImageBefore(s, O(s, node).slots.prev) \o (IF WebIs(s, node, "Element") THEN <<node>> ELSE <<>>)
+ImageTypes ==
+  {N("image/png"), N("image/apng"), N("image/jpeg"), N("image/gif"), N("image/webp"), N("image/avif"), N("image/bmp"), N("image/svg+xml"), N("image/x-icon"), N("image/vnd.microsoft.icon")}
+ImageSkip(units, at) == IF at > Len(units) THEN at ELSE IF units[at] \in WebAsciiSpace \cup {44} THEN ImageSkip(units, at + 1) ELSE at
+ImageSrcset(units, at, acc) ==
+  LET start == ImageSkip(units, at)
+      end == WebFirstOf(units, WebAsciiSpace, start)
+      url == SubSeq(units, start, end - 1)
+      read == IF url[Len(url)] = 44 THEN [list |-> <<>>, at |-> end] ELSE ImageDescriptors(units, end, <<>>, <<>>)
+      source == ImageDescribed(read.list, 1, [url |-> ImageNoCommas(url), width |-> Absent, density |-> Absent, height |-> Absent])
+  IN IF start > Len(units) THEN acc
+     ELSE ImageSrcset(units, read.at, IF source = Absent THEN acc ELSE Append(acc, [url |-> source.url, width |-> source.width, density |-> source.density]))
+ImageNoCommas(units) == IF units = <<>> THEN units ELSE IF units[Len(units)] = 44 THEN ImageNoCommas(SubSeq(units, 1, Len(units) - 1)) ELSE units
+\* Splits a source's descriptors from at on, with the part so far in current.
+ImageDescriptors(units, at, current, list) ==
+  LET end == WebFirstOf(units, WebAsciiSpace \cup {40, 44}, at)
+      text == current \o SubSeq(units, at, end - 1)
+      done == IF text = <<>> THEN list ELSE Append(list, text)
+      close == WebFirstOf(units, {41}, end)
+      closed == text \o SubSeq(units, end, IF close > Len(units) THEN Len(units) ELSE close)
+  IN IF end > Len(units) THEN [list |-> done, at |-> end]
+     ELSE CASE units[end] = 44 -> [list |-> done, at |-> end + 1]
+            [] units[end] = 40 -> IF close > Len(units) THEN [list |-> Append(list, closed), at |-> close] ELSE ImageDescriptors(units, close + 1, closed, list)
+            [] OTHER -> ImageDescriptors(units, WebSkipSpace(units, end), <<>>, done)
+ImageDescribed(list, i, source) ==
+  LET text == list[i]
+      last == text[Len(text)]
+      number == SubSeq(text, 1, Len(text) - 1)
+      n == IF number = <<>> THEN Absent ELSE WebParseFloat(number)
+      isWhole == number # <<>> /\ \A at \in DOMAIN number : number[at] \in 48..57
+      isGood == IF n = Absent \/ number = <<>> THEN FALSE
+                ELSE CASE last = 119 -> isWhole /\ n # PosZero /\ source.width = Absent /\ source.density = Absent
+                       [] last = 120 -> ImageIsFloat(number) /\ ~NumLess(n, PosZero) /\ source.width = Absent /\ source.density = Absent /\ source.height = Absent
+                       [] last = 104 -> isWhole /\ n # PosZero /\ source.density = Absent /\ source.height = Absent
+                       [] OTHER -> FALSE
+  IN IF source = Absent THEN Absent
+     ELSE IF i > Len(list) THEN IF source.height # Absent /\ source.width = Absent THEN Absent ELSE source
+     ELSE IF ~isGood THEN Absent
+     ELSE ImageDescribed(list, i + 1, CASE last = 119 -> [source EXCEPT !.width = n] [] last = 120 -> [source EXCEPT !.density = n] [] OTHER -> [source EXCEPT !.height = n])
+\* Whether some text is a valid floating-point number (§2.3.4.3).
+ImageIsFloat(units) ==
+  LET start == IF units[1] = 45 THEN 2 ELSE 1
+      whole == WebDigitsEnd(units, start)
+      hasPoint == whole <= Len(units) /\ (IF whole <= Len(units) THEN units[whole] = 46 ELSE FALSE)
+      fraction == IF hasPoint THEN WebDigitsEnd(units, whole + 1) ELSE whole
+      hasPower == fraction <= Len(units) /\ (IF fraction <= Len(units) THEN units[fraction] \in {69, 101} ELSE FALSE)
+      digits == IF hasPower /\ fraction < Len(units) THEN IF units[fraction + 1] \in {43, 45} THEN fraction + 2 ELSE fraction + 1 ELSE fraction + 1
+      end == IF hasPower THEN WebDigitsEnd(units, digits) ELSE fraction
+  IN /\ IF hasPoint THEN fraction > whole + 1 ELSE whole > start
+     /\ hasPower => end > digits
+     /\ end = Len(units) + 1
+\* The size that a sizes attribute gives, in CSS pixels.
+ImageSize(s, element, text, view) ==
+  LET wide == view[1]
+      own == WebLower(WebAttrOr(s, element, N("sizes"), <<>>))
+      hasAuto == ImageIsLazy(s, element) /\ (own = N("auto") \/ FetchStarts(own, N("auto,")))
+      parts == CssCommas(CssTokensOf(text))
+  IN IF text = Absent THEN wide ELSE ImageSizeIn([i \in DOMAIN parts |-> CssTrim(parts[i])], 1, view, IF hasAuto /\ WebIsConnected(s, element) THEN ImageBox(s, element).width ELSE Absent)
+ImageSizeIn(parts, i, view, auto) ==
+  LET ts == parts[i]
+      last == ts[Len(ts)]
+      size == CssMediaSize("length", <<last>>, view)
+      rest == CssNoSpace(SubSeq(ts, 1, Len(ts) - 1))
+      condition == CssMediaCondition(rest, view)
+  IN IF i > Len(parts) THEN view[1]
+     ELSE IF ts = <<>> THEN ImageSizeIn(parts, i + 1, view, auto)
+     ELSE IF Len(ts) = 1 /\ last.t = "ident" THEN IF WebLower(last.v) = N("auto") /\ auto # Absent THEN auto ELSE ImageSizeIn(parts, i + 1, view, auto)
+     ELSE IF last.t \notin {"number", "dimension", "function"} \/ size = Absent THEN ImageSizeIn(parts, i + 1, view, auto)
+     ELSE IF NumLess(size.n, PosZero) THEN ImageSizeIn(parts, i + 1, view, auto)
+     ELSE IF rest = <<>> THEN size.n
+     ELSE IF condition = Absent THEN ImageSizeIn(parts, i + 1, view, auto)
+     ELSE IF condition.value = TRUE THEN size.n ELSE ImageSizeIn(parts, i + 1, view, auto)
+
+\* The dimensions of an image's file, as [width, height, ratio], or Absent for one that isn't an image.
+ImageLittle(bytes, at, n) == IF n = 0 THEN 0 ELSE bytes[at] + 256 * ImageLittle(bytes, at + 1, n - 1)
+ImageBig(bytes, at, n) == IF n = 0 THEN 0 ELSE ImageBig(bytes, at, n - 1) * 256 + bytes[at + n - 1]
+ImageSided(width, height) == IF width = 0 \/ height = 0 THEN Absent ELSE [width |-> NumFromInt(width), height |-> NumFromInt(height), ratio |-> NumDivide(NumFromInt(width), NumFromInt(height))]
+ImageDecode(s, bytes, list) ==
+  LET size == Len(bytes)
+      mime == FetchMime(list)
+      type == IF mime = Absent THEN <<>> ELSE MimeEssence(mime)
+      Starts(least, start) == size >= least /\ FetchStarts(bytes, start)
+      chunk == SubSeq(bytes, 13, 16)
+      Side(n) == IF n = 0 THEN 256 ELSE n
+      height == ImageLittle(bytes, 23, 3)
+      box == FetchFind(SubSeq(bytes, 1, IF size > 600 THEN 600 ELSE size), N("ispe"), 1)
+  IN CASE type = N("image/svg+xml") -> ImageVector(s, bytes)
+       [] Starts(33, <<137, 80, 78, 71, 13, 10, 26, 10>>) -> IF chunk = N("IHDR") THEN ImageSided(ImageBig(bytes, 18, 3), ImageBig(bytes, 22, 3)) ELSE Absent
+       [] Starts(13, N("GIF87a")) \/ Starts(13, N("GIF89a")) -> ImageSided(ImageLittle(bytes, 7, 2), ImageLittle(bytes, 9, 2))
+       [] Starts(26, N("BM")) -> ImageSided(ImageLittle(bytes, 19, 3), IF bytes[26] = 255 THEN 16777216 - height ELSE height)
+       [] Starts(30, N("RIFF")) ->
+            CASE SubSeq(bytes, 9, 12) # N("WEBP") -> Absent
+              [] chunk = N("VP8X") -> ImageSided(ImageLittle(bytes, 25, 3) + 1, ImageLittle(bytes, 28, 3) + 1)
+              [] chunk = N("VP8L") -> ImageSided((bytes[23] % 64) * 256 + bytes[22] + 1, (bytes[25] % 16) * 1024 + bytes[24] * 4 + bytes[23] \div 64 + 1)
+              [] chunk = N("VP8 ") -> ImageSided(ImageLittle(bytes, 27, 2) % 16384, ImageLittle(bytes, 29, 2) % 16384)
+              [] OTHER -> Absent
+       [] Starts(22, <<0, 0, 1, 0>>) -> ImageSided(Side(bytes[7]), Side(bytes[8]))
+       [] Starts(4, <<255, 216, 255>>) -> ImageJpeg(bytes, 3, ImageNoTags)
+       [] size > 40 /\ (IF size > 40 THEN SubSeq(bytes, 5, 8) = N("ftyp") ELSE FALSE) -> IF box = 0 \/ box + 15 > size THEN Absent ELSE ImageSided(ImageBig(bytes, box + 9, 3), ImageBig(bytes, box + 13, 3))
+       [] OTHER -> Absent
+\* Reads a JPEG's segments up to its frame's, with what its EXIF tags say.
+ImageNoTags == [turn |-> 1, unit |-> 2, dimX |-> 0, dimY |-> 0, resX |-> Absent, resY |-> Absent]
+ImageJpeg(bytes, at, tags) ==
+  LET marker == bytes[at + 1]
+      length == ImageBig(bytes, at + 2, 2)
+      isExif == marker = 225 /\ (IF at + 9 <= Len(bytes) THEN SubSeq(bytes, at + 4, at + 9) = <<69, 120, 105, 102, 0, 0>> ELSE FALSE)
+      height == ImageBig(bytes, at + 5, 2)
+      width == ImageBig(bytes, at + 7, 2)
+  IN IF at + 9 > Len(bytes) THEN Absent ELSE IF bytes[at] # 255 THEN Absent
+     ELSE IF marker = 255 THEN ImageJpeg(bytes, at + 1, tags)
+     ELSE IF marker \in 192..207 \ {196, 200, 204} THEN ImageTurned(width, height, tags)
+     ELSE IF marker \in {217, 218} THEN Absent
+     ELSE ImageJpeg(bytes, at + 2 + length, IF isExif THEN ImageTags(bytes, at + 10, tags) ELSE tags)
+ImageTurned(width, height, tags) ==
+  LET Points(side, resolution) == NumDivide(NumMul(NumFromInt(side), NumFromInt(72)), resolution)
+      isSized == tags.dimX > 0 /\ tags.dimY > 0 /\ tags.resX # Absent /\ tags.resY # Absent /\ tags.unit = 2
+      isMeant == IF isSized THEN Points(width, tags.resX) = NumFromInt(tags.dimX) /\ Points(height, tags.resY) = NumFromInt(tags.dimY) ELSE FALSE
+      wide == IF isMeant THEN tags.dimX ELSE width
+      high == IF isMeant THEN tags.dimY ELSE height
+  IN IF tags.turn \in 5..8 THEN ImageSided(high, wide) ELSE ImageSided(wide, high)
+\* Reads the TIFF directories of a JPEG's EXIF segment, which start at base.
+ImageTags(bytes, base, tags) ==
+  LET isLittle == bytes[base] = 73
+      Whole(at, n) == IF isLittle THEN ImageLittle(bytes, at, n) ELSE ImageBig(bytes, at, n)
+      Entry(directory, i) == directory + 2 + 12 * (i - 1)
+      Read(directory, wanted) ==
+        LET found == {i \in 1..Whole(directory, 2) : Whole(Entry(directory, i), 2) = wanted} IN IF found = {} THEN 0 ELSE Entry(directory, CHOOSE i \in found : TRUE)
+      Value(entry, default) == IF entry = 0 THEN default ELSE IF Whole(entry + 2, 2) = 3 THEN Whole(entry + 8, 2) ELSE Whole(entry + 8, 4)
+      Ratio(entry) == IF entry = 0 THEN Absent ELSE LET at == base + Whole(entry + 8, 4) IN IF Whole(at + 4, 4) = 0 \/ Whole(at, 4) = 0 THEN Absent ELSE NumDivide(NumFromInt(Whole(at, 4)), NumFromInt(Whole(at + 4, 4)))
+      main == base + Whole(base + 4, 4)
+      link == Read(main, 34665)
+      more == base + Value(link, 0)
+  IN [turn |-> Value(Read(main, 274), 1), unit |-> Value(Read(main, 296), 2), resX |-> Ratio(Read(main, 282)), resY |-> Ratio(Read(main, 283)),
+      dimX |-> IF link = 0 THEN 0 ELSE Value(Read(more, 40962), 0), dimY |-> IF link = 0 THEN 0 ELSE Value(Read(more, 40963), 0)]
+\* An SVG image's natural dimensions (SVG 2 §7.12).
+ImageVector(s, bytes) ==
+  LET read == XmlParseDocument(s, WebUtf8Decode(bytes), N("image/svg+xml"), <<>>)
+      roots == SelectSeq(WebChildren(read.s, read.v), LAMBDA x : WebIs(read.s, x, "Element"))
+      root == O(read.s, roots[1]).slots
+      Side(name) == LET text == WebAttrOrAbsent(read.s, roots[1], name)
+                        ts == CssNoSpace(CssTokensOf(text))
+                        size == CssMediaSize("length", ts, CssViewport)
+                    IN IF text = Absent THEN Absent ELSE IF Len(ts) # 1 THEN Absent
+                       ELSE IF ts[1].t = "number" THEN WebParseFloat(text) ELSE IF ts[1].t # "dimension" \/ size = Absent THEN Absent ELSE size.n
+      width == Side(N("width"))
+      height == Side(N("height"))
+      words == WebSplit([i \in DOMAIN WebAttrOr(read.s, roots[1], N("viewBox"), <<>>) |-> LET unit == WebAttrOf(read.s, roots[1], N("viewBox"))[i] IN IF unit = 44 THEN 32 ELSE unit], 1, 1, <<>>)
+      sides == IF Len(words) # 4 THEN <<Absent, Absent>> ELSE <<WebParseFloat(words[3]), WebParseFloat(words[4])>>
+      IsPositive(n) == IF n = Absent THEN FALSE ELSE NumLess(PosZero, n)
+      ratio == IF IsPositive(width) /\ IsPositive(height) THEN NumDivide(width, height) ELSE IF IsPositive(sides[1]) /\ IsPositive(sides[2]) THEN NumDivide(sides[1], sides[2]) ELSE Absent
+  IN IF ~read.ok \/ roots = <<>> THEN Absent ELSE IF root.ns # SanitizerSvg \/ root.local # N("svg") THEN Absent ELSE [width |-> width, height |-> height, ratio |-> ratio]
+
+\* The density-corrected natural size (§4.8.4.3.1), by the default sizing algorithm (CSS Images §5.2).
+ImageNatural(s, element) ==
+  LET request == ImageOf(s, element).current
+      data == request.data
+      Corrected(side) == IF side = Absent THEN Absent ELSE NumDivide(side, request.density)
+      width == Corrected(data.width)
+      height == Corrected(data.height)
+      isWide == ~NumLess(data.ratio, NumFromInt(2))
+  IN IF data = Absent THEN Absent
+     ELSE CASE width # Absent /\ height # Absent -> [width |-> width, height |-> height]
+            [] width # Absent -> [width |-> width, height |-> IF data.ratio = Absent THEN NumFromInt(150) ELSE NumDivide(width, data.ratio)]
+            [] height # Absent -> [width |-> IF data.ratio = Absent THEN NumFromInt(300) ELSE NumMul(height, data.ratio), height |-> height]
+            [] data.ratio = Absent -> [width |-> NumFromInt(300), height |-> NumFromInt(150)]
+            [] isWide -> [width |-> NumFromInt(300), height |-> NumDivide(NumFromInt(300), data.ratio)]
+            [] OTHER -> [width |-> NumMul(NumFromInt(150), data.ratio), height |-> NumFromInt(150)]
+\* The dimensions of an image: its style's and attributes' ones, with the other side by the natural ratio, since this host lays nothing out.
+ImageBox(s, element) ==
+  LET natural == ImageNatural(s, element)
+      own == IF natural = Absent THEN [width |-> PosZero, height |-> PosZero] ELSE natural
+      block == CssInlineOf(s, element)
+      isShown == WebIsConnected(s, element) /\ WebPageOfNode(s, element) # 0
+      Given(name) ==
+        LET style == IF isShown THEN WebStyleFind(block, name) ELSE Absent
+            pixels == IF style = Absent THEN Absent ELSE CssPixels(style.value)
+            attr == WebParseInteger(WebAttrOr(s, element, name, <<>>))
+        IN IF pixels # Absent THEN pixels ELSE IF attr = Absent THEN Absent ELSE IF NumLess(attr, PosZero) THEN Absent ELSE attr
+      width == Given(N("width"))
+      height == Given(N("height"))
+      ratio == IF natural = Absent THEN Absent ELSE IF natural.height = PosZero THEN Absent ELSE NumDivide(natural.width, natural.height)
+      isScaled == isShown /\ ratio # Absent
+  IN [width |-> IF width # Absent THEN width ELSE IF height # Absent /\ isScaled THEN NumMul(height, ratio) ELSE own.width,
+      height |-> IF height # Absent THEN height ELSE IF width # Absent /\ isScaled THEN NumDivide(width, ratio) ELSE own.height]
+ImageWhole(n) == IF ~NumIsFinite(n) THEN PosZero ELSE MathFloor(n)
+HTMLImageElement_get_width(s, this) == Ok(s, Num(ImageWhole(ImageBox(s, this).width)))
+HTMLImageElement_get_height(s, this) == Ok(s, Num(ImageWhole(ImageBox(s, this).height)))
+HTMLImageElement_get_naturalWidth(s, this) == LET natural == ImageNatural(s, this) IN Ok(s, Num(IF natural = Absent THEN PosZero ELSE ImageWhole(natural.width)))
+HTMLImageElement_get_naturalHeight(s, this) == LET natural == ImageNatural(s, this) IN Ok(s, Num(IF natural = Absent THEN PosZero ELSE ImageWhole(natural.height)))
+HTMLImageElement_get_currentSrc(s, this) == Ok(s, Str(ImageOf(s, this).current.url))
+HTMLImageElement_get_complete(s, this) ==
+  LET image == ImageOf(s, this)
+      src == WebAttrOr(s, this, N("src"), <<>>)
+  IN Ok(s, Bool((~WebHasAttr(s, this, N("srcset")) /\ src = <<>>) \/ (image.current.state \in {"complete", "broken"} /\ image.pending = Absent)))
+HTMLImageElement_decode(s, this, a) ==
+  LET promise == StreamNewPromise(s) IN Ok(EnqueueJob(promise.s, [kind |-> "imageDecode", element |-> this, promise |-> promise.v]), promise.v)
+ImageDecodeRun(s, job) ==
+  LET image == ImageOf(s, job.element)
+      page == WebPageOfNode(s, job.element)
+      state == image.current.state
+      isStuck == page = 0 \/ state = "broken" \/ image.run = 0
+  IN IF ~isStuck /\ state = "unavailable" THEN ImagePut(s, job.element, [waiting |-> Append(image.waiting, [promise |-> job.promise, id |-> image.current.id])])
+     ELSE WebInPage(s, WebHomeOf(s, job.element), LAMBDA t : [s |-> IF isStuck THEN ImageRunTask(t, [element |-> job.element, step |-> "settle", promise |-> job.promise, isOk |-> FALSE])
+                                                                ELSE ImageTask(t, job.element, [step |-> "settle", promise |-> job.promise, isOk |-> TRUE])]).s

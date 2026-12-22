@@ -151,12 +151,14 @@ WebRemoveQuietly(s, node) ==
       s3 == WebStyleChanged(IF WebState(s2).hasShadows THEN WebSlotsRemoved(s2, node, parent) ELSE s2, parent)
       s4 == IF WebState(s3).definitions = <<>> THEN s3 ELSE IF WebIsConnected(s3, parent)
             THEN WebCallbackEach(s3, WebIncludingDescendants(s3, node), "disconnectedCallback", <<>>) ELSE s3
-      s5 == IF WebState(s4).hasOverlays THEN WebOverlaysRemoved(s4, WebIncludingDescendants(s4, node)) ELSE s4
+      shown == IF WebState(s4).hasOverlays THEN WebOverlaysRemoved(s4, WebIncludingDescendants(s4, node)) ELSE s4
+      s5 == IF WebIsHtml(s, parent, {N("picture")}) THEN ImagePlaced(shown, node, O(s, node).slots.next) ELSE shown
   IN IF WebState(s5).hasObservers THEN WebAddTransient(s5, node, parent) ELSE s5
 WebRemoveEachQuietly(s, nodes) == IF nodes = <<>> THEN s ELSE WebRemoveEachQuietly(WebRemoveQuietly(s, Head(nodes)), Tail(nodes))
 WebSetDocuments(s, nodes, doc) ==
   IF nodes = <<>> THEN s
-  ELSE LET s1 == WebAdoptRegistry(SetSlots(s, Head(nodes), [doc |-> doc]), Head(nodes), O(s, Head(nodes)).slots.doc, doc)
+  ELSE LET adopted == WebAdoptRegistry(SetSlots(s, Head(nodes), [doc |-> doc]), Head(nodes), O(s, Head(nodes)).slots.doc, doc)
+           s1 == IF ImageIs(s, Head(nodes)) THEN ImageUpdate(adopted, Head(nodes), FALSE) ELSE adopted
            attrs == IF WebIs(s1, Head(nodes), "Element") THEN SelectSeq(O(s1, Head(nodes)).slots.attrs, LAMBDA attr : attr.node # Null) ELSE <<>>
        IN WebSetDocuments(WebAdoptContent(WebSetAttrDocuments(s1, attrs, doc), Head(nodes), doc), Tail(nodes), doc)
 \* A template's adopting steps (HTML §4.12.3).
@@ -193,12 +195,13 @@ WebInsertWith(s, node, parent, child, isSuppressed) ==
 WebStyleChanged(s, node) == IF WebIsHtml(s, node, {N("style")}) /\ WebIsConnected(s, node) THEN WebLoadStyle(s, node) ELSE s
 WebInsertEach(s, nodes, parent, child, doc) ==
   IF nodes = <<>> THEN s ELSE
-  LET s1 == WebPutLink(WebAdopt(s, Head(nodes), doc), Head(nodes), parent, child)
+  LET placed == WebPutLink(WebAdopt(s, Head(nodes), doc), Head(nodes), parent, child)
+      s1 == IF WebIsHtml(s, parent, {N("picture")}) THEN ImagePlaced(placed, Head(nodes), child) ELSE placed
   IN WebInsertEach(IF WebState(s1).hasShadows THEN WebSlotsInserted(s1, Head(nodes), parent) ELSE s1, Tail(nodes), parent, child, doc)
 \* The insertion and post-connection steps of nodes that enter a document.
 WebFramers == {N("iframe"), N("frame")}
-WebLoaders == {N("object"), N("embed"), N("img"), N("video"), N("audio"), N("source"), N("track")}
-WebLoadAttributes == {N("src"), N("srcset"), N("srcdoc"), N("data")}
+WebLoaders == {N("object"), N("embed"), N("video"), N("audio"), N("source"), N("track")}
+WebLoadAttributes == {N("src"), N("data")}
 WebIsLoading(s, node) ==
   /\ WebIsHtml(s, node, WebLoaders)
   /\ WebPageOfNode(s, node) # 0
@@ -213,6 +216,7 @@ WebConnect(s, nodes) ==
   ELSE IF WebIsHtml(s, Head(nodes), {N("base")}) THEN WebConnect(CspBaseSeen(s, Head(nodes)), Tail(nodes))
   ELSE IF WebIsHtml(s, Head(nodes), WebFramers) THEN WebConnect(WebConnectFrame(s, Head(nodes)), Tail(nodes))
   ELSE IF WebIsScript(s, Head(nodes)) THEN WebConnect(WebConnectScript(s, Head(nodes)), Tail(nodes))
+  ELSE IF ImageIs(s, Head(nodes)) THEN WebConnect(ImageConnected(s, Head(nodes)), Tail(nodes))
   ELSE IF WebState(s).hasMirrors /\ WebIsHtml(s, Head(nodes), {N("option"), N("selectedcontent")}) THEN WebConnect(WebMirrorsConnected(s, Head(nodes)), Tail(nodes))
   ELSE IF WebIsHtml(s, Head(nodes), {N("style"), N("link")}) THEN WebConnect(WebLoadStyle(s, Head(nodes)), Tail(nodes))
   ELSE WebConnect(s, Tail(nodes))

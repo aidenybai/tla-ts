@@ -396,6 +396,7 @@ const SERVER_TEXT = [
   "wpt-server-xhr.tla",
   "wpt-server-pages.tla",
   "wpt-server-security.tla",
+  "wpt-server-sockets.tla",
 ]
   .map((name) => foldNames(readFileSync(join(CONFORMANCE_DIRECTORY, name), "utf8")))
   .join("\n");
@@ -441,10 +442,11 @@ const getPage = (id: string, learned: readonly PageResource[]): Page => {
 const getMissingResource = (reason: string, id: string): PageResource | undefined => {
   const address = /a fetch of (\S+), which/.exec(reason)?.[1];
   if (address === undefined) return undefined;
-  const path = decodeURIComponent(new URL(address).pathname.slice(1));
+  const pathname = new URL(address).pathname;
+  const path = decodeURIComponent(pathname.slice(1));
   const file = join(root, path);
   if (path.endsWith(".py")) return undefined;
-  const url = `${getOrigin(id)}/${path}`;
+  const url = `${getOrigin(id)}${pathname}`;
   if (!existsSync(file) || !statSync(file).isFile()) {
     return suitePaths === undefined || suitePaths.has(path)
       ? undefined

@@ -5802,6 +5802,80 @@ RECURSIVE TrustCode(_, _)
 RECURSIVE TrustCompile(_, _, _, _)
 RECURSIVE WebMayCompile(_, _, _)
 RECURSIVE WebMayCompileFunction(_, _, _, _, _)
+RECURSIVE ImageOf(_, _)
+RECURSIVE ImageIs(_, _)
+RECURSIVE ImageInPicture(_, _)
+RECURSIVE ImageUsesSet(_, _)
+RECURSIVE ImageIsLazy(_, _)
+RECURSIVE ImagePut(_, _, _)
+RECURSIVE ImageTask(_, _, _)
+RECURSIVE ImageFire(_, _, _, _)
+RECURSIVE ImageUpdate(_, _, _)
+RECURSIVE ImageKey(_, _, _)
+RECURSIVE ImageKnown(_, _, _)
+RECURSIVE ImageStart(_, _, _)
+RECURSIVE ImageRun(_, _)
+RECURSIVE ImageSelected(_, _)
+RECURSIVE ImageResume(_, _)
+RECURSIVE ImageFetch(_, _, _, _, _)
+RECURSIVE ImageLoaded(_, _)
+RECURSIVE ImageRunTask(_, _)
+RECURSIVE ImageFollowing(_, _)
+RECURSIVE ImageUpdateEach(_, _)
+RECURSIVE ImageStateOf(_, _)
+RECURSIVE ImageAttrChanged(_, _, _, _, _)
+RECURSIVE ImagePlaced(_, _, _)
+RECURSIVE ImageConnected(_, _)
+RECURSIVE ImageSelect(_, _)
+RECURSIVE ImageSources(_, _)
+RECURSIVE ImageBefore(_, _)
+RECURSIVE ImageSkip(_, _)
+RECURSIVE ImageSrcset(_, _, _)
+RECURSIVE ImageNoCommas(_)
+RECURSIVE ImageDescriptors(_, _, _, _)
+RECURSIVE ImageDescribed(_, _, _)
+RECURSIVE ImageIsFloat(_)
+RECURSIVE ImageSize(_, _, _, _)
+RECURSIVE ImageSizeIn(_, _, _, _)
+RECURSIVE ImageLittle(_, _, _)
+RECURSIVE ImageBig(_, _, _)
+RECURSIVE ImageSided(_, _)
+RECURSIVE ImageDecode(_, _, _)
+RECURSIVE ImageJpeg(_, _, _)
+RECURSIVE ImageTurned(_, _, _)
+RECURSIVE ImageTags(_, _, _)
+RECURSIVE ImageVector(_, _)
+RECURSIVE ImageNatural(_, _)
+RECURSIVE ImageBox(_, _)
+RECURSIVE ImageWhole(_)
+RECURSIVE HTMLImageElement_get_width(_, _)
+RECURSIVE HTMLImageElement_get_height(_, _)
+RECURSIVE HTMLImageElement_get_naturalWidth(_, _)
+RECURSIVE HTMLImageElement_get_naturalHeight(_, _)
+RECURSIVE HTMLImageElement_get_currentSrc(_, _)
+RECURSIVE HTMLImageElement_get_complete(_, _)
+RECURSIVE HTMLImageElement_decode(_, _, _)
+RECURSIVE ImageDecodeRun(_, _)
+RECURSIVE SocketProtocols(_)
+RECURSIVE WebSocket_new(_, _, _)
+RECURSIVE SocketUnder(_)
+RECURSIVE SocketConnect(_, _, _)
+RECURSIVE SocketIsMet(_, _, _)
+RECURSIVE SocketAccept(_)
+RECURSIVE SocketTell(_, _, _, _, _)
+RECURSIVE SocketStep(_, _, _)
+RECURSIVE SocketClosed(_, _, _)
+RECURSIVE SocketRun(_, _)
+RECURSIVE SocketIsText(_)
+RECURSIVE WebSocket_get_url(_, _)
+RECURSIVE WebSocket_get_readyState(_, _)
+RECURSIVE WebSocket_get_bufferedAmount(_, _)
+RECURSIVE WebSocket_get_extensions(_, _)
+RECURSIVE WebSocket_get_protocol(_, _)
+RECURSIVE WebSocket_get_binaryType(_, _)
+RECURSIVE WebSocket_set_binaryType(_, _, _)
+RECURSIVE WebSocket_send(_, _, _)
+RECURSIVE WebSocket_close(_, _, _)
 
 WebInterfaces ==
   << [name |-> "ANGLE_instanced_arrays", units |-> N("ANGLE_instanced_arrays"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
@@ -26848,8 +26922,8 @@ WebXmlNamespace == SV("http://www.w3.org/XML/1998/namespace")
 WebXmlnsNamespace == SV("http://www.w3.org/2000/xmlns/")
 WebSpaces == {9, 10, 12, 13, 32}
 WebFramers == {N("iframe"), N("frame")}
-WebLoaders == {N("object"), N("embed"), N("img"), N("video"), N("audio"), N("source"), N("track")}
-WebLoadAttributes == {N("src"), N("srcset"), N("srcdoc"), N("data")}
+WebLoaders == {N("object"), N("embed"), N("video"), N("audio"), N("source"), N("track")}
+WebLoadAttributes == {N("src"), N("data")}
 WebMutation == [name |-> Null, ns |-> Null, old |-> Null, added |-> <<>>, removed |-> <<>>, prev |-> Null, next |-> Null]
 WebShadowHosts ==
   {N("article"), N("aside"), N("blockquote"), N("body"), N("div"), N("footer"), N("h1"), N("h2"), N("h3"), N("h4"), N("h5"), N("h6"),
@@ -28583,6 +28657,10 @@ TrustUnsafe(s, this, a, sink, Run(_, _)) ==
 TrustStream(s, this, a, sink, Run(_, _)) ==
   LET got == TrustOptions(s, WebHomeOf(s, this), a[1], TRUE, sink, TRUE) IN IF IsAbrupt(got) THEN got ELSE Run(got.s, <<Val(got)>>)
 TrustSetText(s, this, v, sink, Run(_, _)) == TrustThen(s, WebHomeOf(s, this), "TrustedScript", v, sink, LAMBDA t, text : Run(SetSlots(t, this, [scriptText |-> text.value]), text))
+ImageRequest == [id |-> 0, url |-> <<>>, state |-> "unavailable", density |-> OneNum, data |-> Absent]
+ImageTypes ==
+  {N("image/png"), N("image/apng"), N("image/jpeg"), N("image/gif"), N("image/webp"), N("image/avif"), N("image/bmp"), N("image/svg+xml"), N("image/x-icon"), N("image/vnd.microsoft.icon")}
+ImageNoTags == [turn |-> 1, unit |-> 2, dimX |-> 0, dimY |-> 0, resX |-> Absent, resY |-> Absent]
 
 WebPairs(s, this, name) ==
   CASE name = "FormData" -> FormData_pairs(s, this)
@@ -32248,8 +32326,14 @@ WebHTMLImageElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set isMap" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("ismap"), attribute |-> <<"HTMLImageElement", "isMap">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r)))
     [] m = "get controls" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("controls"), attribute |-> <<"HTMLImageElement", "controls">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
     [] m = "set controls" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("controls"), attribute |-> <<"HTMLImageElement", "controls">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get width" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE HTMLImageElement_get_width(s, this)
     [] m = "set width" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("width"), attribute |-> <<"HTMLImageElement", "width">>, mode |-> "ReflectSetter", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get height" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE HTMLImageElement_get_height(s, this)
     [] m = "set height" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("height"), attribute |-> <<"HTMLImageElement", "height">>, mode |-> "ReflectSetter", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get naturalWidth" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE HTMLImageElement_get_naturalWidth(s, this)
+    [] m = "get naturalHeight" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE HTMLImageElement_get_naturalHeight(s, this)
+    [] m = "get complete" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE HTMLImageElement_get_complete(s, this)
+    [] m = "get currentSrc" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE HTMLImageElement_get_currentSrc(s, this)
     [] m = "get referrerPolicy" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE HTMLImageElement_get_referrerPolicy(s, this)
     [] m = "set referrerPolicy" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(HTMLImageElement_set_referrerPolicy(WebReactions(r.s), this, Val(r)))
     [] m = "get decoding" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE HTMLImageElement_get_decoding(s, this)
@@ -32272,6 +32356,7 @@ WebHTMLImageElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set longDesc" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("longdesc"), attribute |-> <<"HTMLImageElement", "longDesc">>, mode |-> "ReflectURL", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r)))
     [] m = "get border" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("border"), attribute |-> <<"HTMLImageElement", "border">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>])
     [] m = "set border" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("border"), attribute |-> <<"HTMLImageElement", "border">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "decode" -> WebPromise(LET r == WebOperation(s, "HTMLImageElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLImageElement_decode(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"HTMLImageElement", m>>)
 WebHTMLInputElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> WebHtmlConstructor(s, f, "HTMLInputElement", nt)
@@ -36829,14 +36914,24 @@ WebWebGLVertexArrayObjectOESBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"WebGLVertexArrayObjectOES", m>>)
 WebWebSocketBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "get onopen" -> IF ~WebIs(s, this, "WebSocket") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("open"))
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "WebSocket", args, nt, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "sequence", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]>>], opt |-> TRUE, rest |-> FALSE, default |-> WebEmptySequence]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebSocket_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get url" -> IF ~WebIs(s, this, "WebSocket") THEN ThrowTypeError(s) ELSE WebSocket_get_url(s, this)
+    [] m = "get readyState" -> IF ~WebIs(s, this, "WebSocket") THEN ThrowTypeError(s) ELSE WebSocket_get_readyState(s, this)
+    [] m = "get bufferedAmount" -> IF ~WebIs(s, this, "WebSocket") THEN ThrowTypeError(s) ELSE WebSocket_get_bufferedAmount(s, this)
+    [] m = "get onopen" -> IF ~WebIs(s, this, "WebSocket") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("open"))
     [] m = "set onopen" -> IF ~WebIs(s, this, "WebSocket") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("open"), Val(r))
     [] m = "get onerror" -> IF ~WebIs(s, this, "WebSocket") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("error"))
     [] m = "set onerror" -> IF ~WebIs(s, this, "WebSocket") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("error"), Val(r))
     [] m = "get onclose" -> IF ~WebIs(s, this, "WebSocket") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("close"))
     [] m = "set onclose" -> IF ~WebIs(s, this, "WebSocket") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("close"), Val(r))
+    [] m = "get extensions" -> IF ~WebIs(s, this, "WebSocket") THEN ThrowTypeError(s) ELSE WebSocket_get_extensions(s, this)
+    [] m = "get protocol" -> IF ~WebIs(s, this, "WebSocket") THEN ThrowTypeError(s) ELSE WebSocket_get_protocol(s, this)
     [] m = "get onmessage" -> IF ~WebIs(s, this, "WebSocket") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("message"))
     [] m = "set onmessage" -> IF ~WebIs(s, this, "WebSocket") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("message"), Val(r))
+    [] m = "get binaryType" -> IF ~WebIs(s, this, "WebSocket") THEN ThrowTypeError(s) ELSE WebSocket_get_binaryType(s, this)
+    [] m = "set binaryType" -> IF ~WebIs(s, this, "WebSocket") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "enum", name |-> "BinaryType"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebSocket_set_binaryType(r.s, this, Val(r))
+    [] m = "close" -> LET r == WebOperation(s, "WebSocket", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "clamp"], opt |-> TRUE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebSocket_close(r.s, Val(r).this, Val(r).args)
+    [] m = "send" -> LET r == WebOperation(s, "WebSocket", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], [k |-> "interface", name |-> "Blob"], [k |-> "USVString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebSocket_send(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"WebSocket", m>>)
 WebWebTransportBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"WebTransport", m>>)
@@ -39130,6 +39225,8 @@ WebRunJobs(s) ==
                   Ok(IF WebState(s1).script.isMuted THEN s1
                      ELSE WebRejecting(SetWebPageAt(s1, job.page, [rejected |-> Append(WebPageAt(s1, job.page).rejected, job.promise)]), job.page), Undefined)
              [] job.kind = "observers" -> Ok(WebNotifyObservers(s1), Undefined)
+             [] job.kind = "image" -> Ok(ImageRun(s1, job), Undefined)
+             [] job.kind = "imageDecode" -> Ok(ImageDecodeRun(s1, job), Undefined)
              [] job.kind = "mirrors" -> Ok(WebPerformMirrors(s1, job.select), Undefined)
              [] OTHER -> LET ran == RunJob(WebContinue(s1, IF job.kind = "reaction" THEN job.reaction ELSE job), job) IN [ran EXCEPT !.s = WebContinue(@, s1)]
   IN WebRunJobs(IF r.c.type = "throw" THEN WebReportFor(r.s, IF job.kind = "microtask" THEN job.callback ELSE Null, r.c.value) ELSE r.s)
@@ -39228,6 +39325,8 @@ WebRunTask(s, timer) ==
     [] task.kind = "imported" -> WebLeaveScript(Ok(ScriptImported(WebEnterScript(s), task), Undefined)).s
     [] task.kind = "importedAll" -> WebLeaveScript(Ok(ContinueDynamicImport(Ok(WebEnterScript(s), task.entry.m), task.capability, task.phase).s, Undefined)).s
     [] task.kind = "fire" -> SetWebPage(WebFire(s, task.element, task.type).s, [delays |-> WebPage(s).delays \ {task.element}])
+    [] task.kind = "image" -> ImageRunTask(s, task)
+    [] task.kind = "socket" -> SocketRun(s, task)
     [] task.kind = "hashChange" -> WebHashChange(s, task)
     [] task.kind = "fetched" -> WebFetched(s, task)
     [] task.kind = "xhr" -> XhrRun(s, task)
@@ -39656,12 +39755,14 @@ WebRemoveQuietly(s, node) ==
       s3 == WebStyleChanged(IF WebState(s2).hasShadows THEN WebSlotsRemoved(s2, node, parent) ELSE s2, parent)
       s4 == IF WebState(s3).definitions = <<>> THEN s3 ELSE IF WebIsConnected(s3, parent)
             THEN WebCallbackEach(s3, WebIncludingDescendants(s3, node), "disconnectedCallback", <<>>) ELSE s3
-      s5 == IF WebState(s4).hasOverlays THEN WebOverlaysRemoved(s4, WebIncludingDescendants(s4, node)) ELSE s4
+      shown == IF WebState(s4).hasOverlays THEN WebOverlaysRemoved(s4, WebIncludingDescendants(s4, node)) ELSE s4
+      s5 == IF WebIsHtml(s, parent, {N("picture")}) THEN ImagePlaced(shown, node, O(s, node).slots.next) ELSE shown
   IN IF WebState(s5).hasObservers THEN WebAddTransient(s5, node, parent) ELSE s5
 WebRemoveEachQuietly(s, nodes) == IF nodes = <<>> THEN s ELSE WebRemoveEachQuietly(WebRemoveQuietly(s, Head(nodes)), Tail(nodes))
 WebSetDocuments(s, nodes, doc) ==
   IF nodes = <<>> THEN s
-  ELSE LET s1 == WebAdoptRegistry(SetSlots(s, Head(nodes), [doc |-> doc]), Head(nodes), O(s, Head(nodes)).slots.doc, doc)
+  ELSE LET adopted == WebAdoptRegistry(SetSlots(s, Head(nodes), [doc |-> doc]), Head(nodes), O(s, Head(nodes)).slots.doc, doc)
+           s1 == IF ImageIs(s, Head(nodes)) THEN ImageUpdate(adopted, Head(nodes), FALSE) ELSE adopted
            attrs == IF WebIs(s1, Head(nodes), "Element") THEN SelectSeq(O(s1, Head(nodes)).slots.attrs, LAMBDA attr : attr.node # Null) ELSE <<>>
        IN WebSetDocuments(WebAdoptContent(WebSetAttrDocuments(s1, attrs, doc), Head(nodes), doc), Tail(nodes), doc)
 WebAdoptContent(s, node, doc) ==
@@ -39696,7 +39797,8 @@ WebInsertWith(s, node, parent, child, isSuppressed) ==
 WebStyleChanged(s, node) == IF WebIsHtml(s, node, {N("style")}) /\ WebIsConnected(s, node) THEN WebLoadStyle(s, node) ELSE s
 WebInsertEach(s, nodes, parent, child, doc) ==
   IF nodes = <<>> THEN s ELSE
-  LET s1 == WebPutLink(WebAdopt(s, Head(nodes), doc), Head(nodes), parent, child)
+  LET placed == WebPutLink(WebAdopt(s, Head(nodes), doc), Head(nodes), parent, child)
+      s1 == IF WebIsHtml(s, parent, {N("picture")}) THEN ImagePlaced(placed, Head(nodes), child) ELSE placed
   IN WebInsertEach(IF WebState(s1).hasShadows THEN WebSlotsInserted(s1, Head(nodes), parent) ELSE s1, Tail(nodes), parent, child, doc)
 WebIsLoading(s, node) ==
   /\ WebIsHtml(s, node, WebLoaders)
@@ -39712,6 +39814,7 @@ WebConnect(s, nodes) ==
   ELSE IF WebIsHtml(s, Head(nodes), {N("base")}) THEN WebConnect(CspBaseSeen(s, Head(nodes)), Tail(nodes))
   ELSE IF WebIsHtml(s, Head(nodes), WebFramers) THEN WebConnect(WebConnectFrame(s, Head(nodes)), Tail(nodes))
   ELSE IF WebIsScript(s, Head(nodes)) THEN WebConnect(WebConnectScript(s, Head(nodes)), Tail(nodes))
+  ELSE IF ImageIs(s, Head(nodes)) THEN WebConnect(ImageConnected(s, Head(nodes)), Tail(nodes))
   ELSE IF WebState(s).hasMirrors /\ WebIsHtml(s, Head(nodes), {N("option"), N("selectedcontent")}) THEN WebConnect(WebMirrorsConnected(s, Head(nodes)), Tail(nodes))
   ELSE IF WebIsHtml(s, Head(nodes), {N("style"), N("link")}) THEN WebConnect(WebLoadStyle(s, Head(nodes)), Tail(nodes))
   ELSE WebConnect(s, Tail(nodes))
@@ -40240,10 +40343,11 @@ WebAttrChanged(given, element, attr, old, value) ==
   ELSE IF attr.ns = Null /\ attr.local = N("href") /\ WebIsHtml(s, element, {N("base")}) /\ WebIsConnected(s, element) THEN CspBaseSeen(s1, element)
   ELSE IF attr.ns = Null /\ WebIsHtml(s, element, {N("link")}) THEN WebLinkChanged(s1, element, attr.local, value)
   ELSE IF attr.local = N("href") /\ value # Null /\ WebIs(s, element, "SVGScriptElement") THEN WebConnectScript(s1, element)
+  ELSE IF attr.ns = Null /\ WebIsHtml(s, element, {N("img"), N("source")}) /\ (ImageIs(s, element) \/ ImageInPicture(s, element)) THEN ImageAttrChanged(s1, element, attr.local, old, value)
   ELSE IF WebIsHtml(s, element, WebFramers) /\ attr.ns = Null THEN WebFrameChanged(s1, element, attr.local)
   ELSE IF WebIsHtml(s, element, WebLoaders \cup {N("script")}) /\ attr.ns = Null /\ attr.local \in WebLoadAttributes
           /\ WebPageOfNode(s, element) # 0
-          /\ (WebIsConnected(s, element) \/ WebIsHtml(s, element, {N("img"), N("video"), N("audio")}))
+          /\ (WebIsConnected(s, element) \/ WebIsHtml(s, element, {N("video"), N("audio")}))
   THEN IF WebIsHtml(s, element, {N("script")}) THEN IF attr.local = N("src") /\ value # Null THEN WebConnectScript(s1, element) ELSE s1
        ELSE WebStopWhere("an attribute that loads a resource")
   ELSE IF WebIsHtml(s, element, {N("script")}) /\ attr.ns = Null /\ attr.local = N("async") /\ value # Null
@@ -54605,7 +54709,8 @@ ScriptCreate(s, type, units, host, ready) ==
       made == ScriptAdd(value.s, IF type = <<>> THEN SourceTextModule(Val(value)) ELSE ScriptSynthetic(Val(value)), host, ready)
   IN IF IsAbrupt(value) THEN [s |-> value.s, entry |-> [m |-> 0, error |-> value.c.value, ready |-> ready]] ELSE [s |-> made.s, entry |-> [m |-> Val(made), error |-> Empty, ready |-> ready]]
 ScriptAccept(destination) ==
-  CASE destination = N("json") -> N("application/json,*/*;q=0.5") [] destination = N("style") -> N("text/css,*/*;q=0.1") [] destination = N("text") -> N("text/plain,*/*;q=0.5") [] OTHER -> N("*/*")
+  CASE destination = N("json") -> N("application/json,*/*;q=0.5") [] destination = N("style") -> N("text/css,*/*;q=0.1") [] destination = N("text") -> N("text/plain,*/*;q=0.5")
+    [] destination = N("image") -> N("image/png,image/svg+xml,image/*;q=0.8,*/*;q=0.5") [] OTHER -> N("*/*")
 ScriptQuery(s, url, options) ==
   [urls |-> <<url>>, method |-> N("GET"), list |-> <<<<N("Accept"), ScriptAccept(options.destination)>>>>, body |-> Absent, hasSource |-> TRUE, mode |-> options.mode, credentials |-> options.credentials, cache |-> N("default"),
    redirect |-> N("follow"), referrer |-> options.referrer, policy |-> IF options.policy = <<>> THEN NetPagePolicy(s) ELSE options.policy, destination |-> options.destination, integrity |-> options.integrity,
@@ -55370,4 +55475,450 @@ WebMayCompileFunction(s, kind, strings, body, args) ==
       isTrusted == args # <<>> /\ \A i \in DOMAIN args : TrustIs(s, args[i], "TrustedScript") /\ TrustUnits(s, args[i]) = texts[i]
       start == CASE kind = "normal" -> N("function") [] kind = "generator" -> N("function*") [] kind = "async" -> N("async function") [] OTHER -> N("async function*")
   IN TrustCompile(s, start \o N(" anonymous(") \o JoinWithCommas(strings) \o <<10>> \o N(") {") \o <<10>> \o body \o <<10, 125>>, N("Function"), isTrusted)
+ImageOf(s, element) == WebSlotOr(s, element, "image", [current |-> ImageRequest, pending |-> Absent, run |-> 0, source |-> Absent, waiting |-> <<>>, resume |-> Absent])
+ImageIs(s, node) == WebIsHtml(s, node, {N("img")})
+ImageInPicture(s, node) == WebIsHtml(s, O(s, node).slots.parent, {N("picture")})
+ImageUsesSet(s, element) == WebHasAttr(s, element, N("srcset")) \/ ImageInPicture(s, element)
+ImageIsLazy(s, element) == WebLower(WebAttrOr(s, element, N("loading"), <<>>)) = N("lazy")
+ImagePut(s, element, fields) ==
+  LET image == fields @@ ImageOf(s, element)
+      IsWaiting(entry) == entry.id = image.current.id /\ image.current.state = "unavailable"
+      Settle(t, entry) == ImageTask(t, element, [step |-> "settle", promise |-> entry.promise, isOk |-> entry.id = image.current.id /\ image.current.state = "complete"])
+      settled == SelectSeq(image.waiting, LAMBDA entry : ~IsWaiting(entry))
+      s1 == SetSlots(s, element, [image |-> [image EXCEPT !.waiting = SelectSeq(@, IsWaiting)]])
+  IN IF image.waiting = <<>> THEN s1 ELSE WebFold(Settle, s1, settled)
+ImageTask(s, element, task) == WebAddTimer(s, NumFromInt(0), [kind |-> "image", element |-> element] @@ task).s
+ImageFire(s, element, type, isWanted) == IF isWanted THEN WebFire(s, element, type).s ELSE s
+ImageUpdate(s, element, isQuiet) ==
+  LET page == WebPageOfNode(s, element) IN IF page = 0 THEN s ELSE WebInPage(s, page, LAMBDA t : [s |-> ImageStart(t, element, isQuiet)]).s
+ImageKey(s, element, url) ==
+  LET shared == WebAttrOrAbsent(s, element, N("crossorigin")) IN
+  [url |-> url, mode |-> CASE shared = Absent -> "none" [] shared # Absent /\ WebLower(shared) = N("use-credentials") -> "include" [] OTHER -> "anonymous"]
+ImageKnown(s, element, url) ==
+  LET key == ImageKey(s, element, url)
+      found == SelectSeq(WebSlotOr(s, O(s, element).slots.doc, "images", <<>>), LAMBDA entry : entry.key = key)
+  IN IF found = <<>> THEN Absent ELSE found[1].data
+ImageStart(s, element, isQuiet) ==
+  LET run == WebNextId(s)
+      image == ImageOf(s, element)
+      src == WebAttrOr(s, element, N("src"), <<>>)
+      isPlain == ~ImageUsesSet(s, element) /\ src # <<>>
+      url == WebEncodingParse(s, O(s, element).slots.doc, src)
+      text == WebWriteUrl(url.url)
+      known == IF isPlain THEN IF url.ok THEN ImageKnown(s, element, text) ELSE Absent ELSE Absent
+      s1 == ImagePut(run.s, element, [run |-> run.v, resume |-> Absent] @@ (IF isPlain THEN [source |-> src] ELSE <<>>))
+      shown == ImagePut(s1, element, [current |-> [ImageRequest EXCEPT !.id = run.v, !.url = image.current.url, !.state = "complete", !.data = known], pending |-> Absent])
+  IN IF known = Absent THEN EnqueueJob(s1, [kind |-> "image", element |-> element, run |-> run.v, previous |-> image.current.url, isQuiet |-> isQuiet])
+     ELSE ImageTask(shown, element, [step |-> "known", id |-> run.v, url |-> text, isWanted |-> ~isQuiet \/ image.current.url # text])
+ImageRun(s, job) ==
+  LET page == WebPageOfNode(s, job.element) IN
+  IF page = 0 \/ ImageOf(s, job.element).run # job.run THEN s ELSE WebInPage(s, page, LAMBDA t : [s |-> ImageSelected(t, job)]).s
+ImageSelected(s, job) ==
+  LET element == job.element
+      image == ImageOf(s, element)
+      selected == ImageSelect(s, element)
+      url == WebEncodingParse(s, O(s, element).slots.doc, selected.url)
+      text == WebWriteUrl(url.url)
+      Broken(density, shown, source, isWanted) ==
+        ImageTask(ImagePut(s, element, [current |-> [image.current EXCEPT !.state = "broken", !.density = density, !.data = Absent], pending |-> Absent, source |-> source]),
+                  element, [step |-> "gone", id |-> image.current.id, url |-> shown, isWanted |-> isWanted /\ (~job.isQuiet \/ job.previous # shown)])
+      request == [ImageRequest EXCEPT !.id = job.run, !.url = text, !.density = selected.density]
+      isFirst == image.current.state \in {"unavailable", "broken"}
+      placed == ImagePut(s, element, [source |-> selected.url] @@ (IF isFirst THEN [current |-> request, pending |-> Absent] ELSE [pending |-> request]))
+      isLazy == ImageIsLazy(s, element) /\ NavCanScript(s)
+  IN CASE selected = Absent -> Broken(OneNum, <<>>, Absent, WebHasAttr(s, element, N("src")) \/ ImageUsesSet(s, element))
+       [] ~url.ok -> Broken(selected.density, selected.url, selected.url, TRUE)
+       [] (IF image.pending = Absent THEN FALSE ELSE image.pending.url = text) -> ImagePut(s, element, [pending |-> [image.pending EXCEPT !.density = selected.density], source |-> selected.url])
+       [] isLazy -> LET waiting == ImagePut(placed, element, [resume |-> [url |-> url.url, job |-> job]]) IN IF WebIsConnected(s, element) THEN ImageTask(waiting, element, [step |-> "seen", id |-> job.run]) ELSE waiting
+       [] OTHER -> ImageFetch(placed, element, url.url, job, TRUE)
+ImageResume(s, element) ==
+  LET resume == ImageOf(s, element).resume IN
+  IF resume = Absent THEN s ELSE ImageFetch(ImagePut(s, element, [resume |-> Absent]), element, resume.url, resume.job, FALSE)
+ImageFetch(s, element, url, job, isDelaying) ==
+  LET key == ImageKey(s, element, WebWriteUrl(url))
+      options == ScriptElementOptions(s, element)
+      asked == [mode |-> IF key.mode = "none" THEN N("no-cors") ELSE N("cors")]
+               @@ [options EXCEPT !.credentials = IF key.mode = "none" THEN N("include") ELSE @, !.destination = N("image"), !.integrity = <<>>]
+      now == WebState(s).time
+      got == ScriptGet(s, url, asked, now)
+      decoded == IF got.r = Absent THEN Absent ELSE ImageDecode(got.s, got.r.bytes, got.r.list)
+      data == IF decoded = Absent THEN Absent ELSE [isShared |-> got.r.kind # "opaque"] @@ decoded
+      delay == [element |-> element, image |-> job.run]
+      s1 == IF isDelaying THEN SetWebPage(got.s, [delays |-> WebPage(got.s).delays \cup {delay}]) ELSE got.s
+      entry == IF got.r = Absent \/ ~NetIsHttp(url) THEN Absent
+               ELSE [url |-> WebWriteUrlWithout(url), initiator |-> N("img"), start |-> WebNowNumber(s), response |-> WebNowNumber(s), timing |-> got.r.timing]
+  IN WebAddTimer(s1, NumFromInt(got.ready - now), [kind |-> "image", element |-> element, step |-> "loaded", id |-> job.run, key |-> key, data |-> data, delay |-> delay, entry |-> entry,
+                                                   isWanted |-> ~job.isQuiet \/ job.previous # key.url]).s
+ImageLoaded(s, task) ==
+  LET element == task.element
+      image == ImageOf(s, element)
+      isCurrent == image.current.id = task.id
+      isPending == IF image.pending = Absent THEN FALSE ELSE image.pending.id = task.id
+      request == IF isPending THEN image.pending ELSE image.current
+      doc == O(s, element).slots.doc
+      timed == IF task.entry = Absent THEN s ELSE PerfResource(s, task.entry)
+      state == IF task.data = Absent THEN "broken" ELSE "complete"
+      s1 == ImagePut(timed, element, [current |-> [request EXCEPT !.state = state, !.data = task.data], pending |-> Absent])
+      s2 == IF task.data = Absent THEN s1 ELSE SetSlots(s1, doc, [images |-> Append(SelectSeq(WebSlotOr(s1, doc, "images", <<>>), LAMBDA entry : entry.key # task.key), [key |-> task.key, data |-> task.data])])
+      done == IF isCurrent \/ isPending THEN ImageFire(s2, element, IF task.data = Absent THEN N("error") ELSE N("load"), task.isWanted) ELSE s
+  IN SetWebPage(done, [delays |-> WebPage(done).delays \ {task.delay}])
+ImageRunTask(s, task) ==
+  LET image == ImageOf(s, task.element)
+      error == WebException(s, "EncodingError", <<>>)
+      named == ImagePut(s, task.element, [current |-> [image.current EXCEPT !.url = task.url]])
+  IN CASE task.step = "loaded" -> ImageLoaded(s, task)
+       [] task.step = "settle" -> IF task.isOk THEN StreamResolve(s, task.promise, Undefined) ELSE StreamReject(error.s, task.promise, error.v)
+       [] task.step = "seen" -> IF image.run = task.id /\ WebIsConnected(s, task.element) THEN ImageResume(s, task.element) ELSE s
+       [] image.current.id # task.id -> s
+       [] task.step = "gone" -> ImageFire(named, task.element, N("error"), task.isWanted)
+       [] OTHER -> ImageFire(named, task.element, N("load"), task.isWanted)
+ImageFollowing(s, node) == IF node = Null THEN <<>> ELSE (IF ImageIs(s, node) THEN <<node>> ELSE <<>>) \o ImageFollowing(s, O(s, node).slots.next)
+ImageUpdateEach(s, images) == WebFold(LAMBDA t, x : ImageUpdate(t, x, FALSE), s, images)
+ImageStateOf(value, local) ==
+  LET text == IF value = Null THEN Absent ELSE IF value = Absent THEN Absent ELSE WebLower(value) IN
+  CASE local = N("crossorigin") -> IF text = Absent THEN "none" ELSE IF text = N("use-credentials") THEN "include" ELSE "anonymous"
+    [] OTHER -> IF text = Absent THEN <<>> ELSE IF text \in NetPolicies THEN text ELSE <<>>
+ImageAttrChanged(s, element, local, old, value) ==
+  LET now == IF value = Null THEN Absent ELSE value.value
+      isChange == local \in {N("src"), N("srcset"), N("sizes")} \/ (local \in {N("crossorigin"), N("referrerpolicy")} /\ ImageStateOf(old, local) # ImageStateOf(now, local))
+      page == WebPageOfNode(s, element)
+  IN CASE ~ImageIs(s, element) -> IF local \in {N("srcset"), N("sizes"), N("media"), N("type")} /\ ImageInPicture(s, element) THEN ImageUpdateEach(s, ImageFollowing(s, element)) ELSE s
+       [] isChange -> ImageUpdate(s, element, FALSE)
+       [] local = N("loading") /\ page # 0 /\ ~ImageIsLazy(s, element) -> WebInPage(s, page, LAMBDA t : [s |-> ImageResume(t, element)]).s
+       [] OTHER -> s
+ImagePlaced(s, node, next) == IF ImageIs(s, node) THEN ImageUpdate(s, node, FALSE) ELSE IF WebIsHtml(s, node, {N("source")}) THEN ImageUpdateEach(s, ImageFollowing(s, next)) ELSE s
+ImageConnected(s, element) ==
+  LET image == ImageOf(s, element)
+      isNew == image.run = 0 /\ (WebHasAttr(s, element, N("src")) \/ ImageUsesSet(s, element))
+      page == WebPageOfNode(s, element)
+  IN IF isNew THEN ImageUpdate(s, element, FALSE) ELSE IF image.resume = Absent \/ page = 0 THEN s
+     ELSE WebInPage(s, page, LAMBDA t : [s |-> ImageTask(t, element, [step |-> "seen", id |-> image.run])]).s
+ImageSelect(s, element) ==
+  LET set == ImageSources(s, element)
+      IsBetter(i, j) ==
+        LET x == set[i].density
+            y == set[j].density
+            isEnough == ~NumLess(x, OneNum)
+        IN IF isEnough # ~NumLess(y, OneNum) THEN isEnough ELSE IF x = y THEN i < j ELSE NumLess(x, y) = isEnough
+  IN IF set = <<>> THEN Absent ELSE set[CHOOSE i \in DOMAIN set : \A j \in DOMAIN set \ {i} : IsBetter(i, j)]
+ImageSources(s, element) ==
+  LET sizes == WebAttrOrAbsent(s, element, N("sizes"))
+      src == WebAttrOr(s, element, N("src"), <<>>)
+      view == CssViewOf(s, O(s, element).slots.doc)
+      Sourced(list, text) ==
+        LET size == ImageSize(s, element, text, view)
+            Dense(source) == [source EXCEPT !.density = CASE @ # Absent -> @ [] source.width # Absent -> NumDivide(source.width, size) [] OTHER -> OneNum]
+        IN [i \in DOMAIN list |-> Dense(list[i])]
+      Of(node) == ImageSrcset(WebAttrOr(s, node, N("srcset"), <<>>), 1, <<>>)
+      own == Of(element)
+      isPlain == src # <<>> /\ \A i \in DOMAIN own : own[i].width = Absent /\ own[i].density \notin {Absent, OneNum}
+      IsUsed(node) ==
+        LET media == WebAttrOrAbsent(s, node, N("media"))
+            type == WebAttrOr(s, node, N("type"), <<>>)
+            mime == MimeParse(type)
+        IN /\ WebIsHtml(s, node, {N("source")}) /\ Of(node) # <<>>
+           /\ (IF media = Absent THEN TRUE ELSE CssMediaMet(CssMediaQueriesIn(CssTokensOf(media), view)))
+           /\ (IF type = <<>> THEN TRUE ELSE IF mime = Absent THEN FALSE ELSE MimeEssence(mime) \in ImageTypes)
+      earlier == IF ImageInPicture(s, element) THEN SelectSeq(ImageBefore(s, O(s, element).slots.prev), IsUsed) ELSE <<>>
+  IN IF earlier = <<>> THEN Sourced(IF isPlain THEN Append(own, [url |-> src, width |-> Absent, density |-> OneNum]) ELSE own, sizes)
+     ELSE Sourced(Of(earlier[1]), LET given == WebAttrOrAbsent(s, earlier[1], N("sizes")) IN IF given = Absent THEN sizes ELSE given)
+ImageBefore(s, node) == IF node = Null THEN <<>> ELSE ImageBefore(s, O(s, node).slots.prev) \o (IF WebIs(s, node, "Element") THEN <<node>> ELSE <<>>)
+ImageSkip(units, at) == IF at > Len(units) THEN at ELSE IF units[at] \in WebAsciiSpace \cup {44} THEN ImageSkip(units, at + 1) ELSE at
+ImageSrcset(units, at, acc) ==
+  LET start == ImageSkip(units, at)
+      end == WebFirstOf(units, WebAsciiSpace, start)
+      url == SubSeq(units, start, end - 1)
+      read == IF url[Len(url)] = 44 THEN [list |-> <<>>, at |-> end] ELSE ImageDescriptors(units, end, <<>>, <<>>)
+      source == ImageDescribed(read.list, 1, [url |-> ImageNoCommas(url), width |-> Absent, density |-> Absent, height |-> Absent])
+  IN IF start > Len(units) THEN acc
+     ELSE ImageSrcset(units, read.at, IF source = Absent THEN acc ELSE Append(acc, [url |-> source.url, width |-> source.width, density |-> source.density]))
+ImageNoCommas(units) == IF units = <<>> THEN units ELSE IF units[Len(units)] = 44 THEN ImageNoCommas(SubSeq(units, 1, Len(units) - 1)) ELSE units
+ImageDescriptors(units, at, current, list) ==
+  LET end == WebFirstOf(units, WebAsciiSpace \cup {40, 44}, at)
+      text == current \o SubSeq(units, at, end - 1)
+      done == IF text = <<>> THEN list ELSE Append(list, text)
+      close == WebFirstOf(units, {41}, end)
+      closed == text \o SubSeq(units, end, IF close > Len(units) THEN Len(units) ELSE close)
+  IN IF end > Len(units) THEN [list |-> done, at |-> end]
+     ELSE CASE units[end] = 44 -> [list |-> done, at |-> end + 1]
+            [] units[end] = 40 -> IF close > Len(units) THEN [list |-> Append(list, closed), at |-> close] ELSE ImageDescriptors(units, close + 1, closed, list)
+            [] OTHER -> ImageDescriptors(units, WebSkipSpace(units, end), <<>>, done)
+ImageDescribed(list, i, source) ==
+  LET text == list[i]
+      last == text[Len(text)]
+      number == SubSeq(text, 1, Len(text) - 1)
+      n == IF number = <<>> THEN Absent ELSE WebParseFloat(number)
+      isWhole == number # <<>> /\ \A at \in DOMAIN number : number[at] \in 48..57
+      isGood == IF n = Absent \/ number = <<>> THEN FALSE
+                ELSE CASE last = 119 -> isWhole /\ n # PosZero /\ source.width = Absent /\ source.density = Absent
+                       [] last = 120 -> ImageIsFloat(number) /\ ~NumLess(n, PosZero) /\ source.width = Absent /\ source.density = Absent /\ source.height = Absent
+                       [] last = 104 -> isWhole /\ n # PosZero /\ source.density = Absent /\ source.height = Absent
+                       [] OTHER -> FALSE
+  IN IF source = Absent THEN Absent
+     ELSE IF i > Len(list) THEN IF source.height # Absent /\ source.width = Absent THEN Absent ELSE source
+     ELSE IF ~isGood THEN Absent
+     ELSE ImageDescribed(list, i + 1, CASE last = 119 -> [source EXCEPT !.width = n] [] last = 120 -> [source EXCEPT !.density = n] [] OTHER -> [source EXCEPT !.height = n])
+ImageIsFloat(units) ==
+  LET start == IF units[1] = 45 THEN 2 ELSE 1
+      whole == WebDigitsEnd(units, start)
+      hasPoint == whole <= Len(units) /\ (IF whole <= Len(units) THEN units[whole] = 46 ELSE FALSE)
+      fraction == IF hasPoint THEN WebDigitsEnd(units, whole + 1) ELSE whole
+      hasPower == fraction <= Len(units) /\ (IF fraction <= Len(units) THEN units[fraction] \in {69, 101} ELSE FALSE)
+      digits == IF hasPower /\ fraction < Len(units) THEN IF units[fraction + 1] \in {43, 45} THEN fraction + 2 ELSE fraction + 1 ELSE fraction + 1
+      end == IF hasPower THEN WebDigitsEnd(units, digits) ELSE fraction
+  IN /\ IF hasPoint THEN fraction > whole + 1 ELSE whole > start
+     /\ hasPower => end > digits
+     /\ end = Len(units) + 1
+ImageSize(s, element, text, view) ==
+  LET wide == view[1]
+      own == WebLower(WebAttrOr(s, element, N("sizes"), <<>>))
+      hasAuto == ImageIsLazy(s, element) /\ (own = N("auto") \/ FetchStarts(own, N("auto,")))
+      parts == CssCommas(CssTokensOf(text))
+  IN IF text = Absent THEN wide ELSE ImageSizeIn([i \in DOMAIN parts |-> CssTrim(parts[i])], 1, view, IF hasAuto /\ WebIsConnected(s, element) THEN ImageBox(s, element).width ELSE Absent)
+ImageSizeIn(parts, i, view, auto) ==
+  LET ts == parts[i]
+      last == ts[Len(ts)]
+      size == CssMediaSize("length", <<last>>, view)
+      rest == CssNoSpace(SubSeq(ts, 1, Len(ts) - 1))
+      condition == CssMediaCondition(rest, view)
+  IN IF i > Len(parts) THEN view[1]
+     ELSE IF ts = <<>> THEN ImageSizeIn(parts, i + 1, view, auto)
+     ELSE IF Len(ts) = 1 /\ last.t = "ident" THEN IF WebLower(last.v) = N("auto") /\ auto # Absent THEN auto ELSE ImageSizeIn(parts, i + 1, view, auto)
+     ELSE IF last.t \notin {"number", "dimension", "function"} \/ size = Absent THEN ImageSizeIn(parts, i + 1, view, auto)
+     ELSE IF NumLess(size.n, PosZero) THEN ImageSizeIn(parts, i + 1, view, auto)
+     ELSE IF rest = <<>> THEN size.n
+     ELSE IF condition = Absent THEN ImageSizeIn(parts, i + 1, view, auto)
+     ELSE IF condition.value = TRUE THEN size.n ELSE ImageSizeIn(parts, i + 1, view, auto)
+ImageLittle(bytes, at, n) == IF n = 0 THEN 0 ELSE bytes[at] + 256 * ImageLittle(bytes, at + 1, n - 1)
+ImageBig(bytes, at, n) == IF n = 0 THEN 0 ELSE ImageBig(bytes, at, n - 1) * 256 + bytes[at + n - 1]
+ImageSided(width, height) == IF width = 0 \/ height = 0 THEN Absent ELSE [width |-> NumFromInt(width), height |-> NumFromInt(height), ratio |-> NumDivide(NumFromInt(width), NumFromInt(height))]
+ImageDecode(s, bytes, list) ==
+  LET size == Len(bytes)
+      mime == FetchMime(list)
+      type == IF mime = Absent THEN <<>> ELSE MimeEssence(mime)
+      Starts(least, start) == size >= least /\ FetchStarts(bytes, start)
+      chunk == SubSeq(bytes, 13, 16)
+      Side(n) == IF n = 0 THEN 256 ELSE n
+      height == ImageLittle(bytes, 23, 3)
+      box == FetchFind(SubSeq(bytes, 1, IF size > 600 THEN 600 ELSE size), N("ispe"), 1)
+  IN CASE type = N("image/svg+xml") -> ImageVector(s, bytes)
+       [] Starts(33, <<137, 80, 78, 71, 13, 10, 26, 10>>) -> IF chunk = N("IHDR") THEN ImageSided(ImageBig(bytes, 18, 3), ImageBig(bytes, 22, 3)) ELSE Absent
+       [] Starts(13, N("GIF87a")) \/ Starts(13, N("GIF89a")) -> ImageSided(ImageLittle(bytes, 7, 2), ImageLittle(bytes, 9, 2))
+       [] Starts(26, N("BM")) -> ImageSided(ImageLittle(bytes, 19, 3), IF bytes[26] = 255 THEN 16777216 - height ELSE height)
+       [] Starts(30, N("RIFF")) ->
+            CASE SubSeq(bytes, 9, 12) # N("WEBP") -> Absent
+              [] chunk = N("VP8X") -> ImageSided(ImageLittle(bytes, 25, 3) + 1, ImageLittle(bytes, 28, 3) + 1)
+              [] chunk = N("VP8L") -> ImageSided((bytes[23] % 64) * 256 + bytes[22] + 1, (bytes[25] % 16) * 1024 + bytes[24] * 4 + bytes[23] \div 64 + 1)
+              [] chunk = N("VP8 ") -> ImageSided(ImageLittle(bytes, 27, 2) % 16384, ImageLittle(bytes, 29, 2) % 16384)
+              [] OTHER -> Absent
+       [] Starts(22, <<0, 0, 1, 0>>) -> ImageSided(Side(bytes[7]), Side(bytes[8]))
+       [] Starts(4, <<255, 216, 255>>) -> ImageJpeg(bytes, 3, ImageNoTags)
+       [] size > 40 /\ (IF size > 40 THEN SubSeq(bytes, 5, 8) = N("ftyp") ELSE FALSE) -> IF box = 0 \/ box + 15 > size THEN Absent ELSE ImageSided(ImageBig(bytes, box + 9, 3), ImageBig(bytes, box + 13, 3))
+       [] OTHER -> Absent
+ImageJpeg(bytes, at, tags) ==
+  LET marker == bytes[at + 1]
+      length == ImageBig(bytes, at + 2, 2)
+      isExif == marker = 225 /\ (IF at + 9 <= Len(bytes) THEN SubSeq(bytes, at + 4, at + 9) = <<69, 120, 105, 102, 0, 0>> ELSE FALSE)
+      height == ImageBig(bytes, at + 5, 2)
+      width == ImageBig(bytes, at + 7, 2)
+  IN IF at + 9 > Len(bytes) THEN Absent ELSE IF bytes[at] # 255 THEN Absent
+     ELSE IF marker = 255 THEN ImageJpeg(bytes, at + 1, tags)
+     ELSE IF marker \in 192..207 \ {196, 200, 204} THEN ImageTurned(width, height, tags)
+     ELSE IF marker \in {217, 218} THEN Absent
+     ELSE ImageJpeg(bytes, at + 2 + length, IF isExif THEN ImageTags(bytes, at + 10, tags) ELSE tags)
+ImageTurned(width, height, tags) ==
+  LET Points(side, resolution) == NumDivide(NumMul(NumFromInt(side), NumFromInt(72)), resolution)
+      isSized == tags.dimX > 0 /\ tags.dimY > 0 /\ tags.resX # Absent /\ tags.resY # Absent /\ tags.unit = 2
+      isMeant == IF isSized THEN Points(width, tags.resX) = NumFromInt(tags.dimX) /\ Points(height, tags.resY) = NumFromInt(tags.dimY) ELSE FALSE
+      wide == IF isMeant THEN tags.dimX ELSE width
+      high == IF isMeant THEN tags.dimY ELSE height
+  IN IF tags.turn \in 5..8 THEN ImageSided(high, wide) ELSE ImageSided(wide, high)
+ImageTags(bytes, base, tags) ==
+  LET isLittle == bytes[base] = 73
+      Whole(at, n) == IF isLittle THEN ImageLittle(bytes, at, n) ELSE ImageBig(bytes, at, n)
+      Entry(directory, i) == directory + 2 + 12 * (i - 1)
+      Read(directory, wanted) ==
+        LET found == {i \in 1..Whole(directory, 2) : Whole(Entry(directory, i), 2) = wanted} IN IF found = {} THEN 0 ELSE Entry(directory, CHOOSE i \in found : TRUE)
+      Value(entry, default) == IF entry = 0 THEN default ELSE IF Whole(entry + 2, 2) = 3 THEN Whole(entry + 8, 2) ELSE Whole(entry + 8, 4)
+      Ratio(entry) == IF entry = 0 THEN Absent ELSE LET at == base + Whole(entry + 8, 4) IN IF Whole(at + 4, 4) = 0 \/ Whole(at, 4) = 0 THEN Absent ELSE NumDivide(NumFromInt(Whole(at, 4)), NumFromInt(Whole(at + 4, 4)))
+      main == base + Whole(base + 4, 4)
+      link == Read(main, 34665)
+      more == base + Value(link, 0)
+  IN [turn |-> Value(Read(main, 274), 1), unit |-> Value(Read(main, 296), 2), resX |-> Ratio(Read(main, 282)), resY |-> Ratio(Read(main, 283)),
+      dimX |-> IF link = 0 THEN 0 ELSE Value(Read(more, 40962), 0), dimY |-> IF link = 0 THEN 0 ELSE Value(Read(more, 40963), 0)]
+ImageVector(s, bytes) ==
+  LET read == XmlParseDocument(s, WebUtf8Decode(bytes), N("image/svg+xml"), <<>>)
+      roots == SelectSeq(WebChildren(read.s, read.v), LAMBDA x : WebIs(read.s, x, "Element"))
+      root == O(read.s, roots[1]).slots
+      Side(name) == LET text == WebAttrOrAbsent(read.s, roots[1], name)
+                        ts == CssNoSpace(CssTokensOf(text))
+                        size == CssMediaSize("length", ts, CssViewport)
+                    IN IF text = Absent THEN Absent ELSE IF Len(ts) # 1 THEN Absent
+                       ELSE IF ts[1].t = "number" THEN WebParseFloat(text) ELSE IF ts[1].t # "dimension" \/ size = Absent THEN Absent ELSE size.n
+      width == Side(N("width"))
+      height == Side(N("height"))
+      words == WebSplit([i \in DOMAIN WebAttrOr(read.s, roots[1], N("viewBox"), <<>>) |-> LET unit == WebAttrOf(read.s, roots[1], N("viewBox"))[i] IN IF unit = 44 THEN 32 ELSE unit], 1, 1, <<>>)
+      sides == IF Len(words) # 4 THEN <<Absent, Absent>> ELSE <<WebParseFloat(words[3]), WebParseFloat(words[4])>>
+      IsPositive(n) == IF n = Absent THEN FALSE ELSE NumLess(PosZero, n)
+      ratio == IF IsPositive(width) /\ IsPositive(height) THEN NumDivide(width, height) ELSE IF IsPositive(sides[1]) /\ IsPositive(sides[2]) THEN NumDivide(sides[1], sides[2]) ELSE Absent
+  IN IF ~read.ok \/ roots = <<>> THEN Absent ELSE IF root.ns # SanitizerSvg \/ root.local # N("svg") THEN Absent ELSE [width |-> width, height |-> height, ratio |-> ratio]
+ImageNatural(s, element) ==
+  LET request == ImageOf(s, element).current
+      data == request.data
+      Corrected(side) == IF side = Absent THEN Absent ELSE NumDivide(side, request.density)
+      width == Corrected(data.width)
+      height == Corrected(data.height)
+      isWide == ~NumLess(data.ratio, NumFromInt(2))
+  IN IF data = Absent THEN Absent
+     ELSE CASE width # Absent /\ height # Absent -> [width |-> width, height |-> height]
+            [] width # Absent -> [width |-> width, height |-> IF data.ratio = Absent THEN NumFromInt(150) ELSE NumDivide(width, data.ratio)]
+            [] height # Absent -> [width |-> IF data.ratio = Absent THEN NumFromInt(300) ELSE NumMul(height, data.ratio), height |-> height]
+            [] data.ratio = Absent -> [width |-> NumFromInt(300), height |-> NumFromInt(150)]
+            [] isWide -> [width |-> NumFromInt(300), height |-> NumDivide(NumFromInt(300), data.ratio)]
+            [] OTHER -> [width |-> NumMul(NumFromInt(150), data.ratio), height |-> NumFromInt(150)]
+ImageBox(s, element) ==
+  LET natural == ImageNatural(s, element)
+      own == IF natural = Absent THEN [width |-> PosZero, height |-> PosZero] ELSE natural
+      block == CssInlineOf(s, element)
+      isShown == WebIsConnected(s, element) /\ WebPageOfNode(s, element) # 0
+      Given(name) ==
+        LET style == IF isShown THEN WebStyleFind(block, name) ELSE Absent
+            pixels == IF style = Absent THEN Absent ELSE CssPixels(style.value)
+            attr == WebParseInteger(WebAttrOr(s, element, name, <<>>))
+        IN IF pixels # Absent THEN pixels ELSE IF attr = Absent THEN Absent ELSE IF NumLess(attr, PosZero) THEN Absent ELSE attr
+      width == Given(N("width"))
+      height == Given(N("height"))
+      ratio == IF natural = Absent THEN Absent ELSE IF natural.height = PosZero THEN Absent ELSE NumDivide(natural.width, natural.height)
+      isScaled == isShown /\ ratio # Absent
+  IN [width |-> IF width # Absent THEN width ELSE IF height # Absent /\ isScaled THEN NumMul(height, ratio) ELSE own.width,
+      height |-> IF height # Absent THEN height ELSE IF width # Absent /\ isScaled THEN NumDivide(width, ratio) ELSE own.height]
+ImageWhole(n) == IF ~NumIsFinite(n) THEN PosZero ELSE MathFloor(n)
+HTMLImageElement_get_width(s, this) == Ok(s, Num(ImageWhole(ImageBox(s, this).width)))
+HTMLImageElement_get_height(s, this) == Ok(s, Num(ImageWhole(ImageBox(s, this).height)))
+HTMLImageElement_get_naturalWidth(s, this) == LET natural == ImageNatural(s, this) IN Ok(s, Num(IF natural = Absent THEN PosZero ELSE ImageWhole(natural.width)))
+HTMLImageElement_get_naturalHeight(s, this) == LET natural == ImageNatural(s, this) IN Ok(s, Num(IF natural = Absent THEN PosZero ELSE ImageWhole(natural.height)))
+HTMLImageElement_get_currentSrc(s, this) == Ok(s, Str(ImageOf(s, this).current.url))
+HTMLImageElement_get_complete(s, this) ==
+  LET image == ImageOf(s, this)
+      src == WebAttrOr(s, this, N("src"), <<>>)
+  IN Ok(s, Bool((~WebHasAttr(s, this, N("srcset")) /\ src = <<>>) \/ (image.current.state \in {"complete", "broken"} /\ image.pending = Absent)))
+HTMLImageElement_decode(s, this, a) ==
+  LET promise == StreamNewPromise(s) IN Ok(EnqueueJob(promise.s, [kind |-> "imageDecode", element |-> this, promise |-> promise.v]), promise.v)
+ImageDecodeRun(s, job) ==
+  LET image == ImageOf(s, job.element)
+      page == WebPageOfNode(s, job.element)
+      state == image.current.state
+      isStuck == page = 0 \/ state = "broken" \/ image.run = 0
+  IN IF ~isStuck /\ state = "unavailable" THEN ImagePut(s, job.element, [waiting |-> Append(image.waiting, [promise |-> job.promise, id |-> image.current.id])])
+     ELSE WebInPage(s, WebHomeOf(s, job.element), LAMBDA t : [s |-> IF isStuck THEN ImageRunTask(t, [element |-> job.element, step |-> "settle", promise |-> job.promise, isOk |-> FALSE])
+                                                                ELSE ImageTask(t, job.element, [step |-> "settle", promise |-> job.promise, isOk |-> TRUE])]).s
+SocketProtocols(v) == IF v = Absent THEN <<>> ELSE IF "type" \notin DOMAIN v THEN <<>> ELSE IF v.type = "string" THEN <<v.value>> ELSE [i \in DOMAIN v.items |-> v.items[i].value]
+WebSocket_new(s, this, a) ==
+  LET parsed == WebParseUrl(a[1].value, WebBaseUrl(s, WebPage(s).document))
+      scheme == parsed.url.scheme
+      url == CASE scheme = N("http") -> [parsed.url EXCEPT !.scheme = N("ws")] [] scheme = N("https") -> [parsed.url EXCEPT !.scheme = N("wss")] [] OTHER -> parsed.url
+      protocols == SocketProtocols(a[2])
+      isFit == Cardinality(Range(protocols)) = Len(protocols) /\ \A i \in DOMAIN protocols : MimeIsToken(protocols[i])
+      made == SetSlots(s, this, [url |-> url, readyState |-> 0, binaryType |-> SV("blob"), buffered |-> 0, extensions |-> <<>>, protocol |-> <<>>, request |-> Absent, isStarted |-> FALSE, isFailed |-> FALSE, busy |-> 0])
+  IN IF ~parsed.ok THEN WebThrow(s, "SyntaxError") ELSE IF url.scheme \notin {N("ws"), N("wss")} \/ url.fragment # Empty \/ ~isFit THEN WebThrow(s, "SyntaxError")
+     ELSE Ok(SocketConnect(made, this, protocols), this)
+SocketUnder(url) == [url EXCEPT !.scheme = IF @ = N("ws") THEN N("http") ELSE N("https")]
+SocketConnect(s, this, protocols) ==
+  LET url == SocketUnder(O(s, this).slots.url)
+      id == WebNextId(s)
+      key == EncodeBase64([i \in 1..16 |-> (id.v * i * 37 + i) % 256], 1, Base64Digits, FALSE)
+      list == <<<<N("Upgrade"), N("websocket")>>, <<N("Connection"), N("Upgrade")>>, <<N("Sec-WebSocket-Key"), key>>, <<N("Sec-WebSocket-Version"), N("13")>>>>
+              \o (IF protocols = <<>> THEN <<>> ELSE <<<<N("Sec-WebSocket-Protocol"), JoinUnits(protocols, N(", "))>>>>)
+              \o <<<<N("Sec-WebSocket-Extensions"), N("permessage-deflate; client_max_window_bits")>>>>
+      asked == [ScriptQuery(id.s, url, [mode |-> N("websocket"), credentials |-> N("include"), destination |-> <<>>, policy |-> N("no-referrer"), referrer |-> N("no-referrer"), integrity |-> <<>>])
+                EXCEPT !.list = list, !.cache = N("no-store"), !.redirect = N("error")]
+      checked == CspRequest(SetWebState(id.s, [netDelay |-> 0]), asked)
+      q == CspUpgraded(checked.s, asked)
+      target == NetUrl(q)
+      isRefused == checked.isBlocked \/ FetchHasBadPort(target) \/ (WebOriginUrl(s).scheme = N("https") /\ ~NetIsSafeOrigin(target))
+      got == IF isRefused THEN NetFail(checked.s) ELSE NetSend(checked.s, q)
+      isMet == IF got.r.kind = "error" THEN FALSE ELSE SocketIsMet(got.r, key, protocols)
+      extensions == FetchGet(got.r.list, N("sec-websocket-extensions"))
+      protocol == FetchGet(got.r.list, N("sec-websocket-protocol"))
+      task == [kind |-> "socket", socket |-> this, step |-> IF isMet THEN "open" ELSE "fail", request |-> [url |-> target, list |-> list \o (IF isMet THEN <<<<N("Origin"), NetOrigin(q)>>, <<N("Cookie"), WebCookiesSent(s, target, NetIsNear(q, target))>>>> ELSE <<>>)],
+               extensions |-> IF isMet THEN IF extensions = Absent THEN <<>> ELSE extensions ELSE <<>>, protocol |-> IF isMet THEN IF protocol = Absent THEN <<>> ELSE protocol ELSE <<>>]
+  IN WebAddTimer(SetWebState(got.s, [netDelay |-> WebState(s).netDelay]), NumFromInt(WebState(got.s).netDelay + 1), task).s
+SocketIsMet(r, key, protocols) ==
+  LET Given(name) == LET value == FetchGet(r.list, name) IN IF value = Absent THEN <<>> ELSE value
+      connection == NetTokens(r.list, N("connection"))
+      extensions == NetTokens(r.list, N("sec-websocket-extensions"))
+      protocol == Given(N("sec-websocket-protocol"))
+  IN /\ r.status = 101 /\ WebLower(Given(N("upgrade"))) = N("websocket")
+     /\ (IF connection = Absent THEN FALSE ELSE \E i \in DOMAIN connection : WebLower(connection[i]) = N("upgrade"))
+     /\ Given(N("sec-websocket-accept")) = SocketAccept(key)
+     /\ (IF extensions = Absent THEN TRUE ELSE \A i \in DOMAIN extensions : FetchStarts(extensions[i], N("permessage-deflate")))
+     /\ (IF protocols = <<>> THEN ~FetchHas(r.list, N("sec-websocket-protocol")) ELSE protocol \in Range(protocols))
+SocketAccept(key) == EncodeBase64(DigestOf("SHA-1", key \o N("258EAFA5-E914-47DA-95CA-C5AB0DC85B11")), 1, Base64Digits, FALSE)
+SocketTell(s, this, kind, bytes, code) ==
+  LET slots == O(s, this).slots
+      answer == WebAnswer([method |-> N("GET"), url |-> slots.request.url, list |-> slots.request.list, body |-> bytes, waited |-> 0, frame |-> [kind |-> kind, code |-> code]], WebState(s).hostStore)
+      now == WebState(s).time
+      Step(t, frame) ==
+        LET busy == O(t, this).slots.busy
+            at == (IF busy > now + 1 THEN busy ELSE now + 1) + frame.delay
+        IN WebAddTimer(SetSlots(t, this, [busy |-> at]), NumFromInt(at - now), [kind |-> "socket", socket |-> this, step |-> "frame", frame |-> frame]).s
+      told == SetWebState(s, [hostStore |-> answer.store])
+  IN IF answer.response = Absent THEN s ELSE WebFold(Step, told, answer.response)
+SocketStep(s, this, step) == WebAddTimer(s, NumFromInt(0), [kind |-> "socket", socket |-> this, step |-> step]).s
+SocketClosed(s, this, frame) ==
+  LET isClean == frame # Absent
+      code == IF frame = Absent THEN 1006 ELSE IF frame.code = Absent THEN 1005 ELSE frame.code
+      closed == SetSlots(s, this, [readyState |-> 3])
+      failed == IF O(s, this).slots.isFailed THEN WebFire(closed, this, N("error")).s ELSE closed
+      reason == IF frame = Absent THEN <<>> ELSE WebUtf8Decode(frame.bytes)
+  IN WebFireWith(failed, this, "CloseEvent", N("close"), [wasClean |-> Bool(isClean), code |-> IntV(code), reason |-> Str(reason)]).s
+SocketRun(s, task) ==
+  LET this == task.socket
+      slots == O(s, this).slots
+      opened == SetSlots(s, this, [readyState |-> 1, extensions |-> task.extensions, protocol |-> task.protocol, request |-> task.request])
+      frame == task.frame
+      isText == frame.kind = "text"
+      blob == BlobMake(s, frame.bytes, <<>>)
+      buffer == StreamBufferOf(s, frame.bytes)
+      data == IF isText THEN [s |-> s, v |-> Str(WebUtf8Decode(frame.bytes))] ELSE IF slots.binaryType = SV("blob") THEN blob ELSE buffer
+      ended == WebAddTimer(SetSlots(s, this, [isStarted |-> TRUE, readyState |-> 2]), NumFromInt(0), [kind |-> "socket", socket |-> this, step |-> "closed", frame |-> frame]).s
+      Fail(t) == SocketClosed(SetSlots(t, this, [isFailed |-> TRUE]), this, Absent)
+  IN CASE slots.readyState = 3 -> s
+       [] task.step = "fail" -> Fail(s)
+       [] task.step = "closed" -> SocketClosed(s, this, frame)
+       [] task.step = "sent" -> SetSlots(s, this, [buffered |-> slots.buffered - task.size])
+       [] task.step = "open" -> IF slots.readyState # 0 THEN s ELSE SocketTell(WebFire(opened, this, N("open")).s, this, "open", <<>>, Absent)
+       [] frame.kind = "close" -> ended
+       [] frame.kind = "abort" -> SocketClosed(s, this, Absent)
+       [] frame.kind = "bad" -> Fail(s)
+       [] slots.readyState # 1 -> s
+       [] isText /\ ~SocketIsText(frame.bytes) -> Fail(s)
+       [] OTHER -> WebFireWith(data.s, this, "MessageEvent", N("message"), [data |-> data.v, origin |-> Str(WebWriteOrigin(slots.url))]).s
+SocketIsText(bytes) == WebUtf8Encode(WebUtf8Decode(bytes)) = bytes \/ FetchStarts(bytes, <<239, 187, 191>>)
+WebSocket_get_url(s, this) == Ok(s, Str(WebWriteUrl(O(s, this).slots.url)))
+WebSocket_get_readyState(s, this) == Ok(s, IntV(O(s, this).slots.readyState))
+WebSocket_get_bufferedAmount(s, this) == Ok(s, IntV(O(s, this).slots.buffered))
+WebSocket_get_extensions(s, this) == Ok(s, Str(O(s, this).slots.extensions))
+WebSocket_get_protocol(s, this) == Ok(s, Str(O(s, this).slots.protocol))
+WebSocket_get_binaryType(s, this) == Ok(s, O(s, this).slots.binaryType)
+WebSocket_set_binaryType(s, this, v) == Ok(SetSlots(s, this, [binaryType |-> v]), Undefined)
+WebSocket_send(s, this, a) ==
+  LET slots == O(s, this).slots
+      v == a[1]
+      isText == IsString(v)
+      bytes == IF isText THEN WebUtf8Encode(v.value) ELSE IF WebIs(s, v, "Blob") THEN O(s, v).slots.bytes ELSE WebSourceBytes(s, v)
+      queued == SetSlots(s, this, [buffered |-> slots.buffered + Len(bytes)])
+      sent == WebAddTimer(queued, NumFromInt(0), [kind |-> "socket", socket |-> this, step |-> "sent", size |-> Len(bytes)]).s
+  IN IF slots.readyState = 0 THEN WebThrow(s, "InvalidStateError") ELSE IF slots.readyState # 1 \/ slots.isStarted THEN Ok(queued, Undefined)
+     ELSE Ok(SocketTell(sent, this, IF isText THEN "text" ELSE "binary", bytes, Absent), Undefined)
+WebSocket_close(s, this, a) ==
+  LET slots == O(s, this).slots
+      code == IF a[1] = Absent THEN Absent ELSE NumToInt(a[1].value)
+      reason == IF a[2] = Absent THEN <<>> ELSE WebUtf8Encode(a[2].value)
+      closing == SetSlots(s, this, [readyState |-> 2])
+  IN IF (IF code = Absent THEN FALSE ELSE code # 1000 /\ code \notin 3000..4999) THEN WebThrow(s, "InvalidAccessError")
+     ELSE IF Len(reason) > 123 THEN WebThrow(s, "SyntaxError")
+     ELSE IF slots.readyState \in {2, 3} THEN Ok(s, Undefined)
+     ELSE IF slots.readyState = 0 THEN Ok(SocketStep(closing, this, "fail"), Undefined)
+     ELSE Ok(SocketTell(SetSlots(closing, this, [isStarted |-> TRUE]), this, "close", reason, code), Undefined)
 ====
