@@ -56,8 +56,12 @@ import {
   isElementOf,
   isElementOfWith,
   isCartesianProduct,
+  MAXIMUM_ENUMERATED_SUBSET_BASE,
   isEmptySet,
   MAXIMUM_INTEGER,
+  createInfiniteCheckError,
+  createInfiniteFilterError,
+  everyChargedElement,
   isFiniteSet,
   isCostedSet,
   isElementOfSetLikeTlc,
@@ -1771,7 +1775,9 @@ const convertCharged = (
   if (set.kind === "Subset") {
     // TLC's SubsetValue#toSetEnum sizes SUBSET S before its elements() sizes S again.
     chargeSize(coverage, set);
-    chargeSubsetElements(coverage, set);
+    if ((getKnownSize(set.base) ?? 0) <= MAXIMUM_ENUMERATED_SUBSET_BASE) {
+      chargeSubsetElements(coverage, set);
+    }
     const converted = convert(set, isSortedRead);
     const node = set.cost?.node;
     if (node !== undefined) coverage.secondary[node] += converted.elements.length;
@@ -1848,6 +1854,10 @@ export const chargeIsFinite = (coverage: Coverage, set: Value): boolean => {
   switch (set.kind) {
     case "Union": {
       if (!isTlcEnumerable(set.base)) return isFiniteSet(set);
+      const isEveryFinite = everyChargedElement(coverage, set.base, (element) =>
+        chargeIsFinite(coverage, element),
+      );
+      if (isEveryFinite !== undefined) return isEveryFinite;
       const elements = toFiniteSet(set.base).elements;
       const enumerator = createEnumerator(coverage, set.base, elements.length, false);
       for (let index = 0; index < elements.length; index++) {
@@ -1862,10 +1872,13 @@ export const chargeIsFinite = (coverage: Coverage, set: Value): boolean => {
         return chargeIsFinite(coverage, set.left) && chargeIsFinite(coverage, set.right);
       }
       if (chargeIsFinite(coverage, set.left)) return true;
-      return chargeIsFinite(coverage, set.right) && set.operator === "\\cap";
+      if (!chargeIsFinite(coverage, set.right)) throw createInfiniteCheckError(set);
+      return set.operator === "\\cap";
     case "Subset":
-    case "FilteredSet":
       return chargeIsFinite(coverage, set.base);
+    case "FilteredSet":
+      if (!chargeIsFinite(coverage, set.base)) throw createInfiniteFilterError(set);
+      return true;
     case "SequenceSet":
       return chargeIsFinite(coverage, set.base) && isChargedEmpty(coverage, set.base);
     case "FunctionSet": {

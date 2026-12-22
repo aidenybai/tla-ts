@@ -558,7 +558,7 @@ export const forEachElement = (
   for (let element = elements.low; element <= elements.high; element++) visit(element);
 };
 export const MINIMUM_INTEGER = -2147483648;
-const MAXIMUM_ENUMERATED_SUBSET_BASE = 30;
+export const MAXIMUM_ENUMERATED_SUBSET_BASE = 30;
 const MAXIMUM_BUILT_SUBSET_BASE = 20;
 // V8's FixedArray::kMaxLength on Node 24, past which an array throws where TLC under its heap runs out of memory.
 export const MAXIMUM_ARRAY_LENGTH = 2 ** 27;
@@ -6306,6 +6306,20 @@ export const forEachChargedElement = (
   }
 };
 
+export const everyChargedElement = (
+  charges: ChargeTable,
+  value: Value,
+  test: (element: Value) => boolean,
+) => {
+  const stream = openChargedStream(charges, value);
+  if (!stream) return undefined;
+  for (;;) {
+    const element = getNextChargedElement(charges, stream);
+    if (element === undefined) return true;
+    if (!test(element)) return false;
+  }
+};
+
 export const isStreamedSubset = (charges: ChargeTable, subset: Value, superset: Value) => {
   const stream = openChargedStream(charges, subset);
   if (!stream) return undefined;
@@ -6945,6 +6959,14 @@ const getCombinedCardinality = (
 const describeInfiniteCheck = (value: Value) =>
   `Attempted to check if the set ${prettyPrint(formatValue(value))}is finite.`;
 
+export const createInfiniteCheckError = (value: SetOperationValue) =>
+  new TlaEvaluationError(describeInfiniteCheck(value));
+
+export const createInfiniteFilterError = (value: FilteredSetValue) =>
+  new TlaEvaluationError(
+    `Attempted to check if expression of form {x \\in S : p(x)} is a finite set, but cannot check if S:\n${prettyPrint(formatValue(value.base))}\nis finite.`,
+  );
+
 export const isFiniteSet = (value: Value): boolean => {
   if (typeof value !== "object" || value.kind === "ModelValue" || value.kind === "Operator") {
     throw new TlaEvaluationError(
@@ -6990,23 +7012,25 @@ export const isFiniteSet = (value: Value): boolean => {
           `Attempted to check if the nonenumerable set:\n${formatUnion(value)}\nis a finite set.`,
         );
       }
-      return toFiniteSet(value.base).elements.every(isFiniteSet);
+      return !someOpenedElement(
+        value.base,
+        openSetStream(value.base),
+        (element) => !isFiniteSet(element),
+      );
     case "SetOperation":
       if (value.operator === "\\cup") return isFiniteSet(value.left) && isFiniteSet(value.right);
       if (value.operator === "\\cap") {
         if (!isFiniteSet(value.left) && !isFiniteSet(value.right)) {
-          throw new TlaEvaluationError(describeInfiniteCheck(value));
+          throw createInfiniteCheckError(value);
         }
         return true;
       }
       if (isFiniteSet(value.left)) return true;
-      if (!isFiniteSet(value.right)) throw new TlaEvaluationError(describeInfiniteCheck(value));
+      if (!isFiniteSet(value.right)) throw createInfiniteCheckError(value);
       return false;
     case "FilteredSet":
       if (!isFiniteSet(value.base)) {
-        throw new TlaEvaluationError(
-          `Attempted to check if expression of form {x \\in S : p(x)} is a finite set, but cannot check if S:\n${prettyPrint(formatValue(value.base))}\nis finite.`,
-        );
+        throw createInfiniteFilterError(value);
       }
       return true;
   }
