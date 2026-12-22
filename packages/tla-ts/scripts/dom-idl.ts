@@ -53,6 +53,7 @@ export interface WebIdl {
   mixinNames: Map<Member, string>;
   /** The members that only a secure context gets, by their own attribute or their declaration's. */
   secureMembers: Set<Member>;
+  memberScopes: Map<Member, readonly string[]>;
   /** The interfaces that legacy names, such as SVGPoint, stand for. */
   aliases: Map<string, string>;
   /** Every member that the files declare, even one that a window doesn't get. */
@@ -70,18 +71,24 @@ const EXCLUDED_ATTRIBUTES = new Set(["CrossOriginIsolated", "IsolatedContext"]);
 const getAttribute = (attributes: readonly ExtendedAttribute[], name: string) =>
   attributes.find((attribute) => attribute.name === name);
 
-const isWindowExposed = (attributes: readonly ExtendedAttribute[]) => {
+const SCOPES = ["Window", "DedicatedWorker", "SharedWorker"];
+
+const getScopes = (attributes: readonly ExtendedAttribute[]) => {
   const exposed = getAttribute(attributes, "Exposed")?.rhs;
-  if (exposed === null || exposed === undefined) return true;
-  if (exposed.type === "*") return true;
-  if (exposed.type === "identifier") return exposed.value === "Window";
-  return (
-    exposed.type === "identifier-list" && exposed.value.some((entry) => entry.value === "Window")
+  if (exposed === null || exposed === undefined || exposed.type === "*") return SCOPES;
+  const names =
+    exposed.type === "identifier"
+      ? [exposed.value]
+      : exposed.type === "identifier-list"
+        ? exposed.value.map((entry) => entry.value)
+        : [];
+  return SCOPES.filter(
+    (scope) => names.includes(scope) || (scope !== "Window" && names.includes("Worker")),
   );
 };
 
 const isIncluded = (attributes: readonly ExtendedAttribute[]) =>
-  isWindowExposed(attributes) &&
+  getScopes(attributes).length > 0 &&
   !attributes.some((attribute) => EXCLUDED_ATTRIBUTES.has(attribute.name));
 
 const getMemberName = (member: Member) =>
@@ -101,6 +108,7 @@ export const readWebIdl = (directory: string) => {
   const idl: WebIdl = {
     mixinNames: new Map(),
     secureMembers: new Set(),
+    memberScopes: new Map(),
     declared: [],
     aliases: new Map(),
     interfaces: new Map(),
@@ -151,9 +159,14 @@ export const readWebIdl = (directory: string) => {
         idl.declared.push({ spec, key: getMemberKey(definition.name, member) });
         if (!isIncluded(member.extAttrs) || !isIncluded(attributes)) continue;
         members.push(member);
+        const isPart = definition.type === "interface mixin" || definition.partial;
+        const scopes = getScopes(member.extAttrs).filter(
+          (scope) => !isPart || getScopes(attributes).includes(scope),
+        );
+        idl.memberScopes.set(member, scopes);
         const isWholeSecure =
           getAttribute(attributes, "SecureContext") !== undefined &&
-          (definition.type === "interface mixin" || definition.partial);
+          isPart;
         if (isWholeSecure || getAttribute(member.extAttrs, "SecureContext") !== undefined) {
           idl.secureMembers.add(member);
         }
@@ -476,6 +489,12 @@ export const writeWebTables = (
   const secureNames = new Map<string, Set<string>>();
   const addSecureName = (owner: string, name: string) =>
     secureNames.set(owner, (secureNames.get(owner) ?? new Set()).add(name));
+  const hiddenNames = new Map(SCOPES.map((scope) => [scope, new Map<string, Set<string>>()]));
+  const hideName = (scopes: readonly string[], owner: string, name: string) => {
+    for (const [scope, owners] of hiddenNames) {
+      if (!scopes.includes(scope)) owners.set(owner, (owners.get(owner) ?? new Set()).add(name));
+    }
+  };
   const builtins: string[] = [];
   const pairArms: string[] = [];
   const eventInits: string[] = [];
@@ -601,7 +620,9 @@ export const writeWebTables = (
     const operations = new Map<string, Operation>();
     const statics = new Map<string, Operation>();
     const holder = isGlobal
-      ? "GlobalObject"
+      ? name === "Window"
+        ? "GlobalObject"
+        : `WebOwn${name}`
       : definition.kind === "namespace"
         ? `Web${name}`
         : `Web${name}Prototype`;
@@ -613,6 +634,25 @@ export const writeWebTables = (
       addSecureName(
         "special" in member && member.special === "static" ? `Web${name}` : holder,
         member.name,
+      );
+    }
+    const scopes = getScopes(definition.attributes);
+    const factoryName = getAttribute(definition.attributes, "LegacyFactoryFunction")?.rhs;
+    for (const shown of [
+      ...(hasInterfaceObject ? [name] : []),
+      ...aliasNames,
+      ...(factoryName?.type === "identifier" ? [factoryName.value] : []),
+    ]) {
+      hideName(scopes, "GlobalObject", shown);
+    }
+    for (const member of isGlobal ? [] : definition.members) {
+      const memberName = getMemberName(member);
+      const memberScopes = idl.memberScopes.get(member) ?? SCOPES;
+      if (memberName === undefined || memberScopes.length === SCOPES.length) continue;
+      hideName(
+        SCOPES.filter((scope) => memberScopes.includes(scope) || !scopes.includes(scope)),
+        "special" in member && member.special === "static" ? `Web${name}` : holder,
+        memberName,
       );
     }
     const unscopables: string[] = [];
@@ -643,9 +683,10 @@ export const writeWebTables = (
           propertyLines.push(
             `WebM("${holder}", SV("toString"), "Web${name}", "toString", 0, TRUE)`,
           );
-          if (implemented.has(`${name}_get_${member.name}`)) {
+          const stringifier = getOperator(member, `get_${member.name}`);
+          if (implemented.has(stringifier)) {
             arms.push(
-              `m = "toString" -> IF ~WebIs(s, this, ${getText(name)}) THEN ThrowTypeError(s) ELSE ${name}_get_${member.name}(s, this)`,
+              `m = "toString" -> IF ~WebIs(s, this, ${getText(name)}) THEN ThrowTypeError(s) ELSE ${stringifier}(s, this)`,
             );
           }
         }
@@ -733,7 +774,7 @@ export const writeWebTables = (
       const guard = (body: string) =>
         attribute.isStatic || definition.kind === "namespace"
           ? body
-          : isGlobal || name === "EventTarget"
+          : isGlobal || name === "EventTarget" || name === "WorkerGlobalScope"
             ? `LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, ${getText(name)}) THEN ${wrong} ELSE ${body.replaceAll("(s, this", "(s, self")}`
             : `IF ~WebIs(s, this, ${getText(name)}) THEN ${wrong} ELSE ${body}`;
       const slotOwner = [
@@ -1025,6 +1066,7 @@ export const writeWebTables = (
       `WebHeirs ==\n  << ${heirLines.join(",\n     ")} >>`,
       `WebRealmMembers ==\n  << ${propertyLines.join(",\n     ")} >>`,
       `WebSecureNames ==\n  << ${[...secureNames].map((entry) => `<<${getText(entry[0])}, {${[...entry[1]].map((secureName) => `SV(${getText(secureName)})`).join(", ")}}>>`).join(",\n     ")} >>`,
+      `WebHiddenNames ==\n  [${[...hiddenNames].map((scope) => `${scope[0]} |-> << ${[...scope[1]].map((entry) => `<<${getText(entry[0])}, {${[...entry[1]].map((hiddenName) => `SV(${getText(hiddenName)})`).join(", ")}}>>`).join(",\n     ")} >>`).join(",\n   ")}]`,
       `WebDictionaries ==\n  [${dictionaryLines.join(",\n   ")}]`,
       `WebEventInits ==\n  [${eventInits.join(",\n   ")}]`,
       `WebHandlerNames ==\n  {${getHandlerNames(idl).map(getUnits).join(", ")}}`,

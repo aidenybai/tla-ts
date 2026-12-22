@@ -16,9 +16,9 @@ WebMoveObject(o, offset, id) ==
 WebMovePages(s, pages, offset, id) ==
   IF pages = <<>> THEN s
   ELSE WebMovePages([s EXCEPT !.objs = HeapAppendFrom(@, [i \in DOMAIN Head(pages) |-> WebMoveObject(Head(pages)[i], offset, id)], 1)], Tail(pages), offset, id)
-WebNewRealm(s) ==
-  LET base == WebRealmState
-      offset == s.objs.size
+WebNewRealm(s) == WebNewRealmOf(s, WebRealmState)
+WebNewRealmOf(s, base) ==
+  LET offset == s.objs.size
       id == Len(s.realms) + 1
       intrinsics == [name \in DOMAIN base.realm |-> base.realm[name] + offset]
       s1 == WebMovePages(s, base.objs.pages, offset, id)
@@ -95,7 +95,7 @@ WebCloseFrames(s, nodes) ==
 WebClosePage(s, id) ==
   LET doc == WebPageAt(s, id).document
       s0 == WebFold(LAMBDA t, x : InsertionFail(t, x, "InvalidStateError"), s, WebSlotOr(s, doc, "insertions", <<>>))
-      s1 == LockClose(WebCloseFrames(s0, WebIncludingDescendants(s0, doc)), id)
+      s1 == WorkersLeave(LockClose(WebCloseFrames(s0, WebIncludingDescendants(s0, doc)), id), id)
   IN SetSlots(SetWebPageAt(s1, id, [isClosed |-> TRUE, container |-> Null, was |-> IF WebPageAt(s, id).container = Null THEN WebPageAt(s, id).was ELSE WebPageAt(s, id).container]), doc, [page |-> 0])
 WebFrameDocument(s, this) == LET id == WebFrameOf(s, this) IN Ok(s, IF id = 0 THEN Null ELSE IF NavIsNear(s, WebCallingPage(s), id) THEN WebPageAt(s, id).document ELSE Null)
 WebFrameWindow(s, this) == LET id == WebFrameOf(s, this) IN Ok(s, IF id = 0 THEN Null ELSE WebWindowAt(s, id))

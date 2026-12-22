@@ -32,7 +32,7 @@ StorageTell(s, this, key, old, new) ==
             store == Val(opened)
             task == [kind |-> "event", target |-> WebWindowAt(state, id), iface |-> "StorageEvent", type |-> N("storage"),
                      init |-> [key |-> key, oldValue |-> old, newValue |-> new, url |-> url, storageArea |-> store]]
-        IN IF WebPageAt(state, id).isClosed \/ IsAbrupt(opened) THEN state
+        IN IF WebPageAt(state, id).isClosed \/ WebPageAt(state, id).worker # Absent \/ IsAbrupt(opened) THEN state
            ELSE IF store = this \/ StorageArea(opened.s, store) # StorageArea(s, this) THEN state ELSE WebInPage(opened.s, id, LAMBDA t : WebAddTimer(t, NumFromInt(0), task)).s
   IN WebFold(Tell, s, [id \in 1..Len(s.realms) |-> id])
 StorageRead(s, this, name) == LET items == StorageItems(s, this) IN IF name \in DOMAIN items.values THEN Str(items.values[name]) ELSE Null

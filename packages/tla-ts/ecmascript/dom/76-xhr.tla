@@ -22,7 +22,7 @@ XMLHttpRequest_open(s, this, a) ==
        [] ~MimeIsToken(a[1].value) -> WebThrow(s, "SyntaxError")
        [] WebLower(method) \in FetchForbiddenMethods -> WebThrow(s, "SecurityError")
        [] ~parsed.ok -> WebThrow(s, "SyntaxError")
-       [] isSync /\ (slots.timeout # 0 \/ slots.type # EmptyStr) -> WebThrow(s, "InvalidAccessError")
+       [] isSync /\ WebPage(s).worker = Absent /\ (slots.timeout # 0 \/ slots.type # EmptyStr) -> WebThrow(s, "InvalidAccessError")
        [] OTHER -> Ok(IF slots.state = 1 THEN s1 ELSE XhrChanged(s1, this), Undefined)
 XMLHttpRequest_setRequestHeader(s, this, a) ==
   LET slots == Xhr(s, this)
@@ -40,7 +40,7 @@ XMLHttpRequest_set_timeout(s, this, v) ==
   LET ms == NumToInt(v.value)
       slots == Xhr(s, this)
       s1 == SetSlots(s, this, [timeout |-> ms])
-  IN IF slots.isSync THEN WebThrow(s, "InvalidAccessError") ELSE Ok(IF slots.fetch = 0 THEN s1 ELSE XhrTimer(s1, this), Undefined)
+  IN IF slots.isSync /\ WebPage(s).worker = Absent THEN WebThrow(s, "InvalidAccessError") ELSE Ok(IF slots.fetch = 0 THEN s1 ELSE XhrTimer(s1, this), Undefined)
 XhrTimer(s, this) ==
   LET slots == Xhr(s, this)
       left == slots.started + slots.timeout - WebState(s).time
@@ -165,7 +165,7 @@ XMLHttpRequest_overrideMimeType(s, this, a) ==
 XMLHttpRequest_get_responseType(s, this) == Ok(s, Xhr(s, this).type)
 XMLHttpRequest_set_responseType(s, this, v) ==
   LET slots == Xhr(s, this) IN
-  IF slots.state \in {3, 4} THEN WebThrow(s, "InvalidStateError") ELSE IF slots.isSync THEN WebThrow(s, "InvalidAccessError") ELSE Ok(SetSlots(s, this, [type |-> v]), Undefined)
+  IF slots.state \in {3, 4} THEN WebThrow(s, "InvalidStateError") ELSE IF slots.isSync /\ WebPage(s).worker = Absent THEN WebThrow(s, "InvalidAccessError") ELSE Ok(SetSlots(s, this, [type |-> v]), Undefined)
 XhrOwnMime(slots) == LET mime == FetchMime(slots.response.list) IN IF mime = Absent THEN MimeParse(N("text/xml")) ELSE mime
 XhrMime(slots) == IF slots.mime = Absent THEN XhrOwnMime(slots) ELSE slots.mime
 XhrEncoding(slots) ==

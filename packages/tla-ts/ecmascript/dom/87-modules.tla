@@ -162,7 +162,7 @@ ScriptGet(s, url, options, start) ==
 ScriptFetch(s, url, type, options, start) ==
   LET key == <<WebWriteUrl(url), type>>
       known == WebPage(s).modules
-      got == ScriptGet(s, url, [mode |-> N("cors")] @@ options, start)
+      got == ScriptGet(s, url, IF "mode" \in DOMAIN options THEN options ELSE [mode |-> N("cors")] @@ options, start)
       isGood == got.r # Absent /\ (IF got.r = Absent THEN FALSE ELSE got.r.status \in 200..299)
       mime == FetchMime(got.r.list)
       essence == IF mime = Absent THEN <<>> ELSE MimeEssence(mime)
@@ -178,7 +178,7 @@ ScriptFetch(s, url, type, options, start) ==
      ELSE IF ~isGood THEN Fail(got.ready)
      ELSE IF type = <<>> /\ essence = N("application/wasm") THEN WebStopWhere("a WebAssembly module")
      ELSE IF ~isRight THEN Fail(got.ready)
-     ELSE [s |-> SetWebPage(made.s, [modules |-> (key :> made.entry) @@ WebPage(made.s).modules]), entry |-> made.entry, ready |-> got.ready]
+     ELSE [s |-> SetWebPage(made.s, [modules |-> (key :> made.entry) @@ WebPage(made.s).modules]), entry |-> made.entry, ready |-> got.ready, list |-> got.r.list]
 
 \* HostLoadImportedModule (§8.1.7.7.3) for a module that another imports. The agent's loadError is what a script's error to rethrow is
 \* set to, in a tuple, with Absent for a fetch that failed, and loadEnd the time when the last module of a graph was there.

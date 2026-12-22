@@ -1,0 +1,180 @@
+\* Workers (HTML §10), each a page of its own whose Window is a worker's global scope and whose document, which no script can reach, holds the
+\* URL and the policies of its settings. The page's worker is [kind, object, owners, port, name, type], where object is the Worker of a
+\* dedicated worker, or Null, owners the pages that keep the worker alive, and port the number of a dedicated worker's inside port.
+\* The agent's workers holds the shared workers in order, each [origin, url, name, type, credentials, page, ready].
+WebLike_WorkerGlobalScope == "Window"
+WebLike_WorkerNavigator == "Navigator"
+WebLike_WorkerLocation == "URL"
+WorkerLocation_get_href(s, this) == URL_get_href(s, this)
+WorkerGlobalScope_get_self(s, this) == Ok(s, Intrinsic(s, "GlobalObject"))
+WorkerGlobalScope_get_location(s, this) == WebSame(s, Intrinsic(s, "GlobalObject"), "location", "WorkerLocation", [url |-> WebPageUrl(s)])
+WorkerGlobalScope_get_navigator(s, this) == WebSame(s, Intrinsic(s, "GlobalObject"), "navigator", "WorkerNavigator", <<>>)
+DedicatedWorkerGlobalScope_get_name(s, this) == Ok(s, WebPage(s).worker.name)
+SharedWorkerGlobalScope_get_name(s, this) == Ok(s, WebPage(s).worker.name)
+DedicatedWorkerGlobalScope_postMessage(s, this, a) == MessagePort_postMessage(s, this, a)
+DedicatedWorkerGlobalScope_close(s, this, a) == Ok(WorkerEnd(s, s.realmId), Undefined)
+SharedWorkerGlobalScope_close(s, this, a) == Ok(WorkerEnd(s, s.realmId), Undefined)
+
+WorkerRealm(scope) == WebRealm(InitialState, scope)
+\* Opens the page of a worker, with its owner's URL and policies until its script is there, and returns the new state and the page.
+WorkerOpen(s, worker) ==
+  LET s1 == WebNewRealmOf(s, WorkerRealm(worker.kind))
+      id == Len(s1.realms)
+      owner == WebPage(s)
+      url == O(s, owner.document).slots.url
+      s2 == SetWebPageAt(s1, id, [WebPageStart EXCEPT !.worker = worker, !.born = WebState(s).time, !.isInitial = FALSE, !.csp = owner.csp, !.isSecure = owner.isSecure, !.origin = WebOriginUrl(s)])
+      doc == WebNewPageDocument(EnterRealm(s2, id), N("about:blank"))
+      s3 == SetSlots(doc.s, doc.v, [url |-> url, readiness |-> "complete"])
+      s4 == IF owner.isSecure THEN s3 ELSE WebHideSecure(s3)
+  IN [s |-> SetWebState(EnterRealm(s4, s.realmId), [hasWorkers |-> TRUE]), v |-> id]
+\* The pages of the workers that a page keeps alive.
+WorkersOf(s, id) == SelectSeq([page \in 1..Len(s.realms) |-> page], LAMBDA page : LET worker == WebPageAt(s, page).worker IN ~WebPageAt(s, page).isClosed /\ (IF worker = Absent THEN FALSE ELSE id \in worker.owners))
+WorkersLeave(s, id) ==
+  LET Leave(t, page) ==
+        LET worker == WebPageAt(t, page).worker IN
+        IF worker.owners = {id} THEN WorkerEnd(t, page) ELSE SetWebPageAt(t, page, [worker |-> [worker EXCEPT !.owners = @ \ {id}]])
+  IN IF ~WebState(s).hasWorkers THEN s ELSE WebFold(Leave, s, WorkersOf(s, id))
+\* Closes a worker (§10.2.4), whose tasks don't run any more.
+WorkerEnd(s, id) == IF WebPageAt(s, id).isClosed THEN s ELSE WorkersLeave(LockClose(SetWebPageAt(s, id, [isClosed |-> TRUE]), id), id)
+
+\* Creating a worker (§10.2.6). The worker's fetches use its owner's settings, which its page has until then.
+WorkerPorts(s, outside, isEnabled) ==
+  LET n == Cardinality(DOMAIN WebPorts(s))
+      start == [peer |-> n + 2, object |-> outside, page |-> s.realmId, queue |-> <<>>, isEnabled |-> isEnabled, sink |-> Absent]
+  IN [s |-> WebPutPort(WebPutPort(s, n + 1, start), n + 2, [start EXCEPT !.peer = n + 1, !.object = Null, !.isEnabled = FALSE]), outside |-> n + 1, inside |-> n + 2]
+WorkerOption(options, name, default) == IF options = Absent THEN default ELSE IF name \in DOMAIN options THEN options[name].value ELSE default
+Worker_new(s, this, a) ==
+  LET text == TrustString(s, s.realmId, "TrustedScriptURL", a[1], N("Worker constructor"))
+      parsed == WebEncodingParse(text.s, WebPage(s).document, Val(text).value)
+      ports == WorkerPorts(text.s, this, TRUE)
+      s1 == SetSlots(ports.s, this, [port |-> ports.outside, detached |-> FALSE, worker |-> 0, isTerminated |-> FALSE, listeners |-> <<>>, handlers |-> <<>>])
+      task == [kind |-> "worker", step |-> "start", object |-> this, scope |-> "DedicatedWorker", url |-> parsed.url, port |-> ports.inside, name |-> Str(WorkerOption(a[2], "name", <<>>)),
+               type |-> WorkerOption(a[2], "type", N("classic")), credentials |-> WorkerOption(a[2], "credentials", N("same-origin"))]
+  IN IF IsAbrupt(text) THEN text ELSE IF ~parsed.ok THEN WebThrow(text.s, "SyntaxError") ELSE Ok(WebAddTimer(s1, NumFromInt(0), task).s, this)
+Worker_postMessage(s, this, a) == MessagePort_postMessage(s, this, a)
+Worker_terminate(s, this, a) ==
+  LET slots == O(s, this).slots
+      s1 == SetSlots(WebPutPort(s, slots.port, [WebPorts(s)[slots.port] EXCEPT !.queue = <<>>]), this, [isTerminated |-> TRUE])
+  IN Ok(IF slots.worker = 0 THEN s1 ELSE WorkerEnd(s1, slots.worker), Undefined)
+SharedWorker_new(s, this, a) ==
+  LET text == TrustString(s, s.realmId, "TrustedScriptURL", a[1], N("SharedWorker constructor"))
+      parsed == WebEncodingParse(text.s, WebPage(s).document, Val(text).value)
+      port == WebAlloc(text.s, "MessagePort", [port |-> 0, detached |-> FALSE, listeners |-> <<>>, handlers |-> <<>>])
+      ports == WorkerPorts(port.s, port.v, FALSE)
+      s1 == SetSlots(SetSlots(ports.s, port.v, [port |-> ports.outside]), this, [port |-> port.v, listeners |-> <<>>, handlers |-> <<>>])
+      isName == a[2] # Absent /\ (IF a[2] = Absent THEN FALSE ELSE "value" \in DOMAIN a[2])
+      options == IF isName THEN Absent ELSE a[2]
+      task == [kind |-> "worker", step |-> "share", object |-> this, scope |-> "SharedWorker", url |-> parsed.url, port |-> ports.inside, name |-> IF isName THEN a[2] ELSE Str(WorkerOption(options, "name", <<>>)),
+               type |-> WorkerOption(options, "type", N("classic")), credentials |-> WorkerOption(options, "credentials", N("same-origin"))]
+  IN IF IsAbrupt(text) THEN text ELSE IF ~parsed.ok THEN WebThrow(text.s, "SyntaxError") ELSE Ok(WebAddTimer(s1, NumFromInt(0), task).s, this)
+SharedWorker_get_port(s, this) == Ok(s, O(s, this).slots.port)
+
+\* Fetches a worker's script (§8.1.4.2) in its page and lets it run there once it has come, as [s, page, ready], with page 0 for a failure.
+WorkerStart(s, task) ==
+  LET isShared == task.scope = "SharedWorker"
+      worker == [kind |-> task.scope, object |-> IF isShared THEN Null ELSE task.object, owners |-> {s.realmId}, port |-> task.port, name |-> task.name, type |-> task.type]
+      opened == WorkerOpen(s, worker)
+      inside == EnterRealm(opened.s, opened.v)
+      now == WebState(s).time
+      isModule == task.type = N("module")
+      options == [mode |-> N("same-origin"), credentials |-> IF isModule THEN task.credentials ELSE N("same-origin"), policy |-> <<>>, integrity |-> <<>>, referrer |-> N("about:client"),
+                  destination |-> IF isShared THEN N("sharedworker") ELSE N("worker")]
+      got == ScriptGet(inside, task.url, options, now)
+      module == ScriptFetch(inside, task.url, <<>>, options, now)
+      graph == ScriptGraph(module.s, module.entry)
+      list == IF isModule THEN module.list ELSE got.r.list
+      url == IF isModule THEN ModuleAt(module.s, module.entry.m).host.base ELSE got.r.urls[Len(got.r.urls)]
+      isBad == IF isModule THEN module.entry = Absent \/ (IF module.entry = Absent THEN TRUE ELSE module.entry.error # Empty \/ graph.result = Absent) ELSE ~WorkerIsScript(got.r)
+      ready == IF isModule THEN IF module.entry = Absent THEN module.ready ELSE graph.ready ELSE got.ready
+      address == WebWriteUrl(url)
+      known == WebResourceOf(url)
+      text == WebUtf8Decode(got.r.bytes)
+      code == IF isModule THEN [kind |-> "module", result |-> graph.result]
+              ELSE [kind |-> "classic", at |-> IF known = Absent THEN 0 ELSE IF known.text = text THEN known.code ELSE 0, text |-> text, script |-> [ScriptPlain EXCEPT !.url = address]]
+      isLocal == url.scheme \in {N("blob"), N("data"), N("about")}
+      s1 == IF isModule THEN IF module.entry = Absent THEN module.s ELSE graph.s ELSE got.s
+      s2 == SetSlots(s1, WebPage(s1).document, [url |-> address])
+      s3 == SetWebPage(s2, (IF isLocal THEN <<>> ELSE [csp |-> CspSent(list, url)]) @@ [origin |-> IF url.scheme = N("data") THEN NavOpaque(opened.v) ELSE WebPage(s1).origin])
+      s4 == WebAddTimer(s3, NumFromInt(ready - now), [kind |-> "worker", step |-> "run", code |-> code, page |-> opened.v]).s
+  IN IF isBad THEN [s |-> EnterRealm(SetWebPage(s1, [isClosed |-> TRUE]), s.realmId), page |-> 0, ready |-> ready] ELSE [s |-> EnterRealm(s4, s.realmId), page |-> opened.v, ready |-> ready]
+\* Whether a response is a classic script that a worker may run.
+WorkerIsScript(r) ==
+  IF r = Absent THEN FALSE ELSE
+  LET mime == FetchMime(r.list)
+      essence == IF mime = Absent THEN <<>> ELSE MimeEssence(mime)
+  IN r.status \in 200..299 /\ (essence \in WebScriptTypes \/ r.urls[Len(r.urls)].scheme \notin {N("http"), N("https")})
+WorkerError(s, task, wait) == WebAddTimer(s, NumFromInt(wait), [kind |-> "event", target |-> task.object, iface |-> "Event", type |-> N("error"), init |-> <<>>]).s
+\* Finds the shared worker that a SharedWorker connects to, or starts one.
+WorkerShare(s, task) ==
+  LET origin == WebWriteOrigin(WebOriginUrl(s))
+      Fits(x) == x.origin = origin /\ x.url = WebWriteUrl(task.url) /\ x.name = task.name /\ ~WebPageAt(s, x.page).isClosed
+      known == SelectSeq(WebState(s).workers, Fits)
+      entry == known[1]
+      page == WebPageAt(s, entry.page)
+      started == WorkerStart(s, task)
+      now == WebState(s).time
+      Connect(t, id, ready) == EnterRealm(WebAddTimer(EnterRealm(t, id), NumFromInt(IF ready > now THEN ready - now ELSE 0), [kind |-> "worker", step |-> "connect", port |-> task.port]).s, s.realmId)
+      joined == SetWebPageAt(s, entry.page, [worker |-> [page.worker EXCEPT !.owners = @ \cup {s.realmId}]])
+      new == [origin |-> origin, url |-> WebWriteUrl(task.url), name |-> task.name, type |-> task.type, credentials |-> task.credentials, page |-> started.page, ready |-> started.ready]
+  IN IF known = <<>> THEN IF started.page = 0 THEN WorkerError(started.s, task, started.ready - now)
+                          ELSE Connect(SetWebState(started.s, [workers |-> Append(WebState(started.s).workers, new)]), started.page, started.ready)
+     ELSE IF entry.type # task.type \/ entry.credentials # task.credentials THEN WorkerError(s, task, 0) ELSE Connect(joined, entry.page, entry.ready)
+WorkerRunTask(s, task) ==
+  LET started == WorkerStart(s, task)
+      port == WebReceivePort(s, task.port)
+      fired == WebFireWith(s, task.object, "ErrorEvent", N("error"), [cancelable |-> True] @@ task.fields)
+  IN CASE task.step = "run" -> WorkerRun(s, task)
+       [] task.step = "connect" -> WebFireWith(port.s, Intrinsic(s, "GlobalObject"), "MessageEvent", N("connect"), [data |-> EmptyStr, ports |-> <<port.v>>, source |-> port.v]).s
+       [] task.step = "error" -> IF Val(fired) = True THEN WebReportFields(fired.s, task.value, task.fields) ELSE fired.s
+       [] task.step = "share" -> WorkerShare(s, task)
+       [] O(s, task.object).slots.isTerminated -> s
+       [] OTHER -> IF started.page = 0 THEN WorkerError(started.s, task, started.ready - WebState(s).time) ELSE SetSlots(started.s, task.object, [worker |-> started.page])
+\* Runs a worker's script, and then lets the messages of a dedicated worker come.
+WorkerRun(s, task) ==
+  LET worker == WebPage(s).worker
+      global == Intrinsic(s, "GlobalObject")
+      isDedicated == worker.kind = "DedicatedWorker"
+      old == WebState(s)
+      code == task.code
+      s0 == IF isDedicated THEN SetSlots(WebPutPort(s, worker.port, [WebPorts(s)[worker.port] EXCEPT !.object = global, !.page = s.realmId]), global, [port |-> worker.port, detached |-> FALSE]) ELSE s
+      s1 == WebEnterScript(SetWebState(s0, [scriptPage |-> s.realmId, script |-> IF code.kind = "module" THEN ScriptPlain ELSE code.script]))
+      r == IF code.kind = "module" THEN ScriptRunModule(s1, code.result) ELSE IF code.at = 0 THEN EvalScript(s1, Str(code.text)) ELSE WebRunScript(s1, code.at)
+      left == WebLeaveScript([r EXCEPT !.s = IF r.c.type = "throw" THEN WebReport(r.s, r.c.value) ELSE r.s]).s
+      s2 == SetWebState(left, [scriptPage |-> old.scriptPage, script |-> old.script])
+      inside == WebPorts(s2)[worker.port]
+  IN IF ~isDedicated \/ WebPage(s2).isClosed THEN s2 ELSE WebPortTasks(WebPutPort(s2, worker.port, [inside EXCEPT !.isEnabled = TRUE]), worker.port, Len(inside.queue))
+\* Tells a dedicated worker's owner of an exception that the worker didn't handle.
+WorkerFailed(s, v, fields) ==
+  LET worker == WebPage(s).worker
+      owner == CHOOSE id \in worker.owners : TRUE
+      task == [kind |-> "worker", step |-> "error", object |-> worker.object, value |-> v, fields |-> [fields EXCEPT !.error = Null]]
+  IN IF worker.owners = {} THEN s ELSE EnterRealm(WebAddTimer(EnterRealm(s, owner), NumFromInt(0), task).s, s.realmId)
+
+\* importScripts (§10.3.1), which waits for each script as a synchronous fetch does.
+WorkerGlobalScope_importScripts(s, this, a) ==
+  LET Trusted(r, v) == IF IsAbrupt(r) THEN r ELSE LET text == TrustString(r.s, s.realmId, "TrustedScriptURL", v, N("WorkerGlobalScope importScripts")) IN IF IsAbrupt(text) THEN text ELSE Ok(text.s, Append(Val(r), Val(text).value))
+      texts == WebFold(Trusted, Ok(s, <<>>), a[1])
+      urls == [i \in DOMAIN Val(texts) |-> WebParseUrl(Val(texts)[i], WebPageUrl(s))]
+  IN IF WebPage(s).worker.type = N("module") THEN ThrowTypeError(s) ELSE IF IsAbrupt(texts) THEN texts
+     ELSE IF \E i \in DOMAIN urls : ~urls[i].ok THEN WebThrow(texts.s, "SyntaxError")
+     ELSE WebFold(LAMBDA r, parsed : IF IsAbrupt(r) THEN r ELSE WorkerImport(r.s, parsed.url), Ok(texts.s, Undefined), urls)
+WorkerImport(s, url) ==
+  LET got == ScriptGet(s, url, [mode |-> N("no-cors"), credentials |-> N("same-origin"), policy |-> <<>>, integrity |-> <<>>, referrer |-> N("about:client"), destination |-> N("script")], WebState(s).time)
+      s1 == SetWebState(got.s, [time |-> IF got.ready > WebState(got.s).time THEN got.ready ELSE WebState(got.s).time])
+      isMuted == got.r.kind = "opaque"
+      known == WebResourceOf(url)
+      text == WebUtf8Decode(got.r.bytes)
+      at == IF known = Absent THEN 0 ELSE IF known.text = text THEN known.code ELSE 0
+      script == [ScriptPlain EXCEPT !.url = WebWriteUrl(got.r.urls[Len(got.r.urls)]), !.isMuted = isMuted]
+      begun == SetWebState(s1, [script |-> script])
+      r == IF at = 0 THEN EvalScript(begun, Str(text)) ELSE WebRunScript(begun, at)
+      ended == [r EXCEPT !.s = SetWebState(@, [script |-> WebState(s).script])]
+  IN IF ~WorkerIsScript(got.r) THEN WebThrow(s1, "NetworkError") ELSE IF ended.c.type # "throw" THEN Ok(ended.s, Undefined) ELSE IF isMuted THEN WebThrow(ended.s, "NetworkError") ELSE ended
+
+\* Reading a blob at once (File API §6.4).
+FileReaderSync_new(s, this, a) == Ok(s, this)
+FileNow(s, blob, kind, label) == LET made == BlobPackage(s, O(s, blob).slots.bytes, kind, O(s, blob).slots.mime, label) IN Ok(made.s, made.v)
+FileReaderSync_readAsArrayBuffer(s, this, a) == FileNow(s, a[1], "buffer", Absent)
+FileReaderSync_readAsBinaryString(s, this, a) == FileNow(s, a[1], "binary", Absent)
+FileReaderSync_readAsText(s, this, a) == FileNow(s, a[1], "text", IF a[2] = Absent THEN Absent ELSE a[2].value)
+FileReaderSync_readAsDataURL(s, this, a) == FileNow(s, a[1], "url", Absent)

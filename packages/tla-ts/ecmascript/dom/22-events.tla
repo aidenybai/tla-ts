@@ -311,7 +311,7 @@ WebRunHandler(s, target, name, event) ==
   LET handler == WebHandlerValue(s, target, name) IN
   IF Val(handler) = Null \/ ~IsCallable(handler.s, Val(handler)) THEN Ok(handler.s, Undefined) ELSE
   LET slots == O(handler.s, event).slots
-      isError == WebIs(handler.s, event, "ErrorEvent") /\ slots.type = N("error") /\ WebIs(handler.s, slots.current, "Window")
+      isError == WebIs(handler.s, event, "ErrorEvent") /\ slots.type = N("error") /\ (WebIs(handler.s, slots.current, "Window") \/ WebIs(handler.s, slots.current, "WorkerGlobalScope"))
       Field(key) == IF key \in DOMAIN slots.init THEN slots.init[key] ELSE Undefined
       args == IF isError THEN <<Field("message"), Field("filename"), Field("lineno"), Field("colno"), Field("error")>> ELSE <<event>>
       r == WebLeaveScript(Call(WebEnterScript(handler.s), Val(handler), slots.current, args))
@@ -326,12 +326,14 @@ WebReport(s, v) ==
       isHostError == IsObject(v) /\ "hostMessage" \in DOMAIN O(s, v).slots
       message == N("Uncaught ") \o (IF isHostError THEN ThrownNameUnits(ThrownName(s, v)) ELSE DescribeThrown(s, v).message)
       line == IntV(IF WebState(s).depth > 0 \/ IsObject(v) THEN 1 ELSE 0)
-      Keep(state) == SetWebState(state, [errors |-> Append(WebState(state).errors, v)])
       fields == IF script.isMuted THEN [message |-> SV("Script error."), filename |-> EmptyStr, lineno |-> IntV(0), colno |-> IntV(0), error |-> Null]
                 ELSE [message |-> Str(message), filename |-> Str(IF script.url = Absent THEN WebWriteUrl(WebPageUrl(s)) ELSE script.url), lineno |-> line, colno |-> line, error |-> v]
-  IN IF WebState(s).isReporting THEN Keep(s) ELSE
+  IN WebReportFields(s, v, fields)
+WebReportFields(s, v, fields) ==
+  LET Keep(state) == SetWebState(state, [errors |-> Append(WebState(state).errors, v)]) IN
+  IF WebState(s).isReporting THEN Keep(s) ELSE
      LET fired == WebFireWith(SetWebState(s, [isReporting |-> TRUE]), Intrinsic(s, "GlobalObject"), "ErrorEvent", N("error"), [cancelable |-> True] @@ fields)
          s1 == SetWebState(fired.s, [isReporting |-> FALSE])
-     IN IF Val(fired) = True THEN Keep(s1) ELSE s1
+     IN IF Val(fired) # True THEN s1 ELSE IF WebPage(s1).worker = Absent THEN Keep(s1) ELSE IF WebPage(s1).worker.object = Null THEN Keep(s1) ELSE WorkerFailed(s1, v, fields)
 WebReportFor(s, callback, v) == WebInPage(s, WebPageOfCallback(s, callback), LAMBDA t : [s |-> WebReport(t, v)]).s
 Window_reportError(s, this, a) == Ok(WebInPage(s, WebPageOf(s, this), LAMBDA t : [s |-> WebReport(t, a[1])]).s, Undefined)

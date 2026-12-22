@@ -164,6 +164,7 @@ WebRunTask(s, timer) ==
     [] task.kind = "fire" -> SetWebPage(WebFire(s, task.element, task.type).s, [delays |-> WebPage(s).delays \ {task.element}])
     [] task.kind = "image" -> ImageRunTask(s, task)
     [] task.kind = "socket" -> SocketRun(s, task)
+    [] task.kind = "worker" -> WorkerRunTask(s, task)
     [] task.kind = "hashChange" -> WebHashChange(s, task)
     [] task.kind = "fetched" -> WebFetched(s, task)
     [] task.kind = "xhr" -> XhrRun(s, task)

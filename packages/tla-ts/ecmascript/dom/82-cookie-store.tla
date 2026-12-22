@@ -83,7 +83,7 @@ CookieChanged(s, cookie, isGone) ==
       Tell(state, id) ==
         LET page == WebPageAt(state, id)
             store == WebSlotOr(state, WebWindowAt(state, id), "cookieStore", Null)
-        IN IF page.isClosed \/ store = Null THEN state
+        IN IF page.isClosed \/ page.worker # Absent \/ store = Null THEN state
            ELSE IF ~WebCookieFits(cookie, CookieUrl(state, id)) THEN state
            ELSE WebInPage(state, id, LAMBDA t : WebAddTimer(t, NumFromInt(0), [kind |-> "event", target |-> store, iface |-> "CookieChangeEvent", type |-> N("change"),
                                                                                init |-> [changed |-> IF isGone THEN <<>> ELSE <<item>>, deleted |-> IF isGone THEN <<item>> ELSE <<>>]])).s

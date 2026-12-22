@@ -95,14 +95,8 @@
   },
   "FileAPI": {
     "members": 39,
-    "implemented": 34,
-    "missing": [
-      "FileReaderSync.constructor",
-      "FileReaderSync.readAsArrayBuffer",
-      "FileReaderSync.readAsBinaryString",
-      "FileReaderSync.readAsText",
-      "FileReaderSync.readAsDataURL"
-    ]
+    "implemented": 39,
+    "missing": []
   },
   "IndexedDB": {
     "members": 95,
@@ -2025,7 +2019,7 @@
   },
   "html": {
     "members": 1476,
-    "implemented": 1197,
+    "implemented": 1229,
     "missing": [
       "HTMLAllCollection.length",
       "HTMLAllCollection.getter",
@@ -2256,36 +2250,6 @@
       "EventSource.withCredentials",
       "EventSource.readyState",
       "EventSource.close",
-      "WorkerGlobalScope.self",
-      "WorkerGlobalScope.location",
-      "WorkerGlobalScope.navigator",
-      "WorkerGlobalScope.importScripts",
-      "WorkerGlobalScope.onerror",
-      "WorkerGlobalScope.onlanguagechange",
-      "WorkerGlobalScope.onoffline",
-      "WorkerGlobalScope.ononline",
-      "WorkerGlobalScope.onrejectionhandled",
-      "WorkerGlobalScope.onunhandledrejection",
-      "DedicatedWorkerGlobalScope.name",
-      "DedicatedWorkerGlobalScope.postMessage",
-      "DedicatedWorkerGlobalScope.close",
-      "SharedWorkerGlobalScope.name",
-      "SharedWorkerGlobalScope.close",
-      "SharedWorkerGlobalScope.onconnect",
-      "Worker.constructor",
-      "Worker.terminate",
-      "Worker.postMessage",
-      "SharedWorker.constructor",
-      "SharedWorker.port",
-      "WorkerLocation.href",
-      "WorkerLocation.origin",
-      "WorkerLocation.protocol",
-      "WorkerLocation.host",
-      "WorkerLocation.hostname",
-      "WorkerLocation.port",
-      "WorkerLocation.pathname",
-      "WorkerLocation.search",
-      "WorkerLocation.hash",
       "Worklet.addModule",
       "HTMLMarqueeElement.loop",
       "HTMLMarqueeElement.start",
@@ -2991,10 +2955,8 @@
   },
   "permissions": {
     "members": 6,
-    "implemented": 5,
-    "missing": [
-      "WorkerNavigator.permissions"
-    ]
+    "implemented": 6,
+    "missing": []
   },
   "picture-in-picture": {
     "members": 12,
@@ -5008,7 +4970,7 @@
   },
   "webrtc-encoded-transform": {
     "members": 32,
-    "implemented": 3,
+    "implemented": 6,
     "missing": [
       "RTCRtpSender.transform",
       "RTCRtpReceiver.transform",
@@ -5033,11 +4995,8 @@
       "RTCRtpScriptTransformer.generateKeyFrame",
       "RTCRtpScriptTransformer.sendKeyFrameRequest",
       "RTCRtpScriptTransformer.writable",
-      "RTCRtpScriptTransformer.onkeyframerequest",
       "RTCRtpScriptTransformer.options",
       "RTCTransformEvent.transformer",
-      "DedicatedWorkerGlobalScope.onrtctransform",
-      "KeyFrameRequestEvent.constructor",
       "KeyFrameRequestEvent.rid"
     ]
   },

@@ -385,7 +385,7 @@ PerfLong(s, start, duration, id) ==
                                        [type |-> IF culprit.container = Null THEN N("window") ELSE O(s, culprit.container).slots.local, src |-> Of(N("src")), id |-> Of(N("id")), name |-> Of(N("name"))])
                     entry == PerfEntry(cause.s, "PerformanceLongTaskTiming", name, N("longtask"), NumFromInt(start - page.born), NumFromInt(duration), [cause |-> cause.v])
                 IN [s |-> PerfQueue(entry.s, here.v, entry.v)]).s
-  IN IF id > Len(s.realms) THEN s ELSE PerfLong(IF page.isClosed THEN s ELSE told, start, duration, id + 1)
+  IN IF id > Len(s.realms) THEN s ELSE PerfLong(IF page.isClosed \/ page.worker # Absent THEN s ELSE told, start, duration, id + 1)
 WebIsPageWithin(s, id, ancestor) ==
   LET container == WebPageAt(s, id).container IN IF container = Null THEN FALSE ELSE LET parent == WebPageOfNode(s, container) IN parent = ancestor \/ (parent # 0 /\ WebIsPageWithin(s, parent, ancestor))
 PerformanceLongTaskTiming_get_attribution(s, this) == WebKeptArray(s, this, "attribution", <<PerfMore(s, this).cause>>)

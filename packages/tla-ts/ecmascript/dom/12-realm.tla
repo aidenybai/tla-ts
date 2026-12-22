@@ -25,7 +25,7 @@ WebInterfaceObjects(s, realm, x) ==
             IF x.isGlobal THEN [prototype EXCEPT !.class = "immutableProto"] ELSE prototype, own>>
 
 WebAgentStart ==
-  [isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, handshakes |-> <<>>, locks |-> [held |-> <<>>, queue |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, handles |-> <<>>, nextHandle |-> 1, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
+  [isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, locks |-> [held |-> <<>>, queue |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, handles |-> <<>>, nextHandle |-> 1, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
    isReporting |-> FALSE, leaving |-> 0, hasForeign |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, isFocusShown |-> TRUE, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, script |-> ScriptPlain, scripts |-> <<>>, parsed |-> <<>>, evalFile |-> 0, loadError |-> <<>>, loadEnd |-> 0, random |-> Absent, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
    backup |-> <<>>, isBackupRunning |-> FALSE, hasObservers |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, cookies |-> <<>>, preflights |-> <<>>, hostStore |-> <<>>, netDelay |-> 0, isHeld |-> FALSE, hasForms |-> FALSE, hasMirrors |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
 
@@ -33,7 +33,7 @@ WebAgentStart ==
 \* and opener the Window that opened it, each Null where there is none. A page is initial until it
 \* leaves its first about:blank.
 WebPageStart ==
-  [currentEvent |-> Undefined, document |-> Null, selected |-> Null, hasSelectionTask |-> FALSE, focused |-> Null, name |-> EmptyStr,
+  [worker |-> Absent, currentEvent |-> Undefined, document |-> Null, selected |-> Null, hasSelectionTask |-> FALSE, focused |-> Null, name |-> EmptyStr,
    delays |-> {}, deferred |-> <<>>, ordered |-> <<>>, modules |-> <<>>, importMap |-> [imports |-> <<>>, scopes |-> <<>>, integrity |-> <<>>], resolved |-> {}, currentScript |-> Null, container |-> Null, opener |-> Null, isInitial |-> TRUE, isClosed |-> FALSE, entries |-> <<>>, entry |-> 1, shownState |-> Null, iteratorPrototypes |-> <<>>, born |-> 0, steps |-> [start |-> PosZero], resources |-> <<>>, idle |-> <<>>, nextIdle |-> 1, created |-> Absent, rejected |-> <<>>, outstanding |-> <<>>,
    run |-> 0, activated |-> Absent, was |-> Null, step |-> 0, first |-> 0, lost |-> {}, navigation |-> 0, isLoaded |-> FALSE, isShowing |-> FALSE, isUnloading |-> FALSE, isClosing |-> FALSE,
    isOpened |-> FALSE, isPopup |-> FALSE, bounds |-> Absent, flags |-> {}, origin |-> Absent, domain |-> Absent, isSecure |-> FALSE,
@@ -41,7 +41,8 @@ WebPageStart ==
 
 AddWebProperty(s, p) ==
   LET owner == Intrinsic(s, p.o) IN
-  CASE p.t = "wm" ->
+  CASE p.o = "GlobalObject" /\ O(s, owner).slots.iface # "Window" -> s
+    [] p.t = "wm" ->
          LET f == BuiltinForKey(s, p.id, p.len, p.k, <<>>) IN SetO(f.s, owner, PutProp(O(f.s, owner), p.k, DataDesc(f.v, p.w, TRUE, p.w)))
     [] p.t = "wg" ->
          LET g == BuiltinForKey(s, p.get, 0, p.k, N("get"))
@@ -119,15 +120,16 @@ AddWebGlobals(s, first, last) ==
        IN IF half.objs.size = 0 THEN half ELSE AddWebGlobals(half, middle + 1, last)
 
 \* Takes away what only a secure context gets (Web IDL §3.3.15) from the current realm.
-WebHideSecure(s) ==
+WebHideSecure(s) == WebHideNames(s, WebSecureNames)
+WebHideNames(s, list) ==
   LET Hide(state, entry) ==
         LET owner == Intrinsic(state, entry[1])
             o == O(state, owner)
             named == o.props[NamedBucket]
         IN SetO(state, owner, [o EXCEPT !.props[NamedBucket] = [name \in DOMAIN named \ entry[2] |-> named[name]], !.keys = SelectSeq(@, LAMBDA k : k \notin entry[2])])
-  IN WebFold(Hide, s, WebSecureNames)
-\* Gives the current realm the web's intrinsics, whose global object becomes a Window.
-WebRealm(s) ==
+  IN WebFold(Hide, s, list)
+\* Gives the current realm the web's intrinsics, whose global object becomes a Window or a worker's scope.
+WebRealm(s, scope) ==
   LET offset == s.objs.size
       realm == s.realm @@ [name \in DOMAIN WebIntrinsicIndex |-> offset + WebIntrinsicIndex[name]]
       agent == MakeObject(Null, "cell", WebAgentStart @@ WebPageStart)
@@ -136,9 +138,12 @@ WebRealm(s) ==
       objects == <<agent, named>> \o ConcatMap(WebInterfaces, LAMBDA x : WebInterfaceObjects(s, realm, x))
       s0 == [s EXCEPT !.objs = HeapAppendFrom(@, objects, 1), !.realm = realm, !.realms[s.realmId].intrinsics = realm]
       global == Intrinsic(s0, "GlobalObject")
-      s1 == SetO(s0, global, [O(s0, global) EXCEPT !.proto = Intrinsic(s0, "WebWindowPrototype"), !.class = "immutableProto",
-                                                   !.slots = [iface |-> "Window", page |-> s.realmId, listeners |-> <<>>, handlers |-> <<>>] @@ @])
-  IN WebInheritOwn(AddWebProperties(AddWebGlobals(s1, 1, Len(WebInterfaces)), 1, Len(WebRealmMembers)), 1)
+      interface == IF scope = "Window" THEN scope ELSE scope \o "GlobalScope"
+      s1 == SetO(s0, global, [O(s0, global) EXCEPT !.proto = Intrinsic(s0, "Web" \o interface \o "Prototype"), !.class = "immutableProto",
+                                                   !.slots = [iface |-> interface, page |-> s.realmId, listeners |-> <<>>, handlers |-> <<>>] @@ @])
+      made == WebHideNames(WebInheritOwn(AddWebProperties(AddWebGlobals(s1, 1, Len(WebInterfaces)), 1, Len(WebRealmMembers)), 1), WebHiddenNames[scope])
+      own == O(made, Intrinsic(made, "WebOwn" \o interface))
+  IN SetO(made, global, WebPutProps(O(made, global), own, own.keys, 1))
 \* Gives an interface's objects the [LegacyUnforgeable] properties of the interfaces above it.
 WebInheritOwn(s, i) ==
   IF i > Len(WebHeirs) THEN s ELSE
@@ -147,7 +152,7 @@ WebInheritOwn(s, i) ==
   IN WebInheritOwn(SetO(s, own, WebPutProps(O(s, own), parent, parent.keys, 1)), i + 1)
 WebPutProps(o, from, keys, i) == IF i > Len(keys) THEN o ELSE WebPutProps(PutProp(o, keys[i], OrdinaryGetOwnProperty(from, keys[i])), from, keys, i + 1)
 \* The state that a page starts in, whose realm no page changes.
-WebRealmState == WebRealm(InitialState)
+WebRealmState == WebRealm(InitialState, "Window")
 WebInitialState == WebStartDocument(WebRealmState)
 
 \* The agent's web state.

@@ -234,13 +234,13 @@ NavIsSecureOrigin(s, how) == how.from.origin.scheme = N("opaque") /\ WebIsSecure
 \* Marks the Windows and Locations of an agent with documents of different origins, whose properties each access then checks.
 NavLook(s) ==
   LET Mark(state, v) == SetO(state, v, [O(state, v) EXCEPT !.class = "exotic"])
-      isMixed == \E id \in 1..Len(s.realms) : ~WebPageAt(s, id).isClosed /\ ~NavIsNear(s, id, s.realmId)
+      isMixed == \E id \in 1..Len(s.realms) : ~WebPageAt(s, id).isClosed /\ WebPageAt(s, id).worker = Absent /\ ~NavIsNear(s, id, s.realmId)
       Both(state, id) ==
         LET window == WebWindowAt(state, id)
             marked == IF O(state, window).class = "exotic" THEN state ELSE Mark(state, window)
             location == WebSlotOr(marked, window, "location", Null)
         IN IF location = Null THEN marked ELSE IF O(marked, location).class = "exotic" THEN marked ELSE Mark(marked, location)
-  IN IF ~WebState(s).hasForeign /\ ~isMixed THEN s ELSE WebFold(Both, SetWebState(s, [hasForeign |-> TRUE]), [id \in 1..Len(s.realms) |-> id])
+  IN IF ~WebState(s).hasForeign /\ ~isMixed THEN s ELSE WebFold(Both, SetWebState(s, [hasForeign |-> TRUE]), SelectSeq([id \in 1..Len(s.realms) |-> id], LAMBDA id : WebPageAt(s, id).worker = Absent))
 
 \* Unloads a page and those in its frames (§7.5.8 and §7.5.10), whose Windows hear of it. The model keeps no document for later.
 NavLeave(s, id) == WebClosePage(NavTell(s, id), id)
