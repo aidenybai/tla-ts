@@ -53,10 +53,11 @@ jobs:
           BASE: ${{ steps.base.outputs.commit }}
         run: node scripts/plan-ci.ts "$BASE"
       - id: reuse
-        if: github.event_name == 'push' && github.run_attempt == '1' && github.event.before == steps.base.outputs.commit
+        if: github.event_name == 'push' && github.run_attempt == '1' && steps.base.outputs.commit != ''
         env:
           GH_TOKEN: ${{ github.token }}
           BASE: ${{ steps.base.outputs.commit }}
+          BEFORE: ${{ github.event.before }}
           TEST_JOBS: ${{ steps.plan.outputs.test-jobs }}
           CONFORMANCE_SHARDS: ${{ steps.plan.outputs.conformance-filters == '' && steps.plan.outputs.conformance-shards || '[]' }}
         run: node scripts/reuse-tests.ts

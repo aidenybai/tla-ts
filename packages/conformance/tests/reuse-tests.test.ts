@@ -74,6 +74,25 @@ describe("package checks on a pull request", () => {
     expect(getTestedMerge([], [...steps, `Plan checks for ${merge}`])).toBe(merge);
   });
 
+  it("requires all planned checks when the parent has no passing push", () => {
+    const merge = "dd535ff901c47a4103018acae4af1132395db5ca";
+    const jobs = [{ task: "test cli", command: "pnpm test" }];
+    const successes = [
+      `Plan checks for ${merge}`,
+      "test cli\tRun pnpm test",
+      "conformance 0/2\tRun full conformance",
+      "conformance 1/2\tRun full conformance",
+      ...steps,
+    ];
+    expect(getTestedMerge(jobs, successes, [0, 1])).toBe(merge);
+    expect(getTestedMerge([], successes, [0, 1])).toBeUndefined();
+    expect(getTestedMerge(jobs, successes, [])).toBeUndefined();
+    for (const step of successes) {
+      const partial = successes.filter((name) => name !== step);
+      expect(getTestedMerge(jobs, partial, [0, 1])).toBeUndefined();
+    }
+  });
+
   it("requires each command in the package job", () => {
     for (const step of steps) {
       const partial = steps.filter((name) => name !== step);

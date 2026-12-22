@@ -24,7 +24,18 @@ export const hasPackageChecks = (successes: string[]): boolean =>
     "pnpm run check",
   ].every((command) => successes.includes(`build, typecheck and lint\tRun ${command}`));
 
-export const getTestedMerge = (jobs: TestJob[], successes: string[]): string | undefined => {
+export const getTestedMerge = (
+  jobs: TestJob[],
+  successes: string[],
+  pendingShards?: number[],
+): string | undefined => {
+  if (
+    pendingShards !== undefined &&
+    (jobs.length === 0 ||
+      !hasPackageChecks(successes) ||
+      !hasFullConformance(pendingShards, successes))
+  )
+    return undefined;
   if (
     (jobs.length === 0 && !hasPackageChecks(successes)) ||
     jobs.some((job) => !successes.includes(`${job.task}\tRun ${job.command}`))
@@ -52,14 +63,8 @@ const query = (path: string, filter: string) => {
   return result.status === 0 ? result.stdout.trim() : "";
 };
 
-const getVerifiedRun = () => {
-  const revision = spawnSync("git", ["rev-parse", "HEAD", "HEAD^1", "HEAD^{tree}"], {
-    encoding: "utf8",
-  });
-  if (revision.status !== 0) return undefined;
-  const [commit, base, tree] = revision.stdout.trim().split("\n");
-  if (base !== process.env.BASE || commit !== process.env.GITHUB_SHA) return undefined;
-  const changes = spawnSync("git", [
+const hasCiChanges = (base: string, commit: string) =>
+  spawnSync("git", [
     "diff",
     "--quiet",
     base,
@@ -68,8 +73,23 @@ const getVerifiedRun = () => {
     ".github",
     "scripts/plan-ci.ts",
     "scripts/reuse-tests.ts",
-  ]);
-  if (changes.status !== 0) return undefined;
+  ]).status !== 0;
+
+const getVerifiedRun = () => {
+  const revision = spawnSync("git", ["rev-parse", "HEAD", "HEAD^1", "HEAD^{tree}"], {
+    encoding: "utf8",
+  });
+  if (revision.status !== 0) return undefined;
+  const [commit, base, tree] = revision.stdout.trim().split("\n");
+  const lastSuccess = process.env.BASE;
+  if (
+    base !== process.env.BEFORE ||
+    commit !== process.env.GITHUB_SHA ||
+    !lastSuccess ||
+    hasCiChanges(base, commit) ||
+    (lastSuccess !== base && hasCiChanges(lastSuccess, commit))
+  )
+    return undefined;
 
   const head = query(
     `commits/${commit}/pulls`,
@@ -89,11 +109,11 @@ const getVerifiedRun = () => {
   );
   const jobs: TestJob[] = JSON.parse(process.env.TEST_JOBS ?? "[]");
   const steps = successes.split("\n");
-  const merge = getTestedMerge(jobs, steps);
+  const shards: number[] = JSON.parse(process.env.CONFORMANCE_SHARDS ?? "[]");
+  const merge = getTestedMerge(jobs, steps, lastSuccess === base ? undefined : shards);
   if (!merge) return undefined;
   const tested = query(`git/commits/${merge}`, '[.tree.sha, .parents[].sha] | join(" ")');
   if (!isSameMerge({ tree, base, head }, tested)) return undefined;
-  const shards: number[] = JSON.parse(process.env.CONFORMANCE_SHARDS ?? "[]");
   return {
     run,
     hasTests: jobs.length > 0,
