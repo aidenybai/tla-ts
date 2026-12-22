@@ -567,13 +567,12 @@ export const printDepthFirst = (
     case "coverage":
       printCoverage(printer, output.coverage, startTime);
       return;
-    case "behavior":
-      for (const [index, state] of output.states.entries())
-        printer.print(
-          output.isInvariant ? MESSAGE_CODE.statePrint2 : MESSAGE_CODE.statePrint1,
-          MESSAGE_LEVEL.state,
-          output.isInvariant ? `${index + 1}: \n${state}` : `${index + 1}:\n${state}`,
-        );
+    case "state":
+      printer.print(
+        output.isInvariant ? MESSAGE_CODE.statePrint2 : MESSAGE_CODE.statePrint1,
+        MESSAGE_LEVEL.state,
+        `${output.number}:${output.isInvariant ? " " : ""}\n${output.text}`,
+      );
       return;
     case "nested-expressions":
       printNestedExpressions(printer, output.callStack);
