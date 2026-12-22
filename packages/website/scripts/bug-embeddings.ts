@@ -2,7 +2,7 @@ import { UMAP } from "umap-js";
 import { createJavaRandom } from "../../tla-ts/src/tlc/random";
 import type { BugListing } from "../src/lib/site-data";
 
-export type BugPoint = [x: number, y: number, z: number, nearest: number];
+export type BugPoint = [x: number, y: number, z: number];
 
 const NEIGHBORS = 15;
 
@@ -56,10 +56,9 @@ export const getBugPoints = (bugs: Pick<BugListing, "title" | "summary">[]): Bug
   const center = [0, 1, 2].map(
     (axis) => positions.reduce((sum, point) => sum + point[axis], 0) / positions.length,
   );
-  return positions.map((point, index) => [
+  return positions.map((point) => [
     Math.round((point[0] - center[0]) * 100),
     Math.round((point[1] - center[1]) * 100),
     Math.round((point[2] - center[2]) * 100),
-    neighbors[index][1],
   ]);
 };

@@ -19,7 +19,13 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { TitleText } from "@/components/ui/title-text";
 import { ToolbarButton, ToolbarRoot } from "@/components/ui/toolbar";
 import { ZOOM_STEP } from "@/lib/utils";
-import { createBugScene, drawBugMap, type BugMarker, type Rotation } from "@/lib/bug-map";
+import {
+  createBugScene,
+  drawBugMap,
+  getFeaturedBugs,
+  type BugMarker,
+  type Rotation,
+} from "@/lib/bug-map";
 import type { BugPreview } from "@/lib/site-data";
 import { BUGS_ROUTE } from "@/router";
 
@@ -53,19 +59,8 @@ export const BugMap = (props: BugMapProps) => {
   const isInView = useInView(canvasRef, { amount: 0.25 });
   const isReduced = useMediaQuery("(prefers-reduced-motion: reduce)");
   const plot = useMemo(() => createBugScene(props.matches), [props.matches]);
-  const projects = useMemo(
-    () =>
-      [
-        ...Map.groupBy(
-          plot.shown.map((point) => point.bug).filter((bug) => bug.logo),
-          (bug) => bug.project,
-        ).values(),
-      ]
-        .map((group) => group[0])
-        .sort((first, second) => second.stars - first.stars),
-    [plot],
-  );
-  const markers = hovered && !projects.includes(hovered) ? [...projects, hovered] : projects;
+  const featured = useMemo(() => (isHydrated ? getFeaturedBugs(plot) : []), [plot, isHydrated]);
+  const markers = hovered && !featured.includes(hovered) ? [...featured, hovered] : featured;
 
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
@@ -75,10 +70,11 @@ export const BugMap = (props: BugMapProps) => {
       rotation: rotation.current,
       zoom,
       plot,
+      featured,
       hovered,
       labels: labels.current,
     });
-  }, [plot, hovered, zoom]);
+  }, [plot, featured, hovered, zoom]);
   const redraw = useEffectEvent(draw);
 
   useLayoutEffect(() => {
@@ -208,7 +204,6 @@ export const BugMap = (props: BugMapProps) => {
             key={bug.slug}
             href={`${BUGS_ROUTE}/${bug.slug}`}
             draggable={false}
-            hidden
             ref={(link) => {
               if (link) labels.current.set(bug, link);
               else labels.current.delete(bug);
@@ -233,22 +228,25 @@ export const BugMap = (props: BugMapProps) => {
             }}
             onPointerLeave={() => setHovered(undefined)}
             className={cn(
-              "absolute top-0 left-0 flex [&[hidden]]:hidden min-h-[44px] min-w-[44px] cursor-pointer items-end justify-center outline-none select-none focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-faint",
+              "absolute top-0 left-0 flex transition-opacity duration-300 ease-out min-h-[44px] min-w-[44px] cursor-pointer justify-center outline-none select-none focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-faint",
+              featured.includes(bug) ? "items-start" : "items-end",
               hovered === bug && "z-10",
             )}
           >
             <span
               className={cn(
-                "flex max-w-[128px] flex-col gap-0.5 rounded-md border bg-card/90 px-[8px] py-[4px] font-mono text-xs whitespace-nowrap text-foreground hover:border-faint in-focus-visible:border-foreground",
-                hovered === bug && "w-max max-w-[260px] border-faint bg-popover",
+                "flex max-w-[260px] flex-col gap-0.5 rounded-md border border-transparent px-[8px] py-[4px] font-serif text-sm whitespace-nowrap text-foreground italic [text-shadow:0_0_4px_var(--background),0_0_8px_var(--background)] in-focus-visible:border-foreground",
+                hovered === bug && "w-max border-faint bg-popover [text-shadow:none]",
               )}
             >
-              <span className="flex items-center gap-1.5">
-                <ProjectLogo bug={bug} className="size-[14px]" />
+              <span
+                className={cn("flex items-center gap-1.5", hovered !== bug && "justify-center")}
+              >
+                <ProjectLogo bug={bug} className="size-[14px] text-muted-foreground" />
                 <span className="truncate">{bug.project}</span>
               </span>
               {hovered === bug && (
-                <span className="text-left font-sans whitespace-normal text-prose">
+                <span className="text-left font-sans text-xs whitespace-normal text-prose not-italic">
                   <TitleText text={bug.title} />
                 </span>
               )}

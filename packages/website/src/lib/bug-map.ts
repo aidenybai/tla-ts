@@ -14,18 +14,27 @@ export interface BugMarker {
   depth: number;
 }
 
-const RADIUS = Math.max(...bugPoints.map((point) => Math.hypot(point[0], point[1], point[2])));
+const LENGTHS = bugPoints
+  .map((point) => Math.hypot(...point))
+  .sort((first, second) => first - second);
 const ROLL = Math.PI / 6;
-const LABEL_RISE_PX = 28;
-const MAX_LABELS = 4;
-const EDGE_LENGTHS_PX = [0, 40, 80, 160, 320];
+const RAY_START = 0.16;
+const FEATURED_REACH = 1.24;
+const MAX_FEATURED = 7;
+const MAX_ALIGNMENT = 0.55;
+const DEPTH_BANDS = 6;
+const PULSE_EVERY = 8;
+const PULSE_LENGTH = 0.14;
+const LABEL_GAP_PX = 7;
+
 const positions = bugPoints.map((point) => {
-  const horizontal = (point[2] * Math.cos(ROLL) - point[1] * Math.sin(ROLL)) / RADIUS;
-  const vertical = (point[1] * Math.cos(ROLL) + point[2] * Math.sin(ROLL)) / RADIUS;
+  const length = Math.hypot(...point);
+  const reach = 0.38 + 0.66 * (LENGTHS.indexOf(length) / LENGTHS.length) ** 1.6;
   return {
-    horizontal,
-    vertical,
-    depth: -point[0] / RADIUS,
+    horizontal: (point[2] * Math.cos(ROLL) - point[1] * Math.sin(ROLL)) / length,
+    vertical: (point[1] * Math.cos(ROLL) + point[2] * Math.sin(ROLL)) / length,
+    depth: -point[0] / length,
+    reach,
   };
 });
 
@@ -33,47 +42,80 @@ export const createBugScene = (matches: BugPreview[] = previews) => {
   const slugs = new Set(matches.map((bug) => bug.slug));
   const points = previews.map((bug, index) => ({ bug, index, left: 0, top: 0, depth: 0 }));
   const shown = points.filter((point) => slugs.has(point.bug.slug));
-  const markers = new Map(shown.map((point) => [point.bug, point]));
-  const edges: [BugMarker, BugMarker][] = [];
-  for (let index = 0; index < bugPoints.length; index++) {
-    const nearest = bugPoints[index][3];
-    if (nearest < index && bugPoints[nearest][3] === index) continue;
-    if (markers.has(points[index].bug) && markers.has(points[nearest].bug))
-      edges.push([points[index], points[nearest]]);
-  }
-  return { points, shown, markers, edges };
+  return { points, shown, markers: new Map(shown.map((point) => [point.bug, point])) };
 };
 
-const projectBugs = (scene: Scene, width: number, height: number) => {
-  const view = scene.rotation;
-  const cosine = Math.cos(view.yaw);
-  const sine = Math.sin(view.yaw);
-  const tilt = Math.sin(view.pitch);
-  const level = Math.cos(view.pitch);
-  let span = 0.8;
-  let rise = 0.56;
-  const points = scene.plot.points;
-  for (let index = 0; index < positions.length; index++) {
-    const position = positions[index];
+type BugScene = ReturnType<typeof createBugScene>;
+
+export const getFeaturedBugs = (plot: BugScene): BugPreview[] => {
+  const featured: BugScene["shown"] = [];
+  const candidates = plot.shown
+    .filter((point) => point.bug.logo)
+    .sort((first, second) => second.bug.stars - first.bug.stars);
+  for (const point of candidates) {
+    if (featured.length === MAX_FEATURED) break;
+    const position = positions[point.index];
+    const isCrowded = featured.some((other) => {
+      const placed = positions[other.index];
+      const alignment =
+        position.horizontal * placed.horizontal +
+        position.vertical * placed.vertical +
+        position.depth * placed.depth;
+      return other.bug.project === point.bug.project || alignment > MAX_ALIGNMENT;
+    });
+    if (!isCrowded) featured.push(point);
+  }
+  return featured.map((point) => point.bug);
+};
+
+interface Globe {
+  left: number;
+  top: number;
+  radius: number;
+}
+
+const projectBugs = (scene: Scene, globe: Globe) => {
+  const cosine = Math.cos(scene.rotation.yaw);
+  const sine = Math.sin(scene.rotation.yaw);
+  const tilt = Math.sin(scene.rotation.pitch);
+  const level = Math.cos(scene.rotation.pitch);
+  const featured = new Set(scene.featured);
+  for (const point of scene.plot.points) {
+    const position = positions[point.index];
+    const reach = featured.has(point.bug) ? FEATURED_REACH : position.reach;
     const distance = position.depth * cosine - position.horizontal * sine;
-    const depth = position.vertical * tilt + distance * level;
-    const perspective = 1 / (1 - depth * 0.5);
-    const left = (position.horizontal * cosine + position.depth * sine) * perspective;
-    const top = (position.vertical * level - distance * tilt) * perspective;
-    span = Math.max(span, Math.abs(left));
-    rise = Math.max(rise, Math.abs(top));
-    const point = points[index];
-    point.left = left;
-    point.top = top;
-    point.depth = depth;
+    point.depth = position.vertical * tilt + distance * level;
+    const scale = (globe.radius * reach) / (1 - point.depth * reach * 0.16);
+    point.left = globe.left + (position.horizontal * cosine + position.depth * sine) * scale;
+    point.top = globe.top + (position.vertical * level - distance * tilt) * scale;
   }
-  const scale = Math.min((width * 0.45) / span, (height * 0.46) / rise);
-  const centerX = width / 2;
-  const centerY = height * 0.48;
-  for (const point of points) {
-    point.left = centerX + point.left * scale * scene.zoom;
-    point.top = centerY + point.top * scale * scene.zoom;
-  }
+};
+
+const drawSphere = (context: CanvasRenderingContext2D, globe: Globe, ink: string) => {
+  const shell = context.createRadialGradient(
+    globe.left,
+    globe.top,
+    0,
+    globe.left,
+    globe.top,
+    globe.radius * 1.03,
+  );
+  shell.addColorStop(0, `${ink}00`);
+  shell.addColorStop(0.62, `${ink}05`);
+  shell.addColorStop(0.86, `${ink}12`);
+  shell.addColorStop(0.965, `${ink}2e`);
+  shell.addColorStop(1, `${ink}00`);
+  context.fillStyle = shell;
+  context.beginPath();
+  context.arc(globe.left, globe.top, globe.radius * 1.03, 0, Math.PI * 2);
+  context.fill();
+};
+
+const traceRay = (path: Path2D, globe: Globe, point: BugMarker, from: number, to: number) => {
+  const across = point.left - globe.left;
+  const down = point.top - globe.top;
+  path.moveTo(globe.left + across * from, globe.top + down * from);
+  path.lineTo(globe.left + across * to, globe.top + down * to);
 };
 
 const drawMarker = (context: CanvasRenderingContext2D, point: BugMarker, size: number) => {
@@ -116,7 +158,8 @@ interface Scene {
   canvas: HTMLCanvasElement;
   rotation: Rotation;
   zoom: number;
-  plot: ReturnType<typeof createBugScene>;
+  plot: BugScene;
+  featured: BugPreview[];
   hovered: BugPreview | undefined;
   labels: Map<BugPreview, HTMLAnchorElement>;
 }
@@ -137,83 +180,100 @@ export const drawBugMap = (scene: Scene): BugMarker[] => {
   const strong = style.getPropertyValue("--foreground");
   const accent = style.getPropertyValue("--destructive");
   const paper = style.getPropertyValue("--background");
-  projectBugs(scene, width, height);
+  const globe = {
+    left: width / 2,
+    top: height * 0.47,
+    radius: Math.min(width * 0.34, height * 0.36) * scene.zoom,
+  };
+  projectBugs(scene, globe);
   const shown = scene.plot.shown;
   const active = scene.hovered;
   const focus = active && scene.plot.markers.get(active);
-  context.strokeStyle = ink;
+  drawSphere(context, globe, ink);
+
+  const bands = Array.from({ length: DEPTH_BANDS }, () => new Path2D());
+  const pulses = new Path2D();
+  for (const point of shown) {
+    const band = Math.min(DEPTH_BANDS - 1, Math.floor(((point.depth + 1) / 2) * DEPTH_BANDS));
+    traceRay(bands[band], globe, point, RAY_START, 1);
+    if (point.index % PULSE_EVERY > 0) continue;
+    const turn = scene.rotation.yaw * 1.4 + point.index * 0.618;
+    const start = RAY_START + (turn - Math.floor(turn)) * (1 - RAY_START);
+    traceRay(pulses, globe, point, start, Math.min(1, start + PULSE_LENGTH));
+  }
+  const glow = context.createRadialGradient(
+    globe.left,
+    globe.top,
+    globe.radius * RAY_START,
+    globe.left,
+    globe.top,
+    globe.radius,
+  );
+  glow.addColorStop(0, `${ink}00`);
+  glow.addColorStop(0.7, ink);
   context.lineWidth = 1;
-  const lines = EDGE_LENGTHS_PX.map(() => new Path2D());
-  for (const [point, other] of scene.plot.edges) {
-    const length = Math.hypot(point.left - other.left, point.top - other.top);
-    const line = lines[EDGE_LENGTHS_PX.findLastIndex((shortest) => length >= shortest)];
-    line.moveTo(point.left, point.top);
-    line.lineTo(other.left, other.top);
+  context.strokeStyle = glow;
+  for (const [band, path] of bands.entries()) {
+    context.globalAlpha = (active ? 0.3 : 1) * (0.08 + 0.42 * (band / (DEPTH_BANDS - 1)));
+    context.stroke(path);
   }
-  for (const [index, line] of lines.entries()) {
-    context.globalAlpha = (active ? 0.06 : 0.2) / (1 + EDGE_LENGTHS_PX[index] / 160);
-    context.stroke(line);
-  }
-  context.fillStyle = ink;
+  context.globalAlpha = active ? 0.15 : 0.7;
+  context.strokeStyle = strong;
+  context.stroke(pulses);
+
   const scale = clamp(width / 900, 0.7, 1.3) * Math.sqrt(scene.zoom);
+  context.fillStyle = ink;
   if (shown.length < scene.plot.points.length) {
     context.globalAlpha = 0.12;
     for (const point of scene.plot.points)
       if (!scene.plot.markers.has(point.bug))
-        drawMarker(context, point, (3.4 + 2.4 * point.depth) * scale);
+        drawMarker(context, point, (2.4 + point.depth) * scale);
   }
-  shown.sort((first, second) => first.depth - second.depth || first.index - second.index);
   for (const point of shown) {
-    context.globalAlpha = (active ? 0.3 : 1) * clamp(0.5 + point.depth * 0.6, 0.12, 1);
-    drawMarker(context, point, (3.4 + 2.4 * point.depth) * scale);
-  }
-  context.globalAlpha = 1;
-  if (focus) {
-    context.fillStyle = paper;
-    drawMarker(context, focus, 12);
-    context.fillStyle = accent;
-    drawMarker(context, focus, 8);
+    context.globalAlpha = (active ? 0.3 : 1) * clamp(0.5 + point.depth * 0.5, 0.12, 1);
+    drawMarker(context, point, (2.4 + point.depth) * scale);
   }
 
-  const placed = focus ? [{ left: focus.left, top: focus.top - LABEL_RISE_PX }] : [];
-  for (const [bug, label] of scene.labels) {
-    const point = scene.plot.markers.get(bug);
-    if (!point) continue;
-    const isActive = active === bug;
+  if (focus) {
+    const ray = new Path2D();
+    traceRay(ray, globe, focus, RAY_START, 1);
+    context.globalAlpha = 1;
+    context.strokeStyle = accent;
+    context.stroke(ray);
+  }
+  const placed: { left: number; top: number }[] = [];
+  const labeled = [...scene.labels.keys()]
+    .flatMap((bug) => scene.plot.markers.get(bug) ?? [])
+    .sort(
+      (first, second) =>
+        Number(second === focus) - Number(first === focus) || second.depth - first.depth,
+    );
+  for (const point of labeled) {
+    const isActive = point === focus;
+    const isFeatured = scene.featured.includes(point.bug);
+    const label = scene.labels.get(point.bug);
+    if (!label) continue;
     const inset = isActive ? 138 : 70;
     const left = clamp(point.left, inset, width - inset);
-    const top = point.top - LABEL_RISE_PX;
-    const isHidden =
-      point.left < 0 ||
-      point.left > width ||
-      point.top < 0 ||
-      point.top > height ||
-      (!isActive &&
-        (top < 48 ||
-          point.top > height * 0.84 ||
-          placed.length === MAX_LABELS ||
-          placed.some(
-            (other) => Math.abs(other.top - top) < 96 && Math.abs(other.left - left) < 190,
-          )));
-    if (label.hidden !== isHidden) label.hidden = isHidden;
-    if (isHidden) continue;
-    if (!isActive) placed.push({ left, top });
-    label.style.transform = `translate(${left}px, ${top}px) translate(-50%, -100%)`;
-    const isDimmed = active && !isActive;
-    label.style.opacity = isDimmed ? "0.8" : "1";
-    context.strokeStyle = active && !isDimmed ? accent : ink;
-    context.globalAlpha = isDimmed ? 0.15 : 0.55;
-    context.beginPath();
-    context.moveTo(left, top);
-    context.lineTo(point.left, point.top);
-    context.stroke();
-    if (point !== focus) {
-      context.globalAlpha = isDimmed ? 0.25 : 1;
-      context.fillStyle = paper;
-      drawMarker(context, point, 10);
-      context.fillStyle = strong;
-      drawMarker(context, point, 6);
-    }
+    const top = point.top + (isFeatured ? LABEL_GAP_PX : -LABEL_GAP_PX);
+    const isVisible =
+      isActive ||
+      (point.left > 0 &&
+        point.left < width &&
+        point.top > 0 &&
+        point.top < height * 0.9 &&
+        placed.every(
+          (other) => Math.abs(other.top - top) > 30 || Math.abs(other.left - left) > 116,
+        ));
+    if (isVisible) placed.push({ left, top });
+    label.style.transform = `translate(${left}px, ${top}px) translate(-50%, ${isFeatured ? 0 : -100}%)`;
+    label.style.opacity = isVisible ? (isActive ? "1" : `${0.825 + point.depth * 0.175}`) : "0";
+    label.style.pointerEvents = isVisible ? "auto" : "none";
+    context.globalAlpha = isActive ? 1 : (active ? 0.4 : 1) * (0.7 + point.depth * 0.3);
+    context.fillStyle = paper;
+    drawMarker(context, point, 11);
+    context.fillStyle = isActive ? accent : strong;
+    drawMarker(context, point, 7);
   }
   fadeEdges(context, width, height);
   return shown;
