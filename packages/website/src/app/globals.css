@@ -631,6 +631,7 @@
     @apply bg-background font-sans text-[16px]/[1.6] text-foreground antialiased;
     color-scheme: light;
     scroll-padding-block: 4rem;
+    overflow-x: clip;
     -webkit-tap-highlight-color: transparent;
   }
   html.dark {
