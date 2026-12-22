@@ -1,7 +1,7 @@
 import type { CheckOptions, OutputLine, TraceFailure, TraceStep } from "./check";
 import { getTraceFailure } from "./check-failure";
 import type { ModelConfig } from "./config";
-import { getCounts, setCounts } from "./coverage";
+import { runUncounted } from "./coverage";
 import { TlaEvaluationError } from "./errors";
 import { isImpureDefinition } from "./dependencies";
 import { getDefinitionNameTable } from "./lazy-body";
@@ -270,12 +270,10 @@ export const createTraceBuilder = (context: TraceContext) => {
   const isEqualState = (state: Value[], successor: Value[]) =>
     search.getTlcOrder().every((position) => {
       const value = state[position];
-      const counts = coverage && getCounts(coverage);
-      const probe = captureOutput(() => getFingerprintError(value));
-      const error = probe.result;
-      if (error === undefined) printOutput(probe.lines);
-      else if (coverage && counts) setCounts(coverage, counts);
       const isEqual = isEqualOnRebuild(value, successor[position]);
+      const error = runUncounted(coverage, () =>
+        captureOutput(() => getFingerprintError(value)),
+      ).result;
       // TLC converts a lazy value as it compares it, so a conversion that throws an EvalException fails the comparison with the fingerprint's error.
       if (error && isEvalException(error) && hasLazyPart(value)) throw error;
       return isEqual;

@@ -42,6 +42,10 @@ export class LiveStates {
     this.states = new RefVector(manager);
   }
 
+  release() {
+    this.states.reset();
+  }
+
   private intern(regex: number) {
     const existing = this.ids.get(regex);
     if (existing !== undefined) return existing;

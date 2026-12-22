@@ -14,14 +14,24 @@ import {
 } from "./ast";
 import type { Context } from "./context";
 import { type Enode, TheoryJustification } from "./enode";
+import { assign, assignOwned } from "./expr-ref";
+import { ObjMap } from "./hashtable";
 import { L_TRUE, L_UNDEF } from "./lbool";
 import { FALSE_LITERAL, type Literal, mkLiteral, negate, TRUE_LITERAL } from "./literal";
 import { type Dependency, linearize, mkJoin, mkLeaf } from "./lp/dependency";
 import { Rational } from "./rational";
+import { RefVector } from "./ref-vector";
 import { Rewriter } from "./rewriter";
 import { TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
 import { SeqAxioms } from "./seq-axioms";
-import { getConcatUnits, isEmptySeq, mkConcatOf, mkEmptySeq, mkSeqApp } from "./seq-decl-plugin";
+import {
+  getConcat,
+  getConcatUnits,
+  isEmptySeq,
+  mkConcatOf,
+  mkEmptySeq,
+  mkSeqApp,
+} from "./seq-decl-plugin";
 import { SeqEqSolver } from "./seq-eq-solver";
 import { SeqRewriter } from "./seq-rewriter";
 import type { SeqSkolem } from "./seq-skolem";
@@ -65,51 +75,97 @@ interface ExprDep {
   dep: Dependency;
 }
 
-class ScopedVector<T> {
-  items: T[] = [];
-  private undoIndexes: number[] = [];
-  private undoValues: T[] = [];
+interface ItemRefs<T> {
+  hold(item: T): void;
+  overwrite(item: T): void;
+  destroy(item: T): void;
+}
+
+export class ScopedVector<T> {
+  size = 0;
+  private elementsStart = 0;
   private sizes: number[] = [];
+  private elements: T[] = [];
+  private elementLimits: number[] = [];
+  private indexes: number[] = [];
+  private undoIndexes: number[] = [];
+  private undoValues: number[] = [];
   private undoLimits: number[] = [];
 
-  get size() {
-    return this.items.length;
+  constructor(private refs: ItemRefs<T> | undefined) {}
+
+  get(index: number) {
+    return this.elements[this.indexes[index]];
+  }
+
+  private setIndex(source: number, target: number) {
+    if (source < this.elementsStart) {
+      this.undoIndexes.push(source);
+      this.undoValues.push(this.indexes[source]);
+    }
+    this.indexes[source] = target;
   }
 
   push(item: T) {
-    this.items.push(item);
+    this.setIndex(this.size, this.elements.length);
+    this.elements.push(item);
+    this.size++;
   }
 
   set(index: number, item: T) {
-    this.undoIndexes.push(index);
-    this.undoValues.push(this.items[index]);
-    this.items[index] = item;
+    const internal = this.indexes[index];
+    if (internal >= this.elementsStart) {
+      this.refs?.overwrite(this.elements[internal]);
+      this.elements[internal] = item;
+      return;
+    }
+    this.setIndex(index, this.elements.length);
+    this.elements.push(item);
   }
 
   eraseAndSwap(index: number) {
-    const last = this.items.length - 1;
-    if (index !== last) this.set(index, this.items[last]);
-    this.undoIndexes.push(last);
-    this.undoValues.push(this.items[last]);
-    this.items.pop();
+    if (index + 1 < this.size) {
+      const last = this.get(this.size - 1);
+      this.refs?.hold(last);
+      this.set(index, last);
+    }
+    const lastElement = this.elements.length - 1;
+    if (this.indexes[this.size - 1] === lastElement && lastElement >= this.elementsStart) {
+      this.refs?.destroy(this.elements[lastElement]);
+      this.elements.pop();
+    }
+    this.size--;
+  }
+
+  release() {
+    if (this.refs !== undefined) for (const element of this.elements) this.refs.destroy(element);
   }
 
   pushScope() {
-    this.sizes.push(this.items.length);
+    this.elementsStart = this.elements.length;
+    this.sizes.push(this.size);
     this.undoLimits.push(this.undoIndexes.length);
+    this.elementLimits.push(this.elementsStart);
   }
 
   popScope(numScopes: number) {
     if (numScopes === 0) return;
     const level = this.sizes.length - numScopes;
-    const limit = this.undoLimits[level];
-    for (let index = this.undoIndexes.length - 1; index >= limit; index--)
-      this.items[this.undoIndexes[index]] = this.undoValues[index];
-    this.undoIndexes.length = limit;
-    this.undoValues.length = limit;
-    this.items.length = this.sizes[level];
-    this.sizes.length = level;
+    const undoLimit = this.undoLimits[level];
+    for (let index = this.undoIndexes.length - 1; index >= undoLimit; index--)
+      this.indexes[this.undoIndexes[index]] = this.undoValues[index];
+    this.undoIndexes.length = undoLimit;
+    this.undoValues.length = undoLimit;
     this.undoLimits.length = level;
+    const limit = this.elementLimits[level];
+    if (this.refs !== undefined)
+      for (let index = limit; index < this.elements.length; index++)
+        this.refs.destroy(this.elements[index]);
+    this.elements.length = limit;
+    this.elementLimits.length = level;
+    this.elementsStart = limit;
+    this.size = this.sizes[level];
+    this.sizes.length = level;
   }
 }
 
@@ -119,6 +175,11 @@ class TrailStack {
 
   push(undo: () => void) {
     this.undos.push(undo);
+  }
+
+  reset() {
+    for (let undo = this.undos.pop(); undo !== undefined; undo = this.undos.pop()) undo();
+    this.limits.length = 0;
   }
 
   pushScope() {
@@ -141,11 +202,23 @@ const DELETE = 1;
 class SolutionMap {
   private map = new Map<number, ExprDep>();
   private cache = new Map<number, ExprDep>();
+  private cacheTrail: RefVector;
   private updates: number[] = [];
-  private lefts: number[] = [];
-  private rights: number[] = [];
+  private lefts: RefVector;
+  private rights: RefVector;
   private deps: Dependency[] = [];
   private limits: number[] = [];
+
+  constructor(manager: AstManager) {
+    this.cacheTrail = new RefVector(manager);
+    this.lefts = new RefVector(manager);
+    this.rights = new RefVector(manager);
+  }
+
+  private resetCache() {
+    this.cache.clear();
+    this.cacheTrail.reset();
+  }
 
   private reducesTo(input: number, expr: number) {
     let current = input;
@@ -159,7 +232,7 @@ class SolutionMap {
 
   update(expr: number, rep: number, dep: Dependency) {
     if (expr === rep || this.reducesTo(rep, expr)) return;
-    this.cache.clear();
+    this.resetCache();
     const value = this.map.get(expr);
     if (value !== undefined) this.addTrail(DELETE, expr, value.expr, value.dep);
     this.map.set(expr, { expr: rep, dep });
@@ -173,7 +246,15 @@ class SolutionMap {
     this.deps.push(dep);
   }
 
+  release() {
+    this.rights.reset();
+    this.lefts.reset();
+    this.resetCache();
+  }
+
   addCache(expr: number, rep: number, dep: Dependency) {
+    this.cacheTrail.push(expr);
+    this.cacheTrail.push(rep);
     this.cache.set(expr, { expr: rep, dep });
   }
 
@@ -212,15 +293,16 @@ class SolutionMap {
 
   popScope(numScopes: number) {
     if (numScopes === 0) return;
-    this.cache.clear();
+    this.resetCache();
     const start = this.limits[this.limits.length - numScopes];
     for (let index = this.updates.length - 1; index >= start; index--) {
-      if (this.updates[index] === INSERT) this.map.delete(this.lefts[index]);
-      else this.map.set(this.lefts[index], { expr: this.rights[index], dep: this.deps[index] });
+      const left = this.lefts.items[index];
+      if (this.updates[index] === INSERT) this.map.delete(left);
+      else this.map.set(left, { expr: this.rights.items[index], dep: this.deps[index] });
     }
     this.updates.length = start;
-    this.lefts.length = start;
-    this.rights.length = start;
+    this.lefts.shrink(start);
+    this.rights.shrink(start);
     this.deps.length = start;
     this.limits.length -= numScopes;
   }
@@ -228,16 +310,26 @@ class SolutionMap {
 
 class ExclusionTable {
   private table = new Set<string>();
-  private lefts: number[] = [];
-  private rights: number[] = [];
+  private lefts: RefVector;
+  private rights: RefVector;
   private limits: number[] = [];
 
-  constructor(private manager: AstManager) {}
+  constructor(private manager: AstManager) {
+    this.lefts = new RefVector(manager);
+    this.rights = new RefVector(manager);
+  }
+
+  private isOrdered(first: number, second: number) {
+    return this.manager.ids[first] <= this.manager.ids[second];
+  }
 
   private getKey(first: number, second: number) {
-    return this.manager.ids[first] > this.manager.ids[second]
-      ? `${second},${first}`
-      : `${first},${second}`;
+    return this.isOrdered(first, second) ? `${first},${second}` : `${second},${first}`;
+  }
+
+  release() {
+    this.rights.reset();
+    this.lefts.reset();
   }
 
   contains(first: number, second: number) {
@@ -247,22 +339,23 @@ class ExclusionTable {
   update(first: number, second: number) {
     const key = this.getKey(first, second);
     if (first === second || this.table.has(key)) return;
-    this.lefts.push(first);
-    this.rights.push(second);
+    const isOrdered = this.isOrdered(first, second);
+    this.lefts.push(isOrdered ? first : second);
+    this.rights.push(isOrdered ? second : first);
     this.table.add(key);
   }
 
   pushScope() {
-    this.limits.push(this.lefts.length);
+    this.limits.push(this.lefts.size);
   }
 
   popScope(numScopes: number) {
     if (numScopes === 0) return;
     const start = this.limits[this.limits.length - numScopes];
-    for (let index = start; index < this.lefts.length; index++)
-      this.table.delete(this.getKey(this.lefts[index], this.rights[index]));
-    this.lefts.length = start;
-    this.rights.length = start;
+    for (let index = start; index < this.lefts.size; index++)
+      this.table.delete(this.getKey(this.lefts.items[index], this.rights.items[index]));
+    this.lefts.shrink(start);
+    this.rights.shrink(start);
     this.limits.length -= numScopes;
   }
 }
@@ -318,29 +411,88 @@ class UnionFind {
   }
 }
 
+interface Replay {
+  expr: number;
+  run: (expr: number) => void;
+}
+
+const holdAll = (manager: AstManager, exprs: readonly number[]) => {
+  for (let index = 0; index < exprs.length; index++) manager.incRef(exprs[index]);
+};
+
+const releaseAll = (manager: AstManager, exprs: readonly number[]) => {
+  for (let index = 0; index < exprs.length; index++) manager.decRef(exprs[index]);
+};
+
+const mkSideRefs = (manager: AstManager): ItemRefs<DecomposedEq> => ({
+  hold: (eq) => {
+    holdAll(manager, eq.ls);
+    holdAll(manager, eq.rs);
+  },
+  overwrite: (eq) => {
+    releaseAll(manager, eq.ls);
+    releaseAll(manager, eq.rs);
+  },
+  destroy: (eq) => {
+    releaseAll(manager, eq.rs);
+    releaseAll(manager, eq.ls);
+  },
+});
+
+const mkNeRefs = (manager: AstManager): ItemRefs<Ne> => {
+  const sides = mkSideRefs(manager);
+  return {
+    hold: (ne) => {
+      manager.incRef(ne.left);
+      manager.incRef(ne.right);
+      for (const eq of ne.eqs) sides.hold(eq);
+    },
+    overwrite: (ne) => {
+      manager.decRef(ne.left);
+      manager.decRef(ne.right);
+      for (const eq of ne.eqs) sides.destroy(eq);
+    },
+    destroy: (ne) => {
+      for (const eq of ne.eqs) sides.destroy(eq);
+      manager.decRef(ne.right);
+      manager.decRef(ne.left);
+    },
+  };
+};
+
+const mkNcRefs = (manager: AstManager): ItemRefs<Nc> => {
+  const release = (nc: Nc) => manager.decRef(nc.contains);
+  return { hold: (nc) => manager.incRef(nc.contains), overwrite: release, destroy: release };
+};
+
 export abstract class TheorySeqState extends Theory {
   protected assumptions: Assumption[] = [];
   private assumptionLimits: number[] = [];
-  protected rep = new SolutionMap();
-  protected eqs = new ScopedVector<DepEq>();
-  protected nqs = new ScopedVector<Ne>();
-  protected ncs = new ScopedVector<Nc>();
-  protected lts = new ScopedVector<number>();
-  protected recfuns = new ScopedVector<number>();
+  protected rep: SolutionMap;
+  protected eqs: ScopedVector<DepEq>;
+  protected nqs: ScopedVector<Ne>;
+  protected sideRefs: ItemRefs<DecomposedEq>;
+  protected neRefs: ItemRefs<Ne>;
+  protected ncs: ScopedVector<Nc>;
+  protected lts = new ScopedVector<number>(undefined);
+  protected recfuns = new ScopedVector<number>(undefined);
   protected isLtsChecked = false;
   protected eqId = 0;
   protected unionFind: UnionFind;
-  protected overlapLeft = new Map<number, boolean>();
-  protected overlapRight = new Map<number, boolean>();
+  protected overlapLeft: ObjMap<boolean>;
+  protected overlapRight: ObjMap<boolean>;
   protected exclude: ExclusionTable;
-  protected axioms: number[] = [];
+  protected axioms: RefVector;
   protected axiomSet = new Set<number>();
   protected axiomsHead = 0;
-  protected intStrings: number[] = [];
+  protected intStrings: RefVector;
   protected hasLengthSet = new Set<number>();
-  protected lengths: number[] = [];
-  protected lengthLimits: number[] = [];
-  protected replay: (() => void)[] = [];
+  protected lengths: RefVector;
+  protected lengthLimits: RefVector;
+  protected replay: Replay[] = [];
+  protected ls: RefVector;
+  protected rs: RefVector;
+  protected newEqs: RefVector;
   protected strRewriter: Rewriter;
   protected rewriter: Rewriter;
   protected seqRewriter: SeqRewriter;
@@ -363,13 +515,28 @@ export abstract class TheorySeqState extends Theory {
   constructor(context: Context, family: number) {
     super(context, family);
     const manager = context.manager;
+    this.rep = new SolutionMap(manager);
+    this.sideRefs = mkSideRefs(manager);
+    this.neRefs = mkNeRefs(manager);
+    this.eqs = new ScopedVector<DepEq>(this.sideRefs);
+    this.nqs = new ScopedVector(this.neRefs);
+    this.ncs = new ScopedVector(mkNcRefs(manager));
+    this.axioms = new RefVector(manager);
+    this.intStrings = new RefVector(manager);
+    this.lengths = new RefVector(manager);
+    this.lengthLimits = new RefVector(manager);
+    this.ls = new RefVector(manager);
+    this.rs = new RefVector(manager);
+    this.newEqs = new RefVector(manager);
     this.unionFind = new UnionFind(this.trailStack);
+    this.overlapLeft = new ObjMap((key) => manager.hashes[key]);
+    this.overlapRight = new ObjMap((key) => manager.hashes[key]);
     this.exclude = new ExclusionTable(manager);
     this.rewriter = new Rewriter(manager, { ...TACTIC_REWRITER_OPTIONS, isCoalescingChars: false });
     this.strRewriter = new Rewriter(manager, TACTIC_REWRITER_OPTIONS);
     this.seqRewriter = new SeqRewriter(manager, (options) => new Rewriter(manager, options));
     this.ax = new SeqAxioms(manager, {
-      rewrite: (expr) => this.rewrite(expr),
+      rewrite: (expr) => this.rewriteOwned(expr),
       mkEqLiteral: (first, second) => this.mkEqLiteral(first, second, false),
       ensureEnode: (expr) => this.ensureEnodeOf(expr),
       getLiteral: (expr) => context.getLiteral(expr),
@@ -396,13 +563,52 @@ export abstract class TheorySeqState extends Theory {
     this.hasSeq = manager.isSeqUsed;
   }
 
-  protected keep(expr: number) {
+  release() {
+    const manager = this.manager;
+    this.eqSolver.release();
+    this.ax.release();
+    this.seqRewriter.release();
+    this.strRewriter.release();
+    this.rewriter.release();
+    this.resetReplay();
+    this.lengthLimits.reset();
+    this.lengths.reset();
+    this.intStrings.reset();
+    this.axioms.reset();
+    this.exclude.release();
+    for (const [pair] of this.overlapRight) manager.decRef(pair);
+    for (const [pair] of this.overlapLeft) manager.decRef(pair);
+    this.ncs.release();
+    this.nqs.release();
+    this.eqs.release();
+    this.rep.release();
+  }
+
+  protected pushReplay(expr: number, run: (expr: number) => void) {
+    if (this.context.scopeLevel === this.context.baseLevel) return;
     this.manager.incRef(expr);
-    return expr;
+    this.trailStack.push(() => {
+      this.replay.push({ expr, run });
+    });
+  }
+
+  protected resetReplay() {
+    for (const replay of this.replay) this.manager.decRef(replay.expr);
+    this.replay = [];
+  }
+
+  protected rewriteOwned(expr: number, rewriter = this.rewriter) {
+    const manager = this.manager;
+    manager.incRef(expr);
+    const result = rewriter.rewrite(expr);
+    manager.decRef(expr);
+    return result;
   }
 
   protected rewrite(expr: number) {
-    return this.rewriter.rewrite(expr);
+    const result = this.rewriteOwned(expr);
+    this.manager.releaseLater(result);
+    return result;
   }
 
   protected isSeq(expr: number) {
@@ -446,11 +652,11 @@ export abstract class TheorySeqState extends Theory {
   }
 
   protected mkConcat(args: readonly number[], sort?: number) {
-    return mkConcatOf(this.manager, args, sort ?? this.manager.sorts[args[0]]);
+    return this.manager.hold(mkConcatOf(this.manager, args, sort ?? this.manager.sorts[args[0]]));
   }
 
   protected mkConcat2(first: number, second: number) {
-    return mkSeqApp(this.manager, OP_SEQ_CONCAT, [first, second]);
+    return this.manager.hold(mkSeqApp(this.manager, OP_SEQ_CONCAT, [first, second]));
   }
 
   protected mkEmpty(sort: number) {
@@ -458,7 +664,7 @@ export abstract class TheorySeqState extends Theory {
   }
 
   protected mkLen(seq: number) {
-    return this.seqRewriter.mkLengthOf(seq);
+    return this.manager.hold(this.seqRewriter.mkLengthOf(seq));
   }
 
   protected mkSub(first: number, second: number) {
@@ -469,23 +675,31 @@ export abstract class TheorySeqState extends Theory {
     return mkSeqApp(this.manager, OP_SEQ_LENGTH, [seq]);
   }
 
-  protected getConcatUnits(expr: number, result: number[]) {
-    return getConcatUnits(this.manager, expr, result);
+  protected pushConcat(expr: number, result: RefVector) {
+    const size = result.size;
+    getConcat(this.manager, expr, result.items);
+    result.holdFrom(size);
+  }
+
+  protected pushConcatUnits(expr: number, result: RefVector) {
+    const size = result.size;
+    getConcatUnits(this.manager, expr, result.items);
+    result.holdFrom(size);
   }
 
   protected mkEqDep(left: number, right: number, dep: Dependency): DepEq {
-    const ls = this.getConcatUnits(left, []).map((expr) => this.keep(expr));
-    const rs = this.getConcatUnits(right, []).map((expr) => this.keep(expr));
-    return { id: this.eqId++, ls, rs, dep };
+    return this.mkDepEq(
+      this.eqId++,
+      getConcatUnits(this.manager, left, []),
+      getConcatUnits(this.manager, right, []),
+      dep,
+    );
   }
 
-  protected mkDepEq(id: number, ls: readonly number[], rs: readonly number[], dep: Dependency) {
-    return {
-      id,
-      ls: ls.map((expr) => this.keep(expr)),
-      rs: rs.map((expr) => this.keep(expr)),
-      dep,
-    };
+  protected mkDepEq(id: number, ls: number[], rs: number[], dep: Dependency): DepEq {
+    const eq = { id, ls, rs, dep };
+    this.sideRefs.hold(eq);
+    return eq;
   }
 
   protected mkAssumption(assumption: Assumption) {
@@ -555,7 +769,9 @@ export abstract class TheorySeqState extends Theory {
   }
 
   protected lowerBound2(seq: number) {
+    const scope = this.manager.beginScope();
     const node = this.getEnodeOf(this.mkLen(seq));
+    this.manager.endTemporaries(scope);
     if (node === undefined) return undefined;
     let lower: Rational | undefined;
     let isStrict = false;
@@ -590,12 +806,15 @@ export abstract class TheorySeqState extends Theory {
       else if (this.isOp(expr, OP_SEQ_MAPI)) todo.push(manager.getArg(expr, 2));
       else if (chars !== undefined) value = value.add(Rational.of(BigInt(chars.length)));
       else {
+        const scope = manager.beginScope();
         const length = this.mkLen(expr);
         if (!this.hasLength(expr)) {
           this.addAxiomOf(this.mkLiteralOf(this.mkArith(OP_GE, [length, this.mkInt(0)])));
+          manager.endTemporaries(scope);
           return undefined;
         }
         const node = this.getEnodeOf(length);
+        manager.endTemporaries(scope);
         const lengthValue = node === undefined ? undefined : this.context.arith?.getValueOf(node);
         if (lengthValue === undefined || lengthValue.isNegative()) return undefined;
         value = value.add(lengthValue);
@@ -621,33 +840,48 @@ export abstract class TheorySeqState extends Theory {
   }
 
   protected mkEqEmpty(expr: number, isPositive = true) {
-    const manager = this.manager;
     if (this.isEmpty(expr)) return TRUE_LITERAL;
-    for (const unit of this.getConcatUnits(expr, [])) {
-      if (this.isUnit(unit)) return FALSE_LITERAL;
-      const chars = manager.getString(unit);
-      if (chars !== undefined && chars.length > 0) return FALSE_LITERAL;
-    }
-    const literal = this.mkEqLiteral(expr, this.mkEmpty(manager.sorts[expr]), false);
+    const concats = new RefVector(this.manager);
+    this.pushConcatUnits(expr, concats);
+    const literal = concats.items.some((unit) => this.isNonEmpty(unit))
+      ? FALSE_LITERAL
+      : this.mkEqEmptyOf(expr, isPositive);
+    concats.reset();
+    return literal;
+  }
+
+  private isNonEmpty(unit: number) {
+    return this.isUnit(unit) || (this.manager.getString(unit)?.length ?? 0) > 0;
+  }
+
+  private mkEqEmptyOf(expr: number, isPositive: boolean) {
+    const empty = this.mkEmpty(this.manager.sorts[expr]);
+    const literal = this.mkEqLiteral(expr, empty, false);
     this.context.forcePhase(isPositive ? literal : negate(literal));
     this.context.markLiteralAsRelevant(literal);
     return literal;
   }
 
   protected mkSeqEq(first: number, second: number) {
-    return this.mkLiteralOf(this.sk.mkEq(first, second));
+    const scope = this.manager.beginScope();
+    const literal = this.mkLiteralOf(this.sk.mkEq(first, second));
+    this.manager.endTemporaries(scope);
+    return literal;
   }
 
   protected mkSimplifiedLiteral(expr: number) {
-    return this.mkLiteralOf(this.rewrite(expr));
+    const rewritten = this.rewriteOwned(expr);
+    const literal = this.mkLiteralOf(rewritten);
+    this.manager.decRef(rewritten);
+    return literal;
   }
 
   protected mkGeLiteral(expr: number, bound: number | bigint) {
-    return this.mkLiteralOf(this.mkArith(OP_GE, [expr, this.mkInt(bound)]));
+    return this.ax.mkLiteral(this.mkArith(OP_GE, [expr, this.mkInt(bound)]));
   }
 
   protected mkLeLiteral(expr: number, bound: number | bigint) {
-    return this.mkLiteralOf(this.mkArith(OP_LE, [expr, this.mkInt(bound)]));
+    return this.ax.mkLiteral(this.mkArith(OP_LE, [expr, this.mkInt(bound)]));
   }
 
   protected addAxiomOf(...inputs: Literal[]) {
@@ -727,13 +961,8 @@ export abstract class TheorySeqState extends Theory {
     isAddingToEqs = true,
   ) {
     const context = this.context;
-    const manager = this.manager;
-    manager.incRef(firstExpr);
-    manager.incRef(secondExpr);
     const first = this.ensureEnodeOf(firstExpr);
     const second = this.ensureEnodeOf(secondExpr);
-    manager.decRef(secondExpr);
-    manager.decRef(firstExpr);
     if (first.root === second.root) return false;
     context.markAsRelevant(first.owner);
     context.markAsRelevant(second.owner);
@@ -761,7 +990,7 @@ export abstract class TheorySeqState extends Theory {
   protected addLength(length: number) {
     const expr = this.manager.getArg(length, 0);
     if (this.hasLength(expr)) return;
-    this.lengths.push(this.keep(length));
+    this.lengths.push(length);
     this.hasLengthSet.add(expr);
     this.trailStack.push(() => {
       this.lengths.pop();
@@ -779,8 +1008,10 @@ export abstract class TheorySeqState extends Theory {
       const owner = node.owner;
       if (!this.hasLength(owner)) {
         const length = this.mkLength(owner);
+        this.manager.incRef(length);
         this.addLength(length);
         this.ensureEnodeOf(length);
+        this.manager.decRef(length);
         isChanged = true;
       }
       node = node.next;
@@ -808,7 +1039,7 @@ export abstract class TheorySeqState extends Theory {
   protected addSolution(left: number, right: number, dep: Dependency) {
     if (left === right) return false;
     this.isNewSolution = true;
-    this.rep.update(this.keep(left), this.keep(right), dep);
+    this.rep.update(left, right, dep);
     const first = this.ensureEnodeOf(left);
     const second = this.ensureEnodeOf(right);
     const lengthParents: number[] = [];
@@ -819,8 +1050,9 @@ export abstract class TheorySeqState extends Theory {
           if (this.isOp(parent.owner, OP_SEQ_LENGTH)) lengthParents.push(parent.owner);
     this.propagateEqNodes(dep, first, second);
     if (isSeq) {
-      const length = this.rewrite(this.mkLength(right));
+      const length = this.rewriteOwned(this.mkLength(right));
       for (const parent of lengthParents) this.propagateEq(dep, [], parent, length, false);
+      this.manager.decRef(length);
     }
     return true;
   }
@@ -830,23 +1062,41 @@ export abstract class TheorySeqState extends Theory {
   }
 
   protected setEmpty(expr: number) {
+    const manager = this.manager;
+    const scope = manager.beginScope();
     const isZeroLength = this.mkEqLiteral(this.mkInt(0), this.mkLen(expr), false);
+    manager.endTemporaries(scope);
     this.addAxiomOf(negate(isZeroLength), this.mkEqEmpty(expr));
     return true;
   }
 
   protected decompose(expr: number) {
-    return this.sk.decompose(expr);
+    const parts = this.sk.decompose(expr);
+    this.manager.releaseLater(parts.head);
+    this.manager.releaseLater(parts.tail);
+    return parts;
+  }
+
+  protected pushHeads(expr: number, count: bigint, heads: RefVector) {
+    let tail = assign(this.manager, -1, expr);
+    for (let index = 0n; index < count; index++) {
+      const parts = this.sk.decompose(tail);
+      heads.pushOwned(parts.head);
+      tail = assignOwned(this.manager, tail, parts.tail);
+    }
+    return tail;
   }
 
   protected mkDecompose(expr: number) {
     const decomposition = this.decompose(expr);
     const isEmpty = this.mkEqEmpty(expr);
     this.addAxiomOf(negate(isEmpty), this.mkEqEmpty(decomposition.tail));
+    const scope = this.manager.beginScope();
     this.addAxiomOf(
       isEmpty,
       this.mkEqLiteral(expr, this.mkConcat2(decomposition.head, decomposition.tail), false),
     );
+    this.manager.endTemporaries(scope);
     return decomposition;
   }
 
