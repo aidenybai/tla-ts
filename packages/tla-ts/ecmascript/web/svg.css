@@ -1,0 +1,8 @@
+@namespace "http://www.w3.org/2000/svg";
+
+svg:not(:root), image, marker, pattern, symbol { overflow: hidden; }
+*:not(svg), *:not(foreignObject) > svg { transform-origin: 0 0; }
+:link, :visited { cursor: pointer; }
+:host(use) > symbol { display: inline !important; }
+defs, clipPath, mask, marker, desc, title, linearGradient, metadata, pattern,
+radialGradient, script, style, symbol { display: none !important; }

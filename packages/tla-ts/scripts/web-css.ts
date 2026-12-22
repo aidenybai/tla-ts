@@ -20,7 +20,18 @@ interface CssType {
   syntax?: string;
 }
 
+interface CssAtRule {
+  name: string;
+  descriptors?: CssDescriptor[];
+}
+
+interface CssDescriptor {
+  name: string;
+  syntax?: string;
+}
+
 interface CssData {
+  atrules: CssAtRule[];
   properties: CssProperty[];
   types: CssType[];
   functions: CssType[];
@@ -60,6 +71,8 @@ export interface StyleData {
   properties: readonly StyleProperty[];
   types: ReadonlyMap<string, Syntax>;
   functions: ReadonlyMap<string, Syntax>;
+  /** The grammars of each at-rule's descriptors. */
+  descriptors: ReadonlyMap<string, ReadonlyMap<string, Syntax>>;
 }
 
 const TOKEN_PATTERN =
@@ -183,6 +196,16 @@ const readColorWords = (data: CssData) =>
 const NATIVE_TYPE =
   /^(?:length|percentage|length-percentage|angle-percentage|calc-.*|(?:calc|min|max|clamp|round|mod|rem|sin|cos|tan|asin|acos|atan|atan2|pow|sqrt|hypot|log|exp|abs|sign|progress)\(\))$/;
 
+const DESCRIPTOR_RULES = new Set([
+  "@color-profile",
+  "@counter-style",
+  "@font-face",
+  "@font-palette-values",
+  "@page",
+  "@property",
+  "@view-transition",
+]);
+
 const getPrefixRank = (name: string) =>
   name.startsWith("-webkit-") ? 1 : name.startsWith("-") ? 2 : 0;
 
@@ -212,8 +235,11 @@ export const readStyleData = (): StyleData => {
       : "";
   const isSupported = (name: string) => names.has(name);
   const byName = new Map(supported.map((property) => [property.name, property]));
-  const getSubs = (name: string): string[] =>
-    byName.get(name)?.longhands?.filter(isSupported) ?? [];
+  // Drafts split some longhands that browsers ship whole, such as text-align.
+  const getSubs = (name: string): string[] => {
+    const longhands = byName.get(name)?.longhands ?? [];
+    return longhands.length > 0 && isSupported(longhands[0]) ? longhands.filter(isSupported) : [];
+  };
   const getLonghands = (name: string): string[] =>
     getSubs(name).flatMap((sub) => (getSubs(sub).length === 0 ? [sub] : getLonghands(sub)));
   const longhands = new Map(supported.map((property) => [property.name, getLonghands(property.name)]));
@@ -266,8 +292,23 @@ export const readStyleData = (): StyleData => {
     });
   };
   for (const property of properties) if (property.syntax !== undefined) collect(property.syntax);
+  const descriptors = new Map(
+    data.atrules
+      .filter((rule) => DESCRIPTOR_RULES.has(rule.name))
+      .map((rule): [string, Map<string, Syntax>] => [
+        rule.name,
+        new Map(
+          (rule.descriptors ?? []).flatMap((descriptor): [string, Syntax][] =>
+            descriptor.syntax === undefined
+              ? []
+              : [[descriptor.name, parseSyntax(descriptor.syntax)]],
+          ),
+        ),
+      ]),
+  );
+  for (const table of descriptors.values()) for (const syntax of table.values()) collect(syntax);
   for (const name of ["color", "image", "gradient"]) collect({ kind: "type", name, range: "" });
-  return { properties, types, functions };
+  return { properties, types, functions, descriptors };
 };
 
 const getUnits = (value: string) => (value === "" ? "<<>>" : `N(${JSON.stringify(value)})`);
@@ -322,6 +363,7 @@ export const writeStyleTables = (data: StyleData) => {
     `WebStyleGetterList ==\n  << ${getAttributes("get").join(",\n     ")} >>`,
     `WebStyleSetterList ==\n  << ${getAttributes("set").join(",\n     ")} >>`,
     `CssTypeList ==\n  << ${getSyntaxes(data.types).join(",\n     ")} >>`,
+    `CssDescriptorList ==\n  << ${[...data.descriptors].map(([rule, table]) => `<<${JSON.stringify(rule)}, HtmlTable(<<${[...table].map(([name, syntax]) => `<<${getUnits(name)}, ${writeSyntax(syntax, data.types)}>>`).join(",\n       ")}>>, 1, ${table.size})>>`).join(",\n     ")} >>`,
     `CssFunctionList ==\n  << ${getSyntaxes(data.functions).join(",\n     ")} >>`,
   ].join("\n\n");
 };

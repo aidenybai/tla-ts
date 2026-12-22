@@ -2152,6 +2152,8 @@ RECURSIVE CssMatchesAbove(_, _, _, _, _)
 RECURSIVE CssMatchesBefore(_, _, _, _, _)
 RECURSIVE CssBefore(_, _)
 RECURSIVE CssMatchesSimple(_, _, _, _)
+RECURSIVE CssMatchesHost(_, _, _)
+RECURSIVE CssMatchesAround(_, _, _)
 RECURSIVE CssMatchesAttribute(_, _, _)
 RECURSIVE CssHas(_, _, _, _)
 RECURSIVE CssElementsAfter(_, _, _)
@@ -2844,6 +2846,7 @@ RECURSIVE Selection_deleteFromDocument(_, _, _)
 RECURSIVE Selection_containsNode(_, _, _)
 RECURSIVE Selection_toString(_, _, _)
 RECURSIVE WebIsCustomStyle(_)
+RECURSIVE CssFacts(_)
 RECURSIVE WebHasLonghands(_)
 RECURSIVE CssHasSubstitution(_)
 RECURSIVE CssEachLonghand(_, _)
@@ -2910,6 +2913,7 @@ RECURSIVE ElementCSSInlineStyle_get_style(_, _)
 RECURSIVE WebStyleOf(_, _)
 RECURSIVE WebStyleUpdate(_, _, _)
 RECURSIVE WebStyleValueOf(_, _, _)
+RECURSIVE WebIsComputed(_, _)
 RECURSIVE WebStyleGet(_, _, _)
 RECURSIVE WebStyleSet(_, _, _, _)
 RECURSIVE WebStylePut(_, _, _)
@@ -3801,6 +3805,309 @@ RECURSIVE PathIsStroked(_, _, _)
 RECURSIVE PathDashed(_, _, _, _, _, _)
 RECURSIVE PathDashStart(_, _, _)
 RECURSIVE PathStrokes(_, _)
+RECURSIVE CssScan(_, _, _, _)
+RECURSIVE CssPieces(_, _, _)
+RECURSIVE CssBlockAt(_, _, _)
+RECURSIVE CssRuleOf(_, _)
+RECURSIVE CssFlushed(_)
+RECURSIVE CssAdded(_, _)
+RECURSIVE CssContent(_, _, _, _, _)
+RECURSIVE CssRulesOf(_)
+RECURSIVE CssSelectorContext(_)
+RECURSIVE CssStyleRuleOf(_, _, _, _, _)
+RECURSIVE CssFrameKeys(_)
+RECURSIVE CssIdents(_)
+RECURSIVE CssLayerName(_)
+RECURSIVE CssLayerText(_)
+RECURSIVE CssUrlOf(_)
+RECURSIVE CssAtRule(_, _, _, _, _, _)
+RECURSIVE CssImport(_, _, _)
+RECURSIVE CssScopeOf(_, _)
+RECURSIVE CssPageSelectors(_)
+RECURSIVE CssPagePseudos(_, _)
+RECURSIVE CssPageContent(_, _, _, _, _)
+RECURSIVE CssDescriptorValue(_, _, _)
+RECURSIVE CssDescriptorRead(_, _, _)
+RECURSIVE CssDescriptors(_, _, _, _, _)
+RECURSIVE CssPropertyRuleOf(_, _)
+RECURSIVE CssFeatureValues(_, _, _, _)
+RECURSIVE CssNot(_)
+RECURSIVE CssAnd(_)
+RECURSIVE CssOr(_)
+RECURSIVE CssJoined(_, _)
+RECURSIVE CssSupports(_, _)
+RECURSIVE CssSupportsAt(_, _)
+RECURSIVE CssIsSupported(_, _, _)
+RECURSIVE CSS_supports(_, _, _)
+RECURSIVE CSS_escape(_, _, _)
+RECURSIVE CssContainer(_)
+RECURSIVE CssSizesOf(_)
+RECURSIVE CssMediaSizesIn(_)
+RECURSIVE CssMediaSize(_, _, _)
+RECURSIVE CssMediaUnits(_)
+RECURSIVE CssCompare(_, _, _)
+RECURSIVE CssMediaFeature(_, _)
+RECURSIVE CssMediaTest(_, _)
+RECURSIVE CssMediaCondition(_, _)
+RECURSIVE CssMediaQuery(_, _)
+RECURSIVE CssMediaQueries(_)
+RECURSIVE CssMediaQueriesIn(_, _)
+RECURSIVE CssMediaText(_)
+RECURSIVE CssMediaMetIn(_, _)
+RECURSIVE CssMediaMet(_)
+RECURSIVE CssAnBText(_, _)
+RECURSIVE CssSelectorText(_)
+RECURSIVE CssComplexText(_)
+RECURSIVE CssSimpleText(_)
+RECURSIVE CssAddSpecific(_, _)
+RECURSIVE CssLessSpecific(_, _)
+RECURSIVE CssMostSpecific(_)
+RECURSIVE CssSpecificity(_)
+RECURSIVE CssSpecific(_)
+RECURSIVE CssHasNest(_)
+RECURSIVE CssNested(_, _, _)
+RECURSIVE CssMake(_, _, _, _)
+RECURSIVE CssMakeAll(_, _, _, _, _)
+RECURSIVE CssBaseOf(_, _)
+RECURSIVE CssImported(_, _, _, _)
+RECURSIVE CssImportDepth(_, _)
+RECURSIVE CssOrdered(_)
+RECURSIVE CssNewSheet(_, _, _)
+RECURSIVE CssSource(_, _)
+RECURSIVE CssSheetOf(_, _)
+RECURSIVE CssOwners(_, _)
+RECURSIVE CssSheetsFrom(_, _, _)
+RECURSIVE CssSheets(_, _)
+RECURSIVE LinkStyle_get_sheet(_, _)
+RECURSIVE DocumentOrShadowRoot_get_styleSheets(_, _)
+RECURSIVE StyleSheetList_count(_, _)
+RECURSIVE StyleSheetList_at(_, _, _)
+RECURSIVE StyleSheetList_get_length(_, _)
+RECURSIVE DocumentOrShadowRoot_get_adoptedStyleSheets(_, _)
+RECURSIVE CssIsConstructed(_, _, _)
+RECURSIVE DocumentOrShadowRoot_set_adoptedStyleSheets(_, _, _)
+RECURSIVE CssAdopted(_, _)
+RECURSIVE StyleSheet_get_type(_, _)
+RECURSIVE StyleSheet_get_href(_, _)
+RECURSIVE StyleSheet_get_ownerNode(_, _)
+RECURSIVE StyleSheet_get_parentStyleSheet(_, _)
+RECURSIVE StyleSheet_get_title(_, _)
+RECURSIVE StyleSheet_get_media(_, _)
+RECURSIVE StyleSheet_get_disabled(_, _)
+RECURSIVE StyleSheet_set_disabled(_, _, _)
+RECURSIVE CSSStyleSheet_new(_, _, _)
+RECURSIVE CSSStyleSheet_get_ownerRule(_, _)
+RECURSIVE CSSStyleSheet_get_cssRules(_, _)
+RECURSIVE CSSStyleSheet_get_rules(_, _)
+RECURSIVE CssOneRule(_, _)
+RECURSIVE CssNamesOf(_, _)
+RECURSIVE CssInsert(_, _, _, _, _, _, _)
+RECURSIVE CssDelete(_, _, _)
+RECURSIVE CSSStyleSheet_insertRule(_, _, _)
+RECURSIVE CSSStyleSheet_deleteRule(_, _, _)
+RECURSIVE CSSStyleSheet_addRule(_, _, _)
+RECURSIVE CSSStyleSheet_removeRule(_, _, _)
+RECURSIVE CssReplaced(_, _, _)
+RECURSIVE CssIsReplaceable(_, _)
+RECURSIVE CSSStyleSheet_replaceSync(_, _, _)
+RECURSIVE CSSStyleSheet_replace(_, _, _)
+RECURSIVE CssReplaceDone(_, _)
+RECURSIVE CssMediaOf(_, _)
+RECURSIVE CssSetMedia(_, _, _)
+RECURSIVE MediaList_get_mediaText(_, _)
+RECURSIVE MediaList_set_mediaText(_, _, _)
+RECURSIVE MediaList_toString(_, _)
+RECURSIVE MediaList_count(_, _)
+RECURSIVE MediaList_at(_, _, _)
+RECURSIVE MediaList_get_length(_, _)
+RECURSIVE MediaList_appendMedium(_, _, _)
+RECURSIVE MediaList_deleteMedium(_, _, _)
+RECURSIVE CSSRuleList_count(_, _)
+RECURSIVE CSSRuleList_at(_, _, _)
+RECURSIVE CSSRuleList_get_length(_, _)
+RECURSIVE CSSRule_get_type(_, _)
+RECURSIVE CSSRule_get_parentRule(_, _)
+RECURSIVE CSSRule_get_parentStyleSheet(_, _)
+RECURSIVE CSSRule_get_cssText(_, _)
+RECURSIVE CSSRule_set_cssText(_, _, _)
+RECURSIVE CssIndented(_)
+RECURSIVE CssBraced(_, _)
+RECURSIVE CssRuleText(_, _)
+RECURSIVE CssKeysText(_)
+RECURSIVE CssRuleStyle(_, _, _)
+RECURSIVE CSSStyleRule_get_style(_, _)
+RECURSIVE CSSNestedDeclarations_get_style(_, _)
+RECURSIVE CSSKeyframeRule_get_style(_, _)
+RECURSIVE CSSMarginRule_get_style(_, _)
+RECURSIVE CSSPageRule_get_style(_, _)
+RECURSIVE CSSFontFaceRule_get_style(_, _)
+RECURSIVE CSSPositionTryRule_get_style(_, _)
+RECURSIVE CSSStyleRule_get_selectorText(_, _)
+RECURSIVE CssOuterStyle(_, _)
+RECURSIVE CSSStyleRule_set_selectorText(_, _, _)
+RECURSIVE CSSPageRule_get_selectorText(_, _)
+RECURSIVE CSSPageRule_set_selectorText(_, _, _)
+RECURSIVE CSSMarginRule_get_name(_, _)
+RECURSIVE CSSGroupingRule_get_cssRules(_, _)
+RECURSIVE CssIsInStyle(_, _)
+RECURSIVE CSSGroupingRule_insertRule(_, _, _)
+RECURSIVE CSSGroupingRule_deleteRule(_, _, _)
+RECURSIVE CSSStyleRule_get_cssRules(_, _)
+RECURSIVE CSSStyleRule_insertRule(_, _, _)
+RECURSIVE CSSStyleRule_deleteRule(_, _, _)
+RECURSIVE CSSConditionRule_get_conditionText(_, _)
+RECURSIVE CSSMediaRule_get_media(_, _)
+RECURSIVE CSSMediaRule_get_matches(_, _)
+RECURSIVE CSSSupportsRule_get_matches(_, _)
+RECURSIVE CSSContainerRule_get_containerName(_, _)
+RECURSIVE CSSContainerRule_get_containerQuery(_, _)
+RECURSIVE CSSLayerBlockRule_get_name(_, _)
+RECURSIVE CSSLayerStatementRule_get_nameList(_, _)
+RECURSIVE CSSScopeRule_get_start(_, _)
+RECURSIVE CSSScopeRule_get_end(_, _)
+RECURSIVE CSSImportRule_get_href(_, _)
+RECURSIVE CSSImportRule_get_media(_, _)
+RECURSIVE CSSImportRule_get_styleSheet(_, _)
+RECURSIVE CSSImportRule_get_layerName(_, _)
+RECURSIVE CSSImportRule_get_supportsText(_, _)
+RECURSIVE CSSNamespaceRule_get_namespaceURI(_, _)
+RECURSIVE CSSNamespaceRule_get_prefix(_, _)
+RECURSIVE CSSKeyframeRule_get_keyText(_, _)
+RECURSIVE CSSKeyframeRule_set_keyText(_, _, _)
+RECURSIVE CSSKeyframesRule_get_name(_, _)
+RECURSIVE CSSKeyframesRule_set_name(_, _, _)
+RECURSIVE CSSKeyframesRule_get_cssRules(_, _)
+RECURSIVE CSSKeyframesRule_get_length(_, _)
+RECURSIVE CSSKeyframesRule_count(_, _)
+RECURSIVE CSSKeyframesRule_at(_, _, _)
+RECURSIVE CSSKeyframesRule_appendRule(_, _, _)
+RECURSIVE CssFrameAt(_, _, _)
+RECURSIVE CSSKeyframesRule_deleteRule(_, _, _)
+RECURSIVE CSSKeyframesRule_findRule(_, _, _)
+RECURSIVE CssDescribed(_, _, _)
+RECURSIVE CssUnquoted(_)
+RECURSIVE CSSPropertyRule_get_name(_, _)
+RECURSIVE CSSPropertyRule_get_syntax(_, _)
+RECURSIVE CSSPropertyRule_get_inherits(_, _)
+RECURSIVE CSSPropertyRule_get_initialValue(_, _)
+RECURSIVE CSSPositionTryRule_get_name(_, _)
+RECURSIVE CSSFontPaletteValuesRule_get_name(_, _)
+RECURSIVE CSSFontPaletteValuesRule_get_fontFamily(_, _)
+RECURSIVE CSSFontPaletteValuesRule_get_basePalette(_, _)
+RECURSIVE CSSFontPaletteValuesRule_get_overrideColors(_, _)
+RECURSIVE CSSFontFeatureValuesRule_get_fontFamily(_, _)
+RECURSIVE CSSFontFeatureValuesRule_set_fontFamily(_, _, _)
+RECURSIVE CSSCounterStyleRule_get_name(_, _)
+RECURSIVE CSSCounterStyleRule_set_name(_, _, _)
+RECURSIVE CSSCounterStyleRule_read(_, _, _)
+RECURSIVE CSSCounterStyleRule_write(_, _, _, _)
+RECURSIVE CssKindOf(_, _)
+RECURSIVE CssReadDescriptor(_, _, _)
+RECURSIVE CssWriteDescriptor(_, _, _, _)
+RECURSIVE CSSFontFaceDescriptors_read(_, _, _)
+RECURSIVE CSSFontFaceDescriptors_write(_, _, _, _)
+RECURSIVE CSSPageDescriptors_read(_, _, _)
+RECURSIVE CSSPageDescriptors_write(_, _, _, _)
+RECURSIVE CSSPositionTryDescriptors_read(_, _, _)
+RECURSIVE CSSPositionTryDescriptors_write(_, _, _, _)
+RECURSIVE CssTreeOf(_, _)
+RECURSIVE CssTreesOf(_, _)
+RECURSIVE CssRegister(_, _)
+RECURSIVE CssEntry(_, _, _, _)
+RECURSIVE CssLed(_)
+RECURSIVE CssLaidEach(_, _, _)
+RECURSIVE CssLaid(_, _, _)
+RECURSIVE CssTypeIn(_)
+RECURSIVE CssIndexed(_)
+RECURSIVE CssForType(_, _)
+RECURSIVE CssRootsOf(_, _, _)
+RECURSIVE CssLaidRoot(_, _, _)
+RECURSIVE CssIsPreferred(_, _, _)
+RECURSIVE CssReady(_, _)
+RECURSIVE CssViewOf(_, _)
+RECURSIVE CssPixels(_)
+RECURSIVE CssInlineOf(_, _)
+RECURSIVE CssNamesHost(_)
+RECURSIVE CssDepth(_, _)
+RECURSIVE CssAncestors(_, _)
+RECURSIVE CssSpan(_, _, _, _)
+RECURSIVE CssScopeNear(_, _, _, _)
+RECURSIVE CssApplies(_, _, _, _, _)
+RECURSIVE CssContained(_, _, _)
+RECURSIVE CssBase(_, _, _)
+RECURSIVE CssMatchesOf(_, _, _)
+RECURSIVE CssSlottedOf(_, _, _, _)
+RECURSIVE CssPartsOf(_, _, _, _, _)
+RECURSIVE CssKeyOf(_, _)
+RECURSIVE CssCandidates(_, _)
+RECURSIVE CssSides(_, _)
+RECURSIVE CssPhysical(_, _)
+RECURSIVE CssWritingSides(_, _, _)
+RECURSIVE CssPhysicalName(_, _, _, _)
+RECURSIVE CssSameNames(_, _, _, _)
+RECURSIVE CssFine(_)
+RECURSIVE CssUnfit(_)
+RECURSIVE CssSubstituted(_, _, _, _, _)
+RECURSIVE CssSubstitute(_, _, _, _, _)
+RECURSIVE CssAttrValue(_, _, _, _, _, _, _)
+RECURSIVE CssIfValue(_, _, _, _, _)
+RECURSIVE WebTokenSplit(_, _)
+RECURSIVE CssSplitAt(_, _, _, _, _)
+RECURSIVE CssStyleQuery(_, _, _, _)
+RECURSIVE CssSyntaxOf(_)
+RECURSIVE CssRegistration(_, _)
+RECURSIVE CssIsRegistrable(_)
+RECURSIVE CssIsInitial(_, _)
+RECURSIVE CSS_registerProperty(_, _, _)
+RECURSIVE CssCustomOf(_, _, _, _, _)
+RECURSIVE CssTyped(_, _, _, _, _)
+RECURSIVE CssCustomText(_, _, _, _)
+RECURSIVE CssSettled(_)
+RECURSIVE CssParentOf(_, _)
+RECURSIVE CssRootOf(_, _)
+RECURSIVE CssComputed(_, _, _, _)
+RECURSIVE CssSystemFont(_)
+RECURSIVE CssPartsOfText(_, _)
+RECURSIVE CssComputedText(_, _, _, _, _)
+RECURSIVE CssTreeUnits(_)
+RECURSIVE CssPartUnits(_)
+RECURSIVE CssPixelsOf(_)
+RECURSIVE CssFontSize(_, _, _)
+RECURSIVE CssLineHeight(_, _, _)
+RECURSIVE CssUnitSize(_, _, _, _, _)
+RECURSIVE CssPartsComputed(_, _, _, _, _)
+RECURSIVE CssIsLength(_)
+RECURSIVE CssEachComputed(_, _, _, _)
+RECURSIVE CssFunctionComputed(_)
+RECURSIVE CssIsLined(_)
+RECURSIVE CssAdjusted(_, _, _, _, _)
+RECURSIVE CssSpecifiedWord(_, _, _, _)
+RECURSIVE CssSubstitutedWord(_, _, _, _, _)
+RECURSIVE CssIsBlockified(_, _, _)
+RECURSIVE CssBoxParent(_, _, _)
+RECURSIVE CssBlockOf(_)
+RECURSIVE CssContainerMet(_, _, _)
+RECURSIVE CssContainerTest(_, _, _, _)
+RECURSIVE CssHasBox(_, _, _)
+RECURSIVE CssIsShown(_, _, _)
+RECURSIVE CssResolved(_, _, _, _)
+RECURSIVE CssSortedNames(_)
+RECURSIVE CssStyledOf(_, _)
+RECURSIVE CssHasStyle(_, _)
+RECURSIVE CssCustomNames(_, _, _)
+RECURSIVE CssComputedGet(_, _, _)
+RECURSIVE CssComputedList(_, _)
+RECURSIVE Window_getComputedStyle(_, _, _)
+RECURSIVE WebLegacyColor(_)
+RECURSIVE WebDimension(_)
+RECURSIVE WebSkipSpace(_, _)
+RECURSIVE CssHints(_, _)
+RECURSIVE CssSvgHints(_, _)
+RECURSIVE SvgHintTransform(_)
+RECURSIVE CssEdges(_)
+RECURSIVE CssHtmlHints(_, _)
+RECURSIVE WebClosestHtml(_, _, _)
+RECURSIVE CssFontHint(_)
 
 WebInterfaces ==
   << [name |-> "ANGLE_instanced_arrays", units |-> N("ANGLE_instanced_arrays"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
@@ -21749,8 +22056,8 @@ WebStyleList ==
      <<N("stroke-width"), [syntax |-> [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "line-width", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "number", least |-> Absent, most |-> Absent]>>], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("1px"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("tab-size"), [syntax |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "number", least |-> N("0"), most |-> Absent], [k |-> "type", name |-> "length", least |-> N("0"), most |-> Absent]>>], initial |-> N("8"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("table-layout"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("fixed")}], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("text-align"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("start"), N("end"), N("left"), N("right"), N("center"), N("justify"), N("match-parent"), N("justify-all")}], [k |-> "type", name |-> "string", least |-> Absent, most |-> Absent]>>], initial |-> N("start"), isInherited |-> TRUE, subs |-> <<N("text-align-last")>>, longhands |-> <<N("text-align-last")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("text-align-last"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("start"), N("end"), N("left"), N("right"), N("center"), N("justify"), N("match-parent")}], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("text-align")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("text-align"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("start"), N("end"), N("left"), N("right"), N("center"), N("justify"), N("match-parent"), N("justify-all")}], [k |-> "type", name |-> "string", least |-> Absent, most |-> Absent]>>], initial |-> N("start"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("text-align-last"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("start"), N("end"), N("left"), N("right"), N("center"), N("justify"), N("match-parent")}], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("text-anchor"), [syntax |-> [k |-> "words", words |-> {N("start"), N("middle"), N("end")}], initial |-> N("start"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("text-autospace"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal"), N("auto")}], [k |-> "type", name |-> "autospace", least |-> Absent, most |-> Absent]>>], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("text-box"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "some", items |-> <<[k |-> "property", name |-> N("text-box-trim")], [k |-> "property", name |-> N("text-box-edge")]>>]>>], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
@@ -24234,7 +24541,58 @@ CssTypeList ==
      <<"text-edge", [k |-> "one", items |-> <<[k |-> "words", words |-> {N("text"), N("ideographic"), N("ideographic-ink")}], [k |-> "sequence", items |-> <<[k |-> "words", words |-> {N("text"), N("ideographic"), N("ideographic-ink"), N("cap"), N("ex")}], [k |-> "words", words |-> {N("text"), N("ideographic"), N("ideographic-ink"), N("alphabetic")}]>>]>>]>>,
      <<"shadow", [k |-> "all", items |-> <<[k |-> "repeat", item |-> [k |-> "type", name |-> "color", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "type", name |-> "length", least |-> Absent, most |-> Absent], least |-> 2, most |-> 2, isComma |-> FALSE], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "type", name |-> "length", least |-> N("0"), most |-> Absent], [k |-> "repeat", item |-> [k |-> "type", name |-> "length", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>], least |-> 0, most |-> 1, isComma |-> FALSE]>>], [k |-> "repeat", item |-> [k |-> "words", words |-> {N("inset")}], least |-> 0, most |-> 1, isComma |-> FALSE]>>]>>,
      <<"'white-space-trim'", [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "some", items |-> <<[k |-> "words", words |-> {N("discard-before")}], [k |-> "words", words |-> {N("discard-after")}], [k |-> "words", words |-> {N("discard-inner")}]>>]>>]>>,
-     <<"animateable-feature", [k |-> "one", items |-> <<[k |-> "words", words |-> {N("scroll-position"), N("contents")}], [k |-> "type", name |-> "custom-ident", least |-> Absent, most |-> Absent]>>]>> >>
+     <<"animateable-feature", [k |-> "one", items |-> <<[k |-> "words", words |-> {N("scroll-position"), N("contents")}], [k |-> "type", name |-> "custom-ident", least |-> Absent, most |-> Absent]>>]>>,
+     <<"symbol", [k |-> "one", items |-> <<[k |-> "type", name |-> "string", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "image", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "custom-ident", least |-> Absent, most |-> Absent]>>]>>,
+     <<"'font-width'", [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal"), N("ultra-condensed"), N("extra-condensed"), N("condensed"), N("semi-condensed"), N("semi-expanded"), N("expanded"), N("extra-expanded"), N("ultra-expanded")}], [k |-> "type", name |-> "percentage", least |-> N("0"), most |-> Absent]>>]>>,
+     <<"page-size", [k |-> "words", words |-> {N("a5"), N("a4"), N("a3"), N("b5"), N("b4"), N("jis-b5"), N("jis-b4"), N("letter"), N("legal"), N("ledger")}]>>,
+     <<"view-transition-type", [k |-> "type", name |-> "custom-ident", least |-> Absent, most |-> Absent]>> >>
+CssDescriptorList ==
+  << <<"@color-profile", HtmlTable(<<<<N("components"), [k |-> "repeat", item |-> [k |-> "type", name |-> "ident", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE]>>,
+       <<N("rendering-intent"), [k |-> "words", words |-> {N("relative-colorimetric"), N("absolute-colorimetric"), N("perceptual"), N("saturation")}]>>,
+       <<N("src"), [k |-> "type", name |-> "url", least |-> Absent, most |-> Absent]>>>>, 1, 3)>>,
+     <<"@counter-style", HtmlTable(<<<<N("additive-symbols"), [k |-> "repeat", item |-> [k |-> "all", items |-> <<[k |-> "type", name |-> "integer", least |-> N("0"), most |-> Absent], [k |-> "type", name |-> "symbol", least |-> Absent, most |-> Absent]>>], least |-> 1, most |-> 1000, isComma |-> TRUE]>>,
+       <<N("fallback"), [k |-> "type", name |-> "counter-style-name", least |-> Absent, most |-> Absent]>>,
+       <<N("negative"), [k |-> "sequence", items |-> <<[k |-> "type", name |-> "symbol", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "type", name |-> "symbol", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>]>>,
+       <<N("pad"), [k |-> "all", items |-> <<[k |-> "type", name |-> "integer", least |-> N("0"), most |-> Absent], [k |-> "type", name |-> "symbol", least |-> Absent, most |-> Absent]>>]>>,
+       <<N("prefix"), [k |-> "type", name |-> "symbol", least |-> Absent, most |-> Absent]>>,
+       <<N("range"), [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "repeat", item |-> [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("infinite")}], [k |-> "type", name |-> "integer", least |-> Absent, most |-> Absent]>>], least |-> 2, most |-> 2, isComma |-> FALSE], least |-> 1, most |-> 1000, isComma |-> TRUE]>>]>>,
+       <<N("speak-as"), [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto"), N("bullets"), N("numbers"), N("words"), N("spell-out")}], [k |-> "type", name |-> "counter-style-name", least |-> Absent, most |-> Absent]>>]>>,
+       <<N("suffix"), [k |-> "type", name |-> "symbol", least |-> Absent, most |-> Absent]>>,
+       <<N("symbols"), [k |-> "repeat", item |-> [k |-> "type", name |-> "symbol", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> FALSE]>>,
+       <<N("system"), [k |-> "one", items |-> <<[k |-> "words", words |-> {N("cyclic"), N("numeric"), N("alphabetic"), N("symbolic"), N("additive")}], [k |-> "sequence", items |-> <<[k |-> "words", words |-> {N("fixed")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "integer", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>], [k |-> "sequence", items |-> <<[k |-> "words", words |-> {N("extends")}], [k |-> "type", name |-> "counter-style-name", least |-> Absent, most |-> Absent]>>]>>]>>>>, 1, 10)>>,
+     <<"@font-face", HtmlTable(<<<<N("ascent-override"), [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "type", name |-> "percentage", least |-> N("0"), most |-> Absent]>>], least |-> 1, most |-> 2, isComma |-> FALSE]>>,
+       <<N("descent-override"), [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "type", name |-> "percentage", least |-> N("0"), most |-> Absent]>>], least |-> 1, most |-> 2, isComma |-> FALSE]>>,
+       <<N("font-display"), [k |-> "words", words |-> {N("auto"), N("block"), N("swap"), N("fallback"), N("optional")}]>>,
+       <<N("font-family"), [k |-> "type", name |-> "font-family-name", least |-> Absent, most |-> Absent]>>,
+       <<N("font-feature-settings"), [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "feature-tag-value", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE]>>]>>,
+       <<N("font-language-override"), [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "type", name |-> "string", least |-> Absent, most |-> Absent]>>]>>,
+       <<N("font-named-instance"), [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "string", least |-> Absent, most |-> Absent]>>]>>,
+       <<N("font-size"), [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "number", least |-> Absent, most |-> Absent], least |-> 1, most |-> 2, isComma |-> FALSE]>>]>>,
+       <<N("font-style"), [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto"), N("normal"), N("italic"), N("left"), N("right")}], [k |-> "sequence", items |-> <<[k |-> "words", words |-> {N("oblique")}], [k |-> "repeat", item |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "angle", least |-> Absent, most |-> Absent], least |-> 1, most |-> 2, isComma |-> FALSE], least |-> 0, most |-> 1, isComma |-> FALSE]>>]>>]>>,
+       <<N("font-variation-settings"), [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "type", name |-> "string", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "number", least |-> Absent, most |-> Absent]>>], least |-> 1, most |-> 1000, isComma |-> TRUE]>>]>>,
+       <<N("font-weight"), [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "font-weight-absolute", least |-> Absent, most |-> Absent], least |-> 1, most |-> 2, isComma |-> FALSE]>>]>>,
+       <<N("font-width"), [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "'font-width'", least |-> Absent, most |-> Absent], least |-> 1, most |-> 2, isComma |-> FALSE]>>]>>,
+       <<N("line-gap-override"), [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "type", name |-> "percentage", least |-> N("0"), most |-> Absent]>>], least |-> 1, most |-> 2, isComma |-> FALSE]>>,
+       <<N("size-adjust"), [k |-> "type", name |-> "percentage", least |-> N("0"), most |-> Absent]>>,
+       <<N("src"), [k |-> "type", name |-> "font-src-list", least |-> Absent, most |-> Absent]>>,
+       <<N("subscript-position-override"), [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal"), N("from-font")}], [k |-> "type", name |-> "percentage", least |-> Absent, most |-> Absent]>>], least |-> 1, most |-> 2, isComma |-> FALSE]>>,
+       <<N("subscript-size-override"), [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal"), N("from-font")}], [k |-> "type", name |-> "percentage", least |-> N("0"), most |-> Absent]>>], least |-> 1, most |-> 2, isComma |-> FALSE]>>,
+       <<N("superscript-position-override"), [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal"), N("from-font")}], [k |-> "type", name |-> "percentage", least |-> Absent, most |-> Absent]>>], least |-> 1, most |-> 2, isComma |-> FALSE]>>,
+       <<N("superscript-size-override"), [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal"), N("from-font")}], [k |-> "type", name |-> "percentage", least |-> N("0"), most |-> Absent]>>], least |-> 1, most |-> 2, isComma |-> FALSE]>>,
+       <<N("unicode-range"), [k |-> "repeat", item |-> [k |-> "type", name |-> "unicode-range-token", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE]>>>>, 1, 20)>>,
+     <<"@font-palette-values", HtmlTable(<<<<N("base-palette"), [k |-> "one", items |-> <<[k |-> "words", words |-> {N("light"), N("dark")}], [k |-> "type", name |-> "integer", least |-> N("0"), most |-> Absent]>>]>>,
+       <<N("font-family"), [k |-> "repeat", item |-> [k |-> "type", name |-> "font-family-name", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE]>>,
+       <<N("override-colors"), [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "type", name |-> "integer", least |-> N("0"), most |-> Absent], [k |-> "type", name |-> "color", least |-> Absent, most |-> Absent]>>], least |-> 1, most |-> 1000, isComma |-> TRUE]>>>>, 1, 3)>>,
+     <<"@page", HtmlTable(<<<<N("bleed"), [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "type", name |-> "length", least |-> Absent, most |-> Absent]>>]>>,
+       <<N("marks"), [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "some", items |-> <<[k |-> "words", words |-> {N("crop")}], [k |-> "words", words |-> {N("cross")}]>>]>>]>>,
+       <<N("page-margin-safety"), [k |-> "words", words |-> {N("none"), N("clamp"), N("add")}]>>,
+       <<N("page-orientation"), [k |-> "words", words |-> {N("upright"), N("rotate-left"), N("rotate-right")}]>>,
+       <<N("size"), [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "length", least |-> N("0"), most |-> Absent], least |-> 1, most |-> 2, isComma |-> FALSE], [k |-> "some", items |-> <<[k |-> "type", name |-> "page-size", least |-> Absent, most |-> Absent], [k |-> "words", words |-> {N("portrait"), N("landscape")}]>>]>>]>>>>, 1, 5)>>,
+     <<"@property", HtmlTable(<<<<N("inherits"), [k |-> "words", words |-> {N("true"), N("false")}]>>,
+       <<N("initial-value"), [k |-> "repeat", item |-> [k |-> "type", name |-> "declaration-value", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE]>>,
+       <<N("syntax"), [k |-> "type", name |-> "string", least |-> Absent, most |-> Absent]>>>>, 1, 3)>>,
+     <<"@view-transition", HtmlTable(<<<<N("navigation"), [k |-> "words", words |-> {N("auto"), N("none")}]>>,
+       <<N("types"), [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "view-transition-type", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> FALSE]>>]>>>>, 1, 2)>> >>
 CssFunctionList ==
   << <<"linear()", [k |-> "function", name |-> N("linear"), shown |-> N("linear"), item |-> [k |-> "repeat", item |-> [k |-> "all", items |-> <<[k |-> "type", name |-> "number", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "type", name |-> "percentage", least |-> Absent, most |-> Absent], least |-> 0, most |-> 2, isComma |-> FALSE]>>], least |-> 1, most |-> 1000, isComma |-> TRUE]]>>,
      <<"cubic-bezier()", [k |-> "function", name |-> N("cubic-bezier"), shown |-> N("cubic-bezier"), item |-> [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "type", name |-> "number", least |-> N("0"), most |-> N("1")], [k |-> "char", v |-> 44], [k |-> "type", name |-> "number", least |-> Absent, most |-> Absent]>>], least |-> 2, most |-> 2, isComma |-> TRUE]]>>,
@@ -24332,6 +24690,10 @@ CssFunctionList ==
      <<"ray()", [k |-> "function", name |-> N("ray"), shown |-> N("ray"), item |-> [k |-> "all", items |-> <<[k |-> "type", name |-> "angle", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "type", name |-> "ray-size", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "repeat", item |-> [k |-> "words", words |-> {N("contain")}], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "words", words |-> {N("at")}], [k |-> "type", name |-> "position", least |-> Absent, most |-> Absent]>>], least |-> 0, most |-> 1, isComma |-> FALSE]>>]]>>,
      <<"running()", [k |-> "function", name |-> N("running"), shown |-> N("running"), item |-> [k |-> "type", name |-> "custom-ident", least |-> Absent, most |-> Absent]]>>,
      <<"fade()", [k |-> "function", name |-> N("fade"), shown |-> N("fade"), item |-> [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent]]>> >>
+CssHtmlSheet == N("@namespace \"http://www.w3.org/1999/xhtml\"; area, base, basefont, datalist, head, link, meta, noembed, noframes, param, rp, script, style, template, title { display: none; } [hidden]:not([hidden=until-found i]):not(embed) { display: none; } [hidden=until-found i]:not(embed) { content-visibility: hidden; } embed[hidden] { display: inline; height: 0; width: 0; } input[type=hidden i] { display: none !important; } @media (scripting) { noscript { display: none !important; } } html, body { display: block; } address, blockquote, center, dialog, div, figure, figcaption, footer, form, header, hr, legend, listing, main, p, plaintext, pre, search, xmp { display: block; } blockquote, figure, listing, p, plaintext, pre, xmp { margin-block: 1em; } blockquote, figure { margin-inline: 40px; } address { font-style: italic; } listing, plaintext, pre, xmp { font-family: monospace; white-space: pre; } dialog:not([open]) { display: none; } dialog { position: absolute; inset-inline-start: 0; inset-inline-end: 0; width: fit-content; height: fit-content; margin: auto; border: solid; padding: 1em; background-color: Canvas; color: CanvasText; } dialog:modal { position: fixed; overflow: auto; inset-block: 0; max-width: calc(100% - 6px - 2em); max-height: calc(100% - 6px - 2em); } dialog::backdrop { background: rgba(0,0,0,0.1); } [popover]:not(:popover-open):not(dialog[open]) { display:none; } dialog:popover-open { display:block; } [popover] { position: fixed; inset: 0; width: fit-content; height: fit-content; margin: auto; border: solid; padding: 0.25em; overflow: auto; color: CanvasText; background-color: Canvas; } :popover-open::backdrop { position: fixed; inset: 0; pointer-events: none !important; background-color: transparent; } slot { display: contents; } cite, dfn, em, i, var { font-style: italic; } b, strong { font-weight: bolder; } code, kbd, samp, tt { font-family: monospace; } big { font-size: larger; } small { font-size: smaller; } sub { vertical-align: sub; } sup { vertical-align: super; } sub, sup { line-height: normal; font-size: smaller; } ruby { display: ruby; } rt { display: ruby-text; } :link { color: LinkText; } :visited { color: VisitedText; } :any-link:active { color: ActiveText; } :any-link { text-decoration: underline; cursor: pointer; } :focus-visible { outline: auto; } mark { background: yellow; color: black; } abbr[title], acronym[title] { text-decoration: dotted underline; } ins, u { text-decoration: underline; } del, s, strike { text-decoration: line-through; } q::before { content: open-quote; } q::after { content: close-quote; } br { display-outside: newline; } nobr { white-space: nowrap; } wbr { display-outside: break-opportunity; } nobr wbr { white-space: normal; } [dir]:dir(ltr), bdi:dir(ltr), input[type=tel i]:dir(ltr) { direction: ltr; } [dir]:dir(rtl), bdi:dir(rtl) { direction: rtl; } address, blockquote, center, div, figure, figcaption, footer, form, header, hr, legend, listing, main, p, plaintext, pre, summary, xmp, article, aside, :heading, hgroup, nav, search, section, table, caption, colgroup, col, thead, tbody, tfoot, tr, td, th, dir, dd, dl, dt, menu, ol, ul, li, bdi, output, [dir=ltr i], [dir=rtl i], [dir=auto i] { unicode-bidi: isolate; } bdo, bdo[dir] { unicode-bidi: isolate-override; } input[dir=auto i]:is([type=search i], [type=tel i], [type=url i], [type=email i]), textarea[dir=auto i], pre[dir=auto i] { unicode-bidi: plaintext; } article, aside, :heading, hgroup, nav, section { display: block; } :heading { font-weight: bold; } :heading(1) { margin-block: 0.67em; font-size: 2em; } :heading(2) { margin-block: 0.83em; font-size: 1.5em; } :heading(3) { margin-block: 1em; font-size: 1.17em; } :heading(4) { margin-block: 1.33em; font-size: 1em; } :heading(5) { margin-block: 1.67em; font-size: 0.83em; } :heading(6, 7, 8, 9) { margin-block: 2.33em; font-size: 0.67em; } dir, dd, dl, dt, menu, ol, ul { display: block; } li { display: list-item; text-align: match-parent; } dir, dl, menu, ol, ul { margin-block: 1em; } :is(dir, dl, menu, ol, ul) :is(dir, dl, menu, ol, ul) { margin-block: 0; } dd { margin-inline-start: 40px; } dir, menu, ol, ul { padding-inline-start: 40px; } ol, ul, menu { counter-reset: list-item; } ol { list-style-type: decimal; } dir, menu, ul { list-style-type: disc; } :is(dir, menu, ol, ul) :is(dir, menu, ul) { list-style-type: circle; } :is(dir, menu, ol, ul) :is(dir, menu, ol, ul) :is(dir, menu, ul) { list-style-type: square; } table { display: table; } caption { display: table-caption; } colgroup, colgroup[hidden] { display: table-column-group; } col, col[hidden] { display: table-column; } thead, thead[hidden] { display: table-header-group; } tbody, tbody[hidden] { display: table-row-group; } tfoot, tfoot[hidden] { display: table-footer-group; } tr, tr[hidden] { display: table-row; } td, th { display: table-cell; } colgroup[hidden], col[hidden], thead[hidden], tbody[hidden], tfoot[hidden], tr[hidden] { visibility: collapse; } table { box-sizing: border-box; border-spacing: 2px; border-collapse: separate; text-indent: initial; } td, th { padding: 1px; } th { font-weight: bold; } caption { text-align: center; } thead, tbody, tfoot, table > tr { vertical-align: middle; } tr, td, th { vertical-align: inherit; } thead, tbody, tfoot, tr { border-color: inherit; } table[rules=none i], table[rules=groups i], table[rules=rows i], table[rules=cols i], table[rules=all i], table[frame=void i], table[frame=above i], table[frame=below i], table[frame=hsides i], table[frame=lhs i], table[frame=rhs i], table[frame=vsides i], table[frame=box i], table[frame=border i], table[rules=none i] > tr > td, table[rules=none i] > tr > th, table[rules=groups i] > tr > td, table[rules=groups i] > tr > th, table[rules=rows i] > tr > td, table[rules=rows i] > tr > th, table[rules=cols i] > tr > td, table[rules=cols i] > tr > th, table[rules=all i] > tr > td, table[rules=all i] > tr > th, table[rules=none i] > thead > tr > td, table[rules=none i] > thead > tr > th, table[rules=groups i] > thead > tr > td, table[rules=groups i] > thead > tr > th, table[rules=rows i] > thead > tr > td, table[rules=rows i] > thead > tr > th, table[rules=cols i] > thead > tr > td, table[rules=cols i] > thead > tr > th, table[rules=all i] > thead > tr > td, table[rules=all i] > thead > tr > th, table[rules=none i] > tbody > tr > td, table[rules=none i] > tbody > tr > th, table[rules=groups i] > tbody > tr > td, table[rules=groups i] > tbody > tr > th, table[rules=rows i] > tbody > tr > td, table[rules=rows i] > tbody > tr > th, table[rules=cols i] > tbody > tr > td, table[rules=cols i] > tbody > tr > th, table[rules=all i] > tbody > tr > td, table[rules=all i] > tbody > tr > th, table[rules=none i] > tfoot > tr > td, table[rules=none i] > tfoot > tr > th, table[rules=groups i] > tfoot > tr > td, table[rules=groups i] > tfoot > tr > th, table[rules=rows i] > tfoot > tr > td, table[rules=rows i] > tfoot > tr > th, table[rules=cols i] > tfoot > tr > td, table[rules=cols i] > tfoot > tr > th, table[rules=all i] > tfoot > tr > td, table[rules=all i] > tfoot > tr > th { border-color: black; } input, button, textarea { letter-spacing: initial; word-spacing: initial; line-height: initial; } input, select, button, textarea { text-transform: initial; text-indent: initial; text-shadow: initial; appearance: auto; } input:not([type=range i], [type=checkbox i], [type=radio i]) { overflow: clip !important; overflow-clip-margin: 0 !important; } input[type=image i] { overflow-clip-margin: content-box !important; } input, select, textarea { text-align: initial; } :autofill { field-sizing: fixed !important; } input:is([type=reset i], [type=button i], [type=submit i]), button { text-align: center; } input, button { display: inline-block; } input[type=hidden i], input[type=file i], input[type=image i] { appearance: none; } input:is([type=radio i], [type=checkbox i], [type=reset i], [type=button i], [type=submit i], [type=color i], [type=search i]), select, button { box-sizing: border-box; } textarea { white-space: pre-wrap; } input:not([type=file i], [type=range i], [type=checkbox i], [type=radio i]) { align-content: unsafe center; } button, ::file-selector-button, input:is([type=color i], [type=reset i], [type=button i], [type=submit i]) { align-content: center; } hr { color: gray; border-style: inset; border-width: 1px; margin-block: 0.5em; margin-inline: auto; overflow: hidden; } iframe { border: 2px inset; } video { object-fit: contain; } img:is([sizes=\"auto\" i], [sizes^=\"auto,\" i]) { contain: size !important; contain-intrinsic-size: 300px 150px; } details, summary { display: block; } details > summary:first-of-type { display: list-item; counter-increment: list-item 0; list-style: disclosure-closed inside; } details[open] > summary:first-of-type { list-style-type: disclosure-open; } marquee { display: inline-block; text-align: initial; overflow: hidden !important; } option { display: block; } optgroup { display: block; font-weight: bolder; } select selectedcontent > option:not(:checked) { display: none; } select { align-content: center; } select { letter-spacing: initial; word-spacing: initial; line-height: initial; } select { display: inline-block; } :is(table, thead, tbody, tfoot, tr) > form { display: none !important; } ")
+CssQuirksSheet == N("@namespace \"http://www.w3.org/1999/xhtml\"; form { margin-block-end: 1em; } li { list-style-position: inside; } li :is(dir, menu, ol, ul) { list-style-position: outside; } :is(dir, menu, ol, ul) :is(dir, menu, ol, ul, li) { list-style-position: unset; } table { font-weight: initial; font-style: initial; font-variant: initial; font-size: initial; line-height: initial; white-space: initial; text-align: initial; } input:not([type=image i]), textarea { box-sizing: border-box; } img[align=left i] { margin-right: 3px; } img[align=right i] { margin-left: 3px; } ")
+CssHintSheet == N("@namespace \"http://www.w3.org/1999/xhtml\"; pre[wrap] { white-space: pre-wrap; } br[clear=left i] { clear: left; } br[clear=right i] { clear: right; } br[clear=all i], br[clear=both i] { clear: both; } ol[type=\"1\"], li[type=\"1\"] { list-style-type: decimal; } ol[type=a s], li[type=a s] { list-style-type: lower-alpha; } ol[type=A s], li[type=A s] { list-style-type: upper-alpha; } ol[type=i s], li[type=i s] { list-style-type: lower-roman; } ol[type=I s], li[type=I s] { list-style-type: upper-roman; } ul[type=none i], li[type=none i] { list-style-type: none; } ul[type=disc i], li[type=disc i] { list-style-type: disc; } ul[type=circle i], li[type=circle i] { list-style-type: circle; } ul[type=square i], li[type=square i] { list-style-type: square; } table[align=left i] { float: left; } table[align=right i] { float: right; } table[align=center i] { margin-inline: auto; } thead[align=absmiddle i], tbody[align=absmiddle i], tfoot[align=absmiddle i], tr[align=absmiddle i], td[align=absmiddle i], th[align=absmiddle i] { text-align: center; } caption[align=bottom i] { caption-side: bottom; } p[align=left i], h1[align=left i], h2[align=left i], h3[align=left i], h4[align=left i], h5[align=left i], h6[align=left i] { text-align: left; } p[align=right i], h1[align=right i], h2[align=right i], h3[align=right i], h4[align=right i], h5[align=right i], h6[align=right i] { text-align: right; } p[align=center i], h1[align=center i], h2[align=center i], h3[align=center i], h4[align=center i], h5[align=center i], h6[align=center i] { text-align: center; } p[align=justify i], h1[align=justify i], h2[align=justify i], h3[align=justify i], h4[align=justify i], h5[align=justify i], h6[align=justify i] { text-align: justify; } thead[valign=top i], tbody[valign=top i], tfoot[valign=top i], tr[valign=top i], td[valign=top i], th[valign=top i] { vertical-align: top; } thead[valign=middle i], tbody[valign=middle i], tfoot[valign=middle i], tr[valign=middle i], td[valign=middle i], th[valign=middle i] { vertical-align: middle; } thead[valign=bottom i], tbody[valign=bottom i], tfoot[valign=bottom i], tr[valign=bottom i], td[valign=bottom i], th[valign=bottom i] { vertical-align: bottom; } thead[valign=baseline i], tbody[valign=baseline i], tfoot[valign=baseline i], tr[valign=baseline i], td[valign=baseline i], th[valign=baseline i] { vertical-align: baseline; } td[nowrap], th[nowrap] { white-space: nowrap; } table[rules=none i], table[rules=groups i], table[rules=rows i], table[rules=cols i], table[rules=all i] { border-style: hidden; border-collapse: collapse; } table[border] { border-style: outset; } table[frame=void i] { border-style: hidden; } table[frame=above i] { border-style: outset hidden hidden hidden; } table[frame=below i] { border-style: hidden hidden outset hidden; } table[frame=hsides i] { border-style: outset hidden outset hidden; } table[frame=lhs i] { border-style: hidden hidden hidden outset; } table[frame=rhs i] { border-style: hidden outset hidden hidden; } table[frame=vsides i] { border-style: hidden outset; } table[frame=box i], table[frame=border i] { border-style: outset; } table[border] > tr > td, table[border] > tr > th, table[border] > thead > tr > td, table[border] > thead > tr > th, table[border] > tbody > tr > td, table[border] > tbody > tr > th, table[border] > tfoot > tr > td, table[border] > tfoot > tr > th { border-width: 1px; border-style: inset; } table[rules=none i] > tr > td, table[rules=none i] > tr > th, table[rules=none i] > thead > tr > td, table[rules=none i] > thead > tr > th, table[rules=none i] > tbody > tr > td, table[rules=none i] > tbody > tr > th, table[rules=none i] > tfoot > tr > td, table[rules=none i] > tfoot > tr > th, table[rules=groups i] > tr > td, table[rules=groups i] > tr > th, table[rules=groups i] > thead > tr > td, table[rules=groups i] > thead > tr > th, table[rules=groups i] > tbody > tr > td, table[rules=groups i] > tbody > tr > th, table[rules=groups i] > tfoot > tr > td, table[rules=groups i] > tfoot > tr > th, table[rules=rows i] > tr > td, table[rules=rows i] > tr > th, table[rules=rows i] > thead > tr > td, table[rules=rows i] > thead > tr > th, table[rules=rows i] > tbody > tr > td, table[rules=rows i] > tbody > tr > th, table[rules=rows i] > tfoot > tr > td, table[rules=rows i] > tfoot > tr > th { border-width: 1px; border-style: none; } table[rules=cols i] > tr > td, table[rules=cols i] > tr > th, table[rules=cols i] > thead > tr > td, table[rules=cols i] > thead > tr > th, table[rules=cols i] > tbody > tr > td, table[rules=cols i] > tbody > tr > th, table[rules=cols i] > tfoot > tr > td, table[rules=cols i] > tfoot > tr > th { border-width: 1px; border-block-style: none; border-inline-style: solid; } table[rules=all i] > tr > td, table[rules=all i] > tr > th, table[rules=all i] > thead > tr > td, table[rules=all i] > thead > tr > th, table[rules=all i] > tbody > tr > td, table[rules=all i] > tbody > tr > th, table[rules=all i] > tfoot > tr > td, table[rules=all i] > tfoot > tr > th { border-width: 1px; border-style: solid; } table[rules=groups i] > colgroup { border-inline-width: 1px; border-inline-style: solid; } table[rules=groups i] > thead, table[rules=groups i] > tbody, table[rules=groups i] > tfoot { border-block-width: 1px; border-block-style: solid; } table[rules=rows i] > tr, table[rules=rows i] > thead > tr, table[rules=rows i] > tbody > tr, table[rules=rows i] > tfoot > tr { border-block-width: 1px; border-block-style: solid; } hr[align=left i] { margin-left: 0; margin-right: auto; } hr[align=right i] { margin-left: auto; margin-right: 0; } hr[align=center i] { margin-left: auto; margin-right: auto; } hr[color], hr[noshade] { border-style: solid; } embed[align=left i], iframe[align=left i], img[align=left i], input[type=image i][align=left i], object[align=left i] { float: left; } embed[align=right i], iframe[align=right i], img[align=right i], input[type=image i][align=right i], object[align=right i] { float: right; } embed[align=top i], iframe[align=top i], img[align=top i], input[type=image i][align=top i], object[align=top i] { vertical-align: top; } embed[align=baseline i], iframe[align=baseline i], img[align=baseline i], input[type=image i][align=baseline i], object[align=baseline i] { vertical-align: baseline; } embed[align=texttop i], iframe[align=texttop i], img[align=texttop i], input[type=image i][align=texttop i], object[align=texttop i] { vertical-align: text-top; } embed[align=absmiddle i], iframe[align=absmiddle i], img[align=absmiddle i], input[type=image i][align=absmiddle i], object[align=absmiddle i], embed[align=abscenter i], iframe[align=abscenter i], img[align=abscenter i], input[type=image i][align=abscenter i], object[align=abscenter i] { vertical-align: middle; } embed[align=bottom i], iframe[align=bottom i], img[align=bottom i], input[type=image i][align=bottom i], object[align=bottom i] { vertical-align: bottom; } ")
+CssSvgSheet == N("@namespace \"http://www.w3.org/2000/svg\"; svg:not(:root), image, marker, pattern, symbol { overflow: hidden; } *:not(svg), *:not(foreignObject) > svg { transform-origin: 0 0; } :link, :visited { cursor: pointer; } :host(use) > symbol { display: inline !important; } defs, clipPath, mask, marker, desc, title, linearGradient, metadata, pattern, radialGradient, script, style, symbol { display: none !important; } ")
 WebParents == [name \in {WebInterfaces[i].name : i \in DOMAIN WebInterfaces} |->
                  LET i == CHOOSE i \in DOMAIN WebInterfaces : WebInterfaces[i].name = name IN WebInterfaces[i].parent]
 WebAncestors == [name \in DOMAIN WebParents |-> WebChain(name)]
@@ -24819,7 +25181,7 @@ CssPseudos == HtmlTable(<<
   <<N("out-of-range"), "out-of-range">>, <<N("paused"), "paused">>, <<N("picture-in-picture"), "picture-in-picture">>,
   <<N("placeholder-shown"), "placeholder-shown">>, <<N("playing"), "playing">>, <<N("popover-open"), "popover-open">>,
   <<N("read-only"), "read-only">>, <<N("read-write"), "read-write">>, <<N("user-invalid"), "user-invalid">>, <<N("user-valid"), "user-valid">>,
-  <<N("valid"), "valid">> >>, 1, 44)
+  <<N("valid"), "valid">>, <<N("heading"), "heading">> >>, 1, 45)
 CssFoldedValues ==
   {N("accept"), N("accept-charset"), N("align"), N("alink"), N("axis"), N("bgcolor"), N("charset"), N("checked"), N("clear"), N("codetype"),
    N("color"), N("compact"), N("declare"), N("defer"), N("dir"), N("direction"), N("disabled"), N("enctype"), N("face"), N("frame"),
@@ -25919,6 +26281,7 @@ WebStyles == HtmlTable(WebStyleList, 1, Len(WebStyleList))
 WebStyleGetters == HtmlTable(WebStyleGetterList, 1, Len(WebStyleGetterList))
 WebStyleSetters == HtmlTable(WebStyleSetterList, 1, Len(WebStyleSetterList))
 WebStyleWide == {N("inherit"), N("initial"), N("unset"), N("revert"), N("revert-layer")}
+CssNoFacts == [shorthands |-> <<>>, longhands |-> <<>>, resets |-> <<>>, group |-> <<>>, isLogical |-> FALSE]
 CssSubstitutions == {N("var"), N("env"), N("attr"), N("if"), N("inherit"), N("random-item")}
 CssPairs ==
   (N("gap") :> TRUE) @@ (N("pause") :> TRUE) @@ (N("place-content") :> TRUE) @@ (N("place-items") :> TRUE) @@ (N("place-self") :> TRUE)
@@ -26144,6 +26507,160 @@ PathQuadrature ==
   LET Node(text, weight, sign) == [t |-> NumMul(NumAdd(OneNum, NumMul(StrToNum(text), NumFromInt(sign))), PathHalf), w |-> NumMul(StrToNum(weight), PathHalf)] IN
   <<Node(N("0"), N("0.5688888888888889"), 1), Node(N("0.5384693101056831"), N("0.47862867049936647"), 1), Node(N("0.5384693101056831"), N("0.47862867049936647"), -1),
     Node(N("0.906179845938664"), N("0.23692688505618908"), 1), Node(N("0.906179845938664"), N("0.23692688505618908"), -1)>>
+CssContext == [names |-> <<>>, isBody |-> FALSE, isNested |-> FALSE, isMain |-> FALSE, at |-> <<>>]
+CssEmptyState == [main |-> <<>>, run |-> <<>>, rules |-> <<>>]
+CssConditional == {N("media"), N("supports"), N("container"), N("layer"), N("scope"), N("starting-style")}
+CssMargins ==
+  {N("top-left-corner"), N("top-left"), N("top-center"), N("top-right"), N("top-right-corner"), N("bottom-left-corner"), N("bottom-left"), N("bottom-center"), N("bottom-right"),
+   N("bottom-right-corner"), N("left-top"), N("left-middle"), N("left-bottom"), N("right-top"), N("right-middle"), N("right-bottom")}
+CssDescriptorTables == HtmlTable(CssDescriptorList, 1, Len(CssDescriptorList))
+CssFeatureKinds == {N("annotation"), N("ornaments"), N("stylistic"), N("swash"), N("character-variant"), N("styleset"), N("historical-forms")}
+CssCondition(ts, Test(_)) ==
+  LET ands == CssJoined(ts, N("and"))
+      ors == CssJoined(ts, N("or"))
+      isNegated == Len(ts) = 2 /\ CssIsWord(ts, 1, N("not"))
+      tests == [i \in DOMAIN ts |-> IF ts[i].t \in {"block", "function"} THEN Test(ts[i]) ELSE Absent]
+      Tests(from) == [i \in 1..((Len(ts) + 1) \div 2) |-> tests[2 * i - 1]]
+      IsWell(list) == \A i \in DOMAIN list : list[i] # Absent
+  IN CASE ts = <<>> -> Absent
+       [] isNegated -> IF tests[2] = Absent THEN Absent ELSE CssNot(tests[2])
+       [] ands # Absent -> IF IsWell(Tests(ands)) THEN CssAnd(Tests(ands)) ELSE Absent
+       [] ors # Absent -> IF IsWell(Tests(ors)) THEN CssOr(Tests(ors)) ELSE Absent
+       [] OTHER -> Absent
+CssViewport == <<NumFromInt(800), NumFromInt(600)>>
+CssMediaWords ==
+  (N("orientation") :> <<{N("portrait"), N("landscape")}, {N("landscape")}>>) @@ (N("hover") :> <<{N("none"), N("hover")}, {N("hover")}>>) @@ (N("any-hover") :> <<{N("none"), N("hover")}, {N("hover")}>>)
+  @@ (N("pointer") :> <<{N("none"), N("coarse"), N("fine")}, {N("fine")}>>) @@ (N("any-pointer") :> <<{N("none"), N("coarse"), N("fine")}, {N("fine")}>>)
+  @@ (N("prefers-color-scheme") :> <<{N("light"), N("dark")}, {N("light")}>>) @@ (N("prefers-reduced-motion") :> <<{N("no-preference"), N("reduce")}, {N("no-preference")}>>)
+  @@ (N("prefers-reduced-transparency") :> <<{N("no-preference"), N("reduce")}, {N("no-preference")}>>) @@ (N("prefers-reduced-data") :> <<{N("no-preference"), N("reduce")}, {N("no-preference")}>>)
+  @@ (N("prefers-contrast") :> <<{N("no-preference"), N("more"), N("less"), N("custom")}, {N("no-preference")}>>) @@ (N("forced-colors") :> <<{N("none"), N("active")}, {N("none")}>>)
+  @@ (N("inverted-colors") :> <<{N("none"), N("inverted")}, {N("none")}>>) @@ (N("scripting") :> <<{N("none"), N("initial-only"), N("enabled")}, {N("enabled")}>>)
+  @@ (N("update") :> <<{N("none"), N("slow"), N("fast")}, {N("fast")}>>) @@ (N("overflow-block") :> <<{N("none"), N("scroll"), N("paged")}, {N("scroll")}>>)
+  @@ (N("overflow-inline") :> <<{N("none"), N("scroll")}, {N("scroll")}>>) @@ (N("color-gamut") :> <<{N("srgb"), N("p3"), N("rec2020")}, {N("srgb")}>>)
+  @@ (N("video-color-gamut") :> <<{N("srgb"), N("p3"), N("rec2020")}, {N("srgb")}>>) @@ (N("dynamic-range") :> <<{N("standard"), N("high")}, {N("standard")}>>)
+  @@ (N("video-dynamic-range") :> <<{N("standard"), N("high")}, {N("standard")}>>) @@ (N("scan") :> <<{N("interlace"), N("progressive")}, {}>>)
+  @@ (N("display-mode") :> <<{N("fullscreen"), N("standalone"), N("minimal-ui"), N("browser"), N("picture-in-picture")}, {N("browser")}>>)
+CssMediaSizes == CssMediaSizesIn(CssViewport)
+CssMediaRange(ts, marks, OpAt(_), view) ==
+  LET first == CHOOSE i \in marks : \A j \in marks : i <= j
+      last == CHOOSE i \in marks : \A j \in marks : i >= j
+      firstOp == OpAt(first)
+      lastOp == OpAt(last)
+      a == SubSeq(ts, 1, first - 1)
+      b == SubSeq(ts, first + Len(firstOp), IF first = last THEN Len(ts) ELSE last - 1)
+      c == SubSeq(ts, last + Len(lastOp), Len(ts))
+      IsName(list) == Len(list) = 1 /\ list[1].t = "ident" /\ WebLower(list[1].v) \in DOMAIN CssSizesOf(view)
+      nameList == IF IsName(a) THEN a ELSE b
+      name == WebLower(nameList[1].v)
+      kind == CssSizesOf(view)[name]
+      left == CssMediaSize(kind[1], a, view)
+      right == CssMediaSize(kind[1], IF first = last THEN b ELSE c, view)
+      Known(op) == op \in {N("<"), N("<="), N(">"), N(">="), N("=")}
+      Text(list) == SvgJoin(list, <<32>>)
+      Result(text, met) == [text |-> <<40>> \o text \o <<41>>, value |-> met]
+  IN CASE Cardinality(marks) > 2 \/ ~Known(firstOp) \/ ~Known(lastOp) \/ ~IsName(nameList) -> Absent
+       [] first = last /\ IsName(a) -> IF right = Absent THEN Absent ELSE Result(Text(<<name, firstOp, right.text>>), CssCompare(firstOp, kind[2], right.n))
+       [] first = last -> IF left = Absent THEN Absent ELSE Result(Text(<<left.text, firstOp, name>>), CssCompare(firstOp, left.n, kind[2]))
+       [] ~IsName(b) \/ left = Absent \/ right = Absent \/ firstOp[1] # lastOp[1] \/ firstOp = N("=") -> Absent
+       [] OTHER -> Result(Text(<<left.text, firstOp, name, lastOp, right.text>>), CssCompare(firstOp, left.n, kind[2]) /\ CssCompare(lastOp, kind[2], right.n))
+CssInterfaces ==
+  [style |-> "CSSStyleRule", media |-> "CSSMediaRule", supports |-> "CSSSupportsRule", container |-> "CSSContainerRule", layer |-> "CSSLayerBlockRule", layers |-> "CSSLayerStatementRule",
+   scope |-> "CSSScopeRule", starting |-> "CSSStartingStyleRule", import |-> "CSSImportRule", namespace |-> "CSSNamespaceRule", keyframes |-> "CSSKeyframesRule", keyframe |-> "CSSKeyframeRule",
+   page |-> "CSSPageRule", margin |-> "CSSMarginRule", property |-> "CSSPropertyRule", nested |-> "CSSNestedDeclarations"]
+  @@ ("font-face" :> "CSSFontFaceRule") @@ ("counter-style" :> "CSSCounterStyleRule") @@ ("position-try" :> "CSSPositionTryRule") @@ ("font-palette-values" :> "CSSFontPaletteValuesRule")
+  @@ ("font-feature-values" :> "CSSFontFeatureValuesRule") @@ ("view-transition" :> "CSSViewTransitionRule") @@ ("color-profile" :> "CSSColorProfileRule")
+CssTypeNumbers ==
+  [style |-> 1, import |-> 3, media |-> 4, page |-> 6, keyframes |-> 7, keyframe |-> 8, margin |-> 9, namespace |-> 10, supports |-> 12] @@ ("font-face" :> 5) @@ ("counter-style" :> 11) @@ ("font-feature-values" :> 14)
+CssEmptyLaid == [entries |-> <<>>, layers |-> <<>>, order |-> 0, facts |-> <<>>]
+CssOuterContext == [outer |-> Absent, layer |-> <<>>, scopes |-> <<>>, queries |-> <<>>, isScoped |-> FALSE, view |-> CssViewport]
+CssHtmlEntries == CssIndexed(CssHtmlSheet)
+CssQuirksEntries == CssIndexed(CssQuirksSheet)
+CssHintEntries == CssIndexed(CssHintSheet)
+CssSvgEntries == CssIndexed(CssSvgSheet)
+CssLogicalNames == {name \in DOMAIN WebStyles : WebStyles[name].isLogical /\ WebStyles[name].group # <<>> /\ WebStyles[name].longhands = <<>>}
+CssSyntaxNames ==
+  (N("length") :> "length") @@ (N("number") :> "number") @@ (N("percentage") :> "percentage") @@ (N("length-percentage") :> "length-percentage") @@ (N("string") :> "string") @@ (N("color") :> "color")
+  @@ (N("image") :> "image") @@ (N("url") :> "url") @@ (N("integer") :> "integer") @@ (N("angle") :> "angle") @@ (N("time") :> "time") @@ (N("resolution") :> "resolution")
+  @@ (N("transform-function") :> "transform-function") @@ (N("custom-ident") :> "custom-ident") @@ (N("transform-list") :> "transform-list")
+CssRelativeUnits == WebLengthUnits \ {N("px"), N("cm"), N("mm"), N("q"), N("in"), N("pt"), N("pc")}
+CssBorderSides == {N("border-top-width"), N("border-right-width"), N("border-bottom-width"), N("border-left-width")}
+CssThickness == (N("thin") :> 1) @@ (N("medium") :> 3) @@ (N("thick") :> 5)
+CssFontSizes == (N("xx-small") :> 9) @@ (N("x-small") :> 10) @@ (N("small") :> 13) @@ (N("medium") :> 16) @@ (N("large") :> 18) @@ (N("x-large") :> 24) @@ (N("xx-large") :> 32) @@ (N("xxx-large") :> 48)
+CssOpacities == {N("opacity"), N("fill-opacity"), N("stroke-opacity"), N("stop-opacity"), N("flood-opacity"), N("shape-image-threshold")}
+CssWidths ==
+  (N("ultra-condensed") :> N("50")) @@ (N("extra-condensed") :> N("62.5")) @@ (N("condensed") :> N("75")) @@ (N("semi-condensed") :> N("87.5")) @@ (N("normal") :> N("100")) @@ (N("semi-expanded") :> N("112.5"))
+  @@ (N("expanded") :> N("125")) @@ (N("extra-expanded") :> N("150")) @@ (N("ultra-expanded") :> N("200"))
+CssPlaceWords == (N("left") :> 0) @@ (N("top") :> 0) @@ (N("center") :> 50) @@ (N("right") :> 100) @@ (N("bottom") :> 100)
+CssColorProperties ==
+  {N("background-color"), N("border-top-color"), N("border-right-color"), N("border-bottom-color"), N("border-left-color"), N("caret-color"), N("color"), N("outline-color"), N("column-rule-color"),
+   N("text-decoration-color"), N("text-emphasis-color"), N("-webkit-text-fill-color"), N("-webkit-text-stroke-color"), N("flood-color"), N("lighting-color"), N("stop-color")}
+CssLaidOut ==
+  {N("width"), N("height"), N("margin-top"), N("margin-right"), N("margin-bottom"), N("margin-left"), N("padding-top"), N("padding-right"), N("padding-bottom"), N("padding-left"), N("top"), N("right"), N("bottom"), N("left")}
+CssComputedNames == LET names == {name \in DOMAIN WebStyles : WebStyles[name].longhands = <<>> /\ WebStyles[name].alias = <<>>} IN CssSortedNames(names)
+CssColorList ==
+  <<<<N("aliceblue"), N("f0f8ff")>>, <<N("antiquewhite"), N("faebd7")>>, <<N("aqua"), N("00ffff")>>, <<N("aquamarine"), N("7fffd4")>>, <<N("azure"), N("f0ffff")>>,
+     <<N("beige"), N("f5f5dc")>>, <<N("bisque"), N("ffe4c4")>>, <<N("black"), N("000000")>>, <<N("blanchedalmond"), N("ffebcd")>>, <<N("blue"), N("0000ff")>>,
+     <<N("blueviolet"), N("8a2be2")>>, <<N("brown"), N("a52a2a")>>, <<N("burlywood"), N("deb887")>>, <<N("cadetblue"), N("5f9ea0")>>,
+     <<N("chartreuse"), N("7fff00")>>, <<N("chocolate"), N("d2691e")>>, <<N("coral"), N("ff7f50")>>, <<N("cornflowerblue"), N("6495ed")>>,
+     <<N("cornsilk"), N("fff8dc")>>, <<N("crimson"), N("dc143c")>>, <<N("cyan"), N("00ffff")>>, <<N("darkblue"), N("00008b")>>, <<N("darkcyan"), N("008b8b")>>,
+     <<N("darkgoldenrod"), N("b8860b")>>, <<N("darkgray"), N("a9a9a9")>>, <<N("darkgreen"), N("006400")>>, <<N("darkgrey"), N("a9a9a9")>>,
+     <<N("darkkhaki"), N("bdb76b")>>, <<N("darkmagenta"), N("8b008b")>>, <<N("darkolivegreen"), N("556b2f")>>, <<N("darkorange"), N("ff8c00")>>,
+     <<N("darkorchid"), N("9932cc")>>, <<N("darkred"), N("8b0000")>>, <<N("darksalmon"), N("e9967a")>>, <<N("darkseagreen"), N("8fbc8f")>>,
+     <<N("darkslateblue"), N("483d8b")>>, <<N("darkslategray"), N("2f4f4f")>>, <<N("darkslategrey"), N("2f4f4f")>>, <<N("darkturquoise"), N("00ced1")>>,
+     <<N("darkviolet"), N("9400d3")>>, <<N("deeppink"), N("ff1493")>>, <<N("deepskyblue"), N("00bfff")>>, <<N("dimgray"), N("696969")>>,
+     <<N("dimgrey"), N("696969")>>, <<N("dodgerblue"), N("1e90ff")>>, <<N("firebrick"), N("b22222")>>, <<N("floralwhite"), N("fffaf0")>>,
+     <<N("forestgreen"), N("228b22")>>, <<N("fuchsia"), N("ff00ff")>>, <<N("gainsboro"), N("dcdcdc")>>, <<N("ghostwhite"), N("f8f8ff")>>, <<N("gold"), N("ffd700")>>,
+     <<N("goldenrod"), N("daa520")>>, <<N("gray"), N("808080")>>, <<N("green"), N("008000")>>, <<N("greenyellow"), N("adff2f")>>, <<N("grey"), N("808080")>>,
+     <<N("honeydew"), N("f0fff0")>>, <<N("hotpink"), N("ff69b4")>>, <<N("indianred"), N("cd5c5c")>>, <<N("indigo"), N("4b0082")>>, <<N("ivory"), N("fffff0")>>,
+     <<N("khaki"), N("f0e68c")>>, <<N("lavender"), N("e6e6fa")>>, <<N("lavenderblush"), N("fff0f5")>>, <<N("lawngreen"), N("7cfc00")>>,
+     <<N("lemonchiffon"), N("fffacd")>>, <<N("lightblue"), N("add8e6")>>, <<N("lightcoral"), N("f08080")>>, <<N("lightcyan"), N("e0ffff")>>,
+     <<N("lightgoldenrodyellow"), N("fafad2")>>, <<N("lightgray"), N("d3d3d3")>>, <<N("lightgreen"), N("90ee90")>>, <<N("lightgrey"), N("d3d3d3")>>,
+     <<N("lightpink"), N("ffb6c1")>>, <<N("lightsalmon"), N("ffa07a")>>, <<N("lightseagreen"), N("20b2aa")>>, <<N("lightskyblue"), N("87cefa")>>,
+     <<N("lightslategray"), N("778899")>>, <<N("lightslategrey"), N("778899")>>, <<N("lightsteelblue"), N("b0c4de")>>, <<N("lightyellow"), N("ffffe0")>>,
+     <<N("lime"), N("00ff00")>>, <<N("limegreen"), N("32cd32")>>, <<N("linen"), N("faf0e6")>>, <<N("magenta"), N("ff00ff")>>, <<N("maroon"), N("800000")>>,
+     <<N("mediumaquamarine"), N("66cdaa")>>, <<N("mediumblue"), N("0000cd")>>, <<N("mediumorchid"), N("ba55d3")>>, <<N("mediumpurple"), N("9370db")>>,
+     <<N("mediumseagreen"), N("3cb371")>>, <<N("mediumslateblue"), N("7b68ee")>>, <<N("mediumspringgreen"), N("00fa9a")>>, <<N("mediumturquoise"), N("48d1cc")>>,
+     <<N("mediumvioletred"), N("c71585")>>, <<N("midnightblue"), N("191970")>>, <<N("mintcream"), N("f5fffa")>>, <<N("mistyrose"), N("ffe4e1")>>,
+     <<N("moccasin"), N("ffe4b5")>>, <<N("navajowhite"), N("ffdead")>>, <<N("navy"), N("000080")>>, <<N("oldlace"), N("fdf5e6")>>, <<N("olive"), N("808000")>>,
+     <<N("olivedrab"), N("6b8e23")>>, <<N("orange"), N("ffa500")>>, <<N("orangered"), N("ff4500")>>, <<N("orchid"), N("da70d6")>>,
+     <<N("palegoldenrod"), N("eee8aa")>>, <<N("palegreen"), N("98fb98")>>, <<N("paleturquoise"), N("afeeee")>>, <<N("palevioletred"), N("db7093")>>,
+     <<N("papayawhip"), N("ffefd5")>>, <<N("peachpuff"), N("ffdab9")>>, <<N("peru"), N("cd853f")>>, <<N("pink"), N("ffc0cb")>>, <<N("plum"), N("dda0dd")>>,
+     <<N("powderblue"), N("b0e0e6")>>, <<N("purple"), N("800080")>>, <<N("rebeccapurple"), N("663399")>>, <<N("red"), N("ff0000")>>, <<N("rosybrown"), N("bc8f8f")>>,
+     <<N("royalblue"), N("4169e1")>>, <<N("saddlebrown"), N("8b4513")>>, <<N("salmon"), N("fa8072")>>, <<N("sandybrown"), N("f4a460")>>,
+     <<N("seagreen"), N("2e8b57")>>, <<N("seashell"), N("fff5ee")>>, <<N("sienna"), N("a0522d")>>, <<N("silver"), N("c0c0c0")>>, <<N("skyblue"), N("87ceeb")>>,
+     <<N("slateblue"), N("6a5acd")>>, <<N("slategray"), N("708090")>>, <<N("slategrey"), N("708090")>>, <<N("snow"), N("fffafa")>>,
+     <<N("springgreen"), N("00ff7f")>>, <<N("steelblue"), N("4682b4")>>, <<N("tan"), N("d2b48c")>>, <<N("teal"), N("008080")>>, <<N("thistle"), N("d8bfd8")>>,
+     <<N("tomato"), N("ff6347")>>, <<N("turquoise"), N("40e0d0")>>, <<N("violet"), N("ee82ee")>>, <<N("wheat"), N("f5deb3")>>, <<N("white"), N("ffffff")>>,
+     <<N("whitesmoke"), N("f5f5f5")>>, <<N("yellow"), N("ffff00")>>, <<N("yellowgreen"), N("9acd32")>> >>
+CssSystemColorList ==
+  <<<<N("canvas"), N("ffffff")>>, <<N("canvastext"), N("000000")>>, <<N("linktext"), N("0000ee")>>, <<N("visitedtext"), N("551a8b")>>,
+     <<N("activetext"), N("ff0000")>>, <<N("buttonface"), N("efefef")>>, <<N("buttontext"), N("000000")>>, <<N("buttonborder"), N("000000")>>,
+     <<N("field"), N("ffffff")>>, <<N("fieldtext"), N("000000")>>, <<N("highlight"), N("b4d5fe")>>, <<N("highlighttext"), N("000000")>>,
+     <<N("selecteditem"), N("1967d2")>>, <<N("selecteditemtext"), N("ffffff")>>, <<N("mark"), N("ffff00")>>, <<N("marktext"), N("000000")>>,
+     <<N("graytext"), N("808080")>>, <<N("accentcolor"), N("0075ff")>>, <<N("accentcolortext"), N("ffffff")>>, <<N("activeborder"), N("000000")>>,
+     <<N("activecaption"), N("ffffff")>>, <<N("appworkspace"), N("ffffff")>>, <<N("background"), N("ffffff")>>, <<N("buttonhighlight"), N("efefef")>>,
+     <<N("buttonshadow"), N("efefef")>>, <<N("captiontext"), N("000000")>>, <<N("inactiveborder"), N("000000")>>, <<N("inactivecaption"), N("ffffff")>>,
+     <<N("inactivecaptiontext"), N("808080")>>, <<N("infobackground"), N("ffffff")>>, <<N("infotext"), N("000000")>>, <<N("menu"), N("ffffff")>>,
+     <<N("menutext"), N("000000")>>, <<N("scrollbar"), N("ffffff")>>, <<N("threeddarkshadow"), N("000000")>>, <<N("threedface"), N("efefef")>>,
+     <<N("threedhighlight"), N("000000")>>, <<N("threedlightshadow"), N("000000")>>, <<N("threedshadow"), N("000000")>>, <<N("window"), N("ffffff")>>,
+     <<N("windowframe"), N("000000")>>, <<N("windowtext"), N("000000")>> >>
+CssNamedDigits == HtmlTable(CssColorList, 1, Len(CssColorList))
+CssNamedColors ==
+  LET system == HtmlTable(CssSystemColorList, 1, Len(CssSystemColorList)) IN
+  [name \in DOMAIN CssNamedDigits |-> WebStyleHex(CssNamedDigits[name])] @@ [name \in DOMAIN system |-> WebStyleHex(system[name])]
+  @@ (N("transparent") :> CssColorOf(N("rgb"), <<PosZero, PosZero, PosZero>>, PosZero))
+WebSvgNamespace == SV("http://www.w3.org/2000/svg")
+CssSvgPresentation ==
+  {N("alignment-baseline"), N("baseline-shift"), N("clip-path"), N("clip-rule"), N("color"), N("color-interpolation"), N("color-interpolation-filters"), N("cursor"), N("direction"), N("display"),
+   N("dominant-baseline"), N("fill"), N("fill-opacity"), N("fill-rule"), N("filter"), N("flood-color"), N("flood-opacity"), N("font-family"), N("font-size"), N("font-size-adjust"), N("font-stretch"),
+   N("font-style"), N("font-variant"), N("font-weight"), N("glyph-orientation-vertical"), N("image-rendering"), N("letter-spacing"), N("lighting-color"), N("marker-end"), N("marker-mid"),
+   N("marker-start"), N("mask"), N("mask-type"), N("opacity"), N("overflow"), N("paint-order"), N("pointer-events"), N("shape-rendering"), N("stop-color"), N("stop-opacity"), N("stroke"),
+   N("stroke-dasharray"), N("stroke-dashoffset"), N("stroke-linecap"), N("stroke-linejoin"), N("stroke-miterlimit"), N("stroke-opacity"), N("stroke-width"), N("text-anchor"),
+   N("text-decoration"), N("text-overflow"), N("text-rendering"), N("transform-origin"), N("unicode-bidi"), N("vector-effect"), N("visibility"), N("white-space"), N("word-spacing"),
+   N("writing-mode"), N("transform")}
+CssSvgSized == {N("svg"), N("rect"), N("image"), N("foreignObject"), N("symbol"), N("use")}
+CssTableParts == {N("thead"), N("tbody"), N("tfoot"), N("tr"), N("td"), N("th")}
+CssEmbedded == {N("embed"), N("iframe"), N("img"), N("object")}
 
 WebPairs(s, this, name) ==
   CASE name = "FormData" -> FormData_pairs(s, this)
@@ -26152,6 +26669,8 @@ WebPairs(s, this, name) ==
 WebItemCount(s, this) ==
   CASE WebIs(s, this, "HTMLSelectElement") -> HTMLSelectElement_count(s, this)
     [] WebIs(s, this, "HTMLFormElement") -> HTMLFormElement_count(s, this)
+    [] WebIs(s, this, "CSSKeyframesRule") -> CSSKeyframesRule_count(s, this)
+    [] WebIs(s, this, "StyleSheetList") -> StyleSheetList_count(s, this)
     [] WebIs(s, this, "SVGTransformList") -> SVGNumberList_count(s, this)
     [] WebIs(s, this, "SVGStringList") -> SVGNumberList_count(s, this)
     [] WebIs(s, this, "SVGPointList") -> SVGNumberList_count(s, this)
@@ -26159,15 +26678,19 @@ WebItemCount(s, this) ==
     [] WebIs(s, this, "SVGLengthList") -> SVGNumberList_count(s, this)
     [] WebIs(s, this, "NodeList") -> NodeList_count(s, this)
     [] WebIs(s, this, "NamedNodeMap") -> NamedNodeMap_count(s, this)
+    [] WebIs(s, this, "MediaList") -> MediaList_count(s, this)
     [] WebIs(s, this, "HTMLCollection") -> HTMLCollection_count(s, this)
     [] WebIs(s, this, "FileList") -> FileList_count(s, this)
     [] WebIs(s, this, "DOMTokenList") -> DOMTokenList_count(s, this)
     [] WebIs(s, this, "DOMRectList") -> DOMRectList_count(s, this)
+    [] WebIs(s, this, "CSSRuleList") -> CSSRuleList_count(s, this)
     [] WebIs(s, this, "CSSStyleDeclaration") -> CSSStyleDeclaration_count(s, this)
     [] OTHER -> WebStop(<<O(s, this).slots.iface, "count">>)
 WebItemAt(s, this, i) ==
   CASE WebIs(s, this, "HTMLSelectElement") -> HTMLSelectElement_at(s, this, i)
     [] WebIs(s, this, "HTMLFormElement") -> HTMLFormElement_at(s, this, i)
+    [] WebIs(s, this, "CSSKeyframesRule") -> CSSKeyframesRule_at(s, this, i)
+    [] WebIs(s, this, "StyleSheetList") -> StyleSheetList_at(s, this, i)
     [] WebIs(s, this, "SVGTransformList") -> SVGNumberList_at(s, this, i)
     [] WebIs(s, this, "SVGStringList") -> SVGNumberList_at(s, this, i)
     [] WebIs(s, this, "SVGPointList") -> SVGNumberList_at(s, this, i)
@@ -26175,10 +26698,12 @@ WebItemAt(s, this, i) ==
     [] WebIs(s, this, "SVGLengthList") -> SVGNumberList_at(s, this, i)
     [] WebIs(s, this, "NodeList") -> NodeList_at(s, this, i)
     [] WebIs(s, this, "NamedNodeMap") -> NamedNodeMap_at(s, this, i)
+    [] WebIs(s, this, "MediaList") -> MediaList_at(s, this, i)
     [] WebIs(s, this, "HTMLCollection") -> HTMLCollection_at(s, this, i)
     [] WebIs(s, this, "FileList") -> FileList_at(s, this, i)
     [] WebIs(s, this, "DOMTokenList") -> DOMTokenList_at(s, this, i)
     [] WebIs(s, this, "DOMRectList") -> DOMRectList_at(s, this, i)
+    [] WebIs(s, this, "CSSRuleList") -> CSSRuleList_at(s, this, i)
     [] WebIs(s, this, "CSSStyleDeclaration") -> CSSStyleDeclaration_at(s, this, i)
     [] OTHER -> WebStop(<<O(s, this).slots.iface, "at">>)
 WebSetItemAt(s, this, i, v) ==
@@ -26676,15 +27201,26 @@ WebCDATASectionBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"CDATASection", m>>)
 WebCSSBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"CSS", m>>)
+  CASE m = "escape" -> LET r == WebOperation(s, "CSS", TRUE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CSS_escape(r.s, Val(r).this, Val(r).args)
+    [] m = "supports" -> LET r == WebOperation(s, "CSS", TRUE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CSS_supports(r.s, Val(r).this, Val(r).args)
+    [] m = "registerProperty" -> LET r == WebOperation(s, "CSS", TRUE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "PropertyDefinition"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CSS_registerProperty(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"CSS", m>>)
 WebCSSAnimationBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"CSSAnimation", m>>)
 WebCSSRuleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get cssText" -> IF ~WebIs(s, this, "CSSRule") THEN ThrowTypeError(s) ELSE CSSRule_get_cssText(s, this)
+    [] m = "set cssText" -> IF ~WebIs(s, this, "CSSRule") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSRule_set_cssText(r.s, this, Val(r))
+    [] m = "get parentRule" -> IF ~WebIs(s, this, "CSSRule") THEN ThrowTypeError(s) ELSE CSSRule_get_parentRule(s, this)
+    [] m = "get parentStyleSheet" -> IF ~WebIs(s, this, "CSSRule") THEN ThrowTypeError(s) ELSE CSSRule_get_parentStyleSheet(s, this)
+    [] m = "get type" -> IF ~WebIs(s, this, "CSSRule") THEN ThrowTypeError(s) ELSE CSSRule_get_type(s, this)
     [] OTHER -> WebStop(<<"CSSRule", m>>)
 WebCSSGroupingRuleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get cssRules" -> IF ~WebIs(s, this, "CSSGroupingRule") THEN ThrowTypeError(s) ELSE CSSGroupingRule_get_cssRules(s, this)
+    [] m = "insertRule" -> LET r == WebOperation(s, "CSSGroupingRule", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)]>>>>) IN IF IsAbrupt(r) THEN r ELSE CSSGroupingRule_insertRule(r.s, Val(r).this, Val(r).args)
+    [] m = "deleteRule" -> LET r == WebOperation(s, "CSSGroupingRule", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CSSGroupingRule_deleteRule(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"CSSGroupingRule", m>>)
 WebCSSApplyBlockRuleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -26705,9 +27241,12 @@ WebCSSColorProfileRuleBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"CSSColorProfileRule", m>>)
 WebCSSConditionRuleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get conditionText" -> IF ~WebIs(s, this, "CSSConditionRule") THEN ThrowTypeError(s) ELSE CSSConditionRule_get_conditionText(s, this)
     [] OTHER -> WebStop(<<"CSSConditionRule", m>>)
 WebCSSContainerRuleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get containerName" -> IF ~WebIs(s, this, "CSSContainerRule") THEN ThrowTypeError(s) ELSE CSSContainerRule_get_containerName(s, this)
+    [] m = "get containerQuery" -> IF ~WebIs(s, this, "CSSContainerRule") THEN ThrowTypeError(s) ELSE CSSContainerRule_get_containerQuery(s, this)
     [] OTHER -> WebStop(<<"CSSContainerRule", m>>)
 WebCSSContentsBlockRuleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -26717,6 +27256,28 @@ WebCSSContentsStatementRuleBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"CSSContentsStatementRule", m>>)
 WebCSSCounterStyleRuleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get name" -> IF ~WebIs(s, this, "CSSCounterStyleRule") THEN ThrowTypeError(s) ELSE CSSCounterStyleRule_get_name(s, this)
+    [] m = "set name" -> IF ~WebIs(s, this, "CSSCounterStyleRule") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSCounterStyleRule_set_name(r.s, this, Val(r))
+    [] m = "get system" -> IF ~WebIs(s, this, "CSSCounterStyleRule") THEN ThrowTypeError(s) ELSE CSSCounterStyleRule_read(s, this, N("system"))
+    [] m = "set system" -> IF ~WebIs(s, this, "CSSCounterStyleRule") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSCounterStyleRule_write(r.s, this, N("system"), Val(r))
+    [] m = "get symbols" -> IF ~WebIs(s, this, "CSSCounterStyleRule") THEN ThrowTypeError(s) ELSE CSSCounterStyleRule_read(s, this, N("symbols"))
+    [] m = "set symbols" -> IF ~WebIs(s, this, "CSSCounterStyleRule") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSCounterStyleRule_write(r.s, this, N("symbols"), Val(r))
+    [] m = "get additiveSymbols" -> IF ~WebIs(s, this, "CSSCounterStyleRule") THEN ThrowTypeError(s) ELSE CSSCounterStyleRule_read(s, this, N("additive-symbols"))
+    [] m = "set additiveSymbols" -> IF ~WebIs(s, this, "CSSCounterStyleRule") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSCounterStyleRule_write(r.s, this, N("additive-symbols"), Val(r))
+    [] m = "get negative" -> IF ~WebIs(s, this, "CSSCounterStyleRule") THEN ThrowTypeError(s) ELSE CSSCounterStyleRule_read(s, this, N("negative"))
+    [] m = "set negative" -> IF ~WebIs(s, this, "CSSCounterStyleRule") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSCounterStyleRule_write(r.s, this, N("negative"), Val(r))
+    [] m = "get prefix" -> IF ~WebIs(s, this, "CSSCounterStyleRule") THEN ThrowTypeError(s) ELSE CSSCounterStyleRule_read(s, this, N("prefix"))
+    [] m = "set prefix" -> IF ~WebIs(s, this, "CSSCounterStyleRule") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSCounterStyleRule_write(r.s, this, N("prefix"), Val(r))
+    [] m = "get suffix" -> IF ~WebIs(s, this, "CSSCounterStyleRule") THEN ThrowTypeError(s) ELSE CSSCounterStyleRule_read(s, this, N("suffix"))
+    [] m = "set suffix" -> IF ~WebIs(s, this, "CSSCounterStyleRule") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSCounterStyleRule_write(r.s, this, N("suffix"), Val(r))
+    [] m = "get range" -> IF ~WebIs(s, this, "CSSCounterStyleRule") THEN ThrowTypeError(s) ELSE CSSCounterStyleRule_read(s, this, N("range"))
+    [] m = "set range" -> IF ~WebIs(s, this, "CSSCounterStyleRule") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSCounterStyleRule_write(r.s, this, N("range"), Val(r))
+    [] m = "get pad" -> IF ~WebIs(s, this, "CSSCounterStyleRule") THEN ThrowTypeError(s) ELSE CSSCounterStyleRule_read(s, this, N("pad"))
+    [] m = "set pad" -> IF ~WebIs(s, this, "CSSCounterStyleRule") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSCounterStyleRule_write(r.s, this, N("pad"), Val(r))
+    [] m = "get speakAs" -> IF ~WebIs(s, this, "CSSCounterStyleRule") THEN ThrowTypeError(s) ELSE CSSCounterStyleRule_read(s, this, N("speak-as"))
+    [] m = "set speakAs" -> IF ~WebIs(s, this, "CSSCounterStyleRule") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSCounterStyleRule_write(r.s, this, N("speak-as"), Val(r))
+    [] m = "get fallback" -> IF ~WebIs(s, this, "CSSCounterStyleRule") THEN ThrowTypeError(s) ELSE CSSCounterStyleRule_read(s, this, N("fallback"))
+    [] m = "set fallback" -> IF ~WebIs(s, this, "CSSCounterStyleRule") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSCounterStyleRule_write(r.s, this, N("fallback"), Val(r))
     [] OTHER -> WebStop(<<"CSSCounterStyleRule", m>>)
 WebCSSCustomMediaRuleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -26735,9 +27296,92 @@ WebCSSStyleDeclarationBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"CSSStyleDeclaration", m>>)
 WebCSSFontFaceDescriptorsBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get src" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("src"))
+    [] m = "set src" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("src"), Val(r))
+    [] m = "get fontFamily" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("font-family"))
+    [] m = "set fontFamily" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-family"), Val(r))
+    [] m = "get font-family" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("font-family"))
+    [] m = "set font-family" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-family"), Val(r))
+    [] m = "get fontStyle" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("font-style"))
+    [] m = "set fontStyle" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-style"), Val(r))
+    [] m = "get font-style" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("font-style"))
+    [] m = "set font-style" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-style"), Val(r))
+    [] m = "get fontWeight" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("font-weight"))
+    [] m = "set fontWeight" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-weight"), Val(r))
+    [] m = "get font-weight" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("font-weight"))
+    [] m = "set font-weight" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-weight"), Val(r))
+    [] m = "get fontStretch" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("font-stretch"))
+    [] m = "set fontStretch" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-stretch"), Val(r))
+    [] m = "get font-stretch" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("font-stretch"))
+    [] m = "set font-stretch" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-stretch"), Val(r))
+    [] m = "get fontWidth" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("font-width"))
+    [] m = "set fontWidth" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-width"), Val(r))
+    [] m = "get font-width" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("font-width"))
+    [] m = "set font-width" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-width"), Val(r))
+    [] m = "get fontSize" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("font-size"))
+    [] m = "set fontSize" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-size"), Val(r))
+    [] m = "get font-size" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("font-size"))
+    [] m = "set font-size" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-size"), Val(r))
+    [] m = "get sizeAdjust" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("size-adjust"))
+    [] m = "set sizeAdjust" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("size-adjust"), Val(r))
+    [] m = "get size-adjust" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("size-adjust"))
+    [] m = "set size-adjust" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("size-adjust"), Val(r))
+    [] m = "get unicodeRange" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("unicode-range"))
+    [] m = "set unicodeRange" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("unicode-range"), Val(r))
+    [] m = "get unicode-range" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("unicode-range"))
+    [] m = "set unicode-range" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("unicode-range"), Val(r))
+    [] m = "get fontFeatureSettings" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("font-feature-settings"))
+    [] m = "set fontFeatureSettings" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-feature-settings"), Val(r))
+    [] m = "get font-feature-settings" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("font-feature-settings"))
+    [] m = "set font-feature-settings" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-feature-settings"), Val(r))
+    [] m = "get fontVariationSettings" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("font-variation-settings"))
+    [] m = "set fontVariationSettings" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-variation-settings"), Val(r))
+    [] m = "get font-variation-settings" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("font-variation-settings"))
+    [] m = "set font-variation-settings" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-variation-settings"), Val(r))
+    [] m = "get fontNamedInstance" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("font-named-instance"))
+    [] m = "set fontNamedInstance" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-named-instance"), Val(r))
+    [] m = "get font-named-instance" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("font-named-instance"))
+    [] m = "set font-named-instance" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-named-instance"), Val(r))
+    [] m = "get fontDisplay" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("font-display"))
+    [] m = "set fontDisplay" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-display"), Val(r))
+    [] m = "get font-display" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("font-display"))
+    [] m = "set font-display" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-display"), Val(r))
+    [] m = "get fontLanguageOverride" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("font-language-override"))
+    [] m = "set fontLanguageOverride" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-language-override"), Val(r))
+    [] m = "get font-language-override" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("font-language-override"))
+    [] m = "set font-language-override" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("font-language-override"), Val(r))
+    [] m = "get ascentOverride" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("ascent-override"))
+    [] m = "set ascentOverride" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("ascent-override"), Val(r))
+    [] m = "get ascent-override" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("ascent-override"))
+    [] m = "set ascent-override" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("ascent-override"), Val(r))
+    [] m = "get descentOverride" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("descent-override"))
+    [] m = "set descentOverride" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("descent-override"), Val(r))
+    [] m = "get descent-override" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("descent-override"))
+    [] m = "set descent-override" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("descent-override"), Val(r))
+    [] m = "get lineGapOverride" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("line-gap-override"))
+    [] m = "set lineGapOverride" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("line-gap-override"), Val(r))
+    [] m = "get line-gap-override" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("line-gap-override"))
+    [] m = "set line-gap-override" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("line-gap-override"), Val(r))
+    [] m = "get superscriptPositionOverride" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("superscript-position-override"))
+    [] m = "set superscriptPositionOverride" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("superscript-position-override"), Val(r))
+    [] m = "get superscript-position-override" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("superscript-position-override"))
+    [] m = "set superscript-position-override" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("superscript-position-override"), Val(r))
+    [] m = "get subscriptPositionOverride" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("subscript-position-override"))
+    [] m = "set subscriptPositionOverride" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("subscript-position-override"), Val(r))
+    [] m = "get subscript-position-override" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("subscript-position-override"))
+    [] m = "set subscript-position-override" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("subscript-position-override"), Val(r))
+    [] m = "get superscriptSizeOverride" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("superscript-size-override"))
+    [] m = "set superscriptSizeOverride" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("superscript-size-override"), Val(r))
+    [] m = "get superscript-size-override" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("superscript-size-override"))
+    [] m = "set superscript-size-override" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("superscript-size-override"), Val(r))
+    [] m = "get subscriptSizeOverride" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("subscript-size-override"))
+    [] m = "set subscriptSizeOverride" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("subscript-size-override"), Val(r))
+    [] m = "get subscript-size-override" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE CSSFontFaceDescriptors_read(s, this, N("subscript-size-override"))
+    [] m = "set subscript-size-override" -> IF ~WebIs(s, this, "CSSFontFaceDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFaceDescriptors_write(r.s, this, N("subscript-size-override"), Val(r))
     [] OTHER -> WebStop(<<"CSSFontFaceDescriptors", m>>)
 WebCSSFontFaceRuleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get style" -> IF ~WebIs(s, this, "CSSFontFaceRule") THEN ThrowTypeError(s) ELSE CSSFontFaceRule_get_style(s, this)
     [] m = "set style" -> IF ~WebIs(s, this, "CSSFontFaceRule") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("style"), N("cssText"), args)
     [] OTHER -> WebStop(<<"CSSFontFaceRule", m>>)
 WebCSSFontFeatureValuesMapBuiltin(s, f, m, this, args, nt) ==
@@ -26745,9 +27389,15 @@ WebCSSFontFeatureValuesMapBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"CSSFontFeatureValuesMap", m>>)
 WebCSSFontFeatureValuesRuleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get fontFamily" -> IF ~WebIs(s, this, "CSSFontFeatureValuesRule") THEN ThrowTypeError(s) ELSE CSSFontFeatureValuesRule_get_fontFamily(s, this)
+    [] m = "set fontFamily" -> IF ~WebIs(s, this, "CSSFontFeatureValuesRule") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSFontFeatureValuesRule_set_fontFamily(r.s, this, Val(r))
     [] OTHER -> WebStop(<<"CSSFontFeatureValuesRule", m>>)
 WebCSSFontPaletteValuesRuleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get name" -> IF ~WebIs(s, this, "CSSFontPaletteValuesRule") THEN ThrowTypeError(s) ELSE CSSFontPaletteValuesRule_get_name(s, this)
+    [] m = "get fontFamily" -> IF ~WebIs(s, this, "CSSFontPaletteValuesRule") THEN ThrowTypeError(s) ELSE CSSFontPaletteValuesRule_get_fontFamily(s, this)
+    [] m = "get basePalette" -> IF ~WebIs(s, this, "CSSFontPaletteValuesRule") THEN ThrowTypeError(s) ELSE CSSFontPaletteValuesRule_get_basePalette(s, this)
+    [] m = "get overrideColors" -> IF ~WebIs(s, this, "CSSFontPaletteValuesRule") THEN ThrowTypeError(s) ELSE CSSFontPaletteValuesRule_get_overrideColors(s, this)
     [] OTHER -> WebStop(<<"CSSFontPaletteValuesRule", m>>)
 WebCSSFunctionDeclarationsBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -26768,14 +27418,29 @@ WebCSSImageValueBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"CSSImageValue", m>>)
 WebCSSImportRuleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get href" -> IF ~WebIs(s, this, "CSSImportRule") THEN ThrowTypeError(s) ELSE CSSImportRule_get_href(s, this)
+    [] m = "get media" -> IF ~WebIs(s, this, "CSSImportRule") THEN ThrowTypeError(s) ELSE CSSImportRule_get_media(s, this)
     [] m = "set media" -> IF ~WebIs(s, this, "CSSImportRule") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("media"), N("mediaText"), args)
+    [] m = "get styleSheet" -> IF ~WebIs(s, this, "CSSImportRule") THEN ThrowTypeError(s) ELSE CSSImportRule_get_styleSheet(s, this)
+    [] m = "get layerName" -> IF ~WebIs(s, this, "CSSImportRule") THEN ThrowTypeError(s) ELSE CSSImportRule_get_layerName(s, this)
+    [] m = "get supportsText" -> IF ~WebIs(s, this, "CSSImportRule") THEN ThrowTypeError(s) ELSE CSSImportRule_get_supportsText(s, this)
     [] OTHER -> WebStop(<<"CSSImportRule", m>>)
 WebCSSKeyframeRuleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get keyText" -> IF ~WebIs(s, this, "CSSKeyframeRule") THEN ThrowTypeError(s) ELSE CSSKeyframeRule_get_keyText(s, this)
+    [] m = "set keyText" -> IF ~WebIs(s, this, "CSSKeyframeRule") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSKeyframeRule_set_keyText(r.s, this, Val(r))
+    [] m = "get style" -> IF ~WebIs(s, this, "CSSKeyframeRule") THEN ThrowTypeError(s) ELSE CSSKeyframeRule_get_style(s, this)
     [] m = "set style" -> IF ~WebIs(s, this, "CSSKeyframeRule") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("style"), N("cssText"), args)
     [] OTHER -> WebStop(<<"CSSKeyframeRule", m>>)
 WebCSSKeyframesRuleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get name" -> IF ~WebIs(s, this, "CSSKeyframesRule") THEN ThrowTypeError(s) ELSE CSSKeyframesRule_get_name(s, this)
+    [] m = "set name" -> IF ~WebIs(s, this, "CSSKeyframesRule") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSKeyframesRule_set_name(r.s, this, Val(r))
+    [] m = "get cssRules" -> IF ~WebIs(s, this, "CSSKeyframesRule") THEN ThrowTypeError(s) ELSE CSSKeyframesRule_get_cssRules(s, this)
+    [] m = "get length" -> IF ~WebIs(s, this, "CSSKeyframesRule") THEN ThrowTypeError(s) ELSE CSSKeyframesRule_get_length(s, this)
+    [] m = "appendRule" -> LET r == WebOperation(s, "CSSKeyframesRule", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CSSKeyframesRule_appendRule(r.s, Val(r).this, Val(r).args)
+    [] m = "deleteRule" -> LET r == WebOperation(s, "CSSKeyframesRule", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CSSKeyframesRule_deleteRule(r.s, Val(r).this, Val(r).args)
+    [] m = "findRule" -> LET r == WebOperation(s, "CSSKeyframesRule", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CSSKeyframesRule_findRule(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"CSSKeyframesRule", m>>)
 WebCSSKeywordValueBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"CSSKeywordValue", m>>)
@@ -26785,12 +27450,16 @@ WebCSSLabBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"CSSLab", m>>)
 WebCSSLayerBlockRuleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get name" -> IF ~WebIs(s, this, "CSSLayerBlockRule") THEN ThrowTypeError(s) ELSE CSSLayerBlockRule_get_name(s, this)
     [] OTHER -> WebStop(<<"CSSLayerBlockRule", m>>)
 WebCSSLayerStatementRuleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get nameList" -> IF ~WebIs(s, this, "CSSLayerStatementRule") THEN ThrowTypeError(s) ELSE CSSLayerStatementRule_get_nameList(s, this)
     [] OTHER -> WebStop(<<"CSSLayerStatementRule", m>>)
 WebCSSMarginRuleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get name" -> IF ~WebIs(s, this, "CSSMarginRule") THEN ThrowTypeError(s) ELSE CSSMarginRule_get_name(s, this)
+    [] m = "get style" -> IF ~WebIs(s, this, "CSSMarginRule") THEN ThrowTypeError(s) ELSE CSSMarginRule_get_style(s, this)
     [] m = "set style" -> IF ~WebIs(s, this, "CSSMarginRule") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("style"), N("cssText"), args)
     [] OTHER -> WebStop(<<"CSSMarginRule", m>>)
 WebCSSNumericValueBuiltin(s, f, m, this, args, nt) ==
@@ -26820,16 +27489,21 @@ WebCSSMatrixComponentBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"CSSMatrixComponent", m>>)
 WebCSSMediaRuleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get media" -> IF ~WebIs(s, this, "CSSMediaRule") THEN ThrowTypeError(s) ELSE CSSMediaRule_get_media(s, this)
     [] m = "set media" -> IF ~WebIs(s, this, "CSSMediaRule") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("media"), N("mediaText"), args)
+    [] m = "get matches" -> IF ~WebIs(s, this, "CSSMediaRule") THEN ThrowTypeError(s) ELSE CSSMediaRule_get_matches(s, this)
     [] OTHER -> WebStop(<<"CSSMediaRule", m>>)
 WebCSSMixinRuleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"CSSMixinRule", m>>)
 WebCSSNamespaceRuleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get namespaceURI" -> IF ~WebIs(s, this, "CSSNamespaceRule") THEN ThrowTypeError(s) ELSE CSSNamespaceRule_get_namespaceURI(s, this)
+    [] m = "get prefix" -> IF ~WebIs(s, this, "CSSNamespaceRule") THEN ThrowTypeError(s) ELSE CSSNamespaceRule_get_prefix(s, this)
     [] OTHER -> WebStop(<<"CSSNamespaceRule", m>>)
 WebCSSNestedDeclarationsBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get style" -> IF ~WebIs(s, this, "CSSNestedDeclarations") THEN ThrowTypeError(s) ELSE CSSNestedDeclarations_get_style(s, this)
     [] m = "set style" -> IF ~WebIs(s, this, "CSSNestedDeclarations") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("style"), N("cssText"), args)
     [] OTHER -> WebStop(<<"CSSNestedDeclarations", m>>)
 WebCSSNumericArrayBuiltin(s, f, m, this, args, nt) ==
@@ -26841,9 +27515,40 @@ WebCSSOKLabBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"CSSOKLab", m>>)
 WebCSSPageDescriptorsBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get margin" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE CSSPageDescriptors_read(s, this, N("margin"))
+    [] m = "set margin" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPageDescriptors_write(r.s, this, N("margin"), Val(r))
+    [] m = "get marginTop" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE CSSPageDescriptors_read(s, this, N("margin-top"))
+    [] m = "set marginTop" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPageDescriptors_write(r.s, this, N("margin-top"), Val(r))
+    [] m = "get marginRight" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE CSSPageDescriptors_read(s, this, N("margin-right"))
+    [] m = "set marginRight" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPageDescriptors_write(r.s, this, N("margin-right"), Val(r))
+    [] m = "get marginBottom" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE CSSPageDescriptors_read(s, this, N("margin-bottom"))
+    [] m = "set marginBottom" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPageDescriptors_write(r.s, this, N("margin-bottom"), Val(r))
+    [] m = "get marginLeft" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE CSSPageDescriptors_read(s, this, N("margin-left"))
+    [] m = "set marginLeft" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPageDescriptors_write(r.s, this, N("margin-left"), Val(r))
+    [] m = "get margin-top" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE CSSPageDescriptors_read(s, this, N("margin-top"))
+    [] m = "set margin-top" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPageDescriptors_write(r.s, this, N("margin-top"), Val(r))
+    [] m = "get margin-right" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE CSSPageDescriptors_read(s, this, N("margin-right"))
+    [] m = "set margin-right" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPageDescriptors_write(r.s, this, N("margin-right"), Val(r))
+    [] m = "get margin-bottom" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE CSSPageDescriptors_read(s, this, N("margin-bottom"))
+    [] m = "set margin-bottom" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPageDescriptors_write(r.s, this, N("margin-bottom"), Val(r))
+    [] m = "get margin-left" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE CSSPageDescriptors_read(s, this, N("margin-left"))
+    [] m = "set margin-left" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPageDescriptors_write(r.s, this, N("margin-left"), Val(r))
+    [] m = "get size" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE CSSPageDescriptors_read(s, this, N("size"))
+    [] m = "set size" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPageDescriptors_write(r.s, this, N("size"), Val(r))
+    [] m = "get pageOrientation" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE CSSPageDescriptors_read(s, this, N("page-orientation"))
+    [] m = "set pageOrientation" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPageDescriptors_write(r.s, this, N("page-orientation"), Val(r))
+    [] m = "get page-orientation" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE CSSPageDescriptors_read(s, this, N("page-orientation"))
+    [] m = "set page-orientation" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPageDescriptors_write(r.s, this, N("page-orientation"), Val(r))
+    [] m = "get marks" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE CSSPageDescriptors_read(s, this, N("marks"))
+    [] m = "set marks" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPageDescriptors_write(r.s, this, N("marks"), Val(r))
+    [] m = "get bleed" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE CSSPageDescriptors_read(s, this, N("bleed"))
+    [] m = "set bleed" -> IF ~WebIs(s, this, "CSSPageDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPageDescriptors_write(r.s, this, N("bleed"), Val(r))
     [] OTHER -> WebStop(<<"CSSPageDescriptors", m>>)
 WebCSSPageRuleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get selectorText" -> IF ~WebIs(s, this, "CSSPageRule") THEN ThrowTypeError(s) ELSE CSSPageRule_get_selectorText(s, this)
+    [] m = "set selectorText" -> IF ~WebIs(s, this, "CSSPageRule") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPageRule_set_selectorText(r.s, this, Val(r))
+    [] m = "get style" -> IF ~WebIs(s, this, "CSSPageRule") THEN ThrowTypeError(s) ELSE CSSPageRule_get_style(s, this)
     [] m = "set style" -> IF ~WebIs(s, this, "CSSPageRule") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("style"), N("cssText"), args)
     [] OTHER -> WebStop(<<"CSSPageRule", m>>)
 WebCSSParserRuleBuiltin(s, f, m, this, args, nt) ==
@@ -26866,13 +27571,159 @@ WebCSSPerspectiveBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"CSSPerspective", m>>)
 WebCSSPositionTryDescriptorsBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get margin" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("margin"))
+    [] m = "set margin" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("margin"), Val(r))
+    [] m = "get marginTop" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("margin-top"))
+    [] m = "set marginTop" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("margin-top"), Val(r))
+    [] m = "get marginRight" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("margin-right"))
+    [] m = "set marginRight" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("margin-right"), Val(r))
+    [] m = "get marginBottom" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("margin-bottom"))
+    [] m = "set marginBottom" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("margin-bottom"), Val(r))
+    [] m = "get marginLeft" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("margin-left"))
+    [] m = "set marginLeft" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("margin-left"), Val(r))
+    [] m = "get marginBlock" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("margin-block"))
+    [] m = "set marginBlock" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("margin-block"), Val(r))
+    [] m = "get marginBlockStart" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("margin-block-start"))
+    [] m = "set marginBlockStart" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("margin-block-start"), Val(r))
+    [] m = "get marginBlockEnd" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("margin-block-end"))
+    [] m = "set marginBlockEnd" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("margin-block-end"), Val(r))
+    [] m = "get marginInline" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("margin-inline"))
+    [] m = "set marginInline" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("margin-inline"), Val(r))
+    [] m = "get marginInlineStart" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("margin-inline-start"))
+    [] m = "set marginInlineStart" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("margin-inline-start"), Val(r))
+    [] m = "get marginInlineEnd" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("margin-inline-end"))
+    [] m = "set marginInlineEnd" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("margin-inline-end"), Val(r))
+    [] m = "get margin-top" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("margin-top"))
+    [] m = "set margin-top" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("margin-top"), Val(r))
+    [] m = "get margin-right" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("margin-right"))
+    [] m = "set margin-right" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("margin-right"), Val(r))
+    [] m = "get margin-bottom" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("margin-bottom"))
+    [] m = "set margin-bottom" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("margin-bottom"), Val(r))
+    [] m = "get margin-left" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("margin-left"))
+    [] m = "set margin-left" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("margin-left"), Val(r))
+    [] m = "get margin-block" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("margin-block"))
+    [] m = "set margin-block" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("margin-block"), Val(r))
+    [] m = "get margin-block-start" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("margin-block-start"))
+    [] m = "set margin-block-start" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("margin-block-start"), Val(r))
+    [] m = "get margin-block-end" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("margin-block-end"))
+    [] m = "set margin-block-end" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("margin-block-end"), Val(r))
+    [] m = "get margin-inline" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("margin-inline"))
+    [] m = "set margin-inline" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("margin-inline"), Val(r))
+    [] m = "get margin-inline-start" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("margin-inline-start"))
+    [] m = "set margin-inline-start" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("margin-inline-start"), Val(r))
+    [] m = "get margin-inline-end" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("margin-inline-end"))
+    [] m = "set margin-inline-end" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("margin-inline-end"), Val(r))
+    [] m = "get inset" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("inset"))
+    [] m = "set inset" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("inset"), Val(r))
+    [] m = "get insetBlock" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("inset-block"))
+    [] m = "set insetBlock" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("inset-block"), Val(r))
+    [] m = "get insetBlockStart" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("inset-block-start"))
+    [] m = "set insetBlockStart" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("inset-block-start"), Val(r))
+    [] m = "get insetBlockEnd" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("inset-block-end"))
+    [] m = "set insetBlockEnd" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("inset-block-end"), Val(r))
+    [] m = "get insetInline" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("inset-inline"))
+    [] m = "set insetInline" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("inset-inline"), Val(r))
+    [] m = "get insetInlineStart" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("inset-inline-start"))
+    [] m = "set insetInlineStart" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("inset-inline-start"), Val(r))
+    [] m = "get insetInlineEnd" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("inset-inline-end"))
+    [] m = "set insetInlineEnd" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("inset-inline-end"), Val(r))
+    [] m = "get top" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("top"))
+    [] m = "set top" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("top"), Val(r))
+    [] m = "get left" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("left"))
+    [] m = "set left" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("left"), Val(r))
+    [] m = "get right" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("right"))
+    [] m = "set right" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("right"), Val(r))
+    [] m = "get bottom" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("bottom"))
+    [] m = "set bottom" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("bottom"), Val(r))
+    [] m = "get inset-block" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("inset-block"))
+    [] m = "set inset-block" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("inset-block"), Val(r))
+    [] m = "get inset-block-start" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("inset-block-start"))
+    [] m = "set inset-block-start" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("inset-block-start"), Val(r))
+    [] m = "get inset-block-end" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("inset-block-end"))
+    [] m = "set inset-block-end" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("inset-block-end"), Val(r))
+    [] m = "get inset-inline" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("inset-inline"))
+    [] m = "set inset-inline" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("inset-inline"), Val(r))
+    [] m = "get inset-inline-start" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("inset-inline-start"))
+    [] m = "set inset-inline-start" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("inset-inline-start"), Val(r))
+    [] m = "get inset-inline-end" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("inset-inline-end"))
+    [] m = "set inset-inline-end" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("inset-inline-end"), Val(r))
+    [] m = "get width" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("width"))
+    [] m = "set width" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("width"), Val(r))
+    [] m = "get minWidth" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("min-width"))
+    [] m = "set minWidth" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("min-width"), Val(r))
+    [] m = "get maxWidth" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("max-width"))
+    [] m = "set maxWidth" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("max-width"), Val(r))
+    [] m = "get height" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("height"))
+    [] m = "set height" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("height"), Val(r))
+    [] m = "get minHeight" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("min-height"))
+    [] m = "set minHeight" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("min-height"), Val(r))
+    [] m = "get maxHeight" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("max-height"))
+    [] m = "set maxHeight" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("max-height"), Val(r))
+    [] m = "get blockSize" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("block-size"))
+    [] m = "set blockSize" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("block-size"), Val(r))
+    [] m = "get minBlockSize" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("min-block-size"))
+    [] m = "set minBlockSize" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("min-block-size"), Val(r))
+    [] m = "get maxBlockSize" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("max-block-size"))
+    [] m = "set maxBlockSize" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("max-block-size"), Val(r))
+    [] m = "get inlineSize" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("inline-size"))
+    [] m = "set inlineSize" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("inline-size"), Val(r))
+    [] m = "get minInlineSize" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("min-inline-size"))
+    [] m = "set minInlineSize" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("min-inline-size"), Val(r))
+    [] m = "get maxInlineSize" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("max-inline-size"))
+    [] m = "set maxInlineSize" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("max-inline-size"), Val(r))
+    [] m = "get min-width" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("min-width"))
+    [] m = "set min-width" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("min-width"), Val(r))
+    [] m = "get max-width" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("max-width"))
+    [] m = "set max-width" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("max-width"), Val(r))
+    [] m = "get min-height" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("min-height"))
+    [] m = "set min-height" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("min-height"), Val(r))
+    [] m = "get max-height" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("max-height"))
+    [] m = "set max-height" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("max-height"), Val(r))
+    [] m = "get block-size" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("block-size"))
+    [] m = "set block-size" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("block-size"), Val(r))
+    [] m = "get min-block-size" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("min-block-size"))
+    [] m = "set min-block-size" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("min-block-size"), Val(r))
+    [] m = "get max-block-size" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("max-block-size"))
+    [] m = "set max-block-size" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("max-block-size"), Val(r))
+    [] m = "get inline-size" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("inline-size"))
+    [] m = "set inline-size" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("inline-size"), Val(r))
+    [] m = "get min-inline-size" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("min-inline-size"))
+    [] m = "set min-inline-size" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("min-inline-size"), Val(r))
+    [] m = "get max-inline-size" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("max-inline-size"))
+    [] m = "set max-inline-size" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("max-inline-size"), Val(r))
+    [] m = "get placeSelf" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("place-self"))
+    [] m = "set placeSelf" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("place-self"), Val(r))
+    [] m = "get alignSelf" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("align-self"))
+    [] m = "set alignSelf" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("align-self"), Val(r))
+    [] m = "get justifySelf" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("justify-self"))
+    [] m = "set justifySelf" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("justify-self"), Val(r))
+    [] m = "get place-self" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("place-self"))
+    [] m = "set place-self" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("place-self"), Val(r))
+    [] m = "get align-self" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("align-self"))
+    [] m = "set align-self" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("align-self"), Val(r))
+    [] m = "get justify-self" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("justify-self"))
+    [] m = "set justify-self" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("justify-self"), Val(r))
+    [] m = "get positionAnchor" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("position-anchor"))
+    [] m = "set positionAnchor" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("position-anchor"), Val(r))
+    [] m = "get position-anchor" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("position-anchor"))
+    [] m = "set position-anchor" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("position-anchor"), Val(r))
+    [] m = "get positionArea" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("position-area"))
+    [] m = "set positionArea" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("position-area"), Val(r))
+    [] m = "get position-area" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE CSSPositionTryDescriptors_read(s, this, N("position-area"))
+    [] m = "set position-area" -> IF ~WebIs(s, this, "CSSPositionTryDescriptors") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSPositionTryDescriptors_write(r.s, this, N("position-area"), Val(r))
     [] OTHER -> WebStop(<<"CSSPositionTryDescriptors", m>>)
 WebCSSPositionTryRuleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get name" -> IF ~WebIs(s, this, "CSSPositionTryRule") THEN ThrowTypeError(s) ELSE CSSPositionTryRule_get_name(s, this)
+    [] m = "get style" -> IF ~WebIs(s, this, "CSSPositionTryRule") THEN ThrowTypeError(s) ELSE CSSPositionTryRule_get_style(s, this)
     [] m = "set style" -> IF ~WebIs(s, this, "CSSPositionTryRule") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("style"), N("cssText"), args)
     [] OTHER -> WebStop(<<"CSSPositionTryRule", m>>)
 WebCSSPropertyRuleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get name" -> IF ~WebIs(s, this, "CSSPropertyRule") THEN ThrowTypeError(s) ELSE CSSPropertyRule_get_name(s, this)
+    [] m = "get syntax" -> IF ~WebIs(s, this, "CSSPropertyRule") THEN ThrowTypeError(s) ELSE CSSPropertyRule_get_syntax(s, this)
+    [] m = "get inherits" -> IF ~WebIs(s, this, "CSSPropertyRule") THEN ThrowTypeError(s) ELSE CSSPropertyRule_get_inherits(s, this)
+    [] m = "get initialValue" -> IF ~WebIs(s, this, "CSSPropertyRule") THEN ThrowTypeError(s) ELSE CSSPropertyRule_get_initialValue(s, this)
     [] OTHER -> WebStop(<<"CSSPropertyRule", m>>)
 WebCSSPseudoElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -26883,11 +27734,14 @@ WebCSSRotateBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"CSSRotate", m>>)
 WebCSSRuleListBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get length" -> IF ~WebIs(s, this, "CSSRuleList") THEN ThrowTypeError(s) ELSE CSSRuleList_get_length(s, this)
     [] OTHER -> WebStop(<<"CSSRuleList", m>>)
 WebCSSScaleBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"CSSScale", m>>)
 WebCSSScopeRuleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get start" -> IF ~WebIs(s, this, "CSSScopeRule") THEN ThrowTypeError(s) ELSE CSSScopeRule_get_start(s, this)
+    [] m = "get end" -> IF ~WebIs(s, this, "CSSScopeRule") THEN ThrowTypeError(s) ELSE CSSScopeRule_get_end(s, this)
     [] OTHER -> WebStop(<<"CSSScopeRule", m>>)
 WebCSSSkewBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"CSSSkew", m>>)
@@ -26907,19 +27761,41 @@ WebCSSStylePropertiesBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"CSSStyleProperties", m>>)
 WebCSSStyleRuleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get selectorText" -> IF ~WebIs(s, this, "CSSStyleRule") THEN ThrowTypeError(s) ELSE CSSStyleRule_get_selectorText(s, this)
+    [] m = "set selectorText" -> IF ~WebIs(s, this, "CSSStyleRule") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE CSSStyleRule_set_selectorText(r.s, this, Val(r))
+    [] m = "get style" -> IF ~WebIs(s, this, "CSSStyleRule") THEN ThrowTypeError(s) ELSE CSSStyleRule_get_style(s, this)
     [] m = "set style" -> IF ~WebIs(s, this, "CSSStyleRule") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("style"), N("cssText"), args)
     [] OTHER -> WebStop(<<"CSSStyleRule", m>>)
 WebStyleSheetBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get type" -> IF ~WebIs(s, this, "StyleSheet") THEN ThrowTypeError(s) ELSE StyleSheet_get_type(s, this)
+    [] m = "get href" -> IF ~WebIs(s, this, "StyleSheet") THEN ThrowTypeError(s) ELSE StyleSheet_get_href(s, this)
+    [] m = "get ownerNode" -> IF ~WebIs(s, this, "StyleSheet") THEN ThrowTypeError(s) ELSE StyleSheet_get_ownerNode(s, this)
+    [] m = "get parentStyleSheet" -> IF ~WebIs(s, this, "StyleSheet") THEN ThrowTypeError(s) ELSE StyleSheet_get_parentStyleSheet(s, this)
+    [] m = "get title" -> IF ~WebIs(s, this, "StyleSheet") THEN ThrowTypeError(s) ELSE StyleSheet_get_title(s, this)
+    [] m = "get media" -> IF ~WebIs(s, this, "StyleSheet") THEN ThrowTypeError(s) ELSE StyleSheet_get_media(s, this)
     [] m = "set media" -> IF ~WebIs(s, this, "StyleSheet") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("media"), N("mediaText"), args)
+    [] m = "get disabled" -> IF ~WebIs(s, this, "StyleSheet") THEN ThrowTypeError(s) ELSE StyleSheet_get_disabled(s, this)
+    [] m = "set disabled" -> IF ~WebIs(s, this, "StyleSheet") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE StyleSheet_set_disabled(r.s, this, Val(r))
     [] OTHER -> WebStop(<<"StyleSheet", m>>)
 WebCSSStyleSheetBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"CSSStyleSheet", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "CSSStyleSheet", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "CSSStyleSheetInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE CSSStyleSheet_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get ownerRule" -> IF ~WebIs(s, this, "CSSStyleSheet") THEN ThrowTypeError(s) ELSE CSSStyleSheet_get_ownerRule(s, this)
+    [] m = "get cssRules" -> IF ~WebIs(s, this, "CSSStyleSheet") THEN ThrowTypeError(s) ELSE CSSStyleSheet_get_cssRules(s, this)
+    [] m = "get rules" -> IF ~WebIs(s, this, "CSSStyleSheet") THEN ThrowTypeError(s) ELSE CSSStyleSheet_get_rules(s, this)
+    [] m = "insertRule" -> LET r == WebOperation(s, "CSSStyleSheet", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)]>>>>) IN IF IsAbrupt(r) THEN r ELSE CSSStyleSheet_insertRule(r.s, Val(r).this, Val(r).args)
+    [] m = "deleteRule" -> LET r == WebOperation(s, "CSSStyleSheet", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CSSStyleSheet_deleteRule(r.s, Val(r).this, Val(r).args)
+    [] m = "replace" -> WebPromise(LET r == WebOperation(s, "CSSStyleSheet", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CSSStyleSheet_replace(r.s, Val(r).this, Val(r).args))
+    [] m = "replaceSync" -> LET r == WebOperation(s, "CSSStyleSheet", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CSSStyleSheet_replaceSync(r.s, Val(r).this, Val(r).args)
+    [] m = "addRule" -> LET r == WebOperation(s, "CSSStyleSheet", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Str(N("undefined"))], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Str(N("undefined"))], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CSSStyleSheet_addRule(r.s, Val(r).this, Val(r).args)
+    [] m = "removeRule" -> LET r == WebOperation(s, "CSSStyleSheet", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)]>>>>) IN IF IsAbrupt(r) THEN r ELSE CSSStyleSheet_removeRule(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"CSSStyleSheet", m>>)
 WebCSSSupportsConditionRuleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"CSSSupportsConditionRule", m>>)
 WebCSSSupportsRuleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get matches" -> IF ~WebIs(s, this, "CSSSupportsRule") THEN ThrowTypeError(s) ELSE CSSSupportsRule_get_matches(s, this)
     [] OTHER -> WebStop(<<"CSSSupportsRule", m>>)
 WebCSSTransformValueBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"CSSTransformValue", m>>)
@@ -27433,6 +28309,9 @@ WebDocumentBuiltin(s, f, m, this, args, nt) ==
     [] m = "set onpointerlockerror" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerlockerror"), Val(r))
     [] m = "get onprerenderingchange" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("prerenderingchange"))
     [] m = "set onprerenderingchange" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("prerenderingchange"), Val(r))
+    [] m = "get styleSheets" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE DocumentOrShadowRoot_get_styleSheets(s, this)
+    [] m = "get adoptedStyleSheets" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE DocumentOrShadowRoot_get_adoptedStyleSheets(s, this)
+    [] m = "set adoptedStyleSheets" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "ObservableArray", t |-> [k |-> "interface", name |-> "CSSStyleSheet"]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE DocumentOrShadowRoot_set_adoptedStyleSheets(r.s, this, Val(r))
     [] m = "get customElementRegistry" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE DocumentOrShadowRoot_get_customElementRegistry(s, this)
     [] m = "set fullscreenElement" -> Ok(s, Undefined)
     [] m = "get activeElement" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE DocumentOrShadowRoot_get_activeElement(s, this)
@@ -29340,6 +30219,7 @@ WebHTMLLinkElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set rev" -> IF ~WebIs(s, this, "HTMLLinkElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("rev"), attribute |-> <<"HTMLLinkElement", "rev">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r)))
     [] m = "get target" -> IF ~WebIs(s, this, "HTMLLinkElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("target"), attribute |-> <<"HTMLLinkElement", "target">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
     [] m = "set target" -> IF ~WebIs(s, this, "HTMLLinkElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("target"), attribute |-> <<"HTMLLinkElement", "target">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get sheet" -> IF ~WebIs(s, this, "HTMLLinkElement") THEN ThrowTypeError(s) ELSE LinkStyle_get_sheet(s, this)
     [] OTHER -> WebStop(<<"HTMLLinkElement", m>>)
 WebHTMLMapElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> WebHtmlConstructor(s, f, "HTMLMapElement", nt)
@@ -29681,6 +30561,7 @@ WebHTMLStyleElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set blocking" -> IF ~WebIs(s, this, "HTMLStyleElement") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("blocking"), N("value"), args)
     [] m = "get type" -> IF ~WebIs(s, this, "HTMLStyleElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("type"), attribute |-> <<"HTMLStyleElement", "type">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
     [] m = "set type" -> IF ~WebIs(s, this, "HTMLStyleElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("type"), attribute |-> <<"HTMLStyleElement", "type">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get sheet" -> IF ~WebIs(s, this, "HTMLStyleElement") THEN ThrowTypeError(s) ELSE LinkStyle_get_sheet(s, this)
     [] OTHER -> WebStop(<<"HTMLStyleElement", m>>)
 WebHTMLTableCaptionElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> WebHtmlConstructor(s, f, "HTMLTableCaptionElement", nt)
@@ -30525,6 +31406,12 @@ WebMediaKeysBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"MediaKeys", m>>)
 WebMediaListBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "toString" -> IF ~WebIs(s, this, "MediaList") THEN ThrowTypeError(s) ELSE MediaList_get_mediaText(s, this)
+    [] m = "get mediaText" -> IF ~WebIs(s, this, "MediaList") THEN ThrowTypeError(s) ELSE MediaList_get_mediaText(s, this)
+    [] m = "set mediaText" -> IF ~WebIs(s, this, "MediaList") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE MediaList_set_mediaText(r.s, this, Val(r))
+    [] m = "get length" -> IF ~WebIs(s, this, "MediaList") THEN ThrowTypeError(s) ELSE MediaList_get_length(s, this)
+    [] m = "appendMedium" -> LET r == WebOperation(s, "MediaList", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaList_appendMedium(r.s, Val(r).this, Val(r).args)
+    [] m = "deleteMedium" -> LET r == WebOperation(s, "MediaList", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaList_deleteMedium(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"MediaList", m>>)
 WebMediaMetadataBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"MediaMetadata", m>>)
@@ -31091,6 +31978,7 @@ WebPressureRecordBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"PressureRecord", m>>)
 WebProcessingInstructionBuiltin(s, f, m, this, args, nt) ==
   CASE m = "get target" -> IF ~WebIs(s, this, "ProcessingInstruction") THEN ThrowTypeError(s) ELSE ProcessingInstruction_get_target(s, this)
+    [] m = "get sheet" -> IF ~WebIs(s, this, "ProcessingInstruction") THEN ThrowTypeError(s) ELSE LinkStyle_get_sheet(s, this)
     [] OTHER -> WebStop(<<"ProcessingInstruction", m>>)
 WebProfilerBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"Profiler", m>>)
@@ -32360,6 +33248,7 @@ WebSVGStyleElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set media" -> IF ~WebIs(s, this, "SVGStyleElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("media"), attribute |-> <<"SVGStyleElement", "media">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
     [] m = "get title" -> IF ~WebIs(s, this, "SVGStyleElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("title"), attribute |-> <<"SVGStyleElement", "title">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
     [] m = "set title" -> IF ~WebIs(s, this, "SVGStyleElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("title"), attribute |-> <<"SVGStyleElement", "title">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get sheet" -> IF ~WebIs(s, this, "SVGStyleElement") THEN ThrowTypeError(s) ELSE LinkStyle_get_sheet(s, this)
     [] OTHER -> WebStop(<<"SVGStyleElement", m>>)
 WebSVGSwitchElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -32572,6 +33461,9 @@ WebShadowRootBuiltin(s, f, m, this, args, nt) ==
     [] m = "set onslotchange" -> IF ~WebIs(s, this, "ShadowRoot") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("slotchange"), Val(r))
     [] m = "get innerHTML" -> IF ~WebIs(s, this, "ShadowRoot") THEN ThrowTypeError(s) ELSE ShadowRoot_get_innerHTML(s, this)
     [] m = "set innerHTML" -> IF ~WebIs(s, this, "ShadowRoot") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "union", ts |-> <<[k |-> "interface", name |-> "TrustedHTML"], [k |-> "DOMString", isNullEmpty |-> TRUE]>>]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(ShadowRoot_set_innerHTML(WebReactions(r.s), this, Val(r)))
+    [] m = "get styleSheets" -> IF ~WebIs(s, this, "ShadowRoot") THEN ThrowTypeError(s) ELSE DocumentOrShadowRoot_get_styleSheets(s, this)
+    [] m = "get adoptedStyleSheets" -> IF ~WebIs(s, this, "ShadowRoot") THEN ThrowTypeError(s) ELSE DocumentOrShadowRoot_get_adoptedStyleSheets(s, this)
+    [] m = "set adoptedStyleSheets" -> IF ~WebIs(s, this, "ShadowRoot") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "ObservableArray", t |-> [k |-> "interface", name |-> "CSSStyleSheet"]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE DocumentOrShadowRoot_set_adoptedStyleSheets(r.s, this, Val(r))
     [] m = "get customElementRegistry" -> IF ~WebIs(s, this, "ShadowRoot") THEN ThrowTypeError(s) ELSE DocumentOrShadowRoot_get_customElementRegistry(s, this)
     [] m = "set fullscreenElement" -> Ok(s, Undefined)
     [] m = "get activeElement" -> IF ~WebIs(s, this, "ShadowRoot") THEN ThrowTypeError(s) ELSE DocumentOrShadowRoot_get_activeElement(s, this)
@@ -32714,6 +33606,7 @@ WebStylePropertyMapBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"StylePropertyMap", m>>)
 WebStyleSheetListBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get length" -> IF ~WebIs(s, this, "StyleSheetList") THEN ThrowTypeError(s) ELSE StyleSheetList_get_length(s, this)
     [] OTHER -> WebStop(<<"StyleSheetList", m>>)
 WebSubmitEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "SubmitEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "SubmitEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
@@ -33616,6 +34509,7 @@ WebWindowBuiltin(s, f, m, this, args, nt) ==
     [] m = "blur" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_blur(r.s, Val(r).this, Val(r).args)
     [] m = "open" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Str(<<>>)], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Str(N("_blank"))], [t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], opt |-> TRUE, rest |-> FALSE, default |-> Str(<<>>)]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_open(r.s, Val(r).this, Val(r).args)
     [] m = "postMessage" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "any"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "sequence", t |-> [k |-> "object"]], opt |-> TRUE, rest |-> FALSE, default |-> WebEmptySequence]>>, <<[t |-> [k |-> "any"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "WindowPostMessageOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_postMessage(r.s, Val(r).this, Val(r).args)
+    [] m = "getComputedStyle" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Element"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_getComputedStyle(r.s, Val(r).this, Val(r).args)
     [] m = "getSelection" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_getSelection(r.s, Val(r).this, Val(r).args)
     [] m = "fetch" -> WebPromise(LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Request"], [k |-> "USVString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "RequestInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_fetch(r.s, Val(r).this, Val(r).args))
     [] m = "reportError" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "any"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_reportError(r.s, Val(r).this, Val(r).args)
@@ -35388,6 +36282,7 @@ WebRunTask(s, timer) ==
     [] task.kind = "fire" -> SetWebPage(WebFire(s, task.element, task.type).s, [delays |-> WebPage(s).delays \ {task.element}])
     [] task.kind = "hashChange" -> WebHashChange(s, task)
     [] task.kind = "fetched" -> WebFetched(s, task)
+    [] task.kind = "replaced" -> CssReplaceDone(s, task)
     [] task.kind = "timer" ->
          IF ~IsCallable(s, task.handler) THEN WebStopWhere("a timer whose handler is a string") ELSE
          LET r == WebLeaveScript(Call(WebEnterScript(s), task.handler, Intrinsic(s, "GlobalObject"), task.args))
@@ -37457,8 +38352,13 @@ CssCompound(ts, i, acc, ctx) ==
         IF simple = Absent \/ (acc # <<>> /\ acc[Len(acc)].k = "element" /\ ~CssMayFollow(simple)) THEN Bad ELSE CssCompound(ts, end, Append(acc, simple), ctx)
       isElement == CssIsChar(ts, i, 58) /\ CssIsChar(ts, i + 1, 58)
   IN CASE acc = <<>> /\ (CssIsNamePart(ts, i) \/ CssIsChar(ts, i, 124)) ->
-            IF type.ns = "undeclared" THEN Bad
-            ELSE Add(type.i, [k |-> "type", ns |-> type.ns, name |-> type.v, lower |-> IF type.v = Absent THEN Absent ELSE WebLower(type.v)])
+            LET names == IF "names" \in DOMAIN ctx THEN ctx.names ELSE <<>>
+                prefix == IF type.ns = "undeclared" THEN ts[i].v ELSE <<>>
+                isNamed == type.ns \in {"undeclared", "default"} /\ prefix \in DOMAIN names
+            IN IF type.ns = "undeclared" /\ (type.i = i \/ ~isNamed) THEN Bad
+               ELSE Add(type.i, [k |-> "type", ns |-> IF isNamed THEN "named" ELSE type.ns, name |-> type.v, lower |-> IF type.v = Absent THEN Absent ELSE WebLower(type.v),
+                                 url |-> IF isNamed THEN names[prefix] ELSE <<>>, prefix |-> prefix])
+       [] CssIsChar(ts, i, 38) -> Add(i + 1, [k |-> "nest"])
        [] CssIsType(ts, i, "hash") -> Add(i + 1, [k |-> "id", name |-> ts[i].v])
        [] CssIsChar(ts, i, 46) -> Add(i + 2, IF CssIsType(ts, i + 1, "ident") THEN [k |-> "class", names |-> <<ts[i + 1].v>>] ELSE Absent)
        [] CssIsType(ts, i, "block") -> Add(i + 1, IF ts[i].v = 91 THEN CssAttribute(CssTrim(ts[i].args)) ELSE Absent)
@@ -37489,18 +38389,20 @@ CssPseudoElement(token) ==
                  ELSE name \in CssElements \/ (Len(name) > 8 /\ SubSeq(name, 1, 8) = N("-webkit-"))
       host == CssCompound(CssTrim(token.args), 1, <<>>, [isReal |-> TRUE, isInHas |-> FALSE, isRelative |-> FALSE])
   IN IF ~isKnown \/ (token.t = "function" /\ name = N("slotted") /\ (host.v \in {Absent, <<>>} \/ host.i <= Len(CssTrim(token.args)))) THEN Absent
-     ELSE [k |-> "element"]
+     ELSE [k |-> "element", name |-> name, args |-> IF token.t = "function" THEN CssTrim(token.args) ELSE Absent, host |-> IF token.t = "function" THEN host.v ELSE Absent]
 CssMayFollow(simple) == simple.k = "element" \/ (simple.k = "pseudo" /\ simple.name \in {"active", "focus", "focus-visible", "focus-within", "hover"})
-CssPseudo(token) == LET name == WebLower(token.v) IN IF name \in DOMAIN CssPseudos THEN [k |-> "pseudo", name |-> CssPseudos[name]] ELSE Absent
+CssPseudo(token) == LET name == WebLower(token.v) IN IF name \in DOMAIN CssPseudos THEN [k |-> "pseudo", name |-> CssPseudos[name], word |-> name, args |-> Absent] ELSE Absent
 CssPseudoFunction(token, ctx) ==
   LET name == WebLower(token.v)
       args == CssTrim(token.args)
       real == [ctx EXCEPT !.isReal = TRUE, !.isRelative = FALSE]
-      Listed(kind, list) == IF list = Absent THEN Absent ELSE [k |-> kind, list |-> list]
+      Listed(kind, list) == IF list = Absent THEN Absent ELSE [k |-> kind, list |-> list, word |-> name]
       words == CssSplit(args, 1, 1, <<>>)
       host == CssCompound(args, 1, <<>>, real)
   IN CASE name = N("not") -> Listed("not", CssList(args, real))
        [] name \in {N("is"), N("where"), N("-webkit-any")} -> Listed("is", CssForgivingList(args, real))
+       [] name = N("heading") ->
+            IF \E i \in DOMAIN words : Len(words[i]) # 1 \/ words[i][1].t # "number" \/ words[i][1].value = Absent THEN Absent ELSE [k |-> "heading", levels |-> {words[i][1].value : i \in DOMAIN words}, args |-> args]
        [] name = N("has") -> IF ctx.isInHas THEN Absent ELSE Listed("has", CssList(args, [isReal |-> TRUE, isInHas |-> TRUE, isRelative |-> TRUE]))
        [] name = N("nth-child") -> CssNth(args, FALSE, FALSE, real)
        [] name = N("nth-last-child") -> CssNth(args, TRUE, FALSE, real)
@@ -37508,10 +38410,10 @@ CssPseudoFunction(token, ctx) ==
        [] name = N("nth-last-of-type") -> CssNth(args, TRUE, TRUE, real)
        [] name = N("lang") ->
             IF \E i \in DOMAIN words : Len(words[i]) # 1 \/ words[i][1].t \notin {"ident", "string"} THEN Absent
-            ELSE [k |-> "lang", ranges |-> [i \in DOMAIN words |-> WebLower(words[i][1].v)]]
+            ELSE [k |-> "lang", ranges |-> [i \in DOMAIN words |-> WebLower(words[i][1].v)], args |-> args]
        [] name \in {N("host"), N("host-context")} ->
-            IF host.v \in {Absent, <<>>} \/ host.i <= Len(args) THEN Absent ELSE [k |-> "pseudo", name |-> "host"]
-       [] name \in {N("dir"), N("state")} -> IF Len(args) # 1 \/ args[1].t # "ident" THEN Absent ELSE [k |-> "pseudo", name |-> IF name = N("dir") THEN "dir" ELSE "state"]
+            IF host.v \in {Absent, <<>>} \/ host.i <= Len(args) THEN Absent ELSE [k |-> "pseudo", name |-> IF name = N("host") THEN "host()" ELSE "host-context()", word |-> name, args |-> args, host |-> host.v]
+       [] name \in {N("dir"), N("state")} -> IF Len(args) # 1 \/ args[1].t # "ident" THEN Absent ELSE [k |-> "pseudo", name |-> IF name = N("dir") THEN "dir" ELSE "state", word |-> name, args |-> args]
        [] OTHER -> Absent
 CssIsWord(ts, i, word) == CssIsType(ts, i, "ident") /\ WebLower(ts[i].v) = word
 CssNth(args, isLast, isOfType, ctx) ==
@@ -37566,18 +38468,28 @@ CssMatchesSimple(s, x, node, scope) ==
       isQuirks == WebMode(s, slots.doc) = "quirks"
       id == WebAttrOf(s, node, N("id"))
   IN CASE x.k = "node" -> node = x.node
-       [] ~WebIs(s, node, "Element") -> x.k = "pseudo" /\ x.name = "scope" /\ node = scope
-       [] x.k = "type" -> (x.name = Absent \/ slots.local = (IF isHtml THEN x.lower ELSE x.name)) /\ (x.ns = "none" => slots.ns = Null)
+       [] WebIsShadowRoot(s, node) /\ x.k \in {"is", "not"} -> CssMatches(s, x.list, node, scope) = (x.k = "is")
+       [] WebIsShadowRoot(s, node) /\ x.k = "pseudo" /\ x.name \in {"host", "host()", "host-context()"} -> CssMatchesHost(s, x, O(s, node).slots.host)
+       [] ~WebIs(s, node, "Element") -> x.k \in {"pseudo", "nest"} /\ (x.k = "nest" \/ (IF x.k = "nest" THEN TRUE ELSE x.name = "scope")) /\ node = scope
+       [] x.k = "type" -> (x.name = Absent \/ slots.local = (IF isHtml THEN x.lower ELSE x.name)) /\ (x.ns = "none" => slots.ns = Null) /\ (x.ns = "named" => slots.ns = Str(x.url))
        [] x.k = "id" -> IF isQuirks THEN WebLower(id) = WebLower(x.name) ELSE id = x.name
        [] x.k = "class" -> WebHasClasses(s, node, x.names)
        [] x.k = "attribute" -> \E i \in DOMAIN slots.attrs : CssMatchesAttribute(x, slots.attrs[i], isHtml)
        [] x.k = "element" -> FALSE
+       [] x.k = "nest" -> CssMatchesPseudo(s, "scope", node, scope)
        [] x.k = "is" -> CssMatches(s, x.list, node, scope)
        [] x.k = "not" -> ~CssMatches(s, x.list, node, scope)
        [] x.k = "has" -> \E i \in DOMAIN x.list : CssHas(s, x.list[i], node, scope)
        [] x.k = "nth" -> CssMatchesNth(s, x, node, scope)
+       [] x.k = "heading" -> WebIsHtml(s, node, {N("h1"), N("h2"), N("h3"), N("h4"), N("h5"), N("h6")}) /\ slots.local[2] - 48 \in x.levels
+       [] x.k = "pseudo" /\ x.name = "dir" -> WebLower(x.args[1].v) = WebDirection(s, node)
        [] x.k = "lang" -> CssMatchesLang(x.ranges, WebLanguage(s, node))
        [] x.k = "pseudo" -> CssMatchesPseudo(s, x.name, node, scope)
+CssMatchesHost(s, x, host) ==
+  LET list == <<[comb |-> 32, simple |-> x.host]>> IN
+  CASE x.name = "host" -> TRUE [] x.name = "host()" -> CssMatchesFrom(s, list, 1, host, host) [] OTHER -> CssMatchesAround(s, list, host)
+CssMatchesAround(s, list, node) ==
+  node # Null /\ ((WebIs(s, node, "Element") /\ CssMatchesFrom(s, list, 1, node, node)) \/ CssMatchesAround(s, list, WebFlatParent(s, node)))
 CssMatchesAttribute(x, attr, isHtml) ==
   LET isFolded == x.case = <<105>> \/ (x.case = <<>> /\ isHtml /\ attr.ns = Null /\ x.lower \in CssFoldedValues)
       value == IF isFolded THEN WebLower(attr.value) ELSE attr.value
@@ -37679,7 +38591,8 @@ CssMatchesPseudo(s, name, node, scope) ==
        [] name = "focus-visible" -> WebMatchesFocus(s, node) /\ WebState(s).isFocusShown
        [] name = "focus-within" -> WebHoldsFocus(s, node)
        [] name \in {"active", "hover", "visited"} -> FALSE
-       [] name = "host" -> IF WebIsShadowRoot(s, WebRoot(s, node)) THEN WebStopWhere("the selector :host") ELSE FALSE
+       [] name \in {"host", "host()", "host-context()", "autofill"} -> FALSE
+       [] name = "heading" -> WebIsHtml(s, node, {N("h1"), N("h2"), N("h3"), N("h4"), N("h5"), N("h6")})
        [] name = "checked" ->
             \/ WebIsHtml(s, node, {N("option")}) /\ WebFlag(s, node, "isSelected")
             \/ WebIsHtml(s, node, {N("input")}) /\ WebFlag(s, node, "isChecked") /\ WebInputType(s, node) \in {N("checkbox"), N("radio")}
@@ -39532,6 +40445,7 @@ CssMatch(g, ts, i) ==
   CASE g.k = "words" -> IF CssIsType(ts, i, "ident") /\ WebLower(ts[i].v) \in g.words THEN CssOnly(CssWord(WebLower(ts[i].v)), i) ELSE <<>>
     [] g.k = "char" -> IF CssIsChar(ts, i, g.v) THEN CssOnly(CssChar(g.v), i) ELSE <<>>
     [] g.k = "property" -> LET syntax == WebStyles[g.name].syntax IN IF syntax = Absent THEN <<>> ELSE CssMatch(syntax, ts, i)
+    [] g.k = "keyword" -> IF CssIsType(ts, i, "ident") /\ ts[i].v = g.v THEN CssOnly([t |-> "name", v |-> g.v], i) ELSE <<>>
     [] g.k = "type" -> CssMatchType(g, ts, i)
     [] g.k = "function" ->
          LET token == ts[i]
@@ -40116,6 +41030,7 @@ Selection_toString(s, this, a) ==
   LET text == Range_toString(s, WebPage(s).selected, <<>>)
   IN IF ~WebIsSelected(s) \/ Val(text) = EmptyStr THEN Ok(s, EmptyStr) ELSE WebStopWhere("the rendered text of a selection")
 WebIsCustomStyle(name) == Len(name) > 2 /\ name[1] = 45 /\ name[2] = 45
+CssFacts(name) == IF name \in DOMAIN WebStyles THEN WebStyles[name] ELSE CssNoFacts
 WebHasLonghands(name) == name \in DOMAIN WebStyles /\ WebStyles[name].longhands # <<>>
 CssHasSubstitution(ts) == \E i \in DOMAIN ts : ts[i].t \in {"function", "block"} /\ ((ts[i].t = "function" /\ WebLower(ts[i].v) \in CssSubstitutions) \/ CssHasSubstitution(ts[i].args))
 CssEachLonghand(name, value) == LET style == WebStyles[name] IN IF style.longhands = <<>> THEN <<[name |-> name, value |-> value]>> ELSE [i \in DOMAIN style.longhands |-> [name |-> style.longhands[i], value |-> value]]
@@ -40535,54 +41450,59 @@ WebStyleText(block) == WebStyleTextFrom(block, 1, {}, <<>>)
 WebStyleTextFrom(block, i, done, acc) ==
   IF i > Len(block) THEN acc ELSE
   LET one == block[i]
-      shorthands == IF WebIsCustomStyle(one.name) THEN <<>> ELSE WebStyles[one.name].shorthands
-      fitting == SelectSeq(shorthands, LAMBDA name : Range(WebStyles[name].longhands) \cap done = {} /\ ~WebStyleIsMixed(block, name) /\ WebStyleShort(block, name) # <<>>)
+      shorthands == CssFacts(one.name).shorthands
+      fitting == SelectSeq(shorthands, LAMBDA name : Range(CssFacts(name).longhands) \cap done = {} /\ ~WebStyleIsMixed(block, name) /\ WebStyleShort(block, name) # <<>>)
       isShort == fitting # <<>>
       name == IF isShort THEN fitting[1] ELSE one.name
       value == IF isShort THEN WebStyleShort(block, name) ELSE one.value
       text == CssIdentText(name) \o (IF value = <<>> THEN N(":") ELSE N(": ")) \o value \o (IF one.important THEN N(" !important;") ELSE N(";"))
-      covered == Range(WebStyles[name].longhands) \cup UNION {Range(WebStyles[reset].longhands) \cup {reset} : reset \in Range(WebStyles[name].resets)}
+      covered == Range(CssFacts(name).longhands) \cup UNION {Range(CssFacts(reset).longhands) \cup {reset} : reset \in Range(CssFacts(name).resets)}
   IN IF one.name \in done THEN WebStyleTextFrom(block, i + 1, done, acc)
      ELSE WebStyleTextFrom(block, i + 1, done \cup (IF isShort THEN covered ELSE {one.name}), IF acc = <<>> THEN text ELSE Append(acc, 32) \o text)
 WebStyleIsMixed(block, name) ==
-  LET longhands == Range(WebStyles[name].longhands)
+  LET longhands == Range(CssFacts(name).longhands)
       places == {i \in DOMAIN block : block[i].name \in longhands}
-      MapsUnlike(other, longhand) == /\ WebStyles[other].group # <<>> /\ WebStyles[other].group = WebStyles[longhand].group
-                                  /\ WebStyles[other].isLogical # WebStyles[longhand].isLogical
-  IN \E i \in DOMAIN block : /\ block[i].name \notin longhands /\ ~WebIsCustomStyle(block[i].name)
+      MapsUnlike(other, longhand) == /\ CssFacts(other).group # <<>> /\ CssFacts(other).group = CssFacts(longhand).group
+                                  /\ CssFacts(other).isLogical # CssFacts(longhand).isLogical
+  IN \E i \in DOMAIN block : /\ block[i].name \notin longhands
                              /\ (\E j \in places : j < i) /\ (\E j \in places : j > i)
                              /\ \E longhand \in longhands : MapsUnlike(block[i].name, longhand)
 ElementCSSInlineStyle_get_style(s, this) == WebSame(s, this, "style", "CSSStyleProperties", [element |-> this])
 WebStyleOf(s, this) ==
-  LET text == WebAttrOrAbsent(s, O(s, this).slots.element, N("style")) IN IF text = Absent THEN <<>> ELSE WebStyleBlock(text)
-WebStyleUpdate(s, this, block) == Ok(WebPutAttr(s, O(s, this).slots.element, Null, Null, N("style"), WebStyleText(block)), Undefined)
+  LET slots == O(s, this).slots
+      text == WebAttrOrAbsent(s, slots.element, N("style"))
+  IN IF "rule" \in DOMAIN slots THEN O(s, slots.rule).slots.block ELSE IF text = Absent THEN <<>> ELSE WebStyleBlock(text)
+WebStyleUpdate(s, this, block) ==
+  IF "rule" \in DOMAIN O(s, this).slots THEN Ok(SetSlots(s, O(s, this).slots.rule, [block |-> block]), Undefined) ELSE Ok(WebPutAttr(s, O(s, this).slots.element, Null, Null, N("style"), WebStyleText(block)), Undefined)
 WebStyleValueOf(s, this, name) ==
   LET block == WebStyleOf(s, this)
       one == WebStyleFind(block, name)
   IN IF WebHasLonghands(name) THEN WebStyleShort(block, name) ELSE IF one = Absent THEN <<>> ELSE one.value
-WebStyleGet(s, this, name) == Ok(s, Str(WebStyleValueOf(s, this, WebStyleName(name))))
+WebIsComputed(s, this) == "computed" \in DOMAIN O(s, this).slots
+WebStyleGet(s, this, name) == IF WebIsComputed(s, this) THEN CssComputedGet(s, this, WebStyleName(name)) ELSE Ok(s, Str(WebStyleValueOf(s, this, WebStyleName(name))))
 WebStyleSet(s, this, name, v) == CSSStyleDeclaration_setProperty(s, this, <<Str(name), v, EmptyStr>>)
 WebStylePut(block, one, isImportant) ==
   LET name == one.name
       found == {i \in DOMAIN block : block[i].name = name}
       at == CHOOSE i \in found : TRUE
       next == CssDeclared(one, isImportant)
-      isMoved == ~WebIsCustomStyle(name) /\ WebStyles[name].group # <<>> /\ \E i \in (at + 1)..Len(block) :
-                   /\ ~WebIsCustomStyle(block[i].name) /\ WebStyles[block[i].name].group = WebStyles[name].group
-                   /\ WebStyles[block[i].name].isLogical # WebStyles[name].isLogical
+      isMoved == CssFacts(name).group # <<>> /\ \E i \in (at + 1)..Len(block) :
+                   /\ CssFacts(block[i].name).group = CssFacts(name).group
+                   /\ CssFacts(block[i].name).isLogical # CssFacts(name).isLogical
   IN IF found = {} THEN Append(block, next) ELSE IF ~isMoved THEN [block EXCEPT ![at] = next]
      ELSE Append(SelectSeq(block, LAMBDA other : other.name # name), next)
 WebStylePutEach(block, found, isImportant) ==
   IF found = <<>> THEN block ELSE WebStylePutEach(WebStylePut(block, Head(found), isImportant), Tail(found), isImportant)
-CSSStyleDeclaration_get_cssText(s, this) == Ok(s, Str(WebStyleText(WebStyleOf(s, this))))
-CSSStyleDeclaration_set_cssText(s, this, v) == WebStyleUpdate(s, this, WebStyleBlock(v.value))
-CSSStyleDeclaration_count(s, this) == Len(WebStyleOf(s, this))
-CSSStyleDeclaration_at(s, this, i) == Ok(s, Str(WebStyleOf(s, this)[i + 1].name))
+CSSStyleDeclaration_get_cssText(s, this) == IF WebIsComputed(s, this) THEN Ok(s, EmptyStr) ELSE Ok(s, Str(WebStyleText(WebStyleOf(s, this))))
+CSSStyleDeclaration_set_cssText(s, this, v) == IF WebIsComputed(s, this) THEN WebThrow(s, "NoModificationAllowedError") ELSE WebStyleUpdate(s, this, WebStyleBlock(v.value))
+CSSStyleDeclaration_count(s, this) == IF WebIsComputed(s, this) THEN Len(CssComputedList(s, this)) ELSE Len(WebStyleOf(s, this))
+CSSStyleDeclaration_at(s, this, i) == Ok(s, Str(IF WebIsComputed(s, this) THEN CssComputedList(s, this)[i + 1] ELSE WebStyleOf(s, this)[i + 1].name))
 CSSStyleDeclaration_get_length(s, this) == Ok(s, IntV(CSSStyleDeclaration_count(s, this)))
 CSSStyleDeclaration_item(s, this, a) == LET r == WebItemOr(s, this, a[1]) IN IF Val(r) = Null THEN Ok(s, EmptyStr) ELSE r
-CSSStyleDeclaration_get_parentRule(s, this) == Ok(s, Null)
+CSSStyleDeclaration_get_parentRule(s, this) == Ok(s, WebSlotOr(s, this, "rule", Null))
 CSSStyleDeclaration_getPropertyValue(s, this, a) == WebStyleGet(s, this, a[1].value)
 CSSStyleDeclaration_getPropertyPriority(s, this, a) ==
+  IF WebIsComputed(s, this) THEN Ok(s, EmptyStr) ELSE
   LET name == WebStyleName(a[1].value)
       names == IF WebHasLonghands(name) THEN WebStyles[name].longhands ELSE <<name>>
       block == WebStyleOf(s, this)
@@ -40594,13 +41514,15 @@ CSSStyleDeclaration_setProperty(s, this, a) ==
       found == WebStyleParsed(name, a[2].value)
       block == WebStyleOf(s, this)
       next == WebStylePutEach(block, found, isImportant)
-  IN CASE name \notin DOMAIN WebStyles /\ ~WebIsCustomStyle(name) -> Ok(s, Undefined)
+  IN CASE WebIsComputed(s, this) -> WebThrow(s, "NoModificationAllowedError")
+       [] name \notin DOMAIN WebStyles /\ ~WebIsCustomStyle(name) -> Ok(s, Undefined)
        [] a[2].value = <<>> -> LET r == CSSStyleDeclaration_removeProperty(s, this, a) IN Ok(r.s, Undefined)
        [] a[3].value # <<>> /\ ~isImportant -> Ok(s, Undefined)
        [] found = Absent -> Ok(s, Undefined)
        [] next = block -> Ok(s, Undefined)
        [] OTHER -> WebStyleUpdate(s, this, next)
 CSSStyleDeclaration_removeProperty(s, this, a) ==
+  IF WebIsComputed(s, this) THEN WebThrow(s, "NoModificationAllowedError") ELSE
   LET name == WebStyleName(a[1].value)
       names == IF name \in DOMAIN WebStyles THEN {name} \cup Range(WebStyles[name].longhands) ELSE {name}
       block == WebStyleOf(s, this)
@@ -43663,4 +44585,1317 @@ PathStrokes(pieces, style) ==
       first == PathDashStart(style.dashes, 1, offset)
       Cut(subpath) == PathDashed(SelectSeq(IF subpath.isClosed THEN PathLoop(subpath) ELSE PathEdges(subpath), PathIsLong), style.dashes, first.k, first.left, <<>>, <<>>)
   IN IF NumIsZero(total) THEN subpaths ELSE ConcatMap(subpaths, Cut)
+CssScan(in, i, end, stops) == IF i > end THEN end + 1 ELSE IF in[i] \in stops THEN i ELSE CssScan(in, CssToken(in, i).i, end, stops)
+CssPieces(in, from, to) == CssTokens(SubSeq(in, from, to), 1, 0, <<>>).v
+CssBlockAt(in, i, end) == LET after == CssToken(in, i).i IN [i |-> after, to |-> IF after - 1 > i /\ in[after - 1] = 125 THEN after - 2 ELSE after - 1]
+CssRuleOf(k, fields) == fields @@ [k |-> k, rules |-> <<>>, block |-> <<>>]
+CssFlushed(st) == IF st.run = <<>> THEN st ELSE [st EXCEPT !.rules = Append(@, CssRuleOf("nested", [block |-> st.run])), !.run = <<>>]
+CssAdded(st, rule) == IF rule = Absent THEN st ELSE LET flushed == CssFlushed(st) IN [flushed EXCEPT !.rules = Append(@, rule)]
+CssContent(in, start, end, ctx, st) ==
+  LET token == CssToken(in, start)
+      semi == CssScan(in, start, end, {59})
+      stop == CssScan(in, start, end, {59, 123})
+      brace == CssScan(in, start, end, IF ctx.isNested THEN {59, 123} ELSE {123})
+      tokens == CssPieces(in, start, semi - 1)
+      text == SubSeq(in, start, semi - 1)
+      block == WebStyleRead(tokens, text, <<>>)
+      grown == WebStyleRead(tokens, text, IF ctx.isMain /\ st.rules = <<>> THEN st.main ELSE st.run)
+      with == IF ctx.isMain /\ st.rules = <<>> THEN [st EXCEPT !.main = grown] ELSE [st EXCEPT !.run = grown]
+      one == CssDeclaration(tokens, text)
+      isDeclaration == ctx.isBody /\ one # Absent /\ (block # <<>> \/ CssScan(in, start, semi - 1, {123}) = semi)
+      isBlock == stop <= end /\ in[stop] = 123
+      body == CssBlockAt(in, stop, end)
+      rule == CssBlockAt(in, brace, end)
+      atRule == CssAtRule(in, WebLower(token.v.v), CssTrim(CssPieces(in, token.i, stop - 1)), SubSeq(in, token.i, stop - 1), IF isBlock THEN <<stop + 1, body.to>> ELSE Absent, ctx)
+      isNamespace == IF atRule = Absent THEN FALSE ELSE atRule.k = "namespace"
+      next == IF isNamespace THEN [ctx EXCEPT !.names = (atRule.prefix :> atRule.url) @@ @] ELSE ctx
+  IN CASE start > end -> CssFlushed(st)
+       [] in[start] \in {9, 10, 32} \/ (in[start] = 59 /\ ctx.isBody) \/ token.v = Absent -> CssContent(in, token.i, end, ctx, st)
+       [] token.v.t = "comment" /\ ctx.at = <<>> -> CssContent(in, token.i, end, ctx, st)
+       [] token.v.t = "at" -> CssContent(in, IF isBlock THEN body.i ELSE stop + 1, end, next, CssAdded(st, atRule))
+       [] isDeclaration -> CssContent(in, semi + 1, end, ctx, with)
+       [] brace > end -> CssFlushed(st)
+       [] in[brace] = 59 -> CssContent(in, brace + 1, end, ctx, st)
+       [] OTHER -> CssContent(in, rule.i, end, ctx, CssAdded(st, CssStyleRuleOf(in, CssTrim(CssPieces(in, start, brace - 1)), brace + 1, rule.to, ctx)))
+CssRulesOf(units) == LET in == CssPrepared(units) IN CssContent(in, 1, Len(in), CssContext, CssEmptyState).rules
+CssSelectorContext(ctx) == [isReal |-> FALSE, isInHas |-> FALSE, isRelative |-> ctx.isNested, names |-> ctx.names]
+CssStyleRuleOf(in, prelude, from, to, ctx) ==
+  LET list == CssList(prelude, CssSelectorContext(ctx))
+      content == CssContent(in, from, to, [ctx EXCEPT !.isBody = TRUE, !.isNested = TRUE, !.isMain = TRUE, !.at = N("style")], CssEmptyState)
+      frame == CssFrameKeys(prelude)
+      inner == CssContent(in, from, to, [ctx EXCEPT !.isBody = TRUE, !.isMain = TRUE], CssEmptyState)
+  IN IF ctx.at = N("keyframes") THEN IF frame = Absent THEN Absent ELSE CssRuleOf("keyframe", [keys |-> frame, block |-> SelectSeq(inner.main, LAMBDA d : ~d.important)])
+     ELSE IF list = Absent THEN Absent ELSE CssRuleOf("style", [selector |-> list, block |-> content.main, rules |-> content.rules])
+CssFrameKeys(prelude) ==
+  LET parts == CssCommas(prelude)
+      Key(ts) ==
+        LET n == StrToNum(ts[1].raw) IN
+        CASE Len(ts) # 1 -> Absent [] CssIsWord(ts, 1, N("from")) -> PosZero [] CssIsWord(ts, 1, N("to")) -> NumFromInt(100)
+          [] ts[1].t = "percentage" -> IF NumLess(n, PosZero) \/ NumLess(NumFromInt(100), n) THEN Absent ELSE n [] OTHER -> Absent
+      keys == [i \in DOMAIN parts |-> Key(parts[i])]
+  IN IF \E i \in DOMAIN keys : keys[i] = Absent THEN Absent ELSE keys
+CssIdents(parts) == \A i \in DOMAIN parts : Len(parts[i]) = 1 /\ parts[i][1].t = "ident"
+CssLayerName(ts) ==
+  LET isWell == ts # <<>> /\ Len(ts) % 2 = 1 /\ \A i \in DOMAIN ts : IF i % 2 = 1 THEN ts[i].t = "ident" /\ WebLower(ts[i].v) \notin WebStyleWide ELSE CssIsChar(ts, i, 46)
+  IN IF isWell THEN [i \in 1..((Len(ts) + 1) \div 2) |-> ts[2 * i - 1].v] ELSE Absent
+CssLayerText(name) == SvgJoin([i \in DOMAIN name |-> CssIdentText(name[i])], <<46>>)
+CssUrlOf(token) ==
+  CASE token.t \in {"string", "url"} -> token.v
+    [] token.t = "function" /\ WebLower(token.v) = N("url") /\ Len(CssNoSpace(token.args)) = 1 /\ CssIsType(CssNoSpace(token.args), 1, "string") -> CssNoSpace(token.args)[1].v
+    [] OTHER -> Absent
+CssAtRule(in, name, prelude, text, body, ctx) ==
+  LET isBlock == body # Absent
+      ts == CssNoSpace(prelude)
+      Inner(more) == CssContent(in, body[1], body[2], more, CssEmptyState)
+      grouped == Inner([ctx EXCEPT !.isBody = ctx.isNested, !.isMain = FALSE, !.at = IF ctx.at = <<>> THEN name ELSE @])
+      Descriptors(kind) == CssDescriptors(kind, in, body[1], body[2], <<>>)
+      layers == LET parts == CssCommas(prelude) IN [i \in DOMAIN parts |-> CssLayerName(parts[i])]
+      url == CssUrlOf(ts[1])
+      last == CssUrlOf(ts[Len(ts)])
+      scope == CssScopeOf(ts, ctx)
+      isNamed == Len(ts) = 1 /\ ts[1].t = "ident"
+      isDashed == isNamed /\ WebIsCustomStyle(ts[1].v)
+      condition == CssSupports(prelude, ctx)
+      container == CssContainer(prelude)
+      page == CssPageSelectors(prelude)
+  IN CASE name = N("media") -> IF isBlock THEN CssRuleOf("media", [queries |-> CssMediaQueries(prelude), rules |-> grouped.rules]) ELSE Absent
+       [] name = N("supports") -> IF ~isBlock \/ condition = Absent THEN Absent ELSE CssRuleOf("supports", [text |-> CssRawText(prelude), isMet |-> condition, rules |-> grouped.rules])
+       [] name = N("container") -> IF ~isBlock \/ container = Absent THEN Absent ELSE CssRuleOf("container", container @@ [text |-> CssRawText(prelude), rules |-> grouped.rules])
+       [] name = N("layer") ->
+            IF \E i \in DOMAIN layers : layers[i] = Absent /\ ~(isBlock /\ prelude = <<>>) THEN Absent
+            ELSE IF ~isBlock THEN IF ctx.isNested THEN Absent ELSE CssRuleOf("layers", [names |-> layers])
+            ELSE IF Len(layers) > 1 THEN Absent ELSE CssRuleOf("layer", [name |-> IF prelude = <<>> THEN <<>> ELSE layers[1], rules |-> grouped.rules])
+       [] name = N("scope") -> IF ~isBlock \/ scope = Absent THEN Absent
+            ELSE CssRuleOf("scope", scope @@ [rules |-> Inner([ctx EXCEPT !.isBody = TRUE, !.isNested = TRUE, !.isMain = FALSE, !.at = name]).rules])
+       [] name = N("starting-style") -> IF ~isBlock \/ prelude # <<>> THEN Absent ELSE CssRuleOf("starting", [rules |-> grouped.rules])
+       [] ctx.isNested -> Absent
+       [] name = N("import") -> IF isBlock \/ ts = <<>> THEN Absent ELSE IF url = Absent THEN Absent ELSE CssImport(url, CssTrim(Tail(prelude)), ctx)
+       [] name = N("namespace") ->
+            IF isBlock \/ Len(ts) \notin {1, 2} \/ (Len(ts) = 2 /\ ts[1].t # "ident") THEN Absent
+            ELSE IF last = Absent THEN Absent ELSE CssRuleOf("namespace", [prefix |-> IF Len(ts) = 2 THEN ts[1].v ELSE <<>>, url |-> last])
+       [] ~isBlock -> Absent
+       [] name = N("font-face") -> IF prelude = <<>> THEN CssRuleOf("font-face", [block |-> Descriptors("@font-face")]) ELSE Absent
+       [] name \in {N("keyframes"), N("-webkit-keyframes")} ->
+            IF Len(ts) # 1 THEN Absent ELSE IF ts[1].t \notin {"ident", "string"} \/ (ts[1].t = "ident" /\ WebLower(ts[1].v) \in WebStyleWide \cup {N("none"), N("default")}) THEN Absent
+            ELSE CssRuleOf("keyframes", [name |-> ts[1].v, rules |-> Inner([ctx EXCEPT !.at = N("keyframes")]).rules])
+       [] name = N("page") -> IF page = Absent THEN Absent ELSE LET content == CssPageContent(in, body[1], body[2], <<>>, <<>>) IN CssRuleOf("page", [selector |-> page, block |-> content[1], rules |-> content[2]])
+       [] name = N("counter-style") -> IF isNamed THEN CssRuleOf("counter-style", [name |-> ts[1].v, block |-> Descriptors("@counter-style")]) ELSE Absent
+       [] name = N("property") -> IF isDashed THEN CssPropertyRuleOf(ts[1].v, Descriptors("@property")) ELSE Absent
+       [] name = N("position-try") -> IF isDashed THEN CssRuleOf("position-try", [name |-> ts[1].v, block |-> SelectSeq(Inner([ctx EXCEPT !.isBody = TRUE, !.isMain = TRUE]).main, LAMBDA d : ~d.important)]) ELSE Absent
+       [] name = N("font-palette-values") -> IF isDashed THEN CssRuleOf("font-palette-values", [name |-> ts[1].v, block |-> Descriptors("@font-palette-values")]) ELSE Absent
+       [] name = N("font-feature-values") -> IF prelude = <<>> THEN Absent ELSE CssRuleOf("font-feature-values", [family |-> CssRawText(prelude), values |-> CssFeatureValues(in, body[1], body[2], <<>>)])
+       [] name = N("view-transition") -> IF prelude = <<>> THEN CssRuleOf("view-transition", [block |-> Descriptors("@view-transition")]) ELSE Absent
+       [] name = N("color-profile") -> IF isNamed THEN CssRuleOf("color-profile", [name |-> ts[1].v, block |-> Descriptors("@color-profile")]) ELSE Absent
+       [] OTHER -> Absent
+CssImport(url, rest, ctx) ==
+  LET isLayered == rest # <<>> /\ (CssIsWord(rest, 1, N("layer")) \/ (rest[1].t = "function" /\ WebLower(rest[1].v) = N("layer")))
+      layer == IF ~isLayered THEN Absent ELSE IF rest[1].t = "ident" THEN <<>> ELSE CssLayerName(CssNoSpace(rest[1].args))
+      after == IF isLayered THEN CssTrim(Tail(rest)) ELSE rest
+      isTested == after # <<>> /\ after[1].t = "function" /\ WebLower(after[1].v) = N("supports")
+      args == CssTrim(after[1].args)
+      declared == CssDeclaration(args, CssRawText(args))
+      query == IF declared # Absent THEN <<[t |-> "block", v |-> 40, args |-> args]>> ELSE args
+      media == IF isTested THEN CssTrim(Tail(after)) ELSE after
+  IN CssRuleOf("import", [url |-> url, layer |-> IF isLayered /\ layer = Absent THEN Absent ELSE layer, media |-> CssMediaQueries(IF isLayered /\ layer = Absent THEN rest ELSE media),
+                          supports |-> IF isTested THEN CssRawText(args) ELSE Absent, isMet |-> IF isTested THEN CssSupports(query, ctx) = TRUE ELSE TRUE])
+CssScopeOf(ts, ctx) ==
+  LET list(block, isRelative) == CssList(CssTrim(block.args), [isReal |-> TRUE, isInHas |-> FALSE, isRelative |-> isRelative, names |-> ctx.names])
+      isStarted == ts # <<>> /\ ts[1].t = "block"
+      rest == IF isStarted THEN Tail(ts) ELSE ts
+      from == IF isStarted THEN list(ts[1], ctx.isNested) ELSE <<>>
+      to == IF rest = <<>> THEN <<>> ELSE IF Len(rest) = 2 /\ CssIsWord(rest, 1, N("to")) /\ rest[2].t = "block" THEN list(rest[2], TRUE) ELSE Absent
+  IN IF from = Absent \/ to = Absent THEN Absent ELSE [from |-> from, to |-> to]
+CssPageSelectors(prelude) ==
+  LET parts == CssCommas(prelude)
+      Pseudos(ts, i) == i > Len(ts) \/ (CssIsChar(ts, i, 58) /\ CssIsType(ts, i + 1, "ident") /\ WebLower(ts[i + 1].v) \in {N("left"), N("right"), N("first"), N("blank")} /\ (i + 2 > Len(ts) \/ CssPagePseudos(ts, i + 2)))
+      IsWell(ts) == ts # <<>> /\ Pseudos(ts, IF ts[1].t = "ident" THEN 2 ELSE 1)
+      Text(ts) == ConcatMap([i \in DOMAIN ts |-> i], LAMBDA i : IF i > 1 /\ CssIsChar(ts, i - 1, 58) THEN WebLower(ts[i].v) ELSE CssTokenText(ts[i]))
+  IN IF prelude = <<>> THEN <<>> ELSE IF \E i \in DOMAIN parts : ~IsWell(parts[i]) THEN Absent ELSE SvgJoin([i \in DOMAIN parts |-> Text(parts[i])], N(", "))
+CssPagePseudos(ts, i) == i > Len(ts) \/ (CssIsChar(ts, i, 58) /\ CssIsType(ts, i + 1, "ident") /\ WebLower(ts[i + 1].v) \in {N("left"), N("right"), N("first"), N("blank")} /\ CssPagePseudos(ts, i + 2))
+CssPageContent(in, i, end, block, rules) ==
+  LET token == CssToken(in, i)
+      semi == CssScan(in, i, end, {59})
+      stop == CssScan(in, i, end, {59, 123})
+      isMargin == token.v.t = "at" /\ stop <= end /\ in[stop] = 123
+      body == CssBlockAt(in, stop, end)
+      name == WebLower(token.v.v)
+      inner == CssContent(in, stop + 1, body.to, [CssContext EXCEPT !.isBody = TRUE, !.isMain = TRUE, !.at = N("page")], CssEmptyState).main
+      tokens == CssPieces(in, i, semi - 1)
+      described == CssDescriptorRead("@page", tokens, <<>>)
+      next == IF described # <<>> THEN WebStyleAddEach(block, <<[name |-> described[1].name, value |-> described[1].value]>>, described[1].important) ELSE WebStyleRead(tokens, SubSeq(in, i, semi - 1), block)
+  IN CASE i > end -> <<block, rules>>
+       [] in[i] \in {9, 10, 32, 59} \/ token.v = Absent -> CssPageContent(in, token.i, end, block, rules)
+       [] isMargin -> CssPageContent(in, body.i, end, block, IF name \in CssMargins THEN Append(rules, CssRuleOf("margin", [name |-> name, block |-> inner])) ELSE rules)
+       [] OTHER -> CssPageContent(in, semi + 1, end, next, rules)
+CssDescriptorValue(kind, name, ts) ==
+  LET table == CssDescriptorTables[kind]
+      parts == CssAll(table[name], CssNoSpace(ts))
+  IN IF name \notin DOMAIN table \/ CssNoSpace(ts) = <<>> THEN Absent ELSE IF CssHasSubstitution(ts) \/ parts = Absent THEN Absent ELSE CssText(parts)
+CssDescriptorRead(kind, tokens, acc) ==
+  LET one == CssDeclaration(tokens, <<58>>)
+      name == WebLower(one.name)
+      value == CssDescriptorValue(kind, name, one.value)
+  IN IF one = Absent THEN acc ELSE IF value = Absent \/ (one.isImportant /\ kind # "@page") THEN acc ELSE WebStyleAddEach(acc, <<[name |-> name, value |-> value]>>, one.isImportant)
+CssDescriptors(kind, in, i, end, acc) ==
+  LET semi == CssScan(in, i, end, {59}) IN IF i > end THEN acc ELSE CssDescriptors(kind, in, semi + 1, end, CssDescriptorRead(kind, CssPieces(in, i, semi - 1), acc))
+CssPropertyRuleOf(name, block) ==
+  LET syntax == WebStyleFind(block, N("syntax"))
+      inherits == WebStyleFind(block, N("inherits"))
+  IN IF syntax = Absent \/ inherits = Absent THEN Absent ELSE CssRuleOf("property", [name |-> name, block |-> block])
+CssFeatureValues(in, i, end, acc) ==
+  LET token == CssToken(in, i)
+      stop == CssScan(in, i, end, {59, 123})
+      body == CssBlockAt(in, stop, end)
+      kind == WebLower(token.v.v)
+      Entry(text) ==
+        LET one == CssDeclaration(CssTokens(text, 1, 0, <<>>).v, text)
+            list == CssNoSpace(one.value)
+        IN IF one = Absent THEN <<>> ELSE IF list = <<>> \/ \E k \in DOMAIN list : list[k].t # "number" \/ list[k].value = Absent THEN <<>> ELSE <<[name |-> one.name, values |-> [k \in DOMAIN list |-> list[k].value]]>>
+      parts == WebSplitOn(SubSeq(in, stop + 1, body.to), 59)
+  IN CASE i > end -> acc
+       [] token.v = Absent -> CssFeatureValues(in, token.i, end, acc)
+       [] token.v.t = "at" /\ stop <= end /\ in[stop] = 123 -> CssFeatureValues(in, body.i, end, IF kind \in CssFeatureKinds THEN Append(acc, [kind |-> kind, entries |-> ConcatMap(parts, Entry)]) ELSE acc)
+       [] OTHER -> CssFeatureValues(in, token.i, end, acc)
+CssNot(value) == IF value = Empty THEN value ELSE ~value
+CssAnd(list) == IF \E i \in DOMAIN list : list[i] = FALSE THEN FALSE ELSE IF \E i \in DOMAIN list : list[i] = Empty THEN Empty ELSE TRUE
+CssOr(list) == IF \E i \in DOMAIN list : list[i] = TRUE THEN TRUE ELSE IF \E i \in DOMAIN list : list[i] = Empty THEN Empty ELSE FALSE
+CssJoined(ts, word) ==
+  LET n == (Len(ts) + 1) \div 2 IN
+  IF Len(ts) % 2 = 0 \/ \E i \in 1..(n - 1) : ~CssIsWord(ts, 2 * i, word) THEN Absent ELSE [i \in 1..n |-> ts[2 * i - 1]]
+CssSupports(tokens, ctx) == LET value == CssSupportsAt(CssNoSpace(tokens), ctx) IN IF value = Empty THEN FALSE ELSE value
+CssSupportsAt(ts, ctx) ==
+  CssCondition(ts, LAMBDA token :
+    LET args == CssTrim(token.args)
+        name == WebLower(token.v)
+        one == CssDeclaration(args, CssRawText(args))
+        nested == CssSupportsAt(CssNoSpace(args), ctx)
+        list == CssList(args, [isReal |-> FALSE, isInHas |-> FALSE, isRelative |-> FALSE, names |-> ctx.names])
+        word == IF Len(args) = 1 /\ args[1].t \in {"ident", "string"} THEN WebLower(args[1].v) ELSE <<>>
+    IN CASE token.t = "block" /\ token.v # 40 -> Empty
+         [] token.t = "block" /\ one # Absent -> CssIsSupported(one.name, one.value, one.text)
+         [] token.t = "block" -> IF nested = Absent THEN Empty ELSE nested
+         [] name = N("selector") -> list # Absent /\ Len(CssCommas(args)) = 1
+         [] name = N("font-tech") -> word \in {N("features-opentype"), N("features-aat"), N("variations"), N("color-colrv0"), N("color-colrv1"), N("color-sbix"), N("palettes")}
+         [] name = N("font-format") -> word \in {N("opentype"), N("truetype"), N("woff"), N("woff2"), N("collection")}
+         [] OTHER -> Empty)
+CssIsSupported(name, tokens, text) ==
+  LET known == WebStyleName(name) IN
+  IF WebIsCustomStyle(known) THEN CssCustomValue(known, tokens, text) # Absent ELSE known \in DOMAIN WebStyles /\ WebStyleValue(known, tokens) # Absent
+CSS_supports(s, this, a) ==
+  LET tokens == CssTokensOf(a[1].value)
+      value == CssTokensOf(a[2].value)
+      direct == CssSupports(tokens, CssContext)
+      wrapped == CssSupports(<<[t |-> "block", v |-> 40, args |-> tokens]>>, CssContext)
+      hasBang == \E i \in DOMAIN value : CssIsChar(value, i, 33)
+  IN IF Len(a) > 1 THEN Ok(s, Bool(~hasBang /\ CssIsSupported(a[1].value, value, a[2].value) /\ (WebIsCustomStyle(a[1].value) \/ WebLower(a[1].value) \in DOMAIN WebStyles)))
+     ELSE Ok(s, Bool(IF direct = Absent THEN wrapped = TRUE ELSE direct))
+CSS_escape(s, this, a) == Ok(s, Str(CssIdentText(a[1].value)))
+CssContainer(prelude) ==
+  LET ts == CssNoSpace(prelude)
+      isNamed == ts # <<>> /\ ts[1].t = "ident" /\ WebLower(ts[1].v) \notin {N("not"), N("and"), N("or"), N("none")}
+  IN IF ts = <<>> \/ (~isNamed /\ ts[1].t = "ident" /\ ~CssIsWord(ts, 1, N("not"))) THEN Absent
+     ELSE [name |-> IF isNamed THEN ts[1].v ELSE <<>>, query |-> IF isNamed THEN CssTrim(Tail(prelude)) ELSE prelude]
+CssSizesOf(view) == IF view = CssViewport THEN CssMediaSizes ELSE CssMediaSizesIn(view)
+CssMediaSizesIn(view) ==
+  (N("width") :> <<"length", view[1]>>) @@ (N("height") :> <<"length", view[2]>>) @@ (N("device-width") :> <<"length", view[1]>>) @@ (N("device-height") :> <<"length", view[2]>>)
+  @@ (N("aspect-ratio") :> <<"ratio", NumDiv(view[1], view[2])>>) @@ (N("device-aspect-ratio") :> <<"ratio", NumDiv(view[1], view[2])>>) @@ (N("resolution") :> <<"resolution", OneNum>>)
+  @@ (N("color") :> <<"integer", NumFromInt(8)>>) @@ (N("color-index") :> <<"integer", PosZero>>) @@ (N("monochrome") :> <<"integer", PosZero>>) @@ (N("grid") :> <<"integer", PosZero>>)
+CssMediaSize(kind, ts, view) ==
+  LET slash == CssSlashes(ts)
+      Of(name, list) ==
+        LET r == CssMatchNumber([name |-> name, least |-> Absent, most |-> Absent], list, 1)
+            part == r[1].v[1]
+            node == IF part.t = "math" THEN CssSimplified(part.tree, CssMediaUnits(view)) ELSE CssCanonical(CssMediaUnits(view), part.n, part.unit)
+        IN IF Len(list) # 1 \/ r = <<>> THEN Absent ELSE [n |-> node.n, text |-> CssPartText(part)]
+      sides == [i \in DOMAIN slash |-> Of("number", slash[i])]
+      Ratio(a, b) == NumDiv(a, b)
+  IN IF kind # "ratio" THEN Of(kind, ts)
+     ELSE IF Len(slash) > 2 \/ \E i \in DOMAIN sides : (IF sides[i] = Absent THEN TRUE ELSE NumLess(sides[i].n, PosZero)) THEN Absent
+     ELSE IF Len(sides) = 1 THEN [n |-> sides[1].n, text |-> sides[1].text \o N(" / 1")] ELSE [n |-> Ratio(sides[1].n, sides[2].n), text |-> sides[1].text \o N(" / ") \o sides[2].text]
+CssMediaUnits(view) ==
+  LET em == <<NumFromInt(16), N("px")>>
+      half == <<NumFromInt(8), N("px")>>
+      wide == <<NumDiv(view[1], NumFromInt(100)), N("px")>>
+      high == <<NumDiv(view[2], NumFromInt(100)), N("px")>>
+  IN CssAbsolute @@ [unit \in {N("em"), N("rem"), N("ic"), N("ric"), N("lh"), N("rlh"), N("cap"), N("rcap")} |-> em] @@ [unit \in {N("ex"), N("rex"), N("ch"), N("rch")} |-> half]
+     @@ [unit \in {N("vw"), N("svw"), N("lvw"), N("dvw"), N("vi"), N("svi"), N("lvi"), N("dvi"), N("vmax"), N("svmax"), N("lvmax"), N("dvmax")} |-> wide]
+     @@ [unit \in {N("vh"), N("svh"), N("lvh"), N("dvh"), N("vb"), N("svb"), N("lvb"), N("dvb"), N("vmin"), N("svmin"), N("lvmin"), N("dvmin")} |-> high]
+CssCompare(op, a, b) == CASE op = N("<") -> NumLess(a, b) [] op = N("<=") -> ~NumLess(b, a) [] op = N(">") -> NumLess(b, a) [] op = N(">=") -> ~NumLess(a, b) [] OTHER -> ~NumLess(a, b) /\ ~NumLess(b, a)
+CssMediaFeature(args, view) ==
+  LET ts == CssNoSpace(args)
+      IsMark(i) == CssIsChar(ts, i, 60) \/ CssIsChar(ts, i, 61) \/ CssIsChar(ts, i, 62)
+      marks == {i \in DOMAIN ts : IsMark(i) /\ (i = 1 \/ ~IsMark(i - 1))}
+      OpAt(i) == IF IsMark(i + 1) THEN <<ts[i].v, ts[i + 1].v>> ELSE <<ts[i].v>>
+      name == WebLower(ts[1].v)
+      isMin == Len(name) > 4 /\ SubSeq(name, 1, 4) = N("min-")
+      isMax == Len(name) > 4 /\ SubSeq(name, 1, 4) = N("max-")
+      base == IF isMin \/ isMax THEN SubSeq(name, 5, Len(name)) ELSE name
+      value == SubSeq(ts, 3, Len(ts))
+      size == CssMediaSize(CssSizesOf(view)[base][1], value, view)
+      word == IF Len(value) = 1 /\ value[1].t = "ident" THEN WebLower(value[1].v) ELSE <<>>
+      Named(text, met) == [text |-> <<40>> \o text \o <<41>>, value |-> met]
+      now == CssSizesOf(view)[name][2]
+  IN CASE ts = <<>> -> Absent
+       [] marks # {} -> CssMediaRange(ts, marks, LAMBDA i : OpAt(i), view)
+       [] ts[1].t # "ident" -> Absent
+       [] Len(ts) = 1 -> IF name \in DOMAIN CssSizesOf(view) THEN Named(name, ~NumIsZero(now)) ELSE IF name \in DOMAIN CssMediaWords THEN Named(name, CssMediaWords[name][2] \cap {N("none"), N("no-preference")} = {} /\ CssMediaWords[name][2] # {}) ELSE Absent
+       [] ~CssIsChar(ts, 2, 58) -> Absent
+       [] base \in DOMAIN CssSizesOf(view) ->
+            IF size = Absent THEN Absent ELSE Named(name \o N(": ") \o size.text, CssCompare(IF isMin THEN N(">=") ELSE IF isMax THEN N("<=") ELSE N("="), CssSizesOf(view)[base][2], size.n))
+       [] name \in DOMAIN CssMediaWords -> IF word \in CssMediaWords[name][1] THEN Named(name \o N(": ") \o word, word \in CssMediaWords[name][2]) ELSE Absent
+       [] OTHER -> Absent
+CssMediaTest(token, view) ==
+  LET feature == CssMediaFeature(token.args, view)
+      nested == CssMediaCondition(CssNoSpace(token.args), view)
+  IN CASE token.t = "block" /\ token.v = 40 /\ feature # Absent -> feature
+       [] token.t = "block" /\ token.v = 40 /\ nested # Absent -> [text |-> <<40>> \o nested.text \o <<41>>, value |-> nested.value]
+       [] OTHER -> [text |-> CssTokenText(token), value |-> Empty]
+CssMediaCondition(ts, view) ==
+  LET value == CssCondition(ts, LAMBDA token : CssMediaTest(token, view).value)
+      Text(token) == IF token.t = "ident" THEN WebLower(token.v) ELSE CssMediaTest(token, view).text
+  IN IF value = Absent THEN Absent ELSE [text |-> SvgJoin([i \in DOMAIN ts |-> Text(ts[i])], <<32>>), value |-> value]
+CssMediaQuery(tokens, view) ==
+  LET ts == CssNoSpace(tokens)
+      plain == CssMediaCondition(ts, view)
+      hasMark == CssIsWord(ts, 1, N("not")) \/ CssIsWord(ts, 1, N("only"))
+      isNot == CssIsWord(ts, 1, N("not"))
+      at == IF hasMark THEN 2 ELSE 1
+      type == WebLower(ts[at].v)
+      rest == SubSeq(ts, at + 2, Len(ts))
+      condition == CssMediaCondition(rest, view)
+      hasOr == \E i \in DOMAIN rest : CssIsWord(rest, i, N("or"))
+      isType == type \in {N("all"), N("screen")}
+      met == IF Len(ts) = at THEN isType ELSE CssAnd(<<isType, condition.value>>)
+      typeText == (IF hasMark THEN WebLower(ts[1].v) \o <<32>> ELSE <<>>) \o CssIdentText(type)
+      Bad == [text |-> N("not all"), value |-> FALSE]
+  IN CASE plain # Absent -> [text |-> plain.text, value |-> plain.value = TRUE]
+       [] ~CssIsType(ts, at, "ident") -> Bad
+       [] type \in {N("not"), N("only"), N("and"), N("or"), N("layer")} -> Bad
+       [] Len(ts) > at /\ (~CssIsWord(ts, at + 1, N("and")) \/ condition = Absent \/ hasOr) -> Bad
+       [] OTHER -> [text |-> IF Len(ts) = at THEN typeText ELSE IF typeText = N("all") THEN condition.text ELSE typeText \o N(" and ") \o condition.text,
+                    value |-> (IF isNot THEN CssNot(met) ELSE met) = TRUE]
+CssMediaQueries(tokens) == CssMediaQueriesIn(tokens, CssViewport)
+CssMediaQueriesIn(tokens, view) == LET parts == CssCommas(tokens) IN IF CssTrim(tokens) = <<>> THEN <<>> ELSE [i \in DOMAIN parts |-> CssMediaQuery(parts[i], view)]
+CssMediaText(queries) == SvgJoin([i \in DOMAIN queries |-> queries[i].text], N(", "))
+CssMediaMetIn(queries, view) == IF view = CssViewport THEN CssMediaMet(queries) ELSE CssMediaMet(CssMediaQueriesIn(CssTokensOf(CssMediaText(queries)), view))
+CssMediaMet(queries) == queries = <<>> \/ \E i \in DOMAIN queries : queries[i].value
+CssAnBText(a, b) ==
+  LET Signed(n) == IF n < 0 THEN <<45>> \o NumToString(NumFromInt(0 - n)) ELSE <<43>> \o NumToString(NumFromInt(n))
+      Whole(n) == NumToString(NumFromInt(n))
+  IN IF a = 0 THEN Whole(b) ELSE (CASE a = 1 -> <<110>> [] a = -1 -> <<45, 110>> [] OTHER -> Whole(a) \o <<110>>) \o (IF b = 0 THEN <<>> ELSE Signed(b))
+CssSelectorText(list) == SvgJoin([i \in DOMAIN list |-> CssComplexText(list[i])], N(", "))
+CssComplexText(parts) ==
+  LET Comb(c) == IF c = 32 THEN <<32>> ELSE <<32, c, 32>>
+      Simple(simple) == ConcatMap([i \in DOMAIN simple |-> i], LAMBDA i : IF Len(simple) > 1 /\ simple[i].k = "type" /\ simple[i].name = Absent /\ simple[i].ns \in {"default", "any"} /\ simple[2].k # "element" THEN <<>> ELSE CssSimpleText(simple[i]))
+  IN ConcatMap([i \in DOMAIN parts |-> i], LAMBDA i : (IF i > 1 THEN Comb(parts[i].comb) ELSE IF parts[1].comb = 32 THEN <<>> ELSE <<parts[1].comb, 32>>) \o Simple(parts[i].simple))
+CssSimpleText(x) ==
+  LET Prefix == CASE x.ns = "none" -> <<124>> [] x.ns = "any" -> <<42, 124>> [] x.ns = "named" /\ x.prefix # <<>> -> CssIdentText(x.prefix) \o <<124>> [] OTHER -> <<>>
+      Called(name, text) == <<58>> \o name \o <<40>> \o text \o <<41>>
+      nth == (IF x.isLast THEN N("nth-last-") ELSE N("nth-")) \o (IF x.isOfType THEN N("of-type") ELSE N("child"))
+      mark == IF x.op = 61 THEN <<61>> ELSE <<x.op, 61>>
+  IN CASE x.k = "type" -> Prefix \o (IF x.name = Absent THEN <<42>> ELSE CssIdentText(x.name))
+       [] x.k = "nest" -> <<38>>
+       [] x.k = "id" -> <<35>> \o CssIdentText(x.name)
+       [] x.k = "class" -> <<46>> \o CssIdentText(x.names[1])
+       [] x.k = "attribute" -> <<91>> \o (IF x.ns = "any" THEN <<42, 124>> ELSE <<>>) \o CssIdentText(x.name) \o (IF x.op = 0 THEN <<>> ELSE mark \o CssStringText(x.value)) \o (IF x.case = <<>> THEN <<>> ELSE <<32>> \o x.case) \o <<93>>
+       [] x.k = "element" -> <<58, 58>> \o CssIdentText(x.name) \o (IF x.args = Absent THEN <<>> ELSE <<40>> \o (IF x.name = N("slotted") THEN CssComplexText(<<[comb |-> 32, simple |-> x.host]>>) ELSE CssRawText(x.args)) \o <<41>>)
+       [] x.k \in {"is", "not", "has"} -> Called(x.word, CssSelectorText(x.list))
+       [] x.k = "nth" -> Called(nth, CssAnBText(x.a, x.b) \o (IF x.hasList THEN N(" of ") \o CssSelectorText(x.list) ELSE <<>>))
+       [] x.k = "heading" -> Called(N("heading"), CssRawText(x.args))
+       [] x.k = "lang" -> Called(N("lang"), SvgJoin([i \in DOMAIN CssCommas(x.args) |-> CssRawText(CssCommas(x.args)[i])], N(", ")))
+       [] x.k = "pseudo" -> IF x.args = Absent THEN <<58>> \o x.word ELSE Called(x.word, CssRawText(x.args))
+CssAddSpecific(a, b) == <<a[1] + b[1], a[2] + b[2], a[3] + b[3]>>
+CssLessSpecific(a, b) == a[1] < b[1] \/ (a[1] = b[1] /\ (a[2] < b[2] \/ (a[2] = b[2] /\ a[3] < b[3])))
+CssMostSpecific(list) == WebFold(LAMBDA most, parts : LET one == CssSpecificity(parts) IN IF CssLessSpecific(most, one) THEN one ELSE most, <<0, 0, 0>>, list)
+CssSpecificity(parts) == WebFold(LAMBDA sum, part : WebFold(LAMBDA inner, x : CssAddSpecific(inner, CssSpecific(x)), sum, part.simple), <<0, 0, 0>>, parts)
+CssSpecific(x) ==
+  CASE x.k = "id" -> <<1, 0, 0>>
+    [] x.k = "type" -> IF x.name = Absent THEN <<0, 0, 0>> ELSE <<0, 0, 1>>
+    [] x.k = "element" -> CssAddSpecific(<<0, 0, 1>>, IF x.name = N("slotted") THEN CssSpecificity(<<[comb |-> 32, simple |-> x.host]>>) ELSE <<0, 0, 0>>)
+    [] x.k = "is" -> IF x.word = N("where") THEN <<0, 0, 0>> ELSE CssMostSpecific(x.list)
+    [] x.k \in {"not", "has"} -> CssMostSpecific(x.list)
+    [] x.k = "nth" -> CssAddSpecific(<<0, 1, 0>>, CssMostSpecific(x.list))
+    [] x.k = "nest" -> <<0, 0, 0>>
+    [] x.k = "pseudo" /\ x.args # Absent /\ x.name \in {"host()", "host-context()"} -> CssAddSpecific(<<0, 1, 0>>, CssSpecificity(<<[comb |-> 32, simple |-> x.host]>>))
+    [] OTHER -> <<0, 1, 0>>
+CssHasNest(list) == \E i \in DOMAIN list : \E k \in DOMAIN list[i] : \E j \in DOMAIN list[i][k].simple : LET x == list[i][k].simple[j] IN x.k = "nest" \/ (x.k \in {"is", "not", "has", "nth"} /\ CssHasNest(x.list))
+CssNested(list, outer, isRelative) ==
+  LET Simple(x) == IF x.k = "nest" THEN [k |-> "is", word |-> N("is"), list |-> outer] ELSE IF x.k \in {"is", "not", "has", "nth"} THEN [x EXCEPT !.list = CssNested(@, outer, FALSE)] ELSE x
+      Each(parts) ==
+        LET full == IF isRelative /\ (parts[1].comb # 32 \/ ~CssHasNest(<<parts>>)) THEN <<[comb |-> 32, simple |-> <<[k |-> "nest"]>>]>> \o parts ELSE parts
+        IN [k \in DOMAIN full |-> [comb |-> full[k].comb, simple |-> [j \in DOMAIN full[k].simple |-> Simple(full[k].simple[j])]]]
+  IN [i \in DOMAIN list |-> Each(list[i])]
+CssMake(s, sheet, parent, rule) ==
+  LET made == WebAlloc(s, CssInterfaces[rule.k], [rule EXCEPT !.rules = <<>>] @@ [sheet |-> sheet, parentRule |-> parent, imported |-> Null])
+      inner == CssMakeAll(made.s, sheet, made.v, rule.rules, <<>>)
+      done == IF rule.rules = <<>> THEN made.s ELSE SetSlots(inner.s, made.v, [rules |-> inner.v])
+  IN IF rule.k = "import" THEN [s |-> CssImported(done, sheet, made.v, rule), v |-> made.v] ELSE [s |-> done, v |-> made.v]
+CssMakeAll(s, sheet, parent, rules, acc) ==
+  IF rules = <<>> THEN [s |-> s, v |-> acc] ELSE LET made == CssMake(s, sheet, parent, Head(rules)) IN CssMakeAll(made.s, sheet, parent, Tail(rules), Append(acc, made.v))
+CssBaseOf(s, sheet) == LET slots == O(s, sheet).slots IN slots.base
+CssImported(s, sheet, v, rule) ==
+  LET url == WebParseUrl(rule.url, CssBaseOf(s, sheet))
+      resource == IF url.ok THEN WebResourceOf(url.url) ELSE Absent
+      made == CssNewSheet(s, IF resource = Absent THEN <<>> ELSE resource.text, [ownerRule |-> v, parentSheet |-> sheet, base |-> IF url.ok THEN url.url ELSE CssBaseOf(s, sheet), href |-> IF url.ok THEN Str(WebWriteUrl(url.url)) ELSE Null, queries |-> rule.media])
+  IN IF CssImportDepth(s, sheet) > 8 THEN s ELSE SetSlots(made.s, v, [imported |-> made.v])
+CssImportDepth(s, sheet) == LET parent == O(s, sheet).slots.parentSheet IN IF parent = Null THEN 0 ELSE 1 + CssImportDepth(s, parent)
+CssOrdered(rules) ==
+  LET IsLead(rule, kinds) == rule.k \in kinds
+      Before(i, kinds) == \A j \in 1..(i - 1) : rules[j].k \in kinds
+      Fits(i) == CASE rules[i].k = "import" -> Before(i, {"import", "layers"}) [] rules[i].k = "namespace" -> Before(i, {"import", "layers", "namespace"}) [] OTHER -> TRUE
+  IN ConcatMap([i \in DOMAIN rules |-> i], LAMBDA i : IF Fits(i) THEN <<rules[i]>> ELSE <<>>)
+CssNewSheet(s, text, fields) ==
+  LET made == WebAlloc(s, "CSSStyleSheet", fields @@ [rules |-> <<>>, owner |-> Null, ownerRule |-> Null, parentSheet |-> Null, href |-> Null, title |-> Null, queries |-> <<>>, isDisabled |-> FALSE, isConstructed |-> FALSE, isLocked |-> FALSE])
+      rules == CssMakeAll(made.s, made.v, Null, CssOrdered(CssRulesOf(text)), <<>>)
+  IN [s |-> SetSlots(rules.s, made.v, [rules |-> rules.v]), v |-> made.v]
+CssSource(s, element) ==
+  LET rels == Range(WebSplit(WebLower(WebAttrOr(s, element, N("rel"), <<>>)), 1, 1, <<>>))
+      type == WebLower(WebAttrOr(s, element, N("type"), N("text/css")))
+      href == WebAttrOr(s, element, N("href"), <<>>)
+      url == WebEncodingParse(s, O(s, element).slots.doc, href)
+      resource == WebResourceOf(url.url)
+      isInline == ~WebIsHtml(s, element, {N("link")})
+      Text(text, base, link) == [text |-> text, base |-> base, href |-> link, media |-> WebAttrOr(s, element, N("media"), <<>>)]
+  IN CASE ~WebIsConnected(s, element) \/ type \notin {<<>>, N("text/css")} -> Absent
+       [] isInline -> Text(WebChildText(s, element), WebBaseUrl(s, O(s, element).slots.doc), Null)
+       [] N("stylesheet") \notin rels \/ href = <<>> \/ ~url.ok \/ WebHasAttr(s, element, N("disabled")) -> Absent
+       [] resource = Absent -> Absent
+       [] OTHER -> Text(resource.text, url.url, Str(WebWriteUrl(url.url)))
+CssSheetOf(s, element) ==
+  LET source == CssSource(s, element)
+      old == WebSlotOr(s, element, "sheetSource", Absent)
+      title == WebAttrOr(s, element, N("title"), <<>>)
+      made == CssNewSheet(s, source.text, [owner |-> element, base |-> source.base, href |-> source.href, title |-> IF title = <<>> \/ WebIsShadowRoot(s, WebRoot(s, element)) THEN Null ELSE Str(title), queries |-> CssMediaQueries(CssTokensOf(source.media))])
+      dropped == IF old = Absent THEN s ELSE SetSlots(s, O(s, element).slots.sheet, [owner |-> Null])
+  IN IF source = Absent THEN [s |-> IF old = Absent THEN s ELSE SetSlots(dropped, element, [sheet |-> Null, sheetSource |-> Absent]), v |-> Null]
+     ELSE IF old = source THEN [s |-> s, v |-> O(s, element).slots.sheet]
+     ELSE [s |-> SetSlots(IF old = Absent THEN made.s ELSE SetSlots(made.s, O(s, element).slots.sheet, [owner |-> Null]), element, [sheet |-> made.v, sheetSource |-> source]), v |-> made.v]
+CssOwners(s, root) == SelectSeq(WebDescendants(s, root), LAMBDA node : WebIsHtml(s, node, {N("style"), N("link")}) \/ SvgIs(s, node, {N("style")}))
+CssSheetsFrom(s, owners, acc) ==
+  IF owners = <<>> THEN [s |-> s, v |-> acc] ELSE LET one == CssSheetOf(s, Head(owners)) IN CssSheetsFrom(one.s, Tail(owners), IF one.v = Null THEN acc ELSE Append(acc, one.v))
+CssSheets(s, root) == CssSheetsFrom(s, CssOwners(s, root), <<>>)
+LinkStyle_get_sheet(s, this) == LET one == CssSheetOf(s, this) IN Ok(one.s, one.v)
+DocumentOrShadowRoot_get_styleSheets(s, this) == WebSame(s, this, "styleSheets", "StyleSheetList", [root |-> this])
+StyleSheetList_count(s, this) == Len(CssSheets(s, O(s, this).slots.root).v)
+StyleSheetList_at(s, this, i) == LET sheets == CssSheets(s, O(s, this).slots.root) IN Ok(sheets.s, sheets.v[i + 1])
+StyleSheetList_get_length(s, this) == Ok(s, IntV(StyleSheetList_count(s, this)))
+DocumentOrShadowRoot_get_adoptedStyleSheets(s, this) ==
+  LET made == CreateArrayFromList(s, <<>>) IN IF "adopted" \in DOMAIN O(s, this).slots THEN Ok(s, O(s, this).slots.adopted) ELSE Ok(SetSlots(made.s, this, [adopted |-> Val(made)]), Val(made))
+CssIsConstructed(s, root, sheet) == LET slots == O(s, sheet).slots IN slots.isConstructed /\ slots.owned = (IF WebIs(s, root, "Document") THEN root ELSE O(s, root).slots.doc)
+DocumentOrShadowRoot_set_adoptedStyleSheets(s, this, v) ==
+  LET made == CreateArrayFromList(s, v) IN
+  IF \E i \in DOMAIN v : ~CssIsConstructed(s, this, v[i]) THEN WebThrow(s, "NotAllowedError") ELSE Ok(SetSlots(made.s, this, [adopted |-> Val(made)]), Undefined)
+CssAdopted(s, root) ==
+  LET array == WebSlotOr(s, root, "adopted", Absent)
+      list == CreateListFromArrayLike(s, array, "all")
+  IN IF array = Absent THEN <<>> ELSE Val(list)
+StyleSheet_get_type(s, this) == Ok(s, SV("text/css"))
+StyleSheet_get_href(s, this) == Ok(s, O(s, this).slots.href)
+StyleSheet_get_ownerNode(s, this) == Ok(s, O(s, this).slots.owner)
+StyleSheet_get_parentStyleSheet(s, this) == Ok(s, O(s, this).slots.parentSheet)
+StyleSheet_get_title(s, this) == Ok(s, O(s, this).slots.title)
+StyleSheet_get_media(s, this) == WebSame(s, this, "media", "MediaList", [of |-> this])
+StyleSheet_get_disabled(s, this) == Ok(s, Bool(O(s, this).slots.isDisabled))
+StyleSheet_set_disabled(s, this, v) == Ok(SetSlots(s, this, [isDisabled |-> v = True]), Undefined)
+CSSStyleSheet_new(s, this, a) ==
+  LET init == a[1]
+      Given(name, default) == IF name \in DOMAIN init THEN init[name] ELSE default
+      doc == WebPage(s).document
+      base == Given("baseURL", Null)
+      url == IF base = Null THEN [ok |-> TRUE, url |-> WebBaseUrl(s, doc)] ELSE WebParseUrl(base.value, WebBaseUrl(s, doc))
+      media == Given("media", EmptyStr)
+      queries == IF media.type = "string" THEN CssMediaQueries(CssTokensOf(media.value)) ELSE CssMediaOf(s, media)
+  IN IF ~url.ok THEN WebThrow(s, "NotAllowedError")
+     ELSE Ok(SetSlots(s, this, [rules |-> <<>>, owner |-> Null, ownerRule |-> Null, parentSheet |-> Null, href |-> Null, title |-> EmptyStr, queries |-> queries, isDisabled |-> Given("disabled", False) = True,
+                                isConstructed |-> TRUE, isLocked |-> FALSE, base |-> url.url, owned |-> doc]), this)
+CSSStyleSheet_get_ownerRule(s, this) == Ok(s, O(s, this).slots.ownerRule)
+CSSStyleSheet_get_cssRules(s, this) == WebSame(s, this, "cssRules", "CSSRuleList", [of |-> this])
+CSSStyleSheet_get_rules(s, this) == CSSStyleSheet_get_cssRules(s, this)
+CssOneRule(units, ctx) ==
+  LET in == CssPrepared(units)
+      stop == CssScan(in, 1, Len(in), {59, 123})
+      after == IF stop <= Len(in) /\ in[stop] = 123 THEN CssBlockAt(in, stop, Len(in)).i ELSE stop + 1
+      content == CssContent(in, 1, Len(in), ctx, CssEmptyState)
+      isAlone == CssNoSpace(CssPieces(in, after, Len(in))) = <<>>
+  IN IF isAlone /\ Len(content.rules) = 1 THEN content.rules[1] ELSE Absent
+CssNamesOf(s, sheet) ==
+  WebFold(LAMBDA names, rule : LET slots == O(s, rule).slots IN IF slots.k = "namespace" THEN (slots.prefix :> slots.url) @@ names ELSE names, <<>>, O(s, sheet).slots.rules)
+CssInsert(s, this, sheet, parent, units, index, ctx) ==
+  LET rules == O(s, this).slots.rules
+      ruled == CssOneRule(units, ctx)
+      block == WebStyleBlock(units)
+      rule == IF ruled = Absent /\ ctx.isNested /\ block # <<>> THEN CssRuleOf("nested", [block |-> block]) ELSE ruled
+      kinds == [i \in DOMAIN rules |-> O(s, rules[i]).slots.k]
+      Before(set) == \A i \in 1..index.value.i : kinds[i] \in set
+      After(set) == \A i \in (index.value.i + 1)..Len(kinds) : kinds[i] \notin set
+      fits == CASE rule.k = "import" -> parent = Null /\ Before({"import", "layers"}) [] rule.k = "namespace" -> parent = Null /\ Before({"import", "layers", "namespace"}) /\ After({"import"})
+                [] rule.k = "layers" -> TRUE [] OTHER -> After({"import", "namespace"})
+      made == CssMake(s, sheet, parent, rule)
+      at == index.value.i
+  IN CASE index.value.k # "int" \/ index.value.i > Len(rules) -> WebThrow(s, "IndexSizeError")
+       [] rule = Absent -> WebThrow(s, "SyntaxError")
+       [] ~fits -> WebThrow(s, "HierarchyRequestError")
+       [] rule.k = "namespace" /\ (\E i \in DOMAIN kinds : kinds[i] \notin {"import", "namespace"}) -> WebThrow(s, "InvalidStateError")
+       [] OTHER -> Ok(SetSlots(made.s, this, [rules |-> SubSeq(rules, 1, at) \o <<made.v>> \o WebFrom(rules, at + 1)]), index)
+CssDelete(s, this, index) ==
+  LET rules == O(s, this).slots.rules
+      i == index.value.i + 1
+      isNamespace == O(s, rules[i]).slots.k = "namespace" /\ \E k \in DOMAIN rules : O(s, rules[k]).slots.k \notin {"import", "namespace"}
+  IN IF index.value.k # "int" \/ index.value.i >= Len(rules) THEN WebThrow(s, "IndexSizeError")
+     ELSE IF isNamespace THEN WebThrow(s, "InvalidStateError")
+     ELSE Ok(SetSlots(SetSlots(s, rules[i], [parentRule |-> Null, sheet |-> Null]), this, [rules |-> SubSeq(rules, 1, i - 1) \o WebFrom(rules, i + 1)]), Undefined)
+CSSStyleSheet_insertRule(s, this, a) ==
+  LET slots == O(s, this).slots
+      isImport == LET rule == CssOneRule(a[1].value, CssContext) IN IF rule = Absent THEN FALSE ELSE rule.k = "import"
+  IN IF slots.isLocked THEN WebThrow(s, "NotAllowedError") ELSE IF slots.isConstructed /\ isImport THEN WebThrow(s, "SyntaxError")
+     ELSE CssInsert(s, this, this, Null, a[1].value, a[2], [CssContext EXCEPT !.names = CssNamesOf(s, this)])
+CSSStyleSheet_deleteRule(s, this, a) == IF O(s, this).slots.isLocked THEN WebThrow(s, "NotAllowedError") ELSE CssDelete(s, this, a[1])
+CSSStyleSheet_addRule(s, this, a) ==
+  LET text == a[1].value \o N(" { ") \o (IF a[2].value = <<>> THEN <<>> ELSE a[2].value \o <<32>>) \o <<125>>
+      r == CSSStyleSheet_insertRule(s, this, <<Str(text), IF a[3] # Absent THEN a[3] ELSE IntV(Len(O(s, this).slots.rules))>>)
+  IN IF IsAbrupt(r) THEN r ELSE Ok(r.s, IntV(-1))
+CSSStyleSheet_removeRule(s, this, a) == CSSStyleSheet_deleteRule(s, this, a)
+CssReplaced(s, this, text) ==
+  LET rules == CssMakeAll(s, this, Null, SelectSeq(CssOrdered(CssRulesOf(text)), LAMBDA rule : rule.k # "import"), <<>>) IN SetSlots(rules.s, this, [rules |-> rules.v])
+CssIsReplaceable(s, this) == LET slots == O(s, this).slots IN slots.isConstructed /\ ~slots.isLocked
+CSSStyleSheet_replaceSync(s, this, a) == IF CssIsReplaceable(s, this) THEN Ok(CssReplaced(s, this, a[1].value), Undefined) ELSE WebThrow(s, "NotAllowedError")
+CSSStyleSheet_replace(s, this, a) ==
+  LET cap == NewPromiseCapability(s, Intrinsic(s, "Promise"))
+      task == [kind |-> "replaced", capability |-> Val(cap), sheet |-> this, text |-> a[1].value]
+  IN IF CssIsReplaceable(s, this) THEN Ok(WebAddTimer(SetSlots(cap.s, this, [isLocked |-> TRUE]), NumFromInt(0), task).s, Val(cap).promise) ELSE WebPromise(WebThrow(s, "NotAllowedError"))
+CssReplaceDone(s, task) ==
+  LET s1 == SetSlots(CssReplaced(s, task.sheet, task.text), task.sheet, [isLocked |-> FALSE]) IN WebLeaveScript(Call(WebEnterScript(s1), task.capability.resolve, Undefined, <<task.sheet>>)).s
+CssMediaOf(s, list) == O(s, O(s, list).slots.of).slots.queries
+CssSetMedia(s, this, queries) == Ok(SetSlots(s, O(s, this).slots.of, [queries |-> queries]), Undefined)
+MediaList_get_mediaText(s, this) == Ok(s, Str(CssMediaText(CssMediaOf(s, this))))
+MediaList_set_mediaText(s, this, v) == CssSetMedia(s, this, CssMediaQueries(CssTokensOf(v.value)))
+MediaList_toString(s, this) == MediaList_get_mediaText(s, this)
+MediaList_count(s, this) == Len(CssMediaOf(s, this))
+MediaList_at(s, this, i) == Ok(s, Str(CssMediaOf(s, this)[i + 1].text))
+MediaList_get_length(s, this) == Ok(s, IntV(MediaList_count(s, this)))
+MediaList_appendMedium(s, this, a) ==
+  LET next == CssMediaQueries(CssTokensOf(a[1].value))
+      list == CssMediaOf(s, this)
+  IN IF Len(next) # 1 THEN Ok(s, Undefined) ELSE IF \E i \in DOMAIN list : list[i].text = next[1].text THEN Ok(s, Undefined) ELSE CssSetMedia(s, this, Append(list, next[1]))
+MediaList_deleteMedium(s, this, a) ==
+  LET gone == CssMediaQueries(CssTokensOf(a[1].value))
+      list == CssMediaOf(s, this)
+      kept == SelectSeq(list, LAMBDA query : query.text # gone[1].text)
+  IN IF Len(gone) # 1 THEN Ok(s, Undefined) ELSE IF Len(kept) = Len(list) THEN WebThrow(s, "NotFoundError") ELSE CssSetMedia(s, this, kept)
+CSSRuleList_count(s, this) == Len(O(s, O(s, this).slots.of).slots.rules)
+CSSRuleList_at(s, this, i) == Ok(s, O(s, O(s, this).slots.of).slots.rules[i + 1])
+CSSRuleList_get_length(s, this) == Ok(s, IntV(CSSRuleList_count(s, this)))
+CSSRule_get_type(s, this) == LET k == O(s, this).slots.k IN Ok(s, IntV(IF k \in DOMAIN CssTypeNumbers THEN CssTypeNumbers[k] ELSE 0))
+CSSRule_get_parentRule(s, this) == Ok(s, O(s, this).slots.parentRule)
+CSSRule_get_parentStyleSheet(s, this) == Ok(s, O(s, this).slots.sheet)
+CSSRule_get_cssText(s, this) == Ok(s, Str(CssRuleText(s, this)))
+CSSRule_set_cssText(s, this, v) == Ok(s, Undefined)
+CssIndented(text) == ConcatMap(text, LAMBDA c : IF c = 10 THEN <<10, 32, 32>> ELSE <<c>>)
+CssBraced(head, texts) ==
+  LET kept == SelectSeq(texts, LAMBDA text : text # <<>>) IN head \o N(" {") \o ConcatMap(kept, LAMBDA text : <<10, 32, 32>> \o CssIndented(text)) \o <<10, 125>>
+CssRuleText(s, rule) ==
+  LET slots == O(s, rule).slots
+      texts == [i \in DOMAIN slots.rules |-> CssRuleText(s, slots.rules[i])]
+      block == WebStyleText(slots.block)
+      Simple(head) == head \o N(" { ") \o (IF block = <<>> THEN <<125>> ELSE block \o N(" }"))
+      name == slots.name
+      frame == IF name = <<>> \/ WebLower(name) \in WebStyleWide \cup {N("none"), N("default")} THEN CssStringText(name) ELSE CssIdentText(name)
+      layer == IF slots.layer = Absent THEN <<>> ELSE IF slots.layer = <<>> THEN N(" layer") ELSE N(" layer(") \o CssLayerText(slots.layer) \o <<41>>
+      media == CssMediaText(slots.queries)
+  IN CASE slots.k = "style" -> IF texts = <<>> THEN Simple(CssSelectorText(slots.selector)) ELSE CssBraced(CssSelectorText(slots.selector), <<block>> \o texts)
+       [] slots.k = "nested" -> block
+       [] slots.k = "media" -> CssBraced(IF media = <<>> THEN N("@media") ELSE N("@media ") \o media, texts)
+       [] slots.k = "supports" -> CssBraced(N("@supports ") \o slots.text, texts)
+       [] slots.k = "container" -> CssBraced(N("@container ") \o slots.text, texts)
+       [] slots.k = "layer" -> CssBraced(IF name = <<>> THEN N("@layer") ELSE N("@layer ") \o CssLayerText(name), texts)
+       [] slots.k = "layers" -> N("@layer ") \o SvgJoin([i \in DOMAIN slots.names |-> CssLayerText(slots.names[i])], N(", ")) \o <<59>>
+       [] slots.k = "scope" -> CssBraced(N("@scope") \o (IF slots.from = <<>> THEN <<>> ELSE N(" (") \o CssSelectorText(slots.from) \o <<41>>) \o (IF slots.to = <<>> THEN <<>> ELSE N(" to (") \o CssSelectorText(slots.to) \o <<41>>), texts)
+       [] slots.k = "starting" -> CssBraced(N("@starting-style"), texts)
+       [] slots.k = "import" -> N("@import url(") \o CssStringText(slots.url) \o <<41>> \o layer \o (IF slots.supports = Absent THEN <<>> ELSE N(" supports(") \o slots.supports \o <<41>>) \o (IF slots.media = <<>> THEN <<>> ELSE <<32>> \o CssMediaText(slots.media)) \o <<59>>
+       [] slots.k = "namespace" -> N("@namespace ") \o (IF slots.prefix = <<>> THEN <<>> ELSE CssIdentText(slots.prefix) \o <<32>>) \o N("url(") \o CssStringText(slots.url) \o N(");")
+       [] slots.k = "keyframes" -> N("@keyframes ") \o frame \o N(" { ") \o ConcatMap(texts, LAMBDA text : <<10, 32, 32>> \o text) \o <<10, 125>>
+       [] slots.k = "keyframe" -> Simple(CssKeysText(slots.keys))
+       [] slots.k = "page" -> IF texts = <<>> THEN Simple(IF slots.selector = <<>> THEN N("@page") ELSE N("@page ") \o slots.selector) ELSE CssBraced(IF slots.selector = <<>> THEN N("@page") ELSE N("@page ") \o slots.selector, <<block>> \o texts)
+       [] slots.k = "margin" -> Simple(<<64>> \o name)
+       [] slots.k = "font-face" -> Simple(N("@font-face"))
+       [] slots.k = "counter-style" -> Simple(N("@counter-style ") \o CssIdentText(name))
+       [] slots.k = "property" -> Simple(N("@property ") \o CssIdentText(name))
+       [] slots.k = "position-try" -> Simple(N("@position-try ") \o CssIdentText(name))
+       [] slots.k = "font-palette-values" -> Simple(N("@font-palette-values ") \o CssIdentText(name))
+       [] slots.k = "view-transition" -> Simple(N("@view-transition"))
+       [] slots.k = "color-profile" -> Simple(N("@color-profile ") \o CssIdentText(name))
+       [] OTHER -> N("@font-feature-values ") \o slots.family \o N(" { }")
+CssKeysText(keys) == SvgJoin([i \in DOMAIN keys |-> CssNumberText(keys[i]) \o <<37>>], N(", "))
+CssRuleStyle(s, this, iface) == WebSame(s, this, "style", iface, [rule |-> this])
+CSSStyleRule_get_style(s, this) == CssRuleStyle(s, this, "CSSStyleProperties")
+CSSNestedDeclarations_get_style(s, this) == CssRuleStyle(s, this, "CSSStyleProperties")
+CSSKeyframeRule_get_style(s, this) == CssRuleStyle(s, this, "CSSStyleProperties")
+CSSMarginRule_get_style(s, this) == CssRuleStyle(s, this, "CSSMarginDescriptors")
+CSSPageRule_get_style(s, this) == CssRuleStyle(s, this, "CSSPageDescriptors")
+CSSFontFaceRule_get_style(s, this) == CssRuleStyle(s, this, "CSSFontFaceDescriptors")
+CSSPositionTryRule_get_style(s, this) == CssRuleStyle(s, this, "CSSPositionTryDescriptors")
+CSSStyleRule_get_selectorText(s, this) == Ok(s, Str(CssSelectorText(O(s, this).slots.selector)))
+CssOuterStyle(s, rule) == LET outer == O(s, rule).slots.parentRule IN IF outer = Null THEN FALSE ELSE O(s, outer).slots.k \in {"style", "scope"} \/ CssOuterStyle(s, outer)
+CSSStyleRule_set_selectorText(s, this, v) ==
+  LET sheet == O(s, this).slots.sheet
+      names == IF sheet = Null THEN <<>> ELSE CssNamesOf(s, sheet)
+      list == CssList(CssTokensOf(v.value), CssSelectorContext([names |-> names, isNested |-> CssOuterStyle(s, this)]))
+  IN Ok(IF list = Absent THEN s ELSE SetSlots(s, this, [selector |-> list]), Undefined)
+CSSPageRule_get_selectorText(s, this) == Ok(s, Str(O(s, this).slots.selector))
+CSSPageRule_set_selectorText(s, this, v) == LET text == CssPageSelectors(CssTrim(CssTokensOf(v.value))) IN Ok(IF text = Absent THEN s ELSE SetSlots(s, this, [selector |-> text]), Undefined)
+CSSMarginRule_get_name(s, this) == Ok(s, Str(O(s, this).slots.name))
+CSSGroupingRule_get_cssRules(s, this) == WebSame(s, this, "cssRules", "CSSRuleList", [of |-> this])
+CssIsInStyle(s, rule) == O(s, rule).slots.k \in {"style", "scope"} \/ CssOuterStyle(s, rule)
+CSSGroupingRule_insertRule(s, this, a) ==
+  LET sheet == O(s, this).slots.sheet
+      names == IF sheet = Null THEN <<>> ELSE CssNamesOf(s, sheet)
+      isNested == CssIsInStyle(s, this)
+  IN CssInsert(s, this, sheet, this, a[1].value, a[2], [CssContext EXCEPT !.names = names, !.isNested = isNested, !.isBody = isNested, !.at = N("rule")])
+CSSGroupingRule_deleteRule(s, this, a) == CssDelete(s, this, a[1])
+CSSStyleRule_get_cssRules(s, this) == CSSGroupingRule_get_cssRules(s, this)
+CSSStyleRule_insertRule(s, this, a) == CSSGroupingRule_insertRule(s, this, a)
+CSSStyleRule_deleteRule(s, this, a) == CSSGroupingRule_deleteRule(s, this, a)
+CSSConditionRule_get_conditionText(s, this) == LET slots == O(s, this).slots IN Ok(s, Str(IF slots.k = "media" THEN CssMediaText(slots.queries) ELSE slots.text))
+CSSMediaRule_get_media(s, this) == WebSame(s, this, "mediaList", "MediaList", [of |-> this])
+CSSMediaRule_get_matches(s, this) == Ok(s, Bool(CssMediaMet(O(s, this).slots.queries)))
+CSSSupportsRule_get_matches(s, this) == Ok(s, Bool(O(s, this).slots.isMet))
+CSSContainerRule_get_containerName(s, this) == Ok(s, Str(CssIdentText(O(s, this).slots.name)))
+CSSContainerRule_get_containerQuery(s, this) == Ok(s, Str(CssRawText(O(s, this).slots.query)))
+CSSLayerBlockRule_get_name(s, this) == Ok(s, Str(CssLayerText(O(s, this).slots.name)))
+CSSLayerStatementRule_get_nameList(s, this) ==
+  LET names == O(s, this).slots.names
+      made == CreateArrayFromList(s, [i \in DOMAIN names |-> Str(CssLayerText(names[i]))])
+  IN IF "nameList" \in DOMAIN O(s, this).slots THEN Ok(s, O(s, this).slots.nameList) ELSE Ok(SetSlots(made.s, this, [nameList |-> Val(made)]), Val(made))
+CSSScopeRule_get_start(s, this) == LET list == O(s, this).slots.from IN Ok(s, IF list = <<>> THEN Null ELSE Str(CssSelectorText(list)))
+CSSScopeRule_get_end(s, this) == LET list == O(s, this).slots.to IN Ok(s, IF list = <<>> THEN Null ELSE Str(CssSelectorText(list)))
+CSSImportRule_get_href(s, this) == Ok(s, Str(O(s, this).slots.url))
+CSSImportRule_get_media(s, this) == LET sheet == O(s, this).slots.imported IN IF sheet = Null THEN WebSame(s, this, "mediaList", "MediaList", [of |-> this]) ELSE StyleSheet_get_media(s, sheet)
+CSSImportRule_get_styleSheet(s, this) == Ok(s, O(s, this).slots.imported)
+CSSImportRule_get_layerName(s, this) == LET layer == O(s, this).slots.layer IN Ok(s, IF layer = Absent THEN Null ELSE Str(CssLayerText(layer)))
+CSSImportRule_get_supportsText(s, this) == LET text == O(s, this).slots.supports IN Ok(s, IF text = Absent THEN Null ELSE Str(text))
+CSSNamespaceRule_get_namespaceURI(s, this) == Ok(s, Str(O(s, this).slots.url))
+CSSNamespaceRule_get_prefix(s, this) == Ok(s, Str(O(s, this).slots.prefix))
+CSSKeyframeRule_get_keyText(s, this) == Ok(s, Str(CssKeysText(O(s, this).slots.keys)))
+CSSKeyframeRule_set_keyText(s, this, v) == LET keys == CssFrameKeys(CssTrim(CssTokensOf(v.value))) IN IF keys = Absent THEN WebThrow(s, "SyntaxError") ELSE Ok(SetSlots(s, this, [keys |-> keys]), Undefined)
+CSSKeyframesRule_get_name(s, this) == Ok(s, Str(O(s, this).slots.name))
+CSSKeyframesRule_set_name(s, this, v) == Ok(SetSlots(s, this, [name |-> v.value]), Undefined)
+CSSKeyframesRule_get_cssRules(s, this) == CSSGroupingRule_get_cssRules(s, this)
+CSSKeyframesRule_get_length(s, this) == Ok(s, IntV(CSSKeyframesRule_count(s, this)))
+CSSKeyframesRule_count(s, this) == Len(O(s, this).slots.rules)
+CSSKeyframesRule_at(s, this, i) == Ok(s, O(s, this).slots.rules[i + 1])
+CSSKeyframesRule_appendRule(s, this, a) ==
+  LET rule == CssOneRule(a[1].value, [CssContext EXCEPT !.at = N("keyframes")])
+      made == CssMake(s, O(s, this).slots.sheet, this, rule)
+  IN IF rule = Absent THEN Ok(s, Undefined) ELSE Ok(SetSlots(made.s, this, [rules |-> Append(O(s, this).slots.rules, made.v)]), Undefined)
+CssFrameAt(s, this, units) ==
+  LET keys == CssFrameKeys(CssTrim(CssTokensOf(units)))
+      rules == O(s, this).slots.rules
+      found == {i \in DOMAIN rules : O(s, rules[i]).slots.keys = keys}
+  IN IF keys = Absent \/ found = {} THEN 0 ELSE CHOOSE i \in found : \A j \in found : i >= j
+CSSKeyframesRule_deleteRule(s, this, a) == LET i == CssFrameAt(s, this, a[1].value) IN IF i = 0 THEN Ok(s, Undefined) ELSE CssDelete(s, this, IntV(i - 1))
+CSSKeyframesRule_findRule(s, this, a) == LET i == CssFrameAt(s, this, a[1].value) IN Ok(s, IF i = 0 THEN Null ELSE O(s, this).slots.rules[i])
+CssDescribed(s, this, name) == LET one == WebStyleFind(O(s, this).slots.block, name) IN IF one = Absent THEN <<>> ELSE one.value
+CssUnquoted(text) == LET ts == CssTokensOf(text) IN IF Len(ts) = 1 /\ ts[1].t = "string" THEN ts[1].v ELSE text
+CSSPropertyRule_get_name(s, this) == Ok(s, Str(O(s, this).slots.name))
+CSSPropertyRule_get_syntax(s, this) == Ok(s, Str(CssUnquoted(CssDescribed(s, this, N("syntax")))))
+CSSPropertyRule_get_inherits(s, this) == Ok(s, Bool(CssDescribed(s, this, N("inherits")) = N("true")))
+CSSPropertyRule_get_initialValue(s, this) == LET one == WebStyleFind(O(s, this).slots.block, N("initial-value")) IN Ok(s, IF one = Absent THEN Null ELSE Str(one.value))
+CSSPositionTryRule_get_name(s, this) == Ok(s, Str(O(s, this).slots.name))
+CSSFontPaletteValuesRule_get_name(s, this) == Ok(s, Str(O(s, this).slots.name))
+CSSFontPaletteValuesRule_get_fontFamily(s, this) == Ok(s, Str(CssDescribed(s, this, N("font-family"))))
+CSSFontPaletteValuesRule_get_basePalette(s, this) == Ok(s, Str(CssDescribed(s, this, N("base-palette"))))
+CSSFontPaletteValuesRule_get_overrideColors(s, this) == Ok(s, Str(CssDescribed(s, this, N("override-colors"))))
+CSSFontFeatureValuesRule_get_fontFamily(s, this) == Ok(s, Str(O(s, this).slots.family))
+CSSFontFeatureValuesRule_set_fontFamily(s, this, v) == Ok(SetSlots(s, this, [family |-> v.value]), Undefined)
+CSSCounterStyleRule_get_name(s, this) == Ok(s, Str(O(s, this).slots.name))
+CSSCounterStyleRule_set_name(s, this, v) ==
+  LET ts == CssTokensOf(v.value) IN Ok(IF Len(ts) = 1 /\ ts[1].t = "ident" /\ WebLower(ts[1].v) \notin WebStyleWide \cup {N("none"), N("decimal"), N("disc")} THEN SetSlots(s, this, [name |-> ts[1].v]) ELSE s, Undefined)
+CSSCounterStyleRule_read(s, this, name) == Ok(s, Str(CssDescribed(s, this, name)))
+CSSCounterStyleRule_write(s, this, name, v) ==
+  LET value == CssDescriptorValue("@counter-style", name, CssTokensOf(v.value))
+      block == O(s, this).slots.block
+  IN Ok(IF value = Absent THEN s ELSE SetSlots(s, this, [block |-> WebStylePut(block, [name |-> name, value |-> value], FALSE)]), Undefined)
+CssKindOf(s, this) == LET k == O(s, O(s, this).slots.rule).slots.k IN IF k = "font-face" THEN "@font-face" ELSE "@page"
+CssReadDescriptor(s, this, name) == Ok(s, Str(CssDescribed(s, O(s, this).slots.rule, name)))
+CssWriteDescriptor(s, this, name, v) ==
+  LET rule == O(s, this).slots.rule
+      value == CssDescriptorValue(CssKindOf(s, this), name, CssTokensOf(v.value))
+      block == O(s, rule).slots.block
+  IN Ok(IF v.value = <<>> THEN SetSlots(s, rule, [block |-> SelectSeq(block, LAMBDA one : one.name # name)]) ELSE IF value = Absent THEN s ELSE SetSlots(s, rule, [block |-> WebStylePut(block, [name |-> name, value |-> value], FALSE)]), Undefined)
+CSSFontFaceDescriptors_read(s, this, name) == CssReadDescriptor(s, this, name)
+CSSFontFaceDescriptors_write(s, this, name, v) == CssWriteDescriptor(s, this, name, v)
+CSSPageDescriptors_read(s, this, name) == IF name \in DOMAIN CssDescriptorTables["@page"] THEN CssReadDescriptor(s, this, name) ELSE WebStyleGet(s, this, name)
+CSSPageDescriptors_write(s, this, name, v) == IF name \in DOMAIN CssDescriptorTables["@page"] THEN CssWriteDescriptor(s, this, name, v) ELSE WebStyleSet(s, this, name, v)
+CSSPositionTryDescriptors_read(s, this, name) == WebStyleGet(s, this, name)
+CSSPositionTryDescriptors_write(s, this, name, v) == WebStyleSet(s, this, name, v)
+CssTreeOf(s, v) ==
+  LET slots == O(s, v).slots
+      inner == O(s, slots.imported).slots
+  IN IF slots.k # "import" THEN IF slots.rules = <<>> THEN slots ELSE [slots EXCEPT !.rules = CssTreesOf(s, slots.rules)]
+     ELSE IF slots.imported = Null THEN slots ELSE [slots EXCEPT !.rules = CssTreesOf(s, inner.rules)] @@ [queries |-> inner.queries]
+CssTreesOf(s, rules) == [i \in DOMAIN rules |-> CssTreeOf(s, rules[i])]
+CssRegister(layers, path) ==
+  WebFold(LAMBDA acc, i : LET part == SubSeq(path, 1, i) IN IF part \in Range(acc) THEN acc ELSE Append(acc, part), layers, [i \in DOMAIN path |-> i])
+CssEntry(parts, block, ctx, order) ==
+  LET last == parts[Len(parts)]
+      marks == SelectSeq(last.simple, LAMBDA x : x.k = "element")
+      bare == [parts EXCEPT ![Len(parts)].simple = SelectSeq(@, LAMBDA x : x.k # "element")]
+  IN [parts |-> IF marks = <<>> THEN parts ELSE bare, pseudo |-> ConcatMap(marks, CssSimpleText), element |-> IF marks = <<>> THEN Absent ELSE marks[1], spec |-> CssSpecificity(parts), block |-> block,
+      layer |-> ctx.layer, scopes |-> ctx.scopes, queries |-> ctx.queries, order |-> order]
+CssLed(list) == [i \in DOMAIN list |-> IF list[i][1].comb = 32 THEN list[i] ELSE <<[comb |-> 32, simple |-> <<[k |-> "nest"]>>]>> \o list[i]]
+CssLaidEach(st, rules, ctx) == WebFold(LAMBDA acc, rule : CssLaid(acc, rule, ctx), st, rules)
+CssLaid(st, rule, ctx) ==
+  LET outer == ctx.outer
+      list == IF rule.k = "nested" THEN outer ELSE IF outer = Absent THEN CssLed(rule.selector) ELSE CssNested(rule.selector, outer, TRUE)
+      order == st.order + 1
+      added == [st EXCEPT !.order = order, !.entries = IF rule.block = <<>> THEN @ ELSE @ \o [i \in DOMAIN list |-> CssEntry(list[i], rule.block, ctx, order)]]
+      path == ctx.layer \o (IF rule.name = <<>> THEN <<<<-1, st.order>>>> ELSE rule.name)
+      named == CssRegister(st.layers, path)
+      \* An import's layer, which has no name where it's empty.
+      under == IF rule.layer = Absent THEN ctx.layer ELSE ctx.layer \o (IF rule.layer = <<>> THEN <<<<-1, st.order>>>> ELSE rule.layer)
+      next == [st EXCEPT !.order = order]
+      scoped == [ctx EXCEPT !.scopes = Append(@, [from |-> IF outer = Absent THEN rule.from ELSE CssNested(rule.from, outer, FALSE), to |-> rule.to]), !.isScoped = TRUE, !.outer = Absent]
+      Fact == [next EXCEPT !.facts = Append(@, rule)]
+  IN CASE rule.k = "style" -> CssLaidEach(added, rule.rules, [ctx EXCEPT !.outer = list])
+       [] rule.k = "nested" -> IF outer # Absent THEN added ELSE IF ~ctx.isScoped THEN st ELSE [next EXCEPT !.entries = Append(@, CssEntry(<<[comb |-> 32, simple |-> <<[k |-> "nest"]>>]>>, rule.block, ctx, order))]
+       [] rule.k = "media" -> IF CssMediaMetIn(rule.queries, ctx.view) THEN CssLaidEach(next, rule.rules, ctx) ELSE next
+       [] rule.k = "supports" -> IF rule.isMet THEN CssLaidEach(next, rule.rules, ctx) ELSE next
+       [] rule.k = "container" -> CssLaidEach(next, rule.rules, [ctx EXCEPT !.queries = Append(@, rule)])
+       [] rule.k = "layer" -> CssLaidEach([next EXCEPT !.layers = named], rule.rules, [ctx EXCEPT !.layer = path])
+       [] rule.k = "layers" -> [next EXCEPT !.layers = WebFold(LAMBDA acc, name : CssRegister(acc, ctx.layer \o name), @, rule.names)]
+       [] rule.k = "scope" -> CssLaidEach(next, rule.rules, scoped)
+       [] rule.k = "import" -> IF ~rule.isMet \/ ~CssMediaMetIn(rule.queries, ctx.view) THEN next
+            ELSE CssLaidEach([next EXCEPT !.layers = CssRegister(@, under)], rule.rules, [ctx EXCEPT !.layer = under])
+       [] rule.k \in {"property", "keyframes", "font-face", "counter-style", "position-try"} -> Fact
+       [] OTHER -> next
+CssTypeIn(entry) ==
+  LET simple == entry.parts[Len(entry.parts)].simple
+      named == SelectSeq(simple, LAMBDA x : x.k = "type" /\ x.name # Absent)
+  IN IF named = <<>> THEN <<>> ELSE named[1].lower
+CssIndexed(units) ==
+  LET entries == CssLaidEach(CssEmptyLaid, CssRulesOf(units), CssOuterContext).entries
+      types == [i \in DOMAIN entries |-> CssTypeIn(entries[i])]
+  IN [type \in Range(types) \cup {<<>>} |-> ConcatMap([i \in DOMAIN entries |-> i], LAMBDA i : IF types[i] = type THEN <<entries[i]>> ELSE <<>>)]
+CssForType(table, type) == (IF type \in DOMAIN table THEN table[type] ELSE <<>>) \o table[<<>>]
+CssRootsOf(s, node, acc) ==
+  IF node = Null THEN acc ELSE
+  LET shadow == IF WebIs(s, node, "Element") THEN WebShadowOf(s, node) ELSE Null
+      here == acc \cup {WebRoot(s, node)} \cup (IF shadow = Null THEN {} ELSE {shadow})
+  IN CssRootsOf(s, WebFlatParent(s, node), here)
+CssLaidRoot(s, root, view) ==
+  LET sheets == SelectSeq(CssSheets(s, root).v \o CssAdopted(s, root), LAMBDA sheet : ~O(s, sheet).slots.isDisabled /\ CssMediaMetIn(O(s, sheet).slots.queries, view)
+                                                                                      /\ CssIsPreferred(s, root, sheet))
+  IN WebFold(LAMBDA acc, sheet : CssLaidEach(acc, CssTreesOf(s, O(s, sheet).slots.rules), [CssOuterContext EXCEPT !.view = view]), CssEmptyLaid, sheets)
+CssIsPreferred(s, root, sheet) ==
+  LET slots == O(s, sheet).slots
+      titles == SelectSeq([i \in DOMAIN CssOwners(s, root) |-> WebAttrOr(s, CssOwners(s, root)[i], N("title"), <<>>)], LAMBDA title : title # <<>>)
+  IN slots.owner = Null \/ slots.title = Null \/ slots.title.value = titles[1]
+CssReady(s, node) ==
+  LET roots == CssRootsOf(s, node, {})
+      made == WebFold(LAMBDA acc, root : CssSheets(acc, root).s, s, SetToSeqFrom(roots, <<>>))
+      doc == O(made, node).slots.doc
+      view == CssViewOf(made, doc)
+      laid == [root \in roots |-> CssLaidRoot(made, root, view)]
+      main == IF doc \in roots THEN laid[doc].facts ELSE <<>>
+  IN [s |-> made, cx |-> [laid |-> laid, view |-> view, doc |-> doc, facts |-> main, registered |-> WebSlotOr(made, doc, "registered", <<>>)]]
+CssViewOf(s, doc) ==
+  LET container == IF WebIsActive(s, doc) THEN WebPageAt(s, WebPageOf(s, doc)).container ELSE Null
+      Side(name, default) ==
+        LET text == WebStyleFind(CssInlineOf(s, container), name)
+            given == IF text = Absent THEN Absent ELSE CssPixels(text.value)
+            n == WebParseInteger(WebAttrOr(s, container, name, <<>>))
+        IN IF given # Absent THEN given ELSE IF n # Absent /\ n.k = "int" THEN NumFromInt(n.i) ELSE NumFromInt(default)
+  IN IF container = Null THEN CssViewport ELSE <<Side(N("width"), 300), Side(N("height"), 150)>>
+CssPixels(text) == LET ts == CssTokensOf(text) IN IF Len(ts) = 1 /\ ts[1].t = "dimension" /\ WebLower(ts[1].v) = N("px") THEN StrToNum(ts[1].raw) ELSE Absent
+CssInlineOf(s, node) == LET text == WebAttrOrAbsent(s, node, N("style")) IN IF text = Absent THEN <<>> ELSE WebStyleBlock(text)
+CssNamesHost(simple) == \E i \in DOMAIN simple : (simple[i].k = "pseudo" /\ simple[i].name \in {"host", "host()", "host-context()"}) \/ (simple[i].k \in {"is", "not", "has"} /\ \E j \in DOMAIN simple[i].list : CssNamesHost(simple[i].list[j][Len(simple[i].list[j])].simple))
+CssDepth(s, node) == LET root == WebRoot(s, node) IN IF WebIsShadowRoot(s, root) THEN 1 + CssDepth(s, O(s, root).slots.host) ELSE 0
+CssAncestors(s, node) == IF node = Null THEN <<>> ELSE <<node>> \o CssAncestors(s, O(s, node).slots.parent)
+CssSpan(s, node, above, count) == IF node = above THEN count ELSE IF node = Null THEN 0 ELSE CssSpan(s, O(s, node).slots.parent, above, count + 1)
+CssScopeNear(s, entry, node, root) ==
+  LET scope == entry.scopes[Len(entry.scopes)]
+      ancestors == CssAncestors(s, node)
+      IsScope(x) == WebIs(s, x, "Element") /\ CssMatches(s, scope.from, x, root)
+      IsLimit(x, top) == scope.to # <<>> /\ CssMatches(s, CssLed(scope.to), x, top)
+      IsBelow(x, top) == top \in Range(CssAncestors(s, x))
+      IsWithin(top) == \A x \in Range(ancestors) : CssSpan(s, x, top, 0) >= 0 /\ (IsBelow(x, top) => ~IsLimit(x, top))
+      tops == SelectSeq(ancestors, LAMBDA x : (IF scope.from = <<>> THEN x = root ELSE IsScope(x)) /\ IsWithin(x) /\ CssMatchesFrom(s, entry.parts, Len(entry.parts), node, x))
+  IN IF tops = <<>> THEN Absent ELSE [near |-> CssSpan(s, node, tops[1], 0), top |-> tops[1]]
+CssApplies(s, entries, node, pseudo, base) ==
+  LET root == WebRoot(s, node)
+      top == IF WebIs(s, root, "Document") THEN WebDocumentElement(s, root) ELSE root
+      Each(entry) ==
+        LET near == IF entry.scopes = <<>> THEN Absent ELSE CssScopeNear(s, entry, node, root)
+            isMatch == entry.pseudo = pseudo /\ (IF entry.scopes = <<>> THEN CssMatchesFrom(s, entry.parts, Len(entry.parts), node, top) ELSE near # Absent)
+        IN IF ~isMatch THEN <<>> ELSE IF entry.queries # <<>> /\ ~CssContained(s, entry.queries, node) THEN <<>>
+           ELSE <<base @@ [spec |-> entry.spec, near |-> IF near = Absent THEN -100000 ELSE 0 - near.near, order |-> entry.order, block |-> entry.block, layer |-> entry.layer, inline |-> 0]>>
+  IN ConcatMap(entries, Each)
+CssContained(s, queries, node) == \A i \in DOMAIN queries : CssContainerMet(s, queries[i], WebFlatParent(s, node))
+CssBase(origin, depth, laid) == [origin |-> origin, depth |-> depth, layers |-> laid.layers]
+CssMatchesOf(s, cx, target) ==
+  LET node == target.node
+      slots == O(s, node).slots
+      depth == CssDepth(s, node)
+      root == WebRoot(s, node)
+      own == cx.laid[root]
+      shadow == WebShadowOf(s, node)
+      slot == WebLink(s, node, "assigned")
+      isHtml == slots.ns = WebHtmlNamespace
+      tables == IF isHtml THEN <<CssHtmlEntries>> \o (IF WebMode(s, slots.doc) = "quirks" THEN <<CssQuirksEntries>> ELSE <<>>) ELSE IF slots.ns = WebSvgNamespace THEN <<CssSvgEntries>> ELSE <<>>
+      none == CssEmptyLaid
+      hosted == SelectSeq(cx.laid[shadow].entries, LAMBDA entry : CssNamesHost(entry.parts[Len(entry.parts)].simple))
+      hints == IF target.pseudo # <<>> THEN <<>> ELSE CssHints(s, node)
+      inline == IF target.pseudo # <<>> THEN <<>> ELSE CssInlineOf(s, node)
+      whole == [spec |-> <<0, 0, 0>>, near |-> 0, order |-> 0, layer |-> <<>>]
+  IN ConcatMap(tables, LAMBDA table : CssApplies(s, CssForType(table, slots.local), node, target.pseudo, CssBase(0, 0, none)))
+     \o (IF isHtml THEN CssApplies(s, CssForType(CssHintEntries, slots.local), node, target.pseudo, CssBase(1, 0, none)) ELSE <<>>)
+     \o (IF hints = <<>> THEN <<>> ELSE <<CssBase(1, 0, none) @@ [block |-> hints, inline |-> 0] @@ whole>>)
+     \o CssApplies(s, own.entries, node, target.pseudo, CssBase(2, depth, own))
+     \o (IF shadow = Null \/ shadow \notin DOMAIN cx.laid THEN <<>> ELSE CssApplies(s, hosted, shadow, target.pseudo, CssBase(2, depth + 1, cx.laid[shadow])))
+     \o (IF slot = Null THEN <<>> ELSE CssSlottedOf(s, cx, target, slot))
+     \o (IF WebIsShadowRoot(s, root) THEN CssPartsOf(s, cx, target, O(s, root).slots.host, <<N("part")>>) ELSE <<>>)
+     \o (IF inline = <<>> THEN <<>> ELSE <<CssBase(2, depth, none) @@ [block |-> inline, inline |-> 1] @@ whole>>)
+CssSlottedOf(s, cx, target, slot) ==
+  LET root == WebRoot(s, slot)
+      entries == IF root \in DOMAIN cx.laid THEN SelectSeq(cx.laid[root].entries, LAMBDA entry : IF entry.element = Absent THEN FALSE ELSE entry.element.name = N("slotted") /\ entry.pseudo = CssSimpleText(entry.element) \o target.pseudo) ELSE <<>>
+      fitting == SelectSeq(entries, LAMBDA entry : CssMatchesFrom(s, <<[comb |-> 32, simple |-> entry.element.host]>>, 1, target.node, target.node))
+      outer == WebLink(s, slot, "assigned")
+  IN CssApplies(s, [i \in DOMAIN fitting |-> [fitting[i] EXCEPT !.pseudo = <<>>]], slot, <<>>, CssBase(2, CssDepth(s, slot), cx.laid[root]))
+     \o (IF outer = Null THEN <<>> ELSE CssSlottedOf(s, cx, target, outer))
+CssPartsOf(s, cx, target, host, kind) ==
+  LET root == WebRoot(s, host)
+      names == Range(WebSplit(WebAttrOr(s, target.node, N("part"), <<>>), 1, 1, <<>>))
+      Fits(entry) ==
+        LET words == CssNoSpace(entry.element.args) IN
+        entry.element.name = N("part") /\ entry.pseudo = CssSimpleText(entry.element) \o target.pseudo /\ \A i \in DOMAIN words : words[i].t = "ident" /\ words[i].v \in names
+      fitting == IF names = {} \/ root \notin DOMAIN cx.laid THEN <<>> ELSE SelectSeq(cx.laid[root].entries, LAMBDA entry : IF entry.element = Absent THEN FALSE ELSE Fits(entry))
+  IN CssApplies(s, [i \in DOMAIN fitting |-> [fitting[i] EXCEPT !.pseudo = <<>>]], host, <<>>, CssBase(2, CssDepth(s, host), cx.laid[root]))
+CssKeyOf(match, isImportant) ==
+  LET Flip(k) == IF isImportant THEN 0 - k ELSE k
+      At(i) == CHOOSE k \in DOMAIN match.layers : match.layers[k] = SubSeq(match.layer, 1, i)
+      rank == IF match.origin = 0 THEN IF isImportant THEN 6 ELSE 0 ELSE IF isImportant THEN 4 ELSE match.origin
+  IN <<rank, Flip(0 - match.depth), match.inline>> \o [i \in DOMAIN match.layer |-> Flip(At(i))] \o <<Flip(1000000)>> \o match.spec \o <<match.near, match.order>>
+CssCandidates(matches, names) ==
+  LET found == ConcatMap(matches, LAMBDA match : [one \in DOMAIN SelectSeq(match.block, LAMBDA d : d.name \in names) |->
+                 LET d == SelectSeq(match.block, LAMBDA d : d.name \in names)[one] IN [d |-> d, key |-> CssKeyOf(match, d.important) \o <<one>>, origin |-> IF match.origin = 0 THEN 0 ELSE 2, layer |-> <<match.origin, match.depth, match.inline, match.layer>>]])
+      Insert(acc, one) ==
+        LET after == {i \in DOMAIN acc : LexLess(acc[i].key, one.key)}
+            at == IF after = {} THEN Len(acc) + 1 ELSE CHOOSE i \in after : \A j \in after : i <= j
+        IN SubSeq(acc, 1, at - 1) \o <<one>> \o SubSeq(acc, at, Len(acc))
+  IN WebFold(Insert, <<>>, found)
+CssSides(mode, direction) ==
+  LET isTall == mode \in {N("vertical-rl"), N("vertical-lr"), N("sideways-rl"), N("sideways-lr")}
+      isRight == direction = N("rtl")
+      starts == IF mode = N("sideways-lr") THEN IF isRight THEN <<N("top"), N("bottom")>> ELSE <<N("bottom"), N("top")>> ELSE IF isTall THEN IF isRight THEN <<N("bottom"), N("top")>> ELSE <<N("top"), N("bottom")>>
+                ELSE IF isRight THEN <<N("right"), N("left")>> ELSE <<N("left"), N("right")>>
+      blocks == IF ~isTall THEN <<N("top"), N("bottom")>> ELSE IF mode \in {N("vertical-rl"), N("sideways-rl")} THEN <<N("right"), N("left")>> ELSE <<N("left"), N("right")>>
+  IN [isTall |-> isTall, block |-> blocks, inline |-> starts]
+CssPhysical(name, sides) ==
+  LET words == WebSplitOn(name, 45)
+      Side(axis, end) == (IF axis = N("block") THEN sides.block ELSE sides.inline)[IF end = N("start") THEN 1 ELSE 2]
+      Joined(list) == SvgJoin(list, <<45>>)
+      isEnd(word) == word \in {N("start"), N("end")}
+      isAxis(word) == word \in {N("block"), N("inline")}
+      at == CHOOSE i \in DOMAIN words : isAxis(words[i])
+      hasAxis == \E i \in DOMAIN words : isAxis(words[i])
+      isWide(axis) == (axis = N("inline")) # sides.isTall
+      corner == LET a == Side(N("block"), words[2])
+                    b == Side(N("inline"), words[3])
+                IN IF a \in {N("top"), N("bottom")} THEN <<a, b>> ELSE <<b, a>>
+  IN CASE Len(words) = 4 /\ words[1] \in {N("border"), N("corner")} /\ isEnd(words[2]) /\ isEnd(words[3]) -> Joined(<<words[1]>> \o corner \o <<words[4]>>)
+       [] ~hasAxis -> name
+       [] at < Len(words) /\ words[at + 1] = N("size") -> Joined(SubSeq(words, 1, at - 1) \o <<IF isWide(words[at]) THEN N("width") ELSE N("height")>>)
+       [] name \in {N("contain-intrinsic-inline-size"), N("contain-intrinsic-block-size")} -> N("contain-intrinsic-") \o (IF isWide(words[3]) THEN N("width") ELSE N("height"))
+       [] at < Len(words) /\ isEnd(words[at + 1]) -> Joined((IF words[1] = N("inset") THEN <<>> ELSE SubSeq(words, 1, at - 1)) \o <<Side(words[at], words[at + 1])>> \o SubSeq(words, at + 2, Len(words)))
+       [] at = Len(words) -> Joined(SubSeq(words, 1, at - 1) \o <<IF isWide(words[at]) THEN N("x") ELSE N("y")>>)
+       [] OTHER -> name
+CssWritingSides(s, cx, target) == CssSides(CssComputed(s, cx, target, N("writing-mode")), CssComputed(s, cx, target, N("direction")))
+CssPhysicalName(s, cx, target, name) == IF name \in CssLogicalNames THEN CssPhysical(name, CssWritingSides(s, cx, target)) ELSE name
+CssSameNames(s, cx, target, name) ==
+  LET group == WebStyles[name].group
+      siblings == {other \in CssLogicalNames : WebStyles[other].group = group}
+      sides == CssWritingSides(s, cx, target)
+  IN IF group = <<>> \/ siblings = {} THEN {name} ELSE {name} \cup {other \in siblings : CssPhysical(other, sides) = name}
+CssFine(ts) == [ok |-> TRUE, ts |-> ts, loop |-> Absent]
+CssUnfit(loop) == [ok |-> FALSE, ts |-> <<>>, loop |-> loop]
+CssSubstituted(s, cx, target, ts, seen) ==
+  WebFold(LAMBDA acc, token : IF ~acc.ok THEN acc ELSE LET one == CssSubstitute(s, cx, target, token, seen) IN IF one.ok THEN CssFine(acc.ts \o one.ts) ELSE one, CssFine(<<>>), ts)
+CssSubstitute(s, cx, target, token, seen) ==
+  LET name == WebLower(token.v)
+      args == token.args
+      commas == {i \in DOMAIN args : CssIsChar(args, i, 44)}
+      comma == CHOOSE i \in commas : \A j \in commas : i <= j
+      lead == CssNoSpace(IF commas = {} THEN args ELSE SubSeq(args, 1, comma - 1))
+      fallback == IF commas = {} THEN CssUnfit(Absent) ELSE CssSubstituted(s, cx, target, CssTrim(SubSeq(args, comma + 1, Len(args))), seen)
+      inner == CssSubstituted(s, cx, target, args, seen)
+      isVar == Len(lead) = 1 /\ lead[1].t = "ident" /\ WebIsCustomStyle(lead[1].v)
+      value == CssCustomOf(s, cx, target, lead[1].v, seen)
+      parent == CssParentOf(s, target)
+      Or(got) == IF got.ok THEN got ELSE IF got.loop # Absent THEN got ELSE fallback
+      attr == WebAttrOrAbsent(s, target.node, IF WebIsHtml(s, target.node, {O(s, target.node).slots.local}) THEN WebLower(lead[1].v) ELSE lead[1].v)
+  IN CASE token.t \notin {"function", "block"} -> CssFine(<<token>>)
+       [] token.t = "function" /\ name = N("var") -> IF ~isVar THEN CssUnfit(Absent) ELSE Or(value)
+       [] token.t = "function" /\ name = N("env") -> IF Len(lead) >= 1 /\ lead[1].v \in {N("safe-area-inset-top"), N("safe-area-inset-right"), N("safe-area-inset-bottom"), N("safe-area-inset-left")} THEN CssFine(CssTokensOf(N("0px"))) ELSE fallback
+       [] token.t = "function" /\ name = N("inherit") -> IF ~isVar THEN CssUnfit(Absent) ELSE IF parent = Absent THEN fallback ELSE Or(CssCustomOf(s, cx, parent, lead[1].v, {}))
+       [] token.t = "function" /\ name = N("attr") -> CssAttrValue(s, cx, target, lead, attr, fallback, commas # {})
+       [] token.t = "function" /\ name = N("if") -> CssIfValue(s, cx, target, args, seen)
+       [] token.t = "function" /\ name = N("random-item") -> WebStopWhere("the value of random-item()")
+       [] OTHER -> IF inner.ok THEN CssFine(<<[token EXCEPT !.args = inner.ts]>>) ELSE inner
+CssAttrValue(s, cx, target, lead, attr, fallback, hasFallback) ==
+  LET kind == lead[2]
+      tokens == IF attr = Absent THEN <<>> ELSE CssTrim(CssTokensOf(attr))
+      isRaw == Len(lead) = 1 \/ CssIsWord(lead, 2, N("raw-string")) \/ CssIsWord(lead, 2, N("string"))
+      syntax == IF kind.t = "function" /\ WebLower(kind.v) = N("type") THEN CssSyntaxOf(CssRawText(kind.args)) ELSE Absent
+      unit == IF CssIsChar(lead, 2, 37) THEN <<37>> ELSE WebLower(kind.v)
+      isNumber == Len(tokens) = 1 /\ tokens[1].t = "number"
+      Empties == IF hasFallback THEN fallback ELSE IF Len(lead) = 1 THEN CssFine(<<[t |-> "string", v |-> <<>>]>>) ELSE CssUnfit(Absent)
+  IN CASE lead = <<>> -> CssUnfit(Absent)
+       [] attr = Absent -> Empties
+       [] isRaw -> CssFine(<<[t |-> "string", v |-> attr]>>)
+       [] kind.t = "function" -> IF syntax = Absent THEN CssUnfit(Absent) ELSE IF syntax = Empty \/ CssAll(syntax, CssNoSpace(tokens)) # Absent THEN CssFine(tokens) ELSE Empties
+       [] unit = N("number") -> IF isNumber THEN CssFine(tokens) ELSE Empties
+       [] OTHER -> IF isNumber THEN CssFine(CssTokensOf(CssNumberText(StrToNum(tokens[1].raw)) \o unit)) ELSE Empties
+CssIfValue(s, cx, target, args, seen) ==
+  LET branches == SelectSeq([i \in DOMAIN WebTokenSplit(args, 59) |-> CssTrim(WebTokenSplit(args, 59)[i])], LAMBDA branch : branch # <<>>)
+      Colon(ts) == {i \in DOMAIN ts : CssIsChar(ts, i, 58)}
+      At(ts) == CHOOSE i \in Colon(ts) : \A j \in Colon(ts) : i <= j
+      Test(token) ==
+        LET inner == CssTrim(token.args)
+            name == WebLower(token.v)
+        IN CASE token.t = "function" /\ name = N("style") -> CssStyleQuery(s, cx, target, inner)
+             [] token.t = "function" /\ name = N("media") -> LET queries == CssMediaQueries(inner) IN IF CssMediaMet(queries) THEN TRUE ELSE CssMediaMet(CssMediaQueries(<<[t |-> "block", v |-> 40, args |-> inner]>>))
+             [] token.t = "function" /\ name = N("supports") -> CssSupports(<<[t |-> "block", v |-> 40, args |-> inner]>>, CssContext)
+             [] OTHER -> Empty
+      Holds(ts) == LET head == CssNoSpace(SubSeq(ts, 1, At(ts) - 1)) IN IF Len(head) = 1 /\ CssIsWord(head, 1, N("else")) THEN TRUE ELSE CssCondition(head, Test) = TRUE
+      met == SelectSeq(branches, LAMBDA ts : Colon(ts) # {} /\ Holds(ts))
+  IN IF met = <<>> THEN CssUnfit(Absent) ELSE CssSubstituted(s, cx, target, CssTrim(SubSeq(met[1], At(met[1]) + 1, Len(met[1]))), seen)
+WebTokenSplit(ts, c) == CssSplitAt(ts, c, 1, 1, <<>>)
+CssSplitAt(ts, c, start, i, acc) ==
+  IF i > Len(ts) THEN Append(acc, SubSeq(ts, start, i - 1)) ELSE IF CssIsChar(ts, i, c) THEN CssSplitAt(ts, c, i + 1, i + 1, Append(acc, SubSeq(ts, start, i - 1))) ELSE CssSplitAt(ts, c, start, i + 1, acc)
+CssStyleQuery(s, cx, target, inner) ==
+  LET one == CssDeclaration(inner, CssRawText(inner))
+      name == IF one = Absent THEN CssTrim(inner)[1].v ELSE one.name
+      now == IF WebIsCustomStyle(name) THEN CssCustomText(s, cx, target, name) ELSE Str(CssComputed(s, cx, target, WebStyleName(name)))
+      given == CssSubstituted(s, cx, target, one.value, {})
+  IN IF one = Absent THEN now # Absent ELSE now # Absent /\ given.ok /\ (IF WebIsCustomStyle(name) THEN now ELSE now.value) = WebStrip(CssRawText(given.ts))
+CssSyntaxOf(units) ==
+  LET text == WebStrip(units)
+      items == [i \in DOMAIN WebSplitOn(text, 124) |-> WebStrip(WebSplitOn(text, 124)[i])]
+      Item(item) ==
+        LET last == item[Len(item)]
+            isMany == last \in {35, 43}
+            bare == IF isMany THEN SubSeq(item, 1, Len(item) - 1) ELSE item
+            isType == Len(bare) > 2 /\ bare[1] = 60 /\ bare[Len(bare)] = 62
+            name == IF isType THEN SubSeq(bare, 2, Len(bare) - 1) ELSE bare
+            ts == CssTokensOf(bare)
+            type == [k |-> "type", name |-> CssSyntaxNames[name], least |-> Absent, most |-> Absent]
+            many == IF name = N("transform-list") THEN [k |-> "repeat", item |-> [type EXCEPT !.name = "transform-function"], least |-> 1, most |-> 1000, isComma |-> FALSE] ELSE type
+            node == IF isType THEN IF name \in DOMAIN CssSyntaxNames THEN many ELSE Absent
+                    ELSE IF Len(ts) = 1 /\ ts[1].t = "ident" /\ WebLower(ts[1].v) \notin WebStyleWide \cup {N("default")} THEN [k |-> "keyword", v |-> ts[1].v] ELSE Absent
+        IN CASE item = <<>> -> Absent [] node = Absent -> Absent [] ~isMany -> node [] name = N("transform-list") -> Absent
+             [] OTHER -> [k |-> "repeat", item |-> node, least |-> 1, most |-> 1000, isComma |-> last = 35]
+      nodes == [i \in DOMAIN items |-> Item(items[i])]
+  IN IF text = <<42>> THEN Empty ELSE IF \E i \in DOMAIN nodes : nodes[i] = Absent THEN Absent ELSE IF Len(nodes) = 1 THEN nodes[1] ELSE [k |-> "one", items |-> nodes]
+CssRegistration(cx, name) ==
+  LET given == {i \in DOMAIN cx.registered : cx.registered[i].name = name}
+      rules == {i \in DOMAIN cx.facts : cx.facts[i].k = "property" /\ cx.facts[i].name = name /\ CssIsRegistrable(cx.facts[i])}
+      last == cx.facts[CHOOSE i \in rules : \A j \in rules : i >= j]
+      Of(key) == WebStyleFind(last.block, key)
+  IN IF given # {} THEN cx.registered[CHOOSE i \in given : TRUE] ELSE IF rules = {} THEN Absent
+     ELSE [name |-> name, syntax |-> CssUnquoted(Of(N("syntax")).value), inherits |-> Of(N("inherits")).value = N("true"), initial |-> IF Of(N("initial-value")) = Absent THEN Absent ELSE Of(N("initial-value")).value]
+CssIsRegistrable(rule) ==
+  LET syntax == CssSyntaxOf(CssUnquoted(WebStyleFind(rule.block, N("syntax")).value))
+      initial == WebStyleFind(rule.block, N("initial-value"))
+  IN syntax # Absent /\ (syntax = Empty \/ (initial # Absent /\ CssIsInitial(syntax, initial.value)))
+CssIsInitial(syntax, text) ==
+  LET ts == CssTokensOf(text)
+      parts == CssAll(syntax, CssNoSpace(ts))
+  IN IF CssHasSubstitution(ts) \/ CssIsBroken(ts) THEN FALSE ELSE IF syntax = Empty THEN TRUE ELSE IF parts = Absent THEN FALSE ELSE CssPartUnits(parts) \subseteq DOMAIN CssAbsolute \cup {<<>>, <<37>>}
+CSS_registerProperty(s, this, a) ==
+  LET rule == a[1]
+      name == rule["name"].value
+      syntax == IF "syntax" \in DOMAIN rule THEN rule["syntax"].value ELSE <<42>>
+      node == CssSyntaxOf(syntax)
+      initial == IF "initialValue" \in DOMAIN rule THEN WebStrip(rule["initialValue"].value) ELSE Absent
+      doc == WebPage(s).document
+      known == WebSlotOr(s, doc, "registered", <<>>)
+  IN CASE ~WebIsCustomStyle(name) \/ node = Absent \/ (node # Empty /\ initial = Absent) -> WebThrow(s, "SyntaxError")
+       [] \E i \in DOMAIN known : known[i].name = name -> WebThrow(s, "InvalidModificationError")
+       [] initial # Absent /\ (IF initial = Absent THEN FALSE ELSE ~CssIsInitial(node, initial)) -> WebThrow(s, "SyntaxError")
+       [] OTHER -> Ok(SetSlots(s, doc, [registered |-> Append(known, [name |-> name, syntax |-> syntax, inherits |-> rule["inherits"] = True, initial |-> initial])]), Undefined)
+CssCustomOf(s, cx, target, name, seen) ==
+  LET known == CssRegistration(cx, name)
+      candidates == CssCandidates(CssMatchesOf(s, cx, target), {name})
+      parent == CssParentOf(s, target)
+      node == IF known = Absent THEN Empty ELSE CssSyntaxOf(known.syntax)
+      Initial == IF known = Absent THEN CssUnfit(Absent) ELSE IF known.initial = Absent THEN CssUnfit(Absent) ELSE CssTyped(s, cx, target, node, CssTokensOf(known.initial))
+      Inherited == IF parent = Absent THEN Initial ELSE CssCustomOf(s, cx, parent, name, {})
+      isInherited == known = Absent \/ (IF known = Absent THEN TRUE ELSE known.inherits)
+      Unset == IF isInherited THEN Inherited ELSE Initial
+      won == CssSettled(candidates)
+      got == CssSubstituted(s, cx, target, CssTokensOf(won.value), seen \cup {name})
+      word == IF got.ok /\ Len(CssTrim(got.ts)) = 1 /\ CssIsWide(CssTrim(got.ts)[1]) THEN WebLower(CssTrim(got.ts)[1].v) ELSE <<>>
+      typed == CssTyped(s, cx, target, node, got.ts)
+  IN CASE name \in seen -> CssUnfit(name)
+       [] won = Absent -> Unset
+       [] ~got.ok /\ got.loop # Absent /\ got.loop # name -> got
+       [] ~got.ok -> IF known = Absent THEN CssUnfit(Absent) ELSE Unset
+       [] word = N("initial") -> Initial [] word = N("inherit") -> Inherited [] word # <<>> -> Unset
+       [] ~typed.ok -> Unset
+       [] OTHER -> typed
+CssTyped(s, cx, target, node, ts) ==
+  LET parts == CssAll(node, CssNoSpace(ts)) IN
+  IF node = Empty THEN CssFine(CssTrim(ts)) ELSE IF parts = Absent THEN CssUnfit(Absent) ELSE CssFine(CssTokensOf(CssText(CssPartsComputed(s, cx, target, <<>>, parts))))
+CssCustomText(s, cx, target, name) == LET got == CssCustomOf(s, cx, target, name, {}) IN IF got.ok THEN CssRawText(got.ts) ELSE Absent
+CssSettled(candidates) ==
+  LET first == Head(candidates) IN
+  CASE candidates = <<>> -> Absent
+    [] first.d.value = N("revert") -> IF first.origin = 0 THEN Absent ELSE CssSettled(SelectSeq(candidates, LAMBDA one : one.origin < first.origin))
+    [] first.d.value = N("revert-layer") -> CssSettled(SelectSeq(candidates, LAMBDA one : one.layer # first.layer))
+    [] OTHER -> first.d
+CssParentOf(s, target) ==
+  LET up == WebFlatParent(s, target.node)
+      parent == IF up # Null /\ WebIsShadowRoot(s, up) THEN O(s, up).slots.host ELSE up
+  IN IF target.pseudo # <<>> THEN [target EXCEPT !.pseudo = <<>>] ELSE IF parent = Null THEN Absent ELSE IF WebIs(s, parent, "Element") THEN [node |-> parent, pseudo |-> <<>>] ELSE Absent
+CssRootOf(cx, s) == [node |-> WebDocumentElement(s, cx.doc), pseudo |-> <<>>]
+CssComputed(s, cx, target, given) ==
+  LET name == CssPhysicalName(s, cx, target, given)
+      won == CssSettled(CssCandidates(CssMatchesOf(s, cx, target), IF name \in {N("writing-mode"), N("direction")} THEN {name} ELSE CssSameNames(s, cx, target, name)))
+      parent == CssParentOf(s, target)
+      Initial == CssComputedText(s, cx, target, name, CssInitialOf(name))
+      Inherited == IF parent = Absent THEN Initial ELSE CssComputed(s, cx, parent, name)
+      Unset == IF WebStyles[name].isInherited THEN Inherited ELSE Initial
+      text == IF won.from = Absent THEN won.value ELSE won.from.value
+      got == CssSubstituted(s, cx, target, CssTokensOf(text), {})
+      whole == WebStyleValue(IF won.from = Absent THEN won.name ELSE won.from.name, got.ts)
+      one == IF whole = Absent THEN Absent ELSE WebStyleFind(whole, won.name)
+      value == IF won.from = Absent /\ ~CssHasSubstitution(CssTokensOf(text)) THEN won.value ELSE IF ~got.ok THEN N("unset") ELSE IF one = Absent THEN N("unset") ELSE one.value
+  IN CASE won = Absent -> Unset
+       [] won.from # Absent /\ (IF won.from = Absent THEN FALSE ELSE ~CssHasSubstitution(CssTokensOf(won.from.value))) -> CssComputedText(s, cx, target, name, CssSystemFont(name))
+       [] value = N("initial") -> Initial
+       [] value = N("inherit") -> Inherited
+       [] value \in {N("unset"), N("revert"), N("revert-layer")} -> Unset
+       [] OTHER -> CssComputedText(s, cx, target, name, value)
+CssSystemFont(name) == IF name = N("font-size") THEN N("13px") ELSE IF name = N("font-family") THEN N("system-ui") ELSE CssInitialOf(name)
+CssPartsOfText(name, text) == LET parts == CssAll(WebStyles[name].syntax, CssNoSpace(CssTokensOf(text))) IN IF WebStyles[name].syntax = Absent THEN Absent ELSE parts
+CssComputedText(s, cx, target, name, text) ==
+  LET parts == CssPartsOfText(name, text)
+      computed == CssPartsComputed(s, cx, target, name, parts)
+  IN IF parts = Absent THEN text ELSE CssText(CssShortest(name, CssAdjusted(s, cx, target, name, computed)))
+CssTreeUnits(node) == CASE node.k = "num" -> IF node.unit = Absent THEN {} ELSE {node.unit} [] node.k \in {"negate", "invert"} -> CssTreeUnits(node.item) [] OTHER -> UNION {CssTreeUnits(node.items[i]) : i \in DOMAIN node.items}
+CssPartUnits(parts) ==
+  UNION {CASE parts[i].t = "number" -> {parts[i].unit} [] parts[i].t = "math" -> CssTreeUnits(parts[i].tree) [] parts[i].t \in {"function", "block"} -> CssPartUnits(parts[i].args) [] OTHER -> {} : i \in DOMAIN parts}
+CssPixelsOf(text) == StrToNum(SubSeq(text, 1, Len(text) - 2))
+CssFontSize(s, cx, target) == IF target = Absent THEN NumFromInt(16) ELSE CssPixelsOf(CssComputed(s, cx, target, N("font-size")))
+CssLineHeight(s, cx, target) ==
+  LET text == CssComputed(s, cx, target, N("line-height"))
+      size == CssFontSize(s, cx, target)
+      ts == CssTokensOf(text)
+  IN IF text = N("normal") THEN NumMul(size, NumDiv(NumFromInt(6), NumFromInt(5))) ELSE IF ts[1].t = "number" THEN NumMul(size, StrToNum(ts[1].raw)) ELSE StrToNum(ts[1].raw)
+CssUnitSize(s, cx, target, name, unit) ==
+  LET isFont == name = N("font-size")
+      own == IF isFont THEN CssParentOf(s, target) ELSE target
+      isTop == CssRootOf(cx, s).node = target.node /\ target.pseudo = <<>>
+      root == IF isTop /\ isFont THEN Absent ELSE CssRootOf(cx, s)
+      lined == IF name \in {N("font-size"), N("line-height")} THEN CssParentOf(s, target) ELSE target
+      Half(n) == NumDiv(n, NumFromInt(2))
+      Share(n) == NumDiv(n, NumFromInt(100))
+      Line(of) == IF of = Absent THEN NumDiv(NumFromInt(96), NumFromInt(5)) ELSE CssLineHeight(s, cx, of)
+      tail == IF Len(unit) > 2 /\ unit[1] \in {99, 115, 108, 100} THEN SubSeq(unit, IF unit[1] = 99 THEN 3 ELSE 2, Len(unit)) ELSE unit
+      isTall == CssWritingSides(s, cx, target).isTall
+  IN CASE unit \in {N("em"), N("ic"), N("cap")} -> CssFontSize(s, cx, own) [] unit \in {N("ex"), N("ch")} -> Half(CssFontSize(s, cx, own))
+       [] unit \in {N("rem"), N("ric"), N("rcap")} -> CssFontSize(s, cx, root) [] unit \in {N("rex"), N("rch")} -> Half(CssFontSize(s, cx, root))
+       [] unit = N("lh") -> Line(lined) [] unit = N("rlh") -> Line(root)
+       [] tail \in {N("vw"), <<119>>} -> Share(cx.view[1]) [] tail \in {N("vh"), <<104>>} -> Share(cx.view[2])
+       [] tail \in {N("vi"), <<105>>} -> Share(cx.view[IF isTall THEN 2 ELSE 1]) [] tail \in {N("vb"), <<98>>} -> Share(cx.view[IF isTall THEN 1 ELSE 2])
+       [] tail \in {N("vmin"), N("min")} -> Share(MathMin2(cx.view[1], cx.view[2])) [] OTHER -> Share(MathMax2(cx.view[1], cx.view[2]))
+CssPartsComputed(s, cx, target, name, parts) ==
+  LET used == CssPartUnits(parts) \cap CssRelativeUnits
+      units == [unit \in used |-> <<CssUnitSize(s, cx, target, name, unit), N("px")>>] @@ CssAbsolute
+      base == WebBaseUrl(s, cx.doc)
+  IN CssEachComputed(parts, units, base, name \in {N("appearance"), N("-webkit-appearance")})
+CssIsLength(unit) == unit \in WebLengthUnits
+CssEachComputed(parts, units, base, isPlain) ==
+  LET Each(part) ==
+        LET tree == CssSimplified(part.tree, units)
+            value == CssNum(part.n, part.unit)
+            size == CssCanonical(units, part.n, part.unit)
+            whole == IF part.isWhole THEN MathFloor(NumAdd(tree.n, NumDiv(OneNum, NumFromInt(2)))) ELSE tree.n
+            Bound(n) == LET low == IF part.least = Absent THEN n ELSE GeometryMost(n, StrToNum(part.least)) IN IF part.most = Absent THEN low ELSE GeometryLeast(low, StrToNum(part.most))
+            Kept(n) == IF NumIsNaN(n) THEN PosZero ELSE IF NumIsFinite(n) THEN n ELSE IF NumLess(n, PosZero) THEN NumFromInt(-33554400) ELSE NumFromInt(33554400)
+            url == WebParseUrl(part.v, base)
+        IN CASE part.t = "number" -> IF part.unit = <<>> \/ part.unit = <<37>> THEN part ELSE [part EXCEPT !.n = size.n, !.unit = size.unit]
+             [] part.t = "math" -> IF tree.k = "num" THEN CssNumberOf(Kept(Bound(whole)), tree.unit) ELSE [part EXCEPT !.tree = tree]
+             [] part.t \in {"function", "block"} -> CssFunctionComputed([part EXCEPT !.args = CssEachComputed(@, units, base, isPlain)])
+             [] part.t = "word" /\ ~isPlain /\ part.v \in DOMAIN CssNamedColors -> [t |-> "color", color |-> CssNamedColors[part.v]]
+             [] part.t = "url" -> IF part.v = <<>> \/ part.v[1] = 35 THEN part ELSE IF url.ok THEN [part EXCEPT !.v = WebWriteUrl(url.url)] ELSE part
+             [] OTHER -> part
+  IN [i \in DOMAIN parts |-> Each(parts[i])]
+CssFunctionComputed(part) ==
+  LET comma == CHOOSE i \in DOMAIN part.args : part.args[i].t = "char" /\ part.args[i].v = 44 IN
+  IF part.t = "function" /\ part.v = N("light-dark") THEN part.args[1] ELSE part
+CssIsLined(style) == style \notin {N("none"), N("hidden")}
+CssAdjusted(s, cx, target, name, parts) ==
+  LET first == parts[1]
+      Px(n) == <<CssNumberOf(n, N("px"))>>
+      Inner(tree) == CssSimplified(tree, (<<37>> :> <<NumDiv(CssFontSize(s, cx, target), NumFromInt(100)), N("px")>>) @@ CssAbsolute)
+      Percented(size) == \* A percentage as a part of size.
+        CASE first.t = "number" /\ first.unit = <<37>> -> Px(NumDiv(NumMul(first.n, size), NumFromInt(100)))
+          [] first.t = "math" -> LET tree == CssSimplified(first.tree, (<<37>> :> <<NumDiv(size, NumFromInt(100)), N("px")>>) @@ CssAbsolute) IN IF tree.k = "num" THEN Px(MathMax2(PosZero, tree.n)) ELSE parts
+          [] OTHER -> parts
+      parentSize == CssFontSize(s, cx, CssParentOf(s, target))
+      parent == CssParentOf(s, target)
+      weight == IF parent = Absent THEN NumFromInt(400) ELSE StrToNum(CssComputed(s, cx, parent, N("font-weight")))
+      Than(n) == NumLess(weight, NumFromInt(n))
+      isWord == Len(parts) = 1 /\ first.t = "word"
+      Word(word) == <<CssWord(word)>>
+      snapped == IF NumLess(PosZero, first.n) /\ NumLess(first.n, OneNum) THEN OneNum ELSE MathFloor(first.n)
+      isWidth == name \in CssBorderSides \cup {N("outline-width"), N("column-rule-width")}
+      other == CssComputed(s, cx, target, IF name = N("overflow-x") THEN N("overflow-y") ELSE N("overflow-x"))
+      Scroll == {N("scroll"), N("auto"), N("hidden")}
+      Specified(axis) == CssSpecifiedWord(s, cx, target, axis)
+  IN CASE parts = <<>> -> parts
+       [] name = N("font-size") -> IF ~isWord THEN Percented(parentSize) ELSE IF first.v \in DOMAIN CssFontSizes THEN Px(NumFromInt(CssFontSizes[first.v]))
+            ELSE IF first.v = N("larger") THEN Px(NumMul(parentSize, StrToNum(N("1.2")))) ELSE IF first.v = N("smaller") THEN Px(NumDiv(parentSize, StrToNum(N("1.2")))) ELSE parts
+       [] name = N("font-weight") /\ isWord ->
+            <<CssNumberOf(NumFromInt(CASE first.v = N("normal") -> 400 [] first.v = N("bold") -> 700
+                                       [] first.v = N("bolder") -> IF Than(350) THEN 400 ELSE IF Than(550) THEN 700 ELSE 900
+                                       [] OTHER -> IF Than(100) THEN 400 ELSE IF Than(550) THEN 100 ELSE IF Than(750) THEN 400 ELSE 700), <<>>)>>
+       [] name \in {N("line-height"), N("tab-size")} -> Percented(CssFontSize(s, cx, target))
+       [] name = N("font-width") \/ name = N("font-stretch") -> IF isWord THEN <<CssNumberOf(StrToNum(CssWidths[first.v]), <<37>>)>> ELSE parts
+       [] name \in CssOpacities /\ first.t = "number" ->
+            LET n == IF first.unit = <<37>> THEN NumDiv(first.n, NumFromInt(100)) ELSE first.n IN <<CssNumberOf(IF name = N("shape-image-threshold") THEN n ELSE CssClamp(n, 0, 1), <<>>)>>
+       [] isWidth /\ isWord -> CssAdjusted(s, cx, target, name, Px(NumFromInt(CssThickness[first.v])))
+       [] isWidth /\ first.t = "number" -> Px(snapped)
+       [] name \in {N("word-spacing"), N("letter-spacing")} /\ isWord -> IF name = N("word-spacing") THEN Px(PosZero) ELSE parts
+       [] name = N("display") -> IF isWord /\ CssIsBlockified(s, cx, target) THEN Word(CssBlockOf(first.v)) ELSE parts
+       [] name = N("float") -> IF Specified(N("position")) \in {N("absolute"), N("fixed")} THEN Word(N("none")) ELSE parts
+       [] name \in {N("overflow-x"), N("overflow-y")} /\ isWord ->
+            LET across == Specified(IF name = N("overflow-x") THEN N("overflow-y") ELSE N("overflow-x")) IN
+            IF first.v \in {N("visible"), N("clip")} /\ across \in Scroll THEN Word(IF first.v = N("clip") THEN N("hidden") ELSE N("auto")) ELSE parts
+       [] name = N("text-align") /\ isWord /\ first.v = N("match-parent") ->
+            LET up == IF parent = Absent THEN N("start") ELSE CssComputed(s, cx, parent, name)
+                isRight == parent # Absent /\ (IF parent = Absent THEN FALSE ELSE CssComputed(s, cx, parent, N("direction")) = N("rtl"))
+            IN Word(IF up \in {N("start"), N("end")} THEN IF (up = N("start")) # isRight THEN N("left") ELSE N("right") ELSE up)
+       [] OTHER -> parts
+CssSpecifiedWord(s, cx, target, name) ==
+  LET won == CssSettled(CssCandidates(CssMatchesOf(s, cx, target), CssSameNames(s, cx, target, name)))
+      parent == CssParentOf(s, target)
+  IN IF won = Absent THEN CssInitialOf(name) ELSE IF won.value \in WebStyleWide THEN IF won.value = N("inherit") /\ parent # Absent THEN CssComputed(s, cx, parent, name) ELSE CssInitialOf(name)
+     ELSE IF won.value = <<>> \/ CssHasSubstitution(CssTokensOf(won.value)) THEN CssSubstitutedWord(s, cx, target, name, won) ELSE won.value
+CssSubstitutedWord(s, cx, target, name, won) ==
+  LET got == CssSubstituted(s, cx, target, CssTokensOf(IF won.from = Absent THEN won.value ELSE won.from.value), {})
+      whole == IF got.ok THEN WebStyleValue(IF won.from = Absent THEN won.name ELSE won.from.name, got.ts) ELSE Absent
+      one == IF whole = Absent THEN Absent ELSE WebStyleFind(whole, won.name)
+  IN IF one = Absent THEN CssInitialOf(name) ELSE one.value
+CssIsBlockified(s, cx, target) ==
+  LET parent == CssParentOf(s, target)
+      up == IF parent = Absent THEN <<>> ELSE CssComputed(s, cx, CssBoxParent(s, cx, parent), N("display"))
+  IN \/ CssSpecifiedWord(s, cx, target, N("position")) \in {N("absolute"), N("fixed")} \/ CssSpecifiedWord(s, cx, target, N("float")) # N("none") \/ parent = Absent
+     \/ up \in {N("flex"), N("inline-flex"), N("grid"), N("inline-grid")}
+CssBoxParent(s, cx, target) == LET up == CssParentOf(s, target) IN IF up # Absent /\ CssComputed(s, cx, target, N("display")) = N("contents") THEN CssBoxParent(s, cx, up) ELSE target
+CssBlockOf(display) ==
+  CASE display \in {N("inline"), N("inline-block"), N("table-row-group"), N("table-column"), N("table-column-group"), N("table-header-group"), N("table-footer-group"), N("table-row"), N("table-cell"), N("table-caption"), N("ruby-base"), N("ruby-text"), N("ruby-base-container"), N("ruby-text-container")} -> N("block")
+    [] display = N("inline-table") -> N("table") [] display = N("inline-flex") -> N("flex") [] display = N("inline-grid") -> N("grid") [] display = N("ruby") -> N("block ruby") [] display = N("math") -> N("block math") [] OTHER -> display
+CssContainerMet(s, rule, node) ==
+  IF node = Null THEN FALSE ELSE IF ~WebIs(s, node, "Element") THEN CssContainerMet(s, rule, WebFlatParent(s, node)) ELSE
+  LET ready == CssReady(s, node)
+      target == [node |-> node, pseudo |-> <<>>]
+      names == Range(WebSplit(CssComputed(s, ready.cx, target, N("container-name")), 1, 1, <<>>))
+  IN IF rule.name # <<>> /\ rule.name \notin names THEN CssContainerMet(s, rule, WebFlatParent(s, node)) ELSE rule.query = <<>> \/ CssContainerTest(s, ready.cx, target, CssNoSpace(rule.query)) = TRUE
+CssContainerTest(s, cx, target, ts) ==
+  CssCondition(ts, LAMBDA token :
+    LET inner == CssNoSpace(token.args) IN
+    CASE token.t = "function" /\ WebLower(token.v) = N("style") -> CssStyleQuery(s, cx, target, CssTrim(token.args))
+      [] token.t = "block" /\ CssContainerTest(s, cx, target, inner) # Absent -> CssContainerTest(s, cx, target, inner)
+      [] OTHER -> WebStopWhere("a container query about a size"))
+CssHasBox(s, cx, target) ==
+  LET display == CssComputed(s, cx, target, N("display"))
+      parent == CssParentOf(s, target)
+  IN display # N("none") /\ (display # N("contents") \/ target.pseudo # <<>>) /\ CssIsShown(s, cx, parent)
+CssIsShown(s, cx, target) == target = Absent \/ (IF target = Absent THEN TRUE ELSE CssComputed(s, cx, target, N("display")) # N("none") /\ CssIsShown(s, cx, CssParentOf(s, target)))
+CssResolved(s, cx, target, given) ==
+  LET name == CssPhysicalName(s, cx, target, given)
+      text == CssComputed(s, cx, target, name)
+      isFixed == CssPixels(text) # Absent
+      display == CssComputed(s, cx, target, N("display"))
+      position == CssComputed(s, cx, target, N("position"))
+      isInset == name \in {N("top"), N("right"), N("bottom"), N("left")}
+      isSize == name \in {N("width"), N("height")}
+      isPlain == isFixed \/ (isInset /\ position = N("static")) \/ (isSize /\ display = N("inline"))
+  IN CASE name \in CssColorProperties /\ text = N("currentcolor") -> CssComputed(s, cx, target, N("color"))
+       [] name = N("caret-color") /\ text = N("auto") -> CssComputed(s, cx, target, N("color"))
+       [] name = N("line-height") /\ text # N("normal") -> CssNumberText(CssLineHeight(s, cx, target)) \o N("px")
+       [] name \in CssLaidOut /\ ~isPlain -> IF CssHasBox(s, cx, target) THEN WebStopWhere("a size that a page's layout gives") ELSE text
+       [] OTHER -> text
+CssSortedNames(names) ==
+  LET sorted == SortCodeUnits(names)
+      isPrefixed(name) == name[1] = 45
+  IN SelectSeq(sorted, LAMBDA name : ~isPrefixed(name)) \o SelectSeq(sorted, isPrefixed)
+CssStyledOf(s, this) == O(s, this).slots.computed
+CssHasStyle(s, target) == target # Absent /\ (IF target = Absent THEN FALSE ELSE WebIsConnected(s, target.node) /\ WebIsActive(s, O(s, target.node).slots.doc))
+CssCustomNames(s, cx, target) ==
+  LET matches == CssMatchesOf(s, cx, target)
+      own == UNION {{matches[i].block[k].name : k \in DOMAIN matches[i].block} : i \in DOMAIN matches}
+      parent == CssParentOf(s, target)
+      registered == {cx.registered[i].name : i \in DOMAIN cx.registered} \cup {cx.facts[i].name : i \in {k \in DOMAIN cx.facts : cx.facts[k].k = "property"}}
+  IN {name \in own : WebIsCustomStyle(name)} \cup registered \cup (IF parent = Absent THEN {} ELSE CssCustomNames(s, cx, parent))
+CssComputedGet(s, this, name) ==
+  LET target == CssStyledOf(s, this)
+      ready == CssReady(s, target.node)
+      longhands == WebStyles[name].longhands
+      block == [i \in DOMAIN longhands |-> [name |-> longhands[i], value |-> CssResolved(ready.s, ready.cx, target, longhands[i]), important |-> FALSE, from |-> Absent]]
+      custom == CssCustomText(ready.s, ready.cx, target, name)
+  IN CASE ~CssHasStyle(s, target) -> Ok(s, EmptyStr)
+       [] WebIsCustomStyle(name) -> Ok(ready.s, Str(IF custom = Absent THEN <<>> ELSE custom))
+       [] name \notin DOMAIN WebStyles -> Ok(s, EmptyStr)
+       [] longhands # <<>> -> Ok(ready.s, Str(WebStyleShort(block, name)))
+       [] OTHER -> Ok(ready.s, Str(CssResolved(ready.s, ready.cx, target, name)))
+CssComputedList(s, this) ==
+  LET target == CssStyledOf(s, this)
+      ready == CssReady(s, target.node)
+      custom == SelectSeq(CssSortedNames(CssCustomNames(ready.s, ready.cx, target)), LAMBDA name : CssCustomText(ready.s, ready.cx, target, name) # Absent)
+  IN IF CssHasStyle(s, target) THEN CssComputedNames \o custom ELSE <<>>
+Window_getComputedStyle(s, this, a) ==
+  LET text == IF Len(a) < 2 THEN <<>> ELSE IF a[2] \in {Absent, Null} THEN <<>> ELSE a[2].value
+      list == CssParse(text)
+      isAsked == text # <<>> /\ text[1] = 58
+      last == IF list = Absent THEN Absent ELSE list[1][Len(list[1])].simple
+      isWell == list # Absent /\ (IF last = Absent THEN FALSE ELSE Len(list) = 1 /\ Len(list[1]) = 1 /\ last[1].k = "element" /\ last[1].name \notin {N("slotted"), N("part")})
+      target == IF ~isAsked THEN [node |-> a[1], pseudo |-> <<>>] ELSE IF isWell THEN [node |-> a[1], pseudo |-> ConcatMap(last, CssSimpleText)] ELSE Absent
+  IN GeometryMake(s, "CSSStyleProperties", [computed |-> target])
+WebLegacyColor(units) ==
+  LET text == WebStrip(units)
+      name == WebLower(text)
+      isShort == Len(text) = 4 /\ text[1] = 35 /\ \A i \in 2..4 : text[i] \in WebHexDigits
+      wide == ConcatMap([i \in DOMAIN text |-> i], LAMBDA i : IF text[i] \in 55296..56319 THEN <<48, 48>> ELSE IF text[i] \in 56320..57343 THEN <<>> ELSE <<text[i]>>)
+      cut == IF Len(wide) > 128 THEN SubSeq(wide, 1, 128) ELSE wide
+      bare == IF cut # <<>> /\ cut[1] = 35 THEN Tail(cut) ELSE cut
+      digits == [i \in DOMAIN bare |-> IF bare[i] \in WebHexDigits THEN bare[i] ELSE 48]
+      full == digits \o [i \in 1..(IF digits = <<>> THEN 3 ELSE (3 - (Len(digits) % 3)) % 3) |-> 48]
+      size == Len(full) \div 3
+      Part(k) == SubSeq(full, (k - 1) * size + 1, k * size)
+      parts == [k \in 1..3 |-> IF size > 8 THEN SubSeq(Part(k), size - 7, size) ELSE Part(k)]
+      length == Len(parts[1])
+      leads == {n \in 0..(length - 1) : (length - n >= 2 \/ n = 0) /\ \A k \in 1..3 : \A i \in 1..n : parts[k][i] = 48}
+      lead == CHOOSE n \in leads : \A other \in leads : n >= other
+      Final(part) == LET rest == SubSeq(part, lead + 1, length) IN IF Len(rest) = 1 THEN <<48>> \o rest ELSE SubSeq(rest, 1, 2)
+  IN CASE units = <<>> \/ name = N("transparent") -> Absent
+       [] name \in DOMAIN CssNamedDigits -> CssNamedDigits[name]
+       [] isShort -> <<text[2], text[2], text[3], text[3], text[4], text[4]>>
+       [] OTHER -> Final(parts[1]) \o Final(parts[2]) \o Final(parts[3])
+WebDimension(units) ==
+  LET at == WebSkipSpace(units, 1)
+      whole == WebDigitsEnd(units, at)
+      hasPoint == whole <= Len(units) /\ units[whole] = 46
+      end == IF hasPoint THEN WebDigitsEnd(units, whole + 1) ELSE whole
+      number == SubSeq(units, at, IF end = whole + 1 THEN whole - 1 ELSE end - 1)
+  IN IF whole = at THEN Absent ELSE number \o (IF end <= Len(units) /\ units[end] = 37 THEN <<37>> ELSE N("px"))
+WebSkipSpace(units, i) == IF i <= Len(units) /\ units[i] \in {9, 10, 12, 13, 32} THEN WebSkipSpace(units, i + 1) ELSE i
+CssHints(s, node) ==
+  LET slots == O(s, node).slots IN
+  IF slots.attrs = <<>> THEN <<>> ELSE IF slots.ns = WebHtmlNamespace THEN CssHtmlHints(s, node) ELSE IF slots.ns = WebSvgNamespace THEN CssSvgHints(s, node) ELSE <<>>
+CssSvgHints(s, node) ==
+  LET slots == O(s, node).slots
+      local == slots.local
+      Property(name) ==
+        CASE name \in {N("cx"), N("cy")} -> IF local \in {N("circle"), N("ellipse")} THEN name ELSE <<>>
+          [] name \in {N("x"), N("y"), N("width"), N("height")} -> IF local \in CssSvgSized THEN name ELSE <<>>
+          [] name = <<114>> -> IF local = N("circle") THEN name ELSE <<>>
+          [] name \in {N("rx"), N("ry")} -> IF local \in {N("ellipse"), N("rect")} THEN name ELSE <<>>
+          [] name = <<100>> -> IF local = N("path") THEN name ELSE <<>>
+          [] name = N("fill") /\ local \in {N("animate"), N("animateColor"), N("animateMotion"), N("animateTransform"), N("set")} -> <<>>
+          [] name = N("transform") /\ local \in {N("linearGradient"), N("radialGradient"), N("pattern")} -> <<>>
+          [] name = N("gradientTransform") -> IF local \in {N("linearGradient"), N("radialGradient")} THEN N("transform") ELSE <<>>
+          [] name = N("patternTransform") -> IF local = N("pattern") THEN N("transform") ELSE <<>>
+          [] OTHER -> IF name \in CssSvgPresentation THEN name ELSE <<>>
+      Value(name, text) ==
+        LET ts == CssTokensOf(text)
+            direct == WebStyleValue(name, ts)
+            scaled == WebStyleValue(name, [i \in DOMAIN ts |-> IF ts[i].t = "number" THEN [t |-> "dimension", raw |-> ts[i].raw, v |-> N("px"), value |-> ts[i].value, isSigned |-> ts[i].isSigned] ELSE ts[i]])
+        IN IF name = <<100>> THEN <<[name |-> name, value |-> N("path(") \o CssStringText(text) \o <<41>>]>>
+           ELSE IF name = N("transform") THEN LET matrix == SvgHintTransform(text) IN IF matrix = Absent THEN <<>> ELSE <<[name |-> name, value |-> matrix]>>
+           ELSE IF direct # Absent THEN direct ELSE IF scaled # Absent THEN scaled ELSE <<>>
+      Hint(attr) == IF attr.ns # Null THEN <<>> ELSE LET name == Property(attr.local) IN IF name = <<>> \/ name \notin DOMAIN WebStyles THEN <<>> ELSE Value(name, attr.value)
+  IN WebStyleAddEach(<<>>, ConcatMap(slots.attrs, Hint), FALSE)
+SvgHintTransform(text) ==
+  LET parts == CssTokensOf(text)
+      functions == SelectSeq(parts, LAMBDA token : token.t = "function")
+      Unit(name, i) == IF name \in {N("translate"), N("translatex"), N("translatey")} \/ (name = N("rotate") /\ i > 1) THEN N("px") ELSE IF name \in {N("rotate"), N("skewx"), N("skewy")} THEN N("deg") ELSE <<>>
+      Each(token) ==
+        LET name == WebLower(token.v)
+            args == SelectSeq(token.args, LAMBDA one : one.t = "number")
+            At(i) == args[i].raw \o Unit(name, i)
+            texts == SvgJoin([i \in DOMAIN args |-> At(i)], N(", "))
+        IN IF name = N("rotate") /\ Len(args) = 3 THEN N("translate(") \o At(2) \o N(", ") \o At(3) \o N(") rotate(") \o At(1) \o N(") translate(-") \o At(2) \o N(", -") \o At(3) \o <<41>> ELSE token.v \o <<40>> \o texts \o <<41>>
+      value == WebStyleValue(N("transform"), CssTokensOf(SvgJoin([i \in DOMAIN functions |-> Each(functions[i])], <<32>>)))
+  IN IF functions = <<>> \/ value = Absent THEN Absent ELSE value[1].value
+CssEdges(name) == <<N("border-top-") \o name, N("border-right-") \o name, N("border-bottom-") \o name, N("border-left-") \o name>>
+CssHtmlHints(s, node) ==
+  LET local == O(s, node).slots.local
+      isImage == local = N("input") /\ WebInputType(s, node) = N("image")
+      Text(name) == WebAttrOrAbsent(s, node, name)
+      Color(name, properties) ==
+        LET digits == IF Text(name) = Absent THEN Absent ELSE WebLegacyColor(Text(name)) IN
+        IF digits = Absent THEN <<>> ELSE [i \in DOMAIN properties |-> [name |-> properties[i], value |-> CssColorText(WebStyleHex(digits))]]
+      Sized(name, properties, isNonzero) ==
+        LET size == IF Text(name) = Absent THEN Absent ELSE WebDimension(Text(name))
+            isZero == size # Absent /\ \A i \in DOMAIN size : size[i] \notin 49..57
+        IN IF size = Absent \/ (isNonzero /\ isZero) THEN <<>> ELSE [i \in DOMAIN properties |-> [name |-> properties[i], value |-> WebStyleValue(N("width"), CssTokensOf(size))[1].value]]
+      Whole(name) == LET n == IF Text(name) = Absent THEN Absent ELSE WebParseInteger(Text(name)) IN IF n = Absent THEN Absent ELSE IF n.k # "int" THEN Absent ELSE IF n.i < 0 THEN Absent ELSE n.i
+      Pixels(n) == NumToString(NumFromInt(n)) \o N("px")
+      Pixel(name, properties) == LET n == Whole(name) IN IF n = Absent THEN <<>> ELSE [i \in DOMAIN properties |-> [name |-> properties[i], value |-> Pixels(n)]]
+      Each(properties, value) == [i \in DOMAIN properties |-> [name |-> properties[i], value |-> value]]
+      Image ==
+        LET url == WebEncodingParse(s, O(s, node).slots.doc, Text(N("background"))) IN
+        IF Text(N("background")) \in {Absent, <<>>} \/ ~url.ok THEN <<>> ELSE Each(<<N("background-image")>>, N("url(") \o CssStringText(WebWriteUrl(url.url)) \o <<41>>)
+      Ratio == IF Whole(N("width")) = Absent \/ Whole(N("height")) = Absent THEN <<>>
+               ELSE Each(<<N("aspect-ratio")>>, N("auto ") \o NumToString(NumFromInt(Whole(N("width")))) \o N(" / ") \o NumToString(NumFromInt(Whole(N("height")))))
+      Box == Sized(N("width"), <<N("width")>>, FALSE) \o Sized(N("height"), <<N("height")>>, FALSE)
+      Space == Sized(N("hspace"), <<N("margin-left"), N("margin-right")>>, FALSE) \o Sized(N("vspace"), <<N("margin-top"), N("margin-bottom")>>, FALSE)
+      border == Whole(N("border"))
+      Bordered == IF border = Absent THEN <<>> ELSE IF border = 0 THEN <<>> ELSE Each(CssEdges(N("width")), Pixels(border)) \o Each(CssEdges(N("style")), N("solid"))
+      align == LET word == WebLower(WebAttrOr(s, node, N("align"), <<>>)) IN IF word = N("middle") THEN N("center") ELSE word
+      Aligned == IF align \in {N("center"), N("left"), N("right"), N("justify")} THEN Each(<<N("text-align")>>, align) ELSE <<>>
+      tableBorder == IF Text(N("border")) = Absent THEN Absent ELSE IF border = Absent THEN 1 ELSE border
+      frame == Whole(N("frameborder"))
+      size == Whole(N("size"))
+      isMarked == Text(N("color")) # Absent \/ Text(N("noshade")) # Absent
+      Rule == IF size = Absent THEN <<>> ELSE IF isMarked THEN Each(CssEdges(N("width")), CssNumberText(NumDiv(NumFromInt(size), NumFromInt(2))) \o N("px"))
+              ELSE IF size = 1 THEN Each(<<N("border-bottom-width")>>, N("0px")) ELSE IF size > 1 THEN Each(<<N("height")>>, Pixels(size - 2)) ELSE <<>>
+      table == WebClosestHtml(s, node, N("table"))
+      padding == IF table = Null THEN Absent ELSE LET text == WebAttrOrAbsent(s, table, N("cellpadding")) IN IF text = Absent THEN Absent ELSE WebParseInteger(text)
+      Cell == IF padding = Absent THEN <<>> ELSE IF padding.k # "int" THEN <<>> ELSE IF padding.i < 0 THEN <<>> ELSE Each(<<N("padding-top"), N("padding-right"), N("padding-bottom"), N("padding-left")>>, Pixels(padding.i))
+      frameless == Text(N("frameborder")) # Absent /\ (frame = Absent \/ (IF frame = Absent THEN TRUE ELSE frame = 0))
+      found ==
+        CASE local = N("body") -> Image \o Color(N("bgcolor"), <<N("background-color")>>) \o Color(N("text"), <<N("color")>>)
+                                  \o Pixel(N("marginheight"), <<N("margin-top"), N("margin-bottom")>>) \o Pixel(N("marginwidth"), <<N("margin-left"), N("margin-right")>>)
+          [] local = N("font") -> Color(N("color"), <<N("color")>>) \o (IF Text(N("face")) = Absent THEN <<>> ELSE LET family == WebStyleValue(N("font-family"), CssTokensOf(Text(N("face")))) IN IF family = Absent THEN <<>> ELSE family) \o CssFontHint(Text(N("size")))
+          [] local \in {N("div"), N("center")} -> IF local = N("center") THEN Each(<<N("text-align")>>, N("center")) ELSE Aligned
+          [] local = N("table") -> Image \o Color(N("bgcolor"), <<N("background-color")>>) \o Color(N("bordercolor"), CssEdges(N("color"))) \o Pixel(N("cellspacing"), <<N("border-spacing")>>)
+                                   \o Sized(N("height"), <<N("height")>>, FALSE) \o Sized(N("width"), <<N("width")>>, TRUE)
+                                   \o (IF tableBorder = Absent THEN <<>> ELSE Each(CssEdges(N("width")), Pixels(tableBorder)))
+          [] local \in CssTableParts -> Image \o Color(N("bgcolor"), <<N("background-color")>>) \o Aligned
+                                        \o (IF local \in {N("td"), N("th")} THEN Cell \o Sized(N("width"), <<N("width")>>, TRUE) \o Sized(N("height"), <<N("height")>>, TRUE) ELSE Sized(N("height"), <<N("height")>>, FALSE))
+          [] local = N("col") -> Sized(N("width"), <<N("width")>>, FALSE)
+          [] local = N("hr") -> Rule \o Color(N("color"), <<N("color")>>) \o Sized(N("width"), <<N("width")>>, FALSE)
+          [] local \in CssEmbedded \/ isImage -> Box \o (IF local = N("iframe") THEN <<>> ELSE Space) \o (IF local \in {N("img"), N("object")} \/ isImage THEN Bordered ELSE <<>>) \o (IF local = N("img") \/ isImage THEN Ratio ELSE <<>>)
+                                                 \o (IF local = N("iframe") /\ frameless THEN Each(CssEdges(N("width")), N("0px")) ELSE <<>>)
+          [] local = N("video") -> Box \o Ratio
+          [] local = N("canvas") -> Ratio
+          [] local = N("marquee") -> Box \o Space \o Color(N("bgcolor"), <<N("background-color")>>)
+          [] local = N("textarea") -> IF Text(N("wrap")) # Absent /\ WebLower(WebAttrOr(s, node, N("wrap"), <<>>)) = N("off") THEN CssEachLonghand(N("white-space"), <<>>) ELSE <<>>
+          [] OTHER -> <<>>
+  IN IF local = N("textarea") THEN IF WebLower(WebAttrOr(s, node, N("wrap"), <<>>)) = N("off") THEN WebStyleBlock(N("white-space: pre")) ELSE <<>> ELSE WebStyleAddEach(<<>>, found, FALSE)
+WebClosestHtml(s, node, local) == IF node = Null THEN Null ELSE IF WebIsHtml(s, node, {local}) THEN node ELSE WebClosestHtml(s, O(s, node).slots.parent, local)
+CssFontHint(text) ==
+  LET at == WebSkipSpace(text, 1)
+      sign == IF at <= Len(text) /\ text[at] \in {43, 45} THEN text[at] ELSE 0
+      from == IF sign = 0 THEN at ELSE at + 1
+      end == WebDigitsEnd(text, from)
+      n == WebParseInteger(SubSeq(text, from, end - 1))
+      value == IF n.k # "int" THEN 7 ELSE IF sign = 43 THEN 3 + n.i ELSE IF sign = 45 THEN 3 - n.i ELSE n.i
+      bounded == IF value > 7 THEN 7 ELSE IF value < 1 THEN 1 ELSE value
+      words == <<N("x-small"), N("small"), N("medium"), N("large"), N("x-large"), N("xx-large"), N("xxx-large")>>
+  IN IF text = Absent THEN <<>> ELSE IF end = from THEN <<>> ELSE <<[name |-> N("font-size"), value |-> words[bounded]]>>
 ====

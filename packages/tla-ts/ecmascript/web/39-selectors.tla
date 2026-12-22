@@ -158,8 +158,13 @@ CssCompound(ts, i, acc, ctx) ==
         IF simple = Absent \/ (acc # <<>> /\ acc[Len(acc)].k = "element" /\ ~CssMayFollow(simple)) THEN Bad ELSE CssCompound(ts, end, Append(acc, simple), ctx)
       isElement == CssIsChar(ts, i, 58) /\ CssIsChar(ts, i + 1, 58)
   IN CASE acc = <<>> /\ (CssIsNamePart(ts, i) \/ CssIsChar(ts, i, 124)) ->
-            IF type.ns = "undeclared" THEN Bad
-            ELSE Add(type.i, [k |-> "type", ns |-> type.ns, name |-> type.v, lower |-> IF type.v = Absent THEN Absent ELSE WebLower(type.v)])
+            LET names == IF "names" \in DOMAIN ctx THEN ctx.names ELSE <<>>
+                prefix == IF type.ns = "undeclared" THEN ts[i].v ELSE <<>>
+                isNamed == type.ns \in {"undeclared", "default"} /\ prefix \in DOMAIN names
+            IN IF type.ns = "undeclared" /\ (type.i = i \/ ~isNamed) THEN Bad
+               ELSE Add(type.i, [k |-> "type", ns |-> IF isNamed THEN "named" ELSE type.ns, name |-> type.v, lower |-> IF type.v = Absent THEN Absent ELSE WebLower(type.v),
+                                 url |-> IF isNamed THEN names[prefix] ELSE <<>>, prefix |-> prefix])
+       [] CssIsChar(ts, i, 38) -> Add(i + 1, [k |-> "nest"])
        [] CssIsType(ts, i, "hash") -> Add(i + 1, [k |-> "id", name |-> ts[i].v])
        [] CssIsChar(ts, i, 46) -> Add(i + 2, IF CssIsType(ts, i + 1, "ident") THEN [k |-> "class", names |-> <<ts[i + 1].v>>] ELSE Absent)
        [] CssIsType(ts, i, "block") -> Add(i + 1, IF ts[i].v = 91 THEN CssAttribute(CssTrim(ts[i].args)) ELSE Absent)
@@ -200,7 +205,7 @@ CssPseudoElement(token) ==
                  ELSE name \in CssElements \/ (Len(name) > 8 /\ SubSeq(name, 1, 8) = N("-webkit-"))
       host == CssCompound(CssTrim(token.args), 1, <<>>, [isReal |-> TRUE, isInHas |-> FALSE, isRelative |-> FALSE])
   IN IF ~isKnown \/ (token.t = "function" /\ name = N("slotted") /\ (host.v \in {Absent, <<>>} \/ host.i <= Len(CssTrim(token.args)))) THEN Absent
-     ELSE [k |-> "element"]
+     ELSE [k |-> "element", name |-> name, args |-> IF token.t = "function" THEN CssTrim(token.args) ELSE Absent, host |-> IF token.t = "function" THEN host.v ELSE Absent]
 CssMayFollow(simple) == simple.k = "element" \/ (simple.k = "pseudo" /\ simple.name \in {"active", "focus", "focus-visible", "focus-within", "hover"})
 
 \* Pseudo-classes by name. A selector with one of the second table stops the model where it matters.
@@ -216,17 +221,19 @@ CssPseudos == HtmlTable(<<
   <<N("out-of-range"), "out-of-range">>, <<N("paused"), "paused">>, <<N("picture-in-picture"), "picture-in-picture">>,
   <<N("placeholder-shown"), "placeholder-shown">>, <<N("playing"), "playing">>, <<N("popover-open"), "popover-open">>,
   <<N("read-only"), "read-only">>, <<N("read-write"), "read-write">>, <<N("user-invalid"), "user-invalid">>, <<N("user-valid"), "user-valid">>,
-  <<N("valid"), "valid">> >>, 1, 44)
-CssPseudo(token) == LET name == WebLower(token.v) IN IF name \in DOMAIN CssPseudos THEN [k |-> "pseudo", name |-> CssPseudos[name]] ELSE Absent
+  <<N("valid"), "valid">>, <<N("heading"), "heading">> >>, 1, 45)
+CssPseudo(token) == LET name == WebLower(token.v) IN IF name \in DOMAIN CssPseudos THEN [k |-> "pseudo", name |-> CssPseudos[name], word |-> name, args |-> Absent] ELSE Absent
 CssPseudoFunction(token, ctx) ==
   LET name == WebLower(token.v)
       args == CssTrim(token.args)
       real == [ctx EXCEPT !.isReal = TRUE, !.isRelative = FALSE]
-      Listed(kind, list) == IF list = Absent THEN Absent ELSE [k |-> kind, list |-> list]
+      Listed(kind, list) == IF list = Absent THEN Absent ELSE [k |-> kind, list |-> list, word |-> name]
       words == CssSplit(args, 1, 1, <<>>)
       host == CssCompound(args, 1, <<>>, real)
   IN CASE name = N("not") -> Listed("not", CssList(args, real))
        [] name \in {N("is"), N("where"), N("-webkit-any")} -> Listed("is", CssForgivingList(args, real))
+       [] name = N("heading") ->
+            IF \E i \in DOMAIN words : Len(words[i]) # 1 \/ words[i][1].t # "number" \/ words[i][1].value = Absent THEN Absent ELSE [k |-> "heading", levels |-> {words[i][1].value : i \in DOMAIN words}, args |-> args]
        [] name = N("has") -> IF ctx.isInHas THEN Absent ELSE Listed("has", CssList(args, [isReal |-> TRUE, isInHas |-> TRUE, isRelative |-> TRUE]))
        [] name = N("nth-child") -> CssNth(args, FALSE, FALSE, real)
        [] name = N("nth-last-child") -> CssNth(args, TRUE, FALSE, real)
@@ -234,10 +241,10 @@ CssPseudoFunction(token, ctx) ==
        [] name = N("nth-last-of-type") -> CssNth(args, TRUE, TRUE, real)
        [] name = N("lang") ->
             IF \E i \in DOMAIN words : Len(words[i]) # 1 \/ words[i][1].t \notin {"ident", "string"} THEN Absent
-            ELSE [k |-> "lang", ranges |-> [i \in DOMAIN words |-> WebLower(words[i][1].v)]]
+            ELSE [k |-> "lang", ranges |-> [i \in DOMAIN words |-> WebLower(words[i][1].v)], args |-> args]
        [] name \in {N("host"), N("host-context")} ->
-            IF host.v \in {Absent, <<>>} \/ host.i <= Len(args) THEN Absent ELSE [k |-> "pseudo", name |-> "host"]
-       [] name \in {N("dir"), N("state")} -> IF Len(args) # 1 \/ args[1].t # "ident" THEN Absent ELSE [k |-> "pseudo", name |-> IF name = N("dir") THEN "dir" ELSE "state"]
+            IF host.v \in {Absent, <<>>} \/ host.i <= Len(args) THEN Absent ELSE [k |-> "pseudo", name |-> IF name = N("host") THEN "host()" ELSE "host-context()", word |-> name, args |-> args, host |-> host.v]
+       [] name \in {N("dir"), N("state")} -> IF Len(args) # 1 \/ args[1].t # "ident" THEN Absent ELSE [k |-> "pseudo", name |-> IF name = N("dir") THEN "dir" ELSE "state", word |-> name, args |-> args]
        [] OTHER -> Absent
 
 \* The An+B notation (CSS Syntax §6), as [a, b].
@@ -297,18 +304,29 @@ CssMatchesSimple(s, x, node, scope) ==
       isQuirks == WebMode(s, slots.doc) = "quirks"
       id == WebAttrOf(s, node, N("id"))
   IN CASE x.k = "node" -> node = x.node
-       [] ~WebIs(s, node, "Element") -> x.k = "pseudo" /\ x.name = "scope" /\ node = scope
-       [] x.k = "type" -> (x.name = Absent \/ slots.local = (IF isHtml THEN x.lower ELSE x.name)) /\ (x.ns = "none" => slots.ns = Null)
+       [] WebIsShadowRoot(s, node) /\ x.k \in {"is", "not"} -> CssMatches(s, x.list, node, scope) = (x.k = "is")
+       [] WebIsShadowRoot(s, node) /\ x.k = "pseudo" /\ x.name \in {"host", "host()", "host-context()"} -> CssMatchesHost(s, x, O(s, node).slots.host)
+       [] ~WebIs(s, node, "Element") -> x.k \in {"pseudo", "nest"} /\ (x.k = "nest" \/ (IF x.k = "nest" THEN TRUE ELSE x.name = "scope")) /\ node = scope
+       [] x.k = "type" -> (x.name = Absent \/ slots.local = (IF isHtml THEN x.lower ELSE x.name)) /\ (x.ns = "none" => slots.ns = Null) /\ (x.ns = "named" => slots.ns = Str(x.url))
        [] x.k = "id" -> IF isQuirks THEN WebLower(id) = WebLower(x.name) ELSE id = x.name
        [] x.k = "class" -> WebHasClasses(s, node, x.names)
        [] x.k = "attribute" -> \E i \in DOMAIN slots.attrs : CssMatchesAttribute(x, slots.attrs[i], isHtml)
        [] x.k = "element" -> FALSE
+       [] x.k = "nest" -> CssMatchesPseudo(s, "scope", node, scope)
        [] x.k = "is" -> CssMatches(s, x.list, node, scope)
        [] x.k = "not" -> ~CssMatches(s, x.list, node, scope)
        [] x.k = "has" -> \E i \in DOMAIN x.list : CssHas(s, x.list[i], node, scope)
        [] x.k = "nth" -> CssMatchesNth(s, x, node, scope)
+       [] x.k = "heading" -> WebIsHtml(s, node, {N("h1"), N("h2"), N("h3"), N("h4"), N("h5"), N("h6")}) /\ slots.local[2] - 48 \in x.levels
+       [] x.k = "pseudo" /\ x.name = "dir" -> WebLower(x.args[1].v) = WebDirection(s, node)
        [] x.k = "lang" -> CssMatchesLang(x.ranges, WebLanguage(s, node))
        [] x.k = "pseudo" -> CssMatchesPseudo(s, x.name, node, scope)
+\* A shadow root stands for its host in the selectors of its tree, which only :host and the like match.
+CssMatchesHost(s, x, host) ==
+  LET list == <<[comb |-> 32, simple |-> x.host]>> IN
+  CASE x.name = "host" -> TRUE [] x.name = "host()" -> CssMatchesFrom(s, list, 1, host, host) [] OTHER -> CssMatchesAround(s, list, host)
+CssMatchesAround(s, list, node) ==
+  node # Null /\ ((WebIs(s, node, "Element") /\ CssMatchesFrom(s, list, 1, node, node)) \/ CssMatchesAround(s, list, WebFlatParent(s, node)))
 CssFoldedValues ==
   {N("accept"), N("accept-charset"), N("align"), N("alink"), N("axis"), N("bgcolor"), N("charset"), N("checked"), N("clear"), N("codetype"),
    N("color"), N("compact"), N("declare"), N("defer"), N("dir"), N("direction"), N("disabled"), N("enctype"), N("face"), N("frame"),
@@ -422,7 +440,8 @@ CssMatchesPseudo(s, name, node, scope) ==
        [] name = "focus-visible" -> WebMatchesFocus(s, node) /\ WebState(s).isFocusShown
        [] name = "focus-within" -> WebHoldsFocus(s, node)
        [] name \in {"active", "hover", "visited"} -> FALSE
-       [] name = "host" -> IF WebIsShadowRoot(s, WebRoot(s, node)) THEN WebStopWhere("the selector :host") ELSE FALSE
+       [] name \in {"host", "host()", "host-context()", "autofill"} -> FALSE
+       [] name = "heading" -> WebIsHtml(s, node, {N("h1"), N("h2"), N("h3"), N("h4"), N("h5"), N("h6")})
        [] name = "checked" ->
             \/ WebIsHtml(s, node, {N("option")}) /\ WebFlag(s, node, "isSelected")
             \/ WebIsHtml(s, node, {N("input")}) /\ WebFlag(s, node, "isChecked") /\ WebInputType(s, node) \in {N("checkbox"), N("radio")}

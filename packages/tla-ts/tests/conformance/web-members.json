@@ -894,81 +894,8 @@
   },
   "css-anchor-position": {
     "members": 72,
-    "implemented": 0,
-    "missing": [
-      "CSSPositionTryRule.name",
-      "CSSPositionTryRule.style",
-      "CSSPositionTryDescriptors.margin",
-      "CSSPositionTryDescriptors.marginTop",
-      "CSSPositionTryDescriptors.marginRight",
-      "CSSPositionTryDescriptors.marginBottom",
-      "CSSPositionTryDescriptors.marginLeft",
-      "CSSPositionTryDescriptors.marginBlock",
-      "CSSPositionTryDescriptors.marginBlockStart",
-      "CSSPositionTryDescriptors.marginBlockEnd",
-      "CSSPositionTryDescriptors.marginInline",
-      "CSSPositionTryDescriptors.marginInlineStart",
-      "CSSPositionTryDescriptors.marginInlineEnd",
-      "CSSPositionTryDescriptors.margin-top",
-      "CSSPositionTryDescriptors.margin-right",
-      "CSSPositionTryDescriptors.margin-bottom",
-      "CSSPositionTryDescriptors.margin-left",
-      "CSSPositionTryDescriptors.margin-block",
-      "CSSPositionTryDescriptors.margin-block-start",
-      "CSSPositionTryDescriptors.margin-block-end",
-      "CSSPositionTryDescriptors.margin-inline",
-      "CSSPositionTryDescriptors.margin-inline-start",
-      "CSSPositionTryDescriptors.margin-inline-end",
-      "CSSPositionTryDescriptors.inset",
-      "CSSPositionTryDescriptors.insetBlock",
-      "CSSPositionTryDescriptors.insetBlockStart",
-      "CSSPositionTryDescriptors.insetBlockEnd",
-      "CSSPositionTryDescriptors.insetInline",
-      "CSSPositionTryDescriptors.insetInlineStart",
-      "CSSPositionTryDescriptors.insetInlineEnd",
-      "CSSPositionTryDescriptors.top",
-      "CSSPositionTryDescriptors.left",
-      "CSSPositionTryDescriptors.right",
-      "CSSPositionTryDescriptors.bottom",
-      "CSSPositionTryDescriptors.inset-block",
-      "CSSPositionTryDescriptors.inset-block-start",
-      "CSSPositionTryDescriptors.inset-block-end",
-      "CSSPositionTryDescriptors.inset-inline",
-      "CSSPositionTryDescriptors.inset-inline-start",
-      "CSSPositionTryDescriptors.inset-inline-end",
-      "CSSPositionTryDescriptors.width",
-      "CSSPositionTryDescriptors.minWidth",
-      "CSSPositionTryDescriptors.maxWidth",
-      "CSSPositionTryDescriptors.height",
-      "CSSPositionTryDescriptors.minHeight",
-      "CSSPositionTryDescriptors.maxHeight",
-      "CSSPositionTryDescriptors.blockSize",
-      "CSSPositionTryDescriptors.minBlockSize",
-      "CSSPositionTryDescriptors.maxBlockSize",
-      "CSSPositionTryDescriptors.inlineSize",
-      "CSSPositionTryDescriptors.minInlineSize",
-      "CSSPositionTryDescriptors.maxInlineSize",
-      "CSSPositionTryDescriptors.min-width",
-      "CSSPositionTryDescriptors.max-width",
-      "CSSPositionTryDescriptors.min-height",
-      "CSSPositionTryDescriptors.max-height",
-      "CSSPositionTryDescriptors.block-size",
-      "CSSPositionTryDescriptors.min-block-size",
-      "CSSPositionTryDescriptors.max-block-size",
-      "CSSPositionTryDescriptors.inline-size",
-      "CSSPositionTryDescriptors.min-inline-size",
-      "CSSPositionTryDescriptors.max-inline-size",
-      "CSSPositionTryDescriptors.placeSelf",
-      "CSSPositionTryDescriptors.alignSelf",
-      "CSSPositionTryDescriptors.justifySelf",
-      "CSSPositionTryDescriptors.place-self",
-      "CSSPositionTryDescriptors.align-self",
-      "CSSPositionTryDescriptors.justify-self",
-      "CSSPositionTryDescriptors.positionAnchor",
-      "CSSPositionTryDescriptors.position-anchor",
-      "CSSPositionTryDescriptors.positionArea",
-      "CSSPositionTryDescriptors.position-area"
-    ]
+    "implemented": 72,
+    "missing": []
   },
   "css-animation-worklet": {
     "members": 8,
@@ -993,34 +920,18 @@
   },
   "css-animations": {
     "members": 19,
-    "implemented": 10,
-    "missing": [
-      "CSSKeyframeRule.keyText",
-      "CSSKeyframeRule.style",
-      "CSSKeyframesRule.name",
-      "CSSKeyframesRule.cssRules",
-      "CSSKeyframesRule.length",
-      "CSSKeyframesRule.getter",
-      "CSSKeyframesRule.appendRule",
-      "CSSKeyframesRule.deleteRule",
-      "CSSKeyframesRule.findRule"
-    ]
+    "implemented": 19,
+    "missing": []
   },
   "css-cascade-6": {
     "members": 2,
-    "implemented": 0,
-    "missing": [
-      "CSSScopeRule.start",
-      "CSSScopeRule.end"
-    ]
+    "implemented": 2,
+    "missing": []
   },
   "css-cascade": {
     "members": 2,
-    "implemented": 0,
-    "missing": [
-      "CSSLayerBlockRule.name",
-      "CSSLayerStatementRule.nameList"
-    ]
+    "implemented": 2,
+    "missing": []
   },
   "css-color-5": {
     "members": 4,
@@ -1034,10 +945,8 @@
   },
   "css-conditional-5": {
     "members": 7,
-    "implemented": 0,
+    "implemented": 2,
     "missing": [
-      "CSSContainerRule.containerName",
-      "CSSContainerRule.containerQuery",
       "CSSContainerRule.conditions",
       "Element.matchContainer",
       "ContainerQueryList.query",
@@ -1047,14 +956,8 @@
   },
   "css-conditional": {
     "members": 7,
-    "implemented": 1,
-    "missing": [
-      "CSSConditionRule.conditionText",
-      "CSSMediaRule.media",
-      "CSSMediaRule.matches",
-      "CSSSupportsRule.matches",
-      "CSS.supports"
-    ]
+    "implemented": 7,
+    "missing": []
   },
   "css-contain": {
     "members": 2,
@@ -1063,20 +966,8 @@
   },
   "css-counter-styles": {
     "members": 12,
-    "implemented": 1,
-    "missing": [
-      "CSSCounterStyleRule.name",
-      "CSSCounterStyleRule.system",
-      "CSSCounterStyleRule.symbols",
-      "CSSCounterStyleRule.additiveSymbols",
-      "CSSCounterStyleRule.negative",
-      "CSSCounterStyleRule.prefix",
-      "CSSCounterStyleRule.suffix",
-      "CSSCounterStyleRule.range",
-      "CSSCounterStyleRule.pad",
-      "CSSCounterStyleRule.speakAs",
-      "CSSCounterStyleRule.fallback"
-    ]
+    "implemented": 12,
+    "missing": []
   },
   "css-font-loading": {
     "members": 48,
@@ -1128,57 +1019,13 @@
   },
   "css-fonts-5": {
     "members": 42,
-    "implemented": 0,
-    "missing": [
-      "CSSFontFaceDescriptors.src",
-      "CSSFontFaceDescriptors.fontFamily",
-      "CSSFontFaceDescriptors.font-family",
-      "CSSFontFaceDescriptors.fontStyle",
-      "CSSFontFaceDescriptors.font-style",
-      "CSSFontFaceDescriptors.fontWeight",
-      "CSSFontFaceDescriptors.font-weight",
-      "CSSFontFaceDescriptors.fontStretch",
-      "CSSFontFaceDescriptors.font-stretch",
-      "CSSFontFaceDescriptors.fontWidth",
-      "CSSFontFaceDescriptors.font-width",
-      "CSSFontFaceDescriptors.fontSize",
-      "CSSFontFaceDescriptors.font-size",
-      "CSSFontFaceDescriptors.sizeAdjust",
-      "CSSFontFaceDescriptors.size-adjust",
-      "CSSFontFaceDescriptors.unicodeRange",
-      "CSSFontFaceDescriptors.unicode-range",
-      "CSSFontFaceDescriptors.fontFeatureSettings",
-      "CSSFontFaceDescriptors.font-feature-settings",
-      "CSSFontFaceDescriptors.fontVariationSettings",
-      "CSSFontFaceDescriptors.font-variation-settings",
-      "CSSFontFaceDescriptors.fontNamedInstance",
-      "CSSFontFaceDescriptors.font-named-instance",
-      "CSSFontFaceDescriptors.fontDisplay",
-      "CSSFontFaceDescriptors.font-display",
-      "CSSFontFaceDescriptors.fontLanguageOverride",
-      "CSSFontFaceDescriptors.font-language-override",
-      "CSSFontFaceDescriptors.ascentOverride",
-      "CSSFontFaceDescriptors.ascent-override",
-      "CSSFontFaceDescriptors.descentOverride",
-      "CSSFontFaceDescriptors.descent-override",
-      "CSSFontFaceDescriptors.lineGapOverride",
-      "CSSFontFaceDescriptors.line-gap-override",
-      "CSSFontFaceDescriptors.superscriptPositionOverride",
-      "CSSFontFaceDescriptors.superscript-position-override",
-      "CSSFontFaceDescriptors.subscriptPositionOverride",
-      "CSSFontFaceDescriptors.subscript-position-override",
-      "CSSFontFaceDescriptors.superscriptSizeOverride",
-      "CSSFontFaceDescriptors.superscript-size-override",
-      "CSSFontFaceDescriptors.subscriptSizeOverride",
-      "CSSFontFaceDescriptors.subscript-size-override",
-      "CSSFontFaceRule.style"
-    ]
+    "implemented": 42,
+    "missing": []
   },
   "css-fonts": {
     "members": 14,
-    "implemented": 1,
+    "implemented": 6,
     "missing": [
-      "CSSFontFeatureValuesRule.fontFamily",
       "CSSFontFeatureValuesRule.annotation",
       "CSSFontFeatureValuesRule.ornaments",
       "CSSFontFeatureValuesRule.stylistic",
@@ -1186,11 +1033,7 @@
       "CSSFontFeatureValuesRule.characterVariant",
       "CSSFontFeatureValuesRule.styleset",
       "CSSFontFeatureValuesMap.maplike",
-      "CSSFontFeatureValuesMap.set",
-      "CSSFontPaletteValuesRule.name",
-      "CSSFontPaletteValuesRule.fontFamily",
-      "CSSFontPaletteValuesRule.basePalette",
-      "CSSFontPaletteValuesRule.overrideColors"
+      "CSSFontFeatureValuesMap.set"
     ]
   },
   "css-highlight-api": {
@@ -1289,10 +1132,8 @@
   },
   "css-nesting": {
     "members": 1,
-    "implemented": 0,
-    "missing": [
-      "CSSNestedDeclarations.style"
-    ]
+    "implemented": 1,
+    "missing": []
   },
   "css-overscroll": {
     "members": 9,
@@ -1347,14 +1188,8 @@
   },
   "css-properties-values-api": {
     "members": 5,
-    "implemented": 0,
-    "missing": [
-      "CSS.registerProperty",
-      "CSSPropertyRule.name",
-      "CSSPropertyRule.syntax",
-      "CSSPropertyRule.inherits",
-      "CSSPropertyRule.initialValue"
-    ]
+    "implemented": 5,
+    "missing": []
   },
   "css-pseudo": {
     "members": 6,
@@ -1733,73 +1568,11 @@
   },
   "cssom": {
     "members": 83,
-    "implemented": 18,
+    "implemented": 80,
     "missing": [
-      "MediaList.mediaText",
-      "MediaList.length",
       "MediaList.item",
-      "MediaList.appendMedium",
-      "MediaList.deleteMedium",
-      "StyleSheet.type",
-      "StyleSheet.href",
-      "StyleSheet.ownerNode",
-      "StyleSheet.parentStyleSheet",
-      "StyleSheet.title",
-      "StyleSheet.media",
-      "StyleSheet.disabled",
-      "CSSStyleSheet.constructor",
-      "CSSStyleSheet.ownerRule",
-      "CSSStyleSheet.cssRules",
-      "CSSStyleSheet.insertRule",
-      "CSSStyleSheet.deleteRule",
-      "CSSStyleSheet.replace",
-      "CSSStyleSheet.replaceSync",
-      "CSSStyleSheet.rules",
-      "CSSStyleSheet.addRule",
-      "CSSStyleSheet.removeRule",
       "StyleSheetList.item",
-      "StyleSheetList.length",
-      "DocumentOrShadowRoot.styleSheets",
-      "DocumentOrShadowRoot.adoptedStyleSheets",
-      "LinkStyle.sheet",
-      "CSSRuleList.item",
-      "CSSRuleList.length",
-      "CSSRule.cssText",
-      "CSSRule.parentRule",
-      "CSSRule.parentStyleSheet",
-      "CSSRule.type",
-      "CSSStyleRule.selectorText",
-      "CSSStyleRule.style",
-      "CSSImportRule.href",
-      "CSSImportRule.media",
-      "CSSImportRule.styleSheet",
-      "CSSImportRule.layerName",
-      "CSSImportRule.supportsText",
-      "CSSGroupingRule.cssRules",
-      "CSSGroupingRule.insertRule",
-      "CSSGroupingRule.deleteRule",
-      "CSSPageDescriptors.margin",
-      "CSSPageDescriptors.marginTop",
-      "CSSPageDescriptors.marginRight",
-      "CSSPageDescriptors.marginBottom",
-      "CSSPageDescriptors.marginLeft",
-      "CSSPageDescriptors.margin-top",
-      "CSSPageDescriptors.margin-right",
-      "CSSPageDescriptors.margin-bottom",
-      "CSSPageDescriptors.margin-left",
-      "CSSPageDescriptors.size",
-      "CSSPageDescriptors.pageOrientation",
-      "CSSPageDescriptors.page-orientation",
-      "CSSPageDescriptors.marks",
-      "CSSPageDescriptors.bleed",
-      "CSSPageRule.selectorText",
-      "CSSPageRule.style",
-      "CSSMarginRule.name",
-      "CSSMarginRule.style",
-      "CSSNamespaceRule.namespaceURI",
-      "CSSNamespaceRule.prefix",
-      "Window.getComputedStyle",
-      "CSS.escape"
+      "CSSRuleList.item"
     ]
   },
   "datacue": {

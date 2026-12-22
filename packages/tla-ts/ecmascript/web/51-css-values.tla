@@ -21,6 +21,7 @@ CssMatch(g, ts, i) ==
   CASE g.k = "words" -> IF CssIsType(ts, i, "ident") /\ WebLower(ts[i].v) \in g.words THEN CssOnly(CssWord(WebLower(ts[i].v)), i) ELSE <<>>
     [] g.k = "char" -> IF CssIsChar(ts, i, g.v) THEN CssOnly(CssChar(g.v), i) ELSE <<>>
     [] g.k = "property" -> LET syntax == WebStyles[g.name].syntax IN IF syntax = Absent THEN <<>> ELSE CssMatch(syntax, ts, i)
+    [] g.k = "keyword" -> IF CssIsType(ts, i, "ident") /\ ts[i].v = g.v THEN CssOnly([t |-> "name", v |-> g.v], i) ELSE <<>>
     [] g.k = "type" -> CssMatchType(g, ts, i)
     [] g.k = "function" ->
          LET token == ts[i]

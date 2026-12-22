@@ -392,6 +392,9 @@ const EXOTIC_OPERATORS = [
   { kind: "deleteNamed", dispatcher: "WebDeleteItemNamed", parameters: "s, this, name" },
 ];
 
+const getDescriptorName = (attribute: string) =>
+  attribute.replaceAll(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
+
 const SVG_LIVE_TYPE = /^SVG(?:Animated\w+|PointList|StringList)$/;
 
 const SPECIAL_KINDS = new Map([
@@ -692,6 +695,7 @@ export const writeWebTables = (
           : [name]),
         models.get(name) ?? name,
       ].find((candidate) => slots.get(candidate)?.has(attribute.name) === true);
+      const isDescriptor = implemented.has(`${name}_read`);
       const animatedType =
         implemented.has("SvgAnimated") && typeof attribute.idl.idlType === "string"
           ? SVG_LIVE_TYPE.exec(attribute.idl.idlType)?.[0]
@@ -705,6 +709,11 @@ export const writeWebTables = (
       if (implemented.has(getter)) {
         record(attribute.member, `${name}.${attribute.name}`, true);
         arms.push(`m = ${getText(`get ${attribute.name}`)} -> ${guard(`${getter}(s, this)`)}`);
+      } else if (isDescriptor) {
+        record(attribute.member, `${name}.${attribute.name}`, true);
+        arms.push(
+          `m = ${getText(`get ${attribute.name}`)} -> ${guard(`${name}_read(s, this, ${getUnits(getDescriptorName(attribute.name))})`)}`,
+        );
       } else if (slotOwner !== undefined) {
         record(attribute.member, `${name}.${attribute.name}`, true);
         const read = implemented.has(`${slotOwner}_get`)
@@ -758,6 +767,11 @@ export const writeWebTables = (
           noteSetter(true);
         } else if (implemented.has(setter)) {
           arms.push(`${arm}${convert(`${setter}(r.s, this, Val(r))`)}`);
+          noteSetter(true);
+        } else if (isDescriptor) {
+          arms.push(
+            `${arm}${convert(`${name}_write(r.s, this, ${getUnits(getDescriptorName(attribute.name))}, Val(r))`)}`,
+          );
           noteSetter(true);
         } else if (slotOwner !== undefined) {
           const write = implemented.has(`${slotOwner}_set`)

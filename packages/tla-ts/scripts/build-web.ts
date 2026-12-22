@@ -38,7 +38,19 @@ const models = new Map(
 );
 const tables = writeWebTables(idl, implemented, slots, models, readStyleData());
 
-const texts = [tables.text, ...parts.map((text) => text.replaceAll(SLOTS_PATTERN, "").replaceAll(MODEL_PATTERN, ""))];
+// The default style sheets, which the standards give as CSS.
+const SHEETS = [
+  ["CssHtmlSheet", "html.css"],
+  ["CssQuirksSheet", "html-quirks.css"],
+  ["CssHintSheet", "html-hints.css"],
+  ["CssSvgSheet", "svg.css"],
+];
+const sheets = SHEETS.map(
+  ([name, file]) =>
+    `${name} == N(${JSON.stringify(readFileSync(join(WEB_DIRECTORY, file), "utf8").replaceAll(/\s+/g, " "))})`,
+).join("\n");
+
+const texts = [tables.text, sheets, ...parts.map((text) => text.replaceAll(SLOTS_PATTERN, "").replaceAll(MODEL_PATTERN, ""))];
 const operators = texts.flatMap((text) =>
   [...text.matchAll(OPERATOR_PATTERN)].map((match) => ({
     name: match[1],

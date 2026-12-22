@@ -11,6 +11,9 @@ WebLengthUnits ==
    N("vw"), N("svw"), N("lvw"), N("dvw"), N("vh"), N("svh"), N("lvh"), N("dvh"), N("vi"), N("svi"), N("lvi"), N("dvi"), N("vb"), N("svb"),
    N("lvb"), N("dvb"), N("vmin"), N("svmin"), N("lvmin"), N("dvmin"), N("vmax"), N("svmax"), N("lvmax"), N("dvmax"), N("cm"), N("mm"),
    N("q"), N("in"), N("pt"), N("pc"), N("cqw"), N("cqh"), N("cqi"), N("cqb"), N("cqmin"), N("cqmax")}
+\* A property's facts, where a custom property and a descriptor have none.
+CssNoFacts == [shorthands |-> <<>>, longhands |-> <<>>, resets |-> <<>>, group |-> <<>>, isLogical |-> FALSE]
+CssFacts(name) == IF name \in DOMAIN WebStyles THEN WebStyles[name] ELSE CssNoFacts
 WebHasLonghands(name) == name \in DOMAIN WebStyles /\ WebStyles[name].longhands # <<>>
 
 \* The longhand declarations [name, value] that a value gives a property, or Absent where it's invalid.
@@ -451,34 +454,38 @@ WebStyleText(block) == WebStyleTextFrom(block, 1, {}, <<>>)
 WebStyleTextFrom(block, i, done, acc) ==
   IF i > Len(block) THEN acc ELSE
   LET one == block[i]
-      shorthands == IF WebIsCustomStyle(one.name) THEN <<>> ELSE WebStyles[one.name].shorthands
-      fitting == SelectSeq(shorthands, LAMBDA name : Range(WebStyles[name].longhands) \cap done = {} /\ ~WebStyleIsMixed(block, name) /\ WebStyleShort(block, name) # <<>>)
+      shorthands == CssFacts(one.name).shorthands
+      fitting == SelectSeq(shorthands, LAMBDA name : Range(CssFacts(name).longhands) \cap done = {} /\ ~WebStyleIsMixed(block, name) /\ WebStyleShort(block, name) # <<>>)
       isShort == fitting # <<>>
       name == IF isShort THEN fitting[1] ELSE one.name
       value == IF isShort THEN WebStyleShort(block, name) ELSE one.value
       text == CssIdentText(name) \o (IF value = <<>> THEN N(":") ELSE N(": ")) \o value \o (IF one.important THEN N(" !important;") ELSE N(";"))
-      covered == Range(WebStyles[name].longhands) \cup UNION {Range(WebStyles[reset].longhands) \cup {reset} : reset \in Range(WebStyles[name].resets)}
+      covered == Range(CssFacts(name).longhands) \cup UNION {Range(CssFacts(reset).longhands) \cup {reset} : reset \in Range(CssFacts(name).resets)}
   IN IF one.name \in done THEN WebStyleTextFrom(block, i + 1, done, acc)
      ELSE WebStyleTextFrom(block, i + 1, done \cup (IF isShort THEN covered ELSE {one.name}), IF acc = <<>> THEN text ELSE Append(acc, 32) \o text)
 \* Whether a property between a shorthand's longhands sets one of them by another mapping.
 WebStyleIsMixed(block, name) ==
-  LET longhands == Range(WebStyles[name].longhands)
+  LET longhands == Range(CssFacts(name).longhands)
       places == {i \in DOMAIN block : block[i].name \in longhands}
-      MapsUnlike(other, longhand) == /\ WebStyles[other].group # <<>> /\ WebStyles[other].group = WebStyles[longhand].group
-                                  /\ WebStyles[other].isLogical # WebStyles[longhand].isLogical
-  IN \E i \in DOMAIN block : /\ block[i].name \notin longhands /\ ~WebIsCustomStyle(block[i].name)
+      MapsUnlike(other, longhand) == /\ CssFacts(other).group # <<>> /\ CssFacts(other).group = CssFacts(longhand).group
+                                  /\ CssFacts(other).isLogical # CssFacts(longhand).isLogical
+  IN \E i \in DOMAIN block : /\ block[i].name \notin longhands
                              /\ (\E j \in places : j < i) /\ (\E j \in places : j > i)
                              /\ \E longhand \in longhands : MapsUnlike(block[i].name, longhand)
 
 ElementCSSInlineStyle_get_style(s, this) == WebSame(s, this, "style", "CSSStyleProperties", [element |-> this])
 WebStyleOf(s, this) ==
-  LET text == WebAttrOrAbsent(s, O(s, this).slots.element, N("style")) IN IF text = Absent THEN <<>> ELSE WebStyleBlock(text)
-WebStyleUpdate(s, this, block) == Ok(WebPutAttr(s, O(s, this).slots.element, Null, Null, N("style"), WebStyleText(block)), Undefined)
+  LET slots == O(s, this).slots
+      text == WebAttrOrAbsent(s, slots.element, N("style"))
+  IN IF "rule" \in DOMAIN slots THEN O(s, slots.rule).slots.block ELSE IF text = Absent THEN <<>> ELSE WebStyleBlock(text)
+WebStyleUpdate(s, this, block) ==
+  IF "rule" \in DOMAIN O(s, this).slots THEN Ok(SetSlots(s, O(s, this).slots.rule, [block |-> block]), Undefined) ELSE Ok(WebPutAttr(s, O(s, this).slots.element, Null, Null, N("style"), WebStyleText(block)), Undefined)
 WebStyleValueOf(s, this, name) ==
   LET block == WebStyleOf(s, this)
       one == WebStyleFind(block, name)
   IN IF WebHasLonghands(name) THEN WebStyleShort(block, name) ELSE IF one = Absent THEN <<>> ELSE one.value
-WebStyleGet(s, this, name) == Ok(s, Str(WebStyleValueOf(s, this, WebStyleName(name))))
+WebIsComputed(s, this) == "computed" \in DOMAIN O(s, this).slots
+WebStyleGet(s, this, name) == IF WebIsComputed(s, this) THEN CssComputedGet(s, this, WebStyleName(name)) ELSE Ok(s, Str(WebStyleValueOf(s, this, WebStyleName(name))))
 WebStyleSet(s, this, name, v) == CSSStyleDeclaration_setProperty(s, this, <<Str(name), v, EmptyStr>>)
 \* Sets a declaration, which keeps its place where no later one of its logical group maps differently.
 WebStylePut(block, one, isImportant) ==
@@ -486,23 +493,24 @@ WebStylePut(block, one, isImportant) ==
       found == {i \in DOMAIN block : block[i].name = name}
       at == CHOOSE i \in found : TRUE
       next == CssDeclared(one, isImportant)
-      isMoved == ~WebIsCustomStyle(name) /\ WebStyles[name].group # <<>> /\ \E i \in (at + 1)..Len(block) :
-                   /\ ~WebIsCustomStyle(block[i].name) /\ WebStyles[block[i].name].group = WebStyles[name].group
-                   /\ WebStyles[block[i].name].isLogical # WebStyles[name].isLogical
+      isMoved == CssFacts(name).group # <<>> /\ \E i \in (at + 1)..Len(block) :
+                   /\ CssFacts(block[i].name).group = CssFacts(name).group
+                   /\ CssFacts(block[i].name).isLogical # CssFacts(name).isLogical
   IN IF found = {} THEN Append(block, next) ELSE IF ~isMoved THEN [block EXCEPT ![at] = next]
      ELSE Append(SelectSeq(block, LAMBDA other : other.name # name), next)
 WebStylePutEach(block, found, isImportant) ==
   IF found = <<>> THEN block ELSE WebStylePutEach(WebStylePut(block, Head(found), isImportant), Tail(found), isImportant)
 
-CSSStyleDeclaration_get_cssText(s, this) == Ok(s, Str(WebStyleText(WebStyleOf(s, this))))
-CSSStyleDeclaration_set_cssText(s, this, v) == WebStyleUpdate(s, this, WebStyleBlock(v.value))
-CSSStyleDeclaration_count(s, this) == Len(WebStyleOf(s, this))
-CSSStyleDeclaration_at(s, this, i) == Ok(s, Str(WebStyleOf(s, this)[i + 1].name))
+CSSStyleDeclaration_get_cssText(s, this) == IF WebIsComputed(s, this) THEN Ok(s, EmptyStr) ELSE Ok(s, Str(WebStyleText(WebStyleOf(s, this))))
+CSSStyleDeclaration_set_cssText(s, this, v) == IF WebIsComputed(s, this) THEN WebThrow(s, "NoModificationAllowedError") ELSE WebStyleUpdate(s, this, WebStyleBlock(v.value))
+CSSStyleDeclaration_count(s, this) == IF WebIsComputed(s, this) THEN Len(CssComputedList(s, this)) ELSE Len(WebStyleOf(s, this))
+CSSStyleDeclaration_at(s, this, i) == Ok(s, Str(IF WebIsComputed(s, this) THEN CssComputedList(s, this)[i + 1] ELSE WebStyleOf(s, this)[i + 1].name))
 CSSStyleDeclaration_get_length(s, this) == Ok(s, IntV(CSSStyleDeclaration_count(s, this)))
 CSSStyleDeclaration_item(s, this, a) == LET r == WebItemOr(s, this, a[1]) IN IF Val(r) = Null THEN Ok(s, EmptyStr) ELSE r
-CSSStyleDeclaration_get_parentRule(s, this) == Ok(s, Null)
+CSSStyleDeclaration_get_parentRule(s, this) == Ok(s, WebSlotOr(s, this, "rule", Null))
 CSSStyleDeclaration_getPropertyValue(s, this, a) == WebStyleGet(s, this, a[1].value)
 CSSStyleDeclaration_getPropertyPriority(s, this, a) ==
+  IF WebIsComputed(s, this) THEN Ok(s, EmptyStr) ELSE
   LET name == WebStyleName(a[1].value)
       names == IF WebHasLonghands(name) THEN WebStyles[name].longhands ELSE <<name>>
       block == WebStyleOf(s, this)
@@ -514,13 +522,15 @@ CSSStyleDeclaration_setProperty(s, this, a) ==
       found == WebStyleParsed(name, a[2].value)
       block == WebStyleOf(s, this)
       next == WebStylePutEach(block, found, isImportant)
-  IN CASE name \notin DOMAIN WebStyles /\ ~WebIsCustomStyle(name) -> Ok(s, Undefined)
+  IN CASE WebIsComputed(s, this) -> WebThrow(s, "NoModificationAllowedError")
+       [] name \notin DOMAIN WebStyles /\ ~WebIsCustomStyle(name) -> Ok(s, Undefined)
        [] a[2].value = <<>> -> LET r == CSSStyleDeclaration_removeProperty(s, this, a) IN Ok(r.s, Undefined)
        [] a[3].value # <<>> /\ ~isImportant -> Ok(s, Undefined)
        [] found = Absent -> Ok(s, Undefined)
        [] next = block -> Ok(s, Undefined)
        [] OTHER -> WebStyleUpdate(s, this, next)
 CSSStyleDeclaration_removeProperty(s, this, a) ==
+  IF WebIsComputed(s, this) THEN WebThrow(s, "NoModificationAllowedError") ELSE
   LET name == WebStyleName(a[1].value)
       names == IF name \in DOMAIN WebStyles THEN {name} \cup Range(WebStyles[name].longhands) ELSE {name}
       block == WebStyleOf(s, this)
