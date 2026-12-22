@@ -161,9 +161,9 @@ export const isKnown = (): boolean => value !== 2;
     ["instances whose fields hold a number and its text", "new Box(1.5)", 'new Box("1.5")'],
     ["a function and an object that names it", "speak", '{ function: "speak" }'],
   ])("keeps %s apart", async (_pair, first, second) => {
-    const { result } = await runPair(first, second);
-    expect(result.status).toBe("success");
-    expect(result.distinctStates).toBe(3);
+    const run = await runPair(first, second);
+    expect(run.result.status).toBe("success");
+    expect(run.result.distinctStates).toBe(3);
   });
 
   it.each([
@@ -173,9 +173,9 @@ export const isKnown = (): boolean => value !== 2;
     ["two Dates of one time", "new Date(1)", "new Date(1)"],
     ["two instances of one class", "new Cat()", "new Cat()"],
   ])("takes %s as one value", async (_pair, first, second) => {
-    const { result } = await runPair(first, second);
-    expect(result.status).toBe("success");
-    expect(result.distinctStates).toBe(2);
+    const run = await runPair(first, second);
+    expect(run.result.status).toBe("success");
+    expect(run.result.distinctStates).toBe(2);
   });
 
   it.each([
@@ -186,16 +186,16 @@ export const isKnown = (): boolean => value !== 2;
     ["a regular expression", "/a/"],
     ["a Date of the clock's time", "new Date()"],
   ])("accepts %s", async (_kind, value) => {
-    const { result } = await runPair(value, "2.5");
-    expect(result.status).toBe("success");
-    expect(result.distinctStates).toBe(3);
+    const run = await runPair(value, "2.5");
+    expect(run.result.status).toBe("success");
+    expect(run.result.distinctStates).toBe(3);
   });
 
   it.each([
     ["setNumber runs first", "zText"],
     ["setText runs first", "aText"],
   ])("finds a violation behind a number and its text where %s", async (_order, setText) => {
-    const { result } = await runModel(`
+    const run = await runModel(`
 let price: number | string = 0;
 export const setNumber = () => { if (price === 0) price = 1.5; };
 export const ${setText} = () => { if (price === 0) price = "1.5"; };
@@ -204,11 +204,11 @@ export const reset = () => { price = 0; };
 export const view = () => price;
 export const isNumber = (): boolean => typeof price === "number";
 `);
-    expect(result.status).toBe("invariant-violation");
+    expect(run.result.status).toBe("invariant-violation");
   });
 
   it("counts an object keyed by a @symmetric type up to permutations", async () => {
-    const { result } = await runModel(
+    const run = await runModel(
       `
 /** @symmetric */
 type User = "u1" | "u2" | "u3";
@@ -223,8 +223,8 @@ export const isBounded = (): boolean => Object.keys(scores).length <= 4;
       "model.tla.ts",
       { isLowerable: false },
     );
-    expect(result.status).toBe("success");
-    expect(result.distinctStates).toBe(4);
+    expect(run.result.status).toBe("success");
+    expect(run.result.distinctStates).toBe(4);
   });
 
   it("rejects multiple @view functions", () => {
