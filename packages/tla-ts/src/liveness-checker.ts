@@ -167,11 +167,6 @@ interface BehaviorChecks<State> {
   nodes: (Check<State>[] | Int32Array)[];
 }
 
-interface LateWrites {
-  node: number;
-  writes: (() => void)[];
-}
-
 interface BehaviorGraph<State> {
   solution: Solution;
   checks: BehaviorChecks<State>;
@@ -960,42 +955,6 @@ export const createLiveGraph = <State>(
       isDotted,
     );
   };
-  // TLC writes each edge as it finds it, so an expansion holds its writes until its parent writes the edge to it.
-  const lateWrites: LateWrites[] = [];
-  const writeEdges = (
-    behavior: BehaviorGraph<State>,
-    index: number,
-    state: State,
-    node: number,
-    targets: number[],
-    steps: number[],
-    successors: LiveSuccessor<State>[],
-    actionResults: Uint8Array,
-    mark: number,
-    isLate: boolean,
-  ) => {
-    const children = new Map(lateWrites.splice(mark).map((late) => [late.node, late.writes]));
-    const actionCount = behavior.checks.actions.length;
-    const writes = targets.flatMap((target, edge) => {
-      const step = steps[edge];
-      const write = () =>
-        writeSuccessor(
-          behavior,
-          index,
-          state,
-          behavior.nodeTableaux.data[node],
-          successors[step],
-          behavior.nodeTableaux.data[target],
-          actionResults,
-          step * actionCount,
-          isLate,
-          isLate,
-        );
-      return [...(isLate && step === 0 ? [] : [write]), ...(children.get(target) ?? [])];
-    });
-    if (isLate) lateWrites.push({ node, writes });
-    else for (const write of writes) write();
-  };
   const checkState = (
     behavior: BehaviorGraph<State>,
     source: LiveSource<State>,
@@ -1242,7 +1201,6 @@ export const createLiveGraph = <State>(
   ) => {
     const state = source.state;
     const index = source.index;
-    const mark = lateWrites.length;
     checkState(
       behavior,
       source,
@@ -1278,20 +1236,6 @@ export const createLiveGraph = <State>(
         behavior.solution.models.some(isEmptyModel)
       ) {
         behavior.errorNode = node;
-        if (behavior.writer) {
-          writeEdges(
-            behavior,
-            index,
-            state,
-            node,
-            successors,
-            actions,
-            [],
-            selfResults,
-            mark,
-            true,
-          );
-        }
         return;
       }
       const existing = getNodeId(behavior, index, next);
@@ -1301,13 +1245,11 @@ export const createLiveGraph = <State>(
       if (existing === undefined) expandLate(behavior, tableau, source, target, row, offset);
     }
     const actionBatches = [selfResults];
-    const stepBatches: LiveSuccessor<State>[][] = [];
     let stepCount = 1;
     search.forEachActionSuccessors(source, (nextStates) => {
       const edges = createEdgeRows(nextStates.length);
       const results = new Uint8Array(nextStates.length * actionCount);
       actionBatches.push(results);
-      stepBatches.push(nextStates);
       for (let position = 0; position < nextStates.length; position++) {
         const successor = nextStates[position];
         const successorRow = createRows(1);
@@ -1329,6 +1271,18 @@ export const createLiveGraph = <State>(
           if (existing !== undefined && hasSuccessor(existing)) continue;
           const target = existing ?? recordNode(behavior, successor.index, next);
           pushSuccessor(target, stepCount + position);
+          writeSuccessor(
+            behavior,
+            index,
+            state,
+            behavior.nodeTableaux.data[node],
+            successor,
+            next,
+            results,
+            position * actionCount,
+            true,
+            true,
+          );
           if (existing === undefined && isDone) {
             expandLate(
               behavior,
@@ -1348,20 +1302,6 @@ export const createLiveGraph = <State>(
       for (let batch = 0, resultOffset = 0; batch < actionBatches.length; batch++) {
         actionResults.set(actionBatches[batch], resultOffset);
         resultOffset += actionBatches[batch].length;
-      }
-      if (behavior.writer) {
-        writeEdges(
-          behavior,
-          index,
-          state,
-          node,
-          successors,
-          actions,
-          [{ index, state }, ...stepBatches.flat()],
-          actionResults,
-          mark,
-          true,
-        );
       }
       writeNode(behavior, node, successors, actionResults, actions, selfPosition);
     }
@@ -1396,7 +1336,6 @@ export const createLiveGraph = <State>(
     // TLC expands the nodes recorded before the loop, not the ones the loop records.
     for (const node of getStateNodes(behavior, index)) {
       setStateResults(behavior, node);
-      const mark = lateWrites.length;
       const successors: number[] = [];
       const actions: number[] = [];
       let seenSuccessors: Set<number> | undefined;
@@ -1421,6 +1360,18 @@ export const createLiveGraph = <State>(
           actions.push(position);
           if (seenSuccessors !== undefined) seenSuccessors.add(target);
           else if (successors.length === 16) seenSuccessors = new Set(successors);
+          writeSuccessor(
+            behavior,
+            index,
+            state,
+            behavior.nodeTableaux.data[node],
+            successor,
+            next,
+            actionResults,
+            position * behavior.checks.actions.length,
+            false,
+            false,
+          );
           if (existing === undefined && isDone) {
             expandLate(
               behavior,
@@ -1436,20 +1387,6 @@ export const createLiveGraph = <State>(
             );
           }
         }
-      }
-      if (behavior.writer) {
-        writeEdges(
-          behavior,
-          index,
-          state,
-          node,
-          successors,
-          actions,
-          set,
-          actionResults,
-          mark,
-          false,
-        );
       }
       writeNode(behavior, node, successors, actionResults, actions, selfPosition);
     }
