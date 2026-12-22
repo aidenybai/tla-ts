@@ -4453,6 +4453,12 @@ export const createSortedRecord = (names: Value[], range: Value[], shape = 0) =>
   return record;
 };
 
+const createNormalizedRecord = (names: Value[], range: Value[]) => {
+  const record = createSortedRecord(names, range);
+  record.flags |= VALUE_NORMALIZED;
+  return record;
+};
+
 export const setCostModel = (value: FunctionValue, costModel: ValueCostModel | undefined) => {
   if (costModel !== undefined) value.costModel = costModel;
   return value;
@@ -4702,7 +4708,7 @@ export const getLazySubsetAt = (subsets: LazySubsets, index: number): SetValue =
     }
     subsets.cursor++;
   }
-  const subset = createSortedSet(subsets.indices.map((baseIndex) => subsets.base[baseIndex]));
+  const subset = createNormalizedSet(subsets.indices.map((baseIndex) => subsets.base[baseIndex]));
   return subsets.costNode === undefined ? subset : { ...subset, costNode: subsets.costNode };
 };
 
@@ -4720,7 +4726,7 @@ export const someSubset = (
       const elements = new Array<Value>(size);
       for (let position = 0; position < size; position++)
         elements[position] = base[indices[position]];
-      const subset = createSortedSet(elements);
+      const subset = createNormalizedSet(elements);
       if (visit(costNode === undefined ? subset : { ...subset, costNode })) return true;
     } while (advanceCombination(indices, base.length));
   }
@@ -5126,7 +5132,7 @@ const enumerateSet = (
       const fields = getComponentElements(value, getElements, isBounded);
       return setCostModels(
         getCartesianProduct(fields, isBounded, (combination) =>
-          createSortedRecord(value.names, combination),
+          createNormalizedRecord(value.names, combination),
         ),
         value.cost,
       );
@@ -5735,7 +5741,7 @@ const getNextElement = (stream: ElementStream): Value | undefined => {
         set.kind === "FunctionSet"
           ? createSortedFunction(stream.domain, elements)
           : set.kind === "RecordSet"
-            ? createSortedRecord(set.names, elements)
+            ? createNormalizedRecord(set.names, elements)
             : createTuple(elements),
         stream.costModel,
       );
@@ -6184,7 +6190,7 @@ const getNextChargedElement = (charges: ChargeTable, stream: ChargedStream): Val
         set.kind === "FunctionSet"
           ? createSortedFunction(stream.domain, elements)
           : set.kind === "RecordSet"
-            ? createSortedRecord(set.names, elements)
+            ? createNormalizedRecord(set.names, elements)
             : createTuple(elements),
         stream.costModel,
       );
