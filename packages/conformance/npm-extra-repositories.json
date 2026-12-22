@@ -4880,11 +4880,6 @@
     "commit": "289dc5ff1ea2094c36b4d94c86ed0d16e14f48c4"
   },
   {
-    "name": "ts-math-utils",
-    "repository": "https://github.com/HiddenRiverLabs/ts-math-utils.git",
-    "commit": "4f269bdd80d7100624b84dc049a9271056e12867"
-  },
-  {
     "name": "ts-time-utils",
     "repository": "https://github.com/hatefrad/ts-time-utils.git",
     "commit": "f1b9560e088f7b5c6baba77b52be243ed44ad75c"
@@ -4908,5 +4903,10 @@
     "name": "xen-dev-utils",
     "repository": "https://github.com/xenharmonic-devs/xen-dev-utils.git",
     "commit": "ea142e6a91ffb17e6b5f8b663ab40368cd1db904"
+  },
+  {
+    "name": "jalali-date",
+    "repository": "https://github.com/arashm/JDate.git",
+    "commit": "efaa0bc486c276ac60279bd5cb57a1c8f11485cc"
   }
 ]

@@ -3263,10 +3263,6 @@
     "downloads": 581,
     "stars": 0
   },
-  "ts-math-utils": {
-    "downloads": 394,
-    "stars": 3
-  },
   "poker-extval": {
     "downloads": 1119,
     "stars": 0
@@ -3282,5 +3278,9 @@
   "@umalqura/core": {
     "downloads": 35550,
     "stars": 19
+  },
+  "jalali-date": {
+    "downloads": 1402,
+    "stars": 94
   }
 }

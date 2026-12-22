@@ -779,6 +779,7 @@ export const WITHDRAWN_SLUGS = new Set([
   "tough-cookie",
   "tough-cookie-trailing-dot",
   "tr46-empty-label",
+  "ts-math-utils-chain-closed-outer-endpoint",
   "turf-standard-deviational-ellipse-zero-weight-counts-as-one",
   "tweenjs-tween-js-absolute-return",
   "tweenjs-tween-js-bezier-factorials",
