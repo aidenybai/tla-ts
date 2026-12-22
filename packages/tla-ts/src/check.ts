@@ -2064,7 +2064,7 @@ const searchStates = (
       ...typedChecks,
       actions: isStepTaken ? nextActions : undefined,
       isDeadlockChecked: config.checkDeadlock,
-      isFingerprinted: !options.isFingerprintDistanceSkipped,
+      isFingerprintDistanceTaken: !options.isFingerprintDistanceSkipped,
       livenessCheck: options.livenessCheck ?? "default",
       workers: options.workers ?? 1,
       reportInitialStates: (initialStates, graph) => {
