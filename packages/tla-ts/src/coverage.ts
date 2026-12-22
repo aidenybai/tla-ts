@@ -493,10 +493,9 @@ export const buildCoverage = (
       return local?.definition && { definition: local.definition, scope: local.scope };
     }
     const target = environment.substitutions.get(name) ?? name;
-    if (environment.variableIndex.has(target) || environment.constants.has(target)) {
-      return undefined;
-    }
-    const definition = environment.definitions.get(target);
+    if (environment.variableIndex.has(target)) return undefined;
+    const definition =
+      environment.definitions.get(target) ?? environment.configuredDefinitions.get(target);
     const module = definition?.location.range?.module ?? definition?.body.location.range?.module;
     // Deviation from TLC: CostModelCreator expands every non-recursive operator per call path, which runs out of memory on JS.tla, so its operators stay unexpanded like a standard module's.
     return definition &&
@@ -1216,8 +1215,7 @@ export const chargeSetOperation = (
   if (receiver === undefined) {
     // TLC builds S \cap T and S \ T without a cost model, though their enumerators charge S's and T's.
     const costNode = operator === "\\cup" ? node : undefined;
-    return result.kind === "SetOperation" &&
-      (costNode !== undefined || hasSetCost(coverage, left) || hasSetCost(coverage, right))
+    return result.kind === "SetOperation"
       ? markStreamedSet(
           createSetOperation(result.operator, result.left, result.right, {
             node: costNode,
@@ -1484,7 +1482,9 @@ const hasKnownSize = (set: Value): boolean => {
       return true;
     }
     case "SetOperation":
-      return !set.isCached && hasKnownSize(set.left) && hasKnownSize(set.right);
+      return set.isCached === true || (hasKnownSize(set.left) && hasKnownSize(set.right));
+    case "Union":
+      return set.isCached === true;
     default:
       return false;
   }
@@ -1497,6 +1497,11 @@ const getComponentDrawCount = (set: Value) => {
   // TLC's SubsetValue#elements sizes the base even when SubsetValue#size would overflow.
   return getKnownSize(set.base) === undefined ? undefined : 2 ** getCardinality(set.base);
 };
+
+const openEnumerator = (coverage: ChargeTable, set: Value, size: number | undefined) =>
+  size === undefined
+    ? getSetEnumerator(coverage, set)
+    : createEnumerator(coverage, set, size, false);
 
 const createUnionEnumerator = (
   coverage: ChargeTable,
@@ -1511,9 +1516,15 @@ const createUnionEnumerator = (
     knownLeft ?? (size !== undefined && knownRight !== undefined ? size - knownRight : undefined);
   const rightSize =
     knownRight ?? (size !== undefined && knownLeft !== undefined ? size - knownLeft : undefined);
-  if (leftSize === undefined || rightSize === undefined) return undefined;
-  const left = createEnumerator(coverage, set.left, leftSize, false);
-  const right = createEnumerator(coverage, set.right, rightSize, false);
+  if (
+    (leftSize === undefined && !hasKnownSize(set.left)) ||
+    (rightSize === undefined && !hasKnownSize(set.right))
+  ) {
+    return undefined;
+  }
+  const left = openEnumerator(coverage, set.left, leftSize);
+  const right = openEnumerator(coverage, set.right, rightSize);
+  if (left === undefined || right === undefined) return undefined;
   return {
     next: () => {
       if (node !== undefined) coverage.secondary[node]++;
@@ -1532,7 +1543,9 @@ const createUnionOfSetsEnumerator = (
 ): ChargedEnumerator | undefined => {
   const node = set.cost?.node;
   const baseSize = getKnownSize(set.base);
-  if (set.cost?.charges === undefined || baseSize === undefined) return undefined;
+  if (set.cost?.charges === undefined || (baseSize === undefined && !hasKnownSize(set.base))) {
+    return undefined;
+  }
   const sets = getStreamedElements(set.base);
   // eslint-disable-next-line unicorn/no-new-array
   const sizes = new Array<number>(sets.length);
@@ -1546,7 +1559,8 @@ const createUnionOfSetsEnumerator = (
     isTlcEnumerable(sets[index])
       ? createEnumerator(coverage, sets[index], sizes[index], false)
       : undefined;
-  const outer = createEnumerator(coverage, set.base, baseSize, false);
+  const outer = openEnumerator(coverage, set.base, baseSize);
+  if (outer === undefined) return undefined;
   let position = 0;
   let inner = outer.next() ? openSet(0) : undefined;
   return {

@@ -1354,6 +1354,106 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each([undefined, 1])(
+    "names an action with parameters that the configuration replaces with a value, with coverage %s",
+    async (coverage) => {
+      const result = await check({
+        source:
+          "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nAdd == x < 2 /\\ x' = x + 1\nSet(n) ==\n  /\\ n < 9\n  /\\ UNCHANGED x\nNext == Add \\/ \\E n \\in {1} : Set(n)\n====",
+        config: "INIT Init\nNEXT Next\nCONSTANT Set = TRUE",
+        coverage,
+      });
+      expect([result.failure?.message, result.failure?.trace?.at(-1)?.action]).toEqual([
+        "Successor state is not completely specified by action Set of the next-state relation. The following variable is not defined: x.\n",
+        "Set",
+      ]);
+      expect(result.coverage?.relations.map((relation) => relation.label)).toEqual(
+        coverage && [
+          "Init line 4, col 1 to line 4, col 4 of module M",
+          "Add line 5, col 1 to line 5, col 3 of module M",
+          "Set line 6, col 1 to line 6, col 6 of module M (9 31 9 36)",
+        ],
+      );
+    },
+  );
+
+  it.each(["Set(1)", "One"])(
+    "rejects an invariant that names the action %s, which the configuration replaces with a value, as SANY's level counts the action",
+    async (action) => {
+      await expect(
+        check({
+          source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x < 2 /\\ x' = x + 1\nSet(n) == x' = n\nOne == x' = 1\nInv == x < 9 \\/ ${action}\n====`,
+          config:
+            "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\nCONSTANTS Set = TRUE\nOne = TRUE",
+        }),
+      ).rejects.toThrow(
+        "The invariant Inv is not a state predicate (one with no primes or temporal operators).",
+      );
+    },
+  );
+
+  it("blames the name of an action the configuration replaces with a model value", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nAdd == x < 2 /\\ x' = x + 1\nSkip == UNCHANGED x\nNext == Add \\/ Skip\n====",
+      config: "INIT Init\nNEXT Next\nCONSTANT Skip = a",
+    });
+    expect([
+      result.failure?.message,
+      formatCallStackLines(result),
+      result.failure?.exitCode,
+    ]).toEqual([
+      `${UNEXPECTED_EXCEPTION}In computing next states, TLC expected a boolean expression,\nbut instead found a.\nline 7, col 16 to line 7, col 19 of module M`,
+      ["Line 7, column 16 to line 7, column 19 in M"],
+      75,
+    ]);
+  });
+
+  const createSubstituteModel = (constants: string, use: string) => ({
+    source:
+      "---- MODULE M ----\nEXTENDS Naturals\nCONSTANT C\nVARIABLE x\nInit == x = C\nNext == UNCHANGED x\nK == 7\nD == 1 + 1\n====",
+    config: `${constants}\n${use}`,
+  });
+
+  it.each([
+    [
+      "SPECIFICATION D",
+      "In computing initial states, TLC expected a boolean expression,\nbut instead found 2.\nline 8, col 6 to line 8, col 10 of module M",
+    ],
+    [
+      "INIT D\nNEXT Next",
+      "In computing initial states, TLC expected a boolean expression,\nbut instead found 2.\nline 8, col 6 to line 8, col 10 of module M",
+    ],
+    [
+      "INIT Init\nNEXT D",
+      `${UNEXPECTED_EXCEPTION}In computing next states, TLC expected a boolean expression,\nbut instead found 2.\nline 8, col 6 to line 8, col 10 of module M`,
+    ],
+    [
+      "INIT Init\nNEXT Next\nINVARIANT D",
+      "TLC expected a boolean value, but did not find one. line 8, col 6 to line 8, col 10 of module M",
+    ],
+  ])(
+    "evaluates a definition that substitutes a constant when the configuration names it in %j, as TLC keeps its OpDefNode",
+    async (use, message) => {
+      const result = await check(createSubstituteModel("CONSTANT C <- D", use));
+      expect([result.failure?.message, result.failure?.exitCode]).toEqual([message, 75]);
+    },
+  );
+
+  it.each([
+    ["SPECIFICATION D", "The value of D is equal to 2"],
+    ["INIT D\nNEXT Next", "The initial predicate D cannot be a constant."],
+    ["INIT Init\nNEXT D", "The next state action D cannot be a constant."],
+    ["INIT Init\nNEXT Next\nINVARIANT D", "The invariant of D is equal to 2"],
+  ])(
+    "rejects a definition that substitutes a constant and another definition in %j, as TLC keeps its value",
+    async (use, message) => {
+      await expect(check(createSubstituteModel("CONSTANTS C <- D\nK <- D", use))).rejects.toThrow(
+        message,
+      );
+    },
+  );
+
   it.each([
     ["Next == x' = x", "INIT F\nNEXT Next"],
     ["Spec == F /\\ [][x' = x]_x", "SPECIFICATION Spec"],

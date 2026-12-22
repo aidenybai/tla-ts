@@ -114,6 +114,7 @@ import {
   createNonIntegerKeyError,
   forEachElement,
   isBeyondSetBound,
+  MAXIMUM_ARRAY_LENGTH,
   createRecord,
   createConstructedFunction,
   createEnumeratedSet,
@@ -177,6 +178,7 @@ import {
   valuesEqual,
   type FilteredSetValue,
   type CountedLazyFunctionValue,
+  type IntervalValue,
   type LazyFunctionValue,
   type ObjectValue,
   type OperatorValue,
@@ -408,7 +410,9 @@ export interface Environment {
   bodyValues: WeakMap<Expression, Value>;
   substitutions: Map<string, string>;
   overriddenOperatorConstants: Map<string, Declaration>;
+  configuredDefinitions: Map<string, Definition>;
   reevaluatedSubstitutes: Map<string, Definition>;
+  evaluatedSubstitutes: Set<Definition>;
   instanceNames: Map<string, string>;
   standardAliasBodies: Set<Expression>;
   variables: string[];
@@ -453,7 +457,18 @@ export interface Environment {
   recordedStartupIds?: number[];
   callStack?: CallStack;
   coverage?: Coverage;
+  symbolic?: SymbolicEvaluation;
 }
+
+/** An evaluation whose values hold symbols, which settles the conditions they leave open and sees each call of a definition. */
+export interface SymbolicEvaluation {
+  decide: (value: Value) => boolean | undefined;
+  getBuiltin: (builtin: Builtin) => Builtin;
+  call: (name: string, args: readonly Value[], evaluateBody: () => Value) => Value;
+}
+
+const getDecision = (environment: Environment | undefined, value: Value) =>
+  environment?.symbolic?.decide(value);
 
 export interface CallStack {
   expressions: Expression[];
@@ -841,36 +856,58 @@ const createOperandError = (
     `Attempted to evaluate an expression of form P ${operator} Q when ${side} was\n${getKindString(value)}.\n${describeRange(expression)}`,
   );
 
-export const expectImplication = (value: Value, expression: Expression, side: "P" | "Q") => {
-  if (typeof value !== "boolean") throw createOperandError("=>", side, value, expression);
-  return value;
+export const expectImplication = (
+  value: Value,
+  expression: Expression,
+  side: "P" | "Q",
+  environment?: Environment,
+) => {
+  if (typeof value === "boolean") return value;
+  const decided = getDecision(environment, value);
+  if (decided === undefined) throw createOperandError("=>", side, value, expression);
+  return decided;
 };
 
-export const negate = (value: Value, expression: Expression) => {
-  if (typeof value !== "boolean") {
+export const negate = (value: Value, expression: Expression, environment?: Environment) => {
+  if (typeof value === "boolean") return !value;
+  const decided = getDecision(environment, value);
+  if (decided === undefined) {
     throw new TlaEvaluationError(
       `Attempted to apply the operator ~ to a non-boolean\n(${getKindString(value)})\n${describeRange(expression)}`,
     );
   }
-  return !value;
+  return !decided;
 };
 
-export const isEquivalent = (left: Value, right: Value, expression: Expression) => {
-  if (typeof left !== "boolean" || typeof right !== "boolean") {
+export const isEquivalent = (
+  left: Value,
+  right: Value,
+  expression: Expression,
+  environment?: Environment,
+) => {
+  const leftTruth = typeof left === "boolean" ? left : getDecision(environment, left);
+  const rightTruth = typeof right === "boolean" ? right : getDecision(environment, right);
+  if (leftTruth === undefined || rightTruth === undefined) {
     throw new TlaEvaluationError(
       `Attempted to evaluate an expression of form P <=> Q when P or Q was not a boolean.\n${describeRange(expression)}`,
     );
   }
-  return left === right;
+  return leftTruth === rightTruth;
 };
 
-export const expectBooleanBody = (value: Value, expression: Expression) => {
-  if (typeof value !== "boolean") {
+export const expectBooleanBody = (
+  value: Value,
+  expression: Expression,
+  environment?: Environment,
+) => {
+  if (typeof value === "boolean") return value;
+  const decided = getDecision(environment, value);
+  if (decided === undefined) {
     throw new TlaEvaluationError(
       `TLC expected a boolean value, but did not find one. ${describeNode(expression)}`,
     );
   }
-  return value;
+  return decided;
 };
 
 export const isActionCompositionEnabled = (runtime: CheckerRuntime) =>
@@ -2041,6 +2078,7 @@ export const evaluateStartupDefinitions = (
       const definition = substitute.definition;
       try {
         evaluateAtStartup(definition, definitionId, environment);
+        environment.evaluatedSubstitutes.add(definition);
       } catch (error) {
         if (!(error instanceof TlaEvaluationError)) throw error;
         if (isEvaluatedAtStartup(definition, environment)) continue;
@@ -2075,6 +2113,7 @@ export const evaluateStartupDefinitions = (
         : module.definitions;
     const deferredStates = environment.deferredStartup.states;
     for (const entry of entries) {
+      if (entry.isOverride) environment.evaluatedSubstitutes.delete(entry.definition);
       const definitionId = getPendingDefinition(entry, environment);
       if (definitionId === undefined) continue;
       const definition = entry.definition;
@@ -2638,6 +2677,29 @@ export const createCaseConditionError = (condition: Expression, value: Value) =>
     `A non-boolean expression (${getKindString(value)}) was used as a condition of a CASE. ${describeNode(condition)}`,
   );
 
+const decideCondition = (context: Context, expression: Expression, value: Value) => {
+  const decided = getDecision(context.environment, value);
+  if (decided === undefined) throw createConditionError(expression, value);
+  return decided;
+};
+
+const decideCaseCondition = (context: Context, condition: Expression, value: Value) => {
+  const decided = getDecision(context.environment, value);
+  if (decided === undefined) throw createCaseConditionError(condition, value);
+  return decided;
+};
+
+const decideJunction = (
+  context: Context,
+  expression: Expression & { kind: "And" | "Or" },
+  index: number,
+  value: Value,
+) => {
+  const decided = getDecision(context.environment, value);
+  if (decided === undefined) throw createJunctionError(expression, index, value);
+  return decided;
+};
+
 export const createCaseExhaustedError = (expression: Expression) =>
   new TlaEvaluationError(
     `Attempted to evaluate a CASE with no conditions true.\n${describeRange(expression)}`,
@@ -2937,7 +2999,7 @@ const evaluateTailCalls = (closure: Closure, body: TailStep, bodyContext: Contex
 export const createTailCallOverflow = () => new RangeError("Maximum call stack size exceeded");
 
 const getTailCalls = (closure: Closure, environment: Environment) => {
-  if (environment.callStack || environment.coverage) return undefined;
+  if (environment.callStack || environment.coverage || environment.symbolic) return undefined;
   const site = closure.site;
   if (site) {
     if (site.tail === undefined) {
@@ -4182,12 +4244,43 @@ const compileGeneratedCall = (
       : code.call(context, ...binders.map((binder) => binder(context)));
 };
 
+const compileSymbolicCall = (
+  closure: Closure,
+  args: Expression[],
+  environment: Environment,
+  symbolic: SymbolicEvaluation,
+): Evaluator => {
+  const bindArguments = compileArgumentScope(closure, args, environment);
+  let body: Evaluator | undefined;
+  return (context) => {
+    const scope = bindArguments(context);
+    const values: Value[] = [];
+    for (let node = scope; node !== closure.scope && node !== undefined; node = node.parent) {
+      if (node.binding.kind !== "Operator") values.unshift(readBinding(node.binding, context));
+    }
+    body ??= getEntryEvaluator(closure.body, environment);
+    const bodyContext: Context = {
+      environment,
+      scope,
+      state: context.state,
+      next: context.next,
+      isKeepLazy: context.isKeepLazy,
+      isPrimed: context.isPrimed,
+    };
+    return symbolic.call(closure.name, values, () =>
+      (body ?? getEntryEvaluator(closure.body, environment))(bodyContext),
+    );
+  };
+};
+
 const compileClosureCall = (
   closure: Closure,
   args: Expression[],
   environment: Environment,
   called: Expression | undefined,
 ): Evaluator => {
+  const symbolic = environment.symbolic;
+  if (symbolic !== undefined) return compileSymbolicCall(closure, args, environment, symbolic);
   const bindArguments = compileArgumentScope(closure, args, environment);
   let body: Evaluator | undefined;
   const call: Evaluator = (context) => {
@@ -4412,18 +4505,21 @@ const compileBuiltinApply = (
     const operator = builtin.name;
     const isDisjunction = operator === "\\/";
     return (context) => {
-      const first = left(context);
-      if (typeof first !== "boolean") throw createOperandError(operator, "P", first, expression);
+      const value = left(context);
+      const first = typeof value === "boolean" ? value : getDecision(context.environment, value);
+      if (first === undefined) throw createOperandError(operator, "P", value, expression);
       if (first === isDisjunction) return operator !== "/\\";
-      const second = right(context);
-      if (typeof second !== "boolean") throw createOperandError(operator, "Q", second, expression);
+      const other = right(context);
+      const second = typeof other === "boolean" ? other : getDecision(context.environment, other);
+      if (second === undefined) throw createOperandError(operator, "Q", other, expression);
       return second;
     };
   }
   if (builtin.name === "<=>") {
     const left = getEvaluator(args[0], environment);
     const right = getEvaluator(args[1], environment);
-    return (context) => isEquivalent(left(context), right(context), expression);
+    return (context) =>
+      isEquivalent(left(context), right(context), expression, context.environment);
   }
   if (builtin.name === "\\subseteq" && builtin.evaluateBinary && args.length === 2) {
     const left = getEvaluator(args[0], environment);
@@ -4450,17 +4546,18 @@ const compileApply = (
     const left = getEvaluator(args[0], environment);
     const right = getEvaluator(args[1], environment);
     return (context) =>
-      !expectImplication(left(context), expression, "P") ||
-      expectImplication(right(context), expression, "Q");
+      !expectImplication(left(context), expression, "P", context.environment) ||
+      expectImplication(right(context), expression, "Q", context.environment);
   }
   if (expression.operator === "~" && args.length === 1) {
     const operand = getEvaluator(args[0], environment);
-    return (context) => negate(operand(context), expression);
+    return (context) => negate(operand(context), expression, context.environment);
   }
   if (expression.operator === "<=>") {
     const left = getEvaluator(args[0], environment);
     const right = getEvaluator(args[1], environment);
-    return (context) => isEquivalent(left(context), right(context), expression);
+    return (context) =>
+      isEquivalent(left(context), right(context), expression, context.environment);
   }
   if (expression.operator === "~>" || expression.operator === "-+->") {
     return () => {
@@ -4583,7 +4680,9 @@ const compileQuantifier = (
         expression.bounds,
         context,
         coverage,
-        (scope) => expectBooleanBody(body(withScope(context, scope)), expression) !== isForall,
+        (scope) =>
+          expectBooleanBody(body(withScope(context, scope)), expression, context.environment) !==
+          isForall,
       );
       return isFound ? !isForall : isForall;
     };
@@ -4598,6 +4697,7 @@ const compileQuantifier = (
           expectBooleanBody(
             body(withScope(context, bindValue(context.scope, name, element))),
             expression,
+            context.environment,
           ) !== isForall,
       );
       return isFound ? !isForall : isForall;
@@ -4616,7 +4716,10 @@ const compileQuantifier = (
       );
       const visit = (index: number, scope: Scope | undefined): boolean => {
         if (index < 0) {
-          return expectBooleanBody(body(withScope(context, scope)), expression) !== isForall;
+          return (
+            expectBooleanBody(body(withScope(context, scope)), expression, context.environment) !==
+            isForall
+          );
         }
         return someElement(lists[index], (element) =>
           visit(index - 1, bindValue(scope, names[index], element)),
@@ -4629,7 +4732,9 @@ const compileQuantifier = (
     const isFound = forEachBinding(
       bounds,
       context,
-      (scope) => expectBooleanBody(body(withScope(context, scope)), expression) !== isForall,
+      (scope) =>
+        expectBooleanBody(body(withScope(context, scope)), expression, context.environment) !==
+        isForall,
     );
     return isFound ? !isForall : isForall;
   };
@@ -4715,6 +4820,9 @@ export const getFunctionBuilder = (
   const bounds = expression.bounds;
   const bound = bounds[0];
   const isSingleName = bounds.length === 1 && bound.pattern.kind === "Name";
+  const shouldStreamDomain = (domain: Value): domain is IntervalValue =>
+    isBeyondSetBound(domain) &&
+    ((!coverage && !isVaryingBody) || domain.high - domain.low >= MAXIMUM_ARRAY_LENGTH);
   const construct = (domain: Value, context: Context) => {
     if (isSingleName && bound.pattern.kind === "Name") {
       const name = bound.pattern.name;
@@ -4723,7 +4831,7 @@ export const getFunctionBuilder = (
       // TLC's FcnLambdaValue#toFcnRcd sizes its domain first, which sorts a set literal in place.
       getCardinality(domain);
       // TLC evaluates the body at each element of a domain too large to hold.
-      if (isBeyondSetBound(domain)) {
+      if (shouldStreamDomain(domain)) {
         forEachElement(domain, evaluateAt);
         // Deviation from TLC: toFcnRcd allocates the function before it evaluates the body and runs out of memory past the heap, where tla-ts keeps it lazy.
         return createLazy(domain, context);
@@ -4821,7 +4929,7 @@ export const getFunctionBuilder = (
       isNormalizing = outerNormalizing;
     }
   };
-  return { build, createLazy, buildCharged };
+  return { build, createLazy, buildCharged, shouldStreamDomain };
 };
 
 const compileFunctionConstruction = (
@@ -4919,7 +5027,7 @@ const compileExcept = (
     if (step.kind === "Field") return step.name;
     return step.args[0](context);
   };
-  const isTraced = environment.callStack !== undefined;
+  const isCopied = environment.callStack !== undefined || environment.coverage !== undefined;
   return (context) => {
     let current = evaluateFunction(context);
     for (const item of updates) {
@@ -4941,7 +5049,7 @@ const compileExcept = (
         );
       });
       if (!isFound) warnExceptMissed(expression, context);
-      else if (isTraced) current = copyExceptPath(current, keys, 0);
+      else if (isCopied) current = copyExceptPath(current, keys, 0);
     }
     return current;
   };
@@ -5069,13 +5177,16 @@ export const isUniformPredicate = (
 export const expectFilterPredicate = (
   value: Value,
   expression: Expression & { kind: "SetFilter" },
+  environment?: Environment,
 ) => {
-  if (typeof value !== "boolean") {
+  if (typeof value === "boolean") return value;
+  const decided = getDecision(environment, value);
+  if (decided === undefined) {
     throw new TlaEvaluationError(
       `Attempted to evaluate an expression of form {x \\in S : P(x)} when P was ${getKindString(value)}.\n${describeNode(expression.predicate)}`,
     );
   }
-  return value;
+  return decided;
 };
 
 const normalizeChoices = (base: Value, expression: Expression & { kind: "Choose" }) => {
@@ -5125,7 +5236,8 @@ const compileSetComprehension = (
         const element = Array.isArray(elements) ? elements[position] : elements.low + position;
         if (coverage) costCoverage(coverage, base, 1);
         const value = predicate(withScope(context, bindPattern(context.scope, pattern, element)));
-        if (expectFilterPredicate(value, expression)) addBoundedElement(kept, element);
+        if (expectFilterPredicate(value, expression, context.environment))
+          addBoundedElement(kept, element);
         else if (isUniform) break;
       }
       if (coverage) costCoverage(coverage, base, 1);
@@ -5170,7 +5282,8 @@ const compileSetComprehension = (
     someElement(elements, (element) => {
       enumerator?.next();
       const scope = bindPattern(context.scope, pattern, element, describeNonTupleChoice);
-      if (!expectBooleanBody(body(withScope(context, scope)), expression)) return isUniform;
+      if (!expectBooleanBody(body(withScope(context, scope)), expression, context.environment))
+        return isUniform;
       chosen = element;
       return true;
     });
@@ -5376,8 +5489,9 @@ const compile = (expression: Expression, environment: Environment): Evaluator =>
         ((context) => {
           for (let index = 0; index < operands.length; index++) {
             const value = operands[index](context);
-            if (typeof value !== "boolean") throw createJunctionError(expression, index, value);
-            if (!value) return false;
+            if (typeof value !== "boolean") {
+              if (!decideJunction(context, expression, index, value)) return false;
+            } else if (!value) return false;
           }
           return true;
         })
@@ -5390,8 +5504,9 @@ const compile = (expression: Expression, environment: Environment): Evaluator =>
         ((context) => {
           for (let index = 0; index < operands.length; index++) {
             const value = operands[index](context);
-            if (typeof value !== "boolean") throw createJunctionError(expression, index, value);
-            if (value) return true;
+            if (typeof value !== "boolean") {
+              if (decideJunction(context, expression, index, value)) return true;
+            } else if (value) return true;
           }
           return false;
         })
@@ -5415,7 +5530,11 @@ const compile = (expression: Expression, environment: Environment): Evaluator =>
       const alternative = getChildEvaluator(expression.alternative);
       return (context) => {
         const value = condition(context);
-        if (typeof value !== "boolean") throw createConditionError(expression, value);
+        if (typeof value !== "boolean") {
+          return decideCondition(context, expression, value)
+            ? consequent(context)
+            : alternative(context);
+        }
         return value ? consequent(context) : alternative(context);
       };
     }
@@ -5435,9 +5554,8 @@ const compile = (expression: Expression, environment: Environment): Evaluator =>
         for (let index = 0; index < count; index++) {
           const value = conditions[index](context);
           if (typeof value !== "boolean") {
-            throw createCaseConditionError(sources[index], value);
-          }
-          if (value) return bodies[index](context);
+            if (decideCaseCondition(context, sources[index], value)) return bodies[index](context);
+          } else if (value) return bodies[index](context);
         }
         if (other) return other(context);
         throw createCaseExhaustedError(expression);

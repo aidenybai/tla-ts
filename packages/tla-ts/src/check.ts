@@ -1025,8 +1025,9 @@ const searchStates = (
         try {
           const addFingerprint = () => {
             if (!addReplayed(state).isUnseen) return;
+            stateWriter?.writeInitialState(getGraphState(state, 1));
             runtime.queueSize++;
-            liveness?.addInitialState(states.length, state, tracing);
+            liveness?.addInitialState(runtime.distinctStates - 1, state, tracing);
           };
           search.checkReplayedInitialState(state, tracing, addFingerprint, (violation) => {
             const traced = traces.toTrace([{ action: undefined, state }], []).trace[0];
@@ -1490,9 +1491,8 @@ const searchStates = (
     return added.kind === "overflowed" ? reportFailureThenOverflow(incomplete, index) : incomplete;
   };
   let unstoredFingerprint: Value[] | undefined;
-  const countDistinctState = (depth: number) => {
+  const countDistinctState = () => {
     runtime.distinctStates = states.length + exploredStates.length + 1;
-    runtime.diameter = Math.max(runtime.diameter, depth);
   };
   let successorWorkers: SuccessorWorkers | undefined;
   let storedFingerprints: Int32Array | undefined;
@@ -1721,12 +1721,13 @@ const searchStates = (
     if (isSeen) return undefined;
     unstoredFingerprint = isInModel ? fingerprintState : undefined;
     if (isInModel) {
-      countDistinctState(1);
-      runtime.queueSize++;
-      liveness?.addInitialState(states.length, state);
+      countDistinctState();
       stateWriter?.writeInitialState(
         getStoredGraphState(states.length, state, 1, fingerprintState),
       );
+      runtime.diameter = Math.max(runtime.diameter, 1);
+      runtime.queueSize++;
+      liveness?.addInitialState(states.length, state);
     }
     if (violatingStates) {
       search.forEachViolatedInvariant(state, (invariant) => {
@@ -1822,6 +1823,8 @@ const searchStates = (
     if (action && liveness?.isTakingSteps) liveness.takeStep(state, successor.state, action);
     const found = lookUpSuccessor(state, successor);
     if (!found.isInModel) hasExcludedState = true;
+    const isNew = found.isInModel && !found.isSeen;
+    if (isNew) countDistinctState();
     if (sourceState && found.isInModel) {
       stateWriter?.writeSuccessor(
         sourceState,
@@ -1868,13 +1871,12 @@ const searchStates = (
         action,
       });
     }
-    const isNew = found.isInModel && !found.isSeen;
     if (isNew && liveness) {
       liveSuccessors.push({ index: states.length, state: successor.state, action });
     }
     unstoredFingerprint = isNew ? found.fingerprintState : undefined;
     if (isNew) {
-      countDistinctState(depths[index] + 1);
+      runtime.diameter = Math.max(runtime.diameter, depths[index] + 1);
       newStateCount++;
       if (coverage) coverage.secondary[coveredNode]++;
     }

@@ -613,7 +613,7 @@ export const normalizeUnsortedFunction = (functionValue: FunctionValue) => {
   functionValue.flags &= ~VALUE_UNSORTED;
 };
 
-const forgetWrittenOrder = (functionValue: FunctionValue) => {
+export const forgetWrittenOrder = (functionValue: FunctionValue) => {
   normalizeUnsortedFunction(functionValue);
   functionValue.writtenKeys = undefined;
 };
@@ -8496,7 +8496,7 @@ export const updateFunction = (
   return updated;
 };
 
-// TLC's takeExcept builds a new value at each level of a path it finds, so none of them keeps the source of the value it updates.
+// TLC's takeExcept builds a new value at each level of a path it finds, so none of them keeps the source or cost model of the value it updates.
 export const copyExceptPath = (value: Value, path: Value[], depth: number): Value => {
   if (depth === path.length || typeof value !== "object" || value.kind !== "Function") return value;
   const position = findExceptPosition(value, path[depth]);

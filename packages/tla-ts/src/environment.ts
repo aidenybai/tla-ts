@@ -55,6 +55,7 @@ import {
   type Builtin,
   type Context,
   type Environment,
+  type SymbolicEvaluation,
   type Scope,
   type StartupDefinition,
   type StartupModule,
@@ -217,6 +218,8 @@ interface EnvironmentOptions {
   systemProperties?: ReadonlyMap<string, string>;
   environmentVariables?: ReadonlyMap<string, string>;
   runtimeInvariants?: RuntimeInvariant[];
+  /** Evaluates with symbols in values, which turns off generated code and tail calls. */
+  symbolic?: SymbolicEvaluation;
 }
 
 export interface RuntimeInvariant {
@@ -4488,7 +4491,9 @@ export const createEnvironment = (
     bodyValues,
     substitutions,
     overriddenOperatorConstants: applied.overriddenOperatorConstants,
+    configuredDefinitions: applied.configuredDefinitions,
     reevaluatedSubstitutes: new Map(),
+    evaluatedSubstitutes: new Set(),
     instanceNames,
     standardAliasBodies,
     variables,
@@ -4520,9 +4525,14 @@ export const createEnvironment = (
     getOperatorLevels: analyzer.getOperatorLevels,
     getPreparedLevels,
     sanyLevels: createLevelAnalyzer({
-      constants: new Map([...constants.keys()].map((key) => [key, 0])),
+      constants: new Map(
+        [...constants.keys()].filter((key) => !definitions.has(key)).map((key) => [key, 0]),
+      ),
       variables: new Set(variables),
-      getDefinition: (name) => definitions.get(name) ?? getReplacedLevelDefinition(name, name),
+      getDefinition: (name) =>
+        definitions.get(name) ??
+        applied.configuredDefinitions.get(name) ??
+        getReplacedLevelDefinition(name, name),
       getPreparedLevels,
       instances: instanceLevels.instances,
       recursiveSections,
@@ -4536,8 +4546,9 @@ export const createEnvironment = (
     keptLazyExpressions: new WeakSet(),
     unchangedWrappers: new WeakMap(),
     enabledUnchangedWrappers: new WeakMap(),
-    isCodeGenerationAllowed: getIsCodeGenerationAllowed(),
+    isCodeGenerationAllowed: options.symbolic === undefined && getIsCodeGenerationAllowed(),
     programCodeCacheKey,
+    symbolic: options.symbolic,
   };
   if (exportChecks?.tables instanceof ExportTables) {
     environment.releaseExportInput = exportChecks.tables.createRelease(environment);
@@ -5026,6 +5037,10 @@ export const createEnvironment = (
                   getStartupDefinitions(linked, order.getDefinitionOrder(getModuleName(linked))),
         };
       });
+  const symbolic = options.symbolic;
+  if (symbolic !== undefined) {
+    for (const [name, builtin] of builtins) builtins.set(name, symbolic.getBuiltin(builtin));
+  }
   return {
     environment,
     assumptions,
