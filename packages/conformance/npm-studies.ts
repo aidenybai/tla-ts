@@ -241657,8 +241657,26 @@ const STUDIES_13: NpmStudy[] = [
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ count = 0\n/\\ error = ""\n\nState 2: <checkYearlyDates>\n/\\ tested = TRUE\n/\\ count = 0\n/\\ error = "Something went wrong. No execution date was found in the next 8 years."',
     states: 2,
-    model:
-      'import { CronTime } from "./module.js";\n\nlet tested = false;\nlet count = 0;\nlet error = "";\n\nDate.now = () => 1750000000000;\n\nexport const checkYearlyDates = () => {\n  tested = true;\n  try {\n    count = new CronTime("0 0 1 1 *", "UTC").sendAt(9).length;\n  } catch (caught) {\n    error = String(caught.message).split("\\n")[0];\n  }\n};\n\nexport const listsNineYears = () => !tested || (count === 9 && error === "");\n',
+    model: `import { CronTime } from "./module.js";
+
+let tested = false;
+let count = 0;
+let error = "";
+
+Date.now = () => 1750000000000;
+
+export const checkYearlyDates = () => {
+  tested = true;
+  try {
+    count = new CronTime("0 0 1 1 *", "UTC").sendAt(9).length;
+  } catch (caught) {
+    const message = caught instanceof Error ? caught.message : String(caught);
+    error = message.split("\\n")[0] ?? "";
+  }
+};
+
+export const listsNineYears = () => !tested || (count === 9 && error === "");
+`,
     patch:
       "diff --git a/src/time.ts b/src/time.ts\nindex 69af87f..1734f46 100644\n--- a/src/time.ts\n+++ b/src/time.ts\n@@ -298,7 +298,7 @@ export class CronTime {\n \t\t * next matching time will be 29 February 2104\n \t\t * source: https://github.com/cronie-crond/cronie/blob/0d669551680f733a4bdd6bab082a0b3d6d7f089c/src/cronnext.c#L401-L403\n \t\t */\n-\t\tconst maxMatch = DateTime.now().plus({ years: 8 });\n+\t\tconst maxMatch = date.plus({ years: 8 });\n \t\t// determine next date\n \t\t// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition\n \t\twhile (true) {\n",
   },
@@ -244334,7 +244352,7 @@ index bbed63e..f41eb61 100644
     example:
       'Both `UP` and `CEILING` changed `"600"` to `"700"`. Every half mode rounded `"250"` to `"300"`, including `HALF_EVEN` and `HALF_DOWN`. Writing the inputs as `"600.0"` with `UP` and `"250.0"` with `HALF_EVEN` gave `"600"` and `"200"`. The [README](https://github.com/royNiladri/js-big-decimal/blob/d2b2efb66afaf23fab3fe134edb6babcc64d31db/README.md#L133) specifies rounding to a multiple of a power of ten for negative precision and names `HALF_EVEN` as the default.',
     cause:
-      "At precision `-2`, the code moves the decimal point two places left and appends `partDec`. For integer strings, this produces `6.00undefined` or `2.50undefined`, so the rounding checks miss exact multiples and ties. The patch appends an empty string when the decimal part is missing. [PR 142](https://github.com/royNiladri/js-big-decimal/pull/142) rewrites this branch for other defects.",
+      "At precision `-2`, the code moves the decimal point two places left and appends `partDec`. For integer strings, this produces `6.00undefined` or `2.50undefined`, so the rounding checks miss exact multiples and ties. The patch appends an empty string when the decimal part is missing. [PR 142](https://github.com/royNiladri/js-big-decimal/pull/142) includes the same fix in a broader change to rounding at negative precision.",
     action: "roundToHundreds()",
     observation: "exact",
     actual: "700",
