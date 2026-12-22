@@ -695,7 +695,9 @@ export const createWrittenRecord = (
 
 // TLC's SetOfRcdsValue#member, SetOfFcnsValue#member and FcnRcdValue#toRcd normalize the record or function they check in place, and compareTo and equals normalize both sides once they convert the other.
 const forgetOwnWrittenOrder = (value: Value) => {
-  if (typeof value === "object" && value.kind === "Function") forgetWrittenOrder(value);
+  if (typeof value !== "object" || value.kind !== "Function") return;
+  forgetWrittenOrder(value);
+  if (value.functionClass === "record") value.flags |= VALUE_NORMALIZED;
 };
 
 const isRecordDomain = (domain: Value[]) => {
@@ -736,10 +738,8 @@ const compareFunctions = (
   right: FunctionValue,
   isEquality: boolean,
 ): number => {
-  if (left.functionClass === "record" && right.functionClass === "record") {
-    left.flags |= VALUE_NORMALIZED;
-    right.flags |= VALUE_NORMALIZED;
-  }
+  if (left.functionClass === "record") left.flags |= VALUE_NORMALIZED;
+  if (right.functionClass === "record") right.flags |= VALUE_NORMALIZED;
   const sharedFlags = left.flags & right.flags;
   if ((sharedFlags & VALUE_TEXT_UNITS) !== 0) {
     const leftText = (left as TextUnits).text;
