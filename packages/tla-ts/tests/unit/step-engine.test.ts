@@ -131,12 +131,31 @@ export const proxiedList = (flag: boolean): number[] => new Proxy(flag ? [1] : [
     expect(getCounts(native)).toEqual(getCounts(await checkModel(MISSED, "off")));
   });
 
-  it("leaves what an async function's promise holds to JS.tla", async () => {
-    const source = `export const held = async (flag: boolean): Promise<number> => (flag ? 1 : 2);
+  it.each([
+    [
+      "function",
+      `export const held = async (flag: boolean): Promise<number> => (flag ? 1 : 2);
 export const missed = async (flag: boolean): Promise<number> => (flag ? 1 : ("2" as any));
-`;
+`,
+    ],
+    [
+      "arrow function in an object",
+      `const store = { load: async (flag: boolean): Promise<number> => (flag ? 1 : ("2" as any)) };
+export const load = store.load;
+`,
+    ],
+    [
+      "method",
+      `export class Loader {
+  async load(flag: boolean): Promise<number> {
+    return flag ? 1 : ("2" as any);
+  }
+}
+`,
+    ],
+  ])("leaves what an async %s's promise holds to JS.tla", async (_title, source) => {
     const native = await checkModel(source, "differential");
-    expect(getEntries(native, "AssumedOf")).toBeGreaterThan(0);
+    expect(getCallEntries(native)).toBeGreaterThan(0);
     expect(getEntries(native, "ReturnedOf")).toBe(0);
     expect(getNativeFallbacks(native).map((entry) => entry[0])).toContain(
       "native: a model call that returns a promise",
