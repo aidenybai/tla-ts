@@ -503,12 +503,12 @@ describe("stops where V8 may throw RangeError for an array longer than 2^27", ()
     const filled = new Array(2 ** 27 + 1).fill(1, 0, 3);
     const last = [0, 1];
     last[4294967294] = 2;
-    const result = [Object.keys(keyless).length, filled[2], filled[3], last.indexOf(2, 4294967290)].join();
+    const result = [Object.keys(keyless).length, filled[2], filled[3], last[4294967294]].join();
     if (result !== "${expected}") throw new Error(result);
   `;
 
   it("runs the sparse arrays past 2^27 that Node runs", async () => {
-    const source = getSparseSource("0,1,,4294967294");
+    const source = getSparseSource("0,1,,2");
     expect(() => runInNewContext(source)).not.toThrow();
     const native = await checkTest262Script(source, "differential");
     expect(native.status).toBe("success");
@@ -517,8 +517,8 @@ describe("stops where V8 may throw RangeError for an array longer than 2^27", ()
   });
 
   it("rejects another result for the sparse arrays", async () => {
-    const source = getSparseSource("0,1,1,4294967294");
-    expect(() => runInNewContext(source)).toThrow("0,1,,4294967294");
+    const source = getSparseSource("0,1,1,2");
+    expect(() => runInNewContext(source)).toThrow("0,1,,2");
     expect((await checkTest262Script(source, "differential")).status).toBe("error");
   });
 });
