@@ -39,3 +39,42 @@ Live == []<>(z.a = 0)
     "[a |-> 1, b |-> FALSE]",
   ]);
 });
+
+it.each([
+  [
+    "(p :> 1 @@ own :> 2 @@ held)",
+    ["(n1 :> 2 @@ n2 :> 1 @@ n3 :> 0)", "(n1 :> 2 @@ n2 :> 2 @@ n3 :> 1)"],
+  ],
+  [
+    "[(p :> 1 @@ held) EXCEPT ![own] = 7]",
+    ["(n1 :> 7 @@ n2 :> 1 @@ n3 :> 0)", "(n1 :> 7 @@ n2 :> 7 @@ n3 :> 0)"],
+  ],
+  ["<<n3 :> own @@ n1 :> p>>", ["<<(n1 :> n2 @@ n3 :> n1)>>", "<<(n1 :> n1 @@ n3 :> n2)>>"]],
+  ["{n3 :> own @@ n1 :> p}", ["{(n1 :> n2 @@ n3 :> n1)}", "{(n1 :> n1 @@ n3 :> n2)}"]],
+  [
+    "[z |-> n3 :> own @@ n1 :> p, c |-> 1]",
+    ["[z |-> (n1 :> n2 @@ n3 :> n1), c |-> 1]", "[z |-> (n1 :> n1 @@ n3 :> n2), c |-> 1]"],
+  ],
+])(
+  "sorts the keys of %s in a trace under SYMMETRY, as TLC's FcnRcdValue#permute normalizes each function it permutes",
+  async (held, expected) => {
+    const result = await check({
+      source: `---- MODULE M ----
+EXTENDS Integers, TLC
+CONSTANTS Nodes, n1, n2, n3
+VARIABLES own, held
+Init == own = n1 /\\ held = [n \\in Nodes |-> 0]
+Next == \\E p \\in Nodes : own' = p /\\ held' = ${held}
+Sym == Permutations(Nodes)
+Inv == TLCGet("level") < 3
+====`,
+      config: parseConfig(
+        "CONSTANTS n1 = n1\nn2 = n2\nn3 = n3\nNodes = {n1, n2, n3}\nINIT Init\nNEXT Next\nSYMMETRY Sym\nINVARIANT Inv",
+      ),
+    });
+    expect(result.violation?.trace.map((step) => formatValue(step.state.held))).toEqual([
+      "(n1 :> 0 @@ n2 :> 0 @@ n3 :> 0)",
+      ...expected,
+    ]);
+  },
+);

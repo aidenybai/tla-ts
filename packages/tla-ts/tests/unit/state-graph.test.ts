@@ -153,6 +153,17 @@ describe("check dumps the state graph like TLC's -dump", () => {
     expect(dump.written.get("LeadsTo_liveness.dot")).toBe(readTlcDump("LeadsTo_liveness.dot"));
   });
 
+  it("writes an edge of the behavior graph again when TLC replays the state whose next step fails to evaluate", async () => {
+    const dump = await dumpFixture("state-graph", "FailedStep", {
+      path: "FailedStep.dot",
+      dot: true,
+    });
+    expect(dump.result.status).toBe("error");
+    expect(dump.written.get("FailedStep_liveness.dot")).toBe(
+      readTlcDump("FailedStep_liveness.dot"),
+    );
+  });
+
   it("writes the behavior graph of a liveness check without a tableau as a state graph", async () => {
     const dump = await dumpFixture("state-graph", "Cycle", { path: "Cycle.dot", dot: true });
     expect(dump.written.get("Cycle_liveness.dot")).toBe(readTlcDump("Cycle_liveness.dot"));

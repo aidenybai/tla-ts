@@ -3130,5 +3130,157 @@
   "@xlscalc/formula-engine": {
     "downloads": 898,
     "stars": 0
+  },
+  "sort-array": {
+    "downloads": 1141619,
+    "stars": 47
+  },
+  "terra-route": {
+    "downloads": 12622,
+    "stars": 17
+  },
+  "thistogram": {
+    "downloads": 3629,
+    "stars": 3
+  },
+  "moo-color": {
+    "downloads": 18391516,
+    "stars": 4
+  },
+  "plur": {
+    "downloads": 12221822,
+    "stars": 252
+  },
+  "ethiopian-calendar-date-converter": {
+    "downloads": 5862,
+    "stars": 28
+  },
+  "fast-date-kit": {
+    "downloads": 972,
+    "stars": 1
+  },
+  "@itrocks/sorted-array": {
+    "downloads": 2231,
+    "stars": 1
+  },
+  "@dirty-geometry/vec2": {
+    "downloads": 312,
+    "stars": 0
+  },
+  "geohashing": {
+    "downloads": 33735,
+    "stars": 32
+  },
+  "@kirnu/arabic-core": {
+    "downloads": 765,
+    "stars": 0
+  },
+  "xen-dev-utils": {
+    "downloads": 2520,
+    "stars": 3
+  },
+  "commons-math-interpolation": {
+    "downloads": 14135,
+    "stars": 29
+  },
+  "@funnest/charts-viz": {
+    "downloads": 35228,
+    "stars": 137
+  },
+  "@openaip/coordinate-parser": {
+    "downloads": 92351,
+    "stars": 5
+  },
+  "color-bits": {
+    "downloads": 180838,
+    "stars": 133
+  },
+  "string-kit": {
+    "downloads": 1503597,
+    "stars": 21
+  },
+  "riichi-score": {
+    "downloads": 375,
+    "stars": 0
+  },
+  "util-stunks": {
+    "downloads": 748,
+    "stars": 10
+  },
+  "chronos-date": {
+    "downloads": 2306,
+    "stars": 2
+  },
+  "colorizr": {
+    "downloads": 86692,
+    "stars": 46
+  },
+  "fractions-math": {
+    "downloads": 312,
+    "stars": 3
+  },
+  "gsap": {
+    "downloads": 36871202,
+    "stars": 32750
+  },
+  "@krishnapawar/date-time-slots": {
+    "downloads": 201,
+    "stars": 1
+  },
+  "opentype.js": {
+    "downloads": 21956603,
+    "stars": 5068
+  },
+  "@0dep/piso": {
+    "downloads": 23387,
+    "stars": 2
+  },
+  "@nshiab/journalism-format": {
+    "downloads": 1043,
+    "stars": 0
+  },
+  "ts-time-utils": {
+    "downloads": 361,
+    "stars": 4
+  },
+  "@tsdotnet/date-time": {
+    "downloads": 1588,
+    "stars": 1
+  },
+  "humanize-numbers": {
+    "downloads": 428,
+    "stars": 0
+  },
+  "react-native-format-currency": {
+    "downloads": 24826,
+    "stars": 35
+  },
+  "@echecs/pgn": {
+    "downloads": 1867,
+    "stars": 4
+  },
+  "@cjfulford/measurements-js": {
+    "downloads": 581,
+    "stars": 0
+  },
+  "poker-extval": {
+    "downloads": 1119,
+    "stars": 0
+  },
+  "science": {
+    "downloads": 32663,
+    "stars": 894
+  },
+  "@spacexr/geometry": {
+    "downloads": 770,
+    "stars": 0
+  },
+  "@umalqura/core": {
+    "downloads": 35550,
+    "stars": 19
+  },
+  "jalali-date": {
+    "downloads": 1402,
+    "stars": 94
   }
 }

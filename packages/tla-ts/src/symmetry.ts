@@ -17,6 +17,7 @@ import {
   createSet,
   createSortedFunction,
   createSortedSet,
+  forgetWrittenOrder,
   formatValue,
   getRepeatedKey,
   getWrittenElements,
@@ -27,7 +28,6 @@ import {
   isFunctionValue,
   isModelValue,
   isSetValue,
-  normalizeUnsortedFunction,
   setTrace,
   sortWrittenPairsLikeTlc,
   toFiniteFunction,
@@ -302,7 +302,7 @@ const permuteValueAbove = (value: Value, images: Images, depth: number): Value =
   }
   if (kind === "Function" || (kind === "LazyFunction" && isEnumerable(value.domain))) {
     const functionValue = toFiniteFunction(value);
-    normalizeUnsortedFunction(functionValue);
+    forgetWrittenOrder(functionValue);
     const domain = permuteElements(functionValue.domain, images, depth);
     const range = permuteElements(functionValue.range, images, depth) ?? functionValue.range;
     sets?.pop();
