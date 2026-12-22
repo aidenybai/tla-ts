@@ -558,7 +558,7 @@ export const forEachElement = (
   for (let element = elements.low; element <= elements.high; element++) visit(element);
 };
 export const MINIMUM_INTEGER = -2147483648;
-const MAXIMUM_ENUMERATED_SUBSET_BASE = 30;
+export const MAXIMUM_ENUMERATED_SUBSET_BASE = 30;
 const MAXIMUM_BUILT_SUBSET_BASE = 20;
 // V8's FixedArray::kMaxLength on Node 24, past which an array throws where TLC under its heap runs out of memory.
 export const MAXIMUM_ARRAY_LENGTH = 2 ** 27;
