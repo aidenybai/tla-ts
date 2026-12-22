@@ -80,15 +80,23 @@ export class ViewWitness {
     this.intervalPins = new RefVector(manager);
   }
 
+  release() {
+    this.intervalPins.reset();
+    this.rangeCache.reset();
+    this.pins.reset();
+  }
+
   nullable(regex: number) {
     const manager = this.manager;
     const info = this.re.info.getInfo(regex).nullable;
     if (info !== L_UNDEF) return info;
     const cached = this.nullableCache.get(regex);
     if (cached !== undefined) return cached;
+    const outer = manager.beginScope();
     const formula = this.re.isNullable(regex);
     const result = manager.isTrue(formula) ? L_TRUE : manager.isFalse(formula) ? L_FALSE : L_UNDEF;
     this.pins.push(regex);
+    manager.endTemporaries(outer);
     this.nullableCache.set(regex, result);
     return result;
   }
@@ -154,6 +162,15 @@ export class ViewWitness {
 
   productNonempty(variable: number, input: readonly number[], isWitnessWanted: boolean) {
     const manager = this.manager;
+    const outer = manager.beginScope();
+    const result = this.searchProduct(variable, input, isWitnessWanted);
+    if (result.word === -1) manager.endTemporaries(outer);
+    else manager.leaveTemporaries(outer, result.word);
+    return result;
+  }
+
+  private searchProduct(variable: number, input: readonly number[], isWitnessWanted: boolean) {
+    const manager = this.manager;
     this.failure = VIEW_FAILURE_NONE;
     const seqSort = manager.sorts[variable];
     const undecided: ProductResult = { status: L_UNDEF, word: -1 };
@@ -166,7 +183,7 @@ export class ViewWitness {
     const size = views.length / 2;
     if (size === 0)
       return { status: L_TRUE, word: isWitnessWanted ? mkEmptySeq(manager, seqSort) : -1 };
-    const variable0 = manager.mkVar(0, elementSort);
+    const variable0 = manager.hold(manager.mkVar(0, elementSort));
     const work: number[] = [];
     const visited = new Set<string>();
     const state: number[] = Array.from({ length: size }, () => -1);
@@ -198,10 +215,12 @@ export class ViewWitness {
         elements.push(parent.element);
         key = parent.key;
       }
-      const units: number[] = [];
+      const units = new RefVector(manager);
       for (let index = elements.length; index-- > 0;)
         units.push(mkSeqApp(manager, OP_SEQ_UNIT, [elements[index]]));
-      return mkConcatOf(manager, units, seqSort);
+      const word = manager.hold(mkConcatOf(manager, units.items, seqSort));
+      units.reset();
+      return word;
     };
     let stateKey = "";
     let isBailing = false;
@@ -212,11 +231,12 @@ export class ViewWitness {
       this.failure = VIEW_FAILURE_STATE_EXPANSION;
       return true;
     };
-    const addChild = (element: number) => {
+    const addChild = (getElement: () => number) => {
       const childKey = current.join(",");
       if (visited.has(childKey)) return;
       visited.add(childKey);
-      if (isWitnessWanted && element !== -1) {
+      const element = isWitnessWanted ? getElement() : -1;
+      if (element !== -1) {
         this.pins.push(element);
         parents.set(childKey, { key: stateKey, element });
       }
@@ -270,7 +290,7 @@ export class ViewWitness {
               const ranges = lists[index].ranges;
               current[index] = lists[index].targets[ranges[cursors[index] + 2] + odometer[index]];
             }
-            addChild(isWitnessWanted ? manager.mkChar(begin) : -1);
+            addChild(() => manager.mkChar(begin));
             let index = size;
             while (index-- > 0) {
               if (++odometer[index] < lists[index].ranges[cursors[index] + 3]) break;
@@ -291,8 +311,7 @@ export class ViewWitness {
         return;
       }
       if (index === size) {
-        const evaluated = isWitnessWanted ? accumulated.eval(true) : undefined;
-        addChild(evaluated?.status === L_TRUE ? evaluated.witness : -1);
+        addChild(() => accumulated.eval(true).witness);
         return;
       }
       const cofactors = branches[index];

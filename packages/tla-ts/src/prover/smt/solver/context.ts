@@ -58,9 +58,8 @@ import { MaxCliques } from "./max-cliques";
 import type { BoolVar, Literal } from "./literal";
 import { getVar, isNegated, mkLiteral, negate, toBoolVar } from "./literal";
 import type { MacroManager } from "./macro-finder";
-import { mkModel } from "./model-generator";
 import { TheoryRecfun } from "./theory-recfun";
-import type { GeneratedModel } from "./model-generator";
+import { type GeneratedModel, mkModel, releaseGeneratedModel } from "./model-generator";
 import type { ProtoModel } from "./proto-model";
 import {
   CHECK_MODEL_UNKNOWN,
@@ -279,7 +278,7 @@ export class Context extends Internalizer {
     const manager = this.manager;
     const state = this.modelState;
     this.relevancy.release();
-    if (state.kind !== "none") state.generated.model.decRef();
+    if (state.kind !== "none") releaseGeneratedModel(state.generated);
     this.deleteClauses(this.auxClauses, 0);
     this.deleteClauses(this.lemmas, 0);
     this.popTrail(0);
@@ -1472,7 +1471,7 @@ export class Context extends Internalizer {
     const failure = this.lastSearchFailure;
     if (this.hasCaseSplits() || failure === FAILURE_CANCELED || failure === FAILURE_NUM_CONFLICTS)
       return undefined;
-    if (this.modelState.kind !== "none") this.modelState.generated.model.decRef();
+    if (this.modelState.kind !== "none") releaseGeneratedModel(this.modelState.generated);
     const generated = mkModel(this);
     generated.model.incRef();
     this.modelState = { kind: "generated", generated };
@@ -1888,8 +1887,13 @@ export class Context extends Internalizer {
         this.addTheoryAssumptions(all);
         this.initAssumptions(all, asserted);
         result = this.mkUnsatCore(this.search());
-        if (result !== L_FALSE || this.unsatCore.length === 0) break;
-        if (!this.theories.some((theory) => theory.shouldResearch(this.unsatCore))) break;
+        const isResearching =
+          result === L_FALSE &&
+          this.unsatCore.length > 0 &&
+          this.theories.some((theory) => theory.shouldResearch(this.unsatCore));
+        for (let index = assumptions.length; index < all.length; index++)
+          this.manager.decRef(all[index]);
+        if (!isResearching) break;
       }
       return this.checkFinalize(result);
     } finally {
