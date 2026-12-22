@@ -6125,6 +6125,31 @@ describe("evaluation errors match TLC", () => {
     ]);
   });
 
+  it.each(["i", "x", "0", '"a"'])(
+    "runs out of memory without evaluating the body %s at each of 2147483647 elements, as TLC's FcnLambdaValue#toFcnRcd does",
+    async (body) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == UNCHANGED x\nInv == [i \\in 1 .. 2147483647 |-> ${body}] # <<>>\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+      expect([result.failure?.code, result.failure?.message]).toEqual([
+        1002,
+        "Out Of Memory. There are probably too many initial states.",
+      ]);
+    },
+  );
+
+  it.each(["DOMAIN [i \\in 1 .. 2147483647 |-> y] # {}", "[i \\in 1 .. 2147483647 |-> y] # <<>>"])(
+    "reports the variable without a value in %s, where TLC runs out of memory",
+    async (conjunct) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == x = 0 /\\ ${conjunct} /\\ y = 0\nNext == UNCHANGED <<x, y>>\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect(result.failure?.message).toContain("the identifier y is either undefined");
+    },
+  );
+
   it("reports a successor the next-state relation leaves incomplete like TLC", async () => {
     const getResult = (next: string) =>
       check({
