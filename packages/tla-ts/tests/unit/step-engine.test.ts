@@ -142,6 +142,24 @@ export const step = (n: 0 | 1) => {
   });
 });
 
+describe("settles a call of a CommonJS module's export", () => {
+  const directory = mkdtempSync(join(tmpdir(), "tla-ts-step-engine-"));
+  afterAll(() => rmSync(directory, { recursive: true, force: true }));
+
+  it.each([
+    ["returns a promise that rejects", 'Promise.reject(new Error("offline"))'],
+    ["leaves a promise rejected", '[void Promise.reject(new Error("offline"))]'],
+    ["returns a number", "2"],
+  ])("agrees with JS.tla where it %s", async (_title, returned) => {
+    const path = join(directory, "load.cjs");
+    const source = `exports.load = (/** @type {boolean} */ flag) => (flag ? 1 : ${returned});\n`;
+    writeFileSync(path, source);
+    const native = await checkModel(source, "differential", path);
+    expect(getEntries(native, "AssumedOf")).toBeGreaterThan(0);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off", path)));
+  });
+});
+
 describe("runs a loop's iterations natively", () => {
   const getSource = (most: number) =>
     `const items = [1, 2, 3];

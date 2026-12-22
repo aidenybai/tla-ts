@@ -11041,6 +11041,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     return settled === ABRUPT ? ABRUPT : result;
   };
+  define("SettleModel", ["result"], "result", settleModel);
   define(
     "ModelCall",
     ["state", "raw", "n"],
