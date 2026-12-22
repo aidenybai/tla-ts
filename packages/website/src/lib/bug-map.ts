@@ -18,7 +18,6 @@ const RADIUS = Math.max(...bugPoints.map((point) => Math.hypot(point[0], point[1
 const ROLL = Math.PI / 6;
 const LABEL_RISE_PX = 28;
 const MAX_LABELS = 4;
-const GLOW_SCALE = 1 / 8;
 const positions = bugPoints.map((point) => {
   const horizontal = (point[2] * Math.cos(ROLL) - point[1] * Math.sin(ROLL)) / RADIUS;
   const vertical = (point[1] * Math.cos(ROLL) + point[2] * Math.sin(ROLL)) / RADIUS;
@@ -116,7 +115,6 @@ const fadeEdges = (context: CanvasRenderingContext2D, width: number, height: num
 
 interface Scene {
   canvas: HTMLCanvasElement;
-  glow: HTMLCanvasElement;
   rotation: Rotation;
   zoom: number;
   plot: ReturnType<typeof createBugScene>;
@@ -137,7 +135,8 @@ export const drawBugMap = (scene: Scene): BugMarker[] => {
   context.setTransform(ratio, 0, 0, ratio, 0, 0);
   context.clearRect(0, 0, width, height);
   const style = getComputedStyle(canvas);
-  const ink = style.getPropertyValue("--foreground");
+  const ink = style.getPropertyValue("--muted-foreground");
+  const strong = style.getPropertyValue("--foreground");
   const accent = style.getPropertyValue("--destructive");
   const paper = style.getPropertyValue("--background");
   projectBugs(scene, width, height);
@@ -160,12 +159,12 @@ export const drawBugMap = (scene: Scene): BugMarker[] => {
     context.globalAlpha = 0.12;
     for (const point of scene.plot.points)
       if (!scene.plot.markers.has(point.bug))
-        drawMarker(context, point, (4 + 3.4 * point.depth) * scale);
+        drawMarker(context, point, (3.4 + 2.4 * point.depth) * scale);
   }
   shown.sort((first, second) => first.depth - second.depth || first.index - second.index);
   for (const point of shown) {
     context.globalAlpha = (active ? 0.3 : 1) * clamp(0.5 + point.depth * 0.6, 0.12, 1);
-    drawMarker(context, point, (4 + 3.4 * point.depth) * scale);
+    drawMarker(context, point, (3.4 + 2.4 * point.depth) * scale);
   }
   context.globalAlpha = 1;
   if (focus) {
@@ -211,14 +210,10 @@ export const drawBugMap = (scene: Scene): BugMarker[] => {
       context.globalAlpha = isDimmed ? 0.25 : 1;
       context.fillStyle = paper;
       drawMarker(context, point, 10);
-      context.fillStyle = accent;
+      context.fillStyle = strong;
       drawMarker(context, point, 6);
     }
   }
   fadeEdges(context, width, height);
-  const glow = scene.glow;
-  glow.width = Math.ceil(width * GLOW_SCALE);
-  glow.height = Math.ceil(height * GLOW_SCALE);
-  glow.getContext("2d")?.drawImage(canvas, 0, 0, glow.width, glow.height);
   return shown;
 };

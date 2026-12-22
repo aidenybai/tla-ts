@@ -36,7 +36,6 @@ interface Drag extends Rotation {
 
 export const BugMap = (props: BugMapProps) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const glowRef = useRef<HTMLCanvasElement>(null);
   const labels = useRef(new Map<BugPreview, HTMLButtonElement>());
   const drag = useRef<Drag | null>(null);
   const rotation = useRef<Rotation>({ yaw: 0, pitch: 0 });
@@ -68,11 +67,9 @@ export const BugMap = (props: BugMapProps) => {
 
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
-    const glow = glowRef.current;
-    if (!canvas || !glow) return;
+    if (!canvas) return;
     visible.current = drawBugMap({
       canvas,
-      glow,
       rotation: rotation.current,
       zoom,
       plot,
@@ -166,11 +163,6 @@ export const BugMap = (props: BugMapProps) => {
           </div>
         )}
         <canvas
-          ref={glowRef}
-          aria-hidden
-          className="pointer-events-none absolute inset-0 size-full opacity-30 blur-2xl dark:opacity-100 dark:brightness-150"
-        />
-        <canvas
           aria-label="3D map of bugs. Use the arrow keys to rotate."
           tabIndex={0}
           ref={canvasRef}
@@ -236,8 +228,7 @@ export const BugMap = (props: BugMapProps) => {
                 "flex max-w-[128px] flex-col gap-0.5 rounded-md border bg-card/90 px-[8px] py-[4px] font-mono text-xs whitespace-nowrap text-foreground hover:border-faint in-focus-visible:border-foreground",
                 selected && "max-w-[176px]",
                 hovered === bug && "w-max max-w-[260px]",
-                (selected === bug || hovered === bug) &&
-                  "border-destructive bg-[color-mix(in_oklab,var(--destructive)_10%,var(--card))] text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))]",
+                (selected === bug || hovered === bug) && "border-faint bg-popover",
               )}
             >
               <span className="flex items-center gap-1.5">
@@ -253,7 +244,7 @@ export const BugMap = (props: BugMapProps) => {
           </button>
         ))}
       </div>
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-4 p-4 max-sm:flex-col max-sm:items-center max-sm:gap-2">
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 mx-auto flex max-w-[644px] items-end justify-between gap-4 px-[24px] max-sm:flex-col max-sm:items-center max-sm:gap-2">
         {selected && (
           <figcaption className="pointer-events-auto flex min-w-0 items-start gap-2 rounded-xl border bg-card/80 py-2.5 pr-2 pl-3 wrap-anywhere backdrop-blur-md">
             <span className="relative flex min-w-0 flex-1 flex-col gap-1">

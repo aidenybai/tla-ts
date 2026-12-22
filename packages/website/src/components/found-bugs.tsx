@@ -141,20 +141,11 @@ interface BugMapFrameProps {
   children: ReactNode;
 }
 
-const CROSSHAIR_CLASS_NAME =
-  "absolute size-6 bg-[linear-gradient(var(--faint),var(--faint)),linear-gradient(var(--faint),var(--faint))] bg-[size:100%_1px,1px_100%] bg-center bg-no-repeat";
-
 export const BugMapFrame = (props: BugMapFrameProps) => (
   <figure
     ref={props.ref}
-    className="relative my-8 ml-[calc(50%-min(50vw-12px,520px))] flex h-[clamp(28rem,68svh,42rem)] w-[min(100vw-24px,1040px)] flex-col font-sans text-sm"
+    className="relative ml-[calc(50%-min(50vw,430px))] flex h-[clamp(26rem,60svh,36rem)] w-[min(100vw,860px)] flex-col font-sans text-sm"
   >
-    <div aria-hidden className="pointer-events-none absolute inset-0">
-      <span className="absolute inset-y-0 left-1/2 w-screen -translate-x-1/2 border-y" />
-      <span className="absolute inset-x-0 -inset-y-12 border-x mask-y-from-[calc(100%-3rem)]" />
-      <span className={cn(CROSSHAIR_CLASS_NAME, "-top-3 -left-3")} />
-      <span className={cn(CROSSHAIR_CLASS_NAME, "-right-3 -bottom-3")} />
-    </div>
     {props.children}
   </figure>
 );
