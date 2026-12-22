@@ -1728,6 +1728,30 @@ Next ==
     },
   );
 
+  it.each([
+    "\\E v \\in e, w \\in {1 % z} : TRUE",
+    "\\A v \\in e, w \\in 1..(1 % z) : FALSE",
+    "\\E v \\in e, <<w, k>> \\in {<<1, 1 % z>>} : TRUE",
+    "\\E k \\in s, v \\in e, w \\in SUBSET {1 % z} : TRUE",
+    "{v + w : v \\in e, w \\in {1 % z}} = {}",
+    "e \\X {1 % z} = {}",
+    "e \\X s \\X {1 % z} = {}",
+    "1 % z \\in UNION {u \\in SUBSET s : 0 \\in u}",
+    "1 % z \\notin UNION {{v, 1} : v \\in e}",
+  ])(
+    "evaluates each set and element of %s before it finds a set empty, as TLC does",
+    async (step) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, z, s, e\nInit == x = 0 /\\ z = 0 /\\ s = {1} /\\ e = {1} \\cap {x}\nNext == x < 2 /\\ x' = (IF ${step} THEN x + 1 ELSE x + 2) /\\ UNCHANGED <<z, s, e>>\n====`,
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      });
+      expect(result.failure?.message).toBe(
+        "The second argument of % should be a positive number, but instead it is:\n0",
+      );
+      expect([result.failure?.exitCode, result.generatedStates]).toEqual([255, 1]);
+    },
+  );
+
   it("branches on the right side of => only with warnings off, like TLC", async () => {
     const results = await Promise.all([
       checkFixture("ImpliesBranches", false),
