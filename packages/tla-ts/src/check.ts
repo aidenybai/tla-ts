@@ -2172,7 +2172,9 @@ const searchStates = (
       // TLC's ModelChecker#doInit prints the initial state before it replays Init, which charges a lazy set's coverage again, and a state it can't print ends the run there.
       if (state && !(error instanceof TlaModuleError)) {
         try {
-          for (const value of state) formatValue(value);
+          captureOutput(() => {
+            for (const value of state) formatValue(value);
+          });
         } catch (formatError) {
           if (!(formatError instanceof TlaEvaluationError)) throw formatError;
           return skipReplay();
