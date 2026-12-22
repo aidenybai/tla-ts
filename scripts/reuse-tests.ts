@@ -75,7 +75,11 @@ const hasCiChanges = (base: string, commit: string) =>
     "scripts/reuse-tests.ts",
   ]).status !== 0;
 
-const getVerifiedRun = () => {
+type VerifiedRun =
+  | { kind: "compare"; run: string; merge: string }
+  | { kind: "reuse"; run: string; hasTests: boolean; hasPackages: boolean; hasReports: boolean };
+
+const getVerifiedRun = (): VerifiedRun | undefined => {
   const revision = spawnSync("git", ["rev-parse", "HEAD", "HEAD^1", "HEAD^{tree}"], {
     encoding: "utf8",
   });
@@ -91,11 +95,12 @@ const getVerifiedRun = () => {
   )
     return undefined;
 
-  const head = query(
+  const request = query(
     `commits/${commit}/pulls`,
-    `.[] | select(.merged_at and .merge_commit_sha == "${commit}" and .base.ref == "main" and .head.repo.id == .base.repo.id) | .head.sha`,
+    `.[] | select(.merged_at and .merge_commit_sha == "${commit}" and .base.ref == "main" and .head.repo.id == .base.repo.id) | [.head.sha, .base.sha] | join(" ")`,
   );
-  if (!/^[a-f0-9]{40}$/.test(head)) return undefined;
+  if (!/^[a-f0-9]{40} [a-f0-9]{40}$/.test(request)) return undefined;
+  const [head, originalBase] = request.split(" ");
   const run = query(
     `actions/workflows/ci.yml/runs?event=pull_request&head_sha=${head}&per_page=1`,
     '.workflow_runs[] | select(.conclusion == "success" and .run_attempt == 1 and .head_repository.id == .repository.id) | .id',
@@ -113,18 +118,34 @@ const getVerifiedRun = () => {
   const merge = getTestedMerge(jobs, steps, lastSuccess === base ? undefined : shards);
   if (!merge) return undefined;
   const tested = query(`git/commits/${merge}`, '[.tree.sha, .parents[].sha] | join(" ")');
-  if (!isSameMerge({ tree, base, head }, tested)) return undefined;
-  return {
-    run,
-    hasTests: jobs.length > 0,
-    hasPackages: hasPackageChecks(steps),
-    hasReports: hasFullConformance(shards, steps),
-  };
+  const hasReports = hasFullConformance(shards, steps);
+  const hasPackages = hasPackageChecks(steps);
+  const hasTests = jobs.length > 0;
+  if (isSameMerge({ tree, base, head }, tested))
+    return { kind: "reuse", run, hasTests, hasPackages, hasReports };
+
+  const originalTree = tested.split(" ")[0];
+  if (
+    originalBase === base ||
+    originalTree === tree ||
+    !/^[a-f0-9]{40}$/.test(originalTree) ||
+    !isSameMerge({ tree: originalTree, base: originalBase, head }, tested) ||
+    !hasTests ||
+    !hasPackages ||
+    !hasReports
+  )
+    return undefined;
+  return { kind: "compare", run, merge };
 };
 
 if (import.meta.main) {
   const verified = getVerifiedRun();
-  if (verified && process.env.GITHUB_OUTPUT && process.env.GITHUB_STEP_SUMMARY) {
+  if (verified?.kind === "compare" && process.env.GITHUB_OUTPUT)
+    appendFileSync(
+      process.env.GITHUB_OUTPUT,
+      `study-base=${verified.merge}\nstudy-run=${verified.run}\n`,
+    );
+  if (verified?.kind === "reuse" && process.env.GITHUB_OUTPUT && process.env.GITHUB_STEP_SUMMARY) {
     const url = `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${verified.run}`;
     if (verified.hasTests) appendFileSync(process.env.GITHUB_OUTPUT, `run=${verified.run}\n`);
     if (verified.hasPackages)
