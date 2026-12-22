@@ -3,6 +3,7 @@ import type { CompileOptions } from "../compile";
 import { TlaTypeScriptError } from "../errors";
 import { createJavaScriptFile, resolveModule } from "./common-js";
 import { isJavaScriptFile } from "./context";
+import { CORE_PRELUDE, OMITTED_MEMBERS } from "./core-prelude";
 import { hasNonErasableSyntax } from "./spec/strip-types";
 import { mayReadJsDoc } from "./spec/tags";
 import { createSingleFileReadDirectory, getHostSystem, type ProgramSystem } from "./system";
@@ -15,12 +16,10 @@ const {
   isBreakOrContinueStatement,
   isCallSignatureDeclaration,
   isClassDeclaration,
-  isClassExpression,
   isClassLike,
   isConditionalExpression,
   isDecorator,
   isEnumDeclaration,
-  isEnumMember,
   isExportAssignment,
   isExportDeclaration,
   isExportSpecifier,
@@ -72,6 +71,7 @@ const {
   isTypeAliasDeclaration,
   isTypeLiteralNode,
   isTypeParameterDeclaration,
+  isTypeOperatorNode,
   isTypeReferenceNode,
   isUnionTypeNode,
   isVariableDeclaration,
@@ -138,235 +138,9 @@ const JSON_DECLARATIONS = {
   text: 'declare module "*.json" { const value: any; export = value; }',
 };
 
-const CORE_PRELUDE = {
-  path: "/tla-ts/core.d.ts",
-  text: `interface Object {}
-interface ObjectConstructor {
-  keys(o: object): string[];
-  values<T>(o: { [s: string]: T } | ArrayLike<T>): T[];
-  entries<T>(o: { [s: string]: T } | ArrayLike<T>): [string, T][];
-  fromEntries<T = any>(entries: Iterable<readonly [PropertyKey, T]>): { [k: string]: T };
-  assign<T extends {}, U>(target: T, source: U): T & U;
-  assign(target: object, ...sources: any[]): any;
-  is(value1: any, value2: any): boolean;
-  freeze<T>(o: T): Readonly<T>;
-  hasOwn(o: object, v: PropertyKey): boolean;
-}
-declare var Object: ObjectConstructor;
-interface Function {}
-interface Boolean {}
-interface BooleanConstructor { (value?: any): boolean; }
-declare var Boolean: BooleanConstructor;
-interface Number { toString(radix?: number): string; toFixed(fractionDigits?: number): string; }
-interface NumberConstructor {
-  (value?: any): number;
-  isFinite(number: unknown): boolean;
-  isInteger(number: unknown): boolean;
-  isNaN(number: unknown): boolean;
-  readonly MAX_SAFE_INTEGER: number;
-  readonly MIN_SAFE_INTEGER: number;
-  readonly MAX_VALUE: number;
-  readonly MIN_VALUE: number;
-  readonly POSITIVE_INFINITY: number;
-  readonly NEGATIVE_INFINITY: number;
-  readonly NaN: number;
-}
-declare var Number: NumberConstructor;
-interface String {
-  readonly length: number;
-  [index: number]: string;
-  charAt(pos: number): string;
-  charCodeAt(index: number): number;
-  slice(start?: number, end?: number): string;
-  substring(start: number, end?: number): string;
-  indexOf(searchString: string, position?: number): number;
-  lastIndexOf(searchString: string, position?: number): number;
-  includes(searchString: string, position?: number): boolean;
-  startsWith(searchString: string, position?: number): boolean;
-  endsWith(searchString: string, endPosition?: number): boolean;
-  split(splitter: string | RegExp, limit?: number): string[];
-  trim(): string;
-  toLowerCase(): string;
-  toUpperCase(): string;
-  replace(searchValue: string | RegExp, replaceValue: string): string;
-  replaceAll(searchValue: string | RegExp, replaceValue: string): string;
-  repeat(count: number): string;
-  padStart(maxLength: number, fillString?: string): string;
-  padEnd(maxLength: number, fillString?: string): string;
-}
-interface StringConstructor { (value?: any): string; fromCharCode(...codes: number[]): string; }
-declare var String: StringConstructor;
-interface RegExp { test(string: string): boolean; exec(string: string): RegExpExecArray | null; }
-interface RegExpExecArray extends Array<string> { index: number; input: string; }
-interface Symbol { readonly description: string | undefined; }
-interface SymbolConstructor { (description?: string | number): symbol; readonly iterator: unique symbol; }
-declare var Symbol: SymbolConstructor;
-interface BigInt {}
-interface IArguments { [index: number]: any; length: number; }
-interface ArrayLike<T> { readonly length: number; readonly [n: number]: T; }
-interface IteratorYieldResult<TYield> { done?: false; value: TYield; }
-interface IteratorReturnResult<TReturn> { done: true; value: TReturn; }
-type IteratorResult<T, TReturn = any> = IteratorYieldResult<T> | IteratorReturnResult<TReturn>;
-interface Iterator<T, TReturn = any, TNext = any> { next(...[value]: [] | [TNext]): IteratorResult<T, TReturn>; }
-interface Iterable<T> { [Symbol.iterator](): Iterator<T>; }
-interface IterableIterator<T> extends Iterator<T> { [Symbol.iterator](): IterableIterator<T>; }
-interface Array<T> extends Iterable<T> {
-  length: number;
-  [n: number]: T;
-  push(...items: T[]): number;
-  pop(): T | undefined;
-  shift(): T | undefined;
-  unshift(...items: T[]): number;
-  slice(start?: number, end?: number): T[];
-  splice(start: number, deleteCount?: number, ...items: T[]): T[];
-  concat(...items: (T | ReadonlyArray<T>)[]): T[];
-  join(separator?: string): string;
-  reverse(): T[];
-  sort(compareFn?: (a: T, b: T) => number): this;
-  indexOf(searchElement: T, fromIndex?: number): number;
-  lastIndexOf(searchElement: T, fromIndex?: number): number;
-  includes(searchElement: T, fromIndex?: number): boolean;
-  every<S extends T>(predicate: (value: T, index: number, array: T[]) => value is S): this is S[];
-  every(predicate: (value: T, index: number, array: T[]) => unknown): boolean;
-  some(predicate: (value: T, index: number, array: T[]) => unknown): boolean;
-  forEach(callbackfn: (value: T, index: number, array: T[]) => void): void;
-  map<U>(callbackfn: (value: T, index: number, array: T[]) => U): U[];
-  filter<S extends T>(predicate: (value: T, index: number, array: T[]) => value is S): S[];
-  filter(predicate: (value: T, index: number, array: T[]) => unknown): T[];
-  reduce(callbackfn: (previousValue: T, currentValue: T, currentIndex: number, array: T[]) => T): T;
-  reduce(callbackfn: (previousValue: T, currentValue: T, currentIndex: number, array: T[]) => T, initialValue: T): T;
-  reduce<U>(callbackfn: (previousValue: U, currentValue: T, currentIndex: number, array: T[]) => U, initialValue: U): U;
-  find<S extends T>(predicate: (value: T, index: number, obj: T[]) => value is S): S | undefined;
-  find(predicate: (value: T, index: number, obj: T[]) => unknown): T | undefined;
-  findIndex(predicate: (value: T, index: number, obj: T[]) => unknown): number;
-  flatMap<U>(callback: (value: T, index: number, array: T[]) => U | readonly U[]): U[];
-  fill(value: T, start?: number, end?: number): this;
-  at(index: number): T | undefined;
-  entries(): IterableIterator<[number, T]>;
-  keys(): IterableIterator<number>;
-  values(): IterableIterator<T>;
-}
-interface ReadonlyArray<T> extends Iterable<T> {
-  readonly length: number;
-  readonly [n: number]: T;
-  slice(start?: number, end?: number): T[];
-  concat(...items: (T | ReadonlyArray<T>)[]): T[];
-  join(separator?: string): string;
-  indexOf(searchElement: T, fromIndex?: number): number;
-  includes(searchElement: T, fromIndex?: number): boolean;
-  every(predicate: (value: T, index: number, array: readonly T[]) => unknown): boolean;
-  some(predicate: (value: T, index: number, array: readonly T[]) => unknown): boolean;
-  forEach(callbackfn: (value: T, index: number, array: readonly T[]) => void): void;
-  map<U>(callbackfn: (value: T, index: number, array: readonly T[]) => U): U[];
-  filter<S extends T>(predicate: (value: T, index: number, array: readonly T[]) => value is S): S[];
-  filter(predicate: (value: T, index: number, array: readonly T[]) => unknown): T[];
-  reduce<U>(callbackfn: (previousValue: U, currentValue: T, currentIndex: number, array: readonly T[]) => U, initialValue: U): U;
-  find(predicate: (value: T, index: number, obj: readonly T[]) => unknown): T | undefined;
-  findIndex(predicate: (value: T, index: number, obj: readonly T[]) => unknown): number;
-  at(index: number): T | undefined;
-}
-interface ArrayConstructor {
-  new <T = any>(arrayLength?: number): T[];
-  new <T>(...items: T[]): T[];
-  isArray(arg: any): arg is any[];
-  from<T>(iterable: Iterable<T> | ArrayLike<T>): T[];
-  from<T, U>(iterable: Iterable<T> | ArrayLike<T>, mapfn: (v: T, k: number) => U): U[];
-}
-declare var Array: ArrayConstructor;
-interface Map<K, V> extends Iterable<[K, V]> {
-  readonly size: number;
-  clear(): void;
-  delete(key: K): boolean;
-  forEach(callbackfn: (value: V, key: K, map: Map<K, V>) => void): void;
-  get(key: K): V | undefined;
-  has(key: K): boolean;
-  set(key: K, value: V): this;
-  entries(): IterableIterator<[K, V]>;
-  keys(): IterableIterator<K>;
-  values(): IterableIterator<V>;
-}
-interface ReadonlyMap<K, V> extends Iterable<[K, V]> {
-  readonly size: number;
-  get(key: K): V | undefined;
-  has(key: K): boolean;
-  entries(): IterableIterator<[K, V]>;
-  keys(): IterableIterator<K>;
-  values(): IterableIterator<V>;
-}
-interface MapConstructor {
-  new <K = any, V = any>(entries?: readonly (readonly [K, V])[] | null): Map<K, V>;
-  new <K = any, V = any>(iterable?: Iterable<readonly [K, V]> | null): Map<K, V>;
-}
-declare var Map: MapConstructor;
-interface Set<T> extends Iterable<T> {
-  readonly size: number;
-  add(value: T): this;
-  clear(): void;
-  delete(value: T): boolean;
-  forEach(callbackfn: (value: T, value2: T, set: Set<T>) => void): void;
-  has(value: T): boolean;
-  entries(): IterableIterator<[T, T]>;
-  keys(): IterableIterator<T>;
-  values(): IterableIterator<T>;
-}
-interface ReadonlySet<T> extends Iterable<T> {
-  readonly size: number;
-  has(value: T): boolean;
-  entries(): IterableIterator<[T, T]>;
-  keys(): IterableIterator<T>;
-  values(): IterableIterator<T>;
-}
-interface SetConstructor {
-  new <T = any>(values?: readonly T[] | null): Set<T>;
-  new <T = any>(iterable?: Iterable<T> | null): Set<T>;
-}
-declare var Set: SetConstructor;
-interface Promise<T> { then<TResult1 = T, TResult2 = never>(onfulfilled?: ((value: T) => TResult1 | PromiseLike<TResult1>) | null, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | null): Promise<TResult1 | TResult2>; }
-interface PromiseLike<T> { then<TResult1 = T, TResult2 = never>(onfulfilled?: ((value: T) => TResult1 | PromiseLike<TResult1>) | null, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | null): PromiseLike<TResult1 | TResult2>; }
-interface Error { name: string; message: string; stack?: string; }
-interface ErrorConstructor { new (message?: string): Error; (message?: string): Error; }
-declare var Error: ErrorConstructor;
-interface Math {
-  abs(x: number): number;
-  ceil(x: number): number;
-  clz32(x: number): number;
-  floor(x: number): number;
-  imul(x: number, y: number): number;
-  max(...values: number[]): number;
-  min(...values: number[]): number;
-  pow(x: number, y: number): number;
-  round(x: number): number;
-  sign(x: number): number;
-  sqrt(x: number): number;
-  trunc(x: number): number;
-}
-declare var Math: Math;
-interface JSON { parse(text: string): any; stringify(value: any): string; }
-declare var JSON: JSON;
-interface Console { log(...data: any[]): void; error(...data: any[]): void; warn(...data: any[]): void; }
-declare var console: Console;
-declare var undefined: undefined;
-declare var NaN: number;
-declare var Infinity: number;
-declare function isNaN(number: number): boolean;
-declare function isFinite(number: number): boolean;
-declare function parseInt(string: string, radix?: number): number;
-declare function parseFloat(string: string): number;
-type PropertyKey = string | number | symbol;
-type Partial<T> = { [P in keyof T]?: T[P] };
-type Required<T> = { [P in keyof T]-?: T[P] };
-type Readonly<T> = { readonly [P in keyof T]: T[P] };
-type Pick<T, K extends keyof T> = { [P in K]: T[P] };
-type Record<K extends keyof any, T> = { [P in K]: T };
-type Exclude<T, U> = T extends U ? never : T;
-type Extract<T, U> = T extends U ? T : never;
-type Omit<T, K extends keyof any> = Pick<T, Exclude<keyof T, K>>;
-type NonNullable<T> = T & {};
-type Parameters<T extends (...args: any) => any> = T extends (...args: infer P) => any ? P : never;
-type ReturnType<T extends (...args: any) => any> = T extends (...args: any) => infer R ? R : any;
-type Awaited<T> = T extends null | undefined ? T : T extends object & { then(onfulfilled: infer F, ...args: infer _): any } ? F extends (value: infer V, ...args: infer _) => any ? Awaited<V> : never : T;
-`,
-};
+const FULL_LIBRARY_TEXT = new RegExp(
+  `@ts-(?:ignore|expect-error|nocheck)\\b|\\b(?:${OMITTED_MEMBERS.join("|")})\\b`,
+);
 
 const FAST_PRELUDE_DISQUALIFIER =
   /\/\/\/\s*<reference\b|\bimport\b|\bexport\b[^;\n]*\bfrom\b|\bdeclare\s+(?:global|module)\b/;
@@ -550,103 +324,6 @@ const CORE_PRELUDE_MEMBERS = new Set([
   "error",
   "warn",
 ]);
-
-const isCoveredByCorePrelude = (sourceFile: ts.SourceFile): boolean => {
-  const localDecls = new Set<string>();
-  let isSupported = true;
-  const collectDecls = (node: ts.Node): void => {
-    if (!isSupported) return;
-    if (isFunctionLike(node) && "asteriskToken" in node && node.asteriskToken !== undefined) {
-      isSupported = false;
-      return;
-    }
-    if (isForOfStatement(node) && node.awaitModifier !== undefined) {
-      isSupported = false;
-      return;
-    }
-    if (isVariableDeclarationList(node) && (node.flags & NF.Using) !== 0) {
-      isSupported = false;
-      return;
-    }
-    if (isDecorator(node) || isMetaProperty(node)) {
-      isSupported = false;
-      return;
-    }
-    if (
-      isVariableDeclaration(node) ||
-      isParameter(node) ||
-      isBindingElement(node) ||
-      isFunctionDeclaration(node) ||
-      isFunctionExpression(node) ||
-      isClassDeclaration(node) ||
-      isClassExpression(node) ||
-      isInterfaceDeclaration(node) ||
-      isTypeAliasDeclaration(node) ||
-      isTypeParameterDeclaration(node) ||
-      isEnumDeclaration(node) ||
-      isEnumMember(node) ||
-      isPropertyDeclaration(node) ||
-      isPropertySignature(node) ||
-      isPropertyAssignment(node) ||
-      isShorthandPropertyAssignment(node) ||
-      isMethodDeclaration(node) ||
-      isMethodSignature(node) ||
-      isGetAccessorDeclaration(node) ||
-      isSetAccessorDeclaration(node)
-    ) {
-      const name = node.name;
-      if (name !== undefined && isIdentifier(name)) localDecls.add(name.text);
-    } else if (isLabeledStatement(node)) {
-      localDecls.add(node.label.text);
-    }
-    forEachChild(node, collectDecls);
-  };
-  collectDecls(sourceFile);
-  if (!isSupported) return false;
-  let isCovered = true;
-  const checkRefs = (node: ts.Node): void => {
-    if (!isCovered) return;
-    if (isTypeReferenceNode(node)) {
-      const typeName = node.typeName;
-      if (isQualifiedName(typeName)) {
-        isCovered = false;
-        return;
-      }
-      if (!localDecls.has(typeName.text) && !CORE_PRELUDE_TYPES.has(typeName.text)) {
-        isCovered = false;
-        return;
-      }
-    } else if (isPropertyAccessExpression(node)) {
-      const propName = node.name.text;
-      if (!localDecls.has(propName) && !CORE_PRELUDE_MEMBERS.has(propName)) {
-        isCovered = false;
-        return;
-      }
-      checkRefs(node.expression);
-      return;
-    } else if (isIdentifier(node)) {
-      const parent = node.parent;
-      const isDeclOrLabel =
-        (isPropertyAssignment(parent) && parent.name === node) ||
-        (isPropertySignature(parent) && parent.name === node) ||
-        (isPropertyDeclaration(parent) && parent.name === node) ||
-        (isMethodDeclaration(parent) && parent.name === node) ||
-        (isMethodSignature(parent) && parent.name === node) ||
-        (isGetAccessorDeclaration(parent) && parent.name === node) ||
-        (isSetAccessorDeclaration(parent) && parent.name === node) ||
-        (isLabeledStatement(parent) && parent.label === node) ||
-        (isBreakOrContinueStatement(parent) && parent.label === node) ||
-        (isTypeReferenceNode(parent) && parent.typeName === node);
-      if (!isDeclOrLabel && !localDecls.has(node.text) && !CORE_PRELUDE_GLOBALS.has(node.text)) {
-        isCovered = false;
-        return;
-      }
-    }
-    forEachChild(node, checkRefs);
-  };
-  checkRefs(sourceFile);
-  return isCovered;
-};
 
 const FAST_IMPORT_DISQUALIFIER =
   /\/\/\/\s*<reference\b|\bexport\b[^;\n]*\bfrom\b|\bdeclare\s+(?:global|module)\b|\bimport\s*\(/;
@@ -1350,6 +1027,24 @@ const canUseCorePreludeForPrimitiveExports = (sourceFile: ts.SourceFile): boolea
   return exportedCount > 0;
 };
 
+const listsOnlyOwnKeys = (
+  node: ts.Node,
+  rootFile: ts.SourceFile,
+  checker: ts.TypeChecker,
+): boolean => {
+  if (isTypeOperatorNode(node) && node.operator === SK.KeyOfKeyword) {
+    const symbol = checker.getApparentType(checker.getTypeFromTypeNode(node.type)).symbol;
+    const isOwn = symbol?.declarations?.every(
+      (declaration) =>
+        declaration.getSourceFile() === rootFile && !isTypeParameterDeclaration(declaration),
+    );
+    if (isOwn !== true) return false;
+  }
+  return forEachChild(node, (child) => !listsOnlyOwnKeys(child, rootFile, checker)) !== true;
+};
+
+const UNRESOLVED_IMPORT_ERRORS = new Set([2307, 2792, 7006, 7026, 7031]);
+
 let lastFastProgram: { optionsKey: string; program: ts.Program } | undefined;
 
 const tryCreateFastProgram = (
@@ -1358,7 +1053,7 @@ const tryCreateFastProgram = (
   options: ts.CompilerOptions,
   system: ProgramSystem,
 ): ts.Program | undefined => {
-  if (options.noLib === true) return undefined;
+  if (options.noLib === true || FULL_LIBRARY_TEXT.test(rootText)) return undefined;
   const isSimpleCandidate = !/\.[jt]sx$/.test(root) && !FAST_PRELUDE_DISQUALIFIER.test(rootText);
   const isImportCandidate =
     !isSimpleCandidate && /\.[cm]?tsx?$/.test(root) && !FAST_IMPORT_DISQUALIFIER.test(rootText);
@@ -1366,6 +1061,7 @@ const tryCreateFastProgram = (
   const fastOptions: ts.CompilerOptions = {
     ...options,
     noLib: true,
+    noCheck: false,
     lib: undefined,
     types: [],
     jsx: ts.JsxEmit.Preserve,
@@ -1423,8 +1119,12 @@ const tryCreateFastProgram = (
     oldProgram: oldFast,
   });
   lastFastProgram = { optionsKey: fastOptionsKey, program };
-  if (isImportCandidate || isCoveredByCorePrelude(rootFile)) return program;
-  return program.getSemanticDiagnostics(rootFile).length === 0 ? program : undefined;
+  const isCovered =
+    program
+      .getSemanticDiagnostics(rootFile)
+      .every((diagnostic) => isImportCandidate && UNRESOLVED_IMPORT_ERRORS.has(diagnostic.code)) &&
+    listsOnlyOwnKeys(rootFile, rootFile, program.getTypeChecker());
+  return isCovered ? program : undefined;
 };
 
 // The extension of a file that Node loads as JavaScript or JSON.
