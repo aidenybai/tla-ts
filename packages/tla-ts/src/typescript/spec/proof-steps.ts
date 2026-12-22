@@ -142,6 +142,8 @@ interface StepContext extends StepOptions {
 
 const HEAP_OPERATORS = new Set(["HeapSet", "HeapAppend", "HeapTruncate"]);
 const CARDINALITY_LEMMAS = ["FS_EmptySet", "FS_Singleton"];
+/** The name of the fact that Empty, a model value, is no other value. */
+export const EMPTY_FACT = "JsModelValue_Empty";
 /** The facts that hold by definition, which check() can't evaluate. */
 export const ASSUMED_FACT = /^Js(?:ModelValue|Finished)_/;
 const UPDATED_FIELD = /!\.(\w+)/g;
@@ -748,6 +750,9 @@ const emitComputed = (computed: Computed, cited: readonly string[], context: Ste
   }
   if (computed.text.startsWith("SubSeq(")) {
     return pushStep(context, statement, getBy(["JsSubSeq"], ["JsSeq"]));
+  }
+  if (computed.text.startsWith("Append(") && built === undefined) {
+    return pushStep(context, statement, getBy(["JsAppendJoined"], []));
   }
   if (computed.named !== undefined) {
     const [before, after] = [computed.named.before, computed.named.after];

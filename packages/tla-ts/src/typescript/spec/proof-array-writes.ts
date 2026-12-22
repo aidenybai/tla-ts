@@ -305,12 +305,10 @@ JsArrayObject(e, p) ==
   [proto |-> p, ext |-> TRUE, props |-> JsArrayProps(e, (${LENGTH_KEY} :> [DataDesc(IntV(0), TRUE, FALSE, FALSE) EXCEPT !.value = IntV(Len(e))])),
    keys |-> <<${LENGTH_KEY}>>, class |-> "array", slots |-> [none |-> TRUE], privs |-> <<>>]`;
 
-/** The lemmas that JS.tla lowers an array object whose elements are in set, which hold no objects, to those elements. */
-export const writeLoweredLemma = (set: string) => {
+/** The lemma that JS.tla lowers a sequence of values in set, which hold no objects, to those values. */
+export const writeLoweredListLemma = (set: string) => {
   const isLowered =
     "JsDomain_LowerList(s, list, depth) /\\ LowerList(s, list, depth) = [vs |-> list, ids |-> <<>>]";
-  const given = String.raw`O(s, r) = JsArrayObject(e, Intrinsic(s, "ArrayPrototype")) /\ JsLength(e) /\ depth \in 0..64 /\ r.type = "object" /\ "host" \notin DOMAIN r`;
-  const goal = `[ids |-> <<r.id>>, v |-> [elems |-> e, type |-> "larray"]]`;
   return String.raw`LEMMA ${LOWERED}List_${set} == \A s, depth : \A list \in Seq(${set}) : ${isLowered}
   <1> TAKE s, depth
   <1>1. ASSUME NEW x \in ${set} PROVE JsDomain_LowerValue(s, x, depth) /\ LowerValue(s, x, depth) = [v |-> x, ids |-> <<>>]
@@ -341,8 +339,14 @@ export const writeLoweredLemma = (set: string) => {
     <2> QED BY <2>5, <2>7, JsUnfold_LowerList
   <1> HIDE DEF P
   <1>4. \A n \in Nat : P(n) BY <1>2, <1>3, NatInduction, Isa
-  <1> QED BY <1>4 DEF P
-LEMMA ${LOWERED}Both_${set} == \A s, r, depth : \A e \in Seq(${set}) : ${given} => JsDomain_LowerValue(s, r, depth) /\ LowerValue(s, r, depth) = ${goal}
+  <1> QED BY <1>4 DEF P`;
+};
+
+/** The lemmas that JS.tla lowers an array object whose elements are in set, which hold no objects, to those elements. */
+export const writeLoweredLemma = (set: string) => {
+  const given = String.raw`O(s, r) = JsArrayObject(e, Intrinsic(s, "ArrayPrototype")) /\ JsLength(e) /\ depth \in 0..64 /\ r.type = "object" /\ "host" \notin DOMAIN r`;
+  const goal = `[ids |-> <<r.id>>, v |-> [elems |-> e, type |-> "larray"]]`;
+  return String.raw`LEMMA ${LOWERED}Both_${set} == \A s, r, depth : \A e \in Seq(${set}) : ${given} => JsDomain_LowerValue(s, r, depth) /\ LowerValue(s, r, depth) = ${goal}
   <1> SUFFICES ASSUME NEW s, NEW r, NEW depth \in 0..64, NEW e \in Seq(${set}), JsLength(e), r.type = "object", "host" \notin DOMAIN r,
         O(s, r) = JsArrayObject(e, Intrinsic(s, "ArrayPrototype"))
       PROVE JsDomain_LowerValue(s, r, depth) /\ LowerValue(s, r, depth) = ${goal}
@@ -539,12 +543,12 @@ const summarizeAppend = (tracer: Tracer, args: readonly Value[]) => {
   }
   const past = addLinear(linear, getSequenceLength(elements), -1);
   const added = evaluateApart(tracer, "DataDesc", [value, true, true, true]);
+  assumeRange(symbols, index, INDICES, getIntervalTerm(INDICES));
   const grown = applySequence(symbols, "Append", [properties.elements, value]);
   const isAppended = findSettled(symbols, past) === 0;
   if (!isAppended || grown === undefined || !isSameValue(symbols, descriptor, added)) {
     throw new TlaTypeScriptError("tla-ts can't prove a write inside a symbolic array");
   }
-  assumeRange(symbols, index, INDICES, getIntervalTerm(INDICES));
   const props = addSymbol(symbols, { ...properties, elements: grown });
   return createSummary(
     updateFunction(object, ["props"], 0, () => props),

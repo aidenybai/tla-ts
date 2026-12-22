@@ -539,6 +539,9 @@ export const getCallbackCites = (text: string) => {
         `JsTotal${index}Previous`,
       ]),
       ...[...summed].flatMap((index) => [`JsSummed${index}Next`, `JsSummed${index}Previous`]),
+      ...(/\bJsHas\(/.test(text)
+        ? ["JsHasNone", "JsHasNext", "JsIsIntMember", "JsIsSignedMember"]
+        : []),
       ...[...getIndices(/\bJsPartial(\d+)\b/g)].map((index) => `JsPartialNext${index}`),
     ],
     definitions: [

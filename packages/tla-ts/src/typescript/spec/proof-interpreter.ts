@@ -25,7 +25,14 @@ import { getArgumentParts, summarizeConverted } from "./proof-parameters";
 import type { Slice } from "./proof-slice";
 import type { Arm } from "./proof-arms";
 import type { LiftedOperator } from "./proof-lift";
-import { ASSUMED_FACT, getCallSteps, type CollectedPart } from "./proof-steps";
+import {
+  ASSUMED_FACT,
+  EMPTY_FACT,
+  getCallSteps,
+  getModelValueFact,
+  type CollectedPart,
+} from "./proof-steps";
+import { summarizeSet, usesEmpty } from "./proof-sets";
 import {
   canBeFalse,
   findHeapFamily,
@@ -283,6 +290,7 @@ export const traceActions = (
     return (
       summarizeConverted(inner, operator, args, operators) ??
       summarizeArray(inner, operator, args, operators) ??
+      summarizeSet(inner, operator, args, operators) ??
       summarizeArrayWrite(inner, operator, args, operators) ??
       callbacks.summarize(inner, operator, args, operators) ??
       walks.summarize(inner, operator, args, operators) ??
@@ -697,6 +705,9 @@ export const writeActionProofs = (
   );
   const getNames = (text: string) =>
     (text.match(DEFINED_NAME) ?? []).filter((name) => named.has(name));
+  if ([...traced.cited].some(usesEmpty)) {
+    facts.set(EMPTY_FACT, getModelValueFact("Empty", modelValues));
+  }
   const tlcFacts = [...facts].filter((entry) => !ASSUMED_FACT.test(entry[0]));
   const pending = tlcFacts.flatMap((entry) => getNames(entry[1]));
   const needed = new Set<string>();

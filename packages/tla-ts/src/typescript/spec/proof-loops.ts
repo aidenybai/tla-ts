@@ -40,7 +40,13 @@ import {
   type Linear,
   type Symbols,
 } from "./proof-symbols";
-import { getCallSteps, getModelValueFact, type StatePlace, type StepOptions } from "./proof-steps";
+import {
+  EMPTY_FACT,
+  getCallSteps,
+  getModelValueFact,
+  type StatePlace,
+  type StepOptions,
+} from "./proof-steps";
 import {
   addInstance,
   getHeapEntry,
@@ -97,7 +103,6 @@ export interface LoopSummary {
   result: Value;
 }
 
-const EMPTY_FACT = "JsModelValue_Empty";
 const ITERATION_LIMIT = 8;
 const COUNTING: Interval = { low: 0, high: Number.POSITIVE_INFINITY };
 const ZERO: Linear = { terms: [], offset: 0 };

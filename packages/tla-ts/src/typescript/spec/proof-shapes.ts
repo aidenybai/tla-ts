@@ -26,16 +26,21 @@ interface ArrayShape {
   element: ScalarShape;
 }
 
+interface SetShape {
+  kind: "set";
+  element: ScalarShape;
+}
+
 interface ShapedParts {
   intervals: (readonly [string, Interval])[];
   facts: string[];
 }
 
 /** What a proof knows of every value that a binding or an argument holds. */
-export type Shape = ScalarShape | ArrayShape;
+export type Shape = ScalarShape | ArrayShape | SetShape;
 
 const isScalar = (shape: Shape | undefined): shape is ScalarShape =>
-  shape !== undefined && shape.kind !== "array";
+  shape?.kind === "integer" || shape?.kind === "boolean";
 
 /** The shape of type's values, where a proof can name each of them with symbols. */
 export const getShape = (type: ts.Type, checker: ts.TypeChecker): Shape | undefined => {
@@ -45,6 +50,11 @@ export const getShape = (type: ts.Type, checker: ts.TypeChecker): Shape | undefi
     const elementType = checker.getIndexTypeOfType(type, ts.IndexKind.Number);
     const element = elementType && getShape(elementType, checker);
     return isScalar(element) ? { kind: "array", element } : undefined;
+  }
+  if (type.symbol?.name === "Set") {
+    const elementType = checker.getTypeArguments(type as ts.TypeReference)[0];
+    const element = elementType && getShape(elementType, checker);
+    return element?.kind === "integer" ? { kind: "set", element } : undefined;
   }
   if (!type.isUnion()) return undefined;
   const shapes = type.types.map((inner) => getShape(inner, checker));
@@ -64,6 +74,7 @@ const getElementSet = (shape: ScalarShape) => (shape.kind === "integer" ? "JsInt
 /** The TLA+ formula that value, a lowered binding, has shape. */
 export const getShapeFormula = (shape: Shape, value: string) => {
   if (shape.kind === "array") return `IsJsArray(${value}, ${getElementSet(shape.element)})`;
+  if (shape.kind === "set") return `IsJsSet(${value}, ${getElementSet(shape.element)})`;
   return shape.kind === "integer" ? `IsJsInt(${value})` : `IsJsBool(${value})`;
 };
 
@@ -79,7 +90,7 @@ export const createShapedValue = (symbols: Symbols, shape: Shape, term: string):
   const source = `${term}.elems`;
   const element = shape.element;
   return createRecord([
-    ["type", "larray"],
+    ["type", shape.kind === "set" ? "lset" : "larray"],
     [
       "elems",
       createSequence(symbols, {
@@ -97,10 +108,9 @@ export const createShapedValue = (symbols: Symbols, shape: Shape, term: string):
 
 /** The TLA+ value of shape that an action's parameter called name holds. */
 export const createShapedArgument = (symbols: Symbols, shape: Shape, name: string) => {
-  if (shape.kind === "array") return createSequenceArgument(symbols, name, symbols.range);
-  return shape.kind === "integer"
-    ? createInteger(symbols, name)
-    : createBooleanSymbol(symbols, name);
+  if (shape.kind === "integer") return createInteger(symbols, name);
+  if (shape.kind === "boolean") return createBooleanSymbol(symbols, name);
+  return createSequenceArgument(symbols, name, symbols.range);
 };
 
 /** What the proof of a step takes of the parts of a value: the range of each integer and the facts of the others. */
@@ -120,7 +130,7 @@ export const getShapeFacts = (
   getTermText: (inner: Value) => string,
 ): string[] => {
   if (shape.kind === "boolean") return [];
-  if (shape.kind === "array") {
+  if (shape.kind === "array" || shape.kind === "set") {
     const elements = getRecordField(value, "elems");
     if (elements === undefined) return [];
     const sequence = getTermText(elements);

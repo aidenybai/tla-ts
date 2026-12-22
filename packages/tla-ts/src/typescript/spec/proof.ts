@@ -16,6 +16,7 @@ import {
   LOWERED_DEFINITIONS,
   WRITTEN_INDEX_FACTS,
   writeLoweredLemma,
+  writeLoweredListLemma,
 } from "./proof-array-writes";
 import {
   ARRAY_DEFINITIONS,
@@ -69,6 +70,15 @@ import {
 } from "./proof-parameters";
 import { isRunning } from "./proof-places";
 import { getDomainShape, getShape, getShapeFormula, type Shape } from "./proof-shapes";
+import {
+  KEY_DEFINITIONS,
+  KEY_LEMMAS,
+  KEY_OPERATORS,
+  LOWERED_SET,
+  LOWERED_SET_DEFINITIONS,
+  LOWERED_SETS,
+  writeLoweredSetLemma,
+} from "./proof-sets";
 import { getSlice, printExpression, type SliceModule } from "./proof-slice";
 
 export interface InterpretedStep {
@@ -106,7 +116,15 @@ const SLICED_MODULES = [
 ];
 const SPEC_OPERATOR = /^(?:Native)?(?:Step|Check)\d+$/;
 const OMITTED = "PROOF OMITTED";
-const VALUE_DEFINITIONS = ["IsJsInt", "JsInt", "IsJsBool", "IsJsArray", "JsIntRange", "IntLimit"];
+const VALUE_DEFINITIONS = [
+  "IsJsInt",
+  "JsInt",
+  "IsJsBool",
+  "IsJsArray",
+  "IsJsSet",
+  "JsIntRange",
+  "IntLimit",
+];
 const TLC_FUNCTIONS = String.raw`d :> e == [x \in {d} |-> e]
 f @@ g == [x \in (DOMAIN f) \cup (DOMAIN g) |-> IF x \in DOMAIN f THEN f[x] ELSE g[x]]`;
 
@@ -301,6 +319,10 @@ export const getSpecProof = async (
   const lowered = cited.flatMap((name) =>
     name.startsWith(LOWERED) ? [name.slice(LOWERED.length)] : [],
   );
+  const loweredSets = cited.flatMap((name) =>
+    name.startsWith(LOWERED_SET) ? [name.slice(LOWERED_SET.length)] : [],
+  );
+  const isFinding = cited.some((name) => name === "JsKeyHeld" || name === "JsKeyFree");
   const converted = cited.flatMap((name) =>
     name.startsWith(CONVERTED) ? [name.slice(CONVERTED.length)] : [],
   );
@@ -319,6 +341,8 @@ export const getSpecProof = async (
     ...(isIndexing ? ARRAY_DEFINITIONS : []),
     ...(isWriting ? ARRAY_WRITE_DEFINITIONS : []),
     ...(lowered.length === 0 ? [] : LOWERED_DEFINITIONS),
+    ...(loweredSets.length === 0 ? [] : LOWERED_SET_DEFINITIONS),
+    ...(isFinding ? KEY_DEFINITIONS : []),
     ...(converted.length === 0 ? [] : CONVERTED_DEFINITIONS),
     ...converted.flatMap((name) => [name, ...getConverters(name)]),
   ]);
@@ -399,7 +423,9 @@ export const getSpecProof = async (
   ) => {
     const state = `${variable}${prime}`;
     const isBounded = actionProofs !== undefined && actionProofs.bounds.length > 0;
-    const hasArrays = fields.some((field) => field.shape.kind === "array");
+    const hasArrays = fields.some(
+      (field) => field.shape.kind === "array" || field.shape.kind === "set",
+    );
     const bounded = isBounded && guard.length === 0 ? successors : [];
     const holdCites = invariants.map(getHoldsCites);
     const boundCites = getCallbackCites(actionProofs?.bounds.join(" ") ?? "");
@@ -413,7 +439,7 @@ export const getSpecProof = async (
         `    <2>${2 * index + 1}. ${successor.condition} => ${joinConditions(successor.facts)}`,
         `      BY SMT, <1>0${hasArrays ? `, ${ELEMENT_LEMMAS.join(", ")}` : ""} DEF JsIntRange, IntLimit`,
         `    <2>${2 * index + 2}. ${joinConditions(successor.facts)} => JsTyped(${successor.state})`,
-        "      BY Zenon, JsIsInt, JsIsBool, JsIsArray DEF JsTyped",
+        "      BY Zenon, JsIsInt, JsIsBool, JsIsArray, JsIsSet DEF JsTyped",
       ]),
       ...bounded.flatMap((successor, index) => [
         `    <2>${2 * successors.length + index + 1}. ${successor.condition} => JsBounds(${successor.state})`,
@@ -586,6 +612,7 @@ export const getSpecProof = async (
     PROOF_HELPERS,
     SMT_METHOD,
     SHAPE_LEMMAS,
+    ...(isFinding ? [KEY_OPERATORS] : []),
     ...(isCalling ? [CALLBACK_LEMMAS] : []),
     ...(isHeapUsed ? [HEAP_PREDICATES, HEAP_LEMMAS, SAME_HEAP_LEMMA] : []),
     EMPTY_FUNCTION_LEMMAS,
@@ -594,10 +621,14 @@ export const getSpecProof = async (
     ...(isWriting ? [WRITTEN_INDEX_FACTS, ARRAY_WRITE_LEMMAS] : []),
     ...materialized.map(writeMaterializedLemma),
     ...(lowered.length === 0 ? [] : [LENGTH_FACTS, LOWERED_ARRAY]),
+    ...[...new Set([...lowered, ...loweredSets])].map(writeLoweredListLemma),
     ...lowered.map(writeLoweredLemma),
     ...(converted.length === 0 ? [] : [PARAMETER_LEMMAS]),
     ...converted.map((name) => writeConvertedLemma(name, getConverters(name))),
     ...(actionProofs === undefined ? [] : [...actionProofs.definitions, ...actionProofs.facts]),
+    ...(isFinding ? [KEY_LEMMAS] : []),
+    ...(loweredSets.length === 0 ? [] : [LOWERED_SETS]),
+    ...loweredSets.map(writeLoweredSetLemma),
     ...(isField
       ? [
           `JsTyped(${CHECKED}) ==\n  ${joinConjuncts(typedParts)}`,

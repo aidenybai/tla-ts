@@ -3,6 +3,7 @@ import { findSortedIndex, getSequenceElements, updateFunction, type Value } from
 import {
   addLinear,
   addSymbol,
+  assumeRange,
   createLinear,
   findLinear,
   getIntervalTerm,
@@ -24,8 +25,12 @@ const getSequence = (symbols: Symbols, value: Value) => {
   return symbolic?.kind === "Sequence" ? symbolic : undefined;
 };
 
-const append = (symbols: Symbols, sequence: SymbolicSequence, elements: readonly Value[]) =>
-  addSymbol(symbols, { ...sequence, added: [...sequence.added, ...elements] });
+const append = (symbols: Symbols, sequence: SymbolicSequence, elements: readonly Value[]) => {
+  const grown = { ...sequence, added: [...sequence.added, ...elements] };
+  const length = createLinear(symbols, getSequenceLength(grown));
+  assumeRange(symbols, length, symbols.range, "JsIntRange");
+  return addSymbol(symbols, grown);
+};
 
 const getPrefix = (symbols: Symbols, sequence: SymbolicSequence, length: Linear) => {
   const cut = addLinear(getSequenceLength(sequence), length, -1);
