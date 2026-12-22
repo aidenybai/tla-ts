@@ -7,6 +7,12 @@ import { parse } from "../../parser";
 import { getFreshName } from "../names";
 import { createProgram, getProgramLibrary } from "../program";
 import { getProgramSystem } from "../system";
+import {
+  CALLBACK_DEFINITIONS,
+  CALLBACK_LEMMAS,
+  getCallbackCites,
+  SUMS_MODULE,
+} from "./proof-callbacks";
 import { PROOF_HELPERS, SHAPE_LEMMAS, SMT_METHOD } from "./proof-lemmas";
 import { getExpressionReferences } from "./proof-expressions";
 import {
@@ -254,6 +260,7 @@ export const getSpecProof = async (
   });
   const operators = traced?.operators ?? new Set<string>();
   const isHeapUsed = HEAP_DEFINITIONS.some((name) => operators.has(name));
+  const isCalling = traced !== undefined && traced.callbacks.length > 0;
   const kept = new Set([
     ...declaredActions.map((action) => action.name),
     ...invariants,
@@ -263,6 +270,7 @@ export const getSpecProof = async (
     "IntLimit",
     ...operators,
     ...(isHeapUsed ? HEAP_DEFINITIONS : []),
+    ...(isCalling ? CALLBACK_DEFINITIONS : []),
   ]);
   const slice = getSlice(modules, {
     roots: [...kept, "ModelBase"],
@@ -337,6 +345,9 @@ export const getSpecProof = async (
     const isBounded = actionProofs !== undefined && actionProofs.bounds.length > 0;
     const hasArrays = fields.some((field) => field.shape.kind === "array");
     const typed = isBounded && guard.length === 0 ? ["JsTyped", "JsBounds"] : ["JsTyped"];
+    const cited = invariants.map((name) =>
+      getCallbackCites(actionProofs?.checks.get(name)?.split("\nLEMMA ")[0] ?? ""),
+    );
     const cases = successors.map((_successor, index) => `<2>${2 * index + 2}`);
     return [
       `  <1>${first}. TypeOK${prime}`,
@@ -355,7 +366,7 @@ export const getSpecProof = async (
               `      BY Zenon, <1>${first}, ${getCheckName(name)} DEF TypeOK, ${name}`,
               ...successors.flatMap((successor, position) => [
                 `    <2>${position + 2}. CASE ${successor.condition} /\\ ${state} = ${successor.state}`,
-                `      BY SMT, ${["<2>1", `<2>${position + 2}`, ...facts].join(", ")} DEF ${[...proved.map(getHoldsName), "JsIntRange", "IntLimit"].join(", ")}`,
+                `      BY SMT, ${["<2>1", `<2>${position + 2}`, ...facts, ...cited[index].lemmas].join(", ")} DEF ${[...proved.map(getHoldsName), ...cited[index].definitions, "JsIntRange", "IntLimit"].join(", ")}`,
               ]),
               `    <2> QED BY ${[`<1>${reached}`, ...successors.map((_successor, position) => `<2>${position + 2}`)].join(", ")}`,
             ]
@@ -481,10 +492,11 @@ export const getSpecProof = async (
   };
   const source = [
     `---- MODULE ${proofModule} ----`,
-    `EXTENDS ${definitionsModule}, JsHeapSeq, FiniteSetTheorems, NaturalsInduction, TLAPS`,
+    `EXTENDS ${definitionsModule}, JsHeapSeq, ${isCalling ? "JsSums, " : ""}FiniteSetTheorems, NaturalsInduction, TLAPS`,
     PROOF_HELPERS,
     SMT_METHOD,
     SHAPE_LEMMAS,
+    ...(isCalling ? [CALLBACK_LEMMAS] : []),
     ...(isHeapUsed ? [HEAP_PREDICATES, HEAP_LEMMAS, SAME_HEAP_LEMMA] : []),
     EMPTY_FUNCTION_LEMMAS,
     ...(slice.defined.has("ChangedRealmObjects") ? [REALM_LEMMA] : []),
@@ -566,6 +578,7 @@ export const getSpecProof = async (
     modules: new Map([
       [definitionsModule, definitions],
       ["JsHeapSeq", HEAP_SEQUENCE_MODULE],
+      ...(isCalling ? [["JsSums", SUMS_MODULE] as const] : []),
     ]),
     interpreted,
   };

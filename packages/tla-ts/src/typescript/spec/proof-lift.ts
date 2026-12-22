@@ -51,6 +51,7 @@ const createDefinition = (
 const inline = (
   expression: Expression,
   definitions: ReadonlyMap<string, Definition>,
+  collecting: ReadonlySet<string>,
   inlined: Set<string>,
 ): Expression => {
   let count = 0;
@@ -60,6 +61,7 @@ const inline = (
       if (
         definition?.kind === "Operator" &&
         !definition.isRecursive &&
+        !collecting.has(definition.name) &&
         definition.params.some((param) => param.arity > 0)
       ) {
         inlined.add(definition.name);
@@ -196,11 +198,12 @@ const lift = (
   return isBuilding(lifted) ? createPart(lifted, locals, context) : lifted;
 };
 
-/** Lifts what the body of definition builds, where it builds something. The lemma states it of operator, whose body it is. */
+/** Lifts what the body of definition builds, where it builds something, with calls of the operators collecting as parts. The lemma states it of operator, whose body it is. */
 export const liftOperator = (
   definition: Definition | undefined,
   operator: string,
   definitions: ReadonlyMap<string, Definition>,
+  collecting: ReadonlySet<string>,
 ): LiftedOperator | undefined => {
   if (definition?.kind !== "Operator" || definition.params.some((param) => param.arity > 0)) {
     return undefined;
@@ -208,7 +211,11 @@ export const liftOperator = (
   const params = definition.params.map((param) => param.name);
   const context: LiftContext = { name: definition.name, parts: new Map(), known: new Map() };
   const inlined = new Set<string>();
-  const built = lift(inline(definition.body, definitions, inlined), new Set(params), context);
+  const built = lift(
+    inline(definition.body, definitions, collecting, inlined),
+    new Set(params),
+    context,
+  );
   if (context.parts.size === 0) return undefined;
   const body = writeFieldReads(built);
   const name = `JsLift_${definition.name}`;

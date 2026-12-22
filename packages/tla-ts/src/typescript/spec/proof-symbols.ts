@@ -51,10 +51,11 @@ export interface SequenceElement {
   facts: readonly string[];
 }
 
-/** An element that a path reads of a symbolic sequence, with what the sequence's shape says of its parts. */
+/** What a term that a path reads of a symbolic sequence equals, with the facts of its parts and the lemmas that give both. */
 export interface SequenceRead {
   value: Value;
   facts: readonly string[];
+  lemmas: readonly string[];
 }
 
 /** A symbolic sequence: the elements of the sequence that source names but its last ones, then others. */
@@ -65,6 +66,8 @@ export interface SymbolicSequence {
   size: string;
   dropped: number;
   added: readonly Value[];
+  /** The TLA+ set of the source's elements. */
+  set: string;
   /** The source's element that a term names. */
   getElement: (term: string) => SequenceElement;
 }
@@ -97,7 +100,7 @@ export interface Symbols {
   known: Linear[];
   /** What the lemmas that the path takes values from state of the terms in them. */
   facts: string[];
-  /** The elements that the path reads of symbolic sequences, by term. */
+  /** What the path reads of symbolic sequences, by term. */
   reads: Map<string, SequenceRead>;
   /** The range of the integers that JS.tla holds as such. */
   range: Interval;
@@ -228,13 +231,11 @@ export const createBooleanSymbol = (symbols: Symbols, text: string) =>
     opposite: undefined,
   });
 
-/** The sequence that the term source names, whose length is the variable size. */
+/** The sequence that a term names, with none of its elements dropped and none added. */
 export const createSequence = (
   symbols: Symbols,
-  source: string,
-  size: string,
-  getElement: SymbolicSequence["getElement"],
-) => addSymbol(symbols, { kind: "Sequence", source, size, dropped: 0, added: [], getElement });
+  sequence: Pick<SymbolicSequence, "source" | "size" | "set" | "getElement">,
+) => addSymbol(symbols, { kind: "Sequence", ...sequence, dropped: 0, added: [] });
 
 /** The length of sequence. */
 export const getSequenceLength = (sequence: SymbolicSequence) =>

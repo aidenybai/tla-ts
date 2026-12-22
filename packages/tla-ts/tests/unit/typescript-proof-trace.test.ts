@@ -6,7 +6,12 @@ import {
   createSymbols,
   getSymbolic,
 } from "../../src/typescript/spec/proof-symbols";
-import { createTracer, tracePaths, type Tracer } from "../../src/typescript/spec/proof-trace";
+import {
+  createTracer,
+  evaluateCall,
+  tracePaths,
+  type Tracer,
+} from "../../src/typescript/spec/proof-trace";
 import {
   applyFunction,
   createRecord,
@@ -55,7 +60,7 @@ describe("proof traces of compiled specs", () => {
     const paths = tracePaths(
       tracer,
       "Step1",
-      () => [createTuple([getModel(tracer)])],
+      () => evaluateCall(tracer, "Step1", [createTuple([getModel(tracer)])]),
       new Map([["c", { low: 0, high: 9 }]]),
       20,
     );
@@ -70,7 +75,7 @@ describe("proof traces of compiled specs", () => {
     const paths = tracePaths(
       tracer,
       "Step1",
-      () => [createTuple([getModel(tracer)])],
+      () => evaluateCall(tracer, "Step1", [createTuple([getModel(tracer)])]),
       new Map([["c", { low: 10, high: 1000 }]]),
       20,
     );

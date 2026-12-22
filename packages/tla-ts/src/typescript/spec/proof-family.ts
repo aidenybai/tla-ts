@@ -19,7 +19,7 @@ import {
   type Symbols,
 } from "./proof-symbols";
 import { getRecordField } from "./proof-terms";
-import { evaluateName, tracePaths, type Tracer } from "./proof-trace";
+import { evaluateCall, evaluateName, tracePaths, type Tracer } from "./proof-trace";
 
 /** The states a spec reaches from its one initial state, as that state with its integers at positions set to one variable. */
 export interface HeapFamily {
@@ -103,9 +103,13 @@ export const canBeFalse = (
   intervals: ReadonlyMap<string, Interval>,
 ) => {
   try {
-    return tracePaths(tracer, check, () => [createTuple([state])], intervals, PATH_LIMIT).some(
-      (path) => path.result !== true,
-    );
+    return tracePaths(
+      tracer,
+      check,
+      () => evaluateCall(tracer, check, [createTuple([state])]),
+      intervals,
+      PATH_LIMIT,
+    ).some((path) => path.result !== true);
   } catch (error) {
     if (!(error instanceof TlaTypeScriptError)) throw error;
     return true;
@@ -130,7 +134,7 @@ export const findHeapFamily = (
       const paths = tracePaths(
         tracer,
         operator,
-        () => [createTuple([states[index]])],
+        () => evaluateCall(tracer, operator, [createTuple([states[index]])]),
         new Map(),
         1,
       );

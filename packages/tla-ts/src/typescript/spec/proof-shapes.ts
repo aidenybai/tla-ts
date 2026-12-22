@@ -80,10 +80,15 @@ export const createShapedValue = (symbols: Symbols, shape: Shape, term: string):
     ["type", "larray"],
     [
       "elems",
-      createSequence(symbols, source, `Len(${source})`, (inner) => ({
-        value: createShapedValue(symbols, element, inner),
-        ...getShapedParts(element, inner, symbols.range),
-      })),
+      createSequence(symbols, {
+        source,
+        size: `Len(${source})`,
+        set: getElementSet(element),
+        getElement: (inner) => ({
+          value: createShapedValue(symbols, element, inner),
+          ...getShapedParts(element, inner, symbols.range),
+        }),
+      }),
     ],
   ]);
 };

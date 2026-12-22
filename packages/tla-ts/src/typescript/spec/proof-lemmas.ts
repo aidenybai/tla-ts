@@ -26,22 +26,28 @@ LEMMA JsAppendTyped == \A S : \A s \in Seq(S), x \in S : (s \o <<x>>) \in Seq(S)
   BY SMT
 LEMMA JsDropTyped == \A S : \A s \in Seq(S), n \in Nat : n <= Len(s) => SubSeq(s, 1, n) \in Seq(S) /\ Len(SubSeq(s, 1, n)) = n
   BY SMT
-LEMMA JsIntElement == \A s \in Seq(JsInts) : \A j \in 1..Len(s) :
+LEMMA JsIntsMember == \A e \in JsInts :
+    /\ e = [type |-> "number", value |-> [e |-> 0, i |-> e.value.i, k |-> "int", m |-> <<>>, neg |-> (e.value.i < 0)]]
+    /\ e.value.i \in JsIntRange
+  <1> SUFFICES ASSUME NEW e \in JsInts PROVE e = JsInt(e.value.i) /\ e.value.i \in JsIntRange
+    BY Zenon DEF JsInt
+  <1>1. PICK i \in JsIntRange : e = JsInt(i) BY Zenon DEF JsInts
+  <1>2. JsInt(i).value.i = i BY SMT DEF JsInt
+  <1> QED BY <1>1, <1>2, Zenon
+LEMMA JsBoolsMember == \A e \in JsBools : e = [type |-> "boolean", value |-> e.value] /\ e.value \in BOOLEAN
+  <1> TAKE e \in JsBools
+  <1>1. PICK b \in BOOLEAN : e = [type |-> "boolean", value |-> b] BY Zenon DEF JsBools
+  <1> QED BY <1>1, SMT
+LEMMA JsIntsElement == \A s \in Seq(JsInts) : \A j \in 1..Len(s) :
     /\ s[j] = [type |-> "number", value |-> [e |-> 0, i |-> s[j].value.i, k |-> "int", m |-> <<>>, neg |-> (s[j].value.i < 0)]]
     /\ s[j].value.i \in JsIntRange
-  <1> SUFFICES ASSUME NEW s \in Seq(JsInts), NEW j \in 1..Len(s)
-               PROVE  /\ s[j] = JsInt(s[j].value.i)
-                      /\ s[j].value.i \in JsIntRange
-    BY Zenon DEF JsInt
+  <1> TAKE s \in Seq(JsInts)
+  <1> TAKE j \in 1..Len(s)
   <1>1. s[j] \in JsInts BY SMT
-  <1>2. PICK i \in JsIntRange : s[j] = JsInt(i) BY <1>1, Zenon DEF JsInts
-  <1>3. JsInt(i).value.i = i BY SMT DEF JsInt
-  <1> QED BY <1>2, <1>3, Zenon
-LEMMA JsBoolElement == \A s \in Seq(JsBools) : \A j \in 1..Len(s) :
+  <1> QED BY <1>1, JsIntsMember, Zenon
+LEMMA JsBoolsElement == \A s \in Seq(JsBools) : \A j \in 1..Len(s) :
     s[j] = [type |-> "boolean", value |-> s[j].value] /\ s[j].value \in BOOLEAN
-  <1> SUFFICES ASSUME NEW s \in Seq(JsBools), NEW j \in 1..Len(s)
-               PROVE  s[j] = [type |-> "boolean", value |-> s[j].value] /\ s[j].value \in BOOLEAN
-    OBVIOUS
+  <1> TAKE s \in Seq(JsBools)
+  <1> TAKE j \in 1..Len(s)
   <1>1. s[j] \in JsBools BY SMT
-  <1>2. PICK b \in BOOLEAN : s[j] = [type |-> "boolean", value |-> b] BY <1>1, Zenon DEF JsBools
-  <1> QED BY <1>2, SMT`;
+  <1> QED BY <1>1, JsBoolsMember, Zenon`;

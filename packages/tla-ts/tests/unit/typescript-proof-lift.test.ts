@@ -16,7 +16,8 @@ const definitions = new Map(
   ),
 );
 
-const liftNamed = (name: string) => liftOperator(definitions.get(name), name, definitions);
+const liftNamed = (name: string) =>
+  liftOperator(definitions.get(name), name, definitions, new Set());
 
 const getStatuses = async (lines: readonly string[]) => {
   const source = [

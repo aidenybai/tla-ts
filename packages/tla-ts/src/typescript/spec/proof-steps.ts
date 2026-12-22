@@ -1,4 +1,4 @@
-import type { Definition } from "../../ast";
+import type { Definition, OperatorDefinition } from "../../ast";
 import {
   applyFunction,
   createSet,
@@ -27,7 +27,7 @@ import {
 import { replayCall, type Computed } from "./proof-computed";
 import { liftOperator, type LiftedOperator } from "./proof-lift";
 import { isSameValue } from "./proof-symbols";
-import type { TracedCall, TracedPath, Tracer } from "./proof-trace";
+import type { Callback, TracedCall, TracedPath, Tracer } from "./proof-trace";
 
 /** The steps that prove what each call of a traced evaluation returns, with the facts they cite. */
 export interface CallSteps {
@@ -75,6 +75,16 @@ export interface StepOptions {
   facts: Map<string, string>;
   /** Each operator that a step unfolds in lifted form, or undefined where it builds nothing, by name. */
   lifted: Map<string, LiftedOperator | undefined>;
+  /** The operators that run a callback on each element of a symbolic sequence. */
+  collecting: ReadonlySet<string>;
+  /** The callback that each part of a lifted operator that calls one of those runs, by the part's name. */
+  collected: Map<string, CollectedPart>;
+}
+
+/** A part of a lifted operator that runs a callback on each element of a symbolic sequence. */
+export interface CollectedPart {
+  part: OperatorDefinition;
+  callback: Callback;
 }
 
 interface StepContext extends StepOptions {
@@ -117,12 +127,14 @@ const isInlined = (definition: Definition | undefined) =>
 
 const getCalls = (calls: readonly TracedCall[], context: StepContext): TracedCall[] =>
   calls.flatMap((call) =>
-    isInlined(context.definitions.get(call.operator)) ? getCalls(call.calls, context) : [call],
+    call.callback === undefined && isInlined(context.definitions.get(call.operator))
+      ? getCalls(call.calls, context)
+      : [call],
   );
 
 const getInlined = (calls: readonly TracedCall[], context: StepContext): string[] =>
   calls.flatMap((call) =>
-    isInlined(context.definitions.get(call.operator))
+    call.callback === undefined && isInlined(context.definitions.get(call.operator))
       ? [call.operator, ...getInlined(call.calls, context)]
       : [],
   );
@@ -281,7 +293,12 @@ const getCopyFact = (state: NamedState, context: StepContext) => {
   const label = pushStep(
     context,
     `${state.term} = [jsKey \\in DOMAIN ${state.term} |-> ${state.term}[jsKey]]`,
-    getBy([], [state.operator]),
+    getBy(
+      state.previous !== undefined && state.body === state.previous.term
+        ? [getCopyFact(state.previous, context)]
+        : [],
+      [state.operator],
+    ),
   );
   context.copyFacts.set(state.term, label);
   return label;
@@ -519,6 +536,7 @@ const getLifted = (operator: string, context: StepContext) => {
         context.definitions.get(operator),
         context.unfoldings.get(operator)?.body ?? operator,
         context.definitions,
+        context.collecting,
       ),
     );
   }
@@ -593,7 +611,8 @@ const emitComputed = (computed: Computed, cited: readonly string[], context: Ste
     return pushStep(context, statement, getBy(["JsEmptyFunction"], operators));
   }
   if (built?.domain.length === 0 && computed.text.startsWith("SubSeq(")) {
-    return pushStep(context, statement, getBy(["JsEmptySubSeq"], []));
+    const lemma = computed.text.endsWith(", 2, 1)") ? "JsEmptyTail" : "JsEmptySubSeq";
+    return pushStep(context, statement, getBy([lemma], []));
   }
   if (computed.text.startsWith("SubSeq(")) {
     return pushStep(context, statement, getBy(["JsSubSeq"], ["JsSeq"]));
@@ -701,7 +720,11 @@ const emitUpdates = (
 ) =>
   made.flatMap((state) => {
     const previous = state.previous;
-    if (previous !== undefined && known.includes(previous)) {
+    if (
+      previous !== undefined &&
+      known.includes(previous) &&
+      (state.body !== previous.term || known.length === 1)
+    ) {
       const renamed = HEAP_FIELDS.flatMap((field) => {
         const heap = applyFunction(state.value, field);
         const facts =
@@ -744,7 +767,24 @@ const emitUpdates = (
     });
   });
 
+const emitCollected = (
+  computed: Computed,
+  calls: readonly TracedCall[],
+  context: StepContext,
+): string | undefined => {
+  const part = computed.part;
+  const callback = calls.find((call) => call.result === computed.value)?.callback;
+  if (part === undefined || callback === undefined) return undefined;
+  context.collected.set(part.name, { part, callback });
+  return pushStep(
+    context,
+    `${computed.text} = ${getTerm(computed.value, context.terms)}`,
+    getBy([`JsCollect_${part.name}`], []),
+  );
+};
+
 const emitCall = (call: TracedCall, context: StepContext): string[] => {
+  if (call.callback !== undefined) return [];
   const terms = context.terms;
   const isClosed = [...call.args, call.result].every((value) => isClosedTerm(value, terms));
   if (isClosed && !HEAP_OPERATORS.has(call.operator)) return emitClosedCall(call, context);
@@ -886,11 +926,9 @@ const emitCall = (call: TracedCall, context: StepContext): string[] => {
   for (const entry of replay.computed) {
     computed.push({
       part: entry.part?.name,
-      label: emitComputed(
-        entry,
-        getComputedCites(entry, values, computed, facts, context),
-        context,
-      ),
+      label:
+        emitCollected(entry, calls, context) ??
+        emitComputed(entry, getComputedCites(entry, values, computed, facts, context), context),
     });
   }
   cited.push(...computed.map((step) => step.label));
@@ -980,16 +1018,18 @@ export const getCallSteps = (path: TracedPath, options: StepOptions): CallSteps 
     aliases: new Map(),
   };
   for (const [term, read] of path.reads) {
+    const value = getTerm(read.value, context.terms);
     const label = pushStep(
       context,
-      [`${term} = ${getTerm(read.value, context.terms)}`, ...read.facts].join(" /\\ "),
-      getBy(["JsIntElement", "JsBoolElement"], ["JsIntRange", "IntLimit"]),
+      [...(value === `(${term})` ? [] : [`${term} = ${value}`]), ...read.facts].join(" /\\ "),
+      getBy(read.lemmas, ["JsIntRange", "IntLimit"]),
     );
     steps.lines.push(`<${context.level}> USE ${label}`);
   }
   for (const call of getCalls(path.calls, context)) {
     const labels = emitCall(call, context);
-    steps.roots.push(labels.at(-1) ?? "");
+    const root = labels.at(-1);
+    if (root !== undefined) steps.roots.push(root);
   }
   steps.count = context.counter;
   return steps;

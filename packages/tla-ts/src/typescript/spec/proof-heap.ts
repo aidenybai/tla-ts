@@ -357,7 +357,10 @@ LEMMA JsEmptySubSeq == \A s, m, n : m \in Int /\ n \in Int /\ m = n + 1 => SubSe
   <1> SUFFICES ASSUME NEW s, NEW m \in Int, NEW n \in Int, m = n + 1 PROVE SubSeq(s, m, n) = <<>> OBVIOUS
   <1>1. JsSeq(<<>>, 0) BY JsSMT DEF JsSeq
   <1>2. JsSeq(SubSeq(s, m, n), 0) BY JsSMT, JsSubSeq
-  <1> QED BY JsSMT, <1>1, <1>2 DEF JsSeq`;
+  <1> QED BY JsSMT, <1>1, <1>2 DEF JsSeq
+LEMMA JsEmptyTail == \A s : SubSeq(s, 2, 1) = <<>>
+  <1>1. 2 \in Int /\ 1 \in Int /\ 2 = 1 + 1 BY JsSMT
+  <1> QED BY Zenon, JsEmptySubSeq, <1>1`;
 
 export const SAME_HEAP_LEMMA = String.raw`LEMMA JsHeapSame == \A g, h :
     JsHeap(g) /\ JsHeap(h) /\ g.size = h.size /\ (\A i \in 1..h.size : HeapGet(g, i) = HeapGet(h, i)) => g = h

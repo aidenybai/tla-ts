@@ -22,7 +22,9 @@ import {
 import { getCallSteps, type StepOptions } from "./proof-steps";
 import { addInstance, getTerm, isFunction, startScope, type Terms } from "./proof-terms";
 import {
+  evaluateCall,
   getCondition,
+  traceApart,
   tracePaths,
   type Summarize,
   type TracedPath,
@@ -117,23 +119,17 @@ const traceIteration = (
   args: readonly Value[],
   intervals: ReadonlyMap<string, Interval>,
   known: readonly Linear[],
-) => {
-  const symbols = tracer.symbols;
-  const saved = { ...symbols };
-  const stack = [...tracer.stack];
-  const paths = tracePaths(
-    tracer,
-    "ProgramLoopIteration",
-    () => [...args],
-    intervals,
-    ITERATION_LIMIT,
-    known,
+) =>
+  traceApart(tracer, () =>
+    tracePaths(
+      tracer,
+      "ProgramLoopIteration",
+      () => evaluateCall(tracer, "ProgramLoopIteration", args),
+      intervals,
+      ITERATION_LIMIT,
+      known,
+    ),
   );
-  Object.assign(symbols, saved);
-  tracer.stack.length = 0;
-  tracer.stack.push(...stack);
-  return paths;
-};
 
 const findIteration = (paths: readonly TracedPath[]) => {
   const iterations = paths.filter((path) => getCompletionType(path.result) === "iterate");
@@ -287,7 +283,7 @@ export const createLoopSummaries = (parameters: readonly string[]) => {
     if (summary === undefined) return undefined;
     if (known === undefined) summaries.push(summary);
     summary.calls.push(args);
-    return takeSummary(symbols, summary);
+    return { result: takeSummary(symbols, summary), callback: undefined };
   };
   return { summaries, summarize };
 };

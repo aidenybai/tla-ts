@@ -1,6 +1,14 @@
 import type { CompiledSource } from "../../compile";
 import { TlaEvaluationError, TlaTypeScriptError } from "../../errors";
 import { applyFunction, createRecord, createTuple, type Value } from "../../values";
+import {
+  COLLECTING_OPERATORS,
+  createCallbackSummaries,
+  defineCallback,
+  getCallbackDefinition,
+  writeCallbackLemmas,
+  writeCollectedLemma,
+} from "./proof-callbacks";
 import { getExpressionReferences } from "./proof-expressions";
 import {
   createLoopSummaries,
@@ -11,7 +19,7 @@ import {
 } from "./proof-loops";
 import type { Slice } from "./proof-slice";
 import type { LiftedOperator } from "./proof-lift";
-import { ASSUMED_FACT, getCallSteps } from "./proof-steps";
+import { ASSUMED_FACT, getCallSteps, type CollectedPart } from "./proof-steps";
 import {
   canBeFalse,
   findHeapFamily,
@@ -40,9 +48,11 @@ import {
 } from "./proof-terms";
 import {
   createTracer,
+  evaluateCall,
   evaluateName,
   getCondition,
   tracePaths,
+  type Callback,
   type TracedCall,
   type TracedPath,
   type Tracer,
@@ -84,6 +94,7 @@ interface SymbolicState {
 export interface TracedActions {
   tracer: Tracer;
   summaries: LoopSummary[];
+  callbacks: Callback[];
   /** The state that each action's step applies to. */
   model: SymbolicState;
   /** The state that each invariant applies to. */
@@ -179,19 +190,20 @@ const findPaths = (
   range: Interval,
 ): TracedPath[] | undefined => {
   const symbols = tracer.symbols;
-  const getArgs = () => [
-    createTuple([
-      state.value,
-      ...step.parameters.map((parameter) =>
-        createShapedArgument(symbols, parameter.shape, parameter.name),
-      ),
-    ]),
-  ];
+  const run = () =>
+    evaluateCall(tracer, step.operator, [
+      createTuple([
+        state.value,
+        ...step.parameters.map((parameter) =>
+          createShapedArgument(symbols, parameter.shape, parameter.name),
+        ),
+      ]),
+    ]);
   try {
     return tracePaths(
       tracer,
       step.operator,
-      getArgs,
+      run,
       new Map([...state.intervals, ...getParameterIntervals(step, range)]),
       PATH_LIMIT,
     );
@@ -249,9 +261,13 @@ export const traceActions = (
     actions.flatMap((action) => action.parameters.map((parameter) => parameter.name)),
   );
   const loops = createLoopSummaries([FAMILY_VARIABLE, CHECKED, ...parameters]);
-  const tracer = createTracer(spec, (inner, operator, args) => {
+  const callbacks = createCallbackSummaries();
+  const tracer = createTracer(spec, (inner, operator, args, operators) => {
     if (operator === "NumFromInt") assumeRange(inner.symbols, args[0], range, "JsIntRange");
-    return loops.summarize(inner, operator, args);
+    return (
+      callbacks.summarize(inner, operator, args, operators) ??
+      loops.summarize(inner, operator, args, operators)
+    );
   });
   const limit = evaluateName(tracer, "IntLimit");
   if (typeof limit !== "number") throw new TlaTypeScriptError("tla-ts can't read IntLimit");
@@ -292,6 +308,9 @@ export const traceActions = (
     return found === undefined ? [] : [{ check, paths: found }];
   });
   const operators = new Set(loops.summaries.length === 0 ? [] : LOOP_OPERATORS);
+  for (const callback of callbacks.callbacks) {
+    for (const path of callback.paths) addOperators(path.calls, operators);
+  }
   for (const entry of [...paths, ...checks]) {
     for (const path of entry.paths) addOperators(path.calls, operators);
   }
@@ -302,6 +321,7 @@ export const traceActions = (
   return {
     tracer,
     summaries: loops.summaries,
+    callbacks: callbacks.callbacks,
     model: state,
     checked,
     initial: initial.elements,
@@ -437,9 +457,17 @@ export const writeActionProofs = (
   const facts = new Map<string, string>();
   const lifted = new Map<string, LiftedOperator | undefined>();
   const lemmas = planLoops(traced.summaries, terms);
+  for (const callback of traced.callbacks) defineCallback(callback, terms);
+  const collected = new Map<string, CollectedPart>();
   const options = {
     tracer,
-    definitions: slice.definitions,
+    definitions: new Map([
+      ...slice.definitions,
+      ...traced.callbacks.map((callback) => {
+        const definition = getCallbackDefinition(callback);
+        return [definition.name, definition] as const;
+      }),
+    ]),
     unfoldings: slice.unfoldings,
     constants,
     terms,
@@ -447,6 +475,12 @@ export const writeActionProofs = (
     modelValues,
     facts,
     lifted,
+    collecting: new Set(
+      traced.callbacks.length === 0
+        ? []
+        : COLLECTING_OPERATORS.filter((name) => slice.defined.has(name)),
+    ),
+    collected,
   };
   const model = getTerm(traced.model.value, terms);
   const broken = new Map<string, Set<string>>();
@@ -602,6 +636,7 @@ export const writeActionProofs = (
   const lemmaTexts = traced.summaries.map((summary, index) =>
     writeLoopLemma(summary, `JsLoop${index + 1}`, options),
   );
+  const callbackTexts = traced.callbacks.map((callback) => writeCallbackLemmas(callback, options));
   if (family !== undefined) {
     facts.set(
       INITIAL_FAMILY,
@@ -662,7 +697,12 @@ export const writeActionProofs = (
     checks,
     definitions,
     facts: [...facts].map((entry) => `ASSUME ${entry[0]} == ${entry[1]}`),
-    lemmas: [...liftedOperators.map((entry) => entry.proof), ...lemmaTexts],
+    lemmas: [
+      ...liftedOperators.map((entry) => entry.proof),
+      ...callbackTexts,
+      ...[...collected.values()].map((entry) => writeCollectedLemma(entry.part, entry.callback)),
+      ...lemmaTexts,
+    ],
     closed: [
       ...[...named].flatMap((entry) => (needed.has(entry[0]) ? [entry[1]] : [])),
       ...tlcFacts.map((entry) => `ASSUME ${entry[0]} == ${entry[1]}`),

@@ -3,15 +3,19 @@ import type { CompiledSource } from "../../compile";
 import { parseConfig } from "../../config";
 import { TlaTypeScriptError } from "../../errors";
 import {
+  bindValue,
   evaluate,
   evaluateStartupDefinitions,
   type Builtin,
+  type Closure,
   type Environment,
+  type Operator,
   type Scope,
   type SymbolicEvaluation,
 } from "../../evaluate";
 import { createCheckEnvironment } from "../../search";
 import type { Value } from "../../values";
+import { printExpression } from "./proof-slice";
 import { applySequence, readSequence } from "./proof-sequences";
 import {
   applySymbolic,
@@ -23,6 +27,7 @@ import {
   type Decision,
   type Interval,
   type Linear,
+  type SequenceElement,
   type SequenceRead,
   type Symbols,
 } from "./proof-symbols";
@@ -35,6 +40,26 @@ export interface TracedCall {
   calls: TracedCall[];
   /** Whether a lemma gives the call's value, so its body wasn't evaluated. */
   isSummarized: boolean;
+  /** The callback that the call ran on each element of a symbolic sequence, where it did. */
+  callback: Callback | undefined;
+}
+
+/** A callback that a call runs on each element of a symbolic sequence, traced once on an element that stands for all of them. */
+export interface Callback {
+  index: number;
+  /** The operator's text, by which calls that take the same callback find it. */
+  text: string;
+  closure: Closure;
+  /** The TLA+ set of the elements. */
+  set: string;
+  element: SequenceElement;
+  /** The paths of the callback, each of which returns its result and whether that is truthy. */
+  paths: TracedPath[];
+}
+
+interface Summary {
+  result: Value;
+  callback: Callback | undefined;
 }
 
 /** One path of an evaluation: the conditions it decided, what it returned and the calls it made. */
@@ -48,7 +73,7 @@ export interface TracedPath {
   known: readonly Linear[];
   /** What the lemmas that the path takes values from state of the terms in them. */
   facts: string[];
-  /** The elements that the path reads of symbolic sequences, by term. */
+  /** What the path reads of symbolic sequences, by term. */
   reads: ReadonlyMap<string, SequenceRead>;
   result: Value;
   calls: TracedCall[];
@@ -67,7 +92,8 @@ export type Summarize = (
   tracer: Tracer,
   operator: string,
   args: readonly Value[],
-) => Value | undefined;
+  operators: readonly Operator[],
+) => Summary | undefined;
 
 const SYMBOLIC_BUILTINS = new Set([
   "=",
@@ -108,6 +134,41 @@ const getSymbolicBuiltin = (
   };
 };
 
+/** The text of the operator that a call takes as its argument, or undefined where it takes none. */
+export const getOperatorText = (operators: readonly Operator[]) => {
+  const operator = operators[0];
+  return operator?.kind === "Closure"
+    ? printExpression({
+        kind: "Lambda",
+        params: operator.params.map((param) => param.name),
+        body: operator.body,
+        location: LOCATION,
+      })
+    : undefined;
+};
+
+/** Records a call and the calls that evaluateBody makes under it. */
+export const traceCall = (
+  stack: TracedCall[][],
+  operator: string,
+  args: readonly Value[],
+  evaluateBody: () => Value,
+) => {
+  const call: TracedCall = {
+    operator,
+    args,
+    result: false,
+    calls: [],
+    isSummarized: false,
+    callback: undefined,
+  };
+  stack.at(-1)?.push(call);
+  stack.push(call.calls);
+  call.result = evaluateBody();
+  stack.pop();
+  return call.result;
+};
+
 /** Builds the environment that check() gives a compiled spec, evaluating with symbols and recording calls. */
 export const createTracer = (
   spec: CompiledSource,
@@ -130,28 +191,22 @@ export const createTracer = (
         : builtin;
     },
     apply: (value, argument) => readSequence(symbols, value, argument),
-    call: (operator, args, evaluateBody) => {
+    call: (operator, args, operators, evaluateBody) => {
       const calls = stack.at(-1);
       if (calls === undefined) {
         const known = replayed.find(
           (call) =>
             call.operator === operator &&
             call.args.length === args.length &&
+            call.callback?.text === getOperatorText(operators) &&
             call.args.every((value, index) => isSameValue(symbols, value, args[index])),
         );
         return known === undefined ? evaluateBody() : known.result;
       }
-      const summary = summarize(tracer, operator, args);
-      if (summary !== undefined) {
-        calls.push({ operator, args, result: summary, calls: [], isSummarized: true });
-        return summary;
-      }
-      const call: TracedCall = { operator, args, result: false, calls: [], isSummarized: false };
-      calls.push(call);
-      stack.push(call.calls);
-      call.result = evaluateBody();
-      stack.pop();
-      return call.result;
+      const summary = summarize(tracer, operator, args, operators);
+      if (summary === undefined) return traceCall(stack, operator, args, evaluateBody);
+      calls.push({ operator, args, calls: [], isSummarized: true, ...summary });
+      return summary.result;
     },
   };
   const specification = createCheckEnvironment(
@@ -184,52 +239,59 @@ export const evaluateName = (tracer: Tracer, name: string) =>
     { environment: tracer.environment, scope: undefined, state: undefined, next: undefined },
   );
 
-/** Each path of operator on the arguments getArgs makes, over variables in the ranges intervals gives that make each sum in known at least 0. */
+/** Evaluates operator, by its name in the spec, on args. */
+export const evaluateCall = (tracer: Tracer, operator: string, args: readonly Value[]) => {
+  let scope: Scope | undefined;
+  const names = args.map((value, index): Expression => {
+    const name = `jsArgument${index + 1}`;
+    scope = bindValue(scope, name, value);
+    return { kind: "Identifier", name, location: LOCATION };
+  });
+  return evaluate(
+    {
+      kind: "Apply",
+      operator: tracer.environment.rootKeys.get(operator) ?? operator,
+      args: names,
+      location: LOCATION,
+    },
+    { environment: tracer.environment, scope, state: undefined, next: undefined },
+  );
+};
+
+/** What trace returns, which leaves the evaluation that calls it where it was. */
+export const traceApart = <Traced>(tracer: Tracer, trace: () => Traced) => {
+  const saved = { ...tracer.symbols };
+  const stack = [...tracer.stack];
+  const traced = trace();
+  Object.assign(tracer.symbols, saved);
+  tracer.stack.length = 0;
+  tracer.stack.push(...stack);
+  return traced;
+};
+
+/** Each path of run, over variables in the ranges intervals gives that make each sum in known at least 0. */
 export const tracePaths = (
   tracer: Tracer,
-  operator: string,
-  getArgs: () => Value[],
-  intervals: ReadonlyMap<string, { low: number; high: number }>,
+  name: string,
+  run: () => Value,
+  intervals: ReadonlyMap<string, Interval>,
   limit: number,
   known: readonly Linear[] = [],
 ): TracedPath[] => {
-  const key = tracer.environment.rootKeys.get(operator) ?? operator;
   const pending: boolean[][] = [[]];
   const paths: TracedPath[] = [];
   while (pending.length > 0) {
     if (paths.length >= limit) {
       throw new TlaTypeScriptError(
-        `tla-ts can't prove ${operator}, whose evaluation takes more than ${limit} paths`,
+        `tla-ts can't prove ${name}, whose evaluation takes more than ${limit} paths`,
       );
     }
     const path = pending.pop() ?? [];
     startPath(tracer.symbols, path, intervals, known);
-    const args = getArgs();
-    let scope: Scope | undefined;
-    const names = args.map((value, index) => {
-      const name = `jsArgument${index + 1}`;
-      scope = {
-        name,
-        binding: { kind: "Value", value, argument: undefined, isSelf: false },
-        parent: scope,
-      };
-      return name;
-    });
-    const expression: Expression = {
-      kind: "Apply",
-      operator: key,
-      args: names.map((name): Expression => ({ kind: "Identifier", name, location: LOCATION })),
-      location: LOCATION,
-    };
     const calls: TracedCall[] = [];
     tracer.stack.length = 0;
     tracer.stack.push(calls);
-    const result = evaluate(expression, {
-      environment: tracer.environment,
-      scope,
-      state: undefined,
-      next: undefined,
-    });
+    const result = run();
     tracer.stack.length = 0;
     const decisions = tracer.symbols.taken;
     paths.push({
