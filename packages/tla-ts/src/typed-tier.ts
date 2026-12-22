@@ -6565,10 +6565,16 @@ const compileBuiltin = (
           : `${getComparerHelperCode(program, type.keys.element, "combine")}(${left.emit()}, ${right.emit()})`,
     };
   }
-  // TLC fails when the condition of an Assert is false, and only then evaluates its message.
   if (operator === "Assert" && args.length === 2) {
     const condition = expectBool(compileValue(program, args[0], frame));
-    return { type: createBool(), emit: () => `((${condition.emit()}) || H.deopt())` };
+    const message = compileValue(program, args[1], frame);
+    return {
+      type: createBool(),
+      emit: () =>
+        isInfallible(message)
+          ? `((${condition.emit()}) || H.deopt())`
+          : `((${condition.emit()}) ? ((${message.emit()}), true) : H.deopt())`,
+    };
   }
   if (operator === "SelectSeq" && args.length === 2) {
     const sequence = compileValue(program, args[0], frame);
