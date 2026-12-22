@@ -25,7 +25,7 @@ WebInterfaceObjects(s, realm, x) ==
             IF x.isGlobal THEN [prototype EXCEPT !.class = "immutableProto"] ELSE prototype, own>>
 
 WebAgentStart ==
-  [isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, locks |-> [held |-> <<>>, queue |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, handles |-> <<>>, nextHandle |-> 1, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
+  [isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
    isReporting |-> FALSE, leaving |-> 0, hasForeign |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, isFocusShown |-> TRUE, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, script |-> ScriptPlain, scripts |-> <<>>, parsed |-> <<>>, evalFile |-> 0, loadError |-> <<>>, loadEnd |-> 0, random |-> Absent, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
    backup |-> <<>>, isBackupRunning |-> FALSE, hasObservers |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, cookies |-> <<>>, preflights |-> <<>>, hostStore |-> <<>>, netDelay |-> 0, isHeld |-> FALSE, hasForms |-> FALSE, hasMirrors |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
 
@@ -33,7 +33,7 @@ WebAgentStart ==
 \* and opener the Window that opened it, each Null where there is none. A page is initial until it
 \* leaves its first about:blank.
 WebPageStart ==
-  [worker |-> Absent, currentEvent |-> Undefined, document |-> Null, selected |-> Null, hasSelectionTask |-> FALSE, focused |-> Null, name |-> EmptyStr,
+  [worker |-> Absent, handles |-> <<>>, nextHandle |-> 1, currentEvent |-> Undefined, document |-> Null, selected |-> Null, hasSelectionTask |-> FALSE, focused |-> Null, name |-> EmptyStr,
    delays |-> {}, deferred |-> <<>>, ordered |-> <<>>, modules |-> <<>>, importMap |-> [imports |-> <<>>, scopes |-> <<>>, integrity |-> <<>>], resolved |-> {}, currentScript |-> Null, container |-> Null, opener |-> Null, isInitial |-> TRUE, isClosed |-> FALSE, entries |-> <<>>, entry |-> 1, shownState |-> Null, iteratorPrototypes |-> <<>>, born |-> 0, steps |-> [start |-> PosZero], resources |-> <<>>, idle |-> <<>>, nextIdle |-> 1, created |-> Absent, rejected |-> <<>>, outstanding |-> <<>>,
    run |-> 0, activated |-> Absent, was |-> Null, step |-> 0, first |-> 0, lost |-> {}, navigation |-> 0, isLoaded |-> FALSE, isShowing |-> FALSE, isUnloading |-> FALSE, isClosing |-> FALSE,
    isOpened |-> FALSE, isPopup |-> FALSE, bounds |-> Absent, flags |-> {}, origin |-> Absent, domain |-> Absent, isSecure |-> FALSE,
@@ -139,7 +139,8 @@ WebRealm(s, scope) ==
       s0 == [s EXCEPT !.objs = HeapAppendFrom(@, objects, 1), !.realm = realm, !.realms[s.realmId].intrinsics = realm]
       global == Intrinsic(s0, "GlobalObject")
       interface == IF scope = "Window" THEN scope ELSE scope \o "GlobalScope"
-      s1 == SetO(s0, global, [O(s0, global) EXCEPT !.proto = Intrinsic(s0, "Web" \o interface \o "Prototype"), !.class = "immutableProto",
+      \* The realm of a plain script has the host's setTimeout, which would hide a worker's inherited one.
+      s1 == SetO(s0, global, [DropProp(O(s0, global), SV("setTimeout")) EXCEPT !.proto = Intrinsic(s0, "Web" \o interface \o "Prototype"), !.class = "immutableProto",
                                                    !.slots = [iface |-> interface, page |-> s.realmId, listeners |-> <<>>, handlers |-> <<>>] @@ @])
       made == WebHideNames(WebInheritOwn(AddWebProperties(AddWebGlobals(s1, 1, Len(WebInterfaces)), 1, Len(WebRealmMembers)), 1), WebHiddenNames[scope])
       own == O(made, Intrinsic(made, "WebOwn" \o interface))
@@ -157,6 +158,8 @@ WebPutProps(o, from, keys, i) == IF i > Len(keys) THEN o ELSE WebPutProps(PutPro
 WebRunWorkerTask(s, task) == WebStopWhere("a worker without Worker.tla")
 WebLeaveWorkers(s, id) == s
 WebFailWorker(s, v, fields) == WebStopWhere("a worker without Worker.tla")
+\* Whether a script, a file's of a number that a page has or else a text, doesn't parse, which the program that has the page knows.
+WebIsBroken(code, text) == FALSE
 WebRealmState == WebRealm(InitialState, "Window")
 WebInitialState == WebStartDocument(WebRealmState)
 

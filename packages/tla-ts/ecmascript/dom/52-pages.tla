@@ -120,7 +120,7 @@ WebExecuteScript(s, element, code) ==
       Ignore(t, n) == IF code = Absent THEN t ELSE SetSlots(t, doc, [ignoring |-> WebSlotOr(t, doc, "ignoring", 0) + n])
       s1 == WebEnterScript(SetWebPage(SetWebState(Ignore(s, 1), [scriptPage |-> s.realmId, script |-> script]), [currentScript |-> IF isModule THEN Null ELSE IF WebIsShadowRoot(s, WebRoot(s, element)) THEN Null ELSE element]))
       r == IF isModule THEN ScriptRunModule(s1, code.result) ELSE IF code = Absent THEN EvalScript(s1, Str(TrustScriptText(s1, element))) ELSE IF code.at = 0 THEN EvalScript(s1, Str(code.text)) ELSE WebRunScript(s1, code.at)
-      left == WebLeaveScript([r EXCEPT !.s = IF r.c.type = "throw" THEN WebReport(r.s, r.c.value) ELSE r.s])
+      left == WebLeaveScript([r EXCEPT !.s = IF r.c.type = "throw" THEN WebReport(WebNoteThrow(r.s, r.c), r.c.value) ELSE r.s])
       s2 == SetWebPage(SetWebState(Ignore(left.s, -1), [scriptPage |-> page, script |-> WebState(s).script]), [currentScript |-> old])
       isExternal == code # Absent /\ WebFlag(s, element, "isExternal")
   IN IF ~WebIsActive(s, doc) \/ WebSlotOr(s, element, "preparedIn", doc) # doc THEN s ELSE IF isFailed THEN WebFire(s, element, N("error")).s

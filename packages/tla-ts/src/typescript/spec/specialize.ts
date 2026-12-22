@@ -1254,9 +1254,16 @@ const getSourceRange = (node: ts.Node, sourceFile?: ts.SourceFile) => {
   return { start, end: node.getEnd() };
 };
 
+export interface ScriptStart {
+  line: number;
+  character: number;
+}
+
 interface SpecializeOptions {
   hasFrameLocals: boolean;
   isPage: boolean;
+  /** Where a page's markup has the scripts written in it, by their text. */
+  scriptStarts: ReadonlyMap<string, ScriptStart>;
 }
 
 interface SpecializePrefixSnapshot {
@@ -2345,8 +2352,10 @@ export const specialize = (
     const id = fileIds[file - 1];
     const hi = id >> 16;
     const lo = id & 0xffff;
-    const line = position.line + 1;
-    const col = position.character + 1 - wrapper;
+    const start = options.scriptStarts.get(sourceFile.text);
+    const line = position.line + 1 + (start?.line ?? 0);
+    const col =
+      position.character + 1 - wrapper + (position.line === 0 ? (start?.character ?? 0) : 0);
     return hi >= 0 &&
       hi <= 0xffff &&
       lo >= 0 &&
@@ -5641,12 +5650,15 @@ export const specialize = (
     }
     if (isThrowStatement(node)) {
       const thrown = value(node.expression, scope);
-      const site = [
-        getFileId(currentSourceFile ?? node.getSourceFile()),
-        throwIndexes.get(node) ?? 0,
-      ];
-      return (state, context) =>
-        apply("ThrowAtThen", [tuple(site.map(numeral)), thrown(state, context)]);
+      const site = options.isPage
+        ? getPosition(node, node.getStart(currentSourceFile))
+        : tuple(
+            [
+              getFileId(currentSourceFile ?? node.getSourceFile()),
+              throwIndexes.get(node) ?? 0,
+            ].map(numeral),
+          );
+      return (state, context) => apply("ThrowAtThen", [site, thrown(state, context)]);
     }
     if (isBreakStatement(node) || isContinueStatement(node)) {
       const type = isBreakStatement(node) ? "break" : "continue";

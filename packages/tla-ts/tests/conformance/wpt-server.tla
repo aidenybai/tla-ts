@@ -313,6 +313,7 @@ PageAnswer(request, store) ==
        [] "frame" \in DOMAIN request -> ServerFrame(request, store, q)
        [] request.url.port \in {N("8666"), N("8667")} -> ServerSocket(request, store, q)
        [] ~Is(N(".py")) -> ServerFile(request, store, q)
+       [] FetchStarts(path, N("/workers/")) -> ServerWorkers(request, store, q)
        [] IsApi(N("redirect.py")) \/ IsApi(N("redirect.h2.py")) -> ServerRedirect(request, store, q)
        [] path = N("/cookiestore/resources/cookie_helper.py") -> ServerCookieHelper(request, store, q)
        [] path = N("/reporting/resources/report.py") -> ServerReport(request, store, q)

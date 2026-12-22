@@ -125,6 +125,7 @@ import {
   getPageDefinitions,
   getPageHandlers,
   getPageScripts,
+  getScriptStarts,
   type Page,
 } from "./page";
 import { getHostIntl, getIntlAnswer, serializeFileLiterals } from "./intl";
@@ -6258,7 +6259,11 @@ export const compileToJsTla = (
       internalKeys,
       getTrackedEnv,
       getRuntimeAllGlobals(runtime),
-      { hasFrameLocals: !isRunningAgents, isPage: model.web !== undefined },
+      {
+        hasFrameLocals: !isRunningAgents,
+        isPage: model.web !== undefined,
+        scriptStarts: model.web === undefined ? new Map() : getScriptStarts(model.web.page),
+      },
     );
     const timerValue =
       !isModule && model.web === undefined && specialized.identifiers.has("setTimeout")
@@ -7549,6 +7554,7 @@ export const compileToJsTla = (
       ? [
           ...(model.web?.config ?? []),
           "CONSTANT WebRunScript <- PageRunScript",
+          "CONSTANT WebIsBroken <- PageIsBroken",
           "CONSTANT EvalScript <- PageEvalScript",
           "CONSTANT WebParseModule <- PageParseModule",
           ...(model.web?.page.randomSeed === undefined || !viewed.has("RandomCall")

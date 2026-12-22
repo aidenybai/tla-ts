@@ -62,17 +62,31 @@ const MODULE_USE_RE = /\bimport\s*[(.]|["'=]\s*module(?:preload)?\b/i;
 
 const MOST_SHOWN_UNITS = 20_000;
 
-const getMarkupScripts = (markup: string) =>
-  [...markup.replaceAll(/\r\n?/g, "\n").matchAll(/<script\b([^>]*)>([^]*?)<\/script/gi)]
+const getMarkupScripts = (given: string) => {
+  const markup = given.replaceAll(/\r\n?/g, "\n");
+  return [...markup.matchAll(/<script\b([^>]*)>([^]*?)<\/script/gi)]
     .map((match) => ({
       source: match[2].replaceAll(/<!\[CDATA\[|\]\]>/g, ""),
       isModule: MODULE_RE.test(match[1]),
+      before: markup.slice(0, match.index + "<script>".length + match[1].length),
     }))
     .filter((script) => script.source.trim() !== "");
+};
 
 const getInlineScripts = (page: Page) =>
   [page, ...page.resources.filter(isMarkup)].flatMap((document) =>
     getMarkupScripts(document.source),
+  );
+
+export const getScriptStarts = (page: Page) =>
+  new Map(
+    getInlineScripts(page).map((script) => [
+      script.source,
+      {
+        line: script.before.split("\n").length - 1,
+        character: script.before.length - script.before.lastIndexOf("\n") - 1,
+      },
+    ]),
   );
 
 /** The scripts that a page may run, which are more than those that its parser finds. */
@@ -82,7 +96,11 @@ export const getPageScripts = (page: Page): PageScript[] => {
     (resource) => resource.source.length <= MOST_SHOWN_UNITS && MODULE_USE_RE.test(resource.source),
   );
   return [
-    ...getInlineScripts(page).map((script) => ({ url: page.url, ...script })),
+    ...getInlineScripts(page).map((script) => ({
+      url: page.url,
+      source: script.source,
+      isModule: script.isModule,
+    })),
     ...scripts.map((script) => ({ url: script.url, source: script.source, isModule: false })),
     ...(hasModules ? scripts : [])
       .filter((script) => script.source.length <= MOST_SHOWN_UNITS)
@@ -183,6 +201,18 @@ export const getPageDefinitions = (
       name: "PageRunScript",
       arity: 2,
       text: `PageRunScript(s, code) ==\n  ${arms.length === 0 ? "" : `CASE ${arms.join("\n    [] ")}\n    [] OTHER -> `}Assert(FALSE, "tla-ts can't run a script the page doesn't have")`,
+    },
+    {
+      name: "PageIsBroken",
+      arity: 2,
+      text: `PageIsBroken(code, text) ==
+  LET key == [goal |-> "agent", source |-> text] IN
+  IF code # 0 THEN code \\in {${scripts
+    .flatMap((script, index) =>
+      entryOf.get(script.source)?.kind === "rejected" ? [index + 1] : [],
+    )
+    .join(", ")}}
+  ELSE IF key \\in DOMAIN AgentParses THEN ~AgentParses[key].ok ELSE FALSE`,
     },
     {
       name: "PageEvalScript",

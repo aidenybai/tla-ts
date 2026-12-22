@@ -325,9 +325,13 @@ WebReport(s, v) ==
   LET script == WebState(s).script
       isHostError == IsObject(v) /\ "hostMessage" \in DOMAIN O(s, v).slots
       message == N("Uncaught ") \o (IF isHostError THEN ThrownNameUnits(ThrownName(s, v)) ELSE DescribeThrown(s, v).message)
-      line == IntV(IF WebState(s).depth > 0 \/ IsObject(v) THEN 1 ELSE 0)
+      at == WebThrownAt(s, v)
+      line == IntV(IF at # <<>> THEN at[3] ELSE IF WebState(s).depth > 0 \/ IsObject(v) THEN 1 ELSE 0)
+      column == IF at # <<>> THEN IntV(at[4]) ELSE line
+      own == IF script.url = Absent THEN WebWriteUrl(WebPageUrl(s)) ELSE script.url
+      file == WebFileAt(at, own)
       fields == IF script.isMuted THEN [message |-> SV("Script error."), filename |-> EmptyStr, lineno |-> IntV(0), colno |-> IntV(0), error |-> Null]
-                ELSE [message |-> Str(message), filename |-> Str(IF script.url = Absent THEN WebWriteUrl(WebPageUrl(s)) ELSE script.url), lineno |-> line, colno |-> line, error |-> v]
+                ELSE [message |-> Str(message), filename |-> Str(file), lineno |-> line, colno |-> column, error |-> v]
   IN WebReportFields(s, v, fields)
 WebReportFields(s, v, fields) ==
   LET Keep(state) == SetWebState(state, [errors |-> Append(WebState(state).errors, v)]) IN

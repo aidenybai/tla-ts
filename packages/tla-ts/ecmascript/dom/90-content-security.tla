@@ -247,22 +247,22 @@ CspReport(s, policy, directive, resource, element, sample) ==
   LET script == WebState(s).script
       isRunning == WebState(s).depth > 0
       violation == [policy |-> policy, directive |-> directive, resource |-> resource, element |-> element, sample |-> IF Len(sample) > 40 THEN SubSeq(sample, 1, 40) ELSE sample,
-                    source |-> IF ~isRunning THEN Absent ELSE CspStrippedUnits(IF script.url = Absent THEN WebWriteUrl(WebPageUrl(s)) ELSE script.url),
+                    at |-> IF isRunning THEN WebCalledAt(s) ELSE <<>>, source |-> IF ~isRunning THEN Absent ELSE CspStrippedUnits(IF script.url = Absent THEN WebWriteUrl(WebPageUrl(s)) ELSE script.url),
                     url |-> CspStripped(WebPageUrl(s)), isSilent |-> FALSE]
   IN WebAddTimer(s, NumFromInt(0), [kind |-> "violation", violation |-> violation]).s
 \* Reports a response that its frame can't show, of which no document hears.
 CspRefuse(s, policy, url) ==
-  LET violation == [policy |-> policy, directive |-> N("frame-ancestors"), resource |-> CspStripped(url), element |-> Null, sample |-> <<>>, source |-> Absent, url |-> CspStripped(url), isSilent |-> TRUE]
+  LET violation == [policy |-> policy, directive |-> N("frame-ancestors"), resource |-> CspStripped(url), element |-> Null, sample |-> <<>>, source |-> Absent, at |-> <<>>, url |-> CspStripped(url), isSilent |-> TRUE]
   IN WebAddTimer(s, NumFromInt(0), [kind |-> "violation", violation |-> violation]).s
 CspRun(s, violation) ==
   LET doc == WebPage(s).document
       element == violation.element
       isInside == element # Null /\ (IF element = Null THEN FALSE ELSE WebIsConnected(s, element) /\ O(s, element).slots.doc = doc)
-      place == IntV(IF violation.source = Absent THEN 0 ELSE 1)
+      at == violation.at
       fields == [documentURI |-> Str(violation.url), referrer |-> Str(CspStrippedUnits(Val(Document_get_referrer(s, doc)).value)), blockedURI |-> Str(violation.resource),
                  effectiveDirective |-> Str(violation.directive), violatedDirective |-> Str(violation.directive), originalPolicy |-> Str(violation.policy.text),
                  disposition |-> IF violation.policy.isEnforced THEN SV("enforce") ELSE SV("report"), sourceFile |-> Str(IF violation.source = Absent THEN <<>> ELSE violation.source),
-                 statusCode |-> IntV(WebPage(s).status), lineNumber |-> place, columnNumber |-> place, sample |-> Str(violation.sample), bubbles |-> True, composed |-> True]
+                 statusCode |-> IntV(WebPage(s).status), lineNumber |-> IntV(IF at # <<>> THEN at[3] ELSE IF violation.source = Absent THEN 0 ELSE 1), columnNumber |-> IntV(IF at # <<>> THEN at[4] ELSE IF violation.source = Absent THEN 0 ELSE 1), sample |-> Str(violation.sample), bubbles |-> True, composed |-> True]
       fired == IF violation.isSilent THEN s ELSE WebFireWith(s, IF isInside THEN element ELSE doc, "SecurityPolicyViolationEvent", N("securitypolicyviolation"), fields).s
       places == CspRule(violation.policy, N("report-uri"))
       group == CspRule(violation.policy, N("report-to"))

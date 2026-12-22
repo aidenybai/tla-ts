@@ -8,8 +8,24 @@ WebRandom(s) ==
 WebEnterScript(s) == SetWebState(s, [depth |-> WebState(s).depth + 1])
 \* Cleans up after running script, whose result is r: a microtask checkpoint where no script runs.
 WebLeaveScript(r) ==
-  LET s == SetWebState(r.s, [depth |-> WebState(r.s).depth - 1])
-  IN [r EXCEPT !.s = WebCheckpoint(s)]
+  LET s == WebCheckpoint(SetWebState(r.s, [depth |-> WebState(r.s).depth - 1]))
+  IN [r EXCEPT !.s = IF r.c.type = "throw" THEN WebNoteThrow(s, r.c) ELSE s]
+\* Keeps where a throw statement threw the value of a completion that ends a script.
+WebNoteThrow(s, c) == SetWebState(s, [thrown |-> IF c.target = Empty THEN Absent ELSE [value |-> c.value, at |-> c.target.site]])
+\* Where an exception came from, as an engine tells it, or <<>>: the throw statement's place, or the top of the error's stack.
+WebThrownAt(s, v) ==
+  LET thrown == WebState(s).thrown
+      isTraced == IsObject(v) /\ (IF IsObject(v) THEN "trace" \in DOMAIN O(s, v).slots ELSE FALSE)
+      trace == O(s, v).slots.trace
+      places == SelectSeq(WalkFrames(s, trace, trace.callers, TraceTop(trace), TraceFrames(trace, FALSE)).positions, LAMBDA pos : pos # <<>>)
+  IN IF (IF thrown = Absent THEN FALSE ELSE SameValue(thrown.value, v)) THEN thrown.at
+     ELSE IF ~isTraced THEN <<>> ELSE IF "dropped" \in DOMAIN trace \/ places = <<>> THEN <<>> ELSE places[1]
+\* Where the script that runs calls the browser, or <<>>.
+WebCalledAt(s) ==
+  LET Find(frame) == IF frame = Null THEN <<>> ELSE IF frame.site # <<>> THEN frame.site ELSE Null
+      first == Find(s.callers)
+  IN IF first = Null THEN Find(s.callers.next) ELSE first
+WebFileAt(pos, default) == IF pos = <<>> THEN default ELSE LET file == HostFileLocation(PositionFile(pos)) IN IF file = Empty THEN default ELSE file
 WebCheckpoint(s) ==
   IF WebState(s).depth > 0 \/ WebState(s).isCheckpoint THEN s
   ELSE WebNotifyRejected(SetWebState(WebRunJobs(SetWebState(s, [isCheckpoint |-> TRUE])), [isCheckpoint |-> FALSE]))
@@ -76,16 +92,17 @@ WebAddTimer(s, delay, task) ==
 
 WebSetTimer(s, handler, delay, args, isRepeating, previous) ==
   LET state == WebState(s)
-      handle == IF previous = Absent THEN state.nextHandle ELSE previous
+      page == WebPage(s)
+      handle == IF previous = Absent THEN page.nextHandle ELSE previous
       floor == IF delay.k = "int" /\ delay.i < 0 THEN 0 ELSE delay.i
       wait == IF state.nesting > 5 /\ floor < 4 THEN 4 ELSE floor
       task == [kind |-> "timer", handle |-> handle, handler |-> handler, args |-> args, delay |-> delay, isRepeating |-> isRepeating, script |-> state.script]
       added == WebAddTimer(s, NumFromInt(wait), task)
-      s1 == SetWebState(added.s, [handles |-> (handle :> added.v) @@ state.handles,
-                                  nextHandle |-> IF previous = Absent THEN handle + 1 ELSE state.nextHandle])
+      s1 == SetWebPage(added.s, [handles |-> (handle :> added.v) @@ page.handles, nextHandle |-> IF previous = Absent THEN handle + 1 ELSE page.nextHandle])
   IN Ok(s1, IntV(handle))
-Window_setTimeout(s, this, a) == WebStartTimer(s, a, N("Window setTimeout"), FALSE)
-Window_setInterval(s, this, a) == WebStartTimer(s, a, N("Window setInterval"), TRUE)
+WebTimerSink(s, name) == (IF WebPage(s).worker = Absent THEN N("Window ") ELSE N("WorkerGlobalScope ")) \o name
+Window_setTimeout(s, this, a) == WebStartTimer(s, a, WebTimerSink(s, N("setTimeout")), FALSE)
+Window_setInterval(s, this, a) == WebStartTimer(s, a, WebTimerSink(s, N("setInterval")), TRUE)
 WebStartTimer(s, a, sink, isRepeating) ==
   LET code == TrustString(s, s.realmId, "TrustedScript", a[1], sink)
       may == CspCompile(code.s, Val(code).value)
@@ -93,20 +110,23 @@ WebStartTimer(s, a, sink, isRepeating) ==
      ELSE IF IsAbrupt(may) THEN Ok(may.s, IntV(0)) ELSE WebSetTimer(may.s, Val(code), WebDelay(a[2]), a[3], isRepeating, Absent)
 WebDelay(v) == IF v = Absent THEN NumFromInt(0) ELSE v.value
 WebClearTimer(s, v) ==
-  LET handles == WebState(s).handles
+  LET handles == WebPage(s).handles
       cleared == {handle \in DOMAIN handles : v # Absent /\ v = IntV(handle)}
   IN IF cleared = {} THEN Ok(s, Undefined) ELSE
      LET order == handles[CHOOSE handle \in cleared : TRUE]
          tasks == WebState(s).tasks
-     IN Ok(SetWebState(s, [handles |-> [handle \in DOMAIN handles \ cleared |-> handles[handle]],
-                           tasks |-> SelectSeq(tasks, LAMBDA timer : timer.order # order)]), Undefined)
+     IN Ok(SetWebState(SetWebPage(s, [handles |-> [handle \in DOMAIN handles \ cleared |-> handles[handle]]]),
+                          [tasks |-> SelectSeq(tasks, LAMBDA timer : timer.order # order)]), Undefined)
 Window_clearTimeout(s, this, a) == WebClearTimer(s, a[1])
 Window_clearInterval(s, this, a) == WebClearTimer(s, a[1])
 
 \* Animation frames (§8.10), one every 16 milliseconds while a callback waits.
+WebFrameLater(s) ==
+  IF \E i \in DOMAIN WebState(s).tasks : WebState(s).tasks[i].task.kind = "frame" THEN s
+  ELSE WebAddTimer(s, NumFromInt(16 - (WebState(s).time % 16)), [kind |-> "frame"]).s
 AnimationFrameProvider_requestAnimationFrame(s, this, a) ==
   LET state == WebState(s)
-      s1 == IF state.frames = <<>> THEN WebAddTimer(s, NumFromInt(16 - (state.time % 16)), [kind |-> "frame"]).s ELSE s
+      s1 == WebFrameLater(s)
   IN Ok(SetWebState(s1, [frames |-> Append(state.frames, [handle |-> state.nextFrame, callback |-> a[1]]), nextFrame |-> state.nextFrame + 1]), IntV(state.nextFrame))
 AnimationFrameProvider_cancelAnimationFrame(s, this, a) ==
   Ok(SetWebState(s, [frames |-> SelectSeq(WebState(s).frames, LAMBDA frame : IntV(frame.handle) # a[1])]), Undefined)
@@ -118,7 +138,7 @@ WebRunFrames(s, last) ==
 WebRunFrameTask(s) ==
   LET last == WebState(s).nextFrame
       s1 == WebRunFrames(s, last)
-  IN IF WebState(s1).frames = <<>> THEN s1 ELSE WebAddTimer(s1, NumFromInt(16), [kind |-> "frame"]).s
+  IN IF WebState(s1).frames = <<>> THEN s1 ELSE WebFrameLater(s1)
 
 \* Waits with a page's load until the next task that isn't such a wait, if there is one.
 WebLoadLater(s, task) ==
@@ -196,10 +216,10 @@ WebRunTask(s, timer) ==
              r == WebLeaveScript(IF isText THEN EvalScript(begun, task.handler) ELSE Call(begun, task.handler, Intrinsic(s, "GlobalObject"), task.args))
              ended == IF r.c.type # "throw" THEN r.s ELSE IF isText THEN WebReport(r.s, r.c.value) ELSE WebReportFor(r.s, task.handler, r.c.value)
              s1 == SetWebState(ended, [script |-> WebState(s).script])
-             handles == WebState(s1).handles
+             handles == WebPage(s1).handles
          IN CASE task.handle \notin DOMAIN handles \/ handles[task.handle] # timer.order -> s1
               [] task.isRepeating -> WebSetTimer(s1, task.handler, task.delay, task.args, TRUE, task.handle).s
-              [] OTHER -> SetWebState(s1, [handles |-> [handle \in DOMAIN handles \ {task.handle} |-> handles[handle]]])
+              [] OTHER -> SetWebPage(s1, [handles |-> [handle \in DOMAIN handles \ {task.handle} |-> handles[handle]]])
 \* Runs the page's tasks until none are left.
 WebRunTasks(s) ==
   LET s1 == WebCheckpoint(s)

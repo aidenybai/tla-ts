@@ -82,6 +82,8 @@ NetFiltered(q, r) ==
       isEmpty == q.method = N("HEAD") \/ r.status \in {101, 103, 204, 205, 304}
   IN IF r.kind \in {"opaque", "opaqueredirect"} THEN [r EXCEPT !.status = 0, !.text = <<>>, !.list = <<>>, !.bytes = Absent, !.urls = IF r.kind = "opaque" THEN <<>> ELSE @]
      ELSE [r EXCEPT !.list = SelectSeq(@, IsOpen), !.bytes = IF isEmpty THEN Absent ELSE @]
+\* Whether a URL is of a blob that a page of an opaque origin has made.
+NetIsOwnBlob(s, url, origin) == LET entry == BlobUrlEntry(s, url) IN IF entry = Absent \/ origin.scheme # N("opaque") THEN FALSE ELSE NavSameOrigin(NavOriginAt(s, entry.page), origin)
 NetMain(state, asked) ==
   LET checked == CspRequest(state, asked)
       s == checked.s
@@ -92,7 +94,7 @@ NetMain(state, asked) ==
       isUnsafe == q.isUpload \/ q.method \notin {N("GET"), N("HEAD"), N("POST")} \/ NetUnsafeNames(q.list) # <<>>
       isMixed == NetIsHttp(url) /\ q.origin.scheme = N("https") /\ ~NetIsSafeOrigin(url)
   IN CASE checked.isBlocked \/ (NetIsHttp(url) /\ (FetchHasBadPort(url) \/ isMixed)) -> NetFail(s)
-       [] url.scheme = N("data") \/ q.mode = N("navigate") \/ (q.taint = "basic" /\ NetIsSame(url, q.origin)) -> NetScheme(s, [q EXCEPT !.taint = "basic"])
+       [] url.scheme = N("data") \/ q.mode = N("navigate") \/ (q.taint = "basic" /\ (NetIsSame(url, q.origin) \/ NetIsOwnBlob(s, url, q.origin))) -> NetScheme(s, [q EXCEPT !.taint = "basic"])
        [] q.mode = N("same-origin") -> NetFail(s)
        [] q.mode = N("no-cors") -> IF q.redirect # N("follow") THEN NetFail(s) ELSE NetScheme(s, [q EXCEPT !.taint = "opaque"])
        [] ~NetIsHttp(url) -> NetFail(s)

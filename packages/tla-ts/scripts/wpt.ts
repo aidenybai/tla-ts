@@ -184,7 +184,7 @@ const readSource = (path: string, charset = "utf-8", url?: URL) => {
 };
 
 const getMetadata = (text: string, key: string) =>
-  [...text.matchAll(/^\/\/ META: *(\w+)=(.*)$/gm)]
+  [...text.matchAll(/^\/\/\s*META:\s*(\w+)=(.*)$/gm)]
     .filter((match) => match[1] === key)
     .map((match) => match[2].trim());
 
@@ -493,6 +493,7 @@ const SERVER_TEXT = [
   "wpt-server-pages.tla",
   "wpt-server-security.tla",
   "wpt-server-sockets.tla",
+  "wpt-server-workers.tla",
 ]
   .map((name) => foldNames(readFileSync(join(CONFORMANCE_DIRECTORY, name), "utf8")))
   .join("\n");
@@ -560,7 +561,11 @@ const getMissingResource = (reason: string, id: string): PageResource | undefine
       ? undefined
       : { url, type: "text/html", source: "", status: 404 };
   }
-  return { url, type: "application/octet-stream", source: readBytes(path) };
+  const headers = readHeaders(path);
+  const type = headers?.find((header) => header[0].toLowerCase() === "content-type")?.[1];
+  return type === "text/javascript"
+    ? { url, type, source: readSource(path) }
+    : { url, type: type ?? "application/octet-stream", source: readBytes(path) };
 };
 
 const getPrintedText = (printed: string) =>

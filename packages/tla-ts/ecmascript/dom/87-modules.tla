@@ -151,7 +151,7 @@ ScriptQuery(s, url, options) ==
    keepalive |-> FALSE, origin |-> WebOriginUrl(s), taint |-> "basic", isTainted |-> FALSE, isUntimed |-> FALSE, isPassword |-> FALSE, isUpload |-> FALSE, count |-> 0, inFlight |-> 0] @@ CspTrust(options)
 \* Fetches a file at a time, as [s, r, ready], with all of its bytes.
 ScriptGet(s, url, options, start) ==
-  LET got == NetFetch(SetWebState(s, [netDelay |-> 0]), ScriptQuery(s, url, options))
+  LET got == NetFetch(SetWebState(s, [netDelay |-> 0, isHeld |-> FALSE]), [waited |-> WebFieldOr(options, "waited", 0)] @@ ScriptQuery(s, url, options))
       isError == got.r.kind = "error"
       inner == IF isError THEN Absent ELSE got.r.inner
       rest == IF isError THEN Absent ELSE WebFieldOr(got.r, "rest", Absent)

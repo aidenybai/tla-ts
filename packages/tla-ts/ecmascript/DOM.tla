@@ -1203,6 +1203,7 @@ RECURSIVE WebPutProps(_, _, _, _)
 RECURSIVE WebRunWorkerTask(_, _)
 RECURSIVE WebLeaveWorkers(_, _)
 RECURSIVE WebFailWorker(_, _, _)
+RECURSIVE WebIsBroken(_, _)
 RECURSIVE WebAgent(_)
 RECURSIVE WebState(_)
 RECURSIVE SetWebState(_, _)
@@ -1495,6 +1496,10 @@ RECURSIVE WebDependOn(_, _, _)
 RECURSIVE WebRandom(_)
 RECURSIVE WebEnterScript(_)
 RECURSIVE WebLeaveScript(_)
+RECURSIVE WebNoteThrow(_, _)
+RECURSIVE WebThrownAt(_, _)
+RECURSIVE WebCalledAt(_)
+RECURSIVE WebFileAt(_, _)
 RECURSIVE WebCheckpoint(_)
 RECURSIVE WebNotifyRejected(_)
 RECURSIVE WebRejecting(_, _)
@@ -1505,6 +1510,7 @@ RECURSIVE WebContinue(_, _)
 RECURSIVE Window_queueMicrotask(_, _, _)
 RECURSIVE WebAddTimer(_, _, _)
 RECURSIVE WebSetTimer(_, _, _, _, _, _)
+RECURSIVE WebTimerSink(_, _)
 RECURSIVE Window_setTimeout(_, _, _)
 RECURSIVE Window_setInterval(_, _, _)
 RECURSIVE WebStartTimer(_, _, _, _)
@@ -1512,6 +1518,7 @@ RECURSIVE WebDelay(_)
 RECURSIVE WebClearTimer(_, _)
 RECURSIVE Window_clearTimeout(_, _, _)
 RECURSIVE Window_clearInterval(_, _, _)
+RECURSIVE WebFrameLater(_)
 RECURSIVE AnimationFrameProvider_requestAnimationFrame(_, _, _)
 RECURSIVE AnimationFrameProvider_cancelAnimationFrame(_, _, _)
 RECURSIVE WebRunFrames(_, _)
@@ -4892,6 +4899,7 @@ RECURSIVE NetHold(_, _)
 RECURSIVE NetFetch(_, _)
 RECURSIVE NetVerified(_, _)
 RECURSIVE NetFiltered(_, _)
+RECURSIVE NetIsOwnBlob(_, _, _)
 RECURSIVE NetMain(_, _)
 RECURSIVE NetScheme(_, _)
 RECURSIVE NetRange(_)
@@ -26535,12 +26543,12 @@ WebStringKinds == {"DOMString", "USVString", "ByteString", "enum"}
 WebNumericKinds == {"integer", "float"}
 ScriptPlain == [url |-> Absent, base |-> Absent, isMuted |-> FALSE, credentials |-> N("same-origin"), policy |-> <<>>]
 WebAgentStart ==
-  [isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, locks |-> [held |-> <<>>, queue |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, handles |-> <<>>, nextHandle |-> 1, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
+  [isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
    isReporting |-> FALSE, leaving |-> 0, hasForeign |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, isFocusShown |-> TRUE, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, script |-> ScriptPlain, scripts |-> <<>>, parsed |-> <<>>, evalFile |-> 0, loadError |-> <<>>, loadEnd |-> 0, random |-> Absent, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
    backup |-> <<>>, isBackupRunning |-> FALSE, hasObservers |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, cookies |-> <<>>, preflights |-> <<>>, hostStore |-> <<>>, netDelay |-> 0, isHeld |-> FALSE, hasForms |-> FALSE, hasMirrors |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
 CspNone == [list |-> <<>>, self |-> Absent]
 WebPageStart ==
-  [worker |-> Absent, currentEvent |-> Undefined, document |-> Null, selected |-> Null, hasSelectionTask |-> FALSE, focused |-> Null, name |-> EmptyStr,
+  [worker |-> Absent, handles |-> <<>>, nextHandle |-> 1, currentEvent |-> Undefined, document |-> Null, selected |-> Null, hasSelectionTask |-> FALSE, focused |-> Null, name |-> EmptyStr,
    delays |-> {}, deferred |-> <<>>, ordered |-> <<>>, modules |-> <<>>, importMap |-> [imports |-> <<>>, scopes |-> <<>>, integrity |-> <<>>], resolved |-> {}, currentScript |-> Null, container |-> Null, opener |-> Null, isInitial |-> TRUE, isClosed |-> FALSE, entries |-> <<>>, entry |-> 1, shownState |-> Null, iteratorPrototypes |-> <<>>, born |-> 0, steps |-> [start |-> PosZero], resources |-> <<>>, idle |-> <<>>, nextIdle |-> 1, created |-> Absent, rejected |-> <<>>, outstanding |-> <<>>,
    run |-> 0, activated |-> Absent, was |-> Null, step |-> 0, first |-> 0, lost |-> {}, navigation |-> 0, isLoaded |-> FALSE, isShowing |-> FALSE, isUnloading |-> FALSE, isClosing |-> FALSE,
    isOpened |-> FALSE, isPopup |-> FALSE, bounds |-> Absent, flags |-> {}, origin |-> Absent, domain |-> Absent, isSecure |-> FALSE,
@@ -38130,7 +38138,8 @@ WebRealm(s, scope) ==
       s0 == [s EXCEPT !.objs = HeapAppendFrom(@, objects, 1), !.realm = realm, !.realms[s.realmId].intrinsics = realm]
       global == Intrinsic(s0, "GlobalObject")
       interface == IF scope = "Window" THEN scope ELSE scope \o "GlobalScope"
-      s1 == SetO(s0, global, [O(s0, global) EXCEPT !.proto = Intrinsic(s0, "Web" \o interface \o "Prototype"), !.class = "immutableProto",
+      \* The realm of a plain script has the host's setTimeout, which would hide a worker's inherited one.
+      s1 == SetO(s0, global, [DropProp(O(s0, global), SV("setTimeout")) EXCEPT !.proto = Intrinsic(s0, "Web" \o interface \o "Prototype"), !.class = "immutableProto",
                                                    !.slots = [iface |-> interface, page |-> s.realmId, listeners |-> <<>>, handlers |-> <<>>] @@ @])
       made == WebHideNames(WebInheritOwn(AddWebProperties(AddWebGlobals(s1, 1, Len(WebInterfaces)), 1, Len(WebRealmMembers)), 1), WebHiddenNames[scope])
       own == O(made, Intrinsic(made, "WebOwn" \o interface))
@@ -38144,6 +38153,7 @@ WebPutProps(o, from, keys, i) == IF i > Len(keys) THEN o ELSE WebPutProps(PutPro
 WebRunWorkerTask(s, task) == WebStopWhere("a worker without Worker.tla")
 WebLeaveWorkers(s, id) == s
 WebFailWorker(s, v, fields) == WebStopWhere("a worker without Worker.tla")
+WebIsBroken(code, text) == FALSE
 WebAgent(s) == Obj(s.realms[1].intrinsics["WebAgent"])
 WebState(s) == O(s, WebAgent(s)).slots
 SetWebState(s, slots) == SetO(s, WebAgent(s), [O(s, WebAgent(s)) EXCEPT !.slots = slots @@ @])
@@ -39106,9 +39116,13 @@ WebReport(s, v) ==
   LET script == WebState(s).script
       isHostError == IsObject(v) /\ "hostMessage" \in DOMAIN O(s, v).slots
       message == N("Uncaught ") \o (IF isHostError THEN ThrownNameUnits(ThrownName(s, v)) ELSE DescribeThrown(s, v).message)
-      line == IntV(IF WebState(s).depth > 0 \/ IsObject(v) THEN 1 ELSE 0)
+      at == WebThrownAt(s, v)
+      line == IntV(IF at # <<>> THEN at[3] ELSE IF WebState(s).depth > 0 \/ IsObject(v) THEN 1 ELSE 0)
+      column == IF at # <<>> THEN IntV(at[4]) ELSE line
+      own == IF script.url = Absent THEN WebWriteUrl(WebPageUrl(s)) ELSE script.url
+      file == WebFileAt(at, own)
       fields == IF script.isMuted THEN [message |-> SV("Script error."), filename |-> EmptyStr, lineno |-> IntV(0), colno |-> IntV(0), error |-> Null]
-                ELSE [message |-> Str(message), filename |-> Str(IF script.url = Absent THEN WebWriteUrl(WebPageUrl(s)) ELSE script.url), lineno |-> line, colno |-> line, error |-> v]
+                ELSE [message |-> Str(message), filename |-> Str(file), lineno |-> line, colno |-> column, error |-> v]
   IN WebReportFields(s, v, fields)
 WebReportFields(s, v, fields) ==
   LET Keep(state) == SetWebState(state, [errors |-> Append(WebState(state).errors, v)]) IN
@@ -39184,8 +39198,21 @@ WebRandom(s) ==
   LET next == NumRem(NumMul(WebState(s).random, NumFromInt(16807)), NumFromInt(2147483647)) IN Ok(SetWebState(s, [random |-> next]), Num(NumDivide(next, NumFromInt(2147483647))))
 WebEnterScript(s) == SetWebState(s, [depth |-> WebState(s).depth + 1])
 WebLeaveScript(r) ==
-  LET s == SetWebState(r.s, [depth |-> WebState(r.s).depth - 1])
-  IN [r EXCEPT !.s = WebCheckpoint(s)]
+  LET s == WebCheckpoint(SetWebState(r.s, [depth |-> WebState(r.s).depth - 1]))
+  IN [r EXCEPT !.s = IF r.c.type = "throw" THEN WebNoteThrow(s, r.c) ELSE s]
+WebNoteThrow(s, c) == SetWebState(s, [thrown |-> IF c.target = Empty THEN Absent ELSE [value |-> c.value, at |-> c.target.site]])
+WebThrownAt(s, v) ==
+  LET thrown == WebState(s).thrown
+      isTraced == IsObject(v) /\ (IF IsObject(v) THEN "trace" \in DOMAIN O(s, v).slots ELSE FALSE)
+      trace == O(s, v).slots.trace
+      places == SelectSeq(WalkFrames(s, trace, trace.callers, TraceTop(trace), TraceFrames(trace, FALSE)).positions, LAMBDA pos : pos # <<>>)
+  IN IF (IF thrown = Absent THEN FALSE ELSE SameValue(thrown.value, v)) THEN thrown.at
+     ELSE IF ~isTraced THEN <<>> ELSE IF "dropped" \in DOMAIN trace \/ places = <<>> THEN <<>> ELSE places[1]
+WebCalledAt(s) ==
+  LET Find(frame) == IF frame = Null THEN <<>> ELSE IF frame.site # <<>> THEN frame.site ELSE Null
+      first == Find(s.callers)
+  IN IF first = Null THEN Find(s.callers.next) ELSE first
+WebFileAt(pos, default) == IF pos = <<>> THEN default ELSE LET file == HostFileLocation(PositionFile(pos)) IN IF file = Empty THEN default ELSE file
 WebCheckpoint(s) ==
   IF WebState(s).depth > 0 \/ WebState(s).isCheckpoint THEN s
   ELSE WebNotifyRejected(SetWebState(WebRunJobs(SetWebState(s, [isCheckpoint |-> TRUE])), [isCheckpoint |-> FALSE]))
@@ -39245,16 +39272,17 @@ WebAddTimer(s, delay, task) ==
      ELSE [s |-> SetWebState(id.s, [tasks |-> Append(SubSeq(state.tasks, 1, earlier), timer) \o later]), v |-> id.v]
 WebSetTimer(s, handler, delay, args, isRepeating, previous) ==
   LET state == WebState(s)
-      handle == IF previous = Absent THEN state.nextHandle ELSE previous
+      page == WebPage(s)
+      handle == IF previous = Absent THEN page.nextHandle ELSE previous
       floor == IF delay.k = "int" /\ delay.i < 0 THEN 0 ELSE delay.i
       wait == IF state.nesting > 5 /\ floor < 4 THEN 4 ELSE floor
       task == [kind |-> "timer", handle |-> handle, handler |-> handler, args |-> args, delay |-> delay, isRepeating |-> isRepeating, script |-> state.script]
       added == WebAddTimer(s, NumFromInt(wait), task)
-      s1 == SetWebState(added.s, [handles |-> (handle :> added.v) @@ state.handles,
-                                  nextHandle |-> IF previous = Absent THEN handle + 1 ELSE state.nextHandle])
+      s1 == SetWebPage(added.s, [handles |-> (handle :> added.v) @@ page.handles, nextHandle |-> IF previous = Absent THEN handle + 1 ELSE page.nextHandle])
   IN Ok(s1, IntV(handle))
-Window_setTimeout(s, this, a) == WebStartTimer(s, a, N("Window setTimeout"), FALSE)
-Window_setInterval(s, this, a) == WebStartTimer(s, a, N("Window setInterval"), TRUE)
+WebTimerSink(s, name) == (IF WebPage(s).worker = Absent THEN N("Window ") ELSE N("WorkerGlobalScope ")) \o name
+Window_setTimeout(s, this, a) == WebStartTimer(s, a, WebTimerSink(s, N("setTimeout")), FALSE)
+Window_setInterval(s, this, a) == WebStartTimer(s, a, WebTimerSink(s, N("setInterval")), TRUE)
 WebStartTimer(s, a, sink, isRepeating) ==
   LET code == TrustString(s, s.realmId, "TrustedScript", a[1], sink)
       may == CspCompile(code.s, Val(code).value)
@@ -39262,18 +39290,21 @@ WebStartTimer(s, a, sink, isRepeating) ==
      ELSE IF IsAbrupt(may) THEN Ok(may.s, IntV(0)) ELSE WebSetTimer(may.s, Val(code), WebDelay(a[2]), a[3], isRepeating, Absent)
 WebDelay(v) == IF v = Absent THEN NumFromInt(0) ELSE v.value
 WebClearTimer(s, v) ==
-  LET handles == WebState(s).handles
+  LET handles == WebPage(s).handles
       cleared == {handle \in DOMAIN handles : v # Absent /\ v = IntV(handle)}
   IN IF cleared = {} THEN Ok(s, Undefined) ELSE
      LET order == handles[CHOOSE handle \in cleared : TRUE]
          tasks == WebState(s).tasks
-     IN Ok(SetWebState(s, [handles |-> [handle \in DOMAIN handles \ cleared |-> handles[handle]],
-                           tasks |-> SelectSeq(tasks, LAMBDA timer : timer.order # order)]), Undefined)
+     IN Ok(SetWebState(SetWebPage(s, [handles |-> [handle \in DOMAIN handles \ cleared |-> handles[handle]]]),
+                          [tasks |-> SelectSeq(tasks, LAMBDA timer : timer.order # order)]), Undefined)
 Window_clearTimeout(s, this, a) == WebClearTimer(s, a[1])
 Window_clearInterval(s, this, a) == WebClearTimer(s, a[1])
+WebFrameLater(s) ==
+  IF \E i \in DOMAIN WebState(s).tasks : WebState(s).tasks[i].task.kind = "frame" THEN s
+  ELSE WebAddTimer(s, NumFromInt(16 - (WebState(s).time % 16)), [kind |-> "frame"]).s
 AnimationFrameProvider_requestAnimationFrame(s, this, a) ==
   LET state == WebState(s)
-      s1 == IF state.frames = <<>> THEN WebAddTimer(s, NumFromInt(16 - (state.time % 16)), [kind |-> "frame"]).s ELSE s
+      s1 == WebFrameLater(s)
   IN Ok(SetWebState(s1, [frames |-> Append(state.frames, [handle |-> state.nextFrame, callback |-> a[1]]), nextFrame |-> state.nextFrame + 1]), IntV(state.nextFrame))
 AnimationFrameProvider_cancelAnimationFrame(s, this, a) ==
   Ok(SetWebState(s, [frames |-> SelectSeq(WebState(s).frames, LAMBDA frame : IntV(frame.handle) # a[1])]), Undefined)
@@ -39285,7 +39316,7 @@ WebRunFrames(s, last) ==
 WebRunFrameTask(s) ==
   LET last == WebState(s).nextFrame
       s1 == WebRunFrames(s, last)
-  IN IF WebState(s1).frames = <<>> THEN s1 ELSE WebAddTimer(s1, NumFromInt(16), [kind |-> "frame"]).s
+  IN IF WebState(s1).frames = <<>> THEN s1 ELSE WebFrameLater(s1)
 WebLoadLater(s, task) ==
   LET IsWait(timer) == timer.task.kind = "load" /\ WebPageAt(s, timer.page).delays # {}
       others == SelectSeq(WebState(s).tasks, LAMBDA timer : ~IsWait(timer))
@@ -39361,10 +39392,10 @@ WebRunTask(s, timer) ==
              r == WebLeaveScript(IF isText THEN EvalScript(begun, task.handler) ELSE Call(begun, task.handler, Intrinsic(s, "GlobalObject"), task.args))
              ended == IF r.c.type # "throw" THEN r.s ELSE IF isText THEN WebReport(r.s, r.c.value) ELSE WebReportFor(r.s, task.handler, r.c.value)
              s1 == SetWebState(ended, [script |-> WebState(s).script])
-             handles == WebState(s1).handles
+             handles == WebPage(s1).handles
          IN CASE task.handle \notin DOMAIN handles \/ handles[task.handle] # timer.order -> s1
               [] task.isRepeating -> WebSetTimer(s1, task.handler, task.delay, task.args, TRUE, task.handle).s
-              [] OTHER -> SetWebState(s1, [handles |-> [handle \in DOMAIN handles \ {task.handle} |-> handles[handle]]])
+              [] OTHER -> SetWebPage(s1, [handles |-> [handle \in DOMAIN handles \ {task.handle} |-> handles[handle]]])
 WebRunTasks(s) ==
   LET s1 == WebCheckpoint(s)
       tasks == WebState(s1).tasks
@@ -45536,7 +45567,7 @@ WebExecuteScript(s, element, code) ==
       Ignore(t, n) == IF code = Absent THEN t ELSE SetSlots(t, doc, [ignoring |-> WebSlotOr(t, doc, "ignoring", 0) + n])
       s1 == WebEnterScript(SetWebPage(SetWebState(Ignore(s, 1), [scriptPage |-> s.realmId, script |-> script]), [currentScript |-> IF isModule THEN Null ELSE IF WebIsShadowRoot(s, WebRoot(s, element)) THEN Null ELSE element]))
       r == IF isModule THEN ScriptRunModule(s1, code.result) ELSE IF code = Absent THEN EvalScript(s1, Str(TrustScriptText(s1, element))) ELSE IF code.at = 0 THEN EvalScript(s1, Str(code.text)) ELSE WebRunScript(s1, code.at)
-      left == WebLeaveScript([r EXCEPT !.s = IF r.c.type = "throw" THEN WebReport(r.s, r.c.value) ELSE r.s])
+      left == WebLeaveScript([r EXCEPT !.s = IF r.c.type = "throw" THEN WebReport(WebNoteThrow(r.s, r.c), r.c.value) ELSE r.s])
       s2 == SetWebPage(SetWebState(Ignore(left.s, -1), [scriptPage |-> page, script |-> WebState(s).script]), [currentScript |-> old])
       isExternal == code # Absent /\ WebFlag(s, element, "isExternal")
   IN IF ~WebIsActive(s, doc) \/ WebSlotOr(s, element, "preparedIn", doc) # doc THEN s ELSE IF isFailed THEN WebFire(s, element, N("error")).s
@@ -51468,6 +51499,7 @@ NetFiltered(q, r) ==
       isEmpty == q.method = N("HEAD") \/ r.status \in {101, 103, 204, 205, 304}
   IN IF r.kind \in {"opaque", "opaqueredirect"} THEN [r EXCEPT !.status = 0, !.text = <<>>, !.list = <<>>, !.bytes = Absent, !.urls = IF r.kind = "opaque" THEN <<>> ELSE @]
      ELSE [r EXCEPT !.list = SelectSeq(@, IsOpen), !.bytes = IF isEmpty THEN Absent ELSE @]
+NetIsOwnBlob(s, url, origin) == LET entry == BlobUrlEntry(s, url) IN IF entry = Absent \/ origin.scheme # N("opaque") THEN FALSE ELSE NavSameOrigin(NavOriginAt(s, entry.page), origin)
 NetMain(state, asked) ==
   LET checked == CspRequest(state, asked)
       s == checked.s
@@ -51478,7 +51510,7 @@ NetMain(state, asked) ==
       isUnsafe == q.isUpload \/ q.method \notin {N("GET"), N("HEAD"), N("POST")} \/ NetUnsafeNames(q.list) # <<>>
       isMixed == NetIsHttp(url) /\ q.origin.scheme = N("https") /\ ~NetIsSafeOrigin(url)
   IN CASE checked.isBlocked \/ (NetIsHttp(url) /\ (FetchHasBadPort(url) \/ isMixed)) -> NetFail(s)
-       [] url.scheme = N("data") \/ q.mode = N("navigate") \/ (q.taint = "basic" /\ NetIsSame(url, q.origin)) -> NetScheme(s, [q EXCEPT !.taint = "basic"])
+       [] url.scheme = N("data") \/ q.mode = N("navigate") \/ (q.taint = "basic" /\ (NetIsSame(url, q.origin) \/ NetIsOwnBlob(s, url, q.origin))) -> NetScheme(s, [q EXCEPT !.taint = "basic"])
        [] q.mode = N("same-origin") -> NetFail(s)
        [] q.mode = N("no-cors") -> IF q.redirect # N("follow") THEN NetFail(s) ELSE NetScheme(s, [q EXCEPT !.taint = "opaque"])
        [] ~NetIsHttp(url) -> NetFail(s)
@@ -53848,7 +53880,7 @@ NavScript(begun, task) ==
       source == WebUtf8Decode(WebPercentDecode(WebFrom(WebWriteUrl(turned.url), 12)))
       isAllowed == NavSameOrigin(from.origin, WebOriginUrl(s)) /\ NavCanScript(s) /\ ~checked.isBlocked
       ran == EvalScript(WebEnterScript(SetWebPage(s, [navigation |-> 0])), Str(source))
-      left == WebLeaveScript([ran EXCEPT !.s = IF ran.c.type = "throw" THEN WebReport(ran.s, ran.c.value) ELSE ran.s])
+      left == WebLeaveScript([ran EXCEPT !.s = IF ran.c.type = "throw" THEN WebReport(WebNoteThrow(ran.s, ran.c), ran.c.value) ELSE ran.s])
       isString == ran.c.type # "throw" /\ (IF ran.c.type = "throw" THEN FALSE ELSE IsString(Val(ran)))
       url == WebDocumentUrl(left.s, page.document)
       shown == [url |-> url, how |-> [task.how EXCEPT !.isReplacing = TRUE, !.from = [from EXCEPT !.base = WebBaseUrl(s, page.document)]], navigation |-> 0, csp |-> page.csp, r |-> [list |-> <<>>, referrer |-> Val(Document_get_referrer(s, page.document)).value]]
@@ -54725,7 +54757,7 @@ ScriptQuery(s, url, options) ==
    redirect |-> N("follow"), referrer |-> options.referrer, policy |-> IF options.policy = <<>> THEN NetPagePolicy(s) ELSE options.policy, destination |-> options.destination, integrity |-> options.integrity,
    keepalive |-> FALSE, origin |-> WebOriginUrl(s), taint |-> "basic", isTainted |-> FALSE, isUntimed |-> FALSE, isPassword |-> FALSE, isUpload |-> FALSE, count |-> 0, inFlight |-> 0] @@ CspTrust(options)
 ScriptGet(s, url, options, start) ==
-  LET got == NetFetch(SetWebState(s, [netDelay |-> 0]), ScriptQuery(s, url, options))
+  LET got == NetFetch(SetWebState(s, [netDelay |-> 0, isHeld |-> FALSE]), [waited |-> WebFieldOr(options, "waited", 0)] @@ ScriptQuery(s, url, options))
       isError == got.r.kind = "error"
       inner == IF isError THEN Absent ELSE got.r.inner
       rest == IF isError THEN Absent ELSE WebFieldOr(got.r, "rest", Absent)
@@ -55243,21 +55275,21 @@ CspReport(s, policy, directive, resource, element, sample) ==
   LET script == WebState(s).script
       isRunning == WebState(s).depth > 0
       violation == [policy |-> policy, directive |-> directive, resource |-> resource, element |-> element, sample |-> IF Len(sample) > 40 THEN SubSeq(sample, 1, 40) ELSE sample,
-                    source |-> IF ~isRunning THEN Absent ELSE CspStrippedUnits(IF script.url = Absent THEN WebWriteUrl(WebPageUrl(s)) ELSE script.url),
+                    at |-> IF isRunning THEN WebCalledAt(s) ELSE <<>>, source |-> IF ~isRunning THEN Absent ELSE CspStrippedUnits(IF script.url = Absent THEN WebWriteUrl(WebPageUrl(s)) ELSE script.url),
                     url |-> CspStripped(WebPageUrl(s)), isSilent |-> FALSE]
   IN WebAddTimer(s, NumFromInt(0), [kind |-> "violation", violation |-> violation]).s
 CspRefuse(s, policy, url) ==
-  LET violation == [policy |-> policy, directive |-> N("frame-ancestors"), resource |-> CspStripped(url), element |-> Null, sample |-> <<>>, source |-> Absent, url |-> CspStripped(url), isSilent |-> TRUE]
+  LET violation == [policy |-> policy, directive |-> N("frame-ancestors"), resource |-> CspStripped(url), element |-> Null, sample |-> <<>>, source |-> Absent, at |-> <<>>, url |-> CspStripped(url), isSilent |-> TRUE]
   IN WebAddTimer(s, NumFromInt(0), [kind |-> "violation", violation |-> violation]).s
 CspRun(s, violation) ==
   LET doc == WebPage(s).document
       element == violation.element
       isInside == element # Null /\ (IF element = Null THEN FALSE ELSE WebIsConnected(s, element) /\ O(s, element).slots.doc = doc)
-      place == IntV(IF violation.source = Absent THEN 0 ELSE 1)
+      at == violation.at
       fields == [documentURI |-> Str(violation.url), referrer |-> Str(CspStrippedUnits(Val(Document_get_referrer(s, doc)).value)), blockedURI |-> Str(violation.resource),
                  effectiveDirective |-> Str(violation.directive), violatedDirective |-> Str(violation.directive), originalPolicy |-> Str(violation.policy.text),
                  disposition |-> IF violation.policy.isEnforced THEN SV("enforce") ELSE SV("report"), sourceFile |-> Str(IF violation.source = Absent THEN <<>> ELSE violation.source),
-                 statusCode |-> IntV(WebPage(s).status), lineNumber |-> place, columnNumber |-> place, sample |-> Str(violation.sample), bubbles |-> True, composed |-> True]
+                 statusCode |-> IntV(WebPage(s).status), lineNumber |-> IntV(IF at # <<>> THEN at[3] ELSE IF violation.source = Absent THEN 0 ELSE 1), columnNumber |-> IntV(IF at # <<>> THEN at[4] ELSE IF violation.source = Absent THEN 0 ELSE 1), sample |-> Str(violation.sample), bubbles |-> True, composed |-> True]
       fired == IF violation.isSilent THEN s ELSE WebFireWith(s, IF isInside THEN element ELSE doc, "SecurityPolicyViolationEvent", N("securitypolicyviolation"), fields).s
       places == CspRule(violation.policy, N("report-uri"))
       group == CspRule(violation.policy, N("report-to"))
