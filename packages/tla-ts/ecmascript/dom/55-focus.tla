@@ -1,6 +1,6 @@
 \* Focus (HTML §6.6). The agent's focused is the element whose document's focused area it is, or
-\* Null for the viewport, and isFocusShown whether :focus-visible matches it. The page has system
-\* focus. No input reaches a page here but its own calls, so script's focus is always visible.
+\* Null for the viewport, and isFocusShown whether :focus-visible matches it. The agent's front is the
+\* top page whose window has the system focus, or 0.
 WebFlatParent(s, node) ==
   LET slot == WebLink(s, node, "assigned")
       parent == WebLink(s, node, "parent")
@@ -22,15 +22,16 @@ WebIsFocusable(s, element) ==
       isIndexed == text # Absent /\ LET n == WebParseInteger(text) IN n # Absent /\ n.k = "int"
       isNative == CASE WebIsLink(s, element) -> WebLinkHref(s, element) # Absent
                     [] WebIsHtml(s, element, {N("input")}) -> WebLower(WebAttrOr(s, element, N("type"), N("text"))) # N("hidden")
-                    [] WebIsHtml(s, element, {N("button"), N("select"), N("textarea"), N("iframe")}) -> TRUE
+                    [] WebIsHtml(s, element, {N("button"), N("select"), N("textarea"), N("iframe"), N("dialog")}) -> TRUE
                     [] WebIsHtml(s, element, {N("summary")}) -> Val(HTMLOrSVGOrMathMLElement_get_tabIndex(s, element)) = IntV(0)
                     [] OTHER -> WebIsEditingHost(s, element)
-  IN (isIndexed \/ isNative) /\ ~WebIsBlocked(s, element) /\ ~WebIsDisabled(s, element) /\ WebIsRendered(s, element) /\ ~WebIsInert(s, element)
+  IN (isIndexed \/ isNative) /\ ~WebIsBlocked(s, element) /\ ~WebIsDisabled(s, element) /\ (IF WebIsHtml(s, element, {N("area")}) THEN MapIsShown(s, element) ELSE WebIsRendered(s, element)) /\ ~WebIsInert(s, element) /\ (WebIsHtml(s, element, {N("area")}) \/ FocusIsVisible(s, element))
+FocusIsVisible(s, element) == LET ready == CssReady(s, element) IN CssComputed(ready.s, ready.cx, LayoutTarget(element), N("visibility")) = N("visible")
 \* The focusable area of an element (§6.6.4), which a shadow host may delegate, or Null.
 WebDelegates(s, element) == LET shadow == WebShadowOf(s, element) IN shadow # Null /\ O(s, shadow).slots.delegates = True
 WebFocusArea(s, element) ==
   LET shadow == WebShadowOf(s, element) IN
-  IF WebDelegates(s, element) THEN IF WebPage(s).focused # Null /\ WebIsIncludingAncestor(s, shadow, WebPage(s).focused) THEN Null ELSE WebFocusDelegate(s, shadow)
+  IF WebDelegates(s, element) THEN IF WebFocusedOf(s, element) # Null /\ WebIsIncludingAncestor(s, shadow, WebFocusedOf(s, element)) THEN WebFocusedOf(s, element) ELSE WebFocusDelegate(s, shadow)
   ELSE IF WebIsFocusable(s, element) THEN element ELSE Null
 WebFocusDelegate(s, shadow) ==
   LET nodes == SelectSeq(WebInclusiveDescendants(s, shadow), LAMBDA x : WebIs(s, x, "Element"))
@@ -40,38 +41,106 @@ WebFocusDelegate(s, shadow) ==
 
 WebFireFocus(s, target, type, related, bubbles) ==
   WebFireWith(s, target, "FocusEvent", type, [relatedTarget |-> related, bubbles |-> bubbles, composed |-> True, view |-> Intrinsic(s, "GlobalObject")]).s
-\* Moves the focus to an element or Null, with the events of the focus update steps, and focusout
-\* and focusin as browsers order them (UI Events §3.3.2).
+\* A focus chain (§6.6.4) is of entries [id, node], from what has the focus out to the top page, whose node is Null for a page's document.
+FocusAbove(s, id) ==
+  LET container == WebPageAt(s, id).container
+      outer == IF container = Null THEN 0 ELSE WebPageOfNode(s, container)
+  IN <<[id |-> id, node |-> Null]>> \o (IF outer = 0 THEN <<>> ELSE <<[id |-> outer, node |-> container]>> \o FocusAbove(s, outer))
+FocusChain(s, id, node) == (IF node = Null THEN <<>> ELSE <<[id |-> id, node |-> node]>>) \o FocusAbove(s, id)
+FocusNow(s, top) == IF top = 0 THEN <<>> ELSE LET at == UserFocus(s, top) IN FocusChain(s, at.id, at.focused)
+FocusOuter(chain) == IF chain = <<>> THEN Null ELSE chain[Len(chain)].node
+\* Tells the entries of a chain that they lose the focus, or that they get it. Those who listen may move it meanwhile, which ends that.
+FocusBlurred(s, chain, to) ==
+  LET Tell(acc, i) ==
+        LET entry == chain[i]
+            related == IF i = Len(chain) /\ entry.node # Null THEN to ELSE Null
+            Blur(t) == [s |-> IF entry.node = Null THEN WebFireFocus(t, WebWindowAt(t, entry.id), N("blur"), Null, False)
+                              ELSE WebFireFocus(WebFireFocus(WebChangeOnBlur(t, entry.node), entry.node, N("blur"), related, False), entry.node, N("focusout"), related, True)]
+        IN IF WebPageAt(acc, entry.id).isClosed THEN acc ELSE WebInPage(acc, entry.id, Blur).s
+  IN WebFold(Tell, s, [i \in DOMAIN chain |-> i] \o <<>>)
+FocusGained(s, chain, top, from) ==
+  LET Tell(acc, i) ==
+        LET entry == chain[Len(chain) + 1 - i]
+            related == IF i = 1 /\ entry.node # Null THEN from ELSE Null
+            placed == IF entry.node = Null THEN acc.s ELSE SetWebPageAt(acc.s, entry.id, [focused |-> entry.node])
+            now == FocusNow(placed, top)
+            HasLeft(t) == WebPageAt(t, entry.id).isClosed \/ FocusNow(t, top) # now
+            Focus(t) ==
+              LET told == WebFireFocus(t, IF entry.node = Null THEN WebWindowAt(t, entry.id) ELSE entry.node, N("focus"), related, False)
+              IN [s |-> IF entry.node = Null \/ HasLeft(told) THEN told ELSE WebFireFocus(told, entry.node, N("focusin"), related, True)]
+            done == WebInPage(placed, entry.id, Focus).s
+        IN IF acc.isOver THEN acc ELSE [s |-> done, isOver |-> HasLeft(done)]
+  IN WebFold(Tell, [s |-> s, isOver |-> FALSE], [i \in DOMAIN chain |-> i] \o <<>>).s
+\* Moves the focus to an element of the current page, or to its viewport for Null, with the focus update steps, and with focusout and
+\* focusin as browsers order them (UI Events §3.3.2). A window without the system focus hears of none of it.
 WebMoveFocus(s, to) ==
-  LET from == WebPage(s).focused
+  LET id == s.realmId
+      top == WebTopPage(s, id)
+      was == FocusNow(s, top)
+      goal == FocusChain(s, id, to)
+      least == LayoutMin(Len(was), Len(goal))
+      same == CHOOSE k \in 0..least : (\A i \in 0..(k - 1) : was[Len(was) - i] = goal[Len(goal) - i]) /\ (k = least \/ (IF k = least THEN TRUE ELSE was[Len(was) - k] # goal[Len(goal) - k]))
+      old == SubSeq(was, 1, Len(was) - same)
+      new == SubSeq(goal, 1, Len(goal) - same)
       nav == NaviOf(s)
-      s1 == SetWebPage(IF nav = Null THEN s ELSE NaviSet(s, nav, [isFocusMoved |-> TRUE]), [focused |-> Null])
-      s2 == IF from = Null THEN s1 ELSE WebFireFocus(WebChangeOnBlur(s1, from), from, N("blur"), to, False)
-      s3 == IF from = Null THEN s2 ELSE WebFireFocus(s2, from, N("focusout"), to, True)
-      s4 == WebFocusFrame(SetWebPage(s3, [focused |-> to]), TRUE)
-      s5 == WebFireFocus(s4, to, N("focus"), from, False)
-  IN IF from = to THEN s ELSE IF WebPage(s3).focused # Null THEN s3 ELSE IF to = Null THEN WebFocusFrame(s3, FALSE)
-     ELSE IF WebPage(s5).focused # to THEN s5 ELSE WebFireFocus(s5, to, N("focusin"), from, True)
-\* The focus of the page that embeds the current one is then the frame, or is lost with it.
-WebFocusFrame(s, isFocused) ==
-  LET container == WebPage(s).container IN
-  IF container = Null THEN s ELSE
-  EnterRealm(WebFocusFrame(SetWebPage(EnterRealm(s, WebPageOfNode(s, container)), [focused |-> IF isFocused THEN container ELSE Null]), isFocused), s.realmId)
-\* A control's change event waits for its own user's edits, which no page here has.
-WebChangeOnBlur(s, element) == s
+      noted == IF nav = Null THEN s ELSE NaviSet(s, nav, [isFocusMoved |-> TRUE])
+      cleared == WebFold(LAMBDA acc, entry : SetWebPageAt(acc, entry.id, [focused |-> Null]), SetWebState(noted, [isFocusing |-> TRUE]), old)
+      blurred == FocusBlurred(cleared, old, FocusOuter(new))
+      quiet == WebFold(LAMBDA acc, entry : IF entry.node = Null THEN acc ELSE SetWebPageAt(acc, entry.id, [focused |-> entry.node]), cleared, new)
+  IN IF was = goal THEN s ELSE IF WebState(s).front # top THEN quiet
+     ELSE IF FocusNow(blurred, top) # SubSeq(was, Len(old) + 1, Len(was)) \/ WebPageAt(blurred, id).isClosed THEN blurred ELSE FocusGained(blurred, new, top, FocusOuter(old))
+\* Gives the system focus to a window, or to none for 0.
+FocusFront(s, top) ==
+  LET front == WebState(s).front
+      left == IF front = 0 THEN s ELSE IF WebPageAt(s, front).isClosed THEN s ELSE FocusBlurred(s, FocusNow(s, front), Null)
+      moved == SetWebState(left, [front |-> top])
+  IN IF front = top THEN s ELSE IF top = 0 THEN moved ELSE IF WebPageAt(moved, top).isClosed THEN moved ELSE FocusGained(moved, FocusNow(moved, top), top, Null)
+\* The window that comes to the front as one closes: its opener's, or the last one that is open.
+FocusBehind(s, gone) ==
+  LET opener == WebPageAt(s, gone).opener
+      from == IF opener = Null THEN 0 ELSE WebPageOf(s, opener)
+      opens == SelectSeq([id \in DOMAIN s.realms |-> id] \o <<>>, LAMBDA id : LET page == WebPageAt(s, id) IN ~page.isClosed /\ page.worker = Absent /\ page.container = Null)
+      next == IF from # 0 /\ (IF from = 0 THEN FALSE ELSE ~WebPageAt(s, from).isClosed) THEN WebTopPage(s, from) ELSE IF opens = <<>> THEN 0 ELSE opens[Len(opens)]
+  IN IF WebState(s).front # gone THEN s ELSE IF next = 0 THEN SetWebState(s, [front |-> 0]) ELSE FocusSoon(s, next)
+FocusSoon(s, top) == WebInPage(s, top, LAMBDA t : WebAddTimer(t, NumFromInt(0), [kind |-> "front", top |-> top])).s
 HTMLOrSVGOrMathMLElement_focus(s, this, a) == WebInPage(s, WebPageOfNode(s, this), LAMBDA t : WebFocusOn(t, this, a))
 WebFocusOn(s, this, a) ==
   LET area == IF WebIsActive(s, WebRootHost(s, this)) THEN WebFocusArea(s, this) ELSE Null
-      isShown == ~("focusVisible" \in DOMAIN a[1] /\ a[1]["focusVisible"] = False)
-  IN Ok(IF area = Null THEN s ELSE WebMoveFocus(SetWebState(s, [isFocusShown |-> isShown]), area), Undefined)
+      now == WebPage(s).focused
+      isShown == IF "focusVisible" \in DOMAIN a[1] THEN a[1]["focusVisible"] # False ELSE now = Null \/ WebState(s).isFocusShown \/ EditIsText(s, area) \/ WebIsEditingHost(s, area)
+      frame == IF area = Null THEN 0 ELSE WebFrameOf(s, area)
+      noted == SetWebPage(SetWebState(s, [isFocusShown |-> isShown]), [startAt |-> area])
+      isStill == IF "preventScroll" \in DOMAIN a[1] THEN a[1]["preventScroll"] = True ELSE FALSE
+      Shown(state) == IF isStill \/ WebPage(state).focused # area THEN state ELSE ViewShow(state, area, [block |-> "nearest", inline |-> "nearest", behavior |-> N("auto"), isNearest |-> FALSE]).s
+  IN Ok(IF area = Null THEN s ELSE IF area = now /\ frame = 0 THEN Shown(s) ELSE IF frame # 0 THEN WebInPage(noted, frame, LAMBDA t : [s |-> WebMoveFocus(t, Null)]).s ELSE WebFocusSelects(Shown(WebMoveFocus(noted, area)), area), Undefined)
+\* Where the selection goes as a script focuses what takes text: before a text control, or to the start of an editing host's text.
+WebFocusSelects(s, area) ==
+  LET doc == O(s, area).slots.doc
+      selected == WebPage(s).selected
+      isHost == WebIsEditingHost(s, area)
+      isWithin == IF selected = Null THEN FALSE ELSE WebIsInclusiveAncestor(s, area, O(s, selected).slots.start.node)
+      texts == SelectSeq(WebDescendants(s, area), LAMBDA node : WebIs(s, node, "Text"))
+      selection == WebSelection(s)
+      point == IF ~isHost THEN <<O(s, area).slots.parent, IntV(WebIndex(s, area))>> ELSE IF texts = <<>> THEN <<area, IntV(0)>> ELSE <<texts[1], IntV(0)>>
+  IN IF WebPage(s).focused # area \/ (~isHost /\ ~EditIsText(s, area)) \/ (isHost /\ isWithin) \/ WebRoot(s, area) # doc THEN s ELSE Selection_collapse(selection.s, Val(selection), point).s
 HTMLOrSVGOrMathMLElement_blur(s, this, a) == WebInPage(s, WebPageOfNode(s, this), LAMBDA t : WebBlurOn(t, this))
 WebBlurOn(s, this) ==
   LET from == WebPage(s).focused
       isMine == from # Null /\ (from = this \/ (WebDelegates(s, this) /\ WebIsIncludingAncestor(s, WebShadowOf(s, this), from)))
-  IN Ok(IF isMine THEN WebMoveFocus(s, Null) ELSE s, Undefined)
-Window_focus(s, this, a) == Ok(s, Undefined)
+  IN Ok(IF isMine THEN WebInPage(s, WebTopPage(s, s.realmId), LAMBDA t : [s |-> WebMoveFocus(t, Null)]).s ELSE s, Undefined)
+Window_focus(s, this, a) ==
+  LET id == WebPageOf(s, this)
+      top == WebTopPage(s, id)
+      moved == IF \E entry \in Range(FocusNow(s, top)) : entry.id = id THEN s ELSE WebInPage(s, id, LAMBDA t : [s |-> WebMoveFocus(t, Null)]).s
+  IN Ok(IF WebPageAt(s, id).isClosed THEN s ELSE IF top = id /\ WebState(s).front # id THEN FocusSoon(s, id) ELSE moved, Undefined)
 Window_blur(s, this, a) == Ok(s, Undefined)
-Document_hasFocus(s, this, a) == Ok(s, Bool(WebIsActive(s, this)))
+Document_hasFocus(s, this, a) ==
+  LET id == WebPageOf(s, this) IN Ok(s, Bool(id # 0 /\ WebIsActive(s, this) /\ (\E entry \in Range(FocusNow(s, WebState(s).front)) : entry.id = id)))
+\* What focus fixes up in a frame: a page whose focused element can't have the focus any longer loses it, which no event tells of (HTML §6.6.4).
+FocusFixed(s) ==
+  LET IsLost(id) == LET page == WebPageAt(s, id) IN IF page.isClosed \/ page.focused = Null THEN FALSE ELSE ~WebIsFocusable(s, page.focused) /\ ~FocusIsSummed(s, page.focused)
+      lost == SelectSeq([id \in DOMAIN s.realms |-> id] \o <<>>, IsLost)
+  IN IF WebState(s).isFocusing THEN WebFold(LAMBDA acc, id : SetWebPageAt(acc, id, [focused |-> Null]), s, lost) ELSE s
 \* The focus of a page whose focused element left it, which no event tells of.
 WebFocusRemoved(s, node) ==
   LET id == IF WebPageOfNode(s, node) = 0 THEN s.realmId ELSE WebPageOfNode(s, node)
@@ -89,7 +158,7 @@ WebMatchesFocus(s, node) ==
   LET focused == WebFocusedOf(s, node) IN
   focused # Null /\ (focused = node \/ (WebShadowOf(s, node) # Null /\ WebIsIncludingAncestor(s, WebShadowOf(s, node), focused)))
 WebHoldsFocus(s, node) == WebFocusedOf(s, node) # Null /\ WebHoldsFlat(s, node, WebFocusedOf(s, node))
-WebHoldsFlat(s, node, below) == IF below = Null THEN FALSE ELSE below = node \/ WebHoldsFlat(s, node, WebFlatParent(s, below))
+WebHoldsFlat(s, node, below) == IF below = Null THEN FALSE ELSE below = node \/ (~LayoutIsTop(s, below) /\ WebHoldsFlat(s, node, WebFlatParent(s, below)))
 
 \* innerText and outerText (HTML §3.2.7).
 HTMLElement_get_innerText(s, this) ==

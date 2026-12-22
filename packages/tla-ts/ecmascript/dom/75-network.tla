@@ -269,6 +269,7 @@ NetSend(s, q) ==
        [] answer.response # Absent -> IF answer.response.status = 0 THEN [s |-> cookied, r |-> [kind |-> "error", isDropped |-> TRUE]]
             ELSE IF (\E i \in DOMAIN answer.response.list : \E j \in DOMAIN answer.response.list[i][2] : answer.response.list[i][2][j] \in {0, 10, 13}) THEN NetFail(cookied) ELSE From(cached, IF isValidated THEN freshened ELSE answer.response)
        [] resource = Absent -> WebStopWhere("a fetch of " \o WebText(WebWriteUrlWithout(url)) \o ", which the page's host doesn't have")
+       [] resource.status = 0 -> NetFail(s)
        [] q.method \notin {N("GET"), N("HEAD")} \/ ~Missing(N("range")) -> WebStopWhere("a fetch that only a server's program can answer")
        [] OTHER -> LET file == WebAnswerFile(resource) IN From(s, [file EXCEPT !.list = IF resource.type = <<>> THEN @ ELSE Append(@, <<N("Content-Length"), IntUnits(Len(file.bytes))>>)])
 \* The HTTP cache (RFC 9111), whose entries are [site, url, names, response, at], where names are the request's fields that

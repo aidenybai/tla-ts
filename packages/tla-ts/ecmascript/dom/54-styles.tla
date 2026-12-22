@@ -62,6 +62,13 @@ CssTokenText(token) ==
     [] token.t = "block" -> <<token.v>> \o CssRawText(token.args) \o <<CssClosers[token.v]>> [] token.t = "string" -> CssStringText(token.v) [] token.t = "url" -> N("url(") \o token.v \o <<41>>
     [] token.t \in {"hash", "digits"} -> <<35>> \o token.v [] token.t = "char" -> <<token.v>> [] token.t = "percentage" -> token.raw \o <<37>> [] token.t = "dimension" -> token.raw \o token.v
     [] token.t = "number" -> token.raw [] token.t = "at" -> <<64>> \o token.v [] OTHER -> <<>>
+\* Four sides without those that repeat their opposites.
+CssSidesOf(list) ==
+  CASE Len(list) = 4 /\ list[4] = list[2] -> CssSidesOf(SubSeq(list, 1, 3)) [] Len(list) = 3 /\ list[3] = list[1] -> CssSidesOf(SubSeq(list, 1, 2)) [] Len(list) = 2 /\ list[2] = list[1] -> <<list[1]>> [] OTHER -> list
+CssSliced(parts) == LET IsFill(part) == part = CssWord(N("fill")) IN CssSidesOf(SelectSeq(parts, LAMBDA part : ~IsFill(part))) \o SelectSeq(parts, IsFill)
+\* The settings of font features, where on is 1 and left out, and off is 0.
+CssFeatures(parts) ==
+  LET Of(part) == IF part = CssWord(N("on")) \/ part = CssNumberOf(OneNum, <<>>) THEN <<>> ELSE IF part = CssWord(N("off")) THEN <<CssNumberOf(PosZero, <<>>)>> ELSE <<part>> IN ConcatMap(parts, Of)
 \* Drops what a longhand's shortest form leaves out.
 CssGenericFamilies ==
   {N("serif"), N("sans-serif"), N("cursive"), N("fantasy"), N("monospace"), N("system-ui"), N("math"), N("emoji"), N("fangsong"), N("ui-serif"), N("ui-sans-serif"), N("ui-monospace"), N("ui-rounded"), N("default")}
@@ -84,9 +91,11 @@ CssPaintOrder(parts) ==
   LET left == IF parts[1].v = N("fill") THEN N("stroke") ELSE N("fill") IN IF Len(parts) = 1 THEN parts ELSE IF parts[2].v = left THEN <<parts[1]>> ELSE SubSeq(parts, 1, 2)
 CssPathWith(parts, F(_)) == [i \in DOMAIN parts |-> IF parts[i].t = "function" THEN [parts[i] EXCEPT !.args = [k \in DOMAIN @ |-> [@[k] EXCEPT !.v = PathText(F(PathParse(@)))]]] ELSE parts[i]]
 CssShortest(name, parts) ==
+  IF name = N("font-feature-settings") THEN CssFeatures(parts) ELSE
   IF name = N("font-family") THEN [i \in DOMAIN parts |-> CssFamilyPart(parts[i])] ELSE
   IF name = <<100>> THEN CssPathWith(parts, LAMBDA list : list) ELSE
   IF name = N("paint-order") THEN CssPaintOrder(parts) ELSE
+  IF name \in {N("border-image-slice"), N("border-image-width"), N("border-image-outset")} THEN CssSliced(parts) ELSE
   IF name = N("stroke-dasharray") THEN LET sizes == SelectSeq(parts, LAMBDA part : part.t # "char") IN SvgJoin([i \in DOMAIN sizes |-> <<sizes[i]>>], <<[t |-> "char", v |-> 44]>>) ELSE
   IF name \in CssOpacities THEN [i \in DOMAIN parts |-> IF parts[i].t = "number" /\ parts[i].unit = <<37>> THEN CssNumberOf(NumDiv(parts[i].n, NumFromInt(100)), <<>>) ELSE parts[i]] ELSE
   LET isRepeat == name \in {N("background-repeat"), N("mask-repeat")}
@@ -108,7 +117,7 @@ CssSubOf(name, items, k) ==
       named == {items[i].name : i \in {j \in DOMAIN items : isNaming(j)}}
       others == SelectSeq(subs, LAMBDA sub : sub \notin named)
   IN IF isNaming(k) THEN items[k].name ELSE others[Cardinality({i \in 1..k : ~isNaming(i)})]
-CssGotTexts(names, got) == LET used == {k \in DOMAIN names : got[k] # Absent /\ names[k] # <<>>} IN [sub \in {names[k] : k \in used} |-> CssText(got[CHOOSE k \in used : names[k] = sub])]
+CssGotTexts(names, got) == LET used == {k \in DOMAIN names : got[k] # Absent /\ names[k] # <<>>} IN [sub \in {names[k] : k \in used} |-> CssText(CssShortest(sub, got[CHOOSE k \in used : names[k] = sub]))]
 CssCommas(ts) == CssSplit(ts, 1, 1, <<>>)
 CssSlashes(ts) ==
   LET at == {i \in DOMAIN ts : CssIsChar(ts, i, 47)} IN
@@ -144,6 +153,9 @@ CssShorthand(name, ts) ==
                 On(sub, word) == [name |-> sub, value |-> IF word \in words THEN N("auto") ELSE N("none")]
             IN IF CssAll(style.syntax, ts) = Absent THEN Absent ELSE [i \in DOMAIN subs |-> On(subs[i], SubSeq(subs[i], 16, Len(subs[i])))]
        [] name \in {N("animation"), N("transition"), N("background"), N("mask"), N("scroll-timeline"), N("view-timeline")} -> CssLayers(name, CssCommas(ts))
+       [] name = N("animation-range") -> CssRange(name, ts)
+       [] name = N("offset") -> CssOffset(name, slashes)
+       [] name = N("column-rule") -> CssGapRules(ts, subs)
        [] name = N("columns") ->
             LET first == CssGathered(items[1].items, slashes[1])
                 texts == CssGotTexts([k \in DOMAIN items[1].items |-> items[1].items[k].name], first)
@@ -213,8 +225,8 @@ CssBorderImage(name, ts) ==
             last == CHOOSE i \in at : \A j \in at : i >= j
         IN IF at = {} THEN <<parts>> ELSE IF first = last THEN <<SubSeq(parts, 1, first - 1), WebFrom(parts, first + 1)>> ELSE <<SubSeq(parts, 1, first - 1), SubSeq(parts, first + 1, last - 1), WebFrom(parts, last + 1)>>
       sized == Slashed(got[2])
-      Sized == [sub \in {subs[i + 1] : i \in {j \in DOMAIN sized : sized[j] # <<>>}} |-> CssText(sized[(CHOOSE i \in DOMAIN sized : subs[i + 1] = sub)])]
-      texts == (IF got[1] = Absent THEN <<>> ELSE subs[1] :> CssText(got[1])) @@ (IF got[2] = Absent THEN <<>> ELSE Sized) @@ (IF got[3] = Absent THEN <<>> ELSE subs[5] :> CssText(got[3]))
+      Sized == [sub \in {subs[i + 1] : i \in {j \in DOMAIN sized : sized[j] # <<>>}} |-> CssText(CssShortest(sub, sized[(CHOOSE i \in DOMAIN sized : subs[i + 1] = sub)]))]
+      texts == (IF got[1] = Absent THEN <<>> ELSE subs[1] :> CssText(got[1])) @@ (IF got[2] = Absent THEN <<>> ELSE Sized) @@ (IF got[3] = Absent THEN <<>> ELSE subs[5] :> CssText(CssShortest(subs[5], got[3])))
   IN IF got = Absent THEN Absent ELSE CssExpand(name, texts)
 CssFont(name, ts) ==
   LET group == WebStyles[name].syntax.items[1].items
@@ -423,6 +435,9 @@ CssShortText(name, values) ==
        [] name \in {N("animation"), N("transition"), N("background"), N("mask"), N("scroll-timeline"), N("view-timeline")} -> CssLayersText(name, values)
        [] name = N("border-image") -> CssBorderImageText(list)
        [] name = N("vertical-align") -> LET kept == SelectSeq(<<values[N("baseline-source")], values[N("alignment-baseline")], values[N("baseline-shift")]>>, LAMBDA value : value \notin {N("auto"), N("baseline"), N("0"), N("0px")}) IN IF kept = <<>> THEN N("baseline") ELSE SvgJoin(kept, <<32>>)
+       [] name = N("animation-range") -> CssRangeText(list)
+       [] name = N("offset") -> CssOffsetText(values)
+       [] name = N("column-rule") -> CssGapRulesText(list)
        [] name = N("columns") -> LET kept == SelectSeq(list, LAMBDA value : value # N("auto")) IN IF kept = <<>> THEN N("auto") ELSE SvgJoin(kept, <<32>>)
        [] name = N("white-space") ->
             CASE list = <<N("collapse"), N("wrap")>> -> N("normal") [] list = <<N("preserve"), N("nowrap")>> -> N("pre") [] list = <<N("preserve"), N("wrap")>> -> N("pre-wrap") [] list = <<N("preserve-breaks"), N("wrap")>> -> N("pre-line")
@@ -444,15 +459,19 @@ CssRadiusText(list) ==
       y == WebStyleJoined([i \in 1..4 |-> Corner(i)[2]])
   IN IF x = y THEN x ELSE x \o N(" / ") \o y
 CssFontText(values) ==
-  LET Kept(sub) == values[sub] # N("normal")
+  LET stretch == LET given == values[N("font-stretch")]
+                     named == {word \in DOMAIN CssWidths : CssWidths[word] \o <<37>> = given}
+                 IN IF named = {} THEN given ELSE CHOOSE word \in named : TRUE
+      Told(sub) == IF sub = N("font-stretch") THEN stretch ELSE IF values[sub] = N("400") THEN N("normal") ELSE values[sub]
+      Kept(sub) == Told(sub) # N("normal")
       lead == SelectSeq(<<N("font-style"), N("font-variant"), N("font-weight"), N("font-stretch")>>, Kept)
-      stretches == {N("ultra-condensed"), N("extra-condensed"), N("condensed"), N("semi-condensed"), N("normal"), N("semi-expanded"), N("expanded"), N("extra-expanded"), N("ultra-expanded")}
       line == values[N("line-height")]
-      head == ConcatMap(lead, LAMBDA sub : values[sub] \o <<32>>)
-  IN IF values[N("font-variant")] \notin {N("normal"), N("small-caps")} \/ values[N("font-stretch")] \notin stretches THEN <<>>
+      head == ConcatMap(lead, LAMBDA sub : Told(sub) \o <<32>>)
+  IN IF values[N("font-variant")] \notin {N("normal"), N("small-caps")} \/ stretch \notin DOMAIN CssWidths THEN <<>>
      ELSE head \o values[N("font-size")] \o (IF line = N("normal") THEN <<>> ELSE N(" / ") \o line) \o <<32>> \o values[N("font-family")]
 CssBorderImageText(list) ==
-  LET sized == list[2] \o (IF list[3] # <<49>> \/ list[4] # <<48>> THEN N(" / ") \o (IF list[3] # <<49>> \/ list[4] = <<48>> THEN list[3] ELSE <<>>) ELSE <<>>) \o (IF list[4] # <<48>> THEN N(" / ") \o list[4] ELSE <<>>)
+  LET width == IF list[3] = <<49>> THEN <<>> ELSE N(" / ") \o list[3]
+      sized == list[2] \o width \o (IF list[4] = <<48>> THEN <<>> ELSE (IF width = <<>> THEN N(" /") ELSE <<>>) \o N(" / ") \o list[4])
       kept == SelectSeq(<<IF list[1] = N("none") THEN <<>> ELSE list[1], IF sized = N("100%") THEN <<>> ELSE sized, IF list[5] = N("stretch") THEN <<>> ELSE list[5]>>, LAMBDA text : text # <<>>)
   IN IF kept = <<>> THEN N("none") ELSE SvgJoin(kept, <<32>>)
 CssListItems(text) == LET parts == CssCommas(CssTokensOf(text)) IN [i \in DOMAIN parts |-> CssRawText(parts[i])]
@@ -576,13 +595,16 @@ CSSStyleDeclaration_getPropertyPriority(s, this, a) ==
       HasBang(one) == one # Absent /\ one.important
   IN Ok(s, IF \A i \in DOMAIN names : HasBang(WebStyleFind(block, names[i])) THEN SV("important") ELSE EmptyStr)
 CSSStyleDeclaration_setProperty(s, this, a) ==
-  LET name == WebStyleName(a[1].value)
+  LET kind == IF WebIsComputed(s, this) \/ "rule" \notin DOMAIN O(s, this).slots THEN Absent ELSE O(s, O(s, this).slots.rule).slots.k
+      name == WebStyleName(a[1].value)
+      isDescriptor == kind = "font-face" \/ (kind = "page" /\ name \in DOMAIN CssDescriptorTables["@page"])
       isImportant == WebLower(a[3].value) = N("important")
       parsed == WebStyleParsed(name, a[2].value)
       found == IF parsed # Absent /\ CssHasSubstitution(CssTokensOf(a[2].value)) THEN CssKept(parsed, WebStrip(a[2].value)) ELSE parsed
       block == WebStyleOf(s, this)
       next == WebStylePutEach(block, found, isImportant)
   IN CASE WebIsComputed(s, this) -> WebThrow(s, "NoModificationAllowedError")
+       [] isDescriptor -> IF isImportant /\ kind = "font-face" THEN Ok(s, Undefined) ELSE CssWriteDescriptor(s, this, name, a[2])
        [] name \notin DOMAIN WebStyles /\ ~WebIsCustomStyle(name) -> Ok(s, Undefined)
        [] a[2].value = <<>> -> LET r == CSSStyleDeclaration_removeProperty(s, this, a) IN Ok(r.s, Undefined)
        [] a[3].value # <<>> /\ ~isImportant -> Ok(s, Undefined)

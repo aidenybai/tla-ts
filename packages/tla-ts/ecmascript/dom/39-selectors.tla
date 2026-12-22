@@ -453,7 +453,9 @@ CssMatchesPseudo(s, name, node, scope) ==
        [] name = "focus" -> WebMatchesFocus(s, node)
        [] name = "focus-visible" -> WebMatchesFocus(s, node) /\ WebState(s).isFocusShown
        [] name = "focus-within" -> WebHoldsFocus(s, node)
-       [] name \in {"active", "hover", "visited"} -> FALSE
+       [] name = "hover" -> UserOf(s).mouse # Null /\ UserHovers(s, node)
+       [] name = "active" -> UserOf(s).active # Null /\ UserPresses(s, node)
+       [] name = "visited" -> FALSE
        [] name \in {"host", "host()", "host-context()", "autofill"} -> FALSE
        [] name = "heading" -> WebIsHtml(s, node, {N("h1"), N("h2"), N("h3"), N("h4"), N("h5"), N("h6")})
        [] name = "checked" ->
@@ -463,7 +465,7 @@ CssMatchesPseudo(s, name, node, scope) ==
        [] name = "popover-open" -> WebIs(s, node, "HTMLElement") /\ WebIsShowing(s, node)
        [] name = "modal" -> WebIs(s, node, "HTMLElement") /\ WebIsModal(s, node)
        [] name = "open" -> WebIsHtml(s, node, {N("details"), N("dialog")}) /\ WebAttrAt(s, node, Null, N("open")) # 0
-       [] name = "fullscreen" -> FALSE
+       [] name = "fullscreen" -> FullMatches(s, node)
        [] OTHER -> WebStopWhere("the selector :" \o name)
 
 \* Finds elements (DOM §4.2.6 and §4.9).

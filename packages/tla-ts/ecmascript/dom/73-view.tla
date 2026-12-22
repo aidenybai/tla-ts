@@ -50,7 +50,8 @@ ViewTextBoxes(got, s, node, from, to) ==
 \* How far into a text fragment the unit at an index starts. Spaces that collapse are as wide as their first.
 LayoutAdvance(units, frag, at) ==
   LET all == LayoutGlyphs(units, frag.from, frag.to) IN
-  IF at <= frag.from \/ all = 0 THEN 0 ELSE IF frag.isShut THEN frag.w ELSE IF at >= frag.to THEN frag.w ELSE (frag.w \div all) * LayoutGlyphs(units, frag.from, at)
+  IF at <= frag.from \/ all = 0 THEN 0 ELSE IF frag.isShut THEN frag.w ELSE IF at >= frag.to THEN frag.w ELSE IF frag.font.faces = <<>> THEN (frag.w \div all) * LayoutGlyphs(units, frag.from, at)
+  ELSE FontRunWidth(frag.font, units, frag.from, at) + ((frag.w - FontRunWidth(frag.font, units, frag.from, frag.to)) \div all) * LayoutGlyphs(units, frag.from, at)
 \* Ranges: the border boxes of the elements that are selected and not within another selected one, and the text (§8).
 ViewRangeBoxes(got, s, node, start, end, isInner) ==
   LET size == WebNodeLength(s, node)
@@ -121,7 +122,7 @@ ViewIsShut(s, node, other) ==
   LET root == WebRoot(s, node) IN
   IF ~WebIsShadowRoot(s, root) THEN FALSE ELSE IF WebIsIncludingAncestor(s, root, other) THEN FALSE ELSE O(s, root).slots.mode = "closed" \/ ViewIsShut(s, O(s, root).slots.host, other)
 \* The first element that a node is in that passes a test, or Null.
-ViewFirst(s, node, Test(_)) == LET fits == SelectSeq(LayoutUps(s, WebFlatParent(s, node)), Test) IN IF fits = <<>> THEN Null ELSE fits[1]
+ViewFirst(s, node, Test(_)) == LET fits == SelectSeq(LayoutUps(s, LayoutUp(s, node)), Test) IN IF fits = <<>> THEN Null ELSE fits[1]
 \* Whether an element is fixed to the viewport.
 ViewIsPinned(s, got, node) == LayoutValues(got, node)[N("position")] = N("fixed") /\ ViewFirst(s, node, LAMBDA up : LayoutHoldsAll(LayoutValues(got, up))) = Null
 \* The element that makes the containing block of an element, or Null for the initial one.
@@ -146,12 +147,14 @@ ViewUsed(got, node, name, text) ==
       box == own[1]
       v == LayoutValues(got, node)
       holder == ViewHolder(got.s, got, node)
+      lines == IF holder = Null THEN <<>> ELSE SelectSeq(got.frags, LAMBDA one : one.node = holder /\ one.k = "inline")
       frame == ViewFrameOf(got, holder)
       isAway == v[N("position")] \in {N("absolute"), N("fixed")}
       pads == holder # Null /\ ~isAway
       Edge(i) == IF holder = Null THEN 0 ELSE frame.border[i] + (IF pads THEN frame.padding[i] ELSE 0)
       isView == holder = Null
       port == IF isView THEN <<0 - got.scroll[1], 0 - got.scroll[2], got.view[1] - got.scroll[1], got.view[2] - got.scroll[2]>>
+              ELSE IF lines # <<>> THEN LayoutInlinePort(got, holder, lines)
               ELSE <<frame.x + Edge(4) - frame.scroll[1], frame.y + Edge(1) - frame.scroll[2], frame.x + frame.w - Edge(2) - frame.scroll[1], frame.y + frame.h - Edge(3) - frame.scroll[2]>>
       base == port[3] - port[1]
       edges == LayoutEdges(v, base)

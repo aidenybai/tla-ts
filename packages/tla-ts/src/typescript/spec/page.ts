@@ -35,6 +35,8 @@ export interface Page {
   timeOrigin?: number;
   /** A seed from 1 to 2147483646 for random values, without which a page stops where it reads one. */
   randomSeed?: number;
+  /** The name of a global function by which the page's scripts act as its user. Without it no input reaches the page. */
+  userFunction?: string;
 }
 
 export interface PageScript {
@@ -243,6 +245,11 @@ export const getPageDefinitions = (
       name: "PageRandomSeed",
       arity: 0,
       text: `PageRandomSeed == ${page.randomSeed === undefined ? "Absent" : `NumFromInt(${page.randomSeed})`}`,
+    },
+    {
+      name: "PageUserName",
+      arity: 0,
+      text: `PageUserName == ${page.userFunction === undefined ? "Absent" : getUnitsOf(page.userFunction)}`,
     },
     {
       name: "PageTimeOrigin",

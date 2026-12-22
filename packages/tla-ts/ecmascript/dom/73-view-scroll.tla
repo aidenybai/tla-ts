@@ -87,8 +87,10 @@ Document_get_scrollingElement(s, this) ==
 ViewToFragment(s, doc) ==
   LET target == WebTarget(s, doc)
       isTop == target = Null /\ WebDocumentUrl(s, doc).fragment \in {<<>>, N("top")} /\ WebSlotOr(s, doc, "scroll", <<0, 0>>) # <<0, 0>>
-  IN IF target # Null THEN ViewShow(s, target, [block |-> "start", inline |-> "nearest", behavior |-> N("auto"), isNearest |-> FALSE]).s
-     ELSE IF isTop THEN ViewScroll(s, doc, LAMBDA now : 0, LAMBDA now : 0, N("auto")).s ELSE s
+      noted == IF WebFlag(s, doc, "isIndicating") = (target # Null) THEN s ELSE SetSlots(s, doc, [isIndicating |-> target # Null])
+      revealed == WebReveal(noted, target)
+  IN IF target # Null THEN ViewShow(revealed, target, [block |-> "start", inline |-> "nearest", behavior |-> N("auto"), isNearest |-> FALSE]).s
+     ELSE IF isTop THEN ViewScroll(s, doc, LAMBDA now : 0, LAMBDA now : 0, N("auto")).s ELSE noted
 
 \* Scrolls each scroll container around an element, the innermost first, until the element is in view (§7.1.1).
 ViewAligned(mode, start, size, from, room) ==

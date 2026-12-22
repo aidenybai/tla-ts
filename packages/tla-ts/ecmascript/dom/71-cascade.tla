@@ -5,7 +5,7 @@ CssOuterContext == [outer |-> Absent, layer |-> <<>>, base |-> Absent, scopes |-
 CssTreeOf(s, v) ==
   LET slots == O(s, v).slots
       inner == O(s, slots.imported).slots
-  IN IF slots.k # "import" THEN IF slots.rules = <<>> THEN slots ELSE [slots EXCEPT !.rules = CssTreesOf(s, slots.rules)]
+  IN IF slots.k = "font-face" THEN slots @@ [self |-> v] ELSE IF slots.k # "import" THEN IF slots.rules = <<>> THEN slots ELSE [slots EXCEPT !.rules = CssTreesOf(s, slots.rules)]
      ELSE IF slots.imported = Null THEN slots ELSE [slots EXCEPT !.rules = CssTreesOf(s, inner.rules)] @@ [queries |-> inner.queries, base |-> inner.base]
 CssTreesOf(s, rules) == [i \in DOMAIN rules |-> CssTreeOf(s, rules[i])]
 CssRegister(layers, path) ==
@@ -34,7 +34,7 @@ CssLaid(st, rule, ctx) ==
       under == IF rule.layer = Absent THEN ctx.layer ELSE ctx.layer \o (IF rule.layer = <<>> THEN <<<<-1, st.order>>>> ELSE rule.layer)
       next == [st EXCEPT !.order = order]
       Under(scope, base) == [base EXCEPT !.scopes = Append(@, [from |-> IF outer = Absent THEN CssLed(scope.from) ELSE CssNested(scope.from, outer, FALSE), to |-> CssLed(scope.to), home |-> ctx.home]), !.isScoped = TRUE, !.outer = Absent]
-      Fact == [next EXCEPT !.facts = Append(@, rule)]
+      Fact == [next EXCEPT !.facts = Append(@, rule @@ [within |-> ctx.layer])]
   IN CASE rule.k = "style" -> CssLaidEach(added, rule.rules, [ctx EXCEPT !.outer = list])
        [] rule.k = "nested" -> IF outer # Absent THEN added ELSE IF ~ctx.isScoped THEN st ELSE [next EXCEPT !.entries = Append(@, CssEntry(<<[comb |-> 32, simple |-> <<[k |-> "nest"]>>]>>, rule.block, ctx, order))]
        [] rule.k = "media" -> IF CssMediaMetIn(rule.queries, ctx.view) THEN CssLaidEach(next, rule.rules, ctx) ELSE next
@@ -73,6 +73,16 @@ CssHomeOf(s, owner, root) == LET parent == IF owner = Null THEN Null ELSE O(s, o
 CssLaidRoot(s, root, view) ==
   LET sheets == SelectSeq(CssSheets(s, root).v \o CssAdopted(s, root), LAMBDA sheet : ~O(s, sheet).slots.isDisabled /\ CssMediaMetIn(O(s, sheet).slots.queries, view))
   IN WebFold(LAMBDA acc, sheet : CssLaidEach(acc, CssTreesOf(s, O(s, sheet).slots.rules), [CssOuterContext EXCEPT !.view = view, !.base = O(s, sheet).slots.base, !.home = CssHomeOf(s, O(s, sheet).slots.owner, root)]), CssEmptyLaid, sheets)
+\* A tree's rules of names in the order of their layers, so that the last one of a name wins.
+CssFactsOf(laid) ==
+  LET Key(fact) == [i \in DOMAIN fact.within |-> CHOOSE k \in DOMAIN laid.layers : laid.layers[k] = SubSeq(fact.within, 1, i)] \o <<1000000>>
+      Insert(acc, fact) ==
+        LET key == Key(fact)
+            after == {i \in DOMAIN acc : LexLess(key, acc[i].key)}
+            at == IF after = {} THEN Len(acc) + 1 ELSE CHOOSE i \in after : \A j \in after : i <= j
+        IN SubSeq(acc, 1, at - 1) \o <<[key |-> key, fact |-> fact]>> \o SubSeq(acc, at, Len(acc))
+      sorted == WebFold(Insert, <<>>, laid.facts)
+  IN IF \A i \in DOMAIN laid.facts : laid.facts[i].within = <<>> THEN laid.facts ELSE [i \in DOMAIN sorted |-> sorted[i].fact] \o <<>>
 CssReady(s, node) == CssReadyFor(s, node, {})
 CssReadyFor(s, node, trees) ==
   LET roots == trees \cup CssRootsOf(s, node, {})
@@ -80,7 +90,7 @@ CssReadyFor(s, node, trees) ==
       doc == O(made, node).slots.doc
       view == CssViewOf(made, doc)
       laid == [root \in roots |-> CssLaidRoot(made, root, view)]
-      main == IF doc \in roots THEN laid[doc].facts ELSE <<>>
+      main == IF doc \in roots THEN CssFactsOf(laid[doc]) ELSE <<>>
   IN [s |-> made, cx |-> [laid |-> laid, view |-> view, doc |-> doc, facts |-> main, registered |-> WebSlotOr(made, doc, "registered", <<>>), known |-> <<>>]]
 \* The viewport of a document: a frame's is its element's box.
 CssViewOf(s, doc) ==
@@ -557,9 +567,10 @@ CssAdjusted(s, cx, target, name, parts) ==
        [] isWidth /\ isWord -> CssAdjusted(s, cx, target, name, Px(NumFromInt(CssThickness[first.v])))
        [] isWidth /\ first.t = "number" -> Px(snapped)
        [] name \in {N("word-spacing"), N("letter-spacing")} /\ isWord -> IF name = N("word-spacing") THEN Px(PosZero) ELSE parts
-       [] name = N("display") -> IF isWord /\ CssIsBlockified(s, cx, target) THEN Word(CssBlockOf(first.v)) ELSE parts
+       [] name = N("display") -> IF isWord /\ CssIsBlockified(s, cx, target) THEN Word(IF first.v = N("contents") /\ CssIsTop(s, target) THEN N("block") ELSE CssBlockOf(first.v)) ELSE parts
+       [] name = N("position") -> IF isWord /\ first.v \notin {N("absolute"), N("fixed")} /\ CssIsTop(s, target) THEN Word(N("absolute")) ELSE parts
        [] name \in {N("background-position-x"), N("background-position-y"), N("mask-position-x"), N("mask-position-y")} -> CssPlaced(parts)
-       [] name = N("float") -> IF Specified(N("position")) \in {N("absolute"), N("fixed")} THEN Word(N("none")) ELSE parts
+       [] name = N("float") -> IF Specified(N("position")) \in {N("absolute"), N("fixed")} \/ CssIsTop(s, target) THEN Word(N("none")) ELSE parts
        [] name \in {N("overflow-x"), N("overflow-y")} /\ isWord ->
             LET across == Specified(IF name = N("overflow-x") THEN N("overflow-y") ELSE N("overflow-x")) IN
             IF first.v \in {N("visible"), N("clip")} /\ across \in Scroll THEN Word(IF first.v = N("clip") THEN N("hidden") ELSE N("auto")) ELSE parts
@@ -574,11 +585,12 @@ CssSpecifiedWord(s, cx, target, name) ==
       parent == CssParentOf(s, target)
   IN IF won = Absent THEN CssInitialOf(name) ELSE IF won.value \notin WebStyleWide THEN won.value
      ELSE IF won.value = N("inherit") /\ parent # Absent THEN CssComputed(s, cx, parent, name) ELSE CssInitialOf(name)
+CssIsTop(s, target) == target.pseudo \in {<<>>, N("::backdrop")} /\ LayoutIsTop(s, target.node)
 \* Whether an element's box must be a block (CSS Display §2.7).
 CssIsBlockified(s, cx, target) ==
   LET parent == CssParentOf(s, target)
       up == IF parent = Absent THEN <<>> ELSE CssComputed(s, cx, CssBoxParent(s, cx, parent), N("display"))
-  IN \/ CssSpecifiedWord(s, cx, target, N("position")) \in {N("absolute"), N("fixed")} \/ CssSpecifiedWord(s, cx, target, N("float")) # N("none") \/ parent = Absent
+  IN \/ CssIsTop(s, target) \/ CssSpecifiedWord(s, cx, target, N("position")) \in {N("absolute"), N("fixed")} \/ CssSpecifiedWord(s, cx, target, N("float")) # N("none") \/ parent = Absent
      \/ up \in {N("flex"), N("inline-flex"), N("grid"), N("inline-grid")}
 CssBoxParent(s, cx, target) == LET up == CssParentOf(s, target) IN IF up # Absent /\ CssComputed(s, cx, target, N("display")) = N("contents") THEN CssBoxParent(s, cx, up) ELSE target
 CssBlockOf(display) ==
@@ -602,6 +614,11 @@ CssContainerTest(s, cx, target, ts) ==
 CssColorProperties ==
   {N("background-color"), N("border-top-color"), N("border-right-color"), N("border-bottom-color"), N("border-left-color"), N("caret-color"), N("color"), N("outline-color"), N("column-rule-color"),
    N("text-decoration-color"), N("text-emphasis-color"), N("-webkit-text-fill-color"), N("-webkit-text-stroke-color"), N("flood-color"), N("lighting-color"), N("stop-color")}
+\* Properties with colors among their parts, and tokens with one color for currentcolor.
+CssInked == {N("background-image"), N("border-image-source"), N("list-style-image"), N("mask-image"), N("box-shadow"), N("text-shadow"), N("filter"), N("backdrop-filter")}
+CssInk(tokens, color) ==
+  [i \in DOMAIN tokens |-> CASE tokens[i].t = "ident" -> IF WebLower(tokens[i].v) = N("currentcolor") THEN color ELSE tokens[i]
+                             [] tokens[i].t \in {"function", "block"} -> [tokens[i] EXCEPT !.args = CssInk(@, color)] [] OTHER -> tokens[i]]
 CssLaidOut ==
   {N("width"), N("height"), N("margin-top"), N("margin-right"), N("margin-bottom"), N("margin-left"), N("padding-top"), N("padding-right"), N("padding-bottom"), N("padding-left"), N("top"), N("right"), N("bottom"), N("left")}
 CssHasBox(s, cx, target) ==
@@ -621,9 +638,13 @@ CssResolved(s, cx, target, given, got) ==
       parent == CssParentOf(s, target)
       isItem == parent # Absent /\ (IF parent = Absent THEN FALSE ELSE CssComputed(s, cx, CssBoxParent(s, cx, parent), N("display")) \in {N("flex"), N("inline-flex"), N("grid"), N("inline-grid")})
       isKeptAuto == CssHasBox(s, cx, target) /\ display # N("contents") /\ (isItem \/ CssComputed(s, cx, target, N("aspect-ratio")) # N("auto"))
-  IN CASE name \in {N("min-width"), N("min-height")} /\ text = N("auto") -> IF isKeptAuto THEN text ELSE N("0px")
+      box == IF name = N("transform") /\ text # N("none") /\ CssHasBox(s, cx, target) /\ target.pseudo = <<>> THEN got.own ELSE <<>>
+  IN CASE name = N("transform") /\ text # N("none") -> IF box = <<>> THEN MatrixText(LayoutMatrix(text, 0, 0)) ELSE MatrixText(LayoutMatrix(text, box[1].w, box[1].h))
+       [] name \in {N("min-width"), N("min-height")} /\ text = N("auto") -> IF isKeptAuto THEN text ELSE N("0px")
        [] name \in CssColorProperties /\ text = N("currentcolor") -> CssComputed(s, cx, target, N("color"))
+       [] name \in CssInked /\ FetchFind(WebLower(text), N("currentcolor"), 1) # 0 -> CssRawText(CssInk(CssTokensOf(text), CssTokensOf(CssComputed(s, cx, target, N("color")))[1]))
        [] name = N("caret-color") /\ text = N("auto") -> CssComputed(s, cx, target, N("color"))
+       [] name \in CssBorderSides -> IF CssComputed(s, cx, target, SubSeq(name, 1, Len(name) - 5) \o N("style")) \in {N("none"), N("hidden")} THEN N("0px") ELSE text
        [] name = N("line-height") /\ text # N("normal") -> CssNumberText(CssLineHeight(s, cx, target)) \o N("px")
        [] isSize /\ target.pseudo = <<>> /\ ShapeIsSized(s, target.node) -> IF CssHasBox(s, cx, target) THEN ShapeUsed(got, target.node, name) ELSE text
        [] name \in CssLaidOut /\ ~isPlain -> IF CssHasBox(s, cx, target) THEN ViewUsed(got, IF target.pseudo = <<>> THEN target.node ELSE LayoutPseudo(target.node, target.pseudo), name, text) ELSE text
@@ -658,13 +679,14 @@ CssComputedGet(s, this, name) ==
   LET target == CssStyledOf(s, this)
       ready == CssReady(s, target.node)
       got == ViewOf(ready.s, target.node)
-      longhands == WebStyles[name].longhands
+      isShort == WebStyles[name].longhands # <<>>
+      longhands == WebStyles[name].longhands \o ConcatMap(WebStyles[name].resets, LAMBDA reset : LET initial == CssInitially(reset) IN [i \in DOMAIN initial |-> initial[i].name])
       block == [i \in DOMAIN longhands |-> [name |-> longhands[i], value |-> CssResolved(ready.s, ready.cx, target, longhands[i], got), important |-> FALSE, from |-> Absent]]
       custom == CssCustomText(ready.s, ready.cx, target, name)
   IN CASE ~CssHasStyle(s, target) -> Ok(s, EmptyStr)
        [] WebIsCustomStyle(name) -> Ok(ready.s, Str(IF custom = Absent THEN <<>> ELSE IF custom = <<>> THEN <<32>> ELSE custom))
        [] name \notin DOMAIN WebStyles -> Ok(s, EmptyStr)
-       [] longhands # <<>> -> Ok(ready.s, Str(WebStyleShort(block, name)))
+       [] isShort -> Ok(ready.s, Str(WebStyleShort(block, name)))
        [] OTHER -> Ok(ready.s, Str(CssResolved(ready.s, ready.cx, target, name, got)))
 CssComputedList(s, this) ==
   LET target == CssStyledOf(s, this)
@@ -677,9 +699,10 @@ CssIsNamed(x) ==
   IF x.args = Absent THEN TRUE ELSE Len(args) = 1 /\ args[1].t = "ident" /\ (x.name = N("picker") => WebLower(args[1].v) = N("select"))
 Window_getComputedStyle(s, this, a) ==
   LET text == IF Len(a) < 2 THEN <<>> ELSE IF a[2] \in {Absent, Null} THEN <<>> ELSE a[2].value
-      list == CssParse(text)
+      isLoose == text # <<>> /\ text[Len(text)] \in WebSpaces
+      list == IF isLoose THEN Absent ELSE CssParse(text)
       isAsked == text # <<>> /\ text[1] = 58
       last == IF list = Absent THEN Absent ELSE list[1][Len(list[1])].simple
-      isWell == list # Absent /\ (IF last = Absent THEN FALSE ELSE Len(list) = 1 /\ Len(list[1]) = 1 /\ last[1].k = "element" /\ last[1].name \notin {N("slotted"), N("part")} /\ CssIsNamed(last[1]))
+      isWell == list # Absent /\ (IF last = Absent THEN FALSE ELSE Len(list) = 1 /\ Len(list[1]) = 1 /\ last[1].k = "element" /\ last[1].name \notin {N("slotted"), N("part")} /\ ~FetchStarts(last[1].name, N("-webkit-")) /\ CssIsNamed(last[1]))
       target == IF ~isAsked THEN [node |-> a[1], pseudo |-> <<>>] ELSE IF isWell THEN [node |-> a[1], pseudo |-> ConcatMap(last, CssSimpleText)] ELSE Absent
   IN GeometryMake(s, "CSSStyleProperties", [computed |-> target])

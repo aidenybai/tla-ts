@@ -792,50 +792,9 @@
     "missing": []
   },
   "css-font-loading": {
-    "members": 48,
-    "implemented": 8,
-    "missing": [
-      "FontFace.constructor",
-      "FontFace.family",
-      "FontFace.style",
-      "FontFace.weight",
-      "FontFace.width",
-      "FontFace.unicodeRange",
-      "FontFace.variant",
-      "FontFace.featureSettings",
-      "FontFace.variationSettings",
-      "FontFace.display",
-      "FontFace.ascentOverride",
-      "FontFace.descentOverride",
-      "FontFace.lineGapOverride",
-      "FontFace.sizeAdjust",
-      "FontFace.status",
-      "FontFace.load",
-      "FontFace.loaded",
-      "FontFaceVariationAxis.name",
-      "FontFaceVariationAxis.axisTag",
-      "FontFaceVariationAxis.minimumValue",
-      "FontFaceVariationAxis.maximumValue",
-      "FontFaceVariationAxis.defaultValue",
-      "FontFacePalette.length",
-      "FontFacePalette.getter",
-      "FontFacePalette.usableWithLightBackground",
-      "FontFacePalette.usableWithDarkBackground",
-      "FontFacePalettes.length",
-      "FontFacePalettes.getter",
-      "FontFace.features",
-      "FontFace.variations",
-      "FontFace.palettes",
-      "FontFaceSetLoadEvent.fontfaces",
-      "FontFaceSet.add",
-      "FontFaceSet.delete",
-      "FontFaceSet.clear",
-      "FontFaceSet.load",
-      "FontFaceSet.check",
-      "FontFaceSet.ready",
-      "FontFaceSet.status",
-      "FontFaceSource.fonts"
-    ]
+    "members": 49,
+    "implemented": 49,
+    "missing": []
   },
   "css-fonts-5": {
     "members": 42,
@@ -1616,14 +1575,8 @@
   },
   "fullscreen": {
     "members": 9,
-    "implemented": 4,
-    "missing": [
-      "Element.requestFullscreen",
-      "Document.fullscreenEnabled",
-      "Document.fullscreen",
-      "Document.exitFullscreen",
-      "DocumentOrShadowRoot.fullscreenElement"
-    ]
+    "implemented": 9,
+    "missing": []
   },
   "gamepad": {
     "members": 20,
@@ -2040,8 +1993,8 @@
   },
   "input-events": {
     "members": 2,
-    "implemented": 1,
-    "missing": ["InputEvent.getTargetRanges"]
+    "implemented": 2,
+    "missing": []
   },
   "install-element": {
     "members": 11,
@@ -2660,28 +2613,13 @@
   },
   "pointerevents": {
     "members": 56,
-    "implemented": 46,
-    "missing": [
-      "PointerEvent.getCoalescedEvents",
-      "PointerEvent.getPredictedEvents",
-      "Element.setPointerCapture",
-      "Element.releasePointerCapture",
-      "Element.hasPointerCapture",
-      "Navigator.maxTouchPoints",
-      "MouseEvent.layerX",
-      "MouseEvent.layerY",
-      "MouseEvent.getModifierState",
-      "MouseEvent.initMouseEvent"
-    ]
+    "implemented": 56,
+    "missing": []
   },
   "pointerlock": {
     "members": 7,
-    "implemented": 4,
-    "missing": [
-      "Element.requestPointerLock",
-      "Document.exitPointerLock",
-      "DocumentOrShadowRoot.pointerLockElement"
-    ]
+    "implemented": 7,
+    "missing": []
   },
   "portals": {
     "members": 15,
@@ -3222,31 +3160,8 @@
   },
   "touch-events": {
     "members": 31,
-    "implemented": 9,
-    "missing": [
-      "Touch.constructor",
-      "Touch.identifier",
-      "Touch.target",
-      "Touch.screenX",
-      "Touch.screenY",
-      "Touch.clientX",
-      "Touch.clientY",
-      "Touch.pageX",
-      "Touch.pageY",
-      "Touch.radiusX",
-      "Touch.radiusY",
-      "Touch.rotationAngle",
-      "Touch.force",
-      "Touch.altitudeAngle",
-      "Touch.azimuthAngle",
-      "Touch.touchType",
-      "TouchList.length",
-      "TouchList.item",
-      "TouchEvent.touches",
-      "TouchEvent.targetTouches",
-      "TouchEvent.changedTouches",
-      "TouchEvent.getModifierState"
-    ]
+    "implemented": 31,
+    "missing": []
   },
   "translation-api": {
     "members": 14,
@@ -3297,15 +3212,8 @@
   },
   "uievents": {
     "members": 34,
-    "implemented": 28,
-    "missing": [
-      "KeyboardEvent.getModifierState",
-      "UIEvent.initUIEvent",
-      "KeyboardEvent.initKeyboardEvent",
-      "CompositionEvent.initCompositionEvent",
-      "TextEvent.data",
-      "TextEvent.initTextEvent"
-    ]
+    "implemented": 34,
+    "missing": []
   },
   "url": {
     "members": 27,

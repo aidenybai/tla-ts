@@ -126,7 +126,18 @@ export const readWebIdl = (directory: string) => {
       continue;
     }
     const spec = file.slice(0, -".idl".length);
-    const definitions: IDLRootType[] = parse(readFileSync(join(directory, file), "utf8"));
+    const definitions: IDLRootType[] = parse(
+      readFileSync(join(directory, file), "utf8")
+        // Deviation from Touch Events: its IDL makes this a named getter, which its prose and browsers do not.
+        .replace("getter boolean getModifierState", "boolean getModifierState")
+        // Deviation from CSS Font Loading: its IDL lacks this attribute, whose getter and setter its prose defines.
+        .replace(
+          /(interface FontFace \{[\s\S]*?attribute CSSOMString width;)/,
+          "$1 attribute CSSOMString stretch;",
+        )
+        // Deviation from UI Events: its IDL truncates these, and Pointer Events §3.1 lets them have fractions.
+        .replaceAll(/\blong (?=(?:screen|client)[XY] = 0;)/g, "double "),
+    );
     for (const definition of definitions) {
       if (definition.type === "includes") {
         includes.push({ target: definition.target, mixin: definition.includes });

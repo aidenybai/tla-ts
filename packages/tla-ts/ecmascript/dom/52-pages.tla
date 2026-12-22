@@ -140,8 +140,9 @@ WebLoadStyle(s, element) == IF WebFlag(s, element, "isOpen") THEN s ELSE WebInPa
 WebRels(s, element) == Range(WebSplit(WebLower(WebAttrOr(s, element, N("rel"), <<>>)), 1, 1, <<>>))
 WebPrefer(s, element) ==
   LET doc == O(s, element).slots.doc
-      title == WebAttrOr(s, element, N("title"), <<>>)
-  IN IF title = <<>> \/ "preferred" \in DOMAIN O(s, doc).slots \/ N("alternate") \in WebRels(s, element) \/ WebHasAttr(s, element, N("disabled")) \/ WebIsShadowRoot(s, WebRoot(s, element)) THEN s
+      title == SheetAttr(s, element, N("title"), <<>>)
+      isDisabled == WebIsHtml(s, element, {N("link")}) /\ WebHasAttr(s, element, N("disabled"))
+  IN IF title = <<>> \/ "preferred" \in DOMAIN O(s, doc).slots \/ N("alternate") \in SheetRels(s, element) \/ isDisabled \/ WebIsShadowRoot(s, WebRoot(s, element)) THEN s
      ELSE SetSlots(s, doc, [preferred |-> title])
 WebPreloads == {N("audio"), N("document"), N("embed"), N("fetch"), N("font"), N("image"), N("json"), N("object"), N("script"), N("style"), N("text"), N("track"), N("video"), N("worker")}
 WebLoadStyleIn(s, element) ==
@@ -203,6 +204,8 @@ WebParsePage(s, doc, source) ==
       parser == [HtmlNewParser(s1, doc, <<>>) EXCEPT !.isScripted = NavCanScript(s), !.hasShadows = TRUE]
       parsed == IF "parts" \in DOMAIN source THEN MarkupStream(s1, doc, parser, source.text, source.parts, source.end) ELSE IF isXml THEN XmlBuildPage(s1, doc, IF read.ok THEN read.events ELSE XmlErrorEvents) ELSE HtmlParse([HtmlNewParser(s1, doc, source.text) EXCEPT !.isScripted = NavCanScript(s), !.hasShadows = TRUE]).s
   IN IF MarkupParser(parsed, doc) # Absent THEN parsed ELSE IF WebSlotOr(parsed, doc, "isAborted", FALSE) THEN WebSetReadiness(WebSetReadiness(parsed, doc, "interactive"), doc, "complete") ELSE WebEndParsing(parsed)
+\* What the host gives a page. A program's own text can't name these fields, as that would change the order of the names in the start state.
+WebHosted(s, message, origin, seed, user) == SetWebState(s, [hostMessage |-> message, timeOrigin |-> origin, random |-> seed, userName |-> user])
 \* Loads a page, its URL and source, and then runs its tasks. The page fails where nothing handled
 \* an exception.
 WebRunPage(s, url, markup) ==
@@ -213,6 +216,6 @@ WebRunPage(s, url, markup) ==
       csp == CspSent(list, address)
       flags == CspFlags(csp)
       s1 == SetWebPage(SetSlots(s, doc, [url |-> url]), [csp |-> csp, endpoints |-> ReportEndpoints(list, address), flags |-> flags, origin |-> IF "origin" \in flags THEN NavOpaque(0) ELSE Absent, isInitial |-> FALSE, created |-> url, isSecure |-> NetIsSafeOrigin(address)])
-      s2 == WebRunTasks(WebParsePage(IF WebIsSecure(s1) THEN s1 ELSE WebHideSecure(s1), doc, markup))
+      s2 == WebRunTasks(WebParsePage(UserGiven(IF WebIsSecure(s1) THEN s1 ELSE WebHideSecure(s1)), doc, markup))
       errors == WebState(s2).errors
   IN IF errors = <<>> THEN Ok(s2, Undefined) ELSE ThrowValue(s2, errors[1])

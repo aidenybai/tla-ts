@@ -290,7 +290,7 @@ WebControlChanged(s, node, local, old, value) ==
   CASE WebIsHtml(s, node, {N("input")}) -> WebInputChanged(s, node, local, old, value)
     [] WebIsHtml(s, node, {N("option")}) -> WebOptionChanged(s, node, local, old, value)
     [] WebIsHtml(s, node, {N("select")}) -> WebSelectChanged(s, node, local, old, value)
-    [] WebIsHtml(s, node, {N("details")}) -> IF local = N("open") THEN WebDetailsChanged(s, node, old, value) ELSE s
+    [] WebIsHtml(s, node, {N("details")}) -> IF local = N("open") THEN WebDetailsChanged(s, node, old, value) ELSE IF local = N("name") THEN WebDetailsYield(s, node) ELSE s
     [] WebIsHtml(s, node, WebListed) /\ local = N("form") -> DropSlot(s, node, "parserForm")
     [] OTHER -> s
 \* The insertion steps of nodes, and the removing steps of nodes that parent held.
@@ -300,7 +300,7 @@ WebControlsPlaced(s, nodes, placed) ==
   LET node == Head(nodes)
       s1 == CASE ~WebIsHtml(s, node, WebStateful) ->
                    LET noted == IF WebState(s).hasAssociated THEN WebNoteEach(s, <<node>>) ELSE s IN
-                   IF WebState(s).hasMirrors /\ WebIsHtml(s, node, {N("selectedcontent")}) THEN WebMirrorPlaced(noted, node) ELSE noted
+                   IF WebIsHtml(s, node, {N("details")}) THEN WebDetailsYield(noted, node) ELSE IF WebState(s).hasMirrors /\ WebIsHtml(s, node, {N("selectedcontent")}) THEN WebMirrorPlaced(noted, node) ELSE noted
               [] WebIsHtml(s, node, {N("option")}) -> WebOptionPlaced(s, node, placed, ~WebIsConnected(s, node))
               [] OTHER -> WebSettleRadio(s, node)
   IN WebControlsPlaced(s1, Tail(nodes), placed)
@@ -350,7 +350,9 @@ WebResetForm(s, form) ==
   IF Val(fired) = False THEN fired.s ELSE WebResetEach(fired.s, WebControls(fired.s, form, WebListed))
 HTMLFormElement_reset(s, this, a) ==
   IF WebFlag(s, this, "isResetting") THEN Ok(s, Undefined)
-  ELSE Ok(SetSlots(WebResetForm(SetSlots(s, this, [isResetting |-> TRUE]), this), this, [isResetting |-> FALSE]), Undefined)
+  ELSE LET reset == WebResetForm(SetSlots(s, this, [isResetting |-> TRUE]), this)
+           calm == WebFold(LAMBDA acc, x : IF WebFlag(acc, x, "isJudged") THEN SetSlots(acc, x, [isJudged |-> FALSE]) ELSE acc, reset, WebControls(reset, this, WebListed))
+       IN Ok(SetSlots(calm, this, [isResetting |-> FALSE]), Undefined)
 
 \* A form's controls and named properties (§4.10.3), whose past names map is the slot past.
 WebControls(s, form, names) ==
@@ -486,6 +488,11 @@ HTMLSelectElement_get_selectedIndex(s, this) ==
 WebPick(s, select, found) ==
   LET s1 == WebClearFlag(s, WebSelected(s, select), "isSelected") IN
   Ok(WebUpdateMirrors(IF found = <<>> THEN s1 ELSE SetSlots(s1, found[1], [isSelected |-> TRUE, isSelectedDirty |-> TRUE]), select), Undefined)
+\* Tells a select's page that its user has picked (select update notifications).
+WebRunPicked(s, select) ==
+  LET mirrored == WebUpdateMirrors(SetSlots(s, select, [isJudged |-> TRUE]), select)
+      told == WebFireWith(mirrored, select, "Event", N("input"), [bubbles |-> True, composed |-> True]).s
+  IN WebFireWith(told, select, "Event", N("change"), [bubbles |-> True]).s
 HTMLSelectElement_set_selectedIndex(s, this, v) ==
   LET options == WebOptions(s, this) IN WebPick(s, this, SelectSeq(options, LAMBDA x : IntV(WebIndexIn(options, x) - 1) = v))
 HTMLSelectElement_get_value(s, this) == LET selected == WebSelected(s, this) IN Ok(s, Str(IF selected = <<>> THEN <<>> ELSE WebOptionValue(s, selected[1])))
@@ -553,25 +560,22 @@ HTMLSelectElement_get_labels(s, this) == WebLabels(s, this)
 HTMLTextAreaElement_get_labels(s, this) == WebLabels(s, this)
 
 \* Details (§4.11.1), whose toggle events coalesce.
+\* The first other open details element of the same name.
+WebDetailsOther(s, node) ==
+  LET name == WebAttrOf(s, node, N("name"))
+      others == IF name = <<>> THEN <<>>
+                ELSE SelectSeq(WebInclusiveDescendants(s, WebRoot(s, node)), LAMBDA x : x # node /\ WebIsHtml(s, x, {N("details")}) /\ WebAttrOf(s, x, N("name")) = name /\ WebHasAttr(s, x, N("open")))
+  IN IF others = <<>> THEN Null ELSE others[1]
 WebDetailsChanged(s, node, old, value) ==
-  LET slots == O(s, node).slots
-      isOpen == value # Absent
-      state == IF isOpen THEN SV("closed") ELSE SV("open")
-      isQueued == "toggle" \in DOMAIN slots /\ slots.toggle # Absent
-      s1 == IF isQueued THEN s ELSE WebAddTimer(SetSlots(s, node, [toggle |-> state]), NumFromInt(0), [kind |-> "toggle", element |-> node]).s
-      name == WebAttrOf(s, node, N("name"))
-      others == SelectSeq(WebInclusiveDescendants(s, WebRoot(s, node)), LAMBDA x :
-                  x # node /\ WebIsHtml(s, x, {N("details")}) /\ WebAttrOf(s, x, N("name")) = name /\ WebHasAttr(s, x, N("open")))
-  IN IF (old = Absent) = (value = Absent) THEN s ELSE IF ~isOpen \/ name = <<>> \/ others = <<>> THEN s1 ELSE WebDropAttr(s1, others[1], N("open")).s
-WebToggled(s, task) ==
-  LET element == task.element
-      isOpen == WebHasAttr(s, element, N("open"))
-  IN WebFireWith(SetSlots(s, element, [toggle |-> Absent]), element, "ToggleEvent", N("toggle"),
-                 [oldState |-> O(s, element).slots.toggle, newState |-> IF isOpen THEN SV("open") ELSE SV("closed")]).s
+  LET isOpen == value # Absent
+      s1 == WebQueueToggle(s, node, "detailsToggle", IF isOpen THEN N("closed") ELSE N("open"), IF isOpen THEN N("open") ELSE N("closed"), Null)
+      other == WebDetailsOther(s, node)
+  IN IF (old = Absent) = (value = Absent) THEN s ELSE IF ~isOpen \/ other = Null THEN s1 ELSE WebDropAttr(s1, other, N("open")).s
+WebDetailsYield(s, node) == IF WebHasAttr(s, node, N("open")) /\ WebDetailsOther(s, node) # Null THEN WebDropAttr(s, node, N("open")).s ELSE s
 
 \* Activation behavior (DOM §2.7), which HTML gives these elements.
 WebActivated == {N("a"), N("area"), N("button"), N("input"), N("label"), N("summary")}
-WebHasActivation(s, target) == WebIsHtml(s, target, WebActivated) \/ WebIsLink(s, target)
+WebHasActivation(s, target) == IF WebIsHtml(s, target, {N("label")}) THEN WebLabeled(s, target) # Null ELSE WebIsHtml(s, target, WebActivated) \/ WebIsLink(s, target)
 WebPreActivate(s, target) ==
   LET type == IF WebIsHtml(s, target, {N("input")}) THEN WebInputType(s, target) ELSE <<>>
       group == SelectSeq(WebRadioGroup(s, target), LAMBDA x : WebFlag(s, x, "isChecked"))
@@ -593,6 +597,14 @@ WebButtonType(s, node) ==
   LET type == WebLower(WebAttrOf(s, node, N("type")))
       isPlain == WebHasAttr(s, node, N("command")) \/ WebHasAttr(s, node, N("commandfor")) \/ WebIsHtml(s, O(s, node).slots.parent, {N("select")})
   IN IF type \in {N("button"), N("reset"), N("submit")} THEN type ELSE IF isPlain THEN N("button") ELSE N("submit")
+\* Notes the point of an image button that the user clicked.
+WebPointed(s, button, event) ==
+  LET at == O(s, event).slots
+      x == MouseEvent_get_offsetX(s, event)
+      y == MouseEvent_get_offsetY(x.s, event)
+      isPlaced == at.isTrusted /\ at.iface = "PointerEvent" /\ Val(WebEventGet(s, event, "pointerId", IntV(-1))) # IntV(-1)
+  IN IF isPlaced THEN SetSlots(y.s, button, [point |-> <<NumToString(MathFloor(Val(x).value)), NumToString(MathFloor(Val(y).value))>>]) ELSE s
+WebPointOf(s, button) == WebSlotOr(s, button, "point", <<N("0"), N("0")>>)
 WebActivate(s, target, event) ==
   LET isInput == WebIsHtml(s, target, {N("input")})
       type == IF isInput THEN WebInputType(s, target) ELSE WebButtonType(s, target)
@@ -606,10 +618,10 @@ WebActivate(s, target, event) ==
        [] isInput /\ type \in {N("checkbox"), N("radio")} ->
             IF WebIsConnected(s, target) THEN WebFireWith(changed, target, "Event", N("change"), [bubbles |-> True]).s ELSE s
        [] WebIsDisabled(s, target) \/ ~isActive -> s
-       [] form # Null /\ type \in {N("submit"), N("image")} -> WebSubmit(s, form, target)
+       [] form # Null /\ type \in {N("submit"), N("image")} -> WebSubmit(IF type = N("image") THEN WebPointed(s, target, event) ELSE s, form, target)
        [] form # Null /\ type = N("reset") -> HTMLFormElement_reset(s, form, <<>>).s
        [] form # Null /\ ~isInput /\ WebLower(WebAttrOf(s, target, N("type"))) # N("button") -> s
-       [] \E name \in {N("popovertarget"), N("commandfor"), N("command")} : WebHasAttr(s, target, name) -> WebActivateTarget(s, target)
+       [] \E name \in {N("popovertarget"), N("commandfor"), N("command")} : WebHasAttr(s, target, name) -> WebActivateTarget(s, target, O(s, event).slots.target)
        [] OTHER -> s
 \* Whether an event's target is in an interactive element inside a label, which then does nothing.
 WebIsInteractive(s, node, label) ==
@@ -620,15 +632,18 @@ WebIsInteractive(s, node, label) ==
 WebActivateLabel(s, label, event) ==
   LET control == WebLabeled(s, label)
       target == O(s, event).slots.target
-  IN IF control = Null \/ (WebIsNode(s, target) /\ WebIsInteractive(s, target, label)) \/ WebIsDisabled(s, control) THEN s ELSE WebClick(s, control, TRUE)
+  IN IF control = Null \/ (WebIsNode(s, target) /\ WebIsInteractive(s, target, label)) \/ WebIsDisabled(s, control) THEN s
+     ELSE WebClick(IF O(s, event).slots.isTrusted /\ UserOf(s).clicked # Absent /\ WebFocusArea(s, control) # Null THEN WebFocusOn(s, control, <<<<>>>>).s ELSE s, control, TRUE)
 WebActivateSummary(s, summary) ==
   LET details == O(s, summary).slots.parent IN
   IF \/ details = Null \/ ~WebIsHtml(s, details, {N("details")}) \/ WebHtmlFrom(s, O(s, details).slots.first, {N("summary")}) # summary THEN s
-  ELSE IF WebHasAttr(s, details, N("open")) THEN WebDropAttr(s, details, N("open")).s ELSE WebSetText(s, details, N("open"), <<>>).s
+  ELSE WebToggleDetails(s, details)
+WebToggleDetails(s, details) == IF WebHasAttr(s, details, N("open")) THEN WebDropAttr(s, details, N("open")).s ELSE WebSetText(s, details, N("open"), <<>>).s
 \* Submission (§4.10.22), up to the navigation that it plans.
 WebSubmit(s, form, submitter) ==
   LET isUnchecked == WebHasAttr(s, form, N("novalidate")) \/ (submitter # form /\ WebHasAttr(s, submitter, N("formnovalidate")))
-      checked == IF isUnchecked THEN Ok(s, True) ELSE WebCheckForm(s, form)
+      judged == WebFold(LAMBDA acc, x : SetSlots(acc, x, [isJudged |-> TRUE]), s, WebControls(s, form, WebListed))
+      checked == IF isUnchecked THEN Ok(judged, True) ELSE WebCheckForm(judged, form)
       fired == WebFireWith(checked.s, form, "SubmitEvent", N("submit"),
                            [bubbles |-> True, cancelable |-> True, submitter |-> IF submitter = form THEN Null ELSE submitter])
   IN CASE ~WebIsConnected(s, form) \/ WebFlag(s, form, "isSubmitting") -> s
@@ -645,12 +660,13 @@ HTMLFormElement_requestSubmit(s, this, a) ==
        [] OTHER -> Ok(WebSubmit(s, this, submitter), Undefined)
 
 \* Clicks (§6.2 and UI Events).
-WebClick(s, element, isTrusted) ==
+WebClick(s, element, isTrusted) == WebClickAsked(s, element, isTrusted).s
+WebClickAsked(s, element, isTrusted) ==
   LET s1 == SetSlots(s, element, [isClicking |-> TRUE])
-      fields == [bubbles |-> True, cancelable |-> True, composed |-> True, view |-> Intrinsic(s, "GlobalObject")]
+      fields == [bubbles |-> True, cancelable |-> True, composed |-> True, view |-> WebWindowAt(s, WebPageOfNode(s, element)), pointerId |-> IntV(-1)]
       fired == WebInPage(s1, WebPageOfNode(s1, element), LAMBDA t :
                  LET e == WebCreateEvent(t, "PointerEvent", N("click"), fields) IN WebDispatch(SetSlots(e.s, e.v, [isTrusted |-> isTrusted]), e.v, element, FALSE))
-  IN IF WebFlag(s, element, "isClicking") THEN s ELSE SetSlots(fired.s, element, [isClicking |-> FALSE])
+  IN IF WebFlag(s, element, "isClicking") THEN Ok(s, True) ELSE Ok(SetSlots(fired.s, element, [isClicking |-> FALSE]), Val(fired))
 HTMLElement_click(s, this, a) ==
   Ok(IF WebIsHtml(s, this, WebCanDisable \ {N("optgroup"), N("option")}) /\ WebIsDisabled(s, this) THEN s ELSE WebClick(s, this, FALSE), Undefined)
 

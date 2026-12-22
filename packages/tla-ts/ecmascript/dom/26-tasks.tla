@@ -140,10 +140,11 @@ WebRunFrames(s, last) ==
   LET r == WebLeaveScript(Call(WebEnterScript(SetWebState(s, [frames |-> Tail(frames)])), frames[1].callback, Undefined, <<Num(WebInPage(s, WebPageOfCallback(s, frames[1].callback), LAMBDA t : [s |-> t, v |-> WebNowNumber(t)]).v)>>))
   IN WebRunFrames(IF r.c.type = "throw" THEN WebReportFor(r.s, frames[1].callback, r.c.value) ELSE r.s, last)
 WebRunFrameTask(s) ==
-  LET last == WebState(s).nextFrame
-      isWatching == WebState(s).isWatching
-      ran == WebRunFrames(IF isWatching THEN ViewResized(s) ELSE s, last)
-      s1 == IF isWatching THEN ViewObserved(ran) ELSE ran
+  LET isWatching == WebState(s).isWatching
+      begun == AutofocusRun(s)
+      told == FullRun(IF isWatching THEN ViewResized(begun) ELSE begun)
+      ran == WebRunFrames(told, WebState(told).nextFrame)
+      s1 == FontsSettled(FocusFixed(UserSettled(IF isWatching THEN ViewObserved(ran) ELSE ran)))
   IN IF WebState(s1).frames = <<>> THEN s1 ELSE WebFrameLater(s1)
 
 \* Waits with a page's load until the next task that isn't such a wait, if there is one.
@@ -159,11 +160,14 @@ WebRunTask(s, timer) ==
     [] task.kind = "frame" -> WebRunFrameTask(s)
     [] task.kind = "selection" ->
          LET s1 == SetWebPage(s, [hasSelectionTask |-> FALSE]) IN WebFire(s1, WebPage(s1).document, N("selectionchange")).s
-    [] task.kind = "toggle" -> WebToggled(s, task)
+    [] task.kind = "picked" -> WebRunPicked(s, task.select)
+    [] task.kind = "hold" -> UserHeld(s, task)
+    [] task.kind = "front" -> FocusFront(s, task.top)
     [] task.kind = "traverse" -> WebRunTraverse(s, task)
     [] task.kind = "traverseTo" -> NaviRunTraverse(s, task)
     [] task.kind = "resume" -> NavTraverseTo(s, task.step, FALSE)
     [] task.kind = "toggling" -> WebRunToggling(s, task)
+    [] task.kind = "full" -> FullAnswered(s, task.ask)
     [] task.kind = "event" -> WebFireWith(s, task.target, task.iface, task.type, task.init).s
     [] task.kind = "violation" -> CspRun(s, task.violation)
     [] task.kind = "deliver" -> ReportDeliver(s)
@@ -187,6 +191,11 @@ WebRunTask(s, timer) ==
     [] task.kind = "deferred" -> WebFinishParsing(s)
     [] task.kind = "imported" -> WebLeaveScript(Ok(ScriptImported(WebEnterScript(s), task), Undefined)).s
     [] task.kind = "importedAll" -> WebLeaveScript(Ok(ContinueDynamicImport(Ok(WebEnterScript(s), task.entry.m), task.capability, task.phase).s, Undefined)).s
+    [] task.kind = "sheet" -> SheetArrived(s, task)
+    [] task.kind = "font" -> FontArrived(s, task)
+    [] task.kind = "fontRead" -> FontReadBytes(s, task)
+    [] task.kind = "fontEvent" -> FontEvent(s, task)
+    [] task.kind = "fontAll" -> FontAll(s, task)
     [] task.kind = "fire" -> SetWebPage(WebFire(s, task.element, task.type).s, [delays |-> WebPage(s).delays \ {task.element}])
     [] task.kind = "image" -> ImageRunTask(s, task)
     [] task.kind = "socket" -> SocketRun(s, task)
@@ -221,6 +230,8 @@ WebRunTask(s, timer) ==
     [] task.kind = "crossed" -> ViewCrossed(s, task.doc)
     [] task.kind = "lazy" -> ViewLoad(s, task.element)
     [] task.kind = "wake" -> s
+    [] task.kind = "user" -> UserRunTask(s, task)
+    [] task.kind = "settle" -> IF task.isDone THEN StreamResolve(s, task.promise, task.value) ELSE StreamReject(s, task.promise, task.value)
     [] task.kind = "lockGranted" -> LockGranted(s, task.request)
     [] task.kind = "resolve" -> StreamResolve(s, task.promise, task.value)
     [] task.kind = "timer" ->
@@ -241,7 +252,7 @@ WebRunTasks(s) ==
      LET timer == Head(tasks)
          s2 == SetWebState(s1, [tasks |-> Tail(tasks), nesting |-> timer.nesting + 1] @@ (IF timer.at > WebState(s1).time THEN [time |-> timer.at, tenths |-> 0] ELSE [time |-> WebState(s1).time]))
          ran == IF WebPageAt(s2, timer.page).isClosed /\ timer.task.kind \notin {"beacon", "frame"} THEN s2 ELSE EnterRealm(PerfWatch(WebRunTask(EnterRealm(s2, timer.page), timer), WebState(s2).time), s2.realmId)
-         next == IF timer.task.kind # "frame" /\ WebState(ran).isWatching THEN WebFrameLater(ran) ELSE ran
+         next == IF timer.task.kind # "frame" /\ (WebState(ran).isWatching \/ WebPage(ran).fontSets # <<>> \/ WebState(ran).isFocusing \/ UserOf(ran).pointers # <<>>) THEN WebFrameLater(ran) ELSE ran
      IN WebRunTasks(SetWebState(next, [nesting |-> 0]))
 \* The frames of an error's stack, which no standard gives: V8's for the script that ran, without the
 \* page's own built-ins or the async frames below a job.

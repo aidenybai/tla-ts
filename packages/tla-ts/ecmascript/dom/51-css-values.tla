@@ -17,6 +17,10 @@ CssFirstEnds(list) ==
 CssOnly(part, i) == <<[i |-> i + 1, v |-> <<part>>]>>
 CssAll(g, ts) == LET ends == SelectSeq(CssMatch(g, ts, 1), LAMBDA r : r.i = Len(ts) + 1) IN IF ends = <<>> THEN Absent ELSE ends[1].v
 CssAfter(list, more, Next(_)) == CssFirstEnds(ConcatMap(list, LAMBDA r : [k \in DOMAIN Next(r.i) |-> [i |-> Next(r.i)[k].i, v |-> more \o r.v \o Next(r.i)[k].v]]))
+\* A 0 that could be a number or a length is a number (CSS Values 4 §6).
+CssIsBareZero(ts, i) == IF i > Len(ts) THEN FALSE ELSE ts[i].t = "number" /\ (IF ts[i].t = "number" THEN NumIsZero(StrToNum(ts[i].raw)) ELSE FALSE)
+CssNumbersFirst(items) ==
+  LET Counts(item) == IF item.k = "type" THEN item.name \in {"number", "integer"} ELSE FALSE IN SelectSeq(items, Counts) \o SelectSeq(items, LAMBDA item : ~Counts(item))
 CssMatch(g, ts, i) ==
   CASE g.k = "words" -> IF CssIsType(ts, i, "ident") /\ WebLower(ts[i].v) \in g.words THEN CssOnly(CssWord(WebLower(ts[i].v)), i) ELSE <<>>
     [] g.k = "char" -> IF CssIsChar(ts, i, g.v) THEN CssOnly(CssChar(g.v), i) ELSE <<>>
@@ -28,7 +32,7 @@ CssMatch(g, ts, i) ==
              isCall == IF i > Len(ts) THEN FALSE ELSE IF g.name = <<>> THEN token.t = "block" /\ token.v = 40 ELSE token.t = "function" /\ WebLower(token.v) = g.name
              args == CssAll(g.item, CssNoSpace(token.args))
          IN IF ~isCall THEN <<>> ELSE IF args = Absent THEN <<>> ELSE CssOnly([t |-> "function", v |-> g.shown, args |-> args], i)
-    [] g.k = "one" -> CssFirstEnds(ConcatMap(g.items, LAMBDA item : CssMatch(item, ts, i)))
+    [] g.k = "one" -> CssFirstEnds(ConcatMap(IF CssIsBareZero(ts, i) THEN CssNumbersFirst(g.items) ELSE g.items, LAMBDA item : CssMatch(item, ts, i)))
     [] g.k = "required" -> SelectSeq(CssMatch(g.item, ts, i), LAMBDA r : r.i > i)
     [] g.k = "sequence" -> CssMatchSequence(g.items, 1, ts, i, TRUE)
     [] g.k = "repeat" -> CssMatchRepeat(g, ts, i, 0)
@@ -112,7 +116,8 @@ CssMatchType(g, ts, i) ==
 CssMatchRange(ts, i) ==
   LET ends == {k \in i..Len(ts) : CssIsChar(ts, k, 44)}
       end == IF ends = {} THEN Len(ts) + 1 ELSE CHOOSE k \in ends : \A other \in ends : k <= other
-      text == WebUpper(CssRawText(SubSeq(ts, i, end - 1)))
+      Raw(token) == IF token.t \in {"number", "dimension"} /\ (IF token.t \in {"number", "dimension"} THEN token.isSigned /\ token.raw[1] # 45 ELSE FALSE) THEN <<43>> \o CssTokenText(token) ELSE CssTokenText(token)
+      text == WebUpper(ConcatMap(SubSeq(ts, i, end - 1), Raw))
       body == SubSeq(text, 3, Len(text))
       sides == WebSplitOn(body, 45)
       IsHex(units) == units # <<>> /\ Len(units) <= 6 /\ Range(units) \subseteq WebHexDigits
@@ -344,8 +349,12 @@ CssShortArgs(name, args) ==
       isCircle == IsWordAt(1, N("circle"))
       isFar == isCircle /\ IsWordAt(2, N("farthest-corner"))
       rest == SubSeq(args, far + 1, n)
-  IN CASE name \in {N("counter"), N("counters")} /\ IsCommaAt(n - 1) /\ IsWordAt(n, N("decimal")) -> SubSeq(args, 1, n - 2)
+      IsMiddle(i) == IF i \in 1..n THEN args[i] = CssWord(N("center")) \/ (IF args[i].t = "number" THEN args[i].unit = <<37>> /\ args[i].n = NumFromInt(50) ELSE FALSE) ELSE FALSE
+      isRound == name \in {N("radial-gradient"), N("repeating-radial-gradient"), N("conic-gradient"), N("repeating-conic-gradient")}
+      middle == IF isRound THEN {i \in 1..(n - 3) : IsWordAt(i, N("at")) /\ IsMiddle(i + 1) /\ IsMiddle(i + 2) /\ IsCommaAt(i + 3)} ELSE {}
+  IN CASE name \in {N("counter"), N("counters")} /\ IsCommaAt(n - 1) /\ args[n].t \in {"word", "name", "raw"} /\ args[n].v = N("decimal") -> SubSeq(args, 1, n - 2)
        [] name \in {N("linear-gradient"), N("repeating-linear-gradient")} /\ IsWordAt(1, N("to")) /\ IsWordAt(2, N("bottom")) /\ IsCommaAt(3) -> SubSeq(args, 4, n)
+       [] middle # {} -> LET i == CHOOSE i \in middle : TRUE IN CssShortArgs(name, SubSeq(args, IF i = 1 THEN 5 ELSE 1, IF i = 1 THEN n ELSE i - 1) \o SubSeq(args, IF i = 1 THEN n + 1 ELSE i + 3, n))
        [] name \in {N("radial-gradient"), N("repeating-radial-gradient")} ->
             IF isFar THEN <<args[1]>> \o SubSeq(args, 3, n) ELSE IF far = 0 THEN args ELSE IF rest # <<>> /\ rest[1] = CssChar(44) THEN Tail(rest) ELSE rest
        [] OTHER -> args

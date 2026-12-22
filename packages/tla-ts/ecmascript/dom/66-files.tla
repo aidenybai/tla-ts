@@ -220,7 +220,7 @@ FormEntriesOf(s, controls, submitter, acc) ==
       type == IF WebIsHtml(s, field, {N("input")}) THEN WebInputType(s, field) ELSE <<>>
       name == WebAttrOf(s, field, N("name"))
       Entry(key, v) == [name |-> WebScalar(key), value |-> Str(WebScalar(v))]
-      point == IF type = N("image") THEN <<Entry((IF name = <<>> THEN <<>> ELSE Append(name, 46)) \o <<120>>, N("0")), Entry((IF name = <<>> THEN <<>> ELSE Append(name, 46)) \o <<121>>, N("0"))>> ELSE <<>>
+      point == IF type = N("image") THEN <<Entry((IF name = <<>> THEN <<>> ELSE Append(name, 46)) \o <<120>>, WebPointOf(s, field)[1]), Entry((IF name = <<>> THEN <<>> ELSE Append(name, 46)) \o <<121>>, WebPointOf(s, field)[2])>> ELSE <<>>
       isButton == WebIsHtml(s, field, {N("button")}) \/ type \in {N("submit"), N("image"), N("reset"), N("button")}
       isSkipped == \/ WebAncestor(s, field, {N("datalist")}) # Null \/ WebIsDisabled(s, field) \/ (isButton /\ field # submitter)
                    \/ (type \in {N("checkbox"), N("radio")} /\ ~WebFlag(s, field, "isChecked"))

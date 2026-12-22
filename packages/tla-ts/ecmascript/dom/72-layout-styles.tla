@@ -18,12 +18,13 @@ LayoutKnown(s, cx, target) ==
       groups == {WebStyles[name].group : name \in declared \cap CssLogicalNames}
       parent == CssParentOf(s, target)
       above == IF parent = Absent THEN Absent ELSE CssKnown(cx, parent)
-      IsOpen(name) == name \in declared \/ name \in LayoutTangled \/ (WebStyles[name].group # <<>> /\ WebStyles[name].group \in groups) \/ (IF name \in DOMAIN LayoutPairs THEN LayoutPairs[name] \in declared ELSE FALSE)
+      IsOpen(name) == name \in declared \/ (name \in {N("position"), N("display"), N("float")} /\ CssIsTop(s, target)) \/ name \in LayoutTangled \/ (WebStyles[name].group # <<>> /\ WebStyles[name].group \in groups) \/ (IF name \in DOMAIN LayoutPairs THEN LayoutPairs[name] \in declared ELSE FALSE)
       Value(name) == IF IsOpen(name) THEN CssComputed(s, matched, target, name) ELSE IF WebStyles[name].isInherited /\ above # Absent THEN above.values[name] ELSE cx.initial[name]
       values == WebFold(LAMBDA acc, name : (name :> Value(name)) @@ acc, <<>>, cx.names)
       zoom == LET own == LayoutZoomOf(values[N("zoom")]) IN IF above = Absent THEN own ELSE NumMul(own, above.used[N("-zoom")])
       used == IF zoom = OneNum THEN values ELSE [name \in DOMAIN values |-> IF FetchFind(values[name], N("px"), 1) = 0 THEN values[name] ELSE LayoutZoomed(values[name], zoom)]
-  IN [matched EXCEPT !.known = (target :> [matches |-> matches, values |-> values, used |-> (N("-zoom") :> zoom) @@ used, order |-> cx.count]) @@ @, !.count = @ + 1]
+      fonts == IF cx.hasFonts THEN N("-faces") :> FontFacesFor(s, matched, target, FontFamilies(values[N("font-family")])) ELSE <<>>
+  IN [matched EXCEPT !.known = (target :> [matches |-> matches, values |-> values, used |-> (N("-zoom") :> zoom) @@ fonts @@ used, order |-> cx.count]) @@ @, !.count = @ + 1]
 LayoutZoomOf(text) ==
   LET first == CssTokensOf(text)[1]
       n == StrToNum(first.raw)
@@ -38,10 +39,14 @@ LayoutPseudo(node, name) == [type |-> "pseudo", of |-> node, name |-> name]
 LayoutIsPseudo(node) == node.type = "pseudo"
 LayoutTarget(node) == IF node.type = "pseudo" THEN [node |-> node.of, pseudo |-> node.name] ELSE [node |-> node, pseudo |-> <<>>]
 LayoutElement(node) == IF node.type = "pseudo" THEN node.of ELSE node
-LayoutUp(s, node) == IF node.type = "pseudo" THEN node.of ELSE WebFlatParent(s, node)
-\* The elements that a node is in, from itself up, in the flat tree.
+\* Whether a node's box is a sibling of the root's (CSS Positioned Layout 4 §3.1). The root itself stays where it is.
+LayoutIsTop(s, node) ==
+  IF ~WebState(s).hasOverlays THEN FALSE ELSE IF node.type = "pseudo" THEN node.name = N("::backdrop") ELSE IF ~WebIs(s, node, "Element") THEN FALSE
+  ELSE LET doc == O(s, node).slots.doc IN node \in Range(WebTopLayer(s, doc)) /\ node # WebDocumentElement(s, doc)
+LayoutUp(s, node) == IF LayoutIsTop(s, node) THEN Null ELSE IF node.type = "pseudo" THEN node.of ELSE WebFlatParent(s, node)
+\* The elements that a node is in, from itself up, in the flat tree. A list's marker has no style of its own.
 LayoutUps(s, node) ==
-  IF node = Null THEN <<>> ELSE IF node.type = "pseudo" THEN <<node>> \o LayoutUps(s, node.of) ELSE (IF WebIs(s, node, "Element") THEN <<node>> ELSE <<>>) \o LayoutUps(s, WebFlatParent(s, node))
+  IF node = Null THEN <<>> ELSE IF LayoutIsTop(s, node) THEN <<node>> ELSE IF node.type = "pseudo" THEN (IF node.name = N("::marker") THEN <<>> ELSE <<node>>) \o LayoutUps(s, node.of) ELSE (IF WebIs(s, node, "Element") THEN <<node>> ELSE <<>>) \o LayoutUps(s, WebFlatParent(s, node))
 \* The children in the flat tree.
 LayoutKids(s, node) ==
   LET shadow == IF WebIs(s, node, "Element") THEN WebShadowOf(s, node) ELSE Null
@@ -61,19 +66,24 @@ LayoutStyles(s, cx, node) ==
       Marked(acc, name) ==
         LET one == [node |-> node, pseudo |-> name] IN
         IF (name \notin acc.pseudos /\ ~WebIsHtml(s, node, {N("q")})) THEN acc ELSE IF CssMatchesFor(s, acc, one) = <<>> THEN acc ELSE LayoutKnown(s, acc, one)
-      begun == Marked(own, N("::before"))
+      begun == Marked(IF LayoutIsTop(s, node) THEN LayoutKnown(s, own, [node |-> node, pseudo |-> N("::backdrop")]) ELSE own, N("::before"))
       done == WebFold(LAMBDA acc, kid : LayoutStyles(s, acc, kid), begun, kids)
   IN IF isShown THEN Marked(done, N("::after")) ELSE own
 \* What a layout of a page needs to know of its styles, whose known has every target.
 LayoutReady(s, root) ==
-  LET ready == CssReadyFor(s, root, LayoutShadows(s, root, {}))
+  LET styled == CssReadyFor(s, root, LayoutShadows(s, root, {}))
+      doc == styled.cx.doc
+      hasRules == \E i \in DOMAIN styled.cx.facts : styled.cx.facts[i].k = "font-face"
+      kept == WebSlotOr(styled.s, doc, "fonts", Absent)
+      ready == IF hasRules /\ kept = Absent THEN [styled EXCEPT !.s = WebFrameLater(WebInPage(@, WebPageOf(@, doc), LAMBDA t : FontSetFor(t, doc)).s)] ELSE styled
+      hasFonts == kept # Absent /\ (IF kept = Absent THEN FALSE ELSE LET faces == FontFacesIn(styled.s, kept) IN \E i \in DOMAIN faces : O(styled.s, faces[i]).slots.status = "loaded")
       names == SetToSeqFrom(LayoutNames \cap DOMAIN WebStyles, <<>>) \o <<>>
       top == [node |-> root, pseudo |-> <<>>]
       base == WebBaseUrl(ready.s, ready.cx.doc)
       initial == WebFold(LAMBDA acc, name : (name :> CssComputedText(ready.s, ready.cx, top, name, CssInitialOf(name), base)) @@ acc, <<>>, names)
       laid == ready.cx.laid
       pseudos == UNION {{laid[tree].entries[i].pseudo : i \in DOMAIN laid[tree].entries} : tree \in DOMAIN laid}
-      cx == ready.cx @@ [names |-> names, initial |-> initial, count |-> 0, pseudos |-> pseudos]
+      cx == ready.cx @@ [names |-> names, initial |-> initial, count |-> 0, pseudos |-> pseudos, hasFonts |-> hasFonts]
   IN [s |-> ready.s, cx |-> LayoutStyles(ready.s, cx, root)]
 
 \* Transforms (CSS Transforms 1 §6 and 2 §4), which move fragments after the layout.

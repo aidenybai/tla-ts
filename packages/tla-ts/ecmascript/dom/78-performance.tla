@@ -5,7 +5,8 @@
 WebClockTick(s) == LET state == WebState(s) IN SetWebState(s, IF state.tenths = 9 THEN [time |-> state.time + 1, tenths |-> 0] ELSE [tenths |-> state.tenths + 1])
 WebClockNumber(s) == LET state == WebState(s) IN IF state.tenths = 0 THEN NumFromInt(state.time) ELSE NumDivide(NumFromInt(state.time * 10 + state.tenths), NumFromInt(10))
 \* The time since the current page's own time origin.
-WebNowNumber(s) == LET born == WebPage(s).born IN IF born = 0 THEN WebClockNumber(s) ELSE LET state == WebState(s) IN NumDivide(NumFromInt((state.time - born) * 10 + state.tenths), NumFromInt(10))
+WebNowNumber(s) == WebClockSince(s, WebPage(s).born)
+WebClockSince(s, born) == IF born = 0 THEN WebClockNumber(s) ELSE LET state == WebState(s) IN NumDivide(NumFromInt((state.time - born) * 10 + state.tenths), NumFromInt(10))
 Performance_now(s, this, a) == LET s1 == WebClockTick(s) IN Ok(s1, Num(WebNowNumber(s1)))
 WebOriginNumber(s) ==
   LET origin == WebState(s).timeOrigin IN
@@ -21,10 +22,12 @@ PerfNavigated(r) ==
       kinds == [handlers |-> <<>>]
       page == WebResourceOf(WebPageUrl(r.s))
       entry == PerfEntry(r.s, "PerformanceNavigationTiming", WebPageUrlUnits(r.s), N("navigation"), PosZero, PosZero,
-                         [initiator |-> N("navigation"), times |-> [fetch |-> PerfTenths(1), response |-> PerfTenths(5), end |-> PerfTenths(8)], size |-> IF page = Absent THEN 0 ELSE -1, status |-> 200, content |-> N("text/html"), isShared |-> TRUE, server |-> IF page = Absent THEN Absent ELSE FetchGet(page.list, N("server-timing"))])
+                         [initiator |-> N("navigation"), times |-> [fetch |-> PerfTenths(1), response |-> PerfAfter(r.s, 5), end |-> PerfAfter(r.s, 8)], size |-> IF page = Absent THEN 0 ELSE -1, status |-> 200, content |-> N("text/html"), isShared |-> TRUE, server |-> IF page = Absent THEN Absent ELSE FetchGet(page.list, N("server-timing"))])
       seen == PerfEntry(entry.s, "VisibilityStateEntry", N("visible"), N("visibility-state"), PosZero, PosZero, <<>>)
       s1 == SetSlots(seen.s, v, [isNavigated |-> TRUE, buffer |-> <<entry.v, seen.v>>])
   IN IF Slots(r.s, v).isNavigated THEN r ELSE Ok(PerfPaint(WebFold(PerfResource, SetWebPage(s1, [resources |-> <<>>]), WebPage(s1).resources), v), v)
+\* A time some tenths after the page's response came.
+PerfAfter(s, n) == NumAdd(PerfLoadTime(s, "respond"), PerfTenths(n))
 PerfTenths(n) == NumDivide(NumFromInt(n), NumFromInt(10))
 WebPageUrlUnits(s) == WebWriteUrlWithout(WebPageUrl(s))
 PerfEntry(s, iface, name, kind, start, duration, more) == WebAlloc(s, iface, [name |-> name, kind |-> kind, start |-> start, duration |-> duration, more |-> more])
@@ -180,7 +183,11 @@ PerfFetched == {N("fetchStart"), N("domainLookupStart"), N("domainLookupEnd"), N
 \* The time of a part of the load since its start, or Absent for one that didn't happen.
 PerfTimingOf(s, name) ==
   LET Step(key) == IF key \in DOMAIN WebPage(s).steps THEN WebPage(s).steps[key] ELSE Absent IN
-  CASE name \in PerfFetched -> PosZero
+  CASE name \in {N("responseStart"), N("responseEnd"), N("domLoading")} -> PerfLoadTime(s, "respond")
+    [] name \in PerfFetched -> PosZero
+    [] name \in {N("redirectStart"), N("redirectEnd")} -> Step("redirect")
+    [] name = N("unloadEventStart") -> Step("unloadStart")
+    [] name = N("unloadEventEnd") -> Step("unloadEnd")
     [] name = N("domInteractive") -> Step("interactive")
     [] name = N("domContentLoadedEventStart") -> Step("contentStart")
     [] name = N("domContentLoadedEventEnd") -> Step("contentEnd")
@@ -190,14 +197,19 @@ PerfTimingOf(s, name) ==
     [] OTHER -> Absent
 Performance_get_timing(s, this) == WebSame(s, this, "timing", "PerformanceTiming", <<>>)
 Performance_get_navigation(s, this) == WebSame(s, this, "navigation", "PerformanceNavigation", <<>>)
-PerformanceNavigation_get_type(s, this) == Ok(s, IntV(0))
-PerformanceNavigation_get_redirectCount(s, this) == Ok(s, IntV(0))
+\* How the page was reached, where activated is absent for one that no navigation made.
+PerfReached(s) ==
+  LET activated == WebPage(s).activated
+      type == IF activated = Absent THEN "push" ELSE activated.type
+  IN IF type \in {"reload", "traverse"} THEN type ELSE "navigate"
+PerformanceNavigation_get_type(s, this) == Ok(s, IntV(CASE PerfReached(s) = "reload" -> 1 [] PerfReached(s) = "traverse" -> 2 [] OTHER -> 0))
+PerformanceNavigation_get_redirectCount(s, this) == Ok(s, IntV(WebPage(s).redirects))
 PerfEpoch(s, name) == LET at == PerfTimingOf(s, name) IN Ok(s, Num(IF at = Absent THEN PosZero ELSE NumAdd(WebOriginNumber(s), MathFloor(at))))
 PerformanceTiming_get_navigationStart(s, this) == Ok(s, Num(WebOriginNumber(s)))
-PerformanceTiming_get_unloadEventStart(s, this) == Ok(s, IntV(0))
-PerformanceTiming_get_unloadEventEnd(s, this) == Ok(s, IntV(0))
-PerformanceTiming_get_redirectStart(s, this) == Ok(s, IntV(0))
-PerformanceTiming_get_redirectEnd(s, this) == Ok(s, IntV(0))
+PerformanceTiming_get_unloadEventStart(s, this) == PerfEpoch(s, N("unloadEventStart"))
+PerformanceTiming_get_unloadEventEnd(s, this) == PerfEpoch(s, N("unloadEventEnd"))
+PerformanceTiming_get_redirectStart(s, this) == PerfEpoch(s, N("redirectStart"))
+PerformanceTiming_get_redirectEnd(s, this) == PerfEpoch(s, N("redirectEnd"))
 PerformanceTiming_get_fetchStart(s, this) == PerfEpoch(s, N("fetchStart"))
 PerformanceTiming_get_domainLookupStart(s, this) == PerfEpoch(s, N("domainLookupStart"))
 PerformanceTiming_get_domainLookupEnd(s, this) == PerfEpoch(s, N("domainLookupEnd"))
@@ -215,16 +227,16 @@ PerformanceTiming_get_domComplete(s, this) == PerfEpoch(s, N("domComplete"))
 PerformanceTiming_get_loadEventStart(s, this) == PerfEpoch(s, N("loadEventStart"))
 PerformanceTiming_get_loadEventEnd(s, this) == PerfEpoch(s, N("loadEventEnd"))
 PerfLoad(s, name) == Ok(s, Num(PerfLoadTime(s, name)))
-PerformanceNavigationTiming_get_unloadEventStart(s, this) == Ok(s, IntV(0))
-PerformanceNavigationTiming_get_unloadEventEnd(s, this) == Ok(s, IntV(0))
+PerformanceNavigationTiming_get_unloadEventStart(s, this) == PerfLoad(s, "unloadStart")
+PerformanceNavigationTiming_get_unloadEventEnd(s, this) == PerfLoad(s, "unloadEnd")
 PerformanceNavigationTiming_get_domInteractive(s, this) == PerfLoad(s, "interactive")
 PerformanceNavigationTiming_get_domContentLoadedEventStart(s, this) == PerfLoad(s, "contentStart")
 PerformanceNavigationTiming_get_domContentLoadedEventEnd(s, this) == PerfLoad(s, "contentEnd")
 PerformanceNavigationTiming_get_domComplete(s, this) == PerfLoad(s, "complete")
 PerformanceNavigationTiming_get_loadEventStart(s, this) == PerfLoad(s, "loadStart")
 PerformanceNavigationTiming_get_loadEventEnd(s, this) == PerfLoad(s, "loadEnd")
-PerformanceNavigationTiming_get_type(s, this) == Ok(s, SV("navigate"))
-PerformanceNavigationTiming_get_redirectCount(s, this) == Ok(s, IntV(0))
+PerformanceNavigationTiming_get_type(s, this) == Ok(s, CASE PerfReached(s) = "reload" -> SV("reload") [] PerfReached(s) = "traverse" -> SV("back_forward") [] OTHER -> SV("navigate"))
+PerformanceNavigationTiming_get_redirectCount(s, this) == Ok(s, IntV(WebPage(s).redirects))
 PerformanceNavigationTiming_get_criticalCHRestart(s, this) == Ok(s, IntV(0))
 PerformanceNavigationTiming_get_notRestoredReasons(s, this) == Ok(s, Null)
 PerformanceNavigationTiming_get_confidence(s, this) == IF PerfLoadTime(s, "loadEnd") = PosZero THEN Ok(s, Null) ELSE WebSame(s, this, "confidence", "PerformanceTimingConfidence", <<>>)

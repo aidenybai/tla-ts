@@ -2374,6 +2374,7 @@ RECURSIVE HTMLSelectElement_item(_, _, _)
 RECURSIVE HTMLSelectElement_namedItem(_, _, _)
 RECURSIVE HTMLSelectElement_get_selectedIndex(_, _)
 RECURSIVE WebPick(_, _, _)
+RECURSIVE WebRunPicked(_, _)
 RECURSIVE HTMLSelectElement_set_selectedIndex(_, _, _)
 RECURSIVE HTMLSelectElement_get_value(_, _)
 RECURSIVE HTMLSelectElement_set_value(_, _, _)
@@ -2403,19 +2404,24 @@ RECURSIVE HTMLOutputElement_get_labels(_, _)
 RECURSIVE HTMLProgressElement_get_labels(_, _)
 RECURSIVE HTMLSelectElement_get_labels(_, _)
 RECURSIVE HTMLTextAreaElement_get_labels(_, _)
+RECURSIVE WebDetailsOther(_, _)
 RECURSIVE WebDetailsChanged(_, _, _, _)
-RECURSIVE WebToggled(_, _)
+RECURSIVE WebDetailsYield(_, _)
 RECURSIVE WebHasActivation(_, _)
 RECURSIVE WebPreActivate(_, _)
 RECURSIVE WebCanceledActivate(_, _)
 RECURSIVE WebButtonType(_, _)
+RECURSIVE WebPointed(_, _, _)
+RECURSIVE WebPointOf(_, _)
 RECURSIVE WebActivate(_, _, _)
 RECURSIVE WebIsInteractive(_, _, _)
 RECURSIVE WebActivateLabel(_, _, _)
 RECURSIVE WebActivateSummary(_, _)
+RECURSIVE WebToggleDetails(_, _)
 RECURSIVE WebSubmit(_, _, _)
 RECURSIVE HTMLFormElement_requestSubmit(_, _, _)
 RECURSIVE WebClick(_, _, _)
+RECURSIVE WebClickAsked(_, _, _)
 RECURSIVE HTMLElement_click(_, _, _)
 RECURSIVE WebIsBarred(_, _)
 RECURSIVE WebCustomError(_, _)
@@ -2669,7 +2675,7 @@ RECURSIVE WebInternalsSet(_, _, _, _)
 RECURSIVE WebTopLayer(_, _)
 RECURSIVE WebLeaveTop(_, _)
 RECURSIVE WebEnterTop(_, _)
-RECURSIVE WebQueueToggle(_, _, _, _, _)
+RECURSIVE WebQueueToggle(_, _, _, _, _, _)
 RECURSIVE WebRunToggling(_, _)
 RECURSIVE WebBeforeToggle(_, _, _, _)
 RECURSIVE WebPopoverState(_, _)
@@ -2704,7 +2710,6 @@ RECURSIVE WebOpenDialog(_, _, _, _)
 RECURSIVE HTMLDialogElement_show(_, _, _)
 RECURSIVE HTMLDialogElement_showModal(_, _, _)
 RECURSIVE WebCloseDialog(_, _, _, _)
-RECURSIVE WebRequestClose(_, _, _, _)
 RECURSIVE WebResultOf(_)
 RECURSIVE HTMLDialogElement_close(_, _, _)
 RECURSIVE HTMLDialogElement_requestClose(_, _, _)
@@ -2720,12 +2725,45 @@ RECURSIVE HTMLButtonElement_get_type(_, _)
 RECURSIVE HTMLButtonElement_set_type(_, _, _)
 RECURSIVE WebReferred(_, _, _)
 RECURSIVE WebRunCommand(_, _, _)
-RECURSIVE WebRunPopoverTarget(_, _)
-RECURSIVE WebActivateTarget(_, _)
+RECURSIVE WebRunPopoverTarget(_, _, _)
+RECURSIVE WebActivateTarget(_, _, _)
+RECURSIVE WebReveal(_, _)
+RECURSIVE WebFlatLine(_, _)
+RECURSIVE UserPagesIn(_, _)
+RECURSIVE UserPagesAbove(_, _)
+RECURSIVE UserActivated(_, _)
+RECURSIVE UserIsActive(_, _)
+RECURSIVE UserHasActed(_, _)
+RECURSIVE UserConsume(_, _)
+RECURSIVE UserConsumeHistory(_, _)
+RECURSIVE UserActivation_get_hasBeenActive(_, _)
+RECURSIVE UserActivation_get_isActive(_, _)
+RECURSIVE CloseHas(_, _, _)
+RECURSIVE CloseStart(_, _, _)
+RECURSIVE CloseDrop(_, _, _)
+RECURSIVE CloseIsOn(_, _)
+RECURSIVE CloseMay(_, _, _)
+RECURSIVE CloseNow(_, _, _)
+RECURSIVE CloseAsk(_, _, _, _)
+RECURSIVE CloseByUser(_, _)
 RECURSIVE CloseWatcher_new(_, _, _)
 RECURSIVE CloseWatcher_destroy(_, _, _)
 RECURSIVE CloseWatcher_close(_, _, _)
 RECURSIVE CloseWatcher_requestClose(_, _, _)
+RECURSIVE DialogList(_, _)
+RECURSIVE DialogSetUp(_, _)
+RECURSIVE DialogCleanUp(_, _)
+RECURSIVE DialogAttrChanged(_, _, _, _)
+RECURSIVE WebRequestClose(_, _, _, _)
+RECURSIVE DismissOpenPopover(_, _)
+RECURSIVE DismissTargetOf(_, _)
+RECURSIVE DismissTargetPopover(_, _)
+RECURSIVE DismissPlace(_, _, _)
+RECURSIVE DismissClicked(_, _, _)
+RECURSIVE DismissPopovers(_, _, _, _)
+RECURSIVE DismissDialogOf(_, _)
+RECURSIVE DismissDialogs(_, _, _, _, _)
+RECURSIVE DismissByUser(_, _, _, _)
 RECURSIVE WebResource(_)
 RECURSIVE WebAnswer(_, _)
 RECURSIVE WebResourceAt(_)
@@ -2839,6 +2877,32 @@ RECURSIVE WebFetchGot(_, _)
 RECURSIVE Window_fetchLater(_, _, _)
 RECURSIVE WebRunLater(_, _)
 RECURSIVE FetchLaterResult_get_activated(_, _)
+RECURSIVE PolicyFrom(_, _)
+RECURSIVE PolicyAllows(_, _, _)
+RECURSIVE FullOf(_, _)
+RECURSIVE FullMay(_, _)
+RECURSIVE FullIsFit(_, _)
+RECURSIVE FullNote(_, _, _, _)
+RECURSIVE FullEnter(_, _, _)
+RECURSIVE FullLeave(_, _)
+RECURSIVE FullLeaveAll(_, _)
+RECURSIVE FullIsSimple(_, _)
+RECURSIVE FullResize(_, _, _)
+RECURSIVE FullAsk(_, _, _)
+RECURSIVE FullAnswered(_, _)
+RECURSIVE Element_requestFullscreen(_, _, _)
+RECURSIVE FullCollect(_, _)
+RECURSIVE FullExit(_, _)
+RECURSIVE Document_exitFullscreen(_, _, _)
+RECURSIVE FullExitAll(_, _)
+RECURSIVE FullEscapes(_, _, _)
+RECURSIVE FullAnswer(_, _)
+RECURSIVE FullRun(_)
+RECURSIVE FullRemoved(_, _)
+RECURSIVE Document_get_fullscreenEnabled(_, _)
+RECURSIVE Document_get_fullscreen(_, _)
+RECURSIVE DocumentOrShadowRoot_get_fullscreenElement(_, _)
+RECURSIVE FullMatches(_, _)
 RECURSIVE HtmlTable(_, _, _)
 RECURSIVE WebTableRows(_, _)
 RECURSIVE WebChildrenNamed(_, _, _)
@@ -3143,6 +3207,8 @@ RECURSIVE CssNumberOf(_, _)
 RECURSIVE CssFirstEnds(_)
 RECURSIVE CssOnly(_, _)
 RECURSIVE CssAll(_, _)
+RECURSIVE CssIsBareZero(_, _)
+RECURSIVE CssNumbersFirst(_)
 RECURSIVE CssMatch(_, _, _)
 RECURSIVE CssMatchSequence(_, _, _, _, _)
 RECURSIVE CssMatchRepeat(_, _, _, _)
@@ -3236,6 +3302,7 @@ RECURSIVE WebFinishParsing(_)
 RECURSIVE WebContentLoaded(_)
 RECURSIVE WebLoad(_)
 RECURSIVE WebParsePage(_, _, _)
+RECURSIVE WebHosted(_, _, _, _, _)
 RECURSIVE WebRunPage(_, _, _)
 RECURSIVE WebSelection(_)
 RECURSIVE Document_getSelection(_, _, _)
@@ -3272,6 +3339,16 @@ RECURSIVE Selection_selectAllChildren(_, _, _)
 RECURSIVE Selection_deleteFromDocument(_, _, _)
 RECURSIVE Selection_containsNode(_, _, _)
 RECURSIVE Selection_toString(_, _, _)
+RECURSIVE CssRangeName(_)
+RECURSIVE CssRangeParts(_)
+RECURSIVE CssRange(_, _)
+RECURSIVE CssRangeText(_)
+RECURSIVE CssOffset(_, _)
+RECURSIVE CssOffsetText(_)
+RECURSIVE CssGapRule(_)
+RECURSIVE CssGapItem(_)
+RECURSIVE CssGapRules(_, _)
+RECURSIVE CssGapRulesText(_)
 RECURSIVE WebIsCustomStyle(_)
 RECURSIVE CssFacts(_)
 RECURSIVE WebHasLonghands(_)
@@ -3286,6 +3363,8 @@ RECURSIVE WebStyleValue(_, _)
 RECURSIVE CssIsWide(_)
 RECURSIVE CssRawText(_)
 RECURSIVE CssTokenText(_)
+RECURSIVE CssSidesOf(_)
+RECURSIVE CssFeatures(_)
 RECURSIVE CssFamilyPart(_)
 RECURSIVE CssRepeats(_)
 RECURSIVE CssPaintOrder(_)
@@ -3366,26 +3445,50 @@ RECURSIVE CSSStyleDeclaration_setProperty(_, _, _)
 RECURSIVE CSSStyleDeclaration_removeProperty(_, _, _)
 RECURSIVE CSSStyleProperties_get_cssFloat(_, _)
 RECURSIVE CSSStyleProperties_set_cssFloat(_, _, _)
+RECURSIVE FocusShownBy(_, _)
+RECURSIVE FocusIsOwned(_, _)
+RECURSIVE FocusWalk(_, _)
+RECURSIVE FocusInner(_, _)
+RECURSIVE FocusIsSummed(_, _)
+RECURSIVE FocusFlat(_, _)
+RECURSIVE FocusOrder(_, _)
+RECURSIVE FocusSearch(_, _, _, _)
+RECURSIVE FocusFrom(_, _, _, _)
+RECURSIVE FocusStep(_, _)
+RECURSIVE AutofocusNoted(_, _)
+RECURSIVE AutofocusFlush(_, _)
+RECURSIVE AutofocusRun(_)
+RECURSIVE WebConnectMarked(_, _)
 RECURSIVE WebFlatParent(_, _)
 RECURSIVE WebIsRendered(_, _)
 RECURSIVE ShapeIsPlaced(_, _)
 RECURSIVE WebIsInert(_, _)
 RECURSIVE WebIsEditingHost(_, _)
 RECURSIVE WebIsFocusable(_, _)
+RECURSIVE FocusIsVisible(_, _)
 RECURSIVE WebDelegates(_, _)
 RECURSIVE WebFocusArea(_, _)
 RECURSIVE WebFocusDelegate(_, _)
 RECURSIVE WebFireFocus(_, _, _, _, _)
+RECURSIVE FocusAbove(_, _)
+RECURSIVE FocusChain(_, _, _)
+RECURSIVE FocusNow(_, _)
+RECURSIVE FocusOuter(_)
+RECURSIVE FocusBlurred(_, _, _)
+RECURSIVE FocusGained(_, _, _, _)
 RECURSIVE WebMoveFocus(_, _)
-RECURSIVE WebFocusFrame(_, _)
-RECURSIVE WebChangeOnBlur(_, _)
+RECURSIVE FocusFront(_, _)
+RECURSIVE FocusBehind(_, _)
+RECURSIVE FocusSoon(_, _)
 RECURSIVE HTMLOrSVGOrMathMLElement_focus(_, _, _)
 RECURSIVE WebFocusOn(_, _, _)
+RECURSIVE WebFocusSelects(_, _)
 RECURSIVE HTMLOrSVGOrMathMLElement_blur(_, _, _)
 RECURSIVE WebBlurOn(_, _)
 RECURSIVE Window_focus(_, _, _)
 RECURSIVE Window_blur(_, _, _)
 RECURSIVE Document_hasFocus(_, _, _)
+RECURSIVE FocusFixed(_)
 RECURSIVE WebFocusRemoved(_, _)
 RECURSIVE DocumentOrShadowRoot_get_activeElement(_, _)
 RECURSIVE WebFocusedOf(_, _)
@@ -3753,6 +3856,12 @@ RECURSIVE ReadableByteStreamController_error(_, _, _)
 RECURSIVE ReadableStreamBYOBRequest_get_view(_, _)
 RECURSIVE ReadableStreamBYOBRequest_respond(_, _, _)
 RECURSIVE ReadableStreamBYOBRequest_respondWithNewView(_, _, _)
+RECURSIVE ObservedMake(_, _, _)
+RECURSIVE ObservedItems(_, _)
+RECURSIVE ObservedResize(_, _, _)
+RECURSIVE ObservedPut(_, _, _, _)
+RECURSIVE ObservedFill(_, _, _)
+RECURSIVE ObservedTrap(_, _, _, _)
 RECURSIVE WritableIsLocked(_, _)
 RECURSIVE WritableIsClosing(_, _)
 RECURSIVE WriterAcquire(_, _)
@@ -4359,6 +4468,7 @@ RECURSIVE CssIsPaged(_)
 RECURSIVE CssPagePseudos(_, _)
 RECURSIVE CssPageContent(_, _, _, _, _)
 RECURSIVE CssDescriptorValue(_, _, _)
+RECURSIVE CssDescriptorName(_, _)
 RECURSIVE CssDescriptorRead(_, _, _)
 RECURSIVE CssDescriptors(_, _, _, _, _)
 RECURSIVE CssPropertyRuleOf(_, _)
@@ -4407,8 +4517,15 @@ RECURSIVE CssOrdered(_)
 RECURSIVE CssNewSheet(_, _, _)
 RECURSIVE SheetGet(_, _, _, _, _)
 RECURSIVE SheetLoad(_, _, _, _)
+RECURSIVE SheetArrived(_, _)
 RECURSIVE SheetsWait(_, _, _)
 RECURSIVE SheetFetched(_, _, _)
+RECURSIVE SheetIsInstruction(_, _)
+RECURSIVE SheetAttr(_, _, _, _)
+RECURSIVE SheetRels(_, _)
+RECURSIVE SheetIsNamed(_, _)
+RECURSIVE SheetLeads(_, _)
+RECURSIVE SheetInstruct(_, _)
 RECURSIVE CssSource(_, _)
 RECURSIVE CssSheetOf(_, _)
 RECURSIVE CssOwners(_, _)
@@ -4423,6 +4540,7 @@ RECURSIVE DocumentOrShadowRoot_get_adoptedStyleSheets(_, _)
 RECURSIVE CssIsConstructed(_, _, _)
 RECURSIVE DocumentOrShadowRoot_set_adoptedStyleSheets(_, _, _)
 RECURSIVE CssAdopted(_, _)
+RECURSIVE CssForget(_, _, _)
 RECURSIVE StyleSheet_get_type(_, _)
 RECURSIVE StyleSheet_get_href(_, _)
 RECURSIVE StyleSheet_get_ownerNode(_, _)
@@ -4564,6 +4682,7 @@ RECURSIVE CssForType(_, _)
 RECURSIVE CssRootsOf(_, _, _)
 RECURSIVE CssHomeOf(_, _, _)
 RECURSIVE CssLaidRoot(_, _, _)
+RECURSIVE CssFactsOf(_)
 RECURSIVE CssReady(_, _)
 RECURSIVE CssReadyFor(_, _, _)
 RECURSIVE CssViewOf(_, _)
@@ -4634,11 +4753,13 @@ RECURSIVE CssFunctionComputed(_)
 RECURSIVE CssPlaced(_)
 RECURSIVE CssAdjusted(_, _, _, _, _)
 RECURSIVE CssSpecifiedWord(_, _, _, _)
+RECURSIVE CssIsTop(_, _)
 RECURSIVE CssIsBlockified(_, _, _)
 RECURSIVE CssBoxParent(_, _, _)
 RECURSIVE CssBlockOf(_)
 RECURSIVE CssContainerMet(_, _, _)
 RECURSIVE CssContainerTest(_, _, _, _)
+RECURSIVE CssInk(_, _)
 RECURSIVE CssHasBox(_, _, _)
 RECURSIVE CssIsShown(_, _, _)
 RECURSIVE CssResolved(_, _, _, _, _)
@@ -4652,6 +4773,140 @@ RECURSIVE CssComputedGet(_, _, _)
 RECURSIVE CssComputedList(_, _)
 RECURSIVE CssIsNamed(_)
 RECURSIVE Window_getComputedStyle(_, _, _)
+RECURSIVE FontShort(_, _)
+RECURSIVE FontSigned(_, _)
+RECURSIVE FontLong(_, _)
+RECURSIVE FontTag(_, _)
+RECURSIVE FontTablesOf(_, _)
+RECURSIVE FontUnpacked(_, _)
+RECURSIVE FontWoff(_)
+RECURSIVE FontBase128(_, _, _)
+RECURSIVE FontWoff2(_)
+RECURSIVE FontMapOf(_, _)
+RECURSIVE FontRead(_)
+RECURSIVE FontGlyph(_, _)
+RECURSIVE FontWidth(_, _)
+RECURSIVE FontRanges(_)
+RECURSIVE FontCovers(_, _)
+RECURSIVE FontTakes(_, _)
+RECURSIVE FontWide(_, _, _)
+RECURSIVE FontRunWidth(_, _, _, _)
+RECURSIVE FontValueOf(_, _)
+RECURSIVE FontOfRule(_, _)
+RECURSIVE FontValue(_, _, _)
+RECURSIVE FontName(_)
+RECURSIVE FontCapability(_)
+RECURSIVE FontPromised(_, _, _)
+RECURSIVE FontSlots(_)
+RECURSIVE FontFace_new(_, _, _)
+RECURSIVE FontGet(_, _, _)
+RECURSIVE FontSet(_, _, _, _)
+RECURSIVE FontFace_get_family(_, _)
+RECURSIVE FontFace_set_family(_, _, _)
+RECURSIVE FontFace_get_style(_, _)
+RECURSIVE FontFace_set_style(_, _, _)
+RECURSIVE FontFace_get_weight(_, _)
+RECURSIVE FontFace_set_weight(_, _, _)
+RECURSIVE FontFace_get_width(_, _)
+RECURSIVE FontFace_set_width(_, _, _)
+RECURSIVE FontFace_get_stretch(_, _)
+RECURSIVE FontFace_set_stretch(_, _, _)
+RECURSIVE FontFace_get_unicodeRange(_, _)
+RECURSIVE FontFace_set_unicodeRange(_, _, _)
+RECURSIVE FontFace_get_variant(_, _)
+RECURSIVE FontFace_set_variant(_, _, _)
+RECURSIVE FontFace_get_featureSettings(_, _)
+RECURSIVE FontFace_set_featureSettings(_, _, _)
+RECURSIVE FontFace_get_variationSettings(_, _)
+RECURSIVE FontFace_set_variationSettings(_, _, _)
+RECURSIVE FontFace_get_display(_, _)
+RECURSIVE FontFace_set_display(_, _, _)
+RECURSIVE FontFace_get_ascentOverride(_, _)
+RECURSIVE FontFace_set_ascentOverride(_, _, _)
+RECURSIVE FontFace_get_descentOverride(_, _)
+RECURSIVE FontFace_set_descentOverride(_, _, _)
+RECURSIVE FontFace_get_lineGapOverride(_, _)
+RECURSIVE FontFace_set_lineGapOverride(_, _, _)
+RECURSIVE FontFace_get_sizeAdjust(_, _)
+RECURSIVE FontFace_set_sizeAdjust(_, _, _)
+RECURSIVE FontFace_get_status(_, _)
+RECURSIVE FontFace_get_loaded(_, _)
+RECURSIVE FontFace_load(_, _, _)
+RECURSIVE FontTry(_, _, _, _)
+RECURSIVE FontLoad(_, _)
+RECURSIVE FontSetsOf(_, _)
+RECURSIVE FontBegun(_, _)
+RECURSIVE FontReadBytes(_, _)
+RECURSIVE FontArrived(_, _)
+RECURSIVE FontFaceSource_get_fonts(_, _)
+RECURSIVE FontSetFor(_, _)
+RECURSIVE FontRulesOf(_, _, _)
+RECURSIVE FontRulesIn(_, _, _)
+RECURSIVE FontRules(_, _)
+RECURSIVE FontIsWhole(_)
+RECURSIVE FontOfFaceRule(_, _)
+RECURSIVE FontSetSync(_, _)
+RECURSIVE FontFacesIn(_, _)
+RECURSIVE FontOrdered(_, _, _)
+RECURSIVE FontSetBacking(_, _)
+RECURSIVE FontFaceSet_add(_, _, _)
+RECURSIVE FontFaceSet_delete(_, _, _)
+RECURSIVE FontFaceSet_clear(_, _, _)
+RECURSIVE FontFaceSet_get_status(_, _)
+RECURSIVE FontFaceSet_get_ready(_, _)
+RECURSIVE FontSetPut(_, _, _)
+RECURSIVE FontIsPending(_, _)
+RECURSIVE FontSetRest(_, _)
+RECURSIVE FontTell(_, _, _, _)
+RECURSIVE FontEvent(_, _)
+RECURSIVE FontFaceSetLoadEvent_new(_, _, _)
+RECURSIVE FontFaceSetLoadEvent_get_fontfaces(_, _)
+RECURSIVE FontPercent(_)
+RECURSIVE FontWeightOf(_)
+RECURSIVE FontSlope(_)
+RECURSIVE FontAway(_, _, _)
+RECURSIVE FontWeightAway(_, _)
+RECURSIVE FontSlopeAway(_, _)
+RECURSIVE FontIsNearer(_, _)
+RECURSIVE FontPicked(_, _, _, _)
+RECURSIVE FontFamilies(_)
+RECURSIVE FontIsHosted(_)
+RECURSIVE FontMatching(_, _, _, _)
+RECURSIVE FontFaceSet_check(_, _, _)
+RECURSIVE FontFaceSet_load(_, _, _)
+RECURSIVE FontAll(_, _)
+RECURSIVE FontAwait(_, _)
+RECURSIVE FontNext(_, _)
+RECURSIVE FontWish(_, _, _)
+RECURSIVE FontNeeds(_, _)
+RECURSIVE FontReach(_, _, _, _, _, _)
+RECURSIVE FontSettle(_, _)
+RECURSIVE FontsSettled(_)
+RECURSIVE FontPages(_)
+RECURSIVE FontFacesFor(_, _, _, _)
+RECURSIVE FontAxes(_)
+RECURSIVE FontNamed(_, _)
+RECURSIVE FontFace_get_features(_, _)
+RECURSIVE FontFace_get_variations(_, _)
+RECURSIVE FontFaceVariationAxis_get_name(_, _)
+RECURSIVE FontFaceVariationAxis_get_axisTag(_, _)
+RECURSIVE FontFaceVariationAxis_get_minimumValue(_, _)
+RECURSIVE FontFaceVariationAxis_get_maximumValue(_, _)
+RECURSIVE FontFaceVariationAxis_get_defaultValue(_, _)
+RECURSIVE FontPalettes(_)
+RECURSIVE FontColorText(_)
+RECURSIVE FontFace_get_palettes(_, _)
+RECURSIVE FontFacePalettes_count(_, _)
+RECURSIVE FontFacePalettes_at(_, _, _)
+RECURSIVE FontFacePalettes_get_length(_, _)
+RECURSIVE FontFacePalette_count(_, _)
+RECURSIVE FontFacePalette_at(_, _, _)
+RECURSIVE FontFacePalette_get_length(_, _)
+RECURSIVE FontFacePalette_get_usableWithLightBackground(_, _)
+RECURSIVE FontFacePalette_get_usableWithDarkBackground(_, _)
+RECURSIVE FramesetSizes(_)
+RECURSIVE FramesetShared(_, _)
+RECURSIVE FramesetBoxes(_, _, _, _, _, _)
 RECURSIVE WebLegacyColor(_)
 RECURSIVE WebDimension(_)
 RECURSIVE WebSkipSpace(_, _)
@@ -4670,17 +4925,18 @@ RECURSIVE FlexExtra(_)
 RECURSIVE FlexMargins(_, _)
 RECURSIVE FlexAuto(_)
 RECURSIVE FlexSpace(_)
-RECURSIVE FlexAsked(_, _, _, _)
-RECURSIVE FlexClamp(_, _, _, _, _)
+RECURSIVE FlexFree(_, _)
+RECURSIVE FlexAsked(_, _, _, _, _)
+RECURSIVE FlexClamp(_, _, _, _, _, _)
 RECURSIVE FlexTall(_, _, _, _, _)
 RECURSIVE FlexAlign(_, _)
 RECURSIVE FlexIsStretched(_, _, _, _, _)
 RECURSIVE FlexWide(_, _, _, _, _)
 RECURSIVE FlexItem(_, _, _, _, _)
-RECURSIVE FlexBound(_, _, _, _)
+RECURSIVE FlexBound(_, _, _, _, _)
 RECURSIVE FlexLines(_, _, _, _)
-RECURSIVE FlexResolve(_, _, _, _, _)
-RECURSIVE FlexLoop(_, _, _, _, _, _, _)
+RECURSIVE FlexResolve(_, _, _, _, _, _)
+RECURSIVE FlexLoop(_, _, _, _, _, _, _, _)
 RECURSIVE FlexSpread(_, _, _, _)
 RECURSIVE LayoutFlex(_, _, _, _, _, _, _)
 RECURSIVE FlexSpan(_, _)
@@ -4692,6 +4948,7 @@ RECURSIVE LayoutPseudo(_, _)
 RECURSIVE LayoutIsPseudo(_)
 RECURSIVE LayoutTarget(_)
 RECURSIVE LayoutElement(_)
+RECURSIVE LayoutIsTop(_, _)
 RECURSIVE LayoutUp(_, _)
 RECURSIVE LayoutUps(_, _)
 RECURSIVE LayoutKids(_, _)
@@ -4767,6 +5024,7 @@ RECURSIVE LayoutRuns(_, _)
 RECURSIVE LayoutSplit(_)
 RECURSIVE LayoutGenerated(_, _, _)
 RECURSIVE LayoutIsListed(_)
+RECURSIVE LayoutIsUnsummed(_, _)
 RECURSIVE LayoutBoxes(_, _, _)
 RECURSIVE LayoutBoxesOf(_, _, _, _)
 RECURSIVE LayoutIsFlex(_)
@@ -4804,6 +5062,9 @@ RECURSIVE LayoutNext(_, _, _, _, _, _, _)
 RECURSIVE LayoutMoved(_, _, _, _)
 RECURSIVE LayoutNudge(_, _, _)
 RECURSIVE LayoutShiftWaiting(_, _, _)
+RECURSIVE LayoutWide(_, _, _, _, _, _)
+RECURSIVE LayoutWideOf(_, _, _, _, _)
+RECURSIVE LayoutClampWide(_, _, _, _, _, _)
 RECURSIVE LayoutBlockWidth(_, _, _, _, _, _)
 RECURSIVE LayoutBlockHeight(_, _, _, _, _)
 RECURSIVE LayoutEmbeddedSize(_, _, _, _, _)
@@ -4827,6 +5088,7 @@ RECURSIVE LayoutChunkEnd(_, _)
 RECURSIVE LayoutChunkTail(_, _)
 RECURSIVE LayoutTight(_)
 RECURSIVE LayoutLineSpan(_, _)
+RECURSIVE LayoutInlinePort(_, _, _)
 RECURSIVE LayoutLines(_, _, _, _, _, _, _)
 RECURSIVE LayoutIsFilled(_)
 RECURSIVE LayoutLinesFrom(_, _, _, _, _, _, _, _)
@@ -4887,6 +5149,12 @@ RECURSIVE ShapeWalk(_, _, _, _, _)
 RECURSIVE ShapeTextFrags(_, _, _, _, _)
 RECURSIVE ShapeForeign(_, _, _, _, _)
 RECURSIVE ShapesOf(_, _, _, _, _, _)
+RECURSIVE MapNumbers(_, _, _)
+RECURSIVE MapOf(_, _)
+RECURSIVE MapAreas(_, _)
+RECURSIVE MapCovers(_, _, _, _)
+RECURSIVE MapHit(_, _, _, _)
+RECURSIVE MapIsShown(_, _)
 RECURSIVE Window_matchMedia(_, _, _)
 RECURSIVE MediaQueryList_get_media(_, _)
 RECURSIVE MediaQueryList_get_matches(_, _)
@@ -5178,6 +5446,95 @@ RECURSIVE VisualViewport_get_pageLeft(_, _)
 RECURSIVE VisualViewport_get_pageTop(_, _)
 RECURSIVE VisualViewport_get_width(_, _)
 RECURSIVE VisualViewport_get_height(_, _)
+RECURSIVE DragSource(_, _)
+RECURSIVE DragItems(_, _)
+RECURSIVE DragUsual(_, _)
+RECURSIVE DragAllows(_, _)
+RECURSIVE DragFire(_, _, _, _, _)
+RECURSIVE DragIsText(_, _)
+RECURSIVE DragMay(_, _)
+RECURSIVE DragEnter(_, _, _)
+RECURSIVE DragStep(_, _, _, _)
+RECURSIVE DragEnd(_, _, _)
+RECURSIVE DragInserts(_, _, _)
+RECURSIVE DragAct(_, _, _)
+RECURSIVE WebInitFields(_, _, _, _)
+RECURSIVE UIEvent_initUIEvent(_, _, _)
+RECURSIVE CompositionEvent_initCompositionEvent(_, _, _)
+RECURSIVE TextEvent_initTextEvent(_, _, _)
+RECURSIVE TextEvent_get_data(_, _)
+RECURSIVE KeyboardEvent_initKeyboardEvent(_, _, _)
+RECURSIVE MouseEvent_initMouseEvent(_, _, _)
+RECURSIVE WebModifierState(_, _, _)
+RECURSIVE MouseEvent_getModifierState(_, _, _)
+RECURSIVE KeyboardEvent_getModifierState(_, _, _)
+RECURSIVE TouchEvent_getModifierState(_, _, _)
+RECURSIVE ViewMouseLayer(_, _, _)
+RECURSIVE MouseEvent_get_layerX(_, _)
+RECURSIVE MouseEvent_get_layerY(_, _)
+RECURSIVE MouseSide(_, _, _)
+RECURSIVE MouseEvent_get_screenX(_, _)
+RECURSIVE MouseEvent_get_screenY(_, _)
+RECURSIVE MouseEvent_get_clientX(_, _)
+RECURSIVE MouseEvent_get_clientY(_, _)
+RECURSIVE PointerAngles(_)
+RECURSIVE PointerAngle(_, _, _)
+RECURSIVE PointerEvent_get_tiltX(_, _)
+RECURSIVE PointerEvent_get_tiltY(_, _)
+RECURSIVE PointerEvent_get_altitudeAngle(_, _)
+RECURSIVE PointerEvent_get_azimuthAngle(_, _)
+RECURSIVE InputEvent_getTargetRanges(_, _, _)
+RECURSIVE Touch_new(_, _, _)
+RECURSIVE TouchAttr(_, _, _)
+RECURSIVE Touch_get_identifier(_, _)
+RECURSIVE UserHosts(_, _)
+RECURSIVE Touch_get_target(_, _)
+RECURSIVE Touch_get_clientX(_, _)
+RECURSIVE Touch_get_clientY(_, _)
+RECURSIVE Touch_get_screenX(_, _)
+RECURSIVE Touch_get_screenY(_, _)
+RECURSIVE Touch_get_pageX(_, _)
+RECURSIVE Touch_get_pageY(_, _)
+RECURSIVE Touch_get_radiusX(_, _)
+RECURSIVE Touch_get_radiusY(_, _)
+RECURSIVE Touch_get_rotationAngle(_, _)
+RECURSIVE Touch_get_force(_, _)
+RECURSIVE Touch_get_altitudeAngle(_, _)
+RECURSIVE Touch_get_azimuthAngle(_, _)
+RECURSIVE Touch_get_touchType(_, _)
+RECURSIVE TouchList_count(_, _)
+RECURSIVE TouchList_at(_, _, _)
+RECURSIVE TouchList_get_length(_, _)
+RECURSIVE TouchList_item(_, _, _)
+RECURSIVE TouchListOf(_, _, _)
+RECURSIVE TouchEvent_get_touches(_, _)
+RECURSIVE TouchEvent_get_targetTouches(_, _)
+RECURSIVE TouchEvent_get_changedTouches(_, _)
+RECURSIVE UserTouches(_, _, _)
+RECURSIVE LockEvent(_, _, _)
+RECURSIVE Element_requestPointerLock(_, _, _)
+RECURSIVE UserLoosens(_)
+RECURSIVE LockSettle(_, _, _, _)
+RECURSIVE LockLeave(_)
+RECURSIVE Document_exitPointerLock(_, _, _)
+RECURSIVE DocumentOrShadowRoot_get_pointerLockElement(_, _)
+RECURSIVE KeyShown(_)
+RECURSIVE KeyIsPrinted(_)
+RECURSIVE KeyIsEnter(_)
+RECURSIVE UserFocus(_, _)
+RECURSIVE KeySend(_, _, _, _, _)
+RECURSIVE UserKeyDown(_, _, _)
+RECURSIVE UserKeyUp(_, _, _)
+RECURSIVE KeyAccessed(_, _, _)
+RECURSIVE KeyPicks(_, _)
+RECURSIVE KeyLegendFor(_, _)
+RECURSIVE KeyReaches(_, _)
+RECURSIVE KeyClicks(_, _)
+RECURSIVE KeyActs(_, _, _, _)
+RECURSIVE KeyScrolls(_, _, _, _)
+RECURSIVE KeySubmits(_, _)
+RECURSIVE KeyPicksRadio(_, _, _)
+RECURSIVE KeyPicksOption(_, _, _)
 RECURSIVE WebTreeList(_, _, _, _)
 RECURSIVE WebTagList(_, _, _, _)
 RECURSIVE WebMarkedList(_, _, _, _, _)
@@ -5274,8 +5631,6 @@ RECURSIVE MimeTypeArray_names(_, _)
 RECURSIVE MimeTypeArray_named(_, _, _)
 RECURSIVE MimeTypeArray_namedItem(_, _, _)
 RECURSIVE Navigator_get_userActivation(_, _)
-RECURSIVE UserActivation_get_hasBeenActive(_, _)
-RECURSIVE UserActivation_get_isActive(_, _)
 RECURSIVE WebProtocolHandler(_, _)
 RECURSIVE NavigatorContentUtils_registerProtocolHandler(_, _, _)
 RECURSIVE NavigatorContentUtils_unregisterProtocolHandler(_, _, _)
@@ -5321,7 +5676,9 @@ RECURSIVE DataTransfer_set_dropEffect(_, _, _)
 RECURSIVE DataTransfer_get_effectAllowed(_, _)
 RECURSIVE DataTransfer_set_effectAllowed(_, _, _)
 RECURSIVE DataTransfer_setDragImage(_, _, _)
+RECURSIVE WebDragMode(_, _)
 RECURSIVE WebDragStore(_, _)
+RECURSIVE WebDragOpen(_, _)
 RECURSIVE WebSetStore(_, _, _)
 RECURSIVE WebDragFormat(_)
 RECURSIVE DataTransfer_get_types(_, _)
@@ -5341,6 +5698,7 @@ RECURSIVE DataTransferItemList_clear(_, _, _)
 RECURSIVE WebDragFind(_, _)
 RECURSIVE DataTransferItem_get_kind(_, _)
 RECURSIVE DataTransferItem_get_type(_, _)
+RECURSIVE WebDragRead(_, _)
 RECURSIVE DataTransferItem_getAsFile(_, _, _)
 RECURSIVE DataTransferItem_getAsString(_, _, _)
 RECURSIVE WebOriginObject(_, _)
@@ -5370,12 +5728,96 @@ RECURSIVE HTMLSelectElement_get_autocomplete(_, _)
 RECURSIVE HTMLSelectElement_set_autocomplete(_, _, _)
 RECURSIVE HTMLTextAreaElement_get_autocomplete(_, _)
 RECURSIVE HTMLTextAreaElement_set_autocomplete(_, _, _)
+RECURSIVE WebShowPicker(_, _, _)
 RECURSIVE HTMLInputElement_showPicker(_, _, _)
 RECURSIVE HTMLSelectElement_showPicker(_, _, _)
 RECURSIVE WebFactory(_, _, _, _)
 RECURSIVE HTMLOptionElement_factory(_, _, _)
 RECURSIVE HTMLImageElement_factory(_, _, _)
 RECURSIVE HTMLAudioElement_factory(_, _, _)
+RECURSIVE UserOf(_)
+RECURSIVE SetUser(_, _)
+RECURSIVE SetPointer(_, _, _)
+RECURSIVE UserLine(_, _)
+RECURSIVE UserChain(_, _)
+RECURSIVE UserHolder(_, _)
+RECURSIVE UserHeads(_, _)
+RECURSIVE UserDeep(_, _)
+RECURSIVE UserHovers(_, _)
+RECURSIVE UserPresses(_, _)
+RECURSIVE UserFrameAt(_, _)
+RECURSIVE UserInFrame(_, _, _)
+RECURSIVE UserPlace(_, _, _, _)
+RECURSIVE UserRaise(_, _, _, _)
+RECURSIVE UserHit(_, _, _, _)
+RECURSIVE UserFind(_, _)
+RECURSIVE UserModifiers(_)
+RECURSIVE UserButtons(_)
+RECURSIVE UserSend(_, _, _, _, _)
+RECURSIVE UserCross(_, _, _, _, _, _, _)
+RECURSIVE UserPointerTo(_, _, _)
+RECURSIVE UserCaptured(_, _)
+RECURSIVE PointerAt(_, _)
+RECURSIVE Element_hasPointerCapture(_, _, _)
+RECURSIVE Element_setPointerCapture(_, _, _)
+RECURSIVE Element_releasePointerCapture(_, _, _)
+RECURSIVE Navigator_get_maxTouchPoints(_, _)
+RECURSIVE PointerEvent_getCoalescedEvents(_, _, _)
+RECURSIVE PointerEvent_getPredictedEvents(_, _, _)
+RECURSIVE WebEventList(_, _, _)
+RECURSIVE UserLeft(_, _)
+RECURSIVE UserPointer(_, _, _)
+RECURSIVE UserShape(_, _)
+RECURSIVE UserArrive(_, _, _)
+RECURSIVE UserAim(_, _)
+RECURSIVE UserHears(_, _, _)
+RECURSIVE UserRaws(_, _, _, _)
+RECURSIVE UserMouseArrive(_, _)
+RECURSIVE UserSettled(_)
+RECURSIVE UserMouseTo(_, _, _)
+RECURSIVE UserMouseAgain(_, _)
+RECURSIVE UserMove(_, _, _)
+RECURSIVE UserMouseDown(_, _, _, _)
+RECURSIVE UserFocusAt(_, _)
+RECURSIVE UserPress(_, _, _)
+RECURSIVE UserMenu(_, _, _)
+RECURSIVE UserIsInside(_, _, _)
+RECURSIVE UserRelease(_, _, _)
+RECURSIVE UserGone(_, _)
+RECURSIVE UserAnew(_, _)
+RECURSIVE UserCancel(_, _)
+RECURSIVE UserPanWords(_, _)
+RECURSIVE UserMayPan(_, _, _)
+RECURSIVE UserPans(_, _)
+RECURSIVE UserHeld(_, _)
+RECURSIVE UserTapped(_, _, _)
+RECURSIVE UserIsOnSummary(_, _, _)
+RECURSIVE UserClicked(_, _, _, _, _)
+RECURSIVE EditPointAt(_, _, _, _, _)
+RECURSIVE UserCaret(_, _, _)
+RECURSIVE UserIsUnselectable(_, _, _)
+RECURSIVE UserWheel(_, _, _)
+RECURSIVE UserScroll(_, _, _, _)
+RECURSIVE EditIsText(_, _)
+RECURSIVE EditTextOf(_, _)
+RECURSIVE EditRange(_, _)
+RECURSIVE EditSelectAs(_, _, _)
+RECURSIVE EditSelect(_, _, _, _)
+RECURSIVE EditCaretTo(_, _, _, _)
+RECURSIVE EditTell(_, _, _)
+RECURSIVE EditFire(_, _, _, _, _)
+RECURSIVE EditAsk(_, _, _, _, _)
+RECURSIVE EditPut(_, _, _, _, _)
+RECURSIVE EditFitting(_, _, _)
+RECURSIVE EditInsert(_, _, _, _, _)
+RECURSIVE EditDelete(_, _, _, _)
+RECURSIVE EditIsWord(_)
+RECURSIVE EditBeside(_, _, _, _)
+RECURSIVE EditByLine(_, _, _)
+RECURSIVE EditKey(_, _, _, _, _)
+RECURSIVE EditSteps(_, _, _)
+RECURSIVE WebChangeOnBlur(_, _)
+RECURSIVE EditHosted(_, _, _, _, _)
 RECURSIVE NetFail(_)
 RECURSIVE NetGive(_, _, _, _, _, _, _)
 RECURSIVE NetGone(_, _)
@@ -5419,6 +5861,11 @@ RECURSIVE NetMetadata(_, _)
 RECURSIVE FetchStatusText(_)
 RECURSIVE FetchHasBadPort(_)
 RECURSIVE WebDataType(_)
+RECURSIVE UserGiven(_)
+RECURSIVE UserAsked(_, _)
+RECURSIVE UserRunTask(_, _)
+RECURSIVE UserQuit(_)
+RECURSIVE UserTakesFocus(_, _)
 RECURSIVE XMLHttpRequest_new(_, _, _)
 RECURSIVE Xhr(_, _)
 RECURSIVE XMLHttpRequest_get_readyState(_, _)
@@ -5515,6 +5962,7 @@ RECURSIVE XMLSerializer_serializeToString(_, _, _)
 RECURSIVE WebClockTick(_)
 RECURSIVE WebClockNumber(_)
 RECURSIVE WebNowNumber(_)
+RECURSIVE WebClockSince(_, _)
 RECURSIVE Performance_now(_, _, _)
 RECURSIVE WebOriginNumber(_)
 RECURSIVE Performance_get_timeOrigin(_, _)
@@ -5522,6 +5970,7 @@ RECURSIVE Window_get_performance(_, _)
 RECURSIVE WindowOrWorkerGlobalScope_get_performance(_, _)
 RECURSIVE PerfHere(_)
 RECURSIVE PerfNavigated(_)
+RECURSIVE PerfAfter(_, _)
 RECURSIVE PerfTenths(_)
 RECURSIVE WebPageUrlUnits(_)
 RECURSIVE PerfEntry(_, _, _, _, _, _, _)
@@ -5571,6 +6020,7 @@ RECURSIVE PerfLoaded(_)
 RECURSIVE PerfTimingOf(_, _)
 RECURSIVE Performance_get_timing(_, _)
 RECURSIVE Performance_get_navigation(_, _)
+RECURSIVE PerfReached(_)
 RECURSIVE PerformanceNavigation_get_type(_, _)
 RECURSIVE PerformanceNavigation_get_redirectCount(_, _)
 RECURSIVE PerfEpoch(_, _)
@@ -9959,6 +10409,7 @@ DomRealmMembers ==
      WebG("WebCSSStylePropertiesPrototype", SV("overflowX"), "WebCSSStyleProperties", "get overflowX", "set overflowX", TRUE),
      WebG("WebCSSStylePropertiesPrototype", SV("overflow-y"), "WebCSSStyleProperties", "get overflow-y", "set overflow-y", TRUE),
      WebG("WebCSSStylePropertiesPrototype", SV("overflowY"), "WebCSSStyleProperties", "get overflowY", "set overflowY", TRUE),
+     WebG("WebCSSStylePropertiesPrototype", SV("overlay"), "WebCSSStyleProperties", "get overlay", "set overlay", TRUE),
      WebG("WebCSSStylePropertiesPrototype", SV("overscroll-behavior"), "WebCSSStyleProperties", "get overscroll-behavior", "set overscroll-behavior", TRUE),
      WebG("WebCSSStylePropertiesPrototype", SV("overscrollBehavior"), "WebCSSStyleProperties", "get overscrollBehavior", "set overscrollBehavior", TRUE),
      WebG("WebCSSStylePropertiesPrototype", SV("overscroll-behavior-block"), "WebCSSStyleProperties", "get overscroll-behavior-block", "set overscroll-behavior-block", TRUE),
@@ -11556,6 +12007,7 @@ DomRealmMembers ==
      WebG("WebFontFacePrototype", SV("style"), "WebFontFace", "get style", "set style", TRUE),
      WebG("WebFontFacePrototype", SV("weight"), "WebFontFace", "get weight", "set weight", TRUE),
      WebG("WebFontFacePrototype", SV("width"), "WebFontFace", "get width", "set width", TRUE),
+     WebG("WebFontFacePrototype", SV("stretch"), "WebFontFace", "get stretch", "set stretch", TRUE),
      WebG("WebFontFacePrototype", SV("unicodeRange"), "WebFontFace", "get unicodeRange", "set unicodeRange", TRUE),
      WebG("WebFontFacePrototype", SV("variant"), "WebFontFace", "get variant", "set variant", TRUE),
      WebG("WebFontFacePrototype", SV("featureSettings"), "WebFontFace", "get featureSettings", "set featureSettings", TRUE),
@@ -23179,7 +23631,7 @@ WebDictionaries ==
    CommandEventInit |-> <<[name |-> "bubbles", key |-> SV("bubbles"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "cancelable", key |-> SV("cancelable"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "composed", key |-> SV("composed"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "command", key |-> SV("command"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Str(<<>>)], [name |-> "source", key |-> SV("source"), t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Element"]], required |-> FALSE, default |-> Null]>>,
    FocusOptions |-> <<[name |-> "focusVisible", key |-> SV("focusVisible"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> Absent], [name |-> "preventScroll", key |-> SV("preventScroll"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False]>>,
    CloseWatcherOptions |-> <<[name |-> "signal", key |-> SV("signal"), t |-> [k |-> "interface", name |-> "AbortSignal"], required |-> FALSE, default |-> Absent]>>,
-   DragEventInit |-> <<[name |-> "bubbles", key |-> SV("bubbles"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "cancelable", key |-> SV("cancelable"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "composed", key |-> SV("composed"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "detail", key |-> SV("detail"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "sourceCapabilities", key |-> SV("sourceCapabilities"), t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "InputDeviceCapabilities"]], required |-> FALSE, default |-> Null], [name |-> "view", key |-> SV("view"), t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Window"]], required |-> FALSE, default |-> Null], [name |-> "which", key |-> SV("which"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "altKey", key |-> SV("altKey"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "ctrlKey", key |-> SV("ctrlKey"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "metaKey", key |-> SV("metaKey"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierAltGraph", key |-> SV("modifierAltGraph"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierCapsLock", key |-> SV("modifierCapsLock"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierFn", key |-> SV("modifierFn"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierFnLock", key |-> SV("modifierFnLock"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierHyper", key |-> SV("modifierHyper"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierNumLock", key |-> SV("modifierNumLock"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierScrollLock", key |-> SV("modifierScrollLock"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierSuper", key |-> SV("modifierSuper"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierSymbol", key |-> SV("modifierSymbol"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierSymbolLock", key |-> SV("modifierSymbolLock"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "shiftKey", key |-> SV("shiftKey"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "button", key |-> SV("button"), t |-> [k |-> "integer", bits |-> 16, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "buttons", key |-> SV("buttons"), t |-> [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "clientX", key |-> SV("clientX"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "clientY", key |-> SV("clientY"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "movementX", key |-> SV("movementX"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)], [name |-> "movementY", key |-> SV("movementY"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)], [name |-> "relatedTarget", key |-> SV("relatedTarget"), t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "EventTarget"]], required |-> FALSE, default |-> Null], [name |-> "screenX", key |-> SV("screenX"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "screenY", key |-> SV("screenY"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "dataTransfer", key |-> SV("dataTransfer"), t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "DataTransfer"]], required |-> FALSE, default |-> Null]>>,
+   DragEventInit |-> <<[name |-> "bubbles", key |-> SV("bubbles"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "cancelable", key |-> SV("cancelable"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "composed", key |-> SV("composed"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "detail", key |-> SV("detail"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "sourceCapabilities", key |-> SV("sourceCapabilities"), t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "InputDeviceCapabilities"]], required |-> FALSE, default |-> Null], [name |-> "view", key |-> SV("view"), t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Window"]], required |-> FALSE, default |-> Null], [name |-> "which", key |-> SV("which"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "altKey", key |-> SV("altKey"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "ctrlKey", key |-> SV("ctrlKey"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "metaKey", key |-> SV("metaKey"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierAltGraph", key |-> SV("modifierAltGraph"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierCapsLock", key |-> SV("modifierCapsLock"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierFn", key |-> SV("modifierFn"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierFnLock", key |-> SV("modifierFnLock"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierHyper", key |-> SV("modifierHyper"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierNumLock", key |-> SV("modifierNumLock"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierScrollLock", key |-> SV("modifierScrollLock"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierSuper", key |-> SV("modifierSuper"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierSymbol", key |-> SV("modifierSymbol"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierSymbolLock", key |-> SV("modifierSymbolLock"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "shiftKey", key |-> SV("shiftKey"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "button", key |-> SV("button"), t |-> [k |-> "integer", bits |-> 16, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "buttons", key |-> SV("buttons"), t |-> [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "clientX", key |-> SV("clientX"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)], [name |-> "clientY", key |-> SV("clientY"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)], [name |-> "movementX", key |-> SV("movementX"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)], [name |-> "movementY", key |-> SV("movementY"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)], [name |-> "relatedTarget", key |-> SV("relatedTarget"), t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "EventTarget"]], required |-> FALSE, default |-> Null], [name |-> "screenX", key |-> SV("screenX"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)], [name |-> "screenY", key |-> SV("screenY"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)], [name |-> "dataTransfer", key |-> SV("dataTransfer"), t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "DataTransfer"]], required |-> FALSE, default |-> Null]>>,
    WindowPostMessageOptions |-> <<[name |-> "transfer", key |-> SV("transfer"), t |-> [k |-> "sequence", t |-> [k |-> "object"]], required |-> FALSE, default |-> WebEmptySequence], [name |-> "targetOrigin", key |-> SV("targetOrigin"), t |-> [k |-> "USVString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Str(N("/"))]>>,
    NavigationUpdateCurrentEntryOptions |-> <<[name |-> "state", key |-> SV("state"), t |-> [k |-> "any"], required |-> TRUE, default |-> Absent]>>,
    NavigationOptions |-> <<[name |-> "info", key |-> SV("info"), t |-> [k |-> "any"], required |-> FALSE, default |-> Absent]>>,
@@ -23327,9 +23779,9 @@ WebDictionaries ==
    PermissionSetParameters |-> <<[name |-> "descriptor", key |-> SV("descriptor"), t |-> [k |-> "object"], required |-> TRUE, default |-> Absent], [name |-> "state", key |-> SV("state"), t |-> [k |-> "enum", name |-> "PermissionState"], required |-> TRUE, default |-> Absent]>>,
    PictureInPictureEventInit |-> <<[name |-> "bubbles", key |-> SV("bubbles"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "cancelable", key |-> SV("cancelable"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "composed", key |-> SV("composed"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "pictureInPictureWindow", key |-> SV("pictureInPictureWindow"), t |-> [k |-> "interface", name |-> "PictureInPictureWindow"], required |-> TRUE, default |-> Absent]>>,
    PointerTimelineOptions |-> <<[name |-> "axis", key |-> SV("axis"), t |-> [k |-> "enum", name |-> "PointerAxis"], required |-> FALSE, default |-> Str(N("block"))], [name |-> "source", key |-> SV("source"), t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Element"]], required |-> FALSE, default |-> Absent]>>,
-   PointerEventInit |-> <<[name |-> "bubbles", key |-> SV("bubbles"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "cancelable", key |-> SV("cancelable"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "composed", key |-> SV("composed"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "detail", key |-> SV("detail"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "sourceCapabilities", key |-> SV("sourceCapabilities"), t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "InputDeviceCapabilities"]], required |-> FALSE, default |-> Null], [name |-> "view", key |-> SV("view"), t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Window"]], required |-> FALSE, default |-> Null], [name |-> "which", key |-> SV("which"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "altKey", key |-> SV("altKey"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "ctrlKey", key |-> SV("ctrlKey"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "metaKey", key |-> SV("metaKey"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierAltGraph", key |-> SV("modifierAltGraph"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierCapsLock", key |-> SV("modifierCapsLock"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierFn", key |-> SV("modifierFn"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierFnLock", key |-> SV("modifierFnLock"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierHyper", key |-> SV("modifierHyper"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierNumLock", key |-> SV("modifierNumLock"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierScrollLock", key |-> SV("modifierScrollLock"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierSuper", key |-> SV("modifierSuper"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierSymbol", key |-> SV("modifierSymbol"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierSymbolLock", key |-> SV("modifierSymbolLock"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "shiftKey", key |-> SV("shiftKey"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "button", key |-> SV("button"), t |-> [k |-> "integer", bits |-> 16, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "buttons", key |-> SV("buttons"), t |-> [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "clientX", key |-> SV("clientX"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "clientY", key |-> SV("clientY"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "movementX", key |-> SV("movementX"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)], [name |-> "movementY", key |-> SV("movementY"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)], [name |-> "relatedTarget", key |-> SV("relatedTarget"), t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "EventTarget"]], required |-> FALSE, default |-> Null], [name |-> "screenX", key |-> SV("screenX"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "screenY", key |-> SV("screenY"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "altitudeAngle", key |-> SV("altitudeAngle"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "azimuthAngle", key |-> SV("azimuthAngle"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "coalescedEvents", key |-> SV("coalescedEvents"), t |-> [k |-> "sequence", t |-> [k |-> "interface", name |-> "PointerEvent"]], required |-> FALSE, default |-> WebEmptySequence], [name |-> "height", key |-> SV("height"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(1)], [name |-> "isPrimary", key |-> SV("isPrimary"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "persistentDeviceId", key |-> SV("persistentDeviceId"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "pointerId", key |-> SV("pointerId"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "pointerType", key |-> SV("pointerType"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Str(<<>>)], [name |-> "predictedEvents", key |-> SV("predictedEvents"), t |-> [k |-> "sequence", t |-> [k |-> "interface", name |-> "PointerEvent"]], required |-> FALSE, default |-> WebEmptySequence], [name |-> "pressure", key |-> SV("pressure"), t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)], [name |-> "tangentialPressure", key |-> SV("tangentialPressure"), t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)], [name |-> "tiltX", key |-> SV("tiltX"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> Absent], [name |-> "tiltY", key |-> SV("tiltY"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> Absent], [name |-> "twist", key |-> SV("twist"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "width", key |-> SV("width"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(1)]>>,
-   MouseEventInit |-> <<[name |-> "bubbles", key |-> SV("bubbles"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "cancelable", key |-> SV("cancelable"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "composed", key |-> SV("composed"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "detail", key |-> SV("detail"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "sourceCapabilities", key |-> SV("sourceCapabilities"), t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "InputDeviceCapabilities"]], required |-> FALSE, default |-> Null], [name |-> "view", key |-> SV("view"), t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Window"]], required |-> FALSE, default |-> Null], [name |-> "which", key |-> SV("which"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "altKey", key |-> SV("altKey"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "ctrlKey", key |-> SV("ctrlKey"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "metaKey", key |-> SV("metaKey"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierAltGraph", key |-> SV("modifierAltGraph"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierCapsLock", key |-> SV("modifierCapsLock"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierFn", key |-> SV("modifierFn"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierFnLock", key |-> SV("modifierFnLock"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierHyper", key |-> SV("modifierHyper"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierNumLock", key |-> SV("modifierNumLock"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierScrollLock", key |-> SV("modifierScrollLock"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierSuper", key |-> SV("modifierSuper"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierSymbol", key |-> SV("modifierSymbol"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierSymbolLock", key |-> SV("modifierSymbolLock"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "shiftKey", key |-> SV("shiftKey"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "button", key |-> SV("button"), t |-> [k |-> "integer", bits |-> 16, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "buttons", key |-> SV("buttons"), t |-> [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "clientX", key |-> SV("clientX"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "clientY", key |-> SV("clientY"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "movementX", key |-> SV("movementX"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)], [name |-> "movementY", key |-> SV("movementY"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)], [name |-> "relatedTarget", key |-> SV("relatedTarget"), t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "EventTarget"]], required |-> FALSE, default |-> Null], [name |-> "screenX", key |-> SV("screenX"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "screenY", key |-> SV("screenY"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)]>>,
-   WheelEventInit |-> <<[name |-> "bubbles", key |-> SV("bubbles"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "cancelable", key |-> SV("cancelable"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "composed", key |-> SV("composed"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "detail", key |-> SV("detail"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "sourceCapabilities", key |-> SV("sourceCapabilities"), t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "InputDeviceCapabilities"]], required |-> FALSE, default |-> Null], [name |-> "view", key |-> SV("view"), t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Window"]], required |-> FALSE, default |-> Null], [name |-> "which", key |-> SV("which"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "altKey", key |-> SV("altKey"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "ctrlKey", key |-> SV("ctrlKey"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "metaKey", key |-> SV("metaKey"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierAltGraph", key |-> SV("modifierAltGraph"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierCapsLock", key |-> SV("modifierCapsLock"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierFn", key |-> SV("modifierFn"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierFnLock", key |-> SV("modifierFnLock"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierHyper", key |-> SV("modifierHyper"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierNumLock", key |-> SV("modifierNumLock"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierScrollLock", key |-> SV("modifierScrollLock"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierSuper", key |-> SV("modifierSuper"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierSymbol", key |-> SV("modifierSymbol"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierSymbolLock", key |-> SV("modifierSymbolLock"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "shiftKey", key |-> SV("shiftKey"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "button", key |-> SV("button"), t |-> [k |-> "integer", bits |-> 16, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "buttons", key |-> SV("buttons"), t |-> [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "clientX", key |-> SV("clientX"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "clientY", key |-> SV("clientY"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "movementX", key |-> SV("movementX"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)], [name |-> "movementY", key |-> SV("movementY"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)], [name |-> "relatedTarget", key |-> SV("relatedTarget"), t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "EventTarget"]], required |-> FALSE, default |-> Null], [name |-> "screenX", key |-> SV("screenX"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "screenY", key |-> SV("screenY"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "deltaMode", key |-> SV("deltaMode"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "deltaX", key |-> SV("deltaX"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)], [name |-> "deltaY", key |-> SV("deltaY"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)], [name |-> "deltaZ", key |-> SV("deltaZ"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)], [name |-> "momentum", key |-> SV("momentum"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False]>>,
+   PointerEventInit |-> <<[name |-> "bubbles", key |-> SV("bubbles"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "cancelable", key |-> SV("cancelable"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "composed", key |-> SV("composed"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "detail", key |-> SV("detail"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "sourceCapabilities", key |-> SV("sourceCapabilities"), t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "InputDeviceCapabilities"]], required |-> FALSE, default |-> Null], [name |-> "view", key |-> SV("view"), t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Window"]], required |-> FALSE, default |-> Null], [name |-> "which", key |-> SV("which"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "altKey", key |-> SV("altKey"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "ctrlKey", key |-> SV("ctrlKey"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "metaKey", key |-> SV("metaKey"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierAltGraph", key |-> SV("modifierAltGraph"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierCapsLock", key |-> SV("modifierCapsLock"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierFn", key |-> SV("modifierFn"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierFnLock", key |-> SV("modifierFnLock"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierHyper", key |-> SV("modifierHyper"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierNumLock", key |-> SV("modifierNumLock"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierScrollLock", key |-> SV("modifierScrollLock"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierSuper", key |-> SV("modifierSuper"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierSymbol", key |-> SV("modifierSymbol"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierSymbolLock", key |-> SV("modifierSymbolLock"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "shiftKey", key |-> SV("shiftKey"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "button", key |-> SV("button"), t |-> [k |-> "integer", bits |-> 16, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "buttons", key |-> SV("buttons"), t |-> [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "clientX", key |-> SV("clientX"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)], [name |-> "clientY", key |-> SV("clientY"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)], [name |-> "movementX", key |-> SV("movementX"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)], [name |-> "movementY", key |-> SV("movementY"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)], [name |-> "relatedTarget", key |-> SV("relatedTarget"), t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "EventTarget"]], required |-> FALSE, default |-> Null], [name |-> "screenX", key |-> SV("screenX"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)], [name |-> "screenY", key |-> SV("screenY"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)], [name |-> "altitudeAngle", key |-> SV("altitudeAngle"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "azimuthAngle", key |-> SV("azimuthAngle"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> Absent], [name |-> "coalescedEvents", key |-> SV("coalescedEvents"), t |-> [k |-> "sequence", t |-> [k |-> "interface", name |-> "PointerEvent"]], required |-> FALSE, default |-> WebEmptySequence], [name |-> "height", key |-> SV("height"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(1)], [name |-> "isPrimary", key |-> SV("isPrimary"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "persistentDeviceId", key |-> SV("persistentDeviceId"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "pointerId", key |-> SV("pointerId"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "pointerType", key |-> SV("pointerType"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Str(<<>>)], [name |-> "predictedEvents", key |-> SV("predictedEvents"), t |-> [k |-> "sequence", t |-> [k |-> "interface", name |-> "PointerEvent"]], required |-> FALSE, default |-> WebEmptySequence], [name |-> "pressure", key |-> SV("pressure"), t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)], [name |-> "tangentialPressure", key |-> SV("tangentialPressure"), t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)], [name |-> "tiltX", key |-> SV("tiltX"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> Absent], [name |-> "tiltY", key |-> SV("tiltY"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> Absent], [name |-> "twist", key |-> SV("twist"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "width", key |-> SV("width"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(1)]>>,
+   MouseEventInit |-> <<[name |-> "bubbles", key |-> SV("bubbles"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "cancelable", key |-> SV("cancelable"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "composed", key |-> SV("composed"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "detail", key |-> SV("detail"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "sourceCapabilities", key |-> SV("sourceCapabilities"), t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "InputDeviceCapabilities"]], required |-> FALSE, default |-> Null], [name |-> "view", key |-> SV("view"), t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Window"]], required |-> FALSE, default |-> Null], [name |-> "which", key |-> SV("which"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "altKey", key |-> SV("altKey"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "ctrlKey", key |-> SV("ctrlKey"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "metaKey", key |-> SV("metaKey"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierAltGraph", key |-> SV("modifierAltGraph"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierCapsLock", key |-> SV("modifierCapsLock"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierFn", key |-> SV("modifierFn"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierFnLock", key |-> SV("modifierFnLock"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierHyper", key |-> SV("modifierHyper"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierNumLock", key |-> SV("modifierNumLock"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierScrollLock", key |-> SV("modifierScrollLock"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierSuper", key |-> SV("modifierSuper"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierSymbol", key |-> SV("modifierSymbol"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierSymbolLock", key |-> SV("modifierSymbolLock"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "shiftKey", key |-> SV("shiftKey"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "button", key |-> SV("button"), t |-> [k |-> "integer", bits |-> 16, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "buttons", key |-> SV("buttons"), t |-> [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "clientX", key |-> SV("clientX"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)], [name |-> "clientY", key |-> SV("clientY"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)], [name |-> "movementX", key |-> SV("movementX"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)], [name |-> "movementY", key |-> SV("movementY"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)], [name |-> "relatedTarget", key |-> SV("relatedTarget"), t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "EventTarget"]], required |-> FALSE, default |-> Null], [name |-> "screenX", key |-> SV("screenX"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)], [name |-> "screenY", key |-> SV("screenY"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)]>>,
+   WheelEventInit |-> <<[name |-> "bubbles", key |-> SV("bubbles"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "cancelable", key |-> SV("cancelable"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "composed", key |-> SV("composed"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "detail", key |-> SV("detail"), t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "sourceCapabilities", key |-> SV("sourceCapabilities"), t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "InputDeviceCapabilities"]], required |-> FALSE, default |-> Null], [name |-> "view", key |-> SV("view"), t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Window"]], required |-> FALSE, default |-> Null], [name |-> "which", key |-> SV("which"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "altKey", key |-> SV("altKey"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "ctrlKey", key |-> SV("ctrlKey"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "metaKey", key |-> SV("metaKey"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierAltGraph", key |-> SV("modifierAltGraph"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierCapsLock", key |-> SV("modifierCapsLock"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierFn", key |-> SV("modifierFn"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierFnLock", key |-> SV("modifierFnLock"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierHyper", key |-> SV("modifierHyper"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierNumLock", key |-> SV("modifierNumLock"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierScrollLock", key |-> SV("modifierScrollLock"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierSuper", key |-> SV("modifierSuper"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierSymbol", key |-> SV("modifierSymbol"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "modifierSymbolLock", key |-> SV("modifierSymbolLock"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "shiftKey", key |-> SV("shiftKey"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "button", key |-> SV("button"), t |-> [k |-> "integer", bits |-> 16, signed |-> TRUE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "buttons", key |-> SV("buttons"), t |-> [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "clientX", key |-> SV("clientX"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)], [name |-> "clientY", key |-> SV("clientY"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)], [name |-> "movementX", key |-> SV("movementX"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)], [name |-> "movementY", key |-> SV("movementY"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)], [name |-> "relatedTarget", key |-> SV("relatedTarget"), t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "EventTarget"]], required |-> FALSE, default |-> Null], [name |-> "screenX", key |-> SV("screenX"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)], [name |-> "screenY", key |-> SV("screenY"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)], [name |-> "deltaMode", key |-> SV("deltaMode"), t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], required |-> FALSE, default |-> IntV(0)], [name |-> "deltaX", key |-> SV("deltaX"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)], [name |-> "deltaY", key |-> SV("deltaY"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)], [name |-> "deltaZ", key |-> SV("deltaZ"), t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], required |-> FALSE, default |-> IntV(0)], [name |-> "momentum", key |-> SV("momentum"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False]>>,
    PointerLockOptions |-> <<[name |-> "unadjustedMovement", key |-> SV("unadjustedMovement"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False]>>,
    PortalActivateOptions |-> <<[name |-> "transfer", key |-> SV("transfer"), t |-> [k |-> "sequence", t |-> [k |-> "object"]], required |-> FALSE, default |-> WebEmptySequence], [name |-> "data", key |-> SV("data"), t |-> [k |-> "any"], required |-> FALSE, default |-> Absent]>>,
    PortalActivateEventInit |-> <<[name |-> "bubbles", key |-> SV("bubbles"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "cancelable", key |-> SV("cancelable"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "composed", key |-> SV("composed"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "data", key |-> SV("data"), t |-> [k |-> "any"], required |-> FALSE, default |-> Null]>>,
@@ -24461,7 +24913,6 @@ WebExotics ==
    StyleSheetList |-> [isIndexed |-> TRUE, isNamed |-> FALSE, itemType |-> Absent, nameType |-> Absent, isDeleted |-> FALSE, isOverriding |-> FALSE, isHidden |-> FALSE],
    TextTrackCueList |-> [isIndexed |-> TRUE, isNamed |-> FALSE, itemType |-> Absent, nameType |-> Absent, isDeleted |-> FALSE, isOverriding |-> FALSE, isHidden |-> FALSE],
    TextTrackList |-> [isIndexed |-> TRUE, isNamed |-> FALSE, itemType |-> Absent, nameType |-> Absent, isDeleted |-> FALSE, isOverriding |-> FALSE, isHidden |-> FALSE],
-   TouchEvent |-> [isIndexed |-> FALSE, isNamed |-> TRUE, itemType |-> Absent, nameType |-> Absent, isDeleted |-> FALSE, isOverriding |-> FALSE, isHidden |-> FALSE],
    TouchList |-> [isIndexed |-> TRUE, isNamed |-> FALSE, itemType |-> Absent, nameType |-> Absent, isDeleted |-> FALSE, isOverriding |-> FALSE, isHidden |-> FALSE],
    VideoTrackList |-> [isIndexed |-> TRUE, isNamed |-> FALSE, itemType |-> Absent, nameType |-> Absent, isDeleted |-> FALSE, isOverriding |-> FALSE, isHidden |-> FALSE],
    XMLDocument |-> [isIndexed |-> FALSE, isNamed |-> TRUE, itemType |-> Absent, nameType |-> Absent, isDeleted |-> FALSE, isOverriding |-> TRUE, isHidden |-> FALSE],
@@ -24542,7 +24993,7 @@ WebStyleList ==
      <<N("align-items"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal"), N("stretch"), N("anchor-origin")}], [k |-> "type", name |-> "baseline-position", least |-> Absent, most |-> Absent], [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "type", name |-> "overflow-position", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "type", name |-> "self-position", least |-> Absent, most |-> Absent]>>]>>], initial |-> N("normal"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("place-items")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("align-self"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("auto"), N("stretch"), N("anchor-origin"), N("anchor-center")}], [k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "type", name |-> "overflow-position", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "type", name |-> "self-position", least |-> Absent, most |-> Absent]>>]>>], [k |-> "type", name |-> "baseline-position", least |-> Absent, most |-> Absent]>>], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("place-self")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("alignment-baseline"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("baseline")}], [k |-> "type", name |-> "baseline-metric", least |-> Absent, most |-> Absent]>>], initial |-> N("baseline"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("vertical-align")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("all"), [syntax |-> [k |-> "words", words |-> {N("initial"), N("inherit"), N("unset"), N("revert"), N("revert-layer"), N("revert-rule")}], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<N("-webkit-box-align"), N("-webkit-box-flex"), N("-webkit-box-ordinal-group"), N("-webkit-box-orient"), N("-webkit-box-pack"), N("-webkit-line-clamp"), N("-webkit-mask-box-image"), N("-webkit-mask-box-image-outset"), N("-webkit-mask-box-image-repeat"), N("-webkit-mask-box-image-slice"), N("-webkit-mask-box-image-source"), N("-webkit-mask-box-image-width"), N("-webkit-text-fill-color"), N("-webkit-text-size-adjust"), N("-webkit-text-stroke-color"), N("-webkit-text-stroke-width"), N("-webkit-user-select"), N("accent-color"), N("align-content"), N("align-items"), N("align-self"), N("alignment-baseline"), N("anchor-name"), N("anchor-scope"), N("animation-composition"), N("animation-delay"), N("animation-direction"), N("animation-duration"), N("animation-fill-mode"), N("animation-iteration-count"), N("animation-name"), N("animation-play-state"), N("animation-range-end"), N("animation-range-start"), N("animation-timeline"), N("animation-timing-function"), N("appearance"), N("aspect-ratio"), N("backdrop-filter"), N("backface-visibility"), N("background-attachment"), N("background-blend-mode"), N("background-clip"), N("background-color"), N("background-image"), N("background-origin"), N("background-position-x"), N("background-position-y"), N("background-repeat"), N("background-size"), N("baseline-shift"), N("baseline-source"), N("block-size"), N("border-block-end-color"), N("border-block-end-style"), N("border-block-end-width"), N("border-block-start-color"), N("border-block-start-style"), N("border-block-start-width"), N("border-bottom-color"), N("border-bottom-left-radius"), N("border-bottom-right-radius"), N("border-bottom-style"), N("border-bottom-width"), N("border-collapse"), N("border-end-end-radius"), N("border-end-start-radius"), N("border-image-outset"), N("border-image-repeat"), N("border-image-slice"), N("border-image-source"), N("border-image-width"), N("border-inline-end-color"), N("border-inline-end-style"), N("border-inline-end-width"), N("border-inline-start-color"), N("border-inline-start-style"), N("border-inline-start-width"), N("border-left-color"), N("border-left-style"), N("border-left-width"), N("border-right-color"), N("border-right-style"), N("border-right-width"), N("border-spacing"), N("border-start-end-radius"), N("border-start-start-radius"), N("border-top-color"), N("border-top-left-radius"), N("border-top-right-radius"), N("border-top-style"), N("border-top-width"), N("bottom"), N("box-decoration-break"), N("box-shadow"), N("box-sizing"), N("break-after"), N("break-before"), N("break-inside"), N("caption-side"), N("caret-color"), N("clear"), N("clip"), N("clip-path"), N("clip-rule"), N("color"), N("color-interpolation"), N("color-interpolation-filters"), N("color-scheme"), N("column-count"), N("column-fill"), N("column-gap"), N("column-rule-color"), N("column-rule-style"), N("column-rule-width"), N("column-span"), N("column-width"), N("contain"), N("contain-intrinsic-block-size"), N("contain-intrinsic-height"), N("contain-intrinsic-inline-size"), N("contain-intrinsic-width"), N("container-name"), N("container-type"), N("content"), N("content-visibility"), N("counter-increment"), N("counter-reset"), N("counter-set"), N("cursor"), N("cx"), N("cy"), N("d"), N("display"), N("dominant-baseline"), N("dynamic-range-limit"), N("empty-cells"), N("field-sizing"), N("fill"), N("fill-opacity"), N("fill-rule"), N("filter"), N("flex-basis"), N("flex-direction"), N("flex-grow"), N("flex-shrink"), N("flex-wrap"), N("float"), N("flood-color"), N("flood-opacity"), N("font-family"), N("font-feature-settings"), N("font-kerning"), N("font-language-override"), N("font-optical-sizing"), N("font-palette"), N("font-size"), N("font-size-adjust"), N("font-stretch"), N("font-style"), N("font-synthesis-small-caps"), N("font-synthesis-style"), N("font-synthesis-weight"), N("font-variant-alternates"), N("font-variant-caps"), N("font-variant-east-asian"), N("font-variant-emoji"), N("font-variant-ligatures"), N("font-variant-numeric"), N("font-variant-position"), N("font-variation-settings"), N("font-weight"), N("forced-color-adjust"), N("grid-auto-columns"), N("grid-auto-flow"), N("grid-auto-rows"), N("grid-column-end"), N("grid-column-start"), N("grid-row-end"), N("grid-row-start"), N("grid-template-areas"), N("grid-template-columns"), N("grid-template-rows"), N("height"), N("hyphenate-character"), N("hyphenate-limit-chars"), N("hyphens"), N("image-orientation"), N("image-rendering"), N("inline-size"), N("inset-block-end"), N("inset-block-start"), N("inset-inline-end"), N("inset-inline-start"), N("isolation"), N("justify-content"), N("justify-items"), N("justify-self"), N("left"), N("letter-spacing"), N("lighting-color"), N("line-break"), N("line-height"), N("list-style-image"), N("list-style-position"), N("list-style-type"), N("margin-block-end"), N("margin-block-start"), N("margin-bottom"), N("margin-inline-end"), N("margin-inline-start"), N("margin-left"), N("margin-right"), N("margin-top"), N("marker-end"), N("marker-mid"), N("marker-start"), N("mask-clip"), N("mask-composite"), N("mask-image"), N("mask-mode"), N("mask-origin"), N("mask-position"), N("mask-repeat"), N("mask-size"), N("mask-type"), N("math-depth"), N("math-shift"), N("math-style"), N("max-block-size"), N("max-height"), N("max-inline-size"), N("max-width"), N("min-block-size"), N("min-height"), N("min-inline-size"), N("min-width"), N("mix-blend-mode"), N("object-fit"), N("object-position"), N("offset-anchor"), N("offset-distance"), N("offset-path"), N("offset-position"), N("offset-rotate"), N("opacity"), N("order"), N("orphans"), N("outline-color"), N("outline-offset"), N("outline-style"), N("outline-width"), N("overflow-anchor"), N("overflow-block"), N("overflow-clip-margin"), N("overflow-inline"), N("overflow-wrap"), N("overflow-x"), N("overflow-y"), N("overscroll-behavior-block"), N("overscroll-behavior-inline"), N("overscroll-behavior-x"), N("overscroll-behavior-y"), N("padding-block-end"), N("padding-block-start"), N("padding-bottom"), N("padding-inline-end"), N("padding-inline-start"), N("padding-left"), N("padding-right"), N("padding-top"), N("page"), N("page-break-after"), N("page-break-before"), N("page-break-inside"), N("paint-order"), N("perspective"), N("perspective-origin"), N("pointer-events"), N("position"), N("position-anchor"), N("position-area"), N("position-try-fallbacks"), N("position-try-order"), N("position-visibility"), N("print-color-adjust"), N("quotes"), N("r"), N("resize"), N("right"), N("rotate"), N("row-gap"), N("ruby-align"), N("ruby-position"), N("rx"), N("ry"), N("scale"), N("scroll-behavior"), N("scroll-margin-block-end"), N("scroll-margin-block-start"), N("scroll-margin-bottom"), N("scroll-margin-inline-end"), N("scroll-margin-inline-start"), N("scroll-margin-left"), N("scroll-margin-right"), N("scroll-margin-top"), N("scroll-padding-block-end"), N("scroll-padding-block-start"), N("scroll-padding-bottom"), N("scroll-padding-inline-end"), N("scroll-padding-inline-start"), N("scroll-padding-left"), N("scroll-padding-right"), N("scroll-padding-top"), N("scroll-snap-align"), N("scroll-snap-stop"), N("scroll-snap-type"), N("scroll-timeline-axis"), N("scroll-timeline-name"), N("scrollbar-color"), N("scrollbar-gutter"), N("scrollbar-width"), N("shape-image-threshold"), N("shape-margin"), N("shape-outside"), N("shape-rendering"), N("stop-color"), N("stop-opacity"), N("stroke"), N("stroke-dasharray"), N("stroke-dashoffset"), N("stroke-linecap"), N("stroke-linejoin"), N("stroke-miterlimit"), N("stroke-opacity"), N("stroke-width"), N("tab-size"), N("table-layout"), N("text-align"), N("text-align-last"), N("text-anchor"), N("text-autospace"), N("text-box"), N("text-box-edge"), N("text-box-trim"), N("text-combine-upright"), N("text-decoration-color"), N("text-decoration-line"), N("text-decoration-skip-ink"), N("text-decoration-style"), N("text-decoration-thickness"), N("text-emphasis-color"), N("text-emphasis-position"), N("text-emphasis-style"), N("text-indent"), N("text-justify"), N("text-orientation"), N("text-overflow"), N("text-rendering"), N("text-shadow"), N("text-transform"), N("text-underline-offset"), N("text-underline-position"), N("text-wrap-mode"), N("text-wrap-style"), N("timeline-scope"), N("top"), N("touch-action"), N("transform"), N("transform-box"), N("transform-origin"), N("transform-style"), N("transition-behavior"), N("transition-delay"), N("transition-duration"), N("transition-property"), N("transition-timing-function"), N("translate"), N("user-select"), N("vector-effect"), N("view-timeline-axis"), N("view-timeline-inset"), N("view-timeline-name"), N("view-transition-class"), N("view-transition-name"), N("visibility"), N("white-space-collapse"), N("widows"), N("width"), N("will-change"), N("word-break"), N("word-spacing"), N("writing-mode"), N("x"), N("y"), N("z-index"), N("zoom")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("all"), [syntax |-> [k |-> "words", words |-> {N("initial"), N("inherit"), N("unset"), N("revert"), N("revert-layer"), N("revert-rule")}], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<N("-webkit-box-align"), N("-webkit-box-flex"), N("-webkit-box-ordinal-group"), N("-webkit-box-orient"), N("-webkit-box-pack"), N("-webkit-line-clamp"), N("-webkit-mask-box-image"), N("-webkit-mask-box-image-outset"), N("-webkit-mask-box-image-repeat"), N("-webkit-mask-box-image-slice"), N("-webkit-mask-box-image-source"), N("-webkit-mask-box-image-width"), N("-webkit-text-fill-color"), N("-webkit-text-size-adjust"), N("-webkit-text-stroke-color"), N("-webkit-text-stroke-width"), N("-webkit-user-select"), N("accent-color"), N("align-content"), N("align-items"), N("align-self"), N("alignment-baseline"), N("anchor-name"), N("anchor-scope"), N("animation-composition"), N("animation-delay"), N("animation-direction"), N("animation-duration"), N("animation-fill-mode"), N("animation-iteration-count"), N("animation-name"), N("animation-play-state"), N("animation-range-end"), N("animation-range-start"), N("animation-timeline"), N("animation-timing-function"), N("appearance"), N("aspect-ratio"), N("backdrop-filter"), N("backface-visibility"), N("background-attachment"), N("background-blend-mode"), N("background-clip"), N("background-color"), N("background-image"), N("background-origin"), N("background-position-x"), N("background-position-y"), N("background-repeat"), N("background-size"), N("baseline-shift"), N("baseline-source"), N("block-size"), N("border-block-end-color"), N("border-block-end-style"), N("border-block-end-width"), N("border-block-start-color"), N("border-block-start-style"), N("border-block-start-width"), N("border-bottom-color"), N("border-bottom-left-radius"), N("border-bottom-right-radius"), N("border-bottom-style"), N("border-bottom-width"), N("border-collapse"), N("border-end-end-radius"), N("border-end-start-radius"), N("border-image-outset"), N("border-image-repeat"), N("border-image-slice"), N("border-image-source"), N("border-image-width"), N("border-inline-end-color"), N("border-inline-end-style"), N("border-inline-end-width"), N("border-inline-start-color"), N("border-inline-start-style"), N("border-inline-start-width"), N("border-left-color"), N("border-left-style"), N("border-left-width"), N("border-right-color"), N("border-right-style"), N("border-right-width"), N("border-spacing"), N("border-start-end-radius"), N("border-start-start-radius"), N("border-top-color"), N("border-top-left-radius"), N("border-top-right-radius"), N("border-top-style"), N("border-top-width"), N("bottom"), N("box-decoration-break"), N("box-shadow"), N("box-sizing"), N("break-after"), N("break-before"), N("break-inside"), N("caption-side"), N("caret-color"), N("clear"), N("clip"), N("clip-path"), N("clip-rule"), N("color"), N("color-interpolation"), N("color-interpolation-filters"), N("color-scheme"), N("column-count"), N("column-fill"), N("column-gap"), N("column-rule-color"), N("column-rule-style"), N("column-rule-width"), N("column-span"), N("column-width"), N("contain"), N("contain-intrinsic-block-size"), N("contain-intrinsic-height"), N("contain-intrinsic-inline-size"), N("contain-intrinsic-width"), N("container-name"), N("container-type"), N("content"), N("content-visibility"), N("counter-increment"), N("counter-reset"), N("counter-set"), N("cursor"), N("cx"), N("cy"), N("d"), N("display"), N("dominant-baseline"), N("dynamic-range-limit"), N("empty-cells"), N("field-sizing"), N("fill"), N("fill-opacity"), N("fill-rule"), N("filter"), N("flex-basis"), N("flex-direction"), N("flex-grow"), N("flex-shrink"), N("flex-wrap"), N("float"), N("flood-color"), N("flood-opacity"), N("font-family"), N("font-feature-settings"), N("font-kerning"), N("font-language-override"), N("font-optical-sizing"), N("font-palette"), N("font-size"), N("font-size-adjust"), N("font-stretch"), N("font-style"), N("font-synthesis-small-caps"), N("font-synthesis-style"), N("font-synthesis-weight"), N("font-variant-alternates"), N("font-variant-caps"), N("font-variant-east-asian"), N("font-variant-emoji"), N("font-variant-ligatures"), N("font-variant-numeric"), N("font-variant-position"), N("font-variation-settings"), N("font-weight"), N("forced-color-adjust"), N("grid-auto-columns"), N("grid-auto-flow"), N("grid-auto-rows"), N("grid-column-end"), N("grid-column-start"), N("grid-row-end"), N("grid-row-start"), N("grid-template-areas"), N("grid-template-columns"), N("grid-template-rows"), N("height"), N("hyphenate-character"), N("hyphenate-limit-chars"), N("hyphens"), N("image-orientation"), N("image-rendering"), N("inline-size"), N("inset-block-end"), N("inset-block-start"), N("inset-inline-end"), N("inset-inline-start"), N("isolation"), N("justify-content"), N("justify-items"), N("justify-self"), N("left"), N("letter-spacing"), N("lighting-color"), N("line-break"), N("line-height"), N("list-style-image"), N("list-style-position"), N("list-style-type"), N("margin-block-end"), N("margin-block-start"), N("margin-bottom"), N("margin-inline-end"), N("margin-inline-start"), N("margin-left"), N("margin-right"), N("margin-top"), N("marker-end"), N("marker-mid"), N("marker-start"), N("mask-clip"), N("mask-composite"), N("mask-image"), N("mask-mode"), N("mask-origin"), N("mask-position"), N("mask-repeat"), N("mask-size"), N("mask-type"), N("math-depth"), N("math-shift"), N("math-style"), N("max-block-size"), N("max-height"), N("max-inline-size"), N("max-width"), N("min-block-size"), N("min-height"), N("min-inline-size"), N("min-width"), N("mix-blend-mode"), N("object-fit"), N("object-position"), N("offset-anchor"), N("offset-distance"), N("offset-path"), N("offset-position"), N("offset-rotate"), N("opacity"), N("order"), N("orphans"), N("outline-color"), N("outline-offset"), N("outline-style"), N("outline-width"), N("overflow-anchor"), N("overflow-block"), N("overflow-clip-margin"), N("overflow-inline"), N("overflow-wrap"), N("overflow-x"), N("overflow-y"), N("overlay"), N("overscroll-behavior-block"), N("overscroll-behavior-inline"), N("overscroll-behavior-x"), N("overscroll-behavior-y"), N("padding-block-end"), N("padding-block-start"), N("padding-bottom"), N("padding-inline-end"), N("padding-inline-start"), N("padding-left"), N("padding-right"), N("padding-top"), N("page"), N("page-break-after"), N("page-break-before"), N("page-break-inside"), N("paint-order"), N("perspective"), N("perspective-origin"), N("pointer-events"), N("position"), N("position-anchor"), N("position-area"), N("position-try-fallbacks"), N("position-try-order"), N("position-visibility"), N("print-color-adjust"), N("quotes"), N("r"), N("resize"), N("right"), N("rotate"), N("row-gap"), N("ruby-align"), N("ruby-position"), N("rx"), N("ry"), N("scale"), N("scroll-behavior"), N("scroll-margin-block-end"), N("scroll-margin-block-start"), N("scroll-margin-bottom"), N("scroll-margin-inline-end"), N("scroll-margin-inline-start"), N("scroll-margin-left"), N("scroll-margin-right"), N("scroll-margin-top"), N("scroll-padding-block-end"), N("scroll-padding-block-start"), N("scroll-padding-bottom"), N("scroll-padding-inline-end"), N("scroll-padding-inline-start"), N("scroll-padding-left"), N("scroll-padding-right"), N("scroll-padding-top"), N("scroll-snap-align"), N("scroll-snap-stop"), N("scroll-snap-type"), N("scroll-timeline-axis"), N("scroll-timeline-name"), N("scrollbar-color"), N("scrollbar-gutter"), N("scrollbar-width"), N("shape-image-threshold"), N("shape-margin"), N("shape-outside"), N("shape-rendering"), N("stop-color"), N("stop-opacity"), N("stroke"), N("stroke-dasharray"), N("stroke-dashoffset"), N("stroke-linecap"), N("stroke-linejoin"), N("stroke-miterlimit"), N("stroke-opacity"), N("stroke-width"), N("tab-size"), N("table-layout"), N("text-align"), N("text-align-last"), N("text-anchor"), N("text-autospace"), N("text-box"), N("text-box-edge"), N("text-box-trim"), N("text-combine-upright"), N("text-decoration-color"), N("text-decoration-line"), N("text-decoration-skip-ink"), N("text-decoration-style"), N("text-decoration-thickness"), N("text-emphasis-color"), N("text-emphasis-position"), N("text-emphasis-style"), N("text-indent"), N("text-justify"), N("text-orientation"), N("text-overflow"), N("text-rendering"), N("text-shadow"), N("text-transform"), N("text-underline-offset"), N("text-underline-position"), N("text-wrap-mode"), N("text-wrap-style"), N("timeline-scope"), N("top"), N("touch-action"), N("transform"), N("transform-box"), N("transform-origin"), N("transform-style"), N("transition-behavior"), N("transition-delay"), N("transition-duration"), N("transition-property"), N("transition-timing-function"), N("translate"), N("user-select"), N("vector-effect"), N("view-timeline-axis"), N("view-timeline-inset"), N("view-timeline-name"), N("view-transition-class"), N("view-transition-name"), N("visibility"), N("white-space-collapse"), N("widows"), N("width"), N("will-change"), N("word-break"), N("word-spacing"), N("writing-mode"), N("x"), N("y"), N("z-index"), N("zoom")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("anchor-name"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "anchor-name", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("anchor-scope"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("none"), N("all")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "anchor-name", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE]>>], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("animation"), [syntax |-> [k |-> "repeat", item |-> [k |-> "type", name |-> "single-animation", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("see individual properties"), isInherited |-> FALSE, subs |-> <<N("animation-name"), N("animation-duration"), N("animation-timing-function"), N("animation-delay"), N("animation-iteration-count"), N("animation-direction"), N("animation-fill-mode"), N("animation-play-state"), N("animation-timeline")>>, longhands |-> <<N("animation-name"), N("animation-duration"), N("animation-timing-function"), N("animation-delay"), N("animation-iteration-count"), N("animation-direction"), N("animation-fill-mode"), N("animation-play-state"), N("animation-timeline")>>, resets |-> <<N("animation-range")>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
@@ -24705,7 +25156,7 @@ WebStyleList ==
      <<N("flood-color"), [syntax |-> [k |-> "type", name |-> "color", least |-> Absent, most |-> Absent], initial |-> N("black"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("flood-opacity"), [syntax |-> [k |-> "property", name |-> N("opacity")], initial |-> N("1"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("font"), [syntax |-> [k |-> "one", items |-> <<[k |-> "sequence", items |-> <<[k |-> "repeat", item |-> [k |-> "some", items |-> <<[k |-> "property", name |-> N("font-style")], [k |-> "type", name |-> "font-variant-css2", least |-> Absent, most |-> Absent], [k |-> "property", name |-> N("font-weight")], [k |-> "type", name |-> "font-width-css3", least |-> Absent, most |-> Absent]>>], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "property", name |-> N("font-size")], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "char", v |-> 47], [k |-> "property", name |-> N("line-height")]>>], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "repeat", item |-> [k |-> "property", name |-> N("font-family")], least |-> 1, most |-> 1000, isComma |-> TRUE]>>], [k |-> "type", name |-> "system-font-family-name", least |-> Absent, most |-> Absent]>>], initial |-> N("see individual properties"), isInherited |-> TRUE, subs |-> <<N("font-style"), N("font-variant"), N("font-weight"), N("font-stretch"), N("font-size"), N("line-height"), N("font-family")>>, longhands |-> <<N("font-style"), N("font-variant-ligatures"), N("font-variant-caps"), N("font-variant-alternates"), N("font-variant-numeric"), N("font-variant-east-asian"), N("font-variant-position"), N("font-variant-emoji"), N("font-weight"), N("font-stretch"), N("font-size"), N("line-height"), N("font-family")>>, resets |-> <<N("font-feature-settings"), N("font-kerning"), N("font-language-override"), N("font-optical-sizing"), N("font-size-adjust"), N("font-variation-settings")>>, shorthands |-> <<>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
-     <<N("font-family"), [syntax |-> [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "font-family-name", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "generic-font-family", least |-> Absent, most |-> Absent]>>], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("depends on user agent"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("font")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
+     <<N("font-family"), [syntax |-> [k |-> "repeat", item |-> [k |-> "one", items |-> <<[k |-> "type", name |-> "font-family-name", least |-> Absent, most |-> Absent], [k |-> "type", name |-> "generic-font-family", least |-> Absent, most |-> Absent]>>], least |-> 1, most |-> 1000, isComma |-> TRUE], initial |-> N("serif"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("font")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("font-feature-settings"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "repeat", item |-> [k |-> "type", name |-> "feature-tag-value", least |-> Absent, most |-> Absent], least |-> 1, most |-> 1000, isComma |-> TRUE]>>], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("font-kerning"), [syntax |-> [k |-> "words", words |-> {N("auto"), N("normal"), N("none")}], initial |-> N("auto"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("font-language-override"), [syntax |-> [k |-> "one", items |-> <<[k |-> "words", words |-> {N("normal")}], [k |-> "type", name |-> "string", least |-> Absent, most |-> Absent]>>], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
@@ -24837,6 +25288,7 @@ WebStyleList ==
      <<N("overflow-wrap"), [syntax |-> [k |-> "words", words |-> {N("normal"), N("break-word"), N("anywhere")}], initial |-> N("normal"), isInherited |-> TRUE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("overflow-x"), [syntax |-> [k |-> "words", words |-> {N("visible"), N("hidden"), N("clip"), N("scroll"), N("auto")}], initial |-> N("visible"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("overflow")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("overflow"), isLogical |-> FALSE]>>,
      <<N("overflow-y"), [syntax |-> [k |-> "words", words |-> {N("visible"), N("hidden"), N("clip"), N("scroll"), N("auto")}], initial |-> N("visible"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all"), N("overflow")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("overflow"), isLogical |-> FALSE]>>,
+     <<N("overlay"), [syntax |-> [k |-> "words", words |-> {N("none"), N("auto")}], initial |-> N("none"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("overscroll-behavior"), [syntax |-> [k |-> "repeat", item |-> [k |-> "words", words |-> {N("contain"), N("none"), N("auto"), N("chain")}], least |-> 1, most |-> 2, isComma |-> FALSE], initial |-> N("auto auto"), isInherited |-> FALSE, subs |-> <<N("overscroll-behavior-x"), N("overscroll-behavior-y")>>, longhands |-> <<N("overscroll-behavior-x"), N("overscroll-behavior-y")>>, resets |-> <<>>, shorthands |-> <<>>, isBox |-> TRUE, alias |-> <<>>, group |-> <<>>, isLogical |-> FALSE]>>,
      <<N("overscroll-behavior-block"), [syntax |-> [k |-> "words", words |-> {N("contain"), N("none"), N("auto"), N("chain")}], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("overscroll-behavior"), isLogical |-> TRUE]>>,
      <<N("overscroll-behavior-inline"), [syntax |-> [k |-> "words", words |-> {N("contain"), N("none"), N("auto"), N("chain")}], initial |-> N("auto"), isInherited |-> FALSE, subs |-> <<>>, longhands |-> <<>>, resets |-> <<>>, shorthands |-> <<N("all")>>, isBox |-> FALSE, alias |-> <<>>, group |-> N("overscroll-behavior"), isLogical |-> TRUE]>>,
@@ -25770,6 +26222,7 @@ WebStyleGetterList ==
      <<"get overflowX", N("overflow-x")>>,
      <<"get overflow-y", N("overflow-y")>>,
      <<"get overflowY", N("overflow-y")>>,
+     <<"get overlay", N("overlay")>>,
      <<"get overscroll-behavior", N("overscroll-behavior")>>,
      <<"get overscrollBehavior", N("overscroll-behavior")>>,
      <<"get overscroll-behavior-block", N("overscroll-behavior-block")>>,
@@ -26842,6 +27295,7 @@ WebStyleSetterList ==
      <<"set overflowX", N("overflow-x")>>,
      <<"set overflow-y", N("overflow-y")>>,
      <<"set overflowY", N("overflow-y")>>,
+     <<"set overlay", N("overlay")>>,
      <<"set overscroll-behavior", N("overscroll-behavior")>>,
      <<"set overscrollBehavior", N("overscroll-behavior")>>,
      <<"set overscroll-behavior-block", N("overscroll-behavior-block")>>,
@@ -27568,7 +28022,7 @@ CssFunctionList ==
      <<"ray()", [k |-> "function", name |-> N("ray"), shown |-> N("ray"), item |-> [k |-> "all", items |-> <<[k |-> "type", name |-> "angle", least |-> Absent, most |-> Absent], [k |-> "repeat", item |-> [k |-> "type", name |-> "ray-size", least |-> Absent, most |-> Absent], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "repeat", item |-> [k |-> "words", words |-> {N("contain")}], least |-> 0, most |-> 1, isComma |-> FALSE], [k |-> "repeat", item |-> [k |-> "sequence", items |-> <<[k |-> "words", words |-> {N("at")}], [k |-> "type", name |-> "position", least |-> Absent, most |-> Absent]>>], least |-> 0, most |-> 1, isComma |-> FALSE]>>]]>>,
      <<"running()", [k |-> "function", name |-> N("running"), shown |-> N("running"), item |-> [k |-> "type", name |-> "custom-ident", least |-> Absent, most |-> Absent]]>>,
      <<"fade()", [k |-> "function", name |-> N("fade"), shown |-> N("fade"), item |-> [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent]]>> >>
-CssHtmlSheet == N("@namespace \"http://www.w3.org/1999/xhtml\"; area, base, basefont, datalist, head, link, meta, noembed, noframes, param, rp, script, style, template, title { display: none; } [hidden]:not([hidden=\"until-found\" i]):not(embed) { display: none; } [hidden=\"until-found\" i]:not(embed) { content-visibility: hidden; } embed[hidden] { display: inline; height: 0; width: 0; } input[type=\"hidden\" i] { display: none !important; } @media (scripting) { noscript { display: none !important; } } html, body { display: block; } address, blockquote, center, dialog, div, figure, figcaption, footer, form, header, hr, legend, listing, main, p, plaintext, pre, search, xmp { display: block; } blockquote, figure, listing, p, plaintext, pre, xmp { margin-block: 1em; } blockquote, figure { margin-inline: 40px; } address { font-style: italic; } listing, plaintext, pre, xmp { font-family: monospace; white-space: pre; } dialog:not([open]) { display: none; } dialog { position: absolute; inset-inline-start: 0; inset-inline-end: 0; width: fit-content; height: fit-content; margin: auto; border: solid; padding: 1em; background-color: Canvas; color: CanvasText; } dialog:modal { position: fixed; overflow: auto; inset-block: 0; max-width: calc(100% - 6px - 2em); max-height: calc(100% - 6px - 2em); } dialog::backdrop { background: rgba(0, 0, 0, 0.1); } [popover]:not(:popover-open):not(dialog[open]) { display: none; } dialog:popover-open { display: block; } [popover] { position: fixed; inset: 0; width: fit-content; height: fit-content; margin: auto; border: solid; padding: 0.25em; overflow: auto; color: CanvasText; background-color: Canvas; } :popover-open::backdrop { position: fixed; inset: 0; pointer-events: none !important; background-color: transparent; } slot { display: contents; } cite, dfn, em, i, var { font-style: italic; } b, strong { font-weight: bolder; } code, kbd, samp, tt { font-family: monospace; } big { font-size: larger; } small { font-size: smaller; } sub { vertical-align: sub; } sup { vertical-align: super; } sub, sup { line-height: normal; font-size: smaller; } ruby { display: ruby; } rt { display: ruby-text; } :link { color: LinkText; } :visited { color: VisitedText; } :any-link:active { color: ActiveText; } :any-link { text-decoration: underline; cursor: pointer; } :focus-visible { outline: auto; } mark { background: yellow; color: black; } abbr[title], acronym[title] { text-decoration: dotted underline; } ins, u { text-decoration: underline; } del, s, strike { text-decoration: line-through; } q::before { content: open-quote; } q::after { content: close-quote; } br { display-outside: newline; } nobr { white-space: nowrap; } wbr { display-outside: break-opportunity; } nobr wbr { white-space: normal; } [dir]:dir(ltr), bdi:dir(ltr), input[type=\"tel\" i]:dir(ltr) { direction: ltr; } [dir]:dir(rtl), bdi:dir(rtl) { direction: rtl; } address, blockquote, center, div, figure, figcaption, footer, form, header, hr, legend, listing, main, p, plaintext, pre, summary, xmp, article, aside, :heading, hgroup, nav, search, section, table, caption, colgroup, col, thead, tbody, tfoot, tr, td, th, dir, dd, dl, dt, menu, ol, ul, li, bdi, output, [dir=\"ltr\" i], [dir=\"rtl\" i], [dir=\"auto\" i] { unicode-bidi: isolate; } bdo, bdo[dir] { unicode-bidi: isolate-override; } input[dir=\"auto\" i]:is([type=\"search\" i], [type=\"tel\" i], [type=\"url\" i], [type=\"email\" i]), textarea[dir=\"auto\" i], pre[dir=\"auto\" i] { unicode-bidi: plaintext; } article, aside, :heading, hgroup, nav, section { display: block; } :heading { font-weight: bold; } :heading(1) { margin-block: 0.67em; font-size: 2em; } :heading(2) { margin-block: 0.83em; font-size: 1.5em; } :heading(3) { margin-block: 1em; font-size: 1.17em; } :heading(4) { margin-block: 1.33em; font-size: 1em; } :heading(5) { margin-block: 1.67em; font-size: 0.83em; } :heading(6, 7, 8, 9) { margin-block: 2.33em; font-size: 0.67em; } dir, dd, dl, dt, menu, ol, ul { display: block; } li { display: list-item; text-align: match-parent; } dir, dl, menu, ol, ul { margin-block: 1em; } :is(dir, dl, menu, ol, ul) :is(dir, dl, menu, ol, ul) { margin-block: 0; } dd { margin-inline-start: 40px; } dir, menu, ol, ul { padding-inline-start: 40px; } ol, ul, menu { counter-reset: list-item; } ol { list-style-type: decimal; } dir, menu, ul { list-style-type: disc; } :is(dir, menu, ol, ul) :is(dir, menu, ul) { list-style-type: circle; } :is(dir, menu, ol, ul) :is(dir, menu, ol, ul) :is(dir, menu, ul) { list-style-type: square; } table { display: table; } caption { display: table-caption; } colgroup, colgroup[hidden] { display: table-column-group; } col, col[hidden] { display: table-column; } thead, thead[hidden] { display: table-header-group; } tbody, tbody[hidden] { display: table-row-group; } tfoot, tfoot[hidden] { display: table-footer-group; } tr, tr[hidden] { display: table-row; } td, th { display: table-cell; } colgroup[hidden], col[hidden], thead[hidden], tbody[hidden], tfoot[hidden], tr[hidden] { visibility: collapse; } table { box-sizing: border-box; border-spacing: 2px; border-collapse: separate; text-indent: initial; } td, th { padding: 1px; } th { font-weight: bold; } caption { text-align: center; } thead, tbody, tfoot, table > tr { vertical-align: middle; } tr, td, th { vertical-align: inherit; } thead, tbody, tfoot, tr { border-color: inherit; } table[rules=\"none\" i], table[rules=\"groups\" i], table[rules=\"rows\" i], table[rules=\"cols\" i], table[rules=\"all\" i], table[frame=\"void\" i], table[frame=\"above\" i], table[frame=\"below\" i], table[frame=\"hsides\" i], table[frame=\"lhs\" i], table[frame=\"rhs\" i], table[frame=\"vsides\" i], table[frame=\"box\" i], table[frame=\"border\" i], table[rules=\"none\" i] > tr > td, table[rules=\"none\" i] > tr > th, table[rules=\"groups\" i] > tr > td, table[rules=\"groups\" i] > tr > th, table[rules=\"rows\" i] > tr > td, table[rules=\"rows\" i] > tr > th, table[rules=\"cols\" i] > tr > td, table[rules=\"cols\" i] > tr > th, table[rules=\"all\" i] > tr > td, table[rules=\"all\" i] > tr > th, table[rules=\"none\" i] > thead > tr > td, table[rules=\"none\" i] > thead > tr > th, table[rules=\"groups\" i] > thead > tr > td, table[rules=\"groups\" i] > thead > tr > th, table[rules=\"rows\" i] > thead > tr > td, table[rules=\"rows\" i] > thead > tr > th, table[rules=\"cols\" i] > thead > tr > td, table[rules=\"cols\" i] > thead > tr > th, table[rules=\"all\" i] > thead > tr > td, table[rules=\"all\" i] > thead > tr > th, table[rules=\"none\" i] > tbody > tr > td, table[rules=\"none\" i] > tbody > tr > th, table[rules=\"groups\" i] > tbody > tr > td, table[rules=\"groups\" i] > tbody > tr > th, table[rules=\"rows\" i] > tbody > tr > td, table[rules=\"rows\" i] > tbody > tr > th, table[rules=\"cols\" i] > tbody > tr > td, table[rules=\"cols\" i] > tbody > tr > th, table[rules=\"all\" i] > tbody > tr > td, table[rules=\"all\" i] > tbody > tr > th, table[rules=\"none\" i] > tfoot > tr > td, table[rules=\"none\" i] > tfoot > tr > th, table[rules=\"groups\" i] > tfoot > tr > td, table[rules=\"groups\" i] > tfoot > tr > th, table[rules=\"rows\" i] > tfoot > tr > td, table[rules=\"rows\" i] > tfoot > tr > th, table[rules=\"cols\" i] > tfoot > tr > td, table[rules=\"cols\" i] > tfoot > tr > th, table[rules=\"all\" i] > tfoot > tr > td, table[rules=\"all\" i] > tfoot > tr > th { border-color: black; } input, button, textarea { letter-spacing: initial; word-spacing: initial; line-height: initial; } input, select, button, textarea { text-transform: initial; text-indent: initial; text-shadow: initial; appearance: auto; } input:not([type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i]) { overflow: clip !important; overflow-clip-margin: 0 !important; } input[type=\"image\" i] { overflow-clip-margin: content-box !important; } input, select, textarea { text-align: initial; } :autofill { field-sizing: fixed !important; } input:is([type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]), button { text-align: center; } input, button { display: inline-block; } input[type=\"hidden\" i], input[type=\"file\" i], input[type=\"image\" i] { appearance: none; } input:is( [type=\"radio\" i], [type=\"checkbox\" i], [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i], [type=\"color\" i], [type=\"search\" i] ), select, button { box-sizing: border-box; } textarea { white-space: pre-wrap; } input:not([type=\"file\" i], [type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i]) { align-content: unsafe center; } button, ::file-selector-button, input:is([type=\"color\" i], [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]) { align-content: center; } hr { color: gray; border-style: inset; border-width: 1px; margin-block: 0.5em; margin-inline: auto; overflow: hidden; } iframe { border: 2px inset; } video { object-fit: contain; } img:is([sizes=\"auto\" i], [sizes^=\"auto,\" i]) { contain: size !important; contain-intrinsic-size: 300px 150px; } details, summary { display: block; } details > summary:first-of-type { display: list-item; counter-increment: list-item 0; list-style: disclosure-closed inside; } details[open] > summary:first-of-type { list-style-type: disclosure-open; } marquee { display: inline-block; text-align: initial; overflow: hidden !important; } option { display: block; } optgroup { display: block; font-weight: bolder; } select selectedcontent > option:not(:checked) { display: none; } select { align-content: center; } select { letter-spacing: initial; word-spacing: initial; line-height: initial; } select { display: inline-block; } :is(table, thead, tbody, tfoot, tr) > form { display: none !important; } ")
+CssHtmlSheet == N("@namespace \"http://www.w3.org/1999/xhtml\"; area, base, basefont, datalist, head, link, meta, noembed, noframes, param, rp, script, style, template, title { display: none; } [hidden]:not([hidden=\"until-found\" i]):not(embed) { display: none; } [hidden=\"until-found\" i]:not(embed) { content-visibility: hidden; } embed[hidden] { display: inline; height: 0; width: 0; } input[type=\"hidden\" i] { display: none !important; } @media (scripting) { noscript { display: none !important; } } html, body { display: block; } address, blockquote, center, dialog, div, figure, figcaption, footer, form, header, hr, legend, listing, main, p, plaintext, pre, search, xmp { display: block; } blockquote, figure, listing, p, plaintext, pre, xmp { margin-block: 1em; } blockquote, figure { margin-inline: 40px; } address { font-style: italic; } listing, plaintext, pre, xmp { font-family: monospace; white-space: pre; } dialog:not([open]) { display: none; } dialog { position: absolute; inset-inline-start: 0; inset-inline-end: 0; width: fit-content; height: fit-content; margin: auto; border: solid; padding: 1em; background-color: Canvas; color: CanvasText; } dialog:modal { position: fixed; overflow: auto; inset-block: 0; max-width: calc(100% - 6px - 2em); max-height: calc(100% - 6px - 2em); } ::backdrop { position: fixed; inset: 0; } :is(dialog:modal, [popover]:popover-open, :fullscreen) { overlay: auto !important; } *|*:not(:root):fullscreen { position: fixed !important; inset: 0 !important; margin: 0 !important; box-sizing: border-box !important; min-width: 0 !important; max-width: none !important; min-height: 0 !important; max-height: none !important; width: 100% !important; height: 100% !important; transform: none !important; object-fit: contain; } iframe:fullscreen { border: none !important; padding: 0 !important; } *|*:not(:root):fullscreen::backdrop { background: black; } dialog::backdrop { background: rgba(0, 0, 0, 0.1); } [popover]:not(:popover-open):not(dialog[open]) { display: none; } dialog:popover-open { display: block; } [popover] { position: fixed; inset: 0; width: fit-content; height: fit-content; margin: auto; border: solid; padding: 0.25em; overflow: auto; color: CanvasText; background-color: Canvas; } :popover-open::backdrop { position: fixed; inset: 0; pointer-events: none !important; background-color: transparent; } slot { display: contents; } cite, dfn, em, i, var { font-style: italic; } b, strong { font-weight: bolder; } code, kbd, samp, tt { font-family: monospace; } big { font-size: larger; } small { font-size: smaller; } sub { vertical-align: sub; } sup { vertical-align: super; } sub, sup { line-height: normal; font-size: smaller; } ruby { display: ruby; } rt { display: ruby-text; } :link { color: LinkText; } :visited { color: VisitedText; } :any-link:active { color: ActiveText; } :any-link { text-decoration: underline; cursor: pointer; } :focus-visible { outline: auto; } mark { background: yellow; color: black; } abbr[title], acronym[title] { text-decoration: dotted underline; } ins, u { text-decoration: underline; } del, s, strike { text-decoration: line-through; } q::before { content: open-quote; } q::after { content: close-quote; } br { display-outside: newline; } nobr { white-space: nowrap; } wbr { display-outside: break-opportunity; } nobr wbr { white-space: normal; } [dir]:dir(ltr), bdi:dir(ltr), input[type=\"tel\" i]:dir(ltr) { direction: ltr; } [dir]:dir(rtl), bdi:dir(rtl) { direction: rtl; } address, blockquote, center, div, figure, figcaption, footer, form, header, hr, legend, listing, main, p, plaintext, pre, summary, xmp, article, aside, :heading, hgroup, nav, search, section, table, caption, colgroup, col, thead, tbody, tfoot, tr, td, th, dir, dd, dl, dt, menu, ol, ul, li, bdi, output, [dir=\"ltr\" i], [dir=\"rtl\" i], [dir=\"auto\" i] { unicode-bidi: isolate; } bdo, bdo[dir] { unicode-bidi: isolate-override; } input[dir=\"auto\" i]:is([type=\"search\" i], [type=\"tel\" i], [type=\"url\" i], [type=\"email\" i]), textarea[dir=\"auto\" i], pre[dir=\"auto\" i] { unicode-bidi: plaintext; } article, aside, :heading, hgroup, nav, section { display: block; } :heading { font-weight: bold; } :heading(1) { margin-block: 0.67em; font-size: 2em; } :heading(2) { margin-block: 0.83em; font-size: 1.5em; } :heading(3) { margin-block: 1em; font-size: 1.17em; } :heading(4) { margin-block: 1.33em; font-size: 1em; } :heading(5) { margin-block: 1.67em; font-size: 0.83em; } :heading(6, 7, 8, 9) { margin-block: 2.33em; font-size: 0.67em; } dir, dd, dl, dt, menu, ol, ul { display: block; } li { display: list-item; text-align: match-parent; } dir, dl, menu, ol, ul { margin-block: 1em; } :is(dir, dl, menu, ol, ul) :is(dir, dl, menu, ol, ul) { margin-block: 0; } dd { margin-inline-start: 40px; } dir, menu, ol, ul { padding-inline-start: 40px; } ol, ul, menu { counter-reset: list-item; } ol { list-style-type: decimal; } dir, menu, ul { list-style-type: disc; } :is(dir, menu, ol, ul) :is(dir, menu, ul) { list-style-type: circle; } :is(dir, menu, ol, ul) :is(dir, menu, ol, ul) :is(dir, menu, ul) { list-style-type: square; } table { display: table; } caption { display: table-caption; } colgroup, colgroup[hidden] { display: table-column-group; } col, col[hidden] { display: table-column; } thead, thead[hidden] { display: table-header-group; } tbody, tbody[hidden] { display: table-row-group; } tfoot, tfoot[hidden] { display: table-footer-group; } tr, tr[hidden] { display: table-row; } td, th { display: table-cell; } colgroup[hidden], col[hidden], thead[hidden], tbody[hidden], tfoot[hidden], tr[hidden] { visibility: collapse; } table { box-sizing: border-box; border-spacing: 2px; border-collapse: separate; text-indent: initial; } td, th { padding: 1px; } th { font-weight: bold; } caption { text-align: center; } thead, tbody, tfoot, table > tr { vertical-align: middle; } tr, td, th { vertical-align: inherit; } thead, tbody, tfoot, tr { border-color: inherit; } table[rules=\"none\" i], table[rules=\"groups\" i], table[rules=\"rows\" i], table[rules=\"cols\" i], table[rules=\"all\" i], table[frame=\"void\" i], table[frame=\"above\" i], table[frame=\"below\" i], table[frame=\"hsides\" i], table[frame=\"lhs\" i], table[frame=\"rhs\" i], table[frame=\"vsides\" i], table[frame=\"box\" i], table[frame=\"border\" i], table[rules=\"none\" i] > tr > td, table[rules=\"none\" i] > tr > th, table[rules=\"groups\" i] > tr > td, table[rules=\"groups\" i] > tr > th, table[rules=\"rows\" i] > tr > td, table[rules=\"rows\" i] > tr > th, table[rules=\"cols\" i] > tr > td, table[rules=\"cols\" i] > tr > th, table[rules=\"all\" i] > tr > td, table[rules=\"all\" i] > tr > th, table[rules=\"none\" i] > thead > tr > td, table[rules=\"none\" i] > thead > tr > th, table[rules=\"groups\" i] > thead > tr > td, table[rules=\"groups\" i] > thead > tr > th, table[rules=\"rows\" i] > thead > tr > td, table[rules=\"rows\" i] > thead > tr > th, table[rules=\"cols\" i] > thead > tr > td, table[rules=\"cols\" i] > thead > tr > th, table[rules=\"all\" i] > thead > tr > td, table[rules=\"all\" i] > thead > tr > th, table[rules=\"none\" i] > tbody > tr > td, table[rules=\"none\" i] > tbody > tr > th, table[rules=\"groups\" i] > tbody > tr > td, table[rules=\"groups\" i] > tbody > tr > th, table[rules=\"rows\" i] > tbody > tr > td, table[rules=\"rows\" i] > tbody > tr > th, table[rules=\"cols\" i] > tbody > tr > td, table[rules=\"cols\" i] > tbody > tr > th, table[rules=\"all\" i] > tbody > tr > td, table[rules=\"all\" i] > tbody > tr > th, table[rules=\"none\" i] > tfoot > tr > td, table[rules=\"none\" i] > tfoot > tr > th, table[rules=\"groups\" i] > tfoot > tr > td, table[rules=\"groups\" i] > tfoot > tr > th, table[rules=\"rows\" i] > tfoot > tr > td, table[rules=\"rows\" i] > tfoot > tr > th, table[rules=\"cols\" i] > tfoot > tr > td, table[rules=\"cols\" i] > tfoot > tr > th, table[rules=\"all\" i] > tfoot > tr > td, table[rules=\"all\" i] > tfoot > tr > th { border-color: black; } input, button, textarea { letter-spacing: initial; word-spacing: initial; line-height: initial; } input, select, button, textarea { text-transform: initial; text-indent: initial; text-shadow: initial; appearance: auto; } input:not([type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i]) { overflow: clip !important; overflow-clip-margin: 0 !important; } input[type=\"image\" i] { overflow-clip-margin: content-box !important; } input, select, textarea { text-align: initial; } :autofill { field-sizing: fixed !important; } input:is([type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]), button { text-align: center; } input, button { display: inline-block; } input[type=\"hidden\" i], input[type=\"file\" i], input[type=\"image\" i] { appearance: none; } input:is( [type=\"radio\" i], [type=\"checkbox\" i], [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i], [type=\"color\" i], [type=\"search\" i] ), select, button { box-sizing: border-box; } textarea { white-space: pre-wrap; } input:not([type=\"file\" i], [type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i]) { align-content: unsafe center; } input { border: 2px inset ButtonBorder; padding: 1px 2px; } textarea { border: 1px solid ButtonBorder; padding: 2px; } select { border: 1px solid ButtonBorder; } button, input:is([type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]) { border: 2px outset ButtonBorder; padding: 1px 6px; } input[type=\"color\" i] { border: 1px solid ButtonBorder; } input:is( [type=\"hidden\" i], [type=\"image\" i], [type=\"file\" i], [type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i] ) { border: none; padding: 0; } input:is([type=\"checkbox\" i], [type=\"radio\" i]) { margin: 3px 3px 3px 4px; } button, ::file-selector-button, input:is([type=\"color\" i], [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]) { align-content: center; } hr { color: gray; border-style: inset; border-width: 1px; margin-block: 0.5em; margin-inline: auto; overflow: hidden; } iframe { border: 2px inset; } video { object-fit: contain; } img:is([sizes=\"auto\" i], [sizes^=\"auto,\" i]) { contain: size !important; contain-intrinsic-size: 300px 150px; } details, summary { display: block; } details > summary:first-of-type { display: list-item; counter-increment: list-item 0; list-style: disclosure-closed inside; } details[open] > summary:first-of-type { list-style-type: disclosure-open; } marquee { display: inline-block; text-align: initial; overflow: hidden !important; } option { display: block; } optgroup { display: block; font-weight: bolder; } select selectedcontent > option:not(:checked) { display: none; } select { align-content: center; } select { letter-spacing: initial; word-spacing: initial; line-height: initial; } select { display: inline-block; } :is(table, thead, tbody, tfoot, tr) > form { display: none !important; } ")
 CssQuirksSheet == N("@namespace \"http://www.w3.org/1999/xhtml\"; form { margin-block-end: 1em; } li { list-style-position: inside; } li :is(dir, menu, ol, ul) { list-style-position: outside; } :is(dir, menu, ol, ul) :is(dir, menu, ol, ul, li) { list-style-position: unset; } table { font-weight: initial; font-style: initial; font-variant: initial; font-size: initial; line-height: initial; white-space: initial; text-align: initial; } input:not([type=\"image\" i]), textarea { box-sizing: border-box; } img[align=\"left\" i] { margin-right: 3px; } img[align=\"right\" i] { margin-left: 3px; } ")
 CssHintSheet == N("@namespace \"http://www.w3.org/1999/xhtml\"; pre[wrap] { white-space: pre-wrap; } br[clear=\"left\" i] { clear: left; } br[clear=\"right\" i] { clear: right; } br[clear=\"all\" i], br[clear=\"both\" i] { clear: both; } ol[type=\"1\"], li[type=\"1\"] { list-style-type: decimal; } ol[type=\"a\" s], li[type=\"a\" s] { list-style-type: lower-alpha; } ol[type=\"A\" s], li[type=\"A\" s] { list-style-type: upper-alpha; } ol[type=\"i\" s], li[type=\"i\" s] { list-style-type: lower-roman; } ol[type=\"I\" s], li[type=\"I\" s] { list-style-type: upper-roman; } ul[type=\"none\" i], li[type=\"none\" i] { list-style-type: none; } ul[type=\"disc\" i], li[type=\"disc\" i] { list-style-type: disc; } ul[type=\"circle\" i], li[type=\"circle\" i] { list-style-type: circle; } ul[type=\"square\" i], li[type=\"square\" i] { list-style-type: square; } table[align=\"left\" i] { float: left; } table[align=\"right\" i] { float: right; } table[align=\"center\" i] { margin-inline: auto; } thead[align=\"absmiddle\" i], tbody[align=\"absmiddle\" i], tfoot[align=\"absmiddle\" i], tr[align=\"absmiddle\" i], td[align=\"absmiddle\" i], th[align=\"absmiddle\" i] { text-align: center; } caption[align=\"bottom\" i] { caption-side: bottom; } p[align=\"left\" i], h1[align=\"left\" i], h2[align=\"left\" i], h3[align=\"left\" i], h4[align=\"left\" i], h5[align=\"left\" i], h6[align=\"left\" i] { text-align: left; } p[align=\"right\" i], h1[align=\"right\" i], h2[align=\"right\" i], h3[align=\"right\" i], h4[align=\"right\" i], h5[align=\"right\" i], h6[align=\"right\" i] { text-align: right; } p[align=\"center\" i], h1[align=\"center\" i], h2[align=\"center\" i], h3[align=\"center\" i], h4[align=\"center\" i], h5[align=\"center\" i], h6[align=\"center\" i] { text-align: center; } p[align=\"justify\" i], h1[align=\"justify\" i], h2[align=\"justify\" i], h3[align=\"justify\" i], h4[align=\"justify\" i], h5[align=\"justify\" i], h6[align=\"justify\" i] { text-align: justify; } thead[valign=\"top\" i], tbody[valign=\"top\" i], tfoot[valign=\"top\" i], tr[valign=\"top\" i], td[valign=\"top\" i], th[valign=\"top\" i] { vertical-align: top; } thead[valign=\"middle\" i], tbody[valign=\"middle\" i], tfoot[valign=\"middle\" i], tr[valign=\"middle\" i], td[valign=\"middle\" i], th[valign=\"middle\" i] { vertical-align: middle; } thead[valign=\"bottom\" i], tbody[valign=\"bottom\" i], tfoot[valign=\"bottom\" i], tr[valign=\"bottom\" i], td[valign=\"bottom\" i], th[valign=\"bottom\" i] { vertical-align: bottom; } thead[valign=\"baseline\" i], tbody[valign=\"baseline\" i], tfoot[valign=\"baseline\" i], tr[valign=\"baseline\" i], td[valign=\"baseline\" i], th[valign=\"baseline\" i] { vertical-align: baseline; } td[nowrap], th[nowrap] { white-space: nowrap; } table[rules=\"none\" i], table[rules=\"groups\" i], table[rules=\"rows\" i], table[rules=\"cols\" i], table[rules=\"all\" i] { border-style: hidden; border-collapse: collapse; } table[border] { border-style: outset; } table[frame=\"void\" i] { border-style: hidden; } table[frame=\"above\" i] { border-style: outset hidden hidden hidden; } table[frame=\"below\" i] { border-style: hidden hidden outset hidden; } table[frame=\"hsides\" i] { border-style: outset hidden outset hidden; } table[frame=\"lhs\" i] { border-style: hidden hidden hidden outset; } table[frame=\"rhs\" i] { border-style: hidden outset hidden hidden; } table[frame=\"vsides\" i] { border-style: hidden outset; } table[frame=\"box\" i], table[frame=\"border\" i] { border-style: outset; } table[border] > tr > td, table[border] > tr > th, table[border] > thead > tr > td, table[border] > thead > tr > th, table[border] > tbody > tr > td, table[border] > tbody > tr > th, table[border] > tfoot > tr > td, table[border] > tfoot > tr > th { border-width: 1px; border-style: inset; } table[rules=\"none\" i] > tr > td, table[rules=\"none\" i] > tr > th, table[rules=\"none\" i] > thead > tr > td, table[rules=\"none\" i] > thead > tr > th, table[rules=\"none\" i] > tbody > tr > td, table[rules=\"none\" i] > tbody > tr > th, table[rules=\"none\" i] > tfoot > tr > td, table[rules=\"none\" i] > tfoot > tr > th, table[rules=\"groups\" i] > tr > td, table[rules=\"groups\" i] > tr > th, table[rules=\"groups\" i] > thead > tr > td, table[rules=\"groups\" i] > thead > tr > th, table[rules=\"groups\" i] > tbody > tr > td, table[rules=\"groups\" i] > tbody > tr > th, table[rules=\"groups\" i] > tfoot > tr > td, table[rules=\"groups\" i] > tfoot > tr > th, table[rules=\"rows\" i] > tr > td, table[rules=\"rows\" i] > tr > th, table[rules=\"rows\" i] > thead > tr > td, table[rules=\"rows\" i] > thead > tr > th, table[rules=\"rows\" i] > tbody > tr > td, table[rules=\"rows\" i] > tbody > tr > th, table[rules=\"rows\" i] > tfoot > tr > td, table[rules=\"rows\" i] > tfoot > tr > th { border-width: 1px; border-style: none; } table[rules=\"cols\" i] > tr > td, table[rules=\"cols\" i] > tr > th, table[rules=\"cols\" i] > thead > tr > td, table[rules=\"cols\" i] > thead > tr > th, table[rules=\"cols\" i] > tbody > tr > td, table[rules=\"cols\" i] > tbody > tr > th, table[rules=\"cols\" i] > tfoot > tr > td, table[rules=\"cols\" i] > tfoot > tr > th { border-width: 1px; border-block-style: none; border-inline-style: solid; } table[rules=\"all\" i] > tr > td, table[rules=\"all\" i] > tr > th, table[rules=\"all\" i] > thead > tr > td, table[rules=\"all\" i] > thead > tr > th, table[rules=\"all\" i] > tbody > tr > td, table[rules=\"all\" i] > tbody > tr > th, table[rules=\"all\" i] > tfoot > tr > td, table[rules=\"all\" i] > tfoot > tr > th { border-width: 1px; border-style: solid; } table[rules=\"groups\" i] > colgroup { border-inline-width: 1px; border-inline-style: solid; } table[rules=\"groups\" i] > thead, table[rules=\"groups\" i] > tbody, table[rules=\"groups\" i] > tfoot { border-block-width: 1px; border-block-style: solid; } table[rules=\"rows\" i] > tr, table[rules=\"rows\" i] > thead > tr, table[rules=\"rows\" i] > tbody > tr, table[rules=\"rows\" i] > tfoot > tr { border-block-width: 1px; border-block-style: solid; } hr[align=\"left\" i] { margin-left: 0; margin-right: auto; } hr[align=\"right\" i] { margin-left: auto; margin-right: 0; } hr[align=\"center\" i] { margin-left: auto; margin-right: auto; } hr[color], hr[noshade] { border-style: solid; } embed[align=\"left\" i], iframe[align=\"left\" i], img[align=\"left\" i], input[type=\"image\" i][align=\"left\" i], object[align=\"left\" i] { float: left; } embed[align=\"right\" i], iframe[align=\"right\" i], img[align=\"right\" i], input[type=\"image\" i][align=\"right\" i], object[align=\"right\" i] { float: right; } embed[align=\"top\" i], iframe[align=\"top\" i], img[align=\"top\" i], input[type=\"image\" i][align=\"top\" i], object[align=\"top\" i] { vertical-align: top; } embed[align=\"baseline\" i], iframe[align=\"baseline\" i], img[align=\"baseline\" i], input[type=\"image\" i][align=\"baseline\" i], object[align=\"baseline\" i] { vertical-align: baseline; } embed[align=\"texttop\" i], iframe[align=\"texttop\" i], img[align=\"texttop\" i], input[type=\"image\" i][align=\"texttop\" i], object[align=\"texttop\" i] { vertical-align: text-top; } embed[align=\"absmiddle\" i], iframe[align=\"absmiddle\" i], img[align=\"absmiddle\" i], input[type=\"image\" i][align=\"absmiddle\" i], object[align=\"absmiddle\" i], embed[align=\"abscenter\" i], iframe[align=\"abscenter\" i], img[align=\"abscenter\" i], input[type=\"image\" i][align=\"abscenter\" i], object[align=\"abscenter\" i] { vertical-align: middle; } embed[align=\"bottom\" i], iframe[align=\"bottom\" i], img[align=\"bottom\" i], input[type=\"image\" i][align=\"bottom\" i], object[align=\"bottom\" i] { vertical-align: bottom; } ")
 CssSvgSheet == N("@namespace \"http://www.w3.org/2000/svg\"; svg:not(:root), image, marker, pattern, symbol { overflow: hidden; } *:not(svg), *:not(foreignObject) > svg { transform-origin: 0 0; } :link, :visited { cursor: pointer; } :host(use) > symbol { display: inline !important; } defs, clipPath, mask, marker, desc, title, linearGradient, metadata, pattern, radialGradient, script, style, symbol { display: none !important; } ")
@@ -27602,17 +28056,19 @@ WebExceptionNames ==
    OptOutError |-> N("OptOutError"), QuotaExceededError |-> N("QuotaExceededError")]
 WebStringKinds == {"DOMString", "USVString", "ByteString", "enum"}
 WebNumericKinds == {"integer", "float"}
+UserStart == [pointers |-> <<>>, mouse |-> Null, isMouseAgain |-> FALSE, mouseLine |-> <<>>, downs |-> <<>>, active |-> Null, clicked |-> Absent, keys |-> {}, nextPointer |-> 2, isSelecting |-> FALSE, dragged |-> Null, drag |-> Absent]
 ScriptPlain == [url |-> Absent, base |-> Absent, isMuted |-> FALSE, credentials |-> N("same-origin"), policy |-> <<>>]
 WebAgentStart ==
-  [layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
-   isReporting |-> FALSE, leaving |-> 0, hasForeign |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, isFocusShown |-> TRUE, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, script |-> ScriptPlain, scripts |-> <<>>, parsed |-> <<>>, evalFile |-> 0, loadError |-> <<>>, loadEnd |-> 0, random |-> Absent, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
+  [user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
+   isReporting |-> FALSE, leaving |-> 0, hasForeign |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, isFocusShown |-> TRUE, isFocusing |-> FALSE, front |-> 1, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, script |-> ScriptPlain, scripts |-> <<>>, parsed |-> <<>>, evalFile |-> 0, loadError |-> <<>>, loadEnd |-> 0, random |-> Absent, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
    backup |-> <<>>, isBackupRunning |-> FALSE, hasObservers |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, cookies |-> <<>>, preflights |-> <<>>, hostStore |-> <<>>, netDelay |-> 0, isHeld |-> FALSE, hasForms |-> FALSE, hasMirrors |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
 CspNone == [list |-> <<>>, self |-> Absent]
 WebPageStart ==
-  [worker |-> Absent, handles |-> <<>>, nextHandle |-> 1, currentEvent |-> Undefined, document |-> Null, selected |-> Null, hasSelectionTask |-> FALSE, focused |-> Null, name |-> EmptyStr,
-   delays |-> {}, deferred |-> <<>>, ordered |-> <<>>, modules |-> <<>>, importMap |-> [imports |-> <<>>, scopes |-> <<>>, integrity |-> <<>>], resolved |-> {}, currentScript |-> Null, container |-> Null, opener |-> Null, isInitial |-> TRUE, isClosed |-> FALSE, entries |-> <<>>, entry |-> 1, shownState |-> Null, iteratorPrototypes |-> <<>>, born |-> 0, steps |-> [start |-> PosZero], resources |-> <<>>, idle |-> <<>>, nextIdle |-> 1, created |-> Absent, rejected |-> <<>>, outstanding |-> <<>>,
-   run |-> 0, activated |-> Absent, was |-> Null, step |-> 0, first |-> 0, lost |-> {}, navigation |-> 0, isLoaded |-> FALSE, isShowing |-> FALSE, isUnloading |-> FALSE, isClosing |-> FALSE,
-   isOpened |-> FALSE, isPopup |-> FALSE, bounds |-> Absent, viewed |-> Absent, flags |-> {}, origin |-> Absent, domain |-> Absent, isSecure |-> FALSE,
+  [usedAt |-> Absent, hasActed |-> FALSE, hasHistoryUse |-> FALSE, watchers |-> <<>>, watchLimit |-> 1, mayWatchMore |-> TRUE, didUnlock |-> FALSE, startAt |-> Null, autofocus |-> <<>>, isAutofocused |-> FALSE,
+   worker |-> Absent, handles |-> <<>>, nextHandle |-> 1, currentEvent |-> Undefined, document |-> Null, selected |-> Null, hasSelectionTask |-> FALSE, focused |-> Null, name |-> EmptyStr,
+   fontSets |-> <<>>, delays |-> {}, deferred |-> <<>>, ordered |-> <<>>, modules |-> <<>>, importMap |-> [imports |-> <<>>, scopes |-> <<>>, integrity |-> <<>>], resolved |-> {}, currentScript |-> Null, container |-> Null, opener |-> Null, isInitial |-> TRUE, isClosed |-> FALSE, entries |-> <<>>, entry |-> 1, shownState |-> Null, iteratorPrototypes |-> <<>>, born |-> 0, steps |-> [start |-> PosZero], resources |-> <<>>, idle |-> <<>>, nextIdle |-> 1, created |-> Absent, rejected |-> <<>>, outstanding |-> <<>>,
+   run |-> 0, redirects |-> 0, activated |-> Absent, was |-> Null, step |-> 0, first |-> 0, lost |-> {}, navigation |-> 0, isLoaded |-> FALSE, isShowing |-> FALSE, isUnloading |-> FALSE, isClosing |-> FALSE,
+   isOpened |-> FALSE, isPopup |-> FALSE, bounds |-> Absent, unfull |-> Empty, policy |-> Absent, viewed |-> Absent, flags |-> {}, origin |-> Absent, domain |-> Absent, isSecure |-> FALSE,
    csp |-> CspNone, status |-> 200, endpoints |-> <<>>, reports |-> <<>>, outbox |-> <<>>, observers |-> <<>>]
 WebRealmState == WebRealm(InitialState, "Window")
 WebInitialState == WebStartDocument(WebRealmState)
@@ -28093,6 +28549,7 @@ WebLinkPart(s, this, Part(_)) ==
   LET parsed == WebLinkUrl(s, this) IN Ok(s, Str(IF parsed.ok THEN Part(parsed.url) ELSE <<>>))
 WebFlawNames == {"valueMissing", "typeMismatch", "patternMismatch", "tooLong", "tooShort", "rangeUnderflow", "rangeOverflow", "stepMismatch", "badInput", "customError"}
 WebCommands == {N("toggle-popover"), N("show-popover"), N("hide-popover"), N("close"), N("request-close"), N("show-modal")}
+UserLasts == 5000
 WebServed == [origin |-> <<>>, others |-> {}]
 FetchForbiddenHeaders ==
   {N("accept-charset"), N("accept-encoding"), N("access-control-request-headers"), N("access-control-request-method"), N("connection"), N("content-length"), N("cookie"), N("cookie2"),
@@ -29183,12 +29640,22 @@ WebScriptTypes ==
    N("text/javascript1.4"), N("text/javascript1.5"), N("text/jscript"), N("text/livescript"), N("text/x-ecmascript"), N("text/x-javascript")}
 WebPreloads == {N("audio"), N("document"), N("embed"), N("fetch"), N("font"), N("image"), N("json"), N("object"), N("script"), N("style"), N("text"), N("track"), N("video"), N("worker")}
 WebLinkAttributes == {N("rel"), N("href"), N("type"), N("disabled"), N("as"), N("crossorigin")}
+CssLeading(name, ts, IsFit(_)) ==
+  LET ends == SelectSeq(CssPropertyMatches(name, ts, 1), LAMBDA r : IsFit(SubSeq(ts, r.i, Len(ts)))) IN
+  IF ends = <<>> THEN Absent ELSE ends[CHOOSE k \in DOMAIN ends : \A other \in DOMAIN ends : ends[other].i <= ends[k].i /\ (ends[other].i = ends[k].i => k <= other)]
+CssOffsetParts == <<N("offset-distance"), N("offset-rotate")>>
+CssGapParts == <<N("width"), N("style"), N("color")>>
+CssGapStart == <<N("medium"), N("none"), N("currentcolor")>>
+CssGapListText(items, Text(_)) ==
+  LET Item(item) == LET texts == SvgJoin([i \in DOMAIN item.rules |-> Text(item.rules[i])], N(", ")) IN IF item.count = <<>> THEN texts ELSE N("repeat(") \o item.count \o N(", ") \o texts \o <<41>>
+  IN SvgJoin([i \in DOMAIN items |-> Item(items[i])], N(", "))
 WebStyles == HtmlTable(WebStyleList, 1, Len(WebStyleList))
 WebStyleGetters == HtmlTable(WebStyleGetterList, 1, Len(WebStyleGetterList))
 WebStyleSetters == HtmlTable(WebStyleSetterList, 1, Len(WebStyleSetterList))
 WebStyleWide == {N("inherit"), N("initial"), N("unset"), N("revert"), N("revert-layer"), N("revert-rule")}
 CssNoFacts == [shorthands |-> <<>>, longhands |-> <<>>, resets |-> <<>>, group |-> <<>>, isLogical |-> FALSE]
 CssSubstitutions == {N("var"), N("env"), N("attr"), N("if"), N("inherit"), N("random-item"), N("ident")}
+CssSliced(parts) == LET IsFill(part) == part = CssWord(N("fill")) IN CssSidesOf(SelectSeq(parts, LAMBDA part : ~IsFill(part))) \o SelectSeq(parts, IsFill)
 CssGenericFamilies ==
   {N("serif"), N("sans-serif"), N("cursive"), N("fantasy"), N("monospace"), N("system-ui"), N("math"), N("emoji"), N("fangsong"), N("ui-serif"), N("ui-sans-serif"), N("ui-monospace"), N("ui-rounded"), N("default")}
 CssOpacities == {N("opacity"), N("fill-opacity"), N("stroke-opacity"), N("stop-opacity"), N("flood-opacity"), N("shape-image-threshold")}
@@ -29251,6 +29718,9 @@ SanitizerHandlers == LET names == SortCodeUnits(WebHandlerNames) IN SanitizerPla
 StreamNone == [kind |-> "none"]
 ReadableStart == [state |-> "readable", reader |-> Undefined, storedError |-> Undefined, isDisturbed |-> FALSE, controller |-> Undefined]
 ByteStart == [byobRequest |-> Null, pulls |-> <<>>, autoSize |-> 0]
+ObservedTraps ==
+  <<<<"defineProperty", SV("defineProperty")>>, <<"deleteProperty", SV("deleteProperty")>>, <<"get", SV("get")>>, <<"getOwnPropertyDescriptor", SV("getOwnPropertyDescriptor")>>,
+    <<"has", SV("has")>>, <<"ownKeys", SV("ownKeys")>>, <<"preventExtensions", SV("preventExtensions")>>, <<"set", SV("set")>>>>
 WritableStart ==
   [state |-> "writable", storedError |-> Undefined, writer |-> Undefined, controller |-> Undefined, writing |-> Undefined, close |-> Undefined,
    closing |-> Undefined, pending |-> Undefined, writes |-> <<>>, isPressed |-> FALSE]
@@ -29564,9 +30034,30 @@ CssPlaceWords == (N("left") :> 0) @@ (N("top") :> 0) @@ (N("center") :> 50) @@ (
 CssColorProperties ==
   {N("background-color"), N("border-top-color"), N("border-right-color"), N("border-bottom-color"), N("border-left-color"), N("caret-color"), N("color"), N("outline-color"), N("column-rule-color"),
    N("text-decoration-color"), N("text-emphasis-color"), N("-webkit-text-fill-color"), N("-webkit-text-stroke-color"), N("flood-color"), N("lighting-color"), N("stop-color")}
+CssInked == {N("background-image"), N("border-image-source"), N("list-style-image"), N("mask-image"), N("box-shadow"), N("text-shadow"), N("filter"), N("backdrop-filter")}
 CssLaidOut ==
   {N("width"), N("height"), N("margin-top"), N("margin-right"), N("margin-bottom"), N("margin-left"), N("padding-top"), N("padding-right"), N("padding-bottom"), N("padding-left"), N("top"), N("right"), N("bottom"), N("left")}
 CssComputedNames == LET names == {name \in DOMAIN WebStyles : WebStyles[name].longhands = <<>> /\ WebStyles[name].alias = <<>>} IN CssSortedNames(names)
+FontHost == [units |-> 0, tables |-> <<>>]
+FontNeeded == {N("head"), N("hhea"), N("hmtx"), N("cmap"), N("maxp")}
+FontKnownTags ==
+  <<N("cmap"), N("head"), N("hhea"), N("hmtx"), N("maxp"), N("name"), N("OS/2"), N("post"), N("cvt "), N("fpgm"), N("glyf"), N("loca"), N("prep"), N("CFF "), N("VORG"), N("EBDT"), N("EBLC"), N("gasp"), N("hdmx"), N("kern"), N("LTSH"),
+    N("PCLT"), N("VDMX"), N("vhea"), N("vmtx"), N("BASE"), N("GDEF"), N("GPOS"), N("GSUB"), N("EBSC"), N("JSTF"), N("MATH"), N("CBDT"), N("CBLC"), N("COLR"), N("CPAL"), N("SVG "), N("sbix"), N("acnt"), N("avar"), N("bdat"), N("bloc"),
+    N("bsln"), N("cvar"), N("fdsc"), N("feat"), N("fmtx"), N("fvar"), N("gvar"), N("hsty"), N("just"), N("lcar"), N("mort"), N("morx"), N("opbd"), N("prop"), N("trak"), N("Zapf"), N("Silf"), N("Glat"), N("Gloc"), N("Feat"), N("Sill")>>
+FontSearch(End(_), low, high, code) ==
+  LET Halve[pair \in (low..high) \X (low..high)] == LET middle == (pair[1] + pair[2]) \div 2 IN IF pair[1] >= pair[2] THEN pair[1] ELSE IF End(middle) >= code THEN Halve[<<pair[1], middle>>] ELSE Halve[<<middle + 1, pair[2]>>]
+  IN Halve[<<low, high>>]
+FontHidden == {173, 8203, 8204, 8205, 8288, 65279}
+FontDescriptors ==
+  [family |-> N("font-family"), style |-> N("font-style"), weight |-> N("font-weight"), width |-> N("font-width"), unicodeRange |-> N("unicode-range"), variant |-> N("font-variant"), featureSettings |-> N("font-feature-settings"),
+   variationSettings |-> N("font-variation-settings"), display |-> N("font-display"), ascentOverride |-> N("ascent-override"), descentOverride |-> N("descent-override"), lineGapOverride |-> N("line-gap-override"), sizeAdjust |-> N("size-adjust")]
+FontDefaults ==
+  [family |-> <<>>, style |-> N("normal"), weight |-> N("normal"), width |-> N("normal"), unicodeRange |-> N("U+0-10FFFF"), variant |-> N("normal"), featureSettings |-> N("normal"), variationSettings |-> N("normal"), display |-> N("auto"),
+   ascentOverride |-> N("normal"), descentOverride |-> N("normal"), lineGapOverride |-> N("normal"), sizeAdjust |-> N("100%")]
+FontFormats == {N("collection"), N("opentype"), N("truetype"), N("woff"), N("woff2"), N("opentype-variations"), N("truetype-variations"), N("woff-variations"), N("woff2-variations")}
+FontTechs == {N("features-opentype"), N("variations"), N("color-colrv0"), N("color-colrv1"), N("color-svg"), N("color-sbix"), N("color-cbdt"), N("palettes")}
+FontSpan(text, Of(_)) == LET words == WebSplit(text, 1, 1, <<>>) IN <<Of(words[1]), Of(words[Len(words)])>>
+FontNearest(faces, Away(_)) == SelectSeq(faces, LAMBDA face : \A i \in DOMAIN faces : ~FontIsNearer(Away(faces[i]), Away(face)))
 CssColorList ==
   <<<<N("aliceblue"), N("f0f8ff")>>, <<N("antiquewhite"), N("faebd7")>>, <<N("aqua"), N("00ffff")>>, <<N("aquamarine"), N("7fffd4")>>, <<N("azure"), N("f0ffff")>>,
      <<N("beige"), N("f5f5dc")>>, <<N("bisque"), N("ffe4c4")>>, <<N("black"), N("000000")>>, <<N("blanchedalmond"), N("ffebcd")>>, <<N("blue"), N("0000ff")>>,
@@ -29648,7 +30139,14 @@ TableNone == [margin |-> <<0, 0, 0, 0>>, border |-> <<0, 0, 0, 0>>, padding |-> 
 LayoutLimit == 268435456
 LayoutSides == <<N("top"), N("right"), N("bottom"), N("left")>>
 LayoutBare == WebFold(LAMBDA acc, name : (name :> CssInitialOf(name)) @@ acc, <<>>, SetToSeqFrom({name \in LayoutNames : ~WebStyles[name].isInherited}, <<>>))
-LayoutEmbedded == {N("img"), N("iframe"), N("canvas"), N("video"), N("embed"), N("object"), N("input"), N("textarea"), N("select"), N("meter"), N("progress"), N("audio")}
+LayoutEmbedded == {N("img"), N("iframe"), N("frame"), N("frameset"), N("canvas"), N("video"), N("embed"), N("object"), N("input"), N("textarea"), N("select"), N("meter"), N("progress"), N("audio")}
+LayoutFolded(g, node, v, Boxes(_)) ==
+  LET isOpen == WebHasAttr(g.s, node, N("open"))
+      summary == WebHtmlFrom(g.s, O(g.s, node).slots.first, {N("summary")})
+      rest == ConcatMap(SelectSeq(LayoutKids(g.s, node), LAMBDA kid : kid # summary), Boxes)
+      Block(kids) == <<[k |-> "block", node |-> Null, v |-> LayoutBare @@ v, kids |-> LayoutRuns(kids, v), flow |-> "flow", display |-> N("anonymous")]>>
+      told == [k |-> "text", node |-> LayoutPseudo(node, N("::marker")), v |-> v, units |-> <<IF isOpen THEN 9662 ELSE 9656, 32>> \o N("Details")]
+  IN (IF summary = Null THEN Block(<<told>>) ELSE Boxes(summary)) \o (IF isOpen THEN Block(rest) ELSE <<>>)
 LayoutNoMargin == [most |-> 0, least |-> 0]
 ShapeGeometry == {N("rect"), N("circle"), N("ellipse"), N("line"), N("polyline"), N("polygon"), N("path")}
 ShapeGroups == {N("g"), N("a"), N("switch"), N("svg"), N("symbol")}
@@ -29657,6 +30155,7 @@ ShapeDrawn == ShapeGeometry \cup {N("g"), N("a"), N("switch"), N("svg"), N("use"
 ShapeTurnNames == {N("transform"), N("translate"), N("rotate"), N("scale"), N("transform-origin")}
 ShapeHow == [fill |-> TRUE, stroke |-> FALSE, markers |-> FALSE, clipped |-> FALSE, users |-> {}, host |-> MatrixIdentity]
 ShapeNoEdges == [margin |-> <<0, 0, 0, 0>>, border |-> <<0, 0, 0, 0>>, padding |-> <<0, 0, 0, 0>>]
+MapBreaks == {9, 10, 12, 13, 32, 44, 59}
 ShapeAsk(s, this, init, Test(_, _)) ==
   LET got == ShapeGot(s, this)
       p == <<init["x"].value, init["y"].value>>
@@ -29668,14 +30167,52 @@ ShapeLetterAt(s, this, v, Give(_, _)) ==
 PathSegmentFields ==
   <<[name |-> "type", key |-> SV("type"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> TRUE, default |-> Absent],
     [name |-> "values", key |-> SV("values"), t |-> [k |-> "sequence", t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> TRUE]], required |-> TRUE, default |-> Absent]>>
+MaxOrder == 2147483647
 ViewScroll(s, this, X(_), Y(_), behavior) ==
   LET got == ViewOf(s, this)
       target == ViewTargetOf(got, this)
       now == IF target = got.doc THEN got.scroll ELSE got.own[1].scroll
   IN IF target = Absent THEN ViewScrolled(got.s) ELSE ViewMove(got.s, got, target, X([got |-> got, at |-> now[1]]), Y([got |-> got, at |-> now[2]]), behavior)
 ViewSetPosition(s, this, X(_), Y(_)) == Ok(ViewScroll(s, this, X, Y, N("auto")).s, Undefined)
-ViewFirst(s, node, Test(_)) == LET fits == SelectSeq(LayoutUps(s, WebFlatParent(s, node)), Test) IN IF fits = <<>> THEN Null ELSE fits[1]
+ViewFirst(s, node, Test(_)) == LET fits == SelectSeq(LayoutUps(s, LayoutUp(s, node)), Test) IN IF fits = <<>> THEN Null ELSE fits[1]
 ViewVisual(s, this, Pick(_)) == LET doc == Slots(s, this).doc IN IF ~WebIsActive(s, doc) THEN Ok(s, IntV(0)) ELSE LET got == ViewOf(s, doc) IN Ok(got.s, Num(LayoutNum(Pick(got))))
+DragSlop == 4
+WebModifierNames ==
+  [ctrlKey |-> N("Control"), shiftKey |-> N("Shift"), altKey |-> N("Alt"), metaKey |-> N("Meta"), modifierAltGraph |-> N("AltGraph"), modifierCapsLock |-> N("CapsLock"), modifierFn |-> N("Fn"), modifierFnLock |-> N("FnLock"),
+   modifierHyper |-> N("Hyper"), modifierNumLock |-> N("NumLock"), modifierScrollLock |-> N("ScrollLock"), modifierSuper |-> N("Super"), modifierSymbol |-> N("Symbol"), modifierSymbolLock |-> N("SymbolLock")]
+TouchLists == {"touches", "targetTouches", "changedTouches"}
+KeySpecials ==
+  (57344 :> [name |-> N("Unidentified"), code |-> <<>>, place |-> 0, number |-> 0]) @@ (57345 :> [name |-> N("Cancel"), code |-> <<>>, place |-> 0, number |-> 3]) @@ (57346 :> [name |-> N("Help"), code |-> N("Help"), place |-> 0, number |-> 6]) @@
+  (57347 :> [name |-> N("Backspace"), code |-> N("Backspace"), place |-> 0, number |-> 8]) @@ (57348 :> [name |-> N("Tab"), code |-> N("Tab"), place |-> 0, number |-> 9]) @@ (57349 :> [name |-> N("Clear"), code |-> <<>>, place |-> 0, number |-> 12]) @@
+  (57350 :> [name |-> N("Enter"), code |-> N("Enter"), place |-> 0, number |-> 13]) @@ (57351 :> [name |-> N("Enter"), code |-> N("NumpadEnter"), place |-> 1, number |-> 13]) @@ (57352 :> [name |-> N("Shift"), code |-> N("ShiftLeft"), place |-> 1, number |-> 16]) @@
+  (57353 :> [name |-> N("Control"), code |-> N("ControlLeft"), place |-> 1, number |-> 17]) @@ (57354 :> [name |-> N("Alt"), code |-> N("AltLeft"), place |-> 1, number |-> 18]) @@ (57355 :> [name |-> N("Pause"), code |-> N("Pause"), place |-> 0, number |-> 19]) @@
+  (57356 :> [name |-> N("Escape"), code |-> N("Escape"), place |-> 0, number |-> 27]) @@ (57357 :> [name |-> N(" "), code |-> N("Space"), place |-> 0, number |-> 32]) @@ (57358 :> [name |-> N("PageUp"), code |-> N("PageUp"), place |-> 0, number |-> 33]) @@
+  (57359 :> [name |-> N("PageDown"), code |-> N("PageDown"), place |-> 0, number |-> 34]) @@ (57360 :> [name |-> N("End"), code |-> N("End"), place |-> 0, number |-> 35]) @@ (57361 :> [name |-> N("Home"), code |-> N("Home"), place |-> 0, number |-> 36]) @@
+  (57362 :> [name |-> N("ArrowLeft"), code |-> N("ArrowLeft"), place |-> 0, number |-> 37]) @@ (57363 :> [name |-> N("ArrowUp"), code |-> N("ArrowUp"), place |-> 0, number |-> 38]) @@ (57364 :> [name |-> N("ArrowRight"), code |-> N("ArrowRight"), place |-> 0, number |-> 39]) @@
+  (57365 :> [name |-> N("ArrowDown"), code |-> N("ArrowDown"), place |-> 0, number |-> 40]) @@ (57366 :> [name |-> N("Insert"), code |-> N("Insert"), place |-> 0, number |-> 45]) @@ (57367 :> [name |-> N("Delete"), code |-> N("Delete"), place |-> 0, number |-> 46]) @@
+  (57368 :> [name |-> N(";"), code |-> <<>>, place |-> 0, number |-> 186]) @@ (57369 :> [name |-> N("="), code |-> N("NumpadEqual"), place |-> 3, number |-> 187]) @@ (57370 :> [name |-> N("0"), code |-> N("Numpad0"), place |-> 3, number |-> 96]) @@
+  (57371 :> [name |-> N("1"), code |-> N("Numpad1"), place |-> 3, number |-> 97]) @@ (57372 :> [name |-> N("2"), code |-> N("Numpad2"), place |-> 3, number |-> 98]) @@ (57373 :> [name |-> N("3"), code |-> N("Numpad3"), place |-> 3, number |-> 99]) @@
+  (57374 :> [name |-> N("4"), code |-> N("Numpad4"), place |-> 3, number |-> 100]) @@ (57375 :> [name |-> N("5"), code |-> N("Numpad5"), place |-> 3, number |-> 101]) @@ (57376 :> [name |-> N("6"), code |-> N("Numpad6"), place |-> 3, number |-> 102]) @@
+  (57377 :> [name |-> N("7"), code |-> N("Numpad7"), place |-> 3, number |-> 103]) @@ (57378 :> [name |-> N("8"), code |-> N("Numpad8"), place |-> 3, number |-> 104]) @@ (57379 :> [name |-> N("9"), code |-> N("Numpad9"), place |-> 3, number |-> 105]) @@
+  (57380 :> [name |-> N("*"), code |-> N("NumpadMultiply"), place |-> 3, number |-> 106]) @@ (57381 :> [name |-> N("+"), code |-> N("NumpadAdd"), place |-> 3, number |-> 107]) @@ (57382 :> [name |-> N(","), code |-> N("NumpadComma"), place |-> 3, number |-> 108]) @@
+  (57383 :> [name |-> N("-"), code |-> N("NumpadSubtract"), place |-> 3, number |-> 109]) @@ (57384 :> [name |-> N("."), code |-> N("NumpadDecimal"), place |-> 3, number |-> 110]) @@ (57385 :> [name |-> N("/"), code |-> N("NumpadDivide"), place |-> 3, number |-> 111]) @@
+  (57393 :> [name |-> N("F1"), code |-> N("F1"), place |-> 0, number |-> 112]) @@ (57394 :> [name |-> N("F2"), code |-> N("F2"), place |-> 0, number |-> 113]) @@ (57395 :> [name |-> N("F3"), code |-> N("F3"), place |-> 0, number |-> 114]) @@
+  (57396 :> [name |-> N("F4"), code |-> N("F4"), place |-> 0, number |-> 115]) @@ (57397 :> [name |-> N("F5"), code |-> N("F5"), place |-> 0, number |-> 116]) @@ (57398 :> [name |-> N("F6"), code |-> N("F6"), place |-> 0, number |-> 117]) @@
+  (57399 :> [name |-> N("F7"), code |-> N("F7"), place |-> 0, number |-> 118]) @@ (57400 :> [name |-> N("F8"), code |-> N("F8"), place |-> 0, number |-> 119]) @@ (57401 :> [name |-> N("F9"), code |-> N("F9"), place |-> 0, number |-> 120]) @@
+  (57402 :> [name |-> N("F10"), code |-> N("F10"), place |-> 0, number |-> 121]) @@ (57403 :> [name |-> N("F11"), code |-> N("F11"), place |-> 0, number |-> 122]) @@ (57404 :> [name |-> N("F12"), code |-> N("F12"), place |-> 0, number |-> 123]) @@
+  (57405 :> [name |-> N("Meta"), code |-> N("MetaLeft"), place |-> 1, number |-> 91]) @@ (57408 :> [name |-> N("ZenkakuHankaku"), code |-> <<>>, place |-> 0, number |-> 0]) @@ (57424 :> [name |-> N("Shift"), code |-> N("ShiftRight"), place |-> 2, number |-> 16]) @@
+  (57425 :> [name |-> N("Control"), code |-> N("ControlRight"), place |-> 2, number |-> 17]) @@ (57426 :> [name |-> N("Alt"), code |-> N("AltRight"), place |-> 2, number |-> 18]) @@ (57427 :> [name |-> N("Meta"), code |-> N("MetaRight"), place |-> 2, number |-> 92]) @@
+  (57428 :> [name |-> N("PageUp"), code |-> N("Numpad9"), place |-> 3, number |-> 33]) @@ (57429 :> [name |-> N("PageDown"), code |-> N("Numpad3"), place |-> 3, number |-> 34]) @@ (57430 :> [name |-> N("End"), code |-> N("Numpad1"), place |-> 3, number |-> 35]) @@
+  (57431 :> [name |-> N("Home"), code |-> N("Numpad7"), place |-> 3, number |-> 36]) @@ (57432 :> [name |-> N("ArrowLeft"), code |-> N("Numpad4"), place |-> 3, number |-> 37]) @@ (57433 :> [name |-> N("ArrowUp"), code |-> N("Numpad8"), place |-> 3, number |-> 38]) @@
+  (57434 :> [name |-> N("ArrowRight"), code |-> N("Numpad6"), place |-> 3, number |-> 39]) @@ (57435 :> [name |-> N("ArrowDown"), code |-> N("Numpad2"), place |-> 3, number |-> 40]) @@ (57436 :> [name |-> N("Insert"), code |-> N("Numpad0"), place |-> 3, number |-> 45]) @@
+  (57437 :> [name |-> N("Delete"), code |-> N("NumpadDecimal"), place |-> 3, number |-> 46])
+KeyPrinted ==
+  <<<<{96, 126}, N("Backquote"), 192>>, <<{92, 124}, N("Backslash"), 220>>, <<{91, 123}, N("BracketLeft"), 219>>, <<{93, 125}, N("BracketRight"), 221>>, <<{44, 60}, N("Comma"), 188>>,
+    <<{61, 43}, N("Equal"), 187>>, <<{45, 95}, N("Minus"), 189>>, <<{46, 62}, N("Period"), 190>>, <<{39, 34}, N("Quote"), 222>>, <<{59, 58}, N("Semicolon"), 186>>,
+    <<{47, 63}, N("Slash"), 191>>, <<{32}, N("Space"), 32>>, <<{48, 41}, N("Digit0"), 48>>, <<{49, 33}, N("Digit1"), 49>>, <<{50, 64}, N("Digit2"), 50>>,
+    <<{51, 35}, N("Digit3"), 51>>, <<{52, 36}, N("Digit4"), 52>>, <<{53, 37}, N("Digit5"), 53>>, <<{54, 94}, N("Digit6"), 54>>, <<{55, 38}, N("Digit7"), 55>>,
+    <<{56, 42}, N("Digit8"), 56>>, <<{57, 40}, N("Digit9"), 57>>>>
+KeyArrows == {N("ArrowUp"), N("ArrowDown"), N("ArrowLeft"), N("ArrowRight")}
 WebMonthNames == <<N("jan"), N("feb"), N("mar"), N("apr"), N("may"), N("jun"), N("jul"), N("aug"), N("sep"), N("oct"), N("nov"), N("dec")>>
 WebHandledSchemes ==
   {N("bitcoin"), N("ftp"), N("ftps"), N("geo"), N("im"), N("irc"), N("ircs"), N("magnet"), N("mailto"), N("matrix"), N("mms"), N("news"), N("nntp"), N("openpgp4fpr"), N("sftp"),
@@ -29688,6 +30225,9 @@ WebAutofillPlain ==
    N("cc-exp"), N("cc-exp-month"), N("cc-exp-year"), N("cc-csc"), N("cc-type"), N("transaction-currency"), N("transaction-amount"), N("language"), N("bday"), N("bday-day"), N("bday-month"),
    N("bday-year"), N("sex"), N("url"), N("photo")}
 WebAutofillContact == {N("tel"), N("tel-country-code"), N("tel-national"), N("tel-area-code"), N("tel-local"), N("tel-local-prefix"), N("tel-local-suffix"), N("tel-extension"), N("email"), N("impp")}
+UserPlain == [button |-> 0, detail |-> 0, related |-> Null, bubbles |-> TRUE, cancelable |-> TRUE, data |-> Null]
+UserPanSlop == 15
+UserHoldTime == 500
 NetPolicies ==
   {N("no-referrer"), N("no-referrer-when-downgrade"), N("same-origin"), N("origin"), N("strict-origin"), N("origin-when-cross-origin"), N("strict-origin-when-cross-origin"), N("unsafe-url")}
 FetchBadPorts == {0, 1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79, 87, 95, 101, 102, 103, 104, 109, 110, 111, 113, 115, 117, 119, 123, 135, 137, 139, 143, 161, 179, 389, 427, 465, 512, 513, 514, 515, 526, 530, 531, 532, 540, 548, 554, 556, 563, 587, 601, 636, 989, 990, 993, 995, 1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080}
@@ -29740,7 +30280,7 @@ PermissionNames ==
    N("geolocation"), N("gyroscope"), N("idle-detection"), N("local-fonts"), N("magnetometer"), N("microphone"), N("midi"), N("nfc"), N("notifications"), N("persistent-storage"),
    N("periodic-background-sync"), N("push"), N("screen-wake-lock"), N("speaker-selection"), N("storage-access"), N("top-level-storage-access"), N("window-management"), N("xr-spatial-tracking")}
 NavPlain == [isForm |-> FALSE, isReplacing |-> FALSE, isReload |-> FALSE, markup |-> Absent, body |-> Absent, policy |-> <<>>, at |-> 0, from |-> Absent,
-             isPushing |-> FALSE, saved |-> Absent, tracker |-> 0, element |-> Null, data |-> Absent]
+             isPushing |-> FALSE, saved |-> Absent, tracker |-> 0, element |-> Null, data |-> Absent, isFar |-> FALSE]
 NavFlagsAll == {"navigation", "auxiliary", "topNavigation", "origin", "forms", "pointerLock", "scripts", "domain", "escape", "modals", "orientation", "presentation", "downloads", "custom"}
 NavError == [kind |-> "error", type |-> N("text/html"), charset |-> N("utf-8"), text |-> <<>>]
 WebHistoryIn(s, this, Run(_)) == LET page == O(s, this).slots.page IN IF WebPageAt(s, page).isClosed THEN WebThrow(s, "SecurityError") ELSE WebInPage(s, page, Run)
@@ -30146,6 +30686,7 @@ WebItemCount(s, this) ==
   CASE WebIs(s, this, "HTMLSelectElement") -> HTMLSelectElement_count(s, this)
     [] WebIs(s, this, "HTMLFormElement") -> HTMLFormElement_count(s, this)
     [] WebIs(s, this, "CSSKeyframesRule") -> CSSKeyframesRule_count(s, this)
+    [] WebIs(s, this, "TouchList") -> TouchList_count(s, this)
     [] WebIs(s, this, "StyleSheetList") -> StyleSheetList_count(s, this)
     [] WebIs(s, this, "SVGTransformList") -> SVGNumberList_count(s, this)
     [] WebIs(s, this, "SVGStringList") -> SVGNumberList_count(s, this)
@@ -30158,6 +30699,8 @@ WebItemCount(s, this) ==
     [] WebIs(s, this, "MimeTypeArray") -> MimeTypeArray_count(s, this)
     [] WebIs(s, this, "MediaList") -> MediaList_count(s, this)
     [] WebIs(s, this, "HTMLCollection") -> HTMLCollection_count(s, this)
+    [] WebIs(s, this, "FontFacePalettes") -> FontFacePalettes_count(s, this)
+    [] WebIs(s, this, "FontFacePalette") -> FontFacePalette_count(s, this)
     [] WebIs(s, this, "FileList") -> FileList_count(s, this)
     [] WebIs(s, this, "DataTransferItemList") -> DataTransferItemList_count(s, this)
     [] WebIs(s, this, "DOMTokenList") -> DOMTokenList_count(s, this)
@@ -30170,6 +30713,7 @@ WebItemAt(s, this, i) ==
   CASE WebIs(s, this, "HTMLSelectElement") -> HTMLSelectElement_at(s, this, i)
     [] WebIs(s, this, "HTMLFormElement") -> HTMLFormElement_at(s, this, i)
     [] WebIs(s, this, "CSSKeyframesRule") -> CSSKeyframesRule_at(s, this, i)
+    [] WebIs(s, this, "TouchList") -> TouchList_at(s, this, i)
     [] WebIs(s, this, "StyleSheetList") -> StyleSheetList_at(s, this, i)
     [] WebIs(s, this, "SVGTransformList") -> SVGNumberList_at(s, this, i)
     [] WebIs(s, this, "SVGStringList") -> SVGNumberList_at(s, this, i)
@@ -30182,6 +30726,8 @@ WebItemAt(s, this, i) ==
     [] WebIs(s, this, "MimeTypeArray") -> MimeTypeArray_at(s, this, i)
     [] WebIs(s, this, "MediaList") -> MediaList_at(s, this, i)
     [] WebIs(s, this, "HTMLCollection") -> HTMLCollection_at(s, this, i)
+    [] WebIs(s, this, "FontFacePalettes") -> FontFacePalettes_at(s, this, i)
+    [] WebIs(s, this, "FontFacePalette") -> FontFacePalette_at(s, this, i)
     [] WebIs(s, this, "FileList") -> FileList_at(s, this, i)
     [] WebIs(s, this, "DataTransferItemList") -> DataTransferItemList_at(s, this, i)
     [] WebIs(s, this, "DOMTokenList") -> DOMTokenList_at(s, this, i)
@@ -31432,10 +31978,12 @@ WebUIEventBuiltin(s, f, m, this, args, nt) ==
     [] m = "get detail" -> IF ~WebIs(s, this, "UIEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "detail", Null)
     [] m = "get sourceCapabilities" -> IF ~WebIs(s, this, "UIEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "sourceCapabilities", Null)
     [] m = "get which" -> IF ~WebIs(s, this, "UIEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "which", Null)
+    [] m = "initUIEvent" -> LET r == WebOperation(s, "UIEvent", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "boolean"], opt |-> TRUE, rest |-> FALSE, default |-> False], [t |-> [k |-> "boolean"], opt |-> TRUE, rest |-> FALSE, default |-> False], [t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Window"]], opt |-> TRUE, rest |-> FALSE, default |-> Null], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)]>>>>) IN IF IsAbrupt(r) THEN r ELSE UIEvent_initUIEvent(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"UIEvent", m>>)
 WebCompositionEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "CompositionEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "CompositionEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] m = "get data" -> IF ~WebIs(s, this, "CompositionEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "data", Null)
+    [] m = "initCompositionEvent" -> LET r == WebOperation(s, "CompositionEvent", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "boolean"], opt |-> TRUE, rest |-> FALSE, default |-> False], [t |-> [k |-> "boolean"], opt |-> TRUE, rest |-> FALSE, default |-> False], [t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "WindowProxy"]], opt |-> TRUE, rest |-> FALSE, default |-> Null], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Str(<<>>)]>>>>) IN IF IsAbrupt(r) THEN r ELSE CompositionEvent_initCompositionEvent(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"CompositionEvent", m>>)
 WebCompressionStreamBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "CompressionStream", args, nt, <<<<[t |-> [k |-> "enum", name |-> "CompressionFormat"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CompressionStream_new(r.s, Val(r).this, Val(r).args)
@@ -31858,7 +32406,9 @@ WebDocumentBuiltin(s, f, m, this, args, nt) ==
     [] m = "get documentElement" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE Document_get_documentElement(s, this)
     [] m = "get rootElement" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE Document_get_rootElement(s, this)
     [] m = "get scrollingElement" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE Document_get_scrollingElement(s, this)
+    [] m = "get fullscreenEnabled" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE Document_get_fullscreenEnabled(s, this)
     [] m = "set fullscreenEnabled" -> Ok(s, Undefined)
+    [] m = "get fullscreen" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE Document_get_fullscreen(s, this)
     [] m = "set fullscreen" -> Ok(s, Undefined)
     [] m = "get onfullscreenchange" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("fullscreenchange"))
     [] m = "set onfullscreenchange" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("fullscreenchange"), Val(r))
@@ -31918,12 +32468,15 @@ WebDocumentBuiltin(s, f, m, this, args, nt) ==
     [] m = "set onpointerlockerror" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerlockerror"), Val(r))
     [] m = "get onprerenderingchange" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("prerenderingchange"))
     [] m = "set onprerenderingchange" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("prerenderingchange"), Val(r))
+    [] m = "get fonts" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE FontFaceSource_get_fonts(s, this)
     [] m = "get styleSheets" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE DocumentOrShadowRoot_get_styleSheets(s, this)
     [] m = "get adoptedStyleSheets" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE DocumentOrShadowRoot_get_adoptedStyleSheets(s, this)
     [] m = "set adoptedStyleSheets" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "ObservableArray", t |-> [k |-> "interface", name |-> "CSSStyleSheet"]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE DocumentOrShadowRoot_set_adoptedStyleSheets(r.s, this, Val(r))
     [] m = "get customElementRegistry" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE DocumentOrShadowRoot_get_customElementRegistry(s, this)
+    [] m = "get fullscreenElement" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE DocumentOrShadowRoot_get_fullscreenElement(s, this)
     [] m = "set fullscreenElement" -> Ok(s, Undefined)
     [] m = "get activeElement" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE DocumentOrShadowRoot_get_activeElement(s, this)
+    [] m = "get pointerLockElement" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE DocumentOrShadowRoot_get_pointerLockElement(s, this)
     [] m = "get children" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE ParentNode_get_children(s, this)
     [] m = "get firstElementChild" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE ParentNode_get_firstElementChild(s, this)
     [] m = "get lastElementChild" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE ParentNode_get_lastElementChild(s, this)
@@ -32169,6 +32722,7 @@ WebDocumentBuiltin(s, f, m, this, args, nt) ==
     [] m = "elementFromPoint" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_elementFromPoint(r.s, Val(r).this, Val(r).args)
     [] m = "elementsFromPoint" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_elementsFromPoint(r.s, Val(r).this, Val(r).args)
     [] m = "caretPositionFromPoint" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "CaretPositionFromPointOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_caretPositionFromPoint(r.s, Val(r).this, Val(r).args)
+    [] m = "exitFullscreen" -> WebPromise(LET r == WebOperation(s, "Document", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_exitFullscreen(r.s, Val(r).this, Val(r).args))
     [] m = "getElementsByName" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_getElementsByName(r.s, Val(r).this, Val(r).args)
     [] m = "open" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebReact(Document_open(WebReactions(r.s), Val(r).this, Val(r).args))
     [] m = "close" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebReact(Document_close(WebReactions(r.s), Val(r).this, Val(r).args))
@@ -32178,6 +32732,7 @@ WebDocumentBuiltin(s, f, m, this, args, nt) ==
     [] m = "clear" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_clear(r.s, Val(r).this, Val(r).args)
     [] m = "captureEvents" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_captureEvents(r.s, Val(r).this, Val(r).args)
     [] m = "releaseEvents" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_releaseEvents(r.s, Val(r).this, Val(r).args)
+    [] m = "exitPointerLock" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_exitPointerLock(r.s, Val(r).this, Val(r).args)
     [] m = "getSelection" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_getSelection(r.s, Val(r).this, Val(r).args)
     [] m = "getBoxQuads" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "BoxQuadOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE GeometryUtils_getBoxQuads(r.s, Val(r).this, Val(r).args)
     [] m = "convertQuadFromNode" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "DOMQuadInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Text"], [k |-> "interface", name |-> "Element"], [k |-> "interface", name |-> "CSSPseudoElement"], [k |-> "interface", name |-> "Document"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ConvertCoordinateOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE GeometryUtils_convertQuadFromNode(r.s, Val(r).this, Val(r).args)
@@ -32230,10 +32785,12 @@ WebDocumentTypeBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"DocumentType", m>>)
 WebMouseEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "MouseEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "MouseEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
-    [] m = "get screenX" -> IF ~WebIs(s, this, "MouseEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "screenX", Null)
-    [] m = "get screenY" -> IF ~WebIs(s, this, "MouseEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "screenY", Null)
-    [] m = "get clientX" -> IF ~WebIs(s, this, "MouseEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "clientX", Null)
-    [] m = "get clientY" -> IF ~WebIs(s, this, "MouseEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "clientY", Null)
+    [] m = "get screenX" -> IF ~WebIs(s, this, "MouseEvent") THEN ThrowTypeError(s) ELSE MouseEvent_get_screenX(s, this)
+    [] m = "get screenY" -> IF ~WebIs(s, this, "MouseEvent") THEN ThrowTypeError(s) ELSE MouseEvent_get_screenY(s, this)
+    [] m = "get clientX" -> IF ~WebIs(s, this, "MouseEvent") THEN ThrowTypeError(s) ELSE MouseEvent_get_clientX(s, this)
+    [] m = "get clientY" -> IF ~WebIs(s, this, "MouseEvent") THEN ThrowTypeError(s) ELSE MouseEvent_get_clientY(s, this)
+    [] m = "get layerX" -> IF ~WebIs(s, this, "MouseEvent") THEN ThrowTypeError(s) ELSE MouseEvent_get_layerX(s, this)
+    [] m = "get layerY" -> IF ~WebIs(s, this, "MouseEvent") THEN ThrowTypeError(s) ELSE MouseEvent_get_layerY(s, this)
     [] m = "get ctrlKey" -> IF ~WebIs(s, this, "MouseEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "ctrlKey", Null)
     [] m = "get shiftKey" -> IF ~WebIs(s, this, "MouseEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "shiftKey", Null)
     [] m = "get altKey" -> IF ~WebIs(s, this, "MouseEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "altKey", Null)
@@ -32249,6 +32806,8 @@ WebMouseEventBuiltin(s, f, m, this, args, nt) ==
     [] m = "get offsetY" -> IF ~WebIs(s, this, "MouseEvent") THEN ThrowTypeError(s) ELSE MouseEvent_get_offsetY(s, this)
     [] m = "get movementX" -> IF ~WebIs(s, this, "MouseEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "movementX", Null)
     [] m = "get movementY" -> IF ~WebIs(s, this, "MouseEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "movementY", Null)
+    [] m = "getModifierState" -> LET r == WebOperation(s, "MouseEvent", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE MouseEvent_getModifierState(r.s, Val(r).this, Val(r).args)
+    [] m = "initMouseEvent" -> LET r == WebOperation(s, "MouseEvent", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "boolean"], opt |-> TRUE, rest |-> FALSE, default |-> False], [t |-> [k |-> "boolean"], opt |-> TRUE, rest |-> FALSE, default |-> False], [t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Window"]], opt |-> TRUE, rest |-> FALSE, default |-> Null], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)], [t |-> [k |-> "boolean"], opt |-> TRUE, rest |-> FALSE, default |-> False], [t |-> [k |-> "boolean"], opt |-> TRUE, rest |-> FALSE, default |-> False], [t |-> [k |-> "boolean"], opt |-> TRUE, rest |-> FALSE, default |-> False], [t |-> [k |-> "boolean"], opt |-> TRUE, rest |-> FALSE, default |-> False], [t |-> [k |-> "integer", bits |-> 16, signed |-> TRUE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)], [t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "EventTarget"]], opt |-> TRUE, rest |-> FALSE, default |-> Null]>>>>) IN IF IsAbrupt(r) THEN r ELSE MouseEvent_initMouseEvent(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"MouseEvent", m>>)
 WebDragEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "DragEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "DragEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
@@ -32507,6 +33066,7 @@ WebElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "scroll" -> WebPromise(LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "ScrollToOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>, <<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Element_scroll(r.s, Val(r).this, Val(r).args))
     [] m = "scrollTo" -> WebPromise(LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "ScrollToOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>, <<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Element_scrollTo(r.s, Val(r).this, Val(r).args))
     [] m = "scrollBy" -> WebPromise(LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "ScrollToOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>, <<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Element_scrollBy(r.s, Val(r).this, Val(r).args))
+    [] m = "requestFullscreen" -> WebPromise(LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "FullscreenOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Element_requestFullscreen(r.s, Val(r).this, Val(r).args))
     [] m = "setHTML" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "SetHTMLOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebReact(Element_setHTML(WebReactions(r.s), Val(r).this, Val(r).args))
     [] m = "appendHTML" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "SetHTMLOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebReact(Element_appendHTML(WebReactions(r.s), Val(r).this, Val(r).args))
     [] m = "prependHTML" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "SetHTMLOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebReact(Element_prependHTML(WebReactions(r.s), Val(r).this, Val(r).args))
@@ -32521,6 +33081,10 @@ WebElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "streamPrependHTMLUnsafe" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "dictionary", name |-> "SetHTMLUnsafeOptions"], [k |-> "interface", name |-> "TrustedHTMLParserOptions"]>>], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Element_streamPrependHTMLUnsafe(r.s, Val(r).this, Val(r).args)
     [] m = "getHTML" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "GetHTMLOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Element_getHTML(r.s, Val(r).this, Val(r).args)
     [] m = "insertAdjacentHTML" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "TrustedHTML"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebReact(Element_insertAdjacentHTML(WebReactions(r.s), Val(r).this, Val(r).args))
+    [] m = "setPointerCapture" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Element_setPointerCapture(r.s, Val(r).this, Val(r).args)
+    [] m = "releasePointerCapture" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Element_releasePointerCapture(r.s, Val(r).this, Val(r).args)
+    [] m = "hasPointerCapture" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Element_hasPointerCapture(r.s, Val(r).this, Val(r).args)
+    [] m = "requestPointerLock" -> WebPromise(LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "PointerLockOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Element_requestPointerLock(r.s, Val(r).this, Val(r).args))
     [] m = "getBoxQuads" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "BoxQuadOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE GeometryUtils_getBoxQuads(r.s, Val(r).this, Val(r).args)
     [] m = "convertQuadFromNode" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "DOMQuadInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Text"], [k |-> "interface", name |-> "Element"], [k |-> "interface", name |-> "CSSPseudoElement"], [k |-> "interface", name |-> "Document"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ConvertCoordinateOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE GeometryUtils_convertQuadFromNode(r.s, Val(r).this, Val(r).args)
     [] m = "convertRectFromNode" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "DOMRectReadOnly"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Text"], [k |-> "interface", name |-> "Element"], [k |-> "interface", name |-> "CSSPseudoElement"], [k |-> "interface", name |-> "Document"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ConvertCoordinateOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE GeometryUtils_convertRectFromNode(r.s, Val(r).this, Val(r).args)
@@ -32795,15 +33359,54 @@ WebFontDataBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"FontData", m>>)
 WebFontFaceBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"FontFace", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "FontFace", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "FontFaceDescriptors"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE FontFace_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get family" -> IF ~WebIs(s, this, "FontFace") THEN ThrowTypeError(s) ELSE FontFace_get_family(s, this)
+    [] m = "set family" -> IF ~WebIs(s, this, "FontFace") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE FontFace_set_family(r.s, this, Val(r))
+    [] m = "get style" -> IF ~WebIs(s, this, "FontFace") THEN ThrowTypeError(s) ELSE FontFace_get_style(s, this)
+    [] m = "set style" -> IF ~WebIs(s, this, "FontFace") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE FontFace_set_style(r.s, this, Val(r))
+    [] m = "get weight" -> IF ~WebIs(s, this, "FontFace") THEN ThrowTypeError(s) ELSE FontFace_get_weight(s, this)
+    [] m = "set weight" -> IF ~WebIs(s, this, "FontFace") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE FontFace_set_weight(r.s, this, Val(r))
+    [] m = "get width" -> IF ~WebIs(s, this, "FontFace") THEN ThrowTypeError(s) ELSE FontFace_get_width(s, this)
+    [] m = "set width" -> IF ~WebIs(s, this, "FontFace") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE FontFace_set_width(r.s, this, Val(r))
+    [] m = "get stretch" -> IF ~WebIs(s, this, "FontFace") THEN ThrowTypeError(s) ELSE FontFace_get_stretch(s, this)
+    [] m = "set stretch" -> IF ~WebIs(s, this, "FontFace") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE FontFace_set_stretch(r.s, this, Val(r))
+    [] m = "get unicodeRange" -> IF ~WebIs(s, this, "FontFace") THEN ThrowTypeError(s) ELSE FontFace_get_unicodeRange(s, this)
+    [] m = "set unicodeRange" -> IF ~WebIs(s, this, "FontFace") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE FontFace_set_unicodeRange(r.s, this, Val(r))
+    [] m = "get variant" -> IF ~WebIs(s, this, "FontFace") THEN ThrowTypeError(s) ELSE FontFace_get_variant(s, this)
+    [] m = "set variant" -> IF ~WebIs(s, this, "FontFace") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE FontFace_set_variant(r.s, this, Val(r))
+    [] m = "get featureSettings" -> IF ~WebIs(s, this, "FontFace") THEN ThrowTypeError(s) ELSE FontFace_get_featureSettings(s, this)
+    [] m = "set featureSettings" -> IF ~WebIs(s, this, "FontFace") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE FontFace_set_featureSettings(r.s, this, Val(r))
+    [] m = "get variationSettings" -> IF ~WebIs(s, this, "FontFace") THEN ThrowTypeError(s) ELSE FontFace_get_variationSettings(s, this)
+    [] m = "set variationSettings" -> IF ~WebIs(s, this, "FontFace") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE FontFace_set_variationSettings(r.s, this, Val(r))
+    [] m = "get display" -> IF ~WebIs(s, this, "FontFace") THEN ThrowTypeError(s) ELSE FontFace_get_display(s, this)
+    [] m = "set display" -> IF ~WebIs(s, this, "FontFace") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE FontFace_set_display(r.s, this, Val(r))
+    [] m = "get ascentOverride" -> IF ~WebIs(s, this, "FontFace") THEN ThrowTypeError(s) ELSE FontFace_get_ascentOverride(s, this)
+    [] m = "set ascentOverride" -> IF ~WebIs(s, this, "FontFace") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE FontFace_set_ascentOverride(r.s, this, Val(r))
+    [] m = "get descentOverride" -> IF ~WebIs(s, this, "FontFace") THEN ThrowTypeError(s) ELSE FontFace_get_descentOverride(s, this)
+    [] m = "set descentOverride" -> IF ~WebIs(s, this, "FontFace") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE FontFace_set_descentOverride(r.s, this, Val(r))
+    [] m = "get lineGapOverride" -> IF ~WebIs(s, this, "FontFace") THEN ThrowTypeError(s) ELSE FontFace_get_lineGapOverride(s, this)
+    [] m = "set lineGapOverride" -> IF ~WebIs(s, this, "FontFace") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE FontFace_set_lineGapOverride(r.s, this, Val(r))
+    [] m = "get sizeAdjust" -> IF ~WebIs(s, this, "FontFace") THEN ThrowTypeError(s) ELSE FontFace_get_sizeAdjust(s, this)
+    [] m = "set sizeAdjust" -> IF ~WebIs(s, this, "FontFace") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE FontFace_set_sizeAdjust(r.s, this, Val(r))
+    [] m = "get status" -> IF ~WebIs(s, this, "FontFace") THEN ThrowTypeError(s) ELSE FontFace_get_status(s, this)
+    [] m = "get loaded" -> IF ~WebIs(s, this, "FontFace") THEN ThrowTypeError(s) ELSE FontFace_get_loaded(s, this)
+    [] m = "get features" -> IF ~WebIs(s, this, "FontFace") THEN ThrowTypeError(s) ELSE FontFace_get_features(s, this)
+    [] m = "get variations" -> IF ~WebIs(s, this, "FontFace") THEN ThrowTypeError(s) ELSE FontFace_get_variations(s, this)
+    [] m = "get palettes" -> IF ~WebIs(s, this, "FontFace") THEN ThrowTypeError(s) ELSE FontFace_get_palettes(s, this)
+    [] m = "load" -> WebPromise(LET r == WebOperation(s, "FontFace", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE FontFace_load(r.s, Val(r).this, Val(r).args))
+    [] OTHER -> WebStop(<<"FontFace", m>>)
 WebFontFaceFeaturesBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"FontFaceFeatures", m>>)
 WebFontFacePaletteBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get length" -> IF ~WebIs(s, this, "FontFacePalette") THEN ThrowTypeError(s) ELSE FontFacePalette_get_length(s, this)
+    [] m = "get usableWithLightBackground" -> IF ~WebIs(s, this, "FontFacePalette") THEN ThrowTypeError(s) ELSE FontFacePalette_get_usableWithLightBackground(s, this)
+    [] m = "get usableWithDarkBackground" -> IF ~WebIs(s, this, "FontFacePalette") THEN ThrowTypeError(s) ELSE FontFacePalette_get_usableWithDarkBackground(s, this)
     [] OTHER -> WebStop(<<"FontFacePalette", m>>)
 WebFontFacePalettesBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get length" -> IF ~WebIs(s, this, "FontFacePalettes") THEN ThrowTypeError(s) ELSE FontFacePalettes_get_length(s, this)
     [] OTHER -> WebStop(<<"FontFacePalettes", m>>)
 WebFontFaceSetBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -32813,13 +33416,26 @@ WebFontFaceSetBuiltin(s, f, m, this, args, nt) ==
     [] m = "set onloadingdone" -> IF ~WebIs(s, this, "FontFaceSet") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("loadingdone"), Val(r))
     [] m = "get onloadingerror" -> IF ~WebIs(s, this, "FontFaceSet") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("loadingerror"))
     [] m = "set onloadingerror" -> IF ~WebIs(s, this, "FontFaceSet") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("loadingerror"), Val(r))
+    [] m = "get ready" -> IF ~WebIs(s, this, "FontFaceSet") THEN ThrowTypeError(s) ELSE FontFaceSet_get_ready(s, this)
+    [] m = "get status" -> IF ~WebIs(s, this, "FontFaceSet") THEN ThrowTypeError(s) ELSE FontFaceSet_get_status(s, this)
+    [] m = "add" -> LET r == WebOperation(s, "FontFaceSet", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "FontFace"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE FontFaceSet_add(r.s, Val(r).this, Val(r).args)
+    [] m = "delete" -> LET r == WebOperation(s, "FontFaceSet", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "FontFace"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE FontFaceSet_delete(r.s, Val(r).this, Val(r).args)
+    [] m = "clear" -> LET r == WebOperation(s, "FontFaceSet", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE FontFaceSet_clear(r.s, Val(r).this, Val(r).args)
+    [] m = "load" -> WebPromise(LET r == WebOperation(s, "FontFaceSet", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Str(N(" "))]>>>>) IN IF IsAbrupt(r) THEN r ELSE FontFaceSet_load(r.s, Val(r).this, Val(r).args))
+    [] m = "check" -> LET r == WebOperation(s, "FontFaceSet", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Str(N(" "))]>>>>) IN IF IsAbrupt(r) THEN r ELSE FontFaceSet_check(r.s, Val(r).this, Val(r).args)
     [] m \in {"size", "entries", "forEach", "has", "keys", "values"} -> WebLikeOperation(s, this, "FontFaceSet", "setlike", m, args, [k |-> "interface", name |-> "FontFace"], [k |-> "interface", name |-> "FontFace"])
     [] OTHER -> WebStop(<<"FontFaceSet", m>>)
 WebFontFaceSetLoadEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "FontFaceSetLoadEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "FontFaceSetLoadEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
+    [] m = "get fontfaces" -> IF ~WebIs(s, this, "FontFaceSetLoadEvent") THEN ThrowTypeError(s) ELSE FontFaceSetLoadEvent_get_fontfaces(s, this)
     [] OTHER -> WebStop(<<"FontFaceSetLoadEvent", m>>)
 WebFontFaceVariationAxisBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get name" -> IF ~WebIs(s, this, "FontFaceVariationAxis") THEN ThrowTypeError(s) ELSE FontFaceVariationAxis_get_name(s, this)
+    [] m = "get axisTag" -> IF ~WebIs(s, this, "FontFaceVariationAxis") THEN ThrowTypeError(s) ELSE FontFaceVariationAxis_get_axisTag(s, this)
+    [] m = "get minimumValue" -> IF ~WebIs(s, this, "FontFaceVariationAxis") THEN ThrowTypeError(s) ELSE FontFaceVariationAxis_get_minimumValue(s, this)
+    [] m = "get maximumValue" -> IF ~WebIs(s, this, "FontFaceVariationAxis") THEN ThrowTypeError(s) ELSE FontFaceVariationAxis_get_maximumValue(s, this)
+    [] m = "get defaultValue" -> IF ~WebIs(s, this, "FontFaceVariationAxis") THEN ThrowTypeError(s) ELSE FontFaceVariationAxis_get_defaultValue(s, this)
     [] OTHER -> WebStop(<<"FontFaceVariationAxis", m>>)
 WebFontFaceVariationsBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -34933,6 +35549,7 @@ WebInputEventBuiltin(s, f, m, this, args, nt) ==
     [] m = "get isComposing" -> IF ~WebIs(s, this, "InputEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "isComposing", Null)
     [] m = "get inputType" -> IF ~WebIs(s, this, "InputEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "inputType", Null)
     [] m = "get dataTransfer" -> IF ~WebIs(s, this, "InputEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "dataTransfer", Null)
+    [] m = "getTargetRanges" -> LET r == WebOperation(s, "InputEvent", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE InputEvent_getTargetRanges(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"InputEvent", m>>)
 WebInstallResultEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "InstallResultEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "InstallResultEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
@@ -34992,6 +35609,8 @@ WebKeyboardEventBuiltin(s, f, m, this, args, nt) ==
     [] m = "get isComposing" -> IF ~WebIs(s, this, "KeyboardEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "isComposing", Null)
     [] m = "get charCode" -> IF ~WebIs(s, this, "KeyboardEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "charCode", Null)
     [] m = "get keyCode" -> IF ~WebIs(s, this, "KeyboardEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "keyCode", Null)
+    [] m = "getModifierState" -> LET r == WebOperation(s, "KeyboardEvent", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE KeyboardEvent_getModifierState(r.s, Val(r).this, Val(r).args)
+    [] m = "initKeyboardEvent" -> LET r == WebOperation(s, "KeyboardEvent", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "boolean"], opt |-> TRUE, rest |-> FALSE, default |-> False], [t |-> [k |-> "boolean"], opt |-> TRUE, rest |-> FALSE, default |-> False], [t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Window"]], opt |-> TRUE, rest |-> FALSE, default |-> Null], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Str(<<>>)], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)], [t |-> [k |-> "boolean"], opt |-> TRUE, rest |-> FALSE, default |-> False], [t |-> [k |-> "boolean"], opt |-> TRUE, rest |-> FALSE, default |-> False], [t |-> [k |-> "boolean"], opt |-> TRUE, rest |-> FALSE, default |-> False], [t |-> [k |-> "boolean"], opt |-> TRUE, rest |-> FALSE, default |-> False]>>>>) IN IF IsAbrupt(r) THEN r ELSE KeyboardEvent_initKeyboardEvent(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"KeyboardEvent", m>>)
 WebKeyboardLayoutMapBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -35726,6 +36345,7 @@ WebNavigatorBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get userActivation" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_userActivation(s, this)
     [] m = "get permissions" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_permissions(s, this)
+    [] m = "get maxTouchPoints" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_maxTouchPoints(s, this)
     [] m = "get appCodeName" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorID_get_appCodeName(s, this)
     [] m = "get appName" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorID_get_appName(s, this)
     [] m = "get appVersion" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorID_get_appVersion(s, this)
@@ -36174,14 +36794,16 @@ WebPointerEventBuiltin(s, f, m, this, args, nt) ==
     [] m = "get height" -> IF ~WebIs(s, this, "PointerEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "height", Null)
     [] m = "get pressure" -> IF ~WebIs(s, this, "PointerEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "pressure", Null)
     [] m = "get tangentialPressure" -> IF ~WebIs(s, this, "PointerEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "tangentialPressure", Null)
-    [] m = "get tiltX" -> IF ~WebIs(s, this, "PointerEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "tiltX", Null)
-    [] m = "get tiltY" -> IF ~WebIs(s, this, "PointerEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "tiltY", Null)
+    [] m = "get tiltX" -> IF ~WebIs(s, this, "PointerEvent") THEN ThrowTypeError(s) ELSE PointerEvent_get_tiltX(s, this)
+    [] m = "get tiltY" -> IF ~WebIs(s, this, "PointerEvent") THEN ThrowTypeError(s) ELSE PointerEvent_get_tiltY(s, this)
     [] m = "get twist" -> IF ~WebIs(s, this, "PointerEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "twist", Null)
-    [] m = "get altitudeAngle" -> IF ~WebIs(s, this, "PointerEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "altitudeAngle", Null)
-    [] m = "get azimuthAngle" -> IF ~WebIs(s, this, "PointerEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "azimuthAngle", Null)
+    [] m = "get altitudeAngle" -> IF ~WebIs(s, this, "PointerEvent") THEN ThrowTypeError(s) ELSE PointerEvent_get_altitudeAngle(s, this)
+    [] m = "get azimuthAngle" -> IF ~WebIs(s, this, "PointerEvent") THEN ThrowTypeError(s) ELSE PointerEvent_get_azimuthAngle(s, this)
     [] m = "get pointerType" -> IF ~WebIs(s, this, "PointerEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "pointerType", Null)
     [] m = "get isPrimary" -> IF ~WebIs(s, this, "PointerEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "isPrimary", Null)
     [] m = "get persistentDeviceId" -> IF ~WebIs(s, this, "PointerEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "persistentDeviceId", Null)
+    [] m = "getCoalescedEvents" -> LET r == WebOperation(s, "PointerEvent", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE PointerEvent_getCoalescedEvents(r.s, Val(r).this, Val(r).args)
+    [] m = "getPredictedEvents" -> LET r == WebOperation(s, "PointerEvent", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE PointerEvent_getPredictedEvents(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"PointerEvent", m>>)
 WebPointerTimelineBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"PointerTimeline", m>>)
@@ -37865,8 +38487,10 @@ WebShadowRootBuiltin(s, f, m, this, args, nt) ==
     [] m = "get adoptedStyleSheets" -> IF ~WebIs(s, this, "ShadowRoot") THEN ThrowTypeError(s) ELSE DocumentOrShadowRoot_get_adoptedStyleSheets(s, this)
     [] m = "set adoptedStyleSheets" -> IF ~WebIs(s, this, "ShadowRoot") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "ObservableArray", t |-> [k |-> "interface", name |-> "CSSStyleSheet"]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE DocumentOrShadowRoot_set_adoptedStyleSheets(r.s, this, Val(r))
     [] m = "get customElementRegistry" -> IF ~WebIs(s, this, "ShadowRoot") THEN ThrowTypeError(s) ELSE DocumentOrShadowRoot_get_customElementRegistry(s, this)
+    [] m = "get fullscreenElement" -> IF ~WebIs(s, this, "ShadowRoot") THEN ThrowTypeError(s) ELSE DocumentOrShadowRoot_get_fullscreenElement(s, this)
     [] m = "set fullscreenElement" -> Ok(s, Undefined)
     [] m = "get activeElement" -> IF ~WebIs(s, this, "ShadowRoot") THEN ThrowTypeError(s) ELSE DocumentOrShadowRoot_get_activeElement(s, this)
+    [] m = "get pointerLockElement" -> IF ~WebIs(s, this, "ShadowRoot") THEN ThrowTypeError(s) ELSE DocumentOrShadowRoot_get_pointerLockElement(s, this)
     [] m = "setHTML" -> LET r == WebOperation(s, "ShadowRoot", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "SetHTMLOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebReact(ShadowRoot_setHTML(WebReactions(r.s), Val(r).this, Val(r).args))
     [] m = "appendHTML" -> LET r == WebOperation(s, "ShadowRoot", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "SetHTMLOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebReact(ShadowRoot_appendHTML(WebReactions(r.s), Val(r).this, Val(r).args))
     [] m = "prependHTML" -> LET r == WebOperation(s, "ShadowRoot", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "SetHTMLOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebReact(ShadowRoot_prependHTML(WebReactions(r.s), Val(r).this, Val(r).args))
@@ -38130,6 +38754,8 @@ WebTextEncoderStreamBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"TextEncoderStream", m>>)
 WebTextEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get data" -> IF ~WebIs(s, this, "TextEvent") THEN ThrowTypeError(s) ELSE TextEvent_get_data(s, this)
+    [] m = "initTextEvent" -> LET r == WebOperation(s, "TextEvent", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "boolean"], opt |-> TRUE, rest |-> FALSE, default |-> False], [t |-> [k |-> "boolean"], opt |-> TRUE, rest |-> FALSE, default |-> False], [t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Window"]], opt |-> TRUE, rest |-> FALSE, default |-> Null], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Str(N("undefined"))]>>>>) IN IF IsAbrupt(r) THEN r ELSE TextEvent_initTextEvent(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"TextEvent", m>>)
 WebTextFormatBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"TextFormat", m>>)
@@ -38197,16 +38823,38 @@ WebToolManagerBuiltin(s, f, m, this, args, nt) ==
     [] m = "set ontoolcancel" -> IF ~WebIs(s, this, "ToolManager") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("toolcancel"), Val(r))
     [] OTHER -> WebStop(<<"ToolManager", m>>)
 WebTouchBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"Touch", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "Touch", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "TouchInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Touch_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get identifier" -> IF ~WebIs(s, this, "Touch") THEN ThrowTypeError(s) ELSE Touch_get_identifier(s, this)
+    [] m = "get target" -> IF ~WebIs(s, this, "Touch") THEN ThrowTypeError(s) ELSE Touch_get_target(s, this)
+    [] m = "get screenX" -> IF ~WebIs(s, this, "Touch") THEN ThrowTypeError(s) ELSE Touch_get_screenX(s, this)
+    [] m = "get screenY" -> IF ~WebIs(s, this, "Touch") THEN ThrowTypeError(s) ELSE Touch_get_screenY(s, this)
+    [] m = "get clientX" -> IF ~WebIs(s, this, "Touch") THEN ThrowTypeError(s) ELSE Touch_get_clientX(s, this)
+    [] m = "get clientY" -> IF ~WebIs(s, this, "Touch") THEN ThrowTypeError(s) ELSE Touch_get_clientY(s, this)
+    [] m = "get pageX" -> IF ~WebIs(s, this, "Touch") THEN ThrowTypeError(s) ELSE Touch_get_pageX(s, this)
+    [] m = "get pageY" -> IF ~WebIs(s, this, "Touch") THEN ThrowTypeError(s) ELSE Touch_get_pageY(s, this)
+    [] m = "get radiusX" -> IF ~WebIs(s, this, "Touch") THEN ThrowTypeError(s) ELSE Touch_get_radiusX(s, this)
+    [] m = "get radiusY" -> IF ~WebIs(s, this, "Touch") THEN ThrowTypeError(s) ELSE Touch_get_radiusY(s, this)
+    [] m = "get rotationAngle" -> IF ~WebIs(s, this, "Touch") THEN ThrowTypeError(s) ELSE Touch_get_rotationAngle(s, this)
+    [] m = "get force" -> IF ~WebIs(s, this, "Touch") THEN ThrowTypeError(s) ELSE Touch_get_force(s, this)
+    [] m = "get altitudeAngle" -> IF ~WebIs(s, this, "Touch") THEN ThrowTypeError(s) ELSE Touch_get_altitudeAngle(s, this)
+    [] m = "get azimuthAngle" -> IF ~WebIs(s, this, "Touch") THEN ThrowTypeError(s) ELSE Touch_get_azimuthAngle(s, this)
+    [] m = "get touchType" -> IF ~WebIs(s, this, "Touch") THEN ThrowTypeError(s) ELSE Touch_get_touchType(s, this)
+    [] OTHER -> WebStop(<<"Touch", m>>)
 WebTouchEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "TouchEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "TouchEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
+    [] m = "get touches" -> IF ~WebIs(s, this, "TouchEvent") THEN ThrowTypeError(s) ELSE TouchEvent_get_touches(s, this)
+    [] m = "get targetTouches" -> IF ~WebIs(s, this, "TouchEvent") THEN ThrowTypeError(s) ELSE TouchEvent_get_targetTouches(s, this)
+    [] m = "get changedTouches" -> IF ~WebIs(s, this, "TouchEvent") THEN ThrowTypeError(s) ELSE TouchEvent_get_changedTouches(s, this)
     [] m = "get altKey" -> IF ~WebIs(s, this, "TouchEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "altKey", Null)
     [] m = "get metaKey" -> IF ~WebIs(s, this, "TouchEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "metaKey", Null)
     [] m = "get ctrlKey" -> IF ~WebIs(s, this, "TouchEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "ctrlKey", Null)
     [] m = "get shiftKey" -> IF ~WebIs(s, this, "TouchEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "shiftKey", Null)
+    [] m = "getModifierState" -> LET r == WebOperation(s, "TouchEvent", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE TouchEvent_getModifierState(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"TouchEvent", m>>)
 WebTouchListBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get length" -> IF ~WebIs(s, this, "TouchList") THEN ThrowTypeError(s) ELSE TouchList_get_length(s, this)
+    [] m = "item" -> LET r == WebOperation(s, "TouchList", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE TouchList_item(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"TouchList", m>>)
 WebTrackEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "TrackEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "TrackEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
@@ -39979,7 +40627,7 @@ WebLikeNew(s, isMap) ==
 WebLikeBacking(s, this, isMap) ==
   LET made == WebLikeNew(s, isMap)
       kept == WebSlotOr(s, this, "backing", Absent)
-  IN IF kept # Absent THEN [s |-> s, v |-> kept] ELSE [s |-> SetSlots(made.s, this, [backing |-> made.v]), v |-> made.v]
+  IN IF WebIs(s, this, "FontFaceSet") THEN FontSetBacking(s, this) ELSE IF kept # Absent THEN [s |-> s, v |-> kept] ELSE [s |-> SetSlots(made.s, this, [backing |-> made.v]), v |-> made.v]
 WebLikeItems(s, this) ==
   LET kept == WebSlotOr(s, this, "backing", Absent) IN
   IF kept = Absent THEN <<>> ELSE SelectSeq(IF O(s, kept).class = "map" THEN MapData(s, kept) ELSE SetData(s, kept), LAMBDA one : one # Empty)
@@ -40886,7 +41534,7 @@ WebRunAborts(s, signal, algorithms) ==
   IF algorithms = <<>> THEN s ELSE
   LET algorithm == Head(algorithms)
   IN WebRunAborts(CASE algorithm.kind = "listener" -> WebRemoveListener(s, algorithm.target, algorithm.id)
-                       [] algorithm.kind = "closeWatcher" -> SetSlots(s, algorithm.watcher, [isActive |-> FALSE])
+                       [] algorithm.kind = "closeWatcher" -> CloseDrop(s, WebHomeOf(s, algorithm.watcher), <<"script", algorithm.watcher>>)
                        [] algorithm.kind = "fetch" -> FetchAborted(s, algorithm.cell, O(s, signal).slots.reason)
                        [] algorithm.kind = "post" -> PostAborted(s, algorithm, O(s, signal).slots.reason)
                        [] algorithm.kind = "lock" -> LockAborted(s, algorithm, O(s, signal).slots.reason)
@@ -41035,10 +41683,11 @@ WebRunFrames(s, last) ==
   LET r == WebLeaveScript(Call(WebEnterScript(SetWebState(s, [frames |-> Tail(frames)])), frames[1].callback, Undefined, <<Num(WebInPage(s, WebPageOfCallback(s, frames[1].callback), LAMBDA t : [s |-> t, v |-> WebNowNumber(t)]).v)>>))
   IN WebRunFrames(IF r.c.type = "throw" THEN WebReportFor(r.s, frames[1].callback, r.c.value) ELSE r.s, last)
 WebRunFrameTask(s) ==
-  LET last == WebState(s).nextFrame
-      isWatching == WebState(s).isWatching
-      ran == WebRunFrames(IF isWatching THEN ViewResized(s) ELSE s, last)
-      s1 == IF isWatching THEN ViewObserved(ran) ELSE ran
+  LET isWatching == WebState(s).isWatching
+      begun == AutofocusRun(s)
+      told == FullRun(IF isWatching THEN ViewResized(begun) ELSE begun)
+      ran == WebRunFrames(told, WebState(told).nextFrame)
+      s1 == FontsSettled(FocusFixed(UserSettled(IF isWatching THEN ViewObserved(ran) ELSE ran)))
   IN IF WebState(s1).frames = <<>> THEN s1 ELSE WebFrameLater(s1)
 WebLoadLater(s, task) ==
   LET IsWait(timer) == timer.task.kind = "load" /\ WebPageAt(s, timer.page).delays # {}
@@ -41052,11 +41701,14 @@ WebRunTask(s, timer) ==
     [] task.kind = "frame" -> WebRunFrameTask(s)
     [] task.kind = "selection" ->
          LET s1 == SetWebPage(s, [hasSelectionTask |-> FALSE]) IN WebFire(s1, WebPage(s1).document, N("selectionchange")).s
-    [] task.kind = "toggle" -> WebToggled(s, task)
+    [] task.kind = "picked" -> WebRunPicked(s, task.select)
+    [] task.kind = "hold" -> UserHeld(s, task)
+    [] task.kind = "front" -> FocusFront(s, task.top)
     [] task.kind = "traverse" -> WebRunTraverse(s, task)
     [] task.kind = "traverseTo" -> NaviRunTraverse(s, task)
     [] task.kind = "resume" -> NavTraverseTo(s, task.step, FALSE)
     [] task.kind = "toggling" -> WebRunToggling(s, task)
+    [] task.kind = "full" -> FullAnswered(s, task.ask)
     [] task.kind = "event" -> WebFireWith(s, task.target, task.iface, task.type, task.init).s
     [] task.kind = "violation" -> CspRun(s, task.violation)
     [] task.kind = "deliver" -> ReportDeliver(s)
@@ -41080,6 +41732,11 @@ WebRunTask(s, timer) ==
     [] task.kind = "deferred" -> WebFinishParsing(s)
     [] task.kind = "imported" -> WebLeaveScript(Ok(ScriptImported(WebEnterScript(s), task), Undefined)).s
     [] task.kind = "importedAll" -> WebLeaveScript(Ok(ContinueDynamicImport(Ok(WebEnterScript(s), task.entry.m), task.capability, task.phase).s, Undefined)).s
+    [] task.kind = "sheet" -> SheetArrived(s, task)
+    [] task.kind = "font" -> FontArrived(s, task)
+    [] task.kind = "fontRead" -> FontReadBytes(s, task)
+    [] task.kind = "fontEvent" -> FontEvent(s, task)
+    [] task.kind = "fontAll" -> FontAll(s, task)
     [] task.kind = "fire" -> SetWebPage(WebFire(s, task.element, task.type).s, [delays |-> WebPage(s).delays \ {task.element}])
     [] task.kind = "image" -> ImageRunTask(s, task)
     [] task.kind = "socket" -> SocketRun(s, task)
@@ -41114,6 +41771,8 @@ WebRunTask(s, timer) ==
     [] task.kind = "crossed" -> ViewCrossed(s, task.doc)
     [] task.kind = "lazy" -> ViewLoad(s, task.element)
     [] task.kind = "wake" -> s
+    [] task.kind = "user" -> UserRunTask(s, task)
+    [] task.kind = "settle" -> IF task.isDone THEN StreamResolve(s, task.promise, task.value) ELSE StreamReject(s, task.promise, task.value)
     [] task.kind = "lockGranted" -> LockGranted(s, task.request)
     [] task.kind = "resolve" -> StreamResolve(s, task.promise, task.value)
     [] task.kind = "timer" ->
@@ -41133,7 +41792,7 @@ WebRunTasks(s) ==
      LET timer == Head(tasks)
          s2 == SetWebState(s1, [tasks |-> Tail(tasks), nesting |-> timer.nesting + 1] @@ (IF timer.at > WebState(s1).time THEN [time |-> timer.at, tenths |-> 0] ELSE [time |-> WebState(s1).time]))
          ran == IF WebPageAt(s2, timer.page).isClosed /\ timer.task.kind \notin {"beacon", "frame"} THEN s2 ELSE EnterRealm(PerfWatch(WebRunTask(EnterRealm(s2, timer.page), timer), WebState(s2).time), s2.realmId)
-         next == IF timer.task.kind # "frame" /\ WebState(ran).isWatching THEN WebFrameLater(ran) ELSE ran
+         next == IF timer.task.kind # "frame" /\ (WebState(ran).isWatching \/ WebPage(ran).fontSets # <<>> \/ WebState(ran).isFocusing \/ UserOf(ran).pointers # <<>>) THEN WebFrameLater(ran) ELSE ran
      IN WebRunTasks(SetWebState(next, [nesting |-> 0]))
 WebBottomFrames(s, t, pos, r) == IF pos = <<>> THEN r ELSE VisitFrame(s, t, [kind |-> "top", pos |-> pos], r)
 WebWalkUnshown(s, t, e, r) == WalkFrames(s, t, e.next, e.site, r)
@@ -41449,6 +42108,7 @@ WebInertDocument(s, doc) ==
 WebNewPlainElement(s, doc, ns, prefix, local) ==
   WebNewNode(IF ns # WebHtmlNamespace THEN s ELSE IF local \in WebNamers THEN SetWebState(s, [hasNamed |-> TRUE])
              ELSE IF local \in WebStateful THEN SetWebState(s, [hasForms |-> TRUE])
+             ELSE IF local = N("details") THEN SetWebState(s, [hasForms |-> TRUE])
              ELSE IF local = N("selectedcontent") THEN SetWebState(s, [hasForms |-> TRUE, hasMirrors |-> TRUE])
              ELSE IF local = N("base") THEN SetWebState(s, [hasBase |-> TRUE]) ELSE s, WebElementInterface(ns, local), doc,
              [ns |-> ns, prefix |-> prefix, local |-> local,
@@ -41521,7 +42181,7 @@ WebRemoveEach(s, nodes) == IF nodes = <<>> THEN s ELSE WebRemoveEach(WebRemove(s
 WebRemoveQuietly(s, node) ==
   LET parent == O(s, node).slots.parent
       s0 == IF WebState(s).hasFrames THEN WebCloseFrames(s, WebIncludingDescendants(s, node)) ELSE s
-      s1 == WebDropLink(WebFocusRemoved(WebBeforeRemove(s0, node), node), node)
+      s1 == WebDropLink(UserLeft(WebFocusRemoved(WebBeforeRemove(s0, node), node), node), node)
       s2 == IF WebState(s).hasForms \/ WebState(s).hasParserForm THEN WebControlsRemoved(s1, node, parent) ELSE s1
       s3 == WebStyleChanged(IF WebState(s2).hasShadows THEN WebSlotsRemoved(s2, node, parent) ELSE s2, parent)
       s4 == IF WebState(s3).definitions = <<>> THEN s3 ELSE IF WebIsConnected(s3, parent)
@@ -41547,7 +42207,7 @@ WebAdopt(s, node, doc) ==
   LET s1 == IF O(s, node).slots.parent = Null THEN s ELSE WebRemove(s, node)
       old == O(s1, node).slots.doc
       nodes == WebIncludingDescendants(s1, node)
-      s2 == WebSetDocuments(s1, nodes, doc)
+      s2 == CssForget(WebSetDocuments(s1, nodes, doc), nodes, doc)
   IN IF old = doc THEN s1 ELSE IF WebState(s2).definitions = <<>> THEN s2 ELSE WebCallbackEach(s2, nodes, "adoptedCallback", <<old, doc>>)
 WebInsert(s, node, parent, child) == WebInsertWith(s, node, parent, child, FALSE)
 WebInsertWith(s, node, parent, child, isSuppressed) ==
@@ -41562,7 +42222,7 @@ WebInsertWith(s, node, parent, child, isSuppressed) ==
       entered == ConcatMap(nodes, LAMBDA x : WebIncludingDescendants(s1, x))
       noted == IF WebState(s1).hasScoped THEN WebNoteScoped(s1, entered) ELSE s1
       met == IF WebState(s1).definitions = <<>> THEN noted ELSE WebCustomConnected(noted, entered)
-      s2 == WebConnect(met, entered)
+      s2 == WebConnectMarked(WebConnect(met, entered), entered)
   IN IF nodes = <<>> THEN s ELSE IF ~WebIsConnected(s1, parent) THEN s1
      ELSE IF WebIsScript(s1, parent) THEN WebConnect(WebConnectScript(met, parent), entered) ELSE WebStyleChanged(s2, parent)
 WebStyleChanged(s, node) == IF WebIsHtml(s, node, {N("style")}) /\ WebIsConnected(s, node) THEN WebLoadStyle(s, node) ELSE s
@@ -41579,6 +42239,7 @@ WebIsLoading(s, node) ==
 WebConnect(s, nodes) ==
   IF nodes = <<>> THEN s
   ELSE IF WebIsLoading(s, Head(nodes)) THEN WebStopWhere("a resource element that enters a document")
+  ELSE IF WebIs(s, Head(nodes), "ProcessingInstruction") THEN WebConnect(SheetInstruct(s, Head(nodes)), Tail(nodes))
   ELSE IF ~WebIs(s, Head(nodes), "Element") THEN WebConnect(s, Tail(nodes))
   ELSE IF CspIsHiding(s, Head(nodes)) THEN WebConnect(CspHide(s, Head(nodes)), nodes)
   ELSE IF WebIsHtml(s, Head(nodes), {N("meta")}) THEN WebConnect(CspMeta(s, Head(nodes)), Tail(nodes))
@@ -41760,7 +42421,7 @@ WebReplaceData(s, node, offset, count, data) ==
       s1 == WebQueueRecord(s, "characterData", node, [WebMutation EXCEPT !.old = Str(old)])
       s2 == SetSlots(s1, node, [data |-> SubSeq(old, 1, offset) \o data \o SubSeq(old, end + 1, Len(old))])
       parent == O(s, node).slots.parent
-      s3 == IF parent = Null THEN s2 ELSE WebStyleChanged(s2, parent)
+      s3 == IF parent = Null THEN s2 ELSE IF WebIs(s2, node, "ProcessingInstruction") THEN SheetInstruct(s2, node) ELSE WebStyleChanged(s2, parent)
   IN Ok(IF WebState(s2).ranges = <<>> THEN s3
         ELSE WebMoveRanges(s3, [kind |-> "data", node |-> node, parent |-> Absent, offset |-> offset, count |-> end - offset, length |-> Len(data)]), Undefined)
 WebSetData(s, node, data) == WebReplaceData(s, node, 0, Len(O(s, node).slots.data), data).s
@@ -42105,7 +42766,8 @@ WebAttrChanged(given, element, attr, old, value) ==
       reacted == IF WebState(s).definitions = <<>> THEN controlled
                  ELSE WebEnqueueCallback(controlled, element, "attributeChangedCallback", <<Str(attr.local), IF old = Absent THEN Null ELSE Str(old), value, attr.ns>>)
       noted == IF WebState(s).hasAssociated /\ attr.ns = Null THEN WebAssociatedChanged(reacted, element, attr.local) ELSE reacted
-      shown == IF WebState(s).hasOverlays /\ attr.ns = Null /\ attr.local = N("popover") THEN WebPopoverChanged(noted, element, old) ELSE noted
+      shown == IF WebState(s).hasOverlays /\ attr.ns = Null /\ attr.local = N("popover") THEN WebPopoverChanged(noted, element, old)
+               ELSE IF attr.ns = Null /\ attr.local = N("open") /\ WebIsHtml(noted, element, {N("dialog")}) THEN DialogAttrChanged(noted, element, old, value) ELSE noted
       fresh == IF attr.ns = Null /\ attr.local = N("nonce") THEN DropSlot(shown, element, "nonce") ELSE shown
       s1 == IF WebState(s).hasShadows /\ attr.ns = Null THEN WebSlotAttrChanged(fresh, element, attr.local) ELSE fresh IN
   IF attr.ns = Null /\ Len(attr.local) > 2 /\ SubSeq(attr.local, 1, 2) = N("on") /\ SubSeq(attr.local, 3, Len(attr.local)) \in WebHandlerNames /\ O(s, element).slots.ns = WebHtmlNamespace
@@ -43494,7 +44156,9 @@ CssMatchesPseudo(s, name, node, scope) ==
        [] name = "focus" -> WebMatchesFocus(s, node)
        [] name = "focus-visible" -> WebMatchesFocus(s, node) /\ WebState(s).isFocusShown
        [] name = "focus-within" -> WebHoldsFocus(s, node)
-       [] name \in {"active", "hover", "visited"} -> FALSE
+       [] name = "hover" -> UserOf(s).mouse # Null /\ UserHovers(s, node)
+       [] name = "active" -> UserOf(s).active # Null /\ UserPresses(s, node)
+       [] name = "visited" -> FALSE
        [] name \in {"host", "host()", "host-context()", "autofill"} -> FALSE
        [] name = "heading" -> WebIsHtml(s, node, {N("h1"), N("h2"), N("h3"), N("h4"), N("h5"), N("h6")})
        [] name = "checked" ->
@@ -43504,7 +44168,7 @@ CssMatchesPseudo(s, name, node, scope) ==
        [] name = "popover-open" -> WebIs(s, node, "HTMLElement") /\ WebIsShowing(s, node)
        [] name = "modal" -> WebIs(s, node, "HTMLElement") /\ WebIsModal(s, node)
        [] name = "open" -> WebIsHtml(s, node, {N("details"), N("dialog")}) /\ WebAttrAt(s, node, Null, N("open")) # 0
-       [] name = "fullscreen" -> FALSE
+       [] name = "fullscreen" -> FullMatches(s, node)
        [] OTHER -> WebStopWhere("the selector :" \o name)
 CssScope(s, node) == IF WebIs(s, node, "Document") THEN WebDocumentElement(s, node) ELSE node
 CssFirst(s, list, node, root, scope) ==
@@ -43839,7 +44503,7 @@ WebControlChanged(s, node, local, old, value) ==
   CASE WebIsHtml(s, node, {N("input")}) -> WebInputChanged(s, node, local, old, value)
     [] WebIsHtml(s, node, {N("option")}) -> WebOptionChanged(s, node, local, old, value)
     [] WebIsHtml(s, node, {N("select")}) -> WebSelectChanged(s, node, local, old, value)
-    [] WebIsHtml(s, node, {N("details")}) -> IF local = N("open") THEN WebDetailsChanged(s, node, old, value) ELSE s
+    [] WebIsHtml(s, node, {N("details")}) -> IF local = N("open") THEN WebDetailsChanged(s, node, old, value) ELSE IF local = N("name") THEN WebDetailsYield(s, node) ELSE s
     [] WebIsHtml(s, node, WebListed) /\ local = N("form") -> DropSlot(s, node, "parserForm")
     [] OTHER -> s
 WebControlsInserted(s, nodes) == WebControlsPlaced(s, nodes, Range(nodes))
@@ -43848,7 +44512,7 @@ WebControlsPlaced(s, nodes, placed) ==
   LET node == Head(nodes)
       s1 == CASE ~WebIsHtml(s, node, WebStateful) ->
                    LET noted == IF WebState(s).hasAssociated THEN WebNoteEach(s, <<node>>) ELSE s IN
-                   IF WebState(s).hasMirrors /\ WebIsHtml(s, node, {N("selectedcontent")}) THEN WebMirrorPlaced(noted, node) ELSE noted
+                   IF WebIsHtml(s, node, {N("details")}) THEN WebDetailsYield(noted, node) ELSE IF WebState(s).hasMirrors /\ WebIsHtml(s, node, {N("selectedcontent")}) THEN WebMirrorPlaced(noted, node) ELSE noted
               [] WebIsHtml(s, node, {N("option")}) -> WebOptionPlaced(s, node, placed, ~WebIsConnected(s, node))
               [] OTHER -> WebSettleRadio(s, node)
   IN WebControlsPlaced(s1, Tail(nodes), placed)
@@ -43895,7 +44559,9 @@ WebResetForm(s, form) ==
   IF Val(fired) = False THEN fired.s ELSE WebResetEach(fired.s, WebControls(fired.s, form, WebListed))
 HTMLFormElement_reset(s, this, a) ==
   IF WebFlag(s, this, "isResetting") THEN Ok(s, Undefined)
-  ELSE Ok(SetSlots(WebResetForm(SetSlots(s, this, [isResetting |-> TRUE]), this), this, [isResetting |-> FALSE]), Undefined)
+  ELSE LET reset == WebResetForm(SetSlots(s, this, [isResetting |-> TRUE]), this)
+           calm == WebFold(LAMBDA acc, x : IF WebFlag(acc, x, "isJudged") THEN SetSlots(acc, x, [isJudged |-> FALSE]) ELSE acc, reset, WebControls(reset, this, WebListed))
+       IN Ok(SetSlots(calm, this, [isResetting |-> FALSE]), Undefined)
 WebControls(s, form, names) ==
   SelectSeq(WebInclusiveDescendants(s, WebRoot(s, form)), LAMBDA x : (WebIsHtml(s, x, names) \/ (N("fieldset") \in names /\ WebIsListed(s, x))) /\ WebFormOwner(s, x) = form)
 WebIsImageButton(s, node) == WebIsHtml(s, node, {N("input")}) /\ WebInputType(s, node) = N("image")
@@ -44020,6 +44686,10 @@ HTMLSelectElement_get_selectedIndex(s, this) ==
 WebPick(s, select, found) ==
   LET s1 == WebClearFlag(s, WebSelected(s, select), "isSelected") IN
   Ok(WebUpdateMirrors(IF found = <<>> THEN s1 ELSE SetSlots(s1, found[1], [isSelected |-> TRUE, isSelectedDirty |-> TRUE]), select), Undefined)
+WebRunPicked(s, select) ==
+  LET mirrored == WebUpdateMirrors(SetSlots(s, select, [isJudged |-> TRUE]), select)
+      told == WebFireWith(mirrored, select, "Event", N("input"), [bubbles |-> True, composed |-> True]).s
+  IN WebFireWith(told, select, "Event", N("change"), [bubbles |-> True]).s
 HTMLSelectElement_set_selectedIndex(s, this, v) ==
   LET options == WebOptions(s, this) IN WebPick(s, this, SelectSeq(options, LAMBDA x : IntV(WebIndexIn(options, x) - 1) = v))
 HTMLSelectElement_get_value(s, this) == LET selected == WebSelected(s, this) IN Ok(s, Str(IF selected = <<>> THEN <<>> ELSE WebOptionValue(s, selected[1])))
@@ -44083,22 +44753,18 @@ HTMLOutputElement_get_labels(s, this) == WebLabels(s, this)
 HTMLProgressElement_get_labels(s, this) == WebLabels(s, this)
 HTMLSelectElement_get_labels(s, this) == WebLabels(s, this)
 HTMLTextAreaElement_get_labels(s, this) == WebLabels(s, this)
+WebDetailsOther(s, node) ==
+  LET name == WebAttrOf(s, node, N("name"))
+      others == IF name = <<>> THEN <<>>
+                ELSE SelectSeq(WebInclusiveDescendants(s, WebRoot(s, node)), LAMBDA x : x # node /\ WebIsHtml(s, x, {N("details")}) /\ WebAttrOf(s, x, N("name")) = name /\ WebHasAttr(s, x, N("open")))
+  IN IF others = <<>> THEN Null ELSE others[1]
 WebDetailsChanged(s, node, old, value) ==
-  LET slots == O(s, node).slots
-      isOpen == value # Absent
-      state == IF isOpen THEN SV("closed") ELSE SV("open")
-      isQueued == "toggle" \in DOMAIN slots /\ slots.toggle # Absent
-      s1 == IF isQueued THEN s ELSE WebAddTimer(SetSlots(s, node, [toggle |-> state]), NumFromInt(0), [kind |-> "toggle", element |-> node]).s
-      name == WebAttrOf(s, node, N("name"))
-      others == SelectSeq(WebInclusiveDescendants(s, WebRoot(s, node)), LAMBDA x :
-                  x # node /\ WebIsHtml(s, x, {N("details")}) /\ WebAttrOf(s, x, N("name")) = name /\ WebHasAttr(s, x, N("open")))
-  IN IF (old = Absent) = (value = Absent) THEN s ELSE IF ~isOpen \/ name = <<>> \/ others = <<>> THEN s1 ELSE WebDropAttr(s1, others[1], N("open")).s
-WebToggled(s, task) ==
-  LET element == task.element
-      isOpen == WebHasAttr(s, element, N("open"))
-  IN WebFireWith(SetSlots(s, element, [toggle |-> Absent]), element, "ToggleEvent", N("toggle"),
-                 [oldState |-> O(s, element).slots.toggle, newState |-> IF isOpen THEN SV("open") ELSE SV("closed")]).s
-WebHasActivation(s, target) == WebIsHtml(s, target, WebActivated) \/ WebIsLink(s, target)
+  LET isOpen == value # Absent
+      s1 == WebQueueToggle(s, node, "detailsToggle", IF isOpen THEN N("closed") ELSE N("open"), IF isOpen THEN N("open") ELSE N("closed"), Null)
+      other == WebDetailsOther(s, node)
+  IN IF (old = Absent) = (value = Absent) THEN s ELSE IF ~isOpen \/ other = Null THEN s1 ELSE WebDropAttr(s1, other, N("open")).s
+WebDetailsYield(s, node) == IF WebHasAttr(s, node, N("open")) /\ WebDetailsOther(s, node) # Null THEN WebDropAttr(s, node, N("open")).s ELSE s
+WebHasActivation(s, target) == IF WebIsHtml(s, target, {N("label")}) THEN WebLabeled(s, target) # Null ELSE WebIsHtml(s, target, WebActivated) \/ WebIsLink(s, target)
 WebPreActivate(s, target) ==
   LET type == IF WebIsHtml(s, target, {N("input")}) THEN WebInputType(s, target) ELSE <<>>
       group == SelectSeq(WebRadioGroup(s, target), LAMBDA x : WebFlag(s, x, "isChecked"))
@@ -44120,6 +44786,13 @@ WebButtonType(s, node) ==
   LET type == WebLower(WebAttrOf(s, node, N("type")))
       isPlain == WebHasAttr(s, node, N("command")) \/ WebHasAttr(s, node, N("commandfor")) \/ WebIsHtml(s, O(s, node).slots.parent, {N("select")})
   IN IF type \in {N("button"), N("reset"), N("submit")} THEN type ELSE IF isPlain THEN N("button") ELSE N("submit")
+WebPointed(s, button, event) ==
+  LET at == O(s, event).slots
+      x == MouseEvent_get_offsetX(s, event)
+      y == MouseEvent_get_offsetY(x.s, event)
+      isPlaced == at.isTrusted /\ at.iface = "PointerEvent" /\ Val(WebEventGet(s, event, "pointerId", IntV(-1))) # IntV(-1)
+  IN IF isPlaced THEN SetSlots(y.s, button, [point |-> <<NumToString(MathFloor(Val(x).value)), NumToString(MathFloor(Val(y).value))>>]) ELSE s
+WebPointOf(s, button) == WebSlotOr(s, button, "point", <<N("0"), N("0")>>)
 WebActivate(s, target, event) ==
   LET isInput == WebIsHtml(s, target, {N("input")})
       type == IF isInput THEN WebInputType(s, target) ELSE WebButtonType(s, target)
@@ -44133,10 +44806,10 @@ WebActivate(s, target, event) ==
        [] isInput /\ type \in {N("checkbox"), N("radio")} ->
             IF WebIsConnected(s, target) THEN WebFireWith(changed, target, "Event", N("change"), [bubbles |-> True]).s ELSE s
        [] WebIsDisabled(s, target) \/ ~isActive -> s
-       [] form # Null /\ type \in {N("submit"), N("image")} -> WebSubmit(s, form, target)
+       [] form # Null /\ type \in {N("submit"), N("image")} -> WebSubmit(IF type = N("image") THEN WebPointed(s, target, event) ELSE s, form, target)
        [] form # Null /\ type = N("reset") -> HTMLFormElement_reset(s, form, <<>>).s
        [] form # Null /\ ~isInput /\ WebLower(WebAttrOf(s, target, N("type"))) # N("button") -> s
-       [] \E name \in {N("popovertarget"), N("commandfor"), N("command")} : WebHasAttr(s, target, name) -> WebActivateTarget(s, target)
+       [] \E name \in {N("popovertarget"), N("commandfor"), N("command")} : WebHasAttr(s, target, name) -> WebActivateTarget(s, target, O(s, event).slots.target)
        [] OTHER -> s
 WebIsInteractive(s, node, label) ==
   node # Null /\ node # label /\
@@ -44146,14 +44819,17 @@ WebIsInteractive(s, node, label) ==
 WebActivateLabel(s, label, event) ==
   LET control == WebLabeled(s, label)
       target == O(s, event).slots.target
-  IN IF control = Null \/ (WebIsNode(s, target) /\ WebIsInteractive(s, target, label)) \/ WebIsDisabled(s, control) THEN s ELSE WebClick(s, control, TRUE)
+  IN IF control = Null \/ (WebIsNode(s, target) /\ WebIsInteractive(s, target, label)) \/ WebIsDisabled(s, control) THEN s
+     ELSE WebClick(IF O(s, event).slots.isTrusted /\ UserOf(s).clicked # Absent /\ WebFocusArea(s, control) # Null THEN WebFocusOn(s, control, <<<<>>>>).s ELSE s, control, TRUE)
 WebActivateSummary(s, summary) ==
   LET details == O(s, summary).slots.parent IN
   IF \/ details = Null \/ ~WebIsHtml(s, details, {N("details")}) \/ WebHtmlFrom(s, O(s, details).slots.first, {N("summary")}) # summary THEN s
-  ELSE IF WebHasAttr(s, details, N("open")) THEN WebDropAttr(s, details, N("open")).s ELSE WebSetText(s, details, N("open"), <<>>).s
+  ELSE WebToggleDetails(s, details)
+WebToggleDetails(s, details) == IF WebHasAttr(s, details, N("open")) THEN WebDropAttr(s, details, N("open")).s ELSE WebSetText(s, details, N("open"), <<>>).s
 WebSubmit(s, form, submitter) ==
   LET isUnchecked == WebHasAttr(s, form, N("novalidate")) \/ (submitter # form /\ WebHasAttr(s, submitter, N("formnovalidate")))
-      checked == IF isUnchecked THEN Ok(s, True) ELSE WebCheckForm(s, form)
+      judged == WebFold(LAMBDA acc, x : SetSlots(acc, x, [isJudged |-> TRUE]), s, WebControls(s, form, WebListed))
+      checked == IF isUnchecked THEN Ok(judged, True) ELSE WebCheckForm(judged, form)
       fired == WebFireWith(checked.s, form, "SubmitEvent", N("submit"),
                            [bubbles |-> True, cancelable |-> True, submitter |-> IF submitter = form THEN Null ELSE submitter])
   IN CASE ~WebIsConnected(s, form) \/ WebFlag(s, form, "isSubmitting") -> s
@@ -44168,12 +44844,13 @@ HTMLFormElement_requestSubmit(s, this, a) ==
        [] ~isButton -> ThrowTypeError(s)
        [] WebFormOwner(s, submitter) # this -> WebThrow(s, "NotFoundError")
        [] OTHER -> Ok(WebSubmit(s, this, submitter), Undefined)
-WebClick(s, element, isTrusted) ==
+WebClick(s, element, isTrusted) == WebClickAsked(s, element, isTrusted).s
+WebClickAsked(s, element, isTrusted) ==
   LET s1 == SetSlots(s, element, [isClicking |-> TRUE])
-      fields == [bubbles |-> True, cancelable |-> True, composed |-> True, view |-> Intrinsic(s, "GlobalObject")]
+      fields == [bubbles |-> True, cancelable |-> True, composed |-> True, view |-> WebWindowAt(s, WebPageOfNode(s, element)), pointerId |-> IntV(-1)]
       fired == WebInPage(s1, WebPageOfNode(s1, element), LAMBDA t :
                  LET e == WebCreateEvent(t, "PointerEvent", N("click"), fields) IN WebDispatch(SetSlots(e.s, e.v, [isTrusted |-> isTrusted]), e.v, element, FALSE))
-  IN IF WebFlag(s, element, "isClicking") THEN s ELSE SetSlots(fired.s, element, [isClicking |-> FALSE])
+  IN IF WebFlag(s, element, "isClicking") THEN Ok(s, True) ELSE Ok(SetSlots(fired.s, element, [isClicking |-> FALSE]), Val(fired))
 HTMLElement_click(s, this, a) ==
   Ok(IF WebIsHtml(s, this, WebCanDisable \ {N("optgroup"), N("option")}) /\ WebIsDisabled(s, this) THEN s ELSE WebClick(s, this, FALSE), Undefined)
 WebIsBarred(s, node) ==
@@ -44643,7 +45320,7 @@ WebIsIndeterminate(s, node) ==
     [] OTHER -> FALSE
 CssMatchesInput(s, name, node) ==
   CASE name \in {"valid", "invalid"} -> WebIsValidity(s, node, name = "valid")
-    [] name \in {"user-valid", "user-invalid"} -> FALSE
+    [] name \in {"user-valid", "user-invalid"} -> WebFlag(s, node, "isJudged") /\ WebIsValidity(s, node, name = "user-valid")
     [] name = "in-range" -> WebHasRange(s, node) /\ (IF WebHasRange(s, node) THEN WebFlaws(s, node) \cap {"rangeUnderflow", "rangeOverflow"} = {} ELSE FALSE)
     [] name = "out-of-range" -> WebHasRange(s, node) /\ (IF WebHasRange(s, node) THEN WebFlaws(s, node) \cap {"rangeUnderflow", "rangeOverflow"} # {} ELSE FALSE)
     [] name = "read-write" -> WebIsMutable(s, node)
@@ -44857,16 +45534,16 @@ WebEnterTop(s, element) ==
   LET s1 == WebLeaveTop(s, element)
       doc == O(s, element).slots.doc
   IN SetWebState(SetSlots(s1, doc, [topLayer |-> Append(WebTopLayer(s1, doc), element)]), [hasOverlays |-> TRUE])
-WebQueueToggle(s, element, old, new, source) ==
-  LET waiting == WebSlotOr(s, element, "toggling", Absent)
+WebQueueToggle(s, element, tracker, old, new, source) ==
+  LET waiting == WebSlotOr(s, element, tracker, Absent)
       from == IF waiting = Absent THEN old ELSE waiting.old
       id == IF waiting = Absent THEN 1 ELSE waiting.id + 1
-  IN WebAddTimer(SetSlots(s, element, [toggling |-> [id |-> id, old |-> from]]), NumFromInt(0),
-                 [kind |-> "toggling", element |-> element, id |-> id, old |-> from, new |-> new, source |-> source]).s
+  IN WebAddTimer(SetSlots(s, element, tracker :> [id |-> id, old |-> from]), NumFromInt(0),
+                 [kind |-> "toggling", element |-> element, tracker |-> tracker, id |-> id, old |-> from, new |-> new, source |-> source]).s
 WebRunToggling(s, task) ==
-  LET waiting == WebSlotOr(s, task.element, "toggling", Absent) IN
+  LET waiting == WebSlotOr(s, task.element, task.tracker, Absent) IN
   IF (IF waiting = Absent THEN TRUE ELSE waiting.id # task.id) THEN s
-  ELSE WebFireWith(SetSlots(s, task.element, [toggling |-> Absent]), task.element, "ToggleEvent", N("toggle"), [oldState |-> Str(task.old), newState |-> Str(task.new), source |-> task.source]).s
+  ELSE WebFireWith(SetSlots(s, task.element, task.tracker :> Absent), task.element, "ToggleEvent", N("toggle"), [oldState |-> Str(task.old), newState |-> Str(task.new), source |-> task.source]).s
 WebBeforeToggle(s, element, isOpening, source) ==
   WebFireWith(s, element, "ToggleEvent", N("beforetoggle"), [cancelable |-> Bool(isOpening), oldState |-> IF isOpening THEN SV("closed") ELSE SV("open"),
                                                               newState |-> IF isOpening THEN SV("open") ELSE SV("closed"), source |-> source])
@@ -44921,9 +45598,9 @@ WebHidePopover(s, element, refocuses, wantsEvents, throws, source) ==
       fits2 == WebPopoverFits(s4, element, TRUE, doc)
       s5 == IF fires THEN WebBeforeToggle(s4, element, FALSE, source).s ELSE s4
       fits3 == IF fires THEN WebPopoverFits(s5, element, TRUE, doc) ELSE "yes"
-      s6 == SetSlots(WebLeaveTop(s5, element), element, [trigger |-> Null, popoverMode |-> "none", isShowing |-> FALSE])
+      s6 == SetSlots(WebLeaveTop(CloseDrop(s5, WebPageOf(s5, doc), <<"popover", element>>), element), element, [trigger |-> Null, popoverMode |-> "none", isShowing |-> FALSE])
       s7 == IF element = WebSlotOr(s6, doc, "hintParent", Null) \/ WebShowingList(s6, doc, "hint") = <<>> THEN SetSlots(s6, doc, [hintParent |-> Null]) ELSE s6
-      s8 == IF fires THEN WebQueueToggle(s7, element, N("open"), N("closed"), source) ELSE s7
+      s8 == IF fires THEN WebQueueToggle(s7, element, "popoverToggle", N("open"), N("closed"), source) ELSE s7
       previous == WebSlotOr(s8, element, "lastFocus", Null)
       focused == WebFocusedOf(s8, element)
       isInside == focused # Null /\ WebIsIncludingAncestor(s8, element, focused)
@@ -44932,7 +45609,7 @@ WebHidePopover(s, element, refocuses, wantsEvents, throws, source) ==
        [] fits2 # "yes" -> WebPopoverEnd(Clean(s4), fits2, throws)
        [] fits3 # "yes" -> WebPopoverEnd(Clean(s5), fits3, throws)
        [] OTHER -> Ok(Clean(s9), Undefined)
-WebFocusBack(s, element) == WebInPage(s, WebPageOfNode(s, element), LAMBDA t : WebFocusOn(t, element, <<<<>>>>)).s
+WebFocusBack(s, element) == WebInPage(s, WebPageOfNode(s, element), LAMBDA t : WebFocusOn(t, element, <<[preventScroll |-> True]>>)).s
 WebShowPopover(s, element, throws, source) ==
   LET doc == O(s, element).slots.doc
       fits == WebPopoverFits(s, element, FALSE, Null)
@@ -44949,7 +45626,8 @@ WebShowPopover(s, element, throws, source) ==
       fits2 == IF ~isListed THEN "yes" ELSE IF WebPopoverState(s2, element) # type THEN "InvalidStateError" ELSE WebPopoverFits(s2, element, FALSE, doc)
       restores == isListed /\ WebShowingList(s2, doc, "auto") \o WebShowingList(s2, doc, "hint") = <<>>
       before == WebFocusedOf(s2, element)
-      s3 == WebEnterTop(SetSlots(s2, element, [lastFocus |-> Null, popoverMode |-> mode, trigger |-> source, isShowing |-> TRUE]), element)
+      watched == IF isListed THEN CloseStart(s2, WebPageOfNode(s2, element), <<"popover", element>>) ELSE s2
+      s3 == WebEnterTop(SetSlots(watched, element, [lastFocus |-> Null, popoverMode |-> mode, trigger |-> source, isShowing |-> TRUE]), element)
       s4 == IF mode = "hint" /\ above # Null /\ (IF above = Null THEN FALSE ELSE WebModeOf(s3, above) = "auto") THEN SetSlots(s3, doc, [hintParent |-> above]) ELSE s3
       s5 == WebPopoverFocus(s4, element)
       s6 == IF restores /\ WebPopoverState(s5, element) # "none" THEN SetSlots(s5, element, [lastFocus |-> before]) ELSE s5
@@ -44958,10 +45636,9 @@ WebShowPopover(s, element, throws, source) ==
        [] Val(fired) = False -> Ok(Clean(s1), Undefined)
        [] fits1 # "yes" -> WebPopoverEnd(Clean(s1), fits1, throws)
        [] fits2 # "yes" -> WebPopoverEnd(Clean(s2), fits2, throws)
-       [] OTHER -> Ok(WebQueueToggle(Clean(s6), element, N("closed"), N("open"), source), Undefined)
-WebAutofocused(s, element) ==
-  LET inside == IF WebShadowOf(s, element) = Null THEN element ELSE WebShadowOf(s, element)
-      found == SelectSeq(WebDescendants(s, inside), LAMBDA x : WebIs(s, x, "Element") /\ WebAttrAt(s, x, Null, N("autofocus")) # 0 /\ WebFocusArea(s, x) # Null)
+       [] OTHER -> Ok(WebQueueToggle(Clean(s6), element, "popoverToggle", N("closed"), N("open"), source), Undefined)
+WebAutofocused(s, inside) ==
+  LET found == SelectSeq(WebDescendants(s, inside), LAMBDA x : WebIs(s, x, "Element") /\ WebAttrAt(s, x, Null, N("autofocus")) # 0 /\ WebFocusArea(s, x) # Null)
   IN IF found = <<>> THEN Null ELSE WebFocusArea(s, found[1])
 WebPopoverFocus(s, element) ==
   LET control == IF WebHasAttr(s, element, N("autofocus")) THEN element ELSE WebAutofocused(s, element) IN
@@ -44980,7 +45657,8 @@ HTMLElement_togglePopover(s, this, a) ==
 WebOverlaysRemoved(s, nodes) ==
   WebFold(LAMBDA acc, node : IF ~WebIs(acc, node, "HTMLElement") THEN acc
                              ELSE LET hidden == IF WebIsShowing(acc, node) THEN WebHidePopover(acc, node, FALSE, FALSE, FALSE, Null).s ELSE acc
-                                  IN IF WebIsModal(hidden, node) THEN SetSlots(WebLeaveTop(hidden, node), node, [isModal |-> FALSE]) ELSE hidden, s, nodes)
+                                      cleaned == DialogCleanUp(hidden, node)
+                                  IN IF WebIsModal(cleaned, node) THEN SetSlots(WebLeaveTop(cleaned, node), node, [isModal |-> FALSE]) ELSE cleaned, FullRemoved(s, nodes), nodes)
 WebPopoverChanged(s, element, old) ==
   LET State(text) == IF text = Absent THEN "none" ELSE IF WebLower(text) \in {<<>>, N("auto")} THEN "auto" ELSE IF WebLower(text) = N("hint") THEN "hint" ELSE "manual"
       now == WebPopoverState(s, element)
@@ -44989,15 +45667,20 @@ WebPopoverChanged(s, element, old) ==
 WebDropPopover(s, element) ==
   LET doc == O(s, element).slots.doc
       s1 == WebBeforeToggle(s, element, FALSE, Null).s
-      s2 == SetSlots(WebLeaveTop(s1, element), element, [trigger |-> Null, popoverMode |-> "none", isShowing |-> FALSE, lastFocus |-> Null])
-  IN WebQueueToggle(IF WebShowingList(s2, doc, "hint") = <<>> THEN SetSlots(s2, doc, [hintParent |-> Null]) ELSE s2, element, N("open"), N("closed"), Null)
+      s2 == SetSlots(WebLeaveTop(CloseDrop(s1, WebPageOf(s1, doc), <<"popover", element>>), element), element, [trigger |-> Null, popoverMode |-> "none", isShowing |-> FALSE, lastFocus |-> Null])
+  IN WebQueueToggle(IF WebShowingList(s2, doc, "hint") = <<>> THEN SetSlots(s2, doc, [hintParent |-> Null]) ELSE s2, element, "popoverToggle", N("open"), N("closed"), Null)
 WebTabIndex(s, element) == LET n == WebAttrOrAbsent(s, element, N("tabindex")) IN IF n = Absent THEN PosZero ELSE LET v == WebParseInteger(n) IN IF v = Absent THEN PosZero ELSE v
 WebDialogFocus(s, dialog) ==
   LET inside == IF WebShadowOf(s, dialog) = Null THEN dialog ELSE WebShadowOf(s, dialog)
-      areas == SelectSeq(WebDescendants(s, inside), LAMBDA x : WebIs(s, x, "Element") /\ WebFocusArea(s, x) # Null /\ ~NumLess(WebTabIndex(s, x), PosZero))
-      marked == WebAutofocused(s, dialog)
-      control == IF WebHasAttr(s, dialog, N("autofocus")) THEN dialog ELSE IF marked # Null THEN marked ELSE IF areas # <<>> THEN WebFocusArea(s, areas[1]) ELSE dialog
-  IN IF control = dialog THEN WebInPage(s, WebPageOfNode(s, dialog), LAMBDA t : [s |-> WebMoveFocus(t, dialog)]).s ELSE WebFocusBack(s, control)
+      Area(x) == IF ~WebIs(s, x, "Element") THEN Null ELSE IF WebDelegates(s, x) THEN WebFocusArea(s, x) ELSE IF NumLess(WebTabIndex(s, x), PosZero) THEN Null ELSE WebFocusArea(s, x)
+      areas == SelectSeq(WebDescendants(s, inside), LAMBDA x : Area(x) # Null)
+      marked == WebAutofocused(s, inside)
+      control == IF WebHasAttr(s, dialog, N("autofocus")) THEN dialog ELSE IF marked # Null THEN marked ELSE IF areas # <<>> THEN Area(areas[1]) ELSE dialog
+      id == WebPageOfNode(s, dialog)
+      isOff == id = 0 \/ WebIsInert(s, dialog) \/ WebIsBlocked(s, dialog) \/ ~WebIsRendered(s, dialog)
+      moved == IF control # dialog THEN WebFocusBack(s, control) ELSE IF isOff THEN s ELSE WebInPage(s, id, LAMBDA t : [s |-> WebMoveFocus(t, dialog)]).s
+      top == WebTopPage(s, id)
+  IN IF id = 0 THEN s ELSE IF ~NavSameOrigin(NavOriginAt(s, id), NavOriginAt(s, top)) THEN moved ELSE SetWebPageAt(moved, top, [autofocus |-> <<>>, isAutofocused |-> TRUE])
 WebIsOpen(s, element) == WebHasAttr(s, element, N("open"))
 WebOpenDialog(s, dialog, isModal, source) ==
   LET doc == O(s, dialog).slots.doc
@@ -45005,7 +45688,7 @@ WebOpenDialog(s, dialog, isModal, source) ==
       fired == WebBeforeToggle(s, dialog, TRUE, source)
       s1 == fired.s
       isStopped == Val(fired) = False \/ WebIsOpen(s1, dialog) \/ (isModal /\ (~WebIsConnected(s1, dialog) \/ WebIsShowing(s1, dialog)))
-      s2 == WebSetText(WebQueueToggle(s1, dialog, N("closed"), N("open"), source), dialog, N("open"), <<>>).s
+      s2 == WebSetText(WebQueueToggle(s1, dialog, "dialogToggle", N("closed"), N("open"), source), dialog, N("open"), <<>>).s
       s3 == IF isModal THEN WebEnterTop(SetSlots(s2, dialog, [isModal |-> TRUE]), dialog) ELSE s2
       s4 == SetSlots(s3, dialog, [lastFocus |-> WebFocusedOf(s3, dialog)])
       s5 == WebHideUntil(s4, doc, WebPopoverAbove(s4, dialog, Null), FALSE, TRUE)
@@ -45017,19 +45700,14 @@ HTMLDialogElement_show(s, this, a) == WebOpenDialog(s, this, FALSE, Null)
 HTMLDialogElement_showModal(s, this, a) == WebOpenDialog(s, this, TRUE, Null)
 WebCloseDialog(s, dialog, result, source) ==
   LET s1 == WebBeforeToggle(s, dialog, FALSE, source).s
-      s2 == WebDropAttr(WebQueueToggle(s1, dialog, N("open"), N("closed"), source), dialog, N("open")).s
+      s2 == WebDropAttr(WebQueueToggle(s1, dialog, "dialogToggle", N("open"), N("closed"), source), dialog, N("open")).s
       wasModal == WebIsModal(s2, dialog)
-      s3 == SetSlots(IF wasModal THEN WebLeaveTop(s2, dialog) ELSE s2, dialog, [isModal |-> FALSE, lastFocus |-> Null] @@ (IF result = Null THEN <<>> ELSE [returnValue |-> result]))
+      s3 == SetSlots(IF wasModal THEN WebLeaveTop(s2, dialog) ELSE s2, dialog, [isModal |-> FALSE, lastFocus |-> Null, askedResult |-> Null, askedSource |-> Null] @@ (IF result = Null THEN <<>> ELSE [returnValue |-> result]))
       previous == WebSlotOr(s2, dialog, "lastFocus", Null)
       focused == WebFocusedOf(s3, dialog)
       isBack == previous # Null /\ (wasModal \/ (focused # Null /\ WebIsIncludingAncestor(s3, dialog, focused)))
       s4 == IF isBack THEN WebFocusBack(s3, previous) ELSE s3
   IN IF ~WebIsOpen(s, dialog) THEN s ELSE IF ~WebIsOpen(s1, dialog) THEN s1 ELSE WebAddTimer(s4, NumFromInt(0), [kind |-> "event", target |-> dialog, iface |-> "Event", type |-> N("close"), init |-> <<>>]).s
-WebRequestClose(s, dialog, result, source) ==
-  LET fired == WebFireWith(SetSlots(s, dialog, [isCanceling |-> TRUE]), dialog, "Event", N("cancel"), [cancelable |-> True])
-      s1 == SetSlots(fired.s, dialog, [isCanceling |-> FALSE])
-  IN IF ~WebIsOpen(s, dialog) \/ ~WebIsConnected(s, dialog) \/ ~WebIsActive(s, O(s, dialog).slots.doc) \/ WebFlag(s, dialog, "isCanceling") THEN s
-     ELSE IF Val(fired) = False THEN s1 ELSE WebCloseDialog(s1, dialog, result, source)
 WebResultOf(a) == IF a[1] = Absent THEN Null ELSE a[1]
 HTMLDialogElement_close(s, this, a) == Ok(WebCloseDialog(s, this, WebResultOf(a), Null), Undefined)
 HTMLDialogElement_requestClose(s, this, a) == Ok(WebRequestClose(s, this, WebResultOf(a), Null), Undefined)
@@ -45070,31 +45748,151 @@ WebRunCommand(s, button, target) ==
        [] command = N("close") -> WebCloseDialog(fired.s, target, value, button)
        [] command = N("request-close") -> WebRequestClose(fired.s, target, value, button)
        [] OTHER -> IF WebIsOpen(fired.s, target) THEN fired.s ELSE WebOpenDialog(fired.s, target, TRUE, button).s
-WebRunPopoverTarget(s, button) ==
+WebRunPopoverTarget(s, button, from) ==
   LET target == WebReferred(s, button, N("popovertarget"))
       action == WebLower(WebAttrOf(s, button, N("popovertargetaction")))
       isShown == WebIsShowing(s, target)
   IN CASE target = Null -> s
+       [] WebIsIncludingAncestor(s, target, from) /\ target # button /\ WebIsIncludingAncestor(s, button, target) -> s
+       [] WebIsHtml(s, button, {N("input")}) /\ WebInputType(s, button) \notin {N("submit"), N("reset"), N("button"), N("image")} -> s
        [] ~WebIs(s, target, "HTMLElement") \/ WebPopoverState(s, target) = "none" -> s
        [] isShown /\ action # N("show") -> WebHidePopover(s, target, TRUE, TRUE, FALSE, button).s
        [] ~isShown /\ action # N("hide") -> WebShowPopover(s, target, FALSE, button).s
        [] OTHER -> s
-WebActivateTarget(s, button) ==
+WebActivateTarget(s, button, from) ==
   LET target == IF WebIsHtml(s, button, {N("button")}) THEN WebReferred(s, button, N("commandfor")) ELSE Null IN
-  IF target = Null THEN WebRunPopoverTarget(s, button) ELSE IF WebIs(s, target, "HTMLElement") THEN WebRunCommand(s, button, target) ELSE s
+  IF target = Null THEN WebRunPopoverTarget(s, button, from) ELSE IF WebIs(s, target, "HTMLElement") THEN WebRunCommand(s, button, target) ELSE s
+WebReveal(s, target) ==
+  LET IsUntil(state, node) == IF WebIs(state, node, "HTMLElement") THEN WebLower(WebAttrOr(state, node, N("hidden"), <<>>)) = N("until-found") ELSE FALSE
+      IsFolded(node) ==
+        LET up == O(s, node).slots.parent IN
+        IF up = Null THEN FALSE ELSE WebIsHtml(s, up, {N("details")}) /\ ~WebHasAttr(s, up, N("open")) /\ node # WebHtmlFrom(s, O(s, up).slots.first, {N("summary")})
+      Above[node \in UNION {{target}, Range(WebFlatLine(s, target))}] ==
+        IF WebFlatParent(s, node) = Null THEN <<>>
+        ELSE (IF IsUntil(s, node) THEN <<<<node, TRUE>>>> ELSE <<>>) \o (IF IsFolded(node) THEN <<<<O(s, node).slots.parent, FALSE>>>> ELSE <<>>) \o Above[WebFlatParent(s, node)]
+      Open(acc, one) ==
+        LET fired == WebFireWith(acc.s, one[1], "Event", N("beforematch"), [bubbles |-> True]).s
+            isOff == ~WebIsConnected(acc.s, one[1]) \/ (IF one[2] THEN ~IsUntil(acc.s, one[1]) ELSE WebHasAttr(acc.s, one[1], N("open")))
+        IN IF acc.isOver \/ isOff THEN [acc EXCEPT !.isOver = TRUE] ELSE IF ~one[2] THEN [acc EXCEPT !.s = WebSetText(@, one[1], N("open"), <<>>).s]
+           ELSE IF ~WebIsConnected(fired, one[1]) \/ ~IsUntil(fired, one[1]) THEN [s |-> fired, isOver |-> TRUE] ELSE [acc EXCEPT !.s = WebDropAttr(fired, one[1], N("hidden")).s]
+  IN IF target = Null THEN s ELSE WebFold(Open, [s |-> s, isOver |-> FALSE], Above[target]).s
+WebFlatLine(s, node) == IF node = Null THEN <<>> ELSE <<node>> \o WebFlatLine(s, WebFlatParent(s, node))
+UserPagesIn(s, id) == <<id>> \o ConcatMap(WebFrames(s, WebPageAt(s, id).document), LAMBDA inner : UserPagesIn(s, inner))
+UserPagesAbove(s, id) == LET above == WebParentPage(s, id) IN IF above = id THEN <<id>> ELSE <<id>> \o UserPagesAbove(s, above)
+UserActivated(s, id) ==
+  LET inner == SelectSeq(UserPagesIn(s, id), LAMBDA one : NavSameOrigin(NavOriginAt(s, one), NavOriginAt(s, id)))
+      Note(acc, one) ==
+        LET page == WebPageAt(acc, one) IN
+        SetWebPageAt(acc, one, [usedAt |-> WebState(acc).time, hasActed |-> TRUE, hasHistoryUse |-> TRUE, watchLimit |-> page.watchLimit + (IF page.mayWatchMore THEN 1 ELSE 0), mayWatchMore |-> FALSE])
+  IN WebFold(Note, s, WebUnique(UserPagesAbove(s, id) \o inner, 1, <<>>))
+UserIsActive(s, id) == LET at == WebPageAt(s, id).usedAt IN at # Absent /\ (IF at = Absent THEN FALSE ELSE at >= 0 /\ WebState(s).time - at < UserLasts)
+UserHasActed(s, id) == WebPageAt(s, id).hasActed
+UserConsume(s, id) ==
+  WebFold(LAMBDA acc, one : IF WebPageAt(acc, one).usedAt = Absent THEN acc ELSE SetWebPageAt(acc, one, [usedAt |-> -1]), s, UserPagesIn(s, WebTopPage(s, id)))
+UserConsumeHistory(s, id) == WebFold(LAMBDA acc, one : SetWebPageAt(acc, one, [hasHistoryUse |-> FALSE]), s, UserPagesIn(s, WebTopPage(s, id)))
+UserActivation_get_hasBeenActive(s, this) == Ok(s, Bool(UserHasActed(s, WebHomeOf(s, this))))
+UserActivation_get_isActive(s, this) == Ok(s, Bool(UserIsActive(s, WebHomeOf(s, this))))
+CloseHas(s, id, watcher) == \E i \in DOMAIN WebPageAt(s, id).watchers : watcher \in Range(WebPageAt(s, id).watchers[i])
+CloseStart(s, id, watcher) ==
+  LET page == WebPageAt(s, id)
+      groups == page.watchers
+      next == IF Len(groups) < page.watchLimit THEN Append(groups, <<watcher>>) ELSE [groups EXCEPT ![Len(groups)] = Append(groups[Len(groups)], watcher)]
+  IN SetWebPageAt(s, id, [watchers |-> next, mayWatchMore |-> TRUE])
+CloseDrop(s, id, watcher) ==
+  LET groups == WebPageAt(s, id).watchers
+      left == [i \in DOMAIN groups |-> SelectSeq(groups[i], LAMBDA one : one # watcher)] \o <<>>
+  IN IF id = 0 THEN s ELSE IF ~CloseHas(s, id, watcher) THEN s ELSE SetWebPageAt(s, id, [watchers |-> SelectSeq(left, LAMBDA group : group # <<>>)])
+CloseIsOn(s, watcher) == watcher[1] # "dialog" \/ WebFlag(s, watcher[2], "isAsked") \/ Val(HTMLDialogElement_get_closedBy(s, watcher[2])) # SV("none")
+CloseMay(s, id, watcher) == CloseHas(s, id, watcher) /\ CloseIsOn(s, watcher) /\ WebIsActive(s, WebPageAt(s, id).document)
+CloseNow(s, id, watcher) ==
+  LET dropped == CloseDrop(s, id, watcher)
+      object == watcher[2]
+  IN IF ~CloseMay(s, id, watcher) THEN s
+     ELSE CASE watcher[1] = "script" -> WebFire(dropped, object, N("close")).s
+            [] watcher[1] = "dialog" -> WebCloseDialog(dropped, object, WebSlotOr(s, object, "askedResult", Null), WebSlotOr(s, object, "askedSource", Null))
+            [] OTHER -> WebHidePopover(dropped, object, TRUE, TRUE, FALSE, Null).s
+CloseAsk(s, id, watcher, isUsers) ==
+  LET page == WebPageAt(s, id)
+      object == watcher[2]
+      canPrevent == ~isUsers \/ (Len(page.watchers) < page.watchLimit /\ page.hasHistoryUse)
+      busy == SetSlots(s, object, [isCanceling |-> TRUE])
+      fired == IF watcher[1] = "popover" THEN Ok(busy, True) ELSE WebFireWith(busy, object, "Event", N("cancel"), [cancelable |-> Bool(canPrevent)])
+      s1 == SetSlots(fired.s, object, [isCanceling |-> FALSE])
+  IN IF ~CloseMay(s, id, watcher) \/ WebFlag(s, object, "isCanceling") THEN [s |-> s, v |-> TRUE]
+     ELSE IF Val(fired) = False THEN [s |-> UserConsumeHistory(s1, id), v |-> FALSE] ELSE [s |-> CloseNow(s1, id, watcher), v |-> TRUE]
+CloseByUser(s, id) ==
+  LET groups == WebPageAt(s, id).watchers
+      Step(acc, watcher) ==
+        LET asked == CloseAsk(acc.s, id, watcher, TRUE) IN
+        IF acc.isOver THEN acc ELSE [s |-> asked.s, v |-> acc.v \/ CloseIsOn(acc.s, watcher), isOver |-> ~asked.v]
+      ran == WebFold(Step, [s |-> s, v |-> FALSE, isOver |-> FALSE], Reverse(groups[Len(groups)]))
+      limit == WebPageAt(ran.s, id).watchLimit
+  IN IF groups = <<>> THEN [s |-> s, v |-> FALSE] ELSE [s |-> SetWebPageAt(ran.s, id, [watchLimit |-> IF limit > 1 THEN limit - 1 ELSE limit]), v |-> ran.v]
 CloseWatcher_new(s, this, a) ==
   LET signal == IF "signal" \in DOMAIN a[1] THEN a[1]["signal"] ELSE Null
       isAborted == signal # Null /\ (IF signal = Null THEN FALSE ELSE WebIsAborted(s, signal))
-      s1 == SetSlots(s, this, [isActive |-> ~isAborted, isCanceling |-> FALSE])
-  IN IF ~WebIsActive(s, WebPage(s).document) THEN WebThrow(s, "InvalidStateError") ELSE Ok(IF signal = Null \/ isAborted THEN s1 ELSE WebAddAbort(s1, signal, [kind |-> "closeWatcher", watcher |-> this]), this)
-CloseWatcher_destroy(s, this, a) == Ok(SetSlots(s, this, [isActive |-> FALSE]), Undefined)
-CloseWatcher_close(s, this, a) ==
-  IF ~O(s, this).slots.isActive THEN Ok(s, Undefined) ELSE Ok(WebFire(SetSlots(s, this, [isActive |-> FALSE]), this, N("close")).s, Undefined)
-CloseWatcher_requestClose(s, this, a) ==
-  LET slots == O(s, this).slots
-      fired == WebFireWith(SetSlots(s, this, [isCanceling |-> TRUE]), this, "Event", N("cancel"), [cancelable |-> True])
-      s1 == SetSlots(fired.s, this, [isCanceling |-> FALSE])
-  IN IF ~slots.isActive \/ slots.isCanceling THEN Ok(s, Undefined) ELSE IF Val(fired) = False THEN Ok(s1, Undefined) ELSE CloseWatcher_close(s1, this, a)
+      started == CloseStart(SetSlots(s, this, [isCanceling |-> FALSE]), s.realmId, <<"script", this>>)
+  IN IF ~WebIsActive(s, WebPage(s).document) THEN WebThrow(s, "InvalidStateError")
+     ELSE Ok(IF isAborted THEN CloseDrop(started, s.realmId, <<"script", this>>) ELSE IF signal = Null THEN started ELSE WebAddAbort(started, signal, [kind |-> "closeWatcher", watcher |-> this]), this)
+CloseWatcher_destroy(s, this, a) == Ok(CloseDrop(s, WebHomeOf(s, this), <<"script", this>>), Undefined)
+CloseWatcher_close(s, this, a) == Ok(CloseNow(s, WebHomeOf(s, this), <<"script", this>>), Undefined)
+CloseWatcher_requestClose(s, this, a) == Ok(CloseAsk(s, WebHomeOf(s, this), <<"script", this>>, FALSE).s, Undefined)
+DialogList(s, doc) == WebSlotOr(s, doc, "dialogs", <<>>)
+DialogSetUp(s, dialog) ==
+  LET doc == O(s, dialog).slots.doc IN
+  IF dialog \in Range(DialogList(s, doc)) \/ ~WebIsConnected(s, dialog) \/ ~WebIsActive(s, doc) THEN s
+  ELSE CloseStart(SetWebState(SetSlots(s, doc, [dialogs |-> Append(DialogList(s, doc), dialog)]), [hasOverlays |-> TRUE]), WebPageOfNode(s, dialog), <<"dialog", dialog>>)
+DialogCleanUp(s, dialog) ==
+  LET doc == O(s, dialog).slots.doc IN
+  IF dialog \notin Range(DialogList(s, doc)) THEN s
+  ELSE CloseDrop(SetSlots(s, doc, [dialogs |-> SelectSeq(DialogList(s, doc), LAMBDA one : one # dialog)]), WebPageOfNode(s, dialog), <<"dialog", dialog>>)
+DialogAttrChanged(s, dialog, old, value) ==
+  IF value = Null /\ old # Absent THEN DialogCleanUp(s, dialog) ELSE IF value # Null /\ old = Absent THEN DialogSetUp(s, dialog) ELSE s
+WebRequestClose(s, dialog, result, source) ==
+  LET asked == CloseAsk(SetSlots(s, dialog, [isAsked |-> TRUE, askedResult |-> result, askedSource |-> source]), WebPageOfNode(s, dialog), <<"dialog", dialog>>, FALSE).s
+  IN IF ~WebIsOpen(s, dialog) \/ ~WebIsConnected(s, dialog) \/ ~WebIsActive(s, O(s, dialog).slots.doc) THEN s ELSE SetSlots(asked, dialog, [isAsked |-> FALSE, askedResult |-> Null, askedSource |-> Null])
+DismissOpenPopover(s, node) ==
+  IF node = Null THEN Null
+  ELSE IF (IF WebIs(s, node, "HTMLElement") THEN WebIsShowing(s, node) /\ WebModeOf(s, node) \in {"auto", "hint"} ELSE FALSE) THEN node ELSE DismissOpenPopover(s, WebFlatParent(s, node))
+DismissTargetOf(s, node) ==
+  LET isButton == WebIsHtml(s, node, {N("button")})
+      ordered == IF isButton THEN WebReferred(s, node, N("commandfor")) ELSE Null
+      type == IF isButton THEN WebButtonType(s, node) ELSE WebInputType(s, node)
+      isSubmit == type \in {N("submit"), N("image")}
+      isAuto == isButton /\ WebLower(WebAttrOf(s, node, N("type"))) \notin {N("submit"), N("reset"), N("button")}
+      isSender == WebFormOwner(s, node) # Null /\ (isSubmit \/ isAuto \/ type = N("reset"))
+      isPresser == isButton \/ (IF WebIsHtml(s, node, {N("input")}) THEN type \in {N("button"), N("submit"), N("reset"), N("image")} ELSE FALSE)
+      own == IF ~isPresser THEN Null ELSE IF WebIsDisabled(s, node) \/ (isSubmit /\ WebFormOwner(s, node) # Null) THEN Null ELSE WebReferred(s, node, N("popovertarget"))
+  IN IF ~isButton THEN own ELSE IF WebIsDisabled(s, node) THEN Null ELSE IF ordered = Null THEN own ELSE IF isSender \/ WebCommandOf(s, node) \notin {N("toggle-popover"), N("show-popover"), N("hide-popover")} THEN Null ELSE ordered
+DismissTargetPopover(s, node) ==
+  LET target == IF WebIs(s, node, "Element") THEN DismissTargetOf(s, node) ELSE Null
+      isShown == IF target = Null THEN FALSE ELSE IF ~WebIs(s, target, "HTMLElement") THEN FALSE ELSE WebIsShowing(s, target) /\ WebPopoverState(s, target) \in {"auto", "hint"}
+  IN IF node = Null THEN Null ELSE IF isShown THEN target ELSE DismissTargetPopover(s, WebFlatParent(s, node))
+DismissPlace(s, doc, popover) ==
+  LET autos == WebShowingList(s, doc, "auto")
+      hints == WebShowingList(s, doc, "hint")
+  IN IF popover \in Range(hints) THEN WebIndexIn(hints, popover) + Len(autos) + 1 ELSE IF popover \in Range(autos) THEN WebIndexIn(autos, popover) + 1 ELSE 0
+DismissClicked(s, doc, node) ==
+  LET clicked == DismissOpenPopover(s, node)
+      target == DismissTargetPopover(s, node)
+  IN IF DismissPlace(s, doc, clicked) > DismissPlace(s, doc, target) THEN clicked ELSE target
+DismissPopovers(s, doc, target, isDown) ==
+  LET above == DismissClicked(s, doc, target)
+      s1 == SetSlots(s, doc, [popoverDown |-> Null])
+  IN IF WebShowingList(s, doc, "auto") \o WebShowingList(s, doc, "hint") = <<>> THEN s
+     ELSE IF isDown THEN SetSlots(s, doc, [popoverDown |-> above]) ELSE IF WebSlotOr(s, doc, "popoverDown", Null) # above THEN s1 ELSE WebHideUntil(s1, doc, above, FALSE, TRUE)
+DismissDialogOf(s, node) == IF node = Null THEN Null ELSE IF WebIsHtml(s, node, {N("dialog")}) /\ WebIsOpen(s, node) THEN node ELSE DismissDialogOf(s, WebFlatParent(s, node))
+DismissDialogs(s, doc, target, isInside, isDown) ==
+  LET list == DialogList(s, doc)
+      top == list[Len(list)]
+      isBackdrop == WebIsHtml(s, target, {N("dialog")}) /\ WebIsOpen(s, target) /\ WebIsModal(s, target) /\ ~isInside
+      near == IF isBackdrop THEN Null ELSE DismissDialogOf(s, target)
+      s1 == SetSlots(s, doc, [dialogDown |-> Null])
+  IN IF list = <<>> THEN s ELSE IF isDown THEN SetSlots(s, doc, [dialogDown |-> near])
+     ELSE IF WebSlotOr(s, doc, "dialogDown", Null) # near \/ near = top \/ Val(HTMLDialogElement_get_closedBy(s1, top)) # SV("any") THEN s1
+     ELSE CloseAsk(s1, WebPageOf(s, doc), <<"dialog", top>>, FALSE).s
+DismissByUser(s, target, isInside, isDown) ==
+  LET doc == O(s, target).slots.doc IN DismissDialogs(DismissPopovers(s, doc, target, isDown), doc, target, isInside, isDown)
 WebResource(url) == Absent
 WebAnswer(request, store) == [response |-> Absent, store |-> store]
 WebResourceAt(url) == IF url.scheme = N("data") \/ url.query \in {Empty, <<>>} THEN WebResourceOf(url) ELSE Absent
@@ -45543,6 +46341,111 @@ Window_fetchLater(s, this, a) ==
        [] OTHER -> Ok(s1, made.v)
 WebRunLater(s, task) == IF WebIsAborted(s, task.signal) THEN s ELSE SetSlots(s, task.result, [isActivated |-> TRUE])
 FetchLaterResult_get_activated(s, this) == Ok(s, Bool(O(s, this).slots.isActivated))
+PolicyFrom(s, container) ==
+  LET parsed == WebEncodingParse(s, O(s, container).slots.doc, WebAttrOr(s, container, N("src"), <<>>))
+  IN IF container = Null THEN Absent ELSE [outer |-> WebPageOfNode(s, container), allow |-> WebAttrOr(s, container, N("allow"), <<>>), isFull |-> WebHasAttr(s, container, N("allowfullscreen")),
+                                           source |-> IF WebHasAttr(s, container, N("srcdoc")) \/ ~parsed.ok THEN Absent ELSE parsed.url]
+PolicyAllows(s, id, feature) ==
+  LET policy == WebPageAt(s, id).policy
+      parts == WebSplitOn(policy.allow, 59)
+      asked == SelectSeq([i \in DOMAIN parts |-> WebSplit(parts[i], 1, 1, <<>>)] \o <<>>, LAMBDA words : IF words = <<>> THEN FALSE ELSE WebLower(words[1]) = feature)
+      origin == NavOriginAt(s, id)
+      own == NavOriginAt(s, policy.outer)
+      Matches(word) ==
+        LET parsed == WebParseUrl(word, Empty) IN
+        CASE word = N("*") -> TRUE [] WebLower(word) = N("'none'") -> FALSE [] WebLower(word) = N("'self'") -> NavSameOrigin(origin, own)
+          [] WebLower(word) = N("'src'") -> NavSameOrigin(origin, IF policy.source = Absent THEN own ELSE policy.source)
+          [] OTHER -> parsed.ok /\ (IF parsed.ok THEN NavSameOrigin(origin, parsed.url) ELSE FALSE)
+      list == IF asked = <<>> THEN <<>> ELSE IF Len(asked[1]) = 1 THEN <<N("'src'")>> ELSE Tail(asked[1])
+  IN IF policy = Absent THEN TRUE ELSE IF policy.outer = 0 THEN FALSE ELSE IF ~PolicyAllows(s, policy.outer, feature) THEN FALSE
+     ELSE IF asked # <<>> THEN \E i \in DOMAIN list : Matches(list[i]) ELSE (feature = N("fullscreen") /\ policy.isFull) \/ NavSameOrigin(origin, own)
+FullOf(s, doc) == LET list == SelectSeq(WebTopLayer(s, doc), LAMBDA one : WebFlag(s, one, "isFullscreen")) IN IF list = <<>> THEN Null ELSE list[Len(list)]
+FullMay(s, doc) == LET id == WebPageOf(s, doc) IN id # 0 /\ (IF id = 0 THEN FALSE ELSE PolicyAllows(s, id, N("fullscreen")))
+FullIsFit(s, element) == WebIsConnected(s, element) /\ FullMay(s, O(s, element).slots.doc) /\ (IF WebIs(s, element, "HTMLElement") THEN ~WebIsShowing(s, element) ELSE TRUE)
+FullNote(s, doc, type, element) == SetSlots(s, doc, [fullEvents |-> LET kept == WebSlotOr(s, doc, "fullEvents", <<>>) IN IF <<type, element>> \in Range(kept) THEN kept ELSE Append(kept, <<type, element>>)])
+FullEnter(s, element, isAsked) ==
+  LET doc == O(s, element).slots.doc
+      hidden == WebHideUntil(s, doc, WebPopoverAbove(s, element, Null), FALSE, TRUE)
+      flagged == SetSlots(hidden, element, [isFullscreen |-> TRUE, isFrameFull |-> isAsked /\ WebIsHtml(s, element, {N("iframe")})])
+  IN FullNote(WebEnterTop(flagged, element), doc, N("fullscreenchange"), element)
+FullLeave(s, element) == SetSlots(WebLeaveTop(s, element), element, [isFullscreen |-> FALSE, isFrameFull |-> FALSE, isKeyLocked |-> FALSE])
+FullLeaveAll(s, doc) == WebFold(FullLeave, s, SelectSeq(WebTopLayer(s, doc), LAMBDA one : WebFlag(s, one, "isFullscreen")))
+FullIsSimple(s, doc) == Len(SelectSeq(WebTopLayer(s, doc), LAMBDA one : WebFlag(s, one, "isFullscreen"))) = 1
+FullResize(s, id, isBig) ==
+  LET top == WebTopPage(s, id)
+      page == WebPageAt(s, top)
+  IN IF isBig THEN IF page.unfull # Empty THEN s ELSE SetWebPageAt(s, top, [unfull |-> page.bounds, bounds |-> Absent]) ELSE IF page.unfull = Empty THEN s ELSE SetWebPageAt(s, top, [bounds |-> page.unfull, unfull |-> Empty])
+FullAsk(s, id, ask) == WebInPage(s, WebTopPage(s, id), LAMBDA t : WebAddTimer(t, NumFromInt(0), [kind |-> "full", ask |-> [home |-> s.realmId] @@ ask])).s
+FullAnswered(s, ask) == WebInPage(WebFrameLater(SetWebState(s, [isFulling |-> TRUE])), ask.home, LAMBDA t : [s |-> FullAnswer(t, ask)]).s
+Element_requestFullscreen(s, this, a) ==
+  LET doc == O(s, this).slots.doc
+      id == WebPageOf(s, doc)
+      promise == StreamNewPromise(s)
+      slots == O(s, this).slots
+      isKind == IF WebIs(s, this, "HTMLElement") THEN ~WebIsHtml(s, this, {N("dialog")}) ELSE ShapeLocal(s, this) = N("svg") \/ (slots.ns = SanitizerMath /\ slots.local = N("math"))
+      isGood == isKind /\ FullIsFit(s, this) /\ UserIsActive(s, id)
+      s1 == IF isGood THEN UserConsume(promise.s, id) ELSE promise.s
+      ask == [kind |-> "enter", element |-> this, doc |-> doc, promise |-> promise.v, isGood |-> isGood, isLocked |-> a[1]["keyboardLock"] = SV("browser")]
+      isOff == IF id = 0 THEN TRUE ELSE ~WebIsActive(s, doc)
+  IN IF isOff THEN ThrowTypeError(s) ELSE Ok(FullAsk(s1, id, ask), promise.v)
+FullCollect(s, docs) ==
+  LET doc == docs[Len(docs)]
+      container == WebPageAt(s, WebPageOf(s, doc)).container
+  IN IF ~FullIsSimple(s, doc) \/ container = Null THEN docs ELSE IF WebFlag(s, container, "isFrameFull") \/ WebPageOfNode(s, container) = 0 THEN docs ELSE FullCollect(s, Append(docs, O(s, container).slots.doc))
+FullExit(s, document) ==
+  LET promise == StreamNewPromise(s)
+      isOff == IF WebPageOf(s, document) = 0 THEN TRUE ELSE ~WebIsActive(s, document) \/ FullOf(s, document) = Null
+      top == WebPageAt(s, WebTopPage(s, WebPageOf(s, document))).document
+      isWhole == top \in Range(FullCollect(s, <<document>>)) /\ FullIsSimple(s, top)
+      doc == IF isWhole THEN top ELSE document
+      now == FullOf(s, doc)
+      gone == IF WebIsConnected(s, now) THEN promise.s ELSE FullLeave(FullNote(promise.s, doc, N("fullscreenchange"), now), now)
+      ask == [kind |-> "exit", doc |-> doc, isWhole |-> isWhole, promise |-> promise.v]
+  IN IF isOff THEN ThrowTypeError(s) ELSE Ok(FullAsk(gone, WebPageOf(s, document), ask), promise.v)
+Document_exitFullscreen(s, this, a) == FullExit(s, this)
+FullExitAll(s, doc) ==
+  LET now == FullOf(s, doc)
+      others == SelectSeq(WebTopLayer(s, doc), LAMBDA one : WebFlag(s, one, "isFullscreen") /\ one # now)
+  IN IF now = Null THEN s ELSE FullExit(WebFold(FullLeave, s, others), doc).s
+FullEscapes(s, id, isRepeated) ==
+  LET ids == UserPagesAbove(s, id)
+      isLocked == \E i \in DOMAIN ids : LET full == FullOf(s, WebPageAt(s, ids[i]).document) IN IF full = Null THEN FALSE ELSE WebFlag(s, full, "isKeyLocked")
+  IN FullOf(s, WebPageAt(s, WebTopPage(s, id)).document) # Null /\ (isRepeated \/ ~isLocked)
+FullAnswer(s, ask) ==
+  LET id == WebPageOf(s, ask.doc)
+      isGood == ask.isGood /\ O(s, ask.element).slots.doc = ask.doc /\ FullIsFit(s, ask.element)
+      refused == StreamTypeError(FullNote(s, ask.doc, N("fullscreenerror"), ask.element))
+      Containers[at \in 0..Len(s.realms)] == IF at = 0 THEN <<>> ELSE LET container == WebPageAt(s, at).container IN IF container = Null THEN <<>> ELSE <<container>> \o Containers[WebPageOfNode(s, container)]
+      Enter(acc, element) == IF FullOf(acc, O(acc, element).slots.doc) = element THEN acc ELSE FullEnter(acc, element, element = ask.element)
+      entered == SetSlots(WebFold(Enter, FullResize(s, id, TRUE), <<ask.element>> \o Containers[id]), ask.element, [isKeyLocked |-> ask.isLocked])
+      now == FullOf(s, ask.doc)
+      exits == FullCollect(s, <<ask.doc>>)
+      below == SelectSeq([at \in DOMAIN s.realms |-> at] \o <<>>, LAMBDA at : ~WebPageAt(s, at).isClosed /\ at # id /\ id \in Range(UserPagesAbove(s, at)) /\ FullOf(s, WebPageAt(s, at).document) # Null)
+      Exit(acc, doc) == LET noted == FullNote(acc, doc, N("fullscreenchange"), FullOf(acc, doc)) IN IF ask.isWhole THEN FullLeaveAll(noted, doc) ELSE FullLeave(noted, FullOf(acc, doc))
+      Drop(acc, at) == LET doc == WebPageAt(acc, at).document IN FullLeaveAll(FullNote(acc, doc, N("fullscreenchange"), FullOf(acc, doc)), doc)
+      left == WebFold(Drop, WebFold(Exit, IF ask.isWhole THEN FullResize(s, id, FALSE) ELSE s, exits), below)
+      closed == StreamTypeError(s)
+  IN IF id = 0 THEN StreamReject(closed.s, ask.promise, closed.v) ELSE IF ask.kind = "exit" THEN StreamResolve(IF now = Null THEN IF ask.isWhole THEN FullResize(s, id, FALSE) ELSE s ELSE left, ask.promise, Undefined)
+     ELSE IF isGood THEN StreamResolve(entered, ask.promise, Undefined) ELSE StreamReject(refused.s, ask.promise, refused.v)
+FullRun(s) ==
+  LET Tell(acc, id) ==
+        LET doc == WebPageAt(acc, id).document
+            waiting == IF WebPageAt(acc, id).isClosed THEN <<>> ELSE WebSlotOr(acc, doc, "fullEvents", <<>>)
+            One(state, event) == WebFireWith(state, IF WebIsConnected(state, event[2]) /\ O(state, event[2]).slots.doc = doc THEN event[2] ELSE doc, "Event", event[1], [bubbles |-> True, composed |-> True]).s
+        IN IF waiting = <<>> THEN acc ELSE WebFold(One, SetSlots(acc, doc, [fullEvents |-> <<>>]), waiting)
+  IN IF WebState(s).isFulling THEN WebFold(Tell, SetWebState(s, [isFulling |-> FALSE]), [id \in DOMAIN s.realms |-> id] \o <<>>) ELSE s
+FullRemoved(s, nodes) ==
+  WebFold(LAMBDA acc, node : IF ~WebIs(acc, node, "Element") THEN acc ELSE IF ~WebFlag(acc, node, "isFullscreen") THEN acc
+                             ELSE LET doc == O(acc, node).slots.doc
+                                      exited == FullExit(acc, doc)
+                                  IN IF FullOf(acc, doc) = node /\ ~IsAbrupt(exited) THEN WebLeaveTop(exited.s, node) ELSE FullLeave(acc, node), s, nodes)
+Document_get_fullscreenEnabled(s, this) == Ok(s, Bool(FullMay(s, this)))
+Document_get_fullscreen(s, this) == Ok(s, Bool(FullOf(s, this) # Null))
+DocumentOrShadowRoot_get_fullscreenElement(s, this) ==
+  LET found == FullOf(s, O(s, this).slots.doc)
+      shown == IF found = Null THEN Null ELSE WebRetarget(s, found, this)
+  IN Ok(s, IF WebIsShadowRoot(s, this) /\ ~WebIsConnected(s, this) THEN Null ELSE IF shown = Null THEN Null ELSE IF WebRoot(s, shown) = this THEN shown ELSE Null)
+FullMatches(s, node) == LET full == FullOf(s, O(s, node).slots.doc) IN WebFlag(s, node, "isFullscreen") \/ (full # Null /\ WebShadowOf(s, node) # Null /\ (IF full = Null THEN FALSE ELSE WebRetarget(s, full, node) = node))
 HtmlTable(pairs, first, last) ==
   IF first = last THEN pairs[first][1] :> pairs[first][2]
   ELSE LET middle == (first + last) \div 2 IN HtmlTable(pairs, first, middle) @@ HtmlTable(pairs, middle + 1, last)
@@ -46771,6 +47674,9 @@ CssFirstEnds(list) ==
   IF Len(list) < 2 THEN list ELSE ConcatMap([k \in DOMAIN list |-> k], LAMBDA k : IF k \in first THEN <<list[k]>> ELSE <<>>)
 CssOnly(part, i) == <<[i |-> i + 1, v |-> <<part>>]>>
 CssAll(g, ts) == LET ends == SelectSeq(CssMatch(g, ts, 1), LAMBDA r : r.i = Len(ts) + 1) IN IF ends = <<>> THEN Absent ELSE ends[1].v
+CssIsBareZero(ts, i) == IF i > Len(ts) THEN FALSE ELSE ts[i].t = "number" /\ (IF ts[i].t = "number" THEN NumIsZero(StrToNum(ts[i].raw)) ELSE FALSE)
+CssNumbersFirst(items) ==
+  LET Counts(item) == IF item.k = "type" THEN item.name \in {"number", "integer"} ELSE FALSE IN SelectSeq(items, Counts) \o SelectSeq(items, LAMBDA item : ~Counts(item))
 CssMatch(g, ts, i) ==
   CASE g.k = "words" -> IF CssIsType(ts, i, "ident") /\ WebLower(ts[i].v) \in g.words THEN CssOnly(CssWord(WebLower(ts[i].v)), i) ELSE <<>>
     [] g.k = "char" -> IF CssIsChar(ts, i, g.v) THEN CssOnly(CssChar(g.v), i) ELSE <<>>
@@ -46782,7 +47688,7 @@ CssMatch(g, ts, i) ==
              isCall == IF i > Len(ts) THEN FALSE ELSE IF g.name = <<>> THEN token.t = "block" /\ token.v = 40 ELSE token.t = "function" /\ WebLower(token.v) = g.name
              args == CssAll(g.item, CssNoSpace(token.args))
          IN IF ~isCall THEN <<>> ELSE IF args = Absent THEN <<>> ELSE CssOnly([t |-> "function", v |-> g.shown, args |-> args], i)
-    [] g.k = "one" -> CssFirstEnds(ConcatMap(g.items, LAMBDA item : CssMatch(item, ts, i)))
+    [] g.k = "one" -> CssFirstEnds(ConcatMap(IF CssIsBareZero(ts, i) THEN CssNumbersFirst(g.items) ELSE g.items, LAMBDA item : CssMatch(item, ts, i)))
     [] g.k = "required" -> SelectSeq(CssMatch(g.item, ts, i), LAMBDA r : r.i > i)
     [] g.k = "sequence" -> CssMatchSequence(g.items, 1, ts, i, TRUE)
     [] g.k = "repeat" -> CssMatchRepeat(g, ts, i, 0)
@@ -46852,7 +47758,8 @@ CssMatchType(g, ts, i) ==
 CssMatchRange(ts, i) ==
   LET ends == {k \in i..Len(ts) : CssIsChar(ts, k, 44)}
       end == IF ends = {} THEN Len(ts) + 1 ELSE CHOOSE k \in ends : \A other \in ends : k <= other
-      text == WebUpper(CssRawText(SubSeq(ts, i, end - 1)))
+      Raw(token) == IF token.t \in {"number", "dimension"} /\ (IF token.t \in {"number", "dimension"} THEN token.isSigned /\ token.raw[1] # 45 ELSE FALSE) THEN <<43>> \o CssTokenText(token) ELSE CssTokenText(token)
+      text == WebUpper(ConcatMap(SubSeq(ts, i, end - 1), Raw))
       body == SubSeq(text, 3, Len(text))
       sides == WebSplitOn(body, 45)
       IsHex(units) == units # <<>> /\ Len(units) <= 6 /\ Range(units) \subseteq WebHexDigits
@@ -47065,8 +47972,12 @@ CssShortArgs(name, args) ==
       isCircle == IsWordAt(1, N("circle"))
       isFar == isCircle /\ IsWordAt(2, N("farthest-corner"))
       rest == SubSeq(args, far + 1, n)
-  IN CASE name \in {N("counter"), N("counters")} /\ IsCommaAt(n - 1) /\ IsWordAt(n, N("decimal")) -> SubSeq(args, 1, n - 2)
+      IsMiddle(i) == IF i \in 1..n THEN args[i] = CssWord(N("center")) \/ (IF args[i].t = "number" THEN args[i].unit = <<37>> /\ args[i].n = NumFromInt(50) ELSE FALSE) ELSE FALSE
+      isRound == name \in {N("radial-gradient"), N("repeating-radial-gradient"), N("conic-gradient"), N("repeating-conic-gradient")}
+      middle == IF isRound THEN {i \in 1..(n - 3) : IsWordAt(i, N("at")) /\ IsMiddle(i + 1) /\ IsMiddle(i + 2) /\ IsCommaAt(i + 3)} ELSE {}
+  IN CASE name \in {N("counter"), N("counters")} /\ IsCommaAt(n - 1) /\ args[n].t \in {"word", "name", "raw"} /\ args[n].v = N("decimal") -> SubSeq(args, 1, n - 2)
        [] name \in {N("linear-gradient"), N("repeating-linear-gradient")} /\ IsWordAt(1, N("to")) /\ IsWordAt(2, N("bottom")) /\ IsCommaAt(3) -> SubSeq(args, 4, n)
+       [] middle # {} -> LET i == CHOOSE i \in middle : TRUE IN CssShortArgs(name, SubSeq(args, IF i = 1 THEN 5 ELSE 1, IF i = 1 THEN n ELSE i - 1) \o SubSeq(args, IF i = 1 THEN n + 1 ELSE i + 3, n))
        [] name \in {N("radial-gradient"), N("repeating-radial-gradient")} ->
             IF isFar THEN <<args[1]>> \o SubSeq(args, 3, n) ELSE IF far = 0 THEN args ELSE IF rest # <<>> /\ rest[1] = CssChar(44) THEN Tail(rest) ELSE rest
        [] OTHER -> args
@@ -47322,8 +48233,9 @@ WebLoadStyle(s, element) == IF WebFlag(s, element, "isOpen") THEN s ELSE WebInPa
 WebRels(s, element) == Range(WebSplit(WebLower(WebAttrOr(s, element, N("rel"), <<>>)), 1, 1, <<>>))
 WebPrefer(s, element) ==
   LET doc == O(s, element).slots.doc
-      title == WebAttrOr(s, element, N("title"), <<>>)
-  IN IF title = <<>> \/ "preferred" \in DOMAIN O(s, doc).slots \/ N("alternate") \in WebRels(s, element) \/ WebHasAttr(s, element, N("disabled")) \/ WebIsShadowRoot(s, WebRoot(s, element)) THEN s
+      title == SheetAttr(s, element, N("title"), <<>>)
+      isDisabled == WebIsHtml(s, element, {N("link")}) /\ WebHasAttr(s, element, N("disabled"))
+  IN IF title = <<>> \/ "preferred" \in DOMAIN O(s, doc).slots \/ N("alternate") \in SheetRels(s, element) \/ isDisabled \/ WebIsShadowRoot(s, WebRoot(s, element)) THEN s
      ELSE SetSlots(s, doc, [preferred |-> title])
 WebLoadStyleIn(s, element) ==
   LET rels == WebRels(s, element)
@@ -47379,6 +48291,7 @@ WebParsePage(s, doc, source) ==
       parser == [HtmlNewParser(s1, doc, <<>>) EXCEPT !.isScripted = NavCanScript(s), !.hasShadows = TRUE]
       parsed == IF "parts" \in DOMAIN source THEN MarkupStream(s1, doc, parser, source.text, source.parts, source.end) ELSE IF isXml THEN XmlBuildPage(s1, doc, IF read.ok THEN read.events ELSE XmlErrorEvents) ELSE HtmlParse([HtmlNewParser(s1, doc, source.text) EXCEPT !.isScripted = NavCanScript(s), !.hasShadows = TRUE]).s
   IN IF MarkupParser(parsed, doc) # Absent THEN parsed ELSE IF WebSlotOr(parsed, doc, "isAborted", FALSE) THEN WebSetReadiness(WebSetReadiness(parsed, doc, "interactive"), doc, "complete") ELSE WebEndParsing(parsed)
+WebHosted(s, message, origin, seed, user) == SetWebState(s, [hostMessage |-> message, timeOrigin |-> origin, random |-> seed, userName |-> user])
 WebRunPage(s, url, markup) ==
   LET doc == WebPage(s).document
       address == WebParseUrl(url, Empty).url
@@ -47387,7 +48300,7 @@ WebRunPage(s, url, markup) ==
       csp == CspSent(list, address)
       flags == CspFlags(csp)
       s1 == SetWebPage(SetSlots(s, doc, [url |-> url]), [csp |-> csp, endpoints |-> ReportEndpoints(list, address), flags |-> flags, origin |-> IF "origin" \in flags THEN NavOpaque(0) ELSE Absent, isInitial |-> FALSE, created |-> url, isSecure |-> NetIsSafeOrigin(address)])
-      s2 == WebRunTasks(WebParsePage(IF WebIsSecure(s1) THEN s1 ELSE WebHideSecure(s1), doc, markup))
+      s2 == WebRunTasks(WebParsePage(UserGiven(IF WebIsSecure(s1) THEN s1 ELSE WebHideSecure(s1)), doc, markup))
       errors == WebState(s2).errors
   IN IF errors = <<>> THEN Ok(s2, Undefined) ELSE ThrowValue(s2, errors[1])
 WebSelection(s) == WebSame(s, WebPage(s).document, "selection", "Selection", [isBackward |-> FALSE, isDirected |-> FALSE])
@@ -47479,6 +48392,80 @@ Selection_containsNode(s, this, a) ==
 Selection_toString(s, this, a) ==
   LET text == Range_toString(s, WebPage(s).selected, <<>>)
   IN IF ~WebIsSelected(s) \/ Val(text) = EmptyStr THEN Ok(s, EmptyStr) ELSE WebStopWhere("the rendered text of a selection")
+CssRangeName(text) == LET ts == CssTokensOf(text) IN IF ts[1].t = "ident" /\ ts[1].v # N("normal") THEN ts[1].v ELSE Absent
+CssRangeParts(ts) ==
+  LET start == N("animation-range-start")
+      end == N("animation-range-end")
+      lead == CssLeading(start, ts, LAMBDA rest : rest = <<>> \/ (rest # <<>> /\ CssOnlyProperty(end, rest) # Absent))
+      first == CssText(CssShortest(start, lead.v))
+      name == CssRangeName(first)
+      rest == SubSeq(ts, lead.i, Len(ts))
+  IN IF lead = Absent THEN Absent ELSE <<first, IF rest # <<>> THEN CssOnlyProperty(end, rest) ELSE IF name = Absent THEN N("normal") ELSE name>>
+CssRange(name, ts) ==
+  LET layers == CssCommas(ts)
+      parts == [i \in DOMAIN layers |-> IF layers[i] = <<>> THEN Absent ELSE CssRangeParts(layers[i])]
+      One(k) == SvgJoin([i \in DOMAIN parts |-> parts[i][k]], N(", "))
+      subs == WebStyles[name].subs
+  IN IF \E i \in DOMAIN parts : parts[i] = Absent THEN Absent ELSE <<[name |-> subs[1], value |-> One(1)], [name |-> subs[2], value |-> One(2)]>>
+CssRangeText(list) ==
+  LET starts == CssListItems(list[1])
+      ends == CssListItems(list[2])
+      Layer(i) ==
+        LET name == CssRangeName(starts[i])
+            isBare == name = starts[i] /\ CssTokensOf(ends[i])[1].t # "ident"
+        IN IF ends[i] = (IF name = Absent THEN N("normal") ELSE name) THEN starts[i] ELSE starts[i] \o (IF isBare THEN N(" 0% ") ELSE <<32>>) \o ends[i]
+  IN IF Len(starts) # Len(ends) THEN <<>> ELSE SvgJoin([i \in DOMAIN starts |-> Layer(i)], N(", "))
+CssOffset(name, slashes) ==
+  LET place == N("offset-position")
+      path == N("offset-path")
+      items == [k \in 1..2 |-> [k |-> "property", name |-> CssOffsetParts[k]]]
+      Moves(ts) == IF ts = <<>> THEN [k \in 1..2 |-> Absent] ELSE CssGathered(items, ts)
+      Along(ts) == CssLeading(path, ts, LAMBDA rest : Moves(rest) # Absent)
+      main == slashes[1]
+      placed == CssLeading(place, main, LAMBDA rest : rest = <<>> \/ (rest # <<>> /\ Along(rest) # Absent))
+      left == IF placed = Absent THEN main ELSE SubSeq(main, placed.i, Len(main))
+      way == IF left = <<>> THEN Absent ELSE Along(left)
+      anchor == CssOnlyProperty(N("offset-anchor"), slashes[2])
+      texts == (IF placed = Absent THEN <<>> ELSE place :> CssText(CssShortest(place, placed.v)))
+               @@ (IF way = Absent THEN <<>> ELSE (path :> CssText(CssShortest(path, way.v))) @@ CssGotTexts(CssOffsetParts, Moves(SubSeq(left, way.i, Len(left)))))
+  IN IF main = <<>> \/ Len(slashes) > 2 \/ (placed = Absent /\ way = Absent) THEN Absent ELSE IF Len(slashes) = 1 THEN CssExpand(name, texts)
+     ELSE IF anchor = Absent THEN Absent ELSE CssExpand(name, (N("offset-anchor") :> anchor) @@ texts)
+CssOffsetText(values) ==
+  LET Of(part) == values[N("offset-") \o part]
+      distance == IF Of(N("distance")) \in {N("0"), N("0px")} THEN <<>> ELSE Of(N("distance"))
+      rotate == IF Of(N("rotate")) \in {N("auto"), N("auto 0deg"), N("auto 0rad")} THEN <<>> ELSE Of(N("rotate"))
+      path == IF Of(N("path")) = N("none") /\ distance = <<>> /\ rotate = <<>> THEN <<>> ELSE Of(N("path"))
+      place == IF Of(N("position")) = N("normal") THEN <<>> ELSE Of(N("position"))
+      kept == SelectSeq(<<place, path, distance, rotate>>, LAMBDA text : text # <<>>)
+      main == IF kept = <<>> THEN N("none") ELSE SvgJoin(kept, <<32>>)
+  IN IF Of(N("anchor")) = N("auto") THEN main ELSE main \o N(" / ") \o Of(N("anchor"))
+CssGapRule(ts) ==
+  LET names == [k \in 1..3 |-> N("column-rule-") \o CssGapParts[k]]
+      got == CssGathered([k \in 1..3 |-> [k |-> "property", name |-> names[k]]], ts)
+      texts == CssGotTexts(names, got)
+  IN IF ts = <<>> THEN Absent ELSE IF got = Absent THEN Absent ELSE [k \in 1..3 |-> IF names[k] \in DOMAIN texts THEN texts[names[k]] ELSE CssGapStart[k]]
+CssGapItem(ts) ==
+  LET isRepeat == Len(ts) = 1 /\ (IF ts = <<>> THEN FALSE ELSE ts[1].t = "function" /\ WebLower(ts[1].v) = N("repeat"))
+      parts == CssCommas(ts[1].args)
+  IN IF isRepeat THEN [count |-> CssRawText(CssTrim(parts[1])), rules |-> [i \in 1..(Len(parts) - 1) |-> CssGapRule(CssTrim(parts[i + 1]))]] ELSE [count |-> <<>>, rules |-> <<CssGapRule(ts)>>]
+CssGapRules(ts, names) ==
+  LET layers == CssCommas(ts)
+      items == [i \in DOMAIN layers |-> CssGapItem(layers[i])]
+      isBad == \E i \in DOMAIN items : items[i].rules = <<>> \/ \E k \in DOMAIN items[i].rules : items[i].rules[k] = Absent
+      list == [k \in 1..3 |-> WebStyleValue(names[k], CssTokensOf(CssGapListText(items, LAMBDA rule : rule[k])))]
+  IN IF isBad THEN Absent ELSE IF \E k \in 1..3 : list[k] = Absent THEN Absent ELSE list[1] \o list[2] \o list[3]
+CssGapRulesText(list) ==
+  LET Parse(text) ==
+        LET layers == CssCommas(CssTokensOf(text))
+            Of(ts) ==
+              LET parts == CssCommas(ts[1].args) IN
+              IF ts[1].t = "function" /\ WebLower(ts[1].v) = N("repeat") THEN [count |-> CssRawText(CssTrim(parts[1])), rules |-> [i \in 1..(Len(parts) - 1) |-> CssRawText(CssTrim(parts[i + 1]))]] ELSE [count |-> <<>>, rules |-> <<CssRawText(ts)>>]
+        IN [i \in DOMAIN layers |-> Of(layers[i])] \o <<>>
+      each == [k \in 1..3 |-> Parse(list[k])] \o <<>>
+      IsLike(one, other) == Len(one) = Len(other) /\ (Len(one) = Len(other) => \A i \in DOMAIN one : one[i].count = other[i].count /\ Len(one[i].rules) = Len(other[i].rules))
+      items == [i \in DOMAIN each[1] |-> [count |-> each[1][i].count, rules |-> [r \in DOMAIN each[1][i].rules |-> [k \in 1..3 |-> each[k][i].rules[r]]]]]
+      Text(rule) == LET kept == SelectSeq(<<1, 2, 3>>, LAMBDA k : rule[k] # CssGapStart[k]) IN IF kept = <<>> THEN rule[1] ELSE SvgJoin([i \in DOMAIN kept |-> rule[kept[i]]], <<32>>)
+  IN IF ~IsLike(each[1], each[2]) \/ ~IsLike(each[1], each[3]) THEN <<>> ELSE CssGapListText(items, Text)
 WebIsCustomStyle(name) == Len(name) > 2 /\ name[1] = 45 /\ name[2] = 45
 CssFacts(name) == IF name \in DOMAIN WebStyles THEN WebStyles[name] ELSE CssNoFacts
 WebHasLonghands(name) == name \in DOMAIN WebStyles /\ WebStyles[name].longhands # <<>>
@@ -47524,6 +48511,10 @@ CssTokenText(token) ==
     [] token.t = "block" -> <<token.v>> \o CssRawText(token.args) \o <<CssClosers[token.v]>> [] token.t = "string" -> CssStringText(token.v) [] token.t = "url" -> N("url(") \o token.v \o <<41>>
     [] token.t \in {"hash", "digits"} -> <<35>> \o token.v [] token.t = "char" -> <<token.v>> [] token.t = "percentage" -> token.raw \o <<37>> [] token.t = "dimension" -> token.raw \o token.v
     [] token.t = "number" -> token.raw [] token.t = "at" -> <<64>> \o token.v [] OTHER -> <<>>
+CssSidesOf(list) ==
+  CASE Len(list) = 4 /\ list[4] = list[2] -> CssSidesOf(SubSeq(list, 1, 3)) [] Len(list) = 3 /\ list[3] = list[1] -> CssSidesOf(SubSeq(list, 1, 2)) [] Len(list) = 2 /\ list[2] = list[1] -> <<list[1]>> [] OTHER -> list
+CssFeatures(parts) ==
+  LET Of(part) == IF part = CssWord(N("on")) \/ part = CssNumberOf(OneNum, <<>>) THEN <<>> ELSE IF part = CssWord(N("off")) THEN <<CssNumberOf(PosZero, <<>>)>> ELSE <<part>> IN ConcatMap(parts, Of)
 CssFamilyPart(part) ==
   LET words == WebSplitOn(part.v, 32)
       IsPlain(word) == word # <<>> /\ CssIdentText(word) = word
@@ -47539,9 +48530,11 @@ CssRepeats(parts) ==
 CssPaintOrder(parts) ==
   LET left == IF parts[1].v = N("fill") THEN N("stroke") ELSE N("fill") IN IF Len(parts) = 1 THEN parts ELSE IF parts[2].v = left THEN <<parts[1]>> ELSE SubSeq(parts, 1, 2)
 CssShortest(name, parts) ==
+  IF name = N("font-feature-settings") THEN CssFeatures(parts) ELSE
   IF name = N("font-family") THEN [i \in DOMAIN parts |-> CssFamilyPart(parts[i])] ELSE
   IF name = <<100>> THEN CssPathWith(parts, LAMBDA list : list) ELSE
   IF name = N("paint-order") THEN CssPaintOrder(parts) ELSE
+  IF name \in {N("border-image-slice"), N("border-image-width"), N("border-image-outset")} THEN CssSliced(parts) ELSE
   IF name = N("stroke-dasharray") THEN LET sizes == SelectSeq(parts, LAMBDA part : part.t # "char") IN SvgJoin([i \in DOMAIN sizes |-> <<sizes[i]>>], <<[t |-> "char", v |-> 44]>>) ELSE
   IF name \in CssOpacities THEN [i \in DOMAIN parts |-> IF parts[i].t = "number" /\ parts[i].unit = <<37>> THEN CssNumberOf(NumDiv(parts[i].n, NumFromInt(100)), <<>>) ELSE parts[i]] ELSE
   LET isRepeat == name \in {N("background-repeat"), N("mask-repeat")}
@@ -47559,7 +48552,7 @@ CssSubOf(name, items, k) ==
       named == {items[i].name : i \in {j \in DOMAIN items : isNaming(j)}}
       others == SelectSeq(subs, LAMBDA sub : sub \notin named)
   IN IF isNaming(k) THEN items[k].name ELSE others[Cardinality({i \in 1..k : ~isNaming(i)})]
-CssGotTexts(names, got) == LET used == {k \in DOMAIN names : got[k] # Absent /\ names[k] # <<>>} IN [sub \in {names[k] : k \in used} |-> CssText(got[CHOOSE k \in used : names[k] = sub])]
+CssGotTexts(names, got) == LET used == {k \in DOMAIN names : got[k] # Absent /\ names[k] # <<>>} IN [sub \in {names[k] : k \in used} |-> CssText(CssShortest(sub, got[CHOOSE k \in used : names[k] = sub]))]
 CssCommas(ts) == CssSplit(ts, 1, 1, <<>>)
 CssSlashes(ts) ==
   LET at == {i \in DOMAIN ts : CssIsChar(ts, i, 47)} IN
@@ -47593,6 +48586,9 @@ CssShorthand(name, ts) ==
                 On(sub, word) == [name |-> sub, value |-> IF word \in words THEN N("auto") ELSE N("none")]
             IN IF CssAll(style.syntax, ts) = Absent THEN Absent ELSE [i \in DOMAIN subs |-> On(subs[i], SubSeq(subs[i], 16, Len(subs[i])))]
        [] name \in {N("animation"), N("transition"), N("background"), N("mask"), N("scroll-timeline"), N("view-timeline")} -> CssLayers(name, CssCommas(ts))
+       [] name = N("animation-range") -> CssRange(name, ts)
+       [] name = N("offset") -> CssOffset(name, slashes)
+       [] name = N("column-rule") -> CssGapRules(ts, subs)
        [] name = N("columns") ->
             LET first == CssGathered(items[1].items, slashes[1])
                 texts == CssGotTexts([k \in DOMAIN items[1].items |-> items[1].items[k].name], first)
@@ -47661,8 +48657,8 @@ CssBorderImage(name, ts) ==
             last == CHOOSE i \in at : \A j \in at : i >= j
         IN IF at = {} THEN <<parts>> ELSE IF first = last THEN <<SubSeq(parts, 1, first - 1), WebFrom(parts, first + 1)>> ELSE <<SubSeq(parts, 1, first - 1), SubSeq(parts, first + 1, last - 1), WebFrom(parts, last + 1)>>
       sized == Slashed(got[2])
-      Sized == [sub \in {subs[i + 1] : i \in {j \in DOMAIN sized : sized[j] # <<>>}} |-> CssText(sized[(CHOOSE i \in DOMAIN sized : subs[i + 1] = sub)])]
-      texts == (IF got[1] = Absent THEN <<>> ELSE subs[1] :> CssText(got[1])) @@ (IF got[2] = Absent THEN <<>> ELSE Sized) @@ (IF got[3] = Absent THEN <<>> ELSE subs[5] :> CssText(got[3]))
+      Sized == [sub \in {subs[i + 1] : i \in {j \in DOMAIN sized : sized[j] # <<>>}} |-> CssText(CssShortest(sub, sized[(CHOOSE i \in DOMAIN sized : subs[i + 1] = sub)]))]
+      texts == (IF got[1] = Absent THEN <<>> ELSE subs[1] :> CssText(got[1])) @@ (IF got[2] = Absent THEN <<>> ELSE Sized) @@ (IF got[3] = Absent THEN <<>> ELSE subs[5] :> CssText(CssShortest(subs[5], got[3])))
   IN IF got = Absent THEN Absent ELSE CssExpand(name, texts)
 CssFont(name, ts) ==
   LET group == WebStyles[name].syntax.items[1].items
@@ -47859,6 +48855,9 @@ CssShortText(name, values) ==
        [] name \in {N("animation"), N("transition"), N("background"), N("mask"), N("scroll-timeline"), N("view-timeline")} -> CssLayersText(name, values)
        [] name = N("border-image") -> CssBorderImageText(list)
        [] name = N("vertical-align") -> LET kept == SelectSeq(<<values[N("baseline-source")], values[N("alignment-baseline")], values[N("baseline-shift")]>>, LAMBDA value : value \notin {N("auto"), N("baseline"), N("0"), N("0px")}) IN IF kept = <<>> THEN N("baseline") ELSE SvgJoin(kept, <<32>>)
+       [] name = N("animation-range") -> CssRangeText(list)
+       [] name = N("offset") -> CssOffsetText(values)
+       [] name = N("column-rule") -> CssGapRulesText(list)
        [] name = N("columns") -> LET kept == SelectSeq(list, LAMBDA value : value # N("auto")) IN IF kept = <<>> THEN N("auto") ELSE SvgJoin(kept, <<32>>)
        [] name = N("white-space") ->
             CASE list = <<N("collapse"), N("wrap")>> -> N("normal") [] list = <<N("preserve"), N("nowrap")>> -> N("pre") [] list = <<N("preserve"), N("wrap")>> -> N("pre-wrap") [] list = <<N("preserve-breaks"), N("wrap")>> -> N("pre-line")
@@ -47880,15 +48879,19 @@ CssRadiusText(list) ==
       y == WebStyleJoined([i \in 1..4 |-> Corner(i)[2]])
   IN IF x = y THEN x ELSE x \o N(" / ") \o y
 CssFontText(values) ==
-  LET Kept(sub) == values[sub] # N("normal")
+  LET stretch == LET given == values[N("font-stretch")]
+                     named == {word \in DOMAIN CssWidths : CssWidths[word] \o <<37>> = given}
+                 IN IF named = {} THEN given ELSE CHOOSE word \in named : TRUE
+      Told(sub) == IF sub = N("font-stretch") THEN stretch ELSE IF values[sub] = N("400") THEN N("normal") ELSE values[sub]
+      Kept(sub) == Told(sub) # N("normal")
       lead == SelectSeq(<<N("font-style"), N("font-variant"), N("font-weight"), N("font-stretch")>>, Kept)
-      stretches == {N("ultra-condensed"), N("extra-condensed"), N("condensed"), N("semi-condensed"), N("normal"), N("semi-expanded"), N("expanded"), N("extra-expanded"), N("ultra-expanded")}
       line == values[N("line-height")]
-      head == ConcatMap(lead, LAMBDA sub : values[sub] \o <<32>>)
-  IN IF values[N("font-variant")] \notin {N("normal"), N("small-caps")} \/ values[N("font-stretch")] \notin stretches THEN <<>>
+      head == ConcatMap(lead, LAMBDA sub : Told(sub) \o <<32>>)
+  IN IF values[N("font-variant")] \notin {N("normal"), N("small-caps")} \/ stretch \notin DOMAIN CssWidths THEN <<>>
      ELSE head \o values[N("font-size")] \o (IF line = N("normal") THEN <<>> ELSE N(" / ") \o line) \o <<32>> \o values[N("font-family")]
 CssBorderImageText(list) ==
-  LET sized == list[2] \o (IF list[3] # <<49>> \/ list[4] # <<48>> THEN N(" / ") \o (IF list[3] # <<49>> \/ list[4] = <<48>> THEN list[3] ELSE <<>>) ELSE <<>>) \o (IF list[4] # <<48>> THEN N(" / ") \o list[4] ELSE <<>>)
+  LET width == IF list[3] = <<49>> THEN <<>> ELSE N(" / ") \o list[3]
+      sized == list[2] \o width \o (IF list[4] = <<48>> THEN <<>> ELSE (IF width = <<>> THEN N(" /") ELSE <<>>) \o N(" / ") \o list[4])
       kept == SelectSeq(<<IF list[1] = N("none") THEN <<>> ELSE list[1], IF sized = N("100%") THEN <<>> ELSE sized, IF list[5] = N("stretch") THEN <<>> ELSE list[5]>>, LAMBDA text : text # <<>>)
   IN IF kept = <<>> THEN N("none") ELSE SvgJoin(kept, <<32>>)
 CssListItems(text) == LET parts == CssCommas(CssTokensOf(text)) IN [i \in DOMAIN parts |-> CssRawText(parts[i])]
@@ -48007,13 +49010,16 @@ CSSStyleDeclaration_getPropertyPriority(s, this, a) ==
       HasBang(one) == one # Absent /\ one.important
   IN Ok(s, IF \A i \in DOMAIN names : HasBang(WebStyleFind(block, names[i])) THEN SV("important") ELSE EmptyStr)
 CSSStyleDeclaration_setProperty(s, this, a) ==
-  LET name == WebStyleName(a[1].value)
+  LET kind == IF WebIsComputed(s, this) \/ "rule" \notin DOMAIN O(s, this).slots THEN Absent ELSE O(s, O(s, this).slots.rule).slots.k
+      name == WebStyleName(a[1].value)
+      isDescriptor == kind = "font-face" \/ (kind = "page" /\ name \in DOMAIN CssDescriptorTables["@page"])
       isImportant == WebLower(a[3].value) = N("important")
       parsed == WebStyleParsed(name, a[2].value)
       found == IF parsed # Absent /\ CssHasSubstitution(CssTokensOf(a[2].value)) THEN CssKept(parsed, WebStrip(a[2].value)) ELSE parsed
       block == WebStyleOf(s, this)
       next == WebStylePutEach(block, found, isImportant)
   IN CASE WebIsComputed(s, this) -> WebThrow(s, "NoModificationAllowedError")
+       [] isDescriptor -> IF isImportant /\ kind = "font-face" THEN Ok(s, Undefined) ELSE CssWriteDescriptor(s, this, name, a[2])
        [] name \notin DOMAIN WebStyles /\ ~WebIsCustomStyle(name) -> Ok(s, Undefined)
        [] a[2].value = <<>> -> LET r == CSSStyleDeclaration_removeProperty(s, this, a) IN Ok(r.s, Undefined)
        [] a[3].value # <<>> /\ ~isImportant -> Ok(s, Undefined)
@@ -48030,6 +49036,78 @@ CSSStyleDeclaration_removeProperty(s, this, a) ==
   IN IF Len(kept) = Len(block) THEN Ok(s, value) ELSE Ok(WebStyleUpdate(s, this, kept).s, value)
 CSSStyleProperties_get_cssFloat(s, this) == WebStyleGet(s, this, N("float"))
 CSSStyleProperties_set_cssFloat(s, this, v) == WebStyleSet(s, this, N("float"), v)
+FocusShownBy(s, element) == SelectSeq(WebTopLayer(s, O(s, element).slots.doc), LAMBDA one : WebIsShowing(s, one) /\ WebSlotOr(s, one, "trigger", Null) = element)
+FocusIsOwned(s, node) == WebState(s).hasOverlays /\ WebIs(s, node, "HTMLElement") /\ WebIsShowing(s, node) /\ WebSlotOr(s, node, "trigger", Null) # Null
+FocusWalk(s, nodes) ==
+  ConcatMap(nodes, LAMBDA node : IF ~WebIs(s, node, "Element") THEN <<>> ELSE IF FocusIsOwned(s, node) THEN <<>> ELSE <<node>> \o (IF WebShadowOf(s, node) # Null THEN <<>> ELSE FocusWalk(s, WebChildren(s, node))))
+FocusInner(s, node) ==
+  LET isSlot == WebIsHtml(s, node, {N("slot")}) /\ WebIsShadowRoot(s, WebRoot(s, node))
+      shown == IF WebState(s).hasOverlays THEN FocusShownBy(s, node) ELSE <<>>
+      Whole(one) == <<one>> \o (IF WebShadowOf(s, one) # Null THEN <<>> ELSE FocusWalk(s, WebChildren(s, one)))
+  IN (IF WebShadowOf(s, node) # Null THEN FocusFlat(s, FocusWalk(s, WebChildren(s, WebShadowOf(s, node)))) ELSE IF isSlot THEN FocusFlat(s, FocusWalk(s, WebSlotNodes(s, node))) ELSE <<>>)
+     \o ConcatMap(shown, LAMBDA one : FocusFlat(s, Whole(one)))
+FocusIsSummed(s, element) == IF WebIsHtml(s, element, {N("details")}) THEN WebIsRendered(s, element) /\ ~(\E kid \in Range(WebChildren(s, element)) : WebIsHtml(s, kid, {N("summary")})) ELSE FALSE
+FocusFlat(s, elements) ==
+  LET index == [i \in DOMAIN elements |-> NumToInt(WebTabIndex(s, elements[i]))] \o <<>>
+      above == SortNumbers({index[i] : i \in {k \in DOMAIN index : index[k] > 0}})
+      Of(n) == ConcatMap([i \in DOMAIN elements |-> i] \o <<>>, LAMBDA i : IF index[i] = n THEN <<elements[i]>> ELSE <<>>)
+      IsArea(element) == ~WebDelegates(s, element) /\ (WebIsFocusable(s, element) \/ FocusIsSummed(s, element))
+  IN ConcatMap(ConcatMap(above, Of) \o Of(0), LAMBDA element : (IF IsArea(element) THEN <<element>> ELSE <<>>) \o FocusInner(s, element))
+FocusOrder(s, doc) == FocusFlat(s, FocusWalk(s, WebChildren(s, doc)))
+FocusSearch(s, id, start, isForward) ==
+  LET doc == WebPageAt(s, id).document
+      order == FocusOrder(s, doc)
+      at == WebIndexIn(order, start)
+      all == WebIncludingDescendants(s, doc)
+      from == WebIndexIn(all, start)
+      Beyond(element) == LET here == WebIndexIn(all, element) IN IF isForward THEN here > from ELSE here < from
+      later == IF start = Null THEN order ELSE IF at # 0 THEN IF isForward THEN SubSeq(order, at + 1, Len(order)) ELSE SubSeq(order, 1, at - 1) ELSE SelectSeq(order, Beyond)
+      Nearer(acc, element) == IF acc = Null THEN element ELSE IF (WebIndexIn(all, element) < WebIndexIn(all, acc)) = isForward THEN element ELSE acc
+      found == IF later = <<>> THEN Null ELSE IF start # Null /\ at = 0 THEN WebFold(Nearer, Null, later) ELSE later[IF isForward THEN 1 ELSE Len(later)]
+      frame == IF found = Null THEN 0 ELSE WebFrameOf(s, found)
+      inner == FocusSearch(s, frame, Null, isForward)
+  IN IF frame = 0 THEN [id |-> id, area |-> found] ELSE IF inner.area # Null THEN inner ELSE FocusSearch(s, id, found, isForward)
+FocusFrom(s, id, start, isForward) ==
+  LET found == FocusSearch(s, id, start, isForward)
+      container == WebPageAt(s, id).container
+  IN IF found.area # Null \/ container = Null THEN found ELSE FocusFrom(s, WebPageOfNode(s, container), container, isForward)
+FocusStep(s, isForward) ==
+  LET page == WebPage(s)
+      start == IF page.focused # Null THEN page.focused ELSE IF page.startAt = Null THEN Null ELSE IF WebIsConnected(s, page.startAt) THEN page.startAt ELSE Null
+      found == FocusFrom(s, s.realmId, start, isForward)
+      left == SetWebPage(s, [startAt |-> Null])
+      Enter(t) == LET went == WebMoveFocus(SetWebState(t, [isFocusShown |-> TRUE]), found.area)
+                      moved == IF WebPage(went).focused # found.area THEN went ELSE ViewShow(went, found.area, [block |-> "nearest", inline |-> "nearest", behavior |-> N("auto"), isNearest |-> FALSE]).s
+                  IN
+                  [s |-> IF WebIsHtml(t, found.area, {N("input")}) /\ EditIsText(t, found.area) /\ WebPage(moved).focused = found.area THEN EditSelect(moved, found.area, 0, Len(EditTextOf(t, found.area))) ELSE moved]
+  IN IF found.area = Null THEN WebInPage(left, WebTopPage(s, s.realmId), LAMBDA t : [s |-> WebMoveFocus(t, Null)]).s ELSE WebInPage(left, found.id, Enter).s
+AutofocusNoted(s, element) ==
+  LET id == WebPageOfNode(s, element)
+      top == WebTopPage(s, id)
+      page == WebPageAt(s, top)
+      isNear == \A above \in Range(UserPagesAbove(s, id)) : NavSameOrigin(NavOriginAt(s, id), NavOriginAt(s, above))
+      next == Append(SelectSeq(page.autofocus, LAMBDA one : one # element), element)
+  IN IF id = 0 THEN s ELSE IF "scripts" \in WebPageAt(s, id).flags \/ ~(isNear \/ UserIsActive(s, id)) \/ page.isAutofocused THEN s ELSE WebInPage(SetWebPageAt(s, top, [autofocus |-> next]), top, LAMBDA t : [s |-> WebFrameLater(t)]).s
+AutofocusFlush(s, id) ==
+  LET page == WebPageAt(s, id)
+      element == page.autofocus[1]
+      home == WebPageOfNode(s, element)
+      rest == SetWebPageAt(s, id, [autofocus |-> Tail(page.autofocus)])
+      docs == [i \in DOMAIN UserPagesAbove(s, home) |-> WebPageAt(s, UserPagesAbove(s, home)[i]).document] \o <<>>
+      hasTarget == \E i \in DOMAIN docs : WebFlag(s, docs[i], "isIndicating")
+      area == WebFocusArea(s, element)
+      done == SetWebPageAt(s, id, [autofocus |-> <<>>, isAutofocused |-> TRUE])
+  IN IF page.isAutofocused \/ page.autofocus = <<>> THEN s ELSE IF page.focused # Null \/ WebFlag(s, page.document, "isIndicating") THEN done
+     ELSE IF (IF home = 0 THEN TRUE ELSE WebTopPage(s, home) # id) THEN AutofocusFlush(rest, id)
+     ELSE IF SheetsWait(s, O(s, element).slots.doc, 0) > WebState(s).time THEN WebFrameLater(s) ELSE IF hasTarget \/ area = Null THEN AutofocusFlush(rest, id) ELSE WebInPage(done, WebPageOfNode(s, area), LAMBDA t : WebFocusOn(t, area, <<<<>>>>)).s
+AutofocusRun(s) == WebFold(LAMBDA acc, id : IF WebPageAt(acc, id).autofocus = <<>> \/ WebPageAt(acc, id).isClosed THEN acc ELSE AutofocusFlush(acc, id), s, [i \in DOMAIN s.realms |-> i] \o <<>>)
+WebConnectMarked(s, nodes) ==
+  LET Marks(node, name) == \E i \in DOMAIN O(s, node).slots.attrs : O(s, node).slots.attrs[i].local = name /\ O(s, node).slots.attrs[i].ns = Null
+      marked == SelectSeq(nodes, LAMBDA node : WebIs(s, node, "Element") /\ O(s, node).slots.attrs # <<>> /\ (Marks(node, N("autofocus")) \/ (WebIsHtml(s, node, {N("dialog")}) /\ Marks(node, N("open")))))
+      Step(acc, node) ==
+        LET opened == IF WebIsHtml(acc, node, {N("dialog")}) /\ WebIsOpen(acc, node) THEN DialogSetUp(acc, node) ELSE acc IN
+        IF ~WebIsConnected(acc, node) THEN acc ELSE IF WebHasAttr(acc, node, N("autofocus")) THEN AutofocusNoted(opened, node) ELSE opened
+  IN IF marked = <<>> THEN s ELSE WebFold(Step, s, marked)
 WebFlatParent(s, node) ==
   LET slot == WebLink(s, node, "assigned")
       parent == WebLink(s, node, "parent")
@@ -48050,14 +49128,15 @@ WebIsFocusable(s, element) ==
       isIndexed == text # Absent /\ LET n == WebParseInteger(text) IN n # Absent /\ n.k = "int"
       isNative == CASE WebIsLink(s, element) -> WebLinkHref(s, element) # Absent
                     [] WebIsHtml(s, element, {N("input")}) -> WebLower(WebAttrOr(s, element, N("type"), N("text"))) # N("hidden")
-                    [] WebIsHtml(s, element, {N("button"), N("select"), N("textarea"), N("iframe")}) -> TRUE
+                    [] WebIsHtml(s, element, {N("button"), N("select"), N("textarea"), N("iframe"), N("dialog")}) -> TRUE
                     [] WebIsHtml(s, element, {N("summary")}) -> Val(HTMLOrSVGOrMathMLElement_get_tabIndex(s, element)) = IntV(0)
                     [] OTHER -> WebIsEditingHost(s, element)
-  IN (isIndexed \/ isNative) /\ ~WebIsBlocked(s, element) /\ ~WebIsDisabled(s, element) /\ WebIsRendered(s, element) /\ ~WebIsInert(s, element)
+  IN (isIndexed \/ isNative) /\ ~WebIsBlocked(s, element) /\ ~WebIsDisabled(s, element) /\ (IF WebIsHtml(s, element, {N("area")}) THEN MapIsShown(s, element) ELSE WebIsRendered(s, element)) /\ ~WebIsInert(s, element) /\ (WebIsHtml(s, element, {N("area")}) \/ FocusIsVisible(s, element))
+FocusIsVisible(s, element) == LET ready == CssReady(s, element) IN CssComputed(ready.s, ready.cx, LayoutTarget(element), N("visibility")) = N("visible")
 WebDelegates(s, element) == LET shadow == WebShadowOf(s, element) IN shadow # Null /\ O(s, shadow).slots.delegates = True
 WebFocusArea(s, element) ==
   LET shadow == WebShadowOf(s, element) IN
-  IF WebDelegates(s, element) THEN IF WebPage(s).focused # Null /\ WebIsIncludingAncestor(s, shadow, WebPage(s).focused) THEN Null ELSE WebFocusDelegate(s, shadow)
+  IF WebDelegates(s, element) THEN IF WebFocusedOf(s, element) # Null /\ WebIsIncludingAncestor(s, shadow, WebFocusedOf(s, element)) THEN WebFocusedOf(s, element) ELSE WebFocusDelegate(s, shadow)
   ELSE IF WebIsFocusable(s, element) THEN element ELSE Null
 WebFocusDelegate(s, shadow) ==
   LET nodes == SelectSeq(WebInclusiveDescendants(s, shadow), LAMBDA x : WebIs(s, x, "Element"))
@@ -48066,34 +49145,98 @@ WebFocusDelegate(s, shadow) ==
   IN IF marked # <<>> THEN WebFocusArea(s, marked[1]) ELSE IF areas # <<>> THEN WebFocusArea(s, areas[1]) ELSE Null
 WebFireFocus(s, target, type, related, bubbles) ==
   WebFireWith(s, target, "FocusEvent", type, [relatedTarget |-> related, bubbles |-> bubbles, composed |-> True, view |-> Intrinsic(s, "GlobalObject")]).s
+FocusAbove(s, id) ==
+  LET container == WebPageAt(s, id).container
+      outer == IF container = Null THEN 0 ELSE WebPageOfNode(s, container)
+  IN <<[id |-> id, node |-> Null]>> \o (IF outer = 0 THEN <<>> ELSE <<[id |-> outer, node |-> container]>> \o FocusAbove(s, outer))
+FocusChain(s, id, node) == (IF node = Null THEN <<>> ELSE <<[id |-> id, node |-> node]>>) \o FocusAbove(s, id)
+FocusNow(s, top) == IF top = 0 THEN <<>> ELSE LET at == UserFocus(s, top) IN FocusChain(s, at.id, at.focused)
+FocusOuter(chain) == IF chain = <<>> THEN Null ELSE chain[Len(chain)].node
+FocusBlurred(s, chain, to) ==
+  LET Tell(acc, i) ==
+        LET entry == chain[i]
+            related == IF i = Len(chain) /\ entry.node # Null THEN to ELSE Null
+            Blur(t) == [s |-> IF entry.node = Null THEN WebFireFocus(t, WebWindowAt(t, entry.id), N("blur"), Null, False)
+                              ELSE WebFireFocus(WebFireFocus(WebChangeOnBlur(t, entry.node), entry.node, N("blur"), related, False), entry.node, N("focusout"), related, True)]
+        IN IF WebPageAt(acc, entry.id).isClosed THEN acc ELSE WebInPage(acc, entry.id, Blur).s
+  IN WebFold(Tell, s, [i \in DOMAIN chain |-> i] \o <<>>)
+FocusGained(s, chain, top, from) ==
+  LET Tell(acc, i) ==
+        LET entry == chain[Len(chain) + 1 - i]
+            related == IF i = 1 /\ entry.node # Null THEN from ELSE Null
+            placed == IF entry.node = Null THEN acc.s ELSE SetWebPageAt(acc.s, entry.id, [focused |-> entry.node])
+            now == FocusNow(placed, top)
+            HasLeft(t) == WebPageAt(t, entry.id).isClosed \/ FocusNow(t, top) # now
+            Focus(t) ==
+              LET told == WebFireFocus(t, IF entry.node = Null THEN WebWindowAt(t, entry.id) ELSE entry.node, N("focus"), related, False)
+              IN [s |-> IF entry.node = Null \/ HasLeft(told) THEN told ELSE WebFireFocus(told, entry.node, N("focusin"), related, True)]
+            done == WebInPage(placed, entry.id, Focus).s
+        IN IF acc.isOver THEN acc ELSE [s |-> done, isOver |-> HasLeft(done)]
+  IN WebFold(Tell, [s |-> s, isOver |-> FALSE], [i \in DOMAIN chain |-> i] \o <<>>).s
 WebMoveFocus(s, to) ==
-  LET from == WebPage(s).focused
+  LET id == s.realmId
+      top == WebTopPage(s, id)
+      was == FocusNow(s, top)
+      goal == FocusChain(s, id, to)
+      least == LayoutMin(Len(was), Len(goal))
+      same == CHOOSE k \in 0..least : (\A i \in 0..(k - 1) : was[Len(was) - i] = goal[Len(goal) - i]) /\ (k = least \/ (IF k = least THEN TRUE ELSE was[Len(was) - k] # goal[Len(goal) - k]))
+      old == SubSeq(was, 1, Len(was) - same)
+      new == SubSeq(goal, 1, Len(goal) - same)
       nav == NaviOf(s)
-      s1 == SetWebPage(IF nav = Null THEN s ELSE NaviSet(s, nav, [isFocusMoved |-> TRUE]), [focused |-> Null])
-      s2 == IF from = Null THEN s1 ELSE WebFireFocus(WebChangeOnBlur(s1, from), from, N("blur"), to, False)
-      s3 == IF from = Null THEN s2 ELSE WebFireFocus(s2, from, N("focusout"), to, True)
-      s4 == WebFocusFrame(SetWebPage(s3, [focused |-> to]), TRUE)
-      s5 == WebFireFocus(s4, to, N("focus"), from, False)
-  IN IF from = to THEN s ELSE IF WebPage(s3).focused # Null THEN s3 ELSE IF to = Null THEN WebFocusFrame(s3, FALSE)
-     ELSE IF WebPage(s5).focused # to THEN s5 ELSE WebFireFocus(s5, to, N("focusin"), from, True)
-WebFocusFrame(s, isFocused) ==
-  LET container == WebPage(s).container IN
-  IF container = Null THEN s ELSE
-  EnterRealm(WebFocusFrame(SetWebPage(EnterRealm(s, WebPageOfNode(s, container)), [focused |-> IF isFocused THEN container ELSE Null]), isFocused), s.realmId)
-WebChangeOnBlur(s, element) == s
+      noted == IF nav = Null THEN s ELSE NaviSet(s, nav, [isFocusMoved |-> TRUE])
+      cleared == WebFold(LAMBDA acc, entry : SetWebPageAt(acc, entry.id, [focused |-> Null]), SetWebState(noted, [isFocusing |-> TRUE]), old)
+      blurred == FocusBlurred(cleared, old, FocusOuter(new))
+      quiet == WebFold(LAMBDA acc, entry : IF entry.node = Null THEN acc ELSE SetWebPageAt(acc, entry.id, [focused |-> entry.node]), cleared, new)
+  IN IF was = goal THEN s ELSE IF WebState(s).front # top THEN quiet
+     ELSE IF FocusNow(blurred, top) # SubSeq(was, Len(old) + 1, Len(was)) \/ WebPageAt(blurred, id).isClosed THEN blurred ELSE FocusGained(blurred, new, top, FocusOuter(old))
+FocusFront(s, top) ==
+  LET front == WebState(s).front
+      left == IF front = 0 THEN s ELSE IF WebPageAt(s, front).isClosed THEN s ELSE FocusBlurred(s, FocusNow(s, front), Null)
+      moved == SetWebState(left, [front |-> top])
+  IN IF front = top THEN s ELSE IF top = 0 THEN moved ELSE IF WebPageAt(moved, top).isClosed THEN moved ELSE FocusGained(moved, FocusNow(moved, top), top, Null)
+FocusBehind(s, gone) ==
+  LET opener == WebPageAt(s, gone).opener
+      from == IF opener = Null THEN 0 ELSE WebPageOf(s, opener)
+      opens == SelectSeq([id \in DOMAIN s.realms |-> id] \o <<>>, LAMBDA id : LET page == WebPageAt(s, id) IN ~page.isClosed /\ page.worker = Absent /\ page.container = Null)
+      next == IF from # 0 /\ (IF from = 0 THEN FALSE ELSE ~WebPageAt(s, from).isClosed) THEN WebTopPage(s, from) ELSE IF opens = <<>> THEN 0 ELSE opens[Len(opens)]
+  IN IF WebState(s).front # gone THEN s ELSE IF next = 0 THEN SetWebState(s, [front |-> 0]) ELSE FocusSoon(s, next)
+FocusSoon(s, top) == WebInPage(s, top, LAMBDA t : WebAddTimer(t, NumFromInt(0), [kind |-> "front", top |-> top])).s
 HTMLOrSVGOrMathMLElement_focus(s, this, a) == WebInPage(s, WebPageOfNode(s, this), LAMBDA t : WebFocusOn(t, this, a))
 WebFocusOn(s, this, a) ==
   LET area == IF WebIsActive(s, WebRootHost(s, this)) THEN WebFocusArea(s, this) ELSE Null
-      isShown == ~("focusVisible" \in DOMAIN a[1] /\ a[1]["focusVisible"] = False)
-  IN Ok(IF area = Null THEN s ELSE WebMoveFocus(SetWebState(s, [isFocusShown |-> isShown]), area), Undefined)
+      now == WebPage(s).focused
+      isShown == IF "focusVisible" \in DOMAIN a[1] THEN a[1]["focusVisible"] # False ELSE now = Null \/ WebState(s).isFocusShown \/ EditIsText(s, area) \/ WebIsEditingHost(s, area)
+      frame == IF area = Null THEN 0 ELSE WebFrameOf(s, area)
+      noted == SetWebPage(SetWebState(s, [isFocusShown |-> isShown]), [startAt |-> area])
+      isStill == IF "preventScroll" \in DOMAIN a[1] THEN a[1]["preventScroll"] = True ELSE FALSE
+      Shown(state) == IF isStill \/ WebPage(state).focused # area THEN state ELSE ViewShow(state, area, [block |-> "nearest", inline |-> "nearest", behavior |-> N("auto"), isNearest |-> FALSE]).s
+  IN Ok(IF area = Null THEN s ELSE IF area = now /\ frame = 0 THEN Shown(s) ELSE IF frame # 0 THEN WebInPage(noted, frame, LAMBDA t : [s |-> WebMoveFocus(t, Null)]).s ELSE WebFocusSelects(Shown(WebMoveFocus(noted, area)), area), Undefined)
+WebFocusSelects(s, area) ==
+  LET doc == O(s, area).slots.doc
+      selected == WebPage(s).selected
+      isHost == WebIsEditingHost(s, area)
+      isWithin == IF selected = Null THEN FALSE ELSE WebIsInclusiveAncestor(s, area, O(s, selected).slots.start.node)
+      texts == SelectSeq(WebDescendants(s, area), LAMBDA node : WebIs(s, node, "Text"))
+      selection == WebSelection(s)
+      point == IF ~isHost THEN <<O(s, area).slots.parent, IntV(WebIndex(s, area))>> ELSE IF texts = <<>> THEN <<area, IntV(0)>> ELSE <<texts[1], IntV(0)>>
+  IN IF WebPage(s).focused # area \/ (~isHost /\ ~EditIsText(s, area)) \/ (isHost /\ isWithin) \/ WebRoot(s, area) # doc THEN s ELSE Selection_collapse(selection.s, Val(selection), point).s
 HTMLOrSVGOrMathMLElement_blur(s, this, a) == WebInPage(s, WebPageOfNode(s, this), LAMBDA t : WebBlurOn(t, this))
 WebBlurOn(s, this) ==
   LET from == WebPage(s).focused
       isMine == from # Null /\ (from = this \/ (WebDelegates(s, this) /\ WebIsIncludingAncestor(s, WebShadowOf(s, this), from)))
-  IN Ok(IF isMine THEN WebMoveFocus(s, Null) ELSE s, Undefined)
-Window_focus(s, this, a) == Ok(s, Undefined)
+  IN Ok(IF isMine THEN WebInPage(s, WebTopPage(s, s.realmId), LAMBDA t : [s |-> WebMoveFocus(t, Null)]).s ELSE s, Undefined)
+Window_focus(s, this, a) ==
+  LET id == WebPageOf(s, this)
+      top == WebTopPage(s, id)
+      moved == IF \E entry \in Range(FocusNow(s, top)) : entry.id = id THEN s ELSE WebInPage(s, id, LAMBDA t : [s |-> WebMoveFocus(t, Null)]).s
+  IN Ok(IF WebPageAt(s, id).isClosed THEN s ELSE IF top = id /\ WebState(s).front # id THEN FocusSoon(s, id) ELSE moved, Undefined)
 Window_blur(s, this, a) == Ok(s, Undefined)
-Document_hasFocus(s, this, a) == Ok(s, Bool(WebIsActive(s, this)))
+Document_hasFocus(s, this, a) ==
+  LET id == WebPageOf(s, this) IN Ok(s, Bool(id # 0 /\ WebIsActive(s, this) /\ (\E entry \in Range(FocusNow(s, WebState(s).front)) : entry.id = id)))
+FocusFixed(s) ==
+  LET IsLost(id) == LET page == WebPageAt(s, id) IN IF page.isClosed \/ page.focused = Null THEN FALSE ELSE ~WebIsFocusable(s, page.focused) /\ ~FocusIsSummed(s, page.focused)
+      lost == SelectSeq([id \in DOMAIN s.realms |-> id] \o <<>>, IsLost)
+  IN IF WebState(s).isFocusing THEN WebFold(LAMBDA acc, id : SetWebPageAt(acc, id, [focused |-> Null]), s, lost) ELSE s
 WebFocusRemoved(s, node) ==
   LET id == IF WebPageOfNode(s, node) = 0 THEN s.realmId ELSE WebPageOfNode(s, node)
       focused == WebPageAt(s, id).focused
@@ -48109,7 +49252,7 @@ WebMatchesFocus(s, node) ==
   LET focused == WebFocusedOf(s, node) IN
   focused # Null /\ (focused = node \/ (WebShadowOf(s, node) # Null /\ WebIsIncludingAncestor(s, WebShadowOf(s, node), focused)))
 WebHoldsFocus(s, node) == WebFocusedOf(s, node) # Null /\ WebHoldsFlat(s, node, WebFocusedOf(s, node))
-WebHoldsFlat(s, node, below) == IF below = Null THEN FALSE ELSE below = node \/ WebHoldsFlat(s, node, WebFlatParent(s, below))
+WebHoldsFlat(s, node, below) == IF below = Null THEN FALSE ELSE below = node \/ (~LayoutIsTop(s, below) /\ WebHoldsFlat(s, node, WebFlatParent(s, below)))
 HTMLElement_get_innerText(s, this) ==
   IF WebIsRendered(s, this) THEN TextRendered(s, this) ELSE Node_get_textContent(s, this)
 HTMLElement_get_outerText(s, this) == HTMLElement_get_innerText(s, this)
@@ -48182,14 +49325,14 @@ WebOpenPage(s, container, opener, name) ==
       id == Len(s1.realms)
       cell == WebPageCell(s1, id)
       flags == NavContainerFlags(s, container)
-      s2 == SetO(s1, cell, [O(s1, cell) EXCEPT !.slots = [container |-> container, opener |-> opener, name |-> name, born |-> WebState(s).time, was |-> container, flags |-> flags, csp |-> WebPage(s).csp, isOpened |-> container = Null,
+      s2 == SetO(s1, cell, [O(s1, cell) EXCEPT !.slots = [container |-> container, opener |-> opener, name |-> name, born |-> WebState(s).time, was |-> container, flags |-> flags, policy |-> PolicyFrom(s, container), csp |-> WebPage(s).csp, isOpened |-> container = Null,
                                                     isSecure |-> WebIsSecure(s), first |-> IF container = Null THEN 0 ELSE SelectSeq(WebHistoryOf(s), LAMBDA x : x.doc = WebPage(s).document)[1].step,
                                                     origin |-> IF "origin" \in flags THEN NavOpaque(id) ELSE WebPage(s).origin, domain |-> IF "origin" \in flags THEN Absent ELSE WebPage(s).domain] @@ WebPageStart])
       doc == WebNewPageDocument(EnterRealm(s2, id), N("about:blank"))
       html == WebUnder(SetSlots(doc.s, doc.v, [mode |-> "quirks"]), doc.v, doc.v, N("html"))
       head == WebUnder(html.s, doc.v, html.v, N("head"))
       body == WebUnder(head.s, doc.v, html.v, N("body"))
-  IN [s |-> NavLook(SetWebState(EnterRealm(IF WebIsSecure(s) THEN body.s ELSE WebHideSecure(body.s), s.realmId), [hasFrames |-> TRUE])), v |-> id]
+  IN [s |-> NavLook(SetWebState(EnterRealm(UserGiven(IF WebIsSecure(s) THEN body.s ELSE WebHideSecure(body.s)), s.realmId), [hasFrames |-> TRUE])), v |-> id]
 WebFrameOf(s, element) == LET slots == O(s, element).slots IN IF "frame" \in DOMAIN slots THEN slots.frame ELSE 0
 WebFrames(s, doc) ==
   IF ~WebState(s).hasFrames THEN <<>>
@@ -49238,6 +50381,10 @@ WebStepBuiltin(s, f, m, this, args, nt) ==
       v == Arg(args, 1)
       Finished(state) == Ok(state, Undefined)
   IN CASE m = "nothing" -> Ok(s, Undefined)
+       [] m = "fontReady" -> Finished(FontNext(s, data))
+       [] m = "fontFailed" -> Finished(FontPromised(s, O(s, data).slots.capability.reject, v))
+       [] m = "observed" -> ObservedTrap(s, this, data, args)
+       [] m = "userActs" -> UserAsked(s, v)
        [] m = "moduleFailed" -> Finished(WebReport(s, v))
        [] m = "metaResolve" -> ScriptMetaResolve(s, data, v)
        [] m = "naviKept" -> Finished(NaviKept(s, data))
@@ -49467,6 +50614,63 @@ ReadableStreamBYOBRequest_respond(s, this, a) ==
 ReadableStreamBYOBRequest_respondWithNewView(s, this, a) ==
   IF Slots(s, this).controller = Undefined THEN ThrowTypeError(s) ELSE IF IsDetachedBuffer(s, O(s, a[1]).slots.buffer) THEN ThrowTypeError(s)
   ELSE ByteRespondWith(s, Slots(s, this).controller, a[1])
+ObservedMake(s, owner, type) ==
+  LET inner == CreateArrayFromList(s, <<>>)
+      handler == Alloc(inner.s, MakeObject(Null, "ordinary", [items |-> <<>>, owner |-> owner, t |-> type]))
+      Trapped(t, trap) == LET f == WebStep(t, "observed", trap[1]) IN CreateDataProperty(f.s, handler.v, trap[2], f.v).s
+  IN ProxyCreate(WebFold(Trapped, handler.s, ObservedTraps), Val(inner), handler.v)
+ObservedItems(s, array) == O(s, O(s, array).slots.handler).slots.items
+ObservedResize(s, handler, length) ==
+  LET whole == ToUint32(s, length)
+      number == ToNumber(whole.s, length)
+      items == O(number.s, handler).slots.items
+      isShorter == ~NumLess(NumFromInt(Len(items)), Val(whole).value)
+  IN IF IsAbrupt(whole) THEN whole ELSE IF IsAbrupt(number) THEN number
+     ELSE IF NumSubtract(Val(whole).value, Val(number).value) # PosZero THEN ThrowError(number.s, "RangeError")
+     ELSE IF ~isShorter THEN Ok(number.s, False) ELSE Ok(SetSlots(number.s, handler, [items |-> SubSeq(items, 1, NumToInt(Val(whole).value))]), True)
+ObservedPut(s, handler, index, v) ==
+  LET slots == O(s, handler).slots
+      item == WebConvert(s, v, slots.t)
+      items == O(item.s, handler).slots.items
+  IN IF index > Len(slots.items) THEN Ok(s, False) ELSE IF IsAbrupt(item) THEN item
+     ELSE IF ~CssIsConstructed(item.s, slots.owner, Val(item)) THEN WebThrow(item.s, "NotAllowedError")
+     ELSE Ok(SetSlots(item.s, handler, [items |-> IF index = Len(items) THEN Append(items, Val(item)) ELSE [items EXCEPT ![index + 1] = Val(item)]]), True)
+ObservedFill(s, array, list) ==
+  LET handler == O(s, array).slots.handler
+      Put(r, v) == IF IsAbrupt(r) THEN r ELSE ObservedPut(r.s, handler, Len(O(r.s, handler).slots.items), v)
+      filled == WebFold(Put, Ok(SetSlots(s, handler, [items |-> <<>>]), True), list)
+  IN IF IsAbrupt(filled) THEN filled ELSE Ok(filled.s, Undefined)
+ObservedTrap(s, handler, trap, args) ==
+  LET target == args[1]
+      key == Arg(args, 2)
+      items == O(s, handler).slots.items
+      isLength == key = SV("length")
+      isIndex == IsArrayIndex(key)
+      index == IF Len(key.value) > 9 THEN Len(items) + 1 ELSE NumToInt(StrToNum(key.value))
+      isThere == index < Len(items)
+      described == ToPropertyDescriptor(s, Arg(args, 3))
+      desc == Val(described)
+      own == GetOwnProperty(s, target, key)
+      keys == OwnPropertyKeys(s, target)
+      isFixed == IF isLength THEN desc.configurable = True \/ desc.enumerable = True ELSE desc.configurable = False \/ desc.enumerable = False
+  IN CASE trap = "preventExtensions" -> Ok(s, False)
+       [] trap = "ownKeys" -> CreateArrayFromList(keys.s, [i \in DOMAIN items |-> Str(NumToString(NumFromInt(i - 1)))] \o Val(keys))
+       [] trap = "defineProperty" ->
+            IF IsAbrupt(described) THEN described ELSE IF ~isLength /\ ~isIndex THEN DefineOwnProperty(described.s, target, key, desc)
+            ELSE IF IsAccessorDescriptor(desc) \/ isFixed \/ desc.writable = False THEN Ok(described.s, False)
+            ELSE IF desc.value = Absent THEN Ok(described.s, True)
+            ELSE IF isLength THEN ObservedResize(described.s, handler, desc.value) ELSE ObservedPut(described.s, handler, index, desc.value)
+       [] trap = "deleteProperty" ->
+            IF isLength THEN Ok(s, False) ELSE IF ~isIndex THEN Delete(s, target, key)
+            ELSE IF index # Len(items) - 1 THEN Ok(s, False) ELSE Ok(SetSlots(s, handler, [items |-> SubSeq(items, 1, index)]), True)
+       [] trap = "get" -> IF isLength THEN Ok(s, IntV(Len(items))) ELSE IF ~isIndex THEN GetV(s, target, key, Arg(args, 3)) ELSE Ok(s, IF isThere THEN items[index + 1] ELSE Undefined)
+       [] trap = "getOwnPropertyDescriptor" ->
+            IF isLength THEN FromPropertyDescriptor(s, DataDesc(IntV(Len(items)), TRUE, FALSE, FALSE))
+            ELSE IF isIndex THEN FromPropertyDescriptor(s, IF isThere THEN DataDesc(items[index + 1], TRUE, TRUE, TRUE) ELSE Absent)
+            ELSE IF IsAbrupt(own) THEN own ELSE FromPropertyDescriptor(own.s, Val(own))
+       [] trap = "has" -> IF isLength THEN Ok(s, True) ELSE IF isIndex THEN Ok(s, Bool(isThere)) ELSE HasProperty(s, target, key)
+       [] trap = "set" ->
+            IF isLength THEN ObservedResize(s, handler, Arg(args, 3)) ELSE IF isIndex THEN ObservedPut(s, handler, index, Arg(args, 3)) ELSE SetV(s, target, key, Arg(args, 3), Arg(args, 4))
 WritableIsLocked(s, stream) == Slots(s, stream).writer # Undefined
 WritableIsClosing(s, stream) == Slots(s, stream).close # Undefined \/ Slots(s, stream).closing # Undefined
 WriterAcquire(s, stream) == LET writer == WebAlloc(s, "WritableStreamDefaultWriter", <<>>) IN WriterSetUp(writer.s, writer.v, stream)
@@ -50321,7 +51525,7 @@ FormEntriesOf(s, controls, submitter, acc) ==
       type == IF WebIsHtml(s, field, {N("input")}) THEN WebInputType(s, field) ELSE <<>>
       name == WebAttrOf(s, field, N("name"))
       Entry(key, v) == [name |-> WebScalar(key), value |-> Str(WebScalar(v))]
-      point == IF type = N("image") THEN <<Entry((IF name = <<>> THEN <<>> ELSE Append(name, 46)) \o <<120>>, N("0")), Entry((IF name = <<>> THEN <<>> ELSE Append(name, 46)) \o <<121>>, N("0"))>> ELSE <<>>
+      point == IF type = N("image") THEN <<Entry((IF name = <<>> THEN <<>> ELSE Append(name, 46)) \o <<120>>, WebPointOf(s, field)[1]), Entry((IF name = <<>> THEN <<>> ELSE Append(name, 46)) \o <<121>>, WebPointOf(s, field)[2])>> ELSE <<>>
       isButton == WebIsHtml(s, field, {N("button")}) \/ type \in {N("submit"), N("image"), N("reset"), N("button")}
       isSkipped == \/ WebAncestor(s, field, {N("datalist")}) # Null \/ WebIsDisabled(s, field) \/ (isButton /\ field # submitter)
                    \/ (type \in {N("checkbox"), N("radio")} /\ ~WebFlag(s, field, "isChecked"))
@@ -51512,10 +52716,14 @@ CssPageContent(in, i, end, block, rules) ==
 CssDescriptorValue(kind, name, ts) ==
   LET table == CssDescriptorTables[kind]
       parts == CssAll(table[name], CssNoSpace(ts))
-  IN IF name \notin DOMAIN table \/ CssNoSpace(ts) = <<>> THEN Absent ELSE IF CssHasSubstitution(ts) \/ parts = Absent THEN Absent ELSE CssText(parts)
+      bare == CssTrim(ts)
+      \* A range of characters has no space within it (CSS Syntax §7.1).
+      isSpaced == name = N("unicode-range") /\ \E i \in 2..(Len(bare) - 1) : bare[i].t = "space" /\ ~CssIsChar(bare, i - 1, 44) /\ ~CssIsChar(bare, i + 1, 44)
+  IN IF name \notin DOMAIN table \/ CssNoSpace(ts) = <<>> \/ isSpaced THEN Absent ELSE IF CssHasSubstitution(ts) \/ parts = Absent THEN Absent ELSE CssText(IF name = N("font-feature-settings") THEN CssFeatures(parts) ELSE parts)
+CssDescriptorName(kind, name) == IF kind = "@font-face" /\ name = N("font-stretch") THEN N("font-width") ELSE name
 CssDescriptorRead(kind, tokens, acc) ==
   LET one == CssDeclaration(tokens, <<58>>)
-      name == WebLower(one.name)
+      name == CssDescriptorName(kind, WebLower(one.name))
       value == CssDescriptorValue(kind, name, one.value)
   IN IF one = Absent THEN acc ELSE IF value = Absent \/ (one.isImportant /\ kind # "@page") THEN acc ELSE WebStyleAddEach(acc, <<[name |-> name, value |-> value]>>, one.isImportant)
 CssDescriptors(kind, in, i, end, acc) ==
@@ -51721,7 +52929,8 @@ CssImported(s, sheet, v, rule) ==
       isNeeded == url.ok /\ found = Absent /\ CssImportDepth(s, sheet) <= 8 /\ rule.isMet
       got == SheetGet(s, url.url, [mode |-> N("no-cors"), credentials |-> N("include"), policy |-> <<>>, integrity |-> <<>>, referrer |-> WebWriteUrl(CssBaseOf(s, sheet)), destination |-> N("style")], "UTF-8", FALSE)
       resource == IF isNeeded THEN IF got.text = Absent THEN Absent ELSE [text |-> got.text] ELSE IF found = Absent THEN Absent ELSE IF found.status = 200 /\ found.type = N("text/css") THEN found ELSE Absent
-      made == CssNewSheet(IF isNeeded THEN got.s ELSE s, IF resource = Absent THEN <<>> ELSE resource.text, [ownerRule |-> v, parentSheet |-> sheet, base |-> IF url.ok THEN url.url ELSE CssBaseOf(s, sheet), href |-> IF url.ok THEN Str(WebWriteUrl(url.url)) ELSE Null, queries |-> rule.media])
+      isClean == IF isNeeded THEN got.isClean ELSE NetIsSame(WebOriginUrl(s), url.url) \/ url.url.scheme = N("data")
+      made == CssNewSheet(IF isNeeded THEN got.s ELSE s, IF resource = Absent THEN <<>> ELSE resource.text, [ownerRule |-> v, isClean |-> ~url.ok \/ isClean, parentSheet |-> sheet, base |-> IF url.ok THEN url.url ELSE CssBaseOf(s, sheet), href |-> IF url.ok THEN Str(WebWriteUrl(url.url)) ELSE Null, queries |-> rule.media])
   IN IF CssImportDepth(s, sheet) > 8 \/ ~rule.isMet THEN s ELSE SetSlots(made.s, v, [imported |-> made.v])
 CssImportDepth(s, sheet) == LET parent == O(s, sheet).slots.parentSheet IN IF parent = Null THEN 0 ELSE 1 + CssImportDepth(s, parent)
 CssOrdered(rules) ==
@@ -51730,7 +52939,7 @@ CssOrdered(rules) ==
       Fits(i) == CASE rules[i].k = "import" -> Before(i, {"import", "layers"}) [] rules[i].k = "namespace" -> Before(i, {"import", "layers", "namespace"}) [] OTHER -> TRUE
   IN ConcatMap([i \in DOMAIN rules |-> i], LAMBDA i : IF Fits(i) THEN <<rules[i]>> ELSE <<>>)
 CssNewSheet(s, text, fields) ==
-  LET made == WebAlloc(s, "CSSStyleSheet", fields @@ [rules |-> <<>>, owner |-> Null, ownerRule |-> Null, parentSheet |-> Null, href |-> Null, title |-> Null, queries |-> <<>>, isDisabled |-> FALSE, isConstructed |-> FALSE, isLocked |-> FALSE])
+  LET made == WebAlloc(s, "CSSStyleSheet", fields @@ [rules |-> <<>>, owner |-> Null, ownerRule |-> Null, parentSheet |-> Null, href |-> Null, title |-> Null, queries |-> <<>>, isClean |-> TRUE, isDisabled |-> FALSE, isConstructed |-> FALSE, isLocked |-> FALSE])
       rules == CssMakeAll(made.s, made.v, Null, CssOrdered(CssRulesOf(text)), <<>>)
   IN [s |-> SetSlots(rules.s, made.v, [rules |-> rules.v]), v |-> made.v]
 SheetGet(s, url, options, charset, isLoose) ==
@@ -51743,51 +52952,78 @@ SheetGet(s, url, options, charset, isLoose) ==
       name == CASE sent # Absent -> sent [] declared \in {"UTF-16LE", "UTF-16BE"} -> "UTF-8" [] declared # Absent -> declared [] OTHER -> charset
       isSheet == isLoose \/ (IF mime = Absent THEN FALSE ELSE MimeEssence(mime) = N("text/css"))
       isGood == IF got.r = Absent THEN FALSE ELSE got.r.status \in 200..299 /\ isSheet
-  IN [s |-> got.s, text |-> IF isGood THEN EncodingText(got.r.bytes, name) ELSE Absent, ready |-> got.ready]
+  IN [s |-> got.s, text |-> IF isGood THEN EncodingText(got.r.bytes, name) ELSE Absent, ready |-> got.ready, isClean |-> IF got.r = Absent THEN TRUE ELSE got.r.kind # "opaque"]
 SheetLoad(s, element, url, isSheet) ==
   LET doc == O(s, element).slots.doc
-      as == WebLower(WebAttrOr(s, element, N("as"), <<>>))
-      options == ScriptElementOptions(s, element)
-      mode == IF WebHasAttr(s, element, N("crossorigin")) THEN N("cors") ELSE N("no-cors")
+      isInstruction == SheetIsInstruction(s, element)
+      as == WebLower(SheetAttr(s, element, N("as"), <<>>))
+      options == IF isInstruction THEN [credentials |-> N("include"), policy |-> <<>>, integrity |-> <<>>, referrer |-> N("about:client"), destination |-> N("style")] ELSE ScriptElementOptions(s, element)
+      mode == IF ~isInstruction /\ WebHasAttr(s, element, N("crossorigin")) THEN N("cors") ELSE N("no-cors")
       asked == [options EXCEPT !.credentials = IF mode = N("cors") THEN @ ELSE N("include"), !.destination = IF isSheet THEN N("style") ELSE IF as = N("fetch") THEN <<>> ELSE as]
       isLoose == ~isSheet \/ (O(s, doc).slots.mode = "quirks" /\ NetIsSame(WebOriginUrl(s), url))
       got == SheetGet(s, url, [mode |-> mode] @@ asked, WebSlotOr(s, doc, "charset", "UTF-8"), isLoose)
       parser == MarkupParser(s, doc)
       isParsing == isSheet /\ O(s, doc).slots.readiness = "loading" /\ (IF parser = Absent THEN TRUE ELSE parser.nesting = 0)
-      kept == IF isSheet THEN SetSlots(got.s, element, [fetched |-> [url |-> WebWriteUrl(url), text |-> got.text, ready |-> got.ready]]) ELSE got.s
+      next == WebNextId(got.s)
+      kept == IF isSheet THEN SetSlots(next.s, element, [fetched |-> [url |-> WebWriteUrl(url), text |-> got.text, ready |-> got.ready, id |-> next.v, isClean |-> got.isClean]]) ELSE next.s
+      wait == [type |-> "sheet", id |-> next.v]
       s1 == IF isParsing THEN SetSlots(kept, doc, [sheetsReady |-> SheetsWait(kept, doc, got.ready)]) ELSE kept
-      task == [kind |-> "fire", element |-> element, type |-> IF got.text = Absent THEN N("error") ELSE N("load")]
-  IN WebAddTimer(SetWebPage(s1, [delays |-> WebPage(s1).delays \cup {element}]), NumFromInt(got.ready - WebState(s).time), task).s
+      task == [kind |-> "sheet", element |-> element, wait |-> wait, isSheet |-> isSheet, type |-> IF got.text = Absent THEN N("error") ELSE N("load")]
+  IN WebAddTimer(SetWebPage(s1, [delays |-> WebPage(s1).delays \cup {wait}]), NumFromInt(got.ready - WebState(s).time), task).s
+SheetArrived(s, task) ==
+  LET isCurrent == ~task.isSheet \/ (WebIsConnected(s, task.element) /\ N("stylesheet") \in SheetRels(s, task.element) /\ WebSlotOr(s, task.element, "fetched", Absent).id = task.wait.id)
+      s1 == IF isCurrent /\ ~SheetIsInstruction(s, task.element) THEN WebFire(s, task.element, task.type).s ELSE s
+  IN SetWebPage(s1, [delays |-> WebPage(s1).delays \ {task.wait}])
 SheetsWait(s, doc, ready) == LET sheets == WebSlotOr(s, doc, "sheetsReady", 0) IN IF sheets > ready THEN sheets ELSE ready
 SheetFetched(s, element, url) ==
   LET kept == WebSlotOr(s, element, "fetched", Absent) IN
-  IF kept = Absent THEN Absent ELSE IF kept.url = WebWriteUrl(url) /\ kept.ready <= WebState(s).time THEN kept.text ELSE Absent
+  IF kept = Absent THEN Absent ELSE IF kept.url = WebWriteUrl(url) /\ kept.ready <= WebState(s).time /\ kept.text # Absent THEN kept ELSE Absent
+SheetIsInstruction(s, node) == WebIs(s, node, "ProcessingInstruction")
+SheetAttr(s, node, name, default) ==
+  LET map == PiMap(s, node)
+      i == PiAt(map, name)
+  IN IF ~SheetIsInstruction(s, node) THEN WebAttrOr(s, node, name, default) ELSE IF i = 0 THEN default ELSE map[i][2]
+SheetRels(s, node) == IF SheetIsInstruction(s, node) THEN {N("stylesheet")} \cup (IF SheetAttr(s, node, N("alternate"), <<>>) = N("yes") THEN {N("alternate")} ELSE {}) ELSE WebRels(s, node)
+SheetIsNamed(s, pi) ==
+  LET parent == O(s, pi).slots.parent
+  IN O(s, pi).slots.piTarget = N("xml-stylesheet") /\ (IF parent = Null THEN FALSE ELSE WebIs(s, parent, "Document") /\ SheetLeads(s, O(s, pi).slots.prev))
+SheetLeads(s, node) == IF node = Null THEN TRUE ELSE IF WebIs(s, node, "Element") THEN FALSE ELSE SheetLeads(s, O(s, node).slots.prev)
+SheetInstruct(s, pi) ==
+  LET url == WebEncodingParse(s, O(s, pi).slots.doc, SheetAttr(s, pi, N("href"), <<>>))
+      isWanted == SheetIsNamed(s, pi) /\ SheetAttr(s, pi, N("href"), <<>>) # <<>> /\ url.ok /\ SheetAttr(s, pi, N("type"), N("text/css")) \in {<<>>, N("text/css")} /\ (N("alternate") \in SheetRels(s, pi) => SheetAttr(s, pi, N("title"), <<>>) # <<>>)
+      Loaded(t) == [s |-> SheetLoad(WebPrefer(t, pi), pi, url.url, TRUE)]
+  IN IF WebPageOfNode(s, pi) = 0 \/ ~isWanted THEN s ELSE IF WebTextAt(url.url) # Absent THEN WebPrefer(s, pi) ELSE WebInPage(s, WebPageOfNode(s, pi), Loaded).s
 CssSource(s, element) ==
-  LET rels == Range(WebSplit(WebLower(WebAttrOr(s, element, N("rel"), <<>>)), 1, 1, <<>>))
-      type == WebLower(WebAttrOr(s, element, N("type"), N("text/css")))
-      href == WebAttrOr(s, element, N("href"), <<>>)
+  LET rels == SheetRels(s, element)
+      type == WebLower(SheetAttr(s, element, N("type"), N("text/css")))
+      href == SheetAttr(s, element, N("href"), <<>>)
       url == WebEncodingParse(s, O(s, element).slots.doc, href)
       resource == WebTextAt(url.url)
       sent == SheetFetched(s, element, url.url)
-      isInline == ~WebIsHtml(s, element, {N("link")})
-      Text(text, base, link) == [nodes |-> WebChildren(s, element), text |-> text, base |-> base, href |-> link, media |-> WebAttrOr(s, element, N("media"), <<>>)]
+      isInstruction == SheetIsInstruction(s, element)
+      isInline == ~isInstruction /\ ~WebIsHtml(s, element, {N("link")})
+      isDisabled == ~isInstruction /\ WebHasAttr(s, element, N("disabled"))
+      isNear == NetIsSame(WebOriginUrl(s), url.url) \/ url.url.scheme \in {N("data"), N("blob")}
+      Text(text, base, link) == [nodes |-> WebChildren(s, element), text |-> text, base |-> base, href |-> link, media |-> SheetAttr(s, element, N("media"), <<>>), isClean |-> TRUE]
   IN CASE ~WebIsConnected(s, element) \/ type \notin {<<>>, N("text/css")} -> Absent
        [] isInline -> Text(WebChildText(s, element), WebBaseUrl(s, O(s, element).slots.doc), Null)
-       [] N("stylesheet") \notin rels \/ href = <<>> \/ ~url.ok \/ WebHasAttr(s, element, N("disabled")) \/ (N("alternate") \in rels /\ WebAttrOr(s, element, N("title"), <<>>) = <<>>) -> Absent
-       [] resource = Absent -> IF sent = Absent THEN Absent ELSE Text(sent, url.url, Str(WebWriteUrl(url.url)))
+       [] N("stylesheet") \notin rels \/ href = <<>> \/ ~url.ok \/ isDisabled \/ (N("alternate") \in rels /\ SheetAttr(s, element, N("title"), <<>>) = <<>>) \/ (isInstruction /\ ~SheetIsNamed(s, element)) -> Absent
+       [] resource = Absent -> IF sent = Absent THEN Absent ELSE [Text(sent.text, url.url, Str(WebWriteUrl(url.url))) EXCEPT !.isClean = sent.isClean]
        [] resource.status # 200 \/ resource.type # N("text/css") -> Absent
-       [] OTHER -> Text(resource.text, url.url, Str(WebWriteUrl(url.url)))
-CssSheetOf(s, element) ==
-  LET source == CssSource(s, element)
+       [] OTHER -> [Text(resource.text, url.url, Str(WebWriteUrl(url.url))) EXCEPT !.isClean = isNear]
+CssSheetOf(from, element) ==
+  LET source == CssSource(from, element)
+      s == IF source = Absent THEN from ELSE WebPrefer(from, element)
       old == WebSlotOr(s, element, "sheetSource", Absent)
-      title == WebAttrOr(s, element, N("title"), <<>>)
+      title == SheetAttr(s, element, N("title"), <<>>)
       isEnabled == title = <<>> \/ WebIsShadowRoot(s, WebRoot(s, element)) \/ WebFlag(s, element, "isEnabled") \/ WebSlotOr(s, O(s, element).slots.doc, "preferred", <<>>) = title
-      made == CssNewSheet(s, source.text, [isDisabled |-> ~isEnabled, owner |-> element, base |-> source.base, href |-> source.href, title |-> IF title = <<>> \/ WebIsShadowRoot(s, WebRoot(s, element)) THEN Null ELSE Str(title), queries |-> CssMediaQueries(CssTokensOf(source.media))])
+      made == CssNewSheet(s, source.text, [isDisabled |-> ~isEnabled, owner |-> element, base |-> source.base, href |-> source.href, title |-> IF title = <<>> \/ WebIsShadowRoot(s, WebRoot(s, element)) THEN Null ELSE Str(title), isClean |-> source.isClean, queries |-> CssMediaQueries(CssTokensOf(source.media))])
       dropped == IF old = Absent THEN s ELSE SetSlots(s, O(s, element).slots.sheet, [owner |-> Null])
-  IN IF source = Absent THEN [s |-> IF old = Absent THEN s ELSE SetSlots(dropped, element, [sheet |-> Null, sheetSource |-> Absent]), v |-> Null]
+  IN IF WebIs(s, element, "ProcessingInstruction") /\ source = Absent /\ old = Absent THEN [s |-> s, v |-> Null]
+     ELSE IF source = Absent THEN [s |-> IF old = Absent THEN s ELSE SetSlots(dropped, element, [sheet |-> Null, sheetSource |-> Absent]), v |-> Null]
      ELSE IF old = source THEN [s |-> s, v |-> O(s, element).slots.sheet]
      ELSE [s |-> SetSlots(IF old = Absent THEN made.s ELSE SetSlots(made.s, O(s, element).slots.sheet, [owner |-> Null]), element, [sheet |-> made.v, sheetSource |-> source]), v |-> made.v]
-CssOwners(s, root) == SelectSeq(WebDescendants(s, root), LAMBDA node : O(s, node).slots.iface \in {"HTMLStyleElement", "HTMLLinkElement", "SVGStyleElement"} /\ ~WebFlag(s, node, "isOpen") /\ ~WebFlag(s, node, "isRefused") /\ (WebIsHtml(s, node, {N("style"), N("link")}) \/ SvgIs(s, node, {N("style")})))
+CssOwners(s, root) == SelectSeq(WebDescendants(s, root), LAMBDA node : O(s, node).slots.iface \in {"HTMLStyleElement", "HTMLLinkElement", "SVGStyleElement", "ProcessingInstruction"} /\ ~WebFlag(s, node, "isOpen") /\ ~WebFlag(s, node, "isRefused") /\ (WebIs(s, node, "ProcessingInstruction") \/ WebIsHtml(s, node, {N("style"), N("link")}) \/ SvgIs(s, node, {N("style")})))
 CssSheetsFrom(s, owners, acc) ==
   IF owners = <<>> THEN [s |-> s, v |-> acc] ELSE LET one == CssSheetOf(s, Head(owners)) IN CssSheetsFrom(one.s, Tail(owners), IF one.v = Null THEN acc ELSE Append(acc, one.v))
 CssSheets(s, root) == CssSheetsFrom(s, CssOwners(s, root), <<>>)
@@ -51797,21 +53033,26 @@ StyleSheetList_count(s, this) == Len(CssSheets(s, O(s, this).slots.root).v)
 StyleSheetList_at(s, this, i) == LET sheets == CssSheets(s, O(s, this).slots.root) IN Ok(sheets.s, sheets.v[i + 1])
 StyleSheetList_get_length(s, this) == Ok(s, IntV(StyleSheetList_count(s, this)))
 DocumentOrShadowRoot_get_adoptedStyleSheets(s, this) ==
-  LET made == CreateArrayFromList(s, <<>>) IN IF "adopted" \in DOMAIN O(s, this).slots THEN Ok(s, O(s, this).slots.adopted) ELSE Ok(SetSlots(made.s, this, [adopted |-> Val(made)]), Val(made))
+  LET made == ObservedMake(s, this, [k |-> "interface", name |-> "CSSStyleSheet"]) IN IF "adopted" \in DOMAIN O(s, this).slots THEN Ok(s, O(s, this).slots.adopted) ELSE Ok(SetSlots(made.s, this, [adopted |-> Val(made)]), Val(made))
 CssIsConstructed(s, root, sheet) == LET slots == O(s, sheet).slots IN slots.isConstructed /\ slots.owned = (IF WebIs(s, root, "Document") THEN root ELSE O(s, root).slots.doc)
 DocumentOrShadowRoot_set_adoptedStyleSheets(s, this, v) ==
-  LET made == CreateArrayFromList(s, v) IN
-  IF \E i \in DOMAIN v : ~CssIsConstructed(s, this, v[i]) THEN WebThrow(s, "NotAllowedError") ELSE Ok(SetSlots(made.s, this, [adopted |-> Val(made)]), Undefined)
+  LET array == DocumentOrShadowRoot_get_adoptedStyleSheets(s, this) IN ObservedFill(array.s, Val(array), v)
 CssAdopted(s, root) ==
-  LET array == WebSlotOr(s, root, "adopted", Absent)
-      list == CreateListFromArrayLike(s, array, "all")
-  IN IF array = Absent THEN <<>> ELSE Val(list)
+  LET array == WebSlotOr(s, root, "adopted", Absent) IN IF array = Absent THEN <<>> ELSE ObservedItems(s, array)
+CssForget(s, nodes, doc) ==
+  LET IsHome(owned) == doc \in {owned, WebSlotOr(s, owned, "inert", owned)}
+      HasLeft(root) == \E i \in DOMAIN CssAdopted(s, root) : ~IsHome(O(s, CssAdopted(s, root)[i]).slots.owned)
+      Emptied(t, root) == IF HasLeft(root) THEN SetSlots(t, O(t, O(t, root).slots.adopted).slots.handler, [items |-> <<>>]) ELSE t
+  IN WebFold(Emptied, s, SelectSeq(nodes, LAMBDA node : WebIsShadowRoot(s, node)))
 StyleSheet_get_type(s, this) == Ok(s, SV("text/css"))
 StyleSheet_get_href(s, this) == Ok(s, O(s, this).slots.href)
 StyleSheet_get_ownerNode(s, this) ==
   LET owner == O(s, this).slots.owner IN Ok(s, IF owner = Null THEN Null ELSE IF CssSource(s, owner) = WebSlotOr(s, owner, "sheetSource", Absent) THEN owner ELSE Null)
 StyleSheet_get_parentStyleSheet(s, this) == Ok(s, O(s, this).slots.parentSheet)
-StyleSheet_get_title(s, this) == Ok(s, O(s, this).slots.title)
+StyleSheet_get_title(s, this) ==
+  LET slots == O(s, this).slots
+      title == SheetAttr(s, slots.owner, N("title"), <<>>)
+  IN Ok(s, IF slots.owner = Null THEN slots.title ELSE IF title = <<>> \/ WebIsShadowRoot(s, WebRoot(s, slots.owner)) THEN Null ELSE Str(title))
 StyleSheet_get_media(s, this) == WebSame(s, this, "media", "MediaList", [of |-> this])
 HTMLStyleElement_get_disabled(s, this) == LET one == CssSheetOf(s, this) IN Ok(one.s, IF one.v = Null THEN False ELSE Bool(O(one.s, one.v).slots.isDisabled))
 HTMLStyleElement_set_disabled(s, this, v) == LET one == CssSheetOf(s, this) IN Ok(IF one.v = Null THEN one.s ELSE SetSlots(one.s, one.v, [isDisabled |-> v = True]), Undefined)
@@ -51826,10 +53067,10 @@ CSSStyleSheet_new(s, this, a) ==
       media == Given("media", EmptyStr)
       queries == IF media.type = "string" THEN CssMediaQueries(CssTokensOf(media.value)) ELSE CssMediaOf(s, media)
   IN IF ~url.ok THEN WebThrow(s, "NotAllowedError")
-     ELSE Ok(SetSlots(s, this, [rules |-> <<>>, owner |-> Null, ownerRule |-> Null, parentSheet |-> Null, href |-> Null, title |-> EmptyStr, queries |-> queries, isDisabled |-> Given("disabled", False) = True,
+     ELSE Ok(SetSlots(s, this, [rules |-> <<>>, owner |-> Null, ownerRule |-> Null, parentSheet |-> Null, href |-> Null, title |-> Null, queries |-> queries, isClean |-> TRUE, isDisabled |-> Given("disabled", False) = True,
                                 isConstructed |-> TRUE, isLocked |-> FALSE, base |-> url.url, owned |-> doc]), this)
 CSSStyleSheet_get_ownerRule(s, this) == Ok(s, O(s, this).slots.ownerRule)
-CSSStyleSheet_get_cssRules(s, this) == WebSame(s, this, "cssRules", "CSSRuleList", [of |-> this])
+CSSStyleSheet_get_cssRules(s, this) == IF ~O(s, this).slots.isClean THEN WebThrow(s, "SecurityError") ELSE WebSame(s, this, "cssRules", "CSSRuleList", [of |-> this])
 CSSStyleSheet_get_rules(s, this) == CSSStyleSheet_get_cssRules(s, this)
 CssOneRule(units, ctx) ==
   LET in == CssPrepared(units)
@@ -51873,9 +53114,9 @@ CssDelete(s, this, index) ==
 CSSStyleSheet_insertRule(s, this, a) ==
   LET slots == O(s, this).slots
       isImport == LET rule == CssOneRule(a[1].value, CssContext) IN IF rule = Absent THEN FALSE ELSE rule.k = "import"
-  IN IF slots.isLocked THEN WebThrow(s, "NotAllowedError") ELSE IF slots.isConstructed /\ isImport THEN WebThrow(s, "SyntaxError")
+  IN IF ~slots.isClean THEN WebThrow(s, "SecurityError") ELSE IF slots.isLocked THEN WebThrow(s, "NotAllowedError") ELSE IF slots.isConstructed /\ isImport THEN WebThrow(s, "SyntaxError")
      ELSE CssInsert(s, this, this, Null, a[1].value, a[2], [CssContext EXCEPT !.names = CssNamesOf(s, this)])
-CSSStyleSheet_deleteRule(s, this, a) == IF O(s, this).slots.isLocked THEN WebThrow(s, "NotAllowedError") ELSE CssDelete(s, this, a[1])
+CSSStyleSheet_deleteRule(s, this, a) == IF ~O(s, this).slots.isClean THEN WebThrow(s, "SecurityError") ELSE IF O(s, this).slots.isLocked THEN WebThrow(s, "NotAllowedError") ELSE CssDelete(s, this, a[1])
 CSSStyleSheet_addRule(s, this, a) ==
   LET text == a[1].value \o N(" { ") \o (IF a[2].value = <<>> THEN <<>> ELSE a[2].value \o <<32>>) \o <<125>>
       r == CSSStyleSheet_insertRule(s, this, <<Str(text), IF a[3] # Absent THEN a[3] ELSE IntV(Len(O(s, this).slots.rules))>>)
@@ -52044,9 +53285,10 @@ CSSCounterStyleRule_write(s, this, name, v) ==
       block == O(s, this).slots.block
   IN Ok(IF value = Absent THEN s ELSE SetSlots(s, this, [block |-> WebStylePut(block, [name |-> name, value |-> value], FALSE)]), Undefined)
 CssKindOf(s, this) == LET k == O(s, O(s, this).slots.rule).slots.k IN IF k = "font-face" THEN "@font-face" ELSE "@page"
-CssReadDescriptor(s, this, name) == Ok(s, Str(CssDescribed(s, O(s, this).slots.rule, name)))
-CssWriteDescriptor(s, this, name, v) ==
+CssReadDescriptor(s, this, given) == Ok(s, Str(CssDescribed(s, O(s, this).slots.rule, CssDescriptorName(CssKindOf(s, this), given))))
+CssWriteDescriptor(s, this, given, v) ==
   LET rule == O(s, this).slots.rule
+      name == CssDescriptorName(CssKindOf(s, this), given)
       value == CssDescriptorValue(CssKindOf(s, this), name, CssTokensOf(v.value))
       block == O(s, rule).slots.block
   IN Ok(IF v.value = <<>> THEN SetSlots(s, rule, [block |-> SelectSeq(block, LAMBDA one : one.name # name)]) ELSE IF value = Absent THEN s ELSE SetSlots(s, rule, [block |-> WebStylePut(block, [name |-> name, value |-> value], FALSE)]), Undefined)
@@ -52059,7 +53301,7 @@ CSSPositionTryDescriptors_write(s, this, name, v) == WebStyleSet(s, this, name, 
 CssTreeOf(s, v) ==
   LET slots == O(s, v).slots
       inner == O(s, slots.imported).slots
-  IN IF slots.k # "import" THEN IF slots.rules = <<>> THEN slots ELSE [slots EXCEPT !.rules = CssTreesOf(s, slots.rules)]
+  IN IF slots.k = "font-face" THEN slots @@ [self |-> v] ELSE IF slots.k # "import" THEN IF slots.rules = <<>> THEN slots ELSE [slots EXCEPT !.rules = CssTreesOf(s, slots.rules)]
      ELSE IF slots.imported = Null THEN slots ELSE [slots EXCEPT !.rules = CssTreesOf(s, inner.rules)] @@ [queries |-> inner.queries, base |-> inner.base]
 CssTreesOf(s, rules) == [i \in DOMAIN rules |-> CssTreeOf(s, rules[i])]
 CssRegister(layers, path) ==
@@ -52086,7 +53328,7 @@ CssLaid(st, rule, ctx) ==
       under == IF rule.layer = Absent THEN ctx.layer ELSE ctx.layer \o (IF rule.layer = <<>> THEN <<<<-1, st.order>>>> ELSE rule.layer)
       next == [st EXCEPT !.order = order]
       Under(scope, base) == [base EXCEPT !.scopes = Append(@, [from |-> IF outer = Absent THEN CssLed(scope.from) ELSE CssNested(scope.from, outer, FALSE), to |-> CssLed(scope.to), home |-> ctx.home]), !.isScoped = TRUE, !.outer = Absent]
-      Fact == [next EXCEPT !.facts = Append(@, rule)]
+      Fact == [next EXCEPT !.facts = Append(@, rule @@ [within |-> ctx.layer])]
   IN CASE rule.k = "style" -> CssLaidEach(added, rule.rules, [ctx EXCEPT !.outer = list])
        [] rule.k = "nested" -> IF outer # Absent THEN added ELSE IF ~ctx.isScoped THEN st ELSE [next EXCEPT !.entries = Append(@, CssEntry(<<[comb |-> 32, simple |-> <<[k |-> "nest"]>>]>>, rule.block, ctx, order))]
        [] rule.k = "media" -> IF CssMediaMetIn(rule.queries, ctx.view) THEN CssLaidEach(next, rule.rules, ctx) ELSE next
@@ -52117,6 +53359,15 @@ CssHomeOf(s, owner, root) == LET parent == IF owner = Null THEN Null ELSE O(s, o
 CssLaidRoot(s, root, view) ==
   LET sheets == SelectSeq(CssSheets(s, root).v \o CssAdopted(s, root), LAMBDA sheet : ~O(s, sheet).slots.isDisabled /\ CssMediaMetIn(O(s, sheet).slots.queries, view))
   IN WebFold(LAMBDA acc, sheet : CssLaidEach(acc, CssTreesOf(s, O(s, sheet).slots.rules), [CssOuterContext EXCEPT !.view = view, !.base = O(s, sheet).slots.base, !.home = CssHomeOf(s, O(s, sheet).slots.owner, root)]), CssEmptyLaid, sheets)
+CssFactsOf(laid) ==
+  LET Key(fact) == [i \in DOMAIN fact.within |-> CHOOSE k \in DOMAIN laid.layers : laid.layers[k] = SubSeq(fact.within, 1, i)] \o <<1000000>>
+      Insert(acc, fact) ==
+        LET key == Key(fact)
+            after == {i \in DOMAIN acc : LexLess(key, acc[i].key)}
+            at == IF after = {} THEN Len(acc) + 1 ELSE CHOOSE i \in after : \A j \in after : i <= j
+        IN SubSeq(acc, 1, at - 1) \o <<[key |-> key, fact |-> fact]>> \o SubSeq(acc, at, Len(acc))
+      sorted == WebFold(Insert, <<>>, laid.facts)
+  IN IF \A i \in DOMAIN laid.facts : laid.facts[i].within = <<>> THEN laid.facts ELSE [i \in DOMAIN sorted |-> sorted[i].fact] \o <<>>
 CssReady(s, node) == CssReadyFor(s, node, {})
 CssReadyFor(s, node, trees) ==
   LET roots == trees \cup CssRootsOf(s, node, {})
@@ -52124,7 +53375,7 @@ CssReadyFor(s, node, trees) ==
       doc == O(made, node).slots.doc
       view == CssViewOf(made, doc)
       laid == [root \in roots |-> CssLaidRoot(made, root, view)]
-      main == IF doc \in roots THEN laid[doc].facts ELSE <<>>
+      main == IF doc \in roots THEN CssFactsOf(laid[doc]) ELSE <<>>
   IN [s |-> made, cx |-> [laid |-> laid, view |-> view, doc |-> doc, facts |-> main, registered |-> WebSlotOr(made, doc, "registered", <<>>), known |-> <<>>]]
 CssViewOf(s, doc) ==
   LET container == IF WebIsActive(s, doc) THEN WebPageAt(s, WebPageOf(s, doc)).container ELSE Null
@@ -52549,9 +53800,10 @@ CssAdjusted(s, cx, target, name, parts) ==
        [] isWidth /\ isWord -> CssAdjusted(s, cx, target, name, Px(NumFromInt(CssThickness[first.v])))
        [] isWidth /\ first.t = "number" -> Px(snapped)
        [] name \in {N("word-spacing"), N("letter-spacing")} /\ isWord -> IF name = N("word-spacing") THEN Px(PosZero) ELSE parts
-       [] name = N("display") -> IF isWord /\ CssIsBlockified(s, cx, target) THEN Word(CssBlockOf(first.v)) ELSE parts
+       [] name = N("display") -> IF isWord /\ CssIsBlockified(s, cx, target) THEN Word(IF first.v = N("contents") /\ CssIsTop(s, target) THEN N("block") ELSE CssBlockOf(first.v)) ELSE parts
+       [] name = N("position") -> IF isWord /\ first.v \notin {N("absolute"), N("fixed")} /\ CssIsTop(s, target) THEN Word(N("absolute")) ELSE parts
        [] name \in {N("background-position-x"), N("background-position-y"), N("mask-position-x"), N("mask-position-y")} -> CssPlaced(parts)
-       [] name = N("float") -> IF Specified(N("position")) \in {N("absolute"), N("fixed")} THEN Word(N("none")) ELSE parts
+       [] name = N("float") -> IF Specified(N("position")) \in {N("absolute"), N("fixed")} \/ CssIsTop(s, target) THEN Word(N("none")) ELSE parts
        [] name \in {N("overflow-x"), N("overflow-y")} /\ isWord ->
             LET across == Specified(IF name = N("overflow-x") THEN N("overflow-y") ELSE N("overflow-x")) IN
             IF first.v \in {N("visible"), N("clip")} /\ across \in Scroll THEN Word(IF first.v = N("clip") THEN N("hidden") ELSE N("auto")) ELSE parts
@@ -52565,10 +53817,11 @@ CssSpecifiedWord(s, cx, target, name) ==
       parent == CssParentOf(s, target)
   IN IF won = Absent THEN CssInitialOf(name) ELSE IF won.value \notin WebStyleWide THEN won.value
      ELSE IF won.value = N("inherit") /\ parent # Absent THEN CssComputed(s, cx, parent, name) ELSE CssInitialOf(name)
+CssIsTop(s, target) == target.pseudo \in {<<>>, N("::backdrop")} /\ LayoutIsTop(s, target.node)
 CssIsBlockified(s, cx, target) ==
   LET parent == CssParentOf(s, target)
       up == IF parent = Absent THEN <<>> ELSE CssComputed(s, cx, CssBoxParent(s, cx, parent), N("display"))
-  IN \/ CssSpecifiedWord(s, cx, target, N("position")) \in {N("absolute"), N("fixed")} \/ CssSpecifiedWord(s, cx, target, N("float")) # N("none") \/ parent = Absent
+  IN \/ CssIsTop(s, target) \/ CssSpecifiedWord(s, cx, target, N("position")) \in {N("absolute"), N("fixed")} \/ CssSpecifiedWord(s, cx, target, N("float")) # N("none") \/ parent = Absent
      \/ up \in {N("flex"), N("inline-flex"), N("grid"), N("inline-grid")}
 CssBoxParent(s, cx, target) == LET up == CssParentOf(s, target) IN IF up # Absent /\ CssComputed(s, cx, target, N("display")) = N("contents") THEN CssBoxParent(s, cx, up) ELSE target
 CssBlockOf(display) ==
@@ -52586,6 +53839,9 @@ CssContainerTest(s, cx, target, ts) ==
     CASE token.t = "function" /\ WebLower(token.v) = N("style") -> CssStyleQuery(s, cx, target, CssTrim(token.args))
       [] token.t = "block" /\ CssContainerTest(s, cx, target, inner) # Absent -> CssContainerTest(s, cx, target, inner)
       [] OTHER -> WebStopWhere("a container query about a size"))
+CssInk(tokens, color) ==
+  [i \in DOMAIN tokens |-> CASE tokens[i].t = "ident" -> IF WebLower(tokens[i].v) = N("currentcolor") THEN color ELSE tokens[i]
+                             [] tokens[i].t \in {"function", "block"} -> [tokens[i] EXCEPT !.args = CssInk(@, color)] [] OTHER -> tokens[i]]
 CssHasBox(s, cx, target) ==
   LET display == CssComputed(s, cx, target, N("display"))
       parent == CssParentOf(s, target)
@@ -52603,9 +53859,13 @@ CssResolved(s, cx, target, given, got) ==
       parent == CssParentOf(s, target)
       isItem == parent # Absent /\ (IF parent = Absent THEN FALSE ELSE CssComputed(s, cx, CssBoxParent(s, cx, parent), N("display")) \in {N("flex"), N("inline-flex"), N("grid"), N("inline-grid")})
       isKeptAuto == CssHasBox(s, cx, target) /\ display # N("contents") /\ (isItem \/ CssComputed(s, cx, target, N("aspect-ratio")) # N("auto"))
-  IN CASE name \in {N("min-width"), N("min-height")} /\ text = N("auto") -> IF isKeptAuto THEN text ELSE N("0px")
+      box == IF name = N("transform") /\ text # N("none") /\ CssHasBox(s, cx, target) /\ target.pseudo = <<>> THEN got.own ELSE <<>>
+  IN CASE name = N("transform") /\ text # N("none") -> IF box = <<>> THEN MatrixText(LayoutMatrix(text, 0, 0)) ELSE MatrixText(LayoutMatrix(text, box[1].w, box[1].h))
+       [] name \in {N("min-width"), N("min-height")} /\ text = N("auto") -> IF isKeptAuto THEN text ELSE N("0px")
        [] name \in CssColorProperties /\ text = N("currentcolor") -> CssComputed(s, cx, target, N("color"))
+       [] name \in CssInked /\ FetchFind(WebLower(text), N("currentcolor"), 1) # 0 -> CssRawText(CssInk(CssTokensOf(text), CssTokensOf(CssComputed(s, cx, target, N("color")))[1]))
        [] name = N("caret-color") /\ text = N("auto") -> CssComputed(s, cx, target, N("color"))
+       [] name \in CssBorderSides -> IF CssComputed(s, cx, target, SubSeq(name, 1, Len(name) - 5) \o N("style")) \in {N("none"), N("hidden")} THEN N("0px") ELSE text
        [] name = N("line-height") /\ text # N("normal") -> CssNumberText(CssLineHeight(s, cx, target)) \o N("px")
        [] isSize /\ target.pseudo = <<>> /\ ShapeIsSized(s, target.node) -> IF CssHasBox(s, cx, target) THEN ShapeUsed(got, target.node, name) ELSE text
        [] name \in CssLaidOut /\ ~isPlain -> IF CssHasBox(s, cx, target) THEN ViewUsed(got, IF target.pseudo = <<>> THEN target.node ELSE LayoutPseudo(target.node, target.pseudo), name, text) ELSE text
@@ -52636,13 +53896,14 @@ CssComputedGet(s, this, name) ==
   LET target == CssStyledOf(s, this)
       ready == CssReady(s, target.node)
       got == ViewOf(ready.s, target.node)
-      longhands == WebStyles[name].longhands
+      isShort == WebStyles[name].longhands # <<>>
+      longhands == WebStyles[name].longhands \o ConcatMap(WebStyles[name].resets, LAMBDA reset : LET initial == CssInitially(reset) IN [i \in DOMAIN initial |-> initial[i].name])
       block == [i \in DOMAIN longhands |-> [name |-> longhands[i], value |-> CssResolved(ready.s, ready.cx, target, longhands[i], got), important |-> FALSE, from |-> Absent]]
       custom == CssCustomText(ready.s, ready.cx, target, name)
   IN CASE ~CssHasStyle(s, target) -> Ok(s, EmptyStr)
        [] WebIsCustomStyle(name) -> Ok(ready.s, Str(IF custom = Absent THEN <<>> ELSE IF custom = <<>> THEN <<32>> ELSE custom))
        [] name \notin DOMAIN WebStyles -> Ok(s, EmptyStr)
-       [] longhands # <<>> -> Ok(ready.s, Str(WebStyleShort(block, name)))
+       [] isShort -> Ok(ready.s, Str(WebStyleShort(block, name)))
        [] OTHER -> Ok(ready.s, Str(CssResolved(ready.s, ready.cx, target, name, got)))
 CssComputedList(s, this) ==
   LET target == CssStyledOf(s, this)
@@ -52654,12 +53915,539 @@ CssIsNamed(x) ==
   IF x.args = Absent THEN TRUE ELSE Len(args) = 1 /\ args[1].t = "ident" /\ (x.name = N("picker") => WebLower(args[1].v) = N("select"))
 Window_getComputedStyle(s, this, a) ==
   LET text == IF Len(a) < 2 THEN <<>> ELSE IF a[2] \in {Absent, Null} THEN <<>> ELSE a[2].value
-      list == CssParse(text)
+      isLoose == text # <<>> /\ text[Len(text)] \in WebSpaces
+      list == IF isLoose THEN Absent ELSE CssParse(text)
       isAsked == text # <<>> /\ text[1] = 58
       last == IF list = Absent THEN Absent ELSE list[1][Len(list[1])].simple
-      isWell == list # Absent /\ (IF last = Absent THEN FALSE ELSE Len(list) = 1 /\ Len(list[1]) = 1 /\ last[1].k = "element" /\ last[1].name \notin {N("slotted"), N("part")} /\ CssIsNamed(last[1]))
+      isWell == list # Absent /\ (IF last = Absent THEN FALSE ELSE Len(list) = 1 /\ Len(list[1]) = 1 /\ last[1].k = "element" /\ last[1].name \notin {N("slotted"), N("part")} /\ ~FetchStarts(last[1].name, N("-webkit-")) /\ CssIsNamed(last[1]))
       target == IF ~isAsked THEN [node |-> a[1], pseudo |-> <<>>] ELSE IF isWell THEN [node |-> a[1], pseudo |-> ConcatMap(last, CssSimpleText)] ELSE Absent
   IN GeometryMake(s, "CSSStyleProperties", [computed |-> target])
+FontShort(bytes, at) == bytes[at + 1] * 256 + bytes[at + 2]
+FontSigned(bytes, at) == LET n == FontShort(bytes, at) IN IF n > 32767 THEN n - 65536 ELSE n
+FontLong(bytes, at) == IF bytes[at + 1] > 127 THEN 2147483647 ELSE FontShort(bytes, at) * 65536 + FontShort(bytes, at + 2)
+FontTag(bytes, at) == SubSeq(bytes, at + 1, at + 4)
+FontTablesOf(bytes, start) ==
+  LET count == FontShort(bytes, start + 4)
+      Record(i) == start + 12 + 16 * (i - 1)
+      IsIn(i) == FontLong(bytes, Record(i) + 8) <= Len(bytes) /\ FontLong(bytes, Record(i) + 12) <= Len(bytes) - FontLong(bytes, Record(i) + 8)
+  IN IF Len(bytes) < start + 12 + 16 * count THEN Absent ELSE IF \E i \in 1..count : ~IsIn(i) THEN Absent
+     ELSE [tag \in {FontTag(bytes, Record(i)) : i \in 1..count} |-> LET i == CHOOSE i \in 1..count : FontTag(bytes, Record(i)) = tag IN [at |-> FontLong(bytes, Record(i) + 8), size |-> FontLong(bytes, Record(i) + 12)]]
+FontUnpacked(format, bytes) == LET done == PackRun(PackStart(format), bytes) IN IF done.mode = "bad" THEN Absent ELSE [i \in 1..done.out.size |-> HeapGet(done.out, i)] \o <<>>
+FontWoff(bytes) ==
+  LET count == FontShort(bytes, 12)
+      Step(acc, i) ==
+        LET at == 44 + 20 * (i - 1)
+            from == FontLong(bytes, at + 4)
+            packed == FontLong(bytes, at + 8)
+            size == FontLong(bytes, at + 12)
+            raw == SubSeq(bytes, from + 1, from + packed)
+            plain == IF packed = size THEN raw ELSE FontUnpacked("deflate", raw)
+        IN IF acc = Absent THEN Absent ELSE IF FontTag(bytes, at) \notin FontNeeded \cup {N("OS/2"), N("fvar"), N("name"), N("CPAL")} THEN acc
+           ELSE IF from > Len(bytes) \/ packed > Len(bytes) - from THEN Absent ELSE IF plain = Absent THEN Absent ELSE IF Len(plain) # size THEN Absent
+           ELSE [bytes |-> acc.bytes \o plain, tables |-> (FontTag(bytes, at) :> [at |-> Len(acc.bytes), size |-> size]) @@ acc.tables]
+  IN IF Len(bytes) < 44 THEN Absent ELSE IF Len(bytes) < 44 + 20 * count THEN Absent ELSE WebFold(Step, [bytes |-> <<>>, tables |-> <<>>], [i \in 1..count |-> i] \o <<>>)
+FontBase128(bytes, at, acc) ==
+  LET byte == bytes[at + 1] IN IF at >= Len(bytes) THEN [v |-> 0, at |-> at] ELSE IF byte > 127 THEN FontBase128(bytes, at + 1, acc * 128 + byte - 128) ELSE [v |-> acc * 128 + byte, at |-> at + 1]
+FontWoff2(bytes) ==
+  LET count == FontShort(bytes, 12)
+      Step(acc, i) ==
+        LET flags == bytes[acc.at + 1]
+            isNamed == flags % 64 = 63
+            tag == IF isNamed THEN FontTag(bytes, acc.at + 1) ELSE FontKnownTags[(flags % 64) + 1]
+            size == FontBase128(bytes, acc.at + (IF isNamed THEN 5 ELSE 1), 0)
+            isChanged == IF tag \in {N("glyf"), N("loca")} THEN flags \div 64 # 3 ELSE flags \div 64 # 0
+            kept == IF isChanged THEN FontBase128(bytes, size.at, 0) ELSE size
+        IN IF acc.at >= Len(bytes) THEN acc ELSE [at |-> kept.at, from |-> acc.from + kept.v, tables |-> IF isChanged THEN acc.tables ELSE (tag :> [at |-> acc.from, size |-> size.v]) @@ acc.tables]
+      listed == WebFold(Step, [at |-> 48, from |-> 0, tables |-> <<>>], [i \in 1..count |-> i] \o <<>>)
+      plain == FontUnpacked("brotli", SubSeq(bytes, listed.at + 1, LayoutMin(Len(bytes), listed.at + FontLong(bytes, 20))))
+  IN IF Len(bytes) < 48 THEN Absent ELSE IF plain = Absent THEN Absent ELSE IF Len(plain) < listed.from THEN Absent ELSE [bytes |-> plain, tables |-> listed.tables]
+FontMapOf(bytes, tables) ==
+  LET at == tables[N("cmap")].at
+      count == FontShort(bytes, at + 2)
+      Of(i) ==
+        LET record == at + 4 + 8 * (i - 1)
+            place == at + FontLong(bytes, record + 4)
+        IN [platform |-> FontShort(bytes, record), encoding |-> FontShort(bytes, record + 2), at |-> place, format |-> FontShort(bytes, place)]
+      all == [i \in 1..count |-> Of(i)] \o <<>>
+      wide == SelectSeq(all, LAMBDA one : one.format = 12 /\ one.platform \in {0, 3})
+      near == SelectSeq(all, LAMBDA one : one.format = 4 /\ one.platform \in {0, 3})
+      plain == SelectSeq(all, LAMBDA one : one.format \in {0, 6})
+      best == wide \o near \o plain
+  IN IF best = <<>> THEN Absent ELSE [best[1] EXCEPT !.encoding = IF best[1].platform = 3 /\ @ = 0 THEN "symbols" ELSE "unicode"]
+FontRead(bytes) ==
+  LET lead == IF Len(bytes) < 12 THEN <<>> ELSE FontTag(bytes, 0)
+      file ==
+        CASE lead \in {<<0, 1, 0, 0>>, N("OTTO"), N("true")} -> [bytes |-> bytes, tables |-> FontTablesOf(bytes, 0)]
+          [] lead = N("ttcf") -> [bytes |-> bytes, tables |-> FontTablesOf(bytes, FontLong(bytes, 12))]
+          [] lead = N("wOFF") -> FontWoff(bytes) [] lead = N("wOF2") -> FontWoff2(bytes) [] OTHER -> Absent
+      tables == IF file = Absent THEN Absent ELSE file.tables
+      all == file.bytes
+      head == tables[N("head")].at
+      hhea == tables[N("hhea")].at
+      os2 == IF N("OS/2") \in DOMAIN tables THEN tables[N("OS/2")].at ELSE 0
+      isTypo == IF N("OS/2") \in DOMAIN tables THEN (FontShort(all, os2 + 62) \div 128) % 2 = 1 ELSE FALSE
+      isEmpty == FontSigned(all, hhea + 4) = 0 /\ FontSigned(all, hhea + 6) = 0 /\ N("OS/2") \in DOMAIN tables
+      from == IF isTypo \/ isEmpty THEN os2 + 68 ELSE hhea + 4
+      units == FontShort(all, head + 18)
+      map == FontMapOf(all, tables)
+  IN IF tables = Absent THEN Absent ELSE IF ~(FontNeeded \subseteq DOMAIN tables) THEN Absent ELSE IF units = 0 \/ map = Absent THEN Absent
+     ELSE [bytes |-> all, tables |-> tables, units |-> units, ascent |-> FontSigned(all, from), descent |-> 0 - FontSigned(all, from + 2), gap |-> FontSigned(all, from + 4),
+           metrics |-> FontShort(all, hhea + 34), glyphs |-> FontShort(all, tables[N("maxp")].at + 4), map |-> map]
+FontGlyph(font, code) ==
+  LET bytes == font.bytes
+      at == font.map.at
+      double == FontShort(bytes, at + 6)
+      EndNear(i) == FontShort(bytes, at + 14 + 2 * i)
+      EndWide(i) == FontLong(bytes, at + 16 + 12 * i + 4)
+      near == FontSearch(EndNear, 0, (double \div 2) - 1, code)
+      start == FontShort(bytes, at + 16 + double + 2 * near)
+      delta == FontShort(bytes, at + 16 + 2 * double + 2 * near)
+      place == at + 16 + 3 * double + 2 * near
+      offset == FontShort(bytes, place)
+      raw == FontShort(bytes, place + offset + 2 * (code - start))
+      groups == FontLong(bytes, at + 12)
+      wide == FontSearch(EndWide, 0, groups - 1, code)
+      first == FontLong(bytes, at + 16 + 12 * wide)
+      low == FontShort(bytes, at + 6)
+  IN CASE font.map.encoding = "symbols" /\ code < 256 -> LET plain == FontGlyph([font EXCEPT !.map.encoding = "unicode"], code) IN IF plain # 0 THEN plain ELSE FontGlyph([font EXCEPT !.map.encoding = "unicode"], 61440 + code)
+       [] font.map.format = 12 -> IF groups = 0 THEN 0 ELSE IF code < first \/ code > EndWide(wide) THEN 0 ELSE FontLong(bytes, at + 16 + 12 * wide + 8) + code - first
+       [] font.map.format = 4 -> IF code > 65535 \/ double = 0 THEN 0 ELSE IF code < start \/ code > EndNear(near) THEN 0 ELSE IF offset = 0 THEN (code + delta) % 65536 ELSE IF raw = 0 THEN 0 ELSE (raw + delta) % 65536
+       [] font.map.format = 6 -> IF code < low \/ code >= low + FontShort(bytes, at + 8) THEN 0 ELSE FontShort(bytes, at + 10 + 2 * (code - low))
+       [] OTHER -> IF code > 255 THEN 0 ELSE bytes[at + 7 + code]
+FontWidth(font, glyph) == FontShort(font.bytes, font.tables[N("hmtx")].at + 4 * (IF glyph < font.metrics THEN glyph ELSE font.metrics - 1))
+FontRanges(text) ==
+  LET Bounds(token) ==
+        LET ends == WebSplitOn(SubSeq(token, 3, Len(token)), 45)
+            Hex(units, wild) == WebFold(LAMBDA acc, c : acc * 16 + (IF c = 63 THEN wild ELSE IF c \in 48..57 THEN c - 48 ELSE IF c \in 65..70 THEN c - 55 ELSE c - 87), 0, units)
+        IN <<Hex(ends[1], 0), Hex(ends[Len(ends)], 15)>>
+      parts == SelectSeq(WebSplitOn(SelectSeq(text, LAMBDA c : c # 32), 44), LAMBDA part : Len(part) > 2)
+  IN [i \in DOMAIN parts |-> Bounds(parts[i])] \o <<>>
+FontCovers(ranges, code) == ranges = <<>> \/ \E i \in DOMAIN ranges : code \in ranges[i][1]..ranges[i][2]
+FontTakes(face, code) == (face.font = Absent /\ FontCovers(face.ranges, code)) \/ (FontCovers(face.ranges, code) /\ (IF face.font = Absent THEN FALSE ELSE FontGlyph(face.font, code) # 0))
+FontWide(faces, size, codes) ==
+  LET last == [font |-> Absent, isAhem |-> FALSE, scale |-> OneNum]
+      One(code) ==
+        LET able == {i \in DOMAIN faces : FontTakes(faces[i], code)}
+            face == IF able = {} THEN IF faces[Len(faces)].font = Absent THEN faces[Len(faces)] ELSE last ELSE faces[CHOOSE i \in able : \A other \in able : i <= other]
+        IN IF code \in FontHidden THEN 0 ELSE IF face.font = Absent THEN LayoutUnits(NumMul(LayoutNum(IF face.isAhem THEN size ELSE size \div 2), face.scale))
+           ELSE LayoutUnits(NumDiv(NumMul(NumMul(LayoutNum(size), face.scale), NumFromInt(FontWidth(face.font, FontGlyph(face.font, code)))), NumFromInt(face.font.units)))
+  IN LayoutSum([i \in DOMAIN codes |-> One(codes[i])])
+FontRunWidth(font, units, first, end) ==
+  IF font.faces = <<>> THEN LayoutGlyphs(units, first, end) * font.advance ELSE FontWide(font.faces, font.size, StringToCodePoints(SubSeq(units, first, end - 1), 0, <<>>))
+FontValueOf(field, units) ==
+  LET name == FontDescriptors[field]
+      tokens == CssTokensOf(units)
+      isVariant == field = "variant"
+  IN IF isVariant THEN LET list == WebStyleValue(name, tokens) IN IF list = Absent THEN Absent ELSE CssRawText(CssTrim(tokens))
+     ELSE CssDescriptorValue("@font-face", name, tokens)
+FontOfRule(block, field) ==
+  LET one == WebStyleFind(block, FontDescriptors[field]) IN IF one = Absent THEN FontDefaults[field] ELSE one.value
+FontValue(s, face, field) == LET slots == O(s, face).slots IN IF slots.rule = Null THEN slots.values[field] ELSE FontOfRule(O(s, slots.rule).slots.block, field)
+FontName(text) == LET first == CssTokensOf(text) IN IF first = <<>> THEN <<>> ELSE IF first[1].t = "string" THEN first[1].v ELSE LET words == SelectSeq(first, LAMBDA token : token.t = "ident") IN JoinUnits([i \in DOMAIN words |-> words[i].v], <<32>>)
+FontCapability(s) == LET cap == NewPromiseCapability(s, Intrinsic(s, "Promise")) IN [s |-> StreamHandled(cap.s, Val(cap).promise), v |-> Val(cap)]
+FontPromised(s, resolve, value) == WebLeaveScript(Call(WebEnterScript(s), resolve, Undefined, <<value>>)).s
+FontSlots(cap) == [rule |-> Null, values |-> FontDefaults, src |-> Absent, base |-> Absent, bytes |-> Absent, status |-> "unloaded", font |-> Absent, capability |-> cap]
+FontFace_new(s, this, a) ==
+  LET cap == FontCapability(s)
+      given == a[3]
+      width == IF WebFieldOr(given, "width", Absent) = Absent THEN given["stretch"] ELSE given["width"]
+      Given(field) == CASE field = "family" -> a[1].value [] field = "width" -> width.value [] field \in {"variant", "sizeAdjust"} -> FontDefaults[field] [] OTHER -> given[field].value
+      values == [field \in DOMAIN FontDefaults |-> IF field # "family" /\ Given(field) = FontDefaults[field] THEN Given(field) ELSE FontValueOf(field, Given(field))]
+      isText == a[2].type = "string"
+      src == IF isText THEN CssDescriptorValue("@font-face", N("src"), CssTokensOf(a[2].value)) ELSE Absent
+      isBad == (isText /\ src = Absent) \/ \E field \in DOMAIN values : values[field] = Absent
+      failed == WebException(cap.s, "SyntaxError", N("The font face has a descriptor that isn't valid"))
+      slots == [FontSlots(cap.v) EXCEPT !.values = values, !.src = src, !.base = WebBaseUrl(s, WebPage(s).document), !.bytes = IF isText THEN Absent ELSE WebSourceBytes(s, a[2])]
+      made == SetSlots(cap.s, this, slots)
+  IN IF isBad THEN Ok(FontPromised(SetSlots(failed.s, this, [slots EXCEPT !.values = [field \in DOMAIN values |-> <<>>], !.status = "error"]), cap.v.reject, failed.v), this)
+     ELSE Ok(IF isText THEN made ELSE WebAddTimer(made, NumFromInt(0), [kind |-> "fontRead", face |-> this]).s, this)
+FontGet(s, face, field) == Ok(s, Str(FontValue(s, face, field)))
+FontSet(s, face, field, v) ==
+  LET value == FontValueOf(field, v.value)
+      slots == O(s, face).slots
+      block == O(s, slots.rule).slots.block
+  IN IF value = Absent THEN WebThrow(s, "SyntaxError") ELSE IF slots.rule = Null THEN Ok(SetSlots(s, face, [values |-> [slots.values EXCEPT ![field] = value]]), Undefined)
+     ELSE Ok(SetSlots(s, slots.rule, [block |-> WebStylePut(block, [name |-> FontDescriptors[field], value |-> value], FALSE)]), Undefined)
+FontFace_get_family(s, this) == Ok(s, IF FontValue(s, this, "family") = <<>> THEN EmptyStr ELSE Str(CssText(CssShortest(N("font-family"), <<[t |-> "string", v |-> FontName(FontValue(s, this, "family"))]>>))))
+FontFace_set_family(s, this, v) == FontSet(s, this, "family", v)
+FontFace_get_style(s, this) == FontGet(s, this, "style")
+FontFace_set_style(s, this, v) == FontSet(s, this, "style", v)
+FontFace_get_weight(s, this) == FontGet(s, this, "weight")
+FontFace_set_weight(s, this, v) == FontSet(s, this, "weight", v)
+FontFace_get_width(s, this) == FontGet(s, this, "width")
+FontFace_set_width(s, this, v) == FontSet(s, this, "width", v)
+FontFace_get_stretch(s, this) == FontGet(s, this, "width")
+FontFace_set_stretch(s, this, v) == FontSet(s, this, "width", v)
+FontFace_get_unicodeRange(s, this) == FontGet(s, this, "unicodeRange")
+FontFace_set_unicodeRange(s, this, v) == FontSet(s, this, "unicodeRange", v)
+FontFace_get_variant(s, this) == FontGet(s, this, "variant")
+FontFace_set_variant(s, this, v) == FontSet(s, this, "variant", v)
+FontFace_get_featureSettings(s, this) == FontGet(s, this, "featureSettings")
+FontFace_set_featureSettings(s, this, v) == FontSet(s, this, "featureSettings", v)
+FontFace_get_variationSettings(s, this) == FontGet(s, this, "variationSettings")
+FontFace_set_variationSettings(s, this, v) == FontSet(s, this, "variationSettings", v)
+FontFace_get_display(s, this) == FontGet(s, this, "display")
+FontFace_set_display(s, this, v) == FontSet(s, this, "display", v)
+FontFace_get_ascentOverride(s, this) == FontGet(s, this, "ascentOverride")
+FontFace_set_ascentOverride(s, this, v) == FontSet(s, this, "ascentOverride", v)
+FontFace_get_descentOverride(s, this) == FontGet(s, this, "descentOverride")
+FontFace_set_descentOverride(s, this, v) == FontSet(s, this, "descentOverride", v)
+FontFace_get_lineGapOverride(s, this) == FontGet(s, this, "lineGapOverride")
+FontFace_set_lineGapOverride(s, this, v) == FontSet(s, this, "lineGapOverride", v)
+FontFace_get_sizeAdjust(s, this) == FontGet(s, this, "sizeAdjust")
+FontFace_set_sizeAdjust(s, this, v) == FontSet(s, this, "sizeAdjust", v)
+FontFace_get_status(s, this) ==
+  LET status == O(s, this).slots.status IN Ok(s, CASE status = "unloaded" -> SV("unloaded") [] status = "loading" -> SV("loading") [] status = "loaded" -> SV("loaded") [] OTHER -> SV("error"))
+FontFace_get_loaded(s, this) == Ok(s, O(s, this).slots.capability.promise)
+FontFace_load(s, this, a) == LET slots == O(s, this).slots IN Ok(IF slots.src = Absent \/ slots.status # "unloaded" THEN s ELSE FontLoad(s, this), slots.capability.promise)
+FontTry(s, face, sources, ready) ==
+  LET source == CssNoSpace(Head(sources))
+      first == source[1]
+      isLocal == first.t = "function" /\ WebLower(first.v) = N("local")
+      name == IF isLocal THEN FontName(CssRawText(CssTrim(first.args))) ELSE <<>>
+      address == IF first.t = "url" THEN first.v ELSE IF first.t = "function" /\ CssNoSpace(first.args) # <<>> THEN CssNoSpace(first.args)[1].v ELSE <<>>
+      Named(token) == LET args == CssNoSpace(token.args) IN {WebLower(args[i].v) : i \in {j \in DOMAIN args : args[j].t \in {"string", "ident"}}}
+      IsFit(token) == token.t # "function" \/ ((WebLower(token.v) = N("format") => Named(token) \subseteq FontFormats) /\ (WebLower(token.v) = N("tech") => Named(token) \subseteq FontTechs))
+      isKnown == \A i \in 2..Len(source) : IsFit(source[i])
+      url == WebParseUrl(address, O(s, face).slots.base)
+      got == ScriptGet(s, url.url, [mode |-> N("cors"), credentials |-> N("same-origin"), policy |-> <<>>, integrity |-> <<>>, referrer |-> N("about:client"), destination |-> N("font")], ready)
+      isGood == IF got.r = Absent THEN FALSE ELSE got.r.status \in 200..299
+      font == IF isGood THEN FontRead(got.r.bytes) ELSE Absent
+  IN IF sources = <<>> THEN [s |-> s, font |-> Absent, ready |-> ready]
+     ELSE IF isLocal THEN IF WebLower(name) = N("ahem") THEN [s |-> s, font |-> FontHost, ready |-> ready] ELSE FontTry(s, face, Tail(sources), ready)
+     ELSE IF ~isKnown \/ address = <<>> \/ ~url.ok THEN FontTry(s, face, Tail(sources), ready)
+     ELSE IF font = Absent THEN FontTry(got.s, face, Tail(sources), got.ready) ELSE [s |-> got.s, font |-> font, ready |-> got.ready]
+FontLoad(s, face) ==
+  LET slots == O(s, face).slots
+      got == FontTry(FontBegun(s, face), face, CssCommas(CssTokensOf(slots.src)), WebState(s).time)
+  IN WebAddTimer(got.s, NumFromInt(got.ready - WebState(s).time), [kind |-> "font", face |-> face, font |-> got.font, error |-> "NetworkError"]).s
+FontSetsOf(s, face) == SelectSeq(WebPage(s).fontSets, LAMBDA set : LET slots == O(s, set).slots IN WebIndexIn(slots.connected, face) # 0 \/ WebIndexIn(slots.added, face) # 0)
+FontBegun(s, face) == WebFold(LAMBDA t, set : FontSetPut(t, set, face), SetSlots(s, face, [status |-> "loading"]), FontSetsOf(s, face))
+FontReadBytes(s, task) ==
+  LET begun == FontBegun(s, task.face) IN WebAddTimer(begun, NumFromInt(0), [kind |-> "font", face |-> task.face, font |-> FontRead(O(s, task.face).slots.bytes), error |-> "SyntaxError"]).s
+FontArrived(s, task) ==
+  LET isGood == task.font # Absent
+      cap == O(s, task.face).slots.capability
+      failed == WebException(s, task.error, N("A font could not be loaded"))
+      s1 == IF isGood THEN SetSlots(s, task.face, [status |-> "loaded", font |-> task.font]) ELSE SetSlots(failed.s, task.face, [status |-> "error"])
+      Told(t, set) ==
+        LET slots == O(t, set).slots
+            left == SelectSeq(slots.loading, LAMBDA one : one # task.face)
+            t1 == SetSlots(t, set, [loading |-> left] @@ (IF isGood THEN [loaded |-> Append(slots.loaded, task.face)] ELSE [failed |-> Append(slots.failed, task.face)]))
+        IN IF left = <<>> THEN FontSetRest(t1, set) ELSE t1
+      s2 == FontPromised(s1, IF isGood THEN cap.resolve ELSE cap.reject, IF isGood THEN task.face ELSE failed.v)
+  IN WebFold(Told, s2, FontSetsOf(s2, task.face))
+FontFaceSource_get_fonts(s, this) == LET made == FontSetFor(s, this) IN Ok(WebFrameLater(made.s), made.v)
+FontSetFor(s, source) ==
+  LET cap == FontCapability(s)
+      made == WebAlloc(cap.s, "FontFaceSet", [source |-> source, connected |-> <<>>, added |-> <<>>, loading |-> <<>>, loaded |-> <<>>, failed |-> <<>>, status |-> "loaded", capability |-> cap.v, isSettled |-> FALSE, isStuck |-> TRUE])
+      kept == WebSlotOr(s, source, "fonts", Absent)
+      s1 == SetSlots(made.s, source, [fonts |-> made.v])
+  IN IF kept # Absent THEN [s |-> FontSetSync(s, kept), v |-> kept] ELSE [s |-> FontSetSync(SetWebPage(s1, [fontSets |-> Append(WebPage(s1).fontSets, made.v)]), made.v), v |-> made.v]
+FontRulesOf(s, sheet, view) ==
+  LET Within(rules) == ConcatMap(rules, LAMBDA rule : FontRulesIn(s, rule, view)) IN IF O(s, sheet).slots.isDisabled \/ ~CssMediaMetIn(O(s, sheet).slots.queries, view) THEN <<>> ELSE Within(O(s, sheet).slots.rules)
+FontRulesIn(s, rule, view) ==
+  LET slots == O(s, rule).slots
+      inner == ConcatMap(slots.rules, LAMBDA one : FontRulesIn(s, one, view))
+  IN CASE slots.k = "font-face" -> <<rule>> [] slots.k = "media" -> IF CssMediaMetIn(slots.queries, view) THEN inner ELSE <<>> [] slots.k = "supports" -> IF slots.isMet THEN inner ELSE <<>>
+       [] slots.k = "layer" -> inner [] slots.k = "import" -> IF slots.imported = Null THEN <<>> ELSE FontRulesOf(s, slots.imported, view) [] OTHER -> <<>>
+FontRules(s, doc) ==
+  LET sheets == CssSheets(s, doc)
+      all == sheets.v \o CssAdopted(sheets.s, doc)
+      isBare == \A i \in DOMAIN all : \A k \in DOMAIN O(sheets.s, all[i]).slots.rules : O(sheets.s, O(sheets.s, all[i]).slots.rules[k]).slots.k \notin {"font-face", "media", "supports", "layer", "import"}
+  IN [s |-> sheets.s, v |-> IF isBare THEN <<>> ELSE LET view == CssViewOf(sheets.s, doc) IN SelectSeq(ConcatMap(all, LAMBDA sheet : FontRulesOf(sheets.s, sheet, view)), LAMBDA rule : FontIsWhole(O(sheets.s, rule).slots.block))]
+FontIsWhole(block) == WebStyleFind(block, N("font-family")) # Absent /\ WebStyleFind(block, N("src")) # Absent
+FontOfFaceRule(s, rule) ==
+  LET slots == O(s, rule).slots
+      src == WebStyleFind(slots.block, N("src")).value
+      kept == WebSlotOr(s, rule, "face", Absent)
+      cap == FontCapability(s)
+      made == WebAlloc(cap.s, "FontFace", [FontSlots(cap.v) EXCEPT !.rule = rule, !.src = src, !.base = CssBaseOf(s, slots.sheet)])
+      isSame == IF kept = Absent THEN FALSE ELSE O(s, kept).slots.src = src /\ O(s, kept).slots.rule = rule
+  IN IF isSame THEN [s |-> s, v |-> kept] ELSE [s |-> SetSlots(made.s, rule, [face |-> made.v]), v |-> made.v]
+FontSetSync(s, set) ==
+  LET slots == O(s, set).slots
+      isDocument == WebIs(s, slots.source, "Document")
+      rules == IF isDocument THEN FontRules(s, slots.source) ELSE [s |-> s, v |-> <<>>]
+      made == WebFold(LAMBDA acc, rule : LET one == FontOfFaceRule(acc.s, rule) IN [s |-> one.s, v |-> Append(acc.v, one.v)], [s |-> rules.s, v |-> <<>>], rules.v)
+      gone == SelectSeq(slots.connected, LAMBDA face : WebIndexIn(made.v, face) = 0)
+      Freed(t, face) == SetSlots(t, face, [rule |-> Null, values |-> [field \in DOMAIN FontDefaults |-> FontValue(t, face, field)]])
+      s1 == WebFold(Freed, made.s, gone)
+      Kept(list) == SelectSeq(list, LAMBDA face : WebIndexIn(gone, face) = 0)
+      s2 == SetSlots(s1, set, [connected |-> made.v, loading |-> Kept(slots.loading), loaded |-> Kept(slots.loaded), failed |-> Kept(slots.failed)])
+      s3 == IF slots.loading # <<>> /\ Kept(slots.loading) = <<>> THEN FontSetRest(s2, set) ELSE s2
+  IN IF made.v = slots.connected THEN made.s ELSE s3
+FontFacesIn(s, set) == LET slots == O(s, set).slots IN slots.connected \o slots.added
+FontOrdered(s, cx, set) ==
+  LET slots == O(s, set).slots
+      Face(fact) == LET face == IF fact.k = "font-face" THEN WebSlotOr(s, fact.self, "face", Null) ELSE Null IN IF WebIndexIn(slots.connected, face) = 0 THEN <<>> ELSE <<face>>
+  IN ConcatMap(cx.facts, Face) \o slots.added
+FontSetBacking(s, set) ==
+  LET synced == FontSetSync(s, set)
+      kept == WebSlotOr(synced, set, "backing", Absent)
+      made == WebLikeNew(synced, FALSE)
+      s1 == IF kept = Absent THEN SetSlots(made.s, set, [backing |-> made.v]) ELSE synced
+      backing == O(s1, set).slots.backing
+      faces == FontFacesIn(s1, set)
+      data == SetData(s1, backing)
+  IN [s |-> IF SelectSeq(data, LAMBDA one : one # Empty) = faces THEN s1 ELSE SetSlots(s1, backing, [setData |-> faces]), v |-> backing]
+FontFaceSet_add(s, this, a) ==
+  LET synced == FontSetSync(s, this)
+      slots == O(synced, this).slots
+      s1 == SetSlots(synced, this, [added |-> Append(slots.added, a[1])])
+  IN IF WebIndexIn(FontFacesIn(synced, this), a[1]) # 0 THEN Ok(synced, this) ELSE IF O(synced, a[1]).slots.rule # Null THEN WebThrow(synced, "InvalidModificationError")
+     ELSE Ok(WebFrameLater(IF O(s1, a[1]).slots.status = "loading" THEN FontSetPut(s1, this, a[1]) ELSE s1), this)
+FontFaceSet_delete(s, this, a) ==
+  LET synced == FontSetSync(s, this)
+      slots == O(synced, this).slots
+      Less(list) == SelectSeq(list, LAMBDA one : one # a[1])
+      s1 == SetSlots(synced, this, [added |-> Less(slots.added), loading |-> Less(slots.loading), loaded |-> Less(slots.loaded), failed |-> Less(slots.failed)])
+      isLast == slots.loading # <<>> /\ Less(slots.loading) = <<>>
+  IN IF WebIndexIn(slots.added, a[1]) = 0 THEN Ok(synced, False) ELSE Ok(IF isLast THEN FontSetRest(s1, this) ELSE s1, True)
+FontFaceSet_clear(s, this, a) ==
+  LET synced == FontSetSync(s, this)
+      slots == O(synced, this).slots
+      Connected(list) == SelectSeq(list, LAMBDA one : WebIndexIn(slots.connected, one) # 0)
+      s1 == SetSlots(synced, this, [added |-> <<>>, loading |-> <<>>, loaded |-> Connected(slots.loaded), failed |-> Connected(slots.failed)])
+  IN Ok(IF slots.loading = <<>> THEN s1 ELSE FontSetRest(s1, this), Undefined)
+FontFaceSet_get_status(s, this) == Ok(s, IF O(s, this).slots.status = "loading" THEN SV("loading") ELSE SV("loaded"))
+FontFaceSet_get_ready(s, this) == Ok(WebFrameLater(s), O(s, this).slots.capability.promise)
+FontSetPut(s, set, face) ==
+  LET slots == O(s, set).slots
+      cap == FontCapability(s)
+      s1 == IF slots.isSettled THEN SetSlots(cap.s, set, [capability |-> cap.v, isSettled |-> FALSE]) ELSE s
+      s2 == WebAddTimer(SetSlots(s1, set, [status |-> "loading"]), NumFromInt(0), [kind |-> "fontEvent", set |-> set, type |-> N("loading"), faces |-> Absent]).s
+  IN SetSlots(IF slots.loading = <<>> THEN s2 ELSE s, set, [loading |-> Append(slots.loading, face)])
+FontIsPending(s, set) == LET source == O(s, set).slots.source IN IF WebIs(s, source, "Document") THEN O(s, source).slots.readiness # "complete" ELSE FALSE
+FontSetRest(s, set) ==
+  LET slots == O(s, set).slots
+      s1 == SetSlots(s, set, [status |-> "loaded", isSettled |-> TRUE, isStuck |-> FALSE])
+      s2 == IF slots.isSettled THEN s1 ELSE FontPromised(s1, slots.capability.resolve, set)
+  IN IF FontIsPending(s, set) THEN SetSlots(s, set, [isStuck |-> TRUE]) ELSE WebAddTimer(s2, NumFromInt(0), [kind |-> "fontEvent", set |-> set, type |-> N("loadingdone"), faces |-> Absent]).s
+FontTell(s, set, type, faces) ==
+  LET inside == SelectSeq(faces, LAMBDA face : WebIndexIn(FontFacesIn(s, set), face) # 0) IN WebFireWith(s, set, "FontFaceSetLoadEvent", type, [fontfaces |-> inside]).s
+FontEvent(s, task) ==
+  LET slots == O(s, task.set).slots
+      s1 == FontTell(SetSlots(s, task.set, [loaded |-> <<>>, failed |-> <<>>]), task.set, task.type, slots.loaded)
+  IN IF task.type = N("loading") THEN FontTell(s, task.set, task.type, <<>>) ELSE IF slots.failed = <<>> THEN s1 ELSE FontTell(s1, task.set, N("loadingerror"), slots.failed)
+FontFaceSetLoadEvent_new(s, this, a) == WebEventNew(s, this, a)
+FontFaceSetLoadEvent_get_fontfaces(s, this) == WebKeptArray(s, this, "fontfaces", WebFieldOr(O(s, this).slots.init, "fontfaces", <<>>))
+FontPercent(text) == LET first == CssTokensOf(text)[1] IN IF first.t = "ident" THEN StrToNum(CssWidths[WebLower(first.v)]) ELSE StrToNum(first.raw)
+FontWeightOf(text) == LET first == CssTokensOf(text)[1] IN IF first.t = "ident" THEN NumFromInt(IF first.v \in {N("bold"), N("bolder")} THEN 700 ELSE IF first.v = N("lighter") THEN 100 ELSE 400) ELSE StrToNum(first.raw)
+FontSlope(text) ==
+  LET ts == CssNoSpace(CssTokensOf(text))
+      Angle(i) == StrToNum(ts[i].raw)
+  IN CASE ts[1].v = N("italic") -> [kind |-> "italic", span |-> <<PosZero, PosZero>>] [] ts[1].v = N("oblique") -> [kind |-> "oblique", span |-> IF Len(ts) = 1 THEN <<NumFromInt(14), NumFromInt(14)>> ELSE <<Angle(2), Angle(Len(ts))>>]
+       [] OTHER -> [kind |-> "oblique", span |-> <<PosZero, PosZero>>]
+FontAway(span, wish, isUpFirst) ==
+  IF ~NumLess(wish, span[1]) /\ ~NumLess(span[2], wish) THEN <<0, PosZero>> ELSE IF NumLess(wish, span[1]) THEN <<IF isUpFirst THEN 1 ELSE 2, NumSub(span[1], wish)>> ELSE <<IF isUpFirst THEN 2 ELSE 1, NumSub(wish, span[2])>>
+FontWeightAway(span, wish) ==
+  LET away == FontAway(span, wish, ~NumLess(wish, NumFromInt(400)))
+      isMiddle == ~NumLess(wish, NumFromInt(400)) /\ ~NumLess(NumFromInt(500), wish)
+  IN IF ~isMiddle \/ away[1] = 0 THEN away ELSE IF away[1] = 1 THEN <<IF NumLess(NumFromInt(500), span[1]) THEN 3 ELSE 1, away[2]>> ELSE away
+FontSlopeAway(slope, wish) ==
+  LET isItalic == wish.kind = "italic"
+      angle == IF isItalic THEN NumFromInt(14) ELSE wish.span[1]
+      away == FontAway(slope.span, angle, ~NumLess(angle, NumFromInt(14)) \/ isItalic)
+  IN IF slope.kind = "italic" THEN <<IF isItalic THEN 0 ELSE IF NumIsZero(angle) THEN 9 ELSE 3, PosZero>> ELSE IF isItalic THEN <<away[1] + 4, away[2]>> ELSE away
+FontIsNearer(one, other) == one[1] < other[1] \/ (one[1] = other[1] /\ NumLess(one[2], other[2]))
+FontPicked(s, faces, family, wish) ==
+  LET named == SelectSeq(faces, LAMBDA face : WebLower(FontName(FontValue(s, face, "family"))) = WebLower(family))
+      wide == FontNearest(named, LAMBDA face : FontAway(FontSpan(FontValue(s, face, "width"), FontPercent), wish.width, NumLess(NumFromInt(100), wish.width)))
+      sloped == FontNearest(wide, LAMBDA face : FontSlopeAway(FontSlope(FontValue(s, face, "style")), wish.slope))
+  IN Reverse(FontNearest(sloped, LAMBDA face : FontWeightAway(FontSpan(FontValue(s, face, "weight"), FontWeightOf), wish.weight)))
+FontFamilies(text) == LET parts == CssCommas(CssTokensOf(text)) IN [i \in DOMAIN parts |-> [name |-> FontName(CssRawText(CssTrim(parts[i]))), isGeneric |-> LET ts == CssTrim(parts[i]) IN Len(ts) = 1 /\ ts[1].t = "ident" /\ WebLower(ts[1].v) \in CssGenericFamilies]] \o <<>>
+FontIsHosted(family) == family.isGeneric \/ WebLower(family.name) = N("ahem")
+FontMatching(s, set, units, text) ==
+  LET tokens == CssTokensOf(units)
+      words == {WebLower(tokens[i].v) : i \in {j \in DOMAIN tokens : tokens[j].t = "ident"}}
+      list == WebStyleValue(N("font"), tokens)
+      Of(name) == (CHOOSE one \in Range(list) : one.name = name).value
+      isBad == words \cap (WebStyleWide \cup {N("default")}) # {} \/ CssHasSubstitution(tokens)
+      codes == Range(StringToCodePoints(text, 0, <<>>))
+      wish == [weight |-> FontWeightOf(Of(N("font-weight"))), width |-> FontPercent(Of(N("font-stretch"))), slope |-> FontSlope(Of(N("font-style")))]
+      families == FontFamilies(Of(N("font-family")))
+      picked == ConcatMap(families, LAMBDA family : FontPicked(s, FontFacesIn(s, set), family.name, wish))
+  IN IF isBad THEN Absent ELSE IF list = Absent THEN Absent ELSE [faces |-> SelectSeq(picked, LAMBDA face : \E code \in codes : FontCovers(FontRanges(FontValue(s, face, "unicodeRange")), code))]
+FontFaceSet_check(s, this, a) ==
+  LET synced == FontSetSync(s, this)
+      found == FontMatching(synced, this, a[1].value, a[2].value)
+  IN IF found = Absent THEN WebThrow(synced, "SyntaxError") ELSE Ok(synced, Bool(\A i \in DOMAIN found.faces : O(synced, found.faces[i]).slots.status = "loaded"))
+FontFaceSet_load(s, this, a) ==
+  LET synced == FontSetSync(s, this)
+      found == FontMatching(synced, this, a[1].value, a[2].value)
+      promise == NewPromiseCapability(synced, Intrinsic(synced, "Promise"))
+      failed == WebException(promise.s, "SyntaxError", N("The font isn't valid"))
+      asked == IF found = Absent THEN FontPromised(failed.s, Val(promise).reject, failed.v) ELSE WebAddTimer(promise.s, NumFromInt(0), [kind |-> "fontAll", faces |-> found.faces, capability |-> Val(promise)]).s
+  IN Ok(asked, Val(promise).promise)
+FontAll(s, task) ==
+  LET Begun(t, face) == IF O(t, face).slots.status = "unloaded" /\ O(t, face).slots.src # Absent THEN FontLoad(t, face) ELSE t
+      s1 == WebFold(Begun, s, task.faces)
+      cell == Alloc(s1, MakeObject(Null, "ordinary", [left |-> task.faces, capability |-> task.capability, faces |-> task.faces]))
+  IN FontAwait(cell.s, cell.v)
+FontAwait(s, cell) ==
+  LET slots == O(s, cell).slots
+      list == CreateArrayFromList(s, slots.faces)
+  IN IF slots.left = <<>> THEN FontPromised(list.s, slots.capability.resolve, Val(list)) ELSE StreamUpon(s, O(s, Head(slots.left)).slots.capability.promise, "fontReady", "fontFailed", cell)
+FontNext(s, cell) == FontAwait(SetSlots(s, cell, [left |-> Tail(O(s, cell).slots.left)]), cell)
+FontWish(s, cx, target) == [weight |-> FontWeightOf(CssComputed(s, cx, target, N("font-weight"))), width |-> FontPercent(CssComputed(s, cx, target, N("font-stretch"))), slope |-> FontSlope(CssComputed(s, cx, target, N("font-style")))]
+FontNeeds(s, set) ==
+  LET doc == O(s, set).slots.source
+      fresh == SelectSeq(FontFacesIn(s, set), LAMBDA face : O(s, face).slots.status = "unloaded" /\ O(s, face).slots.src # Absent)
+      names == {WebLower(FontName(FontValue(s, fresh[i], "family"))) : i \in DOMAIN fresh}
+      got == ViewOf(s, doc)
+      texts == {got.frags[i].node : i \in {j \in DOMAIN got.frags : got.frags[j].k = "text"}}
+      Wanted(node) ==
+        LET isPseudo == node.type = "pseudo"
+            parent == IF isPseudo THEN node.of ELSE WebFlatParent(got.s, node)
+            target == IF isPseudo THEN LayoutTarget(node) ELSE LayoutTarget(parent)
+            faces == FontOrdered(got.s, got.cx, set)
+            families == FontFamilies(got.cx.known[target].used[N("font-family")])
+            codes == IF isPseudo THEN {32} ELSE Range(StringToCodePoints(O(got.s, node).slots.data, 0, <<>>))
+            wish == FontWish(got.s, got.cx, target)
+        IN IF \A i \in DOMAIN families : WebLower(families[i].name) \notin names THEN {} ELSE FontReach(got.s, faces, families, 1, codes, wish)
+      wanted == UNION {Wanted(node) : node \in texts}
+  IN IF fresh = <<>> THEN [s |-> s, v |-> <<>>] ELSE [s |-> got.s, v |-> SelectSeq(fresh, LAMBDA face : face \in wanted)]
+FontReach(s, faces, families, i, codes, wish) ==
+  LET picked == FontPicked(s, faces, families[i].name, wish)
+      Passes(face) == O(s, face).slots.status = "error" \/ ~\E code \in codes : FontCovers(FontRanges(FontValue(s, face, "unicodeRange")), code)
+  IN IF i > Len(families) THEN {} ELSE IF FontIsHosted(families[i]) /\ picked = <<>> THEN {}
+     ELSE {picked[k] : k \in {j \in DOMAIN picked : ~Passes(picked[j])}} \cup (IF \A k \in DOMAIN picked : Passes(picked[k]) THEN FontReach(s, faces, families, i + 1, codes, wish) ELSE {})
+FontSettle(s, set) ==
+  LET synced == FontSetSync(s, set)
+      needs == FontNeeds(synced, set)
+      s1 == WebFold(FontLoad, needs.s, needs.v)
+      slots == O(s1, set).slots
+      isDocument == WebIs(s, slots.source, "Document")
+  IN IF isDocument /\ FontIsPending(s, set) THEN s ELSE LET t == IF isDocument THEN s1 ELSE s IN IF O(t, set).slots.isStuck /\ O(t, set).slots.loading = <<>> THEN FontSetRest(t, set) ELSE t
+FontsSettled(s) == WebFold(LAMBDA t, id : IF WebPageAt(t, id).fontSets = <<>> THEN t ELSE WebInPage(t, id, LAMBDA u : [s |-> WebFold(FontSettle, u, WebPage(u).fontSets)]).s, s, FontPages(s))
+FontPages(s) == SelectSeq([i \in DOMAIN s.realms |-> i], LAMBDA id : ~WebPageAt(s, id).isClosed)
+FontFacesFor(s, cx, target, families) ==
+  LET doc == cx.doc
+      faces == FontOrdered(s, cx, O(s, doc).slots.fonts)
+      ready == SelectSeq(faces, LAMBDA face : O(s, face).slots.status = "loaded")
+      wish == FontWish(s, cx, target)
+      Tenths(n) == NumDiv(NumFromInt(n), NumFromInt(10))
+      Host(isAhem) == [font |-> Absent, isAhem |-> isAhem, isOwn |-> FALSE, ranges |-> <<>>, scale |-> OneNum, ascent |-> Tenths(IF isAhem THEN 8 ELSE 10), descent |-> Tenths(2), gap |-> PosZero]
+      Share(text, default) == IF text = N("normal") THEN default ELSE NumDiv(StrToNum(CssTokensOf(text)[1].raw), NumFromInt(100))
+      Shown(face) ==
+        LET font == O(s, face).slots.font
+            isAhem == font.units = 0
+            Em(name) == IF isAhem THEN Host(TRUE)[name] ELSE NumDiv(NumFromInt(font[name]), NumFromInt(font.units))
+        IN [font |-> IF isAhem THEN Absent ELSE font, isAhem |-> isAhem, isOwn |-> TRUE, ranges |-> FontRanges(FontValue(s, face, "unicodeRange")), scale |-> Share(FontValue(s, face, "sizeAdjust"), OneNum), ascent |-> Share(FontValue(s, face, "ascentOverride"), Em("ascent")),
+                 descent |-> Share(FontValue(s, face, "descentOverride"), Em("descent")), gap |-> Share(FontValue(s, face, "lineGapOverride"), Em("gap"))]
+      Of(family) ==
+        LET picked == SelectSeq(FontPicked(s, faces, family.name, wish), LAMBDA face : O(s, face).slots.status = "loaded")
+        IN IF picked # <<>> THEN [i \in DOMAIN picked |-> Shown(picked[i])] \o <<>> ELSE IF FontIsHosted(family) THEN <<Host(~family.isGeneric)>> ELSE <<>>
+      all == ConcatMap(families, Of)
+      hosts == {i \in DOMAIN all : ~all[i].isOwn}
+      used == IF hosts = {} THEN Append(all, Host(FALSE)) ELSE SubSeq(all, 1, CHOOSE i \in hosts : \A other \in hosts : i <= other)
+  IN IF ready = <<>> THEN <<>> ELSE IF ~used[1].isOwn THEN <<>> ELSE used
+FontAxes(font) ==
+  LET at == font.tables[N("fvar")].at
+      bytes == font.bytes
+      start == at + FontShort(bytes, at + 4)
+      Fixed(place) == NumAdd(NumFromInt(FontSigned(bytes, place)), NumDiv(NumFromInt(FontShort(bytes, place + 2)), NumFromInt(65536)))
+      Axis(i) == LET from == start + FontShort(bytes, at + 10) * (i - 1) IN [axisTag |-> FontTag(bytes, from), minimumValue |-> Fixed(from + 4), defaultValue |-> Fixed(from + 8), maximumValue |-> Fixed(from + 12), name |-> FontNamed(font, FontShort(bytes, from + 18))]
+  IN IF font = Absent THEN <<>> ELSE IF N("fvar") \notin DOMAIN font.tables THEN <<>> ELSE [i \in 1..FontShort(bytes, at + 8) |-> Axis(i)] \o <<>>
+FontNamed(font, id) ==
+  LET at == font.tables[N("name")].at
+      bytes == font.bytes
+      count == FontShort(bytes, at + 2)
+      Record(i) == at + 6 + 12 * (i - 1)
+      Text(i) == LET from == at + FontShort(bytes, at + 4) + FontShort(bytes, Record(i) + 10) IN [k \in 1..(FontShort(bytes, Record(i) + 8) \div 2) |-> FontShort(bytes, from + 2 * (k - 1))] \o <<>>
+      fit == {i \in 1..count : FontShort(bytes, Record(i) + 6) = id /\ FontShort(bytes, Record(i)) \in {0, 3}}
+      english == {i \in fit : FontShort(bytes, Record(i) + 4) = 1033}
+  IN IF N("name") \notin DOMAIN font.tables \/ fit = {} THEN <<>> ELSE Text(CHOOSE i \in (IF english = {} THEN fit ELSE english) : TRUE)
+FontFace_get_features(s, this) == WebSame(s, this, "features", "FontFaceFeatures", <<>>)
+FontFace_get_variations(s, this) ==
+  LET kept == WebSame(s, this, "variations", "FontFaceVariations", <<>>)
+      axes == FontAxes(O(s, this).slots.font)
+      made == WebFold(LAMBDA acc, axis : LET one == WebAlloc(acc.s, "FontFaceVariationAxis", axis) IN [s |-> one.s, v |-> Append(acc.v, one.v)], [s |-> kept.s, v |-> <<>>], axes)
+      set == WebLikeNew(made.s, FALSE)
+  IN IF WebSlotOr(kept.s, Val(kept), "backing", Absent) # Absent THEN kept ELSE Ok(SetSlots(SetSlots(set.s, set.v, [setData |-> made.v]), Val(kept), [backing |-> set.v]), Val(kept))
+FontFaceVariationAxis_get_name(s, this) == Ok(s, Str(O(s, this).slots.name))
+FontFaceVariationAxis_get_axisTag(s, this) == Ok(s, Str(O(s, this).slots.axisTag))
+FontFaceVariationAxis_get_minimumValue(s, this) == Ok(s, Num(O(s, this).slots.minimumValue))
+FontFaceVariationAxis_get_maximumValue(s, this) == Ok(s, Num(O(s, this).slots.maximumValue))
+FontFaceVariationAxis_get_defaultValue(s, this) == Ok(s, Num(O(s, this).slots.defaultValue))
+FontPalettes(font) ==
+  LET at == font.tables[N("CPAL")].at
+      bytes == font.bytes
+      size == FontShort(bytes, at + 2)
+      count == FontShort(bytes, at + 4)
+      records == at + FontLong(bytes, at + 8)
+      types == FontLong(bytes, at + 12 + 2 * count)
+      Flags(i) == IF FontShort(bytes, at) = 0 \/ types = 0 THEN 0 ELSE bytes[at + types + 4 * i]
+      Color(place) == [space |-> "rgb", r |-> bytes[place + 3], g |-> bytes[place + 2], b |-> bytes[place + 1], a |-> bytes[place + 4]]
+      Of(i) == [colors |-> [k \in 1..size |-> FontColorText(Color(records + 4 * (FontShort(bytes, at + 12 + 2 * (i - 1)) + k - 1)))] \o <<>>, isLight |-> Flags(i) % 2 = 1, isDark |-> (Flags(i) \div 2) % 2 = 1]
+  IN IF font = Absent THEN <<>> ELSE IF N("CPAL") \notin DOMAIN font.tables THEN <<>> ELSE [i \in 1..count |-> Of(i)] \o <<>>
+FontColorText(color) ==
+  LET Of(n) == NumToString(NumFromInt(n))
+      rgb == Of(color.r) \o N(", ") \o Of(color.g) \o N(", ") \o Of(color.b)
+  IN IF color.a = 255 THEN N("rgb(") \o rgb \o <<41>> ELSE N("rgba(") \o rgb \o N(", ") \o CssNumberText(NumDiv(MathRound(NumDiv(NumFromInt(color.a * 1000), NumFromInt(255))), NumFromInt(1000))) \o <<41>>
+FontFace_get_palettes(s, this) ==
+  LET kept == WebSame(s, this, "palettes", "FontFacePalettes", [list |-> <<>>])
+      made == WebFold(LAMBDA acc, one : LET next == WebAlloc(acc.s, "FontFacePalette", one) IN [s |-> next.s, v |-> Append(acc.v, next.v)], [s |-> kept.s, v |-> <<>>], FontPalettes(O(s, this).slots.font))
+  IN IF O(kept.s, Val(kept)).slots.list # <<>> THEN kept ELSE Ok(SetSlots(made.s, Val(kept), [list |-> made.v]), Val(kept))
+FontFacePalettes_count(s, this) == Len(O(s, this).slots.list)
+FontFacePalettes_at(s, this, i) == Ok(s, O(s, this).slots.list[i + 1])
+FontFacePalettes_get_length(s, this) == Ok(s, IntV(Len(O(s, this).slots.list)))
+FontFacePalette_count(s, this) == Len(O(s, this).slots.colors)
+FontFacePalette_at(s, this, i) == Ok(s, Str(O(s, this).slots.colors[i + 1]))
+FontFacePalette_get_length(s, this) == Ok(s, IntV(Len(O(s, this).slots.colors)))
+FontFacePalette_get_usableWithLightBackground(s, this) == Ok(s, Bool(O(s, this).slots.isLight))
+FontFacePalette_get_usableWithDarkBackground(s, this) == Ok(s, Bool(O(s, this).slots.isDark))
+FramesetSizes(units) ==
+  LET whole == IF units = <<>> THEN units ELSE IF units[Len(units)] = 44 THEN SubSeq(units, 1, Len(units) - 1) ELSE units
+      One(token) ==
+        LET end == WebDigitsEnd(token, 1)
+            isPointed == end <= Len(token) /\ FetchAt(token, end, 1) = N(".")
+            stop == IF isPointed THEN WebSkip(token, end + 1, {9, 10, 12, 13, 32} \cup 48..57) ELSE end
+            fraction == IF isPointed THEN SelectSeq(SubSeq(token, end + 1, stop - 1), LAMBDA unit : unit \in 48..57) ELSE <<>>
+            at == WebSkip(token, stop, {9, 10, 12, 13, 32})
+            mark == FetchAt(token, at, 1)
+        IN [n |-> StrToNum(<<48>> \o SubSeq(token, 1, end - 1) \o N(".") \o fraction \o <<48>>),
+            unit |-> IF token = <<>> \/ mark = N("*") THEN "relative" ELSE IF mark = N("%") THEN "percentage" ELSE "absolute"]
+  IN IF whole = <<>> THEN <<>> ELSE LET tokens == WebSplitOn(whole, 44) IN [i \in DOMAIN tokens |-> One(tokens[i])] \o <<>>
+FramesetShared(units, side) ==
+  LET given == FramesetSizes(units)
+      sizes == IF given = <<>> THEN <<[n |-> OneNum, unit |-> "relative"]>> ELSE [i \in DOMAIN given |-> IF given[i].unit = "relative" /\ NumIsZero(given[i].n) THEN [given[i] EXCEPT !.n = OneNum] ELSE given[i]] \o <<>>
+      whole == LayoutNum(side)
+      Total(unit) == WebFold(LAMBDA acc, one : IF one.unit = unit THEN NumAdd(acc, one.n) ELSE acc, PosZero, sizes)
+      Part(n, space, total) == IF NumIsZero(total) THEN PosZero ELSE NumDiv(NumMul(n, space), total)
+      fixed == Total("absolute")
+      isTight == NumLess(whole, fixed)
+      afterFixed == IF isTight THEN PosZero ELSE NumSub(whole, fixed)
+      percent == Total("percentage")
+      asked == NumDiv(NumMul(percent, whole), NumFromInt(100))
+      isFull == NumLess(afterFixed, asked)
+      afterPercent == IF isFull THEN PosZero ELSE NumSub(afterFixed, asked)
+      Size(one) ==
+        CASE one.unit = "absolute" -> IF isTight THEN Part(one.n, whole, fixed) ELSE one.n
+          [] one.unit = "percentage" -> IF isFull THEN Part(one.n, afterFixed, percent) ELSE Part(one.n, whole, NumFromInt(100))
+          [] OTHER -> Part(one.n, afterPercent, Total("relative"))
+      made == [i \in DOMAIN sizes |-> 64 * NumToInt(MathFloor(Size(sizes[i])))] \o <<>>
+      rest == side - WebFold(LAMBDA acc, one : acc + one, 0, made)
+      relative == {i \in DOMAIN sizes : sizes[i].unit = "relative"}
+      last == IF relative = {} THEN Len(sizes) ELSE CHOOSE i \in relative : \A other \in relative : other <= i
+  IN [made EXCEPT ![last] = @ + rest]
+FramesetBoxes(g, node, x, y, w, h) ==
+  LET Of(name, side) == FramesetShared(WebAttrOf(g.s, node, name), side)
+      cols == Of(N("cols"), w)
+      rows == Of(N("rows"), h)
+      kids == SelectSeq(WebChildren(g.s, node), LAMBDA kid : WebIsHtml(g.s, kid, {N("frame"), N("frameset")}))
+      Before(list, count) == WebFold(LAMBDA acc, i : acc + list[i], 0, [i \in 1..count |-> i] \o <<>>)
+      none == [margin |-> <<0, 0, 0, 0>>, border |-> <<0, 0, 0, 0>>, padding |-> <<0, 0, 0, 0>>]
+      Place(i) ==
+        LET row == (i - 1) \div Len(cols)
+            col == (i - 1) % Len(cols)
+            left == x + Before(cols, col)
+            top == y + Before(rows, row)
+            kid == kids[i]
+        IN IF row >= Len(rows) THEN <<>>
+           ELSE <<LayoutFrame(kid, LayoutValues(g, kid), left, top, cols[col + 1], rows[row + 1], none)>> \o (IF WebIsHtml(g.s, kid, {N("frameset")}) THEN FramesetBoxes(g, kid, left, top, cols[col + 1], rows[row + 1]) ELSE <<>>)
+  IN ConcatMap([i \in DOMAIN kids |-> i] \o <<>>, Place)
 WebLegacyColor(units) ==
   LET text == WebStrip(units)
       name == WebLower(text)
@@ -52816,8 +54604,9 @@ FlexExtra(edges) == <<LayoutInset(edges, 2) + LayoutInset(edges, 4), LayoutInset
 FlexMargins(edges, m) == IF m = 1 THEN <<edges.margin[4], edges.margin[2]>> ELSE <<edges.margin[1], edges.margin[3]>>
 FlexAuto(margins) == Cardinality({i \in 1..2 : margins[i] = Absent})
 FlexSpace(margins) == LayoutOr(margins[1], 0) + LayoutOr(margins[2], 0)
-FlexAsked(item, edges, axis, room) == IF item.node = Null THEN Absent ELSE LayoutSize(item.v, FlexSideNames[axis], room[axis], FlexExtra(edges)[axis])
-FlexClamp(item, edges, axis, room, size) == IF item.node = Null THEN LayoutMax(size, 0) ELSE LayoutClamp(item.v, size, FlexSideNames[axis], room[axis], FlexExtra(edges)[axis])
+FlexFree(edges, room) == IF room[1] = Absent THEN Absent ELSE LayoutMax(room[1] - FlexExtra(edges)[1] - FlexSpace(FlexMargins(edges, 1)), 0)
+FlexAsked(g, item, edges, axis, room) == IF item.node = Null THEN Absent ELSE IF axis = 1 THEN LayoutWide(g, item, N("width"), room[1], FlexExtra(edges)[1], FlexFree(edges, room)) ELSE LayoutSize(item.v, FlexSideNames[axis], room[axis], FlexExtra(edges)[axis])
+FlexClamp(g, item, edges, axis, room, size) == IF item.node = Null THEN LayoutMax(size, 0) ELSE IF axis = 1 THEN LayoutClampWide(g, item, size, room[1], FlexExtra(edges)[1], FlexFree(edges, room)) ELSE LayoutClamp(item.v, size, FlexSideNames[axis], room[axis], FlexExtra(edges)[axis])
 FlexTall(g, item, edges, w, room) ==
   IF item.display = N("embedded") THEN LayoutEmbeddedSize(g, item, edges, room[1], room[2]).h
   ELSE LET placed == LayoutPlace(g, [item EXCEPT !.flow = "float"], 0, 0, w, Absent, <<>>, LayoutOr(room[1], 0)) IN placed.bottom - FlexExtra(edges)[2]
@@ -52826,18 +54615,18 @@ FlexIsStretched(box, item, edges, cross, room) ==
   /\ FlexAlign(box, item) \in {N("normal"), N("stretch")} /\ FlexAuto(FlexMargins(edges, cross)) = 0
   /\ (item.node = Null \/ (IF item.node = Null THEN TRUE ELSE item.v[FlexSideNames[cross]] = N("auto") /\ item.display # N("embedded")))
 FlexWide(g, box, item, edges, room) ==
-  LET asked == FlexAsked(item, edges, 1, room)
+  LET asked == FlexAsked(g, item, edges, 1, room)
       free == LayoutMax(LayoutOr(room[1], LayoutLimit) - FlexExtra(edges)[1] - FlexSpace(FlexMargins(edges, 1)), 0)
       span == LayoutSpan(g, item)
       size == IF item.display = N("embedded") THEN LayoutEmbeddedSize(g, item, edges, room[1], room[2]).w ELSE IF asked # Absent THEN asked
               ELSE IF FlexIsStretched(box, item, edges, 1, room) /\ room[1] # Absent THEN free ELSE LayoutMin(LayoutMax(span[1], free), span[2])
-  IN FlexClamp(item, edges, 1, room, size)
+  IN FlexClamp(g, item, edges, 1, room, size)
 FlexItem(g, box, item, m, room) ==
   LET edges == LayoutEdges(item.v, LayoutOr(room[1], 0))
       bare == IF item.node = Null THEN [margin |-> <<0, 0, 0, 0>>, border |-> <<0, 0, 0, 0>>, padding |-> <<0, 0, 0, 0>>] ELSE edges
       extra == FlexExtra(bare)
       basis == IF item.node = Null THEN N("auto") ELSE item.v[N("flex-basis")]
-      asked == FlexAsked(item, bare, m, room)
+      asked == FlexAsked(g, item, bare, m, room)
       length == LayoutLength(N("width"), basis, room[m])
       isBorder == item.node # Null /\ (IF item.node = Null THEN FALSE ELSE item.v[N("box-sizing")] = N("border-box"))
       given == IF basis = N("auto") THEN asked ELSE IF length = Absent THEN Absent ELSE IF isBorder THEN length - extra[m] ELSE length
@@ -52851,10 +54640,10 @@ FlexItem(g, box, item, m, room) ==
       most == IF item.node = Null THEN Absent ELSE LayoutSize(item.v, N("max-") \o FlexSideNames[m], room[m], extra[m])
       content == IF m = 1 /\ item.display # N("embedded") THEN span[1] ELSE natural
       least == IF ~isAuto THEN 0 ELSE LET low == IF asked = Absent THEN content ELSE LayoutMin(asked, content) IN IF most = Absent THEN low ELSE LayoutMin(low, most)
-      Bound(size) == LayoutMax(FlexClamp(item, bare, m, room, size), least)
+      Bound(size) == LayoutMax(FlexClamp(g, item, bare, m, room, size), least)
   IN [box |-> item, edges |-> bare, base |-> base, least |-> least, hypothetical |-> Bound(base), outer |-> extra[m] + FlexSpace(FlexMargins(bare, m)),
       grow |-> IF item.node = Null THEN PosZero ELSE FlexNumber(item.v[N("flex-grow")]), shrink |-> IF item.node = Null THEN OneNum ELSE FlexNumber(item.v[N("flex-shrink")])]
-FlexBound(item, m, room, size) == LayoutMax(FlexClamp(item.box, item.edges, m, room, size), item.least)
+FlexBound(g, item, m, room, size) == LayoutMax(FlexClamp(g, item.box, item.edges, m, room, size), item.least)
 FlexLines(items, isWrapped, size, gap) ==
   LET Step(acc, item) ==
         LET w == item.hypothetical + item.outer IN
@@ -52862,15 +54651,15 @@ FlexLines(items, isWrapped, size, gap) ==
         ELSE [out |-> acc.out, line |-> Append(acc.line, item), w |-> acc.w + w + (IF acc.line = <<>> THEN 0 ELSE gap)]
       done == WebFold(Step, [out |-> <<>>, line |-> <<>>, w |-> 0], items)
   IN IF done.line = <<>> THEN done.out ELSE Append(done.out, done.line)
-FlexResolve(line, m, room, size, gap) ==
+FlexResolve(g, line, m, room, size, gap) ==
   LET gaps == gap * (Len(line) - 1)
       total == LayoutSum([i \in DOMAIN line |-> line[i].hypothetical + line[i].outer] \o <<>>) + gaps
       isGrowing == total < size
       Factor(item) == IF isGrowing THEN item.grow ELSE item.shrink
       begun == [i \in DOMAIN line |-> [size |-> line[i].hypothetical, isFrozen |-> Factor(line[i]) = PosZero \/ (IF isGrowing THEN line[i].base > line[i].hypothetical ELSE line[i].base < line[i].hypothetical)]] \o <<>>
       Free(state) == size - gaps - LayoutSum([i \in DOMAIN line |-> line[i].outer + (IF state[i].isFrozen THEN state[i].size ELSE line[i].base)] \o <<>>)
-  IN FlexLoop(line, m, room, begun, isGrowing, Free(begun), size - gaps)
-FlexLoop(line, m, room, state, isGrowing, initial, whole) ==
+  IN FlexLoop(g, line, m, room, begun, isGrowing, Free(begun), size - gaps)
+FlexLoop(g, line, m, room, state, isGrowing, initial, whole) ==
   LET open == SelectSeq([i \in DOMAIN line |-> i] \o <<>>, LAMBDA i : ~state[i].isFrozen)
       Factor(i) == IF isGrowing THEN line[i].grow ELSE line[i].shrink
       sum == WebFold(LAMBDA acc, i : NumAdd(acc, Factor(i)), PosZero, open)
@@ -52886,10 +54675,10 @@ FlexLoop(line, m, room, state, isGrowing, initial, whole) ==
                   IN [run |-> run, upto |-> upto, out |-> acc.out @@ (i :> upto - acc.upto)], [run |-> PosZero, upto |-> 0, out |-> (0 :> 0)], open).out
       shares == Shared
       Target(i) == line[i].base + shares[i]
-      bounds == [i \in Range(open) |-> FlexBound(line[i], m, room, Target(i))]
+      bounds == [i \in Range(open) |-> FlexBound(g, line[i], m, room, Target(i))]
       violation == LayoutSum([k \in DOMAIN open |-> bounds[open[k]] - Target(open[k])] \o <<>>)
       next == [i \in DOMAIN line |-> IF state[i].isFrozen THEN state[i] ELSE [size |-> bounds[i], isFrozen |-> violation = 0 \/ (IF violation > 0 THEN bounds[i] > Target(i) ELSE bounds[i] < Target(i))]] \o <<>>
-  IN IF open = <<>> THEN [i \in DOMAIN state |-> state[i].size] \o <<>> ELSE FlexLoop(line, m, room, next, isGrowing, initial, whole)
+  IN IF open = <<>> THEN [i \in DOMAIN state |-> state[i].size] \o <<>> ELSE FlexLoop(g, line, m, room, next, isGrowing, initial, whole)
 FlexSpread(word, free, count, isReversed) ==
   LET shared == IF free < 0 \/ count = 0 THEN 0 ELSE free
       start == IF isReversed THEN free ELSE 0
@@ -52922,12 +54711,12 @@ LayoutFlex(g, box, x, y, w, h, floats) ==
       size == IF room[m] # Absent THEN room[m] ELSE LayoutClamp(v, WebFold(LAMBDA acc, line : LayoutMax(acc, Natural(line)), 0, lines), N("height"), Absent, FlexExtra(extra)[2])
       \* Steps 6 and 7: each item's main size, hypothetical cross size and baseline.
       Sized(line) ==
-        LET mains == FlexResolve(line, m, room, size, gaps[m])
+        LET mains == FlexResolve(g, line, m, room, size, gaps[m])
             Each(i) ==
               LET item == line[i]
                   wide == IF isRow THEN mains[i] ELSE FlexWide(g, box, item.box, item.edges, room)
-                  asked == FlexAsked(item.box, item.edges, 2, room)
-                  tall == IF isRow THEN FlexClamp(item.box, item.edges, 2, room, IF asked # Absent THEN asked ELSE FlexTall(g, item.box, item.edges, wide, room)) ELSE mains[i]
+                  asked == FlexAsked(g, item.box, item.edges, 2, room)
+                  tall == IF isRow THEN FlexClamp(g, item.box, item.edges, 2, room, IF asked # Absent THEN asked ELSE FlexTall(g, item.box, item.edges, wide, room)) ELSE mains[i]
               IN item @@ [main |-> mains[i], cross |-> IF isRow THEN tall ELSE wide]
         IN [i \in DOMAIN line |-> Each(i)] \o <<>>
       sized == [i \in DOMAIN lines |-> Sized(lines[i])] \o <<>>
@@ -52962,7 +54751,7 @@ LayoutFlex(g, box, x, y, w, h, floats) ==
                   after == LayoutOr(margins[IF isMainBack THEN 1 ELSE 2], share)
                   align == FlexAlign(box, item.box)
                   isWhole == FlexIsStretched(box, item.box, item.edges, c, room)
-                  deep == IF isWhole THEN FlexClamp(item.box, item.edges, c, room, LayoutMax(tall - own[c] - FlexSpace(ends), 0)) ELSE item.cross
+                  deep == IF isWhole THEN FlexClamp(g, item.box, item.edges, c, room, LayoutMax(tall - own[c] - FlexSpace(ends), 0)) ELSE item.cross
                   spare == tall - deep - own[c] - FlexSpace(ends)
                   isStart == align \in {N("flex-start"), N("normal"), N("stretch"), N("baseline")}
                   offset == CASE FlexAuto(ends) = 2 -> LayoutMax(spare, 0) \div 2 [] FlexAuto(ends) = 1 -> IF ends[1] = Absent THEN LayoutMax(spare, 0) ELSE 0
@@ -53009,12 +54798,13 @@ LayoutKnown(s, cx, target) ==
       groups == {WebStyles[name].group : name \in declared \cap CssLogicalNames}
       parent == CssParentOf(s, target)
       above == IF parent = Absent THEN Absent ELSE CssKnown(cx, parent)
-      IsOpen(name) == name \in declared \/ name \in LayoutTangled \/ (WebStyles[name].group # <<>> /\ WebStyles[name].group \in groups) \/ (IF name \in DOMAIN LayoutPairs THEN LayoutPairs[name] \in declared ELSE FALSE)
+      IsOpen(name) == name \in declared \/ (name \in {N("position"), N("display"), N("float")} /\ CssIsTop(s, target)) \/ name \in LayoutTangled \/ (WebStyles[name].group # <<>> /\ WebStyles[name].group \in groups) \/ (IF name \in DOMAIN LayoutPairs THEN LayoutPairs[name] \in declared ELSE FALSE)
       Value(name) == IF IsOpen(name) THEN CssComputed(s, matched, target, name) ELSE IF WebStyles[name].isInherited /\ above # Absent THEN above.values[name] ELSE cx.initial[name]
       values == WebFold(LAMBDA acc, name : (name :> Value(name)) @@ acc, <<>>, cx.names)
       zoom == LET own == LayoutZoomOf(values[N("zoom")]) IN IF above = Absent THEN own ELSE NumMul(own, above.used[N("-zoom")])
       used == IF zoom = OneNum THEN values ELSE [name \in DOMAIN values |-> IF FetchFind(values[name], N("px"), 1) = 0 THEN values[name] ELSE LayoutZoomed(values[name], zoom)]
-  IN [matched EXCEPT !.known = (target :> [matches |-> matches, values |-> values, used |-> (N("-zoom") :> zoom) @@ used, order |-> cx.count]) @@ @, !.count = @ + 1]
+      fonts == IF cx.hasFonts THEN N("-faces") :> FontFacesFor(s, matched, target, FontFamilies(values[N("font-family")])) ELSE <<>>
+  IN [matched EXCEPT !.known = (target :> [matches |-> matches, values |-> values, used |-> (N("-zoom") :> zoom) @@ fonts @@ used, order |-> cx.count]) @@ @, !.count = @ + 1]
 LayoutZoomOf(text) ==
   LET first == CssTokensOf(text)[1]
       n == StrToNum(first.raw)
@@ -53028,9 +54818,12 @@ LayoutPseudo(node, name) == [type |-> "pseudo", of |-> node, name |-> name]
 LayoutIsPseudo(node) == node.type = "pseudo"
 LayoutTarget(node) == IF node.type = "pseudo" THEN [node |-> node.of, pseudo |-> node.name] ELSE [node |-> node, pseudo |-> <<>>]
 LayoutElement(node) == IF node.type = "pseudo" THEN node.of ELSE node
-LayoutUp(s, node) == IF node.type = "pseudo" THEN node.of ELSE WebFlatParent(s, node)
+LayoutIsTop(s, node) ==
+  IF ~WebState(s).hasOverlays THEN FALSE ELSE IF node.type = "pseudo" THEN node.name = N("::backdrop") ELSE IF ~WebIs(s, node, "Element") THEN FALSE
+  ELSE LET doc == O(s, node).slots.doc IN node \in Range(WebTopLayer(s, doc)) /\ node # WebDocumentElement(s, doc)
+LayoutUp(s, node) == IF LayoutIsTop(s, node) THEN Null ELSE IF node.type = "pseudo" THEN node.of ELSE WebFlatParent(s, node)
 LayoutUps(s, node) ==
-  IF node = Null THEN <<>> ELSE IF node.type = "pseudo" THEN <<node>> \o LayoutUps(s, node.of) ELSE (IF WebIs(s, node, "Element") THEN <<node>> ELSE <<>>) \o LayoutUps(s, WebFlatParent(s, node))
+  IF node = Null THEN <<>> ELSE IF LayoutIsTop(s, node) THEN <<node>> ELSE IF node.type = "pseudo" THEN (IF node.name = N("::marker") THEN <<>> ELSE <<node>>) \o LayoutUps(s, node.of) ELSE (IF WebIs(s, node, "Element") THEN <<node>> ELSE <<>>) \o LayoutUps(s, WebFlatParent(s, node))
 LayoutKids(s, node) ==
   LET shadow == IF WebIs(s, node, "Element") THEN WebShadowOf(s, node) ELSE Null
       taken == IF WebIs(s, node, "Element") /\ WebIsSlot(s, node) THEN WebSlotNodes(s, node) ELSE <<>>
@@ -53047,18 +54840,23 @@ LayoutStyles(s, cx, node) ==
       Marked(acc, name) ==
         LET one == [node |-> node, pseudo |-> name] IN
         IF (name \notin acc.pseudos /\ ~WebIsHtml(s, node, {N("q")})) THEN acc ELSE IF CssMatchesFor(s, acc, one) = <<>> THEN acc ELSE LayoutKnown(s, acc, one)
-      begun == Marked(own, N("::before"))
+      begun == Marked(IF LayoutIsTop(s, node) THEN LayoutKnown(s, own, [node |-> node, pseudo |-> N("::backdrop")]) ELSE own, N("::before"))
       done == WebFold(LAMBDA acc, kid : LayoutStyles(s, acc, kid), begun, kids)
   IN IF isShown THEN Marked(done, N("::after")) ELSE own
 LayoutReady(s, root) ==
-  LET ready == CssReadyFor(s, root, LayoutShadows(s, root, {}))
+  LET styled == CssReadyFor(s, root, LayoutShadows(s, root, {}))
+      doc == styled.cx.doc
+      hasRules == \E i \in DOMAIN styled.cx.facts : styled.cx.facts[i].k = "font-face"
+      kept == WebSlotOr(styled.s, doc, "fonts", Absent)
+      ready == IF hasRules /\ kept = Absent THEN [styled EXCEPT !.s = WebFrameLater(WebInPage(@, WebPageOf(@, doc), LAMBDA t : FontSetFor(t, doc)).s)] ELSE styled
+      hasFonts == kept # Absent /\ (IF kept = Absent THEN FALSE ELSE LET faces == FontFacesIn(styled.s, kept) IN \E i \in DOMAIN faces : O(styled.s, faces[i]).slots.status = "loaded")
       names == SetToSeqFrom(LayoutNames \cap DOMAIN WebStyles, <<>>) \o <<>>
       top == [node |-> root, pseudo |-> <<>>]
       base == WebBaseUrl(ready.s, ready.cx.doc)
       initial == WebFold(LAMBDA acc, name : (name :> CssComputedText(ready.s, ready.cx, top, name, CssInitialOf(name), base)) @@ acc, <<>>, names)
       laid == ready.cx.laid
       pseudos == UNION {{laid[tree].entries[i].pseudo : i \in DOMAIN laid[tree].entries} : tree \in DOMAIN laid}
-      cx == ready.cx @@ [names |-> names, initial |-> initial, count |-> 0, pseudos |-> pseudos]
+      cx == ready.cx @@ [names |-> names, initial |-> initial, count |-> 0, pseudos |-> pseudos, hasFonts |-> hasFonts]
   IN [s |-> ready.s, cx |-> LayoutStyles(ready.s, cx, root)]
 LayoutWillChange(v, names) == Range(WebSplit(CssCommaless(v[N("will-change")]), 1, 1, <<>>)) \cap names # {}
 CssCommaless(units) == [i \in DOMAIN units |-> IF units[i] = 44 THEN 32 ELSE units[i]] \o <<>>
@@ -53443,13 +55241,16 @@ LayoutClamp(v, size, side, base, extra) ==
 LayoutFont(v) ==
   LET size == LayoutUnits(CssPixelsOf(v[N("font-size")]))
       isAhem == FetchFind(WebLower(v[N("font-family")]), N("ahem"), 1) # 0
+      faces == IF N("-faces") \in DOMAIN v THEN v[N("-faces")] ELSE <<>>
+      main == faces[1]
+      Of(share) == LayoutUnits(NumMul(NumMul(LayoutNum(size), main.scale), share))
       Whole(units) == ((units + 32) \div 64) * 64
-      ascent == Whole(IF isAhem THEN (size * 4) \div 5 ELSE size)
-      descent == Whole(size \div 5)
+      ascent == Whole(IF faces # <<>> THEN Of(main.ascent) ELSE IF isAhem THEN (size * 4) \div 5 ELSE size)
+      descent == Whole(IF faces # <<>> THEN Of(main.descent) ELSE size \div 5)
       text == v[N("line-height")]
       ts == CssTokensOf(text)
-      height == IF text = N("normal") THEN ascent + descent ELSE IF ts[1].t = "number" THEN LayoutUnits(NumMul(LayoutNum(size), StrToNum(ts[1].raw))) ELSE LayoutUnits(StrToNum(ts[1].raw))
-  IN [size |-> size, advance |-> IF isAhem THEN size ELSE size \div 2, ascent |-> ascent, descent |-> descent, line |-> height]
+      height == IF text = N("normal") THEN ascent + descent + (IF faces = <<>> THEN 0 ELSE Whole(Of(main.gap))) ELSE IF ts[1].t = "number" THEN LayoutUnits(NumMul(LayoutNum(size), StrToNum(ts[1].raw))) ELSE LayoutUnits(StrToNum(ts[1].raw))
+  IN [size |-> size, faces |-> faces, advance |-> IF faces # <<>> THEN FontWide(faces, size, <<48>>) ELSE IF isAhem THEN size ELSE size \div 2, ascent |-> ascent, descent |-> descent, line |-> height]
 LayoutValues(g, node) == g.cx.known[LayoutTarget(node)].used
 LayoutAlign(v) == IF v[N("baseline-shift")] \in {N("0"), N("0px"), N("0%")} THEN v[N("alignment-baseline")] ELSE v[N("baseline-shift")]
 LayoutFlow(v) ==
@@ -53482,11 +55283,14 @@ LayoutGenerated(g, node, name) ==
   IN IF target \notin DOMAIN g.cx.known THEN <<>> ELSE IF v[N("content")] \in {N("none"), N("normal")} THEN <<>>
      ELSE LayoutBoxesOf(g, made, v, IF units = <<>> THEN <<>> ELSE <<[k |-> "text", node |-> made, v |-> v, units |-> units]>>)
 LayoutIsListed(v) == v[N("display")] = N("list-item") /\ (v[N("list-style-type")] # N("none") \/ v[N("list-style-image")] # N("none"))
+LayoutIsUnsummed(s, node) == IF WebIsHtml(s, node, {N("details")}) THEN WebHtmlFrom(s, O(s, node).slots.first, {N("summary")}) = Null ELSE FALSE
 LayoutBoxes(g, node, up) ==
   LET v == LayoutValues(g, node)
       text == O(g.s, node).slots.data
       marker == IF LayoutIsListed(v) /\ v[N("list-style-position")] = N("inside") THEN <<[k |-> "text", node |-> LayoutPseudo(node, N("::marker")), v |-> v, units |-> <<8226, 32>>]>> ELSE <<>>
-      raw == marker \o LayoutGenerated(g, node, N("::before")) \o ConcatMap(LayoutKids(g.s, node), LAMBDA kid : LayoutBoxes(g, kid, v)) \o LayoutGenerated(g, node, N("::after"))
+      isFolding == IF WebIsHtml(g.s, node, {N("details")}) THEN WebShadowOf(g.s, node) = Null ELSE FALSE
+      Boxes(kid) == IF kid \in g.tops THEN <<>> ELSE LayoutBoxes(g, kid, v)
+      raw == marker \o LayoutGenerated(g, node, N("::before")) \o (IF isFolding THEN LayoutFolded(g, node, v, Boxes) ELSE ConcatMap(LayoutKids(g.s, node), Boxes)) \o LayoutGenerated(g, node, N("::after"))
   IN IF WebIs(g.s, node, "Text") THEN IF text = <<>> THEN <<>> ELSE <<[k |-> "text", node |-> node, v |-> up, units |-> text]>> ELSE IF WebIs(g.s, node, "Element") THEN LayoutBoxesOf(g, node, v, raw) ELSE <<>>
 LayoutBoxesOf(g, node, v, raw) ==
   LET isElement == node.type # "pseudo"
@@ -53503,7 +55307,7 @@ LayoutBoxesOf(g, node, v, raw) ==
        [] v[N("writing-mode")] # N("horizontal-tb") -> WebStopWhere("a page that lays out vertical text")
        [] (IF isElement THEN WebIsHtml(g.s, node, {N("br")}) ELSE FALSE) -> <<[k |-> "break", node |-> node, v |-> v]>>
        [] display = N("contents") -> IF isEmbedded THEN <<>> ELSE kids
-       [] isEmbedded -> <<[Made(IF display = N("block") \/ flow # "flow" THEN "block" ELSE "atom") EXCEPT !.kids = <<>>, !.display = N("embedded")]>>
+       [] isEmbedded -> <<[Made(IF display = N("block") \/ flow # "flow" \/ WebIsHtml(g.s, node, {N("frame"), N("frameset")}) THEN "block" ELSE "atom") EXCEPT !.kids = <<>>, !.display = N("embedded")]>>
        [] (IF isElement THEN O(g.s, node).slots.ns = WebSvgNamespace ELSE FALSE) -> <<>>
        [] isInline -> LayoutSplit([k |-> "inline", node |-> node, v |-> v, kids |-> kids, isFirst |-> TRUE, isLast |-> TRUE])
        [] display \in {N("block"), N("flow-root"), N("list-item")} -> <<Made("block")>>
@@ -53650,7 +55454,7 @@ LayoutPlaceBlock(g, box, x, y, w, h, floats, room) ==
       trail |-> IF isLeft THEN LayoutJoin(margin, inner.trail) ELSE margin, base |-> inner.base]
 LayoutDone(frags, pending, floats, bottom, trail, base) == [frags |-> frags, pending |-> pending, floats |-> floats, bottom |-> bottom, trail |-> trail, base |-> base]
 LayoutFill(g, box, x, y, w, h, floats, isOpen) ==
-  IF box.display = N("embedded") THEN LayoutDone(ShapesOf(g, box, x, y, w, LayoutOr(h, 0)), <<>>, floats, y, LayoutNoMargin, Absent)
+  IF box.display = N("embedded") THEN LayoutDone(IF WebIsHtml(g.s, box.node, {N("frameset")}) THEN FramesetBoxes(g, box.node, x, y, w, LayoutOr(h, 0)) ELSE ShapesOf(g, box, x, y, w, LayoutOr(h, 0)), <<>>, floats, y, LayoutNoMargin, Absent)
   ELSE IF LayoutIsFlex(box) THEN LayoutFlex(g, box, x, y, w, h, floats)
   ELSE IF LayoutHasLines(box) THEN LayoutLines(g, box, x, y, w, h, floats)
   ELSE WebFold(LAMBDA acc, kid : LayoutNext(g, box, acc, kid, x, w, h), LayoutDone(<<>>, <<>>, floats, y, LayoutNoMargin, Absent) @@ [isOpen |-> isOpen], box.kids)
@@ -53692,17 +55496,34 @@ LayoutNudge(v, w, h) ==
       isBack == v[N("direction")] = N("rtl") /\ right # Absent
   IN IF v[N("position")] # N("relative") THEN <<0, 0>> ELSE <<IF left # Absent /\ ~isBack THEN left ELSE 0 - LayoutOr(right, 0), IF top # Absent THEN top ELSE 0 - LayoutOr(Side(N("bottom"), h), 0)>>
 LayoutShiftWaiting(pending, dx, dy) == [i \in DOMAIN pending |-> [pending[i] EXCEPT !.x = @ + dx, !.right = @ + dx, !.y = @ + dy]] \o <<>>
+LayoutWide(g, box, name, base, extra, free) ==
+  LET word == box.v[name]
+      isLimited == FetchStarts(word, N("fit-content("))
+      span == LayoutSpan(g, box)
+      Fit(size) == LayoutMin(LayoutMax(span[1], size), span[2])
+  IN CASE box.display = N("embedded") \/ ~(isLimited \/ word \in {N("min-content"), N("max-content"), N("fit-content"), N("stretch")}) -> LayoutSize(box.v, name, base, extra)
+       [] word = N("min-content") -> span[1] [] word = N("max-content") -> span[2]
+       [] isLimited -> Fit(LayoutOr(LayoutLength(name, CssRawText(CssTokensOf(word)[1].args), base), 0))
+       [] free = Absent -> Absent [] word = N("stretch") -> free [] OTHER -> Fit(free)
+LayoutWideOf(g, box, base, extra, free) ==
+  LET isButton == IF box.node = Null \/ box.v[N("width")] # N("auto") THEN FALSE ELSE box.node.type = "object" /\ (WebIsHtml(g.s, box.node, {N("button")}) \/ (WebIsHtml(g.s, box.node, {N("input")}) /\ WebInputType(g.s, box.node) \in {N("button"), N("reset"), N("submit")}))
+  IN LayoutWide(g, IF isButton THEN [box EXCEPT !.v[N("width")] = N("fit-content")] ELSE box, N("width"), base, extra, free)
+LayoutClampWide(g, box, size, base, extra, free) ==
+  LET most == LayoutWide(g, box, N("max-width"), base, extra, free)
+      least == LayoutWide(g, box, N("min-width"), base, extra, free)
+      high == IF most = Absent THEN size ELSE LayoutMin(size, most)
+  IN IF least = Absent THEN high ELSE LayoutMax(high, least)
 LayoutBlockWidth(g, box, kid, edges, room, h) ==
   LET extra == LayoutInset(edges, 2) + LayoutInset(edges, 4)
       left == edges.margin[4]
       right == edges.margin[2]
       natural == IF kid.display = N("embedded") THEN LayoutEmbeddedSize(g, kid, edges, room, h).w ELSE Absent
-      asked == LayoutSize(kid.v, N("width"), room, extra)
-      given == IF natural # Absent THEN natural ELSE asked
       free == LayoutMax(room - extra - LayoutOr(left, 0) - LayoutOr(right, 0), 0)
+      asked == IF kid.node = Null THEN Absent ELSE LayoutWideOf(g, kid, room, extra, free)
+      given == IF natural # Absent THEN natural ELSE asked
       span == LayoutSpan(g, kid)
       stretched == IF LayoutIsTable(kid) THEN LayoutMin(LayoutMax(span[1], free), span[2]) ELSE free
-      size == IF natural # Absent THEN natural ELSE LET bound == LayoutClamp(kid.v, LayoutOr(asked, stretched), N("width"), room, extra) IN IF LayoutIsTable(kid) THEN LayoutMax(bound, span[1]) ELSE bound
+      size == IF natural # Absent THEN natural ELSE LET bound == LayoutClampWide(g, kid, LayoutOr(asked, stretched), room, extra, free) IN IF LayoutIsTable(kid) THEN LayoutMax(bound, span[1]) ELSE bound
       spare == LayoutMax(room - extra - size - LayoutOr(left, 0) - LayoutOr(right, 0), 0)
       isRight == box.v[N("direction")] = N("rtl")
       isAuto == given = Absent /\ size = stretched /\ ~LayoutIsTable(kid)
@@ -53711,7 +55532,9 @@ LayoutBlockWidth(g, box, kid, edges, room, h) ==
 LayoutBlockHeight(g, kid, edges, w, base) ==
   LET extra == LayoutInset(edges, 1) + LayoutInset(edges, 3)
       asked == LayoutSize(kid.v, N("height"), base, extra)
-  IN IF kid.display = N("embedded") THEN LayoutEmbeddedSize(g, kid, edges, w, base).h ELSE IF asked = Absent THEN Absent ELSE LayoutClamp(kid.v, asked, N("height"), base, extra)
+      filled == base - extra - LayoutOr(edges.margin[1], 0) - LayoutOr(edges.margin[3], 0)
+  IN IF kid.display = N("embedded") THEN LayoutEmbeddedSize(g, kid, edges, w, base).h
+     ELSE IF kid.v[N("height")] = N("stretch") /\ base # Absent THEN LayoutClamp(kid.v, LayoutMax(filled, 0), N("height"), base, extra) ELSE IF asked = Absent THEN Absent ELSE LayoutClamp(kid.v, asked, N("height"), base, extra)
 LayoutEmbeddedSize(g, kid, edges, room, base) ==
   LET v == kid.v
       wide == LayoutInset(edges, 2) + LayoutInset(edges, 4)
@@ -53741,6 +55564,8 @@ LayoutNatural(g, kid) ==
   IN CASE ShapeLocal(g.s, node) = N("svg") ->
             IF node = g.root THEN Sized(g.view[1], g.view[2], FALSE)
             ELSE IF hasRatio THEN Sized(64 * 300, LayoutUnits(NumDiv(NumMul(NumFromInt(300), box[4]), box[3])), TRUE) ELSE Zoomed(64 * 300, 64 * 150, FALSE)
+       [] WebIsHtml(g.s, node, {N("frame")}) -> Sized(0, 0, FALSE)
+       [] WebIsHtml(g.s, node, {N("frameset")}) -> Sized(g.view[1], g.view[2], FALSE)
        [] WebIsHtml(g.s, node, {N("img")}) -> IF image = Absent THEN Sized(0, 0, FALSE) ELSE Zoomed(LayoutUnits(image.width), LayoutUnits(image.height), TRUE)
        [] WebIsHtml(g.s, node, {N("canvas")}) -> Zoomed(Side(N("width"), 300), Side(N("height"), 150), TRUE)
        [] WebIsHtml(g.s, node, {N("iframe"), N("video"), N("embed"), N("object")}) -> Zoomed(64 * 300, 64 * 150, WebIsHtml(g.s, node, {N("video")}))
@@ -53760,16 +55585,16 @@ LayoutOuterSpan(g, kid) ==
   LET edges == LayoutEdges(kid.v, 0)
       extra == LayoutInset(edges, 2) + LayoutInset(edges, 4)
       margins == LayoutOr(edges.margin[2], 0) + LayoutOr(edges.margin[4], 0)
-      asked == LayoutSize(kid.v, N("width"), Absent, extra)
+      asked == LayoutWide(g, kid, N("width"), Absent, extra, Absent)
       span == IF kid.node # Null /\ asked # Absent /\ kid.display # N("embedded") THEN <<asked, asked>> ELSE LayoutSpan(g, kid)
-      Bound(size) == IF kid.node = Null THEN size ELSE LayoutClamp(kid.v, size, N("width"), Absent, extra) + extra + margins
+      Bound(size) == IF kid.node = Null THEN size ELSE LayoutClampWide(g, kid, size, Absent, extra, Absent) + extra + margins
   IN <<Bound(span[1]), Bound(span[2])>>
 LayoutShrunk(g, box, edges, room) ==
   LET extra == LayoutInset(edges, 2) + LayoutInset(edges, 4)
-      asked == LayoutSize(box.v, N("width"), room, extra)
-      span == LayoutSpan(g, box)
       free == LayoutMax(room - extra - LayoutOr(edges.margin[2], 0) - LayoutOr(edges.margin[4], 0), 0)
-  IN IF box.display = N("embedded") THEN LayoutEmbeddedSize(g, box, edges, room, Absent).w ELSE LayoutClamp(box.v, IF asked # Absent THEN asked ELSE LayoutMin(LayoutMax(span[1], free), span[2]), N("width"), room, extra)
+      asked == LayoutWide(g, box, N("width"), room, extra, free)
+      span == LayoutSpan(g, box)
+  IN IF box.display = N("embedded") THEN LayoutEmbeddedSize(g, box, edges, room, Absent).w ELSE LayoutClampWide(g, box, IF asked # Absent THEN asked ELSE LayoutMin(LayoutMax(span[1], free), span[2]), room, extra, free)
 LayoutAlone(g, box, w, h) ==
   LET edges == LayoutEdges(box.v, w)
       size == LayoutShrunk(g, box, edges, w)
@@ -53802,13 +55627,14 @@ LayoutPositioned(g, holder, one, x, y, w, h) ==
       tall == IF isTop THEN g.view[2] ELSE h
       edges == LayoutEdges(box.v, wide)
       Inset(name, base) == LayoutLength(name, box.v[name], base)
+      Zero(n) == LayoutOr(n, 0)
       a == Inset(N("left"), wide)
       b == Inset(N("right"), wide)
       extra == LayoutInset(edges, 2) + LayoutInset(edges, 4)
-      asked == LayoutSize(box.v, N("width"), wide, extra)
+      free == LayoutMax(wide - Zero(a) - Zero(b) - extra - Zero(edges.margin[2]) - Zero(edges.margin[4]), 0)
+      asked == LayoutWideOf(g, box, wide, extra, free)
       isEmbedded == box.display = N("embedded")
-      Zero(n) == LayoutOr(n, 0)
-      stretched == LayoutClamp(box.v, LayoutMax(wide - Zero(a) - Zero(b) - extra - Zero(edges.margin[2]) - Zero(edges.margin[4]), 0), N("width"), wide, extra)
+      stretched == LayoutClampWide(g, box, free, wide, extra, free)
       size == IF asked = Absent /\ a # Absent /\ b # Absent /\ ~isEmbedded THEN stretched ELSE LayoutShrunk(g, box, edges, wide - Zero(a) - Zero(b))
       Start(from, to, base, used, before, after, static) ==
         LET spare == base - Zero(from) - Zero(to) - used - Zero(before) - Zero(after) IN
@@ -53821,7 +55647,7 @@ LayoutPositioned(g, holder, one, x, y, w, h) ==
       d == Inset(N("bottom"), tall)
       sides == LayoutInset(edges, 1) + LayoutInset(edges, 3)
       fixed == LayoutBlockHeight(g, box, edges, size, tall)
-      height == IF fixed = Absent /\ c # Absent /\ d # Absent THEN LayoutClamp(box.v, LayoutMax(tall - c - d - sides - Zero(edges.margin[1]) - Zero(edges.margin[3]), 0), N("height"), tall, sides) ELSE fixed
+      height == IF fixed = Absent /\ c # Absent /\ d # Absent /\ box.v[N("height")] \notin {N("min-content"), N("max-content"), N("fit-content")} THEN LayoutClamp(box.v, LayoutMax(tall - c - d - sides - Zero(edges.margin[1]) - Zero(edges.margin[3]), 0), N("height"), tall, sides) ELSE fixed
       placed == LayoutPlace(g, box, left + Start(a, b, wide, size + extra, edges.margin[4], edges.margin[2], static), 0, size, height, <<>>, wide)
       down == top + Start(c, d, tall, placed.bottom, edges.margin[1], edges.margin[3], one.y - top)
       Settle(from, to, base, used, before, after, start) ==
@@ -53839,8 +55665,8 @@ LayoutWords(box, units, i, from, acc) ==
       letter == LayoutOr(LayoutLength(N("letter-spacing"), v[N("letter-spacing")], font.size), 0)
       word == LayoutOr(LayoutLength(N("word-spacing"), v[N("word-spacing")], font.size), 0)
       Item(kind, first, last, isEnd) == [k |-> kind, node |-> box.node, v |-> v, from |-> first, to |-> last, isEnd |-> isEnd, isKept |-> isKept,
-        w |-> IF kind = "break" THEN 0 ELSE IF kind = "space" THEN (IF isKept THEN last - first ELSE 1) * (font.advance + letter + word)
-              ELSE LayoutGlyphs(units, first, last) * (font.advance + letter)]
+        w |-> IF kind = "break" THEN 0 ELSE IF kind = "space" THEN (IF isKept THEN last - first ELSE 1) * ((IF font.faces = <<>> THEN font.advance ELSE FontWide(font.faces, font.size, <<32>>)) + letter + word)
+              ELSE FontRunWidth(font, units, first, last) + LayoutGlyphs(units, first, last) * letter]
       Ended(last) == IF from = last THEN acc ELSE Append(acc, Item("text", from, last, FALSE))
       unit == units[i]
       isBreak == unit = 10 /\ v[N("white-space-collapse")] \in {N("preserve"), N("preserve-breaks"), N("break-spaces")}
@@ -53886,20 +55712,21 @@ LayoutLineSpan(g, box) ==
       Runs(acc, item) == IF item.k = "break" THEN [most |-> LayoutMax(acc.most, LayoutTight(acc.run)), run |-> <<>>] ELSE [acc EXCEPT !.run = Append(@, item)]
       runs == WebFold(Runs, [most |-> 0, run |-> <<>>], whole)
   IN <<LayoutMax(Chunks[1], Floating(1)), LayoutMax(runs.most, LayoutTight(runs.run)) + Floating(2)>>
+LayoutInlinePort(g, node, frags) ==
+  LET border == LayoutEdges(LayoutValues(g, node), 0).border
+      left == frags[1].x + border[4]
+      top == frags[1].y + border[1]
+      last == frags[Len(frags)]
+  IN <<left, top, LayoutMax(last.x + last.w - border[2], left), LayoutMax(last.y + last.h - border[3], top)>>
 LayoutLines(g, box, x, y, w, h, floats) ==
   LET items == LayoutTidy(g, LayoutItems(g, box.kids, w, box.v[N("text-wrap-mode")] = N("wrap"), Null), w, h)
       indent == LayoutOr(LayoutLength(N("text-indent"), box.v[N("text-indent")], w), 0)
       begun == [line |-> <<>>, indent |-> indent, open |-> <<>>] @@ LayoutDone(<<>>, <<>>, floats, y, LayoutNoMargin, Absent)
       done == LayoutLinesFrom(g, box, items, 1, x, w, h, begun)
-      \* A box in a positioned inline one is laid out from the start of its first fragment to the end of its last one.
       Settled(acc, one) ==
         LET own == SelectSeq(done.frags, LAMBDA frag : frag.node = one.within /\ frag.k = "inline")
-            v == LayoutValues(g, one.within)
-            border == LayoutEdges(v, w).border
-            left == own[1].x + border[4]
-            top == own[1].y + border[1]
-            last == own[Len(own)]
-            got == LayoutPositioned(g, [node |-> one.within, v |-> v], one, left, top, LayoutMax(last.x + last.w - border[2] - left, 0), LayoutMax(last.y + last.h - border[3] - top, 0))
+            port == LayoutInlinePort(g, one.within, own)
+            got == LayoutPositioned(g, [node |-> one.within, v |-> LayoutValues(g, one.within)], one, port[1], port[2], port[3] - port[1], port[4] - port[2])
         IN IF one.within = Null \/ own = <<>> THEN [acc EXCEPT !.pending = Append(@, one)] ELSE [frags |-> acc.frags \o got.frags, pending |-> acc.pending \o got.pending]
       held == WebFold(Settled, [frags |-> <<>>, pending |-> <<>>], done.pending)
   IN LayoutDone(done.frags \o held.frags, held.pending, done.floats, done.bottom, LayoutNoMargin, done.base)
@@ -53981,7 +55808,7 @@ LayoutFinish(g, box, acc, x, w, isLast) ==
       parts == done.parts \o [i \in DOMAIN still |-> Drawn(still[i], done.x, FALSE)]
       Placed(part) ==
         CASE isEmpty /\ part.k = "inline" -> <<LayoutBorderBox(part.node, part.x, acc.bottom, 0, 0)>>
-          [] part.k = "text" -> <<[node |-> part.node, k |-> "text", x |-> part.x, y |-> base + part.shift - part.font.ascent, w |-> part.w, h |-> part.font.ascent + part.font.descent, clip |-> <<>>, isShut |-> part.isShut, from |-> part.from, to |-> part.to]>>
+          [] part.k = "text" -> <<[node |-> part.node, k |-> "text", x |-> part.x, y |-> base + part.shift - part.font.ascent, w |-> part.w, h |-> part.font.ascent + part.font.descent, clip |-> <<>>, isShut |-> part.isShut, font |-> part.font, from |-> part.from, to |-> part.to]>>
           [] part.k = "inline" -> <<LayoutBorderBox(part.node, part.x, base + part.shift - part.font.ascent - LayoutInset(part.edges, 1), part.w, part.font.ascent + part.font.descent + LayoutInset(part.edges, 1) + LayoutInset(part.edges, 3))>>
           [] part.k = "atom" -> LayoutShift(part.item.laid.frags, part.x, base - part.up)
           [] OTHER -> LayoutShift(part.item.laid.frags, part.x, IF LayoutAlign(part.item.box.v) = N("top") THEN acc.bottom ELSE acc.bottom + height - part.item.laid.h)
@@ -54010,13 +55837,19 @@ LayoutOf(s, doc) ==
       isBodied == body # Null /\ [node |-> body, pseudo |-> <<>>] \in DOMAIN cx.known
       isShown == top[N("display")] # N("none")
       spread == {root} \cup (IF ~isBodied THEN {} ELSE IF top[N("overflow-x")] = N("visible") THEN {body} ELSE {})
-      g == [s |-> ready.s, cx |-> cx, root |-> root, view |-> view, spread |-> spread, turners |-> LayoutTurners(ready.s, cx)]
+      IsTopped(node) == LayoutIsTop(ready.s, node) /\ [node |-> node, pseudo |-> <<>>] \in DOMAIN cx.known
+      tops == SelectSeq(WebTopLayer(ready.s, doc), IsTopped)
+      g == [s |-> ready.s, cx |-> cx, root |-> root, view |-> view, spread |-> spread, turners |-> LayoutTurners(ready.s, cx), tops |-> Range(tops)]
       boxes == LayoutBoxes(g, root, Absent)
       box == boxes[1]
       edges == LayoutEdges(box.v, view[1])
       width == LayoutBlockWidth(g, box, box, edges, view[1], view[2])
       placed == LayoutPlace(g, box, width.x, LayoutOr(edges.margin[1], 0), width.w, LayoutBlockHeight(g, box, edges, width.w, view[2]), <<>>, view[1])
-      frags == LayoutMoved(box, placed, view[1], view[2]).frags
+      Topped(node) ==
+        LET back == LayoutPseudo(node, N("::backdrop"))
+            boxed == (IF LayoutValues(g, node)[N("display")] = N("none") THEN <<>> ELSE LayoutBoxesOf(g, back, LayoutValues(g, back), <<>>)) \o LayoutBoxes(g, node, Absent)
+        IN ConcatMap(boxed, LAMBDA one : LayoutHeld(g, [node |-> root, v |-> cx.initial], <<[box |-> one, x |-> 0, y |-> 0, isRight |-> FALSE, right |-> 0, within |-> Null]>>, 0, 0, view[1], view[2]).frags)
+      frags == LayoutMoved(box, placed, view[1], view[2]).frags \o ConcatMap(tops, Topped)
       first == frags[1]
       fixed == {target.node : target \in {one \in DOMAIN cx.known : cx.known[one].used[N("position")] = N("fixed")}}
       isStill == [i \in DOMAIN frags |-> fixed # {} /\ LayoutIsStill(g, frags[i].node)] \o <<>>
@@ -54282,7 +56115,7 @@ ShapeText(g, root, view) ==
       spans == SelectSeq(WebInclusiveDescendants(s, root), LAMBDA one : ShapeLocal(s, one) \in (ShapeSpans \cup {N("text")}))
       fonts == WebFold(LAMBDA acc, one : (one :> LayoutFont([name \in {N("font-size"), N("font-family"), N("line-height")} |-> ShapeValue(g, one, name)])) @@ acc, <<>>, spans)
       gaps == WebFold(LAMBDA acc, one : (one :> ShapeSide(g, one, N("letter-spacing"), view)) @@ acc, <<>>, spans)
-      Wide(one) == IF ~one.isOpen \/ one.isTail THEN PosZero ELSE NumAdd(LayoutNum(fonts[one.up].advance), gaps[one.up])
+      Wide(one) == IF ~one.isOpen \/ one.isTail THEN PosZero ELSE NumAdd(LayoutNum(IF fonts[one.up].faces = <<>> THEN fonts[one.up].advance ELSE FontWide(fonts[one.up].faces, fonts[one.up].size, <<one.c>>)), gaps[one.up])
       widths == [i \in DOMAIN raw |-> Wide(raw[i])] \o <<>>
       all == [i \in DOMAIN raw |-> i] \o <<>>
       Addressed(node) == SelectSeq(all, LAMBDA i : raw[i].isOpen /\ ShapeIsWithin(s, raw[i], node))
@@ -54388,7 +56221,7 @@ ShapeTextFrags(g, node, m, view, clip) ==
             Scale(size, k) == IF ShapeIsPlain(m) THEN NumMul(size, m.m[k]) ELSE size
             Place(i, at) == LayoutUnits(IF ShapeIsPlain(m) THEN plain[i] ELSE NumAdd(corner[i], NumSub(at, whole[i])))
         IN [node |-> run.node, k |-> "text", x |-> Place(1, run.x), y |-> Place(2, top), w |-> LayoutUnits(Scale(NumSub(run.right, run.x), 1)), h |-> LayoutUnits(Scale(LayoutNum(run.font.ascent + run.font.descent), 6)),
-            clip |-> clip, isShut |-> FALSE, from |-> run.from, to |-> run.to]
+            clip |-> clip, isShut |-> FALSE, font |-> run.font, from |-> run.from, to |-> run.to]
       runs == WebFold(Step, <<>>, letters)
   IN ConcatMap(spans, Span) \o [i \in DOMAIN runs |-> Run(runs[i])]
 ShapeForeign(g, node, m, box, clip) ==
@@ -54407,6 +56240,50 @@ ShapesOf(g, box, x, y, w, h) ==
       clip == IF box.v[N("overflow-x")] = N("visible") THEN <<>> ELSE <<<<box.node, x, y, x + w, y + h>>>>
       m == MatrixTimes(MatrixMove(LayoutNum(x), LayoutNum(y), PosZero), port.m)
   IN IF ShapeLocal(g.s, box.node) # N("svg") THEN <<>> ELSE IF port.m = Absent THEN <<>> ELSE ConcatMap(ShapeKids(g, box.node), LAMBDA kid : ShapeWalk(inner, kid, m, port.view, clip))
+MapNumbers(units, i, acc) ==
+  LET from == WebSkip(units, i, MapBreaks)
+      end == WebFirstOf(units, MapBreaks, from)
+      start == WebFirstOf(units, 48..57 \cup {45, 46}, from)
+      n == WebParseFloat(SubSeq(units, start, end - 1))
+  IN IF from > Len(units) THEN acc ELSE MapNumbers(units, end, Append(acc, IF start >= end \/ n = Absent THEN PosZero ELSE n))
+MapOf(s, image) ==
+  LET text == WebAttrOr(s, image, N("usemap"), <<>>)
+      hash == WebFirstOf(text, {35}, 1)
+      name == WebFrom(text, hash + 1)
+      found == SelectSeq(WebDescendants(s, WebRoot(s, image)), LAMBDA node : WebIsHtml(s, node, {N("map")}) /\ (WebAttrOrAbsent(s, node, N("id")) = name \/ WebAttrOrAbsent(s, node, N("name")) = name))
+  IN IF hash >= Len(text) \/ found = <<>> THEN Null ELSE found[1]
+MapAreas(s, map) == SelectSeq(WebDescendants(s, map), LAMBDA node : WebIsHtml(s, node, {N("area")}))
+MapCovers(s, area, x, y) ==
+  LET word == WebLower(WebAttrOr(s, area, N("shape"), <<>>))
+      at == MapNumbers(WebAttrOr(s, area, N("coords"), <<>>), 1, <<>>)
+      Within(n, one, other) == ~NumLess(n, MathMin2(one, other)) /\ NumLess(n, MathMax2(one, other))
+      Side(i) == <<at[2 * i - 1], at[2 * i]>>
+      size == Len(at) \div 2
+      Crosses(i) ==
+        LET one == Side(i)
+            other == Side((i % size) + 1)
+        IN NumLess(y, one[2]) # NumLess(y, other[2]) /\ NumLess(x, NumAdd(one[1], NumDiv(NumMul(NumSub(y, one[2]), NumSub(other[1], one[1])), NumSub(other[2], one[2]))))
+      IsOn(i) ==
+        LET one == Side(i)
+            other == Side((i % size) + 1)
+            turn == NumSub(NumMul(NumSub(other[1], one[1]), NumSub(y, one[2])), NumMul(NumSub(other[2], one[2]), NumSub(x, one[1])))
+            Between(n, left, right) == ~NumLess(n, MathMin2(left, right)) /\ ~NumLess(MathMax2(left, right), n)
+        IN NumIsZero(turn) /\ Between(x, one[1], other[1]) /\ Between(y, one[2], other[2])
+  IN CASE word = N("default") -> TRUE
+       [] word \in {N("circle"), N("circ")} -> Len(at) >= 3 /\ (IF Len(at) >= 3 THEN NumLess(PosZero, at[3]) /\ NumLess(MathHypot(<<NumSub(x, at[1]), NumSub(y, at[2])>>), at[3]) ELSE FALSE)
+       [] word \in {N("poly"), N("polygon")} -> size >= 3 /\ (Cardinality({i \in 1..size : Crosses(i)}) % 2 = 1 \/ \E i \in 1..size : IsOn(i))
+       [] OTHER -> Len(at) >= 4 /\ (IF Len(at) >= 4 THEN Within(x, at[1], at[3]) /\ Within(y, at[2], at[4]) ELSE FALSE)
+MapHit(got, image, frag, point) ==
+  LET s == got.s
+      map == IF WebIsHtml(s, image, {N("img")}) /\ frag.k = "box" THEN MapOf(s, image) ELSE Null
+      x == NumSub(point[1], LayoutNum(frag.x + frag.border[4] + frag.padding[4]))
+      y == NumSub(point[2], LayoutNum(frag.y + frag.border[1] + frag.padding[1]))
+      isIn == ~NumLess(x, PosZero) /\ ~NumLess(y, PosZero) /\ NumLess(x, LayoutNum(frag.w - frag.border[2] - frag.border[4] - frag.padding[2] - frag.padding[4])) /\ NumLess(y, LayoutNum(frag.h - frag.border[1] - frag.border[3] - frag.padding[1] - frag.padding[3]))
+      areas == IF map = Null \/ ~isIn THEN <<>> ELSE SelectSeq(MapAreas(s, map), LAMBDA area : MapCovers(s, area, x, y))
+  IN IF map = Null THEN image ELSE IF areas = <<>> THEN image ELSE areas[1]
+MapIsShown(s, area) ==
+  LET map == WebAncestor(s, area, {N("map")}) IN
+  IF map = Null THEN FALSE ELSE \E node \in Range(WebDescendants(s, WebRoot(s, area))) : WebIsHtml(s, node, {N("img")}) /\ WebHasAttr(s, node, N("usemap")) /\ MapOf(s, node) = map /\ WebIsRendered(s, node)
 Window_matchMedia(s, this, a) ==
   LET queries == CssMediaQueries(CssTokensOf(a[1].value)) 
       made == WebAlloc(s, "MediaQueryList", [queries |-> queries, doc |-> WebPage(s).document, wasMet |-> CssMediaMetIn(queries, CssViewOf(s, WebPage(s).document))])
@@ -54637,6 +56514,10 @@ ViewKey(s, got, node) ==
       z == IF v[N("z-index")] = N("auto") \/ ~isPlaced THEN 0 ELSE index.i
       isAtom == v[N("display")] \in {N("inline-block"), N("inline-flex"), N("inline-table"), N("inline-grid")}
   IN IF node.type # "pseudo" /\ (IF node.type = "pseudo" THEN FALSE ELSE ~WebIs(s, node, "Element")) THEN above
+     ELSE IF LayoutIsTop(s, node) THEN
+       LET list == WebTopLayer(s, got.doc)
+           inner == <<MaxOrder, 2, 2 * WebIndexIn(list, LayoutElement(node)) + (IF node.type = "pseudo" THEN 0 ELSE 1)>>
+       IN [context |-> inner, own |-> inner]
      ELSE IF up = Null \/ LayoutTarget(node) \notin DOMAIN got.cx.known THEN above
      ELSE IF LayoutIsStacked(v) THEN LET inner == above.context \o <<z, 1, order>> IN [context |-> inner, own |-> inner]
      ELSE IF isPlaced THEN [above EXCEPT !.own = above.context \o <<0, 1, order>>]
@@ -54656,7 +56537,7 @@ ViewHitFrags(got, x, y) ==
       IsLetter(frag) == IF frag.k = "text" /\ frag.node.type # "pseudo" THEN ShapeLocal(s, WebFlatParent(s, frag.node)) # <<>> ELSE FALSE
       Holds(frag) == ~IsLetter(frag) /\ (LET edge == IF "lin" \in DOMAIN frag THEN 1 ELSE 0 IN Inside(At(frag.node), frag.x - edge, frag.y - edge, frag.x + frag.w + edge, frag.y + frag.h + edge)) /\ \A i \in DOMAIN frag.clip : LET clip == frag.clip[i] IN Inside(At(clip[1]), clip[2], clip[3], clip[4], clip[5])
       Takes(frag) == IF "lin" \in DOMAIN frag THEN ShapeIsHit(got, frag, At(frag.node)) ELSE LET v == LayoutValues(got, IF frag.k = "text" THEN ViewTaker(s, frag) ELSE frag.node) IN v[N("pointer-events")] # N("none") /\ v[N("visibility")] = N("visible")
-      hit == SelectSeq([i \in DOMAIN got.frags |-> [frag |-> got.frags[i], at |-> i]] \o <<>>, LAMBDA one : Holds(one.frag) /\ Takes(one.frag))
+      hit == SelectSeq([i \in DOMAIN got.frags |-> [frag |-> got.frags[i], at |-> i]] \o <<>>, LAMBDA one : Holds(one.frag) /\ Takes(one.frag) /\ ~WebIsBlocked(s, ViewTaker(s, one.frag)) /\ ~WebIsInert(s, ViewTaker(s, one.frag)))
       Order(node) == got.cx.known[LayoutTarget(node)].order
       TextOrder(node) == LET before == IF node.type = "pseudo" THEN Null ELSE ViewElementBefore(s, node) IN IF before = Null THEN 0 ELSE IF LayoutTarget(before) \in DOMAIN got.cx.known THEN Order(before) ELSE 0
       Key(one) == ViewKey(s, got, IF one.frag.k = "text" THEN ViewTaker(s, one.frag) ELSE one.frag.node).own \o (IF one.frag.k = "text" THEN <<0, -1, LayoutMax(TextOrder(one.frag.node), Order(ViewTaker(s, one.frag))), 1, one.at>> ELSE IF one.frag.k # "box" THEN <<0, -1, Order(one.frag.node), 0, one.at>> ELSE IF ViewStartsLayer(got, one.frag.node) THEN <<0 - LayoutLimit>> ELSE <<0, -3, one.at>>)
@@ -54668,7 +56549,11 @@ ViewIsOut(got, x, y) == got.cx = Absent \/ NumLess(x, PosZero) \/ NumLess(y, Pos
 ViewHits(s, doc, x, y) ==
   LET got == ViewOf(s, doc)
       frags == ViewHitFrags(got, x, y)
-      nodes == ViewMerged([i \in DOMAIN frags |-> ViewTaker(got.s, frags[i])] \o <<>>)
+      Mapped(frag) ==
+        LET node == ViewTaker(got.s, frag)
+            turn == LayoutTurnOf(got, got.frags, node, Null)
+        IN IF frag.k # "box" \/ ~WebIsHtml(s, node, {N("img")}) THEN node ELSE MapHit(got, node, frag, IF turn = Absent THEN <<x, y>> ELSE LayoutPointAt(MatrixInverse(turn), x, y))
+      nodes == ViewMerged([i \in DOMAIN frags |-> Mapped(frags[i])] \o <<>>)
       root == WebDocumentElement(s, doc)
   IN [s |-> got.s, nodes |-> IF ViewIsOut(got, x, y) THEN <<>> ELSE IF nodes = <<>> THEN <<root>> ELSE IF nodes[Len(nodes)] = root THEN nodes ELSE Append(nodes, root)]
 ViewRetarget(s, nodes, root) == ViewMerged([i \in DOMAIN nodes |-> WebRetarget(s, nodes[i], root)] \o <<>>)
@@ -54689,6 +56574,7 @@ Document_caretPositionFromPoint(s, this, a) ==
       frags == ViewHitFrags(got, x, y)
       top == IF frags = <<>> THEN WebDocumentElement(s, this) ELSE ViewTaker(got.s, frags[1])
       isControl == WebIsHtml(s, top, {N("input"), N("textarea")})
+      isReplaced == WebIsHtml(s, top, {N("audio"), N("video"), N("img"), N("canvas"), N("iframe"), N("embed"), N("object")}) /\ O(s, top).slots.parent # Null
       px == LayoutUnits(x)
       py == LayoutUnits(y)
       Away(frag) == LayoutMax(LayoutMax(frag.y - py, py - frag.y - frag.h), 0) * 16 + LayoutMax(LayoutMax(frag.x - px, px - frag.x - frag.w), 0) \div 64
@@ -54697,8 +56583,10 @@ Document_caretPositionFromPoint(s, this, a) ==
       units == O(got.s, near.node).slots.data
       Gap(at) == LET offset == near.x + LayoutAdvance(units, near, at) - px IN IF offset < 0 THEN 0 - offset ELSE offset
       best == CHOOSE at \in near.from..near.to : \A other \in near.from..near.to : Gap(at) < Gap(other) \/ (Gap(at) = Gap(other) /\ at <= other)
-      roots == a[3]["shadowRoots"].items
-      place == IF isControl \/ texts = <<>> THEN ViewOutside(got.s, top, 0, roots) ELSE ViewOutside(got.s, near.node, best - 1, roots)
+      roots == a[3]["shadowRoots"]
+      place == IF EditIsText(s, top) THEN ViewOutside(got.s, top, EditPointAt(got.s, ViewOf(got.s, top), top, x, y), roots)
+               ELSE IF isReplaced THEN ViewOutside(got.s, O(s, top).slots.parent, WebIndex(s, top) + (IF frags[1].x + (frags[1].w \div 2) < px THEN 1 ELSE 0), roots)
+               ELSE IF isControl \/ texts = <<>> THEN ViewOutside(got.s, top, 0, roots) ELSE ViewOutside(got.s, near.node, best - 1, roots)
   IN IF ViewIsOut(got, x, y) THEN Ok(got.s, Null) ELSE GeometryMake(got.s, "CaretPosition", [offsetNode |-> place[1], offset |-> IntV(place[2])])
 CaretPosition_getClientRect(s, this, a) ==
   LET slots == Slots(s, this)
@@ -54706,12 +56594,12 @@ CaretPosition_getClientRect(s, this, a) ==
       boxes == IF WebIs(s, slots.offsetNode, "Text") THEN ViewBoxes(got, ViewTextBoxes(got, got.s, slots.offsetNode, slots.offset.value.i, slots.offset.value.i)) ELSE ViewBoxes(got, got.own)
       made == ViewRect(got.s, <<boxes[1][1], boxes[1][2], boxes[1][1], boxes[1][4]>>)
   IN IF boxes = <<>> THEN Ok(got.s, Null) ELSE Ok(made.s, made.v)
-ViewMouse(s, this, i) == LET at == WebEventGet(s, this, IF i = 1 THEN "clientX" ELSE "clientY", Null) IN Val(at).value
+ViewMouse(s, this, i) == MouseSide(s, this, IF i = 1 THEN "clientX" ELSE "clientY").value
 ViewMousePage(s, this, i) ==
   LET scroll == ViewPosition(s, WebPageAt(s, WebHomeOf(s, this)).document, i)
   IN Ok(scroll.s, Num(NumAdd(ViewMouse(s, this, i), Val(scroll).value)))
-MouseEvent_get_x(s, this) == WebEventGet(s, this, "clientX", Null)
-MouseEvent_get_y(s, this) == WebEventGet(s, this, "clientY", Null)
+MouseEvent_get_x(s, this) == MouseEvent_get_clientX(s, this)
+MouseEvent_get_y(s, this) == MouseEvent_get_clientY(s, this)
 MouseEvent_get_pageX(s, this) == ViewMousePage(s, this, 1)
 MouseEvent_get_pageY(s, this) == ViewMousePage(s, this, 2)
 ViewMouseOffset(s, this, i) ==
@@ -54723,7 +56611,8 @@ ViewMouseOffset(s, this, i) ==
       point == <<ViewMouse(s, this, 1), ViewMouse(s, this, 2)>>
       own == IF turn = Absent THEN point ELSE LayoutPointAt(MatrixInverse(turn), point[1], point[2])
       start == IF i = 1 THEN box.x + (IF box.k = "box" THEN box.border[4] ELSE 0) ELSE box.y + (IF box.k = "box" THEN box.border[1] ELSE 0)
-  IN IF ~O(s, this).slots.isDispatched \/ ~isNode THEN ViewMousePage(s, this, i) ELSE IF got.own = <<>> THEN ViewMousePage(s, this, i) ELSE Ok(got.s, Num(NumSub(own[i], LayoutNum(start))))
+      isPlaceless == O(s, this).slots.isTrusted /\ Val(WebEventGet(s, this, "pointerId", Null)) = IntV(-1)
+  IN IF isPlaceless THEN Ok(s, IntV(0)) ELSE IF ~O(s, this).slots.isDispatched \/ ~isNode THEN ViewMousePage(s, this, i) ELSE IF got.own = <<>> THEN ViewMousePage(s, this, i) ELSE Ok(got.s, Num(NumSub(own[i], LayoutNum(start))))
 MouseEvent_get_offsetX(s, this) == ViewMouseOffset(s, this, 1)
 MouseEvent_get_offsetY(s, this) == ViewMouseOffset(s, this, 2)
 ViewInset(got, frag, kind) ==
@@ -55109,8 +56998,10 @@ Document_get_scrollingElement(s, this) ==
 ViewToFragment(s, doc) ==
   LET target == WebTarget(s, doc)
       isTop == target = Null /\ WebDocumentUrl(s, doc).fragment \in {<<>>, N("top")} /\ WebSlotOr(s, doc, "scroll", <<0, 0>>) # <<0, 0>>
-  IN IF target # Null THEN ViewShow(s, target, [block |-> "start", inline |-> "nearest", behavior |-> N("auto"), isNearest |-> FALSE]).s
-     ELSE IF isTop THEN ViewScroll(s, doc, LAMBDA now : 0, LAMBDA now : 0, N("auto")).s ELSE s
+      noted == IF WebFlag(s, doc, "isIndicating") = (target # Null) THEN s ELSE SetSlots(s, doc, [isIndicating |-> target # Null])
+      revealed == WebReveal(noted, target)
+  IN IF target # Null THEN ViewShow(revealed, target, [block |-> "start", inline |-> "nearest", behavior |-> N("auto"), isNearest |-> FALSE]).s
+     ELSE IF isTop THEN ViewScroll(s, doc, LAMBDA now : 0, LAMBDA now : 0, N("auto")).s ELSE noted
 ViewAligned(mode, start, size, from, room) ==
   LET end == start + size
       isPast == start < from
@@ -55298,7 +57189,8 @@ ViewTextBoxes(got, s, node, from, to) ==
   IN WebFold(Join, <<>>, cuts)
 LayoutAdvance(units, frag, at) ==
   LET all == LayoutGlyphs(units, frag.from, frag.to) IN
-  IF at <= frag.from \/ all = 0 THEN 0 ELSE IF frag.isShut THEN frag.w ELSE IF at >= frag.to THEN frag.w ELSE (frag.w \div all) * LayoutGlyphs(units, frag.from, at)
+  IF at <= frag.from \/ all = 0 THEN 0 ELSE IF frag.isShut THEN frag.w ELSE IF at >= frag.to THEN frag.w ELSE IF frag.font.faces = <<>> THEN (frag.w \div all) * LayoutGlyphs(units, frag.from, at)
+  ELSE FontRunWidth(frag.font, units, frag.from, at) + ((frag.w - FontRunWidth(frag.font, units, frag.from, frag.to)) \div all) * LayoutGlyphs(units, frag.from, at)
 ViewRangeBoxes(got, s, node, start, end, isInner) ==
   LET size == WebNodeLength(s, node)
       isOut == WebPosition(s, WebPoint(node, 0), end) = 1 \/ WebPosition(s, WebPoint(node, size), start) = -1
@@ -55379,12 +57271,14 @@ ViewUsed(got, node, name, text) ==
       box == own[1]
       v == LayoutValues(got, node)
       holder == ViewHolder(got.s, got, node)
+      lines == IF holder = Null THEN <<>> ELSE SelectSeq(got.frags, LAMBDA one : one.node = holder /\ one.k = "inline")
       frame == ViewFrameOf(got, holder)
       isAway == v[N("position")] \in {N("absolute"), N("fixed")}
       pads == holder # Null /\ ~isAway
       Edge(i) == IF holder = Null THEN 0 ELSE frame.border[i] + (IF pads THEN frame.padding[i] ELSE 0)
       isView == holder = Null
       port == IF isView THEN <<0 - got.scroll[1], 0 - got.scroll[2], got.view[1] - got.scroll[1], got.view[2] - got.scroll[2]>>
+              ELSE IF lines # <<>> THEN LayoutInlinePort(got, holder, lines)
               ELSE <<frame.x + Edge(4) - frame.scroll[1], frame.y + Edge(1) - frame.scroll[2], frame.x + frame.w - Edge(2) - frame.scroll[1], frame.y + frame.h - Edge(3) - frame.scroll[2]>>
       base == port[3] - port[1]
       edges == LayoutEdges(v, base)
@@ -55457,6 +57351,364 @@ VisualViewport_get_pageLeft(s, this) == ViewVisual(s, this, LAMBDA got : got.scr
 VisualViewport_get_pageTop(s, this) == ViewVisual(s, this, LAMBDA got : got.scroll[2])
 VisualViewport_get_width(s, this) == ViewVisual(s, this, LAMBDA got : got.view[1])
 VisualViewport_get_height(s, this) == ViewVisual(s, this, LAMBDA got : got.view[2])
+DragSource(s, target) ==
+  LET line == SelectSeq(UserLine(s, target), LAMBDA one : IF WebIs(s, one, "HTMLElement") THEN Val(HTMLElement_get_draggable(s, one)) = True ELSE FALSE) IN IF line = <<>> THEN Null ELSE line[1]
+DragItems(s, source) ==
+  LET doc == O(s, source).slots.doc
+      name == IF WebIsHtml(s, source, {N("a")}) THEN N("href") ELSE N("src")
+      given == IF WebIsHtml(s, source, {N("a"), N("img")}) THEN WebAttrOrAbsent(s, source, name) ELSE Absent
+      parsed == WebEncodingParse(s, doc, given)
+  IN IF given = Absent THEN <<>> ELSE IF ~parsed.ok THEN <<>> ELSE <<WebDragItem("string", N("text/uri-list"), WebWriteUrl(parsed.url))>>
+DragUsual(s, drag) ==
+  CASE drag.allowed = N("none") -> N("none") [] drag.allowed \in {N("link"), N("linkMove")} -> N("link") [] drag.allowed = N("move") -> N("move")
+    [] drag.allowed = N("uninitialized") /\ WebIsHtml(s, drag.source, {N("a")}) /\ WebAttrOrAbsent(s, drag.source, N("href")) # Absent -> N("link") [] OTHER -> N("copy")
+DragAllows(allowed, effect) ==
+  CASE effect = N("copy") -> allowed \in {N("uninitialized"), N("copy"), N("copyLink"), N("copyMove"), N("all")} [] effect = N("link") -> allowed \in {N("uninitialized"), N("link"), N("copyLink"), N("linkMove"), N("all")}
+    [] effect = N("move") -> allowed \in {N("uninitialized"), N("move"), N("copyMove"), N("linkMove"), N("all")} [] OTHER -> FALSE
+DragFire(s, i, type, target, related) ==
+  LET drag == UserOf(s).drag
+      effect == CASE type \in {N("dragstart"), N("drag"), N("dragleave")} -> N("none") [] type \in {N("drop"), N("dragend")} -> drag.operation [] OTHER -> DragUsual(s, drag)
+      mode == IF type = N("dragstart") THEN "write" ELSE IF type = N("drop") THEN "read" ELSE "protected"
+      made == WebAlloc(EnterRealm(s, WebPageOfNode(s, target)), "DataTransfer", [dropEffect |-> Str(effect), effectAllowed |-> Str(drag.allowed), store |-> drag.store, mode |-> mode])
+      sent == UserSend(EnterRealm(made.s, s.realmId), UserOf(s).pointers[i], target, type, [UserPlain EXCEPT !.related = related, !.cancelable = type \notin {N("dragleave"), N("dragend")}, !.data = made.v])
+      after == O(sent.s, made.v).slots
+      items == [k \in DOMAIN after.store |-> [after.store[k] EXCEPT !.object = Null]] \o <<>>
+      freed == SetUser(SetSlots(sent.s, made.v, [mode |-> "none", types |-> Null]), [drag |-> [UserOf(sent.s).drag EXCEPT !.allowed = after.effectAllowed.value, !.store = items]])
+  IN IF WebPageOfNode(s, target) = 0 THEN [s |-> s, isKept |-> TRUE, effect |-> effect] ELSE [s |-> freed, isKept |-> Val(sent) = True, effect |-> after.dropEffect.value]
+DragIsText(s, element) ==
+  LET isTyped == EditIsText(s, element) \/ (WebIs(s, element, "HTMLElement") /\ WebIsMutable(s, element) /\ ~WebIsHtml(s, element, {N("input"), N("textarea"), N("select"), N("button")}))
+  IN isTyped /\ \E item \in Range(UserOf(s).drag.store) : item.kind = "string" /\ item.type = N("text/plain")
+DragMay(s, i) ==
+  LET user == UserOf(s)
+      pointer == user.pointers[i]
+      Far(axis, now) == ~NumLess(NumAbs(NumSub(now, pointer.start[axis])), NumFromInt(DragSlop))
+      begun == SetUser(s, [dragged |-> Null, drag |-> [source |-> user.dragged, store |-> DragItems(s, user.dragged), allowed |-> N("uninitialized"), target |-> Null, over |-> Null, operation |-> N("none")]])
+      started == DragFire(begun, i, N("dragstart"), user.dragged, Null)
+      stopped == SetPointer(UserCancel(started.s, i), i, [isThere |-> TRUE])
+  IN IF user.dragged = Null \/ pointer.kind # N("mouse") \/ ~(Far(1, pointer.x) \/ Far(2, pointer.y)) THEN s
+     ELSE IF ~WebIsConnected(s, user.dragged) THEN SetUser(s, [dragged |-> Null])
+     ELSE IF ~started.isKept THEN SetUser(started.s, [drag |-> Absent]) ELSE DragStep(stopped, i, FALSE, FALSE)
+DragEnter(s, i, over) ==
+  LET was == UserOf(s).drag.target
+      told == DragFire(s, i, N("dragenter"), over, was)
+      doc == O(s, over).slots.doc
+      body == WebBody(s, doc)
+      above == IF body = Null THEN WebDocumentElement(s, doc) ELSE body
+      next == IF over = Null THEN [s |-> s, target |-> Null] ELSE IF ~told.isKept \/ DragIsText(told.s, over) THEN [s |-> told.s, target |-> over] ELSE IF over = body THEN [s |-> told.s, target |-> was]
+              ELSE [s |-> DragFire(told.s, i, N("dragenter"), above, was).s, target |-> above]
+      moved == SetUser(next.s, [drag |-> [UserOf(next.s).drag EXCEPT !.target = next.target, !.over = over]])
+  IN IF was # Null /\ next.target # was THEN DragFire(moved, i, N("dragleave"), was, next.target).s ELSE moved
+DragStep(s, i, isEnded, isRefused) ==
+  LET Put(state, operation) == SetUser(state, [drag |-> [UserOf(state).drag EXCEPT !.operation = operation]])
+      told == DragFire(s, i, N("drag"), UserOf(s).drag.source, Null)
+      pointer == UserOf(told.s).pointers[i]
+      hit == UserHit(told.s, pointer.top, pointer.x, pointer.y)
+      drag == UserOf(told.s).drag
+      entered == IF hit.node = drag.over \/ hit.node = drag.target THEN SetUser(hit.s, [drag |-> [drag EXCEPT !.over = hit.node]]) ELSE DragEnter(hit.s, i, hit.node)
+      target == UserOf(entered).drag.target
+      over == DragFire(entered, i, N("dragover"), target, Null)
+      allowed == UserOf(over.s).drag.allowed
+      next == Put(over.s, IF over.isKept THEN IF DragIsText(over.s, target) THEN N("copy") ELSE N("none") ELSE IF DragAllows(allowed, over.effect) THEN over.effect ELSE N("none"))
+  IN IF ~told.isKept THEN DragEnd(Put(told.s, N("none")), i, TRUE) ELSE IF isEnded THEN DragEnd(told.s, i, isRefused) ELSE IF target = Null THEN Put(entered, N("none")) ELSE next
+DragEnd(s, i, isRefused) ==
+  LET drag == UserOf(s).drag
+      isFailed == isRefused \/ drag.operation = N("none") \/ drag.target = Null
+      left == IF drag.target = Null THEN s ELSE DragFire(s, i, N("dragleave"), drag.target, Null).s
+      dropped == DragFire(s, i, N("drop"), drag.target, Null)
+      Ends(state, operation) ==
+        LET last == DragFire(SetUser(state, [drag |-> [UserOf(state).drag EXCEPT !.operation = operation]]), i, N("dragend"), drag.source, Null).s
+        IN SetPointer(SetUser(last, [drag |-> Absent, active |-> Null, downs |-> <<>>, isSelecting |-> FALSE]), i, [buttons |-> {}, home |-> 0])
+      isText == DragIsText(dropped.s, drag.target)
+  IN IF isFailed THEN Ends(left, N("none")) ELSE IF ~dropped.isKept THEN Ends(dropped.s, dropped.effect) ELSE IF isText THEN Ends(DragInserts(dropped.s, i, drag.target), drag.operation) ELSE Ends(dropped.s, N("none"))
+DragInserts(s, i, target) ==
+  LET units == SelectSeq(UserOf(s).drag.store, LAMBDA item : item.kind = "string" /\ item.type = N("text/plain"))[1].data
+      focused == WebInPage(s, WebPageOfNode(s, target), LAMBDA t : WebFocusOn(t, target, <<<<>>>>)).s
+      placed == UserCaret(focused, UserOf(focused).pointers[i], FALSE)
+  IN IF ~EditIsText(s, target) THEN WebStopWhere("a drop of text in an editing host") ELSE EditInsert(placed, target, N("insertFromDrop"), units, units)
+DragAct(s, i, act) ==
+  LET moved == SetPointer(s, i, [x |-> act.x, y |-> act.y, raw |-> <<act.x, act.y>>]) IN
+  CASE act.kind = N("move") -> DragStep(moved, i, FALSE, FALSE)
+    [] act.kind = N("up") /\ act.button = 0 -> DragStep(s, i, TRUE, FALSE)
+    [] act.kind = N("keydown") /\ KeyShown(act.key).name = N("Escape") -> DragStep(s, i, TRUE, TRUE)
+    [] act.kind = N("keydown") -> SetUser(s, [keys |-> UserOf(s).keys \cup {act.key[1]}])
+    [] act.kind = N("keyup") -> SetUser(s, [keys |-> UserOf(s).keys \ {act.key[1]}])
+    [] OTHER -> s
+WebInitFields(s, this, a, fields) == Ok(IF O(s, this).slots.isDispatched THEN s ELSE WebInitEvent(s, this, a[1].value, a[2], a[3], fields), Undefined)
+UIEvent_initUIEvent(s, this, a) == WebInitFields(s, this, a, [view |-> a[4], detail |-> a[5]])
+CompositionEvent_initCompositionEvent(s, this, a) == WebInitFields(s, this, a, [view |-> a[4], data |-> a[5]])
+TextEvent_initTextEvent(s, this, a) == WebInitFields(s, this, a, [view |-> a[4], data |-> a[5]])
+TextEvent_get_data(s, this) == WebEventGet(s, this, "data", Str(<<>>))
+KeyboardEvent_initKeyboardEvent(s, this, a) == WebInitFields(s, this, a, [view |-> a[4], key |-> a[5], location |-> a[6], ctrlKey |-> a[7], altKey |-> a[8], shiftKey |-> a[9], metaKey |-> a[10]])
+MouseEvent_initMouseEvent(s, this, a) ==
+  LET made == WebInitFields(s, this, a, [view |-> a[4], detail |-> a[5], screenX |-> a[6], screenY |-> a[7], clientX |-> a[8], clientY |-> a[9], ctrlKey |-> a[10], altKey |-> a[11], shiftKey |-> a[12], metaKey |-> a[13], button |-> a[14]])
+  IN IF O(s, this).slots.isDispatched THEN made ELSE Ok(SetSlots(made.s, this, [related |-> a[15]]), Undefined)
+WebModifierState(s, this, a) ==
+  LET init == O(s, this).slots.init IN Ok(s, Bool(\E field \in DOMAIN WebModifierNames : WebModifierNames[field] = a[1].value /\ (IF field \in DOMAIN init THEN init[field] = True ELSE FALSE)))
+MouseEvent_getModifierState(s, this, a) == WebModifierState(s, this, a)
+KeyboardEvent_getModifierState(s, this, a) == WebModifierState(s, this, a)
+TouchEvent_getModifierState(s, this, a) == WebModifierState(s, this, a)
+ViewMouseLayer(s, this, i) ==
+  LET target == Val(Event_get_target(s, this))
+      isNode == IF target = Null THEN FALSE ELSE WebIs(s, target, "Element")
+      got == ViewOf(s, target)
+      Holding(node) == IF ~WebIs(s, node, "Element") THEN FALSE ELSE IF ~CssHasStyle(s, LayoutTarget(node)) THEN FALSE ELSE LayoutIsStacked(LayoutValues(got, node)) \/ LayoutValues(got, node)[N("position")] # N("static")
+      holder == ViewFirst(s, target, Holding)
+      boxes == SelectSeq(got.frags, LAMBDA frag : frag.node = holder)
+      start == IF boxes = <<>> THEN 0 ELSE IF i = 1 THEN boxes[1].x ELSE boxes[1].y
+  IN IF ~O(s, this).slots.isDispatched \/ ~isNode THEN Ok(s, IntV(0)) ELSE IF got.own = <<>> THEN ViewMousePage(s, this, i) ELSE IF holder = Null \/ boxes = <<>> THEN ViewMousePage(got.s, this, i) ELSE Ok(got.s, Num(MathFloor(NumSub(ViewMouse(s, this, i), LayoutNum(start)))))
+MouseEvent_get_layerX(s, this) == ViewMouseLayer(s, this, 1)
+MouseEvent_get_layerY(s, this) == ViewMouseLayer(s, this, 2)
+MouseSide(s, this, key) ==
+  LET slots == O(s, this).slots
+      v == Val(WebEventGet(s, this, key, IntV(0)))
+      isFine == slots.iface = "PointerEvent" /\ slots.type \notin {N("click"), N("auxclick"), N("contextmenu")}
+  IN IF isFine THEN v ELSE Num(MathFloor(v.value))
+MouseEvent_get_screenX(s, this) == Ok(s, MouseSide(s, this, "screenX"))
+MouseEvent_get_screenY(s, this) == Ok(s, MouseSide(s, this, "screenY"))
+MouseEvent_get_clientX(s, this) == Ok(s, MouseSide(s, this, "clientX"))
+MouseEvent_get_clientY(s, this) == Ok(s, MouseSide(s, this, "clientY"))
+PointerAngles(init) ==
+  LET Of(name, default) == IF name \in DOMAIN init THEN init[name].value ELSE default
+      HasAny(names) == \E name \in names : name \in DOMAIN init
+      half == NumDiv(MatrixPi, NumFromInt(2))
+      degree == NumDiv(MatrixPi, NumFromInt(180))
+      tx == Of("tiltX", PosZero)
+      ty == Of("tiltY", PosZero)
+      altitude == Of("altitudeAngle", half)
+      azimuth == Of("azimuthAngle", PosZero)
+      Tangent(tilt) == MathTan(NumMul(tilt, degree))
+      IsFlat(tilt) == NumAbs(tilt) = NumFromInt(90)
+      isFlat == IsFlat(tx) \/ IsFlat(ty)
+      around == MathAtan2(Tangent(ty), Tangent(tx))
+      turn == IF NumIsZero(tx) THEN IF NumIsZero(ty) THEN PosZero ELSE IF NumLess(PosZero, ty) THEN half ELSE NumMul(half, NumFromInt(3))
+              ELSE IF NumIsZero(ty) THEN IF NumLess(tx, PosZero) THEN MatrixPi ELSE PosZero ELSE IF isFlat THEN PosZero ELSE IF NumLess(around, PosZero) THEN NumAdd(around, NumMul(MatrixPi, NumFromInt(2))) ELSE around
+      Upright(tilt) == NumSub(half, NumMul(NumAbs(tilt), degree))
+      rise == IF isFlat THEN PosZero ELSE IF NumIsZero(tx) THEN Upright(ty) ELSE IF NumIsZero(ty) THEN Upright(tx) ELSE MathAtan(NumDiv(OneNum, MathHypot(<<Tangent(tx), Tangent(ty)>>)))
+      Lean(side) ==
+        IF NumIsZero(altitude) THEN IF NumLess(NumAbs(side), StrToNum(N("1e-9"))) THEN PosZero ELSE IF NumLess(side, PosZero) THEN NumFromInt(-90) ELSE NumFromInt(90)
+        ELSE NumAdd(MathRound(NumDiv(MathAtan(NumDiv(side, MathTan(altitude))), degree)), PosZero)
+      isTilted == HasAny({"tiltX", "tiltY"})
+      isAngled == HasAny({"altitudeAngle", "azimuthAngle"})
+  IN [tiltX |-> IF isAngled /\ ~isTilted THEN Lean(MathCos(azimuth)) ELSE tx, tiltY |-> IF isAngled /\ ~isTilted THEN Lean(MathSin(azimuth)) ELSE ty,
+      altitudeAngle |-> IF isTilted /\ ~isAngled THEN rise ELSE altitude, azimuthAngle |-> IF isTilted /\ ~isAngled THEN turn ELSE azimuth]
+PointerAngle(s, this, name) == Ok(s, Num(PointerAngles(O(s, this).slots.init)[name]))
+PointerEvent_get_tiltX(s, this) == PointerAngle(s, this, "tiltX")
+PointerEvent_get_tiltY(s, this) == PointerAngle(s, this, "tiltY")
+PointerEvent_get_altitudeAngle(s, this) == PointerAngle(s, this, "altitudeAngle")
+PointerEvent_get_azimuthAngle(s, this) == PointerAngle(s, this, "azimuthAngle")
+InputEvent_getTargetRanges(s, this, a) == WebEventList(s, this, "targetRanges")
+Touch_new(s, this, a) == Ok(SetSlots(s, this, [init |-> a[1]]), this)
+TouchAttr(s, this, name) == Ok(s, O(s, this).slots.init[name])
+Touch_get_identifier(s, this) == TouchAttr(s, this, "identifier")
+UserHosts(s, node) == LET root == WebRoot(s, node) IN IF node = Null THEN <<>> ELSE IF WebIsShadowRoot(s, root) THEN LET host == O(s, root).slots.host IN <<host>> \o UserHosts(s, host) ELSE <<>>
+Touch_get_target(s, this) ==
+  LET slots == O(s, this).slots
+      target == slots.init["target"]
+      event == IF "event" \in DOMAIN slots THEN slots.event ELSE Null
+      at == O(s, event).slots
+      viewer == IF at.current # Null THEN at.current ELSE at.target
+      left == SelectSeq(slots.hosts, LAMBDA host : WebIsConnected(s, host))
+      from == IF WebIsConnected(s, target) \/ slots.hosts = <<>> THEN target ELSE IF left # <<>> THEN left[1] ELSE slots.hosts[Len(slots.hosts)]
+  IN Ok(s, IF event = Null THEN target ELSE IF WebIsNode(s, viewer) /\ ~WebIsConnected(s, target) /\ WebRoot(s, viewer) = WebRoot(s, target) THEN target ELSE WebRetarget(s, from, viewer))
+Touch_get_clientX(s, this) == TouchAttr(s, this, "clientX")
+Touch_get_clientY(s, this) == TouchAttr(s, this, "clientY")
+Touch_get_screenX(s, this) == TouchAttr(s, this, "screenX")
+Touch_get_screenY(s, this) == TouchAttr(s, this, "screenY")
+Touch_get_pageX(s, this) == TouchAttr(s, this, "pageX")
+Touch_get_pageY(s, this) == TouchAttr(s, this, "pageY")
+Touch_get_radiusX(s, this) == TouchAttr(s, this, "radiusX")
+Touch_get_radiusY(s, this) == TouchAttr(s, this, "radiusY")
+Touch_get_rotationAngle(s, this) == TouchAttr(s, this, "rotationAngle")
+Touch_get_force(s, this) == TouchAttr(s, this, "force")
+Touch_get_altitudeAngle(s, this) == TouchAttr(s, this, "altitudeAngle")
+Touch_get_azimuthAngle(s, this) == TouchAttr(s, this, "azimuthAngle")
+Touch_get_touchType(s, this) == TouchAttr(s, this, "touchType")
+TouchList_count(s, this) == Len(Slots(s, this).touches)
+TouchList_at(s, this, i) == Ok(s, Slots(s, this).touches[i + 1])
+TouchList_get_length(s, this) == Ok(s, IntV(TouchList_count(s, this)))
+TouchList_item(s, this, a) == WebItemOr(s, this, a[1])
+TouchListOf(s, this, name) ==
+  LET kept == WebSlotOr(s, this, name, Absent)
+      init == O(s, this).slots.init
+      touches == IF name \in DOMAIN init THEN init[name] ELSE <<>>
+      s1 == WebFold(LAMBDA acc, touch : IF "hosts" \in DOMAIN O(acc, touch).slots THEN SetSlots(acc, touch, [event |-> this]) ELSE acc, s, touches)
+      made == WebAlloc(s1, "TouchList", [touches |-> touches])
+  IN IF kept # Absent THEN Ok(s, kept) ELSE Ok(SetSlots(made.s, this, (name :> made.v)), made.v)
+TouchEvent_get_touches(s, this) == TouchListOf(s, this, "touches")
+TouchEvent_get_targetTouches(s, this) == TouchListOf(s, this, "targetTouches")
+TouchEvent_get_changedTouches(s, this) == TouchListOf(s, this, "changedTouches")
+UserTouches(s, i, type) ==
+  LET pointers == UserOf(s).pointers
+      target == pointers[i].finger
+      id == IF target = Null THEN 0 ELSE WebPageOfNode(s, target)
+      IsOn(k) == pointers[k].kind = N("touch") /\ pointers[k].buttons # {} /\ (IF pointers[k].finger = Null THEN FALSE ELSE O(s, pointers[k].finger).slots.doc = O(s, target).slots.doc)
+      Make(acc, k) ==
+        LET one == pointers[k]
+            at == UserPlace(acc.s, id, one.x, one.y)
+            doc == WebPageAt(at.s, id).document
+            left == ViewPosition(at.s, doc, 1)
+            top == ViewPosition(left.s, doc, 2)
+            bounds == WebBounds(s)
+            made == WebAlloc(top.s, "Touch", [hosts |-> one.hosts, init |-> [identifier |-> IntV(one.id), target |-> one.finger, clientX |-> Num(at.x), clientY |-> Num(at.y), screenX |-> Num(NumAdd(one.x, NumFromInt(bounds[1]))), screenY |-> Num(NumAdd(one.y, NumFromInt(bounds[2]))),
+                                                             pageX |-> Num(NumAdd(at.x, Val(left).value)), pageY |-> Num(NumAdd(at.y, Val(top).value)), radiusX |-> one.shape.width, radiusY |-> one.shape.height, rotationAngle |-> one.shape.twist,
+                                                             force |-> one.shape.pressure, altitudeAngle |-> Num(PointerAngles(one.shape).altitudeAngle), azimuthAngle |-> Num(PointerAngles(one.shape).azimuthAngle), touchType |-> SV("direct")]])
+        IN [s |-> made.s, v |-> (k :> made.v) @@ acc.v]
+      down == SelectSeq([k \in DOMAIN pointers |-> k] \o <<>>, IsOn)
+      Listed(v, places) == [k \in DOMAIN places |-> v[places[k]]] \o <<>>
+      InPage(t) ==
+        LET made == WebFold(Make, [s |-> t, v |-> [k \in {} |-> Null]], IF i \in Range(down) THEN down ELSE Append(down, i)) IN
+        WebFireWith(made.s, target, "TouchEvent", type, [touches |-> Listed(made.v, down), targetTouches |-> Listed(made.v, SelectSeq(down, LAMBDA k : pointers[k].finger = target)), changedTouches |-> Listed(made.v, <<i>>), view |-> WebWindowAt(t, id),
+                                                         bubbles |-> True, cancelable |-> Bool(type # N("touchcancel")), composed |-> True] @@ UserModifiers(t))
+  IN IF id = 0 THEN Ok(s, True) ELSE WebInPage(s, id, InPage)
+LockEvent(s, doc, type) == WebAddTimer(s, NumFromInt(0), [kind |-> "event", target |-> doc, iface |-> "Event", type |-> type, init |-> [bubbles |-> False]]).s
+Element_requestPointerLock(s, this, a) ==
+  LET id == WebPageOfNode(s, this)
+      lock == WebState(s).pointerLock
+      isPlain == a[1]["unadjustedMovement"] = True
+      root == WebRootHost(s, this)
+      isSame == IF lock = Absent THEN FALSE ELSE WebRootHost(s, lock.node) = root
+      name == CASE id = 0 \/ ~WebIsConnected(s, this) -> "WrongDocumentError"
+                [] ~UserIsActive(s, id) /\ ~WebPageAt(s, id).didUnlock -> "NotAllowedError" [] "pointerLock" \in WebPageAt(s, id).flags -> "SecurityError"
+                [] lock # Absent /\ ~isSame -> "InvalidStateError" [] OTHER -> "none"
+      promise == StreamNewPromise(s)
+      error == WebException(promise.s, name, <<>>)
+      doc == O(s, this).slots.doc
+  IN IF name # "none" THEN Ok(LockSettle(LockEvent(error.s, doc, N("pointerlockerror")), promise.v, FALSE, error.v), promise.v)
+     ELSE Ok(LockSettle(LockEvent(UserLoosens(SetWebState(promise.s, [pointerLock |-> [node |-> this, isPlain |-> isPlain]])), doc, N("pointerlockchange")), promise.v, TRUE, Undefined), promise.v)
+UserLoosens(s) ==
+  LET pointers == UserOf(s).pointers IN
+  IF pointers = <<>> THEN s ELSE SetUser(s, [pointers |-> [i \in DOMAIN pointers |-> IF pointers[i].kind = N("mouse") THEN [pointers[i] EXCEPT !.pending = Null] ELSE pointers[i]] \o <<>>])
+LockSettle(s, promise, isDone, value) == WebAddTimer(s, NumFromInt(0), [kind |-> "settle", promise |-> promise, isDone |-> isDone, value |-> value]).s
+LockLeave(s) == LET lock == WebState(s).pointerLock IN IF lock = Absent THEN s ELSE LockEvent(SetWebState(s, [pointerLock |-> Absent]), O(s, lock.node).slots.doc, N("pointerlockchange"))
+Document_exitPointerLock(s, this, a) ==
+  LET lock == WebState(s).pointerLock
+      id == WebPageOfNode(s, this)
+  IN Ok(IF lock = Absent THEN s ELSE IF WebRootHost(s, lock.node) # this THEN s ELSE SetWebPageAt(LockLeave(s), id, [didUnlock |-> TRUE]), Undefined)
+DocumentOrShadowRoot_get_pointerLockElement(s, this) ==
+  LET lock == WebState(s).pointerLock
+      found == IF lock = Absent THEN Null ELSE WebRetarget(s, lock.node, this)
+  IN Ok(s, IF found = Null THEN Null ELSE IF WebRoot(s, found) = this THEN found ELSE Null)
+KeyShown(units) ==
+  LET unit == units[1]
+      letter == IF unit \in 97..122 THEN unit - 32 ELSE unit
+      found == SelectSeq(KeyPrinted, LAMBDA one : unit \in one[1])
+  IN IF unit \in DOMAIN KeySpecials THEN KeySpecials[unit]
+     ELSE IF letter \in 65..90 THEN [name |-> units, code |-> N("Key") \o <<letter>>, place |-> 0, number |-> letter]
+     ELSE IF found # <<>> THEN [name |-> units, code |-> found[1][2], place |-> 0, number |-> found[1][3]] ELSE [name |-> units, code |-> <<>>, place |-> 0, number |-> 0]
+KeyIsPrinted(units) == units[1] \notin DOMAIN KeySpecials \/ units[1] = 57357 \/ units[1] \in 57368..57385
+KeyIsEnter(units) == units[1] \in {57350, 57351}
+UserFocus(s, id) ==
+  LET page == WebPageAt(s, id)
+      frame == IF page.focused = Null THEN 0 ELSE WebFrameOf(s, page.focused)
+      body == WebBody(s, page.document)
+  IN IF frame # 0 THEN UserFocus(s, frame) ELSE [id |-> id, pressed |-> Null, focused |-> page.focused, target |-> IF page.focused # Null THEN page.focused ELSE IF body # Null THEN body ELSE WebDocumentElement(s, page.document)]
+KeySend(s, at, type, units, isRepeated) ==
+  LET key == KeyShown(units)
+      isPress == type = N("keypress")
+      char == IF KeyIsEnter(units) THEN 13 ELSE key.name[1]
+      number == IF isPress THEN char ELSE key.number
+      fields == [key |-> Str(key.name), code |-> Str(key.code), location |-> IntV(key.place), keyCode |-> IntV(number), charCode |-> IntV(IF isPress THEN char ELSE 0), which |-> IntV(number), repeat |-> Bool(isRepeated),
+                 view |-> WebWindowAt(s, at.id), bubbles |-> True, cancelable |-> True, composed |-> True] @@ UserModifiers(s)
+  IN IF at.target = Null THEN Ok(s, True) ELSE WebFireWith(s, at.target, "KeyboardEvent", type, fields)
+UserKeyDown(s, id, units) ==
+  LET keys == UserOf(s).keys
+      at == UserFocus(s, id)
+      isEscape == units[1] = 57356
+      acted == IF isEscape THEN LockLeave(s) ELSE UserActivated(s, at.id)
+      held == SetUser(acted, [keys |-> keys \cup {units[1]}])
+      down == KeySend(held, at, N("keydown"), units, units[1] \in keys)
+      modifiers == UserModifiers(held)
+      isPlain == modifiers.ctrlKey = False /\ modifiers.metaKey = False /\ modifiers.altKey = False
+      now == UserFocus(down.s, id)
+      press == IF isPlain /\ (KeyIsPrinted(units) \/ KeyIsEnter(units)) THEN KeySend(down.s, now, N("keypress"), units, units[1] \in keys) ELSE Ok(down.s, True)
+      after == UserFocus(press.s, id)
+      isAccess == modifiers.altKey = True /\ (modifiers.ctrlKey = True \/ modifiers.shiftKey = True) /\ KeyIsPrinted(units)
+      accessed == IF isAccess THEN KeyAccessed(press.s, WebPageAt(press.s, after.id).document, WebLower(KeyShown(units).name)) ELSE Null
+  IN IF isEscape /\ FullEscapes(s, at.id, units[1] \in keys) THEN FullExitAll(SetUser(LockLeave(s), [keys |-> keys \cup {units[1]}]), WebPageAt(s, WebTopPage(s, id)).document)
+     ELSE IF Val(down) = False THEN down.s
+     ELSE IF isEscape THEN IF WebPageAt(down.s, at.id).isClosed THEN down.s ELSE CloseByUser(down.s, at.id).s
+     ELSE IF Val(press) = False THEN press.s ELSE IF accessed # Null THEN WebInPage(press.s, after.id, LAMBDA t : [s |-> KeyReaches(t, accessed)]).s
+     ELSE WebInPage(press.s, after.id, LAMBDA t : [s |-> KeyActs(t, [after EXCEPT !.pressed = at.focused], units, modifiers)]).s
+UserKeyUp(s, id, units) ==
+  LET at == UserFocus(s, id)
+      up == KeySend(SetUser(s, [keys |-> UserOf(s).keys \ {units[1]}]), at, N("keyup"), units, FALSE)
+      element == UserOf(up.s).active
+      freed == SetUser(up.s, [active |-> Null])
+      isSpace == KeyShown(units).name = <<32>>
+  IN IF ~isSpace \/ element = Null THEN up.s ELSE IF Val(up) = False \/ element # UserFocus(up.s, id).focused THEN freed ELSE WebClick(freed, element, TRUE)
+KeyAccessed(s, doc, name) ==
+  LET found == SelectSeq(WebDescendants(s, doc), LAMBDA node : IF WebIs(s, node, "HTMLElement") THEN WebHasAttr(s, node, N("accesskey")) /\ name \in Range(WebSplit(WebLower(WebAttrOf(s, node, N("accesskey"))), 1, 1, <<>>)) ELSE FALSE)
+  IN IF found = <<>> THEN Null ELSE found[1]
+KeyPicks(s, option) ==
+  LET select == WebAncestor(s, option, {N("select")})
+      isMany == WebIsMultiple(s, select)
+      isOn == WebFlag(s, option, "isSelected")
+      picked == IF isMany THEN SetSlots(s, option, [isSelected |-> ~isOn, isSelectedDirty |-> TRUE]) ELSE WebPick(s, select, <<option>>).s
+  IN IF select = Null THEN s ELSE IF WebIsDisabled(s, option) \/ WebIsDisabled(s, select) \/ WebIsInert(s, option) THEN s ELSE WebAddTimer(picked, NumFromInt(0), [kind |-> "picked", select |-> select]).s
+KeyLegendFor(s, legend) ==
+  LET holder == O(s, legend).slots.parent
+      found == SelectSeq(WebDescendants(s, holder), LAMBDA node : IF WebIs(s, node, "HTMLElement") THEN WebIsLink(s, node) \/ WebIsHtml(s, node, {N("button"), N("input"), N("option"), N("select"), N("textarea"), N("summary")}) ELSE FALSE)
+  IN IF ~WebIsHtml(s, holder, {N("fieldset")}) THEN Null ELSE IF found = <<>> THEN Null ELSE found[1]
+KeyReaches(s, element) ==
+  LET delegatee == IF WebIsHtml(s, element, {N("legend")}) THEN KeyLegendFor(s, element) ELSE Null IN
+  IF WebIsHtml(s, element, {N("option")}) THEN KeyPicks(s, element) ELSE IF delegatee # Null THEN KeyReaches(s, delegatee) ELSE KeyClicks(s, element)
+KeyClicks(s, element) ==
+  LET focused == IF WebFocusArea(s, element) = Null THEN s ELSE WebFocusOn(s, element, <<<<>>>>).s IN IF EditIsText(s, element) THEN focused ELSE WebClick(focused, element, TRUE)
+KeyActs(s, at, units, modifiers) ==
+  LET element == at.focused
+      place == WebPageAt(s, at.id).startAt
+      started == IF place = Null THEN Null ELSE IF WebIsConnected(s, place) THEN place ELSE Null
+      name == KeyShown(units).name
+      isShifted == modifiers.shiftKey = True
+      isPlain == modifiers.ctrlKey = False /\ modifiers.metaKey = False
+      isSpace == name = <<32>>
+      type == IF element = Null THEN <<>> ELSE IF WebIsHtml(s, element, {N("input")}) THEN WebInputType(s, element) ELSE <<>>
+      isPressed == element # Null /\ (type \in {N("submit"), N("reset"), N("button"), N("image"), N("color"), N("file")} \/ (IF element = Null THEN FALSE ELSE WebIsHtml(s, element, {N("button"), N("summary")})))
+      isTicked == type \in {N("checkbox"), N("radio")}
+      isEditing == IF element = Null THEN FALSE ELSE EditIsText(s, element)
+      isHosted == IF element = Null THEN FALSE ELSE WebIs(s, element, "Element") /\ ~WebIsHtml(s, element, {N("input"), N("textarea"), N("select"), N("button")}) /\ WebIsMutable(s, element)
+  IN CASE name = N("Tab") -> IF isPlain THEN FocusStep(s, ~isShifted) ELSE s
+       [] isEditing -> EditKey(s, element, name, units, modifiers)
+       [] isHosted /\ ((isPlain /\ (KeyIsPrinted(units) \/ name = N("Enter"))) \/ name \in {N("Backspace"), N("Delete")}) -> EditHosted(s, element, name, isShifted, modifiers.ctrlKey = True \/ modifiers.altKey = True)
+       [] (KeyIsEnter(units) \/ isSpace) /\ (IF element = Null THEN FALSE ELSE LayoutIsUnsummed(s, element)) -> LET clicked == WebClickAsked(s, element, TRUE) IN IF Val(clicked) = True THEN WebToggleDetails(clicked.s, element) ELSE clicked.s
+       [] KeyIsEnter(units) -> IF isPressed \/ (IF element = Null THEN FALSE ELSE WebIsLink(s, element)) THEN WebClick(s, element, TRUE) ELSE IF type # <<>> THEN KeySubmits(s, element) ELSE s
+       [] isSpace /\ (isPressed \/ isTicked) -> IF element = at.pressed THEN SetUser(s, [active |-> element]) ELSE s
+       [] type = N("radio") /\ name \in KeyArrows -> KeyPicksRadio(s, element, name \in {N("ArrowDown"), N("ArrowRight")})
+       [] type \in {N("range"), N("number")} /\ name \in KeyArrows -> EditSteps(s, element, name \in {N("ArrowUp"), N("ArrowRight")})
+       [] (IF element = Null THEN FALSE ELSE WebIsHtml(s, element, {N("select")})) -> KeyPicksOption(s, element, name)
+       [] OTHER -> KeyScrolls(s, IF element # Null THEN element ELSE IF started # Null THEN started ELSE at.target, name, isShifted)
+KeyScrolls(s, node, name, isShifted) ==
+  LET doc == WebPage(s).document
+      page == LayoutUnits(CssViewOf(s, doc)[2])
+      By(dx, dy) == UserScroll(s, IF name \in {N("Home"), N("End")} THEN doc ELSE node, dx, dy)
+  IN IF node = Null THEN s ELSE
+     CASE name = N("ArrowDown") -> By(0, 40 * 64) [] name = N("ArrowUp") -> By(0, -40 * 64) [] name = N("ArrowRight") -> By(40 * 64, 0) [] name = N("ArrowLeft") -> By(-40 * 64, 0)
+       [] name = N("PageDown") \/ (name = <<32>> /\ ~isShifted) -> By(0, page - page \div 8) [] name = N("PageUp") \/ (name = <<32>> /\ isShifted) -> By(0, page \div 8 - page)
+       [] name = N("Home") -> By(0, -(2 ^ 28)) [] name = N("End") -> By(0, 2 ^ 28) [] OTHER -> s
+KeySubmits(s, element) ==
+  LET form == WebFormOwner(s, element)
+      settled == WebChangeOnBlur(s, element)
+      buttons == SelectSeq(WebControls(s, form, {N("button"), N("input")}), LAMBDA x : IF WebIsHtml(s, x, {N("button")}) THEN WebButtonType(s, x) = N("submit") ELSE WebInputType(s, x) \in {N("submit"), N("image")})
+      Blocks(x) == WebInputType(s, x) \in {N("text"), N("search"), N("tel"), N("url"), N("email"), N("password"), N("date"), N("month"), N("week"), N("time"), N("datetime-local"), N("number")}
+      blocking == SelectSeq(WebControls(s, form, {N("input")}), Blocks)
+  IN IF form = Null THEN settled ELSE IF buttons # <<>> THEN IF WebIsDisabled(settled, buttons[1]) THEN settled ELSE WebClick(settled, buttons[1], TRUE)
+     ELSE IF Len(blocking) > 1 THEN settled ELSE WebSubmit(settled, form, form)
+KeyPicksRadio(s, element, isNext) ==
+  LET group == SelectSeq(WebInclusiveDescendants(s, WebRoot(s, element)), LAMBDA x : x = element \/ (x \in Range(WebRadioGroup(s, element)) /\ WebFocusArea(s, x) # Null))
+      at == WebIndexIn(group, element)
+      size == Len(group)
+      next == group[IF isNext THEN (at % size) + 1 ELSE ((at + size - 2) % size) + 1]
+  IN IF next = element THEN s ELSE WebClick(WebFocusOn(s, next, <<<<>>>>).s, next, TRUE)
+KeyPicksOption(s, element, name) ==
+  LET list == SelectSeq(WebOptions(s, element), LAMBDA x : ~WebIsDisabled(s, x))
+      now == WebSelected(s, element)
+      at == IF now = <<>> THEN 0 ELSE WebIndexIn(list, now[1])
+      size == Len(list)
+      next == CASE name \in {N("ArrowDown"), N("ArrowRight")} -> LayoutMin(size, at + 1) [] name \in {N("ArrowUp"), N("ArrowLeft")} -> LayoutMax(1, at - 1) [] name = N("Home") -> 1 [] name = N("End") -> size
+                [] Len(name) = 1 -> LET sought == SelectSeq(SubSeq(list, at + 1, size) \o SubSeq(list, 1, at), LAMBDA x : WebLower(FetchAt(WebOptionText(s, x), 1, 1)) = WebLower(name)) IN IF sought = <<>> THEN at ELSE WebIndexIn(list, sought[1])
+                [] OTHER -> at
+      picked == HTMLOptionElement_set_selected(s, list[next], True).s
+  IN IF size = 0 \/ next = at \/ next = 0 THEN s ELSE EditTell(picked, element, TRUE)
 WebTreeList(s, doc, key, filter) == WebSame(s, doc, key, "HTMLCollection", [root |-> doc, filter |-> filter])
 WebTagList(s, doc, key, names) == WebTreeList(s, doc, key, [kind |-> "html", names |-> names, attribute |-> <<>>])
 WebMarkedList(s, doc, key, names, attribute) == WebTreeList(s, doc, key, [kind |-> "html", names |-> names, attribute |-> attribute])
@@ -55645,8 +57897,6 @@ MimeTypeArray_names(s, this) == <<>>
 MimeTypeArray_named(s, this, name) == Ok(s, Null)
 MimeTypeArray_namedItem(s, this, a) == Ok(s, Null)
 Navigator_get_userActivation(s, this) == WebSame(s, this, "userActivation", "UserActivation", <<>>)
-UserActivation_get_hasBeenActive(s, this) == Ok(s, False)
-UserActivation_get_isActive(s, this) == Ok(s, False)
 WebProtocolHandler(s, a) ==
   LET scheme == WebLower(a[1].value)
       isWell == scheme \in WebHandledSchemes \/ (Len(scheme) >= 5 /\ SubSeq(scheme, 1, 4) = N("web+") /\ \A i \in 5..Len(scheme) : WebIsLowerAlpha(scheme[i]))
@@ -55698,14 +57948,16 @@ History_go(s, this, a) == WebHistoryIn(s, this, LAMBDA t : Ok(WebTraverseLater(t
 History_back(s, this, a) == WebHistoryIn(s, this, LAMBDA t : Ok(WebTraverseLater(t, -1), Undefined))
 History_forward(s, this, a) == WebHistoryIn(s, this, LAMBDA t : Ok(WebTraverseLater(t, 1), Undefined))
 Location_reload(s, this, a) == Ok(WebTraverseLater(s, 0), Undefined)
-DataTransfer_new(s, this, a) == Ok(SetSlots(s, this, [dropEffect |-> SV("none"), effectAllowed |-> SV("none"), store |-> <<>>, isWritable |-> TRUE]), this)
+DataTransfer_new(s, this, a) == Ok(SetSlots(s, this, [dropEffect |-> SV("none"), effectAllowed |-> SV("none"), store |-> <<>>, mode |-> "write"]), this)
 DataTransfer_get_dropEffect(s, this) == Ok(s, O(s, this).slots.dropEffect)
 DataTransfer_set_dropEffect(s, this, v) == Ok(IF v \in {SV("none"), SV("copy"), SV("link"), SV("move")} THEN SetSlots(s, this, [dropEffect |-> v]) ELSE s, Undefined)
 DataTransfer_get_effectAllowed(s, this) == Ok(s, O(s, this).slots.effectAllowed)
 DataTransfer_set_effectAllowed(s, this, v) ==
-  Ok(IF v \in {SV("none"), SV("copy"), SV("copyLink"), SV("copyMove"), SV("link"), SV("linkMove"), SV("move"), SV("all"), SV("uninitialized")} THEN SetSlots(s, this, [effectAllowed |-> v]) ELSE s, Undefined)
+  Ok(IF WebDragMode(s, this) = "write" /\ v \in {SV("none"), SV("copy"), SV("copyLink"), SV("copyMove"), SV("link"), SV("linkMove"), SV("move"), SV("all"), SV("uninitialized")} THEN SetSlots(s, this, [effectAllowed |-> v]) ELSE s, Undefined)
 DataTransfer_setDragImage(s, this, a) == Ok(s, Undefined)
-WebDragStore(s, transfer) == O(s, transfer).slots.store
+WebDragMode(s, transfer) == O(s, transfer).slots.mode
+WebDragStore(s, transfer) == IF WebDragMode(s, transfer) = "none" THEN <<>> ELSE O(s, transfer).slots.store
+WebDragOpen(s, transfer) == IF WebDragMode(s, transfer) = "protected" THEN <<>> ELSE WebDragStore(s, transfer)
 WebSetStore(s, transfer, store) ==
   LET files == WebSlotOr(s, transfer, "files", Null)
       held == SelectSeq(store, LAMBDA x : x.kind = "file")
@@ -55717,18 +57969,18 @@ DataTransfer_get_types(s, this) ==
       strings == SelectSeq(store, LAMBDA x : x.kind = "string")
   IN WebKeptArray(s, this, "types", [i \in DOMAIN strings |-> Str(strings[i].type)] \o (IF Len(strings) = Len(store) THEN <<>> ELSE <<SV("Files")>>))
 DataTransfer_getData(s, this, a) ==
-  LET found == SelectSeq(WebDragStore(s, this), LAMBDA x : x.kind = "string" /\ x.type = WebDragFormat(a[1].value))
+  LET found == SelectSeq(WebDragOpen(s, this), LAMBDA x : x.kind = "string" /\ x.type = WebDragFormat(a[1].value))
       lines == SelectSeq(WebSplitOn([i \in DOMAIN found[1].data |-> IF found[1].data[i] = 13 THEN 10 ELSE found[1].data[i]], 10), LAMBDA line : line # <<>> /\ (IF line = <<>> THEN FALSE ELSE line[1] # 35))
   IN Ok(s, IF found = <<>> THEN EmptyStr ELSE IF WebLower(a[1].value) = N("url") THEN IF lines = <<>> THEN EmptyStr ELSE Str(lines[1]) ELSE Str(found[1].data))
 WebDragItem(kind, type, data) == [kind |-> kind, type |-> type, data |-> data, object |-> Null]
 DataTransfer_setData(s, this, a) ==
   LET type == WebDragFormat(a[1].value)
       others == SelectSeq(WebDragStore(s, this), LAMBDA x : ~(x.kind = "string" /\ x.type = type))
-  IN Ok(WebSetStore(s, this, Append(others, WebDragItem("string", type, a[2].value))), Undefined)
+  IN Ok(IF WebDragMode(s, this) = "write" THEN WebSetStore(s, this, Append(others, WebDragItem("string", type, a[2].value))) ELSE s, Undefined)
 DataTransfer_clearData(s, this, a) ==
-  LET type == IF a[1] = Absent THEN <<>> ELSE WebDragFormat(a[1].value) IN Ok(WebSetStore(s, this, SelectSeq(WebDragStore(s, this), LAMBDA x : x.kind = "file" \/ (type # <<>> /\ x.type # type))), Undefined)
+  LET type == IF a[1] = Absent THEN <<>> ELSE WebDragFormat(a[1].value) IN Ok(IF WebDragMode(s, this) = "write" THEN WebSetStore(s, this, SelectSeq(WebDragStore(s, this), LAMBDA x : x.kind = "file" \/ (type # <<>> /\ x.type # type))) ELSE s, Undefined)
 DataTransfer_get_files(s, this) ==
-  LET held == SelectSeq(WebDragStore(s, this), LAMBDA x : x.kind = "file") IN WebSame(s, this, "files", "FileList", [files |-> [i \in DOMAIN held |-> held[i].data]])
+  LET held == SelectSeq(WebDragOpen(s, this), LAMBDA x : x.kind = "file") IN WebSame(s, this, "files", "FileList", [files |-> [i \in DOMAIN held |-> held[i].data]])
 DataTransfer_get_items(s, this) == WebSame(s, this, "items", "DataTransferItemList", [transfer |-> this])
 WebDragOf(s, this) == O(s, this).slots.transfer
 DataTransferItemList_count(s, this) == Len(WebDragStore(s, WebDragOf(s, this)))
@@ -55745,19 +57997,20 @@ DataTransferItemList_add(s, this, a) ==
       type == IF isFile THEN O(s, a[1]).slots.mime ELSE WebLower(a[2].value)
       isKnown == ~isFile /\ \E i \in DOMAIN store : store[i].kind = "string" /\ store[i].type = type
       s1 == WebSetStore(s, transfer, Append(store, IF isFile THEN WebDragItem("file", type, a[1]) ELSE WebDragItem("string", type, a[1].value)))
-  IN IF isKnown THEN WebThrow(s, "NotSupportedError") ELSE DataTransferItemList_at(s1, this, Len(store))
+  IN IF WebDragMode(s, transfer) # "write" THEN Ok(s, Null) ELSE IF isKnown THEN WebThrow(s, "NotSupportedError") ELSE DataTransferItemList_at(s1, this, Len(store))
 DataTransferItemList_remove(s, this, a) ==
   LET transfer == WebDragOf(s, this)
       store == WebDragStore(s, transfer)
       at == NumToInt(a[1].value) + 1
-  IN Ok(IF at \in DOMAIN store THEN WebSetStore(s, transfer, SubSeq(store, 1, at - 1) \o SubSeq(store, at + 1, Len(store))) ELSE s, Undefined)
-DataTransferItemList_clear(s, this, a) == Ok(WebSetStore(s, WebDragOf(s, this), <<>>), Undefined)
+  IN IF WebDragMode(s, transfer) # "write" THEN WebThrow(s, "InvalidStateError") ELSE Ok(IF at \in DOMAIN store THEN WebSetStore(s, transfer, SubSeq(store, 1, at - 1) \o SubSeq(store, at + 1, Len(store))) ELSE s, Undefined)
+DataTransferItemList_clear(s, this, a) == Ok(IF WebDragMode(s, WebDragOf(s, this)) = "write" THEN WebSetStore(s, WebDragOf(s, this), <<>>) ELSE s, Undefined)
 WebDragFind(s, item) == SelectSeq(WebDragStore(s, WebDragOf(s, item)), LAMBDA x : x.object = item)
 DataTransferItem_get_kind(s, this) == LET found == WebDragFind(s, this) IN Ok(s, IF found = <<>> THEN EmptyStr ELSE IF found[1].kind = "file" THEN SV("file") ELSE SV("string"))
 DataTransferItem_get_type(s, this) == LET found == WebDragFind(s, this) IN Ok(s, IF found = <<>> THEN EmptyStr ELSE Str(found[1].type))
-DataTransferItem_getAsFile(s, this, a) == LET found == WebDragFind(s, this) IN Ok(s, IF found = <<>> THEN Null ELSE IF found[1].kind = "file" THEN found[1].data ELSE Null)
+WebDragRead(s, item) == IF WebDragMode(s, WebDragOf(s, item)) = "protected" THEN <<>> ELSE WebDragFind(s, item)
+DataTransferItem_getAsFile(s, this, a) == LET found == WebDragRead(s, this) IN Ok(s, IF found = <<>> THEN Null ELSE IF found[1].kind = "file" THEN found[1].data ELSE Null)
 DataTransferItem_getAsString(s, this, a) ==
-  LET found == WebDragFind(s, this)
+  LET found == WebDragRead(s, this)
       isText == found # <<>> /\ (IF found = <<>> THEN FALSE ELSE found[1].kind = "string")
   IN Ok(IF a[1] = Null \/ ~isText THEN s ELSE WebAddTimer(s, NumFromInt(0), [kind |-> "timer", handler |-> a[1], args |-> <<Str(found[1].data)>>, handle |-> 0, isRepeating |-> FALSE]).s, Undefined)
 WebOriginObject(s, url) == LET made == WebAlloc(s, "Origin", [origin |-> IF WebWriteOrigin(url) = N("null") THEN Absent ELSE url]) IN Ok(made.s, made.v)
@@ -55836,8 +58089,16 @@ HTMLSelectElement_get_autocomplete(s, this) == Ok(s, Str(WebAutofill(s, this)))
 HTMLSelectElement_set_autocomplete(s, this, v) == WebSetText(s, this, N("autocomplete"), v.value)
 HTMLTextAreaElement_get_autocomplete(s, this) == Ok(s, Str(WebAutofill(s, this)))
 HTMLTextAreaElement_set_autocomplete(s, this, v) == WebSetText(s, this, N("autocomplete"), v.value)
-HTMLInputElement_showPicker(s, this, a) == IF WebIsDisabled(s, this) \/ WebHasAttr(s, this, N("readonly")) THEN WebThrow(s, "InvalidStateError") ELSE WebThrow(s, "NotAllowedError")
-HTMLSelectElement_showPicker(s, this, a) == IF WebIsDisabled(s, this) THEN WebThrow(s, "InvalidStateError") ELSE WebThrow(s, "NotAllowedError")
+WebShowPicker(s, control, isBarred) ==
+  LET id == WebPageOfNode(s, control)
+      isNear == NavSameOrigin(NavOriginAt(s, id), NavOriginAt(s, WebTopPage(s, id)))
+  IN IF WebIsDisabled(s, control) \/ isBarred THEN WebThrow(s, "InvalidStateError")
+     ELSE IF ~isNear /\ ~WebIsHtml(s, control, {N("input")}) THEN WebThrow(s, "SecurityError")
+     ELSE IF ~isNear /\ WebInputType(s, control) \notin {N("file"), N("color")} THEN WebThrow(s, "SecurityError")
+     ELSE IF ~UserIsActive(s, id) THEN WebThrow(s, "NotAllowedError")
+     ELSE IF WebIsHtml(s, control, {N("select")}) /\ ~WebIsRendered(s, control) THEN WebThrow(s, "NotSupportedError") ELSE Ok(UserConsume(s, id), Undefined)
+HTMLInputElement_showPicker(s, this, a) == WebShowPicker(s, this, WebHasAttr(s, this, N("readonly")))
+HTMLSelectElement_showPicker(s, this, a) == WebShowPicker(s, this, FALSE)
 WebFactory(s, nt, name, local) ==
   LET proto == GetPrototypeFromConstructor(s, nt, "Web" \o name \o "Prototype")
       made == WebNewElement(proto.s, WebPage(proto.s).document, WebHtmlNamespace, Null, local)
@@ -55858,6 +58119,550 @@ HTMLAudioElement_factory(s, nt, a) ==
   LET made == WebFactory(s, nt, "HTMLAudioElement", N("audio"))
       s1 == IF IsAbrupt(made) THEN made.s ELSE WebSetText(made.s, Val(made), N("preload"), N("auto")).s
   IN IF IsAbrupt(made) THEN made ELSE Ok(IF a[1] = Absent THEN s1 ELSE WebSetText(s1, Val(made), N("src"), a[1].value).s, Val(made))
+UserOf(s) == WebState(s).user
+SetUser(s, fields) == WebUnlaid(SetWebState(s, [user |-> fields @@ UserOf(s)]))
+SetPointer(s, i, fields) == SetUser(s, [pointers |-> [UserOf(s).pointers EXCEPT ![i] = fields @@ UserOf(s).pointers[i]]])
+UserLine(s, node) ==
+  IF node = Null THEN <<>> ELSE (IF WebIs(s, node, "Element") THEN <<node>> ELSE <<>>) \o UserLine(s, WebFlatParent(s, node))
+UserChain(s, node) ==
+  LET isElement == WebIs(s, node, "Element")
+      isTop == IF isElement THEN LayoutIsTop(s, node) ELSE FALSE
+  IN IF node = Null THEN <<>> ELSE (IF isElement THEN <<node>> ELSE <<>>) \o (IF isTop THEN <<>> ELSE UserChain(s, WebFlatParent(s, node)))
+UserHolder(s, node) == LET id == WebPageOfNode(s, node) IN IF id = 0 THEN Null ELSE WebPageAt(s, id).container
+UserHeads(s, node) == IF node = Null THEN <<>> ELSE <<node>> \o UserHeads(s, UserHolder(s, node))
+UserDeep(s, node) == ConcatMap(UserHeads(s, node), LAMBDA head : UserLine(s, head))
+UserHovers(s, node) == node \in Range(UserChain(s, UserOf(s).mouse)) \/ (\E one \in Range(UserChain(s, UserOf(s).mouse)) : WebIsHtml(s, one, {N("label")}) /\ WebLabeled(s, one) = node)
+UserPresses(s, node) == node \in Range(UserChain(s, UserOf(s).active)) \/ (\E one \in Range(UserChain(s, UserOf(s).active)) : WebIsHtml(s, one, {N("label")}) /\ WebLabeled(s, one) = node)
+UserFrameAt(s, container) ==
+  LET outer == ViewOf(s, container)
+      box == outer.own[1]
+      turn == LayoutTurnOf(outer, outer.frags, container, Null)
+  IN IF outer.own = <<>> THEN [s |-> outer.s, x |-> PosZero, y |-> PosZero, turn |-> Absent]
+     ELSE [s |-> outer.s, x |-> LayoutNum(box.x + box.border[4] + box.padding[4]), y |-> LayoutNum(box.y + box.border[1] + box.padding[1]), turn |-> turn]
+UserInFrame(at, x, y) ==
+  LET point == IF at.turn = Absent THEN <<x, y>> ELSE LayoutPointAt(MatrixInverse(at.turn), x, y) IN [s |-> at.s, x |-> NumSub(point[1], at.x), y |-> NumSub(point[2], at.y)]
+UserPlace(s, id, x, y) ==
+  LET container == WebPageAt(s, id).container
+      above == UserPlace(s, WebPageOfNode(s, container), x, y)
+  IN IF container = Null THEN [s |-> s, x |-> x, y |-> y] ELSE IF WebPageOfNode(s, container) = 0 THEN [s |-> s, x |-> x, y |-> y] ELSE UserInFrame(UserFrameAt(above.s, container), above.x, above.y)
+UserRaise(s, id, x, y) ==
+  LET container == WebPageAt(s, id).container
+      at == UserFrameAt(s, container)
+      point == LET inside == <<NumAdd(x, at.x), NumAdd(y, at.y)>> IN IF at.turn = Absent THEN inside ELSE LayoutPointAt(at.turn, inside[1], inside[2])
+  IN IF container = Null THEN [s |-> s, x |-> x, y |-> y] ELSE IF WebPageOfNode(s, container) = 0 THEN [s |-> s, x |-> x, y |-> y] ELSE UserRaise(at.s, WebPageOfNode(s, container), point[1], point[2])
+UserHit(s, id, x, y) ==
+  LET doc == WebPageAt(s, id).document
+      hits == ViewHits(s, doc, x, y)
+      node == IF hits.nodes = <<>> THEN Null ELSE hits.nodes[1]
+      frame == IF node = Null THEN 0 ELSE WebFrameOf(s, node)
+      at == UserInFrame(UserFrameAt(hits.s, node), x, y)
+  IN IF frame = 0 THEN [s |-> hits.s, id |-> id, node |-> node, x |-> x, y |-> y] ELSE UserHit(at.s, frame, at.x, at.y)
+UserFind(s, pointer) ==
+  LET home == pointer.home
+      isHeld == IF pointer.kind = N("touch") \/ home \in {0, pointer.top} THEN FALSE ELSE ~WebPageAt(s, home).isClosed /\ WebIsActive(s, WebPageAt(s, home).document) /\ WebTopPage(s, home) = pointer.top
+      at == UserPlace(s, home, pointer.x, pointer.y)
+      hit == UserHit(at.s, home, at.x, at.y)
+  IN IF ~isHeld THEN UserHit(s, pointer.top, pointer.x, pointer.y) ELSE IF hit.node = Null THEN [hit EXCEPT !.node = WebDocumentElement(s, WebPageAt(s, home).document)] ELSE hit
+UserModifiers(s) ==
+  LET Holding(left, right) == Bool(UserOf(s).keys \cap {left, right} # {}) IN
+  [shiftKey |-> Holding(57352, 57424), ctrlKey |-> Holding(57353, 57425), altKey |-> Holding(57354, 57426), metaKey |-> Holding(57405, 57427)]
+UserButtons(buttons) ==
+  LET Bit(button) == IF button \in buttons THEN CASE button = 0 -> 1 [] button = 1 -> 4 [] button = 2 -> 2 [] button = 3 -> 8 [] button = 4 -> 16 [] OTHER -> 32 ELSE 0
+  IN Bit(0) + Bit(1) + Bit(2) + Bit(3) + Bit(4) + Bit(5)
+UserSend(s, pointer, target, type, how) ==
+  LET id == IF target = Null THEN 0 ELSE WebPageOfNode(s, target)
+      isMouse == Len(type) >= 5 /\ SubSeq(type, 1, 5) = N("mouse")
+      isClick == type \in {N("click"), N("auxclick"), N("dblclick"), N("contextmenu")}
+      isMove == type \in {N("mousemove"), N("pointermove")}
+      at == UserPlace(s, id, pointer.x, pointer.y)
+      Side(n) == Num(IF isMouse \/ isClick THEN MathFloor(n) ELSE n)
+      near == SelectSeq(UserHeads(s, how.related), LAMBDA head : WebPageOfNode(s, head) = id)
+      related == IF near = <<>> THEN Null ELSE near[1]
+      bounds == WebBounds(s)
+      mouse == [clientX |-> Side(at.x), clientY |-> Side(at.y), screenX |-> Side(NumAdd(pointer.x, NumFromInt(bounds[1]))), screenY |-> Side(NumAdd(pointer.y, NumFromInt(bounds[2]))),
+                movementX |-> Side(IF isMove THEN pointer.movement[1] ELSE PosZero), movementY |-> Side(IF isMove THEN pointer.movement[2] ELSE PosZero), button |-> IntV(how.button), buttons |-> IntV(UserButtons(pointer.buttons)), detail |-> IntV(how.detail), relatedTarget |-> related, view |-> WebWindowAt(s, id),
+                bubbles |-> Bool(how.bubbles), cancelable |-> Bool(how.cancelable), composed |-> Bool(how.bubbles)] @@ UserModifiers(s)
+      own == [pointerId |-> IntV(pointer.id), pointerType |-> Str(pointer.kind), isPrimary |-> Bool(pointer.isPrimary /\ ~isClick)] @@ (IF isClick THEN mouse ELSE pointer.shape @@ mouse)
+  IN IF id = 0 THEN Ok(s, True)
+     ELSE IF how.data # Null THEN WebFireWith(at.s, target, "DragEvent", type, [dataTransfer |-> how.data] @@ mouse)
+     ELSE IF isMouse \/ type = N("dblclick") THEN WebFireWith(at.s, target, "MouseEvent", type, mouse)
+     ELSE WebFireWith(at.s, target, "PointerEvent", type, own)
+UserCross(s, pointer, prefix, from, to, isAgain, line) ==
+  LET Quiet(related) == [UserPlain EXCEPT !.button = IF prefix = N("mouse") THEN 0 ELSE -1, !.related = related, !.bubbles = FALSE, !.cancelable = FALSE]
+      Loud(related) == [Quiet(related) EXCEPT !.bubbles = TRUE, !.cancelable = TRUE]
+      old == UserHeads(s, from)
+      new == UserHeads(s, to)
+      gone == SelectSeq(old, LAMBDA one : one \notin Range(new))
+      come == Reverse(SelectSeq(new, LAMBDA one : one \notin Range(old) \/ (isAgain /\ one = to)))
+      deep == UserDeep(s, to)
+      Out(acc, head) ==
+        LET told == IF isAgain /\ head = from THEN acc ELSE UserSend(acc, pointer, head, prefix \o N("out"), Loud(to)).s
+        IN WebFold(LAMBDA t, one : UserSend(t, pointer, one, prefix \o N("leave"), Quiet(to)).s, told, SelectSeq(UserLine(s, head), LAMBDA one : one \notin Range(deep)))
+      Over(acc, head) ==
+        WebFold(LAMBDA t, one : UserSend(t, pointer, one, prefix \o N("enter"), Quiet(from)).s, UserSend(acc, pointer, head, prefix \o N("over"), Loud(from)).s,
+                Reverse(SelectSeq(UserLine(s, head), LAMBDA one : one \notin Range(line))))
+  IN IF from = to /\ ~isAgain THEN s ELSE WebFold(Over, WebFold(Out, s, gone), come)
+UserPointerTo(s, i, target) ==
+  LET pointer == UserOf(s).pointers[i]
+      placed == SetPointer(s, i, [target |-> target, isAgain |-> FALSE, line |-> UserDeep(s, target)])
+  IN IF pointer.target = target /\ ~pointer.isAgain THEN s ELSE UserCross(placed, pointer, N("pointer"), pointer.target, target, pointer.isAgain, pointer.line)
+UserCaptured(s, i) ==
+  LET was == UserOf(s).pointers[i]
+      how == [UserPlain EXCEPT !.cancelable = FALSE]
+      lost == IF was.capture = Null \/ was.capture = was.pending THEN s ELSE UserSend(SetPointer(s, i, [capture |-> Null]), was, was.capture, N("lostpointercapture"), how).s
+      now == UserOf(lost).pointers[i]
+      entered == UserPointerTo(lost, i, now.pending)
+      held == UserOf(entered).pointers[i]
+  IN IF now.pending = Null \/ now.pending = now.capture \/ now.pending # was.pending THEN lost ELSE IF held.pending # now.pending THEN entered
+     ELSE UserSend(SetPointer(entered, i, [capture |-> held.pending]), held, held.pending, N("gotpointercapture"), how).s
+PointerAt(s, id) == LET pointers == UserOf(s).pointers IN IF \E i \in DOMAIN pointers : pointers[i].isThere /\ IntV(pointers[i].id) = id THEN CHOOSE i \in DOMAIN pointers : pointers[i].isThere /\ IntV(pointers[i].id) = id ELSE 0
+Element_hasPointerCapture(s, this, a) == LET i == PointerAt(s, a[1]) IN Ok(s, Bool(i # 0 /\ (IF i = 0 THEN FALSE ELSE UserOf(s).pointers[i].pending = this)))
+Element_setPointerCapture(s, this, a) ==
+  LET i == PointerAt(s, a[1])
+      pointer == UserOf(s).pointers[i]
+      lock == WebState(s).pointerLock
+      isLocked == IF lock = Absent THEN FALSE ELSE O(s, lock.node).slots.doc = O(s, this).slots.doc
+      isIdle == pointer.buttons = {} \/ pointer.doc # O(s, this).slots.doc
+  IN CASE i = 0 -> WebThrow(s, "NotFoundError") [] ~WebIsConnected(s, this) \/ isLocked -> WebThrow(s, "InvalidStateError")
+       [] OTHER -> Ok(IF isIdle THEN s ELSE SetPointer(s, i, [pending |-> this]), Undefined)
+Element_releasePointerCapture(s, this, a) ==
+  LET i == PointerAt(s, a[1]) IN
+  IF i = 0 THEN WebThrow(s, "NotFoundError") ELSE Ok(IF UserOf(s).pointers[i].pending = this THEN SetPointer(s, i, [pending |-> Null]) ELSE s, Undefined)
+Navigator_get_maxTouchPoints(s, this) == Ok(s, IntV(0))
+PointerEvent_getCoalescedEvents(s, this, a) ==
+  LET slots == O(s, this).slots
+      kept == WebSlotOr(s, this, "coalesced", Absent)
+      isMove == slots.isTrusted /\ slots.type \in {N("pointermove"), N("pointerrawupdate")}
+      made == WebCreateEvent(s, "PointerEvent", slots.type, [slots.init EXCEPT !.bubbles = False, !.cancelable = False])
+      one == SetSlots(made.s, made.v, [target |-> slots.target, coalesced |-> <<>>])
+  IN IF kept # Absent THEN CreateArrayFromList(s, kept) ELSE IF ~isMove THEN WebEventList(s, this, "coalescedEvents") ELSE CreateArrayFromList(SetSlots(one, this, [coalesced |-> <<made.v>>]), <<made.v>>)
+PointerEvent_getPredictedEvents(s, this, a) == WebEventList(s, this, "predictedEvents")
+WebEventList(s, this, name) == LET init == O(s, this).slots.init IN CreateArrayFromList(s, IF name \in DOMAIN init THEN init[name] ELSE <<>>)
+UserLeft(s, node) ==
+  LET user == UserOf(s)
+      up == O(s, node).slots.parent
+      above == IF up = Null THEN Null ELSE IF WebIsShadowRoot(s, up) THEN O(s, up).slots.host ELSE up
+      Holds(one) == IF one = Null THEN FALSE ELSE WebIsIncludingAncestor(s, node, one)
+      Kept(line) == SelectSeq(line, LAMBDA one : ~Holds(one))
+      Stays(line) == IF Kept(line) = <<>> THEN above ELSE Kept(line)[1]
+      Moved(pointer) ==
+        [pointer EXCEPT !.line = Kept(@), !.target = IF Holds(@) THEN Stays(pointer.line) ELSE @, !.isAgain = @ \/ Holds(pointer.target), !.capture = IF Holds(@) THEN pointer.doc ELSE @, !.pending = IF Holds(@) THEN Null ELSE @]
+      lock == WebState(s).pointerLock
+      freed == IF lock = Absent THEN s ELSE IF Holds(lock.node) THEN LockLeave(s) ELSE s
+  IN IF user.pointers = <<>> THEN freed
+     ELSE SetUser(freed, [pointers |-> [i \in DOMAIN user.pointers |-> Moved(user.pointers[i])] \o <<>>, mouse |-> IF Holds(user.mouse) THEN Stays(user.mouseLine) ELSE user.mouse, isMouseAgain |-> user.isMouseAgain \/ Holds(user.mouse), mouseLine |-> Kept(user.mouseLine), active |-> IF Holds(user.active) THEN above ELSE user.active])
+UserPointer(s, act, top) ==
+  LET pointers == UserOf(s).pointers
+      found == {i \in DOMAIN pointers : pointers[i].source = act.source}
+      isMouse == act.pointer = N("mouse")
+      isFirst == \A i \in DOMAIN pointers : pointers[i].kind # act.pointer \/ ~pointers[i].isThere
+      made == [source |-> act.source, kind |-> act.pointer, id |-> IF isMouse THEN 1 ELSE UserOf(s).nextPointer, top |-> top, x |-> PosZero, y |-> PosZero, buttons |-> {}, target |-> Null, capture |-> Null,
+               pending |-> Null, isPrimary |-> isMouse \/ isFirst, isMuted |-> FALSE, isTapless |-> FALSE, finger |-> Null, hosts |-> <<>>, home |-> 0, pans |-> {}, press |-> 0, start |-> <<PosZero, PosZero>>, pan |-> Absent, movement |-> <<PosZero, PosZero>>, raw |-> <<PosZero, PosZero>>, isAgain |-> FALSE, line |-> <<>>, aim |-> Null, isThere |-> act.pointer # N("touch"), doc |-> Null, shape |-> act.shape]
+      i == CHOOSE i \in found : TRUE
+  IN IF found # {} THEN [s |-> IF pointers[i].top = top \/ pointers[i].buttons # {} \/ act.kind # N("move") THEN s ELSE SetPointer(s, i, [top |-> top]), i |-> i]
+     ELSE [s |-> SetUser(s, [pointers |-> Append(pointers, made), nextPointer |-> UserOf(s).nextPointer + (IF isMouse THEN 0 ELSE 1)]), i |-> Len(pointers) + 1]
+UserShape(pointer, act) ==
+  LET isDown == pointer.buttons # {} IN [act.shape EXCEPT !.pressure = IF ~isDown THEN IntV(0) ELSE IF @ = Absent THEN Num(StrToNum(N("0.5"))) ELSE @]
+UserArrive(s, i, act) ==
+  LET before == UserOf(s).pointers[i]
+      lock == WebState(s).pointerLock
+      isLocked == lock # Absent /\ before.kind = N("mouse")
+      first == UserCaptured(SetPointer(s, i, [shape |-> UserShape(before, act)]), i)
+      isLost == LET one == UserOf(first).pointers[i] IN one.capture # Null /\ one.pending = Null /\ WebIs(first, one.capture, "Document")
+      ready == IF isLost THEN UserCaptured(first, i) ELSE first
+      held == UserOf(ready).pointers[i].capture
+      hit == IF isLocked THEN [s |-> ready, node |-> lock.node] ELSE IF held # Null THEN [s |-> ready, node |-> held] ELSE UserFind(ready, UserOf(ready).pointers[i])
+      noted == SetPointer(hit.s, i, [aim |-> hit.node, doc |-> IF hit.node = Null THEN Null ELSE O(hit.s, hit.node).slots.doc])
+  IN IF isLocked THEN SetPointer(noted, i, [target |-> hit.node, isAgain |-> FALSE, line |-> UserDeep(noted, hit.node)]) ELSE UserPointerTo(noted, i, hit.node)
+UserAim(s, i) == LET pointer == UserOf(s).pointers[i] IN IF pointer.aim = Null THEN pointer.target ELSE IF WebIsConnected(s, pointer.aim) THEN pointer.aim ELSE pointer.target
+UserHears(s, node, type) ==
+  LET doc == IF WebIs(s, node, "Document") THEN WebWindowAt(s, WebPageOf(s, node)) ELSE Null
+      up == IF doc # Null THEN doc ELSE IF WebIsShadowRoot(s, node) THEN O(s, node).slots.host ELSE O(s, node).slots.parent
+  IN (\E heard \in Range(WebListeners(s, node)) : heard.type = type) \/ (IF doc # Null THEN \E heard \in Range(WebListeners(s, doc)) : heard.type = type ELSE up # Null /\ UserHears(s, up, type))
+UserRaws(s, i, act, button) ==
+  LET pointer == UserOf(s).pointers[i]
+      target == UserAim(s, i)
+      page == IF target = Null THEN 0 ELSE WebPageOfNode(s, target)
+      isRaw == IF page = 0 THEN FALSE ELSE WebIsSecure(EnterRealm(s, page))
+  IN IF isRaw /\ UserHears(s, target, N("pointerrawupdate")) THEN UserArrive(UserSend(s, pointer, target, N("pointerrawupdate"), [UserPlain EXCEPT !.button = button, !.cancelable = FALSE]).s, i, act) ELSE s
+UserMouseArrive(s, i) ==
+  LET pointer == UserOf(s).pointers[i] IN
+  IF ~pointer.isPrimary \/ pointer.kind = N("touch") THEN s ELSE IF WebState(s).pointerLock # Absent /\ pointer.kind = N("mouse") THEN SetUser(s, [mouse |-> pointer.target, isMouseAgain |-> FALSE, mouseLine |-> pointer.line]) ELSE UserMouseTo(s, pointer, pointer.target)
+UserSettled(s) ==
+  LET pointers == UserOf(s).pointers
+      Settled(acc, i) ==
+        LET one == UserOf(acc).pointers[i]
+            hit == UserFind(acc, one)
+        IN IF ~one.isThere \/ one.capture # Null \/ one.pending # Null \/ one.kind = N("touch") \/ WebState(acc).pointerLock # Absent \/ WebPageAt(acc, one.top).isClosed THEN acc
+           ELSE IF hit.node = one.target /\ ~one.isAgain THEN hit.s ELSE UserMouseArrive(UserPointerTo(hit.s, i, hit.node), i)
+  IN WebFold(Settled, s, [i \in DOMAIN pointers |-> i] \o <<>>)
+UserMouseTo(s, pointer, target) ==
+  LET user == UserOf(s) IN IF user.mouse = target /\ ~user.isMouseAgain THEN s ELSE UserCross(SetUser(s, [mouse |-> target, isMouseAgain |-> FALSE, mouseLine |-> UserDeep(s, target)]), pointer, N("mouse"), user.mouse, target, user.isMouseAgain, user.mouseLine)
+UserMouseAgain(s, i) ==
+  LET pointer == UserOf(s).pointers[i]
+      hit == UserFind(s, pointer)
+  IN IF ~pointer.isPrimary \/ pointer.isMuted \/ pointer.kind = N("touch") \/ pointer.capture # Null \/ WebState(s).pointerLock # Absent THEN s ELSE UserMouseTo(hit.s, pointer, hit.node)
+UserMove(s, i, act) ==
+  LET was == UserOf(s).pointers[i]
+      isLocked == WebState(s).pointerLock # Absent /\ was.kind = N("mouse")
+      moving == [raw |-> <<act.x, act.y>>, movement |-> <<NumSub(act.x, was.raw[1]), NumSub(act.y, was.raw[2])>>] @@ (IF isLocked THEN <<>> ELSE [x |-> act.x, y |-> act.y])
+      how == [UserPlain EXCEPT !.button = -1]
+      came == UserArrive(SetPointer(s, i, moving), i, act)
+      ready == UserMouseArrive(UserRaws(came, i, act, -1), i)
+      pointer == UserOf(ready).pointers[i]
+      sent == UserSend(ready, pointer, UserAim(ready, i), N("pointermove"), how).s
+      told == IF UserOf(ready).isMouseAgain THEN sent ELSE UserMouseAgain(sent, i)
+      isMouse == pointer.isPrimary /\ ~pointer.isMuted /\ pointer.kind # N("touch")
+      touched == IF pointer.kind = N("touch") THEN UserTouches(told, i, N("touchmove")) ELSE Ok(told, True)
+      moved == IF isMouse THEN UserSend(told, pointer, UserOf(told).mouse, N("mousemove"), UserPlain).s ELSE touched.s
+  IN IF was.pan = "pan" THEN UserPans(SetPointer(s, i, moving), i) ELSE IF was.kind = N("touch") /\ ~was.isThere THEN SetPointer(s, i, moving)
+     ELSE IF pointer.kind = N("touch") THEN UserMayPan(moved, i, Val(touched) = False) ELSE DragMay(IF UserOf(moved).isSelecting THEN UserCaret(moved, pointer, TRUE) ELSE moved, i)
+UserMouseDown(s, pointer, target, button) ==
+  LET user == UserOf(s)
+      count == IF user.clicked = Absent THEN 1
+               ELSE IF user.clicked.button = button /\ user.clicked.at = <<pointer.x, pointer.y>> /\ WebState(s).time - user.clicked.time < 500 THEN user.clicked.count + 1 ELSE 1
+      s1 == SetUser(s, [downs |-> Append(SelectSeq(user.downs, LAMBDA one : one.button # button), [button |-> button, target |-> target]), active |-> IF button = 0 THEN target ELSE user.active,
+                        clicked |-> [button |-> button, at |-> <<pointer.x, pointer.y>>, time |-> WebState(s).time, count |-> count]])
+      told == UserSend(s1, pointer, target, N("mousedown"), [UserPlain EXCEPT !.button = button, !.detail = count])
+      focused == UserFocusAt(told.s, target)
+      placed == IF button = 0 THEN UserCaret(focused, pointer, UserModifiers(s).shiftKey = True) ELSE focused
+      dragged == IF button = 0 THEN DragSource(told.s, target) ELSE Null
+      s2 == IF Val(told) = False THEN told.s ELSE IF dragged = Null THEN placed ELSE SetUser(placed, [dragged |-> dragged, isSelecting |-> FALSE])
+  IN IF target = Null \/ pointer.isMuted THEN SetUser(s, [downs |-> Append(SelectSeq(user.downs, LAMBDA one : one.button # button), [button |-> button, target |-> target]), clicked |-> [button |-> button, at |-> <<pointer.x, pointer.y>>, time |-> WebState(s).time, count |-> count]]) ELSE s2
+UserFocusAt(s, target) ==
+  LET line == SelectSeq(UserLine(s, target), LAMBDA one : (IF WebIsHtml(s, one, {N("dialog")}) THEN WebHasAttr(s, one, N("tabindex")) ELSE TRUE) /\ (WebFocusArea(s, one) # Null \/ (WebDelegates(s, one) /\ WebFocusedOf(s, one) # Null)))
+      found == IF line = <<>> THEN Null ELSE WebFocusArea(s, line[1])
+      id == WebPageOfNode(s, target)
+      noted == SetWebPageAt(s, id, [startAt |-> target])
+  IN IF target = Null \/ id = 0 THEN s ELSE IF line # <<>> /\ found = Null THEN noted
+     ELSE WebInPage(noted, id, LAMBDA t : [s |-> WebMoveFocus(IF found = Null THEN t ELSE SetWebState(t, [isFocusShown |-> EditIsText(t, found)]), found)]).s
+UserPress(s, i, act) ==
+  LET button == act.button
+      was == UserOf(s).pointers[i]
+      isFirst == was.buttons = {}
+      isTouch == was.kind = N("touch")
+      isAlone == \A k \in DOMAIN UserOf(s).pointers : k = i \/ UserOf(s).pointers[k].kind # was.kind \/ ~UserOf(s).pointers[k].isThere
+      begun == SetPointer(s, i, [home |-> IF isFirst THEN 0 ELSE was.home, buttons |-> was.buttons \cup {button}, press |-> was.press + 1, start |-> <<was.x, was.y>>] @@ (IF isTouch THEN [isThere |-> TRUE, isPrimary |-> isAlone, pan |-> Absent] ELSE <<>>))
+      came == UserArrive(begun, i, act)
+      at == UserMouseArrive(IF isFirst THEN came ELSE UserRaws(came, i, act, button), i)
+      target == UserAim(at, i)
+      id == IF target = Null THEN 0 ELSE WebPageOfNode(at, target)
+      acted == IF id = 0 \/ was.kind # N("mouse") THEN at ELSE UserActivated(at, id)
+      held == SetPointer(acted, i, [home |-> IF isFirst THEN id ELSE was.home, pending |-> IF isTouch THEN target ELSE UserOf(acted).pointers[i].pending, pans |-> IF isTouch THEN UserPanWords(at, target) ELSE {}])
+      dismissed == IF id = 0 \/ ~isFirst THEN held ELSE DismissByUser(held, target, UserIsInside(held, target, UserOf(held).pointers[i]), TRUE)
+      pointer == UserOf(dismissed).pointers[i]
+      told == UserSend(dismissed, pointer, target, IF isFirst THEN N("pointerdown") ELSE N("pointermove"), [UserPlain EXCEPT !.button = button])
+      touched == IF isTouch THEN UserTouches(SetPointer(told.s, i, [finger |-> target, hosts |-> UserHosts(told.s, target)]), i, N("touchstart")) ELSE told
+      s1 == SetPointer(touched.s, i, [isMuted |-> IF isFirst THEN Val(told) = False ELSE was.isMuted, isTapless |-> isTouch /\ Val(touched) = False])
+      ready == UserMouseAgain(s1, i)
+      s2 == IF pointer.isPrimary /\ ~isTouch THEN UserMouseDown(ready, UserOf(ready).pointers[i], UserOf(ready).mouse, button) ELSE s1
+      waiting == IF id = 0 THEN s1 ELSE WebInPage(s1, id, LAMBDA t : WebAddTimer(t, NumFromInt(UserHoldTime), [kind |-> "hold", pointer |-> i, press |-> was.press + 1])).s
+  IN IF button \in was.buttons THEN s ELSE IF WebState(s).front # was.top THEN UserPress(FocusFront(s, was.top), i, act) ELSE IF isTouch THEN waiting ELSE s2
+UserMenu(s, pointer, target) == UserSend(s, pointer, target, N("contextmenu"), [UserPlain EXCEPT !.button = 2]).s
+UserIsInside(s, target, pointer) ==
+  LET got == ViewOf(s, target)
+      at == UserPlace(s, WebPageOfNode(s, target), pointer.x, pointer.y)
+      box == ViewAround(got, got.own[1])
+  IN IF got.own = <<>> THEN FALSE ELSE ~NumLess(at.x, box[1]) /\ ~NumLess(at.y, box[2]) /\ ~NumLess(box[3], at.x) /\ ~NumLess(box[4], at.y)
+UserRelease(s, i, act) ==
+  LET button == act.button
+      was == UserOf(s).pointers[i]
+      isTouch == was.kind = N("touch")
+      isLast == was.buttons \ {button} = {}
+      came == UserArrive(SetPointer(s, i, [buttons |-> was.buttons \ {button}]), i, act)
+      at == UserMouseArrive(IF isLast THEN came ELSE UserRaws(came, i, act, button), i)
+      target == UserAim(at, i)
+      id == IF target = Null THEN 0 ELSE WebPageOfNode(at, target)
+      acted == IF id = 0 \/ was.kind = N("mouse") THEN at ELSE UserActivated(at, id)
+      dismissed == IF id = 0 \/ ~isLast THEN acted ELSE DismissByUser(acted, target, UserIsInside(acted, target, UserOf(acted).pointers[i]), FALSE)
+      pointer == UserOf(dismissed).pointers[i]
+      told == UserMouseAgain(UserSend(dismissed, pointer, target, IF isLast THEN N("pointerup") ELSE N("pointermove"), [UserPlain EXCEPT !.button = button]).s, i)
+      count == IF UserOf(told).clicked = Absent THEN 1 ELSE UserOf(told).clicked.count
+      below == UserOf(told).mouse
+      up == IF isTouch \/ pointer.isMuted \/ ~pointer.isPrimary THEN told ELSE UserSend(told, pointer, below, N("mouseup"), [UserPlain EXCEPT !.button = button, !.detail = count]).s
+      freed == SetUser(SetPointer(up, i, [isMuted |-> IF isLast THEN FALSE ELSE pointer.isMuted]), [isSelecting |-> FALSE, dragged |-> Null] @@ (IF button = 0 THEN [active |-> Null] ELSE <<>>))
+      wasCaptured == pointer.capture # Null
+      loosed == IF ~isLast THEN freed ELSE UserCaptured(SetPointer(freed, i, [pending |-> Null]), i)
+      ended == UserTouches(UserGone(loosed, i), i, N("touchend"))
+      next == UserAnew(ended.s, i)
+      clicked == UserClicked(loosed, UserOf(loosed).pointers[i], IF wasCaptured THEN target ELSE Null, IF pointer.isMuted \/ ~pointer.isPrimary THEN target ELSE below, button)
+      menu == IF button = 2 THEN UserMenu(clicked, UserOf(clicked).pointers[i], IF wasCaptured THEN target ELSE below) ELSE clicked
+      free == IF isLast THEN SetPointer(menu, i, [home |-> 0]) ELSE menu
+  IN CASE button \notin was.buttons -> s
+       [] was.pan = "pan" -> UserAnew(UserTouches(SetPointer(s, i, [buttons |-> {}]), i, N("touchend")).s, i)
+       [] isTouch -> IF pointer.isTapless \/ was.pan # Absent \/ Val(ended) = False THEN next ELSE UserTapped(next, pointer, target)
+       [] OTHER -> IF wasCaptured /\ isLast THEN UserMouseArrive(UserArrive(free, i, act), i) ELSE free
+UserGone(s, i) ==
+  LET pointer == UserOf(s).pointers[i] IN SetPointer(UserPointerTo(s, i, Null), i, [isThere |-> FALSE])
+UserAnew(s, i) == LET next == UserOf(s).nextPointer IN SetPointer(SetUser(s, [nextPointer |-> next + 1]), i, [id |-> next, pan |-> Absent])
+UserCancel(s, i) ==
+  LET at == UserArrive(s, i, UserOf(s).pointers[i])
+      pointer == UserOf(at).pointers[i]
+      told == UserSend(at, pointer, pointer.target, N("pointercancel"), [UserPlain EXCEPT !.cancelable = FALSE]).s
+  IN UserGone(UserCaptured(SetPointer(told, i, [pending |-> Null]), i), i)
+UserPanWords(s, node) ==
+  LET got == ViewOf(s, node)
+      isElement == WebIs(s, node, "Element")
+      target == LayoutTarget(node)
+      word == IF ~isElement THEN N("auto") ELSE IF ~CssHasStyle(s, target) THEN N("auto") ELSE CssComputed(got.s, got.cx, target, N("touch-action"))
+      isSpan == IF ~isElement \/ got.own = <<>> THEN FALSE ELSE got.own[1].k = "inline"
+      sides == {N("pan-left"), N("pan-right"), N("pan-up"), N("pan-down")}
+      words == Range(WebSplit(word, 1, 1, <<>>))
+      Whole(axis, one, other) == IF axis \in words THEN {one, other} ELSE {}
+      own == IF isSpan \/ word \in {N("auto"), N("manipulation")} THEN sides \cup {N("pinch-zoom")}
+             ELSE (words \cap (sides \cup {N("pinch-zoom")})) \cup Whole(N("pan-x"), N("pan-left"), N("pan-right")) \cup Whole(N("pan-y"), N("pan-up"), N("pan-down"))
+      isEnd == IF ~isElement \/ got.own = <<>> THEN FALSE ELSE ViewIsScroller(got, node)
+      Ends(axis) == IF isEnd THEN got.own[1].range[axis] # got.own[1].range[axis + 2] ELSE FALSE
+      above == UserPanWords(got.s, WebFlatParent(s, node))
+      Lasts(side) == IF side = N("pinch-zoom") THEN side \in above ELSE Ends(IF side \in {N("pan-left"), N("pan-right")} THEN 1 ELSE 2) \/ side \in above
+  IN IF node = Null THEN {N("pinch-zoom"), N("pan-left"), N("pan-right"), N("pan-up"), N("pan-down")} ELSE {side \in own : Lasts(side)}
+UserMayPan(s, i, isKept) ==
+  LET pointers == UserOf(s).pointers
+      pointer == pointers[i]
+      down == SelectSeq([k \in DOMAIN pointers |-> k] \o <<>>, LAMBDA k : pointers[k].kind = N("touch") /\ pointers[k].isThere)
+      dx == NumSub(pointer.x, pointer.start[1])
+      dy == NumSub(pointer.y, pointer.start[2])
+      slop == NumFromInt(UserPanSlop)
+      isWide == ~NumLess(NumAbs(dx), NumAbs(dy))
+      side == IF isWide THEN IF NumLess(dx, PosZero) THEN N("pan-right") ELSE N("pan-left") ELSE IF NumLess(dy, PosZero) THEN N("pan-down") ELSE N("pan-up")
+      isPan == Len(down) = 1 /\ side \in pointer.pans
+      isZoom == Len(down) > 1 /\ \A k \in Range(down) : N("pinch-zoom") \in pointers[k].pans
+      Take(acc, k) == SetPointer(UserCancel(acc, k), k, [pan |-> "pan"])
+      past == IF isWide THEN <<IF NumLess(dx, PosZero) THEN NumAdd(dx, slop) ELSE NumSub(dx, slop), PosZero>> ELSE <<PosZero, IF NumLess(dy, PosZero) THEN NumAdd(dy, slop) ELSE NumSub(dy, slop)>>
+  IN IF ~pointer.isThere \/ pointer.pan # Absent \/ (NumLess(NumAbs(dx), slop) /\ NumLess(NumAbs(dy), slop)) THEN s
+     ELSE IF isKept \/ pointer.isTapless \/ ~(isPan \/ isZoom) THEN SetPointer(s, i, [pan |-> "kept"])
+     ELSE IF isZoom THEN WebFold(Take, s, down) ELSE UserPans(SetPointer(Take(s, i), i, [movement |-> past]), i)
+UserPans(s, i) ==
+  LET pointer == UserOf(s).pointers[i]
+      Along(delta, one, other) == IF one \in pointer.pans \/ other \in pointer.pans THEN LayoutUnits(NumNeg(delta)) ELSE 0
+      told == UserTouches(s, i, N("touchmove")).s
+  IN IF pointer.finger = Null THEN s ELSE UserScroll(told, pointer.finger, Along(pointer.movement[1], N("pan-left"), N("pan-right")), Along(pointer.movement[2], N("pan-up"), N("pan-down")))
+UserHeld(s, task) ==
+  LET pointer == UserOf(s).pointers[task.pointer]
+      menu == UserMenu(s, pointer, pointer.target)
+  IN IF ~pointer.isThere \/ pointer.press # task.press \/ pointer.pan # Absent \/ ~pointer.isPrimary THEN s ELSE SetPointer(UserCancel(menu, task.pointer), task.pointer, [pan |-> "pan"])
+UserTapped(s, pointer, target) ==
+  LET Now(state) == UserOf(state).mouse
+      At(state) == LET hit == UserFind(state, pointer) IN UserMouseTo(hit.s, pointer, hit.node)
+      over == At(s)
+      moved == At(UserSend(over, pointer, Now(over), N("mousemove"), UserPlain).s)
+      down == UserMouseDown(moved, [pointer EXCEPT !.buttons = {0}], Now(moved), 0)
+      above == At(down)
+      up == SetUser(UserSend(above, pointer, Now(above), N("mouseup"), [UserPlain EXCEPT !.detail = UserOf(above).clicked.count]).s, [active |-> Null, isSelecting |-> FALSE])
+  IN IF ~pointer.isPrimary \/ target = Null THEN s ELSE UserClicked(IF pointer.isMuted THEN UserMouseDown(s, pointer, target, 0) ELSE up, pointer, target, target, 0)
+UserIsOnSummary(s, pointer, node) ==
+  LET got == ViewOf(s, node)
+      at == UserPlace(s, WebPageOfNode(s, node), pointer.x, pointer.y)
+  IN IF node = Null THEN FALSE ELSE LayoutIsUnsummed(s, node) /\ \E frag \in Range(ViewHitFrags(got, at.x, at.y)) : frag.node = LayoutPseudo(node, N("::marker"))
+UserClicked(s, pointer, taken, target, button) ==
+  LET user == UserOf(s)
+      down == SelectSeq(user.downs, LAMBDA one : one.button = button)
+      from == IF down = <<>> THEN Null ELSE down[1].target
+      shared == SelectSeq(UserLine(s, target), LAMBDA one : one \in Range(UserLine(s, from)))
+      found == IF taken # Null THEN taken ELSE IF from = Null \/ target = Null \/ shared = <<>> THEN Null ELSE shared[1]
+      count == IF user.clicked = Absent THEN 1 ELSE user.clicked.count
+      s1 == SetUser(s, [downs |-> SelectSeq(user.downs, LAMBDA one : one.button # button)])
+      isBarred == IF found = Null THEN TRUE ELSE WebIsHtml(s, found, WebCanDisable \ {N("optgroup"), N("option")}) /\ WebIsDisabled(s, found)
+      how == [UserPlain EXCEPT !.button = button, !.detail = count]
+      sent == UserSend(s1, pointer, found, IF button = 0 THEN N("click") ELSE N("auxclick"), how)
+      s2 == IF button = 0 /\ Val(sent) = True /\ UserIsOnSummary(s, pointer, found) THEN WebToggleDetails(sent.s, found) ELSE sent.s
+  IN IF down = <<>> \/ isBarred THEN s1 ELSE IF button = 0 /\ count % 2 = 0 THEN UserSend(s2, pointer, found, N("dblclick"), how).s ELSE s2
+EditPointAt(s, got, node, x, y) ==
+  LET box == got.own[1]
+      font == LayoutFont(LayoutValues(got, node))
+      px == LayoutUnits(x) - box.x - box.border[4] - box.padding[4]
+      py == LayoutUnits(y) - box.y - box.border[1] - box.padding[1]
+      lines == WebSplitOn(EditTextOf(s, node), 10)
+      row == IF WebIsHtml(s, node, {N("input")}) THEN 1 ELSE LayoutMax(1, LayoutMin(Len(lines), 1 + (LayoutMax(0, py) \div font.line)))
+      start == WebFold(LAMBDA acc, i : acc + Len(lines[i]) + 1, 0, [i \in 1..(row - 1) |-> i])
+  IN start + LayoutMax(0, LayoutMin(Len(lines[row]), (LayoutMax(0, px) + (font.advance \div 2)) \div font.advance))
+UserCaret(s, pointer, isExtending) ==
+  LET hit == UserFind(s, pointer)
+      node == hit.node
+      doc == O(s, node).slots.doc
+      got == ViewOf(hit.s, node)
+      isBare == IF node = Null THEN TRUE ELSE got.own = <<>> \/ WebIsHtml(s, node, {N("button"), N("select"), N("iframe")}) \/ (WebIsHtml(s, node, {N("input")}) /\ ~EditIsText(s, node))
+      at == EditPointAt(s, got, node, hit.x, hit.y)
+      InPage(t) ==
+        LET place == Document_caretPositionFromPoint(t, doc, <<Num(hit.x), Num(hit.y), [shadowRoots |-> <<>>]>>)
+            selection == WebSelection(place.s)
+            slots == O(place.s, Val(place)).slots
+            point == <<slots.offsetNode, slots.offset>>
+        IN IF Val(place) = Null THEN place ELSE IF slots.offsetNode = Null THEN place
+           ELSE IF isExtending /\ WebPage(t).selected # Null THEN Selection_extend(selection.s, Val(selection), point) ELSE Selection_collapse(selection.s, Val(selection), point)
+      isUnselectable == UserIsUnselectable(got.s, got.cx, node)
+  IN IF isBare THEN s ELSE IF EditIsText(s, node) THEN IF isExtending /\ UserOf(s).isSelecting THEN hit.s ELSE EditCaretTo(hit.s, node, at, isExtending)
+     ELSE IF isUnselectable THEN hit.s ELSE SetUser(WebInPage(hit.s, hit.id, InPage).s, [isSelecting |-> TRUE])
+UserIsUnselectable(s, cx, node) ==
+  LET target == LayoutTarget(node)
+      word == IF WebIs(s, node, "Element") /\ CssHasStyle(s, target) THEN CssComputed(s, cx, target, N("user-select")) ELSE N("auto")
+  IN IF node = Null THEN FALSE ELSE word = N("none") \/ (word = N("auto") /\ UserIsUnselectable(s, cx, WebFlatParent(s, node)))
+UserWheel(s, id, act) ==
+  LET at == UserRaise(s, id, act.x, act.y)
+      top == WebTopPage(s, id)
+      hit == UserHit(at.s, top, at.x, at.y)
+      fields == [deltaX |-> act.deltaX, deltaY |-> act.deltaY, deltaMode |-> IntV(0), clientX |-> Num(MathFloor(hit.x)), clientY |-> Num(MathFloor(hit.y)), screenX |-> Num(MathFloor(at.x)), screenY |-> Num(MathFloor(at.y)),
+                 view |-> WebWindowAt(s, hit.id), bubbles |-> True, cancelable |-> True, composed |-> True] @@ UserModifiers(s)
+      lock == WebState(s).pointerLock
+      target == IF lock = Absent THEN hit.node ELSE lock.node
+      told == WebFireWith(hit.s, target, "WheelEvent", N("wheel"), fields)
+  IN IF target = Null THEN hit.s ELSE IF Val(told) = False THEN told.s ELSE UserScroll(told.s, target, LayoutUnits(act.deltaX.value), LayoutUnits(act.deltaY.value))
+UserScroll(s, node, dx, dy) ==
+  LET got == ViewOf(s, node)
+      isView == WebIs(s, node, "Document")
+      target == IF got.cx = Absent \/ (~isView /\ ~WebIs(s, node, "Element")) THEN Absent ELSE ViewTargetOf(got, node)
+      own == IF isView THEN got ELSE got.own[1]
+      v == LayoutValues(got, node)
+      Moves(axis) == isView \/ v[axis] \in {N("auto"), N("scroll")}
+      next == LayoutWithin(<<own.scroll[1] + (IF Moves(N("overflow-x")) THEN dx ELSE 0), own.scroll[2] + (IF Moves(N("overflow-y")) THEN dy ELSE 0)>>, own.range)
+      isStuck == IF target = Absent THEN TRUE ELSE IF ~isView /\ target = got.doc THEN TRUE ELSE next = own.scroll
+      container == WebPageAt(s, WebPageOf(s, got.doc)).container
+      above == IF isView THEN container ELSE WebFlatParent(s, node)
+  IN IF node = Null THEN s ELSE IF ~isStuck THEN ViewMove(got.s, got, target, next[1], next[2], N("instant")).s ELSE UserScroll(got.s, above, dx, dy)
+EditIsText(s, node) ==
+  IF WebIsHtml(s, node, {N("textarea")}) THEN TRUE ELSE IF WebIsHtml(s, node, {N("input")}) THEN WebInputType(s, node) \in {N("text"), N("search"), N("tel"), N("url"), N("email"), N("password"), N("number")} ELSE FALSE
+EditTextOf(s, node) ==
+  LET value == WebTextOf(s, node)
+      typed == WebSlotOr(s, node, "typed", Absent)
+  IN IF WebIsHtml(s, node, {N("textarea")}) \/ typed = Absent THEN value ELSE IF WebSanitize(s, node, WebInputType(s, node), typed) = value THEN typed ELSE value
+EditRange(s, node) ==
+  LET kept == WebSlotOr(s, node, "selection", [start |-> 0, end |-> 0, direction |-> "none"])
+      size == Len(EditTextOf(s, node))
+  IN [kept EXCEPT !.start = WebFewer(@, size), !.end = WebFewer(@, size)]
+EditSelectAs(s, node, range) ==
+  LET set == SetSlots(s, node, [selection |-> range])
+      s1 == WebAddTimer(SetSlots(set, node, [isChanging |-> TRUE]), NumFromInt(0), [kind |-> "selectionChanged", element |-> node]).s
+      s2 == IF range.start = range.end \/ ~WebCanSelect(s, node) THEN s1 ELSE WebAddTimer(s1, NumFromInt(0), [kind |-> "event", target |-> node, iface |-> "Event", type |-> N("select"), init |-> [bubbles |-> True]]).s
+  IN IF range = EditRange(s, node) THEN set ELSE IF WebFlag(s, node, "isChanging") THEN set ELSE s2
+EditSelect(s, node, from, to) == EditSelectAs(s, node, [start |-> from, end |-> to, direction |-> "none"])
+EditCaretTo(s, node, at, isExtending) ==
+  LET now == EditRange(s, node)
+      anchor == IF now.direction = "backward" THEN now.end ELSE now.start
+  IN EditSelectAs(s, node, IF ~isExtending THEN [start |-> at, end |-> at, direction |-> "none"] ELSE IF at < anchor THEN [start |-> at, end |-> anchor, direction |-> "backward"] ELSE [start |-> anchor, end |-> at, direction |-> "forward"])
+EditTell(s, node, isChange) ==
+  LET told == WebFireWith(s, node, "Event", N("input"), [bubbles |-> True, composed |-> True]).s IN
+  IF isChange THEN WebFireWith(SetSlots(told, node, [isJudged |-> TRUE]), node, "Event", N("change"), [bubbles |-> True]).s ELSE told
+EditFire(s, target, type, kind, data) ==
+  WebFireWith(s, target, "InputEvent", type, [inputType |-> Str(kind), data |-> IF data = Absent THEN Null ELSE Str(data), view |-> WebWindowAt(s, WebPageOfNode(s, target)), bubbles |-> True, cancelable |-> Bool(type = N("beforeinput")), composed |-> True])
+EditAsk(s, target, kind, data, text) ==
+  LET before == EditFire(s, target, N("beforeinput"), kind, data)
+      isTold == text # Absent
+      told == WebFireWith(before.s, target, "TextEvent", N("textInput"), [data |-> Str(text), view |-> WebWindowAt(s, WebPageOfNode(s, target)), bubbles |-> True, cancelable |-> True, composed |-> True])
+  IN IF Val(before) = False \/ ~isTold THEN before ELSE told
+EditPut(s, node, start, end, units) ==
+  LET old == EditTextOf(s, node)
+      text == SubSeq(old, 1, start) \o units \o SubSeq(old, end + 1, Len(old))
+      isArea == WebIsHtml(s, node, {N("textarea")})
+      value == IF isArea THEN text ELSE WebSanitize(s, node, WebInputType(s, node), text)
+      caret == start + Len(units)
+      was == WebSlotOr(s, node, "wasValue", Absent)
+  IN EditCaretTo(SetSlots(s, node, [value |-> value, isDirty |-> TRUE, wasValue |-> IF was = Absent THEN WebTextOf(s, node) ELSE was, typed |-> IF isArea THEN Absent ELSE text]), node, caret, FALSE)
+EditFitting(s, node, units) ==
+  LET most == WebParseInteger(WebAttrOf(s, node, N("maxlength")))
+      now == EditRange(s, node)
+      room == NumToInt(most) - (Len(EditTextOf(s, node)) - (now.end - now.start))
+      plain == IF WebIsHtml(s, node, {N("textarea")}) THEN units ELSE WebDropNewlines(units)
+      kept == IF ~WebIsHtml(s, node, {N("input")}) THEN plain ELSE IF WebInputType(s, node) = N("number") THEN SelectSeq(plain, LAMBDA unit : unit \in 48..57 \cup {43, 45, 46, 69, 101}) ELSE plain
+      isFree == IF WebIsHtml(s, node, {N("input")}) THEN WebInputType(s, node) = N("number") ELSE FALSE
+  IN IF most = Absent \/ isFree THEN kept ELSE IF NumLess(most, PosZero) \/ Len(kept) <= room THEN kept ELSE SubSeq(kept, 1, LayoutMax(0, room))
+EditInsert(s, node, kind, data, units) ==
+  LET asked == EditAsk(s, node, kind, data, IF kind = N("insertLineBreak") THEN IF WebIsHtml(s, node, {N("textarea")}) THEN <<10>> ELSE Absent ELSE data)
+      now == EditRange(asked.s, node)
+      fitting == EditFitting(asked.s, node, units)
+      put == EditPut(asked.s, node, now.start, now.end, fitting)
+  IN IF Val(asked) = False \/ WebFocusedOf(asked.s, node) # node THEN asked.s
+     ELSE IF fitting = <<>> /\ now.start = now.end THEN asked.s ELSE EditFire(put, node, N("input"), kind, data).s
+EditDelete(s, node, isBack, isWordAsked) ==
+  LET isWord == isWordAsked /\ EditRange(s, node).start = EditRange(s, node).end
+      kind == N("delete") \o (IF isWord THEN N("Word") ELSE N("Content")) \o (IF isBack THEN N("Backward") ELSE N("Forward"))
+      asked == EditAsk(s, node, kind, Absent, Absent)
+      now == EditRange(asked.s, node)
+      units == EditTextOf(asked.s, node)
+      isOne == now.start = now.end
+      from == IF isOne /\ isBack THEN EditBeside(units, now.start, FALSE, isWord) ELSE now.start
+      to == IF isOne /\ ~isBack THEN EditBeside(units, now.end, TRUE, isWord) ELSE now.end
+  IN IF Val(asked) = False \/ from = to \/ WebFocusedOf(asked.s, node) # node THEN asked.s ELSE EditFire(EditPut(asked.s, node, from, to, <<>>), node, N("input"), kind, Absent).s
+EditIsWord(unit) == unit \in 48..57 \cup 65..90 \cup 97..122 \cup {95} \/ unit > 127
+EditBeside(units, at, isForward, isWord) ==
+  LET size == Len(units)
+      Blank(i) == ~EditIsWord(units[i])
+      starts == {i \in 0..(at - 1) : ~Blank(i + 1) /\ (IF i = 0 THEN TRUE ELSE Blank(i))}
+      ends == {i \in (at + 1)..size : ~Blank(i) /\ (IF i = size THEN TRUE ELSE Blank(i + 1))}
+      isPair == IF isForward THEN FetchAt(units, at + 1, 1) # <<>> /\ (IF at < size THEN units[at + 1] \in 55296..56319 ELSE FALSE) /\ at + 2 <= size ELSE at >= 2 /\ (IF at >= 1 THEN units[at] \in 56320..57343 ELSE FALSE)
+  IN IF isForward THEN IF at >= size THEN size ELSE IF isWord THEN IF ends = {} THEN size ELSE CHOOSE i \in ends : \A k \in ends : i <= k ELSE at + (IF isPair THEN 2 ELSE 1)
+     ELSE IF at <= 0 THEN 0 ELSE IF isWord THEN IF starts = {} THEN 0 ELSE CHOOSE i \in starts : \A k \in starts : i >= k ELSE at - (IF isPair THEN 2 ELSE 1)
+EditByLine(units, at, isDown) ==
+  LET before == SubSeq(units, 1, at)
+      breaks == {i \in DOMAIN units : units[i] = 10}
+      Latest(set) == IF set = {} THEN 0 ELSE CHOOSE i \in set : \A k \in set : i >= k
+      Next(from) == LET set == {i \in breaks : i > from} IN IF set = {} THEN Len(units) + 1 ELSE CHOOSE i \in set : \A k \in set : i <= k
+      start == Latest({i \in breaks : i <= at})
+      column == at - start
+      end == Next(at)
+      upper == Latest({i \in breaks : i < start})
+  IN IF isDown THEN IF end > Len(units) THEN Len(units) ELSE WebFewer(end + column, Next(end) - 1) ELSE IF start = 0 THEN 0 ELSE WebFewer(upper + column, start - 1)
+EditKey(s, node, name, units, modifiers) ==
+  LET now == EditRange(s, node)
+      text == EditTextOf(s, node)
+      isArea == WebIsHtml(s, node, {N("textarea")})
+      isNumber == ~isArea /\ (IF isArea THEN FALSE ELSE WebInputType(s, node) = N("number"))
+      isWord == modifiers.ctrlKey = True \/ modifiers.altKey = True
+      isShifted == modifiers.shiftKey = True
+      isPlain == modifiers.ctrlKey = False /\ modifiers.metaKey = False
+      focus == IF now.direction = "backward" THEN now.start ELSE now.end
+      isRange == now.start # now.end
+      lineStart == LET breaks == {i \in DOMAIN text : text[i] = 10 /\ i <= focus} IN IF breaks = {} THEN 0 ELSE CHOOSE i \in breaks : \A k \in breaks : i >= k
+      lineEnd == WebFirstOf(text, {10}, focus + 1) - 1
+      Go(at) == EditCaretTo(s, node, at, isShifted)
+      Sideways(isForward) == IF isRange /\ ~isShifted /\ ~isWord THEN Go(IF isForward THEN now.end ELSE now.start) ELSE Go(EditBeside(text, focus, isForward, isWord))
+      isMutable == WebIsMutable(s, node)
+  IN CASE name = N("ArrowLeft") -> Sideways(FALSE) [] name = N("ArrowRight") -> Sideways(TRUE)
+       [] name \in {N("ArrowUp"), N("ArrowDown")} -> IF isNumber THEN IF isMutable THEN EditSteps(s, node, name = N("ArrowUp")) ELSE s ELSE IF isArea THEN Go(EditByLine(text, focus, name = N("ArrowDown"))) ELSE Go(IF name = N("ArrowUp") THEN 0 ELSE Len(text))
+       [] name = N("Home") -> Go(IF isWord THEN 0 ELSE lineStart) [] name = N("End") -> Go(IF isWord THEN Len(text) ELSE lineEnd)
+       [] WebLower(name) = N("a") /\ ~isPlain -> EditSelect(s, node, 0, Len(text))
+       [] ~isMutable -> IF name = N("Enter") /\ ~isArea THEN KeySubmits(s, node) ELSE s
+       [] name = N("Backspace") -> EditDelete(s, node, TRUE, isWord) [] name = N("Delete") -> EditDelete(s, node, FALSE, isWord)
+       [] name = N("Enter") ->
+            LET put == EditInsert(s, node, N("insertLineBreak"), Absent, IF isArea THEN <<10>> ELSE <<>>)
+                asked == EditFire(s, node, N("beforeinput"), N("insertLineBreak"), Absent)
+            IN IF isArea THEN put ELSE IF Val(asked) = False THEN asked.s ELSE KeySubmits(asked.s, node)
+       [] KeyIsPrinted(units) /\ isPlain -> EditInsert(s, node, N("insertText"), name, name)
+       [] OTHER -> s
+EditSteps(s, node, isUp) ==
+  LET units == WebTextOf(s, node)
+      asked == IF WebInputType(s, node) = N("number") THEN EditAsk(s, node, N("insertReplacementText"), Absent, Absent) ELSE Ok(s, True)
+      isAny == WebStepOf(asked.s, node) = Absent
+      stepped == WebStepBy(SetSlots(asked.s, node, [typed |-> Absent]), node, IntV(1), isUp)
+  IN IF Val(asked) = False \/ isAny \/ ~WebIsConnected(asked.s, node) \/ WebIsDisabled(asked.s, node) THEN asked.s ELSE IF WebTextOf(stepped.s, node) = units THEN stepped.s ELSE EditTell(stepped.s, node, TRUE)
+WebChangeOnBlur(s, element) ==
+  LET was == IF WebIsHtml(s, element, {N("input"), N("textarea")}) THEN WebSlotOr(s, element, "wasValue", Absent) ELSE Absent
+      s1 == SetSlots(s, element, [wasValue |-> Absent, isJudged |-> TRUE])
+  IN IF was = Absent THEN s ELSE IF was = WebTextOf(s, element) THEN SetSlots(s, element, [wasValue |-> Absent]) ELSE WebFireWith(s1, element, "Event", N("change"), [bubbles |-> True]).s
+EditHosted(s, host, name, isShifted, isWordAsked) ==
+  LET isWord == isWordAsked /\ (IF WebPage(s).selected = Null THEN TRUE ELSE WebIsCollapsed(s, WebPage(s).selected))
+      kind == CASE name = N("Backspace") -> IF isWord THEN N("deleteWordBackward") ELSE N("deleteContentBackward") [] name = N("Delete") -> IF isWord THEN N("deleteWordForward") ELSE N("deleteContentForward") [] name = N("Enter") -> IF isShifted THEN N("insertLineBreak") ELSE N("insertParagraph") [] OTHER -> N("insertText")
+      isInsert == kind = N("insertText")
+      asked == EditAsk(s, host, kind, IF isInsert THEN name ELSE Absent, IF isInsert THEN name ELSE IF name = N("Enter") THEN <<10>> ELSE Absent)
+      range == WebPage(asked.s).selected
+      slots == O(asked.s, range).slots
+      isBare == IF range = Null THEN TRUE ELSE ~WebIsIncludingAncestor(asked.s, host, slots.start.node) \/ ~WebIsIncludingAncestor(asked.s, host, slots.end.node)
+      placed == IF isBare THEN Selection_collapse(WebSelection(asked.s).s, Val(WebSelection(asked.s)), <<host, IntV(0)>>).s ELSE asked.s
+      cleared == IF isBare \/ slots.start = slots.end THEN placed ELSE Range_deleteContents(placed, range, <<>>).s
+      now == WebPage(cleared).selected
+      point == O(cleared, now).slots.start
+      isText == WebIs(cleared, point.node, "Text")
+      units == IF isText THEN O(cleared, point.node).slots.data ELSE <<>>
+      At(state, node, offset) == LET selection == WebSelection(state) IN Selection_collapse(selection.s, Val(selection), <<node, IntV(offset)>>).s
+      made == WebNewText(cleared, O(cleared, host).slots.doc, name)
+      kids == WebChildren(cleared, point.node)
+      inserted == IF isText THEN At(WebReplaceData(cleared, point.node, point.offset, 0, name).s, point.node, point.offset + Len(name))
+                  ELSE At(WebInsert(made.s, made.v, point.node, IF point.offset < Len(kids) THEN kids[point.offset + 1] ELSE Null), made.v, Len(name))
+      isRange == ~isBare /\ (IF isBare THEN FALSE ELSE slots.start # slots.end)
+      from == IF name = N("Backspace") THEN EditBeside(units, point.offset, FALSE, isWord) ELSE point.offset
+      to == IF name = N("Delete") THEN EditBeside(units, point.offset, TRUE, isWord) ELSE point.offset
+      dropped == At(WebReplaceData(cleared, point.node, from, to - from, <<>>).s, point.node, from)
+      edited == IF isInsert THEN inserted ELSE IF isRange THEN cleared ELSE IF ~isText \/ from = to THEN IF WebChildText(cleared, host) = <<>> THEN cleared ELSE WebStopWhere("an edit across the texts of an editing host") ELSE dropped
+  IN IF Val(asked) = False THEN asked.s ELSE IF name = N("Enter") THEN WebStopWhere("a new paragraph in an editing host") ELSE EditFire(edited, host, N("input"), kind, IF isInsert THEN name ELSE Absent).s
 NetFail(s) == [s |-> s, r |-> [kind |-> "error"]]
 NetGive(s, kind, status, text, list, bytes, urls) == [s |-> s, r |-> [kind |-> kind, status |-> status, text |-> text, list |-> list, bytes |-> bytes, urls |-> urls, rest |-> Absent, isUntimed |-> FALSE]]
 NetGone(s, rest) ==
@@ -56099,6 +58904,7 @@ NetSend(s, q) ==
        [] answer.response # Absent -> IF answer.response.status = 0 THEN [s |-> cookied, r |-> [kind |-> "error", isDropped |-> TRUE]]
             ELSE IF (\E i \in DOMAIN answer.response.list : \E j \in DOMAIN answer.response.list[i][2] : answer.response.list[i][2][j] \in {0, 10, 13}) THEN NetFail(cookied) ELSE From(cached, IF isValidated THEN freshened ELSE answer.response)
        [] resource = Absent -> WebStopWhere("a fetch of " \o WebText(WebWriteUrlWithout(url)) \o ", which the page's host doesn't have")
+       [] resource.status = 0 -> NetFail(s)
        [] q.method \notin {N("GET"), N("HEAD")} \/ ~Missing(N("range")) -> WebStopWhere("a fetch that only a server's program can answer")
        [] OTHER -> LET file == WebAnswerFile(resource) IN From(s, [file EXCEPT !.list = IF resource.type = <<>> THEN @ ELSE Append(@, <<N("Content-Length"), IntUnits(Len(file.bytes))>>)])
 NetCacheUrl(q) == [NetUrl(q) EXCEPT !.fragment = Empty]
@@ -56154,6 +58960,47 @@ WebDataType(url) ==
       semicolon == IF isBase64 /\ bare # <<>> THEN IF bare[Len(bare)] = 59 THEN SubSeq(bare, 1, Len(bare) - 1) ELSE type ELSE type
       mime == MimeParse(IF semicolon # <<>> /\ (IF semicolon = <<>> THEN FALSE ELSE semicolon[1] = 59) THEN N("text/plain") \o semicolon ELSE semicolon)
   IN IF mime = Absent THEN N("text/plain;charset=US-ASCII") ELSE MimeWrite(mime)
+UserGiven(s) ==
+  LET made == WebStep(s, "userActs", <<>>)
+      global == Intrinsic(made.s, "GlobalObject")
+  IN IF WebState(s).userName = Absent THEN s ELSE SetO(made.s, global, PutProp(O(made.s, global), Str(WebState(s).userName), DataDesc(made.v, TRUE, FALSE, TRUE)))
+UserAsked(s, given) ==
+  LET Of(key, default) == LET got == Get(s, given, key) IN IF IsAbrupt(got) THEN default ELSE IF Val(got) = Undefined THEN default ELSE Val(got)
+      Units(key, default) == LET v == Of(key, Absent) IN IF v = Absent THEN default ELSE v.value
+      Given(name, key) == LET v == Of(key, Absent) IN IF v = Absent THEN [other \in {} |-> Absent] ELSE name :> v
+      zero == IntV(0)
+      button == Of(SV("button"), zero)
+      pointer == Units(SV("pointerType"), N("mouse"))
+      act == [kind |-> Units(SV("kind"), <<>>), x |-> Of(SV("x"), zero).value, y |-> Of(SV("y"), zero).value, button |-> NumToInt(button.value), source |-> IF pointer = N("mouse") THEN pointer ELSE Units(SV("source"), pointer), pointer |-> pointer,
+              deltaX |-> Of(SV("deltaX"), zero), deltaY |-> Of(SV("deltaY"), zero), key |-> Units(SV("key"), <<>>), element |-> Of(SV("element"), Null), view |-> Of(SV("view"), Null),
+              shape |-> [width |-> Of(SV("width"), IntV(1)), height |-> Of(SV("height"), IntV(1)), pressure |-> Of(SV("pressure"), Absent), tangentialPressure |-> Of(SV("tangentialPressure"), zero), twist |-> Of(SV("twist"), zero)]
+                        @@ Given("tiltX", SV("tiltX")) @@ Given("tiltY", SV("tiltY")) @@ Given("altitudeAngle", SV("altitudeAngle")) @@ Given("azimuthAngle", SV("azimuthAngle"))]
+      promise == StreamNewPromise(s)
+  IN Ok(WebAddTimer(promise.s, NumFromInt(0), [kind |-> "user", act |-> act, promise |-> promise.v]).s, promise.v)
+UserRunTask(s, task) ==
+  LET act == task.act
+      id == IF act.element # Null THEN WebPageOfNode(s, act.element) ELSE IF act.view = Null THEN s.realmId ELSE WebPageOf(s, act.view)
+      top == WebTopPage(s, id)
+      made == UserPointer(s, act, top)
+      at == UserRaise(made.s, id, act.x, act.y)
+      dragging == {i \in DOMAIN UserOf(s).pointers : UserOf(s).pointers[i].kind = N("mouse")}
+      acted == CASE UserOf(s).drag # Absent /\ act.kind \notin {N("focus"), N("quit")} -> DragAct(at.s, CHOOSE i \in dragging : TRUE, [act EXCEPT !.x = at.x, !.y = at.y])
+                 [] act.kind = N("move") -> UserMove(at.s, made.i, [act EXCEPT !.x = at.x, !.y = at.y])
+                 [] act.kind = N("down") -> UserPress(made.s, made.i, act) [] act.kind = N("up") -> UserRelease(made.s, made.i, act)
+                 [] act.kind = N("wheel") -> UserWheel(s, id, act)
+                 [] act.kind = N("keydown") -> UserKeyDown(s, top, act.key) [] act.kind = N("keyup") -> UserKeyUp(s, top, act.key)
+                 [] act.kind = N("focus") -> UserTakesFocus(s, act.element)
+                 [] act.kind = N("quit") -> UserQuit(s)
+                 [] OTHER -> WebStopWhere("what a user does by a kind that it doesn't know")
+  IN StreamResolve(IF id = 0 THEN s ELSE acted, task.promise, Undefined)
+UserQuit(s) ==
+  LET Leave(acc, id) == LET page == WebPageAt(acc, id) IN IF page.isClosed \/ page.worker # Absent \/ page.container # Null THEN acc ELSE SetWebPageAt(NavLeave(acc, id), id, [opener |-> Null])
+  IN WebFold(Leave, s, [id \in DOMAIN s.realms |-> id] \o <<>>)
+UserTakesFocus(s, element) ==
+  LET id == WebPageOfNode(s, element)
+      focused == WebInPage(FocusFront(s, WebTopPage(s, id)), id, LAMBDA t : WebFocusOn(t, element, <<<<>>>>)).s
+      size == Len(EditTextOf(focused, element))
+  IN IF id = 0 \/ WebFocusedOf(s, element) = element THEN s ELSE IF EditIsText(focused, element) THEN EditCaretTo(focused, element, size, FALSE) ELSE focused
 XMLHttpRequest_new(s, this, a) ==
   LET upload == WebAlloc(s, "XMLHttpRequestUpload", <<>>) IN
   Ok(SetSlots(upload.s, this, [upload |-> upload.v, state |-> 0, isSent |-> FALSE, timeout |-> 0, started |-> 0, isShared |-> FALSE, method |-> <<>>, url |-> Null, list |-> <<>>, isSync |-> FALSE,
@@ -56658,7 +59505,8 @@ XMLSerializer_new(s, this, a) == Ok(s, this)
 XMLSerializer_serializeToString(s, this, a) == Ok(s, Str(XmlSerialize(s, a[1])))
 WebClockTick(s) == LET state == WebState(s) IN SetWebState(s, IF state.tenths = 9 THEN [time |-> state.time + 1, tenths |-> 0] ELSE [tenths |-> state.tenths + 1])
 WebClockNumber(s) == LET state == WebState(s) IN IF state.tenths = 0 THEN NumFromInt(state.time) ELSE NumDivide(NumFromInt(state.time * 10 + state.tenths), NumFromInt(10))
-WebNowNumber(s) == LET born == WebPage(s).born IN IF born = 0 THEN WebClockNumber(s) ELSE LET state == WebState(s) IN NumDivide(NumFromInt((state.time - born) * 10 + state.tenths), NumFromInt(10))
+WebNowNumber(s) == WebClockSince(s, WebPage(s).born)
+WebClockSince(s, born) == IF born = 0 THEN WebClockNumber(s) ELSE LET state == WebState(s) IN NumDivide(NumFromInt((state.time - born) * 10 + state.tenths), NumFromInt(10))
 Performance_now(s, this, a) == LET s1 == WebClockTick(s) IN Ok(s1, Num(WebNowNumber(s1)))
 WebOriginNumber(s) ==
   LET origin == WebState(s).timeOrigin IN
@@ -56673,10 +59521,11 @@ PerfNavigated(r) ==
       kinds == [handlers |-> <<>>]
       page == WebResourceOf(WebPageUrl(r.s))
       entry == PerfEntry(r.s, "PerformanceNavigationTiming", WebPageUrlUnits(r.s), N("navigation"), PosZero, PosZero,
-                         [initiator |-> N("navigation"), times |-> [fetch |-> PerfTenths(1), response |-> PerfTenths(5), end |-> PerfTenths(8)], size |-> IF page = Absent THEN 0 ELSE -1, status |-> 200, content |-> N("text/html"), isShared |-> TRUE, server |-> IF page = Absent THEN Absent ELSE FetchGet(page.list, N("server-timing"))])
+                         [initiator |-> N("navigation"), times |-> [fetch |-> PerfTenths(1), response |-> PerfAfter(r.s, 5), end |-> PerfAfter(r.s, 8)], size |-> IF page = Absent THEN 0 ELSE -1, status |-> 200, content |-> N("text/html"), isShared |-> TRUE, server |-> IF page = Absent THEN Absent ELSE FetchGet(page.list, N("server-timing"))])
       seen == PerfEntry(entry.s, "VisibilityStateEntry", N("visible"), N("visibility-state"), PosZero, PosZero, <<>>)
       s1 == SetSlots(seen.s, v, [isNavigated |-> TRUE, buffer |-> <<entry.v, seen.v>>])
   IN IF Slots(r.s, v).isNavigated THEN r ELSE Ok(PerfPaint(WebFold(PerfResource, SetWebPage(s1, [resources |-> <<>>]), WebPage(s1).resources), v), v)
+PerfAfter(s, n) == NumAdd(PerfLoadTime(s, "respond"), PerfTenths(n))
 PerfTenths(n) == NumDivide(NumFromInt(n), NumFromInt(10))
 WebPageUrlUnits(s) == WebWriteUrlWithout(WebPageUrl(s))
 PerfEntry(s, iface, name, kind, start, duration, more) == WebAlloc(s, iface, [name |-> name, kind |-> kind, start |-> start, duration |-> duration, more |-> more])
@@ -56815,7 +59664,11 @@ PerfLoaded(s) ==
   IN IF "performance" \notin DOMAIN O(s1, Intrinsic(s1, "GlobalObject")).slots THEN s1 ELSE IF ~slots.isNavigated THEN s1 ELSE PerfTell(s1, Val(here), slots.buffer[1])
 PerfTimingOf(s, name) ==
   LET Step(key) == IF key \in DOMAIN WebPage(s).steps THEN WebPage(s).steps[key] ELSE Absent IN
-  CASE name \in PerfFetched -> PosZero
+  CASE name \in {N("responseStart"), N("responseEnd"), N("domLoading")} -> PerfLoadTime(s, "respond")
+    [] name \in PerfFetched -> PosZero
+    [] name \in {N("redirectStart"), N("redirectEnd")} -> Step("redirect")
+    [] name = N("unloadEventStart") -> Step("unloadStart")
+    [] name = N("unloadEventEnd") -> Step("unloadEnd")
     [] name = N("domInteractive") -> Step("interactive")
     [] name = N("domContentLoadedEventStart") -> Step("contentStart")
     [] name = N("domContentLoadedEventEnd") -> Step("contentEnd")
@@ -56825,14 +59678,18 @@ PerfTimingOf(s, name) ==
     [] OTHER -> Absent
 Performance_get_timing(s, this) == WebSame(s, this, "timing", "PerformanceTiming", <<>>)
 Performance_get_navigation(s, this) == WebSame(s, this, "navigation", "PerformanceNavigation", <<>>)
-PerformanceNavigation_get_type(s, this) == Ok(s, IntV(0))
-PerformanceNavigation_get_redirectCount(s, this) == Ok(s, IntV(0))
+PerfReached(s) ==
+  LET activated == WebPage(s).activated
+      type == IF activated = Absent THEN "push" ELSE activated.type
+  IN IF type \in {"reload", "traverse"} THEN type ELSE "navigate"
+PerformanceNavigation_get_type(s, this) == Ok(s, IntV(CASE PerfReached(s) = "reload" -> 1 [] PerfReached(s) = "traverse" -> 2 [] OTHER -> 0))
+PerformanceNavigation_get_redirectCount(s, this) == Ok(s, IntV(WebPage(s).redirects))
 PerfEpoch(s, name) == LET at == PerfTimingOf(s, name) IN Ok(s, Num(IF at = Absent THEN PosZero ELSE NumAdd(WebOriginNumber(s), MathFloor(at))))
 PerformanceTiming_get_navigationStart(s, this) == Ok(s, Num(WebOriginNumber(s)))
-PerformanceTiming_get_unloadEventStart(s, this) == Ok(s, IntV(0))
-PerformanceTiming_get_unloadEventEnd(s, this) == Ok(s, IntV(0))
-PerformanceTiming_get_redirectStart(s, this) == Ok(s, IntV(0))
-PerformanceTiming_get_redirectEnd(s, this) == Ok(s, IntV(0))
+PerformanceTiming_get_unloadEventStart(s, this) == PerfEpoch(s, N("unloadEventStart"))
+PerformanceTiming_get_unloadEventEnd(s, this) == PerfEpoch(s, N("unloadEventEnd"))
+PerformanceTiming_get_redirectStart(s, this) == PerfEpoch(s, N("redirectStart"))
+PerformanceTiming_get_redirectEnd(s, this) == PerfEpoch(s, N("redirectEnd"))
 PerformanceTiming_get_fetchStart(s, this) == PerfEpoch(s, N("fetchStart"))
 PerformanceTiming_get_domainLookupStart(s, this) == PerfEpoch(s, N("domainLookupStart"))
 PerformanceTiming_get_domainLookupEnd(s, this) == PerfEpoch(s, N("domainLookupEnd"))
@@ -56850,16 +59707,16 @@ PerformanceTiming_get_domComplete(s, this) == PerfEpoch(s, N("domComplete"))
 PerformanceTiming_get_loadEventStart(s, this) == PerfEpoch(s, N("loadEventStart"))
 PerformanceTiming_get_loadEventEnd(s, this) == PerfEpoch(s, N("loadEventEnd"))
 PerfLoad(s, name) == Ok(s, Num(PerfLoadTime(s, name)))
-PerformanceNavigationTiming_get_unloadEventStart(s, this) == Ok(s, IntV(0))
-PerformanceNavigationTiming_get_unloadEventEnd(s, this) == Ok(s, IntV(0))
+PerformanceNavigationTiming_get_unloadEventStart(s, this) == PerfLoad(s, "unloadStart")
+PerformanceNavigationTiming_get_unloadEventEnd(s, this) == PerfLoad(s, "unloadEnd")
 PerformanceNavigationTiming_get_domInteractive(s, this) == PerfLoad(s, "interactive")
 PerformanceNavigationTiming_get_domContentLoadedEventStart(s, this) == PerfLoad(s, "contentStart")
 PerformanceNavigationTiming_get_domContentLoadedEventEnd(s, this) == PerfLoad(s, "contentEnd")
 PerformanceNavigationTiming_get_domComplete(s, this) == PerfLoad(s, "complete")
 PerformanceNavigationTiming_get_loadEventStart(s, this) == PerfLoad(s, "loadStart")
 PerformanceNavigationTiming_get_loadEventEnd(s, this) == PerfLoad(s, "loadEnd")
-PerformanceNavigationTiming_get_type(s, this) == Ok(s, SV("navigate"))
-PerformanceNavigationTiming_get_redirectCount(s, this) == Ok(s, IntV(0))
+PerformanceNavigationTiming_get_type(s, this) == Ok(s, CASE PerfReached(s) = "reload" -> SV("reload") [] PerfReached(s) = "traverse" -> SV("back_forward") [] OTHER -> SV("navigate"))
+PerformanceNavigationTiming_get_redirectCount(s, this) == Ok(s, IntV(WebPage(s).redirects))
 PerformanceNavigationTiming_get_criticalCHRestart(s, this) == Ok(s, IntV(0))
 PerformanceNavigationTiming_get_notRestoredReasons(s, this) == Ok(s, Null)
 PerformanceNavigationTiming_get_confidence(s, this) == IF PerfLoadTime(s, "loadEnd") = PosZero THEN Ok(s, Null) ELSE WebSame(s, this, "confidence", "PerformanceTimingConfidence", <<>>)
@@ -58122,7 +60979,7 @@ NavStart(s, id, url, how) ==
       s1 == SetWebPageAt(order.s, id, [navigation |-> order.v])
       s2 == IF container = Null THEN s1 ELSE SetWebPageAt(s1, parent, [delays |-> WebPageAt(s1, parent).delays \cup {container}])
       from == IF how.from # Absent THEN how.from ELSE [csp |-> WebPage(s).csp, client |-> s.realmId, origin |-> WebOriginUrl(s), base |-> WebBaseUrl(s, WebPage(s).document), policy |-> IF how.policy = <<>> THEN NetPagePolicy(s) ELSE how.policy]
-      task == [kind |-> "page", url |-> url, how |-> [how EXCEPT !.from = from], navigation |-> order.v]
+      task == [kind |-> "page", url |-> url, how |-> [how EXCEPT !.from = from], navigation |-> order.v, began |-> WebState(s).time]
   IN EnterRealm(WebAddTimer(EnterRealm(s2, id), NumFromInt(0), task).s, s.realmId)
 NavFragment(s, url, how) ==
   LET doc == WebPage(s).document
@@ -58145,7 +61002,7 @@ WebRunNavigation(s, task) ==
       isStream == rest # Absent /\ (IF rest = Absent THEN FALSE ELSE LET mime == FetchMime(asked.r.list) IN IF mime = Absent THEN FALSE ELSE MimeEssence(mime) = N("text/html"))
       delay == IF waited = 0 /\ task.url.scheme \in {N("http"), N("https")} THEN 1 ELSE waited + (IF rest = Absent \/ isStream THEN 0 ELSE rest.end.at)
       whole == IF rest = Absent \/ isStream THEN asked.r ELSE [asked.r EXCEPT !.bytes = IF @ = Absent THEN @ ELSE @ \o ConcatMap(rest.parts, LAMBDA part : part.bytes)]
-      later == [kind |-> "pageGot", url |-> task.url, how |-> task.how, navigation |-> task.navigation, r |-> whole]
+      later == [kind |-> "pageGot", url |-> task.url, how |-> task.how, navigation |-> task.navigation, began |-> task.began, r |-> whole]
   IN IF WebPage(s).navigation # task.navigation THEN s
      ELSE IF task.url.scheme = N("javascript") THEN NavScript(s, task)
      ELSE IF WebPage(warned).navigation # task.navigation \/ WebPage(warned).isClosed THEN warned
@@ -58257,7 +61114,8 @@ NavShow(s, task, url, source) ==
       top == WebTopPage(s, s.realmId)
       gone == UNION {NavStepsOf(s, id) : id \in Range(NavTree(s, s.realmId)) \ {s.realmId}}
       kept == IF gone = {} THEN unique.s ELSE SetWebPageAt(unique.s, top, [lost |-> WebPageAt(s, top).lost \cup gone])
-      left == IF page.isInitial THEN unique.s ELSE NavLeave(kept, s.realmId)
+      unloading == WebClockTick(kept)
+      left == IF page.isInitial THEN unique.s ELSE WebClockTick(NavLeave(unloading, s.realmId))
       swapped == IF isReused THEN [s |-> left, v |-> s.realmId] ELSE NavReplace(left, s.realmId)
       t == EnterRealm(swapped.s, swapped.v)
       parent == IF page.container = Null THEN 0 ELSE WebPageOfNode(s, page.container)
@@ -58271,9 +61129,16 @@ NavShow(s, task, url, source) ==
       isReplacing == how.isReplacing \/ page.isInitial
       type == IF how.at # 0 THEN "traverse" ELSE IF how.isReload THEN "reload" ELSE IF isReplacing THEN "replace" ELSE "push"
       isAway == page.container = Null /\ page.opener = Null /\ ~NavSameOrigin(WebOriginUrl(s), origin)
-      s2 == SetWebPage(s1, [isInitial |-> FALSE, isLoaded |-> FALSE, isShowing |-> FALSE, activated |-> [from |-> IF page.isInitial THEN Absent ELSE NavEntry(s), type |-> type], flags |-> flags, csp |-> csp, status |-> WebFieldOr(task.r, "status", 200), endpoints |-> ReportEndpoints(WebFieldOr(task.r, "list", <<>>), url), origin |-> IF origin = url THEN Absent ELSE origin, born |-> WebState(s).time,
+      urls == WebFieldOr(task.r, "urls", <<>>)
+      isFar == \E i \in 1..(Len(urls) - 1) : ~NavSameOrigin(urls[i], urls[i + 1]) /\ ~NavSameOrigin(urls[i], how.from.origin)
+      redirects == IF Len(urls) < 2 \/ (\E i \in 1..(Len(urls) - 1) : ~NavSameOrigin(urls[i], urls[i + 1])) THEN 0 ELSE Len(urls) - 1
+      isActed == UserHasActed(s, s.realmId) /\ NavSameOrigin(WebOriginUrl(s), origin) /\ ~isFar /\ (how.isReload \/ (NavSameOrigin(how.from.origin, origin) /\ ~how.isFar))
+      wasNear == ~page.isInitial /\ ~isFar /\ NavSameOrigin(WebOriginUrl(s), origin)
+      steps == [respond |-> WebClockSince(s, task.began)] @@ (IF redirects > 0 THEN [redirect |-> PosZero] ELSE [unredirected |-> PosZero])
+               @@ (IF wasNear THEN [unloadStart |-> WebClockSince(unloading, task.began), unloadEnd |-> WebClockSince(left, task.began)] ELSE [unredirected |-> PosZero])
+      s2 == SetWebPage(s1, [isInitial |-> FALSE, redirects |-> redirects, hasActed |-> isActed, isLoaded |-> FALSE, isShowing |-> FALSE, activated |-> [from |-> IF page.isInitial THEN Absent ELSE NavEntry(s), type |-> type], flags |-> flags, policy |-> PolicyFrom(s, page.container), csp |-> csp, status |-> WebFieldOr(task.r, "status", 200), endpoints |-> ReportEndpoints(WebFieldOr(task.r, "list", <<>>), url), origin |-> IF origin = url THEN Absent ELSE origin, born |-> task.began, steps |-> steps,
                             created |-> IF isAbout THEN Absent ELSE units] @@ (IF isAway THEN [name |-> EmptyStr] ELSE <<>>))
-      entry == [url |-> units, state |-> Absent, doc |-> doc.v, step |-> 0, how |-> [how EXCEPT !.tracker = 0], key |-> 0, id |-> 0, saved |-> how.saved, origin |-> origin]
+      entry == [url |-> units, state |-> Absent, doc |-> doc.v, step |-> 0, how |-> [how EXCEPT !.tracker = 0, !.isFar = @ \/ isFar], key |-> 0, id |-> 0, saved |-> how.saved, origin |-> origin]
       s3 == CASE how.at # 0 -> NavReturn(s2, how.at, doc.v) [] how.isReload -> NavReturn(s2, WebEntryAt(s), doc.v) [] OTHER -> NavPut(s2, entry, isReplacing)
   IN IF WebPage(left).isClosed /\ ~page.isInitial /\ page.container # Null /\ WebPageAt(left, s.realmId).container = Null /\ ~WebIsConnected(left, page.container) THEN left
      ELSE WebParsePage(NavLook(s3), doc.v, source)
@@ -58318,7 +61183,8 @@ NavReplace(s, id) ==
       cell == WebPageCell(s5, n)
       s6 == SetO(s5, cell, [O(s5, cell) EXCEPT !.slots = kept @@ WebPageStart])
       s7 == IF old.was = Null THEN s6 ELSE SetSlots(s6, old.was, [frame |-> n])
-  IN [s |-> [s7 EXCEPT !.realm = s7.realms[s7.realmId].intrinsics], v |-> n]
+      s8 == IF WebState(s7).front = id THEN SetWebState(s7, [front |-> n]) ELSE s7
+  IN [s |-> [s8 EXCEPT !.realm = s8.realms[s8.realmId].intrinsics], v |-> n]
 WebProxy(s, id) == E(s, s.realms[id].globalEnv).this
 NavScript(begun, task) ==
   LET from == task.how.from
@@ -58335,7 +61201,7 @@ NavScript(begun, task) ==
       left == WebLeaveScript([ran EXCEPT !.s = IF ran.c.type = "throw" THEN WebReport(WebNoteThrow(ran.s, ran.c), ran.c.value) ELSE ran.s])
       isString == ran.c.type # "throw" /\ (IF ran.c.type = "throw" THEN FALSE ELSE IsString(Val(ran)))
       url == WebDocumentUrl(left.s, page.document)
-      shown == [url |-> url, how |-> [task.how EXCEPT !.isReplacing = TRUE, !.from = [from EXCEPT !.base = WebBaseUrl(s, page.document)]], navigation |-> 0, csp |-> page.csp, r |-> [list |-> <<>>, referrer |-> Val(Document_get_referrer(s, page.document)).value]]
+      shown == [url |-> url, how |-> [task.how EXCEPT !.isReplacing = TRUE, !.from = [from EXCEPT !.base = WebBaseUrl(s, page.document)]], navigation |-> 0, began |-> task.began, csp |-> page.csp, r |-> [list |-> <<>>, referrer |-> Val(Document_get_referrer(s, page.document)).value]]
       given == [kind |-> "html", type |-> N("text/html"), charset |-> N("utf-8"), text |-> Val(ran).value]
       stayed == NavStay(left.s)
       isFirst == page.isInitial /\ page.container # Null
@@ -58486,7 +61352,7 @@ WebOpenIn(s, a) ==
   IN CASE WebState(s).leaving > 0 -> Ok(s, Null)
        [] ~parsed.ok -> WebThrow(s, "SyntaxError")
        [] id = 0 -> Ok(chosen.s, Null)
-       [] chosen.isNew -> Ok(IF isBlank THEN blank ELSE NavGo(sized, id, parsed.url, how), IF isAlone THEN Null ELSE WebProxy(sized, id))
+       [] chosen.isNew -> Ok(FocusSoon(UserConsume(IF isBlank THEN blank ELSE NavGo(sized, id, parsed.url, how), s.realmId), id), IF isAlone THEN Null ELSE WebProxy(sized, id))
        [] ~isEmpty /\ ~NavMay(s, id) -> WebThrow(s, "SecurityError")
        [] OTHER -> Ok(IF isEmpty THEN opener ELSE NavGo(opener, id, parsed.url, how), IF isAlone /\ ~isWord THEN Null ELSE WebProxy(s, id))
 Window_get_closed(s, this) == LET page == WebPageAt(s, WebPageOf(s, this)) IN Ok(s, Bool(page.isClosed \/ page.isClosing))
@@ -58496,7 +61362,7 @@ Window_close(s, this, a) ==
       isOwn == page.isOpened \/ Cardinality(NavSteps(s, id)) = 1
   IN Ok(IF page.isClosed \/ page.isClosing \/ page.container # Null \/ ~isOwn THEN s
         ELSE WebInPage(SetWebPageAt(s, id, [isClosing |-> TRUE]), id, LAMBDA t : WebAddTimer(t, NumFromInt(0), [kind |-> "close"])).s, Undefined)
-NavRunClose(s) == LET warned == NavWarn(s) IN SetWebPage(NavLeave(IF WebPage(s).isShowing THEN warned ELSE s, s.realmId), [opener |-> Null])
+NavRunClose(s) == LET warned == NavWarn(s) IN SetWebPage(FocusBehind(NavLeave(IF WebPage(s).isShowing THEN warned ELSE s, s.realmId), s.realmId), [opener |-> Null])
 Window_stop(s, this, a) ==
   Ok(WebFold(LAMBDA u, id : LET t == WebInPage(u, id, LAMBDA inner : [s |-> NaviAbortAll(inner)]).s IN SetWebPageAt(SourceStop(MarkupAbort(t, WebPageAt(t, id).document), id), id, [navigation |-> IF WebPageAt(t, id).isUnloading THEN WebPageAt(t, id).navigation ELSE 0]), s, NavTree(s, WebPageOf(s, this))), Undefined)
 NavTargetOf(s, element, given) ==
@@ -58548,7 +61414,7 @@ NavSubmit(s, form, submitter) ==
       isEarly == ~WebPageAt(s, WebPageOfNode(s, form)).isLoaded
       how == [NavPlain EXCEPT !.isForm = TRUE, !.body = IF method = N("post") /\ isHttp THEN body ELSE Absent, !.data = IF method = N("post") THEN list.v ELSE Absent, !.element = submitter, !.isReplacing = isEarly /\ NavTargetOf(s, form, target) = <<>>]
       dialog == WebAncestor(s, form, {N("dialog")})
-      result == CASE submitter = form -> Null [] WebIsHtml(s, submitter, {N("input")}) /\ WebInputType(s, submitter) = N("image") -> SV("0,0")
+      result == CASE submitter = form -> Null [] WebIsHtml(s, submitter, {N("input")}) /\ WebInputType(s, submitter) = N("image") -> Str(JoinUnits(WebPointOf(s, submitter), <<44>>))
                   [] OTHER -> LET value == WebAttrOrAbsent(s, submitter, N("value")) IN IF value = Absent THEN Null ELSE Str(value)
       CanGo(state) == WebPageOfNode(state, form) # 0 /\ WebIsConnected(state, form)
   IN CASE ~CanGo(s) \/ "forms" \in WebPageAt(s, WebPageOfNode(s, form)).flags \/ list.v = Null -> s

@@ -178,10 +178,15 @@ CssDescriptorTables == HtmlTable(CssDescriptorList, 1, Len(CssDescriptorList))
 CssDescriptorValue(kind, name, ts) ==
   LET table == CssDescriptorTables[kind]
       parts == CssAll(table[name], CssNoSpace(ts))
-  IN IF name \notin DOMAIN table \/ CssNoSpace(ts) = <<>> THEN Absent ELSE IF CssHasSubstitution(ts) \/ parts = Absent THEN Absent ELSE CssText(parts)
+      bare == CssTrim(ts)
+      \* A range of characters has no space within it (CSS Syntax §7.1).
+      isSpaced == name = N("unicode-range") /\ \E i \in 2..(Len(bare) - 1) : bare[i].t = "space" /\ ~CssIsChar(bare, i - 1, 44) /\ ~CssIsChar(bare, i + 1, 44)
+  IN IF name \notin DOMAIN table \/ CssNoSpace(ts) = <<>> \/ isSpaced THEN Absent ELSE IF CssHasSubstitution(ts) \/ parts = Absent THEN Absent ELSE CssText(IF name = N("font-feature-settings") THEN CssFeatures(parts) ELSE parts)
+\* A descriptor's name, where font-stretch is a legacy one (CSS Fonts 4 §4.4).
+CssDescriptorName(kind, name) == IF kind = "@font-face" /\ name = N("font-stretch") THEN N("font-width") ELSE name
 CssDescriptorRead(kind, tokens, acc) ==
   LET one == CssDeclaration(tokens, <<58>>)
-      name == WebLower(one.name)
+      name == CssDescriptorName(kind, WebLower(one.name))
       value == CssDescriptorValue(kind, name, one.value)
   IN IF one = Absent THEN acc ELSE IF value = Absent \/ (one.isImportant /\ kind # "@page") THEN acc ELSE WebStyleAddEach(acc, <<[name |-> name, value |-> value]>>, one.isImportant)
 CssDescriptors(kind, in, i, end, acc) ==
@@ -455,7 +460,8 @@ CssImported(s, sheet, v, rule) ==
       isNeeded == url.ok /\ found = Absent /\ CssImportDepth(s, sheet) <= 8 /\ rule.isMet
       got == SheetGet(s, url.url, [mode |-> N("no-cors"), credentials |-> N("include"), policy |-> <<>>, integrity |-> <<>>, referrer |-> WebWriteUrl(CssBaseOf(s, sheet)), destination |-> N("style")], "UTF-8", FALSE)
       resource == IF isNeeded THEN IF got.text = Absent THEN Absent ELSE [text |-> got.text] ELSE IF found = Absent THEN Absent ELSE IF found.status = 200 /\ found.type = N("text/css") THEN found ELSE Absent
-      made == CssNewSheet(IF isNeeded THEN got.s ELSE s, IF resource = Absent THEN <<>> ELSE resource.text, [ownerRule |-> v, parentSheet |-> sheet, base |-> IF url.ok THEN url.url ELSE CssBaseOf(s, sheet), href |-> IF url.ok THEN Str(WebWriteUrl(url.url)) ELSE Null, queries |-> rule.media])
+      isClean == IF isNeeded THEN got.isClean ELSE NetIsSame(WebOriginUrl(s), url.url) \/ url.url.scheme = N("data")
+      made == CssNewSheet(IF isNeeded THEN got.s ELSE s, IF resource = Absent THEN <<>> ELSE resource.text, [ownerRule |-> v, isClean |-> ~url.ok \/ isClean, parentSheet |-> sheet, base |-> IF url.ok THEN url.url ELSE CssBaseOf(s, sheet), href |-> IF url.ok THEN Str(WebWriteUrl(url.url)) ELSE Null, queries |-> rule.media])
   IN IF CssImportDepth(s, sheet) > 8 \/ ~rule.isMet THEN s ELSE SetSlots(made.s, v, [imported |-> made.v])
 CssImportDepth(s, sheet) == LET parent == O(s, sheet).slots.parentSheet IN IF parent = Null THEN 0 ELSE 1 + CssImportDepth(s, parent)
 \* Drops the rules that come too late: an @import after others, and an @namespace after others than those.
@@ -465,7 +471,7 @@ CssOrdered(rules) ==
       Fits(i) == CASE rules[i].k = "import" -> Before(i, {"import", "layers"}) [] rules[i].k = "namespace" -> Before(i, {"import", "layers", "namespace"}) [] OTHER -> TRUE
   IN ConcatMap([i \in DOMAIN rules |-> i], LAMBDA i : IF Fits(i) THEN <<rules[i]>> ELSE <<>>)
 CssNewSheet(s, text, fields) ==
-  LET made == WebAlloc(s, "CSSStyleSheet", fields @@ [rules |-> <<>>, owner |-> Null, ownerRule |-> Null, parentSheet |-> Null, href |-> Null, title |-> Null, queries |-> <<>>, isDisabled |-> FALSE, isConstructed |-> FALSE, isLocked |-> FALSE])
+  LET made == WebAlloc(s, "CSSStyleSheet", fields @@ [rules |-> <<>>, owner |-> Null, ownerRule |-> Null, parentSheet |-> Null, href |-> Null, title |-> Null, queries |-> <<>>, isClean |-> TRUE, isDisabled |-> FALSE, isConstructed |-> FALSE, isLocked |-> FALSE])
       rules == CssMakeAll(made.s, made.v, Null, CssOrdered(CssRulesOf(text)), <<>>)
   IN [s |-> SetSlots(rules.s, made.v, [rules |-> rules.v]), v |-> made.v]
 
@@ -482,53 +488,83 @@ SheetGet(s, url, options, charset, isLoose) ==
       name == CASE sent # Absent -> sent [] declared \in {"UTF-16LE", "UTF-16BE"} -> "UTF-8" [] declared # Absent -> declared [] OTHER -> charset
       isSheet == isLoose \/ (IF mime = Absent THEN FALSE ELSE MimeEssence(mime) = N("text/css"))
       isGood == IF got.r = Absent THEN FALSE ELSE got.r.status \in 200..299 /\ isSheet
-  IN [s |-> got.s, text |-> IF isGood THEN EncodingText(got.r.bytes, name) ELSE Absent, ready |-> got.ready]
+  IN [s |-> got.s, text |-> IF isGood THEN EncodingText(got.r.bytes, name) ELSE Absent, ready |-> got.ready, isClean |-> IF got.r = Absent THEN TRUE ELSE got.r.kind # "opaque"]
 \* Asks the server for what a link element names. The element's slot fetched is [url, text, ready], and its document's slot
 \* sheetsReady the time when the last sheet of the parser's links is there, for which the parser's scripts wait.
 SheetLoad(s, element, url, isSheet) ==
   LET doc == O(s, element).slots.doc
-      as == WebLower(WebAttrOr(s, element, N("as"), <<>>))
-      options == ScriptElementOptions(s, element)
-      mode == IF WebHasAttr(s, element, N("crossorigin")) THEN N("cors") ELSE N("no-cors")
+      isInstruction == SheetIsInstruction(s, element)
+      as == WebLower(SheetAttr(s, element, N("as"), <<>>))
+      options == IF isInstruction THEN [credentials |-> N("include"), policy |-> <<>>, integrity |-> <<>>, referrer |-> N("about:client"), destination |-> N("style")] ELSE ScriptElementOptions(s, element)
+      mode == IF ~isInstruction /\ WebHasAttr(s, element, N("crossorigin")) THEN N("cors") ELSE N("no-cors")
       asked == [options EXCEPT !.credentials = IF mode = N("cors") THEN @ ELSE N("include"), !.destination = IF isSheet THEN N("style") ELSE IF as = N("fetch") THEN <<>> ELSE as]
       isLoose == ~isSheet \/ (O(s, doc).slots.mode = "quirks" /\ NetIsSame(WebOriginUrl(s), url))
       got == SheetGet(s, url, [mode |-> mode] @@ asked, WebSlotOr(s, doc, "charset", "UTF-8"), isLoose)
       parser == MarkupParser(s, doc)
       isParsing == isSheet /\ O(s, doc).slots.readiness = "loading" /\ (IF parser = Absent THEN TRUE ELSE parser.nesting = 0)
-      kept == IF isSheet THEN SetSlots(got.s, element, [fetched |-> [url |-> WebWriteUrl(url), text |-> got.text, ready |-> got.ready]]) ELSE got.s
+      next == WebNextId(got.s)
+      kept == IF isSheet THEN SetSlots(next.s, element, [fetched |-> [url |-> WebWriteUrl(url), text |-> got.text, ready |-> got.ready, id |-> next.v, isClean |-> got.isClean]]) ELSE next.s
+      wait == [type |-> "sheet", id |-> next.v]
       s1 == IF isParsing THEN SetSlots(kept, doc, [sheetsReady |-> SheetsWait(kept, doc, got.ready)]) ELSE kept
-      task == [kind |-> "fire", element |-> element, type |-> IF got.text = Absent THEN N("error") ELSE N("load")]
-  IN WebAddTimer(SetWebPage(s1, [delays |-> WebPage(s1).delays \cup {element}]), NumFromInt(got.ready - WebState(s).time), task).s
+      task == [kind |-> "sheet", element |-> element, wait |-> wait, isSheet |-> isSheet, type |-> IF got.text = Absent THEN N("error") ELSE N("load")]
+  IN WebAddTimer(SetWebPage(s1, [delays |-> WebPage(s1).delays \cup {wait}]), NumFromInt(got.ready - WebState(s).time), task).s
+\* The end of a load, which a link hears of unless it left its document or began another load meanwhile.
+SheetArrived(s, task) ==
+  LET isCurrent == ~task.isSheet \/ (WebIsConnected(s, task.element) /\ N("stylesheet") \in SheetRels(s, task.element) /\ WebSlotOr(s, task.element, "fetched", Absent).id = task.wait.id)
+      s1 == IF isCurrent /\ ~SheetIsInstruction(s, task.element) THEN WebFire(s, task.element, task.type).s ELSE s
+  IN SetWebPage(s1, [delays |-> WebPage(s1).delays \ {task.wait}])
 SheetsWait(s, doc, ready) == LET sheets == WebSlotOr(s, doc, "sheetsReady", 0) IN IF sheets > ready THEN sheets ELSE ready
 SheetFetched(s, element, url) ==
   LET kept == WebSlotOr(s, element, "fetched", Absent) IN
-  IF kept = Absent THEN Absent ELSE IF kept.url = WebWriteUrl(url) /\ kept.ready <= WebState(s).time THEN kept.text ELSE Absent
+  IF kept = Absent THEN Absent ELSE IF kept.url = WebWriteUrl(url) /\ kept.ready <= WebState(s).time /\ kept.text # Absent THEN kept ELSE Absent
+\* An attribute of a style element, a link or an xml-stylesheet instruction, whose data has pseudo-attributes.
+SheetIsInstruction(s, node) == WebIs(s, node, "ProcessingInstruction")
+SheetAttr(s, node, name, default) ==
+  LET map == PiMap(s, node)
+      i == PiAt(map, name)
+  IN IF ~SheetIsInstruction(s, node) THEN WebAttrOr(s, node, name, default) ELSE IF i = 0 THEN default ELSE map[i][2]
+SheetRels(s, node) == IF SheetIsInstruction(s, node) THEN {N("stylesheet")} \cup (IF SheetAttr(s, node, N("alternate"), <<>>) = N("yes") THEN {N("alternate")} ELSE {}) ELSE WebRels(s, node)
+\* Whether an instruction names a sheet: it's before its document's element (CSSOM §6.3.4).
+SheetIsNamed(s, pi) ==
+  LET parent == O(s, pi).slots.parent
+  IN O(s, pi).slots.piTarget = N("xml-stylesheet") /\ (IF parent = Null THEN FALSE ELSE WebIs(s, parent, "Document") /\ SheetLeads(s, O(s, pi).slots.prev))
+SheetLeads(s, node) == IF node = Null THEN TRUE ELSE IF WebIs(s, node, "Element") THEN FALSE ELSE SheetLeads(s, O(s, node).slots.prev)
+SheetInstruct(s, pi) ==
+  LET url == WebEncodingParse(s, O(s, pi).slots.doc, SheetAttr(s, pi, N("href"), <<>>))
+      isWanted == SheetIsNamed(s, pi) /\ SheetAttr(s, pi, N("href"), <<>>) # <<>> /\ url.ok /\ SheetAttr(s, pi, N("type"), N("text/css")) \in {<<>>, N("text/css")} /\ (N("alternate") \in SheetRels(s, pi) => SheetAttr(s, pi, N("title"), <<>>) # <<>>)
+      Loaded(t) == [s |-> SheetLoad(WebPrefer(t, pi), pi, url.url, TRUE)]
+  IN IF WebPageOfNode(s, pi) = 0 \/ ~isWanted THEN s ELSE IF WebTextAt(url.url) # Absent THEN WebPrefer(s, pi) ELSE WebInPage(s, WebPageOfNode(s, pi), Loaded).s
 CssSource(s, element) ==
-  LET rels == Range(WebSplit(WebLower(WebAttrOr(s, element, N("rel"), <<>>)), 1, 1, <<>>))
-      type == WebLower(WebAttrOr(s, element, N("type"), N("text/css")))
-      href == WebAttrOr(s, element, N("href"), <<>>)
+  LET rels == SheetRels(s, element)
+      type == WebLower(SheetAttr(s, element, N("type"), N("text/css")))
+      href == SheetAttr(s, element, N("href"), <<>>)
       url == WebEncodingParse(s, O(s, element).slots.doc, href)
       resource == WebTextAt(url.url)
       sent == SheetFetched(s, element, url.url)
-      isInline == ~WebIsHtml(s, element, {N("link")})
-      Text(text, base, link) == [nodes |-> WebChildren(s, element), text |-> text, base |-> base, href |-> link, media |-> WebAttrOr(s, element, N("media"), <<>>)]
+      isInstruction == SheetIsInstruction(s, element)
+      isInline == ~isInstruction /\ ~WebIsHtml(s, element, {N("link")})
+      isDisabled == ~isInstruction /\ WebHasAttr(s, element, N("disabled"))
+      isNear == NetIsSame(WebOriginUrl(s), url.url) \/ url.url.scheme \in {N("data"), N("blob")}
+      Text(text, base, link) == [nodes |-> WebChildren(s, element), text |-> text, base |-> base, href |-> link, media |-> SheetAttr(s, element, N("media"), <<>>), isClean |-> TRUE]
   IN CASE ~WebIsConnected(s, element) \/ type \notin {<<>>, N("text/css")} -> Absent
        [] isInline -> Text(WebChildText(s, element), WebBaseUrl(s, O(s, element).slots.doc), Null)
-       [] N("stylesheet") \notin rels \/ href = <<>> \/ ~url.ok \/ WebHasAttr(s, element, N("disabled")) \/ (N("alternate") \in rels /\ WebAttrOr(s, element, N("title"), <<>>) = <<>>) -> Absent
-       [] resource = Absent -> IF sent = Absent THEN Absent ELSE Text(sent, url.url, Str(WebWriteUrl(url.url)))
+       [] N("stylesheet") \notin rels \/ href = <<>> \/ ~url.ok \/ isDisabled \/ (N("alternate") \in rels /\ SheetAttr(s, element, N("title"), <<>>) = <<>>) \/ (isInstruction /\ ~SheetIsNamed(s, element)) -> Absent
+       [] resource = Absent -> IF sent = Absent THEN Absent ELSE [Text(sent.text, url.url, Str(WebWriteUrl(url.url))) EXCEPT !.isClean = sent.isClean]
        [] resource.status # 200 \/ resource.type # N("text/css") -> Absent
-       [] OTHER -> Text(resource.text, url.url, Str(WebWriteUrl(url.url)))
-CssSheetOf(s, element) ==
-  LET source == CssSource(s, element)
+       [] OTHER -> [Text(resource.text, url.url, Str(WebWriteUrl(url.url))) EXCEPT !.isClean = isNear]
+CssSheetOf(from, element) ==
+  LET source == CssSource(from, element)
+      s == IF source = Absent THEN from ELSE WebPrefer(from, element)
       old == WebSlotOr(s, element, "sheetSource", Absent)
-      title == WebAttrOr(s, element, N("title"), <<>>)
+      title == SheetAttr(s, element, N("title"), <<>>)
       isEnabled == title = <<>> \/ WebIsShadowRoot(s, WebRoot(s, element)) \/ WebFlag(s, element, "isEnabled") \/ WebSlotOr(s, O(s, element).slots.doc, "preferred", <<>>) = title
-      made == CssNewSheet(s, source.text, [isDisabled |-> ~isEnabled, owner |-> element, base |-> source.base, href |-> source.href, title |-> IF title = <<>> \/ WebIsShadowRoot(s, WebRoot(s, element)) THEN Null ELSE Str(title), queries |-> CssMediaQueries(CssTokensOf(source.media))])
+      made == CssNewSheet(s, source.text, [isDisabled |-> ~isEnabled, owner |-> element, base |-> source.base, href |-> source.href, title |-> IF title = <<>> \/ WebIsShadowRoot(s, WebRoot(s, element)) THEN Null ELSE Str(title), isClean |-> source.isClean, queries |-> CssMediaQueries(CssTokensOf(source.media))])
       dropped == IF old = Absent THEN s ELSE SetSlots(s, O(s, element).slots.sheet, [owner |-> Null])
-  IN IF source = Absent THEN [s |-> IF old = Absent THEN s ELSE SetSlots(dropped, element, [sheet |-> Null, sheetSource |-> Absent]), v |-> Null]
+  IN IF WebIs(s, element, "ProcessingInstruction") /\ source = Absent /\ old = Absent THEN [s |-> s, v |-> Null]
+     ELSE IF source = Absent THEN [s |-> IF old = Absent THEN s ELSE SetSlots(dropped, element, [sheet |-> Null, sheetSource |-> Absent]), v |-> Null]
      ELSE IF old = source THEN [s |-> s, v |-> O(s, element).slots.sheet]
      ELSE [s |-> SetSlots(IF old = Absent THEN made.s ELSE SetSlots(made.s, O(s, element).slots.sheet, [owner |-> Null]), element, [sheet |-> made.v, sheetSource |-> source]), v |-> made.v]
-CssOwners(s, root) == SelectSeq(WebDescendants(s, root), LAMBDA node : O(s, node).slots.iface \in {"HTMLStyleElement", "HTMLLinkElement", "SVGStyleElement"} /\ ~WebFlag(s, node, "isOpen") /\ ~WebFlag(s, node, "isRefused") /\ (WebIsHtml(s, node, {N("style"), N("link")}) \/ SvgIs(s, node, {N("style")})))
+CssOwners(s, root) == SelectSeq(WebDescendants(s, root), LAMBDA node : O(s, node).slots.iface \in {"HTMLStyleElement", "HTMLLinkElement", "SVGStyleElement", "ProcessingInstruction"} /\ ~WebFlag(s, node, "isOpen") /\ ~WebFlag(s, node, "isRefused") /\ (WebIs(s, node, "ProcessingInstruction") \/ WebIsHtml(s, node, {N("style"), N("link")}) \/ SvgIs(s, node, {N("style")})))
 CssSheetsFrom(s, owners, acc) ==
   IF owners = <<>> THEN [s |-> s, v |-> acc] ELSE LET one == CssSheetOf(s, Head(owners)) IN CssSheetsFrom(one.s, Tail(owners), IF one.v = Null THEN acc ELSE Append(acc, one.v))
 CssSheets(s, root) == CssSheetsFrom(s, CssOwners(s, root), <<>>)
@@ -538,22 +574,29 @@ StyleSheetList_count(s, this) == Len(CssSheets(s, O(s, this).slots.root).v)
 StyleSheetList_at(s, this, i) == LET sheets == CssSheets(s, O(s, this).slots.root) IN Ok(sheets.s, sheets.v[i + 1])
 StyleSheetList_get_length(s, this) == Ok(s, IntV(StyleSheetList_count(s, this)))
 DocumentOrShadowRoot_get_adoptedStyleSheets(s, this) ==
-  LET made == CreateArrayFromList(s, <<>>) IN IF "adopted" \in DOMAIN O(s, this).slots THEN Ok(s, O(s, this).slots.adopted) ELSE Ok(SetSlots(made.s, this, [adopted |-> Val(made)]), Val(made))
+  LET made == ObservedMake(s, this, [k |-> "interface", name |-> "CSSStyleSheet"]) IN IF "adopted" \in DOMAIN O(s, this).slots THEN Ok(s, O(s, this).slots.adopted) ELSE Ok(SetSlots(made.s, this, [adopted |-> Val(made)]), Val(made))
 CssIsConstructed(s, root, sheet) == LET slots == O(s, sheet).slots IN slots.isConstructed /\ slots.owned = (IF WebIs(s, root, "Document") THEN root ELSE O(s, root).slots.doc)
 DocumentOrShadowRoot_set_adoptedStyleSheets(s, this, v) ==
-  LET made == CreateArrayFromList(s, v) IN
-  IF \E i \in DOMAIN v : ~CssIsConstructed(s, this, v[i]) THEN WebThrow(s, "NotAllowedError") ELSE Ok(SetSlots(made.s, this, [adopted |-> Val(made)]), Undefined)
+  LET array == DocumentOrShadowRoot_get_adoptedStyleSheets(s, this) IN ObservedFill(array.s, Val(array), v)
 CssAdopted(s, root) ==
-  LET array == WebSlotOr(s, root, "adopted", Absent)
-      list == CreateListFromArrayLike(s, array, "all")
-  IN IF array = Absent THEN <<>> ELSE Val(list)
+  LET array == WebSlotOr(s, root, "adopted", Absent) IN IF array = Absent THEN <<>> ELSE ObservedItems(s, array)
+\* A shadow root that goes to the document of another page gives up its adopted sheets. CSSOM doesn't say so yet
+\* (https://github.com/WICG/construct-stylesheets/issues/133).
+CssForget(s, nodes, doc) ==
+  LET IsHome(owned) == doc \in {owned, WebSlotOr(s, owned, "inert", owned)}
+      HasLeft(root) == \E i \in DOMAIN CssAdopted(s, root) : ~IsHome(O(s, CssAdopted(s, root)[i]).slots.owned)
+      Emptied(t, root) == IF HasLeft(root) THEN SetSlots(t, O(t, O(t, root).slots.adopted).slots.handler, [items |-> <<>>]) ELSE t
+  IN WebFold(Emptied, s, SelectSeq(nodes, LAMBDA node : WebIsShadowRoot(s, node)))
 
 StyleSheet_get_type(s, this) == Ok(s, SV("text/css"))
 StyleSheet_get_href(s, this) == Ok(s, O(s, this).slots.href)
 StyleSheet_get_ownerNode(s, this) ==
   LET owner == O(s, this).slots.owner IN Ok(s, IF owner = Null THEN Null ELSE IF CssSource(s, owner) = WebSlotOr(s, owner, "sheetSource", Absent) THEN owner ELSE Null)
 StyleSheet_get_parentStyleSheet(s, this) == Ok(s, O(s, this).slots.parentSheet)
-StyleSheet_get_title(s, this) == Ok(s, O(s, this).slots.title)
+StyleSheet_get_title(s, this) ==
+  LET slots == O(s, this).slots
+      title == SheetAttr(s, slots.owner, N("title"), <<>>)
+  IN Ok(s, IF slots.owner = Null THEN slots.title ELSE IF title = <<>> \/ WebIsShadowRoot(s, WebRoot(s, slots.owner)) THEN Null ELSE Str(title))
 StyleSheet_get_media(s, this) == WebSame(s, this, "media", "MediaList", [of |-> this])
 HTMLStyleElement_get_disabled(s, this) == LET one == CssSheetOf(s, this) IN Ok(one.s, IF one.v = Null THEN False ELSE Bool(O(one.s, one.v).slots.isDisabled))
 HTMLStyleElement_set_disabled(s, this, v) == LET one == CssSheetOf(s, this) IN Ok(IF one.v = Null THEN one.s ELSE SetSlots(one.s, one.v, [isDisabled |-> v = True]), Undefined)
@@ -568,10 +611,10 @@ CSSStyleSheet_new(s, this, a) ==
       media == Given("media", EmptyStr)
       queries == IF media.type = "string" THEN CssMediaQueries(CssTokensOf(media.value)) ELSE CssMediaOf(s, media)
   IN IF ~url.ok THEN WebThrow(s, "NotAllowedError")
-     ELSE Ok(SetSlots(s, this, [rules |-> <<>>, owner |-> Null, ownerRule |-> Null, parentSheet |-> Null, href |-> Null, title |-> EmptyStr, queries |-> queries, isDisabled |-> Given("disabled", False) = True,
+     ELSE Ok(SetSlots(s, this, [rules |-> <<>>, owner |-> Null, ownerRule |-> Null, parentSheet |-> Null, href |-> Null, title |-> Null, queries |-> queries, isClean |-> TRUE, isDisabled |-> Given("disabled", False) = True,
                                 isConstructed |-> TRUE, isLocked |-> FALSE, base |-> url.url, owned |-> doc]), this)
 CSSStyleSheet_get_ownerRule(s, this) == Ok(s, O(s, this).slots.ownerRule)
-CSSStyleSheet_get_cssRules(s, this) == WebSame(s, this, "cssRules", "CSSRuleList", [of |-> this])
+CSSStyleSheet_get_cssRules(s, this) == IF ~O(s, this).slots.isClean THEN WebThrow(s, "SecurityError") ELSE WebSame(s, this, "cssRules", "CSSRuleList", [of |-> this])
 CSSStyleSheet_get_rules(s, this) == CSSStyleSheet_get_cssRules(s, this)
 \* One rule from text, or Absent.
 CssOneRule(units, ctx) ==
@@ -617,9 +660,9 @@ CssDelete(s, this, index) ==
 CSSStyleSheet_insertRule(s, this, a) ==
   LET slots == O(s, this).slots
       isImport == LET rule == CssOneRule(a[1].value, CssContext) IN IF rule = Absent THEN FALSE ELSE rule.k = "import"
-  IN IF slots.isLocked THEN WebThrow(s, "NotAllowedError") ELSE IF slots.isConstructed /\ isImport THEN WebThrow(s, "SyntaxError")
+  IN IF ~slots.isClean THEN WebThrow(s, "SecurityError") ELSE IF slots.isLocked THEN WebThrow(s, "NotAllowedError") ELSE IF slots.isConstructed /\ isImport THEN WebThrow(s, "SyntaxError")
      ELSE CssInsert(s, this, this, Null, a[1].value, a[2], [CssContext EXCEPT !.names = CssNamesOf(s, this)])
-CSSStyleSheet_deleteRule(s, this, a) == IF O(s, this).slots.isLocked THEN WebThrow(s, "NotAllowedError") ELSE CssDelete(s, this, a[1])
+CSSStyleSheet_deleteRule(s, this, a) == IF ~O(s, this).slots.isClean THEN WebThrow(s, "SecurityError") ELSE IF O(s, this).slots.isLocked THEN WebThrow(s, "NotAllowedError") ELSE CssDelete(s, this, a[1])
 CSSStyleSheet_addRule(s, this, a) ==
   LET text == a[1].value \o N(" { ") \o (IF a[2].value = <<>> THEN <<>> ELSE a[2].value \o <<32>>) \o <<125>>
       r == CSSStyleSheet_insertRule(s, this, <<Str(text), IF a[3] # Absent THEN a[3] ELSE IntV(Len(O(s, this).slots.rules))>>)
@@ -795,9 +838,10 @@ CSSCounterStyleRule_write(s, this, name, v) ==
   IN Ok(IF value = Absent THEN s ELSE SetSlots(s, this, [block |-> WebStylePut(block, [name |-> name, value |-> value], FALSE)]), Undefined)
 \* The descriptors' own declaration blocks.
 CssKindOf(s, this) == LET k == O(s, O(s, this).slots.rule).slots.k IN IF k = "font-face" THEN "@font-face" ELSE "@page"
-CssReadDescriptor(s, this, name) == Ok(s, Str(CssDescribed(s, O(s, this).slots.rule, name)))
-CssWriteDescriptor(s, this, name, v) ==
+CssReadDescriptor(s, this, given) == Ok(s, Str(CssDescribed(s, O(s, this).slots.rule, CssDescriptorName(CssKindOf(s, this), given))))
+CssWriteDescriptor(s, this, given, v) ==
   LET rule == O(s, this).slots.rule
+      name == CssDescriptorName(CssKindOf(s, this), given)
       value == CssDescriptorValue(CssKindOf(s, this), name, CssTokensOf(v.value))
       block == O(s, rule).slots.block
   IN Ok(IF v.value = <<>> THEN SetSlots(s, rule, [block |-> SelectSeq(block, LAMBDA one : one.name # name)]) ELSE IF value = Absent THEN s ELSE SetSlots(s, rule, [block |-> WebStylePut(block, [name |-> name, value |-> value], FALSE)]), Undefined)

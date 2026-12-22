@@ -278,7 +278,7 @@ ShapeText(g, root, view) ==
       spans == SelectSeq(WebInclusiveDescendants(s, root), LAMBDA one : ShapeLocal(s, one) \in (ShapeSpans \cup {N("text")}))
       fonts == WebFold(LAMBDA acc, one : (one :> LayoutFont([name \in {N("font-size"), N("font-family"), N("line-height")} |-> ShapeValue(g, one, name)])) @@ acc, <<>>, spans)
       gaps == WebFold(LAMBDA acc, one : (one :> ShapeSide(g, one, N("letter-spacing"), view)) @@ acc, <<>>, spans)
-      Wide(one) == IF ~one.isOpen \/ one.isTail THEN PosZero ELSE NumAdd(LayoutNum(fonts[one.up].advance), gaps[one.up])
+      Wide(one) == IF ~one.isOpen \/ one.isTail THEN PosZero ELSE NumAdd(LayoutNum(IF fonts[one.up].faces = <<>> THEN fonts[one.up].advance ELSE FontWide(fonts[one.up].faces, fonts[one.up].size, <<one.c>>)), gaps[one.up])
       widths == [i \in DOMAIN raw |-> Wide(raw[i])] \o <<>>
       all == [i \in DOMAIN raw |-> i] \o <<>>
       Addressed(node) == SelectSeq(all, LAMBDA i : raw[i].isOpen /\ ShapeIsWithin(s, raw[i], node))
@@ -392,7 +392,7 @@ ShapeTextFrags(g, node, m, view, clip) ==
             Scale(size, k) == IF ShapeIsPlain(m) THEN NumMul(size, m.m[k]) ELSE size
             Place(i, at) == LayoutUnits(IF ShapeIsPlain(m) THEN plain[i] ELSE NumAdd(corner[i], NumSub(at, whole[i])))
         IN [node |-> run.node, k |-> "text", x |-> Place(1, run.x), y |-> Place(2, top), w |-> LayoutUnits(Scale(NumSub(run.right, run.x), 1)), h |-> LayoutUnits(Scale(LayoutNum(run.font.ascent + run.font.descent), 6)),
-            clip |-> clip, isShut |-> FALSE, from |-> run.from, to |-> run.to]
+            clip |-> clip, isShut |-> FALSE, font |-> run.font, from |-> run.from, to |-> run.to]
       runs == WebFold(Step, <<>>, letters)
   IN ConcatMap(spans, Span) \o [i \in DOMAIN runs |-> Run(runs[i])]
 \* The boxes in a foreignObject, whose matrix turns them as a transform would.

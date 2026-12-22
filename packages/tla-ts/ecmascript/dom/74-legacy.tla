@@ -200,8 +200,6 @@ MimeTypeArray_names(s, this) == <<>>
 MimeTypeArray_named(s, this, name) == Ok(s, Null)
 MimeTypeArray_namedItem(s, this, a) == Ok(s, Null)
 Navigator_get_userActivation(s, this) == WebSame(s, this, "userActivation", "UserActivation", <<>>)
-UserActivation_get_hasBeenActive(s, this) == Ok(s, False)
-UserActivation_get_isActive(s, this) == Ok(s, False)
 WebHandledSchemes ==
   {N("bitcoin"), N("ftp"), N("ftps"), N("geo"), N("im"), N("irc"), N("ircs"), N("magnet"), N("mailto"), N("matrix"), N("mms"), N("news"), N("nntp"), N("openpgp4fpr"), N("sftp"),
    N("sip"), N("sms"), N("smsto"), N("ssh"), N("tel"), N("urn"), N("webcal"), N("wtai"), N("xmpp")}
@@ -259,15 +257,18 @@ History_back(s, this, a) == WebHistoryIn(s, this, LAMBDA t : Ok(WebTraverseLater
 History_forward(s, this, a) == WebHistoryIn(s, this, LAMBDA t : Ok(WebTraverseLater(t, 1), Undefined))
 Location_reload(s, this, a) == Ok(WebTraverseLater(s, 0), Undefined)
 
-\* Drag data (§6.11), without a pointer to drag. A store's items are [kind, type, data, object].
-DataTransfer_new(s, this, a) == Ok(SetSlots(s, this, [dropEffect |-> SV("none"), effectAllowed |-> SV("none"), store |-> <<>>, isWritable |-> TRUE]), this)
+\* Drag data (HTML §6.11.3). A store's items are [kind, type, data, object], and its mode is write, read, protected, or none once its event is over.
+DataTransfer_new(s, this, a) == Ok(SetSlots(s, this, [dropEffect |-> SV("none"), effectAllowed |-> SV("none"), store |-> <<>>, mode |-> "write"]), this)
 DataTransfer_get_dropEffect(s, this) == Ok(s, O(s, this).slots.dropEffect)
 DataTransfer_set_dropEffect(s, this, v) == Ok(IF v \in {SV("none"), SV("copy"), SV("link"), SV("move")} THEN SetSlots(s, this, [dropEffect |-> v]) ELSE s, Undefined)
 DataTransfer_get_effectAllowed(s, this) == Ok(s, O(s, this).slots.effectAllowed)
 DataTransfer_set_effectAllowed(s, this, v) ==
-  Ok(IF v \in {SV("none"), SV("copy"), SV("copyLink"), SV("copyMove"), SV("link"), SV("linkMove"), SV("move"), SV("all"), SV("uninitialized")} THEN SetSlots(s, this, [effectAllowed |-> v]) ELSE s, Undefined)
+  Ok(IF WebDragMode(s, this) = "write" /\ v \in {SV("none"), SV("copy"), SV("copyLink"), SV("copyMove"), SV("link"), SV("linkMove"), SV("move"), SV("all"), SV("uninitialized")} THEN SetSlots(s, this, [effectAllowed |-> v]) ELSE s, Undefined)
 DataTransfer_setDragImage(s, this, a) == Ok(s, Undefined)
-WebDragStore(s, transfer) == O(s, transfer).slots.store
+WebDragMode(s, transfer) == O(s, transfer).slots.mode
+WebDragStore(s, transfer) == IF WebDragMode(s, transfer) = "none" THEN <<>> ELSE O(s, transfer).slots.store
+\* The items whose data a script may read.
+WebDragOpen(s, transfer) == IF WebDragMode(s, transfer) = "protected" THEN <<>> ELSE WebDragStore(s, transfer)
 \* The frozen array of types stays the same until the store changes.
 WebSetStore(s, transfer, store) ==
   LET files == WebSlotOr(s, transfer, "files", Null)
@@ -280,18 +281,18 @@ DataTransfer_get_types(s, this) ==
       strings == SelectSeq(store, LAMBDA x : x.kind = "string")
   IN WebKeptArray(s, this, "types", [i \in DOMAIN strings |-> Str(strings[i].type)] \o (IF Len(strings) = Len(store) THEN <<>> ELSE <<SV("Files")>>))
 DataTransfer_getData(s, this, a) ==
-  LET found == SelectSeq(WebDragStore(s, this), LAMBDA x : x.kind = "string" /\ x.type = WebDragFormat(a[1].value))
+  LET found == SelectSeq(WebDragOpen(s, this), LAMBDA x : x.kind = "string" /\ x.type = WebDragFormat(a[1].value))
       lines == SelectSeq(WebSplitOn([i \in DOMAIN found[1].data |-> IF found[1].data[i] = 13 THEN 10 ELSE found[1].data[i]], 10), LAMBDA line : line # <<>> /\ (IF line = <<>> THEN FALSE ELSE line[1] # 35))
   IN Ok(s, IF found = <<>> THEN EmptyStr ELSE IF WebLower(a[1].value) = N("url") THEN IF lines = <<>> THEN EmptyStr ELSE Str(lines[1]) ELSE Str(found[1].data))
 WebDragItem(kind, type, data) == [kind |-> kind, type |-> type, data |-> data, object |-> Null]
 DataTransfer_setData(s, this, a) ==
   LET type == WebDragFormat(a[1].value)
       others == SelectSeq(WebDragStore(s, this), LAMBDA x : ~(x.kind = "string" /\ x.type = type))
-  IN Ok(WebSetStore(s, this, Append(others, WebDragItem("string", type, a[2].value))), Undefined)
+  IN Ok(IF WebDragMode(s, this) = "write" THEN WebSetStore(s, this, Append(others, WebDragItem("string", type, a[2].value))) ELSE s, Undefined)
 DataTransfer_clearData(s, this, a) ==
-  LET type == IF a[1] = Absent THEN <<>> ELSE WebDragFormat(a[1].value) IN Ok(WebSetStore(s, this, SelectSeq(WebDragStore(s, this), LAMBDA x : x.kind = "file" \/ (type # <<>> /\ x.type # type))), Undefined)
+  LET type == IF a[1] = Absent THEN <<>> ELSE WebDragFormat(a[1].value) IN Ok(IF WebDragMode(s, this) = "write" THEN WebSetStore(s, this, SelectSeq(WebDragStore(s, this), LAMBDA x : x.kind = "file" \/ (type # <<>> /\ x.type # type))) ELSE s, Undefined)
 DataTransfer_get_files(s, this) ==
-  LET held == SelectSeq(WebDragStore(s, this), LAMBDA x : x.kind = "file") IN WebSame(s, this, "files", "FileList", [files |-> [i \in DOMAIN held |-> held[i].data]])
+  LET held == SelectSeq(WebDragOpen(s, this), LAMBDA x : x.kind = "file") IN WebSame(s, this, "files", "FileList", [files |-> [i \in DOMAIN held |-> held[i].data]])
 DataTransfer_get_items(s, this) == WebSame(s, this, "items", "DataTransferItemList", [transfer |-> this])
 WebDragOf(s, this) == O(s, this).slots.transfer
 DataTransferItemList_count(s, this) == Len(WebDragStore(s, WebDragOf(s, this)))
@@ -308,19 +309,20 @@ DataTransferItemList_add(s, this, a) ==
       type == IF isFile THEN O(s, a[1]).slots.mime ELSE WebLower(a[2].value)
       isKnown == ~isFile /\ \E i \in DOMAIN store : store[i].kind = "string" /\ store[i].type = type
       s1 == WebSetStore(s, transfer, Append(store, IF isFile THEN WebDragItem("file", type, a[1]) ELSE WebDragItem("string", type, a[1].value)))
-  IN IF isKnown THEN WebThrow(s, "NotSupportedError") ELSE DataTransferItemList_at(s1, this, Len(store))
+  IN IF WebDragMode(s, transfer) # "write" THEN Ok(s, Null) ELSE IF isKnown THEN WebThrow(s, "NotSupportedError") ELSE DataTransferItemList_at(s1, this, Len(store))
 DataTransferItemList_remove(s, this, a) ==
   LET transfer == WebDragOf(s, this)
       store == WebDragStore(s, transfer)
       at == NumToInt(a[1].value) + 1
-  IN Ok(IF at \in DOMAIN store THEN WebSetStore(s, transfer, SubSeq(store, 1, at - 1) \o SubSeq(store, at + 1, Len(store))) ELSE s, Undefined)
-DataTransferItemList_clear(s, this, a) == Ok(WebSetStore(s, WebDragOf(s, this), <<>>), Undefined)
+  IN IF WebDragMode(s, transfer) # "write" THEN WebThrow(s, "InvalidStateError") ELSE Ok(IF at \in DOMAIN store THEN WebSetStore(s, transfer, SubSeq(store, 1, at - 1) \o SubSeq(store, at + 1, Len(store))) ELSE s, Undefined)
+DataTransferItemList_clear(s, this, a) == Ok(IF WebDragMode(s, WebDragOf(s, this)) = "write" THEN WebSetStore(s, WebDragOf(s, this), <<>>) ELSE s, Undefined)
 WebDragFind(s, item) == SelectSeq(WebDragStore(s, WebDragOf(s, item)), LAMBDA x : x.object = item)
 DataTransferItem_get_kind(s, this) == LET found == WebDragFind(s, this) IN Ok(s, IF found = <<>> THEN EmptyStr ELSE IF found[1].kind = "file" THEN SV("file") ELSE SV("string"))
 DataTransferItem_get_type(s, this) == LET found == WebDragFind(s, this) IN Ok(s, IF found = <<>> THEN EmptyStr ELSE Str(found[1].type))
-DataTransferItem_getAsFile(s, this, a) == LET found == WebDragFind(s, this) IN Ok(s, IF found = <<>> THEN Null ELSE IF found[1].kind = "file" THEN found[1].data ELSE Null)
+WebDragRead(s, item) == IF WebDragMode(s, WebDragOf(s, item)) = "protected" THEN <<>> ELSE WebDragFind(s, item)
+DataTransferItem_getAsFile(s, this, a) == LET found == WebDragRead(s, this) IN Ok(s, IF found = <<>> THEN Null ELSE IF found[1].kind = "file" THEN found[1].data ELSE Null)
 DataTransferItem_getAsString(s, this, a) ==
-  LET found == WebDragFind(s, this)
+  LET found == WebDragRead(s, this)
       isText == found # <<>> /\ (IF found = <<>> THEN FALSE ELSE found[1].kind = "string")
   IN Ok(IF a[1] = Null \/ ~isText THEN s ELSE WebAddTimer(s, NumFromInt(0), [kind |-> "timer", handler |-> a[1], args |-> <<Str(found[1].data)>>, handle |-> 0, isRepeating |-> FALSE]).s, Undefined)
 
@@ -413,9 +415,17 @@ HTMLSelectElement_get_autocomplete(s, this) == Ok(s, Str(WebAutofill(s, this)))
 HTMLSelectElement_set_autocomplete(s, this, v) == WebSetText(s, this, N("autocomplete"), v.value)
 HTMLTextAreaElement_get_autocomplete(s, this) == Ok(s, Str(WebAutofill(s, this)))
 HTMLTextAreaElement_set_autocomplete(s, this, v) == WebSetText(s, this, N("autocomplete"), v.value)
-\* A picker needs a user's activation, which no script here has.
-HTMLInputElement_showPicker(s, this, a) == IF WebIsDisabled(s, this) \/ WebHasAttr(s, this, N("readonly")) THEN WebThrow(s, "InvalidStateError") ELSE WebThrow(s, "NotAllowedError")
-HTMLSelectElement_showPicker(s, this, a) == IF WebIsDisabled(s, this) THEN WebThrow(s, "InvalidStateError") ELSE WebThrow(s, "NotAllowedError")
+\* The pickers themselves are the host's, which shows none.
+WebShowPicker(s, control, isBarred) ==
+  LET id == WebPageOfNode(s, control)
+      isNear == NavSameOrigin(NavOriginAt(s, id), NavOriginAt(s, WebTopPage(s, id)))
+  IN IF WebIsDisabled(s, control) \/ isBarred THEN WebThrow(s, "InvalidStateError")
+     ELSE IF ~isNear /\ ~WebIsHtml(s, control, {N("input")}) THEN WebThrow(s, "SecurityError")
+     ELSE IF ~isNear /\ WebInputType(s, control) \notin {N("file"), N("color")} THEN WebThrow(s, "SecurityError")
+     ELSE IF ~UserIsActive(s, id) THEN WebThrow(s, "NotAllowedError")
+     ELSE IF WebIsHtml(s, control, {N("select")}) /\ ~WebIsRendered(s, control) THEN WebThrow(s, "NotSupportedError") ELSE Ok(UserConsume(s, id), Undefined)
+HTMLInputElement_showPicker(s, this, a) == WebShowPicker(s, this, WebHasAttr(s, this, N("readonly")))
+HTMLSelectElement_showPicker(s, this, a) == WebShowPicker(s, this, FALSE)
 
 \* The constructors Option, Image and Audio (§4.8.3, §4.8.9 and §4.10.10), whose new.target can be a subclass.
 WebFactory(s, nt, name, local) ==

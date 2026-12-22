@@ -187,7 +187,8 @@ const readColorWords = (data: CssData) =>
     .flatMap((type) => (type.syntax ?? "").toLowerCase().match(/[a-z]+/g) ?? [])
     .concat("transparent", "currentcolor");
 
-const MISSING_INITIALS = new Map([
+const GIVEN_INITIALS = new Map([
+  ["font-family", "serif"],
   ["column-width", "auto"],
   ["stop-color", "black"],
   ["stop-opacity", "1"],
@@ -259,9 +260,11 @@ const readShippedAttributes = () =>
     ),
   );
 
+const SINGLE_BROWSER_STYLES = ["overlay"];
+
 export const readStyleData = (): StyleData => {
   const data = readCssData();
-  const shipped = readShippedAttributes();
+  const shipped = readShippedAttributes().union(new Set(SINGLE_BROWSER_STYLES));
   const all = new Map(data.properties.map((property) => [property.name, property]));
   const supported = data.properties
     .filter((property) => property.styleDeclaration.some((attribute) => shipped.has(attribute)))
@@ -313,7 +316,7 @@ export const readStyleData = (): StyleData => {
     name: property.name,
     attributes: property.styleDeclaration,
     syntax: getSyntax(property),
-    initial: property.initial ?? MISSING_INITIALS.get(property.name) ?? "",
+    initial: GIVEN_INITIALS.get(property.name) ?? property.initial ?? "",
     isInherited: property.inherited === "yes",
     subs: getSubs(property.name),
     longhands: longhands.get(property.name) ?? [],

@@ -41,7 +41,7 @@ WebRunAborts(s, signal, algorithms) ==
   IF algorithms = <<>> THEN s ELSE
   LET algorithm == Head(algorithms)
   IN WebRunAborts(CASE algorithm.kind = "listener" -> WebRemoveListener(s, algorithm.target, algorithm.id)
-                       [] algorithm.kind = "closeWatcher" -> SetSlots(s, algorithm.watcher, [isActive |-> FALSE])
+                       [] algorithm.kind = "closeWatcher" -> CloseDrop(s, WebHomeOf(s, algorithm.watcher), <<"script", algorithm.watcher>>)
                        [] algorithm.kind = "fetch" -> FetchAborted(s, algorithm.cell, O(s, signal).slots.reason)
                        [] algorithm.kind = "post" -> PostAborted(s, algorithm, O(s, signal).slots.reason)
                        [] algorithm.kind = "lock" -> LockAborted(s, algorithm, O(s, signal).slots.reason)

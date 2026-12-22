@@ -1,4 +1,4 @@
-\* The top layer, popovers (HTML §6.12), dialogs (§4.11.4), close watchers (§6.9.4) and commands (§4.10.6). A document's
+\* The top layer, popovers (HTML §6.12), dialogs (§4.11.4) and commands (§4.10.6). A document's
 \* slot topLayer lists the elements in its top layer, and an element's popover state is in its slots isShowing,
 \* popoverMode ("auto", "hint" or "manual"), isHiding and lastFocus.
 WebTopLayer(s, doc) == WebSlotOr(s, doc, "topLayer", <<>>)
@@ -8,17 +8,17 @@ WebEnterTop(s, element) ==
   LET s1 == WebLeaveTop(s, element)
       doc == O(s, element).slots.doc
   IN SetWebState(SetSlots(s1, doc, [topLayer |-> Append(WebTopLayer(s1, doc), element)]), [hasOverlays |-> TRUE])
-\* Queues a toggle event, which takes the place of one that is waiting.
-WebQueueToggle(s, element, old, new, source) ==
-  LET waiting == WebSlotOr(s, element, "toggling", Absent)
+\* Queues a toggle event, which takes the place of one that is waiting in the element's slot tracker.
+WebQueueToggle(s, element, tracker, old, new, source) ==
+  LET waiting == WebSlotOr(s, element, tracker, Absent)
       from == IF waiting = Absent THEN old ELSE waiting.old
       id == IF waiting = Absent THEN 1 ELSE waiting.id + 1
-  IN WebAddTimer(SetSlots(s, element, [toggling |-> [id |-> id, old |-> from]]), NumFromInt(0),
-                 [kind |-> "toggling", element |-> element, id |-> id, old |-> from, new |-> new, source |-> source]).s
+  IN WebAddTimer(SetSlots(s, element, tracker :> [id |-> id, old |-> from]), NumFromInt(0),
+                 [kind |-> "toggling", element |-> element, tracker |-> tracker, id |-> id, old |-> from, new |-> new, source |-> source]).s
 WebRunToggling(s, task) ==
-  LET waiting == WebSlotOr(s, task.element, "toggling", Absent) IN
+  LET waiting == WebSlotOr(s, task.element, task.tracker, Absent) IN
   IF (IF waiting = Absent THEN TRUE ELSE waiting.id # task.id) THEN s
-  ELSE WebFireWith(SetSlots(s, task.element, [toggling |-> Absent]), task.element, "ToggleEvent", N("toggle"), [oldState |-> Str(task.old), newState |-> Str(task.new), source |-> task.source]).s
+  ELSE WebFireWith(SetSlots(s, task.element, task.tracker :> Absent), task.element, "ToggleEvent", N("toggle"), [oldState |-> Str(task.old), newState |-> Str(task.new), source |-> task.source]).s
 WebBeforeToggle(s, element, isOpening, source) ==
   WebFireWith(s, element, "ToggleEvent", N("beforetoggle"), [cancelable |-> Bool(isOpening), oldState |-> IF isOpening THEN SV("closed") ELSE SV("open"),
                                                               newState |-> IF isOpening THEN SV("open") ELSE SV("closed"), source |-> source])
@@ -76,9 +76,9 @@ WebHidePopover(s, element, refocuses, wantsEvents, throws, source) ==
       fits2 == WebPopoverFits(s4, element, TRUE, doc)
       s5 == IF fires THEN WebBeforeToggle(s4, element, FALSE, source).s ELSE s4
       fits3 == IF fires THEN WebPopoverFits(s5, element, TRUE, doc) ELSE "yes"
-      s6 == SetSlots(WebLeaveTop(s5, element), element, [trigger |-> Null, popoverMode |-> "none", isShowing |-> FALSE])
+      s6 == SetSlots(WebLeaveTop(CloseDrop(s5, WebPageOf(s5, doc), <<"popover", element>>), element), element, [trigger |-> Null, popoverMode |-> "none", isShowing |-> FALSE])
       s7 == IF element = WebSlotOr(s6, doc, "hintParent", Null) \/ WebShowingList(s6, doc, "hint") = <<>> THEN SetSlots(s6, doc, [hintParent |-> Null]) ELSE s6
-      s8 == IF fires THEN WebQueueToggle(s7, element, N("open"), N("closed"), source) ELSE s7
+      s8 == IF fires THEN WebQueueToggle(s7, element, "popoverToggle", N("open"), N("closed"), source) ELSE s7
       previous == WebSlotOr(s8, element, "lastFocus", Null)
       focused == WebFocusedOf(s8, element)
       isInside == focused # Null /\ WebIsIncludingAncestor(s8, element, focused)
@@ -87,7 +87,7 @@ WebHidePopover(s, element, refocuses, wantsEvents, throws, source) ==
        [] fits2 # "yes" -> WebPopoverEnd(Clean(s4), fits2, throws)
        [] fits3 # "yes" -> WebPopoverEnd(Clean(s5), fits3, throws)
        [] OTHER -> Ok(Clean(s9), Undefined)
-WebFocusBack(s, element) == WebInPage(s, WebPageOfNode(s, element), LAMBDA t : WebFocusOn(t, element, <<<<>>>>)).s
+WebFocusBack(s, element) == WebInPage(s, WebPageOfNode(s, element), LAMBDA t : WebFocusOn(t, element, <<[preventScroll |-> True]>>)).s
 WebShowPopover(s, element, throws, source) ==
   LET doc == O(s, element).slots.doc
       fits == WebPopoverFits(s, element, FALSE, Null)
@@ -104,7 +104,8 @@ WebShowPopover(s, element, throws, source) ==
       fits2 == IF ~isListed THEN "yes" ELSE IF WebPopoverState(s2, element) # type THEN "InvalidStateError" ELSE WebPopoverFits(s2, element, FALSE, doc)
       restores == isListed /\ WebShowingList(s2, doc, "auto") \o WebShowingList(s2, doc, "hint") = <<>>
       before == WebFocusedOf(s2, element)
-      s3 == WebEnterTop(SetSlots(s2, element, [lastFocus |-> Null, popoverMode |-> mode, trigger |-> source, isShowing |-> TRUE]), element)
+      watched == IF isListed THEN CloseStart(s2, WebPageOfNode(s2, element), <<"popover", element>>) ELSE s2
+      s3 == WebEnterTop(SetSlots(watched, element, [lastFocus |-> Null, popoverMode |-> mode, trigger |-> source, isShowing |-> TRUE]), element)
       s4 == IF mode = "hint" /\ above # Null /\ (IF above = Null THEN FALSE ELSE WebModeOf(s3, above) = "auto") THEN SetSlots(s3, doc, [hintParent |-> above]) ELSE s3
       s5 == WebPopoverFocus(s4, element)
       s6 == IF restores /\ WebPopoverState(s5, element) # "none" THEN SetSlots(s5, element, [lastFocus |-> before]) ELSE s5
@@ -113,11 +114,10 @@ WebShowPopover(s, element, throws, source) ==
        [] Val(fired) = False -> Ok(Clean(s1), Undefined)
        [] fits1 # "yes" -> WebPopoverEnd(Clean(s1), fits1, throws)
        [] fits2 # "yes" -> WebPopoverEnd(Clean(s2), fits2, throws)
-       [] OTHER -> Ok(WebQueueToggle(Clean(s6), element, N("closed"), N("open"), source), Undefined)
+       [] OTHER -> Ok(WebQueueToggle(Clean(s6), element, "popoverToggle", N("closed"), N("open"), source), Undefined)
 \* The element in another that an autofocus attribute asks to focus, or Null.
-WebAutofocused(s, element) ==
-  LET inside == IF WebShadowOf(s, element) = Null THEN element ELSE WebShadowOf(s, element)
-      found == SelectSeq(WebDescendants(s, inside), LAMBDA x : WebIs(s, x, "Element") /\ WebAttrAt(s, x, Null, N("autofocus")) # 0 /\ WebFocusArea(s, x) # Null)
+WebAutofocused(s, inside) ==
+  LET found == SelectSeq(WebDescendants(s, inside), LAMBDA x : WebIs(s, x, "Element") /\ WebAttrAt(s, x, Null, N("autofocus")) # 0 /\ WebFocusArea(s, x) # Null)
   IN IF found = <<>> THEN Null ELSE WebFocusArea(s, found[1])
 WebPopoverFocus(s, element) ==
   LET control == IF WebHasAttr(s, element, N("autofocus")) THEN element ELSE WebAutofocused(s, element) IN
@@ -137,7 +137,8 @@ HTMLElement_togglePopover(s, this, a) ==
 WebOverlaysRemoved(s, nodes) ==
   WebFold(LAMBDA acc, node : IF ~WebIs(acc, node, "HTMLElement") THEN acc
                              ELSE LET hidden == IF WebIsShowing(acc, node) THEN WebHidePopover(acc, node, FALSE, FALSE, FALSE, Null).s ELSE acc
-                                  IN IF WebIsModal(hidden, node) THEN SetSlots(WebLeaveTop(hidden, node), node, [isModal |-> FALSE]) ELSE hidden, s, nodes)
+                                      cleaned == DialogCleanUp(hidden, node)
+                                  IN IF WebIsModal(cleaned, node) THEN SetSlots(WebLeaveTop(cleaned, node), node, [isModal |-> FALSE]) ELSE cleaned, FullRemoved(s, nodes), nodes)
 WebPopoverChanged(s, element, old) ==
   LET State(text) == IF text = Absent THEN "none" ELSE IF WebLower(text) \in {<<>>, N("auto")} THEN "auto" ELSE IF WebLower(text) = N("hint") THEN "hint" ELSE "manual"
       now == WebPopoverState(s, element)
@@ -146,17 +147,22 @@ WebPopoverChanged(s, element, old) ==
 WebDropPopover(s, element) ==
   LET doc == O(s, element).slots.doc
       s1 == WebBeforeToggle(s, element, FALSE, Null).s
-      s2 == SetSlots(WebLeaveTop(s1, element), element, [trigger |-> Null, popoverMode |-> "none", isShowing |-> FALSE, lastFocus |-> Null])
-  IN WebQueueToggle(IF WebShowingList(s2, doc, "hint") = <<>> THEN SetSlots(s2, doc, [hintParent |-> Null]) ELSE s2, element, N("open"), N("closed"), Null)
+      s2 == SetSlots(WebLeaveTop(CloseDrop(s1, WebPageOf(s1, doc), <<"popover", element>>), element), element, [trigger |-> Null, popoverMode |-> "none", isShowing |-> FALSE, lastFocus |-> Null])
+  IN WebQueueToggle(IF WebShowingList(s2, doc, "hint") = <<>> THEN SetSlots(s2, doc, [hintParent |-> Null]) ELSE s2, element, "popoverToggle", N("open"), N("closed"), Null)
 
 \* Dialogs.
 WebTabIndex(s, element) == LET n == WebAttrOrAbsent(s, element, N("tabindex")) IN IF n = Absent THEN PosZero ELSE LET v == WebParseInteger(n) IN IF v = Absent THEN PosZero ELSE v
 WebDialogFocus(s, dialog) ==
   LET inside == IF WebShadowOf(s, dialog) = Null THEN dialog ELSE WebShadowOf(s, dialog)
-      areas == SelectSeq(WebDescendants(s, inside), LAMBDA x : WebIs(s, x, "Element") /\ WebFocusArea(s, x) # Null /\ ~NumLess(WebTabIndex(s, x), PosZero))
-      marked == WebAutofocused(s, dialog)
-      control == IF WebHasAttr(s, dialog, N("autofocus")) THEN dialog ELSE IF marked # Null THEN marked ELSE IF areas # <<>> THEN WebFocusArea(s, areas[1]) ELSE dialog
-  IN IF control = dialog THEN WebInPage(s, WebPageOfNode(s, dialog), LAMBDA t : [s |-> WebMoveFocus(t, dialog)]).s ELSE WebFocusBack(s, control)
+      Area(x) == IF ~WebIs(s, x, "Element") THEN Null ELSE IF WebDelegates(s, x) THEN WebFocusArea(s, x) ELSE IF NumLess(WebTabIndex(s, x), PosZero) THEN Null ELSE WebFocusArea(s, x)
+      areas == SelectSeq(WebDescendants(s, inside), LAMBDA x : Area(x) # Null)
+      marked == WebAutofocused(s, inside)
+      control == IF WebHasAttr(s, dialog, N("autofocus")) THEN dialog ELSE IF marked # Null THEN marked ELSE IF areas # <<>> THEN Area(areas[1]) ELSE dialog
+      id == WebPageOfNode(s, dialog)
+      isOff == id = 0 \/ WebIsInert(s, dialog) \/ WebIsBlocked(s, dialog) \/ ~WebIsRendered(s, dialog)
+      moved == IF control # dialog THEN WebFocusBack(s, control) ELSE IF isOff THEN s ELSE WebInPage(s, id, LAMBDA t : [s |-> WebMoveFocus(t, dialog)]).s
+      top == WebTopPage(s, id)
+  IN IF id = 0 THEN s ELSE IF ~NavSameOrigin(NavOriginAt(s, id), NavOriginAt(s, top)) THEN moved ELSE SetWebPageAt(moved, top, [autofocus |-> <<>>, isAutofocused |-> TRUE])
 WebIsOpen(s, element) == WebHasAttr(s, element, N("open"))
 WebOpenDialog(s, dialog, isModal, source) ==
   LET doc == O(s, dialog).slots.doc
@@ -164,7 +170,7 @@ WebOpenDialog(s, dialog, isModal, source) ==
       fired == WebBeforeToggle(s, dialog, TRUE, source)
       s1 == fired.s
       isStopped == Val(fired) = False \/ WebIsOpen(s1, dialog) \/ (isModal /\ (~WebIsConnected(s1, dialog) \/ WebIsShowing(s1, dialog)))
-      s2 == WebSetText(WebQueueToggle(s1, dialog, N("closed"), N("open"), source), dialog, N("open"), <<>>).s
+      s2 == WebSetText(WebQueueToggle(s1, dialog, "dialogToggle", N("closed"), N("open"), source), dialog, N("open"), <<>>).s
       s3 == IF isModal THEN WebEnterTop(SetSlots(s2, dialog, [isModal |-> TRUE]), dialog) ELSE s2
       s4 == SetSlots(s3, dialog, [lastFocus |-> WebFocusedOf(s3, dialog)])
       s5 == WebHideUntil(s4, doc, WebPopoverAbove(s4, dialog, Null), FALSE, TRUE)
@@ -176,19 +182,14 @@ HTMLDialogElement_show(s, this, a) == WebOpenDialog(s, this, FALSE, Null)
 HTMLDialogElement_showModal(s, this, a) == WebOpenDialog(s, this, TRUE, Null)
 WebCloseDialog(s, dialog, result, source) ==
   LET s1 == WebBeforeToggle(s, dialog, FALSE, source).s
-      s2 == WebDropAttr(WebQueueToggle(s1, dialog, N("open"), N("closed"), source), dialog, N("open")).s
+      s2 == WebDropAttr(WebQueueToggle(s1, dialog, "dialogToggle", N("open"), N("closed"), source), dialog, N("open")).s
       wasModal == WebIsModal(s2, dialog)
-      s3 == SetSlots(IF wasModal THEN WebLeaveTop(s2, dialog) ELSE s2, dialog, [isModal |-> FALSE, lastFocus |-> Null] @@ (IF result = Null THEN <<>> ELSE [returnValue |-> result]))
+      s3 == SetSlots(IF wasModal THEN WebLeaveTop(s2, dialog) ELSE s2, dialog, [isModal |-> FALSE, lastFocus |-> Null, askedResult |-> Null, askedSource |-> Null] @@ (IF result = Null THEN <<>> ELSE [returnValue |-> result]))
       previous == WebSlotOr(s2, dialog, "lastFocus", Null)
       focused == WebFocusedOf(s3, dialog)
       isBack == previous # Null /\ (wasModal \/ (focused # Null /\ WebIsIncludingAncestor(s3, dialog, focused)))
       s4 == IF isBack THEN WebFocusBack(s3, previous) ELSE s3
   IN IF ~WebIsOpen(s, dialog) THEN s ELSE IF ~WebIsOpen(s1, dialog) THEN s1 ELSE WebAddTimer(s4, NumFromInt(0), [kind |-> "event", target |-> dialog, iface |-> "Event", type |-> N("close"), init |-> <<>>]).s
-WebRequestClose(s, dialog, result, source) ==
-  LET fired == WebFireWith(SetSlots(s, dialog, [isCanceling |-> TRUE]), dialog, "Event", N("cancel"), [cancelable |-> True])
-      s1 == SetSlots(fired.s, dialog, [isCanceling |-> FALSE])
-  IN IF ~WebIsOpen(s, dialog) \/ ~WebIsConnected(s, dialog) \/ ~WebIsActive(s, O(s, dialog).slots.doc) \/ WebFlag(s, dialog, "isCanceling") THEN s
-     ELSE IF Val(fired) = False THEN s1 ELSE WebCloseDialog(s1, dialog, result, source)
 WebResultOf(a) == IF a[1] = Absent THEN Null ELSE a[1]
 HTMLDialogElement_close(s, this, a) == Ok(WebCloseDialog(s, this, WebResultOf(a), Null), Undefined)
 HTMLDialogElement_requestClose(s, this, a) == Ok(WebRequestClose(s, this, WebResultOf(a), Null), Undefined)
@@ -233,30 +234,34 @@ WebRunCommand(s, button, target) ==
        [] command = N("close") -> WebCloseDialog(fired.s, target, value, button)
        [] command = N("request-close") -> WebRequestClose(fired.s, target, value, button)
        [] OTHER -> IF WebIsOpen(fired.s, target) THEN fired.s ELSE WebOpenDialog(fired.s, target, TRUE, button).s
-WebRunPopoverTarget(s, button) ==
+WebRunPopoverTarget(s, button, from) ==
   LET target == WebReferred(s, button, N("popovertarget"))
       action == WebLower(WebAttrOf(s, button, N("popovertargetaction")))
       isShown == WebIsShowing(s, target)
   IN CASE target = Null -> s
+       [] WebIsIncludingAncestor(s, target, from) /\ target # button /\ WebIsIncludingAncestor(s, button, target) -> s
+       [] WebIsHtml(s, button, {N("input")}) /\ WebInputType(s, button) \notin {N("submit"), N("reset"), N("button"), N("image")} -> s
        [] ~WebIs(s, target, "HTMLElement") \/ WebPopoverState(s, target) = "none" -> s
        [] isShown /\ action # N("show") -> WebHidePopover(s, target, TRUE, TRUE, FALSE, button).s
        [] ~isShown /\ action # N("hide") -> WebShowPopover(s, target, FALSE, button).s
        [] OTHER -> s
-WebActivateTarget(s, button) ==
+WebActivateTarget(s, button, from) ==
   LET target == IF WebIsHtml(s, button, {N("button")}) THEN WebReferred(s, button, N("commandfor")) ELSE Null IN
-  IF target = Null THEN WebRunPopoverTarget(s, button) ELSE IF WebIs(s, target, "HTMLElement") THEN WebRunCommand(s, button, target) ELSE s
+  IF target = Null THEN WebRunPopoverTarget(s, button, from) ELSE IF WebIs(s, target, "HTMLElement") THEN WebRunCommand(s, button, target) ELSE s
 
-\* Close watchers of scripts, whose slot isActive ends at the first close.
-CloseWatcher_new(s, this, a) ==
-  LET signal == IF "signal" \in DOMAIN a[1] THEN a[1]["signal"] ELSE Null
-      isAborted == signal # Null /\ (IF signal = Null THEN FALSE ELSE WebIsAborted(s, signal))
-      s1 == SetSlots(s, this, [isActive |-> ~isAborted, isCanceling |-> FALSE])
-  IN IF ~WebIsActive(s, WebPage(s).document) THEN WebThrow(s, "InvalidStateError") ELSE Ok(IF signal = Null \/ isAborted THEN s1 ELSE WebAddAbort(s1, signal, [kind |-> "closeWatcher", watcher |-> this]), this)
-CloseWatcher_destroy(s, this, a) == Ok(SetSlots(s, this, [isActive |-> FALSE]), Undefined)
-CloseWatcher_close(s, this, a) ==
-  IF ~O(s, this).slots.isActive THEN Ok(s, Undefined) ELSE Ok(WebFire(SetSlots(s, this, [isActive |-> FALSE]), this, N("close")).s, Undefined)
-CloseWatcher_requestClose(s, this, a) ==
-  LET slots == O(s, this).slots
-      fired == WebFireWith(SetSlots(s, this, [isCanceling |-> TRUE]), this, "Event", N("cancel"), [cancelable |-> True])
-      s1 == SetSlots(fired.s, this, [isCanceling |-> FALSE])
-  IN IF ~slots.isActive \/ slots.isCanceling THEN Ok(s, Undefined) ELSE IF Val(fired) = False THEN Ok(s1, Undefined) ELSE CloseWatcher_close(s1, this, a)
+\* Opens what hides a node until it is found (HTML §6.5.4).
+WebReveal(s, target) ==
+  LET IsUntil(state, node) == IF WebIs(state, node, "HTMLElement") THEN WebLower(WebAttrOr(state, node, N("hidden"), <<>>)) = N("until-found") ELSE FALSE
+      IsFolded(node) ==
+        LET up == O(s, node).slots.parent IN
+        IF up = Null THEN FALSE ELSE WebIsHtml(s, up, {N("details")}) /\ ~WebHasAttr(s, up, N("open")) /\ node # WebHtmlFrom(s, O(s, up).slots.first, {N("summary")})
+      Above[node \in UNION {{target}, Range(WebFlatLine(s, target))}] ==
+        IF WebFlatParent(s, node) = Null THEN <<>>
+        ELSE (IF IsUntil(s, node) THEN <<<<node, TRUE>>>> ELSE <<>>) \o (IF IsFolded(node) THEN <<<<O(s, node).slots.parent, FALSE>>>> ELSE <<>>) \o Above[WebFlatParent(s, node)]
+      Open(acc, one) ==
+        LET fired == WebFireWith(acc.s, one[1], "Event", N("beforematch"), [bubbles |-> True]).s
+            isOff == ~WebIsConnected(acc.s, one[1]) \/ (IF one[2] THEN ~IsUntil(acc.s, one[1]) ELSE WebHasAttr(acc.s, one[1], N("open")))
+        IN IF acc.isOver \/ isOff THEN [acc EXCEPT !.isOver = TRUE] ELSE IF ~one[2] THEN [acc EXCEPT !.s = WebSetText(@, one[1], N("open"), <<>>).s]
+           ELSE IF ~WebIsConnected(fired, one[1]) \/ ~IsUntil(fired, one[1]) THEN [s |-> fired, isOver |-> TRUE] ELSE [acc EXCEPT !.s = WebDropAttr(fired, one[1], N("hidden")).s]
+  IN IF target = Null THEN s ELSE WebFold(Open, [s |-> s, isOver |-> FALSE], Above[target]).s
+WebFlatLine(s, node) == IF node = Null THEN <<>> ELSE <<node>> \o WebFlatLine(s, WebFlatParent(s, node))

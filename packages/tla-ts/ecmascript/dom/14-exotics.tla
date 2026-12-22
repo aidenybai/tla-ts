@@ -105,7 +105,7 @@ WebLikeNew(s, isMap) ==
 WebLikeBacking(s, this, isMap) ==
   LET made == WebLikeNew(s, isMap)
       kept == WebSlotOr(s, this, "backing", Absent)
-  IN IF kept # Absent THEN [s |-> s, v |-> kept] ELSE [s |-> SetSlots(made.s, this, [backing |-> made.v]), v |-> made.v]
+  IN IF WebIs(s, this, "FontFaceSet") THEN FontSetBacking(s, this) ELSE IF kept # Absent THEN [s |-> s, v |-> kept] ELSE [s |-> SetSlots(made.s, this, [backing |-> made.v]), v |-> made.v]
 WebLikeItems(s, this) ==
   LET kept == WebSlotOr(s, this, "backing", Absent) IN
   IF kept = Absent THEN <<>> ELSE SelectSeq(IF O(s, kept).class = "map" THEN MapData(s, kept) ELSE SetData(s, kept), LAMBDA one : one # Empty)

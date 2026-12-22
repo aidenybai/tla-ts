@@ -108,6 +108,34 @@ dialog:modal {
   max-width: calc(100% - 6px - 2em);
   max-height: calc(100% - 6px - 2em);
 }
+::backdrop {
+  position: fixed;
+  inset: 0;
+}
+:is(dialog:modal, [popover]:popover-open, :fullscreen) {
+  overlay: auto !important;
+}
+*|*:not(:root):fullscreen {
+  position: fixed !important;
+  inset: 0 !important;
+  margin: 0 !important;
+  box-sizing: border-box !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  width: 100% !important;
+  height: 100% !important;
+  transform: none !important;
+  object-fit: contain;
+}
+iframe:fullscreen {
+  border: none !important;
+  padding: 0 !important;
+}
+*|*:not(:root):fullscreen::backdrop {
+  background: black;
+}
 dialog::backdrop {
   background: rgba(0, 0, 0, 0.1);
 }
@@ -582,6 +610,39 @@ textarea {
 }
 input:not([type="file" i], [type="range" i], [type="checkbox" i], [type="radio" i]) {
   align-content: unsafe center;
+}
+input {
+  border: 2px inset ButtonBorder;
+  padding: 1px 2px;
+}
+textarea {
+  border: 1px solid ButtonBorder;
+  padding: 2px;
+}
+select {
+  border: 1px solid ButtonBorder;
+}
+button,
+input:is([type="reset" i], [type="button" i], [type="submit" i]) {
+  border: 2px outset ButtonBorder;
+  padding: 1px 6px;
+}
+input[type="color" i] {
+  border: 1px solid ButtonBorder;
+}
+input:is(
+  [type="hidden" i],
+  [type="image" i],
+  [type="file" i],
+  [type="range" i],
+  [type="checkbox" i],
+  [type="radio" i]
+) {
+  border: none;
+  padding: 0;
+}
+input:is([type="checkbox" i], [type="radio" i]) {
+  margin: 3px 3px 3px 4px;
 }
 button,
 ::file-selector-button,

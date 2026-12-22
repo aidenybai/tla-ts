@@ -64,6 +64,7 @@ WebInertDocument(s, doc) ==
 WebNewPlainElement(s, doc, ns, prefix, local) ==
   WebNewNode(IF ns # WebHtmlNamespace THEN s ELSE IF local \in WebNamers THEN SetWebState(s, [hasNamed |-> TRUE])
              ELSE IF local \in WebStateful THEN SetWebState(s, [hasForms |-> TRUE])
+             ELSE IF local = N("details") THEN SetWebState(s, [hasForms |-> TRUE])
              ELSE IF local = N("selectedcontent") THEN SetWebState(s, [hasForms |-> TRUE, hasMirrors |-> TRUE])
              ELSE IF local = N("base") THEN SetWebState(s, [hasBase |-> TRUE]) ELSE s, WebElementInterface(ns, local), doc,
              [ns |-> ns, prefix |-> prefix, local |-> local,
@@ -146,7 +147,7 @@ WebRemoveEach(s, nodes) == IF nodes = <<>> THEN s ELSE WebRemoveEach(WebRemove(s
 WebRemoveQuietly(s, node) ==
   LET parent == O(s, node).slots.parent
       s0 == IF WebState(s).hasFrames THEN WebCloseFrames(s, WebIncludingDescendants(s, node)) ELSE s
-      s1 == WebDropLink(WebFocusRemoved(WebBeforeRemove(s0, node), node), node)
+      s1 == WebDropLink(UserLeft(WebFocusRemoved(WebBeforeRemove(s0, node), node), node), node)
       s2 == IF WebState(s).hasForms \/ WebState(s).hasParserForm THEN WebControlsRemoved(s1, node, parent) ELSE s1
       s3 == WebStyleChanged(IF WebState(s2).hasShadows THEN WebSlotsRemoved(s2, node, parent) ELSE s2, parent)
       s4 == IF WebState(s3).definitions = <<>> THEN s3 ELSE IF WebIsConnected(s3, parent)
@@ -173,7 +174,7 @@ WebAdopt(s, node, doc) ==
   LET s1 == IF O(s, node).slots.parent = Null THEN s ELSE WebRemove(s, node)
       old == O(s1, node).slots.doc
       nodes == WebIncludingDescendants(s1, node)
-      s2 == WebSetDocuments(s1, nodes, doc)
+      s2 == CssForget(WebSetDocuments(s1, nodes, doc), nodes, doc)
   IN IF old = doc THEN s1 ELSE IF WebState(s2).definitions = <<>> THEN s2 ELSE WebCallbackEach(s2, nodes, "adoptedCallback", <<old, doc>>)
 WebInsert(s, node, parent, child) == WebInsertWith(s, node, parent, child, FALSE)
 WebInsertWith(s, node, parent, child, isSuppressed) ==
@@ -188,7 +189,7 @@ WebInsertWith(s, node, parent, child, isSuppressed) ==
       entered == ConcatMap(nodes, LAMBDA x : WebIncludingDescendants(s1, x))
       noted == IF WebState(s1).hasScoped THEN WebNoteScoped(s1, entered) ELSE s1
       met == IF WebState(s1).definitions = <<>> THEN noted ELSE WebCustomConnected(noted, entered)
-      s2 == WebConnect(met, entered)
+      s2 == WebConnectMarked(WebConnect(met, entered), entered)
   IN IF nodes = <<>> THEN s ELSE IF ~WebIsConnected(s1, parent) THEN s1
      ELSE IF WebIsScript(s1, parent) THEN WebConnect(WebConnectScript(met, parent), entered) ELSE WebStyleChanged(s2, parent)
 \* The steps of a style element whose text or children changed (HTML §4.2.6).
@@ -210,6 +211,7 @@ WebIsLoading(s, node) ==
 WebConnect(s, nodes) ==
   IF nodes = <<>> THEN s
   ELSE IF WebIsLoading(s, Head(nodes)) THEN WebStopWhere("a resource element that enters a document")
+  ELSE IF WebIs(s, Head(nodes), "ProcessingInstruction") THEN WebConnect(SheetInstruct(s, Head(nodes)), Tail(nodes))
   ELSE IF ~WebIs(s, Head(nodes), "Element") THEN WebConnect(s, Tail(nodes))
   ELSE IF CspIsHiding(s, Head(nodes)) THEN WebConnect(CspHide(s, Head(nodes)), nodes)
   ELSE IF WebIsHtml(s, Head(nodes), {N("meta")}) THEN WebConnect(CspMeta(s, Head(nodes)), Tail(nodes))
@@ -408,7 +410,7 @@ WebReplaceData(s, node, offset, count, data) ==
       s1 == WebQueueRecord(s, "characterData", node, [WebMutation EXCEPT !.old = Str(old)])
       s2 == SetSlots(s1, node, [data |-> SubSeq(old, 1, offset) \o data \o SubSeq(old, end + 1, Len(old))])
       parent == O(s, node).slots.parent
-      s3 == IF parent = Null THEN s2 ELSE WebStyleChanged(s2, parent)
+      s3 == IF parent = Null THEN s2 ELSE IF WebIs(s2, node, "ProcessingInstruction") THEN SheetInstruct(s2, node) ELSE WebStyleChanged(s2, parent)
   IN Ok(IF WebState(s2).ranges = <<>> THEN s3
         ELSE WebMoveRanges(s3, [kind |-> "data", node |-> node, parent |-> Absent, offset |-> offset, count |-> end - offset, length |-> Len(data)]), Undefined)
 WebSetData(s, node, data) == WebReplaceData(s, node, 0, Len(O(s, node).slots.data), data).s

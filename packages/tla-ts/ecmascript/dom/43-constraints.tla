@@ -212,7 +212,7 @@ WebIsIndeterminate(s, node) ==
     [] OTHER -> FALSE
 CssMatchesInput(s, name, node) ==
   CASE name \in {"valid", "invalid"} -> WebIsValidity(s, node, name = "valid")
-    [] name \in {"user-valid", "user-invalid"} -> FALSE
+    [] name \in {"user-valid", "user-invalid"} -> WebFlag(s, node, "isJudged") /\ WebIsValidity(s, node, name = "user-valid")
     [] name = "in-range" -> WebHasRange(s, node) /\ (IF WebHasRange(s, node) THEN WebFlaws(s, node) \cap {"rangeUnderflow", "rangeOverflow"} = {} ELSE FALSE)
     [] name = "out-of-range" -> WebHasRange(s, node) /\ (IF WebHasRange(s, node) THEN WebFlaws(s, node) \cap {"rangeUnderflow", "rangeOverflow"} # {} ELSE FALSE)
     [] name = "read-write" -> WebIsMutable(s, node)

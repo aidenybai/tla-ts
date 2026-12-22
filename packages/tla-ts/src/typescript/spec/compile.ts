@@ -6464,7 +6464,7 @@ export const compileToJsTla = (
       ? `LET w == ${tasks} IN IF ~IsAbrupt(w) /\\ IsPortListening(w.s) THEN Assert(FALSE, "tla-ts can't end a program whose MessagePort listens, which keeps Node running") ELSE w`
       : tasks;
   const run = isWeb
-    ? `RunProgram(s) == WebRunPage(SetWebState(s, [hostMessage |-> PageHostMessage, timeOrigin |-> PageTimeOrigin, random |-> PageRandomSeed]), ${getUnitsOf(model.web?.page.url ?? "")}, PageDocument)`
+    ? `RunProgram(s) == WebRunPage(WebHosted(s, PageHostMessage, PageTimeOrigin, PageRandomSeed, PageUserName), ${getUnitsOf(model.web?.page.url ?? "")}, PageDocument)`
     : files[0].kind === "module"
       ? `RunProgram(s) == LET h == ${hostImport} IN IF IsAbrupt(h) THEN h ELSE LET p == Program(h.s) IN IF IsAbrupt(p) THEN ExplainEntry(p, ${fileIds[0]}) ELSE LET j == RunJobs(p.s) IN IF IsAbrupt(j) THEN j ELSE IF Slots(j.s, Val(p)).state = "rejected" THEN ExplainEntry(Abrupt(j.s, Completion("throw", Slots(j.s, Val(p)).result, [kind |-> "module"])), ${fileIds[0]}) ELSE LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE LET t == ${getEnd("RunTasks(u.s)")} IN IF IsAbrupt(t) THEN t ELSE IF Slots(t.s, Val(p)).state = "pending" THEN LET e == ThrowError(t.s, "Error") IN [e EXCEPT !.c.target = [kind |-> "unsettled"]] ELSE t`
       : isModule

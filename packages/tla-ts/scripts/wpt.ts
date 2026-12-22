@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { isUtf8 } from "node:buffer";
 import { existsSync, readFileSync, statSync } from "node:fs";
+import { stripTypeScriptTypes } from "node:module";
 import { basename, extname, join, relative } from "node:path";
 import { TlaTypeScriptError } from "../src/errors";
 import { check } from "../src/parallel";
@@ -101,7 +102,7 @@ const getTestFile = (id: string) => {
 };
 const REPORT_SCRIPT = `
 setup({ output: 0, timeout_multiplier: 1, explicit_timeout: false, debug: false, message_events: ["completion"] });
-const closePage = window.close.bind(window);
+const act = window.tlaUser;
 add_completion_callback(function(tests, status) {
   window.__wptrunner_report = JSON.stringify({
     status: status.status,
@@ -110,7 +111,7 @@ add_completion_callback(function(tests, status) {
       return { name: test.name, status: test.status, message: test.message };
     }),
   });
-  closePage();
+  act({ kind: "quit" });
 });
 `;
 const REPORT_STEPS = foldNames(
@@ -227,7 +228,13 @@ const getWorkerScript = (path: string) => {
   ].join("\n");
 };
 
-const REPLACED_SCRIPTS = new Map([["resources/testharnessreport.js", REPORT_SCRIPT]]);
+const REPLACED_SCRIPTS = new Map([
+  ["resources/testharnessreport.js", REPORT_SCRIPT],
+  [
+    "resources/testdriver-vendor.js",
+    stripTypeScriptTypes(readFileSync(join(CONFORMANCE_DIRECTORY, "wpt-driver.ts"), "utf8")),
+  ],
+]);
 
 const suitePaths = existsSync(join(root, ".git"))
   ? new Set(
@@ -276,7 +283,7 @@ const readWholeResponse = (path: string, origin: string): PageResource => {
     url: `${origin}/${path}`,
     type: "",
     source: Buffer.from(rest.join("\n\n"), "latin1"),
-    status: Number(status),
+    status: Number(status ?? 0),
     statusText,
     headers: lines
       .map((header) => /^([^:]*):(.*)$/.exec(header))
@@ -546,6 +553,7 @@ const getPage = (address: string, learned: readonly PageResource[]): Page => {
     ],
     timeOrigin: Date.UTC(2026, 0, 1),
     randomSeed: 1,
+    userFunction: "tlaUser",
   };
 };
 
