@@ -127,11 +127,11 @@ const getStudyBody = (study: (typeof studies)[number], revision: string, commit:
     : `[${entry}](${revision}/${entry})`;
   const packageName = PACKAGES[study.name] ?? study.name;
   const release = `https://www.npmjs.com/package/${packageName}/v/${study.version}`;
-  const reproduction = `Running [${packageName}@${study.version}](${release}) in Node gave the same result.`;
+  const releaseLink = `See [${packageName}@${study.version}](${release}) on npm.`;
   return `
 ## The bug
 
-${study.example.includes("\n") && !study.example.includes("\`\`\`") ? `\`\`\`text\n${study.example}\n\`\`\`\n\n${reproduction}` : `${capitalize(study.example)} ${reproduction}`}
+${study.example.includes("\n") && !study.example.includes("```") ? `\`\`\`text\n${study.example}\n\`\`\`\n\n${releaseLink}` : `${capitalize(study.example)} ${releaseLink}`}
 
 ## The model
 

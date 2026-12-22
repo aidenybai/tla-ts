@@ -272560,7 +272560,7 @@ const STUDIES_61: NpmStudy[] = [
     summary:
       "`palette('#808080', { saturation: 100, lightness: 50, size: 2 })` returned `['#ff0000', '#ff0000']`. The second color should be cyan, `#00ffff`.",
     example:
-      "A chart needs two distinct series colors. The [palette options](https://github.com/gilbarbara/colorizr/blob/12655288859f75bc8608617ebd82d017356d1150/src/palette.ts#L18-L42) apply saturation and lightness to the base color before generating a [hue-rotated palette](https://github.com/gilbarbara/colorizr/blob/12655288859f75bc8608617ebd82d017356d1150/docs/src/content/docs/generators/palette.mdx#L1-L20). Adjusting gray gives red as the first swatch. The second swatch should sit 180 degrees away, as it does when you start with red.",
+      "A chart needs two distinct series colors. The [palette options](https://github.com/gilbarbara/colorizr/blob/12655288859f75bc8608617ebd82d017356d1150/src/palette.ts#L18-L42) apply saturation and lightness to the base color before generating a [hue-rotated palette](https://github.com/gilbarbara/colorizr/blob/12655288859f75bc8608617ebd82d017356d1150/docs/src/content/docs/generators/palette.mdx#L1-L20). Adjusting gray gives red as the first swatch. The second swatch should sit 180 degrees away, as it does when you start with red. Starting with gray gave two red swatches.",
     cause:
       "`palette` rotates the original gray before applying saturation. The intermediate hex color stays gray, so converting it back to HSL resets the hue to zero. When that intermediate color has zero saturation, the patch uses the base hue plus the rotation angle.",
     action: "grayBase()",
@@ -272590,7 +272590,7 @@ const STUDIES_61: NpmStudy[] = [
     summary:
       "`smooth({xVals: [0, 0, 9, 25], yVals: [3, 3, 0, 3], weights: [1, 1, 0, 1]})[2]` returned `0.75`. All three measurements with positive weight have value `3`.",
     example:
-      "A motion tracker reports position 3 twice at frame 0 and again at frame 25. To estimate frame 9, you insert a placeholder with weight zero. The [smoothing options](https://github.com/chdh/commons-math-interpolation/blob/380d2d5e09e91fa3ab56de38a07317ef700456d3/src/Loess.ts#L84-L124) allow repeated times and exclude the placeholder from the fit. The two nearest measurements have the same time, so the documented zero slope rule gives position 3.",
+      "A motion tracker reports position 3 twice at frame 0 and again at frame 25. To estimate frame 9, you insert a placeholder with weight zero. The [smoothing options](https://github.com/chdh/commons-math-interpolation/blob/380d2d5e09e91fa3ab56de38a07317ef700456d3/src/Loess.ts#L84-L124) allow repeated times and exclude the placeholder from the fit. The two nearest measurements have the same time, so the documented zero slope rule gives position 3. The fit returned 0.75 for frame 9.",
     cause:
       "LOESS subtracts two rounded quantities to estimate the variance of the sample times. Even when every time in the local fit is identical, the difference can exceed the squared accuracy threshold. Dividing by that difference creates a spurious slope. The patch uses a zero slope when the first and last times in the sorted interval match.",
     action: "frameNine()",
@@ -272780,7 +272780,7 @@ const STUDIES_61: NpmStudy[] = [
     expected: "1 1/2",
     invariant: "labelMatchesMeasurement",
     property:
-      "`twoPlaces` and `onePlace` format the same quantity with and without a trailing zero. `labelMatchesMeasurement` requires each label to equal `1 1/2`.",
+      "`twoPlaces` and `onePlace` format the same quantity with and without a trailing zero. `labelMatchesMeasurement` requires each label to equal `1 1/2`. TLA-ts counts distinct heap states. Two states can show the same values for `tested`, `result` and `expected`.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <twoPlaces>\n/\\ tested = TRUE\n/\\ result = "1 1/16"\n/\\ expected = "1 1/2"',
     states: 3,
@@ -272810,7 +272810,7 @@ const STUDIES_61: NpmStudy[] = [
     expected: "M0,1H4V3L4,4V2H0Z",
     invariant: "edgesFollowSamples",
     property:
-      "`steppedBand` uses a lower line and `flatBaseline` uses a fixed height. Each action records the SVG path. `edgesFollowSamples` checks the complete path against the expected coordinates for that baseline.",
+      "`steppedBand` uses a lower line and `flatBaseline` uses a fixed height. Each action records the SVG path. `edgesFollowSamples` checks the complete path against the expected coordinates for that baseline. TLA-ts counts distinct heap states. Two states can show the same values for `tested`, `result` and `expected`.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <steppedBand>\n/\\ tested = TRUE\n/\\ result = "M0,1H4V3L4,4H0V2Z"\n/\\ expected = "M0,1H4V3L4,4V2H0Z"',
     states: 4,
@@ -273018,7 +273018,7 @@ const STUDIES_61: NpmStudy[] = [
     summary:
       "Under Bun, `new Length(2, LengthUnit.METRE).max(300, LengthUnit.CENTIMETRE).metres` returned `2`. The longer piece measures `3` metres.",
     example:
-      "You have two boards, one 2 m long and the other 300 cm long. To find the longer board, you can [pass a length or a number and a unit](https://github.com/CJFulford/measurements-js/blob/84dddf24cb744c95d0252a7dbbc6030a8917fb9d/src/Measurements.ts#L822-L832) to `max`. Passing the second board as a `Length` gives 3 m. Passing its measurement as two arguments gives 2 m.",
+      "You have two boards, one 2 m long and the other 300 cm long. To find the longer board, you can [pass a length or a number and a unit](https://github.com/CJFulford/measurements-js/blob/84dddf24cb744c95d0252a7dbbc6030a8917fb9d/src/Measurements.ts#L822-L832) to `max`. Passing the second board as a `Length` gives 3 m. Passing its measurement as two arguments gives 2 m. Bun loads the npm release directly. Node needs a bundle here because the release imports `toNumber` by name from Lodash. Both runs give 2 m for the numeric call.",
     cause:
       "The numeric overload wraps the second measurement in a `Length` and calls `min`. The patch delegates to `max` instead. It fixes the same mistake in `LengthImmutable` and `AreaImmutable`.",
     action: "numberAndUnit()",
@@ -273027,7 +273027,7 @@ const STUDIES_61: NpmStudy[] = [
     expected: "3",
     invariant: "maximumInMetres",
     property:
-      "`numberAndUnit` passes 300 and the centimetre unit to `max`. `lengthObject` passes the same measurement as a `Length`. Both start at 2 m. `maximumInMetres` requires each result to be 3 m.",
+      "`numberAndUnit` passes 300 and the centimetre unit to `max`. `lengthObject` passes the same measurement as a `Length`. Both start at 2 m. `maximumInMetres` requires each result to be 3 m. The model uses `lodash-es` for the named imports.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <numberAndUnit>\n/\\ tested = TRUE\n/\\ result = "2"\n/\\ expected = "3"',
     states: 2,
@@ -273084,7 +273084,7 @@ const STUDIES_61: NpmStudy[] = [
     example:
       "The [supported coordinate formats](https://github.com/openAIP/openaip-coordinate-parser/blob/516f24b8ede480b0fe647275de92f24559926085/README.md#L155-L157) include degrees, minutes and seconds separated by colons. The [longitude tests](https://github.com/openAIP/openaip-coordinate-parser/blob/516f24b8ede480b0fe647275de92f24559926085/tests/dms-unsigned-delimited-format.test.ts#L13-L25) apply the minus sign to the full angle. The parser assigns the same longitude to survey points a quarter degree east and west of Greenwich.",
     cause:
-      "The parser converted the degrees to a number and checked whether it was below zero. Negative zero fails that comparison. Three formats allow a minus sign on the degrees field. The patch reads the sign from that field before converting it to a number.",
+      "The parser converted the degrees to a number and checked whether it was below zero. Negative zero fails that comparison. Three formats allow a minus sign on the degrees field. The patch uses the first character of the original degrees text to choose the hemisphere, even when the degree value is zero.",
     action: "westOfGreenwich()",
     observation: "result",
     actual: "0.25",
@@ -273115,7 +273115,7 @@ const STUDIES_61: NpmStudy[] = [
     example:
       "An accent above a letter curves from (0, -20) to (40, -20) with a control point at (20, 30). The [path documentation](https://github.com/opentypejs/opentype.js/blob/3d9b274507f1b0ea70d4724dabbcf0bbdd02d662/README.md#L513-L515) promises the smallest box containing the path. The midpoint lies at (20, 5), so a crop based on the reported box cuts off the entire arch. An earlier [proposal to use control points as bounds](https://github.com/opentypejs/opentype.js/pull/610) would include empty space up to y = 30.",
     cause:
-      "The [quadratic conversion](https://github.com/opentypejs/opentype.js/blob/3d9b274507f1b0ea70d4724dabbcf0bbdd02d662/src/bbox.mjs#L150-L156) introduces rounding when it represents the curve as a cubic. A coefficient in the derivative becomes about -1.42 × 10⁻¹⁴ instead of zero. The quadratic formula then subtracts two nearly equal numbers and returns zero for the root at 0.5. The patch solves the original linear derivative on each axis and evaluates each interior extremum directly.",
+      "The [quadratic conversion](https://github.com/opentypejs/opentype.js/blob/3d9b274507f1b0ea70d4724dabbcf0bbdd02d662/src/bbox.mjs#L150-L156) introduces rounding when it represents the curve as a cubic. A coefficient in the derivative becomes about -1.42 × 10⁻¹⁴ instead of zero. The quadratic formula then subtracts two nearly equal numbers and returns zero for the root at 0.5. The patch solves the original linear derivative on each axis and evaluates each interior extremum directly. With other control points, floating-point rounding can still shift a bound by a fraction of a pixel.",
     action: "lowArch()",
     observation: "result",
     actual: "-20",
@@ -273205,7 +273205,7 @@ const STUDIES_61: NpmStudy[] = [
     summary:
       '`evaluate(["9d", "9h", "8h", "7h", "6h"]).keyCards.isComboDraw` returned `["9h", "9d", "8h", "7h", "6h"]`. The nine of diamonds should come first.',
     example:
-      "A card viewer highlights the cards that contribute to a straight draw or a flush draw. The [key card rules](https://github.com/DarraghGeo/poker-extval/blob/3f345178dfa137e3061ce94da34abae0bcc0e9e9/README.md#L237-L251) preserve input order for equal ranks. The straight draw uses the first nine, the diamond. The flush draw uses the heart. The combined list includes both nines but puts the heart first.",
+      "A card viewer highlights the cards that contribute to a straight draw or a flush draw. The [key card rules](https://github.com/DarraghGeo/poker-extval/blob/3f345178dfa137e3061ce94da34abae0bcc0e9e9/README.md#L237-L251) preserve input order for equal ranks. The straight draw uses the first nine, the diamond. The flush draw uses the heart. The combined list includes both nines but puts the heart first. The npm example uses the `poker-rangeman` peer dependency.",
     cause:
       "The evaluator merges the flush cards before the straight cards. A stable rank sort preserves that merge order when ranks tie. The patch breaks ties with each card's position in the input.",
     action: "diamondFirst()",
@@ -273361,7 +273361,7 @@ const STUDIES_61: NpmStudy[] = [
     example:
       "A scene editor flattens a rotating assembly along X. The base and its arm each use the unit quaternion `(0, 0, 0.6, 0.8)`. Moving the tip to `(1, 2, 3)` sets its local X to `44387477927363620`. The [position setter](https://github.com/pandaGaume/geometry_ts/blob/d72fa3eeca1b5cebc895b49f26e3afe02636af52/src/pose.ts#L73-L87) must leave the tip untouched when its parent transform has no inverse. The [zero scale test](https://github.com/pandaGaume/geometry_ts/blob/d72fa3eeca1b5cebc895b49f26e3afe02636af52/tests/pose.test.ts#L106-L113) checks this with a single parent.",
     cause:
-      "A zero scale removes one dimension. Multiplying the two transforms introduces rounding error, so the computed determinant can be nonzero. The patch tracks zero scales while multiplying ancestor transforms and skips inversion when an ancestor has flattened the frame.",
+      "A zero scale removes one dimension. Multiplying the two transforms introduces rounding error, so the computed determinant can be nonzero. The patch checks for zero scale from the grandparent up and skips inversion if it finds one. A zero scale on the direct parent still produces a zero matrix column that `invert` rejects.",
     action: "flattenedBase()",
     observation: "result",
     actual: "true",
@@ -273469,37 +273469,6 @@ const STUDIES_61: NpmStudy[] = [
       "diff --git a/src/histogram.ts b/src/histogram.ts\nindex 4bd52b0..e1bb117 100644\n--- a/src/histogram.ts\n+++ b/src/histogram.ts\n@@ -101,12 +101,14 @@ export function histogram(data: Data, options?: HistogramOptions): string {\n         Math.min(Math.max(sLen(label), ...values.map(sLen)), maxColumnWidth);\n \n     const colWidthLabel = calcColLabelLength(headerLabel, labels);\n-    const colWidthMin = calcColLabelLength(headerMin, valuesToString(minValues));\n-    const colWidthMax = calcColLabelLength(headerMax, valuesToString(maxValues));\n-    const colWidthValue = calcColLabelLength(headerValue, valuesToString(values));\n+    const colWidthMin = showValues ? calcColLabelLength(headerMin, valuesToString(minValues)) : 0;\n+    const colWidthMax = showValues ? calcColLabelLength(headerMax, valuesToString(maxValues)) : 0;\n+    const colWidthValue = showValues ? calcColLabelLength(headerValue, valuesToString(values)) : 0;\n     const colWidths = [colWidthLabel, colWidthValue, colWidthMin, colWidthMax].filter((v) => v > 0);\n \n-    const maxBarWidth = width - colWidths.reduce((a, b) => a + b, 0) - colWidths.length * 3 + 2;\n+    const maxBarWidth = showValues\n+        ? width - colWidths.reduce((a, b) => a + b, 0) - colWidths.length * 3 + 2\n+        : width - colWidthLabel - 3;\n \n     const barValue = (value: number): number =>\n         (Math.max(Math.min(value, maxGraphValue), minGraphValue) - minGraphValue) / range;\n@@ -130,6 +132,7 @@ export function histogram(data: Data, options?: HistogramOptions): string {\n                       )\n                     : '';\n \n+        if (!showValues) return `${labelValue} ${vLine}${graphLine}${vLine}`;\n         const cols = [\n             formatColValue(valueToString(value), colWidthValue, true),\n             formatColValue(valueToString(minVal), colWidthMin, true),\n@@ -141,6 +144,12 @@ export function histogram(data: Data, options?: HistogramOptions): string {\n     function formatHeader(): string {\n         if (!headers) return '';\n         const label = formatColValue(headerLabel, colWidthLabel, false);\n+        if (!showValues) {\n+            return (\n+                `${label} ${vLine}${' '.repeat(maxBarWidth)}${vLine}\\n` +\n+                `${hLine.repeat(colWidthLabel + 1)}${cross}${hLine.repeat(maxBarWidth)}${cross}\\n`\n+            );\n+        }\n         const cols = [\n             formatColValue(headerValue, colWidthValue, true),\n             formatColValue(headerMin, colWidthMin, true),\n",
   },
   {
-    name: "ts-math-utils",
-    bundle: "browser",
-    entry: "src/index.ts",
-    version: "2.2.2",
-    slug: "ts-math-utils-chain-closed-outer-endpoint",
-    file: "src/intervalSet.ts",
-    line: 518,
-    project: "ts-math-utils",
-    title: "chainIntervals included an endpoint outside both input intervals",
-    summary:
-      'For `const set = new IntervalSet({ intervals: ["[1, 10)", "[3, 5]"], options: { mergeAddedInterval: false } })`, calling `set.chainIntervals()` left `set.toString()` equal to `"[1, 10]"`. It should stay `"[1, 10)"` after removing the nested interval.',
-    example:
-      "A video editor highlights seconds 1 through 10, excluding the frame at 10. A second highlight covers seconds 3 through 5, including the frame at 5. The [chaining tests](https://github.com/HiddenRiverLabs/ts-math-utils/blob/4f269bdd80d7100624b84dc049a9271056e12867/test/intervalSet.test.ts#L984-L995) require the longer interval to keep its upper endpoint. The [endpoint notation](https://github.com/HiddenRiverLabs/ts-math-utils/blob/4f269bdd80d7100624b84dc049a9271056e12867/src/interval.ts#L13-L22) makes the distinction visible. Chaining adds the frame at 10 even though neither highlight included it.",
-    cause:
-      "When chaining removes a contained interval, it combines the two upper endpoints' inclusion flags even when the endpoints differ. The patch removes that assignment. The containing interval already covers the entire interval being discarded.",
-    action: "closedInnerEnd()",
-    observation: "result",
-    actual: "[1, 10]",
-    expected: "[1, 10)",
-    invariant: "keepsOuterEnd",
-    property:
-      "`closedInnerEnd` and `openInnerEnd` chain the same outer interval with two versions of the inner interval. Each records the resulting notation. `keepsOuterEnd` requires the outer endpoint to stay open in both cases.",
-    trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <closedInnerEnd>\n/\\ tested = TRUE\n/\\ result = "[1, 10]"\n/\\ expected = "[1, 10)"',
-    states: 2,
-    model:
-      'import { IntervalSet } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const closedInnerEnd = () => {\n  const set = new IntervalSet({ intervals: ["[1, 10)", "[3, 5]"], options: { mergeAddedInterval: false } });\n  set.chainIntervals();\n  tested = true;\n  result = set.toString();\n  expected = "[1, 10)";\n};\n\nexport const openInnerEnd = () => {\n  const set = new IntervalSet({ intervals: ["[1, 10)", "[3, 5)"], options: { mergeAddedInterval: false } });\n  set.chainIntervals();\n  tested = true;\n  result = set.toString();\n  expected = "[1, 10)";\n};\n\nexport const keepsOuterEnd = () => !tested || result === expected;\n',
-    patch:
-      "diff --git a/src/intervalSet.ts b/src/intervalSet.ts\nindex 6115081..34718a3 100644\n--- a/src/intervalSet.ts\n+++ b/src/intervalSet.ts\n@@ -513,10 +513,6 @@ export class IntervalSet {\n           Interval.compareNumeric(next.max.number, current.max.number) < 0\n         ) {\n           intervals.splice(i + 1, 1);\n-          current.max = new IntervalNumber(\n-            current.max.number,\n-            current.max.isClosed || next.max.isClosed,\n-          );\n           this.removeIntervalInstance(next);\n           i--;\n         } else {\n",
-  },
-  {
     name: "ts-time-utils",
     bundle: "browser",
     version: "4.4.1",
@@ -273550,7 +273519,7 @@ const STUDIES_61: NpmStudy[] = [
     example:
       "A timer accepts a delay as either an existing span or a set of time fields. [TimeSpan implements TimeMeasurement](https://github.com/tsdotnet/date-time/blob/9982fa1dfadd999b0dbaed38b659e223f4ced278/src/TimeSpan.ts#L15-L21), which [TimeSpan.from accepts as input](https://github.com/tsdotnet/date-time/blob/9982fa1dfadd999b0dbaed38b659e223f4ced278/src/TimeSpan.ts#L98-L111). The [addition method](https://github.com/tsdotnet/date-time/blob/9982fa1dfadd999b0dbaed38b659e223f4ced278/src/TimeSpan.ts#L144-L161) reads an existing span as a single duration. The factory should preserve the same five seconds that [the tests equate to 5000 milliseconds](https://github.com/tsdotnet/date-time/blob/9982fa1dfadd999b0dbaed38b659e223f4ced278/tests/TimeSpan.test.ts#L94-L109).",
     cause:
-      "The factory sums fields as separate components. A span expresses the full duration in ticks, milliseconds, seconds, minutes, hours and days. Adding those six totals multiplies the duration by six. The patch returns an existing frozen span directly and keeps adding the components of plain objects.",
+      "The factory sums fields as separate components. A span expresses the full duration in ticks, milliseconds, seconds, minutes, hours and days. Adding those six totals multiplies the duration by six. The patch returns frozen instances of the same `TimeSpan` class directly. It still adds the components of plain objects.",
     action: "existingSpan()",
     observation: "result",
     actual: "30000",
@@ -273656,6 +273625,37 @@ const STUDIES_61: NpmStudy[] = [
       'import { mtsToMtsBytes } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const nearA = () => {\n  tested = true;\n  result = String(mtsToMtsBytes(68.99998));\n  expected = "69,0,0";\n};\n\nexport const oneStepBelow = () => {\n  tested = true;\n  result = String(mtsToMtsBytes(68.99994));\n  expected = "68,127,127";\n};\n\nexport const nearestTuning = () => !tested || result === expected;\n',
     patch:
       "diff --git a/src/conversion.ts b/src/conversion.ts\nindex 8655aaf..4adc84a 100644\n--- a/src/conversion.ts\n+++ b/src/conversion.ts\n@@ -92,13 +92,12 @@ export function mtsToMtsBytes(mtsValue: number): Uint8Array {\n   if (mtsValue <= 0) return new Uint8Array([0, 0, 0]);\n   if (mtsValue > 127.999878) return new Uint8Array([127, 127, 126]);\n \n-  const noteNumber = Math.trunc(mtsValue);\n-  const fine = Math.round(0x4000 * (mtsValue - noteNumber));\n+  const pitch = Math.round(0x4000 * mtsValue);\n \n   const data = new Uint8Array(3);\n-  data[0] = noteNumber;\n-  data[1] = (fine >> 7) & 0x7f;\n-  data[2] = fine & 0x7f;\n+  data[0] = pitch >> 14;\n+  data[1] = (pitch >> 7) & 0x7f;\n+  data[2] = pitch & 0x7f;\n   return data;\n }\n \n",
+  },
+  {
+    name: "jalali-date",
+    bundle: "browser",
+    entry: "src/jdate.js",
+    version: "1.6.0",
+    slug: "jalali-date-year-padding",
+    file: "src/helpers.js",
+    line: 73,
+    project: "JDate",
+    title: "JDate left leading zeros off Jalali years",
+    summary:
+      '`new JDate([999, 1, 1]).format("YYYY/MM/DD")` returned `999/01/01`. The four-digit year should give `0999/01/01`.',
+    example:
+      "An archive prints Jalali dates in columns. The [format table](https://github.com/arashm/JDate/blob/efaa0bc486c276ac60279bd5cb57a1c8f11485cc/README.md#L138-L155) specifies four digits for `YYYY` and `YYY`, and two for `YY`. The label for the first day of year 999 is one character shorter than the label for year 1000. The month and day already include leading zeros.",
+    cause:
+      "JDate converts the year to a string and takes its last two characters for `YY`. Neither operation adds missing zeros. The patch pads the year to the requested width with the zero from the selected numeral system.",
+    action: "threeDigitYear()",
+    observation: "result",
+    actual: "999/01/01",
+    expected: "0999/01/01",
+    invariant: "yearHasRequestedWidth",
+    property:
+      "`threeDigitYear` and `fourDigitYear` format the first day of years 999 and 1000. `shortYear` formats year 7 with `YY`. The `yearHasRequestedWidth` invariant compares each label with its expected text.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <threeDigitYear>\n/\\ tested = TRUE\n/\\ result = "999/01/01"\n/\\ expected = "0999/01/01"',
+    states: 4,
+    model:
+      'import JDate from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const threeDigitYear = () => {\n  tested = true;\n  result = new JDate([999, 1, 1]).format("YYYY/MM/DD");\n  expected = "0999/01/01";\n};\n\nexport const fourDigitYear = () => {\n  tested = true;\n  result = new JDate([1000, 1, 1]).format("YYYY/MM/DD");\n  expected = "1000/01/01";\n};\n\nexport const shortYear = () => {\n  tested = true;\n  result = new JDate([7, 1, 1]).format("YY");\n  expected = "07";\n};\n\nexport const yearHasRequestedWidth = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/helpers.js b/src/helpers.js\nindex 2bc6bf5..b0a2706 100644\n--- a/src/helpers.js\n+++ b/src/helpers.js\n@@ -61,6 +61,13 @@ const numeric = (resolve) => (date, config) => {\n   return config.persianNumerical ? toPersianDigits(value) : value;\n };\n \n+const yearToken = (width) => (date, config) => {\n+  const year = date.getFullYear();\n+  const value = width === 2 ? String(year).slice(-2) : String(year);\n+  const digits = config.persianNumerical ? toPersianDigits(value) : value;\n+  return year >= 0 ? digits.padStart(width, config.persianNumerical ? PERSIAN_DIGITS[0] : '0') : digits;\n+};\n+\n /*\n  * Every identifier `format` understands, resolved against a JDate instance and\n  * a resolved config. The name lists come from the config rather than straight\n@@ -70,9 +77,9 @@ const numeric = (resolve) => (date, config) => {\n  * plain Date one, so the day lists are indexed from Sunday.\n  */\n const TOKENS = {\n-  YYYY: numeric((date) => String(date.getFullYear())),\n-  YYY: numeric((date) => String(date.getFullYear())),\n-  YY: numeric((date) => String(date.getFullYear()).slice(-2)),\n+  YYYY: yearToken(4),\n+  YYY: yearToken(4),\n+  YY: yearToken(2),\n   M: numeric((date) => String(date.getMonth())),\n   MM: numeric((date) => zeroLeading(String(date.getMonth()))),\n   MMM: (date, config) => config.monthNames[date.getMonth() - 1],\n",
   },
 ];
 
