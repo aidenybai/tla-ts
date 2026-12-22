@@ -119,7 +119,7 @@ const getNodeBuiltins = (): NodeBuiltins | undefined => {
 };
 
 export const areModuleUnitsEnabled = (): boolean =>
-  globalThis.process?.env?.TLA_TS_NO_MODULE_UNITS !== "1";
+  globalThis.process?.env?.TLA_TS_MODULE_UNITS === "1";
 
 export const isDiskUnitCacheEnabled = (): boolean =>
   areModuleUnitsEnabled() && getDiskBuiltins() !== undefined;

@@ -505,6 +505,7 @@ export const WITHDRAWN_SLUGS = new Set([
   "luxon-split-cutoffs",
   "luxon-xor-endpoints",
   "luxon-zero-unit-products",
+  "markdown-calc-negated-comparison-stayed-logical",
   "markdown-it-reference-budget",
   "marked-blockquote-stack-overflow",
   "marked-disallowed-raw-html",
@@ -815,6 +816,7 @@ export const WITHDRAWN_SLUGS = new Set([
   "validator-leap-second",
   "validator-mobile-kn-national",
   "validator-postal-ie-unspaced",
+  "valtio",
   "valtio-date-clone",
   "valtio-intersection-order",
   "valtio-map-operand",
@@ -848,6 +850,7 @@ export const WITHDRAWN_SLUGS = new Set([
   "zod-strict-shape-keys",
   "zod-tuple",
   "zod-union-error-path",
+  "zrender-anchor-only-translation",
   "zrender-stroke-past-horizontal-endpoint",
   "zustand",
 ]);

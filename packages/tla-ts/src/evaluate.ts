@@ -3393,7 +3393,7 @@ const traceEvaluator =
     setTrace.callStack = callStack;
     try {
       const computed = evaluator(context);
-      const traced = getTracedValue(computed, environment);
+      const traced = callStack.isSourcing ? getTracedValue(computed, environment) : computed;
       // TLC's CallStackTool#eval hands out a new value for \cap and \, so their source never lands on an operand they return whole.
       const value =
         traced === computed &&
@@ -4809,6 +4809,15 @@ const evaluateUnreported = (coverage: Coverage, evaluator: Evaluator, context: C
   }
 };
 
+const isUniform = (body: Expression, pattern: BoundPattern, environment: Environment) => {
+  if (body.kind === "Number" || body.kind === "String") return true;
+  if (body.kind !== "Identifier" || environment.boundSubstitutions.references.has(body)) {
+    return false;
+  }
+  if (pattern.kind === "Name" && pattern.name === body.name) return true;
+  return !isLocallyResolved(body) && environment.variableIndex.has(body.name);
+};
+
 export const getFunctionBuilder = (
   expression: Expression & { kind: "FunctionConstruction" },
   environment: Environment,
@@ -4830,6 +4839,7 @@ export const getFunctionBuilder = (
   const bounds = expression.bounds;
   const bound = bounds[0];
   const isSingleName = bounds.length === 1 && bound.pattern.kind === "Name";
+  const isUniformBody = !coverage && isUniform(expression.body, bound.pattern, environment);
   const shouldStreamDomain = (domain: Value): domain is IntervalValue =>
     isBeyondSetBound(domain) &&
     ((!coverage && !isVaryingBody) || domain.high - domain.low >= MAXIMUM_ARRAY_LENGTH);
@@ -4842,7 +4852,8 @@ export const getFunctionBuilder = (
       getCardinality(domain);
       // TLC evaluates the body at each element of a domain too large to hold.
       if (shouldStreamDomain(domain)) {
-        forEachElement(domain, evaluateAt);
+        if (isUniformBody) evaluateAt(domain.low);
+        else forEachElement(domain, evaluateAt);
         // Deviation from TLC: toFcnRcd allocates the function before it evaluates the body and runs out of memory past the heap, where tla-ts keeps it lazy.
         return createLazy(domain, context);
       }
@@ -4915,7 +4926,7 @@ export const getFunctionBuilder = (
     try {
       return construct(domain, context);
     } catch (error) {
-      headFingerprint(callStack, expression, error, depth);
+      if (callStack.isSourcing) headFingerprint(callStack, expression, error, depth);
       throw error;
     }
   };
