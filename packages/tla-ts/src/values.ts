@@ -133,6 +133,7 @@ export interface FilteredSetValue extends LazySet {
   test: (element: Value, isMember: boolean) => boolean;
   isPassObserved?: true;
   startPass?: (isMaterialized: boolean) => FilterPass;
+  charges?: ChargeTable;
   source?: FilteredSetSource;
   enumerateCompiled?: () => SetValue | undefined;
 }
@@ -5286,6 +5287,9 @@ export const toChargedFiniteSet = (value: Value) => {
 // TLC's lazy sets convert and cache themselves to fingerprint or permute, so only the first conversion charges.
 export const convertAndCacheSet = (value: Value) => {
   const charged = getChargedSet(value);
+  if (typeof value === "object" && value.kind === "FilteredSet" && value.charges) {
+    drainChargedSet(value.charges, value, true);
+  }
   const set = charged ? toChargedSet(charged, true, toFiniteSet) : toFiniteSet(value);
   cacheSet(value);
   return set;
@@ -5918,7 +5922,9 @@ const isChargedBase = (charges: ChargeTable, value: Value) =>
     value.kind === "Subset" ||
     (value.kind === "SetOperation"
       ? isChargedOperation(charges, value)
-      : getChargedProduct(charges, value) !== undefined));
+      : value.kind === "Union"
+        ? isChargedUnion(charges, value)
+        : getChargedProduct(charges, value) !== undefined));
 
 const getChargedFilterNode = (charges: ChargeTable, value: FilteredSetValue) =>
   isCachedSet(value) || !isChargedBase(charges, value.base)
@@ -6813,7 +6819,9 @@ export const getCardinality = (
         ? toChargedSet(value, true, toCachedSet).elements.length
         : toCachedSet(value).elements.length;
     default:
-      if (charges && value.kind === "FilteredSet") drainChargedSet(charges, value, true);
+      if (value.kind === "FilteredSet" && value.charges) {
+        drainChargedSet(value.charges, value, true);
+      }
       markSortedSet(value);
       return toCachedSet(value).elements.length;
   }
