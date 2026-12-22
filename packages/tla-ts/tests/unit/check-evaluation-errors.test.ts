@@ -1847,6 +1847,18 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it("prints the frames of a filter that fails to fingerprint once in a spec with a string outside Latin-1, as TLC does", async () => {
+    const result = await check({
+      source:
+        '---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nV == x\nInit == x = {v \\in SUBSET {"日"} : 1 \\in v}\nNext == x\' = x\n====',
+      config: "INIT Init\nNEXT Next",
+    });
+    expect([formatFingerprintLines(result) ?? [], formatCallStackLines(result)]).toEqual([
+      [],
+      ["Line 5, column 9 to line 5, column 42 in M", "Line 5, column 35 to line 5, column 41 in M"],
+    ]);
+  });
+
   it("reports the failure of a VIEW on a successor that holds Nat, as TLCStateMut#fingerPrint evaluates the VIEW on the deep-normalized state", async () => {
     const result = await check({
       source:
