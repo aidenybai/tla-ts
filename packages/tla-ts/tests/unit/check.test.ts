@@ -19354,6 +19354,58 @@ Next == /\\ x = 0
 
   it.each([
     [
+      "{s \\in SUBSET {1, 2} : 1 \\in s}",
+      "[t \\in {s \\in y : TRUE} |-> 1] # <<>>",
+      [
+        "line 4, col 9 to line 4, col 43 of module M: 1",
+        "|line 4, col 13 to line 4, col 43 of module M: 1:9",
+        "||line 4, col 36 to line 4, col 42 of module M: 4",
+        "||line 4, col 20 to line 4, col 32 of module M: 1",
+      ],
+      [
+        "line 6, col 8 to line 6, col 44 of module M: 1",
+        "|line 6, col 8 to line 6, col 37 of module M: 1:2",
+        "||line 6, col 15 to line 6, col 30 of module M: 1:7",
+        "|||line 6, col 26 to line 6, col 29 of module M: 2",
+        "|||line 6, col 22 to line 6, col 22 of module M: 1",
+        "|line 6, col 41 to line 6, col 44 of module M: 1",
+      ],
+    ],
+    [
+      "{s \\in {1, 2} \\X {3, 4} : TRUE}",
+      "[t \\in SUBSET {s \\in y : TRUE} |-> 1] # <<>>",
+      [
+        "line 4, col 9 to line 4, col 43 of module M: 1",
+        "|line 4, col 13 to line 4, col 43 of module M: 1:13",
+        "||line 4, col 39 to line 4, col 42 of module M: 4",
+        "||line 4, col 20 to line 4, col 35 of module M: 1:8",
+        "|||line 4, col 20 to line 4, col 25 of module M: 1:3",
+        "|||line 4, col 30 to line 4, col 35 of module M: 1:7",
+      ],
+      [
+        "line 6, col 8 to line 6, col 51 of module M: 1",
+        "|line 6, col 8 to line 6, col 44 of module M: 1:16",
+        "||line 6, col 15 to line 6, col 37 of module M: 1",
+        "|||line 6, col 22 to line 6, col 37 of module M: 1:8",
+        "||||line 6, col 33 to line 6, col 36 of module M: 4",
+        "||||line 6, col 29 to line 6, col 29 of module M: 1",
+        "|line 6, col 48 to line 6, col 51 of module M: 1",
+      ],
+    ],
+  ])(
+    "charges y == %s once for each filter that %s converts to compare a function under coverage, as TLC does",
+    async (init, invariant, initLines, invariantLines) => {
+      const coverage = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers\nVARIABLE y\nInit == y = ${init}\nNext == UNCHANGED y\nInv == ${invariant}\n====`,
+        "INIT Init\nNEXT Next\nINVARIANT Inv",
+      );
+      expect(coverage?.[0]).toEqual(initLines);
+      expect(coverage?.at(-1)).toEqual(invariantLines);
+    },
+  );
+
+  it.each([
+    [
       "UNION UNION {{r \\in SUBSET {{1}, {2}} : r # {{2}}}}",
       [
         "line 5, col 9 to line 5, col 64 of module M: 2",
