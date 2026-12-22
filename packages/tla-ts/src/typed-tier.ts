@@ -95,6 +95,7 @@ import {
   type Environment,
   type Scope,
 } from "./evaluate";
+import { freeArray } from "./free-array";
 import { getContext } from "./search";
 import { forEachInitialState, hasBranches } from "./successors";
 import { createTypedWorkers, type TypedWorkers } from "./typed-tier-workers";
@@ -10889,11 +10890,6 @@ const getCodeInputs = (
     preimages,
     valueCount: program.plains.values.length,
   };
-};
-
-// Bun frees a dropped array only at its next collection, which a search that allocates little may not reach for gigabytes.
-const freeArray = (array: ArrayBufferView) => {
-  if (array.buffer instanceof ArrayBuffer) array.buffer.transfer(0);
 };
 
 const getTableCapacity = (mask: number) => (mask + 1) * TABLE_LOAD;
