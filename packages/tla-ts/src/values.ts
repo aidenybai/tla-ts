@@ -4739,7 +4739,7 @@ const getSortedSubsets = (base: Value[], costNode: number | undefined) => {
 const describeUnenumerableSubsetBase = (value: SubsetValue) =>
   `Attempted to compute the value of an expression of form\nSUBSET S, but S is a non-enumerable value:\n${prettyPrint(formatValue(value.base))}`;
 
-const getSubsetBaseSize = (
+export const getSubsetBaseSize = (
   value: SubsetValue,
   version: TlcVersion = isVersion174 ? "1.7.4" : "master",
   charges?: ChargeTable,
@@ -6076,6 +6076,9 @@ const isChargedEmpty = (charges: ChargeTable | undefined, value: Value): boolean
   sets?.pop();
   return isEmpty;
 };
+
+export const isChargedProductEmpty = (charges: ChargeTable, value: Value) =>
+  getChargedProduct(charges, value) === undefined ? undefined : isChargedEmpty(charges, value);
 
 const isEmptyLikeTlc = (charges: ChargeTable | undefined, value: Value) => {
   if (charges) {
