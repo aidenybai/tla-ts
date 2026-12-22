@@ -27,8 +27,9 @@ WebAttrChanged(changed, element, attr, old, value) ==
                  ELSE WebEnqueueCallback(controlled, element, "attributeChangedCallback", <<Str(attr.local), IF old = Absent THEN Null ELSE Str(old), value, attr.ns>>)
       noted == IF WebState(s).hasAssociated /\ attr.ns = Null THEN WebAssociatedChanged(reacted, element, attr.local) ELSE reacted
       shown == IF WebState(s).hasOverlays /\ attr.ns = Null /\ attr.local = N("popover") THEN WebPopoverChanged(noted, element, old) ELSE noted
-      s1 == IF WebState(s).hasShadows /\ attr.ns = Null THEN WebSlotAttrChanged(shown, element, attr.local) ELSE shown IN
-  IF attr.ns = Null /\ Len(attr.local) > 2 /\ SubSeq(attr.local, 1, 2) = N("on") /\ O(s, element).slots.ns = WebHtmlNamespace
+      fresh == IF attr.ns = Null /\ attr.local = N("nonce") THEN DropSlot(shown, element, "nonce") ELSE shown
+      s1 == IF WebState(s).hasShadows /\ attr.ns = Null THEN WebSlotAttrChanged(fresh, element, attr.local) ELSE fresh IN
+  IF attr.ns = Null /\ Len(attr.local) > 2 /\ SubSeq(attr.local, 1, 2) = N("on") /\ SubSeq(attr.local, 3, Len(attr.local)) \in WebHandlerNames /\ O(s, element).slots.ns = WebHtmlNamespace
   THEN WebHandlerSet(s1, element, SubSeq(attr.local, 3, Len(attr.local)), IF value = Null THEN Null ELSE [type |-> "raw", value |-> value.value]).s
   ELSE IF attr.ns = Null /\ WebIsHtml(s, element, {N("link")}) THEN WebLinkChanged(s1, element, attr.local, value)
   ELSE IF WebIsHtml(s, element, WebFramers) /\ attr.ns = Null THEN WebFrameChanged(s1, element, attr.local)

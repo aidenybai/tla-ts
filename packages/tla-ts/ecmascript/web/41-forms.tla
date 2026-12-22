@@ -104,7 +104,7 @@ WebSanitizeRange(s, node, units) ==
       isWhole == MathFloor(steps) = steps
   IN IF WebLower(step) = N("any") \/ isWhole \/ NumLess(high, low) THEN IF WebIsFloat(units) /\ clamped = value THEN units ELSE NumToString(clamped)
      ELSE LET near == NumAdd(base, NumMultiply(MathFloor(NumAdd(steps, NumDivide(NumFromInt(1), NumFromInt(2)))), used))
-          IN NumToString(IF NumLess(high, near) THEN NumSubtract(near, used) ELSE near)
+          IN NumToString(WebTidied(IF NumLess(high, near) THEN NumSubtract(near, used) ELSE near))
 \* The value sanitization algorithm.
 WebSanitize(s, node, type, units) ==
   LET OrEmpty(isValid) == IF isValid THEN units ELSE <<>> IN
@@ -127,7 +127,7 @@ WebSanitize(s, node, type, units) ==
 WebControlValue(s, node) == LET slots == O(s, node).slots IN IF "value" \in DOMAIN slots THEN slots.value ELSE WebSanitize(s, node, WebInputType(s, node), <<>>)
 WebSetControlValue(s, node, units) ==
   LET value == WebSanitize(s, node, WebInputType(s, node), units)
-      isMoved == WebControlValue(s, node) # value
+      isMoved == WebFlag(s, node, "isDirty") /\ WebControlValue(s, node) # value
   IN SetSlots(s, node, [value |-> value] @@ (IF isMoved THEN [selection |-> [start |-> Len(value), end |-> Len(value), direction |-> "none"]] ELSE <<>>))
 
 \* Checkedness, and radio button groups (§4.10.5.1.16).
@@ -157,7 +157,8 @@ WebInputChanged(s, node, local, old, value) ==
          IN IF before = after THEN s ELSE WebSettleRadio(SetSlots(s1, node, [value |-> WebSanitize(s1, node, after, WebHeld(s1, node))]), node)
     [] local = N("multiple") /\ WebInputType(s, node) = N("email") -> SetSlots(s, node, [value |-> WebSanitize(s, node, N("email"), WebHeld(s, node))])
     [] local \in {N("name"), N("form")} -> WebSettleRadio(IF local = N("form") THEN DropSlot(s, node, "parserForm") ELSE s, node)
-    [] local \in {N("min"), N("max"), N("step")} /\ WebInputType(s, node) = N("range") -> SetSlots(s, node, [value |-> WebSanitizeRange(s, node, WebHeld(s, node))])
+    [] local \in {N("min"), N("max"), N("step")} /\ WebInputType(s, node) = N("range") ->
+         SetSlots(s, node, [value |-> WebSanitizeRange(s, node, IF WebFlag(s, node, "isDirty") THEN WebHeld(s, node) ELSE WebAttrOf(s, node, N("value")))])
     [] OTHER -> s
 WebHeld(s, node) == LET slots == O(s, node).slots IN IF "value" \in DOMAIN slots THEN slots.value ELSE <<>>
 
@@ -180,30 +181,109 @@ WebDisplaySize(s, select) ==
   LET size == WebParseInteger(WebAttrOf(s, select, N("size"))) IN
   IF size # Absent /\ ~NumLess(size, PosZero) THEN size ELSE NumFromInt(IF WebIsMultiple(s, select) THEN 4 ELSE 1)
 WebSelected(s, select) == SelectSeq(WebOptions(s, select), LAMBDA x : WebFlag(s, x, "isSelected"))
-WebShowsSelected(s, select) == \E x \in Range(WebDescendants(s, select)) : WebIsHtml(s, x, {N("selectedcontent")})
+\* The selectedness setting algorithm.
 WebResetSelectedness(s, select) ==
   LET selected == WebSelected(s, select)
       enabled == SelectSeq(WebOptions(s, select), LAMBDA x : ~WebIsDisabled(s, x))
   IN CASE select = Null -> s
-       [] WebShowsSelected(s, select) -> WebStopWhere("a selectedcontent element")
        [] WebIsMultiple(s, select) -> s
        [] Len(selected) > 1 -> WebClearFlag(s, SubSeq(selected, 1, Len(selected) - 1), "isSelected")
        [] selected = <<>> /\ enabled # <<>> /\ WebDisplaySize(s, select) = NumFromInt(1) -> SetSlots(s, enabled[1], [isSelected |-> TRUE])
        [] OTHER -> s
+WebReselect(s, select, isForced) ==
+  LET s1 == WebResetSelectedness(s, select) IN
+  IF select = Null THEN s ELSE IF ~WebState(s).hasMirrors THEN s1 ELSE IF isForced \/ WebSelected(s1, select) # WebSelected(s, select) THEN WebUpdateMirrors(s1, select) ELSE s1
 WebSetSelected(s, option, isSelected) ==
   LET select == WebSelectOf(s, option)
       s1 == IF ~isSelected \/ select = Null \/ WebIsMultiple(s, select) THEN s ELSE WebClearFlag(s, WebSelected(s, select), "isSelected")
-  IN WebResetSelectedness(SetSlots(s1, option, [isSelected |-> isSelected]), select)
+  IN WebReselect(SetSlots(s1, option, [isSelected |-> isSelected]), select, TRUE)
 WebSelectChanged(s, select, local, old, value) ==
-  LET selected == WebSelected(s, select) IN
-  CASE local = N("multiple") /\ value = Absent /\ selected # <<>> -> WebResetSelectedness(WebClearFlag(s, Tail(selected), "isSelected"), select)
-    [] local = N("size") \/ (local = N("multiple") /\ (old = Absent) # (value = Absent)) -> WebResetSelectedness(s, select)
-    [] OTHER -> s
+  LET selected == WebSelected(s, select)
+      cleared == IF value = Absent /\ selected # <<>> THEN WebClearFlag(s, Tail(selected), "isSelected") ELSE s
+      s1 == WebReselect(cleared, select, TRUE)
+  IN CASE local = N("size") -> WebReselect(s, select, FALSE)
+       [] local # N("multiple") \/ (old = Absent) = (value = Absent) -> s
+       [] OTHER -> IF old = Absent THEN WebCloneOptions(s1, select) ELSE s1
 WebOptionChanged(s, option, local, old, value) ==
   CASE (old = Absent) = (value = Absent) -> s
     [] local = N("selected") -> IF WebFlag(s, option, "isSelectedDirty") THEN s ELSE WebSetSelected(s, option, value # Absent)
-    [] local = N("disabled") -> WebResetSelectedness(s, WebSelectOf(s, option))
+    [] local = N("disabled") -> WebReselect(s, WebSelectOf(s, option), FALSE)
     [] OTHER -> s
+\* An option's insertion, removing and moving steps. Its slot select is its cached nearest ancestor select, and placed the
+\* nodes that a selected option is inserted with, whose others lose their selectedness.
+WebOptionPlaced(s, option, placed, isQuiet) ==
+  LET old == WebSlotOr(s, option, "select", Null)
+      new == WebSelectOf(s, option)
+      isSelected == WebFlag(s, option, "isSelected")
+      others == IF new = Null \/ ~isSelected THEN <<>> ELSE IF WebIsMultiple(s, new) THEN <<>> ELSE SelectSeq(WebSelected(s, new), LAMBDA x : x \notin placed)
+      Step(acc, select) ==
+        LET s1 == WebResetSelectedness(acc, select) IN
+        IF ~WebState(s).hasMirrors \/ isQuiet THEN s1
+        ELSE IF isSelected \/ WebIsMultiple(s1, select) \/ WebSelected(s1, select) # WebSelected(acc, select) THEN WebQueueMirrors(s1, select) ELSE s1
+  IN IF old = new THEN s ELSE WebFold(Step, WebClearFlag(SetSlots(s, option, [select |-> new]), others, "isSelected"), SelectSeq(<<old, new>>, LAMBDA x : x # Null))
+WebOptionsPlaced(s, nodes, placed, isQuiet) ==
+  WebFold(LAMBDA acc, option : WebOptionPlaced(acc, option, placed, isQuiet), s, SelectSeq(nodes, LAMBDA x : WebIsHtml(s, x, {N("option")})))
+
+\* The selectedcontent elements that show a select element's selected option, or all of its options where it takes several
+\* (§4.10.18). An agent's hasMirrors is TRUE once it has made one. A clone of an option has the slot source.
+WebMirrorSelect(s, mirror) == WebMirrorUp(s, O(s, mirror).slots.parent, Null)
+WebMirrorUp(s, node, select) ==
+  CASE node = Null -> select
+    [] WebIsHtml(s, node, {N("select")}) -> IF select = Null THEN WebMirrorUp(s, O(s, node).slots.parent, node) ELSE Absent
+    [] WebIsHtml(s, node, {N("option"), N("selectedcontent")}) -> Absent
+    [] OTHER -> WebMirrorUp(s, O(s, node).slots.parent, select)
+WebMirrors(s, select) == SelectSeq(WebDescendants(s, select), LAMBDA x : WebIsHtml(s, x, {N("selectedcontent")}) /\ WebMirrorSelect(s, x) \notin {Absent, Null})
+WebQueueMirrors(s, select) ==
+  LET isWaiting == \/ WebIsMultiple(s, select) /\ WebFlag(s, select, "isParsing")
+                   \/ WebFlag(s, select, "isMirrorPending") \/ ~\E x \in Range(WebDescendants(s, select)) : WebIsHtml(s, x, {N("selectedcontent")})
+  IN IF isWaiting THEN s ELSE EnqueueJob(SetSlots(s, select, [isMirrorPending |-> TRUE]), [kind |-> "mirrors", select |-> select])
+WebPerformMirrors(s, select) ==
+  IF ~WebFlag(s, select, "isMirrorPending") THEN s ELSE IF WebIsMultiple(s, select) THEN WebCloneOptions(s, select) ELSE WebUpdateMirrors(s, select)
+WebUpdateMirrors(s, select) ==
+  LET mirrors == WebMirrors(s, select)
+      Sync(acc, clone) ==
+        LET source == WebSlotOr(acc, clone, "source", Null) IN IF source = Null THEN acc ELSE SetSlots(acc, clone, [isSelected |-> WebFlag(acc, source, "isSelected")])
+      Refresh(acc, mirror) == WebFold(Sync, acc, WebChildren(acc, mirror))
+      Show(acc, mirror) ==
+        LET selected == WebSelected(acc, select)
+            fragment == WebNewNode(acc, "DocumentFragment", O(acc, mirror).slots.doc, [host |-> Null])
+            filled == WebCloneContent(fragment.s, selected[1], fragment.v)
+        IN IF WebMirrorSelect(acc, mirror) \in {Absent, Null} THEN acc ELSE IF selected = <<>> THEN WebReplaceAll(acc, Null, mirror) ELSE WebReplaceAll(filled, fragment.v, mirror)
+  IN IF ~WebState(s).hasMirrors THEN s ELSE IF WebIsMultiple(s, select) THEN WebFold(Refresh, s, mirrors) ELSE WebFold(Show, SetSlots(s, select, [isMirrorPending |-> FALSE]), mirrors)
+WebCloneOptions(s, select) ==
+  LET s1 == SetSlots(s, select, [isMirrorPending |-> FALSE])
+      Copy(acc, option) ==
+        LET copy == WebClone(acc.s, option, O(acc.s, option).slots.doc, FALSE, Null, Null)
+            marked == SetSlots(copy.s, copy.v, [source |-> option, isSelected |-> WebFlag(acc.s, option, "isSelected")])
+        IN [s |-> WebInsert(WebCloneContent(marked, option, copy.v), copy.v, acc.v, Null), v |-> acc.v]
+      Show(acc, mirror) ==
+        LET fragment == WebNewNode(acc, "DocumentFragment", O(acc, mirror).slots.doc, [host |-> Null])
+            filled == WebFold(Copy, [s |-> fragment.s, v |-> fragment.v], WebOptions(acc, select))
+        IN WebReplaceAll(filled.s, fragment.v, mirror)
+  IN IF ~WebState(s).hasMirrors THEN s ELSE IF WebFlag(s, select, "isParsing") THEN s1 ELSE WebFold(Show, s1, WebMirrors(s1, select))
+WebIsUnmirrored(s, node) ==
+  \/ WebIsHtml(s, node, {N("script"), N("frame"), N("iframe"), N("embed"), N("object")})
+  \/ WebIs(s, node, "Element") /\ O(s, node).slots.ns = HtmlNamespaces.svg /\ O(s, node).slots.local = N("script")
+WebCloneContent(s, option, target) ==
+  LET s1 == WebCloneEach(s, SelectSeq(WebChildren(s, option), LAMBDA x : ~WebIsUnmirrored(s, x)), O(s, option).slots.doc, target, Null)
+      Drop(acc, node) == IF O(acc, node).slots.parent = Null THEN acc ELSE WebRemoveQuietly(acc, node)
+  IN WebFold(Drop, s1, SelectSeq(WebDescendants(s1, target), LAMBDA x : WebIsUnmirrored(s1, x)))
+\* The steps of nodes that enter a document, after which its select elements show what is selected.
+WebMirrorsConnected(s, node) ==
+  LET select == IF WebIsHtml(s, node, {N("option")}) THEN WebSlotOr(s, node, "select", Null) ELSE WebMirrorSelect(s, node) IN
+  IF select \in {Null, Absent} THEN s ELSE IF WebIsHtml(s, node, {N("option")}) /\ WebIsMultiple(s, select) THEN s ELSE WebPerformMirrors(s, select)
+WebMirrorPlaced(s, mirror) ==
+  LET select == WebMirrorSelect(s, mirror) IN IF select \in {Null, Absent} \/ ~WebIsConnected(s, mirror) THEN s ELSE WebQueueMirrors(s, select)
+\* The children parsed steps of the elements that the parser pops.
+WebParsedEach(s, elements) ==
+  LET Step(acc, element) ==
+        LET select == WebSlotOr(acc, element, "select", Null) IN
+        CASE WebIsHtml(acc, element, {N("select")}) ->
+               LET s1 == SetSlots(acc, element, [isParsing |-> FALSE]) IN IF WebIsMultiple(acc, element) THEN WebCloneOptions(s1, element) ELSE s1
+          [] WebIsHtml(acc, element, {N("option")}) /\ WebFlag(acc, element, "isSelected") /\ select # Null ->
+               IF WebIsMultiple(acc, select) THEN acc ELSE WebUpdateMirrors(acc, select)
+          [] OTHER -> acc
+  IN WebFold(Step, s, elements)
 \* A form control's attribute change steps, with its old and new values, each Absent for none.
 WebControlChanged(s, node, local, old, value) ==
   CASE WebIsHtml(s, node, {N("input")}) -> WebInputChanged(s, node, local, old, value)
@@ -213,20 +293,33 @@ WebControlChanged(s, node, local, old, value) ==
     [] WebIsHtml(s, node, WebListed) /\ local = N("form") -> DropSlot(s, node, "parserForm")
     [] OTHER -> s
 \* The insertion steps of nodes, and the removing steps of nodes that parent held.
-WebControlsInserted(s, nodes) ==
+WebControlsInserted(s, nodes) == WebControlsPlaced(s, nodes, Range(nodes))
+WebControlsPlaced(s, nodes, placed) ==
   IF nodes = <<>> THEN s ELSE
   LET node == Head(nodes)
-      s1 == CASE ~WebIsHtml(s, node, WebStateful) -> IF WebState(s).hasAssociated THEN WebNoteEach(s, <<node>>) ELSE s
-              [] WebIsHtml(s, node, {N("option")}) ->
-                   IF WebFlag(s, node, "isSelected") THEN WebSetSelected(s, node, TRUE) ELSE WebResetSelectedness(s, WebSelectOf(s, node))
+      s1 == CASE ~WebIsHtml(s, node, WebStateful) ->
+                   LET noted == IF WebState(s).hasAssociated THEN WebNoteEach(s, <<node>>) ELSE s IN
+                   IF WebState(s).hasMirrors /\ WebIsHtml(s, node, {N("selectedcontent")}) THEN WebMirrorPlaced(noted, node) ELSE noted
+              [] WebIsHtml(s, node, {N("option")}) -> WebOptionPlaced(s, node, placed, ~WebIsConnected(s, node))
               [] OTHER -> WebSettleRadio(s, node)
-  IN WebControlsInserted(s1, Tail(nodes))
+  IN WebControlsPlaced(s1, Tail(nodes), placed)
 WebControlsRemoved(s, node, parent) ==
   LET nodes == WebInclusiveDescendants(s, node)
       s1 == IF WebState(s).hasParserForm THEN WebDissociate(s, nodes) ELSE s
       s2 == IF WebState(s1).hasAssociated THEN WebNoteEach(WebNoteEach(s1, nodes), WebInclusiveDescendants(s1, WebRoot(s1, parent))) ELSE s1
-      select == IF WebIsHtml(s, parent, {N("select")}) THEN parent ELSE WebAncestor(s, parent, {N("select")})
-  IN IF select = Null \/ ~\E x \in Range(nodes) : WebIsHtml(s, x, {N("option")}) THEN s2 ELSE WebResetSelectedness(s2, select)
+  IN WebOptionsPlaced(s2, nodes, {}, FALSE)
+WebControlsMoved(s, node) ==
+  LET nodes == WebInclusiveDescendants(s, node)
+      Settle(acc, x) ==
+        CASE WebIsHtml(acc, x, {N("selectedcontent")}) -> WebMirrorPlaced(acc, x)
+          [] WebIsHtml(acc, x, {N("option")}) ->
+               LET select == WebSelectOf(acc, x)
+                   isReordered == select # Null /\ select = WebSlotOr(acc, x, "select", Null) /\ select \notin Range(nodes)
+               IN IF ~isReordered THEN WebOptionPlaced(acc, x, {x}, FALSE) ELSE IF WebState(acc).hasMirrors /\ WebIsMultiple(acc, select) THEN WebQueueMirrors(acc, select) ELSE acc
+          [] OTHER -> WebSettleRadio(acc, x)
+      parsed == IF WebState(s).hasParserForm THEN WebDissociate(s, nodes) ELSE s
+      s1 == WebFold(Settle, parsed, nodes)
+  IN IF WebState(s1).hasAssociated THEN WebNoteEach(s1, nodes) ELSE s1
 \* The cloning steps of a control, which copy its state.
 WebCloneState(s, node, copy) ==
   LET slots == O(s, node).slots
@@ -242,7 +335,7 @@ WebResetEach(s, nodes) ==
                    LET s2 == SetSlots(s, node, [isDirty |-> FALSE, isCheckedDirty |-> FALSE,
                                                 value |-> WebSanitize(s, node, WebInputType(s, node), WebAttrOf(s, node, N("value")))])
                    IN WebSetChecked(s2, node, WebHasAttr(s, node, N("checked")))
-              [] WebIsHtml(s, node, {N("select")}) -> WebResetSelectedness(WebResetOptions(s, options), node)
+              [] WebIsHtml(s, node, {N("select")}) -> WebReselect(WebResetOptions(s, options), node, TRUE)
               [] WebIsHtml(s, node, {N("textarea")}) -> SetSlots(DropSlot(s, node, "value"), node, [isDirty |-> FALSE])
               [] WebIsHtml(s, node, {N("output")}) -> WebOutputReset(s, node)
               [] WebIsListed(s, node) /\ ~WebIsHtml(s, node, WebListed) -> WebEnqueueCallback(s, node, "formResetCallback", <<>>)
@@ -332,7 +425,7 @@ HTMLInputElement_get_value(s, this) ==
                  [] OTHER -> N("on")))
 HTMLInputElement_set_value(s, this, v) ==
   LET mode == WebValueMode(WebInputType(s, this)) IN
-  CASE mode = "value" -> Ok(SetSlots(WebSetControlValue(s, this, v.value), this, [isDirty |-> TRUE]), Undefined)
+  CASE mode = "value" -> Ok(WebSetControlValue(SetSlots(s, this, [isDirty |-> TRUE]), this, v.value), Undefined)
     [] mode = "filename" -> IF v = EmptyStr THEN Ok(s, Undefined) ELSE WebThrow(s, "InvalidStateError")
     [] OTHER -> WebSetText(s, this, N("value"), v.value)
 HTMLInputElement_get_checked(s, this) == Ok(s, Bool(WebFlag(s, this, "isChecked")))
@@ -363,7 +456,7 @@ WebOptionText(s, node) ==
   LET texts == SelectSeq(WebDescendants(s, node), LAMBDA x : WebIs(s, x, "Text") /\ ~WebIsInScript(s, O(s, x).slots.parent, node))
   IN WebJoined(WebSplit(ConcatMap(texts, LAMBDA x : O(s, x).slots.data), 1, 1, <<>>))
 WebIsInScript(s, node, root) ==
-  node # root /\ (WebIsHtml(s, node, {N("script")}) \/ (O(s, node).slots.ns = HtmlNamespaces.svg /\ O(s, node).slots.local = N("script"))
+  node # root /\ (WebIsHtml(s, node, {N("script"), N("img")}) \/ (O(s, node).slots.ns = HtmlNamespaces.svg /\ O(s, node).slots.local = N("script"))
                   \/ WebIsInScript(s, O(s, node).slots.parent, root))
 WebOptionValue(s, node) == LET text == WebAttrOrAbsent(s, node, N("value")) IN IF text = Absent THEN WebOptionText(s, node) ELSE text
 HTMLOptionElement_get_text(s, this) == Ok(s, Str(WebOptionText(s, this)))
@@ -391,8 +484,7 @@ HTMLSelectElement_get_selectedIndex(s, this) ==
 \* Selects the first of a select element's options that passes a test, or none.
 WebPick(s, select, found) ==
   LET s1 == WebClearFlag(s, WebSelected(s, select), "isSelected") IN
-  IF WebShowsSelected(s, select) THEN WebStopWhere("a selectedcontent element")
-  ELSE Ok(IF found = <<>> THEN s1 ELSE SetSlots(s1, found[1], [isSelected |-> TRUE, isSelectedDirty |-> TRUE]), Undefined)
+  Ok(WebUpdateMirrors(IF found = <<>> THEN s1 ELSE SetSlots(s1, found[1], [isSelected |-> TRUE, isSelectedDirty |-> TRUE]), select), Undefined)
 HTMLSelectElement_set_selectedIndex(s, this, v) ==
   LET options == WebOptions(s, this) IN WebPick(s, this, SelectSeq(options, LAMBDA x : IntV(WebIndexIn(options, x) - 1) = v))
 HTMLSelectElement_get_value(s, this) == LET selected == WebSelected(s, this) IN Ok(s, Str(IF selected = <<>> THEN <<>> ELSE WebOptionValue(s, selected[1])))
@@ -497,7 +589,9 @@ WebCanceledActivate(s, target) ==
             ELSE SetSlots(s, target, [isChecked |-> was.radio = Null /\ was.isChecked])
        [] OTHER -> s
 WebButtonType(s, node) ==
-  LET type == WebLower(WebAttrOf(s, node, N("type"))) IN IF type \in {N("button"), N("reset")} THEN type ELSE N("submit")
+  LET type == WebLower(WebAttrOf(s, node, N("type")))
+      isPlain == WebHasAttr(s, node, N("command")) \/ WebHasAttr(s, node, N("commandfor")) \/ WebIsHtml(s, O(s, node).slots.parent, {N("select")})
+  IN IF type \in {N("button"), N("reset"), N("submit")} THEN type ELSE IF isPlain THEN N("button") ELSE N("submit")
 WebActivate(s, target, event) ==
   LET isInput == WebIsHtml(s, target, {N("input")})
       type == IF isInput THEN WebInputType(s, target) ELSE WebButtonType(s, target)
@@ -511,10 +605,10 @@ WebActivate(s, target, event) ==
        [] isInput /\ type \in {N("checkbox"), N("radio")} ->
             IF WebIsConnected(s, target) THEN WebFireWith(changed, target, "Event", N("change"), [bubbles |-> True]).s ELSE s
        [] WebIsDisabled(s, target) \/ ~isActive -> s
+       [] form # Null /\ type \in {N("submit"), N("image")} -> WebSubmit(s, form, target)
+       [] form # Null /\ type = N("reset") -> HTMLFormElement_reset(s, form, <<>>).s
+       [] form # Null /\ ~isInput /\ WebLower(WebAttrOf(s, target, N("type"))) # N("button") -> s
        [] \E name \in {N("popovertarget"), N("commandfor"), N("command")} : WebHasAttr(s, target, name) -> WebActivateTarget(s, target)
-       [] form = Null -> s
-       [] type \in {N("submit"), N("image")} -> WebSubmit(s, form, target)
-       [] type = N("reset") -> HTMLFormElement_reset(s, form, <<>>).s
        [] OTHER -> s
 WebFollow(s, link) ==
   LET url == WebEncodingParse(s, O(s, link).slots.doc, WebAttrOf(s, link, N("href"))) IN
@@ -529,7 +623,7 @@ WebIsInteractive(s, node, label) ==
 WebActivateLabel(s, label, event) ==
   LET control == WebLabeled(s, label)
       target == O(s, event).slots.target
-  IN IF control = Null \/ (WebIsNode(s, target) /\ WebIsInteractive(s, target, label)) THEN s ELSE WebClick(s, control)
+  IN IF control = Null \/ (WebIsNode(s, target) /\ WebIsInteractive(s, target, label)) \/ WebIsDisabled(s, control) THEN s ELSE WebClick(s, control, TRUE)
 WebActivateSummary(s, summary) ==
   LET details == O(s, summary).slots.parent IN
   IF \/ details = Null \/ ~WebIsHtml(s, details, {N("details")}) \/ WebHtmlFrom(s, O(s, details).slots.first, {N("summary")}) # summary THEN s
@@ -554,12 +648,14 @@ HTMLFormElement_requestSubmit(s, this, a) ==
        [] OTHER -> Ok(WebSubmit(s, this, submitter), Undefined)
 
 \* Clicks (§6.2 and UI Events).
-WebClick(s, element) ==
+WebClick(s, element, isTrusted) ==
   LET s1 == SetSlots(s, element, [isClicking |-> TRUE])
-      fired == WebFireWith(s1, element, "PointerEvent", N("click"), [bubbles |-> True, cancelable |-> True, composed |-> True, view |-> Intrinsic(s, "GlobalObject")])
+      fields == [bubbles |-> True, cancelable |-> True, composed |-> True, view |-> Intrinsic(s, "GlobalObject")]
+      fired == WebInPage(s1, WebPageOfNode(s1, element), LAMBDA t :
+                 LET e == WebCreateEvent(t, "PointerEvent", N("click"), fields) IN WebDispatch(SetSlots(e.s, e.v, [isTrusted |-> isTrusted]), e.v, element, FALSE))
   IN IF WebFlag(s, element, "isClicking") THEN s ELSE SetSlots(fired.s, element, [isClicking |-> FALSE])
 HTMLElement_click(s, this, a) ==
-  Ok(IF WebIsHtml(s, this, WebCanDisable \ {N("optgroup"), N("option")}) /\ WebIsDisabled(s, this) THEN s ELSE WebClick(s, this), Undefined)
+  Ok(IF WebIsHtml(s, this, WebCanDisable \ {N("optgroup"), N("option")}) /\ WebIsDisabled(s, this) THEN s ELSE WebClick(s, this, FALSE), Undefined)
 
 \* Constraint validation (§4.10.20), for the constraints that a script's own values can break.
 WebIsBarred(s, node) ==
@@ -574,7 +670,7 @@ WebIsMissing(s, node) ==
   LET type == WebInputType(s, node)
       group == <<node>> \o WebRadioGroup(s, node)
       selected == WebSelected(s, node)
-      isPlaceholder == WebOptions(s, node)[1] = selected[1] /\ WebOptionValue(s, selected[1]) = <<>> /\ O(s, selected[1]).slots.parent = node
+      isPlaceholder == WebOptions(s, node)[1] = selected[1] /\ WebOptionValue(s, selected[1]) = <<>> /\ WebAncestor(s, selected[1], {N("select"), N("optgroup")}) = node
                        /\ ~WebIsMultiple(s, node) /\ WebDisplaySize(s, node) = NumFromInt(1)
       isRequired == WebHasAttr(s, node, N("required"))
       isMutable == ~WebIsDisabled(s, node) /\ ~WebHasAttr(s, node, N("readonly"))

@@ -117,18 +117,26 @@ CssAtRule(in, name, prelude, text, body, ctx) ==
        [] name = N("view-transition") -> IF prelude = <<>> THEN CssRuleOf("view-transition", [block |-> Descriptors("@view-transition")]) ELSE Absent
        [] name = N("color-profile") -> IF isNamed THEN CssRuleOf("color-profile", [name |-> ts[1].v, block |-> Descriptors("@color-profile")]) ELSE Absent
        [] OTHER -> Absent
-CssImport(url, rest, ctx) ==
-  LET isLayered == rest # <<>> /\ (CssIsWord(rest, 1, N("layer")) \/ (rest[1].t = "function" /\ WebLower(rest[1].v) = N("layer")))
-      layer == IF ~isLayered THEN Absent ELSE IF rest[1].t = "ident" THEN <<>> ELSE CssLayerName(CssNoSpace(rest[1].args))
-      after == IF isLayered THEN CssTrim(Tail(rest)) ELSE rest
-      isBroken == isLayered /\ layer = Absent
-      isTested == ~isBroken /\ after # <<>> /\ after[1].t = "function" /\ WebLower(after[1].v) = N("supports")
-      args == CssTrim(after[1].args)
+\* The conditions of an import in any order: each may come once, and what fits none starts its media queries.
+CssImportParts(ts, ctx, acc) ==
+  LET first == ts[1]
+      word == IF first.t \in {"ident", "function"} THEN WebLower(first.v) ELSE <<>>
+      args == IF first.t = "function" THEN CssTrim(first.args) ELSE <<>>
+      layer == IF first.t = "ident" THEN <<>> ELSE CssLayerName(args)
+      scope == IF args = <<>> \/ (IF args = <<>> THEN TRUE ELSE args[1].t = "block") THEN CssScopeOf(CssNoSpace(args), ctx) ELSE CssScopeOf(<<[t |-> "block", v |-> 40, args |-> args]>>, ctx)
       declared == CssDeclaration(args, CssRawText(args))
       query == IF declared # Absent THEN <<[t |-> "block", v |-> 40, args |-> args]>> ELSE args
-      media == IF isTested THEN CssTrim(Tail(after)) ELSE after
-  IN CssRuleOf("import", [url |-> url, layer |-> layer, media |-> CssMediaQueries(IF isBroken THEN rest ELSE media),
-                          supports |-> IF isTested THEN CssRawText(args) ELSE Absent, isMet |-> IF isTested THEN CssSupports(query, ctx) = TRUE ELSE TRUE])
+      Next(fields) == CssImportParts(CssTrim(Tail(ts)), ctx, fields @@ acc)
+  IN CASE ts = <<>> -> [acc EXCEPT !.media = ts]
+       [] word = N("layer") /\ acc.layer = Absent /\ layer # Absent -> Next([layer |-> layer])
+       [] word = N("scope") /\ acc.scope = Absent /\ scope # Absent -> Next([scope |-> scope])
+       [] word = N("supports") /\ acc.supports = Absent /\ first.t = "function" -> Next([supports |-> CssRawText(args), isMet |-> CssSupports(query, ctx) = TRUE])
+       [] OTHER -> [acc EXCEPT !.media = ts]
+CssScopeText(scope) == (IF scope.from = <<>> THEN <<>> ELSE N(" (") \o CssSelectorText(scope.from) \o <<41>>) \o (IF scope.to = <<>> THEN <<>> ELSE N(" to (") \o CssSelectorText(scope.to) \o <<41>>)
+CssTrimUnits(units) == IF units # <<>> /\ units[1] = 32 THEN Tail(units) ELSE units
+CssImport(url, rest, ctx) ==
+  LET parts == CssImportParts(rest, ctx, [layer |-> Absent, scope |-> Absent, supports |-> Absent, isMet |-> TRUE, media |-> <<>>])
+  IN CssRuleOf("import", [parts EXCEPT !.media = CssMediaQueries(@)] @@ [url |-> url])
 CssScopeOf(ts, ctx) ==
   LET list(block, isRelative) == CssList(CssTrim(block.args), [isReal |-> TRUE, isInHas |-> FALSE, isRelative |-> isRelative, names |-> ctx.names])
       isStarted == ts # <<>> /\ ts[1].t = "block"
@@ -641,9 +649,9 @@ CssRuleText(s, rule) ==
        [] slots.k = "container" -> CssBraced(N("@container ") \o slots.text, texts)
        [] slots.k = "layer" -> CssBraced(IF name = <<>> THEN N("@layer") ELSE N("@layer ") \o CssLayerText(name), texts)
        [] slots.k = "layers" -> N("@layer ") \o SvgJoin([i \in DOMAIN slots.names |-> CssLayerText(slots.names[i])], N(", ")) \o <<59>>
-       [] slots.k = "scope" -> CssBraced(N("@scope") \o (IF slots.from = <<>> THEN <<>> ELSE N(" (") \o CssSelectorText(slots.from) \o <<41>>) \o (IF slots.to = <<>> THEN <<>> ELSE N(" to (") \o CssSelectorText(slots.to) \o <<41>>), texts)
+       [] slots.k = "scope" -> CssBraced(N("@scope") \o CssScopeText(slots), texts)
        [] slots.k = "starting" -> CssBraced(N("@starting-style"), texts)
-       [] slots.k = "import" -> N("@import url(") \o CssStringText(slots.url) \o <<41>> \o layer \o (IF slots.supports = Absent THEN <<>> ELSE N(" supports(") \o slots.supports \o <<41>>) \o (IF slots.media = <<>> THEN <<>> ELSE <<32>> \o CssMediaText(slots.media)) \o <<59>>
+       [] slots.k = "import" -> N("@import url(") \o CssStringText(slots.url) \o <<41>> \o layer \o (IF slots.scope = Absent THEN <<>> ELSE N(" scope(") \o CssTrimUnits(CssScopeText(slots.scope)) \o <<41>>) \o (IF slots.supports = Absent THEN <<>> ELSE N(" supports(") \o slots.supports \o <<41>>) \o (IF slots.media = <<>> THEN <<>> ELSE <<32>> \o CssMediaText(slots.media)) \o <<59>>
        [] slots.k = "namespace" -> N("@namespace ") \o (IF slots.prefix = <<>> THEN <<>> ELSE CssIdentText(slots.prefix) \o <<32>>) \o N("url(") \o CssStringText(slots.url) \o N(");")
        [] slots.k = "keyframes" -> N("@keyframes ") \o frame \o N(" { ") \o ConcatMap(texts, LAMBDA text : <<10, 32, 32>> \o text) \o <<10, 125>>
        [] slots.k = "keyframe" -> Simple(CssKeysText(slots.keys))

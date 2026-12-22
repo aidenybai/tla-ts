@@ -120,7 +120,7 @@ import {
   LEARN_EVAL,
   type LearnedSource,
 } from "./eval-code";
-import { getInlineEntries, getPageDefinitions, getPageScripts, type Page } from "./page";
+import { getInlineEntries, getPageDefinitions, getPageHandlers, getPageScripts, type Page } from "./page";
 import { getHostIntl, getIntlAnswer, serializeFileLiterals } from "./intl";
 import { suspendDefinitions } from "./suspend";
 import { getLeastLengths, isStoredNumbers } from "./least-length";
@@ -6199,6 +6199,7 @@ export const compileToJsTla = (
             kind: "agent" as const,
             source: script.source,
           })),
+          ...(model.web === undefined ? [] : getPageHandlers(model.web.page)),
         ],
         model.web !== undefined,
       ),

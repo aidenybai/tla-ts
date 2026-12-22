@@ -135,7 +135,7 @@ WebSelectText(s, node, from, to, direction) ==
       s3 == WebAddTimer(SetSlots(s2, node, [isChanging |-> TRUE]), NumFromInt(0), [kind |-> "selectionChanged", element |-> node]).s
   IN IF next = WebSelectionOf(s, node) THEN s1 ELSE IF WebFlag(s, node, "isChanging") THEN s2 ELSE s3
 WebDirectionOf(units) == IF units = N("backward") THEN "backward" ELSE IF units = N("forward") THEN "forward" ELSE "none"
-WebTextOffset(v) == IF v \in {Null, Absent} THEN 0 ELSE NumToInt(v.value)
+WebTextOffset(v) == IF v \in {Null, Absent} THEN 0 ELSE IF NumLess(NumFromInt(2147483647), v.value) THEN 2147483647 ELSE NumToInt(v.value)
 WebGetSelection(s, node, v) == Ok(s, IF WebCanSelect(s, node) THEN v ELSE Null)
 WebSetSelection(s, node, from, to, direction) == IF WebCanSelect(s, node) THEN Ok(WebSelectText(s, node, from, to, direction), Undefined) ELSE WebThrow(s, "InvalidStateError")
 WebSetStart(s, node, v) ==

@@ -2899,7 +2899,7 @@ const HOST_PATCHES = [
   {
     name: "FunctionBuiltin",
     from: "Ok(s, Str(slots.sourceText))",
-    to: "Ok(s, Str(SourceUnits(slots.sourceText)))",
+    to: "Ok(s, Str(IF Len(slots.sourceText) = 3 THEN SourceUnits(slots.sourceText) ELSE slots.sourceText))",
   },
 ];
 

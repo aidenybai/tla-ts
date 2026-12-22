@@ -1,5 +1,5 @@
 import type { CodeDefinition } from "./code-tree";
-import type { AgentEntry } from "./eval-code";
+import type { AgentEntry, LearnedSource } from "./eval-code";
 import { getUnitsOf } from "./units";
 
 export interface PageResource {
@@ -43,6 +43,44 @@ export const getPageScripts = (page: Page): PageScript[] => [
   ...getInlineScripts(page).map((source) => ({ url: page.url, source })),
   ...page.resources.filter(isScript),
 ];
+
+const HANDLER_RE = /\son([a-z]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/gi;
+
+const decodeAttribute = (text: string) =>
+  text
+    .replaceAll("&quot;", '"')
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&amp;", "&");
+
+const getMarkupHandlers = (markup: string): LearnedSource[] => {
+  const text = markup.replaceAll(/\r\n?/g, "\n").replaceAll(/<script\b[^>]*>[^]*?<\/script/gi, "");
+  const scopeCounts = /<form\b/i.test(text) ? [2, 3] : [2];
+  return [...text.matchAll(HANDLER_RE)].flatMap((match) => {
+    const name = `on${match[1].toLowerCase()}`;
+    const body = decodeAttribute(match[2] ?? match[3] ?? match[4]);
+    const isWindows = /<(?:body|frameset)\b[^>]*$/i.test(text.slice(0, match.index));
+    return [...scopeCounts, ...(isWindows ? [0] : [])].map((count) => {
+      const scopes = Array.from({ length: count }, (_value, index) => `with (arguments[${index}]) `);
+      const params =
+        count === 0 && name === "onerror" ? "event, source, lineno, colno, error" : "event";
+      return {
+        kind: "function",
+        key: {
+          kind: "normal",
+          params: "",
+          body: `${scopes.join("")}return {${name}: function (${params}) {\n${body}\n}}.${name}`,
+        },
+      };
+    });
+  });
+};
+
+/** The event handler attributes of a page's markup, compiled ahead so that none restarts the check. */
+export const getPageHandlers = (page: Page) =>
+  [page, ...page.resources.filter((resource) => resource.type === "text/html")].flatMap(
+    (document) => getMarkupHandlers(document.source),
+  );
 
 /** The scripts that a page runs by their text and not by their URL. */
 export const getInlineEntries = (page: Page, entries: readonly AgentEntry[]) => {

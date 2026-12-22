@@ -405,7 +405,9 @@ WebIsDisabled(s, node) ==
   CASE ~WebIsHtml(s, node, WebCanDisable) /\ ~WebIsListed(s, node) -> FALSE
     [] WebIsHtml(s, node, {N("object"), N("output")}) -> FALSE
     [] WebAttrAt(s, node, Null, N("disabled")) # 0 -> TRUE
-    [] WebIsHtml(s, node, {N("option")}) -> parent # Null /\ WebIsHtml(s, parent, {N("optgroup")}) /\ WebAttrAt(s, parent, Null, N("disabled")) # 0
+    [] WebIsHtml(s, node, {N("option")}) ->
+         LET group == WebAncestor(s, node, {N("optgroup"), N("select"), N("datalist"), N("hr"), N("option")}) IN
+         group # Null /\ WebIsHtml(s, group, {N("optgroup")}) /\ WebAttrAt(s, group, Null, N("disabled")) # 0
     [] WebIsHtml(s, node, {N("optgroup")}) -> FALSE
     [] OTHER -> WebIsInDisabledFieldset(s, parent, node)
 WebIsInDisabledFieldset(s, node, child) ==

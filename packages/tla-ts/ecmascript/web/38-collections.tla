@@ -10,6 +10,7 @@ WebMatches(s, node, filter) ==
   /\ CASE filter.kind = "all" -> TRUE
        [] filter.kind = "tag" -> slots.name = IF filter.isHtml /\ slots.ns = WebHtmlNamespace THEN WebLower(filter.name) ELSE filter.name
        [] filter.kind = "tagNS" -> (filter.ns = SV("*") \/ slots.ns = filter.ns) /\ (filter.local = N("*") \/ slots.local = filter.local)
+       [] filter.kind = "html" -> WebIsHtml(s, node, filter.names) /\ (filter.attribute = <<>> \/ WebAttrAt(s, node, Null, filter.attribute) # 0)
        [] filter.kind = "named" -> WebIsNamed(s, node, filter.name)
        [] filter.kind = "window" -> WebIsWindowNamed(s, node, filter.name)
        [] filter.kind = "name" -> slots.ns = WebHtmlNamespace /\ WebAttrAt(s, node, Null, N("name")) # 0 /\ WebAttrOf(s, node, N("name")) = filter.name

@@ -156,7 +156,11 @@ HtmlInTemplate(h) == HtmlHasTemplate(h) \/ (h.context # Absent /\ h.context.tag 
 HtmlPlaceOf(entries, i, el) == IF i = 0 \/ entries[i].el = el THEN i ELSE HtmlPlaceOf(entries, i - 1, el)
 HtmlWithout(entries, i) == SubSeq(entries, 1, i - 1) \o SubSeq(entries, i + 1, Len(entries))
 \* Pops the open elements from a place on.
-HtmlCut(h, i) == [h EXCEPT !.stack = SubSeq(@, 1, i - 1)]
+HtmlCut(h, i) ==
+  LET popped == [k \in 1..(Len(h.stack) - i + 1) |-> h.stack[Len(h.stack) - k + 1]]
+      parsed == SelectSeq(popped, LAMBDA entry : entry.tag \in {"select", "option"})
+  IN IF parsed = <<>> THEN [h EXCEPT !.stack = SubSeq(@, 1, i - 1)]
+     ELSE LET flushed == HtmlFlush(h) IN [flushed EXCEPT !.stack = SubSeq(@, 1, i - 1), !.s = WebParsedEach(@, [k \in DOMAIN parsed |-> parsed[k].el])]
 HtmlPop(h) == HtmlCut(h, Len(h.stack))
 HtmlImply(h, tags) == IF HtmlCurrent(h).tag \in tags THEN HtmlImply(HtmlPop(h), tags) ELSE h
 \* Pops an element that is in scope, and what is above it, or ignores the token.
@@ -216,7 +220,8 @@ HtmlCreate(s, t, ns, parent, isFragment) ==
       isCustom == ns = "html" /\ ~isFragment /\ WebDefinitionAt(s, registry, t.name, is) # 0
       element == WebCreateElement(IF isCustom THEN WebReactions(WebCheckpoint(s)) ELSE s, doc, HtmlNamespaces[ns], Null, t.name, is, isCustom, registry)
       s0 == IF isKept THEN SetSlots(element.s, element.v, [isKept |-> TRUE]) ELSE element.s
-      s1 == IF ns = "html" /\ t.tag = "script" THEN SetSlots(s0, element.v, [isParserInserted |-> TRUE]) ELSE s0
+      s1 == IF ns # "html" THEN s0 ELSE IF t.tag = "script" THEN SetSlots(s0, element.v, [isParserInserted |-> TRUE])
+            ELSE IF t.tag = "select" THEN SetSlots(s0, element.v, [isParsing |-> TRUE]) ELSE s0
       s2 == HtmlAddAttributes(s1, element.v, [i \in DOMAIN t.attrs |-> HtmlAttribute(t.attrs[i], ns)], 1)
   IN [s |-> IF isCustom THEN WebReact(Ok(s2, Undefined)).s ELSE s2, v |-> element.v]
 HtmlPut(s, node, at) ==

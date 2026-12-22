@@ -1,7 +1,7 @@
 \* The cascade (CSS Cascade 5 and 6). Rules become entries, one for each selector: [parts, pseudo, element, spec,
 \* block, layer, scopes, queries, order], where element is the pseudo-element that ends the selector.
 CssEmptyLaid == [entries |-> <<>>, layers |-> <<>>, order |-> 0, facts |-> <<>>]
-CssOuterContext == [outer |-> Absent, layer |-> <<>>, base |-> Absent, scopes |-> <<>>, queries |-> <<>>, isScoped |-> FALSE, view |-> CssViewport]
+CssOuterContext == [outer |-> Absent, layer |-> <<>>, base |-> Absent, scopes |-> <<>>, home |-> Null, queries |-> <<>>, isScoped |-> FALSE, view |-> CssViewport]
 CssTreeOf(s, v) ==
   LET slots == O(s, v).slots
       inner == O(s, slots.imported).slots
@@ -18,10 +18,14 @@ CssEntry(parts, block, ctx, order) ==
       layer |-> ctx.layer, base |-> ctx.base, scopes |-> ctx.scopes, queries |-> ctx.queries, order |-> order]
 \* Puts what a combinator leads after the scope, for a selector in an @scope.
 CssLed(list) == [i \in DOMAIN list |-> IF list[i][1].comb = 32 THEN list[i] ELSE <<[comb |-> 32, simple |-> <<[k |-> "nest"]>>]>> \o list[i]]
+\* The selectors of an @scope, which its root leads where they name neither it nor a combinator.
+CssNamesScope(list) == \E i \in DOMAIN list : \E k \in DOMAIN list[i] : \E x \in Range(list[i][k].simple) :
+  x.k = "nest" \/ (IF x.k = "pseudo" THEN x.name = "scope" ELSE x.k \in {"is", "not", "has", "nth"} /\ CssNamesScope(x.list))
+CssScoped(list) == [i \in DOMAIN list |-> IF list[i][1].comb = 32 /\ CssNamesScope(<<list[i]>>) THEN list[i] ELSE <<[comb |-> 32, simple |-> <<[k |-> "nest"]>>]>> \o list[i]]
 CssLaidEach(st, rules, ctx) == WebFold(LAMBDA acc, rule : CssLaid(acc, rule, ctx), st, rules)
 CssLaid(st, rule, ctx) ==
   LET outer == ctx.outer
-      list == IF rule.k = "nested" THEN outer ELSE IF outer = Absent THEN CssLed(rule.selector) ELSE CssNested(rule.selector, outer, TRUE)
+      list == IF rule.k = "nested" THEN outer ELSE IF outer = Absent THEN IF ctx.isScoped THEN CssScoped(rule.selector) ELSE CssLed(rule.selector) ELSE CssNested(rule.selector, outer, TRUE)
       order == st.order + 1
       added == [st EXCEPT !.order = order, !.entries = IF rule.block = <<>> THEN @ ELSE @ \o [i \in DOMAIN list |-> CssEntry(list[i], rule.block, ctx, order)]]
       path == ctx.layer \o (IF rule.name = <<>> THEN <<<<-1, st.order>>>> ELSE rule.name)
@@ -29,7 +33,7 @@ CssLaid(st, rule, ctx) ==
       \* An import's layer, which has no name where it's empty.
       under == IF rule.layer = Absent THEN ctx.layer ELSE ctx.layer \o (IF rule.layer = <<>> THEN <<<<-1, st.order>>>> ELSE rule.layer)
       next == [st EXCEPT !.order = order]
-      scoped == [ctx EXCEPT !.scopes = Append(@, [from |-> IF outer = Absent THEN rule.from ELSE CssNested(rule.from, outer, FALSE), to |-> rule.to]), !.isScoped = TRUE, !.outer = Absent]
+      Under(scope, base) == [base EXCEPT !.scopes = Append(@, [from |-> IF outer = Absent THEN CssLed(scope.from) ELSE CssNested(scope.from, outer, FALSE), to |-> CssLed(scope.to), home |-> ctx.home]), !.isScoped = TRUE, !.outer = Absent]
       Fact == [next EXCEPT !.facts = Append(@, rule)]
   IN CASE rule.k = "style" -> CssLaidEach(added, rule.rules, [ctx EXCEPT !.outer = list])
        [] rule.k = "nested" -> IF outer # Absent THEN added ELSE IF ~ctx.isScoped THEN st ELSE [next EXCEPT !.entries = Append(@, CssEntry(<<[comb |-> 32, simple |-> <<[k |-> "nest"]>>]>>, rule.block, ctx, order))]
@@ -38,9 +42,9 @@ CssLaid(st, rule, ctx) ==
        [] rule.k = "container" -> CssLaidEach(next, rule.rules, [ctx EXCEPT !.queries = Append(@, rule)])
        [] rule.k = "layer" -> CssLaidEach([next EXCEPT !.layers = named], rule.rules, [ctx EXCEPT !.layer = path])
        [] rule.k = "layers" -> [next EXCEPT !.layers = WebFold(LAMBDA acc, name : CssRegister(acc, ctx.layer \o name), @, rule.names)]
-       [] rule.k = "scope" -> CssLaidEach(next, rule.rules, scoped)
+       [] rule.k = "scope" -> CssLaidEach(next, rule.rules, Under(rule, ctx))
        [] rule.k = "import" -> IF ~rule.isMet \/ ~CssMediaMetIn(rule.queries, ctx.view) THEN next
-            ELSE CssLaidEach([next EXCEPT !.layers = CssRegister(@, under)], rule.rules, [ctx EXCEPT !.layer = under, !.base = rule.base])
+            ELSE CssLaidEach([next EXCEPT !.layers = CssRegister(@, under)], rule.rules, LET inner == [ctx EXCEPT !.layer = under, !.base = rule.base] IN IF rule.scope = Absent THEN inner ELSE Under(rule.scope, inner))
        [] rule.k \in {"property", "keyframes", "font-face", "counter-style", "position-try"} -> Fact
        [] OTHER -> next
 \* The entries of the default style sheets by the type of the element, with the ones that name none under <<>>.
@@ -64,9 +68,11 @@ CssRootsOf(s, node, acc) ==
   LET shadow == IF WebIs(s, node, "Element") THEN WebShadowOf(s, node) ELSE Null
       here == acc \cup {WebRoot(s, node)} \cup (IF shadow = Null THEN {} ELSE {shadow})
   IN CssRootsOf(s, WebFlatParent(s, node), here)
+\* The root of an @scope that names none, for a sheet that owner brought into the tree of root.
+CssHomeOf(s, owner, root) == LET parent == IF owner = Null THEN Null ELSE O(s, owner).slots.parent IN IF parent = Null THEN root ELSE parent
 CssLaidRoot(s, root, view) ==
   LET sheets == SelectSeq(CssSheets(s, root).v \o CssAdopted(s, root), LAMBDA sheet : ~O(s, sheet).slots.isDisabled /\ CssMediaMetIn(O(s, sheet).slots.queries, view))
-  IN WebFold(LAMBDA acc, sheet : CssLaidEach(acc, CssTreesOf(s, O(s, sheet).slots.rules), [CssOuterContext EXCEPT !.view = view, !.base = O(s, sheet).slots.base]), CssEmptyLaid, sheets)
+  IN WebFold(LAMBDA acc, sheet : CssLaidEach(acc, CssTreesOf(s, O(s, sheet).slots.rules), [CssOuterContext EXCEPT !.view = view, !.base = O(s, sheet).slots.base, !.home = CssHomeOf(s, O(s, sheet).slots.owner, root)]), CssEmptyLaid, sheets)
 CssReady(s, node) ==
   LET roots == CssRootsOf(s, node, {})
       made == WebFold(LAMBDA acc, root : CssSheets(acc, root).s, s, SetToSeqFrom(roots, <<>>))
@@ -93,21 +99,27 @@ CssNamesHost(simple) == \E i \in DOMAIN simple : (simple[i].k = "pseudo" /\ simp
 CssDepth(s, node) == LET root == WebRoot(s, node) IN IF WebIsShadowRoot(s, root) THEN 1 + CssDepth(s, O(s, root).slots.host) ELSE 0
 CssAncestors(s, node) == IF node = Null THEN <<>> ELSE <<node>> \o CssAncestors(s, O(s, node).slots.parent)
 CssSpan(s, node, above, count) == IF node = above THEN count ELSE IF node = Null THEN 0 ELSE CssSpan(s, O(s, node).slots.parent, above, count + 1)
-\* How many steps above a node its nearest scope is, or Absent where it's in none of the scopes.
-CssScopeNear(s, entry, node, root) ==
-  LET scope == entry.scopes[Len(entry.scopes)]
+\* The roots of an entry's first k scopes that a node is in, with the nearest first. The root of all is above.
+CssTops(s, scopes, k, node, above) ==
+  LET scope == scopes[k]
       ancestors == CssAncestors(s, node)
-      IsScope(x) == WebIs(s, x, "Element") /\ CssMatches(s, scope.from, x, root)
-      IsLimit(x, top) == scope.to # <<>> /\ CssMatches(s, CssLed(scope.to), x, top)
-      IsBelow(x, top) == top \in Range(CssAncestors(s, x))
-      IsWithin(top) == \A x \in Range(ancestors) : CssSpan(s, x, top, 0) >= 0 /\ (IsBelow(x, top) => ~IsLimit(x, top))
-      tops == SelectSeq(ancestors, LAMBDA x : (IF scope.from = <<>> THEN x = root ELSE IsScope(x)) /\ IsWithin(x) /\ CssMatchesFrom(s, entry.parts, Len(entry.parts), node, x))
+      outers == CssTops(s, scopes, k - 1, node, above)
+      IsBelow(x, top) == \E i \in DOMAIN ancestors : ancestors[i] = x /\ \E j \in i..Len(ancestors) : ancestors[j] = top
+      IsRoot(x) ==
+        \E outer \in Range(outers) :
+          /\ k = 1 \/ IsBelow(x, outer)
+          /\ IF scope.from = <<>> THEN x = scope.home ELSE (WebIs(s, x, "Element") \/ WebIsShadowRoot(s, x)) /\ CssMatches(s, scope.from, x, outer)
+      IsWithin(top) == scope.to = <<>> \/ \A x \in Range(ancestors) : IsBelow(x, top) => ~CssMatches(s, scope.to, x, top)
+  IN IF k = 0 THEN <<above>> ELSE SelectSeq(ancestors, LAMBDA x : IsRoot(x) /\ IsWithin(x))
+\* How many steps above a node its nearest scope is, or Absent where it's in none of the scopes.
+CssScopeNear(s, entry, node, above) ==
+  LET tops == SelectSeq(CssTops(s, entry.scopes, Len(entry.scopes), node, above), LAMBDA x : CssMatchesFrom(s, entry.parts, Len(entry.parts), node, x))
   IN IF tops = <<>> THEN Absent ELSE [near |-> CssSpan(s, node, tops[1], 0), top |-> tops[1]]
 CssApplies(s, entries, node, pseudo, base) ==
   LET root == WebRoot(s, node)
       top == IF WebIs(s, root, "Document") THEN WebDocumentElement(s, root) ELSE root
       Each(entry) ==
-        LET near == IF entry.scopes = <<>> THEN Absent ELSE CssScopeNear(s, entry, node, root)
+        LET near == IF entry.scopes = <<>> THEN Absent ELSE CssScopeNear(s, entry, node, top)
             isMatch == entry.pseudo = pseudo /\ (IF entry.scopes = <<>> THEN CssMatchesFrom(s, entry.parts, Len(entry.parts), node, top) ELSE near # Absent)
         IN IF ~isMatch THEN <<>> ELSE IF entry.queries # <<>> /\ ~CssContained(s, entry.queries, node) THEN <<>>
            ELSE <<base @@ [spec |-> entry.spec, near |-> IF near = Absent THEN -100000 ELSE 0 - near.near, order |-> entry.order, block |-> entry.block, layer |-> entry.layer, inline |-> 0, base |-> entry.base]>>
@@ -125,7 +137,7 @@ CssMatchesOf(s, cx, target) ==
       isHtml == slots.ns = WebHtmlNamespace
       tables == IF isHtml THEN <<CssHtmlEntries>> \o (IF WebMode(s, slots.doc) = "quirks" THEN <<CssQuirksEntries>> ELSE <<>>) ELSE IF slots.ns = WebSvgNamespace THEN <<CssSvgEntries>> ELSE <<>>
       none == CssEmptyLaid
-      hosted == SelectSeq(cx.laid[shadow].entries, LAMBDA entry : CssNamesHost(entry.parts[Len(entry.parts)].simple))
+      hosted == SelectSeq(cx.laid[shadow].entries, LAMBDA entry : (entry.scopes # <<>> /\ CssNamesScope(<<<<entry.parts[Len(entry.parts)]>>>>)) \/ CssNamesHost(entry.parts[Len(entry.parts)].simple))
       hints == IF target.pseudo # <<>> THEN <<>> ELSE CssHints(s, node)
       inline == IF target.pseudo # <<>> THEN <<>> ELSE CssInlineOf(s, node)
       whole == [base |-> Absent, spec |-> <<0, 0, 0>>, near |-> 0, order |-> 0, layer |-> <<>>]

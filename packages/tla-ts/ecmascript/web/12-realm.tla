@@ -27,14 +27,14 @@ WebInterfaceObjects(s, realm, x) ==
 WebAgentStart ==
   [hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, handles |-> <<>>, nextHandle |-> 1, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
    isReporting |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, isFocusShown |-> TRUE, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
-   backup |-> <<>>, isBackupRunning |-> FALSE, hasObservers |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, hasForms |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
+   backup |-> <<>>, isBackupRunning |-> FALSE, hasObservers |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, cookies |-> <<>>, hasForms |-> FALSE, hasMirrors |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
 
 \* What the agent keeps for each Window and its document: container is the element that embeds it,
 \* and opener the Window that opened it, each Null where there is none. A page is initial until it
 \* leaves its first about:blank.
 WebPageStart ==
   [currentEvent |-> Undefined, document |-> Null, selected |-> Null, hasSelectionTask |-> FALSE, focused |-> Null, name |-> EmptyStr,
-   delays |-> {}, deferred |-> <<>>, currentScript |-> Null, container |-> Null, opener |-> Null, isInitial |-> TRUE, isClosed |-> FALSE, iteratorPrototypes |-> <<>>]
+   delays |-> {}, deferred |-> <<>>, currentScript |-> Null, container |-> Null, opener |-> Null, isInitial |-> TRUE, isClosed |-> FALSE, entries |-> <<>>, entry |-> 1, shownState |-> Null, iteratorPrototypes |-> <<>>]
 
 AddWebProperty(s, p) ==
   LET owner == Intrinsic(s, p.o) IN
@@ -44,6 +44,11 @@ AddWebProperty(s, p) ==
          LET g == BuiltinForKey(s, p.get, 0, p.k, N("get"))
              st == IF p.set[2] = "" THEN [s |-> g.s, v |-> Undefined] ELSE BuiltinForKey(g.s, p.set, 1, p.k, N("set"))
          IN SetO(st.s, owner, PutProp(O(st.s, owner), p.k, AccessorDesc(g.v, st.v, TRUE, p.c)))
+    [] p.t = "factory" ->
+         LET units == p.k.value
+             f == Alloc(s, PutProp(BuiltinObject(Intrinsic(s, "FunctionPrototype"), p.id, p.len, units, TRUE, Empty, s.realmId), SV("prototype"),
+                                   DataDesc(Intrinsic(s, "Web" \o p.interface \o "Prototype"), FALSE, FALSE, FALSE)))
+         IN SetO(f.s, owner, PutProp(O(f.s, owner), p.k, DataDesc(f.v, TRUE, FALSE, TRUE)))
     [] p.t = "v" -> SetO(s, owner, PutProp(O(s, owner), p.k, DataDesc(p.v, p.w, p.e, p.c)))
     [] p.t = "unscopables" ->
          LET known == IF HasProp(O(s, owner), SymUnscopables) THEN O(s, owner).props[NamedBucket][SymUnscopables].value ELSE Empty

@@ -17,6 +17,7 @@ WebRunJobs(s) ==
       r == CASE job.kind = "microtask" -> Call(s1, job.callback, Undefined, <<>>)
              [] job.kind = "reactions" -> Ok(WebRunBackup(s1), Undefined)
              [] job.kind = "observers" -> Ok(WebNotifyObservers(s1), Undefined)
+             [] job.kind = "mirrors" -> Ok(WebPerformMirrors(s1, job.select), Undefined)
              [] OTHER -> RunJob(s1, job)
   IN WebRunJobs(IF r.c.type = "throw" THEN WebReportFor(r.s, IF job.kind = "microtask" THEN job.callback ELSE Null, r.c.value) ELSE r.s)
 Window_queueMicrotask(s, this, a) == Ok(EnqueueJob(s, [kind |-> "microtask", callback |-> a[1]]), Undefined)
@@ -86,6 +87,7 @@ WebRunTask(s, timer) ==
     [] task.kind = "selection" ->
          LET s1 == SetWebPage(s, [hasSelectionTask |-> FALSE]) IN WebFire(s1, WebPage(s1).document, N("selectionchange")).s
     [] task.kind = "toggle" -> WebToggled(s, task)
+    [] task.kind = "traverse" -> WebRunTraverse(s, task)
     [] task.kind = "toggling" -> WebRunToggling(s, task)
     [] task.kind = "event" -> WebFireWith(s, task.target, task.iface, task.type, task.init).s
     [] task.kind = "selectionChanged" -> WebFireWith(SetSlots(s, task.element, [isChanging |-> FALSE]), task.element, "Event", N("selectionchange"), [bubbles |-> True]).s

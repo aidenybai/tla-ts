@@ -86,7 +86,8 @@ const isIncluded = (attributes: readonly ExtendedAttribute[]) =>
 const getMemberName = (member: Member) =>
   "name" in member && typeof member.name === "string" ? member.name : undefined;
 
-const getAliases = (attributes: readonly ExtendedAttribute[]) => {
+const getAliases = (name: string, attributes: readonly ExtendedAttribute[]) => {
+  if (name === "Document") return ["HTMLDocument"];
   const aliases = getAttribute(attributes, "LegacyWindowAlias")?.rhs;
   if (aliases?.type === "identifier") return [aliases.value];
   return aliases?.type === "identifier-list" ? aliases.value.map((entry) => entry.value) : [];
@@ -175,7 +176,7 @@ export const readWebIdl = (directory: string) => {
         continue;
       }
       if (!isIncluded(attributes)) continue;
-      for (const alias of getAliases(attributes)) idl.aliases.set(alias, definition.name);
+      for (const alias of getAliases(definition.name, attributes)) idl.aliases.set(alias, definition.name);
       idl.interfaces.set(definition.name, {
         name: definition.name,
         kind: definition.type === "namespace" ? "namespace" : "interface",
@@ -353,6 +354,21 @@ const getDictionaryFields = (idl: WebIdl, name: string): FieldType[] => {
   ];
 };
 
+/** The types that an HTML element's event handler content attributes handle. */
+const getHandlerNames = (idl: WebIdl) => [
+  ...new Set(
+    ["HTMLElement", "HTMLBodyElement"].flatMap((name) =>
+      (idl.interfaces.get(name)?.members ?? []).flatMap((member) =>
+        member.type === "attribute" &&
+        typeof member.idlType.idlType === "string" &&
+        member.idlType.idlType.endsWith("EventHandler")
+          ? [member.name.slice(2)]
+          : [],
+      ),
+    ),
+  ),
+];
+
 const getInclusiveAncestors = (idl: WebIdl, name: string): string[] => {
   const parent = idl.interfaces.get(name)?.parent;
   return parent === undefined ? [name] : [name, ...getInclusiveAncestors(idl, parent)];
@@ -521,7 +537,7 @@ export const writeWebTables = (
     const hasInterfaceObject =
       getAttribute(definition.attributes, "LegacyNoInterfaceObject") === undefined &&
       getAttribute(definition.attributes, "LegacyNamespace") === undefined;
-    const aliasNames = getAliases(definition.attributes);
+    const aliasNames = getAliases(name, definition.attributes);
     intrinsicNames.push(`Web${name}`, `Web${name}Prototype`, `WebOwn${name}`);
     const isHeir = getInclusiveAncestors(idl, name)
       .slice(1)
@@ -550,6 +566,16 @@ export const writeWebTables = (
       );
     } else if (constructors.length === 0 && definition.kind === "interface") {
       arms.push(`m = "constructor" -> ThrowTypeError(s)`);
+    }
+    const factory = getAttribute(definition.attributes, "LegacyFactoryFunction");
+    if (factory?.rhs?.type === "identifier" && implemented.has(`${name}_factory`)) {
+      const overloads = [{ arguments: factory.arguments }];
+      propertyLines.push(
+        `[t |-> "factory", o |-> "GlobalObject", id |-> <<${getText(`Web${name}`)}, "factory">>, len |-> ${getLength(overloads)}, k |-> SV(${getText(factory.rhs.value)}), interface |-> ${getText(name)}]`,
+      );
+      arms.push(
+        `m = "factory" -> LET r == WebOperation(s, ${getText(name)}, TRUE, Undefined, args, ${writeOverloads(overloads)}) IN IF nt = Undefined THEN ThrowTypeError(s) ELSE IF IsAbrupt(r) THEN r ELSE ${name}_factory(r.s, nt, Val(r).args)`,
+      );
     }
     const eventInit = isEvent ? constructors[0]?.arguments[1]?.idlType.idlType : undefined;
     const initialized = new Set(
@@ -974,6 +1000,7 @@ export const writeWebTables = (
       `WebRealmMembers ==\n  << ${propertyLines.join(",\n     ")} >>`,
       `WebDictionaries ==\n  [${dictionaryLines.join(",\n   ")}]`,
       `WebEventInits ==\n  [${eventInits.join(",\n   ")}]`,
+      `WebHandlerNames ==\n  {${getHandlerNames(idl).map(getUnits).join(", ")}}`,
       `WebEnums ==\n  [${enumLines.join(",\n   ")}]`,
       `WebPairs(s, this, name) ==\n  ${pairArms.length === 0 ? "" : `CASE ${pairArms.join("\n    [] ")}\n    [] OTHER -> `}WebStopWhere("the pairs of " \\o name)`,
       `WebExotics ==\n  [${exoticLines.join(",\n   ")}]`,

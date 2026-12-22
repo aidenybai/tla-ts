@@ -35,18 +35,21 @@ Window_get_isSecureContext(s, this) ==
   LET url == WebOriginUrl(s) IN Ok(s, Bool(url.scheme \in {N("https"), N("wss"), N("file")} \/ url.host \in {N("localhost"), N("127.0.0.1"), N("[::1]")}))
 Window_get_crossOriginIsolated(s, this) == Ok(s, False)
 
-WebNavigate(s, url) ==
+WebNavigate(s, url) == WebNavigateWith(s, url, FALSE)
+WebNavigateWith(s, url, isReplacing) ==
   LET old == WebPageUrl(s) IN
   IF url.fragment = Empty \/ WebWriteUrlWithout(url) # WebWriteUrlWithout(old) THEN Ok(WebNavigatePage(s, s.realmId, url), Undefined) ELSE
-  LET s1 == SetSlots(s, WebPage(s).document, [url |-> WebWriteUrl(url)])
+  LET entry == [url |-> WebWriteUrl(url), state |-> Absent, doc |-> WebPage(s).document]
+      s1 == SetWebPage(SetSlots(WebHistoryPut(s, entry, isReplacing \/ entry.url = WebWriteUrl(old)), WebPage(s).document, [url |-> entry.url]), [shownState |-> Null])
       popped == WebFireWith(s1, Intrinsic(s1, "GlobalObject"), "PopStateEvent", N("popstate"), <<>>)
       changed == [kind |-> "hashChange", old |-> WebWriteUrl(old), new |-> WebWriteUrl(url)]
   IN Ok(IF url.fragment = old.fragment THEN popped.s ELSE WebAddTimer(popped.s, NumFromInt(0), changed).s, Undefined)
 WebHashChange(s, task) ==
   WebFireWith(s, Intrinsic(s, "GlobalObject"), "HashChangeEvent", N("hashchange"), [oldURL |-> Str(task.old), newURL |-> Str(task.new)]).s
-WebLocationTo(s, v) ==
+WebLocationTo(s, v) == WebLocationWith(s, v, FALSE)
+WebLocationWith(s, v, isReplacing) ==
   LET parsed == WebEncodingParse(s, WebPage(s).document, v.value) IN
-  IF ~parsed.ok THEN WebThrow(s, "SyntaxError") ELSE WebNavigate(s, parsed.url)
+  IF ~parsed.ok THEN WebThrow(s, "SyntaxError") ELSE WebNavigateWith(s, parsed.url, isReplacing)
 WebLocationSet(s, part, v) == WebNavigate(s, WebSetUrlPart(WebPageUrl(s), part, v.value))
 
 Location_get_href(s, this) == Ok(s, Str(WebWriteUrl(WebPageUrl(s))))
@@ -60,7 +63,7 @@ Location_get_search(s, this) == Ok(s, Str(WebWritePrefixed(63, WebPageUrl(s).que
 Location_get_hash(s, this) == Ok(s, Str(WebWritePrefixed(35, WebPageUrl(s).fragment)))
 Location_set_href(s, this, v) == WebLocationTo(s, v)
 Location_assign(s, this, a) == WebLocationTo(s, a[1])
-Location_replace(s, this, a) == WebLocationTo(s, a[1])
+Location_replace(s, this, a) == WebLocationWith(s, a[1], TRUE)
 Location_set_protocol(s, this, v) ==
   LET parsed == WebReparseUrl(v.value \o <<58>>, WebPageUrl(s), "scheme") IN
   IF ~parsed.ok THEN WebThrow(s, "SyntaxError")

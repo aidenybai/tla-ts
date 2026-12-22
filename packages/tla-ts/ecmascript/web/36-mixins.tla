@@ -54,7 +54,8 @@ ParentNode_moveBefore(s, this, a) ==
                 s2 == WebQueueTree(WebPutLink(s1, node, this, child), slots.parent, <<>>, <<node>>, slots.prev, slots.next)
                 s3 == IF WebState(s2).hasShadows THEN WebSlotsInserted(WebSlotsRemoved(s2, node, slots.parent), node, this) ELSE s2
                 s4 == IF WebState(s3).definitions = <<>> \/ ~WebIsConnected(s3, this) THEN s3 ELSE WebCustomMoved(s3, WebIncludingDescendants(s3, node))
-            IN Ok(WebQueueTree(s4, this, <<node>>, <<>>, before, child), Undefined)
+                s5 == IF WebState(s4).hasForms THEN WebControlsMoved(s4, node) ELSE s4
+            IN Ok(WebQueueTree(s5, this, <<node>>, <<>>, before, child), Undefined)
 
 NonDocumentTypeChildNode_get_previousElementSibling(s, this) == Ok(s, WebElementBefore(s, WebLink(s, this, "prev")))
 NonDocumentTypeChildNode_get_nextElementSibling(s, this) == Ok(s, WebElementFrom(s, WebLink(s, this, "next")))

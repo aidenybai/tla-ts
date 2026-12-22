@@ -11,7 +11,7 @@ HtmlTokenizerState(entry, isScripted) ==
 HtmlFormOf(s, node) == IF node = Null \/ WebIsHtml(s, node, {N("form")}) THEN node ELSE HtmlFormOf(s, WebLink(s, node, "parent"))
 HtmlNamespaceName(ns) ==
   CASE ns = HtmlNamespaces.html -> "html" [] ns = HtmlNamespaces.svg -> "svg" [] ns = HtmlNamespaces.math -> "math" [] OTHER -> "other"
-HtmlParseFragment(s, target, markup) ==
+HtmlParseFragment(s, target, markup, hasShadows) ==
   LET element == IF WebIs(s, target, "Element") THEN target ELSE WebLink(s, target, "host")
       slots == O(s, element).slots
       ns == HtmlNamespaceName(slots.ns)
@@ -23,14 +23,14 @@ HtmlParseFragment(s, target, markup) ==
       rooted == WebInsert(root.s, root.v, doc.v, Null)
       fragment == WebNewNode(rooted, "DocumentFragment", O(s, target).slots.doc, IF own = Absent THEN <<>> ELSE [registry |-> own])
       h == [HtmlNewParser(fragment.s, doc.v, markup) EXCEPT
-              !.context = entry, !.target = fragment.v, !.isScripted = isScripted, !.state = HtmlTokenizerState(entry, isScripted),
+              !.context = entry, !.target = fragment.v, !.hasShadows = hasShadows, !.isScripted = isScripted, !.state = HtmlTokenizerState(entry, isScripted),
               !.stack = <<HtmlEntry(root.v, "html", N("html"), FALSE)>>, !.templates = IF entry.tag = "template" THEN <<"in template">> ELSE <<>>,
               !.form = HtmlFormOf(s, element)]
       parsed == HtmlParse(HtmlReset(h))
   IN [s |-> parsed.s, v |-> fragment.v]
 HtmlMarkup(v) == IF IsObject(v) THEN WebStopWhere("a trusted type") ELSE WebUnits(v)
 HtmlFragment(s, target, v) ==
-  IF ~WebIsHtmlDocument(s, O(s, target).slots.doc) THEN WebStopWhere("an XML fragment") ELSE HtmlParseFragment(s, target, HtmlMarkup(v))
+  IF ~WebIsHtmlDocument(s, O(s, target).slots.doc) THEN WebStopWhere("an XML fragment") ELSE HtmlParseFragment(s, target, HtmlMarkup(v), FALSE)
 
 \* Serializes a node's children (§13.3).
 HtmlVoid ==
@@ -58,7 +58,21 @@ HtmlSerializeText(s, node) ==
       parent == slots.parent
   IN IF parent # Null /\ (WebIsHtml(s, parent, HtmlLiteral) \/ (WebIsHtml(s, parent, {N("noscript")}) /\ WebIsActive(s, slots.doc))) THEN slots.data
      ELSE HtmlEscape(slots.data, FALSE)
-HtmlSerializeOne(s, node) ==
+\* Shows the shadow roots that options ask for, which are [isSerializable, roots].
+HtmlSerializeShadow(s, node, options) ==
+  LET shadow == WebShadowOf(s, node)
+      slots == O(s, shadow).slots
+      own == WebRegistryOf(s, shadow)
+      shared == WebDocumentRegistry(s, slots.doc)
+      IsGlobal(registry) == registry # Null /\ ~WebIsScoped(s, registry)
+      hasRegistry == ~(own = Null /\ shared = Null) /\ ~(IsGlobal(own) /\ IsGlobal(shared))
+  IN IF shadow = Null THEN <<>> ELSE IF ~(options.isSerializable /\ slots.serializable = True) /\ shadow \notin options.roots THEN <<>>
+     ELSE N("<template shadowrootmode=\"") \o (IF slots.mode = "open" THEN N("open") ELSE N("closed")) \o <<34>>
+          \o (IF slots.delegates = True THEN N(" shadowrootdelegatesfocus=\"\"") ELSE <<>>) \o (IF slots.serializable = True THEN N(" shadowrootserializable=\"\"") ELSE <<>>)
+          \o (IF slots.assignment = "manual" THEN N(" shadowrootslotassignment=\"manual\"") ELSE <<>>) \o (IF slots.clonable = True THEN N(" shadowrootclonable=\"\"") ELSE <<>>)
+          \o (IF hasRegistry THEN N(" shadowrootcustomelementregistry=\"\"") ELSE <<>>) \o <<62>> \o HtmlSerializeWith(s, shadow, options) \o N("</template>")
+HtmlSerializeOne(s, node) == HtmlSerializeOneWith(s, node, [isSerializable |-> FALSE, roots |-> {}])
+HtmlSerializeOneWith(s, node, options) ==
   LET slots == O(s, node).slots
       name == IF slots.ns \in {HtmlNamespaces.html, HtmlNamespaces.svg, HtmlNamespaces.math} THEN slots.local ELSE slots.name
       attributes == ConcatMap(slots.attrs, LAMBDA attr : <<32>> \o HtmlAttributeName(attr) \o <<61, 34>> \o HtmlEscape(attr.value, TRUE) \o <<34>>)
@@ -68,14 +82,15 @@ HtmlSerializeOne(s, node) ==
       isApart == /\ WebOwnRegistry(s, node) # Absent /\ slots.ns = WebHtmlNamespace /\ WebAttrAt(s, node, Null, N("customelementregistry")) = 0
                  /\ registry # WebInheritedRegistry(s, node) /\ (registry = Null \/ WebIsScoped(s, registry))
       start == <<60>> \o name \o (IF isApart THEN N(" customelementregistry=\"\"") ELSE <<>>) \o (IF isShown THEN N(" is=\"") \o HtmlEscape(is, TRUE) \o <<34>> ELSE <<>>) \o attributes \o <<62>>
-  IN CASE WebIs(s, node, "Element") -> IF HtmlIsVoid(s, node) THEN start ELSE start \o HtmlSerialize(s, node) \o <<60, 47>> \o name \o <<62>>
+  IN CASE WebIs(s, node, "Element") -> IF HtmlIsVoid(s, node) THEN start ELSE start \o HtmlSerializeWith(s, node, options) \o <<60, 47>> \o name \o <<62>>
        [] WebIs(s, node, "Text") -> HtmlSerializeText(s, node)
        [] WebIs(s, node, "Comment") -> N("<!--") \o slots.data \o N("-->")
        [] WebIs(s, node, "ProcessingInstruction") -> N("<?") \o slots.piTarget \o <<32>> \o slots.data \o N("?>")
        [] OTHER -> N("<!DOCTYPE ") \o slots.name \o <<62>>
-HtmlSerialize(s, node) ==
+HtmlSerialize(s, node) == HtmlSerializeWith(s, node, [isSerializable |-> FALSE, roots |-> {}])
+HtmlSerializeWith(s, node, options) ==
   IF HtmlIsVoid(s, node) THEN <<>>
-  ELSE ConcatMap(WebChildren(s, IF WebIsHtml(s, node, {N("template")}) THEN O(s, node).slots.content ELSE node), LAMBDA child : HtmlSerializeOne(s, child))
+  ELSE HtmlSerializeShadow(s, node, options) \o ConcatMap(WebChildren(s, IF WebIsHtml(s, node, {N("template")}) THEN O(s, node).slots.content ELSE node), LAMBDA child : HtmlSerializeOneWith(s, child, options))
 HtmlSerialized(s, this, units) == IF WebIsHtmlDocument(s, O(s, this).slots.doc) THEN Ok(s, Str(units)) ELSE WebStopWhere("a node's XML")
 
 Element_get_innerHTML(s, this) == HtmlSerialized(s, this, HtmlSerialize(s, this))

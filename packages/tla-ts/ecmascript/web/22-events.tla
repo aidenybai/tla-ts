@@ -259,7 +259,29 @@ WebHandlerTarget(s, this, name) ==
 WebHandlerValue(s, target, name) ==
   LET handlers == WebHandlers(s, target) IN
   IF name \notin DOMAIN handlers THEN Ok(s, Null)
-  ELSE IF handlers[name].value.type = "raw" THEN WebStopWhere("an event handler content attribute") ELSE Ok(s, handlers[name].value)
+  ELSE IF handlers[name].value.type = "raw" THEN WebCompileHandler(s, target, name, handlers[name].value.value) ELSE Ok(s, handlers[name].value)
+\* Compiles a content attribute (§8.1.8.1) to a function whose scopes are the document, the form owner and the element.
+WebCompileHandler(s, target, name, body) ==
+  LET isElement == WebIsNode(s, target)
+      doc == IF isElement THEN O(s, target).slots.doc ELSE Null
+      form == IF isElement /\ WebIsListed(s, target) THEN WebFormOwner(s, target) ELSE Null
+      scopes == IF ~isElement THEN <<>> ELSE IF form = Null THEN <<doc, target>> ELSE <<doc, form, target>>
+      params == IF ~isElement /\ name = N("error") THEN N("(event, source, lineno, colno, error) {") ELSE N("(event) {")
+      function == params \o <<10>> \o body \o <<10, 125>>
+      withs == ConcatMap([i \in DOMAIN scopes |-> i], LAMBDA i : N("with (arguments[") \o <<47 + i>> \o N("]) "))
+      Make(text) == CreateDynamicFunction(s, Intrinsic(s, "Function"), Undefined, "normal", <<Str(text)>>)
+      made == Make(withs \o N("return {on") \o name \o N(": function ") \o function \o N("}.on") \o name)
+      \* A body that ends the function's braces itself isn't one, though the text around it may parse.
+      checked == IF WebClosesEarly(body, 1, 0) THEN Make(body) ELSE made
+      kept == Call(made.s, Val(made), Undefined, scopes)
+      s1 == SetSlots(kept.s, Val(kept), [sourceText |-> N("function on") \o name \o function])
+      Settled(state, v) == Ok(SetSlots(state, target, [handlers |-> [WebHandlers(state, target) EXCEPT ![name].value = v]]), v)
+  IN IF isElement /\ WebPageOfNode(s, target) = 0 THEN Ok(s, Null)
+     ELSE IF IsAbrupt(checked) THEN Settled(WebReport(Settled(checked.s, Null).s, checked.c.value), Null)
+     ELSE IF IsAbrupt(made) THEN Settled(WebReport(Settled(made.s, Null).s, made.c.value), Null) ELSE Settled(s1, Val(kept))
+WebClosesEarly(units, i, depth) ==
+  IF i > Len(units) THEN FALSE ELSE IF units[i] = 125 /\ depth = 0 THEN TRUE
+  ELSE WebClosesEarly(units, i + 1, IF units[i] = 123 THEN depth + 1 ELSE IF units[i] = 125 THEN depth - 1 ELSE depth)
 WebHandlerGet(s, this, name) ==
   LET target == WebHandlerTarget(s, this, name) IN IF target = Null THEN Ok(s, Null) ELSE WebHandlerValue(s, target, name)
 WebHandlerSet(s, this, name, v) ==
