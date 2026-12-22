@@ -1,0 +1,56 @@
+% Figures and listings in the style of tla-ts.com. Colours come from packages/website/src/app/globals.css
+% and src/lib/highlighter.ts. Fonts are the site's Inter and Open Mono.
+\pdfmapline{=inter-regular <fonts/figure-ascii.enc <fonts/inter-regular.ttf}
+\pdfmapline{=inter-medium <fonts/figure-ascii.enc <fonts/inter-medium.ttf}
+\pdfmapline{=openmono-regular <fonts/figure-ascii.enc <fonts/openmono-regular.ttf}
+\newcommand{\siteface}[2]{\font\sitefont=fonts/#1 at #2bp\relax\sitefont}
+\definecolor{foreground}{HTML}{1F1F1F}
+\definecolor{mutedtext}{HTML}{636363}
+\definecolor{faint}{HTML}{6B6B6B}
+\definecolor{muted}{HTML}{F2F2F2}
+\definecolor{input}{HTML}{D9D9D9}
+\definecolor{destructive}{HTML}{E7000B}
+\definecolor{keyword}{HTML}{6F42C1}
+\definecolor{number}{HTML}{005CC5}
+\definecolor{string}{HTML}{1C7632}
+\definecolor{comment}{HTML}{6A737D}
+\newcommand{\kw}[1]{\textcolor{keyword}{#1}}
+\newcommand{\num}[1]{\textcolor{number}{#1}}
+\newcommand{\dimmed}[1]{\textcolor{mutedtext}{#1}}
+\newcommand{\bad}[1]{\textcolor{destructive}{#1}}
+% The text width of llncs is 345.8bp.
+% #1 left, #2 top, #3 right, #4 bottom
+\newcommand{\plaincard}[4]{\draw[input, line width=0.6bp, rounded corners=7bp, fill=white] (#1,#2) rectangle (#3,#4);}
+% #1 left, #2 top, #3 right, #4 bottom, #5 header
+\newcommand{\card}[5]{%
+  \plaincard{#1}{#2}{#3}{#4}
+  \draw[input, line width=0.6bp] (#1,#2+18) -- (#3,#2+18);
+  \node[anchor=base west] at (#1+9,#2+11.7) {#5};}
+\newcommand{\commandheader}[1]{\siteface{openmono-regular}{7.6}#1}
+\newcommand{\textheader}[1]{\siteface{inter-regular}{8}#1}
+% #1 left, #2 baseline, #3 text
+\newcommand{\sectiontitle}[3]{\node[anchor=base west] at (#1,#2) {\siteface{inter-medium}{9}#3};}
+\newcommand{\codesize}{8.2}
+% #1 left (10 by default), #2 baseline, #3 code
+\newcommand{\coderow}[3][10]{\node[anchor=base west] at (#1,#2) {\siteface{openmono-regular}{\codesize}#3};}
+% #1 right edge (335.6 by default), #2 baseline, #3 text
+\newcommand{\rowlabel}[3][335.6]{\node[anchor=base east, text=mutedtext] at (#1,#2) {\siteface{inter-regular}{7.8}#3};}
+% #1 left, #2 right, #3 colour of the bar, #4 colour of the row, #5 baseline
+\newcommand{\markedrow}[5]{%
+  \fill[#4] (#1,#5-9) rectangle (#2,#5+4);
+  \fill[#3] (#1,#5-9) rectangle (#1+1.5,#5+4);}
+\newcommand{\str}[1]{\textcolor{string}{#1}}
+\newcommand{\cmt}[1]{\textcolor{comment}{#1}}
+\tikzset{
+  sitefigure/.style={x=1bp, y=-1bp, every node/.style={inner sep=0pt, outer sep=0pt, text=foreground}},
+  flow/.style={draw=#1, line width=0.9bp, -{Triangle[length=4.2bp, width=5.2bp]}},
+  flow/.default=faint,
+  statebox/.style={draw=input, fill=white, line width=0.7bp, rounded corners=4.5bp}
+}
+% #1 height, #2 body
+\newcommand{\widefigure}[2]{%
+  \begin{tikzpicture}[sitefigure]
+  \path[use as bounding box] (0,0) rectangle (345.6,#1);
+  #2
+  \end{tikzpicture}}
+\newcommand{\inlinelisting}[2]{\par\addvspace{6pt}\noindent\widefigure{#1}{\plaincard{0.3}{0.3}{345.3}{#1-0.3}#2}\par\addvspace{6pt}\noindent\ignorespaces}
