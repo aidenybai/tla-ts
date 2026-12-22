@@ -256835,11 +256835,11 @@ const STUDIES_30: NpmStudy[] = [
     project: "PrimeLocale",
     title: "PrimeLocale labeled Saturday as Sunday in Central Kurdish",
     summary:
-      "The Central Kurdish locale exported `ckb.dayNames[6]` as `یەکشەممە` (Sunday). Saturday is `شەممە`. The short weekday names also swapped Saturday and Sunday.",
+      "PrimeLocale fixed the Sorani weekday names on its main branch after releasing 2.9.1. The Central Kurdish locale exported `ckb.dayNames[6]` as `یەکشەممە` (Sunday). Saturday is `شەممە`. The short weekday names also swapped Saturday and Sunday.",
     example:
       "A calendar labels both Saturday, June 1, 2024, and the following day as Sunday. The [locale API](https://github.com/primefaces/primelocale/blob/9ec64592ed4fa2064d9c6354d6f191e67da680d1/README.md#L7-L12) lists [weekday names in Sunday through Saturday order](https://github.com/primefaces/primelocale/blob/9ec64592ed4fa2064d9c6354d6f191e67da680d1/README.md#L79-L81). [Unicode CLDR for Central Kurdish](https://github.com/unicode-org/cldr/blob/release-48/common/main/ckb.xml#L1129-L1146) distinguishes Sunday from Saturday. The [minimal names](https://github.com/primefaces/primelocale/blob/9ec64592ed4fa2064d9c6354d6f191e67da680d1/ckb.json#L30-L38) already put the two in the right order.",
     cause:
-      "`dayNames[6]` repeats `dayNames[0]`. In `dayNamesShort`, Saturday comes first and Sunday comes last. The patch restores Saturday at index `6` in `dayNames` and swaps the two short names.",
+      "`dayNames[6]` repeats `dayNames[0]`. In `dayNamesShort`, Saturday comes first and Sunday comes last. The patch restores Saturday at index `6` in `dayNames` and swaps the two short names.\n\nPrimeLocale corrected the [Sorani weekday names](https://github.com/primefaces/primelocale/blob/43f8958124d6f17f238b24461855b10accbb4a06/ckb.json#L20-L46) in [pull request 288](https://github.com/primefaces/primelocale/pull/288). The example still fails in [primelocale 2.9.1](https://www.npmjs.com/package/primelocale/v/2.9.1). All four weekday checks pass on the merged revision without the patch below.",
     action: "saturday()",
     observation: "result",
     actual: "1740-1749-1705-1588-1749-1605-1605-1749",

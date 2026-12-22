@@ -60,4 +60,5 @@ export const FIXED_SLUGS = new Set([
   "js-yaml-document-marker-collection",
   "js-yaml-anchored-compact-key",
   "js-yaml-key-anchor-alias",
+  "primelocale-sorani-saturday-sunday",
 ]);
