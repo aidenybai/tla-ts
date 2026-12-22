@@ -784,7 +784,13 @@ export const getSpecProof = async (
           "    BY DEF Inv, TypeOK",
           `  <1>1. ${actionProofs.successors.get(entry.action.name) ?? "FALSE"}`,
           ...proof.map((line) => `    ${line}`),
-          ...getFamilySteps(2, "'", ["<1>0", "<1>1"], [guardName, "JsIntRange", "IntLimit"], actionProofs.broken.get(entry.action.name)),
+          ...getFamilySteps(
+            2,
+            "'",
+            ["<1>0", "<1>1"],
+            [guardName, "JsIntRange", "IntLimit"],
+            actionProofs.broken.get(entry.action.name),
+          ),
         ].join("\n");
       }
       const facts = getFacts(getInvariantGroups(true), 2);
@@ -861,7 +867,9 @@ export const getSpecProof = async (
       (entry) =>
         `LEMMA ${getConstantName(entry[0])} == ${entry[0]} = JsInt(${entry[1]})\n  BY DEF ${entry[0]}, Num, JsInt`,
     ),
-    ...(actionProofs === undefined ? [] : [...actionProofs.lemmas, ...actionProofs.checks.values()]),
+    ...(actionProofs === undefined
+      ? []
+      : [...actionProofs.lemmas, ...actionProofs.checks.values()]),
     "THEOREM JsInitial == Init => Inv",
     "  <1> SUFFICES ASSUME Init PROVE Inv OBVIOUS",
     ...(family === undefined

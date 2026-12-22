@@ -1,16 +1,26 @@
-import { getExceptAtExpression, type Definition, type Expression, type OperatorDefinition } from "../../ast";
+import {
+  getExceptAtExpression,
+  type Definition,
+  type Expression,
+  type OperatorDefinition,
+} from "../../ast";
 import { TlaEvaluationError } from "../../errors";
 import { bindValue, evaluate, type Scope } from "../../evaluate";
 import { getSortedFiniteElements, type Value } from "../../values";
-import {
-  getPatternNames,
-  mapChildren,
-  mapExpression,
-} from "./proof-expressions";
+import { getPatternNames, mapChildren, mapExpression } from "./proof-expressions";
 import { expandParts, type LiftedOperator } from "./proof-lift";
 import { printExpression } from "./proof-slice";
 import { getTruth, startPath } from "./proof-symbols";
-import { getTerm, hasStateOrHeap, isClosedTerm, isFunction, isHeap, isHeapPart, isState, type Terms } from "./proof-terms";
+import {
+  getTerm,
+  hasStateOrHeap,
+  isClosedTerm,
+  isFunction,
+  isHeap,
+  isHeapPart,
+  isState,
+  type Terms,
+} from "./proof-terms";
 import type { TracedCall, TracedPath, Tracer } from "./proof-trace";
 
 /** A function, set or sequence that the body of a call builds or reads, with the value it has. */
@@ -47,7 +57,6 @@ interface ComputedContext extends ComputedOptions {
   compared: Set<string>;
 }
 
-/** Where a part of a body is evaluated: the values of its names, and the parts that LET names are short for. */
 interface Frame {
   scope: Scope | undefined;
   lets: ReadonlyMap<string, () => void>;
@@ -95,7 +104,6 @@ const getValue = (
   );
 };
 
-/** The value of a LET definition, or undefined where only a branch that the body doesn't take can use it. */
 const getDefinedValue = (
   expression: Expression,
   scope: Scope | undefined,
@@ -112,17 +120,18 @@ const getDefinedValue = (
 const isUpdatingFunction = (expression: Extract<Expression, { kind: "Except" }>) =>
   expression.updates.some((update) => update.path.some((step) => step.kind === "Index"));
 
-const isOperatorArgument = (
-  argument: Expression,
-  definitions: ReadonlyMap<string, Definition>,
-) => {
+const isOperatorArgument = (argument: Expression, definitions: ReadonlyMap<string, Definition>) => {
   if (argument.kind === "Lambda" || argument.kind === "OperatorReference") return true;
   if (argument.kind !== "Identifier") return false;
   const definition = definitions.get(argument.name);
   return definition?.kind === "Operator" && definition.params.length > 0;
 };
 
-const addComputed = (expression: Expression, scope: Scope | undefined, context: ComputedContext) => {
+const addComputed = (
+  expression: Expression,
+  scope: Scope | undefined,
+  context: ComputedContext,
+) => {
   const terms = context.terms;
   const value = getValue(expression, scope, context);
   const part = context.parts.get(
@@ -182,7 +191,6 @@ const addComputed = (expression: Expression, scope: Scope | undefined, context: 
   });
 };
 
-/** The value of update with the @ of its EXCEPT as a name. */
 const replaceAt = (expression: Expression): Expression =>
   mapExpression(expression, (inner) =>
     inner.kind === "ExceptAt"
@@ -352,7 +360,8 @@ const collect = (expression: Expression, frame: Frame, context: ComputedContext)
       if (args.some((argument) => argument.kind === "Lambda")) return;
       if (operator === "=" || operator === "#") addCompared(args, scope, context);
       if (operator === "DOMAIN" && getFunctionTerm(args[0], scope, context) === "") return;
-      if (COMPUTING_OPERATORS.has(operator) && !isReadingHeap()) addComputed(expression, scope, context);
+      if (COMPUTING_OPERATORS.has(operator) && !isReadingHeap())
+        addComputed(expression, scope, context);
       return;
     }
     default:
@@ -360,7 +369,6 @@ const collect = (expression: Expression, frame: Frame, context: ComputedContext)
   }
 };
 
-/** The term of the function that expression gives, or "" where it is, holds or is a page of a state or heap. */
 const getFunctionTerm = (
   expression: Expression,
   scope: Scope | undefined,

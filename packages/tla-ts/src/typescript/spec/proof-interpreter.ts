@@ -425,7 +425,10 @@ export const writeActionProofs = (
     writeLoopLemma(summary, `JsLoop${index + 1}`, options),
   );
   if (family !== undefined) {
-    facts.set(INITIAL_FAMILY, `InitialSet = {${FAMILY}(${getTerm(getFamilyInteger(family, family.base) ?? false, terms)})}`);
+    facts.set(
+      INITIAL_FAMILY,
+      `InitialSet = {${FAMILY}(${getTerm(getFamilyInteger(family, family.base) ?? false, terms)})}`,
+    );
   }
   const liftedOperators = [...lifted.values()].filter((entry) => entry !== undefined);
   const definitions = [
@@ -439,7 +442,8 @@ export const writeActionProofs = (
       return name === undefined ? [] : [[name, definition]];
     }),
   );
-  const getNames = (text: string) => (text.match(DEFINED_NAME) ?? []).filter((name) => named.has(name));
+  const getNames = (text: string) =>
+    (text.match(DEFINED_NAME) ?? []).filter((name) => named.has(name));
   const tlcFacts = [...facts].filter((entry) => !ASSUMED_FACT.test(entry[0]));
   const pending = tlcFacts.flatMap((entry) => getNames(entry[1]));
   const needed = new Set<string>();

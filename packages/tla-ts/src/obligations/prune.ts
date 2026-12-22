@@ -17,7 +17,6 @@ import { shiftExpr } from "./substitution";
 
 const deepen = (depth: number) => depth + 1;
 
-/** Calls visit with the position of each entry of the context that expression, which reads the first count, refers to. */
 const visitPositions = (expression: Expr, count: number, visit: (position: number) => void) => {
   const walk = (depth: number, inner: Expr): Expr => {
     if (inner.kind !== "Ix") return mapScoped(depth, inner, walk, deepen, "all");
@@ -49,7 +48,6 @@ const createScope = createContextMap<Scope | undefined>(undefined, (scope, hyp) 
   hyp,
 ]);
 
-/** The hidden definition of a constant as the constant alone, since no prover reads what it equals. */
 const getOpaque = (hyp: Hyp, scope: Scope | undefined): Hyp => {
   if (hyp.kind !== "Defn" || hyp.visibility === "Visible" || hyp.definition.kind !== "Operator")
     return hyp;

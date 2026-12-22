@@ -10,10 +10,6 @@ import {
 import { printOperator } from "./proof-recursion";
 import { printExpression } from "./proof-slice";
 
-/**
- * An operator with each function, set and CHOOSE that its body builds as an operator of its own.
- * SMT encodes each occurrence of one as its own symbol, so a proof can name what two steps build only through an operator.
- */
 export interface LiftedOperator {
   name: string;
   body: Expression;
@@ -52,7 +48,6 @@ const createDefinition = (
   location: LOCATION,
 });
 
-/** Replaces each application of an operator that takes operators, and each LET operator with parameters, by its body. */
 const inline = (
   expression: Expression,
   definitions: ReadonlyMap<string, Definition>,
@@ -102,7 +97,6 @@ const inline = (
   return visit(expression);
 };
 
-/** Whether expression reads the @ of an EXCEPT around it. */
 const isReadingAt = (expression: Expression): boolean => {
   if (expression.kind === "ExceptAt") return true;
   let isFound = false;
@@ -113,7 +107,6 @@ const isReadingAt = (expression: Expression): boolean => {
   return isFound;
 };
 
-/** Writes the @ of value, an update of an EXCEPT, as previous. */
 const replaceAt = (value: Expression, previous: Expression, name: string): Expression =>
   value.kind === "ExceptAt"
     ? previous
@@ -121,7 +114,6 @@ const replaceAt = (value: Expression, previous: Expression, name: string): Expre
         isUpdate || names.includes(name) ? inner : replaceAt(inner, previous, name),
       );
 
-/** Writes each @ in an EXCEPT of different fields as the field, since SMT writes @ as the EXCEPT up to it, which doubles at each update that reads it twice. */
 const writeFieldReads = (body: Expression): Expression => {
   const expression = mapScoped(body, writeFieldReads);
   if (expression.kind !== "Except" || expression.function.kind !== "Identifier") return expression;
@@ -158,7 +150,11 @@ const createPart = (
   const args = new Map<string, { name: string; value: Expression }>();
   const isUsing = (inner: Expression, names: ReadonlySet<string>) =>
     [...getExpressionReferences(inner)].some((name) => names.has(name));
-  const visit = (inner: Expression, bound: ReadonlySet<string>, isInUpdate: boolean): Expression => {
+  const visit = (
+    inner: Expression,
+    bound: ReadonlySet<string>,
+    isInUpdate: boolean,
+  ): Expression => {
     const isAtRead = isReadingAt(inner);
     if (isUsing(inner, bound) || (isAtRead && isInUpdate)) {
       return mapScoped(inner, (child, names, isUpdate) =>
@@ -217,14 +213,16 @@ export const liftOperator = (
   const body = writeFieldReads(built);
   const name = `JsLift_${definition.name}`;
   const lemma = `JsLifted_${definition.name}`;
-  const printed = [...context.parts.values(), createDefinition(name, params, body)].map(printOperator);
+  const printed = [...context.parts.values(), createDefinition(name, params, body)].map(
+    printOperator,
+  );
   const texts = printed.filter((text) => text !== undefined);
   if (texts.length < printed.length) return undefined;
   const args = params.length === 0 ? "" : `(${params.join(", ")})`;
   const quantifier = params.length === 0 ? "" : `\\A ${params.join(", ")} : `;
   const unfolded = printExpression(built);
   const isSame = unfolded === printExpression(body);
-  const by = (names: readonly string[]) => `BY SMT, IsaM("fast") DEF ${names.join(", ")}`;
+  const getBy = (names: readonly string[]) => `BY SMT, IsaM("fast") DEF ${names.join(", ")}`;
   const defined = [operator, ...context.parts.keys(), ...inlined];
   return {
     name,
@@ -235,10 +233,10 @@ export const liftOperator = (
     proof: [
       `LEMMA ${lemma} == ${quantifier}${operator}${args} = ${name}${args}`,
       ...(isSame
-        ? [`  ${by([name, ...defined])}`]
+        ? [`  ${getBy([name, ...defined])}`]
         : [
             `  <1>1. ${quantifier}${operator}${args} = ${unfolded}`,
-            `    ${by(defined)}`,
+            `    ${getBy(defined)}`,
             `  <1> QED BY SMT, IsaM("fast"), <1>1 DEF ${name}`,
           ]),
     ].join("\n"),
@@ -251,12 +249,16 @@ export const expandParts = (
   parts: ReadonlyMap<string, OperatorDefinition>,
 ): Expression =>
   mapExpression(expression, (inner) => {
-    const operator = inner.kind === "Apply" ? inner.operator : inner.kind === "Identifier" ? inner.name : "";
+    const operator =
+      inner.kind === "Apply" ? inner.operator : inner.kind === "Identifier" ? inner.name : "";
     const part = parts.get(operator);
     if (part === undefined) return inner;
     const args = inner.kind === "Apply" ? inner.args : [];
     return expandParts(
-      applyOperators(part.body, new Map(part.params.map((param, index) => [param.name, args[index]]))),
+      applyOperators(
+        part.body,
+        new Map(part.params.map((param, index) => [param.name, args[index]])),
+      ),
       parts,
     );
   });

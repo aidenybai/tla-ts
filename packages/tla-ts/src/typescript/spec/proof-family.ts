@@ -124,7 +124,13 @@ export const findHeapFamily = (
   const rejected: Value[] = [];
   for (let index = 0; index < states.length && states.length < STATE_LIMIT; index++) {
     for (const operator of operators) {
-      const paths = tracePaths(tracer, operator, () => [createTuple([states[index]])], new Map(), 1);
+      const paths = tracePaths(
+        tracer,
+        operator,
+        () => [createTuple([states[index]])],
+        new Map(),
+        1,
+      );
       const successors = paths[0]?.result;
       if (typeof successors !== "object" || successors.kind !== "Set") continue;
       for (const successor of successors.elements) {
@@ -144,11 +150,15 @@ export const findHeapFamily = (
     states.map((state) => getInteger(getAt(state, path)) ?? Number.NaN);
   const first = positions[0];
   if (first === undefined) {
-    throw new TlaTypeScriptError("tla-ts can't prove a spec whose steps change none of its integers");
+    throw new TlaTypeScriptError(
+      "tla-ts can't prove a spec whose steps change none of its integers",
+    );
   }
   const column = getColumn(first);
   if (positions.some((path) => !getColumn(path).every((value, index) => value === column[index]))) {
-    throw new TlaTypeScriptError("tla-ts can't prove a spec whose states hold two integers that differ");
+    throw new TlaTypeScriptError(
+      "tla-ts can't prove a spec whose states hold two integers that differ",
+    );
   }
   const limit = evaluateName(tracer, "IntLimit");
   if (typeof limit !== "number") throw new TlaTypeScriptError("tla-ts can't read IntLimit");

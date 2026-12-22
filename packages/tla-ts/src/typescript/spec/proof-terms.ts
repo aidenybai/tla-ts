@@ -19,7 +19,6 @@ interface HeapChange {
   isClosed: boolean;
 }
 
-/** How the definition of a named heap writes it. */
 interface HeapWrite {
   operator: string;
   body: string;
@@ -207,7 +206,6 @@ const getHeapChanges = (heap: Value, before: Value, terms: Terms): HeapChange[] 
   return changes;
 };
 
-/** The index of each of the first count entries that two heaps don't share. */
 const getDifferingEntries = (heap: Value, other: Value, count: number) => {
   const pages = applyFunction(heap, "pages");
   const otherPages = applyFunction(other, "pages");
@@ -221,7 +219,6 @@ const getDifferingEntries = (heap: Value, other: Value, count: number) => {
   return differing;
 };
 
-/** The heap that change makes of before, which a definition writes. */
 const changeHeap = (before: NamedHeap, change: HeapChange, terms: Terms): NamedHeap => {
   const isAppend = change.index !== undefined && change.index > before.size;
   const body =
@@ -236,8 +233,7 @@ const changeHeap = (before: NamedHeap, change: HeapChange, terms: Terms): NamedH
   const heap = {
     term: getApplication(operator, getParameters(body, terms)),
     field: before.field,
-    size:
-      change.index === undefined ? Number(change.entry) : before.size + (isAppend ? 1 : 0),
+    size: change.index === undefined ? Number(change.entry) : before.size + (isAppend ? 1 : 0),
     isClosed: before.isClosed && change.isClosed,
     write: { operator, body, before, change },
   };
@@ -246,7 +242,6 @@ const changeHeap = (before: NamedHeap, change: HeapChange, terms: Terms): NamedH
   return heap;
 };
 
-/** Names heap by the fewest changes to a heap that the terms name. */
 const nameHeap = (heap: Value, terms: Terms): NamedHeap => {
   const known = terms.heaps.get(heap);
   if (known !== undefined) return known;
@@ -257,8 +252,7 @@ const nameHeap = (heap: Value, terms: Terms): NamedHeap => {
   for (const [candidate, named] of terms.heaps) {
     if (terms.hiddenHeaps.has(candidate) || (isClosed && !named.isClosed)) continue;
     const kept = Math.min(size, named.size);
-    const count =
-      getDifferingEntries(heap, candidate, kept).length + Math.abs(size - named.size);
+    const count = getDifferingEntries(heap, candidate, kept).length + Math.abs(size - named.size);
     if (count > bestCount) continue;
     best = candidate;
     bestCount = count;
@@ -298,8 +292,7 @@ export const nameHeapWrite = (
   return written;
 };
 
-export const getStateTerm = (state: NamedState | undefined, terms: Terms) =>
-  state?.term ?? terms.baseTerm;
+const getStateTerm = (state: NamedState | undefined, terms: Terms) => state?.term ?? terms.baseTerm;
 
 export const getStateValue = (state: NamedState | undefined, terms: Terms) =>
   state?.value ?? terms.base;
@@ -435,7 +428,6 @@ export const nameFamily = (
   return state;
 };
 
-/** The heap that substitute makes of heap, which it writes at another argument. */
 const instantiateHeap = (
   heap: NamedHeap,
   substitute: (text: string) => string,
@@ -523,7 +515,8 @@ const writeFunction = (
 
 export const isHeap = (value: Value) =>
   isFunction(value) &&
-  value.domain.length === 2 && value.domain.every((key) => key === "pages" || key === "size");
+  value.domain.length === 2 &&
+  value.domain.every((key) => key === "pages" || key === "size");
 
 /** Whether value is a page of a heap that a state holds, or the sequence of its pages. */
 export const isHeapPart = (value: Value, terms: Terms) =>

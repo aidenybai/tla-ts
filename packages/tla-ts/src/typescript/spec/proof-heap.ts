@@ -158,9 +158,6 @@ LEMMA JsHeapSetShape == \A h, i, x : JsHeap(h) /\ i \in 1..h.size => JsHeap(Heap
     BY JsHeapSet
   <1> QED BY <1>1, JsHeapSet
 
-LEMMA JsHeapSetSet == \A h, i, a, b : HeapSet(HeapSet(h, i, a), i, b) = HeapSet(h, i, b)
-  BY DEF HeapSet, HeapPageSize
-
 LEMMA JsHeapAppend == \A h, x : JsHeap(h) =>
                         /\ JsHeap(HeapAppend(h, x))
                         /\ HeapAppend(h, x).size = h.size + 1

@@ -456,7 +456,11 @@ export const renameBound = (expression: Expression, suffix: string): Expression 
   const collect = (inner: Expression): Expression =>
     mapScoped(inner, (child, names) => {
       for (const name of names) {
-        renamed.set(name, { kind: "Identifier", name: `${name}${suffix}`, location: child.location });
+        renamed.set(name, {
+          kind: "Identifier",
+          name: `${name}${suffix}`,
+          location: child.location,
+        });
       }
       return collect(child);
     });
@@ -525,21 +529,6 @@ export const isComparingExcept = (expression: Expression) => {
       inner.kind === "Apply" &&
       (inner.operator === "=" || inner.operator === "#") &&
       inner.args.some((argument) => argument.kind === "Except")
-    ) {
-      isFound = true;
-    }
-    return inner;
-  });
-  return isFound;
-};
-
-/** Whether expression reads an entry or the domain of a function. */
-export const isReadingFunction = (expression: Expression) => {
-  let isFound = false;
-  mapExpression(expression, (inner) => {
-    if (
-      inner.kind === "FunctionApplication" ||
-      (inner.kind === "Apply" && (inner.operator === "DOMAIN" || inner.operator === "@@"))
     ) {
       isFound = true;
     }

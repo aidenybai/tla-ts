@@ -206,7 +206,9 @@ export const assumeRange = (symbols: Symbols, value: Value, range: Interval, ran
   const high = Math.min(interval.high, range.high - affine.offset);
   if (low === interval.low && high === interval.high) return;
   if (low > high) {
-    throw new TlaTypeScriptError(`tla-ts can't prove a path where ${symbolic.text} leaves ${rangeText}`);
+    throw new TlaTypeScriptError(
+      `tla-ts can't prove a path where ${symbolic.text} leaves ${rangeText}`,
+    );
   }
   symbols.intervals.set(affine.variable, { low, high });
   symbols.assumed.push(`${wrap(symbolic.text)} \\in ${rangeText}`);
