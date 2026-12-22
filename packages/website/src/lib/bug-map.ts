@@ -14,22 +14,22 @@ export interface BugMarker {
   depth: number;
 }
 
-const LENGTHS = bugPoints
-  .map((point) => Math.hypot(...point))
+const RADII = bugPoints
+  .map((point) => Math.hypot(point[0], point[1], point[2]))
   .sort((first, second) => first - second);
 const ROLL = Math.PI / 6;
-const RAY_START = 0.16;
-const FEATURED_REACH = 1.24;
+const FEATURED_REACH = 1.06;
 const MAX_FEATURED = 7;
 const MAX_ALIGNMENT = 0.55;
 const DEPTH_BANDS = 6;
-const PULSE_EVERY = 8;
-const PULSE_LENGTH = 0.14;
+const MAX_LINK = 0.28;
+const PULSE_EVERY = 9;
+const PULSE_LENGTH = 0.3;
 const LABEL_GAP_PX = 7;
 
 const positions = bugPoints.map((point) => {
-  const length = Math.hypot(...point);
-  const reach = 0.38 + 0.66 * (LENGTHS.indexOf(length) / LENGTHS.length) ** 1.6;
+  const length = Math.hypot(point[0], point[1], point[2]);
+  const reach = 0.94 * Math.cbrt(RADII.indexOf(length) / RADII.length);
   return {
     horizontal: (point[2] * Math.cos(ROLL) - point[1] * Math.sin(ROLL)) / length,
     vertical: (point[1] * Math.cos(ROLL) + point[2] * Math.sin(ROLL)) / length,
@@ -42,7 +42,23 @@ export const createBugScene = (matches: BugPreview[] = previews) => {
   const slugs = new Set(matches.map((bug) => bug.slug));
   const points = previews.map((bug, index) => ({ bug, index, left: 0, top: 0, depth: 0 }));
   const shown = points.filter((point) => slugs.has(point.bug.slug));
-  return { points, shown, markers: new Map(shown.map((point) => [point.bug, point])) };
+  const markers = new Map(shown.map((point) => [point.bug, point]));
+  const edges: [BugMarker, BugMarker][] = [];
+  for (let index = 0; index < bugPoints.length; index++) {
+    const nearest = bugPoints[index][3];
+    if (nearest < index && bugPoints[nearest][3] === index) continue;
+    const source = positions[index];
+    const target = positions[nearest];
+    const distance = Math.hypot(
+      source.horizontal * source.reach - target.horizontal * target.reach,
+      source.vertical * source.reach - target.vertical * target.reach,
+      source.depth * source.reach - target.depth * target.reach,
+    );
+    if (distance > MAX_LINK) continue;
+    if (markers.has(points[index].bug) && markers.has(points[nearest].bug))
+      edges.push([points[index], points[nearest]]);
+  }
+  return { points, shown, markers, edges };
 };
 
 type BugScene = ReturnType<typeof createBugScene>;
@@ -85,37 +101,46 @@ const projectBugs = (scene: Scene, globe: Globe) => {
     const reach = featured.has(point.bug) ? FEATURED_REACH : position.reach;
     const distance = position.depth * cosine - position.horizontal * sine;
     point.depth = position.vertical * tilt + distance * level;
-    const scale = (globe.radius * reach) / (1 - point.depth * reach * 0.16);
+    const scale = (globe.radius * reach) / (1 - point.depth * reach * 0.24);
     point.left = globe.left + (position.horizontal * cosine + position.depth * sine) * scale;
     point.top = globe.top + (position.vertical * level - distance * tilt) * scale;
   }
 };
 
 const drawSphere = (context: CanvasRenderingContext2D, globe: Globe, ink: string) => {
-  const shell = context.createRadialGradient(
+  const body = context.createRadialGradient(
     globe.left,
     globe.top,
-    0,
+    globe.radius * 0.6,
     globe.left,
     globe.top,
-    globe.radius * 1.03,
+    globe.radius,
   );
-  shell.addColorStop(0, `${ink}00`);
-  shell.addColorStop(0.62, `${ink}05`);
-  shell.addColorStop(0.86, `${ink}12`);
-  shell.addColorStop(0.965, `${ink}2e`);
-  shell.addColorStop(1, `${ink}00`);
-  context.fillStyle = shell;
+  body.addColorStop(0, `${ink}00`);
+  body.addColorStop(1, `${ink}14`);
+  const reach = globe.radius * Math.SQRT1_2;
+  const rim = context.createLinearGradient(
+    globe.left - reach,
+    globe.top - reach,
+    globe.left + reach,
+    globe.top + reach,
+  );
+  rim.addColorStop(0, `${ink}b0`);
+  rim.addColorStop(0.5, `${ink}38`);
+  rim.addColorStop(1, `${ink}18`);
   context.beginPath();
-  context.arc(globe.left, globe.top, globe.radius * 1.03, 0, Math.PI * 2);
+  context.arc(globe.left, globe.top, globe.radius, 0, Math.PI * 2);
+  context.fillStyle = body;
   context.fill();
+  context.strokeStyle = rim;
+  context.stroke();
 };
 
-const traceRay = (path: Path2D, globe: Globe, point: BugMarker, start: number, end: number) => {
-  const across = point.left - globe.left;
-  const down = point.top - globe.top;
-  path.moveTo(globe.left + across * start, globe.top + down * start);
-  path.lineTo(globe.left + across * end, globe.top + down * end);
+const traceEdge = (path: Path2D, edge: [BugMarker, BugMarker], start: number, end: number) => {
+  const across = edge[1].left - edge[0].left;
+  const down = edge[1].top - edge[0].top;
+  path.moveTo(edge[0].left + across * start, edge[0].top + down * start);
+  path.lineTo(edge[0].left + across * end, edge[0].top + down * end);
 };
 
 const drawMarker = (context: CanvasRenderingContext2D, point: BugMarker, size: number) => {
@@ -183,43 +208,39 @@ export const drawBugMap = (scene: Scene): BugMarker[] => {
   const globe = {
     left: width / 2,
     top: height * 0.47,
-    radius: Math.min(width * 0.34, height * 0.36) * scene.zoom,
+    radius: Math.min(width * 0.38, height * 0.4) * scene.zoom,
   };
   projectBugs(scene, globe);
   const shown = scene.plot.shown;
   const active = scene.hovered;
   const focus = active && scene.plot.markers.get(active);
+  context.lineWidth = 1;
   drawSphere(context, globe, ink);
 
   const bands = Array.from({ length: DEPTH_BANDS }, () => new Path2D());
   const pulses = new Path2D();
-  for (const point of shown) {
-    const band = Math.min(DEPTH_BANDS - 1, Math.floor(((point.depth + 1) / 2) * DEPTH_BANDS));
-    traceRay(bands[band], globe, point, RAY_START, 1);
-    if (point.index % PULSE_EVERY > 0) continue;
-    const turn = scene.rotation.yaw * 1.4 + point.index * 0.618;
-    const start = RAY_START + (turn - Math.floor(turn)) * (1 - RAY_START);
-    traceRay(pulses, globe, point, start, Math.min(1, start + PULSE_LENGTH));
+  const links = new Path2D();
+  for (const [index, edge] of scene.plot.edges.entries()) {
+    const depth = (edge[0].depth + edge[1].depth) / 2;
+    const band = Math.min(DEPTH_BANDS - 1, Math.floor(((depth + 1) / 2) * DEPTH_BANDS));
+    traceEdge(bands[band], edge, 0, 1);
+    if (focus && edge.includes(focus)) traceEdge(links, edge, 0, 1);
+    if (index % PULSE_EVERY > 0) continue;
+    const turn = scene.rotation.yaw * 1.4 + index * 0.618;
+    const start = turn - Math.floor(turn);
+    traceEdge(pulses, edge, start, Math.min(1, start + PULSE_LENGTH));
   }
-  const glow = context.createRadialGradient(
-    globe.left,
-    globe.top,
-    globe.radius * RAY_START,
-    globe.left,
-    globe.top,
-    globe.radius,
-  );
-  glow.addColorStop(0, `${ink}00`);
-  glow.addColorStop(0.7, ink);
-  context.lineWidth = 1;
-  context.strokeStyle = glow;
+  context.strokeStyle = ink;
   for (const [band, path] of bands.entries()) {
-    context.globalAlpha = (active ? 0.3 : 1) * (0.08 + 0.42 * (band / (DEPTH_BANDS - 1)));
+    context.globalAlpha = (active ? 0.5 : 1) * (0.05 + 0.33 * (band / (DEPTH_BANDS - 1)));
     context.stroke(path);
   }
-  context.globalAlpha = active ? 0.15 : 0.7;
+  context.globalAlpha = active ? 0.2 : 0.6;
   context.strokeStyle = strong;
   context.stroke(pulses);
+  context.globalAlpha = 1;
+  context.strokeStyle = accent;
+  context.stroke(links);
 
   const scale = clamp(width / 900, 0.7, 1.3) * Math.sqrt(scene.zoom);
   context.fillStyle = ink;
@@ -230,17 +251,10 @@ export const drawBugMap = (scene: Scene): BugMarker[] => {
         drawMarker(context, point, (2.4 + point.depth) * scale);
   }
   for (const point of shown) {
-    context.globalAlpha = (active ? 0.3 : 1) * clamp(0.5 + point.depth * 0.5, 0.12, 1);
+    context.globalAlpha = (active ? 0.5 : 1) * clamp(0.5 + point.depth * 0.6, 0.12, 1);
     drawMarker(context, point, (2.4 + point.depth) * scale);
   }
 
-  if (focus) {
-    const ray = new Path2D();
-    traceRay(ray, globe, focus, RAY_START, 1);
-    context.globalAlpha = 1;
-    context.strokeStyle = accent;
-    context.stroke(ray);
-  }
   const placed: { left: number; top: number }[] = [];
   const labeled = [...scene.labels.keys()]
     .flatMap((bug) => scene.plot.markers.get(bug) ?? [])

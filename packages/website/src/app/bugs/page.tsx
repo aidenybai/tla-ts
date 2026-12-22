@@ -59,8 +59,7 @@ const Page = (props: PageProps) => {
             <Docs.Body>
               <BugIndex.Root bugs={listings}>
                 <BugIndex.Map />
-                <div className="@container grid grid-cols-1 gap-3">
-                  <BugIndex.Tabs />
+                <div className="@container">
                   <BugIndex.Search />
                 </div>
                 <BugIndex.List />
