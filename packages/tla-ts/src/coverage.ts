@@ -1692,6 +1692,7 @@ const RANDOMLY_INDEXED_KINDS = new Set<string>([
 // TLC's EnumerableValue#elements(Ordering.RANDOMIZED) draws indices, but a value class without its own k-out-of-n enumerator draws the whole set first, and SubsetValue converts itself to a SetEnumValue.
 export const chargeRandomOrder = (coverage: Coverage, set: Value, size: number) => {
   if (typeof set !== "object" || RANDOMLY_INDEXED_KINDS.has(set.kind)) return;
+  chargeSize(coverage, set);
   if (set.kind !== "Subset") {
     const enumerator = createEnumerator(coverage, set, size, false);
     for (let position = 0; position <= size; position++) enumerator.next();
