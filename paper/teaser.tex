@@ -1,0 +1,51 @@
+\widefigure{222}{%
+\sectiontitle{0.3}{8}{Input}
+\card{0.3}{14}{174.3}{152}{\commandheader{counter.ts}}
+\foreach \baseline/\role in {45/state, 80/action, 135/invariant}{
+  \node[anchor=base west, text=mutedtext] at (9.3,\baseline) {\siteface{inter-regular}{7.4}\role};
+}
+\foreach \baseline/\code in {
+  56.5/{\kw{let} count = \num{0};},
+  91.5/{\kw{export const} increment = () => \{},
+  103.5/{\ \ count += \num{1};},
+  115.5/{\};},
+  146/{\kw{export const} small = () => count < \num{3};}
+}{
+  \node[anchor=base west] at (9.3,\baseline) {\siteface{openmono-regular}{7}\code};
+}
+
+\sectiontitle{181.3}{8}{Output}
+\card{181.3}{14}{345.3}{152}{\commandheader{\dimmed{\$} npx tla counter.ts}}
+\fill[destructive!10] (181.6,122.5) rectangle (345,147);
+\fill[destructive] (181.6,122.5) rectangle (183.1,147);
+\node[anchor=base west] at (190.3,45) {\siteface{openmono-regular}{7}\bad{Error: Invariant small is violated.}};
+\foreach \baseline/\report/\reached in {
+  60/{\dimmed{State 1: <Initial predicate>}}/{count = 0},
+  84/{\dimmed{State 2: <increment ...>}}/{count = 1},
+  108/{\dimmed{State 3: <increment ...>}}/{count = 2},
+  132/{\bad{State 4: <increment ...>}}/{\bad{count = 3}}
+}{
+  \node[anchor=base west] at (190.3,\baseline) {\siteface{openmono-regular}{7}\report};
+  \node[anchor=base west] at (190.3,\baseline+10.2) {\siteface{openmono-regular}{7.6}\reached};
+}
+
+\draw[flow] (87.3,152.6) -- (87.3,167);
+\sectiontitle{0.3}{178}{Check}
+\foreach \xleft/\step/\action in {
+  42/1/{Encode as TLA+ data},
+  138/2/{Execute under {\siteface{openmono-regular}{7.4}JS.tla}},
+  236/3/{Explore the states}
+}{
+  \node[anchor=base west, text=faint] at (\xleft,178) {\siteface{inter-regular}{7.8}\step};
+  \node[anchor=base west] at (\xleft+8.5,178) {\siteface{inter-regular}{7.8}\action};
+}
+\foreach \xleft/\stepvalue in {0.4/0, 97.4/1, 194.4/2}{
+  \draw[statebox] (\xleft,194) rectangle (\xleft+50,214);
+  \node[anchor=base] at (\xleft+25,207) {\siteface{inter-regular}{8.2}count = \stepvalue};
+  \draw[flow] (\xleft+50.4,204) -- (\xleft+96.4,204);
+  \node[anchor=base, text=mutedtext] at (\xleft+71.8,200) {\siteface{inter-regular}{7}increment()};
+}
+\draw[statebox, draw=destructive, fill=destructive!15, line width=1.1bp] (291.4,190) rectangle (345,218);
+\node[anchor=base, text=destructive] at (318.2,202) {\siteface{inter-medium}{8.2}count = 3};
+\node[anchor=base, text=destructive] at (318.2,212.4) {\siteface{inter-regular}{7.4}small = false};
+\draw[flow=destructive] (326,189) -- (326,153.4);}%
