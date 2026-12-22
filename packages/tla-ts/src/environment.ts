@@ -4492,6 +4492,7 @@ export const createEnvironment = (
     substitutions,
     overriddenOperatorConstants: applied.overriddenOperatorConstants,
     reevaluatedSubstitutes: new Map(),
+    evaluatedSubstitutes: new Set(),
     instanceNames,
     standardAliasBodies,
     variables,

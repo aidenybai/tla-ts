@@ -341,7 +341,9 @@ const hasBodyValue = (definition: Definition, environment: Environment) =>
 // TLC's defns holds the definition a configuration file substitutes for a name, not the value processConstantDefns stored for it.
 const getConstantValue = (key: string, definition: Definition, environment: Environment) => {
   if (environment.constants.has(key)) return environment.constants.get(key);
-  return hasBodyValue(definition, environment) || environment.substitutions.has(key)
+  return hasBodyValue(definition, environment) ||
+    environment.substitutions.has(key) ||
+    environment.evaluatedSubstitutes.has(definition)
     ? undefined
     : getStartupValue(definition, environment);
 };
