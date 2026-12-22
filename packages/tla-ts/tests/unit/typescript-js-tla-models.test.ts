@@ -119,7 +119,7 @@ const worker = new Worker(
             ? jsTla + "(a)"
             : line,
       // A native guard's domain is JS.tla's, and in the lowered mode the domain is JS.tla's alone.
-      ).replace(/^  IF n\\.type # "bail" (.*) THEN (\\{.*\\}) ELSE (\\w+)\\(a\\)$/gm, (line, test, native, jsTla) =>
+      ).replace(/^  IF n\\.type # "bail" (.*) THEN (GuardValues\\(.*\\)) ELSE (\\w+)\\(a\\)$/gm, (line, test, native, jsTla) =>
         spec.mode === "native"
           ? "  LET domain == " + jsTla + "(a) IN IF n.type # \\"bail\\" " + test + " THEN IF domain = " + native + " THEN domain ELSE Assert(FALSE, \\"the native call differs from JS.tla's\\") ELSE domain"
           : spec.mode === "lowered"
@@ -4752,7 +4752,7 @@ export const small = () => count < 2;
           'if (typeof value === "string") throw new Error("no");',
         ),
       );
-      expect(result.message).toContain('(arguments <<"0.5">>');
+      expect(result.message).toContain(String.raw`(arguments <<\"0.5\">>`);
     });
   });
 
