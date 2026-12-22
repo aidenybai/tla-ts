@@ -85,6 +85,9 @@ const hasAt = (expression: Expression) => {
   return isFound;
 };
 
+const getUpdateDefinedness = (value: Expression, condition: Expression) =>
+  !isConstant(condition, "TRUE") && hasAt(value) ? FALSE_EXPRESSION : condition;
+
 const isCalling = (names: ReadonlySet<string>, scope: Scope, context: Context) =>
   [...names].some(
     (name) => scope.local.has(name) || (context.cycle.has(name) && !scope.bound.has(name)),
@@ -249,7 +252,7 @@ const getDefinedness = (expression: Expression, scope: Scope, context: Context):
         visit(expression.function),
         ...expression.updates.flatMap((update) => [
           ...update.path.flatMap((step) => (step.kind === "Index" ? step.args.map(visit) : [])),
-          hasAt(update.value) ? FALSE_EXPRESSION : visit(update.value),
+          getUpdateDefinedness(update.value, visit(update.value)),
         ]),
       ]);
     case "FunctionApplication":
