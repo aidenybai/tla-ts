@@ -67,6 +67,7 @@ WebCustomMoved(s, nodes) ==
   IN WebCustomMoved(IF i = 0 THEN s ELSE IF hasMove THEN WebEnqueueCallback(s, node, "connectedMoveCallback", <<>>)
                     ELSE WebEnqueueCallback(WebEnqueueCallback(s, node, "disconnectedCallback", <<>>), node, "connectedCallback", <<>>), Tail(nodes))
 
+WebConstructScript(s, constructor) == WebLeaveScript(Construct(WebEnterScript(s), constructor, <<>>, constructor))
 \* Upgrades an element (§4.13.5).
 WebUpgrade(s, element, i) ==
   LET slots == O(s, element).slots
@@ -75,7 +76,7 @@ WebUpgrade(s, element, i) ==
       s2 == IF WebIsConnected(s1, element) THEN WebEnqueueCallback(s1, element, "connectedCallback", <<>>) ELSE s1
       s3 == WebPushConstruction(s2, i, element)
       made == IF WebState(s).definitions[i].isShadowless /\ WebShadowOf(s, element) # Null THEN WebThrow(s3, "NotSupportedError")
-              ELSE Construct(SetSlots(s3, element, [state |-> "precustomized"]), constructor, <<>>, constructor)
+              ELSE WebConstructScript(SetSlots(s3, element, [state |-> "precustomized"]), constructor)
       r == IF ~IsAbrupt(made) /\ Val(made) # element THEN ThrowTypeError(made.s) ELSE made
       s4 == WebPopConstruction(r.s, i)
   IN IF WebCustomState(s, element) # "undefined" THEN Ok(s, Undefined)
@@ -100,7 +101,7 @@ WebCreateElement(s, doc, ns, prefix, local, is, isNow) ==
        [] isBuiltin -> [s |-> IF IsAbrupt(upgraded) THEN WebReport(upgraded.s, upgraded.c.value) ELSE upgraded.s, v |-> element]
        [] OTHER -> WebConstructNow(s, doc, prefix, local, WebState(s).definitions[i].constructor)
 WebConstructNow(s, doc, prefix, local, constructor) ==
-  LET made == Construct(s, constructor, <<>>, constructor)
+  LET made == WebConstructScript(s, constructor)
       element == Val(made)
       slots == O(made.s, element).slots
       isWell == slots.attrs = <<>> /\ slots.first = Null /\ slots.parent = Null /\ slots.doc = doc /\ slots.local = local

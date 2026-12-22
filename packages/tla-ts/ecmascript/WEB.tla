@@ -1129,6 +1129,7 @@ RECURSIVE WebTryUpgrade(_, _)
 RECURSIVE WebTryEach(_, _)
 RECURSIVE WebCustomConnected(_, _)
 RECURSIVE WebCustomMoved(_, _)
+RECURSIVE WebConstructScript(_, _)
 RECURSIVE WebUpgrade(_, _, _)
 RECURSIVE WebUpgradeAttrs(_, _, _)
 RECURSIVE WebCreateElement(_, _, _, _, _, _, _)
@@ -2422,6 +2423,41 @@ RECURSIVE CSSStyleDeclaration_setProperty(_, _, _)
 RECURSIVE CSSStyleDeclaration_removeProperty(_, _, _)
 RECURSIVE CSSStyleProperties_get_cssFloat(_, _)
 RECURSIVE CSSStyleProperties_set_cssFloat(_, _, _)
+RECURSIVE WebStyleHides(_, _)
+RECURSIVE WebFlatParent(_, _)
+RECURSIVE WebIsRendered(_, _)
+RECURSIVE WebIsUnhidden(_, _)
+RECURSIVE WebIsInert(_, _)
+RECURSIVE WebIsEditingHost(_, _)
+RECURSIVE WebIsFocusable(_, _)
+RECURSIVE WebDelegates(_, _)
+RECURSIVE WebFocusArea(_, _)
+RECURSIVE WebFocusDelegate(_, _)
+RECURSIVE WebFireFocus(_, _, _, _, _)
+RECURSIVE WebMoveFocus(_, _)
+RECURSIVE WebChangeOnBlur(_, _)
+RECURSIVE HTMLOrSVGOrMathMLElement_focus(_, _, _)
+RECURSIVE HTMLOrSVGOrMathMLElement_blur(_, _, _)
+RECURSIVE Window_focus(_, _, _)
+RECURSIVE Window_blur(_, _, _)
+RECURSIVE Document_hasFocus(_, _, _)
+RECURSIVE WebFocusRemoved(_, _)
+RECURSIVE DocumentOrShadowRoot_get_activeElement(_, _)
+RECURSIVE WebMatchesFocus(_, _)
+RECURSIVE WebHoldsFocus(_, _)
+RECURSIVE WebHoldsFlat(_, _, _)
+RECURSIVE WebIsPlainLine(_)
+RECURSIVE HTMLElement_get_innerText(_, _)
+RECURSIVE HTMLElement_get_outerText(_, _)
+RECURSIVE WebLinesOf(_, _, _, _)
+RECURSIVE WebFirstOf(_, _, _)
+RECURSIVE WebTextFragment(_, _, _)
+RECURSIVE HTMLElement_set_innerText(_, _, _)
+RECURSIVE HTMLElement_set_outerText(_, _, _)
+RECURSIVE WebMergeNext(_, _)
+RECURSIVE WebInsertAdjacent(_, _, _, _)
+RECURSIVE Element_insertAdjacentElement(_, _, _)
+RECURSIVE Element_insertAdjacentText(_, _, _)
 
 WebInterfaces ==
   << [name |-> "ANGLE_instanced_arrays", units |-> N("ANGLE_instanced_arrays"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
@@ -18785,7 +18821,7 @@ WebStringKinds == {"DOMString", "USVString", "ByteString", "enum"}
 WebNumericKinds == {"integer", "float"}
 WebAgentStart ==
   [tasks |-> <<>>, time |-> 1, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, handles |-> <<>>, nextHandle |-> 1, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
-   currentEvent |-> Undefined, isReporting |-> FALSE, errors |-> <<>>, document |-> Null, ranges |-> <<>>, iterators |-> <<>>, selected |-> Null, hasSelectionTask |-> FALSE, hasShadows |-> FALSE, signals |-> <<>>, definitions |-> <<>>, isDefining |-> FALSE, definitionPromises |-> <<>>, reactions |-> <<>>,
+   currentEvent |-> Undefined, isReporting |-> FALSE, errors |-> <<>>, document |-> Null, ranges |-> <<>>, iterators |-> <<>>, selected |-> Null, hasSelectionTask |-> FALSE, focused |-> Null, isFocusShown |-> TRUE, hasShadows |-> FALSE, signals |-> <<>>, definitions |-> <<>>, isDefining |-> FALSE, definitionPromises |-> <<>>, reactions |-> <<>>,
    backup |-> <<>>, isBackupRunning |-> FALSE, hasObservers |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasForms |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE, name |-> EmptyStr]
 WebRealmState == WebRealm(InitialState)
 WebInitialState == WebStartDocument(WebRealmState)
@@ -20335,8 +20371,8 @@ WebItemAt(s, this, i) ==
     [] WebIs(s, this, "CSSStyleDeclaration") -> CSSStyleDeclaration_at(s, this, i)
     [] OTHER -> WebStop(<<O(s, this).slots.iface, "at">>)
 WebSetItemAt(s, this, i, v) ==
-  CASE WebIs(s, this, "HTMLSelectElement") -> HTMLSelectElement_setAt(s, this, i, v)
-    [] WebIs(s, this, "HTMLOptionsCollection") -> HTMLOptionsCollection_setAt(s, this, i, v)
+  CASE WebIs(s, this, "HTMLSelectElement") -> WebReact(HTMLSelectElement_setAt(WebReactions(s), this, i, v))
+    [] WebIs(s, this, "HTMLOptionsCollection") -> WebReact(HTMLOptionsCollection_setAt(WebReactions(s), this, i, v))
     [] OTHER -> WebStop(<<O(s, this).slots.iface, "setAt">>)
 WebItemNames(s, this) ==
   CASE WebIs(s, this, "HTMLFormElement") -> HTMLFormElement_names(s, this)
@@ -20354,10 +20390,10 @@ WebItemNamed(s, this, name) ==
     [] WebIs(s, this, "DOMStringMap") -> DOMStringMap_named(s, this, name)
     [] OTHER -> WebStop(<<O(s, this).slots.iface, "named">>)
 WebSetItemNamed(s, this, name, v) ==
-  CASE WebIs(s, this, "DOMStringMap") -> DOMStringMap_setNamed(s, this, name, v)
+  CASE WebIs(s, this, "DOMStringMap") -> WebReact(DOMStringMap_setNamed(WebReactions(s), this, name, v))
     [] OTHER -> WebStop(<<O(s, this).slots.iface, "setNamed">>)
 WebDeleteItemNamed(s, this, name) ==
-  CASE WebIs(s, this, "DOMStringMap") -> DOMStringMap_deleteNamed(s, this, name)
+  CASE WebIs(s, this, "DOMStringMap") -> WebReact(DOMStringMap_deleteNamed(WebReactions(s), this, name))
     [] OTHER -> WebStop(<<O(s, this).slots.iface, "deleteNamed">>)
 WebANGLE_instanced_arraysBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -20760,7 +20796,7 @@ WebCSSStylePropertiesBuiltin(s, f, m, this, args, nt) ==
     [] m = "get cssFloat" -> IF ~WebIs(s, this, "CSSStyleProperties") THEN ThrowTypeError(s) ELSE CSSStyleProperties_get_cssFloat(s, this)
     [] m = "set cssFloat" -> IF ~WebIs(s, this, "CSSStyleProperties") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(CSSStyleProperties_set_cssFloat(WebReactions(r.s), this, Val(r)))
     [] m \in DOMAIN WebStyleGetters -> IF ~WebIs(s, this, "CSSStyleProperties") THEN ThrowTypeError(s) ELSE WebStyleGet(s, this, WebStyleGetters[m])
-    [] m \in DOMAIN WebStyleSetters -> IF ~WebIs(s, this, "CSSStyleProperties") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN r ELSE WebStyleSet(r.s, this, WebStyleSetters[m], Val(r))
+    [] m \in DOMAIN WebStyleSetters -> IF ~WebIs(s, this, "CSSStyleProperties") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN r ELSE WebReact(WebStyleSet(WebReactions(r.s), this, WebStyleSetters[m], Val(r)))
     [] OTHER -> WebStop(<<"CSSStyleProperties", m>>)
 WebCSSStyleRuleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -21045,6 +21081,7 @@ WebDocumentBuiltin(s, f, m, this, args, nt) ==
     [] m = "set onpointerlockerror" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerlockerror"), Val(r))
     [] m = "get customElementRegistry" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE DocumentOrShadowRoot_get_customElementRegistry(s, this)
     [] m = "set fullscreenElement" -> Ok(s, Undefined)
+    [] m = "get activeElement" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE DocumentOrShadowRoot_get_activeElement(s, this)
     [] m = "get children" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE ParentNode_get_children(s, this)
     [] m = "get firstElementChild" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE ParentNode_get_firstElementChild(s, this)
     [] m = "get lastElementChild" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE ParentNode_get_lastElementChild(s, this)
@@ -21270,6 +21307,7 @@ WebDocumentBuiltin(s, f, m, this, args, nt) ==
     [] m = "createNodeIterator" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> Num(StrToNum(N("4294967295")))], [t |-> [k |-> "nullable", t |-> [k |-> "callbackInterface", name |-> "NodeFilter"]], opt |-> TRUE, rest |-> FALSE, default |-> Null]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_createNodeIterator(r.s, Val(r).this, Val(r).args)
     [] m = "createTreeWalker" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> Num(StrToNum(N("4294967295")))], [t |-> [k |-> "nullable", t |-> [k |-> "callbackInterface", name |-> "NodeFilter"]], opt |-> TRUE, rest |-> FALSE, default |-> Null]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_createTreeWalker(r.s, Val(r).this, Val(r).args)
     [] m = "getElementsByName" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_getElementsByName(r.s, Val(r).this, Val(r).args)
+    [] m = "hasFocus" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_hasFocus(r.s, Val(r).this, Val(r).args)
     [] m = "getSelection" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_getSelection(r.s, Val(r).this, Val(r).args)
     [] m = "getElementById" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE NonElementParentNode_getElementById(r.s, Val(r).this, Val(r).args)
     [] m = "prepend" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Node"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> TRUE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebReact(ParentNode_prepend(WebReactions(r.s), Val(r).this, Val(r).args))
@@ -21520,6 +21558,8 @@ WebElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "getElementsByTagName" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Element_getElementsByTagName(r.s, Val(r).this, Val(r).args)
     [] m = "getElementsByTagNameNS" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Element_getElementsByTagNameNS(r.s, Val(r).this, Val(r).args)
     [] m = "getElementsByClassName" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Element_getElementsByClassName(r.s, Val(r).this, Val(r).args)
+    [] m = "insertAdjacentElement" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "Element"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebReact(Element_insertAdjacentElement(WebReactions(r.s), Val(r).this, Val(r).args))
+    [] m = "insertAdjacentText" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Element_insertAdjacentText(r.s, Val(r).this, Val(r).args)
     [] m = "insertAdjacentHTML" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "TrustedHTML"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebReact(Element_insertAdjacentHTML(WebReactions(r.s), Val(r).this, Val(r).args))
     [] m = "prepend" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Node"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> TRUE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebReact(ParentNode_prepend(WebReactions(r.s), Val(r).this, Val(r).args))
     [] m = "append" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Node"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> TRUE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebReact(ParentNode_append(WebReactions(r.s), Val(r).this, Val(r).args))
@@ -21800,6 +21840,10 @@ WebHTMLElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set autocapitalize" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("autocapitalize"), attribute |-> <<"HTMLElement", "autocapitalize">>, mode |-> "ReflectSetter", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r)))
     [] m = "get htmlCustomElementRegistry" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("customelementregistry"), attribute |-> <<"HTMLElement", "htmlCustomElementRegistry">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
     [] m = "set htmlCustomElementRegistry" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("customelementregistry"), attribute |-> <<"HTMLElement", "htmlCustomElementRegistry">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get innerText" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE HTMLElement_get_innerText(s, this)
+    [] m = "set innerText" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(HTMLElement_set_innerText(WebReactions(r.s), this, Val(r)))
+    [] m = "get outerText" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE HTMLElement_get_outerText(s, this)
+    [] m = "set outerText" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(HTMLElement_set_outerText(WebReactions(r.s), this, Val(r)))
     [] m = "get popover" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE HTMLElement_get_popover(s, this)
     [] m = "set popover" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(HTMLElement_set_popover(WebReactions(r.s), this, Val(r)))
     [] m = "get headingOffset" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("headingoffset"), attribute |-> <<"HTMLElement", "headingOffset">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<0, 8>>])
@@ -22022,6 +22066,8 @@ WebHTMLElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "get tabIndex" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE HTMLOrSVGOrMathMLElement_get_tabIndex(s, this)
     [] m = "set tabIndex" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("tabindex"), attribute |-> <<"HTMLElement", "tabIndex">>, mode |-> "ReflectSetter", t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], default |-> Absent, range |-> <<>>], Val(r)))
     [] m = "click" -> LET r == WebOperation(s, "HTMLElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLElement_click(r.s, Val(r).this, Val(r).args)
+    [] m = "focus" -> LET r == WebOperation(s, "HTMLElement", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "FocusOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLOrSVGOrMathMLElement_focus(r.s, Val(r).this, Val(r).args)
+    [] m = "blur" -> LET r == WebOperation(s, "HTMLElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLOrSVGOrMathMLElement_blur(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"HTMLElement", m>>)
 WebHTMLAnchorElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> WebHtmlConstructor(s, f, "HTMLAnchorElement", nt)
@@ -23616,6 +23662,8 @@ WebMathMLElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set autofocus" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("autofocus"), attribute |-> <<"MathMLElement", "autofocus">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r)))
     [] m = "get tabIndex" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE HTMLOrSVGOrMathMLElement_get_tabIndex(s, this)
     [] m = "set tabIndex" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("tabindex"), attribute |-> <<"MathMLElement", "tabIndex">>, mode |-> "ReflectSetter", t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "focus" -> LET r == WebOperation(s, "MathMLElement", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "FocusOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLOrSVGOrMathMLElement_focus(r.s, Val(r).this, Val(r).args)
+    [] m = "blur" -> LET r == WebOperation(s, "MathMLElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLOrSVGOrMathMLElement_blur(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"MathMLElement", m>>)
 WebMediaCapabilitiesBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -24484,6 +24532,8 @@ WebSVGElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set tabIndex" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("tabindex"), attribute |-> <<"SVGElement", "tabIndex">>, mode |-> "ReflectSetter", t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], default |-> Absent, range |-> <<>>], Val(r)))
     [] m = "get style" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE ElementCSSInlineStyle_get_style(s, this)
     [] m = "set style" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("style"), N("cssText"), args)
+    [] m = "focus" -> LET r == WebOperation(s, "SVGElement", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "FocusOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLOrSVGOrMathMLElement_focus(r.s, Val(r).this, Val(r).args)
+    [] m = "blur" -> LET r == WebOperation(s, "SVGElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLOrSVGOrMathMLElement_blur(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"SVGElement", m>>)
 WebSVGGraphicsElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -24940,6 +24990,7 @@ WebShadowRootBuiltin(s, f, m, this, args, nt) ==
     [] m = "set innerHTML" -> IF ~WebIs(s, this, "ShadowRoot") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "union", ts |-> <<[k |-> "interface", name |-> "TrustedHTML"], [k |-> "DOMString", isNullEmpty |-> TRUE]>>]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(ShadowRoot_set_innerHTML(WebReactions(r.s), this, Val(r)))
     [] m = "get customElementRegistry" -> IF ~WebIs(s, this, "ShadowRoot") THEN ThrowTypeError(s) ELSE DocumentOrShadowRoot_get_customElementRegistry(s, this)
     [] m = "set fullscreenElement" -> Ok(s, Undefined)
+    [] m = "get activeElement" -> IF ~WebIs(s, this, "ShadowRoot") THEN ThrowTypeError(s) ELSE DocumentOrShadowRoot_get_activeElement(s, this)
     [] OTHER -> WebStop(<<"ShadowRoot", m>>)
 WebSharedWorkerBuiltin(s, f, m, this, args, nt) ==
   CASE m = "get onerror" -> IF ~WebIs(s, this, "SharedWorker") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("error"))
@@ -25707,6 +25758,8 @@ WebWindowBuiltin(s, f, m, this, args, nt) ==
     [] m = "get isSecureContext" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_isSecureContext(s, self)
     [] m = "get crossOriginIsolated" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_crossOriginIsolated(s, self)
     [] m = "set scheduler" -> WebReplace(s, this, N("scheduler"), args)
+    [] m = "focus" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_focus(r.s, Val(r).this, Val(r).args)
+    [] m = "blur" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_blur(r.s, Val(r).this, Val(r).args)
     [] m = "getSelection" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_getSelection(r.s, Val(r).this, Val(r).args)
     [] m = "fetch" -> WebPromise(LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Request"], [k |-> "USVString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "RequestInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_fetch(r.s, Val(r).this, Val(r).args))
     [] m = "reportError" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "any"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_reportError(r.s, Val(r).this, Val(r).args)
@@ -27263,6 +27316,7 @@ WebCustomMoved(s, nodes) ==
       hasMove == "connectedMoveCallback" \in DOMAIN WebState(s).definitions[i].callbacks
   IN WebCustomMoved(IF i = 0 THEN s ELSE IF hasMove THEN WebEnqueueCallback(s, node, "connectedMoveCallback", <<>>)
                     ELSE WebEnqueueCallback(WebEnqueueCallback(s, node, "disconnectedCallback", <<>>), node, "connectedCallback", <<>>), Tail(nodes))
+WebConstructScript(s, constructor) == WebLeaveScript(Construct(WebEnterScript(s), constructor, <<>>, constructor))
 WebUpgrade(s, element, i) ==
   LET slots == O(s, element).slots
       constructor == WebState(s).definitions[i].constructor
@@ -27270,7 +27324,7 @@ WebUpgrade(s, element, i) ==
       s2 == IF WebIsConnected(s1, element) THEN WebEnqueueCallback(s1, element, "connectedCallback", <<>>) ELSE s1
       s3 == WebPushConstruction(s2, i, element)
       made == IF WebState(s).definitions[i].isShadowless /\ WebShadowOf(s, element) # Null THEN WebThrow(s3, "NotSupportedError")
-              ELSE Construct(SetSlots(s3, element, [state |-> "precustomized"]), constructor, <<>>, constructor)
+              ELSE WebConstructScript(SetSlots(s3, element, [state |-> "precustomized"]), constructor)
       r == IF ~IsAbrupt(made) /\ Val(made) # element THEN ThrowTypeError(made.s) ELSE made
       s4 == WebPopConstruction(r.s, i)
   IN IF WebCustomState(s, element) # "undefined" THEN Ok(s, Undefined)
@@ -27292,7 +27346,7 @@ WebCreateElement(s, doc, ns, prefix, local, is, isNow) ==
        [] isBuiltin -> [s |-> IF IsAbrupt(upgraded) THEN WebReport(upgraded.s, upgraded.c.value) ELSE upgraded.s, v |-> element]
        [] OTHER -> WebConstructNow(s, doc, prefix, local, WebState(s).definitions[i].constructor)
 WebConstructNow(s, doc, prefix, local, constructor) ==
-  LET made == Construct(s, constructor, <<>>, constructor)
+  LET made == WebConstructScript(s, constructor)
       element == Val(made)
       slots == O(made.s, element).slots
       isWell == slots.attrs = <<>> /\ slots.first = Null /\ slots.parent = Null /\ slots.doc = doc /\ slots.local = local
@@ -27512,7 +27566,7 @@ WebRemove(s, node) ==
 WebRemoveEach(s, nodes) == IF nodes = <<>> THEN s ELSE WebRemoveEach(WebRemove(s, Head(nodes)), Tail(nodes))
 WebRemoveQuietly(s, node) ==
   LET parent == O(s, node).slots.parent
-      s1 == WebDropLink(WebBeforeRemove(s, node), node)
+      s1 == WebDropLink(WebFocusRemoved(WebBeforeRemove(s, node), node), node)
       s2 == IF WebState(s).hasForms \/ WebState(s).hasParserForm THEN WebControlsRemoved(s1, node, parent) ELSE s1
       s3 == IF WebState(s2).hasShadows THEN WebSlotsRemoved(s2, node, parent) ELSE s2
       s4 == IF WebState(s3).definitions = <<>> THEN s3 ELSE IF WebIsConnected(s3, parent)
@@ -27992,9 +28046,8 @@ HTMLSlotElement_assignedNodes(s, this, a) == CreateArrayFromList(s, WebAssignedL
 HTMLSlotElement_assignedElements(s, this, a) ==
   CreateArrayFromList(s, SelectSeq(WebAssignedList(s, this, a[1]), LAMBDA x : WebIs(s, x, "Element")))
 HTMLSlotElement_assign(s, this, a) ==
-  LET s1 == WebDropManual(s, WebManualNodes(s, this))
-      nodes == WebUnique(a[1], 1, <<>>)
-      s2 == WebTakeManual(s1, nodes, this)
+  LET nodes == WebUnique(a[1], 1, <<>>)
+      s2 == WebTakeManual(WebDropManual(s, WebManualNodes(s, this)), nodes, this)
   IN Ok(WebAssignTree(SetSlots(s2, this, [manual |-> nodes]), WebRoot(s, this)), Undefined)
 WebUnique(list, i, acc) == IF i > Len(list) THEN acc ELSE WebUnique(list, i + 1, IF list[i] \in Range(acc) THEN acc ELSE Append(acc, list[i]))
 WebDropManual(s, nodes) == IF nodes = <<>> THEN s ELSE WebDropManual(SetSlots(s, Head(nodes), [manualSlot |-> Null]), Tail(nodes))
@@ -28002,7 +28055,7 @@ WebTakeManual(s, nodes, slot) ==
   IF nodes = <<>> THEN s ELSE
   LET other == WebLink(s, Head(nodes), "manualSlot")
       s1 == IF other = Null \/ other = slot THEN s
-            ELSE SetSlots(s, other, [manual |-> SelectSeq(WebManualNodes(s, other), LAMBDA x : x # Head(nodes))])
+            ELSE WebAssign(SetSlots(s, other, [manual |-> SelectSeq(WebManualNodes(s, other), LAMBDA x : x # Head(nodes))]), other)
   IN WebTakeManual(SetSlots(s1, Head(nodes), [manualSlot |-> slot]), Tail(nodes), slot)
 WebAssign(s, slot) ==
   LET old == WebSlotNodes(s, slot)
@@ -28022,7 +28075,8 @@ WebFallbackChanged(s, parent) ==
   IF WebIsSlot(s, parent) /\ WebIsShadowRoot(s, WebRoot(s, parent)) /\ WebSlotNodes(s, parent) = <<>> THEN WebSignalSlot(s, parent) ELSE s
 WebSlotsInserted(s, node, parent) ==
   LET shadow == WebShadowOf(s, parent)
-      s1 == IF shadow = Null \/ ~WebIsSlottable(s, node) THEN s ELSE IF O(s, shadow).slots.assignment = "named" THEN WebAssignFor(s, node) ELSE s
+      \* Browsers also do this for a manually assigned node, as the web platform tests expect.
+      s1 == IF shadow = Null \/ ~WebIsSlottable(s, node) THEN s ELSE WebAssignFor(s, node)
       s2 == WebFallbackChanged(s1, parent)
       hasSlots == WebSlotsIn(s, node) # <<>>
   IN IF hasSlots THEN WebAssignTree(s2, WebRoot(s2, node)) ELSE s2
@@ -29373,7 +29427,10 @@ CssMatchesPseudo(s, name, node, scope) ==
        [] name = "target" -> slots.doc = WebState(s).document /\ node = WebTarget(s, slots.doc)
        [] name = "required" -> canRequire /\ isRequired
        [] name = "optional" -> canRequire /\ ~isRequired
-       [] name \in {"active", "focus", "focus-visible", "focus-within", "hover", "visited"} -> FALSE
+       [] name = "focus" -> WebMatchesFocus(s, node)
+       [] name = "focus-visible" -> WebMatchesFocus(s, node) /\ WebState(s).isFocusShown
+       [] name = "focus-within" -> WebHoldsFocus(s, node)
+       [] name \in {"active", "hover", "visited"} -> FALSE
        [] name = "host" -> IF WebIsShadowRoot(s, WebRoot(s, node)) THEN WebStopWhere("the selector :host") ELSE FALSE
        [] name = "checked" ->
             \/ WebIsHtml(s, node, {N("option")}) /\ WebFlag(s, node, "isSelected")
@@ -30595,7 +30652,9 @@ HtmlIsPoint(t, ns) ==
 HtmlAddAt(h, t, ns, at) ==
   LET made == HtmlCreate(h.s, t, ns, at.parent)
       owned == IF h.form = Null \/ ns # "html" \/ HtmlHasTemplate(h) THEN made.s ELSE WebAssociate(made.s, made.v, h.form, at.parent)
-  IN [h EXCEPT !.s = HtmlPut(owned, made.v, at), !.stack = Append(@, HtmlEntry(made.v, ns, t.name, HtmlIsPoint(t, ns)))]
+      isReacting == WebState(owned).definitions # <<>> /\ h.context = Absent
+      placed == IF isReacting THEN WebReact(Ok(HtmlPut(WebReactions(owned), made.v, at), Undefined)).s ELSE HtmlPut(owned, made.v, at)
+  IN [h EXCEPT !.s = placed, !.stack = Append(@, HtmlEntry(made.v, ns, t.name, HtmlIsPoint(t, ns)))]
 HtmlAddForeign(from, t, ns) == LET h == HtmlFlush(from) IN HtmlAddAt(h, t, ns, HtmlLocation(h, HtmlCurrent(h)))
 HtmlAdd(h, t) == HtmlAddForeign(h, t, "html")
 HtmlAddVoid(h, t) == HtmlPop(HtmlAdd(h, t))
@@ -31584,4 +31643,127 @@ CSSStyleDeclaration_removeProperty(s, this, a) ==
   IN IF Len(kept) = Len(block) THEN Ok(s, value) ELSE Ok(WebStyleUpdate(s, this, kept).s, value)
 CSSStyleProperties_get_cssFloat(s, this) == WebStyleGet(s, this, N("float"))
 CSSStyleProperties_set_cssFloat(s, this, v) == WebStyleSet(s, this, N("float"), v)
+WebStyleHides(s, element) ==
+  /\ O(s, element).slots.ns = WebHtmlNamespace
+  /\ \/ WebAttrAt(s, element, Null, N("hidden")) # 0
+     \/ LET text == WebAttrOrAbsent(s, element, N("style"))
+            shown == IF text = Absent THEN Absent ELSE WebStyleFind(WebStyleBlock(text), N("display"))
+        IN shown # Absent /\ shown.value = N("none")
+WebFlatParent(s, node) ==
+  LET slot == WebLink(s, node, "assigned")
+      parent == WebLink(s, node, "parent")
+  IN IF slot # Null THEN slot ELSE IF WebIsShadowRoot(s, node) THEN O(s, node).slots.host ELSE parent
+WebIsRendered(s, element) == WebRootHost(s, element) = WebState(s).document /\ WebIsUnhidden(s, element)
+WebIsUnhidden(s, node) ==
+  IF node = Null THEN TRUE ELSE IF WebIs(s, node, "Element") /\ WebStyleHides(s, node) THEN FALSE ELSE WebIsUnhidden(s, WebFlatParent(s, node))
+WebIsInert(s, node) ==
+  IF node = Null THEN FALSE
+  ELSE (WebIs(s, node, "HTMLElement") /\ WebAttrAt(s, node, Null, N("inert")) # 0) \/ WebIsInert(s, WebFlatParent(s, node))
+WebIsEditingHost(s, element) ==
+  WebIs(s, element, "HTMLElement") /\ LET word == WebAttrOrAbsent(s, element, N("contenteditable")) IN word # Absent /\ WebLower(word) \in {<<>>, N("true"), N("plaintext-only")}
+WebIsFocusable(s, element) ==
+  LET text == WebAttrOrAbsent(s, element, N("tabindex"))
+      isIndexed == text # Absent /\ LET n == WebParseInteger(text) IN n # Absent /\ n.k = "int"
+      isNative == CASE WebIsHtml(s, element, {N("a"), N("area")}) -> WebAttrOrAbsent(s, element, N("href")) # Absent
+                    [] WebIsHtml(s, element, {N("input")}) -> WebLower(WebAttrOr(s, element, N("type"), N("text"))) # N("hidden")
+                    [] WebIsHtml(s, element, {N("button"), N("select"), N("textarea"), N("iframe")}) -> TRUE
+                    [] WebIsHtml(s, element, {N("summary")}) -> Val(HTMLOrSVGOrMathMLElement_get_tabIndex(s, element)) = IntV(0)
+                    [] OTHER -> WebIsEditingHost(s, element)
+  IN (isIndexed \/ isNative) /\ ~WebIsDisabled(s, element) /\ WebIsRendered(s, element) /\ ~WebIsInert(s, element)
+WebDelegates(s, element) == LET shadow == WebShadowOf(s, element) IN shadow # Null /\ O(s, shadow).slots.delegates = True
+WebFocusArea(s, element) ==
+  LET shadow == WebShadowOf(s, element) IN
+  IF WebDelegates(s, element) THEN IF WebState(s).focused # Null /\ WebIsIncludingAncestor(s, shadow, WebState(s).focused) THEN Null ELSE WebFocusDelegate(s, shadow)
+  ELSE IF WebIsFocusable(s, element) THEN element ELSE Null
+WebFocusDelegate(s, shadow) ==
+  LET nodes == SelectSeq(WebInclusiveDescendants(s, shadow), LAMBDA x : WebIs(s, x, "Element"))
+      marked == SelectSeq(nodes, LAMBDA x : WebAttrAt(s, x, Null, N("autofocus")) # 0 /\ WebFocusArea(s, x) # Null)
+      areas == SelectSeq(nodes, LAMBDA x : WebFocusArea(s, x) # Null)
+  IN IF marked # <<>> THEN WebFocusArea(s, marked[1]) ELSE IF areas # <<>> THEN WebFocusArea(s, areas[1]) ELSE Null
+WebFireFocus(s, target, type, related, bubbles) ==
+  WebFireWith(s, target, "FocusEvent", type, [relatedTarget |-> related, bubbles |-> bubbles, composed |-> True, view |-> Intrinsic(s, "GlobalObject")]).s
+WebMoveFocus(s, to) ==
+  LET from == WebState(s).focused
+      s1 == SetWebState(s, [focused |-> Null])
+      s2 == IF from = Null THEN s1 ELSE WebFireFocus(WebChangeOnBlur(s1, from), from, N("blur"), to, False)
+      s3 == IF from = Null THEN s2 ELSE WebFireFocus(s2, from, N("focusout"), to, True)
+      s4 == SetWebState(s3, [focused |-> to])
+      s5 == WebFireFocus(s4, to, N("focus"), from, False)
+  IN IF from = to THEN s ELSE IF to = Null \/ WebState(s3).focused # Null THEN s3
+     ELSE IF WebState(s5).focused # to THEN s5 ELSE WebFireFocus(s5, to, N("focusin"), from, True)
+WebChangeOnBlur(s, element) == s
+HTMLOrSVGOrMathMLElement_focus(s, this, a) ==
+  LET area == IF WebRootHost(s, this) = WebState(s).document THEN WebFocusArea(s, this) ELSE Null
+      isShown == ~("focusVisible" \in DOMAIN a[1] /\ a[1]["focusVisible"] = False)
+  IN Ok(IF area = Null THEN s ELSE WebMoveFocus(SetWebState(s, [isFocusShown |-> isShown]), area), Undefined)
+HTMLOrSVGOrMathMLElement_blur(s, this, a) ==
+  LET from == WebState(s).focused
+      isMine == from # Null /\ (from = this \/ (WebDelegates(s, this) /\ WebIsIncludingAncestor(s, WebShadowOf(s, this), from)))
+  IN Ok(IF isMine THEN WebMoveFocus(s, Null) ELSE s, Undefined)
+Window_focus(s, this, a) == Ok(s, Undefined)
+Window_blur(s, this, a) == Ok(s, Undefined)
+Document_hasFocus(s, this, a) == Ok(s, Bool(this = WebState(s).document))
+WebFocusRemoved(s, node) ==
+  IF WebState(s).focused = Null THEN s ELSE IF WebIsIncludingAncestor(s, node, WebState(s).focused) THEN SetWebState(s, [focused |-> Null]) ELSE s
+DocumentOrShadowRoot_get_activeElement(s, this) ==
+  LET focused == WebState(s).focused
+      found == IF focused = Null \/ (this # O(s, this).slots.doc /\ ~WebIsShadowRoot(s, this)) THEN Null ELSE WebRetarget(s, focused, this)
+      body == WebBody(s, this)
+  IN Ok(s, IF found # Null /\ WebRoot(s, found) = this THEN found
+           ELSE IF WebIsShadowRoot(s, this) THEN Null ELSE IF body # Null THEN body ELSE WebDocumentElement(s, this))
+WebMatchesFocus(s, node) ==
+  LET focused == WebState(s).focused IN
+  focused # Null /\ (focused = node \/ (WebShadowOf(s, node) # Null /\ WebIsIncludingAncestor(s, WebShadowOf(s, node), focused)))
+WebHoldsFocus(s, node) == WebState(s).focused # Null /\ WebHoldsFlat(s, node, WebState(s).focused)
+WebHoldsFlat(s, node, below) == IF below = Null THEN FALSE ELSE below = node \/ WebHoldsFlat(s, node, WebFlatParent(s, below))
+WebIsPlainLine(units) ==
+  /\ \A i \in DOMAIN units : units[i] \notin {9, 10, 12, 13}
+  /\ units = <<>> \/ (units[1] # 32 /\ units[Len(units)] # 32 /\ \A i \in 1..(Len(units) - 1) : units[i] # 32 \/ units[i + 1] # 32)
+HTMLElement_get_innerText(s, this) ==
+  LET text == Node_get_textContent(s, this)
+      children == WebChildren(s, this)
+      isPlain == Len(children) <= 1 /\ (\A i \in DOMAIN children : WebIs(s, children[i], "Text")) /\ WebIsPlainLine(Val(text).value) /\ WebShadowOf(s, this) = Null
+  IN IF ~WebIsRendered(s, this) \/ isPlain THEN text ELSE WebStopWhere("the rendered text of an element")
+HTMLElement_get_outerText(s, this) == HTMLElement_get_innerText(s, this)
+WebLinesOf(s, doc, units, fragment) ==
+  LET end == WebFirstOf(units, {10, 13}, 1)
+      text == WebNewText(s, doc, SubSeq(units, 1, end - 1))
+      s1 == IF end = 1 THEN s ELSE WebInsert(text.s, text.v, fragment, Null)
+      next == IF end < Len(units) /\ units[end] = 13 /\ units[end + 1] = 10 THEN end + 2 ELSE end + 1
+      break == WebNewElement(s1, doc, WebHtmlNamespace, Null, N("br"))
+  IN IF end > Len(units) THEN s1 ELSE WebLinesOf(WebInsert(break.s, break.v, fragment, Null), doc, SubSeq(units, next, Len(units)), fragment)
+WebFirstOf(units, set, i) == IF i > Len(units) THEN i ELSE IF units[i] \in set THEN i ELSE WebFirstOf(units, set, i + 1)
+WebTextFragment(s, doc, units) ==
+  LET fragment == WebNewNode(s, "DocumentFragment", doc, <<>>) IN [s |-> WebLinesOf(fragment.s, doc, units, fragment.v), v |-> fragment.v]
+HTMLElement_set_innerText(s, this, v) ==
+  LET fragment == WebTextFragment(s, O(s, this).slots.doc, v.value) IN Ok(WebReplaceAll(fragment.s, fragment.v, this), Undefined)
+HTMLElement_set_outerText(s, this, v) ==
+  LET parent == WebLink(s, this, "parent")
+      next == WebLink(s, this, "next")
+      previous == WebLink(s, this, "prev")
+      doc == O(s, this).slots.doc
+      fragment == WebTextFragment(s, doc, v.value)
+      empty == WebNewText(fragment.s, doc, <<>>)
+      filled == IF WebLink(fragment.s, fragment.v, "first") = Null THEN WebInsert(empty.s, empty.v, fragment.v, Null) ELSE fragment.s
+      r == Node_replaceChild(filled, parent, <<fragment.v, this>>)
+      s1 == IF next = Null THEN r.s ELSE WebMergeNext(r.s, WebLink(r.s, next, "prev"))
+  IN IF parent = Null THEN WebThrow(s, "NoModificationAllowedError") ELSE IF IsAbrupt(r) THEN r
+     ELSE Ok(IF previous = Null THEN s1 ELSE WebMergeNext(s1, previous), Undefined)
+WebMergeNext(s, node) ==
+  LET next == IF node = Null THEN Null ELSE WebLink(s, node, "next") IN
+  IF next = Null THEN s ELSE IF ~WebIs(s, node, "Text") \/ ~WebIs(s, next, "Text") THEN s
+  ELSE WebRemove(WebReplaceData(s, node, Len(O(s, node).slots.data), 0, O(s, next).slots.data).s, next)
+WebInsertAdjacent(s, this, where, node) ==
+  LET place == WebLower(where)
+      parent == WebLink(s, this, "parent")
+  IN CASE place = N("beforebegin") -> IF parent = Null THEN Ok(s, Null) ELSE WebPreInsert(s, node, parent, this)
+       [] place = N("afterbegin") -> WebPreInsert(s, node, this, WebLink(s, this, "first"))
+       [] place = N("beforeend") -> WebPreInsert(s, node, this, Null)
+       [] place = N("afterend") -> IF parent = Null THEN Ok(s, Null) ELSE WebPreInsert(s, node, parent, WebLink(s, this, "next"))
+       [] OTHER -> WebThrow(s, "SyntaxError")
+Element_insertAdjacentElement(s, this, a) == WebInsertAdjacent(s, this, a[1].value, a[2])
+Element_insertAdjacentText(s, this, a) ==
+  LET text == WebNewText(s, O(s, this).slots.doc, a[2].value)
+      r == WebInsertAdjacent(text.s, this, a[1].value, text.v)
+  IN IF IsAbrupt(r) THEN r ELSE Ok(r.s, Undefined)
 ====

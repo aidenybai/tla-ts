@@ -449,6 +449,7 @@ export const writeWebTables = (
   styleProperties: readonly StyleProperty[],
 ): WebTables => {
   const writeType = createTypeWriter(idl);
+  const hasReactions = implemented.has("WebReact");
   const members: WebTables["members"] = [];
   const intrinsicNames = ["WebAgent", "WebIteratorPrototype", "WebWindowProperties"];
   const interfaceLines: string[] = [];
@@ -790,7 +791,7 @@ export const writeWebTables = (
       const textType = '[k |-> "DOMString", isNullEmpty |-> TRUE]';
       arms.push(
         `m \\in DOMAIN WebStyleGetters -> ${wrong} WebStyleGet(s, this, WebStyleGetters[m])`,
-        `m \\in DOMAIN WebStyleSetters -> ${wrong} LET r == WebConvertSetter(s, args, ${textType}) IN IF IsAbrupt(r) THEN r ELSE WebStyleSet(r.s, this, WebStyleSetters[m], Val(r))`,
+        `m \\in DOMAIN WebStyleSetters -> ${wrong} LET r == WebConvertSetter(s, args, ${textType}) IN IF IsAbrupt(r) THEN r ELSE WebReact(WebStyleSet(WebReactions(r.s), this, WebStyleSetters[m], Val(r)))`,
       );
       for (const attribute of styleProperties.flatMap((property) => property.attributes)) {
         members.push({ id: `${name}.${attribute}`, isImplemented: true });
@@ -878,7 +879,11 @@ export const writeWebTables = (
           .toSorted((left, right) => right.depth - left.depth)
           .map(
             (arm) =>
-              `WebIs(s, this, ${getText(arm.name)}) -> ${arm.name}_${operator.kind}(${operator.parameters})`,
+              `WebIs(s, this, ${getText(arm.name)}) -> ${
+                hasReactions && /^(?:set|delete)/.test(operator.kind)
+                  ? `WebReact(${arm.name}_${operator.kind}(${operator.parameters.replace("s,", "WebReactions(s),")}))`
+                  : `${arm.name}_${operator.kind}(${operator.parameters})`
+              }`,
           );
         return `${operator.dispatcher}(${operator.parameters}) ==\n  ${arms.length === 0 ? "" : `CASE ${arms.join("\n    [] ")}\n    [] OTHER -> `}WebStop(<<O(s, this).slots.iface, "${operator.kind}">>)`;
       }),

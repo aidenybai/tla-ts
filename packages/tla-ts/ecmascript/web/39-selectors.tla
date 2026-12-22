@@ -406,7 +406,10 @@ CssMatchesPseudo(s, name, node, scope) ==
        [] name = "target" -> slots.doc = WebState(s).document /\ node = WebTarget(s, slots.doc)
        [] name = "required" -> canRequire /\ isRequired
        [] name = "optional" -> canRequire /\ ~isRequired
-       [] name \in {"active", "focus", "focus-visible", "focus-within", "hover", "visited"} -> FALSE
+       [] name = "focus" -> WebMatchesFocus(s, node)
+       [] name = "focus-visible" -> WebMatchesFocus(s, node) /\ WebState(s).isFocusShown
+       [] name = "focus-within" -> WebHoldsFocus(s, node)
+       [] name \in {"active", "hover", "visited"} -> FALSE
        [] name = "host" -> IF WebIsShadowRoot(s, WebRoot(s, node)) THEN WebStopWhere("the selector :host") ELSE FALSE
        [] name = "checked" ->
             \/ WebIsHtml(s, node, {N("option")}) /\ WebFlag(s, node, "isSelected")

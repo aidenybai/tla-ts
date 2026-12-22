@@ -69,9 +69,8 @@ HTMLSlotElement_assignedNodes(s, this, a) == CreateArrayFromList(s, WebAssignedL
 HTMLSlotElement_assignedElements(s, this, a) ==
   CreateArrayFromList(s, SelectSeq(WebAssignedList(s, this, a[1]), LAMBDA x : WebIs(s, x, "Element")))
 HTMLSlotElement_assign(s, this, a) ==
-  LET s1 == WebDropManual(s, WebManualNodes(s, this))
-      nodes == WebUnique(a[1], 1, <<>>)
-      s2 == WebTakeManual(s1, nodes, this)
+  LET nodes == WebUnique(a[1], 1, <<>>)
+      s2 == WebTakeManual(WebDropManual(s, WebManualNodes(s, this)), nodes, this)
   IN Ok(WebAssignTree(SetSlots(s2, this, [manual |-> nodes]), WebRoot(s, this)), Undefined)
 WebUnique(list, i, acc) == IF i > Len(list) THEN acc ELSE WebUnique(list, i + 1, IF list[i] \in Range(acc) THEN acc ELSE Append(acc, list[i]))
 WebDropManual(s, nodes) == IF nodes = <<>> THEN s ELSE WebDropManual(SetSlots(s, Head(nodes), [manualSlot |-> Null]), Tail(nodes))
@@ -79,7 +78,7 @@ WebTakeManual(s, nodes, slot) ==
   IF nodes = <<>> THEN s ELSE
   LET other == WebLink(s, Head(nodes), "manualSlot")
       s1 == IF other = Null \/ other = slot THEN s
-            ELSE SetSlots(s, other, [manual |-> SelectSeq(WebManualNodes(s, other), LAMBDA x : x # Head(nodes))])
+            ELSE WebAssign(SetSlots(s, other, [manual |-> SelectSeq(WebManualNodes(s, other), LAMBDA x : x # Head(nodes))]), other)
   IN WebTakeManual(SetSlots(s1, Head(nodes), [manualSlot |-> slot]), Tail(nodes), slot)
 
 \* Assigning slottables, and signaling a slot's change (§4.2.2.4 and §4.2.2.5).
@@ -102,7 +101,8 @@ WebFallbackChanged(s, parent) ==
   IF WebIsSlot(s, parent) /\ WebIsShadowRoot(s, WebRoot(s, parent)) /\ WebSlotNodes(s, parent) = <<>> THEN WebSignalSlot(s, parent) ELSE s
 WebSlotsInserted(s, node, parent) ==
   LET shadow == WebShadowOf(s, parent)
-      s1 == IF shadow = Null \/ ~WebIsSlottable(s, node) THEN s ELSE IF O(s, shadow).slots.assignment = "named" THEN WebAssignFor(s, node) ELSE s
+      \* Browsers also do this for a manually assigned node, as the web platform tests expect.
+      s1 == IF shadow = Null \/ ~WebIsSlottable(s, node) THEN s ELSE WebAssignFor(s, node)
       s2 == WebFallbackChanged(s1, parent)
       hasSlots == WebSlotsIn(s, node) # <<>>
   IN IF hasSlots THEN WebAssignTree(s2, WebRoot(s2, node)) ELSE s2

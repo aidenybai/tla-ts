@@ -226,7 +226,9 @@ HtmlIsPoint(t, ns) ==
 HtmlAddAt(h, t, ns, at) ==
   LET made == HtmlCreate(h.s, t, ns, at.parent)
       owned == IF h.form = Null \/ ns # "html" \/ HtmlHasTemplate(h) THEN made.s ELSE WebAssociate(made.s, made.v, h.form, at.parent)
-  IN [h EXCEPT !.s = HtmlPut(owned, made.v, at), !.stack = Append(@, HtmlEntry(made.v, ns, t.name, HtmlIsPoint(t, ns)))]
+      isReacting == WebState(owned).definitions # <<>> /\ h.context = Absent
+      placed == IF isReacting THEN WebReact(Ok(HtmlPut(WebReactions(owned), made.v, at), Undefined)).s ELSE HtmlPut(owned, made.v, at)
+  IN [h EXCEPT !.s = placed, !.stack = Append(@, HtmlEntry(made.v, ns, t.name, HtmlIsPoint(t, ns)))]
 HtmlAddForeign(from, t, ns) == LET h == HtmlFlush(from) IN HtmlAddAt(h, t, ns, HtmlLocation(h, HtmlCurrent(h)))
 HtmlAdd(h, t) == HtmlAddForeign(h, t, "html")
 HtmlAddVoid(h, t) == HtmlPop(HtmlAdd(h, t))

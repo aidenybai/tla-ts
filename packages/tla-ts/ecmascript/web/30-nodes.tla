@@ -144,7 +144,7 @@ WebRemoveEach(s, nodes) == IF nodes = <<>> THEN s ELSE WebRemoveEach(WebRemove(s
 \* Removes a node with suppressObservers set.
 WebRemoveQuietly(s, node) ==
   LET parent == O(s, node).slots.parent
-      s1 == WebDropLink(WebBeforeRemove(s, node), node)
+      s1 == WebDropLink(WebFocusRemoved(WebBeforeRemove(s, node), node), node)
       s2 == IF WebState(s).hasForms \/ WebState(s).hasParserForm THEN WebControlsRemoved(s1, node, parent) ELSE s1
       s3 == IF WebState(s2).hasShadows THEN WebSlotsRemoved(s2, node, parent) ELSE s2
       s4 == IF WebState(s3).definitions = <<>> THEN s3 ELSE IF WebIsConnected(s3, parent)
