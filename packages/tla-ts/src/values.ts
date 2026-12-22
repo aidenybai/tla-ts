@@ -6252,8 +6252,10 @@ const openChargedStream = (charges: ChargeTable, value: Value) => {
         getChargedFilterNode(charges, value) !== undefined
       : value.kind === "SetOperation"
         ? isChargedOperation(charges, value)
-        : getChargedProduct(charges, value) !== undefined &&
-          getValueNode(charges, value) !== undefined;
+        : value.kind === "Union"
+          ? isChargedUnion(charges, value)
+          : getChargedProduct(charges, value) !== undefined &&
+            getValueNode(charges, value) !== undefined;
   return hasStream ? openChargedPart(charges, value) : undefined;
 };
 
