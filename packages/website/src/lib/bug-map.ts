@@ -14,13 +14,10 @@ export interface BugMarker {
   depth: number;
 }
 
-const RADII = bugPoints
-  .map((point) => Math.hypot(point[0], point[1], point[2]))
-  .sort((first, second) => first - second);
+const RADIUS = Math.max(...bugPoints.map((point) => Math.hypot(point[0], point[1], point[2])));
 const ROLL = Math.PI / 6;
-const FEATURED_REACH = 1.06;
 const MAX_FEATURED = 7;
-const MAX_ALIGNMENT = 0.55;
+const MIN_SPACING = 0.35;
 const DEPTH_BANDS = 6;
 const MAX_LINK = 0.28;
 const PULSE_EVERY = 9;
@@ -28,15 +25,21 @@ const PULSE_LENGTH = 0.3;
 const LABEL_GAP_PX = 7;
 
 const positions = bugPoints.map((point) => {
-  const length = Math.hypot(point[0], point[1], point[2]);
-  const reach = 0.94 * Math.cbrt(RADII.indexOf(length) / RADII.length);
+  const horizontal = (point[2] * Math.cos(ROLL) - point[1] * Math.sin(ROLL)) / RADIUS;
+  const vertical = (point[1] * Math.cos(ROLL) + point[2] * Math.sin(ROLL)) / RADIUS;
   return {
-    horizontal: (point[2] * Math.cos(ROLL) - point[1] * Math.sin(ROLL)) / length,
-    vertical: (point[1] * Math.cos(ROLL) + point[2] * Math.sin(ROLL)) / length,
-    depth: -point[0] / length,
-    reach,
+    horizontal,
+    vertical,
+    depth: -point[0] / RADIUS,
   };
 });
+
+const getDistance = (first: number, second: number) =>
+  Math.hypot(
+    positions[first].horizontal - positions[second].horizontal,
+    positions[first].vertical - positions[second].vertical,
+    positions[first].depth - positions[second].depth,
+  );
 
 export const createBugScene = (matches: BugPreview[] = previews) => {
   const slugs = new Set(matches.map((bug) => bug.slug));
@@ -47,14 +50,7 @@ export const createBugScene = (matches: BugPreview[] = previews) => {
   for (let index = 0; index < bugPoints.length; index++) {
     const nearest = bugPoints[index][3];
     if (nearest < index && bugPoints[nearest][3] === index) continue;
-    const source = positions[index];
-    const target = positions[nearest];
-    const distance = Math.hypot(
-      source.horizontal * source.reach - target.horizontal * target.reach,
-      source.vertical * source.reach - target.vertical * target.reach,
-      source.depth * source.reach - target.depth * target.reach,
-    );
-    if (distance > MAX_LINK) continue;
+    if (getDistance(index, nearest) > MAX_LINK) continue;
     if (markers.has(points[index].bug) && markers.has(points[nearest].bug))
       edges.push([points[index], points[nearest]]);
   }
@@ -70,70 +66,48 @@ export const getFeaturedBugs = (plot: BugScene): BugPreview[] => {
     .sort((first, second) => second.bug.stars - first.bug.stars);
   for (const point of candidates) {
     if (featured.length === MAX_FEATURED) break;
-    const position = positions[point.index];
-    const isCrowded = featured.some((other) => {
-      const placed = positions[other.index];
-      const alignment =
-        position.horizontal * placed.horizontal +
-        position.vertical * placed.vertical +
-        position.depth * placed.depth;
-      return other.bug.project === point.bug.project || alignment > MAX_ALIGNMENT;
-    });
+    const isCrowded = featured.some(
+      (other) =>
+        other.bug.project === point.bug.project ||
+        getDistance(other.index, point.index) < MIN_SPACING,
+    );
     if (!isCrowded) featured.push(point);
   }
   return featured.map((point) => point.bug);
 };
 
-interface Globe {
-  left: number;
-  top: number;
-  radius: number;
-}
-
-const projectBugs = (scene: Scene, globe: Globe) => {
-  const cosine = Math.cos(scene.rotation.yaw);
-  const sine = Math.sin(scene.rotation.yaw);
-  const tilt = Math.sin(scene.rotation.pitch);
-  const level = Math.cos(scene.rotation.pitch);
-  const featured = new Set(scene.featured);
-  for (const point of scene.plot.points) {
-    const position = positions[point.index];
-    const reach = featured.has(point.bug) ? FEATURED_REACH : position.reach;
+const projectBugs = (scene: Scene, width: number, height: number) => {
+  const view = scene.rotation;
+  const cosine = Math.cos(view.yaw);
+  const sine = Math.sin(view.yaw);
+  const tilt = Math.sin(view.pitch);
+  const level = Math.cos(view.pitch);
+  let west = Infinity;
+  let east = -Infinity;
+  let north = Infinity;
+  let south = -Infinity;
+  const points = scene.plot.points;
+  for (let index = 0; index < positions.length; index++) {
+    const position = positions[index];
     const distance = position.depth * cosine - position.horizontal * sine;
-    point.depth = position.vertical * tilt + distance * level;
-    const scale = (globe.radius * reach) / (1 - point.depth * reach * 0.24);
-    point.left = globe.left + (position.horizontal * cosine + position.depth * sine) * scale;
-    point.top = globe.top + (position.vertical * level - distance * tilt) * scale;
+    const depth = position.vertical * tilt + distance * level;
+    const perspective = 1 / (1 - depth * 0.5);
+    const left = (position.horizontal * cosine + position.depth * sine) * perspective;
+    const top = (position.vertical * level - distance * tilt) * perspective;
+    west = Math.min(west, left);
+    east = Math.max(east, left);
+    north = Math.min(north, top);
+    south = Math.max(south, top);
+    const point = points[index];
+    point.left = left;
+    point.top = top;
+    point.depth = depth;
   }
-};
-
-const drawSphere = (context: CanvasRenderingContext2D, globe: Globe, ink: string) => {
-  const body = context.createRadialGradient(
-    globe.left,
-    globe.top,
-    globe.radius * 0.6,
-    globe.left,
-    globe.top,
-    globe.radius,
-  );
-  body.addColorStop(0, `${ink}00`);
-  body.addColorStop(1, `${ink}14`);
-  const reach = globe.radius * Math.SQRT1_2;
-  const rim = context.createLinearGradient(
-    globe.left - reach,
-    globe.top - reach,
-    globe.left + reach,
-    globe.top + reach,
-  );
-  rim.addColorStop(0, `${ink}b0`);
-  rim.addColorStop(0.5, `${ink}38`);
-  rim.addColorStop(1, `${ink}18`);
-  context.beginPath();
-  context.arc(globe.left, globe.top, globe.radius, 0, Math.PI * 2);
-  context.fillStyle = body;
-  context.fill();
-  context.strokeStyle = rim;
-  context.stroke();
+  const scale = Math.min((width * 0.86) / (east - west), (height * 0.8) / (south - north));
+  for (const point of points) {
+    point.left = width / 2 + (point.left - (west + east) / 2) * scale * scene.zoom;
+    point.top = height * 0.47 + (point.top - (north + south) / 2) * scale * scene.zoom;
+  }
 };
 
 const traceEdge = (path: Path2D, edge: [BugMarker, BugMarker], start: number, end: number) => {
@@ -205,17 +179,11 @@ export const drawBugMap = (scene: Scene): BugMarker[] => {
   const strong = style.getPropertyValue("--foreground");
   const accent = style.getPropertyValue("--destructive");
   const paper = style.getPropertyValue("--background");
-  const globe = {
-    left: width / 2,
-    top: height * 0.47,
-    radius: Math.min(width * 0.38, height * 0.4) * scene.zoom,
-  };
-  projectBugs(scene, globe);
+  projectBugs(scene, width, height);
   const shown = scene.plot.shown;
   const active = scene.hovered;
   const focus = active && scene.plot.markers.get(active);
   context.lineWidth = 1;
-  drawSphere(context, globe, ink);
 
   const bands = Array.from({ length: DEPTH_BANDS }, () => new Path2D());
   const pulses = new Path2D();

@@ -81,8 +81,8 @@ const Page = () => (
         <Section.Root>
           <Section.Title>{bugsHead.title}</Section.Title>
           <p className="text-pretty">{bugsHead.summary}</p>
-          <HomeBugMap />
           <BugsLink />
+          <HomeBugMap />
         </Section.Root>
         <Content sections={reference} />
         <Section.Root>
