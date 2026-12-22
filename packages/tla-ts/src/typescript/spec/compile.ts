@@ -120,7 +120,13 @@ import {
   LEARN_EVAL,
   type LearnedSource,
 } from "./eval-code";
-import { getInlineEntries, getPageDefinitions, getPageHandlers, getPageScripts, type Page } from "./page";
+import {
+  getInlineEntries,
+  getPageDefinitions,
+  getPageHandlers,
+  getPageScripts,
+  type Page,
+} from "./page";
 import { getHostIntl, getIntlAnswer, serializeFileLiterals } from "./intl";
 import { suspendDefinitions } from "./suspend";
 import { getLeastLengths, isStoredNumbers } from "./least-length";
@@ -7377,9 +7383,7 @@ export const compileToJsTla = (
           ...(viewed.has("ImportMeta") ? ["CONSTANT ImportMeta <- WebImportMeta"] : []),
           "CONSTANT WebResource <- PageResource",
           "CONSTANT WebServed <- PageServed",
-          ...(model.web?.page.server === undefined
-            ? []
-            : ["CONSTANT WebAnswer <- PageAnswer"]),
+          ...(model.web?.page.server === undefined ? [] : ["CONSTANT WebAnswer <- PageAnswer"]),
           "CONSTANT BottomFrames <- WebBottomFrames",
           "CONSTANT WalkUnshown <- WebWalkUnshown",
           "CONSTANT UnknownStackName <- WebUnknownStackName",

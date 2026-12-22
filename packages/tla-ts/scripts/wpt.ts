@@ -96,11 +96,12 @@ const PORTS = new Map([
   ["wss", ["8667"]],
 ]);
 
-// The substitutions that the tests' server makes in a file whose name has .sub.
 const getSubstitution = (expression: string, url: URL | undefined, path: string) => {
   const variable = /^(?:\$(\w+)|(?:\$(\w+):)?uuid\(\))$/.exec(expression);
   if (variable !== null) {
-    const digest = createHash("sha256").update(`${path} ${variable[1] ?? variable[2] ?? ""}`).digest("hex");
+    const digest = createHash("sha256")
+      .update(`${path} ${variable[1] ?? variable[2] ?? ""}`)
+      .digest("hex");
     return digest.replace(/^(.{8})(.{4}).(.{3}).(.{3})(.{12}).*$/, "$1-$2-4$3-8$4-$5");
   }
   const [name, ...keys] = expression.split(/[[\]]+/).filter((part) => part !== "");
@@ -167,7 +168,6 @@ const BINARY_TYPES = new Map([
 
 const REPLACED_SCRIPTS = new Map([["resources/testharnessreport.js", REPORT_SCRIPT]]);
 
-// A checkout can lack files that the suite has, unlike files that the suite asks for since they don't exist.
 const suitePaths = existsSync(join(root, ".git"))
   ? new Set(
       execFileSync("git", ["-C", root, "ls-tree", "-r", "--name-only", "HEAD"], {
@@ -185,7 +185,6 @@ const isEncodingLabel = (label: string) => {
   }
 };
 
-// The encoding that a document's bytes are in, by HTML's sniffing algorithm.
 const getCharset = (path: string, headers: readonly (readonly [string, string])[]) => {
   const bytes = readBytes(path);
   const start = bytes.toString("latin1", 0, 1024);
@@ -197,7 +196,9 @@ const getCharset = (path: string, headers: readonly (readonly [string, string])[
   ].find((pair) => start.startsWith(pair[0]))?.[1];
   const isMarkup = /\.html?$/.test(path);
   const declared = isMarkup
-    ? /<meta\b[^>]*\bcharset\s*=\s*["']?\s*([^\s"'/>;]+)/i.exec(start.replaceAll(/<!--[^]*?-->/g, ""))?.[1]
+    ? /<meta\b[^>]*\bcharset\s*=\s*["']?\s*([^\s"'/>;]+)/i.exec(
+        start.replaceAll(/<!--[^]*?-->/g, ""),
+      )?.[1]
     : /^<\?xml\b[^>]*\bencoding\s*=\s*["']([^"']+)/.exec(start)?.[1];
   const label = mark ?? /charset="?([^\s";]+)/i.exec(type ?? "")?.[1] ?? declared;
   const isKnown = label !== undefined && isEncodingLabel(label);
@@ -205,7 +206,6 @@ const getCharset = (path: string, headers: readonly (readonly [string, string])[
   return /^utf-?16/.test(name) && mark === undefined ? "utf-8" : name;
 };
 
-// A file that holds a response's status line, headers and body.
 const readWholeResponse = (path: string, origin: string): PageResource => {
   const text = readBytes(path).toString("latin1");
   const [head, ...rest] = text.split(/\r?\n\r?\n/);
@@ -225,12 +225,16 @@ const readWholeResponse = (path: string, origin: string): PageResource => {
 };
 
 const readHeaders = (path: string) => {
-  const file = [`${path}.headers`, `${path}.sub.headers`].find((name) => existsSync(join(root, name)));
+  const file = [`${path}.headers`, `${path}.sub.headers`].find((name) =>
+    existsSync(join(root, name)),
+  );
   return file === undefined
     ? undefined
-    : [...readSource(file, "utf-8", new URL(`http://${HOST}:8000/${path}`)).matchAll(/^([^:\n]+): *(.*)$/gm)].map(
-        (match): [string, string] => [match[1], match[2].trim()],
-      );
+    : [
+        ...readSource(file, "utf-8", new URL(`http://${HOST}:8000/${path}`)).matchAll(
+          /^([^:\n]+): *(.*)$/gm,
+        ),
+      ].map((match): [string, string] => [match[1], match[2].trim()]);
 };
 
 const readResource = (path: string, origin: string): PageResource[] => {
@@ -238,7 +242,8 @@ const readResource = (path: string, origin: string): PageResource[] => {
   const binary = BINARY_TYPES.get(extension);
   const type = binary ?? MIME_TYPES.get(extension);
   const replaced = REPLACED_SCRIPTS.get(path);
-  if (extension === ".asis" && existsSync(join(root, path))) return [readWholeResponse(path, origin)];
+  if (extension === ".asis" && existsSync(join(root, path)))
+    return [readWholeResponse(path, origin)];
   if (type === undefined) return [];
   const url = `${origin}/${path}`;
   if (replaced === undefined && !existsSync(join(root, REWRITES.get(path) ?? path))) {
@@ -250,9 +255,9 @@ const readResource = (path: string, origin: string): PageResource[] => {
   if (binary !== undefined) return [{ url, type, source: readBytes(path), headers }];
   if (replaced !== undefined) return [{ url, type, source: replaced }];
   const isMarkup = /\.(?:html?|svg|xhtml|xml)$/.test(path);
-  if (!isMarkup && !isUtf8(readBytes(path))) return [{ url, type, source: readBytes(path), headers }];
+  if (!isMarkup && !isUtf8(readBytes(path)))
+    return [{ url, type, source: readBytes(path), headers }];
   const charset = isMarkup ? getCharset(path, headers ?? []) : "utf-8";
-  // The model's server answers for markup, whose location depends on the origin that asks.
   const source = readSource(path, charset, isMarkup ? undefined : new URL(url));
   return [{ url, type, source, charset, headers }];
 };
@@ -261,11 +266,11 @@ const SUBDOMAINS = ["", "www.", "www1.", "www2."];
 
 const getOtherOrigins = (origin: string) =>
   [...PORTS]
-    .filter(([scheme]) => scheme.startsWith("http"))
-    .flatMap(([scheme, ports]) =>
+    .filter((entry) => entry[0].startsWith("http"))
+    .flatMap((entry) =>
       SUBDOMAINS.flatMap((name) =>
         [HOST, `not-${HOST}`].flatMap((host) =>
-          ports.map((port) => `${scheme}://${name}${host}:${port}`),
+          entry[1].map((port) => `${entry[0]}://${name}${host}:${port}`),
         ),
       ),
     )
@@ -277,9 +282,10 @@ const isPageUrl = (url: string, page: string) =>
 const canNamePaths = (resource: PageResource) =>
   /^text\/(?:css|html|javascript)$|xml$/.test(resource.type);
 
-// A bare name can follow the name of the resources folder, which its script keeps in a variable.
 const getAddresses = (name: string, url: string) => {
-  const names = /^[\w-]+\.\w+$/.test(name) ? [name, `resources/${name}`, `../resources/${name}`] : [name];
+  const names = /^[\w-]+\.\w+$/.test(name)
+    ? [name, `resources/${name}`, `../resources/${name}`]
+    : [name];
   const addresses = names.map((address) => URL.parse(address, url)?.href ?? "");
   const found = addresses.filter(
     (address) => isPageUrl(address, url) && existsSync(join(root, new URL(address).pathname)),
@@ -287,11 +293,12 @@ const getAddresses = (name: string, url: string) => {
   return found.length === 0 ? addresses.slice(0, 1) : found;
 };
 
-// The files that some text of a page names, by a link in markup or as a script's string.
 const getNamedPaths = (text: string, url: string) =>
   [
     ...text.matchAll(/\b(?:src|href)\s*=\s*["']?([^"'\s>]+)/g),
-    ...text.matchAll(/["'`]([^"'`\s<>]+\.(?:asis|avif|bin|bmp|css|gif|html?|ico|idl|jpg|json|mjs|png|svg|txt|webp|xhtml|xml))\b[^"'`\s<>]*["'`]/g),
+    ...text.matchAll(
+      /["'`]([^"'`\s<>]+\.(?:asis|avif|bin|bmp|css|gif|html?|ico|idl|jpg|json|mjs|png|svg|txt|webp|xhtml|xml))\b[^"'`\s<>]*["'`]/g,
+    ),
     ...text.matchAll(/url\(\s*["'`]?([^"'`\s<>)]+\.css)/g),
   ]
     .flatMap((match) => getAddresses(match[1], url))
@@ -303,7 +310,6 @@ const getResources = (id: string, markup: string): PageResource[] => {
   const base = `${origin}/${id}`;
   const resources = new Map<string, PageResource>();
   const waiting = getNamedPaths(markup, base);
-  // idlharness.js makes these addresses from the names of the standards in the test.
   if (waiting.includes("resources/idlharness.js")) {
     waiting.push(
       ...[...readSource(id).matchAll(/["']([\w.-]+)["']/g)].map(
@@ -316,8 +322,11 @@ const getResources = (id: string, markup: string): PageResource[] => {
     if (resources.has(path)) continue;
     for (const resource of readResource(path, origin)) {
       resources.set(path, resource);
-      // A script's strings are relative to the page that runs it.
-      if (typeof resource.source === "string" && canNamePaths(resource) && !path.startsWith("resources/")) {
+      if (
+        typeof resource.source === "string" &&
+        canNamePaths(resource) &&
+        !path.startsWith("resources/")
+      ) {
         waiting.push(
           ...getNamedPaths(
             resource.source,
@@ -332,7 +341,6 @@ const getResources = (id: string, markup: string): PageResource[] => {
 
 const TREE_TESTS = "html/syntax/parsing/resources";
 
-// The page's own parser runs scripts, which these files and tests need.
 const isTreeTest = (id: string) =>
   id.startsWith(`${TREE_TESTS}/`) && id.endsWith(".dat") && !basename(id).startsWith("scripted_");
 
@@ -365,7 +373,6 @@ for (const testCase of parseDat(${JSON.stringify(readSource(id))})) {
 `;
 };
 
-// The page that the web platform tests' server wraps a script in.
 const getWrapper = (source: string, scripts: readonly string[], end: string) => `<!doctype html>
 <meta charset=utf-8>
 ${getMetadata(source, "title")
@@ -381,7 +388,8 @@ ${end}
 
 const isDocument = (id: string) => /\.(?:html?|svg|xhtml|xml)$/.test(id);
 
-const getPageCharset = (id: string) => (isDocument(id) ? getCharset(id, readHeaders(id) ?? []) : "utf-8");
+const getPageCharset = (id: string) =>
+  isDocument(id) ? getCharset(id, readHeaders(id) ?? []) : "utf-8";
 
 const getMarkup = (id: string) => {
   const source = readSource(id, getPageCharset(id));
@@ -431,14 +439,17 @@ const getPage = (id: string, learned: readonly PageResource[]): Page => {
     hostMessage: "an engine's message",
     server: [
       ...SERVER,
-      { name: "ServerOrigin", arity: 0, text: foldNames(`ServerOrigin == N(${JSON.stringify(origin)})`) },
+      {
+        name: "ServerOrigin",
+        arity: 0,
+        text: foldNames(`ServerOrigin == N(${JSON.stringify(origin)})`),
+      },
     ],
     timeOrigin: Date.UTC(2026, 0, 1),
     randomSeed: 1,
   };
 };
 
-// The resource that a page stopped for, which is a missing file unless a handler of the suite makes it.
 const getMissingResource = (reason: string, id: string): PageResource | undefined => {
   const address = /a fetch of (\S+), which/.exec(reason)?.[1];
   if (address === undefined) return undefined;
@@ -467,7 +478,6 @@ const getPrintedText = (printed: string) =>
 const createRunner = () => {
   const runtime = prepareRuntime(ECMASCRIPT_DIRECTORY);
   const web = prepareWeb(readFileSync(join(ECMASCRIPT_DIRECTORY, "DOM.tla"), "utf8"), runtime);
-  // A page that evaluates a string is compiled again with it, which needs the web's module too.
   const addWeb = (spec: JsTlaSpec): JsTlaSpec => ({
     ...spec,
     preparedModules: [...spec.preparedModules, web.module],
@@ -494,7 +504,11 @@ const createRunner = () => {
       });
       const printed = prints.find((text) => /^\[\s*report \|->/.test(text));
       return printed === undefined || !printed.includes('type |-> "string"')
-        ? await retry(id, learned, `${result.failure?.message ?? "no report"} ${prints.at(-1) ?? ""}`)
+        ? await retry(
+            id,
+            learned,
+            `${result.failure?.message ?? "no report"} ${prints.at(-1) ?? ""}`,
+          )
         : { kind: "reported", id, report: JSON.parse(getPrintedText(printed)) };
     } catch (error) {
       if (!(error instanceof TlaTypeScriptError)) throw error;
@@ -514,15 +528,16 @@ const createRunner = () => {
   return (id: string) => run(id, []);
 };
 
-/** A file's subtests that pass and those that don't, or why tla-ts stopped at the file. */
 type WptRecord =
   | { kind: "ran"; id: string; passed: number; failed: string[] }
   | { kind: "stopped"; id: string; reason: string };
 
-// Input that only a browser's automation can produce, which testdriver.js reports by rejecting.
 const getDriverCommand = (run: WptReport) =>
   run.report.tests
-    .map((test) => /([\w.]+)(?:\(\))? is not implemented by testdriver-vendor/.exec(test.message ?? "")?.[1])
+    .map(
+      (test) =>
+        /([\w.]+)(?:\(\))? is not implemented by testdriver-vendor/.exec(test.message ?? "")?.[1],
+    )
     .find((command) => command !== undefined);
 
 const getRecord = (run: WptRun): WptRecord => {
@@ -586,7 +601,6 @@ const isWorse = (expected: WptRecord, actual: WptRecord) =>
     actual.failed.some((name) => !expected.failed.includes(name)));
 
 const runWorker = async (queue: string[], onRun: (run: WptRun) => void) => {
-  // Each page is a new program, whose cached units would only fill the disk.
   const worker = fork(process.argv[1], [...process.argv.slice(2), "--worker"], {
     env: { ...process.env, TLA_TS_NO_MODULE_UNITS: "1", TZ: "UTC" },
   });

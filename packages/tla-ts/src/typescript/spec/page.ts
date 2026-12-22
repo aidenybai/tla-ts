@@ -79,8 +79,7 @@ const getInlineScripts = (page: Page) =>
 export const getPageScripts = (page: Page): PageScript[] => {
   const scripts = page.resources.filter(isScript);
   const hasModules = [page, ...page.resources.filter(isText)].some(
-    (resource) =>
-      resource.source.length <= MOST_SHOWN_UNITS && MODULE_USE_RE.test(resource.source),
+    (resource) => resource.source.length <= MOST_SHOWN_UNITS && MODULE_USE_RE.test(resource.source),
   );
   return [
     ...getInlineScripts(page).map((script) => ({ url: page.url, ...script })),
@@ -108,7 +107,10 @@ const getMarkupHandlers = (markup: string): LearnedSource[] => {
     const body = decodeAttribute(match[2] ?? match[3] ?? match[4]);
     const isWindows = /<(?:body|frameset)\b[^>]*$/i.test(text.slice(0, match.index));
     return [...scopeCounts, ...(isWindows ? [0] : [])].map((count) => {
-      const scopes = Array.from({ length: count }, (_value, index) => `with (arguments[${index}]) `);
+      const scopes = Array.from(
+        { length: count },
+        (_value, index) => `with (arguments[${index}]) `,
+      );
       const params =
         count === 0 && name === "onerror" ? "event, source, lineno, colno, error" : "event";
       return {
@@ -156,14 +158,13 @@ export const getPageDefinitions = (
           : `Assert(FALSE, "tla-ts can't parse a script of this page")`
     }`;
   });
-  const codes = new Map<PageResource, number>(
-    scripts.map((script, index) => [script, index + 1]),
-  );
+  const codes = new Map<PageResource, number>(scripts.map((script, index) => [script, index + 1]));
   const resources = page.resources.map((resource) => {
     const headers = (resource.headers ?? []).map(
       (header) => `<<${header.map(getUnitsOf).join(", ")}>>`,
     );
-    const isShown = isText(resource) && !(isScript(resource) && resource.source.length > MOST_SHOWN_UNITS);
+    const isShown =
+      isText(resource) && !(isScript(resource) && resource.source.length > MOST_SHOWN_UNITS);
     const fields = [
       `type |-> ${getUnitsOf(resource.type)}`,
       `status |-> ${resource.status ?? 200}`,

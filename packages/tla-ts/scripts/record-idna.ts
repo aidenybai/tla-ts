@@ -17,16 +17,16 @@ const readRows = (name: string) =>
     .split("\n")
     .map((line) => line.split("#")[0].split(";"))
     .filter((fields) => fields.length > 1)
-    .map(([range, value, mapping]) => {
-      const [first, last = first] = range
+    .map((fields) => {
+      const [first, last = first] = fields[0]
         .trim()
         .split("..")
         .map((text) => Number.parseInt(text, 16));
       return {
         first,
         last,
-        value: value.trim(),
-        mapping: (mapping ?? "")
+        value: fields[1].trim(),
+        mapping: (fields[2] ?? "")
           .trim()
           .split(" ")
           .filter((text) => text !== "")
@@ -41,7 +41,7 @@ const getFolded = (codePoint: number) =>
     (character) => character.codePointAt(0),
   );
 
-const statuses = new Array<string>(LAST_CODE_POINT + 1).fill("disallowed");
+const statuses = Array.from({ length: LAST_CODE_POINT + 1 }, () => "disallowed");
 const runs: [number, number, number, number][] = [];
 const special: [number, number[]][] = [];
 for (const row of readRows("IdnaMappingTable.txt")) {
@@ -79,7 +79,7 @@ const getRanges = (
   return ranges;
 };
 const readProperty = (name: string, ignored: string) => {
-  const values = new Array<string | undefined>(LAST_CODE_POINT + 1).fill(undefined);
+  const values = Array.from<string | undefined>({ length: LAST_CODE_POINT + 1 });
   for (const row of readRows(name)) {
     if (row.value !== ignored) values.fill(row.value, row.first, row.last + 1);
   }
@@ -120,7 +120,7 @@ writeFileSync(
     ),
     writeTable(
       "WebIdnaSpecial",
-      special.map(([codePoint, target]) => `<<${codePoint}, <<${target.join(", ")}>>>>`),
+      special.map((entry) => `<<${entry[0]}, <<${entry[1].join(", ")}>>>>`),
     ),
     writeRanges("WebIdnaIgnored", getStatusRanges("ignored"), false),
     writeRanges("WebIdnaDisallowed", getStatusRanges("disallowed"), false),

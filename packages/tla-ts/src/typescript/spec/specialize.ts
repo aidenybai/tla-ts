@@ -7858,11 +7858,11 @@ export const specialize = (
         path: "",
         kind: "module",
         targets: new Map(
-          source.sourceFile.statements.flatMap((statement) =>
-            (isImportDeclaration(statement) || isExportDeclaration(statement)) &&
-            statement.moduleSpecifier !== undefined &&
-            isStringLiteral(statement.moduleSpecifier)
-              ? [[statement.moduleSpecifier.text, 0]]
+          source.sourceFile.statements.flatMap((innerStatement) =>
+            (isImportDeclaration(innerStatement) || isExportDeclaration(innerStatement)) &&
+            innerStatement.moduleSpecifier !== undefined &&
+            isStringLiteral(innerStatement.moduleSpecifier)
+              ? [[innerStatement.moduleSpecifier.text, 0]]
               : [],
           ),
         ),

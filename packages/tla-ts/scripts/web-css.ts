@@ -97,7 +97,6 @@ const getGroup = (kind: "sequence" | "all" | "some" | "one", items: Syntax[]): S
   return all.length === 1 ? all[0] : { kind, items: all };
 };
 
-// Reads the value definition syntax (CSS Values §2).
 const parseSyntax = (text: string): Syntax => {
   const tokens = readTokens(text);
   let position = 0;
@@ -131,9 +130,9 @@ const parseSyntax = (text: string): Syntax => {
       if (tokens[position++] !== "]") throw new SpecificationError(`Unclosed group: ${text}`);
       return inner;
     }
-    // Parentheses alone are a function without a name.
     if (token.endsWith("(")) {
-      const item: Syntax = tokens[position] === ")" ? { kind: "sequence", items: [] } : readChoice();
+      const item: Syntax =
+        tokens[position] === ")" ? { kind: "sequence", items: [] } : readChoice();
       if (tokens[position++] !== ")") throw new SpecificationError(`Unclosed function: ${text}`);
       return { kind: "function", name: token.slice(0, -1), item };
     }
@@ -164,8 +163,7 @@ const parseSyntax = (text: string): Syntax => {
     }
     return getGroup(kind, items);
   };
-  const readSequence = () =>
-    readList("sequence", undefined, () => readMultipliers(readTerm()));
+  const readSequence = () => readList("sequence", undefined, () => readMultipliers(readTerm()));
   const readAll = () => readList("all", "&&", readSequence);
   const readSome = () => readList("some", "||", readAll);
   const readChoice = (): Syntax => readList("one", "|", readSome);
@@ -181,18 +179,14 @@ const visitSyntax = (syntax: Syntax, visit: (syntax: Syntax) => void): void => {
 };
 
 const readCssData = (): CssData =>
-  JSON.parse(
-    readFileSync(createRequire(import.meta.url).resolve("@webref/css/css.json"), "utf8"),
-  );
+  JSON.parse(readFileSync(createRequire(import.meta.url).resolve("@webref/css/css.json"), "utf8"));
 
-/** The keywords that are colors. */
 const readColorWords = (data: CssData) =>
   data.types
     .filter((type) => /^(?:named|system|deprecated)-color$/.test(type.name))
     .flatMap((type) => (type.syntax ?? "").toLowerCase().match(/[a-z]+/g) ?? [])
     .concat("transparent", "currentcolor");
 
-// The specifications give these initial values elsewhere, as in SVG 2 and the Compatibility Standard.
 const MISSING_INITIALS = new Map([
   ["column-width", "auto"],
   ["stop-color", "black"],
@@ -205,7 +199,6 @@ const MISSING_INITIALS = new Map([
   ["-webkit-user-select", "auto"],
 ]);
 
-// CSS Fonts 4 defines these in prose or outside the property tables.
 const FONT_TYPES: readonly [string, string][] = [
   ["font-src-list", "<font-src>#"],
   [
@@ -222,7 +215,6 @@ const FONT_TYPES: readonly [string, string][] = [
   ],
 ];
 
-// The specification's prose defines these, or a number stands for all of them.
 const NATIVE_TYPE =
   /^(?:length|percentage|length-percentage|angle-percentage|calc-.*|(?:calc|min|max|clamp|round|mod|rem|sin|cos|tan|asin|acos|atan|atan2|pow|sqrt|hypot|log|exp|abs|sign|progress)\(\))$/;
 
@@ -242,7 +234,6 @@ const getPrefixRank = (name: string) =>
 const INTERFACE_PATTERN =
   /^interface CSSStyle(?:Declaration|Properties)(?: extends [^{]+?)? \{\n([\s\S]*?)^\}/gm;
 
-// Drafts have properties that no browser has, whose shorthands would change what others serialize to.
 const readShippedAttributes = () =>
   new Set(
     [...getDomDeclarationText().matchAll(INTERFACE_PATTERN)].flatMap((found) =>
@@ -254,7 +245,6 @@ export const readStyleData = (): StyleData => {
   const data = readCssData();
   const shipped = readShippedAttributes();
   const all = new Map(data.properties.map((property) => [property.name, property]));
-  // A shipped alias of a property that isn't has the facts of that one.
   const supported = data.properties
     .filter((property) => property.styleDeclaration.some((attribute) => shipped.has(attribute)))
     .map((property) => ({ ...all.get(property.legacyAliasOf ?? ""), ...property }));
@@ -265,7 +255,6 @@ export const readStyleData = (): StyleData => {
       : "";
   const isSupported = (name: string) => names.has(name);
   const byName = new Map(supported.map((property) => [property.name, property]));
-  // Drafts split some longhands that browsers ship whole, such as text-align.
   const getSubs = (name: string): string[] => {
     const longhands = byName.get(name)?.longhands ?? [];
     return longhands.length > 0 && isSupported(longhands[0]) ? longhands.filter(isSupported) : [];
@@ -275,7 +264,6 @@ export const readStyleData = (): StyleData => {
   const longhands = new Map(
     supported.map((property) => [property.name, getLonghands(property.name)]),
   );
-  // The shorthand all is of every longhand but two (CSS Cascade 5 §3.2).
   longhands.set(
     "all",
     supported.flatMap((property) =>
@@ -323,9 +311,10 @@ export const readStyleData = (): StyleData => {
     ]),
     ...FONT_TYPES,
   ]);
-  const types = new Map<string, Syntax>([["color-word", { kind: "words", words: readColorWords(data) }]]);
+  const types = new Map<string, Syntax>([
+    ["color-word", { kind: "words", words: readColorWords(data) }],
+  ]);
   const functions = new Map<string, Syntax>();
-  // The grammars that others name, where a property that isn't supported stands for its syntax.
   const collect = (syntax: Syntax) => {
     visitSyntax(syntax, (item) => {
       const isProperty = item.kind === "property" && !names.has(item.name);
@@ -390,7 +379,7 @@ const writeSyntax = (syntax: Syntax, types: ReadonlyMap<string, Syntax>): string
   }
 };
 
-const getBoolean = (value: boolean) => (value ? "TRUE" : "FALSE");
+const getBoolean = (isTrue: boolean) => (isTrue ? "TRUE" : "FALSE");
 
 export const writeStyleTables = (data: StyleData) => {
   const getNames = (names: readonly string[]) => `<<${names.map(getUnits).join(", ")}>>`;
@@ -405,13 +394,15 @@ export const writeStyleTables = (data: StyleData) => {
       ),
     );
   const getSyntaxes = (syntaxes: ReadonlyMap<string, Syntax>) =>
-    [...syntaxes].map(([name, syntax]) => `<<${JSON.stringify(name)}, ${writeSyntax(syntax, data.types)}>>`);
+    [...syntaxes].map(
+      (entry) => `<<${JSON.stringify(entry[0])}, ${writeSyntax(entry[1], data.types)}>>`,
+    );
   return [
     `WebStyleList ==\n  << ${list.join(",\n     ")} >>`,
     `WebStyleGetterList ==\n  << ${getAttributes("get").join(",\n     ")} >>`,
     `WebStyleSetterList ==\n  << ${getAttributes("set").join(",\n     ")} >>`,
     `CssTypeList ==\n  << ${getSyntaxes(data.types).join(",\n     ")} >>`,
-    `CssDescriptorList ==\n  << ${[...data.descriptors].map(([rule, table]) => `<<${JSON.stringify(rule)}, HtmlTable(<<${[...table].map(([name, syntax]) => `<<${getUnits(name)}, ${writeSyntax(syntax, data.types)}>>`).join(",\n       ")}>>, 1, ${table.size})>>`).join(",\n     ")} >>`,
+    `CssDescriptorList ==\n  << ${[...data.descriptors].map((rule) => `<<${JSON.stringify(rule[0])}, HtmlTable(<<${[...rule[1]].map((entry) => `<<${getUnits(entry[0])}, ${writeSyntax(entry[1], data.types)}>>`).join(",\n       ")}>>, 1, ${rule[1].size})>>`).join(",\n     ")} >>`,
     `CssFunctionList ==\n  << ${getSyntaxes(data.functions).join(",\n     ")} >>`,
   ].join("\n\n");
 };

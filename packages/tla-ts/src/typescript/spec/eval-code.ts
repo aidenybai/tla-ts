@@ -659,14 +659,13 @@ export const getEvalSources = (
     if (source.kind === "function") addFunction(source.key);
     if (source.kind === "agent") addAgent(source.source, source.isModule);
   }
-  // A page's tests often evaluate the strings of their own lists, each of which would otherwise restart the page.
   if (isPage && dynamicKeys.size > 0) {
     const listed = new Set(
       [...agents.values()].flatMap((agent) =>
         agent.kind === "parsed" ? getListedStrings(agent.sourceFile) : [],
       ),
     );
-    for (const key of [...dynamicKeys.values()]) {
+    for (const key of Array.from(dynamicKeys.values())) {
       for (const source of listed) addSource({ ...key, source });
     }
   }
@@ -724,8 +723,7 @@ export const getAgentDefinitions = (
   const scripts = compiled.filter((entry) => !entry.isModule);
   const modules = compiled.filter((entry) => entry.isModule);
   const unknown = agents.flatMap((entry) => (entry.kind === "unknown" ? [getAgentKey(entry)] : []));
-  const getAgentMiss = (name: string) =>
-    getMiss("key", "Len(key.source)", unknown, name, learned);
+  const getAgentMiss = (name: string) => getMiss("key", "Len(key.source)", unknown, name, learned);
   const parses = agents.flatMap((entry) =>
     entry.kind === "unknown"
       ? []

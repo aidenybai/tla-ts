@@ -59,7 +59,6 @@ export interface WebIdl {
   declared: { spec: string; key: string }[];
 }
 
-// Interfaces that a page never gets: WPT's own, and those of a browser's extensions.
 const EXCLUDED_FILES = new Set([
   "testutils.idl",
   "webextensions.idl",
@@ -186,7 +185,8 @@ export const readWebIdl = (directory: string) => {
         continue;
       }
       if (!isIncluded(attributes)) continue;
-      for (const alias of getAliases(definition.name, attributes)) idl.aliases.set(alias, definition.name);
+      for (const alias of getAliases(definition.name, attributes))
+        idl.aliases.set(alias, definition.name);
       idl.interfaces.set(definition.name, {
         name: definition.name,
         kind: definition.type === "namespace" ? "namespace" : "interface",
@@ -364,7 +364,6 @@ const getDictionaryFields = (idl: WebIdl, name: string): FieldType[] => {
   ];
 };
 
-/** The types that an HTML element's event handler content attributes handle. */
 const getHandlerNames = (idl: WebIdl) => [
   ...new Set(
     ["HTMLElement", "HTMLBodyElement"].flatMap((name) =>
@@ -535,8 +534,7 @@ export const writeWebTables = (
         ? shared
         : `${operatorPrefix}_${suffix}`;
     };
-    const getKey = (member: Member) =>
-      getMemberKey(idl.mixinNames.get(member) ?? name, member);
+    const getKey = (member: Member) => getMemberKey(idl.mixinNames.get(member) ?? name, member);
     const record = (member: Member, id: string, isImplemented: boolean) => {
       members.push({ id, key: getKey(member), isImplemented });
       return isImplemented;
@@ -564,11 +562,7 @@ export const writeWebTables = (
         arms.push(`m = "constructor" -> WebHtmlConstructor(s, f, ${getText(name)}, nt)`);
     } else if (
       constructors.length > 0 &&
-      record(
-        constructors[0],
-        `${name}()`,
-        implemented.has(isEvent ? "WebEventNew" : `${name}_new`),
-      )
+      record(constructors[0], `${name}()`, implemented.has(isEvent ? "WebEventNew" : `${name}_new`))
     ) {
       const initializer = constructors[0].arguments[1]?.idlType.idlType;
       if (isEvent && typeof initializer === "string") {
@@ -616,7 +610,10 @@ export const writeWebTables = (
     }
     for (const member of definition.members) {
       if (!idl.secureMembers.has(member) || !("name" in member) || member.name === null) continue;
-      addSecureName("special" in member && member.special === "static" ? `Web${name}` : holder, member.name);
+      addSecureName(
+        "special" in member && member.special === "static" ? `Web${name}` : holder,
+        member.name,
+      );
     }
     const unscopables: string[] = [];
     for (const member of definition.members) {
@@ -659,7 +656,11 @@ export const writeWebTables = (
           const kind = SPECIAL_KINDS.get(
             `${member.arguments[0]?.idlType.idlType === "unsigned long" ? "indexed" : "named"} ${member.special}`,
           );
-          record(member, `${name}[${member.special}]`, implemented.has(`${models.get(name) ?? name}_${kind}`));
+          record(
+            member,
+            `${name}[${member.special}]`,
+            implemented.has(`${models.get(name) ?? name}_${kind}`),
+          );
           continue;
         }
         const table = member.special === "static" ? statics : operations;
@@ -789,11 +790,11 @@ export const writeWebTables = (
       } else record(attribute.member, `${name}.${attribute.name}`, false);
       if (hasSetter) {
         const setter = getOperator(attribute.member, `set_${attribute.name}`);
-        const hasReactions =
+        const isReacting =
           implemented.has("WebReact") &&
           getAttribute(attribute.attributes, "CEReactions") !== undefined;
         const react = (body: string) =>
-          hasReactions ? `WebReact(${body.replace("(r.s,", "(WebReactions(r.s),")})` : body;
+          isReacting ? `WebReact(${body.replace("(r.s,", "(WebReactions(r.s),")})` : body;
         const convert = (body: string) =>
           guard(
             `LET r == WebConvertSetter(s, args, ${attribute.type}) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE ${react(body)}`,
@@ -864,7 +865,7 @@ export const writeWebTables = (
         implemented.has(`${models.get(name) ?? name}_at`);
       record(overloads[0], `${name}.${operation.name}()`, isImplemented || isDefaulted || isItem);
       const id = operation.isStatic ? `static ${operation.name}` : operation.name;
-      const hasReactions =
+      const isReacting =
         implemented.has("WebReact") &&
         overloads.some((overload) => getAttribute(overload.extAttrs, "CEReactions") !== undefined);
       const isPromise = overloads.some((overload) => overload.idlType?.generic === "Promise");
@@ -872,7 +873,7 @@ export const writeWebTables = (
       if (isImplemented || isItem) {
         const call = isItem
           ? "WebItemOr(r.s, Val(r).this, Val(r).args[1])"
-          : hasReactions
+          : isReacting
             ? `WebReact(${operator}(WebReactions(r.s), Val(r).this, Val(r).args))`
             : `${operator}(r.s, Val(r).this, Val(r).args)`;
         const body = `LET r == WebOperation(s, ${getText(name)}, ${getBoolean(isReceiverless)}, this, args, ${writeOverloads(overloads)}) IN IF IsAbrupt(r) THEN r ELSE ${call}`;
@@ -905,7 +906,11 @@ export const writeWebTables = (
         `m \\in DOMAIN WebStyleSetters -> ${wrong} LET r == WebConvertSetter(s, args, ${textType}) IN IF IsAbrupt(r) THEN r ELSE WebReact(WebStyleSet(WebReactions(r.s), this, WebStyleSetters[m], Val(r)))`,
       );
       for (const attribute of styles.properties.flatMap((property) => property.attributes)) {
-        members.push({ id: `${name}.${attribute}`, key: `${name}.${attribute}`, isImplemented: true });
+        members.push({
+          id: `${name}.${attribute}`,
+          key: `${name}.${attribute}`,
+          isImplemented: true,
+        });
         propertyLines.push(
           `WebG(${getText(holder)}, SV(${getText(attribute)}), "Web${name}", ${getText(`get ${attribute}`)}, ${getText(`set ${attribute}`)}, TRUE)`,
         );
@@ -960,11 +965,7 @@ export const writeWebTables = (
           hasEntries ||
           (kind === "asyncValue" && implemented.has(`${name}_iterate`)),
       );
-      if (
-        kind === "asyncValue" &&
-        "arguments" in member &&
-        implemented.has(`${name}_iterate`)
-      ) {
+      if (kind === "asyncValue" && "arguments" in member && implemented.has(`${name}_iterate`)) {
         arms.push(
           `m = "values" -> LET r == WebOperation(s, ${getText(name)}, FALSE, this, args, ${writeOverloads([member])}) IN IF IsAbrupt(r) THEN r ELSE WebAsyncIteration(r.s, Val(r).this, ${getText(name)}, Val(r).args[1])`,
         );
@@ -1023,7 +1024,7 @@ export const writeWebTables = (
       `WebIntrinsicIndex ==\n  [${intrinsicNames.map((name, index) => `${name} |-> ${index + 1}`).join(",\n   ")}]`,
       `WebHeirs ==\n  << ${heirLines.join(",\n     ")} >>`,
       `WebRealmMembers ==\n  << ${propertyLines.join(",\n     ")} >>`,
-      `WebSecureNames ==\n  << ${[...secureNames].map(([owner, names]) => `<<${getText(owner)}, {${[...names].map((secureName) => `SV(${getText(secureName)})`).join(", ")}}>>`).join(",\n     ")} >>`,
+      `WebSecureNames ==\n  << ${[...secureNames].map((entry) => `<<${getText(entry[0])}, {${[...entry[1]].map((secureName) => `SV(${getText(secureName)})`).join(", ")}}>>`).join(",\n     ")} >>`,
       `WebDictionaries ==\n  [${dictionaryLines.join(",\n   ")}]`,
       `WebEventInits ==\n  [${eventInits.join(",\n   ")}]`,
       `WebHandlerNames ==\n  {${getHandlerNames(idl).map(getUnits).join(", ")}}`,

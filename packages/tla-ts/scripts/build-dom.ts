@@ -10,7 +10,6 @@ const OPERATOR_PATTERN = /^([A-Z][A-Za-z0-9_]*)(?:\((.*)\))?\s*==/gm;
 
 const SLOTS_PATTERN = /^WebSlots_(\w+) ==\s*\{([^}]*)\}/gm;
 
-// An interface whose members run the operators of another one.
 const MODEL_PATTERN = /^WebLike_(\w+) == "(\w+)"$/gm;
 
 const interfacesDirectory = process.argv[2];
@@ -38,19 +37,22 @@ const models = new Map(
 );
 const tables = writeWebTables(idl, implemented, slots, models, readStyleData());
 
-// The default style sheets, which the standards give as CSS.
 const SHEETS = [
-  ["CssHtmlSheet", "html.css"],
-  ["CssQuirksSheet", "html-quirks.css"],
-  ["CssHintSheet", "html-hints.css"],
-  ["CssSvgSheet", "svg.css"],
+  { name: "CssHtmlSheet", file: "html.css" },
+  { name: "CssQuirksSheet", file: "html-quirks.css" },
+  { name: "CssHintSheet", file: "html-hints.css" },
+  { name: "CssSvgSheet", file: "svg.css" },
 ];
 const sheets = SHEETS.map(
-  ([name, file]) =>
-    `${name} == N(${JSON.stringify(readFileSync(join(DOM_DIRECTORY, file), "utf8").replaceAll(/\s+/g, " "))})`,
+  (sheet) =>
+    `${sheet.name} == N(${JSON.stringify(readFileSync(join(DOM_DIRECTORY, sheet.file), "utf8").replaceAll(/\s+/g, " "))})`,
 ).join("\n");
 
-const texts = [tables.text, sheets, ...parts.map((text) => text.replaceAll(SLOTS_PATTERN, "").replaceAll(MODEL_PATTERN, ""))];
+const texts = [
+  tables.text,
+  sheets,
+  ...parts.map((text) => text.replaceAll(SLOTS_PATTERN, "").replaceAll(MODEL_PATTERN, "")),
+];
 const operators = texts.flatMap((text) =>
   [...text.matchAll(OPERATOR_PATTERN)].map((match) => ({
     name: match[1],

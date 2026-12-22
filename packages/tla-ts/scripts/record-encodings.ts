@@ -46,9 +46,9 @@ const writeEntry = (codePoint: number | undefined) => {
 
 const writeIndex = (index: string, length?: number) => {
   const rows = readRows(index);
-  const codePoints = new Array<number | undefined>(
-    length ?? (rows.at(-1)?.pointer ?? -1) + 1,
-  ).fill(undefined);
+  const codePoints = Array.from<number | undefined>({
+    length: length ?? (rows.at(-1)?.pointer ?? -1) + 1,
+  });
   for (const row of rows) codePoints[row.pointer] = row.codePoint;
   return codePoints.map(writeEntry).join("");
 };
