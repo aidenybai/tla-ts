@@ -1823,6 +1823,23 @@ describe("the CLI reports results like TLC", () => {
   it.each([
     ["[v \\in [{w \\in UNION {1..2} : PrintT(w)} -> {x}] |-> x] # [v \\in {1} |-> x]", "111211112"],
     ["<<x>> # [v \\in [{w \\in UNION {1..2} : PrintT(w)} -> {x}] |-> x]", "11211121121112"],
+    ["PrintT([{w \\in UNION {1..2} : PrintT(w)} -> {x}] \\X {x})", "11112"],
+    ["PrintT([a : [{w \\in UNION {1..2} : PrintT(w)} -> {x}]])", "11112"],
+    ["PrintT([{x} -> [{w \\in UNION {1..2} : PrintT(w)} -> {x}]])", "11112"],
+    [
+      "(SUBSET SUBSET {w \\in UNION {1..2} : PrintT(w)}) \\subseteq (SUBSET SUBSET {w \\in UNION {1..2} : PrintT(w)})",
+      "1122",
+    ],
+    ["\\A q \\in SUBSET ({w \\in UNION {1..2} : PrintT(w)} \\cup {3}) : TRUE", "12"],
+    ["(CHOOSE q \\in SUBSET [{w \\in UNION {1..2} : PrintT(w)} -> {x}] : TRUE) = {}", "1112"],
+    ["(SUBSET [{w \\in UNION {1..2} : PrintT(w)} -> {x}]) \\subseteq {{}}", "1112"],
+    ["PrintT(SUBSET [{w \\in UNION {1..2} : PrintT(w)} -> {x}])", "111112"],
+    ["PrintT((SUBSET [{w \\in UNION {1..2} : PrintT(w)} -> {x}]) \\X {x})", "11112"],
+    ["PrintT([q \\in SUBSET [{w \\in UNION {1..2} : PrintT(w)} -> {x}] |-> x])", "11112"],
+    [
+      "PrintT([q \\in SUBSET [{w \\in UNION {1..2} : PrintT(w)} -> {x}], r \\in {x} |-> x])",
+      "11112",
+    ],
   ])("prints the same with and without -coverage in %s, like TLC", (predicate, expected) => {
     const directory = mkdtempSync(join(tmpdir(), "cli-coverage-prints-"));
     onTestFinished(() => rmSync(directory, { recursive: true }));
@@ -1838,6 +1855,67 @@ describe("the CLI reports results like TLC", () => {
         .filter((line) => line === "1" || line === "2")
         .join("");
     expect([getPrints([]), getPrints(["-coverage", "1"])]).toEqual([expected, expected]);
+  });
+
+  it.each([
+    [
+      '(SUBSET ({1} \\cup {2})) \\subseteq (SUBSET {"a"})',
+      [
+        "0. Line 4, column 9 to line 4, column 65 in M",
+        "1. Line 4, column 9 to line 4, column 13 in M",
+        "2. Line 4, column 18 to line 4, column 65 in M",
+        "3. Line 4, column 19 to line 4, column 39 in M",
+        "4. Line 4, column 27 to line 4, column 38 in M",
+        "5. Line 4, column 60 to line 4, column 64 in M",
+      ],
+    ],
+    [
+      '(SUBSET SUBSET (1..2)) \\subseteq (SUBSET SUBSET {"a"})',
+      [
+        "0. Line 4, column 9 to line 4, column 71 in M",
+        "1. Line 4, column 9 to line 4, column 13 in M",
+        "2. Line 4, column 18 to line 4, column 71 in M",
+        "3. Line 4, column 19 to line 4, column 38 in M",
+        "4. Line 4, column 26 to line 4, column 38 in M",
+        "5. Line 4, column 66 to line 4, column 70 in M",
+      ],
+    ],
+  ])("lists each SUBSET of %s in the Fingerprint Stack Trace, like TLC", (predicate, expected) => {
+    const directory = mkdtempSync(join(tmpdir(), "cli-power-set-frames-"));
+    onTestFinished(() => rmSync(directory, { recursive: true }));
+    writeFileSync(
+      join(directory, "M.tla"),
+      `---- MODULE M ----\nEXTENDS Integers, Sequences, TLC\nVARIABLE x\nInit == x = 0 /\\ ${predicate}\nNext == x' = x\n====\n`,
+    );
+    writeFileSync(join(directory, "M.cfg"), "INIT Init\nNEXT Next\n");
+    const getFrames = (args: string[]) =>
+      cli
+        .runCliWith(directory, ["M.tla", "-noGenerateSpecTE", ...args])
+        .stdout.split("\n")
+        .filter((line) => /^\d+\. Line/.test(line));
+    expect([getFrames([]), getFrames(["-coverage", "1"])]).toEqual([expected, expected]);
+  });
+
+  it("reports the same Fingerprint Stack Trace with and without -coverage when a function set's domain doesn't compare, like TLC", () => {
+    const directory = mkdtempSync(join(tmpdir(), "cli-coverage-frames-"));
+    onTestFinished(() => rmSync(directory, { recursive: true }));
+    writeFileSync(
+      join(directory, "M.tla"),
+      "---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nInit == x = 2 /\\ [((SUBSET {x}) \\cup [{1} -> {x}]) -> {1, 2}] # {}\nNext == x' = x\n====\n",
+    );
+    writeFileSync(join(directory, "M.cfg"), "INIT Init\nNEXT Next\n");
+    const getFrames = (args: string[]) =>
+      cli
+        .runCliWith(directory, ["M.tla", "-noGenerateSpecTE", ...args])
+        .stdout.split("\n")
+        .filter((line) => /^\d+\. Line/.test(line));
+    const expected = [
+      "0. Line 4, column 9 to line 4, column 66 in M",
+      "1. Line 4, column 9 to line 4, column 13 in M",
+      "2. Line 4, column 18 to line 4, column 66 in M",
+      "3. Line 4, column 18 to line 4, column 61 in M",
+    ];
+    expect([getFrames([]), getFrames(["-coverage", "1"])]).toEqual([expected, expected]);
   });
 
   it("writes the output of Print and PrintT to -userFile, also while it rebuilds the trace, like TLC", () => {
