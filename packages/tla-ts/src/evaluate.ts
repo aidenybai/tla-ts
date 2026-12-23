@@ -698,6 +698,7 @@ const getCoveredSubset = (
       leftValue.kind !== "FunctionSet" &&
       leftValue.kind !== "SetOperation" &&
       leftValue.kind !== "Union" &&
+      leftValue.kind !== "Subset" &&
       leftValue.kind !== "FilteredSet")
   ) {
     return subset(leftValue, rightValue);

@@ -243362,11 +243362,11 @@ index 522fef7..1c14766 100644
     project: "node-html-parser",
     title: "replaceWith left the same node in two list positions",
     summary:
-      "For `parse('<ul><li>a</li><li>b</li></ul>')`, using `replaceWith` to replace the first `li` with the second produced `<ul><li>b</li><li>b</li></ul>`. The expected result was `<ul><li>b</li></ul>`.",
+      "The maintainers fixed `replaceWith` after node-html-parser 9.0.22. For `parse('<ul><li>a</li><li>b</li></ul>')`, using `replaceWith` to replace the first `li` with the second produced `<ul><li>b</li><li>b</li></ul>`. The expected result was `<ul><li>b</li></ul>`.",
     example:
       'Both entries in `childNodes` point to the same object, so a later `remove()` deletes both entries. The README says `replaceWith` should "Replace current element with other node(s)". `before`, `after`, `prepend` and `append` already detach a node from its old parent. [Issue #171](https://github.com/taoqf/node-html-parser/issues/171) covered the same problem in `appendChild`.',
     cause:
-      "`replaceWith` changes the node's parent but leaves the node in its old child list. [Issue #381](https://github.com/taoqf/node-html-parser/issues/381) reports the duplication. [Pull request #383](https://github.com/taoqf/node-html-parser/pull/383) proposes a fix for the same case.\n\nThe patch below collects the nodes and their current parents and filters each parent's child list once. It then finds the target among the remaining siblings and inserts the replacements in order. If you pass the same node twice, it still appears twice.",
+      "`replaceWith` changes the node's parent but leaves the node in its old child list. [Issue #381](https://github.com/taoqf/node-html-parser/issues/381) reports the duplication. [Pull request #383](https://github.com/taoqf/node-html-parser/pull/383) fixed this case on the main branch. The pinned 9.0.22 release still duplicates the node.\n\nThe proposal below was tested against 9.0.22. It collects the nodes and their current parents and filters each parent's child list once. It then finds the target among the remaining siblings and inserts the replacements in order. If you pass the same node twice, it still appears twice.",
     action: "checkReplaceWith()",
     observation: "html",
     actual: "<ul><li>b</li><li>b</li></ul>",
@@ -252764,21 +252764,75 @@ index b0ed47e..d85d239 100644
     example:
       "A label measuring 60 by 40 pixels fits beside a button measuring 120 by 32 pixels. Both centers sit at `y = 116`. The [limiter documentation](https://github.com/floating-ui/floating-ui/blob/799dfa3c01a50f6e777ea5bf543e5d9865f4cc9c/website/pages/docs/shift.mdx#L183-L190) says the limiter prevents detachment. Using the reference width to start limiting earlier, as in the [positive offset example](https://github.com/floating-ui/floating-ui/blob/799dfa3c01a50f6e777ea5bf543e5d9865f4cc9c/website/pages/docs/shift.mdx#L276-L302), moves the label entirely below the button even though it fits on screen.",
     cause:
-      "For a label on the right, the limiter acts along the vertical axis. An offset of 120 raises the minimum to 180 and lowers the maximum to 12. The first comparison moves the label to 180. When the limits cross, the patch uses the coordinate where they meet, `y = 96`, keeping the centers aligned.",
+      "For a label to the right of the button, the limiter adjusts the vertical position. An offset of 120 raises the minimum to 180 and lowers the maximum to 12. The first comparison moves the label to 180, leaving a gap of 48 pixels.\n\nWhen the limits cross, the proposed fix falls back to the default attachment limits. It keeps the position chosen by `shift` if the label already touches the button. Centering the label would hide the top 20 pixels of a 100-pixel label beside a 60-pixel button at the top of the screen.",
     action: "byReferenceWidth()",
     observation: "result",
     actual: "48",
     expected: "0",
-    invariant: "labelTouchesButton",
+    invariant: "visibleAndAttached",
     property:
-      "Both actions call `limitShift` and apply the returned limiter to a centered label. `byReferenceWidth` uses the documented callback and `fivePixels` uses a smaller positive offset. `labelTouchesButton` requires a vertical gap of zero.",
+      "`byReferenceWidth` and `fivePixels` apply the limiter to a centered label with offsets of 120 and 5 pixels. In `topEdge`, the label starts at the top of the viewport after [the shift middleware](https://github.com/floating-ui/floating-ui/blob/799dfa3c01a50f6e777ea5bf543e5d9865f4cc9c/website/pages/docs/shift.mdx#L54-L61) moves it into view. `scrolledButton` moves the button 10 pixels above the viewport while the label still fits. `visibleAndAttached` requires zero pixels of vertical separation and zero pixels outside the viewport.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <byReferenceWidth>\n/\\ tested = TRUE\n/\\ result = "48"\n/\\ expected = "0"',
     states: 2,
-    model:
-      'import { limitShift, detectOverflow } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nfunction place(byWidth: boolean) {\n  const reference = { x: 100, y: 100, width: 120, height: 32 };\n  const floating = { x: 0, y: 0, width: 60, height: 40 };\n  const rects = { reference, floating };\n  const platform = {\n    getElementRects: ({ reference, floating }) => ({ reference, floating }),\n    getClippingRect: () => ({ x: 0, y: 0, width: 640, height: 480 }),\n    getDimensions: ({ width, height }) => ({ width, height }),\n    detectOverflow\n  };\n  const x = reference.x + reference.width;\n  const y = reference.y + (reference.height - floating.height) / 2;\n  const limiter = limitShift({\n    offset: byWidth ? ({ rects }) => rects.reference.width : 5\n  });\n  const box = limiter.fn({\n    x, y, rects, elements: rects, platform, middlewareData: {},\n    initialPlacement: "right", placement: "right", strategy: "absolute"\n  });\n  tested = true;\n  result = String(Math.max(0, box.y - reference.y - reference.height,\n    reference.y - box.y - floating.height));\n  expected = "0";\n}\n\nexport const byReferenceWidth = () => place(true);\nexport const fivePixels = () => place(false);\nexport const labelTouchesButton = () => !tested || result === expected;\n',
-    patch:
-      "diff --git a/packages/core/src/middleware/shift.ts b/packages/core/src/middleware/shift.ts\nindex e55b37e..245c2e7 100644\n--- a/packages/core/src/middleware/shift.ts\n+++ b/packages/core/src/middleware/shift.ts\n@@ -171,7 +171,12 @@ export const limitShift = (\n       const limitMax =\n         rects.reference[mainAxis] + rects.reference[len] - mainAxisOffset;\n \n-      if (mainAxisCoord < limitMin) {\n+      if (limitMin > limitMax) {\n+        // The requested limits cross. Stop at the center before they reverse.\n+        mainAxisCoord =\n+          rects.reference[mainAxis] +\n+          (rects.reference[len] - rects.floating[len]) / 2;\n+      } else if (mainAxisCoord < limitMin) {\n         mainAxisCoord = limitMin;\n       } else if (mainAxisCoord > limitMax) {\n         mainAxisCoord = limitMax;\n",
+    model: `import { limitShift, detectOverflow } from "./module.js";
+
+let tested = false;
+let result = "";
+let expected = "";
+
+function place(byWidth: boolean, atTop = false, scrolled = false) {
+  const reference = { x: 100, y: scrolled ? -10 : atTop ? 0 : 100, width: 120, height: atTop ? 60 : 32 };
+  const floating = { x: 0, y: 0, width: 60, height: atTop ? 100 : 40 };
+  const rects = { reference, floating };
+  const platform = {
+    getElementRects: ({ reference, floating }) => ({ reference, floating }),
+    getClippingRect: () => ({ x: 0, y: 0, width: 640, height: 480 }),
+    getDimensions: ({ width, height }) => ({ width, height }),
+    detectOverflow
+  };
+  const x = reference.x + reference.width;
+  const y = atTop ? 0 : reference.y + (reference.height - floating.height) / 2;
+  const limiter = limitShift({
+    offset: byWidth ? ({ rects }) => rects.reference.width : 5
+  });
+  const box = limiter.fn({
+    x, y, rects, elements: rects, platform, middlewareData: {},
+    initialPlacement: "right", placement: "right", strategy: "absolute"
+  });
+  tested = true;
+  result = String(Math.max(0, box.y - reference.y - reference.height,
+    reference.y - box.y - floating.height, -box.y, box.y + floating.height - 480));
+  expected = "0";
+}
+
+export const byReferenceWidth = () => place(true);
+export const fivePixels = () => place(false);
+export const topEdge = () => place(true, true);
+export const scrolledButton = () => place(true, true, true);
+export const visibleAndAttached = () => !tested || result === expected;
+`,
+    patch: `diff --git a/packages/core/src/middleware/shift.ts b/packages/core/src/middleware/shift.ts
+index e55b37e..8ef6785 100644
+--- a/packages/core/src/middleware/shift.ts
++++ b/packages/core/src/middleware/shift.ts
+@@ -171,7 +171,14 @@ export const limitShift = (
+       const limitMax =
+         rects.reference[mainAxis] + rects.reference[len] - mainAxisOffset;
+\x20
+-      if (mainAxisCoord < limitMin) {
++      if (limitMin > limitMax) {
++        // The requested offset cannot fit. Limit only enough to prevent a gap.
++        mainAxisCoord = clamp(
++          rects.reference[mainAxis] - rects.floating[len],
++          mainAxisCoord,
++          rects.reference[mainAxis] + rects.reference[len],
++        );
++      } else if (mainAxisCoord < limitMin) {
+         mainAxisCoord = limitMin;
+       } else if (mainAxisCoord > limitMax) {
+         mainAxisCoord = limitMax;
+`,
   },
   {
     name: "@formulajs/formulajs",
@@ -269706,23 +269760,83 @@ const STUDIES_52: NpmStudy[] = [
     summary:
       'Node `a` is isolated, and edge `bc` joins `b` to `c`. `cy.elements().componentsOf(cy.$("#a, #bc")).length` returned `1`. The selection spans two components.',
     example:
-      "A diagram editor highlights each component touched by a selection. Selecting a standalone node and a line elsewhere highlights only the standalone node. The [componentsOf documentation](https://github.com/cytoscape/cytoscape.js/blob/d954c71a97d9104a04145a0060fbe36d85d24a78/documentation/docmaker.json#L2927-L2931) calls for the components containing the passed elements. Selecting the line's source along with the standalone node returns both components.",
+      "A diagram editor highlights each component touched by a selection. Selecting a standalone node and a line elsewhere highlights only the standalone node. The model passes the selection as a collection of elements from the subgraph being searched. The [componentsOf documentation](https://github.com/cytoscape/cytoscape.js/blob/d954c71a97d9104a04145a0060fbe36d85d24a78/documentation/docmaker.json#L2927-L2931) calls for an array of the components that contain the selected elements. Selecting the line's source along with the standalone node returns both components.",
     cause:
-      "The search starts from selected nodes and uses edge sources only when the selection contains no nodes. The patch adds one endpoint for each selected edge if the edge and both endpoints belong to the calling collection. The existing traversal visits each connected group once.",
+      "The search starts from selected nodes and uses edge sources only when the selection contains no nodes. The patch adds one endpoint for each selected edge if the edge and both endpoints belong to the calling collection. The existing traversal visits each connected group once.\n\nWhen the selection has no starting node, the search returns the empty array it already created. Returning a Cytoscape collection here would make `[].concat(result)` add one item even though the search found no components.",
     action: "selectNodeAndEdge()",
     observation: "result",
     actual: "1",
     expected: "2",
-    invariant: "bothComponentsFound",
+    invariant: "returnsExpectedComponents",
     property:
-      "`selectNodeAndEdge` selects `a` and `bc`. `selectTwoNodes` selects `a` and `b`. `bothComponentsFound` requires two components for both selections.",
+      "`selectNodeAndEdge` selects node `a` and edge `bc`. `selectTwoNodes` selects nodes `a` and `b`. Both selections span two components. `selectIncompleteEdge` selects edge `bc` in a collection that omits node `c`. No component in that collection contains the edge. `returnsExpectedComponents` checks that each result is an array with the expected length.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <selectNodeAndEdge>\n/\\ tested = TRUE\n/\\ result = "1"\n/\\ expected = "2"',
-    states: 2,
-    model:
-      'const output = console;\nObject.defineProperty(globalThis, "console", {\n  value: { log: output.log, warn: output.warn, error: output.error },\n  writable: true,\n  configurable: true\n});\nconst cytoscape = (await import("./module.js")).default;\nglobalThis.console = output;\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nconst measure = (selector) => {\n  const cy = cytoscape({ headless: true, elements: [\n    { data: { id: "a" } },\n    { data: { id: "b" } },\n    { data: { id: "c" } },\n    { data: { id: "bc", source: "b", target: "c" } }\n  ] });\n  tested = true;\n  result = String(cy.elements().componentsOf(cy.$(selector)).length);\n  expected = "2";\n};\n\nexport const selectNodeAndEdge = () => measure("#a, #bc");\nexport const selectTwoNodes = () => measure("#a, #b");\n\nexport const bothComponentsFound = () => !tested || result === expected;\n',
-    patch:
-      "diff --git a/src/collection/traversing.mjs b/src/collection/traversing.mjs\nindex 5926702..0a7e331 100644\n--- a/src/collection/traversing.mjs\n+++ b/src/collection/traversing.mjs\n@@ -374,8 +374,14 @@ util.extend( elesfn, {\n     let unvisited = root == null ? self.nodes() : root.nodes();\n     let components = [];\n \n-    if( root != null && unvisited.empty() ){ // root may contain only edges\n-      unvisited = root.sources(); // doesn't matter which node to use (undirected), so just use the source sides\n+    if( root != null && unvisited.length < root.length ){\n+      // One endpoint per root edge suffices, even when nodes are also selected.\n+      root.forEach( edge => {\n+        if( edge.isEdge() && self.hasElementWithId( edge.id() ) &&\n+            self.hasElementWithId( edge.source().id() ) && self.hasElementWithId( edge.target().id() ) ){\n+          unvisited.merge( edge.source() );\n+        }\n+      } );\n     }\n \n     let visitInComponent = ( node, component ) => {\n",
+    states: 3,
+    model: `const output = console;
+Object.defineProperty(globalThis, "console", {
+  value: { log: output.log, warn: output.warn, error: output.error },
+  writable: true,
+  configurable: true
+});
+const cytoscape = (await import("./module.js")).default;
+globalThis.console = output;
+
+let tested = false;
+let result = "";
+let expected = "";
+
+const measure = (selector, filtered) => {
+  const cy = cytoscape({ headless: true, elements: [
+    { data: { id: "a" } },
+    { data: { id: "b" } },
+    { data: { id: "c" } },
+    { data: { id: "bc", source: "b", target: "c" } }
+  ] });
+  tested = true;
+  const scope = filtered ? cy.$("#b, #bc") : cy.elements();
+  const components = scope.componentsOf(cy.$(selector));
+  result = Array.isArray(components) ? String(components.length) : "not an array";
+  expected = filtered ? "0" : "2";
+};
+
+export const selectNodeAndEdge = () => measure("#a, #bc", false);
+export const selectTwoNodes = () => measure("#a, #b", false);
+export const selectIncompleteEdge = () => measure("#bc", true);
+
+export const returnsExpectedComponents = () => !tested || result === expected;
+`,
+    patch: `diff --git a/src/collection/traversing.mjs b/src/collection/traversing.mjs
+index 5926702..39e5eba 100644
+--- a/src/collection/traversing.mjs
++++ b/src/collection/traversing.mjs
+@@ -374,8 +374,14 @@ util.extend( elesfn, {
+     let unvisited = root == null ? self.nodes() : root.nodes();
+     let components = [];
+\x20
+-    if( root != null && unvisited.empty() ){ // root may contain only edges
+-      unvisited = root.sources(); // doesn't matter which node to use (undirected), so just use the source sides
++    if( root != null && unvisited.length < root.length ){
++      // One endpoint per root edge suffices, even when nodes are also selected.
++      root.forEach( edge => {
++        if( edge.isEdge() && self.hasElementWithId( edge.id() ) &&
++            self.hasElementWithId( edge.source().id() ) && self.hasElementWithId( edge.target().id() ) ){
++          unvisited.merge( edge.source() );
++        }
++      } );
+     }
+\x20
+     let visitInComponent = ( node, component ) => {
+@@ -384,7 +390,7 @@ util.extend( elesfn, {
+       component.merge( node );
+     };
+\x20
+-    if( unvisited.empty() ){ return self.spawn(); }
++    if( unvisited.empty() ){ return components; }
+\x20
+     do { // each iteration yields a component
+       let cmpt = cy.collection();
+`,
   },
   {
     name: "cytoscape",
@@ -277956,6 +278070,38 @@ const STUDIES_62: NpmStudy[] = [
   },
 ];
 
+const STUDIES_63: NpmStudy[] = [
+  {
+    name: "path-intersection",
+    version: "4.2.1",
+    slug: "path-intersection-plus-sign-dropped-line",
+    file: "intersect.js",
+    line: 23,
+    project: "path-intersection",
+    title: "A leading plus sign hid an SVG line crossing",
+    summary:
+      '`intersect("M0,20h+40", "M20,0V40", true)` returned `0` instead of `1`. The two lines cross at `(20, 20)`.',
+    example:
+      "A diagram exporter writes a positive horizontal offset as `h+40`. The [SVG path grammar](https://www.w3.org/TR/SVG11/paths.html#PathDataBNF) allows a plus or minus sign before a coordinate. Both `h+40` and `h40` draw a line from `(0, 20)` to `(40, 20)` here. The [intersection API](https://github.com/bpmn-io/path-intersection/blob/ffd3e4da6c1a3474d80b8c6be9eb1d30c7b00754/intersect.d.ts#L2-L16) counts crossings with a vertical line at `x = 20`. With the plus sign, [parsePath](https://github.com/bpmn-io/path-intersection/blob/ffd3e4da6c1a3474d80b8c6be9eb1d30c7b00754/intersect.d.ts#L44-L68) returned only the initial move. The [scientific notation fix](https://github.com/bpmn-io/path-intersection/pull/19) addressed exponents.",
+    cause:
+      "The pattern that reads each command accepts a leading minus but skips the command's arguments at a leading plus. The horizontal segment disappears before the intersection calculation. The patch accepts either sign at the start of numbers in the command, coordinate and arc patterns. The arc flag rules stay the same.",
+    action: "signedDistance()",
+    observation: "result",
+    actual: 0,
+    expected: 1,
+    invariant: "crossesOnce",
+    property:
+      "`signedDistance` and `unsignedDistance` count the crossings of the same two lines. Only the first action writes the horizontal offset with a plus sign. Each stores the returned count. `crossesOnce` requires that count to equal one.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = -1\n\nState 2: <signedDistance>\n/\\ tested = TRUE\n/\\ result = 0",
+    states: 2,
+    model:
+      'import intersect from "./package/intersect.js";\n\nlet tested = false;\nlet result = -1;\n\nexport const signedDistance = () => {\n  tested = true;\n  result = intersect("M0,20h+40", "M20,0V40", true);\n};\n\nexport const unsignedDistance = () => {\n  tested = true;\n  result = intersect("M0,20h40", "M20,0V40", true);\n};\n\nexport const crossesOnce = () => !tested || result === 1;\n',
+    patch:
+      "diff --git a/intersect.js b/intersect.js\nindex 12eaf4c..6a5846d 100644\n--- a/intersect.js\n+++ b/intersect.js\n@@ -20,13 +20,13 @@ var p2s = /,?([a-z]),?/gi,\n     mmax = math.max,\n     pow = math.pow,\n     abs = math.abs,\n-    pathCommand = /([a-z])[\\s,]*((-?\\d*\\.?\\d*(?:e[-+]?\\d+)?[\\s]*,?[\\s]*)+)/ig,\n-    pathValues = /(-?\\d*\\.?\\d*(?:e[-+]?\\d+)?)[\\s]*,?[\\s]*/ig,\n+    pathCommand = /([a-z])[\\s,]*(([-+]?\\d*\\.?\\d*(?:e[-+]?\\d+)?[\\s]*,?[\\s]*)+)/ig,\n+    pathValues = /([-+]?\\d*\\.?\\d*(?:e[-+]?\\d+)?)[\\s]*,?[\\s]*/ig,\n \n     // arc parameters: flags are single digits and may adjoin numbers\n     // (`A 5 5 0 10 10 10` ≡ `A 5 5 0 1 0 10 10`);\n     // numbers match greedily (atomically), mirroring reference SVG parsers\n-    arcNumber = '-?(?:\\\\d+\\\\.?\\\\d*|\\\\.\\\\d+)(?:[eE][-+]?\\\\d+)?',\n+    arcNumber = '[-+]?(?:\\\\d+\\\\.?\\\\d*|\\\\.\\\\d+)(?:[eE][-+]?\\\\d+)?',\n     arcSeparator = '[\\\\s]*,?[\\\\s]*',\n     arcValues = new RegExp(\n       '(?=(' + arcNumber + '))\\\\1' + arcSeparator +\n",
+  },
+];
+
 export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_1,
   ...STUDIES_2,
@@ -278019,6 +278165,7 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_60,
   ...STUDIES_61,
   ...STUDIES_62,
+  ...STUDIES_63,
   {
     name: "iconv-lite",
     version: "0.7.3",

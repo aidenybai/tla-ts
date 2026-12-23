@@ -81,6 +81,14 @@ it("archives the xorBy report and keeps the other es-toolkit reports active", ()
   expect(NPM_BUGS.get("es-toolkit-past-start")?.isFixed).toBe(false);
 });
 
+it("keeps the node-html-parser release example after the upstream fix", () => {
+  const report = ARCHIVED_NPM_BUGS.get("node-html-parser-replace-with-attached-node");
+  expect(report?.isFixed).toBe(true);
+  expect(report?.summary).toContain("9.0.22");
+  expect(report?.body).toContain("https://github.com/taoqf/node-html-parser/pull/383");
+  expect(report?.body).toContain("diff --git a/src/nodes/html.ts");
+});
+
 it("keeps the release diff and offers the matching replay for a newer revision", () => {
   const report = NPM_BUGS.get("fabric-negative-half-turn");
   expect(report?.body).toContain("diff --git a/src/util/misc/sin.ts");

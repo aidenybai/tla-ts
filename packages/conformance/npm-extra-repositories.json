@@ -4908,5 +4908,10 @@
     "name": "date-holidays-parser",
     "repository": "https://github.com/commenthol/date-holidays-parser.git",
     "commit": "947b87afe9faa28b245d07c29bbbea5b0cc2afdc"
+  },
+  {
+    "name": "path-intersection",
+    "repository": "https://github.com/bpmn-io/path-intersection.git",
+    "commit": "ffd3e4da6c1a3474d80b8c6be9eb1d30c7b00754"
   }
 ]

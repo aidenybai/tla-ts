@@ -49,6 +49,7 @@ import { getModuleFormat } from "./resolve";
 import { prepareRefinements, type PreparedRefinement } from "./refinement";
 import { stripTypes } from "./strip-types";
 import {
+  type EndlessInstance,
   getClassInstances,
   getConstructedAssumptions,
   getInstanceText,
@@ -58,6 +59,14 @@ import { getHostSystem, type ProgramSystem } from "../system";
 import { getModuleId, getModuleKeys } from "./module-order";
 import { getUnitsOf, isTlaString } from "./units";
 import { getDocumentedErrors } from "./tags";
+
+/** The classes of a model whose states never end, and the stop that ends its search. */
+export interface EndlessClasses {
+  stop: string;
+  growths: ReadonlyMap<string, string>;
+  /** Whether a check without the classes loses no other result. */
+  isDroppable: boolean;
+}
 
 interface JsTlaModel extends JsTlaSpec {
   isScript: false;
@@ -71,6 +80,7 @@ interface JsTlaModel extends JsTlaSpec {
   isLowered: boolean;
   serviceVariables: ServiceVariables | undefined;
   callLimit: number | undefined;
+  endlessClasses: EndlessClasses | undefined;
 }
 
 const getRelativePath = (directory: string, path: string) => {
@@ -95,6 +105,8 @@ export const getModuleLabels = (paths: readonly string[], directory: string) => 
 };
 
 const ENDLESS_STEPS = 20;
+
+const ENDLESS_INSTANCE_STATES = 1000;
 
 const DEFAULT_CALLS = 2;
 
@@ -909,6 +921,10 @@ interface ModelOptions {
   refiningStack?: ReadonlySet<string>;
   /** The classes whose constructor tla-ts can't call, with the reason, so the model declares no instance of them. */
   unbuiltInstances?: ReadonlyMap<string, string>;
+  /** The classes whose states never end, which the model leaves out once a check of their first states ended. */
+  endlessInstances?: ReadonlyMap<string, EndlessInstance>;
+  /** Whether the run itself bounds the states, as a simulation does. */
+  isBounded?: boolean;
 }
 
 const planModel = (
@@ -923,7 +939,10 @@ const planModel = (
   const parsed = parseFile(fileName, written);
   const instances = getClassInstances(parsed);
   const unbuiltInstances = options.unbuiltInstances ?? new Map<string, string>();
-  const builtInstances = instances.filter((instance) => !unbuiltInstances.has(instance.name));
+  const builtInstances = instances.filter(
+    (instance) =>
+      !unbuiltInstances.has(instance.name) && options.endlessInstances?.has(instance.name) !== true,
+  );
   const source = `${written}${getInstanceText(builtInstances, /\.[cm]?tsx?$/.test(fileName))}`;
   const text =
     compiled === written ? source : `${compiled}${getInstanceText(builtInstances, false)}`;
@@ -977,6 +996,7 @@ const planModel = (
     isService: options.isService,
     instances,
     unbuiltInstances,
+    endlessInstances: options.endlessInstances,
     isModule: isModuleFile,
   });
   if (today.kind === "unbuilt") {
@@ -2386,6 +2406,25 @@ const planModel = (
       ? undefined
       : `${declared.getSourceFile().fileName}:${declared.getSourceFile().getLineAndCharacterOfPosition(declared.getStart()).line + 1}`;
   };
+  const isEndless =
+    today.endlessGrowths.size > 0 &&
+    !(
+      options.isBounded === true ||
+      options.isService === true ||
+      isMounting ||
+      today.endlessCount !== undefined ||
+      config.constraints.length > 0 ||
+      config.actionConstraints.length > 0 ||
+      config.view !== undefined
+    );
+  const growthDue = getFreeName("IsGrowthDue");
+  if (isEndless) {
+    steps.push(
+      `${growthDue} == TLCGet("level") > 1 \\/ TLCGet("distinct") <= ${ENDLESS_INSTANCE_STATES} \\/ TLCGet("diameter") = 1`,
+    );
+  }
+  const getGrowthGuard = (name: string) =>
+    isEndless && today.endlessMethods.has(name) ? `${growthDue} /\\ ` : "";
   const serviceActions: string[] = [];
   for (const [action, bounds] of actions) {
     entries.add(bindings.get(action) ?? action);
@@ -2418,7 +2457,7 @@ const planModel = (
               `${name}(a) ==\n  LET n == ${nativeCall} IN\n  IF n.type = "bail" THEN ${step}(a) ELSE IF n.w THEN {n.m} ELSE {}`,
           );
     steps.push(
-      `${guarded === undefined ? action : guarded.operator}${bounds.length === 0 ? "" : `(${bounds.join(", ")})`} == ${variable}' \\in ApplyTo(${run}, <<${variable}${bounds.map((bound) => `, ${bound}`).join("")}>>)${guarded === undefined ? "" : ` ${action} == ${guarded.body}`}`,
+      `${guarded === undefined ? action : guarded.operator}${bounds.length === 0 ? "" : `(${bounds.join(", ")})`} == ${getGrowthGuard(action)}${variable}' \\in ApplyTo(${run}, <<${variable}${bounds.map((bound) => `, ${bound}`).join("")}>>)${guarded === undefined ? "" : ` ${action} == ${guarded.body}`}`,
     );
   }
   const addCheckedFunction = (name: string, bounds: Bound[]) => {
@@ -2592,7 +2631,7 @@ const planModel = (
     const names = boundNames(bounds);
     const step = defineCheck(name, kind, bounds);
     steps.push(
-      `${name}${names.length === 0 ? "" : `(${names.join(", ")})`} == ${variable}' \\in ${step(variable, names)}`,
+      `${name}${names.length === 0 ? "" : `(${names.join(", ")})`} == ${getGrowthGuard(name)}${variable}' \\in ${step(variable, names)}`,
     );
     const location = module.location;
     const applied: Expression =
@@ -3283,6 +3322,23 @@ const planModel = (
       `EndlessCount == TLCGet("level") <= ${ENDLESS_STEPS + 1} \\/ Assert(FALSE, ${JSON.stringify(`tla-ts can't check a model whose states never end: an action counts ${today.endlessCount} on at each step, and the check stopped after every state within ${ENDLESS_STEPS} steps`)})`,
     );
   }
+  const endlessInstances = getFreeName("EndlessInstances");
+  const endlessClasses: EndlessClasses | undefined = !isEndless
+    ? undefined
+    : {
+        stop: `tla-ts can't check every state of ${[...today.endlessGrowths.keys()].join(" or ")}: ${[...today.endlessGrowths.values()].join(", and ")}, so the states never end, and the check stopped once it had more than ${ENDLESS_INSTANCE_STATES.toLocaleString("en-US")} of them`,
+        growths: today.endlessGrowths,
+        isDroppable:
+          config.properties.length === 0 &&
+          [...config.invariants, ...laterInvariants].every((name) =>
+            today.methods.has(bindings.get(name) ?? ""),
+          ),
+      };
+  if (endlessClasses !== undefined) {
+    steps.push(
+      `${endlessInstances} == TLCGet("level") <= 2 \\/ TLCGet("distinct") <= ${ENDLESS_INSTANCE_STATES} \\/ Assert(FALSE, ${JSON.stringify(endlessClasses.stop)})`,
+    );
+  }
   const refinementConstants = [...new Set(preparedRefinements.flatMap((ref) => ref.constants))];
   const addedNames = [...bindings.keys()].filter((name) => {
     const binding = bindings.get(name) ?? name;
@@ -3437,6 +3493,7 @@ const planModel = (
       ...config.actionConstraints.map((name) => `ACTION_CONSTRAINT ${name}`),
       ...(today.endlessCount === undefined ? [] : ["CONSTRAINT EndlessCount"]),
       ...(isMounting ? [`CONSTRAINT ${endlessEvents}`] : []),
+      ...(endlessClasses === undefined ? [] : [`CONSTRAINT ${endlessInstances}`]),
       ...(config.view !== undefined
         ? [`VIEW ${config.view}`]
         : generatedViewName !== undefined
@@ -3497,7 +3554,11 @@ const planModel = (
       isLowered: lowered !== undefined,
       serviceVariables: options.isService === true ? { heap: variable, calls } : undefined,
       callLimit: options.isService === true ? callLimit : undefined,
-      entryCache: preparedRefinements.length === 0 ? compiled.entryCache : undefined,
+      endlessClasses,
+      entryCache:
+        preparedRefinements.length === 0 && today.endlessGrowths.size === 0
+          ? compiled.entryCache
+          : undefined,
     };
   };
   return {
