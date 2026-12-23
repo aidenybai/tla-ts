@@ -2085,6 +2085,143 @@ describe("runSmtlibScript prints what Z3 prints", () => {
     ]);
   });
 
+  it("evaluates zero to the power zero as zero when the model leaves it open", () => {
+    expect(
+      run([
+        "(declare-const x Real)",
+        "(assert (= x 0.0))",
+        "(check-sat)",
+        "(eval (^ x x))",
+        "(get-value ((^ x x)))",
+        "(get-model)",
+      ]),
+    ).toEqual([
+      "sat",
+      "0.0",
+      "(((^ x x) 0.0))",
+      ["(", "  (define-fun x () Real\n    0.0)", ")"].join("\n"),
+    ]);
+  });
+
+  it("evaluates zero to the power zero as the model's value", () => {
+    expect(
+      run([
+        "(declare-const x Real)",
+        "(assert (= x 0.0))",
+        "(assert (= (^ x x) 5.0))",
+        "(check-sat)",
+        "(eval (^ x x))",
+        "(eval (^ 0.0 0.0))",
+        "(get-model)",
+      ]),
+    ).toEqual([
+      "sat",
+      "5.0",
+      "5.0",
+      [
+        "(",
+        "  (define-fun x () Real\n    0.0)",
+        "  (define-fun ^0 ((x!0 Real) (x!1 Real)) Real\n    5.0)",
+        ")",
+      ].join("\n"),
+    ]);
+  });
+
+  it("evaluates an equation with zero to the power zero", () => {
+    expect(
+      run([
+        "(assert (not (= (^ 0.0 0.0) 0.0)))",
+        "(check-sat)",
+        "(eval (^ 0.0 0.0))",
+        "(eval (= (^ 0.0 0.0) 0.0))",
+        "(get-model)",
+      ]),
+    ).toEqual([
+      "sat",
+      "1.0",
+      "false",
+      ["(", "  (define-fun ^0 ((x!0 Real) (x!1 Real)) Real\n    1.0)", ")"].join("\n"),
+    ]);
+  });
+
+  it("declares zero to the power zero over integers for an integer base", () => {
+    expect(
+      run([
+        "(declare-const n Int)",
+        "(assert (= n 0))",
+        "(assert (= (^ n n) 3.0))",
+        "(check-sat)",
+        "(eval (^ n n))",
+        "(get-model)",
+      ]),
+    ).toEqual([
+      "sat",
+      "3.0",
+      [
+        "(",
+        "  (define-fun n () Int\n    0)",
+        "  (define-fun ^0 ((x!0 Int) (x!1 Int)) Real\n    3.0)",
+        ")",
+      ].join("\n"),
+    ]);
+  });
+
+  it("purifies zero to the power zero over integers and reals", () => {
+    expect(
+      run([
+        "(declare-const n Int)",
+        "(declare-const x Real)",
+        "(assert (= n 0))",
+        "(assert (= x 0.0))",
+        "(assert (= (^ n 0) 3.0))",
+        "(assert (= (^ x 0.0) 5.0))",
+        "(check-sat-using (then purify-arith smt))",
+        "(eval (^ n n))",
+        "(eval (^ x x))",
+        "(get-model)",
+        "(get-info :rlimit)",
+      ]),
+    ).toEqual([
+      "sat",
+      "3.0",
+      "5.0",
+      [
+        "(",
+        "  (define-fun x () Real\n    0.0)",
+        "  (define-fun n () Int\n    0)",
+        "  (define-fun ^0 ((x!0 Real) (x!1 Real)) Real\n    5.0)",
+        "  (define-fun ^0 ((x!0 Int) (x!1 Int)) Real\n    3.0)",
+        ")",
+      ].join("\n"),
+      "(:rlimit 323)",
+    ]);
+  });
+
+  it.each([
+    ["(assert (= 1.0 (fp.to_real (fp.div RTZ f f))))", 16871, "(_ +zero 2 3)", "(_ NaN 2 3)"],
+    ["(assert (> (fp.to_real (fp.mul RTP f g)) 2.0))", 14274, "(_ NaN 2 3)", "(_ +zero 2 3)"],
+  ])("takes Z3's steps to solve %s", (assertion, steps, first, second) => {
+    expect(
+      run([
+        "(declare-const f (_ FloatingPoint 2 3))",
+        "(declare-const g (_ FloatingPoint 2 3))",
+        assertion,
+        "(check-sat-using smt)",
+        "(get-info :rlimit)",
+        "(get-model)",
+      ]),
+    ).toEqual([
+      "sat",
+      `(:rlimit ${steps})`,
+      [
+        "(",
+        `  (define-fun f () (_ FloatingPoint 2 3)\n    ${first})`,
+        `  (define-fun g () (_ FloatingPoint 2 3)\n    ${second})`,
+        ")",
+      ].join("\n"),
+    ]);
+  });
+
   it("orders div0 and mod0 in a model by the hashes of their declarations", () => {
     expect(
       run([
@@ -2351,6 +2488,147 @@ describe("runSmtlibScript prints what Z3 prints", () => {
         ")",
       ].join("\n"),
       "(:rlimit 270)",
+    ]);
+  });
+
+  it("completes seq.nth past the end with a value and lists seq.nth_u in the model", () => {
+    expect(
+      run([
+        "(declare-sort U 0)",
+        "(declare-const u U)",
+        "(declare-const v U)",
+        "(declare-const x Int)",
+        "(assert (distinct u v))",
+        "(assert (< x 0))",
+        "(check-sat)",
+        "(get-value ((seq.nth (seq.unit u) x) (seq.nth (seq.unit true) x) (seq.nth (seq.unit 1.5) x) (seq.nth (seq.unit #x0f) x)))",
+        "(get-model)",
+      ]),
+    ).toEqual([
+      "sat",
+      [
+        "(((seq.nth (seq.unit u) x) U!val!1)",
+        " ((seq.nth (seq.unit true) x) false)",
+        " ((seq.nth (seq.unit 1.5) x) 0.0)",
+        " ((seq.nth (seq.unit #x0f) x) #x00))",
+      ].join("\n"),
+      [
+        "(",
+        "  ;; universe for U:",
+        "  ;;   U!val!1 U!val!0 ",
+        "  ;; -----------",
+        "  ;; definitions for universe elements:",
+        "  (declare-fun U!val!1 () U)",
+        "  (declare-fun U!val!0 () U)",
+        "  ;; cardinality constraint:",
+        "  (forall ((x U)) (or (= x U!val!1) (= x U!val!0)))",
+        "  ;; -----------",
+        "  (define-fun u () U",
+        "    U!val!0)",
+        "  (define-fun v () U",
+        "    U!val!1)",
+        "  (define-fun x () Int",
+        "    (- 1))",
+        "  (define-fun seq.nth_u ((x!0 (Seq U)) (x!1 Int)) U",
+        "    U!val!1)",
+        "  (define-fun seq.nth_u ((x!0 (Seq Bool)) (x!1 Int)) Bool",
+        "    false)",
+        "  (define-fun seq.nth_u ((x!0 (Seq Real)) (x!1 Int)) Real",
+        "    0.0)",
+        "  (define-fun seq.nth_u ((x!0 (Seq (_ BitVec 8))) (x!1 Int)) (_ BitVec 8)",
+        "    #x00)",
+        ")",
+      ].join("\n"),
+    ]);
+  });
+
+  it("gives a constant equal to seq.nth past the end a value", () => {
+    expect(
+      run([
+        "(declare-const x Int)",
+        "(declare-const y Int)",
+        "(assert (> x 5))",
+        "(assert (= y (seq.nth (seq.unit 2) x)))",
+        "(check-sat)",
+        "(get-value (y))",
+        "(get-model)",
+      ]),
+    ).toEqual([
+      "sat",
+      "((y 0))",
+      [
+        "(",
+        "  (define-fun x () Int",
+        "    6)",
+        "  (define-fun y () Int",
+        "    0)",
+        "  (define-fun seq.nth_u ((x!0 (Seq Int)) (x!1 Int)) Int",
+        "    0)",
+        ")",
+      ].join("\n"),
+    ]);
+  });
+
+  it("completes the bit-vector divisions by zero", () => {
+    expect(
+      run([
+        "(set-option :rewriter.hi_div0 false)",
+        "(declare-const x (_ BitVec 8))",
+        "(assert (= x #x00))",
+        "(check-sat)",
+        "(get-value ((bvudiv #x07 x) (bvurem #x07 x) (bvsdiv #x07 x) (bvsrem #x07 x) (bvsmod #x07 x)))",
+        "(get-model)",
+      ]),
+    ).toEqual([
+      "sat",
+      [
+        "(((bvudiv #x07 x) #x00)",
+        " ((bvurem #x07 x) #x00)",
+        " ((bvsdiv #x07 x) #x00)",
+        " ((bvsrem #x07 x) #x00)",
+        " ((bvsmod #x07 x) (bvsmod0 #x07)))",
+      ].join("\n"),
+      [
+        "(",
+        "  (define-fun x () (_ BitVec 8)",
+        "    #x00)",
+        "  (define-fun bvudiv0 ((x!0 (_ BitVec 8))) (_ BitVec 8)",
+        "    #x00)",
+        "  (define-fun bvurem0 ((x!0 (_ BitVec 8))) (_ BitVec 8)",
+        "    #x00)",
+        "  (define-fun bvsdiv0 ((x!0 (_ BitVec 8))) (_ BitVec 8)",
+        "    #x00)",
+        "  (define-fun bvsrem0 ((x!0 (_ BitVec 8))) (_ BitVec 8)",
+        "    #x00)",
+        ")",
+      ].join("\n"),
+    ]);
+  });
+
+  it("leaves seq.nth past the end unevaluated until completion", () => {
+    expect(
+      run([
+        "(declare-const x Int)",
+        "(assert (> x 5))",
+        "(check-sat)",
+        "(eval (seq.nth (seq.unit 2) x))",
+        "(get-value ((seq.nth (seq.unit 2) x)))",
+        "(eval (seq.nth (seq.unit 2) x))",
+        "(get-model)",
+      ]),
+    ).toEqual([
+      "sat",
+      "(seq.nth_u (seq.unit 2) 6)",
+      "(((seq.nth (seq.unit 2) x) 0))",
+      "0",
+      [
+        "(",
+        "  (define-fun x () Int",
+        "    6)",
+        "  (define-fun seq.nth_u ((x!0 (Seq Int)) (x!1 Int)) Int",
+        "    0)",
+        ")",
+      ].join("\n"),
     ]);
   });
 

@@ -138,6 +138,10 @@ export interface FilteredSetValue extends LazySet {
   enumerateCompiled?: () => SetValue | undefined;
 }
 
+// TLC's SetPredValue#convertAndCache replaces inVal, which toString prints and CallStackTool copies, with the filtered elements.
+export const getFilterInput = (value: FilteredSetValue) =>
+  value.isCached && value.enumerated ? value.enumerated : value.base;
+
 interface FilterPass {
   test: (element: Value) => boolean;
   end: () => void;
@@ -346,7 +350,7 @@ export class CanonicalPage implements FunctionValue {
   flags = VALUE_CANONICAL | VALUE_PAGE;
   fpCache = 0;
   edges: Int32Array;
-  locations: (number[] | Int32Array | undefined)[];
+  locations: (Int32Array | undefined)[];
   plans: (Int32Array | undefined)[];
   sources: Value[];
   records: (Value | undefined)[];
@@ -363,7 +367,7 @@ export class CanonicalPage implements FunctionValue {
 
   constructor(
     edges: Int32Array,
-    locations: (number[] | Int32Array | undefined)[],
+    locations: (Int32Array | undefined)[],
     plans: (Int32Array | undefined)[],
     sources: Value[],
     records: (Value | undefined)[],
@@ -691,7 +695,9 @@ export const createWrittenRecord = (
 
 // TLC's SetOfRcdsValue#member, SetOfFcnsValue#member and FcnRcdValue#toRcd normalize the record or function they check in place, and compareTo and equals normalize both sides once they convert the other.
 const forgetOwnWrittenOrder = (value: Value) => {
-  if (typeof value === "object" && value.kind === "Function") forgetWrittenOrder(value);
+  if (typeof value !== "object" || value.kind !== "Function") return;
+  forgetWrittenOrder(value);
+  if (value.functionClass === "record") value.flags |= VALUE_NORMALIZED;
 };
 
 const isRecordDomain = (domain: Value[]) => {
@@ -732,10 +738,8 @@ const compareFunctions = (
   right: FunctionValue,
   isEquality: boolean,
 ): number => {
-  if (left.functionClass === "record" && right.functionClass === "record") {
-    left.flags |= VALUE_NORMALIZED;
-    right.flags |= VALUE_NORMALIZED;
-  }
+  if (left.functionClass === "record") left.flags |= VALUE_NORMALIZED;
+  if (right.functionClass === "record") right.flags |= VALUE_NORMALIZED;
   const sharedFlags = left.flags & right.flags;
   if ((sharedFlags & VALUE_TEXT_UNITS) !== 0) {
     const leftText = (left as TextUnits).text;
@@ -1710,7 +1714,21 @@ const markSorted = (set: SetValue) => {
   if ((set.flags & VALUE_NORMALIZED) !== 0) return;
   set.flags |= VALUE_NORMALIZED;
   if (attempt === "stopping") attemptSortedSets[attemptSortedCount++] = set;
-  if (hasTypedModelValues() && set.elements.length > 1) sortComparedElements(set);
+  if (set.elements.length > 1 && (hasTypedModelValues() || hasUnsortedSet(set.elements))) {
+    sortComparedElements(set);
+  }
+};
+
+const hasUnsortedSet = (elements: Value[]): boolean => {
+  for (let index = 0; index < elements.length; index++) {
+    const element = elements[index];
+    if (typeof element !== "object" || (element.kind !== "Set" && element.kind !== "Function")) {
+      continue;
+    }
+    if ((element.flags & VALUE_NORMALIZED) !== 0) continue;
+    if (element.kind === "Set" || hasUnsortedSet(element.range)) return true;
+  }
+  return false;
 };
 
 // TLC's ValueVec#sort compares the elements it sorts, and a comparison sorts each set it reaches in place, which decides the order a symmetry permutes a set in.
@@ -1958,10 +1976,12 @@ export const compareValues = (left: Value, right: Value): number => {
       throw createComparisonError(left, right);
     }
     if (leftKind === "Interval" && rightKind === "Set") {
+      if (literalSort !== "building") markSorted(right);
       const difference = getCardinality(left) - right.elements.length;
       if (difference !== 0) return difference;
     }
     if (leftKind === "Set" && rightKind === "Interval") {
+      if (literalSort !== "building") markSorted(left);
       const difference = left.elements.length - getCardinality(right);
       if (difference !== 0) return difference;
     }
@@ -2566,7 +2586,7 @@ export const valuesEqual = (left: Value, right: Value): boolean => {
       ? getIntervalSize(right.low, right.high) === 0
       : left.low === right.low && left.high === right.high;
   }
-  // TLC's IntervalValue#equals converts the interval and calls SetEnumValue#equals, which sorts the set even when the sizes differ.
+  // TLC's IntervalValue#equals converts the interval and calls SetEnumValue#equals, which sorts the set even when the sizes differ, as compareTo does.
   if (left.kind === "Interval" && right.kind === "Set") {
     if (literalSort !== "building") markSorted(right);
     if (getCardinality(left) !== right.elements.length) return false;
@@ -4449,6 +4469,12 @@ export const createSortedRecord = (names: Value[], range: Value[], shape = 0) =>
   return record;
 };
 
+const createNormalizedRecord = (names: Value[], range: Value[]) => {
+  const record = createSortedRecord(names, range);
+  record.flags |= VALUE_NORMALIZED;
+  return record;
+};
+
 export const setCostModel = (value: FunctionValue, costModel: ValueCostModel | undefined) => {
   if (costModel !== undefined) value.costModel = costModel;
   return value;
@@ -4698,7 +4724,7 @@ export const getLazySubsetAt = (subsets: LazySubsets, index: number): SetValue =
     }
     subsets.cursor++;
   }
-  const subset = createSortedSet(subsets.indices.map((baseIndex) => subsets.base[baseIndex]));
+  const subset = createNormalizedSet(subsets.indices.map((baseIndex) => subsets.base[baseIndex]));
   return subsets.costNode === undefined ? subset : { ...subset, costNode: subsets.costNode };
 };
 
@@ -4716,7 +4742,7 @@ export const someSubset = (
       const elements = new Array<Value>(size);
       for (let position = 0; position < size; position++)
         elements[position] = base[indices[position]];
-      const subset = createSortedSet(elements);
+      const subset = createNormalizedSet(elements);
       if (visit(costNode === undefined ? subset : { ...subset, costNode })) return true;
     } while (advanceCombination(indices, base.length));
   }
@@ -5122,7 +5148,7 @@ const enumerateSet = (
       const fields = getComponentElements(value, getElements, isBounded);
       return setCostModels(
         getCartesianProduct(fields, isBounded, (combination) =>
-          createSortedRecord(value.names, combination),
+          createNormalizedRecord(value.names, combination),
         ),
         value.cost,
       );
@@ -5220,6 +5246,9 @@ const convertArgumentSet = (value: Value, isSortedRead?: boolean) => {
 const toArgumentSet = (value: Value, charged: CostedSetValue | undefined) => {
   const isRepeated =
     typeof value === "object" && isLazySet(value) && !value.enumerated && hasObservedPass(value);
+  if (typeof value === "object" && value.kind === "FilteredSet" && value.charges) {
+    drainChargedSet(value.charges, value, true);
+  }
   const set = charged
     ? toChargedSet(charged, false, convertArgumentSet)
     : convertArgumentSet(value);
@@ -5731,7 +5760,7 @@ const getNextElement = (stream: ElementStream): Value | undefined => {
         set.kind === "FunctionSet"
           ? createSortedFunction(stream.domain, elements)
           : set.kind === "RecordSet"
-            ? createSortedRecord(set.names, elements)
+            ? createNormalizedRecord(set.names, elements)
             : createTuple(elements),
         stream.costModel,
       );
@@ -5879,19 +5908,16 @@ const getChargedProduct = (charges: ChargeTable, value: Value) => {
 export const getDrawnSet = (value: SetOperationValue) =>
   value.operator === "\\" || isTlcEnumerable(value.left) ? value.left : value.right;
 
-const isFilterOrSetOperation = (value: Value) =>
-  typeof value === "object" && (value.kind === "FilteredSet" || value.kind === "SetOperation");
+const isKeptLikeTlc = (value: SetOperationValue | UnionValue) =>
+  value.enumerated !== undefined && value.cost?.charges === undefined;
 
 const isChargedOperation = (charges: ChargeTable, value: SetOperationValue): boolean => {
-  if (value.enumerated !== undefined) return false;
+  if (isKeptLikeTlc(value)) return false;
   if (value.operator !== "\\cup") {
     const drawn = getDrawnSet(value);
     return isTlcEnumerable(drawn) && isChargedPart(charges, drawn);
   }
   return (
-    (isPredicated(value) ||
-      isFilterOrSetOperation(value.left) ||
-      isFilterOrSetOperation(value.right)) &&
     getValueNode(charges, value) !== undefined &&
     isTlcEnumerable(value.left) &&
     isTlcEnumerable(value.right) &&
@@ -5902,23 +5928,8 @@ const isChargedOperation = (charges: ChargeTable, value: SetOperationValue): boo
   );
 };
 
-const isPredicatedSubset = (value: Value): boolean =>
-  typeof value === "object" &&
-  value.kind === "Subset" &&
-  value.enumerated === undefined &&
-  (isPredicated(value.base) || isPredicatedSubset(value.base));
-
-const isPredicatedUnion = (value: UnionValue): boolean =>
-  isPredicated(value) ||
-  isPredicatedSubset(value.base) ||
-  (isEnumeratedSet(value.base)
-    ? value.base.elements.some(isPredicatedSubset)
-    : typeof value.base === "object" &&
-      value.base.kind === "Union" &&
-      isPredicatedUnion(value.base));
-
 const isChargedUnion = (charges: ChargeTable, value: UnionValue): boolean => {
-  if (value.enumerated !== undefined || !isPredicatedUnion(value)) return false;
+  if (isKeptLikeTlc(value)) return false;
   if (getValueNode(charges, value) === undefined || !isTlcEnumerable(value.base)) return false;
   if (!isEnumeratedSet(value.base)) return isChargedPart(charges, value.base);
   const sets = value.base.elements;
@@ -5933,7 +5944,9 @@ const isChargedPart = (charges: ChargeTable, value: Value): boolean => {
   if (value.kind === "Union") {
     return value.cost?.charges === undefined || isChargedUnion(charges, value);
   }
-  if (value.kind === "SetOperation") return isChargedOperation(charges, value);
+  if (value.kind === "SetOperation") {
+    return isKeptLikeTlc(value) || isChargedOperation(charges, value);
+  }
   if (value.kind !== "FunctionSet" && value.kind !== "RecordSet" && value.kind !== "ProductSet") {
     return true;
   }
@@ -5973,6 +5986,14 @@ const openChargedPart = (charges: ChargeTable, value: Value): ChargedStream => {
       ? undefined
       : getValueNode(charges, value);
   const sets = setTrace.sets;
+  if (
+    typeof value === "object" &&
+    (value.kind === "SetOperation" || value.kind === "Union") &&
+    isKeptLikeTlc(value)
+  ) {
+    const part = openPart(value);
+    return node === undefined ? { kind: "Plain", part } : { kind: "ChargedLeaf", node, part };
+  }
   if (typeof value === "object" && value.kind === "FilteredSet") {
     const filterNode = getChargedFilterNode(charges, value);
     if (filterNode === undefined) {
@@ -6180,7 +6201,7 @@ const getNextChargedElement = (charges: ChargeTable, stream: ChargedStream): Val
         set.kind === "FunctionSet"
           ? createSortedFunction(stream.domain, elements)
           : set.kind === "RecordSet"
-            ? createSortedRecord(set.names, elements)
+            ? createNormalizedRecord(set.names, elements)
             : createTuple(elements),
         stream.costModel,
       );
@@ -6377,7 +6398,10 @@ export const drainChargedSet = (charges: ChargeTable, value: Value, isKept: bool
           ? undefined
           : getChargedProduct(charges, value);
   if (drained === undefined) return undefined;
+  const sets = setTrace.sets;
+  sets?.push(value);
   const elements = drainChargedStream(charges, openChargedPart(charges, drained));
+  sets?.pop();
   if (node !== undefined) charges.secondary[node] += elements.length;
   const sorted =
     isCartesianProduct(drained) && isStreamedApart(drained) ? sortLikeTlc(elements) : elements;
@@ -7177,6 +7201,8 @@ const isSortedSequenceDomain = (domain: Value[]) =>
   domain.length === 0 || (domain[0] === 1 && domain[domain.length - 1] === domain.length);
 
 const describeNonSetMembership = (element: Value, value: Value) => {
+  const functionClass = isFunctionValue(value) ? getFunctionClass(value) : undefined;
+  if (functionClass === "tuple") return "Attempted to check set membership in a tuple value.";
   // Deviation from TLC: a string precedence bug in MethodValue#member drops the message's first line.
   if (typeof value === "object" && value.kind === "Operator") {
     return `Attempted to check if the value:\n${prettyPrint(formatValue(element))}\nis an element of operator ${prettyPrint(formatValue(value))}`;
@@ -7184,11 +7210,9 @@ const describeNonSetMembership = (element: Value, value: Value) => {
   const prefix = `Attempted to check if the value:\n${prettyPrint(formatValue(element))}\nis an element of the`;
   if (!isFunctionValue(value))
     return `${prefix} ${describeKind(value)} ${prettyPrint(formatValue(value))}`;
-  const functionClass = getFunctionClass(value);
   if (functionClass === "record") {
     return `Attempted to check if element:\n${prettyPrint(formatValue(element))}\nis in the record:\n${prettyPrint(formatValue(value))}`;
   }
-  if (functionClass === "tuple") return "Attempted to check set membership in a tuple value.";
   return `${prefix} function ${prettyPrint(formatValue(value))}`;
 };
 
@@ -9764,13 +9788,7 @@ const writeLazySet = (writer: ValueWriter, value: LazySetValue, isStrict: boolea
       return writeParenthesized(writer, value.right, isStrict, isParenthesizedOperand(value.right));
     case "FilteredSet":
       writeText(writer, value.source ? `{${value.source.names} \\in ` : "{x \\in ");
-      // TLC's SetPredValue#convertAndCache replaces inVal, which toString prints, with the filtered elements.
-      writeInner(
-        writer,
-        value.isCached && value.enumerated ? value.enumerated : value.base,
-        isStrict,
-        false,
-      );
+      writeInner(writer, getFilterInput(value), isStrict, false);
       return writeText(
         writer,
         value.source ? ` : <expression ${value.source.predicate}> }` : " : ...}",

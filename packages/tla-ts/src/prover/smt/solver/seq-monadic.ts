@@ -90,9 +90,10 @@ export class Monadic {
   private isReversed = false;
   private isRetryDisabled = false;
   private isSplitDisabled = false;
-  private atomExprs: number[][] = [];
+  private atomExprs: RefVector[] = [];
   private atomIsVars: boolean[][] = [];
-  private regexes: number[] = [];
+  private regexes: RefVector;
+  private lastSearch: RefVector;
   private vars: number[] = [];
   private varIndexes = new Map<number, number>();
   private groups: number[][] = [];
@@ -120,6 +121,8 @@ export class Monadic {
   ) {
     this.thRewriter = new Rewriter(manager, TACTIC_REWRITER_OPTIONS);
     this.pins = new RefVector(manager);
+    this.regexes = new RefVector(manager);
+    this.lastSearch = new RefVector(manager);
     this.solution = new ObjMap((key) => manager.hashes[key]);
     this.liveStates = new LiveStates(manager, seq.re, mode, LIVE_STATE_CAP);
     this.viewWitness = new ViewWitness(manager, seq.re, mode, () => {
@@ -128,13 +131,26 @@ export class Monadic {
     });
   }
 
+  release() {
+    if (this.reverseDecl !== -1) this.manager.decDeclRef(this.reverseDecl);
+    this.viewWitness.release();
+    this.liveStates.release();
+    this.regexes.reset();
+    for (const exprs of this.atomExprs) exprs.reset();
+    this.lastSearch.reset();
+    this.pins.reset();
+    this.thRewriter.release();
+  }
+
   private getDerivativeOfElement(regex: number, element: number) {
     const cached = this.derivativeCache.get(regex)?.get(element);
     if (cached !== undefined) return cached;
+    const outer = this.manager.beginScope();
     const derivative = this.thRewriter.rewrite(this.seq.re.mkDerivative(element, regex));
     this.pins.push(regex);
     this.pins.push(element);
     this.pins.pushOwned(derivative);
+    this.manager.endTemporaries(outer);
     const derivatives = this.derivativeCache.get(regex);
     if (derivatives === undefined)
       this.derivativeCache.set(regex, new Map([[element, derivative]]));
@@ -156,7 +172,7 @@ export class Monadic {
     return false;
   }
 
-  private parseTerm(term: number, exprs: number[], isVars: boolean[]): boolean {
+  private parseTerm(term: number, exprs: RefVector, isVars: boolean[]): boolean {
     const manager = this.manager;
     if (manager.getOp(term) === OP_SEQ_CONCAT)
       return manager.getArgs(term).every((arg) => this.parseTerm(arg, exprs, isVars));
@@ -191,9 +207,10 @@ export class Monadic {
   }
 
   private resetSearch() {
+    for (const exprs of this.atomExprs) exprs.reset();
     this.atomExprs = [];
     this.atomIsVars = [];
-    this.regexes = [];
+    this.regexes.reset();
     this.vars = [];
     this.varIndexes.clear();
     this.groups = [];
@@ -212,14 +229,19 @@ export class Monadic {
 
   private reverseRegex(regex: number) {
     const manager = this.manager;
-    const result = this.thRewriter.rewrite(mkRe(manager, OP_RE_REVERSE, [regex]));
-    this.pins.pushOwned(result);
+    const reverse = mkRe(manager, OP_RE_REVERSE, [regex]);
+    manager.incRef(reverse);
+    const result = this.thRewriter.rewrite(reverse);
+    manager.decRef(reverse);
     const visited = new Set<number>();
     const todo = [result];
     for (let current = todo.pop(); current !== undefined; current = todo.pop()) {
       if (visited.has(current)) continue;
       visited.add(current);
-      if (isReOp(manager, current, OP_RE_REVERSE)) return -1;
+      if (isReOp(manager, current, OP_RE_REVERSE)) {
+        manager.decRef(result);
+        return -1;
+      }
       if (manager.kinds[current] === KIND_APP) manager.pushArgs(current, todo);
     }
     return result;
@@ -248,7 +270,7 @@ export class Monadic {
   private prepare(memberships: Memberships, isReversing: boolean) {
     this.resetSearch();
     this.isReversed = isReversing;
-    const reversedRegexes: number[] = [];
+    const reversedRegexes = new RefVector(this.manager);
     if (this.isReversed)
       for (const regex of memberships.regexes) {
         const reversed = this.reverseRegex(regex);
@@ -256,22 +278,35 @@ export class Monadic {
           this.isReversed = false;
           break;
         }
-        reversedRegexes.push(reversed);
+        reversedRegexes.pushOwned(reversed);
       }
+    const isParsed = this.parseMemberships(memberships, reversedRegexes);
+    reversedRegexes.reset();
+    return isParsed;
+  }
+
+  private parseMemberships(memberships: Memberships, reversedRegexes: RefVector) {
+    const manager = this.manager;
     for (let index = 0; index < memberships.terms.length; index++) {
       if (!isReGround(this.seq.re.info, memberships.regexes[index])) return false;
-      const exprs: number[] = [];
+      let exprs = new RefVector(manager);
       const isVars: boolean[] = [];
-      if (!this.parseTerm(memberships.terms[index], exprs, isVars)) return false;
-      const regex = this.isReversed ? reversedRegexes[index] : memberships.regexes[index];
+      if (!this.parseTerm(memberships.terms[index], exprs, isVars)) {
+        exprs.reset();
+        return false;
+      }
+      const regex = this.isReversed ? reversedRegexes.items[index] : memberships.regexes[index];
       if (this.isReversed) {
-        exprs.reverse();
+        const reversed = new RefVector(manager);
         isVars.reverse();
-        for (let atom = 0; atom < exprs.length; atom++) {
-          if (!isVars[atom]) continue;
-          exprs[atom] = this.mkRevVar(exprs[atom]);
-          this.pins.push(exprs[atom]);
+        for (let atom = 0; atom < isVars.length; atom++) {
+          const expr = exprs.items[isVars.length - 1 - atom];
+          const reversedExpr = isVars[atom] ? this.mkRevVar(expr) : expr;
+          if (isVars[atom]) this.pins.push(reversedExpr);
+          reversed.push(reversedExpr);
         }
+        exprs.reset();
+        exprs = reversed;
       }
       this.regexes.push(regex);
       this.atomExprs.push(exprs);
@@ -282,7 +317,7 @@ export class Monadic {
       const isVars = this.atomIsVars[membership];
       for (let atom = 0; atom < isVars.length; atom++) {
         if (!isVars[atom]) continue;
-        const variable = this.atomExprs[membership][atom];
+        const variable = this.atomExprs[membership].items[atom];
         this.getVarIndex(variable);
         this.lastOccurrences.set(variable, membership * 2 ** 32 + atom);
       }
@@ -322,9 +357,18 @@ export class Monadic {
 
   private materializeRecorded(variable: number, isAllowingUnconstrained = true): Materialized {
     const manager = this.manager;
+    const outer = manager.beginScope();
+    const result = this.materializeViews(variable, isAllowingUnconstrained);
+    if (result.word === -1) manager.endTemporaries(outer);
+    else manager.leaveTemporaries(outer, result.word);
+    return result;
+  }
+
+  private materializeViews(variable: number, isAllowingUnconstrained: boolean): Materialized {
+    const manager = this.manager;
     const views =
       this.solution.get(variable) ??
-      (this.isReversed ? this.solution.get(this.mkRevVar(variable)) : undefined);
+      (this.isReversed ? this.solution.get(manager.hold(this.mkRevVar(variable))) : undefined);
     if (views === undefined)
       return isAllowingUnconstrained
         ? { status: L_TRUE, word: mkEmptySeq(manager, manager.sorts[variable]) }
@@ -338,13 +382,19 @@ export class Monadic {
   }
 
   materializeAll(model: ObjMap<number>) {
-    model.clear();
     if (this.lastResult !== L_TRUE) return L_UNDEF;
+    const manager = this.manager;
     for (const [key] of this.solution) {
+      const outer = manager.beginScope();
       const variable = this.stripRevVar(key);
       const result = this.materializeRecorded(variable);
+      if (result.status === L_TRUE) {
+        manager.incRef(variable);
+        manager.incRef(result.word);
+        model.set(variable, result.word);
+      }
+      manager.endTemporaries(outer);
       if (result.status !== L_TRUE) return result.status;
-      model.set(variable, result.word);
     }
     return L_TRUE;
   }
@@ -352,7 +402,7 @@ export class Monadic {
   private startMembership(membership: number) {
     this.positionMembership = membership;
     this.positionAtom = 0;
-    this.positionRegex = membership === this.atomExprs.length ? -1 : this.regexes[membership];
+    this.positionRegex = membership === this.atomExprs.length ? -1 : this.regexes.items[membership];
   }
 
   private advancePosition() {
@@ -360,14 +410,17 @@ export class Monadic {
       if (this.positionMembership === this.atomExprs.length) return L_TRUE;
       if (this.isOutOfBudget()) return L_UNDEF;
       const exprs = this.atomExprs[this.positionMembership];
-      if (this.positionAtom === exprs.length) {
+      if (this.positionAtom === exprs.size) {
         const nullable = this.viewWitness.nullable(this.positionRegex);
         if (nullable !== L_TRUE) return nullable;
         this.startMembership(this.positionMembership + 1);
         continue;
       }
       if (this.atomIsVars[this.positionMembership][this.positionAtom]) return L_TRUE;
-      const derivative = this.getDerivativeOfElement(this.positionRegex, exprs[this.positionAtom]);
+      const derivative = this.getDerivativeOfElement(
+        this.positionRegex,
+        exprs.items[this.positionAtom],
+      );
       if (isReEmpty(this.manager, derivative)) return L_FALSE;
       this.pins.push(derivative);
       this.positionRegex = derivative;
@@ -378,7 +431,7 @@ export class Monadic {
   private pushFrame() {
     if (this.positionMembership === this.atomExprs.length) return false;
     const exprs = this.atomExprs[this.positionMembership];
-    const variable = exprs[this.positionAtom];
+    const variable = exprs.items[this.positionAtom];
     const position = this.positionMembership * 2 ** 32 + this.positionAtom;
     this.stack.push({
       membership: this.positionMembership,
@@ -386,7 +439,7 @@ export class Monadic {
       regex: this.positionRegex,
       variable: this.getVarIndex(variable),
       isFinal: this.lastOccurrences.get(variable) === position,
-      isLastAtom: this.positionAtom + 1 === exprs.length,
+      isLastAtom: this.positionAtom + 1 === exprs.size,
       next: 0,
       isUndef: false,
     });
@@ -527,13 +580,12 @@ export class Monadic {
     if (!isSubstituting || !this.isVar(term)) return false;
     const cached = this.splitWords.get(term);
     if (cached !== undefined) return cached !== -1 && this.instantiateWord(cached, elements, false);
+    const outer = manager.beginScope();
     const result = this.materializeRecorded(term, false);
-    if (result.status !== L_TRUE) {
-      this.splitWords.set(term, -1);
-      return false;
-    }
-    this.pins.push(result.word);
-    this.splitWords.set(term, result.word);
+    if (result.status === L_TRUE) this.pins.push(result.word);
+    manager.endTemporaries(outer);
+    this.splitWords.set(term, result.status === L_TRUE ? result.word : -1);
+    if (result.status !== L_TRUE) return false;
     return this.instantiateWord(result.word, elements, false);
   }
 
@@ -631,6 +683,11 @@ export class Monadic {
   }
 
   private decide(memberships: Memberships) {
+    this.lastSearch.reset();
+    for (let index = 0; index < memberships.terms.length; index++) {
+      this.lastSearch.push(memberships.terms[index]);
+      this.lastSearch.push(memberships.regexes[index]);
+    }
     const limit = this.budgetLimit;
     let result = L_UNDEF;
     if (this.splitRounds > 0 && !this.isSplitDisabled) {
@@ -672,7 +729,10 @@ export class Monadic {
   }
 
   canDecideTerm(term: number) {
-    return this.parseTerm(term, [], []);
+    const exprs = new RefVector(this.manager);
+    const canDecide = this.parseTerm(term, exprs, []);
+    exprs.reset();
+    return canDecide;
   }
 
   private mkFullCharOf(term: number) {
@@ -689,17 +749,28 @@ export class Monadic {
   addLo(term: number, lo: number, dep: number) {
     if (lo === 0) return;
     const manager = this.manager;
-    const prefix = this.mkLoopProper(this.mkFullCharOf(term), lo, lo);
-    const all = mkFullSeq(manager, manager.mkReSort(manager.sorts[term]));
-    this.add(term, mkRe(manager, OP_RE_CONCAT, [prefix, all]), dep);
+    const outer = manager.beginScope();
+    const fullChar = manager.hold(this.mkFullCharOf(term));
+    const prefix = manager.hold(this.mkLoopProper(fullChar, lo, lo));
+    const all = manager.hold(mkFullSeq(manager, manager.mkReSort(manager.sorts[term])));
+    this.add(term, manager.hold(mkRe(manager, OP_RE_CONCAT, [prefix, all])), dep);
+    manager.endTemporaries(outer);
   }
 
   addHi(term: number, hi: number, dep: number) {
-    this.add(term, this.mkLoopProper(this.mkFullCharOf(term), 0, hi), dep);
+    this.addLoop(term, 0, hi, dep);
   }
 
   addLen(term: number, length: number, dep: number) {
-    this.add(term, this.mkLoopProper(this.mkFullCharOf(term), length, length), dep);
+    this.addLoop(term, length, length, dep);
+  }
+
+  private addLoop(term: number, lo: number, hi: number, dep: number) {
+    const manager = this.manager;
+    const outer = manager.beginScope();
+    const fullChar = manager.hold(this.mkFullCharOf(term));
+    this.add(term, manager.hold(this.mkLoopProper(fullChar, lo, hi)), dep);
+    manager.endTemporaries(outer);
   }
 
   private minimizeCore(memberships: Memberships) {

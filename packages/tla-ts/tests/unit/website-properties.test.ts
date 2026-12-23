@@ -1,7 +1,7 @@
 import { gen, property } from "@anomaly/tear/pbt";
 import { describe, expect, it } from "vite-plus/test";
 import { getBugTrace } from "../../../website/scripts/bug-trace";
-import { NPM_BUGS } from "../../../website/scripts/npm-bugs";
+import { ARCHIVED_NPM_BUGS, NPM_BUGS } from "../../../website/scripts/npm-bugs";
 import { getGraphRows } from "../../../website/src/lib/graph-rows";
 import { getInlineParts } from "../../../website/src/lib/inline-parts";
 import { getLineMarks } from "../../../website/src/lib/line-marks";
@@ -63,6 +63,41 @@ const search = gen
 it("gives npm studies and featured bugs distinct URLs", () => {
   const featured = fileSystem.readdirSync(new URL("../../../website/bugs/", import.meta.url));
   expect([...NPM_BUGS.keys()].filter((slug) => featured.includes(`${slug}.md`))).toEqual([]);
+});
+
+it("keeps the Sorani release report readable outside the active catalog", () => {
+  const slug = "primelocale-sorani-saturday-sunday";
+  const report = ARCHIVED_NPM_BUGS.get(slug);
+  expect(report?.isFixed).toBe(true);
+  expect(report?.body).toContain("https://github.com/primefaces/primelocale/pull/288");
+  expect(ARCHIVED_NPM_BUGS.has("primelocale-bangla-literal-date")).toBe(false);
+});
+
+it("archives the xorBy report and keeps the other es-toolkit reports active", () => {
+  const report = ARCHIVED_NPM_BUGS.get("es-toolkit-xorby-nonadjacent-arrays");
+  expect(report?.isFixed).toBe(true);
+  expect(report?.body).toContain("https://github.com/toss/es-toolkit/pull/2290");
+  expect(NPM_BUGS.get("es-toolkit-camelcase-final-sigma")?.isFixed).toBe(false);
+  expect(NPM_BUGS.get("es-toolkit-past-start")?.isFixed).toBe(false);
+});
+
+it("keeps the node-html-parser release example after the upstream fix", () => {
+  const report = ARCHIVED_NPM_BUGS.get("node-html-parser-replace-with-attached-node");
+  expect(report?.isFixed).toBe(true);
+  expect(report?.summary).toContain("9.0.22");
+  expect(report?.body).toContain("https://github.com/taoqf/node-html-parser/pull/383");
+  expect(report?.body).toContain("diff --git a/src/nodes/html.ts");
+});
+
+it("keeps the release diff and offers the matching replay for a newer revision", () => {
+  const report = NPM_BUGS.get("fabric-negative-half-turn");
+  expect(report?.body).toContain("diff --git a/src/util/misc/sin.ts");
+  expect(report?.body).toContain("](/patches/fabric-negative-half-turn-ee8036b.patch)");
+  expect(report?.body).toContain("check:npm-studies --revision fabric-negative-half-turn");
+  expect(NPM_BUGS.get("fuse-js-expanded-highlight")?.body).toContain(
+    "check:correctness --revision fuse-js-expanded-highlight",
+  );
+  expect(NPM_BUGS.get("primelocale-bangla-literal-date")?.body).not.toContain("--revision");
 });
 
 it("links the npm release without assuming a direct Node import", () => {

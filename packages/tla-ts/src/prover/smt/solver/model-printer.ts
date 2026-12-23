@@ -1,25 +1,4 @@
-import {
-  type AstManager,
-  FAMILY_ARITH,
-  FAMILY_BV,
-  FAMILY_SEQ,
-  FAMILY_USER,
-  KIND_APP,
-  KIND_QUANTIFIER,
-  OP_BSDIV0,
-  OP_BSMOD0,
-  OP_BSREM0,
-  OP_BUDIV0,
-  OP_BUREM0,
-  OP_DIV0,
-  OP_NEG_ROOT,
-  OP_U_ACOS,
-  OP_U_ASIN,
-  OP_IDIV0,
-  OP_MOD0,
-  OP_POWER0,
-  OP_SEQ_NTH_U,
-} from "./ast";
+import { type AstManager, FAMILY_USER, KIND_APP, KIND_QUANTIFIER } from "./ast";
 import { ObjHashtable } from "./hashtable";
 import type { ProtoModel } from "./proto-model";
 import {
@@ -40,23 +19,6 @@ import {
 import { getPresent } from "../../../get-present";
 
 const TAB_SIZE = 2;
-
-const CONSIDERED_UNINTERPRETED_OPS = new Map([
-  [
-    FAMILY_ARITH,
-    new Set([OP_NEG_ROOT, OP_U_ASIN, OP_U_ACOS, OP_DIV0, OP_IDIV0, OP_MOD0, OP_POWER0]),
-  ],
-  [FAMILY_BV, new Set([OP_BSDIV0, OP_BUDIV0, OP_BSREM0, OP_BUREM0, OP_BSMOD0])],
-  [FAMILY_SEQ, new Set([OP_SEQ_NTH_U])],
-]);
-
-const isConsideredUninterpreted = (manager: AstManager, decl: number) => {
-  const funcDecl = manager.funcDecls[decl];
-  return (
-    funcDecl.family === FAMILY_USER ||
-    (CONSIDERED_UNINTERPRETED_OPS.get(funcDecl.family)?.has(funcDecl.op) ?? false)
-  );
-};
 
 const collectFuncDecls = (manager: AstManager, expr: number) => {
   const decls = new ObjHashtable((decl) => manager.getDeclHash(decl));
@@ -162,7 +124,7 @@ export const printModel = (
   }
 
   for (const decl of sortFuncDecls(manager, model)) {
-    if (!isConsideredUninterpreted(manager, decl)) continue;
+    if (!manager.isConsideredUninterpreted(decl)) continue;
     const funcDecl = manager.funcDecls[decl];
     const interp = model.funcInterps.get(decl);
     if (interp === undefined) continue;
@@ -174,12 +136,8 @@ export const printModel = (
           }
         : formatExpr(manager, environment, interp.elseExpr, interp.arity, "x");
     const varNames = formatted.names.map((name) => mkText(name));
-    const domainSorts =
-      funcDecl.domain.length === interp.arity
-        ? funcDecl.domain
-        : Array.from({ length: interp.arity }, () => funcDecl.range);
     const domain = mkSeq5(
-      domainSorts.map((sort, index) =>
+      funcDecl.domain.map((sort, index) =>
         mkSeq5([varNames[index], formatSort(manager, environment, sort)]),
       ),
     );

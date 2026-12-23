@@ -113,6 +113,7 @@ import {
   addBoundedElement,
   createNonIntegerKeyError,
   forEachElement,
+  getFilterInput,
   isBeyondSetBound,
   MAXIMUM_ARRAY_LENGTH,
   createRecord,
@@ -120,6 +121,7 @@ import {
   createEnumeratedSet,
   createFunctionSet,
   createParametersOverflowError,
+  convertAndCacheSet,
   createProductSet,
   createRecordSet,
   createUnion,
@@ -413,6 +415,7 @@ export interface Environment {
   configuredDefinitions: Map<string, Definition>;
   reevaluatedSubstitutes: Map<string, Definition>;
   evaluatedSubstitutes: Set<Definition>;
+  evaluatedOverrides: Set<Definition>;
   instanceNames: Map<string, string>;
   standardAliasBodies: Set<Expression>;
   variables: string[];
@@ -689,16 +692,19 @@ const getCoveredSubset = (
   if (
     typeof leftValue !== "object" ||
     (leftValue.kind !== "Set" &&
+      leftValue.kind !== "MixedSet" &&
       leftValue.kind !== "RecordSet" &&
       leftValue.kind !== "ProductSet" &&
       leftValue.kind !== "FunctionSet" &&
       leftValue.kind !== "SetOperation" &&
       leftValue.kind !== "Union" &&
+      leftValue.kind !== "Subset" &&
       leftValue.kind !== "FilteredSet")
   ) {
     return subset(leftValue, rightValue);
   }
   if (leftValue.kind !== "Set") return isChargedSubset(coverage, leftValue, rightValue);
+  markSortedSet(leftValue);
   const elements = leftValue.elements;
   let drawn = 0;
   // TLC's SetEnumValue enumerator charges each element it draws, also one whose membership test fails.
@@ -1066,6 +1072,18 @@ const getKeptInterval = (set: Value) => {
 export const getQuantifierElements = (set: Value, expression: Expression, version: TlcVersion) =>
   getKeptInterval(set) ?? getContextElements(set, expression, version);
 
+// TLC's EnumerableValue#elements(Ordering.RANDOMIZED) asks for the size first, which converts and keeps these sets.
+export const getRandomizedElements = (set: Value, expression: Expression, version: TlcVersion) => {
+  if (
+    typeof set !== "object" ||
+    (set.kind !== "Union" && set.kind !== "SetOperation" && set.kind !== "FilteredSet")
+  ) {
+    return getQuantifierElements(set, expression, version);
+  }
+  checkEnumerable(set, expression, version);
+  return convertAndCacheSet(set).elements;
+};
+
 const getNormalizedElements = (
   set: Value,
   expression: Expression,
@@ -1113,9 +1131,24 @@ export const mapBoundSets = <Result>(
   });
 };
 
+// TLC's Tool#contexts evaluates the set of `e, f \in S` once but asks it for its elements at each name.
+export const mapBoundValues = <Result>(
+  bounds: Bound[],
+  evaluateSet: (set: Expression) => Value,
+  map: (value: Value, set: Expression) => Result,
+) => {
+  let value: Value = false;
+  return bounds.map((bound, index) => {
+    if (!hasSameSetAsPrevious(bounds, index)) value = evaluateSet(bound.set);
+    return map(value, bound.set);
+  });
+};
+
 export const getBoundElements = (bounds: Bound[], context: Context) =>
-  mapBoundSets(bounds, (set) =>
-    getQuantifierElements(evaluate(set, context), set, context.environment.runtime.version),
+  mapBoundValues(
+    bounds,
+    (set) => evaluate(set, context),
+    (value, set) => getQuantifierElements(value, set, context.environment.runtime.version),
   );
 
 export const forEachBoundElement = (
@@ -1194,12 +1227,14 @@ export const forEachBinding = (
 
 export const getChargedBounds = (bounds: Bound[], context: Context, coverage: Coverage) => {
   const version = context.environment.runtime.version;
-  return mapBoundSets(bounds, (set) => {
-    const value = evaluate(set, context);
-    return getChargedBound(coverage, value, version === "1.7.4" ? "Streamed" : "Normalized", () =>
-      getQuantifierElements(value, set, version),
-    );
-  });
+  return mapBoundValues(
+    bounds,
+    (set) => evaluate(set, context),
+    (value, set) =>
+      getChargedBound(coverage, value, version === "1.7.4" ? "Streamed" : "Normalized", () =>
+        getQuantifierElements(value, set, version),
+      ),
+  );
 };
 
 export const forEachChargedBinding = (
@@ -2113,7 +2148,10 @@ export const evaluateStartupDefinitions = (
         : module.definitions;
     const deferredStates = environment.deferredStartup.states;
     for (const entry of entries) {
-      if (entry.isOverride) environment.evaluatedSubstitutes.delete(entry.definition);
+      if (entry.isOverride) {
+        environment.evaluatedSubstitutes.delete(entry.definition);
+        environment.evaluatedOverrides.add(entry.definition);
+      }
       const definitionId = getPendingDefinition(entry, environment);
       if (definitionId === undefined) continue;
       const definition = entry.definition;
@@ -3267,7 +3305,7 @@ export const hasRepeatedEffects = (environment: Environment) =>
   );
 
 interface RebindableFilteredSet extends FilteredSetValue {
-  rebind: (environment: Environment) => Value;
+  rebind: (environment: Environment, input: Value) => Value;
 }
 
 interface RebindableLazyFunction extends LazyFunctionValue {
@@ -3293,7 +3331,11 @@ const isRebindable = (value: Value): value is RebindableFilteredSet | Rebindable
 
 // TLC's CallStackTool#eval hands out each FcnLambdaValue as a copy.
 const getTracedValue = (computed: Value, tracing: Environment): Value => {
-  if (isRebindable(computed)) return computed.rebind(tracing);
+  if (isRebindable(computed)) {
+    return computed.kind === "FilteredSet"
+      ? computed.rebind(tracing, getFilterInput(computed))
+      : computed.rebind(tracing);
+  }
   if (typeof computed !== "object" || computed.kind !== "LazyFunction") return computed;
   return (
     rebaseLazyFunction(computed, (base) => rebindLazyConstruction(base, tracing)) ??
@@ -3383,7 +3425,7 @@ const traceEvaluator =
     setTrace.callStack = callStack;
     try {
       const computed = evaluator(context);
-      const traced = getTracedValue(computed, environment);
+      const traced = callStack.isSourcing ? getTracedValue(computed, environment) : computed;
       // TLC's CallStackTool#eval hands out a new value for \cap and \, so their source never lands on an operand they return whole.
       const value =
         traced === computed &&
@@ -4707,12 +4749,10 @@ const compileQuantifier = (
   if (bounds.every((item) => item.pattern.kind === "Name")) {
     const names = bounds.map((item) => (item.pattern.kind === "Name" ? item.pattern.name : ""));
     return (context) => {
-      const lists = mapBoundSets(bounds, (set) =>
-        getQuantifierElements(
-          getEvaluator(set, environment)(context),
-          set,
-          environment.runtime.version,
-        ),
+      const lists = mapBoundValues(
+        bounds,
+        (set) => getEvaluator(set, environment)(context),
+        (value, set) => getQuantifierElements(value, set, environment.runtime.version),
       );
       const visit = (index: number, scope: Scope | undefined): boolean => {
         if (index < 0) {
@@ -4799,6 +4839,15 @@ const evaluateUnreported = (coverage: Coverage, evaluator: Evaluator, context: C
   }
 };
 
+const isUniform = (body: Expression, pattern: BoundPattern, environment: Environment) => {
+  if (body.kind === "Number" || body.kind === "String") return true;
+  if (body.kind !== "Identifier" || environment.boundSubstitutions.references.has(body)) {
+    return false;
+  }
+  if (pattern.kind === "Name" && pattern.name === body.name) return true;
+  return !isLocallyResolved(body) && environment.variableIndex.has(body.name);
+};
+
 export const getFunctionBuilder = (
   expression: Expression & { kind: "FunctionConstruction" },
   environment: Environment,
@@ -4820,6 +4869,7 @@ export const getFunctionBuilder = (
   const bounds = expression.bounds;
   const bound = bounds[0];
   const isSingleName = bounds.length === 1 && bound.pattern.kind === "Name";
+  const isUniformBody = !coverage && isUniform(expression.body, bound.pattern, environment);
   const shouldStreamDomain = (domain: Value): domain is IntervalValue =>
     isBeyondSetBound(domain) &&
     ((!coverage && !isVaryingBody) || domain.high - domain.low >= MAXIMUM_ARRAY_LENGTH);
@@ -4832,7 +4882,8 @@ export const getFunctionBuilder = (
       getCardinality(domain);
       // TLC evaluates the body at each element of a domain too large to hold.
       if (shouldStreamDomain(domain)) {
-        forEachElement(domain, evaluateAt);
+        if (isUniformBody) evaluateAt(domain.low);
+        else forEachElement(domain, evaluateAt);
         // Deviation from TLC: toFcnRcd allocates the function before it evaluates the body and runs out of memory past the heap, where tla-ts keeps it lazy.
         return createLazy(domain, context);
       }
@@ -4905,7 +4956,7 @@ export const getFunctionBuilder = (
     try {
       return construct(domain, context);
     } catch (error) {
-      headFingerprint(callStack, expression, error, depth);
+      if (callStack.isSourcing) headFingerprint(callStack, expression, error, depth);
       throw error;
     }
   };
@@ -5073,12 +5124,11 @@ export const getLazyFilter = (
     predicate: predicateNode,
   };
   const coverage = environment.coverage;
-  const isTestObserved =
-    isBodyVarying(
-      [expression.bound.set, expression.predicate],
-      expression.predicate,
-      environment,
-    ) || coverage !== undefined;
+  const isTestObserved = isBodyVarying(
+    [expression.bound.set, expression.predicate],
+    expression.predicate,
+    environment,
+  );
   const hasEffects = hasEffectfulDefinition(environment);
   const createFiltered = (
     base: Value,
@@ -5102,11 +5152,14 @@ export const getLazyFilter = (
       }
       return value;
     };
-    const rebind = (tracing: Environment) => {
+    const rebind = (tracing: Environment, input: Value) => {
       const traced = getEvaluator(expression.predicate, tracing);
-      return createFiltered(base, { ...context, environment: tracing }, traced, node);
+      if (coverage && node >= 0 && input !== base && typeof input === "object") {
+        coverage.values.set(input, node);
+      }
+      return createFiltered(input, { ...context, environment: tracing }, traced, node);
     };
-    if (!coverage || node < 0) {
+    if (!coverage) {
       if (isTestObserved) {
         return {
           kind: "FilteredSet",
@@ -5135,19 +5188,19 @@ export const getLazyFilter = (
       charges: coverage,
       startPass: (isMaterialized) => {
         stopFirstAttempt();
-        const draws = createFilterBaseEnumerator(coverage, base);
+        const draws = createFilterBaseEnumerator(coverage, base, node);
         let kept = 0;
         return {
           test: (element) => {
             draws?.next();
-            coverage.secondary[node]++;
+            if (node >= 0) coverage.secondary[node]++;
             const value = runAtCoverageNode(coverage, node, () => test(element, false));
             if (value) kept++;
             return value;
           },
           end: () => {
             draws?.next();
-            if (isMaterialized) coverage.secondary[node] += kept;
+            if (isMaterialized && node >= 0) coverage.secondary[node] += kept;
           },
         };
       },

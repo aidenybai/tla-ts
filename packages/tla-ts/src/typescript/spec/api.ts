@@ -2,6 +2,7 @@ import ts from "@typescript/typescript6";
 import { markAcceptedCompiledSpec, type CompiledSpec, type CompileOptions } from "../../compile";
 import { isEsModule } from "../context";
 import { getProgramLibrary, type Library } from "../program";
+import { getSlashPath } from "../../paths";
 import { getProgramSystem, type ProgramSystem } from "../system";
 import { getClockRuns } from "./clock";
 import { compileToJsTla, type JsTlaSpec } from "./compile";
@@ -60,7 +61,7 @@ export const compileJsTla = (
   sources: ProgramSources = {},
   heldExports?: ReadonlyMap<number, string>,
 ): JsTlaCompiled => {
-  const fileName = options.fileName ?? "spec.ts";
+  const fileName = getSlashPath(options.fileName ?? "spec.ts");
   const library = sources.library ?? getProgramLibrary(options);
   const system = sources.system ?? getProgramSystem(options, fileName);
   const sourceFile = ts.createSourceFile(fileName, options.source, ts.ScriptTarget.ESNext, true);

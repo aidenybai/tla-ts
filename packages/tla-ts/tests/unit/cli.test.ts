@@ -39,6 +39,9 @@ const getCheckedSpecs = (output: string) =>
 const getStateLines = (output: string) =>
   output.split("\n").filter((line) => line.includes(" = ") && !line.startsWith("State"));
 
+const getTraceLines = (output: string) =>
+  output.split("\n").filter((line) => /^(State \d|Back to state |\/\\ )/.test(line));
+
 describe("the CLI prints traces like TLC", () => {
   it("prints a state with one variable without a conjunction", () => {
     const result = runCli("counter", "Counter");
@@ -671,6 +674,31 @@ const TLC_REPORTS = [
       "Reason:",
       "Shouldn't call isEmpty() on value <<3, 1, 2>>",
       "1 states generated, 1 distinct states found, 1 states left on queue.",
+      "The depth of the complete state graph search is 1.",
+      "Finished in _ at (_)",
+    ],
+  ],
+  [
+    "UnfingerprintedPrints",
+    75,
+    [
+      "Starting... (_)",
+      "Computing initial states...",
+      "{}",
+      "{1}",
+      "Error: Shouldn't call isEmpty() on value 1",
+      "While working on the initial state:",
+      "/\\ a = (1 \\X 1)",
+      "/\\ b = {{}, {1}}",
+      "",
+      "Error: TLC was unable to fingerprint.",
+      "",
+      "Fingerprint Stack Trace:",
+      "0) line 4, col 13 to line 4, col 18 of module UnfingerprintedPrints",
+      "",
+      "Reason:",
+      "Shouldn't call isEmpty() on value 1",
+      "1 states generated, 0 distinct states found, 0 states left on queue.",
       "The depth of the complete state graph search is 1.",
       "Finished in _ at (_)",
     ],
@@ -1414,6 +1442,23 @@ describe("the CLI reports results like TLC", () => {
       "",
     ]);
   });
+
+  it.each([
+    ["", []],
+    [" and coverage", ["-coverage", "1"]],
+  ])(
+    "reports its progress before it skips liveness with -lncheck off%s like TLC",
+    (_title, args) => {
+      const result = runCli("cli-output", "Lasso", ["-lncheck", "off", ...args]);
+      expect(result.status).toBe(0);
+      const lines = getSteadyLines(result.stdout);
+      const start = lines.findIndex((line) => line.startsWith("Finished computing"));
+      expect(lines.slice(start + 1, start + 3)).toEqual([
+        "Progress(2) at _: 3 states generated, 2 distinct states found, 0 states left on queue.",
+        "Model checking completed. No error has been found.",
+      ]);
+    },
+  );
 
   it("checks liveness on the complete state graph with -lncheck final", () => {
     const [, code, lines] = TLC_REPORTS.find((report) => report[0] === "Lasso") ?? [];
@@ -2322,6 +2367,38 @@ describe("the CLI checks an invariant of -inv in a module of its own like TLC", 
       "",
     ]);
   });
+
+  it.each([
+    [
+      "after an undefined invariant",
+      "MissingInvariant.cfg",
+      151,
+      [
+        "Error: The invariant Missing specified in the configuration file",
+        "is not defined in the specification.",
+      ],
+    ],
+    [
+      "before an undefined constraint",
+      "MissingConstraint.cfg",
+      150,
+      [
+        'Error: Parsing or semantic analysis failed.Parsing or semantic analysis failed.Syntax error while parsing breakpoint expression "x <"',
+      ],
+    ],
+  ])(
+    "reports an invariant that doesn't parse %s, as TLC's SpecProcessor#processConfig does",
+    (_title, config, status, failure) => {
+      const result = runInvariants("RuntimeInvariants", ["-config", config, "-inv", "x <"]);
+      expect(result.status).toBe(status);
+      expect(getSteadyLines(result.stdout)).toEqual([
+        "Starting... (_)",
+        ...failure,
+        "Finished in _ at (_)",
+        "",
+      ]);
+    },
+  );
 });
 
 describe("the CLI takes several specs and globs", () => {
@@ -2363,6 +2440,7 @@ describe("the CLI takes several specs and globs", () => {
       "Checking UnfingerprintedLazyArgument.tla with UnfingerprintedLazyArgument.cfg",
       "Checking UnfingerprintedLiveAction.tla with UnfingerprintedLiveAction.cfg",
       "Checking UnfingerprintedLiveReplay.tla with UnfingerprintedLiveReplay.cfg",
+      "Checking UnfingerprintedPrints.tla with UnfingerprintedPrints.cfg",
       "Checking UnfingerprintedProduct.tla with UnfingerprintedProduct.cfg",
       "Checking UnfingerprintedState.tla with UnfingerprintedState.cfg",
       "Checking UnfingerprintedTupleBound.tla with UnfingerprintedTupleBound.cfg",
@@ -2617,6 +2695,86 @@ describe("the CLI prints messages for a program to read like TLC", () => {
       "2194",
       "2186",
     ]);
+  });
+
+  // Deviation from TLC: TLC 40a7882 ends the first two traces with "State 2: Stuttering" and "State 3: Stuttering", which break WF_vars(A).
+  it.each([
+    [
+      "its first state",
+      "ViewLasso.cfg",
+      [
+        "State 1: <Initial predicate>",
+        "/\\ x = 0",
+        "/\\ y = FALSE",
+        "State 2: <A line 7, col 6 to line 7, col 66 of module ViewLasso>",
+        "/\\ x = 1",
+        "/\\ y = TRUE",
+        "State 3: <A line 7, col 6 to line 7, col 66 of module ViewLasso>",
+        "/\\ x = 0",
+        "/\\ y = TRUE",
+        "Back to state 1",
+      ],
+      "1: Back to state",
+    ],
+    [
+      "a later state",
+      "ViewLassoLater.cfg",
+      [
+        "State 1: <Initial predicate>",
+        "/\\ x = 2",
+        "/\\ y = FALSE",
+        "State 2: <A line 7, col 6 to line 7, col 66 of module ViewLasso>",
+        "/\\ x = 0",
+        "/\\ y = FALSE",
+        "State 3: <A line 7, col 6 to line 7, col 66 of module ViewLasso>",
+        "/\\ x = 1",
+        "/\\ y = TRUE",
+        "State 4: <A line 7, col 6 to line 7, col 66 of module ViewLasso>",
+        "/\\ x = 0",
+        "/\\ y = TRUE",
+        "Back to state 2",
+      ],
+      "2: Back to state",
+    ],
+  ])(
+    "prints a cycle that ends on the VIEW of %s as a way back to it, not as stuttering",
+    (_title, config, trace, toolLine) => {
+      const args = ["-config", config, "-noGenerateSpecTE"];
+      const result = runCli("tool-output", "ViewLasso", [
+        "-workers",
+        "1",
+        "-fp",
+        "0",
+        "-lncheck",
+        "final",
+        ...args,
+      ]);
+      expect([result.status, getTraceLines(result.stdout)]).toEqual([13, trace]);
+      const toolLines = runTool("ViewLasso", args).stdout.split("\n");
+      expect(toolLines[toolLines.indexOf("@!@!@STARTMSG 2122:4 @!@!@") + 1]).toBe(toolLine);
+    },
+  );
+
+  it("finds the cycle it prints under the VIEW as a behavior of the spec without the VIEW, and no behavior that stutters forever", () => {
+    const runWith = (config: string) =>
+      runCli("tool-output", "ViewLasso", ["-config", config, "-noGenerateSpecTE", "-fp", "0"]);
+    const loop = runWith("ViewLassoLoop.cfg");
+    expect([loop.status, getTraceLines(loop.stdout)]).toEqual([
+      13,
+      [
+        "State 1: <Initial predicate>",
+        "/\\ x = 0",
+        "/\\ y = FALSE",
+        "State 2: <A line 7, col 6 to line 7, col 66 of module ViewLasso>",
+        "/\\ x = 1",
+        "/\\ y = TRUE",
+        "State 3: <A line 7, col 6 to line 7, col 66 of module ViewLasso>",
+        "/\\ x = 0",
+        "/\\ y = TRUE",
+        "Back to state 1: <B line 8, col 6 to line 8, col 36 of module ViewLasso>",
+      ],
+    ]);
+    expect(runWith("ViewLassoMoves.cfg").status).toBe(0);
   });
 
   it("evaluates the VIEW only for the candidates as TLC rebuilds a lasso from the fingerprints the search stored", () => {
@@ -3066,6 +3224,92 @@ it.each([[[]], [["-dfid", "3"]]])(
 );
 
 it.each([
+  ["y", "INVARIANT Inv", ["{1}", "{1}", "State 1", "{1}", "{1}", "State 2", "{1}", "State 3"]],
+  [
+    "y",
+    "PROPERTY Live",
+    ["{1}", "{1}", "State 1", "{1}", "{1}", "State 2", "{1}", "{1}", "State 3", "State 4"],
+  ],
+  [
+    "{v \\in SUBSET {1} : PrintT(v)}",
+    "INVARIANT Inv",
+    [
+      "{1}",
+      "{1}",
+      "State 1",
+      "{1}",
+      "{1}",
+      "State 2",
+      "{1}",
+      "{1}",
+      "{1}",
+      "{1}",
+      "State 3",
+      "{1}",
+    ],
+  ],
+  [
+    "{v \\in SUBSET {1} : PrintT(v)}",
+    "PROPERTY Live",
+    ["{1}", "{1}", "State 1", "{1}", "{1}", "State 2", "{1}", "{1}", "State 3", "State 4"],
+  ],
+])(
+  "prints a filter that a state holds each time TLC formats the state in a trace, with a VIEW, the step %j and %s",
+  (step, property, expected) => {
+    const directory = mkdtempSync(join(tmpdir(), "view-filter-"));
+    onTestFinished(() => rmSync(directory, { recursive: true }));
+    writeFileSync(
+      join(directory, "M.tla"),
+      `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLES x, y\nInit == x = 0 /\\ y = {v \\in SUBSET {1} : PrintT(v)}\nNext == x < 2 /\\ x' = x + 1 /\\ y' = ${step}\nSpec == Init /\\ [][Next]_<<x, y>>\nInv == x < 2\nLive == <>(x = 3)\nView == <<x>>\n====\n`,
+    );
+    writeFileSync(
+      join(directory, "M.cfg"),
+      `SPECIFICATION Spec\nVIEW View\nCHECK_DEADLOCK FALSE\n${property}\n`,
+    );
+    const output = cli.runCliWith(directory, [
+      "-noGenerateSpecTE",
+      "-workers",
+      "1",
+      "M.tla",
+    ]).stdout;
+    expect(output.match(/^(?:State \d+|\{1\}$)/gm)).toEqual(expected);
+  },
+);
+
+it.each([
+  ["a deadlock in the first state", "FALSE", "TRUE", "", ["{1}", "{1}", "State 1"]],
+  ["a violation in the first state", "TRUE", "x # 0", "", ["{1}"]],
+  [
+    "a violation in the second state",
+    "TRUE",
+    "x # 1",
+    "ALIAS Al\n",
+    ["{1}", "State 1", "{1}", "State 2"],
+  ],
+])(
+  "prints a filter that a state holds as often as TLC formats the state for %s, with a VIEW",
+  (_name, guard, invariant, config, expected) => {
+    const directory = mkdtempSync(join(tmpdir(), "short-trace-"));
+    onTestFinished(() => rmSync(directory, { recursive: true }));
+    writeFileSync(
+      join(directory, "M.tla"),
+      `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLES x, y\nInit == x = 0 /\\ y = {v \\in SUBSET {1} : PrintT(v)}\nNext == ${guard} /\\ x' = x + 1 /\\ y' = y\nInv == ${invariant}\nView == x\nAl == [x |-> x]\n====\n`,
+    );
+    writeFileSync(
+      join(directory, "M.cfg"),
+      `INIT Init\nNEXT Next\nVIEW View\nINVARIANT Inv\n${config}`,
+    );
+    const output = cli.runCliWith(directory, [
+      "-noGenerateSpecTE",
+      "-workers",
+      "1",
+      "M.tla",
+    ]).stdout;
+    expect(output.match(/^(?:State \d+|\{1\}$)/gm)).toEqual(expected);
+  },
+);
+
+it.each([
   [
     [],
     "State 1: <Initial predicate>\n/\\ x = 0\n/\\ y = 0\n\nError: TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: In evaluation, the identifier x is either undefined or not an operator.\nline 3, col 11 to line 3, col 11 of module M\n2 states generated, 1 distinct states found, 0 states left on queue.\n",
@@ -3354,6 +3598,32 @@ describe("the CLI searches for a module where TLC's SimpleFilenameToStream does"
     ]);
     rmSync(base, { recursive: true });
     expect([result.status, result.stdout]).toEqual([0, expect.stringContaining(`\n${printed}\n`)]);
+  });
+});
+
+describe("the CLI dumps a counterexample with -dumpTrace json", () => {
+  it("writes the states of two variables as TLC does", () => {
+    const directory = mkdtempSync(join(tmpdir(), "dump-json-"));
+    writeFileSync(
+      join(directory, "M.tla"),
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == x = 0 /\\ y = 5\nNext == x < 2 /\\ x' = x + 1 /\\ UNCHANGED y\nInv == x < 1\n====",
+    );
+    writeFileSync(join(directory, "M.cfg"), "INIT Init\nNEXT Next\nINVARIANT Inv");
+    const result = cli.runCliWith(directory, [
+      "-noGenerateSpecTE",
+      "-metadir",
+      join(directory, "meta"),
+      "-dumpTrace",
+      "json",
+      "trace.json",
+      "M",
+    ]);
+    const trace = readFileSync(join(directory, "trace.json"), "utf8");
+    rmSync(directory, { recursive: true });
+    expect([result.status, trace]).toEqual([
+      12,
+      '{"counterexample":{"action":[[[1,{"x":0,"y":5}],{"name":"Next","location":{"beginLine":5,"beginColumn":9,"endLine":5,"endColumn":42,"module":"M"}},[2,{"x":1,"y":5}]]],"state":[[1,{"x":0,"y":5}],[2,{"x":1,"y":5}]]},"vars":["x","y"]}',
+    ]);
   });
 });
 
@@ -3676,6 +3946,8 @@ describe("the CLI checks with -workers as TLC does with one worker", () => {
     ["Fallback", "FallbackInvariant", 4, 12],
     ["Grid", "Grid", 1, 0],
     ["Grid", "Grid", 4, 0],
+    ["Repeats", "Repeats", 1, 12],
+    ["Repeats", "Repeats", 4, 12],
   ])("checks %s with %s.cfg and -workers %i", (name, config, workers, status) => {
     const result = runCli("tier-workers", name, [
       "-config",
@@ -3688,6 +3960,22 @@ describe("the CLI checks with -workers as TLC does with one worker", () => {
     expect(getSteadyLines(result.stdout)).toEqual(
       readFileSync(join(cli.fixtures, "tier-workers", `${config}.out`), "utf8").split("\n"),
     );
+  });
+
+  it("notes where -workers 4 checks with one worker, as -coverage makes it", () => {
+    const getStderr = (flags: string[]) =>
+      runCli("tier-workers", "Grid", [
+        "-config",
+        "Grid.cfg",
+        "-workers",
+        "4",
+        ...flags,
+        "-noGenerateSpecTE",
+      ]).stderr;
+    expect([getStderr([]), getStderr(["-coverage", "1"])]).toEqual([
+      "",
+      "Warning: tla-ts checks this model with one worker, as its workers can't share this search.\n",
+    ]);
   });
 });
 

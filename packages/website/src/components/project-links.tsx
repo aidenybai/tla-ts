@@ -37,13 +37,20 @@ export const ExamplesLink = () => (
   </a>
 );
 
+export const BugsButton = () => (
+  <a href={BUGS_ROUTE} className={buttonVariants({ className: "w-fit" })}>
+    View all bugs
+    <IconArrowRightShort aria-hidden className="size-3.5" />
+  </a>
+);
+
 interface BugsLinkProps {
-  count?: number;
+  count: number;
 }
 
 export const BugsLink = (props: BugsLinkProps) => (
   <a href={BUGS_ROUTE} className={ARROW_LINK_CLASS_NAME}>
-    {props.count === undefined ? "View all bugs" : `View ${props.count} more bugs`}
+    View {props.count} more bugs
     <IconArrowRightShort aria-hidden className="size-3.5" />
   </a>
 );

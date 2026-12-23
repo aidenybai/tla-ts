@@ -23,7 +23,7 @@ import { getSearch, getTraceSearch } from "./src/lib/search";
 import { getBugPoints } from "./scripts/bug-embeddings";
 import { getBugTrace } from "./scripts/bug-trace";
 import { BUG_CATEGORIES } from "./scripts/bug-categories";
-import { NPM_BUGS, POPULARITY } from "./scripts/npm-bugs";
+import { ARCHIVED_NPM_BUGS, NPM_BUGS, POPULARITY } from "./scripts/npm-bugs";
 import { WITHDRAWN_SLUGS } from "./scripts/withdrawn-bugs";
 import { PROJECT_LOGOS } from "./scripts/project-logos";
 import { NPM_FUZZ_STUDIES } from "../conformance/fuzz-studies";
@@ -314,6 +314,12 @@ const LISTED_NPM_BUGS = [
 ].flatMap((group) =>
   FEATURED_FILES.has(group[0]) || WITHDRAWN_SLUGS.has(group[1][0][0]) ? [] : [group[1][0]],
 );
+const PATCHES = new Map(
+  LISTED_NPM_BUGS.flatMap((entry) => {
+    const patch = entry[1].patch;
+    return patch ? [[patch.path, patch.source] as const] : [];
+  }),
+);
 const HIGHLIGHT_SLUGS = ["color-convert", "jotai", "d3-format", "semver-minimum"];
 const BUG_PATHS = FEATURED_BUGS.map((bug) => fileURLToPath(new URL(`${bug.slug}.md`, BUGS_URL)));
 const BUG_SLUGS = [...FEATURED_BUGS.map((bug) => bug.slug), ...NPM_BUGS.keys()].filter(
@@ -464,8 +470,22 @@ const bugs = (): Plugin => ({
           deletions: listing.deletions,
         };
       });
+      const archived = Array.from(ARCHIVED_NPM_BUGS, (entry) => {
+        const slug = entry[0];
+        const study = entry[1];
+        return {
+          ...getBugListing({
+            slug,
+            project: study.project,
+            downloads: study.downloads,
+            stars: study.stars,
+          }),
+          logo: PROJECT_LOGOS.get(study.project),
+        };
+      });
       return [
         `import { previews } from "${BUG_MAP_MODULE}";`,
+        `export const archived = ${JSON.stringify(archived)};`,
         `export const listings = ${JSON.stringify(details)}.map((detail, index) => ({ ...previews[index], ...detail }));`,
       ].join("\n");
     }
@@ -804,6 +824,8 @@ const shells = new Map<string, string>();
 const pages = (): Plugin => ({
   name: "pages",
   generateBundle() {
+    for (const entry of PATCHES)
+      this.emitFile({ type: "asset", fileName: entry[0].slice(1), source: entry[1] });
     this.emitFile({ type: "asset", fileName: VERSION_FILE, source: getVersion() });
     this.emitFile({ type: "asset", fileName: "llms.txt", source: getLlms() });
     for (const slug of DOCS_SLUGS) {
@@ -823,6 +845,12 @@ const pages = (): Plugin => ({
     });
   },
   configureServer(server) {
+    server.middlewares.use((request, response, next) => {
+      const patch = PATCHES.get(request.url?.split("?")[0] ?? "");
+      if (patch === undefined) return next();
+      response.setHeader("Content-Type", "text/plain; charset=utf-8");
+      response.end(patch);
+    });
     server.middlewares.use("/version", (_request, response) => {
       response.setHeader("Content-Type", "text/plain; charset=utf-8");
       response.end(getVersion());

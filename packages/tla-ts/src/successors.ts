@@ -37,6 +37,7 @@ import {
   getLetSites,
   getMissingArgumentDescriber,
   getQuantifierElements,
+  getRandomizedElements,
   getReevaluatedDefinitions,
   getEnteredFunctionBody,
   hasStartupValue,
@@ -65,7 +66,13 @@ import {
   isComplete,
 } from "./evaluate";
 import { forEachChild } from "./instances";
-import { createRandomInterval, getRandomSubset, nextPrime, type JavaRandom } from "./tlc/random";
+import {
+  createRandomInterval,
+  getRandomSubset,
+  getSizedElements,
+  nextPrime,
+  type JavaRandom,
+} from "./tlc/random";
 import {
   bindUnchangedApplication,
   createBoundValueError,
@@ -89,7 +96,6 @@ import {
 import {
   applyFunction,
   createTuple,
-  getStreamedElements,
   isElementOf,
   isEqualLikeTlc,
   isFunctionValue,
@@ -746,7 +752,7 @@ const compileMembership = (
       return;
     }
     if (generator && !isInterval) {
-      const elements = getStreamedElements(value);
+      const elements = getSizedElements(value);
       for (const element of getRandomSubset(
         elements.length,
         value,
@@ -1367,7 +1373,7 @@ const compileRandomExists = (
     const version = environment.runtime.version;
     const orders = mapBoundSets(expression.bounds, (set) => evaluate(set, context)).map(
       (set, index) => {
-        const elements = getQuantifierElements(set, expression.bounds[index].set, version);
+        const elements = getRandomizedElements(set, expression.bounds[index].set, version);
         const random = environment.runtime.getRandom();
         return !Array.isArray(elements) && elements.kind === "Interval"
           ? createRandomInterval(elements, random, version)
@@ -2017,24 +2023,4 @@ export const findIncompleteSuccessor = (
     },
   );
   return incomplete;
-};
-
-export const getSuccessors = (
-  expression: Expression,
-  state: Value[],
-  environment: Environment,
-  scope?: Scope,
-): Successor[] => {
-  const successors: Successor[] = [];
-  forEachSuccessor(
-    expression,
-    state,
-    environment,
-    (successor) => {
-      successors.push(successor);
-      return false;
-    },
-    scope,
-  );
-  return successors;
 };
