@@ -97,6 +97,13 @@ const readArg = (kind: FrameArg, value: Value): Slot => {
   return fromTla(getFieldOf(completion, FIELDS.value));
 };
 
+const getNormalResult = (result: Slot) => {
+  if (result === ABRUPT) {
+    throw new TlaStepEngineFallback("a frame that keeps an abrupt result");
+  }
+  return result;
+};
+
 const getSavingJs = (slot: number) =>
   `${getLocalSlotJs(slot)}===H.A&&(${getLocalSlotJs(slot + 1)}=H.hc())`;
 
@@ -113,7 +120,7 @@ export const createSuspendingCode = (
 ) => {
   const suspending = new Map<string, boolean>();
   const fragments = new Map<string, Fragment | null>();
-  const resumptions = new Map<string, Resumption | null>();
+  const resumptions = new Map<string | number, Resumption | null>();
   const bodies = new Map<number, Fragment | null>();
 
   const getCaptureKinds = (id: number) =>
@@ -147,12 +154,13 @@ export const createSuspendingCode = (
     return getChildren(expression).some(canSuspend);
   };
 
-  const getKeptSlotJs = (scope: Map<string, Local>, argument: Expression) => {
+  const getKeptSlotJs = (unit: Unit, scope: Map<string, Local>, argument: Expression) => {
     const local = isLocal(argument) ? scope.get(getLocalName(argument)) : undefined;
-    if (local?.rep !== "result" || local.isNormal !== true) {
-      throw new TlaStepEngineFallback("a frame that keeps an abrupt result");
+    if (local?.rep !== "result") {
+      throw new TlaStepEngineFallback("a frame that keeps a result of another rep");
     }
-    return getLocalSlotJs(local.slot);
+    const slot = getLocalSlotJs(local.slot);
+    return local.isNormal === true ? slot : `${addReference(unit, getNormalResult)}(${slot})`;
   };
   const compileKept = (
     unit: Unit,
@@ -165,7 +173,7 @@ export const createSuspendingCode = (
     }
     return args.map((argument, index) =>
       ARG_REPS.get(kinds[index]) === "result"
-        ? `${addReference(unit, keepResult)}(${getKeptSlotJs(scope, argument)})`
+        ? `${addReference(unit, keepResult)}(${getKeptSlotJs(unit, scope, argument)})`
         : convert(unit, compileExpression(unit, scope, argument), "raw"),
     );
   };
@@ -197,12 +205,12 @@ export const createSuspendingCode = (
     captures: readonly Expression[],
     suspendedSlot: number,
   ): Code => {
-    const resumption = getResumption(`Resume${id}`);
-    if (resumption === null) throw new TlaStepEngineFallback(`Resume${id} that doesn't compile`);
+    const resumption = getResumption(id);
+    if (resumption === null) throw new TlaStepEngineFallback(`step ${id} that doesn't compile`);
     const args = captures.map((capture, index) => {
       const rep = ARG_REPS.get(resumption.kinds[index]) ?? "n";
       return rep === "result"
-        ? getKeptSlotJs(scope, capture)
+        ? getKeptSlotJs(unit, scope, capture)
         : convert(unit, compileExpression(unit, scope, capture), rep);
     });
     const fragment = addReference(unit, resumption.fragment);
@@ -431,17 +439,34 @@ export const createSuspendingCode = (
     fragments.set(key, made);
     return made;
   };
-  const getResumption = (step: string): Resumption | null => {
+  const getResumeKey = (id: number) => {
+    const dispatcher = getTlaDefinition(natives.program, "ProgramResumeCode@ProgramCode");
+    if (dispatcher?.kind !== "Operator") throw new TlaStepEngineFallback("no ProgramResumeCode");
+    let expression = getFastDefinitionBody(natives, dispatcher);
+    while (expression.kind === "If") {
+      const limit =
+        expression.condition.kind === "Apply" && expression.condition.operator === "<="
+          ? expression.condition.args[1]
+          : undefined;
+      if (limit?.kind !== "Number") throw new TlaStepEngineFallback("a dispatch of another form");
+      expression = id <= Number(limit.value) ? expression.consequent : expression.alternative;
+    }
+    if (expression.kind !== "Apply") throw new TlaStepEngineFallback("a dispatch of another form");
+    return expression.operator;
+  };
+  const getResumption = (step: string | number): Resumption | null => {
     const found = resumptions.get(step);
     if (found !== undefined) return found;
-    const made = attempt(step, () => createResumption(step));
+    const made = attempt(typeof step === "number" ? `step ${step}` : step, () =>
+      createResumption(step),
+    );
     resumptions.set(step, made);
     return made;
   };
-  const createResumption = (step: string): Resumption => {
-    const isCode = step.startsWith("Resume");
-    const kinds = isCode ? getCaptureKinds(Number(step.slice(6))) : FRAME_ARGS.get(step);
-    const key = isCode ? `${step}@ProgramCode` : `${step}@ESRuntime`;
+  const createResumption = (step: string | number): Resumption => {
+    const isCode = typeof step === "number";
+    const kinds = isCode ? getCaptureKinds(step) : FRAME_ARGS.get(step);
+    const key = isCode ? getResumeKey(step) : `${step}@ESRuntime`;
     const definition = getTlaDefinition(natives.program, key);
     if (kinds === undefined || definition?.kind !== "Operator" || !isSupported(kinds)) {
       throw new TlaStepEngineFallback(`a frame of ${kinds?.join(", ") ?? "another step"}`);
@@ -485,7 +510,7 @@ export const createSuspendingCode = (
     const step = getString(getFieldOf(frame, FIELDS.step));
     const args = getList(getFieldOf(frame, FIELDS.args));
     const isCode = step === "Code";
-    const resumption = getResumption(isCode ? `Resume${getNumber(args[0])}` : step);
+    const resumption = getResumption(isCode ? getNumber(args[0]) : step);
     if (resumption === null) return undefined;
     const kept = resumption.kinds.map((kind, index) =>
       readArg(kind, args[isCode ? index + 1 : index]),
