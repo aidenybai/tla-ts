@@ -21697,6 +21697,36 @@ Next == /\\ x = 0
 
   it.each([
     [
+      "x' = 0 /\\ LET s == SUBSET {x, 1} IN s \\subseteq {{}, {0}, {1}, {0, 1}}",
+      ["line 5, col 9 to line 5, col 78 of module M: 1"],
+    ],
+    [
+      "x' = 0 /\\ LET s == SUBSET {x, 1} IN s = {} \\/ ~(s \\subseteq {{}, {1}})",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 1",
+        "line 5, col 28 to line 5, col 40 of module M: 1:6",
+        "|line 5, col 35 to line 5, col 40 of module M: 1",
+        "line 5, col 45 to line 5, col 78 of module M: 1",
+      ],
+    ],
+    [
+      "x' = 0 /\\ LET s == SUBSET {x, 1} IN s = {} \\/ s \\subseteq {{}, {0}, {1}, {0, 1}}",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 1",
+        "line 5, col 28 to line 5, col 40 of module M: 1:9",
+        "|line 5, col 35 to line 5, col 40 of module M: 1",
+        "line 5, col 45 to line 5, col 88 of module M: 1",
+      ],
+    ],
+  ])(
+    "charges the elements that %s draws from a converted SUBSET, and none from a lazy one",
+    async (next, expected) => {
+      expect(await getNextCoverageLines(next)).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
       "differs from",
       "UNCHANGED x /\\ y' = {v \\in y : v # {}}",
       [
