@@ -16,6 +16,7 @@ import { getCompiledText, getDomDeclarationText, parseFile, type Library } from 
 import { CANONICAL_MODULE } from "./canonical";
 import { getExitCondition, getLoweredBindings, LOWERED_DEFINITIONS } from "./lowered";
 import { getClockRuns } from "./clock";
+import { readStepGuards } from "./guards";
 import { getNativeFunctions, isIndexKey } from "./native";
 import { NATIVE_MODULE } from "./native-module";
 import type { LiteralValue } from "./call-sites";
@@ -1791,54 +1792,36 @@ const planModel = (
     const definition = exported.get(action);
     const body =
       definition === undefined || !("body" in definition.node) ? undefined : definition.node.body;
-    const statement =
-      body !== undefined && ts.isBlock(body)
-        ? body.statements.find(
-            (candidate) =>
-              ts.isIfStatement(candidate) &&
-              ts.isPrefixUnaryExpression(candidate.expression) &&
-              candidate.expression.operator === ts.SyntaxKind.ExclamationToken &&
-              (() => {
-                const operand = ts.isParenthesizedExpression(candidate.expression.operand)
-                  ? candidate.expression.operand.expression
-                  : candidate.expression.operand;
-                return (
-                  ts.isCallExpression(operand) &&
-                  ts.isPropertyAccessExpression(operand.expression) &&
-                  operand.expression.name.text === "has" &&
-                  operand.arguments.length === 1 &&
-                  operand.arguments[0].getText() === parameter
-                );
-              })(),
-          )
-        : undefined;
-    if (statement === undefined || definition === undefined || !ts.isIfStatement(statement)) {
+    const guard =
+      body === undefined || definition === undefined
+        ? undefined
+        : readStepGuards(body, definition.parameters).find(
+            (candidate) => candidate.parameter.text === parameter,
+          );
+    if (guard === undefined || definition === undefined) {
       throw new TlaTypeScriptError(
         `tla-ts can't find the guard that chooses ${action}'s parameter ${parameter}`,
       );
     }
-    const condition = statement.expression;
-    const operand =
-      ts.isPrefixUnaryExpression(condition) && ts.isParenthesizedExpression(condition.operand)
-        ? condition.operand.expression
-        : ts.isPrefixUnaryExpression(condition)
-          ? condition.operand
-          : condition;
-    const set =
-      ts.isCallExpression(operand) && ts.isPropertyAccessExpression(operand.expression)
-        ? operand.expression.expression
-        : operand;
     const read = new Set<string>();
     const visit = (node: ts.Node): void => {
       if (ts.isIdentifier(node)) read.add(node.text);
       ts.forEachChild(node, visit);
     };
-    visit(set);
+    visit(guard.set);
+    for (const exit of guard.exits) visit(exit);
     const parameters = definition.parameters.filter((name) => read.has(name));
     const name = `$tlaTsGuard${appended.length}`;
-    appended.push(`const ${name} = (${parameters.join(", ")}) => ${getStrippedText(set)};`);
+    const isExited = guard.exits.map((exit) => `(${getStrippedText(exit)})`).join(" || ");
+    appended.push(
+      `const ${name} = (${parameters.join(", ")}) => ${isExited === "" ? "" : `${isExited} ? new Set() : `}${getStrippedText(guard.set)};`,
+    );
     entries.add(name);
-    return { name, parameters, native: native?.getExpressionOperator(set, parameters) };
+    return {
+      name,
+      parameters,
+      native: isExited === "" ? native?.getExpressionOperator(guard.set, parameters) : undefined,
+    };
   };
   const getNativeGuardCall = (
     action: string,
