@@ -1015,6 +1015,87 @@ console.log(JSON.stringify(holds));`);
       ]);
     });
 
+    describe("shows the variables of a service's modules in a trace", () => {
+      const getLast = (trace: readonly Record<string, string>[] | undefined) => trace?.at(-1);
+
+      it("names each by its module, where two increments leave one, as in Node", async () => {
+        const result = await checkRuns(`import { request } from "tla-ts:io";
+let stored = 0;
+export const increment = async () => {
+  const value = await request("read", () => stored);
+  if (value >= 2) return;
+  await request(\`write \${value + 1}\`, () => {
+    stored = value + 1;
+  });
+};
+export const getStored = () => \`stored \${stored}\`;
+`);
+        expect([result.status, result.name]).toEqual(["invariant-violation", "Linearizable"]);
+        expect(getLast(result.trace)?.["runs.stored"]).toBe("1");
+        expect(
+          runScript<string>(`const runs = await import(${JSON.stringify(runsUrl)});
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+const calls = [runs.increment(), runs.increment()];
+await settle();
+for (let index = 0; index < 4; index++) {
+  io.complete(0);
+  await settle();
+}
+await Promise.all(calls);
+console.log(JSON.stringify(runs.getStored()));`),
+        ).toBe("stored 1");
+      });
+
+      it("names two modules of one base name by their paths", async () => {
+        mkdirSync(join(directory, "lib"), { recursive: true });
+        writeFileSync(
+          join(directory, "lib", "runs.ts"),
+          "export const seen = new Set<string>();\nconst limit = 3;\nexport const isFull = () => seen.size === limit;\n",
+        );
+        const result = await checkRuns(`import { seen } from "../lib/runs.ts";
+let count = 0;
+export const add = async () => {
+  if (count === 1) return;
+  count += 1;
+  seen.add("one");
+};
+export const isEmpty = () => count === 0;
+`);
+        expect([result.status, result.name]).toEqual(["invariant-violation", "runs_isEmpty"]);
+        expect(
+          result.trace?.map((state) => [state["runs.count"], state["../lib/runs.seen"]]),
+        ).toEqual([
+          ["0", "{}"],
+          ["1", '{"one"}'],
+        ]);
+        expect(Object.keys(getLast(result.trace) ?? {})).not.toContain("../lib/runs.limit");
+      });
+
+      it("shows a value that TLA+ can't hold as Node's util.inspect does", async () => {
+        const result = await checkRuns(`let count = 0;
+const cyclic: { self?: unknown } = {};
+let mixed = new Set<unknown>([1, "a"]);
+let large = 1n;
+export const step = async () => {
+  if (count === 1) return;
+  count += 1;
+  cyclic.self = cyclic;
+};
+export const isStart = () => count === 0 || mixed.size === 0 || large === 0n;
+`);
+        expect([result.status, result.name]).toEqual(["invariant-violation", "runs_isStart"]);
+        expect(getLast(result.trace)).toEqual({
+          openRequests: "<<>>",
+          running: "<<>>",
+          returned: '<<"runs.step() returns undefined">>',
+          "runs.count": "1",
+          "runs.cyclic": '"{ self: [Circular] }"',
+          "runs.mixed": `"Set(2) { 1, 'a' }"`,
+          "runs.large": '"1n"',
+        });
+      });
+    });
+
     it("names the export in a stop on an invariant that writes state", async () => {
       const result = await checkRuns(
         'import { request } from "tla-ts:io";\nlet reads = 0;\nexport const read = () => request("read", () => reads);\nexport const isSmall = () => {\n  reads += 1;\n  return reads < 5;\n};\n',
