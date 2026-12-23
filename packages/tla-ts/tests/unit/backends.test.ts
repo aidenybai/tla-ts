@@ -83,6 +83,17 @@ describe("prove runs the backends it's given", () => {
     },
   );
 
+  it.each([
+    ["zenon", "Zenon"],
+    ["isabelle", 'IsaM("(auto intro: bChooseI2)")'],
+  ])("proves with %s that a bounded CHOOSE picks a member", async (prover, method) => {
+    expect(
+      await proveTheorem(
+        `THEOREM ASSUME NEW S, NEW x \\in S PROVE (CHOOSE y \\in S : TRUE) \\in S BY ${method}`,
+      ),
+    ).toContainEqual(expect.objectContaining({ status: "proved", prover }));
+  });
+
   it("tries them in order", async () => {
     const arithmetic = "THEOREM \\A y \\in Nat : y + 1 > y OBVIOUS";
     expect(await proveTheorem(arithmetic, { backends: ["zenon", "cvc5", "z3"] })).toMatchObject([
@@ -102,13 +113,13 @@ describe("prove runs the backends it's given", () => {
   it("reports how each backend failed", async () => {
     expect(
       await proveTheorem("THEOREM x = 1 OBVIOUS", {
-        backends: [{ name: "z3", timeLimitMs: 200 }, "zenon"],
+        backends: [{ name: "z3", timeLimitMs: 200 }, "zenon", "isabelle"],
       }),
     ).toMatchObject([
       {
         status: "failed",
         reason:
-          "z3 timed out after 0.2 s, zenon exited with code 12: Zenon error: exhausted search space without finding a proof",
+          "z3 timed out after 0.2 s, zenon exited with code 12: Zenon error: exhausted search space without finding a proof, isabelle exited with code 1: Failed to apply initial proof method",
       },
     ]);
   });

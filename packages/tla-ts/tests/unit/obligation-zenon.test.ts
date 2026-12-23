@@ -25,6 +25,12 @@ describe("Zenon obligations match tlapm", () => {
     );
   });
 
+  it("writes a bounded CHOOSE without the constant that tlapm renamed", () => {
+    expect(normalize(encodeForBackend(obligations[12], "zenon", SESSION))).toBe(
+      "$goal (\\/ (TLA.in (t. ((a_CONSTANTunde_qunde_a) (/\\ (TLA.in a_CONSTANTunde_qunde_a a_CONSTANTunde_Sunde_a) (= a_CONSTANTunde_qunde_a (arith.add a_CONSTANTunde_cunde_a (TLA.fapply TLA.Succ 0)))))) a_CONSTANTunde_Sunde_a) (= a_CONSTANTunde_Sunde_a TLA.emptyset))",
+    );
+  });
+
   it("rejects a function with several bounds, which tlapm leaves Zenon an empty file for", () => {
     expect(() => encodeForBackend(obligations[23], "zenon", SESSION)).toThrow(TlaProverError);
   });

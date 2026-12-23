@@ -92,6 +92,20 @@ export const encodeZenon = (id: number, sequent: Sequent) => {
     return doc;
   };
 
+  const printBoundedChoose = (name: string, domain: Expr, body: Expr) => {
+    const printedDomain = printExpr(domain);
+    const bound = adjoin(name);
+    const doc = format(
+      "(t. ((%s) (/\\ (TLA.in %s %a) %a)))",
+      bound,
+      bound,
+      printedDomain,
+      printExpr(body),
+    );
+    popNames(context, 1);
+    return doc;
+  };
+
   const printInternal = (builtin: Builtin, args: Expr[]): Doc => {
     const atom = ATOMS[builtin];
     if (atom !== undefined && args.length === 0) return text(atom);
@@ -237,12 +251,9 @@ export const encodeZenon = (id: number, sequent: Sequent) => {
       case "Tquant":
         throw new TlaUnsupportedError("\\AA or \\EE");
       case "Choose":
+        // Deviation from tlapm: its name for a bounded CHOOSE is TLA.bChoice or TLA.bChoose by version, and Zenon knows one of them, so this writes what both stand for.
         return expression.domain
-          ? printBinder(
-              expression.name,
-              format("(TLA.bChoice %a ", printExpr(expression.domain)),
-              expression.body,
-            )
+          ? printBoundedChoose(expression.name, expression.domain, expression.body)
           : printBinder(expression.name, text("(t. "), expression.body);
       case "SetSt":
         return printBinder(

@@ -264,9 +264,10 @@ const printLemma = (sequent: Sequent) => {
             (name) => `Choice(%${name}. ${printExpr(expression.body)})`,
           );
         const domain = printExpr(expression.domain);
+        // Deviation from tlapm: it writes bChoice, which no theory of Isabelle/TLA+ defines.
         return withBound(
           expression.name,
-          (name) => `bChoice(${domain}, %${name}. ${printExpr(expression.body)})`,
+          (name) => `bChoose(${domain}, %${name}. ${printExpr(expression.body)})`,
         );
       }
       case "SetSt": {
