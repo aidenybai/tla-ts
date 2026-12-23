@@ -1689,6 +1689,14 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   };
   const copyBoundNames = (text: string, offset: number) =>
     replaceTokens(text, NAME_MARK, (token) => markBoundName(Number(token.slice(1, -1)) + offset));
+  const numberBoundNames = (text: string) => {
+    const numbers = new Map<string, number>();
+    return replaceTokens(text, NAME_MARK, (token) => {
+      const number = numbers.get(token) ?? numbers.size;
+      numbers.set(token, number);
+      return markBoundName(number);
+    });
+  };
   const writeBoundNames = (text: string) =>
     replaceTokens(text, NAME_MARK, (token) => {
       const id = Number(token.slice(1, -1));
@@ -2266,11 +2274,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     known.runner?.join(".") === constructor.runner?.join(".");
   const getField = (constructor: Constructor, domains: readonly Domain[]) => {
     const base = getFieldBase(constructor);
-    const domainKey = getDomainKey(
-      parseModule(
-        `---- MODULE Field ----\nField == <<${domains.map((domain) => writeBoundNames(domain.text)).join(", ")}>>\n====`,
-      ).definitions,
-    );
+    const domainKey = numberBoundNames(domains.map((domain) => domain.text).join("\n"));
     const keyed = keyedFields.get(domainKey);
     const getFree = (count: number): string => {
       const field = count === 0 ? base : `${base}_${count}`;
