@@ -1024,6 +1024,16 @@ describe("liveness matches TLC", () => {
     },
   );
 
+  it("does not end a cycle of two states under a VIEW with Stuttering, which breaks the fairness of A", async () => {
+    const result = await check({
+      source:
+        "---- MODULE Spec ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == x = 0 /\\ y = FALSE\nA == x' = 1 - x /\\ UNCHANGED y\nB == x' = 0 /\\ y' = TRUE\nSpec == Init /\\ [][A \\/ B]_<<x, y>> /\\ WF_<<x, y>>(A) /\\ WF_<<x, y>>(B)\nView == x\nProp == <>[]y\n====",
+      config: "SPECIFICATION Spec\nPROPERTY Prop\nVIEW View",
+    });
+    expect(result.failure?.exitCode).toBe(13);
+    expect(getPrintedResult(result).filter((text) => text.includes("Stuttering"))).toEqual([]);
+  });
+
   it("warns of a tautology when the spec names a property a <- substitutes, as TLC tags the name the spec writes", async () => {
     const warnings: string[] = [];
     await check({
@@ -1038,47 +1048,6 @@ describe("liveness matches TLC", () => {
       "Implied-temporal checking is a tautology.\nThe temporal formula Live at line 7, col 1 to line 7, col 19 of module M equals\nthe fairness constraints of the behavior specification Spec at line 8, col 1 to line 8, col 34 of module M.\nTherefore, checking whether Spec => Live using TLC will never result in a violation of Live.",
     ]);
   });
-
-  it.each([
-    [
-      "its first state",
-      "Init == x = 0 /\\ y = FALSE\nA == x' = 1 - x /\\ UNCHANGED y\nB == x' = 0 /\\ y' = TRUE",
-      [
-        "1: <Initial predicate>\n/\\ x = 0\n/\\ y = FALSE\n",
-        "2: <A line 5, col 6 to line 5, col 30 of module Fa>\n/\\ x = 1\n/\\ y = FALSE\n",
-        "3: <A line 5, col 6 to line 5, col 30 of module Fa>\n/\\ x = 0\n/\\ y = FALSE\n",
-        "2: Stuttering",
-        "5 states generated, 2 distinct states found, 0 states left on queue.",
-        "The depth of the complete state graph search is 2.",
-      ],
-    ],
-    [
-      "a later state",
-      "Init == x = 2 /\\ y = FALSE\nA == x' = (IF x = 0 THEN 1 ELSE 0) /\\ UNCHANGED y\nB == x < 2 /\\ x' = 0 /\\ y' = TRUE",
-      [
-        "1: <Initial predicate>\n/\\ x = 2\n/\\ y = FALSE\n",
-        "2: <A line 5, col 6 to line 5, col 49 of module Fa>\n/\\ x = 0\n/\\ y = FALSE\n",
-        "3: <A line 5, col 6 to line 5, col 49 of module Fa>\n/\\ x = 1\n/\\ y = FALSE\n",
-        "4: <A line 5, col 6 to line 5, col 49 of module Fa>\n/\\ x = 0\n/\\ y = FALSE\n",
-        "3: Stuttering",
-        "6 states generated, 3 distinct states found, 0 states left on queue.",
-        "The depth of the complete state graph search is 3.",
-      ],
-    ],
-  ])(
-    "ends a cycle of two states that comes back to the VIEW of %s with Stuttering, as TLC does",
-    async (_title, definitions, printed) => {
-      const result = await check({
-        source: `---- MODULE Fa ----\nEXTENDS Naturals\nVARIABLES x, y\n${definitions}\nSpec == Init /\\ [][A \\/ B]_<<x, y>> /\\ WF_<<x, y>>(A) /\\ WF_<<x, y>>(B)\nView == x\nProp == <>[]y\n====`,
-        config: "SPECIFICATION Spec\nPROPERTY Prop\nVIEW View",
-      });
-      expect(getPrintedResult(result)).toEqual([
-        "Temporal property Prop was violated.\n",
-        "The following behavior constitutes a counter-example:\n",
-        ...printed,
-      ]);
-    },
-  );
 
   it.each([
     [

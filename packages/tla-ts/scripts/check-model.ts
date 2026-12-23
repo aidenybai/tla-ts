@@ -1,7 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { check, TlaError, TlaSyntaxError, TlaUnsupportedError } from "../src";
-import { isStutteringLasso } from "../src/check-failure";
 import { getLibraryModules, TLC_SEED } from "./corpora";
 
 export interface ModelOutcome {
@@ -69,7 +68,7 @@ const checkModel = async (specPath: string, configPath: string): Promise<ModelOu
     };
   }
   const trace = result.violation?.trace;
-  const isStuttering = result.violation !== undefined && isStutteringLasso(result.violation);
+  const isStuttering = trace !== undefined && result.violation?.loopStart === trace.length - 1;
   return {
     status: result.status,
     violation: result.violation?.name,
