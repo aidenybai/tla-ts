@@ -1578,7 +1578,8 @@ const searchStates = (
     nextActions,
     tracedSteps,
     isTraceRebuilt,
-    isTraceEffectFree: search.isTraceEffectFree,
+    // With a VIEW, TLC first evaluates a filter in a state's variables when it prints the state.
+    isTraceEffectFree: search.isTraceEffectFree && !(search.isViewed && search.isTraceRebuildShown),
     hasExcludedState: () => hasExcludedState,
     hasPostconditions,
     captureOutput,
