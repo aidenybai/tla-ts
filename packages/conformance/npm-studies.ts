@@ -269706,23 +269706,83 @@ const STUDIES_52: NpmStudy[] = [
     summary:
       'Node `a` is isolated, and edge `bc` joins `b` to `c`. `cy.elements().componentsOf(cy.$("#a, #bc")).length` returned `1`. The selection spans two components.',
     example:
-      "A diagram editor highlights each component touched by a selection. Selecting a standalone node and a line elsewhere highlights only the standalone node. The [componentsOf documentation](https://github.com/cytoscape/cytoscape.js/blob/d954c71a97d9104a04145a0060fbe36d85d24a78/documentation/docmaker.json#L2927-L2931) calls for the components containing the passed elements. Selecting the line's source along with the standalone node returns both components.",
+      "A diagram editor highlights each component touched by a selection. Selecting a standalone node and a line elsewhere highlights only the standalone node. The model passes the selection as a collection of elements from the subgraph being searched. The [componentsOf documentation](https://github.com/cytoscape/cytoscape.js/blob/d954c71a97d9104a04145a0060fbe36d85d24a78/documentation/docmaker.json#L2927-L2931) calls for an array of the components that contain the selected elements. Selecting the line's source along with the standalone node returns both components.",
     cause:
-      "The search starts from selected nodes and uses edge sources only when the selection contains no nodes. The patch adds one endpoint for each selected edge if the edge and both endpoints belong to the calling collection. The existing traversal visits each connected group once.",
+      "The search starts from selected nodes and uses edge sources only when the selection contains no nodes. The patch adds one endpoint for each selected edge if the edge and both endpoints belong to the calling collection. The existing traversal visits each connected group once.\n\nWhen the selection has no starting node, the search returns the empty array it already created. Returning a Cytoscape collection here would make `[].concat(result)` add one item even though the search found no components.",
     action: "selectNodeAndEdge()",
     observation: "result",
     actual: "1",
     expected: "2",
-    invariant: "bothComponentsFound",
+    invariant: "returnsExpectedComponents",
     property:
-      "`selectNodeAndEdge` selects `a` and `bc`. `selectTwoNodes` selects `a` and `b`. `bothComponentsFound` requires two components for both selections.",
+      "`selectNodeAndEdge` selects node `a` and edge `bc`. `selectTwoNodes` selects nodes `a` and `b`. Both selections span two components. `selectIncompleteEdge` selects edge `bc` in a collection that omits node `c`. No component in that collection contains the edge. `returnsExpectedComponents` checks that each result is an array with the expected length.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <selectNodeAndEdge>\n/\\ tested = TRUE\n/\\ result = "1"\n/\\ expected = "2"',
-    states: 2,
-    model:
-      'const output = console;\nObject.defineProperty(globalThis, "console", {\n  value: { log: output.log, warn: output.warn, error: output.error },\n  writable: true,\n  configurable: true\n});\nconst cytoscape = (await import("./module.js")).default;\nglobalThis.console = output;\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nconst measure = (selector) => {\n  const cy = cytoscape({ headless: true, elements: [\n    { data: { id: "a" } },\n    { data: { id: "b" } },\n    { data: { id: "c" } },\n    { data: { id: "bc", source: "b", target: "c" } }\n  ] });\n  tested = true;\n  result = String(cy.elements().componentsOf(cy.$(selector)).length);\n  expected = "2";\n};\n\nexport const selectNodeAndEdge = () => measure("#a, #bc");\nexport const selectTwoNodes = () => measure("#a, #b");\n\nexport const bothComponentsFound = () => !tested || result === expected;\n',
-    patch:
-      "diff --git a/src/collection/traversing.mjs b/src/collection/traversing.mjs\nindex 5926702..0a7e331 100644\n--- a/src/collection/traversing.mjs\n+++ b/src/collection/traversing.mjs\n@@ -374,8 +374,14 @@ util.extend( elesfn, {\n     let unvisited = root == null ? self.nodes() : root.nodes();\n     let components = [];\n \n-    if( root != null && unvisited.empty() ){ // root may contain only edges\n-      unvisited = root.sources(); // doesn't matter which node to use (undirected), so just use the source sides\n+    if( root != null && unvisited.length < root.length ){\n+      // One endpoint per root edge suffices, even when nodes are also selected.\n+      root.forEach( edge => {\n+        if( edge.isEdge() && self.hasElementWithId( edge.id() ) &&\n+            self.hasElementWithId( edge.source().id() ) && self.hasElementWithId( edge.target().id() ) ){\n+          unvisited.merge( edge.source() );\n+        }\n+      } );\n     }\n \n     let visitInComponent = ( node, component ) => {\n",
+    states: 3,
+    model: `const output = console;
+Object.defineProperty(globalThis, "console", {
+  value: { log: output.log, warn: output.warn, error: output.error },
+  writable: true,
+  configurable: true
+});
+const cytoscape = (await import("./module.js")).default;
+globalThis.console = output;
+
+let tested = false;
+let result = "";
+let expected = "";
+
+const measure = (selector, filtered) => {
+  const cy = cytoscape({ headless: true, elements: [
+    { data: { id: "a" } },
+    { data: { id: "b" } },
+    { data: { id: "c" } },
+    { data: { id: "bc", source: "b", target: "c" } }
+  ] });
+  tested = true;
+  const scope = filtered ? cy.$("#b, #bc") : cy.elements();
+  const components = scope.componentsOf(cy.$(selector));
+  result = Array.isArray(components) ? String(components.length) : "not an array";
+  expected = filtered ? "0" : "2";
+};
+
+export const selectNodeAndEdge = () => measure("#a, #bc", false);
+export const selectTwoNodes = () => measure("#a, #b", false);
+export const selectIncompleteEdge = () => measure("#bc", true);
+
+export const returnsExpectedComponents = () => !tested || result === expected;
+`,
+    patch: `diff --git a/src/collection/traversing.mjs b/src/collection/traversing.mjs
+index 5926702..39e5eba 100644
+--- a/src/collection/traversing.mjs
++++ b/src/collection/traversing.mjs
+@@ -374,8 +374,14 @@ util.extend( elesfn, {
+     let unvisited = root == null ? self.nodes() : root.nodes();
+     let components = [];
+\x20
+-    if( root != null && unvisited.empty() ){ // root may contain only edges
+-      unvisited = root.sources(); // doesn't matter which node to use (undirected), so just use the source sides
++    if( root != null && unvisited.length < root.length ){
++      // One endpoint per root edge suffices, even when nodes are also selected.
++      root.forEach( edge => {
++        if( edge.isEdge() && self.hasElementWithId( edge.id() ) &&
++            self.hasElementWithId( edge.source().id() ) && self.hasElementWithId( edge.target().id() ) ){
++          unvisited.merge( edge.source() );
++        }
++      } );
+     }
+\x20
+     let visitInComponent = ( node, component ) => {
+@@ -384,7 +390,7 @@ util.extend( elesfn, {
+       component.merge( node );
+     };
+\x20
+-    if( unvisited.empty() ){ return self.spawn(); }
++    if( unvisited.empty() ){ return components; }
+\x20
+     do { // each iteration yields a component
+       let cmpt = cy.collection();
+`,
   },
   {
     name: "cytoscape",

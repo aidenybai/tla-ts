@@ -12285,6 +12285,57 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     },
   );
 
+  it.each([
+    [
+      "UNCHANGED Alias",
+      [
+        "line 4, col 10 to line 4, col 10 of module M: 0",
+        "line 6, col 22 to line 6, col 26 of module M: 1",
+      ],
+      [
+        "line 7, col 9 to line 7, col 18 of module M: 2",
+        "line 7, col 23 to line 7, col 37 of module M: 2",
+      ],
+    ],
+    [
+      "UNCHANGED <<Alias>>",
+      [
+        "line 4, col 10 to line 4, col 10 of module M: 0",
+        "line 6, col 22 to line 6, col 26 of module M: 1",
+      ],
+      [
+        "line 7, col 9 to line 7, col 18 of module M: 2",
+        "line 7, col 23 to line 7, col 41 of module M: 2",
+      ],
+    ],
+    [
+      "LET Local == x IN UNCHANGED Local",
+      ["line 6, col 9 to line 6, col 26 of module M: 1"],
+      [
+        "line 7, col 9 to line 7, col 18 of module M: 2",
+        "line 7, col 36 to line 7, col 36 of module M: 0",
+        "line 7, col 41 to line 7, col 55 of module M: 2",
+      ],
+    ],
+    [
+      "Keep(Alias)",
+      ["line 6, col 9 to line 6, col 26 of module M: 1"],
+      [
+        "line 7, col 9 to line 7, col 18 of module M: 2",
+        "line 5, col 12 to line 5, col 22 of module M: 2",
+      ],
+    ],
+  ])(
+    "reports the variable in the body of a definition that %s names under -coverage, as TLC's Spec#getPrimedLocs collects it",
+    async (unchanged, init, next) => {
+      const relations = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nAlias == x\nKeep(v) == UNCHANGED v\nInit == Alias = 0 /\\ y = 0\nNext == y' = 1 - y /\\ ${unchanged}\n====`,
+        "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      );
+      expect(relations?.slice(0, 2)).toEqual([init, next]);
+    },
+  );
+
   it("leaves the assignments inside a RECURSIVE operator unprimed under -coverage, as TLC's Spec#getPrimedLocs does", async () => {
     const relations = await getCoverageLines(
       "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nRECURSIVE Stay(_)\nStay(n) == IF n = 0 THEN x' = x ELSE Stay(n - 1)\nInit == x = 0\nNext == x' = (x + 1) % 4 \\/ Stay(2)\n====",
@@ -19137,6 +19188,30 @@ Next == /\\ x = 0
         "||||||line 5, col 76 to line 5, col 78 of module M: 2",
       ],
     ],
+    [
+      "IsFiniteSet(UNION ({{1}, {2}} \\cup SUBSET {1, 2}))",
+      [
+        "line 5, col 9 to line 5, col 63 of module M: 2",
+        "|line 5, col 14 to line 5, col 63 of module M: 2",
+        "||line 5, col 26 to line 5, col 62 of module M: 2",
+        "|||line 5, col 33 to line 5, col 61 of module M: 2",
+        "||||line 5, col 33 to line 5, col 42 of module M: 2:28",
+        "|||||line 5, col 34 to line 5, col 36 of module M: 2",
+        "|||||line 5, col 39 to line 5, col 41 of module M: 2",
+        "||||line 5, col 49 to line 5, col 61 of module M: 2",
+      ],
+    ],
+    [
+      "IsFiniteSet(UNION UNION SUBSET {{1}, {2}})",
+      [
+        "line 5, col 9 to line 5, col 55 of module M: 2",
+        "|line 5, col 14 to line 5, col 55 of module M: 2",
+        "||line 5, col 26 to line 5, col 54 of module M: 2",
+        "|||line 5, col 32 to line 5, col 54 of module M: 2",
+        "||||line 5, col 38 to line 5, col 54 of module M: 2:30",
+        "|||||line 5, col 45 to line 5, col 54 of module M: 2",
+      ],
+    ],
   ])(
     "charges the elements IsFiniteSet draws from a UNION once under coverage, as TLC does for %s",
     async (value, expected) => {
@@ -19147,6 +19222,106 @@ Next == /\\ x = 0
       expect(lines?.at(-1)).toEqual(expected);
     },
   );
+
+  it.each([
+    [
+      "((SUBSET {}) \\cup {{1}}) \\cup {v \\in SUBSET {1, 2} : v # {}}",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 2",
+        "line 5, col 19 to line 5, col 86 of module M: 2",
+        "|line 5, col 26 to line 5, col 85 of module M: 2:22",
+        "||line 5, col 27 to line 5, col 48 of module M: 2",
+        "|||line 5, col 28 to line 5, col 36 of module M: 2",
+        "|||line 5, col 44 to line 5, col 48 of module M: 2:24",
+        "||||line 5, col 45 to line 5, col 47 of module M: 2",
+        "||line 5, col 56 to line 5, col 85 of module M: 2:8",
+        "|||line 5, col 79 to line 5, col 84 of module M: 8",
+        "|||line 5, col 63 to line 5, col 75 of module M: 2",
+      ],
+    ],
+    [
+      "{w \\in ({v \\in SUBSET {1, 2} : v # {}} \\cap SUBSET {1, 2}) : w # {}}",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 2",
+        "line 5, col 19 to line 5, col 94 of module M: 2",
+        "|line 5, col 26 to line 5, col 93 of module M: 2:12",
+        "||line 5, col 87 to line 5, col 92 of module M: 6",
+        "||line 5, col 34 to line 5, col 82 of module M: 2",
+        "|||line 5, col 34 to line 5, col 63 of module M: 2:8",
+        "||||line 5, col 57 to line 5, col 62 of module M: 8",
+        "||||line 5, col 41 to line 5, col 53 of module M: 2:14",
+        "|||||line 5, col 48 to line 5, col 53 of module M: 2",
+        "|||line 5, col 70 to line 5, col 82 of module M: 2",
+      ],
+    ],
+    [
+      "Cardinality(UNION {UNION SUBSET {{3}}, {w \\in SUBSET {1} : TRUE}})",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 2",
+        "line 5, col 19 to line 5, col 92 of module M: 2",
+        "|line 5, col 26 to line 5, col 91 of module M: 2",
+        "||line 5, col 38 to line 5, col 90 of module M: 2",
+        "|||line 5, col 44 to line 5, col 90 of module M: 2:20",
+        "||||line 5, col 45 to line 5, col 62 of module M: 2",
+        "|||||line 5, col 51 to line 5, col 62 of module M: 2:22",
+        "||||||line 5, col 58 to line 5, col 62 of module M: 2",
+        "||||line 5, col 65 to line 5, col 89 of module M: 2:14",
+        "|||||line 5, col 85 to line 5, col 88 of module M: 4",
+        "|||||line 5, col 72 to line 5, col 81 of module M: 2",
+      ],
+    ],
+    [
+      "Cardinality(UNION {UNION SUBSET SUBSET {1}, {v \\in SUBSET {1, 2} : TRUE} \\ {{1}}})",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 2",
+        "line 5, col 19 to line 5, col 108 of module M: 2",
+        "|line 5, col 26 to line 5, col 107 of module M: 2",
+        "||line 5, col 38 to line 5, col 106 of module M: 2",
+        "|||line 5, col 44 to line 5, col 106 of module M: 2:36",
+        "||||line 5, col 45 to line 5, col 67 of module M: 2",
+        "|||||line 5, col 51 to line 5, col 67 of module M: 2:68",
+        "||||||line 5, col 58 to line 5, col 67 of module M: 2:8",
+        "|||||||line 5, col 65 to line 5, col 67 of module M: 2",
+        "||||line 5, col 70 to line 5, col 105 of module M: 2",
+        "|||||line 5, col 70 to line 5, col 97 of module M: 2:8",
+        "||||||line 5, col 93 to line 5, col 96 of module M: 8",
+        "||||||line 5, col 77 to line 5, col 89 of module M: 2",
+        "|||||line 5, col 101 to line 5, col 105 of module M: 2",
+      ],
+    ],
+    [
+      "UNION {{v \\in SUBSET {} : TRUE}, {{3}} \\cup SUBSET {1}}",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 2",
+        "line 5, col 19 to line 5, col 81 of module M: 2",
+        "|line 5, col 26 to line 5, col 80 of module M: 2",
+        "||line 5, col 32 to line 5, col 80 of module M: 2:24",
+        "|||line 5, col 33 to line 5, col 56 of module M: 2:6",
+        "||||line 5, col 52 to line 5, col 55 of module M: 4",
+        "||||line 5, col 40 to line 5, col 48 of module M: 2",
+        "|||line 5, col 59 to line 5, col 79 of module M: 2",
+        "||||line 5, col 59 to line 5, col 63 of module M: 2:30",
+        "|||||line 5, col 60 to line 5, col 62 of module M: 2",
+        "||||line 5, col 70 to line 5, col 79 of module M: 2",
+      ],
+    ],
+    [
+      "UNION SUBSET ((SUBSET {1}) \\cap (UNION SUBSET {{3}}))",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 2",
+        "line 5, col 19 to line 5, col 79 of module M: 2",
+        "|line 5, col 26 to line 5, col 78 of module M: 2",
+        "||line 5, col 32 to line 5, col 78 of module M: 2:2",
+        "|||line 5, col 40 to line 5, col 77 of module M: 2",
+      ],
+    ],
+  ])("charges the nested sets of %s as TLC draws them", async (value, expected) => {
+    const lines = await getCoverageLines(
+      `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == x' = 1 /\\ PrintT(${value})\n====`,
+      "INIT Init\nNEXT Next",
+    );
+    expect(lines?.at(-1)).toEqual(expected);
+  });
 
   it("charges the element IsFiniteSet(UNION {1, 2}) draws before it fails, as TLC's UnionValue#isFinite does", async () => {
     const lines = await getCoverageLines(
