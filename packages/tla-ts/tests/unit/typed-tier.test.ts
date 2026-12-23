@@ -1817,6 +1817,35 @@ Next ==
     },
   );
 
+  it.each([
+    [
+      "LET Empty == [1..2 -> {}] IN s \\notin Empty",
+      "Attempted to check if \n{1}\nwhich is not a TLC function value, is in the set of functions:\n{}",
+    ],
+    [
+      "IsOutside(s, [a: {}])",
+      "Attempted to check if non-record\n{1}\nis in the set of records:\n{}",
+    ],
+    [
+      "s \\notin [a: {1}] \\cap [a: {2}]",
+      "Attempted to check if non-record\n{1}\nis in the set of records:\n{[a |-> 1]}",
+    ],
+    [
+      "~({s} \\subseteq ([a: {1}] \\cap [a: {2}]))",
+      "Attempted to check if non-record\n{1}\nis in the set of records:\n{[a |-> 1]}",
+    ],
+  ])(
+    "fails as TLC does on a value of another kind than an empty set holds in %s",
+    async (invariant, message) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE s\nIsOutside(element, S) == element \\notin S\nInit == s = {1}\nNext == s' = s\nInv == ${invariant}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+      expect(result.status).toBe("error");
+      expect(result.failure?.message).toContain(message);
+    },
+  );
+
   it("branches on the right side of => only with warnings off, like TLC", async () => {
     const results = await Promise.all([
       checkFixture("ImpliesBranches", false),

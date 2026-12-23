@@ -794,6 +794,13 @@ const unifyElements = (elements: Type[], element: Type) => {
   for (const inner of elements) unify(element, inner);
 };
 
+// TLC rejects a value of another kind in a set that it keeps lazy, even if the set is empty.
+const isLazyEmptySet = (value: Value) =>
+  isSetValue(value) &&
+  value.kind !== "Set" &&
+  value.kind !== "Interval" &&
+  getElements(value).length === 0;
+
 const getValueType = (value: Value, plains: Plains): Type => {
   if (typeof value === "number") return createInt();
   if (typeof value === "boolean") return createBool();
@@ -806,6 +813,7 @@ const getValueType = (value: Value, plains: Plains): Type => {
   if (value.kind === "Interval") return { kind: "Set", element: createInt() };
   if (value.kind !== "Function") {
     const element: Type = createVar();
+    if (isLazyEmptySet(value)) throw UNSUPPORTED;
     for (const inner of getElements(value)) unify(element, getValueType(inner, plains));
     return { kind: "Set", element };
   }
@@ -5485,6 +5493,7 @@ const compileMembership = (
         },
       };
     }
+    if (isLazyEmptySet(value)) throw UNSUPPORTED;
     const elements = getConstantElements(value);
     // TLC evaluates the element before it finds that the empty set holds nothing.
     if (elements.length === 0) {
@@ -7587,6 +7596,7 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
     case "FunctionSet":
     case "RecordSet": {
       const loop = compileBound(program, expression, frame);
+      if (loop.domain !== undefined && isLazyEmptySet(loop.domain)) throw UNSUPPORTED;
       const type: Type = { kind: "Set", element: loop.element };
       const result = getName(program, "r");
       const element = getName(program, "e");
