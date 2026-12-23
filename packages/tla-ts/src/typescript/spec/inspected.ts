@@ -1,6 +1,7 @@
 import { foldNames } from "./library";
 
-export const INSPECTED_TEXT = foldNames(String.raw`ShortEscapes == (8 :> "b") @@ (9 :> "t") @@ (10 :> "n") @@ (12 :> "f") @@ (13 :> "r") @@ (39 :> "'") @@ (92 :> "\\")
+export const INSPECTED_TEXT =
+  foldNames(String.raw`ShortEscapes == (8 :> "b") @@ (9 :> "t") @@ (10 :> "n") @@ (12 :> "f") @@ (13 :> "r") @@ (39 :> "'") @@ (92 :> "\\")
 EscapedUnits == 0..31 \cup 127..159 \cup {39, 92}
 RECURSIVE EscapedText(_, _)
 EscapedText(units, escaped) ==
