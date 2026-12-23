@@ -18,9 +18,15 @@ describe("prove runs several provers at once", () => {
   it.each([2, 3])(
     "proves HourClock with %i workers as with one, reporting in order",
     async (workers) => {
-      const sequential = await tlaTs.prove({ source: SOURCE, loadModule, workers: 1 });
+      const sequential = await tlaTs.prove({
+        cache: false,
+        source: SOURCE,
+        loadModule,
+        workers: 1,
+      });
       const reported: number[] = [];
       const result = await tlaTs.prove({
+        cache: false,
         source: SOURCE,
         loadModule,
         workers,
@@ -40,6 +46,7 @@ describe("prove runs several provers at once", () => {
     ].join("\n");
     const reported: number[] = [];
     const result = await tlaTs.prove({
+      cache: false,
       source,
       workers: 2,
       onObligation: (obligation) => reported.push(obligation.id),
@@ -53,6 +60,7 @@ describe("prove runs several provers at once", () => {
   it("stops when its signal aborts", async () => {
     const controller = new AbortController();
     const proving = tlaTs.prove({
+      cache: false,
       source: SOURCE,
       loadModule,
       workers: 2,
@@ -66,6 +74,6 @@ describe("prove runs several provers at once", () => {
 it("rejects an already cancelled proof", async () => {
   const signal = AbortSignal.abort(new Error("cancelled"));
   await expect(
-    tlaTs.prove({ source: "---- MODULE M ----\nTHEOREM TRUE OBVIOUS\n====", signal }),
+    tlaTs.prove({ cache: false, source: "---- MODULE M ----\nTHEOREM TRUE OBVIOUS\n====", signal }),
   ).rejects.toBe(signal.reason);
 });

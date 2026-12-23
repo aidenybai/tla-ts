@@ -90,6 +90,8 @@ export interface ProveOptions {
   workers?: number;
   /** The provers to try in order on a step that names none, or "tlapm" to hand the whole module to an installed tlapm. The default is tlapm's: SMT, Zenon, then Isabelle. */
   backends?: "tlapm" | readonly (Backend | BackendLimit)[];
+  /** The directory that keeps each prover's results for the next run, or false to prove every obligation again. The default is .tla-proofs. */
+  cache?: string | false;
 }
 
 export type ProofAttempt =
@@ -108,6 +110,7 @@ export type ProofAttempt =
   | { kind: "unavailable"; method: Method; warning: string; shipped: string }
   | { kind: "skipped"; method: Method; reason: string }
   | { kind: "missing"; method: Method; reason: string; hint: string }
+  | { kind: "cached"; method: Method; isProved: boolean; reason?: string }
   | { kind: "stored"; method: Method; isLegacy: boolean; isProved: boolean; reason?: string }
   | { kind: "reused"; method: Method; isProved: boolean; reason?: string; shipped?: string };
 
@@ -142,6 +145,7 @@ interface MethodFailure {
 interface Attempted {
   attempt?: ProofAttempt;
   failure?: MethodFailure;
+  isRepeatable?: boolean;
 }
 
 interface Spare {
@@ -163,6 +167,7 @@ interface ProveRun {
   lastByFingerprint: Map<string, number>;
   solving: Solving | undefined;
   slots: ReturnType<typeof createSlots>;
+  cache: ReturnType<typeof import("./proof-cache").openProofCache> | undefined;
   settings: ProverSettings;
 }
 
@@ -500,6 +505,7 @@ const attemptMethod = async (
           : decision.timeUsedMs < timeLimitMs && { note: encoder.getNote?.(decision) }),
         errorOutput: decision.errorOutput,
       },
+      isRepeatable: decision.isRepeatable,
       ...(!isProved && {
         failure: {
           reason: `${method.prover} ${decision.failure ?? `answered ${decision.verdict}`}`,
@@ -543,6 +549,19 @@ const proveWithBackends = async (
     obligation: makeProofObligation(obligation, { status: "proved" as const, prover }),
     attempts,
   });
+  const findCached = (method: Method): ProofAttempt | undefined => {
+    const found =
+      run.cache?.find(fingerprint.key, method) ??
+      (fingerprint.failureKey ? run.cache?.find(fingerprint.failureKey, method) : undefined);
+    return (
+      found && {
+        kind: "cached",
+        method,
+        isProved: found.failure === undefined,
+        reason: found.failure,
+      }
+    );
+  };
   const getPrior = (method: Method) => {
     if (!run.isFingerprinted(obligation)) {
       run.results.delete(fingerprint.key);
@@ -560,7 +579,7 @@ const proveWithBackends = async (
         (fingerprint.legacyResults === "failures" && prior.isProved))
     )
       return undefined;
-    return prior && prior.method.tactic === method.tactic ? prior : undefined;
+    return prior && prior.method.tactic === method.tactic ? prior : findCached(method);
   };
   const reuse = (prior: ProofAttempt, shipped = "shipped" in prior ? prior.shipped : undefined) =>
     attempts.push({
@@ -678,7 +697,10 @@ const proveWithBackends = async (
       if (prior && getBudget(prior.method) >= getBudget(method)) {
         reuse(prior);
         failures.push({
-          reason: `${method.prover} failed on an obligation with the same fingerprint`,
+          reason:
+            prior.kind === "cached"
+              ? `${prior.reason} on an earlier run`
+              : `${method.prover} failed on an obligation with the same fingerprint`,
           isDecided: true,
         });
         continue;
@@ -690,6 +712,8 @@ const proveWithBackends = async (
       const spare = spares.get(method);
       if (spare) freeSlot(spare);
       const attempted = await (spare?.attempting ?? attempt(method, solving));
+      if (attempted.attempt && attempted.isRepeatable)
+        run.cache?.add(getResultKey(attempted.attempt), method, attempted.failure?.reason);
       if (attempted.attempt) {
         if (STORED_ATTEMPTS.has(attempted.attempt.kind)) record(attempted.attempt);
         else attempts.push(attempted.attempt);
@@ -749,6 +773,7 @@ interface ObligationsOptions extends Partial<ProverSettings> {
   results?: Map<string, Map<string, ProofAttempt>>;
   isFingerprinted?: (obligation: PrintedObligation) => boolean;
   isProving?: boolean;
+  cacheDirectory?: string;
 }
 
 export const proveObligations = async (
@@ -771,6 +796,10 @@ export const proveObligations = async (
     results: options.results ?? new Map(),
     isFingerprinted: options.isFingerprinted ?? (() => true),
     solving,
+    cache:
+      solving && options.cacheDirectory !== undefined
+        ? (await import("./proof-cache")).openProofCache(options.cacheDirectory, solving.solvers)
+        : undefined,
     slots: createSlots(solving?.workers ?? 1),
     lastByFingerprint: new Map(),
     settings: {
@@ -877,6 +906,7 @@ export const prove = async (options: ProveOptions): Promise<ProveResult> => {
     defaultMethods,
     workers: options.workers,
     signal: options.signal,
+    cacheDirectory: options.cache === false ? undefined : (options.cache ?? ".tla-proofs"),
     onReport: (report) => options.onObligation?.(report.obligation),
   });
   return { obligations: reports.map((report) => report.obligation), ...counts };

@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { once } from "node:events";
 import {
   chmodSync,
   existsSync,
@@ -18,10 +19,10 @@ import { runPipeline } from "../../src/prover/run-process";
 
 const proveTheorem = async (
   theorem: string,
-  options: Pick<ProveOptions, "backends" | "workers"> = {},
+  options: Pick<ProveOptions, "backends" | "workers" | "cache"> = {},
 ) => {
   const source = `---- MODULE M ----\nEXTENDS Naturals, TLAPS\nVARIABLE x\n${theorem}\n====\n`;
-  const result = await prove({ source, ...options });
+  const result = await prove({ source, cache: false, ...options });
   return result.obligations.filter((obligation) => obligation.status !== "trivial");
 };
 
@@ -452,5 +453,88 @@ describe("runPipeline controls the processes it starts", () => {
   it("survives a command that stops before it reads its input", async () => {
     const result = await runPipeline([run("yes | head -c 1000000"), run("echo done")], {});
     expect(result.output).toBe("done\n");
+  });
+});
+
+describe("prove keeps results for the next run", () => {
+  const HARD = "THEOREM x = 1 OBVIOUS";
+
+  const useZ3 = (script: string) => {
+    const directory = useScripts({ z3: `echo run >> "$(dirname "$0")/runs"; ${script}` });
+    const runs = join(directory, "runs");
+    return {
+      directory,
+      cache: join(directory, "cache"),
+      countRuns: () => (existsSync(runs) ? readFileSync(runs, "utf8").split("\n").length - 1 : 0),
+    };
+  };
+
+  const proveHard = (cache: string | false, timeLimitMs = 1000) =>
+    proveTheorem(HARD, { backends: [{ name: "z3", timeLimitMs }], cache });
+
+  it("doesn't ask again about what it proved", async () => {
+    const z3 = useZ3("echo unsat");
+    for (let run = 0; run < 2; run++)
+      expect(await proveHard(z3.cache)).toMatchObject([{ status: "proved", prover: "z3" }]);
+    expect(z3.countRuns()).toBe(1);
+  });
+
+  it("asks again about a failure only when it has more time", async () => {
+    const z3 = useZ3("exec sleep 60");
+    expect(await proveHard(z3.cache, 100)).toMatchObject([
+      { status: "failed", reason: "z3 timed out after 0.1 s" },
+    ]);
+    expect(await proveHard(z3.cache, 100)).toMatchObject([
+      { status: "failed", reason: "z3 timed out after 0.1 s on an earlier run" },
+    ]);
+    expect(await proveHard(z3.cache, 200)).toMatchObject([
+      { status: "failed", reason: "z3 timed out after 0.2 s" },
+    ]);
+    expect(z3.countRuns()).toBe(2);
+  });
+
+  it("asks again when the solver has changed", async () => {
+    const z3 = useZ3("echo unsat");
+    await proveHard(z3.cache);
+    writeFileSync(join(z3.directory, "z3"), "#!/bin/sh\necho unknown\n");
+    expect(await proveHard(z3.cache)).toMatchObject([
+      { status: "failed", reason: "z3 answered unknown" },
+    ]);
+  });
+
+  it("doesn't keep the failure of a solver that crashed", async () => {
+    const z3 = useZ3("kill -9 $$");
+    for (let run = 0; run < 2; run++)
+      expect(await proveHard(z3.cache)).toMatchObject([
+        { status: "failed", reason: "z3 was killed by SIGKILL" },
+      ]);
+    expect(z3.countRuns()).toBe(2);
+  });
+
+  it("ignores the lines of a damaged cache", async () => {
+    const z3 = useZ3("echo unknown");
+    await proveHard(z3.cache);
+    const path = join(z3.cache, "results");
+    const line = readFileSync(path, "utf8").trim();
+    writeFileSync(
+      path,
+      `\u0000\ufffd\n${line.slice(0, 64)} prove\n${line.slice(0, 63)} proved\n${line.slice(0, 40)}`,
+    );
+    expect(await proveHard(z3.cache)).toMatchObject([
+      { status: "failed", reason: "z3 answered unknown" },
+    ]);
+    expect(await proveHard(z3.cache)).toMatchObject([
+      { status: "failed", reason: "z3 answered unknown on an earlier run" },
+    ]);
+  });
+
+  it("proves without a cache it can't write", async () => {
+    const z3 = useZ3("echo unsat");
+    writeFileSync(z3.cache, "");
+    const warning = once(process, "warning");
+    expect(await proveHard(z3.cache)).toMatchObject([{ status: "proved" }]);
+    expect(await warning).toMatchObject([
+      { message: `tla-ts can't write ${join(z3.cache, "results")}: EEXIST` },
+    ]);
   });
 });

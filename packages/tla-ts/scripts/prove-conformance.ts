@@ -107,7 +107,12 @@ const getBackend = (
 const proveModule = async (record: ModuleProofRecord): Promise<Result[]> => {
   const path = join(CORPORA_DIRECTORY, record.id);
   const proved = await tlaTs
-    .prove({ source: readFileSync(path, "utf8"), loadModule: getModuleLoader(path), workers: 1 })
+    .prove({
+      cache: false,
+      source: readFileSync(path, "utf8"),
+      loadModule: getModuleLoader(path),
+      workers: 1,
+    })
     .then(
       (result) => result.obligations,
       (error: unknown) => {

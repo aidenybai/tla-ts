@@ -20,6 +20,7 @@ export interface Decision {
   output: string;
   errorOutput: string;
   failure?: string;
+  isRepeatable: boolean;
   timeUsedMs: number;
 }
 

@@ -84,6 +84,7 @@ export const startSolving = (options: SolvingOptions) => {
         : verdict === "unknown" && result.failure !== undefined
           ? describeFailure(result)
           : undefined,
+      isRepeatable: result.isTimedOut || !result.isTruncated,
       timeUsedMs: result.isTimedOut
         ? Math.max(result.timeUsedMs, request.timeLimitMs)
         : result.timeUsedMs,

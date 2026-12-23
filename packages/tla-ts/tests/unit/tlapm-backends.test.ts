@@ -105,7 +105,7 @@ const runUntilSolving = async (directory: string, args: string[]) => {
 };
 
 const PROVING_SCRIPT = `import { prove } from ${JSON.stringify(pathToFileURL(DIST_INDEX).href)};
-await prove({ source: "---- MODULE M ----\\nTHEOREM TRUE => FALSE OBVIOUS\\n====", backends: ["z3"] });`;
+await prove({ cache: false, source: "---- MODULE M ----\\nTHEOREM TRUE => FALSE OBVIOUS\\n====", backends: ["z3"] });`;
 
 it.each([
   ["tla tlapm", [DIST_CLI, "tlapm", "--method", "z3", "M.tla"]],
