@@ -168,7 +168,9 @@ ProxyGet(s, v, k, receiver) ==
   LET handler == O(s, v).slots.handler
       target == O(s, v).slots.target
       trap == ProxyTrap(s, v, SV("get"))
-  IN IF IsAbrupt(trap) THEN trap
+      held == OrdinaryGetOwnProperty(O(s, v), k)
+  IN IF HostIsPrivate(k) THEN Ok(s, IF held = Absent THEN Undefined ELSE held.value)
+     ELSE IF IsAbrupt(trap) THEN trap
      ELSE IF Val(trap) = Undefined THEN GetV(trap.s, target, k, receiver)
      ELSE LET r == Call(trap.s, Val(trap), handler, <<target, k, receiver>>) IN
      IF IsAbrupt(r) THEN r
@@ -186,7 +188,8 @@ ProxySet(s, v, k, value, receiver) ==
   LET handler == O(s, v).slots.handler
       target == O(s, v).slots.target
       trap == ProxyTrap(s, v, SV("set"))
-  IN IF IsAbrupt(trap) THEN trap
+  IN IF HostIsPrivate(k) THEN Ok(SetO(s, v, PutProp(O(s, v), k, DataDesc(value, TRUE, TRUE, TRUE))), True)
+     ELSE IF IsAbrupt(trap) THEN trap
      ELSE IF Val(trap) = Undefined THEN SetV(trap.s, target, k, value, receiver)
      ELSE LET r == Call(trap.s, Val(trap), handler, <<target, k, value, receiver>>) IN
      IF IsAbrupt(r) THEN r

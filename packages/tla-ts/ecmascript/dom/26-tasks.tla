@@ -75,7 +75,7 @@ WebRunJobs(s) ==
              [] OTHER ->
                   LET handler == IF job.kind = "reaction" THEN job.reaction.handler ELSE job.then
                       s2 == IF handler = Empty THEN s1 ELSE SetWebState(s1, [scriptPage |-> WebPageOfCallback(s1, handler)])
-                      ran == RunJob(WebContinue(s2, IF job.kind = "reaction" THEN job.reaction ELSE job), job)
+                      ran == WebRunJob(WebContinue(s2, IF job.kind = "reaction" THEN job.reaction ELSE job), job)
                   IN [ran EXCEPT !.s = WebContinue(IF handler = Empty THEN @ ELSE SetWebState(@, [scriptPage |-> WebState(s1).scriptPage]), s1)]
   IN WebRunJobs(IF r.c.type = "throw" THEN WebReportFor(r.s, IF job.kind = "microtask" THEN job.callback ELSE Null, r.c.value) ELSE r.s)
 \* The continuation state (§8.1.6.4.2), which a promise's jobs take from the script that asked for them. The compiled
@@ -267,7 +267,7 @@ WebRunTasks(s) ==
 \* The frames of an error's stack, which no standard gives: V8's for the script that ran, without the
 \* page's own built-ins or the async frames below a job.
 WebBottomFrames(s, t, pos, r) == IF pos = <<>> THEN r ELSE VisitFrame(s, t, [kind |-> "top", pos |-> pos], r)
-WebWalkUnshown(s, t, e, r) == WalkFrames(s, t, e.next, e.site, r)
+WebWalkUnshown(s, t, e, pos, r) == WalkFrames(s, t, e.next, e.site, r)
 WebUnknownStackName(message) == <<>>
 \* The first line of a stack, which the realm that made the error writes.
 WebStackHeader(s, error, t) ==
@@ -276,3 +276,4 @@ WebStackHeader(s, error, t) ==
         IF IsAbrupt(prepare) THEN prepare
         ELSE IF IsCallable(prepare.s, Val(prepare)) THEN WebStopWhere("a program's Error.prepareStackTrace") ELSE ErrorBuiltin(prepare.s, Undefined, "toString", error, <<>>, Undefined)
   IN WebInPage(s, t.realm, Write)
+WebRunJob(s, job) == RunJob(s, job)

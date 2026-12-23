@@ -124,6 +124,12 @@
     "paths": ["harness", "test"]
   },
   {
+    "name": "node",
+    "repository": "https://github.com/nodejs/node.git",
+    "commit": "941629326e97614302fbb7094fc4881da338ca26",
+    "paths": ["test"]
+  },
+  {
     "name": "wpt",
     "repository": "https://github.com/web-platform-tests/wpt.git",
     "commit": "cf8acb0d97d60d53f6d47e0a6bee2570c3fb23b4",

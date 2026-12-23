@@ -5930,7 +5930,7 @@ interface SourceOptions {
 
 const MOST_LEARNED_HOST_KEYS = 20_000;
 
-const isHostKey = (key: Value) => {
+export const isHostKey = (key: Value) => {
   const kind = getSequenceElements(key)?.[0];
   return kind === "intl" || kind === "locale";
 };
@@ -7568,12 +7568,23 @@ export const compileToJsTla = (
             ? []
             : ["CONSTANT RandomCall <- WebRandom"]),
           "CONSTANT HostLoadModuleFrom <- WebLoadImported",
-          ...(viewed.has("ImportMeta") ? ["CONSTANT ImportMeta <- WebImportMeta"] : []),
+          ...(viewed.has("ImportMeta")
+            ? [
+                `CONSTANT ImportMeta <- ${model.web?.page.node === undefined ? "Web" : "Node"}ImportMeta`,
+              ]
+            : []),
           "CONSTANT WebResource <- PageResource",
           "CONSTANT WebServed <- PageServed",
           ...(model.web?.page.server === undefined ? [] : ["CONSTANT WebAnswer <- PageAnswer"]),
+          ...(model.web?.page.node === undefined
+            ? []
+            : [
+                "CONSTANT NodeProgram <- PageProgram",
+                "CONSTANT WebParseScript <- PageParseScript",
+                "CONSTANT NodeModuleFile <- PageModuleFile",
+              ]),
           "CONSTANT BottomFrames <- WebBottomFrames",
-          "CONSTANT WalkUnshown <- WebWalkUnshown",
+          `CONSTANT WalkUnshown <- ${model.web?.page.node === undefined ? "Web" : "Node"}WalkUnshown`,
           "CONSTANT UnknownStackName <- WebUnknownStackName",
           ...(viewed.has("StackHeader") ? ["CONSTANT StackHeader <- WebStackHeader"] : []),
         ]

@@ -760,6 +760,14 @@ export const getAgentDefinitions = (
     ...(isPage
       ? [
           {
+            name: "PageParseScript",
+            arity: 2,
+            text: `PageParseScript(s, source) ==
+  LET key == [goal |-> "agent", source |-> source] IN
+  IF key \\notin DOMAIN AgentParses THEN ${getAgentMiss("a script")}
+  ELSE IF ~AgentParses[key].ok THEN ThrowError(s, "SyntaxError") ELSE Ok(s, Undefined)`,
+          },
+          {
             name: "PageModuleNode",
             arity: 1,
             text: `PageModuleNode(code) ==\n  ${
@@ -767,6 +775,11 @@ export const getAgentDefinitions = (
                 ? `Assert(FALSE, "tla-ts can't load a module that the page doesn't compile")`
                 : `CASE ${modules.map((entry, index) => `code = ${index + 1} -> ${entry.name}`).join("\n    [] ")}`
             }`,
+          },
+          {
+            name: "PageModuleFile",
+            arity: 1,
+            text: `PageModuleFile(source) == <<${modules.map((entry) => entry.fileId).join(", ")}>>[AgentParses[[goal |-> "module", source |-> source]].code]`,
           },
           {
             name: "PageParseModule",

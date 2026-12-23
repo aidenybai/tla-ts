@@ -68,8 +68,11 @@ WebExoticSetProto(s, v, proto) ==
       isFixed == IF "isWindowProperties" \in DOMAIN O(s, v).slots THEN TRUE ELSE O(s, v).slots.iface \in {"Window", "Location"}
   IN IF SameValue(proto, Val(now)) THEN Ok(s, True) ELSE IF isFixed \/ ~O(s, v).ext THEN Ok(s, False)
      ELSE IF PrototypeChainHas(s, proto, v) THEN Ok(s, False) ELSE Ok(SetO(s, v, [O(s, v) EXCEPT !.proto = proto]), True)
+\* An exotic object of a host's own.
+WebHostedExotic(s, m, this, args) == Assert(FALSE, "tla-ts can't use a host's exotic object without the host")
 WebExoticBuiltin(s, f, m, this, args, nt) ==
   CASE m = "setProto" -> WebExoticSetProto(s, this, args[1])
+    [] "isHosted" \in DOMAIN O(s, this).slots -> WebHostedExotic(s, m, this, args)
     [] "isWindowProperties" \in DOMAIN O(s, this).slots ->
          CASE m = "getOwn" -> WebWindowGetOwn(s, this, args[1])
            [] m = "keys" -> Ok(s, OwnKeysOf(O(s, this)))

@@ -136,11 +136,6 @@ const EXTENSION_TEXTS = [
   ["ESNative", NATIVE_MODULE],
 ] as const;
 
-const WEB_PROGRAM = EMPTY_PROGRAM.replace(
-  "EXTENDS ESRuntime",
-  "EXTENDS ESRuntime, ESDom, ESWorker",
-);
-
 const REALM_ROOTS = ["InitialState", "Intrinsics", "RealmProperties", "IntrinsicIndex"];
 
 const prepare = (name: string, text: string): PreparedModule => {
@@ -285,23 +280,30 @@ export interface WebRuntime {
   modules: PreparedModule[];
 }
 
-export interface WebSources {
-  dom: string;
-  worker: string;
-  /** What the worker module puts in the place of the DOM module's operators, as lines of a TLC config file. */
-  workerConfig: string;
+export interface WebLayer {
+  name: string;
+  source: string;
 }
 
+export interface WebSources {
+  /** The modules above JS.tla, each of which extends the one before it. */
+  layers: readonly WebLayer[];
+  /** What the later modules put in the place of the operators of the modules before them, as lines of a TLC config file. */
+  config: string;
+}
+
+/** The module that a program extends for a layer such as DOM. */
+export const getLayerModule = (name: string) => `ES${name[0]}${name.slice(1).toLowerCase()}`;
+
 export const prepareWeb = (given: WebSources, runtime: JsTlaRuntime): WebRuntime => {
-  const sources = [given.dom, given.worker].map((source) =>
-    source
-      .replace("MODULE DOM ", "MODULE ESDom ")
-      .replace("MODULE Worker ", "MODULE ESWorker ")
-      .replace("EXTENDS JS\n", "EXTENDS ESRuntime\n")
-      .replace("EXTENDS DOM\n", "EXTENDS ESDom\n"),
+  const names = given.layers.map((layer) => getLayerModule(layer.name));
+  const sources = given.layers.map((layer, index) =>
+    layer.source
+      .replace(`MODULE ${layer.name} `, `MODULE ${names[index]} `)
+      .replace(/^EXTENDS \w+\n/m, `EXTENDS ${index === 0 ? "ESRuntime" : names[index - 1]}\n`),
   );
-  const [dom, worker] = sources.map(foldNames);
-  const text = `${dom}\n${worker}`;
+  const texts = sources.map(foldNames);
+  const text = texts.join("\n");
   return {
     library: {
       families: [...text.matchAll(/^(Web\w+)Builtin\(s, f, m,/gm)].map((match) => match[1]),
@@ -312,17 +314,14 @@ export const prepareWeb = (given: WebSources, runtime: JsTlaRuntime): WebRuntime
           ),
         ),
       ],
-      config: given.workerConfig.trim().split("\n"),
+      config: given.config.trim().split("\n"),
     },
     text,
     modules: prepareModules(
-      [
-        ["ESDom", dom],
-        ["ESWorker", worker],
-      ],
+      texts.map((moduleText, index) => [names[index], moduleText]),
       runtime.whole,
-      WEB_PROGRAM,
-      given.workerConfig,
+      EMPTY_PROGRAM.replace("EXTENDS ESRuntime", `EXTENDS ESRuntime, ${names.join(", ")}`),
+      given.config,
     ),
   };
 };

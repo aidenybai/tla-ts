@@ -1,0 +1,489 @@
+import ts from "@typescript/typescript6";
+import { fork } from "node:child_process";
+import { once } from "node:events";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { join, posix, relative } from "node:path";
+import { TlaTypeScriptError } from "../src/errors";
+import { check } from "../src/parallel";
+import { compileToJsTla, isHostKey, type JsTlaSpec } from "../src/typescript/spec/compile";
+import { getLearnedSource, type LearnedSource } from "../src/typescript/spec/eval-code";
+import { foldNames } from "../src/typescript/spec/library";
+import type { Value } from "../src/values";
+import type { Page, PageResource, ProgramFile } from "../src/typescript/spec/page";
+import { getScriptSteps, prepareRuntime, prepareWeb } from "../src/typescript/spec/prepare";
+import {
+  CONFORMANCE_DIRECTORY,
+  CORPORA_DIRECTORY,
+  getOption,
+  listFiles,
+  sortById,
+  writeLines,
+} from "./corpora";
+import { ScriptUsageError } from "./errors";
+import type { NodeInventory } from "./node-bindings";
+import { ECMASCRIPT_DIRECTORY } from "./tla-modules";
+
+interface NodeExit {
+  kind: "exited";
+  id: string;
+  code: number;
+  out: string;
+  err: string;
+}
+
+interface NodeStop {
+  kind: "stopped";
+  id: string;
+  reason: string;
+}
+
+type NodeRun = NodeExit | NodeStop;
+
+interface NodeTest {
+  id: string;
+  library: readonly string[];
+}
+
+interface NodeResult {
+  run: NodeRun;
+  library: readonly string[];
+}
+
+interface NodeRecord {
+  id: string;
+  outcome: "passed" | "failed" | "stopped";
+  detail?: string;
+}
+
+const REPORT_STEPS = foldNames(
+  getScriptSteps("PrintT([report |-> ApplyTo(LAMBDA t : NodeReport(t.s), r)])").replaceAll(
+    "InitialState",
+    "NodeInitialState",
+  ),
+);
+const EXPECTED_PATH = join(CONFORMANCE_DIRECTORY, "node.json");
+const PROGRAM_ROOT = "/node/test";
+
+const root = getOption("--node") ?? join(CORPORA_DIRECTORY, "node");
+if (!existsSync(join(root, "test/common/index.js"))) {
+  throw new ScriptUsageError(
+    `${root} has no Node.js tests; run pnpm conformance:fetch, or name a checkout with --node`,
+  );
+}
+const inventory: NodeInventory = JSON.parse(
+  readFileSync(join(ECMASCRIPT_DIRECTORY, "node/bindings.json"), "utf8"),
+);
+if (process.version !== inventory.version) {
+  throw new ScriptUsageError(
+    `The library that the tests run is that of Node.js ${inventory.version}, not ${process.version}`,
+  );
+}
+
+const library = new Map<string, string>(
+  Object.entries(Object(Reflect.apply(Reflect.get(process, "binding"), process, ["natives"]))),
+);
+const CONTEXT_PARAMETERS = "exports, primordials, privateSymbols, perIsolateSymbols";
+const LIBRARY_PARAMETERS = [
+  {
+    prefix: "internal/bootstrap/realm",
+    parameters: "process, getLinkedBinding, getInternalBinding, primordials",
+  },
+  { prefix: "internal/per_context/", parameters: CONTEXT_PARAMETERS },
+  { prefix: "internal/bootstrap/", parameters: "process, require, internalBinding, primordials" },
+  { prefix: "internal/main/", parameters: "process, require, internalBinding, primordials" },
+  { prefix: "", parameters: "exports, require, module, process, internalBinding, primordials" },
+];
+
+const wrapSource = (parameters: string, source: string) =>
+  `(function (${parameters}) {${source.replace(/^#!.*/, "")}\n})`;
+
+const getLibraryScript = (url: string): PageResource | undefined => {
+  const id = url.slice("node:".length);
+  const source = library.get(id);
+  const wrapper = LIBRARY_PARAMETERS.find((item) => id.startsWith(item.prefix));
+  return source === undefined || wrapper === undefined
+    ? undefined
+    : { url, type: "text/javascript", source: wrapSource(wrapper.parameters, source) };
+};
+
+const REQUIRE_PATTERN = /^(?:const |let |\}).*= require\('([^']+)'\)/gm;
+const getRequiredScripts = (url: string) => {
+  const source = library.get(url.slice("node:".length)) ?? "";
+  return [...source.matchAll(REQUIRE_PATTERN)].map((match) =>
+    match[1].startsWith("node:") ? match[1] : `node:${match[1]}`,
+  );
+};
+const STARTING_SCRIPTS = [
+  "internal/per_context/primordials",
+  "internal/per_context/domexception",
+  "internal/per_context/messageport",
+  "internal/bootstrap/realm",
+  "internal/bootstrap/node",
+  "internal/bootstrap/web/exposed-wildcard",
+  "internal/bootstrap/web/exposed-window-or-worker",
+  "internal/bootstrap/switches/is_main_thread",
+  "internal/bootstrap/switches/does_own_process_state",
+  "internal/main/run_main_module",
+  "assert",
+  "internal/process/execution",
+  "internal/modules/helpers",
+  "internal/console/global",
+  "internal/util/inspector",
+  "internal/modules/cjs/loader",
+  "internal/modules/esm/utils",
+  "internal/inspector_async_hook",
+  "internal/modules/run_main",
+  "internal/modules/esm/get_format",
+  "internal/fs/sync_write_stream",
+  "internal/streams/readable",
+  "internal/streams/writable",
+  "net",
+  "internal/streams/duplex",
+  "worker_threads",
+  "child_process",
+  "url",
+  "cluster",
+  "internal/cluster/primary",
+  "internal/abort_controller",
+  "internal/navigator",
+  "perf_hooks",
+  "internal/webstreams/readablestream",
+  "internal/webstreams/transformstream",
+  "internal/webstreams/queuingstrategies",
+  "internal/webstreams/encoding",
+  "internal/webstreams/compression",
+  "internal/webstorage",
+  "internal/crypto/webcrypto",
+];
+
+const getHostPath = (path: string) => join(root, "test", path.slice(PROGRAM_ROOT.length));
+
+const getUserScript = (url: string): PageResource | undefined => {
+  const file = getHostPath(url.slice("code:".length));
+  return existsSync(file)
+    ? {
+        url,
+        type: "text/javascript",
+        source: wrapSource(
+          "exports, require, module, __filename, __dirname",
+          readFileSync(file, "utf8"),
+        ),
+      }
+    : undefined;
+};
+
+const REQUIRED_PATTERN = /\brequire\(\s*['"]([^'"]+)['"]\s*\)/g;
+const getRequiredModules = (path: string, found: Set<string>) => {
+  const url = `code:${path}`;
+  if (found.has(url) || !path.endsWith(".js")) return found;
+  found.add(url);
+  for (const match of readFileSync(getHostPath(path), "utf8").matchAll(REQUIRED_PATTERN)) {
+    const name = match[1];
+    if (!name.startsWith(".")) {
+      const id = name.replace(/^node:/, "");
+      if (library.has(id)) found.add(`node:${id}`);
+      continue;
+    }
+    const file = posix.resolve(posix.dirname(path), name);
+    const module = [file, `${file}.js`].find(
+      (candidate) =>
+        existsSync(getHostPath(candidate)) && statSync(getHostPath(candidate)).isFile(),
+    );
+    if (module !== undefined) getRequiredModules(module, found);
+  }
+  return found;
+};
+
+const MOST_SCRIPT_TEXTS = 40;
+const getScriptTexts = (source: string): LearnedSource[] => {
+  if (!/\bvm\b/.test(source)) return [];
+  const texts = new Set<string>();
+  const visit = (node: ts.Node) => {
+    if (ts.isStringLiteralLike(node) && !ts.isImportDeclaration(node.parent)) texts.add(node.text);
+    ts.forEachChild(node, visit);
+  };
+  visit(ts.createSourceFile("test.js", source, ts.ScriptTarget.Latest, true));
+  return [...texts]
+    .filter(
+      (text) =>
+        /[=(;{.+]|^\w+$/.test(text) &&
+        !/^\.|^node:/.test(text) &&
+        ts.transpileModule(text, { reportDiagnostics: true }).diagnostics?.length === 0,
+    )
+    .slice(0, MOST_SCRIPT_TEXTS)
+    .flatMap((text) =>
+      (/\bSourceTextModule\b/.test(source) ? [false, true] : [false]).map((isModule) => ({
+        kind: "agent",
+        source: text,
+        isModule,
+      })),
+    );
+};
+
+const getProgramFile = (path: string): ProgramFile => {
+  const file = getHostPath(path);
+  return statSync(file).isDirectory()
+    ? {
+        path,
+        source: readdirSync(file, { withFileTypes: true }).map((entry) =>
+          entry.isDirectory() ? `${entry.name}/` : entry.name,
+        ),
+      }
+    : { path, source: readFileSync(file) };
+};
+
+const getFlags = (source: string) =>
+  [...source.slice(0, 1500).matchAll(/^\/\/ Flags:\s+(--.*)$/gm)].flatMap((match) =>
+    match[1].split(/\s+/).filter(Boolean),
+  );
+
+const getEnvironment = (source: string) =>
+  [...source.slice(0, 1500).matchAll(/^\/\/ Env:\s+(.*)$/gm)].flatMap((match) =>
+    match[1]
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((pair): [string, string] => {
+        const separator = pair.indexOf("=");
+        return [pair.slice(0, separator), pair.slice(separator + 1)];
+      }),
+  );
+
+const getPrintedText = (printed: string) =>
+  Buffer.from((printed.match(/\d+/g) ?? []).map(Number)).toString("utf8");
+
+const createRunner = () => {
+  const runtime = prepareRuntime(ECMASCRIPT_DIRECTORY);
+  const readModule = (name: string) => readFileSync(join(ECMASCRIPT_DIRECTORY, name), "utf8");
+  const web = prepareWeb(
+    {
+      layers: ["DOM", "Worker", "Node"].map((name) => ({
+        name,
+        source: readModule(`${name}.tla`),
+      })),
+      config: `${readModule("Worker.cfg")}${readModule("Node.cfg")}`,
+    },
+    runtime,
+  );
+  let startingKeys: Value[] | undefined;
+  let isAccepted: boolean | undefined;
+  const addWeb = (spec: JsTlaSpec, learned: LearnedSource[]): JsTlaSpec => ({
+    ...spec,
+    preparedModules: [...spec.preparedModules, ...web.modules],
+    learnKeys: (keys) => {
+      const hostKeys = keys.filter((key) => key !== undefined && isHostKey(key));
+      if (hostKeys.length > 0) startingKeys ??= hostKeys;
+      for (const key of keys) {
+        if (key === undefined || !isHostKey(key)) learned.push(getLearnedSource(key));
+      }
+      return addWeb(spec.learnKeys(keys), learned);
+    },
+  });
+  const scripts = new Map<string, PageResource>();
+  const learnScript = (url: string) => {
+    if (scripts.has(url)) return true;
+    const script = url.startsWith("node:") ? getLibraryScript(url) : getUserScript(url);
+    if (script === undefined) return false;
+    scripts.set(url, script);
+    for (const required of getRequiredScripts(url)) learnScript(required);
+    return true;
+  };
+  for (const id of STARTING_SCRIPTS) learnScript(`node:${id}`);
+  const runProgram = async (
+    id: string,
+    files: Map<string, ProgramFile>,
+    known: Set<string>,
+    learned: LearnedSource[],
+  ): Promise<NodeRun> => {
+    const path = `${PROGRAM_ROOT}/${id}`;
+    const source = readFileSync(getHostPath(path), "utf8");
+    const page: Page = {
+      url: `file://${path}`,
+      source: path,
+      resources: [...scripts.values()].filter(
+        (script) => script.url.startsWith("node:") || known.has(script.url),
+      ),
+      timeOrigin: Date.UTC(2026, 0, 1),
+      randomSeed: 1,
+      node: {
+        flags: getFlags(source),
+        args: [],
+        env: [
+          ["PATH", "/usr/local/bin:/usr/bin:/bin"],
+          ["HOME", "/Users/node"],
+          ["NODE_TEST_DIR", "/node/test"],
+          ["TEST_THREAD_ID", "0"],
+          ...getEnvironment(source),
+        ],
+        directory: "/node",
+        files: [...files.values()],
+        lazyRoot: PROGRAM_ROOT,
+      },
+    };
+    const prints: string[] = [];
+    let reason = "no report";
+    try {
+      const spec = compileToJsTla("", "page.js", runtime, {
+        isModule: false,
+        learned: [...learned],
+        learnedHost: startingKeys,
+        model: {
+          steps: REPORT_STEPS,
+          entries: [],
+          extensions: web.modules.map((prepared) => prepared.name),
+          reads: web.text,
+          web: { ...web.library, page },
+        },
+      });
+      const result = await check({
+        ...addWeb(spec, learned),
+        isSanyAccepted: isAccepted,
+        onPrint: (text) => {
+          prints.push(text);
+          if (process.argv.includes("--show")) console.error(text.slice(0, 2000));
+        },
+      });
+      isAccepted = true;
+      reason = `${result.failure?.message ?? "no report"} ${prints.at(-1) ?? ""}`;
+    } catch (error) {
+      if (!(error instanceof TlaTypeScriptError)) throw error;
+      reason = error.message;
+    }
+    const printed = prints.find((text) => /^\[\s*report \|->/.test(text));
+    if (printed !== undefined) {
+      const getField = (name: string) =>
+        new RegExp(`\\b${name} \\|->\\s*(<<[^>]*>>|\\d+)`).exec(printed)?.[1] ?? "";
+      return {
+        kind: "exited",
+        id,
+        code: Number(getField("code")),
+        out: getPrintedText(getField("out")),
+        err: getPrintedText(getField("err")),
+      };
+    }
+    const missing = /a fetch of (\S+), which/.exec(reason)?.[1];
+    if (process.argv.includes("--show")) console.error(`${id} needs ${missing}`);
+    if (missing === undefined || known.has(missing)) return { kind: "stopped", id, reason };
+    known.add(missing);
+    if (!missing.startsWith("file:") && !learnScript(missing))
+      return { kind: "stopped", id, reason };
+    if (missing.startsWith("file:")) {
+      const file = missing.slice("file:".length);
+      files.set(file, getProgramFile(file));
+    }
+    return runProgram(id, files, known, learned);
+  };
+  return async (test: NodeTest): Promise<NodeResult> => {
+    for (const url of test.library) learnScript(url);
+    const required = getRequiredModules(
+      `${PROGRAM_ROOT}/${test.id}`,
+      getRequiredModules(`${PROGRAM_ROOT}/common/index.js`, new Set()),
+    );
+    const known = new Set([...required].filter((url) => url.startsWith("code:")));
+    const files = new Map<string, ProgramFile>();
+    for (const path of [
+      PROGRAM_ROOT,
+      `${PROGRAM_ROOT}/parallel`,
+      `${PROGRAM_ROOT}/common`,
+      `${PROGRAM_ROOT}/common/package.json`,
+      ...[...known].map((url) => url.slice("code:".length)),
+      `${PROGRAM_ROOT}/${test.id}`,
+    ]) {
+      files.set(path, getProgramFile(path));
+    }
+    for (const url of required) learnScript(url);
+    const learned = getScriptTexts(readFileSync(getHostPath(`${PROGRAM_ROOT}/${test.id}`), "utf8"));
+    const run = await runProgram(test.id, files, known, learned);
+    return { run, library: [...scripts.keys()].filter((url) => url.startsWith("node:")) };
+  };
+};
+
+const getRecord = (run: NodeRun): NodeRecord =>
+  run.kind === "stopped"
+    ? {
+        id: run.id,
+        outcome: "stopped",
+        detail:
+          /tla-ts can't [^"]*/.exec(run.reason.replaceAll(/\s+/g, " "))?.[0].trim() ??
+          run.reason.replaceAll(/\s+/g, " ").slice(0, 300).trim(),
+      }
+    : run.code === 0
+      ? { id: run.id, outcome: "passed" }
+      : {
+          id: run.id,
+          outcome: "failed",
+          detail: `exit ${run.code}: ${/^\w*Error.*$/m.exec(run.err)?.[0] ?? run.err.slice(0, 300)}`,
+        };
+
+const report = (run: NodeRun, record: NodeRecord) => {
+  console.log(`${record.outcome.toUpperCase()} ${record.id} ${record.detail ?? ""}`);
+  if (run.kind === "exited" && process.argv.includes("--show")) console.log(run.out, run.err);
+};
+
+const runWorker = async (queue: string[], needed: Set<string>, onRun: (run: NodeRun) => void) => {
+  const worker = fork(process.argv[1], [...process.argv.slice(2), "--worker"], {
+    env: { ...process.env, TLA_TS_NO_MODULE_UNITS: "1", TZ: "UTC" },
+  });
+  let current: string | undefined;
+  const sendNext = () => {
+    current = queue.shift();
+    if (current === undefined) worker.disconnect();
+    else worker.send({ id: current, library: [...needed] } satisfies NodeTest);
+  };
+  worker.on("message", (result: NodeResult) => {
+    for (const url of result.library) needed.add(url);
+    onRun(result.run);
+    sendNext();
+  });
+  sendNext();
+  const [code, signal] = await once(worker, "exit");
+  if (current !== undefined) {
+    onRun({ kind: "stopped", id: current, reason: `the worker died with ${signal ?? code}` });
+  }
+};
+
+if (process.argv.includes("--worker")) {
+  const runTest = createRunner();
+  process.on("message", (test: NodeTest) => {
+    void runTest(test).then((result) => process.send?.(result));
+  });
+} else {
+  const values = new Set([getOption("--node"), getOption("--jobs")]);
+  const prefixes = process.argv
+    .slice(2)
+    .filter((argument) => !argument.startsWith("--") && !values.has(argument));
+  const queue = listFiles(join(root, "test/parallel"))
+    .map((path) => relative(join(root, "test"), path))
+    .filter((id) => /^parallel\/test-[^/]*\.m?js$/.test(id))
+    .filter((id) => prefixes.length === 0 || prefixes.some((prefix) => id.startsWith(prefix)));
+  const records: NodeRecord[] = [];
+  const learned = new Set<string>();
+  await Promise.all(
+    Array.from({ length: Math.min(Number(getOption("--jobs") ?? 4), queue.length) }, async () => {
+      while (queue.length > 0) {
+        await runWorker(queue, learned, (run) => {
+          const record = getRecord(run);
+          records.push(record);
+          report(run, record);
+        });
+      }
+    }),
+  );
+  const count = (outcome: NodeRecord["outcome"]) =>
+    records.filter((record) => record.outcome === outcome).length;
+  console.log(
+    `${count("passed")} tests pass, ${count("failed")} fail and ${count("stopped")} stop`,
+  );
+  const known: NodeRecord[] = existsSync(EXPECTED_PATH)
+    ? JSON.parse(readFileSync(EXPECTED_PATH, "utf8"))
+    : [];
+  const expected = new Map(known.map((record) => [record.id, record]));
+  const worse = records.filter(
+    (record) => expected.get(record.id)?.outcome === "passed" && record.outcome !== "passed",
+  );
+  if (process.argv.includes("--record")) {
+    for (const record of records) expected.set(record.id, record);
+    writeLines(EXPECTED_PATH, sortById([...expected.values()]));
+  }
+  for (const record of worse) console.error(`WORSE ${record.id}`);
+  process.exitCode = worse.length > 0 ? 1 : 0;
+}

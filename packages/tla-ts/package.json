@@ -71,6 +71,7 @@
     "conformance:sany": "bun scripts/run.ts proof-conformance",
     "conformance:ptl": "bun scripts/run.ts ptl-conformance",
     "conformance:smt": "bun scripts/run.ts smt-conformance",
+    "conformance:node": "bun scripts/run.ts node-suite",
     "conformance:record": "bun scripts/run.ts record-tlc",
     "conformance:record-sany": "bun scripts/run.ts record-sany",
     "conformance:record-statechart": "bun scripts/run.ts record-statechart",

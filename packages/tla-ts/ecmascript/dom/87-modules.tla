@@ -3,6 +3,7 @@
 \* module map, from <<url, type>> to [m, error, ready], where m is the module's number, error its parse error or Empty, and ready the time
 \* when its response was there. importMap is [imports, scopes, integrity], lists of <<key, value>> in the order that they are looked through,
 \* and resolved the page's resolved module set of <<base, specifier, isLoose>>.
+WebParseScript(s, source) == Assert(FALSE, "tla-ts can't parse a script without the page")
 WebParseModule(s, source) == Assert(FALSE, "tla-ts can't parse a module script without the page")
 ScriptPlain == [url |-> Absent, base |-> Absent, isMuted |-> FALSE, credentials |-> N("same-origin"), policy |-> <<>>]
 ScriptHostOf(s, script) ==

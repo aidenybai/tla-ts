@@ -109,6 +109,7 @@ RECURSIVE IndexLess(_, _)
 RECURSIVE SortInts(_)
 RECURSIVE BucketIndexKeys(_, _)
 RECURSIVE OwnIndexKeys(_)
+RECURSIVE HostIsPrivate(_)
 RECURSIVE OwnKeysOf(_)
 RECURSIVE OrdinaryGetOwnProperty(_, _)
 RECURSIVE ValidateAndApply(_, _, _, _, _)
@@ -1454,6 +1455,10 @@ RECURSIVE SettlePromise(_, _, _, _)
 RECURSIVE FulfillPromise(_, _, _)
 RECURSIVE RejectPromise(_, _, _)
 RECURSIVE HostTrackRejection(_, _)
+RECURSIVE HostTrackHandled(_, _)
+RECURSIVE HostPromiseMade(_, _)
+RECURSIVE HostPromiseParent(_, _, _)
+RECURSIVE HostAwaitCapability(_, _)
 RECURSIVE NewPromiseCapability(_, _)
 RECURSIVE PromiseResolve(_, _, _)
 RECURSIVE AddPromiseReactions(_, _, _, _, _)
@@ -5969,7 +5974,9 @@ BucketIndexKeys(bucket, b) ==
                                            ELSE prefix \o <<48 + ((i - 1) \div 10), 48 + ((i - 1) % 10)>>)]
   IN SelectSeq(candidates, LAMBDA k : k \in DOMAIN bucket)
 OwnIndexKeys(o) == ConcatMap(SortInts(DOMAIN o.props \ {NamedBucket}), LAMBDA b : BucketIndexKeys(o.props[b], b))
-OwnKeysOf(o) == OwnIndexKeys(o) \o SelectSeq(o.keys, IsString) \o SelectSeq(o.keys, IsSymbol)
+\* Whether a key is a symbol of the host's own, which no list of keys shows and no proxy traps.
+HostIsPrivate(k) == FALSE
+OwnKeysOf(o) == OwnIndexKeys(o) \o SelectSeq(o.keys, IsString) \o SelectSeq(o.keys, LAMBDA k : IsSymbol(k) /\ ~HostIsPrivate(k))
 \* Ordinary internal methods (§10.1).
 OrdinaryGetOwnProperty(o, k) == IF HasProp(o, k) THEN o.props[PropBucket(k)][k] ELSE Absent
 \* ValidateAndApplyPropertyDescriptor (§10.1.6.3), on the object record o with the current
@@ -6061,6 +6068,7 @@ DefineOwnProperty(s, v, k, d) ==
 HasProperty(s, v, k) ==
   LET o == O(s, v) IN
   CASE o.class = "proxy" -> ProxyHasProperty(s, v, k)
+    [] o.class = "exotic" /\ "isIntercepted" \in DOMAIN o.slots -> CallBuiltin(s, v, <<"WebExotic", "has">>, v, <<k>>, Undefined)
     [] o.class = "typedArray" /\ IsTypedArrayKey(k) -> Ok(s, Bool(IsValidIntegerIndex(s, v, CanonicalIndex(k))))
     [] o.class = "namespace" /\ ~IsSymbolLikeNamespaceKey(s, v, k) -> NamespaceHasProperty(s, v, k)
     [] OTHER -> OrdinaryHasProperty(s, v, k)
@@ -6075,6 +6083,7 @@ OrdinaryHasProperty(s, v, k) ==
 GetV(s, v, k, receiver) ==
   LET o == O(s, v) IN
   CASE o.class = "proxy" -> ProxyGet(s, v, k, receiver)
+    [] o.class = "exotic" /\ "isIntercepted" \in DOMAIN o.slots -> CallBuiltin(s, v, <<"WebExotic", "get">>, v, <<k, receiver>>, Undefined)
     [] o.class = "arguments" -> ArgumentsGet(s, v, k, receiver)
     [] o.class = "typedArray" /\ IsTypedArrayKey(k) -> Ok(s, TypedArrayGetElement(s, v, CanonicalIndex(k)))
     [] o.class = "namespace" /\ ~IsSymbolLikeNamespaceKey(s, v, k) -> NamespaceGet(s, v, k)
@@ -11828,7 +11837,9 @@ ProxyGet(s, v, k, receiver) ==
   LET handler == O(s, v).slots.handler
       target == O(s, v).slots.target
       trap == ProxyTrap(s, v, SV("get"))
-  IN IF IsAbrupt(trap) THEN trap
+      held == OrdinaryGetOwnProperty(O(s, v), k)
+  IN IF HostIsPrivate(k) THEN Ok(s, IF held = Absent THEN Undefined ELSE held.value)
+     ELSE IF IsAbrupt(trap) THEN trap
      ELSE IF Val(trap) = Undefined THEN GetV(trap.s, target, k, receiver)
      ELSE LET r == Call(trap.s, Val(trap), handler, <<target, k, receiver>>) IN
      IF IsAbrupt(r) THEN r
@@ -11845,7 +11856,8 @@ ProxySet(s, v, k, value, receiver) ==
   LET handler == O(s, v).slots.handler
       target == O(s, v).slots.target
       trap == ProxyTrap(s, v, SV("set"))
-  IN IF IsAbrupt(trap) THEN trap
+  IN IF HostIsPrivate(k) THEN Ok(SetO(s, v, PutProp(O(s, v), k, DataDesc(value, TRUE, TRUE, TRUE))), True)
+     ELSE IF IsAbrupt(trap) THEN trap
      ELSE IF Val(trap) = Undefined THEN SetV(trap.s, target, k, value, receiver)
      ELSE LET r == Call(trap.s, Val(trap), handler, <<target, k, value, receiver>>) IN
      IF IsAbrupt(r) THEN r
@@ -16537,7 +16549,8 @@ PerformAwait(s, owner, frames, v) ==
   ELSE LET data == [owner |-> owner, frames |-> frames]
            onFulfilled == CreateBuiltinFunction(p.s, <<"Await", "fulfilled">>, 1, <<>>, data)
            onRejected == CreateBuiltinFunction(onFulfilled.s, <<"Await", "rejected">>, 1, <<>>, data)
-       IN Ok(AddPromiseReactions(onRejected.s, Val(p), Val(onFulfilled), Val(onRejected), Empty).s, Undefined)
+           cap == HostAwaitCapability(onRejected.s, Val(p))
+       IN Ok(AddPromiseReactions(cap.s, Val(p), Val(onFulfilled), Val(onRejected), Val(cap)).s, Undefined)
 \* The closures Await passes to then, which resume the body with the settled value.
 AwaitBuiltin(s, f, m, this, args, nt) ==
   LET data == O(s, f).slots.data
@@ -16613,7 +16626,8 @@ AsyncGeneratorAwaitReturn(s, gen) ==
   IF IsAbrupt(p) THEN AsyncGeneratorDrainQueue(AsyncGeneratorCompleteStep(p.s, gen, p.c, TRUE), gen)
   ELSE LET onFulfilled == CreateBuiltinFunction(p.s, <<"AsyncGenerator", "returnFulfilled">>, 1, <<>>, gen)
            onRejected == CreateBuiltinFunction(onFulfilled.s, <<"AsyncGenerator", "returnRejected">>, 1, <<>>, gen)
-       IN Ok(AddPromiseReactions(onRejected.s, Val(p), Val(onFulfilled), Val(onRejected), Empty).s, Undefined)
+           cap == HostAwaitCapability(onRejected.s, Val(p))
+       IN Ok(AddPromiseReactions(cap.s, Val(p), Val(onFulfilled), Val(onRejected), Val(cap)).s, Undefined)
 \* AsyncGeneratorDrainQueue (§27.6.3.10).
 AsyncGeneratorDrainQueue(s, gen) ==
   LET queue == O(s, gen).slots.queue IN
@@ -16740,6 +16754,12 @@ RejectPromise(s, promise, reason) ==
 \* HostPromiseRejectionTracker (§27.2.1.9) for a page, whose checkpoint tells its global of the promises that are still unhandled.
 HostTrackRejection(s, promise) ==
   IF "WebAgent" \in DOMAIN s.realms[1].intrinsics THEN EnqueueJob(s, [kind |-> "rejection", promise |-> promise, page |-> s.realmId]) ELSE s
+\* The same for a promise that gets a handler once it is rejected, which only some hosts report.
+HostTrackHandled(s, promise) == s
+\* What a host adds to the start of a promise, to a promise that then makes from another, and to an await: V8's promise hooks.
+HostPromiseMade(s, promise) == s
+HostPromiseParent(s, c, parent) == s
+HostAwaitCapability(s, promise) == Ok(s, Empty)
 \* NewPromiseCapability (§27.2.1.5).
 NewPromiseCapability(s, c) ==
   IF ~IsConstructor(s, c) THEN ThrowTypeError(s) ELSE
@@ -16771,7 +16791,8 @@ AddPromiseReactions(s, promise, onFulfilled, onRejected, cap) ==
               [] slots.state = "fulfilled" ->
                    EnqueueJob(s, [kind |-> "reaction", reaction |-> reaction("fulfill", onFulfilled), argument |-> slots.result])
               [] OTHER ->
-                   EnqueueJob(s, [kind |-> "reaction", reaction |-> reaction("reject", onRejected), argument |-> slots.result])
+                   EnqueueJob(IF slots.isHandled THEN s ELSE HostTrackHandled(s, promise),
+                              [kind |-> "reaction", reaction |-> reaction("reject", onRejected), argument |-> slots.result])
   IN Ok(SetSlots(s1, promise, [isHandled |-> TRUE]), IF cap = Empty THEN Undefined ELSE cap.promise)
 \* Runs the queued jobs in order until none are left (NewPromiseReactionJob §27.2.2.1 and
 \* NewPromiseResolveThenableJob §27.2.2.2), then the timeout jobs of the waits that can time out.
@@ -16940,7 +16961,7 @@ PromiseBuiltin(s, f, m, this, args, nt) ==
                          [state |-> "pending", result |-> Undefined, fulfillReactions |-> <<>>,
                           rejectReactions |-> <<>>, isHandled |-> FALSE])
               IN IF IsAbrupt(p) THEN p ELSE
-              LET fns == CreateResolvingFunctions(p.s, Val(p))
+              LET fns == CreateResolvingFunctions(HostPromiseMade(p.s, Val(p)), Val(p))
                   r == Call(fns.s, Arg(args, 1), Undefined, <<fns.resolve, fns.reject>>)
               IN IF ~IsAbrupt(r) THEN Ok(r.s, Val(p)) ELSE
                  LET rejected == Call(r.s, fns.reject, Undefined, <<r.c.value>>) IN
@@ -16986,7 +17007,7 @@ PromiseBuiltin(s, f, m, this, args, nt) ==
          IF ~IsPromise(s, this) THEN ThrowTypeError(s) ELSE
          LET c == SpeciesConstructor(s, this, Intrinsic(s, "Promise")) IN
          IF IsAbrupt(c) THEN c ELSE
-         LET cap == NewPromiseCapability(c.s, Val(c)) IN
+         LET cap == NewPromiseCapability(HostPromiseParent(c.s, Val(c), this), Val(c)) IN
          IF IsAbrupt(cap) THEN cap ELSE AddPromiseReactions(cap.s, this, Arg(args, 1), Arg(args, 2), Val(cap))
     [] m = "catch" -> Invoke(s, this, SV("then"), <<Undefined, Arg(args, 1)>>)
     [] m = "finally" -> PromiseFinally(s, this, Arg(args, 1))

@@ -212,7 +212,7 @@ MatrixFunction(token) ==
             [] name = N("skewy") -> MatrixSkew(PosZero, v[1])
             [] name = N("perspective") -> IF NumLess(v[1], PosZero) THEN Absent ELSE [m |-> [MatrixUnit EXCEPT ![12] = NumNeg(NumDiv(OneNum, depth))], is2D |-> FALSE]
 MatrixParse(units) ==
-  LET tokens == SelectSeq(CssTokens(CssPrepared(units), 1, 0, <<>>).v, LAMBDA x : x.t # "space")
+  LET tokens == SelectSeq(CssTokens(CssPrepared(units), 1, 0, NoChunks).v, LAMBDA x : x.t # "space")
       list == [i \in DOMAIN tokens |-> MatrixFunction(tokens[i])]
       isFlat == \A i \in DOMAIN list : list[i].is2D
       product == WebFold(LAMBDA acc, x : MatrixTimes(acc, x), MatrixIdentity, list)

@@ -38,7 +38,7 @@ WebFlawNames == {"valueMissing", "typeMismatch", "patternMismatch", "tooLong", "
 ElementInternals_setValidity(s, this, a) ==
   LET target == WebTargetOf(s, this)
       flaws == {name \in WebFlawNames : a[1][name] = True}
-      message == IF a[2] = Absent THEN <<>> ELSE BlobNewlines(a[2].value, 1, <<>>)
+      message == IF a[2] = Absent THEN <<>> ELSE BlobNewlines(a[2].value)
       isInside == a[3] = Absent \/ (IF a[3] = Absent THEN TRUE ELSE a[3] # target /\ WebIsIncludingAncestor(s, target, a[3]))
   IN WebOnAssociated(s, this,
        IF flaws # {} /\ message = <<>> THEN ThrowTypeError(s) ELSE IF ~isInside THEN WebThrow(s, "NotFoundError")

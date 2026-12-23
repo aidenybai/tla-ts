@@ -1240,6 +1240,7 @@ RECURSIVE WebExoticKeys(_, _)
 RECURSIVE WebWindowGetOwn(_, _, _)
 RECURSIVE WebWindowOwn(_, _, _)
 RECURSIVE WebExoticSetProto(_, _, _)
+RECURSIVE WebHostedExotic(_, _, _, _)
 RECURSIVE WebExoticBuiltin(_, _, _, _, _, _)
 RECURSIVE WebItemOr(_, _, _)
 RECURSIVE WebSame(_, _, _, _, _)
@@ -1535,9 +1536,10 @@ RECURSIVE WebLoadLater(_, _)
 RECURSIVE WebRunTask(_, _)
 RECURSIVE WebRunTasks(_)
 RECURSIVE WebBottomFrames(_, _, _, _)
-RECURSIVE WebWalkUnshown(_, _, _, _)
+RECURSIVE WebWalkUnshown(_, _, _, _, _)
 RECURSIVE WebUnknownStackName(_)
 RECURSIVE WebStackHeader(_, _, _)
+RECURSIVE WebRunJob(_, _)
 RECURSIVE WebCustomState(_, _)
 RECURSIVE WebIsValue(_, _)
 RECURSIVE WebDefinitionAt(_, _, _, _)
@@ -2168,7 +2170,7 @@ RECURSIVE CssUrl(_, _, _)
 RECURSIVE CssToken(_, _)
 RECURSIVE CssTokens(_, _, _, _)
 RECURSIVE CssPrepared(_)
-RECURSIVE WebReplaceCrLf(_, _, _)
+RECURSIVE WebReplaceCrLf(_)
 RECURSIVE CssIsChar(_, _, _)
 RECURSIVE CssIsType(_, _, _)
 RECURSIVE CssPast(_, _)
@@ -4242,7 +4244,7 @@ RECURSIVE MimeWrite(_)
 RECURSIVE MimeEssence(_)
 RECURSIVE MimeEncoding(_)
 RECURSIVE BlobType(_)
-RECURSIVE BlobNewlines(_, _, _)
+RECURSIVE BlobNewlines(_)
 RECURSIVE BlobPart(_, _, _)
 RECURSIVE BlobParts(_, _, _)
 RECURSIVE Blob_new(_, _, _)
@@ -7915,6 +7917,7 @@ RECURSIVE NaviSide(_, _, _, _)
 RECURSIVE Navigation_back(_, _, _)
 RECURSIVE Navigation_forward(_, _, _)
 RECURSIVE Navigation_traverseTo(_, _, _)
+RECURSIVE WebParseScript(_, _)
 RECURSIVE WebParseModule(_, _)
 RECURSIVE ScriptHostOf(_, _)
 RECURSIVE WebKnowScript(_, _)
@@ -44970,8 +44973,10 @@ WebExoticSetProto(s, v, proto) ==
       isFixed == IF "isWindowProperties" \in DOMAIN O(s, v).slots THEN TRUE ELSE O(s, v).slots.iface \in {"Window", "Location"}
   IN IF SameValue(proto, Val(now)) THEN Ok(s, True) ELSE IF isFixed \/ ~O(s, v).ext THEN Ok(s, False)
      ELSE IF PrototypeChainHas(s, proto, v) THEN Ok(s, False) ELSE Ok(SetO(s, v, [O(s, v) EXCEPT !.proto = proto]), True)
+WebHostedExotic(s, m, this, args) == Assert(FALSE, "tla-ts can't use a host's exotic object without the host")
 WebExoticBuiltin(s, f, m, this, args, nt) ==
   CASE m = "setProto" -> WebExoticSetProto(s, this, args[1])
+    [] "isHosted" \in DOMAIN O(s, this).slots -> WebHostedExotic(s, m, this, args)
     [] "isWindowProperties" \in DOMAIN O(s, this).slots ->
          CASE m = "getOwn" -> WebWindowGetOwn(s, this, args[1])
            [] m = "keys" -> Ok(s, OwnKeysOf(O(s, this)))
@@ -45130,7 +45135,9 @@ WebSplitOn(units, separator) ==
   IF end > Len(units) THEN <<units>> ELSE <<SubSeq(units, 1, end - 1)>> \o WebSplitOn(WebFrom(units, end + 1), separator)
 WebUtf8Encode(units) ==
   IF \A i \in DOMAIN units : units[i] < 128 THEN units
-  ELSE LET points == StringToCodePoints(units, 0, <<>>) IN ConcatMap(points, UTF8Encode)
+  ELSE LET IsPair(i) == IF i \notin 1..(Len(units) - 1) THEN FALSE ELSE units[i] \in 55296..56319 /\ units[i + 1] \in 56320..57343
+       IN FoldLeftSeq([i \in DOMAIN units |-> IF units[i] < 128 THEN <<units[i]>> ELSE IF IsPair(i) THEN UTF8Encode((units[i] - 55296) * 1024 + units[i + 1] - 56320 + 65536)
+                                              ELSE IF IsPair(i - 1) THEN <<>> ELSE UTF8Encode(units[i])])
 WebUtf8Need(byte) ==
   CASE byte \in 194..223 -> 1 [] byte \in 224..239 -> 2 [] byte \in 240..244 -> 3 [] OTHER -> 0
 WebUtf8Range(byte) ==
@@ -45140,14 +45147,14 @@ WebUtf8Taken(bytes, i, count, need) ==
   ELSE IF bytes[i + count + 1] \notin (IF count = 0 THEN WebUtf8Range(bytes[i]) ELSE 128..191) THEN count
   ELSE WebUtf8Taken(bytes, i, count + 1, need)
 WebUtf8From(bytes, i, points) ==
-  IF i > Len(bytes) THEN points
-  ELSE IF bytes[i] < 128 THEN WebUtf8From(bytes, i + 1, Append(points, bytes[i]))
+  IF i > Len(bytes) THEN ChunkValues(points)
+  ELSE IF bytes[i] < 128 THEN WebUtf8From(bytes, i + 1, ChunkAppend(points, bytes[i]))
   ELSE LET need == WebUtf8Need(bytes[i])
            taken == WebUtf8Taken(bytes, i, 0, need)
            point == IF need = 0 \/ taken < need THEN 65533 ELSE UTF8Decode(bytes[i], SubSeq(bytes, i + 1, i + need))
-       IN WebUtf8From(bytes, i + taken + 1, Append(points, point))
+       IN WebUtf8From(bytes, i + taken + 1, ChunkAppend(points, point))
 WebUtf8Decode(bytes) ==
-  IF \A i \in DOMAIN bytes : bytes[i] < 128 THEN bytes ELSE CodePointsToUnits(WebUtf8From(bytes, 1, <<>>))
+  IF \A i \in DOMAIN bytes : bytes[i] < 128 THEN bytes ELSE CodePointsToUnits(WebUtf8From(bytes, 1, NoChunks))
 WebPercentEncode(units, set) ==
   IF \A i \in DOMAIN units : units[i] < 127 /\ units[i] \notin set THEN units
   ELSE LET bytes == WebUtf8Encode(units)
@@ -45998,7 +46005,7 @@ WebRunJobs(s) ==
              [] OTHER ->
                   LET handler == IF job.kind = "reaction" THEN job.reaction.handler ELSE job.then
                       s2 == IF handler = Empty THEN s1 ELSE SetWebState(s1, [scriptPage |-> WebPageOfCallback(s1, handler)])
-                      ran == RunJob(WebContinue(s2, IF job.kind = "reaction" THEN job.reaction ELSE job), job)
+                      ran == WebRunJob(WebContinue(s2, IF job.kind = "reaction" THEN job.reaction ELSE job), job)
                   IN [ran EXCEPT !.s = WebContinue(IF handler = Empty THEN @ ELSE SetWebState(@, [scriptPage |-> WebState(s1).scriptPage]), s1)]
   IN WebRunJobs(IF r.c.type = "throw" THEN WebReportFor(r.s, IF job.kind = "microtask" THEN job.callback ELSE Null, r.c.value) ELSE r.s)
 WebContinue(s, from) == IF "contextFrame" \in DOMAIN s /\ "contextFrame" \in DOMAIN from THEN [s EXCEPT !.contextFrame = from.contextFrame] ELSE s
@@ -46177,7 +46184,7 @@ WebRunTasks(s) ==
          next == IF timer.task.kind \notin {"frame", "moves"} /\ (WebState(ran).isWatching \/ WebState(ran).timelines # <<>> \/ WebPage(ran).fontSets # <<>> \/ WebState(ran).isFocusing \/ UserOf(ran).pointers # <<>>) THEN WebFrameLater(ran) ELSE ran
      IN WebRunTasks(SetWebState(next, [nesting |-> 0]))
 WebBottomFrames(s, t, pos, r) == IF pos = <<>> THEN r ELSE VisitFrame(s, t, [kind |-> "top", pos |-> pos], r)
-WebWalkUnshown(s, t, e, r) == WalkFrames(s, t, e.next, e.site, r)
+WebWalkUnshown(s, t, e, pos, r) == WalkFrames(s, t, e.next, e.site, r)
 WebUnknownStackName(message) == <<>>
 WebStackHeader(s, error, t) ==
   LET Write(there) ==
@@ -46185,6 +46192,7 @@ WebStackHeader(s, error, t) ==
         IF IsAbrupt(prepare) THEN prepare
         ELSE IF IsCallable(prepare.s, Val(prepare)) THEN WebStopWhere("a program's Error.prepareStackTrace") ELSE ErrorBuiltin(prepare.s, Undefined, "toString", error, <<>>, Undefined)
   IN WebInPage(s, t.realm, Write)
+WebRunJob(s, job) == RunJob(s, job)
 WebCustomState(s, element) == LET slots == O(s, element).slots IN IF "state" \in DOMAIN slots THEN slots.state ELSE "undefined"
 WebIsValue(s, element) == LET slots == O(s, element).slots IN IF "is" \in DOMAIN slots THEN slots.is ELSE Absent
 WebDefinitionAt(s, registry, local, is) ==
@@ -48215,8 +48223,8 @@ CssToken(in, i) ==
   LET c == in[i]
       name == CssName(in, IF c \in {35, 64} THEN i + 1 ELSE i, <<>>)
       isUrl == WebLower(name.v) = N("url") /\ CssAt(in, CssSkipSpace(in, name.i + 1)) \notin {34, 39}
-      args == CssTokens(in, name.i + 1, 41, <<>>)
-      block == CssTokens(in, i + 1, CssClosers[c], <<>>)
+      args == CssTokens(in, name.i + 1, 41, NoChunks)
+      block == CssTokens(in, i + 1, CssClosers[c], NoChunks)
       string == CssString(in, i + 1, c, <<>>)
       written == SubSeq(in, i, string.i - 1)
       Ended(read, token) == [i |-> read.i, v |-> IF "isOpen" \in DOMAIN read THEN [isOpen |-> TRUE] @@ token ELSE token]
@@ -48236,14 +48244,16 @@ CssToken(in, i) ==
        [] isUrl -> CssUrl(in, CssSkipSpace(in, name.i + 1), <<>>)
        [] OTHER -> Ended(args, [t |-> "function", v |-> name.v, args |-> args.v])
 CssTokens(in, i, end, acc) ==
-  IF i > Len(in) THEN IF end = 0 THEN [i |-> i, v |-> acc] ELSE [i |-> i, v |-> acc, isOpen |-> TRUE] ELSE IF in[i] = end THEN [i |-> i + 1, v |-> acc]
-  ELSE LET token == CssToken(in, i) IN CssTokens(in, token.i, end, IF token.v = Absent THEN acc ELSE Append(acc, token.v))
+  IF i > Len(in) THEN IF end = 0 THEN [i |-> i, v |-> ChunkValues(acc)] ELSE [i |-> i, v |-> ChunkValues(acc), isOpen |-> TRUE] ELSE IF in[i] = end THEN [i |-> i + 1, v |-> ChunkValues(acc)]
+  ELSE LET token == CssToken(in, i) IN CssTokens(in, token.i, end, IF token.v = Absent THEN acc ELSE ChunkAppend(acc, token.v))
 CssPrepared(units) ==
-  LET lines == WebReplaceCrLf(units, 1, <<>>) IN IF \A i \in DOMAIN units : units[i] < 55296 /\ units[i] \notin {0, 12, 13} THEN units ELSE WebScalars(lines)
-WebReplaceCrLf(units, i, acc) ==
-  IF i > Len(units) THEN acc
-  ELSE IF units[i] = 13 /\ i < Len(units) /\ units[i + 1] = 10 THEN WebReplaceCrLf(units, i + 1, acc)
-  ELSE WebReplaceCrLf(units, i + 1, Append(acc, CASE units[i] = 0 -> 65533 [] units[i] \in {12, 13} -> 10 [] OTHER -> units[i]))
+  LET lines == WebReplaceCrLf(units) IN IF \A i \in DOMAIN units : units[i] < 55296 /\ units[i] \notin {0, 12, 13} THEN units ELSE WebScalars(lines)
+WebReplaceCrLf(units) ==
+  FoldLeftSeq([i \in DOMAIN units |->
+    CASE units[i] = 0 -> <<65533>>
+      [] units[i] = 13 -> IF (IF i < Len(units) THEN units[i + 1] = 10 ELSE FALSE) THEN <<>> ELSE <<10>>
+      [] units[i] = 12 -> <<10>>
+      [] OTHER -> <<units[i]>>])
 CssIsChar(ts, i, c) == i <= Len(ts) /\ ts[i].t = "char" /\ ts[i].v = c
 CssIsType(ts, i, type) == i <= Len(ts) /\ ts[i].t = type
 CssPast(ts, i) == IF CssIsType(ts, i, "space") THEN CssPast(ts, i + 1) ELSE i
@@ -48424,7 +48434,7 @@ CssAnB(tokens) ==
        [] name = <<110, 45>> /\ Len(rest) = 1 /\ IsInteger(1, FALSE) -> <<a, 0 - rest[1].value>>
        [] Len(name) > 2 /\ SubSeq(name, 1, 2) = <<110, 45>> /\ rest = <<>> /\ Range(digits) \subseteq WebAsciiDigits -> <<a, 0 - CssInteger(digits)>>
        [] OTHER -> Absent
-CssParse(units) == CssList(CssTokens(CssPrepared(units), 1, 0, <<>>).v, [isReal |-> FALSE, isInHas |-> FALSE, isRelative |-> FALSE])
+CssParse(units) == CssList(CssTokens(CssPrepared(units), 1, 0, NoChunks).v, [isReal |-> FALSE, isInHas |-> FALSE, isRelative |-> FALSE])
 CssMatches(s, list, node, scope) == \E i \in DOMAIN list : CssMatchesFrom(s, list[i], Len(list[i]), node, scope)
 CssMatchesFrom(s, parts, k, node, scope) ==
   LET part == parts[k]
@@ -49913,7 +49923,7 @@ ElementInternals_get_form(s, this) == WebOnAssociated(s, this, Ok(s, WebFormOwne
 ElementInternals_setValidity(s, this, a) ==
   LET target == WebTargetOf(s, this)
       flaws == {name \in WebFlawNames : a[1][name] = True}
-      message == IF a[2] = Absent THEN <<>> ELSE BlobNewlines(a[2].value, 1, <<>>)
+      message == IF a[2] = Absent THEN <<>> ELSE BlobNewlines(a[2].value)
       isInside == a[3] = Absent \/ (IF a[3] = Absent THEN TRUE ELSE a[3] # target /\ WebIsIncludingAncestor(s, target, a[3]))
   IN WebOnAssociated(s, this,
        IF flaws # {} /\ message = <<>> THEN ThrowTypeError(s) ELSE IF ~isInside THEN WebThrow(s, "NotFoundError")
@@ -54084,7 +54094,7 @@ CssAreWellVars(ts) ==
     (ts[i].t = "function" /\ WebLower(ts[i].v) \in {N("var"), N("attr"), N("inherit"), N("ident")} => CssIsWellVar(ts[i])) /\ (ts[i].t = "function" /\ WebLower(ts[i].v) = N("if") => CssIsWellIf(ts[i].args)) /\ (CssIsCall(ts[i]) => CssIsWellCall(ts[i].args)) /\ (ts[i].t = "function" /\ WebLower(ts[i].v) = N("random-item") => CssIsWellItem(ts[i].args)) /\ CssAreWellVars(ts[i].args)
 CssHasSubstitution(ts) == \E i \in DOMAIN ts : ts[i].t \in {"function", "block"} /\ ((ts[i].t = "function" /\ WebLower(ts[i].v) \in CssSubstitutions) \/ CssIsCall(ts[i]) \/ CssHasSubstitution(ts[i].args))
 CssEachLonghand(name, value) == LET style == WebStyles[name] IN IF style.longhands = <<>> THEN <<[name |-> name, value |-> value]>> ELSE [i \in DOMAIN style.longhands |-> [name |-> style.longhands[i], value |-> value]]
-CssTokensOf(units) == CssTokens(CssPrepared(units), 1, 0, <<>>).v
+CssTokensOf(units) == CssTokens(CssPrepared(units), 1, 0, NoChunks).v
 CssInitially(name) == LET style == WebStyles[name] IN IF style.longhands = <<>> THEN <<[name |-> name, value |-> CssInitialOf(name)]>> ELSE [i \in DOMAIN style.longhands |-> [name |-> style.longhands[i], value |-> CssInitialOf(style.longhands[i])]]
 CssInitialOf(name) == WebLower(WebStyles[name].initial)
 WebStyleValue(name, tokens) ==
@@ -54412,7 +54422,7 @@ CssQuirkRead(tokens) ==
 WebStyleParse(in, i, isQuirky, acc) ==
   LET start == IF i > Len(in) THEN i ELSE CssSkipSpace(in, i)
       end == IF in[start] = 64 THEN WebAtEnd(in, start) ELSE WebStyleEnd(in, start)
-      read == CssTokens(SubSeq(in, i, end - 1), 1, 0, <<>>).v
+      read == CssTokens(SubSeq(in, i, end - 1), 1, 0, NoChunks).v
   IN IF start > Len(in) THEN acc ELSE WebStyleParse(in, end + 1, isQuirky, WebStyleRead(IF isQuirky THEN CssQuirkRead(read) ELSE read, SubSeq(in, i, end - 1), acc))
 WebStyleRead(tokens, text, acc) ==
   LET one == CssDeclaration(tokens, text)
@@ -57038,12 +57048,10 @@ MimeWrite(mime) ==
 MimeEssence(mime) == mime.type \o <<47>> \o mime.subtype
 MimeEncoding(text) == LET charset == MimeParameter(MimeParse(text), N("charset")) IN IF charset = Absent THEN Absent ELSE EncodingGet(charset)
 BlobType(units) == IF \E i \in DOMAIN units : units[i] \notin 32..126 THEN <<>> ELSE WebLower(units)
-BlobNewlines(units, i, acc) ==
-  IF i > Len(units) THEN acc
-  ELSE IF units[i] = 13 THEN BlobNewlines(units, IF i < Len(units) /\ units[i + 1] = 10 THEN i + 2 ELSE i + 1, Append(acc, 10))
-  ELSE BlobNewlines(units, i + 1, Append(acc, units[i]))
+BlobNewlines(units) ==
+  FoldLeftSeq([i \in DOMAIN units |-> IF units[i] # 13 THEN <<units[i]>> ELSE IF (IF i < Len(units) THEN units[i + 1] = 10 ELSE FALSE) THEN <<>> ELSE <<10>>])
 BlobPart(s, part, isNative) ==
-  CASE part.type = "string" -> WebUtf8Encode(IF isNative THEN BlobNewlines(part.value, 1, <<>>) ELSE part.value)
+  CASE part.type = "string" -> WebUtf8Encode(IF isNative THEN BlobNewlines(part.value) ELSE part.value)
     [] WebIs(s, part, "Blob") -> O(s, part).slots.bytes
     [] OTHER -> WebSourceBytes(s, part)
 BlobParts(s, parts, options) == LET isNative == options["endings"].value = N("native") IN ConcatMap(parts, LAMBDA part : BlobPart(s, part, isNative))
@@ -57429,7 +57437,7 @@ MatrixFunction(token) ==
             [] name = N("skewy") -> MatrixSkew(PosZero, v[1])
             [] name = N("perspective") -> IF NumLess(v[1], PosZero) THEN Absent ELSE [m |-> [MatrixUnit EXCEPT ![12] = NumNeg(NumDiv(OneNum, depth))], is2D |-> FALSE]
 MatrixParse(units) ==
-  LET tokens == SelectSeq(CssTokens(CssPrepared(units), 1, 0, <<>>).v, LAMBDA x : x.t # "space")
+  LET tokens == SelectSeq(CssTokens(CssPrepared(units), 1, 0, NoChunks).v, LAMBDA x : x.t # "space")
       list == [i \in DOMAIN tokens |-> MatrixFunction(tokens[i])]
       isFlat == \A i \in DOMAIN list : list[i].is2D
       product == WebFold(LAMBDA acc, x : MatrixTimes(acc, x), MatrixIdentity, list)
@@ -57546,7 +57554,7 @@ SvgInitial(s, element, name) ==
      ELSE IF "." \o name \in DOMAIN SvgInitials THEN SvgInitials["." \o name] ELSE N("0")
 SvgKeywordsOf(s, element, name) ==
   LET key == O(s, element).slots.iface \o "." \o name IN IF key \in DOMAIN SvgKeywords THEN SvgKeywords[key] ELSE SvgKeywords["." \o name]
-SvgTokens(units) == CssTokens(CssPrepared(units), 1, 0, <<>>).v
+SvgTokens(units) == CssTokens(CssPrepared(units), 1, 0, NoChunks).v
 SvgMeasure(token, known) ==
   LET unit == IF token.t = "percentage" THEN <<37>> ELSE WebLower(token.v) IN
   IF token.t \notin {"number", "dimension", "percentage"} THEN Absent
@@ -58228,7 +58236,7 @@ PathStrokes(pieces, style) ==
       Cut(subpath) == PathDashed(SelectSeq(IF subpath.isClosed THEN PathLoop(subpath) ELSE PathEdges(subpath), PathIsLong), style.dashes, first.k, first.left, <<>>, <<>>)
   IN IF NumIsZero(total) THEN subpaths ELSE ConcatMap(subpaths, Cut)
 CssScan(in, i, end, stops) == IF i > end THEN end + 1 ELSE IF in[i] \in stops THEN i ELSE CssScan(in, CssToken(in, i).i, end, stops)
-CssPieces(in, from, to) == CssTokens(SubSeq(in, from, to), 1, 0, <<>>).v
+CssPieces(in, from, to) == CssTokens(SubSeq(in, from, to), 1, 0, NoChunks).v
 CssBlockAt(in, i, end) == LET after == CssToken(in, i).i IN [i |-> after, to |-> IF after - 1 > i /\ in[after - 1] = 125 THEN after - 2 ELSE after - 1]
 CssRuleOf(k, fields) == fields @@ [k |-> k, rules |-> <<>>, block |-> <<>>]
 CssFlushed(st) == IF st.run = <<>> THEN st ELSE [st EXCEPT !.rules = Append(@, CssRuleOf(st.k, [block |-> st.run])), !.run = <<>>]
@@ -58488,7 +58496,7 @@ CssFeatureValues(in, i, end, acc) ==
       body == CssBlockAt(in, stop, end)
       kind == WebLower(token.v.v)
       Entry(text) ==
-        LET one == CssDeclaration(CssTokens(text, 1, 0, <<>>).v, text)
+        LET one == CssDeclaration(CssTokens(text, 1, 0, NoChunks).v, text)
             list == CssFeatureList(kind, CssNoSpace(one.value))
         IN IF one = Absent THEN <<>> ELSE IF one.isImportant \/ list = Absent THEN <<>> ELSE <<[name |-> one.name, values |-> list]>>
       parts == WebSplitOn(SubSeq(in, stop + 1, body.to), 59)
@@ -72897,6 +72905,7 @@ Navigation_traverseTo(s, this, a) ==
   LET list == NaviGet(s, this, "list")
       found == {i \in DOMAIN list : NaviUuid(NaviGet(s, list[i], "entry").key) = a[1].value}
   IN IF found = {} THEN NaviError(s, "InvalidStateError") ELSE NaviTraverse(s, this, NaviGet(s, list[CHOOSE i \in found : TRUE], "entry").key, a[2])
+WebParseScript(s, source) == Assert(FALSE, "tla-ts can't parse a script without the page")
 WebParseModule(s, source) == Assert(FALSE, "tla-ts can't parse a module script without the page")
 ScriptHostOf(s, script) ==
   [base |-> IF script.isMuted THEN WebParseUrl(N("about:blank"), Empty).url ELSE IF script.base # Absent THEN script.base ELSE IF script.url = Absent THEN WebBaseUrl(s, WebPage(s).document) ELSE WebParseUrl(script.url, Empty).url,

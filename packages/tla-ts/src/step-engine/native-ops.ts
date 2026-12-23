@@ -1245,6 +1245,15 @@ export const createNativePorts = (program: Program): NativePorts => {
     crossRecord(program, `${name}@ESRuntime`, reps, args);
   const pure = (name: string, args: NativeValue[]) =>
     callTla(program, `${name}@ESRuntime`, args.map(toTla));
+  const hostIsPrivateKey = program.context.environment.substitutions.get("HostIsPrivate@ESRuntime");
+  const isPrivateKey = (key: NKey) =>
+    hostIsPrivateKey !== undefined &&
+    key instanceof NSym &&
+    callTla(program, hostIsPrivateKey, [toTla(key)]) === true;
+  const getShownKeys = (id: number, kind: "all" | "strings" | "symbols") => {
+    const keys = heap().getOwnKeys(id, kind);
+    return hostIsPrivateKey === undefined ? keys : keys.filter((key) => !isPrivateKey(key));
+  };
   const emptyTuple = () => registers.constants.emptyTuple;
   const isUninitialized = (value: NativeValue) => value === EMPTY;
 
@@ -1356,7 +1365,7 @@ export const createNativePorts = (program: Program): NativePorts => {
         const element = typedArrays.read(current.id, Number(key));
         if (element !== undefined) return element;
       }
-      if (objectClass === "proxy") {
+      if (objectClass === "proxy" && !isPrivateKey(key)) {
         const proxySlots = heap().getSlots(current.id);
         const handler = fromTla(getFieldOf(proxySlots, FIELDS.handler));
         const target = fromTla(getFieldOf(proxySlots, FIELDS.target));
@@ -4805,6 +4814,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     program.context.environment.definitions.has("RandomCall@ESRuntime") &&
     !program.context.environment.substitutions.has("RandomCall@ESRuntime");
   const hasFormatStack = program.context.environment.definitions.has("FormatStack@ESRuntime");
+  const isStackHosted = program.context.environment.substitutions.has("FormatStack@ESRuntime");
   const hostFileLocationKey =
     program.context.environment.substitutions.get("HostFileLocation@ESRuntime") ??
     "HostFileLocation@ESRuntime";
@@ -9202,7 +9212,7 @@ export const createNativePorts = (program: Program): NativePorts => {
           case "getOwnPropertySymbols": {
             if (!hasOrdinaryKeys(first)) return NONE;
             const kind = method === "getOwnPropertyNames" ? "strings" : "symbols";
-            return createArrayFromList(heap().getOwnKeys(first.id, kind));
+            return createArrayFromList(getShownKeys(first.id, kind));
           }
           case "getPrototypeOf":
             return first instanceof NObj && heap().getClass(first.id) !== "proxy"
@@ -9221,7 +9231,7 @@ export const createNativePorts = (program: Program): NativePorts => {
               );
             }
             if (!(second instanceof NObj) || !hasOrdinaryKeys(second)) return NONE;
-            const keys = heap().getOwnKeys(second.id);
+            const keys = getShownKeys(second.id, "all");
             const entries: [NKey, NDesc][] = [];
             for (let ki = 0; ki < keys.length; ki++) {
               const k = keys[ki];
@@ -9377,7 +9387,7 @@ export const createNativePorts = (program: Program): NativePorts => {
             if (trace === undefined || getField(trace, FIELD_DROPPED) !== undefined) return NONE;
             const limit = getField(trace, FIELD_LIMIT);
             if (typeof limit === "number" && limit < 0) return undefined;
-            if (typeof limit === "number" && limit >= 0) {
+            if (!isStackHosted && typeof limit === "number" && limit >= 0) {
               const text = formatStackNative(thisValue, trace, limit);
               if (text !== NONE) {
                 heap().setSlots(
@@ -9641,7 +9651,7 @@ export const createNativePorts = (program: Program): NativePorts => {
             : NONE;
         }
         if (method === "ownKeys") {
-          return hasOrdinaryKeys(first) ? createArrayFromList(heap().getOwnKeys(first.id)) : NONE;
+          return hasOrdinaryKeys(first) ? createArrayFromList(getShownKeys(first.id, "all")) : NONE;
         }
         if (method === "defineProperty") {
           const key = toKey(second);
@@ -9771,7 +9781,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (!GET_EXOTIC.has(objectClass)) {
       return setWithOwn(target, key, value, receiver, heap().getOwn(target.id, key));
     }
-    if (objectClass === "proxy") {
+    if (objectClass === "proxy" && !isPrivateKey(key)) {
       const proxySlots = heap().getSlots(target.id);
       const handler = fromTla(getFieldOf(proxySlots, FIELDS.handler));
       const innerTarget = fromTla(getFieldOf(proxySlots, FIELDS.target));
@@ -9816,7 +9826,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     return crossing("SetV", ["state", "n", "n", "n", "n"], [STATE, target, key, value, receiver]);
   };
   const copyOwnProperties = (target: NObj, source: NObj, mode: "assign" | "spread"): Result => {
-    const keys = heap().getOwnKeys(source.id);
+    const keys = getShownKeys(source.id, "all");
     for (let index = 0; index < keys.length; index++) {
       const key = keys[index];
       const descriptor = heap().getOwn(source.id, key);
