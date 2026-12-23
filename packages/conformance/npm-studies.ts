@@ -238894,10 +238894,22 @@ index dad907d..89dfa88 100644
     property:
       "The action converts one pint to base units, then one point. The invariant requires the point to convert to 0.000352777778 m.",
     trace:
-      'State 1: <Initial predicate>\n/\\ pint = ""\n/\\ point = ""\n\nState 2: <checkPoint>\n/\\ pint = "0.000473176473 m3"\n/\\ point = "0.000473176473 m3"',
+      'State 1: <Initial predicate>\n/\\ pint = ""\n/\\ point = ""\n/\\ didCheckPoint = FALSE\n\nState 2: <checkPoint>\n/\\ pint = "0.000473176473 m3"\n/\\ point = "0.000473176473 m3"\n/\\ didCheckPoint = TRUE',
     states: 3,
-    model:
-      'import Qty from "./module.js";\n\nlet pint = "";\nlet point = "";\n\nexport const checkPoint = () => {\n  pint = Qty("1 pint").toBase().toString();\n  point = Qty("1 point").toBase().toString();\n};\n\nexport const pointStaysLength = () => point === "" || point === "0.000352777778 m";\n',
+    model: `import Qty from "./module.js";
+
+let pint = "";
+let point = "";
+let didCheckPoint = false;
+
+export const checkPoint = () => {
+  didCheckPoint = true;
+  pint = Qty("1 pint").toBase().toString();
+  point = Qty("1 point").toBase().toString();
+};
+
+export const pointStaysLength = () => !didCheckPoint || point === "0.000352777778 m";
+`,
     patch:
       'diff --git a/src/quantities/conversion.js b/src/quantities/conversion.js\nindex 0a46ec1..0be1813 100644\n--- a/src/quantities/conversion.js\n+++ b/src/quantities/conversion.js\n@@ -86,10 +86,11 @@ assign(Qty.prototype, {\n       return toTempK(this);\n     }\n \n-    var cached = baseUnitCache[this.units()];\n+    var cacheKey = this.numerator.join("*") + "/" + this.denominator.join("*");\n+    var cached = baseUnitCache[cacheKey];\n     if (!cached) {\n       cached = toBaseUnits(this.numerator,this.denominator);\n-      baseUnitCache[this.units()] = cached;\n+      baseUnitCache[cacheKey] = cached;\n     }\n     return cached.mul(this.scalar);\n   },\n',
   },
@@ -239016,10 +239028,38 @@ index dad907d..89dfa88 100644
     property:
       "`checkMalformed` passes `MMMCMMM` and `IIV` to `deromanize` and stores each result as text, or `throws` when the call throws. `checkValid` does the same for `MCMXCIV` as a control. `malformedNumeralsThrow` requires both malformed strings to throw and `MCMXCIV` to give 1994.",
     trace:
-      'State 1: <Initial predicate>\n/\\ large = ""\n/\\ small = ""\n/\\ valid = ""\n\nState 2: <checkMalformed>\n/\\ large = "5900"\n/\\ small = "5"\n/\\ valid = ""',
+      'State 1: <Initial predicate>\n/\\ large = ""\n/\\ small = ""\n/\\ valid = ""\n/\\ didCheckMalformed = FALSE\n/\\ didCheckValid = FALSE\n\nState 2: <checkMalformed>\n/\\ large = "5900"\n/\\ small = "5"\n/\\ valid = ""\n/\\ didCheckMalformed = TRUE\n/\\ didCheckValid = FALSE',
     states: 4,
-    model:
-      'import romans from "./package/romans.js";\n\nlet large = "";\nlet small = "";\nlet valid = "";\n\nconst read = (text: string) => {\n  try {\n    return String(romans.deromanize(text));\n  } catch {\n    return "throws";\n  }\n};\n\nexport const checkMalformed = () => {\n  large = read("MMMCMMM");\n  small = read("IIV");\n};\n\nexport const checkValid = () => {\n  valid = read("MCMXCIV");\n};\n\nexport const malformedNumeralsThrow = () =>\n  (large === "" || large === "throws") && (small === "" || small === "throws") && (valid === "" || valid === "1994");',
+    model: `import romans from "./package/romans.js";
+
+let large = "";
+let small = "";
+let valid = "";
+let didCheckMalformed = false;
+let didCheckValid = false;
+
+const read = (text: string) => {
+  try {
+    return String(romans.deromanize(text));
+  } catch {
+    return "throws";
+  }
+};
+
+export const checkMalformed = () => {
+  didCheckMalformed = true;
+  large = read("MMMCMMM");
+  small = read("IIV");
+};
+
+export const checkValid = () => {
+  didCheckValid = true;
+  valid = read("MCMXCIV");
+};
+
+export const malformedNumeralsThrow = () =>
+  (!didCheckMalformed || (large === "throws" && small === "throws")) &&
+  (!didCheckValid || valid === "1994");`,
     patch:
       "diff --git a/romans.js b/romans.js\nindex 32ae86d..d7eea60 100644\n--- a/romans.js\n+++ b/romans.js\n@@ -148,7 +148,8 @@ function isValidRoman(str) {\n     if (INVALID_PATTERNS[i].test(str)) return false\n   }\n \n-  return true\n+  // Each decimal place may appear once, in descending order\n+  return /^M{0,3}(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})$/.test(str)\n }\n \n /**\n",
   },
@@ -239047,10 +239087,38 @@ index dad907d..89dfa88 100644
     property:
       "`checkInvalid` calls `parse` on `P1M1Y` and `P1Dfoo` and stores each result as JSON, or `throws` when `parse` throws. `checkValid` does the same for `P1Y1M`. `invalidDurationsThrow` requires both invalid strings to throw and `P1Y1M` to keep one year and one month.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ order = ""\n/\\ trailing = ""\n/\\ valid = ""\n\nState 2: <checkInvalid>\n/\\ tested = TRUE\n/\\ order = "{\\"months\\":1}"\n/\\ trailing = "{\\"days\\":1}"\n/\\ valid = ""',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ order = ""\n/\\ trailing = ""\n/\\ valid = ""\n/\\ didCheckValid = FALSE\n\nState 2: <checkInvalid>\n/\\ tested = TRUE\n/\\ order = "{\\"months\\":1}"\n/\\ trailing = "{\\"days\\":1}"\n/\\ valid = ""\n/\\ didCheckValid = FALSE',
     states: 4,
-    model:
-      'import { parse } from "./module.js";\n\nlet tested = false;\nlet order = "";\nlet trailing = "";\nlet valid = "";\n\nconst run = (text: string) => {\n  try {\n    return JSON.stringify(parse(text));\n  } catch {\n    return "throws";\n  }\n};\n\nexport const checkInvalid = () => {\n  tested = true;\n  order = run("P1M1Y");\n  trailing = run("P1Dfoo");\n};\n\nexport const checkValid = () => {\n  valid = run("P1Y1M");\n};\n\nexport const invalidDurationsThrow = () =>\n  (!tested || (order === "throws" && trailing === "throws")) && (valid === "" || valid === \'{"years":1,"months":1}\');',
+    model: `import { parse } from "./module.js";
+
+let tested = false;
+let order = "";
+let trailing = "";
+let valid = "";
+let didCheckValid = false;
+
+const run = (text: string) => {
+  try {
+    return JSON.stringify(parse(text));
+  } catch {
+    return "throws";
+  }
+};
+
+export const checkInvalid = () => {
+  tested = true;
+  order = run("P1M1Y");
+  trailing = run("P1Dfoo");
+};
+
+export const checkValid = () => {
+  didCheckValid = true;
+  valid = run("P1Y1M");
+};
+
+export const invalidDurationsThrow = () =>
+  (!tested || (order === "throws" && trailing === "throws")) &&
+  (!didCheckValid || valid === '{"years":1,"months":1}');`,
     patch:
       "diff --git a/src/index.ts b/src/index.ts\nindex 78a6d8d..0f94a82 100644\n--- a/src/index.ts\n+++ b/src/index.ts\n@@ -34,7 +34,7 @@ const units: Array<{ unit: keyof DurationValues; symbol: string }> = [\n const r = (name: string, unit: string): string => `((?<${name}>-?\\\\d*[\\\\.,]?\\\\d+)${unit})?`\n const durationRegex = new RegExp(\n     [\n-        '(?<negative>-)?P',\n+        '^\\\\s*(?:(?<negative>-)|\\\\+)?P',\n         r('years', 'Y'),\n         r('months', 'M'),\n         r('weeks', 'W'),\n@@ -43,7 +43,7 @@ const durationRegex = new RegExp(\n         r('hours', 'H'),\n         r('minutes', 'M'),\n         r('seconds', 'S'),\n-        ')?', // end optional time\n+        ')?\\\\s*$', // end optional time\n     ].join(''),\n )\n \n",
   },
@@ -241951,10 +242019,47 @@ const STUDIES_13: NpmStudy[] = [
     property:
       "The model uses the `buffer` package for the global `Buffer`. `checkSplitCharacter` passes the UTF-8 bytes of `hé` and a line feed to `LineStream._transform` in two chunks split inside `é`. It flushes the stream and records the code points of the first line. `checkWholeCharacter` uses one chunk, and `decodesAcrossChunks` requires `U+68 U+E9` in both cases.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ line = ""\n/\\ wholeLine = ""\n\nState 2: <checkSplitCharacter>\n/\\ tested = TRUE\n/\\ line = "U+68 U+FFFD U+FFFD"\n/\\ wholeLine = ""',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ line = ""\n/\\ wholeLine = ""\n/\\ didCheckWholeCharacter = FALSE\n\nState 2: <checkSplitCharacter>\n/\\ tested = TRUE\n/\\ line = "U+68 U+FFFD U+FFFD"\n/\\ wholeLine = ""\n/\\ didCheckWholeCharacter = FALSE',
     states: 5,
-    model:
-      'import bufferModule from "./node_modules/buffer/index.js";\nimport byline from "./module.js";\n\nObject.defineProperty(globalThis, "Buffer", {\n  value: bufferModule.Buffer,\n  writable: true,\n  configurable: true,\n});\n\nlet tested = false;\nlet line = "";\nlet wholeLine = "";\n\nconst readFirstLine = (chunks) => {\n  const stream = new byline.LineStream();\n  const lines = [];\n  stream.push = (emitted) => {\n    lines.push(emitted.toString());\n    return true;\n  };\n  for (const chunk of chunks) stream._transform(bufferModule.Buffer.from(chunk), "buffer", () => {});\n  stream._flush(() => {});\n  return Array.from(lines[0], (character) => "U+" + character.codePointAt(0).toString(16).toUpperCase()).join(" ");\n};\n\nexport const checkSplitCharacter = () => {\n  tested = true;\n  line = readFirstLine([[0x68, 0xc3], [0xa9, 0x0a]]);\n};\n\nexport const checkWholeCharacter = () => {\n  wholeLine = readFirstLine([[0x68, 0xc3, 0xa9, 0x0a]]);\n};\n\nexport const decodesAcrossChunks = () =>\n  (!tested || line === "U+68 U+E9") && (wholeLine === "" || wholeLine === "U+68 U+E9");\n',
+    model: `import bufferModule from "./node_modules/buffer/index.js";
+import byline from "./module.js";
+
+Object.defineProperty(globalThis, "Buffer", {
+  value: bufferModule.Buffer,
+  writable: true,
+  configurable: true,
+});
+
+let tested = false;
+let line = "";
+let wholeLine = "";
+let didCheckWholeCharacter = false;
+
+const readFirstLine = (chunks) => {
+  const stream = new byline.LineStream();
+  const lines = [];
+  stream.push = (emitted) => {
+    lines.push(emitted.toString());
+    return true;
+  };
+  for (const chunk of chunks) stream._transform(bufferModule.Buffer.from(chunk), "buffer", () => {});
+  stream._flush(() => {});
+  return Array.from(lines[0], (character) => "U+" + character.codePointAt(0).toString(16).toUpperCase()).join(" ");
+};
+
+export const checkSplitCharacter = () => {
+  tested = true;
+  line = readFirstLine([[0x68, 0xc3], [0xa9, 0x0a]]);
+};
+
+export const checkWholeCharacter = () => {
+  didCheckWholeCharacter = true;
+  wholeLine = readFirstLine([[0x68, 0xc3, 0xa9, 0x0a]]);
+};
+
+export const decodesAcrossChunks = () =>
+  (!tested || line === "U+68 U+E9") && (!didCheckWholeCharacter || wholeLine === "U+68 U+E9");
+`,
     patch:
       "diff --git a/lib/byline.js b/lib/byline.js\nindex 21843cb..d71ad87 100644\n--- a/lib/byline.js\n+++ b/lib/byline.js\n@@ -20,7 +20,8 @@\n \n var stream = require('stream'),\n     util = require('util'),\n-    timers = require('timers');\n+    timers = require('timers'),\n+    StringDecoder = require('string_decoder').StringDecoder;\n \n // convinience API\n module.exports = function(readStream, options) {\n@@ -90,12 +91,14 @@ LineStream.prototype._transform = function(chunk, encoding, done) {\n   \n   if (Buffer.isBuffer(chunk)) {\n     if (encoding == 'buffer') {\n-      chunk = chunk.toString(); // utf8\n       encoding = 'utf8';\n     }\n-    else {\n-     chunk = chunk.toString(encoding);\n+    // a multi-byte character can span two chunks, so keep its first bytes for the next chunk\n+    if (!this._decoder || this._decoderEncoding != encoding) {\n+      this._decoder = new StringDecoder(encoding);\n+      this._decoderEncoding = encoding;\n     }\n+    chunk = this._decoder.write(chunk);\n   }\n   this._chunkEncoding = encoding;\n   \n@@ -137,6 +140,15 @@ LineStream.prototype._pushBuffer = function(encoding, keep, done) {\n };\n \n LineStream.prototype._flush = function(done) {\n+  var rest = this._decoder ? this._decoder.end() : '';\n+  if (rest.length > 0) {\n+    if (this._lineBuffer.length > 0) {\n+      this._lineBuffer[this._lineBuffer.length - 1] += rest;\n+    }\n+    else {\n+      this._lineBuffer.push(rest);\n+    }\n+  }\n   this._pushBuffer(this._chunkEncoding, 0, done);\n };\n \n",
   },
@@ -242059,10 +242164,33 @@ index 4ed36d0..65ac199 100644
     property:
       "`checkText` encodes `！A` with `CBOR.encode`, decodes it with `CBOR.decode` and records the code points. `checkAsciiText` does the same for `A!`. `roundTripsText` requires both strings to retain their original code points.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ decoded = ""\n/\\ ascii = ""\n\nState 2: <checkText>\n/\\ tested = TRUE\n/\\ decoded = "U+D0441"\n/\\ ascii = ""',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ decoded = ""\n/\\ ascii = ""\n/\\ didCheckAsciiText = FALSE\n\nState 2: <checkText>\n/\\ tested = TRUE\n/\\ decoded = "U+D0441"\n/\\ ascii = ""\n/\\ didCheckAsciiText = FALSE',
     states: 4,
-    model:
-      'import CBOR from "./package/cbor.js";\n\nlet tested = false;\nlet decoded = "";\nlet ascii = "";\n\nconst listCodePoints = (text) =>\n  Array.from(text, (character) =>\n    "U+" + character.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),\n  ).join(" ");\n\nexport const checkText = () => {\n  tested = true;\n  decoded = listCodePoints(CBOR.decode(CBOR.encode("\\uFF01A")));\n};\n\nexport const checkAsciiText = () => {\n  ascii = listCodePoints(CBOR.decode(CBOR.encode("A!")));\n};\n\nexport const roundTripsText = () =>\n  (!tested || decoded === "U+FF01 U+0041") && (ascii === "" || ascii === "U+0041 U+0021");\n',
+    model: `import CBOR from "./package/cbor.js";
+
+let tested = false;
+let decoded = "";
+let ascii = "";
+let didCheckAsciiText = false;
+
+const listCodePoints = (text) =>
+  Array.from(text, (character) =>
+    "U+" + character.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  ).join(" ");
+
+export const checkText = () => {
+  tested = true;
+  decoded = listCodePoints(CBOR.decode(CBOR.encode("\\uFF01A")));
+};
+
+export const checkAsciiText = () => {
+  didCheckAsciiText = true;
+  ascii = listCodePoints(CBOR.decode(CBOR.encode("A!")));
+};
+
+export const roundTripsText = () =>
+  (!tested || decoded === "U+FF01 U+0041") && (!didCheckAsciiText || ascii === "U+0041 U+0021");
+`,
     patch:
       "diff --git a/cbor.js b/cbor.js\nindex 211ff91..4f3ce9e 100644\n--- a/cbor.js\n+++ b/cbor.js\n@@ -129,7 +129,7 @@ function encode(value) {\n           } else if (charCode < 0x800) {\n             utf8data.push(0xc0 | charCode >> 6);\n             utf8data.push(0x80 | charCode & 0x3f);\n-          } else if (charCode < 0xd800) {\n+          } else if (charCode < 0xd800 || charCode >= 0xe000) {\n             utf8data.push(0xe0 | charCode >> 12);\n             utf8data.push(0x80 | (charCode >> 6)  & 0x3f);\n             utf8data.push(0x80 | charCode & 0x3f);\n",
   },
@@ -242089,10 +242217,32 @@ index 4ed36d0..65ac199 100644
     property:
       "`checkSmallDecimal` calls `isNumber(0.0000001, { maxDecimalPlaces: 2 })` and stores the result or the error name. `checkShortDecimal` calls it with `0.25` as a control. `countsDecimalPlaces` requires `false` and `true`, respectively.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ shortResult = ""\n\nState 2: <checkSmallDecimal>\n/\\ tested = TRUE\n/\\ result = "TypeError"\n/\\ shortResult = ""',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ shortResult = ""\n/\\ didCheckShortDecimal = FALSE\n\nState 2: <checkSmallDecimal>\n/\\ tested = TRUE\n/\\ result = "TypeError"\n/\\ shortResult = ""\n/\\ didCheckShortDecimal = FALSE',
     states: 4,
-    model:
-      'import { isNumber } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet shortResult = "";\n\nexport const checkSmallDecimal = () => {\n  tested = true;\n  try {\n    result = String(isNumber(0.0000001, { maxDecimalPlaces: 2 }));\n  } catch (error) {\n    result = error.constructor.name;\n  }\n};\n\nexport const checkShortDecimal = () => {\n  shortResult = String(isNumber(0.25, { maxDecimalPlaces: 2 }));\n};\n\nexport const countsDecimalPlaces = () =>\n  (!tested || result === "false") && (shortResult === "" || shortResult === "true");\n',
+    model: `import { isNumber } from "./module.js";
+
+let tested = false;
+let result = "";
+let shortResult = "";
+let didCheckShortDecimal = false;
+
+export const checkSmallDecimal = () => {
+  tested = true;
+  try {
+    result = String(isNumber(0.0000001, { maxDecimalPlaces: 2 }));
+  } catch (error) {
+    result = error.constructor.name;
+  }
+};
+
+export const checkShortDecimal = () => {
+  didCheckShortDecimal = true;
+  shortResult = String(isNumber(0.25, { maxDecimalPlaces: 2 }));
+};
+
+export const countsDecimalPlaces = () =>
+  (!tested || result === "false") && (!didCheckShortDecimal || shortResult === "true");
+`,
     patch:
       "diff --git a/src/decorator/typechecker/IsNumber.ts b/src/decorator/typechecker/IsNumber.ts\nindex 5b6e67c..fd5ba9e 100644\n--- a/src/decorator/typechecker/IsNumber.ts\n+++ b/src/decorator/typechecker/IsNumber.ts\n@@ -31,7 +31,9 @@ export function isNumber(value: unknown, options: IsNumberOptions = {}): value i\n   if (options.maxDecimalPlaces !== undefined) {\n     let decimalPlaces = 0;\n     if (value % 1 !== 0) {\n-      decimalPlaces = value.toString().split('.')[1].length;\n+      const [mantissa, exponent] = value.toString().split('e');\n+      const fraction = mantissa.split('.')[1] || '';\n+      decimalPlaces = Math.max(0, fraction.length - Number(exponent || 0));\n     }\n     if (decimalPlaces > options.maxDecimalPlaces) {\n       return false;\n",
   },
@@ -242198,10 +242348,29 @@ export const listsNineYears = () => !tested || (count === 9 && error === "");
     property:
       "`checkAddOrder` runs the README example `DiscontinuousRange(13).add(8).add(60, 80)` and stores its text. `checkBridgingAdd` runs a four-step add sequence and stores the length. `addKeepsRangesSorted` requires `[ 8, 13, 60-80 ]` and length 36.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ text = ""\n/\\ bridgedLength = -1\n\nState 2: <checkAddOrder>\n/\\ tested = TRUE\n/\\ text = "[ 13, 8, 60-80 ]"\n/\\ bridgedLength = -1',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ text = ""\n/\\ bridgedLength = -1\n/\\ didCheckBridgingAdd = FALSE\n\nState 2: <checkAddOrder>\n/\\ tested = TRUE\n/\\ text = "[ 13, 8, 60-80 ]"\n/\\ bridgedLength = -1\n/\\ didCheckBridgingAdd = FALSE',
     states: 4,
-    model:
-      'import DiscontinuousRange from "./package/index.js";\n\nlet tested = false;\nlet text = "";\nlet bridgedLength = -1;\n\nexport const checkAddOrder = () => {\n  tested = true;\n  text = DiscontinuousRange(13).add(8).add(60, 80).toString();\n};\n\nexport const checkBridgingAdd = () => {\n  bridgedLength = DiscontinuousRange(10, 20).add(1, 5).add(30, 40).add(18, 32).length;\n};\n\nexport const addKeepsRangesSorted = () =>\n  (!tested || text === "[ 8, 13, 60-80 ]") && (bridgedLength === -1 || bridgedLength === 36);\n',
+    model: `import DiscontinuousRange from "./package/index.js";
+
+let tested = false;
+let text = "";
+let bridgedLength = -1;
+let didCheckBridgingAdd = false;
+
+export const checkAddOrder = () => {
+  tested = true;
+  text = DiscontinuousRange(13).add(8).add(60, 80).toString();
+};
+
+export const checkBridgingAdd = () => {
+  didCheckBridgingAdd = true;
+  bridgedLength = DiscontinuousRange(10, 20).add(1, 5).add(30, 40).add(18, 32).length;
+};
+
+export const addKeepsRangesSorted = () =>
+  (!tested || text === "[ 8, 13, 60-80 ]") &&
+  (!didCheckBridgingAdd || bridgedLength === 36);
+`,
     patch:
       "diff --git a/index.js b/index.js\nindex 982811d..33f9670 100644\n--- a/index.js\n+++ b/index.js\n@@ -58,7 +58,7 @@ DiscontinuousRange.prototype.add = function (a, b) {\n     function _add(subrange) {\n         var new_ranges = [];\n         var i = 0;\n-        while (i < self.ranges.length && !subrange.touches(self.ranges[i])) {\n+        while (i < self.ranges.length && self.ranges[i].high + 1 < subrange.low) {\n             new_ranges.push(self.ranges[i].clone());\n             i++;\n         }\n",
   },
@@ -242382,10 +242551,28 @@ export const listsNineYears = () => !tested || (count === 9 && error === "");
     property:
       "`checkNegativeCeiling` and `checkNegativeFloor` divide `-7` by `2` at zero decimal places and store the results as strings. `directedModesRespectSign` requires `-3` for `CEILING` and `-4` for `FLOOR`.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ ceiling = ""\n/\\ floor = ""\n\nState 2: <checkNegativeCeiling>\n/\\ tested = TRUE\n/\\ ceiling = "-4"\n/\\ floor = ""',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ ceiling = ""\n/\\ floor = ""\n/\\ didCheckNegativeFloor = FALSE\n\nState 2: <checkNegativeCeiling>\n/\\ tested = TRUE\n/\\ ceiling = "-4"\n/\\ floor = ""\n/\\ didCheckNegativeFloor = FALSE',
     states: 4,
-    model:
-      'import bigDecimal from "./module.js";\n\nlet tested = false;\nlet ceiling = "";\nlet floor = "";\n\nexport const checkNegativeCeiling = () => {\n  tested = true;\n  ceiling = bigDecimal.divide("-7", "2", 0, bigDecimal.RoundingModes.CEILING);\n};\n\nexport const checkNegativeFloor = () => {\n  floor = bigDecimal.divide("-7", "2", 0, bigDecimal.RoundingModes.FLOOR);\n};\n\nexport const directedModesRespectSign = () =>\n  (!tested || ceiling === "-3") && (floor === "" || floor === "-4");\n',
+    model: `import bigDecimal from "./module.js";
+
+let tested = false;
+let ceiling = "";
+let floor = "";
+let didCheckNegativeFloor = false;
+
+export const checkNegativeCeiling = () => {
+  tested = true;
+  ceiling = bigDecimal.divide("-7", "2", 0, bigDecimal.RoundingModes.CEILING);
+};
+
+export const checkNegativeFloor = () => {
+  didCheckNegativeFloor = true;
+  floor = bigDecimal.divide("-7", "2", 0, bigDecimal.RoundingModes.FLOOR);
+};
+
+export const directedModesRespectSign = () =>
+  (!tested || ceiling === "-3") && (!didCheckNegativeFloor || floor === "-4");
+`,
     patch:
       "diff --git a/src/divide.ts b/src/divide.ts\nindex a668d28..0b06c68 100644\n--- a/src/divide.ts\n+++ b/src/divide.ts\n@@ -91,5 +91,5 @@ export function divide(dividend, divisor, precission = 8, mode = RoundingModes.H\n         }\n     }\n \n-    return ((neg == 1) ? '-' : '') + trim(roundOff(quotent, precission - 2, mode));\n+    return trim(roundOff(((neg == 1) ? '-' : '') + trim(quotent), precission - 2, mode));\n }\n\\ No newline at end of file\n",
   },
@@ -242413,10 +242600,32 @@ export const listsNineYears = () => !tested || (count === 9 && error === "");
     property:
       "`eraseMiddle` removes index `1` from `[10, 20, 30, 40]` with `eraseElementByPos` and joins the remaining values. `eraseLast` removes index `3` as a control. `erasesOnlyThatPosition` requires `10,30,40` and `10,20,30`, respectively.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ items = ""\n/\\ afterLast = ""\n\nState 2: <eraseMiddle>\n/\\ tested = TRUE\n/\\ items = "10,30,30"\n/\\ afterLast = ""',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ items = ""\n/\\ afterLast = ""\n/\\ didEraseLast = FALSE\n\nState 2: <eraseMiddle>\n/\\ tested = TRUE\n/\\ items = "10,30,30"\n/\\ afterLast = ""\n/\\ didEraseLast = FALSE',
     states: 4,
-    model:
-      'import { Deque } from "./module.js";\n\nlet tested = false;\nlet items = "";\nlet afterLast = "";\n\nexport const eraseMiddle = () => {\n  tested = true;\n  const deque = new Deque([10, 20, 30, 40]);\n  deque.eraseElementByPos(1);\n  items = [...deque].join(",");\n};\n\nexport const eraseLast = () => {\n  const deque = new Deque([10, 20, 30, 40]);\n  deque.eraseElementByPos(3);\n  afterLast = [...deque].join(",");\n};\n\nexport const erasesOnlyThatPosition = () =>\n  (!tested || items === "10,30,40") && (afterLast === "" || afterLast === "10,20,30");\n',
+    model: `import { Deque } from "./module.js";
+
+let tested = false;
+let items = "";
+let afterLast = "";
+let didEraseLast = false;
+
+export const eraseMiddle = () => {
+  tested = true;
+  const deque = new Deque([10, 20, 30, 40]);
+  deque.eraseElementByPos(1);
+  items = [...deque].join(",");
+};
+
+export const eraseLast = () => {
+  didEraseLast = true;
+  const deque = new Deque([10, 20, 30, 40]);
+  deque.eraseElementByPos(3);
+  afterLast = [...deque].join(",");
+};
+
+export const erasesOnlyThatPosition = () =>
+  (!tested || items === "10,30,40") && (!didEraseLast || afterLast === "10,20,30");
+`,
     patch: `diff --git a/src/container/SequentialContainer/Deque.ts b/src/container/SequentialContainer/Deque.ts
 index 991b7dd..269626a 100644
 --- a/src/container/SequentialContainer/Deque.ts
@@ -242544,10 +242753,33 @@ index 991b7dd..269626a 100644
     property:
       "`pushAfterUnique` calls `unique()` on `[1, 2, 2]`, appends `3` and joins the values in forward order. `pushWithoutUnique` appends `3` to `[1, 2]` as a control. `pushBackAppends` requires `1,2,3` from both.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ items = ""\n/\\ withoutUnique = ""\n\nState 2: <pushAfterUnique>\n/\\ tested = TRUE\n/\\ items = "1,2"\n/\\ withoutUnique = ""',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ items = ""\n/\\ withoutUnique = ""\n/\\ didPushWithoutUnique = FALSE\n\nState 2: <pushAfterUnique>\n/\\ tested = TRUE\n/\\ items = "1,2"\n/\\ withoutUnique = ""\n/\\ didPushWithoutUnique = FALSE',
     states: 4,
-    model:
-      'import { LinkList } from "./module.js";\n\nlet tested = false;\nlet items = "";\nlet withoutUnique = "";\n\nexport const pushAfterUnique = () => {\n  tested = true;\n  const list = new LinkList([1, 2, 2]);\n  list.unique();\n  list.pushBack(3);\n  items = [...list].join(",");\n};\n\nexport const pushWithoutUnique = () => {\n  const list = new LinkList([1, 2]);\n  list.pushBack(3);\n  withoutUnique = [...list].join(",");\n};\n\nexport const pushBackAppends = () =>\n  (!tested || items === "1,2,3") && (withoutUnique === "" || withoutUnique === "1,2,3");\n',
+    model: `import { LinkList } from "./module.js";
+
+let tested = false;
+let items = "";
+let withoutUnique = "";
+let didPushWithoutUnique = false;
+
+export const pushAfterUnique = () => {
+  tested = true;
+  const list = new LinkList([1, 2, 2]);
+  list.unique();
+  list.pushBack(3);
+  items = [...list].join(",");
+};
+
+export const pushWithoutUnique = () => {
+  didPushWithoutUnique = true;
+  const list = new LinkList([1, 2]);
+  list.pushBack(3);
+  withoutUnique = [...list].join(",");
+};
+
+export const pushBackAppends = () =>
+  (!tested || items === "1,2,3") && (!didPushWithoutUnique || withoutUnique === "1,2,3");
+`,
     patch:
       "diff --git a/src/container/SequentialContainer/LinkList.ts b/src/container/SequentialContainer/LinkList.ts\nindex 2616f13..d87c3f7 100644\n--- a/src/container/SequentialContainer/LinkList.ts\n+++ b/src/container/SequentialContainer/LinkList.ts\n@@ -316,6 +316,7 @@ class LinkList<T> extends SequentialContainer<T> {\n       curNode._next._pre = curNode;\n       curNode = curNode._next;\n     }\n+    this._tail = this._header._pre;\n     return this._length;\n   }\n   sort(cmp?: (x: T, y: T) => number) {\n",
   },
@@ -242575,7 +242807,7 @@ index 991b7dd..269626a 100644
     property:
       "Each action starts with `[10, 20, 30, 40]`. After removing `20`, `returnsNextIterator` checks that `Vector` points to `30` and `Deque` points to the second element of `[10, 30, 40]`. In reverse order, removing `30` should leave both iterators pointing to `20`.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ next = 0\n/\\ dequeTested = FALSE\n/\\ keptPosition = FALSE\n/\\ items = ""\n/\\ reverse = ""\n\nState 2: <eraseByIterator>\n/\\ tested = TRUE\n/\\ next = 40\n/\\ dequeTested = FALSE\n/\\ keptPosition = FALSE\n/\\ items = ""\n/\\ reverse = ""',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ next = 0\n/\\ dequeTested = FALSE\n/\\ keptPosition = FALSE\n/\\ items = ""\n/\\ reverse = ""\n/\\ didEraseInReverse = FALSE\n\nState 2: <eraseByIterator>\n/\\ tested = TRUE\n/\\ next = 40\n/\\ dequeTested = FALSE\n/\\ keptPosition = FALSE\n/\\ items = ""\n/\\ reverse = ""\n/\\ didEraseInReverse = FALSE',
     states: 8,
     model: `import { Deque, Vector } from "./module.js";
 
@@ -242585,6 +242817,7 @@ let dequeTested = false;
 let keptPosition = false;
 let items = "";
 let reverse = "";
+let didEraseInReverse = false;
 
 export const eraseByIterator = () => {
   tested = true;
@@ -242601,6 +242834,7 @@ export const eraseFromDeque = () => {
 };
 
 export const eraseInReverse = () => {
+  didEraseInReverse = true;
   const vector = new Vector([10, 20, 30, 40]);
   const deque = new Deque([10, 20, 30, 40]);
   const first = vector.eraseElementByIterator(vector.rBegin().next());
@@ -242611,7 +242845,7 @@ export const eraseInReverse = () => {
 export const returnsNextIterator = () =>
   (!tested || next === 30) &&
   (!dequeTested || (keptPosition && items === "10,30,40")) &&
-  (reverse === "" || reverse === "20,20");
+  (!didEraseInReverse || reverse === "20,20");
 `,
     patch: `diff --git a/src/container/SequentialContainer/Deque.ts b/src/container/SequentialContainer/Deque.ts
 index 991b7dd..34cd4e9 100644
@@ -242714,12 +242948,65 @@ index 8a44faa..8f36b4d 100644
     expected: "U+20AC",
     invariant: "keepsSplitCharacter",
     property:
-      "The model uses the `buffer` package for the global `Buffer`. `checkSplitCharacter` writes `[\"€\"]` with each byte of `€` in its own chunk. It records the emitted string's code points and any error. `checkWholeCharacter` writes the three bytes together.\n\nAfter the split write, `keepsSplitCharacter` requires `U+20AC`. For the whole write, it accepts `U+20AC` or the initial empty string. The invariant doesn't check the error message. A separate Node replay returned `U+20AC` for both writes after the patch.",
+      "The model uses the `buffer` package for the global `Buffer`. `checkSplitCharacter` writes `[\"€\"]` with each byte of `€` in its own chunk. It records the emitted string's code points and any error. `checkWholeCharacter` writes the three bytes together.\n\nAfter each write sequence, `keepsSplitCharacter` requires `U+20AC`. It doesn't check the error message.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ value = ""\n/\\ error = ""\n/\\ wholeValue = ""\n\nState 2: <checkSplitCharacter>\n/\\ tested = TRUE\n/\\ value = ""\n/\\ error = "Invalid UTF-8 character at position 0 in state STRING1"\n/\\ wholeValue = ""',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ value = ""\n/\\ error = ""\n/\\ wholeValue = ""\n/\\ didCheckWholeCharacter = FALSE\n\nState 2: <checkSplitCharacter>\n/\\ tested = TRUE\n/\\ value = ""\n/\\ error = "Invalid UTF-8 character at position 0 in state STRING1"\n/\\ wholeValue = ""\n/\\ didCheckWholeCharacter = FALSE',
     states: 4,
-    model:
-      'import bufferModule from "./node_modules/buffer/index.js";\nimport Parser from "./package/jsonparse.js";\n\nObject.defineProperty(globalThis, "Buffer", {\n  value: bufferModule.Buffer,\n  writable: true,\n  configurable: true,\n});\n\nlet tested = false;\nlet value = "";\nlet error = "";\nlet wholeValue = "";\n\nconst parseChunks = (chunks) => {\n  const parser = new Parser();\n  let emitted = "";\n  let failure = "";\n  parser.onValue = function (item) {\n    if (this.stack.length === 1) emitted = item;\n  };\n  parser.onError = (caught) => {\n    failure = String(caught.message);\n  };\n  for (const chunk of chunks) {\n    if (failure === "") parser.write(chunk);\n  }\n  return [\n    Array.from(emitted, (character) => "U+" + character.codePointAt(0).toString(16).toUpperCase()).join(" "),\n    failure,\n  ];\n};\n\nexport const checkSplitCharacter = () => {\n  tested = true;\n  const result = parseChunks([\n    Buffer.from(\'["\'),\n    Buffer.from([0xe2]),\n    Buffer.from([0x82]),\n    Buffer.from([0xac]),\n    Buffer.from(\'"]\'),\n  ]);\n  value = result[0];\n  error = result[1];\n};\n\nexport const checkWholeCharacter = () => {\n  wholeValue = parseChunks([Buffer.from(\'["\'), Buffer.from([0xe2, 0x82, 0xac]), Buffer.from(\'"]\')])[0];\n};\n\nexport const keepsSplitCharacter = () =>\n  (!tested || value === "U+20AC") && (wholeValue === "" || wholeValue === "U+20AC");\n',
+    model: `import bufferModule from "./node_modules/buffer/index.js";
+import Parser from "./package/jsonparse.js";
+
+Object.defineProperty(globalThis, "Buffer", {
+  value: bufferModule.Buffer,
+  writable: true,
+  configurable: true,
+});
+
+let tested = false;
+let value = "";
+let error = "";
+let wholeValue = "";
+let didCheckWholeCharacter = false;
+
+const parseChunks = (chunks) => {
+  const parser = new Parser();
+  let emitted = "";
+  let failure = "";
+  parser.onValue = function (item) {
+    if (this.stack.length === 1) emitted = item;
+  };
+  parser.onError = (caught) => {
+    failure = String(caught.message);
+  };
+  for (const chunk of chunks) {
+    if (failure === "") parser.write(chunk);
+  }
+  return [
+    Array.from(emitted, (character) => "U+" + character.codePointAt(0).toString(16).toUpperCase()).join(" "),
+    failure,
+  ];
+};
+
+export const checkSplitCharacter = () => {
+  tested = true;
+  const result = parseChunks([
+    Buffer.from('["'),
+    Buffer.from([0xe2]),
+    Buffer.from([0x82]),
+    Buffer.from([0xac]),
+    Buffer.from('"]'),
+  ]);
+  value = result[0];
+  error = result[1];
+};
+
+export const checkWholeCharacter = () => {
+  didCheckWholeCharacter = true;
+  wholeValue = parseChunks([Buffer.from('["'), Buffer.from([0xe2, 0x82, 0xac]), Buffer.from('"]')])[0];
+};
+
+export const keepsSplitCharacter = () =>
+  (!tested || value === "U+20AC") && (!didCheckWholeCharacter || wholeValue === "U+20AC");
+`,
     patch:
       "diff --git a/jsonparse.js b/jsonparse.js\nindex 3991060..7819e88 100644\n--- a/jsonparse.js\n+++ b/jsonparse.js\n@@ -159,12 +159,16 @@ proto.write = function (buffer) {\n       // check for carry over of a multi byte char split between data chunks\n       // & fill temp buffer it with start of this data chunk up to the boundary limit set in the last iteration\n       if (this.bytes_remaining > 0) {\n-        for (var j = 0; j < this.bytes_remaining; j++) {\n-          this.temp_buffs[this.bytes_in_sequence][this.bytes_in_sequence - this.bytes_remaining + j] = buffer[j];\n+        var available = Math.min(this.bytes_remaining, buffer.length - i);\n+        for (var j = 0; j < available; j++) {\n+          this.temp_buffs[this.bytes_in_sequence][this.bytes_in_sequence - this.bytes_remaining + j] = buffer[i + j];\n         }\n+        this.bytes_remaining -= available;\n \n-        this.appendStringBuf(this.temp_buffs[this.bytes_in_sequence]);\n-        this.bytes_in_sequence = this.bytes_remaining = 0;\n+        if (this.bytes_remaining === 0) {\n+          this.appendStringBuf(this.temp_buffs[this.bytes_in_sequence]);\n+          this.bytes_in_sequence = 0;\n+        }\n         i = i + j - 1;\n       } else if (this.bytes_remaining === 0 && n >= 128) { // else if no remainder bytes carried over, parse multi byte (>=128) chars one at a time\n         if (n <= 193 || n > 244) {\n",
   },
@@ -242775,10 +243062,28 @@ index 8a44faa..8f36b4d 100644
     property:
       "`checkLastUnit` and `checkBelowRounding` format `999999` and `999949` with units `['', 'K']`. `valueKeepsMagnitude` requires `\"999999\"` for the value that rounds beyond the last unit and `\"999.9K\"` for the smaller value.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ rounded = ""\n/\\ below = ""\n\nState 2: <checkLastUnit>\n/\\ tested = TRUE\n/\\ rounded = "1"\n/\\ below = ""',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ rounded = ""\n/\\ below = ""\n/\\ didCheckBelowRounding = FALSE\n\nState 2: <checkLastUnit>\n/\\ tested = TRUE\n/\\ rounded = "1"\n/\\ below = ""\n/\\ didCheckBelowRounding = FALSE',
     states: 4,
-    model:
-      'import { millify } from "./module.js";\n\nlet tested = false;\nlet rounded = "";\nlet below = "";\n\nexport const checkLastUnit = () => {\n  tested = true;\n  rounded = millify(999999, { units: ["", "K"], locales: "en-US" });\n};\n\nexport const checkBelowRounding = () => {\n  below = millify(999949, { units: ["", "K"], locales: "en-US" });\n};\n\nexport const valueKeepsMagnitude = () =>\n  (!tested || rounded === "999999") && (below === "" || below === "999.9K");\n',
+    model: `import { millify } from "./module.js";
+
+let tested = false;
+let rounded = "";
+let below = "";
+let didCheckBelowRounding = false;
+
+export const checkLastUnit = () => {
+  tested = true;
+  rounded = millify(999999, { units: ["", "K"], locales: "en-US" });
+};
+
+export const checkBelowRounding = () => {
+  didCheckBelowRounding = true;
+  below = millify(999949, { units: ["", "K"], locales: "en-US" });
+};
+
+export const valueKeepsMagnitude = () =>
+  (!tested || rounded === "999999") && (!didCheckBelowRounding || below === "999.9K");
+`,
     patch:
       "diff --git a/lib/millify.ts b/lib/millify.ts\nindex 203e2bf..375b0f3 100644\n--- a/lib/millify.ts\n+++ b/lib/millify.ts\n@@ -86,6 +86,9 @@ function millify(value: number, options?: Partial<MillifyOptions>): string {\n   // Fixes an edge case bug that outputs certain numbers as 1000K instead of 1M.\n   // The rounded value needs another iteration in the divider cycle.\n   for (const result of divider(rounded)) {\n+    if (unitIndex + 1 >= opts.units.length) {\n+      return value.toString();\n+    }\n     rounded = result;\n     unitIndex += 1;\n   }\n",
   },
@@ -242804,10 +243109,28 @@ index 8a44faa..8f36b4d 100644
     property:
       "`checkRootFile` parses `/file.txt` with `pathParse.posix` and stores `dir`. `checkNestedFile` parses `/home/file.txt` as a control. `rootFileHasRootDir` requires `/` and `/home`.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ dir = ""\n/\\ nestedDir = ""\n\nState 2: <checkRootFile>\n/\\ tested = TRUE\n/\\ dir = ""\n/\\ nestedDir = ""',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ dir = ""\n/\\ nestedDir = ""\n/\\ didCheckNestedFile = FALSE\n\nState 2: <checkRootFile>\n/\\ tested = TRUE\n/\\ dir = ""\n/\\ nestedDir = ""\n/\\ didCheckNestedFile = FALSE',
     states: 5,
-    model:
-      'import pathParse from "./package/index.js";\n\nlet tested = false;\nlet dir = "";\nlet nestedDir = "";\n\nexport const checkRootFile = () => {\n  tested = true;\n  dir = pathParse.posix("/file.txt").dir;\n};\n\nexport const checkNestedFile = () => {\n  nestedDir = pathParse.posix("/home/file.txt").dir;\n};\n\nexport const rootFileHasRootDir = () =>\n  (!tested || dir === "/") && (nestedDir === "" || nestedDir === "/home");\n',
+    model: `import pathParse from "./package/index.js";
+
+let tested = false;
+let dir = "";
+let nestedDir = "";
+let didCheckNestedFile = false;
+
+export const checkRootFile = () => {
+  tested = true;
+  dir = pathParse.posix("/file.txt").dir;
+};
+
+export const checkNestedFile = () => {
+  didCheckNestedFile = true;
+  nestedDir = pathParse.posix("/home/file.txt").dir;
+};
+
+export const rootFileHasRootDir = () =>
+  (!tested || dir === "/") && (!didCheckNestedFile || nestedDir === "/home");
+`,
     patch:
       "diff --git a/index.js b/index.js\nindex f062d0a..26bf439 100644\n--- a/index.js\n+++ b/index.js\n@@ -58,7 +58,7 @@ posix.parse = function(pathString) {\n   \n   return {\n     root: allParts[1],\n-    dir: allParts[0].slice(0, -1),\n+    dir: allParts[0] === allParts[1] ? allParts[0] : allParts[0].slice(0, -1),\n     base: allParts[2],\n     ext: allParts[4],\n     name: allParts[3],\n",
   },
@@ -242925,10 +243248,29 @@ index 8a44faa..8f36b4d 100644
     property:
       '`withExistingKey` starts with `[1, "old"]`, calls `with(1, "new")` and reads key `1` from the result. `withNewKey` calls `with(2, "new")` as a control and reads key `2`. `withSetsPair` requires both values to be `"new"`.',
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ value = ""\n/\\ added = ""\n\nState 2: <withExistingKey>\n/\\ tested = TRUE\n/\\ value = "old"\n/\\ added = ""',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ value = ""\n/\\ added = ""\n/\\ didAddKey = FALSE\n\nState 2: <withExistingKey>\n/\\ tested = TRUE\n/\\ value = "old"\n/\\ added = ""\n/\\ didAddKey = FALSE',
     states: 4,
-    model:
-      'import btree from "./package/out/b+tree.js";\n\nlet tested = false;\nlet value = "";\nlet added = "";\n\nexport const withExistingKey = () => {\n  tested = true;\n  const tree = new btree.default([[1, "old"]]);\n  value = tree.with(1, "new").get(1);\n};\n\nexport const withNewKey = () => {\n  const tree = new btree.default([[1, "old"]]);\n  added = tree.with(2, "new").get(2);\n};\n\nexport const withSetsPair = () => (!tested || value === "new") && (added === "" || added === "new");\n',
+    model: `import btree from "./package/out/b+tree.js";
+
+let tested = false;
+let value = "";
+let added = "";
+let didAddKey = false;
+
+export const withExistingKey = () => {
+  tested = true;
+  const tree = new btree.default([[1, "old"]]);
+  value = tree.with(1, "new").get(1);
+};
+
+export const withNewKey = () => {
+  didAddKey = true;
+  const tree = new btree.default([[1, "old"]]);
+  added = tree.with(2, "new").get(2);
+};
+
+export const withSetsPair = () => (!tested || value === "new") && (!didAddKey || added === "new");
+`,
     patch:
       "diff --git a/b+tree.ts b/b+tree.ts\nindex e073fe8..f2bdab0 100644\n--- a/b+tree.ts\n+++ b/b+tree.ts\n@@ -329,7 +329,7 @@ class BTree<K=any, V=any> implements ISortedMapF<K,V>, ISortedMap<K,V>\n   with<V2>(key: K, value: V2, overwrite?: boolean): BTree<K,V|V2>;\n   with<V2>(key: K, value?: V2, overwrite?: boolean): BTree<K,V|V2|undefined> {\n     let nu = this.clone() as BTree<K,V|V2|undefined>;\n-    return nu.set(key, value, overwrite) || overwrite ? nu : this;\n+    return nu.set(key, value, overwrite) || overwrite !== false ? nu : this;\n   }\n \n   /** Returns a copy of the tree with the specified key-value pairs set. */\n",
   },
@@ -243045,10 +243387,39 @@ index 8a44faa..8f36b4d 100644
     property:
       "`dedentTabs` inserts `FOO\\nBAR` into a template indented with tabs and stores the result. `dedentSpaces` repeats the test with spaces. `reindentsTabbedValue` requires both lines to keep the indentation of the placeholder.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ text = ""\n/\\ spaced = ""\n\nState 2: <dedentTabs>\n/\\ tested = TRUE\n/\\ text = "IF\\n\\tFOO\\nBAR\\nEND;"\n/\\ spaced = ""',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ text = ""\n/\\ spaced = ""\n/\\ didDedentSpaces = FALSE\n\nState 2: <dedentTabs>\n/\\ tested = TRUE\n/\\ text = "IF\\n\\tFOO\\nBAR\\nEND;"\n/\\ spaced = ""\n/\\ didDedentSpaces = FALSE',
     states: 5,
-    model:
-      'import { dedent } from "./module.js";\n\nlet tested = false;\nlet text = "";\nlet spaced = "";\n\nexport const dedentTabs = () => {\n  tested = true;\n  const block = "FOO\\nBAR";\n  text = dedent`\n\\tIF\n\\t\\t${block}\n\\tEND;\n`;\n};\n\nexport const dedentSpaces = () => {\n  const block = "FOO\\nBAR";\n  spaced = dedent`\n  IF\n    ${block}\n  END;\n`;\n};\n\nexport const reindentsTabbedValue = () =>\n  (!tested || text === "IF\\n\\tFOO\\n\\tBAR\\nEND;") &&\n  (spaced === "" || spaced === "IF\\n  FOO\\n  BAR\\nEND;");\n',
+    model: `import { dedent } from "./module.js";
+
+let tested = false;
+let text = "";
+let spaced = "";
+let didDedentSpaces = false;
+
+export const dedentTabs = () => {
+  tested = true;
+  const block = "FOO\\nBAR";
+  text = dedent\`
+\\tIF
+\\t\\t\${block}
+\\tEND;
+\`;
+};
+
+export const dedentSpaces = () => {
+  didDedentSpaces = true;
+  const block = "FOO\\nBAR";
+  spaced = dedent\`
+  IF
+    \${block}
+  END;
+\`;
+};
+
+export const reindentsTabbedValue = () =>
+  (!tested || text === "IF\\n\\tFOO\\n\\tBAR\\nEND;") &&
+  (!didDedentSpaces || spaced === "IF\\n  FOO\\n  BAR\\nEND;");
+`,
     patch:
       "diff --git a/src/index.ts b/src/index.ts\nindex fb52fdf..8a2e954 100644\n--- a/src/index.ts\n+++ b/src/index.ts\n@@ -36,7 +36,7 @@ export function dedent(\n \n   values.forEach((value, i) => {\n     // 5.1 Read current indentation level\n-    const endentations = string.match(/(?:^|\\n)( *)$/)\n+    const endentations = string.match(/(?:^|\\n)([\\t ]*)$/)\n     const endentation = endentations ? endentations[1] : ''\n     let indentedValue = value\n     // 5.2 Add indentation to values with multiline strings\n",
   },
@@ -243134,10 +243505,32 @@ index 8a44faa..8f36b4d 100644
     property:
       '`checkNumericDigits` validates `{ zip: 12345 }` against `digits:5` and stores the result or the error name. `checkTextDigits` validates the string `"12345"` as a control. `validatesNumberDigits` requires `true` from both.',
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ textResult = ""\n\nState 2: <checkNumericDigits>\n/\\ tested = TRUE\n/\\ result = "TypeError"\n/\\ textResult = ""',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ textResult = ""\n/\\ didCheckTextDigits = FALSE\n\nState 2: <checkNumericDigits>\n/\\ tested = TRUE\n/\\ result = "TypeError"\n/\\ textResult = ""\n/\\ didCheckTextDigits = FALSE',
     states: 4,
-    model:
-      'import Validator from "./package/src/validator.js";\n\nlet tested = false;\nlet result = "";\nlet textResult = "";\n\nexport const checkNumericDigits = () => {\n  tested = true;\n  try {\n    result = String(new Validator({ zip: 12345 }, { zip: "digits:5" }).passes());\n  } catch (error) {\n    result = error.constructor.name;\n  }\n};\n\nexport const checkTextDigits = () => {\n  textResult = String(new Validator({ zip: "12345" }, { zip: "digits:5" }).passes());\n};\n\nexport const validatesNumberDigits = () =>\n  (!tested || result === "true") && (textResult === "" || textResult === "true");\n',
+    model: `import Validator from "./package/src/validator.js";
+
+let tested = false;
+let result = "";
+let textResult = "";
+let didCheckTextDigits = false;
+
+export const checkNumericDigits = () => {
+  tested = true;
+  try {
+    result = String(new Validator({ zip: 12345 }, { zip: "digits:5" }).passes());
+  } catch (error) {
+    result = error.constructor.name;
+  }
+};
+
+export const checkTextDigits = () => {
+  didCheckTextDigits = true;
+  textResult = String(new Validator({ zip: "12345" }, { zip: "digits:5" }).passes());
+};
+
+export const validatesNumberDigits = () =>
+  (!tested || result === "true") && (!didCheckTextDigits || textResult === "true");
+`,
     patch: `diff --git a/src/rules.js b/src/rules.js
 --- a/src/rules.js
 +++ b/src/rules.js
@@ -245113,10 +245506,28 @@ index 4ad81d9..c1c79d8 100644
     property:
       "`checkUsed` asks for the article of `used car`. `checkHonored` asks for the article of `honored guest`. `pastTenseFollowsPresentTense` requires `a used car` and `an honored guest`.",
     trace:
-      'State 1: <Initial predicate>\n/\\ text = ""\n/\\ honored = ""\n\nState 2: <checkUsed>\n/\\ text = "an used car"\n/\\ honored = ""',
+      'State 1: <Initial predicate>\n/\\ text = ""\n/\\ honored = ""\n/\\ didCheckUsed = FALSE\n/\\ didCheckHonored = FALSE\n\nState 2: <checkUsed>\n/\\ text = "an used car"\n/\\ honored = ""\n/\\ didCheckUsed = TRUE\n/\\ didCheckHonored = FALSE',
     states: 5,
-    model:
-      'import indefinite from "./package/lib/indefinite.js";\n\nlet text = "";\nlet honored = "";\n\nexport const checkUsed = () => {\n  text = indefinite("used car");\n};\n\nexport const checkHonored = () => {\n  honored = indefinite("honored guest");\n};\n\nexport const pastTenseFollowsPresentTense = () =>\n  (text === "" || text === "a used car") && (honored === "" || honored === "an honored guest");',
+    model: `import indefinite from "./package/lib/indefinite.js";
+
+let text = "";
+let honored = "";
+let didCheckUsed = false;
+let didCheckHonored = false;
+
+export const checkUsed = () => {
+  didCheckUsed = true;
+  text = indefinite("used car");
+};
+
+export const checkHonored = () => {
+  didCheckHonored = true;
+  honored = indefinite("honored guest");
+};
+
+export const pastTenseFollowsPresentTense = () =>
+  (!didCheckUsed || text === "a used car") &&
+  (!didCheckHonored || honored === "an honored guest");`,
     patch: `diff --git a/lib/rules/other.js b/lib/rules/other.js
 index 1268cc8..0ddf710 100644
 --- a/lib/rules/other.js
@@ -245290,10 +245701,28 @@ index bbed63e..f41eb61 100644
     property:
       '`takeRemainder` stores the string returned by `bigDecimal.modulus("999999999", "500000000")`. `takeSmallRemainder` calls `modulus("7", "4")` as a control. `remainderIsNotNegative` requires `"499999999"` and `"3"`, respectively.',
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ remainder = ""\n/\\ small = ""\n\nState 2: <takeRemainder>\n/\\ tested = TRUE\n/\\ remainder = "-1"\n/\\ small = ""',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ remainder = ""\n/\\ small = ""\n/\\ didTakeSmallRemainder = FALSE\n\nState 2: <takeRemainder>\n/\\ tested = TRUE\n/\\ remainder = "-1"\n/\\ small = ""\n/\\ didTakeSmallRemainder = FALSE',
     states: 4,
-    model:
-      'import bigDecimal from "./module.js";\n\nlet tested = false;\nlet remainder = "";\nlet small = "";\n\nexport const takeRemainder = () => {\n  tested = true;\n  remainder = bigDecimal.modulus("999999999", "500000000");\n};\n\nexport const takeSmallRemainder = () => {\n  small = bigDecimal.modulus("7", "4");\n};\n\nexport const remainderIsNotNegative = () =>\n  (!tested || remainder === "499999999") && (small === "" || small === "3");\n',
+    model: `import bigDecimal from "./module.js";
+
+let tested = false;
+let remainder = "";
+let small = "";
+let didTakeSmallRemainder = false;
+
+export const takeRemainder = () => {
+  tested = true;
+  remainder = bigDecimal.modulus("999999999", "500000000");
+};
+
+export const takeSmallRemainder = () => {
+  didTakeSmallRemainder = true;
+  small = bigDecimal.modulus("7", "4");
+};
+
+export const remainderIsNotNegative = () =>
+  (!tested || remainder === "499999999") && (!didTakeSmallRemainder || small === "3");
+`,
     patch:
       "diff --git a/src/modulus.ts b/src/modulus.ts\nindex 1e3464b..4a97688 100644\n--- a/src/modulus.ts\n+++ b/src/modulus.ts\n@@ -24,7 +24,7 @@ export function modulus(dividend: number|string, divisor:number|string) {\n         divisor = divisor.substr(1);\n     }\n \n-    let result = subtract(dividend, multiply(divisor, roundOff(divide(dividend, divisor), 0, RoundingModes.FLOOR)));\n+    let result = subtract(dividend, multiply(divisor, divide(dividend, divisor, 0, RoundingModes.DOWN)));\n     return sign+result;\n }\n \n",
   },
@@ -245321,10 +245750,30 @@ index bbed63e..f41eb61 100644
     property:
       '`roundToHundreds` rounds `"600"` with `UP` and `"250"` with the default mode, both at precision `-2`. `roundToCents` rounds `"1234.5678"` to two decimal places as a control. `roundsIntegerToNearestMultiple` requires `"600"` and `"200"` for the integers and `"1234.57"` for the control.',
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ exact = ""\n/\\ tie = ""\n/\\ cents = ""\n\nState 2: <roundToHundreds>\n/\\ tested = TRUE\n/\\ exact = "700"\n/\\ tie = "300"\n/\\ cents = ""',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ exact = ""\n/\\ tie = ""\n/\\ cents = ""\n/\\ didRoundToCents = FALSE\n\nState 2: <roundToHundreds>\n/\\ tested = TRUE\n/\\ exact = "700"\n/\\ tie = "300"\n/\\ cents = ""\n/\\ didRoundToCents = FALSE',
     states: 4,
-    model:
-      'import bigDecimal from "./module.js";\n\nlet tested = false;\nlet exact = "";\nlet tie = "";\nlet cents = "";\n\nexport const roundToHundreds = () => {\n  tested = true;\n  exact = bigDecimal.round("600", -2, bigDecimal.RoundingModes.UP);\n  tie = bigDecimal.round("250", -2);\n};\n\nexport const roundToCents = () => {\n  cents = bigDecimal.round("1234.5678", 2);\n};\n\nexport const roundsIntegerToNearestMultiple = () =>\n  (!tested || (exact === "600" && tie === "200")) && (cents === "" || cents === "1234.57");\n',
+    model: `import bigDecimal from "./module.js";
+
+let tested = false;
+let exact = "";
+let tie = "";
+let cents = "";
+let didRoundToCents = false;
+
+export const roundToHundreds = () => {
+  tested = true;
+  exact = bigDecimal.round("600", -2, bigDecimal.RoundingModes.UP);
+  tie = bigDecimal.round("250", -2);
+};
+
+export const roundToCents = () => {
+  didRoundToCents = true;
+  cents = bigDecimal.round("1234.5678", 2);
+};
+
+export const roundsIntegerToNearestMultiple = () =>
+  (!tested || (exact === "600" && tie === "200")) && (!didRoundToCents || cents === "1234.57");
+`,
     patch:
       "diff --git a/src/round.ts b/src/round.ts\nindex 0674e0c..bd55b6b 100644\n--- a/src/round.ts\n+++ b/src/round.ts\n@@ -30,7 +30,7 @@ export function roundOff(input: number | string | bigint, n: number = 0, mode=Ro\n             return '0';\n         else {\n             let prefix = partInt.substr(0, partInt.length - n);\n-            input = prefix + '.' + partInt.substr(partInt.length - n) + partDec;\n+            input = prefix + '.' + partInt.substr(partInt.length - n) + (partDec || '');\n             prefix = roundOff(input, 0, mode);\n             return (neg ? '-' : '') + prefix + (new Array(n + 1).join('0'));\n         }\n",
   },
@@ -245596,10 +246045,41 @@ diff --git a/src/lexer.ts b/src/lexer.ts
     property:
       "`iteratePartlyFilled` pushes `7` onto a stack with capacity 3 and records the index and item for each callback. `iterateFull` fills a stack with capacity 2. `forEachMatchesItems` requires one call with index 0 and item `7` for the first stack and two calls for the full stack.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ visited = ""\n/\\ visitedFull = ""\n\nState 2: <iteratePartlyFilled>\n/\\ tested = TRUE\n/\\ visited = "[[0,null],[1,null],[2,7]]"\n/\\ visitedFull = ""',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ visited = ""\n/\\ visitedFull = ""\n/\\ didIterateFull = FALSE\n\nState 2: <iteratePartlyFilled>\n/\\ tested = TRUE\n/\\ visited = "[[0,null],[1,null],[2,7]]"\n/\\ visitedFull = ""\n/\\ didIterateFull = FALSE',
     states: 4,
-    model:
-      'import FixedStack from "./package/fixed-stack.js";\n\nlet tested = false;\nlet visited = "";\nlet visitedFull = "";\n\nexport const iteratePartlyFilled = () => {\n  tested = true;\n  const stack = new FixedStack(Array, 3);\n  stack.push(7);\n  const calls = [];\n  stack.forEach((item, index) => {\n    calls.push([index, item === undefined ? null : item]);\n  });\n  visited = JSON.stringify(calls);\n};\n\nexport const iterateFull = () => {\n  const stack = new FixedStack(Array, 2);\n  stack.push(7);\n  stack.push(8);\n  const calls = [];\n  stack.forEach((item, index) => {\n    calls.push([index, item === undefined ? null : item]);\n  });\n  visitedFull = JSON.stringify(calls);\n};\n\nexport const forEachMatchesItems = () =>\n  (!tested || visited === "[[0,7]]") && (visitedFull === "" || visitedFull === "[[0,8],[1,7]]");\n',
+    model: `import FixedStack from "./package/fixed-stack.js";
+
+let tested = false;
+let visited = "";
+let visitedFull = "";
+let didIterateFull = false;
+
+export const iteratePartlyFilled = () => {
+  tested = true;
+  const stack = new FixedStack(Array, 3);
+  stack.push(7);
+  const calls = [];
+  stack.forEach((item, index) => {
+    calls.push([index, item === undefined ? null : item]);
+  });
+  visited = JSON.stringify(calls);
+};
+
+export const iterateFull = () => {
+  didIterateFull = true;
+  const stack = new FixedStack(Array, 2);
+  stack.push(7);
+  stack.push(8);
+  const calls = [];
+  stack.forEach((item, index) => {
+    calls.push([index, item === undefined ? null : item]);
+  });
+  visitedFull = JSON.stringify(calls);
+};
+
+export const forEachMatchesItems = () =>
+  (!tested || visited === "[[0,7]]") && (!didIterateFull || visitedFull === "[[0,8],[1,7]]");
+`,
     patch:
       "diff --git a/fixed-stack.js b/fixed-stack.js\nindex c5b5f48..900ce85 100644\n--- a/fixed-stack.js\n+++ b/fixed-stack.js\n@@ -91,7 +91,7 @@ FixedStack.prototype.peek = function() {\n FixedStack.prototype.forEach = function(callback, scope) {\n   scope = arguments.length > 1 ? scope : this;\n \n-  for (var i = 0, l = this.items.length; i < l; i++)\n+  for (var i = 0, l = this.size; i < l; i++)\n     callback.call(scope, this.items[l - i - 1], i, this);\n };\n \n",
   },
@@ -245626,10 +246106,47 @@ diff --git a/src/lexer.ts b/src/lexer.ts
     property:
       "`buildFromSet` calls all three `from` methods with `new Set([1, 2, 3])` and stores the contents or error message. `buildFromArray` calls `FixedStack.from` with an array as a control. `acceptsAnyIterable` requires `[3, 2, 1]` for both stacks and `[1, 2, 3]` for the deque and buffer.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ stack = ""\n/\\ deque = ""\n/\\ buffer = ""\n/\\ fromArray = ""\n\nState 2: <buildFromSet>\n/\\ tested = TRUE\n/\\ stack = "iterables.forEach is not a function"\n/\\ deque = "iterables.forEach is not a function"\n/\\ buffer = "iterables.forEach is not a function"\n/\\ fromArray = ""',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ stack = ""\n/\\ deque = ""\n/\\ buffer = ""\n/\\ fromArray = ""\n/\\ didBuildFromArray = FALSE\n\nState 2: <buildFromSet>\n/\\ tested = TRUE\n/\\ stack = "iterables.forEach is not a function"\n/\\ deque = "iterables.forEach is not a function"\n/\\ buffer = "iterables.forEach is not a function"\n/\\ fromArray = ""\n/\\ didBuildFromArray = FALSE',
     states: 4,
-    model:
-      'import FixedStack from "./package/fixed-stack.js";\nimport FixedDeque from "./package/fixed-deque.js";\nimport CircularBuffer from "./package/circular-buffer.js";\n\nlet tested = false;\nlet stack = "";\nlet deque = "";\nlet buffer = "";\nlet fromArray = "";\n\nexport const buildFromSet = () => {\n  tested = true;\n  try {\n    stack = JSON.stringify(Array.from(FixedStack.from(new Set([1, 2, 3]), Array).toArray()));\n  } catch (error) {\n    stack = String(error.message);\n  }\n  try {\n    deque = JSON.stringify(Array.from(FixedDeque.from(new Set([1, 2, 3]), Array).toArray()));\n  } catch (error) {\n    deque = String(error.message);\n  }\n  try {\n    buffer = JSON.stringify(Array.from(CircularBuffer.from(new Set([1, 2, 3]), Array).toArray()));\n  } catch (error) {\n    buffer = String(error.message);\n  }\n};\n\nexport const buildFromArray = () => {\n  fromArray = JSON.stringify(Array.from(FixedStack.from([1, 2, 3], Array).toArray()));\n};\n\nexport const acceptsAnyIterable = () =>\n  (!tested || (stack === "[3,2,1]" && deque === "[1,2,3]" && buffer === "[1,2,3]")) &&\n  (fromArray === "" || fromArray === "[3,2,1]");\n',
+    model: `import FixedStack from "./package/fixed-stack.js";
+import FixedDeque from "./package/fixed-deque.js";
+import CircularBuffer from "./package/circular-buffer.js";
+
+let tested = false;
+let stack = "";
+let deque = "";
+let buffer = "";
+let fromArray = "";
+let didBuildFromArray = false;
+
+export const buildFromSet = () => {
+  tested = true;
+  try {
+    stack = JSON.stringify(Array.from(FixedStack.from(new Set([1, 2, 3]), Array).toArray()));
+  } catch (error) {
+    stack = String(error.message);
+  }
+  try {
+    deque = JSON.stringify(Array.from(FixedDeque.from(new Set([1, 2, 3]), Array).toArray()));
+  } catch (error) {
+    deque = String(error.message);
+  }
+  try {
+    buffer = JSON.stringify(Array.from(CircularBuffer.from(new Set([1, 2, 3]), Array).toArray()));
+  } catch (error) {
+    buffer = String(error.message);
+  }
+};
+
+export const buildFromArray = () => {
+  didBuildFromArray = true;
+  fromArray = JSON.stringify(Array.from(FixedStack.from([1, 2, 3], Array).toArray()));
+};
+
+export const acceptsAnyIterable = () =>
+  (!tested || (stack === "[3,2,1]" && deque === "[1,2,3]" && buffer === "[1,2,3]")) &&
+  (!didBuildFromArray || fromArray === "[3,2,1]");
+`,
     patch:
       "diff --git a/utils/iterables.js b/utils/iterables.js\nindex d95f701..054f6d2 100644\n--- a/utils/iterables.js\n+++ b/utils/iterables.js\n@@ -91,3 +91,4 @@ exports.isArrayLike = isArrayLike;\n exports.guessLength = guessLength;\n exports.toArray = toArray;\n exports.toArrayWithIndices = toArrayWithIndices;\n+exports.forEach = forEach;\n",
   },
@@ -245944,7 +246461,7 @@ index f370d1b..da299b0 100644
     property:
       "The model replaces nested settings with `0` and `null`. It also replaces a number with `0`. When `Object.groupBy` supplies an east group on the right, the result must keep both the original west group and the new east group.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ retries = ""\n/\\ cache = ""\n/\\ plain = ""\n/\\ groups = ""\n\nState 2: <overrideObjects>\n/\\ tested = TRUE\n/\\ retries = "{\\"max\\":3}"\n/\\ cache = "{\\"ttl\\":60}"\n/\\ plain = ""\n/\\ groups = ""',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ retries = ""\n/\\ cache = ""\n/\\ plain = ""\n/\\ groups = ""\n/\\ didOverrideNumber = FALSE\n/\\ didMergeGroups = FALSE\n\nState 2: <overrideObjects>\n/\\ tested = TRUE\n/\\ retries = "{\\"max\\":3}"\n/\\ cache = "{\\"ttl\\":60}"\n/\\ plain = ""\n/\\ groups = ""\n/\\ didOverrideNumber = FALSE\n/\\ didMergeGroups = FALSE',
     states: 8,
     model: `import { assign } from "./module.js";
 
@@ -245953,6 +246470,8 @@ let retries = "";
 let cache = "";
 let plain = "";
 let groups = "";
+let didOverrideNumber = false;
+let didMergeGroups = false;
 
 export const overrideObjects = () => {
   tested = true;
@@ -245962,10 +246481,12 @@ export const overrideObjects = () => {
 };
 
 export const overrideNumber = () => {
+  didOverrideNumber = true;
   plain = JSON.stringify(assign({ retries: 3 }, { retries: 0 }).retries);
 };
 
 export const mergeGroups = () => {
+  didMergeGroups = true;
   const jobs = Object.groupBy(["x"], () => "east");
   const merged = assign({ jobs: { west: ["y"] } }, { jobs });
   groups = JSON.stringify([merged.jobs.west, merged.jobs.east]);
@@ -245973,8 +246494,8 @@ export const mergeGroups = () => {
 
 export const rightValueReplacesObject = () =>
   (!tested || (retries === "0" && cache === "null")) &&
-  (plain === "" || plain === "0") &&
-  (groups === "" || groups === '[["y"],["x"]]');
+  (!didOverrideNumber || plain === "0") &&
+  (!didMergeGroups || groups === '[["y"],["x"]]');
 `,
     patch: `diff --git a/src/object.ts b/src/object.ts
 --- a/src/object.ts
@@ -246015,10 +246536,31 @@ export const rightValueReplacesObject = () =>
     property:
       "`replaceWithZero` passes `0` and `[1, 2, 3]` to `replaceOrAppend` twice, first matching `2` and then matching nothing. It records both lists. `replaceWithNine` replaces `2` with `9` as a control. `zeroIsReplacedOrAppended` requires `[1, 0, 3]` and `[1, 2, 3, 0]` for zero and `[1, 9, 3]` for the control.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ replaced = ""\n/\\ appended = ""\n/\\ replacedNine = ""\n\nState 2: <replaceWithZero>\n/\\ tested = TRUE\n/\\ replaced = "1,2,3"\n/\\ appended = "1,2,3"\n/\\ replacedNine = ""',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ replaced = ""\n/\\ appended = ""\n/\\ replacedNine = ""\n/\\ didReplaceWithNine = FALSE\n\nState 2: <replaceWithZero>\n/\\ tested = TRUE\n/\\ replaced = "1,2,3"\n/\\ appended = "1,2,3"\n/\\ replacedNine = ""\n/\\ didReplaceWithNine = FALSE',
     states: 4,
-    model:
-      'import { replaceOrAppend } from "./module.js";\n\nlet tested = false;\nlet replaced = "";\nlet appended = "";\nlet replacedNine = "";\n\nexport const replaceWithZero = () => {\n  tested = true;\n  replaced = replaceOrAppend([1, 2, 3], 0, (item) => item === 2).join(",");\n  appended = replaceOrAppend([1, 2, 3], 0, (item) => item === 9).join(",");\n};\n\nexport const replaceWithNine = () => {\n  replacedNine = replaceOrAppend([1, 2, 3], 9, (item) => item === 2).join(",");\n};\n\nexport const zeroIsReplacedOrAppended = () =>\n  (!tested || (replaced === "1,0,3" && appended === "1,2,3,0")) && (replacedNine === "" || replacedNine === "1,9,3");\n',
+    model: `import { replaceOrAppend } from "./module.js";
+
+let tested = false;
+let replaced = "";
+let appended = "";
+let replacedNine = "";
+let didReplaceWithNine = false;
+
+export const replaceWithZero = () => {
+  tested = true;
+  replaced = replaceOrAppend([1, 2, 3], 0, (item) => item === 2).join(",");
+  appended = replaceOrAppend([1, 2, 3], 0, (item) => item === 9).join(",");
+};
+
+export const replaceWithNine = () => {
+  didReplaceWithNine = true;
+  replacedNine = replaceOrAppend([1, 2, 3], 9, (item) => item === 2).join(",");
+};
+
+export const zeroIsReplacedOrAppended = () =>
+  (!tested || (replaced === "1,0,3" && appended === "1,2,3,0")) &&
+  (!didReplaceWithNine || replacedNine === "1,9,3");
+`,
     patch:
       "diff --git a/src/array.ts b/src/array.ts\nindex a0a080c..03ccabc 100644\n--- a/src/array.ts\n+++ b/src/array.ts\n@@ -439,8 +439,9 @@ export const replaceOrAppend = <T>(\n   newItem: T,\n   match: (a: T, idx: number) => boolean\n ) => {\n-  if (!list && !newItem) return []\n-  if (!newItem) return [...list]\n+  const hasNewItem = newItem !== undefined && newItem !== null\n+  if (!list && !hasNewItem) return []\n+  if (!hasNewItem) return [...list]\n   if (!list) return [newItem]\n   for (let idx = 0; idx < list.length; idx++) {\n     const item = list[idx]\n",
   },
@@ -246476,10 +247018,28 @@ index 8aaa334..932293b 100644
     property:
       "`checkThreeUrls` sets a limit of 35 characters for three URLs. `checkOneUrl` uses the README input `1234 http://google.com hey :)` with a limit of 6 and `...` as the ellipsis. `urlBeforeCutStaysWhole` requires the full third URL in the first case and `1234 http://google.com...` in the second.",
     trace:
-      'State 1: <Initial predicate>\n/\\ text = ""\n/\\ single = ""\n\nState 2: <checkThreeUrls>\n/\\ text = "http://a.co http://b.co http://c.co..."\n/\\ single = ""',
+      'State 1: <Initial predicate>\n/\\ text = ""\n/\\ single = ""\n/\\ didCheckThreeUrls = FALSE\n/\\ didCheckOneUrl = FALSE\n\nState 2: <checkThreeUrls>\n/\\ text = "http://a.co http://b.co http://c.co..."\n/\\ single = ""\n/\\ didCheckThreeUrls = TRUE\n/\\ didCheckOneUrl = FALSE',
     states: 5,
-    model:
-      'import truncate from "./package/truncate.js";\n\nlet text = "";\nlet single = "";\n\nexport const checkThreeUrls = () => {\n  text = truncate("http://a.co http://b.co http://c.com", 35, { ellipsis: "..." });\n};\n\nexport const checkOneUrl = () => {\n  single = truncate("1234 http://google.com hey :)", 6, { ellipsis: "..." });\n};\n\nexport const urlBeforeCutStaysWhole = () =>\n  (text === "" || text === "http://a.co http://b.co http://c.com") &&\n  (single === "" || single === "1234 http://google.com...");',
+    model: `import truncate from "./package/truncate.js";
+
+let text = "";
+let single = "";
+let didCheckThreeUrls = false;
+let didCheckOneUrl = false;
+
+export const checkThreeUrls = () => {
+  didCheckThreeUrls = true;
+  text = truncate("http://a.co http://b.co http://c.com", 35, { ellipsis: "..." });
+};
+
+export const checkOneUrl = () => {
+  didCheckOneUrl = true;
+  single = truncate("1234 http://google.com hey :)", 6, { ellipsis: "..." });
+};
+
+export const urlBeforeCutStaysWhole = () =>
+  (!didCheckThreeUrls || text === "http://a.co http://b.co http://c.com") &&
+  (!didCheckOneUrl || single === "1234 http://google.com...");`,
     patch:
       "diff --git a/truncate.js b/truncate.js\nindex 51cceb3..cfbc3c9 100644\n--- a/truncate.js\n+++ b/truncate.js\n@@ -55,7 +55,7 @@\n             result = matches[0];\n             index = matches.index;\n             content += string.substring(content.length, index + result.length);\n-            remainingLength -= index + result.length;\n+            remainingLength = maxLength - content.length;\n \n             if (remainingLength <= 0) {\n                 break;\n",
   },
@@ -247960,10 +248520,40 @@ const STUDIES_18: NpmStudy[] = [
     property:
       '`emptyByShift` pushes one item, removes it with `shift` and records the size and both end values, using `"none"` for `undefined`. `shiftOneOfTwo` removes the first of two items and records `last()`. `emptyListHasNoLast` requires size 0 and no first or last item for the empty list, and `"b"` for the other list.',
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ size = -1\n/\\ first = ""\n/\\ last = ""\n/\\ lastOfTwo = ""\n\nState 2: <emptyByShift>\n/\\ tested = TRUE\n/\\ size = 0\n/\\ first = "none"\n/\\ last = "a"\n/\\ lastOfTwo = ""',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ size = -1\n/\\ first = ""\n/\\ last = ""\n/\\ lastOfTwo = ""\n/\\ didShiftOneOfTwo = FALSE\n\nState 2: <emptyByShift>\n/\\ tested = TRUE\n/\\ size = 0\n/\\ first = "none"\n/\\ last = "a"\n/\\ lastOfTwo = ""\n/\\ didShiftOneOfTwo = FALSE',
     states: 4,
-    model:
-      'import LinkedList from "./package/linked-list.js";\n\nlet tested = false;\nlet size = -1;\nlet first = "";\nlet last = "";\nlet lastOfTwo = "";\n\nexport const emptyByShift = () => {\n  tested = true;\n  const list = new LinkedList();\n  list.push("a");\n  list.shift();\n  size = list.size;\n  first = list.first() === undefined ? "none" : list.first();\n  last = list.last() === undefined ? "none" : list.last();\n};\n\nexport const shiftOneOfTwo = () => {\n  const list = new LinkedList();\n  list.push("a");\n  list.push("b");\n  list.shift();\n  lastOfTwo = list.last();\n};\n\nexport const emptyListHasNoLast = () =>\n  (!tested || (size === 0 && first === "none" && last === "none")) && (lastOfTwo === "" || lastOfTwo === "b");\n',
+    model: `import LinkedList from "./package/linked-list.js";
+
+let tested = false;
+let size = -1;
+let first = "";
+let last = "";
+let lastOfTwo = "";
+let didShiftOneOfTwo = false;
+
+export const emptyByShift = () => {
+  tested = true;
+  const list = new LinkedList();
+  list.push("a");
+  list.shift();
+  size = list.size;
+  first = list.first() === undefined ? "none" : list.first();
+  last = list.last() === undefined ? "none" : list.last();
+};
+
+export const shiftOneOfTwo = () => {
+  didShiftOneOfTwo = true;
+  const list = new LinkedList();
+  list.push("a");
+  list.push("b");
+  list.shift();
+  lastOfTwo = list.last();
+};
+
+export const emptyListHasNoLast = () =>
+  (!tested || (size === 0 && first === "none" && last === "none")) &&
+  (!didShiftOneOfTwo || lastOfTwo === "b");
+`,
     patch:
       "diff --git a/linked-list.js b/linked-list.js\nindex 17dca06..e22ba61 100644\n--- a/linked-list.js\n+++ b/linked-list.js\n@@ -103,11 +103,17 @@ LinkedList.prototype.unshift = function(item) {\n  * @return {any}\n  */\n LinkedList.prototype.shift = function() {\n-  if (!this.size)\n-    return undefined;\n-\n   var node = this.head;\n \n+  if (this.size < 2) {\n+    if (!this.size)\n+      return undefined;\n+\n+    this.clear();\n+\n+    return node.item;\n+  }\n+\n   this.head = node.next;\n   this.size--;\n \n",
   },
@@ -247990,10 +248580,29 @@ const STUDIES_18: NpmStudy[] = [
     property:
       '`sortSuffixes` stores the array from `new SuffixArray("aaaaaaa")`. `sortSixSuffixes` does the same for six identical letters. `suffixesAreSorted` requires `[6, 5, 4, 3, 2, 1, 0]` and `[5, 4, 3, 2, 1, 0]`, respectively.',
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ array = ""\n/\\ sixArray = ""\n\nState 2: <sortSuffixes>\n/\\ tested = TRUE\n/\\ array = "[6,5,3,0,2,4,1]"\n/\\ sixArray = ""',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ array = ""\n/\\ sixArray = ""\n/\\ didSortSixSuffixes = FALSE\n\nState 2: <sortSuffixes>\n/\\ tested = TRUE\n/\\ array = "[6,5,3,0,2,4,1]"\n/\\ sixArray = ""\n/\\ didSortSixSuffixes = FALSE',
     states: 4,
-    model:
-      'import SuffixArray from "./package/suffix-array.js";\n\nlet tested = false;\nlet array = "";\nlet sixArray = "";\n\nexport const sortSuffixes = () => {\n  tested = true;\n  array = JSON.stringify(Array.from(new SuffixArray("aaaaaaa").array));\n};\n\nexport const sortSixSuffixes = () => {\n  sixArray = JSON.stringify(Array.from(new SuffixArray("aaaaaa").array));\n};\n\nexport const suffixesAreSorted = () =>\n  (!tested || array === "[6,5,4,3,2,1,0]") && (sixArray === "" || sixArray === "[5,4,3,2,1,0]");\n',
+    model: `import SuffixArray from "./package/suffix-array.js";
+
+let tested = false;
+let array = "";
+let sixArray = "";
+let didSortSixSuffixes = false;
+
+export const sortSuffixes = () => {
+  tested = true;
+  array = JSON.stringify(Array.from(new SuffixArray("aaaaaaa").array));
+};
+
+export const sortSixSuffixes = () => {
+  didSortSixSuffixes = true;
+  sixArray = JSON.stringify(Array.from(new SuffixArray("aaaaaa").array));
+};
+
+export const suffixesAreSorted = () =>
+  (!tested || array === "[6,5,4,3,2,1,0]") &&
+  (!didSortSixSuffixes || sixArray === "[5,4,3,2,1,0]");
+`,
     patch:
       "diff --git a/suffix-array.js b/suffix-array.js\nindex abda47e..4c2cb54 100644\n--- a/suffix-array.js\n+++ b/suffix-array.js\n@@ -84,8 +84,8 @@ function compare(string, lookup, m, n) {\n function build(string, l) {\n   var a = [],\n       b = [],\n-      al = (2 * l / 3) | 0,\n-      bl = l - al,\n+      al = ((2 * l + 1) / 3) | 0,\n+      bl = ((l + 2) / 3) | 0,\n       r = (al + 1) >> 1,\n       i = al,\n       j = 0,\n@@ -93,8 +93,11 @@ function build(string, l) {\n       lookup = [],\n       result = [];\n \n-  if (l === 1)\n-    return [0];\n+  if (l < 2)\n+    return l ? [0] : [];\n+\n+  // Pad every recursive input, including the dummy sample when l % 3 === 1.\n+  string[l] = string[l + 1] = string[l + 2] = 0;\n \n   while (i--)\n     a[i] = ((i * 3) >> 1) + 1;\n@@ -125,7 +128,7 @@ function build(string, l) {\n   lookup[l] = -1;\n   lookup[l + 1] = -2;\n \n-  b = l % 3 === 1 ? [l - 1] : [];\n+  b = [];\n \n   for (i = 0; i < al; i++) {\n     if (a[i] % 3 === 1)\n@@ -134,7 +137,8 @@ function build(string, l) {\n \n   sort(string, b, 0);\n \n-  for (i = 0, j = 0, k = 0; i < al && j < bl;)\n+  // The dummy suffix sorts first but must not appear in the result.\n+  for (i = l % 3 === 1 ? 1 : 0, j = 0, k = 0; i < al && j < bl;)\n     result[k++] = (\n       compare(string, lookup, a[i], b[j]) < 0 ?\n         a[i++] :\n@@ -160,8 +164,7 @@ function convert(target) {\n \n   // Creating the alphabet array\n   var length = target.length,\n-      paddingOffset = length % 3,\n-      array = new Array(length + paddingOffset),\n+      array = new Array(length),\n       l,\n       i;\n \n@@ -186,13 +189,9 @@ function convert(target) {\n   }\n   else {\n     for (i = 0; i < length; i++)\n-      array[i] = target.charCodeAt(i);\n+      array[i] = target.charCodeAt(i) + 1;\n   }\n \n-  // Padding the array\n-  for (i = length; i < length + paddingOffset; i++)\n-    array[i] = 0;\n-\n   return array;\n }\n \n",
   },
@@ -248112,10 +248721,63 @@ const STUDIES_19: NpmStudy[] = [
     property:
       "`checkImportOptions` and `checkPlainImport` generate code from syntax trees built by hand, one with the JSON options object and one without it. `keepsImportOptions` requires the first output to include the object and the second to preserve the plain import.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ code = ""\n/\\ plainCode = ""\n\nState 2: <checkImportOptions>\n/\\ tested = TRUE\n/\\ code = "import(\\"./data.json\\");"\n/\\ plainCode = ""',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ code = ""\n/\\ plainCode = ""\n/\\ didCheckPlainImport = FALSE\n\nState 2: <checkImportOptions>\n/\\ tested = TRUE\n/\\ code = "import(\\"./data.json\\");"\n/\\ plainCode = ""\n/\\ didCheckPlainImport = FALSE',
     states: 4,
-    model:
-      'import { generate } from "./package/src/astring.js";\n\nconst property = (name: string, value: object) => ({\n  type: "Property",\n  method: false,\n  shorthand: false,\n  computed: false,\n  key: { type: "Identifier", name },\n  value,\n  kind: "init",\n});\n\nconst makeImport = (options: object | null) => ({\n  type: "Program",\n  sourceType: "module",\n  body: [\n    {\n      type: "ExpressionStatement",\n      expression: {\n        type: "ImportExpression",\n        source: { type: "Literal", value: "./data.json", raw: \'"./data.json"\' },\n        options,\n      },\n    },\n  ],\n});\n\nlet tested = false;\nlet code = "";\nlet plainCode = "";\n\nexport const checkImportOptions = () => {\n  tested = true;\n  code = generate(\n    makeImport({\n      type: "ObjectExpression",\n      properties: [\n        property("with", {\n          type: "ObjectExpression",\n          properties: [property("type", { type: "Literal", value: "json", raw: \'"json"\' })],\n        }),\n      ],\n    }),\n  ).trim();\n};\n\nexport const checkPlainImport = () => {\n  plainCode = generate(makeImport(null)).trim();\n};\n\nexport const keepsImportOptions = () =>\n  (!tested || code === \'import("./data.json", {\\n  with: {\\n    type: "json"\\n  }\\n});\') &&\n  (plainCode === "" || plainCode === \'import("./data.json");\');',
+    model: `import { generate } from "./package/src/astring.js";
+
+const property = (name: string, value: object) => ({
+  type: "Property",
+  method: false,
+  shorthand: false,
+  computed: false,
+  key: { type: "Identifier", name },
+  value,
+  kind: "init",
+});
+
+const makeImport = (options: object | null) => ({
+  type: "Program",
+  sourceType: "module",
+  body: [
+    {
+      type: "ExpressionStatement",
+      expression: {
+        type: "ImportExpression",
+        source: { type: "Literal", value: "./data.json", raw: '"./data.json"' },
+        options,
+      },
+    },
+  ],
+});
+
+let tested = false;
+let code = "";
+let plainCode = "";
+let didCheckPlainImport = false;
+
+export const checkImportOptions = () => {
+  tested = true;
+  code = generate(
+    makeImport({
+      type: "ObjectExpression",
+      properties: [
+        property("with", {
+          type: "ObjectExpression",
+          properties: [property("type", { type: "Literal", value: "json", raw: '"json"' })],
+        }),
+      ],
+    }),
+  ).trim();
+};
+
+export const checkPlainImport = () => {
+  didCheckPlainImport = true;
+  plainCode = generate(makeImport(null)).trim();
+};
+
+export const keepsImportOptions = () =>
+  (!tested || code === 'import("./data.json", {\\n  with: {\\n    type: "json"\\n  }\\n});') &&
+  (!didCheckPlainImport || plainCode === 'import("./data.json");');`,
     patch:
       "diff --git a/src/astring.js b/src/astring.js\nindex 974b2ab..ba4e00f 100644\n--- a/src/astring.js\n+++ b/src/astring.js\n@@ -603,6 +603,10 @@ export const GENERATOR = {\n   ImportExpression(node, state) {\n     state.write('import(')\n     this[node.source.type](node.source, state)\n+    if (node.options != null) {\n+      state.write(', ')\n+      this[node.options.type](node.options, state)\n+    }\n     state.write(')')\n   },\n   ExportDefaultDeclaration(node, state) {\n",
   },
@@ -248295,10 +248957,51 @@ const STUDIES_19: NpmStudy[] = [
     property:
       "`checkExportAllName` records the result for `foo` in `export * as foo from 'x'` as text. In the upstream test case `export { bar as foo }`, `checkExportAsName` checks `foo` and `checkExportedLocal` checks `bar`. `exportNamesAreNotReferences` requires `false` for both export names and `true` for the local variable.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ exportAllName = ""\n/\\ exportAsName = ""\n/\\ exportedLocal = ""\n\nState 2: <checkExportAllName>\n/\\ tested = TRUE\n/\\ exportAllName = "true"\n/\\ exportAsName = ""\n/\\ exportedLocal = ""',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ exportAllName = ""\n/\\ exportAsName = ""\n/\\ exportedLocal = ""\n/\\ didCheckExportAsName = FALSE\n/\\ didCheckExportedLocal = FALSE\n\nState 2: <checkExportAllName>\n/\\ tested = TRUE\n/\\ exportAllName = "true"\n/\\ exportAsName = ""\n/\\ exportedLocal = ""\n/\\ didCheckExportAsName = FALSE\n/\\ didCheckExportedLocal = FALSE',
     states: 8,
-    model:
-      'import isReference from "./package/src/index.js";\n\nconst identifier = (name: string) => ({ type: "Identifier", name });\n\nconst exportAll = {\n  type: "ExportAllDeclaration",\n  exported: identifier("foo"),\n  source: { type: "Literal", value: "x", raw: "\'x\'" },\n  attributes: [],\n};\n\nconst exportSpecifier = {\n  type: "ExportSpecifier",\n  local: identifier("bar"),\n  exported: identifier("foo"),\n};\n\nlet tested = false;\nlet exportAllName = "";\nlet exportAsName = "";\nlet exportedLocal = "";\n\nexport const checkExportAllName = () => {\n  tested = true;\n  exportAllName = String(isReference(exportAll.exported, exportAll));\n};\n\nexport const checkExportAsName = () => {\n  exportAsName = String(isReference(exportSpecifier.exported, exportSpecifier));\n};\n\nexport const checkExportedLocal = () => {\n  exportedLocal = String(isReference(exportSpecifier.local, exportSpecifier));\n};\n\nexport const exportNamesAreNotReferences = () =>\n  (!tested || exportAllName === "false") &&\n  (exportAsName === "" || exportAsName === "false") &&\n  (exportedLocal === "" || exportedLocal === "true");',
+    model: `import isReference from "./package/src/index.js";
+
+const identifier = (name: string) => ({ type: "Identifier", name });
+
+const exportAll = {
+  type: "ExportAllDeclaration",
+  exported: identifier("foo"),
+  source: { type: "Literal", value: "x", raw: "'x'" },
+  attributes: [],
+};
+
+const exportSpecifier = {
+  type: "ExportSpecifier",
+  local: identifier("bar"),
+  exported: identifier("foo"),
+};
+
+let tested = false;
+let exportAllName = "";
+let exportAsName = "";
+let exportedLocal = "";
+let didCheckExportAsName = false;
+let didCheckExportedLocal = false;
+
+export const checkExportAllName = () => {
+  tested = true;
+  exportAllName = String(isReference(exportAll.exported, exportAll));
+};
+
+export const checkExportAsName = () => {
+  didCheckExportAsName = true;
+  exportAsName = String(isReference(exportSpecifier.exported, exportSpecifier));
+};
+
+export const checkExportedLocal = () => {
+  didCheckExportedLocal = true;
+  exportedLocal = String(isReference(exportSpecifier.local, exportSpecifier));
+};
+
+export const exportNamesAreNotReferences = () =>
+  (!tested || exportAllName === "false") &&
+  (!didCheckExportAsName || exportAsName === "false") &&
+  (!didCheckExportedLocal || exportedLocal === "true");`,
     patch: `diff --git a/src/index.js b/src/index.js
 --- a/src/index.js
 +++ b/src/index.js
@@ -248544,7 +249247,7 @@ const STUDIES_19: NpmStudy[] = [
     project: "periscopic",
     title: "analyze reported the name of a class expression as an undeclared global",
     summary:
-      "For `use(class Widget {});`, `analyze` returned `globals` with `Widget` and `use`. The class expression declares `Widget` itself. For `use(function widget() {});` the result has `use` alone.",
+      "For `use(class Widget {});`, `analyze` returned `globals` with `Widget` and `use`. The class expression declares `Widget` itself. For `use(function Widget() {});`, the result has `use` alone.",
     example:
       "In `const Button = class Widget { clone() { return new Widget(); } }`, `Widget` is local to the class. When `periscopic` lists `Widget` in `globals`, a tool that treats globals as free variables may inject, rename or flag that local name. [Issue #32](https://github.com/Rich-Harris/periscopic/issues/32) reports this behavior.",
     cause:
@@ -248557,10 +249260,71 @@ const STUDIES_19: NpmStudy[] = [
     property:
       "`checkClassExpression` analyzes the tree Acorn builds from `use(class Widget {});` and stores the names in `globals` and in the top-level declarations. `checkFunctionExpression` does the same for `use(function Widget() {});`. `expressionNamesAreLocal` requires `use` to be the only global in both.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ classExpression = ""\n/\\ functionExpression = ""\n\nState 2: <checkClassExpression>\n/\\ tested = TRUE\n/\\ classExpression = "globals: Widget,use; declared: "\n/\\ functionExpression = ""',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ classExpression = ""\n/\\ functionExpression = ""\n/\\ didCheckFunctionExpression = FALSE\n\nState 2: <checkClassExpression>\n/\\ tested = TRUE\n/\\ classExpression = "globals: Widget,use; declared: "\n/\\ functionExpression = ""\n/\\ didCheckFunctionExpression = FALSE',
     states: 4,
-    model:
-      'import { analyze } from "./package/src/index.js";\n\nconst identifier = (name: string) => ({ type: "Identifier", name });\n\nconst literal = (value: string | number) => ({ type: "Literal", value, raw: JSON.stringify(value) });\n\nconst program = (body: object[]) => ({ type: "Program", sourceType: "module", body });\n\nconst describe = (ast: object) => {\n  const result = analyze(ast);\n  const globals = [...result.globals.keys()].sort().join(",");\n  const declared = [...result.scope.declarations.keys()].sort().join(",");\n  return "globals: " + globals + "; declared: " + declared;\n};\n\nconst makeCall = (argument: object) =>\n  program([\n    {\n      type: "ExpressionStatement",\n      expression: {\n        type: "CallExpression",\n        callee: identifier("use"),\n        arguments: [argument],\n        optional: false,\n      },\n    },\n  ]);\n\nlet tested = false;\nlet classExpression = "";\nlet functionExpression = "";\n\nexport const checkClassExpression = () => {\n  tested = true;\n  classExpression = describe(\n    makeCall({\n      type: "ClassExpression",\n      id: identifier("Widget"),\n      superClass: null,\n      body: { type: "ClassBody", body: [] },\n    }),\n  );\n};\n\nexport const checkFunctionExpression = () => {\n  functionExpression = describe(\n    makeCall({\n      type: "FunctionExpression",\n      id: identifier("Widget"),\n      expression: false,\n      generator: false,\n      async: false,\n      params: [],\n      body: { type: "BlockStatement", body: [] },\n    }),\n  );\n};\n\nexport const expressionNamesAreLocal = () =>\n  (!tested || classExpression === "globals: use; declared: ") &&\n  (functionExpression === "" || functionExpression === "globals: use; declared: ");',
+    model: `import { analyze } from "./package/src/index.js";
+
+const identifier = (name: string) => ({ type: "Identifier", name });
+
+const literal = (value: string | number) => ({ type: "Literal", value, raw: JSON.stringify(value) });
+
+const program = (body: object[]) => ({ type: "Program", sourceType: "module", body });
+
+const describe = (ast: object) => {
+  const result = analyze(ast);
+  const globals = [...result.globals.keys()].sort().join(",");
+  const declared = [...result.scope.declarations.keys()].sort().join(",");
+  return "globals: " + globals + "; declared: " + declared;
+};
+
+const makeCall = (argument: object) =>
+  program([
+    {
+      type: "ExpressionStatement",
+      expression: {
+        type: "CallExpression",
+        callee: identifier("use"),
+        arguments: [argument],
+        optional: false,
+      },
+    },
+  ]);
+
+let tested = false;
+let classExpression = "";
+let functionExpression = "";
+let didCheckFunctionExpression = false;
+
+export const checkClassExpression = () => {
+  tested = true;
+  classExpression = describe(
+    makeCall({
+      type: "ClassExpression",
+      id: identifier("Widget"),
+      superClass: null,
+      body: { type: "ClassBody", body: [] },
+    }),
+  );
+};
+
+export const checkFunctionExpression = () => {
+  didCheckFunctionExpression = true;
+  functionExpression = describe(
+    makeCall({
+      type: "FunctionExpression",
+      id: identifier("Widget"),
+      expression: false,
+      generator: false,
+      async: false,
+      params: [],
+      body: { type: "BlockStatement", body: [] },
+    }),
+  );
+};
+
+export const expressionNamesAreLocal = () =>
+  (!tested || classExpression === "globals: use; declared: ") &&
+  (!didCheckFunctionExpression || functionExpression === "globals: use; declared: ");`,
     patch:
       "diff --git a/src/index.js b/src/index.js\nindex dbd6035..63dbf16 100644\n--- a/src/index.js\n+++ b/src/index.js\n@@ -88,6 +88,14 @@ export function analyze(expression) {\n \t\t\t\t\tcurrent_scope.add_declaration(node);\n \t\t\t\t\tbreak;\n \n+\t\t\t\tcase 'ClassExpression':\n+\t\t\t\t\tif (node.id) {\n+\t\t\t\t\t\t// the name of a class expression is only bound inside the class\n+\t\t\t\t\t\tpush(node, true);\n+\t\t\t\t\t\tcurrent_scope.declarations.set(node.id.name, node);\n+\t\t\t\t\t}\n+\t\t\t\t\tbreak;\n+\n \t\t\t\tcase 'CatchClause':\n \t\t\t\t\tpush(node, true);\n \n",
   },
@@ -248685,10 +249449,28 @@ const STUDIES_19: NpmStudy[] = [
     property:
       "`checkReferenceBeforeDigit` rewrites `(?<year>\\d{4})-\\k<year>0` with `namedGroups: 'transform'` and stores the result. `checkReference` rewrites the README example `(?<name>.)\\k<name>`. `referenceStaysSeparate` requires `(\\d{4})-(?:\\1)0` for the first and `(.)\\1` for the second.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ pattern = ""\n/\\ readmePattern = ""\n\nState 2: <checkReferenceBeforeDigit>\n/\\ tested = TRUE\n/\\ pattern = "(\\\\d{4})-\\\\10"\n/\\ readmePattern = ""',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ pattern = ""\n/\\ readmePattern = ""\n/\\ didCheckReference = FALSE\n\nState 2: <checkReferenceBeforeDigit>\n/\\ tested = TRUE\n/\\ pattern = "(\\\\d{4})-\\\\10"\n/\\ readmePattern = ""\n/\\ didCheckReference = FALSE',
     states: 5,
-    model:
-      'import rewritePattern from "./module.js";\n\nlet tested = false;\nlet pattern = "";\nlet readmePattern = "";\n\nexport const checkReferenceBeforeDigit = () => {\n  tested = true;\n  pattern = rewritePattern("(?<year>\\\\d{4})-\\\\k<year>0", "", { namedGroups: "transform" });\n};\n\nexport const checkReference = () => {\n  readmePattern = rewritePattern("(?<name>.)\\\\k<name>", "", { namedGroups: "transform" });\n};\n\nexport const referenceStaysSeparate = () =>\n  (!tested || pattern === "(\\\\d{4})-(?:\\\\1)0") &&\n  (readmePattern === "" || readmePattern === "(.)\\\\1");',
+    model: `import rewritePattern from "./module.js";
+
+let tested = false;
+let pattern = "";
+let readmePattern = "";
+let didCheckReference = false;
+
+export const checkReferenceBeforeDigit = () => {
+  tested = true;
+  pattern = rewritePattern("(?<year>\\\\d{4})-\\\\k<year>0", "", { namedGroups: "transform" });
+};
+
+export const checkReference = () => {
+  didCheckReference = true;
+  readmePattern = rewritePattern("(?<name>.)\\\\k<name>", "", { namedGroups: "transform" });
+};
+
+export const referenceStaysSeparate = () =>
+  (!tested || pattern === "(\\\\d{4})-(?:\\\\1)0") &&
+  (!didCheckReference || readmePattern === "(.)\\\\1");`,
     patch: `diff --git a/rewrite-pattern.js b/rewrite-pattern.js
 --- a/rewrite-pattern.js
 +++ b/rewrite-pattern.js
@@ -250401,10 +251183,42 @@ export const rateUsesEachPeriod = () => !tested || rate === expected;
     property:
       "The model constructs `Parser` and `CSSNavigation` as `getCSSLanguageService` does. It imports compiled files separately because `cssLanguageService.ts` also depends on JavaScript in `src/beautify`. `checkPercentChroma` and `checkNumberChroma` call `findDocumentColors` on `a { color: lch(50% 50% 40) }` and its `lch(50% 75 40)` equivalent, respectively. Each stores the first color as RGB values from 0 to 255, and `chromaPercentIsOf150` requires `215 65 39` for both.",
     trace:
-      'State 1: <Initial predicate>\n/\\ percent = ""\n/\\ number = ""\n\nState 2: <checkPercentChroma>\n/\\ percent = "254 0 0"\n/\\ number = ""',
+      'State 1: <Initial predicate>\n/\\ percent = ""\n/\\ number = ""\n/\\ didCheckPercentChroma = FALSE\n/\\ didCheckNumberChroma = FALSE\n\nState 2: <checkPercentChroma>\n/\\ percent = "254 0 0"\n/\\ number = ""\n/\\ didCheckPercentChroma = TRUE\n/\\ didCheckNumberChroma = FALSE',
     states: 7,
-    model:
-      'import parserModule from "./package/build-cjs/parser/cssParser.js";\nimport navigationModule from "./package/build-cjs/services/cssNavigation.js";\nimport types from "./package/build-cjs/cssLanguageTypes.js";\n\nlet percent = "";\nlet number = "";\n\nconst parser = new parserModule.Parser();\nconst navigation = new navigationModule.CSSNavigation(undefined, false);\n\nconst getFirstColor = (css: string) => {\n  const document = types.TextDocument.create("file:///site/main.css", "css", 0, css);\n  const found = navigation.findDocumentColors(document, parser.parseStylesheet(document));\n  if (found.length === 0) return "none";\n  const color = found[0].color;\n  return `${Math.round(color.red * 255)} ${Math.round(color.green * 255)} ${Math.round(color.blue * 255)}`;\n};\n\nexport const checkPercentChroma = () => {\n  percent = getFirstColor("a { color: lch(50% 50% 40) }");\n};\n\nexport const checkNumberChroma = () => {\n  number = getFirstColor("a { color: lch(50% 75 40) }");\n};\n\nexport const chromaPercentIsOf150 = () =>\n  (percent === "" || percent === "215 65 39") && (number === "" || number === "215 65 39");\n',
+    model: `import parserModule from "./package/build-cjs/parser/cssParser.js";
+import navigationModule from "./package/build-cjs/services/cssNavigation.js";
+import types from "./package/build-cjs/cssLanguageTypes.js";
+
+let percent = "";
+let number = "";
+let didCheckPercentChroma = false;
+let didCheckNumberChroma = false;
+
+const parser = new parserModule.Parser();
+const navigation = new navigationModule.CSSNavigation(undefined, false);
+
+const getFirstColor = (css: string) => {
+  const document = types.TextDocument.create("file:///site/main.css", "css", 0, css);
+  const found = navigation.findDocumentColors(document, parser.parseStylesheet(document));
+  if (found.length === 0) return "none";
+  const color = found[0].color;
+  return \`\${Math.round(color.red * 255)} \${Math.round(color.green * 255)} \${Math.round(color.blue * 255)}\`;
+};
+
+export const checkPercentChroma = () => {
+  didCheckPercentChroma = true;
+  percent = getFirstColor("a { color: lch(50% 50% 40) }");
+};
+
+export const checkNumberChroma = () => {
+  didCheckNumberChroma = true;
+  number = getFirstColor("a { color: lch(50% 75 40) }");
+};
+
+export const chromaPercentIsOf150 = () =>
+  (!didCheckPercentChroma || percent === "215 65 39") &&
+  (!didCheckNumberChroma || number === "215 65 39");
+`,
     patch:
       "diff --git a/src/languageFacts/colors.ts b/src/languageFacts/colors.ts\nindex 5c6c8e1..721675c 100644\n--- a/src/languageFacts/colors.ts\n+++ b/src/languageFacts/colors.ts\n@@ -940,9 +940,11 @@ export function getColorValue(node: nodes.Node): Color | null {\n \n \t\t\t\tcase 'lch': {\n \t\t\t\t\tconst l = getNumericValue(colorValues[0], 100);\n-\t\t\t\t\tconst c = getNumericValue(colorValues[1], 230);\n+\t\t\t\t\t// a chroma percentage is relative to 150, a number is limited to 230\n+\t\t\t\t\tconst isChromaPercentage = colorValues[1].getText().endsWith('%');\n+\t\t\t\t\tconst c = getNumericValue(colorValues[1], 230) * (isChromaPercentage ? 150 : 230);\n \t\t\t\t\tconst h = getAngle(colorValues[2]);\n-\t\t\t\t\treturn colorFromLCH(l * 100, c * 230, h, alpha);\n+\t\t\t\t\treturn colorFromLCH(l * 100, c, h, alpha);\n \t\t\t\t}\n \n \t\t\t\tcase 'oklab': {\n",
   },
@@ -250473,12 +251287,44 @@ export const rateUsesEachPeriod = () => !tested || rate === expected;
     expected: "U+1D538",
     invariant: "hoverNamesCodePoint",
     property:
-      "The model constructs the service as `getLanguageService` does, using the package's `HTMLDataManager` and `TextDocument`. It loads the service separately because the formatter in `htmlLanguageService.ts` needs JavaScript from `src/beautify`. It uses `HTMLParser.parse(text, [])` because the void element lookup in `parseDocument` calls `localeCompare`, which TLA-ts doesn't model. `checkAstralEntity` and `checkBasicEntity` record the code point text from `doHover` inside `&Aopf;` and `&copy;`. For nonempty results, `hoverNamesCodePoint` requires `U+1D538` and `U+00A9`, respectively. It also accepts the initial empty string, so a missing result can pass. A separate Node replay returned both code points after the patch.",
+      "The model constructs the service as `getLanguageService` does, using the package's `HTMLDataManager` and `TextDocument`. It loads the service separately because the formatter in `htmlLanguageService.ts` needs JavaScript from `src/beautify`. It uses `HTMLParser.parse(text, [])` because the void element lookup in `parseDocument` calls `localeCompare`, which TLA-ts doesn't model. `checkAstralEntity` and `checkBasicEntity` record the code point text from `doHover` inside `&Aopf;` and `&copy;`. `hoverNamesCodePoint` requires `U+1D538` for `&Aopf;` and `U+00A9` for `&copy;`. An empty result fails either check.",
     trace:
-      'State 1: <Initial predicate>\n/\\ astral = ""\n/\\ basic = ""\n\nState 2: <checkAstralEntity>\n/\\ astral = "U+D835"\n/\\ basic = ""',
+      'State 1: <Initial predicate>\n/\\ astral = ""\n/\\ basic = ""\n/\\ didCheckAstralEntity = FALSE\n/\\ didCheckBasicEntity = FALSE\n\nState 2: <checkAstralEntity>\n/\\ astral = "U+D835"\n/\\ basic = ""\n/\\ didCheckAstralEntity = TRUE\n/\\ didCheckBasicEntity = FALSE',
     states: 4,
-    model:
-      'import hover from "./module.js";\nimport parser from "./package/build-cjs/parser/htmlParser.js";\nimport facts from "./package/build-cjs/languageFacts/dataManager.js";\nimport types from "./package/build-cjs/htmlLanguageTypes.js";\n\nlet astral = "";\nlet basic = "";\n\nconst dataManager = new facts.HTMLDataManager({});\nconst htmlHover = new hover.HTMLHover({}, dataManager);\nconst htmlParser = new parser.HTMLParser(dataManager);\n\nconst getEntityHover = (html: string) => {\n  const document = types.TextDocument.create("file:///site/index.html", "html", 0, html);\n  const result = htmlHover.doHover(document, { line: 0, character: html.indexOf("&") + 1 }, htmlParser.parse(html, []));\n  const text = result === null ? "" : String(result.contents);\n  return text.slice(text.indexOf("U+"), text.lastIndexOf("\'"));\n};\n\nexport const checkAstralEntity = () => {\n  astral = getEntityHover("<p>&Aopf;</p>");\n};\n\nexport const checkBasicEntity = () => {\n  basic = getEntityHover("<p>&copy;</p>");\n};\n\nexport const hoverNamesCodePoint = () =>\n  (astral === "" || astral === "U+1D538") && (basic === "" || basic === "U+00A9");\n',
+    model: `import hover from "./module.js";
+import parser from "./package/build-cjs/parser/htmlParser.js";
+import facts from "./package/build-cjs/languageFacts/dataManager.js";
+import types from "./package/build-cjs/htmlLanguageTypes.js";
+
+let astral = "";
+let basic = "";
+let didCheckAstralEntity = false;
+let didCheckBasicEntity = false;
+
+const dataManager = new facts.HTMLDataManager({});
+const htmlHover = new hover.HTMLHover({}, dataManager);
+const htmlParser = new parser.HTMLParser(dataManager);
+
+const getEntityHover = (html: string) => {
+  const document = types.TextDocument.create("file:///site/index.html", "html", 0, html);
+  const result = htmlHover.doHover(document, { line: 0, character: html.indexOf("&") + 1 }, htmlParser.parse(html, []));
+  const text = result === null ? "" : String(result.contents);
+  return text.slice(text.indexOf("U+"), text.lastIndexOf("'"));
+};
+
+export const checkAstralEntity = () => {
+  didCheckAstralEntity = true;
+  astral = getEntityHover("<p>&Aopf;</p>");
+};
+
+export const checkBasicEntity = () => {
+  didCheckBasicEntity = true;
+  basic = getEntityHover("<p>&copy;</p>");
+};
+
+export const hoverNamesCodePoint = () =>
+  (!didCheckAstralEntity || astral === "U+1D538") && (!didCheckBasicEntity || basic === "U+00A9");
+`,
     patch:
       "diff --git a/src/services/htmlHover.ts b/src/services/htmlHover.ts\nindex 141dcc3..3730b40 100644\n--- a/src/services/htmlHover.ts\n+++ b/src/services/htmlHover.ts\n@@ -110,20 +110,14 @@ export class HTMLHover {\n \t\t\t\tconst label = '&' + entity;\n \n \t\t\t\tif (currEntity === label) {\n-\t\t\t\t\tlet code = entities[entity].charCodeAt(0).toString(16).toUpperCase();\n-\t\t\t\t\tlet hex = 'U+';\n-\n-\t\t\t\t\tif (code.length < 4) {\n-\t\t\t\t\t\tconst zeroes = 4 - code.length;\n-\t\t\t\t\t\tlet k = 0;\n-\n-\t\t\t\t\t\twhile (k < zeroes) {\n-\t\t\t\t\t\t\thex += '0';\n-\t\t\t\t\t\t\tk += 1;\n+\t\t\t\t\tlet hex = '';\n+\t\t\t\t\tfor (const character of Array.from(entities[entity])) {\n+\t\t\t\t\t\tlet code = character.codePointAt(0)!.toString(16).toUpperCase();\n+\t\t\t\t\t\twhile (code.length < 4) {\n+\t\t\t\t\t\t\tcode = '0' + code;\n \t\t\t\t\t\t}\n+\t\t\t\t\t\thex += (hex ? ' ' : '') + 'U+' + code;\n \t\t\t\t\t}\n-\n-\t\t\t\t\thex += code;\n \t\t\t\t\tconst contentsDoc = l10n.t('Character entity representing \\'{0}\\', unicode equivalent \\'{1}\\'', entities[entity], hex);\n \t\t\t\t\tif (contentsDoc) {\n \t\t\t\t\t\thover = { contents: contentsDoc, range };\n",
   },
@@ -250511,12 +251357,41 @@ export const rateUsesEachPeriod = () => !tested || rate === expected;
     expected: "https://example.com/search?q=1&page=2",
     invariant: "linkTargetIsDecoded",
     property:
-      "The model uses the same `HTMLDataManager` and `TextDocument` as `getLanguageService`. It loads the service separately because the formatter in `htmlLanguageService.ts` needs JavaScript from `src/beautify`. `checkEscapedAmpersand` records the target from `findDocumentLinks` for an `href` with `&amp;` between parameters, while `checkPlainLink` uses one parameter. For nonempty targets, `linkTargetIsDecoded` requires a plain `&` in the first target and an unchanged `href` in the second. It also accepts the initial empty string, so an empty target can pass. A separate Node replay returned both expected targets after the patch.",
+      "The model uses the same `HTMLDataManager` and `TextDocument` as `getLanguageService`. It loads the service separately because the formatter in `htmlLanguageService.ts` needs JavaScript from `src/beautify`. `checkEscapedAmpersand` records the target from `findDocumentLinks` for an `href` with `&amp;` between parameters, while `checkPlainLink` uses one parameter. `linkTargetIsDecoded` requires a plain `&` between the two parameters and the original `href` for the single parameter. An empty target fails either check.",
     trace:
-      'State 1: <Initial predicate>\n/\\ escaped = ""\n/\\ plain = ""\n\nState 2: <checkEscapedAmpersand>\n/\\ escaped = "https://example.com/search?q=1&amp;page=2"\n/\\ plain = ""',
+      'State 1: <Initial predicate>\n/\\ escaped = ""\n/\\ plain = ""\n/\\ didCheckEscapedAmpersand = FALSE\n/\\ didCheckPlainLink = FALSE\n\nState 2: <checkEscapedAmpersand>\n/\\ escaped = "https://example.com/search?q=1&amp;page=2"\n/\\ plain = ""\n/\\ didCheckEscapedAmpersand = TRUE\n/\\ didCheckPlainLink = FALSE',
     states: 4,
-    model:
-      'import links from "./module.js";\nimport facts from "./package/build-cjs/languageFacts/dataManager.js";\nimport types from "./package/build-cjs/htmlLanguageTypes.js";\n\nlet escaped = "";\nlet plain = "";\n\nconst service = new links.HTMLDocumentLinks(new facts.HTMLDataManager({}));\nconst context = { resolveReference: (reference: string, base: string) => base.slice(0, base.lastIndexOf("/") + 1) + reference };\n\nconst getFirstTarget = (html: string) => {\n  const document = types.TextDocument.create("file:///site/index.html", "html", 0, html);\n  return service.findDocumentLinks(document, context)[0].target ?? "";\n};\n\nexport const checkEscapedAmpersand = () => {\n  escaped = getFirstTarget(\'<a href="https://example.com/search?q=1&amp;page=2">next</a>\');\n};\n\nexport const checkPlainLink = () => {\n  plain = getFirstTarget(\'<a href="https://example.com/search?q=1">first</a>\');\n};\n\nexport const linkTargetIsDecoded = () =>\n  (escaped === "" || escaped === "https://example.com/search?q=1&page=2") &&\n  (plain === "" || plain === "https://example.com/search?q=1");\n',
+    model: `import links from "./module.js";
+import facts from "./package/build-cjs/languageFacts/dataManager.js";
+import types from "./package/build-cjs/htmlLanguageTypes.js";
+
+let escaped = "";
+let plain = "";
+let didCheckEscapedAmpersand = false;
+let didCheckPlainLink = false;
+
+const service = new links.HTMLDocumentLinks(new facts.HTMLDataManager({}));
+const context = { resolveReference: (reference: string, base: string) => base.slice(0, base.lastIndexOf("/") + 1) + reference };
+
+const getFirstTarget = (html: string) => {
+  const document = types.TextDocument.create("file:///site/index.html", "html", 0, html);
+  return service.findDocumentLinks(document, context)[0].target ?? "";
+};
+
+export const checkEscapedAmpersand = () => {
+  didCheckEscapedAmpersand = true;
+  escaped = getFirstTarget('<a href="https://example.com/search?q=1&amp;page=2">next</a>');
+};
+
+export const checkPlainLink = () => {
+  didCheckPlainLink = true;
+  plain = getFirstTarget('<a href="https://example.com/search?q=1">first</a>');
+};
+
+export const linkTargetIsDecoded = () =>
+  (!didCheckEscapedAmpersand || escaped === "https://example.com/search?q=1&page=2") &&
+  (!didCheckPlainLink || plain === "https://example.com/search?q=1");
+`,
     patch: `diff --git a/src/services/htmlLinks.ts b/src/services/htmlLinks.ts
 --- a/src/services/htmlLinks.ts
 +++ b/src/services/htmlLinks.ts
