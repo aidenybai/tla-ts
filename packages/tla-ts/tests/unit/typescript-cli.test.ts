@@ -1988,7 +1988,7 @@ ${HALF.replace("WRONG", "false")}`;
         expect(result.stdout).not.toContain("tla-ts checked only");
       });
 
-      const getGrid = (size: number) => `export class Grid {
+      const getGrid = (size: number, bound = "") => `export class Grid {
   private across = 0;
   private up = 0;
   move(): void {
@@ -1996,7 +1996,7 @@ ${HALF.replace("WRONG", "false")}`;
   }
   climb(): void {
     if (this.up < ${size}) this.up += 1;
-  }
+  }${bound}
 }
 `;
 
@@ -2013,6 +2013,21 @@ ${HALF.replace("WRONG", "false")}`;
         expect(result.stdout).toMatch(
           /^tla-ts checked only the first 1,\d{3} states of a check with Grid, and there may be more\. It called Grid\.move, Grid\.climb on every new instance but not in every later state, so it may have missed a fault$/m,
         );
+        expect(result.stdout).toContain(
+          "To choose the states that tla-ts checks instead, add a method with the tag @constraint to Grid that returns true in them and false in the others\n",
+        );
+      });
+
+      it("checks every state that the class's own constraint allows, past the limit", () => {
+        const result = check(
+          getGrid(
+            35,
+            "\n  /** @constraint */\n  isInBounds(): boolean {\n    return this.across <= 35;\n  }",
+          ),
+        );
+        expect(result.status).toBe(0);
+        expect(result.stdout).toContain(", 1296 distinct states found, 0 states left on queue.");
+        expect(result.stdout).not.toContain("tla-ts checked only");
       });
 
       const CART = `export class Cart {
@@ -2063,6 +2078,9 @@ ${HALF.replace("WRONG", "false")}`;
         expect(result.stdout).toMatch(
           /^tla-ts checked only the first [\d,]+ states of a check with \w+, and there may be more\. /m,
         );
+        expect(
+          result.stdout.match(/^(Model checking completed|tla-ts can't check any export)/gm),
+        ).toHaveLength(1);
         expect(result.stdout).toContain(
           `It called ${methods} on every new instance but not in every later state, so it may have missed a fault\n`,
         );

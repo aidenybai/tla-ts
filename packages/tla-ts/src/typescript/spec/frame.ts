@@ -4361,6 +4361,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       `tla-ts checked only the first ${count} states ${limited.growth === undefined ? `of a check with ${name}, and there may be more` : `of ${name}: ${limited.growth}, so its states never end`}. It called ${[...(others.length === 0 ? [] : [everyNew]), ...(growing.length === 0 ? [] : [`${growing.map(getShownName).join(", ")} in only some states`])].join(", and ")}, so it may have missed a fault`,
     );
   }
+  if (options.limitedInstances !== undefined) {
+    notes.push(
+      `To choose the states that tla-ts checks instead, add a method with the tag @constraint to ${[...options.limitedInstances.keys()].join(" or ")} that returns true in them and false in the others`,
+    );
+  }
   for (const [type, trees] of domainRows) {
     let kept = 0;
     for (const tree of trees) {
