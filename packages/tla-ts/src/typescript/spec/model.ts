@@ -69,6 +69,7 @@ interface JsTlaModel extends JsTlaSpec {
   hasView: boolean;
   isLowered: boolean;
   serviceVariables: ServiceVariables | undefined;
+  callLimit: number | undefined;
 }
 
 const getRelativePath = (directory: string, path: string) => {
@@ -1144,13 +1145,14 @@ const planModel = (
   const isMounting = today.components.size > 0;
   const isDriven = isMounting || today.hooks.size > 0;
   const startIndexes = new Map(today.started.map((name, index) => [name, index]));
+  const callLimit = options.calls ?? DEFAULT_CALLS;
   const appended = [
     ...(isDriven ? [DRIVER_CODE] : []),
     ...(options.isService === true
       ? [
           getIoDriverCode({
             entries: startIndexes.size,
-            limit: options.calls ?? DEFAULT_CALLS,
+            limit: callLimit,
             hasSyncStarts: today.hasSyncStarts,
           }),
         ]
@@ -2096,7 +2098,8 @@ const planModel = (
     options.isLowerable === false ||
     options.isService === true ||
     isRenamed ||
-    isDriven
+    isDriven ||
+    today.prevConstBindings.length > 0
       ? undefined
       : getLoweredBindings(file, new Set(choices.map((choice) => choice.name)));
   const starts = (lowered === undefined ? [] : file.statements).flatMap((statement, index) => {
@@ -2840,10 +2843,7 @@ const planModel = (
             `${operatorName} ==\n  LET ts == <<${exportTables.reports.map((report) => report.outcome).join(", ")}>>\n      IsFailed(i) == ts[i] # <<>> /\\ ts[i][2]\n  IN IF \\A i \\in DOMAIN ts : ~IsFailed(i) THEN TRUE\n  ELSE Assert(FALSE, ts[CHOOSE i \\in DOMAIN ts : IsFailed(i) /\\ \\A j \\in 1..(i - 1) : ~IsFailed(j)][1])`,
         );
   const shownNames = today.variables.map((innerVariable) => innerVariable.name);
-  const beforeNames =
-    lowered === undefined && today.prevConstBindings.length > 0
-      ? [...shownNames, ...today.prevConstBindings]
-      : shownNames;
+  const beforeNames = [...shownNames, ...today.prevConstBindings];
   const defineStepCheck = (name: string) => {
     entries.add(name);
     defined.add(name);
@@ -3466,6 +3466,7 @@ const planModel = (
       hasView: config.view !== undefined,
       isLowered: lowered !== undefined,
       serviceVariables: options.isService === true ? { heap: variable, calls } : undefined,
+      callLimit: options.isService === true ? callLimit : undefined,
       entryCache: preparedRefinements.length === 0 ? compiled.entryCache : undefined,
     };
   };

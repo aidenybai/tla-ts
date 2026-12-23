@@ -1752,6 +1752,22 @@ Next ==
     },
   );
 
+  it.each([
+    ["", "deadlock", ["0", "-5", "-10"]],
+    ["INVARIANT Inv", "invariant-violation", ["0", "-5", "-4"]],
+  ])(
+    "shows a state that a constraint excludes when it has the view of the one found (%s), as TLC does",
+    async (invariant, status, values) => {
+      const result = await check({
+        source:
+          "---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, n\nInit == x = 0 /\\ n = 0\nNext == n < 2 /\\ n' = n + 1 /\\ x' \\in {x - 5, x + 1}\nSmall == x >= 0\nSeen == n\nInv == n < 2\n====",
+        config: `INIT Init\nNEXT Next\nCONSTRAINT Small\nVIEW Seen\n${invariant}`,
+      });
+      expect(result.status).toBe(status);
+      expect(result.violation?.trace.map((step) => formatValue(step.state.x))).toEqual(values);
+    },
+  );
+
   it("branches on the right side of => only with warnings off, like TLC", async () => {
     const results = await Promise.all([
       checkFixture("ImpliesBranches", false),

@@ -1862,16 +1862,13 @@ Spec == Init /\\ [][Next]_x
     expect(report.isFailed).toBe(false);
   });
 
-  // Deviation from TLC: it misses an operator parameter that RECURSIVE doesn't declare.
   it("takes an operator that a recursive operator passes to itself", async () => {
     const getRecursive = (argument: string) =>
       getReport({
         M: `---- MODULE M ----\nEXTENDS Naturals\nRECURSIVE F(_, _)\nF(Op(_, _), n) == IF n = 0 THEN 0 ELSE F(${argument}, n - 1)\n====\n`,
       });
-    const arityError = "Definition of F has different arity than its RECURSIVE declaration.";
     const argumentError = "Argument number 1 to operator 'F' \nshould be a 2-parameter operator.\n";
-    expect((await getRecursive("Op")).text).toContain(arityError);
-    expect((await getRecursive("Op")).text).not.toContain(argumentError);
+    expect(await getRecursive("Op")).toEqual({ text: "", isFailed: false });
     expect((await getRecursive("Op(n, n)")).text).toContain(argumentError);
   });
 
