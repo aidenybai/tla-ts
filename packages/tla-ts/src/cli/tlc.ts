@@ -996,6 +996,13 @@ export const checkSpecs = async (
                 : `Checking ${basename(path)} with ${basename(path, ".tla")}.cfg`,
             );
           }
+          if (path.endsWith(".tla.ts")) {
+            const contracts = await import("./contracts");
+            if (contracts.isContractFile(path)) {
+              if (held !== undefined) releaseHeldOutput(held);
+              return contracts.checkContracts(path, parsed.workers);
+            }
+          }
           if (
             isService(path) &&
             (parsed.mode !== "model-check" || parsed.dfidDepth !== undefined)
