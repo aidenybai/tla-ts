@@ -118,15 +118,16 @@ A `Violation` has a `name`, a `trace` and a `loopStart`. Each `TraceStep` of the
 
 ## `prove`
 
-`prove(options)` checks the proofs of a TLA+ module and returns a promise of a `ProveResult`.
+`prove(options)` checks the proofs of a TLA+ module and returns a promise of a `ProveResult`. It runs the provers installed on your machine, and [Proving a TLA+ module](/docs/proving) shows how to install them.
 
-| Option         | Description                                      |
-| -------------- | ------------------------------------------------ |
-| `source`       | The TLA+ module                                  |
-| `loadModule`   | Returns the source of an imported module         |
-| `onObligation` | Receives each obligation as soon as it's decided |
-| `workers`      | The number of worker threads. Defaults to 1      |
-| `signal`       | An `AbortSignal` that stops the run              |
+| Option         | Description                                                                                                                |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `source`       | The TLA+ module                                                                                                            |
+| `loadModule`   | Returns the source of an imported module                                                                                   |
+| `onObligation` | Receives each obligation as soon as it's decided                                                                           |
+| `workers`      | How many provers run at once. Defaults to the number of cores                                                              |
+| `backends`     | The provers for a step that names none, or `"tlapm"` to run an installed tlapm. Defaults to `["smt", "zenon", "isabelle"]` |
+| `signal`       | An `AbortSignal` that stops the run                                                                                        |
 
 A `ProveResult` has three fields: `obligations`, `missingProofCount` and `omittedProofCount`. Each obligation has an `id`, a `location`, a `text` and a `status`.
 

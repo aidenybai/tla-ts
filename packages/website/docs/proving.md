@@ -1,12 +1,29 @@
 # Proving a TLA+ module
 
-Run `npx tla tlapm Module.tla` to check the proofs in a TLA+ module. This page proves one theorem, breaks it, and lists the statuses and backends.
+Run `npx tla tlapm Module.tla` to check the proofs in a TLA+ module. This page installs the provers, proves one theorem, breaks it, and lists the statuses and backends.
 
 ## What a proof check does
 
-A model check visits the states of one finite model. A proof covers every value of the constants and every state. TLA-ts ports tlapm, the TLA+ proof manager, to TypeScript.
+A model check visits the states of one finite model. A proof covers every value of the constants and every state. TLA-ts ports tlapm, the TLA+ proof manager, to TypeScript and runs the same provers as tlapm.
 
-`tla tlapm` splits each proof into obligations. An obligation is one formula that a backend has to show from the facts the proof step cites. A backend is a prover that decides an obligation.
+`tla tlapm` splits each proof into obligations. An obligation is one formula that a backend has to show from the facts the proof step cites. A backend is a prover that decides an obligation. Each backend is a program on your machine that `tla tlapm` starts for each obligation.
+
+## Install the provers
+
+Download the TLA+ Proof System (TLAPS) from its [releases page](https://github.com/tlaplus/tlapm/releases) and put its `bin` directory on your `PATH`. This command downloads the Linux build for x86-64:
+
+```shell
+curl -L https://github.com/tlaplus/tlapm/releases/download/1.6.0-pre/tlapm-1.6.0-pre-x86_64-linux-gnu.tar.gz | tar -xz
+export PATH="$PWD/tlapm/bin:$PATH"
+```
+
+TLAPS includes Z3, Zenon, Isabelle and LS4, the four provers that the example below needs. Print the path of each prover that TLA-ts finds:
+
+```shell
+npx tla tlapm --config
+```
+
+TLA-ts looks in the directory of the `tlapm` on your `PATH` first, then in the other directories of your `PATH`.
 
 ## Prove an invariant
 
@@ -36,7 +53,7 @@ THEOREM Spec => []TypeOK
 ====
 ```
 
-Run the prover. `--threads 1` keeps it on one worker thread. Without the option, `tla tlapm` uses every core.
+Run the prover. `--threads 1` runs one prover at a time. Without the option, `tla tlapm` runs one prover for each core.
 
 ```shell
 npx tla tlapm --threads 1 Counter.tla
@@ -102,27 +119,70 @@ The `prove` function of the [API](/docs/api) returns one status for each obligat
 For `Counter.tla`, `prove` returns 3 `proved` and 3 `trivial` obligations. For `Wrong.tla`, the obligation on line 18 has this reason:
 
 ```text
-smt answered unknown, zenon answered unknown, isabelle answered unknown
+smt timed out after 5 s, zenon exited with code 12: Zenon error: exhausted search space without finding a proof, isabelle exited with code 1: Failed to finish proof
 ```
 
 ## Backends
 
-TLA-ts has five backends, all written in TypeScript and all run inside the `tla` process:
+TLA-ts runs every prover that tlapm has a backend for. Cite the name in the second column to pick one for a step, such as `BY Z3 DEF Init`:
 
-- `smt` and `z3`, a port of the Z3 solver
-- `zenon`, a port of Zenon
-- `isabelle`, a port of Isabelle
-- `ls4`, which decides the temporal steps you mark with `PTL`
+| Backend    | Name in a proof        | Program                 | Time limit | Comes with TLAPS |
+| ---------- | ---------------------- | ----------------------- | ---------: | ---------------- |
+| `smt`      | `SMT`                  | An SMT solver           |        5 s | Yes, as Z3       |
+| `z3`       | `Z3`                   | `z3`                    |        5 s | Yes              |
+| `cvc5`     | `CVC3`, `CVC4`         | `cvc5`                  |        5 s | No               |
+| `verit`    | `veriT`                | `veriT`                 |        5 s | No               |
+| `yices`    | `Yices`                | `yices-smt2`            |        5 s | No               |
+| `zenon`    | `Zenon`                | `zenon`                 |       10 s | Yes              |
+| `isabelle` | `Isa`, `Auto`, `Blast` | Isabelle/TLA+           |       30 s | Yes              |
+| `ls4`      | `PTL`, `LS4`           | `ptl_to_trp` and `ls4`  |       10 s | Yes              |
+| `spass`    | `Spass`                | `SPASS`                 |        5 s | No               |
+| `tptp`     | None                   | `eprover`, the E prover |        5 s | No               |
+| `zipper`   | `Zipper`               | `zipperposition`        |       30 s | No               |
 
-A step with a plain `BY` tries three backends in order: `smt` for 5 s, `zenon` for 10 s and `isabelle` for 30 s. In the run above, `smt` proved steps `<1>1` and `<1>2`, and `ls4` proved the `QED` step.
+An SMT solver decides formulas that mix logic with arithmetic, sets and functions. `smt` runs Z3. If Z3 isn't installed, it runs the first of cvc5, veriT and Yices that is.
 
-TLA-ts never looks for a solver on your `PATH`. A step that names a prover without a port gets the status `unsupported`. Changing step `<1>1` to `BY Yices DEF Init, TypeOK` gives this reason:
+### The order of the backends
 
-```text
-tla-ts has no yices backend
+A step that names no backend tries `smt`, then `zenon`, then `isabelle`, and stops at the first proof. This is tlapm's order. A step that cites `PTL` goes to `ls4`, because only LS4 decides temporal logic. In the run above, `smt` proved steps `<1>1` and `<1>2`, and `ls4` proved the `QED` step.
+
+Change the order for the steps that name no backend with `--method`:
+
+```shell
+npx tla tlapm --method zenon,z3 Counter.tla
 ```
 
-TLA-ts runs another SMT solver only when you name its command yourself, with `--solver <command>` or the `TLAPM_SMT_SOLVER` environment variable.
+The `prove` function takes the same list, with a time limit in milliseconds where you want one:
+
+```ts
+await prove({ source, backends: ["zenon", { name: "z3", timeLimitMs: 20_000 }] });
+```
+
+### Hand the module to tlapm
+
+Pass `backends: "tlapm"` to `prove` to run the installed `tlapm` on the whole module. You get the same obligations and statuses, and tlapm picks and runs the provers:
+
+```ts
+await prove({ source, backends: "tlapm" });
+```
+
+### When a prover isn't installed
+
+If a step needs a prover that isn't installed, `tla tlapm` names the program and says where to get it:
+
+```text
+Zenon is not installed. It comes with TLAPS: get TLAPS from https://github.com/tlaplus/tlapm/releases and put tlapm on the PATH.
+```
+
+The step still proves if another backend in its list proves it. `prove` gives the obligation the status `unsupported` if none of its backends is installed. It throws a `TlaMissingBackendError` before it starts if `backends` names a prover that isn't installed.
+
+### Run your own command
+
+`--solver <command>` or the `TLAPM_SMT_SOLVER` environment variable replaces the command of the `smt` backend. The shell runs the command with the path of the SMT-LIB file in `$file`:
+
+```shell
+npx tla tlapm --solver 'cvc5 --lang smt2 "$file"' Counter.tla
+```
 
 ## Next step
 
