@@ -2686,6 +2686,11 @@ export const alignCapturedStates = (
   });
 };
 
+interface StateCaptureChanges {
+  s: () => Value;
+  c?: (completion: Value) => Value;
+}
+
 interface SuspendedChanges {
   pendingPromise: Record<string, (inner: Value) => Value>;
   generator: Record<string, (inner: Value) => Value>;
@@ -2762,7 +2767,7 @@ const createSuspendedChanges = (
       s: () => empty,
       c: (completion: Value) => except(completion, calleeValueChanges),
     },
-  } satisfies Record<(typeof STATE_CAPTURES)[number], { s: () => Value }>;
+  } satisfies Record<(typeof STATE_CAPTURES)[number], StateCaptureChanges>;
   const renameArg = (kind: FrameArg, value: Value) => {
     switch (kind) {
       case "value":

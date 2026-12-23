@@ -60,12 +60,12 @@ const LOCATION = { line: 0, column: 0 };
 
 export const isSuspended = () => registers.nativeHeap.completion.type === "suspend";
 
-export const suspend = (target: string, value: NativeValue) => {
+export const suspend = (target: string, value: NativeValue): typeof ABRUPT => {
   registers.nativeHeap.suspendedFrames = [];
   return abrupt(new NCompletion("suspend", value, target));
 };
 
-export const passFrame = (step: string, args: Value[]) => {
+export const passFrame = (step: string, args: Value[]): typeof ABRUPT => {
   registers.nativeHeap.suspendedFrames.push(
     createRecord([
       ["step", step],
@@ -448,7 +448,7 @@ export const createSuspendingCode = (
     }
     const unit = createSuspendingUnit();
     const scope = new Map<string, Local>();
-    definition.params.forEach((param, index) => {
+    for (const [index, param] of definition.params.entries()) {
       const isResult = index === kinds.length;
       scope.set(param.name, {
         slot: unit.slotCount++,
@@ -456,7 +456,7 @@ export const createSuspendingCode = (
         version: isResult ? unit.version : -1,
         isNormal: isResult ? undefined : true,
       });
-    });
+    }
     unit.slotCount++;
     const body = isCode
       ? compile(unit, scope, getFastDefinitionBody(natives, definition))

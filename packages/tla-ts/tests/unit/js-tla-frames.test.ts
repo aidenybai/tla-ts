@@ -234,12 +234,12 @@ const getSuspendingOperators = (settled: ReadonlySet<string>) => {
   grow((operator) => {
     const indexes = passed.get(operator.name) ?? new Set();
     const size = indexes.size;
-    operator.params.forEach((_param, index) => {
+    for (const index of operator.params.keys()) {
       const scope = getScope(operator, index);
       if (canReturnSuspension(operator.body, scope, { returned: new Set(), passed })) {
         indexes.add(index);
       }
-    });
+    }
     return indexes.size > size;
   });
   grow((operator) => {
