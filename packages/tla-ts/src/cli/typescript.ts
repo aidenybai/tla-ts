@@ -221,6 +221,19 @@ export const getGithubAnnotations = (checked: CheckedFile, directory: string) =>
 export const isLimitStop = (message: string) =>
   getAssertText(message)?.startsWith("tla-ts can't ") === true;
 
+const UNDEFINED_NAME =
+  /(?:^|\n\n)(?:ReferenceError: )?([\p{ID_Start}$_][\p{ID_Continue}$]*) is not defined$/u;
+
+export const getMissingConstantNote = async (message: string, path: string) => {
+  const name = UNDEFINED_NAME.exec(getAssertText(message) ?? "")?.at(1);
+  if (name === undefined) return undefined;
+  const { findAmbientDeclaration } = await import("../typescript/program");
+  const declaration = findAmbientDeclaration(path, name);
+  if (declaration === undefined) return undefined;
+  const place = `${getSlashPath(relative(process.cwd(), declaration.path))}:${declaration.line}`;
+  return `${place} declares ${name}, but nothing defines it when the program runs. If your build sets it, set it on globalThis in a file that is imported first.`;
+};
+
 export const isEndlessStop = (message: string, endless: EndlessClasses) =>
   getAssertText(message) === endless.stop;
 
