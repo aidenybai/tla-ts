@@ -514,6 +514,7 @@ class UncnstrRewriter extends RewriterTpl {
         this.addDef(args[0], found.fresh);
         this.addDef(manager.getArg(rest, 0), mkEmptySeq(manager, sort));
       }
+      // Deviation from Z3: process_seq_app returns a cached constant alone, which drops the rest of the concatenation.
       return mkSeqApp(manager, OP_SEQ_CONCAT, [found.fresh, manager.getArg(rest, 1)]);
     }
     if (!args.every((arg) => this.isUncnstr(arg))) return -1;
