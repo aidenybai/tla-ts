@@ -795,7 +795,9 @@ export const getNativeFunctions = (
     }
     if (isPropertyAccessExpression(node)) {
       const field =
-        isIdentifier(node.expression) && node.questionDotToken === undefined
+        isIdentifier(node.expression) &&
+        node.questionDotToken === undefined &&
+        !scope.locals.has(node.expression.text)
           ? scope.fields?.get(node.expression.text)?.get(node.name.text)
           : undefined;
       if (field !== undefined) return { text: field, isFresh: false };
@@ -1111,6 +1113,7 @@ export const getNativeFunctions = (
       const locals = new Map(scope.locals);
       const held = new Set(scope.fresh);
       const lines: string[] = [];
+      const names: string[] = [];
       for (const declaration of declarations) {
         const initializer = getPresent(declaration.initializer);
         const inner = { ...scope, locals };
@@ -1126,9 +1129,9 @@ export const getNativeFunctions = (
         lines.push(`${name} == ${isHeld ? value.text : `LOwn(${value.text})`}`);
         if (value.isFresh && isDeclaredOnce(scope.body, text)) held.add(name);
         locals.set(text, name);
+        names.push(name);
       }
       const body = compileStatements(after, { ...scope, locals, fresh: held }, rest, state);
-      const names = [...locals.values()].slice(scope.locals.size);
       return body === undefined
         ? undefined
         : `LET ${lines.join("\n      ")}\n  IN IF ${names.map((name) => `${name}.type = "bail"`).join(" \\/ ")} THEN LBail ELSE\n  ${body}`;
