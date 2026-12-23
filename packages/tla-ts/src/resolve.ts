@@ -471,6 +471,12 @@ const isAssumeProveTheorem = (name: string, scope: LocalName | undefined, unit: 
 const findBinding = (name: string, scope: LocalName | undefined, unit: Unit): Binding | undefined =>
   lookupLocal(scope, name) ?? findSymbol(name, unit);
 
+const findLinkedSymbol = (key: string, unit: Unit): ModuleSymbol | undefined => {
+  if (!isKey(key)) return undefined;
+  const symbol = findSymbol(getKeyName(key), unit);
+  return symbol?.key === key ? symbol : undefined;
+};
+
 const getNameRange = (location: SourceLocation, name: string): SourceRange => ({
   module: location.range?.module ?? "",
   start: location,
@@ -1051,7 +1057,10 @@ const getSymbolArity = (
   if (isSelectionReported(expression, scope, unit)) return undefined;
   const renamed = renamedSymbols.get(expression);
   if (renamed !== undefined) return renamed.arity;
-  if (isKey(name)) return expression.kind === "Apply" ? expression.args.length : 0;
+  if (isKey(name)) {
+    const linkedArity = findLinkedSymbol(name, unit)?.arity;
+    return linkedArity ?? (expression.kind === "Apply" ? expression.args.length : 0);
+  }
   const local = lookupLocal(scope, name);
   if (local?.nonFactStep) {
     unit.errors.push({
@@ -1798,7 +1807,10 @@ const resolveApply = (
   unit: Unit,
 ) => {
   const operator = expression.operator;
-  const callee = findBinding(operator, scope, unit) ?? renamedSymbols.get(expression);
+  const callee =
+    findBinding(operator, scope, unit) ??
+    renamedSymbols.get(expression) ??
+    findLinkedSymbol(operator, unit);
   const arity = isInstanceArityReported(expression, scope, unit)
     ? undefined
     : getSymbolArity(expression, operator, scope, unit);

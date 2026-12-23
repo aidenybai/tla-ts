@@ -68,6 +68,7 @@ export interface SeededArguments extends TlcArguments {
   seed: bigint;
   fingerprintIndex: number;
   workers: number;
+  hasWorkersOption: boolean;
 }
 
 export interface RuntimeInvariantTemplate {
@@ -330,9 +331,14 @@ const SWITCHES = new Map<string, (parsed: TlcArguments) => void>([
   ],
 ]);
 
+interface ArgumentEffects {
+  createFile: (path: string) => void;
+  print: (text: string) => void;
+}
+
 interface ValueFlag {
   missing: string;
-  apply: (parsed: TlcArguments, text: string) => string | undefined;
+  apply: (parsed: TlcArguments, text: string, effects: ArgumentEffects) => string | undefined;
 }
 
 const applyInteger =
@@ -377,9 +383,9 @@ const VALUE_FLAGS = new Map<string, ValueFlag>([
     "-userFile",
     {
       missing: "Error: need to specify the full qualified file.",
-      apply: (parsed, path) => {
+      apply: (parsed, path, effects) => {
         try {
-          fileSystem.closeSync(fileSystem.openSync(path, "w"));
+          effects.createFile(path);
         } catch (error) {
           if (getErrorCode(error) === undefined) throw error;
           return "Error: Failed to create user output log file.";
@@ -557,13 +563,13 @@ const VALUE_FLAGS = new Map<string, ValueFlag>([
     "-fpmem",
     {
       missing: "Error: fpset memory size required.",
-      apply: (_parsed, text) => {
+      apply: (_parsed, text, effects) => {
         const size = parseJavaDouble(text);
         if (size === undefined || size < 0 || Number.isNaN(size)) {
           return `Error: An positive integer or a fraction for fpset memory size/percentage required. But encountered ${text}`;
         }
         if (size > 1) {
-          process.stdout.write(
+          effects.print(
             "Using -fpmem with an abolute memory value has been deprecated. Please allocate memory for the TLC process via the JVM mechanisms and use -fpmem to set the fraction to be used for fingerprint storage.\n",
           );
         }
@@ -611,7 +617,10 @@ const TRACE_FLAGS = new Map<string, TraceFlag>([
   ],
 ]);
 
-export const parseTlcArguments = (args: string[]): TlcArguments | TlcArgumentsError | "usage" => {
+const parseArguments = (
+  args: string[],
+  effects: ArgumentEffects,
+): TlcArguments | TlcArgumentsError | "usage" => {
   const parsed = createDefaults();
   let argumentIndex = 0;
   const reject = (error: string): TlcArgumentsError => ({
@@ -639,7 +648,7 @@ export const parseTlcArguments = (args: string[]): TlcArguments | TlcArgumentsEr
     if (valueFlag) {
       const text = take();
       if (text === undefined) return reject(valueFlag.missing);
-      const error = valueFlag.apply(parsed, text);
+      const error = valueFlag.apply(parsed, text, effects);
       if (error !== undefined) return reject(error);
       continue;
     }
@@ -863,9 +872,21 @@ const drawUint32 = () => BigInt(Math.floor(Math.random() * 2 ** 32));
 export const drawSeeds = (args: TlcArguments, workers: number): SeededArguments => ({
   ...args,
   workers: args.workers ?? workers,
+  hasWorkersOption: args.workers !== undefined,
   fingerprintIndex:
     args.fingerprintIndex ?? Math.floor(Math.random() * FINGERPRINT_POLYNOMIAL_COUNT),
   seed: args.seed ?? BigInt.asIntN(64, (drawUint32() << 32n) | drawUint32()),
   // TLC seeds the simulator it draws a seed for without -aril.
   aril: args.seed === undefined ? 0n : args.aril,
 });
+
+export const parseTlcArguments = (args: string[]) =>
+  parseArguments(args, {
+    createFile: (path) => fileSystem.closeSync(fileSystem.openSync(path, "w")),
+    print: (text) => process.stdout.write(text),
+  });
+
+export const getSpecArguments = (args: string[]) => {
+  const parsed = parseArguments(args, { createFile: () => {}, print: () => {} });
+  return parsed === "usage" || "error" in parsed ? [] : parsed.specs;
+};

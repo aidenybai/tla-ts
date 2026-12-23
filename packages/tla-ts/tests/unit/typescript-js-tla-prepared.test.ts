@@ -90,6 +90,43 @@ assert([...numbers.facts.values()].includes(numbers.facts.get(definition.name)))
   });
 });
 
+describe("compile a program that names a time zone through require()", () => {
+  const getStatus = (source: string) => {
+    const run = spawnSync(process.execPath, ["--stack-size=4000", "--input-type=commonjs"], {
+      cwd: PACKAGE,
+      encoding: "utf8",
+      input: `const tla = require("./dist/index.cjs");
+tla.compile({ source: ${JSON.stringify(source)}, fileName: "main.js" })
+  .then((spec) => tla.check({ ...spec, workers: 1 }))
+  .then((result) => process.stdout.write(result.status));`,
+    });
+    expect(run.status, run.stderr).toBe(0);
+    return run.stdout;
+  };
+
+  it.each([
+    ["12/31/1969, 7:00:00 PM", "success"],
+    ["12/31/1969, 8:00:00 PM", "error"],
+  ])("checks toLocaleString against %s", (expected, status) => {
+    expect(
+      getStatus(
+        `if (new Date(0).toLocaleString("en-US", { timeZone: "America/New_York" }) !== ${JSON.stringify(expected)}) throw new Error();`,
+      ),
+    ).toBe(status);
+  });
+
+  it.each([
+    [19, "success"],
+    [18, "error"],
+  ])("checks the hour of a Temporal.ZonedDateTime against %i", (expected, status) => {
+    expect(
+      getStatus(
+        `if (Temporal.Instant.fromEpochMilliseconds(0).toZonedDateTimeISO("America/New_York").hour !== ${expected}) throw new Error();`,
+      ),
+    ).toBe(status);
+  });
+});
+
 describe("check the build's runtime against the one prepared at run time", () => {
   const DIFFERENTIAL = { TLA_TS_RUNTIME_DIFFERENTIAL: "1" };
 

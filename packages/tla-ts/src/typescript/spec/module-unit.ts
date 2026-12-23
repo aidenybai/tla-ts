@@ -1,6 +1,5 @@
 import type { Module } from "../../ast";
 import type { CachedFactsImage } from "../../dependencies";
-import { TlaError } from "../../errors";
 import {
   buildTreeNameIndex,
   CODE_KINDS,
@@ -1780,52 +1779,23 @@ export const loadCompiledProgramImage = (key: string): CompiledProgramImage | un
     let image: CompiledProgramImage | undefined;
     try {
       const fixedBuf = readSliceFromFd(builtins.fs, fd, 0, PROG_HEADER_BYTES);
-      const hdr = fixedBuf === undefined ? undefined : parseProgramFixedHeader(fixedBuf);
+      if (fixedBuf === undefined) return undefined;
+      const hdr = parseProgramFixedHeader(fixedBuf);
       if (hdr === undefined) return undefined;
-      const canUseLazy =
-        hdr.treeNameTextIdsLen > 256 && hdr.stringModuleByteLength > 0 && hdr.treeAritiesLen > 0;
-      if (canUseLazy) {
-        const headerBuf = new Uint8Array(hdr.bodyOffset);
-        headerBuf.set(fixedBuf!, 0);
-        let done = PROG_HEADER_BYTES;
-        while (done < hdr.bodyOffset) {
-          const n = builtins.fs.readSync(fd, headerBuf, done, hdr.bodyOffset - done, done);
-          if (n <= 0) return undefined;
-          done += n;
-        }
-        const bodyOffset = hdr.bodyOffset;
-        const bodyLen = hdr.totalFileBytes - bodyOffset;
-        image = decodeCompiledProgramHeader(
-          headerBuf,
-          hdr,
-          () => {
-            const bodyFd = builtins.fs.openSync(filePath, "r");
-            try {
-              const bodyBuf = readSliceFromFd(builtins.fs, bodyFd, bodyOffset, bodyLen);
-              if (bodyBuf === undefined) throw new TlaError("truncated .tlp body");
-              return bodyBuf;
-            } finally {
-              builtins.fs.closeSync(bodyFd);
-            }
-          },
-          true,
-        );
-      } else {
-        const raw = new Uint8Array(hdr.totalFileBytes);
-        raw.set(fixedBuf!, 0);
-        let done = PROG_HEADER_BYTES;
-        while (done < hdr.totalFileBytes) {
-          const n = builtins.fs.readSync(fd, raw, done, hdr.totalFileBytes - done, done);
-          if (n <= 0) return undefined;
-          done += n;
-        }
-        image = decodeCompiledProgramHeader(
-          raw,
-          hdr,
-          () => raw.subarray(hdr.bodyOffset, hdr.totalFileBytes),
-          false,
-        );
+      const raw = new Uint8Array(hdr.totalFileBytes);
+      raw.set(fixedBuf, 0);
+      let done = PROG_HEADER_BYTES;
+      while (done < hdr.totalFileBytes) {
+        const readCount = builtins.fs.readSync(fd, raw, done, hdr.totalFileBytes - done, done);
+        if (readCount <= 0) return undefined;
+        done += readCount;
       }
+      image = decodeCompiledProgramHeader(
+        raw,
+        hdr,
+        () => raw.subarray(hdr.bodyOffset, hdr.totalFileBytes),
+        hdr.treeNameTextIdsLen > 256 && hdr.stringModuleByteLength > 0 && hdr.treeAritiesLen > 0,
+      );
     } finally {
       builtins.fs.closeSync(fd);
     }
@@ -2063,7 +2033,12 @@ export interface CompiledEntryImage {
   readonly notes: readonly string[];
   readonly warnings: readonly { readonly message: string; readonly code: string | undefined }[];
   readonly exportCounts:
-    | { readonly called: number; readonly functions: number; readonly calledOnLiterals: number }
+    | {
+        readonly called: number;
+        readonly functions: number;
+        readonly calledOnLiterals: number;
+        readonly partlyChecked: number;
+      }
     | undefined;
   readonly frame: string | undefined;
   readonly exportTables: readonly (readonly [string, number])[] | undefined;

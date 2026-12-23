@@ -1,7 +1,7 @@
 import { TlaError, TlaProverError, TlaUnsupportedError } from "../../errors";
 import { normalizeApply, shiftExpr } from "../../obligations/substitution";
 import type { Bound, Builtin, Expr, Hyp, Sequent } from "../../obligations/expression";
-import { getNumeral } from "./axioms";
+import { getNumeral, type RecordFields } from "./axioms";
 import { createContext, type Identifier } from "./context";
 import { createFlattener, getDepth, removeUnprimable, UNPRIMABLE, type Entry } from "./flatten";
 import {
@@ -99,7 +99,7 @@ export interface Encoder {
   encoding: SmtEncoding;
   flattener: ReturnType<typeof createFlattener>;
   anonymous: Map<string, number>;
-  recordFields: Map<string, string[]>;
+  recordFields: Map<string, RecordFields>;
   setTypes: Map<string, Type>;
   context: ReturnType<typeof createContext>;
   declared: Map<string, Identifier>;
@@ -783,6 +783,16 @@ const encodeExcept = (
     encodeIdv(encoder, expression.function, env, mode),
   );
 
+// Deviation from tlapm: it gives [a_b |-> x, c |-> y] and [a |-> x, b_c |-> y] the same symbol.
+const getRecordSuffix = (encoder: Encoder, fields: string[]) => {
+  const joined = fields.join("_");
+  const known = encoder.recordFields.get(joined);
+  const isShared = known !== undefined && known.fields.join(" ") !== fields.join(" ");
+  const suffix = isShared ? fields.map((field) => `${field}.`).join("") : joined;
+  if (!encoder.recordFields.has(suffix)) encoder.recordFields.set(suffix, { suffix, fields });
+  return suffix;
+};
+
 const getCaseError = (encoder: Encoder) => {
   encoder.session.caseErrors++;
   const name = `Anon_incomplete_case_error_${encoder.session.caseErrors}`;
@@ -1037,9 +1047,7 @@ const encode = (encoder: Encoder, expression: Expr, env: Env | undefined, mode: 
     case "Record":
     case "Rect": {
       const names = expression.fields.map((field) => field.name);
-      const suffix = names.join("_");
-      encoder.recordFields.set(`Record_${suffix}`, names);
-      encoder.recordFields.set(`RecordSet_${suffix}`, names);
+      const suffix = getRecordSuffix(encoder, names);
       const values = expression.fields.map((field) =>
         encode(encoder, field.value, env, clearPolarity(mode)),
       );

@@ -25,28 +25,45 @@ const SPELLED: Record<string, string> = {
   " ": "space_",
 };
 
+const getHexCode = (character: string) => character.charCodeAt(0).toString(16);
+
+// Deviation from tlapm: it leaves the characters it has no word for, such as an apostrophe.
+const spell = (character: string) => SPELLED[character] ?? `u${getHexCode(character)}_`;
+
 export const formatName = (name: string) =>
-  `smt__${name
-    .replace(/[\\+\-*/%^&@#$()|.:?!<>= ]/g, (character) => SPELLED[character])
-    // Deviation from tlapm: it keeps characters such as ' that no SMT-LIB symbol holds, so Z3 rejects the script.
-    .replace(/[^\w~]/gu, (character) => `u${(character.codePointAt(0) ?? 0).toString(16)}_`)
-    .replaceAll("_", "__")}`;
+  `smt__${name.replace(/[^\w~,]/g, spell).replaceAll("_", "__")}`;
+
+// Deviation from tlapm: a "|" in a string ends the label early, and the script runs what follows.
+export const formatLabel = (label: string) => label.replace(/[|\\]/g, spell);
 
 const TLA_PREFIX = formatName("TLA__");
+
+const CODED_PREFIX = `${TLA_PREFIX}!`;
 
 const UNSPELLED = new Map(Object.entries(SPELLED).map((entry) => [entry[1], entry[0]]));
 
 const SPELLED_WORDS = new RegExp(`(${[...UNSPELLED.keys()].join("|")})`, "g");
 
-export const tla = (name: string) => formatName(`TLA__${name}`);
-
-export const getTlaName = (symbol: string) =>
-  symbol.startsWith(TLA_PREFIX)
+export const getTlaName = (symbol: string) => {
+  if (!symbol.startsWith(TLA_PREFIX)) return undefined;
+  return symbol.startsWith(CODED_PREFIX)
     ? symbol
+        .slice(CODED_PREFIX.length)
+        .replace(/\.([0-9a-f]+)\./g, (_match, code: string) =>
+          String.fromCharCode(Number.parseInt(code, 16)),
+        )
+    : symbol
         .slice(TLA_PREFIX.length)
         .replaceAll("__", "_")
-        .replace(SPELLED_WORDS, (word) => UNSPELLED.get(word) ?? word)
-    : undefined;
+        .replace(SPELLED_WORDS, (word) => UNSPELLED.get(word) ?? word);
+};
+
+export const tla = (name: string) => {
+  const symbol = formatName(`TLA__${name}`);
+  return getTlaName(symbol) === name
+    ? symbol
+    : `${CODED_PREFIX}${name.replace(/[\W_]/g, (character) => `.${getHexCode(character)}.`)}`;
+};
 
 export const MEM = tla("Mem");
 export const SET_EXT_TRIGGER = tla("SetExtTrigger");

@@ -37,6 +37,7 @@ import {
   getLetSites,
   getMissingArgumentDescriber,
   getQuantifierElements,
+  getRandomizedElements,
   getReevaluatedDefinitions,
   getEnteredFunctionBody,
   hasStartupValue,
@@ -1372,7 +1373,7 @@ const compileRandomExists = (
     const version = environment.runtime.version;
     const orders = mapBoundSets(expression.bounds, (set) => evaluate(set, context)).map(
       (set, index) => {
-        const elements = getQuantifierElements(set, expression.bounds[index].set, version);
+        const elements = getRandomizedElements(set, expression.bounds[index].set, version);
         const random = environment.runtime.getRandom();
         return !Array.isArray(elements) && elements.kind === "Interval"
           ? createRandomInterval(elements, random, version)
@@ -2022,24 +2023,4 @@ export const findIncompleteSuccessor = (
     },
   );
   return incomplete;
-};
-
-export const getSuccessors = (
-  expression: Expression,
-  state: Value[],
-  environment: Environment,
-  scope?: Scope,
-): Successor[] => {
-  const successors: Successor[] = [];
-  forEachSuccessor(
-    expression,
-    state,
-    environment,
-    (successor) => {
-      successors.push(successor);
-      return false;
-    },
-    scope,
-  );
-  return successors;
 };

@@ -12,7 +12,7 @@ import {
 } from "./library";
 import type { RuntimeRealm } from "./realm";
 export { getHostLocale, getHostRealmFacts, getLocaleEntry, LOCALE_METHODS } from "./host-locale";
-export { getHostCalendars, getHostDateFormat, getHostTimeZone } from "./host-intl-data";
+export { getHostCalendars, getHostDateFormat, getHostTimeZones } from "./host-intl-data";
 
 const DEFINITIONS = [
   `SetO(s, v, o) == [s EXCEPT !.objs = HeapSet(@, v.id, o), !.written = IF v.id <= s.writeMark.objects THEN TRUE ELSE @]`,
@@ -606,8 +606,9 @@ const DEFINITIONS = [
       file == ModuleAt(s, m).node.file
       path == HostFilePath(file)
       url == HostFileLocation(file)
-      slash == {i \\in DOMAIN path : path[i] = 47 /\\ \\A j \\in DOMAIN path : path[j] = 47 => j <= i}
-      directory == IF slash = {} THEN N(".") ELSE LET i == CHOOSE i \\in slash : TRUE IN IF i = 1 THEN N("/") ELSE SubSeq(path, 1, i - 1)
+      slashes == {i \\in DOMAIN path : path[i] = IF path[1] = 47 THEN 47 ELSE 92}
+      last == CHOOSE i \\in slashes : \\A j \\in slashes : j <= i
+      directory == SubSeq(path, 1, IF Cardinality(slashes) = (IF path[1] = 92 THEN 4 ELSE 1) THEN last ELSE last - 1)
   IN IF path = Empty \\/ url = Empty THEN
        LET stop == CreateBuiltinFunction(o.s, <<"Module", "hostStop">>, 0, <<>>, N("import.meta"))
            d == DefineMetaProperties(stop.s, Val(o), Val(stop), <<N("dirname"), N("filename"), N("main"), N("resolve"), N("url")>>, m = 1)
@@ -1832,7 +1833,7 @@ export const INTERPRETER = new Set([
   "EvaluateFieldInitializer",
 ]);
 
-const LOCAL_TIME_STOP = `Assert(FALSE, "tla-ts can't tell the host's local time, whose time zone isn't UTC")`;
+const LOCAL_TIME_STOP = `Assert(FALSE, "tla-ts can't tell the host's local time, whose time zone isn't UTC. Set TZ=UTC to check the program in UTC")`;
 const HOST_TIME_READERS = [
   ["ToBooleanValue", "<<v>>"],
   ["PrimitiveToNumber", "<<v>>"],
@@ -1910,6 +1911,12 @@ const HOST_PATCHES = [
     name: "UTC",
     from: "UTC(t) == IF NumIsFinite(t) THEN t ELSE NaN",
     to: `UTC(t) == IF ~HostRealmFact("isUtc") THEN ${LOCAL_TIME_STOP} ELSE IF NumIsFinite(t) THEN t ELSE NaN`,
+  },
+  {
+    name: "IntlAnswer",
+    from: "[] OTHER ->",
+    to: `[] ~HostRealmFact("isUtc") /\\ service \\in {"DateTimeFormat", "Date"} /\\ DateTimeFormatRead(config, "timeZone") = Empty -> ${LOCAL_TIME_STOP}
+    [] OTHER ->`,
   },
   {
     name: "TimeZoneString",

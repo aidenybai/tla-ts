@@ -322,11 +322,7 @@ const OBJECT_REF_BASE = getRefBase(
 const OBJECT_REF_BASE_HASH = OBJECT_REF_BASE.hash;
 const OBJECT_REF_BASE_FINGERPRINT = OBJECT_REF_BASE.fingerprint;
 
-const getCommonSteps = (
-  located: readonly number[] | Int32Array,
-  previousAt: number,
-  offset: number,
-) => {
+const getCommonSteps = (located: Int32Array, previousAt: number, offset: number) => {
   if (previousAt === -1) return 0;
   const limit = Math.min(located[previousAt + 1], located[offset + 1]) - 1;
   let common = 0;
@@ -389,13 +385,10 @@ const rawNodeWalkCache = new WeakMap<object, RawNodeWalkCacheEntry>();
 
 const slotPlanCache = new WeakMap<
   object,
-  { readonly located: readonly number[] | Int32Array; readonly plan: Int32Array }
+  { readonly located: Int32Array; readonly plan: Int32Array }
 >();
 
-const areSameLocated = (
-  left: readonly number[] | Int32Array,
-  right: readonly number[] | Int32Array,
-): boolean => {
+const areSameLocated = (left: Int32Array, right: Int32Array): boolean => {
   if (left === right) return true;
   if (left.length !== right.length) return false;
   for (let i = 0; i < left.length; i++) {
@@ -404,11 +397,7 @@ const areSameLocated = (
   return true;
 };
 
-export const createSlotPlan = (
-  source: Value,
-  hash: number,
-  located: readonly number[] | Int32Array,
-) => {
+export const createSlotPlan = (source: Value, hash: number, located: Int32Array) => {
   let size = 2;
   for (
     let offset = 0, previousAt = -1;
@@ -851,7 +840,7 @@ interface Path {
   located: number[] | undefined;
 }
 
-const EMPTY_LOCATED: number[] = [];
+const EMPTY_LOCATED = new Int32Array(0);
 let sortStartsScratch = new Int32Array(64);
 
 const compareSteps = (located: number[], left: number, right: number) => {
@@ -873,7 +862,7 @@ const sortLocated = (located: number[]) => {
   const len = located.length;
   if (len === 0) return EMPTY_LOCATED;
   const firstStep = 2 + located[1];
-  if (firstStep === len) return located.slice();
+  if (firstStep === len) return new Int32Array(located);
   let isSorted = true;
   let previous = 0;
   let count = 1;
@@ -882,7 +871,7 @@ const sortLocated = (located: number[]) => {
     previous = offset;
     count++;
   }
-  if (isSorted) return located.slice();
+  if (isSorted) return new Int32Array(located);
   if (count > sortStartsScratch.length) {
     let nextCap = sortStartsScratch.length * 2;
     while (nextCap < count) nextCap *= 2;
@@ -907,8 +896,7 @@ const sortLocated = (located: number[]) => {
     const sub = starts.subarray(0, count);
     sub.sort((left, right) => compareSteps(located, left, right));
   }
-  // eslint-disable-next-line unicorn/no-new-array
-  const sorted = new Array<number>(len);
+  const sorted = new Int32Array(len);
   let sortedAt = 0;
   for (let i = 0; i < count; i++) {
     const start = starts[i];
@@ -3126,11 +3114,9 @@ const canonicalStateOf = (
     return isEveryUnmoved ? EDGES_UNMOVED : 0;
   };
   // eslint-disable-next-line unicorn/no-new-array
-  const walkedObjLocations = new Array<number[] | Int32Array | undefined>(objectNumbers.length);
+  const walkedObjLocations = new Array<Int32Array | undefined>(objectNumbers.length);
   // eslint-disable-next-line unicorn/no-new-array
-  const walkedEnvLocations = new Array<number[] | Int32Array | undefined>(
-    environmentNumbers.length,
-  );
+  const walkedEnvLocations = new Array<Int32Array | undefined>(environmentNumbers.length);
   // eslint-disable-next-line unicorn/no-new-array
   const walkedObjCachedRaw = new Array<RawNodeWalkCacheEntry | undefined>(objectNumbers.length);
   // eslint-disable-next-line unicorn/no-new-array
@@ -3215,11 +3201,6 @@ const canonicalStateOf = (
           !isCanonicalPage(rawRecord) &&
           !(rawRecord instanceof TextUnits)
         ) {
-          let packedLoc: Int32Array | undefined;
-          if (sortedLoc !== undefined) {
-            packedLoc = new Int32Array(sortedLoc.length);
-            for (let li = 0; li < sortedLoc.length; li++) packedLoc[li] = sortedLoc[li];
-          }
           const packedRefs = new Int32Array(refs.length);
           for (let ri = 0; ri < refs.length; ri++) packedRefs[ri] = refs[ri];
           const entry: RawNodeWalkCacheEntry = {
@@ -3227,7 +3208,7 @@ const canonicalStateOf = (
             realmEnvironments: realm.environments,
             isClockScan: realm.isClockScan,
             refs: packedRefs,
-            located: packedLoc,
+            located: sortedLoc,
             hasClock: realm.foundClock,
             isWeakMap,
             isWeak,
@@ -3235,10 +3216,10 @@ const canonicalStateOf = (
           };
           rawNodeWalkCache.set(rawRecord, entry);
           if (node > 0) {
-            walkedObjLocations[node] = packedLoc;
+            walkedObjLocations[node] = sortedLoc;
             walkedObjCachedRaw[node] = entry;
           } else {
-            walkedEnvLocations[-node] = packedLoc;
+            walkedEnvLocations[-node] = sortedLoc;
             walkedEnvCachedRaw[-node] = entry;
           }
         } else if (node > 0) {
@@ -4093,7 +4074,7 @@ const canonicalStateOf = (
   };
   const makeLater = (
     source: Value,
-    located: number[] | Int32Array | undefined,
+    located: Int32Array | undefined,
     plan: Int32Array | undefined,
     slots: Slots,
     originPage?: CanonicalPage,
@@ -4377,7 +4358,7 @@ const canonicalStateOf = (
       pageScratch[0] = realm.objects;
       pageScratch[1] = realm.environments;
       // eslint-disable-next-line unicorn/no-new-array
-      const locations = new Array<number[] | Int32Array | undefined>(count);
+      const locations = new Array<Int32Array | undefined>(count);
       const fromPage = fromPages === undefined ? undefined : fromPages[page];
       const keptPage = fromPage !== undefined && isCanonicalPage(fromPage) ? fromPage : undefined;
       const selfCanon = canonicalPages[page];
@@ -5864,6 +5845,16 @@ const evalRefinementValue = (tag: Value, state: Value, compute: () => Value): Va
 };
 
 export const JS_TLA_CANONICAL_OPERATORS = [
+  defineLazyOperator("ShownOr", 2, (args) => {
+    try {
+      const shown = getThunk(args, 0, "ShownOr")();
+      formatValue(shown);
+      return shown;
+    } catch (error) {
+      if (!(error instanceof TlaEvaluationError)) throw error;
+      return getThunk(args, 1, "ShownOr")();
+    }
+  }),
   defineContextOperator("ClockHolders", 2, (args, context) =>
     getClockHolders(getValue(args, 0, "ClockHolders"), getValue(args, 1, "ClockHolders"), context),
   ),

@@ -80,9 +80,14 @@ const tokenize = (text: string): Token[] => {
       continue;
     }
     if (text.startsWith("''", position)) {
-      const end = text.indexOf("''", position + 2);
-      if (end < 0) throw new TlaIsabelleError("ERROR", "Inner lexical error: unterminated string");
-      tokens.push({ kind: "string", text: text.slice(position + 2, end) });
+      let end = position + 2;
+      while (end < text.length && !text.startsWith("''", end)) end += text[end] === "\\" ? 2 : 1;
+      if (end >= text.length)
+        throw new TlaIsabelleError("ERROR", "Inner lexical error: unterminated string");
+      tokens.push({
+        kind: "string",
+        text: text.slice(position + 2, end).replace(/\\([\\'])/g, "$1"),
+      });
       position = end + 2;
       continue;
     }

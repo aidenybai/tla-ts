@@ -121,6 +121,7 @@ import {
   createEnumeratedSet,
   createFunctionSet,
   createParametersOverflowError,
+  convertAndCacheSet,
   createProductSet,
   createRecordSet,
   createUnion,
@@ -705,11 +706,13 @@ const getCoveredSubset = (
   if (
     typeof leftValue !== "object" ||
     (leftValue.kind !== "Set" &&
+      leftValue.kind !== "MixedSet" &&
       leftValue.kind !== "RecordSet" &&
       leftValue.kind !== "ProductSet" &&
       leftValue.kind !== "FunctionSet" &&
       leftValue.kind !== "SetOperation" &&
       leftValue.kind !== "Union" &&
+      leftValue.kind !== "Subset" &&
       leftValue.kind !== "FilteredSet")
   ) {
     return subset(leftValue, rightValue);
@@ -1083,6 +1086,18 @@ const getKeptInterval = (set: Value) => {
 export const getQuantifierElements = (set: Value, expression: Expression, version: TlcVersion) =>
   getKeptInterval(set) ?? getContextElements(set, expression, version);
 
+// TLC's EnumerableValue#elements(Ordering.RANDOMIZED) asks for the size first, which converts and keeps these sets.
+export const getRandomizedElements = (set: Value, expression: Expression, version: TlcVersion) => {
+  if (
+    typeof set !== "object" ||
+    (set.kind !== "Union" && set.kind !== "SetOperation" && set.kind !== "FilteredSet")
+  ) {
+    return getQuantifierElements(set, expression, version);
+  }
+  checkEnumerable(set, expression, version);
+  return convertAndCacheSet(set).elements;
+};
+
 const getNormalizedElements = (
   set: Value,
   expression: Expression,
@@ -1130,9 +1145,24 @@ export const mapBoundSets = <Result>(
   });
 };
 
+// TLC's Tool#contexts evaluates the set of `e, f \in S` once but asks it for its elements at each name.
+export const mapBoundValues = <Result>(
+  bounds: Bound[],
+  evaluateSet: (set: Expression) => Value,
+  map: (value: Value, set: Expression) => Result,
+) => {
+  let value: Value = false;
+  return bounds.map((bound, index) => {
+    if (!hasSameSetAsPrevious(bounds, index)) value = evaluateSet(bound.set);
+    return map(value, bound.set);
+  });
+};
+
 export const getBoundElements = (bounds: Bound[], context: Context) =>
-  mapBoundSets(bounds, (set) =>
-    getQuantifierElements(evaluate(set, context), set, context.environment.runtime.version),
+  mapBoundValues(
+    bounds,
+    (set) => evaluate(set, context),
+    (value, set) => getQuantifierElements(value, set, context.environment.runtime.version),
   );
 
 export const forEachBoundElement = (
@@ -1211,12 +1241,14 @@ export const forEachBinding = (
 
 export const getChargedBounds = (bounds: Bound[], context: Context, coverage: Coverage) => {
   const version = context.environment.runtime.version;
-  return mapBoundSets(bounds, (set) => {
-    const value = evaluate(set, context);
-    return getChargedBound(coverage, value, version === "1.7.4" ? "Streamed" : "Normalized", () =>
-      getQuantifierElements(value, set, version),
-    );
-  });
+  return mapBoundValues(
+    bounds,
+    (set) => evaluate(set, context),
+    (value, set) =>
+      getChargedBound(coverage, value, version === "1.7.4" ? "Streamed" : "Normalized", () =>
+        getQuantifierElements(value, set, version),
+      ),
+  );
 };
 
 export const forEachChargedBinding = (
@@ -4733,12 +4765,10 @@ const compileQuantifier = (
   if (bounds.every((item) => item.pattern.kind === "Name")) {
     const names = bounds.map((item) => (item.pattern.kind === "Name" ? item.pattern.name : ""));
     return (context) => {
-      const lists = mapBoundSets(bounds, (set) =>
-        getQuantifierElements(
-          getEvaluator(set, environment)(context),
-          set,
-          environment.runtime.version,
-        ),
+      const lists = mapBoundValues(
+        bounds,
+        (set) => getEvaluator(set, environment)(context),
+        (value, set) => getQuantifierElements(value, set, environment.runtime.version),
       );
       const visit = (index: number, scope: Scope | undefined): boolean => {
         if (index < 0) {

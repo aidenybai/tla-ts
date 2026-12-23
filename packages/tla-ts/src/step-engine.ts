@@ -59,15 +59,7 @@ import { ConversionTable } from "./step-engine/conversion-table";
 import { STEP_ENGINE_MODE } from "./step-engine/mode";
 import { BudgetedNativeHeap, NativeHeap } from "./step-engine/native-heap";
 import { createNativePorts } from "./step-engine/native-ops";
-import {
-  fromTla,
-  isEmptyModel,
-  NRecord,
-  Raw,
-  toList,
-  toTla,
-  unitsToString,
-} from "./step-engine/native-values";
+import { fromTla, NRecord, Raw, toList, toTla, unitsToString } from "./step-engine/native-values";
 
 export const IS_STEP_ENGINE_ON = STEP_ENGINE_MODE !== "off";
 
@@ -163,11 +155,16 @@ const getAssumed = (engine: EngineProgram, args: Value[], result: Slot): Value =
   }
   const isKept = heap.isWritten ? isCheckKept(args[0], heap.materialize()) : true;
   if (isKept === undefined) throw new TlaStepEngineFallback("a CheckKept that TLA+ decides");
+  const isHeld =
+    applyFunction(args[3], "kind") === "any" ||
+    (result !== ABRUPT &&
+      engine.natives?.ports.get("IsOfType")?.run(STATE, result, args[3]) === true);
+  if (!isHeld) addCount(counts.entries, "ReturnedOf");
   return createRecord([
     ["changed", !isKept],
     [
       "returned",
-      applyFunction(args[3], "kind") === "any"
+      isHeld
         ? ""
         : callTla(engine.program, "ReturnedOf@ProgramCode", [
             toResultTla(heap.materialize(), result),
@@ -201,12 +198,12 @@ const runModelCall = (
     engine,
     called === undefined ? args[0] : getFieldOf(called, FIELDS.s),
     (natives) => {
-      const settle = getFragment(natives, "SettleJobs@ProgramCode");
+      const settle = natives.ports.get("SettleModel");
       const call = natives.ports.get("Call");
       const binding = natives.ports.get("BindingValue");
       const modelCall = natives.ports.get("ModelCall");
       if (
-        settle === null ||
+        settle === undefined ||
         call === undefined ||
         binding === undefined ||
         modelCall === undefined
@@ -220,7 +217,7 @@ const runModelCall = (
       const helper = callTla(engine.program, "ActionHelper@ProgramCode", [args[1]]);
       const isPlainCall = getList(helper).length === 0;
       const target = isPlainCall ? func : binding.run(STATE, helper);
-      const result =
+      return settle.run(
         target === ABRUPT
           ? ABRUPT
           : call.run(
@@ -228,12 +225,8 @@ const runModelCall = (
               target,
               fromTla(registers.constants.undefinedValue),
               isPlainCall ? fromTla(args[2]) : [toNative(func), ...toList(fromTla(args[2]))],
-            );
-      const settled = result === ABRUPT ? ABRUPT : runFragment(settle, []);
-      if (!isEmptyModel(registers.nativeHeap.getField(FIELDS.exitCode))) {
-        throw new TlaStepEngineFallback("a checked call that exits");
-      }
-      return settled === ABRUPT ? ABRUPT : result;
+            ),
+      );
     },
     finish,
   );
