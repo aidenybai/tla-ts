@@ -321,6 +321,7 @@ export const WITHDRAWN_SLUGS = new Set([
   "es-toolkit-wide-midpoint",
   "es-toolkit-xor-projections",
   "es-toolkit-zip-arguments",
+  "esquery-adjacent-left-subject",
   "expr-eval-tojsfunction-in-operator",
   "express-location-backslash",
   "express-session-auto-cookie",

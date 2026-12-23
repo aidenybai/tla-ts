@@ -1144,6 +1144,8 @@ const searchStates = (
               BigInt.asIntN(32, runtime.getFingerprint(successor.state)),
             )),
           getLevel: (index) => depths[index],
+          chargeComparison:
+            coverage && ((left, right) => void isEqualState(left, right, search.getTlcOrder())),
           forEachActionSuccessors: (sourceState, onSuccessors, replay) => {
             const state = sourceState.state;
             const generated: State[] = [];

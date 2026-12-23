@@ -2557,6 +2557,47 @@ export const measure = (box: Box) => {
     expect(result.status).toBe(0);
   });
 
+  describe("starts a worker for a directory that it checks", () => {
+    const PRINT_THREAD =
+      'import { isMainThread } from "node:worker_threads";\nconsole.error(isMainThread ? "main" : "worker");\n';
+    const runThreads = (args: string[]) => {
+      const directory = copyFixtures("passing");
+      mkdirSync(join(directory, "service"));
+      writeFileSync(join(directory, "service/store.ts"), "export const read = async () => 1;\n");
+      mkdirSync(join(directory, "Spec"));
+      writeFileSync(
+        join(directory, "Spec.tla"),
+        "---- MODULE Spec ----\nVARIABLE x\nInit == x = 0\nNext == UNCHANGED x\n====\n",
+      );
+      writeFileSync(join(directory, "Spec.cfg"), "INIT Init\nNEXT Next\n");
+      return spawnSync(
+        process.execPath,
+        ["--import", `data:text/javascript,${encodeURIComponent(PRINT_THREAD)}`, DIST_CLI, ...args],
+        { cwd: directory, encoding: "utf8" },
+      );
+    };
+
+    it.each([[["service"]], [["-workers", "1", "service/"]], [["tlc2.TLC", "service"]]])(
+      "with %j",
+      (args) => {
+        const result = runThreads(args);
+        expect(result.stderr.match(/^(?:main|worker)$/gm)).toEqual(["main", "worker"]);
+        expect(result.status).toBe(0);
+        expect(result.stdout).toContain("Model checking completed. No error has been found.");
+      },
+    );
+
+    it.each([[["Spec"]], [["-metadir", "service", "-fpmem", "2", "Spec"]]])(
+      "but not for a spec beside a directory of its name, with %j",
+      (args) => {
+        const result = runThreads(args);
+        expect(getExit(result)).toEqual([0, "main\n"]);
+        expect(result.stdout).toContain("1 distinct states found");
+        expect(result.stdout.match(/^Using -fpmem/gm)?.length ?? 0).toBe(args.length > 1 ? 1 : 0);
+      },
+    );
+  });
+
   describe("checks a directory as one service", () => {
     const getTraceOutput = (stdout: string) =>
       stdout.replaceAll(/ line \d+, col \d+ to line \d+, col \d+ of module ProgramCode/g, "");
