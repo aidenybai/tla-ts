@@ -39,6 +39,9 @@ const getCheckedSpecs = (output: string) =>
 const getStateLines = (output: string) =>
   output.split("\n").filter((line) => line.includes(" = ") && !line.startsWith("State"));
 
+const getTraceLines = (output: string) =>
+  output.split("\n").filter((line) => /^(State \d|Back to state |\/\\ )/.test(line));
+
 describe("the CLI prints traces like TLC", () => {
   it("prints a state with one variable without a conjunction", () => {
     const result = runCli("counter", "Counter");
@@ -2694,6 +2697,86 @@ describe("the CLI prints messages for a program to read like TLC", () => {
     ]);
   });
 
+  // Deviation from TLC: TLC 40a7882 ends the first two traces with "State 2: Stuttering" and "State 3: Stuttering", which break WF_vars(A).
+  it.each([
+    [
+      "its first state",
+      "ViewLasso.cfg",
+      [
+        "State 1: <Initial predicate>",
+        "/\\ x = 0",
+        "/\\ y = FALSE",
+        "State 2: <A line 7, col 6 to line 7, col 66 of module ViewLasso>",
+        "/\\ x = 1",
+        "/\\ y = TRUE",
+        "State 3: <A line 7, col 6 to line 7, col 66 of module ViewLasso>",
+        "/\\ x = 0",
+        "/\\ y = TRUE",
+        "Back to state 1",
+      ],
+      "1: Back to state",
+    ],
+    [
+      "a later state",
+      "ViewLassoLater.cfg",
+      [
+        "State 1: <Initial predicate>",
+        "/\\ x = 2",
+        "/\\ y = FALSE",
+        "State 2: <A line 7, col 6 to line 7, col 66 of module ViewLasso>",
+        "/\\ x = 0",
+        "/\\ y = FALSE",
+        "State 3: <A line 7, col 6 to line 7, col 66 of module ViewLasso>",
+        "/\\ x = 1",
+        "/\\ y = TRUE",
+        "State 4: <A line 7, col 6 to line 7, col 66 of module ViewLasso>",
+        "/\\ x = 0",
+        "/\\ y = TRUE",
+        "Back to state 2",
+      ],
+      "2: Back to state",
+    ],
+  ])(
+    "prints a cycle that ends on the VIEW of %s as a way back to it, not as stuttering",
+    (_title, config, trace, toolLine) => {
+      const args = ["-config", config, "-noGenerateSpecTE"];
+      const result = runCli("tool-output", "ViewLasso", [
+        "-workers",
+        "1",
+        "-fp",
+        "0",
+        "-lncheck",
+        "final",
+        ...args,
+      ]);
+      expect([result.status, getTraceLines(result.stdout)]).toEqual([13, trace]);
+      const toolLines = runTool("ViewLasso", args).stdout.split("\n");
+      expect(toolLines[toolLines.indexOf("@!@!@STARTMSG 2122:4 @!@!@") + 1]).toBe(toolLine);
+    },
+  );
+
+  it("finds the cycle it prints under the VIEW as a behavior of the spec without the VIEW, and no behavior that stutters forever", () => {
+    const runWith = (config: string) =>
+      runCli("tool-output", "ViewLasso", ["-config", config, "-noGenerateSpecTE", "-fp", "0"]);
+    const loop = runWith("ViewLassoLoop.cfg");
+    expect([loop.status, getTraceLines(loop.stdout)]).toEqual([
+      13,
+      [
+        "State 1: <Initial predicate>",
+        "/\\ x = 0",
+        "/\\ y = FALSE",
+        "State 2: <A line 7, col 6 to line 7, col 66 of module ViewLasso>",
+        "/\\ x = 1",
+        "/\\ y = TRUE",
+        "State 3: <A line 7, col 6 to line 7, col 66 of module ViewLasso>",
+        "/\\ x = 0",
+        "/\\ y = TRUE",
+        "Back to state 1: <B line 8, col 6 to line 8, col 36 of module ViewLasso>",
+      ],
+    ]);
+    expect(runWith("ViewLassoMoves.cfg").status).toBe(0);
+  });
+
   it("evaluates the VIEW only for the candidates as TLC rebuilds a lasso from the fingerprints the search stored", () => {
     const result = runTool("ViewLoop");
     expect(result.status).toBe(13);
@@ -3777,6 +3860,8 @@ describe("the CLI checks with -workers as TLC does with one worker", () => {
     ["Fallback", "FallbackInvariant", 4, 12],
     ["Grid", "Grid", 1, 0],
     ["Grid", "Grid", 4, 0],
+    ["Repeats", "Repeats", 1, 12],
+    ["Repeats", "Repeats", 4, 12],
   ])("checks %s with %s.cfg and -workers %i", (name, config, workers, status) => {
     const result = runCli("tier-workers", name, [
       "-config",

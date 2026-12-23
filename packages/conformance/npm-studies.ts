@@ -5592,7 +5592,7 @@ index 5a3e268..4564036 100644
     summary:
       "Converting black from grayscale to CMYK requested no ink. Converting white requested 100% black ink.",
     example:
-      "A print preview starts with a grayscale ramp. The direct conversion of black, `convert.gray.cmyk(0)`, returned four zeros. Going through RGB gave `[0, 0, 0, 100]`. The two routes agreed at 50% gray, the shade in the existing [CMYK test](https://github.com/Qix-/color-convert/blob/5c106a633b5cd2de554d9c287ad31f9eeca7a271/test/basic.js#L240).",
+      "A print preview starts with a grayscale ramp. The direct conversion of black, `convert.gray.cmyk(0)`, returned four zeros. Going through RGB gave `[0, 0, 0, 100]`. The two routes agreed at 50% gray, the shade in the existing [CMYK test](https://github.com/Qix-/color-convert/blob/5c106a633b5cd2de554d9c287ad31f9eeca7a271/test/basic.js#L240). [The grayscale conversion proposal](https://github.com/Qix-/color-convert/pull/133) describes the same error, tests both endpoints and proposes the same subtraction.",
     cause:
       "The grayscale percentage measures light. The last CMYK channel measures black ink. The converter copied one number into the other. The patch subtracts the light percentage from 100 to get the ink percentage.",
     action: "print(0)",
@@ -6345,7 +6345,7 @@ index 6e14711..0307909 100644
     example:
       "A reminder starts on January 1. Adding `dayjs.duration({ weeks: 1 })` should move it to January 8. It stayed on January 1. Passing seven days instead moved it to January 8.",
     cause:
-      "The duration plugin stores weeks separately from days. Its date arithmetic read the days and skipped the weeks. The patch adds seven days for each explicit week. It leaves durations already expressed in days alone.",
+      "The duration plugin stores weeks separately from days. Its date arithmetic read the days and skipped the weeks. The patch adds seven days for each explicit week. It leaves durations already expressed in days alone.\n\nThe patch uses the sign Day.js stores. Its parser already reads `-P1W` as positive and `P-1W` as negative. With the patch, adding the first moves a date forward seven days. Adding the second moves it back seven days.",
     action: "move(false, false)",
     observation: "days",
     actual: 0,
@@ -6533,9 +6533,9 @@ index 5aaacee..a55a3b2 100644
     summary:
       "`2.0.0` matched the range `>1.0.0 <1.0.1 || 2.0.0`, yet `minVersion` returned `null`.",
     example:
-      'The first alternative allows no stable release. The second allows `2.0.0`, so `satisfies("2.0.0", ">1.0.0 <1.0.1 || 2.0.0")` returns `true`.',
+      'The first alternative allows no stable release. The second allows `2.0.0`, so `satisfies("2.0.0", ">1.0.0 <1.0.1 || 2.0.0")` returns `true`. [The earlier minVersion proposal](https://github.com/npm/node-semver/pull/896) describes the same failure and checks each candidate before choosing a minimum.',
     cause:
-      "`minVersion` chose the lowest candidate before checking whether the range allowed it. It picked `1.0.1`, rejected it and stopped. The patch checks each candidate before it can replace the current minimum.",
+      "`minVersion` chose the lowest candidate before checking whether the range allowed it. It picked `1.0.1`, rejected it and stopped. The patch checks each candidate before it can replace the current minimum.\n\nThe patch leaves the candidate list unchanged. For `>1.0.0 <1.0.1-beta || 2.0.0`, it returns `2.0.0` even though `1.0.1-0` satisfies the range. The model covers stable releases.",
     action: "choose(false, false)",
     observation: "minimum",
     actual: "none",
@@ -7283,7 +7283,7 @@ index 2e0d682..904cba9 100755
     example:
       "With linear interpolation, the 50th percentile lies halfway between `2` and `4`, at `3`. The 75th percentile lies three quarters of the way between them, at `3.5`.",
     cause:
-      "The code interpolated only if the next score was strictly before the end of the array. That skipped the final pair, which is the only pair for two scores. The patch checks the first and last ranks directly. For a rank between them it uses the scores on either side, including the last pair.",
+      "The code interpolates only when the upper score comes before the end of the array. That skips the last pair. With two scores, it skips the only pair.\n\nThe patch uses both scores when the requested percentile falls between them. It returns the score itself when the requested fraction matches a rank exactly. For example, multiplying `7 / 25` by `25` in JavaScript gives `7.000000000000001`. Checking the fraction before interpolation keeps a large gap after the eighth score from changing the result.\n\nFor scores with opposite signs, the patch weights the scores separately. Subtracting `-1e308` from `1e308` would otherwise overflow.\n\nIn exclusive mode, four scores cover ranks from `1 / 5` through `4 / 5`. For `[1, 2, 3, 4]`, the patch returns `NaN` at `0.9`, where the original returned `4`.",
     action: "score(50, false)",
     observation: "percentile",
     actual: 2,
@@ -7311,10 +7311,10 @@ export const score = (rank: 50 | 75, reverse: boolean) => {
 
 export const interpolatesLastPair = () => percentile === expected;`,
     patch: `diff --git a/src/vector.js b/src/vector.js
-index 9a1e812..89e1aa4 100644
 --- a/src/vector.js
 +++ b/src/vector.js
-@@ -330,12 +330,17 @@ jStat.quantiles = function quantiles(arr, quantilesArray, alphap, betap) {
+@@ -329,14 +329,25 @@
+ // Passing true for the exclusive parameter excludes both endpoints of the range.
  jStat.percentile = function percentile(arr, k, exclusive) {
    var _arr = arr.slice().sort(ascNum);
 -  var realIndex = k * (_arr.length + (exclusive ? 1 : -1)) + (exclusive ? 0 : 1);
@@ -7327,19 +7327,49 @@ index 9a1e812..89e1aa4 100644
 -  }
 +  var count = _arr.length;
 +  var intervals = exclusive ? count + 1 : count - 1;
-+  var first = exclusive ? 1 / intervals : 0;
-+  var last = exclusive ? count / intervals : 1;
-+  if (k < first || k > last) return NaN;
-+  if (k === first) return _arr[0];
-+  if (k === last) return _arr[count - 1];
++  var offset = exclusive ? 1 : 0;
++  if (exclusive && (k < 1 / intervals || k > count / intervals)) return NaN;
++  if (!count || !(k >= 0 && k <= 1)) return NaN;
++  if (count === 1) return _arr[0];
 +
-+  var position = k * intervals - (exclusive ? 1 : 0);
-+  var index = Math.floor(position);
-+  var frac = position - index;
-+  if (!frac) return _arr[index];
-+  return _arr[index] + frac * (_arr[index + 1] - _arr[index]);
++  // Multiplication can move an exact rank slightly into the next interval.
++  var rank = k * intervals;
++  var nearest = Math.round(rank);
++  if (k === nearest / intervals) return _arr[nearest - offset];
++
++  var lower = Math.floor(rank);
++  var frac = rank - lower;
++  var left = _arr[lower - offset];
++  var right = _arr[lower - offset + 1];
++  if (!frac) return left;
++  if (left < 0 && right > 0) return (1 - frac) * left + frac * right;
++  return left + frac * (right - left);
  }
 \x20
+ // The percentile rank of score in a given array. Returns the percentage
+diff --git a/test/vector/percentile-test.js b/test/vector/percentile-test.js
+--- a/test/vector/percentile-test.js
++++ b/test/vector/percentile-test.js
+@@ -9,6 +9,19 @@
+   'percentile': {
+     'topic': function() {
+       return jStat;
++    },
++    'interpolates the last pair of scores': function(jStat) {
++      assert.strictEqual(jStat.percentile([2, 4], 0.5), 3);
++      assert.strictEqual(jStat.percentile([4, 2], 0.75), 3.5);
++      assert.strictEqual(jStat.percentile([4, 2], 0.5, true), 3);
++    },
++    'keeps an exact rank next to a large gap': function(jStat) {
++      var scores = [];
++      for (var i = 0; i < 26; i++) scores.push(i < 8 ? 1 : 1e16);
++      assert.strictEqual(jStat.percentile(scores, 7 / 25), 1);
++    },
++    'interpolates opposite signs without overflowing': function(jStat) {
++      assert.strictEqual(jStat.percentile([-1e308, 1e308], 0.5), 0);
+     },
+     '30th percentile of the list in the range': function(jStat) {
+       assert.deepEqual(jStat.percentile([1, 2, 3, 4], 0.3), 1.9);
 `,
   },
   {
@@ -7598,7 +7628,7 @@ index 5d99a8b..00bf439 100644
     example:
       "Two scorecards use the same getter, but only one has a setter. Assigning a new score works on that card alone. The strict comparison promises to check [property descriptors](https://github.com/planttheidea/fast-equals/blob/710db83558e59e51b1bccdb6cbb1218bf4ae3395/README.md#L244-L250), so it should distinguish the cards.",
     cause:
-      "The comparator checked the value and the `configurable`, `enumerable` and `writable` flags. Neither accessor property has a `writable` flag. The patch also compares the presence of getters and setters.\n\nThe patch below targets `710db83`. In the [descriptor comparison at 7017a87](https://github.com/planttheidea/fast-equals/blob/7017a87449ad9a27f57943c8906a8b1c0ba25b45/src/utils.ts#L78-L88), check for accessors alongside the descriptor flags. The patch does not compare getter or setter identity.\n\nThe extra checks cost time on ordinary objects too. In two runs of 24 and 30 rounds, strict comparisons of flat objects took 5.6% and 3.2% more CPU time. These are median changes against two unmodified copies in Node 26.15.1.",
+      "The comparator checks the value and the `configurable`, `enumerable` and `writable` flags. An accessor descriptor has no `writable` flag. Once those flags match, the patch checks for getters and setters only when both properties are accessors.\n\nThe patch below targets `710db83`. In the [descriptor comparison at 7017a87](https://github.com/planttheidea/fast-equals/blob/7017a87449ad9a27f57943c8906a8b1c0ba25b45/src/utils.ts#L78-L88), check for accessors alongside the descriptor flags. The patch does not compare getter or setter identity.\n\nIn four runs of 24 paired rounds in Node 26.15.1, the median CPU cost of strict comparisons on flat objects ranged from 2.5% less to 0.7% more at `710db83`. At `7017a87`, the change ranged from 1.2% less to 2.3% more. Each run used two unmodified copies as controls.",
     action: "compare(false, false)",
     observation: "equal",
     actual: true,
@@ -7611,8 +7641,23 @@ index 5d99a8b..00bf439 100644
     states: 2,
     model:
       'import { strictDeepEqual } from "./module.js";\n\nlet equal = false;\nlet bothEditable = false;\n\nexport const compare = (editable: boolean, reverse: boolean) => {\n  let score = 18;\n  const get = () => score;\n  const set = (value: number) => {\n    score = value;\n  };\n  const first = Object.defineProperty({}, "score", { get, set });\n  const other = Object.defineProperty({}, "score", editable ? { get, set } : { get });\n  equal = reverse ? strictDeepEqual(other, first) : strictDeepEqual(first, other);\n  bothEditable = editable;\n};\n\nexport const matchesAccessors = () => equal === bothEditable;',
-    patch:
-      "diff --git a/src/utils.ts b/src/utils.ts\nindex f9fa369..fa160d9 100644\n--- a/src/utils.ts\n+++ b/src/utils.ts\n@@ -87,5 +87,7 @@ export function areStrictPropertiesEqual(\n         || descriptorA.configurable !== descriptorB.configurable\n         || descriptorA.enumerable !== descriptorB.enumerable\n-        || descriptorA.writable !== descriptorB.writable)\n+        || descriptorA.writable !== descriptorB.writable\n+        || (descriptorA.get === undefined) !== (descriptorB.get === undefined)\n+        || (descriptorA.set === undefined) !== (descriptorB.set === undefined))\n     ) {\n       return false;\n",
+    patch: `diff --git a/src/utils.ts b/src/utils.ts
+index f9fa369..0b70a4f 100644
+--- a/src/utils.ts
++++ b/src/utils.ts
+@@ -86,7 +86,10 @@ export function areStrictPropertiesEqual(
+         || !descriptorB
+         || descriptorA.configurable !== descriptorB.configurable
+         || descriptorA.enumerable !== descriptorB.enumerable
+-        || descriptorA.writable !== descriptorB.writable)
++        || descriptorA.writable !== descriptorB.writable
++        || (descriptorA.writable === undefined
++          && ((descriptorA.get === undefined) !== (descriptorB.get === undefined)
++            || (descriptorA.set === undefined) !== (descriptorB.set === undefined))))
+     ) {
+       return false;
+     }
+`,
   },
   {
     name: "lodash",
@@ -8039,7 +8084,7 @@ index 2ea7f1a..ec38837 100644
     example:
       "The first playlist has one track that links to itself. The second plays an intro, then repeats its second track. Comparing the second playlist with the first gave `true`. Swapping the arguments gave `false`.",
     cause:
-      "Underscore checked whether it had visited a track on the left. It missed the first repeated track on the right. The proposed patch treats the playlists as different. It checks both paths and accepts a repeat only when the same pair of tracks appeared together earlier.\n\nThe patch below targets `4a4019e`. It scans both arrays. Comparing equal objects nested 128 levels deep took 30% longer with the patch in two Node 26.15.1 runs. The tests alternated the original and patched versions across 19 paired batches in one run and 11 in the other. Other processes ran during both tests.\n\nThe [cycle tracker at 6b47c22](https://github.com/jashkenas/underscore/blob/6b47c22d0271cc166391de342a71b024a609a48c/modules/isEqual.js#L27-L75) uses a `Map` with an array fallback. I tested a second map for reverse lookups on that revision. In 15 paired batches of 60,000 comparisons between two `{ x: 2, y: 3 }` objects, the median slowdown was 31%. The patch below does not apply to that revision.",
+      "Underscore checked whether it had visited a track on the left. It missed the first repeated track on the right. The proposed patch treats the playlists as different. When the comparison reaches the cycle check, the patch looks for a repeat on both paths. It accepts a repeat only if it finds the same pair at the same position. Identical references still compare equal before the cycle check.\n\nThe patch below targets `4a4019e`. It scans both arrays. Comparing equal objects nested 128 levels deep took 30% longer with the patch in two Node 26.15.1 runs. The tests alternated the original and patched versions across 19 paired batches in one run and 11 in the other. Other processes ran during both tests.\n\nThe [cycle tracker at 6b47c22](https://github.com/jashkenas/underscore/blob/6b47c22d0271cc166391de342a71b024a609a48c/modules/isEqual.js#L27-L75) uses a `Map` with an array fallback. I tested a second map for reverse lookups on that revision. In 15 paired batches of 60,000 comparisons between two `{ x: 2, y: 3 }` objects, the median slowdown was 31%. The patch below does not apply to that revision.",
     action: "compare(true, false)",
     observation: "forward",
     actual: true,
@@ -20196,7 +20241,7 @@ console.log(
     summary:
       '`subset("<2.0.0", "*")` returned `false`. By default, `*` matches every stable release, including every version that `<2.0.0` admits.',
     example:
-      "Both `<2.0.0` and `<=1.2.3` exclude prereleases by default. Each is a subset of `*`, yet `subset` rejected both.",
+      "Both `<2.0.0` and `<=1.2.3` exclude prereleases by default. Each is a subset of `*`, yet `subset` rejected both. [The wildcard subset report](https://github.com/npm/node-semver/issues/949) uses the same upper bound. [The proposed fix](https://github.com/npm/node-semver/pull/956) checks whether the larger range admits the lowest possible version.",
     cause:
       "`subset` replaces `*` with `>=0.0.0`. It rejects a range with only an upper bound because the replacement has a lower bound. The patch skips that check when the original containing range was `*`.",
     action: "checkWildcardSuperset()",
@@ -238038,7 +238083,7 @@ const STUDIES_12: NpmStudy[] = [
     example:
       "Parse the same document twice. On the second result, `file.stringify()` throws and `file.language` is `undefined`. The [README](https://github.com/jonschlinkert/gray-matter/blob/e54a33b394e14a1808b88f939507f374552906e4/README.md?plain=1#L149-L151) lists `file.language`, `file.matter` and `file.stringify` as properties of the returned object. See [issue #174](https://github.com/jonschlinkert/gray-matter/issues/174) and [issue #124](https://github.com/jonschlinkert/gray-matter/issues/124). [Pull request #198](https://github.com/jonschlinkert/gray-matter/pull/198) also defines `matter` and `language` on the copy.",
     cause:
-      "On a cache hit, `matter` copies the cached file with `Object.assign`. That skips the non-enumerable properties `matter`, `language` and `stringify`. The patch defines `matter` and `language` on the copy and gives it a `stringify` method that serializes the copy itself.",
+      "On a cache hit, `matter` copies the cached file with `Object.assign`. That skips the non-enumerable properties `matter`, `language` and `stringify`. The patch defines `matter` and `language` on the copy and gives it a `stringify` method that serializes the copy itself.\n\nRestoring `language` alone can change the output of `matter.stringify`. For example, a cached file with `language` set to `yaml` can override a request for JSON. The patch gives the explicit option priority on both the first parse and a cache hit. It tries the exact engine name first, then lowercase. A second call still works after you request `JSON`.\n\nThe copy remains shallow. Editing a nested field in `file.data` can still change the cached data.",
     action: "checkSecondCall()",
     observation: "secondMatter",
     actual: "missing",
@@ -238051,8 +238096,45 @@ const STUDIES_12: NpmStudy[] = [
     states: 2,
     model:
       'import buffer from "./node_modules/buffer/index.js";\nimport matter from "./module.js";\n\nObject.defineProperty(globalThis, "Buffer", { value: buffer.Buffer, configurable: true, writable: true });\n\nlet tested = false;\nlet firstMatter = "";\nlet secondMatter = "";\nlet secondLanguage = "";\nlet secondStringify = "";\n\nexport const checkSecondCall = () => {\n  if (tested) return;\n  const source = "---\\ntitle: Home\\n---\\nbody";\n  const first = matter(source);\n  const second = matter(source);\n  tested = true;\n  firstMatter = first.matter ?? "missing";\n  secondMatter = second.matter ?? "missing";\n  secondLanguage = second.language ?? "missing";\n  secondStringify = typeof second.stringify;\n};\n\nexport const keepsFileProperties = () =>\n  !tested || (secondMatter === firstMatter && secondLanguage === "yaml" && secondStringify === "function");',
-    patch:
-      "diff --git a/index.js b/index.js\nindex 7d49331..5578fbd 100644\n--- a/index.js\n+++ b/index.js\n@@ -36,9 +36,17 @@ function matter(input, options) {\n \n   if (!options) {\n     if (cached) {\n-      file = Object.assign({}, cached);\n-      file.orig = cached.orig;\n-      return file;\n+      const copy = Object.assign({}, cached);\n+      copy.orig = cached.orig;\n+      utils.define(copy, 'language', cached.language);\n+      utils.define(copy, 'matter', cached.matter);\n+      utils.define(copy, 'stringify', function(data, options) {\n+        if (options && options.language) {\n+          copy.language = options.language;\n+        }\n+        return stringify(copy, data, options);\n+      });\n+      return copy;\n     }\n \n     // only cache if there are no options passed. if we cache when options\n",
+    patch: `diff --git a/index.js b/index.js
+--- a/index.js
++++ b/index.js
+@@ -36,9 +36,17 @@ function matter(input, options) {
+\x20
+   if (!options) {
+     if (cached) {
+-      file = Object.assign({}, cached);
+-      file.orig = cached.orig;
+-      return file;
++      const copy = Object.assign({}, cached);
++      copy.orig = cached.orig;
++      utils.define(copy, 'language', cached.language);
++      utils.define(copy, 'matter', cached.matter);
++      utils.define(copy, 'stringify', function(data, options) {
++        if (options && options.language) {
++          copy.language = options.language;
++        }
++        return stringify(copy, data, options);
++      });
++      return copy;
+     }
+\x20
+     // only cache if there are no options passed. if we cache when options
+diff --git a/lib/stringify.js b/lib/stringify.js
+--- a/lib/stringify.js
++++ b/lib/stringify.js
+@@ -26,7 +26,8 @@ module.exports = function(file, data, options) {
+     data = opts.data;
+   }
+\x20
+-  const language = file.language || opts.language;
+-  const engine = getEngine(language, opts);
++  const requested = options && (options.language || options.lang);
++  const language = requested || file.language || opts.language;
++  const engine = getEngine(opts.engines[language] ? language : language.toLowerCase(), opts);
+   if (typeof engine.stringify !== 'function') {
+     throw new TypeError('expected "' + language + '.stringify" to be a function');
+`,
   },
   {
     name: "gray-matter",
@@ -239767,7 +239849,7 @@ diff --git a/tests/tests.js b/tests/tests.js
     example:
       "An update replaces an object field with a `Date` or `RegExp`, but the merge keeps the old object. The [default merge rules](https://github.com/fastify/deepmerge/blob/df35b3343f71031f4766bd437f8242af1792175d/README.md#L148) exclude native `Date` and `RegExp` objects from merging. The [date replacement test](https://github.com/fastify/deepmerge/blob/df35b3343f71031f4766bd437f8242af1792175d/test/index.test.js#L398-L417) treats dates like primitives.",
     cause:
-      "`_deepmerge` checks whether the target is mergeable and assumes the source is too. It finds no enumerable keys on `new Date(5)` and keeps the target's `year` field. The patch returns the source when it isn't mergeable.\n\nIn two runs of 24 and 30 rounds, the patch used 30% and 22% less CPU time for the Date example. Merging flat objects used 2.9% and 2.8% more. These are median changes against two unmodified copies in Node 26.15.1.",
+      "When both values are objects, `_deepmerge` checks whether the target is mergeable and assumes the source is too. It finds no enumerable keys on `new Date(5)` and keeps the target's `year` field. The patch checks the source before merging and returns the date itself.\n\nThe example uses a date from the same JavaScript realm. The default check still treats a date from another realm as mergeable. For a key on both objects, the patch checks the source date's prototype before calling a custom merge predicate if you use `cloneProtoObject`. The number and order of calls can change.\n\nIn two runs of 24 and 30 rounds, the patch used about 30% less CPU time for the date example. Merging flat objects used 1.4% and 1.8% less. Nested objects used 0.2% and 1.2% more. These are median changes against two unmodified copies in Node 26.15.1.",
     action: "check()",
     observation: "kind",
     actual: "[object Object]",
@@ -239780,8 +239862,65 @@ diff --git a/tests/tests.js b/tests/tests.js
     states: 2,
     model:
       'import deepmergeFactory from "./package/index.js";\n\nlet tested = false;\nlet kind = "";\n\nexport const check = () => {\n  tested = true;\n  const merged = deepmergeFactory()({ at: { year: 2020 } }, { at: new Date(5) });\n  kind = Object.prototype.toString.call(merged.at);\n};\n\nexport const checkNumberTarget = () => {\n  tested = true;\n  const merged = deepmergeFactory()({ at: 1 }, { at: new Date(5) });\n  kind = Object.prototype.toString.call(merged.at);\n};\n\nexport const holds = () => !tested || kind === "[object Date]";',
-    patch:
-      "diff --git a/index.js b/index.js\nindex b2d5020..0d1816f 100644\n--- a/index.js\n+++ b/index.js\n@@ -145,7 +145,7 @@ function deepmergeConstructor (options) {\n \n     if (isPrimitive(source)) {\n       return source\n-    } else if (!isMergeableObject(target)) {\n+    } else if (!isMergeableObject(target) || !isMergeableObject(source)) {\n       return clone(source)\n     } else if (sourceIsArray && targetIsArray) {\n       return mergeArray(target, source)\n",
+    patch: `diff --git a/index.js b/index.js
+index b2d5020..ff089ae 100644
+--- a/index.js
++++ b/index.js
+@@ -79,7 +79,8 @@ function deepmergeConstructor (options) {
+     ? options.cloneProtoObject
+     : undefined
+\x20
+-  const isMergeableObject = typeof options?.isMergeableObject === 'function'
++  const hasCustomPredicate = typeof options?.isMergeableObject === 'function'
++  const isMergeableObject = hasCustomPredicate
+     ? options.isMergeableObject
+     : defaultIsMergeableObjectFactory()
+\x20
+@@ -119,11 +120,14 @@ function deepmergeConstructor (options) {
+\x20
+       if (key in target) {
+         if (targetKeys.indexOf(key) !== -1) {
+-          if (cloneProtoObject && isMergeableObject(source[key]) && Object.getPrototypeOf(source[key]) !== JSON_PROTO) {
+-            result[key] = cloneProtoObject(source[key])
+-          } else {
+-            result[key] = _deepmerge(target[key], source[key])
++          if (cloneProtoObject) {
++            const value = source[key]
++            if (value != null && Object.getPrototypeOf(value) !== JSON_PROTO) {
++              result[key] = isMergeableObject(value) ? cloneProtoObject(value) : value
++              continue
++            }
+           }
++          result[key] = _deepmerge(target[key], source[key])
+         }
+       } else {
+         if (onlyDefinedProperties && typeof source[key] === 'undefined') {
+@@ -140,17 +144,17 @@ function deepmergeConstructor (options) {
+       return clone(target)
+     }
+\x20
+-    const sourceIsArray = Array.isArray(source)
+-    const targetIsArray = Array.isArray(target)
+-
+     if (isPrimitive(source)) {
+       return source
+-    } else if (!isMergeableObject(target)) {
++    }
++
++    const sourceIsArray = Array.isArray(source)
++    if (!isMergeableObject(target) || sourceIsArray !== Array.isArray(target)) {
+       return clone(source)
+-    } else if (sourceIsArray && targetIsArray) {
++    } else if ((!sourceIsArray || hasCustomPredicate) && !isMergeableObject(source)) {
++      return source
++    } else if (sourceIsArray) {
+       return mergeArray(target, source)
+-    } else if (sourceIsArray !== targetIsArray) {
+-      return clone(source)
+     } else {
+       return mergeObject(target, source)
+     }
+`,
   },
   {
     name: "fastpriorityqueue",
@@ -242153,7 +242292,7 @@ index 991b7dd..269626a 100644
     expected: "U+20AC",
     invariant: "keepsSplitCharacter",
     property:
-      'The model uses the `buffer` package for the global `Buffer`. `checkSplitCharacter` writes `["€"]` with each byte of `€` in its own chunk and records the emitted string\'s code points and any error. `checkWholeCharacter` writes the three bytes in one chunk as a control. `keepsSplitCharacter` requires `U+20AC` from both.',
+      "The model uses the `buffer` package for the global `Buffer`. `checkSplitCharacter` writes `[\"€\"]` with each byte of `€` in its own chunk. It records the emitted string's code points and any error. `checkWholeCharacter` writes the three bytes together.\n\nAfter the split write, `keepsSplitCharacter` requires `U+20AC`. For the whole write, it accepts `U+20AC` or the initial empty string. The invariant doesn't check the error message. A separate Node replay returned `U+20AC` for both writes after the patch.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ value = ""\n/\\ error = ""\n/\\ wholeValue = ""\n\nState 2: <checkSplitCharacter>\n/\\ tested = TRUE\n/\\ value = ""\n/\\ error = "Invalid UTF-8 character at position 0 in state STRING1"\n/\\ wholeValue = ""',
     states: 4,
@@ -242766,7 +242905,7 @@ const STUDIES_14: NpmStudy[] = [
     summary:
       "`sort(['ac', 'a ', 'ab'])` returned `['ac', 'a ', 'ab']`. `sort(['b', ' ', 'a'])` returned `['b', ' ', 'a']`.",
     example:
-      "Remove `'a '` and `sort(['ac', 'ab'])` returns `['ab', 'ac']`. The README promises a sorted copy of the array in both cases.",
+      "Remove `'a '` and `sort(['ac', 'ab'])` returns `['ab', 'ac']`. The [sorting contract](https://github.com/TrySound/alphanum-sort/blob/6b3ce5e2c1cb07895ffb9b445281f314c5401af0/README.md#L45-L48) promises a sorted copy of the array in both cases.",
     cause:
       "The comparator skips the space in `'a '`, then calls `charCodeAt` past the end of the string. The result is `NaN`, so neither comparison succeeds and the loop skips the other string's last character. The strings have equal lengths, so `'a '` ties with both `'ab'` and `'ac'`. The proposed patch sorts the string that runs out first ahead of the other and keeps length as the final tiebreaker.",
     action: "sortWithTrailingSpace()",
@@ -243009,7 +243148,7 @@ const STUDIES_14: NpmStudy[] = [
     example:
       'The move replaces the `name` object with `"Ada"`. Applying the inverse produces `{ user: { name: { user: { name: { first: "Ada" }, id: 7 } }, id: 7 } }`. The README says the returned operations "will revert the provided list with JSON Patch operations when applied". The upstream tests for replacing a parent with its child cover only moves to the root.',
     cause:
-      "When a child replaces its parent, `revertMove` restores the entire document at the target path. That works only at the root. The patch uses `getIn(document, path)` to restore the original parent. At an array index, the move inserts the child before its parent. The inverse removes that entry and adds the child back at its original path. A reverse move would target a descendant of its source, which [the JSON Patch move rule](https://www.rfc-editor.org/rfc/rfc6902.html#section-4.4) forbids.\n\nThe array case now needs two operations. In a 21-round run in Node 26.15.1, building that inverse took 24% more CPU time. The object example showed no consistent slowdown.",
+      "When a child replaces its parent, `revertMove` restores the entire document at the target path. That works only at the root. The patch reads the original parent with `getIn(document, path)` and restores it at `/user/name`.\n\nAt an array index, the move inserts the child before its parent. The inverse removes that entry and adds the child back at its original path. A reverse move would target a descendant of its source, which [the JSON Patch move rule](https://www.rfc-editor.org/rfc/rfc6902.html#section-4.4) forbids.\n\nRemoving an array element can also shift the destination's parent. The patch accounts for that shift when it finds the value to restore. It treats a final `-` as an append only in an array. For objects, `-` is a key.\n\n[The earlier append report](https://github.com/josdejong/immutable-json-patch/issues/7) and [the proposed append fix](https://github.com/josdejong/immutable-json-patch/pull/8) cover moves to the end of the same array. The model here checks a move to an object parent.\n\nAn earlier limitation remains for moves between object keys. For a missing key such as `toString`, the inverse can try to restore an inherited method. Serializing that inverse to JSON drops the method and leaves an incomplete `add` operation.",
     action: "revertMoveToParent()",
     observation: "restored",
     actual: '{"user":{"name":{"user":{"name":{"first":"Ada"},"id":7}},"id":7}}',
@@ -243036,32 +243175,149 @@ export const revertMoveToParent = () => {
 
 export const revertRestoresDocument = () =>
   !tested || restored === '{"user":{"name":{"first":"Ada"},"id":7}}';`,
-    patch: `diff --git a/src/revertJSONPatch.ts b/src/revertJSONPatch.ts
-index 522fef7..0dea38d 100644
+    patch: `diff --git a/src/immutableJSONPatch.ts b/src/immutableJSONPatch.ts
+index 6551d23..933dd40 100644
+--- a/src/immutableJSONPatch.ts
++++ b/src/immutableJSONPatch.ts
+@@ -48,7 +48,11 @@ export function immutableJSONPatch<T, U = unknown>(
+     }
+\x20
+     const previousDocument = updatedDocument
+-    const path = parsePath(updatedDocument, operation.path)
++    // A move can shift the destination's parent before a trailing '-' is resolved.
++    const path =
++      operation.op === 'move'
++        ? parseJSONPointer(operation.path)
++        : parsePath(updatedDocument, operation.path)
+     if (operation.op === 'add') {
+       updatedDocument = add(updatedDocument, path, operation.value)
+     } else if (operation.op === 'remove') {
+@@ -122,9 +126,7 @@ export function move<T, U>(document: U, path: JSONPath, from: JSONPath): T {
+   const value = getIn(document, from)
+   const removedJson = deleteIn(document, from)
+\x20
+-  return isArrayItem(removedJson, path)
+-    ? (insertAt(removedJson, path, value) as unknown as T)
+-    : setIn(removedJson, path, value)
++  return add(removedJson, resolvePathIndex(removedJson, path), value)
+ }
+\x20
+ /**
+@@ -168,6 +170,10 @@ export function resolvePathIndex<T>(document: T, path: JSONPath): JSONPath {
+   const parentPath = initial(path)
+   const parent = getIn(document, parentPath)
+\x20
++  if (!Array.isArray(parent)) {
++    return path
++  }
++
+   // @ts-expect-error
+   return parentPath.concat(parent.length)
+ }
+diff --git a/src/revertJSONPatch.ts b/src/revertJSONPatch.ts
+index 522fef7..1c14766 100644
 --- a/src/revertJSONPatch.ts
 +++ b/src/revertJSONPatch.ts
-@@ -121,14 +121,19 @@ function revertMove<T>(
-   document: T,
-   path: JSONPath,
-   from: JSONPath
+@@ -1,6 +1,6 @@
+ import { existsIn, getIn } from './immutabilityHelpers.js'
+ import { immutableJSONPatch, isArrayItem, parseFrom, parsePath } from './immutableJSONPatch.js'
+-import { compileJSONPointer } from './jsonPointer.js'
++import { compileJSONPointer, startsWithJSONPointer } from './jsonPointer.js'
+ import type {
+   JSONPatchAdd,
+   JSONPatchDocument,
+@@ -12,7 +12,6 @@ import type {
+   JSONPath,
+   RevertJSONPatchOptions
+ } from './types.js'
+-import { startsWith } from './utils.js'
+\x20
+ /**
+  * Create the inverse of a set of json patch operations
+@@ -43,7 +42,7 @@ export function revertJSONPatch<T, U>(
+     } else if (operation.op === 'copy') {
+       revertOperations = revertCopy(document, path)
+     } else if (operation.op === 'move') {
+-      revertOperations = revertMove(document, path, parseFrom(operation.from))
++      revertOperations = revertMove(document, path, operation)
+     } else if (operation.op === 'test') {
+       revertOperations = []
+     } else {
+@@ -117,26 +116,60 @@ function revertCopy<T>(document: T, path: JSONPath): [JSONPatchRemove] | [JSONPa
+   return revertAdd(document, path)
+ }
+\x20
+-function revertMove<T>(
+-  document: T,
+-  path: JSONPath,
+-  from: JSONPath
 -): [JSONPatchReplace] | [JSONPatchMove] | [JSONPatchMove, JSONPatchAdd] {
-+): [JSONPatchReplace] | [JSONPatchMove] | [JSONPatchMove | JSONPatchRemove, JSONPatchAdd] {
-   if (path.length < from.length && startsWith(from, path)) {
+-  if (path.length < from.length && startsWith(from, path)) {
+-    // replacing the parent with the child
+-    return [
+-      {
+-        op: 'replace',
+-        path: compileJSONPointer(path),
+-        value: document
++function revertMove<T>(document: T, path: JSONPath, operation: JSONPatchMove): JSONPatchDocument {
++  const { from, path: target } = operation
++  if (from !== target && startsWithJSONPointer(from, target)) {
 +    if (isArrayItem(document, path)) {
-+      // Remove the inserted item before restoring the child at its original path.
-+      return [{ op: 'remove', path: compileJSONPointer(path) }, ...revertRemove(document, from)]
++      // The insertion shifted the ancestor. Remove it before restoring the child.
++      return [
++        { op: 'remove', path: target },
++        { op: 'add', path: from, value: getIn(document, parseFrom(from)) }
++      ]
 +    }
 +
-     // replacing the parent with the child
-     return [
-       {
-         op: 'replace',
-         path: compileJSONPointer(path),
--        value: document
-+        value: getIn(document, path)
++    return [{ op: 'replace', path: target, value: getIn(document, path) }]
++  }
++
++  const sourceParent = from.slice(0, from.lastIndexOf('/'))
++  const append = target.endsWith('/-')
++  if (
++    startsWithJSONPointer(target, sourceParent) &&
++    (append || target.includes('/', sourceParent.length + 1))
++  ) {
++    const source = parseFrom(from)
++    const index = source.length - 1
++    const array = getIn(document, source.slice(0, index))
++    if (Array.isArray(array) && append && path.length === source.length) {
++      return [{ op: 'move', from: target.slice(0, -1) + (array.length - 1), path: from }]
++    }
++
++    // Removing an earlier element shifted the destination's parent one position left.
++    if (
++      Array.isArray(array) &&
++      path.length > source.length &&
++      Number(path[index]) > Number(source[index])
++    ) {
++      const parentPath = path.slice(0, -1)
++      parentPath[index] = String(Number(path[index]) + 1)
++      const parent = getIn(document, parentPath)
++      if (!Array.isArray(parent)) {
++        const key = append ? '-' : path[path.length - 1]
++        if (Object.prototype.hasOwnProperty.call(parent, key)) {
++          return [
++            { op: 'replace', path: target, value: getIn(parent, [key]) },
++            { op: 'add', path: from, value: array[Number(source[index])] }
++          ]
++        }
        }
-     ]
+-    ]
++      const moved = append && Array.isArray(parent) ? target.slice(0, -1) + parent.length : target
++      return [{ op: 'move', from: moved, path: from }]
++    }
    }
+\x20
+   const move: JSONPatchMove = {
+     op: 'move',
+     from: compileJSONPointer(path),
+-    path: compileJSONPointer(from)
++    path: from
+   }
+\x20
+   if (!isArrayItem(document, path) && existsIn(document, path)) {
 `,
   },
   {
@@ -243106,11 +243362,11 @@ index 522fef7..0dea38d 100644
     project: "node-html-parser",
     title: "replaceWith left the same node in two list positions",
     summary:
-      "For `parse('<ul><li>a</li><li>b</li></ul>')`, using `replaceWith` to replace the first `li` with the second produced `<ul><li>b</li><li>b</li></ul>`. The expected result was `<ul><li>b</li></ul>`.",
+      "The maintainers fixed `replaceWith` after node-html-parser 9.0.22. For `parse('<ul><li>a</li><li>b</li></ul>')`, using `replaceWith` to replace the first `li` with the second produced `<ul><li>b</li><li>b</li></ul>`. The expected result was `<ul><li>b</li></ul>`.",
     example:
       'Both entries in `childNodes` point to the same object, so a later `remove()` deletes both entries. The README says `replaceWith` should "Replace current element with other node(s)". `before`, `after`, `prepend` and `append` already detach a node from its old parent. [Issue #171](https://github.com/taoqf/node-html-parser/issues/171) covered the same problem in `appendChild`.',
     cause:
-      "`replaceWith` changes the node's parent but leaves the node in its old child list. [Issue #381](https://github.com/taoqf/node-html-parser/issues/381) reports the duplication. [Pull request #383](https://github.com/taoqf/node-html-parser/pull/383) proposes a fix for the same case.\n\nThe patch below collects the nodes and their current parents and filters each parent's child list once. It then finds the target among the remaining siblings and inserts the replacements in order. If you pass the same node twice, it still appears twice.",
+      "`replaceWith` changes the node's parent but leaves the node in its old child list. [Issue #381](https://github.com/taoqf/node-html-parser/issues/381) reports the duplication. [Pull request #383](https://github.com/taoqf/node-html-parser/pull/383) fixed this case on the main branch. The pinned 9.0.22 release still duplicates the node.\n\nThe proposal below was tested against 9.0.22. It collects the nodes and their current parents and filters each parent's child list once. It then finds the target among the remaining siblings and inserts the replacements in order. If you pass the same node twice, it still appears twice.",
     action: "checkReplaceWith()",
     observation: "html",
     actual: "<ul><li>b</li><li>b</li></ul>",
@@ -243435,7 +243691,7 @@ const STUDIES_15: NpmStudy[] = [
     example:
       "The pattern for `-10` through `-01` rejected every two-digit value in the range and accepted three-digit forms such as `-005`. The [README](https://github.com/micromatch/to-regex-range/blob/1191a52afa82f52983e684ceeb8f8d3a150fa881/README.md#optionsrelaxzeros) says strict mode matches the padded width of the bounds. For `-0010` through `0010`, it accepts `-0010` and rejects `-010`. [PR #28](https://github.com/micromatch/to-regex-range/pull/28) reports the problem with negative bounds.",
     cause:
-      "The formatter counted the minus sign in the second bound as a digit when calculating the padding width. In strict mode, this required an extra zero. When both bounds are negative, the patch excludes the sign from the width in strict mode. It adds no zeros to values that already exceed that width and leaves relaxed mode unchanged.",
+      "The formatter counted the minus sign in the second bound as a digit. That added an extra zero in strict mode.\n\nFor two negative bounds in strict mode, the patch takes the width from the widest bound with leading zeros. It counts digits only. For `-09` through `-1`, it keeps two digits. For `-105` through `-08`, it leaves the three digits in `-105` alone.\n\nThe README doesn't specify which width wins when two padded bounds disagree. For `-009` through `-02`, the patch accepts `-002` and rejects `-02`. It leaves relaxed mode and the shortcut for consecutive numbers unchanged.",
     action: "checkPaddedNegatives()",
     observation: "source",
     actual: "(?:-00[1-9]|-010)",
@@ -243448,8 +243704,36 @@ const STUDIES_15: NpmStudy[] = [
     states: 2,
     model:
       'import toRegexRange from "./package/index.js";\n\nlet tested = false;\nlet source = "";\nlet matchesMin = false;\nlet matchesMax = false;\nlet matchesWider = false;\n\nexport const checkPaddedNegatives = () => {\n  if (tested) return;\n  tested = true;\n  source = toRegexRange("-10", "-01", { relaxZeros: false });\n  const regex = new RegExp("^" + source + "$");\n  matchesMin = regex.test("-10");\n  matchesMax = regex.test("-01");\n  matchesWider = regex.test("-010");\n};\n\nexport const strictPatternMatchesBounds = () => !tested || (matchesMin && matchesMax && !matchesWider);',
-    patch:
-      "diff --git a/index.js b/index.js\nindex 77fbace..e7374f9 100644\n--- a/index.js\n+++ b/index.js\n@@ -58,7 +58,7 @@ const toRegexRange = (min, max, options) => {\n \n   if (isPadded) {\n     state.isPadded = isPadded;\n-    state.maxLen = String(state.max).length;\n+    state.maxLen = String(state.max).length - (b < 0 && opts.relaxZeros === false ? 1 : 0);\n   }\n \n   if (a < 0) {\n@@ -258,8 +258,9 @@ function padZeros(value, tok, options) {\n     return value;\n   }\n \n-  let diff = Math.abs(tok.maxLen - String(value).length);\n   let relax = options.relaxZeros !== false;\n+  let diff = tok.maxLen - String(value).length;\n+  diff = tok.b < 0 && !relax ? Math.max(0, diff) : Math.abs(diff);\n \n   switch (diff) {\n     case 0:\n",
+    patch: `diff --git a/index.js b/index.js
+index 77fbace..5717c67 100644
+--- a/index.js
++++ b/index.js
+@@ -59,6 +59,13 @@ const toRegexRange = (min, max, options) => {
+   if (isPadded) {
+     state.isPadded = isPadded;
+     state.maxLen = String(state.max).length;
++    if (b < 0 && opts.relaxZeros === false) {
++      // Only a bound with leading zeros specifies a padding width.
++      state.maxLen = Math.max(
++        hasPadding(min) ? String(min).length - 1 : 0,
++        hasPadding(max) ? String(max).length - 1 : 0
++      );
++    }
+   }
+\x20
+   if (a < 0) {
+@@ -258,8 +265,9 @@ function padZeros(value, tok, options) {
+     return value;
+   }
+\x20
+-  let diff = Math.abs(tok.maxLen - String(value).length);
+   let relax = options.relaxZeros !== false;
++  let diff = tok.maxLen - String(value).length;
++  diff = tok.b < 0 && !relax ? Math.max(0, diff) : Math.abs(diff);
+\x20
+   switch (diff) {
+     case 0:
+`,
   },
 ];
 
@@ -244083,7 +244367,7 @@ index 2c630ea..7e5e06c 100644
     example:
       "The method [computes the midpoint of a rhumb line](https://github.com/chrisveness/geodesy/blob/8f4ef33d3a2e6b7127b5fa619a0b98042dbd0745/latlon-spherical.js#L690-L708). For the line from (10°N, 170°E) to (20°N, 170°W), the midpoint is (15°N, 179.88°E). The westward call `new LatLon(20, -170).rhumbMidpointTo(new LatLon(10, 170))` returns that point. The eastward call returns (15°N, 175.90°W), about 450 km away. The same error affects a route from Tokyo to Honolulu.",
     cause:
-      "When the longitudes differ by more than 180°, the method adds 360° to the first longitude. Starting at 170°E makes the difference 700° instead of 20°.\n\nThe patch adds 360° to the smaller longitude, whichever endpoint comes first. It uses the same 180° cutoff as [the bearing calculation](https://github.com/chrisveness/geodesy/blob/8f4ef33d3a2e6b7127b5fa619a0b98042dbd0745/latlon-spherical.js#L636-L652). If the difference rounds to 180°, both methods keep the original direction. Reversing the example now gives the same midpoint.\n\nThe patch computes the change in Mercator latitude on each half of the route. That avoids subtracting nearly equal values on routes that run almost due east or west. If one endpoint is a pole, it follows the other point's meridian. If both are poles, it uses the mean longitude along the shorter arc.\n\nTiming depended on the route. On the pinned source, crossings took 14% longer in one benchmark. Another benchmark measured 1.5% less CPU time for crossings. Both checks found that routes along a parallel took less than half the original time.",
+      "When the longitudes differ by more than 180°, the method adds 360° to the first longitude. Starting at 170°E makes the difference 700° instead of 20°.\n\nThe patch adds 360° to the smaller longitude, whichever endpoint comes first. It uses the same 180° cutoff as [the bearing calculation](https://github.com/chrisveness/geodesy/blob/8f4ef33d3a2e6b7127b5fa619a0b98042dbd0745/latlon-spherical.js#L636-L652). If the difference rounds to 180°, both methods keep the original direction. Reversing the example now gives the same midpoint.\n\nThe patch orders the points by latitude. It uses `Math.log1p` to compute the change in Mercator latitude on each half of the route. That avoids subtracting nearly equal values on routes that run almost due east or west.\n\nIf one endpoint is a pole, the midpoint lies on the other point's meridian. If both are poles, the patch uses the mean longitude along the shorter arc.\n\nIn three sets of antimeridian crossings, the patch used 13% to 21% less CPU time than the pinned implementation. These are median changes over 30 paired rounds in Node 26.15.1. Individual rounds varied, especially for eastbound crossings.",
     action: "midpointEastward()",
     observation: "longitude",
     actual: -176,
@@ -244120,32 +244404,32 @@ index 2c630ea..7e5e06c 100644
 -        const lon = λ3.toDegrees();
 -
 -        return new LatLonSpherical(lat, lon);
-+        let lon1 = this.lon, lon2 = point.lon;
++        const south = this.lat < point.lat ? this : point;
++        const north = this.lat < point.lat ? point : this;
++        let lon1 = south.lon, lon2 = north.lon;
 +        // Choose the same arc as rhumbBearingTo and rhumbDistanceTo.
 +        if (Math.abs(lon2 - lon1).toRadians() > π) { // crossing anti-meridian
 +            if (lon1 < lon2) lon1 += 360;
 +            else lon2 += 360;
 +        }
 +
-+        const lat = (this.lat + point.lat) / 2;
++        const lat = (south.lat + north.lat) / 2;
 +        const lon = (lon1 + lon2) / 2;
++        const d = (north.lat - south.lat).toRadians() / 4;
++        if (d == 0) return new LatLonSpherical(lat, lon); // parallel of latitude
 +
-+        // Use distances from the nearest pole to retain precision at high latitudes.
-+        const d1 = 90 - Math.abs(this.lat), d2 = 90 - Math.abs(point.lat);
-+        // A rhumb terminating at a pole follows the other endpoint’s meridian.
-+        if (d1 == 0 && d2 != 0) return new LatLonSpherical(lat, point.lon);
-+        if (d2 == 0 && d1 != 0) return new LatLonSpherical(lat, this.lon);
-+        if (d1 == 0 && d2 == 0) return new LatLonSpherical(lat, lon); // no unique meridian
++        // A rhumb terminating at one pole follows the other endpoint’s meridian.
++        if (south.lat == -90 && north.lat == 90) return new LatLonSpherical(lat, lon);
++        if (south.lat == -90) return new LatLonSpherical(lat, north.lon);
++        if (north.lat == 90) return new LatLonSpherical(lat, south.lon);
 +
-+        // Interpolate longitude in proportion to Mercator latitude ψ = asinh(tan φ).
-+        // For nearly equal latitudes avoid subtracting ψ values by using
-+        // sinh(ψb − ψa) = tan((φb − φa)/2) ⋅ (sec φa + sec φb) on each half.
-+        const t = Math.tan(Math.abs(point.lat - this.lat).toRadians() / 4);
-+        if (t == 0) return new LatLonSpherical(lat, lon); // parallel of latitude
-+        const d3 = this.lat * point.lat > 0 ? (d1 + d2) / 2 : 90 - Math.abs(lat);
-+        const secφ = 1 / Math.sin(d3.toRadians());
-+        const Δψ1 = Math.asinh(t * (1 / Math.sin(d1.toRadians()) + secφ));
-+        const Δψ2 = Math.asinh(t * (1 / Math.sin(d2.toRadians()) + secφ));
++        // Interpolate longitude by the change in Mercator latitude ψ = log(tan(π/4 + φ/2)).
++        // Use tan(x+d)/tan(x) = 1 + sin(d)/(sin(x) cos(x+d)) on each half.
++        // Measure each endpoint from its respective pole to retain precision near ±90°.
++        const a = (90 + south.lat).toRadians() / 2, b = (90 - north.lat).toRadians() / 2;
++        const s = Math.sin(d);
++        const Δψ1 = Math.log1p(s / (Math.sin(a) * Math.sin(b + d)));
++        const Δψ2 = Math.log1p(s / (Math.sin(b) * Math.sin(a + d)));
 +        const offset = (lon2 - lon1) / 2 * (Δψ1 - Δψ2) / (Δψ1 + Δψ2);
 +
 +        return new LatLonSpherical(lat, lon + offset);
@@ -244155,7 +244439,7 @@ index 2c630ea..7e5e06c 100644
 diff --git a/test/latlon-spherical-tests.js b/test/latlon-spherical-tests.js
 --- a/test/latlon-spherical-tests.js
 +++ b/test/latlon-spherical-tests.js
-@@ -285,6 +285,34 @@
+@@ -285,6 +285,44 @@
          test('dest’n dateline',       () => new LatLon(1, -179).rhumbDestinationPoint(222356, 270).toString().should.equal('01.0000°N, 179.0000°E'));
          test('midpoint',              () => dov.rhumbMidpointTo(cal).toString().should.equal('51.0455°N, 001.5957°E'));
          test('midpoint dateline',     () => new LatLon(1, -179).rhumbMidpointTo(new LatLon(1, 178)).toString().should.equal('01.0000°N, 179.5000°E'));
@@ -244186,6 +244470,16 @@ diff --git a/test/latlon-spherical-tests.js b/test/latlon-spherical-tests.js
 +                a.rhumbMidpointTo(b).equals(new LatLon(b.lat / 2, 0)).should.be.true;
 +                a.rhumbMidpointTo(b).equals(b.rhumbMidpointTo(a)).should.be.true;
 +            }
++        });
++        test('midpoint near the poles', () => {
++            const a = new LatLon(89.99999999999999, 170), b = new LatLon(89.99999999999997, -170);
++            a.rhumbMidpointTo(b).lon.should.be.closeTo(-178.30074998557689, 1e-11);
++            a.rhumbMidpointTo(b).equals(b.rhumbMidpointTo(a)).should.be.true;
++        });
++        test('midpoint with two poles', () => {
++            const a = new LatLon(-90, 170), b = new LatLon(90, -170);
++            a.rhumbMidpointTo(b).equals(new LatLon(0, 180)).should.be.true;
++            a.rhumbMidpointTo(b).equals(b.rhumbMidpointTo(a)).should.be.true;
 +        });
          test('midpoint err',          () => should.Throw(function() { dov.rhumbMidpointTo(false); }, TypeError, 'invalid point ‘false’'));
      });
@@ -244236,7 +244530,7 @@ diff --git a/test/latlon-spherical-tests.js b/test/latlon-spherical-tests.js
     example:
       'Add `"a"` with `addNode`, then add an edge from `"b"` to `"c"`. The [function documentation](https://github.com/datavis-tech/graph-data-structure/blob/bf01f127887b5fff43c48bc1fb19da5d588cd51b/src/utils/cloneGraph.ts#L3-L6) says the clone preserves node references. Since `graph.nodes` contains `"a"`, the clone should include it even though it has no edges.',
     cause:
-      '`cloneGraph` created nodes only when it copied an edge. No edge touches `"a"`, so the clone lost that node.\n\n[Graph.addNode](https://github.com/datavis-tech/graph-data-structure/blob/bf01f127887b5fff43c48bc1fb19da5d588cd51b/src/Graph.ts#L29-L42) creates a set of neighbors for each node. The patch copies each node and its neighbors, even when that set is empty. It keeps the original node references and gives the clone its own sets.\n\nFor graphs built through the Graph methods, the clone now follows the source\'s node order. This can change which path wins a tie between paths of equal weight. The patch leaves the checks for edge weights and properties unchanged.\n\nCopying a single isolated node took 18% and 19% more CPU time than returning an empty graph. For the three nodes in this example, the patch took 13% and 12% less CPU time. These are medians from two runs of 24 paired rounds each in Node 26.15.1.',
+      '`cloneGraph` created nodes only when it copied an edge. No edge touches `"a"`, so the clone lost that node.\n\nThe patch copies edges in the same order as before. If the clone has fewer nodes than the source, it calls [Graph.addNode](https://github.com/datavis-tech/graph-data-structure/blob/bf01f127887b5fff43c48bc1fb19da5d588cd51b/src/Graph.ts#L29-L42) for each source node. That adds only the missing nodes. Each gets its own empty set of neighbors.\n\nThe clone lists `"b"`, `"c"`, then `"a"`. Keeping the old order for connected nodes preserves which path wins a tie in the graphs we tested. The patch leaves two other behaviors unchanged. The clone still drops zero weights and falsy edge properties.\n\nCopying one isolated node took 24% and 33% more CPU time than returning an empty graph. Copying the three nodes in this example took about 12% more in both runs. These are median changes over 20 paired rounds per run in Node 26.15.1.',
     action: "cloneLoneNode()",
     observation: "nodeCount",
     actual: 2,
@@ -244250,31 +244544,32 @@ diff --git a/test/latlon-spherical-tests.js b/test/latlon-spherical-tests.js
     model:
       'import { Graph, cloneGraph } from "./module.js";\n\nlet tested = false;\nlet nodeCount = 0;\n\nexport const cloneLoneNode = () => {\n  tested = true;\n  const graph = new Graph<string>().addNode("a").addEdge("b", "c");\n  nodeCount = cloneGraph(graph).nodes.size;\n};\n\nexport const cloneConnected = () => {\n  tested = true;\n  const graph = new Graph<string>().addEdge("a", "b").addEdge("b", "c");\n  nodeCount = cloneGraph(graph).nodes.size;\n};\n\nexport const cloneKeepsNodes = () => !tested || nodeCount === 3;\n',
     patch: `diff --git a/src/utils/cloneGraph.ts b/src/utils/cloneGraph.ts
-index 4ad81d9..8a6980f 100644
+index 4ad81d9..c1c79d8 100644
 --- a/src/utils/cloneGraph.ts
 +++ b/src/utils/cloneGraph.ts
-@@ -9,9 +9,13 @@ export function cloneGraph<Node, LinkProps>(
+@@ -9,8 +9,8 @@ export function cloneGraph<Node, LinkProps>(
  ): Graph<Node, LinkProps> {
    const clone = new Graph<Node, LinkProps>();
 \x20
 -  for (let [source, targets] of graph.edges.entries()) {
 -    targets.forEach((target) => {
--      clone.addEdge.apply(clone, [source, target] as never);
 +  for (const [source, targets] of graph.edges) {
-+    clone.nodes.add(source);
-+    const neighbors = new Set<Node>();
-+    clone.edges.set(source, neighbors);
-+
 +    for (const target of targets) {
-+      neighbors.add(target);
+       clone.addEdge.apply(clone, [source, target] as never);
 \x20
        const edgeWeight = graph.edgeWeights.get(source)?.get(target);
-\x20
-@@ -24,7 +28,7 @@ export function cloneGraph<Node, LinkProps>(
+@@ -24,7 +24,14 @@ export function cloneGraph<Node, LinkProps>(
        if (edgeProperties) {
          clone.setEdgeProperties(source, target, edgeProperties);
        }
 -    });
++    }
++  }
++
++  // Keep the edge traversal order and append any isolated nodes.
++  if (clone.nodes.size < graph.nodes.size) {
++    for (const node of graph.nodes) {
++      clone.addNode(node);
 +    }
    }
 \x20
@@ -244958,7 +245253,7 @@ diff --git a/src/lexer.ts b/src/lexer.ts
     example:
       "The [plugin comment](https://github.com/One-com/one-color/blob/fa36a832c597f94247e68797f9ef15016f9cb43c/lib/plugins/toAlpha.js#L2) says `toAlpha` converts the specified color to transparency. Removing black from midgray should leave white with an alpha of `128/255`. Placing that white over black reproduces `#808080`. `index.js` installs the plugin on every color.",
     cause:
-      "The `color` parameter hides the library function of the same name. The method tries to call the argument as a function when it parses the color. The patch renames the parameter, aligns the three channel tests with the cited GIMP routine and works on a copy to preserve the original color.",
+      "The `color` parameter hides the function that parses colors. The patch renames the parameter so the method can call that function. It also handles channels darker than the background. The original code checked the lighter case twice.\n\nFor each channel, the patch finds the least opacity that keeps the result between 0 and 1. It takes the largest of the three values and multiplies it by the source opacity. For midgray over black, that gives white at `128/255` opacity.\n\nThe method returns a new color and leaves the source unchanged. It uses the background's RGB channels and ignores its opacity.",
     action: "checkGreyOverBlack()",
     observation: "result",
     actual: "TypeError",
@@ -244971,8 +245266,84 @@ diff --git a/src/lexer.ts b/src/lexer.ts
     states: 2,
     model:
       'import color from "./package/index.js";\n\nlet tested = false;\nlet result = "";\n\nexport const checkGreyOverBlack = () => {\n  tested = true;\n  try {\n    result = color("#808080").toAlpha(color("#000000")).hexa();\n  } catch (error) {\n    if (!(error instanceof TypeError)) throw error;\n    result = "TypeError";\n  }\n};\n\nexport const turnsBlackIntoAlpha = () => !tested || result === "#ffffff80";',
-    patch:
-      "diff --git a/lib/plugins/toAlpha.js b/lib/plugins/toAlpha.js\nindex f370d1b..5550713 100644\n--- a/lib/plugins/toAlpha.js\n+++ b/lib/plugins/toAlpha.js\n@@ -1,19 +1,20 @@\n // Adapted from http://gimp.sourcearchive.com/documentation/2.6.6-1ubuntu1/color-to-alpha_8c-source.html\n // toAlpha returns a color where the values of the argument have been converted to alpha\n module.exports = function toAlpha(color) {\n-  color.installMethod('toAlpha', function (color) {\n-    var me = this.rgb();\n-    var other = color(color).rgb();\n+  color.installMethod('toAlpha', function (otherColor) {\n+    var rgb = this.rgb();\n+    var me = new color.RGB(rgb._red, rgb._green, rgb._blue, rgb._alpha);\n+    var other = color(otherColor).rgb();\n     var epsilon = 1e-10;\n     var a = new color.RGB(0, 0, 0, me._alpha);\n     var channels = ['_red', '_green', '_blue'];\n \n     channels.forEach(function (channel) {\n-      if (me[channel] < epsilon) {\n+      if (other[channel] < epsilon) {\n         a[channel] = me[channel];\n       } else if (me[channel] > other[channel]) {\n         a[channel] = (me[channel] - other[channel]) / (1 - other[channel]);\n-      } else if (me[channel] > other[channel]) {\n+      } else if (me[channel] < other[channel]) {\n         a[channel] = (other[channel] - me[channel]) / other[channel];\n       } else {\n         a[channel] = 0;\n",
+    patch: `diff --git a/lib/plugins/toAlpha.js b/lib/plugins/toAlpha.js
+index f370d1b..da299b0 100644
+--- a/lib/plugins/toAlpha.js
++++ b/lib/plugins/toAlpha.js
+@@ -1,46 +1,35 @@
+ // Adapted from http://gimp.sourcearchive.com/documentation/2.6.6-1ubuntu1/color-to-alpha_8c-source.html
+ // toAlpha returns a color where the values of the argument have been converted to alpha
+ module.exports = function toAlpha(color) {
+-  color.installMethod('toAlpha', function (color) {
+-    var me = this.rgb();
+-    var other = color(color).rgb();
+-    var epsilon = 1e-10;
+-    var a = new color.RGB(0, 0, 0, me._alpha);
+-    var channels = ['_red', '_green', '_blue'];
+-
+-    channels.forEach(function (channel) {
+-      if (me[channel] < epsilon) {
+-        a[channel] = me[channel];
+-      } else if (me[channel] > other[channel]) {
+-        a[channel] = (me[channel] - other[channel]) / (1 - other[channel]);
+-      } else if (me[channel] > other[channel]) {
+-        a[channel] = (other[channel] - me[channel]) / other[channel];
+-      } else {
+-        a[channel] = 0;
+-      }
+-    });
+-
+-    if (a._red > a._green) {
+-      if (a._red > a._blue) {
+-        me._alpha = a._red;
+-      } else {
+-        me._alpha = a._blue;
+-      }
+-    } else if (a._green > a._blue) {
+-      me._alpha = a._green;
+-    } else {
+-      me._alpha = a._blue;
++  // Find the least opacity that keeps this channel between 0 and 1.
++  function channelAlpha(value, background) {
++    if (value > background) {
++      return (value - background) / (1 - background);
+     }
+-
+-    if (me._alpha < epsilon) {
+-      return me;
++    if (value < background) {
++      return (background - value) / background;
+     }
++    return 0;
++  }
+\x20
+-    channels.forEach(function (channel) {
+-      me[channel] = (me[channel] - other[channel]) / me._alpha + other[channel];
+-    });
+-    me._alpha *= a._alpha;
++  color.installMethod('toAlpha', function (otherColor) {
++    var rgb = this.rgb();
++    var other = color(otherColor).rgb();
++    var alpha = Math.max(
++      channelAlpha(rgb._red, other._red),
++      channelAlpha(rgb._green, other._green),
++      channelAlpha(rgb._blue, other._blue)
++    );
++
++    if (alpha === 0) {
++      return rgb.alpha(0);
++    }
+\x20
+-    return me;
++    return new color.RGB(
++      (rgb._red - other._red) / alpha + other._red,
++      (rgb._green - other._green) / alpha + other._green,
++      (rgb._blue - other._blue) / alpha + other._blue,
++      alpha * rgb._alpha
++    );
+   });
+ };
+`,
   },
   {
     name: "postgres-range",
@@ -246200,7 +246571,7 @@ const STUDIES_17: NpmStudy[] = [
     example:
       "A payment form that reads `accountNumber` would display the first letter of the country code. The [`extractIBAN` example](https://github.com/Simplify/ibantools/blob/1307a672a86055227d6c693077373997a65cc50b/src/ibantools.ts#L280-L286) shows `accountNumber` as the account portion of an IBAN. When the registry provides no domestic account number example, as for Bulgaria or Lithuania, the result omits `accountNumber`.",
     cause:
-      "The registry's domestic account number example for Finland is empty. The builder finds the empty string at index `0` and generates `account_indentifier: '0-0'`. `extractIBAN` treats both endpoints as inclusive, so it takes the first character, `F`. The patch removes the Finnish range so the result omits `accountNumber`.",
+      "The registry's domestic account number example for Finland is empty. The builder finds the empty string at index `0` and generates `account_indentifier: '0-0'`. `extractIBAN` treats both endpoints as inclusive, so it takes the first character, `F`. The patch removes the Finnish range so the result omits `accountNumber`.\n\nThe patch changes the published table. The registry builder still suggests `0-0` for an empty example. Running it again can reintroduce that range if you copy the suggestion into the table.",
     action: "extractFinnishAccount()",
     observation: "account",
     actual: "F",
@@ -249199,7 +249570,7 @@ const STUDIES_20: NpmStudy[] = [
     expected: "U+1D538",
     invariant: "hoverNamesCodePoint",
     property:
-      "The model constructs the service as `getLanguageService` does, using the package's `HTMLDataManager` and `TextDocument`. It loads the service separately because the formatter in `htmlLanguageService.ts` needs JavaScript from `src/beautify`. It uses `HTMLParser.parse(text, [])` because the void element lookup in `parseDocument` calls `localeCompare`, which TLA-ts doesn't model. `checkAstralEntity` and `checkBasicEntity` record the code point text from `doHover` inside `&Aopf;` and `&copy;`, and `hoverNamesCodePoint` requires `U+1D538` and `U+00A9`, respectively.",
+      "The model constructs the service as `getLanguageService` does, using the package's `HTMLDataManager` and `TextDocument`. It loads the service separately because the formatter in `htmlLanguageService.ts` needs JavaScript from `src/beautify`. It uses `HTMLParser.parse(text, [])` because the void element lookup in `parseDocument` calls `localeCompare`, which TLA-ts doesn't model. `checkAstralEntity` and `checkBasicEntity` record the code point text from `doHover` inside `&Aopf;` and `&copy;`. For nonempty results, `hoverNamesCodePoint` requires `U+1D538` and `U+00A9`, respectively. It also accepts the initial empty string, so a missing result can pass. A separate Node replay returned both code points after the patch.",
     trace:
       'State 1: <Initial predicate>\n/\\ astral = ""\n/\\ basic = ""\n\nState 2: <checkAstralEntity>\n/\\ astral = "U+D835"\n/\\ basic = ""',
     states: 4,
@@ -249237,7 +249608,7 @@ const STUDIES_20: NpmStudy[] = [
     expected: "https://example.com/search?q=1&page=2",
     invariant: "linkTargetIsDecoded",
     property:
-      "The model uses the same `HTMLDataManager` and `TextDocument` as `getLanguageService`. It loads the service separately because the formatter in `htmlLanguageService.ts` needs JavaScript from `src/beautify`. `checkEscapedAmpersand` records the target from `findDocumentLinks` for an `href` with `&amp;` between parameters, while `checkPlainLink` uses one parameter. `linkTargetIsDecoded` requires a plain `&` in the first target and an unchanged `href` in the second.",
+      "The model uses the same `HTMLDataManager` and `TextDocument` as `getLanguageService`. It loads the service separately because the formatter in `htmlLanguageService.ts` needs JavaScript from `src/beautify`. `checkEscapedAmpersand` records the target from `findDocumentLinks` for an `href` with `&amp;` between parameters, while `checkPlainLink` uses one parameter. For nonempty targets, `linkTargetIsDecoded` requires a plain `&` in the first target and an unchanged `href` in the second. It also accepts the initial empty string, so an empty target can pass. A separate Node replay returned both expected targets after the patch.",
     trace:
       'State 1: <Initial predicate>\n/\\ escaped = ""\n/\\ plain = ""\n\nState 2: <checkEscapedAmpersand>\n/\\ escaped = "https://example.com/search?q=1&amp;page=2"\n/\\ plain = ""',
     states: 4,
@@ -249973,7 +250344,7 @@ const STUDIES_22: NpmStudy[] = [
     example:
       "When a calculator [raises a number to a power](https://github.com/rawify/Complex.js/blob/fe13869913d52939ba5fc23e39fb4b17835e47a9/README.md#L109-L111), it can use [`valueOf`](https://github.com/rawify/Complex.js/blob/fe13869913d52939ba5fc23e39fb4b17835e47a9/README.md#L191-L193) to recover a real result. Squaring −2 displays 4 but leaves a tiny imaginary component that prevents this conversion. [Issue 33](https://github.com/rawify/Complex.js/issues/33) reported the component and [pull request 57](https://github.com/rawify/Complex.js/pull/57) revisits it. The [shared source](https://github.com/rawify/Complex.js/blob/fe13869913d52939ba5fc23e39fb4b17835e47a9/src/complex.js#L449-L454) and the published ES module use the same power calculation.",
     cause:
-      "The shortcut for real powers handled only positive bases. For −2, the polar calculation took the sine of twice the floating-point approximation of π. The resulting imaginary part is about −9.8 × 10⁻¹⁶. The patch extends the real shortcut to finite negative real bases with integer exponents, keeping the imaginary part exactly zero.",
+      "The shortcut for real powers handled only positive bases. For −2, the polar calculation took the sine of twice the floating-point approximation of π. The resulting imaginary part is about −9.8 × 10⁻¹⁶. The patch extends the real shortcut to finite negative real bases with integer exponents, keeping the imaginary part exactly zero.\n\nThe patch updates `src/complex.js` and `dist/complex.mjs`. The model checks the ES module. Rebuild the CommonJS and browser bundles before publishing a release.",
     action: "squareNegative()",
     observation: "result",
     actual: "null",
@@ -251414,11 +251785,11 @@ index 047ddbb..be37919 100644
     project: "es-toolkit",
     title: "xorBy kept a value whose key appeared in two nonadjacent arrays",
     summary:
-      "In `es-toolkit/compat`, `xorBy([4], [6], [-4], Math.abs)` returned `[4, 6]` instead of `[6]`. Only the magnitude `6` occurs in exactly one array.",
+      "The es-toolkit maintainers fixed `xorBy` after version 1.54.0. In that release, `xorBy([4], [6], [-4], Math.abs)` returned `[4, 6]` instead of `[6]`. Only the magnitude `6` occurs in exactly one array.",
     example:
       "Three shifts record stock adjustments of +4, +6 and −4. The [compatibility guide](https://github.com/toss/es-toolkit/blob/d1d1a4e964e087425f386ea04ebebfc6e034c775/docs/compat/reference/array/xorBy.md#L11-L28) says to keep values whose transformed key occurs in exactly one array. Both +4 and −4 have magnitude 4. Moving the third shift next to the first removed the extra 4 from the result. The [earlier fix for a single array](https://github.com/toss/es-toolkit/pull/2098) covers a separate case.",
     cause:
-      "The code subtracts the intersections of neighboring arrays from the union. It misses keys shared only by nonadjacent arrays. The patch records the first value and array index for each key. It marks keys shared across arrays and returns the unshared values in encounter order.",
+      "In version 1.54.0, `xorBy` subtracts the intersections of neighboring arrays from the union. It misses keys shared only by nonadjacent arrays. The patch records where each key first appears and excludes keys shared across arrays.\n\nThe maintainers merged [the fix for nonadjacent arrays](https://github.com/toss/es-toolkit/pull/2290). The [updated implementation](https://github.com/toss/es-toolkit/blob/94e87240ab449f32db99c1533d95f1c6e574d67d/src/compat/array/xorBy.ts#L106-L134) returns `[6]` in both orders without the patch below.",
     action: "separated()",
     observation: "result",
     actual: "4,6",
@@ -252082,7 +252453,7 @@ const STUDIES_24: NpmStudy[] = [
     summary:
       "`arc()({innerRadius: -10, outerRadius: 20, startAngle: 0, endAngle: Math.PI / 2})` returned `M0,-20A20,20,0,0,1,20,0L-10,0Z`. It should have returned `M0,-20A20,20,0,0,1,20,0L0,0Z`.",
     example:
-      "During a donut chart transition, the inner radius dips ten pixels below zero. The [inner radius documentation](https://github.com/d3/d3/blob/04628441044a8259892ea722146872eb7c58a41e/docs/d3-shape/arc.md#L107) treats that value as zero. A quarter circle should close through the center. The closing line crosses the center and adds a wedge on the left.",
+      "During a donut chart transition, the inner radius dips ten pixels below zero. The [inner radius documentation](https://github.com/d3/d3/blob/04628441044a8259892ea722146872eb7c58a41e/docs/d3-shape/arc.md#L107) treats that value as zero. A quarter circle should close through the center. The closing line crosses the center and adds a wedge on the left. [The earlier D3 arc fix](https://github.com/d3/d3/commit/57a649965e04d3b68c4bd7abe9929d0b14be5ea2) already clamped negative radii when drawing the path. This proposal also clamps them when placing a label at the centroid.",
     cause:
       "The generator uses the signed radius to calculate the endpoint of the closing line and the midpoint for labels. The patch applies the documented minimum of zero to both radius accessors before computing the path or its centroid.",
     action: "negativeRadius()",
@@ -252393,21 +252764,75 @@ index b0ed47e..d85d239 100644
     example:
       "A label measuring 60 by 40 pixels fits beside a button measuring 120 by 32 pixels. Both centers sit at `y = 116`. The [limiter documentation](https://github.com/floating-ui/floating-ui/blob/799dfa3c01a50f6e777ea5bf543e5d9865f4cc9c/website/pages/docs/shift.mdx#L183-L190) says the limiter prevents detachment. Using the reference width to start limiting earlier, as in the [positive offset example](https://github.com/floating-ui/floating-ui/blob/799dfa3c01a50f6e777ea5bf543e5d9865f4cc9c/website/pages/docs/shift.mdx#L276-L302), moves the label entirely below the button even though it fits on screen.",
     cause:
-      "For a label on the right, the limiter acts along the vertical axis. An offset of 120 raises the minimum to 180 and lowers the maximum to 12. The first comparison moves the label to 180. When the limits cross, the patch uses the coordinate where they meet, `y = 96`, keeping the centers aligned.",
+      "For a label to the right of the button, the limiter adjusts the vertical position. An offset of 120 raises the minimum to 180 and lowers the maximum to 12. The first comparison moves the label to 180, leaving a gap of 48 pixels.\n\nWhen the limits cross, the proposed fix falls back to the default attachment limits. It keeps the position chosen by `shift` if the label already touches the button. Centering the label would hide the top 20 pixels of a 100-pixel label beside a 60-pixel button at the top of the screen.",
     action: "byReferenceWidth()",
     observation: "result",
     actual: "48",
     expected: "0",
-    invariant: "labelTouchesButton",
+    invariant: "visibleAndAttached",
     property:
-      "Both actions call `limitShift` and apply the returned limiter to a centered label. `byReferenceWidth` uses the documented callback and `fivePixels` uses a smaller positive offset. `labelTouchesButton` requires a vertical gap of zero.",
+      "`byReferenceWidth` and `fivePixels` apply the limiter to a centered label with offsets of 120 and 5 pixels. In `topEdge`, the label starts at the top of the viewport after [the shift middleware](https://github.com/floating-ui/floating-ui/blob/799dfa3c01a50f6e777ea5bf543e5d9865f4cc9c/website/pages/docs/shift.mdx#L54-L61) moves it into view. `scrolledButton` moves the button 10 pixels above the viewport while the label still fits. `visibleAndAttached` requires zero pixels of vertical separation and zero pixels outside the viewport.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <byReferenceWidth>\n/\\ tested = TRUE\n/\\ result = "48"\n/\\ expected = "0"',
     states: 2,
-    model:
-      'import { limitShift, detectOverflow } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nfunction place(byWidth: boolean) {\n  const reference = { x: 100, y: 100, width: 120, height: 32 };\n  const floating = { x: 0, y: 0, width: 60, height: 40 };\n  const rects = { reference, floating };\n  const platform = {\n    getElementRects: ({ reference, floating }) => ({ reference, floating }),\n    getClippingRect: () => ({ x: 0, y: 0, width: 640, height: 480 }),\n    getDimensions: ({ width, height }) => ({ width, height }),\n    detectOverflow\n  };\n  const x = reference.x + reference.width;\n  const y = reference.y + (reference.height - floating.height) / 2;\n  const limiter = limitShift({\n    offset: byWidth ? ({ rects }) => rects.reference.width : 5\n  });\n  const box = limiter.fn({\n    x, y, rects, elements: rects, platform, middlewareData: {},\n    initialPlacement: "right", placement: "right", strategy: "absolute"\n  });\n  tested = true;\n  result = String(Math.max(0, box.y - reference.y - reference.height,\n    reference.y - box.y - floating.height));\n  expected = "0";\n}\n\nexport const byReferenceWidth = () => place(true);\nexport const fivePixels = () => place(false);\nexport const labelTouchesButton = () => !tested || result === expected;\n',
-    patch:
-      "diff --git a/packages/core/src/middleware/shift.ts b/packages/core/src/middleware/shift.ts\nindex e55b37e..245c2e7 100644\n--- a/packages/core/src/middleware/shift.ts\n+++ b/packages/core/src/middleware/shift.ts\n@@ -171,7 +171,12 @@ export const limitShift = (\n       const limitMax =\n         rects.reference[mainAxis] + rects.reference[len] - mainAxisOffset;\n \n-      if (mainAxisCoord < limitMin) {\n+      if (limitMin > limitMax) {\n+        // The requested limits cross. Stop at the center before they reverse.\n+        mainAxisCoord =\n+          rects.reference[mainAxis] +\n+          (rects.reference[len] - rects.floating[len]) / 2;\n+      } else if (mainAxisCoord < limitMin) {\n         mainAxisCoord = limitMin;\n       } else if (mainAxisCoord > limitMax) {\n         mainAxisCoord = limitMax;\n",
+    model: `import { limitShift, detectOverflow } from "./module.js";
+
+let tested = false;
+let result = "";
+let expected = "";
+
+function place(byWidth: boolean, atTop = false, scrolled = false) {
+  const reference = { x: 100, y: scrolled ? -10 : atTop ? 0 : 100, width: 120, height: atTop ? 60 : 32 };
+  const floating = { x: 0, y: 0, width: 60, height: atTop ? 100 : 40 };
+  const rects = { reference, floating };
+  const platform = {
+    getElementRects: ({ reference, floating }) => ({ reference, floating }),
+    getClippingRect: () => ({ x: 0, y: 0, width: 640, height: 480 }),
+    getDimensions: ({ width, height }) => ({ width, height }),
+    detectOverflow
+  };
+  const x = reference.x + reference.width;
+  const y = atTop ? 0 : reference.y + (reference.height - floating.height) / 2;
+  const limiter = limitShift({
+    offset: byWidth ? ({ rects }) => rects.reference.width : 5
+  });
+  const box = limiter.fn({
+    x, y, rects, elements: rects, platform, middlewareData: {},
+    initialPlacement: "right", placement: "right", strategy: "absolute"
+  });
+  tested = true;
+  result = String(Math.max(0, box.y - reference.y - reference.height,
+    reference.y - box.y - floating.height, -box.y, box.y + floating.height - 480));
+  expected = "0";
+}
+
+export const byReferenceWidth = () => place(true);
+export const fivePixels = () => place(false);
+export const topEdge = () => place(true, true);
+export const scrolledButton = () => place(true, true, true);
+export const visibleAndAttached = () => !tested || result === expected;
+`,
+    patch: `diff --git a/packages/core/src/middleware/shift.ts b/packages/core/src/middleware/shift.ts
+index e55b37e..8ef6785 100644
+--- a/packages/core/src/middleware/shift.ts
++++ b/packages/core/src/middleware/shift.ts
+@@ -171,7 +171,14 @@ export const limitShift = (
+       const limitMax =
+         rects.reference[mainAxis] + rects.reference[len] - mainAxisOffset;
+\x20
+-      if (mainAxisCoord < limitMin) {
++      if (limitMin > limitMax) {
++        // The requested offset cannot fit. Limit only enough to prevent a gap.
++        mainAxisCoord = clamp(
++          rects.reference[mainAxis] - rects.floating[len],
++          mainAxisCoord,
++          rects.reference[mainAxis] + rects.reference[len],
++        );
++      } else if (mainAxisCoord < limitMin) {
+         mainAxisCoord = limitMin;
+       } else if (mainAxisCoord > limitMax) {
+         mainAxisCoord = limitMax;
+`,
   },
   {
     name: "@formulajs/formulajs",
@@ -253997,7 +254422,7 @@ const STUDIES_26: NpmStudy[] = [
     example:
       "A receipt from Monday, December 27 is five days old on January 1. The [relative date table](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatRelative/index.ts#L28-L44) puts it in the past, but [the Egyptian Arabic example](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/ar-EG/snapshot.md#L496-L507) says `اللي جاي`, meaning the coming one. [A university reference on Egyptian Arabic](https://acikerisim.erbakan.edu.tr/server/api/core/bitstreams/5b86aa20-e9d0-4859-978b-a93059da9df6/content#page=75) contrasts `اللي جاي` for upcoming periods with `اللي فات` for past periods. [The original locale PR](https://github.com/date-fns/date-fns/pull/2699/files) already contained this mismatch.",
     cause:
-      "The Egyptian Arabic `lastWeek` template describes a coming day. The patch uses `اللي فات` for a past Monday. [Friday takes a feminine form](https://dreamarabicacademy.com/days-of-the-week-in-egyptian-arabic/) when the calendar shows the weekday alone. The patch uses [`الجمعة اللي فاتت` for last Friday](https://cleolingo.com/past-tense-verbs-egyptian-arabic-1-10/) and leaves future dates and times unchanged.",
+      "The Egyptian Arabic `lastWeek` template describes a coming day. The patch uses `اللي فات` for a past Monday. [Friday takes a feminine form](https://dreamarabicacademy.com/days-of-the-week-in-egyptian-arabic/) when the calendar shows the weekday alone. The patch uses [`الجمعة اللي فاتت` for last Friday](https://cleolingo.com/past-tense-verbs-egyptian-arabic-1-10/) and leaves future dates and times unchanged.\n\nThe patch changes the formatter. The Egyptian Arabic snapshot still contains the previous wording and needs to be regenerated.",
     action: "previousMonday()",
     observation: "result",
     actual:
@@ -258686,7 +259111,7 @@ const STUDIES_32: NpmStudy[] = [
     example:
       "A stroke spanning two radians rises to height 2 before turning down. Its [bounding rectangle](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom/src/bounds.ts#L56-L67) must include that peak. The [arc implementation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-arc/src/bounds.ts#L32-L47) checks multiples of π/2 within the sweep but misses π/2 in this case. [Issue 101](https://github.com/thi-ng/umbrella/issues/101) concerned inconsistent direction flags, while this call takes the angle range directly.",
     cause:
-      "The loop rounds the end angle to the nearest multiple of π/2 and stops before checking it. For an end angle of 2 radians, that skips the peak at π/2. The patch checks every multiple of π/2 strictly between the endpoints, which the function already includes.\n\nThe extra samples cost time when the arc crosses a peak that the loop used to miss. In two runs of 24 rounds, a mix of elliptical arcs took 9.3% and 4.8% more CPU time. These are median changes against two unmodified copies in Node 26.15.1.",
+      "The loop rounds the end angle to the nearest multiple of π/2 and stops before checking it. For an end angle of 2 radians, that skips the peak at π/2.\n\nThe patch keeps both endpoints and checks where each coordinate reaches its maximum and minimum. For this circle, the y coordinate is `2 sin(t)`. Its maximum falls inside the sweep at π/2. For a rotated ellipse, the patch uses the rotation and both radii to find those angles.\n\nThe patch computes the rotation once and checks at most four interior angles, even for several turns. As before, an endpoint calculation can overflow near `Number.MAX_VALUE`.\n\nThe model checks the y coordinate on two unrotated arcs. In two runs of 32 rounds in Node 26.15.1, a mix of unrotated arcs used about 52% less CPU time. Rotated arcs used 24% to 26% less. Each run compared the patch with two copies of the original.",
     action: "shortSweep()",
     observation: "result",
     actual: "1.8185948536513634",
@@ -258699,8 +259124,97 @@ const STUDIES_32: NpmStudy[] = [
     states: 2,
     model:
       'import { bounds } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const shortSweep = () => {\n  tested = true;\n  result = String(bounds([0,0], [2,2], 0, 0, 2)[1][1]);\n  expected = "2";\n};\n\nexport const halfCircle = () => {\n  tested = true;\n  result = String(bounds([0,0], [2,2], 0, 0, Math.PI)[1][1]);\n  expected = "2";\n};\n\nexport const topIncludesPeak = () => !tested || result === expected;\n',
-    patch:
-      'diff --git a/packages/geom-arc/src/bounds.ts b/packages/geom-arc/src/bounds.ts\nindex 5ede418..a2695c7 100644\n--- a/packages/geom-arc/src/bounds.ts\n+++ b/packages/geom-arc/src/bounds.ts\n@@ -1,7 +1,5 @@\n // SPDX-License-Identifier: Apache-2.0\n import { HALF_PI } from "@thi.ng/math/api";\n-import { inRange } from "@thi.ng/math/interval";\n-import { roundTo } from "@thi.ng/math/prec";\n import {\n \tMAX2,\n \tMIN2,\n@@ -38,11 +36,11 @@ export const bounds = (\n \t}\n \t// include multiples of π/2 within [start,end] interval\n \tfor (\n-\t\tlet i = roundTo(start, HALF_PI), j = roundTo(end, HALF_PI);\n-\t\ti < j;\n+\t\tlet i = (Math.floor(start / HALF_PI) + 1) * HALF_PI;\n+\t\ti < end;\n \t\ti += HALF_PI\n \t) {\n-\t\tinRange(i, start, end) && update(i);\n+\t\tupdate(i);\n \t}\n \treturn [min, max];\n };\n',
+    patch: `diff --git a/packages/geom-arc/src/bounds.ts b/packages/geom-arc/src/bounds.ts
+--- a/packages/geom-arc/src/bounds.ts
++++ b/packages/geom-arc/src/bounds.ts
+@@ -1,18 +1,6 @@
+ // SPDX-License-Identifier: Apache-2.0
+-import { HALF_PI } from "@thi.ng/math/api";
+-import { inRange } from "@thi.ng/math/interval";
+-import { roundTo } from "@thi.ng/math/prec";
+-import {
+-	MAX2,
+-	MIN2,
+-	type ReadonlyVec,
+-	type Vec,
+-	type VecPair,
+-} from "@thi.ng/vectors/api";
+-import { max2 } from "@thi.ng/vectors/max";
+-import { min2 } from "@thi.ng/vectors/min";
+-import { set2 } from "@thi.ng/vectors/set";
+-import { pointAtTheta } from "./point-at.js";
++import { HALF_PI, PI, TAU } from "@thi.ng/math/api";
++import type { ReadonlyVec, VecPair } from "@thi.ng/vectors/api";
+\x20
+ export const bounds = (
+\x20	pos: ReadonlyVec,
+@@ -21,28 +9,49 @@
+\x20	start: number,
+\x20	end: number
+ ): VecPair => {
+-	const min = set2([], MAX2);
+-	const max = set2([], MIN2);
+-	const p: Vec = [];
+-	const update = (theta: number) => {
+-		pointAtTheta(pos, r, axis, theta, p);
+-		min2(null, min, p);
+-		max2(null, max, p);
++	const c = Math.cos(axis);
++	const s = Math.sin(axis);
++	// Reuse the rotation, preserving the order of operations in pointAtTheta.
++	const point = (theta: number) => {
++		const x = Math.cos(theta) * r[0];
++		const y = Math.sin(theta) * r[1];
++		return [x * c - y * s + pos[0], x * s + y * c + pos[1]];
+\x20	};
+-	update(start);
+-	update(end);
++	const a = point(start);
++	const b = point(end);
++	const min = [Math.min(a[0], b[0]), Math.min(a[1], b[1])];
++	const max = [Math.max(a[0], b[0]), Math.max(a[1], b[1])];
+\x20	if (start > end) {
+\x20		const t = start;
+\x20		start = end;
+\x20		end = t;
+\x20	}
+-	// include multiples of π/2 within [start,end] interval
+-	for (
+-		let i = roundTo(start, HALF_PI), j = roundTo(end, HALF_PI);
+-		i < j;
+-		i += HALF_PI
+-	) {
+-		inRange(i, start, end) && update(i);
++	const sweep = end - start;
++	if (sweep > 0) {
++		// Reduce the offset without losing the phase of large angles.
++		if (Math.abs(start) > TAU) {
++			start = Math.atan2(Math.sin(start), Math.cos(start));
++		}
++		const contains = (theta: number) => {
++			const d = (theta - start) % TAU;
++			return (d < 0 ? d + TAU : d) <= sweep;
++		};
++		const extrema = (i: number, theta: number, radius: number) => {
++			if (contains(theta)) max[i] = Math.max(max[i], pos[i] + radius);
++			if (contains(theta + PI)) min[i] = Math.min(min[i], pos[i] - radius);
++		};
++		if (axis === 0 && r[0] > 0 && r[1] > 0) {
++			extrema(0, 0, r[0]);
++			extrema(1, HALF_PI, r[1]);
++		} else {
++			// Rounding in hypot can overflow even when both radii are finite.
++			const limit = Math.max(Math.abs(r[0]), Math.abs(r[1]));
++			// x cos(t) + y sin(t) peaks at atan2(y, x).
++			const project = (i: number, x: number, y: number) =>
++				extrema(i, Math.atan2(y, x), Math.min(limit, Math.hypot(x, y)));
++			project(0, r[0] * c, -r[1] * s);
++			project(1, r[0] * s, r[1] * c);
++		}
+\x20	}
+\x20	return [min, max];
+ };
+`,
   },
   {
     name: "@thi.ng/geom-arc",
@@ -264820,7 +265334,7 @@ const STUDIES_44: NpmStudy[] = [
     example:
       "A German receipt needs to show both zero cents and a custom currency code. The [display function](https://github.com/cchanxzy/react-currency-input-field/blob/98fd3277886076b6c511613a59be1f094aa65164/README.md#L260-L285) has tests for [keeping zero cents](https://github.com/cchanxzy/react-currency-input-field/blob/98fd3277886076b6c511613a59be1f094aa65164/src/components/utils/__tests__/formatValue.spec.ts#L405-L421) and [replacing the currency suffix](https://github.com/cchanxzy/react-currency-input-field/blob/98fd3277886076b6c511613a59be1f094aa65164/src/components/utils/__tests__/formatValue.spec.ts#L556-L574). [PR #126](https://github.com/cchanxzy/react-currency-input-field/pull/126) introduced custom suffixes. The maintainer's [draft PR #452](https://github.com/cchanxzy/react-currency-input-field/pull/452) includes a fix and a test for trailing zero decimals with a custom suffix.",
     cause:
-      "With a custom suffix, `formatValue` restored zero cents after the currency symbol. It also mistook the grouping dot in `1.234` for the suffix. The patch uses `formatToParts` to identify the currency, as the [currency formatting rules](https://github.com/cchanxzy/react-currency-input-field/blob/98fd3277886076b6c511613a59be1f094aa65164/docs/CURRENCY_BEHAVIOR.md#L45-L51) specify. In standard notation, it keeps the input's decimal places when you supply `decimalSeparator` without `decimalScale`. It adds the suffix after the full amount, including any exponent.",
+      "With a custom suffix, `formatValue` restored zero cents after the currency symbol. It also mistook the grouping dot in `1.234` for the suffix. The patch uses `formatToParts` to identify the currency, as the [currency formatting rules](https://github.com/cchanxzy/react-currency-input-field/blob/98fd3277886076b6c511613a59be1f094aa65164/docs/CURRENCY_BEHAVIOR.md#L45-L51) specify. In standard notation, it keeps the input's decimal places when you supply `decimalSeparator` without `decimalScale`. It adds the suffix after the full amount, including any exponent.\n\nThe package excludes percent, unit and compact styles from its currency rules. The patch can repeat a unit in those modes. For example, a custom ` kg` suffix with the kilogram unit produces `12 kg kg` in `en-US`.",
     action: "preserveCents()",
     observation: "result",
     actual: "12 EUR,00",
@@ -269246,23 +269760,83 @@ const STUDIES_52: NpmStudy[] = [
     summary:
       'Node `a` is isolated, and edge `bc` joins `b` to `c`. `cy.elements().componentsOf(cy.$("#a, #bc")).length` returned `1`. The selection spans two components.',
     example:
-      "A diagram editor highlights each component touched by a selection. Selecting a standalone node and a line elsewhere highlights only the standalone node. The [componentsOf documentation](https://github.com/cytoscape/cytoscape.js/blob/d954c71a97d9104a04145a0060fbe36d85d24a78/documentation/docmaker.json#L2927-L2931) calls for the components containing the passed elements. Selecting the line's source along with the standalone node returns both components.",
+      "A diagram editor highlights each component touched by a selection. Selecting a standalone node and a line elsewhere highlights only the standalone node. The model passes the selection as a collection of elements from the subgraph being searched. The [componentsOf documentation](https://github.com/cytoscape/cytoscape.js/blob/d954c71a97d9104a04145a0060fbe36d85d24a78/documentation/docmaker.json#L2927-L2931) calls for an array of the components that contain the selected elements. Selecting the line's source along with the standalone node returns both components.",
     cause:
-      "The search starts from selected nodes and uses edge sources only when the selection contains no nodes. The patch adds one endpoint for each selected edge if the edge and both endpoints belong to the calling collection. The existing traversal visits each connected group once.",
+      "The search starts from selected nodes and uses edge sources only when the selection contains no nodes. The patch adds one endpoint for each selected edge if the edge and both endpoints belong to the calling collection. The existing traversal visits each connected group once.\n\nWhen the selection has no starting node, the search returns the empty array it already created. Returning a Cytoscape collection here would make `[].concat(result)` add one item even though the search found no components.",
     action: "selectNodeAndEdge()",
     observation: "result",
     actual: "1",
     expected: "2",
-    invariant: "bothComponentsFound",
+    invariant: "returnsExpectedComponents",
     property:
-      "`selectNodeAndEdge` selects `a` and `bc`. `selectTwoNodes` selects `a` and `b`. `bothComponentsFound` requires two components for both selections.",
+      "`selectNodeAndEdge` selects node `a` and edge `bc`. `selectTwoNodes` selects nodes `a` and `b`. Both selections span two components. `selectIncompleteEdge` selects edge `bc` in a collection that omits node `c`. No component in that collection contains the edge. `returnsExpectedComponents` checks that each result is an array with the expected length.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <selectNodeAndEdge>\n/\\ tested = TRUE\n/\\ result = "1"\n/\\ expected = "2"',
-    states: 2,
-    model:
-      'const output = console;\nObject.defineProperty(globalThis, "console", {\n  value: { log: output.log, warn: output.warn, error: output.error },\n  writable: true,\n  configurable: true\n});\nconst cytoscape = (await import("./module.js")).default;\nglobalThis.console = output;\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nconst measure = (selector) => {\n  const cy = cytoscape({ headless: true, elements: [\n    { data: { id: "a" } },\n    { data: { id: "b" } },\n    { data: { id: "c" } },\n    { data: { id: "bc", source: "b", target: "c" } }\n  ] });\n  tested = true;\n  result = String(cy.elements().componentsOf(cy.$(selector)).length);\n  expected = "2";\n};\n\nexport const selectNodeAndEdge = () => measure("#a, #bc");\nexport const selectTwoNodes = () => measure("#a, #b");\n\nexport const bothComponentsFound = () => !tested || result === expected;\n',
-    patch:
-      "diff --git a/src/collection/traversing.mjs b/src/collection/traversing.mjs\nindex 5926702..0a7e331 100644\n--- a/src/collection/traversing.mjs\n+++ b/src/collection/traversing.mjs\n@@ -374,8 +374,14 @@ util.extend( elesfn, {\n     let unvisited = root == null ? self.nodes() : root.nodes();\n     let components = [];\n \n-    if( root != null && unvisited.empty() ){ // root may contain only edges\n-      unvisited = root.sources(); // doesn't matter which node to use (undirected), so just use the source sides\n+    if( root != null && unvisited.length < root.length ){\n+      // One endpoint per root edge suffices, even when nodes are also selected.\n+      root.forEach( edge => {\n+        if( edge.isEdge() && self.hasElementWithId( edge.id() ) &&\n+            self.hasElementWithId( edge.source().id() ) && self.hasElementWithId( edge.target().id() ) ){\n+          unvisited.merge( edge.source() );\n+        }\n+      } );\n     }\n \n     let visitInComponent = ( node, component ) => {\n",
+    states: 3,
+    model: `const output = console;
+Object.defineProperty(globalThis, "console", {
+  value: { log: output.log, warn: output.warn, error: output.error },
+  writable: true,
+  configurable: true
+});
+const cytoscape = (await import("./module.js")).default;
+globalThis.console = output;
+
+let tested = false;
+let result = "";
+let expected = "";
+
+const measure = (selector, filtered) => {
+  const cy = cytoscape({ headless: true, elements: [
+    { data: { id: "a" } },
+    { data: { id: "b" } },
+    { data: { id: "c" } },
+    { data: { id: "bc", source: "b", target: "c" } }
+  ] });
+  tested = true;
+  const scope = filtered ? cy.$("#b, #bc") : cy.elements();
+  const components = scope.componentsOf(cy.$(selector));
+  result = Array.isArray(components) ? String(components.length) : "not an array";
+  expected = filtered ? "0" : "2";
+};
+
+export const selectNodeAndEdge = () => measure("#a, #bc", false);
+export const selectTwoNodes = () => measure("#a, #b", false);
+export const selectIncompleteEdge = () => measure("#bc", true);
+
+export const returnsExpectedComponents = () => !tested || result === expected;
+`,
+    patch: `diff --git a/src/collection/traversing.mjs b/src/collection/traversing.mjs
+index 5926702..39e5eba 100644
+--- a/src/collection/traversing.mjs
++++ b/src/collection/traversing.mjs
+@@ -374,8 +374,14 @@ util.extend( elesfn, {
+     let unvisited = root == null ? self.nodes() : root.nodes();
+     let components = [];
+\x20
+-    if( root != null && unvisited.empty() ){ // root may contain only edges
+-      unvisited = root.sources(); // doesn't matter which node to use (undirected), so just use the source sides
++    if( root != null && unvisited.length < root.length ){
++      // One endpoint per root edge suffices, even when nodes are also selected.
++      root.forEach( edge => {
++        if( edge.isEdge() && self.hasElementWithId( edge.id() ) &&
++            self.hasElementWithId( edge.source().id() ) && self.hasElementWithId( edge.target().id() ) ){
++          unvisited.merge( edge.source() );
++        }
++      } );
+     }
+\x20
+     let visitInComponent = ( node, component ) => {
+@@ -384,7 +390,7 @@ util.extend( elesfn, {
+       component.merge( node );
+     };
+\x20
+-    if( unvisited.empty() ){ return self.spawn(); }
++    if( unvisited.empty() ){ return components; }
+\x20
+     do { // each iteration yields a component
+       let cmpt = cy.collection();
+`,
   },
   {
     name: "cytoscape",
@@ -270515,7 +271089,7 @@ index e9f42c8..031b573 100644
     summary:
       "`binarySearchArray([0, 1, 2, 3, 4, 4, 4, 5, 5, 5], 5)` returned `-1`. The documented last index is `9`.",
     example:
-      "A worksheet groups quantities using ascending thresholds. A quantity at or beyond the last threshold belongs in the final group. The [binarySearchArray examples](https://github.com/dream-num/univer/blob/fbd23961232b6704a14c4ff91ab567f20d89023e/packages/core/src/shared/array-search.ts#L62-L71) use this exact array and specify its last index for both 5 and 8. The [shared API](https://github.com/dream-num/univer/blob/fbd23961232b6704a14c4ff91ab567f20d89023e/packages/core/src/shared/index.ts#L17-L19) exports the function.",
+      "A worksheet groups quantities using ascending thresholds. A quantity at or beyond the last threshold belongs in the final group. The [binarySearchArray examples](https://github.com/dream-num/univer/blob/fbd23961232b6704a14c4ff91ab567f20d89023e/packages/core/src/shared/array-search.ts#L62-L71) use this exact array and specify its last index for both 5 and 8. The [shared API](https://github.com/dream-num/univer/blob/fbd23961232b6704a14c4ff91ab567f20d89023e/packages/core/src/shared/index.ts#L17-L19) exports the function. [The search refactor](https://github.com/dream-num/univer/pull/3883) added these examples and moved the internal search to a separate helper, `binSearchFirstGreaterThanTarget`. That helper already returns the last index in this case. The example here calls the older export directly.",
     cause:
       "The loop looks for the index of the first value greater than the target. When no value qualifies, the function returns `-1`. The patch returns the last index instead, which is still `-1` for an empty array.",
     action: "maximumTarget()",
@@ -277461,6 +278035,73 @@ const STUDIES_61: NpmStudy[] = [
   },
 ];
 
+const STUDIES_62: NpmStudy[] = [
+  {
+    name: "date-holidays-parser",
+    dependencies: ["caldate@3.0.0", "deepmerge@4.3.1"],
+    bundle: "browser",
+    entry: "src/index.js",
+    version: "4.0.1",
+    slug: "date-holidays-parser-removed-rule-still-listed",
+    file: "src/Holidays.js",
+    line: 293,
+    project: "date-holidays-parser",
+    title: "getRules listed a holiday rule after its removal",
+    summary:
+      'A calendar had two rules for Christmas Eve and Christmas Day. After `calendar.unsetRule("12-24")`, `calendar.getRules().map(day => day.rule)` returned `["12-24", "12-25"]` instead of `["12-25"]`.',
+    example:
+      'A company calendar lists Christmas Eve and Christmas Day. When the company drops Christmas Eve, a settings page using [getRules()](https://github.com/commenthol/date-holidays-parser/blob/947b87afe9faa28b245d07c29bbbea5b0cc2afdc/src/Holidays.js#L288-L307) still displays a row for December 24 with no name or type. The [removal method](https://github.com/commenthol/date-holidays-parser/blob/947b87afe9faa28b245d07c29bbbea5b0cc2afdc/src/Holidays.js#L279-L286) calls [setHoliday with false](https://github.com/commenthol/date-holidays-parser/blob/947b87afe9faa28b245d07c29bbbea5b0cc2afdc/src/Holidays.js#L111-L126), which removes the rule. Looking up December 24 with `getRule("12-24")` returns `undefined`.',
+    cause:
+      "The calendar stores `false` under a removed rule's key. `getRules()` converts every entry to a holiday rule. Spreading `false` copies no properties, so only the rule key survives. The patch uses `getRule()` for each key and appends only the rules it returns. This preserves the order of the remaining rules.\n\n[The original API change](https://github.com/commenthol/date-holidays-parser/pull/31) introduced both ways of reading rules. The [Thanksgiving tests](https://github.com/commenthol/date-holidays-parser/blob/947b87afe9faa28b245d07c29bbbea5b0cc2afdc/test/Holidays.mocha.js#L681-L703) expect both to return the same details. An [earlier fix](https://github.com/commenthol/date-holidays-parser/pull/61) addressed an exception in `isHoliday()` after removal.",
+    action: "removeChristmasEve()",
+    observation: "listed",
+    actual: "12-24,12-25",
+    expected: "12-25",
+    invariant: "availableRules",
+    property:
+      '`removeChristmasEve` and `keepBoth` add the same two dates. Only the first action removes Christmas Eve. Both actions store the rule keys from `getRules()` as a comma-separated string. `availableRules` requires `"12-25"` after removal and `"12-24,12-25"` when both remain.',
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ listed = ""\n/\\ expected = ""\n\nState 2: <removeChristmasEve>\n/\\ tested = TRUE\n/\\ listed = "12-24,12-25"\n/\\ expected = "12-25"',
+    states: 3,
+    model:
+      'import Holidays from "./module.js";\n\nlet tested = false;\nlet listed = "";\nlet expected = "";\n\nexport const removeChristmasEve = () => {\n  const calendar = new Holidays({ holidays: { US: { langs: ["en"], days: {} } } }, "US");\n  calendar.setHoliday("12-24", "Christmas Eve");\n  calendar.setHoliday("12-25", "Christmas Day");\n  calendar.unsetRule("12-24");\n  tested = true;\n  listed = calendar.getRules().map(day => day.rule).join(",");\n  expected = "12-25";\n};\n\nexport const keepBoth = () => {\n  const calendar = new Holidays({ holidays: { US: { langs: ["en"], days: {} } } }, "US");\n  calendar.setHoliday("12-24", "Christmas Eve");\n  calendar.setHoliday("12-25", "Christmas Day");\n  tested = true;\n  listed = calendar.getRules().map(day => day.rule).join(",");\n  expected = "12-24,12-25";\n};\n\nexport const availableRules = () => !tested || listed === expected;\n',
+    patch:
+      "diff --git a/src/Holidays.js b/src/Holidays.js\nindex aa1cebe..9abefca 100644\n--- a/src/Holidays.js\n+++ b/src/Holidays.js\n@@ -290,9 +290,12 @@ export class Holidays {\n    * @returns {HolidayRule[]}\n    */\n   getRules() {\n-    return Object.entries(this.holidays).map(([ruleStr, obj]) => {\n-      return new HolidayRule({ ...obj, rule: ruleStr })\n-    })\n+    const rules = []\n+    for (const key of Object.keys(this.holidays)) {\n+      const rule = this.getRule(key)\n+      if (rule) rules.push(rule)\n+    }\n+    return rules\n   }\n \n   /**\n",
+  },
+];
+
+const STUDIES_63: NpmStudy[] = [
+  {
+    name: "path-intersection",
+    version: "4.2.1",
+    slug: "path-intersection-plus-sign-dropped-line",
+    file: "intersect.js",
+    line: 23,
+    project: "path-intersection",
+    title: "A leading plus sign hid an SVG line crossing",
+    summary:
+      '`intersect("M0,20h+40", "M20,0V40", true)` returned `0` instead of `1`. The two lines cross at `(20, 20)`.',
+    example:
+      "A diagram exporter writes a positive horizontal offset as `h+40`. The [SVG path grammar](https://www.w3.org/TR/SVG11/paths.html#PathDataBNF) allows a plus or minus sign before a coordinate. Both `h+40` and `h40` draw a line from `(0, 20)` to `(40, 20)` here. The [intersection API](https://github.com/bpmn-io/path-intersection/blob/ffd3e4da6c1a3474d80b8c6be9eb1d30c7b00754/intersect.d.ts#L2-L16) counts crossings with a vertical line at `x = 20`. With the plus sign, [parsePath](https://github.com/bpmn-io/path-intersection/blob/ffd3e4da6c1a3474d80b8c6be9eb1d30c7b00754/intersect.d.ts#L44-L68) returned only the initial move. The [scientific notation fix](https://github.com/bpmn-io/path-intersection/pull/19) addressed exponents.",
+    cause:
+      "The pattern that reads each command accepts a leading minus but skips the command's arguments at a leading plus. The horizontal segment disappears before the intersection calculation. The patch accepts either sign at the start of numbers in the command, coordinate and arc patterns. The arc flag rules stay the same.",
+    action: "signedDistance()",
+    observation: "result",
+    actual: 0,
+    expected: 1,
+    invariant: "crossesOnce",
+    property:
+      "`signedDistance` and `unsignedDistance` count the crossings of the same two lines. Only the first action writes the horizontal offset with a plus sign. Each stores the returned count. `crossesOnce` requires that count to equal one.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = -1\n\nState 2: <signedDistance>\n/\\ tested = TRUE\n/\\ result = 0",
+    states: 2,
+    model:
+      'import intersect from "./package/intersect.js";\n\nlet tested = false;\nlet result = -1;\n\nexport const signedDistance = () => {\n  tested = true;\n  result = intersect("M0,20h+40", "M20,0V40", true);\n};\n\nexport const unsignedDistance = () => {\n  tested = true;\n  result = intersect("M0,20h40", "M20,0V40", true);\n};\n\nexport const crossesOnce = () => !tested || result === 1;\n',
+    patch:
+      "diff --git a/intersect.js b/intersect.js\nindex 12eaf4c..6a5846d 100644\n--- a/intersect.js\n+++ b/intersect.js\n@@ -20,13 +20,13 @@ var p2s = /,?([a-z]),?/gi,\n     mmax = math.max,\n     pow = math.pow,\n     abs = math.abs,\n-    pathCommand = /([a-z])[\\s,]*((-?\\d*\\.?\\d*(?:e[-+]?\\d+)?[\\s]*,?[\\s]*)+)/ig,\n-    pathValues = /(-?\\d*\\.?\\d*(?:e[-+]?\\d+)?)[\\s]*,?[\\s]*/ig,\n+    pathCommand = /([a-z])[\\s,]*(([-+]?\\d*\\.?\\d*(?:e[-+]?\\d+)?[\\s]*,?[\\s]*)+)/ig,\n+    pathValues = /([-+]?\\d*\\.?\\d*(?:e[-+]?\\d+)?)[\\s]*,?[\\s]*/ig,\n \n     // arc parameters: flags are single digits and may adjoin numbers\n     // (`A 5 5 0 10 10 10` ≡ `A 5 5 0 1 0 10 10`);\n     // numbers match greedily (atomically), mirroring reference SVG parsers\n-    arcNumber = '-?(?:\\\\d+\\\\.?\\\\d*|\\\\.\\\\d+)(?:[eE][-+]?\\\\d+)?',\n+    arcNumber = '[-+]?(?:\\\\d+\\\\.?\\\\d*|\\\\.\\\\d+)(?:[eE][-+]?\\\\d+)?',\n     arcSeparator = '[\\\\s]*,?[\\\\s]*',\n     arcValues = new RegExp(\n       '(?=(' + arcNumber + '))\\\\1' + arcSeparator +\n",
+  },
+];
+
 export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_1,
   ...STUDIES_2,
@@ -277523,6 +278164,8 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_59,
   ...STUDIES_60,
   ...STUDIES_61,
+  ...STUDIES_62,
+  ...STUDIES_63,
   {
     name: "iconv-lite",
     version: "0.7.3",

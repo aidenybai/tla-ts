@@ -635,6 +635,35 @@ registerHooks({
     });
   });
 
+  it("passes no constructed value that reads fewer names than its parameter's in type argument holds", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "reader.ts"),
+      `export interface Reader<in Name extends string> {
+  readonly read: (name: Name) => number;
+}
+const readA = (name: "a") => {
+  if (name !== "a") throw new TypeError("Only a can be read");
+  return 1;
+};
+export const newReaderOfA = (): Reader<"a"> => ({ read: readA });
+let total = 0;
+export const readB = (reader: Reader<"a" | "b">) => {
+  total = reader.read("b");
+};
+export const isSmall = () => total < 2;
+`,
+    );
+    writeFileSync(
+      join(directory, "run.mjs"),
+      'import { isSmall, readB } from "./reader.ts";\nreadB({ read: () => 2 });\nconsole.log(isSmall());\n',
+    );
+    expect(runNode(directory, "run.mjs").stdout).toBe("false\n");
+    const result = runCli(directory, ["reader.ts"]);
+    expect(result.stdout).toContain("Error: Invariant isSmall is violated.");
+    expect(result.status).toBe(12);
+  });
+
   describe("names the bound variables of a domain it found before as it named them the first time", () => {
     const getModel = (last: number) =>
       `export const pick = <E extends readonly (0 | 1)[]>(elements: E) => elements.length;\nexport const take = <F extends readonly (0 | 1)[]>(items: F) => {\n  if (items.length === ${last}) throw new Error("take");\n  return items.length;\n};\n`;
@@ -1602,6 +1631,61 @@ registerHooks({
     });
   });
 
+  describe("formats a date in the time zone that the program names on a host in another one", () => {
+    const COMPUTED = "[1, 2, 4].reduce((total, value) => total * 60 + value, 0) * 1000";
+    const run = (source: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "date.ts"), source);
+      const options = {
+        cwd: directory,
+        encoding: "utf8",
+        env: { ...process.env, TZ: "America/Los_Angeles" },
+      } as const;
+      return {
+        node: spawnSync(process.execPath, ["date.ts"], options),
+        cli: spawnSync(process.execPath, [DIST_CLI, "date.ts"], options),
+      };
+    };
+
+    it.each([
+      ['new Intl.DateTimeFormat("de", { timeZone: "UTC" }).format(4000)', "1.1.1970"],
+      [`new Intl.DateTimeFormat("de", { timeZone: "UTC" }).format(${COMPUTED})`, "1.1.1970"],
+      [
+        'new Intl.DateTimeFormat("de", { timeZone: "Asia/Tokyo", hour: "numeric" }).formatRange(0, 7200000)',
+        "09–11 Uhr",
+      ],
+      [
+        `new Intl.DateTimeFormat("de", { timeZone: "Asia/Tokyo", hour: "numeric" }).formatRange(0, ${COMPUTED})`,
+        "09–10 Uhr",
+      ],
+      ['new Date(4000).toLocaleDateString("de", { timeZone: "UTC" })', "1.1.1970"],
+      [`new Date(${COMPUTED}).toLocaleDateString("de", { timeZone: "UTC" })`, "1.1.1970"],
+    ])("agrees with Node on %s and on the throw of its text", (expression, expected) => {
+      const getSource = (operator: string) =>
+        `const text = ${expression};\nif (text ${operator} ${JSON.stringify(expected)}) throw new Error(text);\n`;
+      const passing = run(getSource("!=="));
+      expect(passing.node.status).toBe(0);
+      expect(getExit(passing.cli)).toEqual([0, ""]);
+      const failing = run(getSource("==="));
+      expect(failing.node.stderr).toContain(`Error: ${expected}`);
+      expect(failing.cli.stderr).toContain(`Error: ${expected}`);
+    });
+
+    it.each([
+      'new Intl.DateTimeFormat("de").format(4000)',
+      `new Intl.DateTimeFormat("de").format(${COMPUTED})`,
+      'new Date(4000).toLocaleDateString("de")',
+      "new Date(4000).getHours()",
+    ])("stops at %s, which reads the host's own time zone", (expression) => {
+      const result = run(`const text = String(${expression});\nif (text === "") throw text;\n`);
+      expect(result.node.status).toBe(0);
+      expect(result.cli.status).toBe(75);
+      expect(result.cli.stdout + result.cli.stderr).toContain(
+        "tla-ts can't tell the host's local time, whose time zone isn't UTC. Set TZ=UTC to check the program in UTC",
+      );
+    });
+  });
+
   describe("calls an AbortSignal parameter with a signal that never aborts and one that has", () => {
     it.each([
       [
@@ -2555,6 +2639,47 @@ export const measure = (box: Box) => {
       "9 states generated, 5 distinct states found, 0 states left on queue.\n",
     );
     expect(result.status).toBe(0);
+  });
+
+  describe("starts a worker for a directory that it checks", () => {
+    const PRINT_THREAD =
+      'import { isMainThread } from "node:worker_threads";\nconsole.error(isMainThread ? "main" : "worker");\n';
+    const runThreads = (args: string[]) => {
+      const directory = copyFixtures("passing");
+      mkdirSync(join(directory, "service"));
+      writeFileSync(join(directory, "service/store.ts"), "export const read = async () => 1;\n");
+      mkdirSync(join(directory, "Spec"));
+      writeFileSync(
+        join(directory, "Spec.tla"),
+        "---- MODULE Spec ----\nVARIABLE x\nInit == x = 0\nNext == UNCHANGED x\n====\n",
+      );
+      writeFileSync(join(directory, "Spec.cfg"), "INIT Init\nNEXT Next\n");
+      return spawnSync(
+        process.execPath,
+        ["--import", `data:text/javascript,${encodeURIComponent(PRINT_THREAD)}`, DIST_CLI, ...args],
+        { cwd: directory, encoding: "utf8" },
+      );
+    };
+
+    it.each([[["service"]], [["-workers", "1", "service/"]], [["tlc2.TLC", "service"]]])(
+      "with %j",
+      (args) => {
+        const result = runThreads(args);
+        expect(result.stderr.match(/^(?:main|worker)$/gm)).toEqual(["main", "worker"]);
+        expect(result.status).toBe(0);
+        expect(result.stdout).toContain("Model checking completed. No error has been found.");
+      },
+    );
+
+    it.each([[["Spec"]], [["-metadir", "service", "-fpmem", "2", "Spec"]]])(
+      "but not for a spec beside a directory of its name, with %j",
+      (args) => {
+        const result = runThreads(args);
+        expect(getExit(result)).toEqual([0, "main\n"]);
+        expect(result.stdout).toContain("1 distinct states found");
+        expect(result.stdout.match(/^Using -fpmem/gm)?.length ?? 0).toBe(args.length > 1 ? 1 : 0);
+      },
+    );
   });
 
   describe("checks a directory as one service", () => {
