@@ -35,7 +35,7 @@ NodeHostClone(r, v) ==
           ELSE IF mode % 2 = 1 THEN NodeRefuseClone(r, N("Object that needs transfer was found in message but not listed in transferList"))
           ELSE WebCloneAdd(r, v, [kind |-> "host", what |-> "clone", target |-> v])
      ELSE IF o.class = "error" THEN NodeCloneFailure(r, v)
-     ELSE IF o.class = "arrayBuffer" THEN IF o.slots.shared THEN Assert(FALSE, "tla-ts can't clone a SharedArrayBuffer yet") ELSE Absent
+     ELSE IF o.class = "arrayBuffer" THEN IF o.slots.shared THEN WebCloneAdd(r, v, [kind |-> "host", what |-> "memory", owner |-> NodeOwnerOf(r.s, v)]) ELSE Absent
      ELSE Absent
 \* An error's clone keeps its message, cause and stack.
 NodeCloneFailure(r, v) ==
@@ -148,9 +148,11 @@ NodeReceiveHost(got, i, record) ==
       port == NodeNewPort(s, record.port)
       shared == Alloc(s, MakeObject(record.proto, "ordinary", record.slots))
       object == Call(s, NodeKept(s, "createClone"), Null, <<record.info>>)
+      memory == NodeShareBuffer(s, record.owner)
       Made(state, v) == [got EXCEPT !.s = state, !.made = (i :> v) @@ @]
   IN IF IsAbrupt(got) \/ record.kind # "host" THEN got
      ELSE CASE record.what = "buffer" -> Made(buffer.s, buffer.v)
+            [] record.what = "memory" -> Made(memory.s, memory.v)
             [] record.what = "port" -> IF IsAbrupt(port) THEN [got EXCEPT !.s = port.s, !.c = port.c] ELSE [Made(port.s, Val(port)) EXCEPT !.ports = Append(@, Val(port))]
             [] record.what = "shared" -> Made(shared.s, shared.v)
             [] record.what = "object" -> IF IsAbrupt(object) THEN [got EXCEPT !.s = object.s, !.c = object.c] ELSE Made(object.s, Val(object))
@@ -201,9 +203,9 @@ NodeNewPort(s, id) ==
   IN IF IsAbrupt(made) THEN made ELSE IF IsAbrupt(told) THEN [told EXCEPT !.s = NodeCloseHandle(@, v, Undefined)] ELSE Ok(IF id = Absent THEN told.s ELSE NodePortTell(told.s, v), v)
 NodeEntangle(s, name, ids) ==
   LET groups == NodeState(s).groups
-      found == {g \in DOMAIN groups : name # <<>> /\ groups[g].name = name}
+      found == {g \in DOMAIN groups : name # <<>> /\ groups[g].name = name /\ groups[g].process = NodeProcessOf(s)}
       g == IF found = {} THEN Len(groups) + 1 ELSE CHOOSE one \in found : TRUE
-      s1 == SetNode(s, [groups |-> IF found = {} THEN Append(groups, [name |-> name, members |-> ids]) ELSE [groups EXCEPT ![g].members = @ \o ids]])
+      s1 == SetNode(s, [groups |-> IF found = {} THEN Append(groups, [name |-> name, members |-> ids, process |-> NodeProcessOf(s)]) ELSE [groups EXCEPT ![g].members = @ \o ids]])
   IN WebFold(LAMBDA state, id : NodePutPort(state, id, [group |-> g]), s1, ids)
 NodeDisentangle(s, id) ==
   LET g == NodePortOf(s, id).group
@@ -216,7 +218,7 @@ NodePortAdd(s, id, message) ==
   LET port == NodePortOf(s, id)
       s1 == NodePutPort(s, id, [queue |-> Append(port.queue, message)])
   IN IF port.owner = Absent THEN s1 ELSE NodePortTell(s1, port.owner)
-NodePortTell(s, v) == IF Slots(s, v).handle # "open" \/ Slots(s, v).isTold THEN s ELSE NodeLater(SetSlots(s, v, [isTold |-> TRUE]), 0, [kind |-> "port", port |-> v])
+NodePortTell(s, v) == IF Slots(s, v).handle # "open" \/ Slots(s, v).isTold THEN s ELSE NodeTellProcess(SetSlots(s, v, [isTold |-> TRUE]), Slots(s, v).process, [kind |-> "port", port |-> v])
 NodePortClosed(s, v) ==
   LET id == Slots(s, v).port IN IF id = Absent THEN s
   ELSE WebFold(NodeDropMessage, NodeDisentangle(NodePutPort(SetSlots(s, v, [port |-> Absent]), id, [owner |-> Absent, queue |-> <<>>]), id), NodePortOf(s, id).queue)

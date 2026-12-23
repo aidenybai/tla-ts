@@ -96,7 +96,8 @@ const getLibraryScript = (url: string): PageResource | undefined => {
     : { url, type: "text/javascript", source: wrapSource(wrapper.parameters, source) };
 };
 
-const REQUIRE_PATTERN = /^(?:const |let |\}).*= require\('([^']+)'\)/gm;
+const REQUIRE_PATTERN =
+  /^(?:const |let |\}|module\.exports|\s+var ).*= require\(['"]([^'"]+)['"]\)/gm;
 const getRequiredScripts = (url: string) => {
   const source = library.get(url.slice("node:".length)) ?? "";
   return [...source.matchAll(REQUIRE_PATTERN)].map((match) =>
@@ -116,6 +117,7 @@ const STARTING_SCRIPTS = [
   "internal/main/run_main_module",
   "assert",
   "internal/process/execution",
+  "internal/streams/transform",
   "internal/modules/helpers",
   "internal/console/global",
   "internal/util/inspector",
@@ -146,12 +148,46 @@ const STARTING_SCRIPTS = [
   "internal/crypto/webcrypto",
 ];
 
-const CHILD_SCRIPTS = [
-  "internal/main/eval_string",
-  "internal/main/eval_stdin",
-  "module",
-  "internal/vm/module",
+interface UsedScripts {
+  pattern: RegExp;
+  scripts: string[];
+}
+const USED_SCRIPTS: UsedScripts[] = [
+  {
+    pattern: /\bchild_process\b/,
+    scripts: [
+      "internal/main/eval_string",
+      "internal/main/eval_stdin",
+      "module",
+      "internal/vm/module",
+    ],
+  },
+  {
+    pattern: /\bworker_threads\b/,
+    scripts: [
+      "internal/main/worker_thread",
+      "internal/bootstrap/switches/is_not_main_thread",
+      "internal/bootstrap/switches/does_not_own_process_state",
+      "internal/process/worker_thread_only",
+      "internal/error_serdes",
+      "v8",
+    ],
+  },
+  { pattern: /[dD]eep(?:Strict)?Equal\b/, scripts: ["internal/util/comparisons"] },
 ];
+const LAZY_SCRIPTS = new Map([
+  [
+    "node:internal/deps/undici/undici",
+    [
+      "internal/streams/pipeline",
+      "http2",
+      "internal/streams/compose",
+      "internal/blob",
+      "internal/file",
+      "internal/streams/passthrough",
+    ],
+  ],
+]);
 
 const getHostPath = (path: string) => join(root, "test", path.slice(PROGRAM_ROOT.length));
 
@@ -224,7 +260,7 @@ const EVAL_WRAPPER = `
     `;
 const EVAL_FLAG = /^(?:-e|-p|-pe|--eval|--print)$/;
 const getEvalTexts = (source: string): LearnedSource[] => {
-  if (!/\bchild_process\b/.test(source)) return [];
+  if (!/\b(?:child_process|worker_threads)\b/.test(source)) return [];
   const texts = new Set<string>();
   const visit = (node: ts.Node) => {
     const items = ts.isArrayLiteralExpression(node) ? node.elements : [];
@@ -240,6 +276,14 @@ const getEvalTexts = (source: string): LearnedSource[] => {
       ts.isStringLiteralLike(node.initializer)
     )
       texts.add(node.initializer.text);
+    if (
+      ts.isNewExpression(node) &&
+      node.expression.getText() === "Worker" &&
+      node.arguments !== undefined &&
+      node.arguments.length > 1 &&
+      ts.isStringLiteralLike(node.arguments[0])
+    )
+      texts.add(node.arguments[0].text);
     ts.forEachChild(node, visit);
   };
   visit(ts.createSourceFile("test.js", source, ts.ScriptTarget.Latest, true));
@@ -311,6 +355,7 @@ const createRunner = () => {
     if (script === undefined) return false;
     scripts.set(url, script);
     for (const required of getRequiredScripts(url)) learnScript(scripts, required);
+    for (const lazy of LAZY_SCRIPTS.get(url) ?? []) learnScript(scripts, `node:${lazy}`);
     return true;
   };
   const runProgram = async (
@@ -420,8 +465,9 @@ const createRunner = () => {
     for (const url of required) learnScript(scripts, url);
     const source = readFileSync(getHostPath(`${PROGRAM_ROOT}/${id}`), "utf8");
     const learned = [...getScriptTexts(source), ...getEvalTexts(source)];
-    if (/\bchild_process\b/.test(source)) {
-      for (const script of CHILD_SCRIPTS) learnScript(scripts, `node:${script}`);
+    for (const used of USED_SCRIPTS) {
+      if (!used.pattern.test(source)) continue;
+      for (const script of used.scripts) learnScript(scripts, `node:${script}`);
     }
     return runProgram(id, scripts, files, known, learned);
   };

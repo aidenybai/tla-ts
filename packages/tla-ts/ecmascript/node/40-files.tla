@@ -111,7 +111,7 @@ NodeIsOpen(s, fd) == NodeOpened(s, fd) # Absent
 NodeIsStd(s, fd) == fd \in DOMAIN NodeState(s).std
 NodeSocketFds == 10000
 NodeSocketOf(s, fd) ==
-  LET links == NodeMember(s, NodeSelf(s)).links IN IF fd \in DOMAIN links THEN links[fd] ELSE IF fd - NodeSocketFds \in DOMAIN NodeState(s).sockets THEN fd - NodeSocketFds ELSE 0
+  LET links == NodeMember(s, NodeProcessOf(s)).links IN IF fd \in DOMAIN links THEN links[fd] ELSE IF fd - NodeSocketFds \in DOMAIN NodeState(s).sockets THEN fd - NodeSocketFds ELSE 0
 NodeIsSocketFd(s, fd) == NodeSocketOf(s, fd) # 0
 NodeSetOpened(s, fd, file) == SetNode(s, [opened |-> (fd :> file) @@ NodeState(s).opened])
 \* The descriptors below 20 are the process's own. The lowest that is free comes next.

@@ -3,8 +3,8 @@ NodeStart ==
   [bindings |-> <<>>, process |-> Null, primordials |-> Null, exports |-> Null, async |-> NodeAsyncAgent, onTick |-> Absent, onRejection |-> Absent, onImmediate |-> Absent, onTimers |-> Absent,
    loaders |-> <<>>, callbacks |-> [none |-> Undefined], timer |-> [at |-> Absent, isReferenced |-> TRUE], isWaiting |-> FALSE, immediates |-> <<>>, work |-> <<>>, closing |-> <<>>, handles |-> {}, requests |-> 0, sockets |-> <<>>, std |-> [fd \in 0 .. 2 |-> fd], self |-> 1, family |-> <<NodeMemberStart>>, flags |-> <<>>, main |-> N("internal/main/run_main_module"), answer |-> Absent, lists |-> <<>>, parses |-> 0, pending |-> <<>>, ports |-> <<>>, groups |-> <<>>, http2 |-> <<>>, spent |-> 0, envObject |-> Null,
    written |-> [out |-> <<>>, err |-> <<>>], ticks |-> 0, title |-> N("node"), directory |-> N("/"), umask |-> 18, files |-> <<>>, opened |-> <<>>, options |-> [none |-> Undefined], argv |-> <<>>, execArgv |-> <<>>, env |-> <<>>,
-   bufferPrototype |-> Null, exit |-> Null, isDetaching |-> FALSE, stdin |-> <<>>, loops |-> 0, priority |-> 0, report |-> [none |-> Undefined], silent |-> {}, naming |-> Absent, names |-> <<>>]
-NodeMemberStart == [state |-> "running", held |-> Absent, parent |-> 0, handle |-> Absent, wakes |-> <<>>, next |-> Absent, code |-> 0, signal |-> 0, links |-> <<>>, tool |-> Absent]
+   bufferPrototype |-> Null, exit |-> Null, isDetaching |-> FALSE, stdin |-> <<>>, loops |-> 0, priority |-> 0, report |-> [none |-> Undefined], silent |-> {}, naming |-> Absent, names |-> <<>>, worker |-> NodeMainWorker, envOf |-> 1]
+NodeMemberStart == [state |-> "running", held |-> Absent, parent |-> 0, handle |-> Absent, wakes |-> <<>>, next |-> Absent, code |-> 0, signal |-> 0, links |-> <<>>, tool |-> Absent, process |-> 1, thread |-> 0, threads |-> 0, common |-> Absent, env |-> Absent, waits |-> Absent, since |-> 0]
 NodeRealmState ==
   LET s0 == InitialState
       agent == MakeObject(Null, "cell", [node |-> NodeStart] @@ WebAgentStart @@ WebPageStart)
@@ -39,8 +39,9 @@ Node_process_methods_patchProcessObject(s, this, a) ==
       versions == NodeFixed(s2, NodeVersions)
       native == NodeNative(NodeNative(NodeNative(versions.s, process, "title", N("title")), process, "ppid", N("ppid")), process, "debugPort", N("debugPort"))
       o == O(native, process)
-  IN Ok(SetO(native, process, PutProp(PutProp(o, SV("pid"), DataDesc(IntV(NodePidOf(NodeSelf(s))), FALSE, TRUE, FALSE)), SV("versions"), DataDesc(versions.v, FALSE, TRUE, FALSE))), Undefined)
+  IN Ok(SetO(native, process, PutProp(PutProp(o, SV("pid"), DataDesc(IntV(NodePidOf(NodeProcessOf(s))), FALSE, TRUE, FALSE)), SV("versions"), DataDesc(versions.v, FALSE, TRUE, FALSE))), Undefined)
 NodeExecPath == N("/usr/local/bin/node")
+NodeCallDepth == 8000
 NodePid == 4242
 NodeNative(s, process, name, units) ==
   LET get == NodeFunction(s, <<"WebNodeProcess", name>>, Str(units), 0)
@@ -102,8 +103,10 @@ NodeBoot(s0) ==
       loaders == NodeState(realm.s).loaders
       rest == <<process, loaders[2], loaders[1], primordials>>
       booted == NodeSteps(realm, <<<<N("internal/bootstrap/node"), rest>>, <<N("internal/bootstrap/web/exposed-wildcard"), rest>>, <<N("internal/bootstrap/web/exposed-window-or-worker"), rest>>,
-                                   <<N("internal/bootstrap/switches/is_main_thread"), rest>>, <<N("internal/bootstrap/switches/does_own_process_state"), rest>>>>, 1)
-      env == NodeEnvironment(booted.s)
+                                   <<IF NodeInThread(s0) THEN N("internal/bootstrap/switches/is_not_main_thread") ELSE N("internal/bootstrap/switches/is_main_thread"), rest>>,
+                                   <<IF NodeInThread(s0) THEN N("internal/bootstrap/switches/does_not_own_process_state") ELSE N("internal/bootstrap/switches/does_own_process_state"), rest>>>>, 1)
+      port == NodeNewPort(booted.s, NodeWorker(s0).data)
+      env == NodeEnvironment(IF NodeInThread(s0) THEN SetNode(port.s, [worker |-> [NodeWorker(s0) EXCEPT !.port = Val(port)]]) ELSE booted.s)
       ready == SetNode(NodeSet(env.s, process, N("env"), env.v), [envObject |-> env.v])
       ran == NodeMain(ready, rest)
   IN IF answer # Absent THEN Ok(NodeExit(NodePrint(s0, answer.fd, WebUtf8Encode(answer.text)), answer.code), Undefined)
@@ -120,7 +123,7 @@ NodeReport(s) ==
 \* The exit code: an array [exiting, code, hasCode] that the library shares.
 NodeExitCode(s, default) == IF NodeReadInt(s, NodeState(s).exit, 2) = 0 THEN default ELSE NodeReadInt(s, NodeState(s).exit, 1)
 NodeExit(s, code) == [s EXCEPT !.exitCode = code]
-Node_process_methods_reallyExit(s, this, a) == Exited(NodeExit(s, (IF NodeIsGiven(a, 1) THEN NodeInt(a[1]) ELSE NodeExitCode(s, 0)) % 256))
+Node_process_methods_reallyExit(s, this, a) == Exited(NodeExit(s, NodeStatus(s, IF NodeIsGiven(a, 1) THEN NodeInt(a[1]) ELSE NodeExitCode(s, 0))))
 
 \* An exception that nothing caught (node_errors.cc, TriggerUncaughtException), as a completion.
 NodeUncaught(s, v, isPromise) ==
@@ -180,7 +183,7 @@ NodeLeave(s) ==
       code == IF NodeExitCode(s, 0) = 0 /\ NodeIsUnsettled(s) THEN 13 ELSE NodeExitCode(s, 0)
       s2 == IF code = 13 THEN NodeWriteInt(NodeWriteInt(s1, NodeState(s).exit, 1, 13), NodeState(s).exit, 2, 1) ELSE s1
       told == NodeEmit(s2, N("exit"))
-  IN IF IsExiting(told) THEN told ELSE NodeExit(told, NodeExitCode(told, code) % 256)
+  IN IF IsExiting(told) THEN told ELSE NodeExit(told, NodeStatus(told, NodeExitCode(told, code)))
 NodeIsUnsettled(s) ==
   LET entry == GetV(s, Intrinsic(s, "GlobalObject"), NodeSymbol("entry_point_promise_private_symbol"), Intrinsic(s, "GlobalObject"))
   IN IF IsPromise(s, Val(entry)) THEN StreamIsPending(s, Val(entry)) ELSE FALSE
@@ -289,6 +292,7 @@ NodeTellRejection(s, promise, event, reason) ==
 NodeRunTask(s, task) ==
   CASE task.kind = "destroy" -> NodeRunDestroy(s)
     [] task.kind = "request" -> NodeRunRequest(s, task)
+    [] task.kind = "threadExit" -> NodeRunThreadExit(s, task)
     [] task.kind = "closeHandle" -> NodeRunCloseHandle(s, task)
     [] task.kind = "readFile" -> NodeRunReadFile(s, task)
     [] task.kind = "writeFile" -> NodeRunWriteFile(s, task)

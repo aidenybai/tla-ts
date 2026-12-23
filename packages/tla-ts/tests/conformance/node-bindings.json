@@ -1111,28 +1111,15 @@
   },
   "worker": {
     "members": 21,
-    "implemented": 1,
+    "implemented": 14,
     "missing": [
-      "Worker",
-      "Worker.startThread",
-      "Worker.stopThread",
-      "Worker.hasRef",
-      "Worker.ref",
-      "Worker.unref",
-      "Worker.getResourceLimits",
       "Worker.takeHeapSnapshot",
-      "Worker.loopIdleTime",
-      "Worker.loopStartTime",
       "Worker.getHeapStatistics",
       "Worker.cpuUsage",
       "Worker.startCpuProfile",
       "Worker.stopCpuProfile",
       "Worker.startHeapProfile",
-      "Worker.stopHeapProfile",
-      "Worker.getAsyncId",
-      "Worker.asyncReset",
-      "Worker.getAsyncContextFrameForDebuggingOnly",
-      "Worker.getProviderType"
+      "Worker.stopHeapProfile"
     ]
   },
   "zlib": {

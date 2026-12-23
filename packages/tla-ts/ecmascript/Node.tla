@@ -642,7 +642,6 @@ RECURSIVE Node_performance_setupObservers(_, _, _)
 RECURSIVE Node_performance_markBootstrapComplete(_, _, _)
 RECURSIVE Node_performance_loopIdleTime(_, _, _)
 RECURSIVE Node_performance_now(_, _, _)
-RECURSIVE Node_worker_getEnvMessagePort(_, _, _)
 RECURSIVE Node_permission_has(_, _, _)
 RECURSIVE Node_sea_isSea(_, _, _)
 RECURSIVE Node_sea_isVfsEnabled(_, _, _)
@@ -1311,6 +1310,42 @@ RECURSIVE NodeShRedirect(_, _, _)
 RECURSIVE NodeShUnescape(_, _)
 RECURSIVE NodeShSignal(_)
 RECURSIVE NodeShBuiltin(_, _, _, _)
+RECURSIVE NodeWorker(_)
+RECURSIVE NodeProcessOf(_)
+RECURSIVE NodeInThread(_)
+RECURSIVE NodeThreadsOf(_, _)
+RECURSIVE NodeStatus(_, _)
+RECURSIVE NodeLimitsOf(_, _)
+RECURSIVE NodeValue_worker_isMainThread(_)
+RECURSIVE NodeValue_worker_ownsProcessState(_)
+RECURSIVE NodeValue_worker_isInternalThread(_)
+RECURSIVE NodeValue_worker_threadId(_)
+RECURSIVE NodeValue_worker_threadName(_)
+RECURSIVE NodeValue_worker_resourceLimits(_)
+RECURSIVE Node_worker_getEnvMessagePort(_, _, _)
+RECURSIVE Node_worker_Worker_new(_, _, _)
+RECURSIVE NodeEnvOf(_, _)
+RECURSIVE NodeWorkerOptions(_, _, _, _, _)
+RECURSIVE NodeIsProcessFlag(_)
+RECURSIVE Node_worker_Worker_startThread(_, _, _)
+RECURSIVE Node_worker_Worker_stopThread(_, _, _)
+RECURSIVE NodeStopThread(_, _, _)
+RECURSIVE NodeHoldThread(_, _, _)
+RECURSIVE Node_worker_Worker_ref(_, _, _)
+RECURSIVE Node_worker_Worker_unref(_, _, _)
+RECURSIVE Node_worker_Worker_hasRef(_, _, _)
+RECURSIVE Node_worker_Worker_getResourceLimits(_, _, _)
+RECURSIVE NodeHasLoop(_, _)
+RECURSIVE Node_worker_Worker_loopStartTime(_, _, _)
+RECURSIVE Node_worker_Worker_loopIdleTime(_, _, _)
+RECURSIVE NodeRunThreadExit(_, _)
+RECURSIVE NodeOwnerOf(_, _)
+RECURSIVE NodeBlock(_, _)
+RECURSIVE NodeSetBlock(_, _, _)
+RECURSIVE NodeShareBuffer(_, _)
+RECURSIVE NodeBlockWaiter(_, _, _, _, _)
+RECURSIVE NodeAwaitWake(_, _)
+RECURSIVE NodeNotifyWaiters(_, _, _, _)
 
 NodeSymbolNames == <<"arrow_message_private_symbol", "contextify_context_private_symbol", "decorated_private_symbol", "empty_context_frame_sentinel_symbol", "ffi_pointer_address_private_symbol", "transfer_mode_private_symbol", "host_defined_option_symbol", "js_transferable_wrapper_private_symbol", "entry_point_module_private_symbol", "entry_point_promise_private_symbol", "module_source_private_symbol", "module_export_names_private_symbol", "module_circular_visited_private_symbol", "module_export_private_symbol", "module_first_parent_private_symbol", "module_last_parent_private_symbol", "napi_type_tag", "napi_wrapper", "untransferable_object_private_symbol", "exit_info_private_symbol", "promise_trace_id", "source_map_data_private_symbol", "kUsePromises", "kSbSharedBuffer", "kSbInvokeSlow", "kSbArguments", "kSbReturn", "kFastArguments", "kFastBufferInvoke", "fs_use_promises_symbol", "async_id_symbol", "ffi_sb_shared_buffer_symbol", "ffi_sb_invoke_slow_symbol", "ffi_sb_arguments_symbol", "ffi_sb_return_symbol", "constructor_key_symbol", "handle_onclose", "no_message_symbol", "messaging_deserialize_symbol", "imported_cjs_symbol", "messaging_transfer_symbol", "messaging_clone_symbol", "messaging_transfer_list_symbol", "oninit", "owner_symbol", "onpskexchange", "resource_symbol", "trigger_async_id_symbol", "builtin_source_text_module_hdo", "embedder_module_hdo", "source_text_module_default_hdo", "vm_context_no_contextify", "vm_dynamic_import_default_internal", "vm_dynamic_import_main_context_default", "vm_dynamic_import_missing_flag", "vm_dynamic_import_no_callback", "kConstructorKey">>
 NodeSymbolTexts == <<N("node:arrowMessage"), N("node:contextify:context"), N("node:decorated"), N("node:empty_context_frame_sentinel"), N("node:ffi:pointer_address"), N("node:transfer_mode"), N("node:host_defined_option_symbol"), N("node:js_transferable_wrapper"), N("node:entry_point_module"), N("node:entry_point_promise"), N("node:module_source"), N("node:module_export_names"), N("node:module_circular_visited"), N("node:module_export"), N("node:module_first_parent"), N("node:module_last_parent"), N("node:napi:type_tag"), N("node:napi:wrapper"), N("node:untransferableObject"), N("node:exit_info_private_symbol"), N("node:promise_trace_id"), N("node:source_map_data_private_symbol"), N("fs_use_promises_symbol"), N("ffi_sb_shared_buffer_symbol"), N("ffi_sb_invoke_slow_symbol"), N("ffi_sb_arguments_symbol"), N("ffi_sb_return_symbol"), N("ffi_fast_arguments_symbol"), N("ffi_fast_buffer_invoke_symbol"), N("fs_use_promises_symbol"), N("async_id_symbol"), N("ffi_sb_shared_buffer_symbol"), N("ffi_sb_invoke_slow_symbol"), N("ffi_sb_arguments_symbol"), N("ffi_sb_return_symbol"), N("constructor_key_symbol"), N("handle_onclose"), N("no_message_symbol"), N("messaging_deserialize_symbol"), N("imported_cjs_symbol"), N("messaging_transfer_symbol"), N("messaging_clone_symbol"), N("messaging_transfer_list_symbol"), N("oninit"), N("owner_symbol"), N("onpskexchange"), N("resource_symbol"), N("trigger_async_id_symbol"), N("builtin_source_text_module_hdo"), N("embedder_module_hdo"), N("source_text_module_default_hdo"), N("vm_context_no_contextify"), N("vm_dynamic_import_default_internal"), N("vm_dynamic_import_main_context_default"), N("vm_dynamic_import_missing_flag"), N("vm_dynamic_import_no_callback"), N("constructor_key_symbol")>>
@@ -1399,7 +1434,7 @@ NodeShape_wasi == [k |-> "object", isBare |-> FALSE, members |-> <<<<Str(N("WASI
 NodeShape_wasm_web_api == [k |-> "object", isBare |-> FALSE, members |-> <<<<Str(N("setImplementation")), [k |-> "function", length |-> 0]>>>>]
 NodeShape_watchdog == [k |-> "object", isBare |-> FALSE, members |-> <<<<Str(N("TraceSigintWatchdog")), [k |-> "class", length |-> 0, methods |-> <<<<Str(N("start")), [k |-> "function", length |-> 0]>>, <<Str(N("stop")), [k |-> "function", length |-> 0]>>, <<Str(N("close")), [k |-> "function", length |-> 0]>>, <<Str(N("hasRef")), [k |-> "function", length |-> 0]>>, <<Str(N("ref")), [k |-> "function", length |-> 0]>>, <<Str(N("unref")), [k |-> "function", length |-> 0]>>, <<Str(N("getAsyncId")), [k |-> "function", length |-> 0]>>, <<Str(N("asyncReset")), [k |-> "function", length |-> 0]>>, <<Str(N("getAsyncContextFrameForDebuggingOnly")), [k |-> "function", length |-> 0]>>, <<Str(N("getProviderType")), [k |-> "function", length |-> 0]>>>>, statics |-> <<>>]>>>>]
 NodeShape_webstorage == [k |-> "object", isBare |-> FALSE, members |-> <<<<Str(N("Storage")), [k |-> "class", length |-> 0, methods |-> <<<<Str(N("length")), [k |-> "accessor"]>>, <<Str(N("clear")), [k |-> "function", length |-> 0]>>, <<Str(N("getItem")), [k |-> "function", length |-> 0]>>, <<Str(N("key")), [k |-> "function", length |-> 0]>>, <<Str(N("removeItem")), [k |-> "function", length |-> 0]>>, <<Str(N("setItem")), [k |-> "function", length |-> 0]>>>>, statics |-> <<>>]>>, <<Str(N("kConstructorKey")), [k |-> "own", name |-> "webstorage_kConstructorKey"]>>>>]
-NodeShape_worker == [k |-> "object", isBare |-> FALSE, members |-> <<<<Str(N("resourceLimits")), [k |-> "value", v |-> Undefined]>>, <<Str(N("ownsProcessState")), [k |-> "value", v |-> True]>>, <<Str(N("isInternalThread")), [k |-> "value", v |-> False]>>, <<Str(N("isMainThread")), [k |-> "value", v |-> True]>>, <<Str(N("threadName")), [k |-> "value", v |-> Str(N(""))]>>, <<Str(N("threadId")), [k |-> "value", v |-> IntV(0)]>>, <<Str(N("Worker")), [k |-> "class", length |-> 0, methods |-> <<<<Str(N("startThread")), [k |-> "function", length |-> 0]>>, <<Str(N("stopThread")), [k |-> "function", length |-> 0]>>, <<Str(N("hasRef")), [k |-> "function", length |-> 0]>>, <<Str(N("ref")), [k |-> "function", length |-> 0]>>, <<Str(N("unref")), [k |-> "function", length |-> 0]>>, <<Str(N("getResourceLimits")), [k |-> "function", length |-> 0]>>, <<Str(N("takeHeapSnapshot")), [k |-> "function", length |-> 0]>>, <<Str(N("loopIdleTime")), [k |-> "function", length |-> 0]>>, <<Str(N("loopStartTime")), [k |-> "function", length |-> 0]>>, <<Str(N("getHeapStatistics")), [k |-> "function", length |-> 0]>>, <<Str(N("cpuUsage")), [k |-> "function", length |-> 0]>>, <<Str(N("startCpuProfile")), [k |-> "function", length |-> 0]>>, <<Str(N("stopCpuProfile")), [k |-> "function", length |-> 0]>>, <<Str(N("startHeapProfile")), [k |-> "function", length |-> 0]>>, <<Str(N("stopHeapProfile")), [k |-> "function", length |-> 0]>>, <<Str(N("getAsyncId")), [k |-> "function", length |-> 0]>>, <<Str(N("asyncReset")), [k |-> "function", length |-> 0]>>, <<Str(N("getAsyncContextFrameForDebuggingOnly")), [k |-> "function", length |-> 0]>>, <<Str(N("getProviderType")), [k |-> "function", length |-> 0]>>>>, statics |-> <<>>]>>, <<Str(N("getEnvMessagePort")), [k |-> "function", length |-> 0]>>, <<Str(N("kMaxYoungGenerationSizeMb")), [k |-> "value", v |-> IntV(0)]>>, <<Str(N("kMaxOldGenerationSizeMb")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("kCodeRangeSizeMb")), [k |-> "value", v |-> IntV(2)]>>, <<Str(N("kStackSizeMb")), [k |-> "value", v |-> IntV(3)]>>, <<Str(N("kTotalResourceLimitCount")), [k |-> "value", v |-> IntV(4)]>>>>]
+NodeShape_worker == [k |-> "object", isBare |-> FALSE, members |-> <<<<Str(N("resourceLimits")), [k |-> "own", name |-> "worker_resourceLimits"]>>, <<Str(N("ownsProcessState")), [k |-> "own", name |-> "worker_ownsProcessState"]>>, <<Str(N("isInternalThread")), [k |-> "own", name |-> "worker_isInternalThread"]>>, <<Str(N("isMainThread")), [k |-> "own", name |-> "worker_isMainThread"]>>, <<Str(N("threadName")), [k |-> "own", name |-> "worker_threadName"]>>, <<Str(N("threadId")), [k |-> "own", name |-> "worker_threadId"]>>, <<Str(N("Worker")), [k |-> "class", length |-> 0, methods |-> <<<<Str(N("startThread")), [k |-> "function", length |-> 0]>>, <<Str(N("stopThread")), [k |-> "function", length |-> 0]>>, <<Str(N("hasRef")), [k |-> "function", length |-> 0]>>, <<Str(N("ref")), [k |-> "function", length |-> 0]>>, <<Str(N("unref")), [k |-> "function", length |-> 0]>>, <<Str(N("getResourceLimits")), [k |-> "function", length |-> 0]>>, <<Str(N("takeHeapSnapshot")), [k |-> "function", length |-> 0]>>, <<Str(N("loopIdleTime")), [k |-> "function", length |-> 0]>>, <<Str(N("loopStartTime")), [k |-> "function", length |-> 0]>>, <<Str(N("getHeapStatistics")), [k |-> "function", length |-> 0]>>, <<Str(N("cpuUsage")), [k |-> "function", length |-> 0]>>, <<Str(N("startCpuProfile")), [k |-> "function", length |-> 0]>>, <<Str(N("stopCpuProfile")), [k |-> "function", length |-> 0]>>, <<Str(N("startHeapProfile")), [k |-> "function", length |-> 0]>>, <<Str(N("stopHeapProfile")), [k |-> "function", length |-> 0]>>, <<Str(N("getAsyncId")), [k |-> "function", length |-> 0]>>, <<Str(N("asyncReset")), [k |-> "function", length |-> 0]>>, <<Str(N("getAsyncContextFrameForDebuggingOnly")), [k |-> "function", length |-> 0]>>, <<Str(N("getProviderType")), [k |-> "function", length |-> 0]>>>>, statics |-> <<>>]>>, <<Str(N("getEnvMessagePort")), [k |-> "function", length |-> 0]>>, <<Str(N("kMaxYoungGenerationSizeMb")), [k |-> "value", v |-> IntV(0)]>>, <<Str(N("kMaxOldGenerationSizeMb")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("kCodeRangeSizeMb")), [k |-> "value", v |-> IntV(2)]>>, <<Str(N("kStackSizeMb")), [k |-> "value", v |-> IntV(3)]>>, <<Str(N("kTotalResourceLimitCount")), [k |-> "value", v |-> IntV(4)]>>>>]
 NodeShape_zlib == [k |-> "object", isBare |-> FALSE, members |-> <<<<Str(N("Zlib")), [k |-> "class", length |-> 0, methods |-> <<<<Str(N("write")), [k |-> "function", length |-> 0]>>, <<Str(N("writeSync")), [k |-> "function", length |-> 0]>>, <<Str(N("close")), [k |-> "function", length |-> 0]>>, <<Str(N("init")), [k |-> "function", length |-> 0]>>, <<Str(N("params")), [k |-> "function", length |-> 0]>>, <<Str(N("reset")), [k |-> "function", length |-> 0]>>, <<Str(N("getAsyncId")), [k |-> "function", length |-> 0]>>, <<Str(N("asyncReset")), [k |-> "function", length |-> 0]>>, <<Str(N("getAsyncContextFrameForDebuggingOnly")), [k |-> "function", length |-> 0]>>, <<Str(N("getProviderType")), [k |-> "function", length |-> 0]>>>>, statics |-> <<>>]>>, <<Str(N("BrotliEncoder")), [k |-> "class", length |-> 0, methods |-> <<<<Str(N("write")), [k |-> "function", length |-> 0]>>, <<Str(N("writeSync")), [k |-> "function", length |-> 0]>>, <<Str(N("close")), [k |-> "function", length |-> 0]>>, <<Str(N("init")), [k |-> "function", length |-> 0]>>, <<Str(N("params")), [k |-> "function", length |-> 0]>>, <<Str(N("reset")), [k |-> "function", length |-> 0]>>, <<Str(N("getAsyncId")), [k |-> "function", length |-> 0]>>, <<Str(N("asyncReset")), [k |-> "function", length |-> 0]>>, <<Str(N("getAsyncContextFrameForDebuggingOnly")), [k |-> "function", length |-> 0]>>, <<Str(N("getProviderType")), [k |-> "function", length |-> 0]>>>>, statics |-> <<>>]>>, <<Str(N("BrotliDecoder")), [k |-> "class", length |-> 0, methods |-> <<<<Str(N("write")), [k |-> "function", length |-> 0]>>, <<Str(N("writeSync")), [k |-> "function", length |-> 0]>>, <<Str(N("close")), [k |-> "function", length |-> 0]>>, <<Str(N("init")), [k |-> "function", length |-> 0]>>, <<Str(N("params")), [k |-> "function", length |-> 0]>>, <<Str(N("reset")), [k |-> "function", length |-> 0]>>, <<Str(N("getAsyncId")), [k |-> "function", length |-> 0]>>, <<Str(N("asyncReset")), [k |-> "function", length |-> 0]>>, <<Str(N("getAsyncContextFrameForDebuggingOnly")), [k |-> "function", length |-> 0]>>, <<Str(N("getProviderType")), [k |-> "function", length |-> 0]>>>>, statics |-> <<>>]>>, <<Str(N("ZstdCompress")), [k |-> "class", length |-> 0, methods |-> <<<<Str(N("write")), [k |-> "function", length |-> 0]>>, <<Str(N("writeSync")), [k |-> "function", length |-> 0]>>, <<Str(N("close")), [k |-> "function", length |-> 0]>>, <<Str(N("init")), [k |-> "function", length |-> 0]>>, <<Str(N("params")), [k |-> "function", length |-> 0]>>, <<Str(N("reset")), [k |-> "function", length |-> 0]>>, <<Str(N("getAsyncId")), [k |-> "function", length |-> 0]>>, <<Str(N("asyncReset")), [k |-> "function", length |-> 0]>>, <<Str(N("getAsyncContextFrameForDebuggingOnly")), [k |-> "function", length |-> 0]>>, <<Str(N("getProviderType")), [k |-> "function", length |-> 0]>>>>, statics |-> <<>>]>>, <<Str(N("ZstdDecompress")), [k |-> "class", length |-> 0, methods |-> <<<<Str(N("write")), [k |-> "function", length |-> 0]>>, <<Str(N("writeSync")), [k |-> "function", length |-> 0]>>, <<Str(N("close")), [k |-> "function", length |-> 0]>>, <<Str(N("init")), [k |-> "function", length |-> 0]>>, <<Str(N("params")), [k |-> "function", length |-> 0]>>, <<Str(N("reset")), [k |-> "function", length |-> 0]>>, <<Str(N("getAsyncId")), [k |-> "function", length |-> 0]>>, <<Str(N("asyncReset")), [k |-> "function", length |-> 0]>>, <<Str(N("getAsyncContextFrameForDebuggingOnly")), [k |-> "function", length |-> 0]>>, <<Str(N("getProviderType")), [k |-> "function", length |-> 0]>>>>, statics |-> <<>>]>>, <<Str(N("crc32")), [k |-> "function", length |-> 0]>>, <<Str(N("crc32c")), [k |-> "function", length |-> 0]>>, <<Str(N("ZLIB_VERSION")), [k |-> "value", v |-> Str(N("1.4"))]>>>>]
 NodeShape_internal_only_v8 == [k |-> "object", isBare |-> FALSE, members |-> <<<<Str(N("queryObjects")), [k |-> "function", length |-> 0]>>>>]
 NodeShapes == [async_context_frame |-> NodeShape_async_context_frame, async_wrap |-> NodeShape_async_wrap, blob |-> NodeShape_blob, block_list |-> NodeShape_block_list, buffer |-> NodeShape_buffer, builtins |-> NodeShape_builtins, cares_wrap |-> NodeShape_cares_wrap, cjs_lexer |-> NodeShape_cjs_lexer, config |-> NodeShape_config, constants |-> NodeShape_constants, contextify |-> NodeShape_contextify, credentials |-> NodeShape_credentials, crypto |-> NodeShape_crypto, diagnostics_channel |-> NodeShape_diagnostics_channel, encoding_binding |-> NodeShape_encoding_binding, errors |-> NodeShape_errors, fs |-> NodeShape_fs, fs_dir |-> NodeShape_fs_dir, ffi |-> NodeShape_ffi, fs_event_wrap |-> NodeShape_fs_event_wrap, heap_utils |-> NodeShape_heap_utils, http2 |-> NodeShape_http2, http_parser |-> NodeShape_http_parser, icu |-> NodeShape_icu, inspector |-> NodeShape_inspector, ipc_serdes |-> NodeShape_ipc_serdes, js_stream |-> NodeShape_js_stream, locks |-> NodeShape_locks, messaging |-> NodeShape_messaging, mksnapshot |-> NodeShape_mksnapshot, module_wrap |-> NodeShape_module_wrap, modules |-> NodeShape_modules, options |-> NodeShape_options, os |-> NodeShape_os, performance |-> NodeShape_performance, permission |-> NodeShape_permission, pipe_wrap |-> NodeShape_pipe_wrap, process_methods |-> NodeShape_process_methods, process_wrap |-> NodeShape_process_wrap, profiler |-> NodeShape_profiler, report |-> NodeShape_report, sea |-> NodeShape_sea, serdes |-> NodeShape_serdes, signal_wrap |-> NodeShape_signal_wrap, spawn_sync |-> NodeShape_spawn_sync, sqlite |-> NodeShape_sqlite, stream_pipe |-> NodeShape_stream_pipe, stream_wrap |-> NodeShape_stream_wrap, string_decoder |-> NodeShape_string_decoder, symbols |-> NodeShape_symbols, task_queue |-> NodeShape_task_queue, tcp_wrap |-> NodeShape_tcp_wrap, timers |-> NodeShape_timers, tls_wrap |-> NodeShape_tls_wrap, trace_events |-> NodeShape_trace_events, tty_wrap |-> NodeShape_tty_wrap, types |-> NodeShape_types, udp_wrap |-> NodeShape_udp_wrap, url |-> NodeShape_url, url_pattern |-> NodeShape_url_pattern, util |-> NodeShape_util, uv |-> NodeShape_uv, v8 |-> NodeShape_v8, wasi |-> NodeShape_wasi, wasm_web_api |-> NodeShape_wasm_web_api, watchdog |-> NodeShape_watchdog, webstorage |-> NodeShape_webstorage, worker |-> NodeShape_worker, zlib |-> NodeShape_zlib, internal_only_v8 |-> NodeShape_internal_only_v8]
@@ -1417,12 +1452,13 @@ NodeWords ==
   <<N("uv_recv_buffer_size"), N("uv_send_buffer_size"), N("uv_os_getpriority"), N("uv_os_setpriority"), N("access"), N("after"), N("before"), N("chdir"), N("chmod"), N("chown"), N("close"), N("copyfile"), N("destroy"), N("fchmod"), N("fchown"), N("fdatasync"), N("fstat"), N("fsync"), N("ftruncate"), N("futime"), N("init"), N("lchown"), N("link"), N("lstat"), N("lutime"), N("mkdir"), N("mkdtemp"), N("mkstemp"), N("open"), N("promise_resolve"), N("read"), N("readlink"), N("realpath"), N("rename"), N("rm"), N("rmdir"), N("scandir"), N("setegid"), N("seteuid"), N("setgid"), N("setuid"), N("stat"), N("statfs"), N("symlink"), N("unlink"), N("utime"), N("write")>>
 NodeWordUnits == WebFold(LAMBDA known, units : (WebText(units) :> units) @@ known, <<>>, NodeWords)
 NodeScoped(s, Do(_)) == NodeAfterCall(Do(NodeDeepen(s, 1)))
-NodeMemberStart == [state |-> "running", held |-> Absent, parent |-> 0, handle |-> Absent, wakes |-> <<>>, next |-> Absent, code |-> 0, signal |-> 0, links |-> <<>>, tool |-> Absent]
+NodeMemberStart == [state |-> "running", held |-> Absent, parent |-> 0, handle |-> Absent, wakes |-> <<>>, next |-> Absent, code |-> 0, signal |-> 0, links |-> <<>>, tool |-> Absent, process |-> 1, thread |-> 0, threads |-> 0, common |-> Absent, env |-> Absent, waits |-> Absent, since |-> 0]
+NodeMainWorker == [id |-> 0, name |-> <<>>, limits |-> Absent, isInternal |-> FALSE, data |-> Absent, port |-> Undefined]
 NodeStart ==
   [bindings |-> <<>>, process |-> Null, primordials |-> Null, exports |-> Null, async |-> NodeAsyncAgent, onTick |-> Absent, onRejection |-> Absent, onImmediate |-> Absent, onTimers |-> Absent,
    loaders |-> <<>>, callbacks |-> [none |-> Undefined], timer |-> [at |-> Absent, isReferenced |-> TRUE], isWaiting |-> FALSE, immediates |-> <<>>, work |-> <<>>, closing |-> <<>>, handles |-> {}, requests |-> 0, sockets |-> <<>>, std |-> [fd \in 0 .. 2 |-> fd], self |-> 1, family |-> <<NodeMemberStart>>, flags |-> <<>>, main |-> N("internal/main/run_main_module"), answer |-> Absent, lists |-> <<>>, parses |-> 0, pending |-> <<>>, ports |-> <<>>, groups |-> <<>>, http2 |-> <<>>, spent |-> 0, envObject |-> Null,
    written |-> [out |-> <<>>, err |-> <<>>], ticks |-> 0, title |-> N("node"), directory |-> N("/"), umask |-> 18, files |-> <<>>, opened |-> <<>>, options |-> [none |-> Undefined], argv |-> <<>>, execArgv |-> <<>>, env |-> <<>>,
-   bufferPrototype |-> Null, exit |-> Null, isDetaching |-> FALSE, stdin |-> <<>>, loops |-> 0, priority |-> 0, report |-> [none |-> Undefined], silent |-> {}, naming |-> Absent, names |-> <<>>]
+   bufferPrototype |-> Null, exit |-> Null, isDetaching |-> FALSE, stdin |-> <<>>, loops |-> 0, priority |-> 0, report |-> [none |-> Undefined], silent |-> {}, naming |-> Absent, names |-> <<>>, worker |-> NodeMainWorker, envOf |-> 1]
 NodeRealmState ==
   LET s0 == InitialState
       agent == MakeObject(Null, "cell", [node |-> NodeStart] @@ WebAgentStart @@ WebPageStart)
@@ -1432,6 +1468,7 @@ NodeRealmState ==
   IN NodeErrorStart(SetO(s1, global, DropProp(O(s1, global), SV("setTimeout"))))
 NodeInitialState == NodeRealmState
 NodeExecPath == N("/usr/local/bin/node")
+NodeCallDepth == 8000
 NodePid == 4242
 NodeLastTime == 2147483647
 NodeProgram == [flags |-> <<>>, args |-> <<>>, env |-> <<>>, directory |-> N("/"), files |-> <<>>, lazyRoot |-> Absent]
@@ -1585,6 +1622,12 @@ NodeShKeywords == {N("!"), N("{"), N("}"), N("if"), N("for"), N("while"), N("unt
 NodeShBuiltins == {N("echo"), N(":"), N("true"), N("false"), N("exit"), N("cd"), N("pwd"), N("exec"), N("command"), N("kill"), N("ulimit"), N("export"), N("unset")}
 NodeShOtherBuiltins == {N("."), N("alias"), N("bg"), N("break"), N("builtin"), N("continue"), N("declare"), N("dirs"), N("eval"), N("fc"), N("fg"), N("getopts"), N("hash"), N("jobs"), N("let"), N("printf"), N("read"),
                         N("readonly"), N("return"), N("set"), N("shift"), N("source"), N("test"), N("times"), N("trap"), N("type"), N("typeset"), N("umask"), N("unalias"), N("wait")}
+NodeProcessFlags ==
+  {N("--title"), N("--trace-event-categories"), N("--trace-event-file-pattern"), N("--max-http-header-size"), N("--v8-pool-size"), N("--zero-fill-buffers"), N("--debug-arraybuffer-allocations"), N("--disable-proto"),
+   N("--node-snapshot"), N("--security-revert"), N("--completion-bash"), N("--help"), N("--version"), N("--v8-options"), N("--icu-data-dir"), N("--openssl-config"), N("--tls-cipher-list"), N("--use-openssl-ca"),
+   N("--use-bundled-ca"), N("--use-system-ca"), N("--enable-fips"), N("--force-fips"), N("--secure-heap"), N("--secure-heap-min"), N("--openssl-legacy-provider"), N("--openssl-shared-config"), N("--force-context-aware"),
+   N("--report-on-signal"), N("--trace-sigint"), N("--disable-wasm-trap-handler"), N("--use-largepages"), N("--build-snapshot"), N("--run")}
+NodeRunningLimits(limits) == LET Limit(i, default) == IF NumLess(PosZero, limits[i]) THEN limits[i] ELSE NumFromInt(default) IN <<Limit(1, 96), Limit(2, 4096), Limit(3, 0), Limit(4, 4)>>
 
 WebNode_async_context_frameBuiltin(s, f, m, this, a, nt) ==
   CASE m = "getContinuationPreservedEmbedderData" -> Node_async_context_frame_getContinuationPreservedEmbedderData(s, this, a)
@@ -2387,7 +2430,20 @@ WebNode_webstorageBuiltin(s, f, m, this, a, nt) ==
     [] m = "Storage.setItem" -> Node_webstorage_Storage_setItem(s, this, a)
     [] OTHER -> NodeStop(N("webstorage"), m)
 WebNode_workerBuiltin(s, f, m, this, a, nt) ==
-  CASE m = "getEnvMessagePort" -> Node_worker_getEnvMessagePort(s, this, a)
+  CASE m = "Worker" -> Node_worker_Worker_new(s, IF nt = Undefined THEN this ELSE nt, a)
+    [] m = "Worker.startThread" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_worker_Worker_startThread(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Worker.stopThread" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_worker_Worker_stopThread(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Worker.hasRef" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_worker_Worker_hasRef(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Worker.ref" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_worker_Worker_ref(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Worker.unref" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_worker_Worker_unref(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Worker.getResourceLimits" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_worker_Worker_getResourceLimits(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Worker.loopIdleTime" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_worker_Worker_loopIdleTime(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Worker.loopStartTime" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_worker_Worker_loopStartTime(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Worker.getAsyncId" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getAsyncId(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Worker.asyncReset" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_asyncReset(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Worker.getAsyncContextFrameForDebuggingOnly" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getAsyncContextFrameForDebuggingOnly(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Worker.getProviderType" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getProviderType(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "getEnvMessagePort" -> Node_worker_getEnvMessagePort(s, this, a)
     [] OTHER -> NodeStop(N("worker"), m)
 WebNode_zlibBuiltin(s, f, m, this, a, nt) ==
   CASE OTHER -> NodeStop(N("zlib"), m)
@@ -2400,6 +2456,12 @@ NodeOwnValue(s, name) ==
     [] name = "messaging_DOMException" -> NodeValue_messaging_DOMException(s)
     [] name = "messaging_QuotaExceededError" -> NodeValue_messaging_QuotaExceededError(s)
     [] name = "webstorage_kConstructorKey" -> NodeValue_webstorage_kConstructorKey(s)
+    [] name = "worker_isMainThread" -> NodeValue_worker_isMainThread(s)
+    [] name = "worker_ownsProcessState" -> NodeValue_worker_ownsProcessState(s)
+    [] name = "worker_isInternalThread" -> NodeValue_worker_isInternalThread(s)
+    [] name = "worker_threadId" -> NodeValue_worker_threadId(s)
+    [] name = "worker_threadName" -> NodeValue_worker_threadName(s)
+    [] name = "worker_resourceLimits" -> NodeValue_worker_resourceLimits(s)
 NodeState(s) == WebState(s).node
 SetNode(s, fields) == SetWebState(s, [node |-> fields @@ NodeState(s)])
 NodeStop(binding, name) == Assert(FALSE, "tla-ts can't run Node's " \o WebText(binding) \o "." \o name \o " yet")
@@ -2679,7 +2741,7 @@ Node_process_methods_patchProcessObject(s, this, a) ==
       versions == NodeFixed(s2, NodeVersions)
       native == NodeNative(NodeNative(NodeNative(versions.s, process, "title", N("title")), process, "ppid", N("ppid")), process, "debugPort", N("debugPort"))
       o == O(native, process)
-  IN Ok(SetO(native, process, PutProp(PutProp(o, SV("pid"), DataDesc(IntV(NodePidOf(NodeSelf(s))), FALSE, TRUE, FALSE)), SV("versions"), DataDesc(versions.v, FALSE, TRUE, FALSE))), Undefined)
+  IN Ok(SetO(native, process, PutProp(PutProp(o, SV("pid"), DataDesc(IntV(NodePidOf(NodeProcessOf(s))), FALSE, TRUE, FALSE)), SV("versions"), DataDesc(versions.v, FALSE, TRUE, FALSE))), Undefined)
 NodeNative(s, process, name, units) ==
   LET get == NodeFunction(s, <<"WebNodeProcess", name>>, Str(units), 0)
       set == NodeFunction(get.s, <<"WebNodeProcess", name \o "=">>, Str(units), 1)
@@ -2734,8 +2796,10 @@ NodeBoot(s0) ==
       loaders == NodeState(realm.s).loaders
       rest == <<process, loaders[2], loaders[1], primordials>>
       booted == NodeSteps(realm, <<<<N("internal/bootstrap/node"), rest>>, <<N("internal/bootstrap/web/exposed-wildcard"), rest>>, <<N("internal/bootstrap/web/exposed-window-or-worker"), rest>>,
-                                   <<N("internal/bootstrap/switches/is_main_thread"), rest>>, <<N("internal/bootstrap/switches/does_own_process_state"), rest>>>>, 1)
-      env == NodeEnvironment(booted.s)
+                                   <<IF NodeInThread(s0) THEN N("internal/bootstrap/switches/is_not_main_thread") ELSE N("internal/bootstrap/switches/is_main_thread"), rest>>,
+                                   <<IF NodeInThread(s0) THEN N("internal/bootstrap/switches/does_not_own_process_state") ELSE N("internal/bootstrap/switches/does_own_process_state"), rest>>>>, 1)
+      port == NodeNewPort(booted.s, NodeWorker(s0).data)
+      env == NodeEnvironment(IF NodeInThread(s0) THEN SetNode(port.s, [worker |-> [NodeWorker(s0) EXCEPT !.port = Val(port)]]) ELSE booted.s)
       ready == SetNode(NodeSet(env.s, process, N("env"), env.v), [envObject |-> env.v])
       ran == NodeMain(ready, rest)
   IN IF answer # Absent THEN Ok(NodeExit(NodePrint(s0, answer.fd, WebUtf8Encode(answer.text)), answer.code), Undefined)
@@ -2749,7 +2813,7 @@ NodeReport(s) ==
   [code |-> IF s.exitCode = Empty THEN Absent ELSE s.exitCode, out |-> NodeState(s).written.out, err |-> NodeState(s).written.err]
 NodeExitCode(s, default) == IF NodeReadInt(s, NodeState(s).exit, 2) = 0 THEN default ELSE NodeReadInt(s, NodeState(s).exit, 1)
 NodeExit(s, code) == [s EXCEPT !.exitCode = code]
-Node_process_methods_reallyExit(s, this, a) == Exited(NodeExit(s, (IF NodeIsGiven(a, 1) THEN NodeInt(a[1]) ELSE NodeExitCode(s, 0)) % 256))
+Node_process_methods_reallyExit(s, this, a) == Exited(NodeExit(s, NodeStatus(s, IF NodeIsGiven(a, 1) THEN NodeInt(a[1]) ELSE NodeExitCode(s, 0))))
 NodeUncaught(s, v, isPromise) ==
   LET process == NodeState(s).process
       handler == Get(s, process, SV("_fatalException"))
@@ -2801,7 +2865,7 @@ NodeLeave(s) ==
       code == IF NodeExitCode(s, 0) = 0 /\ NodeIsUnsettled(s) THEN 13 ELSE NodeExitCode(s, 0)
       s2 == IF code = 13 THEN NodeWriteInt(NodeWriteInt(s1, NodeState(s).exit, 1, 13), NodeState(s).exit, 2, 1) ELSE s1
       told == NodeEmit(s2, N("exit"))
-  IN IF IsExiting(told) THEN told ELSE NodeExit(told, NodeExitCode(told, code) % 256)
+  IN IF IsExiting(told) THEN told ELSE NodeExit(told, NodeStatus(told, NodeExitCode(told, code)))
 NodeIsUnsettled(s) ==
   LET entry == GetV(s, Intrinsic(s, "GlobalObject"), NodeSymbol("entry_point_promise_private_symbol"), Intrinsic(s, "GlobalObject"))
   IN IF IsPromise(s, Val(entry)) THEN StreamIsPending(s, Val(entry)) ELSE FALSE
@@ -2902,6 +2966,7 @@ NodeTellRejection(s, promise, event, reason) ==
 NodeRunTask(s, task) ==
   CASE task.kind = "destroy" -> NodeRunDestroy(s)
     [] task.kind = "request" -> NodeRunRequest(s, task)
+    [] task.kind = "threadExit" -> NodeRunThreadExit(s, task)
     [] task.kind = "closeHandle" -> NodeRunCloseHandle(s, task)
     [] task.kind = "readFile" -> NodeRunReadFile(s, task)
     [] task.kind = "writeFile" -> NodeRunWriteFile(s, task)
@@ -3453,7 +3518,7 @@ NodeOpened(s, fd) == IF fd \in DOMAIN NodeState(s).opened THEN NodeState(s).open
 NodeIsOpen(s, fd) == NodeOpened(s, fd) # Absent
 NodeIsStd(s, fd) == fd \in DOMAIN NodeState(s).std
 NodeSocketOf(s, fd) ==
-  LET links == NodeMember(s, NodeSelf(s)).links IN IF fd \in DOMAIN links THEN links[fd] ELSE IF fd - NodeSocketFds \in DOMAIN NodeState(s).sockets THEN fd - NodeSocketFds ELSE 0
+  LET links == NodeMember(s, NodeProcessOf(s)).links IN IF fd \in DOMAIN links THEN links[fd] ELSE IF fd - NodeSocketFds \in DOMAIN NodeState(s).sockets THEN fd - NodeSocketFds ELSE 0
 NodeIsSocketFd(s, fd) == NodeSocketOf(s, fd) # 0
 NodeSetOpened(s, fd, file) == SetNode(s, [opened |-> (fd :> file) @@ NodeState(s).opened])
 NodeFreeFd(s, fd) == IF NodeIsOpen(s, fd) THEN NodeFreeFd(s, fd + 1) ELSE fd
@@ -4150,7 +4215,6 @@ Node_performance_setupObservers(s, this, a) == NodeKeep(s, "observe", a[1])
 Node_performance_markBootstrapComplete(s, this, a) == Ok(s, Undefined)
 Node_performance_loopIdleTime(s, this, a) == Ok(s, IntV(0))
 Node_performance_now(s, this, a) == LET s1 == WebClockTick(s) IN Ok(s1, Num(NodeUptime(s1)))
-Node_worker_getEnvMessagePort(s, this, a) == Ok(s, Undefined)
 Node_permission_has(s, this, a) == Ok(s, True)
 Node_sea_isSea(s, this, a) == Ok(s, False)
 Node_sea_isVfsEnabled(s, this, a) == Ok(s, False)
@@ -4658,7 +4722,7 @@ NodeHostClone(r, v) ==
           ELSE IF mode % 2 = 1 THEN NodeRefuseClone(r, N("Object that needs transfer was found in message but not listed in transferList"))
           ELSE WebCloneAdd(r, v, [kind |-> "host", what |-> "clone", target |-> v])
      ELSE IF o.class = "error" THEN NodeCloneFailure(r, v)
-     ELSE IF o.class = "arrayBuffer" THEN IF o.slots.shared THEN Assert(FALSE, "tla-ts can't clone a SharedArrayBuffer yet") ELSE Absent
+     ELSE IF o.class = "arrayBuffer" THEN IF o.slots.shared THEN WebCloneAdd(r, v, [kind |-> "host", what |-> "memory", owner |-> NodeOwnerOf(r.s, v)]) ELSE Absent
      ELSE Absent
 NodeCloneFailure(r, v) ==
   LET n == Len(r.records) + 1
@@ -4765,9 +4829,11 @@ NodeReceiveHost(got, i, record) ==
       port == NodeNewPort(s, record.port)
       shared == Alloc(s, MakeObject(record.proto, "ordinary", record.slots))
       object == Call(s, NodeKept(s, "createClone"), Null, <<record.info>>)
+      memory == NodeShareBuffer(s, record.owner)
       Made(state, v) == [got EXCEPT !.s = state, !.made = (i :> v) @@ @]
   IN IF IsAbrupt(got) \/ record.kind # "host" THEN got
      ELSE CASE record.what = "buffer" -> Made(buffer.s, buffer.v)
+            [] record.what = "memory" -> Made(memory.s, memory.v)
             [] record.what = "port" -> IF IsAbrupt(port) THEN [got EXCEPT !.s = port.s, !.c = port.c] ELSE [Made(port.s, Val(port)) EXCEPT !.ports = Append(@, Val(port))]
             [] record.what = "shared" -> Made(shared.s, shared.v)
             [] record.what = "object" -> IF IsAbrupt(object) THEN [got EXCEPT !.s = object.s, !.c = object.c] ELSE Made(object.s, Val(object))
@@ -4814,9 +4880,9 @@ NodeNewPort(s, id) ==
   IN IF IsAbrupt(made) THEN made ELSE IF IsAbrupt(told) THEN [told EXCEPT !.s = NodeCloseHandle(@, v, Undefined)] ELSE Ok(IF id = Absent THEN told.s ELSE NodePortTell(told.s, v), v)
 NodeEntangle(s, name, ids) ==
   LET groups == NodeState(s).groups
-      found == {g \in DOMAIN groups : name # <<>> /\ groups[g].name = name}
+      found == {g \in DOMAIN groups : name # <<>> /\ groups[g].name = name /\ groups[g].process = NodeProcessOf(s)}
       g == IF found = {} THEN Len(groups) + 1 ELSE CHOOSE one \in found : TRUE
-      s1 == SetNode(s, [groups |-> IF found = {} THEN Append(groups, [name |-> name, members |-> ids]) ELSE [groups EXCEPT ![g].members = @ \o ids]])
+      s1 == SetNode(s, [groups |-> IF found = {} THEN Append(groups, [name |-> name, members |-> ids, process |-> NodeProcessOf(s)]) ELSE [groups EXCEPT ![g].members = @ \o ids]])
   IN WebFold(LAMBDA state, id : NodePutPort(state, id, [group |-> g]), s1, ids)
 NodeDisentangle(s, id) ==
   LET g == NodePortOf(s, id).group
@@ -4829,7 +4895,7 @@ NodePortAdd(s, id, message) ==
   LET port == NodePortOf(s, id)
       s1 == NodePutPort(s, id, [queue |-> Append(port.queue, message)])
   IN IF port.owner = Absent THEN s1 ELSE NodePortTell(s1, port.owner)
-NodePortTell(s, v) == IF Slots(s, v).handle # "open" \/ Slots(s, v).isTold THEN s ELSE NodeLater(SetSlots(s, v, [isTold |-> TRUE]), 0, [kind |-> "port", port |-> v])
+NodePortTell(s, v) == IF Slots(s, v).handle # "open" \/ Slots(s, v).isTold THEN s ELSE NodeTellProcess(SetSlots(s, v, [isTold |-> TRUE]), Slots(s, v).process, [kind |-> "port", port |-> v])
 NodePortClosed(s, v) ==
   LET id == Slots(s, v).port IN IF id = Absent THEN s
   ELSE WebFold(NodeDropMessage, NodeDisentangle(NodePutPort(SetSlots(s, v, [port |-> Absent]), id, [owner |-> Absent, queue |-> <<>>]), id), NodePortOf(s, id).queue)
@@ -6563,7 +6629,7 @@ NodeMember(s, n) == NodeState(s).family[n]
 NodeSetMember(s, n, fields) == SetNode(s, [family |-> [NodeState(s).family EXCEPT ![n] = fields @@ @]])
 NodeSelf(s) == NodeState(s).self
 NodePidOf(n) == NodePid + n - 1
-NodeParentPid(s) == LET parent == NodeMember(s, NodeSelf(s)).parent IN IF parent = 0 THEN NodePid - 1 ELSE NodePidOf(parent)
+NodeParentPid(s) == LET parent == NodeMember(s, NodeProcessOf(s)).parent IN IF parent = 0 THEN NodePid - 1 ELSE NodePidOf(parent)
 NodeHasFamily(s) == Len(NodeState(s).family) > 1
 NodeHeldOf(s) ==
   [realm |-> s.realm, globalEnv |-> s.globalEnv, realmId |-> s.realmId, realms |-> s.realms, callers |-> s.callers, jobs |-> s.jobs, symbolRegistry |-> s.symbolRegistry, templates |-> s.templates,
@@ -6574,12 +6640,16 @@ NodeSwitch(s, n) ==
       s1 == [s EXCEPT !.realm = held.realm, !.globalEnv = held.globalEnv, !.realmId = held.realmId, !.realms = held.realms, !.callers = held.callers, !.jobs = held.jobs,
                       !.symbolRegistry = held.symbolRegistry, !.templates = held.templates, !.modules = held.modules, !.moduleIds = held.moduleIds, !.asyncCount = held.asyncCount,
                       !.waiters = held.waiters, !.disposables = held.disposables, !.exitCode = held.exitCode, !.contextFrame = held.contextFrame]
-  IN IF n = node.self THEN s
-     ELSE SetNode(SetWebState(s1, [time |-> NodeNow(s)]), [family |-> [node.family EXCEPT ![node.self].held = NodeHeldOf(s), ![n].held = Absent], files |-> node.files, sockets |-> node.sockets,
-                                                           written |-> node.written, names |-> node.names])
+      from == node.family[node.self].process
+      common == [opened |-> node.opened, directory |-> node.directory, umask |-> node.umask, title |-> node.title]
+      family == [[[node.family EXCEPT ![node.self].held = NodeHeldOf(s), ![n].held = Absent] EXCEPT ![from].common = common] EXCEPT ![node.envOf].env = node.env]
+      s2 == SetNode(SetWebState(s1, [time |-> NodeNow(s)]), [family |-> family, files |-> node.files, sockets |-> node.sockets, written |-> node.written, names |-> node.names, ports |-> node.ports, groups |-> node.groups])
+      theirs == family[family[n].process].common
+      env == family[NodeState(s2).envOf].env
+  IN IF n = node.self THEN s ELSE SetNode(s2, (IF theirs = Absent THEN <<>> ELSE theirs) @@ (IF env = Absent THEN <<>> ELSE [env |-> env]))
 NodeAddMember(s, handle, links, fields) ==
   LET n == Len(NodeState(s).family) + 1
-      member == [NodeMemberStart EXCEPT !.parent = NodeSelf(s), !.handle = handle, !.links = links]
+      member == [NodeMemberStart EXCEPT !.parent = NodeSelf(s), !.process = n, !.handle = handle, !.links = links, !.since = NodeNow(s)]
   IN [s |-> NodeFillMember(SetNode(s, [family |-> Append(NodeState(s).family, member)]), n, fields), n |-> n]
 NodeFillMember(s, n, fields) ==
   LET base == NodeInitialState
@@ -6589,8 +6659,8 @@ NodeFillMember(s, n, fields) ==
       s1 == WebMovePages(s, base.objs.pages, offset, 1)
       s2 == HoldEnvs([s1 EXCEPT !.envs = HeapAppendFrom(@, GlobalEnvironments(offset, s.envs.size), 1)])
       held == [NodeHeldOf(base) EXCEPT !.realm = realm, !.globalEnv = s.envs.size + 3, !.realms = <<[intrinsics |-> realm, globalEnv |-> s.envs.size + 3]>>]
-      s3 == SetSlots(s2, Obj(realm["WebAgent"]), [node |-> [self |-> n] @@ fields @@ NodeStart, hostMessage |-> agent.hostMessage, timeOrigin |-> agent.timeOrigin, random |-> agent.random, userName |-> agent.userName])
-  IN NodeSetMember(s3, n, [state |-> "new", held |-> held, tool |-> Absent])
+      s3 == SetSlots(s2, Obj(realm["WebAgent"]), [node |-> [self |-> n, envOf |-> IF "envOf" \notin DOMAIN fields THEN n ELSE IF fields.envOf = Absent THEN n ELSE fields.envOf] @@ fields @@ NodeStart, hostMessage |-> agent.hostMessage, timeOrigin |-> agent.timeOrigin, random |-> agent.random, userName |-> agent.userName])
+  IN NodeSetMember(s3, n, [state |-> "new", held |-> held, tool |-> Absent, common |-> Absent, env |-> Absent])
 NodeTellProcess(s, n, task) == IF n = NodeSelf(s) THEN NodeLater(s, 0, task) ELSE NodeSetMember(s, n, [wakes |-> Append(NodeMember(s, n).wakes, task)])
 NodeAwake(s) ==
   LET n == NodeSelf(s)
@@ -6626,8 +6696,12 @@ NodeFinish(s, code, signal) ==
       mine == ConcatMap([m \in DOMAIN sockets |-> m], LAMBDA m : SelectSeq(NodeHolders(s, m), LAMBDA v : Slots(s, v).process = n))
       s1 == NodeSetMember(s, n, [state |-> "ended", code |-> code, signal |-> signal, links |-> <<>>])
       s2 == WebFold(LAMBDA state, v : NodeReleaseSocket(state, v, FALSE), s1, mine)
-      s3 == WebFold(LAMBDA state, m : NodeDropSocket(state, m), s2, SetToSeqFrom({one.links[fd] : fd \in DOMAIN one.links}, <<>>))
-  IN IF one.state = "ended" THEN s ELSE IF one.handle = Absent THEN s3 ELSE NodeTellProcess(s3, one.parent, [kind |-> "childExit", handle |-> one.handle, code |-> code, signal |-> signal])
+      ports == SelectSeq(NodeHandleList(s2), LAMBDA v : NodeHasSlot(s2, v, "port"))
+      s4 == WebFold(LAMBDA state, v : NodePortClosed(state, v), s2, ports)
+      s5 == WebFold(LAMBDA state, m : NodeStopThread(state, m, 1), s4, NodeThreadsOf(s4, n))
+      s3 == WebFold(LAMBDA state, m : NodeDropSocket(state, m), s5, SetToSeqFrom({one.links[fd] : fd \in DOMAIN one.links}, <<>>))
+  IN IF one.state = "ended" THEN s ELSE IF one.handle = Absent \/ NodeMember(s3, IF one.parent = 0 THEN n ELSE one.parent).state = "ended" THEN s3
+     ELSE NodeTellProcess(s3, one.parent, [kind |-> IF one.thread = 0 THEN "childExit" ELSE "threadExit", handle |-> one.handle, code |-> code, signal |-> signal])
 NodeIsLinked(s, m) ==
   \/ \E n \in DOMAIN NodeState(s).family : \E fd \in DOMAIN NodeMember(s, n).links : NodeMember(s, n).links[fd] = m
   \/ \E n \in DOMAIN NodeState(s).sockets : \E i \in DOMAIN NodeSocketAt(s, n).carried : NodeSocketAt(s, n).carried[i].n = m
@@ -6744,7 +6818,7 @@ NodeKill(s, n, signal) ==
       isTool == NodeMember(s, n).tool # Absent
       waiting == NodeSignalHandles(inside, signal)
       told == WebFold(LAMBDA state, v : NodeTellProcess(state, n, [kind |-> "signal", handle |-> v, signal |-> signal]), s, waiting)
-  IN IF n \notin DOMAIN NodeState(s).family THEN [s |-> s, error |-> "ESRCH"] ELSE IF NodeMember(s, n).state = "ended" THEN [s |-> s, error |-> "ESRCH"]
+  IN IF n \notin DOMAIN NodeState(s).family THEN [s |-> s, error |-> "ESRCH"] ELSE IF NodeMember(s, n).state = "ended" \/ NodeMember(s, n).thread # 0 THEN [s |-> s, error |-> "ESRCH"]
      ELSE IF signal < 0 \/ signal > 31 THEN [s |-> s, error |-> "EINVAL"] ELSE IF signal = 0 THEN [s |-> s, error |-> ""]
      ELSE IF waiting # <<>> THEN [s |-> told, error |-> ""] ELSE IF signal \in NodeQuietSignals /\ ~(isTool /\ signal \in {13, 30}) THEN [s |-> s, error |-> ""]
      ELSE IF signal \in {17, 18, 21, 22} THEN Assert(FALSE, "tla-ts can't stop a process with a signal yet")
@@ -7243,4 +7317,121 @@ NodeShBuiltin(s, tool, words, lent) ==
        [] name = N("ulimit") -> IF count = 3 /\ second = N("-c") THEN Status(s, 0) ELSE NodeShRefuse("a limit other than that of core files")
        [] name = N("export") -> IF count # 2 THEN NodeShRefuse("export with other arguments") ELSE NodeSetTool(s, [status |-> 0, vars |-> NodeShAssign(tool.vars, own, IF at > Len(second) THEN NodeShVar(tool.vars, own) ELSE WebFrom(second, at + 1), TRUE)])
        [] name = N("unset") -> NodeSetTool(s, [status |-> 0, vars |-> SelectSeq(tool.vars, LAMBDA one : \A i \in 2 .. count : one.name # words[i])])
+NodeWorker(s) == NodeState(s).worker
+NodeProcessOf(s) == NodeMember(s, NodeSelf(s)).process
+NodeInThread(s) == NodeMember(s, NodeSelf(s)).thread # 0
+NodeThreadsOf(s, n) == SelectSeq([i \in DOMAIN NodeState(s).family |-> i], LAMBDA i : NodeMember(s, i).thread # 0 /\ NodeMember(s, i).parent = n /\ NodeMember(s, i).state # "ended")
+NodeStatus(s, code) == IF NodeInThread(s) THEN code ELSE code % 256
+NodeLimitsOf(s, limits) ==
+  LET made == NodeTyped(s, "Float64Array", 4) IN [s |-> WebFold(LAMBDA state, i : NodeWrite(state, made.v, i - 1, limits[i]), made.s, <<1, 2, 3, 4>>), v |-> made.v]
+NodeValue_worker_isMainThread(s) == [s |-> s, v |-> Bool(~NodeInThread(s))]
+NodeValue_worker_ownsProcessState(s) == [s |-> s, v |-> Bool(~NodeInThread(s))]
+NodeValue_worker_isInternalThread(s) == [s |-> s, v |-> Bool(NodeWorker(s).isInternal)]
+NodeValue_worker_threadId(s) == [s |-> s, v |-> IntV(NodeWorker(s).id)]
+NodeValue_worker_threadName(s) == [s |-> s, v |-> Str(NodeWorker(s).name)]
+NodeValue_worker_resourceLimits(s) == IF NodeInThread(s) THEN NodeLimitsOf(s, NodeWorker(s).limits) ELSE [s |-> s, v |-> Undefined]
+Node_worker_getEnvMessagePort(s, this, a) == Ok(s, NodeWorker(s).port)
+
+\* A Worker: thread is its member's number, 0 before it starts and after it ends.
+Node_worker_Worker_new(s, nt, a) ==
+  LET address == IF Arg(a, 1) \in {Undefined, Null} THEN Ok(s, EmptyStr) ELSE ToStr(s, a[1])
+      name == IF Arg(a, 7) \in {Undefined, Null} THEN Ok(address.s, EmptyStr) ELSE ToStr(address.s, a[7])
+      isOwn == IsObject(Arg(a, 2))
+      env == IF isOwn THEN NodeEnvOf(name.s, a[2]) ELSE [s |-> name.s, list |-> NodeState(s).env]
+      told == NodeTexts(env.s, IF IsObject(Arg(a, 3)) THEN a[3] ELSE Undefined)
+      isAsked == told.texts # Absent
+      options == NodeWorkerOptions(s, env.list, IF isAsked THEN told.texts ELSE NodeState(s).execArgv, isOwn, isAsked)
+      made == NodeWrap(told.s, nt, N("WORKER"), [thread |-> 0, isReferenced |-> TRUE, limits |-> [i \in 1 .. 4 |-> NodeRead(s, a[4], i - 1)], worker |-> Absent, fields |-> Absent])
+      ours == NodeNewPort(made.s, Absent)
+      this == Val(made)
+      theirs == Len(NodeState(ours.s).ports) + 1
+      s1 == SetNode(ours.s, [ports |-> Append(NodeState(ours.s).ports, [owner |-> Absent, queue |-> <<>>, group |-> 0])])
+      s2 == NodeEntangle(s1, <<>>, <<Slots(s1, Val(ours)).port, theirs>>)
+      id == NodeMember(s2, NodeProcessOf(s2)).threads + 1
+      s3 == NodeSetMember(s2, NodeProcessOf(s2), [threads |-> id])
+      worker == [id |-> id, name |-> Val(name).value, limits |-> <<>>, isInternal |-> NodeIsTrue(Arg(a, 6)), data |-> theirs, port |-> Undefined]
+      fields == [env |-> env.list, envOf |-> IF Arg(a, 2) = Undefined THEN NodeState(s).envOf ELSE Absent, argv |-> <<NodeExecPath>>, execArgv |-> options.used, flags |-> options.flags, main |-> N("internal/main/worker_thread")]
+      told1 == NodeListOf(told.s, options.refused)
+      s4 == NodeGive(SetSlots(s3, this, [worker |-> worker, fields |-> fields]), this, <<<<N("messagePort"), Val(ours)>>, <<N("threadId"), IntV(id)>>, <<N("threadName"), Str(worker.name)>>>>)
+      bare == NodeWrap(told1.s, nt, N("WORKER"), [thread |-> 0, isReferenced |-> TRUE, limits |-> <<0, 0, 0, 0>>, worker |-> Absent, fields |-> Absent])
+  IN IF IsAbrupt(address) THEN address ELSE IF IsAbrupt(name) THEN name ELSE IF IsAbrupt(made) THEN made
+     ELSE IF options.refused # <<>> THEN Ok(NodeSet(bare.s, Val(bare), IF options.isEnv THEN N("invalidNodeOptions") ELSE N("invalidExecArgv"), Val(told1)), Val(bare))
+     ELSE IF IsAbrupt(ours) THEN ours ELSE Ok(s4, this)
+NodeEnvOf(s, v) ==
+  LET keys == Val(EnumerableOwnProperties(s, v, "key"))
+      Step(got, key) == LET text == ToStr(got.s, Val(Get(got.s, v, key))) IN [s |-> text.s, list |-> Append(got.list, <<key.value, Val(text).value>>)]
+  IN WebFold(Step, [s |-> s, list |-> <<>>], keys)
+NodeWorkerOptions(s, env, args, isOwn, isAsked) ==
+  LET Given(list) == LET found == SelectSeq(list, LAMBDA pair : pair[1] = N("NODE_OPTIONS")) IN IF found = <<>> THEN <<>> ELSE found[1][2]
+      first == NodeReadArgs(SelectSeq(WebSplitOn(Given(env), 32), LAMBDA one : one # <<>>))
+      second == NodeReadArgs(args)
+      isSame == Given(env) = Given(NodeState(s).env)
+      wrong == SelectSeq(args, LAMBDA one : IF one = <<>> THEN FALSE ELSE NodeIsProcessFlag(one))
+      misplaced == SelectSeq(WebSplitOn(Given(env), 32), LAMBDA one : IF one = <<>> THEN FALSE ELSE NodeIsProcessFlag(one))
+      Bare(text) == IF FetchStarts(text, N("bad option: ")) THEN WebFrom(text, 13) ELSE text
+      Refuse(list, isEnv) == [flags |-> <<>>, used |-> <<>>, refused |-> list, isEnv |-> isEnv]
+  IN IF ~isOwn /\ ~isAsked THEN [flags |-> NodeState(s).flags, used |-> args, refused |-> <<>>, isEnv |-> FALSE]
+     ELSE IF isOwn /\ first.refusal # <<>> THEN Refuse(<<Bare(first.refusal)>>, TRUE) ELSE IF isOwn /\ ~isSame /\ misplaced # <<>> THEN Refuse(misplaced, TRUE)
+     ELSE IF isAsked /\ second.refusal # <<>> THEN Refuse(<<Bare(second.refusal)>>, FALSE) ELSE IF isAsked /\ wrong # <<>> THEN Refuse(wrong, FALSE)
+     ELSE [flags |-> first.flags \o second.flags, used |-> args, refused |-> <<>>, isEnv |-> FALSE]
+NodeIsProcessFlag(text) ==
+  LET spelled == SubSeq(text, 1, WebFirstOf(text, {61}, 1) - 1) IN spelled \in NodeProcessFlags \/ spelled \in NodeEngineFlags
+Node_worker_Worker_startThread(s, this, a) ==
+  LET slots == Slots(s, this)
+      node == NodeState(s)
+      limits == NodeRunningLimits(slots.limits)
+      made == NodeAddMember(s, this, <<>>, [worker |-> [slots.worker EXCEPT !.limits = limits], std |-> node.std] @@ slots.fields)
+      s1 == NodeSetMember(made.s, made.n, [process |-> NodeProcessOf(s), thread |-> slots.worker.id])
+      s2 == IF slots.isReferenced THEN SetNode(s1, [requests |-> NodeState(s1).requests + 1]) ELSE s1
+  IN Ok(SetSlots(s2, this, [thread |-> made.n, limits |-> [slots.limits EXCEPT ![4] = limits[4]]]), Undefined)
+Node_worker_Worker_stopThread(s, this, a) ==
+  LET n == Slots(s, this).thread IN IF n = 0 THEN Ok(s, Undefined) ELSE Ok(NodeStopThread(s, n, IF NodeMember(s, n).state = "new" THEN 0 ELSE 1), Undefined)
+NodeStopThread(s, n, code) == IF NodeMember(s, n).state = "ended" THEN s ELSE NodeSwitch(NodeFinish(NodeSwitch(s, n), code, 0), NodeSelf(s))
+NodeHoldThread(s, this, isReferenced) ==
+  LET slots == Slots(s, this) IN IF slots.isReferenced = isReferenced \/ slots.thread = 0 THEN s
+  ELSE SetNode(SetSlots(s, this, [isReferenced |-> isReferenced]), [requests |-> NodeState(s).requests + (IF isReferenced THEN 1 ELSE 0 - 1)])
+Node_worker_Worker_ref(s, this, a) == Ok(NodeHoldThread(s, this, TRUE), Undefined)
+Node_worker_Worker_unref(s, this, a) == Ok(NodeHoldThread(s, this, FALSE), Undefined)
+Node_worker_Worker_hasRef(s, this, a) == Ok(s, Bool(Slots(s, this).isReferenced))
+Node_worker_Worker_getResourceLimits(s, this, a) ==
+  LET slots == Slots(s, this)
+      made == NodeLimitsOf(s, IF NodeHasLoop(s, slots.thread) THEN NodeRunningLimits(slots.limits) ELSE slots.limits)
+  IN Ok(made.s, made.v)
+NodeHasLoop(s, n) == IF n = 0 THEN FALSE ELSE NodeMember(s, n).state \notin {"new", "ended"}
+Node_worker_Worker_loopStartTime(s, this, a) == Ok(s, IF NodeHasLoop(s, Slots(s, this).thread) THEN IntV(NodeMember(s, Slots(s, this).thread).since) ELSE IntV(0 - 1))
+Node_worker_Worker_loopIdleTime(s, this, a) == Ok(s, IF NodeHasLoop(s, Slots(s, this).thread) THEN IntV(0) ELSE IntV(0 - 1))
+NodeRunThreadExit(s, task) ==
+  LET this == task.handle
+      s1 == IF Slots(s, this).isReferenced THEN SetNode(s, [requests |-> NodeState(s).requests - 1]) ELSE s
+      s2 == NodeSet(SetSlots(s1, this, [thread |-> 0]), this, N("messagePort"), Undefined)
+  IN NodeCall(s2, this, SV("onexit"), <<IntV(task.code), Null, Null>>).s
+NodeOwnerOf(s, b) == LET slots == O(s, b).slots IN IF "owner" \in DOMAIN slots THEN slots.owner ELSE b
+NodeBlock(s, b) == O(s, NodeOwnerOf(s, b)).slots.data
+NodeSetBlock(s, b, block) == LET owner == NodeOwnerOf(s, b) IN SetO(s, owner, [O(s, owner) EXCEPT !.slots.data = block])
+NodeShareBuffer(s, owner) ==
+  Alloc(s, MakeObject(Intrinsic(s, "SharedArrayBufferPrototype"), "arrayBuffer", [data |-> ZeroBlock(0), owner |-> owner, detached |-> FALSE, immutable |-> FALSE, shared |-> TRUE, max |-> O(s, owner).slots.max]))
+NodeBlockWaiter(s, buffer, byteIndex, isInfinite, deadline) ==
+  LET n == NodeSelf(s)
+      until == IF isInfinite THEN Absent ELSE NodeAfter(s, NumToSmallInt(MathCeil(NumSub(deadline, SystemTime(s)))))
+      s1 == NodeSetMember(s, n, [state |-> "blocked", next |-> until, waits |-> [buffer |-> NodeOwnerOf(s, buffer), byteIndex |-> byteIndex]])
+      waited == NodeAwaitWake(s1, until)
+      isWoken == NodeMember(waited, n).waits = Absent
+      s2 == NodeSetMember(waited, n, [state |-> "running", next |-> Absent, waits |-> Absent])
+  IN IF ~NodeHasFamily(s) THEN IF isInfinite THEN Assert(FALSE, "tla-ts can't end a wait that no other thread can wake") ELSE Ok(PassTime(s, deadline), SV("timed-out"))
+     ELSE IF NodeMember(waited, n).state = "ended" THEN Exited(NodeExit(waited, 0)) ELSE Ok(s2, IF isWoken THEN SV("ok") ELSE SV("timed-out"))
+NodeAwaitWake(s, until) ==
+  LET n == NodeSelf(s)
+      IsDone(state) == NodeMember(state, n).waits = Absent \/ NodeMember(state, n).state = "ended" \/ (IF until = Absent THEN FALSE ELSE NodeNow(state) >= until)
+      visited == NodeVisit(s)
+  IN IF IsDone(s) THEN s ELSE IF IsDone(visited) THEN visited ELSE NodeAwaitWake(NodeSettle(visited), until)
+NodeNotifyWaiters(s, buffer, byteIndex, limit) ==
+  LET family == NodeState(s).family
+      blocked == SelectSeq([n \in DOMAIN family |-> n], LAMBDA n : family[n].waits = [buffer |-> buffer, byteIndex |-> byteIndex])
+      waiting == SelectSeq(s.waiters, LAMBDA w : w.buffer = buffer /\ w.byteIndex = byteIndex)
+      most == Len(blocked) + Len(waiting)
+      count == IF limit.neg THEN 0 ELSE IF NumLess(limit, NumFromInt(most)) THEN NumToSmallInt(limit) ELSE most
+      first == IF count < Len(blocked) THEN count ELSE Len(blocked)
+      woken == SubSeq(waiting, 1, count - first)
+      s1 == WebFold(LAMBDA state, n : NodeSetMember(state, n, [waits |-> Absent]), s, SubSeq(blocked, 1, first))
+  IN [s |-> ResolveWaiters([s1 EXCEPT !.waiters = SelectSeq(@, LAMBDA w : w \notin Range(woken))], woken, SV("ok")), count |-> count]
 ====

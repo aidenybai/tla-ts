@@ -1,6 +1,6 @@
 import { createChangedFunction, createTuple, updateFunction, type Value } from "../values";
 import { registers } from "./engine";
-import { FIELDS, getFieldOf, getFunction, getList, getNumber, getString } from "./heap";
+import { FIELDS, getField, getFieldOf, getFunction, getList, getNumber, getString } from "./heap";
 import { isEmptyModel } from "./native-values";
 
 const PAGE_BYTES = 256;
@@ -18,8 +18,12 @@ const NUMBER_ARRAYS = [
   ...(typeof Float16Array === "function" ? [Float16Array] : []),
 ];
 
-const getBufferId = (view: Value) =>
-  getNumber(getFieldOf(getFieldOf(view, FIELDS.buffer), FIELDS.id));
+const getBufferId = (view: Value) => {
+  const id = getNumber(getFieldOf(getFieldOf(view, FIELDS.buffer), FIELDS.id));
+  const buffer = registers.nativeHeap.getBufferSlots(id);
+  const owner = buffer instanceof NBuffer ? undefined : getField(buffer, FIELDS.owner);
+  return owner === undefined ? id : getNumber(getFieldOf(owner, FIELDS.id));
+};
 const getOffset = (view: Value) => getNumber(getFieldOf(view, FIELDS.byteOffset));
 const getPages = (slots: Value) =>
   getFunction(getFieldOf(getFieldOf(slots, FIELDS.data), FIELDS.pages));

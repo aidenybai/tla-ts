@@ -1,12 +1,12 @@
 \* Processes (process_wrap.cc, spawn_sync.cc and libuv's unix/process.c). All have one heap, and each has its own realms, jobs, modules and Node state.
 \* They share files, sockets, time and the state's family, which has each process by its number:
-\* [state, held, parent, handle, wakes, next, code, signal, links, tool]. A process is new until it runs, idle while its loop waits until time next, blocked while a call of it waits,
+\* [state, held, parent, handle, wakes, next, code, signal, links, tool, process, thread, threads, common, env, waits, since]. A process is new until it runs, idle while its loop waits until time next, blocked while a call of it waits,
 \* or ended. What isn't running has the rest of its state in held. wakes has the tasks that others gave it, links the sockets of its descriptors, and tool what a program other than Node is.
 NodeMember(s, n) == NodeState(s).family[n]
 NodeSetMember(s, n, fields) == SetNode(s, [family |-> [NodeState(s).family EXCEPT ![n] = fields @@ @]])
 NodeSelf(s) == NodeState(s).self
 NodePidOf(n) == NodePid + n - 1
-NodeParentPid(s) == LET parent == NodeMember(s, NodeSelf(s)).parent IN IF parent = 0 THEN NodePid - 1 ELSE NodePidOf(parent)
+NodeParentPid(s) == LET parent == NodeMember(s, NodeProcessOf(s)).parent IN IF parent = 0 THEN NodePid - 1 ELSE NodePidOf(parent)
 NodeHasFamily(s) == Len(NodeState(s).family) > 1
 NodeHeldOf(s) ==
   [realm |-> s.realm, globalEnv |-> s.globalEnv, realmId |-> s.realmId, realms |-> s.realms, callers |-> s.callers, jobs |-> s.jobs, symbolRegistry |-> s.symbolRegistry, templates |-> s.templates,
@@ -17,13 +17,17 @@ NodeSwitch(s, n) ==
       s1 == [s EXCEPT !.realm = held.realm, !.globalEnv = held.globalEnv, !.realmId = held.realmId, !.realms = held.realms, !.callers = held.callers, !.jobs = held.jobs,
                       !.symbolRegistry = held.symbolRegistry, !.templates = held.templates, !.modules = held.modules, !.moduleIds = held.moduleIds, !.asyncCount = held.asyncCount,
                       !.waiters = held.waiters, !.disposables = held.disposables, !.exitCode = held.exitCode, !.contextFrame = held.contextFrame]
-  IN IF n = node.self THEN s
-     ELSE SetNode(SetWebState(s1, [time |-> NodeNow(s)]), [family |-> [node.family EXCEPT ![node.self].held = NodeHeldOf(s), ![n].held = Absent], files |-> node.files, sockets |-> node.sockets,
-                                                           written |-> node.written, names |-> node.names])
+      from == node.family[node.self].process
+      common == [opened |-> node.opened, directory |-> node.directory, umask |-> node.umask, title |-> node.title]
+      family == [[[node.family EXCEPT ![node.self].held = NodeHeldOf(s), ![n].held = Absent] EXCEPT ![from].common = common] EXCEPT ![node.envOf].env = node.env]
+      s2 == SetNode(SetWebState(s1, [time |-> NodeNow(s)]), [family |-> family, files |-> node.files, sockets |-> node.sockets, written |-> node.written, names |-> node.names, ports |-> node.ports, groups |-> node.groups])
+      theirs == family[family[n].process].common
+      env == family[NodeState(s2).envOf].env
+  IN IF n = node.self THEN s ELSE SetNode(s2, (IF theirs = Absent THEN <<>> ELSE theirs) @@ (IF env = Absent THEN <<>> ELSE [env |-> env]))
 \* A new process, whose Node state has the fields.
 NodeAddMember(s, handle, links, fields) ==
   LET n == Len(NodeState(s).family) + 1
-      member == [NodeMemberStart EXCEPT !.parent = NodeSelf(s), !.handle = handle, !.links = links]
+      member == [NodeMemberStart EXCEPT !.parent = NodeSelf(s), !.process = n, !.handle = handle, !.links = links, !.since = NodeNow(s)]
   IN [s |-> NodeFillMember(SetNode(s, [family |-> Append(NodeState(s).family, member)]), n, fields), n |-> n]
 NodeFillMember(s, n, fields) ==
   LET base == NodeInitialState
@@ -33,8 +37,8 @@ NodeFillMember(s, n, fields) ==
       s1 == WebMovePages(s, base.objs.pages, offset, 1)
       s2 == HoldEnvs([s1 EXCEPT !.envs = HeapAppendFrom(@, GlobalEnvironments(offset, s.envs.size), 1)])
       held == [NodeHeldOf(base) EXCEPT !.realm = realm, !.globalEnv = s.envs.size + 3, !.realms = <<[intrinsics |-> realm, globalEnv |-> s.envs.size + 3]>>]
-      s3 == SetSlots(s2, Obj(realm["WebAgent"]), [node |-> [self |-> n] @@ fields @@ NodeStart, hostMessage |-> agent.hostMessage, timeOrigin |-> agent.timeOrigin, random |-> agent.random, userName |-> agent.userName])
-  IN NodeSetMember(s3, n, [state |-> "new", held |-> held, tool |-> Absent])
+      s3 == SetSlots(s2, Obj(realm["WebAgent"]), [node |-> [self |-> n, envOf |-> IF "envOf" \notin DOMAIN fields THEN n ELSE IF fields.envOf = Absent THEN n ELSE fields.envOf] @@ fields @@ NodeStart, hostMessage |-> agent.hostMessage, timeOrigin |-> agent.timeOrigin, random |-> agent.random, userName |-> agent.userName])
+  IN NodeSetMember(s3, n, [state |-> "new", held |-> held, tool |-> Absent, common |-> Absent, env |-> Absent])
 
 \* A task goes to the process that has its handle.
 NodeTellProcess(s, n, task) == IF n = NodeSelf(s) THEN NodeLater(s, 0, task) ELSE NodeSetMember(s, n, [wakes |-> Append(NodeMember(s, n).wakes, task)])
@@ -77,8 +81,12 @@ NodeFinish(s, code, signal) ==
       mine == ConcatMap([m \in DOMAIN sockets |-> m], LAMBDA m : SelectSeq(NodeHolders(s, m), LAMBDA v : Slots(s, v).process = n))
       s1 == NodeSetMember(s, n, [state |-> "ended", code |-> code, signal |-> signal, links |-> <<>>])
       s2 == WebFold(LAMBDA state, v : NodeReleaseSocket(state, v, FALSE), s1, mine)
-      s3 == WebFold(LAMBDA state, m : NodeDropSocket(state, m), s2, SetToSeqFrom({one.links[fd] : fd \in DOMAIN one.links}, <<>>))
-  IN IF one.state = "ended" THEN s ELSE IF one.handle = Absent THEN s3 ELSE NodeTellProcess(s3, one.parent, [kind |-> "childExit", handle |-> one.handle, code |-> code, signal |-> signal])
+      ports == SelectSeq(NodeHandleList(s2), LAMBDA v : NodeHasSlot(s2, v, "port"))
+      s4 == WebFold(LAMBDA state, v : NodePortClosed(state, v), s2, ports)
+      s5 == WebFold(LAMBDA state, m : NodeStopThread(state, m, 1), s4, NodeThreadsOf(s4, n))
+      s3 == WebFold(LAMBDA state, m : NodeDropSocket(state, m), s5, SetToSeqFrom({one.links[fd] : fd \in DOMAIN one.links}, <<>>))
+  IN IF one.state = "ended" THEN s ELSE IF one.handle = Absent \/ NodeMember(s3, IF one.parent = 0 THEN n ELSE one.parent).state = "ended" THEN s3
+     ELSE NodeTellProcess(s3, one.parent, [kind |-> IF one.thread = 0 THEN "childExit" ELSE "threadExit", handle |-> one.handle, code |-> code, signal |-> signal])
 \* Whether a descriptor or a message on its way has the socket.
 NodeIsLinked(s, m) ==
   \/ \E n \in DOMAIN NodeState(s).family : \E fd \in DOMAIN NodeMember(s, n).links : NodeMember(s, n).links[fd] = m
@@ -214,7 +222,7 @@ NodeKill(s, n, signal) ==
       isTool == NodeMember(s, n).tool # Absent
       waiting == NodeSignalHandles(inside, signal)
       told == WebFold(LAMBDA state, v : NodeTellProcess(state, n, [kind |-> "signal", handle |-> v, signal |-> signal]), s, waiting)
-  IN IF n \notin DOMAIN NodeState(s).family THEN [s |-> s, error |-> "ESRCH"] ELSE IF NodeMember(s, n).state = "ended" THEN [s |-> s, error |-> "ESRCH"]
+  IN IF n \notin DOMAIN NodeState(s).family THEN [s |-> s, error |-> "ESRCH"] ELSE IF NodeMember(s, n).state = "ended" \/ NodeMember(s, n).thread # 0 THEN [s |-> s, error |-> "ESRCH"]
      ELSE IF signal < 0 \/ signal > 31 THEN [s |-> s, error |-> "EINVAL"] ELSE IF signal = 0 THEN [s |-> s, error |-> ""]
      ELSE IF waiting # <<>> THEN [s |-> told, error |-> ""] ELSE IF signal \in NodeQuietSignals /\ ~(isTool /\ signal \in {13, 30}) THEN [s |-> s, error |-> ""]
      ELSE IF signal \in {17, 18, 21, 22} THEN Assert(FALSE, "tla-ts can't stop a process with a signal yet")
