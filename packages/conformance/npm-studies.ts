@@ -249949,23 +249949,125 @@ const STUDIES_20: NpmStudy[] = [
     summary:
       "`MIRR([-1000, 800, -500, 900], 0.1, 0.1)` returned `0.10415098272884515`, the same rate as for `[-1000, -500, 800, 900]`. With the second payment two periods after the first, the rate should be `0.09746002648517638`.",
     example:
-      'A project costs 1,000 at the start, returns 800 after one period, costs another 500 after two and returns 900 after three. Discounting the payments at 10% gives 1,413.22 at the start. Compounding the receipts at 10% gives 1,868 at the end. The rate is about `(1868 / 1413.22)^(1/3) - 1`, or 9.75%. Swapping the two middle cash flows gives 6.96%, but `MIRR` reports 10.42% for both schedules. [Issue 288](https://github.com/formulajs/formulajs/issues/288) reports the error and [pull request 296](https://github.com/formulajs/formulajs/pull/296) proposes a fix. On [pull request 253](https://github.com/formulajs/formulajs/pull/253), which its author later closed, contributor npotier wrote "the underlying bug is real and the fix is correct".',
+      "A project costs 1,000 at the start. It returns 800 after one period, costs another 500 after two and returns 900 after three. At 10%, the payments are worth about 1,413.22 at the start. The receipts grow to 1,868 by the end. Over three intervals, `(1868 / 1413.22)^(1/3) - 1` gives about 9.75%. Swapping the middle payment and receipt gives 6.96%. Formula.js returned 10.42% for both schedules.\n\n[Formula.js issue 288](https://github.com/formulajs/formulajs/issues/288) reports this timing error. [Pull request 296](https://github.com/formulajs/formulajs/pull/296) and the [earlier closed proposal](https://github.com/formulajs/formulajs/pull/253) address the same problem.",
     cause:
-      "The [MIRR documentation](https://github.com/formulajs/formulajs/blob/af0f0b41ed9786b795909b93ace268b139cbdb08/src/financial.js#L912) assigns each cash flow to a regular period. `MIRR` separates negative values from the rest and calls `NPV` on each array, restarting the count at period one. Swapping the middle payment and receipt leaves both arrays unchanged. The patch uses each cash flow's original index in `values` to discount payments and compound receipts.",
+      "`MIRR` separates payments and receipts before calling `NPV`. The two schedules produce identical lists, so `NPV` loses the timing of the middle cash flows. The [rules for MIRR arrays](https://github.com/formulajs/formulajs/blob/af0f0b41ed9786b795909b93ace268b139cbdb08/src/financial.js#L912-L914) give each number a period, including zero. Text, logical values and blanks don't take a period. The patch counts only numeric cells in order. It discounts each payment to the start and compounds each receipt to the end.",
     action: "rateWithLaterPayment()",
     observation: "rate",
     actual: "0.104151",
     expected: "0.097460",
     invariant: "rateUsesEachPeriod",
     property:
-      "`rateWithLaterPayment` stores the result of `MIRR([-1000, 800, -500, 900], 0.1, 0.1)` to six decimal places alongside the expected rate. `rateWithOneOutlay` does the same for the upstream test case, `MIRR([-75000, 12000, 15000, 18000, 21000, 24000], 0.1, 0.12)`. `rateUsesEachPeriod` requires each result to match its expected rate.",
+      '`rateWithLaterPayment` expects `0.097460` for the first schedule. `rateWithOneOutlay` checks the [existing Formula.js test](https://github.com/formulajs/formulajs/blob/af0f0b41ed9786b795909b93ace268b139cbdb08/test/financial.js#L528-L534), which gives `0.079717`. At rates of 25% and 0%, `ignoredCells` expects `[false, null, -100, "50", true, 100]` to give the same rate as `[-100, 100]`, or `0.000000`. With a numeric zero first, `leadingZero` expects `0.118034`. After each call, `rateUsesEachPeriod` checks the result to six decimal places.',
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ rate = ""\n/\\ expected = ""\n\nState 2: <rateWithLaterPayment>\n/\\ tested = TRUE\n/\\ rate = "0.104151"\n/\\ expected = "0.097460"',
-    states: 3,
-    model:
-      'import { MIRR } from "./module.js";\n\nlet tested = false;\nlet rate = "";\nlet expected = "";\n\nexport const rateWithLaterPayment = () => {\n  tested = true;\n  rate = MIRR([-1000, 800, -500, 900], 0.1, 0.1).toFixed(6);\n  expected = "0.097460";\n};\n\nexport const rateWithOneOutlay = () => {\n  tested = true;\n  rate = MIRR([-75000, 12000, 15000, 18000, 21000, 24000], 0.1, 0.12).toFixed(6);\n  expected = "0.079717";\n};\n\nexport const rateUsesEachPeriod = () => !tested || rate === expected;\n',
-    patch:
-      "diff --git a/src/financial.js b/src/financial.js\nindex a3c979a..3456e10 100644\n--- a/src/financial.js\n+++ b/src/financial.js\n@@ -928,23 +928,21 @@ export function MIRR(values, finance_rate, reinvest_rate) {\n   // Initialize number of values\n   const n = values.length\n \n-  // Lookup payments (negative values) and incomes (positive values)\n-  const payments = []\n-  const incomes = []\n+  // Discount payments (negative values) to the first period and compound\n+  // incomes (positive values) to the last period, each from its own period\n+  let payments = 0\n+  let incomes = 0\n \n   for (let i = 0; i < n; i++) {\n     if (values[i] < 0) {\n-      payments.push(values[i])\n+      payments += values[i] / Math.pow(1 + finance_rate, i)\n     } else {\n-      incomes.push(values[i])\n+      incomes += values[i] * Math.pow(1 + reinvest_rate, n - 1 - i)\n     }\n   }\n \n   // Return modified internal rate of return\n-  const num = -NPV(reinvest_rate, incomes) * Math.pow(1 + reinvest_rate, n - 1)\n-  const den = NPV(finance_rate, payments) * (1 + finance_rate)\n-\n-  return Math.pow(num / den, 1 / (n - 1)) - 1\n+  return Math.pow(-incomes / payments, 1 / (n - 1)) - 1\n }\n \n /**\n",
+    states: 5,
+    model: `import { MIRR } from "./module.js";
+
+let tested = false;
+let rate = "";
+let expected = "";
+
+export const rateWithLaterPayment = () => {
+  tested = true;
+  rate = MIRR([-1000, 800, -500, 900], 0.1, 0.1).toFixed(6);
+  expected = "0.097460";
+};
+
+export const rateWithOneOutlay = () => {
+  tested = true;
+  rate = MIRR([-75000, 12000, 15000, 18000, 21000, 24000], 0.1, 0.12).toFixed(6);
+  expected = "0.079717";
+};
+
+export const ignoredCells = () => {
+  tested = true;
+  rate = MIRR([false, null, -100, "50", true, 100], 0.25, 0).toFixed(6);
+  expected = "0.000000";
+};
+
+export const leadingZero = () => {
+  tested = true;
+  rate = MIRR([0, -100, 100], 0.25, 0).toFixed(6);
+  expected = "0.118034";
+};
+
+export const rateUsesEachPeriod = () => !tested || rate === expected;
+`,
+    patch: `diff --git a/src/financial.js b/src/financial.js
+--- a/src/financial.js
++++ b/src/financial.js
+@@ -917,34 +917,45 @@
+  * @returns
+  */
+ export function MIRR(values, finance_rate, reinvest_rate) {
+-  values = utils.parseNumberArray(utils.flatten(values))
++  values = utils.isArrayLike(values) ? utils.argsToArray(values).flat(Infinity) : [values]
+   finance_rate = utils.parseNumber(finance_rate)
+   reinvest_rate = utils.parseNumber(reinvest_rate)
+\x20
+-  if (utils.anyIsError(values, finance_rate, reinvest_rate)) {
+-    return error.value
+-  }
+-
+-  // Initialize number of values
+-  const n = values.length
+-
+-  // Lookup payments (negative values) and incomes (positive values)
+-  const payments = []
+-  const incomes = []
+-
+-  for (let i = 0; i < n; i++) {
+-    if (values[i] < 0) {
+-      payments.push(values[i])
++  if (utils.anyIsError(finance_rate, reinvest_rate)) {
++    return error.value
++  }
++
++  let periods = 0
++  let payments = 0
++  let incomes = 0
++
++  for (let i = 0; i < values.length; i++) {
++    const value = values[i]
++
++    if (value === null || value === undefined || typeof value === 'boolean' || typeof value === 'string') {
++      continue
++    }
++
++    if (typeof value !== 'number' || isNaN(value)) {
++      return error.value
++    }
++
++    incomes *= 1 + reinvest_rate
++
++    if (value < 0) {
++      payments += value / Math.pow(1 + finance_rate, periods)
+     } else {
+-      incomes.push(values[i])
+-    }
+-  }
+-
+-  // Return modified internal rate of return
+-  const num = -NPV(reinvest_rate, incomes) * Math.pow(1 + reinvest_rate, n - 1)
+-  const den = NPV(finance_rate, payments) * (1 + finance_rate)
+-
+-  return Math.pow(num / den, 1 / (n - 1)) - 1
++      incomes += value
++    }
++
++    periods++
++  }
++
++  if (payments === 0 || incomes === 0) {
++    return error.div0
++  }
++
++  return Math.pow(-incomes / payments, 1 / (periods - 1)) - 1
+ }
+\x20
+ /**
+`,
   },
   {
     name: "@formulajs/formulajs",
@@ -255132,23 +255234,101 @@ const STUDIES_26: NpmStudy[] = [
     summary:
       '`formatRelative(new Date(2000, 0, 5, 0), new Date(2000, 0, 1), { locale: is })` returned `"0005 kl. 00:00"` in UTC. The expected label was `"miðvikudagur kl. 00:00"`.',
     example:
-      "On January 1, a reminder for Wednesday, January 5 showed the day of the month padded with zeros. The [relative date table](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatRelative/index.ts#L28-L44) calls for the weekday and time. The [Icelandic examples](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/is/snapshot.md#L496-L507) show the same problem in both directions, including `0027` for the preceding Monday. [Icelandic locale PR #3314](https://github.com/date-fns/date-fns/pull/3314/files) already proposes the weekday correction.",
+      "On January 1, 2000, an Icelandic reminder showed `0005 kl. 00:00` for Wednesday, January 5. It showed `síðasta 0027 kl. 00:00` for Monday, December 27. The [Icelandic examples](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/is/snapshot.md#L496-L508) show both errors. [The formatter](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatRelative/index.ts#L28-L44) should name the weekday for dates two to six days earlier or later.\n\n[Pull request 3314](https://github.com/date-fns/date-fns/pull/3314/files) already proposes this correction. Derek Blank, [an author of the Icelandic locale](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/is/index.ts#L8-L15), [approved the revision](https://github.com/date-fns/date-fns/pull/3314#pullrequestreview-1623842187) with [these weekday patterns](https://github.com/date-fns/date-fns/blob/63ca29e11e3a89dd9866aeb485af2ef46f7c9d7b/src/locale/is/_lib/formatRelative/index.ts#L3-L10).",
     cause:
-      "The Icelandic patterns use `dddd`, repeating [the day of the month token](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/format/index.ts#L140-L142) four times. The patch uses [the full weekday token](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/format/index.ts#L160-L165) `eeee` in both patterns. In the past pattern, it changes `síðasta` to `síðasti` to agree with the nominative weekday. The Wednesday example checks the weekday token. It leaves a separate wording question for past dates. For last Monday the patch gives `síðasti mánudagur`, while ICU uses `síðasta mánudag`.",
+      "The pattern `dddd` pads the [day of the month](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/_lib/format/lightFormatters/index.ts#L40-L43) to four digits. The patch uses `eeee` for the [full weekday name](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/format/index.ts#L160-L165). It changes `síðasta` to `síðasti` to match the [weekday names in the locale](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/is/_lib/localize/index.ts#L65-L73). The updated examples read `miðvikudagur kl. 00:00` and `síðasti mánudagur kl. 00:00`.",
     action: "nextWednesday()",
     observation: "result",
     actual: "100 100 100 100 32 39 107 108 46 39 32 112",
     expected: "101 101 101 101 32 39 107 108 46 39 32 112",
     invariant: "usesWeekday",
     property:
-      "`nextWednesday` asks for January 5 relative to January 1. `usesWeekday` requires `eeee 'kl.' p` for that date and keeps the existing pattern for the `today` control. The model calls the [locale formatter](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/types.ts#L119-L136) directly. It stores the returned pattern and expectation as decimal UTF-16 code units.",
+      "`nextWednesday` and `lastMonday` call the [locale formatter](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/types.ts#L119-L136) directly. They expect `eeee 'kl.' p` and `'síðasti' eeee 'kl.' p` for the two dates. The `today` control keeps `'í dag kl.' p`. After each call, `usesWeekday` compares the actual and expected patterns as decimal UTF-16 code units.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <nextWednesday>\n/\\ tested = TRUE\n/\\ result = "100 100 100 100 32 39 107 108 46 39 32 112"\n/\\ expected = "101 101 101 101 32 39 107 108 46 39 32 112"',
-    states: 3,
-    model:
-      'import { is } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nconst units = (pattern: string) => {\n  let output = "";\n  for (let i = 0; i < pattern.length; i++) {\n    if (i > 0) output += " ";\n    output += String(pattern.charCodeAt(i));\n  }\n  return output;\n};\n\nexport const nextWednesday = () => {\n  tested = true;\n  result = units(is.formatRelative("nextWeek", new Date(2000, 0, 5, 0), new Date(2000, 0, 1)));\n  expected = units("eeee \'kl.\' p");\n};\n\nexport const today = () => {\n  tested = true;\n  result = units(is.formatRelative("today", new Date(2000, 0, 1, 0), new Date(2000, 0, 1)));\n  expected = units("\'í dag kl.\' p");\n};\n\nexport const usesWeekday = () => !tested || result === expected;\n',
-    patch:
-      "diff --git a/pkgs/core/src/locale/is/_lib/formatRelative/index.ts b/pkgs/core/src/locale/is/_lib/formatRelative/index.ts\nindex ec22da0..286e1c4 100644\n--- a/pkgs/core/src/locale/is/_lib/formatRelative/index.ts\n+++ b/pkgs/core/src/locale/is/_lib/formatRelative/index.ts\n@@ -1,11 +1,11 @@\n import type { FormatRelativeFn } from \"../../../types.ts\";\n \n const formatRelativeLocale = {\n-  lastWeek: \"'síðasta' dddd 'kl.' p\",\n+  lastWeek: \"'síðasti' eeee 'kl.' p\",\n   yesterday: \"'í gær kl.' p\",\n   today: \"'í dag kl.' p\",\n   tomorrow: \"'á morgun kl.' p\",\n-  nextWeek: \"dddd 'kl.' p\",\n+  nextWeek: \"eeee 'kl.' p\",\n   other: \"P\",\n };\n \n",
+    states: 4,
+    model: `import { is } from "./module.js";
+
+let tested = false;
+let result = "";
+let expected = "";
+
+const units = (pattern: string) => {
+  let output = "";
+  for (let i = 0; i < pattern.length; i++) {
+    if (i > 0) output += " ";
+    output += String(pattern.charCodeAt(i));
+  }
+  return output;
+};
+
+export const nextWednesday = () => {
+  tested = true;
+  result = units(is.formatRelative("nextWeek", new Date(2000, 0, 5, 0), new Date(2000, 0, 1)));
+  expected = units("eeee 'kl.' p");
+};
+
+export const lastMonday = () => {
+  tested = true;
+  result = units(is.formatRelative("lastWeek", new Date(1999, 11, 27, 0), new Date(2000, 0, 1)));
+  expected = units("'síðasti' eeee 'kl.' p");
+};
+
+export const today = () => {
+  tested = true;
+  result = units(is.formatRelative("today", new Date(2000, 0, 1, 0), new Date(2000, 0, 1)));
+  expected = units("'í dag kl.' p");
+};
+
+export const usesWeekday = () => !tested || result === expected;
+`,
+    patch: `diff --git a/pkgs/core/src/locale/is/_lib/formatRelative/index.ts b/pkgs/core/src/locale/is/_lib/formatRelative/index.ts
+index ec22da0..286e1c4 100644
+--- a/pkgs/core/src/locale/is/_lib/formatRelative/index.ts
++++ b/pkgs/core/src/locale/is/_lib/formatRelative/index.ts
+@@ -1,11 +1,11 @@
+ import type { FormatRelativeFn } from "../../../types.ts";
+\x20
+ const formatRelativeLocale = {
+-  lastWeek: "'síðasta' dddd 'kl.' p",
++  lastWeek: "'síðasti' eeee 'kl.' p",
+   yesterday: "'í gær kl.' p",
+   today: "'í dag kl.' p",
+   tomorrow: "'á morgun kl.' p",
+-  nextWeek: "dddd 'kl.' p",
++  nextWeek: "eeee 'kl.' p",
+   other: "P",
+ };
+\x20
+diff --git a/pkgs/core/src/locale/is/snapshot.md b/pkgs/core/src/locale/is/snapshot.md
+--- a/pkgs/core/src/locale/is/snapshot.md
++++ b/pkgs/core/src/locale/is/snapshot.md
+@@ -497,15 +497,15 @@
+\x20
+ If now is January 1st, 2000, 00:00.
+\x20
+-| Date                     | Result                 |
+-| ------------------------ | ---------------------- |
+-| 2000-01-10T00:00:00.000Z | 10.01.2000             |
+-| 2000-01-05T00:00:00.000Z | 0005 kl. 00:00         |
+-| 2000-01-02T00:00:00.000Z | á morgun kl. 00:00     |
+-| 2000-01-01T00:00:00.000Z | í dag kl. 00:00        |
+-| 1999-12-31T00:00:00.000Z | í gær kl. 00:00        |
+-| 1999-12-27T00:00:00.000Z | síðasta 0027 kl. 00:00 |
+-| 1999-12-21T00:00:00.000Z | 21.12.1999             |
++| Date                     | Result                      |
++| ------------------------ | --------------------------- |
++| 2000-01-10T00:00:00.000Z | 10.01.2000                  |
++| 2000-01-05T00:00:00.000Z | miðvikudagur kl. 00:00      |
++| 2000-01-02T00:00:00.000Z | á morgun kl. 00:00          |
++| 2000-01-01T00:00:00.000Z | í dag kl. 00:00             |
++| 1999-12-31T00:00:00.000Z | í gær kl. 00:00             |
++| 1999-12-27T00:00:00.000Z | síðasti mánudagur kl. 00:00 |
++| 1999-12-21T00:00:00.000Z | 21.12.1999                  |
+\x20
+ ## \`formatDuration\`
+\x20
+`,
   },
   {
     name: "date-fns",
@@ -261807,23 +261987,108 @@ export const roundedTime = () => !tested || result === expected;
     summary:
       "`grahamScan2([[0,0],[0,4],[0,2],[0,1]])` returned `[[0,0],[0,1]]`. The segment must reach `[0,4]` to contain every input point.",
     example:
-      "A drawing contains four marks on a vertical guide. The [convex hull API](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-hull/src/graham-scan.ts#L7-L17) should return the segment between the two outermost marks, regardless of their input order.",
+      "A drawing has four marks on a vertical line. The [convex hull](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-hull/src/graham-scan.ts#L7-L17) must span all four marks in any order. The [polygon constructor in @thi.ng/geom](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom/src/convex-hull.ts#L63-L64) uses these endpoints.",
     cause:
-      "The scan breaks ties in polar angle by `x` alone. On a vertical ray all points have the same `x`, so a nearer point can come last and displace a farther one. The patch sorts points at the same angle by increasing `y`, then `x`. Since the scan starts at the leftmost of the lowest points, this visits nearer points first even on rays extending left.",
+      "The scan sorts points by angle from the starting point and breaks ties by horizontal position. Marks directly above the starting point tie on both. When the scan reaches a lower mark, it can discard the highest one.\n\nThe patch records the highest mark directly above the starting point. While that mark is last in the hull, the scan skips lower marks on the same vertical line. If another direction rounds to the same angle, the scan keeps its original behavior. Sorting every tie by height can [drop a corner of a thin quadrilateral](https://github.com/aidenybai/tla-ts/issues/2784). The patch leaves other angle ties and the existing tolerance unchanged.",
     action: "unorderedMarks()",
     observation: "result",
     actual: "0,0,0,1",
     expected: "0,0,0,4",
     invariant: "hullSpansMarks",
     property:
-      "`unorderedMarks` and `orderedMarks` call the hull function on two permutations. `hullSpansMarks` checks the coordinates of both endpoints.",
+      "The model checks both endpoints in two orders and all three corners of a triangle with repeated marks. It also checks four cases where earlier fixes changed the hull. These cover two directions that round to the same angle, a mark near the starting point, a steep triangle and a nearly vertical edge.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <unorderedMarks>\n/\\ tested = TRUE\n/\\ result = "0,0,0,1"\n/\\ expected = "0,0,0,4"',
-    states: 2,
-    model:
-      'import { grahamScan2 } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const unorderedMarks = () => {\n  tested = true;\n  result = String(grahamScan2([[0,0],[0,4],[0,2],[0,1]]));\n  expected = "0,0,0,4";\n};\n\nexport const orderedMarks = () => {\n  tested = true;\n  result = String(grahamScan2([[0,0],[0,1],[0,2],[0,4]]));\n  expected = "0,0,0,4";\n};\n\nexport const hullSpansMarks = () => !tested || result === expected;\n',
-    patch:
-      "diff --git a/packages/geom-hull/src/graham-scan.ts b/packages/geom-hull/src/graham-scan.ts\nindex f76c398..6890c97 100644\n--- a/packages/geom-hull/src/graham-scan.ts\n+++ b/packages/geom-hull/src/graham-scan.ts\n@@ -33,7 +33,9 @@ export const grahamScan2 = (pts: ReadonlyVec[], eps = EPS) => {\n \t\tp = pts[i];\n \t\tsorted[i] = { p, t: atan2(p[1] - ry, p[0] - rx) };\n \t}\n-\tsorted.sort((a, b) => (a.t !== b.t ? a.t - b.t : a.p[0] - b.p[0]));\n+\tsorted.sort(\n+\t\t(a, b) => a.t - b.t || a.p[1] - b.p[1] || a.p[0] - b.p[0]\n+\t);\n \tconst hull: Vec[] = [sorted[0].p];\n \tfor (i = 1; i < num; i++) {\n \t\tp = hull[h - 2];\n",
+    states: 7,
+    model: `import { grahamScan2 } from "./module.js";
+
+let tested = false;
+let result = "";
+let expected = "";
+
+export const unorderedMarks = () => {
+  tested = true;
+  result = String(grahamScan2([[0,0],[0,4],[0,2],[0,1]]));
+  expected = "0,0,0,4";
+};
+
+export const orderedMarks = () => {
+  tested = true;
+  result = String(grahamScan2([[0,0],[0,1],[0,2],[0,4]]));
+  expected = "0,0,0,4";
+};
+
+export const distinctDirections = () => {
+  tested = true;
+  result = String(grahamScan2([[0,0],[1,0],[-50000001,50000000],[-50000000,49999999]]));
+  expected = "0,0,1,0,-50000001,50000000,-50000000,49999999";
+};
+
+export const repeatedMarks = () => {
+  tested = true;
+  result = String(grahamScan2([[1,2],[1,6],[1,2],[3,2],[1,4],[1,4]]));
+  expected = "1,2,3,2,1,6";
+};
+
+export const nearbyMark = () => {
+  tested = true;
+  result = String(grahamScan2([[0,0],[0.0001,0],[0,4],[0,0.001],[-1,0.1]]));
+  expected = "0,0,0.0001,0,0,4,-1,0.1";
+};
+
+export const steepCorners = () => {
+  tested = true;
+  const step = 400000000000000;
+  const points = [[0,0],[7,19*step],[1,4*step],[0,2*step],[2,6*step],[0,17*step]];
+  result = String(grahamScan2(points));
+  expected = "0,0,7,7600000000000000,0,6800000000000000";
+};
+
+export const almostVertical = () => {
+  tested = true;
+  const points = [
+    [0,0], [0,4800000], [0,3400000],
+    [3e-10,3400000], [-3e-10,3400000], [9e-10,600000]
+  ];
+  result = String(grahamScan2(points));
+  expected = "0,0,9e-10,600000,0,4800000,-3e-10,3400000";
+};
+
+export const hullSpansMarks = () => !tested || result === expected;
+`,
+    patch: `diff --git a/packages/geom-hull/src/graham-scan.ts b/packages/geom-hull/src/graham-scan.ts
+index f76c398..a438c8f 100644
+--- a/packages/geom-hull/src/graham-scan.ts
++++ b/packages/geom-hull/src/graham-scan.ts
+@@ -27,11 +27,18 @@ export const grahamScan2 = (pts: ReadonlyVec[], eps = EPS) => {
+\x20	// find min YX index
+\x20	const min = __findMin(pts);
+\x20	[rx, ry] = pts[min];
++	let top: ReadonlyVec | undefined = pts[min];
+\x20	const sorted: { p: ReadonlyVec; t: number }[] = [];
+\x20	// compute & sort by polar ordering relative to min
+\x20	for (i = 0; i < num; i++) {
+\x20		p = pts[i];
+-		sorted[i] = { p, t: atan2(p[1] - ry, p[0] - rx) };
++		const t = atan2(p[1] - ry, p[0] - rx);
++		if (top && t === Math.PI / 2) {
++			// A nearly vertical ray can round to the same angle.
++			if (p[0] !== rx) top = undefined;
++			else if (p[1] >= top[1]) top = p;
++		}
++		sorted[i] = { p, t };
+\x20	}
+\x20	sorted.sort((a, b) => (a.t !== b.t ? a.t - b.t : a.p[0] - b.p[0]));
+\x20	const hull: Vec[] = [sorted[0].p];
+@@ -41,6 +48,7 @@ export const grahamScan2 = (pts: ReadonlyVec[], eps = EPS) => {
+\x20		r = sorted[i].p;
+\x20		rx = r[0];
+\x20		ry = r[1];
++		if (q === top && rx === q[0] && ry < q[1]) continue;
+\x20		while (
+\x20			(h > 1 && __notCCW(p[0], p[1], q[0], q[1], rx, ry, eps)) ||
+\x20			(h === 1 && q[0] === rx && q[1] === ry)
+`,
   },
   {
     name: "@thi.ng/math",
@@ -266494,23 +266759,96 @@ const STUDIES_44: NpmStudy[] = [
     summary:
       "After `const env = adsr({ a: 2, d: 3, s: 0, slen: 2, r: 4 })` and `env.take(32)`, `env.isDone()` returned `false`. All four phases had finite durations and the output had already fallen to zero.",
     example:
-      "A synthesizer can reuse a voice once its [envelope finishes](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/dsp/src/adsr.ts#L151-L157). The [envelope documentation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/dsp/src/adsr.ts#L44-L70) recommends zero sustain for a sound with only attack and decay. A finite sustain length triggers release automatically. The voice remained busy after 32 samples, well past the requested two samples of attack, three of decay, two of sustain and four of release.",
+      "A synthesizer waits for [isDone](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/dsp/src/adsr.ts#L151-L157) before it gives a voice to the next note. With zero sustain, this voice falls silent after decay. Its [finite sustain period](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/dsp/src/adsr.ts#L44-L70) triggers release on sample 9. The voice still reports that it is busy on sample 32. With half sustain, the same voice finishes by then.",
     cause:
-      "The release curve starts at the sustain level and ends at zero. With zero sustain, the curve stays at zero, but the envelope requires a negative sample to become idle. The patch also ends the release when the curve reaches zero exactly.",
+      "The [release curve](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/dsp/src/adsr.ts#L138-L149) runs from the sustain level to zero over `r + 1` steps. The envelope [goes idle](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/dsp/src/adsr.ts#L191-L198) when the curve falls below zero. Starting at zero makes the [exponential curve](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/dsp/src/curve.ts#L45-L61) flat, so that never happens. Stopping at the first zero would end a release after one sample even if the caller set the [release time](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/dsp/src/adsr.ts#L31-L34) to 441 samples.\n\nFor zero sustain, the patch uses the [pulse generator](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/dsp/src/impulse-train.ts#L30-L60) to send a negative value on the first sample past the endpoint. The envelope clips that value to zero and goes idle. With `r = 4`, five silent samples follow the trigger and the sixth ends the release. Other sustain levels keep the original curve. The [release option](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/dsp/src/adsr.ts#L31-L34) gives a duration in samples. The exact stopping point here follows the curve. With negative gain, later idle samples return `+0` instead of `-0`, as they do after an ordinary release.",
     action: "silentSustain()",
     observation: "result",
     actual: "false",
     expected: "true",
     invariant: "envelopeFinished",
     property:
-      "`silentSustain` and `halfSustain` each render 32 samples. Only the sustain level changes between them. `envelopeFinished` requires both envelopes to report completion.",
+      "After 32 samples, `silentSustain` and `halfSustain` expect both voices to be idle. In `waitForRelease`, the voice must still be busy 63 samples into a manual release of 64 samples. In `changeAndReset`, changing the release from four to 64 samples and calling `release` again must leave the first release alone. After `reset`, the longer release must take effect. The model checks both releases after eight samples. `envelopeFinished` compares each result with its expected value.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <silentSustain>\n/\\ tested = TRUE\n/\\ result = "false"\n/\\ expected = "true"',
-    states: 2,
-    model:
-      'import { adsr } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const silentSustain = () => {\n  tested = true;\n  const env = adsr({ a: 2, d: 3, s: 0, slen: 2, r: 4 });\n  env.take(32);\n  result = String(env.isDone());\n  expected = "true";\n};\n\nexport const halfSustain = () => {\n  tested = true;\n  const env = adsr({ a: 2, d: 3, s: 0.5, slen: 2, r: 4 });\n  env.take(32);\n  result = String(env.isDone());\n  expected = "true";\n};\n\nexport const envelopeFinished = () => !tested || result === expected;\n',
-    patch:
-      "diff --git a/packages/dsp/src/adsr.ts b/packages/dsp/src/adsr.ts\nindex feb5587..e6cf1e0 100644\n--- a/packages/dsp/src/adsr.ts\n+++ b/packages/dsp/src/adsr.ts\n@@ -190,7 +190,7 @@ export class ADSR extends AGen<number> implements ICopy<ADSR>, IReset {\n \t\t\t\treturn this._val;\n \t\t\tcase EnvPhase.RELEASE:\n \t\t\t\tv = this._curve.next();\n-\t\t\t\tif (v < 0) {\n+\t\t\t\tif (v <= 0) {\n \t\t\t\t\tv = 0;\n \t\t\t\t\tthis._phase = EnvPhase.IDLE;\n \t\t\t\t}\n",
+    states: 4,
+    model: `import { adsr } from "./module.js";
+
+let tested = false;
+let result = "";
+let expected = "";
+
+export const silentSustain = () => {
+  tested = true;
+  const env = adsr({ a: 2, d: 3, s: 0, slen: 2, r: 4 });
+  env.take(32);
+  result = String(env.isDone());
+  expected = "true";
+};
+
+export const halfSustain = () => {
+  tested = true;
+  const env = adsr({ a: 2, d: 3, s: 0.5, slen: 2, r: 4 });
+  env.take(32);
+  result = String(env.isDone());
+  expected = "true";
+};
+
+export const waitForRelease = () => {
+  tested = true;
+  const env = adsr({ a: 2, d: 3, s: 0, r: 64 });
+  env.take(32);
+  env.release();
+  env.take(63);
+  result = String(env.isDone());
+  expected = "false";
+};
+
+export const changeAndReset = () => {
+  tested = true;
+  const env = adsr({ a: 2, d: 3, s: 0, r: 4 });
+  env.take(32);
+  env.release();
+  env.next();
+  env.setRelease(64);
+  env.release();
+  env.take(7);
+  const first = env.isDone();
+  env.reset();
+  env.take(32);
+  env.release();
+  env.take(8);
+  result = String(first) + "/" + String(env.isDone());
+  expected = "true/false";
+};
+
+export const envelopeFinished = () => !tested || result === expected;
+`,
+    patch: `diff --git a/packages/dsp/src/adsr.ts b/packages/dsp/src/adsr.ts
+--- a/packages/dsp/src/adsr.ts
++++ b/packages/dsp/src/adsr.ts
+@@ -5,6 +5,7 @@
+ import { AGen } from "./agen.js";
+ import type { IGen } from "./api.js";
+ import { curve } from "./curve.js";
++import { impulseTrainT } from "./impulse-train.js";
+\x20
+ /** @internal */
+ const enum EnvPhase {
+@@ -138,6 +139,12 @@
+\x20	release() {
+\x20		if (this._phase < EnvPhase.RELEASE) {
+\x20			this._phase = EnvPhase.RELEASE;
++			if (this._sustain === 0) {
++				// A flat curve never crosses zero. Send the stop signal on
++				// the first sample past the release curve's endpoint.
++				this._curve = impulseTrainT(-1, 0, Math.floor(this._rtime) + 1);
++				return;
++			}
+\x20			this._curve = curve(
+\x20				this._sustain,
+\x20				0,
+`,
   },
 ];
 
@@ -266638,7 +266976,7 @@ const STUDIES_45: NpmStudy[] = [
     example:
       "A weekly shift calendar has six columns headed `Kuw`. The [format guide](https://day.js.org/docs/en/display/format) specifies the short weekday name for `ddd`. The [Day.js formatter](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/src/index.js#L305-L310) looks up `weekdaysShort`. [Unicode CLDR for Kinyarwanda](https://github.com/unicode-org/cldr/blob/release-48/common/main/rw.xml#L278-L288) lists `Mbe.` for Monday and `Kab.` for Tuesday.",
     cause:
-      "The Kinyarwanda locale omitted the abbreviated names. Day.js took three characters from each full name. Monday through Saturday all begin with `Kuwa`. The patch supplies the seven CLDR abbreviations in Sunday-first order for `ddd`.",
+      "The Kinyarwanda locale omitted the abbreviated names. Day.js took three characters from each full name. Monday through Saturday all begin with `Kuwa`. The patch supplies the seven CLDR abbreviations in Sunday-first order for `ddd`. A caller who customizes `weekdays` alone will still see the new abbreviations. To change both lists, set `weekdaysShort` as well. The [locale settings](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/types/locale/types.d.ts#L1-L22) define them separately.",
     action: "monday()",
     observation: "result",
     actual: "Kuw",
@@ -273652,16 +273990,34 @@ const STUDIES_54: NpmStudy[] = [
       "To initialize the sum, `dot` passes the full length of a dual number to [dual](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/dual-algebra/src/ops.ts#L4-L15). That function expects the number of variables and reserves a separate entry for the value. Adding a missing component to the extra entry produces `NaN`. The patch subtracts one from the length to exclude the value.",
     action: "oneVariable()",
     observation: "result",
-    actual: "3",
-    expected: "2",
+    actual: "9,3,NaN",
+    expected: "9,3",
     invariant: "oneSlotPerVariable",
     property:
-      "`oneVariable` computes a dot product for 3x + 3 and `twoVariables` computes one for 3x + y. `oneSlotPerVariable` requires the result to contain the value and exactly one derivative per variable.",
+      "`oneVariable` evaluates `3x + 3` at `x = 2` and expects `[9, 3]`. The value comes first, followed by the derivative. `twoVariables` evaluates `3x + y` at `x = 2` and `y = 3` and expects `[9, 3, 1]`. After either call, `oneSlotPerVariable` checks the entire result as a comma-separated string.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <oneVariable>\n/\\ tested = TRUE\n/\\ result = "3"\n/\\ expected = "2"',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <oneVariable>\n/\\ tested = TRUE\n/\\ result = "9,3,NaN"\n/\\ expected = "9,3"',
     states: 3,
-    model:
-      'import { dot } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const oneVariable = () => {\n  tested = true;\n  result = String(dot([[2, 1], [3, 0]], [[3, 0], [1, 0]]).length);\n  expected = "2";\n};\n\nexport const twoVariables = () => {\n  tested = true;\n  result = String(dot([[2, 1, 0], [3, 0, 1]], [[3, 0, 0], [1, 0, 0]]).length);\n  expected = "3";\n};\n\nexport const oneSlotPerVariable = () => !tested || result === expected;\n',
+    model: `import { dot } from "./module.js";
+
+let tested = false;
+let result = "";
+let expected = "";
+
+export const oneVariable = () => {
+  tested = true;
+  result = String(dot([[2, 1], [3, 0]], [[3, 0], [1, 0]]));
+  expected = "9,3";
+};
+
+export const twoVariables = () => {
+  tested = true;
+  result = String(dot([[2, 1, 0], [3, 0, 1]], [[3, 0, 0], [1, 0, 0]]));
+  expected = "9,3,1";
+};
+
+export const oneSlotPerVariable = () => !tested || result === expected;
+`,
     patch:
       "diff --git a/packages/dual-algebra/src/vector.ts b/packages/dual-algebra/src/vector.ts\nindex 112ff4f..6fb481c 100644\n--- a/packages/dual-algebra/src/vector.ts\n+++ b/packages/dual-algebra/src/vector.ts\n@@ -52,4 +52,4 @@ export const vdiv = __defVecOp2(div);\n  * @param b -\n  */\n export const dot: FnU2<Dual[], Dual> = (a, b) =>\n-\ta.reduce((acc, a, i) => add(acc, mul(a, b[i])), dual(0, a[0].length));\n+\ta.reduce((acc, a, i) => add(acc, mul(a, b[i])), dual(0, a[0].length - 1));\n",
   },
@@ -274170,9 +274526,9 @@ const STUDIES_55: NpmStudy[] = [
     summary:
       "`GridResourceStringsRO.grid_pivot_aggregate_min` returned `Maxim` and `GridResourceStringsRO.grid_pivot_aggregate_max` returned `Minim`. The correct labels are `Minim` and `Maxim`, respectively.",
     example:
-      "For orders of 3 and 18 items, the [Romanian labels](https://github.com/IgniteUI/igniteui-i18n/blob/7d12ca47e8b5797f7e38dd5519f4190d7b5b757d/projects/igniteui-i18n-resources/src/i18n/RO/grid-resources.ts#L167-L168) identify 3 as the maximum and 18 as the minimum. The [English pivot keys](https://github.com/IgniteUI/igniteui-i18n/blob/7d12ca47e8b5797f7e38dd5519f4190d7b5b757d/projects/igniteui-i18n-core/src/i18n/EN/grid-resources.ts#L160-L165) specify which operation each label names. In Romanian, [minim](https://dexonline.ro/definitie/minim) means the smallest value and [maxim](https://dexonline.ro/definitie/maxim) means the largest.",
+      "A report that uses the [Romanian labels](https://github.com/IgniteUI/igniteui-i18n/blob/7d12ca47e8b5797f7e38dd5519f4190d7b5b757d/projects/igniteui-i18n-resources/src/i18n/RO/grid-resources.ts#L167-L168) for orders of 3 and 18 items would label 3 as the maximum and 18 as the minimum. The [English pivot keys](https://github.com/IgniteUI/igniteui-i18n/blob/7d12ca47e8b5797f7e38dd5519f4190d7b5b757d/projects/igniteui-i18n-core/src/i18n/EN/grid-resources.ts#L160-L165) specify which operation each label names. In Romanian, [minim](https://dexonline.ro/definitie/minim) means the smallest value and [maxim](https://dexonline.ro/definitie/maxim) means the largest.",
     cause:
-      "The Romanian resource file swaps the labels for minimum and maximum. The proposed patch swaps them back without changing the calculations or other labels.",
+      "The Romanian resource file swaps the labels for minimum and maximum. The proposed patch swaps them back without changing the calculations or other labels. The example checks the exported resource strings. A component that supplies its own labels can display different text.",
     action: "minimum()",
     observation: "result",
     actual: "Maxim",

@@ -993,7 +993,9 @@ export const getNativeFunctions = (
     }
     if (isPropertyAccessExpression(node)) {
       const field =
-        isIdentifier(node.expression) && node.questionDotToken === undefined
+        isIdentifier(node.expression) &&
+        node.questionDotToken === undefined &&
+        !scope.locals.has(node.expression.text)
           ? scope.fields?.get(node.expression.text)?.get(node.name.text)
           : undefined;
       if (field !== undefined) return { text: field, isFresh: false };
