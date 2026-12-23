@@ -22053,6 +22053,36 @@ Next == /\\ x = 0
   );
 
   it.each([
+    [
+      "[a, b \\in SUBSET {1} |-> PrintT(<<a, b>>)] # <<>>",
+      ["<<{}, {}>>", "<<{1}, {}>>", "<<{}, {1}>>", "<<{1}, {1}>>"],
+    ],
+    [
+      "[a \\in {2, 1}, b \\in {1} \\X {1, 2} |-> PrintT(<<a, b>>)] # <<>>",
+      ["<<1, <<1, 1>>>>", "<<2, <<1, 1>>>>", "<<1, <<1, 2>>>>", "<<2, <<1, 2>>>>"],
+    ],
+    [
+      "[a, b \\in {w \\in SUBSET {1} : PrintT(w)} |-> PrintT(<<a, b>>)] # <<>>",
+      ["{}", "{1}", "<<{}, {}>>", "<<{1}, {}>>", "<<{}, {1}>>", "<<{1}, {1}>>"],
+    ],
+    [
+      "[<<a, b>> \\in {1} \\X {1, 2}, c \\in {1, 2} |-> PrintT(<<a, b, c>>)] # <<>>",
+      ["<<1, 1, 1>>", "<<1, 2, 1>>", "<<1, 1, 2>>", "<<1, 2, 2>>"],
+    ],
+  ])(
+    "evaluates %s with the first parameter moving fastest, like TLC",
+    async (predicate, expected) => {
+      const prints: string[] = [];
+      await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nInit == x = 0 /\\ ${predicate}\nNext == x' = x\n====`,
+        config: "INIT Init\nNEXT Next",
+        onPrint: (text) => prints.push(text),
+      });
+      expect(prints).toEqual(expected);
+    },
+  );
+
+  it.each([
     ["Append([v \\in {w \\in UNION {1..2} : PrintT(w)} |-> x], 1) # <<>>", "1212"],
     ["<<0, 0>> = [v \\in {w \\in UNION {1..2} : PrintT(w)} |-> x]", "1212"],
     ["[v \\in {w \\in UNION {1..2} : PrintT(w)} |-> x] = <<0, 0>>", "12"],
