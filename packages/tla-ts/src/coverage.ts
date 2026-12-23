@@ -57,7 +57,6 @@ import {
   getSubsetBaseSize,
   isCartesianProduct,
   isChargedEmpty,
-  isChargedProductEmpty,
   MAXIMUM_ENUMERATED_SUBSET_BASE,
   isEmptySet,
   MAXIMUM_INTEGER,
@@ -1375,7 +1374,7 @@ const createProductSetEnumerator = (
   if (sizes === undefined) return undefined;
   const empty = sizes.indexOf(0);
   if (shouldCheckProductEmptiness()) {
-    chargeIsEmpty(coverage, set);
+    isChargedEmpty(coverage, set);
     if (empty >= 0) return EMPTY_ENUMERATOR;
   }
   if (set.kind === "FunctionSet") {
@@ -1832,47 +1831,9 @@ const convertCharged = (
   return converted;
 };
 
-const chargeIsEmpty = (coverage: ChargeTable, set: Value): boolean | undefined => {
-  if (typeof set !== "object") return undefined;
-  switch (set.kind) {
-    case "Set":
-    case "MixedSet":
-      return set.elements.length === 0;
-    case "Interval":
-      return set.low > set.high;
-    case "Subset":
-      return false;
-    case "FilteredSet": {
-      if (!set.isCached) return undefined;
-      const size = getCardinality(set);
-      createEnumerator(coverage, set, size, false).next();
-      return size === 0;
-    }
-    case "RecordSet":
-    case "ProductSet": {
-      const components = set.kind === "RecordSet" ? set.sets : set.factors;
-      for (let index = 0; index < components.length; index++) {
-        const isEmpty = chargeIsEmpty(coverage, components[index]);
-        if (isEmpty !== false) return isEmpty;
-      }
-      return false;
-    }
-    case "FunctionSet": {
-      const isDomainEmpty = chargeIsEmpty(coverage, set.domain);
-      return isDomainEmpty === undefined
-        ? undefined
-        : !isDomainEmpty && chargeIsEmpty(coverage, set.range);
-    }
-    case "SetOperation":
-    case "Union": {
-      const size = getKnownSize(set);
-      if (size === undefined) return undefined;
-      createEnumerator(coverage, set, size, false).next();
-      return size === 0;
-    }
-    default:
-      return undefined;
-  }
+const chargeIsEmpty = (coverage: ChargeTable, set: Value) => {
+  const size = getKnownSize(set);
+  if (size !== undefined) createEnumerator(coverage, set, size, false).next();
 };
 
 // TLC's UnionValue#isFinite enumerates the sets it unites, and the set of functions, records, tuples or sequences asks isEmpty of each component it finds finite.
@@ -1948,7 +1909,7 @@ export const chargeRandomSubset = (
     (set.kind === "FunctionSet" || set.kind === "RecordSet" || set.kind === "ProductSet") &&
     getEnumeratedFactors(set, version) === undefined
   ) {
-    if (chargeIsEmpty(coverage, set) === false) {
+    if (!isChargedEmpty(coverage, set)) {
       const constituents =
         set.kind === "FunctionSet"
           ? [set.domain, set.range]
@@ -2004,27 +1965,15 @@ const chargeSize = (coverage: ChargeTable, set: Value): boolean => {
     case "RecordSet":
     case "ProductSet": {
       const components = set.kind === "RecordSet" ? set.sets : set.factors;
-      if (components.some((component) => getKnownSize(component) === 0)) {
-        chargeIsEmpty(coverage, set);
-        return true;
-      }
-      const isEmpty = isChargedProductEmpty(coverage, set) ?? chargeIsEmpty(coverage, set);
-      if (isEmpty !== false) return isEmpty === true;
+      if (isChargedEmpty(coverage, set)) return true;
       for (let index = 0; index < components.length; index++) {
         chargeSize(coverage, components[index]);
       }
       return false;
     }
     case "FunctionSet": {
-      const isEmpty = isChargedProductEmpty(coverage, set);
-      if (isEmpty !== undefined) {
-        if (isEmpty) return true;
-      } else if (
-        chargeIsEmpty(coverage, set.domain) !== false ||
-        chargeIsEmpty(coverage, set.range) !== false
-      ) {
-        return false;
-      }
+      if (isChargedEmpty(coverage, set.domain)) return false;
+      if (isChargedEmpty(coverage, set.range)) return true;
       chargeSize(coverage, set.range);
       if (getCardinality(set.range) === 1) return false;
       chargeSize(coverage, set.domain);
