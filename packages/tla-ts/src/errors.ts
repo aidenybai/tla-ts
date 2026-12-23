@@ -318,6 +318,8 @@ export class TlaModuleError extends TlaEvaluationError {
   }
 }
 
+export class TlaNullPointerError extends TlaEvaluationError {}
+
 export class TlaAssertionError extends TlaModuleError {
   isStringMessage: boolean;
 
