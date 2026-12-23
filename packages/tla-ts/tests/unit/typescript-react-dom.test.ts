@@ -63,12 +63,12 @@ describe("checks the React components a file exports as React renders them in No
         "selectors.tsx",
         [
           { kind: "mount", name: "Panel" },
-          { kind: "fire", event: "click svg 6" },
+          { kind: "fire", event: "click section 1" },
         ],
         [["[viewBox]", selector]],
       );
       expect(outcome.stop).toBe(
-        "tla-ts can't run the browser's Element.closest, which its DOM model leaves out",
+        "tla-ts can't run the browser's ParentNode.querySelector, which its DOM model leaves out",
       );
     },
   );
