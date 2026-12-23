@@ -56,6 +56,7 @@ import {
   isElementOfWith,
   getSubsetBaseSize,
   isCartesianProduct,
+  isChargedEmpty,
   isChargedProductEmpty,
   MAXIMUM_ENUMERATED_SUBSET_BASE,
   isEmptySet,
@@ -1931,9 +1932,6 @@ export const chargeIsFinite = (coverage: Coverage, set: Value): boolean => {
       return isFiniteSet(set);
   }
 };
-
-const isChargedEmpty = (coverage: Coverage, set: Value) =>
-  chargeIsEmpty(coverage, set) ?? isEmptySet(set);
 
 // TLC's Randomization#RandomSubset asks isFinite first, and getRandomSubset keeps the cost model of the set it draws from, after SetOfFcnsOrRcdsValue charges its draws and the conversion of each constituent, or toSetEnum charges the conversion.
 export const chargeRandomSubset = (
