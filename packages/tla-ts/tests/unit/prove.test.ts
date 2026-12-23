@@ -179,6 +179,35 @@ THEOREM x \in Nat => (CASE x = 0 -> 1 [] x # 0 -> x) >= 0
   });
 });
 
+describe("SMT-LIB names keep different TLA+ values apart", () => {
+  const getStatus = async (theorem: string, method: string) => {
+    const result = await prove({
+      source: `---- MODULE Names ----\nEXTENDS TLAPS\nTHEOREM ${theorem} BY ${method}\n====\n`,
+    });
+    return result.obligations[0].status;
+  };
+
+  it.each([
+    '"-" = "hyphen_"',
+    "[a_b |-> 1, c |-> 2] = [a |-> 1, b_c |-> 2]",
+    "[a_b : {1}, c : {2}] = [a : {1}, b_c : {2}]",
+    '"x|)) (assert false) (set-info :k (|q" = "a"',
+  ])("doesn't prove %s", async (theorem) => {
+    expect(await getStatus(theorem, `SMTT("r0.01")`)).toBe("failed");
+  });
+
+  it.each([
+    '"-" # "hyphen_"',
+    '"|" # "verticalbar_"',
+    '"can\'t; [x]" # "can"',
+    String.raw`"|" # "\\"`,
+    '"b a" # "z" /\\ "a" # "z b"',
+    'ASSUME NEW r \\in [hyphen_ : BOOLEAN] PROVE [r EXCEPT !["-"] = 1].hyphen_ = r.hyphen_',
+  ])("proves %s", async (theorem) => {
+    expect(await getStatus(theorem, "SMT")).toBe("proved");
+  });
+});
+
 describe("SMT-LIB encoding matches tlapm", () => {
   it("encodes an action with an IF and a primed variable", () => {
     expect(getCommands(encodeFixture("HourClock_proof", 6))).toBe(
