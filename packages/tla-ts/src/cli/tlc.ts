@@ -266,6 +266,14 @@ const writeJavaFile = (path: string, content: string | Uint8Array) => {
   }
 };
 
+const appendJavaFile = (path: string, content: string) => {
+  try {
+    fileSystem.appendFileSync(path, content);
+  } catch (error) {
+    throw toJavaFileError(path, error);
+  }
+};
+
 // Java's File#mkdirs reports a failure only through its result, which TLC ignores.
 const makeJavaDirectory = (path: string) => {
   try {
@@ -697,6 +705,7 @@ const checkSpec = async (
         },
         readFile: readJavaFile,
         writeFile: writeJavaFile,
+        appendFile: appendJavaFile,
         makeDirectory: makeJavaDirectory,
       };
       const writeTraceExplorationSpec = (text: string | undefined) => {

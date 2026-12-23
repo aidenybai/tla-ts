@@ -185,6 +185,8 @@ export interface CheckOptions {
   onPause?: () => void;
   readFile?: (path: string) => Uint8Array | undefined;
   writeFile?: (path: string, content: string | Uint8Array) => void;
+  /** Adds text to the end of a file, which CommunityModules' CSVWrite and CSVWriteRecord do for each row. */
+  appendFile?: (path: string, content: string) => void;
   makeDirectory?: (path: string) => void;
   seed?: bigint;
   workers?: number;

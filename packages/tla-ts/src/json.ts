@@ -41,6 +41,7 @@ import {
 export interface FileSystem {
   readFile: ((path: string) => Uint8Array | undefined) | undefined;
   writeFile: ((path: string, content: string | Uint8Array) => void) | undefined;
+  appendFile: ((path: string, content: string) => void) | undefined;
   makeDirectory: ((path: string) => void) | undefined;
 }
 
@@ -63,7 +64,7 @@ const UTF_8_NAMES = new Set(["utf-8", "utf8", "unicode-1-1-utf-8"]);
 
 const STANDARD_CHARSETS = new Set(["us-ascii", "iso-8859-1", "utf-16", "utf-16be", "utf-16le"]);
 
-const toRecord = (value: Value) => {
+export const toRecord = (value: Value) => {
   if (!isFunctionValue(value)) return undefined;
   const functionValue = toFiniteFunction(value);
   const fields = functionValue.domain.flatMap((key, index): [string, Value][] =>
@@ -72,7 +73,7 @@ const toRecord = (value: Value) => {
   return fields.length === functionValue.domain.length ? createRecord(fields) : undefined;
 };
 
-const createValueCastError = (value: Value, javaClass: string) =>
+export const createValueCastError = (value: Value, javaClass: string) =>
   createClassCastError(
     `tlc2.value.impl.${getJavaClassName(value)}`,
     `tlc2.value.impl.${javaClass}`,
@@ -230,12 +231,13 @@ const getJavaExceptionClass = (error: TlaEvaluationError) => {
 const formatJavaException = (error: TlaEvaluationError) =>
   `${getJavaExceptionClass(error)}: ${error.message}`;
 
+export const getNioMessage = (error: TlaFileError) =>
+  error.code === "ENOENT" || error.code === "EACCES"
+    ? error.path
+    : `${error.path}: ${error.reason}`;
+
 export const getNioException = (error: TlaFileError) =>
-  error.code === "ENOENT"
-    ? `java.nio.file.NoSuchFileException: ${error.path}`
-    : error.code === "EACCES"
-      ? `java.nio.file.AccessDeniedException: ${error.path}`
-      : `java.nio.file.FileSystemException: ${error.path}: ${error.reason}`;
+  `java.nio.file.${error.code === "ENOENT" ? "NoSuchFile" : error.code === "EACCES" ? "AccessDenied" : "FileSystem"}Exception: ${getNioMessage(error)}`;
 
 const openLikeNio = <Result>(open: () => Result) => {
   try {
