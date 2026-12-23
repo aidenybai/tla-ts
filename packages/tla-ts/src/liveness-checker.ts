@@ -129,7 +129,7 @@ interface LiveGraph<State> extends PeriodicGraph {
 interface SearchGraph<State> {
   getFingerprint: (successor: LiveSuccessor<State>) => number;
   getLevel: (index: number) => number;
-  chargeComparison?: (left: State, right: State) => void;
+  isChargedSame?: (left: State, right: State) => boolean;
   forEachActionSuccessors: (
     source: LiveSource<State>,
     onSuccessors: (successors: LiveSuccessor<State>[]) => void,
@@ -689,7 +689,7 @@ export const createLivenessChecker = (
     {
       getFingerprint: search.getFingerprint,
       getLevel: search.getLevel,
-      chargeComparison: search.chargeComparison,
+      isChargedSame: search.isChargedSame,
       forEachActionSuccessors: (source, onSuccessors) =>
         search.forEachActionSuccessors(source, onSuccessors, tracing.replay),
       getGraphState: search.getGraphState,
@@ -1148,6 +1148,7 @@ export const createLiveGraph = <State>(
 
   // TLC iterates in the slot order of a SetOfStates, a hash set whose capacity grows with use.
   let successorSlots = new Int32Array(0);
+  let ownSuccessor: LiveSuccessor<State>;
   const insertSuccessor = (
     successors: LiveSuccessor<State>[],
     self: LiveSuccessor<State>,
@@ -1163,12 +1164,16 @@ export const createLiveGraph = <State>(
       const entry = slots[slot];
       if (entry === 0) {
         slots[slot] = position + 1;
-        return true;
+        return position;
       }
       const stored = entry - 1 === successors.length ? self : successors[entry - 1];
-      search.chargeComparison?.(candidate.state, stored.state);
-      if (stored.index === candidate.index && evaluation.isSame(stored.state, candidate.state))
-        return false;
+      if (
+        search.isChargedSame
+          ? search.isChargedSame(candidate.state, stored.state)
+          : stored.index === candidate.index && evaluation.isSame(stored.state, candidate.state)
+      ) {
+        return entry - 1;
+      }
     }
   };
   const getSuccessorSet = (index: number, state: State, successors: LiveSuccessor<State>[]) => {
@@ -1177,6 +1182,7 @@ export const createLiveGraph = <State>(
     successorSlots =
       successorSlots.length === capacity ? successorSlots.fill(0) : new Int32Array(capacity);
     let count = 0;
+    let storedPosition = 0;
     for (let position = 0; position <= successors.length; position++) {
       if (count >= successorSlots.length >> 1) {
         const old = successorSlots;
@@ -1185,8 +1191,10 @@ export const createLiveGraph = <State>(
           if (old[slot] !== 0) insertSuccessor(successors, self, old[slot] - 1);
         }
       }
-      if (insertSuccessor(successors, self, position)) count++;
+      storedPosition = insertSuccessor(successors, self, position);
+      if (storedPosition === position) count++;
     }
+    ownSuccessor = storedPosition === successors.length ? self : successors[storedPosition];
     // eslint-disable-next-line unicorn/no-new-array
     const set = new Array<LiveSuccessor<State>>(count);
     let size = 0;
@@ -1788,18 +1796,9 @@ export const createLiveGraph = <State>(
       } finally {
         setSource(undefined);
       }
-      let ownPosition = set.length;
       // TLC's Worker keeps a step that Next takes back to the state at one level more than the state.
-      for (let position = 0; position < set.length; position++) {
-        const successor = set[position];
-        if (
-          successor.index === index &&
-          (successor.state === state || (!isLevelRead && evaluation.isSame(successor.state, state)))
-        ) {
-          ownPosition = position;
-          break;
-        }
-      }
+      const ownPosition =
+        isLevelRead && ownSuccessor.state !== state ? set.length : set.indexOf(ownSuccessor);
       const rows = createRows(ownPosition === set.length ? set.length + 1 : set.length);
       const offset = ownPosition * stateAtoms.size;
       const edges = createEdgeRows(set.length);
