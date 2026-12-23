@@ -991,7 +991,7 @@ console.log(JSON.stringify(holds));`);
         expect([result.status, result.name]).toEqual(["invariant-violation", "runs_isUncalled"]);
         expect(result.trace?.map((state) => state.returned)).toEqual([
           "<<>>",
-          '<<"runs.fail() throws boom">>',
+          '<<"runs.fail() throws Error: boom">>',
         ]);
       });
     });
@@ -1062,6 +1062,172 @@ console.log(JSON.stringify(results));`),
         "a read alone returns 1",
       ]);
     });
+
+    const getBooking = (
+      sequential: string,
+      concurrent: string,
+    ) => `import { request } from "tla-ts:io";
+class HttpError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+let isTaken = false;
+export const book = async () => {
+  if (await request("is taken", () => isTaken)) throw ${sequential};
+  await request("take", () => {
+    if (isTaken) throw ${concurrent};
+    isTaken = true;
+  });
+  return "booked";
+};
+`;
+    const compareRejections = () =>
+      runScript(`const { isDeepStrictEqual } = await import("node:util");
+const runs = await import(${JSON.stringify(runsUrl)});
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+const complete = async (label) => {
+  io.complete(io.getLabels().indexOf(label));
+  await settle();
+};
+const first = runs.book();
+const second = runs.book().catch((error) => error);
+await settle();
+await complete("is taken");
+await complete("is taken");
+await complete("take");
+await complete("take");
+const alone = runs.book().catch((error) => error);
+await settle();
+await complete("is taken");
+const concurrent = await second;
+const sequential = await alone;
+console.log(JSON.stringify([await first, concurrent.message === sequential.message, isDeepStrictEqual(concurrent, sequential)]));`);
+
+    it("compares the fields of an error that a call rejects with", async () => {
+      const result = await checkRuns(
+        getBooking('new HttpError(409, "seat taken")', 'new HttpError(500, "seat taken")'),
+      );
+      expect([result.status, result.name]).toEqual(["invariant-violation", "Linearizable"]);
+      expect(compareRejections()).toEqual(["booked", true, false]);
+    });
+
+    it.each([
+      ["a number and its string", "1.5", "'1.5'"],
+      ["a zero's sign", "-0", "0"],
+    ])(
+      "tells apart the primitives that calls reject with by %s",
+      async (_what, sequential, concurrent) => {
+        const result = await checkRuns(getBooking(sequential, concurrent));
+        expect([result.status, result.name]).toEqual(["invariant-violation", "Linearizable"]);
+        expect(compareRejections()).toEqual(["booked", true, false]);
+      },
+    );
+
+    it.each([
+      [
+        "a message that reads like a field",
+        "new Error('full [code |-> 1]')",
+        "Object.assign(new Error('full'), { code: 1 })",
+        false,
+      ],
+      [
+        "a message that reads like fields before a message",
+        "new Error('[code |-> 1]: full')",
+        "Object.assign(new Error('full'), { code: 1 })",
+        false,
+      ],
+      [
+        "a property's name that reads like two fields",
+        "Object.assign(new Error('full'), { 'a |-> 1, b': 2 })",
+        "Object.assign(new Error('full'), { a: 1, b: 2 })",
+        true,
+      ],
+      [
+        "a string that reads like two fields",
+        "Object.assign(new Error('full'), { a: 'x\", b |-> \"y' })",
+        "Object.assign(new Error('full'), { a: 'x', b: 'y' })",
+        true,
+      ],
+      [
+        "a class name that reads like a message",
+        "new (class extends Error { static name = 'Error: full'; })('now')",
+        "new Error('full: now')",
+        false,
+      ],
+      [
+        "whether a loop lists the message",
+        "new Error('full')",
+        "Object.defineProperty(new Error('full'), 'message', { enumerable: true })",
+        true,
+      ],
+    ])(
+      "tells apart the errors that calls reject with by %s",
+      async (_what, sequential, concurrent, hasSameMessage) => {
+        const result = await checkRuns(getBooking(sequential, concurrent));
+        expect([result.status, result.name]).toEqual(["invariant-violation", "Linearizable"]);
+        expect(compareRejections()).toEqual(["booked", hasSameMessage, false]);
+      },
+    );
+
+    it("stops where an error that a call rejects with has a message that isn't a string", async () => {
+      const result = await checkRuns(
+        getBooking(
+          "Object.assign(new Error('full'), { message: 5 })",
+          "Object.assign(new Error('full'), { message: '5' })",
+        ),
+      );
+      expect(result.message).toContain(
+        "tla-ts can't compare what runs.book() throws: its Error has a message that isn't a string",
+      );
+      expect(compareRejections()).toEqual(["booked", false, false]);
+    });
+
+    it("passes where the errors that calls reject with are equal", async () => {
+      const result = await checkRuns(
+        getBooking('new HttpError(409, "seat taken")', 'new HttpError(409, "seat taken")'),
+      );
+      expect(result.status).toBe("success");
+      expect(compareRejections()).toEqual(["booked", true, true]);
+    });
+
+    it.each([
+      [
+        "a fraction",
+        "code",
+        "Object.assign(new Error('taken'), { code: 1.5 })",
+        "Object.assign(new Error('taken'), { code: '1.5' })",
+      ],
+      [
+        "a zero's sign",
+        "code",
+        "Object.assign(new Error('taken'), { code: -0 })",
+        "Object.assign(new Error('taken'), { code: 0 })",
+      ],
+      [
+        "an array",
+        "seats",
+        "Object.assign(new Error('taken'), { seats: [1] })",
+        "Object.assign(new Error('taken'), { seats: new Set([1]) })",
+      ],
+      [
+        "the cause",
+        "cause",
+        "new Error('taken', { cause: 'sold' })",
+        "new Error('taken', { cause: 'held' })",
+      ],
+    ])(
+      "stops where the errors that calls reject with differ in %s, which it doesn't compare",
+      async (_what, property, sequential, concurrent) => {
+        const result = await checkRuns(getBooking(sequential, concurrent));
+        expect(result.message).toContain(
+          `tla-ts can't compare what runs.book() throws: its Error has the property ${property}, and tla-ts compares only enumerable properties that hold a string, a boolean, an integer, null or undefined`,
+        );
+        expect(compareRejections()).toEqual(["booked", true, false]);
+      },
+    );
 
     const faulting = `const status = ((await select(id)) as unknown as { status: string }).status.length;
   if (status === 0) await update(id, "cancelling");`;
