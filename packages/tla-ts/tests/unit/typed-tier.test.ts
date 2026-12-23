@@ -1846,6 +1846,39 @@ Next ==
     },
   );
 
+  it.each([
+    [
+      "f \\notin Seq({1}) \\cap [1..2 -> {1}]",
+      "Attempted to check if the value:\n(3 :> 3 @@ 4 :> 4)\nis an element of Seq({1}).",
+    ],
+    [
+      "LET S == {w \\in Seq({1}) \\cap [1..2 -> {1}] : TRUE} IN f \\notin S",
+      "Cannot decide if element:\n(3 :> 3 @@ 4 :> 4)\n is element of:\n{<<1, 1>>}",
+    ],
+    [
+      "LET S == SUBSET [a: {}] IN {s} \\notin S",
+      "Attempted to check if non-record\n{1}\nis in the set of records:\n{}",
+    ],
+    [
+      "LET S == {1} \\cup [a: {}] IN 2 \\notin S",
+      "Attempted to check if non-record\n2\nis in the set of records:\n{}",
+    ],
+    [
+      "LET S == (SUBSET [a: {}]) \\X {1} IN <<{s}, 1>> \\notin S",
+      "Attempted to check if non-record\n{1}\nis in the set of records:\n{}",
+    ],
+  ])(
+    "fails as TLC does on a value that a part of the set in %s rejects",
+    async (invariant, message) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, Sequences\nVARIABLES s, f\nInit == s = {1} /\\ f = [i \\in {3, 4} |-> i]\nNext == UNCHANGED <<s, f>>\nInv == ${invariant}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+      expect(result.status).toBe("error");
+      expect(result.failure?.message).toContain(message);
+    },
+  );
+
   it("branches on the right side of => only with warnings off, like TLC", async () => {
     const results = await Promise.all([
       checkFixture("ImpliesBranches", false),
