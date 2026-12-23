@@ -4903,5 +4903,10 @@
     "name": "jalali-date",
     "repository": "https://github.com/arashm/JDate.git",
     "commit": "efaa0bc486c276ac60279bd5cb57a1c8f11485cc"
+  },
+  {
+    "name": "date-holidays-parser",
+    "repository": "https://github.com/commenthol/date-holidays-parser.git",
+    "commit": "947b87afe9faa28b245d07c29bbbea5b0cc2afdc"
   }
 ]
