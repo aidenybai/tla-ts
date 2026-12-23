@@ -35,7 +35,13 @@ import { createProgram, getCompiledText, type Library, parseFile } from "../prog
 import { getHostSystem, type ProgramSystem } from "../system";
 import { createModuleExports } from "./module-exports";
 import { createComponentReader, type ReactProject } from "./react";
-import { type ClassInstance, type LimitedInstance, getEndlessGrowth } from "./instances";
+import {
+  type ClassInstance,
+  type LimitedInstance,
+  getEndlessGrowth,
+  isReadOnly,
+  TOTAL_OPERATORS,
+} from "./instances";
 
 const {
   isArrayBindingPattern,
@@ -576,13 +582,6 @@ const INSTANTIATED_LISTS = 10_000;
 const MOST_DOMAIN_CHARACTERS = 1_000_000;
 
 const GUARDED = "GuardedSet";
-const TOTAL_OPERATORS = new Set([
-  ts.SyntaxKind.AmpersandAmpersandToken,
-  ts.SyntaxKind.BarBarToken,
-  ts.SyntaxKind.EqualsEqualsEqualsToken,
-  ts.SyntaxKind.ExclamationEqualsEqualsToken,
-]);
-
 const MODEL_NAMES = new Set(["heap", "model", GUARDED]);
 
 const getRoot = (node: ts.Expression): ts.Expression =>
@@ -4820,11 +4819,14 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       runner: constructor.runner,
     });
   }
+  const readOnly = new Set<ts.Node>(
+    instanceMethods.flatMap((method) => (isReadOnly(method.node, checker) ? [method.node] : [])),
+  );
   const classGrowths = new Map<string, string | undefined>(
     instances.flatMap((instance) => {
       const classMethods = called.filter((definition) => definition.method?.instance === instance);
       const found = classMethods.find((definition) => growths.has(definition.node));
-      return !classMethods.some((definition) => steps.includes(definition))
+      return classMethods.every((definition) => readOnly.has(definition.node))
         ? []
         : [[instance.name, found && `${getShownName(found)} ${growths.get(found.node)}`] as const];
     }),

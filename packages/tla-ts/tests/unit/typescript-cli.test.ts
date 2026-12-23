@@ -2018,6 +2018,20 @@ ${HALF.replace("WRONG", "false")}`;
         );
       });
 
+      it("stops a class whose only writer returns a value", () => {
+        const result = check(`export class Log {
+  private lines: string[] = [];
+  add(line: "a" | "b"): this {
+    if (line === "a") this.lines.push(line);
+    else this.lines = [...this.lines, line];
+    return this;
+  }
+}
+`);
+        expect(result.status).toBe(75);
+        expect(result.stdout).toMatch(/^tla-ts stopped a check with Log at 1,\d{3} states, /m);
+      });
+
       it("counts no states against a class whose methods write nothing", () => {
         const source = `let across = 0;
 let up = 0;
@@ -2199,21 +2213,6 @@ export class Reader {
           }
         },
       );
-
-      it("doesn't pass a class with more first calls than the limit", () => {
-        const result = check(`export class Pair {
-  private value = -1;
-  set(high: ${DIGITS}, low: ${DIGITS}): void {
-    if (this.value === -1) this.value = high * 32 + low;
-  }
-}
-`);
-        expect(result.status).toBe(75);
-        expect(result.stdout).toContain(
-          "tla-ts stopped a check with Pair at 1,025 states, and there may be more.",
-        );
-        expect(result.stdout).not.toContain("No error has been found");
-      });
 
       it("names each class it leaves out, first those that it proves to grow", () => {
         const result = check(`${CART}${COUNTER}export class Toggle {

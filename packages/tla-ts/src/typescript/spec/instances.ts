@@ -194,6 +194,111 @@ export const getEndlessGrowth = (method: InstanceMethod): string | undefined => 
     : undefined;
 };
 
+const isPrimitive = (type: ts.Type): boolean =>
+  type.isUnion()
+    ? type.types.every(isPrimitive)
+    : (type.flags &
+        (ts.TypeFlags.NumberLike |
+          ts.TypeFlags.StringLike |
+          ts.TypeFlags.BooleanLike |
+          ts.TypeFlags.BigIntLike |
+          ts.TypeFlags.Null |
+          ts.TypeFlags.Undefined)) !==
+      0;
+
+export const TOTAL_OPERATORS = new Set([
+  ts.SyntaxKind.AmpersandAmpersandToken,
+  ts.SyntaxKind.BarBarToken,
+  ts.SyntaxKind.EqualsEqualsEqualsToken,
+  ts.SyntaxKind.ExclamationEqualsEqualsToken,
+]);
+
+const PRIMITIVE_OPERATORS = new Set([
+  ts.SyntaxKind.LessThanToken,
+  ts.SyntaxKind.LessThanEqualsToken,
+  ts.SyntaxKind.GreaterThanToken,
+  ts.SyntaxKind.GreaterThanEqualsToken,
+  ts.SyntaxKind.PlusToken,
+  ts.SyntaxKind.MinusToken,
+  ts.SyntaxKind.AsteriskToken,
+  ts.SyntaxKind.SlashToken,
+  ts.SyntaxKind.PercentToken,
+]);
+
+/** Whether the source proves that no call of a method can write state. */
+export const isReadOnly = (method: InstanceMethod, checker: ts.TypeChecker): boolean => {
+  const isPrimitiveNode = (node: ts.Node) => isPrimitive(checker.getTypeAtLocation(node));
+  const isOwnField = (node: ts.PropertyAccessExpression) =>
+    node.expression.kind === ts.SyntaxKind.ThisKeyword &&
+    checker
+      .getSymbolAtLocation(node.name)
+      ?.declarations?.every(
+        (declaration) =>
+          (ts.isPropertyDeclaration(declaration) || ts.isParameter(declaration)) &&
+          !hasDecorator(declaration),
+      ) === true;
+  const isLength = (node: ts.PropertyAccessExpression) => {
+    const type = checker.getTypeAtLocation(node.expression);
+    return (
+      node.name.text === "length" &&
+      isReading(node.expression) &&
+      (checker.isArrayType(type) || checker.isTupleType(type) || isPrimitive(type))
+    );
+  };
+  const isReading = (node: ts.Node): boolean => {
+    if (ts.isBinaryExpression(node)) {
+      return (
+        isReading(node.left) &&
+        isReading(node.right) &&
+        (TOTAL_OPERATORS.has(node.operatorToken.kind) ||
+          (PRIMITIVE_OPERATORS.has(node.operatorToken.kind) &&
+            isPrimitiveNode(node.left) &&
+            isPrimitiveNode(node.right)))
+      );
+    }
+    if (ts.isPrefixUnaryExpression(node)) {
+      return (
+        isReading(node.operand) &&
+        (node.operator === ts.SyntaxKind.ExclamationToken ||
+          (node.operator === ts.SyntaxKind.MinusToken && isPrimitiveNode(node.operand)))
+      );
+    }
+    if (ts.isPropertyAccessExpression(node)) return isOwnField(node) || isLength(node);
+    if (ts.isVariableDeclaration(node)) {
+      return (
+        ts.isIdentifier(node.name) &&
+        (node.initializer === undefined || isReading(node.initializer))
+      );
+    }
+    if (ts.isAsExpression(node) || ts.isNonNullExpression(node)) return isReading(node.expression);
+    if (ts.isVariableDeclarationList(node)) {
+      return (node.flags & ts.NodeFlags.Using) === 0 && node.declarations.every(isReading);
+    }
+    return (
+      ts.isToken(node) ||
+      ((ts.isBlock(node) ||
+        ts.isReturnStatement(node) ||
+        ts.isIfStatement(node) ||
+        ts.isExpressionStatement(node) ||
+        ts.isVariableStatement(node) ||
+        ts.isConditionalExpression(node) ||
+        ts.isParenthesizedExpression(node)) &&
+        ts.forEachChild(node, (child) => !isReading(child) || undefined) === undefined)
+    );
+  };
+  return (
+    !hasDecorator(method) &&
+    !hasModifier(method, ts.SyntaxKind.AsyncKeyword) &&
+    method.asteriskToken === undefined &&
+    method.parameters.every(
+      (parameter) =>
+        ts.isIdentifier(parameter.name) &&
+        (parameter.initializer === undefined || isReading(parameter.initializer)),
+    ) &&
+    isReading(method.body)
+  );
+};
+
 export const getClassInstances = (file: ts.SourceFile): ClassInstance[] => {
   const classes = file.statements.filter(
     (statement): statement is ts.ClassDeclaration & { name: ts.Identifier } =>
