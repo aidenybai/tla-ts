@@ -511,16 +511,17 @@ export const createTraceBuilder = (context: TraceContext) => {
     const isFormatted = path.length > 0 && !isRuntimePure && !is174 && !options.isViewPrinted;
     const isRecorded = isFormatted && (config.view !== undefined || alias !== undefined);
     const printedRecords: Record<string, Value>[] = [];
-    const printedTexts: string[] = [];
+    const printedTexts: (string | undefined)[] = [];
     const printState = (position: number, aliased: Record<string, Value> | undefined) => {
       if (!isFormatted) return { result: undefined, lines: [] };
       const state = steps[position].state;
       const record = aliased ?? toRecord(state);
       printedRecords[position] = record;
       const isDiffed = options.isDiffTrace && position > 0 && (isLasso || position < last);
-      return captureAtState(state, position + 1, () => {
+      let text: string | undefined;
+      const formatted = captureAtState(state, position + 1, () => {
         try {
-          printedTexts[position] = formatState(
+          text = formatState(
             record,
             isDiffed ? getDiffBase(record, printedRecords[position - 1]) : undefined,
           );
@@ -530,6 +531,8 @@ export const createTraceBuilder = (context: TraceContext) => {
           return error;
         }
       });
+      if (coverage || formatted.lines.length > 0) printedTexts[position] = text;
+      return formatted;
     };
     // TLC's MCState formats the state itself, also when StatePrinter prints its ALIAS.
     const getRecordedOutput = (position: number) => {

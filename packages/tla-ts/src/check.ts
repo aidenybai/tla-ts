@@ -343,7 +343,7 @@ export interface TraceStep {
   /** TLC's name, parameters and location for the action that took this step. */
   label: string | undefined;
   state: Record<string, Value>;
-  /** The state as TLC prints it, unless formatting it again would print and cost the same. */
+  /** The state as TLC prints it, under coverage or where formatting it ran a PrintT. */
   text?: string;
   /** What the spec prints before this step as TLC rebuilds the trace, and before it for the first. */
   output?: OutputLine[];
