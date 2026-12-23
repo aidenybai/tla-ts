@@ -7941,7 +7941,10 @@ const bindActionLet = (program: Program, expression: LetExpression, frame: Frame
   return { scope, names };
 };
 
+const hasOneWay = (ways: Compiled) => ways.type.kind === "Bool";
+
 const repeatStep = (program: Program, ways: Compiled, tail: () => string) => () => {
+  if (hasOneWay(ways)) return `if (${ways.emit()}) { ${tail()} }`;
   const count = getName(program, "w");
   return `for (let ${count} = ${ways.emit()}; ${count} > 0; ${count}--) { ${tail()} }`;
 };
@@ -7998,12 +8001,18 @@ const compileFunctionWays = (
   };
 };
 
-// The number of ways an action that assigns no variable holds, as TLC branches on it.
+const canCall = (code: string) => /[\w$\])]\s*\(/.test(code);
+
+// The number of ways an action that assigns no variable holds, as TLC branches on it, or a boolean if it never branches.
 const compileWays = (program: Program, expression: Expression, frame: Frame): Compiled => {
   if (hasStep(program, expression, frame)) throw UNSUPPORTED;
   const getWays = (inner: Expression, scope: TierScope) =>
     compileWays(program, inner, { ...frame, scope });
   const counted = (emit: () => string): Compiled => ({ type: createInt(), emit });
+  const combine = (parts: Compiled[], emit: () => string): Compiled => ({
+    type: parts.every(hasOneWay) ? createBool() : createInt(),
+    emit,
+  });
   switch (expression.kind) {
     case "Selection":
       return getWays(expression.expression, frame.scope);
@@ -8015,6 +8024,12 @@ const compileWays = (program: Program, expression: Expression, frame: Frame): Co
     }
     case "And": {
       const operands = expression.operands.map((operand) => getWays(operand, frame.scope));
+      if (operands.every(hasOneWay)) {
+        return {
+          type: createBool(),
+          emit: () => `(${operands.map((operand) => operand.emit()).join(" && ")})`,
+        };
+      }
       const product = getName(program, "p");
       return counted(
         () =>
@@ -8034,15 +8049,20 @@ const compileWays = (program: Program, expression: Expression, frame: Frame): Co
       }
       // TLC runs the first element and then the rest from last to first, so an element after a false one can still fail.
       const isFirst = getName(program, "f");
-      return counted(
-        () =>
-          `(() => { let ${total} = 1, ${isFirst} = true; ${bounds.getHeaders()} { ${total} *= ${body.emit()}; if (${isFirst} && ${total} === 0) return 0; ${isFirst} = false; } return ${total}; })()`,
-      );
+      return combine([body], () => {
+        const headers = bounds.getHeaders();
+        const code = body.emit();
+        const step = canCall(code)
+          ? `if (!(${total} *= ${code}) && ${isFirst}) return ${total}; ${isFirst} = false;`
+          : `if (!(${total} *= ${code})) return ${total};`;
+        return `(() => { let ${total} = 1, ${isFirst} = true; ${headers} { ${step} } return ${total}; })()`;
+      });
     }
     case "Let": {
       const bindings = bindActionLet(program, expression, frame);
       const body = getWays(expression.body, bindings.scope);
-      return counted(
+      return combine(
+        [body],
         () => `(() => { ${getDeclarations(bindings.names)} return ${body.emit()}; })()`,
       );
     }
@@ -8050,7 +8070,10 @@ const compileWays = (program: Program, expression: Expression, frame: Frame): Co
       const condition = expectBool(compileValue(program, expression.condition, frame));
       const consequent = getWays(expression.consequent, frame.scope);
       const alternative = getWays(expression.alternative, frame.scope);
-      return counted(() => `(${condition.emit()} ? ${consequent.emit()} : ${alternative.emit()})`);
+      return combine(
+        [consequent, alternative],
+        () => `(${condition.emit()} ? ${consequent.emit()} : ${alternative.emit()})`,
+      );
     }
     case "Identifier": {
       const binding = frame.scope.get(expression.name);
@@ -8078,7 +8101,7 @@ const compileWays = (program: Program, expression: Expression, frame: Frame): Co
       if (expression.operator === "=>") {
         const condition = expectBool(compileValue(program, expression.args[0], frame));
         const consequent = getWays(expression.args[1], frame.scope);
-        return counted(() => `(${condition.emit()} ? ${consequent.emit()} : 1)`);
+        return combine([consequent], () => `(${condition.emit()} ? ${consequent.emit()} : true)`);
       }
       break;
     }
@@ -8090,7 +8113,7 @@ const compileWays = (program: Program, expression: Expression, frame: Frame): Co
       const ways = inline(program, expansion.definition, () =>
         getWays(expansion.body, expansion.scope),
       );
-      return counted(() => expansion.apply(ways.emit));
+      return combine([ways], () => expansion.apply(ways.emit));
     }
     case "Case": {
       const arms = expression.arms.map((arm) => ({
@@ -8098,7 +8121,8 @@ const compileWays = (program: Program, expression: Expression, frame: Frame): Co
         body: getWays(arm.body, frame.scope),
       }));
       const other = expression.other && getWays(expression.other, frame.scope);
-      return counted(
+      return combine(
+        [...arms.map((arm) => arm.body), ...(other ? [other] : [])],
         () =>
           `(${arms.map((arm) => `${arm.condition.emit()} ? ${arm.body.emit()} : `).join("")}${other ? other.emit() : "H.deopt()"})`,
       );
@@ -8107,7 +8131,7 @@ const compileWays = (program: Program, expression: Expression, frame: Frame): Co
       break;
   }
   const guard = expectBool(compileValue(program, expression, frame));
-  return counted(() => `(${guard.emit()} ? 1 : 0)`);
+  return { type: guard.type, emit: () => `(${guard.emit()})` };
 };
 
 interface Pending {
