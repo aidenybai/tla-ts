@@ -907,8 +907,9 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
         : shapes.array(["larray", args[0]]);
     }),
     defineValues("LSlice", 3, (args) => {
-      if (getType(args[0]) !== "larray")
-        return getType(args[0]) === undefined ? undefined : createBail(shapes);
+      const type = getType(args[0]);
+      if (type === "string") return undefined;
+      if (type !== "larray") return type === undefined ? undefined : createBail(shapes);
       const elements = getList(getField(args[0], FIELDS.elems));
       if (elements === undefined) return undefined;
       const start = getRelative(args[1], elements.length, 0);
