@@ -158,6 +158,21 @@ describe("check overrides Functions, SequencesExt and FoldSet in Java when Commu
     expect(await printOverridden(expression)).toBe(expected);
   });
 
+  it("reports a NullPointerException of an override as an EvalException, as TLC's MethodValue#eval does", async () => {
+    const result = await checkOverridden(
+      'VARIABLE x\nInit == x = 0\nNext == x\' = IsPrefix(<<1>>, "")',
+      "INIT Init\nNEXT Next",
+      OVERRIDDEN_MODULES,
+    );
+    expect([result.failure?.message, result.failure?.exitCode]).toEqual([
+      createJavaError(
+        "Value tlc2.overrides.SequencesExt.isPrefix(tlc2.value.impl.Value,tlc2.value.impl.Value)",
+        'Cannot invoke "tlc2.value.impl.TupleValue.size()" because "<local3>" is null',
+      ),
+      255,
+    ]);
+  });
+
   it("finds the common prefix of strings that TLC's longestCommonPrefix reads past the end of", async () => {
     expect(
       await printOverridden(
