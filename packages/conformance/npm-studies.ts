@@ -250582,7 +250582,7 @@ const STUDIES_21: NpmStudy[] = [
     version: "3.35.1",
     slug: "cytoscape-bfs-path-includes-unvisited-nodes-after-stop",
     file: "src/collection/algorithms/bfs-dfs.mjs",
-    line: 99,
+    line: 95,
     project: "Cytoscape.js",
     title: "A stopped breadth-first search returned nodes it never visited",
     summary:
@@ -270693,7 +270693,7 @@ const STUDIES_50: NpmStudy[] = [
     version: "8.3.41",
     slug: "thi-ng-subdivide-line-midpoint-polyline",
     file: "packages/geom/src/subdiv-curve.ts",
-    line: 220,
+    line: 222,
     project: "@thi.ng/geom",
     title: "Midpoint subdivision tried to put three points into a line",
     summary:
