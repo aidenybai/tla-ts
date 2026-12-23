@@ -3931,6 +3931,100 @@ export const createFunction = (pairs: [Value, Value][]): FunctionValue => {
   return createSortedFunction(domain, range);
 };
 
+export interface ValueOrder {
+  strings: readonly string[];
+  modelValues: readonly Pick<ModelValue, "name" | "rank">[];
+}
+
+/** The strings and model values whose order the values depend on. */
+export const getValueOrder = (values: Iterable<Value>): ValueOrder => {
+  const strings = new Set<string>();
+  const foundModelValues = new Map<string, ModelValue>();
+  const visited = new Set<Value>();
+  const visit = (value: Value, isSorted: boolean) => {
+    if (typeof value === "string" && isSorted) strings.add(value);
+    if (isModelValue(value)) foundModelValues.set(value.name, value);
+    if (typeof value !== "object" || (value.kind !== "Set" && value.kind !== "Function")) return;
+    if (!isSorted && visited.has(value)) return;
+    visited.add(value);
+    if (value.kind === "Set") {
+      for (const element of value.elements) visit(element, true);
+      return;
+    }
+    if (!isIntervalDomain(value.domain)) for (const key of value.domain) visit(key, true);
+    for (const item of value.range) visit(item, isSorted);
+  };
+  for (const value of values) visit(value, false);
+  return {
+    strings: [...strings].toSorted(compareValues),
+    modelValues: Array.from(foundModelValues.values(), (value) => ({
+      name: value.name,
+      rank: value.rank,
+    })),
+  };
+};
+
+export const isValueOrderKept = (
+  order: ValueOrder,
+  getConstant: (name: string) => Value | undefined,
+) =>
+  order.strings.every(
+    (text, index) => index === 0 || compareStrings(order.strings[index - 1], text) < 0,
+  ) &&
+  order.modelValues.every((modelValue) => {
+    const value = getConstant(modelValue.name);
+    return (
+      value !== undefined &&
+      isModelValue(value) &&
+      value.name === modelValue.name &&
+      value.rank === modelValue.rank
+    );
+  });
+
+/** Sorts values that another string order sorted and gives each model value its constant's value, and keeps the parts they share. */
+export const createValueSorter = (getConstant: (name: string) => Value | undefined) => {
+  const sorted = new Map<Value, Value>();
+  const sortElements = (elements: Value[]) => {
+    const parts = elements.map(sortValue);
+    return parts.every((part, index) => part === elements[index]) ? elements : parts;
+  };
+  const sortOnce = (value: SetValue | FunctionValue) => {
+    if (value.kind === "Set") {
+      const elements = sortElements(value.elements);
+      return elements === value.elements && isStrictlySorted(elements)
+        ? value
+        : createSet(elements);
+    }
+    const range = sortElements(value.range);
+    const domain = isIntervalDomain(value.domain) ? value.domain : sortElements(value.domain);
+    if (domain === value.domain && (isIntervalDomain(domain) || isStrictlySorted(domain))) {
+      return range === value.range
+        ? value
+        : setFunctionClass(createSortedFunction(domain, range), value.functionClass);
+    }
+    return setFunctionClass(
+      createFunction(domain.map((key, index) => [key, range[index]])),
+      value.functionClass,
+    );
+  };
+  const sortValue = (value: Value): Value => {
+    if (isModelValue(value)) return getConstant(value.name) ?? value;
+    if (typeof value !== "object" || (value.kind !== "Set" && value.kind !== "Function")) {
+      return value;
+    }
+    const known = sorted.get(value);
+    if (known !== undefined) return known;
+    const result = sortOnce(value);
+    sorted.set(value, result);
+    return result;
+  };
+  return (value: Value) => {
+    const result = sortValue(value);
+    normalizeDeeply(result);
+    return result;
+  };
+};
+
 const isOrderless = (value: Value): boolean =>
   typeof value !== "object" ||
   (value.kind === "ModelValue" && value.type === undefined) ||
